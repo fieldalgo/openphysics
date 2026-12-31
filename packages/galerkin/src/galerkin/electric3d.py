@@ -18,6 +18,7 @@ from ._potential_differences import edge_differences, exact_differences
 from ._public import ResultSurface, refuse_text
 from .assembly3d import assemble_stiffness_3d as _assemble_stiffness_3d
 from .core.checks import readonly_copy, real_scalar
+from .core.dissection import layers_across
 from ._tetra_materials import element_conductivity
 from .core.solve import scipy_solve_dirichlet
 from .core.tets import refuse_subnormal_volumes as _refuse_subnormal_volumes
@@ -26,8 +27,13 @@ from .mesh3d import Mesh3D
 
 __all__ = ["SteadyElectric3DResult", "solve_steady_electric_3d"]
 
-#: what ``preconditioner=None`` means: None, the factorization at every size, or "diagonal", the iteration of a large system
-DEFAULT_PRECONDITIONER = None
+#: the iteration of a large system without ``preconditioner``, where the mesh is thick enough (``_thick``)
+DEFAULT_PRECONDITIONER = "diagonal"
+#: the fewest layers (``layers_across``, about 1.7 for an element) across the mesh, in its section (the product over the two
+#: shorter ways) and there for each solve, from which the iteration is the default. A sheet or a wire is factorized in little
+#: time and takes many iterations, and every terminal away from the datum takes a solve more. Measured 2026-12-31 on boxes of
+#: 10,000 to 180,000 nodes
+_LAYERS, _SECTION, _SECTION_PER_SOLVE = 12, 1000, 200
 #: the acceptance of an iterated potential (``_spd_solve``), the steady heat solve's
 _CORRECTION_LIMIT = 1e-10
 #: corrections of ``_corrected`` at most; each leaves about (rounding x conductivity ratio) of the error
@@ -112,15 +118,36 @@ def solve_steady_electric_3d(mesh: Mesh3D, *, electrical_conductivity,
     Element arrays follow mesh.tets exactly. Pass joule_power_density (W/m^3)
     directly to the heat solver on the same mesh. This solver uses NumPy/SciPy.
 
-    preconditioner: None (the default) factorizes the system. "diagonal" or "amg" solves a system of more than
-    10,000 free potentials by conjugate gradients, accepted by a correction as in ``solve_steady_heat_3d``; when
-    it is not accepted, or a check below refuses its result, the factorization decides. "amg" needs PyAMG
-    (pip install "galerkin[amg]"; AMGUnavailableError without it). ``result.solver_path`` says what was done.
+    preconditioner: "diagonal" or "amg" solves a system of more than 10,000 free potentials by conjugate
+    gradients, accepted by a correction as in ``solve_steady_heat_3d``; when it is not accepted, or a check below
+    refuses its result, the factorization decides. "amg" needs PyAMG (pip install "galerkin[amg]";
+    AMGUnavailableError without it). None (the default) is "diagonal" on a mesh at least 12 layers thick (a layer is
+    the mean distance of coupled nodes, about 0.6 of an element) with at least 1,000 in its section, and 200 for
+    each solve (one, and one for each terminal away from the reference potential); on a thinner one, a sheet or a
+    wire, it factorizes. ``result.solver_path`` says what was done.
     """
+    return _solve(mesh, electrical_conductivity, prescribed_electric_potential, preconditioner,
+                  DEFAULT_PRECONDITIONER)
+
+
+def factorized_electric_3d(mesh, *, electrical_conductivity, prescribed_electric_potential):
+    """``solve_steady_electric_3d`` by the factorization at every size, for a method whose own steps are factorized."""
+    return _solve(mesh, electrical_conductivity, prescribed_electric_potential, None, None)
+
+
+def _thick(stiffness, nodes, solves):
+    """Whether the iteration is the default for ``solves`` solves on the mesh (``_LAYERS``)."""
+    across, wide, _ = layers_across(stiffness, nodes)
+    return across >= _LAYERS and across*wide >= max(_SECTION, _SECTION_PER_SOLVE*solves)
+
+
+def _solve(mesh, electrical_conductivity, prescribed_electric_potential, preconditioner, default):
+    """``solve_steady_electric_3d``; ``default``: the iteration of a thick mesh without ``preconditioner``, or None."""
     if not (preconditioner is None or (isinstance(preconditioner, str) and preconditioner in ("diagonal", "amg"))):
         raise ValueError('preconditioner must be None, "diagonal" or "amg"')
-    if preconditioner is None:
-        preconditioner = DEFAULT_PRECONDITIONER
+    by_shape = preconditioner is None
+    if by_shape:
+        preconditioner = default
     if preconditioner == "amg":
         from . import _amg
         _amg.require()
@@ -287,7 +314,8 @@ def solve_steady_electric_3d(mesh: Mesh3D, *, electrical_conductivity,
 
     if fixed.all():
         return finish([increment] + [voltage - terminals[tag][1] for tag in away])
-    if preconditioner is not None and np.count_nonzero(~fixed) > _spd_solve.ITERATIVE_ABOVE:
+    if (preconditioner is not None and np.count_nonzero(~fixed) > _spd_solve.ITERATIVE_ABOVE
+            and (not by_shape or _thick(stiffness, mesh.nodes, len(sets)))):
         try:
             return finished(*_iterated(stiffness, fixed, sets, preconditioner, path))
         except ValueError:                                # not accepted, or refused by a check: the factorization decides

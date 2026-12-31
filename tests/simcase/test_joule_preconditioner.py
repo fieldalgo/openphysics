@@ -43,6 +43,8 @@ def test_the_answers_are_the_same_and_the_summary_says_how(entry):
         assert report[what]["preconditioner"] == "amg" and not report[what]["factorized"]
         assert f"{what} solve: {report[what]['iterations']} iteration(s), preconditioner amg" in amg.log
     assert "solver" not in default.summary()
+    path = default.electric.solver_path                          # the default iterates this block, and the log says so
+    assert path["iterations"] and f"electric solve: {path['iterations']} iteration(s), preconditioner diagonal" in default.log
 
 
 def test_the_key_is_refused_before_meshing(monkeypatch):
@@ -54,3 +56,8 @@ def test_the_key_is_refused_before_meshing(monkeypatch):
         with pytest.raises(DocumentError) as refused:
             solved(**(entry or {"preconditioner": "amg"}))
         assert refused.value.path == "physics.joule.preconditioner" and words in str(refused.value)
+
+
+def test_a_small_document_says_nothing_of_its_electric_solve():
+    result = solved(size="2.5 mm")
+    assert result.electric.solver_path["factorized"] and not any("electric solve" in line for line in result.log)

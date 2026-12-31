@@ -39,9 +39,10 @@ thermal = solve_steady_heat_3d(
 | `inward_current` | Face tag → A, positive into the body |
 | `joule_power`, `inward_electric_power` | W integrated over the volume and W supplied by the terminals |
 
-The system is factorized directly, as a symmetric positive definite one (the ordering of the 3D heat and electrostatic solves). A
-`joule.steady3d` document of 73,955 nodes takes about 20 s and 1.1 GiB on one thread, and the work grows roughly with the square of the node
-count. 
+A system of up to 10,000 free potentials, and a larger one on a thin mesh, is factorized as a symmetric positive definite one (the ordering of
+the 3D heat and electrostatic solves), and any other is [solved by iteration](#solving-by-iteration). Factorized, a `joule.steady3d` document of
+73,955 nodes takes about 20 s and 1.1 GiB on one thread, and the work grows roughly with the square of the node count.
+
 ### Conductors that no terminal touches
 
 Inside a good conductor in a poor medium the potential differences are smaller than the rounding of the potential, and a current or a
@@ -82,11 +83,45 @@ up to 1e14, 45 had a current density wrong by more than 1e-6, 6 by more than 10 
 
 ### Solving by iteration
 
-`preconditioner="diagonal"` or `"amg"` solves a system of more than 10,000 free potentials by conjugate gradients, with the
+A system of more than 10,000 free potentials is solved by conjugate gradients, with the
 [acceptance test](thermal3d.md#optional-amg-preconditioner) of the steady heat solve: a correction on the recomputed residual of at most 1e-10 of the largest
 potential difference. When it is not accepted, or the free residual or the power balance refuses its result, the system is
-factorized and that decides, with the same refusals as without the argument. `"amg"` needs PyAMG (`pip install "galerkin[amg]"`). `solver_path` of
-the result says what was done. `None`, the default, factorizes at every size.
+factorized and that decides, with the refusals of the factorization. `solver_path` of the result says what was done.
+
+`preconditioner` chooses. `"diagonal"` and `"amg"` always try the iteration above 10,000 free potentials, whatever the shape of the mesh; `"amg"` needs PyAMG
+(`pip install "galerkin[amg]"`). Without it (`None`) the preconditioner is the diagonal, and the shape of the mesh decides whether to iterate at all,
+since a sheet or a wire is factorized quickly and takes many iterations. The iteration is tried where the mesh
+
+- is at least 12 layers thick in its shortest direction, and
+- has at least 1,000 layers in its section, the product over its two shorter directions, and at least 200 for each solve: one for the
+  potential, and one for every terminal away from the reference potential ([below](#terminal-currents-and-power)).
+
+A layer is the mean distance of coupled nodes along that direction, about 0.6 of an element: a cube of 30 elements an edge has 53 layers each way. The rule reads the mesh and the terminals and
+nothing else: a problem is solved the same way on every machine, and each solve of a conductivity that follows the temperature, or of a
+time interval, is decided by itself, since no factorization is reused between them. The factorized thin meshes
+keep the memory of the factorization; give `preconditioner` to save it (161,604 nodes of a 200 × 200 × 3 sheet: 5.6 s and
+0.6 GiB factorized, 12 s and 0.1 GiB iterated).
+
+Until 2026-12-31 `None` factorized at every size. Answers of large problems changed by rounding: by at most 1.1e-11 of the voltage and
+5.5e-12 of the largest current on 60 problems of 15,600 to 35,900 nodes (conductivity ratios up to 1e12, conductors in insulators and without a terminal,
+thin layers, up to 10 terminals), and none is refused that was solved. Boxes of the given numbers of elements, one thread of a 4-core Linux x86-64 machine,
+the median of three runs of the electric solve and its process's peak memory:
+
+| Elements | Nodes | Terminals | Factorized | Default |
+|---|---|---|---|---|
+| 36 × 36 × 36, two metals | 50,653 | 2 | 8.4 s, 777 MiB | 1.5 s, 199 MiB |
+| 110 × 25 × 25 | 75,036 | 2 | 10.1 s, 1129 MiB | 2.5 s, 227 MiB |
+| 56 × 56 × 16, ratio 1e6 | 55,233 | 2 | 7.5 s, 838 MiB | 2.1 s, 203 MiB |
+| 70 × 50 × 10 | 39,831 | 2 | 3.0 s, 427 MiB | 1.3 s, 180 MiB |
+| 36 × 36 × 36 | 50,653 | 10 | 8.9 s, 793 MiB | 4.4 s, 201 MiB |
+| 36 × 36 × 36 | 50,653 | 37 | 11.1 s, 799 MiB | factorized |
+| 250 × 40 × 6 | 72,037 | 2 | 2.9 s, 515 MiB | factorized |
+| 160 × 120 × 3 | 77,924 | 2 | 2.0 s, 410 MiB | factorized |
+| 500 × 10 × 10 | 60,621 | 2 | 1.5 s, 354 MiB | factorized |
+
+A problem whose iteration is not accepted pays for both. The default tried it on 35 of the 60 and left 7 of them to the factorization, all with a floating
+conductor in an insulator or a layer down to 1/1,000 of an element thin; six of these, timed again, took 1.1 to 1.8 times as long as the factorization alone (0.5 to 1.7 s more) and
+at most 4 % more memory.
 
 On 27 problems of 17,000 to 46,000 nodes (conductivity ratios up to 1e12 in series and side by side, layers down to 1/400 of the thickness, a via, a 40:1 wire,
 conductors without a terminal) both iterations solve what the factorization solves, with potentials within 1e-10 of the voltage and currents

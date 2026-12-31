@@ -37,3 +37,9 @@ def solver_lines(report, what="elastic") -> list:
         return [f"{what} solve: {'factorized' if report['factorized'] else 'nothing to solve'}; preconditioner {report['requested']} was not used"]
     return [f"{what} solve: {report['iterations']} iteration(s), preconditioner {report['preconditioner']}"
             + ("; not accepted, and factorized instead" if report["factorized"] else "")]
+
+
+def default_lines(path, what) -> list:
+    """The printed line of a solve without ``preconditioner`` in its document that iterated all the same (the default of a
+    large electric system), from its ``solver_path``; none for one that was factorized at once."""
+    return solver_lines(path, what) if path["iterations"] else []

@@ -282,7 +282,9 @@ limit (8192 MB by default, version 12 section 8; since [version 16 section 31](c
 of version 12 undercounts the direct solver's fill on compact bodies (version 12 section 15, correction
 of stage 7b). The refusal thresholds before solving stay those of version 12; the per-path term of that
 correction (with `c` 1.80 for electric and 1.62 for structural, each the largest measured `F / n^1.65`, 1.708 and 1.531, divided by 0.95; since stage 7d the structural fill is `F = max(1.62 × n^1.65, 0.94 × n^1.733, 0.49 × n^1.789)`, version 12 section 15) is
-shown by the estimate route as advice and refuses nothing.
+shown by the estimate route as advice and refuses nothing. Since 2026-12-31 a large electric part on a mesh that is not thin is
+[solved by iteration](../galerkin/electric_steady3d.md#solving-by-iteration) in much less memory; its term stays that of the factorization, which follows when
+the iteration is not accepted.
 
 The cap is held by a watchdog in the child, the same on every system: a thread reads the child's
 resident memory every 20 ms and, when it reaches the limit less `min(512 MB, 0.05 × limit)` (7782.4 MB
