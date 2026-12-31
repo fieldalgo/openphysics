@@ -1174,6 +1174,25 @@ def prepare_coupled_region(view):
     return CoupledRegion(view, handoff, mesh, materials, tri, time.perf_counter() - start)
 
 
+def _flag_coupled_source(doc, mesh, arguments, temperature, element_source) -> None:
+    """``W-SOURCE-RESOLUTION`` for a heat source per element that came through a coupling (a chain's heat entry): the check
+    ``joule.steady2d`` makes of its own heat (``edge_curvature``), with the same numbers. It knows a conductivity of one value
+    per region, convection and a heat flux; the edges on a side with radiation, natural convection or radiation exchange are
+    left out, as those on a side of given temperature are. With a conductivity that depends on the temperature the check is
+    not made, nor in an axisymmetric solve."""
+    from collections.abc import Mapping
+
+    from . import edge_curvature
+    conductivity = arguments["thermal_conductivity"]
+    if any(hasattr(k, "evaluate") or np.ndim(k) for k in (conductivity.values() if isinstance(conductivity, Mapping)
+                                                           else [conductivity])):
+        return
+    entry = doc.si["physics"][next(iter(doc.si["physics"]))]
+    keys = ("prescribed_temperature", "radiation", "natural_convection", "enclosure_radiation")
+    held = [edge_curvature.sides(mesh, tag) for key in keys for tag in entry.get(key) or ()]
+    edge_curvature.flag(doc, mesh, arguments, temperature, element_source, held, coupled=True)
+
+
 def run_region_thermal(doc, verbose=True, *, mesh_limits=None, prepared=None, element_source=None):
     from galerkin.thermal import solve_steady_heat
     from .thermal import log_lines_03
@@ -1228,6 +1247,8 @@ def run_region_thermal(doc, verbose=True, *, mesh_limits=None, prepared=None, el
         raise ValueError('thermal calculation inputs changed during the solve')
     from . import conductivity_resolution, source_resolution
     source_resolution.flag(doc, mesh, arguments, solution.temperature)
+    if element_source is not None and not axisymmetric:
+        _flag_coupled_source(doc, mesh, arguments, solution.temperature, element_source)
     conductivity_resolution.flag(doc, mesh, arguments, solution.temperature, region_materials)
     fixed = np.array(list(kwargs['dirichlet']), dtype=int)
     G = views.heat_field(solution, 'outward_prescribed_heat_rate_per_depth')
