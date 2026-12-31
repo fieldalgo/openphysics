@@ -4864,13 +4864,15 @@ try {
     }
     const en = fp.en ?? {}, ko = fp.ko ?? {}, a = en.added ?? {};
     const keys = n => (n ?? []).map(x => x[0]);
-    check('FP the natural-frequencies study in the panel: added with 6 modes at second order, its count, bodies and mesh but no curved edges or acceleration; notes on the missing properties, the unheld body, the pressure and the symmetry plane; Materials marks the fields; structural and back keep the count; undo and redo; count, bodies and mesh applied; 41 refused; in English and Korean',
+    check('FP the natural-frequencies study in the panel: added with 6 modes at second order, its count, bodies and mesh but no curved edges or acceleration; notes on the missing properties, the unheld body, the pressure and the symmetry plane; Materials marks the fields; structural and back keep the count and say nothing of dropped entries; undo and redo; count, bodies and mesh applied; 41 refused; in English and Korean',
       /· Natural frequencies · 6 lowest modes · second order$/.test(a.studies?.[0] ?? '') && a.kind === 'modes' && a.count === '6' && a.countShown && a.order === '2'
       && a.bodiesShown && a.meshShown && !a.shapeShown && !a.accelShown
       && JSON.stringify(keys(a.notes)) === JSON.stringify(['properties', 'support', 'loads', 'symmetry'])
       && /Missing: body6 \(Brass\): Young's modulus, Poisson's ratio, density\.$/.test(a.notes[0][1]) && /body6 has none, so the run is refused/.test(a.notes[1][1])
       && a.needed?.length === 3 && a.needed.every(([m]) => m === 'mat9') && /^needed by /.test(a.needed[0][2])
       && en.structural?.kind === 'structural' && !en.structural.countShown && en.back?.kind === 'modes' && en.back.count === '6'
+      // an applied kind change drops nothing, so nothing is said about dropped entries (to structural and back to modes)
+      && ['en', 'ko'].every(l => fp[l]?.structural?.note === '' && fp[l]?.back?.note === '' && fp[l]?.edited?.note === '')
       && en.undone?.kind === 'structural' && en.redone?.kind === 'modes'
       && /12 lowest modes/.test(en.edited?.studies?.[0] ?? '') && en.edited.count === '12' && !en.edited.notes.some(n => n[0] === 'properties' || n[0] === 'support')
       && /12 lowest modes/.test(en.refused?.studies?.[0] ?? '') && en.refused.overflow === true && !en.edited.overflow
