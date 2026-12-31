@@ -4,11 +4,13 @@
 // study with "element_shape": "curved" and the offer beside curved faces with conditions when the study has straight
 // edges, and the study edits Studio makes with the key (set, cleared with the order, refused beside order 1, kept across a
 // structural kind change, dropped by another kind).
+/** A fixture's CAD documents of version 16 as the current version 17, which only changes the version (version 17 section 1). */
+const current=(k,v)=>v&&v.format==='openphysics-cad'&&v.version===16?{...v,version:17}:v;
 const test=require('node:test'),assert=require('node:assert/strict');
 const path=require('node:path'),fs=require('node:fs');
 const {pathToFileURL}=require('node:url');
 const root=pathToFileURL(path.join(__dirname,'../../packages/simcase/src/simcase/studio/static/')).href;
-const fixture=JSON.parse(fs.readFileSync(path.join(__dirname,'cad_v16_element_order.json'),'utf8'));
+const fixture=JSON.parse(fs.readFileSync(path.join(__dirname,'cad_v16_element_order.json'),'utf8'),current);
 let O,P;
 test.before(async()=>{O=await import(root+'workspace-cad-element-order.mjs');P=await import(root+'workspace-cad-physics.mjs');});
 
@@ -37,7 +39,7 @@ test('straight edges with curved faces carrying conditions: the option is offere
 
 test('editStudy sets and clears element_shape, keeps it across a structural kind change and drops it with another kind',()=>{
  const doc={...fixture.base,studies:[{id:'study15',name:'Plate',kind:'structural',element_order:2}]};
- assert.equal(doc.version,16);
+ assert.equal(doc.version,17);
  const curved=P.editStudy(doc,'study15',{element_shape:'curved'});
  assert.deepEqual(curved.studies[0],{id:'study15',name:'Plate',kind:'structural',element_order:2,element_shape:'curved'});
  assert.deepEqual(P.editStudy(curved,'study15',{mesh:{h_mm:2}}).studies[0],

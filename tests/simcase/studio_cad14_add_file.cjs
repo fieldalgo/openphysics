@@ -75,7 +75,7 @@ test('the same file a third time goes past the second copy, to the next free pla
 test('a file a part definition holds moves up when another product of it is added, and is replaced at the assembly for both',()=>{
  const ia1=step('ia1_two_levels.step'),{bytes,sha256}=S.fileDigest(ia1);
  // a part imported from IA1's block solid, made into an assembly: the file stays in the part definition
- const part=S.validateCadDocument({format:'openphysics-cad',version:16,name:'Block',unit:'mm',next_id:10,files:[{id:'file1',name:'ia1_two_levels.step',sha256,bytes,text:ia1}],
+ const part=S.validateCadDocument({format:'openphysics-cad',version:17,name:'Block',unit:'mm',next_id:10,files:[{id:'file1',name:'ia1_two_levels.step',sha256,bytes,text:ia1}],
   workplanes:[],commands:[{op:'import',id:'import2',file:'file1',body:'body3',item:396,occurrence:[0,1],surfaces:'analytic'}],
   materials:[],bodies:[],interfaces:[],conditions:[],studies:[]});
  const doc=A.makeCadAssembly(part);

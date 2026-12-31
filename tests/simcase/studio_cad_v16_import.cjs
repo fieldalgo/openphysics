@@ -24,11 +24,12 @@ function imported(extra={},version=16){
 const refusal=(doc,code,path)=>assert.throws(()=>S.readCadDocument(doc),e=>e.code===code&&e.path===path,`${code} at ${path}`);
 
 test('a version 16 import keeps its name and appearance as written; the keys are optional',()=>{
- assert.equal(S.CAD_DOCUMENT_VERSION,16);
+ assert.equal(S.CAD_DOCUMENT_VERSION,17);
  assert.deepEqual(S.CAD_IMPORT_DISPLAY_KEYS,['name','appearance']);
  for(const extra of [{},{name:'Bracket'},{appearance:{color:[0.8,0.5,0.25]}},{name:'x'.repeat(80),appearance:{color:[0,1,1]}}]){
   const doc=imported(extra);
-  assert.equal(JSON.stringify(S.readCadDocument(doc)),JSON.stringify(doc),JSON.stringify(extra));
+  // read as written, upgraded to the current version by its version only (version 17 section 1)
+  assert.equal(JSON.stringify(S.readCadDocument(doc)),JSON.stringify({...doc,version:17}),JSON.stringify(extra));
  }
 });
 
@@ -46,7 +47,7 @@ test('a fault in an import name or appearance is refused at its path',()=>{
 
 test('a version 15 import reads as before and upgrades by its version only; the new keys are unknown there',()=>{
  const v15=imported({},15),read=S.readCadDocument(v15);
- assert.equal(JSON.stringify(read),JSON.stringify({...v15,version:16}));
+ assert.equal(JSON.stringify(read),JSON.stringify({...v15,version:17}));
  assert.equal(v15.version,15,'the input is left unchanged');
  refusal(imported({name:'Bracket'},15),'CAD_SCHEMA','/commands/0/name');
  refusal(imported({appearance:{color:[0.5,0.5,0.5]}},15),'CAD_SCHEMA','/commands/0/appearance');
