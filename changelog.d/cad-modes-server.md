@@ -12,8 +12,8 @@
   up to more than the mass is refused. The checks of section 5 (`modes_count`, `modes`) and the record's size limit
   (`CAD_RESULT_LIMIT` `record`) refuse before the run or after meshing. A sweep's summary gives `mode_<n>_hz` and
   `mass_kg`. New simcase functions: `solve_structural_modes3d` and `modes_factor_counts`, which counts the factor of
-  the largest uncoupled part before the engine factors. Studio's panel, the exports and the reader of version 17
-  are not part of this change.
+  the largest uncoupled part before the engine factors. A run through Studio's job route answers the same
+  record and can be cancelled. Studio's panel and the reader of version 17 are not part of this change.
 
 ## 한국어
 
@@ -25,4 +25,5 @@
   10⁻⁶을 넘거나, 유효 질량의 합이 질량을 넘는 기록은 거부합니다. 5절의 검사(`modes_count`, `modes`)와 기록 크기
   한도(`CAD_RESULT_LIMIT` `record`)는 실행 전이나 메시 생성 뒤에 거부합니다. 훑기의 요약은 `mode_<n>_hz`와
   `mass_kg`를 줍니다. 새 simcase 함수는 `solve_structural_modes3d`와, 엔진이 분해하기 전에 가장 큰 분리된 부분의
-  인수를 세는 `modes_factor_counts`입니다. Studio의 패널, 내보내기, 버전 17 판독기는 이 변경에 들어 있지 않습니다.
+  인수를 세는 `modes_factor_counts`입니다. Studio의 작업 경로로 실행해도 같은 기록을
+  답하며 취소할 수 있습니다. Studio의 패널과 버전 17 판독기는 이 변경에 들어 있지 않습니다.
