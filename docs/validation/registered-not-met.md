@@ -460,6 +460,22 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "the axis analogue of wall heating"
   - **Next action:** not documented
   - **Impact:** 2D compressible flow: the Euler and Navier–Stokes equations of an ideal gas: not established: "spread between the directions 2.40 %"
+- **Item** ([Axisymmetric flow](../packages/galerkin/compressible_flow.md#axisymmetric-flow)): Id: A1; Criterion: every wrong blunt run warned, over the first runs that give 6 wrong ones (M 2.4–4.5, face radius 0.08–0.12 m, h 21–42 mm); Measured: 6 wrong in 9 runs. Warned: −22 %, −14 %, −27 %. **Not warned:** −9.3 % (M 4.5, 33 mm), −7.3 % (M 3.8, 0.08 m, 28 mm), −5.6 % (M 3.6, 21 mm). A 10th run, queued early and not counted: −7.5 %, not warned; Verdict: **registered, not met**
+  - **Cause:** "a coarse answer **without** the bubble"
+  - **Next action:** not documented
+  - **Impact:** 2D compressible flow: the Euler and Navier–Stokes equations of an ideal gas: not established: "−9.3 % (M 4.5, 33 mm)"
+- **Item** ([Axisymmetric flow](../packages/galerkin/compressible_flow.md#axisymmetric-flow)): Id: A2; Criterion: no warning on at least 10 correct runs, 5 of them planar; Measured: 3 correct runs, all quiet: the nozzle example (mass flow −0.86 %), a planar nozzle at a 3.5 bar back pressure (−0.89 %), a blunt face at M 4 and 13 mm (−0.36 %). The rest were not within 1 %: the cone example −6.8 % next to its tip; blunt faces −1.2 to −2.1 %; two planar steps whose inflow the step chokes (W-INFLOW-SHOCKED). Two planar wedges, measured again after a fault in the measuring script was fixed (the solve unchanged): +2.3 % and −13.4 % at their worst wall cell; Verdict: **registered, not met** (too few correct runs)
+  - **Cause:** "The rest were not within 1 %"
+  - **Next action:** not documented
+  - **Impact:** 2D compressible flow: the Euler and Navier–Stokes equations of an ideal gas: not established: "3 correct runs, all quiet"
+- **Item** ([Axisymmetric flow](../packages/galerkin/compressible_flow.md#axisymmetric-flow)): Id: A3; Criterion: each warned run, rerun at the advised size: within 5 % or warned again; Measured: M 3.5 at 9.2 mm −8.0 % and M 2.8 at 12 mm −10.5 %, each warned only with W-NOT-STEADY; the 0.09 m face at 10.8 mm −18 %, warned again (5.4 mm advised; at 5.4 mm −16.7 %, warned again, 2.7 mm advised); planar M 4 at 7 mm −2.3 %; Verdict: **registered, not met**: two reruns are more than 5 % off and carry only W-NOT-STEADY
+  - **Cause:** "Refining does not always help"
+  - **Next action:** not documented
+  - **Impact:** 2D compressible flow: the Euler and Navier–Stokes equations of an ideal gas: not established: "M 3.5 at 9.2 mm −8.0 %"
+- **Item** ([Axisymmetric flow](../packages/galerkin/compressible_flow.md#axisymmetric-flow)): Id: B2; Criterion: no warning on at least 10 correct runs whose side the shock does not reach; Measured: 7 such runs (six cones with the side moved out, the cone example), all quiet; Verdict: **registered, not met** (7 runs, not 10)
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** 2D compressible flow: the Euler and Navier–Stokes equations of an ideal gas: not established: "7 such runs"
 - **Item** ([Validation](../packages/galerkin/compressible_flow.md#validation)): Id: K1; Case: Quirk's odd–even test: Mach-6 shock down a channel of 200 × 20 split squares, centreline nodes moved by ±1e-6 h; Gate: with the remedy, max \|v\| / shock speed ≤ 1e-3; Measured: **0.244 with the remedy (0.078 with pure HLLC): registered, not met**
   - **Cause:** "On structured split-square triangles the moving Mach-6 shock drives a transverse velocity of its own near the walls"
   - **Next action:** not documented
@@ -3868,14 +3884,14 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [compressible_flow2d.md](../packages/simcase/compressible_flow2d.md)
 
-- **Item** ([Misuse of the in- and outflow conditions](../packages/simcase/compressible_flow2d.md#misuse-of-the-in--and-outflow-conditions)): Of 1,304 random right flows (shock tubes, blasts, wedges, steps, corners, pistons, streams into gas of another density) the rule refused none. Of 120 subsonic channels with tall bumps near the outlet it refused 66 and 52 came back. None of those should have held a cell above twice the given total enthalpy, but two did (registered, not met), in 0.1 and 0.3 % of the mass; in an earlier sample of 54 it was three, and the highest pressure of one was 4.4 times the supply. They had broken up earlier and calmed down, and only a few hot cells were left, too little gas for the rule. All five carry `W-OUTFLOW-BACKFLOW` and `W-NOT-STEADY`: with both warnings, do not use the result.
-  - **Cause:** "They had broken up earlier and calmed down, and only a few hot cells were left, too little gas for the rule."
-  - **Next action:** not documented
-  - **Impact:** Compressible flow documents (`flow.compressible2d`): not established: "None of those should have held a cell above twice the given total enthalpy"
 - **Item** ([Compressible flow documents (`flow.compressible2d`)](../packages/simcase/compressible_flow2d.md#compressible-flow-documents-flowcompressible2d)): - [`compressible_conical_nozzle.json`](../../examples/simcase/compressible_conical_nozzle.json): a conical converging–diverging nozzle (inlet radius 0.15 m, throat 0.10 m, exit 0.15 m), 5 bar and 300 K in, a supersonic exit, **started from 1 bar at rest** (from nearly the total pressure a nozzle starts slowly: see the engine page), 30 mm elements, 14.63 ms (10.3 acoustic transits); 45 s, settled. Its mass flow is 36.34 kg/s against the choked 36.65 kg/s (−0.86 %) and its exit Mach number 2.31 against 2.33. It reports two `I-STARTUP-MISUSE` (gas entered through the supersonic outflow and the inflow was clipped while the nozzle started, both before the last tenth): information, not warnings, and expected for a start-up. The study measured the 291 s and 2,589 s of its first, finer forms against a registered limit of 60 s (registered, not met), and this coarser form was chosen after that.
   - **Cause:** not documented
   - **Next action:** not documented
   - **Impact:** Compressible flow documents (`flow.compressible2d`): not established: "against a registered limit of 60 s"
+- **Item** ([Misuse of the in- and outflow conditions](../packages/simcase/compressible_flow2d.md#misuse-of-the-in--and-outflow-conditions)): Of 1,304 random right flows (shock tubes, blasts, wedges, steps, corners, pistons, streams into gas of another density) the rule refused none. Of 120 subsonic channels with tall bumps near the outlet it refused 66 and 52 came back. None of those should have held a cell above twice the given total enthalpy, but two did (registered, not met), in 0.1 and 0.3 % of the mass; in an earlier sample of 54 it was three, and the highest pressure of one was 4.4 times the supply. They had broken up earlier and calmed down, and only a few hot cells were left, too little gas for the rule. All five carry `W-OUTFLOW-BACKFLOW` and `W-NOT-STEADY`: with both warnings, do not use the result.
+  - **Cause:** "They had broken up earlier and calmed down, and only a few hot cells were left, too little gas for the rule."
+  - **Next action:** not documented
+  - **Impact:** Compressible flow documents (`flow.compressible2d`): not established: "None of those should have held a cell above twice the given total enthalpy"
 - **Item** ([Validation](../packages/simcase/compressible_flow2d.md#validation)): Id: K11; Case: The wedge example alone, one thread; Gate: ≤ 60 s; Measured: 66.4–68.7 s in four runs, its CPU time equal to its wall time (the engine call alone 59.0 s): **registered, not met**
   - **Cause:** "The document mesher makes 4,713 triangles at h = 25 mm"
   - **Next action:** not documented

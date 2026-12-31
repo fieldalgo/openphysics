@@ -288,6 +288,59 @@ start-up and check that the exit Mach number and the mass flow have stopped chan
 density along the axis is the one direction of R4 that differs (2.27 % against 0.85 %), the axis analogue of wall
 heating; the cells next to the axis are 2.26 % off on average.
 
+**A blunt face: two steady states.** In front of a flat face that meets a supersonic stream, the solve can hold two
+steady states, mostly on coarse meshes.
+- **The case:** a cylinder of radius 0.1 m whose flat face meets Mach 3 air, axisymmetric.
+- **The states:**
+  - At h 30 mm the run settles by a fifth of its time into a bubble in front of the face. Gas flows back up the axis,
+    and the stagnation pressure is 16 % below Rayleigh's pitot value. Nothing changes after that, so W-NOT-STEADY
+    cannot see it.
+  - At h 24 mm the stagnation pressure is within 0.2 %.
+  - Started from the 24 mm answer, the 30 mm mesh stays within 1.4 %.
+  - Started from the 30 mm answer, the 24 mm mesh returns to within 0.6 %.
+  - Started at Mach 1.5 instead of 3, the 30 mm mesh lands in the same bubble.
+- **The mesh:** the shock then stands about two cells off the face, and the error is not monotone in the mesh (20 mm
+  is wrong again).
+- **Not the cause:** the limiter, the Riemann solver, the carbuncle remedy, first-order reconstruction, or a
+  pressure-gradient form of the axis source.
+
+`flow.compressible2d` warns `W-STAGNATION-LOW` from this engine's `front_stagnation_by_tag`.
+- **What it compares:** the largest total pressure of the cells, next to the edges of a slip wall that face an inflow,
+  whose Mach number is below 0.3, against the smallest inflow total pressure times the normal-shock total-pressure ratio
+  at the largest Mach number.
+- **When it warns:** below 0.95 of that.
+- **What it advises:** an element size min(h/2, stand-off/5).
+- **Refining does not always help:** on a 0.09 m face at M 3 the bubble stayed at h 10.8 mm and at 5.4 mm (−18 %,
+  −17 %).
+- **What it does not see:** a coarse answer **without** the bubble. Judged, its face pressure can be 5–9 % low while a
+  stagnant cell still holds the shock's total pressure (table below).
+
+**The cells next to a vertex** of a body (a cone's tip, a face's corner) read 10–60 % low over 1–3 cells. Read a
+body's pressure past them.
+
+**A supersonic inflow reached from inside.** A side given as `supersonic_inflow` along the stream is not crossed by its
+prescribed state, so a shock that reaches it was never counted.
+- **The fix:** `disturbed_inflow_by_tag` records the edges whose next cell's pressure differs from the prescribed one
+  by a ratio above 1.2 at the end, and the most upstream of them. `flow.compressible2d` warns `W-INFLOW-SHOCKED` with
+  that point.
+- **Where 1.2 comes from:** chosen before judging. A side the shock does not reach showed 1.08, and the weakest side it
+  reached showed 1.36.
+- **Where it misleads:** the cone pressure upstream of the point is right (within 0.02 % of the same run with that
+  side an outflow, in every judged case). A detached shock is the exception: there, the cone is wrong upstream of the
+  point as well (74 % in a tuning case).
+
+Judged (fix 4 registration; new cases, each run alone; a pitot error is the face cell nearest the stagnation point
+against Rayleigh's pitot formula; "wrong" is above 5 %, "correct" within 1 %):
+
+| Id | Criterion | Measured | Verdict |
+|---|---|---|---|
+| A1 | every wrong blunt run warned, over the first runs that give 6 wrong ones (M 2.4–4.5, face radius 0.08–0.12 m, h 21–42 mm) | 6 wrong in 9 runs. Warned: −22 %, −14 %, −27 %. **Not warned:** −9.3 % (M 4.5, 33 mm), −7.3 % (M 3.8, 0.08 m, 28 mm), −5.6 % (M 3.6, 21 mm). A 10th run, queued early and not counted: −7.5 %, not warned | **registered, not met** |
+| A2 | no warning on at least 10 correct runs, 5 of them planar | 3 correct runs, all quiet: the nozzle example (mass flow −0.86 %), a planar nozzle at a 3.5 bar back pressure (−0.89 %), a blunt face at M 4 and 13 mm (−0.36 %). The rest were not within 1 %: the cone example −6.8 % next to its tip; blunt faces −1.2 to −2.1 %; two planar steps whose inflow the step chokes (W-INFLOW-SHOCKED). Two planar wedges, measured again after a fault in the measuring script was fixed (the solve unchanged): +2.3 % and −13.4 % at their worst wall cell | **registered, not met** (too few correct runs) |
+| A3 | each warned run, rerun at the advised size: within 5 % or warned again | M 3.5 at 9.2 mm −8.0 % and M 2.8 at 12 mm −10.5 %, each warned only with W-NOT-STEADY; the 0.09 m face at 10.8 mm −18 %, warned again (5.4 mm advised; at 5.4 mm −16.7 %, warned again, 2.7 mm advised); planar M 4 at 7 mm −2.3 % | **registered, not met**: two reruns are more than 5 % off and carry only W-NOT-STEADY |
+| B1 | every wrong cone with a reached side warned (M 2–3, 12–30°) | 6 of 6 wrong (−34 to +39 % against the same run with an outflow side), 6 of 6 warned | met |
+| B2 | no warning on at least 10 correct runs whose side the shock does not reach | 7 such runs (six cones with the side moved out, the cone example), all quiet | **registered, not met** (7 runs, not 10) |
+| B3 | in every warned run, the cone upstream of the named point within 1 % | 0.00–0.02 % in all 8 warned runs | met; recorded: none of the 8 had the whole cone within 1 % (−1.1 % and −2.4 % in the two whose side was reached last) |
+
 ## Inputs
 
 | Argument | Meaning |

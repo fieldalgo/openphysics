@@ -249,6 +249,19 @@ settled: in a review, the gas in a 0.2 m × 0.4 m cavity beside a 1 m duct at Ma
 30 transits, when the boundaries were settled, and at 48.4 m/s at 60. Where such a region matters, march longer and
 compare.
 
+**Two checks of the state at the end (single studies).**
+- **`W-STAGNATION-LOW`:** the gas that stops in front of a wall facing an inflow keeps less than 0.95 of the total
+  pressure that an inviscid gas fed through the shock keeps. The solve can hold two steady states in front of a blunt
+  face, and the run sits in the wrong one: a bubble whose stagnation pressure is 12–27 % low and that never changes,
+  so `W-NOT-STEADY` cannot see it. The words give an element size to try.
+- **`W-INFLOW-SHOCKED` at the end:** the pressure next to a `supersonic_inflow` differs from the prescribed one by a
+  ratio above 1.2, such as a side along the stream that a body's shock has reached. The words name the most upstream
+  point; the values downstream of it are not those of the given inflow.
+- **What was judged:** both checks, and what they miss, on the
+  [engine page](../galerkin/compressible_flow.md#axisymmetric-flow).
+  - The stagnation check misses a coarse face 5–9 % low that has no bubble.
+  - Refining does not always remove the bubble.
+
 ## Results
 
 `flow.compressible2d-result-v1`, field layout `compressible2d-p0-v1` (planar) or `compressible-axisymmetric-p0-v1`
