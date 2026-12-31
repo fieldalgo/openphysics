@@ -309,6 +309,7 @@ class Coupled:
         fpts, fwts = common.FACE_POINTS, common.FACE_WEIGHTS
         shape = common.tri6_basis(fpts)
         self.fixed_t = prescribed_temperatures(prescribed_temperature, quad, linear, self.exterior_faces)
+        self.temperature_tags = frozenset(prescribed_temperature or {})
         held_faces = set()
         for key in prescribed_temperature:
             if isinstance(key, str):
