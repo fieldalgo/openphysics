@@ -6,7 +6,7 @@
 
 What Studio CAD builds and solves, with every limit and its default in one place: the readers and
 the worker (this section), and meshing, studies and runs (the server's sections). Each limit names the
-refusal a document or run that passes it receives; the contracts of versions 4 to 16 remain the
+refusal a document or run that passes it receives; the contracts of versions 4 to 17 remain the
 normative text, and this page follows them.
 
 ## Building models: the readers and the worker
@@ -190,6 +190,7 @@ same refusals before a run is started.
 | Parameter sweep of one of the above over 2 to 16 values | v12 | `cad-sweep-v2` |
 | Two-way coupling: a Joule loop with a conductivity table, coupled thermo-elasticity, temperature tables of E and α | v14 | `cad-joule-v3`, `cad-structural-v3` |
 | Structural studies at element order 2, with curved edges by choice, and on a study's listed bodies | v16 | `cad-structural-v2` or `cad-structural-v3`, as above |
+| Natural frequencies and mode shapes (`modes`, 1 to 40 modes) of a held part or assembly, at element order 1 or 2 | v17 | `cad-modes-v1` |
 
 Since version 13 the rates of held faces (`fixed_temperature` and `potential`) are read from the residual
 assembled over all bodies, so runs write the record names above. Records of the earlier names
@@ -263,7 +264,7 @@ section 9.5).
 | A CAD request body (a document and its files) | 128 KiB plus 20 MiB | HTTP 413 |
 | An export request body (a record with its maps) | 256 MiB | HTTP 413 |
 
-**Checks added by versions 14 to 16.**
+**Checks added by versions 14 to 17.**
 
 | Check | Value | Refusal |
 |---|---|---|
@@ -276,6 +277,7 @@ section 9.5).
 | The worker's sampling for meshing (version 16 section 10) | another round only while 1.1 times the longest round so far is left; it stops 2 s before the request's limit | `CAD_WORKER` `timeout` with `during` `sampling` |
 | A study's bodies (version 16 section 18) | no structural condition on faces of listed and left-out bodies; no heat coupled back to the structure; the study on one mesh | `CAD_STUDY_BODIES` `condition`, `coupled`, `not_built` |
 | A worker without an option the run needs (version 16 sections 17 and 18) | the worker gives `edge_points` or `contact_pairs` | `CAD_VERSION` `worker_feature` |
+| The memory of a natural-frequency study's factor ([version 17 section 6](cad_document_v17.md#6-size-memory-and-time)) | counted on the mesh before the factorization, on its low side, so a run it lets through can still stop at the watchdog | `CAD_STRUCTURE` `modes_memory` |
 
 The memory model, in MB with T tetrahedra and N nodes, is 145 + k T / 1000 with k = 1.851 (steady
 heat), 2.493 (transient heat, plus 8 × 10⁻⁶ per node and step beyond 10), 3.262 (electric) and 9.061

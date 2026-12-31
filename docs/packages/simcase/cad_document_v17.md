@@ -4,9 +4,10 @@
 
 [Documentation home](../../README.md) · [Experimental workspace](workspace.md#dimensioned-cad-documents) · [Version 16](cad_document_v16.md) · [Version 12](cad_document_v12.md) · [Version 11](cad_document_v11.md) · [Support](cad_support.md)
 
-**Status: draft contract, not built.** Studio and the CAD worker read version 16 documents. This page says what
-version 17 adds: a study of the natural frequencies and mode shapes of a CAD part or assembly. A later change that
-corrects this page updates it, its Korean page and the tests together.
+**Status: contract, implemented.** Studio and the CAD worker read and check version 17 and upgrade earlier versions to
+it. This page says what version 17 adds: a study of the natural frequencies and mode shapes of a CAD part or assembly.
+All 12 cases of section 8 are wired and run ([acceptance](cad_modes_acceptance.md)). A later change that corrects this
+page updates it, its Korean page and the tests together.
 
 **Why a new version.** The study kind `modes` is unknown to a version 16 reader (`CAD_SCHEMA`). A version 17 file is
 refused by version 16 readers with `CAD_VERSION_NEWER`.
