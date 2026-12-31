@@ -166,8 +166,14 @@ def test_st6_a_quantity_whose_change_is_in_steps_solved_alike_has_no_verdict():
     assert all(0.5 < s["same_step_shares"][k] < 1 for k in s["estimates"])
 
 
-def test_st7_one_or_two_steps_are_not_judged():
+def test_st7_one_or_two_steps_are_not_judged_unless_they_warn():
+    # two steps whose runs differ by more than the limit warn all the same (the warning first)
     mesh, kw = column_case(end=4 * 3600.0, steps=2, h0=-5.0, name="silt", cells=20)
+    c = solve_richards(mesh, step_check=True, **kw)
+    assert c.step_check["largest_estimate"] > STEP_CHECK_LIMIT
+    assert any(w.startswith(STEP_CHECK_SENTENCE) for w in c.warnings)
+    # two steps that differ little are not judged
+    mesh, kw = column_case(end=4 * 3600.0, steps=2, h0=-0.5, name="silt", cells=20)
     c = solve_richards(mesh, step_check=True, **kw)
     assert c.step_check["largest_estimate"] is None and "2 asked-for step(s)" in c.step_check["not_judged"]
     assert any(w.startswith(STEP_CHECK_NOT_JUDGED) and "at least 3 steps" in w for w in c.warnings)

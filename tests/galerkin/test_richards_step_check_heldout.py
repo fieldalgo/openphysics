@@ -59,14 +59,23 @@ def test_the_amendment_on_the_stored_run_sn2():
     t = heldout.amended_score(records, half, heldout.amended())
     print(json.dumps(t, indent=1))
     # SC1 still holds: every bad quantity (6 and 3 steps) is warned or said not judged; none is missed
-    assert (t["bad_warned"], t["bad_not_judged"], t["bad_missed"]) == (10, 1, 0), t
-    # SC3: the advice withdrawn from one run (now not judged); the other advised reruns are those of the record
-    assert t["advice_withdrawn"] == [70], t
-    assert t["changed_runs"] == 22 and t["good_runs_not_judged"] == 3, t
-    assert (t["good_quantities_not_judged"], t["good_quantities"]) == (47, 570), t
+    assert (t["bad_warned"], t["bad_not_judged"], t["bad_missed"]) == (11, 0, 0), t
+    # SC3: no advice withdrawn (the warning first): the advised reruns are those of the record
+    assert t["advice_withdrawn"] == [], t
+    assert t["changed_runs"] == 40 and t["good_runs_not_judged"] == 14, t
+    assert (t["good_quantities_not_judged"], t["good_quantities"]) == (132, 570), t
     # SC2 on the runs and quantities still judged at 6 steps
     assert (t["sc2_good_runs"], t["sc2_false_alarm_runs"], t["sc2_good_quantities"],
-            t["sc2_false_alarm_quantities"]) == (45, 7, 264, 12), t
+            t["sc2_false_alarm_quantities"]) == (39, 8, 212, 15), t
+    # every run the first rule warned is still warned
+    reports = heldout.amended()
+    for half, group in ((False, records), (True, half)):
+        for o in group:
+            n = reports.get((o["set"], o["case"], half))
+            if n is None or o.get("status") != "ok" or n.get("status") == "refused":
+                continue
+            if o["largest_estimate"] is not None and o["largest_estimate"] > 0.03:
+                assert n["largest_estimate"] > 0.03, (o["case"], half)
 
 
 def test_the_new_runs_sn1_with_the_first_share():
@@ -81,7 +90,23 @@ def test_the_new_runs_sn1_with_the_first_share():
     assert (t["good_quantities"], t["good_not_judged"], t["good_warned"]) == (94, 90, 0), t
 
 
-def test_the_new_runs_sn1b():
+def test_the_new_runs_sn1c():
+    data = json.loads(sn1.RECORDS.read_text(encoding="utf-8"))
+    assert len(data["scan_c"]) == 300 and [r["candidate"] for r in data["judged_c"]] == sn1.kept(data["scan_c"])
+    at = {share: sn1.score_c(data["judged_c"], share) for share in (0.4, 0.05)}
+    print(json.dumps(at, indent=1, default=str))
+    for t in at.values():
+        assert t["runs"] == 40 and t["silent"] == [], t
+        assert (t["bad_quantities"], t["bad_not_judged"], t["bad_in_warned_runs"]) == (2, 1, 1), t
+        assert (t["runs_within_1_percent"], t["false_alarms_within_1_percent"]) == (15, 2), t
+        assert (t["good_quantities"], t["good_warned"]) == (100, 7), t
+    assert at[0.4]["good_not_judged"] == 38 and at[0.05]["good_not_judged"] == 85
+    assert [c for c, _q, _e in at[0.4]["unsettled_above_5_percent_silent"]] == [41]
+    assert at[0.05]["unsettled_above_5_percent_silent"] == []
+
+
+def test_the_new_runs_sn1b_with_the_second_share():
+    # the record of SN1b, judged with STEP_CHECK_SAME_SHARE 0.4 and without the warning first (both since replaced)
     data = json.loads(sn1.RECORDS.read_text(encoding="utf-8"))
     assert [r["candidate"] for r in data["judged_b"]] == sn1.kept(data["scan"], skip=40)
     t = sn1.score(data["judged_b"])
@@ -93,16 +118,18 @@ def test_the_new_runs_sn1b():
     assert [c for c, _q, _e in t["unsettled_above_5_percent_silent"]] == [309], t
 
 
-#: the SN1b runs with a bad quantity and the unsettled silent one, rerun in CI against their records
-SN1B_CI = (227, 275, 309)
+#: the SN1c runs with a bad quantity and the one silent at 0.4 against an unsettled reference, rerun in CI against
+#: their raw records (which do not depend on STEP_CHECK_SAME_SHARE)
+SN1C_CI = (41, 49, 117)
 
 
 @pytest.mark.slow
-@pytest.mark.parametrize("candidate", SN1B_CI)
-def test_an_sn1b_run_gives_its_record(candidate):
+@pytest.mark.parametrize("candidate", SN1C_CI)
+def test_an_sn1c_run_gives_its_record(candidate):
     data = json.loads(sn1.RECORDS.read_text(encoding="utf-8"))
-    want = next(r for r in data["judged_b"] if r["candidate"] == candidate)
-    got = json.loads(json.dumps(sn1.judge(candidate, sn1.cases.sn1_candidates(400)[candidate]), default=str))
+    want = next(r for r in data["judged_c"] if r["candidate"] == candidate)
+    entry = sn1.cases.sn1_candidates(300, sn1.SEED_C)[candidate]
+    got = json.loads(json.dumps(sn1.judge_raw(candidate, entry), default=str))
     assert heldout.close(got, want), (got, want)
 
 
