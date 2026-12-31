@@ -93,16 +93,21 @@ def blas_threads() -> int | None:
     return None
 
 
+# a name only the calling process puts in sys.modules; nothing can import it
+PARENT_MARKER = "points_runners_parent_marker"
+
+
 def _process(extra: dict) -> dict:
     sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "_support"))
     from process_memory import peak_rss_bytes
     return {**extra, "pid": os.getpid(), "env": {k: os.environ.get(k) for k in BLAS_VARIABLES},
-            "blas_threads": blas_threads(), "peak_rss": peak_rss_bytes(), "pytest_loaded": "pytest" in sys.modules}
+            "blas_threads": blas_threads(), "peak_rss": peak_rss_bytes(), "parent_marker": PARENT_MARKER in sys.modules}
 
 
 def with_process(point, max_nodes):
     """The default runner's summary with "_process": the worker's pid, BLAS variables and threads,
-    peak RSS, and whether pytest is loaded there (it is not in a spawned worker)."""
+    peak RSS, and whether the module the caller marked itself with is loaded there (a forked worker
+    inherits it, a spawned one does not)."""
     summary = _run_point(point, max_nodes)
     return {**summary, "_process": _process({})}
 

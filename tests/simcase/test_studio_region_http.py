@@ -1079,7 +1079,8 @@ def test_s14b_scope_cancellation_neither_spins_nor_continues_after_the_thread(mo
     async def counted(*args, **kwargs):
         waits.append(1)
         return await original_wait(*args, **kwargs)
-    monkeypatch.setattr(asyncio, 'wait', counted)
+    # only the calls of the module under test: anyio's own thread wait may use asyncio.wait too (4.17 does)
+    monkeypatch.setattr(regions, 'asyncio', SimpleNamespace(**{**vars(asyncio), 'wait': counted}))
     release, returned = threading.Event(), threading.Event()
     def validation():
         try:

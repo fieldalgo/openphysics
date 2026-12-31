@@ -10,8 +10,8 @@
   and no worker is left.
 * Q5 each worker runs with the BLAS variables at 1 (and OpenBLAS at 1 thread, where ctypes finds it);
   this process's environment ends as it began.
-* Q6 workers are spawned (pytest is not loaded in them); the callers without an importable main file
-  work or are refused at once with words; a script without the main guard is refused with words.
+* Q6 workers are spawned (a module only the caller has loaded is not in them); the callers without an
+  importable main file work or are refused at once with words; a script without the main guard is refused with words.
 * Q7 memory: a worker's peak does not grow with the points it has run.
 * Q8 a workers value that is not a positive integer is refused before any process starts.
 """
@@ -24,6 +24,7 @@ import subprocess
 import sys
 import textwrap
 import time
+import types
 from pathlib import Path
 
 import pytest
@@ -33,7 +34,7 @@ from simcase import RunPointsError, run_points, sweep_point
 sys.path.insert(0, str(Path(__file__).parent))
 from test_optimize import SLAB  # noqa: E402
 
-import points_runners  # noqa: E402,F401  (workers import it by name)
+import points_runners  # noqa: E402  (workers import it by name)
 
 HERE = Path(__file__).parent
 ROOT = HERE.parents[1]
@@ -143,10 +144,11 @@ def test_q5_each_worker_runs_one_blas_thread_and_this_environment_is_unchanged(m
 
 # ----------------------------------------------------------------------------- Q6: spawn and callers
 
-def test_q6_workers_are_spawned_not_forked():
+def test_q6_workers_are_spawned_not_forked(monkeypatch):
+    # a marker of our own: a library may import pytest itself (numpy.testing does from NumPy 2.6 on)
+    monkeypatch.setitem(sys.modules, points_runners.PARENT_MARKER, types.ModuleType(points_runners.PARENT_MARKER))
     got = run_points(slab_points(2), workers=2, _runner="points_runners:with_process")
-    assert "pytest" in sys.modules
-    assert [e["summary"]["_process"]["pytest_loaded"] for e in got] == [False, False]
+    assert [e["summary"]["_process"]["parent_marker"] for e in got] == [False, False]
 
 
 SCRIPT = """
