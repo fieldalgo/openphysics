@@ -318,8 +318,12 @@ the likely cause for the options in use: in the first two steps of a consistent 
 solid's discrete equilibrium (start from a static shape); in the first two steps with a spectral radius, the
 generalized-α first-step overshoot on modes the step does not resolve (start from a static shape, or use Newmark);
 with the default
-(untied) transfer, its midpoint work below a critical time step (rerun with `straight_interface=True` or a larger
-step); with the tie, the start or a step too large. An `FsiConvergenceError` adds the balance reached before the
+(untied) transfer, its midpoint work, told apart as in [2D](fsi.md#the-energy-check): growing below a critical
+time step (rerun with `straight_interface=True` or a larger step), not growing in a driven run (rerun with half the
+step), and otherwise, or when the transfer's share is not at least half of the excess, no direction (compare two
+runs with different steps). On the inflow plate below at 1 m/s and Δt 0.04 the share is −2.9e-5 against an excess of
+2.7e-2, and the text names no direction; without that floor it named a larger step, where the largest deflection is
+−22 % against Δt 0.005 (−9.5 % at 0.02); with the tie, the start or a step too large. An `FsiConvergenceError` adds the balance reached before the
 failing step, with the reference and the bound in use. It replaces a warning on `interface_work_mismatch` above 5e-2 (the 2D document kind's rule), which
 missed the worst case below and warned on correct runs with a heavy fluid.
 

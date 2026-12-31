@@ -280,3 +280,18 @@ def test_the_transfer_is_told_apart_by_its_share_s_trend(last, driven, said):
     share = [0.0] + [1.0] * 5 + [last]
     assert said in _Trend(share, driven).energy_remedy(len(share) - 1)
     assert _fsi_energy.TRANSFER_TREND_STEPS == 5
+
+
+@pytest.mark.parametrize("last, excess, said", [(2.0, 4.0, "GROWS"), (2.0, 4.01, "not the main part"),
+                                                 (-2.0, 1.0, "not the main part"), (0.95, 1.9, "half the time step"),
+                                                 (0.95, 1.91, "not the main part"), (-0.95, 0.5, "not the main part")])
+def test_a_case_is_named_only_when_the_transfer_s_share_raises_the_excess(last, excess, said):
+    """The floor (TRANSFER_FLOOR 0.5, chosen after the runs) and the sign: a 3D inflow plate at dt 0.04 had a share of
+    -2.9e-5 against an excess of 2.7e-2, and the ratio of two small negative shares read as growth."""
+    check = _Trend([0.0] + [1.0 if last > 0 else -1.0] * 5 + [last], True)
+    check.excess = [0.0] * 6 + [excess]
+    text = check.energy_remedy(6)
+    assert said in text
+    if said == "not the main part":
+        assert "compare two runs" in text and "larger time step" not in text and "half the time step" not in text
+    assert _fsi_energy.TRANSFER_FLOOR == 0.5

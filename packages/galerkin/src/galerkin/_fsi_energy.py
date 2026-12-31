@@ -9,7 +9,8 @@ energy, the larger of E(0) and int |load_power|. Against E(0) it warns at the fi
 against the loads' work (a driven run) when the excess has stayed above ENERGY_EXCESS_DRIVEN for ENERGY_DRIVEN_STEPS
 steps in a row. The cause it names follows the options in use.
 The untied transfer's work is told apart by its share's trend (TRANSFER_TREND_STEPS, TRANSFER_GROWTH,
-TRANSFER_STEADY): growing, steady in a driven run, or neither.
+TRANSFER_STEADY): growing, steady in a driven run, or neither; a case is named only when the share raises the excess
+and is at least TRANSFER_FLOOR of it.
 """
 import warnings
 
@@ -29,6 +30,10 @@ ENERGY_DRIVEN_STEPS = 5
 TRANSFER_TREND_STEPS = 5
 TRANSFER_GROWTH = 1.1
 TRANSFER_STEADY = 0.95
+#: a case of the transfer is named only when its share raises the excess (is positive) and is at least this fraction
+#: of the excess; otherwise the text says to compare two runs with different time steps. Chosen after the runs: the
+#: warned runs whose case was right had 0.80 to 7.2, a 3D inflow plate at a coarse step -0.001
+TRANSFER_FLOOR = 0.5
 
 
 class EnergyBalanceWarning(UserWarning):
@@ -148,6 +153,11 @@ class EnergyCheck:
                     "use Newmark (spectral_radius=None)")
         if not self.tied:
             trend = self.transfer_trend()
+            share, excess = self.share[-1], self.excess[-1]
+            if not (share > 0 and share >= TRANSFER_FLOOR * excess):
+                return (f"the default (untied) transfer's work is not the main part of it (it added {share:.3g} of the "
+                        f"reference energy against the excess {excess:.3g}), so the step's direction is not known "
+                        "from this run: compare two runs with different time steps")
             said = ("" if trend is None else f" (the work the transfer added, {self.share[-1]:.3g} of the reference "
                     f"energy, is {trend:.3g} times its share {TRANSFER_TREND_STEPS} steps before)")
             if trend is not None and trend >= TRANSFER_GROWTH:
