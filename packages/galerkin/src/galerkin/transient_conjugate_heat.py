@@ -126,6 +126,9 @@ class TransientConjugateHeatResult(ResultSurface):
     advective_heat_rate by int rho_c T div u and the jumps of rho_c u . n between regions (galerkin.conjugate_heat's
     exterior_enthalpy_outflow_per_depth, the same terms). reaction_heat_rate_at_output (Nt, n) W/m: the heat each
     prescribed dof puts in, averaged over the step that ends at each output time (zero at time[0] and at free dofs).
+    step_start_temperature_at_output (Nt, n) K and step_size_at_output (Nt,) s: the start state and the size of that
+    step (the initial field and 0 at time[0]); the heat a part of the mesh stores in it, its mass times (temperature -
+    start) / size, is the storage in those reactions.
     balance_gross_scale_per_depth (S,) W/m: the larger of the step's gross enthalpy throughput (int rho_c |T u . n| over
     the exterior, step-averaged) and its stored heat at absolute temperature over the step (sum of the mass times |T|
     / h): the scale of the rounding of the step's net balance terms. temperature_excursion (K): the
@@ -164,6 +167,8 @@ class TransientConjugateHeatResult(ResultSurface):
     exterior_enthalpy_outflow_rate_per_depth: np.ndarray
     balance_gross_scale_per_depth: np.ndarray
     reaction_heat_rate_at_output: np.ndarray
+    step_start_temperature_at_output: np.ndarray
+    step_size_at_output: np.ndarray
     temperature_excursion: float
     excursion_above_data: float
     excursion_below_data: float
@@ -196,7 +201,8 @@ class TransientConjugateHeatResult(ResultSurface):
             "outward_prescribed_heat_rate_per_depth", "outward_convective_heat_rate_per_depth",
             "advective_heat_rate_per_depth", "balance_closure_per_depth",
             "exterior_enthalpy_outflow_rate_per_depth", "balance_gross_scale_per_depth",
-            "reaction_heat_rate_at_output")}})
+            "reaction_heat_rate_at_output")},
+        "step_start_temperature_at_output": "K", "step_size_at_output": "s"})
 
 
 def _takes_time(f, frozen, label, forms):
@@ -968,6 +974,9 @@ def solve_transient_conjugate_heat(mesh, *, thermal_conductivity, volumetric_hea
     out = [T.copy()]
     sizes, rows, bounds = [], [], []
     reactions, last_reaction = [np.zeros(len(T))], np.zeros(len(T))
+    # the start state and size of the step that ends at each output: with them the stored heat of any part of the mesh
+    # over that step, its mass times (T_end - T_start) / h, is the storage in the step's reactions
+    starts, last_start, step_sizes_out, last_h = [out[0].copy()], out[0].copy(), [0.0], 0.0
     estimates = []                      # the embedded error estimate of every accepted TR-BDF2 step, K
     # each region's extremes over every accepted step's end state and the outputs (a dof its cells share with another
     # region counts to both)
@@ -1106,6 +1115,7 @@ def solve_transient_conjugate_heat(mesh, *, thermal_conductivity, volumetric_hea
                 cooling += h_step * float(np.dot(weights, extremes[:, 1]))
                 # land on the target exactly: t + (target - t) can miss it by one unit in the last place
                 t = float(target) if h_step == target - t else t + h_step
+                last_start, last_h = T + offset, h_step
                 T = T_new
                 seen(T + offset, t)
                 # the data's range spans every stage time, not the output times alone
@@ -1113,6 +1123,8 @@ def solve_transient_conjugate_heat(mesh, *, thermal_conductivity, volumetric_hea
                 low, high = min(low, stage_low), max(high, stage_high)
         out.append(T + offset)
         reactions.append(last_reaction)
+        starts.append(last_start)
+        step_sizes_out.append(last_h)
         # the excursion is judged on the output states: the first steps after an initial field that disagrees with a
         # prescribed temperature (a quench) overshoot with the Galerkin mass for a few diffusion times of a cell, and
         # refining does not remove that (the adaptive steps shrink with the cells)
@@ -1146,7 +1158,8 @@ def solve_transient_conjugate_heat(mesh, *, thermal_conductivity, volumetric_hea
         outward_convective_heat_rate_per_depth=ro(rows[:, 4]), advective_heat_rate_per_depth=ro(rows[:, 5]),
         balance_closure_per_depth=ro(rows[:, 6]), exterior_enthalpy_outflow_rate_per_depth=ro(rows[:, 7]),
         balance_gross_scale_per_depth=ro(rows[:, 8]),
-        reaction_heat_rate_at_output=ro(np.array(reactions)), temperature_excursion=max(excursion, 0.0),
+        reaction_heat_rate_at_output=ro(np.array(reactions)), step_start_temperature_at_output=ro(np.array(starts)),
+        step_size_at_output=ro(np.array(step_sizes_out)), temperature_excursion=max(excursion, 0.0),
         excursion_above_data=above, excursion_below_data=below,
         step_error_estimate=None if time_integration == "backward_euler" else ro(estimates),
         temperature_extremes_by_region=MappingProxyType({n: tuple(e) for n, e in zip(names, extremes_seen)
