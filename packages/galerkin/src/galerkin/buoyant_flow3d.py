@@ -39,8 +39,8 @@ from . import _stokes3d_common as common
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
 from ._rounding_floor import STOP_ERROR, STOP_NOISE, STOP_REPORTED, STOP_ROUNDING, WARN_EXCESS, rounding_stop
 from ._tetra_materials import refuse_live_3d
-from .buoyant_flow import (CONTINUATION_STEPS, NEWTON_ITERATIONS, NON_BOUSSINESQ, ONSET_RAYLEIGH, REST_PECLET,
-                           STALL_AFTER, STALL_DROP, TOLERANCE, TURBULENT_RAYLEIGH)
+from ._buoyant_flow_common import NON_BOUSSINESQ, ONSET_RAYLEIGH, REST_PECLET, TOLERANCE, TURBULENT_RAYLEIGH
+from .buoyant_flow import CONTINUATION_STEPS, NEWTON_ITERATIONS, STALL_AFTER, STALL_DROP
 from .conjugate_heat3d import ConjugateHeat3DResult
 from .core.checks import finite_scalar, readonly_copy
 from .mesh3d import OUTWARD_FACES, Mesh3D
