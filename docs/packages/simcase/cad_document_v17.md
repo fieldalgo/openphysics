@@ -139,7 +139,9 @@ and 2.7 GB, and one of 27,783 took 9 s and 0.8 GB (one thread), so memory decide
 The study panel offers **Natural frequencies** with the number of modes, the element order, the bodies and the mesh.
 The result shows a table of the modes (frequency, effective mass along x, y and z), and the shape of the chosen mode
 drawn on the part, deformed, coloured by its relative displacement from 0 to 1, still or moving. The words say that
-the size of the motion is not a result. The table exports as CSV and a mode as VTU and XDMF like the other fields.
+the size of the motion is not a result. The table exports as CSV. The server's MSH, VTU and XDMF exports (version 12 section 10) and
+`simcase.export` take the record like any other: one file with every mode, a vector `mode_<n>` per node for each, and the
+frequencies `frequency_hz` as field data.
 
 ## 8. Registered cases
 
@@ -165,8 +167,8 @@ Fixed before any code runs. References are closed forms or an independent solve;
 | Part | Changes |
 |---|---|
 | Readers and editing | version 17 and the kind `modes` in Studio's reader and editor and in the worker's reader, with shared fixtures |
-| Server | the checks, the solve, the record, the summary, the memory count and the estimate |
-| Studio | the panel, the table, the shapes and the exports |
+| Server | the checks, the solve, the record, the summary, the memory count, the estimate, and the MSH, VTU and XDMF exports |
+| Studio | the panel, the table with its CSV, the shapes, and the buttons of the server's exports |
 | Acceptance | the cases of section 8, written before the solve lands |
 
 ## 10. Later, not promised
