@@ -1,8 +1,9 @@
 {
- "durations": {
-  "seconds": {
-   "tests/simcase/test_multiphysics_on_result.py": 7.0,
-   "tests/simcase/test_studio_multiphysics_chain3d.py": 22.0
+  "durations": {
+    "seconds": {
+      "tests/simcase/test_multiphysics_on_result.py": 7.0,
+      "tests/simcase/test_studio_multiphysics_chain3d.py": 22.0,
+      "tests/simcase/test_studio_multiphysics_chain3d_page.py": 6.0
+    }
   }
- }
 }

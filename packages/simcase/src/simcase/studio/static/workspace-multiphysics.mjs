@@ -175,7 +175,8 @@ export function lengthsNote(doc){const u=geometryBlock(doc)?.length_unit;return 
 export function materialUses(doc){
  const block=geometryBlock(doc),uses=new Map();
  const add=(ref,region)=>{if(typeof ref!=='string')return;if(!uses.has(ref))uses.set(ref,[]);uses.get(ref).push(region);};
- for(const f of block?.features||[])add(f.material,f.name);
+ // a stack of layers (a 3D component) names a material per layer
+ for(const f of block?.features||[]){add(f.material,f.name);for(const l of Array.isArray(f?.layers)?f.layers:[])add(l?.material,l?.name);}
  add(block?.background?.material,'background');
  return [...uses].map(([ref,regions])=>({ref,local:!ref.startsWith('physmat:'),regions,label:materialLabel(ref,regions)}));
 }
