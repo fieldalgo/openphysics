@@ -1291,10 +1291,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-PLASTIC-BIFURCATION of mechanics.finite_strain_plasticity3d (a path past a load where the body can turn aside): 348 and 245 until then.
     # W-ACTUATION-MESH of em.electrostatic_actuation2d: 346 and 243 until then.
     # W-FSI-ENERGY of fsi.transient2d (the engine's energy check: energy that no load supplied): 447 and 317 until then.
-    assert len(codes) == 448
+    # W-HEAT-RESOLUTION and I-HEAT-RESOLUTION-SKIPPED of thermal.steady2d (the mesh cut finer): 448, 318 and 64 until then.
+    assert len(codes) == 450
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 66
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 318
-    assert sum(1 for c in codes.values() if c["severity"] == "info") == 64
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 319
+    assert sum(1 for c in codes.values() if c["severity"] == "info") == 65
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
         assert c["en"] and c["ko"]

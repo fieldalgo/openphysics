@@ -800,6 +800,8 @@ def run_thermal(doc, verbose=True, *, mesh_limits=None):
         raise ValueError('thermal calculation inputs changed during the solve')
     from . import source_resolution
     source_resolution.flag(doc, mesh, views.galerkin_heat_arguments(kwargs), solution.temperature)
+    from . import heat_resolution
+    heat_resolution.flag(doc, mesh, views.galerkin_heat_arguments(kwargs), solution.temperature, solve_steady_heat)
     if boundary_enabled:
         for attr in ('outward_prescribed_heat_rate_per_depth', 'ambient_convective_heat_rate_per_depth',
                      'outward_convective_heat_rate_per_depth', 'applied_heat_rate_per_depth'):
