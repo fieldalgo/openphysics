@@ -115,7 +115,9 @@ by their own scale (the sums of the absolute values of their terms), and the lar
 solves are sparse LU with two refinement steps: SuperLU in its COLAMD order with partial pivoting, or from 20,000 unknowns
 on in a nested-dissection order of the mesh without row exchanges. The second counts only if its refined step has a
 backward error of at most `1e-13` in every row, otherwise the first one answers. Near convergence the last factor serves
-again as long as refinement with it reaches that error.
+again as long as refinement with it reaches that error. Where the stress scale `eta_p / lambda` is very large (micrometre
+channels of a very viscous fluid, or a very short relaxation time), the COLAMD factor may fail the first stage, so that a
+mesh below 20,000 unknowns is refused ("did not converge from the Stokes start") while a finer one is solved.
 
 If Newton fails at a stage after at least one stage converged, `ViscoelasticConvergenceError` (a `RuntimeError`)
 names **the high-Weissenberg-number problem**: a steady solution may not exist, or not be resolved, at that
@@ -123,7 +125,7 @@ Weissenberg number on that mesh. It carries `history` (every normalized residual
 tried) and `last_converged_relaxation_time`; no partial result is returned. If the first stage already fails, the
 same error has a plain message.
 
-**Cost.** One Newton step costs at most one sparse LU of the coupled system. Measured on one
+**Cost.** One Newton step costs at most one sparse LU of the coupled system, or two where the first is refused. Measured on one
 thread, solves from the Stokes start (Oldroyd-B, Wi 0.3, 23 or 24 Newton steps): the cylinder mesh C1 (3,154 triangles) 26 s
 and 0.4 GB; C2 (10,040) 90 s and 1.2 GB; C3 (23,071) 3.5 minutes and 2.8 GB. With the COLAMD order alone they took 58 s,
 3.9 minutes and 14.7 minutes, the last with 3.6 GB; the fields agree to 5e-15.

@@ -121,6 +121,8 @@ def test_the_dissected_step_is_the_pivoted_one(case, monkeypatch):
     assert system._dissected_step(J, -system.residual(x, model, tau_s)[system.free]) is not None         # not refused
     step = system.newton_step(x, model, tau_s)
     assert np.max(np.abs(step - pivoted)) <= 1e-10 * np.max(np.abs(pivoted)) and not np.array_equal(step, pivoted)
+    if system.gauge:                                             # the multiplier, which couples to every pressure, goes last
+        assert system._elimination[0][-1] == len(system.free) - 1 and system.free[-1] == system.o_m
     # the second system takes the order of the first
     y = 0.5 * x
     monkeypatch.setattr(engine, "DISSECTION_FROM", 10 ** 9)
@@ -148,6 +150,29 @@ def test_the_dissected_factor_has_one_size_for_every_relaxation_time(monkeypatch
         assert system.newton_step(x, model, system.supg(x, relaxation_time)) is not None
         system.last_factor = None
     assert len(sizes) == 3 and set(sizes) == {("NATURAL", sizes[0][1], True)}
+
+
+def test_a_solve_keeps_no_factor_between_stages_or_afterwards(monkeypatch):
+    assert engine.DISSECTION_FROM <= 25808                       # the cylinder mesh C1, where the order takes half the time
+    monkeypatch.setattr(engine, "DISSECTION_FROM", 0)
+    original, held, orders = engine.newton, [], []
+
+    def newton(system, model, x, history):
+        held.append(system.last_factor)
+        result = original(system, model, x, history)
+        orders.append(system._elimination[0])
+        return result
+
+    monkeypatch.setattr(engine, "newton", newton)
+    case = vc.Channel(2.0)
+    prescribed, traction = case.conditions()
+    model = MODELS["oldroyd_b"]
+    inflow = ve.channel_inflow_conformation(model, solvent_viscosity=0.59, width=1.0, mean_velocity=case.flow_rate())
+    system, *_ = ve._solve(vc.channel_mesh(4), model=model, solvent_viscosity=0.59, mass_density=0.0,
+                           prescribed_velocity=prescribed, traction=traction, inflow_conformation={"left": inflow})
+    assert len(held) == engine.STAGES and held == [None] * engine.STAGES
+    assert all(order is orders[0] for order in orders)                                   # made once
+    assert system.last_factor is None and system._elimination is None and system._fixed_pattern is None
 
 
 @pytest.mark.parametrize("refusal", ["defect", "breakdown"])
