@@ -94,7 +94,7 @@ class Model:
     """The case's version 13 assembly, built step by step."""
 
     def __init__(self, parts):
-        self.doc = {"format": "openphysics-cad", "version": 16, "kind": "assembly", "name": "Acceptance assembly",
+        self.doc = {"format": "openphysics-cad", "version": 17, "kind": "assembly", "name": "Acceptance assembly",
                     "unit": "mm", "next_id": 1000,
                     "parts": [dict(id=pid, name=pid, **copy.deepcopy(CORPUS["fixtures"][fx]))
                               for pid, fx in parts.items() if pid.startswith("partdef")],
@@ -766,7 +766,7 @@ process.stdout.write(JSON.stringify(seen));
 """
 
 
-def part_document_of(fixture, version=16):
+def part_document_of(fixture, version=17):
     """A fixture as a part document of the given version, without physics."""
     return {"format": "openphysics-cad", "version": version, "name": fixture, "unit": "mm",
             **copy.deepcopy(CORPUS["fixtures"][fixture]), "materials": [], "bodies": [], "interfaces": [],

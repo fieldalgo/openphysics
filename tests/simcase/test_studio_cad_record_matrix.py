@@ -69,7 +69,7 @@ def assembly_doc(name):
     instances, override, conditions, study = KINDS[name]
     studies = [] if study is None else [dict({"id": "study50", "name": "S"}, **study)] if study is not SWEEP else [copy.deepcopy(SWEEP)]
     doc = T.assembly(instances, override, conditions, studies)
-    doc["version"] = 16            # Studio upgrades a document as it opens it, so its runs carry the current version
+    doc["version"] = 17            # Studio upgrades a document as it opens it, so its runs carry the current version
     return doc
 
 
@@ -87,7 +87,7 @@ def part_doc(assembly):
     for s in studies:
         if s["kind"] == "sweep":
             s["parameter"] = {k: v for k, v in s["parameter"].items() if k != "part"}
-    return {"format": "openphysics-cad", "version": 16, "name": "Plate", "unit": assembly["unit"], "next_id": assembly["next_id"],
+    return {"format": "openphysics-cad", "version": 17, "name": "Plate", "unit": assembly["unit"], "next_id": assembly["next_id"],
             "files": part["files"], "workplanes": part["workplanes"], "commands": part["commands"],
             "materials": assembly["materials"], "bodies": [dict(entry, body="body3")], "interfaces": [],
             "conditions": conditions, "studies": studies}
