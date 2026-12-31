@@ -49,8 +49,13 @@ WHERE = 'docs/architecture.md, "The execution line"'
 #: conduction, heat and structure needs an electric member that solves no heat. The type is there so that such
 #: a chain can be links between types and not one more bundled type: a multiphysics document links it to
 #: ``thermal.steady3d`` and ``mechanics.thermoelastic3d`` (docs/packages/simcase/multiphysics_document.md).
-MAX_KINDS = 86
-MAX_TYPES = 126
+#:
+#: 87 kinds and 127 types since ``thermal.transient_conjugate2d``: ``thermal.conjugate2d`` in time, a branch that was
+#: finished and reviewed before this line was drawn and is landed as it stands (decided 2026-12-26). Like the steady
+#: type it solves the fluid's flow and the heat of solid and fluid in one type, so it is on ``BUNDLED``; it adds no
+#: coupling loop of its own (the flow is solved once, steady, and carried into the heat solve).
+MAX_KINDS = 87
+MAX_TYPES = 127
 
 #: Types whose name says that they solve two physics in one type.
 BUNDLED_NAME = re.compile(r"^(joule|thermoelectric|piezoelectric|fsi)\.|thermoelastic|conjugate|vibroacoustic"
@@ -58,7 +63,7 @@ BUNDLED_NAME = re.compile(r"^(joule|thermoelectric|piezoelectric|fsi)\.|thermoel
 
 #: How many entries ``BUNDLED`` and ``RELAXED_LOOPS`` have. Removing an entry lowers its number here too, so
 #: that a list which has shrunk cannot grow back to where it was.
-MAX_BUNDLED = 33
+MAX_BUNDLED = 34
 MAX_RELAXED_LOOPS = 11
 
 #: Document types that solve two physics in one type. A new pair is a coupling between two types, not a type.
@@ -70,7 +75,8 @@ BUNDLED = frozenset({
     "mechanics.transient_thermoelastic3d", "mechanics.vibroacoustic3d", "mechanics.vibroacoustic_exterior3d",
     "piezoelectric.harmonic3d", "piezoelectric.modes3d", "piezoelectric.static3d", "thermal.buoyant2d",
     "thermal.conjugate2d", "thermal.conjugate3d", "thermal.low_mach_buoyant2d", "thermal.mhd_duct2d",
-    "thermal.transient_buoyant2d", "thermoelectric.steady3d", "thermoelectric.transient3d",
+    "thermal.transient_buoyant2d", "thermal.transient_conjugate2d", "thermoelectric.steady3d",
+    "thermoelectric.transient3d",
     # by judgement, their names do not say it: flow and deformation, moisture and deformation, film and contact
     "mechanics.poroelasticity2d", "mechanics.hygrothermal3d", "mechanics.elastohydrodynamic_contact",
 })
