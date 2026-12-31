@@ -206,7 +206,8 @@ AE3은 `iteration_limit=1000`을 줍니다).
 
 - 영역마다의 저장 수량(`stored water [name]`);
 - 물을 받거나 내주는 태그마다의 누적 유입량(`cumulative inflow [tag]`);
-- 시작 이후 더해진 물의 중심의 `g_hat` 방향 깊이(`added water's depth`).
+- 시작 이후 더해진 물의 중심의 `g_hat` 방향 깊이(`added water's depth`). 더해진 물이 저장 수량의
+  `STEP_CHECK_ROUNDING` = 1e-10 이하인 시각에는 반올림일 뿐이므로 0입니다.
 
 변화가 해석의 가장 큰 물 변화의 `STEP_CHECK_FLOOR` = 0.01보다 작은 양은 판정하지 않습니다. 깊이는 저장 변화가 1 %
 이상이고 자신의 변화가 `STEP_CHECK_DEPTH_FLOOR` = 0.01 m 이상이어야 합니다. 가장 큰 추정이 `STEP_CHECK_LIMIT` = 0.03을
