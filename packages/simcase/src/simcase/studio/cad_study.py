@@ -31,7 +31,7 @@ STRUCTURAL_ADAPTER_VERSION = 2
 #: the same section: 3 where the surface has one vertex per body at a node of several bodies' exposed faces
 SPLIT_SURFACE_ADAPTER_VERSION = 3
 RESULTS = {"transient_heat": "cad-transient-heat-v2", "electric": "cad-electric-v2", "joule": "cad-joule-v2",
-           "structural": "cad-structural-v2", "thermo_structural": "cad-structural-v2"}
+           "structural": "cad-structural-v2", "thermo_structural": "cad-structural-v2", "modes": "cad-modes-v1"}
 THERMAL = cad_mesh.THERMAL
 ELECTRIC = ("potential", "current")
 STRUCTURAL = ("fixed", "displacement", "symmetry", "pressure", "force")
@@ -57,7 +57,7 @@ def reads(kind):
     """The condition categories a study kind reads (section 6)."""
     return {"transient_heat": ("thermal",), "electric": ("electric",), "joule": ("thermal", "electric"),
             "steady_heat": ("thermal",), "structural": ("structural",),
-            "thermo_structural": ("thermal", "structural")}[kind]
+            "thermo_structural": ("thermal", "structural"), "modes": ("structural",)}[kind]
 
 
 def category(c):
@@ -341,7 +341,8 @@ def check(doc, study_id, h_mm=None, curve_tolerance_mm=None):
     return checked
 
 
-STRUCTURAL_KINDS = ("structural", "thermo_structural")
+#: cad_document_v17.md section 3: a modes study is checked, meshed and listed as a structural one
+STRUCTURAL_KINDS = ("structural", "thermo_structural", "modes")
 
 
 #: the study kinds whose solve on listed bodies is built in full (cad_document_v16.md section 18: the solve, the
@@ -907,6 +908,29 @@ def limit_refusal(study, nodes):
                         f"{RECORD_VALUES:,} temperature values a record keeps; save fewer times (a larger save_every).",
                         reason="record", values=len(saved) * nodes, limit=RECORD_VALUES)
     return None
+
+
+def modes_record_refusal(checked, split):
+    """cad_document_v17.md section 6: CAD_RESULT_LIMIT ``record`` after meshing, a modes study whose ``count`` x 3 x (nodes
+    of the solved bodies, at order 2 the vertices and edge nodes) shape values pass ``RECORD_VALUES``; ``params`` as
+    version 10 section 10's. None for another kind."""
+    study = checked["study"]
+    if study["kind"] != "modes":
+        return None
+    cells = split["tetrahedra"]
+    listed = listed_of(checked)
+    if listed is not None:
+        index = [split["bodies"].index(b) for b in listed]
+        cells = cells[np.isin(split["regions"], index)]
+    nodes = int(len(np.unique(cells)))
+    if int(study.get("element_order", 1)) == 2:
+        nodes += cad_mesh.edge_count(cells)
+    values = int(study["count"]) * 3 * nodes
+    if values <= RECORD_VALUES:
+        return None
+    return _refused("CAD_RESULT_LIMIT", f"{study['count']} modes × 3 × {nodes:,} nodes is over the {RECORD_VALUES:,} "
+                    "shape values a record keeps; find fewer modes or use a coarser mesh.",
+                    reason="record", values=values, limit=RECORD_VALUES)
 
 
 def plain(tree):
@@ -1829,7 +1853,8 @@ def mesh_run(checked, jobs, fresh=False):
             return refusal
         split = cad_mesh.split_nodes(cad_mesh.unpack_mesh(built["volume_mesh"]), set(bonded))
         nodes = len(split["nodes_m"])
-        refusal = limit_refusal(timed(checked), nodes) or memory_refusal(checked, built, nodes, split)
+        refusal = limit_refusal(timed(checked), nodes) or modes_record_refusal(checked, split) \
+            or memory_refusal(checked, built, nodes, split)
         if refusal:
             return refusal
         return dict(built=built, meshes=None, volume=built["volume_mesh"], inputs=inputs_of(checked))
