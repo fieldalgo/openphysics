@@ -39,7 +39,7 @@ def test_corpus_is_what_its_builder_writes():
 def test_corpus_shape():
     assert CORPUS["format"] == "openphysics-cad-modes-cases"
     assert [c["id"] for c in CORPUS["cases"]] == [f"MO{i}" for i in range(1, 13)]
-    assert "51534d69b8" in CORPUS["registered_against"] and "0bd25c05bd" in CORPUS["registered_against"]
+    assert all(c in CORPUS["registered_against"] for c in ("51534d69b8", "0bd25c05bd", "96c97c3c27"))
     for c in CORPUS["cases"]:
         assert c["status"] == "registered" and "runner" not in c, c["id"]
         assert set(c["criteria"]) <= {int(k) for k in CORPUS["criteria"]}, c["id"]
@@ -248,3 +248,4 @@ def test_mo12_compares_with_mo2s_beam():
     above = step("MO12", "run")[0]["expect"]["first_frequency_above_hz"]
     assert above == step("MO2", "run")[0]["expect"]["modes"][0]["frequency_hz"]["value"]
     assert step("MO12", "run")[0]["study"]["element_order"] == 1
+    assert step("MO12", "run")[0]["expect"]["warning_code"] == "W-P1-LOCKING"      # contract section 4, 96c97c3c27
