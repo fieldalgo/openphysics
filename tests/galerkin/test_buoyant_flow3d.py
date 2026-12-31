@@ -787,3 +787,14 @@ def test_a_forced_inflow_without_a_temperature_is_warned():
     found = [w for w in result.warnings if w.startswith(INFLOW)]
     # z0 is the forced inlet; the open top also takes fluid back in at this small forcing (warned too)
     assert any(w.startswith(f"{INFLOW}: fluid enters through 'z0'") for w in found), found
+
+
+# -- two temperatures on one edge --------------------------------------------------------------
+
+def test_two_temperatures_on_one_edge_are_refused_with_the_way_out():
+    mesh = cases.cube(2)
+    kwargs = cases.nondimensional(1e3)
+    kwargs["prescribed_temperature"] = {"x0": 0.5, "x1": -0.5, "z0": 0.0}
+    with pytest.raises(ValueError, match="two temperatures.*give them the same temperature.*inward_heat_flux"):
+        solve_buoyant_flow_3d(mesh, **kwargs)
+
