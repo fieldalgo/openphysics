@@ -205,7 +205,7 @@ Warnings (strings in `result.warnings`; each starts with the prefix shown):
 | `rounding limits the resolution:` | the heat rows' rounding floor exceeds 1e6 times their own scale and the inputs hold a temperature difference (different prescribed or ambient temperatures, a flux or a source); it states that the velocity can be wrong by at least about eps T0 / dT, or 10 x eps T0 / dT after a stop at x eps of the terms above 0.5 eps (T0 the largest \|T\|, dT the temperature range) |
 | `turbulence likely:` | a fluid region's Rayleigh estimate exceeds 1e8 |
 | `at rest above onset:` | a fluid region heated from below (the volume mean of grad T · g is positive) has a Rayleigh estimate above 1708 and either max\|u\| L / alpha < 1 or a wall heat within 1 % of the heat of a beta = 0 conduction solve; the message gives the kick recipe (a one-roll `body_force_density` of the size rho beta dT \|g\|, then that result as `initial=`) |
-| `thermal layer under-resolved:` | inactive: its factor is not calibrated yet (`THERMAL_LAYER_FACTOR = None`), so it never fires |
+| `thermal layer under-resolved:` | a fluid region with a Rayleigh estimate above 1e3 has a wall cell thicker than c δ, with δ = L Ra^(-1/4) and c = 2.6674 (`THERMAL_LAYER_FACTOR`, calibrated by G13). A wall cell's thickness is h_n = 3V/A of each fluid tetrahedron with a face (of area A) on a wall held at a prescribed temperature or with convection; the message gives δ and the largest h_n. It does not catch every mesh whose wall heat is off: on the G13 test set two meshes 2.4 % and 3.0 % low stayed silent (see [Validation](#validation)) |
 
 A stop at rounding below the level of the rounding warning is recorded in `stopped_at_rounding` only, with no
 warning.
@@ -390,6 +390,8 @@ The check costs iterations: these cases took 6 to 30 where they took 3 to 14.
 - **Elements.** Taylor–Hood P2/P1 only; P1/P1 is not offered.
 - **Size.** The limits of 100,000 unknowns for `"direct"` and 1,000,000 for `"gmres"` are interim, to be set by the
   measured size rows (G10, not run yet).
-- **Thermal layer.** The thermal-layer warning is not calibrated yet (G13 not run yet) and inactive: an
-  under-resolved wall layer is not warned.
+- **Thermal layer.** The thermal-layer warning compares only the wall cells' thickness with L Ra^(-1/4). A mesh
+  whose wall cells pass it can still give a wall heat several per cent off: the side-heated cube at Ra 1e5 was 3.0 %
+  low at n = 8 and 2.4 % low with 8 cells across and 16 along the walls, both without the warning (G13, registered,
+  not met).
 - **SUPG.** tau is lagged, so with SUPG Newton is not quadratic near convergence; it still converges to the tolerance.
