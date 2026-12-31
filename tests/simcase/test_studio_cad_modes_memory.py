@@ -5,6 +5,7 @@
 fit at the measurements' 12,800 MB are named, with what the count says of them; the memory line that refuses before and after meshing refuses no measured run; the advice holds every
 measured run at or below 0.95 of it; the time line holds every whole run."""
 import json
+import math
 from pathlib import Path
 
 import pytest
@@ -84,3 +85,35 @@ def test_the_largest_second_order_parts_that_ran():
     ran = [r for r in DATA["engine"] if r["element_order"] == 2 and r["source"] == "cad"]
     under = {limit: max((r for r in ran if r["peak_mb"] <= limit), key=lambda r: r["unknowns"]) for limit in (8192, 12288)}
     assert (under[8192]["model"], under[12288]["model"]) == ("nist_ftc_11_D16", "plate_0.6")
+
+
+ESTIMATED = {e["model"]: e for e in DATA["estimates"]}
+
+
+def test_the_estimate_factor_is_the_smallest_measured_ratio():
+    """Before meshing a modes study's refusing figure takes the expected tetrahedra at MODES_ESTIMATE_FACTOR: at most
+    the smallest actual / expected ratio of the CAD parts measured, and within 0.01 of it."""
+    ratios = [e["tetrahedra"] / e["expected_tetrahedra"] for e in DATA["estimates"]]
+    assert len(ratios) >= 12
+    assert min(ratios) - 0.01 < cad_limits.MODES_ESTIMATE_FACTOR <= min(ratios)
+
+
+@pytest.mark.parametrize("run", [r for r in DATA["engine"] if r["model"] in ESTIMATED and r["tetrahedra"] > 5000],
+                         ids=lambda r: f"{r['model']} {r['element_order']}")
+def test_no_part_that_ran_is_refused_before_meshing_at_its_peak(run, monkeypatch):
+    """The route's refusal before meshing (cad_limits.before_meshing_refusal, as cad_study.estimate and the run call it
+    for a study solved once) refuses no measured part of more than 5000 tetrahedra, the memory line's range, at a limit
+    of its measured peak."""
+    monkeypatch.setattr(cad_limits, "limit_mb", lambda: math.ceil(run["peak_mb"]))
+    expected = ESTIMATED[run["model"]]["expected_tetrahedra"]
+    assert cad_limits.before_meshing_refusal(expected, [KIND[run["element_order"]]], once=True) is None
+
+
+def test_the_advice_before_meshing_stays_on_the_high_side():
+    """The advice keeps ESTIMATE_FACTOR: above the refusing figure, and at or above every measured peak."""
+    for run in (r for r in DATA["engine"] if r["model"] in ESTIMATED):
+        tetrahedra, nodes = cad_limits.before_meshing(ESTIMATED[run["model"]]["expected_tetrahedra"])
+        kinds = [KIND[run["element_order"]]]
+        advice = cad_limits.advice_mb(kinds, tetrahedra, nodes, once=True)
+        assert cad_limits.expected_memory_mb(kinds, tetrahedra, nodes, once=True) < advice
+        assert run["peak_mb"] <= advice

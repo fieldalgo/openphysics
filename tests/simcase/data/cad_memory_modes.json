@@ -1,5 +1,5 @@
 {
- "description": "Natural-frequency solves (galerkin.solve_structural_modes_3d, cad_document_v17.md section 6), 2026-12-31, one at a time, one thread, Linux x86_64, 4 vCPU, 15 GB, under a resident-memory watchdog at 12,800 MB and an address-space limit of three times that. 'engine': one solve of six modes per process on a mesh saved from the server's own meshing (CAD parts: plate, cube, a stack of steel and aluminium, beam, and public STEP parts by name and mesh size) or a generated box held on its x = 0 face; held_mb is the process's resident memory just before the solve, peak_mb its resident peak. entries, path, blocks and unknowns are simcase.modes_factor_counts of the mesh. 'runs': whole Studio runs of a modes study of six modes (check, meshing, the count, the solve, the record) in one process, run_s from the check to the record; held_mb is the resident memory cad_fill.modes_check read before the factorization. 'over': parts stopped by a limit, with the limit. cad_fill.MODES_LOW_BYTES and cad_limits.MODES_MEMORY, MODES_ADVICE and MODES_TIME_SLOPES were fitted on these.",
+ "description": "Natural-frequency solves (galerkin.solve_structural_modes_3d, cad_document_v17.md section 6), 2026-12-31, one at a time, one thread, Linux x86_64, 4 vCPU, 15 GB, under a resident-memory watchdog at 12,800 MB and an address-space limit of three times that. 'engine': one solve of six modes per process on a mesh saved from the server's own meshing (CAD parts: plate, cube, a stack of steel and aluminium, beam, and public STEP parts by name and mesh size) or a generated box held on its x = 0 face; held_mb is the process's resident memory just before the solve, peak_mb its resident peak. entries, path, blocks and unknowns are simcase.modes_factor_counts of the mesh. 'runs': whole Studio runs of a modes study of six modes (check, meshing, the count, the solve, the record) in one process, run_s from the check to the record; held_mb is the resident memory cad_fill.modes_check read before the factorization. 'over': parts stopped by a limit, with the limit. 'estimates': the expected tetrahedra of each CAD part before meshing (cad_mesh.estimate_tetrahedra, through cad_study.estimate) beside its mesh's. cad_fill.MODES_LOW_BYTES, cad_limits.MODES_ESTIMATE_FACTOR and cad_limits.MODES_MEMORY, MODES_ADVICE and MODES_TIME_SLOPES were fitted on these.",
  "engine": [
   {
    "model": "box 100 x 100 x 100 mm, 6 x 6 x 6 cells",
@@ -794,6 +794,73 @@
    "path": "dissection",
    "blocks": 1,
    "stopped": "resident 12,912 MB, watchdog at 12,800 MB"
+  }
+ ],
+ "estimates": [
+  {
+   "model": "plate_1",
+   "expected_tetrahedra": 29755.2,
+   "tetrahedra": 31126
+  },
+  {
+   "model": "plate_0.6",
+   "expected_tetrahedra": 117720.0,
+   "tetrahedra": 119296
+  },
+  {
+   "model": "cube_D12",
+   "expected_tetrahedra": 2269.8,
+   "tetrahedra": 2295
+  },
+  {
+   "model": "cube_D18",
+   "expected_tetrahedra": 6878.2,
+   "tetrahedra": 6653
+  },
+  {
+   "model": "stack_D14",
+   "expected_tetrahedra": 3762.2,
+   "tetrahedra": 4174
+  },
+  {
+   "model": "stack_D22",
+   "expected_tetrahedra": 12817.9,
+   "tetrahedra": 12552
+  },
+  {
+   "model": "beam_1.5",
+   "expected_tetrahedra": 36854.7,
+   "tetrahedra": 38141
+  },
+  {
+   "model": "nist_ctc_01_D10",
+   "expected_tetrahedra": 196606.8,
+   "tetrahedra": 145103
+  },
+  {
+   "model": "nist_ctc_01_D16",
+   "expected_tetrahedra": 170445.4,
+   "tetrahedra": 144675
+  },
+  {
+   "model": "nist_ctc_03_D12",
+   "expected_tetrahedra": 194121.3,
+   "tetrahedra": 149453
+  },
+  {
+   "model": "nist_ctc_05_D12",
+   "expected_tetrahedra": 235817.3,
+   "tetrahedra": 182678
+  },
+  {
+   "model": "nist_ftc_06_D10",
+   "expected_tetrahedra": 185844.8,
+   "tetrahedra": 156041
+  },
+  {
+   "model": "nist_ftc_11_D16",
+   "expected_tetrahedra": 67800.1,
+   "tetrahedra": 93472
   }
  ]
 }
