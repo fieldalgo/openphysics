@@ -5,8 +5,9 @@
 Each reader case of cad_v17_modes.json is read by the worker's ``--upgrade`` and by Studio's reader
 (drivers/cad_document_driver.cjs): a valid one comes back as written from both, keys in the writers' order; a refused
 one gives the fixture's code and JSON pointer in both, and the same message. A version 16 document upgrades to version
-17 by its version only, in Studio, the worker and the oracle, and its mesh key is the one it had. The Python side reads
-no study grammar: the worker validates. Editing is tested in studio_cad_v17_modes.cjs.
+17 by its version only, in Studio, the worker and the oracle, and its mesh key is the one it had. Each valid case is
+also replayed, on the part and on an assembly: the worker builds its solids from a second, typed reading of the document,
+which ``--upgrade`` does not reach. The Python side reads no study grammar: the worker validates. Editing is tested in studio_cad_v17_modes.cjs.
 
 The reader tests need the CAD worker and Node.js; without them they are skipped, not passed.
 """
@@ -89,6 +90,31 @@ def test_the_worker_and_studio_read_the_case_alike(tools, case):
     expect, error = case["expect"], mine["error"]
     assert (worker["code"], worker.get("path")) == (error["code"], error["path"]) == (expect["code"], expect["path"])
     assert worker.get("params") == error.get("params"), (worker, error)
+
+
+VALID = [c for c in CASES["reader"] if c["expect"] is None]
+
+
+@pytest.mark.parametrize("case", VALID, ids=lambda c: c["name"])
+def test_a_valid_case_is_replayed_as_without_its_studies(tools, case):
+    """Studies change no shape: the reply has the bodies, with their faces, of the same document without them."""
+    doc = document(case)
+    out, bare = cad_replay.replay(doc), cad_replay.replay({**doc, "studies": []})
+    assert bare["ok"], bare
+    assert out["ok"], out
+    assert out["bodies"] == bare["bodies"]
+
+
+@pytest.mark.parametrize("keys", [{}, {"element_order": 2, "bodies": ["inst2:body3"], "mesh": {"h_mm": 2.0}}],
+                         ids=["count alone", "every key"])
+def test_an_assembly_with_a_modes_study_is_replayed(tools, keys):
+    doc = json.loads((HERE / "data" / "cad_assembly_pair.json").read_text(encoding="utf-8"))
+    doc = dict(cad_replay.upgrade(doc)["document"], studies=[])
+    study = dict(id="study91", name="Frequencies", kind="modes", count=6, **keys)
+    out, bare = cad_replay.replay({**doc, "studies": [study]}), cad_replay.replay(doc)
+    assert bare["ok"], bare
+    assert out["ok"], out
+    assert out["bodies"] == bare["bodies"]
 
 
 def test_a_version_16_document_upgrades_by_its_version_only(tools):
