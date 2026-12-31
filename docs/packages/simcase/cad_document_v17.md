@@ -41,7 +41,9 @@ Refusals, in the reader, with S the path `/studies/<i>`, the same code and path 
 2. `CAD_RANGE` at `S/count`: below 1 or above 40;
 3. for `element_order`, `bodies` and `mesh`, the refusals of their own sections.
 
-A change of kind between `structural` and `modes` keeps `element_order`, `bodies` and `mesh`; `element_shape` and
+A number without a fraction counts as whole (`6.0` is 6), as for `element_order`.
+
+An edit that changes a study's kind to `modes` gives `count` with it, or is refused as above. A change of kind between `structural` and `modes` keeps `element_order`, `bodies` and `mesh`; `element_shape` and
 `acceleration_m_s2` are dropped. A sweep (version 12) may name a `modes` study.
 
 ## 3. The solve
