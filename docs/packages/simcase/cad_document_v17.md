@@ -84,7 +84,7 @@ section 29.
 - `values.modes`: one entry per mode, by rising frequency: `frequency_hz`; `relative_residual` (the engine's residual
   of the pair); `relative_rounding` (how far rounding can move the frequency, relative to it); and
   `effective_mass_kg`, `[x, y, z]`: the mass that takes part when the supports shake along each axis,
-  `(φᵀ M e)² / (φᵀ M φ)` with e the unit motion of every node along the axis;
+  `(φᵀ M e)² / (φᵀ M φ)` with e the unit motion of every node along the axis, the held ones too;
 - `values.mass_kg`: the mass of the solved bodies on the mesh, `Σ ρ V`;
 - `values.bodies`: per body, `volume_mm3` and `mass_kg`;
 - `values.unused_loads`: the IDs of the pressure and force conditions with a face on a solved body, in the document's
@@ -142,16 +142,18 @@ Fixed before any code runs. References are closed forms or an independent solve;
 
 | Case | What | Gate |
 |---|---|---|
-| MO1 | a bar with its sides held by `symmetry`, ν = 0, axial modes: f_n = n/(2L) √(E/ρ) or (2n − 1)/(4L) √(E/ρ) by its supports, orders 1 and 2, three sizes | error falls at order at least 1.7 (order 1) and 3.4 (order 2) on the last pair; at order 2 and the finest size within 10⁻⁴ |
+| MO1 | a slender bar with its sides held by `symmetry`, ν = 0, the first three axial modes, each on its own: f_n = (2n − 1)/(4L) √(E/ρ) with one end held, n/(2L) √(E/ρ) with both, orders 1 and 2, three sizes | error falls at order at least 1.7 (order 1) and 3.4 (order 2) on the last pair, at sizes where rounding does not reach it; at order 2 and the finest size within 10⁻⁴ |
 | MO2 | a slender cantilever at order 2: the first two bending pairs against Timoshenko beam theory | within 1 % |
 | MO3 | the cantilever of MO2 with a square section: the two bending modes of a pair | equal within 10⁻³ at the finest size, and the record says the same frequencies on a repeated run |
-| MO4 | two bonded bodies of different materials in series, axial modes: the root of the closed transcendental equation | within 10⁻³ at order 2 |
+| MO4 | two bonded bodies of different materials in series, sides held by `symmetry`, ν = 0 in both, one end held, axial modes: the roots of tan(k₁L₁) tan(k₂L₂) = Z₁/Z₂, Z = A √(Eρ), body 1 the held one | within 10⁻³ at order 2 |
 | MO5 | half of a symmetric body with a `symmetry` plane against the whole body | each frequency of the half is in the whole's list within 10⁻³ |
 | MO6 | the effective masses of MO1's bar: 8/((2n − 1)² π²) of the mass for mode n | within 10⁻³ at order 2 |
-| MO7 | a `structural` and a `modes` study on one document with a pressure | the frequencies are those without the pressure, bit for bit, and `unused_loads` names it |
+| MO7 | a `structural` and a `modes` study on one document with a pressure; and a `displacement` support with a value other than 0 | the frequencies are those without the pressure, and with the value 0, bit for bit; `unused_loads` names the pressure; `mass_kg` is Σ ρ V |
 | MO8 | an imported STEP part at order 2 against an independent finite element code on the same ten-node mesh | within 10⁻⁶ |
 | MO9 | the refusals of sections 2, 3 and 5 | code, path and `params` |
 | MO10 | a sweep of the cantilever's thickness | each point's frequencies are those of a single run, bit for bit |
+| MO11 | two bars of different length that touch but are separated, each with its own support | the list is the two bars' closed-form frequencies together, within 10⁻³ at order 2 |
+| MO12 | a slender cantilever at order 1 | the record carries the locking warning, and its first frequency is above the beam reference of MO2 |
 
 ## 9. Who changes what
 
