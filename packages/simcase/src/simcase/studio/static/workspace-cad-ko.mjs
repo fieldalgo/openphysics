@@ -737,6 +737,8 @@ const FIELDS = {
   fx: ['x force', 'x 방향 힘', '−10⁹ to 10⁹ N', '−10⁹~10⁹ N'],
   fy: ['y force', 'y 방향 힘', '−10⁹ to 10⁹ N', '−10⁹~10⁹ N'],
   fz: ['z force', 'z 방향 힘', '−10⁹ to 10⁹ N', '−10⁹~10⁹ N'],
+  // version 17 (cad_document_v17.md section 2)
+  count: ['number of modes', '모드 개수', 'a whole number from 1 to 40', '1~40의 정수'],
 };
 // version 10 (cad_document_v10.md section 4): the words of a material property
 const PROPERTIES = {density: ['density', '밀도'], specific_heat: ['specific heat', '비열'], electrical_conductivity: ['electrical conductivity', '전기 전도율'],
