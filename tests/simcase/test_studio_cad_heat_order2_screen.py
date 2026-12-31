@@ -42,6 +42,7 @@ def heated_bar():
     doc["conditions"] = [dict(id="bc70", kind="fixed_temperature", kelvin=400.0, faces=[faces[0]], unresolved=[]),
                          dict(id="bc71", kind="convection", coefficient=50.0, ambient_kelvin=300.0, faces=faces[1:], unresolved=[])]
     doc["studies"] = []
+    doc["version"] = 17  # Studio upgrades a document as it opens it, so the runs it keeps carry the current version
     return doc
 
 
