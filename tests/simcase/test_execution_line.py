@@ -85,8 +85,8 @@ RECORD_NAME = re.compile(r"(?:(?:cad|studio)-[a-z0-9-]+-v[0-9]+|[a-z0-9-]+-run-v
 #: The CAD records, those written today and the earlier versions still read. Saved files carry these names:
 #: none is added, renamed or dropped here.
 CAD_RECORDS = frozenset({
-    "cad-electric-v1", "cad-electric-v2", "cad-joule-v1", "cad-joule-v2", "cad-joule-v3", "cad-steady-heat-v3",
-    "cad-steady-heat-v4", "cad-structural-v1", "cad-structural-v2", "cad-structural-v3", "cad-sweep-v1",
+    "cad-electric-v1", "cad-electric-v2", "cad-joule-v1", "cad-joule-v2", "cad-joule-v3", "cad-modes-v1",
+    "cad-steady-heat-v3", "cad-steady-heat-v4", "cad-structural-v1", "cad-structural-v2", "cad-structural-v3", "cad-sweep-v1",
     "cad-sweep-v2", "cad-transient-heat-v1", "cad-transient-heat-v2",
 })
 
