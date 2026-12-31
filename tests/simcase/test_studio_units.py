@@ -128,7 +128,9 @@ HEADLESS = {"electric.steady2d", "joule.steady2d", "joule.temperature2d", "mecha
             # a lubricated contact: Python and the command line only (simcase.elastohydrodynamic_contact)
             "mechanics.elastohydrodynamic_contact",
             # transient conjugate heat documents are for the command line and the API
-            "thermal.transient_conjugate2d"}
+            "thermal.transient_conjugate2d",
+            # 3D natural convection documents are for the command line and the API (simcase.buoyant3d)
+            "thermal.buoyant3d"}
 
 
 @pytest.fixture
