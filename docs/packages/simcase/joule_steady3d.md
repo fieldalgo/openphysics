@@ -67,7 +67,7 @@ bit, with no mesh time ([on an existing mesh](thermal_steady3d.md#on-an-existing
 | `materials.<m>.electrical_conductivity` | one constant value in S/m, more than zero, for every region whose material is `m`; or a `linear_resistivity` model ([below](#temperature-dependent-conductivity)); or a physmat sigma(T) table, `"physmat:copper_vs_temperature"` (read as in [`joule.temperature2d`](electric_joule.md), 1/sigma linear, not extrapolated) |
 | `physics.<name>.initial_temperature` | K, where the Picard iteration starts; required with a conductivity model and taken only then |
 | `physics.<name>.iteration` | `temperature_tolerance` (required), `relative_tolerance` (1e-10), `iteration_limit` (100), `relaxation_factor` (0.5, in (0, 1]; Picard only), `method` (`"picard"` by default, or `"newton"`); required with a conductivity model and taken only then |
-| `physics.<name>.preconditioner` | `"diagonal"` or `"amg"`: solve a large model by iteration. [Below](#large-models-by-iteration) |
+| `physics.<name>.preconditioner` | `"diagonal"` or `"amg"`: solve a large model by iteration, whatever its shape. [Below](#large-models-by-iteration) |
 | `materials.<m>.thermal_conductivity` | in W/(m K), for every region whose material is `m` |
 | `physics.<name>.accept` | `{code: reason}`: acknowledges the `W-SOURCE-RESOLUTION`, `W-CONDUCTIVITY-RESOLUTION` and `W-THERMAL-RUNAWAY` warnings of the run, so that `run --strict` passes them |
 | `mesh.element_size` | required, as for `thermal.steady3d` |
@@ -203,9 +203,12 @@ Newton 5 states, Picard 31 and 32 iterations, the same maximum temperature (465.
 
 ## Large models by iteration
 
-Without `preconditioner` the electric system is factorized at every size. With `"diagonal"` or `"amg"` a system of more than 10,000
-free potentials is solved by galerkin's [accepted iteration](../galerkin/electric_steady3d.md#solving-by-iteration), and factorized
-when the iteration is not accepted or its result fails the power balance. The heat solve takes the same choice, as in
+An electric system of more than 10,000 free potentials is solved by galerkin's
+[accepted iteration](../galerkin/electric_steady3d.md#solving-by-iteration), and factorized when the iteration is not accepted or its result
+fails the power balance. Without `preconditioner` this holds only for a mesh thick enough: one with fewer than 12 [layers](../galerkin/electric_steady3d.md#solving-by-iteration) in its shortest
+direction, fewer than 1,000 in its section, or fewer than 200 there for each solve (one, and one for every terminal away from the reference potential), is
+factorized, because a sheet or a wire is factorized faster than it is iterated. Its memory is then that of the factorization. With
+`"diagonal"` or `"amg"` the shape is not looked at. The heat solve takes the key too, as in
 [`thermal.steady3d`](thermal_steady3d.md#large-models-and-the-amg-preconditioner). `"amg"` needs the optional PyAMG
 (`galerkin[amg]`); without it the document is refused before meshing.
 
@@ -220,7 +223,12 @@ and the electric solve alone at the larger sizes (one run each):
 
 The summary of a document that gives the key says in `solver` what was `requested` and, for the `electric` and the `heat` solve, the
 `preconditioner` its iteration used (null when it was factorized without one), `iterations` and `factorized`; with a conductivity model, of
-the last pass. The steps of `method: "newton"` are factorized and do not take the key. Neither does `joule.transient3d`.
+the last pass. A document without the key has no `solver`; when its electric system was iterated, `log.txt` says so in the line "electric solve: 1155
+iteration(s), preconditioner diagonal". The steps of `method: "newton"` are factorized, with their electric solves, and do not take the key. Neither does
+`joule.transient3d`, whose electric solves follow the rule of a document without it, each interval and pass by itself.
+
+Until 2026-12-31 a document without the key was factorized at every size. Large ones now answer differently by rounding: at most 2e-12 of
+the largest value in every field of the 16 that were compared, with the same number of Picard passes.
 
 ## Results
 
@@ -313,7 +321,7 @@ terminal touches runs in both, with the current of one of 1e12 S/m (refused unti
   `electrical_conductivity['background']` for the material of the component's background).
 - The heat stage above 10,000 free temperature unknowns is solved by the iteration of
   [3D steady heat](thermal_steady3d.md#limits), with the direct solve when it is not accepted; the
-  electric stage keeps its direct solve unless [`preconditioner`](#large-models-by-iteration) is given.
+  electric stage does the same, but for a [sheet or a wire](#large-models-by-iteration).
 - σ(T) is the `linear_resistivity` model or a physmat table (`"physmat:<record>"`) only, by Picard or Newton; thermal conductivity is
   constant. On the meshloom route and around a hole the measured order is below the registered 1.8
   (Validation above).

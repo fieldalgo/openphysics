@@ -22,7 +22,7 @@ from ._tetra_materials import conductivity_at_temperature, refuse_live_3d, refus
 from .assembly3d import assemble_stiffness_3d as _assemble_stiffness_3d
 from .core.checks import finite_scalar, one_of, positive_integer, positive_real, readonly_copy, real_array
 from .core.tets import tet_gradients as _tet_gradients
-from .electric3d import SteadyElectric3DResult, solve_steady_electric_3d
+from .electric3d import SteadyElectric3DResult, factorized_electric_3d, solve_steady_electric_3d
 from .mesh3d import Mesh3D
 from .temperature_joule_heating import METHODS, ConductivityModel, JouleConvergenceError
 from .temperature_joule_heating import COMPLEX_STEP as _COMPLEX_STEP, HALVINGS as _HALVINGS
@@ -230,7 +230,7 @@ def solve_steady_temperature_joule_heat_3d(
     accepted state; ``iteration_limit`` bounds the accepted states.
 
     ``preconditioner``: ``solve_steady_electric_3d``'s, for every electric solve; "diagonal" and "amg" are also the heat
-    solves'. Not with ``method="newton"``, whose steps are factorized.
+    solves'. Not with ``method="newton"``, whose steps are factorized, and its electric solves with them.
     """
     for name, value in (("electrical_conductivity", electrical_conductivity),
                         ("prescribed_electric_potential", prescribed_electric_potential),
@@ -327,8 +327,8 @@ def _newton(mesh, heat_mesh, electrical_conductivity, voltages, heat_kw, state, 
         failed = temperature
         try:
             sigma = conductivity_at_temperature(mesh, electrical_conductivity, temperature)
-            electric = solve_steady_electric_3d(mesh, electrical_conductivity=sigma,
-                                                prescribed_electric_potential=voltages)
+            electric = factorized_electric_3d(mesh, electrical_conductivity=sigma,
+                                              prescribed_electric_potential=voltages)
             heat = solve_steady_heat_3d(heat_mesh, heat_source_density=np.asarray(electric.joule_power_density),
                                         **heat_kw)
             trial = np.asarray(heat.temperature, dtype=float)
