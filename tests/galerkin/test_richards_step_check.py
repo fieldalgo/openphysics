@@ -190,3 +190,20 @@ def test_sni_the_share_rule_left_out_would_be_silent(monkeypatch):
     # the injection: every quantity judged, estimate 0, no warning and nothing said
     assert s.step_check["largest_estimate"] < 1e-12 and s.step_check["not_judged"] is None
     assert not any(w.startswith("step check") for w in s.warnings)
+
+
+def test_st8_the_review_three_step_document_is_not_judged():
+    # loam over clay, 1 m, from -2.5238 m, h = 0 on top, free drainage, five days in 3 steps: the reviewer measured
+    # the bottom outflow about 13 % off with an estimate of 0; with fewer than 4 steps it is now not judged, in words
+    from galerkin.mesh import Mesh
+    m = rectangle_mesh(1 / 40, 1.0, 1, 40)
+    y = m.nodes[m.triangles].mean(axis=1)[:, 1]
+    mesh = Mesh(m.nodes, m.triangles, m.boundary, m.boundary_edges, regions=np.where(y > 0.5, 0, 1),
+                region_names=["up", "lo"])
+    c = solve_richards(mesh, soil={"up": cases.soil("loam"), "lo": cases.soil("clay")}, gravity_direction=(0, -1),
+                       time=np.linspace(0, 5 * 86400.0, 4), initial_pressure_head=-2.523760924520173,
+                       prescribed_pressure_head={"top": 0.0}, free_drainage=("bottom",), step_check=True)
+    assert c.step_check["largest_estimate"] is None and c.step_check["not_judged"].startswith("3 asked-for step(s)")
+    listed = [w for w in c.warnings if w.startswith(STEP_CHECK_NOT_JUDGED)]
+    assert len(listed) == 1 and "cumulative inflow [bottom]" in listed[0] and "smaller fixed steps" in listed[0]
+    assert not any(w.startswith(STEP_CHECK_SENTENCE) for w in c.warnings)

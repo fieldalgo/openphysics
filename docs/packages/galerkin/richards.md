@@ -806,7 +806,8 @@ checked by 192 within 1 %; a run over 240 s was stopped and is not counted):
 | Reviewer's set A | 456 (18 refused, 6 stopped) | 2, both at the limit: one run, 6 steps, estimates 2.92 % against errors 5.03 % | 117 of 117 | 8 of 89 | 543 of 874 |
 | Reviewer's set B | 116 (4 refused) | 0 | 7 of 7 | 0 of 20 | 112 of 245 |
 
-What stays silent is at the threshold (estimates between 1.8 and 3 %), as the warning's 3 % allows; the info is
+Of the 92 stored three-step runs, 45 that were judged are now not judged; none of them had warned or held a
+quantity more than 5 % off. What stays silent is at the threshold (estimates between 1.8 and 3 %), as the warning's 3 % allows; the info is
 frequent, and most good quantities in runs that halve some steps, or that ask for fewer than 4, are not judged.
 
 `tests/galerkin/test_richards_step_check.py` adds ST6 (the review's sand case and a clay case with partial shares),
@@ -857,7 +858,9 @@ candidate 41).
 - `step_check` compares two runs. Where one step is longer than the whole transient (a run of more than two steps
   whose wetting is over within one of them), both runs can give the same steady flow and the estimate can be near 0
   while the error is large (loam over silt, 1 m, five days in one step: the review measured the bottom outflow 26 % off, a
-  similar column here 16 % against 64 times the steps, both estimated 0; fewer than 4 steps are now not judged, longer runs are not caught). A quantity whose change falls in
+  similar column here 16 % against 64 times the steps, both estimated 0; fewer than 4 steps are now not judged, longer runs are not caught). An estimate just under 3 % is not a
+  warning even when the error is larger: clay loam over sand, 12 steps, its error 7.9 % with an estimate of 2.0 %
+  (the reviewer's case). A quantity whose change falls in
   intervals both runs solved alike has no verdict unless it warns; in runs that halve some steps this takes most good
   quantities (SN1c: 85 of 100). Held-out case 20's bottom outflow is 16 % off against a reference that is not settled
   (8 and 16 times the steps differ by more than 1 %) with an estimate of 0.4 % and a share of 0.063: neither warned nor
