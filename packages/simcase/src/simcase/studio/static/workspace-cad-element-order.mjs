@@ -55,6 +55,12 @@ export function curvedConditionFaces(doc,reply){
  */
 export const BENDING_NOTE=Object.freeze({key:'bending',en:'First-order elements can give much too small a bending deflection. Second order is recommended where the part bends.',
  ko:'1차 요소는 굽힘 처짐을 크게 작게 낼 수 있습니다. 부품이 굽는 경우 2차를 권합니다.'});
+/** The same for a modes study (cad_document_v17.md section 3): too stiff in bending, its frequencies come out too high. */
+export const MODES_BENDING_NOTE=Object.freeze({key:'bending',en:'First-order elements are much too stiff in bending, so the frequencies of bending modes come out too high. Second order is recommended.',
+ ko:'1차 요소는 굽힘에서 크게 뻣뻣하므로, 굽힘 모드의 진동수가 높게 나옵니다. 2차를 권합니다.'});
+/** A modes study at second order (version 17 section 3): its edges stay straight, so a round face is the mesh's polygon. */
+export const MODES_STRAIGHT_NOTE=Object.freeze({key:'straight',en:'At second order the edges of a modes study stay straight: a round face is the mesh\'s polygonal face, so a round part\'s frequencies carry the error of that shape. A smaller curve tolerance or mesh size there reduces it.',
+ ko:'고유 진동수 스터디는 2차에서도 모서리가 곧습니다. 둥근 면은 메시의 다각형 면이므로, 둥근 부품의 진동수에는 그 모양의 오차가 들어갑니다. 그곳의 곡선 허용 오차나 메시 크기를 줄이면 작아집니다.'});
 /** The study option of version 16 section 17.1: `element_shape` "curved", beside an element_order of 2. */
 export const SHAPE_WORDS=Object.freeze(['Curve the edges along round faces','둥근 면을 따라 모서리 휘기']);
 /**
@@ -74,7 +80,7 @@ export const SHAPE_OFFER=Object.freeze({key:'shape-offer',
  * edges and curved faces with conditions is offered the option.
  */
 export function orderNotes(doc,study,reply,stats,shaped=false){
- if(study?.element_order!==2)return ['structural','thermo_structural'].includes(study?.kind)?[{...BENDING_NOTE}]:[];
+ if(study?.element_order!==2)return study?.kind==='modes'?[{...MODES_BENDING_NOTE}]:['structural','thermo_structural'].includes(study?.kind)?[{...BENDING_NOTE}]:[];
  const out=[];
  const u=orderUnknowns(stats,study.kind);
  const measured={en:` The direct solver's time and memory grow much faster than the count: a solve of about ${n(MEASURED.unknowns,'en')} second-order unknowns took ${MEASURED.seconds} s and ${MEASURED.gib} GB. Above ${n(DIRECT_LIMIT,'en')} unknowns only the iterative solver runs, and it can fail to converge.`,
@@ -86,6 +92,8 @@ export function orderNotes(doc,study,reply,stats,shaped=false){
    ko:`2차에서는 사면체의 모든 모서리 가운데에 절점이 더해집니다. 지금 메시에서 미지수는 ${n(u.first,'ko')}개 대신 약 ${n(u.second,'ko')}개입니다${heat.ko}.${measured.ko}`});
  }else out.push({key:'cost-mesh',en:`At second order each tetrahedron gains a node at the middle of each edge, about seven to eight times the unknowns of first order on the same mesh. Generate the mesh to see the count.${measured.en}`,
   ko:`2차에서는 사면체의 모든 모서리 가운데에 절점이 더해져, 같은 메시에서 1차의 약 7~8배의 미지수가 됩니다. 메시를 만들면 개수를 보입니다.${measured.ko}`});
+ // version 17: a modes study has no curved edges and no stress to read; its round faces stay polygons
+ if(study.kind==='modes'){out.push({...MODES_STRAIGHT_NOTE});return out;}
  const curved=study.element_shape==='curved'?[]:curvedConditionFaces(doc,reply);
  if(study.element_shape==='curved')out.push({...SHAPE_NOTE});
  if(curved.length){

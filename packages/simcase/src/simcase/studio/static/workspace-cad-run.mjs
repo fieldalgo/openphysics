@@ -14,7 +14,9 @@ export const RESULT_KINDS=Object.freeze({transient_heat:'cad-transient-heat-v2',
  // version 11 (cad_document_v11.md section 10): both structural kinds save one record
  structural:'cad-structural-v2',thermo_structural:'cad-structural-v2',
  // version 12 (cad_document_v12.md section 10)
- sweep:'cad-sweep-v2'});
+ sweep:'cad-sweep-v2',
+ // version 17 (cad_document_v17.md section 4)
+ modes:'cad-modes-v1'});
 // the refusals that are notices: the user or the server ended the run, or another computation holds the slot
 export const RUN_NOTICES=Object.freeze(['CAD_RUN_CANCELLED','CAD_RUN_TIMEOUT','CAD_HEAT_BUSY']);
 

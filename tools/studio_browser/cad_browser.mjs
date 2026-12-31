@@ -4606,6 +4606,137 @@ try {
       sm);
   }
 
+  // ---- FQ: natural frequencies (version 17 section 7), Studio's view of a cad-modes-v1 record. Until the server's
+  // solve and the version 17 reader land, the record is written in the page from section 4 on the mesh of a real
+  // structural run: a steel cantilever 40 × 6 × 4 mm held at x = 0, at order 2; its frequencies and shapes are the
+  // Euler-Bernoulli beam's, a torsion and an axial mode (not a modes solve). Its table, the shape drawn still and
+  // moving, the motion stopped when another result takes the view, reduced motion, and the words in English and Korean ----
+  {
+    const L = 40, H = 6, D = 4, k = (id, kind, f) => ({id, kind, ...f});
+    const beam = {format: 'openphysics-cad', version: 16, name: 'Cantilever', unit: 'mm', next_id: 100, files: [], workplanes: [],
+      commands: [{op: 'sketch', id: 'sketch1', plane: 'XY', points: [{id: 'a', xy: [0, 0]}, {id: 'b', xy: [L, 0]}, {id: 'c', xy: [L, H]}, {id: 'd', xy: [0, H]}],
+        lines: [{id: 'bottom', start: 'a', end: 'b'}, {id: 'right', start: 'b', end: 'c'}, {id: 'top', start: 'c', end: 'd'}, {id: 'left', start: 'd', end: 'a'}], arcs: [], circles: [],
+        constraints: [k('origin', 'origin', {point: 'a'}), k('h1', 'horizontal', {line: 'bottom'}), k('v1', 'vertical', {line: 'right'}), k('h2', 'horizontal', {line: 'top'}),
+          k('v2', 'vertical', {line: 'left'}), k('w', 'length', {line: 'bottom', value: L}), k('h', 'length', {line: 'right', value: H})]},
+        {op: 'extrude', id: 'extrude2', sketch: 'sketch1', body: 'body3', operation: 'new', depth: D, flip: false}],
+      materials: [{id: 'mat90', name: 'Steel', thermal_conductivity: 50, density: 7850, young_modulus: 2e11, poisson_ratio: 0.3}],
+      bodies: [{body: 'body3', material: 'mat90'}], interfaces: [],
+      conditions: [{id: 'bc91', kind: 'fixed', faces: ['body3/extrude2/sketch1/side/left'], unresolved: []}],
+      studies: [{id: 'study95', name: 'Frequencies', kind: 'structural', element_order: 2}]};
+    // the record of section 4 from a structural record: the beam's modes and shapes, the stress maps dropped
+    const toModes = (r, dims) => {
+      const [L, H, D] = dims, E = 2e11, RHO = 7850, NU = 0.3;
+      const bytes = t => Uint8Array.from(atob(t), c => c.charCodeAt(0));
+      const f8 = t => new Float64Array(bytes(t).buffer), u4 = t => new Uint32Array(bytes(t).buffer), f4 = t => new Float32Array(bytes(t).buffer);
+      const pack = (a, T) => { const b = new Uint8Array(new T(a).buffer); let s = ''; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(s); };
+      const f = r.field, s = r.surface, n = f8(f.nodes_m).map(x => x * 1e3), pairs = u4(f.quadratic_edges), N = n.length / 3, all = [];
+      for (let i = 0; i < N; i++) all.push([n[3 * i], n[3 * i + 1], n[3 * i + 2]]);
+      for (let e = 0; e < pairs.length / 2; e++) { const a = pairs[2 * e], b = pairs[2 * e + 1]; all.push([0, 1, 2].map(c => (n[3 * a + c] + n[3 * b + c]) / 2)); }
+      const sp = f4(s.positions), surf = [];
+      for (let i = 0; i < sp.length / 3; i++) surf.push([0, 1, 2].map(c => sp[3 * i + c] * 1e3 + s.origin_m[c] * 1e3));
+      const BL = [1.87510407, 4.69409113], SIG = BL.map(b => (Math.cosh(b) + Math.cos(b)) / (Math.sinh(b) + Math.sin(b)));
+      const w = (x, m) => { const b = BL[m] * x / L; return Math.cosh(b) - Math.cos(b) - SIG[m] * (Math.sinh(b) - Math.sin(b)); };
+      const A = H * D * 1e-6, mass = RHO * H * D * L * 1e-9, modes = [];
+      for (const m of [0, 1]) for (const axis of [2, 1]) {
+        const I = (axis === 2 ? H * D ** 3 : D * H ** 3) / 12 * 1e-12;
+        modes.push({hz: BL[m] ** 2 / (2 * Math.PI * (L * 1e-3) ** 2) * Math.sqrt(E * I / (RHO * A)), kind: ['bend', m, axis], share: [0.6131, 0.1883][m]});
+      }
+      modes.push({hz: 1 / (4 * L * 1e-3) * Math.sqrt(E / (2 * (1 + NU)) / RHO) * 0.62, kind: ['torsion'], share: 0});
+      modes.push({hz: 1 / (4 * L * 1e-3) * Math.sqrt(E / RHO), kind: ['axial'], share: 8 / Math.PI ** 2});
+      modes.sort((a, b) => a.hz - b.hz);
+      const shape = (kind, p) => { const [x, y0, z0] = p, y = y0 - H / 2, z = z0 - D / 2, u = [0, 0, 0];
+        if (kind[0] === 'bend') u[kind[2]] = w(x, kind[1]);
+        else if (kind[0] === 'torsion') { const t = Math.sin(Math.PI * x / (2 * L)); u[1] = -z * t; u[2] = y * t; }
+        else u[0] = Math.sin(Math.PI * x / (2 * L));
+        return u; };
+      const fs = [], ss = [], values = [];
+      for (const m of modes) {
+        let uf = all.flatMap(p => shape(m.kind, p)), us = surf.flatMap(p => shape(m.kind, p));
+        let big = 0; for (let i = 0; i < uf.length; i += 3) big = Math.max(big, Math.hypot(uf[i], uf[i + 1], uf[i + 2]));
+        let j = 0; for (let i = 0; i < uf.length; i++) if (Math.abs(uf[i]) > Math.abs(uf[j])) j = i;
+        const sgn = uf[j] < 0 ? -1 : 1; uf = uf.map(x => sgn * x / big); us = us.map(x => sgn * x / big);
+        fs.push(pack(uf, Float64Array)); ss.push(pack(us, Float32Array));
+        const eff = [0, 0, 0]; if (m.kind[0] === 'bend') eff[m.kind[2]] = m.share * mass; else if (m.kind[0] === 'axial') eff[0] = m.share * mass;
+        values.push({frequency_hz: m.hz, relative_residual: 2.1e-12, relative_rounding: 3.4e-13, effective_mass_kg: eff});
+      }
+      const doc = JSON.parse(JSON.stringify(r.document)); doc.version = 17;
+      doc.studies = [{id: 'study95', name: 'Frequencies', kind: 'modes', count: values.length, element_order: 2}];
+      doc.conditions.push({id: 'bc92', kind: 'pressure', pa: 1e6, faces: ['body3/extrude2/sketch1/side/right'], unresolved: []});
+      const field = Object.fromEntries(Object.entries(f).filter(([key]) => !['displacement_m', 'von_mises_pa', 'principal_stress_pa', 'nodal_stress'].includes(key)));
+      field.mode_shapes = fs;
+      const drop = ['displacement', 'von_mises', 'principal_max', 'principal_min', 'von_mises_min', 'von_mises_max', 'principal_min_min', 'principal_max_max', 'stress_reading'];
+      const surface = Object.fromEntries(Object.entries(s).filter(([key]) => !drop.includes(key))); surface.mode_shapes = ss;
+      return {result: 'cad-modes-v1', run: r.run, document: doc, study: 'study95', settings: r.settings, mesh_key: r.mesh_key, mesh: r.mesh, versions: r.versions,
+        values: {modes: values, mass_kg: mass, bodies: {body3: {volume_mm3: L * H * D, mass_kg: mass}}, unused_loads: ['bc92']}, maps: 'kept', field, surface};
+    };
+    const fq = {};
+    for (const [lang, reduce] of [['en', false], ['ko', false], ['en', true]]) {
+      const tab = await browser.newPage({viewport: {width: 1440, height: 900}, reducedMotion: reduce ? 'reduce' : 'no-preference'});
+      tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+      tab.on('pageerror', e => errors.push(String(e)));
+      await tab.goto(base + `/workspace?fresh=1&lang=${lang}`); await tab.waitForTimeout(800);
+      await tab.setInputFiles('#session-file', {name: 'cantilever.json', mimeType: 'application/json',
+        buffer: Buffer.from(JSON.stringify({format: 'openphysics-studio-session', version: 1, application: 'model3d', document: beam}))});
+      await tab.waitForSelector('#cad-study-run-button', {timeout: 60000}).catch(() => {});
+      // the structural run in the page, its record rewritten here, the modes record handed back to the page
+      const ran = await tab.evaluate(async doc => {
+        const post = await (await fetch('/api/model3d/cad/runs', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({doc, study: 'study95', h_mm: 2})})).json();
+        if (!post.ok) return {error: JSON.stringify(post).slice(0, 300)};
+        let st;
+        for (let i = 0; i < 1200; i++) { st = await (await fetch(`/api/model3d/cad/runs/${post.run}`)).json(); if (['done', 'refused', 'cancelled'].includes(st.status)) break; await new Promise(r => setTimeout(r, 250)); }
+        return st.status === 'done' ? {record: st.record} : {error: st.status};
+      }, beam);
+      const made = ran.record ? await tab.evaluate(async record => {
+        window.__modes = record; const M = await import('/workspace-assets/workspace-cad-modes.mjs');
+        return {reads: M.isCadModesRecord(record), count: record.values.modes.length};
+      }, toModes(ran.record, [L, H, D])) : {error: ran.error};
+      // the record in the Results panel's place and the shape in the Graphics view
+      const mount = () => tab.evaluate(async lang => {
+        const V = await import('/workspace-assets/workspace-cad-modes-view.mjs'), C = await import('/workspace-assets/workspace-cad-centre.mjs');
+        const word = (en, ko) => lang === 'ko' ? ko : en, state = window.__modesState ??= {}, record = window.__modes;
+        let host = document.getElementById('fq-results');
+        // the Settings pane, where the Results section shows a run (the run itself comes with the server's part)
+        if (!host) { host = document.createElement('div'); host.id = 'fq-results'; document.getElementById('inspector').prepend(host); }
+        const render = () => { host.replaceChildren(); V.mountModesResults(host, record, state, {word, render, title: word('Run 1 · Frequencies', '결과 1 · 진동수')}); };
+        window.__modesRender = render; C.claimCentre({kind: 'modes', key: record.run, map: 'mode_1'}); render();
+        await new Promise(r => setTimeout(r, 2000));
+      }, lang);
+      await mount();
+      const look = () => tab.evaluate(() => ({rows: [...document.querySelectorAll('#fq-results .cad-modes-table tr')].map(tr => [...tr.cells].map(c => c.textContent)),
+        notes: [...document.querySelectorAll('#fq-results .cad-modes-note')].map(p => [p.dataset.note, p.textContent]),
+        head: document.querySelector('#canvas .cad-result-head, #canvas header, #canvas h4')?.textContent ?? document.querySelector('#canvas')?.textContent.slice(0, 120),
+        canvas: !!document.querySelector('#canvas canvas.cad-modes-map-canvas'), size: document.querySelector('#canvas .cad-modes-size')?.textContent ?? '',
+        bar: [...document.querySelectorAll('#canvas *')].some(e => /Relative displacement|상대 변위/.test(e.textContent) && e.children.length < 6),
+        reduced: document.querySelector('#canvas .cad-modes-reduced')?.textContent ?? null, moveDisabled: document.querySelector('input[id^="cad-modes-moving-"]')?.disabled ?? null}));
+      const r = fq[`${lang}${reduce ? '-reduce' : ''}`] = {made, ...await look()};
+      if (lang === 'en' && !reduce) await tab.screenshot({path: join(out, 'fq-modes-en.png')});
+      if (!reduce) {
+        // mode 2, moving: the drawn shape changes between frames; another result takes the view: no frame after
+        await tab.evaluate(() => document.querySelector('#fq-results .cad-modes-table tr[data-mode="2"] button').click()); await tab.waitForTimeout(1500);
+        await tab.evaluate(() => { const m = document.querySelector('input[id^="cad-modes-moving-"]'); m.checked = true; m.dispatchEvent(new Event('change')); }); await tab.waitForTimeout(300);
+        const clip = await tab.evaluate(() => { const c = document.querySelector('#canvas canvas.cad-modes-map-canvas'); c.scrollIntoView({block: 'center'});
+          const b = c.getBoundingClientRect(); return {x: b.x, y: Math.max(0, b.y), width: b.width, height: Math.min(b.height, innerHeight - Math.max(0, b.y))}; });
+        const a = await tab.screenshot({clip}); await tab.waitForTimeout(350); const b = await tab.screenshot({clip});
+        r.moving = await tab.evaluate(() => document.querySelector('#canvas canvas.cad-modes-map-canvas')?.dataset.moving);
+        r.frames = Buffer.compare(a, b) !== 0;
+        if (lang === 'ko') await tab.screenshot({path: join(out, 'fq-modes-ko-moving.png')});
+        r.afterHandOver = await tab.evaluate(async () => { const C = await import('/workspace-assets/workspace-cad-centre.mjs'); C.claimCentre({kind: 'heat', key: 'other'});
+          await new Promise(res => setTimeout(res, 300)); let frames = 0; const raf = window.requestAnimationFrame;
+          window.requestAnimationFrame = f => { frames++; return raf(f); }; await new Promise(res => setTimeout(res, 500)); window.requestAnimationFrame = raf; return frames; });
+      }
+      await tab.close();
+    }
+    const en = fq.en ?? {}, ko = fq.ko ?? {}, rd = fq['en-reduce'] ?? {};
+    check('FQ natural frequencies: a cad-modes-v1 record reads; its six modes with effective masses and sums, the load that took no part; the shape drawn coloured 0 to 1 with the words that its size is not a result; moving, stopped when another result takes the view; still under reduced motion; in English and Korean',
+      en.made?.reads === true && en.rows?.length === 8 && en.rows[1][1] === '2,038.5 Hz' && en.rows[1][4] === '61.3 %' && en.rows[7][3] === '80.1 %' && /^Sum of the modes found/.test(en.rows[7][0])
+      && en.notes?.some(([key, t]) => key === 'unused_loads' && /^Took no part: bc92\./.test(t)) && en.canvas && en.bar
+      && /^The size of the motion is not a result: a mode has a shape and a frequency but no size of its own\./.test(en.size)
+      && en.moving === 'true' && en.frames === true && en.afterHandOver === 0
+      && ko.rows?.[0]?.[1] === '진동수' && /^움직임의 크기는 결과가 아닙니다/.test(ko.size ?? '') && ko.moving === 'true' && ko.afterHandOver === 0
+      && rd.moveDisabled === true && /reduced motion/.test(rd.reduced ?? ''),
+      fq);
+  }
+
   // ---- L: Korean from data-cad-ko ----
   await page.evaluate(() => document.querySelector('#v5-check')?.remove());
   await page.selectOption('select:has(option[value="ko"])', 'ko').catch(() => {});

@@ -1330,6 +1330,10 @@ export function cadSummaryName(name) {
   const parts = String(name).split('/');
   const what = ['Largest von Mises without nearly flat elements', '납작한 요소를 뺀 최대 폰 미제스'];
   if (parts.length === 1 && parts[0] === 'max_von_mises_without_flat_pa') return {en: what[0], ko: what[1]};
+  // version 17 section 4: a modes run's frequencies by their place in the list, and its mass
+  const mode = /^mode_(\d+)_hz$/.exec(parts[0]);
+  if (parts.length === 1 && mode) return {en: `Frequency of mode ${mode[1]}`, ko: `모드 ${mode[1]}의 진동수`};
+  if (parts.length === 1 && parts[0] === 'mass_kg') return {en: 'Mass of the solved bodies', ko: '푸는 바디의 질량'};
   if (parts.length === 3 && parts[0] === 'bodies' && parts[2] === 'max_von_mises_without_flat_pa')
     return {en: `${parts[1]}: largest von Mises without nearly flat elements`, ko: `${parts[1]}: ${what[1]}`};
   return null;

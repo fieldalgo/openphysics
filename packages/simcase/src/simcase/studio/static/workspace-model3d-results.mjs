@@ -94,6 +94,16 @@ export class TemperatureView3D extends View3D{
   this.applySection();this.render();
  }
 
+ /** Move the drawn surface to new positions (the same vertices, a moving mode shape: cad_document_v17.md section 7),
+  * keeping its colours, triangles and camera; cheaper than load for each frame of a motion. */
+ setPositions(positions){
+  this.positions=positions;
+  if(!this.mesh)return;
+  const shown=this.shownFaces(),n=this.indices.length/3,pos=this.mesh.geometry.attributes.position;let k=0;
+  for(let t=0;t<n;t++){if(!shown.has(this.owner[t]))continue;for(let j=0;j<3;j++){const i=this.indices[3*t+j];pos.array.set(positions.subarray(3*i,3*i+3),k);k+=3;}}
+  pos.needsUpdate=true;this.mesh.geometry.computeBoundingSphere();this.render();
+ }
+
  /** Show a cut answer (positions from its origin_m) coloured over the cut's own range, the part beyond it clipped; null removes it. */
  setCut(cut){
   if(this.cutMesh){this.scene.remove(this.cutMesh);this.cutMesh.geometry.dispose();this.cutMesh=null;}

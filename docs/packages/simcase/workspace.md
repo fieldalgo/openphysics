@@ -694,6 +694,42 @@ need not be the right value either, and the note may still be there.
 - **Sizes and balances.** A transient run whose temperature history or saved fields would be too large gives the number of values and the limit, and suggests fewer time steps or a larger saving interval. A transient heat balance that fails names its time step.
 - **Runs.** Cancelling a run saves nothing and is shown as a notice, not an error; so is a run stopped by the server's time limit, and a run asked for while another 3D computation is running.
 
+### Natural frequencies (version 17)
+
+A version 17 document takes a **Natural frequencies** study ([version 17](cad_document_v17.md)): the lowest
+frequencies of the part or assembly and the shape it vibrates in at each, with its supports and no load. In the
+**Studies** panel, **Add study** with *Natural frequencies* starts a study that finds the **6** lowest modes; **Number of
+modes** takes a whole number from 1 to 40. The study has the **Element order**, **Bodies solved** and **Mesh** of a
+structural study, and no curved edges or acceleration. A new study starts at second order where that fits, by the
+rule of a new structural study ([version 16 section 29](cad_document_v16.md)): at first order the elements are much
+too stiff in bending, so bending frequencies come out too high, and the panel says so. At second order it says that the
+edges stay straight, so a round part's frequencies carry the error of its polygonal faces.
+
+Before a run the panel says, in plain words, what the study leaves out or needs:
+
+- each body it solves needs Young's modulus, Poisson's ratio and density (a Young's modulus table is refused); the
+  bodies without them are named, with a button that opens the material's field, and **Materials** marks those empty
+  fields *needed by* the study;
+- every body needs a support (fixed, symmetry or displacement), alone or through bodies bonded to it; a body without
+  one is named, as the run is refused (a free body's frequencies are not in this version);
+- pressure and force conditions take no part: a load changes the frequencies only through the stress it makes, which
+  this study does not model;
+- a symmetry plane leaves only the modes symmetric about it, so the whole part's lowest frequencies may be missing;
+- a separated contact transfers nothing: its two sides vibrate freely, also through each other, and each side needs its
+  own support.
+
+The result lists the modes by rising frequency, with the **effective mass** along x, y and z (the mass that takes part
+when the supports shake along that axis) as a share of the mass, with the kilograms on hover and in the CSV, and their sums. Modes within 0.1 % of each
+other are named: any mix of their shapes is as good, so each shape drawn is one choice. **Show shape** draws the chosen
+mode on the part in the Graphics view, deformed and coloured by its displacement relative to its largest one, from 0 to
+1, **Still** or **Moving**. The words under it say that the size of the motion is not a result: a mode has a shape and a
+frequency but no size of its own, and **Drawn size** sets how large it is drawn (10 % of the model by default). The
+motion stops when another result takes the view or the page is hidden, and is not offered when the system asks for
+reduced motion. **Modes table (CSV)** saves the table; **Mode shown (VTU)** and **Mode shown (XDMF)** save the mode
+shown on the run's mesh (ten-node tetrahedra at second order), with its shape and relative displacement per node. A
+sweep of a natural-frequency study shows each frequency by its place in the list (*Frequency of mode 1* is the lowest
+at every point); where two modes cross between points they exchange places, and the page says so.
+
 ### Imports, clean-up and regions (version 16)
 
 CAD document version 16 ([contract](cad_document_v16.md)) brings open-shell diagnostics and structured reader

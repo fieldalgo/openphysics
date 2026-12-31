@@ -253,7 +253,9 @@ export function createCadPanel({ops=null,physics=null,assembly=null}={}){
     runPoint:(pointDoc,study)=>{if(heat.runPoint(ctx,pointDoc,study,records,mesh.settings()))ctx.render();},
     runFresh:study=>{if(heat.runFresh(ctx,doc,study,records,mesh.settings()))ctx.render();},running:heat.running,render:()=>ctx.render()});
    const separated=pairRows(doc,reply).filter(r=>r.touching&&!r.unknown&&r.state==='separated').map(r=>r.bodies);
-   looking(onLook=>mountStudiesPanel(inspector,doc,studyState,{word,ops:physics?.addStudy?physics:null,apply,separated,run:mesh.settings(),onSelect:()=>ctx.render(),meshStats:mesh.stats(),reply,onLook}));
+   // version 17 section 3: the bonded pairs, which hold bodies together for a modes study's supports
+   const bonded=pairRows(doc,reply).filter(r=>r.touching&&!r.unknown&&r.state==='bonded').map(r=>r.bodies);
+   looking(onLook=>mountStudiesPanel(inspector,doc,studyState,{word,ops:physics?.addStudy?physics:null,apply,separated,bonded,run:mesh.settings(),onSelect:()=>ctx.render(),meshStats:mesh.stats(),reply,onLook}));
   }
   if((reply?.display)||records.length)heat.render(inspector,host,ctx,doc,records,!!reply?.display,drafts,mesh.sizeMm,word,isChecking,mesh.settings,studyState,selectFaces(ctx),firstOrderEdit(ctx,doc,apply),mesh.stats(),firstOrderDefault(ctx,apply));
   if(isChecking())for(const control of [...inspector.querySelectorAll('button,input,select'),...tree.querySelectorAll('button,input,select')])control.disabled=true;
@@ -449,7 +451,8 @@ export function createCadPanel({ops=null,physics=null,assembly=null}={}){
   // version 10 (cad_document_v10.md section 5): the studies, edited as the model is; a run names one
   // version 11: the touching pairs set as separated, which a structural study warns about
   const separated=doc.version>=11?pairRows(doc,reply).filter(r=>r.touching&&!r.unknown&&r.state==='separated').map(r=>r.bodies):[];
-  looking(onLook=>{if(doc.version>=10&&reply)mountStudiesPanel(inspector,doc,studyState,{word,ops:physics?.addStudy?physics:null,apply,separated,run:mesh.settings(),onSelect:()=>ctx.render(),meshStats:mesh.stats(),reply,onLook});});
+  const bonded=doc.version>=11?pairRows(doc,reply).filter(r=>r.touching&&!r.unknown&&r.state==='bonded').map(r=>r.bodies):[];
+  looking(onLook=>{if(doc.version>=10&&reply)mountStudiesPanel(inspector,doc,studyState,{word,ops:physics?.addStudy?physics:null,apply,separated,bonded,run:mesh.settings(),onSelect:()=>ctx.render(),meshStats:mesh.stats(),reply,onLook});});
   if((reply?.display)||records.length)heat.render(inspector,host,ctx,doc,records,!!reply?.display,drafts,mesh.sizeMm,word,isChecking,mesh.settings,studyState,selectFaces(ctx),firstOrderEdit(ctx,doc,apply),mesh.stats(),firstOrderDefault(ctx,apply));
   if(isChecking())for(const control of [...inspector.querySelectorAll('button,input,select'),...tree.querySelectorAll('button,input,select')])control.disabled=true;
   if(isChecking())rebuildingLine(inspector,word);

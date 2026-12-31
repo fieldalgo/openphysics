@@ -48,7 +48,7 @@ export function createCadHeatControls(){
  // version 16 section 29: the studies' page state (pendingOrder, orderNotes), the edit that sets a study to first order
  // at its first estimate (its own Undo step), and whether the first run is estimating first
  let orderState=null,defaultOrderEdit=null,orderEstimating=false,jobRefusal=null;
- const pendingOrder=study=>study?.kind==='structural'&&!!orderState?.pendingOrder?.has(study.id);
+ const pendingOrder=study=>(study?.kind==='structural'||study?.kind==='modes')&&!!orderState?.pendingOrder?.has(study.id);
  /** The first estimate of a study not chosen yet chooses its order once (section 29.2): {doc, first} with the document
   * to go on with, `first` true when the study was set to first order. Any other study: the document as it is. */
  function settleOrder(study,r,ran){
@@ -59,7 +59,7 @@ export function createCadHeatControls(){
   if(c.order===2||!defaultOrderEdit)return {doc:ran,first:false};
   const next=defaultOrderEdit(study,c.reason,ran);
   if(!next)return {doc:ran,first:false};
-  (orderState.orderNotes??={})[study.id]=firstOrderReasonText(c.reason);
+  (orderState.orderNotes??={})[study.id]=firstOrderReasonText(c.reason,study.kind);
   return {doc:next,first:true};
  }
  /** The estimate kept for the panel after a choice: at first order, the first-order answer on the edited document. */
@@ -322,7 +322,7 @@ export function createCadHeatControls(){
    if(isStudyRecord(r)){
     // version 10: a study run; its tables, slider and maps are in the Results panel
     const st=(r.document?.studies??[]).find(x=>x.id===r.study),kinds={'cad-transient-heat':['transient heat','과도 열'],'cad-electric':['electric conduction','전기 전도'],'cad-joule':['Joule heating','줄 발열'],
-     'cad-structural':st?.kind==='thermo_structural'?['thermo-structural','열-구조']:['structural','구조'],'cad-sweep':['parameter sweep','매개변수 훑기']}[cadResultName(r.result).replace(/-v\d+$/,'')];
+     'cad-structural':st?.kind==='thermo_structural'?['thermo-structural','열-구조']:['structural','구조'],'cad-sweep':['parameter sweep','매개변수 훑기'],'cad-modes':['natural frequencies','고유 진동수']}[cadResultName(r.result).replace(/-v\d+$/,'')];
     article.dataset.study=r.study??'';
     article.append(element('p',(st?.name??r.study??'')+' · '+word(kinds[0],kinds[1])+' · h = '+format(r.settings.h_mm)+' mm'));
    }else if(isV3(r)){
