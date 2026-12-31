@@ -347,13 +347,13 @@ def test_studio_reads_saves_and_opens_order_2_records_and_still_refuses_broken_o
     edge table or a malformed memory stop is refused, as is order 1 with order 2's keys."""
     import subprocess
     force = 1000.0
-    # element_order is a version 16 key: the documents Studio keeps are version 16
-    structural = dict(document(AXIAL + [dict(id="bc84", kind="force", fx=force, fy=0, fz=0, faces=[RIGHT])], dict(kind="structural")), version=16)
+    # element_order is a version 16 key: the documents Studio keeps are of the current version, 17
+    structural = dict(document(AXIAL + [dict(id="bc84", kind="force", fx=force, fy=0, fz=0, faces=[RIGHT])], dict(kind="structural")), version=17)
     records = {"order1": run(dict(structural, studies=[{k: v for k, v in s.items() if k != "element_order"}
                                                       for s in structural["studies"]]))["record"],
                "order2": run(structural)["record"],
                "thermo2": run(dict(document([dict(id="bc85", kind="fixed_temperature", kelvin=350.0, faces=[LEFT]), *AXIAL],
-                                            dict(kind="thermo_structural", reference_kelvin=300)), version=16))["record"]}
+                                            dict(kind="thermo_structural", reference_kelvin=300)), version=17))["record"]}
     # a run whose first solve was stopped at the memory limit and solved again without factoring (section 15.4)
     from test_studio_cad_order2_limits import Jobs as Slots, bimetal_cantilever, stop_first_solve
     monkeypatch.setenv(cad_limits.LIMIT_VARIABLE, "8192")
