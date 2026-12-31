@@ -750,17 +750,26 @@ AT_REST = 1e-6
 
 
 def wall_changes(solved, walls, window, mesh) -> dict:
-    """{wall tag: the mean pressure on it (Pa) and the gas's force on it (N per metre of depth, [x, y]) at the end, each with its value a
-    ``window`` (s) before and its range since, and the wall's length (m)}, for the ``walls``."""
+    """{wall tag: the mean pressure on it (Pa) and the gas's force on it (N per metre of depth, [x, y]; in an axisymmetric
+    result N over the revolution, [r, z]) at the end, each with its value a ``window`` (s) before and its range since, and the
+    wall's length (m; axisymmetric: its area of revolution, m^2)}, for the ``walls``."""
     last = np.flatnonzero(solved.step_time >= solved.step_time[-1] - window)
+    axisymmetric = getattr(solved, "coordinate_system", "cartesian") == "axisymmetric"
     out = {}
     for j, tag in enumerate(solved.boundary_tags):
         if tag in walls:
-            length = float(np.linalg.norm(np.diff(mesh.nodes[mesh.boundary_edges[tag]], axis=1)[:, 0], axis=1).sum())
-            pressure, force = solved.boundary_pressure_integral_per_depth[last, j] / length, solved.boundary_force_per_depth[last, j]
+            ends = mesh.nodes[mesh.boundary_edges[tag]]                                  # (E, 2, 2)
+            ds = np.linalg.norm(np.diff(ends, axis=1)[:, 0], axis=1)
+            if axisymmetric:
+                length = float(2.0 * np.pi * np.sum(ds * ends[:, :, 0].mean(axis=1)))
+                pressure, force = solved.boundary_pressure_integral[last, j] / length, solved.boundary_force[last, j]
+            else:
+                length = float(ds.sum())
+                pressure, force = solved.boundary_pressure_integral_per_depth[last, j] / length, solved.boundary_force_per_depth[last, j]
             out[tag] = {"pressure": float(pressure[-1]), "pressure_before": float(pressure[0]), "pressure_range": float(np.ptp(pressure)),
                         "force": force[-1].tolist(), "force_before": force[0].tolist(), "force_range": np.ptp(force, axis=0).tolist(),
-                        "length": length}
+                        "length": length, "axes": "rz" if axisymmetric else "xy",
+                        "unit": "N over the revolution" if axisymmetric else "N per metre of depth"}
     return out
 
 
@@ -771,7 +780,8 @@ def percent(share) -> str:
 
 def _still_moving(changes, window) -> str:
     """The wall whose pressure or force changed the most over the ``window``, in words with numbers. The force's change counts against
-    the pressure times the wall's length: the force itself can cancel to nothing, as on two facing walls of one name."""
+    the pressure times the wall's length (its area of revolution, axisymmetric): the force itself can cancel to nothing, as on two facing
+    walls of one name."""
     def share(c):
         return max(c["pressure_range"], max(c["force_range"]) / c["length"]) / abs(c["pressure"])
     changes = {t: c for t, c in changes.items() if c["pressure"]}
@@ -783,7 +793,7 @@ def _still_moving(changes, window) -> str:
     size = math.hypot(*c["force"])
     for axis in (0, 1):
         if abs(c["force"][axis]) > 0.01 * size:
-            parts.append(f"{'its force' if len(parts) == 1 else 'the one'} along {'xy'[axis]} from {c['force_before'][axis]:.4g} to {c['force'][axis]:.4g} N per metre of depth")
+            parts.append(f"{'its force' if len(parts) == 1 else 'the one'} along {c.get('axes', 'xy')[axis]} from {c['force_before'][axis]:.4g} to {c['force'][axis]:.4g} {c.get('unit', 'N per metre of depth')}")
     return (f" In the last {window:.3g} s {', '.join(parts[:-1])}{' and ' if len(parts) > 1 else ''}{parts[-1]} (a range of up to "
             f"{percent(share(c))} % of the pressure, or of the pressure times the wall's length); what is left to change can be several times that.")
 
