@@ -221,12 +221,29 @@
 
 물리 항목의 `accept`(`{코드: 이유}`)는 `W-RICHARDS-PONDING`, `W-RICHARDS-HEAD-NOT-LEVEL`,
 `W-RICHARDS-RESOLUTION`, `W-RICHARDS-STEP-PEAK`, `W-RICHARDS-SIGN-CHANGE`, `W-RICHARDS-EVAPORATION-RESOLUTION`, `W-RICHARDS-FRONT-RESOLUTION`,
-`W-RICHARDS-RUNOFF-NOT-JUDGED`를
+`W-RICHARDS-RUNOFF-NOT-JUDGED`, `W-RICHARDS-STEP-ERROR`를
 인정합니다. 이 경고들은 해석 중에 나오며, 인정하지 않은 경고가 하나라도 있으면 `simcase run --strict`는 3으로 끝납니다.
 결과는 그래도 씁니다.
 
 `element_order`(P1만), `time_integration`(후진 오일러만), `mass`(집중 저장만), `fluid_source_density`(원천 항
 없음)는 거부합니다(`E-CONTRACT`). `results.plots: true`도 거부합니다.
+
+### 단계 점검
+
+**`step_check: true`**(과도 해석만, 선택)는 해석의 시간 단계 오차를 추정합니다: 엔진의
+[단계 점검](../galerkin/richards.md#단계-점검step_check). 문서를 해석 시각에서 한 번, 모든 구간을 반으로 나눠 한 번 더
+풀고, **결과는 반분한 해석의 것입니다**: 요약, 필드, 그림에 중간 시각이 들어갑니다. `step_check` 없이 같은 문서를 풀면
+적은 시각 그대로의 다른 답이 나옵니다. 해석 작업의 세 배쯤 걸립니다.
+
+- 추정이 3 %를 넘으면 `physics.<n>.step_check`에 `W-RICHARDS-STEP-ERROR`를 냅니다(늦은 경고; `accept`로 인정하며,
+  인정하지 않은 동안 `simcase run --strict`는 3으로 끝남). 경고는 양, 추정, 그리고 1.5 %쯤으로 낮출 단계 수를 말하고,
+  점검은 그 단계를 다시 반으로 나눕니다. "추정 오차"라고 말하며 "틀림"이라고 하지 않습니다: 개발 해석에서는 좋은
+  해석의 16 %쯤(80개 중 13개)에서 울렸습니다.
+- 양은 영역마다의 저장 수량, 이름마다의 누적 유입량, 더해진 물의 깊이입니다. 수두는 판정하지 않습니다.
+- 점검이 비교할 수 없는 곳(요청한 단계의 해석이 거부됨, 모든 양이 하한 아래, 또는 그 해석이 모든 단계를 점검만큼
+  스스로 반분함)에서는 `physics.<n>.step_check`에 이유와 함께 `I-RICHARDS-STEP-NOT-JUDGED`를 냅니다.
+- 키가 없으면 과도 해석은 `physics.<n>`에 `I-RICHARDS-STEP-NOT-JUDGED`를 냅니다: 시간 단계 오차를 판정하지 않습니다.
+- 정상 해석과 용질 블록에서는 거부합니다(`E-CONTRACT`); `true`나 `false`가 아닌 값도 거부합니다.
 
 ### 용질
 
@@ -296,6 +313,7 @@ SM2는 1e-11 이내), SK5와 SK10 거부와 그 코드·경로, SK7 각 진단�
 | `front_resolution`, `front_conductivity_ratio`, `front_resolution_judged`, `front_resolution_note` | 엔진의 두 전선 척도(보고만 하고 판단하지 않음); `front_resolution_judged`는 해상도 점검 뒤에만 `true`; 불포화 흙으로 물이 들면 알림이 있음 |
 | `estimated_infiltration_error` | `{이름: 값}`, 주어진 수두가 있는 경계마다 마지막 시각의 침투량에 대한 상대 오차의 어림 |
 | `resolution_check` | `resolution_check: true`일 때: `{applicable, coarse, refined, relative_change, evaporated_coarse, evaporated_refined, evaporated_relative_change, runoff, head_change, head_scale, compared, changes, not_judged, quantity, resolved, refined_nodes, refined_steps}`(비교한 양, 이름으로; `runoff`는 `{name: {coarse, refined, relative_change}}`, 사후, 검토 R1), 또는 `{applicable: false, reason}` |
+| `step_check` | `step_check: true`일 때: `{steps_asked, steps_solved, note, estimates, largest_estimate, limit, advised_steps, not_judged}`([단계 점검](#단계-점검)); note는 결과가 반분한 해석의 것임을 말함 |
 | `engine_options` | 쓴 선택 사항 |
 | `atmospheric` | `atmospheric_boundary`가 있을 때: `{이름: {nodes, ponded_nodes, limited_nodes, potential_inward_volumetric_flow_rate_per_depth, runoff_volumetric_flow_rate_per_depth, unmet_evaporation_volumetric_flow_rate_per_depth, runoff_fluid_volume_per_depth}}`: 시각마다의 개수, 잠재 유입·유출·증발 부족분(m²/s)과 누적 유출(m²). 이름의 바깥 유량은 실제 유입(잠재 − 유출 + 부족분)의 음수 |
 | `water_level` | `water_level_elevation`가 있을 때: `{이름: {held_nodes, seepage_nodes, seepage_volumetric_flow_rate_per_depth, active_nodes}}`, 이름의 유출 중 침출 부분 |
@@ -318,6 +336,8 @@ SM2는 1e-11 이내), SK5와 SK10 거부와 그 코드·경로, SK7 각 진단�
 | `I-DEFAULT-BOUNDARY` | 어느 키도 이름 붙이지 않은 변이나 태그 | `physics.<n>.<변>` |
 | `W-RICHARDS-PONDING` | 비나 유속 이름을 지나는 침투가 위를 향한 변의 수두를 `10 × head_tolerance` 위로 올림(엔진의 규칙; 유속이 0이거나 아래에서 넣거나 우물 벽으로 넣으면 나오지 않음) | `physics.<n>.rainfall_rate.<이름>` 또는 `….inward_volumetric_flux.<이름>` |
 | `W-RICHARDS-RESOLUTION` | `resolution_check: true`일 때, 다듬은 해석에서 침투량이나 증발량, 대기 이름의 유출(사후, 검토 R1), 또는 (정상) 압력 수두가 5 %보다 많이 바뀜 | `physics.<n>.resolution_check` |
+| `W-RICHARDS-STEP-ERROR` | `step_check: true`일 때, 어떤 양의 추정 시간 단계 오차가 3 %를 넘음: 양, 추정, 권하는 단계 수([단계 점검](#단계-점검)) | `physics.<n>.step_check` |
+| `I-RICHARDS-STEP-NOT-JUDGED` | `step_check` 없는 과도 해석(시간 단계 오차를 판정하지 않음), 또는 점검이 비교할 수 없을 때, 이유와 함께 | `physics.<n>` 또는 `physics.<n>.step_check` |
 | `W-RICHARDS-HEAD-NOT-LEVEL` | `g_hat` 방향 높이가 `10 × head_tolerance`보다 넓게 걸친 이름에 지정 수두: 높이에 걸친 값 하나는 웅덩이도 지하수면도 아님 | `physics.<n>.prescribed_pressure_head.<이름>` |
 | `I-RICHARDS-SUBSTEPS` | 어떤 단계를 하위 단계로 나누어 풂 | `physics.<n>` |
 | `W-RICHARDS-FRONT-RESOLUTION` | 주어진 수두가 있는 경계의 침투량이 5 % 넘게 틀린 것으로 어림됨(*젖음 전선을 메시가 담는가*) | `physics.<n>.prescribed_pressure_head.<name>` 또는 `….water_level_elevation.<name>` |
@@ -605,7 +625,7 @@ VG2D-D는 이제 Picard를 명시합니다. 등록할 때 엔진의 기본값이
 
 엔진의 한계([한계](../galerkin/richards.md#한계)): 2D 평면, 등방 스칼라 `K`, 이력 현상과 공기 유입 없음; 탄성
 저장은 `h > 0`에서만; 요소 `K`의 산술 평균; 시험한 범위의 둔각 없는 메시에서 단조; 고임 없음; 절점 단위 침출; 후진
-오일러, 시간 1차; 건조 토양으로 강한 유입이 있으면 수정 Picard가 실패할 수 있고, `n = 1.09`인 점토는 Newton에서 거부될 수 있음(엔진의 수정 3; 엔진의 포화 가까운 단계 뒤 검토의 점토 해석은 끝남). 이 유형 자신의
+오일러, 시간 1차(그 오차는 `step_check`로만 추정하며 수두는 추정하지 않음); 건조 토양으로 강한 유입이 있으면 수정 Picard가 실패할 수 있고, `n = 1.09`인 점토는 Newton에서 거부될 수 있음(엔진의 수정 3; 엔진의 포화 가까운 단계 뒤 검토의 점토 해석은 끝남). 이 유형 자신의
 한계: `rainfall_rate`의 비는 지정 유속; 밖으로 나가는 유속은 −150 m 아래에서 거부(전환하는 형식은
 `atmospheric_boundary`); 원천 없음; 지정 수두는 그 이름을 따라 값 하나(수위 형식은 `water_level_elevation`); 깊이 1 m당;
 헤드리스. 대기 이름: 지표 저류와 유하 없음; 비는 수평 면적당이며 각 변에 투영하고, 잠재 증발은 표면 면적당; 증발은 고정된 한계 수두를 가진 잠재량(수증기 흐름, 열, 습도에 따른 한계 없음); 담수·한계·유출점은 절점
