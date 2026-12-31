@@ -39,7 +39,9 @@
 2. `S/count`의 `CAD_RANGE`: 1보다 작거나 40보다 큼;
 3. `element_order`, `bodies`, `mesh`는 각 절의 거절.
 
-`structural`과 `modes` 사이에서 종류를 바꾸면 `element_order`, `bodies`, `mesh`는 남고 `element_shape`와
+`element_order`처럼 소수부가 없는 수는 정수로 봅니다(`6.0`은 6).
+
+스터디의 종류를 `modes`로 바꾸는 편집은 `count`를 함께 주며, 없으면 위와 같이 거절됩니다. `structural`과 `modes` 사이에서 종류를 바꾸면 `element_order`, `bodies`, `mesh`는 남고 `element_shape`와
 `acceleration_m_s2`는 빠집니다. 훑기(버전 12)가 `modes` 스터디를 가리킬 수 있습니다.
 
 ## 3. 풀이
