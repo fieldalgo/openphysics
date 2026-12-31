@@ -4942,6 +4942,7 @@
   "load_path_factor": "load_path_factor",
   "load_pattern_weight": "load_pattern_weight",
   "load_point_displacement": "load_point_displacement",
+  "load_power_per_depth": "load_power_per_depth",
   "load_ratio": "load_ratio",
   "load_repeats": "load_repeats",
   "load_step_count": "load_step_count",

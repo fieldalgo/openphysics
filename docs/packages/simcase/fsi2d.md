@@ -144,7 +144,8 @@ used, and `"engine default (absent)"` where the document gave none.
   - per step: `coupling_iterations`, `coupling_restarts` and `coupling_last_change`;
   - at every instant: `fluid_kinetic_energy_per_depth`, `viscous_dissipation_per_depth`,
     `outflow_kinetic_energy_flux_per_depth` and `interface_power_per_depth` (`solid` and `fluid`);
-  - `interface_work_mismatch`, the number E of the check below.
+  - `interface_work_mismatch`, the number E of the check below;
+  - `load_power_per_depth` (W/m, at every instant) and `energy_excess` of [the energy check](#the-energy-check).
 - **Both:** `prescribed_flow` and, in a channel, `duct_flow` ([below](#flow-rate-and-reynolds-number)).
 - **Fields (`fields.npz`),** named as the registry names them:
   - `node_coordinates`: the vertices of the whole reference mesh. `fluid_node_map` and `solid_node_map` give each
@@ -323,6 +324,17 @@ What it measured (2026-12-23, one thread, post hoc):
 The tip displacement of the flap agrees across the sound runs to 3e-4 of its value in x and 1 % in y. Read the
 warning as a reason to tighten `relative_tolerance` and to compare the probes across a time step and a
 `spectral_radius` before relying on the energies.
+
+## The energy check
+
+The engine checks the coupled energy of every transient run ([the engine page](../galerkin/fsi.md#the-energy-check)):
+the solid's and the fluid's energy, with the dissipation and the outflow, against the start energy, or against the
+work of the given loads in a run driven from rest. When energy enters that no load gave, the run warns
+`W-FSI-ENERGY` (at `physics.<name>`), naming the likely cause; `--strict` stops on it and `accept` acknowledges it,
+as for the kind's other run warnings. The summary gives `energy_excess` and `load_power_per_depth`. A document starts
+from rest, so the start mechanisms the engine page describes need a start shape, which a document cannot give; what
+a document can meet is the transfer's growth below a critical time step. The shipped start-up example does not warn
+(`energy_excess` 4.8e-3 against its bound 2e-2, the interface transfer's share); the engine's case M, whose energy grows, does.
 
 ## Cost
 

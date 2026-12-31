@@ -529,6 +529,8 @@ def test_a_wavelength_at_a_cutoff_of_the_box(tmp_path, monkeypatch):
 def test_every_engine_warning_class_a_run_can_reach_is_mapped():
     """Each warning class of galerkin has a code, or is here with the reason that no document run raises it."""
     from simcase.engine_warnings import CODES
+    # two classes are named EnergyBalanceWarning: CODES holds the transient fluid-structure one (W-FSI-ENERGY); the
+    # explicit dynamics kind catches its own and gives it W-EXPLICIT-ENERGY-BALANCE before CODES is asked
     elsewhere = {
         "AreaChangeWarning": "two-phase flow: no document type",
         "AbsorbingLayerWarning": "maxwell3d's absorbing layer: no document type",
@@ -555,7 +557,6 @@ def test_every_engine_warning_class_a_run_can_reach_is_mapped():
         "EdgeCrossingWarning": "contact between deformable bodies in explicit dynamics: no document type",
         "ElastohydrodynamicWarning": "the kind gives it one of its codes by its topic",
         "EnclosureBalanceWarning": "the kind gives it its own code, W-ENCLOSURE-BALANCE",
-        "EnergyBalanceWarning": "the kind gives it its own code, W-EXPLICIT-ENERGY-BALANCE",
         "FewStepsWarning": "the kind gives it its own code, W-FEW-TIME-STEPS",
         "FramePlasticInteractionWarning": "plastic hinges in 3D frames: no document type",
         "FramePlasticSpanWarning": "as FramePlasticInteractionWarning",

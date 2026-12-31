@@ -39,6 +39,7 @@ CODES = {
     "CrackCurvatureWarning": "W-CRACK-TUBES",
     "CrackEndWarning": "W-CRACK-END",
     "CrackGrowthScaleWarning": "W-CRACK-GROWTH-SCALE",
+    "EnergyBalanceWarning": "W-FSI-ENERGY",
     "FrequencyRoundingWarning": "W-FREQUENCY-ROUNDING",
     "InflowWithoutInletValueWarning": "W-INFLOW-NO-INLET",
     "LoadStepWarning": "W-LOAD-STEPS",
