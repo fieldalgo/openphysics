@@ -81,6 +81,7 @@ def channel(**more):
     return float(np.mean(r.temperature[6][station]) - 300.0), r
 
 
+@pytest.mark.slow                    # this piece's 60 s default budget
 def test_p2_a_velocity_pulse_is_found():
     """P2, a regression check (not a reproduction: the station x = 22.5 mm was chosen to read about 9.9 K): the 30 s
     velocity pulse carries the inlet temperature 30 mm down the channel: 9.9 K at x = 22.5 mm (exact:
@@ -251,6 +252,7 @@ GJ = {("flux", 0.3): (0.07412, 0.1107), ("flux", 1.0): (0.03641, 0.03859), ("flu
       ("source", 0.3): (0.05695, 0.128), ("source", 1.0): (0.04788, 0.0624), ("source", 3.6): (0.02778, 0.02133)}
 
 
+@pytest.mark.slow                    # this piece's 60 s default budget
 @pytest.mark.parametrize("kind, share", list(GJ))
 def test_gj_a_jump_where_the_two_quadratures_agree_is_not_cut_for(kind, share):
     """GJ, registered, not met: a pulse of 1 for ``share`` h (h = 12.5 s) starting at 50 positions within the step
@@ -271,6 +273,7 @@ HELD = {("flux", 0.1): (1.0, 1.0, 5), ("flux", 0.55): (0.009287, 0.04904, 0), ("
         ("source", "double"): (0.05695, 0.07114, 0)}
 
 
+@pytest.mark.slow                    # this piece's 60 s default budget
 @pytest.mark.parametrize("kind, length", list(HELD))
 def test_gj_held_out_jumps(kind, length):
     """GJ's held-out set (addendum 5b, seeded 20261224, 20 phases each), registered, not met: pulses of 0.1, 0.55 and

@@ -508,6 +508,7 @@ def manufactured(n, steps, order=1, stabilization="supg", conductivity=K[0]):
     return mesh, xy, result, exact(xy[:, 0], xy[:, 1], 1.0)
 
 
+@pytest.mark.slow                    # this piece's 60 s default budget
 def test_g5_time_order_with_a_time_varying_velocity_and_supg():
     """The registered k = 1 case, kept as a regression (amendment 3, item 4)."""
     finals = [manufactured(8, m)[2].temperature[-1] for m in (8, 16, 32, 64)]
@@ -703,6 +704,7 @@ def test_adaptive_steps_converge_with_the_tolerance(record_property):
     assert all(row[2] <= 10 for row in rows[:3]), rows
 
 
+@pytest.mark.slow                    # this piece's 60 s default budget
 def test_a_transient_flow_result_is_interpolated_linearly_in_time():
     """Amendment 3, item 12: a TransientNavierStokesResult on the chip's fluid sub-mesh equals a callable that
     interpolates the same stored P2 values linearly, to 1e-12 of the span, P1 and P2 (the flow result's stored times
@@ -830,6 +832,7 @@ def test_a_load_pulse_between_steps_is_cut_or_warned(loads, total):
             water_strip(**loads, time_stepping="fixed")
 
 
+@pytest.mark.slow                    # this piece's 60 s default budget
 def test_a_time_step_limit_resolves_a_source_pulse():
     """With time_step_limit = 1 s the 20 s pulse of 1e7 W/m^3 over 2.5e-5 m^2 delivers 5000 J/m (within 10 %),
     without a warning; fixed steps are split to the same bound. Its switching times fall on fixed step edges, where a
@@ -878,6 +881,7 @@ def test_one_velocity_that_moves_the_solid_too_warns():
                              prescribed_velocity=(0.0, 0.01), **common)
 
 
+@pytest.mark.slow                    # this piece's 60 s default budget
 @pytest.mark.parametrize("stepping", ["fixed", "adaptive"])
 def test_a_velocity_ramped_from_rest_that_moves_the_solid_too_warns(stepping):
     """The moving-solid check looked at the velocity at time[0] only, so one ramped from 0 within 1 s moved the
