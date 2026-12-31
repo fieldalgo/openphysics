@@ -62,6 +62,14 @@ def truth():
     return rise(solved(layered(0.27)))                 # 1/12 of the size; 1/6 is 0.9 % off it
 
 
+def test_the_warning_names_the_place_and_the_size(coarse):
+    ((moved, x, y, end, error, sign, size),) = said(coarse)
+    assert [d.path for d in coarse.doc.diagnostics if d.code == heat_resolution.CODE] == ["physics.heat"]
+    assert (end, sign) == ("highest", "low") and float(error) > 10
+    assert float(x) == 0 and 0.007 <= float(y) <= 0.0098 and 0.0001 < float(size) < 0.0032
+
+
+@pytest.mark.slow
 def test_a_flux_into_a_thin_layer_warns(coarse, truth):
     (words,) = said(coarse)
     moved, x, y, end, error, sign, size = words
@@ -74,6 +82,7 @@ def test_a_flux_into_a_thin_layer_warns(coarse, truth):
     assert message.endswith("then run again and see whether this check still warns")
 
 
+@pytest.mark.slow
 def test_the_advised_size_resolves_it(coarse, truth):
     size = float(said(coarse)[0][6])
     there = solved(layered(size * 1e3))
@@ -110,6 +119,7 @@ def test_the_check_changes_no_result(monkeypatch, coarse):
     assert keep(coarse.summary()) == keep(bare.summary())
 
 
+@pytest.mark.slow
 def test_a_held_side_is_held_on_the_finer_mesh():
     """A side at a given temperature is held at its middle nodes too: else the finer solve is warmer, and warns falsely."""
     d = layered()
@@ -200,6 +210,7 @@ def test_the_2d_heat_page_reads_it(coarse):
     assert set(found[0]) == set(run_warnings.KEYS)
 
 
+@pytest.mark.slow
 def test_one_cut_is_scaled_as_for_linear_elements(monkeypatch, truth):
     """Cut once (L = 1), the difference of the peaks is 3/4 of the error: the factor 1/(1 - 4**-L) gives it back."""
     monkeypatch.setattr(heat_resolution, "TWICE", 0)
