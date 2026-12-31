@@ -394,9 +394,19 @@ def build():
                     "limit": "3 x (the run's mesh nodes not on the held face), counted from the mesh route"},
          "why": "count above the mesh's free displacement components (section 5)"},
         {"env": {"OPENPHYSICS_CAD_MEMORY_LIMIT_MB": "200"},
-         "study": {"kind": "modes", "count": 4, "element_order": 2}, "h_mm": 1, "code": "CAD_STRUCTURE",
-         "params": {"reason": "modes_memory", "unknowns": "> 0", "factor_mb": "> 200", "limit_mb": 200,
-                    "element_order": 2}, "why": "the factorization's count above the run's memory (section 6)"},
+         "study": {"kind": "modes", "count": 4, "element_order": 2}, "h_mm": 1, "code": "CAD_MESH_LIMIT",
+         "params": {"tetrahedra": "> 0", "volume_tetrahedra": "> 0", "whole": True, "h_mm": 1.0,
+                    "curve_tolerance_mm": 0.1, "graded_share": 0.0, "reason": "memory", "estimate": "> 200",
+                    "limit": 200},
+         "why": "the estimate before meshing above the run's memory (section 6)"},
+        {"start": "block30", "supports": [{"kind": "fixed", "faces": [face("start")]}],
+         "env": {"OPENPHYSICS_CAD_MEMORY_LIMIT_MB": "1650"},
+         "study": {"kind": "modes", "count": 4, "element_order": 2}, "h_mm": 2, "code": "CAD_STRUCTURE",
+         "params": {"reason": "modes_memory", "unknowns": "> 0", "factor_mb": "> 1650", "limit_mb": 1650,
+                    "element_order": 2},
+         "why": "the factorization's count above the run's memory (section 6): a blunt block, whose count is above "
+                "the estimate after meshing (19249 tetrahedra: 145 + 57.14 MB per 1000 is 1245 MB; the count, "
+                "13.4 bytes per entry of 149.8 million over what the run holds, at least 2059 MB)"},
         {"env": {"OPENPHYSICS_CAD_MEMORY_LIMIT_MB": None},
          "study": {"kind": "modes", "count": 40, "element_order": 2}, "h_mm": 1,
          "code": "CAD_RESULT_LIMIT",
@@ -494,6 +504,7 @@ def build():
         "cantilever_half": box(200, 5, 5),
         "plate": copy.deepcopy(STRUCTURE["fixtures"]["plate"]),
         "cube_1mm": box(1, 1, 1),
+        "block30": box(30, 30, 30),
     }
     return {
         "format": "openphysics-cad-modes-cases",
