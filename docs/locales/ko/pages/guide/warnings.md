@@ -308,7 +308,7 @@ warning W-P1-LOCKING at mesh.subdivision_count
 | `W-ACTUATION-NEAR-LIMIT` | 요청한 전압이 한계에 매우 가까워 작은 오차가 변위에서 크게 증폭됨. | 한계에서 여유를 두세요. 변위는 메시지가 말하는 증폭만큼 부정확합니다 | [em_electrostatic_actuation2d › 한계는 얼마나 정확한가](../packages/simcase/em_electrostatic_actuation2d.md#한계는-얼마나-정확한가) |
 | `W-ACTUATION-MESH-MODES` | 구동되는 고체의 어떤 전압에서 고유진동수가 메시의 요소 하나 크기의 운동임. | 메시지가 말하는 모드를 쓰지 마세요. 고체 표면의 메시를 줄이세요 | [em_electrostatic_actuation2d › 고유진동수](../packages/simcase/em_electrostatic_actuation2d.md#고유진동수) |
 | `W-ACTUATION-UNJUDGED-MOTION` | 구동되는 고체를 안정하다고 했으나, 메시가 너무 거칠어 판정하지 못한 운동이 이미 강성을 잃음. 한계가 실제보다 높을 수 있음. | 튀어나온 부분마다 요소를 둘 이상 넣고, 고체 옆의 긴 요소를 줄인 뒤 한계를 비교하세요 | [em_electrostatic_actuation2d › 한계를 먼저 읽기](../packages/simcase/em_electrostatic_actuation2d.md#한계를-먼저-읽기) |
-| `W-LAYER-SHEAR` | 겹판이나 셸의 층이 shear_correction_factor가 말하는 것보다 더, 또는 덜 전단 변형함. | 메시지에 적힌 `shear_correction_factor`를 쓰세요 | [mechanics_laminate › 무른 심: 층의 전단 강성](../packages/simcase/mechanics_laminate.md#무른-심-층의-전단-강성) |
+| `W-LAYER-SHEAR` | 겹판이나 셸의 층이 shear_correction_factor가 말하는 것보다 더, 또는 덜 전단 변형함. | `shear_correction_factor`를 빼거나, 메시지가 말한 3D 문서로 푸세요 | [mechanics_laminate › 무른 심: 층의 전단 강성](../packages/simcase/mechanics_laminate.md#무른-심-층의-전단-강성) |
 | `W-FACE-WRINKLING` | 무른 층 위의 단단한 층이 판 이론에 없는 짧은 파장으로, 이 하중이나 그 가까이에서 좌굴함. | 메시지에 적힌 주름 하중이 더 작으면 그것을 한계로 쓰세요. 아니면 표피를 두껍게 하거나 심재를 더 뻣뻣한 것으로 바꾸세요 | [mechanics_laminate › 겉판의 주름](../packages/simcase/mechanics_laminate.md#겉판의-주름) |
 | `W-ACTUATION-MESH` | 구동되는 고체의 한계 전압을 내기에 메시가 너무 거침: 요소를 모두 넷으로 나누면 한계가 더 낮음. | `mesh.element_size`를 반으로 줄이고 한계 전압을 비교하세요. 처음 값은 위험한 쪽으로 틀립니다 | [em_electrostatic_actuation2d › 한계를 내기에 너무 거친 메시](../packages/simcase/em_electrostatic_actuation2d.md#한계를-내기에-너무-거친-메시) |
 

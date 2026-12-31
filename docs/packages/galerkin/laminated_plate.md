@@ -34,23 +34,23 @@ poisson_ratio=ν12, shear_modulus=(G12, G13, G23), linear_expansion_coefficient=
 rotation=θ)`, θ in rad from x to the fibre axis 1. All keyword-only; the plies' constructors
 check positivity and ν12² E2/E1 < 1.
 
-`laminate_stiffness(layers, shear_correction_factor=5/6)` returns `LaminateStiffness`:
+`laminate_stiffness(layers, shear_correction_factor=None)` returns `LaminateStiffness`:
 `extensional_stiffness` A (N/m), `coupling_stiffness` B (N), `bending_stiffness` D (N m),
 each 3 × 3 for [xx, yy, engineering xy], and `transverse_shear_stiffness` A_s (N/m, 2 × 2
 for (xz, yz)):
 
 A = Σ Q̄ₖ (zₖ₊₁ − zₖ), B = ½ Σ Q̄ₖ (zₖ₊₁² − zₖ²), D = ⅓ Σ Q̄ₖ (zₖ₊₁³ − zₖ³),
-A_s = k Σ Q̄ₛ,ₖ (zₖ₊₁ − zₖ),
+A_s = k Σ Q̄ₛ,ₖ (zₖ₊₁ − zₖ) when a factor k is given,
 
 with Q̄ the rotated plane-stress stiffness, Q̄ₛ the rotated (G13, G23) and k one shear
-correction factor for the whole section (the usual first-order shear deformation choice).
+correction factor for the whole section. Without a factor, which is the default since the version after 0.0.2, A_s comes from the equilibrium of the plies.
 
 ### Shear stiffness from the equilibrium of the plies
 
 k = 5/6 is right for one material through the thickness. **Stiff skins on a soft core carry nearly all of Σ Q̄ₛ t and nearly none
 of the shear**: 1 mm of aluminium on each side of 30 mm of foam (70 MPa) has 1/50 of the shear stiffness that 5/6 gives, and a panel
-1 m square sags by 0.192 mm in place of 0.109 mm. `shear_correction_factor=None` takes the stiffness from the plies instead, in every
-solver of laminates (static, frequencies, buckling; plates and shells), and
+1 m square sags by 0.192 mm in place of 0.109 mm. So the stiffness is taken from the plies in every
+solver of laminates (static, frequencies, buckling, large deflection, ply discount, crack band; plates and shells), and
 `equilibrium_shear_stiffness(layers)` returns it (N/m, 2 × 2).
 
 Without an in-plane force the stress of a moment is known at every height. Equilibrium with ∂M_xx/∂x = Q_x and ∂M_yy/∂y = Q_y, the other
@@ -61,7 +61,7 @@ Rohwer 1988). One material gives 5/6 of the sum, to the bit.
   sandwiches with a core down to 1e-5 of the skins, unsymmetric stacks, cross-ply, honeycomb cores, angle-ply. On the 676 whose skins
   hardly bend on their own (D_own π²/(A_s L²) below 0.05, D_own the plies' stiffness about their own middles) the deflection was
   within 3.4 % and the frequency within 3.1 %. In a second sample, of an independent review, the deflection was up to 6.9 % off.
-  5/6 left deflections up to 98 % too small there.
+  5/6 left deflections up to 98 % too small there. [Where it answers worse than 5/6](../simcase/mechanics_laminate.md#soft-cores-the-shear-stiffness-of-the-layers): 25 of 1200 further stacks.
 - **Buckling:** where the in-plane force stays below 95 % of the shear stiffness, the load of 268 random symmetric stacks was never more than 4 %
   too low. Above that it is, in sandwiches by 29 % in the median. Skins that wrinkle in waves of a few of their thicknesses are not in the
   theory: 13 of 421 buckled more than 10 % below its load. `galerkin.kernels.face_wrinkling` finds that load ([simcase](../simcase/mechanics_laminate.md#skins-that-wrinkle)).
@@ -90,7 +90,7 @@ engineering shear).
 | Keyword | Meaning |
 |---|---|
 | `layers` | the plies, bottom to top |
-| `shear_correction_factor` | k, default 5/6; `None` for the shear stiffness from the [equilibrium of the plies](#shear-stiffness-from-the-equilibrium-of-the-plies) |
+| `shear_correction_factor` | k; `None`, the default, for the shear stiffness from the [equilibrium of the plies](#shear-stiffness-from-the-equilibrium-of-the-plies) |
 | `gauge_pressure`, `force` | as in the Mindlin plate: pressure on the top face (q = −p along +z) and point forces along +z |
 | `temperature_change` | K at the reference surface: a scalar or `callable(points) -> (Q,)`. With a temperature every ply needs its `linear_expansion_coefficient`; give 0 for one that does not expand |
 | `temperature_gradient` | K/m through the thickness, dT/dz: a scalar or a callable |

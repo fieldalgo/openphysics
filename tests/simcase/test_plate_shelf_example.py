@@ -86,9 +86,9 @@ def test_other_words_are_answered_with_the_ones_to_write(physics, words):
         shelf(**physics)
 
 
-@pytest.mark.parametrize("core, default, corrected", [(70e6, 0.109, 0.193), (20e6, 0.109, 0.406)])
-def test_the_sandwich_panel_of_the_page(core, default, corrected):
-    """mm; the exact 3D deflections are 0.192 and 0.406 mm. The page says that the default factor is wrong here."""
+@pytest.mark.parametrize("core, five_sixths, corrected", [(70e6, 0.109, 0.193), (20e6, 0.109, 0.406)])
+def test_the_sandwich_panel_of_the_page(core, five_sixths, corrected):
+    """mm; the exact 3D deflections are 0.192 and 0.406 mm, which the layers' own shear stiffness and the page's factor both give."""
     faces, foam = 70e9 / 2.66 * 0.001, core / 2.6
     factor = foam * 0.031**2 / 0.030 / (2 * faces + foam * 0.030)
     panel = {"openphysics": "0.3", "name": "panel", "mesh": {"subdivision_count": [32, 32]}, "geometry": {
@@ -99,7 +99,7 @@ def test_the_sandwich_panel_of_the_page(core, default, corrected):
                                    "supports": {side: REST for side in ("left", "right", "bottom", "top")},
                                    "layers": [{"material": m, "thickness": t} for m, t in
                                               (("skin", "1 mm"), ("foam", "30 mm"), ("skin", "1 mm"))]}}}
-    for given, sag in ((None, default), (factor, corrected)):
+    for given, sag in ((None, corrected), (factor, corrected), (5 / 6, five_sixths)):
         if given is not None:
             panel["physics"]["panel"]["shear_correction_factor"] = given
         assert run(Document.from_dict(panel), verbose=False).peak() * 1e3 == pytest.approx(sag, rel=0.01)

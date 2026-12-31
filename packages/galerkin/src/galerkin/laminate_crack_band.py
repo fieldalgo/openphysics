@@ -201,7 +201,11 @@ class _Plies:
         self.turn = np.stack([np.stack([c * c, s * s, c * s], 1), np.stack([s * s, c * c, -c * s], 1),
                               np.stack([-2 * c * s, 2 * c * s, c * c - s * s], 1)], axis=1)
         self.turn_shear = np.stack([np.stack([c, s], 1), np.stack([-s, c], 1)], axis=1)
-        self.k = shear_correction_factor
+        self.k, self.shear = shear_correction_factor, None
+        if self.k is None:                                       # that of the intact plies' equilibrium, lowered as their sum is
+            self.k = 5.0 / 6.0
+            if not _laminate_common.uniform(layers):
+                self.shear = _laminate_common.damaged_shear(layers)
 
     def stiffness(self, fiber, matrix):
         """(..., plies, 3, 3) in ply axes: E1 and nu12 times ``fiber``, E2 and G12 times ``matrix``."""
@@ -220,7 +224,8 @@ class _Plies:
         a, b, d = (np.einsum("p,npab->nab", m, bar) for m in self.moments)
         g = np.zeros((*fiber.shape, 2, 2))
         g[..., 0, 0], g[..., 1, 1] = matrix * self.g13, matrix * self.g23
-        shear = self.k * np.einsum("p,pia,npij,pjb->nab", self.thickness, self.turn_shear, g, self.turn_shear)
+        total = np.einsum("p,pia,npij,pjb->nab", self.thickness, self.turn_shear, g, self.turn_shear)
+        shear = self.k * total if self.shear is None else self.shear(total)
         pull = np.einsum("npij,pj->npi", q, self.alpha)
         force = np.einsum("pia,npi->npa", self.turn, pull)
         n0, m0, mg = (np.einsum("p,npa->na", m, force) for m in self.moments)
@@ -381,7 +386,7 @@ def largest_facet_extent(*, layers, strengths, fracture_energies, criterion="has
 
 def solve_crack_band_shell(mesh, *, layers, strengths, fracture_energies, tooth_count, material_axis,
                            criterion="hashin_rotem", oversized_facets="refuse", load_factor_window=0.0,
-                           end_load_ratio=0.5, step_limit=10000, shear_correction_factor=5.0 / 6.0, gauge_pressure=None,
+                           end_load_ratio=0.5, step_limit=10000, shear_correction_factor=None, gauge_pressure=None,
                            traction=None, force=None, temperature_change=None, temperature_gradient=None, held=None,
                            prescribed=None, held_vertices=None) -> CrackBandFailure:
     """Damage of a laminated shell up to and beyond its ultimate load, its loads growing in proportion.
@@ -415,7 +420,9 @@ def solve_crack_band_shell(mesh, *, layers, strengths, fracture_energies, tooth_
             raise ValueError(f"{name} must be an integer of at least {low}")
     window = _number("load_factor_window", load_factor_window, 0.0, 1.0, closed=True)
     ratio = _number("end_load_ratio", end_load_ratio, 0.0, 1.0, closed=True)
-    correction = _number("shear_correction_factor", shear_correction_factor, 0.0, np.inf)
+    correction = shear_correction_factor
+    if correction is not None:
+        correction = _number("shear_correction_factor", correction, 0.0, np.inf)
     shell = DamagedFacets(mesh, material_axis=material_axis, shear_correction_factor=correction,
                           gauge_pressure=gauge_pressure, traction=traction, force=force,
                           temperature_change=temperature_change, temperature_gradient=temperature_gradient, held=held,

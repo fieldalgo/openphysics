@@ -61,7 +61,7 @@ def laminate_errors(angles, h, meshes, count=4):
     exact = reference.plate_modes(reference.plate, count, **cross_ply_section(angles, h), i0=h, i2=h ** 3 / 12)
     return [omega(solve_laminated_plate_modes(
         rectangle_mesh(1, 1, n, n), layers=cross_ply(angles, h), mass_density=1.0, supports=SIMPLE, mode_count=count,
-        membrane_supports=dict.fromkeys(SIMPLE, "tangential"))) / exact - 1 for n in meshes]
+        shear_correction_factor=5 / 6, membrane_supports=dict.fromkeys(SIMPLE, "tangential"))) / exact - 1 for n in meshes]
 
 
 def test_unsymmetric_laminate_coarse():

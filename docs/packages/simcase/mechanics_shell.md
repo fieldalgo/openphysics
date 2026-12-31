@@ -95,24 +95,21 @@ The same board with other supports, w being the load per metre of length:
   From a thickness equal to the span on, all of 200 were 18 % or more off; between the two, 0.5 to 0.6 of the span, up to 13 %. On
   a thick plate it matters which surface you mean: at 0.4 to 0.5 of the span the underside was 7 to 38 % off. Solve a plate near the limit as a body, with `mechanics.elasticity3d`.
 
-### A sandwich panel: give the shear factor
+### A sandwich panel: its shear stiffness
 
-**With a soft core between stiff faces the deflection comes out several times too small, however thin the panel is.** The default
-`shear_correction_factor` of 5/6 lets the faces carry the shear, which the core carries. The run warns `W-LAYER-SHEAR` and
-[names the factor to write](mechanics_laminate.md#soft-cores-the-shear-stiffness-of-the-layers), for any stack of layers. By hand, for a panel:
+**With a soft core between stiff faces the core takes the shear.** A document with `layers` takes the shear stiffness from the
+[equilibrium of its layers](mechanics_laminate.md#soft-cores-the-shear-stiffness-of-the-layers), so there is nothing to give. Until version 0.0.2 the default was 5/6 of the layers' summed
+stiffness, and such panels came out several times too stiff. A panel of 1 m × 1 m, 1 mm aluminium on both sides of 30 mm foam, simply supported on four sides under 1 kPa:
 
-k = G_c d² / t_c ÷ (sum of G t over all plies)
+| Core | Deflection | With `shear_correction_factor` 5/6 |
+|---|---:|---:|
+| foam of 70 MPa | 0.193 mm | 0.109 mm |
+| foam of 20 MPa | 0.406 mm | 0.109 mm |
 
+An exact 3D solution gives 0.192 and 0.406 mm. By hand, for a panel, the same comes from k = G_c d² / t_c ÷ (sum of G t over all plies), 0.0161 and 0.00466 here, with
 G = E / (2 (1 + ν)) of a ply, t its thickness, G_c and t_c those of the core, d the distance between the middles of the faces.
-A panel of 1 m × 1 m, 1 mm aluminium on both sides of 30 mm foam, simply supported on four sides under 1 kPa:
-
-| Core | k | Deflection with k | With the default 5/6 |
-|---|---:|---:|---:|
-| foam of 70 MPa | 0.0161 | 0.193 mm | 0.109 mm |
-| foam of 20 MPa | 0.00466 | 0.406 mm | 0.109 mm |
-
-An exact 3D solution gives 0.192 and 0.406 mm. The formula leaves out the bending of each face by itself, so thick faces on a very soft core come out too
-soft. It is good to about 5 % while 2 E_f t_f³ / (12 (1 − ν²)) · (π²/a² + π²/b²) is below 0.04 G_c d² / t_c, for faces of E_f and t_f on a panel a × b. Laminates of plies with similar stiffness, such as carbon plies, do not need this.
+**A core that is softer still leaves plate theory**: each face bends on its own, and the panel comes out too soft, in the worst cases many times. `W-LAYER-SHEAR` tells that and
+names the 3D document to use. It is good to about 5 % while 2 E_f t_f³ / (12 (1 − ν²)) · (π²/a² + π²/b²) is below 0.04 G_c d² / t_c, for faces of E_f and t_f on a panel a × b.
 
 ## Keys
 
@@ -120,7 +117,7 @@ soft. It is good to about 5 % while 2 E_f t_f³ / (12 (1 − ν²)) · (π²/a²
 |---|---|---|
 | `youngs_modulus`, `poisson_ratio`, `thickness` | both | an isotropic section, on the physics entry (no `layers`) |
 | `layers` | both | `[{"material": m, "thickness": t, "rotation": θ}]`, plies bottom to top; θ (absent 0) from x (plates) or from the projected `material_axis` (shells) |
-| `shear_correction_factor` | both | k, absent 5/6, which is right for one material through the thickness; a panel with a soft core needs [its own](#a-sandwich-panel-give-the-shear-factor) |
+| `shear_correction_factor` | both | k times the sum of G t over the thickness. Absent: 5/6 for one material, the [equilibrium of the layers](#a-sandwich-panel-its-shear-stiffness) for layers |
 | `gauge_pressure` | both | Pa, uniform. Plates: on the top face, the load −p along z. Shells: on the side the facet normals point away from, the load −p n |
 | `point_forces` | both | `[{"position": [x, y], "force": Fz}]` (plates, N along z) or `[{"position": [x, y, z], "force": [Fx, Fy, Fz]}]` (shells); each position must be a mesh vertex |
 | `temperature_change`, `temperature_gradient` | both, layers only | K at the mid-surface and K/m through the thickness, uniform; every ply material must give `linear_expansion_coefficient` (0 for a ply that does not expand) |
