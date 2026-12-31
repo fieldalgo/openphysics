@@ -34,6 +34,18 @@ export function layersFeature(doc){
  const c=component3d(doc);if(!c)return null;const f=Array.isArray(c[1].features)?c[1].features:[];
  return f.length===1&&isObject(f[0])&&f[0].type==='layers'&&Array.isArray(f[0].layers)?[0,f[0]]:null;
 }
+/** Whether the picture of the geometry is only the domain box: the component is not one stack of layers and has
+ * features, whose shape is not drawn and may not reach every side of the box, or has none and no background
+ * material, so that the box holds no body. A box with a background material and no feature is the body itself. */
+export function drawsDomainBox(doc){
+ const c=component3d(doc);if(!c||layersFeature(doc))return false;
+ return (Array.isArray(c[1].features)&&c[1].features.length>0)||typeof c[1].background?.material!=='string';
+}
+/** Whether the domain box holds no body: no feature and no background material. */
+export function hasNoBody(doc){const c=component3d(doc);return !!c&&drawsDomainBox(doc)&&!(Array.isArray(c[1].features)&&c[1].features.length>0);}
+/** What the settings of a physics say above the boundaries of such a geometry. */
+export const DOMAIN_BOX_BOUNDARIES='This geometry is not a stack of layers. The boundaries listed are the six sides of its domain box and the names written in the file; the shape may not have every side of the box. The check refuses a boundary the mesh does not have.';
+export const EMPTY_BOX_BOUNDARIES='This geometry has no feature and no background material, so its domain box holds no body. The boundaries listed are the six sides of the box and the names written in the file. The check refuses a boundary the mesh does not have.';
 const SLAB=Object.freeze(['left','right','bottom','top','z0','z1']),BOX=Object.freeze(['x0','x1','y0','y1','z0','z1']);
 export const BOUNDARY_WORDS=Object.freeze({left:'Left · x min',right:'Right · x max',bottom:'Bottom · y min',top:'Top · y max',
  z0:'Underside · z min',z1:'Upper side · z max',x0:'x min',x1:'x max',y0:'y min',y1:'y max'});
@@ -86,14 +98,14 @@ export function setSide(doc,name,side,entry,kind){
 // and {choice: path, label, options, current}.
 const coupledInto=(doc,name,port)=>Object.entries(isObject(doc?.couplings)?doc.couplings:{}).find(([,c])=>c?.to===`${name}.${port}`)?.[0]||null;
 export function physicsRows(doc,name){
- const p=doc.physics[name],base=['physics',name],rows=[],sides=boundaryNames(doc);
+ const p=doc.physics[name],base=['physics',name],rows=[],sides=boundaryNames(doc),box=drawsDomainBox(doc)?[{note:hasNoBody(doc)?EMPTY_BOX_BOUNDARIES:DOMAIN_BOX_BOUNDARIES,domainBox:true}]:[];
  if(p.type==='electric.steady3d'){
-  rows.push({heading:'Boundaries'});
+  rows.push({heading:'Boundaries'},...box);
   for(const side of sides){const kind=electricSide(p,side);
    rows.push({side,kind,kinds:ELECTRIC_SIDES,entry:'electric',fields:kind==='potential'?[{quantity:[...base,'prescribed_electric_potential',side],label:'Potential',unit:'V'}]:[]});}
   rows.push({note:'A boundary left insulated carries no current; two fixed potentials that differ drive it. Conductivity comes from each material (Materials): one constant value.'});
  }else if(p.type==='thermal.steady3d'){
-  rows.push({heading:'Boundaries'});
+  rows.push({heading:'Boundaries'},...box);
   for(const side of sides){const kind=heatSide(p,side);
    rows.push({side,kind,kinds:kind==='written'?{...HEAT_SIDES,written:AS_WRITTEN}:HEAT_SIDES,entry:'heat',
     fields:kind==='temperature'?[{quantity:[...base,'prescribed_temperature',side],label:'Temperature',unit:'K'}]
@@ -108,7 +120,7 @@ export function physicsRows(doc,name){
   else rows.push({note:'A heat source per region is kept as written in the file.'});
  }else if(p.type==='mechanics.thermoelastic3d'){
   rows.push({quantity:[...base,'stress_free_temperature'],label:'Stress-free temperature',unit:'K'});
-  rows.push({heading:'Supports'});
+  rows.push({heading:'Supports'},...box);
   for(const side of sides){const kind=supportSide(p,side);rows.push({side,kind,kinds:kind==='written'?{...SUPPORT_SIDES,written:AS_WRITTEN}:SUPPORT_SIDES,entry:'support',fields:[]});}
   rows.push({note:'The supports must hold the body against moving and turning. Stiffness and expansion come from each material (Materials).'});
   rows.push({heading:'Temperature'});
@@ -159,31 +171,35 @@ export function lengthUnit(doc){const u=component3d(doc)?.[1]?.length_unit;retur
 // ---- the picture of the model ------------------------------------------------------------------------------
 const FILLS=['#c9d8e6','#e6d3b3','#cfe3cf','#e3cfe0','#d9d9c3','#c7e0e3'];
 /** The 3D component as a drawing: the domain box seen from the front, right and above, with the layers of a slab
- * stack and the names the boundaries have. `picked`: the material chosen in the tree. */
+ * stack and the names the boundaries have. `picked`: the material chosen in the tree. A geometry whose features
+ * are not one stack of layers is not drawn: its domain box is, dashed and empty, and the picture says so; it
+ * carries no boundary names, since the shape may not have the sides of the box. */
 export function geometrySvg3d(doc,{picked=null,shared=''}={}){
  const c=component3d(doc);if(!c||!isObject(c[1].domain))return '<p>No geometry.</p>';
  const [,block]=c,D=block.domain,w=D.xmax-D.xmin,d=D.ymax-D.ymin,h=D.zmax-D.zmin;
  if(![w,d,h].every(v=>Number.isFinite(v)&&v>0))return '<p>The domain of the geometry is not a box of positive size.</p>';
  const s=Math.min(400/(w+0.5*d),220/(h+0.32*d)),ox=300-(w+0.5*d)*s/2,oy=190+(h+0.32*d)*s/2;
  const P=(x,y,z)=>[ox+((x-D.xmin)+0.5*(y-D.ymin))*s,oy-((z-D.zmin)+0.32*(y-D.ymin))*s],pts=q=>q.map(p=>p.map(v=>v.toFixed(1)).join(',')).join(' ');
- const found=layersFeature(doc),slabs=[];
+ const found=layersFeature(doc),slabs=[],boxOnly=drawsDomainBox(doc);
  if(found){let z=Number(found[1].z0);for(const layer of found[1].layers){const t=Number(layer?.thickness);if(!Number.isFinite(z)||!Number.isFinite(t)||!(t>0))break;slabs.push({name:layer?.name,material:layer?.material,z0:z,z1:z+t});z+=t;}}
  if(!slabs.length)slabs.push({name:null,material:block.background?.material,z0:D.zmin,z1:D.zmax});
  const refs=[...new Set(slabs.map(l=>l.material))],fill=ref=>typeof ref!=='string'?'#ffffff':FILLS[refs.indexOf(ref)%FILLS.length];
- const body=slabs.map((l,i)=>{const sel=picked!==null&&picked===l.material,attrs=`fill="${fill(l.material)}" stroke="${sel?'#285db1':'#5b6d82'}" stroke-width="${sel?2:1}" stroke-linejoin="round"`,
-   pick=typeof l.material==='string'?` data-mp-pick="${esc(l.material)}" role="button" tabindex="0" aria-label="${esc(l.name??'body')}: ${esc(l.material)}"`:'';
+ const body=slabs.map((l,i)=>{const sel=!boxOnly&&picked!==null&&picked===l.material,attrs=boxOnly?'fill="#ffffff" stroke="#5b6d82" stroke-width="1" stroke-dasharray="5 4" stroke-linejoin="round"':`fill="${fill(l.material)}" stroke="${sel?'#285db1':'#5b6d82'}" stroke-width="${sel?2:1}" stroke-linejoin="round"`,
+   pick=!boxOnly&&typeof l.material==='string'?` data-mp-pick="${esc(l.material)}" role="button" tabindex="0" aria-label="${esc(l.name??'body')}: ${esc(l.material)}"`:'';
   const front=[P(D.xmin,D.ymin,l.z0),P(D.xmax,D.ymin,l.z0),P(D.xmax,D.ymin,l.z1),P(D.xmin,D.ymin,l.z1)],right=[P(D.xmax,D.ymin,l.z0),P(D.xmax,D.ymax,l.z0),P(D.xmax,D.ymax,l.z1),P(D.xmax,D.ymin,l.z1)];
   const top=i===slabs.length-1?`<polygon points="${pts([P(D.xmin,D.ymin,l.z1),P(D.xmax,D.ymin,l.z1),P(D.xmax,D.ymax,l.z1),P(D.xmin,D.ymax,l.z1)])}" ${attrs} fill-opacity="0.75"/>`:'';
   const [lx,ly]=P(D.xmax,D.ymax,(l.z0+l.z1)/2);
   return `<g${pick}><polygon points="${pts(front)}" ${attrs}/><polygon points="${pts(right)}" ${attrs} fill-opacity="0.85"/>${top}</g>`+(l.name?`<text x="${(lx+6).toFixed(1)}" y="${(ly+3).toFixed(1)}" font-size="10" fill="#34445b">${esc(l.name)}${typeof l.material==='string'?' · '+esc(l.material):''}</text>`:'');}).join('');
  const names=boundaryNames(doc),mid=(a,b)=>[(a[0]+b[0])/2,(a[1]+b[1])/2];
- const label=(name,p,text,anchor,dx,dy)=>names.includes(name)?`<text data-boundary="${esc(name)}" x="${(p[0]+dx).toFixed(1)}" y="${(p[1]+dy).toFixed(1)}" text-anchor="${anchor}" font-size="10" fill="#285db1">${esc(text)}</text>`:'';
+ const label=(name,p,text,anchor,dx,dy)=>!boxOnly&&names.includes(name)?`<text data-boundary="${esc(name)}" x="${(p[0]+dx).toFixed(1)}" y="${(p[1]+dy).toFixed(1)}" text-anchor="${anchor}" font-size="10" fill="#285db1">${esc(text)}</text>`:'';
  const [x0,x1,y0,y1]=found?['left','right','bottom','top']:['x0','x1','y0','y1'];
  const tags=label(x0,mid(P(D.xmin,D.ymin,D.zmin),P(D.xmin,D.ymin,D.zmax)),x0,'end',-6,3)+label(x1,mid(P(D.xmax,D.ymin,D.zmin),P(D.xmax,D.ymax,D.zmin)),x1,'start',6,12)
   +label(y0,mid(P(D.xmin,D.ymin,D.zmin),P(D.xmax,D.ymin,D.zmin)),`${y0} (front)`,'middle',0,14)+label(y1,mid(P(D.xmin,D.ymax,D.zmax),P(D.xmax,D.ymax,D.zmax)),`${y1} (back)`,'middle',0,-5)
   +label('z1',mid(P(D.xmin,D.ymin,D.zmax),P(D.xmax,D.ymax,D.zmax)),'z1 (upper side)','middle',0,3)+label('z0',P(D.xmin,D.ymin,D.zmin),'z0 (underside)','end',-6,14);
- const unit=typeof block.length_unit==='string'?unitText(block.length_unit):'',other=found?'':` · ${(Array.isArray(block.features)?block.features:[]).length} features, kept as written in the file`;
- return `<svg data-geometry-view="multiphysics" data-geometry-3d viewBox="0 0 600 350" role="group" aria-label="Geometry 1: ${esc(doc.name||'model')}, a 3D body">${body}${tags}<text x="300" y="16" text-anchor="middle" font-size="11" fill="#34445b">${esc(w)} × ${esc(d)} × ${esc(h)} ${esc(unit)} (x × y × z)${esc(other)}${shared?' · shared by '+esc(shared):''}</text></svg>`;
+ const unit=typeof block.length_unit==='string'?unitText(block.length_unit):'',count=boxOnly&&Array.isArray(block.features)?block.features.length:0;
+ const boxNote=!boxOnly?'':count?`The domain box, not the shape: the ${count===1?'feature':`${count} features`} of the file ${count===1?'is':'are'} kept as written and not drawn here.`
+  :'The domain box only: the file gives it no feature and no background material, so there is no body in it.';
+ return `<svg data-geometry-view="multiphysics" data-geometry-3d${boxOnly?' data-geometry-box-only':''} viewBox="0 0 600 350" role="group" aria-label="Geometry 1: ${esc(doc.name||'model')}, ${!boxOnly?'a 3D body':count?'the domain box of a 3D body; its shape is not drawn':'an empty domain box; the file gives it no body'}">${body}${tags}<text x="300" y="16" text-anchor="middle" font-size="11" fill="#34445b">${boxOnly?'Domain box ':''}${esc(w)} × ${esc(d)} × ${esc(h)} ${esc(unit)} (x × y × z)${shared?' · shared by '+esc(shared):''}</text>${boxNote?`<text data-geometry-box-note x="300" y="32" text-anchor="middle" font-size="11" fill="#8a6414">${esc(boxNote)}</text>`:''}</svg>`;
 }
 
 // ---- adding physics ---------------------------------------------------------------------------------------
@@ -292,6 +308,42 @@ export function runDiagnostics(physics){
  const text=d=>({code:String(d.code||''),path:String(d.path||''),text:String(d.message||'')});
  return {warnings:all.filter(d=>d?.severity==='warning').map(text),notes:all.filter(d=>d?.severity!=='warning'&&d?.severity!=='error').map(text)};
 }
+/** The physics of a run that have warnings, in the order they were solved: [{physics, count}] ([] when none). */
+export function runWarnings(result){
+ const physics=isObject(result?.physics)?result.physics:{},order=(Array.isArray(result?.solve_order)?result.solve_order.flat():[]).filter(n=>Object.hasOwn(physics,n));
+ return [...new Set([...order,...Object.keys(physics)])].map(name=>({physics:name,count:runDiagnostics(physics[name]).warnings.length})).filter(w=>w.count>0);
+}
+export const warningCount=n=>`${n} warning${n===1?'':'s'}`;
+/** The warnings of a run, each once: [{code, path, text, physics: the names that carry it}], in solve order. The
+ * engine writes a warning of the document, such as a value outside its usual range, into the summary of every
+ * physics that reads the value: such a warning is one warning of the run, carried by several physics. */
+export function runWarningList(result){
+ const out=[],seen=new Map();
+ for(const w of runWarnings(result))for(const d of runDiagnostics(result.physics[w.physics]).warnings){
+  const key=`${d.code}\u0000${d.path}\u0000${d.text}`;
+  if(seen.has(key))seen.get(key).physics.push(w.physics);else{const item={...d,physics:[w.physics]};seen.set(key,item);out.push(item);}
+ }
+ return out;
+}
+/** "2 warnings (by physics: heat · 2, structure · 1)" for a run that has warnings, "" for one that has none: how
+ * many warnings the run has, each counted once, and how many the page of each physics lists. */
+export function runWarningWords(result,label=physicsLabel){
+ const found=runWarnings(result);
+ return found.length?`${warningCount(runWarningList(result).length)} (by physics: ${found.map(w=>`${label(w.physics)} · ${w.count}`).join(', ')})`:'';
+}
+/** The warnings of a run as entries of Messages, each once with the physics that carry it and a Show button
+ * (data-mp-warning-go: the first of those physics; data-stopped for a stopped run). `skip(warning)` leaves one out:
+ * the view passes what the check already lists and what an entry before it has listed. */
+export function runWarningMessagesHtml(result,{title='This run',stopped=false,label=physicsLabel,skip=()=>false}={}){
+ return runWarningList(result).filter(w=>!skip(w)).map(w=>`<div class="mp-message warning" data-mp-run-warning="${esc(w.physics.join(' '))}"><p>${esc(w.physics.map(label).join(', '))}, ${esc(title)}: ${esc(w.text)}</p><div class="mp-message-actions"><button type="button" ${stopped?'data-stopped ':''}data-mp-warning-go="${esc(w.physics[0])}">Show</button></div></div>`).join('');
+}
+/** The line under the title of a run that has warnings ("" for one that has none): how many it has, and a button
+ * per physics with the count of its page (data-mp-warning-go), which the view binds to open that physics at its
+ * warnings. */
+export function runWarningsHtml(result,{label=physicsLabel,title='This run'}={}){
+ const found=runWarnings(result);if(!found.length)return '';
+ return `<p class="validation-warning" data-mp-run-warnings>${esc(title)} has <span data-mp-run-warning-count>${esc(warningCount(runWarningList(result).length))}</span> · by physics: ${found.map(w=>`<button type="button" data-mp-warning-go="${esc(w.physics)}">${esc(label(w.physics))} · ${w.count}</button>`).join(' ')} <span class="muted">A button opens that physics at its warnings.</span></p>`;
+}
 
 // ---- the pages of a result, as HTML ------------------------------------------------------------------------
 const pair=(a,b)=>`<div class="pair"><span>${esc(a)}</span><strong>${esc(b)}</strong></div>`;
@@ -316,7 +368,7 @@ export function physicsResultHtml(result,name,{field=null,deformed=false,kept=tr
   `<h3>${esc(title)}: the whole body</h3><div class="table-scroll"><table class="mp-check" data-mp-chain-extremes><thead><tr><th></th><th>Value</th><th>Where</th><th>In the picture</th></tr></thead><tbody>${extremes.map(e=>`<tr data-end="${e.end}"${e.inside?' data-inside':''}><td>${esc(e.label)}</td><td data-value>${esc(e.value)}</td><td data-place>${esc(e.place)}</td><td data-shown>${e.inside?`<strong>${esc(e.note)}</strong>`:esc(e.note)}</td></tr>`).join('')}</tbody></table></div>`+
   `<h3>Summary of ${esc(label(name))}</h3><div data-mp-chain-summary>${summaryRows(p.type,p.summary).map(([a,b,k])=>`<div class="pair" data-summary-key="${esc(k)}"><span>${esc(a)}</span><strong>${esc(b)}</strong></div>`).join('')}</div>`+
   (counts?pair('Mesh',`${counts.nodes.toLocaleString('en-US')} nodes · ${counts.tetrahedra.toLocaleString('en-US')} tetrahedra · ${counts.surface_triangles.toLocaleString('en-US')} surface triangles drawn`):'')+
-  (diag.warnings.length?`<h3>Warnings of this run</h3>${diag.warnings.map(w=>`<p class="validation-warning" data-mp-chain-warning="${esc(w.path)}">${esc(w.text)} <small><code>${esc(w.code)}</code> at <code>${esc(w.path||'document')}</code></small></p>`).join('')}`:'')+
+  (diag.warnings.length?`<h3 data-mp-chain-warnings tabindex="-1">Warnings of this run</h3>${diag.warnings.map(w=>`<p class="validation-warning" data-mp-chain-warning="${esc(w.path)}">${esc(w.text)} <small><code>${esc(w.code)}</code> at <code>${esc(w.path||'document')}</code></small></p>`).join('')}`:'')+
   (diag.notes.length?`<details class="mp-file-details" data-mp-chain-notes><summary>What the engine assumed (${diag.notes.length})</summary>${diag.notes.map(n=>`<p>${esc(n.text)} <small><code>${esc(n.path)}</code></small></p>`).join('')}</details>`:'');
 }
 /** The couplings of a chain result: what each handed over, and the engine's check of it. */

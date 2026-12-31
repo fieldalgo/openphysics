@@ -23,7 +23,7 @@ import json
 
 import numpy as np
 
-from simcase import build_thermal3d_mesh, estimate_mesh3d, examples, multiphysics
+from simcase import DEFAULT_ELEMENT_COUNT_LIMIT, build_thermal3d_mesh, estimate_mesh3d, examples, multiphysics
 from .bodies import USER_FACING
 from .thermal_api import json_value
 
@@ -115,7 +115,7 @@ def size_refusal(tree: dict) -> str | None:
     """Why the chain is too large for this page, as far as it is known before anything is solved (None when it
     is not). A stack of layers is counted exactly. Another geometry has an estimate only: above the bound it is
     refused here as an estimate, and below it ``mesh_refusal`` counts the mesh the first physics builds. The
-    engine's own refusals of the mesh come back in the engine's words."""
+    engine's own refusals of the mesh come back in the engine's words, with ``limit_note`` where it applies."""
     try:
         estimate = estimate_mesh3d(tree)
         count, kind = int(estimate.tetrahedra), estimate.count
@@ -123,12 +123,53 @@ def size_refusal(tree: dict) -> str | None:
             mesh = build_thermal3d_mesh(tree)                # the footprint is too large for the estimate to count
             count, kind = int(mesh.num_tets), "exact"
     except USER_FACING as exc:
-        return str(exc)
+        return refused_words(tree, exc)
     if count <= LIMIT_TETRAHEDRA:
         return None
     if kind == "exact":
         return _too_many(count)
     return _too_many(count, "at least ") if kind == "lower bound" else _too_many(count, "about ", " (an estimate)")
+
+
+#: the engine's refusals of a mesh for ``mesh.element_count_limit``: of its estimate before meshing, of its count after
+LIMIT_CODES = ("E-MESH-ESTIMATE", "E-MESH-COUNT")
+LIMIT_PATH = "mesh.element_count_limit"
+
+
+def _of_limit(diagnostic) -> bool:
+    return getattr(diagnostic, "code", None) in LIMIT_CODES and getattr(diagnostic, "path", None) == LIMIT_PATH
+
+
+def limit_note(tree: dict, diagnostics) -> str:
+    """What this page adds to the engine's refusal of a mesh above ``mesh.element_count_limit`` ("" for any other
+    refusal). The engine's words are right for ``simcase run``, where a higher limit lets the model through. On
+    this page the bound stays ``LIMIT_TETRAHEDRA``: when the limit that refused the mesh (the document's, or the
+    engine's default) is above that bound, so is the model, and the note says that raising the limit does not let
+    it run here. A document whose own limit is at or below the bound gets the engine's words alone: with a higher
+    limit the model may run here."""
+    mesh = tree.get("mesh") if isinstance(tree.get("mesh"), dict) else {}
+    limit = mesh.get("element_count_limit", DEFAULT_ELEMENT_COUNT_LIMIT)
+    if not any(_of_limit(d) for d in diagnostics or ()) or isinstance(limit, bool) or not isinstance(limit, int) \
+            or limit <= LIMIT_TETRAHEDRA:
+        return ""
+    return (f" Studio's multiphysics page runs a 3D chain of up to {LIMIT_TETRAHEDRA:,} tetrahedra whatever "
+            "mesh.element_count_limit is: raising it helps simcase run, not a run on this page.")
+
+
+def noted(words: str, note: str) -> str:
+    """The engine's words with this page's note after them, as sentences: the engine's refusals of the limit do
+    not all end in a full stop."""
+    return words if not note else words + ("" if words.rstrip().endswith((".", "!", "?")) else ".") + note
+
+
+def refused_words(tree: dict, exc) -> str:
+    """The words of a refusal of the engine (one line per error) with ``limit_note`` after the line of the limit."""
+    note = limit_note(tree, getattr(exc, "diagnostics", ()))
+    lines = str(exc).split("\n")
+    if note:
+        at = next((i for i, line in enumerate(lines) if line.startswith(LIMIT_PATH + ":")), len(lines) - 1)
+        lines[at] = noted(lines[at], note)
+    return "\n".join(lines)
 
 
 def mesh_refusal(mesh) -> str | None:

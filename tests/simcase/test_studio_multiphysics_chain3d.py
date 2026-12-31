@@ -23,7 +23,9 @@ Checks fixed before the code:
   in words that name the other and say what to do; one 3D physics, the 2D chain and a 2D model beside a 3D type
   keep the sentences they had. What the engine refuses comes back at the entry it belongs to.
 - SC5: a chain above the page's bound is refused before the engine is called, with both numbers and what to do;
-  the engine's own mesh limit comes back in the engine's words.
+  the engine's own mesh limit comes back in the engine's words, with this page's bound added when that limit is
+  above the bound (at Run, also when the first physics has built a mesh above the limit, and in the check where
+  the check counts the mesh).
 - SC6: a stop keeps the physics solved before it, as a run that is not complete; its maps are the whole run's;
   a stop before anything is solved keeps nothing; a stop of the 2D model is as it was.
 - SC7: the capabilities keep every value they had for the types of 2D models and say under a key of their own
@@ -160,8 +162,10 @@ def test_sc1_studio_names_no_solve_of_its_own():
         tree = ast.parse((STUDIO / name).read_text(encoding="utf-8"))
         imported = {alias.name for node in ast.walk(tree) if isinstance(node, ast.ImportFrom) and node.module == "simcase"
                     for alias in node.names}
+        # DEFAULT_ELEMENT_COUNT_LIMIT: a number, the engine's mesh limit when the document gives none
         assert imported <= {"Document", "DocumentError", "multiphysics", "providers", "reader", "run",
-                            "build_thermal3d_mesh", "estimate_mesh3d", "examples"}, (name, imported)
+                            "build_thermal3d_mesh", "estimate_mesh3d", "examples",
+                            "DEFAULT_ELEMENT_COUNT_LIMIT"}, (name, imported)
         used = {node.attr for node in ast.walk(tree) if isinstance(node, ast.Attribute)
                 and isinstance(node.value, ast.Name) and node.value.id == "multiphysics"}
         assert used <= {"run", "ENVELOPE", "RESULT_FORMAT", "solve_order", "LoopNotConverged",
@@ -416,13 +420,201 @@ def test_sc5_a_chain_above_the_bound_is_refused_before_the_engine_is_called(clie
     assert calls == []
     monkeypatch.setattr(chain3d, "LIMIT_TETRAHEDRA", 6_144)
     assert chain3d.size_refusal(bar()) is None
-    # the engine's own limit, in the engine's words
+
+
+NOTE = (" Studio's multiphysics page runs a 3D chain of up to 417,792 tetrahedra whatever mesh.element_count_limit "
+        "is: raising it helps simcase run, not a run on this page.")
+CYLINDER = {"name": "cyl", "type": "cylinder", "cx": 10, "cy": 5, "r": 2.5, "zmin": 0, "zmax": 5, "axis": "z",
+            "material": "alloy"}
+BLOCK = {"name": "block", "type": "box", "xmin": 0, "xmax": 20, "ymin": 0, "ymax": 10, "zmin": 0, "zmax": 5,
+         "material": "alloy"}
+
+
+def shaped(features, background, size, **mesh):
+    """The bar's chain on a geometry that is not a stack of layers, held and driven through z0 and z1."""
+    tree = bar(mesh={"element_size": size, **mesh})
+    block = tree["geometry"]["components"]["bar"]
+    block["features"], block["background"] = copy.deepcopy(features), {"material": background}
+    tree["physics"]["dc"]["prescribed_electric_potential"] = {"z0": "0.1 V", "z1": "0 V"}
+    tree["physics"]["heat"]["prescribed_temperature"] = {"z0": "300 K", "z1": "300 K"}
+    tree["physics"]["structure"]["supports"] = {"z0": "roller", "z1": "roller"}
+    return tree
+
+
+def test_sc5_above_the_engines_limit_the_engines_words_stay_and_this_pages_bound_is_added(client, api, chain3d,
+                                                                                         monkeypatch):
+    """Above the engine's own limit (600,000) the engine says to raise mesh.element_count_limit. That is right for
+    simcase run, and would not let the model run on this page, whose bound is lower: the refusal is the engine's
+    words, then this page's bound and that raising the limit does not help here."""
+    calls = []
+    monkeypatch.setattr(api.multiphysics, "run", lambda *a, **k: calls.append(1))
     fine = bar(mesh={"element_size": "0.26 mm"})
-    monkeypatch.setattr(chain3d, "LIMIT_TETRAHEDRA", 10 ** 9)
+    with pytest.raises(simcase.GeometryError) as engine:
+        simcase.estimate_mesh3d(fine)
+    words = str(engine.value)
+    assert words == ("component bar: 983,040 tetrahedra on the extrude route (3 x footprint triangles x sub-layers); "
+                     "the limit is 600,000. Use a larger mesh.element_size or raise mesh.element_count_limit.")
     reply = client.post("/api/multiphysics/run", json={"doc": fine})
-    assert reply.status_code == 400 and "983,040 tetrahedra" in reply.json()["detail"] and \
-        "the limit is 600,000" in reply.json()["detail"]
+    assert reply.status_code == 400 and reply.json()["detail"] == words + NOTE and calls == []
+    # the check passes such a stack (it does not count it), so Run is where the page says it
+    assert client.post("/api/multiphysics/validate", json={"doc": fine}).json()["ok"] is True
+    # the limit of simcase run is the document's: with a higher one simcase run takes the model, and this page
+    # refuses it by its own bound, in its own sentence
+    raised = bar(mesh={"element_size": "0.26 mm", "element_count_limit": 1_000_000})
+    assert simcase.estimate_mesh3d(raised).tetrahedra == 983_040
+    assert chain3d.size_refusal(raised) == (
+        "This model has 983,040 tetrahedra. Studio's multiphysics page runs a 3D chain of up to 417,792. Use a "
+        "larger mesh.element_size, or run it with simcase run.")
+    # a limit the document set below this page's bound: raising it can help here, so the engine's words stay alone
+    own = bar(mesh={"element_size": "1.25 mm", "element_count_limit": 5000})
+    with pytest.raises(simcase.GeometryError) as engine:
+        simcase.estimate_mesh3d(own)
+    assert chain3d.size_refusal(own) == str(engine.value) and "the limit is 5,000" in str(engine.value)
+    # the note is for a limit above this page's bound. At a limit of exactly the bound an estimate the engine
+    # refuses can round to the bound itself, and the model may then run here with a higher limit
+    for at_most in (417_791, 417_792):
+        assert NOTE not in chain3d.size_refusal(bar(mesh={"element_size": "0.26 mm", "element_count_limit": at_most}))
+    assert chain3d.size_refusal(bar(mesh={"element_size": "0.26 mm", "element_count_limit": 417_793})).endswith(NOTE)
     assert calls == []
+
+
+def test_sc5_the_note_is_for_the_limit_on_the_mesh_and_for_nothing_else(chain3d, monkeypatch):
+    from physmat.units import Diagnostic
+    limit = [Diagnostic("E-MESH-ESTIMATE", "mesh.element_count_limit", "the limit")]
+    assert chain3d.limit_note(bar(), limit) == NOTE
+    assert chain3d.limit_note(bar(), [Diagnostic("E-CONTRACT", "physics.dc", "other"), *limit]) == NOTE
+    # the same limit met after meshing: the built count is above it
+    assert chain3d.limit_note(bar(), [Diagnostic("E-MESH-COUNT", "mesh.element_count_limit", "built more")]) == NOTE
+    for other in ([], None, [Diagnostic("E-MESH-ESTIMATE", "geometry.components.bar.features[0]", "face strips")],
+                  [Diagnostic("E-MESH-COUNT", "geometry.components.bar", "elsewhere")],
+                  [Diagnostic("E-CONTRACT", "mesh.element_count_limit", "a positive integer")],
+                  [Diagnostic("E-MESH-ESTIMATE", "study.time", "too many values")]):
+        assert chain3d.limit_note(bar(), other) == ""
+    for low in (417_792, 417_791, 5000, 1):
+        assert chain3d.limit_note(bar(mesh={"element_size": "1 mm", "element_count_limit": low}), limit) == ""
+    assert chain3d.limit_note(bar(mesh={"element_size": "1 mm", "element_count_limit": 417_793}), limit) == NOTE
+    for odd in (True, "600000", 6e5, None):          # a limit the reader refuses is not this page's to judge
+        assert chain3d.limit_note(bar(mesh={"element_size": "1 mm", "element_count_limit": odd}), limit) == ""
+    assert chain3d.limit_note(bar(mesh="no"), limit) == NOTE
+    # the note follows the engine's words as a sentence, after the line of the limit
+    assert chain3d.noted("the limit is 600000 (mesh.element_count_limit)", NOTE) == (
+        "the limit is 600000 (mesh.element_count_limit)." + NOTE)
+    assert chain3d.noted("Use a larger mesh.element_size.", NOTE) == "Use a larger mesh.element_size." + NOTE
+    assert chain3d.noted("words", "") == "words"
+    several = simcase.DocumentError("", diagnostics=[
+        Diagnostic("E-KEY-UNKNOWN", "physics.dc.a", "unknown key"), *limit, Diagnostic("E-KEY-UNKNOWN", "physics.heat.b", "unknown key")])
+    lines = chain3d.refused_words(bar(), several).split("\n")
+    assert len(lines) == 3 and lines[1].startswith("mesh.element_count_limit: the limit") and lines[1].endswith("." + NOTE)
+    assert NOTE not in lines[0] and NOTE not in lines[2]
+    assert chain3d.refused_words(bar(mesh={"element_size": "1 mm", "element_count_limit": 9}), several) == str(several)
+    monkeypatch.setattr(chain3d, "LIMIT_TETRAHEDRA", 700_000)      # a bound above the engine's default limit
+    assert chain3d.limit_note(bar(), limit) == ""
+    assert chain3d.limit_note(bar(mesh={"element_size": "1 mm", "element_count_limit": 700_001}), limit) == (
+        NOTE.replace("417,792", "700,000"))
+
+
+@pytest.mark.parametrize("label, features, background, checked", [
+    ("flat faces", [BLOCK], None, False),
+    ("a curved face", [CYLINDER], None, True),
+    ("a cylinder in a box", [CYLINDER], "alloy", True),
+])
+def test_sc5_a_geometry_that_is_not_a_stack_gets_the_note_where_the_engine_refuses_it(client, api, chain3d, monkeypatch,
+                                                                                      label, features, background,
+                                                                                      checked):
+    """A geometry that is not a stack of layers is refused for the engine's limit by Run, and one with a curved face
+    by the check already: on both routes the page adds its bound to the engine's words. At a size the engine takes,
+    the same model passes the check."""
+    calls = []
+    monkeypatch.setattr(api.multiphysics, "run", lambda *a, **k: calls.append(1))
+    assert client.post("/api/multiphysics/validate", json={"doc": shaped(features, background, "1.25 mm")}).json()["ok"]
+    tree = shaped(features, background, "0.05 mm")
+    with pytest.raises(simcase.GeometryError) as engine:
+        simcase.estimate_mesh3d(tree)
+    words = str(engine.value)
+    assert engine.value.code == "E-MESH-ESTIMATE" and "the limit is 600000 (mesh.element_count_limit)" in words
+    assert not words.endswith(".") and chain3d.size_refusal(tree) == words + "." + NOTE
+    found = client.post("/api/multiphysics/validate", json={"doc": tree}).json()
+    limits = [d for d in found["diagnostics"] if d["code"] == "E-MESH-ESTIMATE"]
+    assert (found["ok"] is False) is checked and len(limits) == (1 if checked else 0)
+    for item in limits:
+        assert item["path"] == "mesh.element_count_limit" and item["message"] == words + "." + NOTE
+    reply = client.post("/api/multiphysics/run", json={"doc": tree})
+    assert reply.status_code == 400 and calls == []
+    detail = reply.json()["detail"]
+    assert words in detail and detail.endswith(NOTE) and detail.count(NOTE) == 1
+    # with another error beside it: the note is on the diagnostic of the limit, and after its line, and nowhere else
+    both = copy.deepcopy(tree)
+    both["physics"]["structure"]["no_such_key"] = 1
+    found = client.post("/api/multiphysics/validate", json={"doc": both}).json()
+    codes = [d["code"] for d in found["diagnostics"] if d["severity"] == "error"]
+    assert "E-KEY-UNKNOWN" in codes and ("E-MESH-ESTIMATE" in codes) is checked
+    assert [NOTE in d["message"] for d in found["diagnostics"]] == [
+        d["code"] == "E-MESH-ESTIMATE" for d in found["diagnostics"]]
+    lines = client.post("/api/multiphysics/run", json={"doc": both}).json()["detail"].split("\n")
+    assert any("no_such_key" in line for line in lines) and calls == []
+    assert [NOTE in line for line in lines] == [line.startswith("mesh.element_count_limit:") for line in lines]
+    assert sum(NOTE in line for line in lines) == (1 if checked else 0)
+    # a chain refused for the unknown key alone has no note
+    alone = shaped(features, background, "1.25 mm")
+    alone["physics"]["structure"]["no_such_key"] = 1
+    reply = client.post("/api/multiphysics/run", json={"doc": alone})
+    assert reply.status_code == 400 and "no_such_key" in reply.json()["detail"] and "Studio's" not in reply.json()["detail"]
+    # the document's own limit below this page's bound: no note on either route
+    own = shaped(features, background, "0.5 mm", element_count_limit=100)
+    found = client.post("/api/multiphysics/validate", json={"doc": own}).json()
+    assert all(NOTE not in d["message"] for d in found["diagnostics"])
+    reply = client.post("/api/multiphysics/run", json={"doc": own})
+    assert reply.status_code == 400 and "the limit is 100 (mesh.element_count_limit)" in reply.json()["detail"]
+    assert NOTE not in reply.json()["detail"] and calls == []
+
+
+def test_sc5_the_engines_limit_met_once_the_mesh_is_built_gets_the_note_too(api, chain3d, monkeypatch):
+    """A geometry that is not a stack is estimated before the run and counted when the first physics has built its
+    mesh. A built count above the document's limit is the engine's refusal (E-MESH-COUNT): when that limit is above
+    this page's bound, the job's error is the engine's words and the page's bound."""
+    monkeypatch.setattr(chain3d, "LIMIT_TETRAHEDRA", 20_500)
+    monkeypatch.setattr(chain3d, "LIMIT_SURFACE_TRIANGLES", 10 ** 9)
+    note = NOTE.replace("417,792", "20,500")
+
+    def plate(limit):
+        tree = bar(mesh={"element_size": "1 mm", "element_count_limit": limit})
+        block = tree["geometry"]["components"]["bar"]
+        block["domain"] = {"xmin": 0, "xmax": 40, "ymin": 0, "ymax": 40, "zmin": 0, "zmax": 2}
+        block["features"] = [{"name": "plate", "type": "box", "xmin": 0, "xmax": 40, "ymin": 0, "ymax": 40, "zmin": 0,
+                              "zmax": 2, "material": "alloy"}]
+        tree["physics"]["dc"]["prescribed_electric_potential"] = {"x0": "0.1 V", "x1": "0 V"}
+        tree["physics"]["heat"]["prescribed_temperature"] = {"x0": "300 K", "x1": "300 K"}
+        tree["physics"]["structure"]["supports"] = {"x0": "roller", "x1": "roller", "y0": "roller", "z0": "roller"}
+        return tree
+
+    def error_of(limit):
+        assert simcase.estimate_mesh3d(plate(limit)).tetrahedra <= 20_500          # the estimate lets the run start
+        jobs = api.Jobs()
+        status = jobs.status(jobs.start(plate(limit), [], lambda target, args: target(*args))["job"])
+        assert status["status"] == "error" and status["has_result"] is False
+        return status["error"]
+    above = error_of(21_000)
+    assert above["physics"] == "dc" and above["diagnostics"][0]["code"] == "E-MESH-COUNT"
+    assert "over the limit of 21000 (mesh.element_count_limit)" in above["message"] and above["message"].endswith("." + note)
+    at = error_of(20_500)                             # the limit is the bound: the engine's words alone
+    assert "over the limit of 20500 (mesh.element_count_limit)" in at["message"] and "Studio's" not in at["message"]
+    own = error_of(30_000)                            # the engine takes the mesh; the page's bound refuses it
+    assert own == {"physics": None, "message": own["message"]} and own["message"].startswith("This model has ")
+    assert "Studio's multiphysics page runs a 3D chain of up to 20,500." in own["message"]
+
+
+def test_sc5_the_note_is_not_said_of_a_2d_model(client, api, chain3d, monkeypatch):
+    """The check's reply for a model that is not a 3D chain is the engine's, word for word."""
+    said = []
+    note = chain3d.limit_note
+    monkeypatch.setattr(chain3d, "limit_note", lambda *a: (said.append(1), note(*a))[1])
+    tree = json.loads((EXAMPLES / "multiphysics_heated_slab.json").read_text(encoding="utf-8"))
+    tree["physics"][next(iter(tree["physics"]))]["no_such_key"] = 1
+    found = client.post("/api/multiphysics/validate", json={"doc": tree}).json()
+    assert found["ok"] is False and said == []
+    broken = bar(); broken["physics"]["dc"]["no_such_key"] = 1
+    found = client.post("/api/multiphysics/validate", json={"doc": broken}).json()
+    assert found["ok"] is False and said and all("Studio's multiphysics page" not in d["message"] for d in found["diagnostics"])
 
 
 def test_sc5_the_bound_is_the_registered_one_and_below_the_engines(chain3d, api):

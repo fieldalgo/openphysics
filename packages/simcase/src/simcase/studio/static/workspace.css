@@ -495,6 +495,9 @@ dialog::backdrop{background:#162a4b66}
 .run-option.unavailable{cursor:default;color:#8593a6}.run-option.unavailable #run-baseline-time,.run-option:not(.unavailable) #run-baseline-reason{visibility:hidden}
 .mp-row.stale{color:#8a6414;background:#fbf4e2}
 .mp-row.stale b{background:#c99a2e}
+/* a chain run's warnings: their count, on the row of the physics and under the run's title; each opens the warnings */
+.mp-row-warnings,[data-mp-run-warnings] button{font:inherit;padding:0 6px;border:1px solid #c99a2e;border-radius:10px;background:#fbf4e2;color:#6b4d0f;cursor:pointer}
+[data-mp-chain-warnings]:focus{outline:2px solid #c99a2e;outline-offset:2px}
 .warn-badge{display:inline-flex;align-items:center;justify-content:center;min-width:16px;height:16px;margin-left:6px;border-radius:8px;background:#f2c14e;color:#4a3300;font-size:10px;font-weight:700}
 .mp-node .mp-warn{display:block;color:#8a5a00;background:#fdf3d8;border-radius:2px;padding:2px 5px;margin-top:4px;font-size:11px;white-space:normal}
 .mp-stage .graph-port{cursor:default}
