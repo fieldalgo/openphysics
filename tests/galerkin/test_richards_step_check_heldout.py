@@ -148,6 +148,10 @@ def test_the_new_runs_sn1b_with_the_second_share():
 #: the SN1c runs with a bad quantity and the one silent at 0.4 against an unsettled reference, rerun in CI against
 #: their raw records (which do not depend on STEP_CHECK_SAME_SHARE)
 SN1C_CI = (41, 49, 117)
+#: of these, the run whose steps are halved at places that rounding decides: with the kernels of a processor with and
+#: without AVX-512 its 12 steps take 39 and 38 substeps and its 48 steps 81 and 87, and the heads at some instants
+#: differ by up to 0.03 m, whatever the solver's tolerances (1e-8 m or 1e-11 m). The fractions differ by at most 1.4e-5
+HALVED_BY_ROUNDING = (117,)
 
 
 @pytest.mark.slow
@@ -157,7 +161,22 @@ def test_an_sn1c_run_gives_its_record(candidate):
     want = next(r for r in data["judged_c"] if r["candidate"] == candidate)
     entry = sn1.cases.sn1_candidates(300, sn1.SEED_C)[candidate]
     got = json.loads(json.dumps(sn1.judge_raw(candidate, entry), default=str))
-    assert heldout.close(got, want), (got, want)
+    if candidate not in HALVED_BY_ROUNDING:
+        assert heldout.close(got, want), (got, want)
+        return
+    # the verdicts and the classes to the letter, the fractions to 1e-4 (the limits are 0.01, 0.03 and 0.05)
+    assert sn1.verdicts(got, richards.STEP_CHECK_SAME_SHARE) == sn1.verdicts(want, richards.STEP_CHECK_SAME_SHARE)
+    assert {k: got[k] for k in ("alike", "steps", "family", "not_judged")} == {
+        k: want[k] for k in ("alike", "steps", "family", "not_judged")}
+    assert got["quantities"].keys() == want["quantities"].keys()
+    for name, w in want["quantities"].items():
+        g = got["quantities"][name]
+        assert g.keys() == w.keys() and g["class"] == w["class"], (name, g, w)
+        for key, value in w.items():
+            if isinstance(value, float):
+                assert abs(g[key] - value) < 1e-4, (name, key, g[key], value)
+            else:
+                assert g[key] == value, (name, key, g[key], value)
 
 
 def _entries():
