@@ -117,6 +117,14 @@ that time's temperature and the reactions of the step that ends there, against o
 the steps' source, storage and enthalpy outflow and of the walls' heat by boundary name at the output times. The
 message names the time of the largest share. A start that brings hot water into cold water conducts at the inlet in
 its first steps; against the run's scale that stays below the limits (0.4 % at 0.05 s in the test's channel).
+A start away from the inlet's temperature fills the run's scale with its heating or cooling (5.5e4 W/m from 330 K
+against 400 W/m from 310 K for a liquid metal at 20 mm/s), which hid an inlet that was off once the run had settled.
+So each output is also judged against the scale of the step that ends there (the same largest rate, of that step and
+that time) where that step has settled: its storage is at most `SETTLED_SHARE` (5 %) of that scale. While the run heats
+up or cools down, or relaxes to the inlet's temperature as every rate goes to 0, a step's heat is mostly storage and
+is not judged so. The message says which scale its share is of. On three documents from five starts (310, 311, 312,
+330 and 293.15 K) and four more from three, 13 % to 53 % off at the end, every run warns; eleven runs within 1 % of
+their end (fast inflows, runs that relax to the inlet, hot and cold starts of a plate) warn as before.
 As in the steady kind, the heat that an inlet's temperature conducts has two parts, each against its own limit: into
 the solid it also holds (1 % of the run's scale) and through the entering fluid (5 %). At a point on the solid alone
 the solid part is the reaction of the step; at a point shared with the fluid, the solids' own residual plus the solid
