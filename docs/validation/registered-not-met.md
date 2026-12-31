@@ -3874,6 +3874,18 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "the engine refuses the solve (eps T0 / dT = 1.3e-3, above its limit 1e-3)"
   - **Next action:** not documented
   - **Impact:** Natural convection in 3D documents (`thermal.buoyant3d`): not established: "1e-10 K: `W-ROUNDING-RESOLUTION` at `prescribed_temperature`, its stated resolution at least the measured velocity error"
+- **Item** ([Telling the wrong answers (second registration, 2026-12-31)](../packages/simcase/buoyant_flow3d.md#telling-the-wrong-answers-second-registration-2026-12-31)): Criterion: R-A3 the corner's advice; Gate: a re-solve at the advised size is within 5 % or warns again; Measured: the advised sizes, 2.1, 1.6 and 1.2 mm, are above the kind's size limit (274,680 to 901,722 unknowns against 154,457) and are refused: registered, not met. No mesh stayed silent and wrong; halving the size moved the gravity-0 corner box from 69 % to 30 % high, and 3 mm and 2.5 mm to 11.9 %
+  - **Cause:** "are above the kind's size limit (274,680 to 901,722 unknowns against 154,457) and are refused"
+  - **Next action:** not documented
+  - **Impact:** Natural convection in 3D documents (`thermal.buoyant3d`): not established: "the advised sizes, 2.1, 1.6 and 1.2 mm"
+- **Item** ([Telling the wrong answers (second registration, 2026-12-31)](../packages/simcase/buoyant_flow3d.md#telling-the-wrong-answers-second-registration-2026-12-31)): Criterion: R-CD2 right meshes silent; Gate: at least 10 right meshes, none warned; Measured: 12 right meshes; 10 silent; the cube heated from below at Ra 2000 carries `W-REST-ABOVE-ONSET` on both its meshes: registered, not met (the warning's onset is the unbounded layer's 1708; a closed cube's lies near 3400)
+  - **Cause:** "the warning's onset is the unbounded layer's 1708; a closed cube's lies near 3400"
+  - **Next action:** not documented
+  - **Impact:** Natural convection in 3D documents (`thermal.buoyant3d`): not established: "the cube heated from below at Ra 2000 carries `W-REST-ABOVE-ONSET` on both its meshes"
+- **Item** ([Telling the wrong answers (second registration, 2026-12-31)](../packages/simcase/buoyant_flow3d.md#telling-the-wrong-answers-second-registration-2026-12-31)): Criterion: R-F2 a real rest; Gate: the cube heated from below at Ra 6000, left at rest, warns; at Ra 2000 silent; Measured: Ra 6000: max\|u\| L / alpha 0.33 and 0.043, warned; Ra 2000 warned too: registered, not met
+  - **Cause:** "the warning's onset is the unbounded layer's 1708; a closed cube's lies near 3400"
+  - **Next action:** not documented
+  - **Impact:** Natural convection in 3D documents (`thermal.buoyant3d`): not established: "Ra 2000 warned too"
 
 ### [cad_analysis_acceptance.md](../packages/simcase/cad_analysis_acceptance.md)
 
