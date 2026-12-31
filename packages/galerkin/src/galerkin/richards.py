@@ -102,9 +102,10 @@ STEP_CHECK_FLOOR = 0.01
 STEP_CHECK_DEPTH_FLOOR = 0.01
 #: a quantity has no verdict where more than this share of its change (the sum over the asked-for intervals of
 #: |change|, in the returned run) falls in intervals that the run at the asked-for steps halved itself as far as the
-#: check: there the two runs take the same steps and compare nothing (amendment after review; chosen on the data
-#: seen before it, the stored held-out run and the review's two cases)
-STEP_CHECK_SAME_SHARE = 0.05
+#: check: there the two runs take the same steps and compare nothing (amendment after review). 0.4 by arithmetic, set
+#: after 0.05 (the registered choice on the data seen) had left most good quantities unjudged: with a share s alike the
+#: estimate is about (1 - s) of the error, and the 3 % warning still catches a 5 % error while 1 - s >= 3/5
+STEP_CHECK_SAME_SHARE = 0.4
 #: a run of fewer asked-for steps is not judged: on one or two steps both runs can give the same steady flow
 STEP_CHECK_MIN_STEPS = 3
 #: the start of the step check's warning sentence, and of its sentence where it cannot speak

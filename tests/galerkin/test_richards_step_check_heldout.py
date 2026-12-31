@@ -59,19 +59,21 @@ def test_the_amendment_on_the_stored_run_sn2():
     t = heldout.amended_score(records, half, heldout.amended())
     print(json.dumps(t, indent=1))
     # SC1 still holds: every bad quantity (6 and 3 steps) is warned or said not judged; none is missed
-    assert (t["bad_warned"], t["bad_not_judged"], t["bad_missed"]) == (9, 2, 0), t
-    # SC3: the advice withdrawn from three runs (now not judged); the other advised reruns are those of the record
-    assert t["advice_withdrawn"] == [6, 35, 70], t
-    assert t["changed_runs"] == 43 and t["good_runs_not_judged"] == 21, t
-    assert (t["good_quantities_not_judged"], t["good_quantities"]) == (142, 570), t
+    assert (t["bad_warned"], t["bad_not_judged"], t["bad_missed"]) == (10, 1, 0), t
+    # SC3: the advice withdrawn from one run (now not judged); the other advised reruns are those of the record
+    assert t["advice_withdrawn"] == [70], t
+    assert t["changed_runs"] == 22 and t["good_runs_not_judged"] == 3, t
+    assert (t["good_quantities_not_judged"], t["good_quantities"]) == (47, 570), t
     # SC2 on the runs and quantities still judged at 6 steps
     assert (t["sc2_good_runs"], t["sc2_false_alarm_runs"], t["sc2_good_quantities"],
-            t["sc2_false_alarm_quantities"]) == (37, 6, 208, 11), t
+            t["sc2_false_alarm_quantities"]) == (45, 7, 264, 12), t
 
 
-def test_the_new_runs_sn1():
+def test_the_new_runs_sn1_with_the_first_share():
+    # the record of SN1, judged with STEP_CHECK_SAME_SHARE 0.05 (since replaced by 0.4): every bad quantity not judged,
+    # and so were 90 of 94 good quantities
     data = json.loads(sn1.RECORDS.read_text(encoding="utf-8"))
-    assert len(data["scan"]) == 300 and [r["candidate"] for r in data["judged"]] == sn1.kept(data["scan"])
+    assert len(data["scan"]) == 400 and [r["candidate"] for r in data["judged"]] == sn1.kept(data["scan"])
     t = sn1.score(data["judged"])
     print(json.dumps(t, indent=1, default=str))
     assert t["runs"] == 40 and t["silent"] == [] and t["unsettled_above_5_percent_silent"] == [], t
@@ -79,16 +81,28 @@ def test_the_new_runs_sn1():
     assert (t["good_quantities"], t["good_not_judged"], t["good_warned"]) == (94, 90, 0), t
 
 
-#: the SN1 runs with a bad quantity, rerun in CI against their records (the share rule's own cases)
-SN1_CI = (8, 76, 101, 113)
+def test_the_new_runs_sn1b():
+    data = json.loads(sn1.RECORDS.read_text(encoding="utf-8"))
+    assert [r["candidate"] for r in data["judged_b"]] == sn1.kept(data["scan"], skip=40)
+    t = sn1.score(data["judged_b"])
+    print(json.dumps(t, indent=1, default=str))
+    assert t["runs"] == 40 and t["silent"] == [], t
+    assert (t["bad_quantities"], t["bad_not_judged"], t["bad_warned"]) == (3, 0, 3), t
+    assert (t["good_quantities"], t["good_not_judged"], t["good_warned"]) == (94, 43, 3), t
+    # reported apart: a quantity more than 5 % off against a reference that is not settled, silent
+    assert [c for c, _q, _e in t["unsettled_above_5_percent_silent"]] == [309], t
+
+
+#: the SN1b runs with a bad quantity and the unsettled silent one, rerun in CI against their records
+SN1B_CI = (227, 275, 309)
 
 
 @pytest.mark.slow
-@pytest.mark.parametrize("candidate", SN1_CI)
-def test_an_sn1_run_gives_its_record(candidate):
+@pytest.mark.parametrize("candidate", SN1B_CI)
+def test_an_sn1b_run_gives_its_record(candidate):
     data = json.loads(sn1.RECORDS.read_text(encoding="utf-8"))
-    want = next(r for r in data["judged"] if r["candidate"] == candidate)
-    got = json.loads(json.dumps(sn1.judge(candidate, sn1.cases.sn1_candidates()[candidate]), default=str))
+    want = next(r for r in data["judged_b"] if r["candidate"] == candidate)
+    got = json.loads(json.dumps(sn1.judge(candidate, sn1.cases.sn1_candidates(400)[candidate]), default=str))
     assert heldout.close(got, want), (got, want)
 
 

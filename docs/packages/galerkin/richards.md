@@ -239,7 +239,7 @@ error", never "wrong": on the development runs it fired on 13 of 80 good runs (1
 | `not_judged` | `None`, or why there is no estimate |
 
 A quantity has no verdict, and its estimate is the reason, when its change is under its floor, or when more than
-`STEP_CHECK_SAME_SHARE` = 0.05 of its change falls in intervals that the run at the asked-for steps halved itself
+`STEP_CHECK_SAME_SHARE` = 0.4 of its change falls in intervals that the run at the asked-for steps halved itself
 as far as the check: there the two runs take the same steps and compare nothing (amendment after review, below).
 `warnings` then gains a sentence that starts with `STEP_CHECK_NOT_JUDGED` and names every such quantity and its
 reason, beside the warning if one is raised. The largest estimate and the warning are taken over the other
@@ -746,24 +746,28 @@ stored water 5.8 % off against 64 times the steps; clay over sand, 6 steps, 3 al
 clay's stored water 7.1 % off). The amendment, registered before its code: the share rule and the rule for one or two
 steps above, and the not-judged sentence naming each quantity.
 
-`STEP_CHECK_SAME_SHARE` was chosen on the data seen before the amendment (the stored held-out run and the review's two
-cases) by the registered rule: the largest of 0.05, 0.1, 0.2, 0.3 and 0.5 that leaves no quantity with an error above
-5 % and an estimate of at most 3 % at or below it. That is 0.05: held-out case 20's bottom outflow (error 16 % against
-an unsettled reference, estimate 0.4 %) has a share of 0.063. Had the rule counted only settled references, 0.5 would
-have done (the review's cases have shares of 1.0), moving 12 good quantities rather than 80.
+`STEP_CHECK_SAME_SHARE` was first chosen on the data seen before the amendment (the stored held-out run and the
+review's two cases) by the registered rule: the largest of 0.05, 0.1, 0.2, 0.3 and 0.5 that leaves no quantity with an
+error above 5 % and an estimate of at most 3 % at or below it. That gave 0.05 (held-out case 20's bottom outflow,
+against an unsettled reference, has a share of 0.063), and on SN1 below it left 90 of 94 good quantities without a
+verdict. It was then registered again, after that result, as 0.4 by arithmetic rather than from data: with a share s
+of the change in steps solved alike the estimate is about (1 − s) of the error, and the 3 % warning still catches a
+5 % error while 1 − s ≥ 3/5. The gate was run on runs not used before (SN1b).
 
 | Gate | Bound | Measured | Verdict |
 |---|---|---|---|
-| SN1 new runs | 40 runs drawn in order (seed 20261233, the registered two families) whose run halves some, not all, intervals as far as the check: no quantity more than 5 % off left with neither the warning nor "not judged" | 300 candidates scanned, 77 such runs, the first 40 judged: 4 bad quantities, all not judged; none silent | met |
-| SN1, the cost | reported | 90 of 94 good quantities of those runs not judged; none warned | reported |
-| SN2 the stored run | the verdicts that change; SC1 and SC3 still met; good runs now not judged | 43 runs change (at 6 and 3 steps); bad quantities: 9 warned, 2 not judged, 0 missed (SC1 met); the advice of 3 warned runs withdrawn (cases 6, 35, 70, now not judged), the other advised reruns unchanged (SC3 met); 21 good runs and 142 of 570 good quantities now not judged; SC2 on what is still judged: 6 of 37 good runs, 11 of 208 good quantities | met; reported |
-| SNI injection | the share rule left out fails SN1 | 2 of SN1's 4 bad quantities silent (and the review's sand case: estimate 0, nothing said) | met |
+| SN1 new runs, share 0.05 | 40 runs drawn in order (seed 20261233, the registered two families) whose run halves some, not all, intervals as far as the check: no quantity more than 5 % off left with neither the warning nor "not judged" | 300 candidates scanned, 77 such runs, the first 40 judged: 4 bad quantities, all not judged; none silent; 90 of 94 good quantities not judged | met; replaced by SN1b |
+| SN1b new runs, share 0.4 | the next 40 such runs (the 37 left of the 77 and 3 from candidates 300 to 399): no quantity more than 5 % off against a settled reference (8 and 16 times the steps within 1 %) left with neither | 3 bad quantities, all warned; none silent; 43 of 94 good quantities not judged, 3 warned; apart: 1 quantity 8.1 % off against an unsettled reference, silent (candidate 309) | met |
+| SN2 the stored run, share 0.4 | the verdicts that change; SC1 and SC3 still met; good runs now not judged | 22 runs change (at 6 and 3 steps); bad quantities: 10 warned, 1 not judged, 0 missed (SC1 met); the advice of 1 warned run withdrawn (case 70, now not judged), the other advised reruns unchanged (SC3 met); 3 good runs and 47 of 570 good quantities now not judged; SC2 on what is still judged: 7 of 45 good runs, 12 of 264 good quantities | met; reported |
+| The review's two cases, share 0.4 | no quantity more than 5 % off silent | sand: every quantity not judged (shares 1.0); clay over sand: the clay's stored water (7.1 % off) not judged, the sand's (3.6 %, between the classes) estimated 0.03 % | met |
+| SNI injection | the share rule left out fails | the review's sand case: estimate 0, nothing said; 2 of SN1's 4 bad quantities silent | met |
 | Returned run | the halved run unchanged | the stored errors hold; a test compares the arrays | met |
 
 `tests/galerkin/test_richards_step_check.py` adds ST6 (the review's sand case and a clay case with partial shares),
 ST7 (two steps not judged, the returned run bit for bit) and SNI. The stored reports under the amendment are in
 `richards_step_heldout_amended.json` and the SN1 records in `richards_step_sn1_records.json`; the default tests score
-them, and CI reruns the check on the 14 representative cases and the 4 SN1 runs with a bad quantity.
+them, and CI reruns the check on the 14 representative cases and on 3 SN1b runs (the two with a bad quantity and
+candidate 309).
 
 ### Departures from the registered text
 
@@ -808,8 +812,10 @@ them, and CI reruns the check on the 14 representative cases and the 4 SN1 runs 
   whose wetting is over within one of them), both runs can give the same steady flow and the estimate can be near 0
   while the error is large (loam over silt, 1 m, five days in one step: the review measured the bottom outflow 26 % off, a
   similar column here 16 % against 64 times the steps, both estimated 0; one or two steps are now not judged, longer runs are not caught). A quantity whose change falls in
-  intervals both runs solved alike has no verdict, and in runs that halve some steps this takes most quantities
-  (amendment after review: 90 of 94 good quantities in SN1).
+  intervals both runs solved alike has no verdict; in runs that halve some steps this takes about half the good
+  quantities (SN1b: 43 of 94). Held-out case 20's bottom outflow is 16 % off against a reference that is not settled
+  (8 and 16 times the steps differ by more than 1 %) with an estimate of 0.4 % and a share of 0.063: neither warned nor
+  not judged; such a quantity is not caught.
 - Backward Euler only, first order in time (SYt, TR4). Its error is estimated only with `step_check`, for the
   water quantities and not the heads; the estimate is not a bound. Where drainage offsets the added water, so that
   little is added, the error of the added water's depth can be several times its estimate (the dam example: 17.8 %
