@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // The natural frequencies of a CAD part or assembly (cad_document_v17.md): the `modes` study's words and its notes
 // before a run (sections 2 and 3), the reader of its record `cad-modes-v1` (section 4), the table of the modes, the
-// shape of a chosen mode drawn on the part, still or moving, and the table's CSV and a mode's VTU and XDMF (section 7).
+// shape of a chosen mode drawn on the part, still or moving, and the table's CSV (section 7); the MSH and VTU are the
+// server's exports, as for every record.
 // A mode has no size of its own: the record scales each shape so that its largest displacement is 1, and Studio draws
 // and colours that relative shape only.
 
