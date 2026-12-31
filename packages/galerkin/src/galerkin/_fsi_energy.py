@@ -3,8 +3,8 @@
 """The coupled energy check of the transient fluid–structure engines (``galerkin.fsi.solve_transient_fsi_2d`` and
 ``galerkin.fsi3d_transient.solve_transient_fsi_3d``): W-FSI-ENERGY.
 
-After every step a run adds the step's dissipation, outflow and load work (trapezoid rule on the instants) and
-computes the excess (E + int dissipation + int outflow - int load_power - E(0)) over its reference energy, the
+After every step a run adds the step's dissipation, outflow, inflow and load work (trapezoid rule on the instants) and
+computes the excess (E + int dissipation + int outflow + int inflow - int load_power - E(0)) over its reference energy, the
 larger of E(0) and int |load_power|. Against E(0) it warns at the first step above ENERGY_EXCESS; against the
 loads' work (a driven run) when the excess has stayed above ENERGY_EXCESS_DRIVEN for ENERGY_DRIVEN_STEPS steps in a
 row. The cause it names follows the options in use.
@@ -45,14 +45,16 @@ def interface_work_mismatch(time, solid_power, fluid_power):
 
 class EnergyCheck:
     """The energy check of a coupled run, mixed into the engine's state. The host keeps the lists t, skin, sstrain,
-    fke (energies), diss, flux, p_solid, p_fluid (powers, one per instant), appends the step's load power to
+    fke (energies), diss, flux, influx, p_solid, p_fluid (powers, one per instant: influx the kinetic energy carried
+    through the boundaries with a prescribed velocity, which the loads' work, the reaction times the velocity, does
+    not hold), appends the step's load power to
     ``load`` before calling ``_check_energy(step)``, and calls ``start_energy_check`` once."""
 
     def start_energy_check(self, consistent_start, tied, generalized_alpha, untied_remedy):
         self.load = [0.0]
         self.consistent, self.tied, self.generalized_alpha = consistent_start, tied, generalized_alpha
         self.untied_remedy = untied_remedy
-        self.balance = {"dissipated": 0.0, "outflow": 0.0, "load": 0.0, "load_abs": 0.0}
+        self.balance = {"dissipated": 0.0, "outflow": 0.0, "inflow": 0.0, "load": 0.0, "load_abs": 0.0}
         self.excess, self.warned, self.above = [0.0], None, 0
 
     def energy_state(self):
@@ -61,7 +63,7 @@ class EnergyCheck:
         e = self.skin[-1] + self.sstrain[-1] + self.fke[-1]
         b = self.balance
         reference = max(e0, b["load_abs"])
-        excess = e + b["dissipated"] + b["outflow"] - b["load"] - e0
+        excess = e + b["dissipated"] + b["outflow"] + b["inflow"] - b["load"] - e0
         return (e / e0 if e0 > 0 else None), (excess / reference if reference > 0 else 0.0), reference
 
     def driven(self):
@@ -77,6 +79,9 @@ class EnergyCheck:
         half, b = 0.5 * self.dt, self.balance
         b["dissipated"] += half * (self.diss[-1] + self.diss[-2])
         b["outflow"] += half * (self.flux[-1] + self.flux[-2])
+        influx = getattr(self, "influx", None)
+        if influx is not None:
+            b["inflow"] += half * (influx[-1] + influx[-2])
         b["load"] += half * (self.load[-1] + self.load[-2])
         b["load_abs"] += half * (abs(self.load[-1]) + abs(self.load[-2]))
         _ratio, excess, _reference = self.energy_state()

@@ -142,14 +142,15 @@ prescribed_displacement, initial_displacement=None, initial_velocity=None, force
 `fluid_edges`, `solid_mesh`와 절점 대응; 고체와 유체의 경계면 P2 절점(`interface_nodes`, `fluid_interface_nodes`)과 모든
 스텝의 유체 `interface_force`; 스텝마다 `coupling_iterations`, `coupling_histories`, `coupling_restarts`, consistent
 start의 `start_iterations`; 에너지 `solid_kinetic_energy`, `solid_strain_energy`, `fluid_kinetic_energy`(J)와 일률
-`viscous_dissipation`(∫ 2μ ε:ε), `outflow_kinetic_flux`(처방 속도가 없는 면의 ∫ ½ρ|u|² u·n), `interface_power_solid`(경계면
+`viscous_dissipation`(∫ 2μ ε:ε), `outflow_kinetic_flux`(처방 속도가 없는 면의 ∫ ½ρ|u|² (u − w)·n, w는 격자 속도), `inflow_kinetic_flux`(경계면을 뺀
+처방 속도가 있는 면의 같은 적분; 흐름이 들어오는 곳에서 음수), `interface_power_solid`(경계면
 힘 곱하기 고체 속도), `interface_power_fluid`(같은 힘 곱하기 그곳의 유체 격자 속도)(W); `smallest_volume_ratio`. 고체의
 경계면 중점이 현을 벗어나면 두 경계면 일률이 갈라집니다([한계](#한계)를 보십시오).
 `interface_work_mismatch`는 실행 동안 |∫(P_s − P_f) dt|의 최대값을 ∫|P_s| dt와 ∫|P_f| dt 중 큰 것에 견준 값으로, 2D 문서
 종류의 두 경계면 일률 규칙입니다. 기록만 하고 경고하지 않습니다([에너지 검사](#에너지-검사)). `load_power`(W)는 주어진
 하중이 유체에 하는 일률입니다. 견인력 하중을 뺀, 관성을 포함한 스텝 운동량 잔차에 속도를 곱해 경계면을 뺀 모든 유체
 성분에서 더합니다(속도를 처방한 곳에서는 반력, 견인력을 준 곳에서는 견인력; 처방 속도가 모두 0이면 0). `energy_excess`는
-시각들에 걸친 E(t) + ∫ 소산 + ∫ 유출 − ∫ `load_power` − E(0)(E는 세 에너지, 사다리꼴 규칙)의 최대값을 E(0)와
+시각들에 걸친 E(t) + ∫ 소산 + ∫ 유출 + ∫ 유입 − ∫ `load_power` − E(0)(E는 세 에너지, 사다리꼴 규칙)의 최대값을 E(0)와
 ∫|`load_power`| 중 큰 것에 견준 값이며, E(0)를 넘은 적이 없으면 0입니다.
 `StVenantKirchhoffDynamic3DResult`는 변위, 속도, 운동·변형 에너지와 이차 에너지 ½vᵀMv + ½uᵀK₀u를 가집니다.
 
@@ -267,7 +268,7 @@ start의 `start_iterations`; 에너지 `solid_kinetic_energy`, `solid_strain_ene
 
 아래 실행들 뒤에 골랐습니다(사후; 등록된 판정은 이것에 기대지 않습니다). 실행은 스텝마다
 
-  excess(t) = (E(t) + ∫ 2μ ε:ε + ∫ 유출 운동 에너지 플럭스 − ∫ `load_power` − E(0)) / max(E(0), ∫|`load_power`|)
+  excess(t) = (E(t) + ∫ 2μ ε:ε + ∫ 유출·유입 운동 에너지 플럭스 − ∫ `load_power` − E(0)) / max(E(0), ∫|`load_power`|)
 
 를 계산합니다(E는 고체의 운동·변형 에너지와 유체의 운동 에너지). 기준이 시작 에너지 E(0)인 동안에는 초과량이 1e-2를
 넘는 첫 스텝에서 경고합니다(`EnergyBalanceWarning`, "W-FSI-ENERGY"). 기준이 지금까지 주어진 하중이 한 일인 동안(정지에서
@@ -285,6 +286,14 @@ start의 `start_iterations`; 에너지 `solid_kinetic_energy`, `solid_strain_ene
 첫 스텝 1.003, 많아야 1.007(ρ∞ 0.5에서 1.167; Newmark 1.000; 정적 형상에서는 많아야 1.0013)입니다. "`consistent_start=False`를
 주라"는 조언은 글에서 뺐습니다. 식 형상에서 그것은 시작 힘은 없애지만 일반화 알파의 overshoot는 남기고, 2D Δt 0.005에서는
 나중에 중점 일로 경고하는 실행을 남겼습니다.
+
+흐름이 처방 속도가 있는 면을 지나며 나르는 운동 에너지는 `load_power`(반력 곱하기 속도)에 들어 있지 않습니다. 그래서 수지에
+그것을 더합니다(`inflow_kinetic_flux`, 격자에 대한 흐름의 상대 속도로). 전에는 유입이 있는 맞는 실행이 경고했습니다. 수로
+아래의 판에 정지에서 유입을 준 경우(유체층을 가로지르는 1 m/s의 반 사인, 0.1 s에 걸쳐 올림, μ 0.01, E 1e7, ρ_s 1000, 옆면과
+뚜껑은 미끄럼, x = 1은 열림, ρ∞ 0.8, 1 s까지) 초과량은 Δt 0.02, 0.01, 0.005에서 0.54, 0.61, 0.65로 유입의 운동 에너지였고
+실행이 경고했습니다. 이 항을 넣으면 1.3e-5, 3.6e-4, 5.8e-4입니다. 0.01에서 1 m/s까지, 평평한(플러그) 입구, t = 0.25 s부터 거꾸로
+흐르는 유입에서 초과량은 많아야 5.9e-4이고 경고하는 실행은 없습니다. 다른 수는 바뀌지 않습니다. 플러그 기둥, 정지 유체 아래의
+판, 견인력으로 미는 판의 배열은 비트까지 같습니다.
 
 정지 유체 아래 판: 1 × 0.1 m, 두께 0.1 m 판(6 × 1 셀 한 층)이 높이 0.5 m 유체 층(세 층) 아래에 있고, 모든 옆면은 롤러,
 유체의 윗면은 열려 있습니다. E 1e4, ν 0.3, ρ_s 10, ρ_f 1, μ 1e-4; cos(πx) 모양의 이산 정적 형상(진폭 1e-4 m)에서 정지 상태로
