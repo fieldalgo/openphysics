@@ -125,3 +125,22 @@ def test_g1_6_a_hot_start_raises_no_inlet_warning(heated):
             "results": {"save_fields": False, "plots": False}}
     result = solved(tree)
     assert not [c for c, _p in found(result) if c.startswith("W-INLET")]
+
+
+def test_an_unsettled_end_tells_each_silent_inlet_on_its_own():
+    """Two water ducts through the copper plate, joined before the outlet, from a start at 330 K to 1 s: the inlet of
+    the lower duct at 300 K warns (W-INLET-TEMPERATURE), the upper one at the start's 330 K is silent, and the last
+    step is still mostly storage. The upper inlet is told I-INLET-UNSETTLED at its own path and the warned one is not
+    (before the change neither was: any inlet warning dropped the info for every inlet)."""
+    tree = channel("a_in", {"a_in": "300 K", "b_in": "330 K"}, "0.5 mm", times=(0, 0.5, 1))
+    block = tree["geometry"]["components"]["channel"]
+    block["domain"]["ymax"] = 6
+    block["features"] = [{"name": n, "type": "rect", "x": x, "y": y, "w": w, "h": h, "material": "water"}
+                         for n, x, y, w, h in (("a", 0, 1, 10, 1.5), ("b", 0, 3.5, 10, 1.5), ("join", 8, 2.5, 2, 1))]
+    block["selections"] = {"a_in": {"boundary": "a.left"}, "b_in": {"boundary": "b.left"}}
+    entry = tree["physics"]["cooling"]
+    entry["flow"]["prescribed_velocity"]["b_in"] = ["20 mm/s", "0 m/s"]
+    entry["initial_temperature"] = "330 K"
+    told = sorted((d.code, d.path) for d in solved(tree).doc.diagnostics if "INLET" in d.code)
+    assert told == [("I-INLET-UNSETTLED", "physics.cooling.prescribed_temperature.b_in"),
+                    ("W-INLET-TEMPERATURE", "physics.cooling.prescribed_temperature.a_in")]
