@@ -100,6 +100,8 @@ STEP_CHECK_ADVICE = 0.015
 #: STEP_CHECK_DEPTH_FLOOR m
 STEP_CHECK_FLOOR = 0.01
 STEP_CHECK_DEPTH_FLOOR = 0.01
+#: the share of the stored water at or below which a change is rounding
+STEP_CHECK_ROUNDING = 1e-10
 #: a quantity estimated at most STEP_CHECK_LIMIT has no verdict where more than this share of its change (the sum over
 #: the asked-for intervals of |change|, in the returned run) falls in intervals that the run at the asked-for steps
 #: halved itself as far as the check: there the two runs take the same steps and compare nothing (amendments after
@@ -1926,7 +1928,11 @@ def _step_quantities(mesh, soil, gravity, result):
         dw = np.maximum(th - th[0:1], 0.0) * w
         added += dw.sum(axis=(1, 2))
         weighted += (dw * (down[tris[sel]] - top)[None]).sum(axis=(1, 2))
-    out["added water's depth"] = np.where(added > 0, weighted / np.maximum(added, 1e-300), 0.0)
+    # water added at the rounding of the stored water has no place: its centroid could be anywhere in the body, and
+    # another processor would put it elsewhere (a column at its steady flow before the rain starts)
+    stored = sum(out.values())
+    out["added water's depth"] = np.where(added > STEP_CHECK_ROUNDING * stored, weighted / np.maximum(added, 1e-300),
+                                          0.0)
     for tag, c in result.cumulative_inflow_per_depth.items():
         c = np.asarray(c)
         if np.max(np.abs(c)) > 0:
@@ -1971,7 +1977,7 @@ def _step_checked(mesh, time, kw):
     change = {name: float(np.max(np.abs(v[0::2] - v[0]))) for name, v in qf.items()}
     water = [c for name, c in change.items() if not name.startswith("added")]
     # a change at the rounding of the stored water is no change (a body at rest)
-    rounding = 1e-10 * sum(float(np.max(np.abs(v))) for name, v in qf.items() if name.startswith("stored"))
+    rounding = STEP_CHECK_ROUNDING * sum(float(np.max(np.abs(v))) for name, v in qf.items() if name.startswith("stored"))
     scale = max(water) if water else 0.0
     if scale <= rounding:
         scale = math.inf

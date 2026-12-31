@@ -217,7 +217,8 @@ run's largest change of `Q` over those instants. The quantities are:
 
 - the stored water of each region (`stored water [name]`);
 - the cumulative inflow of each tag that takes or gives water (`cumulative inflow [tag]`);
-- the depth, along `g_hat`, of the centroid of the water added since the start (`added water's depth`).
+- the depth, along `g_hat`, of the centroid of the water added since the start (`added water's depth`); 0 at an instant
+  whose added water is at most `STEP_CHECK_ROUNDING` = 1e-10 of the stored water, which is rounding.
 
 A quantity whose change is below `STEP_CHECK_FLOOR` = 0.01 of the run's largest water change has no verdict. The
 depth needs a stored change of at least 1 % and a change of its own of at least `STEP_CHECK_DEPTH_FLOOR` = 0.01 m.

@@ -208,3 +208,28 @@ def test_st8_the_review_three_step_document_is_not_judged():
     listed = [w for w in c.warnings if w.startswith(STEP_CHECK_NOT_JUDGED)]
     assert len(listed) == 1 and "cumulative inflow [bottom]" in listed[0] and "smaller fixed steps" in listed[0]
     assert not any(w.startswith(STEP_CHECK_SENTENCE) for w in c.warnings)
+
+
+def test_water_added_at_rounding_has_no_depth(monkeypatch):
+    # silt loam at its steady flow (-1 m, free drainage), nothing on top for 2 h, then rain for 2 h: the heads before
+    # the rain change in the last digits only, and the centroid of that "added water" was anywhere in the column (on
+    # one processor the estimate was 1.8 %, on another 100 % with 400 steps advised)
+    entry = next(e for e in cases.off_generator() if e[0] == "rain table")
+    _family, mesh, kw = entry
+    c = solve_richards(mesh, step_check=True, **kw)
+    assert 0.017 < c.step_check["estimates"]["added water's depth"] < 0.019
+    assert c.step_check["advised_steps"] == 16
+    h = np.array(c.pressure_head)
+    for low, high in ((0, 10), (len(h[0]) - 10, len(h[0]))):          # the last digits moved at one end or the other
+        moved = h.copy()
+        moved[1] = h[0]
+        moved[1, low:high] = h[0, low:high] * (1 - 1e-14)
+        fake = type("R", (), dict(pressure_head=moved, cumulative_inflow_per_depth={}))()
+        depth = richards._step_quantities(mesh, kw["soil"], kw["gravity_direction"], fake)["added water's depth"]
+        assert depth[1] == 0.0
+        with monkeypatch.context() as m:                              # without the bound: a depth out of nothing
+            m.setattr(richards, "STEP_CHECK_ROUNDING", 0.0)
+            q = richards._step_quantities(mesh, kw["soil"], kw["gravity_direction"], fake)
+            assert q["added water's depth"][1] > 0
+        assert np.array_equal(depth[2:], richards._step_quantities(
+            mesh, kw["soil"], kw["gravity_direction"], c)["added water's depth"][2:])
