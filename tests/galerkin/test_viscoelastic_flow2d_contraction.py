@@ -29,7 +29,7 @@ The registration's original wall (the upstream vertical wall, the step x = 0) is
 before amendment 3, L_c = 2.1729 (Wi 1e-6), 2.9808 (0.5), 2.9578 (1.0): registered, not met. The horizontal-wall
 values 1.4948, 1.4459, 1.3675 of that run were seen before amendment 3 was written, so the V8 verdict under C1 is
 labelled "definition changed after the values were seen". The length check is in
-test_viscoelastic_flow2d_contraction_length.py (each file about 1.5 h alone).
+test_viscoelastic_flow2d_contraction_length.py (about 21 and 14 minutes).
 """
 import numpy as np
 import pytest

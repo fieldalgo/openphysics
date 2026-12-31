@@ -15,6 +15,22 @@ from . import _stokes_common as _stokes
 from .core.materials import region_property
 
 
+def summed_pattern(rows, cols, size):
+    """(indices, indptr, gather) of the CSR matrix (size, size) of the triplets at (rows, cols): its values are
+    ``gather`` @ the triplets' values. Each entry adds its values in the order in which SciPy's conversion from triplets
+    adds them, so the matrix has the bits of that conversion without sorting the triplets again, but for the sign of a
+    zero: an entry that adds only -0.0 is 0.0."""
+    ones, shape = np.ones(len(rows)), (size, size)
+    whole = sp.csr_matrix((ones, (rows, cols)), shape)                 # its values count the triplets of each entry
+    order = np.argsort(rows, kind="stable")                            # the triplets row by row
+    starts = np.concatenate([[0], np.cumsum(np.bincount(rows, minlength=size))])
+    triplets = sp.csr_matrix((order.astype(float), cols[order], starts), shape)
+    triplets.sort_indices()
+    ends = np.concatenate([[0], np.cumsum(whole.data.astype(np.int64))])
+    gather = sp.csr_matrix((ones, triplets.data.astype(np.int64), ends), (whole.nnz, len(rows)))
+    return whole.indices, whole.indptr, gather
+
+
 class NavierStokes(_stokes.Stokes):
     solver = "Navier–Stokes"
 
@@ -56,22 +72,11 @@ class NavierStokes(_stokes.Stokes):
         return self._velocity(local), self._gradient(local)
 
     def _pattern(self, blocks):
-        """(indices, indptr, gather) of the CSR matrix with these (c, d) blocks: its values are ``gather`` @ the element
-        values. Each entry adds its values in the order in which SciPy's conversion from triplets adds them, so the
-        matrix has the bits of that conversion without sorting the triplets again, but for the sign of a zero: an entry
-        that adds only -0.0 is 0.0."""
+        """``summed_pattern`` of the matrix with these (c, d) blocks."""
         cells, n2 = self.space.cells, self.n2
         rows = np.concatenate([(np.repeat(cells, 6, axis=1) + c * n2).ravel() for c, _d in blocks])
         cols = np.concatenate([(np.tile(cells, (1, 6)) + d * n2).ravel() for _c, d in blocks])
-        ones, shape = np.ones(len(rows)), (2 * n2, 2 * n2)
-        whole = sp.csr_matrix((ones, (rows, cols)), shape)                 # its values count the triplets of each entry
-        order = np.argsort(rows, kind="stable")                            # the triplets row by row
-        starts = np.concatenate([[0], np.cumsum(np.bincount(rows, minlength=2 * n2))])
-        triplets = sp.csr_matrix((order.astype(float), cols[order], starts), shape)
-        triplets.sort_indices()
-        ends = np.concatenate([[0], np.cumsum(whole.data.astype(np.int64))])
-        gather = sp.csr_matrix((ones, triplets.data.astype(np.int64), ends), (whole.nnz, len(rows)))
-        return whole.indices, whole.indptr, gather
+        return summed_pattern(rows, cols, 2 * n2)
 
     def _matrix(self, blocks):
         """The (2 n2, 2 n2) CSR matrix of the element matrices {(c, d): (T, 6, 6)}."""
