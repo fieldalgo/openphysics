@@ -104,10 +104,10 @@ def test_strict_and_accept(accepted, tmp_path):
     assert accepted or "W-RICHARDS-STEP-ERROR" in err, err
 
 
-def test_two_steps_are_not_judged_unless_they_warn():
+def test_fewer_than_four_steps_are_not_judged_unless_they_warn():
     r = solved(column(2, h0=-0.2, hours=1.0))
     info = codes(r, "I-RICHARDS-STEP-NOT-JUDGED")
-    assert [d.path for d in info] == ["physics.column.step_check"] and "at least 3 steps" in info[0].message
+    assert [d.path for d in info] == ["physics.column.step_check"] and "fewer than 4 steps" in info[0].message
     assert not codes(r, "W-RICHARDS-STEP-ERROR")
     assert r.summary()["step_check"]["not_judged"].startswith("2 asked-for step(s)")
     assert codes(solved(column(2, h0=-5)), "W-RICHARDS-STEP-ERROR")
