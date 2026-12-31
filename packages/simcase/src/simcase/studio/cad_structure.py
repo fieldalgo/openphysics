@@ -23,7 +23,7 @@ from physmat.kernels import told_apart
 from . import cad_heat, cad_mesh, cad_replay, cad_structure_p2
 from . import cad_study as study_runs
 
-KINDS = ("structural", "thermo_structural")
+KINDS = ("structural", "thermo_structural", "modes")
 STRUCTURAL = ("fixed", "displacement", "symmetry", "pressure", "force")
 SUPPORTS = ("fixed", "displacement", "symmetry")
 ELASTIC = ("young_modulus", "poisson_ratio")
@@ -62,7 +62,7 @@ def heat_view(study, heat):
 
 
 def reads(study, heat):
-    if study["kind"] == "structural":
+    if study["kind"] in ("structural", "modes"):
         return ("structural",)
     return (*study_runs.reads(heat_view(study, heat)["kind"]), "structural")
 
@@ -155,18 +155,20 @@ def support_conflict(doc, plc, bonded, unit_m, axes):
     return None
 
 
-def property_refusal(doc, solid, thermal):
+def property_refusal(doc, solid, thermal, modes=False):
     """CAD_MATERIAL_PROPERTY (section 4): the first body whose material lacks an elastic property, in the
-    order young_modulus, poisson_ratio and, for thermo_structural, thermal_expansion."""
+    order young_modulus, poisson_ratio and, for thermo_structural, thermal_expansion; for a modes study
+    (cad_document_v17.md section 3) young_modulus, poisson_ratio and density."""
     materials = {m["id"]: m for m in doc.get("materials", [])}
     entries = {e["body"]: e for e in doc.get("bodies", [])}
-    needed = (*ELASTIC, "thermal_expansion") if thermal else ELASTIC
+    needed = (*ELASTIC, "thermal_expansion") if thermal else (*ELASTIC, "density") if modes else ELASTIC
+    solve = "natural frequency solve" if modes else "structural solve"
     for b in solid["bodies"]:
         material = entries[b["id"]]["material"]
         for prop in needed:
             if materials[material].get(prop) is None:
                 return _refused("CAD_MATERIAL_PROPERTY", f"Body {b['id']} needs the {prop.replace('_', ' ')} of "
-                                f"material {material} for a structural solve.", body=b["id"], material=material,
+                                f"material {material} for a {solve}.", body=b["id"], material=material,
                                 property=prop)
     return None
 
@@ -476,7 +478,7 @@ def check(doc, study, h_mm=None, curve_tolerance_mm=None, several_meshes=False):
               lambda: interface_refusal(model, solid, study.get("bodies")),
               lambda: support_conflict(model, plc, set(bonded), unit_m, held),
               lambda: cad_heat.material_refusal(model, solid),
-              lambda: property_refusal(model, elastic, thermal),
+              lambda: property_refusal(model, elastic, thermal, study["kind"] == "modes"),
               lambda: density_refusal(model, elastic, study),          # section 19.2: after the elastic values
               lambda: element_order_refusal(model, solid, study, heat, several_meshes),
               lambda: study_runs.table_refusal(model, elastic, study, ("young_modulus",)) if not thermal else None,
@@ -514,8 +516,8 @@ def solver_inputs(model, study, solid, bonded, heat, axes):
         number = study_runs._number_or_table
         props[b["id"]] = dict(E=number(m["young_modulus"]), nu=float(m["poisson_ratio"]),
                               alpha=number(m["thermal_expansion"]) if study["kind"] == "thermo_structural" else 0.0)
-        if weighed is not None:
-            props[b["id"]]["rho"] = float(m["density"])               # section 19.2: a solved body's density
+        if weighed is not None or study["kind"] == "modes":
+            props[b["id"]]["rho"] = float(m["density"])               # section 19.2, v17 section 3: a solved body's density
     axis_of = {f: a for f, a in axes.items()}
     supports, loads = [], []
     for c in _structural(model):
@@ -764,7 +766,7 @@ def listed_record(result, mesh, inputs):
     result["solved_tetrahedra"] = int(len(mesh.cells))
     if inputs.get("unused_conditions"):
         unused = dict(unused_conditions=list(inputs["unused_conditions"]))
-        if inputs["kind"] == "structural":
+        if inputs["kind"] in ("structural", "modes"):
             result["values"] = dict(result["values"], **unused)
         else:
             result["values"] = dict(result["values"], structure=dict(result["values"]["structure"], **unused))
@@ -1046,6 +1048,9 @@ def solve(volume_mesh, inputs, report, kept=None):
             from .cad_study import bodies_refusal
             return bodies_refusal(inputs["study"], several=True)  # with several meshes: not built
         mesh = hmesh.listed(listed, inputs.get("contact_faces"))
+    if inputs["kind"] == "modes":                        # cad_document_v17.md section 3
+        from . import cad_modes
+        return cad_modes.solve(mesh, inputs, report)
     s = inputs["structure"]
     if cad_structure_p2.element_order(inputs["study"]) == 2:
         # cad_document_v16.md section 15: one mesh (section 15.3 refuses several), its own steady heat if any
