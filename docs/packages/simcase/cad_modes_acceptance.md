@@ -87,8 +87,11 @@ MO12's first frequency was 125.16 Hz with W-P1-LOCKING. Four stay registered, wi
 - MO8: the part has two planar faces at the least z, and the case's words named one. With both held, the six
   frequencies agree with scikit-fem on the same mesh within 8.6e-15. The case now holds every planar face at the
   least z (a coordinator decision; the gate is unchanged) and is to be run again.
-- MO9: the run check of the factorization's memory gives element_order 1, as the item's study (which leaves the
-  order out) does; the item expects 2. The item waits for a decision.
+- MO9: the studies of the memory and record-size items left the order out, so they ran at order 1: the memory
+  check gave element_order 1 where the item expects 2, and the record (14721 nodes, 120 x nodes = 1.8e6) was
+  under the 5e6 limit and was not refused. Both studies now set element_order 2, with the expectations unchanged
+  (a coordinator decision). Run again, all 16 items are refused as registered: the memory item with 292746
+  unknowns and 53871 MB against 200 MB, the record item with 11755080 values against 5e6.
 - MO10: the sweep's summary has an element_order column before mode_1_hz, which section 4 does not list.
 
 ## Cases

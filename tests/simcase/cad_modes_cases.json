@@ -2137,7 +2137,8 @@
      },
      "study": {
       "kind": "modes",
-      "count": 4
+      "count": 4,
+      "element_order": 2
      },
      "code": "CAD_STRUCTURE",
      "params": {
@@ -2157,7 +2158,8 @@
      },
      "study": {
       "kind": "modes",
-      "count": 40
+      "count": 40,
+      "element_order": 2
      },
      "code": "CAD_RESULT_LIMIT",
      "params": {
