@@ -62,7 +62,9 @@ export function mountSweepResults(host,record,state,{word,runPoint=null,running=
  if(!names.includes(state.name[key]))state.name[key]=base?.kind==='modes'&&names.includes('mode_1_hz')?'mode_1_hz':names[0]??null;
  const choose=el('select',{id:`cad-sweep-name-${key}`,'aria-label':word('Value to show','보일 값')});
  // version 16 section 22.3: a name with words is shown in the page language
- for(const n of names){const named=cadSummaryName(n),label=named?word(named.en,named.ko):n;
+ // the graph's title and the points table's column read the same words, the raw key as their tooltip
+ const shownName=n=>{const named=cadSummaryName(n);return named?word(named.en,named.ko):n;};
+ for(const n of names){const named=cadSummaryName(n),label=shownName(n);
   const o=new Option(`${label}${cadSummaryUnit(n)?` (${cadSummaryUnit(n)})`:''}`,n);o.translate=false;if(named)o.title=n;choose.add(o);}
  if(state.name[key])choose.value=state.name[key];
  // the points table scrolls inside its own box (a region a keyboard can reach), so that in the narrow settings
@@ -70,11 +72,15 @@ export function mountSweepResults(host,record,state,{word,runPoint=null,running=
  const graph=el('div',{className:'cad-sweep-graph'}),tableBox=el('div',{className:'table-scroll cad-sweep-table',tabIndex:0,role:'region','aria-label':word('Points table','점 표')});
  const draw=()=>{
   const name=state.name[key];
-  graph.innerHTML=name?lineGraph({[name]:sweepSeries(record,name)},{title:name,yUnit:cadSummaryUnit(name)??'',x:{name:word(pt.en,pt.ko),unit},dots:true}):'';
+  const label=name?shownName(name):'',named=!!name&&label!==name;
+  graph.innerHTML=name?lineGraph({[label]:sweepSeries(record,name)},{title:label,yUnit:cadSummaryUnit(name)??'',x:{name:word(pt.en,pt.ko),unit},dots:true}):'';
+  if(named)graph.title=name;else graph.removeAttribute('title');
   const t=el('table',{},el('caption',{},word('Points','점')));
   // stage 7d-2 section 5: each point's own reuse, in a column when any point has one
   const reuse=sweepPointReuse(record),withReuse=reuse.some(Boolean);
-  t.append(el('tr',{},...[word('Value','값'),word('Status','상태'),name??'',word('Mesh','메시'),...withReuse?[word('Reuse','재사용')]:[],''].map(h=>el('th',{scope:'col'},h))));
+  const head=[word('Value','값'),word('Status','상태'),label,word('Mesh','메시'),...withReuse?[word('Reuse','재사용')]:[],''].map(h=>el('th',{scope:'col'},h));
+  if(named){head[2].title=name;head[2].translate=false;}
+  t.append(el('tr',{},...head));
   for(const r of sweepRows(record)){
    const status=r.status==='done'?word('done','완료'):r.status==='refused'?word('refused','거부'):word('cancelled','취소');
    const words=pointWords(record,r);

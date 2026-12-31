@@ -1387,7 +1387,10 @@ have, with its unit) against the parameter, a refused point breaking the line, a
 value, the status, the chosen value or the refusal worded on that point's own model, and the mesh size.
 *Run this point* runs the sweep's study on that point's model as an ordinary run, which then appears in
 Results with its fields (a sweep of the steady heat offers no such run). *Download table (CSV)* saves the
-sweep's table as `<model name>-<sweep ID>.csv`.
+sweep's table as `<model name>-<sweep ID>.csv`. A summary name that has words (a modes run's
+*Frequency of mode 1* and *Mass of the solved bodies*, the largest von Mises without nearly flat elements) reads in
+those words, in the page's language, in the choice, the graph's title and the table's column, with its key shown when
+the pointer rests on it; a name without words shows its key, and the CSV keeps the keys.
 A 3D model's session keeps its sweep runs beside its other runs, and writing then reading it gives back
 the document and every record exactly.
 

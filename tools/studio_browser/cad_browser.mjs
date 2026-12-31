@@ -4030,6 +4030,80 @@ try {
       ed);
   }
 
+  // ---- SN: a sweep's graph title and its points table's value column read the summary name's words, as the select
+  // does, with the raw key as their tooltip; a name without words stays as it is; the CSV keeps the raw keys. The names
+  // are those the server's record_summary gives the record fixtures of each study kind, with the second-order, flat
+  // maximum and modes names; in English and Korean ----
+  {
+    const NAMES = {
+      steady_heat: ["balance_w", "bodies/body3/maximum_k", "bodies/body3/minimum_k", "bodies/body5/maximum_k", "bodies/body5/minimum_k", "bodies/body7/maximum_k", "bodies/body7/minimum_k", "conditions_w/bc8", "conditions_w/bc91", "conditions_w/bc92", "interfaces_w/~body3|body5", "interfaces_w/~body3|body7", "maximum_k", "minimum_k"],
+      transient_heat: ["balance_w", "bodies/body3/maximum_k", "bodies/body3/minimum_k", "conditions_w/bc95", "maximum_k", "minimum_k"],
+      electric: ["bodies/body3/maximum_v", "bodies/body3/minimum_v", "bodies/body7/maximum_v", "bodies/body7/minimum_v", "conditions_a/bc91", "conditions_a/bc92", "interfaces_a/~body3|body7", "power_w", "resistance_ohm"],
+      joule: ["balance_w", "bodies/body3/maximum_k", "bodies/body3/maximum_v", "bodies/body3/minimum_k", "bodies/body3/minimum_v", "bodies/body7/maximum_k", "bodies/body7/minimum_k", "conditions_a/bc91", "conditions_a/bc92", "conditions_w/bc93", "conditions_w/bc94", "conditions_w/bc96", "interfaces_w/~body3|body7", "maximum_k", "minimum_k", "power_w", "resistance_ohm"],
+      structural: ["bodies/body3/max_displacement_mm", "bodies/body3/max_principal_pa", "bodies/body3/max_von_mises_pa", "bodies/body3/max_von_mises_without_flat_pa", "bodies/body3/min_principal_pa", "bodies/body6/max_displacement_mm", "bodies/body6/max_principal_pa", "bodies/body6/max_von_mises_pa", "bodies/body6/min_principal_pa", "bodies/body7/max_displacement_mm", "bodies/body7/max_principal_pa", "bodies/body7/max_von_mises_pa", "bodies/body7/min_principal_pa", "element_order", "load_work_j", "loads_n/bc71/x", "loads_n/bc71/y", "loads_n/bc71/z", "loads_n/bc73/x", "loads_n/bc73/y", "loads_n/bc73/z", "loads_n/bc84/x", "loads_n/bc84/y", "loads_n/bc84/z", "max_displacement_mm", "max_von_mises_pa", "max_von_mises_without_flat_pa", "overlaps_mm/~body3|body7", "reactions_n/bc70/magnitude", "reactions_n/bc70/x", "reactions_n/bc70/y", "reactions_n/bc70/z", "reactions_n/bc72/magnitude", "reactions_n/bc72/x", "reactions_n/bc72/y", "reactions_n/bc72/z", "reactions_n/bc81/magnitude", "reactions_n/bc81/x", "reactions_n/bc81/y", "reactions_n/bc81/z", "reactions_n/bc82/magnitude", "reactions_n/bc82/x", "reactions_n/bc82/y", "reactions_n/bc82/z", "reactions_n/bc83/magnitude", "reactions_n/bc83/x", "reactions_n/bc83/y", "reactions_n/bc83/z", "reactions_n/bc87/magnitude", "reactions_n/bc87/x", "reactions_n/bc87/y", "reactions_n/bc87/z", "reactions_n/bc88/magnitude", "reactions_n/bc88/x", "reactions_n/bc88/y", "reactions_n/bc88/z"],
+      thermo_structural: ["balance_w", "bodies/body3/max_displacement_mm", "bodies/body3/max_principal_pa", "bodies/body3/max_von_mises_pa", "bodies/body3/maximum_k", "bodies/body3/maximum_v", "bodies/body3/min_principal_pa", "bodies/body3/minimum_k", "bodies/body3/minimum_v", "bodies/body7/max_displacement_mm", "bodies/body7/max_principal_pa", "bodies/body7/max_von_mises_pa", "bodies/body7/maximum_k", "bodies/body7/min_principal_pa", "bodies/body7/minimum_k", "conditions_a/bc91", "conditions_a/bc92", "conditions_w/bc70", "conditions_w/bc91", "conditions_w/bc92", "coupling/iterations", "interfaces_w/~body3|body7", "load_work_j", "max_displacement_mm", "max_von_mises_pa", "maximum_k", "minimum_k", "overlaps_mm/~body3|body7", "power_w", "reactions_n/bc81/magnitude", "reactions_n/bc81/x", "reactions_n/bc81/y", "reactions_n/bc81/z", "reactions_n/bc82/magnitude", "reactions_n/bc82/x", "reactions_n/bc82/y", "reactions_n/bc82/z", "reactions_n/bc83/magnitude", "reactions_n/bc83/x", "reactions_n/bc83/y", "reactions_n/bc83/z", "reactions_n/bc85/magnitude", "reactions_n/bc85/x", "reactions_n/bc85/y", "reactions_n/bc85/z", "reactions_n/bc92/magnitude", "reactions_n/bc92/x", "reactions_n/bc92/y", "reactions_n/bc92/z", "reactions_n/bc93/magnitude", "reactions_n/bc93/x", "reactions_n/bc93/y", "reactions_n/bc93/z", "reactions_n/bc94/magnitude", "reactions_n/bc94/x", "reactions_n/bc94/y", "reactions_n/bc94/z", "reactions_n/bc95/magnitude", "reactions_n/bc95/x", "reactions_n/bc95/y", "reactions_n/bc95/z", "resistance_ohm", "thermal_strain_max", "thermal_strain_min"],
+      modes: ["element_order", "mass_kg", "mode_1_hz", "mode_2_hz", "mode_3_hz"]
+    };
+    const WORDS = {en: n => (/^mode_(\d+)_hz$/.exec(n) ? `Frequency of mode ${/^mode_(\d+)_hz$/.exec(n)[1]}` : {mass_kg: 'Mass of the solved bodies',
+        max_von_mises_without_flat_pa: 'Largest von Mises without nearly flat elements', 'bodies/body3/max_von_mises_without_flat_pa': 'body3: largest von Mises without nearly flat elements'}[n]) ?? null,
+      ko: n => (/^mode_(\d+)_hz$/.exec(n) ? `모드 ${/^mode_(\d+)_hz$/.exec(n)[1]}의 진동수` : {mass_kg: '푸는 바디의 질량',
+        max_von_mises_without_flat_pa: '납작한 요소를 뺀 최대 폰 미제스', 'bodies/body3/max_von_mises_without_flat_pa': 'body3: 납작한 요소를 뺀 최대 폰 미제스'}[n]) ?? null};
+    const k = (id, kind, f) => ({id, kind, ...f});
+    const records = Object.entries(NAMES).map(([kind, names]) => {
+      const doc = {format: 'openphysics-cad', version: 17, name: 'Bar', unit: 'mm', next_id: 100, files: [], workplanes: [],
+        commands: [{op: 'sketch', id: 'sketch1', plane: 'XY', points: [{id: 'a', xy: [0, 0]}, {id: 'b', xy: [20, 0]}], lines: [{id: 'l1', start: 'a', end: 'b'}], arcs: [], circles: [],
+          constraints: [k('w', 'length', {line: 'l1', value: 20})]}], materials: [], bodies: [], interfaces: [], conditions: [],
+        studies: [...kind === 'steady_heat' ? [] : [{id: 'study8', name: 'Base', kind}]],
+      };
+      const parameter = {kind: 'dimension', sketch: 'sketch1', constraint: 'w'};
+      doc.studies.push({id: 'study9', name: 'Sweep', kind: 'sweep', ...kind === 'steady_heat' ? {} : {study: 'study8'}, parameter, values: [10, 20]});
+      const point = (value, d) => ({value, status: 'done', mesh_key: `m${value}`, mesh: {nodes: 5, tetrahedra: 6}, summary: names.map((n, i) => [n, i + d])});
+      return {kind, record: {result: 'cad-sweep-v1', run: `sn-${kind}`, document: doc, study: 'study9', settings: {h_mm: 2}, versions: {},
+        values: {parameter, points: [point(10, 1), point(20, 2)]}}};
+    });
+    const sn = {};
+    for (const lang of ['en', 'ko']) {
+      const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
+      tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+      tab.on('pageerror', e => errors.push(String(e)));
+      await tab.goto(base + `/workspace?fresh=1&lang=${lang}`); await tab.waitForTimeout(800);
+      sn[lang] = await tab.evaluate(async ({records, lang}) => {
+        const V = await import('/workspace-assets/workspace-cad-sweep-results.mjs'), Y = await import('/workspace-assets/workspace-cad-summary.mjs');
+        const word = (en, ko) => lang === 'ko' ? ko : en, out = {};
+        for (const {kind, record} of records) {
+          const host = document.createElement('div'); document.body.append(host);
+          const box = V.mountSweepResults(host, record, {}, {word}), sel = box.querySelector('select');
+          out[kind] = {csv: Y.cadSweepCsv(record).split(/\r?\n/)[0], names: []};
+          for (const o of [...sel.options]) {
+            sel.value = o.value; sel.dispatchEvent(new Event('change'));
+            const graph = box.querySelector('.cad-sweep-graph'), th = box.querySelectorAll('.cad-sweep-table th')[2];
+            out[kind].names.push({key: o.value, option: o.textContent, optionTip: o.title, graph: graph.querySelector('svg > text')?.textContent ?? '',
+              graphTip: graph.getAttribute('title'), th: th?.textContent ?? '', thTip: th?.getAttribute('title') ?? null,
+              line: graph.querySelector('polyline > title')?.textContent ?? ''});
+          }
+          host.remove();
+        }
+        return out;
+      }, {records, lang});
+      await tab.close();
+    }
+    const bad = [];
+    for (const lang of ['en', 'ko']) for (const [kind, names] of Object.entries(NAMES)) {
+      const got = sn[lang]?.[kind];
+      if (!got || JSON.stringify(got.names.map(x => x.key)) !== JSON.stringify(names)) { bad.push([lang, kind, 'names']); continue; }
+      // the CSV header keeps every raw key
+      if (!names.every(n => got.csv.includes(n))) bad.push([lang, kind, 'csv']);
+      for (const x of got.names) {
+        const words = WORDS[lang](x.key), shown = words ?? x.key;
+        const ok = x.graph.startsWith(`${shown} (`) && x.th === shown && x.line === shown && x.option.startsWith(shown)
+          && (words ? x.graphTip === x.key && x.thTip === x.key && x.optionTip === x.key : x.graphTip === null && x.thTip === null);
+        if (!ok) bad.push([lang, kind, x]);
+      }
+    }
+    check('SN a sweep\'s graph title and value column read each summary name\'s words as the select does, the raw key as their tooltip, names without words as they are, the CSV with its raw keys: every name of every study kind, in English and Korean',
+      bad.length === 0, {bad: bad.slice(0, 6), counted: Object.fromEntries(Object.entries(NAMES).map(([k, v]) => [k, v.length]))});
+  }
+
   // ---- SW: a structural study's self-weight (version 16 section 19): a steel bar 10 × 10 × 100 mm hung from its top
   // face on rollers (ν = 0, so the hand values are exact): weight ρ·g·V = 0.7649187 N and the bottom's drop
   // ρ·g·L²/(2E) = 1.9123e-6 mm, which second-order elements hold exactly (a quadratic displacement); and two blocks
