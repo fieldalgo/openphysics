@@ -70,6 +70,8 @@ def test_a_flux_into_a_thin_layer_warns(coarse, truth):
     assert float(error) / 100 == pytest.approx(1 - rise(coarse) / truth, rel=0.1)      # the estimate, against the truth
     assert float(x) == 0 and 0.007 <= float(y) <= 0.0098                             # on the flux side, in the thin layer
     assert float(moved) > 5 and 0.0001 < float(size) < 0.0032
+    (message,) = [d.message for d in coarse.doc.diagnostics if d.code == heat_resolution.CODE]
+    assert message.endswith("then run again and see whether this check still warns")
 
 
 def test_the_advised_size_resolves_it(coarse, truth):
