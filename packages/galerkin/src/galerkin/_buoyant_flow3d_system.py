@@ -737,6 +737,8 @@ class Coupled:
         ft = self.free_t
         groups.append((r_t[ft], s_t[ft], absolute_t[ft]))
         norm = max(floored_ratio(r, sc, a, TOLERANCE) for r, sc, a in groups)
+        # the same against the rows' own scale, without the floor: what Newton drives down (galerkin.buoyant_flow3d)
+        self.own_norm = max(floored_ratio(r, sc, np.zeros(1), TOLERANCE) for r, sc, _a in groups)
         self.at_rounding = all(at_rounding(r, a) for r, _sc, a in groups)
         self.heat_floor_excess = floor_excess(s_t[ft], absolute_t[ft], TOLERANCE)
         self.part_norms = part_norms
