@@ -183,3 +183,109 @@ def _blocks(place, own):
         shift = own * into
         blocks += [(into, int(place[top]) - shift, int(place[first]) - shift, top, bottom, first, last) for top, bottom in runs[k:]]
     return blocks
+
+
+class IndefiniteFactor:
+    """``IndefiniteFactor(matrix, fronts=fronts)``: L D L^T of a real symmetric CSC ``matrix`` that need not be definite,
+    by the dense fronts of its pattern (``Fronts``), and ``negative``, how many of its eigenvalues are negative (Sylvester:
+    the inertia of D). Each front's own block is factored by LAPACK's Bunch-Kaufman ``sytrf`` (``scipy.linalg.ldl``),
+    1 x 1 and 2 x 2 pivots chosen within that block only: no pivot is passed on to the front above. NotPositive (its
+    name kept for the callers' one exception) where a pivot is at rounding level of the diagonal entries it came from or
+    a check solve is off: the caller then counts another way. ``nnz``: the numbers held."""
+
+    def __init__(self, matrix, *, fronts):
+        if matrix.shape != fronts.shape or not all(map(np.array_equal, (matrix.indptr, matrix.indices), fronts.pattern)):
+            raise ValueError("the matrix does not have the pattern of these fronts")
+        self.shape, self.order = matrix.shape, fronts.order
+        values = matrix.data[fronts.standing]
+        given = np.abs(matrix.data[fronts.diagonal])                     # in the order of elimination
+        with one_blas_thread():
+            self.steps, self.negative, smallest = self._eliminated(fronts, values, given)
+        if not smallest:
+            raise NotPositive("a pivot of the matrix is at rounding level")
+        if self.shape[0] and not backward_error(matrix, self) <= CHECKED:
+            raise NotPositive("the factor does not solve the matrix")
+        self.nnz = sum(lt.size + (0 if below is None else below.size) for _at, _p, lt, _d, below, _rows in self.steps)
+
+    @staticmethod
+    def _pivots(d):
+        """``(a, b, pairs)`` of a block-diagonal D from ``scipy.linalg.ldl``: its diagonal, its subdiagonal, and the first
+        places of its 2 x 2 blocks."""
+        a, b = np.diagonal(d).copy(), np.diagonal(d, -1).copy()
+        return a, b, np.flatnonzero(b != 0)
+
+    @classmethod
+    def _eliminated(cls, fronts, values, given):
+        from scipy.linalg import ldl
+        steps, updates, negative, regular = [], {}, 0, True
+        for i, (rows, entries, at, moves) in enumerate(fronts.fronts):
+            start, end = fronts.ends[i], fronts.ends[i + 1]
+            own = end - start
+            front = np.zeros(own * (own + len(rows)))
+            front[at] = values[entries]
+            front = front.reshape((own + len(rows), own), order="F")
+            update = np.zeros((len(rows), len(rows)), order="F")
+            for k, blocks in moves:
+                left = updates.pop(k)
+                for into, y, x, top, bottom, first, last in blocks:
+                    (update if into else front)[y:y + bottom - top, x:x + last - first] += left[top:bottom, first:last]
+            if own:
+                lu, d, perm = ldl(front[:own], lower=True, hermitian=False, check_finite=False)
+                lt = np.asfortranarray(lu[perm])                         # unit lower triangular
+                a, b, pairs = cls._pivots(d)
+                scale = given[start:end][perm]
+                single = np.ones(own, bool)
+                single[pairs] = single[pairs + 1] = False
+                regular &= bool(np.all(np.abs(a[single]) > ROUNDING_PIVOT * scale[single]))
+                negative += int(np.count_nonzero(a[single] < 0))
+                if len(pairs):
+                    p, q = a[pairs], a[pairs + 1]
+                    r = b[pairs]
+                    det = p * q - r * r
+                    half, mid = np.sqrt(((p - q) / 2) ** 2 + r * r), (p + q) / 2
+                    small = np.minimum(np.abs(mid - half), np.abs(mid + half))
+                    regular &= bool(np.all(small > ROUNDING_PIVOT * np.maximum(scale[pairs], scale[pairs + 1])))
+                    negative += int(np.count_nonzero(det < 0)) + 2 * int(np.count_nonzero((det > 0) & (mid < 0)))
+                below = None
+                if len(rows):
+                    w = blas.dtrsm(1.0, lt, np.asfortranarray(front[own:][:, perm]), side=1, lower=1, trans_a=1, diag=1)
+                    below = cls._divided(w, a, b, pairs)                 # L21 = W D^-1
+                    update = blas.dgemm(-1.0, below, w, beta=1.0, c=update, trans_b=1, overwrite_c=1)
+                steps.append((slice(start, end), perm, lt, (a, b, pairs), below, rows))
+            if len(rows):
+                updates[i] = update
+        return steps, negative, regular
+
+    @staticmethod
+    def _divided(w, a, b, pairs):
+        """``w D^-1`` for the block-diagonal D of ``_pivots``."""
+        out = w / a
+        if len(pairs):
+            p, q, r = a[pairs], a[pairs + 1], b[pairs]
+            det = p * q - r * r
+            x, y = w[:, pairs], w[:, pairs + 1]
+            out[:, pairs] = (x * q - y * r) / det
+            out[:, pairs + 1] = (y * p - x * r) / det
+        return np.asfortranarray(out)
+
+    def solve(self, b, trans="N"):
+        """x (N,) or (N, K) of ``matrix x = b``; ``trans`` is taken and changes nothing (the matrix is symmetric)."""
+        b = np.asarray(b, dtype=float)
+        if b.ndim not in (1, 2) or len(b) != self.shape[0]:
+            raise ValueError(f"b must have shape ({self.shape[0]},) or ({self.shape[0]}, K), not {b.shape}")
+        x = np.array(b[self.order] if b.ndim == 2 else b[self.order, None], order="F")
+        with one_blas_thread():
+            for at, perm, lt, (a, d, pairs), below, rows in self.steps:
+                z = blas.dtrsm(1.0, lt, np.asfortranarray(x[at][perm]), lower=1, diag=1)
+                if below is not None:
+                    x[rows] -= blas.dgemm(1.0, below, z)
+                x[at] = self._divided(z.T, a, d, pairs).T                # D^-1 z, in the permuted places for now
+            for at, perm, lt, (a, d, pairs), below, rows in reversed(self.steps):
+                z = x[at] if below is None else x[at] - blas.dgemm(1.0, below, x[rows], trans_a=1)
+                y = blas.dtrsm(1.0, lt, np.asfortranarray(z), lower=1, trans_a=1, diag=1)
+                back = np.empty_like(y)
+                back[perm] = y
+                x[at] = back
+        out = np.empty_like(x)
+        out[self.order] = x
+        return out.reshape(b.shape)

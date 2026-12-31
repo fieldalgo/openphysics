@@ -1,0 +1,10 @@
+{
+ "durations": {
+  "longest_test": {
+   "tests/galerkin/test_indefinite_fronts.py": 0.5
+  },
+  "seconds": {
+   "tests/galerkin/test_indefinite_fronts.py": 1.5
+  }
+ }
+}
