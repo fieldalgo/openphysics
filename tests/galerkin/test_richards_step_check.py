@@ -24,8 +24,8 @@ import richards_step_cases as cases
 from galerkin import richards
 from galerkin.mesh import rectangle_mesh
 from galerkin.mesh3d import box_mesh
-from galerkin.richards import (STEP_CHECK_ADVICE, STEP_CHECK_LIMIT, STEP_CHECK_NOT_JUDGED, STEP_CHECK_SENTENCE,
-                               RichardsConvergenceError, solve_richards)
+from galerkin.richards import (RichardsConvergenceError, STEP_CHECK_ADVICE, STEP_CHECK_LIMIT, STEP_CHECK_NOT_JUDGED,
+                               STEP_CHECK_SAME_SHARE, STEP_CHECK_SENTENCE, solve_richards)
 
 
 def column_case(end=4 * 3600.0, steps=6, h0=-3.0, name="loam", cells=40):
@@ -64,18 +64,23 @@ def test_st1_the_halved_run_is_returned_and_its_estimates_recomputed():
 
 
 def test_st2_the_warning_and_its_advice():
-    mesh, kw = column_case(end=4 * 3600.0, steps=2, h0=-5.0, name="silt", cells=20)
+    mesh, kw = column_case(end=4 * 3600.0, steps=3, h0=-5.0, name="silt", cells=20)
     c = solve_richards(mesh, step_check=True, **kw)
     largest = c.step_check["largest_estimate"]
     assert largest > STEP_CHECK_LIMIT
     sentences = [w for w in c.warnings if w.startswith(STEP_CHECK_SENTENCE)]
     assert len(sentences) == 1 and f"{100 * largest:.1f} %" in sentences[0]
     assert "wrong" not in sentences[0]
-    assert c.step_check["advised_steps"] == math.ceil(2 * largest / STEP_CHECK_ADVICE)
-    assert f"about {c.step_check['advised_steps']} steps in place of 2" in sentences[0]
+    assert c.step_check["advised_steps"] == math.ceil(3 * largest / STEP_CHECK_ADVICE)
+    assert f"about {c.step_check['advised_steps']} steps in place of 3" in sentences[0]
+    assert "the estimate is not a bound" in sentences[0]
+    # a quantity without a verdict is named beside the warning
+    unjudged = [k for k, e in c.step_check["estimates"].items() if isinstance(e, str)]
+    listed = [w for w in c.warnings if w.startswith(STEP_CHECK_NOT_JUDGED)]
+    assert len(listed) == (1 if unjudged else 0) and all(k in listed[0] for k in unjudged)
     quiet = solve_richards(mesh, step_check=True, **dict(kw, time=np.linspace(0, 4 * 3600.0, 25)))
     assert quiet.step_check["largest_estimate"] <= STEP_CHECK_LIMIT
-    assert not any(w.startswith("step check") for w in quiet.warnings)
+    assert not any(w.startswith(STEP_CHECK_SENTENCE) for w in quiet.warnings)
 
 
 def test_st3_the_asked_for_run_refused():
@@ -90,9 +95,9 @@ def test_st3_the_asked_for_run_refused():
 
 
 def test_st5_where_the_run_halved_every_step_itself_nothing_is_compared():
-    mesh, kw = column_case(end=12 * 3600.0, steps=2, h0=-5.0, name="clay", cells=20)
+    mesh, kw = column_case(end=16 * 3600.0, steps=3, h0=-5.0, name="clay", cells=20)
     c = solve_richards(mesh, step_check=True, **kw)
-    assert c.step_check["intervals_halved_as_far_by_the_run"] == 2
+    assert c.step_check["intervals_halved_as_far_by_the_run"] == 3
     assert c.step_check["largest_estimate"] is None and "halved every step itself" in c.step_check["not_judged"]
     assert any(w.startswith(STEP_CHECK_NOT_JUDGED) for w in c.warnings)
 
@@ -123,13 +128,59 @@ def test_sc6_refused_in_3d_with_solutes_and_for_other_values():
 
 
 def test_sci_an_estimate_against_itself_would_miss(monkeypatch):
-    mesh, kw = column_case(end=4 * 3600.0, steps=2, h0=-5.0, name="silt", cells=20)
+    mesh, kw = column_case(end=4 * 3600.0, steps=3, h0=-5.0, name="silt", cells=20)
     original = richards._step_quantities
     c = solve_richards(mesh, step_check=True, **kw)
     assert c.step_check["largest_estimate"] > STEP_CHECK_LIMIT
     # the injection: compare the halved run with itself
     monkeypatch.setattr(richards, "_step_quantities",
-                        lambda m, s, g, r: {k: (v if len(v) != 3 else original(m, s, g, c)[k][0::2])
+                        lambda m, s, g, r: {k: (v if len(v) != 4 else original(m, s, g, c)[k][0::2])
                                             for k, v in original(m, s, g, r).items()})
     injected = solve_richards(mesh, step_check=True, **kw)
     assert injected.step_check["largest_estimate"] == 0.0
+
+
+def sand_closed_bottom():
+    """The review's first case: 2 m of sand on 40 cells with a closed bottom, a head of 0.0382 m on top, from
+    -4.8347 m, 24 h in 12 steps: the run at the asked-for steps halves its first two steps as far as the check, where
+    all the water enters (error about 6 % against 64 times the steps, with the steps' estimate 0)."""
+    return rectangle_mesh(0.05, 2.0, 1, 40), dict(
+        soil=cases.soil("sand"), gravity_direction=(0, -1), time=np.linspace(0, 86400.0, 13),
+        initial_pressure_head=-4.8347, prescribed_pressure_head={"top": 0.0382})
+
+
+def test_st6_a_quantity_whose_change_is_in_steps_solved_alike_has_no_verdict():
+    mesh, kw = sand_closed_bottom()
+    c = solve_richards(mesh, step_check=True, **kw)
+    s = c.step_check
+    assert s["intervals_halved_as_far_by_the_run"] == 2
+    assert all(s["same_step_shares"][k] > STEP_CHECK_SAME_SHARE for k in s["estimates"])
+    assert all(isinstance(e, str) and "check's own steps" in e for e in s["estimates"].values())
+    assert s["largest_estimate"] is None and s["not_judged"].startswith("no quantity is judged")
+    listed = [w for w in c.warnings if w.startswith(STEP_CHECK_NOT_JUDGED)]
+    assert len(listed) == 1 and all(k in listed[0] for k in s["estimates"])
+    # a run where some intervals are alike and the quantities' shares are partial
+    mesh, kw = column_case(end=12 * 3600.0, steps=3, h0=-5.0, name="clay", cells=20)
+    s = solve_richards(mesh, step_check=True, **kw).step_check
+    assert s["intervals_halved_as_far_by_the_run"] == 2
+    assert all(0.5 < s["same_step_shares"][k] < 1 for k in s["estimates"])
+
+
+def test_st7_one_or_two_steps_are_not_judged():
+    mesh, kw = column_case(end=4 * 3600.0, steps=2, h0=-5.0, name="silt", cells=20)
+    c = solve_richards(mesh, step_check=True, **kw)
+    assert c.step_check["largest_estimate"] is None and "2 asked-for step(s)" in c.step_check["not_judged"]
+    assert any(w.startswith(STEP_CHECK_NOT_JUDGED) and "at least 3 steps" in w for w in c.warnings)
+    # the returned run is the halved one all the same, bit for bit
+    t = np.asarray(kw["time"])
+    plain = richards._solve_richards(mesh, **dict(kw, time=np.sort(np.concatenate([t, (t[:-1] + t[1:]) / 2]))))
+    assert np.array_equal(c.pressure_head, plain.pressure_head)
+
+
+def test_sni_the_share_rule_left_out_would_be_silent(monkeypatch):
+    mesh, kw = sand_closed_bottom()
+    monkeypatch.setattr(richards, "STEP_CHECK_SAME_SHARE", math.inf)
+    s = solve_richards(mesh, step_check=True, **kw)
+    # the injection: every quantity judged, estimate 0, no warning and nothing said
+    assert s.step_check["largest_estimate"] < 1e-12 and s.step_check["not_judged"] is None
+    assert not any(w.startswith("step check") for w in s.warnings)

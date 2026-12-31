@@ -1,0 +1,131 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""Gate SN1 of the step check's amendment after review (registered before the code): on new runs in which the run at
+the asked-for steps halved some, not all, intervals as far as the check, no quantity more than 5 % off is left with
+neither the warning nor "not judged".
+
+The candidates are richards_step_cases.sn1_candidates (seed 20261233), taken in order; the first 40 whose run has
+0 < intervals_halved_as_far_by_the_run < n are judged. A quantity's error is that of the returned (halved) run against
+16 times the asked-for steps, admitted by 8 times at a fifth of the class limit, for every quantity, judged or not.
+
+    python tests/galerkin/richards_step_sn1.py scan <part> <parts> <out.jsonl>    # which candidates are partial
+    python tests/galerkin/richards_step_sn1.py judge <part> <parts> <scan files...> --out <out.jsonl>
+    python tests/galerkin/richards_step_sn1.py score <judge files...>
+"""
+import json
+import sys
+from pathlib import Path
+
+import numpy as np
+
+from galerkin import richards
+from galerkin.richards import RichardsConvergenceError, solve_richards
+
+import richards_step_cases as cases
+
+KEEP, BAD, GOOD = 40, 0.05, 0.02
+RECORDS = Path(__file__).with_name("richards_step_sn1_records.json")
+
+
+def scan(k, entry):
+    family, mesh, kw = entry
+    try:
+        r = solve_richards(mesh, step_check=True, **kw)
+    except RichardsConvergenceError as exc:
+        return {"candidate": k, "family": family, "status": "refused", "reason": str(exc)}
+    c = r.step_check
+    return {"candidate": k, "family": family, "status": "ok", "steps": c["steps_asked"],
+            "alike": c["intervals_halved_as_far_by_the_run"], "not_judged": c["not_judged"]}
+
+
+def kept(scans):
+    """The first KEEP candidates, in order, whose run halved some, not all, intervals as far as the check."""
+    partial = sorted(s["candidate"] for s in scans
+                     if s["status"] == "ok" and s["alike"] is not None and 0 < s["alike"] < s["steps"])
+    return partial[:KEEP]
+
+
+def judge(k, entry):
+    family, mesh, kw = entry
+    n = len(kw["time"]) - 1
+    r = solve_richards(mesh, step_check=True, **kw)
+    c = r.step_check
+    q = richards._step_quantities(mesh, kw["soil"], kw["gravity_direction"], r)
+    r16, r8 = cases.series(mesh, kw, 16 * n), cases.series(mesh, kw, 8 * n)
+    rows = {}
+    for name, v in q.items():
+        e = c["estimates"].get(name)
+        if r16 is None or r8 is None or name not in r16:
+            rows[name] = {"class": "no reference", "error": None, "estimate": e}
+            continue
+        R = r16[name]
+        change = float(np.max(np.abs(R - R[0])))
+        if change == 0.0:
+            rows[name] = {"class": "no change", "error": None, "estimate": e}
+            continue
+        err = float(np.max(np.abs(np.asarray(v)[0::2] - R))) / change
+        settle = float(np.max(np.abs(r8[name] - R))) / change
+        cls = "bad" if err > BAD else "good" if err < GOOD else "between"
+        if cls != "between" and settle > (0.01 if cls == "bad" else 0.004):
+            cls = "no verdict"
+        rows[name] = {"class": cls, "error": err, "settle": settle, "estimate": e,
+                      "share": c["same_step_shares"].get(name)}
+    return {"candidate": k, "family": family, "steps": n, "alike": c["intervals_halved_as_far_by_the_run"],
+            "largest_estimate": c["largest_estimate"], "not_judged": c["not_judged"], "quantities": rows}
+
+
+def silent(rec):
+    """Quantities more than 5 % off (settled reference) with neither the warning nor "not judged"."""
+    warned = rec["largest_estimate"] is not None and rec["largest_estimate"] > richards.STEP_CHECK_LIMIT
+    return [name for name, v in rec["quantities"].items()
+            if v["class"] == "bad" and not isinstance(v["estimate"], str) and not warned]
+
+
+def score(records):
+    t = {"runs": len(records), "bad_quantities": 0, "silent": [], "bad_warned": 0, "bad_not_judged": 0,
+         "good_quantities": 0, "good_not_judged": 0, "good_warned": 0, "unsettled_above_5_percent_silent": []}
+    for r in records:
+        warned = r["largest_estimate"] is not None and r["largest_estimate"] > richards.STEP_CHECK_LIMIT
+        for name, v in r["quantities"].items():
+            unjudged = isinstance(v["estimate"], str) or v["estimate"] is None
+            if v["class"] == "bad":
+                t["bad_quantities"] += 1
+                t["bad_not_judged"] += unjudged
+                t["bad_warned"] += (not unjudged) and warned
+            elif v["class"] == "good":
+                t["good_quantities"] += 1
+                t["good_not_judged"] += unjudged
+                t["good_warned"] += (not unjudged) and v["estimate"] > richards.STEP_CHECK_LIMIT
+            elif v["error"] is not None and v["error"] > BAD and not unjudged and not warned:
+                t["unsettled_above_5_percent_silent"].append((r["candidate"], name, v["error"]))
+        t["silent"] += [(r["candidate"], name, r["quantities"][name]["error"]) for name in silent(r)]
+    return t
+
+
+def _main(argv):
+    if argv[0] == "scan":
+        part, parts, path = int(argv[1]), int(argv[2]), argv[3]
+        with open(path, "w", encoding="utf-8") as f:
+            for k, entry in enumerate(cases.sn1_candidates()):
+                if k % parts == part:
+                    f.write(json.dumps(scan(k, entry)) + "\n")
+                    f.flush()
+    elif argv[0] == "judge":
+        part, parts = int(argv[1]), int(argv[2])
+        i = argv.index("--out")
+        scans = [json.loads(line) for p in argv[3:i] for line in open(p, encoding="utf-8")]
+        assert len(scans) == 300, len(scans)
+        chosen = kept(scans)
+        entries = cases.sn1_candidates()
+        with open(argv[i + 1], "w", encoding="utf-8") as f:
+            for j, k in enumerate(chosen):
+                if j % parts == part:
+                    f.write(json.dumps(judge(k, entries[k]), default=str) + "\n")
+                    f.flush()
+    elif argv[0] == "score":
+        records = [json.loads(line) for p in argv[1:] for line in open(p, encoding="utf-8")]
+        print(json.dumps(score(records), indent=1, default=str))
+
+
+if __name__ == "__main__":
+    _main(sys.argv[1:])
