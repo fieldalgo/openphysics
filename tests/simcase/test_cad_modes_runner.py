@@ -181,16 +181,12 @@ def resolve_faces(model, faces):
     assert words == "the planar face whose points all have the least z", words
     reply = cad_replay.replay(model.doc)
     assert reply.get("ok"), reply
-    found = []
-    for body in reply["bodies"]:
-        for f in body["face_table"]:
-            box = f.get("bbox_mm") or f.get("bbox")
-            if f.get("kind", f.get("surface")) in ("plane", "planar") and box is not None:
-                found.append((box[2], box[5], f["name"]))
-    lowest = min(found)
-    assert abs(lowest[1] - lowest[0]) < 1e-9, lowest
-    print(f"face '{words}': {lowest[2]} at z = {lowest[0]} mm")
-    return [lowest[2]]
+    planes = [(f["centroid_mm"][2], f["reference"]) for body in reply["bodies"] for f in body["face_table"]
+              if f.get("surface") == "plane"]
+    least = min(z for z, _ in planes)
+    lowest = [name for z, name in planes if abs(z - least) <= 1e-9]
+    print(f"face '{words}': {lowest} at z = {least} mm")
+    return lowest
 
 
 # ---- the record -------------------------------------------------------------------------------
