@@ -46,16 +46,15 @@ import numpy as np
 
 from simcase import (GeometryError, Mesh3DResult, display_complex3d, display_shapes3d, estimate_mesh3d, mesh3d_open_faces,
                      mesh3d_to_arrays, parse_geometry, reader)
-from . import hexahedra3d_runs, limits, run_kinds
+from . import child_end, hexahedra3d_runs, limits, run_kinds
 
 _log = logging.getLogger("simcase.studio")
 
 BUSY = "Studio is already meshing one 3D model; wait for it or cancel it."
 SOLVING = "Studio is already running one 3D heat model; wait for it or cancel it."
 CANCELLED = "Meshing cancelled; nothing kept."
-#: how long Cancel waits for the child to end after terminate, then after kill (s)
-TERMINATE_WAIT = 1.0
-KILL_WAIT = 1.0
+#: how long Cancel waits for the child to end after terminate, then again after kill (s)
+END_WAIT = 1.0
 #: the steps Studio knows, in order; the status answers the current one
 STEPS = ("forming", "meshing", "checking", "ready")
 #: finished jobs kept for their status and result; older ones are freed
@@ -382,18 +381,12 @@ def remove_tree(path: str | None) -> bool:
     return False
 
 
-def _stop(process) -> None:
-    """End the child: terminate, then kill if it is still there; reap it."""
+def _stop(process) -> bool:
+    """End the child: terminate, then kill if it is still there; reap it. Whether it has ended, also while the
+    thread that waits for the child reaps it (``child_end``)."""
     if process is None or process.pid is None:      # never started
-        return
-    if process.is_alive():
-        process.terminate()
-        process.join(TERMINATE_WAIT)
-    if process.is_alive():
-        process.kill()
-        process.join(KILL_WAIT)
-    else:
-        process.join(0)
+        return True
+    return child_end.stop(process, END_WAIT)
 
 
 class Mesh3DJobs:
@@ -565,10 +558,10 @@ class Mesh3DJobs:
             job.cancel = True
             job.status, job.step, job.ended, job.doc = "cancelled", None, time.monotonic(), None
             job.error = {"message": CANCELLED, "code": None}
-        _stop(job.process)
+        exited = _stop(job.process)
         remove_tree(job.tmpdir)
         return {"job": job.id, "status": "cancelled", "cancelled": True, "message": CANCELLED,
-                "exited": job.process is None or not job.process.is_alive()}
+                "exited": exited}
 
     def result(self, job_id: str) -> dict:
         job = self.get(job_id)

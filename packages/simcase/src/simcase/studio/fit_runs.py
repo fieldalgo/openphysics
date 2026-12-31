@@ -68,6 +68,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from simcase import DocumentError
 
 from .bodies import RequestRefused, exact_json, read_envelope
+from .child_end import stop as end_process
 
 router = APIRouter()
 STATIC = Path(__file__).parent / "static"
@@ -667,13 +668,8 @@ class FitRuns:
                 return {"run": run.id, "status": run.status}
             run.status, run.error = "cancelled", {"detail": CANCELLED}
             process = run.process
-        if process is not None and process.is_alive():
-            process.terminate()
-            process.join(timeout=2)
-            if process.is_alive():
-                process.kill()
-                process.join(timeout=2)
-        return {"run": run.id, "status": "cancelled", "alive": bool(process is not None and process.is_alive())}
+        ended = process is None or end_process(process)
+        return {"run": run.id, "status": "cancelled", "alive": not ended}
 
     def shutdown(self) -> None:
         """End every running fit and delete its folder (the server is exiting: the thread that would delete the
