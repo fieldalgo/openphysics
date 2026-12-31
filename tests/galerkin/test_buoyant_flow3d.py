@@ -625,6 +625,33 @@ def test_a_difference_below_the_rounding_of_its_level_is_warned(level, differenc
         assert "eps T0 / dT" in found[0]
 
 
+def _speed_error(hot, cold):
+    v, w = np.asarray(hot.velocity), np.asarray(cold.velocity)
+    return float(np.max(np.abs(v - w)) / np.max(np.abs(w)))
+
+
+@pytest.mark.parametrize("difference", [1e-6, 1e-10])
+def test_a_stop_at_rounding_is_a_stalled_newton_at_the_rounding_of_its_terms(difference, record_property):
+    # galerkin._rounding_floor.rounding_stop, as in the 2D engine: the 300 K case against the same case at 0 K
+    hot, cold = _air_cube(300.0, difference), _air_cube(0.0, difference)
+    error = _speed_error(hot, cold)
+    resolved = np.finfo(float).eps * 300.0 / difference
+    record_property("rounding_stop", {"difference": difference, "error": error, "eps_T0_dT": resolved,
+                                      "path": hot.continuation, "stopped_at_rounding": hot.stopped_at_rounding})
+    print(f"{difference:g} K at 300 K: velocity {error:.2e} off the 0 K case (eps T0 / dT {resolved:.1e}), "
+          f"stopped at rounding {hot.stopped_at_rounding}")
+    assert hot.continuation[-1][3] and not cold.stopped_at_rounding
+    assert hot.stopped_at_rounding
+    assert not any(w.startswith("converged at the rounding") for w in hot.warnings)
+    if difference == 1e-6:
+        assert error <= 1e-7                         # measured 2.0e-9
+        assert not hot.warnings
+    else:
+        assert error <= 2 * resolved                 # measured 6.9e-5 against 6.7e-4
+        found = [w for w in hot.warnings if w.startswith(ROUNDING)]
+        assert found and f"eps T0 / dT = {resolved:.1e}" in found[0]
+
+
 def test_the_plain_energy_balance_leaves_out_the_divergence_term():
     _mesh, result = cases.cavity(2, 1e4)
     h = result.heat
