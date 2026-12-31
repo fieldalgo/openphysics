@@ -648,7 +648,7 @@ def _uint8_array(name: str, value) -> str:
             f"{numbers}\n</DataArray>\n")
 
 
-def inject_field_data(path, units: dict, conventions: dict) -> None:
+def inject_field_data(path, units: dict, conventions: dict, extra: dict | None = None) -> None:
     """Insert the unit metadata into a VTU file meshio wrote.
 
     Adds ``<FieldData>`` as the first child of ``<UnstructuredGrid>`` with two ``UInt8`` arrays
@@ -656,7 +656,8 @@ def inject_field_data(path, units: dict, conventions: dict) -> None:
     unit, and ``conventions``, the UTF-8 bytes of a JSON object (the time convention of complex
     arrays and the sign sentences of signed quantities). ``UInt8``, not ``String``: meshio 5.3
     cannot read a ``String`` array back, and it drops field data when it writes VTU itself.
-    Every other byte of the file stays as written."""
+    Every other byte of the file stays as written. ``extra``: further JSON values, each a ``UInt8`` array of its
+    name after those two (a frequency record's ``frequency_hz``)."""
     path = Path(path)
     data = path.read_bytes()
     tag = b"<UnstructuredGrid>"
@@ -664,6 +665,7 @@ def inject_field_data(path, units: dict, conventions: dict) -> None:
     if at < 0 or data.count(tag) != 1 or b"<FieldData" in data:
         raise ValueError(f"{path}: expected one VTU UnstructuredGrid without FieldData")
     block = ("\n<FieldData>\n" + _uint8_array("units", units) + _uint8_array("conventions", conventions)
+             + "".join(_uint8_array(name, value) for name, value in (extra or {}).items())
              + "</FieldData>").encode("utf-8")
     path.write_bytes(data[:at + len(tag)] + block + data[at + len(tag):])
 
@@ -918,13 +920,14 @@ def _xdmf_target(output):
     return output
 
 
-def _write_xdmf(output, points, cells, frames, metadata=None):
+def _write_xdmf(output, points, cells, frames, metadata=None, extra=None):
     """Write one XDMF 3 file: a Temporal collection of ``frames`` (``(time, point_data, cell_data)``) over
     one mesh grid, every array inline as XML (``meshio.xdmf.TimeSeriesWriter``, format ``XML``: float64
     with 17 significant digits, exact), and the ``units`` and ``conventions`` of the union of the frames'
     array names as two ``Information`` elements of the ``Domain`` (JSON in ``Value``). The file is built in
     a temporary directory and created with exclusive creation, so an existing file is never replaced and
-    nothing is left behind on failure. Returns the path."""
+    nothing is left behind on failure. ``extra``: further JSON values, each an ``Information`` element of its name
+    after those two. Returns the path."""
     import tempfile
     meshio = _meshio()
     names = []
@@ -938,7 +941,8 @@ def _write_xdmf(output, points, cells, frames, metadata=None):
         tree = ET.parse(scratch)
     if metadata is not None:
         domain = tree.getroot().find("Domain")
-        for position, (key, value) in enumerate(zip(("units", "conventions"), metadata(names))):
+        entries = [*zip(("units", "conventions"), metadata(names)), *(extra or {}).items()]
+        for position, (key, value) in enumerate(entries):
             info = ET.Element("Information", Name=key,
                               Value=json.dumps(value, sort_keys=True, ensure_ascii=False, allow_nan=False))
             domain.insert(position, info)
@@ -1009,7 +1013,13 @@ class Refused(ValueError):
 
 CAD_RECORDS = ("cad-steady-heat-v4", "cad-transient-heat-v2", "cad-electric-v2", "cad-joule-v2",
                "cad-structural-v2", "cad-joule-v3", "cad-structural-v3", "cad-steady-heat-v3", "cad-transient-heat-v1",
-               "cad-electric-v1", "cad-joule-v1", "cad-structural-v1")
+               "cad-electric-v1", "cad-joule-v1", "cad-structural-v1", "cad-modes-v1")
+#: a frequency record's mode shapes (cad_document_v17.md section 7): one point vector ``mode_<n>`` per mode, from 1, in
+#: the record's scale (largest displacement magnitude 1, dimensionless), and the frequencies as the field data
+#: ``frequency_hz``
+_CAD_MODE = "mode_"
+_CAD_MODE_READING = ("mode_<n>: the shape of the n-th mode by rising frequency, scaled so that its largest displacement "
+                     "magnitude is 1 and its largest component is positive; the size of the motion is not a result")
 #: a record's field array -> (exported name, point or cell data); the names are physmat's quantities
 _CAD_POINT = {"temperature_k": "temperature", "potential_v": "electric_potential", "displacement_m": "displacement"}
 _CAD_CELL = {"current_density_a_m2": "current_density", "von_mises_pa": "von_mises_stress"}
@@ -1130,15 +1140,29 @@ def _cad_arrays(field, count, frame=None):
         principal = _unpacked(at(field["principal_stress_pa"]), "<f8", 3)
         for k, name in enumerate(_CAD_PRINCIPAL):
             cell_data[name] = [principal[:, k].copy()]
+    for n, shape in enumerate(field.get("mode_shapes", ()), 1):
+        point_data[f"{_CAD_MODE}{n}"] = _unpacked(shape, "<f8", 3).copy()
     return point_data, cell_data
+
+
+def _cad_extra(record):
+    """The field data of a CAD export beyond ``units`` and ``conventions``: a frequency record's ``frequency_hz``, the
+    frequency of each ``mode_<n>`` in order; None for any other record."""
+    if record.get("result") != "cad-modes-v1":
+        return None
+    return {"frequency_hz": [float(mode["frequency_hz"]) for mode in record["values"]["modes"]]}
 
 
 def _cad_metadata(names):
     """``units`` and ``conventions`` of a CAD export: the registry's, the principal stresses taking the
     unit of ``stress`` and an ``order`` convention."""
-    registry = [n for n in names if n not in (_CAD_REGIONS, _CAD_NODAL) and n not in _CAD_PRINCIPAL]
+    modes = [n for n in names if n.startswith(_CAD_MODE)]
+    registry = [n for n in names if n not in (_CAD_REGIONS, _CAD_NODAL) and n not in _CAD_PRINCIPAL and n not in modes]
     principal = [n for n in names if n in _CAD_PRINCIPAL]
     units, conventions = _unit_metadata(registry + (["stress"] if principal else []))
+    if modes:
+        units.update({n: "1" for n in modes})
+        conventions["reading"] = {**conventions.get("reading", {}), _CAD_MODE + "<n>": _CAD_MODE_READING}
     if _CAD_NODAL in names:
         units[_CAD_NODAL] = units["von_mises_stress"]
         conventions["reading"] = {_CAD_NODAL: _CAD_NODAL_READING}
@@ -1204,7 +1228,7 @@ def export_cad_record(record, output, *, time_index=None):
     points, cells, point_data = _cad_split(field, regions, *_cad_cells(field, nodes, tets), point_data)
     mesh = meshio.Mesh(points, cells, point_data=point_data, cell_data=cell_data)
     meshio.vtu.write(output, mesh, binary=True, compression="zlib")
-    inject_field_data(output, *_cad_metadata([*point_data, *cell_data]))
+    inject_field_data(output, *_cad_metadata([*point_data, *cell_data]), extra=_cad_extra(record))
     return output
 
 
@@ -1259,7 +1283,7 @@ def export_cad_xdmf(record, output):
         (time, point_data, cell_data), = frames
         points, cells, point_data = _cad_split(field, regions, points, cells, point_data)
         frames = [(time, point_data, cell_data)]
-    return _write_xdmf(output, points, cells, frames, _cad_metadata)
+    return _write_xdmf(output, points, cells, frames, _cad_metadata, extra=_cad_extra(record))
 
 
 def _cad_series(record, output_dir, name, width=None):
