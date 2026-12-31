@@ -32,7 +32,7 @@ SIDES = ("left", "right", "bottom", "top", "z0", "z1")
 #: every warning text the engine is known to give, by its first words
 ENGINE_PREFIXES = ("plain energy balance", "hydrostatic load", "inflow without temperature", "open boundary",
                    "non-Boussinesq", "rounding limits the resolution", "turbulence likely", "at rest above onset",
-                   "thermal layer under-resolved")
+                   "thermal layer under-resolved", "temperature outside its data", "cells across")
 
 
 def run(tree):
@@ -294,6 +294,12 @@ def _forced_runs():
     # an open top without a temperature: fluid enters there (the engine's warning, from the converged state)
     tree = with_(coarse(), f"{P}.flow.prescribed_velocity.top", None)
     out.append(("inflow without temperature", run(with_(tree, f"{P}.flow.traction", {"top": ["0 Pa"] * 3}))))
+    # held beside a face cooled at h = 500: the corner takes the temperature below the coldest datum
+    tree = with_(coarse(), f"{P}.prescribed_temperature", {"left": "303.15 K"})
+    out.append(("temperature outside its data", run(with_(tree, f"{P}.convection", {"top": {
+        "heat_transfer_coefficient": "500 W/(m^2 K)", "ambient_temperature": "288.15 K"}}))))
+    # one cell across the 20 mm between the held walls
+    out.append(("cells across", run(with_(CUBE, "mesh.element_size", "20 mm"))))
     # heated from below at n = 3 (at n = 2 Taylor-Hood's spurious flow carries 1.3 % more than conduction)
     out.append(("at rest above onset", run(with_(with_(CUBE, "mesh.element_size", f"{20 / 3!r} mm"),
                                                   f"{P}.prescribed_temperature",
@@ -315,7 +321,9 @@ EXPECTED = {"plain energy balance": ("W-ENERGY-BALANCE", "mesh.element_size"),
             "rounding limits the resolution": ("W-ROUNDING-RESOLUTION", f"{P}.prescribed_temperature"),
             "turbulence likely": ("W-TURBULENCE-LIKELY", f"{P}.gravitational_acceleration"),
             "at rest above onset": ("W-REST-ABOVE-ONSET", f"{P}.flow"),
-            "thermal layer under-resolved": ("W-THERMAL-LAYER", "mesh.element_size")}
+            "thermal layer under-resolved": ("W-THERMAL-LAYER", "mesh.element_size"),
+            "temperature outside its data": ("W-TEMPERATURE-OUTSIDE-DATA", "mesh.element_size"),
+            "cells across": ("W-CELLS-ACROSS", "mesh.element_size")}
 
 
 def k3_check(forced):

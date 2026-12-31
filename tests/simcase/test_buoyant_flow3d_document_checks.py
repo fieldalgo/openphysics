@@ -1,0 +1,154 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""thermal.buoyant3d: the checks that tell a wrong answer, on small meshes.
+
+Each test fails when its fix is taken out: the corner warning and the temperature outside the data (a held face beside
+a convective one), the solved inlet flow (W-PRESCRIBED-FLOW), gravity or beta 0 as conduction, the at-rest warning only
+where a rest state exists, and a stalled solve after Newton refused with a code.
+"""
+
+import copy
+
+import numpy as np
+import pytest
+
+import simcase
+from simcase import Document, examples
+from simcase.diagnostics import DocumentError
+
+CUBE = examples.EXAMPLES["buoyant_cube3d"]
+AIR = {"mass_density": "1.204 kg/m^3", "dynamic_viscosity": "1.82e-5 Pa s", "specific_heat_capacity": "1006 J/(kg K)",
+       "thermal_conductivity": "0.0257 W/(m K)", "isobaric_expansion_coefficient": "0.003411 1/K", "source": "test"}
+SIDES = ("left", "right", "bottom", "top", "z0", "z1")
+ZERO = ["0 m/s"] * 3
+
+
+def box(X, Y, layers, materials, es, g=9.80665, walls=SIDES, velocity=None, traction=None, **physics):
+    tree = copy.deepcopy(CUBE)
+    component = tree["geometry"]["components"]["cube"]
+    component["domain"].update(xmin=0, xmax=X, ymin=0, ymax=Y, zmin=0, zmax=sum(t for _m, t in layers))
+    component["features"][0]["layers"] = [{"name": f"l{i}", "thickness": t, "material": m}
+                                          for i, (m, t) in enumerate(layers)]
+    tree["materials"] = materials
+    entry = tree["physics"]["convection"]
+    entry.pop("prescribed_temperature")
+    entry["gravitational_acceleration"] = ["0 m/s^2", f"{-g!r} m/s^2", "0 m/s^2"]
+    entry["flow"] = {"prescribed_velocity": {w: ZERO for w in walls}}
+    entry["flow"]["prescribed_velocity"].update(velocity or {})
+    if traction:
+        entry["flow"]["traction"] = traction
+    entry.update(physics)
+    tree["mesh"]["element_size"] = f"{es!r} mm"
+    return tree
+
+
+def kelvin(**temperatures):
+    return {t: f"{v!r} K" for t, v in temperatures.items()}
+
+
+def solved(tree):
+    result = simcase.run(Document.from_dict(tree), verbose=False)
+    return result, result.summary()
+
+
+def warned(summary):
+    return [d["code"] for d in summary["diagnostics"] if d["severity"] == "warning"]
+
+
+@pytest.fixture(scope="module")
+def corner():
+    """A 20 mm air box held at 303.15 K on 'left' and cooled through 'top' (h = 500 W/(m^2 K)), at 6 mm."""
+    return solved(box(20, 20, [("air", 20)], {"air": AIR}, 6.0, prescribed_temperature=kelvin(left=303.15),
+                      convection={"top": {"heat_transfer_coefficient": "500 W/(m^2 K)",
+                                          "ambient_temperature": "288.15 K"}}))
+
+
+def test_a_held_face_beside_a_convective_one_warns_twice(corner):
+    """The corner lets 3.3 times the heat through at 6 mm: the corner warning, with the 3D lower bound, and the
+    temperature below the coldest datum."""
+    _result, summary = corner
+    codes = warned(summary)
+    assert "W-CONVECTION-CORNER" in codes and "W-TEMPERATURE-OUTSIDE-DATA" in codes
+    (said,) = [d["message"] for d in summary["diagnostics"] if d["code"] == "W-CONVECTION-CORNER"]
+    assert "read it as a lower bound" in said
+    (where,) = [d["path"] for d in summary["diagnostics"] if d["code"] == "W-TEMPERATURE-OUTSIDE-DATA"]
+    assert where == "mesh.element_size"
+
+
+def test_a_run_again_keeps_one_of_each(corner):
+    result, _summary = corner
+    result.add_warnings()
+    codes = [d.code for d in result.doc.diagnostics]
+    assert codes.count("W-CONVECTION-CORNER") == 1 and codes.count("W-TEMPERATURE-OUTSIDE-DATA") == 1
+
+
+def duct(es, g=9.80665):
+    """A 40 mm duct, 10 mm wide, 4 mm of fluid between two 4 mm solids; 0.1 m/s in through 'left'."""
+    return box(40, 10, [("s", 4), ("f", 4), ("s2", 4)],
+               {"f": AIR, "s": {"thermal_conductivity": "0.2 W/(m K)", "source": "test"},
+                "s2": {"thermal_conductivity": "0.2 W/(m K)", "source": "test"}}, es, g=g, walls=("bottom", "top"),
+               velocity={"left": ["0.1 m/s", "0 m/s", "0 m/s"]}, traction={"right": ["0 Pa"] * 3},
+               prescribed_temperature=kelvin(left=293.15), inward_heat_flux={"z0": "30 W/m^2"})
+
+
+def test_an_inlet_left_short_is_warned_and_its_flow_reported():
+    """At 10 mm one cell spans the fluid layer and a third of the inlet's flow comes through."""
+    _result, summary = solved(duct(10.0))
+    assert "W-PRESCRIBED-FLOW" in warned(summary)
+    flow = summary["prescribed_flow"]["left"]
+    assert flow["requested"]["value"] == pytest.approx(-4e-6, rel=1e-12)
+    assert abs(flow["actual"]["value"] / flow["requested"]["value"] - 1) > 0.5
+
+
+def side_heated(es, g=9.80665, beta="0.003411 1/K"):
+    return box(30, 20, [("air", 20)], {"air": {**AIR, "isobaric_expansion_coefficient": beta}}, es, g=g,
+               prescribed_temperature=kelvin(left=297.15, right=289.15))
+
+
+@pytest.mark.parametrize("tree", [side_heated(10.0, g=0.0), side_heated(10.0, beta="0 1/K")], ids=["g0", "beta0"])
+def test_nothing_to_drive_the_flow_is_conduction(tree):
+    """The velocity is exactly 0 and the heat k A dT / L exactly (the temperature is linear: P2 holds it)."""
+    result, summary = solved(tree)
+    assert not np.any(np.asarray(result.engine.velocity))
+    assert summary["inward_heat_rate"]["left"]["value"] == pytest.approx(0.0257 * 0.02 * 0.02 * 8 / 0.03, rel=1e-8)
+    assert [c for c in warned(summary) if c != "W-ROUNDING-RESOLUTION"] == []
+
+
+def test_gravity_0_with_an_inlet_keeps_its_flow():
+    result, _summary = solved(duct(10.0, g=0.0))
+    assert float(np.max(np.abs(np.asarray(result.engine.velocity)))) > 0.05
+
+
+def test_a_side_heated_box_is_not_called_at_rest():
+    """Held at 298.15 K on 'left' and cooled through 'top' (h = 2000): the flow moves, and the corner makes the wall
+    heat that of conduction. No rest state exists, so no W-REST-ABOVE-ONSET."""
+    _result, summary = solved(box(20, 20, [("air", 20)], {"air": AIR}, 6.0, prescribed_temperature=kelvin(left=298.15),
+                                  convection={"top": {"heat_transfer_coefficient": "2000 W/(m^2 K)",
+                                                      "ambient_temperature": "293.15 K"}}))
+    assert "W-REST-ABOVE-ONSET" not in warned(summary)
+    assert summary["maximum_speed"]["value"] > 1e-3
+
+
+def test_a_stalled_solve_after_newton_is_refused_with_its_code(monkeypatch):
+    from galerkin import _navier_stokes3d_krylov as krylov
+    from galerkin import buoyant_flow3d as engine
+
+    def stalled(*_args, **_kwargs):
+        raise krylov.LinearStall(59, 1.449e-11, 1e-12)
+    monkeypatch.setattr(engine, "_result", stalled)
+    with pytest.raises(DocumentError) as error:
+        solved(side_heated(10.0))
+    assert error.value.code == "E-CONTINUATION-STOPPED" and error.value.path == "mesh.element_size"
+    assert "GMRES solve of the checks" in str(error.value) and "larger mesh.element_size" in str(error.value)
+
+
+def test_one_cell_across_the_gap_beside_a_heated_plate_is_warned():
+    """A copper plate between two 9 mm air gaps at 12 mm: one cell spans each gap and the plate runs 15 % hot. The
+    fluid-solid interface is one of the walls the gap lies between."""
+    _result, summary = solved(box(20, 20, [("air", 9), ("cu", 2), ("air2", 9)],
+                                  {"air": AIR, "air2": AIR, "cu": {"thermal_conductivity": "20 W/(m K)", "source": "test"}},
+                                  12.0, prescribed_temperature=kelvin(z0=293.15, z1=293.15),
+                                  heat_source_density={"cu": "5e4 W/m^3"}))
+    said = [d for d in summary["diagnostics"] if d["code"] == "W-CELLS-ACROSS"]
+    assert [d["path"] for d in said] == ["mesh.element_size"] * 2                # one per gap, each named
+    assert all("of the fluid part with regions" in d["message"] for d in said)

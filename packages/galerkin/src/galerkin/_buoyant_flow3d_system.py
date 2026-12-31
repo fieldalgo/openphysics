@@ -208,6 +208,8 @@ def fluid_parts(fluid, rho, mu, prescribed, traction, force):
             raise ValueError(f"of the fluid part with regions {', '.join(map(repr, part.region_names))}: "
                              f"{exc}") from exc
         part.quad, part.setup = quad, setup
+        part.traction = bool(pushed)
+        part.held_tags = list(held)
         part.flow = ns_common.System(setup, ns_common.density(quad, _subset(rho, mesh.region_names)))
         parts.append(part)
     return parts
@@ -344,11 +346,13 @@ class Coupled:
             return quad.lift_faces(faces), area2
 
         self.G = None
+        self.flux_values = []                                   # the inward fluxes as given, W/m^2
         if flux is not None:
             self.G = np.zeros(n_t)
             for tag, value in flux.items():
                 refuse_live_3d(value, "inward_heat_flux")
                 q_in = finite_scalar(value, f"inward_heat_flux[{tag!r}]")
+                self.flux_values.append(q_in)
                 dofs, area2 = face_data(tag, "inward_heat_flux")
                 local = -q_in * area2[:, None] * (fwts @ shape)[None, :]
                 self.G += np.bincount(dofs.ravel(), weights=local.ravel(), minlength=n_t)
@@ -787,6 +791,24 @@ class Coupled:
         if coupling is None:
             blocks[0][2] = sp.csr_matrix((len(fu), len(ft)))
         return norm, vector, sp.bmat(blocks, format="csc")
+
+    def without_flow_forcing(self, u, pressure, s):
+        """u and the pressure with every part that nothing drives set to zero, as the 2D engine's hook
+        (galerkin._buoyant_flow_common): where s g beta = 0 over the part, it has no body force and no traction, and
+        every prescribed velocity is zero, u = 0 and p = 0 solve that part's rows exactly, and a Newton step leaves
+        there only round-off (about 1e-24 m/s), which its own rows' scale, itself round-off, cannot judge."""
+        g = self.gravity(s)
+        out = None
+        for part in self.parts:
+            setup = part.setup
+            buoyant = bool(np.any(g != 0)) and bool(np.any(self.beta[part.tets] != 0))
+            if buoyant or part.traction or np.any(setup.load) or np.any(setup.u):
+                continue
+            if out is None:
+                out = u.copy(), pressure.copy()
+            out[0][self.velocity_slice(part)] = 0.0
+            out[1][self.pressure_slice(part)] = 0.0
+        return (u, pressure) if out is None else out
 
     def update(self, u, pressure, temperature, step):
         fu, ft = self.free_u, self.free_t
