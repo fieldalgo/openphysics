@@ -37,6 +37,28 @@
 //      (a refusal answers 400).
 //  W14 a run read without its maps says so and shows its ranges and numbers; Recompute solves its stored model again
 //      and, the numbers being the stored ones, shows the picture with the same legend.
+//  W15 a run with warnings says so on its first screen, nothing scrolled and nothing hidden by the panel it is in:
+//      a line under the run's title with how many warnings the run has and a button per physics with the count of
+//      its page, the count on that physics' row of the Study sequence, each warning in Messages (not "No
+//      problems"), and the count in the words of the finished run. The number of warnings is the number of the
+//      reply's own list (reply.diagnostics); the counts by physics and the words are those of each summary. The
+//      line is on the Runs and Coupling check pages too. A button opens the physics at its warnings, inside the
+//      results panel and with the focus, measured once the picture is in place; so does a button pressed in a tab
+//      that has drawn no picture yet (the session saved and opened in a new page). A run without warnings adds
+//      none of this, and after an edit the rows and Messages no longer carry the old run's warnings. A second
+//      run, with two values of a material outside their usual range: a warning that two physics carry is one
+//      warning of the run (the run's count is below the counts by physics added up), and a warning the check
+//      already lists is not listed again in Messages.
+//  W16 after a refused run Messages shows the refusal, in the words of the notice, and not "No problems: the model
+//      passes the check.": for the page's own bound (W9's model) and, above the engine's limit, for the engine's
+//      words with this page's bound, which a higher mesh.element_count_limit does not change. An edit clears it.
+//      A run that cannot start because two others are running is said in the notice only.
+//  W17 a geometry that is not a stack of layers (a cylinder) is drawn as its domain box: dashed, said to be the box
+//      and not the shape, with no boundary names; the settings of each physics say what the boundaries listed are.
+//      Above the engine's limit the check refuses it in the engine's words, with this page's bound.
+//  W18 a stopped run's warnings (one warning written into every physics of the stopped reply on its way to the
+//      page, since a run coarse enough to warn is over before it can be stopped): the line on the stopped page, the
+//      rows, one entry in Messages with the physics that carry it, and a button that stays on the stopped page.
 //  T1  the first picture of a result is on screen within 3 s of the reply's arrival (software GL), measured.
 // It writes report.json and screenshots to out-dir and exits non-zero if a check fails.
 import {createRequire} from 'node:module';
@@ -52,6 +74,8 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const EXAMPLE = join(root, 'examples', 'simcase', 'multiphysics_joule_thermoelastic_bar3d.json');
 await mkdir(out, {recursive: true});
 const report = {base, checks: {}, timing: {}};
+// what the page adds to the engine's refusal of a mesh above mesh.element_count_limit
+const NOTE = limit => ` Studio's multiphysics page runs a 3D chain of up to ${limit.toLocaleString('en-US')} tetrahedra whatever mesh.element_count_limit is: raising it helps simcase run, not a run on this page.`;
 let failed = false;
 const check = (name, ok, detail = {}) => { report.checks[name] = {ok: !!ok, ...detail}; if (!ok) failed = true; console.log(`${ok ? 'PASS' : 'FAIL'} ${name} ${JSON.stringify(detail).slice(0, 400)}`); };
 const seven = x => Number(Number(x).toPrecision(7));
@@ -65,7 +89,7 @@ async function openPage(browser, viewport) {
   page.on('pageerror', e => seen.pageErrors.push(String(e)));
   page.on('response', async r => {
     const url = r.url();
-    if (/\/api\/multiphysics\/run$/.test(url) && r.status() === 400) seen.refused++;
+    if (/\/api\/multiphysics\/run$/.test(url) && (r.status() === 400 || r.status() === 429)) seen.refused++;
     if (/\/api\/multiphysics\/jobs\/[^/]+\/result$/.test(url) && r.ok()) { try { seen.replies.push({at: Date.now(), body: await r.json()}); } catch {} }
   });
   await page.addInitScript(() => { window.__csp = []; document.addEventListener('securitypolicyviolation', e => window.__csp.push(e.violatedDirective + ' ' + e.blockedURI)); });
@@ -232,6 +256,77 @@ try {
     {said: said.slice(0, 160), same_extremes: bareExtremes === extremes, noCanvas, back, legend, recomputed: (recomputed || '').slice(0, 160), errors: [...v.seen.pageErrors, ...v.seen.console].slice(0, 3)});
   await v.context.close();
 
+  // W15: the warnings of a run, on its first screen
+  const w = await openPage(browser, {width: 1440, height: 900}), wp = w.page;
+  const byPhysics = r => Object.entries(r.physics).map(([name, p]) => [name, (p.summary.diagnostics || []).filter(d => d.severity === 'warning')]).filter(([, list]) => list.length);
+  const ofRun = r => (r.diagnostics || []).filter(d => d.severity === 'warning');
+  // inside the window and inside every panel that clips it (the results panel, the dock, Messages)
+  const SEEN = `e => { const b = e.getBoundingClientRect(); if (!(b.width > 0 && b.top >= 0 && b.bottom <= innerHeight)) return false; for (let p = e.parentElement; p; p = p.parentElement) { if (/auto|scroll|hidden/.test(getComputedStyle(p).overflowY)) { const c = p.getBoundingClientRect(); if (b.top < c.top - 1 || b.bottom > c.bottom + 1) return false; } } return true; }`;
+  const firstScreen = (page = wp) => page.evaluate(SEEN => {
+    const seen = eval(SEEN), clean = e => e ? e.textContent.replace(/\s+/g, ' ').trim() : null;
+    const line = document.querySelector('[data-mp-run-warnings]'), rowButtons = [...document.querySelectorAll('#sequence [data-mp-warning-go]')], listed = [...document.querySelectorAll('#mp-messages [data-mp-run-warning]')];
+    return {line: clean(line), count: clean(line?.querySelector('[data-mp-run-warning-count]')), lineSeen: !!line && seen(line), buttons: [...(line?.querySelectorAll('[data-mp-warning-go]') || [])].map(b => `${b.dataset.mpWarningGo}=${clean(b)}`),
+      rows: [...document.querySelectorAll('#sequence .mp-row')].map(clean), rowButtons: rowButtons.map(b => `${b.dataset.mpWarningGo}=${clean(b)}`), rowsSeen: rowButtons.every(seen),
+      messages: listed.map(m => `${m.dataset.mpRunWarning}=${clean(m.querySelector('p'))}`), firstMessageSeen: !listed.length || seen(listed[0]), checked: [...document.querySelectorAll('#mp-messages [data-mp-message] > p')].map(clean),
+      box: clean(document.querySelector('#mp-messages')), notice: clean(document.querySelector('#file-status')), scrolled: [...document.querySelectorAll('#canvas, main, body, html')].some(e => e.scrollTop > 0)};
+  }, SEEN);
+  const many = n => `${n} warning${n === 1 ? '' : 's'}`, plural = list => list.map(([name, found]) => `${name} · ${found.length}`);
+  // each warning of the run once, with the physics that carry it, as Messages words it; without those the check lists
+  const listedOf = (r, run, checked) => { const out = new Map(); for (const [name, list] of byPhysics(r)) for (const d of list) { const key = `${d.code}|${d.path}|${d.message}`; out.has(key) ? out.get(key).names.push(name) : out.set(key, {d, names: [name]}); }
+    return [...out.values()].filter(({d}) => !checked.some(t => t.includes(d.message))).map(({d, names}) => `${names.join(' ')}=${names.join(', ')}, ${run}: ${d.message}`); };
+  const opened = async (click, page = wp) => { await click(); await page.waitForFunction(() => document.querySelector('#canvas [data-mp-chain-stage] canvas') && document.querySelector('#mp-chain-canvas')?.dataset.field, null, {timeout: 20000}); await page.waitForTimeout(400); return page.evaluate(SEEN => { const seen = eval(SEEN), h = document.querySelector('#canvas [data-mp-chain-warnings]');
+    return {tab: [...document.querySelectorAll('.mp-result-tabs button')].find(t => t.getAttribute('aria-selected') === 'true')?.textContent, focused: !!h && document.activeElement === h, seen: !!h && seen(h), warnings: [...document.querySelectorAll('#canvas [data-mp-chain-warning]')].map(p => p.firstChild.textContent.trim())}; }, SEEN); };
+  await w.openFile(EXAMPLE);
+  const quietRun = await w.run(), quiet = await firstScreen();
+  await w.node('physics:dc'); await w.set('#mp-f-physics-dc-prescribed_electric_potential-left', 10); await w.node('mesh'); await w.set('#mp-f-mesh-element_size', 5);
+  await wp.waitForFunction(() => !document.querySelector('#run-multiphysics').disabled, null, {timeout: 15000});
+  const unrun = await w.text('#mp-messages'), warnedRun = await w.run(), expected = byPhysics(warnedRun.reply), total = ofRun(warnedRun.reply).length;
+  await wp.waitForTimeout(300); await wp.screenshot({path: join(out, 'wide-8-warnings-first-screen.png')});
+  const onFirst = await firstScreen();
+  const onPages = {}; for (const id of ['results:runs', 'results:check']) { await w.tab(id); await wp.waitForTimeout(200); onPages[id] = await w.text('[data-mp-run-warnings]'); }
+  // the session, saved with the Coupling check page shown: opened in a new page it draws no picture until a button is pressed
+  await wp.evaluate(() => document.querySelector('#save-session').click()); const askedW = await wp.waitForSelector('#save-name-dialog[open] input, #download-again[open]', {timeout: 5000}).catch(() => null);
+  const [downloadW] = await Promise.all([wp.waitForEvent('download'), askedW ? askedW.evaluate(e => e.closest('dialog').id).then(id => id === 'save-name-dialog' ? wp.press('#save-name-dialog input', 'Enter') : wp.click('#download-again-confirm')) : Promise.resolve()]);
+  const warnedFile = join(out, 'saved-session-warnings.json'); await downloadW.saveAs(warnedFile);
+  const last = expected.at(-1), byLine = await opened(() => wp.click(`[data-mp-run-warnings] [data-mp-warning-go="${last[0]}"]`));
+  await wp.screenshot({path: join(out, 'wide-8b-warnings-opened.png')});
+  const byRow = await opened(() => wp.click(`#sequence [data-mp-warning-go="${expected[0][0]}"]`)), byMessage = await opened(() => wp.click(`#mp-messages [data-mp-run-warning="${last[0]}"] [data-mp-warning-go]`));
+  const fresh = await openPage(browser, {width: 1440, height: 900}); await fresh.openFile(warnedFile); await fresh.page.waitForSelector('[data-mp-run-warnings]');
+  await fresh.page.waitForFunction(() => !document.querySelector('#run-multiphysics').disabled, null, {timeout: 15000});      // the check of the opened model has answered
+  const noPicture = (await fresh.page.$$('#mp-chain-canvas')).length === 0, freshLine = await fresh.text('[data-mp-run-warnings]');
+  const byFresh = await opened(() => fresh.page.click(`[data-mp-run-warnings] [data-mp-warning-go="${last[0]}"]`), fresh.page);
+  const freshErrors = [...fresh.seen.pageErrors, ...fresh.seen.console]; await fresh.context.close();
+  await w.node('mesh'); await w.set('#mp-f-mesh-element_size', 2.5); const edited = await firstScreen();
+  await wp.click('nav [data-page=Results]'); await wp.waitForSelector('[data-mp-run-line]'); const lineAfterEdit = await w.text('[data-mp-run-warnings]');
+  const lineOf = (run, n, list) => `${run} has ${many(n)} · by physics: ${plural(list).join(' ')} A button opens that physics at its warnings.`;
+  check('W15 a run with warnings says so on its first screen', byPhysics(quietRun.reply).length === 0 && ofRun(quietRun.reply).length === 0 && quiet.line === null && quiet.rowButtons.length === 0 && quiet.messages.length === 0 && quiet.box === 'No problems: the model passes the check.' && !/warning/.test(quiet.notice)
+    && unrun === 'No problems: the model passes the check.' && expected.length >= 2 && total >= 2 && !onFirst.scrolled
+    && onFirst.line === lineOf('Run 2', total, expected) && onFirst.count === many(total) && onFirst.lineSeen && onFirst.buttons.join() === expected.map(([name, list]) => `${name}=${name} · ${list.length}`).join()
+    && onFirst.rowButtons.join() === expected.map(([name, list]) => `${name}=${many(list.length)}`).join() && onFirst.rowsSeen && onFirst.rows.filter(r => /warning/.test(r)).length === expected.length
+    && onFirst.messages.join('|') === listedOf(warnedRun.reply, 'Run 2', []).join('|') && onFirst.messages.length === total && onFirst.firstMessageSeen && !/No problems/.test(onFirst.box)
+    && onFirst.notice.endsWith(` It has ${many(total)} (by physics: ${plural(expected).join(', ')}).`)
+    && onPages['results:runs'] === onFirst.line && onPages['results:check'] === onFirst.line
+    && byLine.tab === last[0] && byLine.focused && byLine.seen && byLine.warnings.join('|') === last[1].map(d => d.message).join('|')
+    && byRow.tab === expected[0][0] && byRow.focused && byRow.seen && byRow.warnings.join('|') === expected[0][1].map(d => d.message).join('|') && byMessage.tab === last[0] && byMessage.focused && byMessage.seen
+    && noPicture && freshLine === onFirst.line && byFresh.tab === last[0] && byFresh.focused && byFresh.seen && freshErrors.length === 0
+    && edited.messages.length === 0 && edited.rowButtons.length === 0 && edited.rows.every(r => /Out of date/.test(r)) && lineAfterEdit === onFirst.line,
+    {quiet: {line: quiet.line, box: quiet.box}, expected: plural(expected), total, line: onFirst.line, lineSeen: onFirst.lineSeen, scrolled: onFirst.scrolled, rows: onFirst.rows, rowsSeen: onFirst.rowsSeen, messages: onFirst.messages.map(m => m.slice(0, 60)), firstMessageSeen: onFirst.firstMessageSeen,
+      notice: onFirst.notice, onPages, byLine: {...byLine, warnings: byLine.warnings.length}, byRow: {...byRow, warnings: byRow.warnings.length}, byMessage: {...byMessage, warnings: byMessage.warnings.length}, fresh: {noPicture, ...byFresh, warnings: byFresh.warnings.length, errors: freshErrors.slice(0, 3)}, edited: {messages: edited.messages.length, rows: edited.rows}, lineAfterEdit});
+  // a second run: two values of the material outside their usual range. The check lists both; the engine writes the
+  // conductivity's into the summary of each physics that reads it
+  await w.node('mesh'); await w.set('#mp-f-mesh-element_size', 5); await w.node('material:alloy'); await w.set('#mp-f-materials-alloy-thermal_conductivity', 1e9); await w.set('#mp-f-materials-alloy-youngs_modulus', 2e-7);
+  await wp.waitForFunction(() => !document.querySelector('#run-multiphysics').disabled && document.querySelectorAll('#mp-messages [data-mp-message]').length >= 2, null, {timeout: 15000});
+  const sharedRun = await w.run(); await wp.waitForTimeout(300);
+  const shared = await firstScreen(), parts = byPhysics(sharedRun.reply), distinct = ofRun(sharedRun.reply).length, added = parts.reduce((n, [, list]) => n + list.length, 0), listed = listedOf(sharedRun.reply, 'Run 3', shared.checked);
+  const carried = new Map(); for (const [name, list] of parts) for (const d of list) carried.set(`${d.code}|${d.path}`, [...(carried.get(`${d.code}|${d.path}`) || []), name]);
+  check('W15 a warning that two physics carry is one warning of the run, and one the check lists is not listed again', shared.checked.length === 2 && shared.checked.every(t => /outside the usual range/.test(t))
+    && [...carried.values()].some(names => names.length >= 2) && parts.some(([, list]) => list.length >= 2) && added > distinct && distinct >= 3
+    && shared.line === lineOf('Run 3', distinct, parts) && shared.count === many(distinct) && shared.rowButtons.join() === parts.map(([name, list]) => `${name}=${many(list.length)}`).join()
+    && shared.messages.join('|') === listed.join('|') && listed.length === distinct - 2 && listed.length >= 1 && shared.messages.every(m => !/outside the usual range/.test(m))
+    && shared.notice.endsWith(` It has ${many(distinct)} (by physics: ${plural(parts).join(', ')}).`) && w.seen.pageErrors.length === 0 && w.seen.console.length === 0,
+    {checked: shared.checked.map(t => t.slice(0, 50)), parts: plural(parts), distinct, added, line: shared.line, rows: shared.rowButtons, messages: shared.messages.map(m => m.slice(0, 70)), notice: shared.notice.slice(-70), errors: [...w.seen.pageErrors, ...w.seen.console].slice(0, 3)});
+  await w.context.close();
+
   // W8: stop during a run of a finer mesh
   await s.node('mesh'); await s.set('#mp-f-mesh-element_size', 0.3);
   const runsBefore = (await page.$$eval('#tree [data-mp-node="results:runs"]', a => a.map(b => b.textContent))).join();
@@ -249,17 +344,88 @@ try {
 
   // W9: a model above the size the page runs
   const limit = await page.evaluate(async () => (await (await fetch('/api/multiphysics/capabilities')).json()).limits.chain3d_tetrahedra);
-  await s.node('geometry'); await s.set('#mp-f-geometry-components-bar-features-0-layers-0-thickness', 5); await s.node('mesh'); await s.set('#mp-f-mesh-element_size', 0.28);
+  await s.node('geometry'); await s.set('#mp-f-geometry-components-bar-features-0-layers-0-thickness', 5); await s.node('mesh'); await s.set('#mp-f-mesh-element_size', 0.28);      // above this page's bound, under the engine's limit
   await page.waitForFunction(() => !document.querySelector('#run-multiphysics').disabled, null, {timeout: 15000});
+  const passes = await s.text('#mp-messages');
   const refusedBefore = s.seen.refused; await page.click('#run-multiphysics'); await page.waitForFunction(() => /^Run refused: /.test(document.querySelector('#file-status')?.textContent || ''), null, {timeout: 60000});
-  const refusal = await s.text('#file-status');
+  const refusal = await s.text('#file-status'), refusedBox = await s.text('#mp-messages'), refusedMessage = await s.text('#mp-messages [data-mp-run-refused]');
+  await page.screenshot({path: join(out, 'wide-9-refused.png')});
   // what the stop kept is still there after the refused run, and is marked: the model is no longer the one it solved
   await page.click('nav [data-page=Results]'); await page.click('#canvas [data-mp-node="results:stopped"]'); await page.waitForSelector('[data-mp-stopped]');
   const keptLine = await s.text('[data-mp-run-line]'), keptRows = await s.text('#sequence');
-  check('W9 a model above the page\'s size is refused in words before it is solved', s.seen.refused === refusedBefore + 1 && refusal.includes('tetrahedra') && (refusal.includes(limit.toLocaleString('en-US')) || refusal.includes('600,000')) && /Use a larger mesh\.element_size/.test(refusal) && !(await page.$('#mp-stop'))
+  check('W9 a model above the page\'s size is refused in words before it is solved', s.seen.refused === refusedBefore + 1 && refusal === `Run refused: This model has 442,368 tetrahedra. Studio's multiphysics page runs a 3D chain of up to ${limit.toLocaleString('en-US')}. Use a larger mesh.element_size, or run it with simcase run.` && !(await page.$('#mp-stop'))
     && keptLine === 'Stopped run · the model changed since this run; this result is unchanged.' && /Out of date/.test(keptRows), {refusal, limit, keptLine, keptRows: keptRows.slice(0, 160)});
 
-  const csp = await page.evaluate(() => window.__csp), other = s.seen.console.filter(t => !/status of 400/.test(t));
+  // W16: Messages after the refused run, and after the edit that follows it
+  // above the engine's own limit: the engine's words, and this page's bound with them
+  await s.node('mesh'); await s.set('#mp-f-mesh-element_size', 0.26); await page.waitForFunction(() => !document.querySelector('#run-multiphysics').disabled, null, {timeout: 15000});
+  const passes2 = await s.text('#mp-messages');
+  await page.click('#run-multiphysics'); await page.waitForFunction(() => /^Run refused: component bar/.test(document.querySelector('#file-status')?.textContent || ''), null, {timeout: 60000});
+  const refusal2 = await s.text('#file-status'), refusedBox2 = await s.text('#mp-messages');
+  await page.screenshot({path: join(out, 'wide-9b-refused-engine-limit.png')});
+  await s.set('#mp-f-mesh-element_size', 0.5); const afterEdit = await s.text('#mp-messages');
+  // a run that cannot start because two others are running (the server's 429, answered here in its place) is no
+  // problem of the model: the notice says it, Messages does not keep it
+  const BUSY = 'Studio is already running 2 multiphysics models; wait for one to finish.';
+  await page.waitForFunction(() => !document.querySelector('#run-multiphysics').disabled, null, {timeout: 15000});
+  await page.route('**/api/multiphysics/run', route => route.fulfill({status: 429, contentType: 'application/json', body: JSON.stringify({detail: BUSY})}), {times: 1});
+  await page.click('#run-multiphysics'); await page.waitForFunction(() => /^Run refused: Studio is already running/.test(document.querySelector('#file-status')?.textContent || ''), null, {timeout: 15000});
+  const busyNotice = await s.text('#file-status'), busyBox = await s.text('#mp-messages');
+  check('W16 after a refused run Messages shows the refusal, not that the model has no problems', passes === 'No problems: the model passes the check.' && refusedMessage === refusal && refusedBox === refusal && !/No problems|passes the check/.test(refusedBox)
+    && passes2 === 'No problems: the model passes the check.' && refusedBox2 === refusal2 && !/No problems|passes the check/.test(refusedBox2)
+    && refusal2 === `Run refused: component bar: 983,040 tetrahedra on the extrude route (3 x footprint triangles x sub-layers); the limit is 600,000. Use a larger mesh.element_size or raise mesh.element_count_limit.${NOTE(limit)}`
+    && afterEdit === 'No problems: the model passes the check.' && busyNotice === 'Run refused: ' + BUSY && busyBox === 'No problems: the model passes the check.' && !(await page.$('#mp-messages [data-mp-run-refused]')), {passes, refusedBox, passes2, refusedBox2, afterEdit, busyNotice, busyBox});
+
+  // W18: the warnings of a stopped run. One warning is written into every physics of the stopped reply on its way
+  // to the page: a run coarse enough to warn is over before it can be stopped
+  let plantedIn = null; const PLANTED = 'a warning written into the stopped reply by the walk';
+  const resultRoute = /\/api\/multiphysics\/jobs\/[^/]+\/result$/;
+  await page.route(resultRoute, async route => { const response = await route.fetch(); let body = null; try { body = await response.json(); } catch {}
+    if (body?.stopped) { plantedIn = Object.keys(body.physics); for (const name of plantedIn) (body.physics[name].summary.diagnostics ||= []).push({code: 'W-PLANTED', severity: 'warning', path: 'physics.' + plantedIn[0], message: PLANTED}); return route.fulfill({response, json: body}); }
+    return route.fulfill({response}); });
+  await s.node('mesh'); await s.set('#mp-f-mesh-element_size', 0.3); await page.waitForFunction(() => !document.querySelector('#run-multiphysics').disabled, null, {timeout: 15000});
+  await page.click('#run-multiphysics'); await page.waitForSelector('#mp-stop', {timeout: 15000});
+  await page.waitForFunction(() => /dc · Done/.test(document.querySelector('#sequence')?.textContent || ''), null, {timeout: 180000});
+  await page.click('#mp-stop'); await page.waitForSelector('[data-mp-stopped]', {timeout: 180000}); await s.drawn(); await page.unroute(resultRoute);
+  const stoppedTab = () => page.$$eval('.mp-result-tabs button', a => a.find(b => b.getAttribute('aria-selected') === 'true')?.textContent);
+  const stoppedScreen = await page.evaluate(() => { const clean = e => e ? e.textContent.replace(/\s+/g, ' ').trim() : null, line = document.querySelector('[data-mp-run-warnings]');
+    return {line: clean(line), lineButtons: [...(line?.querySelectorAll('[data-mp-warning-go]') || [])].map(b => `${b.dataset.mpWarningGo}${b.hasAttribute('data-stopped') ? '!' : ''}`), rowButtons: [...document.querySelectorAll('#sequence [data-mp-warning-go]')].map(b => `${b.dataset.mpWarningGo}${b.hasAttribute('data-stopped') ? '!' : ''}=${clean(b)}`),
+      messages: [...document.querySelectorAll('#mp-messages [data-mp-run-warning]')].map(m => `${m.dataset.mpRunWarning}=${clean(m.querySelector('p'))}|${m.querySelector('[data-mp-warning-go]').hasAttribute('data-stopped')}`), box: clean(document.querySelector('#mp-messages'))}; });
+  const goStopped = async click => { await click(); await page.waitForFunction(() => document.querySelector('#canvas [data-mp-chain-stage] canvas'), null, {timeout: 20000}); await page.waitForTimeout(400);
+    return page.evaluate(() => { const h = document.querySelector('#canvas [data-mp-chain-warnings]'); return {solved: document.querySelector('[data-mp-chain-solved]')?.value, focused: !!h && document.activeElement === h, warnings: [...document.querySelectorAll('#canvas [data-mp-chain-warning]')].map(q => q.firstChild.textContent.trim())}; }); };
+  const inStopped = plantedIn || [], firstStopped = await goStopped(() => page.click(`#sequence [data-mp-warning-go="${inStopped[0]}"]`)), tabAfterRow = await stoppedTab();
+  const lastStopped = await goStopped(() => page.click(`[data-mp-run-warnings] [data-mp-warning-go="${inStopped.at(-1)}"]`)), tabAfterLine = await stoppedTab();
+  check('W18 a stopped run\'s warnings are on its page, its rows and in Messages, and their buttons stay on the stopped page', inStopped.length >= 1 && inStopped.length < 3
+    && stoppedScreen.line === `The stopped run has 1 warning · by physics: ${inStopped.map(n => `${n} · 1`).join(' ')} A button opens that physics at its warnings.` && stoppedScreen.lineButtons.join() === inStopped.map(n => n + '!').join()
+    && stoppedScreen.rowButtons.join() === inStopped.map(n => `${n}!=1 warning`).join() && stoppedScreen.messages.join() === `${inStopped.join(' ')}=${inStopped.join(', ')}, the stopped run: ${PLANTED}|true` && !/No problems/.test(stoppedScreen.box)
+    && firstStopped.solved === inStopped[0] && firstStopped.focused && firstStopped.warnings.join() === PLANTED && tabAfterRow === 'Stopped run · not complete'
+    && lastStopped.solved === inStopped.at(-1) && lastStopped.focused && lastStopped.warnings.join() === PLANTED && tabAfterLine === 'Stopped run · not complete', {inStopped, ...stoppedScreen, firstStopped, tabAfterRow, lastStopped, tabAfterLine});
+
+  // W17: a geometry that is not a stack of layers, on the page
+  const cylinder = JSON.parse(await readFile(EXAMPLE, 'utf8')), block = cylinder.geometry.components.bar;
+  block.features = [{name: 'cyl', type: 'cylinder', cx: 10, cy: 5, r: 2.5, zmin: 0, zmax: 5, axis: 'z', material: 'alloy'}]; block.background = {material: null};
+  cylinder.physics.dc.prescribed_electric_potential = {z0: '0.1 V', z1: '0 V'}; cylinder.physics.heat.prescribed_temperature = {z0: '300 K', z1: '300 K'}; cylinder.physics.structure.supports = {z0: 'roller', z1: 'roller'};
+  const cylinderFile = join(out, 'cylinder-chain.json'); await writeFile(cylinderFile, JSON.stringify(cylinder, null, 1));
+  const g = await openPage(browser, {width: 1440, height: 900}), gp = g.page; await g.openFile(cylinderFile);
+  const picture = await gp.$eval('[data-geometry-3d]', e => ({boxOnly: e.hasAttribute('data-geometry-box-only'), label: e.getAttribute('aria-label'), names: e.querySelectorAll('[data-boundary]').length, picks: e.querySelectorAll('[data-mp-pick]').length,
+    dashed: [...e.querySelectorAll('polygon')].every(q => q.getAttribute('stroke-dasharray') === '5 4'), polygons: e.querySelectorAll('polygon').length, note: e.querySelector('[data-geometry-box-note]')?.textContent, title: e.querySelector('text')?.textContent}));
+  await gp.screenshot({path: join(out, 'wide-10-domain-box.png')});
+  const notes = {}; for (const name of ['dc', 'heat', 'structure']) { await g.node('physics:' + name); await gp.waitForTimeout(250);
+    notes[name] = await gp.evaluate(() => { const all = [...document.querySelectorAll('#inspector [data-mp-chain-box-note]')], n = all[0]; return {count: all.length, text: n?.textContent, under: n?.previousElementSibling?.textContent, before: n?.nextElementSibling?.matches('[data-mp-chain-boundary]'), sides: [...document.querySelectorAll('#inspector [data-mp-chain-boundary]')].map(f => f.dataset.mpChainBoundary).join()}; }); }
+  const passesCheck = await g.text('#mp-messages'), canRun = await gp.$eval('#run-multiphysics', b => !b.disabled);
+  // the same shape with a mesh above the engine's limit: the check refuses it, and the page's bound is said with it
+  await g.node('mesh'); await g.set('#mp-f-mesh-element_size', 0.05); await gp.waitForFunction(() => document.querySelector('#mp-messages [data-mp-message]'), null, {timeout: 20000});
+  const tooFine = await g.text('#mp-messages [data-mp-message] > p'), blocked = await gp.$eval('#run-multiphysics', b => b.disabled);
+  const BOX = 'This geometry is not a stack of layers. The boundaries listed are the six sides of its domain box and the names written in the file; the shape may not have every side of the box. The check refuses a boundary the mesh does not have.';
+  check('W17 a geometry that is not a stack of layers is drawn as its domain box and said to be one', picture.boxOnly && picture.names === 0 && picture.picks === 0 && picture.dashed && picture.polygons === 3
+    && picture.note === 'The domain box, not the shape: the feature of the file is kept as written and not drawn here.' && picture.title.startsWith('Domain box 20 × 10 × 5 mm') && /the domain box of a 3D body; its shape is not drawn$/.test(picture.label)
+    && Object.entries(notes).every(([name, n]) => n.count === 1 && n.text === BOX && n.under === (name === 'structure' ? 'Supports' : 'Boundaries') && n.before && n.sides === 'x0,x1,y0,y1,z0,z1')
+    && passesCheck === 'No problems: the model passes the check.' && canRun
+    && /^component 'bar': about \d+ tetrahedra from the element sizes .*the limit is 600000 \(mesh\.element_count_limit\)/.test(tooFine) && tooFine.endsWith(NOTE(limit).trim()) && blocked
+    && g.seen.pageErrors.length === 0 && g.seen.console.length === 0, {picture, notes: Object.fromEntries(Object.entries(notes).map(([k, n]) => [k, {...n, text: (n.text || '').slice(0, 40)}])), passesCheck, canRun, tooFine: tooFine.slice(0, 80) + ' … ' + tooFine.slice(-90), blocked, errors: [...g.seen.pageErrors, ...g.seen.console].slice(0, 3)});
+  await g.context.close();
+
+  const csp = await page.evaluate(() => window.__csp), other = s.seen.console.filter(t => !/status of 4(00|29)/.test(t));
   check('W13 no page error, no CSP violation, no console error but the refused runs\' own', s.seen.pageErrors.length === 0 && csp.length === 0 && other.length === 0 && s.seen.console.length === s.seen.refused, {pageErrors: s.seen.pageErrors.slice(0, 3), csp, console: s.seen.console.slice(0, 4), refused: s.seen.refused});
   await s.context.close();
 

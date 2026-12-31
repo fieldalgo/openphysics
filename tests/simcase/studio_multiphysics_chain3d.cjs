@@ -331,3 +331,148 @@ test('the page keeps its 2D words and loads the 3D drawing only when a chain res
  assert.ok(view.includes("else html+='<p>Studio has no settings for this physics; its entry is kept as written in the file.</p>';"));      // a type the page has no settings for is still said so
  assert.ok(view.includes("starting=true;if(!alone){stopAsked=false;dropSwap=null;}refreshRun();"));
 });
+
+// ---- the finishing fixes: warnings on the first screen, the domain box, a refused run --------------------------
+const warn=(code,path,message)=>({code,severity:'warning',path,message});
+test('the warnings of a run are counted by physics, in solve order, from the reply\'s diagnostics',async()=>{
+ const c=await chain,r=reply();
+ assert.deepEqual(c.runWarnings(r),[{physics:'heat',count:1}]);assert.equal(c.runWarningWords(r),'1 warning (by physics: heat · 1)');
+ r.physics.structure.summary.diagnostics=[warn('W-SMALL-STRAIN','physics.structure','the body turns'),warn('W-MAGNITUDE','materials.alloy.youngs_modulus','small'),{code:'I-NOTE',severity:'info',path:'physics.structure',message:'a note'}];
+ assert.deepEqual(c.runWarnings(r),[{physics:'heat',count:1},{physics:'structure',count:2}]);
+ assert.equal(c.runWarningWords(r,n=>n.toUpperCase()),'3 warnings (by physics: HEAT · 1, STRUCTURE · 2)');
+ const html=c.runWarningsHtml(r,{title:'Run <2>'});
+ assert.ok(html.startsWith('<p class="validation-warning" data-mp-run-warnings>Run &lt;2&gt; has <span data-mp-run-warning-count>3 warnings</span> · by physics: '));
+ assert.ok(html.includes('<button type="button" data-mp-warning-go="heat">heat · 1</button> <button type="button" data-mp-warning-go="structure">structure · 2</button>'));
+ // the count on a button is of the warnings the page of that physics lists, under the heading the button leads to
+ const page=c.physicsResultHtml(r,'structure');assert.equal((page.match(/data-mp-chain-warning=/g)||[]).length,2);assert.ok(page.includes('<h3 data-mp-chain-warnings tabindex="-1">Warnings of this run</h3>'));
+ // the order is the order solved, whatever the order of the reply's keys; a physics the solve order does not name
+ // comes after those it names, and one that was not solved is not counted
+ const mixed={solve_order:[['dc'],['heat'],['structure']],physics:{structure:r.physics.structure,extra:{summary:{diagnostics:[warn('W-X','physics.extra','x')]}},heat:r.physics.heat,dc:r.physics.dc}};
+ assert.deepEqual(c.runWarnings(mixed),[{physics:'heat',count:1},{physics:'structure',count:2},{physics:'extra',count:1}]);
+ assert.deepEqual(c.runWarnings({physics:{heat:r.physics.heat}}),[{physics:'heat',count:1}]);
+ assert.deepEqual(c.runWarnings({solve_order:[['dc'],['heat'],['structure']],physics:{heat:r.physics.heat}}),[{physics:'heat',count:1}]);
+ // a physics name that ends in a number is not read with its count ("Heat 1 · 2", not "Heat 1 2")
+ assert.equal(c.runWarningWords({physics:{heat1:{summary:{diagnostics:[warn('W-A','a','a'),warn('W-B','b','b')]}}}},()=>'Heat 1'),'2 warnings (by physics: Heat 1 · 2)');
+ // a run with no warning adds nothing, and so does a reply without diagnostics
+ const quiet=reply();quiet.physics.heat.summary.diagnostics=[];assert.deepEqual(c.runWarnings(quiet),[]);assert.equal(c.runWarningWords(quiet),'');assert.equal(c.runWarningsHtml(quiet),'');assert.deepEqual(c.runWarningList(quiet),[]);
+ assert.equal(c.physicsResultHtml(quiet,'heat').includes('data-mp-chain-warnings'),false);
+ assert.deepEqual(c.runWarnings(null),[]);assert.deepEqual(c.runWarnings({physics:{a:{summary:{diagnostics:'no'}}}}),[]);
+ assert.equal(c.warningCount(1),'1 warning');assert.equal(c.warningCount(4),'4 warnings');
+});
+test('a warning that several physics carry is one warning of the run, named with the physics that carry it',async()=>{
+ const c=await chain,r=reply(),range=warn('W-MAGNITUDE','materials.alloy.thermal_conductivity','outside the usual range');
+ // the engine writes a warning of the document into the summary of every physics that reads the value
+ r.physics.heat.summary.diagnostics=[range,warn('W-SOURCE-RESOLUTION','physics.heat.heat_source_density','too coarse')];r.physics.structure.summary.diagnostics=[{...range},warn('W-MAGNITUDE','materials.alloy.youngs_modulus','outside the usual range')];
+ assert.deepEqual(c.runWarnings(r),[{physics:'heat',count:2},{physics:'structure',count:2}]);
+ assert.deepEqual(c.runWarningList(r),[{code:'W-MAGNITUDE',path:'materials.alloy.thermal_conductivity',text:'outside the usual range',physics:['heat','structure']},
+  {code:'W-SOURCE-RESOLUTION',path:'physics.heat.heat_source_density',text:'too coarse',physics:['heat']},{code:'W-MAGNITUDE',path:'materials.alloy.youngs_modulus',text:'outside the usual range',physics:['structure']}]);
+ // three warnings, not the four of the two pages added up; each button keeps the count of its own page
+ assert.equal(c.runWarningWords(r),'3 warnings (by physics: heat · 2, structure · 2)');
+ const html=c.runWarningsHtml(r,{title:'Run 1'});assert.ok(html.includes('Run 1 has <span data-mp-run-warning-count>3 warnings</span> · by physics: '));assert.ok(html.includes('>heat · 2</button>')&&html.includes('>structure · 2</button>'));
+ // Messages: each warning once, with the physics that carry it; Show opens the first of them
+ const entries=c.runWarningMessagesHtml(r,{title:'Run <1>',label:n=>n==='heat'?'Heat 1':n});
+ assert.equal((entries.match(/class="mp-message warning"/g)||[]).length,3);
+ assert.ok(entries.startsWith('<div class="mp-message warning" data-mp-run-warning="heat structure"><p>Heat 1, structure, Run &lt;1&gt;: outside the usual range</p><div class="mp-message-actions"><button type="button" data-mp-warning-go="heat">Show</button></div></div>'));
+ assert.ok(entries.includes('data-mp-run-warning="structure"><p>structure, Run &lt;1&gt;: outside the usual range</p>')&&entries.includes('<button type="button" data-mp-warning-go="structure">Show</button>'));
+ // what the caller leaves out is left out (the check lists the conductivity's; an entry before listed the rest)
+ const listed=c.runWarningMessagesHtml(r,{skip:w=>w.path==='materials.alloy.thermal_conductivity'});
+ assert.equal((listed.match(/class="mp-message warning"/g)||[]).length,2);assert.equal(listed.includes('data-mp-run-warning="heat structure"'),false);
+ assert.equal(c.runWarningMessagesHtml(r,{skip:()=>true}),'');
+ // a stopped run's entries keep their buttons on the stopped page
+ const stopped=c.runWarningMessagesHtml({physics:{heat:r.physics.heat}},{title:'the stopped run',stopped:true});
+ assert.equal((stopped.match(/<button type="button" data-stopped data-mp-warning-go="heat">Show<\/button>/g)||[]).length,2);assert.ok(stopped.includes('<p>heat, the stopped run: too coarse</p>'));
+ assert.equal(c.runWarningMessagesHtml(reply()).includes('data-stopped'),false);
+ // the same code at the same place with other words is another warning
+ r.physics.structure.summary.diagnostics[0]={...range,message:'other words'};assert.equal(c.runWarningList(r).length,4);
+});
+test('a geometry that is not a stack of layers is drawn as its domain box, said to be one, with no boundary names',async()=>{
+ const c=await chain,cyl=bar();
+ cyl.geometry.components.bar.features=[{name:'cyl',type:'cylinder',cx:10,cy:5,r:2.5,zmin:0,zmax:5,axis:'z',material:'alloy'}];cyl.geometry.components.bar.background={material:null};
+ cyl.physics.dc.prescribed_electric_potential={z0:'0.1 V',z1:'0 V'};cyl.physics.heat={type:'thermal.steady3d',prescribed_temperature:{z0:'300 K'}};cyl.physics.structure.supports={z0:'fixed'};
+ assert.equal(c.drawsDomainBox(cyl),true);assert.equal(c.drawsDomainBox(bar()),false);
+ const svg=c.geometrySvg3d(cyl,{picked:'alloy',shared:'dc'});
+ assert.match(svg,/^<svg data-geometry-view="multiphysics" data-geometry-3d data-geometry-box-only /);
+ assert.equal(/aria-label="([^"]*)"/.exec(svg)[1],'Geometry 1: Bar, the domain box of a 3D body; its shape is not drawn');
+ assert.ok(svg.includes('>Domain box 20 × 10 × 5 mm (x × y × z) · shared by dc</text>'));
+ assert.ok(svg.includes('<text data-geometry-box-note x="300" y="32" text-anchor="middle" font-size="11" fill="#8a6414">The domain box, not the shape: the feature of the file is kept as written and not drawn here.</text>'));
+ assert.equal(svg.includes('data-boundary='),false);assert.equal(svg.includes('data-mp-pick='),false);      // no side of the box is named, and the box is no material to pick
+ assert.equal((svg.match(/stroke-dasharray="5 4"/g)||[]).length,3);assert.equal(svg.includes('fill="#c9d8e6"'),false);
+ // the same shape in a background of a material: the box is still no body of that material, to pick or to colour
+ const filled=JSON.parse(JSON.stringify(cyl));filled.geometry.components.bar.background={material:'alloy'};const inBox=c.geometrySvg3d(filled,{picked:'alloy'});
+ assert.equal(c.drawsDomainBox(filled),true);assert.equal(inBox.includes('data-mp-pick='),false);assert.equal(inBox.includes('fill="#c9d8e6"'),false);assert.equal(inBox.includes('stroke="#285db1"'),false);assert.equal(inBox.includes('data-boundary='),false);
+ cyl.geometry.components.bar.features.push({name:'pad',type:'box',xmin:0,xmax:2,ymin:0,ymax:2,zmin:0,zmax:1,material:'alloy'});
+ assert.ok(c.geometrySvg3d(cyl).includes('The domain box, not the shape: the 2 features of the file are kept as written and not drawn here.'));
+ // the settings say what the boundaries listed are, once above them; the choices stay those of a box and of the file
+ for(const name of ['dc','heat','structure']){const rows=c.physicsRows(cyl,name),at=rows.findIndex(r=>r.domainBox);
+  assert.deepEqual(rows[at],{note:c.DOMAIN_BOX_BOUNDARIES,domainBox:true},name);assert.ok(rows[at-1].heading==='Boundaries'||rows[at-1].heading==='Supports',name);assert.equal(rows.filter(r=>r.domainBox).length,1,name);
+  assert.deepEqual(rows.filter(r=>r.side).map(r=>r.side),['x0','x1','y0','y1','z0','z1'],name);}
+ assert.match(c.DOMAIN_BOX_BOUNDARIES,/the shape may not have every side of the box\. The check refuses a boundary the mesh does not have\.$/);
+ // a stack of layers, and a domain with a background material and no feature (the body is the box), keep their
+ // picture and their words
+ for(const name of ['dc','heat','structure'])assert.equal(c.physicsRows(bar(),name).some(r=>r.domainBox),false,name);
+ const plain=bar();plain.geometry.components.bar.features=[];plain.geometry.components.bar.background={material:'alloy'};
+ assert.equal(c.drawsDomainBox(plain),false);const whole=c.geometrySvg3d(plain);
+ assert.equal(whole.includes('data-geometry-box-only'),false);assert.equal(whole.includes('data-geometry-box-note'),false);
+ for(const name of ['x0','x1','y0','y1','z0','z1'])assert.ok(whole.includes(`data-boundary="${name}"`),name);
+ assert.ok(whole.includes('data-mp-pick="alloy"'));assert.equal(/aria-label="([^"]*)"/.exec(whole)[1],'Geometry 1: Bar, a 3D body');
+ // no feature and no background material: the box holds no body, and is not drawn as one with named sides
+ for(const background of [{material:null},undefined]){const empty=bar();empty.geometry.components.bar.features=[];if(background)empty.geometry.components.bar.background=background;else delete empty.geometry.components.bar.background;
+  assert.equal(c.drawsDomainBox(empty),true);assert.equal(c.hasNoBody(empty),true);const none=c.geometrySvg3d(empty);
+  assert.ok(none.includes('data-geometry-box-only')&&none.includes('>The domain box only: the file gives it no feature and no background material, so there is no body in it.</text>'));
+  assert.equal(/aria-label="([^"]*)"/.exec(none)[1],'Geometry 1: Bar, an empty domain box; the file gives it no body');assert.equal(none.includes('data-boundary='),false);
+  for(const name of ['dc','heat','structure'])assert.deepEqual(c.physicsRows(empty,name).filter(r=>r.domainBox),[{note:c.EMPTY_BOX_BOUNDARIES,domainBox:true}],name);}
+ assert.equal(c.hasNoBody(cyl),false);assert.equal(c.hasNoBody(plain),false);assert.equal(c.hasNoBody(bar()),false);
+ assert.match(c.EMPTY_BOX_BOUNDARIES,/^This geometry has no feature and no background material, so its domain box holds no body\./);assert.equal(/shape/.test(c.EMPTY_BOX_BOUNDARIES),false);
+});
+test('the page says a run\'s warnings on its first screen and does not call a refused model free of problems',()=>{
+ const view=read('workspace-multiphysics-view.mjs'),css=read('workspace.css'),app=read('workspace-app.mjs');
+ // the line under the run's title is added to every page of a chain run, before the page of the Runs list returns
+ const line=view.indexOf("if(chain){host.querySelector('[data-mp-run-line]').insertAdjacentHTML('afterend',runWarningsHtml(r,{label:physicsLabel,title:runTitle(lastRun)}));bindWarningLinks(host);}"),runs=view.indexOf("if(id==='runs'){runList(host);return maps;}");
+ assert.ok(line>0&&runs>line);
+ // a button opens the physics at its warnings, with the focus; the heading is put in view again when the first
+ // picture of the tab, drawn after its module has loaded, is in place
+ assert.ok(view.includes(" function toWarnings(){const at=document.querySelector('#canvas [data-mp-chain-warnings]');if(at){at.scrollIntoView({block:'start'});at.focus({preventScroll:true});}}"));
+ // the request is the page asked for, not an element: a page drawn again meanwhile (the check's answer) keeps it,
+ // going elsewhere ends it, and it does not take the focus from where the user has put it since
+ assert.ok(view.includes("  choose(stopped?STOPPED_PAGE.id:'results:'+name);toWarnings();\n  const stage=document.querySelector('#canvas [data-mp-chain-stage]');warningsAsked={page:resultPage,scroll:!!stage&&!stage.querySelector('canvas,[data-mp-chain-error]')};"));
+ // scrolled to again only while the picture is still to come, once more when it is in place; after that a page
+ // drawn again (the check's answer) gets the focus back on the heading without scrolling
+ assert.ok(view.includes("  if(warningsAsked?.page===resultPage&&warningsAsked.scroll&&stage.isConnected){warningsAsked.scroll=false;againToWarnings();}"));
+ assert.ok(view.includes("  if(warningsAsked?.page===resultPage)againToWarnings(warningsAsked.scroll);\n  return maps;"));
+ assert.ok(view.includes("  const now=document.activeElement;if(now&&now!==document.body&&!now.matches('[data-mp-chain-warnings]'))return;\n  if(scroll)toWarnings();else document.querySelector('#canvas [data-mp-chain-warnings]')?.focus({preventScroll:true});"));
+ // ended by going elsewhere, by an edit, by a run asked for or ended, and by another model
+ assert.ok(view.includes(" function choose(id){warningsAsked=null;selection=id;"));assert.ok(view.includes("  lastRun=completed;runFailure=null;warningsAsked=null;"));
+ assert.ok(view.includes("if(select)selection=select;lastRemoval=null;\n  runRefusal=null;warningsAsked=null;\n"));
+ assert.equal((view.match(/runRefusal=null;warningsAsked=null;/g)||[]).length,5);
+ // a stopped run has the line too, and its buttons stay on the stopped page
+ assert.ok(view.includes("${runWarningsHtml(r,{label:physicsLabel,title:'The stopped run'}).replaceAll('data-mp-warning-go=','data-stopped data-mp-warning-go=')}"));
+ assert.ok(view.includes(" function bindWarningLinks(host){host.querySelectorAll('[data-mp-warning-go]').forEach(b=>b.onclick=()=>showRunWarnings(b.dataset.mpWarningGo,b.dataset.stopped!==undefined));}"));
+ assert.ok(view.includes("  if(stopped){if(!partial)return;partial.shown=name;}"));
+ // the row of the physics in the Study sequence, with the count of that physics
+ assert.ok(view.includes("rows=rows.map(r=>r.state==='done'&&r.group.length===1&&counts.has(r.group[0])?{...r,warnings:counts.get(r.group[0]),stopped:ran!==lastRun?.result}:r);"));
+ assert.ok(view.includes("const rowWarnings=r=>r.warnings?` · <button type=\"button\" class=\"mp-row-warnings\" ${r.stopped?'data-stopped ':''}data-mp-warning-go=\"${esc(r.group[0])}\">${esc(warningCount(r.warnings))}</button>`:'';"));
+ assert.ok(view.includes("${esc(r.label)} · ${esc(r.text)}${rowWarnings(r)}</span>`).join('')"));
+ // Messages, while the model is the one that ran: each warning of the run once, not one the check lists already;
+ // the stopped run's when it is what the dock shows
+ assert.ok(view.includes("const stoppedShown=partial&&runFailure?.status==='stopped'&&runFreshness({doc:partial.doc},written())!=='stale';"));
+ // the run shown and the stopped chain, both while the model is theirs; against the check's own diagnostics (the
+ // page's messages merge two places with the same words), and a warning of both runs once
+ assert.ok(view.includes("const shownRuns=job?[]:[...(lastRun&&isChainResult(lastRun.result)&&freshness()!=='stale'?[{result:lastRun.result,title:runTitle(lastRun),stopped:false}]:[]),...(stoppedShown?[{result:partial.result,title:'the stopped run',stopped:true}]:[])];"));
+ assert.ok(view.includes("const said=new Set(),skip=w=>{const key=`${w.code}\\u0000${w.path}\\u0000${w.text}`;if(said.has(key)||check.diagnostics.some(d=>d.code===w.code&&d.path===w.path))return true;said.add(key);return false;};"));
+ assert.ok(view.includes("const ran=shownRuns.map(run=>runWarningMessagesHtml(run.result,{title:run.title,stopped:run.stopped,label:physicsLabel,skip})).join('');"));
+ assert.ok(view.includes("box.innerHTML=removal+refused+fail+list+ran+warnings+suggest||`<p class=\"muted\">${esc(quietWords(check.run_refusal))}</p>`;bindMessages(box);bindWarningLinks(box);"));
+ assert.ok(view.includes("ctx.announceResult(`Run ${lastRun.number} complete. Its results belong to that run; editing the model does not change them.`+(warned?` It has ${warned}.`:'')"));
+ assert.ok(view.includes("const warned=isChainResult(result)?runWarningWords(result,physicsLabel):'';"));
+ // the settings of a physics carry the note of a geometry drawn as its domain box
+ assert.ok(view.includes("   if(r.domainBox)return `<p class=\"validation-warning\" data-mp-chain-box-note>${esc(r.note)}</p>`;"));
+ // a refused run of a 3D model is kept for Messages when the server refused the model (400) and the model is still
+ // the one sent, until the model is edited or a run is asked for; a 2D model's is not kept
+ assert.ok(view.includes("if(!alone&&!recompute&&e.status===400&&isModel3d(sent)&&canonicalJson(sent)===canonicalJson(written()))runRefusal=e.message;"));
+ assert.ok(app.includes("if(!response.ok)throw Object.assign(new Error(reply.error?.message||reply.detail||('HTTP '+response.status)),{status:response.status});return reply;}"));
+ assert.ok(view.includes("if(recompute)mapSwap=null;\n  if(!alone&&!recompute){runRefusal=null;warningsAsked=null;}\n  starting=true;"));
+ assert.ok(view.includes("const refused=runRefusal?`<div class=\"mp-message error\" data-mp-run-refused><p>Run refused: ${esc(runRefusal)}</p></div>`:'';"));
+ assert.equal((view.match(/runRefusal=null/g)||[]).length,8);      // declared, opened (a file, a session), discarded, edited, undone, redone, run
+ assert.ok(css.includes('[data-mp-chain-warnings]:focus{outline:2px solid #c99a2e;outline-offset:2px}'));
+ // the Mesh panel says what simcase run takes: a model above the page's bound, up to the engine's own limit
+ assert.ok(view.includes("simcase run takes such a model, up to mesh.element_count_limit (600,000 unless the file sets it).</p>';}"));assert.equal(view.includes('simcase run takes such a model.<'),false);
+});

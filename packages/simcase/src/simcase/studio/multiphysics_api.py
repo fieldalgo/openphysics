@@ -192,6 +192,10 @@ def validation_payload(tree: dict, found=()) -> dict:
         doc, diagnostics = reader.check(tree)
     reply = {"ok": doc is not None, "diagnostics": _diagnostics(diagnostics),
              "solve_order": derived_order(tree), "run_refusal": studio_refusal(tree)}
+    if doc is None and isinstance(tree, dict) and chain3d.concerns(tree):
+        # the engine's limit on the mesh of a 3D chain: this page's bound is said with it
+        for item, found_one in zip(reply["diagnostics"], diagnostics):
+            item["message"] = chain3d.noted(item["message"], chain3d.limit_note(tree, [found_one]))
     if doc is not None:
         reply["doc"] = tree         # written back with reader.dumps: the digits as sent
     return reply
@@ -212,11 +216,11 @@ class Jobs:
         refusal = studio_refusal(tree)
         if refusal:
             raise Refused(400, refusal)
+        chain = chain3d.concerns(tree)
         try:
             doc = Document.from_dict(tree)
         except DocumentError as exc:
-            raise Refused(400, str(exc))
-        chain = chain3d.concerns(tree)
+            raise Refused(400, chain3d.refused_words(tree, exc) if chain else str(exc))
         if chain:                                 # too large for this page: said before anything is solved
             with self.lock:                       # the count can take a mesh: not for a run that cannot start
                 if sum(j["status"] == "running" for j in self.jobs.values()) >= MAX_RUNNING:
@@ -308,7 +312,9 @@ class Jobs:
                 error.update(message=str(exc), code="E-LOOP-DIVERGED", residuals=list(map(float, exc.history)),
                              unit=exc.unit)
             elif isinstance(exc, USER_FACING):
-                error.update(message=str(exc), diagnostics=_diagnostics(getattr(exc, "diagnostics", None) or []))
+                # the engine's limit on a chain's mesh, met once the mesh is built: this page's bound is said with it
+                error.update(message=chain3d.refused_words(doc.data, exc) if chain else str(exc),
+                             diagnostics=_diagnostics(getattr(exc, "diagnostics", None) or []))
             else:
                 error.update(message=unexpected(exc, "multiphysics job"))
             with self.lock:
