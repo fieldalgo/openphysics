@@ -4608,6 +4608,83 @@ try {
       sm);
   }
 
+  // ---- FP: the natural-frequencies study in the panel (version 17 sections 2 and 3): added at second order with 6 modes,
+  // its notes before a run (a body without density, a body without support, a pressure, a symmetry plane), Materials
+  // marking the density field, the kind changed to structural and back with the count, undo, the count, bodies and mesh
+  // applied, in English and Korean ----
+  {
+    const k = (id, kind, f) => ({id, kind, ...f});
+    const rect = (id, x, w, p) => { const n = ['a', 'b', 'c', 'd'].map(s => p + s), xy = [[x, 0], [x + w, 0], [x + w, 10], [x, 10]];
+      const l = [[p + '1', n[0], n[1]], [p + '2', n[1], n[2]], [p + '3', n[2], n[3]], [p + '4', n[3], n[0]]];
+      return {op: 'sketch', id, plane: 'XY', points: n.map((id, i) => ({id, xy: xy[i]})), lines: l.map(([id, start, end]) => ({id, start, end})), arcs: [], circles: [],
+        constraints: [k(p + 'x', 'coordinate', {point: n[0], axis: 'x', value: x}), k(p + 'y', 'coordinate', {point: n[0], axis: 'y', value: 0}),
+          k(p + 'h1', 'horizontal', {line: l[0][0]}), k(p + 'v1', 'vertical', {line: l[1][0]}), k(p + 'h2', 'horizontal', {line: l[2][0]}), k(p + 'v2', 'vertical', {line: l[3][0]}),
+          k(p + 'w', 'length', {line: l[0][0], value: w}), k(p + 'h', 'length', {line: l[1][0], value: 10})]}; };
+    const extrude = (id, sketch, body) => ({op: 'extrude', id, sketch, body, operation: 'new', depth: 5, flip: false});
+    // two boxes apart: body3 held and steel; body6 brass without density or elastic values, unheld, under a pressure
+    const doc = {format: 'openphysics-cad', version: 17, name: 'Two parts', unit: 'mm', next_id: 100, files: [], workplanes: [],
+      commands: [rect('sketch1', 0, 20, 'a'), extrude('extrude2', 'sketch1', 'body3'), rect('sketch4', 30, 10, 'b'), extrude('extrude5', 'sketch4', 'body6')],
+      materials: [{id: 'mat8', name: 'Steel', thermal_conductivity: 50, density: 7850, young_modulus: 2e11, poisson_ratio: 0.3}, {id: 'mat9', name: 'Brass', thermal_conductivity: 100}],
+      bodies: [{body: 'body3', material: 'mat8'}, {body: 'body6', material: 'mat9'}], interfaces: [],
+      conditions: [{id: 'bc10', kind: 'fixed', faces: ['body3/extrude2/sketch1/side/a4'], unresolved: []},
+        {id: 'bc11', kind: 'symmetry', faces: ['body3/extrude2/sketch1/start'], unresolved: []},
+        {id: 'bc12', kind: 'pressure', pa: 1e5, faces: ['body6/extrude5/sketch4/end'], unresolved: []}],
+      studies: []};
+    const fp = {};
+    for (const lang of ['en', 'ko']) {
+      const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
+      tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+      tab.on('pageerror', e => errors.push(String(e)));
+      await tab.goto(base + `/workspace?fresh=1&lang=${lang}`); await tab.waitForTimeout(800);
+      await tab.setInputFiles('#session-file', {name: 'two-parts.json', mimeType: 'application/json',
+        buffer: Buffer.from(JSON.stringify({format: 'openphysics-studio-session', version: 1, application: 'model3d', document: doc}))});
+      await tab.waitForSelector('#cad-study-new-kind', {timeout: 60000}).catch(() => {}); await tab.waitForTimeout(800);
+      const panel = () => tab.evaluate(() => ({studies: [...document.querySelectorAll('#cad-study-list button[data-study]')].map(b => b.textContent),
+        kind: document.getElementById('cad-study-kind')?.value ?? null, count: document.getElementById('cad-study-count')?.value ?? null,
+        countShown: !(document.querySelector('.cad-study-count')?.hidden ?? true), order: document.getElementById('cad-study-order')?.value ?? null,
+        shapeShown: !(document.getElementById('cad-study-shape-label')?.hidden ?? true), accelShown: !(document.getElementById('cad-study-acceleration')?.hidden ?? true),
+        bodiesShown: !(document.getElementById('cad-study-bodies')?.hidden ?? true), meshShown: !(document.getElementById('cad-study-mesh')?.hidden ?? true),
+        notes: [...document.querySelectorAll('#cad-study-modes-notes p')].map(p => { const c = p.cloneNode(true); c.querySelectorAll('button').forEach(b => b.remove()); return [p.dataset.note, c.textContent.trim()]; }),
+        overflow: document.getElementById('cad-study-count')?.validity.rangeOverflow ?? null,
+        orderNotes: [...document.querySelectorAll('#cad-study-order-notes p')].map(p => p.dataset.note),
+        pending: document.getElementById('cad-study-order-pending')?.textContent ?? null,
+        needed: [...document.querySelectorAll('#cad-materials input.cad-needed')].map(i => [i.closest('li')?.dataset.material, i.dataset.property, i.placeholder]),
+        note: document.getElementById('cad-studies-note')?.textContent ?? '', undo: document.getElementById('undo-edit')?.title ?? ''}));
+      const r = fp[lang] = {};
+      await tab.selectOption('#cad-study-new-kind', 'modes'); await tab.click('#cad-study-add'); await tab.waitForTimeout(1200);
+      r.added = await panel();
+      if (lang === 'en') { await tab.evaluate(() => document.getElementById('cad-study-modes-notes')?.scrollIntoView({block: 'center'})); await tab.screenshot({path: join(out, 'fp-modes-panel.png')}); }
+      const apply = async () => { await tab.click('#cad-study-form button[type=submit]'); await tab.waitForTimeout(1200); };
+      // the kind changed to structural and back: the count is set again in the same edit
+      await tab.selectOption('#cad-study-kind', 'structural'); await apply(); r.structural = await panel();
+      await tab.selectOption('#cad-study-kind', 'modes'); await apply(); r.back = await panel();
+      await tab.click('#undo-edit'); await tab.waitForTimeout(1200); r.undone = await panel();
+      await tab.click('#redo-edit'); await tab.waitForTimeout(1200); r.redone = await panel();
+      // the count, a body left out and the study's mesh, in one Apply
+      await tab.fill('#cad-study-count', '12');
+      await tab.click('#cad-study-bodies input[data-body="body6"]').catch(() => {});
+      await tab.fill('#cad-mesh-mesh-h', '3'); await apply(); r.edited = await panel();
+      // 41: the field's own range (max 40, as the time steps' field) holds the form back; the study keeps 12
+      await tab.fill('#cad-study-count', '41'); await apply(); r.refused = await panel();
+      await tab.close();
+    }
+    const en = fp.en ?? {}, ko = fp.ko ?? {}, a = en.added ?? {};
+    const keys = n => (n ?? []).map(x => x[0]);
+    check('FP the natural-frequencies study in the panel: added with 6 modes at second order, its count, bodies and mesh but no curved edges or acceleration; notes on the missing properties, the unheld body, the pressure and the symmetry plane; Materials marks the fields; structural and back keep the count; undo and redo; count, bodies and mesh applied; 41 refused; in English and Korean',
+      /· Natural frequencies · 6 lowest modes · second order$/.test(a.studies?.[0] ?? '') && a.kind === 'modes' && a.count === '6' && a.countShown && a.order === '2'
+      && a.bodiesShown && a.meshShown && !a.shapeShown && !a.accelShown
+      && JSON.stringify(keys(a.notes)) === JSON.stringify(['properties', 'support', 'loads', 'symmetry'])
+      && /Missing: body6 \(Brass\): Young's modulus, Poisson's ratio, density\.$/.test(a.notes[0][1]) && /body6 has none, so the run is refused/.test(a.notes[1][1])
+      && a.needed?.length === 3 && a.needed.every(([m]) => m === 'mat9') && /^needed by /.test(a.needed[0][2])
+      && en.structural?.kind === 'structural' && !en.structural.countShown && en.back?.kind === 'modes' && en.back.count === '6'
+      && en.undone?.kind === 'structural' && en.redone?.kind === 'modes'
+      && /12 lowest modes/.test(en.edited?.studies?.[0] ?? '') && en.edited.count === '12' && !en.edited.notes.some(n => n[0] === 'properties' || n[0] === 'support')
+      && /12 lowest modes/.test(en.refused?.studies?.[0] ?? '') && en.refused.overflow === true && !en.edited.overflow
+      && /· 고유 진동수 · 가장 낮은 모드 6개 · 2차$/.test(ko.added?.studies?.[0] ?? '') && JSON.stringify(keys(ko.added?.notes)) === JSON.stringify(keys(a.notes))
+      && /^고유 진동수에는/.test(ko.added?.notes?.[0]?.[1] ?? ''),
+      fp);
+  }
+
   // ---- FQ: natural frequencies (version 17 section 7), Studio's view of a cad-modes-v1 record. Until the server's
   // solve and the version 17 reader land, the record is written in the page from section 4 on the mesh of a real
   // structural run: a steel cantilever 40 × 6 × 4 mm held at x = 0, at order 2; its frequencies and shapes are the
@@ -4737,6 +4814,119 @@ try {
       && ko.rows?.[0]?.[1] === '진동수' && /^움직임의 크기는 결과가 아닙니다/.test(ko.size ?? '') && ko.moving === 'true' && ko.afterHandOver === 0
       && rd.moveDisabled === true && /reduced motion/.test(rd.reduced ?? ''),
       fq);
+  }
+
+  // ---- FR: natural frequencies run for real (version 17): a steel cantilever 40 × 6 × 4 mm held at x = 0, its estimate,
+  // its run through Run study, the table and the shapes from the server's record, a run cancelled, a sweep of the length,
+  // and two bonded bodies held through their bond. The first two bending frequencies are checked against the
+  // Euler-Bernoulli beam, f = (1.8751² / 2π L²) √(E I / ρ A) (2,038 Hz across the 4 mm and 3,057 Hz across the 6 mm;
+  // the solid's are a little lower, by shear and rotary inertia), and the sweep's first frequency against its 1 / L² ----
+  {
+    const k = (id, kind, f) => ({id, kind, ...f});
+    const box = (sketch, extrude, body, x, w, p) => [{op: 'sketch', id: sketch, plane: 'XY',
+      points: [{id: p + 'a', xy: [x, 0]}, {id: p + 'b', xy: [x + w, 0]}, {id: p + 'c', xy: [x + w, 6]}, {id: p + 'd', xy: [x, 6]}],
+      lines: [{id: p + 'bottom', start: p + 'a', end: p + 'b'}, {id: p + 'right', start: p + 'b', end: p + 'c'}, {id: p + 'top', start: p + 'c', end: p + 'd'}, {id: p + 'left', start: p + 'd', end: p + 'a'}],
+      arcs: [], circles: [],
+      constraints: [k(p + 'x', 'coordinate', {point: p + 'a', axis: 'x', value: x}), k(p + 'y', 'coordinate', {point: p + 'a', axis: 'y', value: 0}),
+        k(p + 'h1', 'horizontal', {line: p + 'bottom'}), k(p + 'v1', 'vertical', {line: p + 'right'}), k(p + 'h2', 'horizontal', {line: p + 'top'}), k(p + 'v2', 'vertical', {line: p + 'left'}),
+        k(p + 'w', 'length', {line: p + 'bottom', value: w}), k(p + 'h', 'length', {line: p + 'right', value: 6})]},
+      {op: 'extrude', id: extrude, sketch, body, operation: 'new', depth: 4, flip: false}];
+    const steel = {id: 'mat90', name: 'Steel', thermal_conductivity: 50, density: 7850, young_modulus: 2e11, poisson_ratio: 0.3};
+    const beam = {format: 'openphysics-cad', version: 17, name: 'Cantilever', unit: 'mm', next_id: 100, files: [], workplanes: [],
+      commands: box('sketch1', 'extrude2', 'body3', 0, 40, 'a'), materials: [steel], bodies: [{body: 'body3', material: 'mat90'}], interfaces: [],
+      conditions: [{id: 'bc91', kind: 'fixed', faces: ['body3/extrude2/sketch1/side/aleft'], unresolved: []},
+        {id: 'bc92', kind: 'pressure', pa: 1e6, faces: ['body3/extrude2/sketch1/side/aright'], unresolved: []}],
+      studies: [{id: 'study95', name: 'Frequencies', kind: 'modes', count: 6, element_order: 2},
+        {id: 'study96', name: 'Length', kind: 'sweep', study: 'study95', parameter: {kind: 'dimension', sketch: 'sketch1', constraint: 'aw'}, values: [30, 40]}]};
+    // steel 0–20 mm and aluminium 20–40 mm, touching, so bonded; only the steel's end is held
+    const pair = {format: 'openphysics-cad', version: 17, name: 'Bonded pair', unit: 'mm', next_id: 100, files: [], workplanes: [],
+      commands: [...box('sketch1', 'extrude2', 'body3', 0, 20, 'a'), ...box('sketch4', 'extrude5', 'body6', 20, 20, 'b')],
+      materials: [steel, {id: 'mat91', name: 'Aluminium', thermal_conductivity: 167, density: 2700, young_modulus: 7e10, poisson_ratio: 0.33}],
+      bodies: [{body: 'body3', material: 'mat90'}, {body: 'body6', material: 'mat91'}], interfaces: [],
+      conditions: [{id: 'bc91', kind: 'fixed', faces: ['body3/extrude2/sketch1/side/aleft'], unresolved: []}],
+      studies: [{id: 'study95', name: 'Frequencies', kind: 'modes', count: 6, element_order: 2}]};
+    const fr = {};
+    const open = async (doc, name) => {
+      const tab = await browser.newPage({viewport: {width: 1440, height: 900}, acceptDownloads: true});
+      tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+      tab.on('pageerror', e => errors.push(String(e)));
+      await tab.goto(base + '/workspace?fresh=1&lang=en'); await tab.waitForTimeout(800);
+      await tab.setInputFiles('#session-file', {name, mimeType: 'application/json',
+        buffer: Buffer.from(JSON.stringify({format: 'openphysics-studio-session', version: 1, application: 'model3d', document: doc}))});
+      fr[name] = {opened: await tab.waitForSelector('#cad-study-run-button', {timeout: 60000}).then(() => true).catch(() => false)};
+      return tab;
+    };
+    const count = (tab, s) => tab.evaluate(s => document.querySelectorAll(s).length, s);
+    const runAndWait = async (tab, selector) => {
+      const n = await count(tab, selector), seen = new Set();
+      await tab.click('#cad-study-run-button');
+      for (let i = 0; i < 1200; i++) {
+        await tab.waitForTimeout(250);
+        const st = await tab.evaluate(() => document.querySelector('#cad-study-run-status')?.textContent ?? ''); if (st) seen.add(st);
+        if ((await count(tab, selector)) > n) break;
+      }
+      await tab.waitForTimeout(1500);
+      return [...seen];
+    };
+    const table = tab => tab.evaluate(() => { const d = [...document.querySelectorAll('#cad-results .cad-modes-results')].at(-1);
+      return d ? {rows: [...d.querySelectorAll('.cad-modes-table tr')].map(tr => [...tr.cells].map(c => c.textContent)),
+        mass: d.querySelector('.cad-modes-mass')?.textContent ?? '', notes: [...d.querySelectorAll('.cad-modes-note')].map(p => [p.dataset.note, p.textContent]),
+        shapes: [...d.querySelectorAll('select')].at(-1)?.options.length ?? 0, canvas: !!document.querySelector('#canvas canvas.cad-modes-map-canvas'),
+        head: document.querySelector('#canvas .cad-result-head')?.textContent ?? ''} : null; });
+    const hz = cell => Number(String(cell ?? '').replace(/[^\d.]/g, ''));
+    // the cantilever: estimate, run, table, shape 2 moving, a cancelled run, the sweep
+    {
+      const tab = await open(beam, 'cantilever.json'), r = fr['cantilever.json'];
+      await tab.click('#cad-study-list button[data-study="study95"]').catch(() => {}); await tab.waitForTimeout(500);
+      await tab.click('#cad-study-estimate').catch(() => {});
+      await tab.waitForFunction(() => (document.querySelector('#cad-study-estimate-text')?.textContent ?? '') !== '', null, {timeout: 60000}).catch(() => {});
+      r.estimate = await tab.evaluate(() => document.querySelector('#cad-study-estimate-text')?.textContent ?? '');
+      r.progress = await runAndWait(tab, '#cad-results .cad-modes-results');
+      r.run = await table(tab);
+      await tab.screenshot({path: join(out, 'fr-modes-cantilever.png')});
+      await tab.evaluate(() => [...document.querySelectorAll('#cad-results .cad-modes-results')].at(-1)?.querySelector('.cad-modes-table tr[data-mode="2"] button')?.click());
+      await tab.waitForTimeout(1500);
+      r.second = await tab.evaluate(() => ({head: document.querySelector('#canvas .cad-result-head')?.textContent ?? '', canvas: !!document.querySelector('#canvas canvas.cad-modes-map-canvas')}));
+      // a run cancelled at once: no record is added and the status says so
+      const before = await count(tab, '#cad-results .cad-modes-results');
+      await tab.click('#cad-study-run-button');
+      await tab.waitForSelector('#cad-study-cancel', {timeout: 10000}).catch(() => {});
+      await tab.click('#cad-study-cancel').catch(() => {});
+      for (let i = 0; i < 240; i++) { await tab.waitForTimeout(250); if (!(await count(tab, '#cad-study-cancel'))) break; }
+      await tab.waitForTimeout(800);
+      r.cancelled = {added: (await count(tab, '#cad-results .cad-modes-results')) - before, status: await tab.evaluate(() => document.querySelector('#cad-study-run-status')?.textContent ?? '')};
+      // the sweep of the length, 30 and 40 mm
+      await tab.click('#cad-study-list button[data-study="study96"]').catch(() => {}); await tab.waitForTimeout(500);
+      r.sweepProgress = await runAndWait(tab, '#cad-results .cad-sweep-results');
+      r.sweep = await tab.evaluate(() => { const d = [...document.querySelectorAll('#cad-results .cad-sweep-results')].at(-1);
+        return d ? {head: d.querySelector('.cad-sweep-head')?.textContent ?? '', cells: [...d.querySelectorAll('td')].map(x => x.textContent),
+          statuses: [...d.querySelectorAll('tr[data-status]')].map(x => x.dataset.status), shown: d.querySelector('select')?.value ?? null,
+          names: [...(d.querySelector('select')?.options ?? [])].map(o => [o.value, o.textContent])} : null; });
+      await tab.screenshot({path: join(out, 'fr-modes-sweep.png')});
+      await tab.close();
+    }
+    // the bonded pair
+    {
+      const tab = await open(pair, 'pair.json'), r = fr['pair.json'];
+      await tab.click('#cad-study-list button[data-study="study95"]').catch(() => {}); await tab.waitForTimeout(500);
+      r.notes = await tab.evaluate(() => [...document.querySelectorAll('#cad-study-modes-notes p')].map(p => p.dataset.note));
+      r.progress = await runAndWait(tab, '#cad-results .cad-modes-results');
+      r.run = await table(tab);
+      await tab.close();
+    }
+    const c = fr['cantilever.json'] ?? {}, p = fr['pair.json'] ?? {}, rows = c.run?.rows ?? [];
+    const beamF = t => 1.8751 ** 2 / (2 * Math.PI * 0.04 ** 2) * Math.sqrt(2e11 * t ** 2 / 12 / 7850);
+    const f1 = hz(rows[1]?.[1]), f2 = hz(rows[2]?.[1]);
+    fr.expected = {f1: beamF(0.004), f2: beamF(0.006)};
+    check('FR natural frequencies run for real: the estimate, Run study, six modes from the record with the first two bending frequencies within 2 % of the beam (shear and rotary inertia lower), the unused pressure, the shape drawn and mode 2 chosen; a cancelled run adds nothing; a sweep of the length gives its first frequency by 1 / L²; two bonded bodies held through the bond run',
+      c.opened && c.estimate !== '' && !!c.run && rows.length === 8 && Math.abs(f1 / beamF(0.004) - 1) < 0.02 && f2 < beamF(0.006) && f2 / beamF(0.006) > 0.97
+      && c.run.notes.some(([key, t]) => key === 'unused_loads' && /bc92/.test(t)) && c.run.canvas && /· Mode 1 · 2,039/.test(c.run.head) && c.run.shapes === 7
+      && /· Mode 2 · /.test(c.second?.head ?? '') && c.second.canvas
+      && c.cancelled?.added === 0 && /^The run was cancelled\./.test(c.cancelled.status)
+      && !!c.sweep && c.sweep.statuses.length === 2 && c.sweep.statuses.every(s => s === 'done') && c.sweep.shown === 'mode_1_hz'
+      && Math.abs(hz(c.sweep?.cells?.[2]) / hz(c.sweep?.cells?.[8]) / (40 / 30) ** 2 - 1) < 0.02 && Math.abs(hz(c.sweep?.cells?.[8]) / hz(rows[1]?.[1]) - 1) < 1e-4
+      && p.opened && !p.notes?.includes('support') && !!p.run && p.run.rows.length === 8 && /0\.005064 kg/.test(p.run.mass) && /0\.007536 kg/.test(c.run.mass),
+      fr);
   }
 
   // ---- L: Korean from data-cad-ko ----
