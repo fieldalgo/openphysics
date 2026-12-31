@@ -3979,6 +3979,57 @@ try {
       sk);
   }
 
+  // ---- ED: an applied kind change says nothing about dropped entries, also when the model goes back to one already
+  // replayed (its replay answered at once, so the panel is drawn again before Apply returns); entries typed and then
+  // taken away by an undo or a redo are still said to be dropped, in English and Korean ----
+  {
+    const k = (id, kind, f) => ({id, kind, ...f});
+    const doc = {format: 'openphysics-cad', version: 16, name: 'Block', unit: 'mm', next_id: 100, files: [], workplanes: [],
+      commands: [{op: 'sketch', id: 'sketch1', plane: 'XY', points: [{id: 'a', xy: [0, 0]}, {id: 'b', xy: [20, 0]}, {id: 'c', xy: [20, 10]}, {id: 'd', xy: [0, 10]}],
+        lines: [{id: 'l1', start: 'a', end: 'b'}, {id: 'l2', start: 'b', end: 'c'}, {id: 'l3', start: 'c', end: 'd'}, {id: 'l4', start: 'd', end: 'a'}], arcs: [], circles: [],
+        constraints: [k('o', 'origin', {point: 'a'}), k('h1', 'horizontal', {line: 'l1'}), k('v1', 'vertical', {line: 'l2'}), k('h2', 'horizontal', {line: 'l3'}),
+          k('v2', 'vertical', {line: 'l4'}), k('w', 'length', {line: 'l1', value: 20}), k('h', 'length', {line: 'l2', value: 10})]},
+        {op: 'extrude', id: 'extrude2', sketch: 'sketch1', body: 'body3', operation: 'new', depth: 5, flip: false}],
+      materials: [{id: 'm', name: 'Steel', thermal_conductivity: 50, density: 7850, specific_heat: 470, young_modulus: 2e11, poisson_ratio: 0.3, thermal_expansion: 1.2e-5}],
+      bodies: [{body: 'body3', material: 'm'}], interfaces: [], conditions: [], studies: [{id: 's1', name: 'S', kind: 'structural'}]};
+    const ed = {};
+    for (const lang of ['en', 'ko']) {
+      const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
+      tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+      tab.on('pageerror', e => errors.push(String(e)));
+      await tab.goto(base + `/workspace?fresh=1&lang=${lang}`); await tab.waitForTimeout(800);
+      await tab.setInputFiles('#session-file', {name: 'block.json', mimeType: 'application/json',
+        buffer: Buffer.from(JSON.stringify({format: 'openphysics-studio-session', version: 1, application: 'model3d', document: doc}))});
+      await tab.waitForSelector('#cad-study-kind', {timeout: 60000}).catch(() => {}); await tab.waitForTimeout(800);
+      const look = () => tab.evaluate(() => ({kind: document.getElementById('cad-study-kind')?.value ?? null, name: document.getElementById('cad-study-name')?.value ?? null,
+        note: document.getElementById('cad-studies-note')?.textContent ?? ''}));
+      const r = ed[lang] = {changes: []};
+      // thermo_structural, back to structural (a model already replayed), transient_heat, back to structural
+      for (const kind of ['thermo_structural', 'structural', 'transient_heat', 'structural']) {
+        await tab.selectOption('#cad-study-kind', kind).catch(() => {});
+        await tab.click('#cad-study-form button[type=submit]').catch(() => {}); await tab.waitForTimeout(1500);
+        r.changes.push(await look());
+      }
+      // a name typed, not applied, then an undo (back to transient_heat): the entries are dropped, with words
+      await tab.fill('#cad-study-name', 'Not yet').catch(() => {});
+      await tab.click('#undo-edit').catch(() => {}); await tab.waitForTimeout(2000);
+      r.undone = await look();
+      // the same with a redo (structural again)
+      await tab.fill('#cad-study-name', 'Not yet').catch(() => {});
+      await tab.click('#redo-edit').catch(() => {}); await tab.waitForTimeout(2000);
+      r.redone = await look();
+      await tab.close();
+    }
+    const dropped = {en: /^Entries not applied to S were dropped, because the study changed \(an undo or another edit\)\./, ko: /S에 적용하지 않은 입력을 버렸습니다/};
+    check('ED an applied kind change says nothing about dropped entries (structural, thermo_structural, back, transient_heat, back); a name typed and then taken away by an undo or a redo is said to be dropped; in English and Korean',
+      ['en', 'ko'].every(lang => { const r = ed[lang] ?? {};
+        return JSON.stringify((r.changes ?? []).map(c => c.kind)) === JSON.stringify(['thermo_structural', 'structural', 'transient_heat', 'structural'])
+          && r.changes.every(c => c.note === '')
+          && r.undone?.kind === 'transient_heat' && r.undone.name === 'S' && dropped[lang].test(r.undone.note)
+          && r.redone?.kind === 'structural' && r.redone.name === 'S' && dropped[lang].test(r.redone.note); }),
+      ed);
+  }
+
   // ---- SW: a structural study's self-weight (version 16 section 19): a steel bar 10 × 10 × 100 mm hung from its top
   // face on rollers (ν = 0, so the hand values are exact): weight ρ·g·V = 0.7649187 N and the bottom's drop
   // ρ·g·L²/(2E) = 1.9123e-6 mm, which second-order elements hold exactly (a quadratic displacement); and two blocks

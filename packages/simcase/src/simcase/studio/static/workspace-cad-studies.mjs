@@ -250,13 +250,14 @@ const DEFAULTS={initial_kelvin:293.15,time:{end_s:60,steps:60},reference_kelvin:
 /**
  * What becomes of a study form's entries not yet applied when the panel is drawn again (a mesh made, a material
  * edited, an undo, a run finished): 'restore' when the study is as it was when they were entered, 'applied' when
- * the form's own Apply changed it (the entries are now the study's), 'dropped' when something else changed it
- * (they would no longer read against it), 'none' without entries.
+ * it is the study the form's own Apply made (saved.applied, its JSON; the entries are now the study's), 'dropped'
+ * when anything else changed it (they would no longer read against it), 'none' without entries.
  */
 export function draftFate(saved,study){
  if(!saved||!study)return 'none';
- if(saved.base===JSON.stringify(study))return 'restore';
- return saved.applied?'applied':'dropped';
+ const now=JSON.stringify(study);
+ if(saved.base===now)return 'restore';
+ return saved.applied===now?'applied':'dropped';
 }
 /** The controls of a form as [[key, value, checked]], keyed by id, else name and data-body, with their position. */
 export function formEntries(form){
@@ -706,7 +707,12 @@ export const writtenTime=({end_s,steps,save_every})=>save_every!==undefined&&sav
    if(doc.version>=CAD_ACCELERATION_SINCE&&takesLoads(d.kind)&&JSON.stringify(d.acceleration_m_s2??null)!==JSON.stringify(s.acceleration_m_s2??null)){
     set.acceleration_m_s2=d.acceleration_m_s2??null;keys.push('acceleration');}
    if(!keys.length)return;
-   run(()=>ops.editStudy(doc,s.id,set),label(`Edit study ${s.name}`,`스터디 ${s.name} 변경`));
+   // the entries are marked with the study this Apply makes before the edit goes to apply, which draws the panel
+   // again at once and again when the edit is recorded (with no wait when the replay is answered from the cache):
+   // each drawing then tells this Apply's study from one that an undo or another edit made
+   run(()=>{const next=ops.editStudy(doc,s.id,set);
+    if(state.entries[s.id])state.entries[s.id].applied=JSON.stringify((next?.studies??[]).find(x=>x.id===s.id)??null);
+    return next;},label(`Edit study ${s.name}`,`스터디 ${s.name} 변경`));
   };
   const del=el('button',{type:'button',id:'cad-study-delete'},word('Delete study','스터디 삭제'));
   del.onclick=()=>run(()=>ops.deleteStudy(doc,s.id),label(`Delete study ${s.name}`,`스터디 ${s.name} 삭제`));
@@ -726,10 +732,12 @@ export const writtenTime=({end_s,steps,save_every})=>save_every!==undefined&&sav
   }
   const keep=()=>{
    const changed=JSON.stringify(draft())!==asApplied;unapplied.hidden=!changed;
-   if(changed)state.entries[s.id]={base:JSON.stringify(s),controls:formEntries(form)};else delete state.entries[s.id];
+   // a drawing before the edit is recorded puts the entries back and saves them again: the mark of the Apply that
+   // sent them stays with them
+   const sent=state.entries[s.id]?.applied;
+   if(changed)state.entries[s.id]={base:JSON.stringify(s),controls:formEntries(form),...sent?{applied:sent}:{}};else delete state.entries[s.id];
   };
   form.addEventListener('input',keep);form.addEventListener('change',keep);
-  form.addEventListener('submit',()=>{if(state.entries[s.id])state.entries[s.id].applied=true;});
   box.append(form);sync();keep();
  }
  box.append(note);
