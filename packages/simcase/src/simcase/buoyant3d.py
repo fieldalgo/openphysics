@@ -560,6 +560,113 @@ def _mesh_check(doc, prep, result):
     return {"checked": False, "reason": reason}
 
 
+#: W-OPEN-REFERENCE, the 2D kind's rule (buoyant2d.OPEN_REFERENCE_SHARE and the rest)
+OPEN_HEIGHT_FLOOR, OPEN_REFERENCE_SHARE, OPEN_REFERENCE_ROUNDING = (b2.OPEN_HEIGHT_FLOOR, b2.OPEN_REFERENCE_SHARE,
+                                                                    b2.OPEN_REFERENCE_ROUNDING)
+#: a three-point rule on a triangle (exact for degree 2): barycentric points, weights of the area
+_FACE_RULE = (np.array([[2 / 3, 1 / 6, 1 / 6], [1 / 6, 2 / 3, 1 / 6], [1 / 6, 1 / 6, 2 / 3]]), np.full(3, 1 / 3))
+
+
+def open_reference(result) -> list:
+    """The rule of W-OPEN-REFERENCE on the solved flow, as in thermal.buoyant2d: one entry per fluid part whose open
+    boundaries (``flow.traction``) span a height dh along g and through which fluid enters. A traction holds the
+    reduced pressure, so it says that the fluid outside is at T_ref; fluid entering at T_in leaves the column
+    rho beta (T_ref - T_in) |g| dh out. T_in is the inflow-weighted mean temperature of the fluid entering through the
+    part's boundaries that have a prescribed temperature; where none takes fluid in, the prescribed temperature of
+    its open boundaries; where none has one, all the entering fluid. ``warned`` when the column exceeds
+    OPEN_REFERENCE_SHARE of rho beta (T_max - T_min) |g| dh of the part's temperature range (T_in included) and
+    OPEN_REFERENCE_ROUNDING of rho beta T_ref |g| dh. Unlike 2D, a traction difference the document puts between
+    the openings is not counted against the column."""
+    from . import buoyant3d_mesh_check as mc
+    prep, engine = result.prepared, result.engine
+    k = prep.kwargs
+    traction = k["traction"] or {}
+    g = np.asarray(k["gravitational_acceleration"], dtype=float)
+    g_size = float(np.linalg.norm(g))
+    if not traction or g_size == 0.0:
+        return []
+    up = -g / g_size
+    fm = engine.fluid_mesh
+    nodes, tets = np.asarray(fm.nodes, dtype=float), np.asarray(fm.tets, dtype=np.int64)
+    velocity = mc.Field(fm, np.asarray(engine.velocity, dtype=float))
+    temperature = mc.Field(prep.mesh, np.asarray(result.heat.temperature, dtype=float))
+    part_of = np.full(len(nodes), -1)
+    for index, part in enumerate(engine.fluid_parts):
+        part_of[np.asarray(part["nodes"])] = index
+    owner = {}
+    for t, cell in enumerate(tets):
+        for f in ((1, 2, 3), (0, 2, 3), (0, 1, 3), (0, 1, 2)):
+            owner.setdefault(tuple(sorted(cell[list(f)].tolist())), t)
+    stated = {tag: float(v) for tag, v in (k["prescribed_temperature"] or {}).items() if not callable(v)}
+    bary, weights = _FACE_RULE
+    sums = {}                                                        # part -> tag -> (inflow, inflow * T)
+    for tag in dict.fromkeys([*k["prescribed_velocity"], *traction]):
+        if tag == INTERFACE or tag not in fm.tagged_faces:
+            continue
+        faces = np.asarray(fm.tagged_faces[tag], dtype=np.int64)
+        x = nodes[faces]
+        normal = 0.5 * np.cross(x[:, 1] - x[:, 0], x[:, 2] - x[:, 0])          # |n| = area
+        inner = np.array([nodes[tets[owner[tuple(sorted(f.tolist()))]]].mean(axis=0) for f in faces])
+        normal *= np.where(np.einsum("fi,fi->f", normal, inner - x.mean(axis=1)) > 0, -1.0, 1.0)[:, None]
+        points = np.einsum("qa,fai->fqi", bary, x).reshape(-1, 3)
+        u = velocity(points).reshape(len(faces), 3, 3)
+        T = temperature(points).reshape(len(faces), 3)
+        inflow = np.maximum(0.0, -np.einsum("fqi,fi->fq", u, normal)) * weights[None, :]
+        for index in np.unique(part_of[faces[:, 0]]):
+            mine = part_of[faces[:, 0]] == index
+            sums.setdefault(int(index), {})[tag] = (float(inflow[mine].sum()), float((inflow * T)[mine].sum()),
+                                                    np.unique(faces[mine]))
+    t_ref = float(k["reference_temperature"])
+    out = []
+    for index, tags in sums.items():
+        part = engine.fluid_parts[index]
+        openings = [t for t in tags if t in traction]
+        if not openings:
+            continue
+        height = nodes @ up
+        ends = height[np.concatenate([tags[t][2] for t in openings])]
+        dh = float(ends.max() - ends.min())
+        if dh <= OPEN_HEIGHT_FLOOR * float(np.ptp(height[np.asarray(part["nodes"])])):
+            continue
+        entering = [t for t in tags if t in stated and tags[t][0] > 0]
+        if entering:
+            source, t_in = "inflow", sum(tags[t][1] for t in entering) / sum(tags[t][0] for t in entering)
+        elif any(t in stated for t in openings):
+            entering = [t for t in openings if t in stated]
+            source, t_in = "opening", float(np.mean([stated[t] for t in entering]))
+        else:
+            entering = [t for t in tags if tags[t][0] > 0]
+            if not entering:
+                continue
+            source, t_in = "solution", sum(tags[t][1] for t in entering) / sum(tags[t][0] for t in entering)
+        region = part["regions"][0]
+        rho_beta = float(k["mass_density"][region]) * float(k[BETA_KEY][region])
+        part_T = temperature(nodes[np.asarray(part["nodes"])])
+        span = float(max(part_T.max(), t_in) - min(part_T.min(), t_in))
+        column = rho_beta * (t_ref - t_in) * g_size * dh
+        scale = rho_beta * span * g_size * dh
+        warned = (abs(column) > OPEN_REFERENCE_SHARE * scale
+                  and abs(column) > OPEN_REFERENCE_ROUNDING * rho_beta * abs(t_ref) * g_size * dh)
+        out.append({"part": index, "regions": list(part["regions"]), "openings": openings, "entering": entering,
+                    "source": source, "temperature": t_in, "reference_temperature": t_ref, "height_difference": dh,
+                    "pressure_difference": column, "share": abs(column) / scale if scale > 0 else float("inf"),
+                    "warned": bool(warned)})
+    return out
+
+
+def open_reference_message(found, names):
+    shown = lambda tags: " and ".join(repr(names.get(t, t)) for t in tags)              # noqa: E731
+    return (f"fluid part with regions {', '.join(map(repr, found['regions']))}: the open boundaries "
+            f"{shown(found['openings'])} span {found['height_difference']:.6g} m along g, and the fluid entering "
+            f"through {shown(found['entering'])} is at {found['temperature']:.6g} K, not reference_temperature "
+            f"{found['reference_temperature']:.6g} K. A traction holds the outside fluid at reference_temperature, so "
+            f"the hydrostatic pressure of the outside fluid across the openings, a column of "
+            f"{abs(found['pressure_difference']):.6g} Pa ({found['share']:.3g} times the buoyancy rho beta "
+            "(T_max - T_min) |g| dh of the solved temperature range), is missing and the flow is wrong; it is not "
+            f"added here. Write reference_temperature: \"{found['temperature']:.6g} K\", with the properties as "
+            "numbers at the film temperature")
+
+
 # ----------------------------------------------------------------------------- results
 
 class _FlowView:
@@ -674,6 +781,9 @@ class Buoyant3DRunResult(c3.Conjugate3DRunResult):
                      "W-THERMAL-LAYER": "mesh.element_size"}.get(code, path)
             notes.append(Diagnostic(code, where, text))
         notes += c2.flow2d.flow_rate_notes(self.prescribed_flow(), f"{path}.flow", "m^3/s")
+        named = {t: b for b, t in prep.tag_of.items()}
+        notes += [Diagnostic("W-OPEN-REFERENCE", f"{path}.reference_temperature", open_reference_message(f, named))
+                  for f in open_reference(self) if f["warned"]]
         # fluid entering without a temperature is the engine's "inflow without temperature" (W-BACKFLOW-TEMPERATURE,
         # from the converged state); the kind does not warn it a second time
         imbalance = float(engine.relative_energy_balance)
