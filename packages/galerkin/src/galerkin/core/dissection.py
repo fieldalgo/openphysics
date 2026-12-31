@@ -9,6 +9,7 @@ degree (second-order edge elements, 149,264 unknowns: 1.2e8 factor entries and 3
 """
 import numpy as np
 import scipy.sparse as sp
+from scipy.sparse.csgraph import breadth_first_order, connected_components
 from scipy.spatial import ConvexHull, QhullError
 
 #: Parts of at most this many groups are not split further.
@@ -181,6 +182,60 @@ def cross_section(matrix, points):
         return 0.0, 0.0
     layers = layers_across(matrix, points)
     return float(layers[0]), float(layers[0] * layers[1] * matrix.nnz / matrix.shape[0])
+
+
+def _levels(graph, start):
+    """``(order, ends)``: the nodes that ``start`` reaches by their distance from it, and where each distance ends."""
+    order, before = breadth_first_order(graph, start, directed=True)
+    place = np.empty(graph.shape[0], dtype=np.int64)
+    place[order] = np.arange(len(order))
+    parent, ends = place[before[order[1:]]], [1]
+    while ends[-1] < len(order):
+        ends.append(1 + int(np.searchsorted(parent, ends[-1])))
+    return order, np.array(ends)
+
+
+def elimination_work(matrix, enough=None):
+    """``(work, depth)`` of a symmetric sparse pattern, whole numbers from its graph alone, the same on every machine.
+
+    work: about the multiplications of a factorization, the sum of s (s + b)^2 over separators of s nodes that cut parts
+    already touching b nodes of earlier ones. A separator is the smallest level, in the middle three fifths, of the
+    distances from one end of its part, so a coiled wire or a folded sheet counts as thin as it is. Parts of less than
+    1/64 of the nodes, which add little, are left out. depth: the most levels of a part, which the iterations of a
+    conjugate-gradient solve grow with.
+
+    enough: with it the count stops once it is known whether ``work >= enough*depth``, and only that is to be read from the
+    result: when work has come so far, or when the widest level of the whole graph is too narrow for it. There are fewer
+    than 128 separators, none is wider than that level but by chance, and each touches about two others at most."""
+    size = matrix.shape[0]
+    graph = sp.csr_array((np.ones(matrix.nnz), matrix.indices, matrix.indptr), shape=matrix.shape)
+    work, depth, stack = 0, 0, [np.arange(size)]
+    while stack:
+        part = stack.pop()
+        rows = graph[part]
+        near = np.zeros(size, dtype=bool)
+        near[rows.indices] = True
+        near[part] = False
+        border, own = int(np.count_nonzero(near)), rows[:, part]
+        order, ends = _levels(own, 0)
+        if len(order) < len(part):                                        # pieces that do not touch
+            label = connected_components(own, directed=False)[1]
+            pieces = np.split(part[np.argsort(label, kind="stable")], np.cumsum(np.bincount(label))[:-1])
+        else:
+            order, ends = _levels(own, int(order[-1]))
+            count = np.diff(ends, prepend=0)
+            depth = max(depth, len(ends))
+            if enough is not None and len(part) == size and 128*9*int(count.max())**3 < enough*depth:
+                break
+            middle = np.flatnonzero((5*(ends - count) >= len(part)) & (5*ends <= 4*len(part)))
+            cut = middle[np.argmin(count[middle])] if len(middle) else np.searchsorted(2*ends, len(part))
+            separator = int(count[cut])
+            work += separator*(separator + border)**2
+            if enough is not None and work >= enough*depth:
+                break
+            pieces = [np.sort(part[order[:ends[cut] - separator]]), np.sort(part[order[ends[cut]:]])]
+        stack.extend(piece for piece in pieces if 64*len(piece) > size)
+    return work, depth
 
 
 class OrderedFactor:

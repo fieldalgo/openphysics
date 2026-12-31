@@ -5,7 +5,7 @@ import pytest
 import scipy.sparse as sp
 from scipy.sparse.linalg import splu
 
-from galerkin.core.dissection import OrderedFactor, along_the_body, cross_section, nested_dissection
+from galerkin.core.dissection import OrderedFactor, along_the_body, cross_section, elimination_work, nested_dissection
 
 
 def _grid(n, seed=0):
@@ -217,3 +217,19 @@ def test_a_last_unknown_cut_off_from_its_neighbours_waits_for_them():
         points[n, 0] = x
         place = np.argsort(nested_dissection(matrix.tocsc(), points, last=np.arange(n + 1) == n))
         assert place[n] > place[n // 2]
+
+
+def test_the_work_is_counted_on_the_graph_alone():
+    """A chain of 640: single nodes cut it, the first touching none of the others and each next one or two."""
+    chain = sp.diags_array([1.0, 1.0, 1.0], offsets=[-1, 0, 1], shape=(640, 640)).tocsc()
+    work, depth = elimination_work(chain)
+    assert depth == 640 and 1 + 4*2 < work <= 9*127
+    assert work >= depth and elimination_work(chain, 1)[0] >= depth          # narrow, and still not stopped too early
+    matrix, points = _grid(12)
+    work, depth = elimination_work(matrix)
+    assert elimination_work(matrix*7.0) == (work, depth) and depth >= 12
+    for enough in (1, work//depth, work//depth + 1, 100*work):               # the early stop says the same
+        early, levels = elimination_work(matrix, enough)
+        assert (early >= enough*levels) == (work >= enough*depth)
+    two = sp.block_diag([matrix, matrix], format="csc")                     # two bodies that do not touch: twice the work of one
+    assert elimination_work(two)[1] == depth and work <= elimination_work(two)[0] <= 2*work

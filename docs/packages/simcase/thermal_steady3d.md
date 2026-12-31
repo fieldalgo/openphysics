@@ -397,7 +397,7 @@ The summary of a document that gives the key says in `solver` what the solve did
 (null when it was factorized without one), `iterations` and `factorized`. A line is printed too.
 
 A document with `radiation`, `natural_convection`, `enclosure_radiation` or a conductivity table is solved by Newton steps that are
-factorized, and does not take the key. Neither do `thermal.transient3d` and `joule.steady3d`.
+factorized, and does not take the key. Neither does `thermal.transient3d`. [`joule.steady3d`](joule_steady3d.md#large-models-by-iteration) takes it for both of its solves.
 
 ### Conductivity along the material axes
 
