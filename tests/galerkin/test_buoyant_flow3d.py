@@ -790,6 +790,32 @@ def test_a_slowly_falling_supg_newton_is_not_read_as_stalled(record_property):
     assert error <= 3 * stated                       # measured 3.2e-8 against 8.6e-4 (was 1.4e-2)
 
 
+def test_a_stalled_error_estimate_is_no_converged_state(monkeypatch, record_property):
+    # solver="gmres" estimates the error left with FGMRES solves; where such a solve does not converge the state
+    # was accepted on the residual's test alone: forced here, Ra 2.7e5 at 1e-9 K came back 4.7e-3 off where the
+    # warning states 8.6e-5. Registered: refused naming the stalled estimate, or within 3 times the stated error
+    reference = None
+    for rayleigh in (1e5, 2e5, 2.7e5):                 # ramped at 0 K and 10 K, where rounding plays no part
+        reference = _flux_air_cube(rayleigh, 10.0, 0.0, initial=reference, newton_iterations=60)
+
+    def stalled(self, b):
+        raise bf._bkrylov.LinearStall(3, 1.0, self.eta)
+    monkeypatch.setattr(bf._KrylovFactors, "solve", stalled)
+    try:
+        hot = _flux_air_cube(2.7e5, 1e-9, 300.0, solver="gmres")
+    except BuoyantFlow3DConvergenceError as exc:
+        print(f"refused: {exc}")
+        assert "error estimate's iterative solve did not converge" in str(exc)   # measured: refused so
+        assert 'solver="direct"' in str(exc)
+        return
+    error = _speed_error(hot, reference)
+    found = [w for w in hot.warnings if w.startswith(ROUNDING)]
+    assert found
+    stated = float(re.search(r"wrong by at least about (?:eps T0 / dT = )?([0-9.e+-]+[0-9])", found[0]).group(1))
+    record_property("stalled_estimate", {"error": error, "stated": stated, "path": hot.continuation})
+    assert error <= 3 * stated
+
+
 # -- fluid entering without a prescribed temperature ------------------------------------------
 
 def _chimney(inlet_temperature=None, traction=False, forced=None):
@@ -882,7 +908,9 @@ def test_a_hydrostatic_body_force_that_fills_the_momentum_scale_is_warned(record
     # the rounding of the filled rows
     assert found and plain.warnings == ()
     assert error <= float(found[0].split("up to about ")[1].split(" ")[0])
-    assert error <= 1e-5                             # post hoc bound: measured 1.5e-6
+    # registered for a load-balanced scale: within 1e-6 of the unloaded case; measured 1.5e-6, above it, and not
+    # decidable while the scale keeps the load. The bound below is a post hoc regression value, not that gate
+    assert error <= 1e-5                             # post hoc bound: measured 1.5e-6 (registered aim 1e-6)
 
 
 # -- the plain energy balance ------------------------------------------------------------------
