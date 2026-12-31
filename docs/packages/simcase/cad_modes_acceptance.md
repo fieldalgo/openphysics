@@ -8,7 +8,7 @@
 
 This page fixes the acceptance criteria and the case corpus for the natural frequencies and mode shapes of a CAD
 part (the study kind `modes`), as the draft of [contract version 17](cad_document_v17.md)
-(`claude/cad17-base` at `51534d69b8`, section 8 as made precise in `0bd25c05bd`) states in its section 8.
+(`claude/cad17-base` at `51534d69b8`, section 8 as made precise in `0bd25c05bd` and `96c97c3c27`) states in its section 8.
 
 The corpus was registered on 2026-12-31, before any code of version 17's solve. Expected values are not weakened
 later. It is [`tests/simcase/cad_modes_cases.json`](../../../tests/simcase/cad_modes_cases.json) with 12 cases,
@@ -63,6 +63,13 @@ both sizes of the last pair is above 100 times that run's `relative_rounding` fo
 10⁻⁵ at the finest order 2 size, must be so gated. The first, expected near 10⁻⁸ there, may fall under that floor and
 is then reported. MO6 reads the effective mass with e moving every node, held ones included, as section 4 says.
 
+**Limits.** MO9 does not make the engine refuse on its own (section 5's `CAD_STRUCTURE` `reason` `modes`: a
+residual, rounding above 10 % or modes it cannot separate): no registered part is known to cause it, and the engine's
+own tests cover it. The refusal of a version 17 file by a version 16 reader is in the readers' shared fixtures
+(section 9). MO9's document checks give the same code and path as those fixtures (`tests/simcase/cad_v17_modes.json`
+of the readers' part). MO8 compares only what it can read: a record whose mesh it cannot read whole is reported as
+not compared.
+
 ## Cases
 
 | ID | Status | Title | Expected |
@@ -78,4 +85,4 @@ is then reported. MO6 reads the effective mass with e moving every node, held on
 | MO9 | registered | The refusals of sections 2, 3 and 5: code, path and params | Each item starts from MO2's cantilever (steel, side/left held) unless it names another start, changes what it lists, and is refused with exactly that code and path (document checks) or params (run checks); a params value written as a phrase is computed by the runner as it says. Section 5's CAD_STRUCTURE reason modes (the engine's own refusals) is not made to happen here: the engine's tests cover it. The refusal of a version 17 file by a version 16 reader belongs to the readers' shared fixtures (section 9). |
 | MO10 | registered | A sweep of the cantilever's thickness: each point's frequencies are those of a single run, bit for bit | MO2's cantilever with its thickness (extrude2 depth) swept over 4, 5 and 6 mm, the modes study of count 4 at order 2, h 2.5 mm. Each point's values.modes equal, bit for bit, those of a single run of the document with that depth, and the sweep's summary has the columns mode_1_hz to mode_4_hz then mass_kg (section 4). |
 | MO11 | registered | Two separated bars of different length, each held: the list is both bars' frequencies together | MO4's two bars (steel 60 mm, body3; aluminium 40 mm, body7; 10 x 10 mm, nu 0, all eight sides held by symmetry) with their touching faces separated, body3 held at its start and body7 at its end, so each is held at one end and free where they touch (section 3: a separated contact transfers nothing). The list is the two bars' held-free frequencies together: steel (2n - 1) c / (4 L), c = 5047.5 m/s, L 60 mm, and aluminium, c = 5091.8 m/s, L 40 mm; the four lowest are 21031.44, 31823.44, 63094.31, 95470.33 Hz, each within 1e-3 at order 2, h 5 mm, count 4. Every other mode lies above 178 kHz. |
-| MO12 | registered | The slender cantilever at order 1 carries the locking warning, and its first frequency is too high | MO2's cantilever (200 x 10 x 5 mm steel, side/left held) at order 1, h 2.5 mm, count 2. Four-node tetrahedra are far too stiff in bending (section 3), so values.warnings has the entry of the engine's locking warning, and the first frequency is above MO2's beam reference, 101.8725 Hz (Timoshenko, bending in z). |
+| MO12 | registered | The slender cantilever at order 1 carries W-P1-LOCKING, and its first frequency is too high | MO2's cantilever (200 x 10 x 5 mm steel, side/left held) at order 1, h 2.5 mm, count 2. Four-node tetrahedra are far too stiff in bending (section 3), so values.warnings has an entry with the code W-P1-LOCKING (section 4), and the first frequency is above MO2's beam reference, 101.8725 Hz (Timoshenko, bending in z). |
