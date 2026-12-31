@@ -1,7 +1,7 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
 import {TemperatureView3D} from './workspace-model3d-results.mjs';
-import {isCadHeatRecord,cadResultName} from './workspace-cad-heat-record.mjs';
+import {isCadHeatRecord,cadResultName,holdsTemperature} from './workspace-cad-heat-record.mjs';
 import {MAX_RUNS} from './workspace-model3d-session.mjs';
 import {CAD_UNITS} from './workspace-cad-schema.mjs';
 import {fixedFaces,hasFixedTemperature,meshBlock} from './workspace-cad-selection.mjs';
@@ -359,7 +359,8 @@ export function createCadHeatControls(){
    again.onclick=()=>{if(isStudyRecord(r))return;
     if(drafts.size){error=word('Apply or discard the CAD edit first.','CAD 편집을 적용하거나 취소하세요.');ctx.render();return;}solve(i);
    };
-   article.append(map,again);section.append(article);
+   // only a run that holds a temperature field offers it (a structural, electric or modes run has none to show)
+   article.append(...holdsTemperature(r)?[map]:[],again);section.append(article);
   }
   const r=shown===null?null:records[shown];
   if(r?.surface&&!isStudyRecord(r)){
