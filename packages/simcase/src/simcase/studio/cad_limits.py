@@ -27,11 +27,16 @@ import math
 #: calibration's Intel processor and 138.5 to 141.2 MB on CI's runner (AMD EPYC 9V74), where every run measured
 #: about 17 to 22 MB more than on Intel; the largest, rounded up to 5 MB
 BASE_MB = 145.0
-#: cad_document_v17.md section 6: a modes study's memory line, ``base + slope T / 1000`` MB at orders 1 and 2, and its time
-#: slope in s per 1000 tetrahedra over TIME_BASE_S, fitted on tests/simcase/data/cad_memory_modes.json by version 12
-#: section 8's rule (the measured range is stated there). Kept apart from SLOPES: no other kind's model changes
-MODES_MEMORY = {"modes": (145.0, 0.0), "modes_p2": (145.0, 0.0)}
-MODES_TIME_SLOPES = {"modes": 0.0, "modes_p2": 0.0}
+#: cad_document_v17.md section 6, fitted on tests/simcase/data/cad_memory_modes.json, kept apart from SLOPES so that no
+#: other kind's model changes. A modes study's memory line refuses (before and after meshing), so it is the low side:
+#: ``base + slope T / 1000`` MB with the smallest (measured MB - base) per 1000 tetrahedra over the runs of more than
+#: 5000 tetrahedra, rounded down at the third decimal, so that no measured run is refused by it; the count before the
+#: factorization (cad_fill.modes_check) refuses the rest. The advice (``path_mb``, never a refusal) is the high side:
+#: every measured run at or below 0.95 of it. The time slope is s per 1000 tetrahedra over TIME_BASE_S, the largest over
+#: the whole runs of more than 5000 tetrahedra, rounded up at the third decimal
+MODES_MEMORY = {"modes": (145.0, 1.803), "modes_p2": (145.0, 57.14)}
+MODES_ADVICE = {"modes": (145.0, 10.095), "modes_p2": (145.0, 109.88)}
+MODES_TIME_SLOPES = {"modes": 0.281, "modes_p2": 1.885}
 #: MB per 1000 tetrahedra, by kind of solve: the largest (measured MB - 115) per 1000 tetrahedra over the
 #: runs of more than 5000 tetrahedra, rounded up at the third decimal, so that every measured run is at or below
 #: its line (fitted with the first base, 115 MB; a larger base keeps every run below)
@@ -317,6 +322,9 @@ def path_mb(kind, tetrahedra, nodes, path=None):
     depending on the support reach, which is not known before meshing. ``path`` ``"iterative"`` or
     ``"direct"`` takes that path's term alone for such a solve. The electric term is the factorization's also where
     galerkin iterates first (a large body that takes long to factorize): the factorization follows an iteration that is not accepted."""
+    if kind in MODES_ADVICE:                              # cad_document_v17.md section 6: the high side
+        base, slope = MODES_ADVICE[kind]
+        return base + slope * float(tetrahedra) / 1000.0
     if kind == "electric":
         return direct_mb(kind, tetrahedra, nodes)
     if kind != "structural":
