@@ -38,11 +38,12 @@ def scan(k, entry):
             "alike": c["intervals_halved_as_far_by_the_run"], "not_judged": c["not_judged"]}
 
 
-def kept(scans):
-    """The first KEEP candidates, in order, whose run halved some, not all, intervals as far as the check."""
+def kept(scans, skip=0):
+    """The first KEEP candidates, in order, after the first `skip`, whose run halved some, not all, intervals as far as
+    the check (SN1: skip 0, with S = 0.05; SN1b: skip 40, with S = 0.4, on runs not judged before)."""
     partial = sorted(s["candidate"] for s in scans
                      if s["status"] == "ok" and s["alike"] is not None and 0 < s["alike"] < s["steps"])
-    return partial[:KEEP]
+    return partial[skip:skip + KEEP]
 
 
 def judge(k, entry):
@@ -105,18 +106,23 @@ def score(records):
 def _main(argv):
     if argv[0] == "scan":
         part, parts, path = int(argv[1]), int(argv[2]), argv[3]
+        first, last = (int(argv[4]), int(argv[5])) if len(argv) > 5 else (0, 300)
         with open(path, "w", encoding="utf-8") as f:
-            for k, entry in enumerate(cases.sn1_candidates()):
-                if k % parts == part:
+            for k, entry in enumerate(cases.sn1_candidates(last)):
+                if k >= first and k % parts == part:
                     f.write(json.dumps(scan(k, entry)) + "\n")
                     f.flush()
     elif argv[0] == "judge":
         part, parts = int(argv[1]), int(argv[2])
         i = argv.index("--out")
-        scans = [json.loads(line) for p in argv[3:i] for line in open(p, encoding="utf-8")]
-        assert len(scans) == 300, len(scans)
-        chosen = kept(scans)
-        entries = cases.sn1_candidates()
+        skip = int(argv[argv.index("--skip") + 1]) if "--skip" in argv else 0
+        files = [a for a in argv[3:i] if a != "--skip" and not a.isdigit()]
+        scans = [json.loads(line) for p in files for line in open(p, encoding="utf-8")]
+        count = max(s["candidate"] for s in scans) + 1
+        assert len(scans) == count, (len(scans), count)
+        chosen = kept(scans, skip)
+        assert len(chosen) == KEEP, len(chosen)
+        entries = cases.sn1_candidates(count)
         with open(argv[i + 1], "w", encoding="utf-8") as f:
             for j, k in enumerate(chosen):
                 if j % parts == part:
