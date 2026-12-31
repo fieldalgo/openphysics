@@ -4109,6 +4109,70 @@ try {
       bad.length === 0, {bad: bad.slice(0, 6), counted: Object.fromEntries(Object.entries(NAMES).map(([k, v]) => [k, v.length]))});
   }
 
+  // ---- TW: Compare with twice the size is offered once: with both the steady heat's estimate and a study's on screen,
+  // only the study's, which answers for the study shown; with the steady heat's alone (no study, or a study run going,
+  // whose estimate is not shown), the steady heat's as before; no id twice on the page; in English and Korean ----
+  {
+    const k = (id, kind, f) => ({id, kind, ...f});
+    const block = studies => ({format: 'openphysics-cad', version: 16, name: 'Block', unit: 'mm', next_id: 100, files: [], workplanes: [],
+      commands: [{op: 'sketch', id: 'sketch1', plane: 'XY', points: [{id: 'a', xy: [0, 0]}, {id: 'b', xy: [40, 0]}, {id: 'c', xy: [40, 10]}, {id: 'd', xy: [0, 10]}],
+        lines: [{id: 'l1', start: 'a', end: 'b'}, {id: 'l2', start: 'b', end: 'c'}, {id: 'l3', start: 'c', end: 'd'}, {id: 'l4', start: 'd', end: 'a'}], arcs: [], circles: [],
+        constraints: [k('o', 'origin', {point: 'a'}), k('h1', 'horizontal', {line: 'l1'}), k('v1', 'vertical', {line: 'l2'}), k('h2', 'horizontal', {line: 'l3'}),
+          k('v2', 'vertical', {line: 'l4'}), k('w', 'length', {line: 'l1', value: 40}), k('h', 'length', {line: 'l2', value: 10})]},
+        {op: 'extrude', id: 'extrude2', sketch: 'sketch1', body: 'body3', operation: 'new', depth: 10, flip: false}],
+      materials: [{id: 'm', name: 'Steel', thermal_conductivity: 50, density: 7850, young_modulus: 2e11, poisson_ratio: 0.3}],
+      bodies: [{body: 'body3', material: 'm'}], interfaces: [],
+      conditions: [{id: 'bc5', kind: 'fixed_temperature', kelvin: 300, faces: ['body3/extrude2/sketch1/side/l4'], unresolved: []},
+        {id: 'bc6', kind: 'fixed', faces: ['body3/extrude2/sketch1/side/l4'], unresolved: []},
+        {id: 'bc7', kind: 'force', fx: 100, fy: 0, fz: 0, faces: ['body3/extrude2/sketch1/side/l2'], unresolved: []}],
+      studies});
+    const look = tab => tab.evaluate(() => {
+      const ids = [...document.querySelectorAll('[id]')].map(e => e.id), seen = new Set(), twice = new Set();
+      for (const id of ids) { if (seen.has(id)) twice.add(id); seen.add(id); }
+      return {buttons: [...document.querySelectorAll('button')].filter(b => /^(Compare with twice the size|두 배 크기와 비교)$/.test(b.textContent)).map(b => b.id),
+        heatRow: !!document.getElementById('cad-heat-estimate-row'), studyRun: !!document.getElementById('cad-study-run'),
+        studyEstimate: !!document.getElementById('cad-study-estimate'), running: !!document.getElementById('cad-study-cancel'), duplicates: [...twice]};
+    });
+    const tw = {};
+    for (const lang of ['en', 'ko']) {
+      const r = tw[lang] = {};
+      for (const [name, doc] of [['both', block([{id: 's1', name: 'Pull', kind: 'structural'}])], ['heat', block([])]]) {
+        const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
+        tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+        tab.on('pageerror', e => errors.push(String(e)));
+        await tab.goto(base + `/workspace?fresh=1&lang=${lang}`); await tab.waitForTimeout(800);
+        await tab.setInputFiles('#session-file', {name: 'block.json', mimeType: 'application/json',
+          buffer: Buffer.from(JSON.stringify({format: 'openphysics-studio-session', version: 1, application: 'model3d', document: doc}))});
+        await tab.waitForSelector('#cad-heat-estimate-row', {timeout: 60000}).catch(() => {}); await tab.waitForTimeout(1000);
+        r[name] = await look(tab);
+        if (name === 'both') {
+          // the button left answers for the study shown: its sizes appear under the study's estimate
+          await tab.click('#cad-study-sizes').catch(() => {});
+          await tab.waitForFunction(() => (document.getElementById('cad-study-sizes-text')?.textContent ?? '') !== '', null, {timeout: 120000}).catch(() => {});
+          r.answer = await tab.evaluate(() => ({study: document.getElementById('cad-study-sizes-text')?.textContent ?? '', heat: !!document.getElementById('cad-heat-sizes-text')}));
+          if (lang === 'en') await tab.screenshot({path: join(out, 'tw-twice-once.png')});
+          // a study run going: its estimate is not shown, so the steady heat's button is offered again
+          await tab.click('#cad-study-run-button').catch(() => {});
+          await tab.waitForSelector('#cad-study-cancel', {timeout: 10000}).catch(() => {});
+          r.running = await look(tab);
+          await tab.click('#cad-study-cancel').catch(() => {});
+          for (let i = 0; i < 120 && await tab.$('#cad-study-cancel'); i++) await tab.waitForTimeout(250);
+          await tab.waitForTimeout(800);
+          r.after = await look(tab);
+        }
+        await tab.close();
+      }
+    }
+    check('TW Compare with twice the size offered once: only the study\'s with both estimates on screen, answering for the study; the steady heat\'s alone without a study and while a study run goes; no id twice; in English and Korean',
+      ['en', 'ko'].every(lang => { const r = tw[lang] ?? {};
+        return r.both?.heatRow && r.both.studyEstimate && JSON.stringify(r.both.buttons) === '["cad-study-sizes"]' && r.both.duplicates.length === 0
+          && r.heat?.heatRow && !r.heat.studyRun && JSON.stringify(r.heat.buttons) === '["cad-heat-sizes"]' && r.heat.duplicates.length === 0
+          && r.answer?.study !== '' && r.answer?.heat === false
+          && r.running?.running && !r.running.studyEstimate && JSON.stringify(r.running.buttons) === '["cad-heat-sizes"]' && r.running.duplicates.length === 0
+          && JSON.stringify(r.after?.buttons) === '["cad-study-sizes"]' && r.after.duplicates.length === 0; }),
+      tw);
+  }
+
   // ---- SW: a structural study's self-weight (version 16 section 19): a steel bar 10 × 10 × 100 mm hung from its top
   // face on rollers (ν = 0, so the hand values are exact): weight ρ·g·V = 0.7649187 N and the bottom's drop
   // ρ·g·L²/(2E) = 1.9123e-6 mm, which second-order elements hold exactly (a quadratic displacement); and two blocks
