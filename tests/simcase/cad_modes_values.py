@@ -92,8 +92,8 @@ def stored_values():
 
 
 # Cases that ran through the runner and met every gate, on the merged tree of the solve (2026-12-31;
-# MO8, MO9 and MO10 after the changes the coordinator decided).
-WIRED = ("MO2", "MO3", "MO4", "MO5", "MO6", "MO7", "MO8", "MO9", "MO10", "MO11", "MO12")
+# MO1, MO8, MO9 and MO10 after the changes decided for them).
+WIRED = ("MO1", "MO2", "MO3", "MO4", "MO5", "MO6", "MO7", "MO8", "MO9", "MO10", "MO11", "MO12")
 RUNNER = "pytest:tests/simcase/test_cad_modes_runner.py::test_case[{}]"
 
 
