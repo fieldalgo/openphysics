@@ -1290,9 +1290,10 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # I-CRACK-RUN of mechanics.phase_field_fracture2d (a peak of the reaction between two load factors): 347 and 44 until then.
     # W-PLASTIC-BIFURCATION of mechanics.finite_strain_plasticity3d (a path past a load where the body can turn aside): 348 and 245 until then.
     # W-ACTUATION-MESH of em.electrostatic_actuation2d: 346 and 243 until then.
-    assert len(codes) == 447
+    # W-FSI-ENERGY of fsi.transient2d (the engine's energy check: energy that no load supplied): 447 and 317 until then.
+    assert len(codes) == 448
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 66
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 317
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 318
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 64
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
@@ -2122,10 +2123,10 @@ PHASE_FIELD_MENUS = {"critical_energy_release_rate": ("N/m", "kN/m", "kJ/m^2"), 
 # simcase's mechanics.phase_field_fracture2d documents add kN/m and kJ/m^2 to the toughness menu and the depth total
 # fracture_energy (output).
 PHASE_FIELD_OUTPUT_ONLY = {"fracture_energy_per_depth": "J/m", "fracture_energy": "J"}
-#: simcase's fsi.transient2d documents: the fluid's kinetic energy, its outflow flux and the two sides' interface
-#: powers, per metre of depth (results)
+#: simcase's fsi.transient2d documents: the fluid's kinetic energy, its outflow flux, the two sides' interface
+#: powers and the given loads' power, per metre of depth (results)
 FSI_DOCUMENT_OUTPUT_ONLY = {"kinetic_energy_per_depth": "J/m", "kinetic_energy_flux_per_depth": "W/m",
-                            "interface_power_per_depth": "W/m"}
+                            "interface_power_per_depth": "W/m", "load_power_per_depth": "W/m"}
 #: galerkin's 3D flow results: the iterative linear solve's iteration counts and true relative residual (results)
 FLOW3D_LINEAR_OUTPUT_ONLY = {"linear_iterations": "1", "linear_relative_residual": "1"}
 # galerkin.low_mach_buoyant_flow: the thermodynamic pressure of an enclosed ideal-gas part (the menu of absolute_pressure).
@@ -3194,7 +3195,9 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # galerkin.thermoviscous_acoustics adds bulk_viscosity (material, api) and fifteen results: 660 and 852 until then.
     # simcase's fsi.steady2d and fsi.transient2d documents add kinetic_energy_per_depth, kinetic_energy_flux_per_depth
     # and interface_power_per_depth (results) and the document place of spectral_radius: 634 and 821 until then.
-    for name in ("kinetic_energy_per_depth", "kinetic_energy_flux_per_depth", "interface_power_per_depth"):
+    # and load_power_per_depth (the energy check's load power, a result) with W-FSI-ENERGY.
+    for name in ("kinetic_energy_per_depth", "kinetic_energy_flux_per_depth", "interface_power_per_depth",
+                 "load_power_per_depth"):
         assert units.quantity(name).places == ("result",), name
     assert units.quantity("spectral_radius").places == ("document", "api")
     # simcase's semiconductor.steady2d documents name the gate's work function from the intrinsic level,
@@ -3523,7 +3526,8 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # The stress at the corners of a hexahedron (corner_stress of simcase's hexahedra) is a role word, "corner", with its
     # nine components: 1232 until then.
     assert units.quantity("corner_stress").unit == "Pa" and "document" not in units.quantity("corner_stress").places
-    assert len(units._ENTRIES) == 1020 and len(names) == 1360
+    # load_power_per_depth of simcase's fsi.transient2d (the energy check's load power): 1020 and 1360 until then.
+    assert len(units._ENTRIES) == 1021 and len(names) == 1361
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
