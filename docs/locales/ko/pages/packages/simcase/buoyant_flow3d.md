@@ -19,15 +19,18 @@
 - [`examples/simcase/buoyant_cube3d.json`](../../../../../../examples/simcase/buoyant_cube3d.json): 20 mm 공기 정육면체.
   `left` 면(x = 0) 299.15 K, `right` 면 287.15 K, 나머지 넷은 단열, 중력은 −y 방향. 공기의 밀도, 점성, 비열은 기준 온도
   293.15 K에서 physmat의 건조 공기 표로 얻습니다. 옆면 기준 Rayleigh 수는 1.006e4이고 Nusselt 수는 1.962입니다. 요소
-  6 mm, 미지수 4,553개, 약 3초. `plain_energy_balance`는 4.1e-4이므로 경고가 없습니다. 중력이 −z 방향(압출 경로의 층을
+  6 mm, 미지수 4,553개, 약 2초이고 [메시 점검](#메시-점검)에 약 8초가 더 듭니다. 점검은 벽 열을 4.7 % 움직여 경고합니다
+  (`W-MESH-CHANGE`): 6 mm는 이 정육면체에 거칩니다(8 mm 메시는 6 %, 5 mm는 0.4 % 낮았음). `plain_energy_balance`는
+  4.1e-4. 중력이 −z 방향(압출 경로의 층을
   가로지름)이면 같은 메시에서 1.01e-2로 단순 수지 경고가 나오고, 5 mm면 1.6e-3이 되지만 세 배 오래 걸립니다.
 - [`examples/simcase/buoyant_double_glazing3d.json`](../../../../../../examples/simcase/buoyant_double_glazing3d.json):
   2D 이중 유리의 층을 z 방향으로 놓은 것. 4 mm 유리판(physmat의 용융 실리카) 양쪽의 20 mm 공기층 둘, y 방향 높이 40 mm
   (중력은 −y), x 방향 깊이 20 mm, 실내 쪽 면 `z0` 293.15 K, 실외 쪽 면 `z1` 273.15 K. 닫힌 유체 부분 둘; 장치를 0.0202 W가
   지나며 Nusselt 수는 2.16. 요소 10 mm, 미지수 4,639개, 몇 초. 실행에는 `W-THERMAL-LAYER`가 있습니다: Rayleigh 추정
   1.53e5에서 벽 경계층은 약 2.0 mm 두께인데 벽 셀은 10 mm까지이므로 열률이 낮습니다. 6 mm(미지수 15,315개, 약 18초)에서는
-  경고가 없어지고 장치를 0.02136 W가 지납니다(Nu 2.29), 5.8 % 더 많습니다. 예제는 테스트를 짧게 두려고 10 mm를
-  지킵니다.
+  경고가 없어지고 장치를 0.02136 W가 지납니다(Nu 2.29), 5.8 % 더 많습니다. 메시 점검은 10 mm에서 열을 11 % 움직여
+  역시 경고합니다(`W-MESH-CHANGE`); 실행은 약 3초, 점검은 8초 더. 예제는 테스트를 짧게 두려고 10 mm를 지키며, 그것을
+  말하는 경고가 함께 나옵니다.
 
 ```python
 from simcase import Document, run
@@ -223,8 +226,8 @@ larger mesh.element_size, or below the direct size limit". 메모리는 한도�
 
 - 연속법 키는 `load_step_count`와 `iteration_limit`이며, 엔진의 `continuation_steps`와 `newton_iterations`에 해당하는
   등록부 이름입니다.
-- 두 예제 모두 전체 중력에서 바로 수렴하므로 `I-CONTINUATION`이 없습니다. 정육면체 예제에는 경고가 없고, 이중 유리에는
-  `W-THERMAL-LAYER`(위의 예제 참고)와 `I-LIBRARY-TEMPERATURE`가 있습니다.
+- 두 예제 모두 전체 중력에서 바로 수렴하므로 `I-CONTINUATION`이 없습니다. 정육면체 예제에는 `W-MESH-CHANGE`가, 이중 유리에는
+  `W-THERMAL-LAYER`, `W-MESH-CHANGE`(위의 예제 참고)와 `I-LIBRARY-TEMPERATURE`가 있습니다.
 - Rayleigh 추정이 1e4인 10 mm 정육면체(n = 2)에는 `W-THERMAL-LAYER`가 있습니다. K4는 두 실행의 코드를 비교하며, 같습니다.
 - K2(가벼운 것), K3, K4(가벼운 것), K5, K7, K11의 메시는 10 mm 정육면체(n = 2)이며, 기본 테스트를 짧게 두려고 등록 뒤에
   골랐습니다. 예제 자신의 6 mm 메시의 K4와 n = 6의 K2는 느린 묶음에 있습니다.
