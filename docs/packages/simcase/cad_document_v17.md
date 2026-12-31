@@ -112,7 +112,8 @@ space the equal ones span.
 frequencies are finite, positive and in rising order; the effective masses along each axis sum to at most `mass_kg`
 within 10⁻⁹ of it. A record that fails one is refused with `CAD_STRUCTURE`, `reason` `modes`.
 
-**Summary (version 12 section 8).** `mode_1_hz` to `mode_<count>_hz`, then `mass_kg`. A sweep's table and chart
+**Summary (version 12 section 8).** `mode_1_hz` to `mode_<count>_hz`, then `mass_kg`; before them
+`element_order`, where the study writes it (version 16 section 15.5), as for a structural study. A sweep's table and chart
 therefore follow each frequency by its place in the list. Two modes that cross exchange places, and the page says so.
 
 ## 5. Refusals of the engine
@@ -142,8 +143,8 @@ and 2.7 GB, and one of 27,783 took 9 s and 0.8 GB (one thread), so memory decide
 The study panel offers **Natural frequencies** with the number of modes, the element order, the bodies and the mesh.
 The result shows a table of the modes (frequency, effective mass along x, y and z), and the shape of the chosen mode
 drawn on the part, deformed, coloured by its relative displacement from 0 to 1, still or moving. The words say that
-the size of the motion is not a result. The table exports as CSV. The server's MSH, VTU and XDMF exports (version 12 section 10) and
-`simcase.export` take the record like any other: one file with every mode, a vector `mode_<n>` per node for each, and the
+the size of the motion is not a result. The table exports as CSV. The server's MSH and VTU exports (version 12 section 10) and, in
+Python, `simcase.export` with VTU and XDMF take the record like any other: one file with every mode, a vector `mode_<n>` per node for each, and the
 frequencies `frequency_hz` as field data.
 
 ## 8. Registered cases
@@ -170,7 +171,7 @@ Fixed before any code runs. References are closed forms or an independent solve;
 | Part | Changes |
 |---|---|
 | Readers and editing | version 17 and the kind `modes` in Studio's reader and editor and in the worker's reader, with shared fixtures |
-| Server | the checks, the solve, the record, the summary, the memory count, the estimate, and the MSH, VTU and XDMF exports |
+| Server | the checks, the solve, the record, the summary, the memory count, the estimate, the MSH and VTU exports and `simcase.export` |
 | Studio | the panel, the table with its CSV, the shapes, and the buttons of the server's exports |
 | Acceptance | the cases of section 8, written before the solve lands |
 
