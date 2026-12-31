@@ -108,10 +108,9 @@ def build():
         step = {"op": "converge_modes", "study": modes_study(3, order), "h_mm": sizes,
                 "compare": {"by": "rank", "modes": [1, 2, 3]}, "reference_hz": ref, "ends": ends,
                 "order_min": 1.7 if order == 1 else 3.4}
-        if order == 1:
-            step["order_on_modes"] = [1, 2, 3]
-        else:
-            step["order_on_modes"] = [3]
+        step["order_on_modes"] = [1, 2, 3]
+        step["rounding_floor"] = {"factor": 100, "of": "relative_rounding", "must_hold_on_modes": [3]}
+        if order == 2:
             step["finest_error_rel_max"] = 1e-4
         step["expect_mass_kg"] = {"value": mass_bar, "tol": {"rel": 1e-9}}
         return step
@@ -132,12 +131,14 @@ def build():
             "the three-dimensional bar has the one-dimensional axial modes f_n = (2n - 1) c / (4 L) and n c / (2 L), "
             "c = sqrt(E / rho) = 5047.5 m/s: 12618.86, 37856.58, 63094.31 Hz and 25237.72, 50475.45, 75713.17 Hz. "
             f"Every other mode varies across the section and lies above c_s / (2 b) = {floor:.0f} Hz, so the three "
-            "lowest modes of the list are the axial ones and are compared by rank. Order 1 at h 10, 5, 2.5 mm: "
-            "each mode's relative error falls at order at least 1.7 between 5 and 2.5 (a frequency's error goes "
-            "as h^2 at order 1, h^4 at order 2). Order 2 at h 20, 10, 5 mm: the third mode's error falls at order "
-            "at least 3.4 between 10 and 5, and all three are within 1e-4 at 5 mm. The order of the first two "
-            "modes at order 2 is not gated: their error at 5 mm is expected near 1e-8, where the engine's own "
-            "rounding (relative_rounding) can be of the same size. values.mass_kg is rho V = 0.0785 kg."),
+            "lowest modes of the list are the axial ones and are compared by rank, each on its own. Order 1 at h "
+            "10, 5, 2.5 mm: each mode's relative error falls at order at least 1.7 between 5 and 2.5 (a frequency's "
+            "error goes as h^2 at order 1, h^4 at order 2). Order 2 at h 20, 10, 5 mm: each mode's error falls at "
+            "order at least 3.4 between 10 and 5, and all three are within 1e-4 at 5 mm. Section 8 gates the order "
+            "at sizes where rounding does not reach it: a mode's order is gated where its error at both sizes of the "
+            "pair is above 100 times that run's relative_rounding for the mode, and the third mode, whose error at "
+            "5 mm is expected near 1e-5, must be so gated (the first, near 1e-8 there, may fall under the floor and "
+            "is then reported). values.mass_kg is rho V = 0.0785 kg."),
     })
 
     # MO2: the slender cantilever at order 2 against Timoshenko beam theory
@@ -200,7 +201,7 @@ def build():
                              3, area=1e-4)
     cases.append({
         "id": "MO4", "criteria": [1, 4], "status": "registered",
-        "title": "Two bonded bars of steel and aluminium in series: the roots of Z1 cos a cos b = Z2 sin a sin b",
+        "title": "Two bonded bars of steel and aluminium in series: the roots of tan(k1 L1) tan(k2 L2) = Z1 / Z2",
         "start": "bar_pair",
         "steps": [
             material("body3", "steel_nu0"), material("body7", "aluminium_nu0"),
@@ -216,8 +217,9 @@ def build():
             "A 10 x 10 mm steel bar 60 mm long (body3, start held) with an aluminium bar 40 mm long bonded on its "
             "end (body7, free end), both nu 0 and all eight sides held by symmetry, order 2 at h 5 mm, count 3. "
             "The one-dimensional modes: u = sin(k1 z) in the steel, cos(k2 (L - z)) in the aluminium, equal "
-            "displacement and force at the joint, so Z1 cos(k1 L1) cos(k2 L2) = Z2 sin(k1 L1) sin(k2 L2) with "
-            "Z = A sqrt(E rho): 16369.28, 35519.54, 63197.39 Hz, each within 1e-3. Both bodies' other modes lie "
+            "displacement and force at the joint, so tan(k1 L1) tan(k2 L2) = Z1 / Z2 (section 8; the oracle solves "
+            "it as Z1 cos(k1 L1) cos(k2 L2) = Z2 sin(k1 L1) sin(k2 L2), with no poles) with Z = A sqrt(E rho), "
+            "body 1 the held steel: 16369.28, 35519.54, 63197.39 Hz, each within 1e-3. Both bodies' other modes lie "
             "above 178 kHz (MO1's bound). With equal materials the equation gives MO1's held-free bar exactly, "
             "which the corpus test checks. Each body's mass_kg is rho V."),
     })
@@ -284,14 +286,25 @@ def build():
             {"op": "remove_condition", "faces": [face("side/top")], "kind": "pressure"},
             {"op": "run", "study": "study92", "h_mm": 2.5, "label": "unloaded",
              "expect": {"unused_loads": None, "frequencies_equal": {"label": "loaded", "bit_for_bit": True},
-                        "mesh_key_equal": {"label": "loaded"}}},
+                        "mesh_key_equal": {"label": "loaded"},
+                        "mass_kg": {"value": steel["density"] * 0.2 * 0.01 * 0.005, "tol": {"rel": 1e-9}}}},
+            {"op": "remove_condition", "faces": [face("side/left")], "kind": "fixed"},
+            cond("displacement", [face("side/left")], dx=0.0, dy=0.0, dz=0.0),
+            {"op": "run", "study": "study92", "h_mm": 2.5, "label": "zero_displacement", "expect": {}},
+            {"op": "remove_condition", "faces": [face("side/left")], "kind": "displacement"},
+            cond("displacement", [face("side/left")], dx=0.1, dy=0.0, dz=0.0),
+            {"op": "run", "study": "study92", "h_mm": 2.5, "label": "displaced",
+             "expect": {"frequencies_equal": {"label": "zero_displacement", "bit_for_bit": True}}},
         ],
         "expect_text": (
             "MO2's cantilever, side/left held, a 1 MPa pressure on side/top, a structural study and a modes study "
             "(count 4, order 2) on one document, h 2.5 mm. The structural study runs. The modes record lists the "
             "pressure's ID in values.unused_loads. With the pressure removed, the modes study runs again on the "
             "same mesh (its mesh_key is the same) and gives the same frequencies bit for bit, with no "
-            "unused_loads key (section 4: only when there are any)."),
+            "unused_loads key (section 4: only when there are any), and values.mass_kg is rho V = 0.0785 kg. Then "
+            "side/left is held by a displacement support instead, all three components, first with dx = dy = dz = "
+            "0 and then with dx = 0.1 mm: the body vibrates about the displaced position, and in this linear study "
+            "the frequencies are those with the value 0, bit for bit (section 3)."),
     })
 
     # MO8: an imported STEP part against an independent code on the same ten-node mesh
@@ -401,6 +414,53 @@ def build():
             "mass_kg (section 4)."),
     })
 
+    # MO11: two separated bars of different length, each held
+    c_steel = O.wave_speed(s0["young_modulus"], s0["density"])
+    c_al = O.wave_speed(al["young_modulus"], al["density"])
+    first = O.bar_axial_hz(0.06, s0["young_modulus"], s0["density"], 4, "held-free")
+    second = O.bar_axial_hz(0.04, al["young_modulus"], al["density"], 4, "held-free")
+    together = sorted(first + second)[:4]
+    cases.append({
+        "id": "MO11", "criteria": [2], "status": "registered",
+        "title": "Two separated bars of different length, each held: the list is both bars' frequencies together",
+        "start": "bar_pair",
+        "steps": [
+            material("body3", "steel_nu0"), material("body7", "aluminium_nu0"),
+            {"op": "set_interface", "bodies": ["body3", "body7"], "state": "separated"},
+            cond("symmetry", [face(s) for s in SIDES]
+                 + [face(s.replace("/", "/r-"), "body7", "extrude6", "sketch5") for s in SIDES]),
+            cond("fixed", [face("start")]), cond("fixed", [face("end", "body7", "extrude6", "sketch5")]),
+            {"op": "run", "study": modes_study(4, 2), "h_mm": 5, "label": "mo11",
+             "expect": {"modes_by_rank": [{"frequency_hz": {"value": f, "tol": {"rel": 1e-3}}} for f in together]}},
+        ],
+        "expect_text": (
+            "MO4's two bars (steel 60 mm, body3; aluminium 40 mm, body7; 10 x 10 mm, nu 0, all eight sides held by "
+            "symmetry) with their touching faces separated, body3 held at its start and body7 at its end, so each "
+            "is held at one end and free where they touch (section 3: a separated contact transfers nothing). "
+            f"The list is the two bars' held-free frequencies together: steel (2n - 1) c / (4 L), c = {c_steel:.1f} "
+            f"m/s, L 60 mm, and aluminium, c = {c_al:.1f} m/s, L 40 mm; the four lowest are "
+            + ", ".join(f"{f:.2f}" for f in together)
+            + " Hz, each within 1e-3 at order 2, h 5 mm, count 4. Every other mode lies above 178 kHz."),
+    })
+
+    # MO12: the slender cantilever at order 1 is too stiff and says so
+    cases.append({
+        "id": "MO12", "criteria": [3], "status": "registered",
+        "title": "The slender cantilever at order 1 carries the locking warning, and its first frequency is too high",
+        "start": "cantilever",
+        "steps": [
+            material("body3", "steel"), cond("fixed", [face("side/left")]),
+            {"op": "run", "study": modes_study(2, 1), "h_mm": 2.5, "label": "mo12",
+             "expect": {"warning": "the engine's LockingWarning (its code as section 4 records it in values.warnings)",
+                        "first_frequency_above_hz": mo2_ref[0]}},
+        ],
+        "expect_text": (
+            "MO2's cantilever (200 x 10 x 5 mm steel, side/left held) at order 1, h 2.5 mm, count 2. Four-node "
+            "tetrahedra are far too stiff in bending (section 3), so values.warnings has the entry of the engine's "
+            f"locking warning, and the first frequency is above MO2's beam reference, {mo2_ref[0]:.4f} Hz "
+            "(Timoshenko, bending in z)."),
+    })
+
     fixtures = {
         "bar": box(10, 10, 100),
         "bar_pair": bar_pair(60, 40),
@@ -414,8 +474,8 @@ def build():
         "format": "openphysics-cad-modes-cases",
         "version": 1,
         "registered": "2026-12-31",
-        "registered_against": "contract version 17 draft (claude/cad17-base 51534d69b8), section 8, before any "
-                              "code of section 3",
+        "registered_against": "contract version 17 draft (claude/cad17-base 51534d69b8; section 8 as made precise "
+                              "in 0bd25c05bd, read at 07e1eb8023), before any code of section 3",
         "page": "docs/packages/simcase/cad_modes_acceptance.md",
         "about": "CAD natural frequencies (study kind modes, contract version 17): references from closed forms, "
                  "Timoshenko's beam and an independent finite element code. Registered before implementation; "
@@ -437,13 +497,16 @@ def build():
                             "to null in a refused item is removed.",
             "set_condition": "A structural condition on faces (fixed, symmetry, displacement, pressure pa, force).",
             "remove_condition": "Remove the condition of that kind on those faces.",
+            "set_interface": "Record a touching pair separated (bonded otherwise).",
             "start": "Start again from the named fixture.",
             "add_study": "Add a study with the given ID.",
             "run": "Run one study at h_mm (a study object, or the ID of one added) and check expect.",
             "converge_modes": "Run the study at each h_mm; compare the modes by rank with reference_hz; the "
                               "relative error of each mode in order_on_modes falls at order at least order_min "
-                              "on the last pair of sizes; finest_error_rel_max on every compared mode at the "
-                              "finest size.",
+                              "on the last pair of sizes, where its error at both of them is above rounding_floor's "
+                              "factor times that run's relative_rounding for the mode (the modes of "
+                              "must_hold_on_modes must be above it); finest_error_rel_max on every compared mode at "
+                              "the finest size.",
             "repeat": "Run the labelled run again on the same document.",
             "same_mesh_reference": "Solve the labelled record's mesh again with the named reference function.",
             "refused": "Run and expect the refusal: code and path for document checks, code and params for run "

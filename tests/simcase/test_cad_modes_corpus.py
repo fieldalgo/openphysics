@@ -38,8 +38,8 @@ def test_corpus_is_what_its_builder_writes():
 
 def test_corpus_shape():
     assert CORPUS["format"] == "openphysics-cad-modes-cases"
-    assert [c["id"] for c in CORPUS["cases"]] == [f"MO{i}" for i in range(1, 11)]
-    assert "51534d69b8" in CORPUS["registered_against"]
+    assert [c["id"] for c in CORPUS["cases"]] == [f"MO{i}" for i in range(1, 13)]
+    assert "51534d69b8" in CORPUS["registered_against"] and "0bd25c05bd" in CORPUS["registered_against"]
     for c in CORPUS["cases"]:
         assert c["status"] == "registered" and "runner" not in c, c["id"]
         assert set(c["criteria"]) <= {int(k) for k in CORPUS["criteria"]}, c["id"]
@@ -88,6 +88,9 @@ def test_mo1_references_are_the_closed_forms():
     assert [s["order_min"] for s in converge] == [1.7, 3.4, 1.7, 3.4]
     assert [s["h_mm"] for s in converge] == [[10, 5, 2.5], [20, 10, 5]] * 2
     assert [s.get("finest_error_rel_max") for s in converge] == [None, 1e-4, None, 1e-4]
+    for s in converge:      # section 8: each mode on its own, at sizes where rounding does not reach it
+        assert s["order_on_modes"] == [1, 2, 3]
+        assert s["rounding_floor"] == {"factor": 100, "of": "relative_rounding", "must_hold_on_modes": [3]}
 
 
 def test_mo1_axial_modes_are_the_lowest():
@@ -215,3 +218,30 @@ def test_mo9_refusals_name_the_contracts_codes():
     assert reasons == ["modes_count", "modes_memory"]
     props = [r["params"]["property"] for r in refused if r["code"] == "CAD_MATERIAL_PROPERTY"]
     assert props == ["density", "poisson_ratio"]
+
+
+def test_mo7_holds_with_a_displacement_support_and_counts_the_mass():
+    unloaded = step("MO7", "run", "unloaded")[0]["expect"]
+    assert unloaded["mass_kg"]["value"] == pytest.approx(STEEL["density"] * 1e-5, rel=1e-14)
+    zero = [s for s in CASES["MO7"]["steps"] if s["op"] == "set_condition" and s["kind"] == "displacement"]
+    assert [(s["dx"], s["dy"], s["dz"]) for s in zero] == [(0.0, 0.0, 0.0), (0.1, 0.0, 0.0)]
+    assert step("MO7", "run", "displaced")[0]["expect"]["frequencies_equal"] == {
+        "label": "zero_displacement", "bit_for_bit": True}
+
+
+def test_mo11_is_the_two_bars_together():
+    """Two separated bars, each held at one end: the union of their held-free closed forms, all below the
+    non-axial floor of either bar."""
+    ref = [m["frequency_hz"]["value"] for m in step("MO11", "run")[0]["expect"]["modes_by_rank"]]
+    steel = [(2 * n - 1) * math.sqrt(S0["young_modulus"] / S0["density"]) / (4 * 0.06) for n in range(1, 5)]
+    alu = [(2 * n - 1) * math.sqrt(AL["young_modulus"] / AL["density"]) / (4 * 0.04) for n in range(1, 5)]
+    assert ref == pytest.approx(sorted(steel + alu)[:4], rel=1e-14)
+    floor = min(O.non_axial_floor_hz(0.01, m["young_modulus"], m["poisson_ratio"], m["density"]) for m in (S0, AL))
+    assert max(ref) < floor
+    assert {"op": "set_interface", "bodies": ["body3", "body7"], "state": "separated"} in CASES["MO11"]["steps"]
+
+
+def test_mo12_compares_with_mo2s_beam():
+    above = step("MO12", "run")[0]["expect"]["first_frequency_above_hz"]
+    assert above == step("MO2", "run")[0]["expect"]["modes"][0]["frequency_hz"]["value"]
+    assert step("MO12", "run")[0]["study"]["element_order"] == 1
