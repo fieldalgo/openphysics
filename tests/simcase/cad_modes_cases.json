@@ -1013,7 +1013,8 @@
     1,
     2
    ],
-   "status": "registered",
+   "status": "wired",
+   "runner": "pytest:tests/simcase/test_cad_modes_runner.py::test_case[MO1]",
    "title": "A bar's axial frequencies converge at the element order to (2n - 1) c / 4L and n c / 2L",
    "start": "bar",
    "steps": [
