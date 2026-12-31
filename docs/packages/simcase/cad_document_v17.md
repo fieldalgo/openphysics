@@ -140,23 +140,32 @@ and 1.6 GB, and one of 26,460 took 8 s and 0.6 GB (one thread), so memory decide
   the free components. The check refuses where what the run holds plus 13.4 bytes per counted entry is above the
   limit: the smallest of every measured run above 10,000 unknowns (13.4 to 57.3 bytes on the dissection path, 66.4 to
   68.4 on SuperLU's own order for slender parts), so that no part that fits is refused. A part it lets through can
-  still stop at the watchdog: every part measured that stopped at 12,800 MB counted under that limit (the
-  second-order nist_ctc_01, nist_ctc_03, nist_ctc_05 and nist_ftc_06 parts, 717,306 to 894,276 unknowns). At 8,192 MB
-  the count refuses all of them but nist_ctc_03 at order 2, whose plain search lets SuperLU order where the dense
-  fronts fail the condition test; the count does not see that order. There the memory line below already refuses all
-  five before meshing (8,412 to 10,583 MB); at 12,800 MB it lets them pass, and the estimate's advice for them is
-  16,042 to 20,218 MB, above the limit. A run the watchdog stops answers `CAD_RESULT_LIMIT` `reason` `memory` (the
-  solve needed more than the limit; use a larger mesh size), with no record, and is not solved again.
+  still stop at the watchdog.
 - A part whose dense-front factor fails the condition test (on either search) takes the engine's earlier route with
-  its earlier memory. nist_ctc_03 at D/12, order 1: its first factor fails, and the run held 1,571 MB against a count
-  of 550 MB and an advice of 1,654 MB; its second factor passes the test with 2.5 to 3.1 times to spare, and one that
-  failed it there would take the earlier route, which stopped at 12,800 MB.
+  its earlier memory, which the count does not see. nist_ctc_03 at D/12, order 1: its first factor fails, and the run
+  held 1,571 MB against a count of 550 MB (its advice before meshing is 3,790 MB); its second factor passes the test
+  with 2.5 to 3.1 times to spare, and one that failed it there would take the earlier route, which stopped at 12,800 MB.
+- What refuses, in order. Before meshing, the expected tetrahedra (`cad_mesh.estimate_tetrahedra`) set the figure that
+  refuses, `CAD_MESH_LIMIT` `reason` `memory`: 145 MB plus 1.803 MB (order 1) or 57.14 MB (order 2) for every 1,000 of
+  0.73 times them, the smallest ratio of a mesh's tetrahedra to their expected count measured (0.738 on 13 CAD parts,
+  0.789 on the calibration meshes), so that no part that fits is refused; at order 2 the estimated unknowns over
+  820,000 refuse first (`reason` `unknowns`). After meshing the same line at the mesh's own tetrahedra refuses with
+  `CAD_RESULT_LIMIT` `reason` `memory`, then the count above with `modes_memory`. The advice, which refuses nothing,
+  is 145 MB plus 10.095 or 109.88 MB for every 1,000 of 1.86 times the expected tetrahedra (every measured run at or
+  below 0.95 of it at its mesh's count). The time is 2.2 s plus 0.281 or 1.885 s for every 1,000 of 1.2 times them;
+  over the study's time limit it gives the time warning and refuses nothing.
+- The second-order parts that the watchdog stopped at 12,800 MB, as the route answers them: nist_ctc_05 at D/12 is
+  refused before meshing for its unknowns (939,979 estimated) under any limit. Under 12,800 MB nist_ctc_01 at D/10
+  and D/16, nist_ctc_03 at D/12 and nist_ftc_06 at D/10 pass before meshing (7,255 to 8,346 MB), after it (8,412 to
+  9,061 MB) and the count (6,532 to 11,297 MB), with an advice of 34,981 to 40,327 MB above the limit, and the
+  watchdog stops them. A run the watchdog stops answers `CAD_RESULT_LIMIT` `reason` `memory` (the solve needed more
+  than the limit; use a larger mesh size), with no record, and is not solved again. Under 8,192 MB nist_ctc_01 at
+  D/10 and nist_ctc_03 are refused before meshing (8,346 and 8,243 MB), nist_ctc_01 at D/16 and nist_ftc_06 after it
+  (8,412 and 9,061 MB).
 - The largest second-order parts measured: under 8 GB nist_ftc_11 at D/16, 394,449 unknowns, 5.5 GB and 142 s; under
   12 GB plate 0.6, 592,977 unknowns, 9.6 GB and 175 s. At order 1 nist_ctc_03 at D/12, 143,121 unknowns, takes 1.6 GB.
-- The estimate before a run (version 12 section 8) refuses at 145 MB plus 1.803 MB (order 1) or 57.14 MB (order 2)
-  per 1,000 tetrahedra, the low side, and advises 145 MB plus 10.095 or 109.88 MB per 1,000 tetrahedra; its time is
-  2.2 s plus 0.281 or 1.885 s per 1,000 tetrahedra. They are fitted on `tests/simcase/data/cad_memory_modes.json`: 40
-  engine runs, 17 whole Studio runs and 6 parts stopped by the watchdog, one thread.
+  The figures are fitted on `tests/simcase/data/cad_memory_modes.json`: 40 engine runs, 17 whole Studio runs, 6 parts
+  stopped by the watchdog and the expected tetrahedra of 13 CAD parts, one thread.
 
 ## 7. Studio
 
