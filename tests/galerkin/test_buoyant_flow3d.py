@@ -54,13 +54,17 @@ def test_g1_light_the_manufactured_solution_converges(g1_honest, layer, record_p
     print(f"G1 light layer={layer}: n=4 errors " + ", ".join(f"{k} {v:.3e}" for k, v in e4.items())
           + "; orders 2->4 " + ", ".join(f"{k} {v:.2f}" for k, v in orders.items()))
     record_property(f"g1_light_{layer}", {"errors_n4": e4, "orders_2_4": orders})
+    solid = layer
     for r in (r2, r4):
         # the only warnings allowed are the plain energy balance, and only where it is above its limit (with the solid
-        # layer the coarse meshes carry heat made up by the divergence term, 0.0357 at n = 2, measured), and the
-        # thermal layer of the n = 2 mesh (Rayleigh estimate 6.4e4, wall layer 0.108, h_n 1/2)
+        # layer the coarse meshes carry heat made up by the divergence term, 0.0357 at n = 2, measured), the
+        # thermal layer of the n = 2 mesh (Rayleigh estimate 6.4e4, wall layer 0.108, h_n 1/2), and, with the solid
+        # layer at n = 2, the cells across the 0.5 m fluid layer (one)
         plain = [w for w in r.warnings if w.startswith("plain energy balance")]
         layer = [w for w in r.warnings if w.startswith(LAYER)]
-        assert r.continuation[-1][3] and len(plain) + len(layer) == len(r.warnings), r.warnings
+        cells = [w for w in r.warnings if w.startswith("cells across")]
+        assert bool(cells) is (r is r2 and solid is not None), r.warnings
+        assert r.continuation[-1][3] and len(plain) + len(layer) + len(cells) == len(r.warnings), r.warnings
         assert bool(plain) is (r.plain_energy_balance > bf.PLAIN_BALANCE_WARN)
         assert r.temperature_agreement <= 1e-8
     print(f"plain_energy_balance n = 2: {r2.plain_energy_balance:.3g}, n = 4: {r4.plain_energy_balance:.3g}")
