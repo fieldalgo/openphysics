@@ -362,7 +362,7 @@ def test_g8_the_2d_kick_recipe_reaches_convection_at_ra_1e4(record_property):
     assert nu > 1.5 and not any(w.startswith(REST) for w in result.warnings)
 
 
-def test_item7_the_reviewer_spurious_state_carries_the_conduction_heat_and_is_warned(record_property):
+def test_item7_a_spurious_state_carries_the_conduction_heat_and_is_warned(record_property):
     _mesh, result = cases.cavity(4, 1e5, hot="z0")
     nu = cases.heat_rates(result, "z0", "z1")[0]
     peclet = float(np.max(np.linalg.norm(result.velocity, axis=1)))
