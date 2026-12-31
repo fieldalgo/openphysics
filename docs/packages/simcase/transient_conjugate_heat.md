@@ -131,8 +131,16 @@ and 17 of the 18 are silent; a larger `SETTLED_SHARE` does not close them (at 0.
 silent). Where fluid enters through a prescribed temperature and the step that ends at the last output is more than
 `SETTLED_SHARE` storage, `I-INLET-UNSETTLED` at `physics.<name>.prescribed_temperature.<tag>` says so, with that share:
 an inlet that is off may be silent there, and a later end time judges it. All 18 runs carry it. It also comes where
-the inlet is right and the run has not settled, as in seven of the eleven runs above (fast inflows from 330 and
-293.15 K, and runs that relax to the inlet, whose rates all go to 0 and stay mostly storage).
+the inlet is right and the run has not settled, as in four of the eleven runs above (fast inflows from 330 and
+293.15 K).
+A run without a source that relaxes to the inlet's temperature ends at rest, where every heat rate is round-off:
+about 1e-10 W/m against the run's 1e2 to 1e5 W/m. Its last step can count as settled, and an inlet's round-off share
+of that step's round-off scale gave `W-INLET-CONDUCTION` (5 of 15 such runs of the shipped channel without its floor
+flux, walls of 1, 15 and 237 W/(m K), from 311, 312, 330, 293.15 and 300 K to 1000 s; 1.4 % to 12 %). So a step whose
+scale is at most `BALANCE_FLOOR` (1e-6, the energy balance's floor) of the run's is not judged against it, and a run
+whose last step is so is not told `I-INLET-UNSETTLED`: none of the 15 is. With a floor flux of 2 W/m² (5e-3 K
+across the channel at the end) the last step is 2e-5 of the run's scale from 330 K and the inlet warns at 5.1 %, as
+from 310 K.
 As in the steady kind, the heat that an inlet's temperature conducts has two parts, each against its own limit: into
 the solid it also holds (1 % of the run's scale) and through the entering fluid (5 %). At a point on the solid alone
 the solid part is the reaction of the step; at a point shared with the fluid, the solids' own residual plus the solid

@@ -266,3 +266,23 @@ def test_b3_a_run_that_relaxes_to_the_inlets_temperature_gives_no_inlet_warning(
     tree["results"]["save_fields"] = False
     result = solved(tree)
     assert not [d for d in result.doc.diagnostics if d.code.startswith("W-INLET")]
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("start", ["330 K", "293.15 K"])
+def test_b7_a_run_at_rest_at_the_inlets_temperature_is_not_judged_on_round_off(start):
+    """The shipped channel without its floor flux and with walls of 1 W/(m K), from a start away from its 310 K inlet,
+    to 1000 s: everything is at 310 K and every heat rate is round-off, about 1e-10 W/m against the run's 1.5e3 to
+    1.8e3 W/m. Its last step counted as settled, and the inlet's round-off share of that step's round-off scale gave
+    W-INLET-CONDUCTION (3.4 % and 4.5 %). A step whose scale is at most BALANCE_FLOOR of the run's is not judged, and
+    such a run at rest is not told I-INLET-UNSETTLED either (before the change W-INLET-CONDUCTION)."""
+    tree = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+    p = tree["physics"]["cooling"]
+    p.pop("accept", None)
+    p.pop("inward_heat_flux")
+    p["initial_temperature"] = start
+    tree["materials"]["aluminium"]["thermal_conductivity"] = "1 W/(m K)"
+    tree["study"]["time"]["values"] = [0, 1000]
+    tree["results"]["save_fields"] = False
+    result = solved(tree)
+    assert not [d for d in result.doc.diagnostics if d.code.startswith("W-INLET") or d.code == "I-INLET-UNSETTLED"]

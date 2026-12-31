@@ -526,8 +526,11 @@ class TransientConjugateRunResult:
     def unsettled_end(self, flows):
         """``(tag, time, storage share)`` when fluid enters through a prescribed temperature and the step that ends at
         the last output has not settled (``step_scales``), so that no output after the run settles was judged against
-        its own step; else None. ``tag`` is the first such inlet."""
+        its own step; else None. ``tag`` is the first such inlet. None too for a run at rest, whose last step's scale
+        is at most BALANCE_FLOOR of the run's (its heat rates are round-off; ``inlet_findings`` does not judge it)."""
         scale, settled = self.step_scales()[-1]
+        if scale <= BALANCE_FLOOR * self.run_scale():
+            return None
         k = len(self.time) - 1
         floor = _Instant(self, k, scale).floor(flows)
         inlets = [t for t in self.prepared.heat_kwargs["prescribed_temperature"]
@@ -541,7 +544,8 @@ class TransientConjugateRunResult:
         """The steady kind's inlet rules at every output time after the first, against the run's one scale and, where
         the step that ends at an output has settled, against that step's own scale (``step_scales``): a start away
         from the inlet's temperature fills the run's scale with its heating or cooling, and would hide an inlet that
-        is off once the run has settled. ``{"temperature": {tag: (share, time, scale)}, "conduction": {tag: {"solid"
+        is off once the run has settled. A step whose scale is at most BALANCE_FLOOR of the run's is not judged
+        against it: a run that relaxes to the inlet without a source ends at round-off rates. ``{"temperature": {tag: (share, time, scale)}, "conduction": {tag: {"solid"
         or "fluid": (rate, share, time, scale)}}}``, each the largest over the output times and both scales, ``scale``
         "run" or "step" (the conduction's two parts each against its own limit, as in the steady kind)."""
         run = self.run_scale()
@@ -550,7 +554,7 @@ class TransientConjugateRunResult:
             if local is None:
                 continue
             flows, t = self.flows_at(k), float(self.time[k])
-            for label, scale in (("run", run), ("step", local[0] if local[1] else None)):
+            for label, scale in (("run", run), ("step", local[0] if local[1] and local[0] > BALANCE_FLOOR * run else None)):
                 if scale is None:
                     continue
                 at = _Instant(self, k, scale)
