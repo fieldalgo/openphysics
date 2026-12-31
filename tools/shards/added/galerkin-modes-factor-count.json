@@ -1,0 +1,10 @@
+{
+ "durations": {
+  "longest_test": {
+   "tests/galerkin/test_modes_factor_count.py": 2.4
+  },
+  "seconds": {
+   "tests/galerkin/test_modes_factor_count.py": 3.0
+  }
+ }
+}
