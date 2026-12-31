@@ -1,7 +1,7 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
 """Studio keeps a structural record of analysis_adapter 3 (cad_document_v11.md section 10): a session holding one
-is written, opened and written again to the same text, still 3. The record is a real version 16 run of two bonded
+is written, opened and written again to the same text, still 3. The record is a real version 17 run of two bonded
 bars, whose surface splits the bonded rim per body, at first and at second order."""
 import json
 import subprocess
@@ -46,7 +46,7 @@ def face(i, edge):
 @pytest.mark.parametrize("order", [1, 2])
 def test_a_session_with_an_adapter_3_structural_record_is_saved_opened_and_saved_again(native, tmp_path, order):
     solid = dict(density=1000.0, specific_heat=1000.0, thermal_conductivity=1.0, poisson_ratio=0.0, thermal_expansion=0.0)
-    doc = dict(format="openphysics-cad", version=16, name="Bonded bars", unit="mm", next_id=100, files=[], workplanes=[],
+    doc = dict(format="openphysics-cad", version=17, name="Bonded bars", unit="mm", next_id=100, files=[], workplanes=[],
                commands=bar(0, 0, 1) + bar(1, 1, 2),
                materials=[dict(id="mat60", name="Steel", young_modulus=200e9, **solid), dict(id="mat61", name="Aluminium", young_modulus=70e9, **solid)],
                bodies=[dict(body="body3", material="mat60"), dict(body="body6", material="mat61")], interfaces=[],

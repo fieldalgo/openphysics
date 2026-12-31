@@ -270,6 +270,9 @@ pub struct Study {
     pub study: Option<String>,
     pub parameter: Option<Value>,
     pub values: Option<Vec<f64>>,
+    /// How many natural frequencies a modes study finds (version 17 section 2); a whole number that JSON may
+    /// write with a fraction of zero, checked by the raw pass before this is read.
+    pub count: Option<f64>,
     /// A structural or thermo_structural study's element order, 1 or 2 (version 16 section 15.1); a whole
     /// number that JSON may write with a fraction of zero.
     pub element_order: Option<f64>,
