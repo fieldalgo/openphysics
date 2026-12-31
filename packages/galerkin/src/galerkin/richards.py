@@ -100,13 +100,15 @@ STEP_CHECK_ADVICE = 0.015
 #: STEP_CHECK_DEPTH_FLOOR m
 STEP_CHECK_FLOOR = 0.01
 STEP_CHECK_DEPTH_FLOOR = 0.01
-#: a quantity has no verdict where more than this share of its change (the sum over the asked-for intervals of
-#: |change|, in the returned run) falls in intervals that the run at the asked-for steps halved itself as far as the
-#: check: there the two runs take the same steps and compare nothing (amendment after review). 0.4 by arithmetic, set
-#: after 0.05 (the registered choice on the data seen) had left most good quantities unjudged: with a share s alike the
-#: estimate is about (1 - s) of the error, and the 3 % warning still catches a 5 % error while 1 - s >= 3/5
-STEP_CHECK_SAME_SHARE = 0.4
-#: a run of fewer asked-for steps is not judged: on one or two steps both runs can give the same steady flow
+#: a quantity estimated at most STEP_CHECK_LIMIT has no verdict where more than this share of its change (the sum over
+#: the asked-for intervals of |change|, in the returned run) falls in intervals that the run at the asked-for steps
+#: halved itself as far as the check: there the two runs take the same steps and compare nothing (amendments after
+#: review). An estimate above the limit warns whatever its share. 0.05, by the rule registered before the second
+#: amendment's run: 0.4 unless a quantity more than 5 % off (settled reference) was left silent at 0.4 on the new runs
+#: or on the reviewer's; a reviewer's case was (sand under clay, share 0.127, estimate 0.01 %, error 6.5 %)
+STEP_CHECK_SAME_SHARE = 0.05
+#: a run of fewer asked-for steps is not judged unless it warns: on one or two steps both runs can give the same
+#: steady flow
 STEP_CHECK_MIN_STEPS = 3
 #: the start of the step check's warning sentence, and of its sentence where it cannot speak
 STEP_CHECK_SENTENCE = "step check: estimated time-step error"
@@ -1963,71 +1965,80 @@ def _step_checked(mesh, time, kw):
     sf = np.asarray(fine.substeps)[1:]
     alike = sc >= sf[0::2] + sf[1::2]
     report["intervals_halved_as_far_by_the_run"] = int(np.sum(alike))
-    if n < STEP_CHECK_MIN_STEPS:
-        report.update(nothing, not_judged=f"{n} asked-for step(s): on one or two steps both runs can give the same "
-                                          "steady flow")
-        sentences.append(f"{STEP_CHECK_NOT_JUDGED}: on {n} asked-for step(s) both runs can give the same steady flow, "
-                         f"so their difference says nothing; ask for at least {STEP_CHECK_MIN_STEPS} steps")
+    qf = _step_quantities(mesh, kw["soil"], kw["gravity_direction"], fine)
+    qc = _step_quantities(mesh, kw["soil"], kw["gravity_direction"], coarse)
+    # the largest change over the asked-for instants, as on the development data the thresholds come from
+    change = {name: float(np.max(np.abs(v[0::2] - v[0]))) for name, v in qf.items()}
+    water = [c for name, c in change.items() if not name.startswith("added")]
+    # a change at the rounding of the stored water is no change (a body at rest)
+    rounding = 1e-10 * sum(float(np.max(np.abs(v))) for name, v in qf.items() if name.startswith("stored"))
+    scale = max(water) if water else 0.0
+    if scale <= rounding:
+        scale = math.inf
+    stored = sum(c for name, c in change.items() if name.startswith("stored"))
+    few = n < STEP_CHECK_MIN_STEPS
+    estimates, shares, reasons = {}, {}, {}
+    for name, v in qf.items():
+        c = change[name]
+        steps = np.abs(np.diff(v[0::2]))
+        total = float(steps.sum())
+        shares[name] = float(steps[alike].sum()) / total if total > 0 else 0.0
+        if name.startswith("added"):
+            floor = stored < STEP_CHECK_FLOOR * scale or c < STEP_CHECK_DEPTH_FLOOR
+        else:
+            floor = c < STEP_CHECK_FLOOR * scale or c <= rounding
+        if floor or name not in qc:
+            reasons[name] = "its change is under the floor"
+            continue
+        e = float(np.max(np.abs(qc[name] - v[0::2]))) / c
+        # the warning first: two runs more than the limit apart are evidence whatever the steps they share; the rules
+        # below only keep a small estimate from passing for a small error
+        if e > STEP_CHECK_LIMIT:
+            estimates[name] = e
+        elif shares[name] > STEP_CHECK_SAME_SHARE:
+            reasons[name] = (f"{100 * shares[name]:.0f} % of its change is in intervals the run at the asked-for "
+                             "steps solved on the check's own steps")
+        elif few:
+            reasons[name] = (f"on {n} asked-for step(s) both runs can give the same steady flow; ask for at least "
+                             f"{STEP_CHECK_MIN_STEPS} steps")
+        else:
+            estimates[name] = e
+    for name, why in reasons.items():
+        estimates[name] = f"no verdict: {why}"
+    estimates = {name: estimates[name] for name in qf}
+    report["same_step_shares"] = MappingProxyType(shares)
+    values = {name: e for name, e in estimates.items() if not isinstance(e, str)}
+    largest = max(values.values()) if values else None
+    advised = None
+    if largest is not None and largest > STEP_CHECK_LIMIT:
+        advised = int(math.ceil(n * largest / STEP_CHECK_ADVICE))
+        worst = max(values, key=values.get)
+        sentences.append(f"{STEP_CHECK_SENTENCE} {100 * largest:.1f} % in the {worst} (|value at the {n} steps "
+                         f"asked for - value at {2 * n}| over its change; above {100 * STEP_CHECK_LIMIT:g} %); "
+                         f"about {advised} steps in place of {n} would bring it near "
+                         f"{100 * STEP_CHECK_ADVICE:g} % (the check halves them again); the estimate is not a "
+                         f"bound: where drainage offsets the added water, the error of the added water's depth "
+                         f"can be several times its estimate")
+    if largest is not None:
+        not_judged = None
+    elif all(why == "its change is under the floor" for why in reasons.values()):
+        not_judged = "every quantity's change is under the floor"
     elif alike.all():
-        report.update(nothing, not_judged="the run at the asked-for steps halved every step itself as far as the "
-                                          "check does")
+        not_judged = "the run at the asked-for steps halved every step itself as far as the check does"
+    elif few:
+        not_judged = f"{n} asked-for step(s): on one or two steps both runs can give the same steady flow"
+    else:
+        not_judged = "no quantity is judged: " + "; ".join(f"{name} ({why})" for name, why in reasons.items())
+    if not_judged == "every quantity's change is under the floor":
+        sentences.append(f"{STEP_CHECK_NOT_JUDGED}: every quantity's change is under the floor")
+    elif not_judged is not None and alike.all():
         sentences.append(f"{STEP_CHECK_NOT_JUDGED}: the run at the {n} steps asked for halved every step itself as "
                          "far as the check does, so the two runs take the same steps and nothing compares them")
-    else:
-        qf = _step_quantities(mesh, kw["soil"], kw["gravity_direction"], fine)
-        qc = _step_quantities(mesh, kw["soil"], kw["gravity_direction"], coarse)
-        # the largest change over the asked-for instants, as on the development data the thresholds come from
-        change = {name: float(np.max(np.abs(v[0::2] - v[0]))) for name, v in qf.items()}
-        water = [c for name, c in change.items() if not name.startswith("added")]
-        # a change at the rounding of the stored water is no change (a body at rest)
-        rounding = 1e-10 * sum(float(np.max(np.abs(v))) for name, v in qf.items() if name.startswith("stored"))
-        scale = max(water) if water else 0.0
-        if scale <= rounding:
-            scale = math.inf
-        stored = sum(c for name, c in change.items() if name.startswith("stored"))
-        estimates, shares, reasons = {}, {}, {}
-        for name, v in qf.items():
-            c = change[name]
-            steps = np.abs(np.diff(v[0::2]))
-            total = float(steps.sum())
-            shares[name] = float(steps[alike].sum()) / total if total > 0 else 0.0
-            if name.startswith("added"):
-                floor = stored < STEP_CHECK_FLOOR * scale or c < STEP_CHECK_DEPTH_FLOOR
-            else:
-                floor = c < STEP_CHECK_FLOOR * scale or c <= rounding
-            if floor or name not in qc:
-                estimates[name] = "no verdict: its change is under the floor"
-                reasons[name] = "its change is under the floor"
-            elif shares[name] > STEP_CHECK_SAME_SHARE:
-                reasons[name] = (f"{100 * shares[name]:.0f} % of its change is in intervals the run at the asked-for "
-                                 "steps solved on the check's own steps")
-                estimates[name] = f"no verdict: {reasons[name]}"
-            else:
-                estimates[name] = float(np.max(np.abs(qc[name] - v[0::2]))) / c
-        report["same_step_shares"] = MappingProxyType(shares)
-        values = {name: e for name, e in estimates.items() if not isinstance(e, str)}
-        largest = max(values.values()) if values else None
-        advised = None
-        if largest is not None and largest > STEP_CHECK_LIMIT:
-            advised = int(math.ceil(n * largest / STEP_CHECK_ADVICE))
-            worst = max(values, key=values.get)
-            sentences.append(f"{STEP_CHECK_SENTENCE} {100 * largest:.1f} % in the {worst} (|value at the {n} steps "
-                             f"asked for - value at {2 * n}| over its change; above {100 * STEP_CHECK_LIMIT:g} %); "
-                             f"about {advised} steps in place of {n} would bring it near "
-                             f"{100 * STEP_CHECK_ADVICE:g} % (the check halves them again); the estimate is not a "
-                             f"bound: where drainage offsets the added water, the error of the added water's depth "
-                             f"can be several times its estimate")
-        if all(r == "its change is under the floor" for r in reasons.values()) and largest is None:
-            sentences.append(f"{STEP_CHECK_NOT_JUDGED}: every quantity's change is under the floor")
-            not_judged = "every quantity's change is under the floor"
-        else:
-            if reasons:
-                listed = "; ".join(f"{name} ({why})" for name, why in reasons.items())
-                sentences.append(f"{STEP_CHECK_NOT_JUDGED} for {len(reasons)} of {len(estimates)} quantities: {listed}")
-            not_judged = None if largest is not None else "no quantity is judged: " + "; ".join(
-                f"{name} ({why})" for name, why in reasons.items())
-        report.update(estimates=MappingProxyType(estimates), largest_estimate=largest, advised_steps=advised,
-                      not_judged=not_judged)
+    elif reasons:
+        listed = "; ".join(f"{name} ({why})" for name, why in reasons.items())
+        sentences.append(f"{STEP_CHECK_NOT_JUDGED} for {len(reasons)} of {len(estimates)} quantities: {listed}")
+    report.update(estimates=MappingProxyType(estimates), largest_estimate=largest, advised_steps=advised,
+                  not_judged=not_judged)
     return replace(fine, step_check=MappingProxyType(report), warnings=tuple(fine.warnings) + tuple(sentences))
 
 
