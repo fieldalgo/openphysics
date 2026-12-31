@@ -1751,7 +1751,8 @@ def _field_and_surface(mesh, inputs, electric, temperatures, saved, by_body=Fals
 
 def _record_surface(s, solid, key):
     surface = cad_heat._surface(s, solid, key)
-    for key in ("temperature", "potential", "displacement", "stress_reading", "von_mises", "principal_max", "principal_min"):
+    for key in ("temperature", "potential", "displacement", "stress_reading", "von_mises", "principal_max", "principal_min",
+                "mode_shapes"):
         if key in s:
             surface[key] = s[key]
     if "temperature_range" in s:
