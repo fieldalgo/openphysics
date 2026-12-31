@@ -104,8 +104,10 @@ and pressure of the flow, and the cell Peclet number.
 
 ## Warnings
 
-The steady kind's `W-CELL-PECLET-UNSTABILIZED`, `W-CELL-PECLET-P1-SUPG`, `W-BACKFLOW-TEMPERATURE` and
-`W-PRESCRIBED-FLOW` apply as there.
+The steady kind's `W-CELL-PECLET-UNSTABILIZED`, `W-CELL-PECLET-P1-SUPG`, `W-BACKFLOW-TEMPERATURE`,
+`W-PRESCRIBED-FLOW`, `W-PRESSURE-UNCERTAIN` and `W-PRESSURE-DROP-MESH` apply as there (the flow is the steady kind's,
+solved once), and `W-CONVECTION-CORNER` is judged on the last output's temperature. Before 2026-12-31 the last three
+were not given here, and the pressure drop of a channel 20, 6 or 3 mm long that the steady kind warns of was silent.
 
 An inlet named on the fluid alone leaves its points on a solid free, as in the steady kind: a temperature held there
 would take the solid's heat out through a line. Before 2026-12-24 it did here, and the plate of the steady kind's page

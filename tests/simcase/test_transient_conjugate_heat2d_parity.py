@@ -1,10 +1,12 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
 """thermal.transient_conjugate2d warns where thermal.conjugate2d warns on the same document (independent review: the
-fluid part of an inlet's conduction was silent here). Registered before the code: an inlet whose conduction makes the heated part's temperature rise more than 5 % off that behind an unheated
+fluid part of an inlet's conduction and the pressure drop's mesh dependence were silent here). Registered before the
+code: an inlet whose conduction makes the heated part's temperature rise more than 5 % off that behind an unheated
 duct warns W-INLET-CONDUCTION with its cause, through the fluid or out of the solid, each part judged as the steady
 kind judges it (1 % and 5 % of the largest heat rate); within 1 % it is silent (met for a heated fluid; with a heated
-wall the steady kind's own rule warns the solid part, see the page). Each warning case failed before the change."""
+wall the steady kind's own rule warns the solid part, see the page); W-PRESSURE-DROP-MESH and W-CONVECTION-CORNER
+come with the steady kind's verdict and words. Each case failed before the change."""
 import copy
 import json
 from pathlib import Path
@@ -108,3 +110,35 @@ def test_i2_a_fast_inlet_within_1_percent_is_silent():
     reference = solved(channel("10 mm/s", "0.03 W/(m K)", "1e5 W/m^3", "fluid", times, upstream=True))
     assert abs(rise(result) - rise(reference)) <= 0.01 * rise(reference)
     assert not told(result, "W-INLET-CONDUCTION")
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("length, warns", [(6, True), (60, False)])
+def test_p1_p2_the_pressure_drop_as_in_the_steady_kind(length, warns):
+    """The shipped channel 6 mm long (its drop grows with the mesh, as the review measured) and 60 mm long (it does
+    not): the steady kind's verdict and words."""
+    tree = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+    comp = tree["geometry"]["components"]["channel"]
+    comp["domain"]["xmax"] = length
+    for f in comp["features"]:
+        f["w"] = length
+    tree["physics"]["cooling"].pop("accept", None)
+    tree["results"]["save_fields"] = False
+    transient, still = told(solved(tree), "W-PRESSURE-DROP-MESH"), told(solved(steady(tree)), "W-PRESSURE-DROP-MESH")
+    assert bool(transient) is warns and transient == still
+
+
+@pytest.mark.slow
+def test_a_convection_corner_as_in_the_steady_kind():
+    """A convective top wall of 1e6 W/(m^2 K) meeting a held outlet at 1 mm elements: W-CONVECTION-CORNER, as in the
+    steady kind."""
+    tree = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+    p = tree["physics"]["cooling"]
+    p.pop("accept", None)
+    p["convection"] = {"top": {"heat_transfer_coefficient": "1e6 W/(m^2 K)", "ambient_temperature": "300 K"}}
+    p["prescribed_temperature"]["right"] = "310 K"
+    tree["mesh"]["element_size"] = "1 mm"
+    tree["study"]["time"]["values"] = [0, 30, 120]
+    tree["results"]["save_fields"] = False
+    transient, still = told(solved(tree), "W-CONVECTION-CORNER"), told(solved(steady(tree)), "W-CONVECTION-CORNER")
+    assert transient and transient == still
