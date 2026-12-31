@@ -266,6 +266,7 @@ geometry (length_unit mm): 40 mm x 20 mm = 0.04 m x 0.02 m; depth per metre (nul
 | `I-VERY-HOT` | 고체의 열 해석(`thermal.*`, `joule.*`, `thermoelectric.*`, `em.induction_heating*`, 열탄성)에서 어느 시각이든 가장 높은 온도가 4000 K를 넘음. 고체로 남는 물질이 거의 없는 온도이므로, 전압이나 발열의 크기나 단위가 틀렸을 수 있음. `physics.<name>`에 그 온도와 그 항목에 적힌 열의 원천을 함께 알림. 문서가 준 온도가 이미 4000 K를 넘거나 유체가 있는 종류(`thermal.buoyant2d`, `thermal.conjugate2d` 등)이면 알리지 않음. [다중물리 문서](multiphysics_document.md)에서도 알리지 않으므로 온도를 직접 확인할 것. 안내이므로 `--strict`는 멈추지 않음 |
 | `I-CRACK-RUN` | 두 하중계수 사이에서 자란 상장 균열. 반력의 최대가 그 사이에 있고 저장된 최대보다 클 수 있음. 두 계수와 상한을 적음 ([두 계수 사이](mechanics_phase_field_fracture2d.md#두-하중계수-사이에서-달리는-균열)) |
 | `I-CORNER-MAXIMA` | 서로 다른 주어진 속도가 모서리에서 만나는 유동. 그곳의 최대 압력과 벽 전단 응력은 메시를 줄일수록 커짐 ([유동 결과](flow2d.md#결과)) |
+| `I-INITIAL-JUMP` | 초기 온도가 첫 study 시각의 지정 온도와 다른 `thermal.transient_conjugate2d` 실행: 지정 값이 처음부터 적용됨. `physics.<name>.initial_temperature`에 가장 큰 차이와 함께 붙음([과도 공액 열전달 문서](transient_conjugate_heat.md#키)) |
 | `W-ENGINE` | 모든 실행: 해석기나 그 아래 라이브러리가 따로 코드가 없는 Python 경고를 냄. 메시지는 경고의 클래스로 시작함 |
 | `W-ROTOR-STEP` | 회전자가 미끄럼 원에서 고르지 않은 걸음으로 도는 전기 기계. 유도 전압과 전류가 틀릴 수 있음. 속력 하나와 고른 시간을 쓰는 이 릴리스의 문서에서는 나오지 않음([회전기](em_rotating_machine2d.md)) |
 | `W-LENGTH-SCALE` | `length_scale`이 물체의 10배를 넘는 `mechanics.phase_field_fracture2d` 문서. 단위를 잘못 쓴 경우 등([파괴](mechanics_phase_field_fracture2d.md)) |

@@ -103,6 +103,7 @@ BUILTIN = {
     "mhd_duct_heat2d": {"thermal.mhd_duct2d"},
     "thermal.low_mach_buoyant2d": {"thermal.low_mach_buoyant2d"},
     "vibroacoustic_exterior3d": {"mechanics.vibroacoustic_exterior3d"},
+    "thermal.transient_conjugate2d": {"thermal.transient_conjugate2d"},
 }
 
 
@@ -140,6 +141,7 @@ def test_stage_refusals_keep_their_messages():
         "em.transient_electroquasistatic3d": "{stage} is not a stage of em.transient_electroquasistatic3d; use run(document)",
         "em.electroquasistatic3d": "{stage} is not a stage of em.electroquasistatic3d; use run(document)",
         "thermal_phase_change3d": "{stage} is an EM 2D stage; use run(document) for thermal.phase_change3d",
+        "thermal.transient_conjugate2d": "{stage} is not a transient conjugate heat stage; use run(document)",
         "em.eddy_current_axisymmetric": "{stage} is an EM 2D stage; use run(document) for em.eddy_current_axisymmetric",
         "em.tm0_axisymmetric": "{stage} is an EM 2D stage; use run(document) for em.tm0_axisymmetric",
         "flow2d": "{stage} is not a flow stage; use run(document) for 2D flow",
@@ -245,7 +247,7 @@ def test_stage_refusals_keep_their_messages():
         "em.transient_electroquasistatic2d", "em.electroquasistatic2d", "em.transient_electroquasistatic3d",
         "em.electroquasistatic3d", "thermal_phase_change3d", "cyclic_wheel3d",
         "cyclic_wheel_static3d", "mechanics_shell_modes", "shell_large_displacement3d", "mhd_duct_heat2d", "thermal.low_mach_buoyant2d",
-        "vibroacoustic_exterior3d"]
+        "vibroacoustic_exterior3d", "thermal.transient_conjugate2d"]
 
 
 @pytest.mark.parametrize("types, kind", [
@@ -347,7 +349,8 @@ def test_unknown_type_error_lists_every_registered_type():
     # 120 until the modes and buckling of plates and shells
     # 124 until mechanics.vibroacoustic_exterior3d
     # 125 until electric.steady3d
-    assert len(listed) == 126
+    # 126 until thermal.transient_conjugate2d
+    assert len(listed) == 127
     with pytest.raises(DocumentError) as error:
         Document.from_dict(data)
     assert [(d.code, d.path) for d in error.value.diagnostics] == [("E-VALUE-FORM", "physics.em1.type")]
