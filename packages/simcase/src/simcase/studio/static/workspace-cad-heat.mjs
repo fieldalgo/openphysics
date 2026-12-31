@@ -176,9 +176,9 @@ export function createCadHeatControls(){
   * heat without one (study null: the estimate route takes no study, as the run); ids under `prefix`. The answer is
   * kept while the document, the study and the run settings stay the same. A second-order study refused for a limit
   * whose first-order estimate is not refused gets Solve at first order (`toFirstOrder(study)`, the study edit),
-  * when the panel gives it (cad_document_v16.md section 15.6).
+  * when the panel gives it (cad_document_v16.md section 15.6). twice: whether it offers Compare with twice the size.
   */
- function estimateRow(ctx,doc,study,word,isChecking,runSettings,prefix,toFirstOrder=null){
+ function estimateRow(ctx,doc,study,word,isChecking,runSettings,prefix,toFirstOrder=null,{twice=true}={}){
   const key=JSON.stringify([study?.id??null,runSettings()]),same=estimate&&estimate.doc===doc&&estimate.key===key;
   const ask=element('button',word('Estimate size','크기 추정'));ask.type='button';ask.id=`${prefix}-estimate`;ask.disabled=busy||isChecking();
   const out=element('p','');out.id=`${prefix}-estimate-text`;out.setAttribute('role','status');
@@ -195,8 +195,10 @@ export function createCadHeatControls(){
   if(meshWords){const m=element('p','');m.id=`${prefix}-estimate-mesh`;cadText(m,meshWords);out2.push(m);}
   // the size button (cad_document_v16.md section 18.5's estimate, at two sizes in one request): the run's size and
   // twice it; it never suggests a size from the estimate's direction alone (the coordinator's decision of 2026-12-23)
+  // twice false: the steady heat's row while the study's own row, with this button, is on screen. That one stays,
+  // since it acts on the study the panel shows, beside its Run study; one button, not two that read alike
   const h=Number(runSettings()?.h_mm);
-  if(Number.isFinite(h)&&h>0){
+  if(twice&&Number.isFinite(h)&&h>0){
    const sameSizes=sizes&&sizes.doc===doc&&sizes.key===key;
    const two=element('button',word('Compare with twice the size','두 배 크기와 비교'));two.title=word('Estimates the run at its size and at twice it, in one request','실행을 지금 크기와 그 두 배에서 한 번의 요청으로 추정합니다');two.type='button';two.id=`${prefix}-sizes`;two.disabled=busy||isChecking();
    two.onclick=async()=>{two.disabled=true;const settings=runSettings(),ran=doc,hh=Number(settings.h_mm);
@@ -233,6 +235,9 @@ export function createCadHeatControls(){
   if(shown!==null&&records[shown]&&!isStudyRecord(records[shown])&&!ownsCentre('heat',records[shown].run??String(shown)))shown=null;
   const section=document.createElement('section');section.id='cad-heat';inspector.append(section);
   section.append(element('h3',word('Steady heat','정상 열해석')));
+  // the study's run, built first so that the steady heat's own estimate knows whether the study's estimate, with its
+  // Compare with twice the size, is on screen; it is appended below in its place
+  const studyBox=canRun&&doc.version>=10&&(doc.studies??[]).length?studyRun(ctx,doc,records,drafts,word,isChecking,runSettings,studyState,toFirstOrder):null;
   async function solve(replace=null){
    if(busy||drafts.size||isChecking())return;
    const old=replace===null?null:records[replace];
@@ -290,7 +295,7 @@ export function createCadHeatControls(){
    form.append(button);
    section.append(form);
    // stage 8: the steady heat's own size, memory and time before it runs, as a study run has them
-   if(doc.version>=12){const row=document.createElement('div');row.id='cad-heat-estimate-row';row.append(...estimateRow(ctx,doc,null,word,isChecking,()=>withHeatOrder(runSettings(),heatOrder),'cad-heat'));section.append(row);}
+   if(doc.version>=12){const row=document.createElement('div');row.id='cad-heat-estimate-row';row.append(...estimateRow(ctx,doc,null,word,isChecking,()=>withHeatOrder(runSettings(),heatOrder),'cad-heat',null,{twice:!studyBox?.querySelector('#cad-study-sizes')}));section.append(row);}
    // stage 7c section 1.5: the unconfirmed contact pairs, beside the run; it never blocks
    const warning=cadContactWarning(cadContacts.flags());
    if(warning){const w=element('p','');w.id='cad-heat-contact-unconfirmed';w.dataset.code=warning.code;cadText(w,cadContactWarningText(warning));section.append(w);}
@@ -313,7 +318,7 @@ export function createCadHeatControls(){
    if(blocked)section.append(element('p',refusalText(blocked,word)));
    else if(!hasFixedTemperature(doc))section.append(element('p',word('Assign a fixed temperature to a face.','면에 고정 온도를 지정하세요.')));
   }
-  if(canRun&&doc.version>=10&&(doc.studies??[]).length)section.append(studyRun(ctx,doc,records,drafts,word,isChecking,runSettings,studyState,toFirstOrder));
+  if(studyBox)section.append(studyBox);
   const status=element('p',error);status.setAttribute('role','status');section.append(status);
   // only beside the refusal that named the faces, not a later message in the same line
   const show=error&&select&&errorFaces?.text===error?refusalFacesButton(errorFaces.faces,select,word):null;if(show){show.id='cad-heat-refusal-faces';section.append(show);}
