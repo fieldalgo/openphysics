@@ -626,7 +626,7 @@ def _edge_supports(geo, fixed):
     return axes, held.ravel(), given.ravel(), carried
 
 
-def solve_laminated_shell_path(mesh, *, layers, material_axis, shear_correction_factor=5.0 / 6.0, gauge_pressure=None,
+def solve_laminated_shell_path(mesh, *, layers, material_axis, shear_correction_factor=None, gauge_pressure=None,
                                pressure_load=None, traction=None, force=None, temperature_change=None,
                                temperature_gradient=None, held=None, prescribed=None, held_vertices=None,
                                load_factors=None, first_load_factor_step=None, largest_step=None, stop_load_factor=1.0,

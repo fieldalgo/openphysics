@@ -4534,6 +4534,10 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [mechanics_laminate.md](../packages/simcase/mechanics_laminate.md)
 
+- **Item** ([Soft cores: the shear stiffness of the layers](../packages/simcase/mechanics_laminate.md#soft-cores-the-shear-stiffness-of-the-layers)): - **Registered, not met: no document answered worse than with 5/6.** 25 of the 1200 are. 19 are thick plates, 0.09 to 0.19 of the span and mostly angle-ply, whose value is up to 4.9 % off where 5/6 was within 1.7 %. In the other 6 the core is so soft that plate theory fails with either: the deflection comes out 1.35 to 49 times too large where 5/6 gave 0.02 to 0.82 of it. `W-LAYER-SHEAR` sends all 6 to a 3D document, and all 93 of the soft cored ones whose deflection is more than 10 % off.
+  - **Cause:** "In the other 6 the core is so soft that plate theory fails with either"
+  - **Next action:** not documented
+  - **Impact:** Laminates: named stacks, strengths and failure: not established: "25 of the 1200 are"
 - **Item** ([Soft cores: the shear stiffness of the layers](../packages/simcase/mechanics_laminate.md#soft-cores-the-shear-stiffness-of-the-layers)): - **Registered, not met:** at most 5 % of the plates whose load is at most 2.5 % too low were to be told so. It was 4 of 54, 7.4 %: their load is at the shear stiffness too, and there the plates that lose little cannot be told from those that lose much.
   - **Cause:** "their load is at the shear stiffness too"
   - **Next action:** not documented

@@ -73,7 +73,7 @@ def disturbed_square(n, seed=0):
 # ------------------------------------------------------------------ L1 stiffness
 @pytest.mark.parametrize("angles", [[0, 90], [0, 90, 90, 0], [45, -45], [30, -60, 15]])
 def test_stiffness_equals_the_reference_implementation(angles):
-    ours = laminate_stiffness(plies(angles, 0.1))
+    ours = laminate_stiffness(plies(angles, 0.1), shear_correction_factor=5 / 6)
     ref = lp.laminate(ref_plies(angles, 0.1), shear_correction_factor=5 / 6)
     for name in ("extensional_stiffness", "coupling_stiffness", "bending_stiffness", "transverse_shear_stiffness"):
         x, r = getattr(ours, name), getattr(ref, name)
@@ -84,7 +84,7 @@ def test_stiffness_equals_the_reference_implementation(angles):
 
 
 def test_bimetal_and_isotropic_stiffness():
-    ours = laminate_stiffness(bimetal())
+    ours = laminate_stiffness(bimetal(), shear_correction_factor=5 / 6)
     ref = lp.laminate(ref_bimetal(), shear_correction_factor=5 / 6)
     for name in ("extensional_stiffness", "coupling_stiffness", "bending_stiffness", "transverse_shear_stiffness"):
         assert np.max(np.abs(getattr(ours, name) - getattr(ref, name))) <= 1e-13 * np.max(np.abs(getattr(ref, name)))
@@ -204,7 +204,8 @@ def _sine(amplitude):
 def test_cross_ply_sinusoidal_pressure_centre(angles):
     h = 0.01
     m = rectangle_mesh(1, 1, 16, 16)
-    r = solve_laminated_plate(m, layers=plies(angles, h), gauge_pressure=_sine(1.0), supports=SS, membrane_supports=TAN)
+    r = solve_laminated_plate(m, shear_correction_factor=5 / 6, layers=plies(angles, h), gauge_pressure=_sine(1.0),
+                              supports=SS, membrane_supports=TAN)
     c = int(np.argmin(np.hypot(m.nodes[:, 0] - 0.5, m.nodes[:, 1] - 0.5)))
     ex = _navier(angles, h, gauge_pressure=1.0)(m.nodes[[c]]).deflection[0]
     assert abs(r.deflection[c] / ex - 1) <= 7e-2          # n = 16 smoke row; the judged rows are n = 32 -> 64
@@ -214,7 +215,7 @@ def test_cross_ply_sinusoidal_pressure_centre(angles):
 def test_cross_ply_thermal_gradient_centre():
     h = 0.1
     m = rectangle_mesh(1, 1, 16, 16)
-    r = solve_laminated_plate(m, layers=plies([0, 90], h), temperature_gradient=_sine(1e3), supports=SS,
+    r = solve_laminated_plate(m, shear_correction_factor=5 / 6, layers=plies([0, 90], h), temperature_gradient=_sine(1e3), supports=SS,
                               membrane_supports=TAN)
     c = int(np.argmin(np.hypot(m.nodes[:, 0] - 0.5, m.nodes[:, 1] - 0.5)))
     ex = _navier([0, 90], h, temperature_gradient=1e3)(m.nodes[[c]]).deflection[0]
@@ -295,7 +296,7 @@ if FULL:
         errs = []
         for n in (32, 64):
             m = rectangle_mesh(1, 1, n, n)
-            r = solve_laminated_plate(m, layers=plies(angles, h), gauge_pressure=_sine(1.0), supports=SS,
+            r = solve_laminated_plate(m, shear_correction_factor=5 / 6, layers=plies(angles, h), gauge_pressure=_sine(1.0), supports=SS,
                                       membrane_supports=TAN)
             errs.append(_l2(m, r, _navier(angles, h, gauge_pressure=1.0)))
         assert np.log2(errs[0] / errs[1]) >= 1.8

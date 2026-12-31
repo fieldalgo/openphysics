@@ -938,7 +938,7 @@ _LAMINATE_QUANTITIES = ("shear_correction_factor", "gauge_pressure", "traction",
                         "temperature_change", "temperature_gradient")
 
 
-def laminate_stiffness_matrix(mesh, *, layers, material_axis, shear_correction_factor=5.0 / 6.0):
+def laminate_stiffness_matrix(mesh, *, layers, material_axis, shear_correction_factor=None):
     """The unconstrained laminated stiffness and the geometry; not in ``__all__`` (checks)."""
     geo = ShellGeometry(mesh)
     c, s = material_rotation(geo, material_axis)
@@ -949,14 +949,23 @@ def laminate_stiffness_matrix(mesh, *, layers, material_axis, shear_correction_f
                          shape=(6 * geo.n_p2, 6 * geo.n_p2)), geo
 
 
-def layer_section(layers, shear_correction_factor):
+def layer_section(layers, shear_correction_factor, intact=None):
+    """The section of a stack. ``intact``: the stack before its plies failed, whose equilibrium gives the shear stiffness when there is
+    no factor (``_laminate_common.damaged_shear``)."""
     if isinstance(layers, (str, bytes)) or not isinstance(layers, Sequence) or len(layers) == 0:
         raise ValueError("layers must be a non-empty sequence of IsotropicPly or OrthotropicPly")
     for ply in layers:
         if not isinstance(ply, (IsotropicPly, OrthotropicPly)):
             raise ValueError("layers must hold galerkin.laminated_plate.IsotropicPly or OrthotropicPly")
     k = shear_correction_factor
-    return _laminate_common.section(layers, None if k is None else _positive(k, "shear_correction_factor"))
+    if k is not None:
+        return _laminate_common.section(layers, _positive(k, "shear_correction_factor"))
+    if intact is None or tuple(layers) == tuple(intact):
+        return _laminate_common.section(layers, None)
+    if _laminate_common.uniform(intact):
+        return _laminate_common.section(layers, 5.0 / 6.0)
+    a, b, d, s, *rest = _laminate_common.section(layers, 1.0)
+    return a, b, d, _laminate_common.damaged_shear(intact)(s), *rest
 
 
 def check_laminated(mesh, material_axis, values, caller):
@@ -975,15 +984,15 @@ class FacetLaminates:
     """A shell whose facets carry different ply stacks, for galerkin.laminate_failure's discount path; not in
     ``__all__``. ``solve(stacks, state)`` takes the stacks in use and the stack number of every facet and returns
     the response to the loads and prescribed values and, apart from it, to the temperatures. ``slot`` names a
-    sequence of solves: within it only the elements whose section changed are formed again."""
+    sequence of solves: within it only the elements whose section changed are formed again. ``intact``: the layers before any failed."""
 
     def __init__(self, mesh, *, material_axis, shear_correction_factor, gauge_pressure, traction, force,
-                 temperature_change, temperature_gradient, held, prescribed, held_vertices, caller):
+                 temperature_change, temperature_gradient, held, prescribed, held_vertices, caller, intact=None):
         check_laminated(mesh, material_axis, (shear_correction_factor, gauge_pressure, traction, force, prescribed,
                                                temperature_change, temperature_gradient), caller)
         self.mesh, self.geo = mesh, ShellGeometry(mesh)
         self.axis = material_rotation(self.geo, material_axis)
-        self.k = shear_correction_factor
+        self.k, self.intact = shear_correction_factor, intact
         self.loads = (gauge_pressure, traction, force, held, prescribed, held_vertices)
         self.temperatures = (temperature_change, temperature_gradient)
         self.heated = temperature_change is not None or temperature_gradient is not None
@@ -1030,7 +1039,7 @@ class FacetLaminates:
         shear, thermal = np.zeros((ntri, 2, 2)), tuple(np.zeros((ntri, 3)) for _ in range(4))
         for i, layers in enumerate(stacks):
             at = np.flatnonzero(state == i)
-            part = facet_section(c[at], s[at], layer_section(layers, self.k))
+            part = facet_section(c[at], s[at], layer_section(layers, self.k, self.intact))
             a[at], b[at], d[at], shear[at] = part[:4]
             for whole, v in zip(thermal, part[4]):
                 whole[at] = v
@@ -1231,7 +1240,7 @@ class DamagedFacets(FacetLaminates):
         return tuple((at[..., :3, k], at[..., 3:, k]) for k in range(2))
 
 
-def solve_laminated_shell(mesh, *, layers, material_axis, shear_correction_factor=5.0 / 6.0, gauge_pressure=None,
+def solve_laminated_shell(mesh, *, layers, material_axis, shear_correction_factor=None, gauge_pressure=None,
                           traction=None, force=None, temperature_change=None, temperature_gradient=None, held=None,
                           prescribed=None, held_vertices=None) -> ShellResult:
     """Solve a laminated shell: plies (galerkin.laminated_plate IsotropicPly / OrthotropicPly, bottom to top,

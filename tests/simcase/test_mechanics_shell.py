@@ -148,8 +148,11 @@ S2_W = [-3.251399035420667e-06, -4.73749003711541e-06, -3.2513990354187103e-06, 
 S2_U = [[3.0266604787764287e-18, 2.8136691270584347e-07], [2.8136691270236057e-07, -1.5051069611919537e-18]]
 
 
-def test_v2_the_angle_ply_plate_against_the_independent_stored_values(results):
-    r = results["plate_angle_ply_clamped"]
+def test_v2_the_angle_ply_plate_against_the_independent_stored_values():
+    """The stored model has 5/6 of the summed shear stiffness."""
+    document = _load("plate_angle_ply_clamped")
+    document["physics"]["plate"]["shear_correction_factor"] = 5 / 6
+    r = run(Document.from_dict(document), verbose=False)
     nodes = np.asarray(r.mesh.nodes)
     iw = [int(np.argmin(np.hypot(*(nodes - p).T))) for p in POINTS_W]
     iu = [int(np.argmin(np.hypot(*(nodes - p).T))) for p in POINTS_U]

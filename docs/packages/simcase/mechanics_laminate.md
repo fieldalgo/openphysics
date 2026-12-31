@@ -111,9 +111,9 @@ triangles and the load falls as the mesh is refined. For the example above:
 
 | Cells | First-ply load factor | Ultimate load factor |
 |---|---|---|
-| 4 × 4 | 2.795 | 8.899 |
-| 8 × 8 (as shipped) | 1.689 | 5.859 |
-| 16 × 16 | 1.430 | 4.974 |
+| 4 × 4 | 2.736 | 8.763 |
+| 8 × 8 (as shipped) | 1.644 | 5.893 |
+| 16 × 16 | 1.387 | 5.027 |
 
 On a similar plate the engine's ultimate load still fell by 9 % between 16 and 32 cells per side
 ([measured](../galerkin/laminate_failure.md#a-whole-shell)). Use the study to compare designs on equal meshes and to
@@ -122,17 +122,31 @@ is largest at the clamped edge and is read at centroids, which approach the edge
 
 ## Soft cores: the shear stiffness of the layers
 
-`shear_correction_factor` k says how much of the layers' summed shear stiffness the plate has. Its default, 5/6, is right for one
-material through the thickness and good for most stacks of carbon plies. **In a sandwich the stiff skins make up the sum and the
-soft core takes the shear**, so 5/6 makes the panel far too stiff. A panel of 1 m × 1 m with 1 mm of aluminium on each side of 30 mm of
-foam (70 MPa), simply supported under 1 kPa, sags by 0.192 mm; 5/6 gives 0.109 mm.
+Without a `shear_correction_factor` a document of layers takes its shear stiffness from the
+[equilibrium of the layers](../galerkin/laminated_plate.md#shear-stiffness-from-the-equilibrium-of-the-plies): static, frequencies, buckling, large displacements and ply discount. **This default
+changed after version 0.0.2, and answers of layered documents with it.** It was 5/6 of the layers' summed stiffness. In a sandwich the stiff skins make up that sum and the soft core takes the
+shear, so a panel of 1 m × 1 m with 1 mm of aluminium on each side of 30 mm of foam (70 MPa), simply supported under 1 kPa, sagged by 0.109 mm in place of 0.192 mm. One material through the
+thickness keeps 5/6 and its answers to the bit. For the earlier answer write `"shear_correction_factor": 0.8333333333333334`.
 
-Every plate and shell document with layers is checked after its solve: static, natural frequencies and buckling. Where the shear may
-matter it is solved once more, and before a warning up to three times more, with the shear stiffness that the [equilibrium of the
-layers](../galerkin/laminated_plate.md#shear-stiffness-from-the-equilibrium-of-the-plies) gives. If the largest deflection, a frequency or a
-load factor differs by more than 5 %, `W-LAYER-SHEAR` says by how much and which `shear_correction_factor` to write. Results do not change.
+| Shipped example | 5/6, as before | Now |
+|---|---|---|
+| `plate_angle_ply_clamped`, deflection | 6.991 µm | 6.941 µm (−0.7 %) |
+| `plate_laminate_reserve`, deflection; reserve factor | 407.2 µm; 1.7586 | 408.2 µm (+0.3 %); 1.7573 (−0.1 %) |
+| `shell_cross_ply_panel`, deflection | 11.476 µm | 11.475 µm (−0.01 %) |
+| `shell_laminate_cylinder`, deflection; reserve factor | 35.629 µm; 10.744 | 35.630 µm (+0.003 %); 10.765 (+0.2 %) |
+| `shell_ply_discount_panel`, deflection at 1 MPa; first ply; ultimate | 224.3 µm; 1.689; 5.859 | 234.8 µm (+4.7 %); 1.644 (−2.6 %); 5.893 (+0.6 %) |
+| `plate_shear_buckling`, load factor | 11.092 | 11.078 (−0.1 %) |
+| `shell_modes_panel`, first frequency | 1164.49 Hz | 1164.46 Hz (−0.003 %) |
 
-- **Write the factor for this document only.** It belongs to these layers and, when they are not alike along x and y, to this load.
+- **How good it is**, on 1200 random stacks not used before (sandwiches with cores down to 1e-5 of the skins, unsymmetric stacks, cross-ply and angle-ply carbon, honeycomb), simply
+  supported, up to 0.2 of the span thick, against 3D elasticity: half of the deflections were within 0.2 % and nine in ten within 4 %. With 5/6 half were within 0.9 %, and one in ten was below a seventh of the true one.
+  On 60 sandwich and cross-ply plates with clamped, supported and free sides none answered worse than with 5/6, once the mesh was fine enough.
+- **Registered, not met: no document answered worse than with 5/6.** 25 of the 1200 are. 19 are thick plates, 0.09 to 0.19 of the span and mostly angle-ply, whose value is up to 4.9 % off where
+  5/6 was within 1.7 %. In the other 6 the core is so soft that plate theory fails with either: the deflection comes out 1.35 to 49 times too large where 5/6 gave 0.02 to 0.82 of it.
+  `W-LAYER-SHEAR` sends all 6 to a 3D document, and all 93 of the soft cored ones whose deflection is more than 10 % off.
+
+`W-LAYER-SHEAR` is raised after the solve of a static, frequency or buckling document. The answer does not change.
+
 - **"Plate theory is off by ..., solve it as a body":** the core is so soft that the skins bend each on their own. No factor
   mends that. Solve it with [`mechanics.elasticity3d`](mechanics_elasticity3d.md), `mechanics.modes3d` or `mechanics.buckling3d`.
 - **"Plate theory gives too low a load":** the core shears so easily that the theory's buckling load comes down to the shear
@@ -142,13 +156,11 @@ load factor differs by more than 5 %, `W-LAYER-SHEAR` says by how much and which
   them new to the rule), all 51 whose load was more than 10 % too low were told.
 - **Registered, not met:** at most 5 % of the plates whose load is at most 2.5 % too low were to be told so. It was 4 of 54, 7.4 %: their load
   is at the shear stiffness too, and there the plates that lose little cannot be told from those that lose much.
-- **A factor in the document is taken as meant**, 5/6 too. Then only the two limits of plate theory ("off by", "too low a load") are checked. This is also how to acknowledge the
-  warning in the types without `accept`.
-- **How well it does:** on 180 random documents with mixed supports, 60 of each kind and not used to choose the rule, all 93 whose answer was
-  more than 10 % off were warned about and none of the 61 within 2.5 %, against plate theory with the layers' own stiffness. The named
-  factor, written in, came within 3 % of that for 75 of 76; one was 3.3 % off, as its message said. The rule was changed twice after
-  samples: a first one, without the second solve, had missed 2 of 86, and a review found the loads that are too low.
-- **Not checked:** the damage path of [`mechanics.laminate_damage2d`](mechanics_laminate_damage2d.md); in a ply-discount study only the undamaged shell is.
+- **"With the shear_correction_factor ... of the document":** a factor is kept as given, 5/6 too. Where it may matter the document is solved once more without it, and a largest deflection, a
+  frequency or a load factor that differs by more than 5 % is told. Leave the factor out, or keep it if it was measured for these layers.
+- **Not checked:** large displacements and the damage path of [`mechanics.laminate_damage2d`](mechanics_laminate_damage2d.md); in a ply-discount study only the undamaged shell is.
+- **When plies fail** in a ply-discount study the shear stiffness is that of the intact layers' equilibrium, lowered as the sum of the plies' own falls
+  ([why](../galerkin/laminate_failure.md#the-shear-stiffness-of-damaged-layers)).
 
 ## Skins that wrinkle
 

@@ -460,7 +460,7 @@ def test_a_korean_name_on_a_picture_is_no_warning_of_the_run(tmp_path):
 def test_the_examples_that_warn_say_why_they_accept_it(name, tmp_path):
     """The warnings are real findings of a mesh kept small; the accept gives their size."""
     got, summary = strict_run(copy.deepcopy(examples.EXAMPLES[name]), tmp_path / "run", "--strict")
-    assert got == 0 and all("%" in d["acknowledged"] or "2.2" in d["acknowledged"] for d in warnings_in(summary))
+    assert got == 0 and all("%" in d["acknowledged"] or "2.3 thicknesses" in d["acknowledged"] for d in warnings_in(summary))
 
 
 @pytest.mark.slow
