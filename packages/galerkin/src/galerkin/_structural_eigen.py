@@ -16,6 +16,8 @@ from scipy.sparse.linalg import LinearOperator, eigsh, splu
 from . import _elasticity3d, _pencil3d
 from ._missing_modes import MARGIN, Skipped, Uncounted, complete, negative_eigenvalues
 from ._pivot_check import clearly_regular
+from .core.cholesky import Fronts, IndefiniteFactor, NotPositive
+from .core.heap import give_back
 from .core.dissection import cross_section, dissected_factor, nested_dissection
 from .core.eigen import arpack_rng, arpack_search
 from .core.solve import spd_options
@@ -105,15 +107,58 @@ def solve_block(stiffness, mass, count, points=None, node=None, static_load=None
     # s^2 a part of 1 um lies below it and stops too early. A power of two leaves the arithmetic unchanged.
     unit = 2.0 ** np.round(np.log2(np.max(np.abs(stiffness.diagonal())) / np.max(np.abs(mass.diagonal()))))
     stiffness = stiffness / unit
-    order = None
+    order = fronts = None
     if points is not None and cross_section(stiffness.tocsc(), points)[1] >= DISSECTION_COUPLINGS:
-        order = nested_dissection(stiffness, points, node)
+        matrix = stiffness.tocsc()
+        matrix.sum_duplicates()
+        matrix.sort_indices()
+        both = _with_transpose(matrix)                  # the fronts need both triangles of the pattern
+        try:
+            fronts = Fronts(both, points, node)         # its order is nested_dissection's: the same separator tree
+            order = fronts.order
+        except (NotPositive, ValueError) as exc:        # a diagonal entry missing, or a pattern refused: as before
+            _pattern_or_raise(exc)
+            fronts = None
+            order = nested_dissection(stiffness, points, node)
 
     def dissected():
-        """The factor in that order; None without one and when it fails its checks: SuperLU then orders and pivots."""
-        return None if order is None else dissected_factor(splu, stiffness.tocsc(), None, order=order, accepted=clearly_regular)
+        """The factor in that order: K's Cholesky factor by dense fronts (one triangle, the arithmetic of dense products),
+        else SuperLU's in the same order; None without an order and when both fail their checks: SuperLU then orders
+        and pivots."""
+        if order is None:
+            return None
+        try:
+            if fronts is not None:
+                lu = fronts.factor(both)
+                # the old factor's test (clearly_regular): where it refuses, SuperLU orders and pivots, as it did after
+                # refusing the old factor, whose condition and pivots in this order are these
+                return lu if clearly_regular(matrix, _Pivots(lu)) else None
+        except (NotPositive, ValueError) as exc:
+            _pattern_or_raise(exc)
+        return dissected_factor(splu, matrix, None, order=order, accepted=clearly_regular)
 
     factor = []
+    pencil = []                                         # the fronts of K's and M's pattern, made at the first count
+
+    def counted(cut):
+        """How many eigenvalues lie below ``cut``: the inertia of K - cut M by dense fronts (``IndefiniteFactor``, one
+        factor at a time, given back before the next), else, where that factor fails its checks or there are no fronts,
+        SuperLU's in the dissection order as before; None when neither can tell."""
+        if fronts is not None:
+            try:
+                if not pencil:
+                    pencil.append(_pencil_fronts(both, mass, points, node, fronts))
+                shape, places, pattern_fronts = pencil[0]
+                values = np.zeros(shape.nnz)
+                values[places[0]] = both.data                   # each place once: both matrices are canonical
+                values[places[1]] -= cut * places[2]
+                return IndefiniteFactor(sparse.csc_matrix((values, shape.indices, shape.indptr), shape=shape.shape),
+                                        fronts=pattern_fronts).negative
+            except (NotPositive, ValueError) as exc:
+                _pattern_or_raise(exc)
+            finally:
+                give_back()
+        return negative_eigenvalues(stiffness - cut * mass, order)
 
     def search():
         lu = dissected()                                     # freed before the modes are counted with another factor
@@ -123,6 +168,10 @@ def solve_block(stiffness, mass, count, points=None, node=None, static_load=None
         return arpack_search(eigsh, stiffness, k=count, M=mass, sigma=0.0, which="LM", v0=np.random.default_rng(0).standard_normal(size),
                              OPinv=None if lu is None else LinearOperator((size, size), matvec=lu.solve, dtype=float), **arpack_rng("eigsh"))
     values, vectors = search()
+    if fronts is not None:
+        # the dense fronts' factor is many medium-sized arrays: freed, the C library keeps them for its next requests,
+        # and the count's factor, made of large ones, would be held beside them
+        give_back()
     static = None if static_load is None else factor[0].solve(static_load) / unit
     rank = np.argsort(values)
     values, vectors = values[rank], vectors[:, rank]
@@ -136,10 +185,67 @@ def solve_block(stiffness, mass, count, points=None, node=None, static_load=None
             return factor[0].solve(x)
         try:
             values, vectors = complete(values, vectors, mass=mass, shift=0.0, inverse=inverse, margin=margin,
-                                       count_below=lambda cut: negative_eigenvalues(stiffness - cut * mass, order))
+                                       count_below=counted)
         except Uncounted as exc:
             raise Uncounted(f"{exc}, or check supports and mesh conditioning; {SLENDER}") from None
     return (values * unit, vectors) if static_load is None else (values * unit, vectors, static)
+
+
+def _with_transpose(matrix):
+    """``matrix`` (canonical CSC) with the entries of its transpose's pattern that it lacks stored as explicit zeros: an
+    assembled K can keep an entry on one side that rounding made exactly 0, and so dropped, on the other."""
+    size = matrix.shape[0]
+
+    def keys(m):
+        return np.repeat(np.arange(size, dtype=np.int64), np.diff(m.indptr)) * size + m.indices
+    own = keys(matrix)
+    mirrored = np.sort(np.divmod(own, size)[1] * size + np.divmod(own, size)[0])
+    if np.array_equal(own, mirrored):
+        return matrix
+    known = np.union1d(own, mirrored)
+    values = np.zeros(len(known))
+    values[np.searchsorted(known, own)] = matrix.data
+    column, row = np.divmod(known, size)
+    return sparse.csc_matrix((values, row, np.searchsorted(column, np.arange(size + 1))), shape=matrix.shape)
+
+
+class _Pivots:
+    """A ``CholeskyFactor`` as ``clearly_regular`` reads a factor: its solve, and its pivots, those of L D L^T, as the
+    diagonal of U, which they are in SuperLU's factor in the same order without pivoting."""
+
+    def __init__(self, factor):
+        self.solve, self.U = factor.solve, sparse.diags(factor.pivots)
+
+
+def _pattern_or_raise(exc):
+    """Return where ``exc`` is the dense fronts' refusal (NotPositive, or a ValueError about the pattern): the caller then
+    takes the route it took before them; raise anything else."""
+    if isinstance(exc, NotPositive) or (isinstance(exc, ValueError) and "pattern" in str(exc)):
+        return
+    raise exc
+
+
+def _pencil_fronts(stiffness, mass, points, node, fronts):
+    """``(pattern, (stiffness places, mass places, mass values), fronts)`` of K - cut M: the canonical CSC pattern of K and
+    M together, where each entry of ``stiffness`` (canonical CSC) and of ``mass`` stands in it, and its fronts: those of
+    K where M adds no entry (a mesh's K and M couple the same nodes), else their own."""
+    mass = mass.tocsc()
+    mass.sum_duplicates()
+    mass.sort_indices()
+    size = stiffness.shape[0]
+
+    def keys(m):
+        return np.repeat(np.arange(size, dtype=np.int64), np.diff(m.indptr)) * size + m.indices
+    own, other = keys(stiffness), keys(mass)            # ascending: both matrices are canonical
+    at = np.minimum(np.searchsorted(own, other), len(own) - 1)
+    if np.array_equal(own[at], other):                  # M within K's pattern, as on a mesh: K's fronts
+        return stiffness, (np.arange(len(own)), at, mass.data.copy()), fronts
+    known = np.union1d(own, other)                      # every stored entry, an explicit zero too
+    column, row = np.divmod(known, size)
+    pattern = sparse.csc_matrix((np.ones(len(known)), row, np.searchsorted(column, np.arange(size + 1))),
+                                shape=stiffness.shape)
+    places = (np.searchsorted(known, own), np.searchsorted(known, other), mass.data.copy())
+    return pattern, places, Fronts(pattern, points, node)
 
 
 def lowest_modes(stiffness, mass, count, static_load=None, *, nodes=None, free=None):
@@ -408,8 +514,13 @@ def warn_rounding(estimate, stacklevel=3):
                       stacklevel=stacklevel)
 
 
-def resolved_modes(terms, mass, count):
+def resolved_modes(terms, mass, count, points=None, node=None):
     """The ``count`` lowest eigenpairs of an ill-conditioned positive definite pencil, for bodies on which a plain search fails.
+
+    ``points`` and ``node``, the positions and nodes of the unknowns, if given: a pencil whose cross-section reaches
+    DISSECTION_COUPLINGS is factored on dense fronts in the nested-dissection order (K by Cholesky, K - cut M by
+    ``IndefiniteFactor``, one factor at a time), as ``solve_block`` does; a factor they refuse, and every other pencil,
+    take ``_pencil3d.factorize``'s reverse Cuthill-McKee order, which suits slender bodies.
 
     The count of missed modes is taken as far below the highest one as rounding requires, and not at all where the rounding estimate of that
     mode exceeds 3.1 %. The values are Rayleigh quotients. One inverse iteration at the end cleans copies of a repeated value.
@@ -427,9 +538,61 @@ def resolved_modes(terms, mass, count):
     if size <= _pencil3d.DENSE or count + 2 >= size - 1:
         a, b = k.toarray(), m.toarray()
         return finish(*linalg.eigh((a + a.T) / 2, (b + b.T) / 2, subset_by_index=(0, count - 1)))
-    inverse, negative = _pencil3d.factorize(k)
-    if negative:
-        raise _pencil3d.Singular(f"{negative} negative eigenvalue(s)")
+    fronts = matrix = pencil = None
+    if points is not None and cross_section(k.tocsc(), points)[1] >= DISSECTION_COUPLINGS:
+        matrix = k.tocsc()
+        matrix.sum_duplicates()
+        matrix.sort_indices()
+        matrix = _with_transpose(matrix)
+        try:
+            fronts = Fronts(matrix, points, node)
+            pencil = _pencil_fronts(matrix, m, points, node, fronts)
+        except (NotPositive, ValueError) as exc:
+            _pattern_or_raise(exc)
+            fronts = None
+
+    def factored():
+        """``(solve, negative eigenvalues)`` of K: by dense fronts where their factor stands and passes the old factor's
+        test (``clearly_regular``), else ``_pencil3d.factorize``, which then also counts, as it did before."""
+        nonlocal fronts
+        if fronts is not None:
+            try:
+                lu = fronts.factor(matrix)
+                if clearly_regular(matrix, _Pivots(lu)):
+                    return lu.solve, 0
+            except (NotPositive, ValueError) as exc:
+                _pattern_or_raise(exc)
+            fronts = lu = None
+            give_back()
+        return _pencil3d.factorize(k)
+
+    def below(cut):
+        """How many eigenvalues of K x = l M x lie below ``cut``: the inertia of K - cut M on the dense fronts, the factor
+        of K given back first so that one is held at a time; else ``_pencil3d.factorize``'s."""
+        if fronts is not None:
+            held[0] = None
+            give_back()
+            shape, places, pattern_fronts = pencil
+            values = np.zeros(shape.nnz)
+            values[places[0]] = matrix.data
+            values[places[1]] -= cut * places[2]
+            try:
+                return IndefiniteFactor(sparse.csc_matrix((values, shape.indices, shape.indptr), shape=shape.shape),
+                                        fronts=pattern_fronts).negative
+            except (NotPositive, ValueError) as exc:
+                _pattern_or_raise(exc)
+            finally:
+                give_back()
+        return _pencil3d.factorize(k - cut * m)[1]
+
+    held = list(factored())
+    if held[1]:
+        raise _pencil3d.Singular(f"{held[1]} negative eigenvalue(s)")
+
+    def inverse(x):
+        if held[0] is None:
+            held[0] = factored()[0]
+        return held[0](x)
     found, search, before = np.empty((size, 0)), count + 2, None
     rng = np.random.default_rng(0)
 
@@ -462,8 +625,7 @@ def resolved_modes(terms, mass, count):
         margin = max(_pencil3d.COUNT_MARGIN, 8 * float(rounding(scaled[:-1], m, top, found[:, [count - 1]])[1][0]))
         if margin >= BLIND:
             return cleaned(found)
-        missing = min(_pencil3d.factorize(k - cut * m)[1] - int(np.sum(values < cut))
-                      for cut in (top * (1 - margin), top * (1 - 3 * margin)))
+        missing = min(below(cut) - int(np.sum(values < cut)) for cut in (top * (1 - margin), top * (1 - 3 * margin)))
         if missing <= 0:
             return cleaned(found)
         if (before is not None and missing >= before) or found.shape[1] + missing >= size - 1:
@@ -471,10 +633,11 @@ def resolved_modes(terms, mass, count):
         before, search = missing, missing
 
 
-def judged_modes(terms, mass, count, first, dilatation):
+def judged_modes(terms, mass, count, first, dilatation, points=None, node=None):
     """(values, vectors, residual, estimate) of the lowest modes, or ``Inseparable`` with both ratios.
 
     ``first()`` is the plain search. Its result is returned as it is when it passes; otherwise ``resolved_modes`` decides.
+    ``points`` and ``node``: the positions and nodes of the unknowns, for ``resolved_modes``'s choice of factor.
     ``dilatation`` is a uniform dilatation on the same components, whose Rayleigh quotient sets the scale of the message.
     """
     try:
@@ -490,7 +653,7 @@ def judged_modes(terms, mass, count, first, dilatation):
         if np.all(np.isfinite(relative) & (relative <= FIRST_RESIDUAL)) and np.all(estimate <= ROUNDING_LIMIT):
             return values, vectors, residual, estimate
     try:
-        values, vectors = resolved_modes(terms, mass, count)
+        values, vectors = resolved_modes(terms, mass, count, points, node)
     except (RuntimeError, np.linalg.LinAlgError, _pencil3d.Singular, _pencil3d.Unresolved) as exc:
         raise Inseparable(f"the stiffness cannot be told from a singular one ({exc})") from None
     residual, estimate = rounding(terms, mass, values, vectors)
