@@ -737,9 +737,10 @@ def solve_richards_3d(mesh, *, soil, gravity_direction, time, initial_pressure_h
                       inward_volumetric_flux=None, free_drainage=(), seepage_face=(), specific_storage=None,
                       mass="lumped", nonlinear_solver="newton", head_tolerance=None, residual_tolerance=1e-10,
                       iteration_limit=100, step_halvings=8, seepage_passes=20, element_order=None,
-                      time_integration=None, atmospheric_boundary=None, water_level_elevation=None):
+                      time_integration=None, atmospheric_boundary=None, water_level_elevation=None,
+                      step_check=False):
     """Solve dW(h)/dt - div(K(h)(grad h - g_hat)) = 0 on a Mesh3D by backward Euler on ``time``; returns a
-    Richards3DResult.
+    Richards3DResult. step_check is not offered in 3D (it is gated in 2D only, galerkin.richards); True is refused.
 
     The arguments of galerkin.richards.solve_richards, in 3D: mesh a galerkin.Mesh3D of linear tetrahedra in metres
     (box_mesh, from_mesher, read_msh) whose ``tagged_faces`` name the boundary; soil tables match
@@ -752,6 +753,10 @@ def solve_richards_3d(mesh, *, soil, gravity_direction, time, initial_pressure_h
     the areas. Rates are totals (m^3/s). atmospheric_boundary and water_level_elevation are not offered yet and must
     be None; element_order and time_integration are refused (P1, backward Euler).
     """
+    if step_check is not False:
+        raise ValueError("step_check is not offered in 3D: the time-step check is registered and gated for the 2D "
+                         "engine only (galerkin.richards.solve_richards); run the 3D study again with its steps "
+                         "halved to judge its time-step error")
     _r2.refuse_text_all(soil=soil, gravity_direction=gravity_direction, time=time,
                          initial_pressure_head=initial_pressure_head, prescribed_pressure_head=prescribed_pressure_head,
                          inward_volumetric_flux=inward_volumetric_flux, specific_storage=specific_storage,

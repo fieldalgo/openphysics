@@ -73,6 +73,7 @@ van Genuchten and Cislerova (2001) and Ippisch, Vogel and Bastian (2006).
 | `nonlinear_solver` | `"newton"` (the exact Jacobian of the same residual, with backtracking; the default from amendment 3) or `"picard"` (modified Picard). `dK/dh` is taken as 0 where it is not finite. The steady solver always uses Newton. |
 | `head_tolerance`, `residual_tolerance` | The stopping rule (below); `None` is 1e-8 m, and the default residual tolerance is 1e-10. |
 | `iteration_limit`, `step_halvings`, `seepage_passes` | 100, 8 and 20 by default: a step that does not converge, or whose seepage and atmospheric nodes do not settle (they share `seepage_passes`), is solved again as two half steps, recursively, at most `step_halvings` times; then the solve is refused with the time and the last residual. Each substep takes the flux mean over its own interval. |
+| `step_check` | `solve_richards` only, `False` by default: `True` solves the run again with every step halved, returns that run and estimates its time-step error ([step check](#step-check-step_check)). |
 | `continuation_steps` | Steady only, 4 by default: equal fractions of the fluxes and atmospheric potentials (not their limits) and of `(h_data - h_guess)` at the prescribed heads and held water-level nodes, each solved by Newton from the last. |
 
 A tag takes one kind of condition, and two tags may not hold one mesh edge under flux, drainage or seepage data,
@@ -175,6 +176,7 @@ converge (the AE3 columns need up to 825 iterations; AE3 passes `iteration_limit
 | `front_resolution` | the largest range of an element's nodal `theta` over `theta_s − theta_r` of its soil, over the elements and the steps (reported) |
 | `front_conductivity_ratio` | the largest `max K / min K` over an element's three nodes, over the elements and the steps (reported) |
 | `warnings` | a tuple of plain sentences (below) |
+| `step_check` | `None`, or with `step_check=True` the report of the [step check](#step-check-step_check) (read-only) |
 | `potential_inflow_rate_per_depth`, `runoff_rate_per_depth`, `unmet_evaporation_rate_per_depth` | `{atmospheric tag: (S+1,)}` m²/s: the step mean of the potential over the tag's edges, the sum of `−R_i` over its ponded nodes, of `R_i` over its held limited nodes and of `−b_i` over its dry ones (shared equally at a node of two atmospheric tags). The tag's `outward_flow_rate_per_depth` is `−(potential − runoff + deficit)`, the water that crosses the soil boundary |
 | `cumulative_runoff_per_depth` | `{atmospheric tag: (S+1,)}` m², the sum of `dt × runoff` (transient only) |
 | `atmospheric_nodes`, `atmospheric_state` | `{tag: (n,)}` nodes (the tag's but its prescribed-head nodes) and `{tag: (S+1, n)}` int8: 0 flux, 1 ponded, −1 limited (0 while a water level holds the node) |
@@ -200,6 +202,59 @@ percent with no warning: compare with a run on a mesh refined across the front, 
 gives the node's whole reaction to the head tag, so the per-tag split is mesh dependent and only the total is
 accurate. In the review's dam with `alpha` 5 1/m the seepage-face rate is 5.45e-7, 7.24e-7 and 8.28e-7 m²/s at
 40 × 24, 80 × 48 and 160 × 96 against 9.60e-7, while the total agrees to 0.1 %. SP2 gates only the total.
+
+## Step check (`step_check`)
+
+Backward Euler is first order in time, and a run on too few steps can be wrong by tens of percent while its water
+balance closes to rounding. `solve_richards(..., step_check=True)` estimates that error. It solves the run at the
+asked-for steps and again with every interval halved (the midpoints inserted), returns the halved run (its `time`
+holds the midpoints, and its iterations, substeps and warnings are its own), and attaches a report in
+`RichardsResult.step_check` (`None` when the check is off). Off, the engine is unchanged bit for bit (SC4 below).
+The check costs about three times the work of the run (the run, and a run on twice the steps).
+
+The estimate of a quantity is the largest, over the asked-for instants, of `|Q_dt − Q_dt/2|`, divided by the halved
+run's largest change of `Q` over those instants. The quantities are:
+
+- the stored water of each region (`stored water [name]`);
+- the cumulative inflow of each tag that takes or gives water (`cumulative inflow [tag]`);
+- the depth, along `g_hat`, of the centroid of the water added since the start (`added water's depth`).
+
+A quantity whose change is below `STEP_CHECK_FLOOR` = 0.01 of the run's largest water change has no verdict. The
+depth needs a stored change of at least 1 % and a change of its own of at least `STEP_CHECK_DEPTH_FLOOR` = 0.01 m.
+When the largest estimate exceeds `STEP_CHECK_LIMIT` = 0.03, `warnings` gains a sentence that starts with
+`STEP_CHECK_SENTENCE`. It names the quantity and the estimate, and advises `ceil(n × estimate / 0.015)` steps of the
+run asked for (`STEP_CHECK_ADVICE` = 0.015). The check then halves those steps again. The sentence says "estimated
+error", never "wrong": on the development runs it fired on 13 of 80 good runs (16 %).
+
+| Report key | Content |
+|---|---|
+| `steps_asked`, `steps_solved` | `n` and `2n` |
+| `limit`, `advice_target` | 0.03 and 0.015 |
+| `estimates` | `{quantity: estimate}`, or the reason it has no verdict |
+| `largest_estimate`, `advised_steps` | the largest estimate (or `None`), and the advice when it exceeds the limit (else `None`) |
+| `intervals_halved_as_far_by_the_run` | how many intervals the run at `n` steps halved itself at least as far as the check does |
+| `not_judged` | `None`, or why there is no estimate |
+
+There is no estimate, and `warnings` gains a sentence that starts with `STEP_CHECK_NOT_JUDGED`, in three cases:
+
+- the run at the asked-for steps is refused: the halved run is returned, with the refusal in the sentence;
+- every quantity is below its floor (a body at rest, for example);
+- the run at the asked-for steps halved every interval itself at least as far as the check (its substeps are at
+  least those of the two halved intervals together): the two runs then solve the same steps, and their difference
+  says nothing about the error. This rule and a floor of `1e-10` of the stored water for rounding were added while
+  writing the code (post hoc, after the registration): without them a body at rest and a run halved everywhere gave
+  an estimate of 0.
+
+If the halved run is refused, the call raises `RichardsConvergenceError`. The heads are not judged: only the three
+kinds of water quantity above. `solve_richards_3d` and `solve_richards_solute` refuse `step_check` with a
+`ValueError`: the check is registered and gated for the 2D engine only, and the transport would need its own
+quantities and gates.
+
+The thresholds were chosen on development data before the held-out run and are frozen: 0.03 missed no bad run and
+no bad quantity there (bad: error above 5 %; 11 bad runs), with false alarms on 13 of 80 good runs and 21 of 528
+good quantities; 0.04 and 0.05 gave 7 and 4 false runs. The estimate's effectivity (estimate over error) on the bad
+quantities was 1.01 to 2.14; on a sweep at 6 steps the minimum was 0.37, the 10th percentile 0.62 and the median
+0.98, and at 24 steps 0.59, 0.81 and 1.07. The held-out results are in [Validation](#the-step-check).
 
 ## Refusals
 
@@ -620,6 +675,54 @@ surface), and its range check takes the same
 (`critical_` and `ponding_pressure_head`, `potential_inward_volumetric_flux`, `water_level_elevation`) and one new
 base, `elevation`.
 
+### The step check
+
+`tests/galerkin/test_richards_step_check.py` (default, about 4 s): the check off is the run without it bit for bit
+(SC4); the returned run is the halved one and its estimates are recomputed from the two runs; a 20-cell silt column on
+2 steps over 4 h warns and advises more steps, on 24 steps it does not; a refused run at the asked-for steps, a run
+that halves every step itself as far as the check, and a body at rest are not judged, each in words; 3D, solutes
+and a value that is not a boolean are refused (SC6); and the estimate taken against the halved run itself (always 0)
+misses the warning (SCI).
+
+The held-out run (`tests/galerkin/test_richards_step_check_heldout.py`): the cases and the bounds were registered
+before the code, drawn at the registered seeds, and run once after the code was frozen, in four processes on one
+thread each. The records are stored with the test: the default test scores them (under 1 s), and a slow test per case
+runs it again and compares it with its record. The classes: bad above 5 % error, good below 2 %, the error being that
+of the returned (halved) run against 16 times the asked-for steps, admitted by 8 times at a fifth of the class
+limit. Of the 92 held-out cases, 8 were refused by the halved run (seven two-soil cases with the clay of `n` = 1.09 and
+one ponding clay loam; the call raises) and one by the run at the asked-for steps only (not judged, said in words).
+
+| Gate | Bound | Measured | Verdict |
+|---|---|---|---|
+| SC1 misses | no bad run unwarned and no bad quantity under 3 %; with fewer than 10 bad quantities the same cases on half the steps join | 0 of 5 bad quantities (5 runs) on 6 steps; 5 bad quantities was under 10, so with the cases on 3 steps 0 of 11 (10 runs) | met |
+| SC2 false alarms | at most 20 % of good runs and 5 % of good quantities | 8 of 47 good runs (17.0 %); 15 of 288 good quantities (5.2 %); below 1 % error, 9 of 233 | registered, not met (by one quantity: the bound allows 14) |
+| SC3 advice | every warned run rerun with the check on the advised steps (rounded up to a multiple of the asked-for steps), against 384 steps admitted by 192: every quantity below 5 % | 31 warned runs, all judged, 138 quantities, none at 5 % or more | met |
+| SC4 off | the Richards suites unchanged; 30 held-out cases bit for bit equal to the engine before the check, key absent | all pass; 30 of 30 equal (4 of them refused with the same sentence) | met |
+| SC5 cost | wall time with the check over without, median at most 3.5 | median 2.63 over 83 runs; largest 22.2 (a two-soil case with the clay, 0.29 s without the check and 6.3 s with it) | met |
+| SC6 refusals | 3D and solutes refused in words, each with its test | as stated | met |
+| SC7 six other cases | estimates or a reason, never silence | all six give estimates; no miss; 2 false alarms (the rain table: estimates 3.8 % and 3.7 % against errors 1.4 %) | met |
+| SCI injection | the estimate against itself fails SC1 | the warning is missed | met |
+
+The false alarms on good quantities came mostly from two runs: a seepage box (5 quantities, estimates 3.2 to 7.8 %
+against errors 0.2 to 1.2 %) and a column (3 quantities, about 4 % against 0.9 to 1.2 %). The warning says "estimated
+error" for this reason. The thresholds are not changed after the held-out run.
+
+Effectivity (estimate over error, quantities with error above 0.5 % against 384 steps), on every ninth held-out case:
+at 6 steps 13 quantities, min 0.46, 10th percentile 0.51, median 0.82, max 2.74; at 24 steps 4 quantities, min 0.75,
+median 0.94, max 2.97. An effectivity below 1 means the error is larger than the estimate: at 6 steps the error was up
+to about twice the estimate.
+
+The shipped examples with the check on (the example files are unchanged; post hoc, the errors against the same document
+on 16 times the steps, admitted by 8 times):
+
+| Example | Steps | Largest estimate | Advised | Time without, with | Measured error of that quantity |
+|---|---|---|---|---|---|
+| [richards_rain_ditch](../../../examples/simcase/richards_rain_ditch.json) | 72 | 7.6 % (the added water's depth), `W-RICHARDS-STEP-ERROR` | 367 | 0.7 s, 1.7 s | 7.4 % (the reference moves 1.05 % between 8 and 16 times) |
+| [richards_dam_rain](../../../examples/simcase/richards_dam_rain.json) | 49 | 17.8 % (the added water's depth), `W-RICHARDS-STEP-ERROR` | 582 | 3.7 s, 9.5 s | 132 % of its change: the dam drains, the added water is small and its centroid moves far; the stored water and the inflows are within 2 % |
+| [richards_column_salt](../../../examples/simcase/richards_column_salt.json) | — | refused: a solute block | — | — | — |
+
+The other quantities of the two examples are estimated below 2 %.
+
 ### Departures from the registered text
 
 - The soil classes take keyword-only registry names (`van_genuchten_alpha`, `van_genuchten_exponent`,
@@ -659,7 +762,8 @@ base, `elevation`.
   the switching form.
 - At a node shared by a seepage tag and a prescribed-head tag only the total of the two rates is accurate.
 - The seepage rule is node by node and the exit point is mesh dependent (SP2s).
-- Backward Euler only, first order in time (SYt, TR4). Modified Picard can fail to converge for a strong flux into
+- Backward Euler only, first order in time (SYt, TR4). Its error is estimated only with `step_check`, for the
+  water quantities and not the heads; the estimate is not a bound. Modified Picard can fail to converge for a strong flux into
   dry soil (VG2D) and for ordinary infiltration into loam, silt and clay (amendment 3); the step is then halved.
 - The Celia comparison is code-to-code (C2). Its record is labelled different-discretization, which is usually
   report-only; C2 is gated because its bounds were registered before the run.
