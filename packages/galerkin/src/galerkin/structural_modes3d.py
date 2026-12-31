@@ -63,7 +63,8 @@ def solve_structural_modes_3d(mesh, *, youngs_modulus, poisson_ratio, mass_densi
     dilatation = (mesh.nodes - mesh.nodes.mean(axis=0)).ravel()[free]
     try:
         values, vectors, residual, estimate = _structural_eigen.judged_modes(
-            (stiffness,), mass, count, lambda: _structural_eigen.lowest_modes(stiffness, mass, count, nodes=mesh.nodes, free=free), dilatation)
+            (stiffness,), mass, count, lambda: _structural_eigen.lowest_modes(stiffness, mass, count, nodes=mesh.nodes, free=free), dilatation,
+            np.asarray(mesh.nodes)[free // 3], free // 3)
     except _structural_eigen.Inseparable as exc:
         raise ValueError(f"{exc}: {_structural_eigen.CAUSES}") from None
     _structural_eigen.warn_rounding(estimate)
