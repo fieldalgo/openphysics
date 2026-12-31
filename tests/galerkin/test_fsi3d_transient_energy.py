@@ -102,3 +102,15 @@ def test_a_correct_inflow_run_does_not_warn(profile, record_property):
         result = fc.run_inflow_plate(mesh, 0.02, 50, profile=profile)
     record_property("energy_excess", result.energy_excess)
     assert result.energy_excess <= 1e-3 and fc.excess_without_inflow(result) > 2e-2
+
+
+def test_a_coarse_inflow_run_is_not_told_to_enlarge_the_step(record_property):
+    # the plate under a channel, the inflow of 1 m/s at dt 0.04 (25 steps): it warns at step 9 (excess 0.027 over the
+    # loads' work, the largest deflection 22 % below dt 0.005's); the transfer's share is -2.9e-5, not a part of the
+    # excess, so the text names no step direction (before the floor it read as growth and named a larger step)
+    mesh, _solid = fc.still_plate()
+    with pytest.warns(ft.EnergyBalanceWarning, match="by time step 9 .*not the main part") as caught:
+        fc.run_inflow_plate(mesh, 0.04, 25)
+    text = str(caught[0].message)
+    record_property("warning", text)
+    assert "compare two runs" in text and "larger time step" not in text
