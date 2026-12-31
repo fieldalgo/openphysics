@@ -16,6 +16,8 @@ from scipy.sparse.linalg import LinearOperator, eigsh, splu
 from . import _elasticity3d, _pencil3d
 from ._missing_modes import MARGIN, Skipped, Uncounted, complete, negative_eigenvalues
 from ._pivot_check import clearly_regular
+from .core.cholesky import Fronts, NotPositive
+from .core.heap import give_back
 from .core.dissection import cross_section, dissected_factor, nested_dissection
 from .core.eigen import arpack_rng, arpack_search
 from .core.solve import spd_options
@@ -70,13 +72,29 @@ def solve_block(stiffness, mass, count, points=None, node=None, static_load=None
     # s^2 a part of 1 um lies below it and stops too early. A power of two leaves the arithmetic unchanged.
     unit = 2.0 ** np.round(np.log2(np.max(np.abs(stiffness.diagonal())) / np.max(np.abs(mass.diagonal()))))
     stiffness = stiffness / unit
-    order = None
+    order = fronts = None
     if points is not None and cross_section(stiffness.tocsc(), points)[1] >= DISSECTION_COUPLINGS:
-        order = nested_dissection(stiffness, points, node)
+        matrix = stiffness.tocsc()
+        matrix.sum_duplicates()
+        matrix.sort_indices()
+        try:
+            fronts = Fronts(matrix, points, node)       # its order is nested_dissection's: the same separator tree
+            order = fronts.order
+        except NotPositive:                             # a diagonal entry missing from the pattern: as before
+            order = nested_dissection(stiffness, points, node)
 
     def dissected():
-        """The factor in that order; None without one and when it fails its checks: SuperLU then orders and pivots."""
-        return None if order is None else dissected_factor(splu, stiffness.tocsc(), None, order=order, accepted=clearly_regular)
+        """The factor in that order: K's Cholesky factor by dense fronts (one triangle, the arithmetic of dense products),
+        else SuperLU's in the same order; None without an order and when both fail their checks: SuperLU then orders
+        and pivots."""
+        if order is None:
+            return None
+        try:
+            if fronts is not None:
+                return fronts.factor(matrix)
+        except NotPositive:
+            pass
+        return dissected_factor(splu, matrix, None, order=order, accepted=clearly_regular)
 
     factor = []
 
@@ -88,6 +106,10 @@ def solve_block(stiffness, mass, count, points=None, node=None, static_load=None
         return arpack_search(eigsh, stiffness, k=count, M=mass, sigma=0.0, which="LM", v0=np.random.default_rng(0).standard_normal(size),
                              OPinv=None if lu is None else LinearOperator((size, size), matvec=lu.solve, dtype=float), **arpack_rng("eigsh"))
     values, vectors = search()
+    if fronts is not None:
+        # the dense fronts' factor is many medium-sized arrays: freed, the C library keeps them for its next requests,
+        # and the count's factor, made of large ones, would be held beside them
+        give_back()
     static = None if static_load is None else factor[0].solve(static_load) / unit
     rank = np.argsort(values)
     values, vectors = values[rank], vectors[:, rank]
