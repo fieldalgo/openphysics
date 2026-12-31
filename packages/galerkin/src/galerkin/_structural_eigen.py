@@ -439,8 +439,13 @@ def warn_rounding(estimate, stacklevel=3):
                       stacklevel=stacklevel)
 
 
-def resolved_modes(terms, mass, count):
+def resolved_modes(terms, mass, count, points=None, node=None):
     """The ``count`` lowest eigenpairs of an ill-conditioned positive definite pencil, for bodies on which a plain search fails.
+
+    ``points`` and ``node``, the positions and nodes of the unknowns, if given: a pencil whose cross-section reaches
+    DISSECTION_COUPLINGS is factored on dense fronts in the nested-dissection order (K by Cholesky, K - cut M by
+    ``IndefiniteFactor``, one factor at a time), as ``solve_block`` does; a factor they refuse, and every other pencil,
+    take ``_pencil3d.factorize``'s reverse Cuthill-McKee order, which suits slender bodies.
 
     The count of missed modes is taken as far below the highest one as rounding requires, and not at all where the rounding estimate of that
     mode exceeds 3.1 %. The values are Rayleigh quotients. One inverse iteration at the end cleans copies of a repeated value.
@@ -458,9 +463,53 @@ def resolved_modes(terms, mass, count):
     if size <= _pencil3d.DENSE or count + 2 >= size - 1:
         a, b = k.toarray(), m.toarray()
         return finish(*linalg.eigh((a + a.T) / 2, (b + b.T) / 2, subset_by_index=(0, count - 1)))
-    inverse, negative = _pencil3d.factorize(k)
-    if negative:
-        raise _pencil3d.Singular(f"{negative} negative eigenvalue(s)")
+    fronts = matrix = pencil = None
+    if points is not None and cross_section(k.tocsc(), points)[1] >= DISSECTION_COUPLINGS:
+        matrix = k.tocsc()
+        matrix.sum_duplicates()
+        matrix.sort_indices()
+        try:
+            fronts = Fronts(matrix, points, node)
+            pencil = _pencil_fronts(matrix, m, points, node, fronts)
+        except NotPositive:
+            fronts = None
+
+    def factored():
+        """``(solve, negative eigenvalues)`` of K: by dense fronts where they stand, else ``_pencil3d.factorize``."""
+        if fronts is not None:
+            try:
+                return fronts.factor(matrix).solve, 0
+            except NotPositive:
+                pass
+        return _pencil3d.factorize(k)
+
+    def below(cut):
+        """How many eigenvalues of K x = l M x lie below ``cut``: the inertia of K - cut M on the dense fronts, the factor
+        of K given back first so that one is held at a time; else ``_pencil3d.factorize``'s."""
+        if fronts is not None:
+            held[0] = None
+            give_back()
+            shape, places, pattern_fronts = pencil
+            values = np.zeros(shape.nnz)
+            values[places[0]] = matrix.data
+            values[places[1]] -= cut * places[2]
+            try:
+                return IndefiniteFactor(sparse.csc_matrix((values, shape.indices, shape.indptr), shape=shape.shape),
+                                        fronts=pattern_fronts).negative
+            except NotPositive:
+                pass
+            finally:
+                give_back()
+        return _pencil3d.factorize(k - cut * m)[1]
+
+    held = list(factored())
+    if held[1]:
+        raise _pencil3d.Singular(f"{held[1]} negative eigenvalue(s)")
+
+    def inverse(x):
+        if held[0] is None:
+            held[0] = factored()[0]
+        return held[0](x)
     found, search, before = np.empty((size, 0)), count + 2, None
     rng = np.random.default_rng(0)
 
@@ -493,8 +542,7 @@ def resolved_modes(terms, mass, count):
         margin = max(_pencil3d.COUNT_MARGIN, 8 * float(rounding(scaled[:-1], m, top, found[:, [count - 1]])[1][0]))
         if margin >= BLIND:
             return cleaned(found)
-        missing = min(_pencil3d.factorize(k - cut * m)[1] - int(np.sum(values < cut))
-                      for cut in (top * (1 - margin), top * (1 - 3 * margin)))
+        missing = min(below(cut) - int(np.sum(values < cut)) for cut in (top * (1 - margin), top * (1 - 3 * margin)))
         if missing <= 0:
             return cleaned(found)
         if (before is not None and missing >= before) or found.shape[1] + missing >= size - 1:
@@ -502,10 +550,11 @@ def resolved_modes(terms, mass, count):
         before, search = missing, missing
 
 
-def judged_modes(terms, mass, count, first, dilatation):
+def judged_modes(terms, mass, count, first, dilatation, points=None, node=None):
     """(values, vectors, residual, estimate) of the lowest modes, or ``Inseparable`` with both ratios.
 
     ``first()`` is the plain search. Its result is returned as it is when it passes; otherwise ``resolved_modes`` decides.
+    ``points`` and ``node``: the positions and nodes of the unknowns, for ``resolved_modes``'s choice of factor.
     ``dilatation`` is a uniform dilatation on the same components, whose Rayleigh quotient sets the scale of the message.
     """
     try:
@@ -521,7 +570,7 @@ def judged_modes(terms, mass, count, first, dilatation):
         if np.all(np.isfinite(relative) & (relative <= FIRST_RESIDUAL)) and np.all(estimate <= ROUNDING_LIMIT):
             return values, vectors, residual, estimate
     try:
-        values, vectors = resolved_modes(terms, mass, count)
+        values, vectors = resolved_modes(terms, mass, count, points, node)
     except (RuntimeError, np.linalg.LinAlgError, _pencil3d.Singular, _pencil3d.Unresolved) as exc:
         raise Inseparable(f"the stiffness cannot be told from a singular one ({exc})") from None
     residual, estimate = rounding(terms, mass, values, vectors)
