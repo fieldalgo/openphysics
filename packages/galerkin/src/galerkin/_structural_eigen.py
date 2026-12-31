@@ -77,10 +77,13 @@ def solve_block(stiffness, mass, count, points=None, node=None, static_load=None
         matrix = stiffness.tocsc()
         matrix.sum_duplicates()
         matrix.sort_indices()
+        both = _with_transpose(matrix)                  # the fronts need both triangles of the pattern
         try:
-            fronts = Fronts(matrix, points, node)       # its order is nested_dissection's: the same separator tree
+            fronts = Fronts(both, points, node)         # its order is nested_dissection's: the same separator tree
             order = fronts.order
-        except NotPositive:                             # a diagonal entry missing from the pattern: as before
+        except (NotPositive, ValueError) as exc:        # a diagonal entry missing, or a pattern refused: as before
+            _pattern_or_raise(exc)
+            fronts = None
             order = nested_dissection(stiffness, points, node)
 
     def dissected():
@@ -91,9 +94,9 @@ def solve_block(stiffness, mass, count, points=None, node=None, static_load=None
             return None
         try:
             if fronts is not None:
-                return fronts.factor(matrix)
-        except NotPositive:
-            pass
+                return fronts.factor(both)
+        except (NotPositive, ValueError) as exc:
+            _pattern_or_raise(exc)
         return dissected_factor(splu, matrix, None, order=order, accepted=clearly_regular)
 
     factor = []
@@ -104,17 +107,17 @@ def solve_block(stiffness, mass, count, points=None, node=None, static_load=None
         factor at a time, given back before the next), else, where that factor fails its checks or there are no fronts,
         SuperLU's in the dissection order as before; None when neither can tell."""
         if fronts is not None:
-            if not pencil:
-                pencil.append(_pencil_fronts(matrix, mass, points, node, fronts))
-            shape, places, pattern_fronts = pencil[0]
-            values = np.zeros(shape.nnz)
-            values[places[0]] = matrix.data                 # each place once: both matrices are canonical
-            values[places[1]] -= cut * places[2]
             try:
+                if not pencil:
+                    pencil.append(_pencil_fronts(both, mass, points, node, fronts))
+                shape, places, pattern_fronts = pencil[0]
+                values = np.zeros(shape.nnz)
+                values[places[0]] = both.data                   # each place once: both matrices are canonical
+                values[places[1]] -= cut * places[2]
                 return IndefiniteFactor(sparse.csc_matrix((values, shape.indices, shape.indptr), shape=shape.shape),
                                         fronts=pattern_fronts).negative
-            except NotPositive:
-                pass
+            except (NotPositive, ValueError) as exc:
+                _pattern_or_raise(exc)
             finally:
                 give_back()
         return negative_eigenvalues(stiffness - cut * mass, order)
@@ -148,6 +151,32 @@ def solve_block(stiffness, mass, count, points=None, node=None, static_load=None
         except Uncounted as exc:
             raise Uncounted(f"{exc}, or check supports and mesh conditioning; {SLENDER}") from None
     return (values * unit, vectors) if static_load is None else (values * unit, vectors, static)
+
+
+def _with_transpose(matrix):
+    """``matrix`` (canonical CSC) with the entries of its transpose's pattern that it lacks stored as explicit zeros: an
+    assembled K can keep an entry on one side that rounding made exactly 0, and so dropped, on the other."""
+    size = matrix.shape[0]
+
+    def keys(m):
+        return np.repeat(np.arange(size, dtype=np.int64), np.diff(m.indptr)) * size + m.indices
+    own = keys(matrix)
+    mirrored = np.sort(np.divmod(own, size)[1] * size + np.divmod(own, size)[0])
+    if np.array_equal(own, mirrored):
+        return matrix
+    known = np.union1d(own, mirrored)
+    values = np.zeros(len(known))
+    values[np.searchsorted(known, own)] = matrix.data
+    column, row = np.divmod(known, size)
+    return sparse.csc_matrix((values, row, np.searchsorted(column, np.arange(size + 1))), shape=matrix.shape)
+
+
+def _pattern_or_raise(exc):
+    """Return where ``exc`` is the dense fronts' refusal (NotPositive, or a ValueError about the pattern): the caller then
+    takes the route it took before them; raise anything else."""
+    if isinstance(exc, NotPositive) or (isinstance(exc, ValueError) and "pattern" in str(exc)):
+        return
+    raise exc
 
 
 def _pencil_fronts(stiffness, mass, points, node, fronts):
@@ -468,10 +497,12 @@ def resolved_modes(terms, mass, count, points=None, node=None):
         matrix = k.tocsc()
         matrix.sum_duplicates()
         matrix.sort_indices()
+        matrix = _with_transpose(matrix)
         try:
             fronts = Fronts(matrix, points, node)
             pencil = _pencil_fronts(matrix, m, points, node, fronts)
-        except NotPositive:
+        except (NotPositive, ValueError) as exc:
+            _pattern_or_raise(exc)
             fronts = None
 
     def factored():
@@ -479,8 +510,8 @@ def resolved_modes(terms, mass, count, points=None, node=None):
         if fronts is not None:
             try:
                 return fronts.factor(matrix).solve, 0
-            except NotPositive:
-                pass
+            except (NotPositive, ValueError) as exc:
+                _pattern_or_raise(exc)
         return _pencil3d.factorize(k)
 
     def below(cut):
@@ -496,8 +527,8 @@ def resolved_modes(terms, mass, count, points=None, node=None):
             try:
                 return IndefiniteFactor(sparse.csc_matrix((values, shape.indices, shape.indptr), shape=shape.shape),
                                         fronts=pattern_fronts).negative
-            except NotPositive:
-                pass
+            except (NotPositive, ValueError) as exc:
+                _pattern_or_raise(exc)
             finally:
                 give_back()
         return _pencil3d.factorize(k - cut * m)[1]
