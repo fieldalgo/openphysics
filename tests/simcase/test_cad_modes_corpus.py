@@ -5,7 +5,7 @@
 is checked against independent computations (the bar's equation for equal materials, numerical integrals of
 the effective mass, the beam's slender limit and its convergence), the stored scikit-fem record is the one its
 generator wrote, and the gates are contract version 17 section 8's. No implementation of version 17 is
-involved; every case is registered and none is run by anything yet."""
+involved; which cases are wired (run by test_cad_modes_runner.py) is the builder's WIRED."""
 import hashlib
 import json
 import math
@@ -41,7 +41,10 @@ def test_corpus_shape():
     assert [c["id"] for c in CORPUS["cases"]] == [f"MO{i}" for i in range(1, 13)]
     assert all(c in CORPUS["registered_against"] for c in ("51534d69b8", "0bd25c05bd", "96c97c3c27"))
     for c in CORPUS["cases"]:
-        assert c["status"] == "registered" and "runner" not in c, c["id"]
+        if c["id"] in V.WIRED:
+            assert c["status"] == "wired" and c["runner"] == V.RUNNER.format(c["id"]), c["id"]
+        else:
+            assert c["status"] == "registered" and "runner" not in c, c["id"]
         assert set(c["criteria"]) <= {int(k) for k in CORPUS["criteria"]}, c["id"]
         start = c["start"]
         if start.startswith("step:"):
@@ -52,8 +55,9 @@ def test_corpus_shape():
         for s in c["steps"]:
             if s["op"] == "start":
                 assert s["fixture"] in CORPUS["fixtures"]
+    wired = [c["id"] for c in CORPUS["cases"] if c["status"] == "wired"]
     registered = [c["id"] for c in CORPUS["cases"] if c["status"] == "registered"]
-    print(f"\nCAD natural frequency corpus: 0 wired, {len(registered)} registered and not run by anything")
+    print(f"\nCAD natural frequency corpus: {len(wired)} wired, {len(registered)} registered")
 
 
 def test_fixtures_have_the_stated_measures():
