@@ -127,7 +127,11 @@ TRANSIENT_CONJUGATE_HEAT_CHANNEL = {'openphysics': '0.3',
                                   'traction': {'right': ['0 Pa', '0 Pa']}},
                          'prescribed_temperature': {'left': '310 K'},
                          'inward_heat_flux': {'bottom': '2e4 W/m^2'},
-                         'initial_temperature': '310 K'}},
+                         'initial_temperature': '310 K',
+                         'accept': {
+                             'W-PRESSURE-DROP-MESH':
+                                 'the example shows temperatures; its pressure drop grows by about 2.7 % with every '
+                                 'halving of the mesh'}}},
  'mesh': {'element_size': '0.25 mm'},
  'study': {'type': 'transient', 'time': {'unit': 's', 'values': [0, 5, 20, 60]}},
  'results': {'save_fields': True, 'plots': False}}

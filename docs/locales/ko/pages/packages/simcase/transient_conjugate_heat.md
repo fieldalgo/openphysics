@@ -77,8 +77,10 @@ s["energy"]["intervals_per_depth"]                    # 구간마다 저장되�
 
 ## 경고
 
-정상 종류의 `W-CELL-PECLET-UNSTABILIZED`, `W-CELL-PECLET-P1-SUPG`, `W-BACKFLOW-TEMPERATURE`, `W-PRESCRIBED-FLOW`는
-거기와 같이 적용됩니다.
+정상 종류의 `W-CELL-PECLET-UNSTABILIZED`, `W-CELL-PECLET-P1-SUPG`, `W-BACKFLOW-TEMPERATURE`, `W-PRESCRIBED-FLOW`,
+`W-PRESSURE-UNCERTAIN`, `W-PRESSURE-DROP-MESH`는 거기와 같이 적용되고(유동은 정상 종류의 것을 한 번 풂),
+`W-CONVECTION-CORNER`는 마지막 출력의 온도로 판정합니다. 2026-12-31 전에는 뒤의 셋이 여기서 나지 않아서, 정상 종류가
+경고하는 길이 20, 6, 3 mm 채널의 압력 강하가 조용했습니다.
 
 유체에만 이름 붙인 입구는 정상 종류처럼 고체 위의 점을 자유롭게 둡니다. 거기 온도를 붙잡으면 선 하나를 통해 고체의
 열을 빼내기 때문입니다. 2026-12-24 전에는 여기서 그렇게 했고, 정상 종류 페이지의 평판(20 mm/s로 흐르는 물 2 mm 아래
