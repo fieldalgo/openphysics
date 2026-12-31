@@ -374,7 +374,10 @@ class. The warning names the likely cause for the options in use:
   times or less in a driven run the work does not grow: it is the step's own error at a coarse step, and the text
   names half the step. In between it names neither and says to compare two runs with different steps. See
   [Limits](#limits). The bounds 1.1 and 0.95 were chosen after the runs (post hoc), from two runs and the share's
-  series of one more; that run is counted among the 14 it was judged on.
+  series of one more; that run is counted among the 14 it was judged on. A case is named only when the share raises
+  the excess and is at least half of it (`TRANSFER_FLOOR` 0.5, also chosen after the runs: the warned runs whose case
+  was right had 0.80 to 7.2 of their excess, a 3D inflow plate at a coarse step −0.001, where the trend alone named
+  a larger step); otherwise the text names no direction.
 
 In a steady through-flow over a plate that hardly moves (E 1e9, largest displacement 1.4e-9 m; inflow
 0.3 sin(π(y − 0.1)/0.5), μ 0.01, 4 s), the balance closes over the second half: the loads' work equals the
