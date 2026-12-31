@@ -54,34 +54,37 @@ def _cli(*args):
 
 
 def test_off_says_the_step_error_is_not_judged():
-    r = solved(column(2, check=None))
+    r = solved(column(3, check=None))
     info = codes(r, "I-RICHARDS-STEP-NOT-JUDGED")
     assert [d.path for d in info] == ["physics.column"], info
     assert "step_check: true" in info[0].message and "three times" in info[0].message
     assert not codes(r, "W-RICHARDS-STEP-ERROR")
     assert "step_check" not in r.summary()
     # false is the same as absent
-    off = solved(column(2, check=False))
+    off = solved(column(3, check=False))
     assert [d.path for d in codes(off, "I-RICHARDS-STEP-NOT-JUDGED")] == ["physics.column"]
-    assert "step_check" not in off.summary() and len(off.solved.time) == 3
+    assert "step_check" not in off.summary() and len(off.solved.time) == 4
 
 
 def test_on_warns_on_coarse_steps_and_reports_the_estimate():
-    r = solved(column(2))
+    r = solved(column(3))
     warned = codes(r, "W-RICHARDS-STEP-ERROR")
     assert [d.path for d in warned] == ["physics.column.step_check"], r.doc.diagnostics
-    assert "estimated time-step error" in warned[0].message and "steps in place of 2" in warned[0].message
-    assert not codes(r, "I-RICHARDS-STEP-NOT-JUDGED")
+    assert "estimated time-step error" in warned[0].message and "steps in place of 3" in warned[0].message
+    # beside the warning, the quantity without a verdict is named (the bottom outflow, under its floor)
+    info = codes(r, "I-RICHARDS-STEP-NOT-JUDGED")
+    assert [d.path for d in info] == ["physics.column.step_check"] and "cumulative inflow [bottom]" in info[0].message
     s = r.summary()["step_check"]
-    assert s["steps_asked"] == 2 and s["steps_solved"] == 4 and s["limit"] == 0.03
-    assert s["largest_estimate"] > 0.03 and s["advised_steps"] > 2
+    assert s["steps_asked"] == 3 and s["steps_solved"] == 6 and s["limit"] == 0.03
+    assert s["largest_estimate"] > 0.03 and s["advised_steps"] > 3
     assert "without step_check" in s["note"]
     # the returned run is the halved one: its times carry the midpoints
-    assert len(r.solved.time) == 5
+    assert len(r.solved.time) == 7
+    assert s["intervals_halved_as_far_by_the_run"] == 0 and set(s["same_step_shares"]) == set(s["estimates"])
 
 
 def test_on_is_quiet_on_fine_steps():
-    r = solved(column(24))
+    r = solved(column(34))
     assert not codes(r, "W-RICHARDS-STEP-ERROR"), r.doc.diagnostics
     s = r.summary()["step_check"]
     assert s["largest_estimate"] <= 0.03 and s["advised_steps"] is None
@@ -89,7 +92,7 @@ def test_on_is_quiet_on_fine_steps():
 
 @pytest.mark.parametrize("accepted", [False, True])
 def test_strict_and_accept(accepted, tmp_path):
-    data = column(2)
+    data = column(3)
     # the coarse column also warns on its front's resolution; that warning is acknowledged in both runs
     data["physics"]["column"]["accept"] = {"W-RICHARDS-FRONT-RESOLUTION": "a coarse sketch"}
     if accepted:
@@ -101,8 +104,16 @@ def test_strict_and_accept(accepted, tmp_path):
     assert accepted or "W-RICHARDS-STEP-ERROR" in err, err
 
 
+def test_quantities_without_a_verdict_are_named_and_two_steps_are_not_judged():
+    r = solved(column(2))
+    info = codes(r, "I-RICHARDS-STEP-NOT-JUDGED")
+    assert [d.path for d in info] == ["physics.column.step_check"] and "at least 3 steps" in info[0].message
+    assert not codes(r, "W-RICHARDS-STEP-ERROR")
+    assert r.summary()["step_check"]["not_judged"].startswith("2 asked-for step(s)")
+
+
 def test_refusals():
-    steady = column(2)
+    steady = column(3)
     steady["study"] = {"type": "single"}
     with pytest.raises(DocumentError) as info:
         solved(steady)
@@ -115,5 +126,5 @@ def test_refusals():
     assert info.value.code == "E-CONTRACT" and info.value.path == f"physics.{name}.step_check", \
         (info.value.code, info.value.path)
     with pytest.raises(DocumentError) as info:
-        solved(column(2, check="yes"))
+        solved(column(3, check="yes"))
     assert info.value.path == "physics.column.step_check", (info.value.code, info.value.path)
