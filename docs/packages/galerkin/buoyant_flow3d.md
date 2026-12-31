@@ -128,10 +128,17 @@ Arrays are read-only. Units are in `result.units`.
   that already meets the rule, with the estimate forced to stall, is refused the same way.
 - **Continuation.** If Newton does not converge at full gravity, gravity is ramped: g/2^(n−1), …, g/2, g, each step
   started from the last (`continuation_steps=n`, default 8).
+- **Nothing to drive the flow.** In a fluid part where gravity times beta is 0, with no body force, no traction
+  and every prescribed velocity zero, the velocity and pressure are set to exactly 0 after each Newton step (the 2D
+  engine's hook, with beta added): u = 0, p = 0 solve those rows exactly, and the round-off a step leaves there
+  (about 1e-24 m/s) is below what its rows' own scale, itself round-off, can judge. Gravity 0 or beta 0 then solves
+  as conduction.
 - **Failure.** When no path converges at full gravity, `BuoyantFlow3DConvergenceError` is raised; its message and its
   `fraction`, `residual` and `path` say how far gravity got. With several fluid parts it names the part with the
   largest residual; where the residual was met but the velocity or the temperature did not converge, it says so with
-  the estimate. No result is returned.
+  the estimate. When Newton converged but, with `solver="gmres"`, an iterative solve of the checks after it (the
+  temperature agreement, the conduction heat) did not, `BuoyantFlow3DCheckError` (a `BuoyantFlow3DConvergenceError`
+  with `fraction` 1.0) is raised and advises `solver="direct"`. No result is returned.
 - **Linear solves.**
   - `solver="direct"`: sparse LU (COLAMD) of each Newton matrix and one refinement step.
   - `solver="gmres"`: flexible GMRES (restart 50, at most 1,000 iterations, zero start) to the inexact-Newton
@@ -204,7 +211,9 @@ Warnings (strings in `result.warnings`; each starts with the prefix shown):
 | `non-Boussinesq:` | beta · max\|T − T_ref\| over the fluid exceeds 0.1 |
 | `rounding limits the resolution:` | the heat rows' rounding floor exceeds 1e6 times their own scale and the inputs hold a temperature difference (different prescribed or ambient temperatures, a flux or a source); it states that the velocity can be wrong by at least about eps T0 / dT, or 10 x eps T0 / dT after a stop at x eps of the terms above 0.5 eps (T0 the largest \|T\|, dT the temperature range) |
 | `turbulence likely:` | a fluid region's Rayleigh estimate exceeds 1e8 |
-| `at rest above onset:` | a fluid region heated from below (the volume mean of grad T · g is positive) has a Rayleigh estimate above 1708 and either max\|u\| L / alpha < 1 or a wall heat within 1 % of the heat of a beta = 0 conduction solve; the message gives the kick recipe (a one-roll `body_force_density` of the size rho beta dT \|g\|, then that result as `initial=`) |
+| `cells across:` | in a fluid part, a passage blocked by the mesh or fewer than 1.5 cells across the gap between facing no-slip walls (the fluid-solid interface among them): the text of galerkin.stokes3d's `CellsAcrossWarning`, once per part (named when there are several) |
+| `temperature outside its data:` | the solved temperature falls below the lowest or rises above the highest prescribed or ambient temperature where no source or inward flux allows it: a layer is not resolved (the 2D engine's rule and galerkin.conjugate_heat's words) |
+| `at rest above onset:` | a fluid region heated from below (the volume mean of grad T · g is positive) has a Rayleigh estimate above 1708 and either max\|u\| L / alpha < 1 or a wall heat within 1 % of the heat of a beta = 0 conduction solve where a rest state exists (that solve's buoyancy curl-free: the volume mean of \|grad T × g\| at most 1e-6, `REST_CURL`, of that of \|grad T · g\|; a layer heated from below gives 2.1e-14, a side-heated or corner-cooled box about 1); the message gives the kick recipe (a one-roll `body_force_density` of the size rho beta dT \|g\|, then that result as `initial=`) |
 | `thermal layer under-resolved:` | a fluid region with a Rayleigh estimate above 1e3 has a wall cell thicker than c δ, with δ = L Ra^(-1/4) and c = 2.6674 (`THERMAL_LAYER_FACTOR`, calibrated by G13). A wall cell's thickness is h_n = 3V/A of each fluid tetrahedron with a face (of area A) on a wall held at a prescribed temperature or with convection; the message gives δ and the largest h_n. It does not catch every mesh whose wall heat is off: on the G13 test set two meshes 2.4 % and 3.0 % low stayed silent (see [Validation](#validation)) |
 
 A stop at rounding below the level of the rounding warning is recorded in `stopped_at_rounding` only, with no
