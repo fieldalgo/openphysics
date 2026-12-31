@@ -1,0 +1,168 @@
+# CAD document version 17: natural frequencies
+
+**English** | [한국어](../../locales/ko/pages/packages/simcase/cad_document_v17.md)
+
+[Documentation home](../../README.md) · [Experimental workspace](workspace.md#dimensioned-cad-documents) · [Version 16](cad_document_v16.md) · [Version 12](cad_document_v12.md) · [Version 11](cad_document_v11.md) · [Support](cad_support.md)
+
+**Status: draft contract, not built.** Studio and the CAD worker read version 16 documents. This page says what
+version 17 adds: a study of the natural frequencies and mode shapes of a CAD part or assembly. A later change that
+corrects this page updates it, its Korean page and the tests together.
+
+**Why a new version.** The study kind `modes` is unknown to a version 16 reader (`CAD_SCHEMA`). A version 17 file is
+refused by version 16 readers with `CAD_VERSION_NEWER`.
+
+## 1. Document
+
+The document shape of version 16 with `version` 17. A study may be of the kind `modes` (section 2). Nothing else
+changes. Readers accept versions 1 to 17; a version 16 file is checked against the version 16 grammar first, and then
+only its version becomes 17. A run of an upgraded document gives the record of version 16 bit for bit apart from the
+embedded document's `version`.
+
+## 2. The study
+
+```json
+{"id": "study7", "name": "Frequencies", "kind": "modes", "count": 6, "element_order": 2}
+```
+
+| Key | Meaning |
+|---|---|
+| `count` | required, a whole number from 1 to 40: how many of the lowest frequencies are found |
+| `element_order` | optional, 1 or 2, as version 16 section 15.1 |
+| `bodies` | optional, as version 16 section 18.1 |
+| `mesh` | optional, as version 15 section 5 |
+
+The keys come in this order after `id`, `name` and `kind`. `element_shape`, `acceleration_m_s2`, `heat`, `coupling`
+and `reference_kelvin` are not keys of this kind.
+
+Refusals, in the reader, with S the path `/studies/<i>`, the same code and path from Studio, the worker and Python:
+
+1. `CAD_SCHEMA` at `S/count`: absent, not a whole number, or out of order; `CAD_SCHEMA` at the kind on a document of
+   version 16 or earlier;
+2. `CAD_RANGE` at `S/count`: below 1 or above 40;
+3. for `element_order`, `bodies` and `mesh`, the refusals of their own sections.
+
+A change of kind between `structural` and `modes` keeps `element_order`, `bodies` and `mesh`; `element_shape` and
+`acceleration_m_s2` are dropped. A sweep (version 12) may name a `modes` study.
+
+## 3. The solve
+
+The free vibration of the bodies about their unloaded shape: `K u = (2π f)² M u` with the stiffness K of version 11
+section 9 at the study's element order and the consistent mass M of the same elements. No damping.
+
+- **Materials.** Every solved body needs `young_modulus`, `poisson_ratio` and `density`
+  (`CAD_MATERIAL_PROPERTY`, in that order). A `young_modulus` table is refused with `CAD_MATERIAL_RANGE`,
+  `reason` `no_temperature`, as for a `structural` study (version 14 section 4).
+- **Supports.** `fixed`, `symmetry` and `displacement` hold their components at zero, at every node of the exposed
+  faces (vertices and, at order 2, edge nodes). A `displacement` with a value other than 0 holds the component too: the
+  body vibrates about the displaced position, and in this linear study the displacement does not change the
+  frequencies.
+- **Loads take no part.** `pressure` and `force` change nothing here: a load changes the frequencies only by the stress
+  it makes, and this study does not model that. The record lists them (section 4) and Studio says so before the run.
+- **Rigid motion.** Every group of bonded bodies must be held, as in a `structural` study:
+  `CAD_STRUCTURE_ANCHOR`, `reason` `none` or `rigid`. A free body, with six frequencies of zero, is not in this version.
+- **Contacts.** Bonded bodies share their nodes. A separated contact transfers nothing: its two sides move freely, also
+  through each other, and each side needs its own support.
+- **A symmetry plane** leaves only the modes that are symmetric about it. The others of the whole body are missing from
+  the list, and Studio says so.
+
+The order of the checks is that of version 11 section 9 with `density` after the elastic properties. The engine is
+`galerkin.structural_modes3d.solve_structural_modes_3d`, reached through simcase's public API like the other solves.
+
+**Order 2 has straight edges.** The mass and stiffness of curved ten-node elements are not in the engine's modes, so a
+curved face is the mesh's polygonal face at either order (version 16 section 15.2). A round body's frequencies then
+carry the error of that shape, of order h².
+
+**Order 1 is far too stiff in bending**, so its frequencies are too high. The engine warns where the modes show it, and
+the record carries that warning. A new `modes` study starts at order 2 where that fits, by the rule of version 16
+section 29.
+
+## 4. The record
+
+`{"result": "cad-modes-v1", "run", "document", "study", "settings", "mesh_key", "mesh", "versions", "values", "field",
+"surface"}`, as version 11 section 10 with these parts:
+
+- `values.modes`: one entry per mode, by rising frequency: `frequency_hz`; `relative_residual` (the engine's residual
+  of the pair); `relative_rounding` (how far rounding can move the frequency, relative to it); and
+  `effective_mass_kg`, `[x, y, z]`: the mass that takes part when the supports shake along each axis,
+  `(φᵀ M e)² / (φᵀ M φ)` with e the unit motion of every node along the axis;
+- `values.mass_kg`: the mass of the solved bodies on the mesh, `Σ ρ V`;
+- `values.bodies`: per body, `volume_mm3` and `mass_kg`;
+- `values.unused_loads`: the IDs of the pressure and force conditions with a face on a solved body, in the document's
+  order, only when there are any;
+- `values.warnings`: the engine's warnings on locking and rounding, `{"code", "message"}`, only when there are any;
+- `values.unused_conditions`: as version 16 section 18.5, last;
+- `field.mode_shapes`: `count` arrays of three numbers per node, each scaled so that its largest displacement magnitude
+  is 1. A mode has no size of its own, so the record gives no displacement in metres and no stress;
+- `surface.mode_shapes`: the same at the surface's vertices.
+
+**A mode's sign, and the shapes of equal frequencies.** The sign of a mode has no meaning. The record fixes it so that
+the largest component is positive (the first in node order among equals), so that a run repeats. Where frequencies are
+equal, any mix of their modes is as good a set; a comparison of two records compares frequencies and, for shapes, the
+space the equal ones span.
+
+**Checks before a record is written.** Each `relative_residual` is at most 10⁻⁶, the engine's own limit; the
+frequencies are finite, positive and in rising order; the effective masses along each axis sum to at most `mass_kg`
+within 10⁻⁹ of it. A record that fails one is refused with `CAD_STRUCTURE`, `reason` `modes`.
+
+**Summary (version 12 section 8).** `mode_1_hz` to `mode_<count>_hz`, then `mass_kg`. A sweep's table and chart
+therefore follow each frequency by its place in the list. Two modes that cross exchange places, and the page says so.
+
+## 5. Refusals of the engine
+
+| Code | When |
+|---|---|
+| `CAD_STRUCTURE` `reason` `modes_count` | `count` above the free displacement components of the mesh; `params` `{"reason", "count", "limit"}` |
+| `CAD_STRUCTURE` `reason` `modes` | the engine's refusal of a residual, of rounding above 10 %, or of modes it cannot separate, with its words |
+| `CAD_STRUCTURE` `reason` `modes_memory` | section 6; `params` `{"reason", "unknowns", "factor_mb", "limit_mb", "element_order"}` |
+
+## 6. Size, memory and time
+
+The engine factors the stiffness; there is no iteration to fall back on. A compact block of 73,167 unknowns took 47 s
+and 2.7 GB, and one of 27,783 took 9 s and 0.8 GB (one thread), so memory decides what fits.
+
+- The limits of elements and unknowns are those of a `structural` study.
+- The record holds `count` × 3 × (nodes of the solved bodies) shape values. Above 5 × 10⁶, version 10 section 10's limit
+  on a record's fields, the run is refused after meshing with `CAD_RESULT_LIMIT` `reason` `record`, `params` as there.
+- Before the factorization its memory is counted from the mesh, in a child with its own limit, as version 16 section
+  15.4 does for a static solve. A count above the run's memory limit is refused with `modes_memory` and nothing is
+  factored. The watchdog of the run stays.
+- The estimate before a run gives this kind's own memory and time, fitted to measured runs by the rule of version 12
+  section 8. The numbers and their data file come with the server's part and are written here.
+
+## 7. Studio
+
+The study panel offers **Natural frequencies** with the number of modes, the element order, the bodies and the mesh.
+The result shows a table of the modes (frequency, effective mass along x, y and z), and the shape of the chosen mode
+drawn on the part, deformed, coloured by its relative displacement from 0 to 1, still or moving. The words say that
+the size of the motion is not a result. The table exports as CSV and a mode as VTU and XDMF like the other fields.
+
+## 8. Registered cases
+
+Fixed before any code runs. References are closed forms or an independent solve; no gate is set from a result.
+
+| Case | What | Gate |
+|---|---|---|
+| MO1 | a bar with its sides held by `symmetry`, ν = 0, axial modes: f_n = n/(2L) √(E/ρ) or (2n − 1)/(4L) √(E/ρ) by its supports, orders 1 and 2, three sizes | error falls at order at least 1.7 (order 1) and 3.4 (order 2) on the last pair; at order 2 and the finest size within 10⁻⁴ |
+| MO2 | a slender cantilever at order 2: the first two bending pairs against Timoshenko beam theory | within 1 % |
+| MO3 | the cantilever of MO2 with a square section: the two bending modes of a pair | equal within 10⁻³ at the finest size, and the record says the same frequencies on a repeated run |
+| MO4 | two bonded bodies of different materials in series, axial modes: the root of the closed transcendental equation | within 10⁻³ at order 2 |
+| MO5 | half of a symmetric body with a `symmetry` plane against the whole body | each frequency of the half is in the whole's list within 10⁻³ |
+| MO6 | the effective masses of MO1's bar: 8/((2n − 1)² π²) of the mass for mode n | within 10⁻³ at order 2 |
+| MO7 | a `structural` and a `modes` study on one document with a pressure | the frequencies are those without the pressure, bit for bit, and `unused_loads` names it |
+| MO8 | an imported STEP part at order 2 against an independent finite element code on the same ten-node mesh | within 10⁻⁶ |
+| MO9 | the refusals of sections 2, 3 and 5 | code, path and `params` |
+| MO10 | a sweep of the cantilever's thickness | each point's frequencies are those of a single run, bit for bit |
+
+## 9. Who changes what
+
+| Part | Changes |
+|---|---|
+| Readers and editing | version 17 and the kind `modes` in Studio's reader and editor and in the worker's reader, with shared fixtures |
+| Server | the checks, the solve, the record, the summary, the memory count and the estimate |
+| Studio | the panel, the table, the shapes and the exports |
+| Acceptance | the cases of section 8, written before the solve lands |
+
+## 10. Later, not promised
+
+A free body; curved second-order elements; frequencies of a loaded part (prestress), which the engine has; a frequency
+response.
