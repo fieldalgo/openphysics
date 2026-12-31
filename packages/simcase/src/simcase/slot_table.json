@@ -2032,6 +2032,7 @@
 {"code": "E-KEY-UNKNOWN", "kind": "refused", "message": "tortuosity is not a key of a solute species: the Millington-Quirk factor is computed from the water content and the soil's theta_s", "pattern": "physics.*{flow.richards2d}.solute.species.*.tortuosity", "physics_kind": "richards2d"},
 {"forms": ["QS", "AV"], "kind": "quantity", "pattern": "physics.*{flow.richards2d}.solute.species.*.transverse_dispersivity", "physics_kind": "richards2d", "quantity": "transverse_dispersivity"},
 {"forms": ["QS", "AV"], "kind": "material_property", "pattern": "physics.*{flow.richards2d}.specific_storage", "physics_kind": "richards2d", "quantity": "specific_storage"},
+{"kind": "bool", "pattern": "physics.*{flow.richards2d}.step_check", "physics_kind": "richards2d"},
 {"kind": "index", "pattern": "physics.*{flow.richards2d}.step_halvings", "physics_kind": "richards2d"},
 {"code": "E-CONTRACT", "kind": "refused", "message": "flow.richards2d takes backward Euler only (steps are halved on failure and seepage switches per step)", "pattern": "physics.*{flow.richards2d}.time_integration", "physics_kind": "richards2d"},
 {"kind": "enum", "pattern": "physics.*{flow.richards2d}.type", "physics_kind": "richards2d", "required": true, "values": ["flow.richards2d"]},

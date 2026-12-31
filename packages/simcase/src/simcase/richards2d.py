@@ -242,6 +242,7 @@ def richards_slots():
             {"pattern": f"{p}.initial_water_table", "kind": "quantity", "quantity": "position", "forms": ["SL"]},
             {"pattern": f"{p}.nonlinear_solver", "kind": "enum", "values": ["picard", "newton"]},
             {"pattern": f"{p}.resolution_check", "kind": "bool"},
+            {"pattern": f"{p}.step_check", "kind": "bool"},
             {"pattern": f"{p}.head_tolerance", "kind": "quantity", "quantity": "head_tolerance", "forms": ["QS", "AV"]},
             {"pattern": f"{p}.residual_tolerance", "kind": "quantity", "quantity": "residual_tolerance",
              "forms": ["BD", "AV"]},
@@ -765,6 +766,14 @@ def validate(doc) -> None:
     elif "continuation_steps" in p:
         _refuse(f"{path}.continuation_steps: continuation in the boundary data is a key of a steady study",
                 f"{path}.continuation_steps")
+    if p.get("step_check"):
+        if steady:
+            _refuse(f"{path}.step_check: a steady solve has no time step; step_check is a key of a transient study",
+                    f"{path}.step_check")
+        if richards2d_solute.KEY in p:
+            _refuse(f"{path}.step_check: the step check is not offered with a solute block: the transport would need "
+                    "its own time-step check, which is not gated; remove the solute block to judge the flow's steps",
+                    f"{path}.step_check")
     for key, lower in COUNT_OPTIONS.items():
         if p.get(key) is not None and int(p[key]) < lower:
             _refuse(f"{key}: an integer >= {lower}", f"{path}.{key}", "E-DOMAIN")
@@ -1247,6 +1256,8 @@ def solver_arguments(doc, mesh, region_materials) -> dict:
         if storage is not None:
             out["specific_storage"] = storage
     out.update(_options(p, steady))
+    if p.get("step_check") and not steady:
+        out["step_check"] = True
     return out
 
 
@@ -1299,6 +1310,9 @@ def refined_data(doc) -> dict:
     data = copy.deepcopy(doc.data)
     name, _p, _path = _entry(doc)
     data["physics"][name].pop("resolution_check", None)
+    # with the step check, the returned run already has the halved steps: the refined run takes them as well (the
+    # midpoints below), without its own check, so the resolution check compares the mesh alone
+    data["physics"][name].pop("step_check", None)
     mesh = data.setdefault("mesh", {})
     if is_rectangle(doc):
         mesh["subdivision_count"] = [2 * int(k) for k in doc.si["mesh"]["subdivision_count"]]
@@ -1553,6 +1567,7 @@ def _finish(doc, mesh, region_materials, mesh_seconds, verbose):
     result.check_evaporation_resolution()
     check_resolution(result)
     result.check_front()
+    result.check_steps()
     result.log = [results_common.log_header(doc).rstrip("\n"), *result.result_lines()]
     if verbose:
         print("\n".join(result.log))
@@ -1891,6 +1906,27 @@ class Richards2DRunResult:
         if note is not None:
             _note(self.doc, "I-RICHARDS-FRONT-NOT-JUDGED", path, note[0].upper() + note[1:] + ".")
 
+    def check_steps(self):
+        """The step check (registered before the code). Off, a transient run carries ``I-RICHARDS-STEP-NOT-JUDGED``
+        at the physics entry. On, the engine's step-check sentences become ``W-RICHARDS-STEP-ERROR`` (an estimate
+        above STEP_CHECK_LIMIT) or ``I-RICHARDS-STEP-NOT-JUDGED`` (the check could not compare) at ``step_check``."""
+        if self.steady:
+            return
+        from galerkin.richards import STEP_CHECK_NOT_JUDGED, STEP_CHECK_SENTENCE
+        _name, p, path = _entry(self.doc)
+        if not p.get("step_check"):
+            _note(self.doc, "I-RICHARDS-STEP-NOT-JUDGED", path,
+                  "The time-step error of this run is not judged; set step_check: true, which solves once more with "
+                  "every step halved, returns that run and estimates its time-step error (about three times the "
+                  "work).")
+            return
+        at = f"{path}.step_check"
+        for sentence in self.solved.warnings:
+            if sentence.startswith(STEP_CHECK_SENTENCE):
+                _note(self.doc, "W-RICHARDS-STEP-ERROR", at, sentence[0].upper() + sentence[1:] + ".")
+            elif sentence.startswith(STEP_CHECK_NOT_JUDGED):
+                _note(self.doc, "I-RICHARDS-STEP-NOT-JUDGED", at, sentence[0].upper() + sentence[1:] + ".")
+
     @functools.cached_property
     def fronts(self) -> dict:
         """The fronts whose error is estimated (``richards_front.fronts``); none in a steady run."""
@@ -2201,6 +2237,15 @@ class Richards2DRunResult:
                 r["meaning"] = RESOLUTION_ERROR_NOTE
             out["resolution_check"] = r
         out["engine_warnings"] = list(s.warnings)
+        if getattr(s, "step_check", None) is not None:
+            c = s.step_check
+            out["step_check"] = {
+                "steps_asked": c["steps_asked"], "steps_solved": c["steps_solved"],
+                "note": (f"the results are those of the run with the {c['steps_asked']} steps asked for halved "
+                         f"({c['steps_solved']} steps), solved for the check; without step_check the run takes "
+                         "the steps asked for and gives a different answer"),
+                "estimates": {k: v for k, v in c["estimates"].items()}, "largest_estimate": c["largest_estimate"],
+                "limit": c["limit"], "advised_steps": c["advised_steps"], "not_judged": c["not_judged"]}
         if self.solute is not None:
             out["solute"] = richards2d_solute.summary(self.solute, vo, ta)
         out["engine_options"] = self.engine_options()

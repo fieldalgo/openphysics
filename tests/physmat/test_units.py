@@ -1294,10 +1294,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-HEAT-CAPACITY-RANGE, W-TEMPERATURE-EXCURSION, W-LOAD-RESOLUTION and W-ADVECTED-REGIONS of the transient
     # conjugate heat documents: 447 and 317 until then; and I-INITIAL-JUMP of the same documents: 64 infos until then.
     # I-INLET-UNSETTLED of the same documents (a last output before the run settles): 452 and 65 until then.
-    assert len(codes) == 454
+    # W-RICHARDS-STEP-ERROR and I-RICHARDS-STEP-NOT-JUDGED of flow.richards2d's step check: 447, 317 and 64 until then.
+    assert len(codes) == 456
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 66
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 322
-    assert sum(1 for c in codes.values() if c["severity"] == "info") == 66
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 323
+    assert sum(1 for c in codes.values() if c["severity"] == "info") == 67
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
         assert c["en"] and c["ko"]
