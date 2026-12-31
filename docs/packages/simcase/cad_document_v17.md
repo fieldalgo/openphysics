@@ -41,7 +41,9 @@ Refusals, in the reader, with S the path `/studies/<i>`, the same code and path 
 2. `CAD_RANGE` at `S/count`: below 1 or above 40;
 3. for `element_order`, `bodies` and `mesh`, the refusals of their own sections.
 
-A change of kind between `structural` and `modes` keeps `element_order`, `bodies` and `mesh`; `element_shape` and
+A number without a fraction counts as whole (`6.0` is 6), as for `element_order`.
+
+An edit that changes a study's kind to `modes` gives `count` with it, or is refused as above. A change of kind between `structural` and `modes` keeps `element_order`, `bodies` and `mesh`; `element_shape` and
 `acceleration_m_s2` are dropped. A sweep (version 12) may name a `modes` study.
 
 ## 3. The solve
@@ -89,7 +91,8 @@ section 29.
 - `values.bodies`: per body, `volume_mm3` and `mass_kg`;
 - `values.unused_loads`: the IDs of the pressure and force conditions with a face on a solved body, in the document's
   order, only when there are any;
-- `values.warnings`: the engine's warnings on locking and rounding, `{"code", "message"}`, only when there are any;
+- `values.warnings`: the engine's warnings, `{"code", "message"}`, only when there are any, under the codes simcase
+  documents use: `W-P1-LOCKING` (first-order elements too stiff) and `W-FREQUENCY-ROUNDING` (rounding above 1 %);
 - `values.unused_conditions`: as version 16 section 18.5, last;
 - `field.mode_shapes`: `count` arrays of three numbers per node, each scaled so that its largest displacement magnitude
   is 1. A mode has no size of its own, so the record gives no displacement in metres and no stress;
@@ -139,7 +142,9 @@ and 2.7 GB, and one of 27,783 took 9 s and 0.8 GB (one thread), so memory decide
 The study panel offers **Natural frequencies** with the number of modes, the element order, the bodies and the mesh.
 The result shows a table of the modes (frequency, effective mass along x, y and z), and the shape of the chosen mode
 drawn on the part, deformed, coloured by its relative displacement from 0 to 1, still or moving. The words say that
-the size of the motion is not a result. The table exports as CSV and a mode as VTU and XDMF like the other fields.
+the size of the motion is not a result. The table exports as CSV. The server's MSH and VTU exports (version 12 section 10) and, in
+Python, `simcase.export` with VTU and XDMF take the record like any other: one file with every mode, a vector `mode_<n>` per node for each, and the
+frequencies `frequency_hz` as field data.
 
 ## 8. Registered cases
 
@@ -147,7 +152,7 @@ Fixed before any code runs. References are closed forms or an independent solve;
 
 | Case | What | Gate |
 |---|---|---|
-| MO1 | a slender bar with its sides held by `symmetry`, ν = 0, the first three axial modes, each on its own: f_n = (2n − 1)/(4L) √(E/ρ) with one end held, n/(2L) √(E/ρ) with both, orders 1 and 2, three sizes | error falls at order at least 1.7 (order 1) and 3.4 (order 2) on the last pair, at sizes where rounding does not reach it; at order 2 and the finest size within 10⁻⁴ |
+| MO1 | a slender bar with its sides held by `symmetry`, ν = 0, the first three axial modes, each on its own: f_n = (2n − 1)/(4L) √(E/ρ) with one end held, n/(2L) √(E/ρ) with both, orders 1 and 2, three sizes | error falls at order at least 1.7 (order 1) and 3.4 (order 2) on the last pair, where both errors of the pair are above 100 times the run's `relative_rounding`, which the third mode must meet; at order 2 and the finest size within 10⁻⁴ |
 | MO2 | a slender cantilever at order 2: the first two bending pairs against Timoshenko beam theory | within 1 % |
 | MO3 | the cantilever of MO2 with a square section: the two bending modes of a pair | equal within 10⁻³ at the finest size, and the record says the same frequencies on a repeated run |
 | MO4 | two bonded bodies of different materials in series, sides held by `symmetry`, ν = 0 in both, one end held, axial modes: the roots of tan(k₁L₁) tan(k₂L₂) = Z₁/Z₂, Z = A √(Eρ), body 1 the held one | within 10⁻³ at order 2 |
@@ -158,15 +163,15 @@ Fixed before any code runs. References are closed forms or an independent solve;
 | MO9 | the refusals of sections 2, 3 and 5 | code, path and `params` |
 | MO10 | a sweep of the cantilever's thickness | each point's frequencies are those of a single run, bit for bit |
 | MO11 | two bars of different length that touch but are separated, each with its own support | the list is the two bars' closed-form frequencies together, within 10⁻³ at order 2 |
-| MO12 | a slender cantilever at order 1 | the record carries the locking warning, and its first frequency is above the beam reference of MO2 |
+| MO12 | a slender cantilever at order 1 | the record carries `W-P1-LOCKING`, and its first frequency is above the beam reference of MO2 |
 
 ## 9. Who changes what
 
 | Part | Changes |
 |---|---|
 | Readers and editing | version 17 and the kind `modes` in Studio's reader and editor and in the worker's reader, with shared fixtures |
-| Server | the checks, the solve, the record, the summary, the memory count and the estimate |
-| Studio | the panel, the table, the shapes and the exports |
+| Server | the checks, the solve, the record, the summary, the memory count, the estimate, the MSH and VTU exports and `simcase.export` |
+| Studio | the panel, the table with its CSV, the shapes, and the buttons of the server's exports |
 | Acceptance | the cases of section 8, written before the solve lands |
 
 ## 10. Later, not promised
