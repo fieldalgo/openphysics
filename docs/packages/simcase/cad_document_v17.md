@@ -95,6 +95,11 @@ section 29.
   is 1. A mode has no size of its own, so the record gives no displacement in metres and no stress;
 - `surface.mode_shapes`: the same at the surface's vertices.
 
+Both are a list of `count` packed arrays, also when `count` is 1, in the packing of version 14's per-time fields: 64-bit
+floats in `field`, 32-bit floats in `surface`. The other keys of `field` and `surface` are those of a structural record
+without its displacement and stress. A node on the rim of a bonded contact is one surface vertex, since no value jumps
+there.
+
 **A mode's sign, and the shapes of equal frequencies.** The sign of a mode has no meaning. The record fixes it so that
 the largest component is positive (the first in node order among equals), so that a run repeats. Where frequencies are
 equal, any mix of their modes is as good a set; a comparison of two records compares frequencies and, for shapes, the
