@@ -94,7 +94,10 @@ def solve_block(stiffness, mass, count, points=None, node=None, static_load=None
             return None
         try:
             if fronts is not None:
-                return fronts.factor(both)
+                lu = fronts.factor(both)
+                # the old factor's test (clearly_regular): where it refuses, SuperLU orders and pivots, as it did after
+                # refusing the old factor, whose condition and pivots in this order are these
+                return lu if clearly_regular(matrix, _Pivots(lu)) else None
         except (NotPositive, ValueError) as exc:
             _pattern_or_raise(exc)
         return dissected_factor(splu, matrix, None, order=order, accepted=clearly_regular)
@@ -169,6 +172,14 @@ def _with_transpose(matrix):
     values[np.searchsorted(known, own)] = matrix.data
     column, row = np.divmod(known, size)
     return sparse.csc_matrix((values, row, np.searchsorted(column, np.arange(size + 1))), shape=matrix.shape)
+
+
+class _Pivots:
+    """A ``CholeskyFactor`` as ``clearly_regular`` reads a factor: its solve, and its pivots, those of L D L^T, as the
+    diagonal of U, which they are in SuperLU's factor in the same order without pivoting."""
+
+    def __init__(self, factor):
+        self.solve, self.U = factor.solve, sparse.diags(factor.pivots)
 
 
 def _pattern_or_raise(exc):
@@ -506,12 +517,18 @@ def resolved_modes(terms, mass, count, points=None, node=None):
             fronts = None
 
     def factored():
-        """``(solve, negative eigenvalues)`` of K: by dense fronts where they stand, else ``_pencil3d.factorize``."""
+        """``(solve, negative eigenvalues)`` of K: by dense fronts where their factor stands and passes the old factor's
+        test (``clearly_regular``), else ``_pencil3d.factorize``, which then also counts, as it did before."""
+        nonlocal fronts
         if fronts is not None:
             try:
-                return fronts.factor(matrix).solve, 0
+                lu = fronts.factor(matrix)
+                if clearly_regular(matrix, _Pivots(lu)):
+                    return lu.solve, 0
             except (NotPositive, ValueError) as exc:
                 _pattern_or_raise(exc)
+            fronts = lu = None
+            give_back()
         return _pencil3d.factorize(k)
 
     def below(cut):
