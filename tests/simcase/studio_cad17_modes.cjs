@@ -196,3 +196,11 @@ test('the words of the summary names',async()=>{
  assert.deepEqual(K.cadSummaryName('mode_12_hz'),{en:'Frequency of mode 12',ko:'모드 12의 진동수'});
  assert.deepEqual(K.cadSummaryName('mass_kg'),{en:'Mass of the solved bodies',ko:'푸는 바디의 질량'});
 });
+
+test('a count outside 1 to 40 is refused in words that name the number of modes',async()=>{
+ const K=await import(root+'workspace-cad-ko.mjs');
+ const r=K.cadRefusal({code:'CAD_RANGE',path:'/studies/0/count'},model());
+ assert.match(r.en,/number of modes is outside its range \(study study7 \(Frequencies\)\): a whole number from 1 to 40/);
+ assert.match(r.ko,/모드 개수/);assert.match(r.ko,/1~40의 정수/);
+ assert.deepEqual(S.studyProblem({...model().studies[0],count:41},0),{code:'CAD_RANGE',path:'/studies/0/count',params:{}});
+});
