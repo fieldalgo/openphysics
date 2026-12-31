@@ -2037,8 +2037,8 @@ def _step_checked(mesh, time, kw):
     elif reasons:
         # one sentence: the names, the most common reason, one advice
         kinds = {"floor": "their change is too small to judge",
-                 "share": "most of their change is in steps the run at the asked-for steps halved itself as far as "
-                          "the check, so the two runs compare nothing there",
+                 "share": f"more than {100 * STEP_CHECK_SAME_SHARE:g} % of their change is in steps the run at the "
+                          "asked-for steps halved itself as far as the check, so the two runs compare nothing there",
                  "steps": f"fewer than {STEP_CHECK_MIN_STEPS} steps were asked for, on which both runs can give the "
                           "same steady flow"}
         kind = {name: "floor" if "floor" in why else "share" if "check's own steps" in why else "steps"
