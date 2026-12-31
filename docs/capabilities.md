@@ -172,7 +172,7 @@ Studio runs those documents. The last column links the page that holds its valid
 | Natural convection (Boussinesq, laminar) | 2D | steady | nonlinear | `buoyant_flow` | `thermal.buoyant2d` | no | [page](packages/simcase/buoyant_flow.md#validation) |
 | Natural convection (Boussinesq, laminar) | 2D | transient | nonlinear | `transient_buoyant_flow` | `thermal.transient_buoyant2d` | no | [page](packages/simcase/transient_buoyant_flow.md#validation) |
 | Natural convection of a gas (low Mach, variable density, laminar) | 2D | steady | nonlinear | `low_mach_buoyant_flow` | `thermal.low_mach_buoyant2d` | no | [page](packages/simcase/low_mach_buoyant_flow.md#validation) |
-| Natural convection (Boussinesq, laminar) | 3D | steady | nonlinear | `buoyant_flow3d` | Python only | no | [page](packages/galerkin/buoyant_flow3d.md#validation) |
+| Natural convection (Boussinesq, laminar) | 3D | steady | nonlinear | `buoyant_flow3d` | `thermal.buoyant3d` | no | [page](packages/simcase/buoyant_flow3d.md#validation) |
 | **Chemistry** | | | | | | | |
 | Transport of diluted species with reactions | 2D | steady, transient | nonlinear | `species_transport` | `species.transport2d` | no | [page](packages/galerkin/species_transport.md#validation) |
 | Transport of diluted species with reactions | 3D | steady, transient | nonlinear | `species_transport3d` | Python only | no | [page](packages/galerkin/species_transport3d.md#validation) |

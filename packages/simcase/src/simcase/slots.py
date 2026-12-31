@@ -199,10 +199,10 @@ MATERIAL_READERS.update({
 MATERIAL_READERS["specific_heat_capacity"] = {
     "read_types": ["acoustics.pressure3d", "acoustics.thermoviscous2d", "thermal.buoyant2d",
                    "thermal.transient_buoyant2d", "thermal.low_mach_buoyant2d",
-                   "mechanics.elastohydrodynamic_contact"],
+                   "mechanics.elastohydrodynamic_contact", "thermal.buoyant3d"],
     "unread_message": "specific_heat_capacity is read by acoustics.pressure3d (the gas of a narrow duct), "
-                      "acoustics.thermoviscous2d, thermal.buoyant2d, thermal.transient_buoyant2d and "
-                      "thermal.low_mach_buoyant2d (a fluid's) and mechanics.elastohydrodynamic_contact only; give "
+                      "acoustics.thermoviscous2d, thermal.buoyant2d, thermal.transient_buoyant2d, "
+                      "thermal.low_mach_buoyant2d and thermal.buoyant3d (a fluid's) and mechanics.elastohydrodynamic_contact only; give "
                       "the property the physics reads"}
 MATERIAL_READERS.update({
     "bulk_viscosity": {
@@ -227,15 +227,15 @@ MATERIAL_READERS["volumetric_expansion_coefficient"] = {
     "read_types": [],
     "unread_message": "volumetric_expansion_coefficient (a solid's cubic expansion) is a registry property that this "
                       "release does not read; for the buoyancy of a fluid (thermal.buoyant2d, "
-                      "thermal.transient_buoyant2d) give "
+                      "thermal.transient_buoyant2d, thermal.buoyant3d) give "
                       "isobaric_expansion_coefficient"}
 MATERIAL_READERS["isobaric_expansion_coefficient"] = {
     "read_types": ["acoustics.thermoviscous2d", "thermal.buoyant2d", "thermal.mhd_duct2d",
                    "thermal.transient_buoyant2d",
                    "thermal.low_mach_buoyant2d",           # refuses it with its reason
-                   "mechanics.elastohydrodynamic_contact"],
+                   "mechanics.elastohydrodynamic_contact", "thermal.buoyant3d"],
     "unread_message": "isobaric_expansion_coefficient (a fluid's) is read by acoustics.thermoviscous2d, "
-                      "thermal.buoyant2d, thermal.mhd_duct2d, thermal.transient_buoyant2d and "
+                      "thermal.buoyant2d, thermal.mhd_duct2d, thermal.transient_buoyant2d, thermal.buoyant3d and "
                       "mechanics.elastohydrodynamic_contact only; give the property the physics reads"}
 #: the porous-media types (``simcase.porous2d``) and the properties each reads
 POROUS_TYPES = {"permeability": ["flow.darcy2d", "flow.darcy_transient2d", "mechanics.poroelasticity2d"],
@@ -358,15 +358,15 @@ MATERIAL_MODELS = {
 }
 #: fluid properties a physmat temperature table may give, read by the buoyant flow kinds at their reference_temperature
 MATERIAL_MODELS.update({
-    name: {"model_types": ["thermal.buoyant2d", "thermal.transient_buoyant2d"],
-           "model_message": f"a temperature table of {name} is read by thermal.buoyant2d and "
-                            f"thermal.transient_buoyant2d only (at their reference_temperature); give one constant "
+    name: {"model_types": ["thermal.buoyant2d", "thermal.transient_buoyant2d", "thermal.buoyant3d"],
+           "model_message": f"a temperature table of {name} is read by thermal.buoyant2d, "
+                            f"thermal.transient_buoyant2d and thermal.buoyant3d only (at their reference_temperature); give one constant "
                             "value"}
     for name in ("mass_density", "specific_heat_capacity")})
 #: the viscosity: a physmat table in the buoyant flow kinds, and Sutherland's law in the one that follows the temperature
 MATERIAL_MODELS["dynamic_viscosity"] = {
-    "model_types": ["thermal.buoyant2d", "thermal.transient_buoyant2d", "thermal.low_mach_buoyant2d"],
-    "model_message": "a temperature table of dynamic_viscosity is read by thermal.buoyant2d and thermal.transient_buoyant2d (at "
+    "model_types": ["thermal.buoyant2d", "thermal.transient_buoyant2d", "thermal.buoyant3d", "thermal.low_mach_buoyant2d"],
+    "model_message": "a temperature table of dynamic_viscosity is read by thermal.buoyant2d, thermal.transient_buoyant2d and thermal.buoyant3d (at "
                      "their reference_temperature) and by thermal.low_mach_buoyant2d (at the solved temperature) only; give one "
                      "constant value",
     "model_readers": {"sutherland": {
