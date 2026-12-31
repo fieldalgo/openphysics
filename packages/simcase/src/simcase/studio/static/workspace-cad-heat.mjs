@@ -17,6 +17,7 @@ import {bodySurface,fieldBodies,HIDDEN_BODIES} from './workspace-cad-body-surfac
 import {colourBar,resultHead,staleResultText} from './workspace-cad-result-view.mjs';
 import {claimCentre,ownsCentre,releaseCentre} from './workspace-cad-centre.mjs';
 import {isStructuralRecord,structureMaps} from './workspace-cad-structure-results.mjs';
+import {isCadModesRecord} from './workspace-cad-modes.mjs';
 import {orderChoice,firstOrderReasonText,PENDING_ORDER_TEXT} from './workspace-cad-default-order.mjs';
 
 import {withHeatOrder,heatOrderText} from './workspace-cad-heat-order.mjs';
@@ -95,6 +96,8 @@ export function createCadHeatControls(){
     if(isStudyRecord(st.record,study)){keepAmounts(st.record,st.amounts??null);records.push(st.record);shown=records.length-1;ctx.onHistory();
      // stage 8 (item 9): a finished structural run shows its first map (von Mises) in the Graphics view
      if(isStructuralRecord(st.record)&&structureMaps(st.record).length)claimCentre({kind:'structure',key:st.record.run??'run',map:structureMaps(st.record)[0].key});
+     // version 17 section 7: a finished natural-frequencies run draws its first mode, still, in the Graphics view
+     else if(isCadModesRecord(st.record)&&Array.isArray(st.record.surface?.mode_shapes)&&st.record.values.modes.length)claimCentre({kind:'modes',key:st.record.run??'run',map:'mode_1'});
      // stage 8 (the structural walk): the run's own line and Messages say that it finished, and where it is
      const n=records.length,name=study?.name??study?.id??'';
      // the number is the model's: one sequence for steady heat and study runs, as Results and Compare name them
