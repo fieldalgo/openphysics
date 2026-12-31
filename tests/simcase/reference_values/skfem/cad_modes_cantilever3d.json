@@ -66,10 +66,10 @@
   "path": "studies/cad_modes_reference_values.py",
   "sha256": "d862781255e3fdcdf32c0323f9803e54bbdd0f69d88bfd4b1f787905ca451da0",
   "command": "python studies/cad_modes_reference_values.py --write OUTPUT_DIR",
-  "product_commit": "51534d69b8",
-  "clean": true
+  "product_commit": "7a9933a6d0",
+  "clean": false
  },
- "generated_utc": "2026-12-31T13:13:00Z",
+ "generated_utc": "2026-12-31T23:29:12Z",
  "environment": {
   "python": "3.12.3",
   "numpy": "2.5.4",
@@ -80,9 +80,9 @@
  },
  "cost": {
   "compile_s": null,
-  "compute_s": 80.51,
-  "wall_time_s": 160.11,
-  "peak_rss_mb": 4480.1,
+  "compute_s": 107.03,
+  "wall_time_s": 212.24,
+  "peak_rss_mb": 4478.9,
   "threads": null,
   "not_measured": [
    "BLAS thread count"
@@ -114,7 +114,18 @@
   "tests/simcase/test_crosscheck_skfem_cad_modes.py"
  ],
  "provenance_status": "complete",
- "regeneration": [],
+ "regeneration": [
+  {
+   "date": "2026-12-31",
+   "mode": "rebaseline",
+   "reason": "the Timoshenko beam the record compares with (cad_modes_oracle.timoshenko_cantilever_hz) now comes from Huang's closed frequency equation, solved in scalar arithmetic, instead of an 800-element quadratic solve whose shift-invert rounding differed between OpenBLAS kernels (mode 1: 101.87253857694205 Hz on SkylakeX, 101.87253910469957 on Haswell, 101.87253910019301 on Sandybridge; 101.87254685013738 by the closed equation and a 50-digit solve); timoshenko_hz and gap_to_timoshenko, which is extrapolated over timoshenko_hz - 1, are computed again; the generator's text is unchanged; the run was made with the oracle's switch uncommitted on product_commit, the only uncommitted change (clean false)",
+   "previous_content_sha256": "1dac0b0d6ffc802202c181a8613f6813774afc820dca61063776fe5e2a8300be",
+   "content_sha256": "ded00b6c6d13637bc6bf24e2020e3de74aa2fbcb1151199b022c40e0af01b64b",
+   "tool_version": "scikit-fem 12.0.2",
+   "review": "per-key differences against the previous record: divisions, frequency_hz, axis, order, frequency_hz_extrapolated, bending_modes, z_bending_modes and near_mo5_error_rel identical bits; inputs identical; timoshenko_hz 4/4 entries, max |diff| 8.273e-06 Hz, max relative 8.121e-08; gap_to_timoshenko 4/4 entries, max |diff| 8.139e-08; the closed equation checked against an own 4 x 4 boundary determinant (7.7e-14 in floats, every digit at 50 digits) and the element solve (8.8e-8 at 200 to 800 elements)",
+   "approval": "asked of the maintainer on 2026-12-31 (stored values of a pull request's corpus); not to be merged before it is given"
+  }
+ ],
  "inputs": {
   "case": "MO2 and MO5 of tests/simcase/cad_modes_cases.json (the 200 x 10 x 5 mm cantilever)",
   "geometry_m": {
@@ -326,10 +337,10 @@
     4
    ],
    "data": [
-    101.87253857694205,
-    203.44589357940671,
-    636.5606377014805,
-    1260.3363934692345
+    101.87254685013738,
+    203.44589741195603,
+    636.5606391064164,
+    1260.3363939888748
    ]
   },
   {
@@ -340,10 +351,10 @@
     4
    ],
    "data": [
-    0.0022502933175936324,
-    0.001438042981270371,
-    0.0022793857775125215,
-    0.0015036729479249722
+    0.002250211923609635,
+    0.0014380241160056872,
+    0.002279383565408688,
+    0.0015036725350021651
    ]
   },
   {
@@ -373,8 +384,8 @@
    ]
   }
  ],
- "values_sha256": "833f602715728df61d4163d8283ca18c929fd357444d512c8f3abd3b8ac48a74",
- "content_sha256": "1dac0b0d6ffc802202c181a8613f6813774afc820dca61063776fe5e2a8300be",
+ "values_sha256": "605e9bc3f31bec691c2120e06a31a5146a423143cef797be08ea8bb335d51044",
+ "content_sha256": "ded00b6c6d13637bc6bf24e2020e3de74aa2fbcb1151199b022c40e0af01b64b",
  "not_recorded": {
   "cost.compile_s": "no compile step; source: generator",
   "cost.threads": "BLAS threads left at the default and not logged; source: generator",

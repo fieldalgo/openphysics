@@ -53,7 +53,7 @@
   "generator": "studies/cad_modes_reference_values.py",
   "generator_sha256": "d862781255e3fdcdf32c0323f9803e54bbdd0f69d88bfd4b1f787905ca451da0",
   "record": "reference_values/skfem/cad_modes_cantilever3d.json",
-  "values_sha256": "833f602715728df61d4163d8283ca18c929fd357444d512c8f3abd3b8ac48a74",
+  "values_sha256": "605e9bc3f31bec691c2120e06a31a5146a423143cef797be08ea8bb335d51044",
   "same_mesh": "tests/simcase/cad_modes_reference.py"
  },
  "fixtures": {
@@ -1430,7 +1430,7 @@
        {
         "axis": "z",
         "frequency_hz": {
-         "value": 101.87253857694205,
+         "value": 101.87254685013738,
          "tol": {
           "rel": 0.01
          }
@@ -1439,7 +1439,7 @@
        {
         "axis": "y",
         "frequency_hz": {
-         "value": 203.44589357940671,
+         "value": 203.44589741195603,
          "tol": {
           "rel": 0.01
          }
@@ -1448,7 +1448,7 @@
        {
         "axis": "z",
         "frequency_hz": {
-         "value": 636.5606377014805,
+         "value": 636.5606391064164,
          "tol": {
           "rel": 0.01
          }
@@ -1457,7 +1457,7 @@
        {
         "axis": "y",
         "frequency_hz": {
-         "value": 1260.3363934692345,
+         "value": 1260.3363939888748,
          "tol": {
           "rel": 0.01
          }
@@ -1467,7 +1467,7 @@
      }
     }
    ],
-   "expect_text": "A 200 x 10 x 5 mm steel cantilever (x along it, 10 mm in y, 5 mm in z; E 200 GPa, nu 0.3, rho 7850), side/left held, order 2 at h 2.5 mm, count 4. Timoshenko's beam with Cowper's shear coefficient 10 (1 + nu) / (12 + 11 nu) gives bending in z 101.8725 and 636.5606 Hz and in y 203.4459 and 1260.3364 Hz (cad_modes_oracle.py, to within 3e-7). The four lowest modes are these two pairs in the order z, y, z, y; each mode's axis is the axis of its largest effective mass, and each frequency is within 1 % of the beam's. The beam leaves out the clamp's hold on the section's Poisson contraction: an independent three-dimensional solve of the same part (scikit-fem P2 on structured meshes, reference_values/skfem/cad_modes_cantilever3d.json) is above the beam by 0.23 %, 0.14 %, 0.23 %, 0.15 % (z, y, z, y, extrapolated), and by at most 0.54 % at 5 mm, so the gate holds that difference with room for the route's own discretization."
+   "expect_text": "A 200 x 10 x 5 mm steel cantilever (x along it, 10 mm in y, 5 mm in z; E 200 GPa, nu 0.3, rho 7850), side/left held, order 2 at h 2.5 mm, count 4. Timoshenko's beam with Cowper's shear coefficient 10 (1 + nu) / (12 + 11 nu) gives bending in z 101.8725 and 636.5606 Hz and in y 203.4459 and 1260.3364 Hz (cad_modes_oracle.py, Huang's closed frequency equation, to rounding). The four lowest modes are these two pairs in the order z, y, z, y; each mode's axis is the axis of its largest effective mass, and each frequency is within 1 % of the beam's. The beam leaves out the clamp's hold on the section's Poisson contraction: an independent three-dimensional solve of the same part (scikit-fem P2 on structured meshes, reference_values/skfem/cad_modes_cantilever3d.json) is above the beam by 0.23 %, 0.14 %, 0.23 %, 0.15 % (z, y, z, y, extrapolated), and by at most 0.54 % at 5 mm, so the gate holds that difference with room for the route's own discretization."
   },
   {
    "id": "MO3",
@@ -1533,8 +1533,8 @@
       ],
       "reported": {
        "timoshenko_hz": [
-        203.44589357940708,
-        1260.3363934692331
+        203.44589741195603,
+        1260.3363939888748
        ]
       }
      }
@@ -2575,7 +2575,7 @@
      "label": "mo12",
      "expect": {
       "warning_code": "W-P1-LOCKING",
-      "first_frequency_above_hz": 101.87253857694205
+      "first_frequency_above_hz": 101.87254685013738
      }
     }
    ],
