@@ -46,7 +46,7 @@ const reply=()=>({result:'multiphysics-run-v1',name:'Bar',solve_order:[['dc'],['
     diagnostics:[{code:'W-EXAMPLE',severity:'warning',path:'physics.heat.convection.top',message:'a warning the engine gave <this> physics'}]},
    // the hottest node of the whole body is inside it: the surface stops at 310 K
    fields:[field('temperature',null,'K','node',[300,310,305,307],{max:{value:312.5157507058886,index:17,position:[1e-3,5e-4,2.5e-4],on_surface:false}})]},
-  structure:{type:'mechanics.thermoelastic3d',summary:{maximum_displacement:{value:1.5e-6,unit:'m'},reaction_force_by_support:{left:{unit:'N',values:[997.5,0,0]}},maximum_von_mises_stress_by_region:{alloy:{value:4.6e7,unit:'Pa'}}},
+  structure:{type:'mechanics.thermoelastic3d',summary:{minimum_temperature:{value:300,unit:'K'},maximum_temperature:{value:312.5157507058886,unit:'K'},maximum_displacement:{value:1.5e-6,unit:'m'},reaction_force_by_support:{left:{unit:'N',values:[997.5,0,0]}},maximum_von_mises_stress_by_region:{alloy:{value:4.6e7,unit:'Pa'}}},
    fields:[field('displacement','x','m','node',[0,1e-6,0,0]),field('displacement','y','m','node',[0,0,2e-6,0]),field('displacement','z','m','node',[0,0,0,-1e-6]),field('displacement','magnitude','m','node',[0,1e-6,2e-6,1e-6]),
     field('von_mises_stress',null,'Pa','element',[4.6e7,4.6e7,4.6e7,4.6e7]),field('stress','stress_xx','Pa','element',[-3e7,-3e7,-3e7,-3e7])]}}});
 const run=(result=reply(),extra={})=>({job:'mp-0123456789ab',number:1,label:'',pinned:false,completedAt:'2026-01-02T03:04:05.000Z',serverVersion:'0.0.3',doc:bar(),events:[{event:'physics_finished',physics:'dc'}],order:result.solve_order,result,maps:'kept',origin:'local',...extra});
@@ -59,9 +59,18 @@ test('a 3D model is one component of dimension 3d; its boundaries are named by h
  const box=bar();box.geometry.components.bar.features=[{name:'b',type:'box',material:'alloy'}];box.physics={dc:{type:'electric.steady3d',prescribed_electric_potential:{x0:'1 V',tab:'0 V'}}};
  assert.equal(c.layersFeature(box),null);assert.deepEqual(c.boundaryNames(box),['x0','x1','y0','y1','z0','z1','tab']);      // a name the file uses stays
  assert.equal(c.boundaryWords('left'),'Left · x min');assert.equal(c.boundaryWords('tab'),'tab');
+ assert.equal(c.boundaryWords('constructor'),'constructor');assert.equal(c.boundaryWords('toString'),'toString');assert.equal(c.boundaryWords('__proto__'),'__proto__');      // a name is a name
  assert.deepEqual(c.lengthUnit(doc),{unit:'mm',metres:1e-3});assert.equal(c.meshUnit(doc),'mm');
  const odd=bar();odd.geometry.components.bar.length_unit='furlong';assert.deepEqual(c.lengthUnit(odd),{unit:'m',metres:1});
  assert.deepEqual((await mp).materialUses(doc).map(u=>[u.ref,u.regions.join()]),[['alloy','base'],['physmat:Cu','cap']]);      // a stack names a material per layer
+ const nameless=bar();delete nameless.geometry.components.bar.features[0].layers[1].name;      // the check names the missing key; the page still opens
+ assert.deepEqual((await mp).materialUses(nameless).map(u=>u.label),['Alloy (base)','Cu (layer 2)']);
+ // on a 3D component an element is a tetrahedron and a type has the label it has there, on Connections too
+ const m=await mp,layout=m.connectionLayout(doc,m.kindCatalog(CAPS),[['dc'],['heat'],['structure']]);
+ assert.deepEqual(layout.nodes.map(n=>n.typeLabel),['Electric conduction','Heat transfer','Thermal stress']);
+ assert.deepEqual(layout.nodes[0].pins.map(p=>p.where),['per node','per tetrahedron','per tetrahedron']);
+ assert.equal(m.locationWords('element'),'per triangle');assert.equal(m.locationWords('element',true),'per tetrahedron');
+ assert.ok(m.renderMultiphysicsGraph(layout,'model').includes('per tetrahedron'));assert.equal(m.renderMultiphysicsGraph(layout,'model').includes('per triangle'),false);
 });
 test('the settings of the three entries are rows of the values each type reads',async()=>{
  const c=await chain,doc=bar();
@@ -72,7 +81,7 @@ test('the settings of the three entries are rows of the values each type reads',
  assert.deepEqual(sides(heat),['left:temperature','right:insulated','bottom:insulated','top:convection','z0:insulated','z1:written']);      // radiation is kept as written
  assert.deepEqual(heat.find(r=>r.side==='top').fields.map(f=>f.quantity.at(-1)),['heat_transfer_coefficient','ambient_temperature']);
  assert.equal(heat.find(r=>r.side==='z1').kinds.written,'As written in the file');
- assert.ok(heat.some(r=>r.note?.startsWith('radiation: kept as written in the file')));
+ assert.ok(heat.some(r=>r.note==='radiation: kept as written in the file; Studio does not edit or remove it here.'));
  assert.ok(heat.some(r=>r.note?.includes('it has no heat-flux condition')));      // what the type takes is said; no flux field is offered
  assert.equal(JSON.stringify(heat).includes('inward_heat_flux'),false);
  assert.equal(heat.find(r=>r.coupling)?.coupling,'joule_heat');assert.equal(heat.some(r=>r.quantity?.at(-1)==='heat_source_density'),false);
@@ -82,6 +91,9 @@ test('the settings of the three entries are rows of the values each type reads',
  assert.deepEqual(sides(st),['left:fixed','right:free','bottom:roller','top:free','z0:free','z1:free']);assert.equal(st.find(r=>r.coupling).coupling,'expansion');
  delete alone.couplings.expansion;assert.ok(c.physicsRows(alone,'structure').some(r=>r.note?.startsWith('Not coupled:')));
  assert.deepEqual(c.materialRows(doc,'alloy').filter(r=>!r.note).map(r=>(r.quantity||r.number).at(-1)),['electrical_conductivity','thermal_conductivity','youngs_modulus','poisson_ratio','linear_expansion_coefficient']);
+ // a list of values or a model is kept as written, not shown as one text
+ const tensor=bar();tensor.materials.alloy.thermal_conductivity=['10 W/(m K)','5 W/(m K)','1 W/(m K)'];tensor.materials.alloy.electrical_conductivity={model:'linear_resistivity'};
+ assert.deepEqual(c.materialRows(tensor,'alloy').slice(0,2),[{note:'Electrical conductivity: a model, kept as written in the file.',kept:'electrical_conductivity'},{note:'Thermal conductivity: a list of values, kept as written in the file.',kept:'thermal_conductivity'}]);
  const two=bar();delete two.physics.structure;assert.deepEqual(c.materialRows(two,'alloy').filter(r=>!r.note).map(r=>(r.quantity||r.number).at(-1)),['electrical_conductivity','thermal_conductivity']);
  const g=c.geometryRows(doc);
  assert.deepEqual(g.filter(r=>r.number).map(r=>r.number.slice(3).join('.')),['domain.xmin','domain.xmax','domain.ymin','domain.ymax','domain.zmin','domain.zmax','features.0.z0','features.0.layers.0.thickness','features.0.layers.1.thickness']);
@@ -92,8 +104,11 @@ test('a boundary takes one condition; changing it writes that key and removes th
  const c=await chain,doc=bar();
  let r=c.setSide(doc,'heat','left','heat','convection');
  assert.deepEqual(r.doc.physics.heat.convection.left,{heat_transfer_coefficient:'10 W/(m^2 K)',ambient_temperature:'300 K'});assert.equal(r.doc.physics.heat.prescribed_temperature,undefined);assert.equal(r.words,'heat Left · x min: convection.');
- r=c.setSide(doc,'heat','z1','heat','temperature');assert.equal(r.doc.physics.heat.radiation,undefined);assert.equal(r.doc.physics.heat.prescribed_temperature.z1,'300 K');      // the choice replaces what was written
- r=c.setSide(doc,'heat','top','heat','insulated');assert.equal(r.doc.physics.heat.convection,undefined);
+ // a key the page does not edit is never removed: the boundary's radiation stays beside the new condition, and is said to
+ r=c.setSide(doc,'heat','z1','heat','temperature');assert.deepEqual(r.doc.physics.heat.radiation,bar().physics.heat.radiation);assert.equal(r.doc.physics.heat.prescribed_temperature.z1,'300 K');
+ assert.equal(r.words,'heat Upper side · z max: fixed temperature; radiation of this boundary stays as written in the file.');
+ r=c.setSide(doc,'heat','z1','heat','insulated');assert.deepEqual(r.doc,bar());assert.equal(c.heatSide(r.doc.physics.heat,'z1'),'written');
+ r=c.setSide(doc,'heat','top','heat','insulated');assert.equal(r.doc.physics.heat.convection,undefined);assert.equal(r.words,'heat Top · y max: insulated.');
  r=c.setSide(doc,'dc','right','electric','insulated');assert.deepEqual(r.doc.physics.dc.prescribed_electric_potential,{left:'0.1 V'});
  r=c.setSide(doc,'dc','top','electric','potential');assert.equal(r.doc.physics.dc.prescribed_electric_potential.top,'0 V');
  r=c.setSide(doc,'structure','left','support','free');assert.deepEqual(r.doc.physics.structure.supports,{bottom:'roller'});
@@ -168,14 +183,28 @@ test('the page of a physics holds the field chosen, its extremes, the summary an
  assert.ok(dc.includes('What the engine assumed (1)'));assert.equal(dc.includes('data-mp-chain-deformed'),false);
  assert.ok(c.physicsResultHtml(r,'structure').includes('data-mp-chain-deformed'));
  const bare=c.physicsResultHtml(r,'heat',{kept:false,noMaps:'Run 1 keeps no maps.'});assert.equal(bare.includes('data-mp-chain-stage'),false);assert.ok(bare.includes('<p class="mp-no-maps" data-mp-no-maps>Run 1 keeps no maps.</p>')&&bare.includes('312.5158 K'));
+ assert.deepEqual(c.summaryRows('thermal.steady3d',{...r.physics.heat.summary,outward_reaction_heat_rate:{value:2.5,unit:'W'},heat_rate_imbalance:{value:-4.4e-16,unit:'W'},relative_conservation_residual:{value:8.9e-17,unit:'1'}}),
+  [['Smallest temperature','300 K','minimum_temperature'],['Largest temperature','312.5158 K','maximum_temperature'],['Generated heat','2.5 W','generated_heat_rate'],['Heat rate at Left · x min','-1.25 W','reaction_heat_rate_by_boundary.left'],
+   ['Heat rate out through the fixed temperatures','2.5 W','outward_reaction_heat_rate'],['Heat rate imbalance','-4.4e-16 W','heat_rate_imbalance'],['Relative conservation residual','8.9e-17','relative_conservation_residual']]);
  assert.deepEqual(c.summaryRows('electric.steady3d',r.physics.dc.summary),[['Current into Left · x min','25 A','balance.inward_current.left'],['Current into Right · x max','-25 A','balance.inward_current.right'],['Joule power','2.5 W','balance.joule_power']]);
- assert.deepEqual(c.summaryRows('mechanics.thermoelastic3d',r.physics.structure.summary),[['Largest displacement','1.5e-6 m','maximum_displacement'],['Largest von Mises stress in alloy','4.6e+7 Pa','maximum_von_mises_stress_by_region.alloy'],['Reaction force at Left · x min','(997.5, 0, 0) N','reaction_force_by_support.left']]);
+ assert.deepEqual(c.summaryRows('mechanics.thermoelastic3d',r.physics.structure.summary),[['Smallest temperature','300 K','minimum_temperature'],['Largest temperature','312.5158 K','maximum_temperature'],['Largest displacement','1.5e-6 m','maximum_displacement'],['Largest von Mises stress in alloy','4.6e+7 Pa','maximum_von_mises_stress_by_region.alloy'],['Reaction force at Left · x min','(997.5, 0, 0) N','reaction_force_by_support.left']]);
 });
 test('a stopped run is named as one: what was solved, what was not, and that it is not kept',async()=>{
  const c=await chain,r=reply();assert.equal(c.stoppedNote(r),null);
  r.stopped={solved:['dc','heat'],not_solved:['structure']};
  assert.equal(c.stoppedNote(r),'Stopped after heat: dc, heat are solved, structure is not. This is not a complete run: it is not kept in the run list or in a file.');
  r.stopped={solved:['dc'],not_solved:['heat','structure']};assert.match(c.stoppedNote(r),/^Stopped after dc: dc is solved, heat, structure are not\./);
+ assert.equal(c.stoppedRunLine(true),'Stopped run · the current model.');assert.equal(c.stoppedRunLine(false),'Stopped run · the model changed since this run; this result is unchanged.');
+ const view=read('workspace-multiphysics-view.mjs');
+ assert.ok(view.includes("${esc(stoppedRunLine(canonicalJson(partial.doc)===canonicalJson(written())))}"));      // the page compares the model that ran with the model now
+ assert.ok(view.includes("if(!coupledJob&&partial&&src===runFailure&&runFreshness({doc:partial.doc},written())==='stale')rows=staleRows(rows,partial.doc,written());"));
+ // what a stop kept is held beside the runs: no line puts it in the run list, and the session state does not name it
+ assert.ok(view.includes("job=null;partial={result:kept,doc:stopped.doc,job:stopped.id};"));
+ assert.equal(/runs(\.push\(|=appendMultiphysicsRun\()[^;]*(partial|kept\b)/.test(view),false);
+ assert.ok(view.includes("const sessionState=()=>({document:written(),runs,baselines:savedBaselines(),selected:lastRun?.job||null,view:viewState()});"));
+ // a run the server refused leaves it; a run that started takes its place
+ assert.ok(view.includes("if(!alone&&!recompute)partial=null;      // a run that started takes the place of what a stopped chain left; a refused one does not\n   refreshRun();renderAround();notice(alone?"));
+ assert.equal((view.match(/partial=null/g)||[]).length,6);      // declared; on open, on a session opened, when the model leaves, when a run started, when a run completed
  const V=await import(STATIC+'workspace-multiphysics-view.mjs');
  assert.equal(V.stopReplyText({stopping:true,keeps:true},null),'Stopping after the physics being solved finishes. The physics solved by then are kept and shown, as a run that is not complete.');
  assert.equal(V.stopReplyText({stopping:true},null),'Stopping after the physics being solved finishes; no result will be kept.');      // the 2D model's stop keeps nothing, as before
@@ -186,6 +215,8 @@ test('the drawing takes the reply\'s values as they are: one per surface node, o
  assert.equal(s.nodes,4);assert.equal(s.triangles,4);assert.deepEqual(s.origin_m.map(v=>+v.toFixed(9)),[1e-3,1e-3,1e-3]);assert.deepEqual(s.half_extent_m.map(v=>+v.toFixed(9)),[1e-3,1e-3,1e-3]);
  assert.deepEqual(s.faces.map(f=>[f.names[0],f.axis,f.plus.join()]),[['z0','z','alloy'],['bottom','y','alloy'],['left','x','alloy'],['surface','x','alloy']]);      // a triangle on no named boundary is drawn too
  assert.deepEqual([...s.owner],[0,1,2,3]);
+ assert.deepEqual([...s.positions],[...new Float32Array(POS.map((v,i)=>Math.fround(v)-s.origin_m[i%3]))]);      // about the middle of its box, where the view looks
+ assert.deepEqual([...s.indices],TRI.flat());
  const T=r.physics.heat.fields[0],a=c.viewAnswer(s,T,{unit:'mm',metres:1e-3});
  assert.deepEqual([...c.decode(a.temperature)],[...new Float32Array([300,310,305,307])]);assert.deepEqual(a.counts,{vertices:4,triangles:4});
  assert.deepEqual([a.temperature_min,a.temperature_max],[{value:300,unit:'K'},{value:310,unit:'K'}]);assert.equal(a.rest_positions,undefined);assert.equal(a.metres_per_unit,1e-3);
@@ -207,6 +238,8 @@ test('the deformed shape moves each surface node by its stored displacement time
 test('a session file keeps a chain run with its maps and reads it back; a run without maps keeps its ranges',async()=>{
  const S=await session,r=run(),text=S.writeMultiphysicsSession(state([r])).text,file=JSON.parse(text);
  assert.equal(file.version,8);assert.equal(file.runs[0].maps,'kept');assert.equal(file.runs[0].result.mesh.dimension,3);
+ // the released 0.0.2 refuses a kept run whose mesh has no node_coordinates of N x 2 numbers: a chain's mesh has none
+ assert.equal('node_coordinates' in file.runs[0].result.mesh,false);assert.equal(typeof file.runs[0].result.mesh.positions,'string');
  const back=S.readMultiphysicsSession(JSON.parse(text));
  assert.deepEqual(JSON.parse(JSON.stringify(back.runs[0].result)),JSON.parse(JSON.stringify(reply())));assert.equal(back.runs[0].origin,'imported');assert.equal(back.view.selection,'results:heat');
  assert.deepEqual(S.meshCounts(reply()),{nodes:4,triangles:4,tetrahedra:1});
@@ -220,7 +253,21 @@ test('a chain run of a file that was changed, or whose maps do not agree with it
  const S=await session,write=r=>JSON.parse(S.writeMultiphysicsSession(state([r])).text);
  const refused=(change,words)=>{const file=write(run());change(file.runs[0]);file.runs[0].digest=S.recordDigest(file.runs[0]);assert.throws(()=>S.readMultiphysicsSession(file),words);};
  const file=write(run());file.runs[0].result.physics.heat.fields[0].surface.max=311;assert.throws(()=>S.readMultiphysicsSession(file),/^Error: Run 1's heat temperature range does not equal the smallest and largest of its stored values\.$/);
- const plain=write(run());plain.runs[0].result.physics.heat.summary.maximum_temperature.value=999;assert.throws(()=>S.readMultiphysicsSession(plain),/Run 1 changed after it was saved \(its check value does not match\)\./);
+ const plain=write(run());plain.runs[0].result.physics.heat.summary.reaction_heat_rate_by_boundary.left.value=999;assert.throws(()=>S.readMultiphysicsSession(plain),/Run 1 changed after it was saved \(its check value does not match\)\./);
+ // a total shown as read from a summary is the number that summary holds, in the same file
+ const total=write(run());total.runs[0].result.physics.heat.summary.maximum_temperature.value=999;assert.throws(()=>S.readMultiphysicsSession(total),/Run 1's value sent over coupling expansion is not the one in heat's summary under maximum_temperature\./);
+ refused(r=>{r.result.handed_over.joule_heat.sent.values[0].value=999;},/Run 1's value sent over coupling joule_heat is not the one in dc's summary under balance\.joule_power\./);
+ refused(r=>{r.result.handed_over.joule_heat.sent={};},/Run 1's record of what coupling joule_heat handed over is not well formed\./);
+ refused(r=>{r.result.handed_over.joule_heat.received.summary_keys=7;},/record of what coupling joule_heat handed over is not well formed/);
+ refused(r=>{r.result.handed_over.other={kind:'total'};},/record of what coupling other handed over is not well formed/);
+ refused(r=>{delete r.result.handed_over;},/Run 1's record of what its couplings handed over is not well formed\./);
+ refused(r=>{r.result.physics.dc.summary.diagnostics=[null];},/Run 1's dc summary is not well formed\./);
+ refused(r=>{delete r.result.physics.heat.summary;},/Run 1's heat summary is not well formed\./);
+ // a chain's result holds the maps its types save, at the place they lie, on the surface of its mesh
+ refused(r=>{r.result.physics.heat.fields[0].name='electric_potential';},/heat has a map its type does not save/);
+ refused(r=>{r.result.physics.heat.fields[0].location='element';},/heat has a map its type does not save/);
+ refused(r=>{r.result.physics.heat.fields=[{}];},/heat has a map its type does not save/);
+ refused(r=>{r.result.mesh={node_coordinates:[[0,0],[1,0],[0,1]],triangles:[[0,1,2]],regions:[0],region_names:['a'],field_units:{node_coordinates:'m'}};},/a 3D chain keeps the surface of its mesh/);
  // a value between the two ends moved: the range still agrees, and the check value of the record is what catches it
  const inner=write(run());inner.runs[0].result.physics.heat.fields[0].values=b64([300,310,305,309]);assert.throws(()=>S.readMultiphysicsSession(inner),/Run 1 changed after it was saved/);
  refused(r=>{r.result.physics.heat.fields[0].values=b64([300,310,305,311]);},/range does not equal the smallest and largest of its stored values/);
@@ -236,13 +283,41 @@ test('a chain run of a file that was changed, or whose maps do not agree with it
  refused(r=>{r.result.physics.structure.fields=[];},/structure has no maps/);
  refused(r=>{delete r.result.physics.heat;},/result does not hold the physics of its model/);
  refused(r=>{r.result.couplings.joule_heat.max_abs_difference.value=1;},/did not pass its same-mesh check/);
- // a run said to keep no maps holds none
+ refused(r=>{r.result.mesh.regions=[0,0,0,5];},/regions must hold 4 integers in 0–0/);
+ refused(r=>{r.result.mesh.counts.tetrahedra=1.5;},/the counts of the mesh must be whole numbers/);
+ refused(r=>{r.result.mesh.counts.surface_nodes=9;},/the counts of the mesh must be whole numbers|the surface must hold 3 finite numbers for each of its 9 nodes/);
+ refused(r=>{r.result.physics.heat.fields[0].values=b64([300,310,NaN,307]);},/holds a value that is not a finite number/);
+ refused(r=>{r.result.physics.heat.fields[0].volume.min.position=[0,0];},/heat temperature extremes are not well formed/);
+ refused(r=>{r.result.physics.heat.fields[0].volume.max.on_surface='no';},/heat temperature extremes are not well formed/);
+ refused(r=>{r.result.physics.heat.fields[0].surface={min:310,max:300};},/heat temperature range on the surface is not well formed/);
+ refused(r=>{delete r.result.physics.heat.fields[0].unit;},/a map of heat does not say what it is/);
+ refused(r=>{r.result.physics.heat.fields[0].component=3;},/a map of heat does not say what it is/);
+ // a run said to keep no maps holds none, and its counts are whole numbers
+ const odd=write(S.letGoMaps(run()));odd.runs[0].counts.tetrahedra=0.5;odd.runs[0].digest=S.recordDigest(odd.runs[0]);
+ assert.throws(()=>S.readMultiphysicsSession(odd),/Run 1 keeps no maps and no node and triangle counts\./);
  const gone=write(S.letGoMaps(run()));gone.runs[0].result.physics.heat.fields[0].values=b64([300,310,305,307]);gone.runs[0].digest=S.recordDigest(gone.runs[0]);
  assert.throws(()=>S.readMultiphysicsSession(gone),/says its maps are not kept but holds the values of one/);
+});
+test('a run of a 2D model does not hold a chain\'s maps',async()=>{
+ const S=await session,doc={openphysics:'0.3',name:'Plate',physics:{heat1:{type:'thermal.steady2d',prescribed_temperature:{bottom:'300 K'}}}};
+ const result=()=>({result:'thermal.steady2d-result-v3',solve_order:[['heat1']],couplings:{},loops:[],physics:{heat1:{type:'thermal.steady2d',temperature:{unit:'K',location:'node',values:[300,301,302]},range:{min:300,max:302,unit:'K'}}},
+  mesh:{node_coordinates:[[0,0],[1,0],[0,1]],triangles:[[0,1,2]],regions:[0],region_names:['a'],field_units:{node_coordinates:'m'}}});
+ const file=change=>{const r={job:'mp-0123456789ab',number:1,label:'',pinned:false,completedAt:'2026-01-02T03:04:05.000Z',serverVersion:null,doc,events:[],order:[['heat1']],result:result(),maps:'kept',origin:'local'};
+  const text=S.writeMultiphysicsSession({document:doc,runs:[r],baselines:{},selected:r.job,view:{page:'Results',selection:'results:heat1',index_map:'index',baseline_option:false}}).text,f=JSON.parse(text);
+  change(f.runs[0]);f.runs[0].digest=S.recordDigest(f.runs[0]);return f;};
+ assert.equal(S.readMultiphysicsSession(file(()=>{})).runs[0].result.physics.heat1.range.max,302);      // as it is, the file reads
+ assert.throws(()=>S.readMultiphysicsSession(file(r=>{r.result.physics.heat1.fields=[];})),/Run 1 holds the maps of a 3D chain, which its model is not\./);
+ assert.throws(()=>S.readMultiphysicsSession(file(r=>{r.result.mesh.dimension=3;})),/Run 1 holds the maps of a 3D chain, which its model is not\./);
+ assert.equal((await chain).isChainResult(result()),false);
 });
 test('Recompute brings a chain run\'s maps back only when the recomputed numbers are the stored ones',async()=>{
  const S=await session,gone=S.letGoMaps(run());
  assert.equal(S.recomputeMapsMismatch(gone,reply()),null);
+ // the numbers its pages show are compared: a summary number, a total handed over; not an imbalance, which is rounding noise
+ const power=reply();power.physics.dc.summary.balance.joule_power.value=2.6;assert.equal(S.recomputeMapsMismatch(gone,power),'dc joule power came out 2.60000000, stored 2.50000000');
+ const handed=reply();handed.handed_over.joule_heat.received.values[0].value=2.4;assert.match(S.recomputeMapsMismatch(gone,handed),/^coupling dc Joule heat → heat heat source density total received came out 2\.4\d*, stored 2\.5\d*$/);
+ const noise=run();noise.result.physics.dc.summary.balance.current_imbalance={value:3.5e-15,unit:'A'};const quiet=reply();quiet.physics.dc.summary.balance.current_imbalance={value:-1.7e-15,unit:'A'};
+ assert.equal(S.recomputeMapsMismatch(S.letGoMaps(noise),quiet),null);
  const other=reply();other.physics.heat.fields[0].volume.max.value=313;assert.equal(S.recomputeMapsMismatch(gone,other),'heat temperature largest value came out 313.000000, stored 312.515751');
  const fewer=reply();fewer.mesh.counts.nodes=5;assert.match(S.recomputeMapsMismatch(gone,fewer),/^the mesh came out 5 nodes and 4 triangles, stored 4 nodes and 4 triangles$/);
  const bare=reply();delete bare.physics.dc.fields[0].values;assert.equal(S.recomputeMapsMismatch(gone,bare),'dc maps are not in the recomputed result');

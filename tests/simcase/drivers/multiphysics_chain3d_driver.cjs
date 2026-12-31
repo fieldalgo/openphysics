@@ -19,7 +19,8 @@ const STATIC=require('node:url').pathToFileURL(process.env.OPENPHYSICS_STUDIO_ST
  const [mode]=process.argv.slice(2),input=JSON.parse(fs.readFileSync(0,'utf8')),{reply,document}=input;
  const C=await import(STATIC+'workspace-multiphysics-chain3d.mjs');
  if(mode==='page'){
-  const surface=C.surfaceOf(reply.mesh),length=C.lengthUnit(document),out={length,counts:{nodes:surface.nodes,triangles:surface.triangles},physics:{},couplings:C.handedOverRows(reply)};
+  const surface=C.surfaceOf(reply.mesh),length=C.lengthUnit(document),out={length,counts:{nodes:surface.nodes,triangles:surface.triangles},origin_m:surface.origin_m,half_extent_m:surface.half_extent_m,positions:[...surface.positions],
+   faces:surface.faces.map(f=>({names:f.names,axis:f.axis,plus:f.plus})),physics:{},couplings:C.handedOverRows(reply)};
   for(const [name,p] of Object.entries(reply.physics)){
    out.physics[name]={summary:C.summaryRows(p.type,p.summary),first:C.fieldId(C.fieldOf(p,null)),fields:p.fields.map(field=>{
     const answer=C.viewAnswer(surface,field,length);

@@ -9,7 +9,8 @@ compared with the arrays of ``simcase.run`` for the same document.
 
 Checks fixed before the code:
 
-- PG1: the values the picture is drawn from are the float32 of the engine's value at each surface node, or in the
+- PG1: the surface drawn is the engine's node positions about the middle of their box, each boundary facing its
+  axis; the values the picture is drawn from are the float32 of the engine's value at each surface node, or in the
   tetrahedron behind each surface triangle on its three corners; the colour range is the float64 range of the
   engine's values on the surface; the unit is the engine's.
 - PG2: the numbers of the legend and of the extremes table are the engine's float64 numbers to seven digits; an
@@ -21,11 +22,12 @@ Checks fixed before the code:
   map's range by the range, whatever the record's check value says, and a value between the ends by the check
   value. The file of the shipped bar is far below the session limit.
 
-The picture itself (pixels) is checked in a browser by ``tools/studio_browser/multiphysics_chain3d_walk.cjs``,
+The picture itself (pixels) is checked in a browser by ``tools/studio_browser/multiphysics_chain3d_browser.mjs``,
 which does not run in CI.
 """
 
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -35,18 +37,27 @@ import numpy as np
 import pytest
 
 import simcase
+from multiphysics_chain3d_fixtures import surface_of
 
 ROOT = Path(__file__).resolve().parents[2]
 DRIVER = Path(__file__).resolve().parent / "drivers" / "multiphysics_chain3d_driver.cjs"
+STATIC = Path(simcase.__file__).resolve().parent / "studio" / "static"      # the page under test, also when installed
 BAR = "multiphysics_joule_thermoelastic_bar3d"
 MM = 1e-3
+
+
+class Outer:
+    """The outer surface of the engine's mesh: its nodes in rising order, the tetrahedron behind each outer face."""
+
+    def __init__(self, nodes, owner, triangles):
+        self.nodes, self.owner, self.triangles = nodes, owner, triangles
 
 
 def driver(mode, payload):
     if not shutil.which("node"):
         pytest.skip("Node.js runs the page's modules")
     job = subprocess.run(["node", str(DRIVER), mode], input=json.dumps(payload), capture_output=True, text=True,
-                         timeout=120, cwd=str(ROOT))
+                         timeout=120, cwd=str(ROOT), env={**os.environ, "OPENPHYSICS_STUDIO_STATIC": str(STATIC)})
     assert job.returncode == 0, job.stderr[-2000:]
     return json.loads(job.stdout)
 
@@ -64,13 +75,13 @@ def cooled():
 def case(request):
     pytest.importorskip("fastapi")
     from simcase.studio import multiphysics_api as api
-    from simcase.studio import multiphysics_chain3d as chain3d
     tree = simcase.examples.document(BAR) if request.param == "shipped" else cooled()
     engine = simcase.run(simcase.Document.from_dict(json.loads(json.dumps(tree))), verbose=False)
     jobs = api.Jobs()
     reply = jobs.result(jobs.start(json.loads(json.dumps(tree)), [], lambda target, args: target(*args))["job"])
     first = next(iter(engine.results.values()))
-    return {"name": request.param, "tree": tree, "engine": engine, "reply": reply, "surface": chain3d.Surface(first.mesh),
+    faces, owner = surface_of(first.mesh)                               # found here, not by Studio's code
+    return {"name": request.param, "tree": tree, "engine": engine, "reply": reply, "surface": Outer(np.unique(faces), owner, faces),
             "mesh": first.mesh, "page": driver("page", {"reply": reply, "document": tree})}
 
 
@@ -104,6 +115,12 @@ def seven(text):
 def test_pg1_the_picture_is_drawn_from_the_engines_values(case):
     surface, page = case["surface"], case["page"]
     assert page["counts"] == {"nodes": len(surface.nodes), "triangles": len(surface.triangles)}
+    # the surface about the middle of its box, where the view looks: the engine's node positions less that middle
+    stored = np.asarray(case["mesh"].nodes, dtype=float)[surface.nodes].astype(np.float32).astype(float)
+    middle = (stored.min(axis=0) + stored.max(axis=0)) / 2
+    assert page["origin_m"] == middle.tolist() and page["half_extent_m"] == ((stored.max(axis=0) - stored.min(axis=0)) / 2).tolist()
+    assert np.array_equal(np.asarray(page["positions"], dtype=np.float32), (stored - middle).astype(np.float32).ravel())
+    assert {f["names"][0]: f["axis"] for f in page["faces"]} == {"left": "x", "right": "x", "bottom": "y", "top": "y", "z0": "z", "z1": "z"}
     for name in case["engine"].results:
         fields = engine_fields(case, name)
         assert [f["id"] for f in page["physics"][name]["fields"]] == [f[0] for f in fields]
@@ -166,6 +183,14 @@ def test_pg3_the_coupling_page_shows_the_two_summaries_numbers_with_every_digit(
     got = [float(x) for x in re.findall(r"([0-9.]+) K", rows["expansion"]["received"])]
     assert got == [summaries["structure"]["minimum_temperature"]["value"], summaries["structure"]["maximum_temperature"]["value"]]
     assert rows["expansion"]["received"].endswith(" · structure: minimum_temperature, maximum_temperature")
+    shown = {name: {key for _, _, key in case["page"]["physics"][name]["summary"]} for name in summaries}
+    assert shown["heat"] >= {"minimum_temperature", "maximum_temperature", "generated_heat_rate", "outward_reaction_heat_rate",
+                             "heat_rate_imbalance", "relative_conservation_residual", "reaction_heat_rate_by_boundary.left",
+                             "reaction_heat_rate_by_boundary.right"}
+    assert shown["dc"] >= {"balance.joule_power", "balance.resistance", "balance.potential_difference", "balance.current_imbalance",
+                           "balance.inward_current.left", "balance.inward_current.right"}
+    assert shown["structure"] >= {"maximum_displacement", "maximum_von_mises_stress_by_region.alloy", "force_imbalance",
+                                  "reaction_force_by_support.left", "reaction_force_by_support.right"}
     for name in summaries:                                              # every summary number shown is the summary's, to seven digits
         for label, text, key in case["page"]["physics"][name]["summary"]:
             value = summaries[name]

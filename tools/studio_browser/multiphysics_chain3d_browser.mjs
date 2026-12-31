@@ -27,7 +27,8 @@
 //  W8  Stop during a run keeps the physics solved before it under "Stopped run · not complete", never in the run
 //      list, and not in the saved file.
 //  W9  what the page does not run is refused in words: a model above the size the page runs, with both numbers,
-//      before anything is solved.
+//      before anything is solved. The refused run leaves what the stop kept, and that page says the model changed
+//      since (the edit that made the model too large), with its rows "Out of date".
 //  W10 File › Save writes the session; opened again after a reload, the run is read from the file (said so), with
 //      the same legend, the same extremes and the same pixels.
 //  W11 the keyboard reaches it: Tab to the field picker and the canvas; arrow keys turn the view, 5 looks along z.
@@ -122,6 +123,8 @@ async function pixels(s, reply, physics, id, {shift = 0, samples = 12} = {}) {
     return {checked, buffer, corners, worst, upper: tris.length, low: lo, high: hi, used: [view.tmin, view.tmax]};
   }, [reply, physics, id, shift, samples]);
 }
+// a picture of a result page: the legend at the top of what is seen, then the picture and the table under it
+const shot = async (page, name) => { await page.evaluate(() => document.querySelector('[data-mp-chain-legend], [data-mp-no-maps]')?.scrollIntoView({block: 'start'})); await page.waitForTimeout(200); await page.screenshot({path: join(out, name + '.png')}); };
 const fieldOf = (reply, physics, id) => reply.physics[physics].fields.find(f => (f.component === null ? f.name : `${f.name}.${f.component}`) === id);
 
 const browser = await chromium.launch();
@@ -170,7 +173,7 @@ try {
   const nodal = await pixels(s, reply, 'heat', 'temperature');
   check('W5 the picture has the stored values\' colours', element.checked === 12 && nodal.checked === 12 && element.buffer <= 1e-6 && nodal.buffer <= 1e-6 && element.worst.diff <= 3 && nodal.worst.diff <= 3 && element.used[0] === element.low && element.used[1] === element.high && planted.buffer > 1e-3 && planted.worst.diff > 3,
     {corners: element.corners, buffer: [element.buffer, nodal.buffer], element: element.worst, nodal: nodal.worst, planted: [planted.buffer, planted.worst.diff], upper: element.upper});
-  await page.screenshot({path: join(out, 'wide-3-heat.png')});
+  await shot(page, 'wide-3-heat');
 
   // W11: keyboard
   await page.focus('[data-mp-chain-field]'); await page.keyboard.press('ArrowDown'); await page.waitForTimeout(400); const picked = await page.$eval('[data-mp-chain-field]', e => e.value), focused = await page.evaluate(() => document.activeElement?.matches('[data-mp-chain-field]'));
@@ -184,7 +187,7 @@ try {
   const sequence = await s.text('#sequence'); await page.click('nav [data-page=Results]'); await s.drawn();
   const line = await s.text('[data-mp-run-line]'), after = await s.text('[data-mp-chain-high]');
   check('W7 an edit marks the run as not the model\'s', /the model changed since this run; this result is unchanged/.test(line) && /Out of date/.test(sequence) && before === after, {line, sequence: sequence.slice(0, 160), before, after});
-  await page.screenshot({path: join(out, 'wide-4-stale.png')});
+  await shot(page, 'wide-4-stale');
 
   // W6: cooled on four sides, the hottest node is inside
   await s.node('physics:heat'); await s.set('#mp-f-physics-heat-prescribed_temperature-left', 300);
@@ -193,7 +196,7 @@ try {
   ({reply} = await s.run()); await s.tab('results:heat'); await s.drawn(); await page.selectOption('[data-mp-chain-field]', 'temperature'); await s.drawn();
   const hot = fieldOf(reply, 'heat', 'temperature'), inside = await shownAgainst(s, hot), note = await s.text('[data-mp-chain-range]'), cell = await s.text('[data-mp-chain-extremes] tr[data-end="max"] [data-shown]');
   check('W6 an extreme inside the body is said to be inside', hot.volume.max.on_surface === false && inside.ok && inside.rows[1].inside && /inside the body/.test(cell) && note.includes(`The whole body goes from ${seven(hot.volume.min.value)} to ${seven(hot.volume.max.value)} K`) && /mm$/.test(inside.rows[1].place), {note, row: inside.rows[1], cell});
-  await page.screenshot({path: join(out, 'wide-5-inside.png')});
+  await shot(page, 'wide-5-inside');
 
   // W10: save, reload, open the file
   const legend = [await s.text('[data-mp-chain-low]'), await s.text('[data-mp-chain-high]')], extremes = await s.text('[data-mp-chain-extremes] tbody');
@@ -208,7 +211,7 @@ try {
   const line2 = await again.text('[data-mp-run-line]'), legend2 = [await again.text('[data-mp-chain-low]'), await again.text('[data-mp-chain-high]')], extremes2 = await again.text('[data-mp-chain-extremes] tbody');
   const reread = await pixels(again, reply, 'heat', 'temperature');
   check('W10 a saved session opens with the run read from the file', /Loaded from file, not recomputed/.test(line2) && legend2.join() === legend.join() && extremes2 === extremes && reread.buffer <= 1e-6 && reread.worst.diff <= 3 && again.seen.replies.length === 0, {line: line2, legend, legend2, same_extremes: extremes2 === extremes, bytes: report.saved.bytes, buffer: reread.buffer, pixel: reread.worst, replies: again.seen.replies.length});
-  await again.page.screenshot({path: join(out, 'wide-6-reopened.png')});
+  await shot(again.page, 'wide-6-reopened');
   check('W13 (reopened page) no error', again.seen.pageErrors.length === 0 && again.seen.console.length === 0 && (await again.page.evaluate(() => window.__csp)).length === 0, {errors: [...again.seen.pageErrors, ...again.seen.console].slice(0, 4)});
   // W14: the same session with the maps of its runs let go, written by the page's own module
   const bare = await again.page.evaluate(async text => {
@@ -221,9 +224,10 @@ try {
   const v = await openPage(browser, {width: 1440, height: 900});
   await v.openFile(valuesOnly); await v.page.click('nav [data-page=Results]'); await v.tab('results:heat'); await v.page.waitForSelector('[data-mp-values-only]');
   const said = await v.text('[data-mp-values-only]'), bareExtremes = await v.text('[data-mp-chain-extremes] tbody'), noCanvas = (await v.page.$$('#mp-chain-canvas')).length === 0, noMaps = await v.text('[data-mp-no-maps]');
-  await v.page.screenshot({path: join(out, 'wide-6b-values-only.png')});
+  await shot(v.page, 'wide-6b-values-only');
   await v.page.click('[data-mp-recompute]'); await v.page.waitForFunction(() => !document.querySelector('[data-mp-values-only]') && document.querySelector('#mp-chain-canvas')?.dataset.field, null, {timeout: 60000});
   await v.tab('results:heat'); await v.drawn(); const back = [await v.text('[data-mp-chain-low]'), await v.text('[data-mp-chain-high]')], recomputed = await v.text('#file-status');
+  await shot(v.page, 'wide-6c-recomputed');
   check('W14 a run without its maps shows its numbers, and Recompute brings the picture back', /maps are not kept; its numbers, the ranges of its fields and its coupling records are/.test(said) && bareExtremes === extremes && noCanvas && !!noMaps && back.join() === legend.join() && v.seen.pageErrors.length === 0 && v.seen.console.length === 0,
     {said: said.slice(0, 160), same_extremes: bareExtremes === extremes, noCanvas, back, legend, recomputed: (recomputed || '').slice(0, 160), errors: [...v.seen.pageErrors, ...v.seen.console].slice(0, 3)});
   await v.context.close();
@@ -235,13 +239,13 @@ try {
   await page.waitForFunction(() => /dc · Done/.test(document.querySelector('#sequence')?.textContent || ''), null, {timeout: 180000});
   await page.click('#mp-stop'); await page.waitForFunction(() => /Stopping after|already finished/.test(document.querySelector('#file-status')?.textContent || ''), null, {timeout: 15000}); const stopping = await s.text('#file-status');
   await page.waitForSelector('[data-mp-stopped]', {timeout: 180000}); await s.drawn();
-  const stoppedNote = await s.text('[data-mp-stopped]'), solved = await page.$$eval('[data-mp-chain-solved] option', a => a.map(o => o.textContent)), tabs = await page.$$eval('.mp-result-tabs button', a => a.map(b => b.textContent + (b.getAttribute('aria-selected') === 'true' ? '*' : '')));
+  const stoppedLine = await s.text('[data-mp-run-line]'), stoppedNote = await s.text('[data-mp-stopped]'), solved = await page.$$eval('[data-mp-chain-solved] option', a => a.map(o => o.textContent)), tabs = await page.$$eval('.mp-result-tabs button', a => a.map(b => b.textContent + (b.getAttribute('aria-selected') === 'true' ? '*' : '')));
   const runsAfter = (await page.$$eval('#tree [data-mp-node="results:runs"]', a => a.map(b => b.textContent))).join();
   await page.evaluate(() => document.querySelector('#save-session').click()); const asked2 = await page.waitForSelector('#save-name-dialog[open] input, #download-again[open]', {timeout: 5000}).catch(() => null);
   const [download2] = await Promise.all([page.waitForEvent('download'), asked2 ? asked2.evaluate(e => e.closest('dialog').id).then(id => id === 'save-name-dialog' ? page.press('#save-name-dialog input', 'Enter') : page.click('#download-again-confirm')) : Promise.resolve()]);
   const second = await readFile(await download2.path(), 'utf8');
-  check('W8 Stop keeps what was solved, as a run that is not complete', /kept and shown, as a run that is not complete/.test(stopping) && /^Stopped after (dc|heat): /.test(stoppedNote) && /not a complete run/.test(stoppedNote) && solved.length >= 1 && solved.length < 3 && tabs.at(-1) === 'Stopped run · not complete*' && runsBefore === runsAfter && !second.includes('"stopped"'), {stopping, stoppedNote, solved, tabs, runs: runsAfter});
-  await page.screenshot({path: join(out, 'wide-7-stopped.png')});
+  check('W8 Stop keeps what was solved, as a run that is not complete', /kept and shown, as a run that is not complete/.test(stopping) && stoppedLine === 'Stopped run · the current model.' && /^Stopped after (dc|heat): /.test(stoppedNote) && /not a complete run/.test(stoppedNote) && solved.length >= 1 && solved.length < 3 && tabs.at(-1) === 'Stopped run · not complete*' && runsBefore === runsAfter && !second.includes('"stopped"'), {stopping, stoppedNote, solved, tabs, runs: runsAfter});
+  await shot(page, 'wide-7-stopped');
 
   // W9: a model above the size the page runs
   const limit = await page.evaluate(async () => (await (await fetch('/api/multiphysics/capabilities')).json()).limits.chain3d_tetrahedra);
@@ -249,7 +253,11 @@ try {
   await page.waitForFunction(() => !document.querySelector('#run-multiphysics').disabled, null, {timeout: 15000});
   const refusedBefore = s.seen.refused; await page.click('#run-multiphysics'); await page.waitForFunction(() => /^Run refused: /.test(document.querySelector('#file-status')?.textContent || ''), null, {timeout: 60000});
   const refusal = await s.text('#file-status');
-  check('W9 a model above the page\'s size is refused in words before it is solved', s.seen.refused === refusedBefore + 1 && refusal.includes('tetrahedra') && (refusal.includes(limit.toLocaleString('en-US')) || refusal.includes('600,000')) && /Use a larger mesh\.element_size/.test(refusal) && !(await page.$('#mp-stop')), {refusal, limit});
+  // what the stop kept is still there after the refused run, and is marked: the model is no longer the one it solved
+  await page.click('nav [data-page=Results]'); await page.click('#canvas [data-mp-node="results:stopped"]'); await page.waitForSelector('[data-mp-stopped]');
+  const keptLine = await s.text('[data-mp-run-line]'), keptRows = await s.text('#sequence');
+  check('W9 a model above the page\'s size is refused in words before it is solved', s.seen.refused === refusedBefore + 1 && refusal.includes('tetrahedra') && (refusal.includes(limit.toLocaleString('en-US')) || refusal.includes('600,000')) && /Use a larger mesh\.element_size/.test(refusal) && !(await page.$('#mp-stop'))
+    && keptLine === 'Stopped run · the model changed since this run; this result is unchanged.' && /Out of date/.test(keptRows), {refusal, limit, keptLine, keptRows: keptRows.slice(0, 160)});
 
   const csp = await page.evaluate(() => window.__csp), other = s.seen.console.filter(t => !/status of 400/.test(t));
   check('W13 no page error, no CSP violation, no console error but the refused runs\' own', s.seen.pageErrors.length === 0 && csp.length === 0 && other.length === 0 && s.seen.console.length === s.seen.refused, {pageErrors: s.seen.pageErrors.slice(0, 3), csp, console: s.seen.console.slice(0, 4), refused: s.seen.refused});

@@ -181,7 +181,7 @@ Studio edits and runs 2D optical models and has dedicated views for steady and
 transient heat documents, rectangular or with material regions (the latter
 within Studio's region limits), and runs `joule.steady2d` and `joule.temperature2d` documents with
 material regions on its Joule routes; its 2D routes reject cavity and mechanics documents and have no geometry, mesh or
-material sweeps. The workspace's multiphysics models couple steady heat to optical modes.
+material sweeps. The workspace's multiphysics models couple steady heat to optical modes. The same page runs the 3D chain of electric conduction, heat and thermal stress ([the 3D chain](../../docs/packages/simcase/workspace.md#the-3d-chain-electric-conduction--heat--thermal-stress)).
 Its 3D view runs `thermal.steady3d`, `thermal.transient3d`, `joule.steady3d` and
 `mechanics.thermoelastic3d` documents ([Studio 3D](../../docs/packages/simcase/studio_3d.md)), and the workspace's CAD
 documents carry their own heat, electric, Joule and structural studies and parameter sweeps

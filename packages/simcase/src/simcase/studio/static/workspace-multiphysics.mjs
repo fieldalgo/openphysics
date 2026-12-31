@@ -20,7 +20,9 @@ const isObject=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 // ---- names and words ------------------------------------------------------------------------
 export function quantityWords(quantity){return QUANTITY_WORDS[quantity]||String(quantity).replace(/_/g,' ');}
 export function unitText(unit){return String(unit).replace(/\^2/g,'²').replace(/\^3/g,'³').replace(/\^-1/g,'⁻¹').replace(/\bum\b/g,'µm');}
-export function locationWords(location){return LOCATION_WORDS[location]||location;}
+// solid: the model is on a 3D component, where an element is a tetrahedron
+export function locationWords(location,solid=false){return solid&&location==='element'?'per tetrahedron':LOCATION_WORDS[location]||location;}
+const isSolid=doc=>{const g=doc?.geometry;return isObject(g)&&g.version===1&&isObject(g.components)&&Object.values(g.components).some(c=>isObject(c)&&c.dimension==='3d');};
 // "heat1" -> "Heat 1"; another name is shown as written
 export function physicsLabel(name){const m=/^([a-z]+)_?(\d+)$/.exec(String(name));return m?m[1][0].toUpperCase()+m[1].slice(1)+' '+m[2]:String(name);}
 export function physicsNames(doc){return isObject(doc?.physics)?Object.keys(doc.physics):[];}
@@ -85,8 +87,8 @@ export function sourceChoices(doc,catalog){
   const ok=port.location==='node'||port.location==='element';
   out.push({spec:`${name}.${port.name}`,label:`${physicsLabel(name)} ${quantityWords(port.name)}`,port,ok,
    // reason: the short words the From list shows; detail: the longer sentence its tooltip gives
-   reason:ok?null:port.location==='scalar'?'single numbers, not a map':`${locationWords(port.location)}, not on the mesh`,
-   detail:ok?null:`${physicsLabel(name)} ${quantityWords(port.name)} is ${locationWords(port.location)}, not a field on the mesh`});
+   reason:ok?null:port.location==='scalar'?'single numbers, not a map':`${locationWords(port.location,isSolid(doc))}, not on the mesh`,
+   detail:ok?null:`${physicsLabel(name)} ${quantityWords(port.name)} is ${locationWords(port.location,isSolid(doc))}, not a field on the mesh`});
  }
  return out;
 }
@@ -105,7 +107,7 @@ export function pairProblem(doc,catalog,from,to){
  if(splitSpec(from)[0]===splitSpec(to)[0])return 'a physics cannot feed itself';
  if(out.quantity!==inp.quantity)return `${quantityWords(inp.quantity)} is not ${/^[aeiou]/.test(quantityWords(out.quantity))?'an':'a'} ${quantityWords(out.quantity)}`;
  if(out.unit!==inp.unit)return `unit ${unitText(out.unit)}, this input expects ${unitText(inp.unit)}`;
- if(!(out.location===inp.location||(out.location==='node'&&inp.location==='element')))return `${locationWords(out.location)} values cannot feed an input ${locationWords(inp.location)}`;
+ if(!(out.location===inp.location||(out.location==='node'&&inp.location==='element')))return `${locationWords(out.location,isSolid(doc))} values cannot feed an input ${locationWords(inp.location,isSolid(doc))}`;
  if((inp.combine||'single')==='single'){
   const taken=couplingNames(doc).find(c=>doc.couplings[c]?.to===to);
   if(taken)return `Already receives ${portLabel(doc.couplings[taken].from)}; this input takes one source.`;
@@ -176,7 +178,7 @@ export function materialUses(doc){
  const block=geometryBlock(doc),uses=new Map();
  const add=(ref,region)=>{if(typeof ref!=='string')return;if(!uses.has(ref))uses.set(ref,[]);uses.get(ref).push(region);};
  // a stack of layers (a 3D component) names a material per layer
- for(const f of block?.features||[]){add(f.material,f.name);for(const l of Array.isArray(f?.layers)?f.layers:[])add(l?.material,l?.name);}
+ for(const f of block?.features||[]){add(f?.material,f?.name);(Array.isArray(f?.layers)?f.layers:[]).forEach((l,i)=>add(l?.material,typeof l?.name==='string'?l.name:`layer ${i+1}`));}
  add(block?.background?.material,'background');
  return [...uses].map(([ref,regions])=>({ref,local:!ref.startsWith('physmat:'),regions,label:materialLabel(ref,regions)}));
 }
@@ -219,7 +221,7 @@ function couplingMessage(doc,catalog,cname,field,d){
   const out=findPort(doc,catalog,c.from),inp=findPort(doc,catalog,c.to),[src]=splitSpec(c.from),[dst]=splitSpec(c.to);
   if(out&&inp&&out.quantity!==inp.quantity)return {node,fix:remove,cause:`${quantityWords(out.quantity)} ≠ ${quantityWords(inp.quantity)}`,text:`${title}: ${physicsLabel(src)} sends ${quantityWords(out.quantity)}, but ${portLabel(c.to)} takes ${quantityWords(inp.quantity)}. Connect an output that sends ${quantityWords(inp.quantity)}, or remove this coupling.`};
   if(out&&inp&&out.unit!==inp.unit)return {node,fix:remove,cause:`${unitText(out.unit)} ≠ ${unitText(inp.unit)}`,text:`${title}: units differ. ${physicsLabel(src)} sends ${quantityWords(out.quantity)} in ${unitText(out.unit)}; ${physicsLabel(dst)} expects ${unitText(inp.unit)}. Couplings do not convert units. Connect ${/^[aeiou]/.test(quantityWords(inp.quantity))?'an':'a'} ${quantityWords(inp.quantity)} output in ${unitText(inp.unit)}, or remove this coupling.`};
-  return {node,fix:remove,cause:'values do not fit',text:`${title}: ${physicsLabel(src)} sends values ${locationWords(out?.location)}, which ${portLabel(c.to)} (${locationWords(inp?.location)}) cannot take. Remove this coupling.`};
+  return {node,fix:remove,cause:'values do not fit',text:`${title}: ${physicsLabel(src)} sends values ${locationWords(out?.location,isSolid(doc))}, which ${portLabel(c.to)} (${locationWords(inp?.location,isSolid(doc))}) cannot take. Remove this coupling.`};
  }
  if(field==='transfer'){
   const key=/does not read mesh\.([A-Za-z_]+)/.exec(d.message)?.[1];
@@ -316,13 +318,13 @@ const QUANTITY_COLOR={temperature:'temperature',joule_power_density:'power',heat
 export function connectionLayout(doc,catalog,order,messages=[]){
  const names=physicsNames(doc),groups=(order&&order.length?order:names.map(n=>[n])).filter(g=>g.every(n=>names.includes(n)));
  const placed=new Set(groups.flat());for(const n of names)if(!placed.has(n))groups.push([n]);
- const nodes=[],boxes=[];
+ const nodes=[],boxes=[],solid=isSolid(doc);
  groups.forEach((group,column)=>{
   const cycle=group.length>1;
   group.forEach((name,row)=>{
-   const pins=portsOf(doc,catalog,name).filter(p=>p.location!=='scalar'||p.direction==='output').map(p=>({...p,id:`${name}--${p.direction}--${p.name}`}));
+   const pins=portsOf(doc,catalog,name).filter(p=>p.location!=='scalar'||p.direction==='output').map(p=>({...p,id:`${name}--${p.direction}--${p.name}`,where:locationWords(p.location,solid)}));
    const warnings=unsourcedInputs(doc,catalog).filter(w=>w.physics===name).map(w=>w.text);
-   nodes.push({name,label:physicsLabel(name),type:doc.physics[name].type,typeLabel:catalog.types.get(doc.physics[name].type)?.label||doc.physics[name].type,column,row,badge:column+1,cycle,pins,warnings});
+   nodes.push({name,label:physicsLabel(name),type:doc.physics[name].type,typeLabel:(solid&&catalog.types.get(doc.physics[name].type)?.chain3d?.label)||catalog.types.get(doc.physics[name].type)?.label||doc.physics[name].type,column,row,badge:column+1,cycle,pins,warnings});
   });
   if(cycle){const loop=loopIndexOf(doc,group);boxes.push({members:[...group],column,accepted:loop>=0,loop,
    label:loop>=0?`Iteration step ${loop+1} · ${loopText(doc.study.loops[loop])}`:`Cycle: ${list(group.map(physicsLabel))} need an iteration step`});}
@@ -341,7 +343,7 @@ export function connectionLayout(doc,catalog,order,messages=[]){
 }
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 export function renderMultiphysicsGraph(layout,selection,states={}){
- const pin=(node,p)=>`<button class="graph-port ${p.direction==='input'?'input':'output'} ${QUANTITY_COLOR[p.quantity]||'temperature'}${p.missing?' missing':''}" data-port="${esc(p.id)}" data-mp-select="physics:${esc(node.name)}" title="${esc(quantityWords(p.name))}: ${p.direction==='input'?'an input':'an output'} of ${esc(node.label)}. To connect ports, use Add coupling…" aria-label="${esc(node.label)} ${p.direction} ${esc(quantityWords(p.name))}${p.missing?' (not a port of this physics)':', '+esc(unitText(p.unit))+', '+esc(locationWords(p.location))}"><i class="port-dot" aria-hidden="true"></i><span>${esc(quantityWords(p.name))}<small>${p.missing?'not a port':esc(unitText(p.unit))+' · '+esc(locationWords(p.location))+(p.direction==='input'?' · '+((p.combine||'single')==='single'?'one source':'sources add'):'')}</small></span></button>`;
+ const pin=(node,p)=>`<button class="graph-port ${p.direction==='input'?'input':'output'} ${QUANTITY_COLOR[p.quantity]||'temperature'}${p.missing?' missing':''}" data-port="${esc(p.id)}" data-mp-select="physics:${esc(node.name)}" title="${esc(quantityWords(p.name))}: ${p.direction==='input'?'an input':'an output'} of ${esc(node.label)}. To connect ports, use Add coupling…" aria-label="${esc(node.label)} ${p.direction} ${esc(quantityWords(p.name))}${p.missing?' (not a port of this physics)':', '+esc(unitText(p.unit))+', '+esc((p.where||locationWords(p.location)))}"><i class="port-dot" aria-hidden="true"></i><span>${esc(quantityWords(p.name))}<small>${p.missing?'not a port':esc(unitText(p.unit))+' · '+esc((p.where||locationWords(p.location)))+(p.direction==='input'?' · '+((p.combine||'single')==='single'?'one source':'sources add'):'')}</small></span></button>`;
  const column=c=>layout.nodes.filter(n=>n.column===c);
  const node=n=>{const state=states[n.name];return `<article class="graph-node mp-node ${selection==='physics:'+n.name?'selected':''}" data-mp-node="${esc(n.name)}"><button class="graph-node-title" data-mp-select="physics:${esc(n.name)}" aria-pressed="${selection==='physics:'+n.name}"><span class="order-badge${n.cycle?' cycle':''}" aria-label="solve order ${n.badge}">${n.badge}</span>${esc(n.label)}<small>${esc(n.typeLabel)} · ${esc(n.type)}</small>${state?`<small class="mp-state ${esc(state.state)}">${esc(state.text)}</small>`:''}${(n.warnings||[]).map(w=>`<small class="mp-warn" data-mp-warning="${esc(n.name)}"><b aria-hidden="true">!</b> ${esc(w)}</small>`).join('')}</button><div class="graph-ports mp-ports">${[...n.pins.filter(p=>p.direction==='input'),...n.pins.filter(p=>p.direction==='output')].map(p=>pin(n,p)).join('')}</div></article>`;};
  const cols=Array.from({length:layout.columns},(_,c)=>{const box=layout.boxes.find(b=>b.column===c);const inner=column(c).map(node).join('');
