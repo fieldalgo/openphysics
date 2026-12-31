@@ -725,9 +725,9 @@ mode on the part in the Graphics view, deformed and coloured by its displacement
 1, **Still** or **Moving**. The words under it say that the size of the motion is not a result: a mode has a shape and a
 frequency but no size of its own, and **Drawn size** sets how large it is drawn (10 % of the model by default). The
 motion stops when another result takes the view or the page is hidden, and is not offered when the system asks for
-reduced motion. **Modes table (CSV)** saves the table, and the run's export menu offers the server's **Mesh (Gmsh MSH)**, **Modes
-(VTU, every mode)** and **Modes (XDMF, every mode)**: one file with every mode, a vector `mode_<n>` per node, and the
-frequencies as field data, as `simcase.export` writes them. A
+reduced motion. **Modes table (CSV)** saves the table, and the run's export menu offers the server's **Mesh (Gmsh MSH)** and **Modes
+(VTU, every mode)**: one file with every mode, a vector `mode_<n>` per node, and the frequencies as field data. XDMF
+is written by `simcase.export` in Python, not by Studio. A
 sweep of a natural-frequency study shows each frequency by its place in the list (*Frequency of mode 1* is the lowest
 at every point); where two modes cross between points they exchange places, and the page says so.
 
