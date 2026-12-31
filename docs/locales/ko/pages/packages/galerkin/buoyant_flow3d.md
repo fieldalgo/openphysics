@@ -117,9 +117,16 @@ result.relative_energy_balance, result.plain_energy_balance, result.continuation
   정체시키면 같은 방식으로 거부합니다.
 - **이어 풀기.** 전체 중력에서 Newton이 수렴하지 않으면 중력을 g/2^(n−1), …, g/2, g로 올리며 각 단계를 앞 단계에서
   시작합니다(`continuation_steps=n`, 기본 8).
+- **유동을 움직이는 것이 없을 때.** 중력과 beta의 곱이 0이고 체적력도 견인력도 없으며 지정 속도가 모두 0인 유체
+  부분에서는 각 Newton 단계 뒤 속도와 압력을 정확히 0으로 둡니다(2D 엔진의 장치에 beta를 더함): u = 0, p = 0이 그
+  행들을 정확히 풀고, 한 단계가 거기 남기는 반올림(약 1e-24 m/s)은 그 행들의 척도, 그 자체가 반올림인 척도가 판정할
+  수 있는 것보다 작습니다. 그러면 중력 0이나 beta 0은 전도로 풀립니다.
 - **실패.** 어떤 경로도 전체 중력에서 수렴하지 않으면 `BuoyantFlow3DConvergenceError`를 냅니다. 메시지와 `fraction`,
   `residual`, `path`가 중력을 어디까지 올렸는지 알려 줍니다. 유체 부분이 여럿이면 잔차가 가장 큰 부분을 밝힙니다.
-  잔차는 만족했지만 속도나 온도가 수렴하지 않았으면 그 어림과 함께 그렇게 알립니다. 결과는 돌려주지 않습니다.
+  잔차는 만족했지만 속도나 온도가 수렴하지 않았으면 그 어림과 함께 그렇게 알립니다. Newton은 수렴했으나
+  `solver="gmres"`에서 그 뒤의 확인(온도 일치, 전도 열)을 위한 반복 풀이가 수렴하지 않으면
+  `BuoyantFlow3DCheckError`(`fraction`이 1.0인 `BuoyantFlow3DConvergenceError`)를 내며 `solver="direct"`를 권합니다.
+  결과는 돌려주지 않습니다.
 - **선형 풀이.**
   - `solver="direct"`: Newton 행렬마다 희소 LU(COLAMD)와 개선 단계 한 번.
   - `solver="gmres"`: 유연 GMRES(재시작 50, 최대 1,000회, 0에서 시작)를 비선형 잔차 r 다음
@@ -184,7 +191,9 @@ Taylor–Hood 속도는 P1 함수에 대해서만 발산이 없으므로, P2 온
 | `non-Boussinesq:` | 유체에서 beta · max\|T − T_ref\|가 0.1을 넘을 때 |
 | `rounding limits the resolution:` | 열 행의 반올림 바닥이 자체 척도의 1e6배를 넘고 입력에 온도 차(서로 다른 지정·주변 온도, 열유속, 열원)가 있을 때; 속도가 적어도 약 eps T0 / dT, 또는 항의 0.5 eps를 넘는 x eps에서 멈춘 뒤에는 10 x eps T0 / dT만큼 틀릴 수 있다고 밝힘(T0는 가장 큰 \|T\|, dT는 온도 범위) |
 | `turbulence likely:` | 유체 영역의 Rayleigh 추정이 1e8을 넘을 때 |
-| `at rest above onset:` | 아래에서 데운(grad T · g의 체적 평균이 양수인) 유체 영역의 Rayleigh 추정이 1708을 넘고, max\|u\| L / alpha < 1이거나 벽 열이 beta = 0 전도 풀이의 열의 1 % 안일 때; 메시지는 걷어차기 방법(rho beta dT \|g\| 크기의 소용돌이 하나 `body_force_density`로 푼 뒤 그 결과를 `initial=`로)을 줌 |
+| `cells across:` | 유체 부분에서 메시가 막은 통로, 또는 마주 보는 미끄럼 없는 벽(유체–고체 경계면 포함) 사이 틈을 가로지르는 셀이 1.5개보다 적음: galerkin.stokes3d의 `CellsAcrossWarning` 문장, 부분마다 한 번(여럿이면 이름을 밝힘) |
+| `temperature outside its data:` | 열원이나 들어오는 열유속이 허용하지 않는 곳에서 푼 온도가 가장 낮은 지정 온도나 주변 온도 아래로, 또는 가장 높은 것 위로 감: 경계층이 풀리지 않음(2D 엔진의 규칙과 galerkin.conjugate_heat의 문장) |
+| `at rest above onset:` | 아래에서 데운(grad T · g의 체적 평균이 양수인) 유체 영역의 Rayleigh 추정이 1708을 넘고, max\|u\| L / alpha < 1이거나, 정지 상태가 있는 곳에서(그 전도 풀이의 부력에 회전이 없음: \|grad T × g\|의 체적 평균이 \|grad T · g\|의 그것의 1e-6, `REST_CURL`, 이하; 아래에서 데운 층은 2.1e-14, 옆면을 데우거나 모서리를 식힌 상자는 약 1) 벽 열이 beta = 0 전도 풀이의 열의 1 % 안일 때; 메시지는 걷어차기 방법(rho beta dT \|g\| 크기의 소용돌이 하나 `body_force_density`로 푼 뒤 그 결과를 `initial=`로)을 줌 |
 | `thermal layer under-resolved:` | Rayleigh 추정값이 1e3을 넘는 유체 영역에 c δ보다 두꺼운 벽 셀이 있을 때. δ = L Ra^(-1/4), c = 2.6674(`THERMAL_LAYER_FACTOR`, G13으로 보정). 벽 셀의 두께는 지정 온도나 대류가 있는 벽에 면(넓이 A)이 닿은 유체 사면체마다의 h_n = 3V/A이고, 메시지가 δ와 가장 큰 h_n을 줍니다. 벽 열이 벗어난 메시를 모두 잡지는 못합니다: G13 시험 집합에서 2.4 %와 3.0 % 낮은 두 메시가 경고 없이 지나갔습니다([검증](#검증) 참고) |
 
 반올림 경고 수준 아래의 반올림 멈춤은 경고 없이 `stopped_at_rounding`에만 남습니다.

@@ -237,6 +237,8 @@ class Prepared:
     solver_reason: str
     mesh_seconds: float
     notes: list
+    #: ``flow3d.requested_flow`` of the document's prescribed velocities, by face tag (``W-PRESCRIBED-FLOW``)
+    requested_flow: dict
 
     @property
     def held_temperatures(self):
@@ -322,6 +324,8 @@ def prepare(doc, kept=None) -> Prepared:
     # the interface first, so it keeps the points it shares; the engine adds the interface wall itself
     prescribed = {INTERFACE: (0.0, 0.0, 0.0)} if INTERFACE in fluid_mesh.tagged_faces else {}
     prescribed.update({tag_of[b]: tuple(float(c) for c in v) for b, v in flow["prescribed_velocity"].items()})
+    requested = flow3d.requested_flow(fluid_mesh, {tag_of[b]: tuple(float(c) for c in v)
+                                                   for b, v in flow["prescribed_velocity"].items()})
     prescribed, taken, _corrected = flow3d.boundary_values(quadratic, prescribed)
     prescribed.pop(INTERFACE, None)
     names = {t: b for b, t in tag_of.items()}
@@ -368,7 +372,7 @@ def prepare(doc, kept=None) -> Prepared:
                                 "(solver \"gmres\") rather than sparse LU"))
         doc.diagnostics.extend(notes)
     return Prepared(solve_mesh, route, region_materials, fluid_regions, fluid_mesh, kwargs, values, taken, tag_of,
-                    split, unknowns, solver, reason, time.perf_counter() - t0, notes)
+                    split, unknowns, solver, reason, time.perf_counter() - t0, notes, requested)
 
 
 def _face_set(faces):
@@ -475,6 +479,14 @@ def _finish(doc, prep, verbose):
     start = time.perf_counter()
     try:
         flow = bf.solve_buoyant_flow_3d(prep.mesh, **prep.kwargs)
+    except bf.BuoyantFlow3DCheckError as exc:
+        at = "mesh.element_size"
+        error = ContinuationStoppedError(
+            f"{at}: {exc}; a document has no solver key: \"direct\" is chosen at or below {DIRECT_LIMIT:,} unknowns, "
+            f"so a larger mesh.element_size reaches it (this mesh has {prep.unknowns:,})", path=at,
+            code="E-CONTINUATION-STOPPED")
+        error.fraction, error.residual, error.steps, error.stalls = exc.fraction, exc.residual, exc.path, 0
+        raise error from exc
     except bf.BuoyantFlow3DConvergenceError as exc:
         continuation_refusal(exc, path, prep)
     except ValueError as exc:
@@ -512,13 +524,18 @@ class _FlowView:
                                                                engine.velocity_edges, engine.pressure)
 
 
+#: what W-CONVECTION-CORNER adds here: on the 2026-12-31 review's corner boxes (20 mm air, a held face beside a
+#: convective one, 6 to 3.4 mm) the estimate was about half the excess measured against a fine conduction solve
+CORNER_LOWER_BOUND = (". In 3D this estimate has measured about half of the actual excess: read it as a lower bound, "
+                      "solve again at that element size and compare")
 #: the engine's warnings, by their first words, and the codes they become
 WARNING_CODES = (("plain energy balance", "W-ENERGY-BALANCE"), ("hydrostatic load", "W-HYDROSTATIC-LOAD"),
                  ("inflow without temperature", "W-BACKFLOW-TEMPERATURE"),
                  ("open boundary", "W-OPEN-BOUNDARY"), ("non-Boussinesq", "W-NON-BOUSSINESQ"),
                  ("rounding limits the resolution", "W-ROUNDING-RESOLUTION"),
                  ("turbulence likely", "W-TURBULENCE-LIKELY"), ("at rest above onset", "W-REST-ABOVE-ONSET"),
-                 ("thermal layer under-resolved", "W-THERMAL-LAYER"))
+                 ("thermal layer under-resolved", "W-THERMAL-LAYER"),
+                 ("temperature outside its data", "W-TEMPERATURE-OUTSIDE-DATA"), ("cells across", "W-CELLS-ACROSS"))
 #: the engine's advice, in a gmres refusal, to solve with "direct" (a document reaches it by its size only)
 ENGINE_DIRECT_ADVICE = 'use solver="direct"'
 #: the first words of the engine's refusal of a solve whose temperature differences are below its rounding
@@ -533,12 +550,20 @@ DOCUMENT_REST_RECIPE = (". A document has no initial state, so this result is th
                         "roll, of the size of rho beta dT |g|, then with initial= that result")
 
 
+#: the same where the flow moves (max|u| L / alpha at least the engine's REST_PECLET) and only its wall heat is that
+#: of conduction: the result is not called the rest state
+DOCUMENT_CONDUCTING_RECIPE = (". A document has no initial state, so no document key leads Newton to another state. "
+                              "Solve it in Python with galerkin.buoyant_flow3d.solve_buoyant_flow_3d: once with a "
+                              "body_force_density shaped as one roll, of the size of rho beta dT |g|, then with "
+                              "initial= that result")
+
+
 def document_rest_recipe(text):
     """The engine's at-rest warning with its Python recipe replaced by what a document can and cannot do."""
     head, found, _recipe = text.partition(ENGINE_REST_RECIPE)
     if not found:
         raise RuntimeError(f"{TYPE}: the engine's at-rest warning no longer ends with its recipe: {text!r}")
-    return head + DOCUMENT_REST_RECIPE
+    return head + (DOCUMENT_CONDUCTING_RECIPE if "its wall heat" in head else DOCUMENT_REST_RECIPE)
 
 
 def warning_code(text):
@@ -564,8 +589,20 @@ class Buoyant3DRunResult(c3.Conjugate3DRunResult):
     def flow_node_map(self) -> np.ndarray:
         return np.asarray(self.engine.fluid_nodes, dtype=np.int64)
 
+    def flag_convection_corner(self):
+        """``W-CONVECTION-CORNER`` of the coupled solve, with the 3D measurement of its estimate."""
+        from . import convection_corner
+        T = np.asarray(self.heat.temperature, dtype=float)
+        convection_corner.flag(self.doc, self.mesh, self.prepared.heat_kwargs, T,
+                               midpoint=convection_corner.midpoints(self.heat.edges, len(self.mesh.nodes), T),
+                               lower_bound=CORNER_LOWER_BOUND)
+
     def add_warnings(self):
         from physmat.units import Diagnostic
+
+        from .diagnostics import forget
+        forget(self.doc, "W-TEMPERATURE-OUTSIDE-DATA", "W-CONVECTION-CORNER")    # of an earlier run of this document
+        self.flag_convection_corner()
         name, p, path = flow3d._entry(self.doc)
         engine = self.engine
         prep = self.prepared
@@ -586,8 +623,10 @@ class Buoyant3DRunResult(c3.Conjugate3DRunResult):
                      "W-BACKFLOW-TEMPERATURE": f"{path}.flow", "W-HYDROSTATIC-LOAD": f"{path}.flow",
                      "W-ROUNDING-RESOLUTION": f"{path}.prescribed_temperature",
                      "W-ENERGY-BALANCE": "mesh.element_size",
+                     "W-TEMPERATURE-OUTSIDE-DATA": "mesh.element_size", "W-CELLS-ACROSS": "mesh.element_size",
                      "W-THERMAL-LAYER": "mesh.element_size"}.get(code, path)
             notes.append(Diagnostic(code, where, text))
+        notes += c2.flow2d.flow_rate_notes(self.prescribed_flow(), f"{path}.flow", "m^3/s")
         # fluid entering without a temperature is the engine's "inflow without temperature" (W-BACKFLOW-TEMPERATURE,
         # from the converged state); the kind does not warn it a second time
         imbalance = float(engine.relative_energy_balance)
@@ -773,6 +812,7 @@ class Buoyant3DRunResult(c3.Conjugate3DRunResult):
         flows = {t: v for t, v in self.boundary_flows().items() if t != INTERFACE}
         out["outward_enthalpy_flow"] = {shown(t): vo(v["enthalpy_flow"], "heat_rate") for t, v in flows.items()}
         out["volumetric_flow_rate"] = {shown(t): vo(v["flow"], "volumetric_flow_rate") for t, v in flows.items()}
+        out["prescribed_flow"] = c2.flow2d.flow_rate_values(self.prescribed_flow(), "volumetric_flow_rate")
         balance = self.energy_balance()
         out["energy_balance"] = {"source": vo(balance["source"], "heat_rate"),
                                  "conductive_in": vo(balance["conductive_in"], "heat_rate"),

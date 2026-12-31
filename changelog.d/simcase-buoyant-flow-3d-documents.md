@@ -8,6 +8,8 @@
   - `W-THERMAL-LAYER`: the engine's thermal-layer warning (wall cells thicker than 2.6674 times L Ra^(-1/4));
   - `W-HYDROSTATIC-LOAD`: a load that the pressure balances fills the momentum rows' scale.
   
+  As in the 2D kind, a held face beside a convective one raises `W-CONVECTION-CORNER` (its estimate called a lower bound: in 3D it measured about half of the excess) and the engine's temperature outside its data `W-TEMPERATURE-OUTSIDE-DATA`; fewer than 1.5 cells across a gap between walls raises `W-CELLS-ACROSS`; an inlet whose solved flow is more than 1 % off its prescribed one raises `W-PRESCRIBED-FLOW`, and the summary gives `prescribed_flow`. Gravity 0 or beta 0 solves as conduction.
+  
   The engine's plain-balance warning is `W-ENERGY-BALANCE`, its "inflow without temperature" is `W-BACKFLOW-TEMPERATURE`, and its refusal of differences below its rounding is `E-CONTRACT` at `prescribed_temperature`. Raised after the solve, `W-BACKFLOW-TEMPERATURE` is refused by `simcase run --strict` unless acknowledged. `W-TOP-IS-A-SIDE` is not raised for a physics entry whose `gravitational_acceleration` points along y only: there `top` and `bottom` are the upper and lower faces.
   
   `E-CONTINUATION-STOPPED` carries the count of stalled linear solves. Examples: a 20 mm side-heated air cube (Ra 1.0e4, Nu 1.96 on its 6 mm mesh) and a double-glazing unit with two 20 mm gaps, whose 10 mm mesh carries `W-THERMAL-LAYER`. A run equals the direct engine call bit for bit; at 300 K more the cube's flow moves by 1.2e-15. See [natural convection in 3D documents](docs/packages/simcase/buoyant_flow3d.md).
@@ -19,6 +21,8 @@
   - `W-OPEN-BOUNDARY`: 엔진의 열린 면 경고(문서에서 이름 없는 유체 경계는 풀이 전에 거부);
   - `W-THERMAL-LAYER`: 엔진의 열 경계층 경고(L Ra^(-1/4)의 2.6674배보다 두꺼운 벽 셀);
   - `W-HYDROSTATIC-LOAD`: 압력이 받쳐 주는 하중이 운동량 행의 척도를 채움.
+  
+  2D 종류처럼 대류 면 옆의 고정 면은 `W-CONVECTION-CORNER`(그 어림을 하한이라 부름: 3D에서 초과분의 약 절반으로 재어짐)를, 엔진의 데이터 밖 온도는 `W-TEMPERATURE-OUTSIDE-DATA`를 냅니다. 벽 사이 틈을 가로지르는 셀이 1.5개보다 적으면 `W-CELLS-ACROSS`를 냅니다. 푼 유량이 지정 유량과 1 % 넘게 다른 입구는 `W-PRESCRIBED-FLOW`를 내며 요약에 `prescribed_flow`가 있습니다. 중력 0이나 beta 0은 전도로 풀립니다.
   
   엔진의 단순 수지 경고는 `W-ENERGY-BALANCE`, "inflow without temperature"는 `W-BACKFLOW-TEMPERATURE`, 반올림보다 작은 차이에 대한 거부는 `prescribed_temperature`의 `E-CONTRACT`가 됩니다. 풀이 뒤에 나오는 `W-BACKFLOW-TEMPERATURE`는 인정하지 않으면 `simcase run --strict`가 거부합니다. `gravitational_acceleration`이 y 방향만 가리키는 물리 항목에는 `W-TOP-IS-A-SIDE`를 내지 않습니다: 그때 `top`과 `bottom`이 위아래 면입니다.
   
