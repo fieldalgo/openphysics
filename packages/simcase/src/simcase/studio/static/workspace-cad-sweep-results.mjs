@@ -58,7 +58,8 @@ export function mountSweepResults(host,record,state,{word,runPoint=null,running=
    ko:'각 진동수는 목록의 순서로 따라갑니다(모든 점에서 모드 1이 가장 낮음). 두 모드가 점 사이에서 교차하면 순서가 바뀌므로, 선이 한 모드의 모양에서 다른 모드의 모양으로 건너뛸 수 있습니다.'});box.append(p);}
  const names=sweepNames(record);
  state.name??={};
- if(!names.includes(state.name[key]))state.name[key]=names[0]??null;
+ // version 17: a sweep of natural frequencies opens on the lowest frequency, not on the order it was solved at
+ if(!names.includes(state.name[key]))state.name[key]=base?.kind==='modes'&&names.includes('mode_1_hz')?'mode_1_hz':names[0]??null;
  const choose=el('select',{id:`cad-sweep-name-${key}`,'aria-label':word('Value to show','보일 값')});
  // version 16 section 22.3: a name with words is shown in the page language
  for(const n of names){const named=cadSummaryName(n),label=named?word(named.en,named.ko):n;
