@@ -28,7 +28,8 @@ import math
 #: about 17 to 22 MB more than on Intel; the largest, rounded up to 5 MB
 BASE_MB = 145.0
 #: cad_document_v17.md section 6, fitted on tests/simcase/data/cad_memory_modes.json, kept apart from SLOPES so that no
-#: other kind's model changes. A modes study's memory line refuses (before and after meshing), so it is the low side:
+#: other kind's model changes. A modes study's memory line refuses (before meshing at MODES_ESTIMATE_FACTOR times the
+#: expected tetrahedra, after meshing at the mesh's count), so it is the low side:
 #: ``base + slope T / 1000`` MB with the smallest (measured MB - base) per 1000 tetrahedra over the runs of more than
 #: 5000 tetrahedra, rounded down at the third decimal, so that no measured run is refused by it; the count before the
 #: factorization (cad_fill.modes_check) refuses the rest. The advice (``path_mb``, never a refusal) is the high side:
@@ -109,6 +110,12 @@ ESTIMATE_FACTOR = 1.86
 #: runs of tests/simcase/data/cad_time_public_parts.json took at most 0.86 times their line, and 12 public parts at order 2 at
 #: most 1.16 times. A coupled loop and a run on several meshes, not measured, keep ``ESTIMATE_FACTOR``
 TIME_FACTOR = 1.2
+#: cad_document_v17.md section 6: a modes study's memory before meshing, the figure that refuses, is taken at this factor of
+#: the expected tetrahedra in place of ESTIMATE_FACTOR, so that its low-side line refuses no part that fits: the smallest
+#: actual / estimated ratio, of the calibration meshes (0.789, above) and of the 13 meshed CAD parts of
+#: tests/simcase/data/cad_memory_modes.json (0.738, nist_ctc_01 at D/10), rounded down at the second decimal. Its advice
+#: keeps ESTIMATE_FACTOR, and after meshing the mesh's own count is taken
+MODES_ESTIMATE_FACTOR = 0.73
 #: and for the memory of a first-order structure that is solved once on one mesh, alone or after its heat, a maintainer decision:
 #: at most 0.94 times the line at the count alone over the public runs. With it that line reaches 8,192 MB at 740,000 expected
 #: tetrahedra and 8,300 MB at a structure's element limit (cad_mesh.STRUCTURE_LIMIT), so under a limit of that size or more it stops
@@ -466,6 +473,9 @@ def expected_memory_mb(kinds, tetrahedra, nodes, steps=0, once=False):
     the structure is taken at no more tetrahedra than that limit can hold (section 15.6)."""
     if "structural_p2" in kinds:
         tetrahedra = min(tetrahedra, MAXIMUM_UNKNOWNS_P2 / LEAST_UNKNOWNS_PER_TETRAHEDRON)
+    if kinds in (["modes"], ["modes_p2"]):                # cad_document_v17.md section 6: the low side's count
+        share = MODES_ESTIMATE_FACTOR / ESTIMATE_FACTOR
+        return memory_mb(kinds, share * tetrahedra, share * nodes, steps)
     return max(memory_mb(*share, steps) for share in solve_shares(kinds, tetrahedra, nodes, once))
 
 
