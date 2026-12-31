@@ -115,6 +115,14 @@ that time's temperature and the reactions of the step that ends there, against o
 the steps' source, storage and enthalpy outflow and of the walls' heat by boundary name at the output times. The
 message names the time of the largest share. A start that brings hot water into cold water conducts at the inlet in
 its first steps; against the run's scale that stays below the limits (0.4 % at 0.05 s in the test's channel).
+As in the steady kind, the heat that an inlet's temperature conducts has two parts, each against its own limit: into
+the solid it also holds (1 % of the run's scale) and through the entering fluid (5 %). At a point on the solid alone
+the solid part is the reaction of the step; at a point shared with the fluid, the solids' own residual plus the solid
+elements' stored heat, their mass times the change of the temperature since the previous output. Before 2026-12-31
+only the solid part was judged where the boundary also held a solid: an inlet heated through the fluid, 7.6 % to 30 %
+too cold against the same channel behind an unheated duct, was silent. With a heated wall the solid part warns at 1 %
+also where the temperature rise is within 0.1 % of that behind an unheated duct: the steady kind's rule, which tells
+that the inlet's temperature holds the end of the wall.
 
 With `time_stepping` `"fixed"` (TR-BDF2) the steps are one per output interval and nothing controls their error.
 When the steps' embedded error estimates add up to more than 2.5 % of the run's temperature range at the outputs,
