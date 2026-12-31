@@ -1,0 +1,383 @@
+{
+ "schema": "openphysics.reference-values/1",
+ "case": "MO2 and MO5 of tests/simcase/cad_modes_cases.json (the 200 x 10 x 5 mm cantilever)",
+ "physics": "free vibration of a held linear elastic body, contract version 17 section 3",
+ "comparison": "different-discretization",
+ "role": "independent 3D solve of MO2's cantilever, to measure how far a three-dimensional clamp moves the frequencies from Timoshenko's beam, and the discretization error near MO5's size",
+ "references": [
+  {
+   "tool": "scikit-fem",
+   "version": "12.0.2",
+   "build": "PyPI wheel scikit-fem-12.0.2",
+   "modified": {
+    "value": false,
+    "description": "unmodified PyPI wheel"
+   },
+   "license": "BSD-3-Clause",
+   "source": "https://github.com/kinnala/scikit-fem",
+   "install": {
+    "kind": "pip",
+    "command": "python -m pip install scikit-fem==12.0.2",
+    "lock": null
+   },
+   "settings": {
+    "mesh": "MeshTet.init_tensor on the box, scikit-fem's own structured tetrahedra",
+    "forms": "2 mu eps(u) : eps(v) + lambda div u div v (order 2 rule); rho u . v (order 4 rule)",
+    "eigensolver": "scipy.sparse.linalg.eigsh, shift-invert at 0, the six lowest pairs",
+    "effective mass": "(phi^T M e)^2 over phi^T M phi, e moving every degree of freedom by 1"
+   },
+   "discretization": {
+    "kind": "straight quadratic Lagrange tetrahedra (ElementTetP2), vector form",
+    "levels": [
+     [
+      40,
+      2,
+      1
+     ],
+     [
+      80,
+      4,
+      2
+     ],
+     [
+      160,
+      8,
+      4
+     ],
+     [
+      100,
+      5,
+      3
+     ]
+    ]
+   },
+   "arrays": [
+    "*"
+   ],
+   "execution": "in-process",
+   "independence": {
+    "product_loaded": false,
+    "inputs_from_product": false,
+    "note": "the case's inputs are written here from the corpus text; no product module is imported"
+   }
+  }
+ ],
+ "generator": {
+  "path": "studies/cad_modes_reference_values.py",
+  "sha256": "d862781255e3fdcdf32c0323f9803e54bbdd0f69d88bfd4b1f787905ca451da0",
+  "command": "python studies/cad_modes_reference_values.py --write OUTPUT_DIR",
+  "product_commit": "51534d69b8",
+  "clean": true
+ },
+ "generated_utc": "2026-12-31T13:13:00Z",
+ "environment": {
+  "python": "3.12.3",
+  "numpy": "2.5.4",
+  "os": "Linux",
+  "cpu": "x86_64",
+  "dtype": "float64",
+  "backend/device": "cpu, SciPy 1.18.1"
+ },
+ "cost": {
+  "compile_s": null,
+  "compute_s": 80.51,
+  "wall_time_s": 160.11,
+  "peak_rss_mb": 4480.1,
+  "threads": null,
+  "not_measured": [
+   "BLAS thread count"
+  ]
+ },
+ "matched": [
+  "the part's measures, E, nu and rho",
+  "the held face, every component",
+  "straight ten-node elements and the consistent mass (contract section 3)",
+  "the effective mass of contract section 4"
+ ],
+ "not_matched": [
+  "mesh: scikit-fem's structured tetrahedra against the CAD worker's and meshloom's",
+  "assembly and eigensolver (ARPACK shift-invert here)"
+ ],
+ "reference_self_check": [
+  "two runs in one process: bit for bit identical",
+  "mass of every mesh: [0.07849999999999996, 0.07849999999999999, 0.07849999999999958, 0.07849999999999989] kg (rho L B T = 0.0785)",
+  "observed order of each mode between the three nested levels: [2.114, 1.768, 2.291, 1.859, 2.521, 2.693]",
+  "axes of the six lowest modes (0 x, 1 y, 2 z): [2, 1, 2, 1, 2, 1]",
+  "extrapolated 3D over Timoshenko - 1 for the bending modes z, y, z, y: [0.00225, 0.00144, 0.00228, 0.0015]",
+  "level (100, 5, 3) over the extrapolated frequency - 1 for the three z bending modes: 3.63e-04 at most"
+ ],
+ "failed_or_discarded": [],
+ "not_run": [
+  "macOS and Windows"
+ ],
+ "consumers": [
+  "tests/simcase/test_crosscheck_skfem_cad_modes.py"
+ ],
+ "provenance_status": "complete",
+ "regeneration": [],
+ "inputs": {
+  "case": "MO2 and MO5 of tests/simcase/cad_modes_cases.json (the 200 x 10 x 5 mm cantilever)",
+  "geometry_m": {
+   "box": [
+    0.2,
+    0.01,
+    0.005
+   ],
+   "held": "the face x = 0, every component"
+  },
+  "elastic": {
+   "E": 200000000000.0,
+   "nu": 0.3,
+   "rho": 7850.0
+  },
+  "count": 6,
+  "levels": [
+   [
+    40,
+    2,
+    1
+   ],
+   [
+    80,
+    4,
+    2
+   ],
+   [
+    160,
+    8,
+    4
+   ]
+  ],
+  "near_mo5": [
+   100,
+   5,
+   3
+  ],
+  "meshes": [
+   {
+    "divisions": [
+     40,
+     2,
+     1
+    ],
+    "nodes": 246,
+    "tetrahedra": 480,
+    "sha256": "79e8af5c635aa189fda57db9cc69bbe4220fb46420d0b22d6471a3fb37753e23"
+   },
+   {
+    "divisions": [
+     80,
+     4,
+     2
+    ],
+    "nodes": 1215,
+    "tetrahedra": 3840,
+    "sha256": "e6babae27a239e9878c2238efb6fd082168be0fca6cfe9c3b1c43a8dcdaf4c1b"
+   },
+   {
+    "divisions": [
+     160,
+     8,
+     4
+    ],
+    "nodes": 7245,
+    "tetrahedra": 30720,
+    "sha256": "4882e382d2a2052f741379648476a0c0955952751f2c144442e8bcb61e5dc604"
+   },
+   {
+    "divisions": [
+     100,
+     5,
+     3
+    ],
+    "nodes": 2424,
+    "tetrahedra": 9000,
+    "sha256": "b1fb297a7a967db2086802a64e03b2ca164badd60628247f93e3c103ca2f8e06"
+   }
+  ],
+  "contract": "claude/cad17-base 51534d69b8 sections 3, 4 and 8"
+ },
+ "values": [
+  {
+   "name": "divisions",
+   "unit": "1",
+   "dtype": "<i8",
+   "shape": [
+    4,
+    3
+   ],
+   "data": [
+    40,
+    2,
+    1,
+    80,
+    4,
+    2,
+    160,
+    8,
+    4,
+    100,
+    5,
+    3
+   ]
+  },
+  {
+   "name": "frequency_hz",
+   "unit": "Hz",
+   "dtype": "<f8",
+   "shape": [
+    4,
+    6
+   ],
+   "data": [
+    102.37292313995653,
+    204.05097155349662,
+    640.007309338552,
+    1264.3232723232763,
+    1785.5703739187313,
+    3048.716495435142,
+    102.16440006310894,
+    203.83024812597216,
+    638.4195067545776,
+    1262.8080152557163,
+    1779.6249757170594,
+    2933.8257675559,
+    102.11624298835078,
+    203.76541795775555,
+    638.0949759656754,
+    1262.3904081673707,
+    1778.5893902834334,
+    2916.053902245708,
+    102.13823147442139,
+    203.7993612677856,
+    638.2373857942913,
+    1262.6086593934765,
+    1779.016423095793,
+    2921.4138719863804
+   ]
+  },
+  {
+   "name": "axis",
+   "unit": "1",
+   "dtype": "<i8",
+   "shape": [
+    6
+   ],
+   "data": [
+    2,
+    1,
+    2,
+    1,
+    2,
+    1
+   ]
+  },
+  {
+   "name": "order",
+   "unit": "1",
+   "dtype": "<f8",
+   "shape": [
+    6
+   ],
+   "data": [
+    2.114387387639579,
+    1.7675025435666445,
+    2.2906042879699515,
+    1.8593444665440313,
+    2.52132686201801,
+    2.6925953539940255
+   ]
+  },
+  {
+   "name": "frequency_hz_extrapolated",
+   "unit": "Hz",
+   "dtype": "<f8",
+   "shape": [
+    6
+   ],
+   "data": [
+    102.10178166974804,
+    203.73845751873685,
+    638.0116049655816,
+    1262.2315272093795,
+    1778.3709629744903,
+    2912.80181312266
+   ]
+  },
+  {
+   "name": "bending_modes",
+   "unit": "1",
+   "dtype": "<i8",
+   "shape": [
+    4
+   ],
+   "data": [
+    0,
+    1,
+    2,
+    3
+   ]
+  },
+  {
+   "name": "timoshenko_hz",
+   "unit": "Hz",
+   "dtype": "<f8",
+   "shape": [
+    4
+   ],
+   "data": [
+    101.87253857694205,
+    203.44589357940671,
+    636.5606377014805,
+    1260.3363934692345
+   ]
+  },
+  {
+   "name": "gap_to_timoshenko",
+   "unit": "1",
+   "dtype": "<f8",
+   "shape": [
+    4
+   ],
+   "data": [
+    0.0022502933175936324,
+    0.001438042981270371,
+    0.0022793857775125215,
+    0.0015036729479249722
+   ]
+  },
+  {
+   "name": "z_bending_modes",
+   "unit": "1",
+   "dtype": "<i8",
+   "shape": [
+    3
+   ],
+   "data": [
+    0,
+    2,
+    4
+   ]
+  },
+  {
+   "name": "near_mo5_error_rel",
+   "unit": "1",
+   "dtype": "<f8",
+   "shape": [
+    3
+   ],
+   "data": [
+    0.00035699479555861835,
+    0.0003538820092807704,
+    0.0003629502138424723
+   ]
+  }
+ ],
+ "values_sha256": "833f602715728df61d4163d8283ca18c929fd357444d512c8f3abd3b8ac48a74",
+ "content_sha256": "1dac0b0d6ffc802202c181a8613f6813774afc820dca61063776fe5e2a8300be",
+ "not_recorded": {
+  "cost.compile_s": "no compile step; source: generator",
+  "cost.threads": "BLAS threads left at the default and not logged; source: generator",
+  "references[0].install.lock": "no hash-pinned lock beside the generator; the versions are the repository's pinned environment (tools/requirements-py312-linux.txt); source: generator"
+ }
+}
