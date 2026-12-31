@@ -170,25 +170,42 @@ def test_many_equal_thin_rooms(monkeypatch, count, modes, stops):
     assert np.linalg.matrix_rank(shapes, tol=1e-6) == modes
 
 
-def test_a_compact_solid_is_searched_with_the_dissected_factor(monkeypatch):
-    """The search of a compact solid factors in the nested-dissection order (a cube of 98,304 unknowns: a third of the time);
-    a factor that fails its checks leaves it to SuperLU's own order, and a thin mesh never asks. The modes are the same."""
-    real, made = _structural_eigen.dissected_factor, []
+def test_a_compact_solid_is_searched_with_the_fronts_factor(monkeypatch):
+    """The search of a compact solid factors in the nested-dissection order by dense fronts (core.cholesky); where that
+    factor is refused, SuperLU factors in the same order, and where that is refused too, in its own; a thin mesh never
+    asks. The modes are the same on each route."""
+    from galerkin.core import cholesky
+    real_fronts, real_dissected = cholesky.Fronts.factor, _structural_eigen.dissected_factor
+    fronts, dissected = [], []
 
-    def watched(*args, **options):
-        made.append(real(*args, **options))
-        return made[-1]
+    def watched_fronts(self, matrix):
+        fronts.append(real_fronts(self, matrix))
+        return fronts[-1]
+
+    def watched_dissected(*args, **options):
+        dissected.append(real_dissected(*args, **options))
+        return dissected[-1]
+
+    def refused(self, matrix):
+        raise cholesky.NotPositive("refused for the test")
 
     def modes(cells, dims=(0.1, 0.1, 0.1)):
         mesh = box_mesh(*dims, *cells)
         held = {(int(i), k): 0.0 for i in np.flatnonzero(mesh.nodes[:, 2] == 0) for k in range(3)}
         return solve_structural_modes_3d(mesh, youngs_modulus=200e9, poisson_ratio=0.3, mass_density=7850.0,
                                          prescribed_displacement=held, mode_count=6).frequency
-    monkeypatch.setattr(_structural_eigen, "dissected_factor", watched)
-    dissected = modes((10, 10, 10))
-    assert len(made) == 1 and made[0] is not None and made[0].nnz > 0
+    monkeypatch.setattr(_structural_eigen, "dissected_factor", watched_dissected)
+    monkeypatch.setattr(cholesky.Fronts, "factor", watched_fronts)
+    by_fronts = modes((10, 10, 10))
+    assert fronts and fronts[0].nnz > 0 and not dissected
+    monkeypatch.setattr(cholesky.Fronts, "factor", refused)
+    np.testing.assert_allclose(modes((10, 10, 10)), by_fronts, rtol=1e-9)
+    assert dissected and dissected[0] is not None and dissected[0].nnz > 0
     monkeypatch.setattr(_structural_eigen, "dissected_factor", lambda *args, **options: None)
-    np.testing.assert_allclose(dissected, modes((10, 10, 10)), rtol=1e-9)
-    monkeypatch.setattr(_structural_eigen, "dissected_factor", watched)
+    np.testing.assert_allclose(modes((10, 10, 10)), by_fronts, rtol=1e-9)
+    fronts.clear()
+    dissected.clear()
+    monkeypatch.setattr(cholesky.Fronts, "factor", watched_fronts)
+    monkeypatch.setattr(_structural_eigen, "dissected_factor", watched_dissected)
     modes((10, 10, 2), (0.1, 0.1, 0.01))
-    assert len(made) == 1
+    assert not fronts and not dissected
