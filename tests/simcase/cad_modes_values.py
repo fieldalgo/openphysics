@@ -453,18 +453,18 @@ def build():
     # MO12: the slender cantilever at order 1 is too stiff and says so
     cases.append({
         "id": "MO12", "criteria": [3], "status": "registered",
-        "title": "The slender cantilever at order 1 carries the locking warning, and its first frequency is too high",
+        "title": "The slender cantilever at order 1 carries W-P1-LOCKING, and its first frequency is too high",
         "start": "cantilever",
         "steps": [
             material("body3", "steel"), cond("fixed", [face("side/left")]),
             {"op": "run", "study": modes_study(2, 1), "h_mm": 2.5, "label": "mo12",
-             "expect": {"warning": "the engine's LockingWarning (its code as section 4 records it in values.warnings)",
+             "expect": {"warning_code": "W-P1-LOCKING",
                         "first_frequency_above_hz": mo2_ref[0]}},
         ],
         "expect_text": (
             "MO2's cantilever (200 x 10 x 5 mm steel, side/left held) at order 1, h 2.5 mm, count 2. Four-node "
-            "tetrahedra are far too stiff in bending (section 3), so values.warnings has the entry of the engine's "
-            f"locking warning, and the first frequency is above MO2's beam reference, {mo2_ref[0]:.4f} Hz "
+            "tetrahedra are far too stiff in bending (section 3), so values.warnings has an entry with the code "
+            f"W-P1-LOCKING (section 4), and the first frequency is above MO2's beam reference, {mo2_ref[0]:.4f} Hz "
             "(Timoshenko, bending in z)."),
     })
 
@@ -482,7 +482,7 @@ def build():
         "version": 1,
         "registered": "2026-12-31",
         "registered_against": "contract version 17 draft (claude/cad17-base 51534d69b8; section 8 as made precise "
-                              "in 0bd25c05bd, read at 07e1eb8023), before any code of section 3",
+                              "in 0bd25c05bd and 96c97c3c27), before any code of section 3",
         "page": "docs/packages/simcase/cad_modes_acceptance.md",
         "about": "CAD natural frequencies (study kind modes, contract version 17): references from closed forms, "
                  "Timoshenko's beam and an independent finite element code. Registered before implementation; "
