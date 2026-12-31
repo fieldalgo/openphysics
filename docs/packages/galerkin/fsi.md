@@ -479,6 +479,16 @@ interface involves only the cells next to it, which is why leaving it out is not
 - A run now warns once the energy excess passes 1e-2 ([the energy check](#the-energy-check)). On the plate of the
   energy check, from its static shape with Newmark and the default start, the energy rose 0.4 % in 0.3 s at Δt 0.005
   (no warning) and grew without bound at Δt 0.0025.
+- **A run driven from rest can warn for the interface transfer, not for its start.** The plate of the energy check,
+  started at rest with generalized-α (ρ∞ 0.8): an inflow of peak 0.01 m/s at x = 0, ramped over 0.04 s,
+  a lid at rest and x = 1 open, to t = 0.4 s. At Δt 0.02 the excess over the loads' work peaks at 4.9e-2 (step 4) and
+  stays above 2e-2 from step 6 to step 10, so the run warns at step 10. What the untied transfer adds
+  (∫(P_s − P_f) over the loads' work) is 9.6e-2 at step 1 and 1.3e-2 at the end; it falls with Δt (3.7e-3 at the end
+  at Δt 0.01, 2.7e-3 at 0.005), and neither run warns. The read values at Δt 0.02 against Δt 0.005: the largest
+  mid-span deflection −22 %, the deflection at the end +33 %, the largest pressure force on the plate +1.5 % and the
+  one at the end −8.5 %, the loads' work +1.3 % (at Δt 0.01: −7.0 %, +45 %, −1.6 %, −75 %, +0.05 %; the end values
+  sit near a zero crossing). The warning comes with values that move by more than 1 %; how much of that is the extra
+  energy and how much the step's own error is not separated.
 - **Time order.** The fluid's first step is backward Euler. On E, a plate released from a deflected start, the tip at
   t = 0.5 s converges at order about 1: −6.0287, −5.9082 and −5.8469e-3 at Δt 0.01, 0.005 and 0.0025 (ρ∞ 0.8,
   consistent start). For a start that is not at rest the backward-Euler first step is one first-order source; it has
