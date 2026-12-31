@@ -1,0 +1,10 @@
+{
+ "durations": {
+  "longest_test": {
+   "tests/simcase/test_studio_cad_modes_memory.py": 0.1
+  },
+  "seconds": {
+   "tests/simcase/test_studio_cad_modes_memory.py": 0.5
+  }
+ }
+}
