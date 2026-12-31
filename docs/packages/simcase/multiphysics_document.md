@@ -384,6 +384,13 @@ in order, for a progress display: `physics_started` and `physics_finished` (with
 for each physics, and for an accepted loop `loop_started`, one `loop_iteration` per measured
 residual (`iteration`, `residual`, `unit`) and `loop_finished` (`iterations`).
 
+`multiphysics.run(doc, on_result=keep)` calls `keep(name, result)` as soon as a physics is solved, before its
+`physics_finished` event, with the object that `results[name]` of the returned result holds. The members of an
+accepted loop are handed over once each when the loop has converged, before `loop_finished`. A caller that ends
+the run from a callback so keeps what was solved before it; Studio's stop of a 3D chain does this. An exception
+raised in either callback ends the run with that exception. Without `on_result` the run, its events and its
+result are the same.
+
 ## The coupling hook is internal
 
 A kind takes part in a multiphysics document through its coupling hook
