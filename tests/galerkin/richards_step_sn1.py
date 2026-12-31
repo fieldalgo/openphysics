@@ -198,11 +198,15 @@ def score_c(records, share):
     return t
 
 
-def _main_c(argv):
+#: SN1d, the last shape's 40 new runs (the warning first, STEP_CHECK_SAME_SHARE 0.05, fewer than 4 steps not judged)
+SEED_D = 20261235
+
+
+def _main_c(argv, seed=SEED_C):
     if argv[0] == "scan":
         part, parts, path = int(argv[1]), int(argv[2]), argv[3]
         with open(path, "w", encoding="utf-8") as f:
-            for k, entry in enumerate(cases.sn1_candidates(300, SEED_C)):
+            for k, entry in enumerate(cases.sn1_candidates(300, seed)):
                 if k % parts == part:
                     f.write(json.dumps(scan(k, entry)) + "\n")
                     f.flush()
@@ -213,7 +217,7 @@ def _main_c(argv):
         assert len(scans) == 300, len(scans)
         chosen = kept(scans)
         assert len(chosen) == KEEP, len(chosen)
-        entries = cases.sn1_candidates(300, SEED_C)
+        entries = cases.sn1_candidates(300, seed)
         with open(argv[i + 1], "w", encoding="utf-8") as f:
             for j, k in enumerate(chosen):
                 if j % parts == part:
@@ -228,5 +232,7 @@ def _main_c(argv):
 if __name__ == "__main__":
     if sys.argv[1] == "c":
         _main_c(sys.argv[2:])
+    elif sys.argv[1] == "d":
+        _main_c(sys.argv[2:], SEED_D)
     else:
         _main(sys.argv[1:])

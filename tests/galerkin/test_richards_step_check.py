@@ -128,13 +128,13 @@ def test_sc6_refused_in_3d_with_solutes_and_for_other_values():
 
 
 def test_sci_an_estimate_against_itself_would_miss(monkeypatch):
-    mesh, kw = column_case(end=4 * 3600.0, steps=3, h0=-5.0, name="silt", cells=20)
+    mesh, kw = column_case(end=4 * 3600.0, steps=4, h0=-5.0, name="silt", cells=20)
     original = richards._step_quantities
     c = solve_richards(mesh, step_check=True, **kw)
     assert c.step_check["largest_estimate"] > STEP_CHECK_LIMIT
     # the injection: compare the halved run with itself
     monkeypatch.setattr(richards, "_step_quantities",
-                        lambda m, s, g, r: {k: (v if len(v) != 4 else original(m, s, g, c)[k][0::2])
+                        lambda m, s, g, r: {k: (v if len(v) != 5 else original(m, s, g, c)[k][0::2])
                                             for k, v in original(m, s, g, r).items()})
     injected = solve_richards(mesh, step_check=True, **kw)
     assert injected.step_check["largest_estimate"] == 0.0
@@ -166,7 +166,7 @@ def test_st6_a_quantity_whose_change_is_in_steps_solved_alike_has_no_verdict():
     assert all(0.5 < s["same_step_shares"][k] < 1 for k in s["estimates"])
 
 
-def test_st7_one_or_two_steps_are_not_judged_unless_they_warn():
+def test_st7_fewer_than_four_steps_are_not_judged_unless_they_warn():
     # two steps whose runs differ by more than the limit warn all the same (the warning first)
     mesh, kw = column_case(end=4 * 3600.0, steps=2, h0=-5.0, name="silt", cells=20)
     c = solve_richards(mesh, step_check=True, **kw)
@@ -176,7 +176,7 @@ def test_st7_one_or_two_steps_are_not_judged_unless_they_warn():
     mesh, kw = column_case(end=4 * 3600.0, steps=2, h0=-0.5, name="silt", cells=20)
     c = solve_richards(mesh, step_check=True, **kw)
     assert c.step_check["largest_estimate"] is None and "2 asked-for step(s)" in c.step_check["not_judged"]
-    assert any(w.startswith(STEP_CHECK_NOT_JUDGED) and "at least 3 steps" in w for w in c.warnings)
+    assert any(w.startswith(STEP_CHECK_NOT_JUDGED) and "fewer than 4 steps" in w for w in c.warnings)
     # the returned run is the halved one all the same, bit for bit
     t = np.asarray(kw["time"])
     plain = richards._solve_richards(mesh, **dict(kw, time=np.sort(np.concatenate([t, (t[:-1] + t[1:]) / 2]))))

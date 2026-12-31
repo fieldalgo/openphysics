@@ -15,6 +15,7 @@ import pytest
 
 import richards_step_heldout as heldout
 import richards_step_sn1 as sn1
+from galerkin import richards
 
 #: the cases CI runs again (each under 3 minutes, about 2.5 minutes in all on the run of record), one or more of
 #: each kind: bad runs (held-out 23, 30, 85), bad only on half the steps (16), good runs (5, 61), false alarms (28,
@@ -62,7 +63,8 @@ def test_the_amendment_on_the_stored_run_sn2():
     assert (t["bad_warned"], t["bad_not_judged"], t["bad_missed"]) == (11, 0, 0), t
     # SC3: no advice withdrawn (the warning first): the advised reruns are those of the record
     assert t["advice_withdrawn"] == [], t
-    assert t["changed_runs"] == 40 and t["good_runs_not_judged"] == 14, t
+    # (the 3-step runs, fewer than 4 steps, are not judged unless they warn)
+    assert t["changed_runs"] == 73 and t["good_runs_not_judged"] == 37, t
     assert (t["good_quantities_not_judged"], t["good_quantities"]) == (132, 570), t
     # SC2 on the runs and quantities still judged at 6 steps
     assert (t["sc2_good_runs"], t["sc2_false_alarm_runs"], t["sc2_good_quantities"],
@@ -103,6 +105,31 @@ def test_the_new_runs_sn1c():
     assert at[0.4]["good_not_judged"] == 38 and at[0.05]["good_not_judged"] == 85
     assert [c for c, _q, _e in at[0.4]["unsettled_above_5_percent_silent"]] == [41]
     assert at[0.05]["unsettled_above_5_percent_silent"] == []
+
+
+def test_the_new_runs_sn1d():
+    # the final shape (the warning first, share 0.05, fewer than 4 steps not judged) on 40 new runs
+    data = json.loads(sn1.RECORDS.read_text(encoding="utf-8"))
+    assert len(data["scan_d"]) == 300 and [r["candidate"] for r in data["judged_d"]] == sn1.kept(data["scan_d"])
+    t = sn1.score_c(data["judged_d"], 0.05)
+    print(json.dumps(t, indent=1, default=str))
+    assert t["runs"] == 40 and t["silent"] == [] and t["unsettled_above_5_percent_silent"] == [], t
+    assert (t["bad_quantities"], t["good_quantities"], t["good_not_judged"], t["good_warned"]) == (0, 98, 86, 3), t
+    assert (t["runs_within_1_percent"], t["false_alarms_within_1_percent"]) == (6, 1), t
+
+
+def test_the_final_rule_over_the_stored_new_runs():
+    # SN1 and SN1b (raw), SN1c and SN1d recounted under the final rule: none silent; every run the first rule warned
+    # with a quantity more than 5 % off still warns
+    data = json.loads(sn1.RECORDS.read_text(encoding="utf-8"))
+    for key, within in (("judged_ab_raw", (13, 1)), ("judged_c", (15, 2)), ("judged_d", (6, 1))):
+        t = sn1.score_c(data[key], richards.STEP_CHECK_SAME_SHARE)
+        assert t["silent"] == [], (key, t)
+        assert (t["runs_within_1_percent"], t["false_alarms_within_1_percent"]) == within, (key, t)
+        for r in data[key]:
+            raw = [x["estimate"] for x in r["quantities"].values() if isinstance(x["estimate"], (int, float))]
+            if raw and max(raw) > richards.STEP_CHECK_LIMIT and any(x["class"] == "bad" for x in r["quantities"].values()):
+                assert sn1.verdicts(r, richards.STEP_CHECK_SAME_SHARE)[1], (key, r["candidate"])
 
 
 def test_the_new_runs_sn1b_with_the_second_share():

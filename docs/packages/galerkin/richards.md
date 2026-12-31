@@ -242,17 +242,19 @@ Every quantity above its floor is estimated, and one estimated above 3 % is judg
 two runs that far apart are evidence (the warning first, second amendment after review, below). A quantity estimated
 at or below 3 % has no verdict, and its estimate is the reason, when more than `STEP_CHECK_SAME_SHARE` = 0.05 of its
 change falls in intervals that the run at the asked-for steps halved itself as far as the check (there the two runs
-take the same steps and compare nothing), or when fewer than 3 steps are asked for; a quantity under its floor has
+take the same steps and compare nothing), or when fewer than 4 steps are asked for; a quantity under its floor has
 none either.
-`warnings` then gains a sentence that starts with `STEP_CHECK_NOT_JUDGED` and names every such quantity and its
-reason, beside the warning if one is raised. The largest estimate and the warning are taken over the other
+`warnings` then gains one sentence that starts with `STEP_CHECK_NOT_JUDGED`: the names of those quantities, the most
+common reason, and one advice (compare with a run on smaller fixed steps), beside the warning if one is raised; each
+quantity's own reason is in `estimates`. The largest estimate and the warning are taken over the other
 quantities only.
 
 There is no estimate at all, and the sentence says why, when:
 
 - the run at the asked-for steps is refused: the halved run is returned, with the refusal in the sentence;
-- fewer than `STEP_CHECK_MIN_STEPS` = 3 steps are asked for and nothing warns: on one or two steps both runs can give
-  the same steady flow, and their difference says nothing (amendment after review);
+- fewer than `STEP_CHECK_MIN_STEPS` = 4 steps are asked for and nothing warns: on so few steps both runs can give
+  the same steady flow, and their difference says nothing (after review; 3 at first, then 4, set after seeing a
+  three-step run whose bottom outflow was about 13 % off with an estimate of 0);
 - every quantity is below its floor (a body at rest, for example), or has no verdict;
 - the run at the asked-for steps halved every interval itself at least as far as the check (its substeps are at
   least those of the two halved intervals together): the two runs then solve the same steps, and their difference
@@ -754,8 +756,9 @@ review's two cases) by the registered rule: the largest of 0.05, 0.1, 0.2, 0.3 a
 error above 5 % and an estimate of at most 3 % at or below it. That gave 0.05 (held-out case 20's bottom outflow,
 against an unsettled reference, has a share of 0.063), and on SN1 below it left 90 of 94 good quantities without a
 verdict. It was then registered again, after that result, as 0.4 by arithmetic rather than from data: with a share s
-of the change in steps solved alike the estimate is about (1 − s) of the error, and the 3 % warning still catches a
-5 % error while 1 − s ≥ 3/5. The gate was run on runs not used before (SN1b).
+of the change in steps solved alike the estimate would be about (1 − s) of the error, and the 3 % warning would still
+catch a 5 % error while 1 − s ≥ 3/5. That reasoning was wrong: in the reviewer's sand under clay, a share of 0.127
+went with an estimate of 0.01 % against an error of 6.5 %, far below (1 − s) of it. The gate was run on runs not used before (SN1b).
 
 | Gate | Bound | Measured | Verdict |
 |---|---|---|---|
@@ -781,11 +784,30 @@ share is **0.05**.
 | SN1c new runs (seed 20261234, the first 40 of 81 runs with some, not all, intervals alike among 300 candidates) | no quantity more than 5 % off (settled) silent | at both 0.4 and 0.05: 2 bad quantities, one not judged and one in a warned run, none silent; 7 good quantities warned; of 15 runs with every quantity within 1 %, 2 warned. Good quantities not judged: 38 of 100 at 0.4, 85 of 100 at 0.05. Apart: one quantity 5.3 % off against an unsettled reference silent at 0.4 (candidate 41), none at 0.05 | met at both; 0.4 falls on the reviewer's case |
 | The reviewer's cases, at 0.05 | none silent | sand with a closed bottom, clay over sand, sand under clay at 3 and 6 steps: every quantity above its floor not judged (shares 0.13 to 1.0, estimates below 3 %) | met |
 | Warnings kept | every run the first rule (no share rule) warned still warns | the stored run at 6 and 3 steps: none lost; SN1, SN1b and SN1c: 39 of 39 | met |
-| SN2 the stored run, final | SC1 and SC3 still met | 40 runs change; bad quantities: 11 warned, 0 not judged, 0 missed (SC1 met); no advice withdrawn (SC3 met); 14 good runs and 132 of 570 good quantities not judged; SC2 on what is still judged: 8 of 39 good runs, 15 of 212 good quantities | met; reported |
+| SN2 the stored run, final (with fewer than 4 steps not judged) | SC1 and SC3 still met | 73 runs change (at 6 and 3 steps); bad quantities: 11 warned, 0 not judged, 0 missed (SC1 met); no advice withdrawn (SC3 met); 37 good runs not judged; 132 of 570 good quantities not judged by the share, and with the 3-step runs 324; SC2 on what is still judged at 6 steps: 8 of 39 good runs, 15 of 212 good quantities | met; reported |
 | Strict | a run estimated above 3 % with a share above 0.05 warns and `--strict` exits 3 | silt loam over sand, the sand's share 0.44, estimate 4.4 % | met |
 
 The two quantities the reviewer found silent at the limit (estimates 2.9 %, errors 5.0 % and 5.6 %, no interval
 alike) are outside the share rule: the 3 % threshold, not the steps shared, leaves them.
+
+The final shape adds, after seeing results: fewer than 4 steps are not judged unless they warn (a three-step run,
+loam over clay, 1 m, five days, had its bottom outflow about 13 % off with an estimate of 0, by the reviewer), and the not-judged info is
+one sentence per run (the names, the most common reason, one advice). Every stored set recounted under it (the
+reviewer's sets regenerated from the reviewer's generator: set A, seeds 8801 and 8802, every case at 1, 2, 4 or 3, 6,
+12 steps; set B, seeds 6601 and 6602, the first 60 cases each, where the reviewer's ran on a clock; reference 384 steps,
+checked by 192 within 1 %; a run over 240 s was stopped and is not counted):
+
+| Set | Runs | Quantities more than 5 % off (settled) silent | Runs the first rule warned with such a quantity, still warned | False alarms on runs within 1 % | Good quantities not judged |
+|---|---|---|---|---|---|
+| Stored held-out run, 6 and 3 steps | 173 | 0 | 10 of 10 | 8 of 53 | 324 of 570 |
+| SN1 and SN1b (raw estimates, the check rerun) | 80 | 0 | 4 of 4 | 1 of 13 | 158 of 188 |
+| SN1c | 40 | 0 | 1 of 1 | 2 of 15 | 85 of 100 |
+| SN1d (new, seed 20261235, run once) | 40 | 0 (no quantity more than 5 % off) | none | 1 of 6 | 86 of 98 |
+| Reviewer's set A | 456 (18 refused, 6 stopped) | 2, both at the limit: one run, 6 steps, estimates 2.92 % against errors 5.03 % | 117 of 117 | 8 of 89 | 543 of 874 |
+| Reviewer's set B | 116 (4 refused) | 0 | 7 of 7 | 0 of 20 | 112 of 245 |
+
+What stays silent is at the threshold (estimates between 1.8 and 3 %), as the warning's 3 % allows; the info is
+frequent, and most good quantities in runs that halve some steps, or that ask for fewer than 4, are not judged.
 
 `tests/galerkin/test_richards_step_check.py` adds ST6 (the review's sand case and a clay case with partial shares),
 ST7 (two steps not judged, the returned run bit for bit) and SNI. The stored reports under the amendment are in
@@ -835,7 +857,7 @@ candidate 41).
 - `step_check` compares two runs. Where one step is longer than the whole transient (a run of more than two steps
   whose wetting is over within one of them), both runs can give the same steady flow and the estimate can be near 0
   while the error is large (loam over silt, 1 m, five days in one step: the review measured the bottom outflow 26 % off, a
-  similar column here 16 % against 64 times the steps, both estimated 0; one or two steps are now not judged, longer runs are not caught). A quantity whose change falls in
+  similar column here 16 % against 64 times the steps, both estimated 0; fewer than 4 steps are now not judged, longer runs are not caught). A quantity whose change falls in
   intervals both runs solved alike has no verdict unless it warns; in runs that halve some steps this takes most good
   quantities (SN1c: 85 of 100). Held-out case 20's bottom outflow is 16 % off against a reference that is not settled
   (8 and 16 times the steps differ by more than 1 %) with an estimate of 0.4 % and a share of 0.063: neither warned nor
