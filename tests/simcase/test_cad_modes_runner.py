@@ -17,6 +17,7 @@ import base64
 import contextlib
 import copy
 import hashlib
+import itertools
 import json
 import math
 import os
@@ -335,21 +336,73 @@ def converge(model, step, results):
     ref = step["reference_hz"]
     errors = [[rel(r.f[k], ref[k]) for k in range(len(ref))] for r in recs]
     for h, e in zip(step["h_mm"], errors):
-        print(f"  h {h}: errors {[f'{x:.3e}' for x in e]}")
-    (h1, h2), (r1, r2), (e1, e2) = step["h_mm"][-2:], recs[-2:], errors[-2:]
+        print(f"  h {h}: {len(recs[step['h_mm'].index(h)].tets)} tetrahedra, errors {[f'{x:.3e}' for x in e]}")
+    if step.get("error_falls_at_every_size"):
+        for k in range(len(ref)):
+            falls = all(a[k] > b[k] for a, b in itertools.pairwise(errors))
+            print(f"  mode {k + 1}: error falls at every size: {falls}")
+            assert falls, (k + 1, [e[k] for e in errors])
+    if "finest_error_rel_max" in step:
+        assert max(errors[-1]) <= step["finest_error_rel_max"], errors[-1]
+    if step.get("order_on", {}).get("mesh") == "even_divisions":
+        levels = even_divisions(recs[step["h_mm"].index(step["order_on"]["of_h_mm"])], step)
+        (_, f1, rd1), (_, f2, rd2) = levels[-2:]
+        e1, e2 = ([rel(f[k], ref[k]) for k in range(len(ref))] for f in (f1, f2))
+        rounding1, rounding2, ratio = rd1, rd2, 2.0
+    else:
+        (h1, h2), (r1, r2), (e1, e2) = step["h_mm"][-2:], recs[-2:], errors[-2:]
+        rounding1, rounding2, ratio = r1.rounding, r2.rounding, h1 / h2
     floor = step["rounding_floor"]
     for n in step["order_on_modes"]:
         k = n - 1
-        above = e1[k] > floor["factor"] * r1.rounding[k] and e2[k] > floor["factor"] * r2.rounding[k]
-        order = math.log(e1[k] / e2[k]) / math.log(h1 / h2) if e2[k] > 0 else math.inf
+        above = e1[k] > floor["factor"] * rounding1[k] and e2[k] > floor["factor"] * rounding2[k]
+        order = math.log(e1[k] / e2[k]) / math.log(ratio) if e2[k] > 0 else math.inf
         print(f"  mode {n}: order {order:.3f} (gate {step['order_min']}), errors above {floor['factor']} x rounding: "
-              f"{above} ({r1.rounding[k]:.2e}, {r2.rounding[k]:.2e})")
+              f"{above} ({rounding1[k]:.2e}, {rounding2[k]:.2e})")
         if n in floor["must_hold_on_modes"]:
             assert above, (n, e1[k], e2[k])
         if above:
             assert order >= step["order_min"], (n, order)
-    if "finest_error_rel_max" in step:
-        assert max(errors[-1]) <= step["finest_error_rel_max"], errors[-1]
+
+
+def even_divisions(rec, step):
+    """MO1's order mesh: the run's mesh and that mesh split ``divisions`` times, each tetrahedron into eight
+    (scikit-fem's MeshTet.refined), each level solved by simcase.solve_structural_modes3d at the study's order.
+    The bar is a box, so the supports are chosen on its planes: the sides held by symmetry in their normal
+    component, the start (and, held-held, the end) in all three; at order 2 an edge midpoint lies on a plane
+    exactly when its edge does. Returns [(tetrahedra, frequencies, relative_rounding)] per level."""
+    from crosscheck import require_tool
+    require_tool("scikit-fem")
+    from simcase import mesh3d_from_mesher, quadratic_mesh3d, solve_structural_modes3d
+    from skfem import MeshTet
+    mat = rec.doc["materials"][0]
+    order, count = step["study"]["element_order"], step["study"]["count"]
+    mesh = MeshTet(np.ascontiguousarray(rec.nodes.T), np.ascontiguousarray(rec.tets.T))
+    out = []
+    for level in range(step["order_on"]["divisions"] + 1):
+        if level:
+            mesh = mesh.refined()
+        linear = mesh3d_from_mesher({
+            "nodes": np.ascontiguousarray(mesh.p.T), "tetrahedra": np.ascontiguousarray(mesh.t.T),
+            "regions": np.zeros(mesh.t.shape[1], np.int64), "region_names": ["body3"], "boundary_faces": {}})
+        target = quadratic_mesh3d(linear) if order == 2 else linear
+        nodes = np.asarray(target.nodes, dtype=float)
+        lo, hi = nodes.min(axis=0), nodes.max(axis=0)
+        held = set()
+        for axis in (0, 1):
+            for value in (lo[axis], hi[axis]):
+                held |= {(int(n), axis) for n in np.flatnonzero(abs(nodes[:, axis] - value) < 1e-9)}
+        for value in [lo[2]] + ([hi[2]] if step["ends"] == "held-held" else []):
+            held |= {(int(n), c) for n in np.flatnonzero(abs(nodes[:, 2] - value) < 1e-9) for c in range(3)}
+        solution, _, warnings = solve_structural_modes3d(target, sorted(held), mat["young_modulus"],
+                                                         mat["poisson_ratio"], mat["density"], count)
+        f = [float(x) for x in solution.frequency]
+        rounding = [float(x) for x in solution.relative_rounding_estimate]
+        print(f"  even division {level}: {mesh.t.shape[1]} tetrahedra, f = {f} Hz, errors "
+              f"{[f'{rel(a, b):.3e}' for a, b in zip(f, step['reference_hz'])]}, rounding max {max(rounding):.2e}, "
+              f"warnings {[w['code'] for w in warnings]}")
+        out.append((mesh.t.shape[1], f, rounding))
+    return out
 
 
 def repeat(model, step, results):
