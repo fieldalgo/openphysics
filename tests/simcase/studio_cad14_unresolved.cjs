@@ -16,7 +16,7 @@ function rectangle(id,[x,y],[w,h]){
    {id:id+'_h2',kind:'horizontal',line:l[2]},{id:id+'_v2',kind:'vertical',line:l[3]},
    {id:id+'_w',kind:'length',line:l[0],value:w},{id:id+'_hh',kind:'length',line:l[1],value:h}]};
 }
-const blocks=()=>({format:'openphysics-cad',version:16,name:'Two blocks',unit:'mm',next_id:20,files:[],workplanes:[],
+const blocks=()=>({format:'openphysics-cad',version:17,name:'Two blocks',unit:'mm',next_id:20,files:[],workplanes:[],
  commands:[rectangle('sketch1',[0,0],[20,10]),{op:'extrude',id:'extrude2',sketch:'sketch1',body:'body3',operation:'new',depth:5,flip:false},
   rectangle('sketch4',[20,0],[20,10]),{op:'extrude',id:'extrude5',sketch:'sketch4',body:'body6',operation:'new',depth:5,flip:false}],
  materials:[],bodies:[],interfaces:[],

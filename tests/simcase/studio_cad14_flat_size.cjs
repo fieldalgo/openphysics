@@ -5,11 +5,13 @@
 // back to the second size where the first passes the limit or is stopped, offers only a size within the limit (a
 // structure's limit for a structural run), and sets it as one mesh_size condition in one apply; no word promises a right
 // value or that the note goes.
+/** A fixture's CAD documents of version 16 as the current version 17, which only changes the version (version 17 section 1). */
+const current=(k,v)=>v&&v.format==='openphysics-cad'&&v.version===16?{...v,version:17}:v;
 const test=require('node:test'),assert=require('node:assert/strict');
 const path=require('node:path'),fs=require('node:fs');
 const {pathToFileURL}=require('node:url');
 const root=pathToFileURL(path.join(__dirname,'../../packages/simcase/src/simcase/studio/static/')).href;
-const bar=JSON.parse(fs.readFileSync(path.join(__dirname,'cad10_hanging_bar.json'),'utf8'));
+const bar=JSON.parse(fs.readFileSync(path.join(__dirname,'cad10_hanging_bar.json'),'utf8'),current);
 let F;
 test.before(async()=>{F=await import(root+'workspace-cad-flat-size.mjs');});
 
