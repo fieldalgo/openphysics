@@ -10,7 +10,8 @@
 `joule.steady3d`가 만드는 메시이며, 풀이는 같은 인자로 부르는
 [`galerkin.solve_steady_electric_3d`](../galerkin/electric_steady3d.md)입니다. 형상, 재료, 전위, 메시 블록이
 같으면 저장하는 배열이 `joule.steady3d` 문서의 전기 배열과 비트 단위로 같습니다([ES1](#검증)). 명령줄과
-Python에서 실행하며, Studio는 실행하지 않습니다.
+Python에서 실행합니다. Studio는 다중물리 쪽에서 3D 사슬의 물리로 실행하며
+([작업 공간의 3D 사슬](workspace.md#3d-사슬-전기전도--열--열응력)), 이 유형 하나만으로는 실행하지 않습니다.
 
 면 이름: `layers` 물체에서 `left`와 `right`는 x 최소와 최대의 옆면, `bottom`과 `top`은 y 최소와 최대의 옆면, `z0`와 `z1`은 z 최소와 최대의 끝면입니다([3D에서 layers 물체의 면 이름](geometry_document.md#3d에서-layers-물체의-면-이름)).
 
@@ -184,5 +185,5 @@ I = 2πσLV₀ / ln(b/a) = 19.5198 A)는 h = 0.2, 0.1, 0.05 m에서 L2 오차 3.
   받습니다. meshloom 경로에서는 경로와 구성 요소 이름만, builder 경로에서는 경로만 견주므로, 다른 문서로 만든
   메시를 주어진 그대로 풉니다. 이 경로들에는 그 문서로 `build_joule3d_mesh`가 만든 메시를 주십시오.
 - 일반 곡면 경로에서는 해 본 크기들에서 관측 차수가 2보다 낮았습니다(위 검증).
-- meshloom과 builder 경로는 `thermal.steady3d`와 마찬가지로 실험적입니다. Studio는 이 유형을 실행하지 않고,
-  `simcase.export`는 이 배치를 거부합니다.
+- meshloom과 builder 경로는 `thermal.steady3d`와 마찬가지로 실험적입니다. Studio는 이 유형을 3D 사슬의
+  물리로만 실행하고, `simcase.export`는 이 배치를 거부합니다.

@@ -11,8 +11,9 @@ boundary names are those of [`thermal.steady3d`](thermal_steady3d.md), the mesh 
 `joule.steady3d` builds, and the solve is
 [`galerkin.solve_steady_electric_3d`](../galerkin/electric_steady3d.md) with the same arguments. For
 the same geometry, materials, potentials and mesh block the saved arrays equal the electric arrays
-of a `joule.steady3d` document bit for bit ([ES1](#validation)). The command line and Python run it;
-Studio does not.
+of a `joule.steady3d` document bit for bit ([ES1](#validation)). The command line and Python run it.
+Studio runs it as a physics of the 3D chain on its multiphysics page
+([the 3D chain in the workspace](workspace.md#the-3d-chain-electric-conduction--heat--thermal-stress)), not alone.
 
 Face names: for a `layers` body, `left` and `right` are the sides at x min and max, `bottom` and `top` the sides at y min and max, and `z0` and `z1` the ends at z min and max ([face names of a layers body in 3D](geometry_document.md#face-names-of-a-layers-body-in-3d)).
 
@@ -198,5 +199,5 @@ in a document of its own; `electric_potential` and `current_density` are saved a
   mesh built for another document is solved as given. Give those the mesh `build_joule3d_mesh` made for the
   document.
 - On the general curved route the observed order was below two on the sizes tried (Validation above).
-- The meshloom and builder routes are experimental, as for `thermal.steady3d`. Studio does not run
-  the type, and `simcase.export` refuses the layout.
+- The meshloom and builder routes are experimental, as for `thermal.steady3d`. Studio runs the type only as
+  a physics of the 3D chain, and `simcase.export` refuses the layout.

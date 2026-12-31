@@ -3154,9 +3154,109 @@ Studio는 이 문서를 `/api/multiphysics/*`(validate, run, 진행 이벤트, s
 (`tools/studio_browser/studio_multiphysics_browser.mjs`, 세션 파일은
 `studio_multiphysics_session_browser.mjs`),
 `tests/simcase/test_studio_multiphysics.py`와 `studio_workspace_multiphysics.cjs`가 경로와 문구를
-검사합니다. 한계: 여기서 편집하는 물리는 열전달(`thermal.steady2d`)과 광 모드(`em.modes2d`)뿐이고,
-전달은 Same mesh뿐이며, 다중물리 스윕은 실행하지 않습니다. 형상 양식은 직사각형과 창만 고치고,
-다른 도형은 파일에 쓴 대로 둡니다.
+검사합니다. 한계: 2D 영역의 물리 가운데 여기서 편집하는 것은 열전달(`thermal.steady2d`)과 광
+모드(`em.modes2d`)뿐이고, 전달은 Same mesh뿐이며, 다중물리 스윕은 실행하지 않습니다. 형상 양식은
+직사각형과 창만 고치고, 다른 도형은 파일에 쓴 대로 둡니다. 3D 성분 위의 모델은 다음 절에 있습니다.
+
+### 3D 사슬: 전기전도 → 열 → 열응력
+
+같은 페이지가 `3d` 성분 하나 위의 다중물리 문서도 실행합니다. 물리는 `electric.steady3d`, `thermal.steady3d`,
+`mechanics.thermoelastic3d` 가운데 둘 또는 셋이고, 한 메시에서 한 방향으로 결합합니다
+([3D 성분의 같은 사슬](multiphysics_document.md#3d-성분의-같은-사슬)). 함께 들어 있는
+[두 벽 사이의 막대](../../../../../../examples/simcase/multiphysics_joule_thermoelastic_bar3d.json)를
+**File › Open…**으로 열거나, **Model** 아래의 **Open the 3D chain template…**을 누릅니다. 템플릿은 이 페이지의
+모델을 바꾸며, 그 모델에 실행이나 편집이 있으면 먼저 묻습니다. Run, 경로, 작업, 엔진 호출은 2D 모델의
+것과 같습니다. Studio는 스스로 아무것도 계산하지 않습니다. 실행 결과는 같은 문서에 대한 `simcase run`의
+결과와 배열마다 비트 단위로 같고, 화면의 모든 수는 그 결과에서 읽습니다.
+
+**모델.** Graphics는 몸체를 보여 줍니다. 영역 상자, 층 스택의 층, 경계의 이름입니다(층 스택이면 `left`,
+`right`, `bottom`, `top`, `z0`, `z1`).
+
+| 노드 | 설정에서 고치는 것 |
+|---|---|
+| Geometry 1 | 층 스택이면 영역, `z0`, 각 층의 두께와 재료. 다른 도형으로 만든 3D 형상은 파일에 쓴 대로 둡니다. |
+| Materials | 문서 안 재료의 상수 가운데 모델의 유형이 읽는 것: 전기 전도도, 열전도도, 영률, 푸아송비, 선팽창 계수. `physmat:` 재료는 엔진이 읽으며 여기서 고치지 않습니다. |
+| Mesh 1 | 요소 크기. 이 페이지가 실행하는 가장 큰 사슬도 보여 줍니다. |
+| Electric conduction | 경계마다: 절연 또는 고정 전위. |
+| Heat transfer | 경계마다: 단열, 고정 온도, 대류(계수와 주위 온도). 결합이 주지 않을 때의 열원 밀도. `thermal.steady3d`에는 열유속 조건이 없으며, 패널이 그렇게 말합니다. `radiation`, `natural_convection`, `enclosure_radiation`은 *As written in the file*로 보이고 그대로 둡니다. |
+| Thermal stress | 무응력 온도와, 경계마다의 지지: 자유, 고정, 롤러. |
+
+**Add physics…**는 3D 모델에 세 유형을 보여 줍니다. 물리를 추가하면 Messages가 그것을 잇는 결합을
+권합니다(**Add coupling…**). 그래서 파일을 손으로 쓰지 않고 사슬을 만듭니다. 검사가 거절한 값은 2D
+모델에서처럼 그 항목에 보입니다.
+
+**실행과 멈춤.** Study sequence는 물리가 풀리는 대로 보여 줍니다. **Stop run**은 풀고 있던 물리가 끝난 뒤
+실행을 끝냅니다. 멈추기 전에 풀린 물리는 남아서 **Results › Stopped run · not complete** 아래에 보입니다.
+이것은 목록의 실행이 아니고 저장되지 않으며, 다음 실행이 그 자리를 차지합니다. 마지막 물리를 푸는 동안
+멈춤을 누르면 완전한 실행이 남습니다. 2D 모델의 멈춤은 전과 같이 아무것도 남기지 않습니다.
+
+**결과.** 물리마다 한 페이지가 있고, **Coupling check**가 있습니다.
+
+- *Colour by*로 장을 고릅니다. 전위, 전류 밀도, Joule 전력 밀도. 온도와 열유속. 변위, von Mises 응력,
+  응력 성분 여섯. 벡터는 저장된 성분들과 "magnitude of the stored components"(저장된 각 행의 노름)로
+  고를 수 있습니다.
+- 그림은 메시의 겉면입니다. 노드마다의 값은 겉면 노드마다 그립니다. 사면체마다의 값은 겉면 삼각형을 그
+  뒤 사면체의 값으로 칠합니다. 색은 저장된 값의 32비트 사본으로 그립니다. **Deformed shape**는 겉면을
+  저장된 변위에 한 배율을 곱한 만큼 옮기며, 그 배율이 옆에 보입니다.
+- 범례는 겉면에서의 범위이고, 그렇게 적혀 있습니다. 그림 아래 표는 몸체 전체의 가장 작은 값과 가장 큰
+  값을, 그 노드나 사면체, 형상의 단위로 쓴 자리와 함께 줍니다. 몸체 안쪽에 있는 극값에는 "inside the
+  body: the picture of the surface does not show it"가 붙고, 이때 범례가 몸체 전체의 범위도 말합니다.
+- 요약 줄은 엔진 요약의 수이며 일곱 자리로 보입니다. *What the engine assumed*에는 엔진의 알림이
+  있습니다(예: 절연으로 둔 경계). 실행의 경고는 그 위에 보이고, 모델이 실행한 그대로인 동안 그 물리의
+  설정에도 보입니다.
+- **Coupling check**는 결합마다 넘긴 것을 보여 줍니다. Joule 열은 전체 전력으로, 전기 요약의
+  `balance.joule_power`와 열 요약의 `generated_heat_rate`에서 읽습니다. 온도는 양쪽의 범위입니다. 수마다
+  모든 자리를 보이고, 읽어 온 물리와 요약 키를 함께 적습니다. 그 옆에는 엔진의 기록이 있습니다. 보낸
+  것과 받은 것의 가장 큰 차이와 보존 잔차입니다.
+
+실행 뒤에 모델을 고치면 실행에 표시가 붙습니다. Results의 줄이 "the model changed since this run; this
+result is unchanged"라고 말하고, Study sequence는 입력이 바뀐 물리마다 "Out of date"라고 적습니다.
+
+**파일.** **File › Save**는 사슬 실행을 모델의 세션 파일에, 아래에 적은 버전으로 저장합니다(새 버전은
+없습니다). 맵이 있는 실행은 겉면과, 장마다 그 위의 값을 base64 float32로, 두 범위를 float64로
+저장합니다. 맵이 없는 실행은 범위, 요약, 결합 기록을 남깁니다. 읽을 때 Studio는 맵마다 겉면 노드나
+삼각형 하나에 값이 하나씩 있는지, 저장된 가장 작은 값과 가장 큰 값이 겉면 범위의 두 끝인지 검사하고,
+아니면 파일을 문장으로 거절합니다("Run 1's heat temperature range does not equal the smallest and largest
+of its stored values."). 공개된 OpenPhysics 0.0.2는 사슬 실행이 든 파일을 읽지 않습니다. "Run 1's stored
+maps are not well formed: node_coordinates must be N × 2 finite numbers."라고 말하고 열려 있던 것을
+그대로 둡니다.
+
+**이 페이지가 실행하지 않는 것.** 풀기 전에, 할 일과 함께 말합니다.
+
+- 사슬 유형 옆에 다른 유형이 있을 때: "Studio runs a 3D multiphysics model whose physics are
+  electric.steady3d, thermal.steady3d and mechanics.thermoelastic3d; this model also has …. Give every physics
+  one of the three types, or remove the others, to run it here."
+- 사면체가 417,792개를 넘을 때: "This model has … tetrahedra. Studio's multiphysics page runs a 3D chain of
+  up to 417,792. Use a larger mesh.element_size, or run it with simcase run." 엔진 자체의 메시 한도를 넘는
+  모델은 엔진의 문장으로 거절합니다.
+- 엔진이 사슬에 대해 거절하는 것은 그 항목에 보입니다. 3D 성분의 물리 옆에 있는 2D 영역의 물리, 과도
+  유형, 다른 3D 유형, 온도를 따르는 전도도, 스윕입니다.
+- 3D 물리 하나만 있는 문서는 여기가 아니라 3D 페이지에서 실행합니다.
+
+**크기와 시간.** 함께 들어 있는 막대를 네 가지 메시 크기로, Studio 자체의 경로를 거쳐, 한 기계에서 쟀습니다.
+코어 4개, BLAS 스레드 1개, 소프트웨어로 그리는 Chromium입니다. 그 기계의 값입니다.
+
+| 노드 | 사면체 | 실행, 세 번 | 응답 | 서버 메모리, 최대 | 첫 그림 | 저장된 실행 |
+|---:|---:|---|---:|---:|---:|---:|
+| 1,405 | 6,144 | 0.45~0.66 s | 0.21 MB | 213 MiB | 0.11 s | 0.21 MB |
+| 9,657 | 49,152 | 2.98~3.44 s | 0.76 MB | 520 MiB | 0.16 s | 0.76 MB |
+| 50,316 | 270,336 | 19.5~25.4 s(다섯 번) | 2.71 MB | 1,006 MiB | 0.30 s | 2.71 MB |
+| 75,474 | 417,792 | 47.6~50.7 s | 3.02 MB | 1,139 MiB | 재지 않음 | 재지 않음 |
+
+사면체 417,792개라는 한도는, 세 번 가운데 가장 느린 실행이 60 s 안에 든 가장 큰 크기입니다. 그 기계에서 잰
+값이며 모델의 성질이 아닙니다. 응답에는 부피가 아니라 겉면이 들어 있어서 겉면에 따라 커집니다. 실행이
+끝나면 서버는 응답만 남기고 엔진의 것은 아무것도 남기지 않으며, 끝난 실행 가운데 마지막 여덟 개의 응답을
+둡니다. 노드 50,316개로 열 번 이어 실행한 뒤에도 서버 메모리는 400 MiB 근처에 머물렀습니다. 탭은 실행의
+맵을 [가열 실행 보관](#가열-실행-보관-값과-맵)에 적은 한도 안에서 둡니다. 맵을 내려놓은 실행은
+범위와 수를 보여 주고, **Recompute**가 맵을 다시 가져옵니다.
+
+`tests/simcase/test_studio_multiphysics_chain3d.py`는 경로를 `simcase.run`과 견주고,
+`test_studio_multiphysics_chain3d_page.py`는 서버의 응답을 이 페이지의 모듈에 넣어 보여 주고 그리는 것을 엔진의
+배열과 견주며, `studio_multiphysics_chain3d.cjs`는 이 페이지의 모듈과 세션 읽기를 검사합니다.
+`tools/studio_browser/multiphysics_chain3d_browser.mjs`는 Chromium에서 1440 × 900과 390 × 844로 이 페이지를
+걸으며, 일부는 키보드로 합니다. 화면의 수와 색을 응답과 견주고, 세션을 저장했다가 다시 엽니다. 이 걷기는
+로컬 검사이며 CI에서 돌지 않습니다. 한계: 형상 양식은 층 스택만 고칩니다. 그림은 겉면만 보이며 몸체를
+자른 단면은 없습니다. 세 유형만, 한 방향으로, 한 메시에서입니다.
 
 ### 다중물리 모델의 세션 파일(버전 8)
 
