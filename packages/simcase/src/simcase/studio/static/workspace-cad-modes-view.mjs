@@ -3,7 +3,7 @@
 // The result of a modes run (cad_document_v17.md section 7): the table of its modes, and the chosen mode's shape drawn
 // on the part in the centre Graphics view, deformed and coloured by its relative displacement from 0 to 1, still or
 // moving. The motion stops when the view is hidden or given to another result, and is not offered when the system asks
-// for reduced motion. The table exports as CSV, a mode as VTU and XDMF, written in the browser from the record.
+// for reduced motion. The table exports as CSV, written in the browser; the MSH, VTU and XDMF are the server's.
 
 import {keptMapViewer,dropMapViewer} from './workspace-cad-map-viewers.mjs';
 import {colourBar,resultHead} from './workspace-cad-result-view.mjs';
@@ -12,7 +12,7 @@ import {cadText} from './workspace-cad-ko.mjs';
 import {recordOrderText} from './workspace-cad-element-order.mjs';
 import {fitMapCanvas} from './workspace-cad-structure-results.mjs';
 import {downloadText,exportName} from './workspace-cad-sweep-results.mjs';
-import {SHAPE_FRACTION,frequencyText,massText,shareText,modeSurface,modePositions,modesCsv,modesResultNotes,modesTable,modeVtu,modeXdmf,
+import {SHAPE_FRACTION,frequencyText,massText,shareText,modeSurface,modePositions,modesCsv,modesResultNotes,modesTable,
  motionPhase,reducedMotion,shapeSizeText} from './workspace-cad-modes.mjs';
 
 // one motion at a time: the run whose shape moves, and how to stop it
@@ -50,18 +50,12 @@ export function mountModesResults(host,record,state,{word,render=()=>{},title=''
  box.append(el('div',{className:'table-scroll',tabIndex:0,role:'region','aria-label':word('Modes table','모드 표')},table));
  {const p=el('p',{className:'cad-modes-shares'});cadText(p,{en:'Effective masses as shares of the mass; the kilograms show on hover and are in the CSV.',ko:'유효 질량은 질량에 대한 몫으로 보이며, kg은 마우스를 올리면 보이고 CSV에 있습니다.'});box.append(p);}
  for(const n of modesResultNotes(record)){const p=el('p',{className:`cad-modes-note${n.warn?' validation-warning':''}`,dataset:{note:n.key}});cadText(p,n);box.append(p);}
- // the exports: the table as CSV, the mode shown as VTU and XDMF
+ // the table as CSV, written here
  const exportNote=el('span',{className:'cad-export-note',role:'status'});
  const csv=el('button',{type:'button',className:'cad-modes-csv'},word('Modes table (CSV)','모드 표 (CSV)'));
  csv.onclick=()=>{downloadText(modesCsv(record),exportName(record,'csv'));cadText(exportNote,{en:'Saved the modes table.',ko:'모드 표를 저장했습니다.'});};
- const save=(ext,write,type)=>{const i=state.mode[key]??0,text=write(record,i);
-  if(!text){cadText(exportNote,{en:'This record keeps no shapes to export.',ko:'이 기록에는 내보낼 모양이 없습니다.'});return;}
-  downloadText(text,exportName(record,`mode-${i+1}.${ext}`),type);
-  cadText(exportNote,{en:`Saved mode ${i+1} as ${ext.toUpperCase()}.`,ko:`모드 ${i+1}을(를) ${ext.toUpperCase()}로 저장했습니다.`});};
- const vtu=el('button',{type:'button',className:'cad-modes-vtu'},word('Mode shown (VTU)','보이는 모드 (VTU)'));vtu.onclick=()=>save('vtu',modeVtu,'application/xml');
- const xdmf=el('button',{type:'button',className:'cad-modes-xdmf'},word('Mode shown (XDMF)','보이는 모드 (XDMF)'));xdmf.onclick=()=>save('xdmf',modeXdmf,'application/xml');
- const hasShapes=Array.isArray(record.field?.mode_shapes);vtu.disabled=xdmf.disabled=!hasShapes;
- box.append(el('p',{className:'cad-modes-exports'},csv,' ',vtu,' ',xdmf,' ',exportNote));
+ // the MSH, VTU and XDMF with every mode are the server's exports, in the run's export menu
+ box.append(el('p',{className:'cad-modes-exports'},csv,' ',exportNote));
  // the shape: drawn in the centre view while this run holds it
  if(Array.isArray(record.surface?.mode_shapes)){
   const reduce=reducedMotion(win);

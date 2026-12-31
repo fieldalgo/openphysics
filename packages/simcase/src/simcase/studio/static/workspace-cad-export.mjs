@@ -26,9 +26,10 @@ export const hasSavedMaps=r=>Array.isArray(r?.field?.temperature_k);
 export function exportChoices(record){
  const maps=record?.maps==='kept',out=[{key:'summary',en:'Summary (CSV)',ko:'요약 (CSV)',where:'browser'}];
  if(hasTimeSeries(record))out.push({key:'time_series',en:'Time series (CSV)',ko:'시간 변화 (CSV)',where:'browser'});
- // version 17 section 7: a modes record's shapes export from its own table, one mode as VTU or XDMF
+ // version 17 section 7: a modes record's VTU and XDMF hold every mode, a vector mode_<n> per node, written by the server
  const modes=record?.result==='cad-modes-v1';
- if(maps&&modes)out.push({key:'msh',en:'Mesh (Gmsh MSH)',ko:'메시 (Gmsh MSH)',where:'server'});
+ if(maps&&modes)out.push({key:'msh',en:'Mesh (Gmsh MSH)',ko:'메시 (Gmsh MSH)',where:'server'},
+  {key:'vtu',en:'Modes (VTU, every mode)',ko:'모드 (VTU, 모든 모드)',where:'server'},{key:'xdmf',en:'Modes (XDMF, every mode)',ko:'모드 (XDMF, 모든 모드)',where:'server'});
  else if(maps)out.push({key:'msh',en:'Mesh (Gmsh MSH)',ko:'메시 (Gmsh MSH)',where:'server'},
   {key:'vtu',en:hasSavedMaps(record)?'Results (VTU per saved time, ZIP)':'Results (VTU)',ko:hasSavedMaps(record)?'결과 (저장 시각마다 VTU, ZIP)':'결과 (VTU)',where:'server'});
  out.push({key:'bundle',en:'Reproduction bundle (ZIP)',ko:'재현 꾸러미 (ZIP)',where:'server'});
@@ -68,7 +69,7 @@ export async function exportRecord(key,record,{fetchImpl=globalThis.fetch}={}){
   const r={code:a.code??null,params:a.params??{},path:a.path??null};
   return {refusal:r,words:cadRefusal(r,record.document)??{en:a.refused??`The export failed (${res.status}).`,ko:a.refused??`내보내기가 실패했습니다(${res.status}).`}};
  }
- const ext={msh:'msh',vtu:hasSavedMaps(record)?'zip':'vtu',bundle:'zip'}[key];
+ const ext={msh:'msh',vtu:hasSavedMaps(record)?'zip':'vtu',xdmf:'xdmf',bundle:'zip'}[key];
  return {name:dispositionName(res.headers.get('content-disposition'))??exportName(record,ext),blob:await res.blob()};
 }
 

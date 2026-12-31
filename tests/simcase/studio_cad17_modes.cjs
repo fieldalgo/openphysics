@@ -3,8 +3,8 @@
 // cad_document_v17.md: Studio's part of the `modes` study. The panel's kind, count, default order and fields (sections
 // 2 and 3); the notes before a run (loads take no part, a symmetry plane, a separated contact, every body held, the
 // properties needed); the record `cad-modes-v1` read from section 4 on a two-tetrahedron fixture written here (the
-// server's record is not on this branch yet); the table, its CSV, the shape surface and its motion, a mode's VTU and
-// XDMF, the summary and the sweep's names.
+// server's record is not on this branch yet); the table, its CSV, the shape surface and its motion, the server's
+// exports, the summary and the sweep's names.
 const test=require('node:test'),assert=require('node:assert/strict');
 const root='../../packages/simcase/src/simcase/studio/static/';
 let M,S,O,E,Y,R,X;
@@ -180,28 +180,15 @@ test('the shape: drawn at a share of the model\'s diagonal, coloured by its rela
  assert.match(M.shapeSizeText(10).ko,/^움직임의 크기는 결과가 아닙니다/);
 });
 
-test('a mode as VTU and XDMF: the field\'s tetrahedra, the shape and its relative size per node, the body per cell',()=>{
- const vtu=M.modeVtu(record(),0);
- assert.match(vtu,/<Piece NumberOfPoints="5" NumberOfCells="2">/);
- assert.match(vtu,/<DataArray type="UInt8" Name="types" format="ascii">10 10<\/DataArray>/);
- assert.match(vtu,/Name="frequency_hz" NumberOfTuples="1" format="ascii">100</);
- assert.match(vtu,/has no size of its own/);
- const xdmf=M.modeXdmf(record(),2);
- assert.match(xdmf,/<Topology TopologyType="Tetrahedron" NumberOfElements="2">/);assert.match(xdmf,/<Information Name="frequency_hz" Value="450"\/>/);
- // order 2: ten-node tetrahedra from the field's quadratic edges, in VTK's edge order
- const q=record();const pairs=[[0,1],[1,2],[0,2],[0,3],[1,3],[2,3],[1,4],[2,4],[3,4]];
- q.field.quadratic_edges=u4(pairs.flat());q.field.mode_shapes=q.field.mode_shapes.map(()=>f8(new Array(3*(5+pairs.length)).fill(0).map((_,i)=>i===2?1:0)));
- const m=M.modeMesh(q,0);
- assert.equal(m.type,'tet10');assert.deepEqual(m.cells[0],[0,1,2,3,5,6,7,8,9,10]);assert.deepEqual(m.cells[1],[1,2,3,4,6,10,9,11,12,13]);
- assert.ok(Math.abs(m.points[3*5]-0.005)<1e-15,'an edge node at its edge\'s middle');
- assert.match(M.modeVtu(q,0),/>24 24</);
-});
-
 test('the summary and the sweep: each frequency by its place, then the mass, in Hz and kg with their words',()=>{
  assert.deepEqual(Y.cadRecordSummary(record()),[['element_order',1],['mode_1_hz',100],['mode_2_hz',100.05],['mode_3_hz',450],['mass_kg',1]]);
  assert.equal(Y.cadSummaryUnit('mode_3_hz'),'Hz');assert.equal(Y.cadSummaryUnit('mass_kg'),'kg');
  assert.equal(R.RESULT_KINDS.modes,'cad-modes-v1');
- assert.deepEqual(X.exportChoices(record()).map(c=>c.key),['summary','msh','bundle'],'a mode\'s VTU and XDMF are the table\'s own');
+ // section 7: the server's MSH, VTU and XDMF with every mode, as for every record; the table's CSV is the view's own
+ assert.deepEqual(X.exportChoices(record()).map(c=>[c.key,c.where]),[['summary','browser'],['msh','server'],['vtu','server'],['xdmf','server'],['bundle','server']]);
+ assert.deepEqual(X.exportRequest('xdmf',record()),['/api/model3d/cad/export/xdmf',{record:record()}]);
+ assert.deepEqual(X.exportRequest('vtu',record()),['/api/model3d/cad/export/vtu',{record:record(),time_index:-1}]);
+ assert.deepEqual(X.exportChoices({...record(),maps:'not kept'}).map(c=>c.key),['summary','bundle']);
 });
 
 test('the words of the summary names',async()=>{
