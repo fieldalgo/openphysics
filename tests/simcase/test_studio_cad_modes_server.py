@@ -122,6 +122,32 @@ def test_the_child_counts_the_largest_uncoupled_part():
     assert answer == both
 
 
+def test_the_child_counts_the_free_components():
+    """A support that holds one component of some nodes: the count's unknowns are the free components, and the path is
+    the engine's on them (a box whose node pattern alone would put it on SuperLU's own order)."""
+    from galerkin.mesh3d import box_mesh
+    from simcase import modes_factor_counts
+    mesh = box_mesh(0.08, 0.07, 0.07, 8, 7, 7)
+    nodes, tets = np.asarray(mesh.nodes), np.asarray(mesh.tets)
+    held = np.flatnonzero(nodes[:, 0] <= 1e-12)
+    partly = [3 * int(n) + 2 for n in np.flatnonzero(nodes[:, 2] <= 1e-12) if n not in set(held)]
+    count = modes_factor_counts(nodes, tets, held, partly)
+    assert count["unknowns"] == 3 * (len(nodes) - len(held)) - len(partly) and count["path"] == "dissection"
+    assert cad_fill.run_referee(len(nodes), tets, held, 2048, nodes=nodes, modes=True, components=partly) == count
+    prescribed = {(int(n), c): 0.0 for n in held for c in range(3)} | {(n // 3, n % 3): 0.0 for n in partly}
+    seen = {}
+    real = cad_fill.run_referee
+
+    def watched(*args, **options):
+        seen.update(options)
+        return real(*args, **options)
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(cad_fill, "run_referee", watched)
+        patch.setattr(cad_fill, "MODES_UNCOUNTED", 0)
+        assert cad_fill.modes_check(nodes, tets, prescribed, 1)["counts"] == count
+    assert sorted(seen["components"]) == sorted(partly)
+
+
 def test_the_memory_refusal_names_what_was_counted(monkeypatch):
     monkeypatch.setattr(cad_limits, "limit_mb", lambda: 8192)
     out = cad_modes.modes_memory_refusal(200_000, dict(fits=False, factor_mb=9000.2, method="count"), 2)

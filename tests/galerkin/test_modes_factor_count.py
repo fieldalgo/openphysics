@@ -29,10 +29,13 @@ def node_graph(nodes, tets, held):
 
 
 def engine_path(mesh, held, monkeypatch):
-    """How solve_block factored: nested dissection, SuperLU's own order, or the dense solve."""
+    """How solve_block factored: in the nested-dissection order (its dense fronts, or nested_dissection where they are
+    refused), SuperLU's own order, or the dense solve."""
     seen = []
     real_nd, real_eigh = _structural_eigen.nested_dissection, _structural_eigen.linalg.eigh
+    real_fronts = _structural_eigen.Fronts
     monkeypatch.setattr(_structural_eigen, "nested_dissection", lambda *a, **k: seen.append("dissection") or real_nd(*a, **k))
+    monkeypatch.setattr(_structural_eigen, "Fronts", lambda *a, **k: seen.append("dissection") or real_fronts(*a, **k))
     monkeypatch.setattr(_structural_eigen.linalg, "eigh", lambda *a, **k: seen.append("dense") or real_eigh(*a, **k))
     prescribed = {(int(n), c): 0.0 for n in held for c in range(3)}
     solve_structural_modes_3d(mesh, youngs_modulus=2e11, poisson_ratio=0.3, mass_density=7850.0,
@@ -40,8 +43,9 @@ def engine_path(mesh, held, monkeypatch):
     return seen[0] if seen else "superlu"
 
 
-@pytest.mark.parametrize("box", [(0.1, 0.1, 0.1, 16, 16, 16), (0.1, 0.1, 0.1, 8, 8, 8), (1.0, 0.01, 0.01, 200, 1, 1),
-                                 (0.01, 0.01, 0.01, 2, 2, 2)], ids=["cube16", "cube8", "slender", "tiny"])
+@pytest.mark.parametrize("box", [(0.1, 0.1, 0.1, 16, 16, 16), (0.1, 0.1, 0.1, 8, 8, 8), (0.08, 0.07, 0.07, 8, 7, 7),
+                                 (1.0, 0.01, 0.01, 200, 1, 1), (0.01, 0.01, 0.01, 2, 2, 2)],
+                         ids=["cube16", "cube8", "near_threshold", "slender", "tiny"])
 def test_the_path_is_the_engines(box, monkeypatch):
     import warnings
     mesh = box_mesh(*box)
@@ -61,3 +65,36 @@ def test_separate_parts_are_counted_one_at_a_time():
     both = modes_factor_count(*node_graph(nodes, tets, np.r_[held_a, held_b + len(a.nodes)]))
     alone = modes_factor_count(*node_graph(np.asarray(b.nodes), np.asarray(b.tets), held_b))
     assert both == dict(alone, blocks=2)
+
+
+@pytest.mark.parametrize("partly", [False, True], ids=["held", "partly_held"])
+def test_the_cross_section_and_the_factor_are_the_engines(partly):
+    """The count's cross-section is that of K on the free components, as solve_block takes it (also where a support
+    holds one component of a node), and its entries are what K's dense-front factor holds at once where every free node
+    has its three components."""
+    from galerkin import _elasticity3d
+    from galerkin._solid_operators3d import SolidOperators
+    from galerkin.core.cholesky import Fronts
+    from galerkin.core.dissection import cross_section
+    mesh = box_mesh(0.08, 0.07, 0.07, 8, 7, 7)
+    nodes = np.asarray(mesh.nodes)
+    held = np.flatnonzero(nodes[:, 0] <= 1e-12)
+    prescribed = {(int(n), c): 0.0 for n in held for c in range(3)}
+    if partly:
+        prescribed.update({(int(n), 2): 0.0 for n in np.flatnonzero(nodes[:, 2] <= 1e-12)})
+    _, free = _elasticity3d.supported_dofs(mesh, prescribed)
+    k = SolidOperators(mesh, 2e11, 0.3, 7850.0).stiffness[free][:, free].tocsc()
+    k.sum_duplicates()
+    k.sort_indices()
+    graph, points = node_graph(nodes, np.asarray(mesh.tets), held)
+    local = np.full(len(nodes), -1)
+    local[np.setdiff1d(np.arange(len(nodes)), held)] = np.arange(graph.shape[0])
+    components = 3 * local[free // 3] + free % 3
+    standing = np.zeros((graph.shape[0], 3), bool)
+    standing.reshape(-1)[components] = True
+    engine = cross_section(k, nodes[free // 3])[1]
+    assert _structural_eigen._unknowns_cross_section(graph, points, standing) == pytest.approx(engine, rel=1e-12)
+    count = modes_factor_count(graph, points, components)
+    assert count["unknowns"] == len(free) and count["path"] == "dissection"
+    if not partly:
+        assert count["entries"] == Fronts(k, nodes[free // 3], free // 3).numbers()[1]

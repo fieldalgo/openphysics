@@ -253,19 +253,23 @@ def _modes_warnings():
             "FrequencyRoundingWarning": CODES["FrequencyRoundingWarning"]}
 
 
-def modes_factor_counts(nodes, tets, held_nodes):
+def modes_factor_counts(nodes, tets, held_nodes, held_components=()):
     """``{"entries", "path", "blocks", "unknowns"}`` of galerkin's ``modes_factor_count`` before
-    ``solve_structural_modes3d`` factors: the count of both triangles of the factor of the largest uncoupled part, in the
-    order the engine factors it, and its path (``"dissection"``, ``"superlu"`` or ``"dense"``). ``nodes`` (N, 3) are the
-    positions of every node, ``tets`` the elements (four or ten nodes) and ``held_nodes`` the nodes held in all three
-    components. Counted on the graph of the nodes, before any matrix is made."""
+    ``solve_structural_modes3d`` factors: the most numbers the factor of the largest uncoupled part holds at once, in the
+    order the engine factors it, and its path (``"dissection"``, ``"superlu"`` or ``"dense"``), taken on the free
+    components as the engine takes it. ``nodes`` (N, 3) are the positions of every node, ``tets`` the elements (four or
+    ten nodes), ``held_nodes`` the nodes held in all three components and ``held_components`` the others' held
+    components, as 3 node + component. Counted on the graph of the nodes, before any matrix is made."""
     import scipy.sparse as sp
     from galerkin.kernels import modes_factor_count
     from .structure3d_p2 import _node_graph
     free, graph = _node_graph(len(nodes), tets, held_nodes)
     graph = (graph + sp.identity(graph.shape[0], format="csr")).tocsc()
     graph.sum_duplicates()
-    return modes_factor_count(graph, np.asarray(nodes, dtype=float)[free])
+    standing = np.ones((len(nodes), 3), dtype=bool)
+    standing.reshape(-1)[np.asarray(held_components, dtype=np.int64)] = False
+    components = np.flatnonzero(standing[free].reshape(-1))
+    return modes_factor_count(graph, np.asarray(nodes, dtype=float)[free], components)
 
 
 def solve_structural_modes3d(mesh, prescribed_displacement, youngs_modulus, poisson_ratio, density, count):

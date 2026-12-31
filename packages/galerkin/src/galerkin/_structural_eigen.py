@@ -18,7 +18,7 @@ from ._missing_modes import MARGIN, Skipped, Uncounted, complete, negative_eigen
 from ._pivot_check import clearly_regular
 from .core.cholesky import Fronts, IndefiniteFactor, NotPositive
 from .core.heap import give_back
-from .core.dissection import cross_section, dissected_factor, nested_dissection
+from .core.dissection import cross_section, dissected_factor, layers_across, nested_dissection
 from .core.eigen import arpack_rng, arpack_search
 from .core.solve import spd_options
 from .mesh3d import Mesh3D
@@ -57,21 +57,28 @@ BLIND = 0.25
 DISSECTION_COUPLINGS = 6000
 
 
-def modes_factor_count(graph, points):
+def modes_factor_count(graph, points, free=None):
     """``{"entries", "path", "blocks", "unknowns"}``: what ``lowest_modes`` will factor for the free nodes of an elastic
     solid, counted on their pattern alone before any matrix is made. graph: the square CSC pattern of the free nodes
-    with the diagonal, both triangles; points: (N, 3) their positions; three unknowns at each node.
+    with the diagonal, both triangles; points: (N, 3) their positions; free: the free unknowns among their 3 N
+    node-major components (None: all three at each node).
 
     As ``lowest_modes`` does, the uncoupled parts are taken one at a time, and the largest count is returned: ``entries``
-    is 18 times the numbers of the blocks of the dense-front factor of that part (``Fronts``, the separator tree that
-    ``nested_dissection`` orders by), a count of both triangles of its factor; ``unknowns`` its unknowns; ``blocks``
-    how many parts there are. ``path`` is how ``solve_block`` factors that part: ``"dissection"`` where its cross-section
-    reaches ``DISSECTION_COUPLINGS``, ``"superlu"`` where SuperLU orders it itself (small and slender parts; ``entries``
-    is then the count in the dissection order, not SuperLU's), ``"dense"`` for at most 96 unknowns."""
+    is the most numbers that the dense-front factor of K holds at once (``Fronts.numbers()[1]`` of the nodes, nine for
+    each, which is that of the unknowns grouped by node, as ``solve_block`` makes it, where every node has its three
+    components; a node held in one or two counts as free); ``unknowns`` its unknowns; ``blocks`` how many parts there
+    are. ``path`` is how ``solve_block`` factors that part: ``"dissection"`` where the cross-section of its unknowns
+    (``cross_section``, of K's pattern on the free components) reaches ``DISSECTION_COUPLINGS``, ``"superlu"`` where
+    SuperLU orders it itself (small and slender parts; ``entries`` is then the count on the fronts, not SuperLU's),
+    ``"dense"`` for at most 96 unknowns."""
     from .core.cholesky import Fronts
     graph = sparse.csc_matrix(graph)
     points = np.asarray(points, dtype=float)
-    if graph.shape[0] == 0:
+    standing = np.ones((graph.shape[0], 3), bool)
+    if free is not None:
+        standing[:] = False
+        standing.reshape(-1)[np.asarray(free, dtype=np.int64)] = True
+    if graph.shape[0] == 0 or not standing.any():
         return dict(entries=0, path="dense", blocks=0, unknowns=0)
     blocks, labels = sparse.csgraph.connected_components(graph, directed=False)
     largest = None
@@ -80,16 +87,37 @@ def modes_factor_count(graph, points):
         part = graph[members][:, members].tocsc()
         part.sum_duplicates()
         part.sort_indices()
-        size = 3 * len(members)
-        entries = 18 * int(Fronts(part, points[members]).numbers()[0])
-        if size <= 96:
-            path = "dense"
-        else:
-            # cross_section of the stiffness: the same layers, and three times the entries per row of the nodes'
-            path = "dissection" if 3 * cross_section(part, points[members])[1] >= DISSECTION_COUPLINGS else "superlu"
+        size = int(standing[members].sum())
+        entries = 9 * int(Fronts(part, points[members]).numbers()[1])
+        path = "dense" if size <= 96 else (
+            "dissection" if _unknowns_cross_section(part, points[members], standing[members]) >= DISSECTION_COUPLINGS
+            else "superlu")
         if largest is None or entries > largest["entries"]:
             largest = dict(entries=entries, path=path, unknowns=size)
     return dict(largest, blocks=int(blocks))
+
+
+def _unknowns_cross_section(graph, points, standing):
+    """``cross_section(K, points of the unknowns)[1]`` from the pattern of the nodes (canonical CSC ``graph``), their
+    ``points`` and their free components ``standing`` (N, 3): K couples every free component of two coupled nodes.
+    ``layers_across`` reads up to 500 columns, so only those are made; the entries per unknown are counted."""
+    per = standing.sum(axis=1)
+    unknown_node = np.repeat(np.arange(len(per)), per)
+    first = np.concatenate([[0], np.cumsum(per)])                       # the first unknown of each node
+    size = int(first[-1])
+    columns = np.unique(np.linspace(0, size - 1, 500).astype(int))
+    rows = []
+    for column in columns:
+        near = graph.indices[graph.indptr[unknown_node[column]]:graph.indptr[unknown_node[column] + 1]]
+        rows.append(np.concatenate([np.arange(first[n], first[n + 1]) for n in near]))
+    counts = np.zeros(size, dtype=np.int64)
+    counts[columns] = [len(r) for r in rows]
+    sampled = sparse.csc_matrix((np.ones(int(counts.sum())), np.concatenate(rows), np.concatenate([[0], np.cumsum(counts)])),
+                                shape=(size, size))
+    layers = layers_across(sampled, points[unknown_node])
+    pattern = sparse.csc_matrix((np.ones(graph.nnz), graph.indices, graph.indptr), shape=graph.shape)
+    entries = int(per @ (pattern @ per))                                # over coupled nodes, their free products
+    return float(layers[0] * layers[1] * entries / size)
 
 
 def solve_block(stiffness, mass, count, points=None, node=None, static_load=None):
