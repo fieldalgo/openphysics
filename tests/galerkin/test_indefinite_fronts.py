@@ -177,3 +177,53 @@ def test_only_the_fronts_refusals_take_the_old_route():
     _structural_eigen._pattern_or_raise(ValueError("the pattern of the matrix must be symmetric: give both triangles"))
     with pytest.raises(ValueError, match="something else"):
         _structural_eigen._pattern_or_raise(ValueError("something else"))
+
+
+def test_the_fronts_factor_is_judged_by_the_old_factors_test(pencil):
+    """K's Cholesky factor by dense fronts is judged by ``clearly_regular`` as the old factor was: its L D L^T pivots are
+    the diagonal of U in SuperLU's factor in the same order without pivoting, and the condition estimates agree."""
+    from scipy.sparse.linalg import splu
+    from galerkin import _pivot_check, _structural_eigen
+    k, _m, fronts, _ = pencil
+    factor = fronts.factor(k)
+    order = fronts.order
+    old = splu(k[order][:, order].tocsc(), permc_spec="NATURAL", diag_pivot_thresh=0.0, options={"SymmetricMode": True})
+    seen = _structural_eigen._Pivots(factor)
+    np.testing.assert_allclose(seen.U.diagonal(), old.U.diagonal(), rtol=1e-8)
+    inverse = np.argsort(order)
+    within = type("InOrder", (), {"solve": lambda self, x, trans="N": old.solve(x[order])[inverse]})()
+    np.testing.assert_allclose(_pivot_check.reciprocal_condition(k, seen), _pivot_check.reciprocal_condition(k, within),
+                               rtol=1e-6)
+    assert _pivot_check.clearly_regular(k, seen)
+
+
+def test_a_fronts_factor_the_old_test_refuses_takes_the_old_routes(monkeypatch):
+    """Where ``clearly_regular`` refuses K's fronts factor, the plain search lets SuperLU order and pivot, and the second
+    search factors and counts in ``_pencil3d``'s order, as both did after refusing the old factor; the modes stay."""
+    from galerkin import _pencil3d, _structural_eigen
+    mesh = box_mesh(0.1, 0.1, 0.1, 10, 10, 10)
+    held = {(int(n), c): 0.0 for n in np.flatnonzero(mesh.nodes[:, 2] == 0) for c in range(3)}
+    solid = SolidOperators(mesh, 2e11, 0.3, 7850.0)
+    _, free = _elasticity3d.supported_dofs(mesh, held)
+    k, m = solid.stiffness[free][:, free].tocsc(), solid.mass[free][:, free].tocsc()
+    points, node = mesh.nodes[free // 3], free // 3
+    plain = _structural_eigen.lowest_modes(k, m, 6, nodes=mesh.nodes, free=free)[0]
+    second = _structural_eigen.resolved_modes((k,), m, 6, points, node)[0]
+    real_regular, real_factorize = _structural_eigen.clearly_regular, _pencil3d.factorize
+    judged, dissected, factorized = [], [], []
+
+    def regular(matrix, lu):
+        judged.append(type(lu).__name__)
+        return False if isinstance(lu, _structural_eigen._Pivots) else real_regular(matrix, lu)
+
+    def factorize(matrix):
+        factorized.append(matrix.shape)
+        return real_factorize(matrix)
+    monkeypatch.setattr(_structural_eigen, "clearly_regular", regular)
+    monkeypatch.setattr(_structural_eigen, "dissected_factor", lambda *a, **o: dissected.append(1))
+    monkeypatch.setattr(_pencil3d, "factorize", factorize)
+    np.testing.assert_allclose(_structural_eigen.lowest_modes(k, m, 6, nodes=mesh.nodes, free=free)[0], plain, rtol=1e-9)
+    assert "_Pivots" in judged and not dissected and not factorized
+    judged.clear()
+    np.testing.assert_allclose(_structural_eigen.resolved_modes((k,), m, 6, points, node)[0], second, rtol=1e-9)
+    assert judged == ["_Pivots"] and factorized
