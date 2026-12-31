@@ -23,6 +23,7 @@ import {ENVELOPE,uncoupledDocument,canonicalJson,physicsLabel,materialUses,coupl
 import {FIELD_BUDGET_BYTES,budgetOrder,budgetChoose,sameValue,valuePair} from './workspace-budget.mjs';
 import {validateRunLabel} from './workspace-notebook.mjs';
 import {MAP_ENCODING,compactMapsRecord,compactResult,decodeMaps,isCompactResult} from './workspace-map-encoding.mjs';
+import {base64ToBytes} from './workspace-field-encoding.mjs';
 
 export const SESSION_FORMAT='openphysics-studio-session';
 export const MULTIPHYSICS_VERSION=8;
@@ -131,11 +132,19 @@ export function valuesOnly(result){
  for(const [name,p] of Object.entries(result.physics||{})){
   if(p.type==='thermal.steady2d'){const {temperature,...kept}=p;physics[name]={...kept,temperature:{unit:temperature?.unit,location:temperature?.location}};}
   else if(p.type==='em.modes2d'&&p.coupled){const c=p.coupled;physics[name]={...p,coupled:{temperature:{unit:c.temperature?.unit,location:c.temperature?.location},refractive_index:{location:c.refractive_index?.location}}};}
+  // a physics of a 3D chain: each map keeps its unit, its place and its two ranges, not its values
+  else if(Array.isArray(p.fields))physics[name]={...p,fields:p.fields.map(({values,...kept})=>kept)};
   else physics[name]=p;
  }
  return {...rest,physics};
 }
-export function meshCounts(result){return {nodes:result.mesh.node_coordinates.length,triangles:result.mesh.triangles.length};}
+// A 3D chain's mesh is its outer surface with the counts of the whole mesh: its nodes, the surface triangles drawn
+// and its tetrahedra.
+export const isSurfaceMesh=mesh=>isObject(mesh)&&mesh.dimension===3;
+export function meshCounts(result){
+ if(isSurfaceMesh(result.mesh)){const c=result.mesh.counts;return {nodes:c.nodes,triangles:c.surface_triangles,tetrahedra:c.tetrahedra};}
+ return {nodes:result.mesh.node_coordinates.length,triangles:result.mesh.triangles.length};
+}
 /** A run as the file stores it. keepMaps false stores its values only (§2), with the node and
  * triangle counts the Coupling check names. */
 // A run with compact maps (version 17) writes its compact record: the strings it was read from or
@@ -318,6 +327,7 @@ export function mapSwapCandidate(runs,letGo,selected){
 // ---- Recompute Run N's maps (section 7) ---------------------------------------------------------
 const nodesText=n=>n.toLocaleString('en-US');
 const countsOf=run=>run.maps==='not kept'?run.counts:meshCounts(run.result);
+const fieldWords=field=>`${String(field?.name).replace(/_/g,' ')}${field?.component===null||field?.component===undefined?'':' '+String(field.component).replace(/^.*_/,'')}`;
 // the values a run stores and a recompute checks, in the order the refusal names them: each item
 // {name, stored, fresh, exact}
 function checkedValues(run,fresh){
@@ -332,6 +342,10 @@ function checkedValues(run,fresh){
     value(`${where} n_eff`,v,(complex?other.re:other.values)?.[i]?.[m]);
     if(complex)value(`${where} Im n_eff`,series.im[i][m],other.im?.[i]?.[m]);}));
   }else if(p.type==='thermal.steady2d'&&p.range){value(`${label} minimum temperature`,p.range.min,q?.range?.min);value(`${label} maximum temperature`,p.range.max,q?.range?.max);}
+  // a 3D chain: the two extremes of every map, over the whole body
+  else if(Array.isArray(p.fields))p.fields.forEach((field,i)=>{const other=q?.fields?.[i],what=`${label} ${fieldWords(field)}`;
+   value(`${what} smallest value`,field.volume?.min?.value,other&&fieldWords(other)===fieldWords(field)?other.volume?.min?.value:undefined);
+   value(`${what} largest value`,field.volume?.max?.value,other&&fieldWords(other)===fieldWords(field)?other.volume?.max?.value:undefined);});
  }
  for(const [name,c] of Object.entries(s.couplings||{})){
   const k=f.couplings?.[name],title=`coupling ${couplingTitle(doc,name)}`;
@@ -367,6 +381,7 @@ export function recomputeMapsMismatch(run,fresh){
   const q=fresh.physics?.[name];
   if(p.type==='thermal.steady2d'&&!Array.isArray(q?.temperature?.values))return `${physicsLabel(name)} temperature map is not in the recomputed result`;
   if(p.type==='em.modes2d'&&p.coupled&&!q?.coupled)return `${physicsLabel(name)} coupled input map is not in the recomputed result`;
+  if(Array.isArray(p.fields)&&!(Array.isArray(q?.fields)&&q.fields.length===p.fields.length&&q.fields.every(f=>typeof f?.values==='string')))return `${physicsLabel(name)} maps are not in the recomputed result`;
  }
  return null;
 }
@@ -379,7 +394,7 @@ export function attachMaps(run,fresh){
  for(const k of Object.keys(fresh)){
   if(k==='mesh')result.mesh=fresh.mesh;
   else if(k==='physics'){result.physics=bare();for(const [name,q] of Object.entries(fresh.physics)){const p=stored.physics[name],out=bare();
-   for(const key of Object.keys(q))out[key]=(p.type==='thermal.steady2d'&&(key==='temperature'||key==='range'))||(p.type==='em.modes2d'&&key==='coupled')?q[key]:p[key];
+   for(const key of Object.keys(q))out[key]=(p.type==='thermal.steady2d'&&(key==='temperature'||key==='range'))||(p.type==='em.modes2d'&&key==='coupled')||(Array.isArray(p.fields)&&key==='fields')?q[key]:p[key];
    for(const key of Object.keys(p))if(!(key in out))out[key]=p[key];
    result.physics[name]=out;}}
   else result[k]=stored[k];
@@ -394,9 +409,44 @@ const fail=text=>{throw new Error(text);};
 const finite=x=>typeof x==='number'&&Number.isFinite(x);
 const runName=(r,i)=>`Run ${Number.isInteger(r?.number)&&r.number>0?r.number:i+1}`;
 function documentSize(doc,what){if(!isObject(doc))fail(`${what} has no model.`);if(byteLength(sessionJson(doc))>MAX_DOCUMENT_BYTES)fail(`${what} is over 1 MiB, the size Studio reads a model file up to.`);}
+// The maps of a 3D chain (the reply of such a run): the outer surface and, for each map, the values on it as
+// float32 with the range on the surface and the two extremes of the whole body.
+function floats(text){const b=typeof text==='string'?base64ToBytes(text):null;return b&&b.length%4===0?new Float32Array(b.buffer,b.byteOffset,b.length/4):null;}
+const whole=n=>Number.isSafeInteger(n)&&n>0;
+function checkField(r,name,field,sizes){
+ const where=`${r}'s stored maps are not well formed`;
+ if(!isObject(field)||typeof field.name!=='string'||!(field.component===null||typeof field.component==='string')||typeof field.unit!=='string'||!['node','element'].includes(field.location))fail(`${where}: a map of ${physicsLabel(name)} does not say what it is.`);
+ const what=`${physicsLabel(name)} ${fieldWords(field)}`,s=field.surface,v=field.volume;
+ if(!isObject(s)||!finite(s.min)||!finite(s.max)||!(s.min<=s.max))fail(`${r}'s ${what} range on the surface is not well formed.`);
+ for(const end of ['min','max']){const e=v?.[end];
+  if(!isObject(e)||!finite(e.value)||!Number.isSafeInteger(e.index)||e.index<0||!Array.isArray(e.position)||e.position.length!==3||!e.position.every(finite)||typeof e.on_surface!=='boolean')fail(`${r}'s ${what} extremes are not well formed.`);}
+ if(!(v.min.value<=s.min&&v.max.value>=s.max)||(v.min.on_surface&&v.min.value!==s.min)||(v.max.on_surface&&v.max.value!==s.max))fail(`${r}'s ${what} range on the surface does not agree with its extremes.`);
+ if(!sizes)return;
+ const values=floats(field.values),want=field.location==='node'?sizes.nodes:sizes.triangles;
+ if(!values||values.length!==want)fail(`${where}: ${what} has ${values?values.length:'no'} values for ${want} surface ${field.location==='node'?'nodes':'triangles'}.`);
+ let lo=Infinity,hi=-Infinity;for(const x of values){if(!Number.isFinite(x))fail(`${where}: ${what} holds a value that is not a finite number.`);if(x<lo)lo=x;if(x>hi)hi=x;}
+ if(lo!==Math.fround(s.min)||hi!==Math.fround(s.max))fail(`${r}'s ${what} range does not equal the smallest and largest of its stored values.`);
+}
+function checkSurface(r,result){
+ const where=`${r}'s stored maps are not well formed`,mesh=result.mesh,c=mesh.counts;
+ if(mesh.unit!=='m')fail(`${where}: the surface must be in m.`);
+ if(!isObject(c)||![c.nodes,c.tetrahedra,c.surface_nodes,c.surface_triangles].every(whole)||c.surface_nodes>c.nodes)fail(`${where}: the counts of the mesh must be whole numbers.`);
+ const P=floats(mesh.positions),N=c.surface_nodes,M=c.surface_triangles,T=mesh.triangles,R=mesh.regions,names=mesh.region_names,B=mesh.boundaries;
+ if(!P||P.length!==3*N||!P.every(Number.isFinite))fail(`${where}: the surface must hold 3 finite numbers for each of its ${N} nodes.`);
+ if(!Array.isArray(T)||T.length!==M||!T.every(t=>Array.isArray(t)&&t.length===3))fail(`${where}: the surface must hold ${M} triangles of 3 nodes.`);
+ T.forEach((t,i)=>{for(const n of t)if(!Number.isInteger(n)||n<0||n>=N)fail(`${where}: triangle ${i} names node ${n}, outside 0–${N-1}.`);});
+ if(!Array.isArray(names)||!names.length||!names.every(n=>typeof n==='string'))fail(`${where}: region_names must be texts.`);
+ if(!Array.isArray(R)||R.length!==M||!R.every(x=>Number.isInteger(x)&&x>=0&&x<names.length))fail(`${where}: regions must hold ${M} integers in 0–${names.length-1}.`);
+ if(!isObject(B)||!Array.isArray(B.names)||!B.names.every(n=>typeof n==='string')||!Array.isArray(B.triangle)||B.triangle.length!==M||!B.triangle.every(x=>Number.isInteger(x)&&x>=-1&&x<B.names.length))fail(`${where}: the boundary of each surface triangle must be one of its names.`);
+ for(const [name,p] of Object.entries(result.physics)){
+  if(!Array.isArray(p.fields)||!p.fields.length)fail(`${where}: ${physicsLabel(name)} has no maps.`);
+  for(const field of p.fields)checkField(r,name,field,{nodes:N,triangles:M});
+ }
+}
 function checkArrays(r,result,run,compact=false){
  const where=`${r}'s stored maps are not well formed`,mesh=result.mesh;
  if(!isObject(mesh))fail(`${where}: the mesh is missing.`);
+ if(isSurfaceMesh(mesh)){checkSurface(r,result);return;}
  const P=mesh.node_coordinates,T=mesh.triangles,R=mesh.regions,names=mesh.region_names;
  if(!Array.isArray(P)||!P.length||!P.every(p=>Array.isArray(p)&&p.length===2&&finite(p[0])&&finite(p[1])))fail(`${where}: node_coordinates must be N × 2 finite numbers.`);
  if(mesh.field_units?.node_coordinates!=='m')fail(`${where}: node_coordinates must be in m.`);
@@ -439,8 +489,9 @@ function checkValues(r,result,run,compact=false){
   if(p.type==='thermal.steady2d'&&!(finite(p.range?.min)&&finite(p.range?.max)&&p.range.min<=p.range.max&&p.range.unit==='K'))fail(`${r}'s heat range is not well formed.`);
   if(p.type==='em.modes2d'&&!indexSeries(p.effective_index))fail(`${r}'s ${physicsLabel(name)} effective index is not well formed.`);
  }
- if(run.maps==='not kept'){const c=run.counts;if(!isObject(c)||!Number.isInteger(c.nodes)||c.nodes<1||!Number.isInteger(c.triangles)||c.triangles<1)fail(`${r} keeps no maps and no node and triangle counts.`);
-  if('mesh' in result)fail(`${r} says its maps are not kept but holds a mesh.`);}
+ if(run.maps==='not kept'){const c=run.counts;if(!isObject(c)||!Number.isInteger(c.nodes)||c.nodes<1||!Number.isInteger(c.triangles)||c.triangles<1||('tetrahedra' in c&&!whole(c.tetrahedra)))fail(`${r} keeps no maps and no node and triangle counts.`);
+  if('mesh' in result)fail(`${r} says its maps are not kept but holds a mesh.`);
+  for(const [name,p] of Object.entries(result.physics))if(Array.isArray(p.fields))for(const field of p.fields){if(isObject(field)&&'values' in field)fail(`${r} says its maps are not kept but holds the values of one.`);checkField(r,name,field,null);}}
  else{if('counts' in run)fail(`${r} keeps its maps and also counts.`);checkArrays(r,result,run,compact);}
 }
 // a quantity "1e-6 K" in K, for the loop tolerance
@@ -508,7 +559,7 @@ export function readMultiphysicsSession(doc,{recovered=false}={}){
   if(typeof raw.digest!=='string'||raw.digest!==recordDigest(raw))fail(`${r} changed after it was saved (its check value does not match).`);
   documents.push({what:r,doc:raw.document,run:raw.job,order:raw.result.solve_order});
   runs.push({job:raw.job,number:raw.number,label,pinned:raw.pinned,completedAt:new Date(raw.completedAt).toISOString(),serverVersion:raw.serverVersion,doc:raw.document,events:raw.events,
-   order:raw.result.solve_order,result,maps:raw.maps,...(raw.maps==='not kept'?{counts:{nodes:raw.counts.nodes,triangles:raw.counts.triangles}}:{}),origin:recovered?'recovered':'imported'});
+   order:raw.result.solve_order,result,maps:raw.maps,...(raw.maps==='not kept'?{counts:{nodes:raw.counts.nodes,triangles:raw.counts.triangles,...('tetrahedra' in raw.counts?{tetrahedra:raw.counts.tetrahedra}:{})}}:{}),origin:recovered?'recovered':'imported'});
  });
  const baselines=bare();
  if(!isObject(doc.baselines))fail('The without-heater results are not well formed.');
