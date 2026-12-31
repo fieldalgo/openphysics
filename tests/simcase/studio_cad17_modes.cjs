@@ -209,3 +209,8 @@ test('a finished natural-frequencies run draws its first mode, as a finished str
  const src=require('node:fs').readFileSync(require('node:path').join(__dirname,root,'workspace-cad-heat.mjs'),'utf8');
  assert.ok(src.includes("else if(isCadModesRecord(st.record)&&Array.isArray(st.record.surface?.mode_shapes)&&st.record.values.modes.length)claimCentre({kind:'modes',key:st.record.run??'run',map:'mode_1'});"));
 });
+
+test('a sweep of natural frequencies opens on the lowest frequency; other sweeps on their first value as before',()=>{
+ const src=require('node:fs').readFileSync(require('node:path').join(__dirname,root,'workspace-cad-sweep-results.mjs'),'utf8');
+ assert.ok(src.includes("state.name[key]=base?.kind==='modes'&&names.includes('mode_1_hz')?'mode_1_hz':names[0]??null;"));
+});
