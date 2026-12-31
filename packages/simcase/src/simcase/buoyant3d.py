@@ -677,7 +677,7 @@ class _FlowView:
                                                                engine.velocity_edges, engine.pressure)
 
 
-#: what W-CONVECTION-CORNER adds here: on the 2026-12-31 review's corner boxes (20 mm air, a held face beside a
+#: what W-CONVECTION-CORNER adds here: on corner boxes measured before this sentence (20 mm air, a held face beside a
 #: convective one, 6 to 3.4 mm) the estimate was about half the excess measured against a fine conduction solve
 CORNER_LOWER_BOUND = (". In 3D this estimate has measured about half of the actual excess: read it as a lower bound, "
                       "solve again at that element size and compare")
