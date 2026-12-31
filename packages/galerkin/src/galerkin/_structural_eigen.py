@@ -16,7 +16,7 @@ from scipy.sparse.linalg import LinearOperator, eigsh, splu
 from . import _elasticity3d, _pencil3d
 from ._missing_modes import MARGIN, Skipped, Uncounted, complete, negative_eigenvalues
 from ._pivot_check import clearly_regular
-from .core.cholesky import Fronts, NotPositive
+from .core.cholesky import Fronts, IndefiniteFactor, NotPositive
 from .core.heap import give_back
 from .core.dissection import cross_section, dissected_factor, nested_dissection
 from .core.eigen import arpack_rng, arpack_search
@@ -97,6 +97,27 @@ def solve_block(stiffness, mass, count, points=None, node=None, static_load=None
         return dissected_factor(splu, matrix, None, order=order, accepted=clearly_regular)
 
     factor = []
+    pencil = []                                         # the fronts of K's and M's pattern, made at the first count
+
+    def counted(cut):
+        """How many eigenvalues lie below ``cut``: the inertia of K - cut M by dense fronts (``IndefiniteFactor``, one
+        factor at a time, given back before the next), else, where that factor fails its checks or there are no fronts,
+        SuperLU's in the dissection order as before; None when neither can tell."""
+        if fronts is not None:
+            if not pencil:
+                pencil.append(_pencil_fronts(matrix, mass, points, node, fronts))
+            shape, places, pattern_fronts = pencil[0]
+            values = np.zeros(shape.nnz)
+            values[places[0]] = matrix.data                 # each place once: both matrices are canonical
+            values[places[1]] -= cut * places[2]
+            try:
+                return IndefiniteFactor(sparse.csc_matrix((values, shape.indices, shape.indptr), shape=shape.shape),
+                                        fronts=pattern_fronts).negative
+            except NotPositive:
+                pass
+            finally:
+                give_back()
+        return negative_eigenvalues(stiffness - cut * mass, order)
 
     def search():
         lu = dissected()                                     # freed before the modes are counted with another factor
@@ -123,10 +144,33 @@ def solve_block(stiffness, mass, count, points=None, node=None, static_load=None
             return factor[0].solve(x)
         try:
             values, vectors = complete(values, vectors, mass=mass, shift=0.0, inverse=inverse, margin=margin,
-                                       count_below=lambda cut: negative_eigenvalues(stiffness - cut * mass, order))
+                                       count_below=counted)
         except Uncounted as exc:
             raise Uncounted(f"{exc}, or check supports and mesh conditioning; {SLENDER}") from None
     return (values * unit, vectors) if static_load is None else (values * unit, vectors, static)
+
+
+def _pencil_fronts(stiffness, mass, points, node, fronts):
+    """``(pattern, (stiffness places, mass places, mass values), fronts)`` of K - cut M: the canonical CSC pattern of K and
+    M together, where each entry of ``stiffness`` (canonical CSC) and of ``mass`` stands in it, and its fronts: those of
+    K where M adds no entry (a mesh's K and M couple the same nodes), else their own."""
+    mass = mass.tocsc()
+    mass.sum_duplicates()
+    mass.sort_indices()
+    size = stiffness.shape[0]
+
+    def keys(m):
+        return np.repeat(np.arange(size, dtype=np.int64), np.diff(m.indptr)) * size + m.indices
+    own, other = keys(stiffness), keys(mass)            # ascending: both matrices are canonical
+    at = np.minimum(np.searchsorted(own, other), len(own) - 1)
+    if np.array_equal(own[at], other):                  # M within K's pattern, as on a mesh: K's fronts
+        return stiffness, (np.arange(len(own)), at, mass.data.copy()), fronts
+    known = np.union1d(own, other)                      # every stored entry, an explicit zero too
+    column, row = np.divmod(known, size)
+    pattern = sparse.csc_matrix((np.ones(len(known)), row, np.searchsorted(column, np.arange(size + 1))),
+                                shape=stiffness.shape)
+    places = (np.searchsorted(known, own), np.searchsorted(known, other), mass.data.copy())
+    return pattern, places, Fronts(pattern, points, node)
 
 
 def lowest_modes(stiffness, mass, count, static_load=None, *, nodes=None, free=None):

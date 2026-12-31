@@ -1,0 +1,79 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""core.cholesky.IndefiniteFactor: L D L^T of a symmetric indefinite matrix by dense fronts, and its inertia."""
+import numpy as np
+import pytest
+import scipy.linalg as la
+import scipy.sparse as sp
+
+from galerkin import _elasticity3d
+from galerkin._solid_operators3d import SolidOperators
+from galerkin.core.cholesky import Fronts, IndefiniteFactor, NotPositive
+from galerkin.mesh3d import box_mesh
+
+
+@pytest.fixture(scope="module")
+def pencil():
+    """A held steel cube's K and M on the free components, the fronts of K, and the dense eigenvalues of K x = l M x."""
+    mesh = box_mesh(0.1, 0.1, 0.1, 6, 6, 6)
+    held = {(int(n), c): 0.0 for n in np.flatnonzero(mesh.nodes[:, 0] <= 1e-12) for c in range(3)}
+    solid = SolidOperators(mesh, 2e11, 0.3, 7850.0)
+    _, free = _elasticity3d.supported_dofs(mesh, held)
+    k, m = (solid.stiffness[free][:, free].tocsc(), solid.mass[free][:, free].tocsc())
+    for a in (k, m):
+        a.sum_duplicates()
+        a.sort_indices()
+    fronts = Fronts(k, mesh.nodes[free // 3], free // 3)
+    return k, m, fronts, la.eigh(k.toarray(), m.toarray(), eigvals_only=True)
+
+
+def shifted(k, m, cut):
+    """K - cut M on K's pattern (M lies within it)."""
+    n = k.shape[0]
+
+    def keys(a):
+        return np.repeat(np.arange(n, dtype=np.int64), np.diff(a.indptr)) * n + a.indices
+    values = k.data.copy()
+    values[np.searchsorted(keys(k), keys(m))] -= cut * m.data
+    return sp.csc_matrix((values, k.indices, k.indptr), shape=k.shape)
+
+
+@pytest.mark.parametrize("between", [(0, 1), (5, 6), (19, 20), (60, 61)])
+def test_the_inertia_is_the_count_of_eigenvalues_below_the_cut(pencil, between):
+    k, m, fronts, values = pencil
+    cut = values[between[0]] + 0.5 * (values[between[1]] - values[between[0]]) if between[0] else 0.5 * values[0]
+    factor = IndefiniteFactor(shifted(k, m, cut), fronts=fronts)
+    assert factor.negative == int(np.count_nonzero(values < cut))
+
+
+def test_it_solves_the_shifted_matrix(pencil):
+    k, m, fronts, values = pencil
+    a = shifted(k, m, 0.5 * (values[10] + values[11]))
+    factor = IndefiniteFactor(a, fronts=fronts)
+    x = np.random.default_rng(0).standard_normal((k.shape[0], 2))
+    assert np.linalg.norm(factor.solve(a @ x) - x) <= 1e-8 * np.linalg.norm(x)
+
+
+def test_a_definite_matrix_has_no_negative_pivot_and_the_cholesky_factor_answers_alike(pencil):
+    k, m, fronts, _ = pencil
+    factor = IndefiniteFactor(k, fronts=fronts)
+    assert factor.negative == 0
+    b = np.random.default_rng(1).standard_normal(k.shape[0])
+    np.testing.assert_allclose(factor.solve(b), fronts.factor(k).solve(b), rtol=1e-9, atol=0)
+
+
+def test_a_cut_on_an_eigenvalue_is_refused_or_counted_within_one(pencil):
+    """On an eigenvalue the matrix is singular: the factor is refused (a pivot at rounding level, or a check solve off)
+    or, where rounding leaves the pivot above that, the count is one of the two counts beside it."""
+    k, m, fronts, values = pencil
+    try:
+        factor = IndefiniteFactor(shifted(k, m, values[7]), fronts=fronts)
+    except NotPositive:
+        return
+    assert factor.negative in (7, 8)
+
+
+def test_the_pattern_must_be_that_of_the_fronts(pencil):
+    k, m, fronts, _ = pencil
+    with pytest.raises(ValueError):
+        IndefiniteFactor(m, fronts=fronts)

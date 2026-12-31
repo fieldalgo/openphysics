@@ -7,6 +7,10 @@
   `core.cholesky` in the nested-dissection order it used before, which holds about half of SuperLU's factor and
   works at the speed of dense products. Where that factor is refused, the search goes on as before. Below the
   dissection threshold nothing changes. Frequencies move within ten times their rounding estimate.
+  The count of the modes a search may have missed, the inertia of K - cut M, is taken on the same fronts with a
+  symmetric indefinite factor (`core.cholesky.IndefiniteFactor`: LAPACK's Bunch-Kaufman pivots within each front),
+  with the checks it had; where that factor is refused, SuperLU counts as before. On parts of 108,000 to 165,000
+  unknowns the solve holds about half the memory it held.
 - `galerkin`: `tests/galerkin/modes_dense_fronts_compare.py` compares the 3D natural-frequency solve
   (`solve_structural_modes_3d`) of two source trees, one solve per process under a resident-memory limit, against
   criteria fixed before any result: answers bit for bit below the dissection threshold, frequencies within ten times
@@ -19,6 +23,9 @@
   강성을 dense front로, 곧 전과 같은 중첩 분할 순서에서 `core.cholesky`의 Cholesky 인수로 분해합니다. 이 인수는
   SuperLU 인수의 절반쯤을 담고 dense 곱의 속도로 계산합니다. 그 인수가 거절되면 탐색은 전처럼 이어집니다. 분할 문턱
   아래에서는 바뀌는 것이 없습니다. 진동수는 반올림 추정의 10배 안에서 움직입니다.
+  탐색이 놓쳤을 수 있는 모드의 개수, 곧 K - cut M의 관성은 같은 front에서 대칭 부정 인수
+  (`core.cholesky.IndefiniteFactor`: front마다 LAPACK의 Bunch-Kaufman 피벗)로 세며, 검사는 전과 같습니다. 그 인수가
+  거절되면 SuperLU가 전처럼 셉니다. 미지수 108,000~165,000개 부품에서 풀이는 전에 쓰던 메모리의 절반쯤을 씁니다.
 - `galerkin`: `tests/galerkin/modes_dense_fronts_compare.py`는 두 소스 트리의 3D 고유 진동수 풀이
   (`solve_structural_modes_3d`)를 견줍니다. 상주 메모리 한도 아래 프로세스마다 풀이 하나를 하며, 결과 전에 정한 기준으로
   봅니다. 분할 문턱 아래에서는 답이 비트 단위로 같고, 그 위에서는 진동수가 반올림 추정의 10배 안, 모양이 1e-8 안이며,
