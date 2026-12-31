@@ -88,6 +88,7 @@ BUILTIN = {
     "em.modes2d": {"em.modes2d"},
     "elastohydrodynamic_contact": {"mechanics.elastohydrodynamic_contact"},
     "phase_field_fracture3d": {"mechanics.phase_field_fracture3d"},
+    "thermal.buoyant3d": {"thermal.buoyant3d"},
     "compressible_flow2d": {"flow.compressible2d"},
     "frame_large_displacement3d": {"mechanics.frame_large_displacement3d"},
     "em.transient_electroquasistatic2d": {"em.transient_electroquasistatic2d"},
@@ -226,6 +227,7 @@ def test_stage_refusals_keep_their_messages():
                                  "buckling types",
         "cohesive3d": "{stage} is an EM 2D stage; use run(document) for mechanics.cohesive3d",
         "em.modes2d": None,
+        "thermal.buoyant3d": "{stage} is not a buoyant flow stage; use run(document)",
     }
     assert [k.name for k in registry.kinds() if k.fresh_output] == [
         "electric_joule", "mechanics", "thermal.transient2d", "thermal.steady2d", "prestressed_harmonic3d", "thermal.steady3d",
@@ -247,7 +249,7 @@ def test_stage_refusals_keep_their_messages():
         "em.transient_electroquasistatic2d", "em.electroquasistatic2d", "em.transient_electroquasistatic3d",
         "em.electroquasistatic3d", "thermal_phase_change3d", "cyclic_wheel3d",
         "cyclic_wheel_static3d", "mechanics_shell_modes", "shell_large_displacement3d", "mhd_duct_heat2d", "thermal.low_mach_buoyant2d",
-        "vibroacoustic_exterior3d", "thermal.transient_conjugate2d"]
+        "vibroacoustic_exterior3d", "thermal.transient_conjugate2d", "thermal.buoyant3d"]
 
 
 @pytest.mark.parametrize("types, kind", [
@@ -350,7 +352,8 @@ def test_unknown_type_error_lists_every_registered_type():
     # 124 until mechanics.vibroacoustic_exterior3d
     # 125 until electric.steady3d
     # 126 until thermal.transient_conjugate2d
-    assert len(listed) == 127
+    # 127 until thermal.buoyant3d
+    assert len(listed) == 128
     with pytest.raises(DocumentError) as error:
         Document.from_dict(data)
     assert [(d.code, d.path) for d in error.value.diagnostics] == [("E-VALUE-FORM", "physics.em1.type")]
