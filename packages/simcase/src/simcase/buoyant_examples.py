@@ -83,3 +83,57 @@ BUOYANT_DOUBLE_GLAZING = {'openphysics': '0.3',
  'mesh': {'element_size': '4 mm'},
  'study': {'type': 'single'},
  'results': {'save_fields': True, 'plots': False}}
+
+#: the 3D examples (``examples/simcase/buoyant_cube3d.json``, ``buoyant_double_glazing3d.json``) of
+#: ``thermal.buoyant3d``. The cube is a 20 mm air cube heated on one side and cooled on the opposite one, 12 K
+#: apart, gravity along -y (Rayleigh number about 1.0e4 on its side). The double glazing has the layers of the 2D example across z
+#: (two 20 mm air gaps on either side of a 4 mm glass pane), 100 mm tall along y, gravity along -y.
+_WALLS3 = {side: ['0 m/s', '0 m/s', '0 m/s'] for side in ('left', 'right', 'bottom', 'top', 'z0', 'z1')}
+
+BUOYANT_CUBE3D = {'openphysics': '0.3',
+ 'name': 'Side-heated air cube, 20 mm (3D natural convection)',
+ 'geometry': {'version': 1,
+              'components': {'cube': {'dimension': '3d',
+                                      'length_unit': 'mm',
+                                      'domain': {'xmin': 0, 'xmax': 20, 'ymin': 0, 'ymax': 20, 'zmin': 0, 'zmax': 20},
+                                      'background': {'material': None},
+                                      'features': [{'name': 'cube',
+                                                    'type': 'layers',
+                                                    'z0': 0,
+                                                    'layers': [{'name': 'air', 'thickness': 20, 'material': 'air'}]}]}}},
+ 'materials': {'air': dict(BUOYANT_CAVITY['materials']['air'])},
+ 'physics': {'convection': {'type': 'thermal.buoyant3d',
+                            'reference_temperature': '293.15 K',
+                            'gravitational_acceleration': ['0 m/s^2', '-9.80665 m/s^2', '0 m/s^2'],
+                            'flow': {'prescribed_velocity': dict(_WALLS3)},
+                            'prescribed_temperature': {'left': '299.15 K', 'right': '287.15 K'}}},
+ 'mesh': {'element_size': '6 mm'},
+ 'study': {'type': 'single'},
+ 'results': {'save_fields': True, 'plots': False}}
+
+BUOYANT_DOUBLE_GLAZING3D = {'openphysics': '0.3',
+ 'name': 'Double glazing: two 20 mm air gaps and a glass pane (3D natural convection)',
+ 'geometry': {'version': 1,
+              'components': {'glazing': {'dimension': '3d',
+                                         'length_unit': 'mm',
+                                         'domain': {'xmin': 0, 'xmax': 20, 'ymin': 0, 'ymax': 40, 'zmin': 0,
+                                                    'zmax': 44},
+                                         'background': {'material': None},
+                                         'features': [{'name': 'unit',
+                                                       'type': 'layers',
+                                                       'z0': 0,
+                                                       'layers': [{'name': 'inner_gap', 'thickness': 20,
+                                                                   'material': 'air'},
+                                                                  {'name': 'pane', 'thickness': 4,
+                                                                   'material': 'physmat:fused_silica'},
+                                                                  {'name': 'outer_gap', 'thickness': 20,
+                                                                   'material': 'air'}]}]}}},
+ 'materials': {'air': dict(BUOYANT_DOUBLE_GLAZING['materials']['air'])},
+ 'physics': {'convection': {'type': 'thermal.buoyant3d',
+                            'reference_temperature': '283.15 K',
+                            'gravitational_acceleration': ['0 m/s^2', '-9.80665 m/s^2', '0 m/s^2'],
+                            'flow': {'prescribed_velocity': dict(_WALLS3)},
+                            'prescribed_temperature': {'z0': '293.15 K', 'z1': '273.15 K'}}},
+ 'mesh': {'element_size': '10 mm'},
+ 'study': {'type': 'single'},
+ 'results': {'save_fields': True, 'plots': False}}
