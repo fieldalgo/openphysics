@@ -1,0 +1,686 @@
+{
+ "about": "CAD document version 17 sections 1 and 2 (docs/packages/simcase/cad_document_v17.md): a study of the kind `modes`, its `count` (1 to 40) and its optional `element_order`, `bodies` and `mesh`, in that order. Each case's document is `base` with the case's `studies`, and its `version` where given. `expect` null: both readers, Studio's (workspace-cad-schema.mjs) and the CAD worker's (--upgrade), read it as written; else the refusal's code and path of section 2, the same from both. The expected answers were written from the contract before either reader was run.",
+ "base": {
+  "format": "openphysics-cad",
+  "version": 17,
+  "name": "Second-order plate",
+  "unit": "mm",
+  "next_id": 20,
+  "files": [],
+  "workplanes": [],
+  "commands": [
+   {
+    "op": "sketch",
+    "id": "sketch1",
+    "plane": "XY",
+    "points": [
+     {
+      "id": "a",
+      "xy": [
+       0.4,
+       -0.2
+      ]
+     },
+     {
+      "id": "b",
+      "xy": [
+       20.7,
+       0.9
+      ]
+     },
+     {
+      "id": "c",
+      "xy": [
+       19.4,
+       10.3
+      ]
+     },
+     {
+      "id": "d",
+      "xy": [
+       -0.5,
+       9.2
+      ]
+     }
+    ],
+    "lines": [
+     {
+      "id": "bottom",
+      "start": "a",
+      "end": "b"
+     },
+     {
+      "id": "right",
+      "start": "b",
+      "end": "c"
+     },
+     {
+      "id": "top",
+      "start": "c",
+      "end": "d"
+     },
+     {
+      "id": "left",
+      "start": "d",
+      "end": "a"
+     }
+    ],
+    "arcs": [],
+    "circles": [],
+    "constraints": [
+     {
+      "id": "origin",
+      "kind": "origin",
+      "point": "a"
+     },
+     {
+      "id": "align-bottom",
+      "kind": "horizontal",
+      "line": "bottom"
+     },
+     {
+      "id": "align-right",
+      "kind": "vertical",
+      "line": "right"
+     },
+     {
+      "id": "align-top",
+      "kind": "horizontal",
+      "line": "top"
+     },
+     {
+      "id": "align-left",
+      "kind": "vertical",
+      "line": "left"
+     },
+     {
+      "id": "width",
+      "kind": "length",
+      "line": "bottom",
+      "value": 20
+     },
+     {
+      "id": "height",
+      "kind": "length",
+      "line": "right",
+      "value": 10
+     }
+    ]
+   },
+   {
+    "op": "extrude",
+    "id": "extrude2",
+    "sketch": "sketch1",
+    "body": "body3",
+    "operation": "new",
+    "depth": 5,
+    "flip": false
+   }
+  ],
+  "materials": [
+   {
+    "id": "mat10",
+    "name": "Steel",
+    "thermal_conductivity": 45.0,
+    "density": 7850.0,
+    "specific_heat": 470.0,
+    "young_modulus": 200000000000.0,
+    "poisson_ratio": 0.3,
+    "thermal_expansion": 1.2e-05
+   }
+  ],
+  "bodies": [
+   {
+    "body": "body3",
+    "material": "mat10"
+   }
+  ],
+  "interfaces": [],
+  "conditions": [
+   {
+    "id": "bc11",
+    "kind": "fixed",
+    "faces": [
+     "body3/extrude2/sketch1/start"
+    ],
+    "unresolved": []
+   },
+   {
+    "id": "bc12",
+    "kind": "pressure",
+    "pa": 1000000.0,
+    "faces": [
+     "body3/extrude2/sketch1/end"
+    ],
+    "unresolved": []
+   },
+   {
+    "id": "bc13",
+    "kind": "fixed_temperature",
+    "kelvin": 350.0,
+    "faces": [
+     "body3/extrude2/sketch1/start"
+    ],
+    "unresolved": []
+   },
+   {
+    "id": "bc14",
+    "kind": "fixed_temperature",
+    "kelvin": 300.0,
+    "faces": [
+     "body3/extrude2/sketch1/end"
+    ],
+    "unresolved": []
+   }
+  ],
+  "studies": []
+ },
+ "reader": [
+  {
+   "name": "six modes",
+   "studies": [
+    {
+     "id": "study7",
+     "name": "Frequencies",
+     "kind": "modes",
+     "count": 6
+    }
+   ],
+   "expect": null
+  },
+  {
+   "name": "one mode",
+   "studies": [
+    {
+     "id": "study7",
+     "name": "Frequencies",
+     "kind": "modes",
+     "count": 1
+    }
+   ],
+   "expect": null
+  },
+  {
+   "name": "forty modes",
+   "studies": [
+    {
+     "id": "study7",
+     "name": "Frequencies",
+     "kind": "modes",
+     "count": 40
+    }
+   ],
+   "expect": null
+  },
+  {
+   "name": "every key in order",
+   "studies": [
+    {
+     "id": "study7",
+     "name": "Frequencies",
+     "kind": "modes",
+     "count": 6,
+     "element_order": 2,
+     "bodies": [
+      "body3"
+     ],
+     "mesh": {
+      "h_mm": 2.0
+     }
+    }
+   ],
+   "expect": null
+  },
+  {
+   "name": "element_order 1 written",
+   "studies": [
+    {
+     "id": "study7",
+     "name": "Frequencies",
+     "kind": "modes",
+     "count": 6,
+     "element_order": 1
+    }
+   ],
+   "expect": null
+  },
+  {
+   "name": "bodies alone",
+   "studies": [
+    {
+     "id": "study7",
+     "name": "Frequencies",
+     "kind": "modes",
+     "count": 3,
+     "bodies": [
+      "body3"
+     ]
+    }
+   ],
+   "expect": null
+  },
+  {
+   "name": "mesh alone",
+   "studies": [
+    {
+     "id": "study7",
+     "name": "Frequencies",
+     "kind": "modes",
+     "count": 3,
+     "mesh": {
+      "h_mm": 2.0,
+      "curve_tolerance_mm": 0.1
+     }
+    }
+   ],
+   "expect": null
+  },
+  {
+   "name": "a sweep of a modes study",
+   "studies": [
+    {
+     "id": "study7",
+     "name": "Frequencies",
+     "kind": "modes",
+     "count": 6
+    },
+    {
+     "id": "study8",
+     "name": "Stiffness",
+     "kind": "sweep",
+     "study": "study7",
+     "parameter": {
+      "kind": "material",
+      "material": "mat10",
+      "key": "young_modulus"
+     },
+     "values": [
+      150000000000.0,
+      200000000000.0
+     ]
+    }
+   ],
+   "expect": null
+  },
+  {
+   "name": "beside a structural study",
+   "studies": [
+    {
+     "id": "study6",
+     "name": "Load",
+     "kind": "structural"
+    },
+    {
+     "id": "study7",
+     "name": "Frequencies",
+     "kind": "modes",
+     "count": 6
+    }
+   ],
+   "expect": null
+  },
+  {
+   "name": "count absent",
+   "studies": [
+    {
+     "id": "study7",
+     "name": "Frequencies",
+     "kind": "modes"
+    }
+   ],
+   "expect": {
+    "code": "CAD_SCHEMA",
+    "path": "/studies/0/count"
+   }
+  },
+  {
+   "name": "count a string",
+   "studies": [
+    {
+     "id": "study7",
+     "name": "Frequencies",
+     "kind": "modes",
+     "count": "6"
+    }
+   ],
+   "expect": {
+    "code": "CAD_SCHEMA",
+    "path": "/studies/0/count"
+   }
+  },
+  {
+   "name": "count 2.5",
+   "studies": [
+    {
+     "id": "study7",
+     "name": "Frequencies",
+     "kind": "modes",
+     "count": 2.5
+    }
+   ],
+   "expect": {
+    "code": "CAD_SCHEMA",
+    "path": "/studies/0/count"
+   }
+  },
+  {
+   "name": "count true",
+   "studies": [
+    {
+     "id": "study7",
+     "name": "Frequencies",
+     "kind": "modes",
+     "count": true
+    }
+   ],
+   "expect": {
+    "code": "CAD_SCHEMA",
+    "path": "/studies/0/count"
+   }
+  },
+  {
+   "name": "count null",
+   "studies": [
+    {
+     "id": "study7",
+     "name": "Frequencies",
+     "kind": "modes",
+     "count": null
+    }
+   ],
+   "expect": {
+    "code": "CAD_SCHEMA",
+    "path": "/studies/0/count"
+   }
+  },
+  {
+   "name": "count 0",
+   "studies": [
+    {
+     "id": "study7",
+     "name": "Frequencies",
+     "kind": "modes",
+     "count": 0
+    }
+   ],
+   "expect": {
+    "code": "CAD_RANGE",
+    "path": "/studies/0/count"
+   }
+  },
+  {
+   "name": "count 41",
+   "studies": [
+    {
+     "id": "study7",
+     "name": "Frequencies",
+     "kind": "modes",
+     "count": 41
+    }
+   ],
+   "expect": {
+    "code": "CAD_RANGE",
+    "path": "/studies/0/count"
+   }
+  },
+  {
+   "name": "count -1",
+   "studies": [
+    {
+     "id": "study7",
+     "name": "Frequencies",
+     "kind": "modes",
+     "count": -1
+    }
+   ],
+   "expect": {
+    "code": "CAD_RANGE",
+    "path": "/studies/0/count"
+   }
+  },
+  {
+   "name": "count after element_order",
+   "studies": [
+    {
+     "id": "study7",
+     "name": "Frequencies",
+     "kind": "modes",
+     "element_order": 2,
+     "count": 6
+    }
+   ],
+   "expect": {
+    "code": "CAD_SCHEMA",
+    "path": "/studies/0/count"
+   }
+  },
+  {
+   "name": "count after mesh",
+   "studies": [
+    {
+     "id": "study7",
+     "name": "Frequencies",
+     "kind": "modes",
+     "mesh": {
+      "h_mm": 2.0
+     },
+     "count": 6
+    }
+   ],
+   "expect": {
+    "code": "CAD_SCHEMA",
+    "path": "/studies/0/count"
+   }
+  },
+  {
+   "name": "out of order and out of range: the order first",
+   "studies": [
+    {
+     "id": "study7",
+     "name": "Frequencies",
+     "kind": "modes",
+     "bodies": [
+      "body3"
+     ],
+     "count": 41
+    }
+   ],
+   "expect": {
+    "code": "CAD_SCHEMA",
+    "path": "/studies/0/count"
+   }
+  },
+  {
+   "name": "on a version 16 document",
+   "studies": [
+    {
+     "id": "study7",
+     "name": "Frequencies",
+     "kind": "modes",
+     "count": 6
+    }
+   ],
+   "version": 16,
+   "expect": {
+    "code": "CAD_SCHEMA",
+    "path": "/studies/0/kind"
+   }
+  },
+  {
+   "name": "element_shape is no key of the kind",
+   "studies": [
+    {
+     "id": "study7",
+     "name": "Frequencies",
+     "kind": "modes",
+     "count": 6,
+     "element_order": 2,
+     "element_shape": "curved"
+    }
+   ],
+   "expect": {
+    "code": "CAD_SCHEMA",
+    "path": "/studies/0/element_shape"
+   }
+  },
+  {
+   "name": "acceleration_m_s2 is no key of the kind",
+   "studies": [
+    {
+     "id": "study7",
+     "name": "Frequencies",
+     "kind": "modes",
+     "count": 6,
+     "acceleration_m_s2": [
+      0,
+      0,
+      -9.80665
+     ]
+    }
+   ],
+   "expect": {
+    "code": "CAD_SCHEMA",
+    "path": "/studies/0/acceleration_m_s2"
+   }
+  },
+  {
+   "name": "heat is no key of the kind",
+   "studies": [
+    {
+     "id": "study7",
+     "name": "Frequencies",
+     "kind": "modes",
+     "count": 6,
+     "heat": "study5"
+    }
+   ],
+   "expect": {
+    "code": "CAD_SCHEMA",
+    "path": "/studies/0/heat"
+   }
+  },
+  {
+   "name": "coupling is no key of the kind",
+   "studies": [
+    {
+     "id": "study7",
+     "name": "Frequencies",
+     "kind": "modes",
+     "count": 6,
+     "coupling": {
+      "iterations": 5
+     }
+    }
+   ],
+   "expect": {
+    "code": "CAD_SCHEMA",
+    "path": "/studies/0/coupling"
+   }
+  },
+  {
+   "name": "reference_kelvin is no key of the kind",
+   "studies": [
+    {
+     "id": "study7",
+     "name": "Frequencies",
+     "kind": "modes",
+     "count": 6,
+     "reference_kelvin": 293.15
+    }
+   ],
+   "expect": {
+    "code": "CAD_SCHEMA",
+    "path": "/studies/0/reference_kelvin"
+   }
+  },
+  {
+   "name": "element_order 3",
+   "studies": [
+    {
+     "id": "study7",
+     "name": "Frequencies",
+     "kind": "modes",
+     "count": 6,
+     "element_order": 3
+    }
+   ],
+   "expect": {
+    "code": "CAD_RANGE",
+    "path": "/studies/0/element_order"
+   }
+  },
+  {
+   "name": "element_order after mesh",
+   "studies": [
+    {
+     "id": "study7",
+     "name": "Frequencies",
+     "kind": "modes",
+     "count": 6,
+     "mesh": {
+      "h_mm": 2.0
+     },
+     "element_order": 2
+    }
+   ],
+   "expect": {
+    "code": "CAD_SCHEMA",
+    "path": "/studies/0/element_order"
+   }
+  },
+  {
+   "name": "bodies naming no body",
+   "studies": [
+    {
+     "id": "study7",
+     "name": "Frequencies",
+     "kind": "modes",
+     "count": 6,
+     "bodies": [
+      "body9"
+     ]
+    }
+   ],
+   "expect": {
+    "code": "CAD_SCHEMA",
+    "path": "/studies/0/bodies/0"
+   }
+  },
+  {
+   "name": "bodies empty",
+   "studies": [
+    {
+     "id": "study7",
+     "name": "Frequencies",
+     "kind": "modes",
+     "count": 6,
+     "bodies": []
+    }
+   ],
+   "expect": {
+    "code": "CAD_SCHEMA",
+    "path": "/studies/0/bodies"
+   }
+  },
+  {
+   "name": "on the second study",
+   "studies": [
+    {
+     "id": "study6",
+     "name": "Load",
+     "kind": "structural"
+    },
+    {
+     "id": "study7",
+     "name": "Frequencies",
+     "kind": "modes",
+     "count": 0
+    }
+   ],
+   "expect": {
+    "code": "CAD_RANGE",
+    "path": "/studies/1/count"
+   }
+  }
+ ]
+}
