@@ -52,6 +52,7 @@ MAX_ITERATIVE_UNKNOWNS = 1_000_000  # interim limit (registration section 1); se
 REST_HEAT = 1e-2                   # at rest above onset: the wall heat within this of the conduction heat
 THERMAL_LAYER_RAYLEIGH = 1e3       # the thermal-layer check applies above this Rayleigh estimate
 THERMAL_LAYER_FACTOR = None        # c in h_n > c L Ra^(-1/4); None: not calibrated yet (G13), no warning
+INFLOW_FLOOR = 1e-9                # an inflow below this share of the largest boundary throughput is round-off
 INTERFACE = _system.INTERFACE
 SOLVERS = ("direct", "gmres")
 
@@ -393,6 +394,7 @@ def _heat(system, velocity, temperature, A_T, CS, rhs, F_supg):
     fpts, fwts = common.FACE_POINTS, common.FACE_WEIGHTS
     corners = linear.nodes[linear.tets[fluid]]
     face_flow = np.zeros((linear.num_tets, 4))
+    volume_flow = np.zeros((linear.num_tets, 4))       # outward u.n per face, m^3/s
     for lf in range(4):
         embed = np.zeros((len(fpts), 4))
         embed[:, OUTWARD_FACES[lf]] = fpts
@@ -402,13 +404,17 @@ def _heat(system, velocity, temperature, A_T, CS, rhs, F_supg):
         u_f = np.einsum("qn,tnd->tqd", values, u_local)
         T_f = np.einsum("qn,tn->tq", values, T_local)
         face_flow[fluid, lf] = rc * np.einsum("q,tqd,td,tq->t", fwts, u_f, normal2, T_f)
+        volume_flow[fluid, lf] = np.einsum("q,tqd,td->t", fwts, u_f, normal2)
     ext = system.exterior_local
     exterior_total = float(face_flow[ext].sum())
     jump = float(face_flow[~ext].sum())
     by_tag = {}
+    system.tag_flows = {}                              # tag: (volume inflow, volume outflow)
     for tag, faces in linear.tagged_faces.items():
         rows = [system.key_of.get(tuple(sorted(f))) for f in np.asarray(faces, dtype=int).reshape(-1, 3).tolist()]
         by_tag[tag] = float(sum(face_flow[t, lf] for t, lf in rows if t is not None)) if rows else 0.0
+        q = np.array([volume_flow[t, lf] for t, lf in rows if t is not None])
+        system.tag_flows[tag] = (float(-q[q < 0].sum()), float(q[q > 0].sum())) if len(q) else (0.0, 0.0)
     _, d_c = adapter.tet10_basis(np.full((1, 4), 0.25))
     gradient = np.einsum("nk,tkd,tn->td", d_c[0], system.gradients, temperature[cells])
     heat_flux = -system.k[:, None] * gradient
@@ -491,6 +497,29 @@ def _conduction_heat(system, temperature):
                      for a in (system.F, reaction, system.G, convective))
 
 
+def _inflow_without_temperature(system):
+    """One warning per fluid boundary tag without a prescribed temperature through which fluid enters (at the
+    converged state): the entering temperature there is what the natural condition (zero conductive flux) gives,
+    not a chosen value. Natural inflow at an open end is ordinary, so it is warned, not refused."""
+    flows = {t: v for t, v in getattr(system, "tag_flows", {}).items() if t != INTERFACE}
+    if not flows:
+        return []
+    floor = INFLOW_FLOOR * max(a + b for a, b in flows.values())
+    entering = sum(a for a, _b in flows.values())
+    out = []
+    for tag in sorted(flows):
+        inflow, outflow = flows[tag]
+        if tag in system.temperature_tags or not inflow > floor:
+            continue
+        out.append(f"inflow without temperature: fluid enters through {tag!r} ({inflow:.3g} m^3/s, "
+                   f"{inflow / (inflow + outflow):.3g} of the flow through {tag!r} and "
+                   f"{inflow / entering:.3g} of all the fluid entering) and {tag!r} has no prescribed_temperature: "
+                   "the temperature of the entering fluid there is what the natural condition (zero conductive "
+                   "flux) gives, not a value you chose; prescribe the temperature of the entering fluid on "
+                   f"{tag!r} if it is known")
+    return out
+
+
 def _open_faces(system):
     """The fluid boundary faces with neither a prescribed velocity nor a traction, and their tags."""
     fluid = system.fluid
@@ -533,6 +562,7 @@ def _thermal_layer(system, region_tets, name, ra, extent):
 
 def _warnings(system, temperature, velocity, heat):
     out = []
+    out.extend(_inflow_without_temperature(system))
     count, tags = _open_faces(system)
     if count:
         out.append(f"open boundary: {count} face(s) of the fluid boundary (tags {tags}) have neither a "
