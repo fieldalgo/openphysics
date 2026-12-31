@@ -1,46 +1,54 @@
 {
  "durations": {
   "seconds": {
-   "tests/galerkin/test_richards_step_check.py": 4.3,
-   "tests/galerkin/test_richards_step_check_heldout.py": 124.4,
+   "tests/galerkin/test_richards_step_check.py": 14.0,
+   "tests/galerkin/test_richards_step_check_heldout.py": 43.2,
    "tests/simcase/test_richards2d_step_check.py": 2.0
   }
  },
  "slow_tests": {
   "tests": {
-   "tests/galerkin/test_richards_step_check_heldout.py::test_a_case_gives_its_stored_record[held-out-0-two-soil]": 12.4,
-   "tests/galerkin/test_richards_step_check_heldout.py::test_a_case_gives_its_stored_record[held-out-16-two-soil]": 5.1,
-   "tests/galerkin/test_richards_step_check_heldout.py::test_a_case_gives_its_stored_record[held-out-23-two-soil]": 5.8,
-   "tests/galerkin/test_richards_step_check_heldout.py::test_a_case_gives_its_stored_record[held-out-24-two-soil]": 21.8,
-   "tests/galerkin/test_richards_step_check_heldout.py::test_a_case_gives_its_stored_record[held-out-28-two-soil]": 10.6,
-   "tests/galerkin/test_richards_step_check_heldout.py::test_a_case_gives_its_stored_record[held-out-30-two-soil]": 4.1,
-   "tests/galerkin/test_richards_step_check_heldout.py::test_a_case_gives_its_stored_record[held-out-5-two-soil]": 2.1,
-   "tests/galerkin/test_richards_step_check_heldout.py::test_a_case_gives_its_stored_record[held-out-61-column]": 1.4,
-   "tests/galerkin/test_richards_step_check_heldout.py::test_a_case_gives_its_stored_record[held-out-73-ponding]": 5.8,
-   "tests/galerkin/test_richards_step_check_heldout.py::test_a_case_gives_its_stored_record[held-out-81-ponding]": 17.0,
-   "tests/galerkin/test_richards_step_check_heldout.py::test_a_case_gives_its_stored_record[held-out-85-seepage]": 6.6,
-   "tests/galerkin/test_richards_step_check_heldout.py::test_a_case_gives_its_stored_record[held-out-86-seepage]": 29.3,
-   "tests/galerkin/test_richards_step_check_heldout.py::test_a_case_gives_its_stored_record[off-generator-1-evaporation]": 0.9,
-   "tests/galerkin/test_richards_step_check_heldout.py::test_a_case_gives_its_stored_record[off-generator-5-rain table]": 0.9
+   "tests/galerkin/test_richards_step_check_heldout.py::test_a_case_gives_its_stored_record[held-out-0-two-soil]": 0.7,
+   "tests/galerkin/test_richards_step_check_heldout.py::test_a_case_gives_its_stored_record[held-out-16-two-soil]": 0.2,
+   "tests/galerkin/test_richards_step_check_heldout.py::test_a_case_gives_its_stored_record[held-out-23-two-soil]": 0.4,
+   "tests/galerkin/test_richards_step_check_heldout.py::test_a_case_gives_its_stored_record[held-out-24-two-soil]": 20.5,
+   "tests/galerkin/test_richards_step_check_heldout.py::test_a_case_gives_its_stored_record[held-out-28-two-soil]": 0.5,
+   "tests/galerkin/test_richards_step_check_heldout.py::test_a_case_gives_its_stored_record[held-out-30-two-soil]": 0.2,
+   "tests/galerkin/test_richards_step_check_heldout.py::test_a_case_gives_its_stored_record[held-out-5-two-soil]": 0.3,
+   "tests/galerkin/test_richards_step_check_heldout.py::test_a_case_gives_its_stored_record[held-out-61-column]": 0.2,
+   "tests/galerkin/test_richards_step_check_heldout.py::test_a_case_gives_its_stored_record[held-out-73-ponding]": 0.2,
+   "tests/galerkin/test_richards_step_check_heldout.py::test_a_case_gives_its_stored_record[held-out-81-ponding]": 2.2,
+   "tests/galerkin/test_richards_step_check_heldout.py::test_a_case_gives_its_stored_record[held-out-85-seepage]": 0.3,
+   "tests/galerkin/test_richards_step_check_heldout.py::test_a_case_gives_its_stored_record[held-out-86-seepage]": 2.7,
+   "tests/galerkin/test_richards_step_check_heldout.py::test_a_case_gives_its_stored_record[off-generator-1-evaporation]": 0.1,
+   "tests/galerkin/test_richards_step_check_heldout.py::test_a_case_gives_its_stored_record[off-generator-5-rain table]": 0.1,
+   "tests/galerkin/test_richards_step_check_heldout.py::test_an_sn1_run_gives_its_record[101]": 2.7,
+   "tests/galerkin/test_richards_step_check_heldout.py::test_an_sn1_run_gives_its_record[113]": 3.6,
+   "tests/galerkin/test_richards_step_check_heldout.py::test_an_sn1_run_gives_its_record[76]": 3.8,
+   "tests/galerkin/test_richards_step_check_heldout.py::test_an_sn1_run_gives_its_record[8]": 3.5
   },
   "other_tests_seconds": {
    "tests/galerkin/test_richards_step_check_heldout.py": 0.6
   },
   "listed_below_the_limit": {
-   "tests/galerkin/test_richards_step_check_heldout.py::test_a_case_gives_its_stored_record[held-out-0-two-soil]": "one of the 14 representative cases of the registered held-out run of the step check that CI reruns against its stored record; together about 2 minutes, so they are slow",
-   "tests/galerkin/test_richards_step_check_heldout.py::test_a_case_gives_its_stored_record[held-out-16-two-soil]": "one of the 14 representative cases of the registered held-out run of the step check that CI reruns against its stored record; together about 2 minutes, so they are slow",
-   "tests/galerkin/test_richards_step_check_heldout.py::test_a_case_gives_its_stored_record[held-out-23-two-soil]": "one of the 14 representative cases of the registered held-out run of the step check that CI reruns against its stored record; together about 2 minutes, so they are slow",
-   "tests/galerkin/test_richards_step_check_heldout.py::test_a_case_gives_its_stored_record[held-out-24-two-soil]": "one of the 14 representative cases of the registered held-out run of the step check that CI reruns against its stored record; together about 2 minutes, so they are slow",
-   "tests/galerkin/test_richards_step_check_heldout.py::test_a_case_gives_its_stored_record[held-out-28-two-soil]": "one of the 14 representative cases of the registered held-out run of the step check that CI reruns against its stored record; together about 2 minutes, so they are slow",
-   "tests/galerkin/test_richards_step_check_heldout.py::test_a_case_gives_its_stored_record[held-out-30-two-soil]": "one of the 14 representative cases of the registered held-out run of the step check that CI reruns against its stored record; together about 2 minutes, so they are slow",
-   "tests/galerkin/test_richards_step_check_heldout.py::test_a_case_gives_its_stored_record[held-out-5-two-soil]": "one of the 14 representative cases of the registered held-out run of the step check that CI reruns against its stored record; together about 2 minutes, so they are slow",
-   "tests/galerkin/test_richards_step_check_heldout.py::test_a_case_gives_its_stored_record[held-out-61-column]": "one of the 14 representative cases of the registered held-out run of the step check that CI reruns against its stored record; together about 2 minutes, so they are slow",
-   "tests/galerkin/test_richards_step_check_heldout.py::test_a_case_gives_its_stored_record[held-out-73-ponding]": "one of the 14 representative cases of the registered held-out run of the step check that CI reruns against its stored record; together about 2 minutes, so they are slow",
-   "tests/galerkin/test_richards_step_check_heldout.py::test_a_case_gives_its_stored_record[held-out-81-ponding]": "one of the 14 representative cases of the registered held-out run of the step check that CI reruns against its stored record; together about 2 minutes, so they are slow",
-   "tests/galerkin/test_richards_step_check_heldout.py::test_a_case_gives_its_stored_record[held-out-85-seepage]": "one of the 14 representative cases of the registered held-out run of the step check that CI reruns against its stored record; together about 2 minutes, so they are slow",
-   "tests/galerkin/test_richards_step_check_heldout.py::test_a_case_gives_its_stored_record[held-out-86-seepage]": "one of the 14 representative cases of the registered held-out run of the step check that CI reruns against its stored record; together about 2 minutes, so they are slow",
-   "tests/galerkin/test_richards_step_check_heldout.py::test_a_case_gives_its_stored_record[off-generator-1-evaporation]": "one of the 14 representative cases of the registered held-out run of the step check that CI reruns against its stored record; together about 2 minutes, so they are slow",
-   "tests/galerkin/test_richards_step_check_heldout.py::test_a_case_gives_its_stored_record[off-generator-5-rain table]": "one of the 14 representative cases of the registered held-out run of the step check that CI reruns against its stored record; together about 2 minutes, so they are slow"
+   "tests/galerkin/test_richards_step_check_heldout.py::test_a_case_gives_its_stored_record[held-out-0-two-soil]": "one of the representative cases of the registered held-out run of the step check (or of its gate SN1) that CI reruns against its stored report; together under a minute, so they are slow",
+   "tests/galerkin/test_richards_step_check_heldout.py::test_a_case_gives_its_stored_record[held-out-16-two-soil]": "one of the representative cases of the registered held-out run of the step check (or of its gate SN1) that CI reruns against its stored report; together under a minute, so they are slow",
+   "tests/galerkin/test_richards_step_check_heldout.py::test_a_case_gives_its_stored_record[held-out-23-two-soil]": "one of the representative cases of the registered held-out run of the step check (or of its gate SN1) that CI reruns against its stored report; together under a minute, so they are slow",
+   "tests/galerkin/test_richards_step_check_heldout.py::test_a_case_gives_its_stored_record[held-out-24-two-soil]": "one of the representative cases of the registered held-out run of the step check (or of its gate SN1) that CI reruns against its stored report; together under a minute, so they are slow",
+   "tests/galerkin/test_richards_step_check_heldout.py::test_a_case_gives_its_stored_record[held-out-28-two-soil]": "one of the representative cases of the registered held-out run of the step check (or of its gate SN1) that CI reruns against its stored report; together under a minute, so they are slow",
+   "tests/galerkin/test_richards_step_check_heldout.py::test_a_case_gives_its_stored_record[held-out-30-two-soil]": "one of the representative cases of the registered held-out run of the step check (or of its gate SN1) that CI reruns against its stored report; together under a minute, so they are slow",
+   "tests/galerkin/test_richards_step_check_heldout.py::test_a_case_gives_its_stored_record[held-out-5-two-soil]": "one of the representative cases of the registered held-out run of the step check (or of its gate SN1) that CI reruns against its stored report; together under a minute, so they are slow",
+   "tests/galerkin/test_richards_step_check_heldout.py::test_a_case_gives_its_stored_record[held-out-61-column]": "one of the representative cases of the registered held-out run of the step check (or of its gate SN1) that CI reruns against its stored report; together under a minute, so they are slow",
+   "tests/galerkin/test_richards_step_check_heldout.py::test_a_case_gives_its_stored_record[held-out-73-ponding]": "one of the representative cases of the registered held-out run of the step check (or of its gate SN1) that CI reruns against its stored report; together under a minute, so they are slow",
+   "tests/galerkin/test_richards_step_check_heldout.py::test_a_case_gives_its_stored_record[held-out-81-ponding]": "one of the representative cases of the registered held-out run of the step check (or of its gate SN1) that CI reruns against its stored report; together under a minute, so they are slow",
+   "tests/galerkin/test_richards_step_check_heldout.py::test_a_case_gives_its_stored_record[held-out-85-seepage]": "one of the representative cases of the registered held-out run of the step check (or of its gate SN1) that CI reruns against its stored report; together under a minute, so they are slow",
+   "tests/galerkin/test_richards_step_check_heldout.py::test_a_case_gives_its_stored_record[held-out-86-seepage]": "one of the representative cases of the registered held-out run of the step check (or of its gate SN1) that CI reruns against its stored report; together under a minute, so they are slow",
+   "tests/galerkin/test_richards_step_check_heldout.py::test_a_case_gives_its_stored_record[off-generator-1-evaporation]": "one of the representative cases of the registered held-out run of the step check (or of its gate SN1) that CI reruns against its stored report; together under a minute, so they are slow",
+   "tests/galerkin/test_richards_step_check_heldout.py::test_a_case_gives_its_stored_record[off-generator-5-rain table]": "one of the representative cases of the registered held-out run of the step check (or of its gate SN1) that CI reruns against its stored report; together under a minute, so they are slow",
+   "tests/galerkin/test_richards_step_check_heldout.py::test_an_sn1_run_gives_its_record[101]": "one of the representative cases of the registered held-out run of the step check (or of its gate SN1) that CI reruns against its stored report; together under a minute, so they are slow",
+   "tests/galerkin/test_richards_step_check_heldout.py::test_an_sn1_run_gives_its_record[113]": "one of the representative cases of the registered held-out run of the step check (or of its gate SN1) that CI reruns against its stored report; together under a minute, so they are slow",
+   "tests/galerkin/test_richards_step_check_heldout.py::test_an_sn1_run_gives_its_record[76]": "one of the representative cases of the registered held-out run of the step check (or of its gate SN1) that CI reruns against its stored report; together under a minute, so they are slow",
+   "tests/galerkin/test_richards_step_check_heldout.py::test_an_sn1_run_gives_its_record[8]": "one of the representative cases of the registered held-out run of the step check (or of its gate SN1) that CI reruns against its stored report; together under a minute, so they are slow"
   }
  }
 }

@@ -223,3 +223,42 @@ def judged(mesh, kw):
             continue
         out[k] = (cls, err, e)
     return checked, out, used
+
+
+def _layered(L, upper, lower):
+    m = rectangle_mesh(L / 40, L, 1, 40)
+    y = m.nodes[m.triangles].mean(axis=1)[:, 1]
+    return Mesh(m.nodes, m.triangles, m.boundary, m.boundary_edges, regions=np.where(y > L / 2, 0, 1),
+                region_names=["upper", "lower"]), {"upper": soil(upper), "lower": soil(lower)}
+
+
+def sn1_candidates(count=300, seed=20261233):
+    """The candidates of gate SN1 of the amendment after review, in order, alternating the two families:
+    (a) one soil of CP, a ponding head of 0-0.1 m on top, a closed or free-drainage bottom, from -5 to -0.5 m,
+    L in {0.5, 1, 2} m, 6 h or 24 h, 6 or 12 steps; (b) two layers (upper and lower soil of CP, split at half), h = 0
+    on top, free drainage, from -3 to -0.3 m, L in {0.5, 1} m, 1, 6 or 24 h, 6 steps. 1 x 40 cells, L/40 wide,
+    8 halvings."""
+    rng = np.random.default_rng(seed)
+    names = list(CP)
+    out = []
+    for k in range(count):
+        if k % 2 == 0:
+            name = names[int(rng.integers(0, len(names)))]
+            L = float(rng.choice([0.5, 1.0, 2.0]))
+            kw = dict(soil=soil(name), gravity_direction=(0, -1),
+                      time=np.linspace(0, float(rng.choice([6 * 3600.0, 86400.0])), int(rng.choice([6, 12])) + 1),
+                      initial_pressure_head=float(rng.uniform(-5.0, -0.5)),
+                      prescribed_pressure_head={"top": float(rng.uniform(0.0, 0.1))}, step_halvings=8)
+            if rng.uniform() < 0.5:
+                kw["free_drainage"] = ("bottom",)
+            out.append((f"ponded {name}", rectangle_mesh(L / 40, L, 1, 40), kw))
+        else:
+            a, b = (names[int(i)] for i in rng.integers(0, len(names), 2))
+            L = float(rng.choice([0.5, 1.0]))
+            mesh, soils = _layered(L, a, b)
+            kw = dict(soil=soils, gravity_direction=(0, -1),
+                      time=np.linspace(0, float(rng.choice([3600.0, 6 * 3600.0, 86400.0])), 7),
+                      initial_pressure_head=float(rng.uniform(-3.0, -0.3)), prescribed_pressure_head={"top": 0.0},
+                      free_drainage=("bottom",), step_halvings=8)
+            out.append((f"{a} over {b}", mesh, kw))
+    return out

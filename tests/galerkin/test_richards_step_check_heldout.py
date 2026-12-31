@@ -14,6 +14,7 @@ import json
 import pytest
 
 import richards_step_heldout as heldout
+import richards_step_sn1 as sn1
 
 #: the cases CI runs again (each under 3 minutes, about 2.5 minutes in all on the run of record), one or more of
 #: each kind: bad runs (held-out 23, 30, 85), bad only on half the steps (16), good runs (5, 61), false alarms (28,
@@ -51,6 +52,44 @@ def test_the_stored_run_gives_the_page_table():
     assert (eff["24"]["count"], round(eff["24"]["min"], 2), round(eff["24"]["median"], 2)) == (4, 0.75, 0.94), eff
     assert len(table["not_judged_runs"]) == 9, table["not_judged_runs"]
     assert heldout.passes(table) == {"SC1": True, "SC2": False, "SC3": True, "SC5": True, "SC7": True}
+
+
+def test_the_amendment_on_the_stored_run_sn2():
+    records, half = heldout.stored()
+    t = heldout.amended_score(records, half, heldout.amended())
+    print(json.dumps(t, indent=1))
+    # SC1 still holds: every bad quantity (6 and 3 steps) is warned or said not judged; none is missed
+    assert (t["bad_warned"], t["bad_not_judged"], t["bad_missed"]) == (9, 2, 0), t
+    # SC3: the advice withdrawn from three runs (now not judged); the other advised reruns are those of the record
+    assert t["advice_withdrawn"] == [6, 35, 70], t
+    assert t["changed_runs"] == 43 and t["good_runs_not_judged"] == 21, t
+    assert (t["good_quantities_not_judged"], t["good_quantities"]) == (142, 570), t
+    # SC2 on the runs and quantities still judged at 6 steps
+    assert (t["sc2_good_runs"], t["sc2_false_alarm_runs"], t["sc2_good_quantities"],
+            t["sc2_false_alarm_quantities"]) == (37, 6, 208, 11), t
+
+
+def test_the_new_runs_sn1():
+    data = json.loads(sn1.RECORDS.read_text(encoding="utf-8"))
+    assert len(data["scan"]) == 300 and [r["candidate"] for r in data["judged"]] == sn1.kept(data["scan"])
+    t = sn1.score(data["judged"])
+    print(json.dumps(t, indent=1, default=str))
+    assert t["runs"] == 40 and t["silent"] == [] and t["unsettled_above_5_percent_silent"] == [], t
+    assert (t["bad_quantities"], t["bad_not_judged"], t["bad_warned"]) == (4, 4, 0), t
+    assert (t["good_quantities"], t["good_not_judged"], t["good_warned"]) == (94, 90, 0), t
+
+
+#: the SN1 runs with a bad quantity, rerun in CI against their records (the share rule's own cases)
+SN1_CI = (8, 76, 101, 113)
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("candidate", SN1_CI)
+def test_an_sn1_run_gives_its_record(candidate):
+    data = json.loads(sn1.RECORDS.read_text(encoding="utf-8"))
+    want = next(r for r in data["judged"] if r["candidate"] == candidate)
+    got = json.loads(json.dumps(sn1.judge(candidate, sn1.cases.sn1_candidates()[candidate]), default=str))
+    assert heldout.close(got, want), (got, want)
 
 
 def _entries():
