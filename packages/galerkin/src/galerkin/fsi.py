@@ -36,7 +36,10 @@ import numpy as np
 import scipy.sparse as sp
 from scipy.sparse.linalg import splu
 
+from . import _fsi_energy as _energy
 from . import _p2_geometry as _p2
+from ._fsi_energy import (ENERGY_DRIVEN_STEPS, ENERGY_EXCESS, ENERGY_EXCESS_DRIVEN,  # noqa: F401  (the shared check)
+                          EnergyBalanceWarning)
 from . import _pressure_error
 from . import _stokes_common as _stokes
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
@@ -50,7 +53,7 @@ from .navier_stokes import NavierStokesConvergenceError, solve_navier_stokes
 __all__ = ["SolidConvergenceError", "FsiConvergenceError", "FsiMeshWarning", "StVenantKirchhoff2DResult", "SteadyFsi2DResult",
            "StVenantKirchhoffDynamic2DResult", "solve_st_venant_kirchhoff_2d", "solve_st_venant_kirchhoff_dynamic_2d",
            "solve_fsi_steady_2d", "fluid_boundary_force", "fluid_boundary_force_history", "region_submesh",
-           "TransientFsi2DResult", "solve_transient_fsi_2d"]
+           "TransientFsi2DResult", "solve_transient_fsi_2d", "EnergyBalanceWarning"]
 
 _NEWTON_TOL = 1e-10                 # the solid residual relative to the load
 _NEWTON_MAX = 30
@@ -1290,7 +1293,15 @@ class TransientFsi2DResult(ResultSurface):
     (J/m), viscous_dissipation (W/m, the rate int 2 mu eps:eps), outflow_kinetic_flux (W/m, int 1/2 rho |u|^2 u.n
     over the fluid boundaries without prescribed velocity), interface_power_solid (W/m, the fluid force on the solid's
     interface degrees of freedom times the solid velocity) and interface_power_fluid (W/m, the same force times the
-    mesh velocity the fluid used there); zero at time[0] except the fluid's kinetic energy."""
+    mesh velocity the fluid used there); zero at time[0] except the fluid's kinetic energy. load_power (W/m): the
+    power of the given loads, the reactions of the fluid where a velocity is prescribed times that velocity (the
+    step's momentum residual with its inertia, over every fluid degree of freedom but the interface's), plus the
+    solid's body force and the reactions of its prescribed displacements times its velocity. energy_excess: the
+    largest, over the instants, of E(t) + int dissipation + int outflow - int load_power - E(0) (E the solid's kinetic
+    and strain and the fluid's kinetic energy, all per metre; trapezoid rule) against the larger of E(0) and
+    int |load_power|; 0 when it never exceeds E(0). A run warns (EnergyBalanceWarning, W-FSI-ENERGY) as
+    ``galerkin.fsi3d_transient`` does: against E(0) at the first step above 1e-2, against the loads' work when the
+    excess has stayed above 2e-2 for 5 steps in a row."""
     time: np.ndarray
     flow: object
     solid: StVenantKirchhoffDynamic2DResult
@@ -1304,8 +1315,11 @@ class TransientFsi2DResult(ResultSurface):
     outflow_kinetic_flux: np.ndarray
     interface_power_solid: np.ndarray
     interface_power_fluid: np.ndarray
+    load_power: np.ndarray = None
+    energy_excess: float = 0.0
 
-    UNITS = MappingProxyType({"time": "s", "fluid_kinetic_energy": "J/m", "viscous_dissipation": "W/m",
+    UNITS = MappingProxyType({"load_power": "W/m", "energy_excess": "1",
+                              "time": "s", "fluid_kinetic_energy": "J/m", "viscous_dissipation": "W/m",
                               "outflow_kinetic_flux": "W/m", "interface_power_solid": "W/m",
                               "interface_power_fluid": "W/m"})
 
@@ -1359,6 +1373,35 @@ def _interface_force(fstep, state, fluid, edges, rho, mu, on, iface_f, iface_s, 
     return nodal
 
 
+_UNTIED_REMEDY_2D = ("the fluid sees the solid's interface nodes and the solid's P2 interface midpoints take the fluid's "
+                     "midpoint forces; the work of those forces on the bowing of the edges grows below a critical "
+                     "time step (the plate cavity at 0.00125 s): rerun with a larger time step")
+
+
+def _fluid_load_power(fstep, state, on):
+    """The power (W/m) of the given loads on the fluid: the step's momentum residual with its inertia (the reaction
+    where a velocity is prescribed) times the velocity, over every degree of freedom but the interface's."""
+    problem, u = state["problem"], state["u"]
+    reaction = (problem.M @ fstep.rate_of(state) + problem.A @ u + problem.oseen(u - state["w"]) @ u
+                + problem.B.T @ state["pressure"] - problem.load)
+    keep = ~np.concatenate([on, on])
+    return float(u[keep] @ reaction[keep])
+
+
+def _solid_load_power(sstep, t_new, interface_load):
+    """The power (W/m) of the solid's given loads in its committed state: the body force times the velocity, and the
+    reactions of the prescribed displacements times their velocity (zero where they are held still)."""
+    v = sstep.v
+    power = 0.0
+    if sstep.body_force_density is not None:
+        power += float(sstep.external(t_new, None) @ v)
+    held = sstep.held
+    if np.any(v[held]):
+        reaction = sstep.M @ sstep.a + sstep.internal(sstep.u)[0] - sstep.external(t_new, interface_load)
+        power += float(reaction[held] @ v[held])
+    return power
+
+
 def _open_kinetic_flux(state, fluid, edges, rho, open_tags):
     """int 1/2 rho |u|^2 u.n over the open (traction-free) fluid boundaries of a step's mesh, 3-point Gauss."""
     if not open_tags:
@@ -1389,7 +1432,7 @@ def _open_kinetic_flux(state, fluid, edges, rho, open_tags):
     return total
 
 
-class _Coupling:
+class _Coupling(_energy.EnergyCheck):
     """The state and one time step of the transient coupling (``solve_transient_fsi_2d``): both steppers, the IQN-ILS
     columns kept over steps and the records. It holds arrays only, so a long run can be pickled between steps and
     continued."""
@@ -1447,6 +1490,7 @@ class _Coupling:
         self.old_V, self.old_W = [], []
         self.v_prev = None
         self.start_iterations = 0
+        self.start_energy_check(consistent_start, False, spectral_radius is not None, _UNTIED_REMEDY_2D)
         if consistent_start:
             if np.any(self.d_of(sstep.v)):
                 # on a mesh that moves at time[0] the fluid's start acceleration satisfies B a_f = -(dB/dt) u0, not
@@ -1612,15 +1656,15 @@ class _Coupling:
                 raise FsiConvergenceError(
                     f"the coupling did not converge in time step {step} (t = {t[step]:.6g} s) within "
                     f"{self.iteration_limit} iterations (last change {change_hist[-1]:.3e}, {restarted} restart"
-                    f"{'' if restarted == 1 else 's'})", change_hist)
+                    f"{'' if restarted == 1 else 's'})" + self._failure_note(step), change_hist)
             _kind, cause, at_predictor, error = outcome
             if at_predictor or restarted >= self.restarts:
                 last = f"last change {change_hist[-1]:.3e}" if change_hist else "no interface change computed"
                 where = " at the predictor" if at_predictor else ""
                 raise FsiConvergenceError(
                     f"the coupling failed in time step {step} (t = {t[step]:.6g} s){where}: {cause} ({last}, "
-                    f"{restarted} restart{'' if restarted == 1 else 's'} of at most {self.restarts})",
-                    change_hist) from error
+                    f"{restarted} restart{'' if restarted == 1 else 's'} of at most {self.restarts})"
+                    + self._failure_note(step), change_hist) from error
             restarted += 1
         fs, ss, load, x_new, res_hist, out_hist = outcome[1]
         fstep, n2s, n2f = self.fstep, self.n2s, self.n2f
@@ -1644,8 +1688,10 @@ class _Coupling:
         if len(pairs):
             pf += float(np.sum(load[pairs[:, 1]] * wf[pairs[:, 0]]))
         self.p_fluid.append(pf)
+        fluid_load = _fluid_load_power(fstep, fs, self.on)
         fstep.accept(fs)
         sstep.accept(ss)
+        self.load.append(fluid_load + _solid_load_power(sstep, t[step], load))
         self.velocities.append(u_new)
         self.pressures.append(fs["pressure"])
         self.finals.append(fs["residuals"][-1])
@@ -1659,6 +1705,7 @@ class _Coupling:
         self.snewton.append(ss["newton"])
         self.iterations.append(len(change_hist))
         self.histories.append(tuple(change_hist))
+        self._check_energy(step)
 
     def _inverted(self, x_new):
         """The first fluid triangle the moved positions invert or collapse, or None."""
@@ -1775,7 +1822,8 @@ class _Coupling:
             fluid_kinetic_energy=readonly_copy(np.array(self.fke)), viscous_dissipation=readonly_copy(np.array(self.diss)),
             outflow_kinetic_flux=readonly_copy(np.array(self.flux)),
             interface_power_solid=readonly_copy(np.array(self.p_solid)),
-            interface_power_fluid=readonly_copy(np.array(self.p_fluid)))
+            interface_power_fluid=readonly_copy(np.array(self.p_fluid)), load_power=readonly_copy(np.array(self.load)),
+            energy_excess=float(max(self.excess)))
 
 
 def solve_transient_fsi_2d(mesh, *, mass_density, dynamic_viscosity, prescribed_velocity, youngs_modulus,

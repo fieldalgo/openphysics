@@ -314,11 +314,20 @@ of the given loads so far (a run driven from rest, or one where the loads have d
 warns only when the excess has stayed above 2e-2 for 5 steps in a row: that reference is small in the first steps,
 and the balance of a driven run holds only to about 1 %. The warning gives the step, E(t)/E(0), the excess and the interface work mismatch, and
 the likely cause for the options in use: in the first two steps of a consistent start, a start shape not in the
-solid's discrete equilibrium (start from a static shape, or pass `consistent_start=False`); with the default
+solid's discrete equilibrium (start from a static shape); in the first two steps with a spectral radius, the
+generalized-α first-step overshoot on modes the step does not resolve (start from a static shape, or use Newmark);
+with the default
 (untied) transfer, its midpoint work below a critical time step (rerun with `straight_interface=True` or a larger
 step); with the tie, the start or a step too large. An `FsiConvergenceError` adds the balance reached before the
 failing step, with the reference and the bound in use. It replaces a warning on `interface_work_mismatch` above 5e-2 (the 2D document kind's rule), which
 missed the worst case below and warned on correct runs with a heavy fluid.
+
+The same check, rules and constants serve the 2D engine (`galerkin.fsi.solve_transient_fsi_2d`, see
+[its energy check](fsi.md#the-energy-check)), which measured the two start mechanisms. The overshoot is also in 3D:
+the dry plate of the case below, from its formula shape, gains 1.003 in its first step and at most 1.007 with ρ∞ 0.8
+(1.167 with ρ∞ 0.5; Newmark 1.000; from its static shape at most 1.0013). The advice "pass
+`consistent_start=False`" was taken out of the text: from a formula shape it removes the start force but not the
+overshoot of generalized-α, and in 2D at Δt 0.005 it left a run that warned later for the midpoint work.
 
 The plate under still fluid: a plate 1 × 0.1 m and 0.1 m thick (one layer of 6 × 1 cells) under a fluid layer
 0.5 m high (three layers), every side on rollers, the fluid's top open; E 1e4, ν 0.3, ρ_s 10, ρ_f 1, μ 1e-4; started
@@ -376,8 +385,8 @@ solid step; the fluid dominates.
   (`EnergyBalanceWarning`) at the first step whose energy excess passes 1e-2 (see
   [The energy check](#the-energy-check)). Remedy: the tied option (`straight_interface=True`) or a larger step.
   With the consistent start from a shape that is not a static shape of this discretization the energy grows in
-  the first step (21 % on the plate under still fluid) with either transfer; start from a static shape or without
-  the consistent start.
+  the first step (21 % on the plate under still fluid) with either transfer, and generalized-α overshoots there
+  too; start from a static shape.
 
 - **The default (untied) transfer feeds a midpoint mode.** The fluid sees only the solid's interface vertices,
   while the solid's P2 interface midpoints receive the fluid's midpoint forces; the work of those forces on the
