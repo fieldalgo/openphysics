@@ -246,7 +246,8 @@ def _finish(doc, prep, verbose):
     from galerkin.transient_conjugate_heat import solve_transient_conjugate_heat
     start = time.perf_counter()
     try:
-        flow = steady.solve_flow(prep.flow_model, prep.fluid_mesh, prep.flow_kwargs)
+        flow = flow2d.solve_noting_pressure(doc, path, steady.solve_flow, prep.flow_model, prep.fluid_mesh,
+                                            prep.flow_kwargs)
     except NavierStokesConvergenceError as exc:
         flow2d.convergence_refusal(exc, path)
     except ValueError as exc:
@@ -432,6 +433,12 @@ class TransientConjugateRunResult:
     def pressure_drop(self, flows) -> float:
         return steady.ConjugateRunResult.pressure_drop(self, flows)
 
+    # the flow is the steady kind's, solved once: its corner pressures and W-PRESSURE-DROP-MESH are the steady kind's
+    corner_pressures = steady.ConjugateRunResult.corner_pressures
+    flow_corners = steady.ConjugateRunResult.flow_corners
+    pressure_drop_mesh_share = steady.ConjugateRunResult.pressure_drop_mesh_share
+    pressure_corner_values = steady.ConjugateRunResult.pressure_corner_values
+
     def flow_node_map(self) -> np.ndarray:
         return steady.ConjugateRunResult.flow_node_map(self)
 
@@ -590,8 +597,18 @@ class TransientConjugateRunResult:
         return {"totals": totals, "balance_closure": closure, "relative_closure": abs(gap) / scale,
                 "largest_total": scale, "intervals": per}
 
+    def flag_convection_corner(self):
+        """``W-CONVECTION-CORNER`` of the heat solve, at the last output time (``convection_corner.flag`` reads the last
+        row of a transient's temperature), as the steady kind's."""
+        from . import convection_corner
+        T = np.asarray(self.heat.temperature, dtype=float)[-1]
+        midpoint = (convection_corner.midpoints(self.heat.edges, len(self.mesh.nodes), T)
+                    if self.heat.element_order == 2 else None)
+        convection_corner.flag(self.doc, self.mesh, self.prepared.heat_kwargs, T, midpoint=midpoint)
+
     def add_warnings(self):
         from physmat.units import Diagnostic
+        self.flag_convection_corner()
         name, p, path = common.entry(self.doc)
         h = self.heat
         pe = np.asarray(h.peclet_number)
@@ -651,6 +668,17 @@ class TransientConjugateRunResult:
                                     "mesh is too coarse for this flow; solve again on a finer mesh (a smaller "
                                     "element_size) and compare the temperatures"))
         notes += flow2d.flow_rate_notes(self.prescribed_flow(flows), f"{path}.flow", self.flow_rate_unit)
+        corners = self.flow_corners(flows)
+        share = self.pressure_drop_mesh_share(flows, corners)
+        if not share <= steady.PRESSURE_DROP_MESH_SHARE:                # also a share that is not a number
+            fast = max(c["cell_reynolds_number"] for c in corners.values())
+            notes.append(Diagnostic("W-PRESSURE-DROP-MESH", f"{path}.flow.prescribed_velocity",
+                                    f"the mean pressure on {', '.join(map(repr, corners))}, and so the pressure drop, has no "
+                                    "limit as the mesh is refined: the prescribed velocity jumps where it meets a wall. A mesh "
+                                    f"of half the element size changes the pressure drop by about {100 * share:.2g} %, and each "
+                                    "further one again" + (f" (inertia included: U h/nu is {fast:.2g} there, and the slow-flow "
+                                    "value of the summary is a lower estimate)" if fast > 1 else "")
+                                    + ". Take the pressure gradient from the pressure in the duct, away from the inlet"))
         def told(rate, share, t):
             return ("takes", "out of") if rate < 0 else ("gives", "into"), (
                 f"{abs(rate):.3g} W/m at {t:.6g} s, {100 * share:.2g} % of the run's largest heat rate")
@@ -800,6 +828,7 @@ class TransientConjugateRunResult:
                "prescribed_flow": flow2d.flow_rate_values(self.prescribed_flow(flows)),
                "mean_pressure": {t: vo(v["mean_pressure"], "pressure") for t, v in flows.items() if t != INTERFACE},
                "pressure_drop": vo(self.pressure_drop(flows), "pressure"),
+               "mesh_dependent_mean_pressure": self.pressure_corner_values(flows),
                "backflow": {t: {"inflow_per_depth": vo(v["inflow"], "volumetric_flow_rate_per_depth"),
                                 "share": v["share"]} for t, v in self.backflow(flows).items()},
                "maximum_cell_peclet_number": float(pe.max()) if len(pe) else 0.0,

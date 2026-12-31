@@ -78,7 +78,10 @@
       "inward_heat_flux": {
         "bottom": "2e4 W/m^2"
       },
-      "initial_temperature": "310 K"
+      "initial_temperature": "310 K",
+      "accept": {
+        "W-PRESSURE-DROP-MESH": "the example shows temperatures; its pressure drop grows by about 2.7 % with every halving of the mesh"
+      }
     }
   },
   "mesh": {
