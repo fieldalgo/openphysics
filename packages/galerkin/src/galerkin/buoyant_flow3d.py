@@ -30,10 +30,14 @@ from types import MappingProxyType
 import numpy as np
 from scipy.sparse.linalg import splu
 
+from . import _amg
+from . import _buoyant_flow3d_krylov as _bkrylov
 from . import _buoyant_flow3d_system as _system
+from . import _navier_stokes3d_krylov as _nkrylov
 from . import _stokes3d_adapter as adapter
 from . import _stokes3d_common as common
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
+from ._rounding_floor import WARN_EXCESS
 from ._tetra_materials import refuse_live_3d
 from .buoyant_flow import (CONTINUATION_STEPS, NEWTON_ITERATIONS, NON_BOUSSINESQ, ONSET_RAYLEIGH, REST_PECLET,
                            STALL_AFTER, STALL_DROP, TOLERANCE, TURBULENT_RAYLEIGH)
@@ -44,6 +48,7 @@ from .mesh3d import OUTWARD_FACES, Mesh3D
 __all__ = ["BuoyantFlow3DConvergenceError", "BuoyantFlow3DResult", "solve_buoyant_flow_3d"]
 
 MAX_DIRECT_UNKNOWNS = 100_000      # interim limit (amendment item 5); set by G10 later
+MAX_ITERATIVE_UNKNOWNS = 1_000_000  # interim limit (registration section 1); set by G10 later
 REST_HEAT = 1e-2                   # at rest above onset: the wall heat within this of the conduction heat
 THERMAL_LAYER_RAYLEIGH = 1e3       # the thermal-layer check applies above this Rayleigh estimate
 THERMAL_LAYER_FACTOR = None        # c in h_n > c L Ra^(-1/4); None: not calibrated yet (G13), no warning
@@ -52,7 +57,11 @@ SOLVERS = ("direct", "gmres")
 
 #: test hooks for the registered fault injections (the same dict as the system module's)
 INJECT = _system.INJECT
-#: the last solve's unknowns and Newton history (read by tests)
+#: test hooks of the iterative path (G14 and the iteration cap; the same dict as the Krylov module's)
+KRYLOV_INJECT = _bkrylov.INJECT
+#: the last solve's unknowns and Newton history and, with solver="gmres", the FGMRES iterations of every Newton
+#: linear solve ("gmres_iterations") and of the temperature-block solves ("temperature_block_iterations"); read by
+#: tests and the study
 LAST = {}
 
 
@@ -84,7 +93,8 @@ class BuoyantFlow3DResult(ResultSurface):
     temperature_agreement: max |T - T_block| / range(T), T_block the temperature-block solve at the converged
     velocity. relative_energy_balance: |heat in - enthalpy out - (-int rho_c T div u)| over the gross heat (half the
     sum of the absolute generated, reaction, prescribed-flux and convective rates per dof and of the enthalpy flows
-    through the exterior faces, plus |int rho_c T div u|). newton_residuals: the normalized residual after every
+    through the exterior faces, plus |int rho_c T div u|); plain_energy_balance: |heat in - enthalpy out| over the
+    same gross heat, without the divergence term (Taylor-Hood's discrete divergence makes it nonzero). newton_residuals: the normalized residual after every
     Newton step of the last continuation step; continuation: one entry per step tried, (fraction of g, Newton
     iterations, final residual, converged); continuation_requested: the step limit asked for. rayleigh_number: the
     estimate g beta dT L^3 / (nu alpha) per fluid region (dT the region's temperature range, L its extent along g);
@@ -102,6 +112,7 @@ class BuoyantFlow3DResult(ResultSurface):
     heat: ConjugateHeat3DResult
     temperature_agreement: float
     relative_energy_balance: float
+    plain_energy_balance: float
     newton_residuals: tuple
     continuation: tuple
     continuation_requested: int
@@ -113,7 +124,7 @@ class BuoyantFlow3DResult(ResultSurface):
     BASIS = "3d"
     UNITS = MappingProxyType({"velocity": "m/s", "pressure": "Pa", "temperature": "K", "peclet_number": "1",
                               "rayleigh_number": "1", "relative_energy_balance": "1",
-                              "temperature_agreement": "1"})
+                              "temperature_agreement": "1", "plain_energy_balance": "1"})
 
 
 def _vector3(value, name):
@@ -130,7 +141,7 @@ def _refuse_two_conditions(first, a, second, b):
         raise ValueError(f"boundary tag(s) {both} are in both {first} and {second}: give each boundary one condition")
 
 
-def _newton(system, state, s, iterations):
+def _newton(system, state, s, iterations, krylov=None):
     u, pressure, temperature = state
     history = []
     norm, vector, J = system.residual(u, pressure, temperature, s, jacobian=True)
@@ -142,12 +153,22 @@ def _newton(system, state, s, iterations):
             break                                                  # stalled: the caller ramps gravity instead
         if not (np.isfinite(norm) and np.all(np.isfinite(J.data))):
             break
-        try:
-            lu = splu(J, permc_spec="COLAMD")
-        except RuntimeError:
-            break
-        step = lu.solve(-vector)
-        step += lu.solve(-vector - J @ step)                       # one refinement step
+        if krylov is not None:
+            try:
+                step, count = krylov.solve(J, -vector, _bkrylov.forcing(norm))
+            except _bkrylov.LinearStall as exc:
+                # ends this Newton attempt as a failed one: the caller ramps gravity, and the error names the stall
+                system.linear_stall = exc
+                LAST.setdefault("gmres_stalls", []).append((s, exc.iterations, exc.residual))
+                break
+            LAST.setdefault("gmres_iterations", []).append(count)
+        else:
+            try:
+                lu = splu(J, permc_spec="COLAMD")
+            except RuntimeError:
+                break
+            step = lu.solve(-vector)
+            step += lu.solve(-vector - J @ step)                   # one refinement step
         u, pressure, temperature = system.update(u, pressure, temperature, step)
         norm, vector, J = system.residual(u, pressure, temperature, s, jacobian=True)
         history.append(norm)
@@ -181,10 +202,15 @@ def solve_buoyant_flow_3d(mesh, *, fluid_regions, mass_density, dynamic_viscosit
     initial: an earlier BuoyantFlow3DResult on the same mesh and fluid regions to start from.
     continuation_steps: the largest number of gravity steps (default 8): Newton is tried at full gravity first, then
         from g/2^(n-1) upward, each step started from the last; newton_iterations per step (default 30).
-    solver: "direct" (sparse LU, up to 100,000 unknowns). "gmres" is registered and not available yet.
+    solver: "direct" (sparse LU, up to 100,000 unknowns) or "gmres" (flexible GMRES with a block Gauss-Seidel
+        preconditioner: the navier_stokes3d LSC block preconditioner with the two-level velocity cycle per fluid
+        part, then one smoothed-aggregation V-cycle on the temperature block; up to 1,000,000 unknowns; needs the
+        optional PyAMG extra, galerkin[amg]). Every linear solve of "gmres" stops at a relative residual tied to
+        the nonlinear one (inexact Newton); the nonlinear stopping rule is the same for both.
 
-    Raises BuoyantFlow3DConvergenceError when no path reaches the normalized residual 1e-10 at full gravity, and
-    ValueError for invalid input.
+    Raises BuoyantFlow3DConvergenceError when no path reaches the normalized residual 1e-10 at full gravity or a
+    "gmres" linear solve does not reach its tolerance in 1,000 iterations, ValueError for invalid input, and
+    galerkin's AMGUnavailableError for "gmres" without PyAMG.
     """
     for name, value in (("mass_density", mass_density), ("dynamic_viscosity", dynamic_viscosity),
                         ("thermal_conductivity", thermal_conductivity),
@@ -204,9 +230,6 @@ def solve_buoyant_flow_3d(mesh, *, fluid_regions, mass_density, dynamic_viscosit
                          "galerkin.buoyant_flow.solve_buoyant_flow)")
     if not isinstance(solver, str) or solver not in SOLVERS:
         raise ValueError(f"solver must be 'direct' or 'gmres', not {solver!r}")
-    if solver == "gmres":
-        raise ValueError("solver='gmres' is not available yet for solve_buoyant_flow_3d; use solver='direct' (up to "
-                         f"{MAX_DIRECT_UNKNOWNS:,} unknowns)")
     if INTERFACE in mesh.tagged_faces:
         raise ValueError(f"the face tag {INTERFACE!r} is reserved for the fluid-solid interface; rename that tag of "
                          "the mesh")
@@ -242,11 +265,20 @@ def solve_buoyant_flow_3d(mesh, *, fluid_regions, mass_density, dynamic_viscosit
         raise ValueError("dynamic_viscosity must be > 0 in every fluid region")
     if np.any(system.beta < 0):
         raise ValueError("isobaric_expansion_coefficient must be >= 0")
-    if system.unknowns > MAX_DIRECT_UNKNOWNS:
+    if solver == "direct" and system.unknowns > MAX_DIRECT_UNKNOWNS:
         raise ValueError(f"the coupled system has {system.unknowns:,} unknowns, above the direct-solve limit of "
                          f"{MAX_DIRECT_UNKNOWNS:,}")
+    if solver == "gmres" and system.unknowns > MAX_ITERATIVE_UNKNOWNS:
+        raise ValueError(f"the coupled system has {system.unknowns:,} unknowns, above the iterative-solve limit of "
+                         f"{MAX_ITERATIVE_UNKNOWNS:,}")
     LAST.clear()
     LAST["unknowns"] = system.unknowns
+    LAST["solver"] = solver
+    krylov = None
+    if solver == "gmres":
+        system.pyamg = _amg.require('solver="gmres"')
+        krylov = _bkrylov.CoupledKrylov(system)
+        LAST["gmres_iterations"] = []
     start = system.held_state()
     if initial is not None:
         if not isinstance(initial, BuoyantFlow3DResult) or initial.temperature.shape != (system.n_t,) \
@@ -260,7 +292,7 @@ def solve_buoyant_flow_3d(mesh, *, fluid_regions, mass_density, dynamic_viscosit
         temperature[system.fixed_tt] = t0[system.fixed_tt]
         start = (u, pressure, temperature)
     path = []
-    state, history, ok = _newton(system, start, 1.0, newton_iterations)
+    state, history, ok = _newton(system, start, 1.0, newton_iterations, krylov)
     part_norms = list(system.part_norms)
     path.append((1.0, len(history) - 1, history[-1], ok))
     reached = 1.0 if ok else 0.0
@@ -268,7 +300,7 @@ def solve_buoyant_flow_3d(mesh, *, fluid_regions, mass_density, dynamic_viscosit
         fractions = [2.0 ** -(steps_limit - 1 - i) for i in range(steps_limit)]
         state, reached = start, 0.0
         for fraction in fractions:
-            trial, history, ok = _newton(system, state, fraction, newton_iterations)
+            trial, history, ok = _newton(system, state, fraction, newton_iterations, krylov)
             path.append((fraction, len(history) - 1, history[-1], ok))
             part_norms = list(system.part_norms)
             if not ok:
@@ -281,12 +313,20 @@ def solve_buoyant_flow_3d(mesh, *, fluid_regions, mass_density, dynamic_viscosit
             worst = int(np.argmax(part_norms))
             where = (f"; of the flow rows, {system.parts[worst].label(worst)} has the largest residual "
                      f"{part_norms[worst]:.3e}")
+        stall = getattr(system, "linear_stall", None)
+        if stall is not None:
+            advice = _nkrylov.stall_advice(system.mesh, "use solver=\"direct\" (up to "
+                                           f"{MAX_DIRECT_UNKNOWNS:,} unknowns) or start from a solution at a lower "
+                                           "Rayleigh number (initial=...)")
+            where += f"; the last iterative linear solve did not converge: {stall}; {advice}"
         raise BuoyantFlow3DConvergenceError(
             f"Newton did not reach the normalized residual {TOLERANCE:g} at full gravity: the largest fraction of g "
             f"reached is {reached:g}, the last residual {path[-1][2]:.3e} after {path[-1][1]} iterations at "
             f"{path[-1][0]:g} g ({len(path)} attempt(s), continuation_steps {steps_limit}){where}; raise "
             "continuation_steps or newton_iterations, start from a solution at lower gravity (initial=...), or the "
-            "flow may have no steady solution here", reached, path[-1][2], path)
+            "flow may have no steady solution here"
+            + ("; the residual is at the rounding level of its terms (eps |A| |x|), which no iteration lowers"
+               if getattr(system, "at_rounding", False) else ""), reached, path[-1][2], path)
     LAST["newton_residuals"] = tuple(history)
     u, pressure, temperature = state
     if system.gauge:
@@ -382,7 +422,10 @@ def _result(system, u, pressure, temperature, history, path, steps_limit):
     imbalance = heat_in - heat.exterior_enthalpy_outflow - heat.velocity_divergence_heat_rate
     gross = _gross(heat) + 0.5 * exterior_gross + abs(heat.velocity_divergence_heat_rate)
     balance = abs(imbalance) / max(gross, np.finfo(float).tiny)
+    plain = abs(heat_in - heat.exterior_enthalpy_outflow) / max(gross, np.finfo(float).tiny)
     warnings, rayleigh = _warnings(system, temperature, velocity, heat)
+    if system.pyamg is not None:
+        LAST["temperature_block_iterations"] = list(system.block_iterations)
     fluid_velocity, fluid_pressure = system.to_fluid(u, pressure)
     parts = tuple(MappingProxyType({"regions": part.region_names, "nodes": readonly_copy(part.fluid_vertices),
                                     "enclosed": bool(part.setup.enclosed)}) for part in system.parts)
@@ -391,7 +434,7 @@ def _result(system, u, pressure, temperature, history, path, steps_limit):
         velocity=readonly_copy(fluid_velocity), velocity_edges=readonly_copy(system.fluid_quad.edges),
         fluid_parts=parts, pressure=readonly_copy(fluid_pressure), temperature=readonly_copy(temperature),
         edges=readonly_copy(system.quad.edges), heat=heat, temperature_agreement=agreement,
-        relative_energy_balance=balance, newton_residuals=tuple(history), continuation=tuple(path),
+        relative_energy_balance=balance, plain_energy_balance=plain, newton_residuals=tuple(history), continuation=tuple(path),
         continuation_requested=int(steps_limit), rayleigh_number=MappingProxyType(rayleigh),
         peclet_number=heat.peclet_number, warnings=tuple(warnings))
 
@@ -468,6 +511,19 @@ def _warnings(system, temperature, velocity, heat):
         out.append(f"non-Boussinesq: beta * max|T - T_ref| over the fluid is {beta_max * spread:.3g} (above "
                    f"{NON_BOUSSINESQ:g}); the density changes too much for the Boussinesq model, whose results "
                    "then lose accuracy")
+    levels = list(system.fixed_t.values()) + [ambient for _dofs, ambient in system.ambients]
+    driven = (len(levels) > 1 and float(np.ptp(levels)) > 0) or bool(np.any(system.G)) or bool(np.any(system.F))
+    excess = float(getattr(system, "heat_floor_excess", 0.0))
+    if driven and excess > WARN_EXCESS:
+        level = float(np.max(np.abs(temperature)))
+        spread = float(np.ptp(temperature))
+        resolved = np.finfo(float).eps * level / spread if spread > 0 else np.inf
+        out.append(f"rounding limits the resolution: temperature differences of {spread:.2g} K at a level of "
+                   f"{level:.6g} K are below the rounding of the heat rows (their floor is {excess:.2g} times their own "
+                   f"scale). A difference is resolved to about eps T0 / dT = {resolved:.1e} without convection and up "
+                   "to about 1000 times worse with it, so the velocity can be wrong by percent; solve with "
+                   "temperatures measured from a nearby level (T - T_ref) where the inputs allow it, or with "
+                   "larger differences")
     rayleigh = {}
     g = float(np.linalg.norm(system.g))
     fl = system.fluid
