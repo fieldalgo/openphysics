@@ -1284,21 +1284,22 @@ def solve_fsi_steady_2d(mesh, *, mass_density, dynamic_viscosity, prescribed_vel
 class TransientFsi2DResult(ResultSurface):
     """A transient fluid–structure interaction, per metre of depth.
 
-    time (S+1,) s. flow: a ``galerkin.transient_navier_stokes.TransientNavierStokesResult`` on the fluid region
-    (moving mesh: node_coordinates and mesh_velocity at every instant). solid: a
-    :class:`StVenantKirchhoffDynamic2DResult` on the solid region. fluid_node_map, solid_node_map: the parent mesh
-    node of every node of the two regions. coupling_iterations (S,), coupling_histories (S tuples of the relative
-    interface changes) and coupling_restarts (S,) of every step; a restarted step's iterations and history include
-    its restarted attempts. Energies and powers per metre of depth at every instant: fluid_kinetic_energy
-    (J/m), viscous_dissipation (W/m, the rate int 2 mu eps:eps), outflow_kinetic_flux (W/m, int 1/2 rho |u|^2 u.n
-    over the fluid boundaries without prescribed velocity), interface_power_solid (W/m, the fluid force on the solid's
-    interface degrees of freedom times the solid velocity) and interface_power_fluid (W/m, the same force times the
-    mesh velocity the fluid used there); zero at time[0] except the fluid's kinetic energy. load_power (W/m): the
-    power of the given loads, the reactions of the fluid where a velocity is prescribed times that velocity (the
-    step's momentum residual with its inertia, over every fluid degree of freedom but the interface's), plus the
-    solid's body force and the reactions of its prescribed displacements times its velocity. energy_excess: the
-    largest, over the instants, of E(t) + int dissipation + int outflow - int load_power - E(0) (E the solid's kinetic
-    and strain and the fluid's kinetic energy, all per metre; trapezoid rule) against the larger of E(0) and
+    time (S+1,) s. flow: a ``galerkin.transient_navier_stokes.TransientNavierStokesResult`` on the fluid region (moving
+    mesh: node_coordinates and mesh_velocity at every instant). solid: a :class:`StVenantKirchhoffDynamic2DResult`
+    on the solid region. fluid_node_map, solid_node_map: the parent mesh node of every node of the two regions.
+    coupling_iterations (S,), coupling_histories (S tuples of the relative interface changes) and coupling_restarts
+    (S,) of every step; a restarted step's iterations and history include its restarted attempts. Energies and
+    powers per metre of depth at every instant: fluid_kinetic_energy (J/m), viscous_dissipation (W/m, the rate int 2
+    mu eps:eps), outflow_kinetic_flux (W/m, int 1/2 rho |u|^2 (u - w).n over the fluid boundaries without prescribed
+    velocity, w the mesh velocity), inflow_kinetic_flux (W/m, the same over the boundaries with a prescribed
+    velocity: negative where the flow enters), interface_power_solid (W/m, the fluid force on the solid's interface
+    degrees of freedom times the solid velocity) and interface_power_fluid (W/m, the same force times the mesh
+    velocity the fluid used there); zero at time[0] except the fluid's kinetic energy. load_power (W/m): the power
+    of the given loads, the reactions of the fluid where a velocity is prescribed times that velocity (the step's
+    momentum residual with its inertia, over every fluid degree of freedom but the interface's), plus the solid's
+    body force and the reactions of its prescribed displacements times its velocity. energy_excess: the largest,
+    over the instants, of E(t) + int dissipation + int outflow + int inflow - int load_power - E(0) (E the solid's
+    kinetic and strain and the fluid's kinetic energy, all per metre; trapezoid rule) against the larger of E(0) and
     int |load_power|; 0 when it never exceeds E(0). A run warns (EnergyBalanceWarning, W-FSI-ENERGY) as
     ``galerkin.fsi3d_transient`` does: against E(0) at the first step above 1e-2, against the loads' work when the
     excess has stayed above 2e-2 for 5 steps in a row."""
@@ -1317,10 +1318,12 @@ class TransientFsi2DResult(ResultSurface):
     interface_power_fluid: np.ndarray
     load_power: np.ndarray = None
     energy_excess: float = 0.0
+    inflow_kinetic_flux: np.ndarray = None
 
     UNITS = MappingProxyType({"load_power": "W/m", "energy_excess": "1",
                               "time": "s", "fluid_kinetic_energy": "J/m", "viscous_dissipation": "W/m",
-                              "outflow_kinetic_flux": "W/m", "interface_power_solid": "W/m",
+                              "outflow_kinetic_flux": "W/m", "inflow_kinetic_flux": "W/m",
+                              "interface_power_solid": "W/m",
                               "interface_power_fluid": "W/m"})
 
 
@@ -1403,12 +1406,14 @@ def _solid_load_power(sstep, t_new, interface_load):
 
 
 def _open_kinetic_flux(state, fluid, edges, rho, open_tags):
-    """int 1/2 rho |u|^2 u.n over the open (traction-free) fluid boundaries of a step's mesh, 3-point Gauss."""
+    """int 1/2 rho |u|^2 (u - w).n over the given fluid boundaries of a step's mesh (w the mesh velocity), 3-point
+    Gauss: the kinetic energy the flow carries out through them."""
     if not open_tags:
         return 0.0
     x = state["x"]
     n2 = len(state["u"]) // 2
     U = np.stack([state["u"][:n2], state["u"][n2:]], axis=-1)
+    W = np.stack([state["w"][:n2], state["w"][n2:]], axis=-1)
     n_f = len(fluid.nodes)
     own = {tuple(e): n_f + k for k, e in enumerate(np.asarray(edges).tolist())}
     tri = np.asarray(fluid.triangles)
@@ -1427,8 +1432,10 @@ def _open_kinetic_flux(state, fluid, edges, rho, open_tags):
             if (x[third] - pa) @ normal > 0:
                 normal = -normal                                         # outward from the fluid
             for s, wq in zip(g, gw):
-                u = (1 - s) * (1 - 2 * s) * U[a] + s * (2 * s - 1) * U[b] + 4 * s * (1 - s) * U[m]
-                total += wq * length * 0.5 * rho * float(u @ u) * float(u @ normal)
+                shape = ((1 - s) * (1 - 2 * s), s * (2 * s - 1), 4 * s * (1 - s))
+                u = shape[0] * U[a] + shape[1] * U[b] + shape[2] * U[m]
+                w = shape[0] * W[a] + shape[1] * W[b] + shape[2] * W[m]
+                total += wq * length * 0.5 * rho * float(u @ u) * float((u - w) @ normal)
     return total
 
 
@@ -1440,11 +1447,11 @@ class _Coupling(_energy.EnergyCheck):
     def __init__(self, fluid, fmap, solid, smap, t, dt, rho, mu, prescribed_velocity, open_tags, lam, mus, rhos,
                  prescribed_displacement, body_force_density, initial_velocity, initial_displacement,
                  initial_solid_velocity, coupling, tol, iteration_limit, reuse_steps, mesh_stiffness, restarts=2,
-                 spectral_radius=None, consistent_start=False):
+                 spectral_radius=None, consistent_start=False, inflow_tags=()):
         from . import _transient_flow as _flow
         self.fluid, self.fmap, self.solid, self.smap = fluid, fmap, solid, smap
         self.t, self.dt, self.rho, self.mu = t, dt, rho, mu
-        self.open_tags, self.coupling, self.tol = open_tags, coupling, tol
+        self.open_tags, self.inflow_tags, self.coupling, self.tol = open_tags, inflow_tags, coupling, tol
         self.iteration_limit, self.reuse_steps, self.mesh_stiffness = iteration_limit, reuse_steps, mesh_stiffness
         self.restarts = restarts
         self.iface_f, self.iface_s, self.pairs = _interface_maps(fluid, fmap, solid, smap)
@@ -1486,6 +1493,7 @@ class _Coupling(_energy.EnergyCheck):
         self.skin, self.sstrain, self.snewton = [sstep.kinetic(sstep.v)], [sstep.strain_energy(sstep.u)], []
         self.fke = [0.5 * float(fstep.us[-1] @ (M0 @ fstep.us[-1]))]
         self.diss, self.flux, self.p_solid, self.p_fluid = [0.0], [0.0], [0.0], [0.0]
+        self.influx = [0.0]
         self.iterations, self.histories, self.restart_counts = [], [], []
         self.old_V, self.old_W = [], []
         self.v_prev = None
@@ -1681,6 +1689,7 @@ class _Coupling(_energy.EnergyCheck):
         self.fke.append(0.5 * float(u_new @ (problem.M @ u_new)))
         self.diss.append(float(u_new @ (problem.A @ u_new)))
         self.flux.append(_open_kinetic_flux(fs, self.fluid, self.edges, self.rho, self.open_tags))
+        self.influx.append(_open_kinetic_flux(fs, self.fluid, self.edges, self.rho, self.inflow_tags))
         sv = np.stack([ss["v"][:n2s], ss["v"][n2s:]], axis=-1)
         self.p_solid.append(float(np.sum(load * sv)))
         wf = np.stack([fs["w"][:n2f], fs["w"][n2f:]], axis=-1)
@@ -1823,7 +1832,7 @@ class _Coupling(_energy.EnergyCheck):
             outflow_kinetic_flux=readonly_copy(np.array(self.flux)),
             interface_power_solid=readonly_copy(np.array(self.p_solid)),
             interface_power_fluid=readonly_copy(np.array(self.p_fluid)), load_power=readonly_copy(np.array(self.load)),
-            energy_excess=float(max(self.excess)))
+            energy_excess=float(max(self.excess)), inflow_kinetic_flux=readonly_copy(np.array(self.influx)))
 
 
 def solve_transient_fsi_2d(mesh, *, mass_density, dynamic_viscosity, prescribed_velocity, youngs_modulus,
@@ -1909,10 +1918,14 @@ def solve_transient_fsi_2d(mesh, *, mass_density, dynamic_viscosity, prescribed_
                          f"{sorted(exterior)} has a prescribed velocity, and the deforming solid closes the rest; an "
                          "incompressible fluid there has no solution for a moving interface. Leave one boundary "
                          "without data (stress free)")
+    # the kinetic energy carried through the boundaries with a prescribed velocity is not in the loads' work (the
+    # reaction times the velocity), so the balance adds it
+    inflow_tags = [tag for tag in exterior if tag in prescribed_velocity]
     coupled = _Coupling(fluid, fmap, solid, smap, t, dt, rho, mu, prescribed_velocity, open_tags, lam, mus, rhos,
                         prescribed_displacement, body_force_density, initial_velocity, initial_displacement,
                         initial_solid_velocity, coupling, tol, iteration_limit, reuse_steps, mesh_stiffness,
-                        int(restarts), _spectral_radius(spectral_radius), _flag(consistent_start, "consistent_start"))
+                        int(restarts), _spectral_radius(spectral_radius), _flag(consistent_start, "consistent_start"),
+                        inflow_tags=inflow_tags)
     for step in range(1, len(t)):
         coupled.step(step)
     return coupled.result()
