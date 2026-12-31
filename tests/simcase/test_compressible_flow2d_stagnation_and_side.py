@@ -82,7 +82,7 @@ def test_a_blunt_face_held_in_the_wrong_steady_state_is_warned_with_an_element_s
     assert fraction < 0.95 and len(cells) >= 1 and 0.04 < standoff < 0.08
     size = float(re.search(r"element_size at most ([0-9.e+-]+) m", found[0].message).group(1))
     assert size == pytest.approx(min(0.015, standoff / 5), rel=1e-2)
-    assert "two steady states" in found[0].message
+    assert "two steady states" in found[0].message and "not always" in found[0].message
 
 
 def test_the_stagnation_warning_comes_from_the_engine_record(monkeypatch):

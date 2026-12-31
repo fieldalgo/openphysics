@@ -1273,9 +1273,10 @@ def _front_stagnation_notes(doc, p, path, solved):
         _note(doc, "W-STAGNATION-LOW", at,
               f"the wall {tag!r} faces the inflow, and the gas that stops in front of it (the {len(cells)} cells next "
               f"to it below Mach 0.3) keeps at most {fraction:.3g} of the total pressure that an inviscid gas fed "
-              "through the shock keeps: the run sits in a false steady state. On a coarse mesh this solve can have two "
-              f"steady states, and a shock layer this thin{layer} can hold the wrong one, a bubble in front of the "
-              f"wall whose stagnation pressure is too low{advice}", run_time=True)
+              "through the shock keeps: the run sits in a false steady state. This solve can have two steady states "
+              f"here, and a thin shock layer{layer} can hold the wrong one, a bubble in front of the wall whose "
+              f"stagnation pressure is too low; do not read the stagnation pressure or the wall's load{advice} (a finer "
+              "mesh often, not always, gives the right state)", run_time=True)
 
 
 def _disturbed_inflow_notes(doc, p, path, solved, result):
