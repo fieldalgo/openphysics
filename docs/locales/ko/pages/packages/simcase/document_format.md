@@ -267,7 +267,7 @@ geometry (length_unit mm): 40 mm x 20 mm = 0.04 m x 0.02 m; depth per metre (nul
 | `I-CRACK-RUN` | 두 하중계수 사이에서 자란 상장 균열. 반력의 최대가 그 사이에 있고 저장된 최대보다 클 수 있음. 두 계수와 상한을 적음 ([두 계수 사이](mechanics_phase_field_fracture2d.md#두-하중계수-사이에서-달리는-균열)) |
 | `I-CORNER-MAXIMA` | 서로 다른 주어진 속도가 모서리에서 만나는 유동. 그곳의 최대 압력과 벽 전단 응력은 메시를 줄일수록 커짐 ([유동 결과](flow2d.md#결과)) |
 | `I-INITIAL-JUMP` | 초기 온도가 첫 study 시각의 지정 온도와 다른 `thermal.transient_conjugate2d` 실행: 지정 값이 처음부터 적용됨. `physics.<name>.initial_temperature`에 가장 큰 차이와 함께 붙음([과도 공액 열전달 문서](transient_conjugate_heat.md#키)) |
-| `I-INLET-UNSETTLED` | 유체가 지정 온도로 들어오고 마지막 출력 시각에 끝나는 단계가 아직 5 % 넘게 저장이고 입구 경고가 없는 `thermal.transient_conjugate2d` 실행: 자리 잡기 전의 출력은 입구의 전도와 온도를 자기 단계에 대어 판정하지 않아 틀린 입구가 조용할 수 있음(율이 반올림인 쉬는 실행에는 붙지 않음). `physics.<name>.prescribed_temperature.<tag>`에 시각과 저장 몫과 함께 붙음([과도 공액 열전달 문서](transient_conjugate_heat.md#경고)) |
+| `I-INLET-UNSETTLED` | 유체가 지정 온도로 들어오고 마지막 출력 시각에 끝나는 단계가 아직 5 % 넘게 저장이고 그 입구에 입구 경고가 없는 `thermal.transient_conjugate2d` 실행: 자리 잡기 전의 출력은 입구의 전도와 온도를 자기 단계에 대어 판정하지 않아 틀린 입구가 조용할 수 있음(율이 반올림인 쉬는 실행에는 붙지 않음). `physics.<name>.prescribed_temperature.<tag>`에 시각과 저장 몫과 함께 붙음([과도 공액 열전달 문서](transient_conjugate_heat.md#경고)) |
 | `W-ENGINE` | 모든 실행: 해석기나 그 아래 라이브러리가 따로 코드가 없는 Python 경고를 냄. 메시지는 경고의 클래스로 시작함 |
 | `W-ROTOR-STEP` | 회전자가 미끄럼 원에서 고르지 않은 걸음으로 도는 전기 기계. 유도 전압과 전류가 틀릴 수 있음. 속력 하나와 고른 시간을 쓰는 이 릴리스의 문서에서는 나오지 않음([회전기](em_rotating_machine2d.md)) |
 | `W-LENGTH-SCALE` | `length_scale`이 물체의 10배를 넘는 `mechanics.phase_field_fracture2d` 문서. 단위를 잘못 쓴 경우 등([파괴](mechanics_phase_field_fracture2d.md)) |

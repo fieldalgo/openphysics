@@ -129,8 +129,8 @@ A run that ends before it settles is not judged so at all: the same three docume
 the last step is about 10 %, 30 % and 60 % storage, are 54 % to 2441 % off at the end (of the rise over the inlet),
 and 17 of the 18 are silent; a larger `SETTLED_SHARE` does not close them (at 0.6, four of the about-60 % runs stay
 silent). Where fluid enters through a prescribed temperature, the step that ends at the last output is more than
-`SETTLED_SHARE` storage and no inlet warning was given, `I-INLET-UNSETTLED` at
-`physics.<name>.prescribed_temperature.<tag>` says so, with that share: an inlet that is off may be silent there, and a
+`SETTLED_SHARE` storage and that inlet was given no inlet warning, `I-INLET-UNSETTLED` at
+`physics.<name>.prescribed_temperature.<tag>` says so for that inlet, with that share: an inlet that is off may be silent there, and a
 later end time, or the same channel behind an unheated duct, judges it. All 18 runs carry it, as do five more ends
 of the same documents (metal from 311 K at 3 s and from 330 and 293.15 K at 7 s, water from 330 K at 600 s and from
 293.15 K at 800 s; 14 % to 310 % off at the end). It also comes where the inlet is right and the run has not settled,
