@@ -5,13 +5,18 @@
   ]
  },
  "durations": {
-  "longest_test": {
-   "tests/simcase/test_cad_modes_runner.py": 26.6
-  },
   "seconds": {
-   "tests/simcase/test_cad_modes_corpus.py": 0.9,
-   "tests/simcase/test_cad_modes_runner.py": 128.4,
-   "tests/simcase/test_crosscheck_skfem_cad_modes.py": 3.4
+   "tests/simcase/test_cad_modes_corpus.py": 0.4,
+   "tests/simcase/test_cad_modes_runner.py": 153.4,
+   "tests/simcase/test_crosscheck_skfem_cad_modes.py": 3.5
+  }
+ },
+ "slow_tests": {
+  "other_tests_seconds": {
+   "tests/simcase/test_cad_modes_runner.py": 118.7
+  },
+  "tests": {
+   "tests/simcase/test_cad_modes_runner.py::test_case[MO10]": 34.7
   }
  }
 }
