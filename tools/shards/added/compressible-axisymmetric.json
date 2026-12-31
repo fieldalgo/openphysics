@@ -3,14 +3,14 @@
   "seconds": {
    "tests/galerkin/test_compressible_flow_axisymmetric.py": 4.0,
    "tests/simcase/test_compressible_flow2d_axisymmetric.py": 11.0,
-   "tests/simcase/test_compressible_flow2d_stagnation_and_side.py": 160.0
+   "tests/simcase/test_compressible_flow2d_stagnation_and_side.py": 190.0
   }
  },
  "slow_tests": {
   "tests": {
    "tests/simcase/test_compressible_flow2d_axisymmetric.py::test_the_axisymmetric_examples_run_settled_with_their_codes[compressible_cone_taylor_maccoll-codes0]": 45.0,
    "tests/simcase/test_compressible_flow2d_axisymmetric.py::test_the_axisymmetric_examples_run_settled_with_their_codes[compressible_conical_nozzle-codes1]": 50.0,
-   "tests/simcase/test_compressible_flow2d_stagnation_and_side.py::test_a_blunt_face_in_the_right_steady_state_is_quiet": 35.0,
+   "tests/simcase/test_compressible_flow2d_stagnation_and_side.py::test_a_blunt_face_in_the_right_state_with_a_thin_layer_gets_the_layer_words_only": 35.0,
    "tests/simcase/test_compressible_flow2d_stagnation_and_side.py::test_a_supersonic_inflow_side_reached_by_the_shock_is_warned_with_its_place": 33.0,
    "tests/simcase/test_compressible_flow2d_stagnation_and_side.py::test_the_side_warning_comes_from_the_engine_record": 42.0
   }

@@ -78,7 +78,8 @@ def test_a_blunt_face_held_in_the_wrong_steady_state_is_warned_with_an_element_s
     assert face_error(r) < -0.05                                  # the review's -16 %: the wrong steady state
     found = notes(r, "W-STAGNATION-LOW")
     assert len(found) == 1 and found[0].path == "physics.gas.slip_wall[0]"
-    fraction, cells, standoff = r.solved.front_stagnation_by_tag["outer"]
+    fraction, cells, standoff, face = r.solved.front_stagnation_by_tag["outer"]
+    assert 0.02 < face < 0.045                                  # the face's own elements, near the 30 mm asked
     assert fraction < 0.95 and len(cells) >= 1 and 0.04 < standoff < 0.08
     size = float(re.search(r"element_size at most ([0-9.e+-]+) m", found[0].message).group(1))
     assert size == pytest.approx(min(0.015, standoff / 5), rel=1e-2)
@@ -91,11 +92,16 @@ def test_the_stagnation_warning_comes_from_the_engine_record(monkeypatch):
     assert r.solved.front_stagnation_by_tag == {} and not notes(r, "W-STAGNATION-LOW")
 
 
-def test_a_blunt_face_in_the_right_steady_state_is_quiet():
+def test_a_blunt_face_in_the_right_state_with_a_thin_layer_gets_the_layer_words_only():
+    """At 24 mm the face holds the right state (no bubble), but its shock layer is about 2.4 elements thick: the
+    second branch warns of the layer, not of a false steady state (a warning on a right run that A4 counts)."""
     r = run(Document.from_dict(blunt(24)), verbose=False)
     assert abs(face_error(r)) < 0.01
-    assert not notes(r, "W-STAGNATION-LOW")
-    assert r.solved.front_stagnation_by_tag["outer"][0] >= 0.95
+    fraction, _cells, standoff, face = r.solved.front_stagnation_by_tag["outer"]
+    assert fraction >= 0.95 and standoff < 4 * face
+    found = notes(r, "W-STAGNATION-LOW")
+    assert len(found) == 1 and "shock layer" in found[0].message and "false steady state" not in found[0].message
+    assert f"at most {standoff / 5:.3g} m" in found[0].message
 
 
 def test_a_supersonic_inflow_side_reached_by_the_shock_is_warned_with_its_place():
@@ -114,3 +120,21 @@ def test_the_side_warning_comes_from_the_engine_record(monkeypatch):
     assert r.solved.disturbed_inflow_by_tag == {}
     assert not [d for d in notes(r, "W-INFLOW-SHOCKED") if "differs from the prescribed one" in d.message]
 
+
+
+def test_a_nozzle_that_stops_after_gas_entered_its_outlet_names_the_outlet_and_not_the_courant_number():
+    """The review's case C: the example nozzle with a subsonic outflow at 3 bar (a shock in the diverging part) stops,
+    and the words name the backflow at the outlet, not a smaller Courant number or a finer mesh, which do not help."""
+    from simcase.diagnostics import DocumentError
+    d = json.loads((ROOT / "examples/simcase/compressible_conical_nozzle.json").read_text(encoding="utf-8"))
+    e = d["physics"]["gas"]
+    e["initial"].update(pressure="300000 Pa", mass_density=f"{3e5 / (R * 300):.6g} kg/m^3")
+    e.pop("supersonic_outflow")
+    e["subsonic_outflow"] = {"top": {"pressure": "300000 Pa"}}
+    e["end_time"] = "0.03 s"
+    d["mesh"]["element_size"] = "30 mm"
+    with pytest.raises(DocumentError) as caught:
+        run(Document.from_dict(d), verbose=False)
+    words = str(caught.value)
+    assert "E-SOLVE-STOPPED" in words and "SubsonicOutflow 'top'" in words
+    assert "Courant" not in words and "finer mesh" not in words
