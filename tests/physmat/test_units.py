@@ -1305,6 +1305,8 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # I-REST-BETWEEN-ONSETS of thermal.buoyant3d (a box of unequal widths at rest below its own mesh's onset): 465
     # and 71 until then.
     # W-CREEPING-INERTIA of flow.stokes2d and flow.stokes3d (the inertia a creeping flow leaves out): 466 and 328 until then.
+    # W-STAGNATION-LOW of flow.compressible2d (a stagnation region in front of a wall below the total pressure an
+    # inviscid gas fed through the shock keeps): 447 and 317 until then.
     assert len(codes) == 467
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 66
     assert sum(1 for c in codes.values() if c["severity"] == "warning") == 329
