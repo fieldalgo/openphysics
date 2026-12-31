@@ -7,6 +7,8 @@ Registered bounds are kept as registered; a row that misses one fails and record
 iteration count exactly. The fault injections use galerkin.buoyant_flow3d.INJECT; each is mapped to the gate that
 must break (amendment item 9), here: the G1 error of the named field grows at least ten times at n = 4.
 """
+import re
+
 import numpy as np
 import pytest
 
@@ -660,7 +662,7 @@ def test_a_stop_at_rounding_is_a_stalled_newton_at_the_rounding_of_its_terms(dif
     assert hot.stopped_at_rounding
     assert not any(w.startswith("converged at the rounding") for w in hot.warnings)
     if difference == 1e-6:
-        assert error <= 1e-7                         # measured 2.0e-9
+        assert error <= 1e-7                         # measured 1.4e-9 (2.0e-9 before the converged-state check)
         assert not hot.warnings
     else:
         assert error <= 2 * resolved                 # measured 6.9e-5 against 6.7e-4
@@ -722,7 +724,8 @@ def test_used_up_iterations_on_a_falling_residual_are_not_converged(fluid, heat,
 
 
 def test_with_iterations_enough_the_stop_is_within_the_rounding_limit():
-    # water, flux, Ra 1e5, 1e-10 K converges at rounding in 7 iterations, 1.8e-4 off (eps T0 / dT = 6.7e-4)
+    # water, flux, Ra 1e5, 1e-10 K converges at rounding in 10 iterations, 9.1e-9 off (eps T0 / dT = 6.7e-4; 7
+    # iterations and 1.8e-4 before the converged-state check)
     hot = _heated_cube("water", 1e5, 1e-10, 300.0, "flux", 30)
     cold = _heated_cube("water", 1e5, 1e-10, 0.0, "flux", 30, steps=None)
     error = _speed_error(hot, cold)
@@ -745,6 +748,46 @@ def test_just_inside_the_resolution_limit_the_solve_is_kept():
     # 1e-10 K at 300 K: eps T0 / dT = 6.7e-4, below RESOLUTION_LIMIT (1e-3)
     result = _heated_cube("air", 1e5, 1e-10, 300.0, "side", 30, steps=None)
     assert result.continuation[-1][3] and bf.RESOLUTION_LIMIT == 1e-3
+
+
+# -- a converged velocity and temperature (galerkin._buoyant_flow_stop.Settled) ---------------
+
+SETTLED_AIR = dict(rho=1.18, mu=1.85e-5, k=0.026, cp=1006.0, beta=1 / 300)
+
+
+def _flux_air_cube(rayleigh, difference, level, **extra):
+    """The 20 mm air cube (n = 2, SUPG), wall x0 heated by k difference / L, wall x1 held at ``level`` K, T_ref the
+    level, gravity scaled to ``rayleigh`` along -z."""
+    a, L = SETTLED_AIR, 0.02
+    g = rayleigh * (a["mu"] / a["rho"]) * (a["k"] / (a["rho"] * a["cp"])) / (a["beta"] * difference * L ** 3)
+    return solve_buoyant_flow_3d(
+        cases.cube(2, size=(L, L, L)), fluid_regions="fluid", mass_density=a["rho"], dynamic_viscosity=a["mu"],
+        thermal_conductivity=a["k"], volumetric_heat_capacity=a["rho"] * a["cp"],
+        isobaric_expansion_coefficient=a["beta"], reference_temperature=level,
+        gravitational_acceleration=(0.0, 0.0, -g), prescribed_velocity={t: (0.0, 0.0, 0.0) for t in ALL},
+        prescribed_temperature={"x1": level}, inward_heat_flux={"x0": a["k"] * difference / L}, **extra)
+
+
+def test_a_slowly_falling_supg_newton_is_not_read_as_stalled(record_property):
+    # an independent check found this case accepted 1.4e-2 off the 0 K solution, where the warning states 8.6e-4:
+    # the lagged SUPG Newton falls by about 0.6 per iteration and was read as stalled at rounding. The registered
+    # gate: at most 3 times the stated error, or refused because the velocity or temperature is not converged
+    reference = None
+    for rayleigh in (1e5, 2e5, 2.7e5):                 # ramped at 0 K and 10 K, where rounding plays no part
+        reference = _flux_air_cube(rayleigh, 10.0, 0.0, initial=reference, newton_iterations=60)
+    try:
+        hot = _flux_air_cube(2.7e5, 1e-10, 300.0)
+    except BuoyantFlow3DConvergenceError as exc:
+        print(f"refused: {exc}")
+        assert "velocity or the temperature is not converged" in str(exc)
+        return
+    error = _speed_error(hot, reference)
+    found = [w for w in hot.warnings if w.startswith(ROUNDING)]
+    assert found
+    stated = float(re.search(r"wrong by at least about (?:eps T0 / dT = )?([0-9.e+-]+[0-9])", found[0]).group(1))
+    record_property("settled", {"error": error, "stated": stated, "path": hot.continuation})
+    print(f"Ra 2.7e5, 1e-10 K: {error:.2e} off, stated {stated:.1e}; path {hot.continuation}")
+    assert error <= 3 * stated                       # measured 3.2e-8 against 8.6e-4 (was 1.4e-2)
 
 
 # -- fluid entering without a prescribed temperature ------------------------------------------

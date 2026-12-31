@@ -24,7 +24,10 @@ class Settled:
     than what roundings of the rows' terms do to the solution, so a slowly falling iteration is not ended. ``best`` is
     the state with the smallest estimate judged so far, for when the solves run out or ``idle`` says they gain nothing.
 
-    ``system``: a CoupledSystem whose ``residual`` was evaluated at the state (it keeps the rows' ``terms``)."""
+    ``system``: a CoupledSystem whose ``residual`` was evaluated at the state (it keeps the rows' ``terms``). A
+    system may also keep ``stored``, the size of every unknown as stored: its rounding is then added to what the
+    roundings of the terms do, unchanged by the solve (galerkin.buoyant_flow3d, whose rows are formed from the
+    temperature's differences to a reference, so that the absolute level enters through the stored unknowns only)."""
 
     def __init__(self, system, bound=SETTLED):
         self.system, self.bound = system, bound
@@ -44,6 +47,9 @@ class Settled:
             if rounding is None:
                 signs = np.random.default_rng(0).choice((-1.0, 1.0), size=(2, len(vector)))
                 rounding = [factors.solve(np.finfo(float).eps * system.terms * s) for s in signs]
+                stored = getattr(system, "stored", None)
+                if stored is not None:       # the unknowns' own rounding, which a solve returns as it is
+                    rounding = [r + np.finfo(float).eps * stored * s for r, s in zip(rounding, signs)]
             by_rounding = max(_largest(r[rows]) for r in rounding)
             if size <= AT_REST * by_rounding:
                 continue
