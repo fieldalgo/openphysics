@@ -261,9 +261,13 @@ about three times the work of the run.
   error", never "wrong": on the development runs it fired on about 16 % of good runs (13 of 80).
 - The quantities are the stored water of each region, the cumulative inflow of each name and the depth of the added
   water. The heads are not judged.
-- Where the check cannot compare (the run at the asked-for steps was refused, every quantity is below its floor, or
-  that run halved every step itself as far as the check), the run carries `I-RICHARDS-STEP-NOT-JUDGED` at
-  `physics.<n>.step_check` with the reason.
+- A quantity has no verdict where its change is below its floor or where more than 5 % of its change falls in steps
+  that the run at the asked-for steps halved itself as far as the check (the two runs then take the same steps there);
+  `I-RICHARDS-STEP-NOT-JUDGED` at `physics.<n>.step_check` names each such quantity and why, beside the warning if
+  there is one. In runs that halve some steps this takes most quantities.
+- Where the check cannot compare at all (the run at the asked-for steps was refused, fewer than 3 steps are asked
+  for, every quantity has no verdict, or that run halved every step itself as far as the check), the same info says
+  why.
 - Without the key, a transient run carries `I-RICHARDS-STEP-NOT-JUDGED` at `physics.<n>`: its time-step error is not
   judged.
 - Refused (`E-CONTRACT`) in a steady study and with a solute block; a value other than `true` or `false` is refused.
@@ -343,7 +347,7 @@ the table's interpolant), SK6 (a stored check of the example) and SK8 (a bulk de
 | `front_resolution`, `front_conductivity_ratio`, `front_resolution_judged`, `front_resolution_note` | the engine's two front measures (reported, not judged); `front_resolution_judged` is `true` only after the resolution check; the note is there when water enters unsaturated soil |
 | `estimated_infiltration_error` | `{name: value}`, the estimated relative error of the infiltrated amount of each boundary with a given head at the last instant |
 | `resolution_check` | with `resolution_check: true`: `{applicable, coarse, refined, relative_change, evaporated_coarse, evaporated_refined, evaporated_relative_change, runoff, head_change, head_scale, compared, changes, not_judged, quantity, resolved, refined_nodes, refined_steps}` (the quantities compared, by name; `runoff` is `{name: {coarse, refined, relative_change}}`, post hoc, review R1), or `{applicable: false, reason}` |
-| `step_check` | with `step_check: true`: `{steps_asked, steps_solved, note, estimates, largest_estimate, limit, advised_steps, not_judged}` ([step check](#step-check)); the note says that the results are those of the halved run |
+| `step_check` | with `step_check: true`: `{steps_asked, steps_solved, note, estimates, largest_estimate, limit, advised_steps, not_judged, intervals_halved_as_far_by_the_run, same_step_shares}` ([step check](#step-check)); the note says that the results are those of the halved run |
 | `engine_options` | the options as used |
 | `atmospheric` | with `atmospheric_boundary`: `{name: {nodes, ponded_nodes, limited_nodes, potential_inward_volumetric_flow_rate_per_depth, runoff_volumetric_flow_rate_per_depth, unmet_evaporation_volumetric_flow_rate_per_depth, runoff_fluid_volume_per_depth}}`: the counts per instant, the potential inflow, the runoff and the evaporation deficit (m²/s) and the cumulative runoff (m²); the name's outward rate is minus its actual inflow, potential − runoff + deficit |
 | `water_level` | with `water_level_elevation`: `{name: {held_nodes, seepage_nodes, seepage_volumetric_flow_rate_per_depth, active_nodes}}`, the seepage part of the name's outflow |
@@ -369,7 +373,7 @@ would exceed 2 GiB are refused before the solve.
 | `W-RICHARDS-PONDING` | infiltration through a rain or flux name raises the head on its upward-facing edges above `10 × head_tolerance` (the engine's rule; never for a zero flux, an injection from below or a well wall) | `physics.<n>.rainfall_rate.<name>` or `….inward_volumetric_flux.<name>` |
 | `W-RICHARDS-RESOLUTION` | with `resolution_check: true`, the infiltrated or the evaporated amount, the runoff of an atmospheric name (post hoc, review R1), or (steady) the pressure head, changes by more than 5 % on the refined run | `physics.<n>.resolution_check` |
 | `W-RICHARDS-STEP-ERROR` | with `step_check: true`, a quantity's estimated time-step error exceeds 3 %: the quantity, the estimate and the advised steps ([step check](#step-check)) | `physics.<n>.step_check` |
-| `I-RICHARDS-STEP-NOT-JUDGED` | a transient run without `step_check` (its time-step error is not judged), or with it where the check cannot compare, with the reason | `physics.<n>`, or `physics.<n>.step_check` |
+| `I-RICHARDS-STEP-NOT-JUDGED` | a transient run without `step_check` (its time-step error is not judged), or with it: each quantity without a verdict and why, or why the check cannot compare at all | `physics.<n>`, or `physics.<n>.step_check` |
 | `W-RICHARDS-HEAD-NOT-LEVEL` | a prescribed head on a name whose height along `g_hat` spans more than `10 × head_tolerance`: one value over a height is not a pool or a water table | `physics.<n>.prescribed_pressure_head.<name>` |
 | `I-RICHARDS-SUBSTEPS` | some step was solved in substeps | `physics.<n>` |
 | `W-RICHARDS-FRONT-RESOLUTION` | the infiltrated amount of a boundary with a given head is estimated more than 5 % off (*Is the wetting front resolved?*) | `physics.<n>.prescribed_pressure_head.<name>` or `….water_level_elevation.<name>` |
