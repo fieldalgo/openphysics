@@ -13,8 +13,11 @@ material behind each name) is passed as arguments. The
 [stage 3 preview](geometry_document.md#stage-3-preview-wavebit-not-frozen) lists what an
 amendment has to add; [what is refused](#what-is-refused) says where this lowering stops until then.
 
+[`rcwa_job` and `run_job`](#a-job-and-a-run-in-a-separate-process) bind the stack to an excitation
+into a portable Wavebit job and run it in a separate process.
+
 Wavebit is not a simcase dependency. Install it beside simcase (`pip install wavebit`); without
-it the function refuses by name and says so. The lowering was checked against Wavebit 0.0.6.
+it the functions refuse by name and say so. They were checked against Wavebit 0.0.6.
 
 ## Use
 
@@ -112,9 +115,65 @@ Not available yet, each waiting for a contract amendment: oblique and hexagonal 
 ellipses, rotated shapes, sloped side walls, half-space media written in the document, and
 features that wrap across the cell. FDTD scenes are not lowered.
 
+## A job and a run in a separate process
+
+`rcwa_job` takes the arguments of `rcwa_stack` and an excitation and numerics written with
+Wavebit, and returns a `wavebit.Job`: the portable form of one solve (`wavebit.job/v2`).
+`run_job` runs a job in a separate Python process and returns Wavebit's run record.
+
+```python
+from simcase.geometry_wavebit import rcwa_job, run_job
+
+job = rcwa_job(document, materials=materials, above="air", below="SiO2",
+               excitation=rcwa.Excitation(wavelength=633.0, sources=(rcwa.PlaneWave(polarization="s"),)),
+               numerics=rcwa.Numerics(orders=(5, 5)))
+text = job.to_json()                                   # the wavebit.job/v2 text; job.key is its SHA-256
+
+record = run_job(job, "runs/pillar", timeout=600)      # a new directory; a wavebit.records.RunRecord
+R = record.outputs["reflected"]["efficiency"]          # NumPy arrays, shape (wavelength, order_v, order_u)
+T = record.outputs["transmitted"]["efficiency"]
+print(float(R.sum()), float(T.sum()))                  # 0.01578659763167098 0.9842134023683172
+```
+
+With the document and materials of [Use](#use), this printed the same two numbers as the solve
+in the calling process there (Wavebit 0.0.6, CPython 3.12.3, NumPy 2.5.4, SciPy 1.18.1).
+
+`rcwa_job(document, *, materials, above, below, excitation, numerics, outputs=None, execution=None, component=None, length_unit=None)`:
+
+- `excitation` is a `wavebit.rcwa.Excitation`. Its wavelengths are in the job's length unit
+  (`job.problem.units`), the unit `rcwa_stack` lowers to.
+- `numerics` is a `wavebit.rcwa.Numerics`; `outputs` (`wavebit.rcwa.Outputs`) and `execution`
+  (`wavebit.Execution`: backend, device, precision) default to Wavebit's.
+- The geometry refusals of [What is refused](#what-is-refused) come first. After them Wavebit
+  validates what it is given, and its errors pass through unchanged.
+- `wavebit.run(job)` solves the job in the calling process.
+
+`run_job(job, path, *, timeout=None, include_source=True)`:
+
+- The process is the calling interpreter (`sys.executable`) running
+  `wavebit.records.run_recorded` from the Wavebit the caller imported. The job goes in on
+  standard input; no temporary file is written.
+- `path` is a new directory. If it exists, a `FileExistsError` is raised before any process
+  starts and nothing in it is touched.
+- The record is Wavebit's own (`wavebit.run/v2`): `job.json`, `observations.json`, `arrays.npz`,
+  `manifest.json` (environment, source identity, timing, file hashes) and, unless
+  `include_source=False`, `source.zip`, a copy of Wavebit's source (about 2 MB with Wavebit
+  0.0.6; the other four files were about 115 kB for the example). `run_job` reads it back with
+  `wavebit.records.load_run`, which verifies the hashes, and returns it.
+- `timeout` (seconds) stops the process. A stopped or failed process raises `RcwaRunError`:
+  `returncode` (`None` after a timeout), `stderr` (the traceback) and `path`; the message
+  carries Wavebit's whole error message.
+- Wavebit creates the directory only after the solve, so a failed or stopped solve leaves none.
+  A write that is interrupted can leave a directory without `manifest.json`; it is not deleted.
+
+These two functions add nothing to OpenPhysics' own vocabulary: no document kind, no provider,
+no Studio page and no record format. A Wavebit job is not a simcase document and is not run by
+`simcase.run`.
+
 ## Verification
 
-`tests/simcase/test_geometry_wavebit.py`; the criteria were fixed before the code was written.
+`tests/simcase/test_geometry_wavebit.py` and `tests/simcase/test_geometry_wavebit_run.py`; the
+criteria were fixed before the code was written.
 
 | Check | Criterion | Result |
 |---|---|---|
@@ -122,12 +181,20 @@ features that wrap across the cell. FDTD scenes are not lowered.
 | W2: 25 seeded documents (1 to 3 layers, 1 to 4 features, maps, a cell off the origin): Wavebit's `rcwa.sample_structure` of every lowered layer, 64 x 64 samples, against an oracle that reads the written numbers with exact rational point membership and shares no code with the lowering | 0 mismatches among the samples whose four neighbours agree in the oracle | passed |
 | W3: one document per refusal | code, path and every name in the message | passed |
 | W4: R + T on the lossless W1 structures | within 1e-10 of 1 | passed |
+| J1: `rcwa_job(...).to_json()` against the same job written by hand in Wavebit (one layer; three layers with two maps) | equal byte for byte, and equal `key` | passed |
+| J2: per-order R and T in the record `run_job` returns against `wavebit.run` of the same job in the calling process | difference exactly 0 | passed |
+| J3: the record | holds the given job, says `run_recorded` executed it; an existing path is refused before any process and left untouched | passed |
+| J4: failures | a solve Wavebit refuses (exit code and Wavebit's whole message), a timeout (process stopped, no directory), Wavebit not installed: each by name | passed |
+| J5: a geometry refusal | raised by `rcwa_job` before any process or file | passed |
 
 Five deliberate faults in the lowering (a circle centre left unshifted, `map` ignored, layers
 reversed, a rectangle's width and height swapped, the containment check removed) each failed
-at least one of these checks.
+at least one of these checks, and so did four in the run (the timeout ignored, `outputs`
+dropped, the existing-path check removed, a failed process not raised).
 
 Limits of this evidence: W1 and W2 show that the lowered declarations are the ones a person
 would write for the same document; they do not test Wavebit's solver, which has its own
 acceptance. W2 does not compare samples next to a boundary, where Wavebit's renderer may blend.
-The checks ran on Linux with Wavebit 0.0.6 from PyPI; macOS and Windows were not run.
+J2 compares two processes on one machine and one environment; it says nothing about another
+machine or another BLAS. The checks ran on Linux with Wavebit 0.0.6 from PyPI; macOS and
+Windows were not run by hand.

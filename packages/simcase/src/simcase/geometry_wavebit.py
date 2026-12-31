@@ -31,14 +31,25 @@ Refused by name, never lowered silently (``GeometryError``, ``E-CONTRACT`` at th
 - a component that is not ``3d``, or holds anything but one ``layers`` feature, or whose z range
   is not exactly the stack's.
 
-``wavebit`` is no simcase dependency: it is imported when the function is called, and its absence
+``rcwa_job`` binds the lowered stack to an excitation and numerics written with Wavebit into a
+portable ``wavebit.Job`` (``wavebit.job/v2``), and ``run_job`` runs a job in a separate Python
+process and returns Wavebit's own run record (``wavebit.run/v2``). Neither adds a document kind,
+a provider, a Studio page or a record format to OpenPhysics: the excitation, numerics and outputs
+are Wavebit's vocabulary, and the record is Wavebit's.
+
+``wavebit`` is no simcase dependency: it is imported when a function is called, and its absence
 is a refusal that says how to install it. Everything before that import is the standard library.
 """
 
 from __future__ import annotations
 
+import json
+import os
+import subprocess
+import sys
 from dataclasses import dataclass
 from fractions import Fraction
+from pathlib import Path
 from typing import Any, Mapping
 
 from .geometry_document import Component, GeometryError, GeometryModel, parse
@@ -248,3 +259,118 @@ def rcwa_stack(document, *, materials: Mapping[str, Any], above: str, below: str
     stack = rcwa.Stack(period=period, layers=tuple(layers), top=top, bottom=bottom)
     return RcwaStack(stack=stack, units=wavebit.Units(length=length_unit), component=comp.name,
                      length_unit=length_unit, layers=tuple(names), regions=tuple(ids))
+
+
+# ----------------------------------------------------------------------------- jobs and runs
+
+#: What the separate process runs: the job arrives on standard input, the record goes to argv[1],
+#: argv[2] is the directory this process imported wavebit from, so that both run the same Wavebit, and
+#: argv[3] says whether the record keeps a copy of Wavebit's source ("1") or only its identity ("0").
+#: A failure keeps its traceback on standard error and ends it with one JSON line: the error's type
+#: and its whole message (Wavebit's messages span several lines).
+_WORKER = ("import json, sys, traceback\n"
+           "sys.path.insert(0, sys.argv[2])\n"
+           "try:\n"
+           "    from wavebit import Job\n"
+           "    from wavebit.records import run_recorded\n"
+           "    job = Job.from_json(sys.stdin.read())\n"
+           "    run_recorded(job, sys.argv[1], include_source=sys.argv[3] == '1')\n"
+           "except Exception as exc:\n"
+           "    traceback.print_exc()\n"
+           "    print(json.dumps({'error': type(exc).__name__, 'message': str(exc)}), file=sys.stderr)\n"
+           "    sys.exit(1)\n")
+
+
+class RcwaRunError(RuntimeError):
+    """The separate process that ran a Wavebit job did not finish with a record.
+
+    ``returncode`` is the process's exit code, or ``None`` when it was stopped at ``timeout``;
+    ``stderr`` is what it wrote to standard error (the traceback, then the error as one JSON line);
+    ``path`` is the record directory that was asked for."""
+
+    def __init__(self, message: str, *, returncode, stderr: str, path):
+        super().__init__(message)
+        self.returncode = returncode
+        self.stderr = stderr
+        self.path = path
+
+
+def rcwa_job(document, *, materials: Mapping[str, Any], above: str, below: str, excitation, numerics,
+             outputs=None, execution=None, component: str | None = None, length_unit: str | None = None):
+    """A portable ``wavebit.Job`` for one ``3d`` component of a version 1 geometry document.
+
+    The stack is ``rcwa_stack``'s (same arguments, same refusals, all before anything else).
+    ``excitation`` is a ``wavebit.rcwa.Excitation`` whose wavelengths are in the returned job's
+    length unit (``job.problem.units``), ``numerics`` a ``wavebit.rcwa.Numerics``; ``outputs``
+    (``wavebit.rcwa.Outputs``) and ``execution`` (``wavebit.Execution``) default to Wavebit's.
+    Wavebit validates what it is given and its errors pass through unchanged.
+
+    ``job.to_json()`` is the ``wavebit.job/v2`` text; ``wavebit.run(job)`` solves it in this
+    process, and :func:`run_job` in a separate one."""
+    lowered = rcwa_stack(document, materials=materials, above=above, below=below, component=component,
+                         length_unit=length_unit)
+    wavebit, rcwa = need_wavebit()
+    given = {} if outputs is None else {"outputs": outputs}
+    problem = rcwa.Problem(stack=lowered.stack, units=lowered.units, excitation=excitation, **given)
+    return wavebit.Job(solver="rcwa", problem=problem, numerics=numerics,
+                       **({} if execution is None else {"execution": execution}))
+
+
+def run_job(job, path, *, timeout: float | None = None, include_source: bool = True):
+    """Run a ``wavebit.Job`` in a separate Python process and return its run record.
+
+    The process is this interpreter (``sys.executable``) running
+    ``wavebit.records.run_recorded`` from the Wavebit this process imported: the job goes in on standard input as its ``wavebit.job/v2``
+    text, and the record (``wavebit.run/v2``: the job, the outputs, the environment and the
+    identity of Wavebit's source) is written to the new directory ``path``. The record is then
+    read back and verified with ``wavebit.records.load_run`` and returned (a
+    ``wavebit.records.RunRecord``). ``include_source`` is ``run_recorded``'s: by default the record
+    also keeps a copy of Wavebit's source (about 2 MB with Wavebit 0.0.6); ``False`` keeps only
+    its identity.
+
+    ``path`` must not exist: a ``FileExistsError`` is raised before any process starts, and
+    nothing there is touched. ``timeout`` (seconds) stops the process; a stopped or failed process
+    raises :class:`RcwaRunError` with the exit code and what the process wrote. Wavebit creates
+    the directory only after the solve, so a failed solve leaves none; an interrupted write can
+    leave a directory without ``manifest.json``, which is never deleted here."""
+    wavebit, _ = need_wavebit()
+    if not isinstance(job, wavebit.Job):
+        raise TypeError("run_job takes a wavebit.Job (rcwa_job makes one from a geometry document)")
+    if type(include_source) is not bool:
+        raise TypeError("include_source is True or False")
+    target = Path(path)
+    if target.exists() or target.is_symlink():
+        raise FileExistsError(f"{target}: a run record is written to a new directory; this path exists")
+    from wavebit.records import load_run
+    text = job.to_json()
+    command = [sys.executable, "-c", _WORKER, str(target), str(Path(wavebit.__file__).resolve().parents[1]),
+               "1" if include_source else "0"]
+    try:
+        done = subprocess.run(command, input=text, capture_output=True, text=True, encoding="utf-8",
+                              errors="replace", timeout=timeout,
+                              env={**os.environ, "PYTHONIOENCODING": "utf-8"})
+    except subprocess.TimeoutExpired as exc:
+        stderr = exc.stderr if isinstance(exc.stderr, str) else (exc.stderr or b"").decode("utf-8", "replace")
+        raise RcwaRunError(f"the Wavebit job did not finish within {timeout} s and was stopped; "
+                           f"{_left(target)}", returncode=None, stderr=stderr, path=target) from None
+    if done.returncode != 0:
+        raise RcwaRunError(f"the Wavebit job failed in its process (exit code {done.returncode}): "
+                           f"{_said(done.stderr)}; {_left(target)}", returncode=done.returncode,
+                           stderr=done.stderr, path=target)
+    return load_run(target)
+
+
+def _said(stderr: str) -> str:
+    """The failure in the process's own words: the worker's closing JSON line, else the last line."""
+    last = next((line for line in reversed(stderr.splitlines()) if line.strip()), "")
+    try:
+        told = json.loads(last)
+        return f"{told['error']}: {told['message']}"
+    except (ValueError, TypeError, KeyError):
+        return last.strip() or "it wrote no message"
+
+
+def _left(target: Path) -> str:
+    if not target.exists():
+        return f"no record was written to {target}"
+    return f"{target} exists and holds no complete record unless it has manifest.json; it was not deleted"

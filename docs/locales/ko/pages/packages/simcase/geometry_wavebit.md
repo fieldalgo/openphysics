@@ -11,9 +11,11 @@ RCWA에 필요하지만 버전 1에 없는 것(스택 위아래의 매질, 재�
 보완이 더해야 할 것은 [3단계 미리보기](geometry_document.md#3단계-미리보기-wavebit-동결-아님)에 있고,
 그때까지 이 변환이 멈추는 곳은 [거부하는 것](#거부하는-것)에 있습니다.
 
+[`rcwa_job`과 `run_job`](#작업과-별도-프로세스-실행)은 스택에 입사 조건을 묶어 옮길 수 있는 Wavebit
+작업으로 만들고, 그것을 별도 프로세스에서 실행합니다.
+
 Wavebit은 simcase의 의존성이 아닙니다. simcase 옆에 따로 설치합니다(`pip install wavebit`). 설치되어
-있지 않으면 함수가 이름을 밝혀 거부하고 설치 방법을 알려 줍니다. 이 변환은 Wavebit 0.0.6으로
-확인했습니다.
+있지 않으면 함수들이 이름을 밝혀 거부하고 설치 방법을 알려 줍니다. Wavebit 0.0.6으로 확인했습니다.
 
 ## 사용
 
@@ -109,9 +111,64 @@ print(float(result.R.sum()), float(result.T.sum()))    # 0.01578659763167098 0.9
 아직 없는 것은 다음과 같고, 각각 계약 보완을 기다립니다. 비스듬한 셀과 육각 셀, 타원, 회전한 도형,
 기운 옆벽, 문서에 적는 반공간 매질, 셀을 넘어 감기는 피처. FDTD 장면은 변환하지 않습니다.
 
+## 작업과 별도 프로세스 실행
+
+`rcwa_job`은 `rcwa_stack`의 인자에 더해 Wavebit으로 쓴 입사 조건과 수치 설정을 받아 `wavebit.Job`을
+돌려줍니다. 풀이 하나를 옮길 수 있게 적은 형식입니다(`wavebit.job/v2`). `run_job`은 작업을 별도의
+Python 프로세스에서 실행하고 Wavebit의 실행 기록을 돌려줍니다.
+
+```python
+from simcase.geometry_wavebit import rcwa_job, run_job
+
+job = rcwa_job(document, materials=materials, above="air", below="SiO2",
+               excitation=rcwa.Excitation(wavelength=633.0, sources=(rcwa.PlaneWave(polarization="s"),)),
+               numerics=rcwa.Numerics(orders=(5, 5)))
+text = job.to_json()                                   # wavebit.job/v2 텍스트. job.key는 그 SHA-256
+
+record = run_job(job, "runs/pillar", timeout=600)      # 새 디렉터리. wavebit.records.RunRecord
+R = record.outputs["reflected"]["efficiency"]          # NumPy 배열, 모양 (파장, 차수 v, 차수 u)
+T = record.outputs["transmitted"]["efficiency"]
+print(float(R.sum()), float(T.sum()))                  # 0.01578659763167098 0.9842134023683172
+```
+
+[사용](#사용)의 문서와 재료로 실행하면, 그곳에서 호출한 프로세스 안에서 푼 것과 같은 두 숫자가
+출력됐습니다(Wavebit 0.0.6, CPython 3.12.3, NumPy 2.5.4, SciPy 1.18.1).
+
+`rcwa_job(document, *, materials, above, below, excitation, numerics, outputs=None, execution=None, component=None, length_unit=None)`:
+
+- `excitation`은 `wavebit.rcwa.Excitation`입니다. 파장은 작업의 길이 단위(`job.problem.units`)로
+  씁니다. `rcwa_stack`이 변환하는 단위와 같습니다.
+- `numerics`는 `wavebit.rcwa.Numerics`입니다. `outputs`(`wavebit.rcwa.Outputs`)와
+  `execution`(`wavebit.Execution`: 백엔드, 장치, 정밀도)의 기본값은 Wavebit의 기본값입니다.
+- [거부하는 것](#거부하는-것)의 형상 거부가 먼저 일어납니다. 그 뒤에는 Wavebit이 받은 것을
+  검증하고, Wavebit의 오류가 그대로 전달됩니다.
+- `wavebit.run(job)`은 작업을 호출한 프로세스 안에서 풉니다.
+
+`run_job(job, path, *, timeout=None, include_source=True)`:
+
+- 프로세스는 호출한 인터프리터(`sys.executable`)이고, 호출한 쪽이 불러온 Wavebit의
+  `wavebit.records.run_recorded`를 실행합니다. 작업은 표준 입력으로 넘기며 임시 파일을 쓰지
+  않습니다.
+- `path`는 새 디렉터리입니다. 이미 있으면 프로세스를 시작하기 전에 `FileExistsError`가 나고 그 안의
+  것은 건드리지 않습니다.
+- 기록은 Wavebit 자신의 형식(`wavebit.run/v2`)입니다. `job.json`, `observations.json`, `arrays.npz`,
+  `manifest.json`(환경, 소스 식별, 시간, 파일 해시)이 들어 있고, `include_source=False`가 아니면
+  Wavebit 소스의 사본 `source.zip`도 들어 있습니다(Wavebit 0.0.6에서 약 2 MB. 예제에서 나머지 네
+  파일은 약 115 kB였습니다). `run_job`은 해시를 검증하는 `wavebit.records.load_run`으로 기록을 다시
+  읽어 돌려줍니다.
+- `timeout`(초)이 지나면 프로세스를 멈춥니다. 멈췄거나 실패한 프로세스는 `RcwaRunError`를 냅니다.
+  `returncode`(시간 초과면 `None`), `stderr`(트레이스백), `path`를 갖고, 메시지에 Wavebit의 오류
+  메시지 전체가 들어갑니다.
+- Wavebit은 풀이가 끝난 뒤에야 디렉터리를 만들므로, 실패하거나 멈춘 풀이는 디렉터리를 남기지
+  않습니다. 쓰는 도중에 끊기면 `manifest.json`이 없는 디렉터리가 남을 수 있고, 지우지 않습니다.
+
+이 두 함수는 OpenPhysics 자신의 어휘에 아무것도 더하지 않습니다. 문서 종류, 공급자, Studio 쪽, 기록
+형식이 늘지 않습니다. Wavebit 작업은 simcase 문서가 아니며 `simcase.run`이 실행하지 않습니다.
+
 ## 검증
 
-`tests/simcase/test_geometry_wavebit.py`. 기준은 코드를 쓰기 전에 정했습니다.
+`tests/simcase/test_geometry_wavebit.py`와 `tests/simcase/test_geometry_wavebit_run.py`. 기준은 코드를
+쓰기 전에 정했습니다.
 
 | 확인 | 기준 | 결과 |
 |---|---|---|
@@ -119,12 +176,19 @@ print(float(result.R.sum()), float(result.T.sum()))    # 0.01578659763167098 0.9
 | W2: 시드 문서 25개(층 1~3개, 피처 1~4개, map, 원점에서 벗어난 셀). 변환한 층마다 Wavebit의 `rcwa.sample_structure` 64 x 64 표본을, 적힌 숫자를 읽어 정확한 유리수로 점의 안팎을 판정하고 변환 코드를 공유하지 않는 판정기와 비교 | 판정기에서 네 이웃이 같은 표본 가운데 불일치 0개 | 통과 |
 | W3: 거부마다 문서 하나 | 코드, 경로, 메시지 안의 모든 이름 | 통과 |
 | W4: 손실 없는 W1 구조의 R + T | 1과의 차이 1e-10 이하 | 통과 |
+| J1: `rcwa_job(...).to_json()`을 같은 작업을 Wavebit에서 직접 쓴 것과 비교(한 층, 두 개의 map이 있는 세 층) | 바이트 단위로 같고 `key`도 같음 | 통과 |
+| J2: `run_job`이 돌려준 기록의 차수별 R·T를, 같은 작업을 호출한 프로세스에서 `wavebit.run`으로 푼 값과 비교 | 차이가 정확히 0 | 통과 |
+| J3: 기록 | 받은 작업을 담고 `run_recorded`가 실행했다고 적음. 이미 있는 경로는 프로세스 전에 거부하고 건드리지 않음 | 통과 |
+| J4: 실패 | Wavebit이 거부하는 풀이(종료 코드와 Wavebit 메시지 전체), 시간 초과(프로세스 멈춤, 디렉터리 없음), Wavebit 미설치를 각각 이름을 밝혀 알림 | 통과 |
+| J5: 형상 거부 | 프로세스나 파일이 생기기 전에 `rcwa_job`에서 발생 | 통과 |
 
 변환기에 일부러 넣은 결함 다섯 가지(원 중심을 옮기지 않음, `map` 무시, 층 순서 뒤집기, 사각형의
 너비와 높이 바꾸기, 도메인 안에 있는지 확인하지 않음)는 각각 이 확인 가운데 하나 이상에서
-실패했습니다.
+실패했습니다. 실행 쪽에 넣은 네 가지(시간 초과 무시, `outputs` 버림, 이미 있는 경로 확인 제거, 실패한
+프로세스를 알리지 않음)도 그랬습니다.
 
 이 근거의 한계: W1과 W2는 변환한 선언이 같은 문서를 보고 사람이 쓸 선언과 같다는 것을 보입니다.
 Wavebit의 해석기 자체는 시험하지 않으며, 해석기에는 따로 수용 기준이 있습니다. W2는 경계 바로 옆의
-표본을 비교하지 않습니다. 그곳에서는 Wavebit의 렌더러가 값을 섞을 수 있습니다. 확인은 Linux에서
-PyPI의 Wavebit 0.0.6으로 실행했고, macOS와 Windows에서는 실행하지 않았습니다.
+표본을 비교하지 않습니다. 그곳에서는 Wavebit의 렌더러가 값을 섞을 수 있습니다. J2는 한 기계, 한
+환경의 두 프로세스를 비교한 것이며 다른 기계나 다른 BLAS에 대해서는 아무것도 말하지 않습니다. 확인은
+Linux에서 PyPI의 Wavebit 0.0.6으로 실행했고, macOS와 Windows에서는 직접 실행하지 않았습니다.
