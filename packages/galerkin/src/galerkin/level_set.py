@@ -362,25 +362,30 @@ class _Upstream:
         return total
 
 
-def _warn_area(area, crossed, whole, corrected=False, closed=True):
+def _warn_area(area, crossed, whole, corrected=False, closed=True, preserving=False):
     """Warn when the area of the smaller phase changed by more than AREA_CHANGE of itself, not counting ``crossed``, the inside
     phase that left the domain of area ``whole``. ``corrected``: the run held the initial area, which is wrong by what crossed.
-    ``closed``: nothing can cross."""
+    ``closed``: nothing can cross. ``preserving``: the run already redistances with "interface_preserving", or never does, so it is not
+    advised."""
     inside = area[0] <= 0.5*whole
     phase, smaller, sign = ("inside", area[0], 1) if inside else ("outside", whole - area[0], -1)
     if corrected:
         if abs(crossed) > AREA_CHANGE*smaller:
             way = "left through" if sign*crossed > 0 else "entered through"
+            instead = "Leave area_correction out" if preserving else f'Give redistancing="interface_preserving" instead. {_PRESERVING_LIMIT}'
             warnings.warn(f"{100*abs(crossed)/smaller:.2g} % of the {phase} phase {way} the boundary, and area_correction=True undid it, "
-                          "because it holds the initial area: the result is wrong. Give "
-                          f'redistancing="interface_preserving" instead. {_PRESERVING_LIMIT}', AreaChangeWarning, stacklevel=3)
+                          f"because it holds the initial area: the result is wrong. {instead}", AreaChangeWarning, stacklevel=3)
         return
     change = sign*(area[-1] + crossed - area[0])/smaller
     if abs(change) > AREA_CHANGE:
+        correct = "area_correction=True, which restores the initial area after each redistancing"
+        if preserving:
+            advice = f"Give {correct}, or refine the mesh" if closed else "Refine the mesh"
+        else:
+            advice = f'Give {correct + ", or " if closed else ""}redistancing="interface_preserving", or refine the mesh. {_PRESERVING_LIMIT}'
         warnings.warn(f"the {phase} phase has {'lost' if change < 0 else 'gained'} {100*abs(change):.2g} % of its area over the run, not "
-                      "counting what crossed the boundary: redistancing and advection do not keep it exactly. Give "
-                      + ("area_correction=True, which restores the initial area after each redistancing, or " if closed else "")
-                      + f'redistancing="interface_preserving", or refine the mesh. {_PRESERVING_LIMIT}', AreaChangeWarning, stacklevel=3)
+                      f"counting what crossed the boundary: redistancing and advection do not keep it exactly. {advice}",
+                      AreaChangeWarning, stacklevel=3)
 
 
 def _clip(parent, bary, vals):
@@ -950,7 +955,8 @@ def solve_two_phase_flow(mesh, *, time, initial_level_set, mass_density, dynamic
     if not closed:
         upstream = _Upstream(space, edges)
         crossed = sum(upstream.crossed(flow, *levels[k:k + 2], *velocities[k:k + 2], dt) for k in range(len(levels) - 1))
-    _warn_area(area, crossed, float(space.area.sum()), corrected=bool(correct and every), closed=closed)
+    _warn_area(area, crossed, float(space.area.sum()), corrected=bool(correct and every), closed=closed and bool(every),
+               preserving=method == "interface_preserving" or not every)
     frozen = readonly_copy
     return TwoPhaseFlowResult(frozen(t), frozen(np.stack([vel[:, :n2], vel[:, n2:]], axis=-1)),
                               frozen(np.array(pressures)), frozen(np.array(levels)), frozen(space.space.edges),
