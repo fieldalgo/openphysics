@@ -14,7 +14,7 @@ flow. NumPy and SciPy only. See docs/packages/galerkin/richards.md.
 import inspect
 import math
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from types import MappingProxyType, SimpleNamespace
 
 import numpy as np
@@ -89,6 +89,20 @@ DRAINAGE_GUESS_CAP = 0.99
 #: the law. A steady solve tries it first from each start, then Newton in h; a time step only where it failed without
 #: it at the last halving
 NEAR_SATURATION_SCALE = 0.01
+#: step_check (registered before the code; the thresholds were chosen on development data and frozen before the
+#: held-out run): a quantity's estimated time-step error, |Q_dt - Q_dt/2| over the returned run's largest change of Q,
+#: warns above this
+STEP_CHECK_LIMIT = 0.03
+#: ... and the steps advised aim at this estimate (first order: ceil(n x estimate / STEP_CHECK_ADVICE))
+STEP_CHECK_ADVICE = 0.015
+#: a water quantity whose change is below this share of the run's largest water change has no verdict; the depth of
+#: the added water's centroid has none where the stored change is below that share or its own change below
+#: STEP_CHECK_DEPTH_FLOOR m
+STEP_CHECK_FLOOR = 0.01
+STEP_CHECK_DEPTH_FLOOR = 0.01
+#: the start of the step check's warning sentence, and of its sentence where it cannot speak
+STEP_CHECK_SENTENCE = "step check: estimated time-step error"
+STEP_CHECK_NOT_JUDGED = "step check: time-step error not judged"
 
 
 class VanGenuchtenMualem:
@@ -390,6 +404,8 @@ class RichardsResult(ResultSurface):
     Water-level tags: seepage_outflow_rate_per_depth {tag: (S+1,) m^2/s}, the part of the tag's outward rate through
     its active seepage nodes; water_level_nodes {tag: (n,)} and water_level_held {tag: (S+1, n) bool}; their seepage
     nodes are in seepage_nodes and seepage_active.
+    step_check: None, or with solve_richards(step_check=True) the check's report (a read-only mapping, see
+    solve_richards); the result is then that of the run with every step halved.
     """
     time: np.ndarray
     pressure_head: np.ndarray
@@ -420,6 +436,7 @@ class RichardsResult(ResultSurface):
     seepage_outflow_rate_per_depth: Mapping
     water_level_nodes: Mapping
     water_level_held: Mapping
+    step_check: object = None
 
     coordinate_system = "cartesian"
     BASIS = "planar"
@@ -1803,7 +1820,8 @@ def solve_richards(mesh, *, soil, gravity_direction, time, initial_pressure_head
                    inward_volumetric_flux=None, free_drainage=(), seepage_face=(), specific_storage=None,
                    mass="lumped", nonlinear_solver="newton", head_tolerance=None, residual_tolerance=1e-10,
                    iteration_limit=100, step_halvings=8, seepage_passes=20, element_order=None,
-                   time_integration=None, atmospheric_boundary=None, water_level_elevation=None):
+                   time_integration=None, atmospheric_boundary=None, water_level_elevation=None,
+                   step_check=False):
     """Solve dW(h)/dt - div(K(h)(grad h - g_hat)) = 0 by backward Euler on ``time``; returns a RichardsResult.
 
     soil: a VanGenuchtenMualem or ExponentialGardner, or {region name: one of them}.
@@ -1843,17 +1861,140 @@ def solve_richards(mesh, *, soil, gravity_direction, time, initial_pressure_head
         near saturation (amendment 3, 15.1). A step that still fails after its halvings raises
         RichardsConvergenceError; under Picard its message adds that nonlinear_solver="newton" may converge.
     element_order and time_integration are refused: P1 and backward Euler only.
+    step_check (False by default; registered before the code): the time-step error is not judged unless True. With
+    True the run is solved at ``time`` and again with every interval halved (each midpoint inserted), and the result
+    is the halved run (its time, fields, iterations, substeps, rates and warnings), about three times the work of one
+    run. Its ``step_check`` reports, for the stored water of each region, the cumulative inflow of each tag and the
+    depth of the added water's centroid, the estimate max over ``time`` of |Q_dt - Q_dt/2| over the halved run's
+    largest change of Q over ``time`` (the error of the returned run, to first order), or no verdict under STEP_CHECK_FLOOR. Above
+    STEP_CHECK_LIMIT (0.03) ``warnings`` says "step check: estimated time-step error X % ..." and advises
+    ceil(n x estimate / STEP_CHECK_ADVICE) steps in place of the n of ``time`` (the check halves them again). Where the
+    run at ``time`` is refused and the halved one completes, the halved result is returned and the check says it
+    cannot judge; where the halved run is refused, the call raises its RichardsConvergenceError.
     """
-    return _solve_richards(mesh, soil=soil, gravity_direction=gravity_direction, time=time,
-                           initial_pressure_head=initial_pressure_head,
-                           prescribed_pressure_head=prescribed_pressure_head,
-                           inward_volumetric_flux=inward_volumetric_flux, free_drainage=free_drainage,
-                           seepage_face=seepage_face, specific_storage=specific_storage, mass=mass,
-                           nonlinear_solver=nonlinear_solver, head_tolerance=head_tolerance,
-                           residual_tolerance=residual_tolerance, iteration_limit=iteration_limit,
-                           step_halvings=step_halvings, seepage_passes=seepage_passes, element_order=element_order,
-                           time_integration=time_integration, atmospheric_boundary=atmospheric_boundary,
-                           water_level_elevation=water_level_elevation)
+    kw = dict(soil=soil, gravity_direction=gravity_direction, initial_pressure_head=initial_pressure_head,
+              prescribed_pressure_head=prescribed_pressure_head, inward_volumetric_flux=inward_volumetric_flux,
+              free_drainage=free_drainage, seepage_face=seepage_face, specific_storage=specific_storage, mass=mass,
+              nonlinear_solver=nonlinear_solver, head_tolerance=head_tolerance,
+              residual_tolerance=residual_tolerance, iteration_limit=iteration_limit, step_halvings=step_halvings,
+              seepage_passes=seepage_passes, element_order=element_order, time_integration=time_integration,
+              atmospheric_boundary=atmospheric_boundary, water_level_elevation=water_level_elevation)
+    if step_check is False:
+        return _solve_richards(mesh, time=time, **kw)
+    if step_check is not True:
+        raise TypeError(f"step_check must be True or False, got {step_check!r}")
+    return _step_checked(mesh, time, kw)
+
+
+def _step_quantities(mesh, soil, gravity, result):
+    """{name: (T,) series}: the stored water of each region (theta of the element's own soil at its nodes, lumped),
+    the cumulative inflow of each tag that carries water, and the depth of the added water's centroid below the
+    body's highest node along g_hat (along -y without gravity)."""
+    soils, index = _soils(mesh, soil)
+    tris = np.asarray(mesh.triangles, dtype=int)
+    nodes = np.asarray(mesh.nodes, dtype=float)
+    e1, e2 = nodes[tris[:, 1]] - nodes[tris[:, 0]], nodes[tris[:, 2]] - nodes[tris[:, 0]]
+    area = 0.5 * np.abs(e1[:, 0] * e2[:, 1] - e1[:, 1] * e2[:, 0])
+    if is_per_region(soil):
+        _regions, names = region_index(mesh)
+        reg = np.asarray(_regions, dtype=int)
+        parts = [(name, soil[name], reg == k) for k, name in enumerate(names)]
+    else:
+        parts = [("body", soil, np.ones(len(tris), dtype=bool))]
+    H = np.asarray(result.pressure_head)
+    out = {}
+    added = np.zeros(len(H))
+    weighted = np.zeros(len(H))
+    g = np.asarray(gravity, dtype=float)
+    g = g / np.linalg.norm(g) if np.linalg.norm(g) > 0 else np.array([0.0, -1.0])
+    down = nodes @ g                                   # grows downwards
+    top = float(down.min())
+    for name, s, sel in parts:
+        th = np.stack([np.asarray(_theta(s, H[:, tris[sel, j]])) for j in range(3)], axis=-1)
+        w = area[sel][None, :, None] / 3.0
+        out[f"stored water [{name}]"] = (w * th).sum(axis=(1, 2))
+        dw = np.maximum(th - th[0:1], 0.0) * w
+        added += dw.sum(axis=(1, 2))
+        weighted += (dw * (down[tris[sel]] - top)[None]).sum(axis=(1, 2))
+    out["added water's depth"] = np.where(added > 0, weighted / np.maximum(added, 1e-300), 0.0)
+    for tag, c in result.cumulative_inflow_per_depth.items():
+        c = np.asarray(c)
+        if np.max(np.abs(c)) > 0:
+            out[f"cumulative inflow [{tag}]"] = c
+    return out
+
+
+def _step_checked(mesh, time, kw):
+    """solve_richards(step_check=True): the halved run with its report (registered before the code)."""
+    t = np.asarray(time, dtype=float)
+    try:
+        coarse = _solve_richards(mesh, time=time, **kw)
+        refused = None
+    except RichardsConvergenceError as exc:
+        coarse, refused = None, str(exc)
+    if t.ndim != 1 or len(t) < 2:
+        raise ValueError("time must hold at least two increasing instants")
+    halved = np.empty(2 * len(t) - 1)
+    halved[0::2], halved[1::2] = t, 0.5 * (t[:-1] + t[1:])
+    fine = _solve_richards(mesh, time=halved, **kw)
+    n = len(t) - 1
+    report = {"steps_asked": n, "steps_solved": 2 * n, "limit": STEP_CHECK_LIMIT, "advice_target": STEP_CHECK_ADVICE}
+    sentences = []
+    if coarse is None:
+        report.update(estimates=MappingProxyType({}), largest_estimate=None, advised_steps=None,
+                      not_judged=f"the run at the asked-for steps was refused ({refused})")
+        sentences.append(f"{STEP_CHECK_NOT_JUDGED}: the run at the {n} steps asked for was refused, so only the run "
+                         f"with them halved exists and nothing compares it")
+    else:
+        # an interval that the run at the asked-for steps halved itself as far as the halved run (or further) compares
+        # no step size: where every interval is so, the check has nothing to compare
+        sc = np.asarray(coarse.substeps)[1:]
+        sf = np.asarray(fine.substeps)[1:]
+        same = int(np.sum(sc >= sf[0::2] + sf[1::2]))
+        report["intervals_halved_as_far_by_the_run"] = same
+    if coarse is not None and same == n:
+        report.update(estimates=MappingProxyType({}), largest_estimate=None, advised_steps=None,
+                      not_judged="the run at the asked-for steps halved every step itself as far as the check does")
+        sentences.append(f"{STEP_CHECK_NOT_JUDGED}: the run at the {n} steps asked for halved every step itself as "
+                         "far as the check does, so the two runs take the same steps and nothing compares them")
+    elif coarse is not None:
+        qf = _step_quantities(mesh, kw["soil"], kw["gravity_direction"], fine)
+        qc = _step_quantities(mesh, kw["soil"], kw["gravity_direction"], coarse)
+        # the largest change over the asked-for instants, as on the development data the thresholds come from
+        change = {name: float(np.max(np.abs(v[0::2] - v[0]))) for name, v in qf.items()}
+        water = [c for name, c in change.items() if not name.startswith("added")]
+        # a change at the rounding of the stored water is no change (a body at rest)
+        rounding = 1e-10 * sum(float(np.max(np.abs(v))) for name, v in qf.items() if name.startswith("stored"))
+        scale = max(water) if water else 0.0
+        if scale <= rounding:
+            scale = math.inf
+        stored = sum(c for name, c in change.items() if name.startswith("stored"))
+        estimates = {}
+        for name, v in qf.items():
+            c = change[name]
+            if name.startswith("added"):
+                floor = stored < STEP_CHECK_FLOOR * scale or c < STEP_CHECK_DEPTH_FLOOR
+            else:
+                floor = c < STEP_CHECK_FLOOR * scale or c <= rounding
+            if floor or name not in qc:
+                estimates[name] = "no verdict: its change is under the floor"
+                continue
+            estimates[name] = float(np.max(np.abs(qc[name] - v[0::2]))) / c
+        values = {name: e for name, e in estimates.items() if not isinstance(e, str)}
+        largest = max(values.values()) if values else None
+        advised = None
+        if largest is None:
+            sentences.append(f"{STEP_CHECK_NOT_JUDGED}: every quantity's change is under the floor")
+        elif largest > STEP_CHECK_LIMIT:
+            advised = int(math.ceil(n * largest / STEP_CHECK_ADVICE))
+            worst = max(values, key=values.get)
+            sentences.append(f"{STEP_CHECK_SENTENCE} {100 * largest:.1f} % in the {worst} (|value at the {n} steps "
+                             f"asked for - value at {2 * n}| over its change; above {100 * STEP_CHECK_LIMIT:g} %); "
+                             f"about {advised} steps in place of {n} would bring it near "
+                             f"{100 * STEP_CHECK_ADVICE:g} % (the check halves them again)")
+        report.update(estimates=MappingProxyType(estimates), largest_estimate=largest, advised_steps=advised,
+                      not_judged=None if largest is not None else "every quantity's change is under the floor")
+    return replace(fine, step_check=MappingProxyType(report), warnings=tuple(fine.warnings) + tuple(sentences))
 
 
 def _solve_richards(mesh, *, soil, gravity_direction, time, initial_pressure_head, prescribed_pressure_head=None,

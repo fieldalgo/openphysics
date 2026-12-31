@@ -797,6 +797,9 @@ def solve_richards_solute(mesh, *, solutes, initial_concentration, inflow_concen
                                          "inward_volumetric_flux": flow.get("inward_volumetric_flux") or {}},
                   prescribed, rain)
     record = type("Record", (list,), {})()
+    if flow.pop("step_check", False) is not False:
+        raise ValueError("step_check is not offered with solutes: the transport would need its own time-step check, "
+                         "which is not gated; solve_richards(step_check=True) judges the flow alone")
     result = shared.solve(mesh, recorder=record, **flow)
     p = record.problem
     rain = _rain_parts(p, atmospheric_rain, {"atmospheric_boundary": flow.get("atmospheric_boundary") or {}})

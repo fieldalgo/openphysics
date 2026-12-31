@@ -2773,6 +2773,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "the rain lifts the surface above −150 m in its first iterate"
   - **Next action:** "the post-hoc AE5b fails with it (a node limited under rain)"
   - **Impact:** 2D variably saturated flow (Richards equation): not established: "AE5 passes with the fault"
+- **Item** ([The step check](../packages/galerkin/richards.md#the-step-check)): Gate: SC2 false alarms; Bound: at most 20 % of good runs and 5 % of good quantities; Measured: 8 of 47 good runs (17.0 %); 15 of 288 good quantities (5.2 %); below 1 % error, 9 of 233; Verdict: registered, not met (by one quantity: the bound allows 14)
+  - **Cause:** "The false alarms on good quantities came mostly from two runs"
+  - **Next action:** "The thresholds are not changed after the held-out run."
+  - **Impact:** 2D variably saturated flow (Richards equation): not established: "15 of 288 good quantities (5.2 %)"
 - **Item** ([Limits](../packages/galerkin/richards.md#limits)): - 2D planar, isotropic scalar `K`, no hysteresis and no air entry. For `n < 2`, `dK/dh` is unbounded as `h → 0−` (Ippisch et al. 2006). For the clay with `n = 1.09`, Newton was refused at some resolutions (amendment 3: registered, not met); an air-entry form of the law is the proposed remedy and is not offered. Since the near-saturation step those runs complete; the steady loam column at 0.9 `K_s` stays refused (G2).
   - **Cause:** "For `n < 2`, `dK/dh` is unbounded as `h → 0−`"
   - **Next action:** "an air-entry form of the law is the proposed remedy and is not offered"
