@@ -173,8 +173,9 @@ def test_es1_also_with_a_preconditioner():
     assert "solver" not in solved(doc(*args, **named)).summary()
 
 
-def test_es1_also_when_the_iteration_solves():
-    """Above 10,000 free potentials the key is honoured: the iteration solves, as it does for joule.steady3d."""
+def test_es1_also_when_the_iteration_solves(monkeypatch):
+    """Above 10,000 free potentials the key is honoured: the iteration solves, as it does for joule.steady3d. Without the key
+    it is this bar's default, which the log names and the summary does not."""
     args, _named = ROUTES["extrude, two layers"]
     fine = (*args[:3], 0.004, args[4])                                      # 14,739 nodes
     ours = solved(doc(*fine, preconditioner="diagonal"))
@@ -184,7 +185,12 @@ def test_es1_also_when_the_iteration_solves():
     assert used == joule.summary()["solver"]["electric"]
     mine = {name: _sha(ours.arrays()[name]) for name in ARRAYS}
     assert mine == {name: _sha(joule.arrays()[name]) for name in ARRAYS}
+    default = solved(doc(*fine))
+    assert _sha(default.arrays()["electric_potential"]) == mine["electric_potential"] and "solver" not in default.summary()
+    assert f"electric solve: {used['iterations']} iteration(s), preconditioner diagonal" in default.log
+    monkeypatch.setattr("galerkin.electric3d.DEFAULT_PRECONDITIONER", None)
     factorized = solved(doc(*fine))
+    assert not any("electric solve" in line for line in factorized.log)
     assert _sha(factorized.arrays()["electric_potential"]) != mine["electric_potential"]
     assert float(np.max(np.abs(factorized.electric_potential - ours.electric_potential))) <= 1e-8 * 2.0
 

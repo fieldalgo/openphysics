@@ -305,7 +305,7 @@ def path_mb(kind, tetrahedra, nodes, path=None):
     above ``ITERATIVE_ABOVE`` of them takes the larger of the direct and conjugate-gradient terms, its path
     depending on the support reach, which is not known before meshing. ``path`` ``"iterative"`` or
     ``"direct"`` takes that path's term alone for such a solve. The electric term is the factorization's also where
-    galerkin iterates first (a large mesh that is not thin): the factorization follows an iteration that is not accepted."""
+    galerkin iterates first (a large body that takes long to factorize): the factorization follows an iteration that is not accepted."""
     if kind == "electric":
         return direct_mb(kind, tetrahedra, nodes)
     if kind != "structural":

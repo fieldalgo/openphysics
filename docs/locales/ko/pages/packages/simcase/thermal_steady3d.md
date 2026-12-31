@@ -342,7 +342,7 @@ and these regions.
 null), `iterations`, `factorized`입니다. 한 줄로도 출력합니다.
 
 `radiation`, `natural_convection`, `enclosure_radiation`이나 열전도율 표가 있는 문서는 매 단계를 분해하는 Newton 풀이라서 이 키를 받지
-않습니다. `thermal.transient3d`와 `joule.steady3d`도 받지 않습니다.
+않습니다. `thermal.transient3d`도 받지 않습니다. [`joule.steady3d`](joule_steady3d.md#큰-모델을-반복으로-풀기)는 전기와 열 두 풀이에 이 키를 받습니다.
 
 ### 재료 축을 따른 열전도율
 

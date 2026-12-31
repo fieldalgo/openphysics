@@ -205,9 +205,9 @@ Newton 5 states, Picard 31 and 32 iterations, the same maximum temperature (465.
 
 An electric system of more than 10,000 free potentials is solved by galerkin's
 [accepted iteration](../galerkin/electric_steady3d.md#solving-by-iteration), and factorized when the iteration is not accepted or its result
-fails the power balance. Without `preconditioner` this holds only for a mesh thick enough: one with fewer than 12 [layers](../galerkin/electric_steady3d.md#solving-by-iteration) in its shortest
-direction, fewer than 1,000 in its section, or fewer than 200 there for each solve (one, and one for every terminal away from the reference potential), is
-factorized, because a sheet or a wire is factorized faster than it is iterated. Its memory is then that of the factorization. With
+fails the power balance. Without `preconditioner` this holds only where the factorization would take longer, which galerkin
+[counts on the mesh](../galerkin/electric_steady3d.md#solving-by-iteration): a sheet or a wire, coiled or folded too, and a problem of many terminals are
+factorized, faster than they are iterated. Their memory is then that of the factorization. With
 `"diagonal"` or `"amg"` the shape is not looked at. The heat solve takes the key too, as in
 [`thermal.steady3d`](thermal_steady3d.md#large-models-and-the-amg-preconditioner). `"amg"` needs the optional PyAMG
 (`galerkin[amg]`); without it the document is refused before meshing.
@@ -321,7 +321,7 @@ terminal touches runs in both, with the current of one of 1e12 S/m (refused unti
   `electrical_conductivity['background']` for the material of the component's background).
 - The heat stage above 10,000 free temperature unknowns is solved by the iteration of
   [3D steady heat](thermal_steady3d.md#limits), with the direct solve when it is not accepted; the
-  electric stage does the same, but for a [sheet or a wire](#large-models-by-iteration).
+  electric stage does the same, but for a body that is [quicker to factorize](#large-models-by-iteration).
 - σ(T) is the `linear_resistivity` model or a physmat table (`"physmat:<record>"`) only, by Picard or Newton; thermal conductivity is
   constant. On the meshloom route and around a hole the measured order is below the registered 1.8
   (Validation above).

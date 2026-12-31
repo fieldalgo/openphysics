@@ -93,6 +93,18 @@ def test_the_voltage_window_switches_the_heating_off_outside_it():
     assert len(s["balance"]["resistance"]["values"]) == 4 and s["balance"]["resistance"]["unit"] == "Ohm"
 
 
+def test_the_log_names_an_iterated_electric_solve(monkeypatch):
+    data = bar()
+    data["physics"]["joule"]["electric_potential_window"] = ["0 s", "1 s"]      # the last interval has nothing to iterate
+    assert not any("electric solve" in line for line in run(Document.from_dict(copy.deepcopy(data)), verbose=False).log)
+    monkeypatch.setattr("galerkin._spd_solve.ITERATIVE_ABOVE", 10)
+    monkeypatch.setattr("galerkin.electric3d._iterates", lambda stiffness, increment, solves: bool(increment.any()))
+    result = run(Document.from_dict(data), verbose=False)
+    assert result.solution.electric[-1].solver_path["iterations"] == 0
+    iterations = [e.solver_path["iterations"] for e in result.solution.electric if e.solver_path["iterations"]]
+    assert f"electric solve: {iterations[-1]} iteration(s), preconditioner diagonal" in result.log
+
+
 def test_a_cooled_bar_balances_its_energy():
     physics = {"type": "joule.transient3d", "prescribed_electric_potential": {"z0": f"{V} V", "z1": "0 V"},
                "initial_temperature": "300 K", "prescribed_temperature": {"z0": "300 K"},
