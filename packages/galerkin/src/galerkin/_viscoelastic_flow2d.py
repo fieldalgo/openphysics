@@ -32,6 +32,14 @@ Newton matrix: the analytic blocks of the linear and bilinear terms, and the der
 functions of Psi by complex steps (exact to rounding: the functions of galerkin._log_conformation are analytic and
 complex-safe); the Giesekus and Oldroyd-B sources are linear in G, so their G derivatives are direct evaluations.
 
+Its factorization: SuperLU in its own column order with partial pivoting, or, for DISSECTION_FROM unknowns or more, by
+nested dissection of the mesh (galerkin.core.dissection), each part ending with its pressures, whose diagonal is zero.
+That order is kept without exchanging rows, so the factor has the same size, about half of the other's, for every
+state; an exchange allowed by the size of a pivot filled it five times as much at a small relaxation time, where
+the stress couples to Psi by eta_p / lambda. Nothing proves that its pivots suffice, so the refined step counts only if its
+backward error is at most DEFECT in every row; otherwise the first way answers. Near convergence the matrix hardly
+changes, and the factor of an earlier step solves the new system by iterative refinement (REUSE) or is replaced.
+
 Normalized residual: one part each for momentum (free velocity dofs), continuity, gauge, constitutive (free Psi dofs)
 and the G projection, each divided by its own scale (the sum of the absolute values of its terms), the largest
 ratio. Newton stops at TOLERANCE.
@@ -51,6 +59,8 @@ from scipy.sparse.linalg import splu
 
 from . import _electrostatics_p2 as _p2
 from . import _log_conformation as lc
+from ._navier_stokes_common import summed_pattern
+from .core.dissection import nested_dissection
 
 TOLERANCE = 1e-10               # normalized residual (amendment A4: the tests of V1 (a) and V4 set 1e-13)
 NEWTON_STEPS = 30               # at most, per continuation stage
@@ -62,6 +72,11 @@ SMALLEST_STEP = 1.0 / 64        # the step is halved on failure down to lambda /
 COMPLEX_STEP = 1e-30            # complex-step size for the pointwise matrix functions
 ORDERING = "COLAMD"             # SuperLU column ordering of the Newton system
 REFINEMENT_STEPS = 2            # iterative-refinement steps after each LU solve
+DISSECTION_FROM = 20000         # free unknowns from which the Newton system is eliminated by nested dissection
+DEFECT = 1e-13                  # there: the largest backward error, by rows, of a refined step; above it ORDERING answers
+REUSE = (12, 0.3)               # there: the last factor serves again if at most so many refinements, each reducing the
+#                                 backward error by this factor or more, bring it to DEFECT
+BATCH = 128                     # triangles whose element values are computed together, so that they stay in the cache
 # test switches of the registered injections (module docstring)
 ROTATION_TERMS = True
 POLYMER_STRESS_FACTOR = 1.0
@@ -187,6 +202,9 @@ class System:
         self.h = np.max(np.linalg.norm(p - np.roll(p, 1, axis=1), axis=2), axis=1)     # longest edge (T,)
         centre = np.full((1, 3), 1.0 / 3.0)
         self.p2_centre = _p2.basis(centre)[0]                   # (6,)
+        self._fixed_pattern = None                              # of the Newton matrix, made with the first one
+        self._elimination = None                                # its order, made with the first large system
+        self.last_factor = None                                # and the last factor in that order, see _dissected_step
         self._index()
         self._constant()
         self._boundary(inflow, symmetry)
@@ -326,36 +344,53 @@ class System:
     # residual -------------------------------------------------------------------------------------------------
     def residual(self, x, model, tau_s, scales=False):
         """The residual vector (size) and, with ``scales``, the per-row scales (sums of absolute term values)."""
-        flow = self.flow
-        u, p, _psi, _G, mult = self.split(x)
-        uq, gradu, psiq, gpsi, Gq = self.fields(x)
-        w, dN, n2 = self.w, self.dN, self.n2
+        flow, n2, u = self.flow, self.n2, x[:2 * self.n2]
+        velocity, psi, G = self._element_values(x)
+        T = len(self.tri)
+        local_u, local_s = np.empty((T, 2, 6)), np.empty((T, 3, 3))
+        size_u, size_s = (np.empty((T, 2, 6)), np.empty((T, 3, 3))) if scales else (None, None)
+        for start in range(0, T, BATCH):
+            part = slice(start, start + BATCH)
+            w, dN = self.w[part], self.dN[part]
+            uq = self.p2 @ velocity[part]                                            # (t, Q, 2)
+            X = lc.Exponential(symmetric(self.p1 @ psi[part]))
+            tau = symmetric(model.polymer_stress(X))
+            local_u[part] = _einsum("tq,tqcd,tqid->tci", w, tau, dN)
+            # constitutive
+            gpsi = np.swapaxes(psi[part], 1, 2) @ self.g1[part]                      # (t, 3k, 2)
+            conv = model.lam * (uq @ np.swapaxes(gpsi, 1, 2))                        # (t, Q, 3k)
+            stretch = model.lam * model.stretch(X, self.p1 @ G[part])
+            relax = model.relaxation(X)
+            W = self._test(uq, self.g1[part], tau_s[part])
+            weighted = np.swapaxes(w[..., None] * W, 1, 2)                           # (t, 3a, Q)
+            local_s[part] = weighted @ (conv - stretch + relax)
+            if scales:
+                size_u[part] = _einsum("tq,tqcd,tqid->tci", w, np.abs(tau), np.abs(dN))
+                size_s[part] = np.abs(weighted) @ (np.abs(conv) + np.abs(stretch) + np.abs(relax))
         R = self.J_constant @ x
         R[:2 * n2] -= flow.load
-        C = flow.oseen(u)
-        R[:2 * n2] += C @ u
-        X = lc.Exponential(psiq)
-        tau = symmetric(model.polymer_stress(X))
-        R += self._scatter_u(_einsum("tq,tqcd,tqid->tci", w, tau, dN))
-        # constitutive
-        conv = model.lam * _einsum("tqd,tkd->tqk", uq, gpsi)                 # (T, Q, 3)
-        stretch = model.stretch(X, Gq.reshape(Gq.shape[:-2] + (4,)))
-        relax = model.relaxation(X)
-        total = conv - model.lam * stretch + relax
-        W = self._test(uq, tau_s)
-        R += self._scatter_s(_einsum("tq,tqk,tqa->tak", w, total, W))
+        C = flow.oseen(u) if np.any(flow.weights_rho) else None                      # none in creeping flow
+        if C is not None:
+            R[:2 * n2] += C @ u
+        R += self._scatter_u(local_u) + self._scatter_s(local_s)
         if not scales:
             return R
         S = self.abs_constant @ np.abs(x)
-        S[:2 * n2] += abs(C) @ np.abs(u) + np.abs(flow.load)
-        S += self._scatter_u(_einsum("tq,tqcd,tqid->tci", w, np.abs(tau), np.abs(dN)))
-        mag = np.abs(conv) + model.lam * np.abs(stretch) + np.abs(relax)
-        S += self._scatter_s(_einsum("tq,tqk,tqa->tak", w, mag, np.abs(W)))
+        S[:2 * n2] += np.abs(flow.load)
+        if C is not None:
+            S[:2 * n2] += abs(C) @ np.abs(u)
+        S += self._scatter_u(size_u) + self._scatter_s(size_s)
         return R, S
 
-    def _test(self, uq, tau_s):
-        """The SUPG test functions phi_a + tau_s u . grad phi_a at the quadrature points (T, Q, 3)."""
-        return self.p1[None] + tau_s[:, None, None] * _einsum("tqd,tad->tqa", uq, self.g1)
+    def _element_values(self, x):
+        """u (T, 6, 2), Psi (T, 3a, 3k) and G (T, 3a, 4m) at the triangles' nodes."""
+        u, _p, psi, G, _mult = self.split(x)
+        return np.stack([u[:self.n2][self.cells], u[self.n2:][self.cells]], axis=-1), psi[self.tri], G[self.tri]
+
+    def _test(self, uq, g1, tau_s):
+        """The SUPG test functions phi_a + tau_s u . grad phi_a at the quadrature points (t, Q, 3) of triangles with the
+        gradients g1 (t, 3, 2)."""
+        return self.p1[None] + tau_s[:, None, None] * (uq @ np.swapaxes(g1, 1, 2))
 
     def _scatter_u(self, local):
         """Global vector from velocity-row element values (T, 2c, 6i)."""
@@ -388,20 +423,75 @@ class System:
 
     # Newton matrix ---------------------------------------------------------------------------------------------
     def jacobian(self, x, model, tau_s):
-        """The exact derivative of ``residual`` at x (tau_s frozen), as a CSR matrix (size, size)."""
+        """The exact derivative of ``residual`` at x (tau_s frozen), as a CSR matrix (size, size). Its pattern is always
+        the same, with the entries that happen to be zero."""
         flow = self.flow
         u = x[:2 * self.n2]
-        uq, gradu, psiq, gpsi, Gq = self.fields(x)
-        w, dN, p1, p2, g1 = self.w, self.dN, self.p1, self.p2, self.g1
-        T, Q = w.shape
+        velocity, psi, G = self._element_values(x)
+        T = len(self.tri)
+        blocks = np.empty((T, 6 * 2 * 9)), np.empty((T, 81)), np.empty((T, 108)), np.empty((T, 108))
+        for start in range(0, T, BATCH):
+            part = slice(start, start + BATCH)
+            for block, local in zip(blocks, self._element_blocks(
+                    part, self.p2 @ velocity[part], symmetric(self.p1 @ psi[part]),
+                    np.swapaxes(psi[part], 1, 2) @ self.g1[part], self.p1 @ G[part], model, tau_s[part])):
+                block[part] = local.reshape(len(local), -1)
+        indices, indptr, constant, gather, elements, flow_entries = self._pattern()
+        data = np.zeros(len(indices))
+        data[constant] = self.J_constant.data
+        data[elements] = gather @ np.concatenate([block.ravel() for block in blocks])
+        if np.any(flow.weights_rho):                                          # else creeping flow
+            convection = flow.newton_part(u).data
+            convection[flow_entries[1]] += flow.oseen(u).data
+            data[flow_entries[0]] += convection
+        return sp.csr_matrix((data, indices.copy(), indptr.copy()), shape=(self.size, self.size))
+
+    def _pattern(self):
+        """(indices, indptr, constant, gather, elements, flow_entries): the pattern of the Newton matrix; the places in it
+        of J_constant and of the entries that ``_element_blocks`` add up to with ``gather``; and those of the flow's
+        convection, with the places of its oseen part in its newton_part. No entry has values of two of the first two."""
+        if self._fixed_pattern is None:
+            psi_of = np.swapaxes(self.idx_s, 1, 2)
+            pairs = ((self.idx_u, psi_of), (self.idx_s, self.idx_s), (self.idx_s, self.idx_g), (self.idx_s, self.idx_u))
+            T = len(self.tri)
+            rows, cols = (np.concatenate([np.broadcast_to(k, (T, r.shape[1], c.shape[1])).ravel() for r, c, k in
+                                          ((r, c, r[:, :, None] if side == 0 else c[:, None, :]) for r, c in
+                                           ((r.reshape(T, -1), c.reshape(T, -1)) for r, c in pairs))])
+                          for side in (0, 1))
+            at_elements = summed_pattern(rows, cols, self.size)
+            still = np.zeros(2 * self.n2)
+            newton, oseen = self.flow.newton_part(still), self.flow.oseen(still)
+
+            def ones(indices, indptr):
+                rows = len(indptr) - 1
+                return sp.csr_matrix((np.ones(len(indices)), indices, np.concatenate(
+                    [indptr, np.full(self.size - rows, indptr[-1])])), shape=(self.size, self.size))
+
+            def places(inner, outer):
+                """The places in ``outer`` of the entries of ``inner``, whose pattern is a part of its."""
+                marked = outer.copy()
+                marked.data = np.ones(outer.nnz)
+                marked = marked + inner                               # the same sorted pattern, 2 where inner has an entry
+                return np.flatnonzero(marked.data == 2.0)
+
+            own = [ones(m.indices, m.indptr) for m in (self.J_constant, newton, oseen)] + [ones(*at_elements[:2])]
+            whole = own[0] + own[1] + own[3]
+            self._fixed_pattern = (whole.indices, whole.indptr, places(own[0], whole), at_elements[2], places(own[3], whole),
+                                   (places(own[1], whole), places(own[2], own[1])))
+        return self._fixed_pattern
+
+    def _element_blocks(self, part, uq, psiq, gpsi, G4, model, tau_s):
+        """The element matrices of the triangles ``part`` that change with the state: momentum against Psi
+        (t, 2c, 6i, 3l, 3b); the constitutive rows against Psi (t, 3a, 3k, 3b, 3l), G (t, 3a, 3k, 3b, 4m) and the velocity
+        (t, 3a, 3k, 2c, 6j)."""
+        w, dN, p1, p2, g1 = self.w[part], self.dN[part], self.p1, self.p2, self.g1[part]
         h = COMPLEX_STEP
-        G4 = Gq.reshape(T, Q, 4)
         E = _unit_psi()
-        shifted = psiq[None] + 1j * h * E[:, None, None]                    # (3l, T, Q, 2, 2)
-        # d tau_p / d Psi_l: (T, Q, 2, 2, 3l)
+        shifted = psiq[None] + 1j * h * E[:, None, None]                    # (3l, t, Q, 2, 2)
+        # d tau_p / d Psi_l: (t, Q, 2, 2, 3l)
         Xs = lc.Exponential(shifted)
         dtau = np.moveaxis(symmetric(model.polymer_stress(Xs).imag / h), 0, -1)
-        # d source_k / d Psi_l (T, Q, 3k, 3l) and d source_k / d G_m (T, Q, 3k, 4m)
+        # d source_k / d Psi_l (t, Q, 3k, 3l) and d source_k / d G_m (t, Q, 3k, 4m)
         if MATRIX_FUNCTION_TANGENT:
             dsrc = model.source(Xs, G4[None]).imag / h
         else:
@@ -410,32 +500,89 @@ class System:
         X = lc.Exponential(psiq)
         dG = -model.lam * model.stretch(X, np.eye(4)[:, None, None, :])
         dG = np.moveaxis(dG, 0, -1)
-        W = self._test(uq, tau_s)                                             # (T, Q, 3a)
-        ugphi = _einsum("tqd,tbd->tqb", uq, g1)                             # (T, Q, 3b)
+        W = self._test(uq, g1, tau_s)                                       # (t, Q, 3a)
+        ugphi = _einsum("tqd,tbd->tqb", uq, g1)                             # (t, Q, 3b)
         wW = w[..., None] * W
-        parts = []
-        # momentum rows: velocity (C + N), Psi (d tau)
-        J_uu = flow.oseen(u) + flow.newton_part(u)
-        parts.append(self._place(J_uu, 0, 0))
-        inner = _einsum("tqcdl,tqid->tcilq", w[..., None, None, None] * dtau, dN)    # (T, 2, 6, 3l, Q)
-        local = inner @ p1                                                       # (T, 2, 6, 3l, 3b)
-        parts.append(self._coo(self.idx_u, np.swapaxes(self.idx_s, 1, 2), local))
-        # constitutive rows (T, a, k, ...)
-        conv_kl = model.lam * _einsum("tqa,tqb->tab", wW, ugphi)            # (T, 3a, 3b), times delta_kl
-        local = _einsum("tqa,tqkl,qb->takbl", wW, dsrc, p1)
+        # momentum rows: Psi (d tau)
+        inner = _einsum("tqcdl,tqid->tcilq", w[..., None, None, None] * dtau, dN)    # (t, 2, 6, 3l, Q)
+        stress = inner @ p1                                                      # (t, 2, 6, 3l, 3b)
+        # constitutive rows (t, a, k, ...)
+        conv_kl = model.lam * _einsum("tqa,tqb->tab", wW, ugphi)            # (t, 3a, 3b), times delta_kl
+        by_psi = _einsum("tqa,tqkl,qb->takbl", wW, dsrc, p1)
         for k in range(3):
-            local[:, :, k, :, k] += conv_kl
-        parts.append(self._coo(self.idx_s, self.idx_s, local))
-        local = _einsum("tqa,tqkm,qb->takbm", wW, dG, p1)                    # (T, 3a, 3k, 3b, 4m)
-        parts.append(self._coo(self.idx_s, self.idx_g, local))
+            by_psi[:, :, k, :, k] += conv_kl
+        by_gradient = _einsum("tqa,tqkm,qb->takbm", wW, dG, p1)              # (t, 3a, 3k, 3b, 4m)
         conv = model.lam * _einsum("tqd,tkd->tqk", uq, gpsi)
         total = conv + model.source(X, G4)
-        local = model.lam * _einsum("tqa,qj,tkc->takcj", wW, p2, gpsi)        # (T, 3a, 3k, 2c, 6j)
-        local += _einsum("tq,tqk,qj,tac->takcj", w * tau_s[:, None], total, p2, g1)
-        parts.append(self._coo(self.idx_s, self.idx_u, local))
-        return self.J_constant + self._matrix(parts)
-
+        by_velocity = model.lam * _einsum("tqa,qj,tkc->takcj", wW, p2, gpsi)  # (t, 3a, 3k, 2c, 6j)
+        by_velocity += _einsum("tq,tqk,qj,tac->takcj", w * tau_s[:, None], total, p2, g1)
+        return stress, by_psi, by_gradient, by_velocity
     # solve ------------------------------------------------------------------------------------------------------
+    def _dissected_step(self, J, b):
+        """The solution of J d = b at the free unknowns by the nested-dissection factor, this matrix's or an earlier one's
+        (module docstring), or None when its backward error, the largest |b - J d| / (|J| |d| + |b|) over the rows, is above
+        DEFECT."""
+        if self._elimination is None:
+            free, n1, n2 = self.free[:len(self.free) - self.gauge], self.n1, self.n2
+            entity = np.concatenate([np.arange(n2)] * 2 + [np.arange(n1)] * 8)[free]           # vertex or edge
+            pattern = J[free][:, free]
+            pattern.data = np.ones(pattern.nnz)
+            order = nested_dissection(pattern + pattern.T, np.column_stack([self.flow.coords[entity], np.zeros(len(free))]),
+                                      entity, (free >= self.o_p) & (free < self.o_s))
+            if self.gauge:                             # the multiplier couples to every pressure: it goes last
+                order = np.append(order, len(free))
+            # the places of the entries of the ordered system, by columns
+            numbered = J.copy()
+            numbered.data = np.arange(J.nnz, dtype=float)
+            chosen = self.free[order]
+            ordered = numbered[chosen][:, chosen].tocsc()
+            ordered.sort_indices()
+            self._elimination = order, ordered.indices, ordered.indptr, ordered.data.astype(np.int64)
+        order, indices, indptr, places = self._elimination
+        n = len(order)
+        A = sp.csc_matrix((J.data[places], indices, indptr), shape=(n, n))
+        absolute, right = abs(A), b[order]
+
+        def defect(d):
+            """(the residual, the backward error) of d."""
+            rest = right - A @ d
+            size = absolute @ np.abs(d) + np.abs(right)
+            if not np.all(np.isfinite(size)):
+                return rest, np.inf
+            return rest, float(np.max(np.abs(rest) / np.where(size > 0, size, 1.0)))
+
+        d, error = None, np.inf
+        if self.last_factor is not None:                       # near convergence the matrix hardly changes
+            d = self.last_factor.solve(right)
+            rest, error = defect(d)
+            for _ in range(REUSE[0]):
+                if error <= DEFECT:
+                    break
+                d += self.last_factor.solve(rest)
+                before = error
+                rest, error = defect(d)
+                if not error <= REUSE[1] * before:
+                    break
+        if not error <= DEFECT:
+            self.last_factor = None                            # its memory is free before the next one
+            try:
+                lu = splu(A, permc_spec="NATURAL", diag_pivot_thresh=0.0, options={"SymmetricMode": True})
+            except RuntimeError:
+                return None
+            d = lu.solve(right)
+            for _ in range(REFINEMENT_STEPS):
+                d += lu.solve(right - A @ d)
+            if not defect(d)[1] <= DEFECT:
+                return None
+            self.last_factor = lu
+        out = np.empty(n)
+        out[order] = d
+        return out
+
+    def release(self):
+        """Drop what only another Newton step would use again, for a caller that keeps the system after the solve."""
+        self._fixed_pattern = self._elimination = self.last_factor = None
+
     def newton_step(self, x, model, tau_s, R=None):
         """The Newton update (size,) with zero at the held dofs; None if the factorization fails or is not finite.
         R: the residual at x with this tau_s, if already evaluated."""
@@ -443,15 +590,18 @@ class System:
             R = self.residual(x, model, tau_s)
         J = self.jacobian(x, model, tau_s)
         free = self.free
-        A = J[free][:, free].tocsc()
         b = -R[free]
-        try:
-            lu = splu(A, permc_spec=ORDERING)
-        except RuntimeError:
-            return None
-        d = lu.solve(b)
-        for _ in range(REFINEMENT_STEPS):
-            d += lu.solve(b - A @ d)
+        d = self._dissected_step(J, b) if len(free) >= DISSECTION_FROM else None
+        if d is None:
+            A = J[free][:, free].tocsc()
+            A.eliminate_zeros()
+            try:
+                lu = splu(A, permc_spec=ORDERING)
+            except RuntimeError:
+                return None
+            d = lu.solve(b)
+            for _ in range(REFINEMENT_STEPS):
+                d += lu.solve(b - A @ d)
         if not np.all(np.isfinite(d)):
             return None
         out = np.zeros(self.size)
@@ -521,6 +671,7 @@ def continuation(system, eta_p, alpha, lam, start, lam_start, error_class):
             x0[dofs] = psi_start + s * (system.inflow_psi - psi_start)
         before = len(history)
         result = newton(system, Model(eta_p, lam_s, alpha), x0, history)
+        system.last_factor = None                                # not kept with the result, nor for another stage
         if result is not None:
             x_done, s_done = result, s
             converged.append(lam_s)
@@ -544,4 +695,5 @@ def continuation(system, eta_p, alpha, lam, start, lam_start, error_class):
                        f"(normalized residual {residual:.3e}, tolerance {TOLERANCE:g}); no relaxation time "
                        "converged. No partial result is returned.")
         raise error_class(message, history, tried, last)
+    system.release()
     return x_done, history, tried, converged

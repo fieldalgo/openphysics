@@ -8,9 +8,13 @@ of distinct, nearly equal (separation 1e-8) and equal eigenvalues, J w is compar
 The error of a step is the largest over the parts (momentum, continuity, constitutive, G projection) of
 max |difference| / max |J w| in that part; the smallest over the ladder must be <= 1e-6, for Oldroyd-B and Giesekus,
 rho = 0 and 10. Convergence rates are reported, not gated (test_newton_rates_are_reported).
+
+Beside V5: the nested-dissection solve of large systems, here forced on small ones, gives the step of SuperLU's own
+order with partial pivoting, and that order answers when the first one is refused.
 """
 import numpy as np
 import pytest
+import scipy.sparse as sp
 
 import viscoelastic_flow2d_cases as vc
 import galerkin._viscoelastic_flow2d as engine
@@ -85,6 +89,124 @@ def test_v5_newton_matrix_against_central_differences(name, rho, record_property
     record_property("smallest_relative_errors", errors)
     print("V5", name, rho, errors)
     assert max(errors.values()) <= 1e-6, errors
+
+
+def _cavity():
+    """A lid-driven cavity: enclosed, so the system has the multiplier of the mean pressure."""
+    mesh = vc.channel_mesh(6)
+    low, high = mesh.nodes[:, 0].min(), mesh.nodes[:, 0].max()
+
+    def lid(x, y):                                                             # at rest at both corners
+        return np.stack([4 * (x - low) * (high - x) / (high - low) ** 2, 0 * x], axis=-1)
+
+    prescribed = {tag: lid if tag == "top" else (0.0, 0.0) for tag in mesh.boundary}
+    flow, record, eta_s, _rho, inflow = vi.prepare(
+        mesh, model_record=MODELS["oldroyd_b"], model_classes=(ve.OldroydB, ve.Giesekus), solvent_viscosity=0.59,
+        mass_density=10.0, prescribed_velocity=prescribed, traction=None, body_force_density=None,
+        inflow_conformation=None, element_order=2, coordinate_system="cartesian")
+    return engine.System(flow, eta_s, record.polymer_viscosity, record.mobility_factor, inflow)
+
+
+@pytest.mark.parametrize("case", ["creeping", "inertia", "enclosed"])
+def test_the_dissected_step_is_the_pivoted_one(case, monkeypatch):
+    record = MODELS["giesekus" if case == "inertia" else "oldroyd_b"]
+    system = _cavity() if case == "enclosed" else _system(record, 10.0 if case == "inertia" else 0.0)
+    assert bool(system.gauge) == (case == "enclosed")
+    model = engine.Model(record.polymer_viscosity, record.relaxation_time, record.mobility_factor)
+    x = 0.1 * _state(system, "distinct", np.random.default_rng(7))
+    tau_s = system.supg(x, model.lam)
+    pivoted = system.newton_step(x, model, tau_s)
+    monkeypatch.setattr(engine, "DISSECTION_FROM", 0)
+    J = system.jacobian(x, model, tau_s)
+    assert system._dissected_step(J, -system.residual(x, model, tau_s)[system.free]) is not None         # not refused
+    step = system.newton_step(x, model, tau_s)
+    assert np.max(np.abs(step - pivoted)) <= 1e-10 * np.max(np.abs(pivoted)) and not np.array_equal(step, pivoted)
+    # the second system takes the order of the first
+    y = 0.5 * x
+    monkeypatch.setattr(engine, "DISSECTION_FROM", 10 ** 9)
+    pivoted = system.newton_step(y, model, tau_s)
+    monkeypatch.setattr(engine, "DISSECTION_FROM", 0)
+    assert np.max(np.abs(system.newton_step(y, model, tau_s) - pivoted)) <= 1e-10 * np.max(np.abs(pivoted))
+
+
+def test_the_dissected_factor_has_one_size_for_every_relaxation_time(monkeypatch):
+    """Rows exchanged for the size of a pivot filled the factor five times as much at 1e-7 s."""
+    monkeypatch.setattr(engine, "DISSECTION_FROM", 0)
+    record = MODELS["oldroyd_b"]
+    system = _system(record, 0.0)
+    x = 0.1 * _state(system, "distinct", np.random.default_rng(7))
+    original, sizes = engine.splu, []
+
+    def splu(matrix, **options):
+        lu = original(matrix, **options)
+        sizes.append((options["permc_spec"], lu.nnz, bool(np.all(lu.perm_r == np.arange(matrix.shape[0])))))
+        return lu
+
+    monkeypatch.setattr(engine, "splu", splu)
+    for relaxation_time in (1e-7, 1.0, 1e3):
+        model = engine.Model(record.polymer_viscosity, relaxation_time, 0.0)
+        assert system.newton_step(x, model, system.supg(x, relaxation_time)) is not None
+        system.last_factor = None
+    assert len(sizes) == 3 and set(sizes) == {("NATURAL", sizes[0][1], True)}
+
+
+@pytest.mark.parametrize("refusal", ["defect", "breakdown"])
+def test_a_refused_dissected_factor_leaves_the_step_to_partial_pivoting(refusal, monkeypatch):
+    record = MODELS["oldroyd_b"]
+    system = _system(record, 0.0)
+    model = engine.Model(record.polymer_viscosity, record.relaxation_time, record.mobility_factor)
+    x = 0.1 * _state(system, "distinct", np.random.default_rng(7))
+    tau_s = system.supg(x, model.lam)
+    pivoted = system.newton_step(x, model, tau_s)
+    monkeypatch.setattr(engine, "DISSECTION_FROM", 0)
+    original, orders = engine.splu, []
+
+    def splu(matrix, permc_spec, **options):
+        orders.append(permc_spec)
+        if refusal == "breakdown" and permc_spec == "NATURAL":
+            raise RuntimeError("Factor is exactly singular")
+        # a wrong factor: that of another matrix
+        return original(matrix + sp.identity(matrix.shape[0], format="csc") if permc_spec == "NATURAL" else matrix,
+                        permc_spec=permc_spec, **options)
+
+    monkeypatch.setattr(engine, "splu", splu)
+    assert np.array_equal(system.newton_step(x, model, tau_s), pivoted) and orders == ["NATURAL", engine.ORDERING]
+
+
+def test_an_earlier_factor_serves_only_a_matrix_close_to_its_own(monkeypatch):
+    record = MODELS["oldroyd_b"]
+    system = _system(record, 10.0)
+    model = engine.Model(record.polymer_viscosity, record.relaxation_time, record.mobility_factor)
+    x = 0.1 * _state(system, "distinct", np.random.default_rng(7))
+    tau_s = system.supg(x, model.lam)
+    original, factored = engine.splu, []
+
+    def splu(matrix, permc_spec, **options):
+        factored.append(permc_spec)
+        return original(matrix, permc_spec=permc_spec, **options)
+
+    monkeypatch.setattr(engine, "splu", splu)
+    for y, new in ((x, 1), (x * (1 + 1e-6), 0), (x * 1.01, 0), (-x, 1)):
+        monkeypatch.setattr(engine, "DISSECTION_FROM", 10 ** 9)
+        pivoted = system.newton_step(y, model, tau_s)
+        monkeypatch.setattr(engine, "DISSECTION_FROM", 0)
+        factored.clear()
+        step = system.newton_step(y, model, tau_s)
+        assert factored == ["NATURAL"] * new
+        assert np.max(np.abs(step - pivoted)) <= 1e-10 * np.max(np.abs(pivoted))
+
+
+@pytest.mark.parametrize("rho", [0.0, 10.0])
+def test_the_newton_matrix_does_not_depend_on_the_batches(rho, monkeypatch):
+    record = MODELS["giesekus"]
+    system = _system(record, rho)
+    model = engine.Model(record.polymer_viscosity, record.relaxation_time, record.mobility_factor)
+    x = _state(system, "distinct", np.random.default_rng(3))
+    whole = system.jacobian(x, model, system.supg(x, model.lam))
+    monkeypatch.setattr(engine, "BATCH", 7)
+    parts = system.jacobian(x, model, system.supg(x, model.lam))
+    assert np.array_equal(whole.indices, parts.indices) and np.array_equal(whole.indptr, parts.indptr)
+    assert np.max(np.abs(whole.data - parts.data)) <= 1e-14 * np.max(np.abs(whole.data))
 
 
 def test_newton_rates_are_reported(record_property):
