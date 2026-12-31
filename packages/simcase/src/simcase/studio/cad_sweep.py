@@ -200,6 +200,9 @@ def record_summary(record):
         else:
             parts = _structure(doc, v)
         parts += _flat(record.get("flat_maxima"), v.get("structure", v))
+    elif result == "cad-modes-v1":
+        # cad_document_v17.md section 4: each frequency by its place in the list, then the solved bodies' mass
+        parts = [(f"mode_{i + 1}_hz", m["frequency_hz"]) for i, m in enumerate(v["modes"])] + [("mass_kg", v["mass_kg"])]
     else:
         raise ValueError(f"no summary for a {result!r} record")
     # cad_document_v16.md section 15.5: the study's element_order first, when the document gives it
@@ -213,7 +216,7 @@ def record_summary(record):
 
 #: section 10: a summary name's unit from the suffix of its quantity part
 UNITS = (("_ohm", "\u03a9"), ("_mm", "mm"), ("_pa", "Pa"), ("_k", "K"), ("_w", "W"), ("_a", "A"), ("_v", "V"),
-         ("_n", "N"), ("_j", "J"))
+         ("_n", "N"), ("_j", "J"), ("_hz", "Hz"), ("_kg", "kg"))
 
 
 def summary_unit(name):

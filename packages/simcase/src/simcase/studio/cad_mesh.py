@@ -1573,14 +1573,18 @@ def counted_volume(prepared):
     return _counted(_counts_key(prepared))["volume"]
 
 
+#: the solve kinds (cad_limits.solve_kinds) of a structure: a structural solve and, cad_document_v17.md section 6, the modes
+STRUCTURE_KINDS = ("structural", "modes")
+
+
 def split_kinds(kinds):
     """``(heat and electric kinds, structure kinds)`` of a run's ``cad_limits.solve_kinds``."""
-    return [k for k in kinds if not k.startswith("structural")], [k for k in kinds if k.startswith("structural")]
+    return [k for k in kinds if not k.startswith(STRUCTURE_KINDS)], [k for k in kinds if k.startswith(STRUCTURE_KINDS)]
 
 
 def structured(kinds):
     """Whether a run of ``cad_limits.solve_kinds`` ``kinds`` solves a structure (section 24: ``STRUCTURE_LIMIT``)."""
-    return kinds is not None and any(k.startswith("structural") for k in kinds)
+    return kinds is not None and any(k.startswith(STRUCTURE_KINDS) for k in kinds)
 
 
 def element_limits(kinds=None):
