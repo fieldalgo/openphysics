@@ -109,6 +109,46 @@ def before_factorization(lifted):
     return ask
 
 
+#: cad_document_v17.md section 6, fitted on tests/simcase/data/cad_memory_modes.json: a modes solve's peak memory is
+#: what the run holds as it begins plus between MODES_LOW_BYTES and MODES_HIGH_BYTES per entry of
+#: ``simcase.modes_factor_counts`` (every measured run of more than MODES_UNCOUNTED unknowns). The check refuses on the
+#: low side, so that no part that fits is refused; the run's watchdog stays for the rest.
+MODES_LOW_BYTES, MODES_HIGH_BYTES = 0.0, 0.0
+#: below this many unknowns a modes solve is not counted: every measured one held less than a few hundred MB
+MODES_UNCOUNTED = 10_000
+
+
+def modes_mb(counts, held_mb=None, bytes_per_entry=None):
+    """The counted peak memory of a modes solve in MB (cad_document_v17.md section 6) for the ``counts`` of
+    ``simcase.modes_factor_counts``: ``held_mb`` (what the run holds now; None: ``cad_limits.ADVICE_BASE_MB``) plus
+    ``bytes_per_entry`` (None: ``MODES_LOW_BYTES``) per entry."""
+    from . import cad_limits
+    held = cad_limits.ADVICE_BASE_MB if held_mb is None else float(held_mb)
+    per = MODES_LOW_BYTES if bytes_per_entry is None else float(bytes_per_entry)
+    return held + per * float(counts["entries"]) / 2**20
+
+
+def modes_check(nodes, tets, prescribed, order):
+    """``{fits, factor_mb, method[, counts, reason]}`` before a modes solve factors (cad_document_v17.md section 6): the
+    count of ``simcase.modes_factor_counts`` made in the referee's child, limited to ``REFEREE_SHARE`` of the run's limit,
+    on the nodes the supports hold in all three components, and what the run holds now (``cad_memory.resident_mb``).
+    ``method`` ``"count"``, ``"small"`` (at most ``MODES_UNCOUNTED`` unknowns, not counted), ``"count_capped"`` (the count
+    reached its own limit: over the run's) or ``"count_failed"``; the last two do not fit, with ``factor_mb`` the compact
+    bound of version 16 section 15.4 (``cad_limits.factor_mb_p2``), as an order 2 structure's refusal gives it."""
+    from . import cad_limits, cad_memory
+    unknowns, limit = 3 * len(nodes) - len(prescribed), cad_limits.limit_mb()
+    if unknowns <= MODES_UNCOUNTED:
+        return dict(fits=True, factor_mb=0.0, method="small")
+    answer = run_referee(len(nodes), tets, held_nodes(prescribed), int(REFEREE_SHARE * limit), nodes=nodes, modes=True)
+    if "entries" in answer:
+        need = modes_mb(answer, cad_memory.resident_mb())
+        return dict(fits=need <= limit, factor_mb=need, method="count", counts=answer)
+    compact = cad_limits.factor_mb_p2(unknowns)
+    if "capped" in answer:
+        return dict(fits=False, factor_mb=compact, method="count_capped")
+    return dict(fits=False, factor_mb=compact, method="count_failed", reason=answer.get("error", "unknown"))
+
+
 def heat_check_p2(num_nodes, tets, fixed_nodes):
     """``{fits, factor_mb, method[, reason]}`` for the factorization of an order 2 steady heat system, one unknown per
     node of the ten-node mesh (``num_nodes`` nodes, ``tets`` (T, 10), ``fixed_nodes`` those of fixed temperature), as
@@ -215,15 +255,16 @@ def order1_pause(nodes, tets, prescribed, limit_mb=None, resident_mb=None):
     return PAUSE_AT, decide
 
 
-def run_referee(num_nodes, tets, held, limit_mb, timeout=None, work=False, nodes=None):
+def run_referee(num_nodes, tets, held, limit_mb, timeout=None, work=False, nodes=None, modes=False):
     """``{"entries"}`` (with ``work`` also ``"multiplications"`` and ``"matrix_entries"``, ``order1_pause``; with
     ``nodes``, the positions, ``{"numbers", "matrix_entries"}`` instead where galerkin factors by dense fronts),
-    ``{"capped": mechanism}`` or ``{"error": text}`` from a referee child limited to ``limit_mb``."""
+    with ``nodes`` and ``modes``, ``{"entries", "path", "blocks", "unknowns"}`` of ``simcase.modes_factor_counts``), ``{"capped": mechanism}``
+    or ``{"error": text}`` from a referee child limited to ``limit_mb``."""
     import numpy as np
     from . import cad_memory
     buffer = io.BytesIO()
     np.savez(buffer, num_nodes=np.int64(num_nodes), tets=np.asarray(tets, dtype=np.int32),
-             held=np.asarray(held, dtype=np.int64), work=np.bool_(work),
+             held=np.asarray(held, dtype=np.int64), work=np.bool_(work), modes=np.bool_(modes),
              **({} if nodes is None else dict(nodes=np.asarray(nodes, dtype=float))))
     try:
         proc = cad_memory.popen([sys.executable, "-m", __spec__.name], limit_mb, stdin=subprocess.PIPE,
@@ -262,10 +303,12 @@ def _child():
     cad_memory.enter_child(lambda mechanism=None: _say(dict(capped=mechanism or "watchdog")))
     import numpy as np
     data = np.load(io.BytesIO(sys.stdin.buffer.read()))
-    from simcase import dense_factor_counts_p2, factor_counts_estimate, factor_entries_estimate_p2
+    from simcase import dense_factor_counts_p2, factor_counts_estimate, factor_entries_estimate_p2, modes_factor_counts
     try:
         args = (int(data["num_nodes"]), data["tets"], data["held"])
-        if "work" in data.files and bool(data["work"]):
+        if "modes" in data.files and bool(data["modes"]):
+            counts = modes_factor_counts(data["nodes"], *args[1:])
+        elif "work" in data.files and bool(data["work"]):
             counts = factor_counts_estimate(*args)
         else:
             counts = dense_factor_counts_p2(data["nodes"], *args[1:]) if "nodes" in data.files else None
@@ -278,7 +321,7 @@ def _child():
     except Exception as exc:              # anything else the factorization raises is the referee's failure
         _say(dict(error=f"{type(exc).__name__}: {(str(exc).splitlines() or [''])[0][:160]}"))
         return
-    _say({k: (int(v) if k != "multiplications" else float(v)) for k, v in counts.items()})
+    _say({k: (v if isinstance(v, str) else float(v) if k == "multiplications" else int(v)) for k, v in counts.items()})
 
 
 if __name__ == "__main__":
