@@ -302,7 +302,7 @@ class _Instant:
         steady kind's solid part is the residual of the solids' own elements, which leaves out the heat a solid stores in
         a step: here a dof on solids only takes the reaction of the step that ends at this output (storage included),
         and a dof shared with the fluid the solids' residual (``conjugate_common.heat_into_solids``) plus the solid
-        elements' storage, their consistent mass times the change of the temperature since the previous output."""
+        elements' storage over the step that ends at this output (``_solid_storage``)."""
         from .conjugate_common import _dof_cells, fixed_dofs, heat_into_solids, sides_held
         prep, mesh, order = self.prepared, self.mesh, self.heat.element_order
         by_name, names = self.heat_by_tag(), {t: b for b, t in getattr(prep, "tag_of", {}).items()}
@@ -326,15 +326,17 @@ class _Instant:
         return {t: {"solid": solid[t], "fluid": by_name[names.get(t, t)] - solid[t]} for t in tags}
 
     def _solid_storage(self, cells, in_fluid, shared) -> np.ndarray:
-        """(n_dof,) the heat rate the solid elements store at the ``shared`` dofs: their consistent mass (rho_c times the
-        exact P1 or P2 triangle mass) times (T_k - T_k-1) / (t_k - t_k-1); zero elsewhere."""
+        """(n_dof,) the heat rate the solid elements store at the ``shared`` dofs over the step that ends at this output:
+        their consistent mass (rho_c times the exact P1 or P2 triangle mass; a solid has no SUPG mass) times
+        (T_end - T_start) / h of that step, the storage in the step's reactions; zero elsewhere."""
         run, k = self.run, self.k
         out = np.zeros(len(shared))
         rows = np.flatnonzero(~in_fluid & np.any(shared[cells], axis=1))
-        if not len(rows) or k == 0:
+        h = float(run.heat.step_size_at_output[k]) if k else 0.0
+        if not len(rows) or h <= 0:
             return out
-        rate = (np.asarray(run.heat.temperature[k], dtype=float) - np.asarray(run.heat.temperature[k - 1], dtype=float)) \
-            / float(run.time[k] - run.time[k - 1])
+        rate = (np.asarray(run.heat.temperature[k], dtype=float)
+                - np.asarray(run.heat.step_start_temperature_at_output[k], dtype=float)) / h
         nodes, triangles = np.asarray(self.mesh.nodes, dtype=float), np.asarray(self.mesh.triangles, dtype=int)[rows]
         a, b, c = (nodes[triangles[:, i]] for i in range(3))
         area = 0.5 * np.abs((b[:, 0] - a[:, 0]) * (c[:, 1] - a[:, 1]) - (b[:, 1] - a[:, 1]) * (c[:, 0] - a[:, 0]))

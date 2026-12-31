@@ -120,9 +120,13 @@ its first steps; against the run's scale that stays below the limits (0.4 % at 0
 As in the steady kind, the heat that an inlet's temperature conducts has two parts, each against its own limit: into
 the solid it also holds (1 % of the run's scale) and through the entering fluid (5 %). At a point on the solid alone
 the solid part is the reaction of the step; at a point shared with the fluid, the solids' own residual plus the solid
-elements' stored heat, their mass times the change of the temperature since the previous output. Before 2026-12-31
+elements' stored heat over the step that ends at the output, their mass times the step's temperature change over its
+size (the engine's `step_start_temperature_at_output` and `step_size_at_output`), so the parts do not depend on how
+far apart the outputs are (sparse and dense outputs agree to 7e-5 of the scale at 50 s). Before 2026-12-31
 only the solid part was judged where the boundary also held a solid: an inlet heated through the fluid, 7.6 % to 30 %
-too cold against the same channel behind an unheated duct, was silent. With a heated wall the solid part warns at 1 %
+too cold in the highest temperature (11 % to 42 % in the regions' means) against the same channel behind an unheated
+duct, was silent. On the shipped example and 18 copper plates under water the inlet warnings are the steady kind's.
+With a heated wall the solid part warns at 1 %
 also where the temperature rise is within 0.1 % of that behind an unheated duct: the steady kind's rule, which tells
 that the inlet's temperature holds the end of the wall.
 

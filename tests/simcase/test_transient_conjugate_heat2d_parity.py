@@ -142,3 +142,76 @@ def test_a_convection_corner_as_in_the_steady_kind():
     tree["results"]["save_fields"] = False
     transient, still = told(solved(tree), "W-CONVECTION-CORNER"), told(solved(steady(tree)), "W-CONVECTION-CORNER")
     assert transient and transient == still
+
+
+def hot_start():
+    """The shipped channel without its floor flux, started at 330 K behind a 310 K inlet on 1 mm elements: the walls'
+    ends at the inlet store heat in the first steps."""
+    tree = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+    p = tree["physics"]["cooling"]
+    p.pop("accept", None)
+    p.pop("inward_heat_flux")
+    p["initial_temperature"] = "330 K"
+    tree["mesh"]["element_size"] = "1 mm"
+    tree["study"]["time"]["values"] = [0, 0.2, 10]
+    tree["results"]["save_fields"] = False
+    return solved(tree)
+
+
+def test_the_stored_heat_at_a_point_shared_with_the_fluid_is_the_solid_elements_mass_times_the_last_step():
+    """At the inlet's points shared by a wall and the fluid, the solid part adds the walls' stored heat over the step
+    that ends at the output: their mass (here from galerkin's own P2 quadrature) times (T - T_start) / h. Checked to
+    1e-12 against that sum, and the term is part of the solid part (a known term added there moves it by its sum).
+    The term is small at the shared points (1e-5 of the run's scale in the measured cases), so this is where its
+    removal is seen."""
+    import galerkin._electrostatics_p2 as p2
+    from simcase import transient_conjugate_heat2d as kind
+    from simcase.conjugate_common import _dof_cells, fixed_dofs
+    result = hot_start()
+    at = kind._Instant(result, 1, result.run_scale())
+    mesh, order = result.mesh, result.heat.element_order
+    cells = _dof_cells(mesh, order, 2)
+    fluid = {i for i, n in enumerate(mesh.region_names) if n in set(result.prepared.fluid_regions)}
+    in_fluid = np.isin(np.asarray(mesh.regions), list(fluid))
+    on_solid, on_fluid = np.zeros(cells.max() + 1, bool), np.zeros(cells.max() + 1, bool)
+    on_solid[cells[~in_fluid].ravel()] = True
+    on_fluid[cells[in_fluid].ravel()] = True
+    shared = on_solid & on_fluid
+    _grad, area, bary, weights, _points = p2.affine_geometry(mesh)
+    phi = p2.basis(bary) if order == 2 else bary
+    rho_c = np.array([float(result.rho_c[mesh.region_names[r]]) for r in np.asarray(mesh.regions)])
+    rate = (np.asarray(result.heat.temperature[1]) - np.asarray(result.heat.step_start_temperature_at_output[1])) \
+        / float(result.heat.step_size_at_output[1])
+    expected = np.zeros(len(shared))
+    for t in np.flatnonzero(~in_fluid):
+        local = rho_c[t] * area[t] * np.einsum("q,qi,qj->ij", weights, phi, phi)
+        expected[cells[t]] += local @ rate[cells[t]]
+    expected = np.where(shared, expected, 0.0)
+    got = at._solid_storage(cells, in_fluid, shared)
+    assert np.any(expected != 0.0)
+    assert np.max(np.abs(got - expected)) <= 1e-12 * np.max(np.abs(expected))
+    held = np.array(sorted(fixed_dofs(mesh, order, 2, ["left"])), dtype=int)
+    marked = held[shared[held]]
+    base = at.inlet_heat(["left"])["left"]["solid"]
+    at._solid_storage = lambda cells, in_fluid, shared: got + np.where(shared, 1.0, 0.0)
+    assert at.inlet_heat(["left"])["left"]["solid"] - base == pytest.approx(len(marked), rel=1e-9)
+
+
+@pytest.mark.slow
+def test_i2_ordinary_documents_warn_of_an_inlet_only_where_the_steady_kind_does():
+    """The shipped example and 18 copper plates under water (10, 20 and 50 mm/s; 1e4, 2e4 and 5e4 W/m^2 from below;
+    the inlet named on the water alone or on the whole side): the inlet codes and paths are the steady kind's."""
+    import itertools
+    import test_transient_conjugate_heat2d_inlets as plates
+    def inlet_codes(result):
+        return sorted((d.code, d.path) for d in result.doc.diagnostics if d.code.startswith("W-INLET"))
+    example = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+    assert inlet_codes(solved(example)) == inlet_codes(solved(steady(example)))
+    for speed, flux, inlet in itertools.product(("10 mm/s", "20 mm/s", "50 mm/s"), ("1e4 W/m^2", "2e4 W/m^2", "5e4 W/m^2"),
+                                                ("entry", "left")):
+        found = []
+        for transient in (True, False):
+            tree = plates.channel(inlet, {inlet: "300 K"}, "0.5 mm", transient=transient, speed=speed)
+            tree["physics"]["cooling"]["inward_heat_flux"] = {"bottom": flux}
+            found.append(inlet_codes(solved(tree)))
+        assert found[0] == found[1], (speed, flux, inlet)
