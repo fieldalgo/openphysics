@@ -400,7 +400,7 @@ tab unchanged (V-P3). With `--old-python`, it also opens the file in an older St
 
 A run can finish and still carry a warning: a value outside its usual range, a shape in the wrong scale, a flow above the laminar
 limit. Steady heat, Joule heating, 3D models, 2D magnetics, Plates and shells, 3D frames, 2D physics and Particles and rays show **every** warning of the document and
-of its run above the result. The classic page at `/`, the optical results and the results of the 2D heat → optical modes model do not yet; a [3D chain](#the-3d-chain-electric-conduction--heat--thermal-stress) result shows the warnings of each physics on its result page and in its settings. Each line gives the code, the place in the document and the sentence. A warning that the document
+of its run above the result. The classic page at `/`, the optical results and the results of the 2D heat → optical modes model do not yet; a [3D chain](#the-3d-chain-electric-conduction--heat--thermal-stress) result shows the warnings of each physics on its result page and in its settings, and their count on the first screen of the result. Each line gives the code, the place in the document and the sentence. A warning that the document
 accepts (`accept`) stays in the list with its reason, without the sentence on how to accept it. Without a warning nothing is shown.
 
 A frame can get two of them: a material value or the gravity outside its usual range (`W-MAGNITUDE`), and a node coordinate
@@ -3889,13 +3889,18 @@ numbers are derived from it and named as such: the magnitude of a vector (the no
 centre of a tetrahedron (the mean of its four nodes), and the factor of the deformed shape.
 
 **The model.** Graphics shows the body: the domain box, the layers of a stack, and the names of its boundaries
-(`left`, `right`, `bottom`, `top`, `z0`, `z1` for a stack of layers).
+(`left`, `right`, `bottom`, `top`, `z0`, `z1` for a stack of layers). A geometry made of other features is not
+drawn. Graphics then shows its domain box only, dashed, and says that the picture is the box and not the shape;
+the box carries no boundary names there. The settings of each physics list the six sides of the box (`x0` to
+`z1`) and the names written in the file, and say that the shape may not have every side of the box. The check
+refuses a boundary the mesh does not have. A box with no feature and no background material holds no body and
+is drawn the same way; a box with a background material and no feature is the body, with its six sides named.
 
 | Node | What its settings edit |
 |---|---|
 | Geometry 1 | For a stack of layers: the domain, `z0`, and each layer's thickness and material. A 3D geometry made of other features is kept as written in the file. |
 | Materials | Of a material in the document, the constants the model's types read: electrical conductivity, thermal conductivity, Young's modulus, Poisson ratio, linear expansion coefficient. The types of the chain do not read library properties: the check refuses a `physmat:` material, and the panel says to give the layer a material of the document. A value that is a list or a model is kept as written. |
-| Mesh 1 | The element size. It also shows the largest chain the page runs, in tetrahedra and in surface triangles. |
+| Mesh 1 | The element size. It also shows the largest chain the page runs, in tetrahedra and in surface triangles, and says that `simcase run` takes a larger model up to `mesh.element_count_limit`. |
 | Electric conduction | For each boundary: insulated, or a fixed potential. |
 | Heat transfer | For each boundary: insulated, a fixed temperature, or convection (coefficient and ambient temperature); the heat source density when no coupling gives it. `thermal.steady3d` has no heat-flux condition, and the panel says so. `radiation`, `natural_convection` and `enclosure_radiation` are kept as written in the file: the page neither edits nor removes them, and a boundary that has only one of them shows *As written in the file*. |
 | Thermal stress | The stress-free temperature and, for each boundary, its support: free, fixed or roller. |
@@ -3925,6 +3930,18 @@ the last physics is being solved leaves a complete run. A stop of the 2D model k
 - The summary rows are numbers of the engine's summary, shown to seven digits. *What the engine assumed* lists
   its notes, such as a boundary left insulated. A warning of the run is shown above them, and in the settings of
   the physics while the model is still the one that ran.
+- A run that has warnings says so on its first screen. A line under the run's title, on every page of the run
+  (the Runs list and **Coupling check** too), says how many warnings the run has, with a button for each physics
+  that has any and the count of its page: "Run 2 has 2 warnings · by physics: heat · 1 structure · 1". The
+  button opens that physics at its warnings. The engine writes a warning of the document, such as a value
+  outside its usual range, into the summary of every physics that reads the value. That is one warning of the
+  run, counted on the page of each of those physics, so the counts by physics can add up to more than the run's.
+  The Study sequence gives the count on the row of a physics, with the same button, until that row is marked
+  "Out of date". While the model is still the one that ran, Messages lists each warning of the run once, with
+  the physics that carry it, and leaves out a warning the check already lists. The words of the finished run
+  give the counts ("It has 2 warnings (by physics: heat · 1, structure · 1)."). A stopped run has the line on
+  its own page, and Messages lists its warnings too while the model is the one it solved. A run without
+  warnings adds none of this.
 - **Coupling check** shows what each coupling handed over. For Joule heat it is the total power, read from
   `balance.joule_power` of the electric summary and from `generated_heat_rate` of the heat summary. For the
   temperature it is its range on both sides. Each number is shown with every digit, with the physics and the
@@ -3945,7 +3962,10 @@ maps it says "Run 1's stored maps are not well formed: node_coordinates must be 
 without maps, "Run 1's model does not pass today's check: physics.dc.type: "electric.steady3d" is not one of the
 physics types this release reads: …". A file with the model and no run opens there as a model it does not run.
 
-**What the page does not run.** It says so before anything is solved, with what to do.
+**What the page does not run.** It says so before anything is solved, with what to do. When the server has
+refused to run a 3D model, Messages shows the refusal in the place of "No problems: the model passes the
+check.", until the model is edited or a run is asked for. A run that cannot start because two others are
+running is said in the notice only: it is no problem of the model.
 
 - A chain type beside another type: "Studio runs a 3D multiphysics model whose physics are electric.steady3d,
   thermal.steady3d and mechanics.thermoelastic3d; this model also has …. Give every physics one of the three
@@ -3955,7 +3975,13 @@ physics types this release reads: …". A file with the model and no run opens t
   anything is solved. Another geometry has only an estimate then: above the bound it is refused as one ("about
   … tetrahedra (an estimate)"); below it the mesh the first physics builds is counted, and a model above the
   bound is refused at that point, with nothing kept and the next physics not started. A model above the engine's
-  own mesh limit is refused in the engine's words.
+  own mesh limit (`mesh.element_count_limit`, 600,000 when the document gives none) is refused in the engine's
+  words, which are right for `simcase run`, and the page adds its own bound: "Studio's multiphysics page runs a
+  3D chain of up to 417,792 tetrahedra whatever mesh.element_count_limit is: raising it helps simcase run, not
+  a run on this page." The addition is made when the limit that refused the mesh is above this page's bound: at
+  Run, also when the first physics has built a mesh above the limit, and in the check for a geometry with a
+  curved face, which the check already counts. A document whose own limit is at or below the bound gets the
+  engine's words alone: with a higher limit the model may run here.
 - A surface of more than 28,000 triangles: "The surface of this model's mesh has … triangles. Studio's
   multiphysics page draws a 3D chain of up to 28,000. Use a larger mesh.element_size, or run it with simcase
   run." The reply grows with the surface, about 132 bytes for each surface triangle, so a thin and wide body
