@@ -70,6 +70,12 @@ def assembly(version=16):
             "constraints": [], "materials": [], "bodies": [], "interfaces": [], "conditions": [], "studies": []}
 
 
+def as_read(doc):
+    """A document as the readers give it back: of the current version (cad_document_v17.md section 1 changes only the
+    version of a version 16 one)."""
+    return {**doc, "version": cad_replay.DOCUMENT_VERSION} if doc.get("version") == 16 else doc
+
+
 def ordered(value):
     """A JSON value with object keys kept in order, for a comparison that includes the key order."""
     if isinstance(value, dict):
@@ -98,7 +104,7 @@ def answers(doc):
 def test_the_three_keys_are_read_back_as_written(tools):
     doc = assembly()
     read = answers(doc)
-    assert ordered(read) == ordered(doc)
+    assert ordered(read) == ordered(as_read(doc))
 
 
 def test_unplaced_is_written_last_after_name_and_appearance(tools):

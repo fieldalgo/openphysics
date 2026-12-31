@@ -7,10 +7,12 @@
 // thermo_structural keeps it, another kind drops it. The readers are tested in
 // test_studio_cad_v16_element_shape.py.
 'use strict';
+/** A fixture's CAD documents of version 16 as the current version 17, which only changes the version (version 17 section 1). */
+const current=(k,v)=>v&&v.format==='openphysics-cad'&&v.version===16?{...v,version:17}:v;
 const test=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path');
 const root='../../packages/simcase/src/simcase/studio/static/';
-const BASE=JSON.parse(fs.readFileSync(path.join(__dirname,'cad_v16_element_order.json'),'utf8')).base;
+const BASE=JSON.parse(fs.readFileSync(path.join(__dirname,'cad_v16_element_order.json'),'utf8'),current).base;
 let S,P;
 test.before(async()=>{S=await import(root+'workspace-cad-schema.mjs');P=await import(root+'workspace-cad-physics.mjs');});
 const refused=(f,code,where)=>assert.throws(f,e=>e instanceof S.CadDocumentError&&e.code===code&&e.path===where);

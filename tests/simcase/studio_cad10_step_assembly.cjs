@@ -18,7 +18,7 @@ const refusal=fn=>{try{fn();}catch(e){return {code:e.code,params:e.params};}asse
 
 test('IA1: one part definition per product, read once unplaced; an instance per occurrence, fixed, with its source',()=>{
  const doc=build('ia1_two_levels.step');
- assert.equal(doc.kind,'assembly');assert.equal(doc.version,16);assert.equal(doc.unit,'mm');assert.equal(doc.name,'ia1_two_levels');
+ assert.equal(doc.kind,'assembly');assert.equal(doc.version,17);assert.equal(doc.unit,'mm');assert.equal(doc.name,'ia1_two_levels');
  assert.equal(doc.files.length,1,'the file once');assert.equal(doc.files[0].text,step('ia1_two_levels.step'));
  assert.deepEqual(doc.parts.map(p=>p.name),['pin','block']);
  for(const p of doc.parts){

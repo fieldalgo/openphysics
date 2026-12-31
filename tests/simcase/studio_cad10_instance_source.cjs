@@ -15,7 +15,7 @@ function withSource(){
  const v13=JSON.parse(fs.readFileSync(path.join(__dirname,'cad_v13_assembly.json'),'utf8'));
  const doc=S.readCadDocument(structuredClone(v13));
  const text='ISO-10303-21;\nEND-ISO-10303-21;\n',{bytes,sha256}=S.fileDigest(text);
- return S.validateCadDocument({...doc,version:16,files:[{id:'file20',name:'block.step',sha256,bytes,text}],
+ return S.validateCadDocument({...doc,version:17,files:[{id:'file20',name:'block.step',sha256,bytes,text}],
   instances:doc.instances.map(x=>x.id==='inst5'?{id:x.id,part:x.part,source:{file:'file20',occurrence:[0,2]},placement:x.placement}:x)});
 }
 const inst=(doc,id)=>doc.instances.find(x=>x.id===id);

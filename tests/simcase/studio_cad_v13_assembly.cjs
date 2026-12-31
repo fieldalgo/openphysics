@@ -3,25 +3,27 @@
 // CAD document version 13 (docs/packages/simcase/cad_document_v13.md sections 1, 2, 7 and 10): an
 // assembly as Studio's reader takes it. The refusals, alike in the worker, are in
 // test_studio_cad_upgrade.py::test_a_version_13_assembly_reads_alike.
+/** A fixture's CAD documents of version 16 as the current version 17, which only changes the version (version 17 section 1). */
+const current=(k,v)=>v&&v.format==='openphysics-cad'&&v.version===16?{...v,version:17}:v;
 const test=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path');
 const root='../../packages/simcase/src/simcase/studio/static/';
 let S;
 test.before(async()=>{S=await import(root+'workspace-cad-schema.mjs');});
-const raw=()=>JSON.parse(fs.readFileSync(path.join(__dirname,'cad_v13_assembly.json'),'utf8'));
+const raw=()=>JSON.parse(fs.readFileSync(path.join(__dirname,'cad_v13_assembly.json'),'utf8'),current);
 // the version 13 fixture as Studio reads it: upgraded to the current version, nothing else changed
 const fixture=()=>S.readCadDocument(raw());
 const text=doc=>JSON.stringify(doc);
 
 test('an assembly is read as written, and a part document may write its kind',()=>{
  const doc=fixture();
- assert.equal(text(doc),text({...raw(),version:16}),'version 13 upgrades to 16 by its version only');
+ assert.equal(text(doc),text({...raw(),version:17}),'version 13 upgrades to 17 by its version only');
  assert.equal(text(S.readCadDocument(doc)),text(doc));
- assert.equal(S.CAD_DOCUMENT_VERSION,16);
+ assert.equal(S.CAD_DOCUMENT_VERSION,17);
  const part=S.cadPartDocument(doc,doc.parts[0]);
  assert.deepEqual(Object.keys(part),['format','version','name','unit','next_id','files','workplanes','commands','materials','bodies','interfaces','conditions','studies']);
  assert.equal(part.unit,doc.unit);
- const kinded={format:part.format,version:16,kind:'part',...Object.fromEntries(Object.entries(part).filter(([k])=>!['format','version'].includes(k)))};
+ const kinded={format:part.format,version:17,kind:'part',...Object.fromEntries(Object.entries(part).filter(([k])=>!['format','version'].includes(k)))};
  assert.equal(text(S.readCadDocument(kinded)),text(kinded));
 });
 

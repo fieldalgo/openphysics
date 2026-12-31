@@ -122,7 +122,7 @@ test('a version 1-3 file is upgraded in memory as the contract says',()=>{
  const f=legacyFixtures();
  const v1=S.readCadDocument(f.v1);
  assert.deepEqual(Object.keys(v1),['format','version','name','unit','next_id','files','workplanes','commands','materials','bodies','interfaces','conditions','studies']);
- assert.equal(v1.version,16);assert.deepEqual(v1.studies,[]);assert.deepEqual(v1.files,[]);assert.equal(v1.next_id,2);assert.deepEqual(v1.workplanes,[]);assert.deepEqual(v1.conditions,[]);
+ assert.equal(v1.version,17);assert.deepEqual(v1.studies,[]);assert.deepEqual(v1.files,[]);assert.equal(v1.next_id,2);assert.deepEqual(v1.workplanes,[]);assert.deepEqual(v1.conditions,[]);
  assert.deepEqual([v1.materials,v1.bodies,v1.interfaces],[[],[],[]]);
  assert.equal(JSON.stringify(v1.commands),JSON.stringify(v5Commands(f.v1.commands)));
  // the last set_dimension of each target is folded into its constraint and the commands are dropped
@@ -168,7 +168,7 @@ const v11Of=doc=>({...doc,version:11});
 const v12Of=doc=>({...doc,version:12});
 /** The current form of a version 12 document: a part document; versions 13, 14, 15 and 16 change only the version
  * (section 12 of each). */
-const currentOf=doc=>({...doc,version:16});
+const currentOf=doc=>({...doc,version:17});
 
 test('a version 4 file is upgraded to version 5, then 6, 7, 8, 9, 10 and 11, exactly as the contracts say',()=>{
  for(const doc of Object.values(legacyFixtures())){
@@ -298,22 +298,22 @@ test('a version 10 file is upgraded to version 11, then 12, 13, 14, 15 and 16, e
 test('saving writes version 16 and reopening keeps the document byte for byte',()=>{
  for(const doc of Object.values(legacyFixtures())){
   const upgraded=S.readCadDocument(doc),text=M.writeModel3dSession(upgraded);
-  assert.equal(JSON.parse(text).document.version,16);
+  assert.equal(JSON.parse(text).document.version,17);
   const back=M.readModel3dSession(JSON.parse(text)).document;
   assert.equal(JSON.stringify(back),JSON.stringify(upgraded));
   assert.deepEqual(S.readCadDocument(back),upgraded,'reading a version 16 file is the identity');
  }
  // a session holding a version 1-3 document opens as version 16
  const old={format:'openphysics-studio-session',version:1,application:'model3d',document:legacyFixtures().pending};
- assert.equal(M.readModel3dSession(old).document.version,16);
+ assert.equal(M.readModel3dSession(old).document.version,17);
  assert.throws(()=>M.writeModel3dSession(legacyFixtures().v2),e=>e.code==='CAD_VERSION'&&/unsupported CAD/.test(e.message));
  for(const older of [asV4,asV5,asV6,asV7,asV8,asV9,asV10,asV11,asV12,asV13,asV14,asV15])
   assert.throws(()=>M.writeModel3dSession(older(S.readCadDocument(legacyFixtures().v2))),e=>e.code==='CAD_VERSION','a session saves version 16 only');
 });
 
 test('a newer version is refused by version and nothing is loaded',()=>{
- const newer={...S.readCadDocument(plate(1)),version:17,anything:'new'};
- assert.throws(()=>S.readCadDocument(newer),e=>e.code==='CAD_VERSION_NEWER'&&e.path==='/version'&&/version 17/.test(e.message));
+ const newer={...S.readCadDocument(plate(1)),version:18,anything:'new'};
+ assert.throws(()=>S.readCadDocument(newer),e=>e.code==='CAD_VERSION_NEWER'&&e.path==='/version'&&/version 18/.test(e.message));
  const file={format:'openphysics-studio-session',version:1,application:'model3d',document:newer};
  assert.throws(()=>M.readModel3dSession(file),e=>e.code==='CAD_VERSION_NEWER'&&/newer Studio/.test(e.message));
  for(const version of [0,'4',4.5,'5',5.5,'6',6.5,'7',7.5,'8',8.5,'9',9.5,'10',10.5,'11',11.5,'12',12.5,'13',13.5,'14',14.5,'15',15.5,'16',16.5,null])
@@ -1066,7 +1066,7 @@ test('the worker refuses each document error with the same code and pointer',{sk
   const r=replay(doc);assert.equal(r.ok,false,name);
   assert.deepEqual({code:r.code,path:r.path,params:r.params},{code,path,params},name);
  }
- const newer=replay({...S.readCadDocument(plate(1)),version:17});
+ const newer=replay({...S.readCadDocument(plate(1)),version:18});
  assert.deepEqual([newer.code,newer.path],['CAD_VERSION_NEWER','/version']);
  // a version 4 to 15 file and its version 16 upgrade replay identically
  for(const doc of Object.values(legacyFixtures())){const v11=S.readCadDocument(doc);

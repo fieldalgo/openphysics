@@ -20,7 +20,7 @@ test.before(async()=>{
 /** Two boxes, body3 and body7, upgraded to version 16, with a structural study listing `bodies`. */
 function twoBoxes(bodies){
  const doc=S.readCadDocument({...structuredClone(records.records.thermo_separated_overlap.document),conditions:[],studies:[]});
- assert.equal(doc.version,16);
+ assert.equal(doc.version,17);
  return P.addStudy(doc,{id:'study20',name:'Box',kind:'structural',bodies}).doc;
 }
 const study=doc=>doc.studies.find(x=>x.id==='study20');
@@ -74,7 +74,7 @@ function assemblyOf(bodies,free=false){
   raw.constraints=raw.constraints.filter(c=>c.instance!=='inst2');raw.bodies=raw.bodies.filter(b=>!b.body.startsWith('inst2:'));
   raw.conditions=raw.conditions.filter(c=>!c.faces.some(f=>f.startsWith('inst2:')));
  }
- const doc=S.readCadDocument({...raw,version:16});
+ const doc=S.readCadDocument({...raw,version:17});
  return S.validateCadDocument({...doc,studies:[{id:'study20',name:'Pair',kind:'structural',bodies}]});
 }
 
