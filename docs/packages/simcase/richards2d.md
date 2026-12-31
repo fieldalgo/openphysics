@@ -261,12 +261,14 @@ about three times the work of the run.
   error", never "wrong": on the development runs it fired on about 16 % of good runs (13 of 80).
 - The quantities are the stored water of each region, the cumulative inflow of each name and the depth of the added
   water. The heads are not judged.
-- A quantity has no verdict where its change is below its floor or where more than 40 % of its change falls in steps
+- An estimate above 3 % warns whatever else holds (the warning first). A quantity estimated at or below 3 % has no
+  verdict where its change is below its floor, where fewer than 3 steps are asked for, or where more than 5 % of its
+  change falls in steps
   that the run at the asked-for steps halved itself as far as the check (the two runs then take the same steps there);
   `I-RICHARDS-STEP-NOT-JUDGED` at `physics.<n>.step_check` names each such quantity and why, beside the warning if
-  there is one. In runs that halve some steps this takes about half the quantities.
+  there is one. In runs that halve some steps this takes most quantities that do not warn.
 - Where the check cannot compare at all (the run at the asked-for steps was refused, fewer than 3 steps are asked
-  for, every quantity has no verdict, or that run halved every step itself as far as the check), the same info says
+  for and nothing warns, every quantity has no verdict, or that run halved every step itself as far as the check), the same info says
   why.
 - Without the key, a transient run carries `I-RICHARDS-STEP-NOT-JUDGED` at `physics.<n>`: its time-step error is not
   judged.
