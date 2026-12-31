@@ -45,7 +45,7 @@ import numpy as np
 from physmat.kernels import told_apart
 
 from . import thermal3d as t3, thermal3d_natural
-from ._preconditioner import PRECONDITIONERS, preconditioned, solver_lines
+from ._preconditioner import PRECONDITIONERS, default_lines, preconditioned, solver_lines
 from .diagnostics import DocumentError
 from .registry import PhysicsKind, register
 
@@ -828,6 +828,8 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
         newton = iteration_method(next(iter(doc.si["physics"].values()))) == "newton"
         printed.append(f"converged in {len(nonlinear.history)} " + ("Newton states" if newton else "Picard iterations"))
     report = solver_report(entry, electric, heat)
+    if report is None:
+        printed += default_lines(electric.solver_path, "electric")
     for what in () if report is None else ("electric", "heat"):
         printed += solver_lines({"requested": report["requested"], **report[what]}, what)
     from .thermal import log_lines_03
@@ -1122,6 +1124,8 @@ def _solve_electric(doc, mesh, route, built, t_mesh, verbose):
                f"joule_power {electric.joule_power:.6g} W; inward_electric_power {electric.inward_electric_power:.6g} W"]
     if "preconditioner" in entry:
         printed += solver_lines({"requested": entry["preconditioner"], **dict(electric.solver_path)}, "electric")
+    else:
+        printed += default_lines(electric.solver_path, "electric")
     from .thermal import log_lines_03
     result.log = log_lines_03(doc, printed)
     if verbose:
@@ -1416,6 +1420,8 @@ def _solve_transient(doc, mesh, route, built, t_mesh, verbose):
                f"{float(np.max(solution.heat.temperature)):.12g} K",
                f"joule_energy {totals['joule_energy']:.12g} J; stored_heat_change {totals['stored_heat_change']:.12g} J; "
                f"outward_heat {totals['outward_heat']:.12g} J"]
+    electric = next((e for e in reversed(solution.electric) if e.solver_path["iterations"]), solution.electric[-1])
+    printed += default_lines(electric.solver_path, "electric")
     from .thermal import log_lines_03
     result.log = log_lines_03(doc, printed)
     if verbose:
