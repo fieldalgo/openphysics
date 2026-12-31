@@ -151,7 +151,7 @@ larger mesh.element_size, or below the direct size limit". 메모리는 한도�
 | `I-ITERATIVE-SOLVE` | 연립계가 직접 풀이 한도 위여서 `"gmres"`로 풂; `mesh.element_size`에서, 미지수와 한도와 함께 |
 | `W-NON-BOUSSINESQ` | 유체에서 beta · max\|T − T_ref\|가 0.1을 넘음(엔진의 경고); `reference_temperature`에서 |
 | `W-TURBULENCE-LIKELY` | 유체 영역의 Rayleigh 추정이 1e8을 넘음(엔진의 경고); `gravitational_acceleration`에서 |
-| `W-REST-ABOVE-ONSET` | 아래에서 데운 유체 영역의 Rayleigh 추정이 임계값(1708) 위인데도 정지해 있음: Newton이 보통 불안정한 정지 상태를 찾음. 엔진은 유동이 정지해 있을 때(max\|u\| L / alpha가 1 아래), 또는 벽 열이 전도 열과 1 % 안이고 그곳에 정지 상태가 있을 때(전도장의 부력에 회전이 없음: \|grad T × g\|의 체적 평균이 \|grad T · g\|의 그것의 1e-6 아래) 이 경고를 냄; 옆면을 데우거나 모서리를 식힌 상자에는 정지 상태가 없어 내지 않음. 문서에는 초기 상태가 없어 어떤 문서 키로도 대류 상태에 이르지 못함; 메시지가 Python 경로를 알림: 소용돌이 하나 모양의 체적력으로 `galerkin.buoyant_flow3d.solve_buoyant_flow_3d`를 풀고, 이어 `initial=`. 유동이 움직이면 메시지는 결과를 정지 상태라 부르지 않음 |
+| `W-REST-ABOVE-ONSET` | 아래에서 데운 유체 영역의 Rayleigh 추정이 임계값 위인데도(영역이 축에 맞는 상자이고 중력이 한 축을 따르며 사방이 벽이면 폭 대 높이 A에서 닫힌 상자의 값 (A = 0.5, 1, 1.5, 2, 3, 4: 17,980, 3,393, 2,674, 2,077, 1,847, 1,761; 이 엔진으로 전도 상태에서 가장 작은 실수 고윳값의 부호를 이분해 재고 정육면체의 메시 인수로 보정; 좁은 쪽 폭을 쓰고, 표 밖에서는 끝값), 아니면 무한 층의 1708) 정지해 있음: Newton이 보통 불안정한 정지 상태를 찾음. 엔진은 유동이 정지해 있을 때(max\|u\| L / alpha가 1 아래), 또는 벽 열이 전도 열과 1 % 안이고 그곳에 정지 상태가 있을 때(전도장의 부력에 회전이 없음: \|grad T × g\|의 체적 평균이 \|grad T · g\|의 그것의 1e-6 아래) 이 경고를 냄; 옆면을 데우거나 모서리를 식힌 상자에는 정지 상태가 없어 내지 않음. 문서에는 초기 상태가 없어 어떤 문서 키로도 대류 상태에 이르지 못함; 메시지가 Python 경로를 알림: 소용돌이 하나 모양의 체적력으로 `galerkin.buoyant_flow3d.solve_buoyant_flow_3d`를 풀고, 이어 `initial=`. 유동이 움직이면 메시지는 결과를 정지 상태라 부르지 않음 |
 | `W-ROUNDING-RESOLUTION` | 온도 차이가 절대 수준 온도의 반올림보다 작음: 대류가 있든 없든 속도가 적어도 대략 eps T0 / dT만큼 틀릴 수 있음; Newton이 그 항들의 반올림보다 위에서 멈췄으면 메시지가 어디서 멈췄는지 알리고 대신 STOP_ERROR × eps T0 / dT를 밝힘; `prescribed_temperature`에서 |
 | `W-HYDROSTATIC-LOAD` | 엔진의 "hydrostatic load:": 압력이 받쳐 주는 하중(`flow.body_force_density`의 rho g 같은 균일한 체적력)이 운동량 행의 척도를 채워 유동 자신의 항의 1e4배를 넘으므로, Newton 허용 오차가 그 비의 약 1e-10배까지의 속도 오차를 허용함; `flow`에서. 2D 종류에는 이 코드가 없음 |
 | `W-OPEN-BOUNDARY` | 속도도 견인력도 없는 유체 면이 열린 경계라는 엔진의 경고, 그 수와 함께; `flow`에서. 그런 경계는 풀이 전에 이름으로 거부하므로 문서로는 이르지 않음; 엔진이 언젠가 내면 코드가 엔진의 문장을 지킴 |
@@ -262,6 +262,16 @@ larger mesh.element_size, or below the direct size limit". 메모리는 한도�
 | R-G1 정체한 확인 | Newton 뒤 정체한 풀이는 `DocumentError`, 맨 예외가 아님 | 강제 정체: `mesh.element_size`의 `E-CONTINUATION-STOPPED` |
 | R-P 주입 | 고침을 하나씩 빼면 시험이 실패 | 9개 중 9개 |
 | W-OPEN-REFERENCE | `reference_temperature`에서 벗어난 열린 통로가 다른 경고 없이 5 % 넘게 틀리면 옮김 | 298.15 K에서 경고 없이 유량 48 % 적음: 옮김 |
+
+정지 경고의 임계는 위의 R-CD2와 R-F2 뒤, 코드 전에 등록했습니다: 엔진으로 잰 종횡비 표에서 얻는 닫힌 상자의 값
+(`W-REST-ABOVE-ONSET` 참고). 높이 20 mm의 아래에서 데운 상자를 임계의 0.85배와 1.15배, 5 mm와 3.3 mm 메시에서 판정:
+
+| 기준 | 관문 | 잰 값 |
+|---|---|---|
+| J1 정사각 상자 A = 1, 2, 2.5 (2.5는 자기 임계 1,872와 비교) | 0.85배에서 경고 없음; 1.15배에서 정지로 끝나면 `W-REST-ABOVE-ONSET` | 12개 중 11개가 요구대로(max\|u\| L / alpha 0.016~0.22); 3.3 mm의 A = 2.5, 1.15배는 수렴하지 않아 거부: 판정 불가 |
+| J2 Ra 2000과 6000의 정육면체(R-F2의 사례) | Ra 2000 조용, 6000 경고 | 두 메시 모두 요구대로 |
+| J3 옆면 하나를 연 정육면체, Ra 2500 | 여전히 경고(1708) | 등록, 미충족: 연 정육면체는 정지로 남지 않아(max\|u\| L / alpha 6.8, 열린 면으로 공기가 들어옴) 경고의 조건에 닿지 않음; 열린 상자의 1708은 엔진 시험이 보임(사후) |
+| J4 주입 | 규칙을 빼면 시험이 실패; 엔진의 item-7 시험은 그대로 | 요구대로 |
 
 고운 메시 셋이 `E-CONTINUATION-STOPPED`로 거부되었습니다(옆면을 데운 상자와 판의 2.0 mm, 모서리 상자의 2.5 mm, 모두
 `"gmres"`이거나 그 가까이): 틀린 답은 없지만 그곳의 답도 없습니다.
