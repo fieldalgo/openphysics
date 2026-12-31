@@ -244,7 +244,9 @@ Cases are nondimensional unless stated: the unit cube, L = 1, k = rho_c = rho = 
 \|g\| = Ra Pr / beta along −z, T_ref = 1/2, `box_mesh` with n cells per side and the fluid's corner tetrahedra split.
 The side-heated cube has T = 1 at x = 0, T = 0 at x = 1 and the other walls adiabatic, all no-slip. The coupled
 system has about 4(2n + 1)³ + (n + 1)³ unknowns (about 20,000 at n = 8, 65,000 at n = 12 and 149,000 at n = 16).
-All measured rows are on small meshes.
+The rows from n = 6 up ran with `studies/buoyant_flow3d.py`, one row per process and one BLAS thread
+(`OPENBLAS_CORETYPE=Haswell`), on a Linux machine with 4 vCPUs and 15 GiB; their lines are in
+`studies/buoyant_flow3d_results.jsonl`, and [Long rows](#long-rows) gives the tables.
 
 | Check | Case | Threshold | Measured |
 |---|---|---|---|
@@ -255,16 +257,18 @@ All measured rows are on small meshes.
 | G3 flow limit | beta = 0 with a driven lid, n = 3, against `solve_navier_stokes_3d` | u, p within 1e-9 of their scales | u 1.25e-10, p 1.99e-10 |
 | G9 units | the side-heated cube at Ra 1e4, n = 2, in SI (air) and nondimensional | u, T, p, Nu within 1e-9 | ≤ 5e-14 |
 | G11 `"gmres"` against `"direct"` | the G1 cases, the side-heated cube at Ra 1e3, 1e4, 1e5, n = 4; the two-gap case (two fluid gaps and a solid wall, 3 × 3 × 3 cells) | final residual ≤ 1e-10; fields within 1e-7 | ≤ 4.3e-13 (iterations below) |
+| G11 at n = 8 | the side-heated cube at Ra 1e3, 1e4, 1e5, n = 8 | as above | final residual ≤ 1.0e-11; fields ≤ 2.9e-10, met |
+| G11 growth | mean FGMRES iterations per linear solve of the side-heated cube | it(n = 16) / it(n = 8) ≤ 1.5 at Ra 1e4; it(Ra 1e5) / it(Ra 1e3) ≤ 3 at n = 12 | 280.8 / 123.4 = 2.28: registered, not met; Ra 1e5 at n = 12 did not converge (a linear solve at the 1,000 cap, true relative residual 3.9e-10 against 1.5e-12): registered, not met |
 | G12 Newton | the side-heated cube at Ra 1e4, `"none"`, n = 2 | r_k+1 ≤ 100 r_k² for r_k ≤ 1e-2 (pairs with r_k+1 ≥ 1e-14) | quadratic; with the buoyancy block left out of the Jacobian the rule breaks or Newton does not converge |
-| G14 (a) | the temperature V-cycle replaced by the identity, the side-heated cube at Ra 1e4 | ≥ 3 times the mean iterations of the working preconditioner, at n = 8 | n = 4: ratio 3.40; n = 8: not run yet |
+| G14 (a) | the temperature V-cycle replaced by the identity, the side-heated cube at Ra 1e4 | ≥ 3 times the mean iterations of the working preconditioner, at n = 8 | n = 4: ratio 3.40; n = 8: 8.10, met (working 123.4; with the identity two linear solves reached the 1,000 cap and Newton did not converge, counted as 1,000; over its solves before the error, 540.9, ratio 4.38) |
 | G14 (b) | the (u, p) block preconditioner replaced by the identity, n = 2, Ra 1e4 | reaches the 1,000-iteration cap | reaches it |
 | G18 (a)–(d) | a wall at 293.15 K with convection to 293.15 K; 1e-6 K at 300 K against the scaled nondimensional case; convection only at 310 K and 290 K; every temperature + 300 K | (a) floored residual ≤ 1e-10 and max\|u\| L / alpha ≤ 1e-10; (b) within 1e-6; (c) `relative_energy_balance` ≤ 1e-8; (d) u, T − T_ref, p and heat rates within 1e-9 | all four met |
-| G7 onset | the cube heated from below with rigid adiabatic sides: the Rayleigh number at which the smallest real eigenvalue of J x = λ M x at the conduction state changes sign | within 1 % of Ra_c = 3389 (Puigjaner et al.) at n = 12 | n = 2, 3, 4: 5263, 3852, 3569.5, converging from above; n = 12: not run yet |
-| G4 side-heated cube | Ra 1e3, 1e4, 1e5 at n = 8 to 24 | at n = 24, hot-wall Nu within 0.3 % of the range Lo et al. to Tric et al.; the last difference at most half the one before | not run yet |
-| G5 heat identity | an asymmetric cube with a solid block | the discrete identity within 1e-8 of the gross heat | not run yet |
-| G6 3D against 2D | the cube with slip front and back walls at Ra 1e4 against the 2D engine at h = 1/64 | Nu within 0.5 % | not run yet |
-| G10 size | the side-heated cube at Ra 1e4, n = 12 to 24 | reported: memory, time; sets the size limits | not run yet |
-| G13 thermal-layer warning | calibration on the side-heated cube at Ra 1e5 | no silent bad mesh on the test set | calibration not run yet; the warning is inactive |
+| G7 onset | the cube heated from below with rigid adiabatic sides: the Rayleigh number at which the smallest real eigenvalue of J x = λ M x at the conduction state changes sign | within 1 % of Ra_c = 3389 (Puigjaner et al.) at n = 12 | n = 12: 3392.0 (0.09 %), met; n = 2, 3, 4, 6, 8: 5263, 3852, 3569.5, 3433.0, 3404.2, converging from above |
+| G4 side-heated cube | Ra 1e3, 1e4, 1e5 at n = 8 to 24 | at n = 24, hot-wall Nu within 0.3 % of the range Lo et al. to Tric et al.; the last difference at most half the one before | no n = 24 row converged (Ra 1e3: a linear solve at the 1,000 cap at g/128 after 49 min; Ra 1e4: not run, predicted over 3 h; Ra 1e5: a linear solve at the cap at g/128 after 51 min): registered, not met at all three; [Long rows](#long-rows) |
+| G5 heat identity | an asymmetric cube with a solid block (x > 3/4, k 5, rho_c 0) holding a heated patch, walls at 1 and 0.3, Ra 1e4 | the discrete identity within 1e-8 of the gross heat | n = 8: 3.0e-14, n = 12: 4.6e-12, met |
+| G6 3D against 2D | the cube with slip front and back walls at Ra 1e4 against the 2D engine at h = 1/64 (Nu 2.24481) | Nu within 0.5 % at the finest n | n = 8, 12, 16: 0.17 %, 0.036 %, 0.012 % (Nu 2.24455 at n = 16), met |
+| G10 size | the side-heated cube at Ra 1e4, n = 12 to 24 | reported: memory, time; sets the size limits (the largest size measured within 13 GiB and 60 min) | limits 68,981 (`"direct"`, n = 12) and 154,457 (`"gmres"`, n = 16); n = 20 `"gmres"` did not converge; table below |
+| G13 thermal-layer warning | calibrated on the side-heated cube at Ra 1e5 (n = 2, 6, 12 and a wall-graded n = 8); tested on n = 4, 8, a tangentially refined n = 8 and the cube heated from below at Ra 2e4 | no silent bad mesh (Nu more than 2 % off) on the test set | c = 2.6674; n = 8 (3.0 % low) and the tangential mesh (2.4 % low) silent: registered, not met; from below only n = 6 solved (table below) |
 | Warnings | at rest above onset (Ra 1e4 from below warned; Ra 1e3 from below and Ra 1e4 from above not), open faces, inflow, rounding, refusals | fire where stated, not elsewhere | as required |
 
 FGMRES iterations per linear solve (G11; the cube and G1 cases at n = 4):
@@ -278,21 +282,107 @@ FGMRES iterations per linear solve (G11; the cube and G1 cases at n = 4):
 | side-heated cube, Ra 1e5 | up to 569 |
 
 A diagnosis of the preconditioner gave, as mean iterations: 11 with both blocks solved exactly, 35 with the flow
-block exact, 53 with the temperature block exact, and 144 as built. The registered growth gates (n = 16 against n = 8
-at Ra 1e4, Ra 1e5 against Ra 1e3 at n = 12) are long rows, not run yet.
+block exact, 53 with the temperature block exact, and 144 as built. The growth gates are in
+[Long rows](#long-rows).
 
 Notes:
 
 - **G1 with a solid layer, registered, not met.** The velocity orders on n = 4 → 8 are u L2 2.68 and u H1 1.60
   against 2.8 and 1.8, with both stabilizations; the temperature and pressure orders are met. The fluid layer is half
   the height with u ∝ sin²(2πz), still preasymptotic at n = 8. The slow test holds each missed order within 0.05 of
-  its recorded value, so a change either way is noticed. A post hoc row at n = 8 → 12 is in the study, not run yet.
+  its recorded value, so a change either way is noticed. Post hoc, on n = 8 → 12, the orders are u L2 2.99, u H1
+  1.90, T L2 3.09, T H1 1.94 and p L2 2.91 (`"none"`; `"supg"` within 0.01), all above the bounds; the registered
+  n = 4 → 8 gate stays not met.
 - **Independent check of the physics** (outside the test suite, on the checker's mesh): a 2D cavity extruded in z
   agrees with the 2D engine within 0.1 % at Ra 1e3 to 1e5; the side-heated cube at Ra 1e4 gives Nu 2.0519 against
   2.0542 (Tric, Labrosse and Betrouni, 2000) and 2.0537 (Lo et al., 2007), both quoted from Ravnik et al., Int. J.
   Heat Mass Transfer 51 (2008), Table 1; an oblique gravity equals the 2D engine; a change of units agrees to 4e-13.
 - **Onset reference.** Ra_c = 3389 for the cube with rigid adiabatic side walls is from Puigjaner, Herrero, Simó and
   Giralt, Phys. Fluids 16 (2004) 3639.
+
+### Long rows
+
+**G4, the side-heated cube.** Hot-wall Nu from the residual-based heat rates; n = 8 and 12 with `"direct"`, n = 16 to
+24 with `"gmres"`. The reference range is Lo et al. to Tric et al.: [1.0700, 1.0710] at Ra 1e3, [2.0537, 2.0542] at
+Ra 1e4 and [4.3329, 4.3371] at Ra 1e5.
+
+| n | unknowns | Ra 1e3 | Ra 1e4 | Ra 1e5 |
+|---|---|---|---|---|
+| 8 | 23,153 | 1.07050 | 2.04728 | 4.20805 |
+| 12 | 68,981 | 1.07095 | 2.05318 | 4.31206 |
+| 16 | 154,457 | 1.07104 | 2.05441 | did not converge (a linear solve at the 1,000 cap at g/128, 16 min) |
+| 20 | 292,253 | 1.07107 | did not converge (a linear solve at the cap at g/4, 113 min) | did not converge (a linear solve at the cap at g/32, 67 min) |
+| 24 | 495,041 | did not converge (a linear solve at the cap at g/128, 49 min) | not run: n = 20 did not converge and took 113 min; predicted over 3 h | did not converge (a linear solve at the cap at g/128, 51 min) |
+
+G4 is registered, not met at all three Rayleigh numbers: no n = 24 row converged, and a row that does not solve is
+a miss. The `"gmres"` iterations grow with n until a linear solve reaches the 1,000-iteration cap (see G11 below);
+at Ra 1e5 that happens from n = 16. Where rows converged, Ra 1e3 is within the range at n = 8 and 12 and above it by
+0.004 % at n = 16 and 0.006 % at n = 20 (1.07107), with differences 8.8e-5 (n = 12 → 16) and 2.6e-5 (16 → 20); Ra 1e4 is 0.31 % below the
+range at n = 8, 0.025 % below at n = 12 and 0.010 % above at n = 16 (2.05441); Ra 1e5 is 0.48 % below 4.3329 at
+n = 12, its finest converged mesh.
+
+Reported with the same rows: the cold-wall Nu equals the hot-wall Nu within 3.1e-14 of it on every row; the
+gradient-based hot-wall Nu at the finest converged n is 1.0713 (Ra 1e3, n = 20), 2.0665 (Ra 1e4, n = 16) and 4.5439
+(Ra 1e5, n = 12), against 1.0711, 2.0544 and 4.3121 from the residual; the mid-plane Nu (not judged) 1.0701, 2.0533
+and 4.3159. The largest velocities on the Fusegi lines, over the scale sqrt(Ra Pr) alpha / L, at the same rows: u
+on x = y = 1/2 0.1326, 0.1983, 0.1417 and w on y = z = 1/2 0.1329, 0.2217, 0.2533, against Fusegi et al. 0.1314,
+0.2013, 0.1468 and 0.1320, 0.2252, 0.2471. The 2D engine's square (2.24481, h = 1/64) is 9.3 % above the no-slip
+cube at Ra 1e4 (2.05441, n = 16); the literature has the 2D value about 9 % higher.
+
+**G10, size.** The side-heated cube at Ra 1e4, each row alone on the machine. Peak memory is the process's resident
+peak.
+
+| n | solver | unknowns | peak memory | wall time | outcome |
+|---|---|---|---|---|---|
+| 12 | `"direct"` | 68,981 | 6.06 GiB | 20.0 min | converged |
+| 16 | `"direct"` | 154,457 | about 22 GiB predicted | — | not run: from n = 8 to 12 the memory grew as the unknowns to the power 1.6 |
+| 12 | `"gmres"` | 68,981 | 1.26 GiB | 4.2 min | converged |
+| 16 | `"gmres"` | 154,457 | 2.71 GiB | 10.6 min | converged |
+| 20 | `"gmres"` | 292,253 | about 4.1 GiB at 44 min (the row raised before it reported) | 113 min | did not converge: a linear solve reached the 1,000 cap at g/4 |
+| 24 | `"gmres"` | 495,041 | — | — | not run: predicted over 3 h, as n = 20 took 113 min and did not converge |
+
+The limits follow as registered, the largest size measured within 13 GiB and 60 minutes: 68,981 unknowns for
+`"direct"` and 154,457 for `"gmres"`. For comparison, Ra 1e3 at n = 20 converged with `"gmres"` in 24.5 minutes
+and 5.04 GiB. The first `"direct"` n = 12 run shared the machine with other processes (21.9 min, 5.98 GiB); the
+table gives the run alone.
+
+**G11, iterations.** Mean (largest) FGMRES iterations per linear solve of the side-heated cube:
+
+| n | Ra 1e3 | Ra 1e4 | Ra 1e5 |
+|---|---|---|---|
+| 8 | 109.8 (152) | 123.4 (215) | 136.0 (389; the first full-gravity solve from rest stalled at the cap, then continuation converged) |
+| 12 | 156.0 (225) | 216.7 (421) | did not converge |
+| 16 | 416.3 (748) | 280.8 (654) | did not converge |
+| 20 | 418.3 (847) | did not converge | did not converge |
+
+Both growth gates are registered, not met: it(n = 16) / it(n = 8) at Ra 1e4 is 2.28 against 1.5, and Ra 1e5 at
+n = 12 did not converge (amendment: a row stopped by the cap misses the gate it serves), where Ra 1e3 needed 156.0.
+The iterations grow with n, as the registration predicted for the flow block, so the larger meshes stall.
+
+**G13, the thermal-layer warning.** h_n / δ is the largest wall-cell thickness h_n = 3V/A over δ = L Ra^(-1/4); a
+mesh is bad when its hot-wall Nu is more than 2 % from Tric et al. (the same meshes are bad against Lo et al.).
+
+| Set | Mesh | Ra | Nu | off Tric | h_n / δ | bad | warned (c = 2.6674) |
+|---|---|---|---|---|---|---|---|
+| calibration | n = 2 | 1e5, side | 3.8377 | −11.5 % | 8.89 | yes | yes |
+| calibration | n = 6 | 1e5, side | 4.0353 | −7.0 % | 2.96 | yes | yes |
+| calibration | n = 12 | 1e5, side | 4.3121 | −0.58 % | 1.48 | no | no |
+| calibration | wall-graded n = 8 (edge ratio 4) | 1e5, side | 4.2978 | −0.91 % | 0.98 | no | no |
+| test | n = 4 | 1e5, side | 3.7116 | −14.4 % | 4.45 | yes | yes |
+| test | n = 8 | 1e5, side | 4.2081 | −3.0 % | 2.22 | yes | **no** |
+| test | n = 8 across, 16 along y and z | 1e5, side | 4.2337 | −2.4 % | 2.22 | yes | **no** |
+| test | n = 4, 8, 12 | 2e4, below | — | — | 2.97, 1.49, 0.99 | — | — (the kicked solve did not converge) |
+| test | n = 6 | 2e4, below | 2.3341 | — | 1.98 | no reference | no |
+| reference | n = 16, `"gmres"` | 2e4, below | — | — | — | — | — (the kicked solve did not converge, a linear solve at the cap) |
+
+c* = 2.9638 (n = 6), so c = 0.9 c* = 2.6674. The gate is registered, not met: two bad test meshes, n = 8 and the
+tangentially refined one, are silent. The cube heated from below could not be judged: its roll start (the one-roll
+body force of size rho beta dT \|g\|, solved once) did not converge at n = 4, 8, 12 or for the n = 16 reference, so no
+reference Nu exists. No false alarm on the test set.
+
+**G7, the kick bracket** (reported). At n = 12 the kicked solve has Nu 2.683 at Ra 3000 and 2.884 at Ra 3800; solved
+again from it, Ra 3000 returns to rest (Nu 1.0000, at most 1.001, met; warned at rest above onset) and Ra 3800 keeps
+convecting (Nu 1.1203, at least 1.01, met; no warning).
 
 ### Rounding
 

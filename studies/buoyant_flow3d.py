@@ -6,22 +6,29 @@ One row per process; each prints one JSON line and asserts nothing (the gates ar
 
     python studies/buoyant_flow3d.py g1 N LAYER STAB [SOLVER]      G1 errors on the n^3 cube (LAYER none or 0.5)
     python studies/buoyant_flow3d.py g1_post_hoc N [STAB [SOLVER]]  post hoc: G1 fluid + solid at n = 8 and 12
-    python studies/buoyant_flow3d.py g4 RA N SOLVER [STAB]         G4/G5/G10: the side-heated cube
+    python studies/buoyant_flow3d.py g4 RA N SOLVER [STAB]         G4: the side-heated cube (size limits lifted)
     python studies/buoyant_flow3d.py g5 N [SOLVER]                 G5: the asymmetric heat identity case
     python studies/buoyant_flow3d.py g6 N [SOLVER]                 G6: the slip cube at Ra 1e4 against 2D, h = 1/64
     python studies/buoyant_flow3d.py g7_onset N [RA_LO RA_HI]      G7: onset by bisection on the Jacobian
                                                                     (J x = lambda M x, the growth rate's sign)
     python studies/buoyant_flow3d.py g7_kick RA N [SOLVER]         G7: the kick bracket from below
+    python studies/buoyant_flow3d.py g10 N SOLVER                  G10: the cube at Ra 1e4 (size limits lifted)
     python studies/buoyant_flow3d.py g11 RA N                      G11: the gmres iterations of the cube
+    python studies/buoyant_flow3d.py g11_agree RA N                G11: gmres against direct on the cube
     python studies/buoyant_flow3d.py g13 MESH RA HOT [SOLVER]      G13: MESH uniform<n>, graded8 or tangential8;
                                                                     HOT x0 (side) or z0 (below, roll start)
+    python studies/buoyant_flow3d.py g14a N                        G14 (a): the T-block identity against the
+                                                                    working preconditioner, the cube at Ra 1e4
 
 G16 is a mode: run any row with OPENBLAS_CORETYPE or NPY_DISABLE_CPU_FEATURES set in the environment; every line
 records them and the SHA-256 of the velocity, pressure and temperature, so verdicts and fields can be compared.
-G10 is the g4 row at Ra 1e4 (n, solver): every line records the unknowns, wall time and peak RSS.
+G10 is the g4 row at Ra 1e4 (n, solver), as the g10 row: every line records the unknowns, wall time and peak RSS.
 
 The cube is the registered nondimensional set (L = 1, k = rho_c = rho = 1, mu = Pr = 0.71, beta = 1e-3, |g| =
 Ra Pr / beta along -z, T_ref = 1/2). Run from the repository root with OPENBLAS_NUM_THREADS=1.
+
+A row whose solve raises prints its traceback and no line. The recorded run is studies/buoyant_flow3d_results.jsonl:
+one line per row, as printed, or for a row that raised {"row", "args", "wall_s", "error"} with the error's last line.
 """
 import hashlib
 import json
@@ -115,7 +122,7 @@ def _evaluate(quad, values, points, gradient=False):
     return val, np.einsum("pnd,pn...->p...d", dx, local)
 
 
-def _cube_quantities(result, ra):
+def _cube_quantities(result, ra, held=("x0", "x1")):
     """Nu at the hot and cold walls (residual-based and gradient-based), the maxima at the Fusegi lines, the
     mid-plane Nu, and max h_n / delta for G13."""
     hot, cold = cases.heat_rates(result)
@@ -157,17 +164,17 @@ def _cube_quantities(result, ra):
     return {"nu_hot": hot, "nu_cold": cold, "nu_difference": abs(hot - cold) / hot,
             "nu_gradient_hot": out["x0"], "nu_gradient_cold": -out["x1"],
             "u_max_fusegi": u_max, "w_max_fusegi": w_max, "fusegi_reference": FUSEGI.get(str(int(ra))),
-            "nu_midplane": mid, "tric": TRIC.get(str(int(ra))), "h_n_over_delta": h_n_over_delta(result)}
+            "nu_midplane": mid, "tric": TRIC.get(str(int(ra))), "h_n_over_delta": h_n_over_delta(result, held)}
 
 
-def h_n_over_delta(result):
-    """max h_n / (L Ra^(-1/4)), h_n = 3 V / A of each fluid tetrahedron with a face on a held wall."""
+def h_n_over_delta(result, tags):
+    """max h_n / (L Ra^(-1/4)), h_n = 3 V / A of each fluid tetrahedron with a face on a held wall (the faces of
+    ``tags``, the tags with a prescribed temperature)."""
     mesh = result.mesh
     ra = max(result.rayleigh_number.values())
     held = set()
-    for tag in ("x0", "x1", "z0", "z1"):
-        if tag in mesh.tagged_faces:
-            held |= bsystem.face_keys(mesh.tagged_faces[tag])
+    for tag in tags:
+        held |= bsystem.face_keys(mesh.tagged_faces[tag])
     _g, vols = adapter.geometry(mesh)
     h = 0.0
     for t, tet in enumerate(mesh.tets):
@@ -208,7 +215,10 @@ def _cube(ra, n, solver, stab="supg", **extra):
 
 
 def row_g4(ra, n, solver, stab="supg"):
+    """G4: the side-heated cube; both size limits are lifted in this process only (n = 20 and 24 are above the
+    "gmres" limit that G10 set)."""
     t0 = time.time()
+    bf.MAX_DIRECT_UNKNOWNS = bf.MAX_ITERATIVE_UNKNOWNS = 10**9
     _mesh, result = _cube(ra, n, solver, stab)
     _emit("g4", t0, result, ra=float(ra), n=int(n), stabilization=stab, **_cube_quantities(result, float(ra)))
 
@@ -338,6 +348,49 @@ def row_g11(ra, n):
     _emit("g11", t0, result, ra=float(ra), n=int(n), newton_steps=len(bf.LAST.get("gmres_iterations", [])))
 
 
+def row_g10(n, solver):
+    """G10: the side-heated cube at Ra 1e4; both size limits are lifted in this process only, so that a size above
+    the current refusal can be measured."""
+    t0 = time.time()
+    bf.MAX_DIRECT_UNKNOWNS = bf.MAX_ITERATIVE_UNKNOWNS = 10**9
+    _mesh, result = _cube(1e4, n, solver)
+    _emit("g10", t0, result, ra=1e4, n=int(n), **_cube_quantities(result, 1e4))
+
+
+def _misfit(a, b):
+    return {"velocity": float(np.max(np.abs(np.asarray(a.velocity) - b.velocity)) / np.max(np.abs(b.velocity))),
+            "pressure": float(np.max(np.abs(np.asarray(a.pressure) - b.pressure)) / np.ptp(b.pressure)),
+            "temperature": float(np.max(np.abs(np.asarray(a.temperature) - b.temperature))
+                                 / np.ptp(b.temperature))}
+
+
+def row_g11_agree(ra, n):
+    """G11: the cube with "gmres" against "direct": the final residual and the fields over their scales."""
+    t0 = time.time()
+    _m, direct = _cube(ra, n, "direct")
+    _m, result = _cube(ra, n, "gmres")
+    _emit("g11_agree", t0, result, ra=float(ra), n=int(n), misfit=_misfit(result, direct),
+          final_residual=float(result.continuation[-1][2]), direct_sha256={"velocity": _sha(direct.velocity),
+                                                                          "temperature": _sha(direct.temperature)})
+
+
+def row_g14a(n):
+    """G14 (a): the mean FGMRES iterations per linear solve with the T-block V-cycle replaced by the identity over
+    those of the working preconditioner (a stall counts as the cap)."""
+    t0 = time.time()
+    _m, _r = _cube(1e4, n, "gmres")
+    working, working_its = float(np.mean(bf.LAST["gmres_iterations"])), list(bf.LAST["gmres_iterations"])
+    bf.KRYLOV_INJECT["t_block_identity"] = True
+    try:
+        _m, _r = _cube(1e4, n, "gmres")
+        identity, stalled = float(np.mean(bf.LAST["gmres_iterations"])), False
+    except bf.BuoyantFlow3DConvergenceError:
+        identity, stalled = float(bf.KRYLOV_INJECT["max_iterations"]), True
+    identity_its = list(bf.LAST.get("gmres_iterations", []))
+    _emit("g14a", t0, None, n=int(n), working=working, identity=identity, ratio=identity / working,
+          identity_stalled=stalled, working_iterations=working_its, identity_iterations=identity_its)
+
+
 def _g13_mesh(name):
     if name.startswith("uniform"):
         return cases.cube(int(name.removeprefix("uniform")))
@@ -371,11 +424,12 @@ def row_g13(mesh_name, ra, hot, solver="direct"):
     result = solve_buoyant_flow_3d(mesh, **kwargs)
     cold = {"x0": "x1", "z0": "z1"}[hot]
     _emit("g13", t0, result, mesh=mesh_name, ra=ra, hot=hot, nu=cases.heat_rates(result, hot, cold)[0],
-          h_n_over_delta=h_n_over_delta(result))
+          h_n_over_delta=h_n_over_delta(result, (hot, cold)))
 
 
-ROWS = {"g1": row_g1, "g1_post_hoc": row_g1_post_hoc, "g4": row_g4, "g5": row_g5, "g6": row_g6, "g7_onset": row_g7_onset, "g7_kick": row_g7_kick,
-        "g11": row_g11, "g13": row_g13}
+ROWS = {"g1": row_g1, "g1_post_hoc": row_g1_post_hoc, "g4": row_g4, "g5": row_g5, "g6": row_g6,
+        "g7_onset": row_g7_onset, "g7_kick": row_g7_kick,
+        "g10": row_g10, "g11": row_g11, "g11_agree": row_g11_agree, "g13": row_g13, "g14a": row_g14a}
 
 if __name__ == "__main__":
     if len(sys.argv) < 2 or sys.argv[1] not in ROWS:
