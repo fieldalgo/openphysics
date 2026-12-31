@@ -204,3 +204,8 @@ test('a count outside 1 to 40 is refused in words that name the number of modes'
  assert.match(r.ko,/모드 개수/);assert.match(r.ko,/1~40의 정수/);
  assert.deepEqual(S.studyProblem({...model().studies[0],count:41},0),{code:'CAD_RANGE',path:'/studies/0/count',params:{}});
 });
+
+test('a finished natural-frequencies run draws its first mode, as a finished structural run draws its first map',()=>{
+ const src=require('node:fs').readFileSync(require('node:path').join(__dirname,root,'workspace-cad-heat.mjs'),'utf8');
+ assert.ok(src.includes("else if(isCadModesRecord(st.record)&&Array.isArray(st.record.surface?.mode_shapes)&&st.record.values.modes.length)claimCentre({kind:'modes',key:st.record.run??'run',map:'mode_1'});"));
+});
