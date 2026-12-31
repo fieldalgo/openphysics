@@ -22,7 +22,9 @@ Two examples:
   its `left` face (x = 0) at 299.15 K and its `right` face at 287.15 K, the other four insulated, gravity along
   −y. Air's density, viscosity and specific heat come from physmat's dry air table at the reference temperature
   293.15 K. The Rayleigh number on the side is 1.006e4 and the Nusselt number is 1.962. 6 mm elements, 4,553
-  unknowns, about 3 s. `plain_energy_balance` is 4.1e-4, so the run carries no warning. With gravity along −z
+  unknowns, about 2 s, and about 8 s more for the [mesh check](#the-mesh-check), which moves its wall heat by
+  4.7 % and so warns (`W-MESH-CHANGE`): 6 mm is coarse for this cube, whose 8 mm mesh was 6 % low and 5 mm
+  0.4 % low. `plain_energy_balance` is 4.1e-4. With gravity along −z
   (across the extrude route's layers) the same mesh gives 1.01e-2 and the plain-balance warning; 5 mm brings it
   to 1.6e-3 but takes three times as long.
 - [`examples/simcase/buoyant_double_glazing3d.json`](../../../examples/simcase/buoyant_double_glazing3d.json):
@@ -32,7 +34,8 @@ Two examples:
   number of 2.16. 10 mm elements, 4,639 unknowns, a few seconds. The run carries `W-THERMAL-LAYER`: at a Rayleigh
   estimate of 1.53e5 the wall layer is about 2.0 mm thick and the wall cells are up to 10 mm, so the heat rate is
   low. At 6 mm (15,315 unknowns, about 18 s) the warning goes and 0.02136 W crosses the unit (Nu 2.29), 5.8 %
-  more. The example keeps 10 mm so that its test stays short.
+  more. The mesh check moves the heat by 11 % at 10 mm and warns too (`W-MESH-CHANGE`); the run takes about 3 s
+  and the check 8 s more. The example keeps 10 mm so that its test stays short, with the warnings that say so.
 
 ```python
 from simcase import Document, run
@@ -250,8 +253,9 @@ Notes:
 
 - The continuation keys are `load_step_count` and `iteration_limit`, the registry's names for the engine's
   `continuation_steps` and `newton_iterations`.
-- Both examples converge at full gravity at once, so they carry no `I-CONTINUATION`. The cube example carries no
-  warning; the double glazing carries `W-THERMAL-LAYER` (see the examples above) and `I-LIBRARY-TEMPERATURE`.
+- Both examples converge at full gravity at once, so they carry no `I-CONTINUATION`. The cube example carries
+  `W-MESH-CHANGE`; the double glazing carries `W-THERMAL-LAYER`, `W-MESH-CHANGE` (see the examples above) and
+  `I-LIBRARY-TEMPERATURE`.
 - The cube at 10 mm (n = 2), at its Rayleigh estimate of 1e4, carries `W-THERMAL-LAYER`; K4 compares the codes
   of both runs, which agree.
 - The meshes of K2 (light), K3, K4 (light), K5, K7 and K11 are the cube at 10 mm (n = 2), chosen after the
