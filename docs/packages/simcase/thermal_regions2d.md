@@ -297,6 +297,31 @@ lowered to 1.5 % after that and judged on new cases:
   measured against, so the largest errors read far too large. The bend says that the mesh is too coarse, not by how much the
   temperatures are off.
 
+## A mesh that a finer one moves
+
+A heat flux that enters through the side of a thin layer that conducts badly has to leave across the layer's thickness, and the
+temperature bends across it near the side. One linear element across the layer is straight, and the peak there comes out low:
+a 2.8 mm layer of 0.076 W/(m K) between layers of 0.79 and 2.9 W/(m K), 794 W/m² entering along the whole side, peaks 13 % low
+with 3.24 mm elements. Such runs gave no warning before: the heat is not generated in the body, and no convection meets a fixed
+temperature there.
+
+**`W-HEAT-RESOLUTION`** checks the solve itself. After a linear steady solve, each triangle of the mesh is cut in four at the middles
+of its edges, twice where the result has at most 20,000 triangles and once otherwise, and the same problem is solved again. The
+highest and the lowest temperature of the two solves, scaled as for linear elements (the error falls with the square of the size),
+estimate the error of the run at either end, as a share of the span: the rise above the lowest temperature the document gives (a
+held temperature or an ambient), or the drop below the highest, whichever is larger. A heated and a cooled body are judged alike.
+Beyond 2.5 % the warning is at `physics.<name>`. It gives the place the finer solve moves most, by how much, the estimated error,
+and an element size for that place. Give that size to the region there as its `element_size`. The result is returned as it is.
+
+- Where `W-SOURCE-RESOLUTION` or `W-CONVECTION-CORNER` has already warned for the document, this check says nothing more.
+- Not checked, and `I-HEAT-RESOLUTION-SKIPPED` says why: a conductivity that depends on the temperature, radiation, natural
+  convection, radiation exchange, motion, quadratic elements and curved sides, and a mesh of more than 50,000 triangles.
+- Region, rectangle and axisymmetric documents and the heat entry of a 2D chain are checked; transient and 3D documents are not.
+- `physics.<name>.accept`: `{"W-HEAT-RESOLUTION": "<reason>"}` acknowledges the warning.
+- The check costs one or two more solves on the finer mesh: about as long as the run on small meshes, and at most half of it beyond
+  one second.
+- [Tests](../../../tests/simcase/test_heat_resolution.py).
+
 ## Results
 
 `result_format` is `thermal.steady2d-regions-result-v2` and `field_layout`

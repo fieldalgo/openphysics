@@ -1250,6 +1250,9 @@ def run_region_thermal(doc, verbose=True, *, mesh_limits=None, prepared=None, el
     if element_source is not None and not axisymmetric:
         _flag_coupled_source(doc, mesh, arguments, solution.temperature, element_source)
     conductivity_resolution.flag(doc, mesh, arguments, solution.temperature, region_materials)
+    from . import heat_resolution
+    heat_resolution.flag(doc, mesh, arguments, solution.temperature, lambda finer, **given: solve_steady_heat(
+        finer, **given, coordinate_system='axisymmetric' if axisymmetric else 'cartesian'))
     fixed = np.array(list(kwargs['dirichlet']), dtype=int)
     G = views.heat_field(solution, 'outward_prescribed_heat_rate_per_depth')
     C = views.heat_field(solution, 'outward_convective_heat_rate_per_depth')
