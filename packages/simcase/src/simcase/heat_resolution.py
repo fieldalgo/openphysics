@@ -172,4 +172,5 @@ def flag(doc, mesh, arguments, temperature, solve) -> None:
         f"a mesh with each triangle cut in {4 ** levels} moves the temperature by {100 * float(moved.max()) / span:.3g} % "
         f"of the span at ({where}) m, and the {('highest', 'lowest')[which]} temperature is {100 * abs(error):.3g} % of "
         f"the span too {'high' if error > 0 else 'low'} on this mesh: the elements there are too large for the heat "
-        f"that passes. Use elements of about {size:.2g} m there")))
+        f"that passes. Use elements of about {size:.2g} m there, then run again and see whether this check still "
+        "warns")))

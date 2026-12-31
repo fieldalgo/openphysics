@@ -322,6 +322,28 @@ and an element size for that place. Give that size to the region there as its `e
   one second.
 - [Tests](../../../tests/simcase/test_heat_resolution.py).
 
+The gates were registered before the code (2026-12-31) and judged once on new random documents: 1,600 plates with a chip,
+a side flux or 2 to 4 layers, the first 400 of them again with every heat flux and source of the other sign, 480 corners
+where a held temperature, a convecting side or a chip meets a layer boundary, 46 axisymmetric layered cylinders and 79 chains.
+The error is that of the highest or the lowest temperature against the same document at a sixth of the element size (a
+twelfth where more than 4 % off), as a share of the span.
+
+| Gate | Cases | Measured |
+|---|---|---|
+| Every error above 5 % warns | 82 plates and corners above 5 %; 12 cooled; 0 cylinders | 82 of 82 (64 of them quiet before); 12 of 12: met |
+| At most 0.5 % warn where the error is below 1 % | 1,737 plates and corners; 332 cooled; 44 cylinders | 0.23 %, 0.30 %, 0: met |
+| The advised size gives less than 1 % in 95 %, and the rest is within 2.5 % or warns again | the 134 warned plates and corners | 96.3 %; one is 4.3 % high at the advised size and quiet: registered, not met |
+| The same words in metres, with the heat of the other sign, turned and flipped | 909 documents; 400 pairs; 832 turned and flipped | the unit and the sign: met; 7 turned and 7 flipped estimates differ by more than 10 %: registered, not met |
+| The arrays and summaries do not change | all 2,620 | met |
+| The check costs at most half the run, or one second | all 2,620 | 3 cost 0.52 to 0.97 of runs of 2 to 4 s: registered, not met |
+| One finding, one warning | all 2,620 | met |
+
+- The advised size is an estimate from the square law. One plate was 2.2 % low on its own mesh, the estimate said 7.4 %, and at
+  the advised size it came out 4.3 % high with no warning; the warning therefore asks to run again at that size.
+- A turned or flipped document is meshed anew, and the error itself changes with the mesh: 7 of 832 estimates moved by more
+  than 10 %, the largest from 5.8 % to 7.3 %.
+- Cutting twice costs more than half of a run of 2 to 4 s on three of the 2,620 documents.
+
 ## Results
 
 `result_format` is `thermal.steady2d-regions-result-v2` and `field_layout`
