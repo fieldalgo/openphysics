@@ -127,6 +127,9 @@ On 29 further bodies of 27,500 to 236,000 nodes (coils, folded wires and sheets,
 iterated. 13 of them took at most 1.2 times as long as the factorization, 8 at most 0.6 times. The other one, a heat sink with fins two elements thick, took 2.2 s in place
 of 1.4 s, beyond the limit of 1.3 times that had been set.
 
+An open lattice, wires two or three elements thick crossing in all three directions, is slower too, by 1.2 to 2.1 times: with wires 3 thick and 10 apart, 1.0 to 2.2 s at 41,600
+nodes and 9.0 to 13.3 s at 174,080. No argument and no key of a document asks for the factorization of a large problem that the default iterates.
+
 A problem whose iteration is not accepted pays for both. The default tried it on 40 of the 60 above and left 9 of them to the factorization, with a floating
 conductor in an insulator, a layer down to 1/1,000 of an element thin or, once, 10 terminals. They took 1.1 to 1.8 times as long as the factorization alone (0.4 to 1.2 s more) and
 at most 4 % more memory.
