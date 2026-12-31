@@ -33,6 +33,7 @@ import scipy.sparse as sp
 from scipy.sparse.linalg import splu
 
 from . import _elasticity3d
+from . import _fsi_energy as _energy
 from . import _flow_residual
 from . import _fsi3d_common as _shared
 from . import _navier_stokes3d_common as _ns
@@ -42,6 +43,8 @@ from ._fsi3d_common import int_at_least as _int_at_least, orientation as _orient
 from ._public import ResultSurface, refuse_text
 from ._solid_operators3d import SolidOperators
 from .core.checks import readonly_copy, uniform_step
+from ._fsi_energy import (ENERGY_DRIVEN_STEPS, ENERGY_EXCESS, ENERGY_EXCESS_DRIVEN,  # noqa: F401  (the shared check)
+                          EnergyBalanceWarning)
 from .fsi import FsiConvergenceError, SolidConvergenceError
 from .fsi3d import SQUEEZE_WARNING
 from .hyperelasticity3d import st_venant_kirchhoff_stress
@@ -52,36 +55,14 @@ from .quadratic_mesh3d import QuadraticMesh3D
 __all__ = ["EnergyBalanceWarning", "FsiConvergenceError", "SolidConvergenceError", "StVenantKirchhoffDynamic3DResult",
            "TransientFsi3DResult", "solve_st_venant_kirchhoff_dynamic_3d", "solve_transient_fsi_3d"]
 
-#: a run warns (EnergyBalanceWarning) at the first step whose energy excess exceeds this fraction of its reference
-#: energy while that reference is the start energy E(0) (the result's ``energy_excess`` is the largest over the run)
-ENERGY_EXCESS = 1e-2
-#: while the reference is the work of the given loads (a driven run), the bound on the excess: the run warns when the
-#: excess has stayed above it for ENERGY_DRIVEN_STEPS steps in a row
-ENERGY_EXCESS_DRIVEN = 2e-2
-ENERGY_DRIVEN_STEPS = 5
 #: a start displacement that the tie changes by more than this (mass norm, relative) warns
 TIE_START_CHANGE = 5e-2
 
 
-class EnergyBalanceWarning(UserWarning):
-    """The coupled energy grew beyond what the given loads supplied (W-FSI-ENERGY): E(t) + the fluid's dissipation
-    + its outflow - the work of the given loads exceeded E(0) by more than its bound of the reference energy (see
-    TransientFsi3DResult.energy_excess)."""
-
-
-def _interface_work_mismatch(time, solid_power, fluid_power):
-    """The largest |int_0^t (P_s - P_f) dt| over the run, relative to the larger of int |P_s| dt and int |P_f| dt
-    (trapezoid rule on the instants; 0 when both powers vanish): the rule of the 2D document kind's
-    W-FSI-INTERFACE-POWER. A step-to-step alternation that cancels does not count; a drift of the exchanged work does."""
-    t = np.asarray(time, dtype=float)
-
-    def cumulative(f):
-        f = np.asarray(f, dtype=float)
-        return np.concatenate([[0.0], np.cumsum(0.5 * (f[1:] + f[:-1]) * np.diff(t))])
-    ps, pf = np.asarray(solid_power, dtype=float), np.asarray(fluid_power, dtype=float)
-    gap = float(np.max(np.abs(cumulative(ps - pf))))
-    scale = float(max(cumulative(np.abs(ps))[-1], cumulative(np.abs(pf))[-1]))
-    return gap / scale if scale > 0 else 0.0
+_interface_work_mismatch = _energy.interface_work_mismatch
+_UNTIED_REMEDY = ("with the default (untied) transfer this is the work of the fluid's midpoint forces on the bowing of "
+                  "the solid's interface edges, which grows below a critical time step (the plate cavity at 0.00125 s, "
+                  "the plug column at 0.002 s): rerun with straight_interface=True or a larger time step")
 
 _NEWTON_MAX = 30                    # solid Newton updates per step
 _DYNAMIC_TOL = 1e-10                # a solid step's residual relative to its force magnitudes
@@ -714,7 +695,7 @@ class TransientFsi3DResult(ResultSurface):
                               "smallest_volume_ratio": "1"})
 
 
-class _Coupled:
+class _Coupled(_energy.EnergyCheck):
     """The state and one time step of ``solve_transient_fsi_3d``: both steppers, the IQN-ILS columns kept over steps
     and the records."""
 
@@ -752,10 +733,7 @@ class _Coupled:
         self.skin, self.sstrain = [sstep.kinetic(sstep.v)], [sstep.strain_energy(sstep.u)]
         self.fke = [0.5 * float(fstep.us[-1] @ (M0 @ fstep.us[-1]))]
         self.diss, self.flux, self.p_solid, self.p_fluid = [0.0], [0.0], [0.0], [0.0]
-        self.load = [0.0]
-        self.consistent, self.tied = consistent_start, straight_interface
-        self.balance = {"dissipated": 0.0, "outflow": 0.0, "load": 0.0, "load_abs": 0.0}
-        self.excess, self.warned, self.above = [0.0], None, 0
+        self.start_energy_check(consistent_start, straight_interface, spectral_radius is not None, _UNTIED_REMEDY)
         self.forces, self.iterations, self.histories, self.restart_counts = [], [], [], []
         self.old_V, self.old_W, self.v_prev = [], [], None
         self.ratio = 1.0
@@ -894,84 +872,6 @@ class _Coupled:
         self.iterations.append(len(change_hist))
         self.histories.append(tuple(change_hist))
         self._check_energy(step)
-
-    def energy_state(self):
-        """(E/E(0) or None, the excess over the reference energy, the reference energy) at the last instant."""
-        e0 = self.skin[0] + self.sstrain[0] + self.fke[0]
-        e = self.skin[-1] + self.sstrain[-1] + self.fke[-1]
-        b = self.balance
-        reference = max(e0, b["load_abs"])
-        excess = e + b["dissipated"] + b["outflow"] - b["load"] - e0
-        return (e / e0 if e0 > 0 else None), (excess / reference if reference > 0 else 0.0), reference
-
-    def driven(self):
-        """Whether the reference energy is the work of the given loads (above the start energy) at the last step."""
-        return self.balance["load_abs"] > self.skin[0] + self.sstrain[0] + self.fke[0]
-
-    def limit(self):
-        return ENERGY_EXCESS_DRIVEN if self.driven() else ENERGY_EXCESS
-
-    def _check_energy(self, step):
-        """Adds the step's dissipation, outflow and load work (trapezoid) and warns at the first step whose energy
-        excess passes ENERGY_EXCESS."""
-        half, b = 0.5 * self.dt, self.balance
-        b["dissipated"] += half * (self.diss[-1] + self.diss[-2])
-        b["outflow"] += half * (self.flux[-1] + self.flux[-2])
-        b["load"] += half * (self.load[-1] + self.load[-2])
-        b["load_abs"] += half * (abs(self.load[-1]) + abs(self.load[-2]))
-        _ratio, excess, _reference = self.energy_state()
-        self.excess.append(excess)
-        self.above = self.above + 1 if excess > ENERGY_EXCESS_DRIVEN else 0
-        # against the start energy the excess is judged at once; against the loads' work done so far (small early in
-        # a driven run, and the balance of a driven run holds to about 1 %) only when it stays above the bound
-        if self.warned is None and (excess > ENERGY_EXCESS if not self.driven()
-                                    else self.above >= ENERGY_DRIVEN_STEPS):
-            self.warn(step, 5)
-
-    def warn(self, step, stacklevel):
-        self.warned = step
-        held = f"; it has stayed above {ENERGY_EXCESS_DRIVEN:g} for {self.above} steps" if self.driven() else ""
-        warnings.warn("W-FSI-ENERGY: " + self.energy_note(step) + held + "; " + self.energy_remedy(step),
-                      EnergyBalanceWarning, stacklevel=stacklevel)
-
-    def energy_note(self, step):
-        """The energy balance and the interface work mismatch at the last committed step, in words."""
-        ratio, excess, _reference = self.energy_state()
-        steps = len(self.p_solid)
-        mismatch = _interface_work_mismatch(self.t[:steps], self.p_solid, self.p_fluid)
-        grown = "" if ratio is None else f", E(t)/E(0) = {ratio:.3g}"
-        reference = "the work of the given loads so far" if self.driven() else "the start energy E(0)"
-        return (f"by time step {steps - 1} (t = {self.t[steps - 1]:.6g} s) the coupled energy plus the fluid's "
-                f"dissipation and outflow, less the work of the given loads and less E(0), is {excess:.3g} of the "
-                f"reference energy ({reference}; the bound is {self.limit():g}{grown}); the two interface works "
-                f"part by {mismatch:.3g}")
-
-    def energy_remedy(self, step):
-        """The likely cause for the options in use."""
-        early = len(self.p_solid) - 1 <= 2
-        if self.consistent and early:
-            return ("with consistent_start=True this is the start force working on the first step's motion, which the "
-                    "fluid's first (backward Euler) step does not return: it is large when the start displacement is "
-                    "not in the solid's discrete equilibrium (a shape from a formula, not a static solution of this "
-                    "discretization); start from such a static shape, or pass consistent_start=False")
-        if not self.tied:
-            return ("with the default (untied) transfer this is the work of the fluid's midpoint forces on the bowing "
-                    "of the solid's interface edges, which grows below a critical time step (the plate cavity at "
-                    "0.00125 s, the plug column at 0.002 s): rerun with straight_interface=True or a larger time "
-                    "step")
-        return ("the transfer is tied (straight_interface=True), so the midpoint work is not the cause: check that "
-                "the start is in the solid's discrete equilibrium and rerun with a smaller time step")
-
-    def _failure_note(self, step):
-        """For a failing step: the energy balance reached before it, and the likely cause if it had grown."""
-        if len(self.p_solid) < 2:
-            return ""
-        note = "; before it, " + self.energy_note(step)
-        if self.warned is not None:
-            note += f" (the run warned at step {self.warned}): " + self.energy_remedy(step)
-        elif self.energy_state()[1] > self.limit():
-            note += ": " + self.energy_remedy(step)
-        return note
 
     def _attempt(self, step, d, omega, attempt, change_hist):
         """One attempt at a step from d: ("converged", states), ("limit",) or ("failed", cause, at_predictor, error)."""
