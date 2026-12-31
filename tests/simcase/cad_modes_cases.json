@@ -1235,7 +1235,7 @@
      }
     }
    ],
-   "expect_text": "A 10 x 10 x 100 mm bar along z, E 200 GPa, nu 0, rho 7850 kg/m3, its four sides held by symmetry, first start held (held-free), then start and end held (held-held). With nu 0 and the sides held the three-dimensional bar has the one-dimensional axial modes f_n = (2n - 1) c / (4 L) and n c / (2 L), c = sqrt(E / rho) = 5047.5 m/s: 12618.86, 37856.58, 63094.31 Hz and 25237.72, 50475.45, 75713.17 Hz. Every other mode varies across the section and lies above c_s / (2 b) = 178458 Hz, so the three lowest modes of the list are the axial ones and are compared by rank, each on its own. Order 1 at h 10, 5, 2.5 mm: each mode's relative error falls at order at least 1.7 between 5 and 2.5 (a frequency's error goes as h^2 at order 1, h^4 at order 2). Order 2 at h 20, 10, 5 mm: each mode's error falls at order at least 3.4 between 10 and 5, and all three are within 1e-4 at 5 mm. Section 8 gates the order at sizes where rounding does not reach it: a mode's order is gated where its error at both sizes of the pair is above 100 times that run's relative_rounding for the mode, and the third mode, whose error at 5 mm is expected near 1e-5, must be so gated (the first, near 1e-8 there, may fall under the floor and is then reported). values.mass_kg is rho V = 0.0785 kg."
+   "expect_text": "A 10 x 10 x 100 mm bar along z, E 200 GPa, nu 0, rho 7850 kg/m3, its four sides held by symmetry, first start held (held-free), then start and end held (held-held). With nu 0 and the sides held the three-dimensional bar has the one-dimensional axial modes f_n = (2n - 1) c / (4 L) and n c / (2 L), c = sqrt(E / rho) = 5047.5 m/s: 12618.86, 37856.58, 63094.31 Hz and 25237.72, 50475.45, 75713.17 Hz. Every other mode varies across the section and lies above c_s / (2 b) = 178458 Hz, so the three lowest modes of the list are the axial ones and are compared by rank, each on its own. Order 1 at h 10, 5, 2.5 mm: each mode's relative error falls at order at least 1.7 between 5 and 2.5 (a frequency's error goes as h^2 at order 1, h^4 at order 2). Order 2 at h 20, 10, 5 mm: each mode's error falls at order at least 3.4 between 10 and 5, and all three are within 1e-4 at 5 mm. Section 8 gates the order at sizes where rounding does not reach it: a mode's order is gated where its error at both sizes of the pair is above 100 times that run's relative_rounding for the mode, and the third mode, whose error at 5 mm is expected near 1e-5, must be so gated (the first, near 1e-8 there, may fall under the floor and is then reported). The sizes were chosen from the closed form's expected error (one-dimensional quadratic elements, relative error near (k h)^4 / 2880, checked on scikit-fem's structured meshes in test_crosscheck_skfem_cad_modes.py), not from any run of the engine. values.mass_kg is rho V = 0.0785 kg."
   },
   {
    "id": "MO2",
@@ -1646,11 +1646,12 @@
        }
       ],
       "effective_mass_other_axes_max_share": 1e-06,
+      "effective_mass_other_axes_max_kg": 7.85e-08,
       "sum_at_most_mass": true
      }
     }
    ],
-   "expect_text": "MO1's held-free bar at order 2 and h 5 mm. Section 4's effective mass (phi^T M e)^2 / (phi^T M phi), e the unit motion of every node along z, over values.mass_kg is 8 / ((2n - 1)^2 pi^2) for mode n: 0.810569, 0.090063, 0.032423, each within 1e-3; along x and y at most 1e-6 of the mass; and the shares along each axis sum to at most 1 (section 4's check). The continuum share counts the held nodes in e, as section 4 says (every node); an e over the free nodes alone differs near the support by about (h / L)^2."
+   "expect_text": "MO1's held-free bar at order 2 and h 5 mm. Section 4's effective mass (phi^T M e)^2 / (phi^T M phi), e the unit motion of every node along z, over values.mass_kg is 8 / ((2n - 1)^2 pi^2) for mode n: 0.810569, 0.090063, 0.032423, each within 1e-3; along x and y at most 1e-6 of the mass (7.85e-8 kg, an absolute bound); and the shares along each axis sum to at most 1 (section 4's check). The continuum share counts the held nodes in e, as section 4 says (every node); an e over the free nodes alone differs near the support by about (h / L)^2."
   },
   {
    "id": "MO7",
@@ -1844,11 +1845,13 @@
      "reference": "cad_modes_reference.same_mesh_modes",
      "expect": {
       "frequency_rel_max": 1e-06,
-      "count": 6
+      "count": 6,
+      "mesh_sha256": "reported",
+      "if_mesh_not_whole": "not_compared"
      }
     }
    ],
-   "expect_text": "tests/simcase/data/cad_step/truck_quarter_tube.step (one solid, 15 x 15 x 8 mm, a quarter of a tube) imported, steel, its planar face at the least z held, order 2 at h 2 mm, count 6. The record's mesh is solved again by cad_modes_reference.py: scikit-fem 12.0.2 ElementTetP2 on the record's tetrahedra with straight edges (section 3), the stiffness with an order 2 rule and the consistent mass with an order 4 rule (both exact), every node of the held face's triangles held (vertices and edge midpoints), and the six lowest frequencies by shift-invert. Each of the record's six frequencies is within 1e-6 of the reference's; the two codes solve the same algebraic problem, so they differ by rounding only. The mesh is the run's, not stored: a change of the mesher changes both sides alike."
+   "expect_text": "tests/simcase/data/cad_step/truck_quarter_tube.step (one solid, 15 x 15 x 8 mm, a quarter of a tube) imported, steel, its planar face at the least z held, order 2 at h 2 mm, count 6. The record's mesh is solved again by cad_modes_reference.py: scikit-fem 12.0.2 ElementTetP2 on the record's tetrahedra with straight edges (section 3), the stiffness with an order 2 rule and the consistent mass with an order 4 rule (both exact), every node of the held face's triangles held (vertices and edge midpoints), and the six lowest frequencies by shift-invert. Each of the record's six frequencies is within 1e-6 of the reference's; the two codes solve the same algebraic problem, so they differ by rounding only. The mesh is the run's, not stored: a change of the mesher (or of its kernel or platform) changes both sides alike. The runner writes the SHA-256 of the mesh it solved; if the record's mesh cannot be read whole (its nodes, its tetrahedra and the held face's triangles), the case is reported as not compared, never as passed."
   },
   {
    "id": "MO9",

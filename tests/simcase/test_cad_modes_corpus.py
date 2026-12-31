@@ -202,6 +202,9 @@ def test_gates_are_section_8s():
     unloaded = step("MO7", "run", "unloaded")[0]["expect"]
     assert unloaded["frequencies_equal"] == {"label": "loaded", "bit_for_bit": True}
     assert step("MO8", "same_mesh_reference")[0]["expect"]["frequency_rel_max"] == 1e-6
+    assert step("MO8", "same_mesh_reference")[0]["expect"]["if_mesh_not_whole"] == "not_compared"
+    mo6 = step("MO6", "run")[0]["expect"]
+    assert mo6["effective_mass_other_axes_max_kg"] == pytest.approx(1e-6 * S0["density"] * 1e-5, rel=1e-14)
     assert step("MO10", "sweep")[0]["expect"]["points_equal_single_runs"]["bit_for_bit"] is True
 
 
