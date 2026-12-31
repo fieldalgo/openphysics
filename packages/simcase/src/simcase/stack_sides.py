@@ -12,7 +12,9 @@ once at each key that names a side:
 - a key other than supports (by word, or by component as ``prescribed_displacement``) names one of ``top`` and ``bottom``, but neither the other nor the end it may be meant as
   (``z1`` for ``top``, ``z0`` for ``bottom``): ``top`` alone, or ``z0`` with ``top``, where one of the two was mended.
 
-Not found: supports on ``bottom`` alone with the load on ``z1``, which is also a cantilever held at a side. Reported though it is meant: one side of
+Not found: supports on ``bottom`` alone with the load on ``z1``, which is also a cantilever held at a side. Not
+judged: a physics entry whose ``gravitational_acceleration`` points along y only (thermal.buoyant3d), where ``top`` and
+``bottom`` are the upper and lower faces by its own gravity. Reported though it is meant: one side of
 a model cut at its planes of symmetry, such as ``z0``, ``right`` and ``top`` cooled and ``z1`` heated.
 """
 
@@ -71,11 +73,24 @@ def _together(path):
     return path[:-2] if len(path) > 2 and path[-1] == "boundary" else path
 
 
+def _gravity_along_y(entry) -> bool:
+    """A physics entry whose gravitational_acceleration has a nonzero y component and none other."""
+    g = entry.get("gravitational_acceleration") if isinstance(entry, dict) else None
+    if not isinstance(g, (list, tuple)) or len(g) != 3:
+        return False
+    try:
+        x, y, z = (float(str(c).split()[0]) for c in g)
+    except (ValueError, IndexError):
+        return False
+    return y != 0 and x == 0 and z == 0
+
+
 def side_warnings(model, physics) -> list[tuple[str, Diagnostic]]:
     """``(the component's path, whose accept acknowledges it, the warning)`` of a parsed geometry (``GeometryModel``) and the authored ``physics`` block."""
     solids = [c for c in model.components.values() if c.dimension == "3d"]
     if len(solids) != 1 or not isinstance(physics, dict):
         return []
+    physics = {k: v for k, v in physics.items() if not _gravity_along_y(v)}
     (comp,) = solids
     if len(comp.features) != 1 or comp.features[0].type != "layers":
         return []
