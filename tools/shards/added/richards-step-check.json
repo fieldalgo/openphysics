@@ -2,7 +2,7 @@
  "durations": {
   "seconds": {
    "tests/galerkin/test_richards_step_check.py": 14.0,
-   "tests/galerkin/test_richards_step_check_heldout.py": 43.2,
+   "tests/galerkin/test_richards_step_check_heldout.py": 53.4,
    "tests/simcase/test_richards2d_step_check.py": 2.0
   }
  },
@@ -22,10 +22,9 @@
    "tests/galerkin/test_richards_step_check_heldout.py::test_a_case_gives_its_stored_record[held-out-86-seepage]": 2.7,
    "tests/galerkin/test_richards_step_check_heldout.py::test_a_case_gives_its_stored_record[off-generator-1-evaporation]": 0.1,
    "tests/galerkin/test_richards_step_check_heldout.py::test_a_case_gives_its_stored_record[off-generator-5-rain table]": 0.1,
-   "tests/galerkin/test_richards_step_check_heldout.py::test_an_sn1_run_gives_its_record[101]": 2.7,
-   "tests/galerkin/test_richards_step_check_heldout.py::test_an_sn1_run_gives_its_record[113]": 3.6,
-   "tests/galerkin/test_richards_step_check_heldout.py::test_an_sn1_run_gives_its_record[76]": 3.8,
-   "tests/galerkin/test_richards_step_check_heldout.py::test_an_sn1_run_gives_its_record[8]": 3.5
+   "tests/galerkin/test_richards_step_check_heldout.py::test_an_sn1b_run_gives_its_record[227]": 14.3,
+   "tests/galerkin/test_richards_step_check_heldout.py::test_an_sn1b_run_gives_its_record[275]": 7.5,
+   "tests/galerkin/test_richards_step_check_heldout.py::test_an_sn1b_run_gives_its_record[309]": 2.0
   },
   "other_tests_seconds": {
    "tests/galerkin/test_richards_step_check_heldout.py": 0.6
@@ -45,10 +44,9 @@
    "tests/galerkin/test_richards_step_check_heldout.py::test_a_case_gives_its_stored_record[held-out-86-seepage]": "one of the representative cases of the registered held-out run of the step check (or of its gate SN1) that CI reruns against its stored report; together under a minute, so they are slow",
    "tests/galerkin/test_richards_step_check_heldout.py::test_a_case_gives_its_stored_record[off-generator-1-evaporation]": "one of the representative cases of the registered held-out run of the step check (or of its gate SN1) that CI reruns against its stored report; together under a minute, so they are slow",
    "tests/galerkin/test_richards_step_check_heldout.py::test_a_case_gives_its_stored_record[off-generator-5-rain table]": "one of the representative cases of the registered held-out run of the step check (or of its gate SN1) that CI reruns against its stored report; together under a minute, so they are slow",
-   "tests/galerkin/test_richards_step_check_heldout.py::test_an_sn1_run_gives_its_record[101]": "one of the representative cases of the registered held-out run of the step check (or of its gate SN1) that CI reruns against its stored report; together under a minute, so they are slow",
-   "tests/galerkin/test_richards_step_check_heldout.py::test_an_sn1_run_gives_its_record[113]": "one of the representative cases of the registered held-out run of the step check (or of its gate SN1) that CI reruns against its stored report; together under a minute, so they are slow",
-   "tests/galerkin/test_richards_step_check_heldout.py::test_an_sn1_run_gives_its_record[76]": "one of the representative cases of the registered held-out run of the step check (or of its gate SN1) that CI reruns against its stored report; together under a minute, so they are slow",
-   "tests/galerkin/test_richards_step_check_heldout.py::test_an_sn1_run_gives_its_record[8]": "one of the representative cases of the registered held-out run of the step check (or of its gate SN1) that CI reruns against its stored report; together under a minute, so they are slow"
+   "tests/galerkin/test_richards_step_check_heldout.py::test_an_sn1b_run_gives_its_record[227]": "one of the representative cases of the registered held-out run of the step check (or of its gate SN1) that CI reruns against its stored report; together under a minute, so they are slow",
+   "tests/galerkin/test_richards_step_check_heldout.py::test_an_sn1b_run_gives_its_record[275]": "one of the representative cases of the registered held-out run of the step check (or of its gate SN1) that CI reruns against its stored report; together under a minute, so they are slow",
+   "tests/galerkin/test_richards_step_check_heldout.py::test_an_sn1b_run_gives_its_record[309]": "one of the representative cases of the registered held-out run of the step check (or of its gate SN1) that CI reruns against its stored report; together under a minute, so they are slow"
   }
  }
 }
