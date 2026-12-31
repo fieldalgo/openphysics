@@ -34,6 +34,8 @@
 //  W12 at 390 × 844 the page has no horizontal scroll and shows the result; pictures at both sizes.
 //  W13 no page error, no CSP violation, and no console error other than the browser's own line for each refused run
 //      (a refusal answers 400).
+//  W14 a run read without its maps says so and shows its ranges and numbers; Recompute solves its stored model again
+//      and, the numbers being the stored ones, shows the picture with the same legend.
 //  T1  the first picture of a result is on screen within 3 s of the reply's arrival (software GL), measured.
 // It writes report.json and screenshots to out-dir and exits non-zero if a check fails.
 import {createRequire} from 'node:module';
@@ -208,7 +210,23 @@ try {
   check('W10 a saved session opens with the run read from the file', /Loaded from file, not recomputed/.test(line2) && legend2.join() === legend.join() && extremes2 === extremes && reread.buffer <= 1e-6 && reread.worst.diff <= 3 && again.seen.replies.length === 0, {line: line2, legend, legend2, same_extremes: extremes2 === extremes, bytes: report.saved.bytes, buffer: reread.buffer, pixel: reread.worst, replies: again.seen.replies.length});
   await again.page.screenshot({path: join(out, 'wide-6-reopened.png')});
   check('W13 (reopened page) no error', again.seen.pageErrors.length === 0 && again.seen.console.length === 0 && (await again.page.evaluate(() => window.__csp)).length === 0, {errors: [...again.seen.pageErrors, ...again.seen.console].slice(0, 4)});
+  // W14: the same session with the maps of its runs let go, written by the page's own module
+  const bare = await again.page.evaluate(async text => {
+    const S = await import('/workspace-assets/workspace-multiphysics-session.mjs'), file = JSON.parse(text), session = file.models ? file.models.find(m => m.kind === 'multiphysics').session : file;
+    const read = S.readMultiphysicsSession(session); read.runs.forEach(r => S.letGoMaps(r));
+    return S.writeMultiphysicsSession({document: read.document, runs: read.runs, baselines: {}, selected: read.selected, view: read.view}).text;
+  }, await readFile(saved, 'utf8'));
+  const valuesOnly = join(out, 'saved-session-values-only.json'); await writeFile(valuesOnly, bare);
   await again.context.close();
+  const v = await openPage(browser, {width: 1440, height: 900});
+  await v.openFile(valuesOnly); await v.page.click('nav [data-page=Results]'); await v.tab('results:heat'); await v.page.waitForSelector('[data-mp-values-only]');
+  const said = await v.text('[data-mp-values-only]'), bareExtremes = await v.text('[data-mp-chain-extremes] tbody'), noCanvas = (await v.page.$$('#mp-chain-canvas')).length === 0, noMaps = await v.text('[data-mp-no-maps]');
+  await v.page.screenshot({path: join(out, 'wide-6b-values-only.png')});
+  await v.page.click('[data-mp-recompute]'); await v.page.waitForFunction(() => !document.querySelector('[data-mp-values-only]') && document.querySelector('#mp-chain-canvas')?.dataset.field, null, {timeout: 60000});
+  await v.tab('results:heat'); await v.drawn(); const back = [await v.text('[data-mp-chain-low]'), await v.text('[data-mp-chain-high]')], recomputed = await v.text('#file-status');
+  check('W14 a run without its maps shows its numbers, and Recompute brings the picture back', /maps are not kept; its numbers, the ranges of its fields and its coupling records are/.test(said) && bareExtremes === extremes && noCanvas && !!noMaps && back.join() === legend.join() && v.seen.pageErrors.length === 0 && v.seen.console.length === 0,
+    {said: said.slice(0, 160), same_extremes: bareExtremes === extremes, noCanvas, back, legend, recomputed: (recomputed || '').slice(0, 160), errors: [...v.seen.pageErrors, ...v.seen.console].slice(0, 3)});
+  await v.context.close();
 
   // W8: stop during a run of a finer mesh
   await s.node('mesh'); await s.set('#mp-f-mesh-element_size', 0.3);

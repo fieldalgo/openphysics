@@ -3870,9 +3870,115 @@ engine's for the same document, exactly. CI drives this model in a real browser
 (`tools/studio_browser/studio_multiphysics_browser.mjs`, and
 `studio_multiphysics_session_browser.mjs` for its session files), and
 `tests/simcase/test_studio_multiphysics.py` and `studio_workspace_multiphysics.cjs` check the
-routes and the words. Limitations: only heat transfer (`thermal.steady2d`) and optical modes
-(`em.modes2d`) are edited here; the Same mesh transfer only; no multiphysics sweep runs; the
-geometry form edits rectangles and the window, other shapes stay as written in the file.
+routes and the words. Limitations: of the physics of 2D regions, only heat transfer (`thermal.steady2d`) and
+optical modes (`em.modes2d`) are edited here; the Same mesh transfer only; no multiphysics sweep runs; the
+geometry form edits rectangles and the window, other shapes stay as written in the file. A model on a 3D
+component is the next section.
+
+### The 3D chain: electric conduction → heat → thermal stress
+
+The same page runs a multiphysics document on one `3d` component whose physics are `electric.steady3d`,
+`thermal.steady3d` and `mechanics.thermoelastic3d`: two or three of them, coupled one way on one mesh
+([the same chain on a 3D component](multiphysics_document.md#the-same-chain-on-a-3d-component)). Open the shipped
+[bar between two walls](../../../examples/simcase/multiphysics_joule_thermoelastic_bar3d.json) with
+**File › Open…**, or press **Open the 3D chain template…** under **Model**. The template replaces the model of
+the page, and asks first when that model has runs or edits. Run, the routes, the job and the engine call are
+those of the 2D model. Studio computes nothing of its own: the result of a run is the result of `simcase run`
+for the same document, array for array and bit for bit, and every number on the page is read from it.
+
+**The model.** Graphics shows the body: the domain box, the layers of a stack, and the names of its boundaries
+(`left`, `right`, `bottom`, `top`, `z0`, `z1` for a stack of layers).
+
+| Node | What its settings edit |
+|---|---|
+| Geometry 1 | For a stack of layers: the domain, `z0`, and each layer's thickness and material. A 3D geometry made of other features is kept as written in the file. |
+| Materials | Of a material in the document, the constants the model's types read: electrical conductivity, thermal conductivity, Young's modulus, Poisson ratio, linear expansion coefficient. A `physmat:` material is read by the engine and not edited. |
+| Mesh 1 | The element size. It also shows the largest chain the page runs. |
+| Electric conduction | For each boundary: insulated, or a fixed potential. |
+| Heat transfer | For each boundary: insulated, a fixed temperature, or convection (coefficient and ambient temperature); the heat source density when no coupling gives it. `thermal.steady3d` has no heat-flux condition, and the panel says so. `radiation`, `natural_convection` and `enclosure_radiation` are shown as *As written in the file* and kept. |
+| Thermal stress | The stress-free temperature and, for each boundary, its support: free, fixed or roller. |
+
+**Add physics…** lists the three types for a 3D model. When a physics has been added, Messages offers the
+coupling that links it (**Add coupling…**), so a chain is built without writing the file by hand. A value the
+check refuses is shown at its entry, as in the 2D model.
+
+**Run and Stop.** The Study sequence shows each physics as it is solved. **Stop run** ends the run after the
+physics being solved. The physics solved before the stop are kept and shown under **Results › Stopped run · not
+complete**. That is not a run of the list and is not saved, and the next run takes its place. A stop asked while
+the last physics is being solved leaves a complete run. A stop of the 2D model keeps nothing, as before.
+
+**Results.** There is one page for each physics, and **Coupling check**.
+
+- *Colour by* chooses the field: the potential, the current density and the Joule power density; the
+  temperature and the heat flux; the displacement, the von Mises stress and the six stress components. A vector
+  is offered as its stored components and as "magnitude of the stored components", the norm of each stored row.
+- The picture is the outer surface of the mesh. A value per node is drawn at each surface node. A value per
+  tetrahedron colours each surface triangle with the value of the tetrahedron behind it. The colours are drawn
+  from 32-bit copies of the stored values. **Deformed shape** moves the surface by the stored displacement times
+  one factor, which is shown beside it.
+- The legend is the range on the surface, and says so. The table under the picture gives the smallest and the
+  largest value of the whole body, each with its node or tetrahedron and its place in the geometry's unit. An
+  extreme inside the body is marked "inside the body: the picture of the surface does not show it", and the
+  legend then also gives the range of the whole body.
+- The summary rows are numbers of the engine's summary, shown to seven digits. *What the engine assumed* lists
+  its notes, such as a boundary left insulated. A warning of the run is shown above them, and in the settings of
+  the physics while the model is still the one that ran.
+- **Coupling check** shows what each coupling handed over. For Joule heat it is the total power, read from
+  `balance.joule_power` of the electric summary and from `generated_heat_rate` of the heat summary. For the
+  temperature it is its range on both sides. Each number is shown with every digit, with the physics and the
+  summary key it was read from. Beside them are the engine's records: the largest difference between what was
+  sent and what arrived, and the conservation residual.
+
+An edit after a run marks the run. The Results line says "the model changed since this run; this result is
+unchanged", and the Study sequence marks each physics whose inputs changed "Out of date".
+
+**Files.** **File › Save** keeps a chain run in the session file of the model, in the versions described below
+(no new version). A run with its maps stores the surface and, for each field, the values on it as base64
+float32 with its two ranges in float64. A run without maps keeps the ranges, the summaries and the coupling
+records. On reading, Studio checks that each map has one value for each surface node or triangle and that its
+smallest and largest stored values are the ends of its range on the surface; otherwise it refuses the file in
+words ("Run 1's heat temperature range does not equal the smallest and largest of its stored values."). The
+released OpenPhysics 0.0.2 does not read a file with a chain run. It says "Run 1's stored maps are not well
+formed: node_coordinates must be N × 2 finite numbers." and keeps what it had open.
+
+**What the page does not run.** It says so before anything is solved, with what to do.
+
+- A chain type beside another type: "Studio runs a 3D multiphysics model whose physics are electric.steady3d,
+  thermal.steady3d and mechanics.thermoelastic3d; this model also has …. Give every physics one of the three
+  types, or remove the others, to run it here."
+- More than 417,792 tetrahedra: "This model has … tetrahedra. Studio's multiphysics page runs a 3D chain of up
+  to 417,792. Use a larger mesh.element_size, or run it with simcase run." A model above the engine's own mesh
+  limit is refused in the engine's words.
+- What the engine refuses for a chain is shown at the entry it belongs to: a physics of 2D regions beside one of
+  a 3D component, a transient type, another 3D type, a conductivity that follows the temperature, a sweep.
+- One 3D physics alone is run on the 3D page, not here.
+
+**Sizes and times.** The shipped bar at four mesh sizes, through Studio's own routes, on one machine: 4 cores,
+one BLAS thread, Chromium drawing in software. These are that machine's values.
+
+| Nodes | Tetrahedra | Run, three runs | Reply | Server memory, peak | First picture | Saved run |
+|---:|---:|---|---:|---:|---:|---:|
+| 1,405 | 6,144 | 0.45 to 0.66 s | 0.21 MB | 213 MiB | 0.11 s | 0.21 MB |
+| 9,657 | 49,152 | 2.98 to 3.44 s | 0.76 MB | 520 MiB | 0.16 s | 0.76 MB |
+| 50,316 | 270,336 | 19.5 to 25.4 s (five runs) | 2.71 MB | 1,006 MiB | 0.30 s | 2.71 MB |
+| 75,474 | 417,792 | 47.6 to 50.7 s | 3.02 MB | 1,139 MiB | not measured | not measured |
+
+The bound of 417,792 tetrahedra is the largest size tried whose slowest of three runs stayed under 60 s; it was
+measured on that machine and is not a property of the model. The reply holds the surface, not the volume, so it
+grows with the surface. When a run has ended the server keeps its reply and nothing of the engine's, and it
+keeps the replies of the last eight finished runs: after ten runs in a row at 50,316 nodes its memory stayed near
+400 MiB. The tab keeps the maps of its runs within the budget described under
+[Keeping heated runs](#keeping-heated-runs-values-and-maps); a run whose maps were let go shows its ranges and
+numbers, and **Recompute** brings the maps back.
+
+`tests/simcase/test_studio_multiphysics_chain3d.py` checks the routes against `simcase.run`,
+`test_studio_multiphysics_chain3d_page.py` puts the server's reply through the page's modules and compares what
+they show and draw with the engine's arrays, and `studio_multiphysics_chain3d.cjs` checks the page's modules and
+the session reader. `tools/studio_browser/multiphysics_chain3d_browser.mjs` walks the page in Chromium at
+1440 × 900 and 390 × 844, with the keyboard for part of the way: it compares the numbers and the colours on
+screen with the reply, and saves and reopens a session. That walk is a local check; it does not run in CI.
+Limits: the geometry form edits a stack of layers only; the picture shows the outer surface only, with no
+cut through the body; the three types only, one way, on one mesh.
 
 ### Session files of multiphysics models (version 8)
 

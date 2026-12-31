@@ -418,9 +418,9 @@ and [`tests/simcase/test_multiphysics_document.py`](../../../tests/simcase/test_
 - On a 3D component: anything but the one-way chain above. Ten-node tetrahedra on a structure entry that
   takes a coupled temperature, hexahedra, a conductivity that follows the temperature, transient types, the bundled `joule.steady3d` as a
   member and members on different meshes are refused. Each member builds its own mesh: a chain
-  of three members meshes the geometry three times. Studio does not run the 3D chain and adds none of its
-  types; `simcase run` runs it. Studio's multiphysics page reads the ports of the provider manifest, so for
-  an opened 3D chain it lists the two links and can add them to the document.
+  of three members meshes the geometry three times. Studio's multiphysics page runs the 3D chain, edits its
+  three types and shows its results ([the 3D chain in the workspace](workspace.md#the-3d-chain-electric-conduction--heat--thermal-stress));
+  a chain above the size that page runs is run with `simcase run`.
 - Other providers' kinds in couplings (the hook is internal).
 - Conjugate heat → thermal stress: a `thermal.conjugate2d`/`3d` entry does not pass its temperature field to a
   stress entry. What joins today is its interface heat-transfer coefficient (written as `convection` of
