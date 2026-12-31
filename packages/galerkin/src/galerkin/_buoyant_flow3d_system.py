@@ -746,6 +746,14 @@ class Coupled:
         r_t, s_t, absolute_t = self.heat_residual(A_T, rhs, temperature)
         ft = self.free_t
         groups.append((r_t[ft], s_t[ft], absolute_t[ft]))
+        # for galerkin._buoyant_flow_stop.Settled, in the order of the residual vector and of the unknowns: the size
+        # of every row's terms as they are formed (the buoyancy from T - T_ref, the heat rows from T - anchor: their
+        # own scales), and of every unknown as stored. The absolute temperature level enters through the stored T
+        # only, whose rounding a solve returns as it is; taken as rounding of the rows instead (the 2D engine's
+        # terms) it is amplified by the solve: on the air cube at Ra 2.8e5 it read 2.05 of the speed and 0.27 of the
+        # temperature range, while Newton went on to 1.3e-5 and the temperature's estimate settled at 3.7e-4
+        self.terms = np.concatenate([f[1] for f in flows] + [f[3] for f in flows] + [s_t[ft]])
+        self.stored = np.concatenate([np.abs(u[self.free_u]), np.abs(pressure[self.free_p]), np.abs(temperature[ft])])
         norm = max(floored_ratio(r, sc, a, TOLERANCE) for r, sc, a in groups)
         # the same against the rows' own scale, without the floor: what Newton drives down (galerkin.buoyant_flow3d)
         own = [floored_ratio(r, sc, np.zeros(1), TOLERANCE) for r, sc, _a in groups]
