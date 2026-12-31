@@ -92,6 +92,9 @@ def test_a_failed_ply_takes_the_shear_that_it_carried():
     assert shear(left(layers, *[0.3] * 4)) == pytest.approx(0.3 * whole, rel=1e-12, abs=1e-6)
     inner = np.diag(shear(left(layers, 1, 0, 0, 1))) / np.diag(whole)
     assert inner == pytest.approx([0.2105, 0.0286], rel=2e-3)                         # G of none; too stiff, as documented
+    outer = np.diag(shear(left(layers, 0, 1, 1, 0))) / np.diag(whole)
+    alone = np.diag(equilibrium_shear_stiffness(carbon(90, 90))) / np.diag(whole)
+    assert outer == pytest.approx([0.7895, 0.9714], rel=2e-3) and alone == pytest.approx([0.441, 0.743], rel=2e-3)      # as documented
     outer, inner = (np.linalg.eigvalsh(shear(left(layers, *parts))) for parts in ((0, 1, 1, 0), (1, 0, 0, 1)))
     assert 0.0 < inner.min() < outer.min() < np.linalg.eigvalsh(whole).max()          # one that is gone does not take the others'
     assert np.array_equal(shear(np.zeros((3, 4, 2, 2))), np.zeros((3, 2, 2)))

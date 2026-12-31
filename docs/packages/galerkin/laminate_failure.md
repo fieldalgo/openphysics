@@ -186,8 +186,9 @@ path on 4 × 4 cells fell by 14.9 % when failures within 2 % of the load were ta
 
 **The limit:** how much shear a cracked ply passes on is not known to this model, and the rule can be wrong both ways. It is not compared with a test.
 
-- **Too stiff, the unsafe side:** the shear strain gathers in a ply that softens, and the rule holds its spread, so a badly broken inner ply takes too little. In [0/90/90/0] carbon whose two inner plies have no shear stiffness left it still gives 21 % and 3 % of the intact
+- **Too stiff, the unsafe side:** the shear strain gathers in a ply that softens, and the rule holds its spread, so a badly broken ply takes too little, inside or outside. In [0/90/90/0] carbon whose two inner plies have no shear stiffness left it still gives 21 % and 3 % of the intact
   stiffness in the two directions, where the equilibrium of what is left gives none.
+  With the two outer plies gone instead it gives 79 % and 97 %, where the two inner plies as a plate of their own have 44 % and 74 %.
 - **Too soft:** a ply with a few cracks passes on more shear than its lowered G says.
 
 ## What ply discount cannot predict
