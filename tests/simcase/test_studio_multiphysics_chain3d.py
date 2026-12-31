@@ -329,7 +329,8 @@ def test_sc3_what_a_coupling_handed_over_is_read_from_the_two_summaries(client):
                                    "values": [physics["structure"]["summary"]["minimum_temperature"],
                                               physics["structure"]["summary"]["maximum_temperature"]]}}}
     sent = reply["handed_over"]["joule_heat"]["sent"]["values"][0]
-    assert sent == {"value": 2.5, "unit": "W"}
+    # the closed form V^2 sigma A / L; its last digit follows the BLAS kernel, so not compared bit for bit
+    assert sent["unit"] == "W" and sent["value"] == pytest.approx(2.5, rel=1e-12, abs=0)
     assert reply["couplings"]["joule_heat"]["conservation_residual"] == 0.0
     assert set(reply["couplings"]["joule_heat"]) == {"from", "to", "quantity", "unit", "transfer", "location",
                                                      "mesh_signature", "max_abs_difference", "conservation_residual"}
