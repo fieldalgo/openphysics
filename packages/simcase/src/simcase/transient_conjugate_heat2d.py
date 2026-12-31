@@ -376,6 +376,10 @@ _RATES = {"stored_heat": "heat_storage_rate_per_depth", "generated_heat": "gener
 _CLOSING = _TOTALS
 #: a step whose largest balance term is at most this share of the run's largest rate is not judged
 BALANCE_FLOOR = 1e-6
+#: the inlet rules also judge an output against the scale of the step that ends there when that step's storage is at
+#: most this share of its scale: while the run heats up or cools down, or relaxes to the inlet's temperature, the
+#: step's heat is mostly storage and an inlet's share of it says nothing of the error at the end
+SETTLED_SHARE = 0.05
 #: nor one whose largest term is at most this share of its gross scale (balance_gross_scale_per_depth): the net terms
 #: are differences of absolute enthalpies and stored heats, rounded at about 1e-15 of them (amendment 2)
 GROSS_FLOOR = 1e-10
@@ -502,24 +506,48 @@ class TransientConjugateRunResult:
         walls = [abs(v) for k in range(1, len(self.time)) for v in _Instant(self, k, 0.0).heat_by_tag().values()]
         return max(steps + walls + [np.finfo(float).tiny])
 
-    def inlet_findings(self) -> dict:
-        """The steady kind's inlet rules at every output time after the first, against the run's one scale:
-        ``{"temperature": {tag: (share, time)}, "conduction": {tag: {"solid" or "fluid": (rate, share, time)}}}``, each
-        the largest over the output times (the conduction's two parts each against its own limit, as in the steady
-        kind)."""
-        scale = self.run_scale()
-        temperature, conduction = {}, {}
+    def step_scales(self) -> list:
+        """``[None, (scale, settled), ...]`` per output time: the largest of the source, storage and enthalpy outflow of
+        the step that ends there and of the walls' heat by boundary name at that time, and whether that step has settled
+        (its storage at most ``SETTLED_SHARE`` of that scale)."""
+        h, steps = self.heat, self.interval_of_steps()
+        out = [None]
         for k in range(1, len(self.time)):
-            at, flows = _Instant(self, k, scale), self.flows_at(k)
-            t = float(self.time[k])
-            for tag, share in at.entering_deviation(flows).items():
-                if share > temperature.get(tag, (-1.0,))[0]:
-                    temperature[tag] = (share, t)
-            for tag, parts in at.inlet_conduction(flows).items():
-                for part, (rate, share) in parts.items():
-                    if share > conduction.setdefault(tag, {}).get(part, (0.0, -1.0))[1]:
-                        conduction[tag][part] = (rate, share, t)
-        return {"temperature": temperature, "conduction": conduction}
+            mine = np.flatnonzero(steps == k - 1)
+            j = int(mine[-1])
+            rates = [abs(float(getattr(h, n)[j])) for n in ("generated_heat_rate_per_depth",
+                                                            "heat_storage_rate_per_depth",
+                                                            "exterior_enthalpy_outflow_rate_per_depth")]
+            walls = [abs(v) for v in _Instant(self, k, 0.0).heat_by_tag().values()]
+            scale = max(rates + walls + [np.finfo(float).tiny])
+            out.append((scale, abs(float(h.heat_storage_rate_per_depth[j])) <= SETTLED_SHARE * scale))
+        return out
+
+    def inlet_findings(self) -> dict:
+        """The steady kind's inlet rules at every output time after the first, against the run's one scale and, where
+        the step that ends at an output has settled, against that step's own scale (``step_scales``): a start away
+        from the inlet's temperature fills the run's scale with its heating or cooling, and would hide an inlet that
+        is off once the run has settled. ``{"temperature": {tag: (share, time, scale)}, "conduction": {tag: {"solid"
+        or "fluid": (rate, share, time, scale)}}}``, each the largest over the output times and both scales, ``scale``
+        "run" or "step" (the conduction's two parts each against its own limit, as in the steady kind)."""
+        run = self.run_scale()
+        temperature, conduction = {}, {}
+        for k, local in enumerate(self.step_scales()):
+            if local is None:
+                continue
+            flows, t = self.flows_at(k), float(self.time[k])
+            for label, scale in (("run", run), ("step", local[0] if local[1] else None)):
+                if scale is None:
+                    continue
+                at = _Instant(self, k, scale)
+                for tag, share in at.entering_deviation(flows).items():
+                    if share > temperature.get(tag, (-1.0,))[0]:
+                        temperature[tag] = (share, t, label)
+                for tag, parts in at.inlet_conduction(flows).items():
+                    for part, (rate, share) in parts.items():
+                        if share > conduction.setdefault(tag, {}).get(part, (0.0, -1.0))[1]:
+                            conduction[tag][part] = (rate, share, t, label)
+        return {"temperature": temperature, "conduction": {t: p for t, p in conduction.items() if p}}
 
     def region_temperatures(self, k) -> dict:
         """Per region at study time ``k``: minimum and maximum over its temperature dofs, and the area-weighted
@@ -631,12 +659,15 @@ class TransientConjugateRunResult:
                                     "1: use element_order 2 or a smaller element_size"))
         flows = self.boundary_flows()
         inlets = self.inlet_findings()
-        for tag, (share, t) in inlets["temperature"].items():
+        def against(label):
+            return ("the run's largest heat rate" if label == "run" else
+                    "the largest heat rate of the settled step that ends there")
+        for tag, (share, t, label) in inlets["temperature"].items():
             if share > steady.ENERGY_BALANCE_LIMIT:
                 notes.append(Diagnostic("W-INLET-TEMPERATURE", f"{path}.prescribed_temperature.{tag}",
                                         f"the fluid enters through {tag!r} partly at the temperature of the solid beside it: "
                                         f"at {t:.6g} s the heat it brings is off that of its prescribed_temperature by "
-                                        f"{100 * share:.2g} % of the run's largest heat rate. The share falls with the "
+                                        f"{100 * share:.2g} % of {against(label)}. The share falls with the "
                                         "elements there; use a smaller element_size at the inlet and compare the "
                                         "temperatures, or start the duct before the solid"))
         duct = self.duct_flow()
@@ -681,9 +712,9 @@ class TransientConjugateRunResult:
                                     "further one again" + (f" (inertia included: U h/nu is {fast:.2g} there, and the slow-flow "
                                     "value of the summary is a lower estimate)" if fast > 1 else "")
                                     + ". Take the pressure gradient from the pressure in the duct, away from the inlet"))
-        def told(rate, share, t):
+        def told(rate, share, t, label):
             return ("takes", "out of") if rate < 0 else ("gives", "into"), (
-                f"{abs(rate):.3g} W/m at {t:.6g} s, {100 * share:.2g} % of the run's largest heat rate")
+                f"{abs(rate):.3g} W/m at {t:.6g} s, {100 * share:.2g} % of {against(label)}")
         for tag, parts in inlets["conduction"].items():
             text = ""
             if "solid" in parts:

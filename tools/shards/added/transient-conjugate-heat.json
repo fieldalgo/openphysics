@@ -10,7 +10,7 @@
    "tests/simcase/test_transient_conjugate_heat2d_steps.py": 21.0,
    "tests/simcase/test_transient_conjugate_heat2d_summary.py": 150.0,
    "tests/galerkin/test_transient_conjugate_heat_time_probe.py": 80.0,
-   "tests/simcase/test_transient_conjugate_heat2d_parity.py": 110.0
+   "tests/simcase/test_transient_conjugate_heat2d_parity.py": 210.0
   }
  },
  "slow_tests": {
@@ -60,7 +60,12 @@
    "tests/simcase/test_transient_conjugate_heat2d_parity.py::test_i3_both_parts_as_the_steady_kind_judges_them": "each runs a transient and a steady or reference document; kept off the default run so that this piece's default selection stays under its 60 s budget",
    "tests/simcase/test_transient_conjugate_heat2d_parity.py::test_p1_p2_the_pressure_drop_as_in_the_steady_kind[6-True]": "each runs a transient and a steady or reference document; kept off the default run so that this piece's default selection stays under its 60 s budget",
    "tests/simcase/test_transient_conjugate_heat2d_parity.py::test_a_convection_corner_as_in_the_steady_kind": "each runs a transient and a steady or reference document; kept off the default run so that this piece's default selection stays under its 60 s budget",
-   "tests/simcase/test_transient_conjugate_heat2d_parity.py::test_i2_ordinary_documents_warn_of_an_inlet_only_where_the_steady_kind_does": "38 transient and steady solves of the shipped example and 18 plates; kept off the default run so that this piece's default selection stays under its 60 s budget"
+   "tests/simcase/test_transient_conjugate_heat2d_parity.py::test_i2_ordinary_documents_warn_of_an_inlet_only_where_the_steady_kind_does": "38 transient and steady solves of the shipped example and 18 plates; kept off the default run so that this piece's default selection stays under its 60 s budget",
+   "tests/simcase/test_transient_conjugate_heat2d_parity.py::test_b1_a_start_away_from_the_inlets_temperature_does_not_hide_the_inlet[330 K]": "over 15 s in a local one-thread run: this piece's rule keeps every test over 15 s off the default run",
+   "tests/simcase/test_transient_conjugate_heat2d_parity.py::test_b1_a_start_away_from_the_inlets_temperature_does_not_hide_the_inlet[293.15 K]": "over 15 s in a local one-thread run: this piece's rule keeps every test over 15 s off the default run",
+   "tests/simcase/test_transient_conjugate_heat2d_parity.py::test_b3_a_run_that_relaxes_to_the_inlets_temperature_gives_no_inlet_warning[330 K]": "over 15 s in a local one-thread run: this piece's rule keeps every test over 15 s off the default run",
+   "tests/simcase/test_transient_conjugate_heat2d_parity.py::test_b3_a_run_that_relaxes_to_the_inlets_temperature_gives_no_inlet_warning[293.15 K]": "over 15 s in a local one-thread run: this piece's rule keeps every test over 15 s off the default run",
+   "tests/simcase/test_transient_conjugate_heat2d_parity.py::test_b3_a_run_that_relaxes_to_the_inlets_temperature_gives_no_inlet_warning[311 K]": "over 15 s in a local one-thread run: this piece's rule keeps every test over 15 s off the default run"
   },
   "tests": {
    "tests/galerkin/test_transient_conjugate_heat.py::test_g3r_a_velocity_per_region[1]": 29.0,
@@ -114,7 +119,12 @@
    "tests/simcase/test_transient_conjugate_heat2d_parity.py::test_i3_both_parts_as_the_steady_kind_judges_them": 8.4,
    "tests/simcase/test_transient_conjugate_heat2d_parity.py::test_p1_p2_the_pressure_drop_as_in_the_steady_kind[6-True]": 2.4,
    "tests/simcase/test_transient_conjugate_heat2d_parity.py::test_a_convection_corner_as_in_the_steady_kind": 0.8,
-   "tests/simcase/test_transient_conjugate_heat2d_parity.py::test_i2_ordinary_documents_warn_of_an_inlet_only_where_the_steady_kind_does": 20.0
+   "tests/simcase/test_transient_conjugate_heat2d_parity.py::test_i2_ordinary_documents_warn_of_an_inlet_only_where_the_steady_kind_does": 20.0,
+   "tests/simcase/test_transient_conjugate_heat2d_parity.py::test_b1_a_start_away_from_the_inlets_temperature_does_not_hide_the_inlet[330 K]": 17.6,
+   "tests/simcase/test_transient_conjugate_heat2d_parity.py::test_b1_a_start_away_from_the_inlets_temperature_does_not_hide_the_inlet[293.15 K]": 16.4,
+   "tests/simcase/test_transient_conjugate_heat2d_parity.py::test_b3_a_run_that_relaxes_to_the_inlets_temperature_gives_no_inlet_warning[330 K]": 22.9,
+   "tests/simcase/test_transient_conjugate_heat2d_parity.py::test_b3_a_run_that_relaxes_to_the_inlets_temperature_gives_no_inlet_warning[293.15 K]": 24.4,
+   "tests/simcase/test_transient_conjugate_heat2d_parity.py::test_b3_a_run_that_relaxes_to_the_inlets_temperature_gives_no_inlet_warning[311 K]": 15.9
   }
  }
 }

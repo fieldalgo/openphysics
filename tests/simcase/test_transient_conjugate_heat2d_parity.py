@@ -96,7 +96,7 @@ def test_i3_both_parts_as_the_steady_kind_judges_them():
     parts = transient.inlet_findings()["conduction"]["left"]
     expected = still.inlet_conduction(still.boundary_flows())["left"]
     assert set(parts) == set(expected) == {"solid", "fluid"}
-    for part, (_rate, share, _t) in parts.items():
+    for part, (_rate, share, _t, _scale) in parts.items():
         assert abs(share - expected[part][1]) <= 1e-3
     (message,) = told(transient, "W-INLET-CONDUCTION")
     assert "out of the solid" in message and "by conduction through the entering fluid" in message
@@ -215,3 +215,35 @@ def test_i2_ordinary_documents_warn_of_an_inlet_only_where_the_steady_kind_does(
             tree["physics"]["cooling"]["inward_heat_flux"] = {"bottom": flux}
             found.append(inlet_codes(solved(tree)))
         assert found[0] == found[1], (speed, flux, inlet)
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("start", ["330 K", "293.15 K"])
+def test_b1_a_start_away_from_the_inlets_temperature_does_not_hide_the_inlet(start):
+    """Liquid metal at 20 mm/s heated between walls of 1 W/(m K), from a start away from its 310 K inlet: the heating or
+    cooling of the first steps fills the run's scale (5.5e4 W/m against 400 W/m from 310 K), and the inlet that is 25 %
+    off at the end (in a region's mean temperature) was silent. Judged also against each settled step's own scale, it
+    warns, at a settled time (registered B1; before the change silent)."""
+    times = [0, 100, 200, 300]
+    tree = channel("20 mm/s", "1 W/(m K)", "1e7 W/m^3", "fluid", times, METAL)
+    tree["physics"]["cooling"]["initial_temperature"] = start
+    (message,) = told(solved(tree), "W-INLET-CONDUCTION")
+    assert "by conduction through the entering fluid" in message
+    assert "of the largest heat rate of the settled step that ends there" in message
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("start", ["330 K", "293.15 K", "311 K"])
+def test_b3_a_run_that_relaxes_to_the_inlets_temperature_gives_no_inlet_warning(start):
+    """The shipped channel without its floor flux, from a start away from its 310 K inlet: everything relaxes to 310 K
+    and every heat rate goes to 0. Its steps are mostly storage, so no step is judged against its own scale, and no
+    inlet warning comes (registered B3)."""
+    tree = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+    p = tree["physics"]["cooling"]
+    p.pop("accept", None)
+    p.pop("inward_heat_flux")
+    p["initial_temperature"] = start
+    tree["study"]["time"]["values"] = [0, 5, 20, 60, 200]
+    tree["results"]["save_fields"] = False
+    result = solved(tree)
+    assert not [d for d in result.doc.diagnostics if d.code.startswith("W-INLET")]
