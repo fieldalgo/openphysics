@@ -1,14 +1,19 @@
 {
  "cad_worker_files": {
+  "files": [
+   "tests/simcase/test_studio_cad_modes_run.py"
+  ],
   "files_that_only_name_it": [
    "tests/simcase/test_studio_cad_modes_server.py"
   ]
  },
  "durations": {
   "longest_test": {
+   "tests/simcase/test_studio_cad_modes_run.py": 2.5,
    "tests/simcase/test_studio_cad_modes_server.py": 1.5
   },
   "seconds": {
+   "tests/simcase/test_studio_cad_modes_run.py": 8.0,
    "tests/simcase/test_studio_cad_modes_server.py": 4.0
   }
  }
