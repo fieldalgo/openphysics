@@ -5016,6 +5016,18 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "A layer that loses its rise also shortens the temperature span the bend is measured against"
   - **Next action:** "The bend says that the mesh is too coarse, not by how much the temperatures are off."
   - **Impact:** Heat documents with material regions: not established: "the largest errors read far too large"
+- **Item** ([A mesh that a finer one moves](../packages/simcase/thermal_regions2d.md#a-mesh-that-a-finer-one-moves)): Gate: The advised size gives less than 1 % in 95 %, and the rest is within 2.5 % or warns again; Cases: the 134 warned plates and corners; Measured: 96.3 %; one is 4.3 % high at the advised size and quiet: registered, not met
+  - **Cause:** "The advised size is an estimate from the square law."
+  - **Next action:** "the warning therefore asks to run again at that size."
+  - **Impact:** Heat documents with material regions: not established: "one is 4.3 % high at the advised size and quiet"
+- **Item** ([A mesh that a finer one moves](../packages/simcase/thermal_regions2d.md#a-mesh-that-a-finer-one-moves)): Gate: The same words in metres, with the heat of the other sign, turned and flipped; Cases: 909 documents; 400 pairs; 832 turned and flipped; Measured: the unit and the sign: met; 7 turned and 7 flipped estimates differ by more than 10 %: registered, not met
+  - **Cause:** "A turned or flipped document is meshed anew, and the error itself changes with the mesh"
+  - **Next action:** not documented
+  - **Impact:** Heat documents with material regions: not established: "7 turned and 7 flipped estimates differ by more than 10 %"
+- **Item** ([A mesh that a finer one moves](../packages/simcase/thermal_regions2d.md#a-mesh-that-a-finer-one-moves)): Gate: The check costs at most half the run, or one second; Cases: all 2,620; Measured: 3 cost 0.52 to 0.97 of runs of 2 to 4 s: registered, not met
+  - **Cause:** "Cutting twice costs more than half of a run of 2 to 4 s on three of the 2,620 documents."
+  - **Next action:** not documented
+  - **Impact:** Heat documents with material regions: not established: "3 cost 0.52 to 0.97 of runs of 2 to 4 s"
 - **Item** ([Convection beside a fixed temperature](../packages/simcase/thermal_regions2d.md#convection-beside-a-fixed-temperature)): Gate: The same; Cases: 393 random plates, pads, slanted sides and inward corners with a source or a flux and T₀ within 1 to 10 K of T_amb; Measured: 137 of 138 warn; one at 7.1 % does not: **registered, not met**
   - **Cause:** "An estimate below 0.7 of the change stays silent at an error of 7 %."
   - **Next action:** not documented
