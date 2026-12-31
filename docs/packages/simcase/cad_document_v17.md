@@ -126,8 +126,8 @@ therefore follow each frequency by its place in the list. Two modes that cross e
 
 ## 6. Size, memory and time
 
-The engine factors the stiffness; there is no iteration to fall back on. A compact block of 73,167 unknowns took 47 s
-and 2.7 GB, and one of 27,783 took 9 s and 0.8 GB (one thread), so memory decides what fits.
+The engine factors the stiffness; there is no iteration to fall back on. A compact block of 70,644 unknowns took 31 s
+and 1.6 GB, and one of 26,460 took 8 s and 0.6 GB (one thread), so memory decides what fits.
 
 - The limits of elements and unknowns are those of a `structural` study.
 - The record holds `count` × 3 × (nodes of the solved bodies) shape values. Above 5 × 10⁶, version 10 section 10's limit
@@ -135,8 +135,27 @@ and 2.7 GB, and one of 27,783 took 9 s and 0.8 GB (one thread), so memory decide
 - Before the factorization its memory is counted from the mesh, in a child with its own limit, as version 16 section
   15.4 does for a static solve. A count above the run's memory limit is refused with `modes_memory` and nothing is
   factored. The watchdog of the run stays.
-- The estimate before a run gives this kind's own memory and time, fitted to measured runs by the rule of version 12
-  section 8. The numbers and their data file come with the server's part and are written here.
+- The count (`simcase.modes_factor_counts`) is the most numbers the engine's dense-front factor of K holds at once, on
+  the free components. The check refuses where what the run holds plus 13.4 bytes per counted entry is above the
+  limit: the smallest of every measured run above 10,000 unknowns (13.4 to 57.3 bytes on the dissection path, 66.4 to
+  68.4 on SuperLU's own order for slender parts), so that no part that fits is refused. A part it lets through can
+  still stop at the watchdog: every part measured that stopped at 12,800 MB counted under that limit (the
+  second-order nist_ctc_01, nist_ctc_03, nist_ctc_05 and nist_ftc_06 parts, 717,306 to 894,276 unknowns). At 8,192 MB
+  the count refuses all of them but nist_ctc_03 at order 2, whose plain search lets SuperLU order where the dense
+  fronts fail the condition test; the count does not see that order. There the memory line below already refuses all
+  five before meshing (8,412 to 10,583 MB); at 12,800 MB it lets them pass, and the estimate's advice for them is
+  16,042 to 20,218 MB, above the limit. A run the watchdog stops answers `CAD_RESULT_LIMIT` `reason` `memory` (the
+  solve needed more than the limit; use a larger mesh size), with no record, and is not solved again.
+- A part whose dense-front factor fails the condition test (on either search) takes the engine's earlier route with
+  its earlier memory. nist_ctc_03 at D/12, order 1: its first factor fails, and the run held 1,571 MB against a count
+  of 550 MB and an advice of 1,654 MB; its second factor passes the test with 2.5 to 3.1 times to spare, and one that
+  failed it there would take the earlier route, which stopped at 12,800 MB.
+- The largest second-order parts measured: under 8 GB nist_ftc_11 at D/16, 394,449 unknowns, 5.5 GB and 142 s; under
+  12 GB plate 0.6, 592,977 unknowns, 9.6 GB and 175 s. At order 1 nist_ctc_03 at D/12, 143,121 unknowns, takes 1.6 GB.
+- The estimate before a run (version 12 section 8) refuses at 145 MB plus 1.803 MB (order 1) or 57.14 MB (order 2)
+  per 1,000 tetrahedra, the low side, and advises 145 MB plus 10.095 or 109.88 MB per 1,000 tetrahedra; its time is
+  2.2 s plus 0.281 or 1.885 s per 1,000 tetrahedra. They are fitted on `tests/simcase/data/cad_memory_modes.json`: 40
+  engine runs, 17 whole Studio runs and 6 parts stopped by the watchdog, one thread.
 
 ## 7. Studio
 

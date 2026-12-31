@@ -1,0 +1,86 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""The memory and time of a modes study (cad_document_v17.md section 6) against the runs they were fitted on
+(data/cad_memory_modes.json): the count before the factorization refuses no part that ran, and the parts that did not
+fit at the measurements' 12,800 MB are named, with what the count says of them; the memory line that refuses before and after meshing refuses no measured run; the advice holds every
+measured run at or below 0.95 of it; the time line holds every whole run."""
+import json
+from pathlib import Path
+
+import pytest
+
+from simcase.studio import cad_fill, cad_limits
+
+DATA = json.loads((Path(__file__).parent / "data" / "cad_memory_modes.json").read_text(encoding="utf-8"))
+KIND = {1: "modes", 2: "modes_p2"}
+MB = 2.0 ** 20
+
+
+def counted(run):
+    return run["unknowns"] > cad_fill.MODES_UNCOUNTED if "unknowns" in run else run.get("entries") is not None
+
+
+@pytest.mark.parametrize("run", [r for r in DATA["engine"] if counted(r)], ids=lambda r: f"{r['model']} {r['element_order']}")
+def test_the_count_refuses_no_engine_run_that_ran(run):
+    """What the run held before the solve plus the low side per counted entry is at most its peak."""
+    need = cad_fill.modes_mb(dict(entries=run["entries"]), run["held_mb"])
+    assert need <= run["peak_mb"], (need, run["peak_mb"])
+
+
+@pytest.mark.parametrize("run", [r for r in DATA["runs"] if r["check"] == "count"], ids=lambda r: f"{r['model']} {r['element_order']}")
+def test_the_count_refuses_no_whole_run_that_ran(run):
+    """The same in Studio's own run, ``held_mb`` what cad_fill.modes_check read before the factorization."""
+    assert cad_fill.modes_mb(dict(entries=run["entries"]), run["held_mb"]) <= run["peak_mb"]
+
+
+def test_the_low_side_is_the_smallest_measured_and_the_spread_is_stated():
+    per = [(r["peak_mb"] - r["held_mb"]) * MB / r["entries"] for r in DATA["engine"] if counted(r)]
+    per += [(r["peak_mb"] - r["held_mb"]) * MB / r["entries"] for r in DATA["runs"] if r["check"] == "count"]
+    assert cad_fill.MODES_LOW_BYTES <= min(per) < cad_fill.MODES_LOW_BYTES + 3      # close to the low side, not far under
+
+
+def test_the_parts_that_did_not_fit_are_named_with_their_count():
+    """Every part the watchdog stopped at 12,800 MB counted under that limit on the low side (the run's watchdog stops
+    them); under a limit of 8,192 MB the count refuses all but the second-order nist_ctc_03_D12, whose plain search
+    takes SuperLU's own order where the condition test refuses its dense fronts."""
+    over = [r for r in DATA["over"] if "12,800" in r["stopped"]]
+    assert sorted((r["model"], r["element_order"]) for r in over) == [
+        ("nist_ctc_01_D10", 2), ("nist_ctc_01_D16", 2), ("nist_ctc_01_asme1_rd D/16 (whole run)", 2),
+        ("nist_ctc_03_D12", 2), ("nist_ctc_05_D12", 2), ("nist_ftc_06_D10", 2)]
+    assert all(cad_fill.modes_mb(dict(entries=r["entries"])) <= 12800 for r in over)
+    passed = sorted(r["model"] for r in over if cad_fill.modes_mb(dict(entries=r["entries"])) <= 8192)
+    assert passed == ["nist_ctc_03_D12"]
+
+
+def measured(order):
+    rows = [(r["tetrahedra"], r["peak_mb"]) for r in DATA["engine"] + DATA["runs"]
+            if r["element_order"] == order and r["tetrahedra"] > 5000]
+    assert len(rows) >= 15
+    return rows
+
+
+@pytest.mark.parametrize("order", [1, 2])
+def test_the_memory_line_refuses_no_measured_run(order):
+    for tetrahedra, peak in measured(order):
+        assert cad_limits.memory_mb([KIND[order]], tetrahedra, 0) <= peak
+
+
+@pytest.mark.parametrize("order", [1, 2])
+def test_every_measured_run_is_at_or_below_095_of_the_advice(order):
+    shares = [peak / cad_limits.path_mb(KIND[order], tetrahedra, 0) for tetrahedra, peak in measured(order)]
+    assert max(shares) <= 0.95 and max(shares) > 0.9
+
+
+@pytest.mark.parametrize("order", [1, 2])
+def test_every_whole_run_is_within_the_time_line(order):
+    runs = [r for r in DATA["runs"] if r["element_order"] == order and r["tetrahedra"] > 5000]
+    assert len(runs) >= 4
+    for r in runs:
+        assert r["run_s"] <= cad_limits.time_s([KIND[order]], r["tetrahedra"])
+
+
+def test_the_largest_second_order_parts_that_ran():
+    """Section 6 states them: the largest second-order part measured under 8 GB and under 12 GB."""
+    ran = [r for r in DATA["engine"] if r["element_order"] == 2 and r["source"] == "cad"]
+    under = {limit: max((r for r in ran if r["peak_mb"] <= limit), key=lambda r: r["unknowns"]) for limit in (8192, 12288)}
+    assert (under[8192]["model"], under[12288]["model"]) == ("nist_ftc_11_D16", "plate_0.6")

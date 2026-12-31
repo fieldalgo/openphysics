@@ -110,10 +110,12 @@ def before_factorization(lifted):
 
 
 #: cad_document_v17.md section 6, fitted on tests/simcase/data/cad_memory_modes.json: a modes solve's peak memory is
-#: what the run holds as it begins plus between MODES_LOW_BYTES and MODES_HIGH_BYTES per entry of
-#: ``simcase.modes_factor_counts`` (every measured run of more than MODES_UNCOUNTED unknowns). The check refuses on the
-#: low side, so that no part that fits is refused; the run's watchdog stays for the rest.
-MODES_LOW_BYTES, MODES_HIGH_BYTES = 0.0, 0.0
+#: what the run holds as it begins plus at least MODES_LOW_BYTES per entry of ``simcase.modes_factor_counts``: the
+#: smallest of every measured run of more than MODES_UNCOUNTED unknowns, 13.41, rounded down at the first decimal (the
+#: dissection path measured 13.4 to 57.3, SuperLU's own order, on slender parts, 66.4 to 68.4). The check refuses on
+#: this low side, so that no part that fits is refused; the run's watchdog stays for the rest: every part the
+#: measurements saw stopped at 12,800 MB counted under that limit (the data file's "over").
+MODES_LOW_BYTES = 13.4
 #: below this many unknowns a modes solve is not counted: every measured one held less than a few hundred MB
 MODES_UNCOUNTED = 10_000
 
