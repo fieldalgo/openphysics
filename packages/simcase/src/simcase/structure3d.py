@@ -285,9 +285,12 @@ def solve_structural_modes3d(mesh, prescribed_displacement, youngs_modulus, pois
     ``mass_normalized_displacement`` (count, N, 3), ``relative_residual``, ``relative_rounding_estimate``), galerkin's
     version, and ``[{"code", "message"}]`` of the solve's warnings on locking and rounding (``_modes_warnings``), in the
     order they came. galerkin's refusals (a count above the free components, residuals, rounding, modes it cannot
-    separate) are its ``ValueError``."""
+    separate) are its ``ValueError``. A factorization that ran out of memory is a ``MemoryError``, also where SuperLU says
+    so by a ``SystemError`` ("gstrf was called with invalid arguments", as under an address-space limit); any other
+    ``SystemError`` passes through."""
     import warnings
     from galerkin import __version__ as solver_version
+    from galerkin.kernels import out_of_memory
     from galerkin.structural_modes3d import solve_structural_modes_3d
     held = {(int(n), int(c)): 0.0 for n, c in prescribed_displacement}
     linear = getattr(mesh, "linear_mesh", None)
@@ -295,8 +298,14 @@ def solve_structural_modes3d(mesh, prescribed_displacement, youngs_modulus, pois
         (mesh if linear is None else linear).nodes)})
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
-        solution = solve_structural_modes_3d(mesh, youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio,
-                                             mass_density=density, prescribed_displacement=held, mode_count=int(count))
+        try:
+            solution = solve_structural_modes_3d(mesh, youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio,
+                                                 mass_density=density, prescribed_displacement=held,
+                                                 mode_count=int(count))
+        except SystemError as exc:
+            if not out_of_memory(exc):
+                raise
+            raise MemoryError(f"the factorization ran out of memory: {exc}") from exc
     said = []
     for w in caught:
         code = _modes_warnings().get(type(w.message).__name__)

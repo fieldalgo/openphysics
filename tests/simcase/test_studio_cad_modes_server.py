@@ -207,14 +207,15 @@ def test_superlus_failure_for_memory_is_a_memory_error(monkeypatch):
     """Under the address-space backstop SuperLU's factorization fails as SystemError ("gstrf was called with invalid
     arguments", measured on a part whose fallback factorization outgrew the limit); the solve raises MemoryError for
     the caller's CAD_RESULT_LIMIT memory. Any other SystemError is not taken for one."""
-    import simcase
+    import galerkin.structural_modes3d
+    from simcase import solve_structural_modes3d
 
     def solve_with(error):
         def fails(*a, **k):
             raise error
-        monkeypatch.setattr(simcase, "solve_structural_modes3d", fails)
+        monkeypatch.setattr(galerkin.structural_modes3d, "solve_structural_modes_3d", fails)
         mesh, held = _bar(3)
-        return cad_modes._engine(mesh, held, 2e11, 0.3, 7850.0, 2)
+        return solve_structural_modes3d(mesh, held, 2e11, 0.3, 7850.0, 2)
     with pytest.raises(MemoryError):
         solve_with(SystemError("gstrf was called with invalid arguments"))
     with pytest.raises(SystemError):
