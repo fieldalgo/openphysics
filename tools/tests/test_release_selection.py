@@ -153,8 +153,45 @@ def test_only_the_publish_job_may_ask_for_an_oidc_token():
             assert job["permissions"] == {"id-token": "write"} and job["if"] == "${{ github.event_name == 'release' }}"
         else:
             assert "id-token" not in str(job.get("permissions", {})), name
-    assert RELEASE["on"] == {"release": {"types": ["published"]}, "workflow_dispatch": None}
-    assert JOBS["verify"]["if"] == "${{ github.event_name == 'release' }}"
+    assert RELEASE["on"]["release"] == {"types": ["published"]} and set(RELEASE["on"]) == {"release", "workflow_dispatch"}
+
+
+def test_a_published_release_can_be_verified_again_without_building_or_uploading():
+    inputs = RELEASE["on"]["workflow_dispatch"]["inputs"]
+    assert set(inputs) == {"verify_run"} and inputs["verify_run"]["default"] == ""
+    # gate is skipped, and with it every job that needs it, directly or not; only verify still runs then
+    assert JOBS["gate"]["if"] == "${{ !inputs.verify_run }}"
+    assert JOBS["verify"]["if"] == ("${{ !cancelled() && (needs.publish.result == 'success' || inputs.verify_run) }}")
+    assert JOBS["verify"]["needs"] == "publish" and JOBS["build"]["needs"] == "gate"
+    for name, job in JOBS.items():
+        if name in ("gate", "verify"):
+            continue
+        assert job["needs"], name
+        condition = str(job.get("if", ""))
+        assert "inputs" not in condition, name
+        assert "always()" not in condition and "cancelled()" not in condition \
+            or "github.event_name == 'release'" in condition, name
+    own, other = (s for s in JOBS["verify"]["steps"] if "download-artifact" in s.get("uses", ""))
+    assert own["if"] == "${{ !inputs.verify_run }}" and "run-id" not in own["with"]
+    assert other["if"] == other["with"]["run-id"] == "${{ inputs.verify_run }}"
+
+
+def test_a_step_that_reads_a_shell_variable_on_windows_names_its_shell():
+    # Windows' default shell is PowerShell, where "$VERSION" is empty: verify of 0.0.2 asked for `openphysics==`.
+    wrong = []
+    for path in sorted(WORKFLOWS.glob("*.yml")):
+        data = workflow(path.name)
+        for name, job in data["jobs"].items():
+            if "windows" not in f"{job.get('strategy', '')}{job.get('runs-on', '')}":
+                continue
+            default = (job.get("defaults") or data.get("defaults") or {}).get("run", {}).get("shell")
+            for step in job.get("steps", []):
+                shell = step.get("shell", default)
+                text = re.sub(r"\$\{\{.*?\}\}", "", step.get("run", ""), flags=re.S)
+                # matrix.image names a manylinux image: that step runs on Linux only
+                if shell is None and "$" in text and step.get("if") != "matrix.image":
+                    wrong.append((path.name, name, step.get("name")))
+    assert not wrong, wrong
 
 
 def test_the_release_gate_does_not_count_a_pull_request_run():

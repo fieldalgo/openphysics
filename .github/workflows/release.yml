@@ -37,6 +37,10 @@
 # - verify (release only): PyPI serves byte-identical files, all 27 and no other, and installing
 #   `openphysics` and `openphysics[cad]` from PyPI passes the same checks on the same platforms.
 #
+# Run by hand with verify_run (the run ID of an earlier release), it runs verify alone, on the files that
+# run built and PyPI serves: a rehearsal never reaches verify, and a re-run of a release's own verify
+# uses the workflow as it was at the tag. It builds and uploads nothing.
+#
 # Not a validation workflow: validate.yml never triggers it and it never triggers
 # validation. Release runs are queued, never cancelled.
 name: Release
@@ -45,6 +49,11 @@ on:
   release:
     types: [published]
   workflow_dispatch:
+    inputs:
+      verify_run:
+        description: "Check a published release on PyPI again: the run ID of its Release run (empty: a dry run)"
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -63,6 +72,7 @@ env:
 jobs:
   gate:
     name: validation passed on the release commit
+    if: ${{ !inputs.verify_run }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -414,8 +424,12 @@ jobs:
 
   verify:
     name: verify from PyPI (${{ matrix.os }}, Python ${{ matrix.python }})
-    needs: [build, publish]
-    if: ${{ github.event_name == 'release' }}
+    needs: publish
+    # publish succeeds only in a release; with verify_run every earlier job is skipped.
+    if: ${{ !cancelled() && (needs.publish.result == 'success' || inputs.verify_run) }}
+    permissions:
+      contents: read
+      actions: read            # verify_run: the files of another run
     strategy:
       fail-fast: false
       matrix:
@@ -429,19 +443,31 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        if: ${{ !inputs.verify_run }}
         with:
           name: release-distributions
           path: dist
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        if: ${{ inputs.verify_run }}
+        with:
+          name: release-distributions
+          path: dist
+          run-id: ${{ inputs.verify_run }}
+          github-token: ${{ github.token }}
+      - name: Read the version from the built files
+        shell: bash
+        run: |
+          VERSION="$(sed -nE 's/^[0-9a-f]{64} +openphysics-([^-]+)-py3-none-any\.whl$/\1/p' dist/SHA256SUMS)"
+          test -n "$VERSION"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
       - name: Install the checkers' own requirement
         run: python -m pip install -c tools/requirements-py312-linux.txt packaging
+      # bash on every platform: Windows' default shell, PowerShell, reads $VERSION as its own, empty variable.
       - name: Compare PyPI's files with the build, pip install openphysics from PyPI and run the smoke check
-        env:
-          VERSION: ${{ needs.build.outputs.version }}
+        shell: bash
         run: python -X utf8 tools/check_release_install.py --from-pypi "$VERSION" --sha256sums dist/SHA256SUMS --report release-verify/report.json
       - name: pip install "openphysics[cad]" from PyPI and run Studio from a STEP file to a result
         shell: bash
-        env:
-          VERSION: ${{ needs.build.outputs.version }}
         run: |
           unset OPENPHYSICS_CAD_WORKER
           python -X utf8 tools/check_cad_wheel_install.py --from-pypi "$VERSION" --report release-verify/cad/report.json

@@ -176,7 +176,9 @@ def main(argv=None):
     else:
         if not args.sha256sums:
             parser.error("--from-pypi needs --sha256sums")
-        version = args.from_pypi
+        version = args.from_pypi.strip()
+        if not version:          # an unset shell variable: PyPI answers an empty version with the newest release
+            parser.error("--from-pypi needs a version, got an empty one")
         report["source"] = "PyPI"
         report["pypi_sha256"] = wait_for_pypi(version, args.sha256sums, args.wait)
         requirements = pypi_requirements(version)

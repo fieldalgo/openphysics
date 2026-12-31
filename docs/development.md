@@ -1843,6 +1843,9 @@ in order:
    `release.yml`, environment `pypi`.
 5. **verify**: PyPI must list the 27 files, with the build's SHA-256, and no other, and installing
    `openphysics` and `openphysics[cad]` from PyPI passes step 3 again on the same platforms.
+   A dry run does not reach this step. To check a published release again, run the workflow by hand with
+   `verify_run` set to the run ID of its Release run: only `verify` runs, on that run's files, and nothing is
+   built or uploaded. The run's artifact must still exist (GitHub keeps it 90 days by default).
 
 **Before the first release with the CAD worker**, the `openphysics-cad-worker` project does not exist on PyPI:
 its owner adds a pending publisher for it (owner `fieldalgo`, repository `openphysics`, workflow `release.yml`,

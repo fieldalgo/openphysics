@@ -167,6 +167,15 @@ def test_pypi_file_not_built_here_fails(tmp_path, monkeypatch):
         install.wait_for_pypi("0.1.0", sums(tmp_path / "SHA256SUMS"), 0)
 
 
+@pytest.mark.parametrize("version", ["", " "])
+def test_an_empty_version_is_refused(tmp_path, monkeypatch, capsys, version):
+    # an unset shell variable: PyPI answers an empty version with the newest release
+    monkeypatch.setattr(install, "wait_for_pypi", lambda *a: pytest.fail("asked PyPI"))
+    with pytest.raises(SystemExit):
+        install.main(["--from-pypi", version, "--sha256sums", str(tmp_path / "S"), "--report", str(tmp_path / "r.json")])
+    assert "got an empty one" in capsys.readouterr().err
+
+
 def test_missing_release_times_out(tmp_path, monkeypatch):
     fake_pypi(monkeypatch, {f: d for f, d in FILES.items() if not f.startswith("openphysics-")})
     with pytest.raises(SystemExit, match=r"PyPI does not list \['openphysics'\]"):
