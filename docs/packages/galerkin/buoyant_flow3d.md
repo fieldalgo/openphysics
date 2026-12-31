@@ -230,8 +230,8 @@ Refusals (`ValueError` unless stated), each naming the input:
 - fluid parts that share a vertex or an edge but no face (the message names the point); a net flux through an
   enclosed fluid part; a fluid tetrahedron with all four vertices on the fully prescribed velocity boundary (split it);
 - an `initial` that is not a result on the same mesh and fluid regions;
-- more unknowns than the solver's limit: 100,000 for `"direct"` (`MAX_DIRECT_UNKNOWNS`) and 1,000,000 for `"gmres"`
-  (`MAX_ITERATIVE_UNKNOWNS`);
+- more unknowns than the solver's limit: 68,981 for `"direct"` (`MAX_DIRECT_UNKNOWNS`) and 154,457 for `"gmres"`
+  (`MAX_ITERATIVE_UNKNOWNS`), set by G10;
 - "rounding refuses this solve": eps T0 / dT above 1e-3 (`RESOLUTION_LIMIT`) when the rounding warning would fire
   (see [Rounding](#rounding)).
 
@@ -388,8 +388,10 @@ The check costs iterations: these cases took 6 to 30 where they took 3 to 14.
   started from rest can converge to it above onset; the result is then warned ("at rest above onset:") and the
   message gives the kick recipe.
 - **Elements.** Taylor–Hood P2/P1 only; P1/P1 is not offered.
-- **Size.** The limits of 100,000 unknowns for `"direct"` and 1,000,000 for `"gmres"` are interim, to be set by the
-  measured size rows (G10, not run yet).
+- **Size.** The limits are the largest side-heated cubes at Ra 1e4 that G10 measured within 13 GiB and 60 minutes:
+  68,981 unknowns (n = 12) for `"direct"` and 154,457 (n = 16) for `"gmres"`. At n = 20 the `"gmres"` solve did not
+  converge (its linear solves reached the 1,000-iteration cap) after 113 minutes; the preconditioner's iterations
+  grow with n (see [Validation](#validation)), so meshes finer than n = 16 are not offered.
 - **Thermal layer.** The thermal-layer warning compares only the wall cells' thickness with L Ra^(-1/4). A mesh
   whose wall cells pass it can still give a wall heat several per cent off: the side-heated cube at Ra 1e5 was 3.0 %
   low at n = 8 and 2.4 % low with 8 cells across and 16 along the walls, both without the warning (G13, registered,
