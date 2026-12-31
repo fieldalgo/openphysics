@@ -1860,7 +1860,8 @@ try {
     await tab.waitForFunction(() => document.querySelectorAll('[data-cad-heat-result]').length >= 2, null, {timeout: 120000}).catch(() => {});
     const recompute = () => tab.evaluate(() => [...document.querySelectorAll('[data-cad-heat-result]')].map(a => {
       const b = [...a.querySelectorAll('button')].find(x => /Recompute saved inputs|저장 입력으로 재계산/.test(x.textContent));
-      return {study: a.dataset.study ?? null, disabled: b?.disabled ?? null, title: b?.title ?? ''};
+      return {study: a.dataset.study ?? null, disabled: b?.disabled ?? null, title: b?.title ?? '',
+        temperature: [...a.querySelectorAll('button')].some(x => /^(Show temperature field|온도장 보기|Show CAD|CAD 보기)$/.test(x.textContent))};
     }));
     result.recompute = await recompute();
     // a click on the study run's button changes nothing
@@ -1870,15 +1871,19 @@ try {
     result.unchanged = JSON.stringify(before) === JSON.stringify(await tab.evaluate(() => [...document.querySelectorAll('[data-cad-heat-result]')].map(a => a.innerText)));
     await tab.selectOption('#cad-language', 'ko'); await tab.waitForTimeout(1500);
     result.legends_ko = await legends();
+    result.recompute_ko = await recompute();
     await tab.screenshot({path: join(out, 'wr-wrap.png')});
     await tab.close();
     const steady = result.recompute.find(r => !r.study), study = result.recompute.find(r => r.study);
-    check('WR CAD wrap-up: a CAD card replaces the opening notice; electric and structural conditions named with their values; a study run is not recomputed as steady heat',
+    check('WR CAD wrap-up: a CAD card replaces the opening notice; electric and structural conditions named with their values; a study run is not recomputed as steady heat; only the run with a temperature field offers it, in English and Korean',
       /^Blank CAD sketch added to this project/.test(result.notice_en) && /^빈 CAD 스케치 모델을 프로젝트에 추가했습니다/.test(result.notice_ko)
       && opened && result.legends_en.includes('bc93 · potential · 0.1 V') && result.legends_en.includes('bc94 · potential · −0.1 V')
       && result.legends_en.includes('bc95 · fixed support') && result.legends_en.includes('bc96 · force · (1000, 0, −5) N')
       && result.legends_ko.includes('bc93 · 전위 · 0.1 V') && result.legends_ko.includes('bc95 · 고정 지지') && result.legends_ko.includes('bc96 · 힘 · (1000, 0, −5) N')
-      && steady?.disabled === false && study?.disabled === true && /Studies/.test(study?.title ?? '') && result.unchanged, result);
+      && steady?.disabled === false && study?.disabled === true && /Studies/.test(study?.title ?? '') && result.unchanged
+      // the steady run holds a temperature field and offers it; the electric run holds none, so it offers no such button
+      && steady?.temperature === true && study?.temperature === false
+      && result.recompute_ko?.find(r => !r.study)?.temperature === true && result.recompute_ko?.find(r => r.study)?.temperature === false, result);
   }
 
   // ---- WG: the results maps keep their WebGL contexts across renders ----

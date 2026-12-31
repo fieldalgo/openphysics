@@ -44,6 +44,19 @@ function runReads(d,run){
  * of an older version is read as the current version first (an upgrade adds nothing a run reads), so a
  * run saved before an upgrade compares as it was. The input is left unchanged.
  */
+/**
+ * Whether a run's record holds a temperature field, from its content alone (no list of kinds, so a later kind needs
+ * no edit here): its field or surface has the temperature, or, saved without its maps, its values give kelvin (a key
+ * ending in _k, as maximum_k). The run list offers "Show temperature field" only for such a run.
+ */
+export function holdsTemperature(r){
+ if(!isObject(r))return false;
+ if(isObject(r.field)&&'temperature_k' in r.field)return true;
+ if(isObject(r.surface)&&'temperature' in r.surface)return true;
+ if(r.maps==='kept')return false;
+ const kelvin=x=>Array.isArray(x)?x.some(kelvin):isObject(x)&&Object.entries(x).some(([k,v])=>/_k$/.test(k)||kelvin(v));
+ return kelvin(r.values);
+}
 export function cadRecordView(doc,study=null){
  let d;
  try{d=doc?.version<CAD_DOCUMENT_VERSION?readCadDocument(doc):structuredClone(doc);}catch{d=structuredClone(doc);}
