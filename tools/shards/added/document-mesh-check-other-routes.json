@@ -1,0 +1,8 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/simcase/test_mesh_fits_document3d_routes.py": 30.0,
+   "tests/simcase/test_physmat_reference_in_physics.py": 3.0
+  }
+ }
+}

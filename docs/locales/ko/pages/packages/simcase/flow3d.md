@@ -207,8 +207,7 @@ galerkin은 값이 둘인 점을 거부합니다. 뒤의 이름은 그 점에서
 나누고, 크기 한도를 검사하며, 결과는 `run`의 배열과 비트 단위로 같습니다(`tests/simcase/test_flow3d_exports.py`).
 `simcase.check_flow3d(doc, mesh)`는 풀기 직전까지 같은 일을 하고, 풀이 메시의 `tetrahedra`(나눈 뒤),
 `split_corner_tetrahedra`, `velocity_nodes`, `pressure_nodes`, `unknowns`를 돌려줍니다. 아무것도 풀지 않습니다. 둘 다 다른
-경로의 메시를 거부합니다. meshloom 경로에서는 다른 구성 요소의 메시도, `layers` 하나만 가진 구성 요소에서는 그
-층과 맞지 않는 메시도 거부합니다([견주는 것](thermal_steady3d.md#문서와-견주는-것)).
+경로의 메시를 거부하고, 구성 요소와 다른 물체의 메시도 거부합니다([견주는 것](thermal_steady3d.md#문서와-견주는-것)).
 
 Studio의 3D 보기는 두 종류를 이 두 함수로, 분할 뒤 사면체 10,000개까지, 풀이의 메모리와 시간 추정과 함께 실행합니다.
 더 큰 문서는 여기서 Python이나 명령줄로 풉니다([Studio: 정상 유동](studio_3d.md#정상-유동스토크스와-나비에스토크스)).

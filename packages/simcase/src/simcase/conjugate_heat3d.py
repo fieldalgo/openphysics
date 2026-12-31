@@ -88,8 +88,16 @@ def _boundary_faces(doc, mesh, built, boundary):
         return thermal3d_natural.selection_faces(doc, mesh, built, boundary)
     tag, z0, z1 = found
     faces = np.asarray(mesh.tagged_faces.get(tag, np.zeros((0, 3))), dtype=int).reshape(-1, 3)
-    z = np.asarray(mesh.nodes, dtype=float)[faces, 2].mean(axis=1)
-    return faces[(z > z0) & (z < z1)]
+    z = np.asarray(mesh.nodes, dtype=float)[faces, 2]
+    low, high, slack = z.min(axis=1), z.max(axis=1), t3.MESH_FIT * float(np.ptp(mesh.nodes, axis=0).max())
+    for level in (z0, z1):                                       # a mesh made elsewhere may have none between touching layers
+        across = int(((low < level - slack) & (high > level + slack)).sum())
+        if across:
+            where = f"geometry.components.{doc.component.name}"
+            _refuse(f"{where}: {boundary!r} is the side of one layer, and {across} faces of the mesh cross that layer's end at z = {level:.9g} m. "
+                    "Solve on the mesh build_thermal3d_mesh makes for this document, or on one with nodes at that height.", where)
+    middle = z.mean(axis=1)
+    return faces[(middle > z0) & (middle < z1)]
 
 
 def _names(p):

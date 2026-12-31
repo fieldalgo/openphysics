@@ -836,9 +836,8 @@ def solve_flow3d(doc, mesh, verbose=True):
     """Solve a ``flow.stokes3d`` or ``flow.navier_stokes3d`` document on an existing mesh: ``build_thermal3d_mesh``'s
     result for the document (the route the kind meshes on), or its ``mesh3d_from_arrays`` read-back. The boundary
     names are tagged, the corner tetrahedra split and the size bound checked as ``run`` does; the result is
-    ``simcase.run``'s, bit for bit, with no mesh time. A mesh of another route is refused, on the meshloom routes
-    one of another component too, and on the extrude route one that does not fit the component's layers
-    (``thermal3d._accept``)."""
+    ``simcase.run``'s, bit for bit, with no mesh time. A mesh of another route, and
+    one of another body than the component's, is refused (``thermal3d._accept``)."""
     document, mesh, route, built = _accepted(doc, mesh, "solve_flow3d")
     document.diagnostics.extend(t3.mesh_diagnostics(document, mesh, route, built))
     return _finish(document, mesh, route, built, None, verbose)

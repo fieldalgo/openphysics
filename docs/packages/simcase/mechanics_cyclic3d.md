@@ -197,6 +197,7 @@ sector and
   the static `displacement` (nodes, 3).
 
 `build_cyclic_sector(document)` gives the mesh, and `solve_cyclic_modes3d(document, mesh)` solves on it with the same bits as `run`.
+A mesh of another sector is refused ([what is compared](thermal_steady3d.md#what-is-compared-with-the-document)).
 
 ## Static loads
 

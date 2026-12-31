@@ -69,9 +69,8 @@ via.z0 is inside".
 
 `simcase.build_thermal3d_mesh(document)`는 이 종류가 푸는 메시를 만듭니다. `simcase.solve_thermoelastic3d(doc, mesh)`는
 그 메시나 그 메시의 [`mesh3d_from_arrays`](thermal_steady3d.md#이미-있는-메시에서) 읽기 결과에서 풀고, `simcase.run`과
-비트까지 같은 결과를 메시 시간 없이 돌려줍니다. 다른 경로의 메시는 이름을 들어 거절합니다. meshloom 경로에서는
-다른 구성 요소의 메시도, extrude 경로에서는 구성 요소의 층과 맞지 않는 메시도
-거절합니다([견주는 것](thermal_steady3d.md#문서와-견주는-것)).
+비트까지 같은 결과를 메시 시간 없이 돌려줍니다. 다른 경로의 메시는 이름을 들어 거절하고,
+구성 요소와 다른 물체의 메시도 거절합니다([견주는 것](thermal_steady3d.md#문서와-견주는-것)).
 
 ## 키
 

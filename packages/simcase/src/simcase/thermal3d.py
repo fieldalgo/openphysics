@@ -1040,8 +1040,7 @@ def solve_thermal3d(doc, mesh, verbose=True):
     """Solve a ``thermal.steady3d`` document on an existing mesh: ``build_thermal3d_mesh``'s result
     for the document (a ``Mesh3DResult``, or the ``galerkin.Mesh3D`` of the ``meshine.extrude``
     route), or that mesh read back by ``mesh3d_from_arrays``. The result is ``simcase.run``'s,
-    bit for bit, with no mesh time. A mesh of the other route is refused, on the meshloom routes one of another
-    component too, and on the ``meshine.extrude`` route one that does not fit the component's layers
+    bit for bit, with no mesh time. A mesh of the other route, and one of another body than the component's, is refused
     (``_accept``)."""
     doc.validate()
     if doc.sole_physics()[1].get("type") != PHYSICS:
@@ -1065,7 +1064,7 @@ def _layer_slabs(doc):
     component on the ``meshine.extrude`` route and the slabs each cell of its layers fills (``background`` where the
     background fills height; a void layer fills none). Touching layers of one cell are one slab: nothing in the
     body lies between them, so a mesh needs no level there. (A kind that reads the heights of one such layer, as
-    ``thermal.conjugate3d`` does for a boundary named by a layer's side, needs that level; it is not compared.)
+    ``thermal.conjugate3d`` does for a boundary named by a layer's side, needs that level, and refuses a mesh without it.)
     The background is a cell of its own, also where it has the material of the layer beside it. None for layers
     with a footprint, which this route does not mesh."""
     from .geometry_document import layer_stack
@@ -1188,8 +1187,9 @@ def _accept(doc, mesh, builder="build_thermal3d_mesh"):
     named in the refusals. On the ``meshine.extrude`` route the mesh is also compared with the component's
     layers (``_fit_layers``): its box, its region names, and the height and volume of each region. That is not
     a test that the mesh is the document's own: a mesh of the same box and slabs is taken whatever its element
-    size, as a hand-made one is. On the meshloom routes (general curved shapes among them) the route and the
-    component's name are compared, on the builder route the route alone."""
+    size, as a hand-made one is. On the other routes ``mesh_fit3d`` compares the body: on the meshloom routes
+    (general curved shapes among them) the exact geometry the mesh was made from, on the builder route the box,
+    the regions and the nodes of the curved faces."""
     from galerkin.mesh3d import Mesh3D
     from . import geometry_builders3d as builders
     from .geometry_engine3d import Mesh3DResult
@@ -1213,6 +1213,13 @@ def _accept(doc, mesh, builder="build_thermal3d_mesh"):
                 f"({builder}), not on a meshine.extrude mesh or another route's", where)
     if mesh.complex is not None and mesh.complex.component != comp.name:
         _refuse(f"{where}: the mesh is of component {mesh.complex.component}", where)
+    from . import mesh_fit3d
+    instead = f"Solve on the mesh {builder} makes for this document, or on one of the same body with another element size"
+    if curved:
+        mesh_fit3d.builder(comp, mesh, where, instead)
+    else:
+        from .geometry_engine3d import _evaluate
+        mesh_fit3d.body(_evaluate(comp, through_meshloom=False), mesh.complex, where, instead)
     return mesh.mesh, route, mesh
 
 
