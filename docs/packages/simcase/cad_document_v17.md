@@ -112,7 +112,8 @@ space the equal ones span.
 frequencies are finite, positive and in rising order; the effective masses along each axis sum to at most `mass_kg`
 within 10⁻⁹ of it. A record that fails one is refused with `CAD_STRUCTURE`, `reason` `modes`.
 
-**Summary (version 12 section 8).** `mode_1_hz` to `mode_<count>_hz`, then `mass_kg`. A sweep's table and chart
+**Summary (version 12 section 8).** `mode_1_hz` to `mode_<count>_hz`, then `mass_kg`; before them
+`element_order`, where the study writes it (version 16 section 15.5), as for a structural study. A sweep's table and chart
 therefore follow each frequency by its place in the list. Two modes that cross exchange places, and the page says so.
 
 ## 5. Refusals of the engine
