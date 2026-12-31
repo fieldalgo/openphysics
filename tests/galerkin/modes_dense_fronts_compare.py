@@ -82,6 +82,7 @@ def _solve(part, out):
     import warnings
     from galerkin.structural_modes3d import solve_structural_modes_3d
     mesh, prescribed = _mesh(part)
+    seen = _watch()
     gc.collect()
     held = [int(line.split()[1]) // 1024 for line in open("/proc/self/status") if line.startswith("VmRSS:")][0]
     row = dict(part=part, unknowns=3 * len(mesh.nodes) - len(prescribed), held_mb=held)
@@ -96,7 +97,7 @@ def _solve(part, out):
             solution = None
     row.update(solve_s=time.perf_counter() - start,
                peak_mb=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024,
-               warnings=sorted({f"{type(w.message).__name__}: {w.message}" for w in said}))
+               warnings=sorted({f"{type(w.message).__name__}: {w.message}" for w in said}), factors=seen)
     if solution is not None:
         row.update(frequency=[float(f) for f in solution.frequency],
                    relative_residual=[float(r) for r in solution.relative_residual],
@@ -105,8 +106,50 @@ def _solve(part, out):
     out.with_suffix(".json").write_text(json.dumps(row))
 
 
+def _watch():
+    """What the solve's factors did (diagnostics, not a criterion): each dense-front L D L^T count with its 2 x 2 pivots,
+    smallest pivot ratio and check solve's backward error, or its refusal; each count SuperLU made (a fallback where the
+    tree has dense-front counts); each Cholesky factor of K by dense fronts, or its refusal. Empty on a tree without them."""
+    seen = []
+    try:
+        from galerkin.core import cholesky
+        from galerkin import _structural_eigen
+    except ImportError:
+        return seen
+    if hasattr(cholesky, "IndefiniteFactor"):
+        real_init = cholesky.IndefiniteFactor.__init__
+
+        def init(self, matrix, *, fronts):
+            try:
+                real_init(self, matrix, fronts=fronts)
+            except cholesky.NotPositive as exc:
+                seen.append(dict(kind="ldlt", refused=str(exc)))
+                raise
+            seen.append(dict(kind="ldlt", pairs=self.pairs, smallest=self.smallest, backward=self.backward))
+        cholesky.IndefiniteFactor.__init__ = init
+    real_count = _structural_eigen.negative_eigenvalues
+
+    def count(*args, **options):
+        seen.append(dict(kind="superlu_count"))
+        return real_count(*args, **options)
+    _structural_eigen.negative_eigenvalues = count
+    real_factor = cholesky.Fronts.factor
+
+    def factor(self, matrix):
+        try:
+            out = real_factor(self, matrix)
+        except cholesky.NotPositive as exc:
+            seen.append(dict(kind="cholesky", refused=str(exc)))
+            raise
+        seen.append(dict(kind="cholesky"))
+        return out
+    cholesky.Fronts.factor = factor
+    return seen
+
+
 def _key(part):
-    return part.replace("/", "_").replace(":", "_").replace(",", "_")
+    """A file name of its own for each PART: no dot, so that ``with_suffix`` cuts nothing of it."""
+    return part.replace("/", "_").replace(":", "_").replace(",", "_").replace(".", "p")
 
 
 def run(args):
@@ -191,6 +234,15 @@ def compare(args):
                          time_share=new["solve_s"] / old["solve_s"], time_ok=new["solve_s"] <= old["solve_s"])
         entry.update(old_s=old["solve_s"], new_s=new["solve_s"], old_above_mb=old["peak_mb"] - old["held_mb"],
                      new_above_mb=new["peak_mb"] - new["held_mb"])
+        factors = new.get("factors", [])
+        counts = [f for f in factors if f["kind"] == "ldlt" and "refused" not in f]
+        entry.update(new_factors=dict(
+            cholesky=sum(f["kind"] == "cholesky" and "refused" not in f for f in factors),
+            cholesky_refused=sum(f["kind"] == "cholesky" and "refused" in f for f in factors),
+            ldlt=len(counts), ldlt_refused=sum(f["kind"] == "ldlt" and "refused" in f for f in factors),
+            superlu_counts=sum(f["kind"] == "superlu_count" for f in factors),
+            pairs=sum(f["pairs"] for f in counts), smallest=min((f["smallest"] for f in counts), default=None),
+            backward=max((f["backward"] for f in counts), default=None)))
         report.append(entry)
     print(json.dumps(report, indent=1))
 
