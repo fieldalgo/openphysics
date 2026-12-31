@@ -52,6 +52,11 @@ __all__ = ["IdealGas", "AIR", "SupersonicInflow", "SupersonicOutflow", "Subsonic
            "Periodic", "CompressibleFlow2DResult", "CompressibleFlowPositivityError", "solve_compressible_flow_2d"]
 
 _PRESSURE_RATIO = 1.5            # carbuncle sensor
+#: the front-stagnation record: cells next to a front wall slower than this count as the stagnation region
+_STAGNATION_MACH = 0.3
+#: a SupersonicInflow edge is disturbed at the end when the pressure next to it differs from the prescribed one by
+#: more than this ratio (either way: a shock or an expansion has reached the side)
+_DISTURBED_RATIO = 1.2
 _VENKATAKRISHNAN_K = 5.0
 _CONDITION = 1e12
 _PERIODIC_MATCH = 1e-9
@@ -59,7 +64,8 @@ _LOW_MACH = 0.2       # below this Mach number HLLC without a low-Mach correctio
 _AT_REST = 1e-8       # a cell below this Mach number counts as gas at rest (no low-Mach warning)
 #: test hooks (each injection a registered check must catch); never set outside tests
 INJECT = {"axis_source_sign": 1.0, "axis_face_at_vertex": False, "axis_planar_volume": False,
-          "axis_without_two_pi": False}
+          "axis_without_two_pi": False, "no_front_stagnation": False,
+          "no_disturbed_inflow": False}
 _MISUSE_COUNTS = ("extrapolated_inflow_edge_stages", "clipped_inflow_edge_stages",
                   "ignored_outflow_pressure_edge_stages", "outflow_backflow_edge_stages", "shocked_inflow_edge_stages")
 _ENTERING = 1e-3       # inward velocity, over the sound speed, that counts as gas entering an extrapolation
@@ -408,6 +414,7 @@ def _positivity_error(time, step, stage, centroid, quantity, cause=""):
         f"{quantity} <= 0 in the cell at ({centroid[0]:.6g}, {centroid[1]:.6g}) m after stage {stage} of step "
         f"{step} (t = {time:.6g} s); the solve stops instead of clipping. {advice}")
     error.time, error.step, error.stage, error.centroid, error.quantity = time, step, stage, centroid, quantity
+    error.cause = cause
     return error
 
 
@@ -430,7 +437,14 @@ class CompressibleFlow2DResult(ResultSurface):
     SupersonicInflow edge-stages whose prescribed state enters at a normal Mach number >= 1 while the reconstructed
     state inside does not (a shock reached the inflow; 0 in a correct use), and shocked_inflow_edges_at_end_by_tag:
     {tag: (edges failing that test in the final state, from the cell next to each edge; edges the prescribed state
-    enters supersonically)}; misuse_edge_stages_by_tag: the same five
+    enters supersonically)}; front_stagnation_by_tag: {SlipWall tag: (the largest total pressure of the cells next to
+    its front edges that move below Mach 0.3, over the bound, those cells, the stand-off in m or None)}, where a front
+    edge's outward normal has a positive component along an inflow's direction and the bound is the smallest inflow
+    total pressure times the normal-shock total-pressure ratio at the largest Mach number at the end (an inviscid
+    stagnant gas fed through the shock cannot sit below it); disturbed_inflow_by_tag: {SupersonicInflow tag:
+    (disturbed edges at the end, edges, the midpoint of the most upstream disturbed edge or None, the largest
+    pressure ratio)}, an edge being disturbed when the cell next to it has a pressure differing from the prescribed one
+    by a ratio above 1.2 (a shock or an expansion reached it); misuse_edge_stages_by_tag: the same five
     counts per boundary tag, {count name: {tag: edge-stages}} (tags with none left out; the totals are the fields above);
     misuse_edge_stages_by_tag_at_times: the same, cumulative from the start, at each instant of ``time``;
     misuse_last_time_by_tag: {count name: {tag: t}}, the end time (s) of the last step in which each count grew there;
@@ -482,6 +496,8 @@ class CompressibleFlow2DResult(ResultSurface):
     misuse_last_time_by_tag: Mapping = None
     shocked_inflow_edge_stages: int = 0
     shocked_inflow_edges_at_end_by_tag: Mapping = None
+    front_stagnation_by_tag: Mapping = None
+    disturbed_inflow_by_tag: Mapping = None
 
     coordinate_system = "cartesian"
     BASIS = "planar"
@@ -536,6 +552,8 @@ class CompressibleFlowAxisymmetricResult(ResultSurface):
     misuse_last_time_by_tag: Mapping = None
     shocked_inflow_edge_stages: int = 0
     shocked_inflow_edges_at_end_by_tag: Mapping = None
+    front_stagnation_by_tag: Mapping = None
+    disturbed_inflow_by_tag: Mapping = None
 
     coordinate_system = "axisymmetric"
     BASIS = "axisymmetric"
@@ -1019,6 +1037,72 @@ def _shocked_inflow(inside, normals, cond, g):
     rho, u, v, p = inside.T
     inward = -(u * normals[:, 0] + v * normals[:, 1]) / np.sqrt(g * p / rho)
     return (given >= 1.0) & (inward < 1.0)
+
+
+def _normal_shock_total_ratio(m, g):
+    """The total-pressure ratio across a normal shock at upstream Mach number m (1 at m <= 1)."""
+    if m <= 1.0:
+        return 1.0
+    a = ((g + 1.0) * m * m / ((g - 1.0) * m * m + 2.0)) ** (g / (g - 1.0))
+    return a * ((g + 1.0) / (2.0 * g * m * m - (g - 1.0))) ** (1.0 / (g - 1.0))
+
+
+def _front_stagnation(geo, final, groups, g):
+    """``front_stagnation_by_tag`` of the final primitive state (T, 4) (see the result's fields)."""
+    rho, u, v, p = final.T
+    mach = np.sqrt((u * u + v * v) * rho / (g * p))
+    refs = []                                                   # (direction, total pressure) of each inflow
+    for _idx, cond, _tag in groups:
+        if isinstance(cond, SupersonicInflow):
+            vel = np.asarray(cond.prescribed_velocity, dtype=float)
+            speed = float(np.hypot(*vel))
+            if speed > 0:
+                m2 = speed * speed * cond.mass_density / (g * cond.pressure)
+                refs.append((vel / speed, cond.pressure * (1.0 + 0.5 * (g - 1.0) * m2) ** (g / (g - 1.0))))
+        elif isinstance(cond, SubsonicInflow):
+            refs.append((np.asarray(cond.flow_direction, dtype=float), cond.total_pressure))
+    if not refs:
+        return {}
+    bound = min(q for _d, q in refs) * _normal_shock_total_ratio(float(mach.max()), g)
+    total = p * (1.0 + 0.5 * (g - 1.0) * mach * mach) ** (g / (g - 1.0))
+    out = {}
+    for idx, cond, tag in groups:
+        if not isinstance(cond, SlipWall):
+            continue
+        n = geo.b_n[idx]
+        facing = np.stack([n @ d for d, _q in refs])            # (inflows, edges)
+        front = np.any(facing > 0.0, axis=0)
+        cells = np.unique(geo.b_cell[idx][front])
+        cells = cells[mach[cells] < _STAGNATION_MACH]
+        if not len(cells):
+            continue
+        d = refs[int(np.argmax(facing[:, front].sum(axis=1)))][0]   # the inflow these edges face most
+        lateral = np.array([-d[1], d[0]])
+        x = geo.centroid
+        s, lat = x @ d, x @ lateral
+        lo, hi = lat[cells].min(), lat[cells].max()
+        fast = (mach >= 1.0) & (lat >= lo) & (lat <= hi) & (s < s[cells].min())
+        standoff = float(s[cells].min() - s[fast].max()) if fast.any() else None
+        out[tag] = (float(total[cells].max() / bound), tuple(int(c) for c in cells), standoff)
+    return out
+
+
+def _disturbed_inflow(geo, final, groups):
+    """``disturbed_inflow_by_tag`` of the final primitive state (T, 4) (see the result's fields)."""
+    out = {}
+    for idx, cond, tag in groups:
+        if not isinstance(cond, SupersonicInflow):
+            continue
+        p = final[geo.b_cell[idx], 3]
+        ratio = np.maximum(p, cond.pressure) / np.minimum(p, cond.pressure)
+        hit = ratio > _DISTURBED_RATIO
+        first = None
+        if hit.any():
+            vel = np.asarray(cond.prescribed_velocity, dtype=float)
+            mid = geo.b_mid[idx][hit]
+            first = tuple(float(c) for c in mid[int(np.argmin(mid @ vel))])
+        out[tag] = (int(hit.sum()), len(idx), first, float(ratio.max()))
+    return out
 
 
 def _no_slip_ghost(rho, u, v, p, wall_velocity):
@@ -1592,6 +1676,12 @@ def solve_compressible_flow_2d(mesh, *, gas=None, initial_mass_density, initial_
                             f"{int(np.sum(inward < 1.0))} of its {len(idx)} edges (a shock or a back pressure has "
                             "reached the inlet), so the state it fixes no longer fits the flow: use SubsonicInflow "
                             "there, a lower back pressure or a longer domain.")
+        entered = {tag: n for tag, n in boundary.outflow_backflow_by_tag.items() if n}
+        if entered:
+            return ("Gas had entered through the SubsonicOutflow " + ", ".join(f"{tag!r} ({n:,} edge-stages)" for tag, n
+                    in entered.items()) + " before the stop; an outflow fixes its pressure alone, so move that boundary "
+                    "further downstream (a straight pipe after the exit) or give it a pressure at which the gas leaves "
+                    "everywhere.")
         return ""
     def vacuum(error, stage, at_step):
         centroid = tuple(geo.centroid[error.cell])
@@ -1750,6 +1840,10 @@ def solve_compressible_flow_2d(mesh, *, gas=None, initial_mass_density, initial_
                   outflow_backflow_edge_stages=boundary.outflow_backflow,
                   shocked_inflow_edge_stages=boundary.shocked_inflow,
                   shocked_inflow_edges_at_end_by_tag=MappingProxyType(dict(sorted(shocked_at_end.items()))),
+                  front_stagnation_by_tag=MappingProxyType(
+                      {} if INJECT["no_front_stagnation"] else _front_stagnation(geo, final, boundary.groups, g)),
+                  disturbed_inflow_by_tag=MappingProxyType(
+                      {} if INJECT["no_disturbed_inflow"] else _disturbed_inflow(geo, final, boundary.groups)),
                   misuse_edge_stages_by_tag=_frozen_counts(boundary.by_tag),
                   misuse_edge_stages_by_tag_at_times=tuple(counts_at),
                   misuse_last_time_by_tag=_frozen_counts(last_growth),
