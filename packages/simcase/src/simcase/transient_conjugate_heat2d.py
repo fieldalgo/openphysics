@@ -523,6 +523,20 @@ class TransientConjugateRunResult:
             out.append((scale, abs(float(h.heat_storage_rate_per_depth[j])) <= SETTLED_SHARE * scale))
         return out
 
+    def unsettled_end(self, flows):
+        """``(tag, time, storage share)`` when fluid enters through a prescribed temperature and the step that ends at
+        the last output has not settled (``step_scales``), so that no output after the run settles was judged against
+        its own step; else None. ``tag`` is the first such inlet."""
+        scale, settled = self.step_scales()[-1]
+        k = len(self.time) - 1
+        floor = _Instant(self, k, scale).floor(flows)
+        inlets = [t for t in self.prepared.heat_kwargs["prescribed_temperature"]
+                  if t in flows and flows[t]["flow"] < -floor]
+        if settled or not inlets:
+            return None
+        j = int(np.flatnonzero(self.interval_of_steps() == k - 1)[-1])
+        return inlets[0], float(self.time[k]), abs(float(self.heat.heat_storage_rate_per_depth[j])) / scale
+
     def inlet_findings(self) -> dict:
         """The steady kind's inlet rules at every output time after the first, against the run's one scale and, where
         the step that ends at an output has settled, against that step's own scale (``step_scales``): a start away
@@ -743,6 +757,16 @@ class TransientConjugateRunResult:
                 f"the initial temperature differs from a prescribed temperature at the first study time by up to "
                 f"{jump:.6g} K: the prescribed value holds from the start and the free nodes keep the initial field, so "
                 "the first steps carry the run's largest error (the adaptive steps start small to follow it)"))
+        unsettled = self.unsettled_end(flows)
+        if unsettled is not None:
+            tag, t, share = unsettled
+            self.doc.diagnostics.append(Diagnostic(
+                "I-INLET-UNSETTLED", f"{path}.prescribed_temperature.{tag}",
+                f"the step that ends at the last output time ({t:.6g} s) is still {100 * share:.2g} % storage (above "
+                f"{100 * SETTLED_SHARE:g} %): outputs before the run settles do not judge the inlet's conduction and "
+                "temperature against their own step, only against the run's largest heat rate, which the heating or "
+                "cooling from the initial temperature can fill, so an inlet that is off may be silent here. Run to a "
+                "later end time, where the run has settled, to judge the inlet"))
 
     def _shown_balance(self) -> str:
         b = self.energy_balance()
