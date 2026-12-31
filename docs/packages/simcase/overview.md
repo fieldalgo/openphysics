@@ -795,7 +795,9 @@ arrays and names of the VTU export. A transient result holds every stored time (
 seconds), a waveguide mode result every study point (the `.pvd` timestep of `export_sweep`: the
 vacuum wavelength in metres, or the point index), and every other result one step at time 0.
 `simcase.export.export_cad_xdmf(record, "out/run.xdmf")` does the same for a Studio CAD run record,
-with every saved time of a transient record. The data are inline XML (meshio's time-series writer;
+with every saved time of a transient record. A natural-frequency record (`cad-modes-v1`) is one step with every mode as a
+point vector `mode_<n>` (dimensionless, scaled to 1) and the frequencies as `frequency_hz` beside `units` and
+`conventions`; its VTU (`export_cad_record`) holds the same. The data are inline XML (meshio's time-series writer;
 float64 with 17 significant digits, so exact), so the file is self-contained and needs no h5py and
 no HDF5 file; large meshes give large text files. The `units` and `conventions` are two
 `Information` elements of the `Domain`, which `simcase.export.read_field_data` reads as it reads
