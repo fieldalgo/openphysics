@@ -13,7 +13,7 @@ use std::collections::{HashMap, HashSet};
 #[path = "assembly_constraints.rs"]
 pub mod constraints;
 
-pub const VERSION: u64 = 16;
+pub const VERSION: u64 = 17;
 const MAX_SAFE: u64 = (1 << 53) - 1;
 
 #[derive(Clone, Debug)]
@@ -1122,6 +1122,7 @@ fn op_keys(op: &str, grammar: u64) -> Option<&'static [&'static str]> {
         ("defeature", 16) => &["op", "id", "body"],
         ("enclosure", 16) => &["op", "id", "body", "shape", "around", "margin"],
         ("cavity", 16) => &["op", "id", "body", "from"],
+        (_, 17) => return op_keys(op, 16),
         (_, 16) => return op_keys(op, 15),
         (_, 15) => return op_keys(op, 14),
         (_, 14) => return op_keys(op, 13),
@@ -2203,6 +2204,14 @@ fn upgrade_v14(doc: &Value) -> Value {
 fn upgrade_v15(doc: &Value) -> Value {
     let mut out = doc.clone();
     out["version"] = json!(16);
+    out
+}
+
+/// Version 16 to version 17 (version 17 section 1): `version` becomes 17; a part document or an
+/// assembly keeps its kind. Nothing else changes.
+fn upgrade_v16(doc: &Value) -> Value {
+    let mut out = doc.clone();
+    out["version"] = json!(17);
     out
 }
 /// Version 7 to version 8 (version 8 section 9): `version` becomes 8. Nothing else changes.
@@ -4848,54 +4857,58 @@ fn upgrade_value(raw: &[u8]) -> Result<Value> {
                 ),
             ));
         }
-        Some(1..=3) => upgrade_v15(&upgrade_v14(&upgrade_v13(&upgrade_v12(&upgrade_v11(&upgrade_v10(&upgrade_v9(&upgrade_v8(&upgrade_v7(&upgrade_v6(&upgrade_v5(&upgrade_v4(&upgrade_legacy(&value)?)))))))))))),
+        Some(1..=3) => upgrade_v16(&upgrade_v15(&upgrade_v14(&upgrade_v13(&upgrade_v12(&upgrade_v11(&upgrade_v10(&upgrade_v9(&upgrade_v8(&upgrade_v7(&upgrade_v6(&upgrade_v5(&upgrade_v4(&upgrade_legacy(&value)?))))))))))))),
         Some(4) => {
             validate(&value, 4)?;
-            upgrade_v15(&upgrade_v14(&upgrade_v13(&upgrade_v12(&upgrade_v11(&upgrade_v10(&upgrade_v9(&upgrade_v8(&upgrade_v7(&upgrade_v6(&upgrade_v5(&upgrade_v4(&value))))))))))))
+            upgrade_v16(&upgrade_v15(&upgrade_v14(&upgrade_v13(&upgrade_v12(&upgrade_v11(&upgrade_v10(&upgrade_v9(&upgrade_v8(&upgrade_v7(&upgrade_v6(&upgrade_v5(&upgrade_v4(&value)))))))))))))
         }
         Some(5) => {
             validate(&value, 5)?;
-            upgrade_v15(&upgrade_v14(&upgrade_v13(&upgrade_v12(&upgrade_v11(&upgrade_v10(&upgrade_v9(&upgrade_v8(&upgrade_v7(&upgrade_v6(&upgrade_v5(&value)))))))))))
+            upgrade_v16(&upgrade_v15(&upgrade_v14(&upgrade_v13(&upgrade_v12(&upgrade_v11(&upgrade_v10(&upgrade_v9(&upgrade_v8(&upgrade_v7(&upgrade_v6(&upgrade_v5(&value))))))))))))
         }
         Some(6) => {
             validate(&value, 6)?;
-            upgrade_v15(&upgrade_v14(&upgrade_v13(&upgrade_v12(&upgrade_v11(&upgrade_v10(&upgrade_v9(&upgrade_v8(&upgrade_v7(&upgrade_v6(&value))))))))))
+            upgrade_v16(&upgrade_v15(&upgrade_v14(&upgrade_v13(&upgrade_v12(&upgrade_v11(&upgrade_v10(&upgrade_v9(&upgrade_v8(&upgrade_v7(&upgrade_v6(&value)))))))))))
         }
         Some(7) => {
             validate(&value, 7)?;
-            upgrade_v15(&upgrade_v14(&upgrade_v13(&upgrade_v12(&upgrade_v11(&upgrade_v10(&upgrade_v9(&upgrade_v8(&upgrade_v7(&value)))))))))
+            upgrade_v16(&upgrade_v15(&upgrade_v14(&upgrade_v13(&upgrade_v12(&upgrade_v11(&upgrade_v10(&upgrade_v9(&upgrade_v8(&upgrade_v7(&value))))))))))
         }
         Some(8) => {
             validate(&value, 8)?;
-            upgrade_v15(&upgrade_v14(&upgrade_v13(&upgrade_v12(&upgrade_v11(&upgrade_v10(&upgrade_v9(&upgrade_v8(&value))))))))
+            upgrade_v16(&upgrade_v15(&upgrade_v14(&upgrade_v13(&upgrade_v12(&upgrade_v11(&upgrade_v10(&upgrade_v9(&upgrade_v8(&value)))))))))
         }
         Some(9) => {
             validate(&value, 9)?;
-            upgrade_v15(&upgrade_v14(&upgrade_v13(&upgrade_v12(&upgrade_v11(&upgrade_v10(&upgrade_v9(&value)))))))
+            upgrade_v16(&upgrade_v15(&upgrade_v14(&upgrade_v13(&upgrade_v12(&upgrade_v11(&upgrade_v10(&upgrade_v9(&value))))))))
         }
         Some(10) => {
             validate(&value, 10)?;
-            upgrade_v15(&upgrade_v14(&upgrade_v13(&upgrade_v12(&upgrade_v11(&upgrade_v10(&value))))))
+            upgrade_v16(&upgrade_v15(&upgrade_v14(&upgrade_v13(&upgrade_v12(&upgrade_v11(&upgrade_v10(&value)))))))
         }
         Some(11) => {
             validate(&value, 11)?;
-            upgrade_v15(&upgrade_v14(&upgrade_v13(&upgrade_v12(&upgrade_v11(&value)))))
+            upgrade_v16(&upgrade_v15(&upgrade_v14(&upgrade_v13(&upgrade_v12(&upgrade_v11(&value))))))
         }
         Some(12) => {
             validate(&value, 12)?;
-            upgrade_v15(&upgrade_v14(&upgrade_v13(&upgrade_v12(&value))))
+            upgrade_v16(&upgrade_v15(&upgrade_v14(&upgrade_v13(&upgrade_v12(&value)))))
         }
         Some(13) => {
             validate(&value, 13)?;
-            upgrade_v15(&upgrade_v14(&upgrade_v13(&value)))
+            upgrade_v16(&upgrade_v15(&upgrade_v14(&upgrade_v13(&value))))
         }
         Some(14) => {
             validate(&value, 14)?;
-            upgrade_v15(&upgrade_v14(&value))
+            upgrade_v16(&upgrade_v15(&upgrade_v14(&value)))
         }
         Some(15) => {
             validate(&value, 15)?;
-            upgrade_v15(&value)
+            upgrade_v16(&upgrade_v15(&value))
+        }
+        Some(16) => {
+            validate(&value, 16)?;
+            upgrade_v16(&value)
         }
         Some(VERSION) => value,
         _ => {
