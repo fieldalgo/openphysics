@@ -632,8 +632,9 @@ def _outward(q, faces):
     return sign[:, None] * cross / np.linalg.norm(cross, axis=1)[:, None]
 
 
-def _open_kinetic_flux(q, u, rho, faces):
-    """int 1/2 rho |u|^2 u.n over P2 faces (F, 6), n outward, by the degree-6 face rule."""
+def _open_kinetic_flux(q, u, rho, faces, w=None):
+    """int 1/2 rho |u|^2 (u - w).n over P2 faces (F, 6), n outward, by the degree-6 face rule; w the mesh velocity
+    at the P2 nodes (zero where None): the kinetic energy the flow carries out through a face of the moving mesh."""
     if not len(faces):
         return 0.0
     nodes = np.asarray(q.linear_mesh.nodes)
@@ -641,7 +642,8 @@ def _open_kinetic_flux(q, u, rho, faces):
     area2 = np.linalg.norm(np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0]), axis=1)
     values = _common.tri6_basis(_common.FACE_POINTS)
     vel = np.einsum("qn,fnd->fqd", values, u.reshape(-1, 3)[faces])
-    un = np.einsum("fqd,fd->fq", vel, _outward(q, faces))
+    rel = vel if w is None else vel - np.einsum("qn,fnd->fqd", values, w.reshape(-1, 3)[faces])
+    un = np.einsum("fqd,fd->fq", rel, _outward(q, faces))
     w = area2[:, None] * _common.FACE_WEIGHTS[None, :]
     return float(np.sum(w * 0.5 * rho * np.einsum("fqd,fqd->fq", vel, vel) * un))
 
@@ -662,14 +664,16 @@ class TransientFsi3DResult(ResultSurface):
     (relative interface changes) and coupling_restarts per step; start_iterations: those of the consistent start (0
     without). Energies and powers at every instant (zero at time[0] except the energies): solid_kinetic_energy,
     solid_strain_energy, fluid_kinetic_energy (J); viscous_dissipation (W, int 2 mu eps:eps); outflow_kinetic_flux
-    (W, int 1/2 rho |u|^2 u.n over the fluid faces without a prescribed velocity); interface_power_solid (W, the
+    (W, int 1/2 rho |u|^2 (u - w).n over the fluid faces without a prescribed velocity, w the mesh velocity);
+    inflow_kinetic_flux (W, the same over the faces with a prescribed velocity but the interface: negative where the
+    flow enters); interface_power_solid (W, the
     interface force times the solid velocity) and interface_power_fluid (W, the same force times the fluid's mesh
     velocity there). smallest_volume_ratio: the smallest moved fluid tetrahedron over its reference volume.
     interface_work_mismatch: the largest |int_0^t (P_s - P_f) dt| over the run relative to the larger of int |P_s| dt
     and int |P_f| dt (the rule of the 2D document kind's W-FSI-INTERFACE-POWER; recorded, not warned on).
     load_power (S+1,) W: the power of the given loads on the fluid (the reaction where a velocity is prescribed and
     the traction where one is given, times the velocity). energy_excess: the largest, over the instants, of
-    E(t) + int dissipation + int outflow - int load_power - E(0) relative to the larger of E(0) and int |load_power|
+    E(t) + int dissipation + int outflow + int inflow - int load_power - E(0) relative to the larger of E(0) and int |load_power|
     (E = the three energies; trapezoid rule; 0 when both vanish). While that reference is E(0) a run warns
     (EnergyBalanceWarning) at the first step where the excess passes ENERGY_EXCESS (1e-2); while it is the loads' work
     (a driven run) when the excess has stayed above ENERGY_EXCESS_DRIVEN (2e-2) for ENERGY_DRIVEN_STEPS (5) steps."""
@@ -703,13 +707,14 @@ class TransientFsi3DResult(ResultSurface):
     interface_work_mismatch: float = 0.0
     load_power: np.ndarray = None
     energy_excess: float = 0.0
+    inflow_kinetic_flux: np.ndarray = None
 
     BASIS = "3d"
     UNITS = MappingProxyType({"interface_work_mismatch": "1", "load_power": "W", "energy_excess": "1",
                               "time": "s", "node_coordinates": "m", "mesh_velocity": "m/s", "fluid_velocity": "m/s",
                               "pressure": "Pa", "solid_displacement": "m", "solid_velocity": "m/s",
                               "interface_force": "N", "solid_kinetic_energy": "J", "solid_strain_energy": "J",
-                              "fluid_kinetic_energy": "J", "viscous_dissipation": "W", "outflow_kinetic_flux": "W",
+                              "fluid_kinetic_energy": "J", "viscous_dissipation": "W", "outflow_kinetic_flux": "W", "inflow_kinetic_flux": "W",
                               "interface_power_solid": "W", "interface_power_fluid": "W",
                               "smallest_volume_ratio": "1"})
 
@@ -718,13 +723,13 @@ class _Coupled:
     """The state and one time step of ``solve_transient_fsi_3d``: both steppers, the IQN-ILS columns kept over steps
     and the records."""
 
-    def __init__(self, problem, t, dt, bc, traction, open_faces, solid_density, initial_velocity,
+    def __init__(self, problem, t, dt, bc, traction, open_faces, inflow_faces, solid_density, initial_velocity,
                  initial_displacement, initial_solid_velocity, coupling, tol, iteration_limit, reuse_steps, restarts,
                  spectral_radius, consistent_start, straight_interface):
         self.problem, self.t, self.dt = problem, t, dt
         self.coupling, self.tol, self.iteration_limit = coupling, tol, iteration_limit
         self.reuse_steps, self.restarts = reuse_steps, restarts
-        self.open_faces = open_faces
+        self.open_faces, self.inflow_faces = open_faces, inflow_faces
         interface = problem.interface
         self.interface = interface
         tie = None
@@ -752,9 +757,10 @@ class _Coupled:
         self.skin, self.sstrain = [sstep.kinetic(sstep.v)], [sstep.strain_energy(sstep.u)]
         self.fke = [0.5 * float(fstep.us[-1] @ (M0 @ fstep.us[-1]))]
         self.diss, self.flux, self.p_solid, self.p_fluid = [0.0], [0.0], [0.0], [0.0]
+        self.influx = [0.0]
         self.load = [0.0]
         self.consistent, self.tied = consistent_start, straight_interface
-        self.balance = {"dissipated": 0.0, "outflow": 0.0, "load": 0.0, "load_abs": 0.0}
+        self.balance = {"dissipated": 0.0, "outflow": 0.0, "inflow": 0.0, "load": 0.0, "load_abs": 0.0}
         self.excess, self.warned, self.above = [0.0], None, 0
         self.forces, self.iterations, self.histories, self.restart_counts = [], [], [], []
         self.old_V, self.old_W, self.v_prev = [], [], None
@@ -874,7 +880,8 @@ class _Coupled:
         u_new, M = fs["u"], fs["M"]
         self.fke.append(0.5 * float(u_new @ (M @ u_new)))
         self.diss.append(float(u_new @ (fs["system"].problem.A @ u_new)))
-        self.flux.append(_open_kinetic_flux(fs["q"], u_new, problem.rho, self.open_faces))
+        self.flux.append(_open_kinetic_flux(fs["q"], u_new, problem.rho, self.open_faces, fs["w"]))
+        self.influx.append(_open_kinetic_flux(fs["q"], u_new, problem.rho, self.inflow_faces, fs["w"]))
         self.load.append(_load_power(fs, fstep.rate_of(fs), fstep.keys))
         self.p_solid.append(float(nodal @ ss["v"]))
         self.p_fluid.append(float(np.sum(force * fs["w"].reshape(-1, 3)[self.interface.nodes])))
@@ -901,7 +908,7 @@ class _Coupled:
         e = self.skin[-1] + self.sstrain[-1] + self.fke[-1]
         b = self.balance
         reference = max(e0, b["load_abs"])
-        excess = e + b["dissipated"] + b["outflow"] - b["load"] - e0
+        excess = e + b["dissipated"] + b["outflow"] + b["inflow"] - b["load"] - e0
         return (e / e0 if e0 > 0 else None), (excess / reference if reference > 0 else 0.0), reference
 
     def driven(self):
@@ -917,6 +924,7 @@ class _Coupled:
         half, b = 0.5 * self.dt, self.balance
         b["dissipated"] += half * (self.diss[-1] + self.diss[-2])
         b["outflow"] += half * (self.flux[-1] + self.flux[-2])
+        b["inflow"] += half * (self.influx[-1] + self.influx[-2])
         b["load"] += half * (self.load[-1] + self.load[-2])
         b["load_abs"] += half * (abs(self.load[-1]) + abs(self.load[-2]))
         _ratio, excess, _reference = self.energy_state()
@@ -1065,7 +1073,7 @@ class _Coupled:
             outflow_kinetic_flux=arr(self.flux), interface_power_solid=arr(self.p_solid),
             interface_power_fluid=arr(self.p_fluid), smallest_volume_ratio=float(self.ratio),
             interface_work_mismatch=_interface_work_mismatch(t, self.p_solid, self.p_fluid),
-            load_power=arr(self.load), energy_excess=float(max(self.excess)))
+            load_power=arr(self.load), energy_excess=float(max(self.excess)), inflow_kinetic_flux=arr(self.influx))
 
 
 def _iqn_update(res_hist, out_hist, old_V, old_W, r, out, d, omega):
@@ -1199,8 +1207,13 @@ def solve_transient_fsi_3d(mesh, *, mass_density, dynamic_viscosity, prescribed_
     open_tags = [tag for tag in problem.fluid.tagged_faces if tag != "interface" and tag not in prescribed_velocity]
     open_faces = (np.concatenate([np.asarray(lifted[tag]) for tag in open_tags])
                   if open_tags else np.zeros((0, 6), dtype=np.int64))
+    # the faces with a prescribed velocity: the kinetic energy carried through them is not in the loads' work
+    # (the reaction times the velocity), so the balance adds it
+    inflow_tags = [tag for tag in problem.fluid.tagged_faces if tag != "interface" and tag in prescribed_velocity]
+    inflow_faces = (np.concatenate([np.asarray(lifted[tag]) for tag in inflow_tags])
+                    if inflow_tags else np.zeros((0, 6), dtype=np.int64))
     coupled = _Coupled(problem, t, dt, dict(prescribed_velocity), None if traction is None else dict(traction),
-                       open_faces, rhos, initial_velocity, initial_displacement, initial_solid_velocity, coupling, tol,
+                       open_faces, inflow_faces, rhos, initial_velocity, initial_displacement, initial_solid_velocity, coupling, tol,
                        limit, reuse_steps, restarts, _spectral_radius(spectral_radius), bool(consistent_start),
                        bool(straight_interface))
     change = getattr(coupled.sstep, "tie_change", None)

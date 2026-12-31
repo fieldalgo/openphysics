@@ -89,3 +89,16 @@ def test_a_driven_run_from_rest_does_not_warn(record_property):
         result = fc.run_driven_plate(mesh, 0.005, 40)
     record_property("energy_excess", result.energy_excess)
     assert len(result.time) == 41 and result.energy_excess > ft.ENERGY_EXCESS   # above the start bound early on
+
+
+@pytest.mark.parametrize("profile", ["sine", "reverse"])
+def test_a_correct_inflow_run_does_not_warn(profile, record_property):
+    # the plate under a channel, an inflow from rest (U 1 m/s, mu 0.01, a stiff plate), dt 0.02 to 1 s; "reverse"
+    # turns the inflow back from t = 0.25 s. The kinetic energy carried through the inlet left out, the excess is
+    # 0.54 (0.024 reversing); with it 1.3e-5 (0)
+    mesh, _solid = fc.still_plate()
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", ft.EnergyBalanceWarning)
+        result = fc.run_inflow_plate(mesh, 0.02, 50, profile=profile)
+    record_property("energy_excess", result.energy_excess)
+    assert result.energy_excess <= 1e-3 and fc.excess_without_inflow(result) > 2e-2
