@@ -419,13 +419,14 @@ def build():
             {"op": "sweep", "study": "study91", "parameter": {"kind": "feature", "feature": "extrude2", "key": "depth"},
              "values": [4.0, 5.0, 6.0], "h_mm": 2.5,
              "expect": {"points_equal_single_runs": {"keys": ["values.modes"], "bit_for_bit": True},
-                        "summary_columns": ["mode_1_hz", "mode_2_hz", "mode_3_hz", "mode_4_hz", "mass_kg"]}},
+                        "summary_columns": ["element_order", "mode_1_hz", "mode_2_hz", "mode_3_hz", "mode_4_hz",
+                                            "mass_kg"]}},
         ],
         "expect_text": (
             "MO2's cantilever with its thickness (extrude2 depth) swept over 4, 5 and 6 mm, the modes study of "
             "count 4 at order 2, h 2.5 mm. Each point's values.modes equal, bit for bit, those of a single run of "
-            "the document with that depth, and the sweep's summary has the columns mode_1_hz to mode_4_hz then "
-            "mass_kg (section 4)."),
+            "the document with that depth, and the sweep's summary has the columns element_order (the study writes "
+            "it; version 16 section 15.5), mode_1_hz to mode_4_hz, then mass_kg (section 4)."),
     })
 
     # MO11: two separated bars of different length, each held
