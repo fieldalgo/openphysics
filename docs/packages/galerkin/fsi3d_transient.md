@@ -388,6 +388,13 @@ solid step; the fluid dominates.
 
 ## Limits
 
+- **Started inside a flowing fluid, a wrong start energy can be hidden.** When the fluid starts flowing and the start
+  shape is not in discrete equilibrium, E(0) is mostly the fluid's: the still plate from w = 1e-4 sin²(πx) with the
+  consistent start in a through-flow, Δt 0.02, gains 2.24 times its own energy in the first step at 0.05, 0.3 and
+  1 m/s, and the fluid holds 99.6 % or more of E(0): over 0.2 s the check warns at 0.05 m/s (excess 0.0122) and is
+  silent at 0.3 and 1 m/s (1.6e-3 and 4.9e-4). No check of the first steps against the solid's own energy separated wrong starts from
+  correct ones in 2D ([Transient 2D FSI](fsi.md#limits)). Start such a run from rest or from a static shape.
+
 - **The coupled energy can grow, and the run warns at the first step where it does.** With the default (untied)
   transfer below a critical time step, with no work entering: the plate cavity at Δt 0.00125 (5.1 times the start by
   0.5 s) and the plug column at Δt 0.002 and 0.001 (the runs fail). The face's mean displacement hardly shows it

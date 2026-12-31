@@ -471,6 +471,16 @@ interface involves only the cells next to it, which is why leaving it out is not
 
 ## Limits
 
+- **Started inside a flowing fluid, a wrong start energy can be hidden.** When the fluid starts flowing and the start
+  shape is not in discrete equilibrium (a shape written by a formula), the start energy E(0) is mostly the fluid's,
+  so the excess over it stays small while the solid gains: the plate of the energy check from w = 1e-4 sin²(πx) with
+  `consistent_start=True` in a through-flow, Δt 0.02, gains 1.53–1.57 times its own energy in the first step and its
+  largest deflection is 22–24 % off the same start at Δt 0.0025, yet the run is silent from 0.07 m/s up (ρ∞ 0.8; it
+  warns at 0.03 and 0.05 m/s). Two checks of the first steps against the solid's own energy were tried and do not
+  separate wrong starts from correct ones: the solid-side balance warns on correct default starts (up to 0.026), and
+  the same with the fluid's first-step work warns on a correct row at Δt 0.0025 (0.115) while missing wrong ones at
+  Δt 0.005 (0.060). Start such a run from rest or from a static shape of the same discretization.
+
 - `solve_st_venant_kirchhoff_2d` refuses a mesh with a separate part of which no edge is held: it could be anywhere. A part that meets the rest only at a point is held only by a load that pulls straight on that point; when the solve does not converge, the error names such a part.
   A load that pushes straight on the point is solved too, although that equilibrium is unstable: the part would topple. Nothing says so.
   The dynamic solver takes
