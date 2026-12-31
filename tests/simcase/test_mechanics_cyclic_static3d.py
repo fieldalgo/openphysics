@@ -142,7 +142,8 @@ def test_k9_a_turned_wheel_and_the_reversed_axis():
     """Turning sector, load and wheel by a quarter turns the answer. About the reversed axis the sectors count the other way round."""
     def document(quarter=False, down=False):
         load = ["-0.8 MPa", "0.3 MPa", "0 MPa"] if not quarter else ["-0.3 MPa", "-0.8 MPa", "0 MPa"]
-        out = D.loaded_wheel(6, order=1, size="25 mm", chords=4, wheel_traction={"rim": {"5" if down else "1": load}}, rotation_axis=[0, 0, -1 if down else 1])
+        out = D.loaded_wheel(6, start=math.pi / 2 if quarter else 0.0, order=1, size="25 mm", chords=4,
+                             wheel_traction={"rim": {"5" if down else "1": load}}, rotation_axis=[0, 0, -1 if down else 1])
         return out
     first, down = solved(document()), solved(document(down=True))
     sector = first.mesh

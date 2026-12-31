@@ -234,6 +234,7 @@ def test_k9_a_turned_and_moved_sector():
     document["geometry"] = D.wheel(9, at=(37.0, -5.0), chords=3)["geometry"]
     document["physics"]["wheel"]["position"] = ["37 mm", "-5 mm", "0 mm"]
     assert np.abs(solved(document).frequency / first.frequency - 1).max() <= 0.05     # its own mesh
+    document["geometry"] = D.wheel(9, start=0.7, at=(37.0, -5.0), chords=3)["geometry"]
     force = complex(3, 1) * complex(math.cos(0.7), math.sin(0.7))
     document["physics"]["wheel"]["traction"] = {"rim": [f"{force.real!r} MPa", f"{force.imag!r} MPa", "0 MPa"]}
     assert same(placed(document, first.mesh, 0.7, (0.037, -0.005, 0.0)), first)
