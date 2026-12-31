@@ -264,11 +264,11 @@ Notes:
 
 ### Telling the wrong answers (second registration, 2026-12-31)
 
-An independent review found 23 meshes more than 5 % off with no warning (a held face beside a convective one, an
+Before these fixes, 23 meshes of earlier test cases were more than 5 % off with no warning (a held face beside a convective one, an
 inlet across one cell, coarse meshes of a side-heated box, a heated plate with one cell across its gaps), gravity
 0 refused and a moving flow called at rest. The fixes above were registered with their criteria before the code,
 and judged on 17 new cases (other boxes, water at Ra 2.3e5, an air cube at Ra 1e5, an off-centre plate, a duct, an
-open channel), none of them the review's. Wrong: more than 5 % off the reference; right: less than 1 %; a warning is
+open channel), none of them among those 23. Wrong: more than 5 % off the reference; right: less than 1 %; a warning is
 every `W-` code but `W-ROUNDING-RESOLUTION`. References: Tric et al. at Ra 1e5 for the 40 mm cube, exact conduction
 where nothing drives the flow, a 2D conduction solve for the corner box with gravity 0, Richardson from the two
 finest meshes where the observed order lay within 1.5 to 2.5 (the duct: 1.59). For the side-heated box, the water
