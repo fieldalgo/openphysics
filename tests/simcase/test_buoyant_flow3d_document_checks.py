@@ -39,6 +39,7 @@ def box(X, Y, layers, materials, es, g=9.80665, walls=SIDES, velocity=None, trac
         entry["flow"]["traction"] = traction
     entry.update(physics)
     tree["mesh"]["element_size"] = f"{es!r} mm"
+    tree["results"]["mesh_check"] = False                 # the tests of the check turn it on
     return tree
 
 
@@ -152,3 +153,35 @@ def test_one_cell_across_the_gap_beside_a_heated_plate_is_warned():
     said = [d for d in summary["diagnostics"] if d["code"] == "W-CELLS-ACROSS"]
     assert [d["path"] for d in said] == ["mesh.element_size"] * 2                # one per gap, each named
     assert all("of the fluid part with regions" in d["message"] for d in said)
+
+
+def side_heated_cube(es, **results):
+    tree = box(20, 20, [("air", 20)], {"air": AIR}, es, prescribed_temperature=kelvin(left=299.15, right=287.15))
+    tree["results"].pop("mesh_check")
+    tree["results"].update(results)
+    return tree
+
+
+def test_a_coarse_mesh_is_caught_by_the_flow_solved_again():
+    """The side-heated cube at 16 mm is 15 % low and every one-solve sign is quiet; the flow solved again with the
+    temperature held, on the mesh split into eight, moves the heat by 20 %."""
+    from simcase import buoyant3d as kind
+    _result, summary = solved(side_heated_cube(16.0))
+    (said,) = [d for d in summary["diagnostics"] if d["code"] == "W-MESH-CHANGE"]
+    assert said["path"] == "mesh.element_size" and "temperature held" in said["message"] and "0.008 m" in said["message"]
+    check = summary["mesh_check"]
+    assert check["checked"] and check["refinement"] == "octasect"
+    assert check["largest_change"] > kind.MESH_CHECK_LIMIT
+
+
+def test_the_check_turned_off_or_too_large_says_so_as_information(monkeypatch):
+    from simcase import buoyant3d as kind
+    _result, summary = solved(side_heated_cube(16.0, mesh_check=False))
+    codes = [d["code"] for d in summary["diagnostics"]]
+    assert "W-MESH-CHANGE" not in codes and "I-MESH-CHECK-OFF" in codes
+    assert summary["mesh_check"] == {"checked": False, "reason": "results.mesh_check is false"}
+    monkeypatch.setattr(kind, "MESH_CHECK_UNKNOWNS", 1000)
+    _result, summary = solved(side_heated_cube(16.0))
+    (said,) = [d for d in summary["diagnostics"] if d["code"] == "I-MESH-CHECK-OFF"]
+    assert "above the check's 1,000" in said["message"] and "mesh.element_size 0.008 m" in said["message"]
+    assert "W-MESH-CHANGE" not in [d["code"] for d in summary["diagnostics"]]

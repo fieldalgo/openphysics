@@ -39,6 +39,15 @@ def run(tree):
     return simcase.run(Document.from_dict(copy.deepcopy(tree)), verbose=False)
 
 
+@pytest.fixture(scope="module", autouse=True)
+def no_mesh_check():
+    """The mesh check (results.mesh_check) has its own tests, test_buoyant_flow3d_document_checks.py; here it is
+    left out, so that each run is the coupled solve these criteria judge, at its cost."""
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(kind, "_mesh_check", lambda doc, prep, result: None)
+        yield
+
+
 def sha(array):
     return hashlib.sha256(np.ascontiguousarray(np.asarray(array, dtype=float)).tobytes()).hexdigest()
 
