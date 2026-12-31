@@ -107,3 +107,36 @@ def test_the_second_search_of_a_slender_solid_keeps_its_order():
     plain, with_points = (_structural_eigen.resolved_modes((k,), m, 4),
                           _structural_eigen.resolved_modes((k,), m, 4, points, node))
     assert all(np.array_equal(a, b) for a, b in zip(plain, with_points))
+
+
+def tiny(values, points):
+    """A small symmetric CSC matrix (dense ``values``) with the pattern of its nonzero entries and the diagonal, and its fronts."""
+    dense = np.asarray(values, dtype=float)
+    pattern = (dense != 0) | np.eye(len(dense), dtype=bool)
+    rows, cols = np.nonzero(pattern.T)
+    matrix = sp.csc_matrix((dense.T[rows, cols], (cols, rows)), shape=dense.shape)
+    matrix.sum_duplicates()
+    matrix.sort_indices()
+    return matrix, Fronts(matrix, np.asarray(points, dtype=float))
+
+
+def test_a_zero_diagonal_takes_a_two_by_two_pivot_without_a_warning():
+    """[[0, 1], [1, 0]] has no 1 x 1 pivot: one 2 x 2 pivot, one negative eigenvalue, and no division by zero."""
+    import warnings
+    matrix, fronts = tiny([[0.0, 1.0, 0.0], [1.0, 0.0, 2.0], [0.0, 2.0, 3.0]], [[0, 0, 0], [1, 0, 0], [2, 0, 0]])
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        factor = IndefiniteFactor(matrix, fronts=fronts)
+    assert factor.negative == int(np.count_nonzero(np.linalg.eigvalsh(matrix.toarray()) < 0))
+    assert factor.pairs >= 1
+    b = np.array([1.0, -2.0, 0.5])
+    np.testing.assert_allclose(matrix @ factor.solve(b), b, rtol=1e-12)
+
+
+def test_a_singular_block_is_refused_without_a_warning():
+    import warnings
+    matrix, fronts = tiny([[1.0, 1.0], [1.0, 1.0]], [[0, 0, 0], [1, 0, 0]])
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        with pytest.raises(NotPositive):
+            IndefiniteFactor(matrix, fronts=fronts)
