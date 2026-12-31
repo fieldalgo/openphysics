@@ -28,6 +28,8 @@ matrices these assembly functions place, for galerkin's own modules.
   (``galerkin.core.checks``), so that a document is refused before its mesh is built;
 - the sparse factor of a symmetric positive definite matrix, ``spd_splu(matrix)``
   (``galerkin.core.solve``), so that a factor's size is estimated with the ordering galerkin factors with;
+  ``out_of_memory(failure)``, whether a SuperLU factorization's exception says its memory could not be had
+  (``galerkin.core.solve``), so that a caller maps it as galerkin's own solves do;
   ``node_factor_counts(graph, points)``, what the Cholesky factor of an elastic matrix will hold, from the pattern of its
   nodes (the package-private ``galerkin._elimination``);
   ``modes_factor_count(graph, points)``, what ``lowest_modes`` will factor for an elastic solid and on which path, from
@@ -113,7 +115,7 @@ matrices these assembly functions place, for galerkin's own modules.
 from .assembly import assemble_boundary_mass, assemble_load, assemble_mass, assemble_stiffness
 from .assembly3d import assemble_mass_3d, assemble_stiffness_3d, tet_gradients
 from .core.checks import uniform_step
-from .core.solve import spd_splu
+from .core.solve import out_of_memory, spd_splu
 from ._elimination import node_factor_counts
 from ._structural_eigen import modes_factor_count
 from .edge import assemble_curlcurl, assemble_edge_grad, assemble_edge_mass, eval_edge_field
@@ -156,6 +158,7 @@ __all__ = [
     "uniform_step",
     # the factor of a symmetric positive definite matrix
     "spd_splu",
+    "out_of_memory",
     "node_factor_counts",
     "modes_factor_count",
     # heat
