@@ -107,9 +107,9 @@ STEP_CHECK_DEPTH_FLOOR = 0.01
 #: amendment's run: 0.4 unless a quantity more than 5 % off (settled reference) was left silent at 0.4 on the new runs
 #: or on the reviewer's; a reviewer's case was (sand under clay, share 0.127, estimate 0.01 %, error 6.5 %)
 STEP_CHECK_SAME_SHARE = 0.05
-#: a run of fewer asked-for steps is not judged unless it warns: on one or two steps both runs can give the same
-#: steady flow
-STEP_CHECK_MIN_STEPS = 3
+#: a run of fewer asked-for steps is not judged unless it warns: on few steps both runs can give the same steady flow
+#: (3 after review, then 4, set after a three-step run whose bottom outflow was about 13 % off with an estimate of 0)
+STEP_CHECK_MIN_STEPS = 4
 #: the start of the step check's warning sentence, and of its sentence where it cannot speak
 STEP_CHECK_SENTENCE = "step check: estimated time-step error"
 STEP_CHECK_NOT_JUDGED = "step check: time-step error not judged"
@@ -1999,8 +1999,8 @@ def _step_checked(mesh, time, kw):
             reasons[name] = (f"{100 * shares[name]:.0f} % of its change is in intervals the run at the asked-for "
                              "steps solved on the check's own steps")
         elif few:
-            reasons[name] = (f"on {n} asked-for step(s) both runs can give the same steady flow; ask for at least "
-                             f"{STEP_CHECK_MIN_STEPS} steps")
+            reasons[name] = (f"on {n} asked-for step(s) both runs can give the same steady flow (fewer than "
+                             f"{STEP_CHECK_MIN_STEPS})")
         else:
             estimates[name] = e
     for name, why in reasons.items():
@@ -2026,7 +2026,7 @@ def _step_checked(mesh, time, kw):
     elif alike.all():
         not_judged = "the run at the asked-for steps halved every step itself as far as the check does"
     elif few:
-        not_judged = f"{n} asked-for step(s): on one or two steps both runs can give the same steady flow"
+        not_judged = f"{n} asked-for step(s): on so few steps both runs can give the same steady flow"
     else:
         not_judged = "no quantity is judged: " + "; ".join(f"{name} ({why})" for name, why in reasons.items())
     if not_judged == "every quantity's change is under the floor":
@@ -2035,8 +2035,17 @@ def _step_checked(mesh, time, kw):
         sentences.append(f"{STEP_CHECK_NOT_JUDGED}: the run at the {n} steps asked for halved every step itself as "
                          "far as the check does, so the two runs take the same steps and nothing compares them")
     elif reasons:
-        listed = "; ".join(f"{name} ({why})" for name, why in reasons.items())
-        sentences.append(f"{STEP_CHECK_NOT_JUDGED} for {len(reasons)} of {len(estimates)} quantities: {listed}")
+        # one sentence: the names, the most common reason, one advice
+        kinds = {"floor": "their change is too small to judge",
+                 "share": "most of their change is in steps the run at the asked-for steps halved itself as far as "
+                          "the check, so the two runs compare nothing there",
+                 "steps": f"fewer than {STEP_CHECK_MIN_STEPS} steps were asked for, on which both runs can give the "
+                          "same steady flow"}
+        kind = {name: "floor" if "floor" in why else "share" if "check's own steps" in why else "steps"
+                for name, why in reasons.items()}
+        common = max(kinds, key=lambda k: (sum(v == k for v in kind.values()), k != "floor"))
+        sentences.append(f"{STEP_CHECK_NOT_JUDGED} for the {', '.join(reasons)} (mostly because {kinds[common]}); "
+                         "to judge them, compare with a run on smaller fixed steps")
     report.update(estimates=MappingProxyType(estimates), largest_estimate=largest, advised_steps=advised,
                   not_judged=not_judged)
     return replace(fine, step_check=MappingProxyType(report), warnings=tuple(fine.warnings) + tuple(sentences))
