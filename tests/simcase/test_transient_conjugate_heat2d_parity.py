@@ -227,9 +227,28 @@ def test_b1_a_start_away_from_the_inlets_temperature_does_not_hide_the_inlet(sta
     times = [0, 100, 200, 300]
     tree = channel("20 mm/s", "1 W/(m K)", "1e7 W/m^3", "fluid", times, METAL)
     tree["physics"]["cooling"]["initial_temperature"] = start
-    (message,) = told(solved(tree), "W-INLET-CONDUCTION")
+    result = solved(tree)
+    (message,) = told(result, "W-INLET-CONDUCTION")
     assert "by conduction through the entering fluid" in message
     assert "of the largest heat rate of the settled step that ends there" in message
+    assert not told(result, "I-INLET-UNSETTLED")
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("start, end", [("330 K", 1.7371), ("293.15 K", 3.7915)])
+def test_b6_a_run_that_ends_before_it_settles_says_its_inlet_was_not_judged(start, end):
+    """The B1 channel ended early, while its last step is still about 60 % storage: the inlet, 56 % (330 K) and 172 %
+    (293.15 K) off at that end against the channel behind an unheated duct, is silent, as no settled step is judged
+    against its own scale. Raising SETTLED_SHARE to 0.6 does not judge these ends either; the run says that its inlet
+    was not judged (I-INLET-UNSETTLED, before the change silent)."""
+    tree = channel("20 mm/s", "1 W/(m K)", "1e7 W/m^3", "fluid", [0, end / 2, end], METAL)
+    tree["physics"]["cooling"]["initial_temperature"] = start
+    result = solved(tree)
+    assert not told(result, "W-INLET-CONDUCTION") and not told(result, "W-INLET-TEMPERATURE")
+    (message,) = told(result, "I-INLET-UNSETTLED")
+    assert "outputs before the run settles do not judge the inlet's conduction" in message
+    assert [d.path for d in result.doc.diagnostics if d.code == "I-INLET-UNSETTLED"] == [
+        "physics.cooling.prescribed_temperature.left"]
 
 
 @pytest.mark.slow

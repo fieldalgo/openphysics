@@ -1293,10 +1293,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-FSI-ENERGY of fsi.transient2d (the engine's energy check: energy that no load supplied): 447 and 317 until then.
     # W-HEAT-CAPACITY-RANGE, W-TEMPERATURE-EXCURSION, W-LOAD-RESOLUTION and W-ADVECTED-REGIONS of the transient
     # conjugate heat documents: 447 and 317 until then; and I-INITIAL-JUMP of the same documents: 64 infos until then.
-    assert len(codes) == 453
+    # I-INLET-UNSETTLED of the same documents (a last output before the run settles): 452 and 65 until then.
+    assert len(codes) == 454
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 66
     assert sum(1 for c in codes.values() if c["severity"] == "warning") == 322
-    assert sum(1 for c in codes.values() if c["severity"] == "info") == 65
+    assert sum(1 for c in codes.values() if c["severity"] == "info") == 66
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
         assert c["en"] and c["ko"]
