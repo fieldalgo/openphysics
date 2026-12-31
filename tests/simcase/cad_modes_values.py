@@ -323,7 +323,7 @@ def build():
         "start": "step:truck_quarter_tube.step",
         "steps": [
             material("body3", "steel"),
-            cond("fixed", ["the planar face whose points all have the least z"]),
+            cond("fixed", ["every planar face whose points all have the least z"]),
             {"op": "run", "study": modes_study(6, 2), "h_mm": 2, "label": "mo8", "expect": {}},
             {"op": "same_mesh_reference", "label": "mo8", "reference": "cad_modes_reference.same_mesh_modes",
              "expect": {"frequency_rel_max": 1e-6, "count": 6, "mesh_sha256": "reported",
@@ -331,15 +331,16 @@ def build():
         ],
         "expect_text": (
             "tests/simcase/data/cad_step/truck_quarter_tube.step (one solid, 15 x 15 x 8 mm, a quarter of a tube) "
-            "imported, steel, its planar face at the least z held, order 2 at h 2 mm, count 6. The record's mesh "
+            "imported, steel, every planar face whose points all have the least z held (the file splits that plane "
+            "into two faces, and both are held), order 2 at h 2 mm, count 6. The record's mesh "
             "is solved again by cad_modes_reference.py: scikit-fem 12.0.2 ElementTetP2 on the record's "
             "tetrahedra with straight edges (section 3), the stiffness with an order 2 rule and the consistent "
-            "mass with an order 4 rule (both exact), every node of the held face's triangles held (vertices and "
+            "mass with an order 4 rule (both exact), every node of the held faces' triangles held (vertices and "
             "edge midpoints), and the six lowest frequencies by shift-invert. Each of the record's six "
             "frequencies is within 1e-6 of the reference's; the two codes solve the same algebraic problem, so "
             "they differ by rounding only. The mesh is the run's, not stored: a change of the mesher (or of its "
             "kernel or platform) changes both sides alike. The runner writes the SHA-256 of the mesh it solved; if "
-            "the record's mesh cannot be read whole (its nodes, its tetrahedra and the held face's triangles), the "
+            "the record's mesh cannot be read whole (its nodes, its tetrahedra and the held faces' triangles), the "
             "case is reported as not compared, never as passed."),
     })
 
