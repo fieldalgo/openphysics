@@ -11685,7 +11685,7 @@
     2,
     4
    ],
-   "status": "registered",
+   "status": "wired",
    "title": "A pin in a blind hole, touching its wall and its bottom: statics and the independent code",
    "start": "pin_in_hole",
    "steps": [
@@ -11915,7 +11915,7 @@
     2,
     4
    ],
-   "status": "registered",
+   "status": "wired",
    "title": "Two parallel pins of one body in two holes of another: one pair touching in two places",
    "start": "two_pins",
    "steps": [
@@ -12187,7 +12187,7 @@
     2,
     4
    ],
-   "status": "registered",
+   "status": "wired",
    "title": "A stepped pin in a stepped hole: one pair over two cylinders, a shoulder and a bottom",
    "start": "stepped_pin",
    "steps": [
@@ -12434,7 +12434,7 @@
    "criteria": [
     8
    ],
-   "status": "registered",
+   "status": "wired",
    "title": "A contact entry between two bodies bonded into one group: refused before the mesh",
    "start": "one_wall",
    "steps": [
@@ -12512,7 +12512,7 @@
    "criteria": [
     2
    ],
-   "status": "registered",
+   "status": "wired",
    "title": "A small cone seated in a cone at order 1 and h 5 mm: it solves, with W-CONTACT-P1-CURVED",
    "start": "small_cone",
    "steps": [
@@ -12700,7 +12700,7 @@
    "criteria": [
     6
    ],
-   "status": "registered",
+   "status": "wired",
    "title": "A contact entry between two bodies that do not touch: the run solves as without it",
    "start": "gap_stack",
    "steps": [
