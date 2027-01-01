@@ -805,6 +805,10 @@ def test_a_contact_inside_one_bonded_group_is_refused_before_meshing(native):
     assert sorted(params["bonded"]) == ["~body3|body6", "~body3|body9"]
     apart = dict(doc, interfaces=doc["interfaces"] + [{"bodies": ["body3", "body9"], "state": "separated"}])
     assert "refusal" not in cad_study.check(apart, "study99", 5.0)
+    # a study that leaves the plate out does not count it, nor its bonded pairs: the two blocks are not one group there
+    listed = dict(doc, studies=[dict(doc["studies"][0], bodies=["body6", "body9"])])
+    other = cad_study.check(listed, "study99", 5.0).get("refusal")
+    assert other is None or (other.get("params") or {}).get("reason") != "contact_same_group", other
 
 
 def test_the_second_solve_of_a_contact_run_does_not_factor(native, monkeypatch):
