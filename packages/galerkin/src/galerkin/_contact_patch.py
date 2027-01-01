@@ -121,45 +121,72 @@ class PatchCheck:
             elif false is not None:
                 warnings.warn(f"contact pair {pair}{f', step {step}' if path else ''}: {false}: {_REFINE}", CoarseContactWarning,
                               stacklevel=stacklevel)
-            elif thin is not None:
-                warnings.warn(f"contact pair {pair}{f', step {step}' if path else ''}: the contact patch is fewer than 3 slave "
-                              f"nodes across ({thin} active node{'s' if thin > 1 else ''}). Its force, or under a given force "
-                              f"its pressure and approach, can be several times too small or too large: {_REFINE}",
-                              CoarseContactWarning, stacklevel=stacklevel)
-            elif elements is not None:
-                at, (carrying, highest, above, layers) = f"contact pair {pair}{f', step {step}' if path else ''}", elements
-                edge = "from its middle to its edge" + (", on the coarser of its two surfaces" if self.elastic[pair] else "")
-                often = ("about three times too high (more between two elastic bodies whose meshes differ)" if self.elastic[pair]
-                         else "about three times too high")
-                range_ = ("0 to 70 % too high, and up to three times where the meshes of the two bodies differ" if self.elastic[pair]
-                          else "0 to 70 % too high")
-                if below(carrying, FORCE_ELEMENTS):
-                    warnings.warn(f"{at}: the contact patch has only about {carrying:.2g} elements {edge}. Its "
-                                  "force, or under a given force its approach, can be 5 to 40 % off (more at a Poisson's ratio near 0.5), and "
-                                  f"its largest pressure up to {often}. {FORCE_ELEMENTS:g} are enough for the force and "
-                                  f"{PRESSURE_ELEMENTS:g} for the pressure: {_REFINE}", CoarseContactWarning, stacklevel=stacklevel)
-                elif below(layers, FORCE_LAYERS):
-                    warnings.warn(f"{at}: the elements below the contact patch are deeper than half its width ({layers:.2g} elements to "
-                                  "that depth). Its force, or under a given force its approach, can be 5 to 40 % off, and its largest "
-                                  f"pressure up to about three times too high. {FORCE_LAYERS:g} is enough for the force and "
-                                  f"{PRESSURE_LAYERS:g} for the pressure: {_REFINE}", CoarseContactWarning, stacklevel=stacklevel)
-                elif below(highest, PRESSURE_ELEMENTS):
-                    warnings.warn(f"{at}: the contact patch has about {highest:.2g} elements {edge}. That is enough "
-                                  "for the stiffness of the contact itself (not for bending elsewhere in the bodies) but not for the "
-                                  f"largest pressure, which can be {range_} (at a Poisson's ratio of 0.45 and more it can be "
-                                  f"twice too high, and the force up to about 16 %); {PRESSURE_ELEMENTS:g} are enough. Do not use the largest "
-                                  f"pressure, or {_REFINE}", ContactPressureWarning, stacklevel=stacklevel)
-                elif below(layers, PRESSURE_LAYERS):
-                    warnings.warn(f"{at}: the surface is fine enough, but the bodies have only about {layers:.2g} elements below it to the "
-                                  "depth of half the contact width. The largest pressure can be up to about 40 % too high; "
-                                  f"{PRESSURE_LAYERS:g} are enough. Do not use the largest pressure, or {_REFINE}",
-                                  ContactPressureWarning, stacklevel=stacklevel)
-                elif above > ALTERNATING and np.isfinite(highest):     # an edge of the bodies has its own high pressure
-                    warnings.warn(f"{at}: the largest pressure is {100*above:.2g} % above the average around its node: the pressures of "
-                                  "neighbouring nodes alternate, as they do with linear elements at a Poisson's ratio near 0.5. "
-                                  "The largest pressure is too high by about that much or more",
-                                  ContactPressureWarning, stacklevel=stacklevel)
+            elif thin is not None or elements is not None:
+                for category, message in patch_warnings(f"contact pair {pair}{f', step {step}' if path else ''}", thin,
+                                                        elements, self.elastic[pair]):
+                    warnings.warn(message, category, stacklevel=stacklevel)
 
+def patch_warnings(at, thin, elements, elastic=False):
+    """``[(category, message)]``, at most one: what the size of a pressing contact patch against its elements says about
+    its force and its largest pressure (``CoarseContactWarning`` or ``ContactPressureWarning``). at: the start of the
+    message, naming the pair (and the step); thin: ``_thin_patch``'s count or None; elements: ``patch_elements``' tuple
+    or None; elastic: the master is elastic too, with a mesh of its own. The rules of ``PatchCheck.report``, which uses
+    it; ``warn_patch`` applies them to a finished solve on matching meshes."""
+    if thin is not None:
+        return [(CoarseContactWarning, f"{at}: the contact patch is fewer than 3 slave "
+                 f"nodes across ({thin} active node{'s' if thin > 1 else ''}). Its force, or under a given force "
+                 f"its pressure and approach, can be several times too small or too large: {_REFINE}")]
+    if elements is None:
+        return []
+    carrying, highest, above, layers = elements
+    edge = "from its middle to its edge" + (", on the coarser of its two surfaces" if elastic else "")
+    often = ("about three times too high (more between two elastic bodies whose meshes differ)" if elastic
+             else "about three times too high")
+    range_ = ("0 to 70 % too high, and up to three times where the meshes of the two bodies differ" if elastic
+              else "0 to 70 % too high")
+    if below(carrying, FORCE_ELEMENTS):
+        return [(CoarseContactWarning, f"{at}: the contact patch has only about {carrying:.2g} elements {edge}. Its "
+                 "force, or under a given force its approach, can be 5 to 40 % off (more at a Poisson's ratio near 0.5), and "
+                 f"its largest pressure up to {often}. {FORCE_ELEMENTS:g} are enough for the force and "
+                 f"{PRESSURE_ELEMENTS:g} for the pressure: {_REFINE}")]
+    if below(layers, FORCE_LAYERS):
+        return [(CoarseContactWarning, f"{at}: the elements below the contact patch are deeper than half its width "
+                 f"({layers:.2g} elements to that depth). Its force, or under a given force its approach, can be 5 to 40 % "
+                 "off, and its largest pressure up to about three times too high. "
+                 f"{FORCE_LAYERS:g} is enough for the force and {PRESSURE_LAYERS:g} for the pressure: {_REFINE}")]
+    if below(highest, PRESSURE_ELEMENTS):
+        return [(ContactPressureWarning, f"{at}: the contact patch has about {highest:.2g} elements {edge}. That is enough "
+                 "for the stiffness of the contact itself (not for bending elsewhere in the bodies) but not for the "
+                 f"largest pressure, which can be {range_} (at a Poisson's ratio of 0.45 and more it can be "
+                 f"twice too high, and the force up to about 16 %); {PRESSURE_ELEMENTS:g} are enough. Do not use the largest "
+                 f"pressure, or {_REFINE}")]
+    if below(layers, PRESSURE_LAYERS):
+        return [(ContactPressureWarning, f"{at}: the surface is fine enough, but the bodies have only about {layers:.2g} "
+                 "elements below it to the depth of half the contact width. The largest pressure can be up to about 40 % "
+                 f"too high; {PRESSURE_LAYERS:g} are enough. Do not use the largest pressure, or {_REFINE}")]
+    if above > ALTERNATING and np.isfinite(highest):     # an edge of the bodies has its own high pressure
+        return [(ContactPressureWarning, f"{at}: the largest pressure is {100*above:.2g} % above the average around its "
+                 "node: the pressures of neighbouring nodes alternate, as they do with linear elements at a Poisson's ratio "
+                 "near 0.5. The largest pressure is too high by about that much or more")]
+    return []
+
+
+def warn_patch(pair, points, facets, nodes, active, force, pressure, bodies=(), stacklevel=3):
+    """Warns as ``PatchCheck.report`` does on a pressing patch (``patch_warnings``), for a solve whose pairs are found
+    before it and cannot be missed (meshes that match vertex for vertex): pair, the pair's index; points, facets,
+    nodes, active, force (N, >= 0, one per node), pressure and bodies as in ``patch_elements``; the slave's edges are
+    those of its facets."""
+    nodes, active = np.asarray(nodes, dtype=int), np.asarray(active, dtype=bool)
+    facets = np.asarray(facets, dtype=int)
+    if not active.any():
+        return
+    force = np.asarray(force, dtype=float)
+    edges = np.unique(np.sort(np.concatenate([facets[:, [i, (i + 1) % facets.shape[1]]]
+                                              for i in range(facets.shape[1])]), axis=1), axis=0)
+    thin = _thin_patch(nodes, active, force, edges)
+    elements = None if thin is not None else patch_elements(points, facets, nodes, active, force, pressure, bodies)
+    for category, message in patch_warnings(f"contact pair {pair}", thin, elements, len(bodies) > 1):
+        warnings.warn(message, category, stacklevel=stacklevel)
 
 def below(elements, limit):
     """Whether a count of elements lies below a limit; the same in every length unit."""
