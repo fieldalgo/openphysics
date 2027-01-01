@@ -128,6 +128,13 @@ at every node and time from its own steps, without solving again. Where the larg
 temperatures included), it adds **`W-TIME-STEP`** at `study.time`, with the instant, the size in K and a step that would bring the
 error to about 1 %. The solution is not changed. [`thermal.transient3d`](thermal_transient3d.md), the region documents, [`joule.transient3d`](joule_transient3d.md#limits) and [`thermoelectric.transient3d`](thermoelectric3d.md#transients) do the same; coupled and phase change documents do not.
 
+The estimate is judged against the range of the whole run. Just after a sudden start, the temperatures of the first step can be
+far more wrong than that suggests against the rise reached by then. In 150 random region and rectangle documents (2027-01-01) the
+first step of 7 of 138 judged documents was 6 to 18 % off that early rise with no warning: 0.5 to 2 % of the run's range. At the last time, and
+for the highest temperature over the run, 2 of 143 were more than 5 % off with no warning, both from the mesh. Where the first moments matter,
+give the first study times densely and compare a run with them halved: one backward-Euler step of a decay can lag by up to 0.28 of
+its change (the check's bound for a single step).
+
 `simcase.time_step_error.time_error(time, values, scheme="backward_euler")` returns the estimate, computed minus true, for every value and
 time of any stored history that holds every step. `scheme="bdf2"` is for BDF2 after one backward-Euler step. At constant drive the error at a time is y″ there times
 Σh²/2 up to it; y″ is the change of the rate between neighbouring steps. Under a drive that changes the estimate reads too large (limits below). Give
