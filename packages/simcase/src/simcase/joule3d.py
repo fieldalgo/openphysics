@@ -348,35 +348,11 @@ def _check_drawn_contacts(plan, conductors, where):
 
 
 def _check_contacts(mesh, where):
-    """Refuse conductors, or two parts of one, that meet along an edge or at a point only. Linear elements carry a current across
-    the shared nodes, though the contact has no area: it depends on the mesh and has no limit. At every node, and around every
-    edge, the tetrahedra that hold it must be joined by faces that hold it too."""
-    from scipy.sparse import coo_matrix
-    from scipy.sparse.csgraph import connected_components
-    tets, n = np.sort(np.asarray(mesh.tets, dtype=np.int64), axis=1), int(mesh.num_nodes)
-    parts = np.array([[1, 2, 3], [0, 2, 3], [0, 1, 3], [0, 1, 2]])                         # the corners of each face
-    pairs = np.array([[0, 1], [0, 2], [0, 3], [1, 2], [1, 3], [2, 3]])
-    faces = tets[:, parts].reshape(-1, 3)
-    order = np.lexsort(faces.T)
-    same = np.flatnonzero((faces[order[1:]] == faces[order[:-1]]).all(axis=1))
-    a, b = order[same], order[same + 1]                                                   # face numbers, 4 to a tetrahedron
-    of_pair = {tuple(p): i for i, p in enumerate(pairs.tolist())}
-    sides = np.array([[of_pair[(f[i], f[j])] for i, j in ((0, 1), (0, 2), (1, 2))] for f in parts.tolist()])
-    for held, on_face, width in ((tets, parts, 4), (tets[:, pairs[:, 0]] * n + tets[:, pairs[:, 1]], sides, 6)):
-        # (tetrahedron, its corner or edge), joined where two tetrahedra share a face that holds the same one
-        left = (a // 4 * width)[:, None] + on_face[a % 4]
-        right = (b // 4 * width)[:, None] + on_face[b % 4]
-        size = len(tets) * width
-        label = connected_components(coo_matrix((np.ones(left.size), (left.ravel(), right.ravel())), shape=(size, size)),
-                                     directed=False)[1]
-        keys = held.ravel()
-        by = np.argsort(keys, kind="stable")
-        broken = np.flatnonzero((keys[by[1:]] == keys[by[:-1]]) & (label[by[1:]] != label[by[:-1]]))
-        if len(broken):
-            one, other = by[broken[0]], by[broken[0] + 1]
-            names = [mesh.region_names[int(np.asarray(mesh.regions)[k // width])] for k in (one, other)]
-            nodes = [keys[one]] if width == 4 else [keys[one] // n, keys[one] % n]
-            _refuse_contact(*names, np.asarray(mesh.nodes)[nodes].mean(axis=0), where)
+    """Refuse conductors, or two parts of one, that meet along an edge or at a point only (``contact_without_area``)."""
+    from .contact_without_area import find
+    found = find(mesh)
+    if found is not None:
+        _refuse_contact(*found[:2], found[2], where)
 
 
 def _conductor_plan(doc, plan, comp, p, path):
@@ -996,7 +972,8 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
         except ValueError as exc:
             raise solver_refusal(doc, exc) from exc
     t_solve = time.perf_counter() - t0
-    from . import conductivity_resolution, convection_corner, edge_curvature, joule_runaway
+    from . import conductivity_resolution, contact_without_area, convection_corner, edge_curvature, joule_runaway
+    contact_without_area.flag(doc, mesh, electric.electrical_conductivity)
     convection_corner.flag(doc, hmesh, hkw, heat.temperature)
     cold = t3.prescribed_faces(doc, mesh, built)
     edge_curvature.flag(doc, hmesh, hkw, heat.temperature, electric.joule_power_density, list(cold.values()))
@@ -1369,6 +1346,9 @@ def _solve_electric(doc, mesh, route, built, t_mesh, verbose, temperature=None, 
                f"{electric.electric_potential.max():.6g} V",
                "inward_current " + ", ".join(f"{k} {v:.6g} A" for k, v in balance["inward_current"].items()),
                f"joule_power {electric.joule_power:.6g} W; inward_electric_power {electric.inward_electric_power:.6g} W"]
+    if not looped:                         # a loop is told once, when it has converged (``_coupling_settled``)
+        from . import contact_without_area
+        contact_without_area.flag(doc, mesh, electric.electrical_conductivity)
     if temperature is not None:
         from . import conductivity_resolution
         printed.append(f"electrical_conductivity at the coupled temperature, {temperature.min():.6g} K to "
@@ -1625,10 +1605,11 @@ EARLY, EARLY_SHARE = 3.0, 1e-3
 
 
 def _coupling_settled(result, feeding, history, tolerance, relaxation):
-    """``W-THERMAL-RUNAWAY`` of a converged loop: by the check ``joule.steady3d`` makes of its own answer, and where that says
+    """``W-CONTACT-WITHOUT-AREA`` of the last solve of a loop, and ``W-THERMAL-RUNAWAY`` of a converged loop: by the check ``joule.steady3d`` makes of its own answer, and where that says
     nothing, for a loop that met its tolerance with a long way still to go (``_still_to_go``). The first check knows a thermal conductivity of one value, fixed temperatures, convection
     and a heat flux; with another heat condition it is not made."""
-    from . import joule_runaway
+    from . import contact_without_area, joule_runaway
+    contact_without_area.flag(result.doc, result.mesh, result.electric.electrical_conductivity)
     heat = feeding.get(COUPLED_TEMPERATURE)
     if result.evaluation_temperature is None or not isinstance(heat, t3.Thermal3DRunResult):
         return

@@ -64,7 +64,7 @@ result.save("out/")                                   # summary.json, fields.npz
 | `physics.<name>.preconditioner` | `"diagonal"` or `"amg"`: solve a large model by iteration whatever its shape. Without it the shape decides, as for the electric solve of [`joule.steady3d`](joule_steady3d.md#large-models-by-iteration) |
 | `materials.<m>.electrical_conductivity` | one constant value in S/m, more than zero, for every region whose material is `m`; in a multiphysics document that couples a temperature into this entry, also a `linear_resistivity` model or a physmat table ([there](multiphysics_document.md#a-conductivity-that-follows-the-temperature)) |
 | `physics.<name>.initial_temperature` | K, where a coupled loop starts; required in such a loop, and taken only with a coupled temperature |
-| `physics.<name>.accept` | `{code: reason}`: acknowledges a warning of the run, so that `run --strict` passes it. The type's own solve raises none; the mesh of a curved shape can raise `W-CURVED-VOLUME` |
+| `physics.<name>.accept` | `{code: reason}`: acknowledges a warning of the run, so that `run --strict` passes it. The type's own solve raises [`W-CONTACT-WITHOUT-AREA`](#conductors-that-meet-along-an-edge-or-at-a-point); the mesh of a curved shape can raise `W-CURVED-VOLUME` |
 | `mesh.element_size` | required, as for `thermal.steady3d` |
 
 A boundary name is what `joule.steady3d` takes on the route: a tag on the extrude route; a tag, a
@@ -204,3 +204,32 @@ in a document of its own; `electric_potential` and `current_density` are saved a
 - On the general curved route the observed order was below two on the sizes tried (Validation above).
 - The meshloom and builder routes are experimental, as for `thermal.steady3d`. Studio runs the type only as
   a physics of the 3D chain, and `simcase.export` refuses the layout.
+
+### Conductors that meet along an edge or at a point
+
+Two conductors that touch along an edge or at a point only, or one that comes back and meets itself so, have no area in common for a
+current to pass. Linear elements share nodes there and let a current through all the same, and how much depends on the mesh. The run
+then warns with `W-CONTACT-WITHOUT-AREA` at `physics.<name>.prescribed_electric_potential`, with the two regions and the place.
+Do not use the currents and the power of such an answer: let the two overlap or share a face there, or leave a gap or an insulator
+between them. The answer itself is what it was without the warning.
+
+- At every node, and around every edge, the tetrahedra that hold it must be joined by faces that hold it too. A material that
+  conducts less than both by more than a factor of 20 does not join them.
+- The factor comes from a case with an exact answer: two squares of a checkerboard between two electrodes conduct √(σ₁σ₂) times
+  the thickness. The current came out too high by these shares (squares of 1 mm):
+
+  | σ₁/σ₂ | 0.5 mm | 0.25 mm | 0.125 mm | 0.0625 mm | Warned |
+  |---|---|---|---|---|---|
+  | 3 | 2.2 % | 0.9 % | 0.4 % | 0.1 % | no |
+  | 10 | 18 % | 10 % | 5.5 % | 3.1 % | no |
+  | 20 | 41 % | 26 % | 16 % | 11 % | no |
+  | 30 | 61 % | 41 % | 27 % | 19 % | yes |
+  | 100 | 165 % | 121 % | 90 % | 70 % | yes |
+  | 1e6 | 250 times | 204 times | 170 times | 146 times | yes |
+
+  Near a corner between conductors a factor of 10 to 20 apart, compare two meshes.
+- `joule.steady3d` and the 3D chains of a [multiphysics document](multiphysics_document.md#the-same-chain-on-a-3d-component) warn in the
+  same words, a loop once. Where the heat goes to a `thermal.conjugate3d` entry, such a document is refused.
+- **Not checked**: `joule.transient3d` and the 2D conduction and Joule types, which have the same error.
+- `accept` in the entry acknowledges it, for example where both conductors have the same potential and no current crosses.
+
