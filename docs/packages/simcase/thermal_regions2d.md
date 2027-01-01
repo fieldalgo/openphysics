@@ -312,7 +312,7 @@ highest and the lowest temperature of the two solves, scaled as for linear eleme
 estimate the error of the run at either end, as a share of the span: the rise above the lowest temperature the document gives (a
 held temperature or an ambient), or the drop below the highest, whichever is larger. A heated and a cooled body are judged alike.
 Beyond 2.5 % the warning is at `physics.<name>`. It gives the place the finer solve moves most, by how much, the estimated error,
-and an element size for that place. Give that size to the region there as its `element_size`. The result is returned as it is.
+and an element size for that place, with the name of the region it lies in. Give that size to that region as its `element_size`: the whole mesh at that size can be far more triangles than the check or the run takes. The result is returned as it is.
 
 - Where `W-SOURCE-RESOLUTION` or `W-CONVECTION-CORNER` has already warned for the document, this check says nothing more.
 - Not checked, and `I-HEAT-RESOLUTION-SKIPPED` says why: a conductivity that depends on the temperature, radiation, natural
