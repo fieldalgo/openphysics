@@ -333,8 +333,16 @@ def used_conditions(doc, study):
 CONTACT_PAIRS = True
 
 
-def wants_pairs(study):
-    return CONTACT_PAIRS and study.get("bodies") is not None
+def wants_pairs(study, doc=None):
+    """Whether a study's replay asks for the worker's contact pairs (cad_document_v16.md section 18.2.1): a study listing
+    its bodies, and a structural study of a document with an interface in contact, whose contact faces take the normal
+    of the CAD face each contact triangle lies on (cad_document_v17.md section 11.5)."""
+    if not CONTACT_PAIRS:
+        return False
+    if study.get("bodies") is not None:
+        return True
+    return study.get("kind") == "structural" and isinstance(doc, dict) and any(
+        i.get("state") == "contact" for i in doc.get("interfaces", []))
 
 
 def has_pairs(solid):
@@ -506,7 +514,7 @@ def check(doc, study, h_mm=None, curve_tolerance_mm=None, several_meshes=False):
     if thermal:
         # step 1: the heat solve's own checks (version 10 section 9, steps 1 to 6)
         checked = study_runs.check_study(doc, heat_view(study, heat), h_mm, curve_tolerance_mm,
-                                         edge_points=cad_structure_p2.curved(study), contact_pairs=wants_pairs(study))
+                                         edge_points=cad_structure_p2.curved(study), contact_pairs=wants_pairs(study, doc))
         if "refusal" in checked:
             return checked
         prepared = checked["prepared"]
@@ -516,7 +524,7 @@ def check(doc, study, h_mm=None, curve_tolerance_mm=None, several_meshes=False):
             return dict(refusal=refusal)
         prepared, refusal = cad_mesh.prepare(doc, h_mm, curve_tolerance_mm, model=model,
                                              edge_points=cad_structure_p2.curved(study),
-                                             **(dict(contact_pairs=True) if wants_pairs(study) else {}))
+                                             **(dict(contact_pairs=True) if wants_pairs(study, doc) else {}))
         if refusal:
             return dict(refusal=refusal)
     solid = prepared["solid"]
@@ -601,7 +609,7 @@ def solver_inputs(model, study, solid, bonded, heat, axes):
         # document without one has the inputs, and the reuse keys, it had
         contacts = contact_entries(model, listed_solid(solid, study.get("bodies")))
         if contacts:
-            inputs["structure"]["contacts"] = [dict(c, **contact_surface(solid, c["tag"])) for c in contacts]
+            inputs["structure"]["contacts"] = [dict(c, **contact_surface(solid, c["tag"], c["slave"])) for c in contacts]
     if weighed is not None:
         inputs["structure"]["acceleration_m_s2"] = [float(x) for x in weighed]   # section 19: only when nonzero
     return inputs
@@ -837,48 +845,147 @@ CONTACT_BALANCE = 1e-9
 FITTED_SURFACES = ("cylinder", "cone", "sphere", "torus")
 
 
-def contact_surface(solid, tag):
-    """What the true normal of a contact face is made from (section 11.5), in the parent, where the PLC is: ``surface``,
-    the kind of the contact tag's face in the PLC's ``curved`` list (absent: a plane), and for a fitted kind ``points_m``
-    and ``rough``, the face's PLC vertices in metres (they lie on the CAD surface) and the mean of their facets' normals.
-    A plane's facets have its normal; a free-form face (``"other"``) takes its facets' normals in this version, since the
-    points of its edges would split the order 1 mesh."""
-    kind = next((c.get("surface", "other") for c in solid["plc"].get("curved", []) if c["tag"] == tag), None)
-    if kind is None:
-        return {}
+#: a CAD face's fit is used where its PLC vertices lie within this fraction of the face's size of the fitted surface:
+#: they lie on the CAD surface, so a true fit holds them to rounding (3.2e-15 rad in normal measured), and a fit that
+#: misses by more has taken points of another surface
+FIT_TOLERANCE = 1e-6
+
+
+def contact_surface(solid, tag, slave=None):
+    """What the true normals of a contact face are made from (section 11.5), in the parent, where the PLC is: one entry
+    per pair of CAD faces of the contact (its ``faces``, the worker's contact pairs), in ``faces``, each ``{"face",
+    "surface"}`` with the slave's face and its kind from the reply's face table, and for a fitted kind ``points_m`` and
+    ``rough``, the PLC vertices of the facets on that pair in metres (they lie on the CAD surface) and the mean of their
+    facets' normals. A plane's facets have its normal; a free-form face (``"other"``) takes its facets' normals in this
+    version, since the points of its edges would split the order 1 mesh. ``slave`` is the pair's slave body (the
+    tag's first body where not given). Without the contact pairs a contact of one pair of faces is that pair; one of
+    several has no fit (``faces`` empty, ``curved`` whether any of its faces is curved) and takes its facets' normals."""
+    contact = next((c for c in solid.get("contacts", []) if c["tag"] == tag), None)
+    plc = solid["plc"]
+    if contact is None or not contact.get("faces"):
+        return dict(faces=[])
+    side = 0 if (slave or contact["bodies"][0]) == contact["bodies"][0] else 1
+    table = cad_mesh.faces_of_solid(solid)
+    pairs = plc.get("facet_pairs")
+    if pairs is None and len(contact["faces"]) > 1:
+        return dict(faces=[], curved=any((table.get(pair[side]) or {}).get("surface", "plane") != "plane"
+                                         for pair in contact["faces"]))
+    mesh_plc = cad_mesh.Plc(solid)
+    out = []
+    for k, pair in enumerate(contact["faces"]):
+        face = pair[side]
+        kind = (table.get(face) or {}).get("surface", "plane")
+        entry = dict(face=face, surface=kind)
+        if kind in FITTED_SURFACES:
+            rows = [mesh_plc.triangles[i] for i in mesh_plc.tag_facets.get(tag, []) if pairs is None or pairs[i] == k]
+            if rows:
+                corners = mesh_plc.points[np.concatenate(rows)]
+                facet = np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0])
+                facet /= np.linalg.norm(facet, axis=1, keepdims=True)
+                points, where = np.unique(np.round(corners.reshape(-1, 3), 9), axis=0, return_inverse=True)
+                rough = np.zeros_like(points)
+                np.add.at(rough, where.ravel(), np.repeat(facet, 3, axis=0))
+                rough /= np.linalg.norm(rough, axis=1, keepdims=True)
+                entry.update(points_m=(points * 1e-3).tolist(), rough=rough.tolist())
+        out.append(entry)
+    return dict(faces=out)
+
+
+def face_fit(entry):
+    """``(normals, reason)`` of one CAD face of a contact (``contact_surface``'s entry): ``normals`` the fitted
+    callable(points, facet_normals), or None where the face takes its facets' normals, with ``reason`` None for a
+    plane, else why (a free-form face, too few points to fit, or a fit whose points lie off it by more than
+    ``FIT_TOLERANCE`` of the face's size)."""
+    kind = entry.get("surface", "plane")
+    if kind == "plane":
+        return None, None
     if kind not in FITTED_SURFACES:
-        return dict(surface=kind)
-    corners = cad_mesh.Plc(solid).tag_triangles(tag)
-    if not len(corners):
-        return dict(surface=kind)
-    facet = np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0])
-    facet /= np.linalg.norm(facet, axis=1, keepdims=True)
-    points, where = np.unique(np.round(corners.reshape(-1, 3), 9), axis=0, return_inverse=True)
-    rough = np.zeros_like(points)
-    np.add.at(rough, where.ravel(), np.repeat(facet, 3, axis=0))
-    rough /= np.linalg.norm(rough, axis=1, keepdims=True)
-    return dict(surface=kind, points_m=(points * 1e-3).tolist(), rough=rough.tolist())
+        return None, "free-form"
+    if "points_m" not in entry:
+        return None, "no points"
+    from simcase import contact_surface_normals
+    points = np.asarray(entry["points_m"], dtype=float)
+    try:
+        normals, distance = contact_surface_normals(kind, points, np.asarray(entry["rough"], dtype=float))
+    except (ValueError, np.linalg.LinAlgError) as exc:
+        return None, str(exc)
+    size = float(np.ptp(points, axis=0).max()) if len(points) else 0.0
+    if not np.isfinite(distance) or distance > FIT_TOLERANCE * size:
+        return None, f"the fitted {kind} misses its points by {distance:.3g} m"
+    return normals, None
+
+
+class _FaceOf:
+    """Which CAD face each point the engine asks a normal at lies on: the slave triangle that holds it (its
+    projection inside the triangle, the nearest such triangle's plane), and that triangle's pair of faces (the
+    worker's contact pairs, in the tag's row order, as the split keeps them). Not the nearest face: a point is given
+    the face of the triangle it lies in."""
+
+    def __init__(self, corners, rows):
+        from scipy.spatial import cKDTree
+        self.a, self.b, self.c = corners[:, 0], corners[:, 1], corners[:, 2]
+        self.rows = np.asarray(rows, dtype=np.int64)
+        n = np.cross(self.b - self.a, self.c - self.a)
+        self.n = n / np.linalg.norm(n, axis=1, keepdims=True)
+        self.tree = cKDTree(corners.mean(axis=1))
+        self.k = min(16, len(corners))
+
+    def __call__(self, points):
+        _, near = self.tree.query(points, k=self.k)
+        near = near.reshape(len(points), -1)
+        a, b, c, n = self.a[near], self.b[near], self.c[near], self.n[near]
+        p = points[:, None, :]
+        height = np.einsum("qki,qki->qk", p - a, n)
+        x = p - height[..., None] * n
+        v0, v1, v2 = b - a, c - a, x - a
+        d00, d01, d11 = (np.einsum("qki,qki->qk", u, w) for u, w in ((v0, v0), (v0, v1), (v1, v1)))
+        d20, d21 = np.einsum("qki,qki->qk", v2, v0), np.einsum("qki,qki->qk", v2, v1)
+        det = d00 * d11 - d01 * d01
+        s, t = (d11 * d20 - d01 * d21) / det, (d00 * d21 - d01 * d20) / det
+        inside = np.minimum(np.minimum(s, t), 1 - s - t) >= -1e-6
+        score = np.where(inside, np.abs(height), np.inf)
+        best = score.argmin(axis=1)
+        if not np.all(np.isfinite(score[np.arange(len(points)), best])):
+            raise ValueError("a contact point lies on no triangle of its contact face")
+        return self.rows[near[np.arange(len(points)), best]]
 
 
 def contact_normals(inputs, mesh, contact):
-    """The outward normal of the slave's CAD face for one pair in contact (section 11.5), ``callable(points,
-    facet_normals)`` for the engine (``simcase.contact_surface_normals`` fitted to its PLC vertices), or None where the
-    facets' normals are taken: a plane, whose facets have its normal, and a free-form face (``contact_surface``)."""
-    if contact.get("surface") not in FITTED_SURFACES or "points_m" not in contact:
-        return None
-    from simcase import contact_surface_normals
-    normals, _ = contact_surface_normals(contact["surface"], np.asarray(contact["points_m"]), np.asarray(contact["rough"]))
-    return normals
+    """``(normals, rough)`` for one pair in contact (section 11.5): ``normals`` None where every triangle takes its
+    facet's normal, else callable(points, facet_normals) for the engine, each point given the normal of the CAD face
+    its triangle lies on (``face_fit``), a face without a fit its facet's; ``rough`` whether a curved face took its
+    facets' normals (``curved_warnings``)."""
+    faces = contact.get("faces", [])
+    fits = [face_fit(f) for f in faces]
+    rough = any(reason is not None for _, reason in fits) or bool(contact.get("curved"))
+    if not any(fn is not None for fn, _ in fits):
+        return None, rough
+    tag, slave = contact["tag"], contact["slave"]
+    tri = mesh.sides[slave][tag]
+    rows = mesh.contact_pairs.get(tag) if len(faces) > 1 else np.zeros(len(tri), dtype=np.int64)
+    if rows is None or len(rows) != len(tri):
+        return None, True
+    locate = _FaceOf(np.asarray(mesh.nodes, dtype=float)[tri], rows)
+
+    def normals(points, facet_normals):
+        points, out = np.asarray(points, dtype=float), np.array(facet_normals, dtype=float)
+        k = locate(points)
+        for i, (fn, _) in enumerate(fits):
+            mine = k == i
+            if fn is not None and mine.any():
+                out[mine] = fn(points[mine], out[mine])
+        return out
+    return normals, rough
 
 
-def curved_warnings(contacts, normals, warnings):
-    """The engine's warnings with section 11.9's ``W-CONTACT-P1-CURVED`` for each pair on a curved slave face that
-    took its facets' normals (a free-form face, section 11.5), which the engine cannot tell from a plane, in pair
-    order."""
+def curved_warnings(rough, warnings):
+    """The engine's warnings with section 11.9's ``W-CONTACT-P1-CURVED`` for each pair ``rough`` marks (a curved slave
+    face that took its facets' normals: a free-form face, or a fit that could not be used, section 11.5), which the
+    engine cannot tell from a plane, in pair order."""
     out = list(warnings)
-    for i, (c, n) in enumerate(zip(contacts, normals)):
-        if n is None and c.get("surface", "plane") != "plane" and not any(w["code"] == "W-CONTACT-P1-CURVED" and
-                                                      w["message"].startswith(f"contact pair {i} ") for w in out):
+    for i, flag in enumerate(rough):
+        if flag and not any(w["code"] == "W-CONTACT-P1-CURVED" and w["message"].startswith(f"contact pair {i} ")
+                            for w in out):
             out.append(dict(code="W-CONTACT-P1-CURVED", message=(
                 f"contact pair {i} lies on a curved face and is solved with first-order elements: its vertex pressures "
                 "are rough there; its total force and contact area can be trusted, and second-order elements give the "
@@ -1070,7 +1177,7 @@ def _solve_contact(mesh, inputs, el, report, lifted=None):
                                       1 if lifted is None else 2)
     report("structure")
     E = {b: s["bodies"][b]["E"] for b in mesh.bodies}
-    normals = [contact_normals(inputs, mesh, c) for c in contacts]
+    normals, rough = zip(*[contact_normals(inputs, mesh, c) for c in contacts]) if contacts else ((), ())
     try:
         solution, version, warnings = solve_matched_contact3d(
             mesh.galerkin, prescribed, E, el.nu, pairs, traction=el.traction, normals=normals,
@@ -1081,7 +1188,7 @@ def _solve_contact(mesh, inputs, el, report, lifted=None):
     except ValueError as exc:
         return _elastic_refusal(exc)
     if lifted is None:
-        warnings = curved_warnings(contacts, normals, warnings)
+        warnings = curved_warnings(rough, warnings)
         structure, u, vm, principal = _structure_values(mesh, inputs, el, solution, None, None, None)
     else:
         _, _, _, shear, lame = cad_structure_p2.moduli(mesh, s)
