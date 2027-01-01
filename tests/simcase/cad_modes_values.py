@@ -553,7 +553,7 @@ def build():
         "matching": "A mode's axis is the axis of its largest effective mass (values.modes[i].effective_mass_kg). "
                     "Modes compared by rank are the record's in rising frequency.",
         "tools": {"scikit-fem": record["references"][0]["version"], "generator": record["generator"]["path"],
-                  "generator_sha256": record["generator"]["sha256"], "record": SKFEM.relative_to(HERE).as_posix(),
+                  "generator_sha256": record["generator"]["sha256"], "record": str(SKFEM.relative_to(HERE)),
                   "values_sha256": record["values_sha256"], "same_mesh": "tests/simcase/cad_modes_reference.py"},
         "fixtures": fixtures,
         "cases": [wire(c) for c in cases],
