@@ -3,7 +3,8 @@
 """The warnings of a run, for every Studio page: what a record keeps, and the page's words for the codes.
 
 ``of(result)`` lists every warning of the document a result was solved from, the reader's and the solve's, as ``{code, path,
-message, acknowledged}``; ``add(record, found)`` writes them as ``record["warnings"]``, and writes nothing without one, so such a
+message, acknowledged}``; ``add(record, found)`` puts them first in ``record["warnings"]``, before what the page's adapter wrote there
+itself (a power balance that does not close, a note of a default), and writes nothing without one, so such a
 record is the one it was before. The page side is ``static/workspace-warnings.mjs``.
 
 A diagnostic's detailed message is English. ``static/workspace-warning-words.mjs`` holds the registry's Korean sentence for each
@@ -37,8 +38,12 @@ def of_diagnostics(diagnostics) -> list:
 
 
 def add(record: dict, found: list) -> dict:
+    """``found`` first, then the record's own entries that are not among them: the same code, place and message is one
+    warning (an entry without a place has ``None`` or ``""``)."""
     if found:
-        record["warnings"] = found
+        same = lambda w: (w["code"], w.get("path") or "", w["message"])
+        held = {same(w) for w in found}
+        record["warnings"] = [*found, *(w for w in record.get("warnings") or [] if same(w) not in held)]
     return record
 
 

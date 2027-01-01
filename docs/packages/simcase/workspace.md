@@ -406,6 +406,9 @@ A run can finish and still carry a warning: a value outside its usual range, a s
 limit. Steady heat, Joule heating, 3D models, 2D magnetics, Plates and shells, 3D frames, 2D physics and Particles and rays show **every** warning of the document and
 of its run above the result. The classic page at `/`, the optical results and the results of the 2D heat → optical modes model do not yet; a [3D chain](#the-3d-chain-electric-conduction--heat--thermal-stress) result shows the warnings of each physics on its result page and in its settings, and their count on the first screen of the result. Each line gives the code, the place in the document and the sentence. A warning that the document
 accepts (`accept`) stays in the list with its reason, without the sentence on how to accept it. Without a warning nothing is shown.
+On 2D physics the list also holds what the page adds itself, after the document's: on acoustics a power balance that does not close and the
+engine's own warnings, and on acoustics, electrochemistry and contact the notes (I codes), such as a default boundary. The count in
+*Run 1 ended with 2 warning(s)* leaves the notes out.
 
 A frame can get two of them: a material value or the gravity outside its usual range (`W-MAGNITUDE`), and a node coordinate
 that moved onto the picometre grid (`W-PM-ROUNDING`).

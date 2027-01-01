@@ -366,8 +366,8 @@ def _warnings(s, path, balances):
     for d in s.get("diagnostics") or []:
         if d.get("severity") not in ("warning", "info"):
             continue
-        message = d["message"] + (f" (acknowledged: {d['acknowledged']})" if d.get("acknowledged") else "")
-        out.append({"code": d["code"], "path": d.get("path") or None, "message": message})
+        out.append({"code": d["code"], "path": d.get("path") or None, "message": d["message"],
+                    **({"acknowledged": d["acknowledged"]} if d.get("acknowledged") else {})})
     said = " ".join(d["message"] for d in s.get("diagnostics") or [])
     for w in s.get("engine_warnings") or []:
         if w["message"] not in said:
