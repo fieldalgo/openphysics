@@ -370,7 +370,7 @@ def test_item7_a_spurious_state_carries_the_conduction_heat_and_is_warned(record
     record_property("item7", {"nu": nu, "peclet": peclet, "warned": bool(found)})
     print(f"item 7: Nu {nu:.4f}, max|u| L / alpha {peclet:.2f}, warned {bool(found)}")
     assert peclet >= bf.REST_PECLET                      # the old trigger alone stays silent here
-    assert found and "within 1% of the conduction heat" in found[0]
+    assert found and "at most 1% above the conduction heat" in found[0]
 
 
 # ------------------------------------------------------------------------------------------------- G13
