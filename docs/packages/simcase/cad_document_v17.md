@@ -545,7 +545,14 @@ they hold at order 2 is measured before the warnings are given there (section 11
 A contact solve needs more than a `structural` solve of the same mesh: what it keeps grows with the contact area, and
 a flat contact in which everything presses is the costliest.
 
-- The limits of elements and unknowns are those of a `structural` study.
+- The limits of elements and unknowns are those of a `structural` study, and so is the time limit of a run.
+- **Its time before the run.** The estimate (version 12 section 8) takes a first-order structure that solves a pair in
+  contact at 1.22 s per 1000 tetrahedra in place of the structure's 0.379, so that its time, and the warning over the
+  time limit (version 14 section 9), count the contact. Its time grows faster than the mesh: two blocks held each at
+  its own face took 0.40 s per 1000 tetrahedra at 32,425 to 0.75 at 279,296, about T^1.41, and the slope is where that
+  trend meets the limit (about 742,000 tetrahedra), above every measured run
+  (`tests/simcase/data/cad_time_contact.json`). At order 2 the structure's slope stands until the contact solve's is
+  measured. The warning never refuses.
 - Before the solve the memory is counted from the mesh and the contact areas, in a child with its own limit, as version
   16 section 15.4 does for a static solve. A count above the run's memory limit is refused with `contact_memory` and
   nothing is factored. The watchdog stays: a run the count lets through that still outgrows the limit ends with
