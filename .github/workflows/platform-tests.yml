@@ -26,8 +26,9 @@ on:
   workflow_dispatch:
     inputs:
       tests:
-        # A manual check of some tests only: their pytest arguments (node ids, -k, -s), run once per platform in one
-        # job, without the shard, the MCP server tests and the license check. Empty: the eight parts, as scheduled.
+        # A manual check of some tests only: their pytest arguments (node ids, -k, -s; split at spaces), run with
+        # -m "not slow" once per platform in one job, without the shard, the MCP server tests and the license check.
+        # Empty: the eight parts, as scheduled.
         description: "pytest arguments to run instead of the eight parts (empty: the whole non-slow suite)"
         required: false
         default: ""
@@ -119,7 +120,7 @@ jobs:
           DISPATCHED_TESTS: ${{ inputs.tests }}
         run: |
           read -r -a arguments <<< "$DISPATCHED_TESTS"
-          python -m pytest -q -ra -p no:cacheprovider --junitxml=.validation/platform-tests-dispatched.xml "${arguments[@]}"
+          python -m pytest -q -ra -m "not slow" -p no:cacheprovider --junitxml=.validation/platform-tests-dispatched.xml "${arguments[@]}"
       # Part 1 only, report only. The simcase MCP server's tests on their own (the SDK, and on Windows
       # pywin32, come from the pins above), so their result does not depend on which shard holds them.
       - name: simcase MCP server tests (part 1, report only)
