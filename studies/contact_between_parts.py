@@ -196,6 +196,10 @@ Saddle.refine to 1e-11.
 Where 10a and 10b hold the engine takes it at first order for bodies held by contact only; bodies held by supports keep
 today's route to the bit.
 
+Added after the eighth round's runs, and why: 10a's pressures were 3.6e-8 from the fifth round's with the same set and
+residuals of 1.9e-13, so ``check10`` takes the fifth round's pressures on its own set to a displacement by one factor
+of S_A and measures the set's gaps (reported only; the verdict stands).
+
 Usage: python studies/contact_between_parts.py {q1|q2|q3|q4|q5|check} [options]; one JSON line per record.
 Steel, E 200 GPa and nu 0.3, except where a case says otherwise.
 """
@@ -1061,8 +1065,8 @@ class Saddle:
     """9: for each set A, u and p_A together from [S_A -G_A^T; -G_A 0] by MINRES with diag(a two-level cycle of S_A,
     W_A / r) as its preconditioner; S_A = K + r G_A^T W_A^-1 G_A, the cycle built again for each set."""
 
-    def __init__(self, model, K, contact, fixed, weight=1.0):
-        self.model, self.K, self.fixed = model, K.tocsr(), fixed
+    def __init__(self, model, K, contact, fixed, weight=1.0, inner="cycle"):
+        self.model, self.K, self.fixed, self.inner = model, K.tocsr(), fixed, inner
         self.free = np.setdiff1d(np.arange(model.size), fixed)
         self.G, self.w = contact.G.tocsr(), contact.weight
         self.Gf = self.G[:, self.free].tocsr()
@@ -1075,7 +1079,7 @@ class Saddle:
         self.held = np.zeros(model.size, bool)
         self.held[fixed] = True
         from galerkin import _amg
-        self.interpolation = _amg.vertex_interpolation(model.ends, model.vertices)
+        self.interpolation = _amg.vertex_interpolation(model.ends, model.vertices) if model.order == 2 else None
         self.steps, self.setup_s, self.iterate_s, self.refinements = [], 0.0, 0.0, []
 
     def _system(self, rows):
@@ -1083,8 +1087,20 @@ class Saddle:
         start = time.perf_counter()
         GA = self.G[rows]
         S_full = (self.K + self.r * (GA.T @ sp.diags(1 / self.w[rows]) @ GA)).tocsr()
-        cycle, _ = _amg.two_level_elastic_preconditioner(S_full, self.held, self.model.x, self.interpolation)
         S = S_full[self.free][:, self.free].tocsr()
+        if self.model.order == 2:
+            cycle, _ = _amg.two_level_elastic_preconditioner(S_full, self.held, self.model.x, self.interpolation)
+        elif self.inner == "cycle":                                                   # 10: one V-cycle at first order
+            cycle, _ = _amg.elastic_preconditioner(S_full, self.held, self.model.x)
+        else:                                                                           # 10: a factor of S_A
+            from galerkin.core.cholesky import Fronts
+            from galerkin._structural_eigen import _with_transpose
+            Sc = S.tocsc()
+            Sc.sum_duplicates()
+            Sc.sort_indices()
+            Sc = _with_transpose(Sc)
+            node = self.free // 3
+            cycle = Fronts(Sc, self.model.x[node], np.unique(self.model.place[node], return_inverse=True)[1].ravel()).factor(Sc).solve
         del S_full
         self.setup_s += time.perf_counter() - start
         return S, GA[:, self.free].tocsr(), cycle
@@ -1253,6 +1269,75 @@ def saddle(path, held_by_contact=0, final=13, refine=0):
         row.update(same_set=bool(np.array_equal(ref["active"], active)), difference=float(np.abs(ref["p"] - p).max() / ref["p"].max()))
     np.savez(f"{path[:-4]}_saddle_{held_by_contact}.npz", p=p, active=active)
     say(**row, s=round(time.perf_counter() - began, 1))
+
+
+def saddle1(path, inner="cycle"):
+    """10: the saddle solve at first order on 5g's plate held along z by the contact alone, from every vertex pressed, r
+    times 0.1, refined to 1e-11, S_A preconditioned by ``inner`` ("cycle" or "factor"), against the fifth round's
+    answer at r times 0.1 (w_<plates>_1_0.1)."""
+    row = dict(question="10", part=Path(path).stem, inner=inner)
+    began = time.perf_counter()
+    model, fixed, f, values = _plates(path, 1, 1)
+    contact, K = Contact(model), model.stiffness()
+    row.update(unknowns=model.size - len(fixed), vertices=contact.G.shape[0], assemble_s=round(time.perf_counter() - began, 1))
+    t = time.perf_counter()
+    system = Saddle(model, K, contact, fixed, 0.1, inner)
+    log = []
+    try:
+        u, p, active, sets = system.solve(f, values, fixed, log=log, refine=1e-11)
+    except (ValueError, Cycle, MemoryError) as exc:
+        say(**row, failed=f"{type(exc).__name__}: {exc}"[:300], steps=system.steps, s=round(time.perf_counter() - t, 1))
+        return
+    solve_s = time.perf_counter() - t
+    freed = np.setdiff1d(np.arange(model.size), fixed)
+    residual = (K @ u - f - contact.G.T @ p)[freed]
+    g = contact.G @ u / contact.weight
+    row.update(sets=sets, changes=log, steps=system.steps, steps_total=int(np.sum(system.steps)), pressed=int(active.sum()),
+               refinements=system.refinements, setup_s=round(system.setup_s, 1), iterate_s=round(system.iterate_s, 1),
+               solve_s=round(solve_s, 1),
+               equilibrium=float(np.abs(residual).max() / max(np.abs(f[freed]).max(), np.abs(contact.G.T @ p).max())),
+               min_pressure=float(p.min() / p.max()), min_gap=float(g.min() / np.abs(u).max()),
+               complementarity=float(np.abs(p * g).max() / (p.max() * np.abs(g).max())))
+    saved = Path(path).with_name(f"w_{Path(path).stem}_1_0.1.npz")
+    if saved.exists():
+        ref = np.load(saved)
+        row.update(same_set=bool(np.array_equal(ref["active"], active)), difference=float(np.abs(ref["p"] - p).max() / ref["p"].max()))
+    np.savez(f"{path[:-4]}_saddle1.npz", p=p, active=active)
+    say(**row, s=round(time.perf_counter() - began, 1))
+
+
+def check10(path):
+    """(after the eighth round, reported only) on the fifth round's set of 5g's plate held by contact alone: for the
+    fifth round's pressures and for 10a's, u = S_A^-1 (the load + G_A^T p) by one factor of S_A, then the gaps of the
+    set, the one residual left once equilibrium holds exactly: the smaller is the closer answer of that set."""
+    from galerkin.core.cholesky import Fronts
+    from galerkin._structural_eigen import _with_transpose
+    model, fixed, f, values = _plates(path, 1, 1)
+    contact, K = Contact(model), model.stiffness()
+    system = Saddle(model, K, contact, fixed, 0.1, "factor")
+    ref = np.load(Path(path).with_name(f"w_{Path(path).stem}_1_0.1.npz"))
+    saved = Path(f"{path[:-4]}_saddle1.npz")
+    mine = np.load(saved) if saved.exists() else None
+    rows = np.flatnonzero(ref["active"])
+    free, r, w = system.free, system.r, contact.weight[rows]
+    u0 = np.zeros(model.size)
+    u0[fixed] = values
+    right, gap0 = (f - K @ u0)[free], contact.G @ u0
+    GA = contact.G[rows][:, free].tocsr()
+    S = (K[free][:, free] + r * (GA.T @ sp.diags(1 / w) @ GA)).tocsc()
+    S.sum_duplicates()
+    S.sort_indices()
+    S = _with_transpose(S)
+    node = free // 3
+    lu = Fronts(S, model.x[node], np.unique(model.place[node], return_inverse=True)[1].ravel()).factor(S)
+    row = dict(question="check10", part=Path(path).stem)
+    if mine is not None:
+        row.update(same_set=bool(np.array_equal(ref["active"], mine["active"])),
+                   difference=float(np.abs(ref["p"] - mine["p"]).max() / ref["p"].max()))
+    for name, p in (("fifth_round", ref["p"]),) + ((("tenth_a", mine["p"]),) if mine is not None else ()):
+        u = lu.solve(right - r * (GA.T @ (gap0[rows] / w)) + GA.T @ p[rows])
+        row[f"gap_{name}"] = float(np.abs((GA @ u + gap0[rows]) / w).max() / np.abs(u).max())
+    say(**row)
 
 
 def engine2(path, held_by_contact=0):
@@ -2120,7 +2205,7 @@ if __name__ == "__main__":
     import os                                                                         # STUDY_PACKAGES: another checkout's packages
     sys.path[:0] = [str(p) for p in sorted((Path(os.environ.get("STUDY_PACKAGES", Path(__file__).resolve().parents[1] / "packages"))).glob("*/src"))]
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("question", choices=["check", "mesh", "pin", "held", "q1", "q2", "q3", "q4", "q5", "iterate", "liftoff", "normals", "bounded", "pressure", "second", "saddle", "engine2"])
+    parser.add_argument("question", choices=["check", "mesh", "pin", "held", "q1", "q2", "q3", "q4", "q5", "iterate", "liftoff", "normals", "bounded", "pressure", "second", "saddle", "engine2", "saddle1", "check10"])
     parser.add_argument("more", nargs="*", help="mesh OUT; q1 PLATES.npz whole|once|contact3d [1|2]")
     given = parser.parse_args()
     more = given.more[:2] + [int(v) for v in given.more[2:]]
