@@ -1,0 +1,7 @@
+{
+ "cad_worker_files": {
+  "files": [
+   "tests/simcase/test_cad_contact_runner.py"
+  ]
+ }
+}
