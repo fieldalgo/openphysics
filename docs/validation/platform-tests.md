@@ -26,7 +26,6 @@ compares the last bits.
 | `tests/galerkin/test_static_rounding3d.py::test_a_small_part_is_judged_by_its_own_strain` | macOS | the unrefined error >= 1e-2 (the case shown) | 9.96e-3 | 6.1e-2 | registered, not met (macOS) |
 | `tests/galerkin/test_plate_shell_rounding.py::test_very_thin_plates_deflect_as_thin_ones_do` | macOS | rounding estimate <= 1e-10 | 1.35e-10 | 5.1e-11 | registered, not met (macOS) |
 | `tests/galerkin/test_electrostatic_actuation.py::test_b9_units` | macOS | unit-scaled path within 1e-9 of the largest | 1.07e-9 | 4.6e-11 | registered, not met (macOS) |
-| `tests/galerkin/test_heat_balance_floor.py::test_f1_the_3d_rod_is_accepted` | macOS | the rod's conservation residual above 1e-10 (the case the rule is for) | 7.0e-11 | above 1e-10 | registered, not met (macOS) |
 | `tests/galerkin/test_transient_buoyant_flow.py::test_kelvin_m_a_slow_phase_at_a_few_eps_is_no_rounding_stop` | macOS | error <= 5 eps 300 / 3e-12 (0.111) | 0.192 | within | registered, not met (macOS) |
 | `tests/galerkin/test_axisymmetric_tm0_lowfreq.py::test_l1_static_field_on_the_axis_patch` | macOS | field within 2 (kl)^2 + 1e-8 of (0, -1) | 2.03e-8 | 3.6e-15 | registered, not met (macOS) |
 | `tests/galerkin/test_amg_cycle.py::test_a_scalar_cycle_smooths_its_one_by_one_blocks_bit_for_bit` | macOS | the sweep equals PyAMG's bit for bit | last bits differ | equal | registered, not met (macOS) |
@@ -82,7 +81,7 @@ code a runaway gives, or the CAD work's own tests.
 |---|---|---|---|---|---|
 | `tests/simcase/test_richards2d_recheck_references.py::test_the_recheck_references_reproduce` | macOS | C10's stored e | 0.00979 against 0.1199 | equal | registered, not met (macOS) |
 | `tests/simcase/test_richards2d_review_atmospheric.py::test_ak21_the_stall_beside_clay_loam_names_air_entry_head` | macOS | refused at the stall | not refused | refused | registered, not met (macOS) |
-| `tests/simcase/test_richards2d_step_check.py::test_the_warning_comes_first_whatever_the_share` | macOS | each large change's shares above the limit | not all | all | registered, not met (macOS) |
+| `tests/simcase/test_richards2d_step_check.py::test_the_warning_comes_first_whatever_the_share` | macOS | each large change's shares above the limit | not all: the bottom inflow's estimate passes 0.03 with a share of 7e-9 | all: the bottom inflow's estimate is 0.026 (share 7e-9), at the onset of drainage, which the coarse run's own halving decides | registered, not met (macOS) |
 | `tests/simcase/test_electrochemistry_start_review.py::test_a_restart_that_reaches_a_clearly_negative_concentration_is_refused` | macOS | the 10 s step from 0 V is refused | warned (the first attempt converged) | refused | registered, not met (macOS) |
 | `tests/simcase/test_thermoelectric3d_documents.py::test_k4_an_interval_of_thermal_runaway_is_named` | macOS | E-OUTSIDE-VALID | E-LOOP-DIVERGED | E-OUTSIDE-VALID | registered, not met (macOS) |
 | `tests/simcase/test_studio_finite_plasticity3d.py::test_w1_the_p1_warning_at_the_element_order` | macOS | two warnings | one (rounding decides a halving) | two | registered, not met (macOS) |

@@ -117,6 +117,7 @@ The keys are the engines' own, with the engines' defaults:
 | `spectral_radius` | refused | absent: the engine's default (Newmark's average acceleration); a number in [0, 1]: generalized-α |
 | `consistent_start` | refused | absent: the engine's default; `true` or `false` |
 | `save_every` | refused | 1 |
+| `check_time_step` | refused | `true` (default): [the time-step check](#the-time-step-check); `false` turns it off |
 
 `spectral_radius` and `consistent_start` are passed to the engine only when the document gives them, so a later
 change of the engine's defaults changes such a document's result. The summary's `engine_options` records the values
@@ -341,6 +342,59 @@ An inflow from rest at a coarse step can still warn for the interface transfer: 
 ramped from rest warns at step 10 of Δt 0.02, and the text names half the step, which removes it and brings the
 largest deflection from −24 % to −8.7 % of Δt 0.0025's ([Limits](../galerkin/fsi.md#limits)). Below a critical
 step the transfer's growth is the other case, and then the text names a larger step.
+
+## The time-step check
+
+A coarse time step can make an inflow-driven run 10 to 60 % off in its largest deflection, and no other check says
+so: the run is stable, its energy closes and its forces look reasonable. So every `fsi.transient2d` run solves the
+document once more with every other instant of `study.time` (twice the step; with an odd number of steps the last
+instant is left out of both) and compares the largest displacement of the solid's interface over the run.
+
+- More than 4 % apart: `W-FSI-TIME-STEP` (at `physics.<name>`). The error at the step is at least of this order,
+  unless the structure rings faster than the steps. The message gives a step to use: the step split into 2^k parts,
+  k the smallest whole number with the change over 2^k at most 1.5 %, and at least 1; if the run at that step warns
+  again, halve once more. If a run at a smaller step reports `W-FSI-ENERGY` or fails, go back to the smallest step that did not; if that run still reports
+  `W-FSI-TIME-STEP`, no time step may get within 5 % for the case: give the inflow a slower, smooth rise or refine
+  the interface mesh.
+- **It judges only the largest deflection**, not the forces and not the late times of the run. When it warns, its
+  text also gives, for information, how much the last 10 % of the steps (the RMS of the largest interface
+  displacement there) and the largest force on the interface change at twice the step; those numbers never decide
+  the warning.
+- An inflow or moving wall that starts suddenly (at the first instant a prescribed velocity differs from the fluid at
+  rest by more than 5 % of its largest value) cannot be checked by comparing steps: `W-FSI-TIME-STEP-UNCHECKED`. Give
+  it a rise.
+- If the check itself fails, the run keeps its result and reports `W-CHECK-FAILED` at `physics.<name>`: compare a
+  run at half the time step yourself. The information-only numbers are left out when they cannot be measured; they
+  never change the verdict.
+- The run at twice the step failing or growing (its largest displacement more than twice this run's) is also
+  `W-FSI-TIME-STEP-UNCHECKED`; the result is kept, but nothing confirms it.
+- When the solid's first period without fluid has fewer than 4 steps, `I-FSI-TIME-STEP-RINGING`: ringing at that
+  period is not visible to the comparison; no problem if the inflow rises much more slowly than that period. The fluid
+  only lengthens the real period. A silent comparison is not a proof.
+- Fewer than 4 steps are not checked (`I-FSI-TIME-STEP-NOT-CHECKED`).
+
+**Cost.** The second run has half the steps and keeps no fields. Measured on 235 pairs of runs of plates and the
+flap example (one thread, 2.1 GHz): it adds a median of 54 % of the run's time, and at most 84 %. On 187 later runs (2D, 3D and documents) it added
+50.4 % of their total time, and at most 95 % to a single run. The shipped
+start-up example takes about 61 to 73 % longer. Peak memory is the same with the check on and off (262 MiB
+for the start-up example on one process): the second run's fields are dropped once its largest displacement is
+read. In long runs the peak can grow by about the coarse run's history, since the run's own fields stay in memory
+while the coarse run is solved. **To turn it off,** give `"check_time_step": false` in the physics entry;
+the run then reports `I-FSI-TIME-STEP-NOT-CHECKED`. The result's arrays are the same, bit for bit, either way.
+
+**A short pulse.** Comparing two steps cannot see an error that both steps make alike. On a 3D plate driven by a
+half-sine inflow pulse of 0.05 s, Δt 0.04 was 55 % low in the largest deflection and silent: the runs at 0.04 and
+0.08 both missed the same peak (d 1.9 %). If the inflow or the load has a short pulse, take a step that is a small
+fraction of the pulse's width (at most a fifth), whatever the check says.
+
+**Guidance.** On the plates of the survey behind the check, the error of the largest deflection came mostly from two
+causes, not from the time integration's damping (Newmark and generalized-α at ρ∞ 0.8 and 0.5 agreed within 4 points):
+an inflow that rises over few steps (runs within 5 % had at least 8 steps in the rise) and too few steps per period
+of the plate (about 15 or more). A slower, smooth rise cut the error at Δt 0.02 from about −24 % to −3 to −8 % on
+plates resolved in time; a plate with under 2 steps per period stayed about −31 % off whatever the rise.
+
+The engine functions `galerkin.fsi.check_time_step_2d` and `galerkin.fsi3d_transient.check_time_step_3d` run the
+same rule on a run of the engines; called directly, the engines do not check.
 
 ## Cost
 

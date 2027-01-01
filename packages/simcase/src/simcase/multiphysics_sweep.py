@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import csv
 import dataclasses
+import gc
 import io
 import math
 import os
@@ -225,8 +226,8 @@ def run(doc, verbose: bool = True, *, on_event=None, on_result=None, outdir=None
 
     ``workers=N`` (with ``outdir``) solves the points in N processes of ``points.WorkerPool``, one BLAS thread each.
     The first solved point is alone: its peak memory tells how many of the N the available memory can hold.
-    A worker that ends without a result has its point solved once more in a new one, then the point is
-    ``refused``.
+    A worker that ends without a result has its point solved once more in a new one, and a worker's ``MemoryError``
+    has it solved once more there; then the point is ``refused``. Without workers a ``MemoryError`` ends the sweep.
 
     ``on_event`` gets one dict per step:
 
@@ -404,13 +405,13 @@ class _Sweep:
 
         def finish(entry):
             i = indices[entry["index"]]
-            if entry["status"] != "ok":                # the worker ended twice: nothing of the point came back
-                # the exit code of a worker does not tell why it ended
+            answer = entry.get("summary") or {}
+            # a worker that ended twice, of which the exit code does not tell why, or a point twice without memory
+            failed = entry.get("error") or answer.get("no_memory")
+            if failed is not None:
                 self.finished(i, {"status": "refused", "code": None, "path": None, "message":
-                                  f"{entry['error']}; the memory may have been too small for {pool.workers} workers at once: "
-                                  "sweep this value again with fewer workers, or without workers"}, [], time.perf_counter() - self.since[i])
+                                  f"{failed}; {_memory_words(pool.workers)}"}, [], time.perf_counter() - self.since[i])
                 return
-            answer = entry["summary"]
             if "ended" in answer:
                 raise answer["ended"]
             measured.update(answer["memory"], done=answer["update"]["status"] == "done")
@@ -450,26 +451,46 @@ class _Sweep:
         return fit
 
 
+def _memory_words(workers: int) -> str:
+    """Why a point may have failed beside ``workers - 1`` others, and what to do."""
+    if workers == 1:
+        return ("the memory may have been too small for this point, which ran alone: solve it with larger elements or on a "
+                "computer with more memory")
+    return (f"the memory may have been too small for {workers} workers at once: sweep this value again with fewer workers, or "
+            "without workers")
+
+
 #: in a worker: the sweep it works for and what it keeps between the points of that sweep
 _WORKER: dict = {}
 
 
 def _point_in_worker(task: dict, max_nodes=None) -> dict:
-    """A worker's run of one point: its entry, or under ``ended`` the exception that ends the sweep."""
+    """A worker's run of one point: its entry, under ``no_memory`` the words of a point that twice found no memory, or
+    under ``ended`` the exception that ends the sweep."""
     from .available_memory import resident_bytes
+    from .points import ATTEMPTS
     job, i, started = task["job"], task["index"], time.perf_counter()
     if not _WORKER:
         threading.Thread(target=_end_with_parent, daemon=True).start()
     if _WORKER.get("token") != task["token"]:
         _WORKER.update(token=task["token"], state=_State(job["still"]))
     partial = Path(job["outdir"]) / (_folder(i) + ".partial")
-    if partial.exists():                               # of a worker that ended on this point
-        shutil.rmtree(partial)
-    try:
-        update, found, solved = _solve_point(job, i, _WORKER["state"])
-        del solved
-    except Exception as exc:                           # noqa: BLE001 - raised again in the sweep's process
-        return {"ended": _portable(exc)}
+    for _ in range(ATTEMPTS):
+        if partial.exists():                           # of a worker, or an attempt, that ended on this point
+            shutil.rmtree(partial)
+        try:
+            update, found, _solved = _solve_point(job, i, _WORKER["state"])
+            del _solved
+            break
+        except MemoryError as exc:
+            failed = f"MemoryError: {exc}" if str(exc) else "MemoryError"
+        except Exception as exc:                       # noqa: BLE001 - raised again in the sweep's process
+            return {"ended": _portable(exc)}
+        _WORKER["state"] = _State(job["still"])        # without what it kept, which takes memory too
+        gc.collect()
+    else:
+        shutil.rmtree(partial, ignore_errors=True)
+        return {"no_memory": f"the point ended {ATTEMPTS} times for lack of memory ({failed})"}
     now, peak = resident_bytes()
     return {"update": update, "found": found, "seconds": time.perf_counter() - started, "memory": {"now": now, "peak": peak}}
 

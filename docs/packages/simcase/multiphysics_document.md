@@ -686,7 +686,7 @@ the temperature and the stress of every voltage.
 - **A point that fails in its solve** (a refusal, a loop that does not converge, an error of the solver) is
   recorded as `refused` with its `code`, `path` and `message`, and the next point runs. `simcase run` then writes the results,
   names each refused point and ends with exit code 2. An interrupt, a lack of memory, a full disk or a
-  defect of the program ends the sweep with that error: the finished points stay on disk and the others
+  defect of the program ends the sweep with that error (with workers, a lack of memory refuses the point only): the finished points stay on disk and the others
   are `cancelled`.
 - **Nothing is solved twice without need.** The physics that the swept value does not reach through the couplings are solved at
   the first point and used again; each point lists them under `reused`. Sweeping the first physics
@@ -700,7 +700,7 @@ the temperature and the stress of every voltage.
   Without it they run one after another, which needs less memory and for a flow that is used again can be as fast, because each process solves
   the flow for itself. The first point runs alone: its peak memory tells how many workers the available memory holds, and
   a smaller number is said in `log.txt` (where the memory cannot be read, as on macOS and Windows, the number is as asked). A process that ends
-  without an answer has its point solved once more; if that one ends too, the point is `refused` with the words that
+  without an answer, or has no memory for its point (`MemoryError`), has it solved once more; if that fails too, the point is `refused` with the words that
   the memory may have been too small and that fewer workers can help.
   The points' arrays and the order in every file do not depend on the number of workers. The `reused` lists and `log.txt` can: which
   physics a process had solved before depends on the points it got. That changes no other file.

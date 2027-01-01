@@ -316,6 +316,59 @@ def test_p5_a_point_whose_worker_ends_twice_is_refused_and_says_what_to_do(alone
     _assert_same_sweep(alone, tmp_path / "o", but=[1])
 
 
+@pytest.mark.parametrize("failures", [1, 2])
+def test_p5_a_point_that_finds_no_memory_in_a_worker_is_solved_once_more_then_refused(failures, tmp_path, monkeypatch):
+    """The worker's function in this process, where its solve can be made to fail."""
+    doc = Document.from_dict(voltage(strip(), values=(0.05, 0.1)))
+    real, left = multiphysics_sweep._solve_point, [failures]
+
+    def solve(job, i, state):
+        if i == 1 and left[0]:
+            left[0] -= 1
+            (tmp_path / "o" / "point_0001.partial").mkdir()
+            state.store.kept["old"] = None
+            raise MemoryError("Unable to allocate 9 GiB")
+        assert "old" not in state.store.kept
+        return real(job, i, state)
+    monkeypatch.setattr(multiphysics_sweep, "_solve_point", solve)
+    monkeypatch.setattr(multiphysics_sweep, "_WORKER", {"token": None})
+    answers = []
+
+    class Pool:
+        def __init__(self, workers, runner):
+            self.workers = workers
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            pass
+
+        def run(self, tasks, max_nodes, finish, started, waiting):
+            for k, task in enumerate(tasks):
+                started(k)
+                answers.append(multiphysics_sweep._point_in_worker(task))
+                finish({"index": k, "status": "ok", "summary": answers[-1]})
+    monkeypatch.setattr(points, "WorkerPool", Pool)
+    result = multiphysics.run(doc, verbose=False, outdir=tmp_path / "o", workers=2)
+    assert left == [0]
+    if failures == 1:
+        assert [p["status"] for p in result.points] == ["done", "done"]
+        return
+    assert [p["status"] for p in result.points] == ["done", "refused"] and _points(tmp_path / "o") == ["point_0000"]
+    assert "2 times for lack of memory (MemoryError: Unable to allocate 9 GiB)" in result.points[1]["message"]
+    assert "larger elements" in result.points[1]["message"]
+    assert "fewer workers" in multiphysics_sweep._memory_words(2)
+
+
+def test_p5_without_workers_a_lack_of_memory_ends_the_sweep(tmp_path, monkeypatch):
+    def solve(*arguments):
+        raise MemoryError
+    monkeypatch.setattr(multiphysics_sweep, "_solve_point", solve)
+    with pytest.raises(MemoryError):
+        multiphysics.run(Document.from_dict(voltage(strip())), verbose=False, outdir=tmp_path / "o")
+
+
 def test_p5_an_exception_of_the_callback_ends_the_workers(alone, tmp_path):
     class Stop(Exception):
         pass

@@ -5508,10 +5508,6 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "the test's bound leaves no room for the rounding of another BLAS, LAPACK or SuperLU build"
   - **Next action:** "such bounds and the first row's factor of 4 are still to be decided"
   - **Impact:** macOS and Windows test results: not established: "Measured there: 1.07e-9"
-- **Item** ([The platform's rounding](platform-tests.md#the-platforms-rounding)): Test: `tests/galerkin/test_heat_balance_floor.py::test_f1_the_3d_rod_is_accepted`; Platform: macOS; Registered criterion: the rod's conservation residual above 1e-10 (the case the rule is for); Measured there: 7.0e-11; Linux: above 1e-10; Verdict: registered, not met (macOS)
-  - **Cause:** "the test's bound leaves no room for the rounding of another BLAS, LAPACK or SuperLU build"
-  - **Next action:** "such bounds and the first row's factor of 4 are still to be decided"
-  - **Impact:** macOS and Windows test results: not established: "Measured there: 7.0e-11"
 - **Item** ([The platform's rounding](platform-tests.md#the-platforms-rounding)): Test: `tests/galerkin/test_transient_buoyant_flow.py::test_kelvin_m_a_slow_phase_at_a_few_eps_is_no_rounding_stop`; Platform: macOS; Registered criterion: error <= 5 eps 300 / 3e-12 (0.111); Measured there: 0.192; Linux: within; Verdict: registered, not met (macOS)
   - **Cause:** "the test's bound leaves no room for the rounding of another BLAS, LAPACK or SuperLU build"
   - **Next action:** "such bounds and the first row's factor of 4 are still to be decided"
@@ -5644,10 +5640,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "A product decision or other work is pending"
   - **Next action:** "Each is kept until the decision is made."
   - **Impact:** macOS and Windows test results: not established: "Measured there: not refused"
-- **Item** ([Decisions pending](platform-tests.md#decisions-pending)): Test: `tests/simcase/test_richards2d_step_check.py::test_the_warning_comes_first_whatever_the_share`; Platform: macOS; Registered criterion: each large change's shares above the limit; Measured there: not all; Linux: all; Verdict: registered, not met (macOS)
+- **Item** ([Decisions pending](platform-tests.md#decisions-pending)): Test: `tests/simcase/test_richards2d_step_check.py::test_the_warning_comes_first_whatever_the_share`; Platform: macOS; Registered criterion: each large change's shares above the limit; Measured there: not all: the bottom inflow's estimate passes 0.03 with a share of 7e-9; Linux: all: the bottom inflow's estimate is 0.026 (share 7e-9), at the onset of drainage, which the coarse run's own halving decides; Verdict: registered, not met (macOS)
   - **Cause:** "A product decision or other work is pending"
   - **Next action:** "Each is kept until the decision is made."
-  - **Impact:** macOS and Windows test results: not established: "Measured there: not all"
+  - **Impact:** macOS and Windows test results: not established: "Measured there: not all: the bottom inflow's estimate passes 0.03 with a share of 7e-9"
 - **Item** ([Decisions pending](platform-tests.md#decisions-pending)): Test: `tests/simcase/test_electrochemistry_start_review.py::test_a_restart_that_reaches_a_clearly_negative_concentration_is_refused`; Platform: macOS; Registered criterion: the 10 s step from 0 V is refused; Measured there: warned (the first attempt converged); Linux: refused; Verdict: registered, not met (macOS)
   - **Cause:** "A product decision or other work is pending"
   - **Next action:** "Each is kept until the decision is made."

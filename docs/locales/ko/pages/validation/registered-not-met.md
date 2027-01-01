@@ -5586,10 +5586,6 @@
   - **원인:** "시험의 한계가 다른 BLAS, LAPACK, SuperLU 빌드의 반올림"
   - **다음 조치:** "그런 한계와 첫 줄의 계수 4는 아직 정해지지 않았습니다."
   - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: 1.07e-9"
-- **항목** ([플랫폼의 반올림](platform-tests.md#플랫폼의-반올림)): 시험: `tests/galerkin/test_heat_balance_floor.py::test_f1_the_3d_rod_is_accepted`; 플랫폼: macOS; 등록 기준: the rod's conservation residual above 1e-10 (the case the rule is for); 그곳에서 잰 값: 7.0e-11; Linux: above 1e-10; 판정: 등록, 미충족 (macOS)
-  - **원인:** "시험의 한계가 다른 BLAS, LAPACK, SuperLU 빌드의 반올림"
-  - **다음 조치:** "그런 한계와 첫 줄의 계수 4는 아직 정해지지 않았습니다."
-  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: 7.0e-11"
 - **항목** ([플랫폼의 반올림](platform-tests.md#플랫폼의-반올림)): 시험: `tests/galerkin/test_transient_buoyant_flow.py::test_kelvin_m_a_slow_phase_at_a_few_eps_is_no_rounding_stop`; 플랫폼: macOS; 등록 기준: error <= 5 eps 300 / 3e-12 (0.111); 그곳에서 잰 값: 0.192; Linux: within; 판정: 등록, 미충족 (macOS)
   - **원인:** "시험의 한계가 다른 BLAS, LAPACK, SuperLU 빌드의 반올림"
   - **다음 조치:** "그런 한계와 첫 줄의 계수 4는 아직 정해지지 않았습니다."
@@ -5722,10 +5718,10 @@
   - **원인:** "제품의 결정이나 다른 작업이 남았습니다"
   - **다음 조치:** "각 항목은 결정이 날 때까지 둡니다."
   - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: not refused"
-- **항목** ([결정 대기](platform-tests.md#결정-대기)): 시험: `tests/simcase/test_richards2d_step_check.py::test_the_warning_comes_first_whatever_the_share`; 플랫폼: macOS; 등록 기준: each large change's shares above the limit; 그곳에서 잰 값: not all; Linux: all; 판정: 등록, 미충족 (macOS)
+- **항목** ([결정 대기](platform-tests.md#결정-대기)): 시험: `tests/simcase/test_richards2d_step_check.py::test_the_warning_comes_first_whatever_the_share`; 플랫폼: macOS; 등록 기준: each large change's shares above the limit; 그곳에서 잰 값: not all: the bottom inflow's estimate passes 0.03 with a share of 7e-9; Linux: all: the bottom inflow's estimate is 0.026 (share 7e-9), at the onset of drainage, which the coarse run's own halving decides; 판정: 등록, 미충족 (macOS)
   - **원인:** "제품의 결정이나 다른 작업이 남았습니다"
   - **다음 조치:** "각 항목은 결정이 날 때까지 둡니다."
-  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: not all"
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: not all: the bottom inflow's estimate passes 0.03 with a share of 7e-9"
 - **항목** ([결정 대기](platform-tests.md#결정-대기)): 시험: `tests/simcase/test_electrochemistry_start_review.py::test_a_restart_that_reaches_a_clearly_negative_concentration_is_refused`; 플랫폼: macOS; 등록 기준: the 10 s step from 0 V is refused; 그곳에서 잰 값: warned (the first attempt converged); Linux: refused; 판정: 등록, 미충족 (macOS)
   - **원인:** "제품의 결정이나 다른 작업이 남았습니다"
   - **다음 조치:** "각 항목은 결정이 날 때까지 둡니다."
