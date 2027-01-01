@@ -23,7 +23,7 @@ Solution: the primal-dual active set, started from every vertex pressed. One Cho
 K + r G^T W^-1 G (W the vertices' areas, r a stiffness per length) serves every set; the pressures are found by
 GMRES, each step one solve with that factor, passing sets to a rough tolerance and the last to a tight one. The matrix
 is positive definite whenever the supports and every contact pressed hold the bodies, which the check before the solve
-ensures. A set that is not settled within ``SET_LIMIT`` (50) sets raises ``ContactConvergenceError``.
+ensures. A set that is not settled within ``SET_LIMIT`` (200) sets, or one seen before, raises ``ContactConvergenceError``.
 
 Limits of this stage: first-order tetrahedra; no friction, large sliding, thermal strain, self contact, or faces that
 do not touch at the start. Every body in a contact pair must be one connected piece. See
@@ -44,7 +44,7 @@ from scipy.spatial import cKDTree
 from . import _elasticity3d
 from ._contact_patch import warn_patch
 from ._public import ResultSurface
-from .contact2d import MAX_ITERATIONS, ContactConvergenceError
+from .contact2d import ContactConvergenceError
 from .contact3d import ContactPair3D, ElasticBody3D
 from .core.cholesky import Fronts, NotPositive
 
@@ -69,10 +69,11 @@ PRESS = 1e-9
 ROUGH, TOLERANCE = 1e-4, 1e-11
 #: a caller's normal more than this (rad) from the facet's somewhere on a pair: the face is curved
 CURVED = 1e-6
-#: the most active sets tried (galerkin.contact2d's limit): measured, bodies held by their supports settle in 6 or 7 sets
-#: on CAD meshes of up to 14,117 contact vertices; a plate held along z by the contact alone took 15 sets at 1,347
-#: vertices, 19 at 4,115 and about 61 at 14,117, which this limit refuses
-SET_LIMIT = MAX_ITERATIONS
+#: the most active sets tried; a set seen before ends the solve sooner (a cycle). Measured on CAD meshes of two plates:
+#: bodies held by their supports settle in 6 or 7 sets up to 14,117 contact vertices; a plate held along z by the
+#: contact alone, pressed off its middle, took 15 sets at 1,347 vertices, 19 at 4,115 and 61 at 14,117, with the right
+#: answer: a large contact that alone holds a body can take tens of sets, and a slow answer is kept over none
+SET_LIMIT = 200
 #: the collapsed Gauss rule on each contact triangle, exact to degree 2 n - 2
 RULE_POINTS = 5
 
@@ -307,7 +308,14 @@ def _pair(index, pair, systems, offsets, size, normals):
     np.add.at(vertex, rowof, np.einsum("qf,qa->fa", w, bary))
     twin = np.zeros(len(rows), dtype=int)
     twin[rowof.ravel()] = twins.ravel()
-    return dict(slave=si, master=mi, faces=faces, rowof=rowof, nodes=rows, twin=twin, G=G, weight=vertex, area=area,
+    # the normal at each vertex (its hat-weighted mean) and the rows of the relative normal motion there, pointwise
+    normal = np.zeros((len(rows), 3))
+    np.add.at(normal, rowof, np.einsum("qf,qa,qfi->fai", w, bary, n))
+    normal /= np.linalg.norm(normal, axis=1, keepdims=True)
+    r3 = np.repeat(np.arange(len(rows)), 3)
+    D = (sp.coo_matrix((normal.ravel(), (r3, (offsets[mi] + 3 * twin[:, None] + np.arange(3)).ravel())), shape=(len(rows), count))
+         - sp.coo_matrix((normal.ravel(), (r3, (offsets[si] + 3 * rows[:, None] + np.arange(3)).ravel())), shape=(len(rows), count))).tocsr()
+    return dict(slave=si, master=mi, faces=faces, rowof=rowof, nodes=rows, twin=twin, G=G, D=D, weight=vertex, area=area,
                 curved=curved)
 
 
@@ -352,7 +360,7 @@ def _rigid(systems, offsets, contact_bodies):
     return sp.hstack(blocks).tocsr(), np.array(owner), np.vstack(motion)
 
 
-def _physical(Z, owner, motion, systems, count):
+def _physical(Z, owner, motion, systems, count, keep_sign=False):
     """Motions Z (k, columns of R) as rigid motions of every body (k, B, 6): translation per unit, rotation in rad about
     the centroid, in reduced row echelon form in body order. The elimination runs on rotations times the body's size,
     so that both kinds compare; an entry below ``ROUND`` of its row's largest there is taken as zero."""
@@ -361,6 +369,14 @@ def _physical(Z, owner, motion, systems, count):
     for j, b in enumerate(owner):
         scaled[:, b] += Z[:, j, None] * motion[j]
     flat = scaled.reshape(len(scaled), -1)
+    if keep_sign:                                                                     # one certificate: its sense kept
+        flat = flat / np.maximum(np.abs(flat).max(axis=1, keepdims=True), 1e-300)
+        flat[np.abs(flat) <= ROUND] = 0.0
+        out = flat.reshape(scaled.shape).copy()
+        out[:, :, 3:] /= size[None, :, None]
+        flat = out.reshape(len(out), -1)
+        lead = np.array([abs(r[np.flatnonzero(r)[0]]) for r in flat])
+        return (flat / lead[:, None]).reshape(out.shape)
     row = 0
     for col in range(flat.shape[1]):                                                  # Gauss-Jordan, partial pivoting
         if row == len(flat):
@@ -397,10 +413,11 @@ def _describe(free, centroids):
     return "; ".join(parts)
 
 
-def _lifts(C, R, f):
-    """Whether no pressures that are not negative balance ``f`` on the motions R; and then the motion (columns of R)
-    that opens or keeps every contact vertex and along which the load does work, the programme's certificate."""
-    A = np.asarray((R.T @ C.T).todense()) if sp.issparse(C) else R.T @ C.T             # (k, vertices): rigid work of p
+def _lifts(C, D, R, f):
+    """Whether no pressures that are not negative balance ``f`` on the motions R (the weighted gaps C, as the solve
+    holds them); and then the motion (columns of R) along which the load does work and that closes no contact vertex:
+    the relative normal motion D at each vertex not negative, or, where no such motion does work, the weighted gaps."""
+    A = np.asarray((R.T @ C.T).todense())                                               # (k, vertices): rigid work of p
     b = -(R.T @ f)
     scale, size = max(np.abs(A).max(), 1e-300), max(np.abs(b).max(), 1e-300)
     if np.abs(b).max() <= 1e-300:
@@ -408,9 +425,13 @@ def _lifts(C, R, f):
     done = linprog(np.ones(A.shape[1]), A_eq=A / scale, b_eq=b / size, bounds=(0, None), method="highs")
     if done.status == 0:
         return False, None
-    # the certificate: maximize f . R z over the gaps that do not close (C R z >= 0), |z| <= 1
-    gaps = A.T / scale
-    done = linprog(-(R.T @ f) / size, A_ub=-gaps, b_ub=np.zeros(len(gaps)), bounds=(-1, 1), method="highs")
+    # the certificate: maximize f . R z with no vertex closing, |z| <= 1
+    for rows in (D, C):
+        gaps = np.asarray((rows @ R).todense())
+        gaps = gaps / max(np.abs(gaps).max(), 1e-300)
+        done = linprog(-(R.T @ f) / size, A_ub=-gaps, b_ub=np.zeros(len(gaps)), bounds=(-1, 1), method="highs")
+        if done.status == 0 and -done.fun > 1e-9:
+            return True, done.x
     return True, done.x
 
 
@@ -567,9 +588,9 @@ def solve_matched_contact_3d(bodies, contact_pairs, *, normals=None):
             free = _physical(V[loose], owner, motion, systems, len(systems))
             raise ContactHoldingError(f"the supports and the contacts leave a rigid motion free: {_describe(free, centroids)}",
                                       "free", free, False, centroids)
-        lifted, z = _lifts(C, R, f)
+        lifted, z = _lifts(C, sp.vstack([pr["D"] for pr in pairs]).tocsr(), R, f)
         if lifted:
-            free = _physical(z[None], owner, motion, systems, len(systems))
+            free = _physical(z[None], owner, motion, systems, len(systems), keep_sign=True)
             raise ContactHoldingError(f"no contact pressures balance the load, which lifts the bodies off: "
                                       f"{_describe(free, centroids)}", "lifts", free, True, centroids)
 
