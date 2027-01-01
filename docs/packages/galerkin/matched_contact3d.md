@@ -82,7 +82,9 @@ when neither wall presses: moving it toward a wall closes that wall's gap. A blo
 load, is not held (`"unfixed"`, `one_way` true).
 
 `ContactHoldingError.free` (k, bodies, 6) is a basis of the motions left free: per body a translation (per unit) and a
-rotation (rad) about its volume centroid (`centroids`, m), the rows in reduced row echelon form in body order. For
+rotation (rad) about its volume centroid (`centroids`, m), the rows in reduced row echelon form in body order. The
+elimination compares rotations times the body's size with translations, and takes a component below `ROUND` (1e-6)
+of its row's largest as zero: a pin that turns about its axis, a hair off its mesh's centroid, gives one rotation. For
 `"lifts"` it is the motion along which the load does work and which closes no contact, the programme's certificate.
 `bodies` lists the bodies that move in any row. Two blocks held only at their sides give one row, both moving along z;
 a block on a plate with no supports gives three rows, its translations along x and y and its turn about z.
@@ -134,6 +136,9 @@ within 1.4 to 1.7 % with straight edges. The total force and the contact area ca
 - a block between two walls (held at ν = 0 with the walls touching and not pressing, and at ν = 0.3 with both
   pressing), beside one wall (`"unfixed"`, one way), with a sideways load away from it (`"lifts"`) and toward it (the
   wall's force equal to the load);
+- a round pin in a ring, with the true normal of the cylinder: free to turn about its axis (`"free"`, one rotation
+  of the pin); held against turning and pushed sideways, solved with `CurvedContactWarning`, part of the contact
+  open and the contact force across equal to the push;
 - a block resting on part of its base, pressed inside it (the total contact force equal to the load and its centre at
   the load's) and outside it (`"lifts"`, turning);
 - bodies held by their own supports, part of the contact open: the pressures and displacements of
