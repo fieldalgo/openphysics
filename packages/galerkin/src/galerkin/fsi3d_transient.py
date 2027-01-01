@@ -1148,6 +1148,10 @@ def solid_first_period_3d(mesh, *, youngs_modulus, poisson_ratio, solid_mass_den
     with the tags of ``prescribed_displacement`` held (``galerkin.structural_modes3d``). None when it cannot be found.
     The fluid's added mass only makes the coupled period longer."""
     from .structural_modes3d import solve_structural_modes_3d
+    for name, value in (("youngs_modulus", youngs_modulus), ("poisson_ratio", poisson_ratio),
+                        ("solid_mass_density", solid_mass_density),
+                        ("prescribed_displacement", prescribed_displacement)):
+        refuse_text(name, value)
     try:
         part, _map = _shared.region_submesh_3d(mesh, solid_region)
         quadratic = QuadraticMesh3D.from_mesh(part)
@@ -1164,10 +1168,10 @@ def solid_first_period_3d(mesh, *, youngs_modulus, poisson_ratio, solid_mass_den
     return 1.0 / f if f > 0 and np.isfinite(f) else None
 
 
-def interface_peak_3d(result, upto=None):
-    """The largest displacement magnitude (m) of the solid's interface nodes over the instants 0 … ``upto`` (all when
+def interface_peak_3d(result, time_index=None):
+    """The largest displacement magnitude (m) of the solid's interface nodes over the instants 0 … ``time_index`` (all when
     None) of a :class:`TransientFsi3DResult`."""
-    last = len(result.time) - 1 if upto is None else int(upto)
+    last = len(result.time) - 1 if time_index is None else int(time_index)
     return _time_step.peak(result.solid_displacement, result.interface_nodes, last)
 
 
@@ -1181,19 +1185,19 @@ def _time_step_others_3d(result, upto, start):
             "force": float(np.max(np.linalg.norm(force, axis=1))) if len(force) else None}
 
 
-def check_time_step_3d(mesh, result, *, inflow_first=None, inflow_peak=None, why="", **kwargs):
+def check_time_step_3d(mesh, result, *, arguments, sudden_inflow=False):
     """The time-step check of a transient 3D run (``galerkin._fsi_time_step``, the rule of the 2D documents):
-    ``result`` is what ``solve_transient_fsi_3d(mesh, **kwargs)`` returned. Solves the case once more at twice the
+    ``result`` is what ``solve_transient_fsi_3d(mesh, **arguments)`` returned. Solves the case once more at twice the
     step and returns a ``TimeStepCheck`` whose ``codes`` are the (code, text) to report; the run's arrays are not
     touched."""
-    period = solid_first_period_3d(mesh, youngs_modulus=kwargs["youngs_modulus"],
-                                   poisson_ratio=kwargs["poisson_ratio"],
-                                   solid_mass_density=kwargs["solid_mass_density"],
-                                   prescribed_displacement=kwargs["prescribed_displacement"],
-                                   solid_region=kwargs.get("solid_region", "solid"))
-    return _time_step.check_time_step(lambda **kw: solve_transient_fsi_3d(mesh, **kw), kwargs,
+    period = solid_first_period_3d(mesh, youngs_modulus=arguments["youngs_modulus"],
+                                   poisson_ratio=arguments["poisson_ratio"],
+                                   solid_mass_density=arguments["solid_mass_density"],
+                                   prescribed_displacement=arguments["prescribed_displacement"],
+                                   solid_region=arguments.get("solid_region", "solid"))
+    return _time_step.check_time_step(lambda **kw: solve_transient_fsi_3d(mesh, **kw), arguments,
                                       lambda upto: interface_peak_3d(result, upto), interface_peak_3d,
-                                      first_period=period, inflow_first=inflow_first, inflow_peak=inflow_peak, why=why,
+                                      first_period=period, sudden=sudden_inflow,
                                       fine_others_of=lambda upto, start: _time_step_others_3d(result, upto, start),
                                       coarse_others_of=lambda coarse, start: _time_step_others_3d(
                                           coarse, len(coarse.time) - 1, start))

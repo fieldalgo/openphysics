@@ -484,12 +484,12 @@ interface involves only the cells next to it, which is why leaving it out is not
 
 ## The time-step check
 
-`check_time_step_2d(mesh, result, **kwargs)` checks the time step of a run of `solve_transient_fsi_2d(mesh,
+`check_time_step_2d(mesh, result, arguments=kwargs)` checks the time step of a run of `solve_transient_fsi_2d(mesh,
 **kwargs)`: it solves the case once more with every other instant (twice the step; an odd number of steps leaves the
 last instant out of both) and compares the largest displacement of the solid's interface vertices over the run
 (`interface_peak_2d`). It returns a `TimeStepCheck` (`galerkin._fsi_time_step`) with the relative change, a
 recommended step and the (code, text) pairs a caller reports: `W-FSI-TIME-STEP` above a change of 4 %,
-`W-FSI-TIME-STEP-UNCHECKED` for a sudden inflow start (when the caller gives the inflow's first value and peak) or a
+`W-FSI-TIME-STEP-UNCHECKED` for a sudden inflow start (when the caller says so with `sudden_inflow=True`) or a
 coarse run that fails or grows, and `I-FSI-TIME-STEP-RINGING` when the solid's first period without fluid
 (`solid_first_period_2d`: the lowest eigenvalue of its P2 stiffness at rest and consistent mass, its held tags fixed)
 has fewer than 4 steps. When it warns, `others` holds, for information only, the relative changes of the RMS of the
