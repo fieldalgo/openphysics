@@ -1094,7 +1094,7 @@ def _cone_angle(m, beta, g):
         vr, vt = y
         a2 = 0.5 * (g - 1.0) * (1.0 - vr * vr - vt * vt)
         return np.array([vt, (vt * vt * vr - a2 * (2.0 * vr + vt / np.tan(t))) / (a2 - vt * vt)])
-    t, step = beta, -2e-4
+    t, step = beta, -1e-3
     while t + step > 1e-4:
         k1 = rhs(t, y); k2 = rhs(t + step / 2, y + step / 2 * k1)
         k3 = rhs(t + step / 2, y + step / 2 * k2); k4 = rhs(t + step, y + step * k3)
@@ -1170,7 +1170,13 @@ def _front_stagnation(geo, final, groups, g):
     x = geo.centroid
     scale = float(np.ptp(geo.nodes, axis=0).max())
     tol = 1e-6 * scale
-    limit = _attached_limit(m_in, g, geo.axisymmetric) + np.radians(_NOSE_MARGIN_DEGREES)
+    limit_cache = []
+
+    def limit():
+        """The attached-shock limit plus the margin (rad), computed once and only when a nose asks for it."""
+        if not limit_cache:
+            limit_cache.append(_attached_limit(m_in, g, geo.axisymmetric) + np.radians(_NOSE_MARGIN_DEGREES))
+        return limit_cache[0]
 
     def ends(idx):
         n, mid, half = geo.b_n[idx], geo.b_mid[idx], 0.5 * geo.b_len[idx][:, None]
@@ -1234,7 +1240,12 @@ def _front_stagnation(geo, final, groups, g):
                                 add(c, f"a cell at the corner of the {where} and the face")
         # tilted noses: blunter than the attached-shock limit, not head on, starting at the axis or a symmetry corner
         angle = np.arcsin(np.clip(facing, -1.0, 1.0))                             # the wall's angle to the stream
-        for k in ([] if INJECT["no_nose_limit"] else np.flatnonzero(~head & (angle > limit))):
+        # only edges that start at the axis or a symmetry corner can be a nose: ask for the limit only then
+        starts = [k for k in np.flatnonzero(~head & (facing > 0.0))
+                  if any(corner_of(q, o) is not None for q, o in ((he[k][0], he[k][1]), (he[k][1], he[k][0])))]
+        blunt = np.flatnonzero(~head & (angle > limit())) if starts else np.zeros(0, dtype=int)
+        runs = _faces(he[blunt]) if len(blunt) else []
+        for k in ([] if INJECT["no_nose_limit"] else blunt):
             e = he[k]
             for q, o in ((e[0], e[1]), (e[1], e[0])):
                 where = corner_of(q, o)
@@ -1243,7 +1254,9 @@ def _front_stagnation(geo, final, groups, g):
                 if shadowed(e[None]):
                     shadows += 1
                     continue
-                spans.append(float(abs((e[1] - e[0]) @ side))); sizes.append(float(geo.b_len[idx[k]]))
+                run = next(blunt[r] for r in runs if k in blunt[r])       # the nose's whole run of blunt edges
+                spans.append(float(np.ptp(he[run].reshape(-1, 2) @ side)))
+                sizes.append(float(geo.b_len[idx[run]].mean()))
                 for c in cells_at(q):
                     add(c, f"a cell at the nose on the {where} (the wall {np.degrees(angle[k]):.0f} degrees to the "
                            "stream)")
