@@ -187,7 +187,7 @@ def solve_joule3d_coupled(mesh, prescribed_electric_potential, electrical_conduc
 
 def solve_transient_joule3d_coupled(mesh, times, initial_temperature, prescribed_electric_potential,
                                     electrical_conductivity, heat, *, tolerance_k=1e-6, iterations=50,
-                                    relaxation=1.0, report=None, heat_mesh=None, phase=None, transfer=None):
+                                    relaxation=1.0, report=None, heat_mesh=None, phase=None, transfer=None, on_electric=None):
     """The transient coupled Joule solve (cad_document_v14.md section 9): backward Euler on ``times``, one
     Picard loop per interval from the previous interval's temperature, as ``solve_joule3d_coupled``.
 
@@ -198,7 +198,8 @@ def solve_transient_joule3d_coupled(mesh, times, initial_temperature, prescribed
     history, levels, versions, sigma)``, ``sigma`` (T,) the conductivity of that last solution: ``history`` {"iterations", "temperature_change_k",
     "conductivity_change_rel"} one entry per interval (its count and its last changes), ``levels`` the heat
     solver's level errors per interval. ``heat_mesh``, ``phase(name)`` and ``transfer`` as for
-    ``solve_joule3d_coupled`` (``joule`` is then the heat mesh's, what the heat solve received). Raises
+    ``solve_joule3d_coupled`` (``joule`` is then the heat mesh's, what the heat solve received). ``on_electric(sigma,
+    solution)`` is called after every electric solve; the last one before ``report`` is the interval's. Raises
     ``TableRangeError`` or ``CouplingError`` with ``interval``.
 
     The heat solve is one galerkin transient solve over ``times`` whose ``interval_iteration`` runs the loop: every
@@ -213,11 +214,16 @@ def solve_transient_joule3d_coupled(mesh, times, initial_temperature, prescribed
     cache = {}                                    # the conducting sub-mesh, kept for every interval and iteration
     # the loop of each interval is galerkin's (coupling.picard), as the steady one, with the same look-ups
     from galerkin.coupling.picard import transient_joule
+
+    def solve(sigma):
+        solved = _electric(mesh, prescribed_electric_potential, electrical_conductivity, sigma, cache)
+        if on_electric is not None:
+            on_electric(sigma, solved[0])
+        return solved
     return transient_joule(
         base,
         conductivity=lambda T: element_values(mesh, electrical_conductivity, to_electric(T)),
-        solve_electric=lambda sigma: _electric(mesh, prescribed_electric_potential, electrical_conductivity, sigma,
-                                               cache),
+        solve_electric=solve,
         to_heat=to_heat,
         run_heat=lambda interval: _iterated_heat3d(
             heat_mesh or mesh, times, np.asarray(initial_temperature, dtype=float), heat["prescribed"],
