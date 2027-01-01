@@ -611,6 +611,13 @@ that depends on the mesh. `electric.steady2d`, `joule.steady2d` and `joule.tempe
 `physics.<name>.prescribed_electric_potential` ([when, and what it was judged on](electric_steady3d.md#conductors-that-meet-along-an-edge-or-at-a-point)). Let the two overlap or share
 a side, or leave a gap or an insulator between them. `accept` acknowledges it. The result is not changed.
 
+## Meshes too coarse for the current
+
+Where the current turns or crowds faster than the elements can follow, at a corner, a neck or the end of a terminal, `electric.steady2d`
+and `joule.steady2d` warn with `W-CURRENT-RESOLUTION` at `mesh.element_size` (a rectangle at `mesh.subdivision_count`), with the estimated error of
+the resistance, the place and the size to use ([how it is judged, and how well](electric_steady3d.md#a-mesh-too-coarse-for-the-current)). `joule.temperature2d`
+does not make this check. `accept` acknowledges it. The result is not changed.
+
 ## Validation and limits
 
 The adapter is checked against direct Python calls; separate 1D resistor and

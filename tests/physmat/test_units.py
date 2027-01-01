@@ -1309,9 +1309,10 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # inviscid gas fed through the shock keeps): 467 and 329 until then.
     # W-FSI-TIME-STEP, W-FSI-TIME-STEP-UNCHECKED, I-FSI-TIME-STEP-NOT-CHECKED and I-FSI-TIME-STEP-RINGING of
     # fsi.transient2d's time-step check: 468, 330 and 72 until then.
-    assert len(codes) == 472
+    # W-CURRENT-RESOLUTION of the steady conduction and Joule documents (a current that turns faster than the elements): 472 and 332 until then.
+    assert len(codes) == 473
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 66
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 332
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 333
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 74
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
