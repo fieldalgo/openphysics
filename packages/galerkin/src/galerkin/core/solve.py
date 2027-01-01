@@ -32,7 +32,6 @@ import warnings
 
 import numpy as np
 import scipy.sparse as sp
-from scipy.sparse.csgraph import structural_rank
 
 from .factor_notes import note as _note
 
@@ -95,26 +94,97 @@ def _refuse_zero_rows(matrix):
 # a structurally regular matrix is SciPy's, bit for bit. A structurally singular matrix that SciPy did factor (236 of
 # 3,506 random ones with its default options) gave no usable answer to a general right-hand side (a residual above 1 %,
 # or NaN), but 235 of those 236 met a right-hand side in their range to 1e-8: a multiplier equation that holds
-# one constraint twice was answered, by rounding, and is now always refused. The check costs one matching over the
-# entries; a chain of 300,001 unknowns whose rows and columns are permuted apart (no finite-element pattern) takes up to
-# 7.6 s. SciPy's eigs and eigsh factor with SuperLU themselves when given a shift and no OPinv, or M and no Minv:
+# one constraint twice was answered, by rounding, and is now always refused. The check is a matching of its own
+# (:func:`structural_check`) with a bound on its work: past the bound the matrix goes to SciPy as before. SciPy's eigs and eigsh factor with SuperLU themselves when given a shift and no OPinv, or M and no Minv:
 # :func:`arpack_inverse` builds that operator through here. tools/check_superlu_entry.py keeps every other call off
 # SciPy's.
 
+#: the matching below gives up, and leaves the matrix to SciPy as before, once its paths have looked at this many entries
+#: per stored entry (its greedy start looks at each at most once more). The matrices of galerkin's tests took at most
+#: 1.22; a random matrix of 300,000 unknowns with three entries per row took 43 (17 s)
+MATCHING_WORK = 10
+
+
+def structural_check(matrix):
+    """("singular" | "regular" | "unknown", how, entries looked at) for a square SciPy sparse ``matrix``: whether its
+    nonzero entries admit a matching of every row to its own column (stored zeros do not count). How: "zero row" or "zero
+    column" (singular), "diagonal" (every diagonal entry nonzero: regular), "paths" (the diagonal and a greedy choice,
+    then the shortest augmenting path, breadth first, for each row left; the first row without one makes the matrix
+    singular, since a full matching would give it a path), or "limit" (more than ``MATCHING_WORK`` entries per stored entry looked at: unknown).
+    SciPy's own matching (csgraph.structural_rank) did not finish in 35 minutes on an electrostatic actuation matrix of
+    3,379 unknowns that this matches in 2 ms (its factor: 12 ms); a saddle point of 234,641 unknowns takes 0.28 s, 2.7 %
+    of its factor."""
+    n = matrix.shape[0]
+    a = matrix.tocsr()
+    nonzero = a.data != 0
+    if not nonzero.all():
+        a = sp.csr_matrix((nonzero.astype(np.int8), a.indices, a.indptr), shape=a.shape)
+        a.eliminate_zeros()
+    indptr, indices = a.indptr, a.indices
+    if np.any(np.diff(indptr) == 0):
+        return "singular", "zero row", 0
+    if np.any(np.bincount(indices, minlength=n) == 0):
+        return "singular", "zero column", 0
+    rows = np.repeat(np.arange(n), np.diff(indptr))
+    on_diagonal = np.zeros(n, dtype=bool)
+    on_diagonal[rows[indices == rows]] = True
+    if on_diagonal.all():
+        return "regular", "diagonal", 0
+    limit = MATCHING_WORK * len(indices)
+    match_col = np.where(on_diagonal, np.arange(n), -1).tolist()       # the row that holds each column
+    left = np.flatnonzero(~on_diagonal).tolist()
+    indptr, indices = indptr.tolist(), indices.tolist()
+    work = 0
+    unmatched = []
+    for r in left:                                                    # a greedy first choice
+        for k in range(indptr[r], indptr[r + 1]):
+            work += 1
+            if match_col[indices[k]] < 0:
+                match_col[indices[k]] = r
+                break
+        else:
+            unmatched.append(r)
+    seen, reached_from, match_row = [0] * n, [0] * n, [-1] * n
+    for c, r in enumerate(match_col):
+        if r >= 0:
+            match_row[r] = c
+    for stamp, r in enumerate(unmatched, start=1):                   # breadth first: the shortest path from each row
+        queue, head, free = [r], 0, -1
+        while head < len(queue) and free < 0:
+            row = queue[head]
+            head += 1
+            for k in range(indptr[row], indptr[row + 1]):
+                c = indices[k]
+                work += 1
+                if seen[c] == stamp:
+                    continue
+                seen[c], reached_from[c] = stamp, row
+                if match_col[c] < 0:
+                    free = c
+                    break
+                queue.append(match_col[c])
+            if work > limit:
+                return "unknown", "limit", work
+        if free < 0:
+            return "singular", "paths", work
+        c = free
+        while True:                                                   # shift the path along, back to its row
+            row = reached_from[c]
+            before = match_row[row]
+            match_col[c], match_row[row] = row, c
+            if row == r:
+                break
+            c = before
+    return "regular", "paths", work
+
+
 def structurally_singular(matrix):
-    """Whether a square SciPy sparse ``matrix`` is singular whatever its nonzero values: its structural rank (the size
-    of a largest matching of rows to columns through its nonzero entries; stored zeros do not count) is below its size. One
-    matching over the entries: 0.5 ms for 10,000 unknowns of a 2D Laplacian, 4 ms for 64,000 of a 3D one. Anything
-    else (not sparse, not square, empty) is False and left to SciPy."""
+    """Whether a square SciPy sparse ``matrix`` is singular whatever its nonzero values (:func:`structural_check`); a
+    matrix the check gives up on is not called singular and goes to SciPy as before. Anything else (not sparse, not
+    square, empty) is False and left to SciPy."""
     if not sp.issparse(matrix) or matrix.ndim != 2 or matrix.shape[0] != matrix.shape[1] or matrix.shape[0] == 0:
         return False
-    pattern = matrix if matrix.format in ("csr", "csc") else matrix.tocsr()
-    stored = pattern.data != 0
-    if not stored.all():
-        pattern = pattern.copy()
-        pattern.data = stored.astype(np.int8)
-        pattern.eliminate_zeros()
-    return int(structural_rank(pattern)) < matrix.shape[0]
+    return structural_check(matrix)[0] == "singular"
 
 
 def splu(A, *args, **kwargs):

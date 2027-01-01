@@ -212,3 +212,64 @@ def test_the_arpack_inverse_of_a_structurally_singular_matrix_is_refused_first(m
     with pytest.raises(RuntimeError, match="^Factor is exactly singular$"):
         solve.arpack_inverse(sp.csc_matrix(ZERO_ROW), sigma=0.0, hermitian=True)
     assert kernels.arpack_inverse is solve.arpack_inverse
+
+
+class _Stop(Exception):
+    pass
+
+
+def _actuation_matrices(count):
+    """The first ``count`` matrices the entry judges in the cantilever of electrostatic actuation's B3 at h/L = 1/40: 3,379
+    and 3,380 unknowns, about two thirds of the diagonal zero, an unsymmetric pattern. SciPy's structural_rank did not
+    finish on the first in 35 minutes."""
+    import test_electrostatic_actuation as b3
+    seen, original = [], solve.structural_check
+
+    def spy(matrix):
+        seen.append(matrix.copy())
+        if len(seen) == count:
+            raise _Stop
+        return original(matrix)
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(solve, "structural_check", spy)
+        with pytest.raises(_Stop):
+            b3.beam_ratio(b3.cantilever, b3.CANTILEVER, 40, 1)
+    return seen
+
+
+def test_the_actuation_matrices_are_matched_within_a_few_looks_per_entry():
+    """Judged by the entries looked at, not by time: the check stays far below its bound of MATCHING_WORK per entry."""
+    matrices = _actuation_matrices(3)
+    assert matrices[0].shape == (3379, 3379) and int((matrices[0].diagonal() == 0).sum()) > 2000
+    for matrix in matrices:
+        verdict, how, work = solve.structural_check(matrix)
+        assert (verdict, how) in (("regular", "paths"), ("regular", "diagonal"))
+        assert work <= 2 * matrix.nnz, (matrix.shape, work / matrix.nnz)
+
+
+def test_a_matching_that_looks_too_long_leaves_the_matrix_to_scipy(monkeypatch):
+    """Past MATCHING_WORK per entry the check gives up: the matrix is not called singular and SciPy factors it as before."""
+    rng = np.random.default_rng(5)
+    n = 2000
+    rows = np.concatenate([np.arange(n), np.repeat(np.arange(n), 2)])
+    cols = np.concatenate([rng.permutation(n), rng.integers(0, n, 2 * n)])
+    matrix = sp.csr_matrix((np.ones(len(rows)), (rows, cols)), shape=(n, n))
+    assert solve.structural_check(matrix)[0] == "regular"
+    monkeypatch.setattr(solve, "MATCHING_WORK", 0.01)
+    verdict, how, work = solve.structural_check(matrix)
+    assert (verdict, how) == ("unknown", "limit") and work <= (0.01 + 1) * matrix.nnz + n     # the greedy pass: one look each
+    assert not solve.structurally_singular(matrix)
+
+
+@pytest.mark.parametrize("kind", ["permuted chain", "permuted chain without its last row's entries but one"])
+def test_a_chain_whose_rows_and_columns_are_permuted_apart_is_judged(kind):
+    rng = np.random.default_rng(2)
+    n = 20001
+    chain = sp.diags([np.ones(n), np.ones(n - 1)], [0, 1], format="lil")
+    if kind != "permuted chain":
+        chain[n - 2, n - 2] = 0.0                          # rows n-2 and n-1 keep only column n-1
+    p, q = rng.permutation(n), rng.permutation(n)
+    matrix = sp.csr_matrix(chain)[p][:, q]
+    matrix.eliminate_zeros()
+    verdict, how, work = solve.structural_check(matrix)
+    assert verdict == ("regular" if kind == "permuted chain" else "singular") and work <= 2 * matrix.nnz
