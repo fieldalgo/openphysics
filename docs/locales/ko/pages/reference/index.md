@@ -70,6 +70,7 @@
 - [열 문서의 온도 의존 열전도도(`temperature_table`)](../packages/simcase/thermal_conductivity_table.md)
 - [열 문서의 면 사이 복사 교환(`enclosure_radiation`)](../packages/simcase/thermal_enclosure_radiation.md)
 - [3D 구성 요소의 정상 전기 전도(`electric.steady3d`)](../packages/simcase/electric_steady3d.md)
+- [다른 전류에서 넓이 없이 닿은 곳](../packages/simcase/contact_without_area_currents.md)
 - [3D 구성 요소의 정상 Joule 가열(`joule.steady3d`)](../packages/simcase/joule_steady3d.md)
 - [3D 구성 요소의 과도 열(`thermal.transient3d`)](../packages/simcase/thermal_transient3d.md)
 - [층류 유동 속 공액 열전달(`thermal.conjugate2d`, `thermal.conjugate3d`)](../packages/simcase/conjugate_heat.md)

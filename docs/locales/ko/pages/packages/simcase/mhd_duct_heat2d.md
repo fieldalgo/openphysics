@@ -103,7 +103,7 @@ x를 오른쪽, y를 위쪽으로 두고 단면을 보면 **+z는 화면에서 �
 | `W-MHD-HARTMANN-LAYER`, `W-MHD-SIDE-LAYER` | 유동의 층을 가로지르는 칸이 모자람. 더할 `mesh.controls` 항목 포함. **Nusselt 수도 틀리게 되며** 입구 가까이에서 가장 큼: 고른 10 mm 메시, Hartmann 수 50인 평판 사이에서 z = 1e-4 D Pe이면 9 %, 1e-3 D Pe이면 2.5 % |
 | `W-MHD-OWN-HEAT` | 부력: 빼놓은 유동 자신의 발열이 가열의 5 %를 넘음 |
 | `W-NON-BOUSSINESQ` | 부력: 혼합 평균과 액체 어느 곳의 밀도 차이가 10 %를 넘음 |
-| `W-MHD-TURBULENT`, `W-MHD-ENGINE` | [`flow.mhd_duct2d`](mhd2d.md#진단)와 같음 |
+| `W-CONTACT-WITHOUT-AREA`, `W-MHD-TURBULENT`, `W-MHD-ENGINE` | [`flow.mhd_duct2d`](mhd2d.md#진단)와 같음 |
 
 ## 검증
 
