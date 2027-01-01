@@ -54,7 +54,7 @@
   "time_limit_s": "(a key of a run or refused step) The study run's time limit set to this meanwhile (the server's TIME_LIMIT_S); if_solved: what a run that solves within it is reported as.",
   "records_equal": "Run the study (also_studies beside it in the document) once with each of the two interface entries and compare the two records as compare says; state_named: the state the record names for the pair.",
   "sweep": "Run the sweep over the study as the run step would, and check each point as expect says.",
-  "facet_span_deg": "(a key of a run step) The arc, in degrees, that one slave triangle spans on a curved face where the mesh has a single triangle across it, taken as every_contact_run's bend where larger than the mesh's own.",
+  "surfaces": "(a key of a run step) The closed forms of the curved faces the pair touches (cylinder: point_mm, axis, radius_mm; cone: apex_mm, axis opening into the cone, half_angle_deg; sphere: centre_mm, radius_mm): every_contact_run takes their true normal from them; \"normal\": \"triangles\" marks a face that section 11.5 leaves to its triangles' normals (too few points for its fit), whose true normal still bounds the check.",
   "params_reason": "(a key of a refused step) The params' reason, compared alone, where the other params keys are not fixed by the contract.",
   "params_name": "(a key of a refused step) A string value of the params is the pair's tag (either order of its bodies) and each body listed is a string value of the params.",
   "add_instance": "As the assembly corpus (cad_assembly_cases.json).",
@@ -64,7 +64,7 @@
  "every_contact_run": {
   "about": "Checked by the runner on the record of every run that gives values.contacts, in every case (added 2027-01-01 with CT19 to CT24, the coordinator's list; the server's own checks of section 11.8 had not caught a pair's force that disagrees with its pressure).",
   "balance": "The bodies joined by shared mesh nodes (bonded) or by a condition that spans them form a group. For each group, the sum of loads_n and reactions_n of its conditions and of each pair's force with one side in it (force_n on the slave, its opposite on the master) is at most 1e-8 of the largest of those forces, and at least 1e-8 N (rounding).",
-  "force_from_pressure": "force_n equals -sum p n dA over the slave's contact triangles (the triangles the master has coincident), p from field.contacts linear between the vertices, n each triangle's outward normal: within twice 1 - cos(theta / 2) of normal_force_n, theta the largest angle between the normals of two neighbouring triangles below 45 degrees (a curved face's facets against its true normal), and at least 1e-9.",
+  "force_from_pressure": "force_n against -sum p n dA over the slave's contact triangles (the triangles the master has coincident), p from field.contacts linear between the vertices, n each triangle's outward normal: within 2 sin(delta / 2) of the pressure's integral, delta the largest angle between a triangle's normal and the true normal of its face (from the run's surfaces; 0 on a plane), plus 1 - cos(delta) for curved elements' area, and at least 1e-9 of the force. Where the run gives surfaces, force_n against -integral p n_true dA with the true normal at the points of a seven-point rule on each triangle, within 1 - cos(delta) of the pressure's integral (the mesh's second order).",
   "overlap": "The conditions hold at the vertices in their weighted form (section 11.5): no weighted gap of field.contacts is below -1e-9 of the largest displacement; max_overlap_mm, the sides' passing between the vertices, is not negative and is reported."
  },
  "tolerances": {
@@ -6485,6 +6485,22 @@
       "element_order": 1
      },
      "h_mm": 2.5,
+     "surfaces": [
+      {
+       "kind": "cylinder",
+       "point_mm": [
+        0,
+        0,
+        0
+       ],
+       "axis": [
+        0,
+        1,
+        0
+       ],
+       "radius_mm": 10
+      }
+     ],
      "expect": {
       "contact_pressure_pa": {
        "measure": "normal_force_n / paired_area_mm2 of ~body3|body6",
@@ -6538,6 +6554,22 @@
       "element_order": 2
      },
      "h_mm": 2.5,
+     "surfaces": [
+      {
+       "kind": "cylinder",
+       "point_mm": [
+        0,
+        0,
+        0
+       ],
+       "axis": [
+        0,
+        1,
+        0
+       ],
+       "radius_mm": 10
+      }
+     ],
      "expect": {
       "contact_pressure_pa": {
        "measure": "normal_force_n / paired_area_mm2 of ~body3|body6",
@@ -10424,6 +10456,22 @@
       "element_order": 1
      },
      "h_mm": 2.5,
+     "surfaces": [
+      {
+       "kind": "cylinder",
+       "point_mm": [
+        0,
+        0,
+        0
+       ],
+       "axis": [
+        0,
+        1,
+        0
+       ],
+       "radius_mm": 10
+      }
+     ],
      "expect": {
       "contact_force_balances_load": {
        "tag": "~body3|body6",
@@ -10494,6 +10542,22 @@
       "element_order": 2
      },
      "h_mm": 2.5,
+     "surfaces": [
+      {
+       "kind": "cylinder",
+       "point_mm": [
+        0,
+        0,
+        0
+       ],
+       "axis": [
+        0,
+        1,
+        0
+       ],
+       "radius_mm": 10
+      }
+     ],
      "expect": {
       "contact_force_balances_load": {
        "tag": "~body3|body6",
@@ -10606,6 +10670,36 @@
       "element_order": 1
      },
      "h_mm": 2.0,
+     "surfaces": [
+      {
+       "kind": "cylinder",
+       "point_mm": [
+        10,
+        6,
+        0
+       ],
+       "axis": [
+        0,
+        0,
+        1
+       ],
+       "radius_mm": 4
+      },
+      {
+       "kind": "cylinder",
+       "point_mm": [
+        30,
+        6,
+        0
+       ],
+       "axis": [
+        0,
+        0,
+        1
+       ],
+       "radius_mm": 4
+      }
+     ],
      "expect": {
       "contact_force_balances_load": {
        "tag": "~body10|body3",
@@ -10691,6 +10785,36 @@
       "element_order": 2
      },
      "h_mm": 2.0,
+     "surfaces": [
+      {
+       "kind": "cylinder",
+       "point_mm": [
+        10,
+        6,
+        0
+       ],
+       "axis": [
+        0,
+        0,
+        1
+       ],
+       "radius_mm": 4
+      },
+      {
+       "kind": "cylinder",
+       "point_mm": [
+        30,
+        6,
+        0
+       ],
+       "axis": [
+        0,
+        0,
+        1
+       ],
+       "radius_mm": 4
+      }
+     ],
      "expect": {
       "contact_force_balances_load": {
        "tag": "~body10|body3",
@@ -10834,6 +10958,36 @@
       "element_order": 1
      },
      "h_mm": 2.5,
+     "surfaces": [
+      {
+       "kind": "cylinder",
+       "point_mm": [
+        0,
+        0,
+        0
+       ],
+       "axis": [
+        0,
+        1,
+        0
+       ],
+       "radius_mm": 5
+      },
+      {
+       "kind": "cylinder",
+       "point_mm": [
+        0,
+        0,
+        0
+       ],
+       "axis": [
+        0,
+        1,
+        0
+       ],
+       "radius_mm": 10
+      }
+     ],
      "expect": {
       "contact_force_balances_load": {
        "tag": "~body3|body6",
@@ -10899,6 +11053,36 @@
       "element_order": 2
      },
      "h_mm": 2.5,
+     "surfaces": [
+      {
+       "kind": "cylinder",
+       "point_mm": [
+        0,
+        0,
+        0
+       ],
+       "axis": [
+        0,
+        1,
+        0
+       ],
+       "radius_mm": 5
+      },
+      {
+       "kind": "cylinder",
+       "point_mm": [
+        0,
+        0,
+        0
+       ],
+       "axis": [
+        0,
+        1,
+        0
+       ],
+       "radius_mm": 10
+      }
+     ],
      "expect": {
       "contact_force_balances_load": {
        "tag": "~body3|body6",
@@ -11092,7 +11276,23 @@
       "element_order": 1
      },
      "h_mm": 5.0,
-     "facet_span_deg": 10.0,
+     "surfaces": [
+      {
+       "kind": "cone",
+       "apex_mm": [
+        0,
+        2,
+        0
+       ],
+       "axis": [
+        0,
+        1,
+        0
+       ],
+       "half_angle_deg": 63.43494882292201,
+       "normal": "triangles"
+      }
+     ],
      "expect": {
       "contact_force_balances_load": {
        "tag": "~body3|body6",
@@ -11166,7 +11366,23 @@
       "element_order": 1
      },
      "h_mm": 5.0,
-     "facet_span_deg": 10.0,
+     "surfaces": [
+      {
+       "kind": "cone",
+       "apex_mm": [
+        0,
+        20,
+        0
+       ],
+       "axis": [
+        0,
+        -1,
+        0
+       ],
+       "half_angle_deg": 26.56505117707799,
+       "normal": "triangles"
+      }
+     ],
      "expect": {
       "reaction_balances_load": {
        "support": "fixed",
@@ -11183,7 +11399,7 @@
      }
     }
    ],
-   "expect_text": "A cone (body6: the triangle (0, 2), (4, 4), (0, 4) mm in (r, y)) seated in a conical seat (body3: (0, 0), (6, 0), (6, 4), (4, 4), (0, 2)), both revolved 10 degrees about y: the conical faces touch, 2 mm high, in contact (the cone the slave); the seat's bottom held, the cone's cut plane on z = 0 held by dx = dz = 0 (the other cut plane is not normal to an axis, so no symmetry can be put on it; this leaves the cone free only along y, where the contact holds it), 10 MPa on the cone's top; order 1 at h 5 mm, larger than the part, so the conical face has only its corners as mesh points and its surface cannot be fitted to them. It must still solve (not end in CAD_HEAT or any other refusal): the true normal comes from the face's surface (section 11.5), and the record carries W-CONTACT-P1-CURVED. Statics: dx = dz = 0 takes no force along y, so the contact's force on the cone along y equals the load on it, and the seat's bottom reaction along y equals the total load, each within 1e-9. The 10 degree face is one triangle across, so every_contact_run's bend is taken as 10 degrees (facet_span_deg). And the document in which the review saw the run end in CAD_HEAT ('too few points for a cone'): core_in_tube's sketches as (0, 0), (10, 0), (9, 2), (0, 2) (body3) and (10, 0), (20, 0), (20, 2), (9, 2) (body6), revolved 10 degrees, their slanted faces (a cone) in contact (body3 the slave), body6's outer face and body3's top held, 1 MPa on body3's bottom, order 1 at h 5 mm. On the server f3822c5da2 it ends in CAD_HEAT at r2 = 9 and 9.5 mm and solves at r2 = 8 mm (h 5 to 50 mm), so 9 mm is registered. It must solve, with W-CONTACT-P1-CURVED, the held faces' reaction along y equal to the load within 1e-9, and every_contact_run's checks (the bend taken as 10 degrees)."
+   "expect_text": "A cone (body6: the triangle (0, 2), (4, 4), (0, 4) mm in (r, y)) seated in a conical seat (body3: (0, 0), (6, 0), (6, 4), (4, 4), (0, 2)), both revolved 10 degrees about y: the conical faces touch, 2 mm high, in contact (the cone the slave); the seat's bottom held, the cone's cut plane on z = 0 held by dx = dz = 0 (the other cut plane is not normal to an axis, so no symmetry can be put on it; this leaves the cone free only along y, where the contact holds it), 10 MPa on the cone's top; order 1 at h 5 mm, larger than the part, so the conical face has only its corners as mesh points and its surface cannot be fitted to them. It must still solve (not end in CAD_HEAT or any other refusal): the true normal comes from the face's surface (section 11.5), and the record carries W-CONTACT-P1-CURVED. Statics: dx = dz = 0 takes no force along y, so the contact's force on the cone along y equals the load on it, and the seat's bottom reaction along y equals the total load, each within 1e-9. The cone's closed form (apex (0, 2, 0) mm, axis +y, half angle atan 2) bounds every_contact_run's force check; at h 5 mm the face has too few points for its fit, so section 11.5 gives it its triangles' normals, and the check with the true normal takes those (normal: triangles). And the document in which the review saw the run end in CAD_HEAT ('too few points for a cone'): core_in_tube's sketches as (0, 0), (10, 0), (9, 2), (0, 2) (body3) and (10, 0), (20, 0), (20, 2), (9, 2) (body6), revolved 10 degrees, their slanted faces (a cone) in contact (body3 the slave), body6's outer face and body3's top held, 1 MPa on body3's bottom, order 1 at h 5 mm. On the server f3822c5da2 it ends in CAD_HEAT at r2 = 9 and 9.5 mm and solves at r2 = 8 mm (h 5 to 50 mm), so 9 mm is registered. It must solve, with W-CONTACT-P1-CURVED, the held faces' reaction along y equal to the load within 1e-9, and every_contact_run's checks (the cone's apex (0, 20, 0) mm, axis -y, half angle atan 0.5)."
   },
   {
    "id": "CT24",
