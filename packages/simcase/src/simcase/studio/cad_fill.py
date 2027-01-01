@@ -178,7 +178,10 @@ def contact_check(nodes, cells, source, prescribed):
     """``{fits, factor_mb, method, unknowns[, counts, reason]}`` before a contact solve factors (cad_document_v17.md
     section 11.10): ``simcase.modes_factor_counts`` in the referee's child on the mesh of ``nodes`` and ``cells`` with
     each node taken as its number before the split (``source``), so that the two sides of a pair are one node, under the
-    prescribed components; ``method`` as ``modes_check``'s."""
+    prescribed components; ``method`` as ``modes_check``'s. A count stopped at its share (``REFEREE_SHARE``) is counted
+    again with all the memory the run has left; one stopped there too is over the limit (``count_capped``, its
+    ``factor_mb`` above the limit), and one that fails otherwise (``count_failed``) fits where the compact bound does,
+    so that every refusal's count is over the limit."""
     import numpy as np
     from . import cad_limits, cad_memory
     unknowns, limit = 3 * len(nodes) - len(prescribed), cad_limits.limit_mb()
@@ -191,15 +194,22 @@ def contact_check(nodes, cells, source, prescribed):
     held = held_nodes(merged)
     whole = set(held)
     partly = sorted(3 * n + c for n, c in merged if n not in whole)
-    answer = run_referee(len(joined), number[np.asarray(cells)], held, int(REFEREE_SHARE * limit), nodes=positions,
-                         modes=True, components=partly)
+    count = lambda share: run_referee(len(joined), number[np.asarray(cells)], held, share, nodes=positions,  # noqa: E731
+                                      modes=True, components=partly)
+    share, room = int(REFEREE_SHARE * limit), int(limit - cad_memory.resident_mb())
+    answer = count(share)
+    if "capped" in answer and room > share:
+        answer = count(room)            # stopped at its share: counted again with all the memory the run has left
     if "entries" in answer:
         need = contact_mb(answer, cad_memory.resident_mb())
         return dict(fits=need <= limit, factor_mb=need, method="count", counts=answer, unknowns=unknowns)
     compact = cad_limits.factor_mb_p2(unknowns)
-    if "capped" in answer:
-        return dict(fits=False, factor_mb=compact, method="count_capped", unknowns=unknowns)
-    return dict(fits=False, factor_mb=compact, method="count_failed", reason=answer.get("error", "unknown"), unknowns=unknowns)
+    if "capped" in answer:              # the count alone outgrew what the run has left: over the limit
+        return dict(fits=False, factor_mb=max(compact, limit + 1.0), method="count_capped", unknowns=unknowns)
+    # not counted for another reason: refused only where the compact bound is over the limit, else the run starts and
+    # the watchdog stays
+    return dict(fits=compact <= limit, factor_mb=compact, method="count_failed", reason=answer.get("error", "unknown"),
+                unknowns=unknowns)
 
 
 #: cad_document_v17.md section 11.10 at order 2 without a factor: the iterative contact solve's peak memory is what the
