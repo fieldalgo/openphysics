@@ -12,6 +12,7 @@ the CAD worker before registration and its contact reported (section 11.2). Regi
 runs a solver of the product."""
 import copy
 import json
+import math
 import sys
 from pathlib import Path
 
@@ -401,6 +402,18 @@ MEASURED22 = {
             "order 2 (1.6 %): 5 %. " + OVERLAP_TEXT + " Measured: 2.200e-5 mm at h 2.5 mm and 1.436e-5 mm at "
             "h 1.25 mm at order 1 (34.7 %, so 69.5 %), 6.350e-5 and 4.665e-5 mm at order 2 (26.5 %, so 53.1 %).")},
 }
+def cylinder(point_mm, axis, radius_mm):
+    return {"kind": "cylinder", "point_mm": point_mm, "axis": axis, "radius_mm": radius_mm}
+
+
+def cone(apex_mm, axis, half_angle_deg):
+    return {"kind": "cone", "apex_mm": apex_mm, "axis": axis, "half_angle_deg": half_angle_deg}
+
+
+def sphere(centre_mm, radius_mm):
+    return {"kind": "sphere", "centre_mm": centre_mm, "radius_mm": radius_mm}
+
+
 PATCH = 1e-9          # a state the elements represent exactly: rounding only (CT1, CT2, CT3, CT11, CT14a)
 
 
@@ -646,7 +659,8 @@ def build():
         "steps": [material("body3", "aluminium"), material("body6", "steel"), cond("symmetry", sym5),
                   cond("pressure", [tube_face("side/e-right")], pa=1e7)]
         + [{"op": "run", "label": f"o{order}", "interface": contact("body3", "body6"), "study": study(order),
-            "h_mm": 2.5, "expect": ct5_expect(order)} for order in (1, 2)]
+            "h_mm": 2.5, "surfaces": [cylinder([0, 0, 0], [0, 1, 0], 10)], "expect": ct5_expect(order)}
+           for order in (1, 2)]
         + [{"op": "start", "fixture": "core_in_tube"}, material("body3", "aluminium"), material("body6", "steel"),
            cond("symmetry", core_ends + tube_sym), cond("pressure", [tube_face("side/e-right")], pa=1e7),
            {"op": "refused", "label": "turns", "interface": contact("body3", "body6"), "study": study(2),
@@ -1203,7 +1217,7 @@ def build():
                cond("fixed", seated("body3", ["side/e0"])), cond("pressure", seated("body6", ["side/q-e2"]), pa=1e7)]
     for order in (1, 2):
         steps19 += [{"op": "run", "label": f"o{order}", "interface": contact("body6", "body3"), "study": study(order),
-                     "h_mm": 2.5, "expect": {**statics("~body3|body6", "body6", 1, "fixed"),
+                     "h_mm": 2.5, "surfaces": [cylinder([0, 0, 0], [0, 1, 0], 10)], "expect": {**statics("~body3|body6", "body6", 1, "fixed"),
                                              "warnings": {"includes": ["W-CONTACT-P1-CURVED"]} if order == 1 else
                                              {"excludes": ["W-CONTACT-P1-CURVED"]}}},
                     reference(f"o{order}", g19)]
@@ -1218,6 +1232,7 @@ def build():
     for order in (1, 2):
         steps20 += [{"op": "run", "label": f"o{order}", "interface": contact("body10", "body3"),
                      "study": study(order), "h_mm": 2.0,
+                     "surfaces": [cylinder([10, 6, 0], [0, 0, 1], 4), cylinder([30, 6, 0], [0, 0, 1], 4)],
                      "expect": {**statics("~body10|body3", "body10", 2, "fixed"),
                                 "contact_moment_balances_load": {"tag": "~body10|body3", "body": "body10",
                                                                  "about_mm": [20.0, 6.0, 19.0],
@@ -1234,7 +1249,7 @@ def build():
                cond("fixed", seated("body3", ["side/e0"])), cond("pressure", seated("body6", ["side/q-e4"]), pa=1e7)]
     for order in (1, 2):
         steps21 += [{"op": "run", "label": f"o{order}", "interface": contact("body6", "body3"), "study": study(order),
-                     "h_mm": 2.5, "expect": statics("~body3|body6", "body6", 1, "fixed")},
+                     "h_mm": 2.5, "surfaces": [cylinder([0, 0, 0], [0, 1, 0], 5), cylinder([0, 0, 0], [0, 1, 0], 10)], "expect": statics("~body3|body6", "body6", 1, "fixed")},
                     reference(f"o{order}", g21)]
     cases.append({
         "id": "CT21", "criteria": [2, 4], "status": "registered",
@@ -1261,18 +1276,20 @@ def build():
             "the run would otherwise solve.")})
 
     # CT23: a small cone at order 1, too few mesh points on the face to fit its surface
-    cone = ("body6", "revolve5", "sketch4")
+    cone_faces = ("body6", "revolve5", "sketch4")
     steps23 = [material("body3", "steel"), material("body6", "steel"), cond("fixed", seated("body3", ["side/e0"])),
                cond("displacement", seated("body6", ["start"]), dx=0, dz=0),
-               cond("pressure", [face("side/q-e1", *cone)], pa=1e7),
+               cond("pressure", [face("side/q-e1", *cone_faces)], pa=1e7),
                {"op": "run", "label": "o1", "interface": contact("body6", "body3"), "study": study(1), "h_mm": 5.0,
-                "facet_span_deg": 10.0, "expect": {**statics("~body3|body6", "body6", 1, "fixed"),
+                "surfaces": [dict(cone([0, 2, 0], [0, 1, 0], math.degrees(math.atan(2.0))), normal="triangles")],
+                "expect": {**statics("~body3|body6", "body6", 1, "fixed"),
                            "warnings": {"includes": ["W-CONTACT-P1-CURVED"]}}},
                {"op": "start", "fixture": "cone_ring"}, material("body3", "steel"), material("body6", "steel"),
                cond("fixed", ["body6/revolve5/sketch4/side/e-right", "body3/revolve2/sketch1/side/top"]),
                cond("pressure", ["body3/revolve2/sketch1/side/bottom"], pa=1e6),
                {"op": "run", "label": "review", "interface": contact("body3", "body6"), "study": study(1),
-                "h_mm": 5.0, "facet_span_deg": 10.0,
+                "h_mm": 5.0,
+                "surfaces": [dict(cone([0, 20, 0], [0, -1, 0], math.degrees(math.atan(0.5))), normal="triangles")],
                 "expect": {"reaction_balances_load": {"support": "fixed", "axis": 1, "tol": {"rel": PATCH}},
                            "warnings": {"includes": ["W-CONTACT-P1-CURVED"]}}}]
     cases.append({
@@ -1289,14 +1306,16 @@ def build():
             "CAD_HEAT or any other refusal): the true normal comes from the face's surface (section 11.5), and the "
             "record carries W-CONTACT-P1-CURVED. Statics: dx = dz = 0 takes no force along y, so the contact's "
             "force on the cone along y equals the load on it, and the seat's bottom reaction along y equals the total "
-            "load, each within 1e-9. The 10 degree face is one triangle across, so every_contact_run's bend is taken as 10 "
-            "degrees (facet_span_deg). And the document in which the review saw the run end in CAD_HEAT ('too few "
+            "load, each within 1e-9. The cone's closed form (apex (0, 2, 0) mm, axis +y, half angle "
+            "atan 2) bounds every_contact_run's force check; at h 5 mm the face has too few points for its fit, so section "
+            "11.5 gives it its triangles' normals, and the check with the true normal takes those (normal: triangles). And the document in which the review saw the run end in CAD_HEAT ('too few "
             "points for a cone'): core_in_tube's sketches as (0, 0), (10, 0), (9, 2), (0, 2) (body3) and (10, 0), "
             "(20, 0), (20, 2), (9, 2) (body6), revolved 10 degrees, their slanted faces (a cone) in contact (body3 the "
             "slave), body6's outer face and body3's top held, 1 MPa on body3's bottom, order 1 at h 5 mm. On the server "
             "f3822c5da2 it ends in CAD_HEAT at r2 = 9 and 9.5 mm and solves at r2 = 8 mm (h 5 to 50 mm), so 9 mm is "
             "registered. It must solve, with W-CONTACT-P1-CURVED, the held faces' reaction along y equal to the load "
-            "within 1e-9, and every_contact_run's checks (the bend taken as 10 degrees).")})
+            "within 1e-9, and every_contact_run's checks (the cone's apex (0, 20, 0) mm, axis -y, half angle "
+            "atan 0.5).")})
 
     # CT24: a contact entry between two bodies that do not touch
     cases.append({
@@ -1315,6 +1334,7 @@ def build():
             "between them the run solves, and its record equals that of the same document without the entry bit "
             "for bit, the mesh key included, the embedded document, the run ID and the times excluded: a pair that "
             "does not touch has no contact area, no values.contacts entry and no effect (section 11.8).")})
+
 
     return cases, lame, beams
 
@@ -1400,9 +1420,11 @@ def corpus():
                              "interface entries and compare the two records as compare says; state_named: the "
                              "state the record names for the pair.",
             "sweep": "Run the sweep over the study as the run step would, and check each point as expect says.",
-            "facet_span_deg": "(a key of a run step) The arc, in degrees, that one slave triangle spans on a curved "
-                              "face where the mesh has a single triangle across it, taken as every_contact_run's "
-                              "bend where larger than the mesh's own.",
+            "surfaces": "(a key of a run step) The closed forms of the curved faces the pair touches (cylinder: "
+                        "point_mm, axis, radius_mm; cone: apex_mm, axis opening into the cone, half_angle_deg; sphere: "
+                        "centre_mm, radius_mm): every_contact_run takes their true normal from them; \"normal\": "
+                        "\"triangles\" marks a face that section 11.5 leaves to its triangles' normals (too few "
+                        "points for its fit), whose true normal still bounds the check.",
             "params_reason": "(a key of a refused step) The params' reason, compared alone, where the other params "
                              "keys are not fixed by the contract.",
             "params_name": "(a key of a refused step) A string value of the params is the pair's tag (either order "
@@ -1419,12 +1441,15 @@ def corpus():
                        "group. For each group, the sum of loads_n and reactions_n of its conditions and of each "
                        "pair's force with one side in it (force_n on the slave, its opposite on the master) is at "
                        "most 1e-8 of the largest of those forces, and at least 1e-8 N (rounding).",
-            "force_from_pressure": "force_n equals -sum p n dA over the slave's contact triangles (the triangles "
+            "force_from_pressure": "force_n against -sum p n dA over the slave's contact triangles (the triangles "
                                    "the master has coincident), p from field.contacts linear between the vertices, "
-                                   "n each triangle's outward normal: within twice 1 - cos(theta / 2) of "
-                                   "normal_force_n, theta the largest angle between the normals of two neighbouring "
-                                   "triangles below 45 degrees (a curved face's facets against its true normal), and "
-                                   "at least 1e-9.",
+                                   "n each triangle's outward normal: within 2 sin(delta / 2) of the pressure's "
+                                   "integral, delta the largest angle between a triangle's normal and the true normal "
+                                   "of its face (from the run's surfaces; 0 on a plane), plus 1 - cos(delta) for curved "
+                                   "elements' area, and at least 1e-9 of the force. Where the run gives surfaces, "
+                                   "force_n against -integral p n_true dA with the true normal at the points of a "
+                                   "seven-point rule on each triangle, within 1 - cos(delta) of the pressure's "
+                                   "integral (the mesh's second order).",
             "overlap": "The conditions hold at the vertices in their weighted form (section 11.5): no weighted gap "
                        "of field.contacts is below -1e-9 of the largest displacement; max_overlap_mm, the sides' "
                        "passing between the vertices, is not negative and is reported.",
