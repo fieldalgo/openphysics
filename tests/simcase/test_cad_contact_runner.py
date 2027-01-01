@@ -12,11 +12,13 @@ does not pass reports what it measured.
 Tests need the CAD worker and the compiled mesher; without them they are skipped, and a skip is not a pass. Cases the
 corpus lists as registered are run only with ``OPENPHYSICS_CONTACT_RUN_REGISTERED=1``.
 """
+import contextlib
 import copy
 import json
 import math
 import os
 import sys
+import tempfile
 from pathlib import Path
 
 import numpy as np
@@ -110,7 +112,8 @@ class Model:
         from simcase.studio import cad_heat, cad_study
         doc, sid = self.document(step.get("study"), interfaces if interfaces is not None else step_interfaces(step),
                                  step.get("also_studies", ()))
-        with T.environment(step.get("env", {})):
+        with T.environment(step.get("env", {})), without_modules(step.get("without", ())), \
+                time_limit(step.get("time_limit_s")):
             if sid is None:                       # the steady heat run of version 6, the run without a study
                 return cad_heat.run(doc, step["h_mm"], jobs=T.Jobs()), doc, sid
             return cad_study.run(doc, sid, step["h_mm"], None, jobs=T.Jobs()), doc, sid
@@ -187,6 +190,39 @@ class AssemblyModel(Model):
             body = f"{part}:{name}"
         (mat,) = [m for m in self.doc["materials"] if m["id"] == entries[body]["material"]]
         return mat
+
+
+@contextlib.contextmanager
+def without_modules(names):
+    """The solve children started meanwhile cannot import ``names`` (a stub that raises ImportError, first on the
+    import path the server passes them), as on a machine where they are not installed."""
+    if not names:
+        yield
+        return
+    with tempfile.TemporaryDirectory() as stub:
+        for n in names:
+            (Path(stub) / n).mkdir()
+            (Path(stub) / n / "__init__.py").write_text(f"raise ImportError('{n} hidden by the contact runner')\n")
+        sys.path.insert(0, stub)
+        try:
+            yield
+        finally:
+            sys.path.remove(stub)
+
+
+@contextlib.contextmanager
+def time_limit(seconds):
+    """The study run's time limit (simcase.studio.cad_study.TIME_LIMIT_S) set to ``seconds`` meanwhile."""
+    if seconds is None:
+        yield
+        return
+    from simcase.studio import cad_study
+    saved = cad_study.TIME_LIMIT_S
+    cad_study.TIME_LIMIT_S = float(seconds)
+    try:
+        yield
+    finally:
+        cad_study.TIME_LIMIT_S = saved
 
 
 def step_interfaces(step):
@@ -452,6 +488,12 @@ def check_run(model, judge, rec, e, label, results):
                         f"(gate one edge, {edge:.3f} mm)")
         elif key == "contact_faces":
             check_faces(judge, rec, want, label)
+        elif key == "solver":                    # section 11.8 at order 2: the engine's route
+            got = rec.record.get("solver")
+            ok = isinstance(got, dict) and set(got) == set(want["value"]) and all(
+                (isinstance(got[k], int) and got[k] > float(v[2:])) if isinstance(v, str) and v.startswith("> ")
+                else got[k] == v for k, v in want["value"].items())
+            judge.check(name, ok, f"{got} (want {want['value']})")
         elif key == "walls_force_n":
             total = np.sum([rec.contacts[t]["force_n"] for t in ("~body8|body12", "~body12|body16")], axis=0)
             _vec(name, judge, total, want["value"], want["tol"])
@@ -854,6 +896,8 @@ def refused(model, step, judge, results):
     label = step.get("label") or step.get("why", "refusal")
     print(f"{label}: {reply.get('code')} path {reply.get('path')} params {json.dumps(reply.get('params'))}")
     if reply.get("ok"):
+        if step.get("if_solved"):
+            raise NotRun(f"{step['if_solved']}: it solved in {reply['record']['measured'].get('elapsed_s')} s")
         judge.check(label, False, f"solved, not refused (want {step['code']})")
         return
     not_built(reply)
@@ -876,6 +920,10 @@ def refused(model, step, judge, results):
         check_params(judge, f"{label} params", got, want, step.get("params_tol", {}))
         if step.get("certificate") and got.get("free"):
             certificate(m, judge, label, step, doc, got)
+    if "duration_at_most_s" in step:
+        d = (reply.get("params") or {}).get("duration_s")
+        judge.check(f"{label} duration_s", isinstance(d, (int, float)) and d <= step["duration_at_most_s"],
+                    f"{d} s (at most {step['duration_at_most_s']} s)")
     if "when" in step:
         print(f"  when: {step['when']} (not observable from the reply)")
 
