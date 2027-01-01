@@ -1300,10 +1300,12 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # open, wall cells thicker than the thermal layer, a pressure-balanced load filling the momentum scale, the coupled
     # system solved with GMRES by size): 447, 317 and 64 until then.
     # I-MESH-CHECK-OFF of thermal.buoyant3d (its mesh check not made): 451 and 65 until then.
-    assert len(codes) == 463
+    # I-REST-BETWEEN-ONSETS of thermal.buoyant3d (a box of unequal widths at rest below its own mesh's onset): 452
+    # and 66 until then.
+    assert len(codes) == 464
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 66
     assert sum(1 for c in codes.values() if c["severity"] == "warning") == 327
-    assert sum(1 for c in codes.values() if c["severity"] == "info") == 70
+    assert sum(1 for c in codes.values() if c["severity"] == "info") == 71
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
         assert c["en"] and c["ko"]
