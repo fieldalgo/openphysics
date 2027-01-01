@@ -699,9 +699,10 @@ def solve_matched_contact_3d(bodies, contact_pairs, *, normals=None):
             contact_area=float(sum(_positive_area(c, a) for c, a in zip(corner, pr["area"]))),
             paired_area=float(pr["area"].sum())))
         # the size of the pressing patch against its elements, by the rules of galerkin.contact3d
-        moved = [(systems[b]["x"] + out["displacement"][b], np.asarray(systems[b]["mesh"].tets), tri)
-                 for b, tri in ((pr["slave"], pr["faces"]), (pr["master"], pr["twin"][pr["rowof"]]))]
-        warn_patch(i, systems[pr["slave"]]["x"], pr["faces"], pr["nodes"], pressing[rows_i], wi * pi, pi, moved)
+        # (at second order on the vertices: the corners of the faces and tetrahedra)
+        moved = [(systems[b]["x"] + out["displacement"][b], np.asarray(systems[b]["mesh"].tets)[:, :4], tri)
+                 for b, tri in ((pr["slave"], pr["faces"][:, :3]), (pr["master"], pr["twin"][pr["rowof"]]))]
+        warn_patch(i, systems[pr["slave"]]["x"], pr["faces"][:, :3], pr["nodes"], pressing[rows_i], wi * pi, pi, moved)
     return MatchedContact3DResult(**{k: tuple(v) for k, v in out.items()}, contact=tuple(surfaces),
                                   iterations=int(iterations),
                                   complementarity_residual=float(np.abs(p * g).max()) if len(p) else 0.0)
