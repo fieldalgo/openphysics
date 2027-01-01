@@ -215,7 +215,10 @@ of nodes below zero.
     the default tolerances, 1 × 1 cell: 13,598 calls against 5,697; 7.4 times at tolerances 1e-3), and not in
     increasing time within a step (2,051 calls are earlier than the one before): a callable that keeps a history
     gets its calls out of order. A callable that returns random values cannot converge: with 1 + 0.01 N(0, 1) per
-    call the first Newton solve fails (the line search finds no decrease) and the error names the datum. A fixed
+    call the first Newton solve fails (the line search finds no decrease) and the error names the datum. Where the
+    line search finds no decrease but every free residual is within 16 eps of its own summands (|M| (|c| + |c_ref|),
+    |beta F| and the stage's carried part), the stage has converged: data zero up to rounding leave such a residual
+    at states near 1e-32, where a Newton step changes M c by less than that rounding. A fixed
     run is judged strictly: sin² t at fixed steps of 0.5 s (0.20 % off) warns (14 steps; 0.4 s, 0.13 % off, warns
     too), at 0.3 s (0.068 % off) and 0.02 s it does not.
   - **What can still be missed:** an excursion shorter than the gap between two samples that falls between them.
