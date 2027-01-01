@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // cad_document_v17.md section 11.8, surface.contact_faces in Studio: the reader's check of the touching faces, the faces the
 // contact pressure map draws (every pair or one, a hidden first body leaving its pairs out, moved with the deformation) and
-// the choice of pair, on a real record of the registered case CT17 (three pairs) with its touching faces derived from the
-// record's kept field (tests/simcase/cad17_contact_faces_record.json). The faces are checked against the record's own
-// values: each pair's area at the start, its vertices and pressing vertices, and its largest pressure.
+// the choice of pair, on a real record the server wrote for the registered case CT17 (three pairs,
+// tests/simcase/cad17_contact_faces_record.json). The faces are checked against the record's own values: each pair's area
+// at the start, its vertices and pressing vertices, and its largest pressure.
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path');
@@ -15,7 +15,7 @@ test.before(async()=>{F=await import(root+'workspace-cad-contact-faces.mjs');R=a
 const copy=()=>structuredClone(fixture);
 const b64=a=>Buffer.from(a.buffer,a.byteOffset,a.byteLength).toString('base64');
 
-test('the derived faces agree with the record\'s own values of each pair',()=>{
+test('the touching faces agree with the record\'s own values of each pair',()=>{
  const faces=F.contactFacesOf(fixture),contacts=fixture.values.contacts;
  assert.deepEqual(faces.map(f=>f.tag),Object.keys(contacts),'in the order of values.contacts');
  for(const f of faces){
@@ -34,7 +34,7 @@ test('the derived faces agree with the record\'s own values of each pair',()=>{
 test('the reader takes a record with the touching faces and one without them',()=>{
  assert.equal(R.isCadStructuralRecord(fixture),true);
  const without=copy();delete without.surface.contact_faces;
- assert.equal(R.isCadStructuralRecord(without),true,'optional until the server writes them');
+ assert.equal(R.isCadStructuralRecord(without),true,'a record from before the key');
 });
 
 test('the reader refuses touching faces that break section 11.8',()=>{
@@ -91,4 +91,10 @@ test('the choice of pair names each pair by its bodies, first body first',()=>{
  assert.deepEqual(F.contactPairChoices(fixture,b=>`[${b}]`)[1].en,'[body12] · [body3]','an assembly names its instances');
  const single=copy();for(const k of ['~body8|body12','~body12|body16'])delete single.surface.contact_faces[k];
  assert.deepEqual(F.contactPairChoices(single),[],'one pair needs no choice');
+});
+
+test('the reader takes the contact warnings of section 11.9 and no longer W-CONTACT-MISSED',()=>{
+ const warned=code=>{const r=copy();r.values={...r.values,warnings:[{code,message:'m'}]};return R.isCadStructuralRecord(r);};
+ for(const code of ['W-CONTACT-COARSE','W-CONTACT-PRESSURE','W-CONTACT-P1-CURVED'])assert.equal(warned(code),true,code);
+ assert.equal(warned('W-CONTACT-MISSED'),false,'left the contract');
 });
