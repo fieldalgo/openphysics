@@ -50,6 +50,12 @@ contact pressure equal to it within 1e-9), with one pressure per face at a verte
 a third route, one Cholesky factor of K + r G^T W^-1 G kept for every set and the pressures found by GMRES (``Once``), in Q1,
 with 3f and 5d, its sets and pressures against the whole system's; 5e, ``pin``, a round pin pushed sideways in its hole.
 
+3g (``held``): the check over every body at once: two and three blocks stacked and held only at their sides (one free
+motion, all moving along z), three and four on a held base (none free, each contact carrying the load); 3h: a block between
+two walls pressed down with nu 0 (the walls touch without pressing) and 0.3, beside one wall with no sideways load, a load
+away from the wall and toward it: the test after the solve (``after``), the load's balance by pressures (``presses``), the
+switching rule with and without a floor on the pressure, and the whole system's factor.
+
 Usage: python studies/contact_between_parts.py {q1|q2|q3|q4|q5|check} [options]; one JSON line per record.
 Steel, E 200 GPa and nu 0.3, except where a case says otherwise.
 """
@@ -122,7 +128,8 @@ class Model:
 
     order 1 or 2; bend(points, ends) -> points: where the middle nodes of a curved mesh go (None: straight)."""
 
-    def __init__(self, nodes, tets, regions, order=1, bend=None, young=None):
+    def __init__(self, nodes, tets, regions, order=1, bend=None, young=None, poisson=NU):
+        self.lame = E * poisson / ((1 + poisson) * (1 - 2 * poisson)), E / (2 * (1 + poisson))
         self.young = None if young is None else np.asarray(young, float)[np.asarray(regions)] / E
         nodes, tets, regions = np.asarray(nodes, float), np.asarray(tets), np.asarray(regions)
         count = len(nodes)
@@ -182,7 +189,7 @@ class Model:
 
     def stiffness(self, block=20000):
         rule = tetrahedron_rule(1 if self.order == 1 else 4 if self.curved else 3)
-        lam, mu = LAME
+        lam, mu = self.lame
         total = sp.csr_matrix((self.size, self.size))
         for s in range(0, len(self.cells), block):
             cells = self.cells[s:s + block]
@@ -418,7 +425,7 @@ class Once:
         self.lu = Fronts(S, model.x[node], np.unique(model.place[node], return_inverse=True)[1].ravel()).factor(S)
         self.factor_s, self.solves, self.factors = time.perf_counter() - start, 0, 1
 
-    def solve(self, f, values, fixed, start="all", limit=60, log=None, tolerance=1e-11, rough=1e-4):
+    def solve(self, f, values, fixed, start="all", limit=60, log=None, tolerance=1e-11, rough=1e-4, floor=0.0):
         u = np.zeros(self.K.shape[0])
         u[fixed] = values
         right, gap0 = (f - self.K @ u)[self.free], self.G @ u
@@ -441,7 +448,8 @@ class Once:
             if info:
                 raise Cycle("GMRES did not reach its tolerance")
             y = z / size
-            new = np.where(active, y > 0, y < 0)                                      # off the set y is the gap's sign
+            cut = floor * max(np.abs(y).max(), 1e-300)
+            new = np.where(active, y > cut, y < -cut)                                      # off the set y is the gap's sign
             if log is not None:
                 log.append(int(np.sum(new != active)))
             if now > tolerance and any(np.array_equal(new, old) for old in seen):     # an end or a cycle of rough solves
@@ -783,7 +791,8 @@ def q3():
                         one = Once(model, model.stiffness(), contact, fixed)
                         v, q, same, steps = one.solve(f, np.zeros(len(fixed)), fixed)
                         say(question="3f", **row, iterations=steps, solves=one.solves, same_set=bool(np.array_equal(same, active)),
-                            difference=np.abs(p - q).max() / p.max(), displacement=np.abs(u - v).max() / np.abs(u).max())
+                            difference=np.abs(p - q).max() / p.max(), displacement=np.abs(u - v).max() / np.abs(u).max(),
+                            **after(model, contact, fixed, v, q, f))
                     moment = np.sum(contact.weight * p * 0) + np.sum((contact.G.T @ p).reshape(-1, 3)[up][:, 2] * x[up][:, 0]) / 1e6
                     say(question="3d", ground=ground, **row, iterations=turns, changes=log, pressed=int(active.sum()), vertices=len(p),
                         force=abs(np.sum(contact.weight * p) / 1e6 - 1), moment=abs(moment - at), same_set=bool(np.array_equal(active, first[1])),
@@ -871,6 +880,125 @@ def q5():
                     balance=abs(np.sum(p * contact.weight) / abs(times * f.reshape(-1, 3)[:, 2].sum()) - 1), s=round(time.perf_counter() - begun, 1))
 
 
+def after(model, contact, fixed, u, p, f, touch=1e-9):
+    """The test after a solve: the rigid motions of every body together that move no supported component, no pressing
+    vertex along its normal and close no vertex that still touches (gap within ``touch`` of the largest displacement),
+    as (free dimension, one way, the load does work along a free motion, smallest touching and largest open gap shares)."""
+    from scipy.optimize import linprog
+    found = rigid(model, contact, fixed)
+    R = found["basis"]
+    if not R.shape[1]:
+        return dict(free=0, one_way=False, lifts=False)
+    rows = sp.diags(1 / contact.weight) @ contact.G
+    g = rows @ u
+    scale = np.abs(u).max()
+    press = p > 0
+    touching = ~press & (np.abs(g) <= touch * scale)
+    C = np.asarray((rows @ R))
+    N = R.shape[1]
+    Z = np.eye(N)
+    if press.any():
+        s, V = _values(C[press])
+        Z = V[s <= 1e-9 * max(s[0], 1e-300)].T
+    out = dict(pressing=int(press.sum()), touching=int(touching.sum()), open=int((~press & ~touching).sum()),
+               touching_gap=float(np.abs(g[touching]).max() / scale) if touching.any() else None,
+               open_gap=float(np.abs(g[~press & ~touching]).min() / scale) if (~press & ~touching).any() else None)
+    if not Z.shape[1]:
+        return dict(out, free=0, one_way=False, lifts=False)
+    A = C[touching] @ Z
+    both = Z.shape[1]
+    if len(A):
+        s, V = _values(A)
+        both = int(np.sum(s <= 1e-9 * max(s[0], 1e-300)))
+    # a one-way motion: A z >= 0 with some component > 0, the box keeping it bounded
+    one_way = False
+    if len(A):
+        done = linprog(-A.sum(axis=0), A_ub=np.vstack([-A, A]), b_ub=np.concatenate([np.zeros(len(A)), np.ones(len(A))]),
+                       bounds=(-1e3, 1e3), method="highs")
+        one_way = bool(done.status == 0 and -done.fun > 1e-9)
+    work = (R @ Z).T @ f
+    lifts = False
+    if both or one_way:
+        cone = np.vstack([-A]) if len(A) else np.zeros((0, Z.shape[1]))
+        done = linprog(-work, A_ub=cone if len(cone) else None, b_ub=np.zeros(len(cone)) if len(cone) else None,
+                       bounds=(-1, 1), method="highs")
+        lifts = bool(done.status == 0 and -done.fun > 1e-9 * np.abs(f).max() * np.abs(R).max())
+    return dict(out, free=both + int(one_way and not both), one_way=one_way and not both, lifts=lifts)
+
+
+def held():
+    """3g and 3h, added after the coordinator's points: the holding check over every body at once, and the test after
+    the solve with touching vertices."""
+    def column(count, base):
+        """``count`` blocks of 1 x 1 x 1 stacked along z, 4 cells a side; with ``base`` the lowest is held whole."""
+        nodes, tets = box((1.0, 1.0, float(count)), (4, 4, 4 * count))
+        level = np.floor(nodes[tets][:, :, 2].mean(axis=1)).astype(int)
+        return nodes, tets, count - 1 - level                                             # the top block is body 0
+    for count, base in ((2, False), (3, False), (3, True), (4, True)):
+        for order in (1, 2):
+            model = Model(*column(count, base), order)
+            x = model.x
+            bottom = model.body == count - 1
+            sides = np.concatenate([dofs(np.flatnonzero(~(bottom & base) & (x[:, 0] < 1e-9)), 0), dofs(np.flatnonzero(~(bottom & base) & (x[:, 1] < 1e-9)), 1)])
+            fixed = np.unique(np.concatenate([sides, dofs(np.flatnonzero(bottom), 0, 1, 2) if base else []]).astype(int))
+            contact = Contact(model)
+            found = rigid(model, contact, fixed)
+            s = found["values"]
+            free = int(np.sum(s <= 1e-9 * s[0])) if len(s) else 0
+            moves = [motion(model, found["basis"] @ v) for v in found["V"][len(s) - free:]] if free else []
+            row = dict(question="3g", blocks=count, base=base, order=order, free=free, largest_free=float(s[len(s) - free]) if free else None,
+                       smallest_held=float(s[len(s) - free - 1]), moves=[[(b, np.round(m, 6).tolist()) for b, t, m in mv if np.linalg.norm(m) + np.linalg.norm(t) > 1e-9] for mv in moves])
+            if base:
+                top = np.array([i for i in model.free_faces if np.all(x[model.outer[i]][:, 2] > count - 1e-9)])
+                f = model.load(None, top, lambda P, N: -1e6 * N)
+                one = Once(model, model.stiffness(), contact, fixed)
+                u, p, active, turns = one.solve(f, np.zeros(len(fixed)), fixed)
+                force = [float(np.sum((contact.G.T @ (p * (np.abs(x[contact.at][:, 2] - k) < 1e-9))).reshape(-1, 3)[model.body == count - 1 - k][:, 2]) / 1e6) for k in range(1, count)]
+                row.update(iterations=turns, forces=force)
+            say(**row)
+    def walls(which, order, poisson, push):
+        nodes, tets = box((3.0, 1.0, 2.0), (12, 4, 8))
+        c = nodes[tets].mean(axis=1)
+        region = np.where(c[:, 2] < 1, 1, np.where((c[:, 0] > 1) & (c[:, 0] < 2), 0, np.where((c[:, 0] < 1) & (0 in which) | (c[:, 0] > 2) & (1 in which), 1, -1)))
+        keep = region >= 0
+        used, number = np.unique(tets[keep], return_inverse=True)
+        model = Model(nodes[used], number.reshape(-1, 4), region[keep], order, poisson=poisson)
+        x = model.x
+        block = model.body == 0
+        fixed = np.unique(np.concatenate([dofs(np.flatnonzero(model.body == 1), 0, 1, 2),
+                                          dofs(np.flatnonzero(block & ((x[:, 1] < 1e-9) | (x[:, 1] > 1 - 1e-9))), 1)]))
+        top = np.array([i for i in model.free_faces if model.body[model.outer[i][0]] == 0 and np.all(x[model.outer[i]][:, 2] > 2 - 1e-9)])
+        f = model.load(None, top, lambda P, N: -1e6 * N) + model.load(lambda P: np.tile([push, 0.0, 0.0], (len(P), 1))) * np.repeat(block, 3)
+        return model, fixed, f
+    for which, push in (((0, 1), 0.0), ((0,), 0.0), ((0,), 1e6), ((0,), -1e6)):
+        for order in (1, 2):
+            for poisson in (0.0, 0.3):
+                model, fixed, f = walls(which, order, poisson, push)
+                contact = Contact(model)
+                found = rigid(model, contact, fixed)
+                row = dict(question="3h", walls=len(which), push=push, order=order, poisson=poisson, before=int(np.sum(found["values"] <= 1e-9 * found["values"][0])),
+                           balanced=presses(contact, found["basis"], f))
+                for floor in (0.0, 1e-9):
+                    log = []
+                    try:
+                        one = Once(model, model.stiffness(), contact, fixed)
+                        u, p, active, turns = one.solve(f, np.zeros(len(fixed)), fixed, log=log, floor=floor)
+                        x = model.x[contact.at]
+                        wall = (np.abs(x[:, 0] - 1) < 1e-9) | (np.abs(x[:, 0] - 2) < 1e-9)
+                        wall &= x[:, 2] > 1 + 1e-9
+                        side = (contact.G.T @ p).reshape(-1, 3)[model.body == 0][:, 0].sum()   # only the walls take x: no friction
+                        say(**row, floor=floor, iterations=turns, changes=log, wall_pressure=float(np.abs(p[wall]).max() / p.max()),
+                            wall_force=float(-side / f.reshape(-1, 3)[model.body == 0][:, 0].sum()) if push else float(side / p.max()),
+                            **after(model, contact, fixed, u, p, f))
+                    except (ValueError, Cycle) as exc:
+                        say(**row, floor=floor, changes=log, failed=f"{type(exc).__name__}: {exc}")
+                    try:
+                        Whole(model, model.stiffness(), contact, fixed).solve(f, np.zeros(len(fixed)), fixed)
+                        say(**row, route="whole", solved=True)
+                    except (ValueError, Cycle) as exc:
+                        say(**row, route="whole", failed=f"{type(exc).__name__}: {exc}"[:120])
+
+
 def pin():
     """5e: a pin pushed sideways in a hole of its own radius, held by the hole alone in the plane (its turning and its
     length held by single nodes): about half of the round face must open."""
@@ -897,6 +1025,7 @@ def pin():
                         push = (contact.G.T @ p).reshape(-1, 3)[model.body == 0].sum(axis=0)
                         angle = np.degrees(np.abs(np.arctan2(x[contact.at][:, 1], x[contact.at][:, 0])))
                         say(**row, route=route.__name__, iterations=turns, changes=log, pressed=int(active.sum()), last_angle=angle[active].max(),
+                            **(after(model, contact, fixed, u, p, f) if route is Once else {}),
                             push=-push[0] / f[::3].sum() if f[::3].sum() else None, highest=p.max() / (f[::3].sum() / (2 * np.ptp(x[:, 2]))))
                     except (ValueError, Cycle) as exc:
                         say(**row, route=route.__name__, changes=log, failed=f"{type(exc).__name__}: {exc}")
@@ -978,7 +1107,7 @@ def q1(path, route, order=1):
 if __name__ == "__main__":
     sys.path[:0] = [str(p) for p in sorted((Path(__file__).resolve().parents[1] / "packages").glob("*/src"))]
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("question", choices=["check", "mesh", "pin", "q1", "q2", "q3", "q4", "q5"])
+    parser.add_argument("question", choices=["check", "mesh", "pin", "held", "q1", "q2", "q3", "q4", "q5"])
     parser.add_argument("more", nargs="*", help="mesh OUT; q1 PLATES.npz whole|once|contact3d [1|2]")
     given = parser.parse_args()
     more = given.more[:2] + [int(v) for v in given.more[2:]]
