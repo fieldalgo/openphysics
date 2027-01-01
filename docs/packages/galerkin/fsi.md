@@ -392,7 +392,17 @@ recommended settings (`consistent_start=True`, `spectral_radius=0.8`) need a sta
 rest, or a static shape of this discretization (`solve_st_venant_kirchhoff_2d` on the same mesh and loads).
 
 The check can say nothing in a driven run's first 5 steps, and in a long driven run a gain that is large for the
-solid but below 2 % of all the work done passes in silence. A failing step's `FsiConvergenceError` adds the balance
+solid but below 2 % of all the work done passes in silence. **A driven run can warn in the first steps of its inflow's rise
+although it is accurate.** The reference there, the loads' work so far, is still near zero, and the excess a ratio of
+two small numbers; it can stay above 2e-2 for 5 steps however fine the time step. Measured on a heavy plate (E 1e4,
+ρ_s 100) under an inflow of 0.01 m/s ramped over 0.04 s: at Δt 0.000625 and 0.0003125 the run warns at step 5
+(t 3.1 and 1.6 ms, excess 0.068 and 0.092 there) and stays within 1 % of the converged deflection to its end, where
+the excess is 0.001–0.002; a smooth (cosine) ramp of 0.08 s warns at steps 8 and 7 and is within 0.03 %. The warning
+names the step it fired at: if that step lies in the rise and the excess later in the run, computed from the
+result's arrays by the formula above, is small, the warning came from the start (`energy_excess` is the largest
+value over the run, so it keeps the early one). Counting the 5 steps only
+after the excess had once come down was tried and did not separate these runs from ones that need the warning (a
+smooth ramp comes down at step 2 and rises again), so the rule is unchanged. A failing step's `FsiConvergenceError` adds the balance
 reached before it. No number of a run changes with the check: the arrays of the plate cavity E (both starts) and of
 the block channel M are the same bit for bit as before it; M, whose energy grows, warns (excess 0.061).
 
