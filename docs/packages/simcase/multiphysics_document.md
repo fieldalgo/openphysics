@@ -73,8 +73,8 @@ and `plots` (default false); `study.type` is `"single"` (the default) or `"sweep
 
 Each `physics.<name>` entry is read by the kind that claims its type, exactly as that kind
 reads a single-physics document. The reader builds the entry's *view*: a `"0.3"` document with
-the shared `geometry`, `mesh` and `results`, that one entry, `study` (a sweep only in the
-view of the physics it varies), and the material records cut down to what that kind reads. A
+the shared `geometry`, `mesh` and `results`, that one entry, a single `study` (each point of a
+[sweep](#sweeps-one-value-several-points) is a document of its own), and the material records cut down to what that kind reads. A
 property another physics reads is left out of a view (it is that physics' to check); a
 property no physics reads stays, so its value is checked and reported unused
 (`I-UNUSED-PROPERTY`). Diagnostics keep their document paths, and a diagnostic two views give
@@ -331,7 +331,90 @@ never returns the last iterate as a result, and nothing is written.
 
 No pair of built-in kinds forms a cycle yet: the loop is tested with test-local kinds only.
 
+## Sweeps: one value, several points
+
+A sweep runs the whole document once per value of one quantity: for example the voltage of a chain, with
+the temperature and the stress of every voltage.
+
+```json
+"study": {"type": "sweep", "parameter": "physics.dc.prescribed_electric_potential.right",
+          "values": {"unit": "V", "values": [0.05, 0.1, 0.2]}}
+```
+
+- **The value.** `parameter` names one quantity of a physics entry, by the path rule of
+  [`sweep_point`](sweep_point.md#which-leaf-the-path-rule), whatever the entry's type. A choice (an enum), a
+  material, geometry or mesh value is refused (`E-CONTRACT` at `study.parameter`). `values` is a tagged
+  array, or a plain list for a quantity without a unit: 1 to 1,000 values, none twice, in any order.
+- **A point is a document**: the one written here with that value in place of the swept one and a `single`
+  study. Its result is that document's, bit for bit, and does not depend on the other points or their
+  order. `study.loops` holds for every point.
+- **Reading.** `simcase validate` reads the document of every point (about 0.015 s each). A value that a
+  physics refuses is an error at `study.values[k]`, and nothing is solved.
+- **A point that fails in its solve** (a refusal, a loop that does not converge, an error of the solver) is
+  recorded as `refused` with its `code`, `path` and `message`, and the next point runs. `simcase run` then writes the results,
+  names each refused point and ends with exit code 2. An interrupt, a lack of memory, a full disk or a
+  defect of the program ends the sweep with that error: the finished points stay on disk and the others
+  are `cancelled`.
+- **Nothing is solved twice without need.** The physics that the swept value does not reach through the couplings are solved at
+  the first point and used again; each point lists them under `reused`. Sweeping the first physics
+  of a chain, such as its voltage, changes them all. Every physics that is solved meshes the geometry
+  again at every point.
+- **Memory and disk.** `simcase run` saves each point as it ends and keeps none of its fields, so memory does not
+  grow with the number of points. The disk does: each point has its `fields.npz` files. With
+  `results.save_fields` false it has none, and `sweep.csv` still has the numbers.
+- **Modes are not matched between points** (`I-MODES-NOT-MATCHED`): each point lists its modes in its own
+  order, so the same place in the list can be another mode at another point. There is no group index, and
+  `study.tracking` is refused. A single-physics [`em.modes2d`](document_format.md) sweep matches its modes.
+
+```
+<out>/
+  summary.json    result "multiphysics-run-v1", format, name, diagnostics, defaults_applied,
+                  solve_order, complete, study, timing
+  sweep.csv       one row per point: value, status, code, then every number of the physics' summaries
+  model.json      the document as read
+  log.txt
+  point_0000/     the first point: the folder of a single run, as in the next section
+  point_0001/     ...; a refused or cancelled point has no folder
+```
+
+The `summary.json` of a sweep has **no** `physics`, `couplings` and `loops`: they are in the `summary.json` of each
+point. Its `study` has the `parameter`, the `values` in SI and the `points`, in the order of the values:
+
+- `authored`, `value` (SI), `unit` and `status` (`done`, `refused` or `cancelled`);
+- for `done`: `folder`, `reused` and `summary`, a list of `[name, value, unit]` such as
+  `["heat/maximum_temperature", 302.5, "K"]`. These are the numbers of each physics' own summary without its
+  inputs, times and lists of more than 16 numbers;
+- for `refused`: `code` (null for an error without one), `path` and `message`.
+
+`complete` is false when a point is `cancelled`. `summary.json` and `sweep.csv` are written again after every point. What a point is told
+is added to the sweep's `diagnostics` as `point k (value): …`, once per code and path; each
+point's own `summary.json` has all of it. The warnings are not given as Python warnings. The output folder must not exist yet, so no point of an
+earlier sweep can be taken for one of this. A point that could not be saved whole is left as
+`point_<k>.partial`.
+
+Checks S1 to S11, fixed before the sweep was written
+([`tests/simcase/test_multiphysics_sweep.py`](../../../tests/simcase/test_multiphysics_sweep.py);
+measured on Linux x86-64, 2027-01-01). The bar and the strip are those of the examples, at 0.05, 0.1 and
+0.2 V; the rise is θ = σV²x(L − x)/(2kL²), at most σV²/(8k):
+
+| Check | Reference | Threshold | Measured |
+|---|---|---|---|
+| S1 every point: the 2D chain, the 3D chain on both mesh routes, heat → modes | the single document with the value written by hand | every array byte for byte, every text but the times | the same |
+| S2 the bar's temperature at 1.25 mm | θ(x); the rise divided by V² is the same at every point | 1e-2 of the largest rise; 1e-9 | 3.4e-3; 9e-15 |
+| S3 the force of the walls | EαAσV²/(12k) = 250, 1000, 4000 N | 1e-2 at 1.25 mm; the error decreases over 2.5, 1.25, 0.625 mm, order ≥ 1.5 on the last pair; force / V² 1e-8 | 249.4, 997.7, 3990.9 N; order 2.04; 2e-16 |
+| S4 the strip at 0.1, 0.05, 0.025 mm | θ(x); the mean of σ_zz = −EασV²/(12k(1 − ν)) | errors decrease, order ≥ 1.5 on the last pair; at 0.025 mm 5e-3 and 1e-2; rise / V² 1e-9 | 1.3e-4 (order 2.19) and 2.2e-4 (order 2.00); 2e-13 |
+| S5 the slab at a uniform 310 K, 1.50, 1.55 and 1.60 µm | the dispersion between PEC walls | 3e-3 at 0.04 µm, 1e-3 at 0.02 µm; order 1.8 to 2.2 down to 0.01 µm | 1.3e-3, 3.5e-4, 8.7e-5; orders 1.90 and 2.01 |
+| S6 the values in reverse order | the same points | byte for byte | the same |
+| S7 a physics the value does not reach | the calls counted; S1 | one solve; byte for byte | one; the same |
+| S8 a loop whose middle point diverges (test-local kinds) | the closed fixed point | within the bound of the tolerance; `E-LOOP-DIVERGED`, and the next point solved | as stated |
+| S9 refused points, an interrupt, a defect, a failing save, an existing folder | the rules above | status, words, exit code and files | as stated |
+| S10 `simcase run`, `run(doc).save(out)` and `outdir` | each other | the same files and arrays | the same |
+| S11 2 and 12 points with `outdir` | the results alive, counted | at most one, none at the end | as stated |
+
 ## Results: `multiphysics-run-v1`
+
+A sweep's folder has one folder of this kind per point
+([above](#sweeps-one-value-several-points)).
 
 ```
 <out>/
@@ -379,10 +462,15 @@ result.couplings["heat_to_optics"]        # the coupling record
 result.save("heated_slab_results")
 ```
 
+`run(doc)` of a sweep gives a `multiphysics_sweep.MultiphysicsSweepResult`: `points` (the entries above) and
+`results[k]`, the result of point `k`, all held in memory until `save`. `multiphysics.run(doc, outdir="volts")`
+saves each point as it ends and holds none, as `simcase run` does; the files are the same.
+
 `multiphysics.run(doc, on_event=callback)` calls `callback` with one JSON-data dict per step,
 in order, for a progress display: `physics_started` and `physics_finished` (with `seconds`)
 for each physics, and for an accepted loop `loop_started`, one `loop_iteration` per measured
-residual (`iteration`, `residual`, `unit`) and `loop_finished` (`iterations`).
+residual (`iteration`, `residual`, `unit`) and `loop_finished` (`iterations`). A sweep adds `point_started`
+(`point`, `points`) and `point_finished` (with `status` and `seconds`) around the events of each point.
 
 `multiphysics.run(doc, on_result=keep)` calls `keep(name, result)` as soon as a physics is solved, before its
 `physics_finished` event, with the object that `results[name]` of the returned result holds. The members of an
@@ -420,11 +508,9 @@ and [`tests/simcase/test_multiphysics_document.py`](../../../tests/simcase/test_
 
 ## Not in this release
 
-- Running a multiphysics sweep: `study.type: "sweep"` and its parameter path (a value of one
-  physics entry, `physics.<name>.…`) are validated, and `simcase run` refuses the sweep with
-  `E-CONTRACT` at `study.type` ("a multiphysics sweep is validated but not run in this
-  release"). A sweep of a value of a physics whose kind takes a single study only, as the members of
-  the two chains do, is refused at validation by that kind (`E-CONTRACT` at `study.type`).
+- In a [sweep](#sweeps-one-value-several-points): a material, geometry or mesh value, several values at
+  once, points in parallel, one mesh for several points, modes matched between points. Studio checks a
+  sweep and does not run it.
 - Transfers other than `same_mesh`.
 - On a 3D component: anything but the one-way chain above. Ten-node tetrahedra on a structure entry that
   takes a coupled temperature, hexahedra, a conductivity that follows the temperature, transient types, the bundled `joule.steady3d` as a
