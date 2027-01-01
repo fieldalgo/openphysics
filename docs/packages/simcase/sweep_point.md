@@ -88,7 +88,7 @@ one.
 A component is a leaf when the kind reads the value around it as a short list (`["0 Pa", "0 Pa", "-1 MPa"]`) or an
 object of named components. It may lie deeper than the other leaves, as in
 `physics.cooling.flow.prescribed_velocity["stack.air.domain.x0"][0]`; a name with dots under such a nested key is written in
-quotes. A vector as a whole, a number it does not have, a component that is not given, a `[lower, upper]` range, and a vector written
+quotes. A vector as a whole, a number it does not have, a component that is not given, a value that the kind reads as a `[lower, upper]` range, and a vector written
 as `{"unit", "values"}` or with its `accept` are refused (`E-CONTRACT` at `parameter`) with the path or the form to write.
 `optimize`, `uncertainty` and `fit` take no component yet and say so.
 
