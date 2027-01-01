@@ -25,7 +25,8 @@ name: CAD on macOS and Windows
 # memory counted for a second-order factorization (test_studio_cad_order2_count.py, 51 tests: what a refused Cholesky factor
 # gives back on each system is printed), each face's
 # exact vector area (test_studio_cad_vector_area.py, 9 tests) and a large reply's meshes read as arrays
-# (test_studio_cad_reply_read.py, 32 tests), plus the worker's own Node checks. It runs on manual dispatch and on main pushes that
+# (test_studio_cad_reply_read.py, 32 tests), an assembly's shared display meshes moved by the server as the worker moves
+# points, to the bit on each system (test_studio_cad_shared_meshes.py, 8 tests), plus the worker's own Node checks. It runs on manual dispatch and on main pushes that
 # change the worker, the Studio server or the CAD cases. It is not a pull request check and is not in
 # the required tests gate; it has no concurrency group, so the main validation queue is unchanged.
 #
@@ -144,7 +145,8 @@ jobs:
             tests/simcase/test_studio_cad_worker_memory.py \
             tests/simcase/test_studio_cad_order2_count.py \
             tests/simcase/test_studio_cad_vector_area.py \
-            tests/simcase/test_studio_cad_reply_read.py
+            tests/simcase/test_studio_cad_reply_read.py \
+            tests/simcase/test_studio_cad_shared_meshes.py
           python - "$RUNNER_TEMP/cad-platforms.xml" <<'PY'
           import sys
           import xml.etree.ElementTree as ET
@@ -152,7 +154,7 @@ jobs:
           suite = suite if suite.tag == "testsuite" else suite.find("testsuite")
           counts = {k: int(suite.get(k, 0)) for k in ("tests", "failures", "errors", "skipped")}
           print(counts)
-          assert counts == {"tests": 354, "failures": 0, "errors": 0, "skipped": 0}, "every CAD case must run and pass"
+          assert counts == {"tests": 362, "failures": 0, "errors": 0, "skipped": 0}, "every CAD case must run and pass"
           PY
       - name: Run the worker's Node checks
         run: node --test tests/simcase/studio_cad_worker_v8.cjs

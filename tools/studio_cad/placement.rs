@@ -654,18 +654,3 @@ pub fn add_geometry(body: &kernel::Body, motion: Option<&Motion>, entry: &mut Va
         }
     }
 }
-
-/// A body's display mesh moved as its instance is placed.
-pub fn moved_mesh(mesh: &Value, motion: Option<&Motion>) -> Value {
-    let mut mesh = mesh.clone();
-    if let Some(m) = motion {
-        let moved = |v: &Value| -> Value {
-            let q = Vec3::new(v[0].as_f64().unwrap_or(0.), v[1].as_f64().unwrap_or(0.), v[2].as_f64().unwrap_or(0.));
-            json!(v3(m.point(q)))
-        };
-        let points = |list: &Value| -> Value { json!(list.as_array().into_iter().flatten().map(moved).collect::<Vec<_>>()) };
-        mesh["vertices_mm"] = points(&mesh["vertices_mm"]);
-        mesh["edges_mm"] = json!(mesh["edges_mm"].as_array().into_iter().flatten().map(points).collect::<Vec<_>>());
-    }
-    mesh
-}
