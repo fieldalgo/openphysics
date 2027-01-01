@@ -27,6 +27,7 @@ from . import flow3d
 from . import mechanics3d as m3
 from . import results_common
 from . import shared_nodes
+from . import straight_duct3d
 from . import thermal3d as t3
 from . import thermal3d_natural
 from .diagnostics import DocumentError
@@ -426,7 +427,9 @@ def _solve(doc, prep, verbose):
                                                               prep.flow_kwargs["prescribed_velocity"], prep.tag_of)):
             flow = flow3d.solve_noting_pressure(doc, path, solve_flow, prep.flow_model, prep.quadratic, prep.flow_kwargs)
     except NavierStokesConvergenceError as exc:
-        c2.flow2d.convergence_refusal(exc, path)
+        fluid = flow3d.fluid_of(doc, {r: prep.region_materials[r] for r in prep.fluid_regions})
+        c2.flow2d.convergence_refusal(exc, path, added=c2.flow2d.added_words(
+            lambda: flow3d.prescribed_duct_flow(prep.fluid_mesh, prep.velocities, fluid)))
     except ValueError as exc:
         raise DocumentError(f"{path}: {exc}", path=path, code="E-CONTRACT") from exc
     flow_seconds = time.perf_counter() - start
@@ -542,6 +545,15 @@ class Conjugate3DRunResult(c2.ConjugateRunResult):
 
     def _rate(self, name):
         return getattr(self.heat, name.replace("_per_depth", ""))
+
+    def duct_flow(self):
+        """As in 2D, of one fluid in one straight round or rectangular duct (``straight_duct3d.find``; its walls the interface and
+        the borders at rest), at the mean speed of the solved flow; else None."""
+        prep = self.prepared
+        fluid = flow3d.fluid_of(self.doc, {r: prep.region_materials[r] for r in prep.fluid_regions})
+        duct = fluid and straight_duct3d.find(prep.fluid_mesh, prep.velocities)
+        return None if not duct else straight_duct3d.flow_values(
+            duct, duct.mean_speed(len(prep.fluid_mesh.nodes), self.flow.edges, np.asarray(self.flow.velocity, dtype=float)), *fluid)
 
     def boundary_flows(self) -> dict:
         flows = flow_boundary_values(self.flow, self.rho_c)
@@ -826,7 +838,8 @@ class Conjugate3DRunResult(c2.ConjugateRunResult):
                "maximum_cell_peclet_number": float(pe.max()) if len(pe) else 0.0,
                "maximum_cell_peclet_number_by_region": {r: float(pe[regions == i].max())
                                                         for i, r in enumerate(self.mesh.region_names)
-                                                        if np.any(regions == i)}}
+                                                        if np.any(regions == i)},
+               "duct_flow": self.duct_flow_summary()}
         for tag, v in flows.items():
             if tag != INTERFACE and v["flow"] > self.floor(flows) and v["rho_c_flow"] != 0:
                 out["mixing_cup_temperature"][shown(tag)] = vo(v["enthalpy_flow"] / v["rho_c_flow"], "temperature")
