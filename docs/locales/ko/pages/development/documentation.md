@@ -65,6 +65,20 @@ python tools/check_registered_not_met.py --check
 설명하는 줄"에 둡니다.
 
 
+## 결과의 근거 자료
+
+[`simcase evidence`](../results/evidence.md)는 3D 전기·열·구조 쪽의 검증 표와 그에 대한 정리표의 항목을 보여 줍니다. 이 내용은
+`packages/simcase/src/simcase/result_evidence.json`에 옮겨져 있습니다. 그 쪽(도구의 `TYPES`와 `CHAIN`에 목록이 있음)이나 정리표를
+고치면 다음을 실행하고
+
+```sh
+python tools/result_evidence.py --write
+python tools/result_evidence.py --check
+```
+
+파일을 함께 커밋합니다. 손으로 고치지 않으며, 병합 충돌이 나면 다시 씁니다. 필수 CI가 이를 검사합니다. 도구가 모르는 머리의 표가
+생기거나, 검증 쪽이 도구에 없는 엔진 쪽을 링크하거나, 영어와 한국어 쪽의 숫자가 다를 때도 실패합니다.
+
 ## 경고 코드
 
 [실행에 경고가 나왔을 때](../guide/warnings.md)가 경고 코드의 유일한 목록입니다. 새 코드는 두 언어에 한 줄씩 더합니다. 코드, `quantities.json`의
