@@ -41,7 +41,8 @@ test('before a run: how each study kind treats the pairs in contact it solves (s
  assert.deepEqual(keys('joule'),[['contact_current',false]]);
  assert.deepEqual(keys('modes'),[['contact_modes',false]]);
  assert.deepEqual(keys('thermo_structural'),[['contact_kind',true]]);
- assert.deepEqual(keys('structural'),[['contact_structural',true]]);
+ assert.deepEqual(keys('structural'),[],'a structural study at first order solves the contact: no note');
+ assert.deepEqual(K.contactNotes({kind:'structural',element_order:2},pairs).map(n=>[n.key,n.warn]),[['contact_order',true]],'at second order it is refused for now');
  assert.deepEqual(keys('sweep'),[],'a sweep\'s note is that of the study it names');
  const heat=K.contactNotes({kind:'transient_heat'},pairs)[0];
  assert.match(heat.en,/^Heat passes across the pair in contact \(body3 · body6\) as across a bonded pair\. The contact's own resistance is not counted/);
@@ -52,9 +53,9 @@ test('before a run: how each study kind treats the pairs in contact it solves (s
  const kindNote=K.contactNotes({kind:'thermo_structural'},pairs)[0];
  assert.match(kindNote.en,/the run is refused: contact is not solved together with heat and stress in this version/);
  assert.match(kindNote.en,/Set the pair to bonded or separated for this study, or leave one of its bodies out under Bodies solved\.$/);
- assert.match(K.contactNotes({kind:'structural'},pairs)[0].en,/press on each other, slide without friction and may part\. The contact solve is not in this server yet/);
+ assert.match(K.contactNotes({kind:'structural',element_order:2},pairs)[0].en,/^This study solves the pair in contact \(body3 · body6\) at second order, which is not built yet for contact: a run is refused for now\. Set Element order to first order\.$/);
  for(const kind of ['transient_heat','electric','joule','modes','thermo_structural','structural'])
-  assert.doesNotMatch(JSON.stringify(K.contactNotes({kind},pairs)),/slave|master|active set|multiplier/i,`${kind}: no solver words`);
+  assert.doesNotMatch(JSON.stringify(K.contactNotes({kind,element_order:2},pairs)),/slave|master|active set|multiplier/i,`${kind}: no solver words`);
 });
 
 test('a pair with a body the study leaves out is not named; two pairs are named together; names as the page gives them',()=>{
@@ -78,7 +79,8 @@ test('the refusals of section 11.9 in words, each saying what to do, in English 
  r=R('CAD_STRUCTURE_ANCHOR',{reason:'contact_free',bodies:['body3','body6'],free:[{moves:[move(['body3'],'translation','z'),move(['body6'],'translation','z')]}]});
  assert.match(r.en,/^With their supports and the contacts between them, body3 and body6 can still move: body3 moving along z together with body6 moving along z\. .* Add a support along this motion/);
  r=R('CAD_STRUCTURE',{reason:'contact_lifts',bodies:['body6'],one_way:true,free:[{moves:[move(['body6'],'translation','z')]}]});
- assert.match(r.en,/^The load pulls body6 off what holds it: moving along z\. A contact can only push, so nothing balances this load\. Change the load, or add a support that takes it\.$/);
+ // the motion is not worded yet: the engine's certificate behind it is being corrected
+ assert.match(r.en,/^The load pulls body6 off what holds it\. A contact can only push, so nothing balances this load\. Change the load, or add a support that takes it\.$/);
  assert.match(r.ko,/하중을 바꾸거나, 그것을 받는 지지 조건을 더하세요\.$/);
  r=R('CAD_STRUCTURE',{reason:'contact_unfixed',bodies:['body6'],one_way:true,free:[{moves:[move(['body6'],'translation','x')]}]});
  assert.match(r.en,/^The load is balanced, but body6 can still move one way: moving along x, away from a contact that only holds it on one side, so where it ends up is not decided\. Add a support along this motion\.$/);
@@ -92,6 +94,7 @@ test('the refusals of section 11.9 in words, each saying what to do, in English 
  assert.match(r.ko,/메시 크기를 키우거나 1차로 푸세요\.$/);
  assert.match(R('CAD_STRUCTURE',{reason:'contact_memory',need_mb:9000,limit_mb:8192,element_order:1}).ko,/메시 크기를 키우세요\.$/);
  assert.match(R('CAD_STRUCTURE',{reason:'contact'}).en,/^The contact result failed a check before it was saved .* Nothing was saved\./);
+ assert.match(R('CAD_STRUCTURE',{reason:'contact_not_built',pairs:['~body3|body6'],element_order:2}).en,/^This study solves a pair in contact \(body3 · body6\) at second order, which is not built yet for contact\. Set Element order to first order and run again\.$/);
  assert.match(R('CAD_STRUCTURE',{reason:'contact_not_built',pairs:['~body3|body6']}).en,/^This study solves a pair in contact \(body3 · body6\), and the contact solve is not built yet\. Set the pair to bonded or separated for now\.$/);
  // an assembly's bodies by their instance names
  const asm={kind:'assembly',instances:[{id:'inst4',name:'Base'},{id:'inst5',name:'Lid'}]};
@@ -101,10 +104,10 @@ test('the refusals of section 11.9 in words, each saying what to do, in English 
  assert.match(R('CAD_STRUCTURE',{reason:'balance',error_rel:1e-3}).en,/^The structural solution failed its force balance/,'other reasons as before');
 });
 
-// cad17_contact_record.json: a cad-structural-v2 record of two blocks side by side with the pair in contact, written
-// from a real run of the same document with the pair separated: the entry set to contact, the pair out of `overlaps`,
-// and the contact keys of section 11.8 written to the contract's shapes (not solved): body3, the entry's first body,
-// presses on its face at x = 20 mm with 200 kPa (1 - y / 7 mm) below y = 7 mm and opens above, 3.5 N in all.
+// cad17_contact_record.json: a real cad-structural-v2 record of the server's first-order contact solve: two blocks
+// 20 x 10 x 5 mm side by side, the pair in contact, body3 fixed at x = 0, body6 held by two symmetry planes and pushed
+// into body3 by 1 MPa on its face at x = 40 mm, so that the contact carries p A = 1 MPa x 50 mm² = 50 N over its whole
+// area (h = 4 mm).
 const RECORD=JSON.parse(fs.readFileSync(path.join(__dirname,'cad17_contact_record.json'),'utf8'));
 const TAG='~body3|body6';
 
@@ -112,15 +115,19 @@ test('the record of a structural run with a pair in contact reads, and its conta
  const H=await import(root+'workspace-cad-heat-record.mjs');
  assert.equal(H.isCadStructuralRecord(RECORD),true);
  const c=RECORD.values.contacts[TAG];
- assert.deepEqual([c.slave,c.normal_force_n,c.area_mm2,c.paired_area_mm2,c.pressing_vertices,c.vertices],['body3',3.5,35,50,9,14]);
+ assert.equal(c.slave,'body3');
+ assert.ok(Math.abs(c.normal_force_n-50)<1e-9&&Math.abs(c.force_n[0]+50)<1e-9,'p A = 1 MPa x 50 mm²');
+ assert.ok(Math.abs(c.area_mm2-50)<1e-9&&Math.abs(c.paired_area_mm2-50)<1e-9);
+ assert.deepEqual([c.pressing_vertices,c.vertices],[14,14],'the whole area presses');
+ assert.equal(Object.hasOwn(RECORD.values,'warnings'),false,'no warning for this contact');
  const variant=edit=>{const r=structuredClone(RECORD);edit(r);return H.isCadStructuralRecord(r);};
  assert.equal(variant(r=>{r.document.interfaces[0].state='separated';}),false,'contact keys without a pair in contact');
  assert.equal(variant(r=>{r.values.contacts[TAG].slave='body6';}),false,'the pressure is taken on the entry\'s first body');
  assert.equal(variant(r=>{r.values.contacts[TAG].pressing_vertices=15;}),false,'more pressing vertices than vertices');
+ assert.equal(variant(r=>{r.values.warnings=[{code:'W-CONTACT-PRESSURE',message:'m'}];}),true,'a warning of section 11.9');
  assert.equal(variant(r=>{r.values.contacts[TAG].normal_force_n=-1;}),false,'a pulling normal force');
  assert.equal(variant(r=>{delete r.values.contact_work_j;}),false,'the contact\'s work kept beside the others');
  assert.equal(variant(r=>{r.values.warnings=[{code:'W-OTHER',message:'x'}];}),false,'a warning of another code');
- assert.equal(variant(r=>{delete r.values.warnings;}),true,'warnings only when there are any');
  assert.equal(variant(r=>{r.values.overlaps={[TAG]:{max_overlap_mm:0}};}),false,'a pair in contact is never in overlaps');
  assert.equal(variant(r=>{delete r.field.contacts;}),false,'the pressure at the vertices');
  assert.equal(variant(r=>{r.surface.contact_pressure_max.value*=2;}),false,'the largest surface pressure is that of its values');
@@ -139,14 +146,14 @@ test('the summary, its words and units; the rows, the warnings and the pressure 
  assert.deepEqual(['normal_force_n','area_mm2','max_pressure_pa','max_gap_mm'].map(k=>Y.cadSummaryUnit(`contacts/${TAG}/${k}`)),['N','mm²','Pa','mm']);
  assert.equal(Y.cadSummaryUnit('reactions_n/bc1/x'),'N','other names as before');
  assert.deepEqual(W.cadSummaryName(`contacts/${TAG}/normal_force_n`),{en:'body3 · body6: contact normal force',ko:'body3 · body6: 접촉 수직력'});
- assert.deepEqual(K.contactRows(RECORD.values).map(r=>[r.first,r.second,r.normal_force_n,r.pressing,r.vertices]),[['body3','body6',3.5,9,14]]);
+ assert.deepEqual(K.contactRows(RECORD.values).map(r=>[r.first,r.second,Math.round(r.normal_force_n),r.pressing,r.vertices]),[['body3','body6',50,14,14]]);
  assert.deepEqual(K.contactRows({}),[]);
  for(const code of ['W-CONTACT-COARSE','W-CONTACT-PRESSURE','W-CONTACT-MISSED','W-CONTACT-P1-CURVED']){const w=K.contactWarningWords(code);assert.ok(w.en&&w.ko,code);assert.doesNotMatch(w.en+w.ko,/slave|active set|multiplier/i);}
  assert.equal(K.contactWarningWords('W-OTHER'),null);
  assert.deepEqual(T.structureMaps(RECORD).map(m=>m.key),['von_mises','principal_max','principal_min','displacement','contact_pressure']);
  const surf=T.structureSurface(RECORD,'contact_pressure',0);
  assert.deepEqual([surf.temperature_min.value,surf.temperature_max.unit],[0,'Pa']);
- assert.ok(Math.abs(surf.temperature_max.value-2e5)<1,'from 0 to the largest contact pressure');
+ assert.equal(surf.temperature_max.value,RECORD.surface.contact_pressure_max.value,'from 0 to the largest contact pressure');
  assert.equal(Object.hasOwn(surf,'contact_pressure'),false);
  assert.match(T.structureMapValuesText('contact_pressure').en,/the contact pressure at each vertex of the touching faces/);
  const sep=structuredClone(RECORD);
