@@ -197,7 +197,7 @@ def _source(mesh, value, points):
         if not np.all(np.isfinite(array)):
             raise ValueError("heat_source_density must be finite")
         return array
-    values = region_property(mesh, value, "heat_source_density", positive=False)
+    values = region_property(mesh, value, "heat_source_density", positive=False, elements=True)
     return np.broadcast_to(np.asarray(values, dtype=float)[:, None], shape).copy()
 
 
@@ -343,8 +343,8 @@ def solve_conjugate_heat_3d(mesh, *, thermal_conductivity, volumetric_heat_capac
     prescribed_temperature: {face tag: K} (every temperature dof of the tag's faces) and {dof index: K} (a
         vertex, or with element_order=2 a node of QuadraticMesh3D(mesh)). With element_order=2, naming both
         ends of an exterior edge by index and not its midpoint is refused.
-    heat_source_density: Q W/m^3, a scalar, {region name: Q} or a callable of (n, 3) points returning (n,);
-        None is 0.
+    heat_source_density: Q W/m^3, a scalar, {region name: Q}, a (T,) array in tetrahedron order or a callable of
+        (n, 3) points returning (n,); None is 0.
     inward_heat_flux: {face tag: q W/m^2 entering the body}; convection: {face tag: (h W/(m^2 K) >= 0,
         ambient K)}; scalars. Untagged exterior faces have zero conductive flux (insulated; at an outlet the
         usual outflow condition).
@@ -612,5 +612,5 @@ def _source_block(linear, value, points, sl):
     """Q at a block's quadrature points (t, Q)."""
     if value is None or callable(value):
         return _source(linear, value, points)
-    values = region_property(linear, value, "heat_source_density", positive=False)
+    values = region_property(linear, value, "heat_source_density", positive=False, elements=True)
     return np.broadcast_to(np.asarray(values, dtype=float)[sl, None], points.shape[:2]).copy()

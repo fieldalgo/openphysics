@@ -84,7 +84,8 @@ Physics names are identifiers (letters, digits and `_`). The coupled types are
 `electric.steady2d`, `thermal.steady2d`, `mechanics.thermoelastic2d` and `em.modes2d` on 2D
 regions, and `electric.steady3d`, `thermal.steady3d`, `thermal.conjugate3d` and `mechanics.thermoelastic3d` on one
 `3d` component ([the chain on a 3D component](#the-same-chain-on-a-3d-component),
-[a part that a fluid cools](#a-part-that-a-fluid-cools)).
+[a part that a fluid cools](#a-part-that-a-fluid-cools),
+[heated by a current](#a-part-that-a-current-heats-and-a-fluid-cools)).
 Other types give `E-CONTRACT` at `physics.<name>.type`. A document couples physics of 2D
 regions or physics of one 3D component, not both (`E-CONTRACT` at `physics`). The dedicated
 `joule.steady2d`, `joule.temperature2d` and `joule.steady3d` workflows use single-physics
@@ -107,7 +108,7 @@ documents.
 - `transfer` is `"same_mesh"`: the identity on one mesh (`galerkin.coupling.transfer`), with
   exact `MeshSignature` equality of nodes and elements (triangles, or the four-node tetrahedra
   of a 3D component) and the same region on every element. Of a temperature that a fluid's flow
-  gave, both ends take the solid part of their mesh. Projection between different meshes
+  gave, both ends take the solid part of their mesh, and of the heat of a current that goes to such an entry, the conductors. Projection between different meshes
   is a later, separately approved transfer.
 - An input with `combine: "single"` takes at most one coupling; `"sum"` adds the fields of
   every coupling into it.
@@ -129,6 +130,7 @@ physics and what to change:
 | a transfer other than `same_mesh` | `E-CONTRACT` at `couplings.<name>.transfer` |
 | a `same_mesh` coupling whose physics would build different meshes | `E-CONTRACT` at `couplings.<name>.transfer`, naming the `mesh` key one physics does not read |
 | the temperature of a `thermal.conjugate3d` entry into a kind that solves every region | `E-CONTRACT` at `couplings.<name>` |
+| an `electric.steady3d` entry whose heat goes to a `thermal.conjugate3d` entry and also to another entry, or that takes a temperature back | `E-CONTRACT` at `couplings.<name>` |
 | a cycle without an accepted loop | `E-COUPLING-CYCLE` at `study.loops`, with the proposed loop entry |
 | an optical material without a thermo-optic model when its `temperature` input is coupled | `E-PROPERTY-MISSING` at `materials.<name>` (or `physics.<name>` for a library material) |
 
@@ -439,7 +441,8 @@ Eα·(mean rise)·A = 69 GPa × 23.6e-6 1/K × 38.16 K × 4 mm² = 248.6 N. That
   to 0.22 K and 0.10 K (plate, 0.5 mm elements, 7.3 K across the plate). Smaller elements reduce it.
 - The heat entry is solved as its own document is, with its warnings. A temperature that `W-TEMPERATURE-OUTSIDE-DATA` or
   `W-ENERGY-BALANCE` doubts gives a stress to doubt.
-- Only `mechanics.thermoelastic3d` takes this temperature; the heat entry has no input. `electric.steady3d` has a temperature
+- Only `mechanics.thermoelastic3d` takes this temperature. The heat entry itself takes [the heat of a
+  current](#a-part-that-a-current-heats-and-a-fluid-cools). `electric.steady3d` has a temperature
   input too, but it is solved on every region, so the link is refused (`E-CONTRACT` at `couplings.<name>`). The 2D conjugate kinds are not coupled,
   and Studio's multiphysics page refuses the document: run it with `simcase run` or Python.
 
@@ -470,6 +473,88 @@ its next pair (0.125 mm, run afterwards) has order 0.95: the order rises to 1 sl
 temperature of H1 and H3 falls by 2.9 K across the plate, so they test a small gradient on a large rise.
 
 At 0.125 mm the reaction of H7 still changes by 5.7 % from 0.25 mm: judge such a result with a second mesh.
+
+## A part that a current heats and a fluid cools
+
+`electric.steady3d` → `thermal.conjugate3d` carries the heat of a current to the conjugate heat entry that cools the conductor,
+and [the link above](#a-part-that-a-fluid-cools) carries its temperature on to the thermal stress. One `3d` component, one way:
+
+```json
+"couplings": {
+  "heating": {"from": "current.joule_power_density", "to": "cooling.heat_source_density", "transfer": "same_mesh"},
+  "expansion": {"from": "cooling.temperature", "to": "structure.temperature", "transfer": "same_mesh"}}
+```
+
+[The busbar](../../../examples/simcase/multiphysics_cooled_busbar3d.json) is a copper bar 10 × 4 × 1 mm with 1.5 mV along it
+and air at 0.5 m/s over it, held along its length:
+
+```sh
+simcase validate examples/simcase/multiphysics_cooled_busbar3d.json
+simcase run examples/simcase/multiphysics_cooled_busbar3d.json -o cooled-busbar
+```
+
+It takes about 20 s. By hand: the resistance L/(σA) = 10 mm / (5.8e7 S/m × 4 mm²) = 43.1 µΩ gives 34.8 A and 52.2 mW, as the run
+does. The air leaves P/(ρcQ) = 11.0 K warmer, so its mean is about 5.5 K up, and the wall is P/(hA) = 32 K above it with
+h = Nu k/D ≈ 4.1 × 0.026 / 2.67 mm = 40 W/(m² K) of a long duct: about 38 K. The run gives a mean rise of 35.8 K
+(35.1 K at 0.4 mm), a little less because the flow is still developing. Each end pushes with EαA × 35.8 K = 284.9 N.
+
+- **The current is solved on the conductors only**, the regions whose material gives `electrical_conductivity`. Each end
+  cuts them out of its own mesh, `same_mesh` compares the two parts exactly, and the heat entry takes the watts of each
+  conducting tetrahedron and none elsewhere. Nothing is interpolated. The coupling's record names the conductors under `regions`.
+- **A fluid carries no current.** Give it no `electrical_conductivity`; one that is written is refused, not ignored.
+- **A solid without `electrical_conductivity` is an insulator** here, such as a thermal pad, and every document that has
+  one says so (`I-NO-CURRENT` at `materials.<m>.electrical_conductivity`). In every other document `electric.steady3d` still
+  refuses such a material.
+- **Terminals** go on outer faces. A name that holds faces of a conductor and of other regions takes the conductor's. A
+  name without a face of a conductor is refused (`E-SELECTION-UNKNOWN`), and so are a face inside the component and the
+  name `interface` (`E-CONTRACT`). In a component of `layers` alone, a side such as `left` is one terminal of every conductor.
+- **Each separate conductor needs a potential.** One that only takes up heat, such as a metal plate behind a pad, gets
+  0 V, or a material without `electrical_conductivity`; both give the same answer. A conductor that other regions surround has no
+  outer face and is refused.
+- **One heat source.** The coupled heat takes the place of an authored `heat_source_density`, and both together are refused
+  (`E-CONTRACT`), as for `thermal.steady3d`. `inward_heat_flux` and `convection` may stand beside it.
+- **Constant conductivities.** The temperature does not come back to the electric entry in this chain, and a conductivity
+  model is refused: give the value at the expected temperature. Copper gains about 0.4 % of resistance per kelvin.
+- **What the warnings see.** With `element_order` 1, `W-SOURCE-RESOLUTION` tells of elements too long for the coupled heat in the
+  solids, as in [the chain on a 3D component](#the-same-chain-on-a-3d-component); ten-node temperatures bend by themselves. **No
+  warning judges the current itself.** It is solved on four-node tetrahedra, and where it turns a corner its power comes
+  out too high: in the neck of J5, 2 mm wide, by about 3.2 %, 1.4 % and 0.6 % with elements of 0.8, 0.4 and 0.2 mm
+  (estimated from the three). Solve such a part on two meshes.
+- A [sweep](#sweeps-one-value-several-points) may take the voltage or a component of the inlet velocity. The flow is solved
+  again at every voltage. Studio opens and checks the document and does not run it.
+
+Checks J1 to J11, fixed before the code
+([`tests/simcase/test_multiphysics_current_cooled3d.py`](../../../tests/simcase/test_multiphysics_current_cooled3d.py);
+measured on Linux x86-64, 2027-01-01). Unless said, a plate 4 × 4 × 1 mm with σ = 5e6 S/m and 5 mV under 1 mm of water, at 1 mm:
+
+| Check | Case | Threshold | Measured |
+|---|---|---|---|
+| J1 a uniform current under still water | T = 300 K + q″H/k_f + q‴(t² − z²)/(2k) with q‴ = σ(V/L)²; also with an insulating pad of 0.5 mm in between; both routes, P2 temperature | nodes 1e-8 K; power 1e-10 | 2.6e-12 K; 2.2e-16 |
+| J2 the heat written by hand | moving water: the same q‴ as `heat_source_density`; both routes | the same SHA-256 of velocity and pressure; temperature 1e-9 of the largest rise | the same; 1.3e-14 |
+| J3 two conductors, σ and 4σ | in series; apart with a pad between them, in parallel | current and the power of each, I²R: 1e-9 | 1.3e-15 |
+| J4 the balance of the current | every run here: V·I, the heat carried and the heat generated; the balance of each solid and of the discrete heat equation; the coupling's `conservation_residual` | 1e-9; 1e-12 | 2.0e-15; 5.1e-12; 0 |
+| J4 the heat the air takes away | the busbar at its 0.5 mm with 0.2, 0.5 and 1 m/s: generated heat − net enthalpy outflow − heat through outer faces | 1e-3 of the heat | 1.9e-3, 4.2e-3, 6.9e-3 (**registered, not met**) |
+| J4 the outlet, 0.2 and 0.5 m/s | the busbar at its 0.5 mm: mixing-cup rise over P/(ρcQ), Q the inlet speed times the section | 5 % | −3.0 %, +2.2 % |
+| J4 the outlet, 1 m/s | the busbar at its 0.5 mm: mixing-cup rise over P/(ρcQ), Q the inlet speed times the section | 5 % | +5.4 % (**registered, not met**) |
+| J5 a neck, power (slow) | two blocks joined by a neck half as wide, 6 × 4 × 1 mm, under water at 10 mm/s; 0.8, 0.4 and 0.2 mm (no independent value) | successive differences shrink by ≥ 2 | 57.39, 56.38, 55.94 mW (ratio 2.28) |
+| J5 a neck, mean rise (slow) | two blocks joined by a neck half as wide, 6 × 4 × 1 mm, under water at 10 mm/s; 0.8, 0.4 and 0.2 mm (no independent value) | successive differences shrink by ≥ 2 | 1.495, 1.457, 1.366 K (ratio 0.41: **registered, not met**) |
+| J5 a neck, push on the wall (slow) | two blocks joined by a neck half as wide, 6 × 4 × 1 mm, under water at 10 mm/s; 0.8, 0.4 and 0.2 mm (no independent value) | successive differences shrink by ≥ 2 | 7.453, 7.080, 6.560 N (ratio 0.72: **registered, not met**) |
+| J6 the Python route | moving water: the plate (extrude) and a block on the floor of a duct (meshloom), P1 and P2; against `solve_steady_electric_3d`, `solve_conjugate_heat_3d` and `solve_thermoelasticity_3d` called in turn by the test | the same SHA-256 of potential, power density, temperature, displacement and stress | the same in all four |
+| J7 sweeps | the busbar at 1 mm: three voltages, three inlet speeds; against documents written by hand | every array byte for byte, every summary but the times; the rise goes with V² within 1e-9 | the same; 1.0e-15 |
+| J8 refusals and notes | 11 documents before any mesh, a conductor without a potential and its two ways out, the notes, an insulator beside `thermal.steady3d` | code, path and words | all |
+| J9 the evidence and Studio | `simcase evidence` on a saved result; the page's refusal to run | shows these checks and every shortfall; the reason as it was | as stated |
+| J10 documents without this link | eight examples of conjugate heat, conduction, Joule heat and the 3D chains, against the version before | the same SHA-256 of every array and of the summaries without the times | the same |
+| J11 damaged on purpose | the heat in another order, in the water, a conductor left out, a node moved by one unit in the last place, a terminal that takes faces of the water | caught | 5/5 |
+
+**Cause of the J4 misses:** the mesh of the flow, not the coupling. The missing heat equals the `velocity_divergence` of the heat
+entry's `energy_balance`: linear pressures hold the volume flow only in the mean, and the error is weighed with the absolute
+temperature. `W-ENERGY-BALANCE` starts at 1 %, so none of the three speeds has it. The solid's own balance, and so the heat that
+enters the air, is exact.
+
+**Cause of the J5 misses:** the heat into the moving water, not the current. The same neck with its heat written as a source,
+without a current, misses them too (ratios 0.18 and 0.56), and under still water the whole chain meets the criterion (power 2.28,
+mean rise 2.18, push 2.02; added afterwards). At 0.2 mm the mean rise still changes by 6 % from 0.4 mm: refine the mesh beside
+the wall, and judge such a result with a second mesh.
 
 ## Heat → n(T) → optical modes
 
@@ -774,7 +859,7 @@ and [`tests/simcase/test_multiphysics_document.py`](../../../tests/simcase/test_
   once, points in parallel, one mesh for several points, modes matched between points. Studio checks a
   sweep and does not run it.
 - Transfers other than `same_mesh`.
-- On a 3D component: anything but the chain above, one way or with an electrical conductivity that follows the temperature, and the cooled part. Ten-node tetrahedra on a structure entry that
+- On a 3D component: anything but the chain above, one way or with an electrical conductivity that follows the temperature, and the cooled part, heated by a current or not. Ten-node tetrahedra on a structure entry that
   takes a coupled temperature, hexahedra, a thermal conductivity that follows the temperature, transient types, the bundled `joule.steady3d` as a
   member and members on different meshes are refused. Each member builds its own mesh: a chain
   of three members meshes the geometry three times. Studio's multiphysics page runs the 3D chain, one way or with the loop, edits its
@@ -782,4 +867,5 @@ and [`tests/simcase/test_multiphysics_document.py`](../../../tests/simcase/test_
   a chain above the size that page runs is run with `simcase run`.
 - Other providers' kinds in couplings (the hook is internal).
 - Conjugate heat in 2D → thermal stress: a `thermal.conjugate2d` or `thermal.transient_conjugate2d` entry takes no part in
-  a multiphysics document. In 3D, the fluid's pressure on the solid, and the heat of a current into the conjugate heat entry.
+  a multiphysics document. In 3D, the fluid's pressure on the solid, and a conductivity that
+  follows the temperature of a cooled conductor.

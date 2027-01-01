@@ -168,7 +168,10 @@ def solid_reactions(mesh, temperature, order, heat_kwargs, fluid_regions, dimens
         distance, parent = tree.query(sub_xyz)
         if np.any(distance > 1e-12 * max(float(np.ptp(parent_xyz, axis=0).max()), 1e-300)):
             raise ValueError(f"the dofs of region {rname!r} do not match the mesh's")
-        q = (0.0 if source is None else float(source[rname]) if isinstance(source, dict) else float(source))
+        if isinstance(source, np.ndarray):                                          # one per element (a coupling)
+            q = source[np.asarray(mesh.regions) == list(mesh.region_names).index(rname)]
+        else:
+            q = (0.0 if source is None else float(source[rname]) if isinstance(source, dict) else float(source))
         sub_tags = tags_of(sub)
         flux = {t: v for t, v in (heat_kwargs["inward_heat_flux"] or {}).items() if t in sub_tags}
         convection = {t: v for t, v in (heat_kwargs["convection"] or {}).items() if t in sub_tags}
@@ -218,8 +221,7 @@ def solid_balances(mesh, temperature, order, heat_kwargs, fluid_regions, dimensi
                 to_other[other] = to_other.get(other, 0.0) - loaded[i]
             elif p in fixed:
                 prescribed_in += loaded[i]
-        volume = _measure(sub, dimension)
-        source_rate = q * volume
+        source_rate = float(q @ sub.volumes()) if isinstance(q, np.ndarray) else q * _measure(sub, dimension)
         intake = float(np.sum(bare - loaded))
         flux_in = sum(float(v) * _tag_measure(sub, t, dimension) for t, v in flux.items())
         terms = [source_rate, intake, prescribed_in, to_fluid, *to_other.values()]
@@ -394,7 +396,10 @@ def _signs(heat_kwargs) -> set:
     """The signs (+1, -1) of the heat sources and inward heat fluxes; zero entries count as absent."""
     out = set()
     source = heat_kwargs.get("heat_source_density")
-    values = list(source.values()) if isinstance(source, dict) else ([] if source is None else [source])
+    if isinstance(source, np.ndarray):                                              # one per element (a coupling)
+        values = [source.min(), source.max()]
+    else:
+        values = list(source.values()) if isinstance(source, dict) else ([] if source is None else [source])
     values += list((heat_kwargs.get("inward_heat_flux") or {}).values())
     for v in values:
         v = float(v)

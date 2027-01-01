@@ -4795,6 +4795,22 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "the mesh, not the coupling"
   - **Next action:** "its next pair (0.125 mm, run afterwards) has order 0.95"
   - **Impact:** Multiphysics documents: several physics on one geometry, and couplings: not established: "H3 stress, extrude"
+- **Item** ([A part that a current heats and a fluid cools](../packages/simcase/multiphysics_document.md#a-part-that-a-current-heats-and-a-fluid-cools)): Check: J4 the heat the air takes away; Case: the busbar at its 0.5 mm with 0.2, 0.5 and 1 m/s: generated heat − net enthalpy outflow − heat through outer faces; Threshold: 1e-3 of the heat; Measured: 1.9e-3, 4.2e-3, 6.9e-3 (**registered, not met**)
+  - **Cause:** "the mesh of the flow, not the coupling"
+  - **Next action:** not documented
+  - **Impact:** Multiphysics documents: several physics on one geometry, and couplings: not established: "J4 the heat the air takes away"
+- **Item** ([A part that a current heats and a fluid cools](../packages/simcase/multiphysics_document.md#a-part-that-a-current-heats-and-a-fluid-cools)): Check: J4 the outlet, 1 m/s; Case: the busbar at its 0.5 mm: mixing-cup rise over P/(ρcQ), Q the inlet speed times the section; Threshold: 5 %; Measured: +5.4 % (**registered, not met**)
+  - **Cause:** "the mesh of the flow, not the coupling"
+  - **Next action:** not documented
+  - **Impact:** Multiphysics documents: several physics on one geometry, and couplings: not established: "J4 the outlet, 1 m/s"
+- **Item** ([A part that a current heats and a fluid cools](../packages/simcase/multiphysics_document.md#a-part-that-a-current-heats-and-a-fluid-cools)): Check: J5 a neck, mean rise (slow); Case: two blocks joined by a neck half as wide, 6 × 4 × 1 mm, under water at 10 mm/s; 0.8, 0.4 and 0.2 mm (no independent value); Threshold: successive differences shrink by ≥ 2; Measured: 1.495, 1.457, 1.366 K (ratio 0.41: **registered, not met**)
+  - **Cause:** "the heat into the moving water, not the current"
+  - **Next action:** "judge such a result with a second mesh"
+  - **Impact:** Multiphysics documents: several physics on one geometry, and couplings: not established: "J5 a neck, mean rise (slow)"
+- **Item** ([A part that a current heats and a fluid cools](../packages/simcase/multiphysics_document.md#a-part-that-a-current-heats-and-a-fluid-cools)): Check: J5 a neck, push on the wall (slow); Case: two blocks joined by a neck half as wide, 6 × 4 × 1 mm, under water at 10 mm/s; 0.8, 0.4 and 0.2 mm (no independent value); Threshold: successive differences shrink by ≥ 2; Measured: 7.453, 7.080, 6.560 N (ratio 0.72: **registered, not met**)
+  - **Cause:** "the heat into the moving water, not the current"
+  - **Next action:** "judge such a result with a second mesh"
+  - **Impact:** Multiphysics documents: several physics on one geometry, and couplings: not established: "J5 a neck, push on the wall (slow)"
 
 ### [optimization.md](../packages/simcase/optimization.md)
 

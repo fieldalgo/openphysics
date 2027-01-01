@@ -163,3 +163,24 @@ def test_a_flow_solved_on_the_fluid_regions_does_not_warn_in_3d():
         solve_conjugate_heat_3d(mesh, prescribed_velocity=flow, **heat)
     with pytest.warns(AdvectedRegionsWarning, match="region_submesh_3d"):
         solve_conjugate_heat_3d(mesh, prescribed_velocity=[0.1, 0.0, 0.0], **heat)
+
+
+@pytest.mark.parametrize("order", [1, 2])
+def test_a_source_per_tetrahedron_is_the_region_table_it_repeats(order):
+    """An array in tetrahedron order gives the bytes of the region table with the same values, over more than one block."""
+    mesh = two_regions()
+    table = {"a": 2e3, "b": 0.0}
+    density = np.where(np.asarray(mesh.regions) == mesh.region_names.index("a"), 2e3, 0.0)
+    common = dict(thermal_conductivity={"a": 1.0, "b": 50.0}, volumetric_heat_capacity=0.0, prescribed_velocity=(0.0, 0.0, 0.0),
+                  prescribed_temperature={"x1": 300.0}, element_order=order)
+    one, two = (solve_conjugate_heat_3d(mesh, heat_source_density=q, **common) for q in (table, density))
+    for name in ("temperature", "generated_heat_rate", "reaction_heat_rate"):
+        assert getattr(one, name).tobytes() == getattr(two, name).tobytes(), name
+    # a source that is not one value per region: each tetrahedron generates its own
+    rising = np.linspace(1e3, 5e3, mesh.num_tets)
+    made = solve_conjugate_heat_3d(mesh, heat_source_density=rising, **common)
+    assert made.generated_heat_rate.sum() == pytest.approx(float(rising @ mesh.volumes()), rel=1e-12)
+    for wrong, words in ((density[:-1], "must be finite with shape"), (np.append(density[:-1], np.nan), "must be finite"),
+                         (density[:, None], "finite real scalar")):
+        with pytest.raises(ValueError, match=words):
+            solve_conjugate_heat_3d(mesh, heat_source_density=wrong, **common)

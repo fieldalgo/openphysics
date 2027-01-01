@@ -248,7 +248,7 @@ def _surrounded(path, names):
             "reaches one", where)
 
 
-def _check_surrounded(plan, solid, path):
+def _check_surrounded(plan, solid, path, refuse=_surrounded):
     """``_surrounded`` for a solid that the complex shows to have no outer face, before any mesh. Cells joined by a face are
     one solid. One whose box meets another solid's may hang on it by an edge, so the mesh decides that (``_solid_part``), as
     it does without a complex and for curved faces beside a second solid."""
@@ -278,7 +278,7 @@ def _check_surrounded(plan, solid, path):
     bodies = {root(i) for i in group}
     for r in sorted(bodies - outer):
         if not any(meets(r, other) for other in bodies - {r}):
-            _surrounded(path, sorted({c.region for c in plan.complex.cells if c.index in group and root(c.index) == r}))
+            refuse(path, sorted({c.region for c in plan.complex.cells if c.index in group and root(c.index) == r}))
 
 
 def _no_solid_face(where, key):
@@ -1916,9 +1916,11 @@ class SolidPart:
         self.whole = whole
 
 
-def _solid_part(state, name):
-    """``state`` (``thermal3d.CoupledSolid``) cut to its solid regions: the mesh of the structure, whose nodes, tetrahedra and
-    regions are compared exactly with those the temperature comes on."""
+def cut_part(state, keys, surrounded, no_face):
+    """``state`` (``thermal3d.CoupledSolid``) cut to the regions whose material the entry does not leave out: the mesh of
+    the structure, or of the conductors, whose nodes, tetrahedra and regions are compared exactly with those of the other
+    end of its coupling. ``keys`` are the entry's boundary names, which hold faces of the part; ``surrounded(regions)``
+    refuses a body without an outer face, ``no_face(key)`` a name without a face of the part."""
     from galerkin.conjugate_heat3d import region_submesh_3d
     doc, whole, left = state.view, state.mesh, left_out_materials(state.view)
     table = t3._region_materials(doc, whole)
@@ -1927,23 +1929,29 @@ def _solid_part(state, name):
     chosen = np.isin(np.asarray(whole.regions), [list(whole.region_names).index(r) for r in solids])
     renumber = np.full(whole.num_nodes, -1)
     renumber[np.unique(np.asarray(whole.tets)[chosen])] = np.arange(part.num_nodes)
-    # an outer face is the solid's when a solid tetrahedron holds it, not when its three nodes are on solids
+    # an outer face is the part's when a tetrahedron of it holds it, not when its three nodes are on the part
     outer = thermal3d_natural.face_keys(part.outward_boundary_faces())
     outer -= thermal3d_natural.face_keys(part.tagged_faces.get(INTERFACE, np.zeros((0, 3), dtype=int)))
     labels, of_tet = t3.bodies(part)
     reached = set(labels[np.array(sorted(outer), dtype=int).reshape(-1, 3)].ravel().tolist())
     for body in np.unique(of_tet).tolist():
         if body not in reached:
-            _surrounded(f"physics.{name}", [part.region_names[i] for i in np.unique(np.asarray(part.regions)[of_tet == body])])
+            surrounded([part.region_names[i] for i in np.unique(np.asarray(part.regions)[of_tet == body])])
     named = {}
-    for key in doc.si["physics"][name]["supports"]:
+    for key in keys:
         faces = renumber[thermal3d_natural.selection_faces(doc, whole, state.built, key)].reshape(-1, 3)
         named[key] = faces[[tuple(f) in outer for f in np.sort(faces, axis=1).tolist()]]
         if not len(named[key]):
-            _no_solid_face(f"physics.{name}.supports.{key}", key)
+            no_face(key)
     cut = t3.CoupledSolid(doc, part, state.route, SolidPart(named, (whole, state.route, state.built)), state.mesh_time)
     cut.solid_regions = tuple(part.region_names)
     return cut
+
+
+def _solid_part(state, name):
+    """``state`` cut to its solid regions."""
+    return cut_part(state, state.view.si["physics"][name]["supports"], lambda regions: _surrounded(f"physics.{name}", regions),
+                    lambda key: _no_solid_face(f"physics.{name}.supports.{key}", key))
 
 
 def _coupling_prepare(doc, name):

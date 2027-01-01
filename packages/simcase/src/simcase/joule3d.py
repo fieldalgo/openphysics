@@ -256,6 +256,12 @@ def _entry(doc):
     return name, p, path
 
 
+def _conductors_only(doc) -> bool:
+    """Whether the entry is solved on the regions that conduct: its heat goes to a conjugate heat entry."""
+    from .mechanics3d import left_out_materials
+    return bool(left_out_materials(doc))
+
+
 def coupled_temperature(doc) -> bool:
     """Whether the entry's temperature comes through a coupling of a multiphysics document (``simcase.multiphysics``)."""
     return doc._resolution is not None and COUPLED_TEMPERATURE in doc._resolution.coupled_inputs
@@ -271,6 +277,57 @@ def _check_key(plan, comp, group, key, where):
         t3._builder_names(plan, comp, key, where, label)
     else:
         t3._boundary_faces(plan, comp, key, where, label)
+
+
+def _conductors_surrounded(path, names):
+    """Refuse the conductor of the regions ``names``, which has no outer face that could be a terminal."""
+    one = names[0] if len(names) == 1 else f"the conductor of {', '.join(names[:-1])} and {names[-1]}"
+    where = f"{path}.prescribed_electric_potential"
+    _refuse(f"{where}: {one} has no outer face: other regions surround it. A terminal needs an outer face, so no potential "
+            "can be given to it. Extend it to a face of the component, join it to a conductor that reaches one, or, where it "
+            "carries no current, remove electrical_conductivity from its material", where)
+
+
+def _no_conductor_face(where, key):
+    _refuse(f"{where}: {key!r} has no face of a conductor; the current is solved in the regions whose material gives "
+            "electrical_conductivity, so a fixed potential goes on an outer face of one", where, "E-SELECTION-UNKNOWN")
+
+
+def _conductor_plan(doc, plan, comp, p, path):
+    """``plan`` with the conducting regions alone: the entry's heat goes to a conjugate heat entry, whose fluids carry no
+    current and whose solids may be insulators (``multiphysics._left_out_materials``)."""
+    from . import mechanics3d as m3
+    left = m3.left_out_materials(doc)
+    kept = copy.copy(plan)
+    kept.regions = {region: m for region, m in plan.regions.items() if m not in left}
+    if not kept.regions:
+        _refuse(f"{path}: no region conducts: no material of a region gives electrical_conductivity. Give it to the material "
+                "that carries the current", path, "E-PROPERTY-MISSING")
+    m3._check_surrounded(plan, kept.regions, path, refuse=_conductors_surrounded)
+    for key in p.get("prescribed_electric_potential") or {}:
+        where = f"{path}.prescribed_electric_potential.{key}"
+        if key == m3.INTERFACE:
+            _refuse(f"{where}: {key!r} is the name of the faces between the conductors and the other regions; a fixed "
+                    "potential needs an outer face", where)
+        _check_key(plan, comp, "prescribed_electric_potential", key, where)
+        if not m3._solid_faces(plan, comp, key, where, kept.regions)[0]:
+            _no_conductor_face(where, key)
+    return kept
+
+
+def _conductor_open_tags(plan, comp, keys, path) -> dict:
+    """``thermal3d.open_tags`` of the conductors' faces alone."""
+    from . import mechanics3d as m3
+    if plan.complex is None:
+        return {tag: f"boundary {tag}" for tag in sorted(plan.tags)
+                if tag not in keys and m3._solid_faces(plan, comp, tag, path, plan.regions)[0]}
+    claimed = set().union(*(m3._solid_faces(plan, comp, key, path, plan.regions)[1] for key in keys))
+    out = {}
+    for tag in sorted(plan.tags):
+        mine = m3._solid_faces(plan, comp, tag, path, plan.regions)[1]
+        if tag not in keys and mine - claimed:
+            out[tag] = f"boundary {tag}" if mine.isdisjoint(claimed) else f"a part of boundary {tag}"
+    return out
 
 
 def validate_joule3d(doc) -> None:
@@ -290,6 +347,9 @@ def validate_joule3d(doc) -> None:
     plan = t3._plan(doc, kind)
     comp = doc.component
     materials = doc.si["materials"]
+    part = _conductors_only(doc)
+    if part:
+        plan = _conductor_plan(doc, plan, comp, p, path)
     for region, mname in plan.regions.items():
         where = f"materials.{mname}"
         if mname is None or mname not in materials:
@@ -332,7 +392,8 @@ def validate_joule3d(doc) -> None:
     potentials = set(p.get("prescribed_electric_potential") or {})
     thermal = set().union(*(set(p.get(g) or {}) for g in ("prescribed_temperature", "inward_heat_flux",
                                                           "convection")))
-    electric, heat = (dict(t3.open_tags(plan, comp, given, path)) for given in (potentials, thermal))
+    electric, heat = ((_conductor_open_tags(plan, comp, potentials, path), {}) if part else
+                      (dict(t3.open_tags(plan, comp, given, path)) for given in (potentials, thermal)))
     for tag in sorted(plan.tags):
         for group, unheld, words in (
                 ("prescribed_electric_potential", electric, "has no fixed potential: it is electrically insulating"),
@@ -562,7 +623,9 @@ def electric_terminals(doc, mesh, built):
         tets = np.flatnonzero(labels[mesh.tets[:, 0]] == group)
         regions = sorted({names[r] for r in np.unique(mesh.regions[tets]).tolist()}) if mesh.regions is not None \
             else []
-        _refuse(f"{where}: the connected group of regions {t3.plain(regions)} has no fixed potential.", where)
+        _refuse(f"{where}: the connected group of regions {t3.plain(regions)} has no fixed potential."
+                + (" Give it one on an outer face (0 V where it is grounded), or remove electrical_conductivity from its "
+                   "material where it carries no current" if _conductors_only(doc) else ""), where)
     return out
 
 
@@ -1199,7 +1262,9 @@ def _solve_electric(doc, mesh, route, built, t_mesh, verbose, temperature=None, 
     name, entry = doc.sole_physics()
     preconditioned(doc)                    # refuses "amg" without PyAMG
     how = {"preconditioner": entry["preconditioner"]} if "preconditioner" in entry else {}
-    doc.diagnostics.extend(t3.mesh_diagnostics(doc, mesh, route, built))
+    from .mechanics3d import SolidPart
+    whole = built.whole if isinstance(built, SolidPart) else (mesh, route, built)      # the mesher's notes are of its mesh
+    doc.diagnostics.extend(t3.mesh_diagnostics(doc, *whole))
     t0 = time.perf_counter()
     emesh, ekw, terminals = electric_inputs(doc, mesh, built)
     t_mesh += time.perf_counter() - t0
@@ -1361,7 +1426,15 @@ class Electric3DRunResult:
 
 
 def _coupling_prepare(doc, name):
-    return t3.prepare_coupled(doc.views[name])
+    """The view's mesh; cut to its conductors when the heat goes to a conjugate heat entry."""
+    state = t3.prepare_coupled(doc.views[name])
+    if not _conductors_only(state.view):
+        return state
+    from .mechanics3d import cut_part
+    path = f"physics.{name}"
+    return cut_part(state, state.view.si["physics"][name]["prescribed_electric_potential"],
+                    lambda regions: _conductors_surrounded(path, regions),
+                    lambda key: _no_conductor_face(f"{path}.prescribed_electric_potential.{key}", key))
 
 
 def _coupling_solve(state, inputs, verbose):
@@ -1387,16 +1460,29 @@ def _coupling_start(state):
                                        unit="K", name=COUPLED_TEMPERATURE)}
 
 
+def _insulators(tree, view) -> list:
+    """The solids that an entry solved on its conductors leaves out, each told by its material."""
+    from physmat.units import Diagnostic
+    from .mechanics3d import left_out_materials
+    from .multiphysics import fluids_of
+    left = left_out_materials(view)
+    used = set(t3._plan(view, ELECTRIC).regions.values()) if left else set()
+    return [Diagnostic("I-NO-CURRENT", f"materials.{m}.electrical_conductivity", f"{m} gives no electrical_conductivity: it is "
+                       "solved as an insulator, in which no current flows. Where a current flows in it, give its "
+                       "electrical_conductivity") for m in sorted((left & used) - fluids_of(tree))]
+
+
 def _coupling_check_document(tree, views, name):
-    """The checks of a coupled temperature that need the whole document: some conductivity follows it, a loop has the
-    temperature it starts from (without a loop the heat is solved first and nothing reads one), and the fixed and
-    ambient temperatures of the heat entry it comes from lie inside every model's range."""
+    """The insulators of an entry solved on its conductors, and the checks of a coupled temperature that need the whole
+    document: some conductivity follows it, a loop has the temperature it starts from (without a loop the heat is solved
+    first and nothing reads one), and the fixed and ambient temperatures of the heat entry it comes from lie inside every
+    model's range."""
     from physmat.units import Diagnostic
     from .multiphysics import in_a_cycle
     links = [(cname, c["from"].partition(".")[0]) for cname, c in (tree.get("couplings") or {}).items()
              if c["to"] == f"{name}.{COUPLED_TEMPERATURE}"]
     if not links:
-        return []
+        return _insulators(tree, views[name].document())
     (cname, source), = links
     view = views[name].document()
     models = _models(view.si["materials"], t3._plan(view, ELECTRIC).regions)
@@ -1534,7 +1620,8 @@ def _coupling():
     from .multiphysics import CouplingHook
     return CouplingHook(prepare=_coupling_prepare, solve=_coupling_solve, outputs=frozenset({"joule_power_density"}),
                         types=frozenset({ELECTRIC}), start=_coupling_start, settled=_coupling_settled,
-                        check_document=_coupling_check_document, advice=_coupling_advice)
+                        check_document=_coupling_check_document, advice=_coupling_advice,
+                        part_property="electrical_conductivity")
 
 
 # ----------------------------------------------------------------------------- joule.transient3d
