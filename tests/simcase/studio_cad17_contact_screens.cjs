@@ -79,9 +79,24 @@ test('the refusals of section 11.9 in words, each saying what to do, in English 
  r=R('CAD_STRUCTURE_ANCHOR',{reason:'contact_free',bodies:['body3','body6'],free:[{moves:[move(['body3'],'translation','z'),move(['body6'],'translation','z')]}]});
  assert.match(r.en,/^With their supports and the contacts between them, body3 and body6 can still move: body3 moving along z together with body6 moving along z\. .* Add a support along this motion/);
  r=R('CAD_STRUCTURE',{reason:'contact_lifts',bodies:['body6'],one_way:true,free:[{moves:[move(['body6'],'translation','z')]}]});
- // the motion is not worded yet: the engine's certificate behind it is being corrected
+ // an axis without a sense names no motion (the server writes the other form, with its sense)
  assert.match(r.en,/^The load pulls body6 off what holds it\. A contact can only push, so nothing balances this load\. Change the load, or add a support that takes it\.$/);
  assert.match(r.ko,/하중을 바꾸거나, 그것을 받는 지지 조건을 더하세요\.$/);
+ // version 17 section 11.6: the other form keeps the sense; a plain motion is named, a mixed one is not
+ const lifts=(rotation,translation_mm,extra={},bodies=['body7'])=>R('CAD_STRUCTURE',{reason:'contact_lifts',bodies,one_way:true,free:[{moves:[{bodies,motion:{kind:'other',rotation,translation_mm,...extra}}]}]});
+ const tail=' A contact can only push, so nothing balances this load. Change the load, or add a support that takes it.';
+ assert.equal(lifts([0,0,0],[0,0,1]).en,'The load pulls body7 off what holds it: upward, along +z.'+tail,'CT8, pulled up');
+ assert.match(lifts([0,0,0],[0,0,1]).ko,/^하중이 body7을\(를\) 받치는 곳에서 떼어 놓습니다\(위쪽, \+z 방향\)\. /);
+ assert.equal(lifts([0,0,0],[0,0,-1]).en,'The load pulls body7 off what holds it: downward, along −z.'+tail);
+ assert.equal(lifts([0,0,0],[-1,0,0]).en,'The load pulls body7 off what holds it: along −x.'+tail,'pulled away from a wall along −x');
+ // CT15: a force outside the base tips the T over, a turning about a line along +y (v · ω = 0)
+ assert.equal(lifts([0,1,0],[-6.192460317460339,0,9.9047619047619]).en,'The load pulls body7 off what holds it: turning about a line along +y.'+tail);
+ assert.equal(lifts([0,1,0],[-6.19,0,9.90],{point_mm:[15.9,5,6.19]}).en,'The load pulls body7 off what holds it: turning about a line along +y through (15.9, 5, 6.19) mm.'+tail);
+ assert.match(lifts([0,1,0],[-6.19,0,9.90]).ko,/\(\+y 방향 선을 축으로 회전\)\. /);
+ for(const [w,t,why] of [[[0.2,1,0],[0,0,1],'a turning about no axis'],[[0,1,0],[0,1,0],'a screw: translation along the turning axis'],[[0,0,0],[1,1,0],'a translation along no axis'],[[0,0,0],[0,0,0],'no motion']])
+  assert.equal(lifts(w,t).en,'The load pulls body7 off what holds it.'+tail,why);
+ const two=R('CAD_STRUCTURE',{reason:'contact_lifts',bodies:['body3','body7'],one_way:true,free:[{moves:[{bodies:['body3'],motion:{kind:'other',rotation:[0,0,0],translation_mm:[0,0,1]}},{bodies:['body7'],motion:{kind:'other',rotation:[0,0,0],translation_mm:[0,0,0.5]}}]}]});
+ assert.equal(two.en,'The load pulls body3 and body7 off what holds them: body3 upward, along +z together with body7 upward, along +z.'+tail,'each group by its bodies');
  r=R('CAD_STRUCTURE',{reason:'contact_unfixed',bodies:['body6'],one_way:true,free:[{moves:[move(['body6'],'translation','x')]}]});
  assert.match(r.en,/^The load is balanced, but body6 can still move one way: moving along x, away from a contact that only holds it on one side, so where it ends up is not decided\. Add a support along this motion\.$/);
  r=R('CAD_STRUCTURE',{reason:'contact_unfixed',bodies:['body6'],one_way:false,free:[{moves:[move(['body6'],'translation','x')]}]});
