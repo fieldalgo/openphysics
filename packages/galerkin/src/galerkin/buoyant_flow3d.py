@@ -63,6 +63,10 @@ MESH_ONSET_CELLS = 4
 #: the order of that extrapolation, from the cube's factors (3.4 from n = 2 to 4, 3.86 from 4 to 8): it gives 1.0038
 #: from n = 2 and 4 and 1.0001 from 3 and 6
 MESH_ONSET_ORDER = 3.5
+#: ... and only from this many cells along g: uniform meshes of 2 cells read 1.99 to 2.06, and the cube's calibration
+#: starts at 2; a mesh refined in one place with 1.06 cells in its bulk extrapolated to 2143 against 1703 (its split
+#: mesh, about 2 cells, was itself 1.27 times off). Between 1.8 and 2 the extrapolation is not calibrated
+MESH_EXTRAPOLATION_CELLS = 1.8
 #: the lower bound of the onset band where one of the fluid's two faces across g is not held at a temperature (a
 #: flux, a convection or a solid between it and a held face), and where neither is: below the layer's 1296 / 1708 =
 #: 0.759 and 720 / 1708 = 0.42, and below the lowest box measured with a flux below and the top held (0.685, a
@@ -1061,7 +1065,8 @@ def _warnings(system, temperature, velocity, heat):
                         exists = _rest_exists(system, parent, conduction, direction)
                         cells = extent / _mean_edge(fl, tets)
                         fine = cells >= MESH_ONSET_CELLS
-                        s_c = _mesh_onset(system, conduction) if single and exists else None
+                        readable = cells >= MESH_EXTRAPOLATION_CELLS   # too coarse below: neither onset is read
+                        s_c = _mesh_onset(system, conduction) if single and exists and readable else None
                         bounded = None
                         if s_c is not None and not fine:
                             split = _extrapolated_onset(system, s_c)
@@ -1092,6 +1097,9 @@ def _warnings(system, temperature, velocity, heat):
                             reason = ("the system has more than one fluid region" if not single else
                                       "the conduction field's buoyancy is not curl-free, so it is no rest state"
                                       if not exists else
+                                      f"{cells:.2g} cells along g, fewer than {MESH_EXTRAPOLATION_CELLS}: neither this "
+                                      "mesh's onset nor that of the mesh split into eight can be read"
+                                      if not readable else
                                       f"{cells:.2g} cells along g, fewer than {MESH_ONSET_CELLS}, and the mesh split into "
                                       f"eight is above {MAX_DIRECT_UNKNOWNS:,} unknowns or its onset was not found"
                                       if not fine else
