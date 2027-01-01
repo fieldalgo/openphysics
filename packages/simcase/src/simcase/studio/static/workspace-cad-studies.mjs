@@ -481,7 +481,7 @@ export const writtenTime=({end_s,steps,save_every})=>save_every!==undefined&&sav
   // version 17 section 11.4: a sweep treats the pairs in contact as the study it names does
   const swept=studies.find(x=>x.id===s.study);
   if(swept){const notes=el('div',{id:'cad-study-contact-notes'});
-   for(const t of contactNotes(swept,contact,b=>cadBodyName(doc,b))){const p=el('p',{className:t.warn?'validation-warning':'',dataset:{note:t.key}});cadText(p,t);notes.append(p);}
+   for(const t of contactNotes(swept,contact,b=>cadBodyName(doc,b),bonded)){const p=el('p',{className:t.warn?'validation-warning':'',dataset:{note:t.key}});cadText(p,t);notes.append(p);}
    sweepBox.append(notes);}
   sweepBox.append(el('p',{},del));box.append(sweepBox);
  }
@@ -614,7 +614,7 @@ export const writtenTime=({end_s,steps,save_every})=>save_every!==undefined&&sav
    countBox.hidden=k!==MODES_KIND;
    modesNote.replaceChildren();
    contactNote.replaceChildren();
-   for(const t of contactNotes(d,contact,b=>cadBodyName(doc,b))){
+   for(const t of contactNotes(d,contact,b=>cadBodyName(doc,b),bonded)){
     const p=el('p',{className:t.warn?'validation-warning':'',dataset:{note:t.key}});cadText(p,t);contactNote.append(p);}
    if(k===MODES_KIND)for(const t of modesNotes(doc,d,{separated,bonded})){
     const p=el('p',{className:t.warn?'validation-warning':'',dataset:{note:t.key}}),words=el('span',{});cadText(words,t);p.append(words);
