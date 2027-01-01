@@ -1,0 +1,156 @@
+"""``W-HEAT-RESOLUTION`` of ``thermal.steady3d``: the run against quadratic elements on the same mesh."""
+import copy
+
+import numpy as np
+import pytest
+
+import simcase
+from simcase import heat_resolution3d
+
+# a chip on a plate one element thick that conducts badly: the peak is 14 % low on this mesh with no other warning
+CHIP = {
+    "openphysics": "0.3", "name": "chip 3d",
+    "geometry": {"version": 1, "components": {"p": {
+        "dimension": "3d", "length_unit": "mm",
+        "domain": {"xmin": 0, "xmax": 22.56, "ymin": 0, "ymax": 9.86, "zmin": 0, "zmax": 1.608},
+        "background": {"material": None},
+        "features": [
+            {"name": "plate", "type": "box", "xmin": 0, "ymin": 0, "zmin": 0, "xmax": 22.56, "ymax": 9.86,
+             "zmax": 1.012, "material": "plate"},
+            {"name": "chip", "type": "box", "xmin": 12.871, "ymin": 4.479, "zmin": 1.012, "xmax": 21.989,
+             "ymax": 8.464, "zmax": 1.608, "material": "chip"}]}}},
+    "materials": {"plate": {"thermal_conductivity": "0.118105 W/(m K)"},
+                  "chip": {"thermal_conductivity": "319.342 W/(m K)"}},
+    "physics": {"heat": {"type": "thermal.steady3d", "heat_source_density": {"chip": "11810.5 W/m^3"},
+                         "prescribed_temperature": {"z0": "300 K"}}},
+    "mesh": {"element_size": "1.61143 mm"}, "study": {"type": "single"},
+    "results": {"save_fields": True, "plots": False}}
+
+
+def _run(data):
+    return simcase.run(simcase.Document.from_dict(copy.deepcopy(data)), verbose=False)
+
+
+def _codes(result):
+    return [d.code for d in result.doc.diagnostics]
+
+
+def _found(result, code="W-HEAT-RESOLUTION"):
+    return [d for d in result.doc.diagnostics if d.code == code]
+
+
+def _cooled(data):
+    out = copy.deepcopy(data)
+    source = out["physics"]["heat"]["heat_source_density"]
+    for key, value in source.items():
+        number, unit = value.split(" ", 1)
+        source[key] = f"-{number} {unit}"
+    return out
+
+
+def _convected(data):
+    out = copy.deepcopy(data)
+    del out["physics"]["heat"]["prescribed_temperature"]
+    out["physics"]["heat"]["convection"] = {"z0": {"heat_transfer_coefficient": "2732.23 W/(m^2 K)",
+                                                   "ambient_temperature": "300 K"}}
+    return out
+
+
+def _thinner(data):
+    out = copy.deepcopy(data)
+    out["materials"]["plate"]["thermal_conductivity"] = "0.5 W/(m K)"
+    return out
+
+
+@pytest.fixture(scope="module")
+def chip():
+    return _run(CHIP)
+
+
+def test_a_quiet_coarse_chip_warns_with_a_size(chip):
+    found = _found(chip)
+    assert len(found) == 1 and "W-SOURCE-RESOLUTION" not in _codes(chip)
+    words = found[0].message
+    assert "highest temperature is 14.3 % of the span too low" in words
+    assert "to mesh.controls" in words and "then run again" in words
+
+
+def test_the_check_leaves_the_result_as_it_was(chip, monkeypatch):
+    monkeypatch.setattr(heat_resolution3d, "MOST", 0)
+    unchecked = _run(CHIP)
+    assert "W-HEAT-RESOLUTION" not in _codes(unchecked)
+    assert np.array_equal(unchecked.solution.temperature, chip.solution.temperature)
+    assert np.array_equal(unchecked.mesh.nodes, chip.mesh.nodes)
+
+
+@pytest.mark.parametrize("make", [lambda d: d, _convected, _thinner], ids=["held", "convected", "thinner"])
+def test_a_cooled_chip_is_judged_as_the_heated_one(make, monkeypatch):
+    seen = []
+    measure = heat_resolution3d.error_of
+    monkeypatch.setattr(heat_resolution3d, "error_of", lambda *a: seen.append(measure(*a)) or seen[-1])
+    heated, cooled = _run(make(CHIP)), _run(_cooled(make(CHIP)))
+    (up, end_up, _), (down, end_down, _) = seen
+    assert (end_up, end_down) == (0, 1)                  # the peak of the heated chip, the trough of the cooled one
+    assert abs(down) == pytest.approx(abs(up), rel=1e-9)
+    assert len(_found(heated)) == len(_found(cooled))
+
+
+def test_a_failed_quadratic_solve_leaves_check_failed(chip, monkeypatch):
+    import galerkin.thermal3d as gt
+    linear = gt.solve_steady_heat_3d
+
+    def broken(mesh, **kwargs):
+        if kwargs.get("element_order") == 2:
+            raise MemoryError("no room for the quadratic system")
+        return linear(mesh, **kwargs)
+    monkeypatch.setattr(gt, "solve_steady_heat_3d", broken)
+    failed = _run(CHIP)
+    assert "W-HEAT-RESOLUTION" not in _codes(failed)
+    words = _found(failed, "W-CHECK-FAILED")[0].message
+    assert "MemoryError" in words and "The result stands" in words
+    assert np.array_equal(failed.solution.temperature, chip.solution.temperature)
+
+
+def test_a_mesh_beyond_the_limit_is_not_checked(monkeypatch):
+    monkeypatch.setattr(heat_resolution3d, "MOST", 100)
+    skipped = _run(CHIP)
+    words = _found(skipped, "I-HEAT-RESOLUTION-SKIPPED")[0].message
+    assert "tetrahedra, more than the 100" in words and "W-HEAT-RESOLUTION" not in _codes(skipped)
+
+
+@pytest.mark.parametrize("arguments, why", [
+    ({"thermal_conductivity": {"a": np.eye(3)}}, "direction"),
+    ({"thermal_conductivity": 1.0, "radiation": {"z1": (0.5, 300.0)}}, "radiation"),
+    ({"thermal_conductivity": 1.0, "natural_convection": {"z1": object()}}, "natural convection"),
+    ({"thermal_conductivity": 1.0, "enclosure_radiation": {"z1": object()}}, "enclosure radiation"),
+    ({"thermal_conductivity": 1.0, "motion": object()}, "motion"),
+    ({"thermal_conductivity": 1.0, "thermal_contact_conductance": {("a", "b"): 1.0}}, "contact conductance"),
+    ({"thermal_conductivity": 1.0, "element_order": 2}, "quadratic"),
+])
+def test_the_reasons_it_is_not_made(arguments, why):
+    assert why in heat_resolution3d._skipped(arguments, {})
+
+
+def test_a_temperature_model_is_not_checked():
+    class Model:
+        def evaluate(self, temperature):
+            return temperature
+    assert "temperature" in heat_resolution3d._skipped({"thermal_conductivity": {"a": Model()}}, {})
+    assert "one value" in heat_resolution3d._skipped({"thermal_conductivity": 1.0}, {"z0": np.array([1.0, 2.0])})
+
+
+def test_a_linear_field_stays_quiet():
+    slab = copy.deepcopy(CHIP)
+    slab["geometry"]["components"]["p"]["features"] = slab["geometry"]["components"]["p"]["features"][:1]
+    slab["geometry"]["components"]["p"]["domain"]["zmax"] = 1.012
+    slab["physics"]["heat"] = {"type": "thermal.steady3d", "prescribed_temperature": {"x0": "350 K", "x1": "300 K"}}
+    quiet = _run(slab)
+    assert not _found(quiet) and not _found(quiet, "I-HEAT-RESOLUTION-SKIPPED")
+
+
+def test_a_source_warning_answers_for_the_mesh():
+    coarse = copy.deepcopy(CHIP)
+    coarse["mesh"]["element_size"] = "3 mm"
+    coarse["materials"]["chip"]["thermal_conductivity"] = "0.2 W/(m K)"
+    answered = _run(coarse)
+    assert "W-SOURCE-RESOLUTION" in _codes(answered) and "W-HEAT-RESOLUTION" not in _codes(answered)
