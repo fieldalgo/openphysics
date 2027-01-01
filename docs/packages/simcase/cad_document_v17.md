@@ -216,7 +216,8 @@ response.
 
 **Status: draft contract, not implemented.** Nothing in this section is read, checked or solved yet, and no case of
 section 11.11 is registered. It says what must hold; how the engine holds it (the space of the pressure, the
-factorization) is left to the engine and is being measured. The questions still open are gathered in section 11.14.
+factorization) is left to the engine and is being measured. What was decided and what is left to measure are in
+section 11.14.
 
 ### 11.1 What it adds
 
@@ -241,9 +242,16 @@ solves this at element order 1 and 2. Section 11.4 says what the other study kin
 - **Editing.** The operation that sets a pair's state (version 6 section 7) accepts `contact` in a version 17 document.
   Studio offers it only for pairs the worker reports as touching, as it does for `separated`. Feature edits keep and
   remove entries as version 6 says, whatever their state. Nothing sets `contact` by itself; the default stays `bonded`.
-- **Meshing.** A contact pair is meshed as a separated one: the two sides of its contact area have coincident nodes that
-  are not shared (version 6 section 8), at both element orders. The mesh, its key and the node split of a document are
-  the same with the pair `contact` as with it `separated`.
+- **Meshing.** A run meshes a contact pair in the state its study solves it as (section 11.4): in a `structural` or
+  `modes` study as a separated pair, with coincident nodes on the two sides of its contact area that are not shared
+  (version 6 section 8); in the steady heat run, `transient_heat`, `electric` and `joule` as a bonded pair, with one node
+  on its contact area. At both element orders, the run's mesh, its key and its node split are those of the same document
+  with the pair in that state. So a heat run of a document with a contact pair gives the mesh and key of that document
+  with the pair bonded, and a structural run those of the pair separated; the two keys differ, as they differ today
+  between a bonded and a separated pair. Why: each solve then runs on exactly the mesh it runs on today, so its answer
+  is that of a known document bit for bit, and no solve needs a tie between nodes that the mesh split. The only study
+  that solves heat and structure on one mesh is `thermo_structural`, and it is refused when it solves a contact pair, so
+  no mesh has to be both.
 
 ### 11.3 What does not change
 
@@ -252,20 +260,29 @@ every study kind. A `contact` entry changes only what section 11.4 says about th
 
 ### 11.4 Each study kind
 
-One recommendation per kind, with its reason. The alternatives are in section 11.14.
+The rule of each kind, with its reason (decided by a maintainer, 2027-01-01).
 
 | Kind | A contact pair is | Why |
 |---|---|---|
 | `structural` | solved as contact (section 11.5) | what the state is for |
-| the steady heat run (version 6) and `transient_heat` | separated: no heat passes | the heat through a contact depends on its pressure, which a heat solve does not have (version 14, Q2c). Bonded would claim full conduction over the whole area, also where the load parts the bodies; separated claims nothing |
-| `electric` and `joule` | separated: no current passes | the same reason, for a contact resistance |
+| the steady heat run (version 6) and `transient_heat` | bonded: heat passes as through a bonded pair | pressed metal conducts, and a pair whose state was changed to contact for the structure should not stop conducting heat. The resistance of a contact, which depends on its pressure (version 14, Q2c), is not counted: the whole area conducts, also where a load would part the bodies |
+| `electric` and `joule` | bonded: current passes as through a bonded pair | the same reason; the contact resistance is not counted |
 | `modes` | separated: each side needs its own support (section 3) | a contact without pressure opens in half a cycle of any vibration, so it has no linear modes. Holding it closed while letting it slide is the linear model of a contact pressed by a static load, which needs that load's solve first (prestress, section 10) |
 | `thermo_structural` | refused, `CAD_STRUCTURE` `reason` `contact_kind` | the engine's contact solve takes no thermal strain, and treating the pair as separated would let heated bodies pass through each other, which is what contact is meant to stop |
 | `sweep` | as in the study it names | each point is a single run of that study, bit for bit |
 
-Where a pair is treated as separated, its record is that of the same document with the pair `separated`, apart from
-the embedded document and the state that the record names (`contact`, where version 6's heat record names the state of
-each contact tag). Studio says before the run which kind treats a contact pair as separated.
+Where a pair is treated as bonded or separated, the run's record is that of the same document with the pair in that
+state, bit for bit apart from the embedded document, which keeps `contact`. Where a record names the state of a contact
+tag (version 6's heat record, the `interfaces` of its values), it names the state solved, `bonded` or `separated`: the
+record says how the run solved the pair, and its document says what the user set. Before the run Studio says how the
+study treats each contact pair: in a heat, electric or Joule study that heat and current pass as through a bonded pair
+and that the contact's resistance is not counted; in a `modes` study that the pair is separated and each side needs its
+own support.
+
+**Heat that passes and a refusal in one document.** A document may hold a `transient_heat` study and a
+`thermo_structural` study over it. The heat study runs on its own with the contact pair bonded; the
+`thermo_structural` study is refused with `contact_kind` before any solve, its heat part included, unless its `bodies`
+leave out a body of every contact pair, in which case it solves no contact pair and runs as today.
 
 A study whose `bodies` (version 16 section 18.1) leave out one body of a contact pair treats the pair as version 16
 section 18.2 treats a contact with a left-out body: its face is free.
@@ -393,12 +410,14 @@ only when the study solves a contact pair:
 | `CAD_STRUCTURE` `reason` `contact_lifts` | the load lifts a group held only through contact; `params` `{"reason", "bodies", "free"}` |
 | `CAD_STRUCTURE` `reason` `contact_settle` | the engine does not settle where the contact presses within its limit; `params` `{"reason", "iterations"}` |
 | `CAD_STRUCTURE` `reason` `contact_missed` | a pair carries no force although the load presses its sides through each other (the engine's `MissedContactError`); `params` `{"reason", "pair", "overlap_mm"}` |
-| `CAD_STRUCTURE` `reason` `contact_kind` | a `thermo_structural` study with a contact pair it solves (section 11.4) |
+| `CAD_STRUCTURE` `reason` `contact_kind` | a `thermo_structural` study with a contact pair it solves (section 11.4), before any solve, its heat part included |
 | `CAD_STRUCTURE` `reason` `contact_memory` | section 11.10; `params` `{"reason", "unknowns", "contact_vertices", "need_mb", "limit_mb", "element_order"}` |
 | `CAD_STRUCTURE` `reason` `contact` | a check of section 11.8 fails |
 
 The order: the checks of a `structural` study (version 11 section 9) up to the supports, then the study kind and the
-holding of sections 11.4 and 11.6, then the memory, then the solve.
+holding of sections 11.4 and 11.6, then the memory, then the solve. A contact pair gives no refusal and no warning in a
+heat, electric, Joule or `modes` run beyond those of the state it is solved as; Studio's note before the run says how
+it is treated.
 
 **Warnings.** They are put in `values.warnings`, and Studio shows them with the result. They use the engine's tests, as
 `mechanics.contact3d` words them:
@@ -441,7 +460,8 @@ before any code runs; this list says what each case measures.
 | CT6 | an eccentric load on a block resting on a block, so that part of the contact lifts | an independent finite element code on the same mesh: the force, the area, the pressing vertices and `max_gap_mm` |
 | CT7 | a block on a plate under a downward force, held only through the contact, with and without two `symmetry` planes | `contact_free` with the translations along x and y and the rotation about z, and solved with the planes |
 | CT8 | a block held only through contact pulled upward | `contact_lifts` with the motion that lifts it |
-| CT9 | heat, electric, Joule and modes runs of a document with a contact pair; a `thermo_structural` study; a sweep of CT1's pressure | the records of the pair `separated`, bit for bit but for the embedded document and the state; `contact_kind`; each point as a single run |
+| CT9a | steady heat, `transient_heat`, `electric` and `joule` runs of a document with a contact pair that carries heat or current across it | the records of the same document with the pair `bonded`, bit for bit but for the embedded document, the mesh key included, and the state named `bonded` |
+| CT9b | a `modes` run of a document with a contact pair, each side with its own support; a `thermo_structural` study over a heat study of it, with and without `bodies` that leave out one side; a sweep of CT1's pressure | the `modes` record of the pair `separated`, bit for bit but for the embedded document; the heat study runs and the `thermo_structural` study is refused with `contact_kind`, and runs as today when its `bodies` leave out one side; each point as a single run |
 | CT10 | the registered documents without a `contact` entry | their records bit for bit before and after this section |
 | CT11 | an assembly of two instances of one part stacked in contact, qualified IDs, one instance turned | as CT1 |
 | CT12 | the refusals of sections 11.2 and 11.9 | code, path and `params` |
@@ -461,26 +481,24 @@ current conductance that depends on the pressure; dynamics.
 |---|---|
 | Readers and editing | the value `contact` in Studio's reader and editor and in the worker's reader, with shared fixtures |
 | Engine | second-order elements in the contact solve, and groups held by supports and contacts together (section 11.6) |
-| Server | the pairing from the mesh's coincident nodes, the holding check, the solve, the record, the summary, the memory count, the refusals, separated treatment in the other kinds |
-| Studio | the state in the interface list, the notes before the run, the contact results (forces, area, pressure on the faces) |
+| Server | the meshing of a contact pair by study kind, the pairing from the mesh's coincident nodes, the holding check, the solve, the record, the summary, the memory count, the refusals, bonded and separated treatment in the other kinds |
+| Studio | the state in the interface list, the notes before the run (how each kind treats the pair, that a contact's resistance is not counted), the contact results (forces, area, pressure on the faces) |
 | Acceptance | the cases of section 11.11, with their gates, before the solve lands |
 
-### 11.14 Open questions
+### 11.14 Decided and open
 
-**For the user** (they change defaults or what a study answers):
+**Decided** (by a maintainer, 2027-01-01):
 
-- **U1 Contact in `thermo_structural`**: refused in this version (recommended), or solved once the engine takes thermal
-  strain in its contact solve. Two plates heating into each other are the obvious use.
-- **U2 Heat and current through a contact pair**: none, as separated (recommended), or full, as bonded.
-- **U3 Contact in `modes`**: separated (recommended), or held closed and free to slide, which is the right model only
-  under a static load that presses it.
+- contact in `thermo_structural` is refused in this version (section 11.4);
+- heat and current pass through a contact pair as through a bonded pair, without a contact resistance (section 11.4);
+- a contact pair in `modes` is separated, and Studio says so before the run (section 11.4);
+- supports and contacts together hold a group (section 11.6), and both element orders are solved (section 11.7);
+- the slave is the first body of the entry; the record keeps its result names and adds the keys of section 11.8 only
+  when a contact pair is solved (such a record embeds a version 17 document, which only version 17 readers read); the
+  memory count's form and figures come from the engine's measurements; a run's mesh key is that of the document with
+  the pair in the state the run solves it as (section 11.2); the names are those of this section; a surface vertex on
+  two contact areas takes the larger pressure; the warnings use the codes of `mechanics.contact3d`, and their counts are
+  measured at order 2 before they are given there.
 
-**Decided** (by a maintainer, 2027-01-01): the slave is the first body of the entry; the record keeps its result
-names and adds the keys of section 11.8 only when a contact pair is solved (such a record embeds a version 17 document,
-which only version 17 readers read); the memory count's form and figures come from the engine's measurements; the mesh
-key is that of the pair separated; the names are those of this section; a surface vertex on two contact areas takes
-the larger pressure; the warnings use the codes of `mechanics.contact3d`, and their counts are measured at order 2
-before they are given there.
-
-**Left to the engine's measurements**: how the pressure reaches the vertices at order 2 (section 11.7), and how a step
-whose pressing contacts do not hold a group is solved (section 11.6).
+**Left to the engine's measurements**: how the pressure reaches the vertices at order 2 (section 11.7), how a step
+whose pressing contacts do not hold a group is solved (section 11.6), and the memory count (section 11.10).
