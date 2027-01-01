@@ -19,6 +19,7 @@ class Look:
     def __init__(self, mesh, inputs):
         e = inputs["electric"]
         conducting = np.array([e["sigma"][b] is not None for b in mesh.bodies])[mesh.regions]
+        self.conducting = conducting
         self.keep, self.inside = _layer(mesh, conducting)
         self.terminals = {cid: np.unique(np.concatenate([mesh.exposed[f].ravel() for f in faces])) for cid, faces in (
             (cid, [f for f in c["faces"] if f in mesh.exposed]) for cid, c in e["potentials"].items()) if faces}
@@ -29,7 +30,8 @@ class Look:
         from simcase import ContactsWithoutArea
         if isinstance(sigma, dict):
             sigma = np.array([np.nan if sigma[b] is None else float(sigma[b]) for b in self.mesh.bodies])[self.mesh.regions]
-        sigma, current = np.asarray(sigma, dtype=float)[self.keep], np.asarray(electric.current_density, dtype=float)[self.keep]
+        sigma = _by_body(np.asarray(sigma, dtype=float), self.mesh.regions, self.conducting)[self.keep]
+        current = np.asarray(electric.current_density, dtype=float)[self.keep]
         if self.last is not None and all(map(np.array_equal, self.last, (sigma, current))):
             return
         self.last = sigma, current
@@ -83,6 +85,14 @@ def _layer(mesh, conducting):
                 way[node], node = True, int(before[node])
         layer |= mine & way[mesh.cells].any(axis=1)
     return layer, np.flatnonzero(~on_side)
+
+
+def _by_body(sigma, regions, conducting):
+    """``sigma`` with each conducting body's geometric mean on all its tetrahedra. The judgement compares the bodies by that mean,
+    and takes it over the tetrahedra it is given, which are not all of them."""
+    count = np.bincount(regions[conducting], minlength=int(regions.max()) + 1)
+    logs = np.bincount(regions[conducting], weights=np.log(sigma[conducting]), minlength=len(count))
+    return np.exp(logs / np.maximum(count, 1))[regions]
 
 
 def noted(result, note):
