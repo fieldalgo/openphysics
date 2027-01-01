@@ -103,17 +103,19 @@
   },
   "tests/galerkin/test_rans_flat_plate.py": {
    "split": true,
-   "why": "five of its six tests use one sequence of turbulent plate solves (module fixture plates, about 11 min) and stay together; the laminar limit (5 min) solves its own",
+   "why": "six of its seven tests use one sequence of turbulent plate solves (module fixture plates, about 11 min) or the warnings it gave (WARNED) and stay together; the laminar limit (5 min) solves its own",
    "together": [
     [
      "test_n1_every_turbulent_plate_solve_converges",
      "test_n2_plate_runs_are_bit_identical",
      "test_t1_t2_t4_are_recorded",
      "test_t3_law_of_the_wall",
-     "test_t5_eddy_viscosity_peak_inside_the_layer"
+     "test_t5_eddy_viscosity_peak_inside_the_layer",
+     "test_the_finest_plate_warns_that_its_wall_shear_alternates"
     ]
    ],
    "shares": [
+    "cache test_rans_flat_plate.py:WARNED",
     "fixture plates"
    ]
   },
