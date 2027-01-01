@@ -93,9 +93,15 @@ def test_quantities_come_from_the_registry(client):
     served = client.get("/api/quantities").json()
     assert set(served["quantities"]) == set(simcase.quantities.names())
     for name, entry in served["quantities"].items():
-        assert entry == {"unit": simcase.quantities.quantity(name).unit,
-                         "menu": list(simcase.quantities.menu(name))}, name
-    assert served["quantities"]["vacuum_wavelength"] == {"unit": "m", "menu": ["nm", "um", "m"]}
+        own = simcase.quantities.quantity(name)
+        assert (entry["unit"], entry["menu"]) == (own.unit, list(simcase.quantities.menu(name))), name
+        assert set(entry) == {"unit", "menu", "domain", "band"}, name
+        for key, held in (("domain", own.domain), ("band", own.band)):
+            assert (entry[key] is None) == (held is None) and set(entry[key] or {}) == set(held or {}), name
+            assert all(entry[key][k] == (list(v) if isinstance(v, tuple) else v) for k, v in (held or {}).items()), name
+    assert served["quantities"]["frame_youngs_modulus"]["band"] == {"abs_range": ["1e3", "1e7"]}
+    assert served["quantities"]["vacuum_wavelength"] == {"unit": "m", "menu": ["nm", "um", "m"], "domain": {"min_exclusive": "0"},
+                                                          "band": {"abs_range": ["1e-8", "1e-2"]}}
     assert served["length_units"] == list(simcase.quantities.LENGTH_UNITS)
     assert client.get("/api/units").status_code == 404
 
