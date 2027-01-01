@@ -1,0 +1,119 @@
+"""galerkin.level_set: Navier slip on walls and Marangoni flow with a prescribed temperature (the wetting and
+Marangoni registration's W-b and M-a gates that need no contact angle).
+
+WB0 a huge slip length gives the free-slip wall; WB1 two-fluid Couette with Navier slip on both walls holds the
+linear closed form; N2 a zero temperature derivative changes nothing; WB-I injections (the slip coefficient doubled,
+the slip term on the normal component). The split Marangoni load adds no net force. Refusals. The benchmark runs are
+not in the suite. Cases in level_set_cases.py.
+"""
+import numpy as np
+import pytest
+
+import level_set_cases as c
+from galerkin import level_set as ls
+
+NEW = dict(surface_tension_force="balanced", redistancing="p2_closest", newton_jacobian="reused")
+
+
+@pytest.fixture
+def inject():
+    saved = dict(ls.INJECT)
+    yield ls.INJECT
+    ls.INJECT.clear()
+    ls.INJECT.update(saved)
+
+
+def _couette(n, slip, steps=20, **kw):
+    """WB1's channel [0, 2] x [0, 1]: two identical fluids, sigma = 0, a vertical interface, walls at -1 and +1."""
+    mesh = c.crossed_mesh(2*n, n, 2.0, 1.0)
+
+    def profile(x, y):
+        return np.stack([2*(y - 0.5)/(1 + 2*slip), 0*x], axis=-1)
+    r = ls.solve_two_phase_flow(mesh, time=0.01*np.arange(steps + 1), initial_level_set=lambda x, y: x - 1.0,
+                                mass_density=(1.0, 1.0), dynamic_viscosity=(1.0, 1.0), surface_tension=0.0,
+                                prescribed_velocity={"left": profile, "right": profile}, slip_walls=["bottom", "top"],
+                                navier_slip={"bottom": slip, "top": slip}, wall_velocity={"bottom": -1.0, "top": 1.0},
+                                initial_velocity=profile, **NEW, **kw)
+    exact = profile(*ls._Space(mesh).coords.T)
+    return float(np.abs(r.velocity[-1] - exact).max())
+
+
+@pytest.mark.parametrize("n", [16, 32])
+def test_wb1_navier_slip_couette_holds_the_linear_profile(n):
+    assert _couette(n, 0.1) <= 1e-10
+
+
+@pytest.mark.parametrize("name, value", [("slip_coefficient_scale", 2.0), ("slip_on_normal", True)])
+def test_wb_injections_are_detected(inject, name, value):
+    inject[name] = value
+    assert _couette(16, 0.1) >= 1e-3
+
+
+def _resting(n, **kw):
+    mesh = c.crossed_mesh(n, n, 2.0, 2.0)
+    dt = 0.5*np.sqrt((2.0/n)**3/(2*np.pi))
+    return ls.solve_two_phase_flow(mesh, time=dt*np.arange(6),
+                                   initial_level_set=lambda x, y: np.hypot(x - 1, y - 1) - 0.25,
+                                   mass_density=(1.0, 1.0), dynamic_viscosity=(1e-2, 1e-2), surface_tension=1.0,
+                                   slip_walls=["left", "right", "bottom", "top"], **NEW, **kw)
+
+
+def test_wb0_huge_slip_length_is_the_free_slip_wall():
+    free = _resting(20)
+    slipping = _resting(20, navier_slip={tag: 1e12 for tag in ("left", "right", "bottom", "top")})
+    scale = np.abs(free.velocity).max()
+    assert np.abs(slipping.velocity - free.velocity).max() <= 1e-9*scale
+
+
+def test_n2_zero_temperature_derivative_changes_nothing():
+    plain = _resting(20)
+    marangoni = _resting(20, surface_tension_temperature_derivative=0.0, reference_temperature=300.0,
+                         temperature=lambda x, y, t: 300.0 + x)
+    assert np.array_equal(plain.velocity, marangoni.velocity)
+    assert np.array_equal(plain.level_set, marangoni.level_set)
+
+
+def test_split_marangoni_load_adds_no_net_force():
+    mesh = c.crossed_mesh(48, 24, 2.0, 1.0)
+    space = ls._Space(mesh)
+    phi = space.coords[:, 1] - 0.4
+    flow = ls._TwoPhase(mesh, {"bottom": (0.0, 0.0), "top": (0.0, 0.0)}, ["left", "right"])
+    eps = 1.5*space.h
+    delta = ls.heaviside(space.at_quadrature(phi), eps)[1]
+    g = space.gradient_at_quadrature(phi)
+    normal = g/np.linalg.norm(g, axis=2)[..., None]
+    sigma_q = 0.5 - 0.06*space.points[..., 0]
+    load, sigma_bar = flow.marangoni_load(space, phi, sigma_q, eps, delta, normal)
+    varying = load - flow.balanced_load(space, phi, sigma_bar, eps)
+    assert abs(varying[:space.n2].sum()) <= 1e-14 and abs(varying[space.n2:].sum()) <= 1e-14
+    assert np.abs(varying).sum() > 1e-3
+
+
+def test_wetting_and_marangoni_refusals():
+    mesh = c.crossed_mesh(20, 20, 2.0, 2.0)
+    kw = dict(time=[0.0, 1e-3], initial_level_set=lambda x, y: np.hypot(x - 1, y - 1) - 0.25,
+              mass_density=(1.0, 1.0), dynamic_viscosity=(0.1, 0.1), surface_tension=1.0,
+              slip_walls=["left", "right", "bottom", "top"])
+    cases = [
+        (dict(navier_slip={"bottom": 0.1}), "need surface_tension_force"),
+        (dict(navier_slip={"bottom": 0.0}, **NEW), "navier_slip\\['bottom'\\] must be"),
+        (dict(navier_slip={"inlet": 0.1}, **NEW), "must be a slip_walls tag"),
+        (dict(wall_velocity={"bottom": 1.0}, **NEW), "wall_velocity needs navier_slip"),
+        (dict(navier_slip={"bottom": 0.1}, wall_velocity={"top": 1.0}, **NEW), "needs a navier_slip length"),
+        (dict(surface_tension_temperature_derivative=-1e-3, **NEW), "go together"),
+        (dict(surface_tension_temperature_derivative=-1e-3, reference_temperature=300.0, temperature=300.0, **NEW),
+         "temperature must be a callback"),
+        (dict(surface_tension_temperature_derivative=-10.0, reference_temperature=300.0,
+              temperature=lambda x, y, t: 300.0 + x, **NEW), "sigma\\(T\\) is <= 0"),
+    ]
+    for changes, match in cases:
+        with pytest.raises(ValueError, match=match):
+            ls.solve_two_phase_flow(mesh, **dict(kw, **changes))
+
+
+def test_short_slip_length_warns():
+    mesh = c.crossed_mesh(20, 20, 2.0, 2.0)
+    with pytest.warns(RuntimeWarning, match="not resolved by the mesh"):
+        ls.solve_two_phase_flow(mesh, time=[0.0, 1e-3], initial_level_set=lambda x, y: np.hypot(x - 1, y - 1) - 0.25,
+                                mass_density=(1.0, 1.0), dynamic_viscosity=(0.1, 0.1), surface_tension=1.0,
+                                slip_walls=["left", "right", "bottom", "top"], navier_slip={"bottom": 1e-4}, **NEW)
