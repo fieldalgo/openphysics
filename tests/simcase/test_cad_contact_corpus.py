@@ -33,7 +33,7 @@ def test_corpus_is_what_its_builder_writes():
 def test_corpus_shape():
     assert CORPUS["format"] == "openphysics-cad-contact-cases"
     assert [c["id"] for c in CORPUS["cases"]] == ([f"CT{i}" for i in range(1, 9)] + ["CT9a", "CT9b"]
-                                                  + [f"CT{i}" for i in range(10, 18)])
+                                                  + [f"CT{i}" for i in range(10, 19)])
     assert "00c4f3f793" in CORPUS["registered_against"]
     for c in CORPUS["cases"]:
         assert c["status"] == "registered" and "runner" not in c, c["id"]
@@ -211,7 +211,8 @@ def test_refusals_name_the_contracts_codes():
              for c in CASES for s in CASES[c]["steps"] if s["op"] == "refused"}
     assert codes == {("CAD_STRUCTURE_ANCHOR", "contact_free", None), ("CAD_STRUCTURE", "contact_lifts", None),
                      ("CAD_STRUCTURE", "contact_unfixed", None), ("CAD_SCHEMA", None, "/interfaces/0/state"),
-                     ("CAD_STRUCTURE", "contact_kind", None), ("CAD_STRUCTURE", "contact_memory", None)}
+                     ("CAD_STRUCTURE", "contact_kind", None), ("CAD_STRUCTURE", "contact_memory", None),
+                     ("CAD_STRUCTURE", "contact_time", None)}
 
 
 def test_fixtures_have_the_stated_measures():
@@ -270,3 +271,20 @@ def test_reference_code_passes_the_uniform_stacks(order):
     top = P.basis.nodal_dofs[2][np.abs(P.mesh.p[2] - .01) < 1e-9]
     assert r["u"][top] == pytest.approx(-1e7 * (0.005 / 200e9 + 0.005 / 70e9), rel=1e-10)
     assert r["pressure"] == pytest.approx(np.full(len(r["pressure"]), 1e7), rel=1e-10)
+
+
+@pytest.mark.parametrize("order", [1, 2])
+@pytest.mark.parametrize("inner", ["lu", "amg"])
+def test_reference_by_bodies_is_the_direct_solve(order, inner):
+    """solve_by_bodies (each body on its own, GMRES to a relative residual of 1e-10) gives the direct solve's answer
+    on CT1's stack within 1e-9, with either inner solver (the bodies' factors, or CG with AMG)."""
+    from crosscheck import require_tool
+    require_tool("scikit-fem")
+    if inner == "amg":
+        pytest.importorskip("pyamg")
+    import cad_contact_reference as R
+    P, r = _stack_problem(order, [200e9, 200e9], [0.3, 0.3])
+    b = R.solve_by_bodies(P, inner=inner)
+    assert b["residual"] <= 1e-10 and [k for k, _ in b["inner"]] == [inner, inner]
+    assert np.max(np.abs(b["u"] - r["u"])) <= 1e-9 * np.max(np.abs(r["u"]))
+    assert b["pressure"] == pytest.approx(r["pressure"], rel=1e-9) and (b["active"] == r["active"]).all()
