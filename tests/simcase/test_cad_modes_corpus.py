@@ -140,16 +140,16 @@ def test_mo6_effective_masses_are_integrals_of_the_modes():
 
 
 def test_timoshenko_beam_is_converged_and_meets_its_limit():
-    """The 1D solve agrees with itself at 200, 400 and 1600 elements within 3e-7 (its rounding floor, far below
-    MO2's 1 %); it is below Euler-Bernoulli and
-    approaches it as the beam gets slender (L / t from 40 to 1000)."""
+    """The 1D element solve agrees with itself at 200, 400 and 1600 elements within 3e-7 (its rounding floor, far
+    below MO2's 1 %); the beam is below Euler-Bernoulli and approaches it as the beam gets slender (L / t from 40 to
+    1000)."""
     a, i_z, _ = O.rectangle(0.01, 0.005)
     args = (STEEL["young_modulus"], STEEL["poisson_ratio"], STEEL["density"], a, i_z, 2)
-    f800 = O.timoshenko_cantilever_hz(0.2, *args)
+    f800 = O.timoshenko_cantilever_fe_hz(0.2, *args)
     for n in (200, 400, 1600):
-        assert O.timoshenko_cantilever_hz(0.2, *args, elements=n) == pytest.approx(f800, rel=3e-7)
+        assert O.timoshenko_cantilever_fe_hz(0.2, *args, elements=n) == pytest.approx(f800, rel=3e-7)
     eb = O.euler_bernoulli_cantilever_hz(0.2, STEEL["young_modulus"], STEEL["density"], a, i_z, 2)
-    assert all(t < e for t, e in zip(f800, eb))
+    assert all(t < e for t, e in zip(O.timoshenko_cantilever_hz(0.2, *args), eb))
     long = O.timoshenko_cantilever_hz(5.0, *args)
     eb_long = O.euler_bernoulli_cantilever_hz(5.0, STEEL["young_modulus"], STEEL["density"], a, i_z, 2)
     assert long == pytest.approx(eb_long, rel=2e-5)
@@ -190,7 +190,7 @@ def _timoshenko_boundary_root(length, young, poisson, density, area, inertia, lo
 
 
 def test_timoshenko_closed_form_meets_an_own_determinant_and_the_element_solve():
-    """The closed frequency equation (cad_modes_oracle.timoshenko_cantilever_closed_hz) against the boundary
+    """The closed frequency equation (cad_modes_oracle.timoshenko_cantilever_hz, the corpus's reference) against the boundary
     determinant derived above, within 1e-12 on the corpus's three beams (7.7e-14 measured; both agree with a
     50-digit solve of the same determinant within 2e-16), and against the quadratic element solve at 200, 400 and
     800 elements within 3e-7 (8.8e-8 measured on OpenBLAS's SkylakeX, Haswell and Sandybridge kernels; the element
@@ -198,12 +198,13 @@ def test_timoshenko_closed_form_meets_an_own_determinant_and_the_element_solve()
     e, nu, rho = STEEL["young_modulus"], STEEL["poisson_ratio"], STEEL["density"]
     for width, depth in ((0.01, 0.005), (0.005, 0.01), (0.01, 0.01)):
         a, i = width * depth, width * depth ** 3 / 12
-        closed = O.timoshenko_cantilever_closed_hz(0.2, e, nu, rho, a, i, 2)
+        closed = O.timoshenko_cantilever_hz(0.2, e, nu, rho, a, i, 2)
         euler = O.euler_bernoulli_cantilever_hz(0.2, e, rho, a, i, 2)
         own = [_timoshenko_boundary_root(0.2, e, nu, rho, a, i, 0.85 * f, f) for f in euler]
         assert own == pytest.approx(closed, rel=1e-12)
         for n in (200, 400, 800):
-            assert O.timoshenko_cantilever_hz(0.2, e, nu, rho, a, i, 2, elements=n) == pytest.approx(closed, rel=3e-7)
+            assert O.timoshenko_cantilever_fe_hz(0.2, e, nu, rho, a, i, 2, elements=n) == pytest.approx(closed,
+                                                                                         rel=3e-7)
 
 
 def test_mo2_mo3_references_are_timoshenko():
