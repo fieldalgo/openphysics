@@ -3576,7 +3576,29 @@
       "contact_work_j": {
        "max_of_load_work": 1e-09
       },
-      "warnings": "none"
+      "warnings": "none",
+      "contact_faces": {
+       "~body3|body7": {
+        "pressure_integral_n": {
+         "equals": "normal_force_n",
+         "tol": {
+          "rel": 1e-05
+         }
+        },
+        "area_mm2": {
+         "equals": "paired_area_mm2",
+         "tol": {
+          "rel": 1e-05
+         }
+        },
+        "max_pressure_pa": {
+         "equals": "contact_pressure_max",
+         "tol": {
+          "rel": 1e-05
+         }
+        }
+       }
+      }
      }
     },
     {
@@ -3667,7 +3689,29 @@
       "contact_work_j": {
        "max_of_load_work": 1e-09
       },
-      "warnings": "none"
+      "warnings": "none",
+      "contact_faces": {
+       "~body3|body7": {
+        "pressure_integral_n": {
+         "equals": "normal_force_n",
+         "tol": {
+          "rel": 1e-05
+         }
+        },
+        "area_mm2": {
+         "equals": "paired_area_mm2",
+         "tol": {
+          "rel": 1e-05
+         }
+        },
+        "max_pressure_pa": {
+         "equals": "contact_pressure_max",
+         "tol": {
+          "rel": 1e-05
+         }
+        }
+       }
+      }
      }
     },
     {
@@ -3758,7 +3802,29 @@
       "contact_work_j": {
        "max_of_load_work": 1e-09
       },
-      "warnings": "none"
+      "warnings": "none",
+      "contact_faces": {
+       "~body3|body7": {
+        "pressure_integral_n": {
+         "equals": "normal_force_n",
+         "tol": {
+          "rel": 1e-05
+         }
+        },
+        "area_mm2": {
+         "equals": "paired_area_mm2",
+         "tol": {
+          "rel": 1e-05
+         }
+        },
+        "max_pressure_pa": {
+         "equals": "contact_pressure_max",
+         "tol": {
+          "rel": 1e-05
+         }
+        }
+       }
+      }
      }
     },
     {
@@ -3849,7 +3915,29 @@
       "contact_work_j": {
        "max_of_load_work": 1e-09
       },
-      "warnings": "none"
+      "warnings": "none",
+      "contact_faces": {
+       "~body3|body7": {
+        "pressure_integral_n": {
+         "equals": "normal_force_n",
+         "tol": {
+          "rel": 1e-05
+         }
+        },
+        "area_mm2": {
+         "equals": "paired_area_mm2",
+         "tol": {
+          "rel": 1e-05
+         }
+        },
+        "max_pressure_pa": {
+         "equals": "contact_pressure_max",
+         "tol": {
+          "rel": 1e-05
+         }
+        }
+       }
+      }
      }
     },
     {
@@ -3875,7 +3963,7 @@
      }
     }
    ],
-   "expect_text": "Two 10 x 10 x 5 mm steel blocks (E 200 GPa, nu 0.3), body7 on body3, in contact over 100 mm2; the eight side faces held by symmetry, body3's bottom held, 10 MPa on body7's top; order 1 and order 2 at h 2.5 mm, with body3 and then body7 as the slave (the first body of the entry). Every layer is in uniaxial strain, sigma_zz = -p: u_z = -p z / E_oed, E_oed = E (1 - nu) / ((1 + nu)(1 - 2 nu)) = 269.2 GPa, -0.18571 um at the contact and -0.37143 um at the top; u_x = u_y = 0. The pressure is 10 MPa at every slave vertex, every vertex presses, normal_force_n is 1000 N and force_n is (0, 0, -1000) N on body3 as slave and (0, 0, +1000) N on body7; area_mm2 = paired_area_mm2 = 100. Each is exact in both element orders, so each is gated at 1e-9 (of the largest displacement for displacements, gaps and overlaps, of the load's work for contact_work_j, relative otherwise), and the two slaves give the same displacement within 1e-9 of the largest. No warning."
+   "expect_text": "Two 10 x 10 x 5 mm steel blocks (E 200 GPa, nu 0.3), body7 on body3, in contact over 100 mm2; the eight side faces held by symmetry, body3's bottom held, 10 MPa on body7's top; order 1 and order 2 at h 2.5 mm, with body3 and then body7 as the slave (the first body of the entry). Every layer is in uniaxial strain, sigma_zz = -p: u_z = -p z / E_oed, E_oed = E (1 - nu) / ((1 + nu)(1 - 2 nu)) = 269.2 GPa, -0.18571 um at the contact and -0.37143 um at the top; u_x = u_y = 0. The pressure is 10 MPa at every slave vertex, every vertex presses, normal_force_n is 1000 N and force_n is (0, 0, -1000) N on body3 as slave and (0, 0, +1000) N on body7; area_mm2 = paired_area_mm2 = 100. Each is exact in both element orders, so each is gated at 1e-9 (of the largest displacement for displacements, gaps and overlaps, of the load's work for contact_work_j, relative otherwise), and the two slaves give the same displacement within 1e-9 of the largest. No warning. The map of the contact (surface.contact_faces) agrees with the record within 1e-5, the precision of its 32-bit floats: the pressure integrated over its triangles is normal_force_n, their area paired_area_mm2 and the largest vertex pressure contact_pressure_max."
   },
   {
    "id": "CT2",
@@ -4732,6 +4820,28 @@
          }
         }
        }
+      },
+      "contact_faces": {
+       "~body3|body7": {
+        "pressure_integral_n": {
+         "equals": "normal_force_n",
+         "tol": {
+          "rel": 1e-05
+         }
+        },
+        "area_mm2": {
+         "equals": "paired_area_mm2",
+         "tol": {
+          "rel": 1e-05
+         }
+        },
+        "max_pressure_pa": {
+         "equals": "contact_pressure_max",
+         "tol": {
+          "rel": 1e-05
+         }
+        }
+       }
       }
      }
     },
@@ -4831,7 +4941,7 @@
      }
     }
    ],
-   "expect_text": "A steel plate 40 x 20 x 5 mm (body3, bottom held) with a steel T standing on it (body7): a stem 20 x 10 x 10 mm centred on the plate (its base, 200 mm2, the contact), a cap 40 x 10 x 5 mm on the stem and a boss 4 x 4 x 2 mm on the cap. The cap's top is held by dx = dy = 0, which holds the T against sliding and turning about z but leaves it free to tip about an axis in that face: only the contact holds it down and against tipping (section 11.6). 1000 N down on the boss's top, its centre at x = 26 mm, 6 mm from the middle of the 20 mm base (beyond a third of the half-width, where a rigid block would start to lift); order 1 and 2 at h 2 mm. Statics: the contact's total force is 1000 N (1e-9) centred at x = 26 mm, nothing horizontal acting on the T. The record's mesh is solved again by cad_contact_reference.py (scikit-fem at the same order, the gap weighted by the slave vertices' hat functions, the pressure at those vertices linear between them, the faces' normal, a primal-dual active set): section 11.5's discretization as written, by other code, whose details (how the weights are summed, where the active set stops) need not be the engine's; so the area, the pressing vertices and the gap are compared at tolerances of the discretization, set here. Measured with it at order 1 on the worker's meshes of this fixture: at h 2 mm 60 of 111 slave vertices press, over 106.34 of the 200 mm2, the centre of the vertex forces at x = 26.097 mm and the largest gap 4.247e-4 mm; at h 1 mm 200 of 365, 110.74 mm2, 26.031 mm and 4.773e-4 mm (the gap 12.4 % apart). The tolerances: the area within one ring of slave triangles along the 10 mm lift line (the record's area can overestimate by about that, section 11.8), the pressing vertices differing only next to the boundary of the reference's pressing set, max_gap_mm within twice the reference's own change between the run's mesh and the same model meshed at half the size (and at least 5 %), the centre of the vertex pressures within one edge of 26 mm. A record whose mesh cannot be read whole is reported as not compared, never as passed."
+   "expect_text": "A steel plate 40 x 20 x 5 mm (body3, bottom held) with a steel T standing on it (body7): a stem 20 x 10 x 10 mm centred on the plate (its base, 200 mm2, the contact), a cap 40 x 10 x 5 mm on the stem and a boss 4 x 4 x 2 mm on the cap. The cap's top is held by dx = dy = 0, which holds the T against sliding and turning about z but leaves it free to tip about an axis in that face: only the contact holds it down and against tipping (section 11.6). 1000 N down on the boss's top, its centre at x = 26 mm, 6 mm from the middle of the 20 mm base (beyond a third of the half-width, where a rigid block would start to lift); order 1 and 2 at h 2 mm. Statics: the contact's total force is 1000 N (1e-9) centred at x = 26 mm, nothing horizontal acting on the T. The record's mesh is solved again by cad_contact_reference.py (scikit-fem at the same order, the gap weighted by the slave vertices' hat functions, the pressure at those vertices linear between them, the faces' normal, a primal-dual active set): section 11.5's discretization as written, by other code, whose details (how the weights are summed, where the active set stops) need not be the engine's; so the area, the pressing vertices and the gap are compared at tolerances of the discretization, set here. Measured with it at order 1 on the worker's meshes of this fixture: at h 2 mm 60 of 111 slave vertices press, over 106.34 of the 200 mm2, the centre of the vertex forces at x = 26.097 mm and the largest gap 4.247e-4 mm; at h 1 mm 200 of 365, 110.74 mm2, 26.031 mm and 4.773e-4 mm (the gap 12.4 % apart). The tolerances: the area within one ring of slave triangles along the 10 mm lift line (the record's area can overestimate by about that, section 11.8), the pressing vertices differing only next to the boundary of the reference's pressing set, max_gap_mm within twice the reference's own change between the run's mesh and the same model meshed at half the size (and at least 5 %), the centre of the vertex pressures within one edge of 26 mm. A record whose mesh cannot be read whole is reported as not compared, never as passed. At order 1 the map of the contact (surface.contact_faces) agrees with the record within 1e-5, the precision of its 32-bit floats: the pressure integrated over its triangles is normal_force_n, their area paired_area_mm2 and the largest vertex pressure contact_pressure_max."
   },
   {
    "id": "CT7",
@@ -5490,7 +5600,10 @@
      "h_mm": 2.5,
      "code": "CAD_STRUCTURE",
      "params": {
-      "reason": "contact_kind"
+      "reason": "contact_kind",
+      "pairs": [
+       "~body3|body7"
+      ]
      },
      "when": "before_any_solve",
      "no_record": true
@@ -5735,7 +5848,7 @@
      }
     }
    ],
-   "expect_text": "On CT1's blocks. Modes: each block held by its own support (body3's bottom, body7's top), a modes study of 3 modes at order 1, h 2.5 mm: the record with the pair in contact equals that of the same document with the pair separated bit for bit (section 11.4), the mesh key included, the embedded document, the run ID and the times excluded. thermo_structural: CT9a's heat conditions and CT1's supports (each body's side symmetry its own condition, so that no condition spans a body the study leaves out), a transient_heat study 'heat' and a thermo_structural study over it (reference 300 K): the thermo_structural study is refused with CAD_STRUCTURE, reason contact_kind, before any solve, its heat part included (no record, nothing solved); the heat study of the same document runs and equals the bonded document's record; the thermo_structural study with bodies [body3], which leaves out one side of the pair, runs as today: its record equals the bonded document's (version 16 section 18.2 frees the face of a left-out body either way). Sweep: CT1's structural study at order 1 swept over the pressure, 5 and 10 MPa: each point equals the single run with that pressure bit for bit but for the embedded document, the run ID and the times, and the 10 MPa point meets CT1's values at 1e-9."
+   "expect_text": "On CT1's blocks. Modes: each block held by its own support (body3's bottom, body7's top), a modes study of 3 modes at order 1, h 2.5 mm: the record with the pair in contact equals that of the same document with the pair separated bit for bit (section 11.4), the mesh key included, the embedded document, the run ID and the times excluded. thermo_structural: CT9a's heat conditions and CT1's supports (each body's side symmetry its own condition, so that no condition spans a body the study leaves out), a transient_heat study 'heat' and a thermo_structural study over it (reference 300 K): the thermo_structural study is refused with CAD_STRUCTURE, reason contact_kind, pairs [~body3|body7], before any solve, its heat part included (no record, nothing solved); the heat study of the same document runs and equals the bonded document's record; the thermo_structural study with bodies [body3], which leaves out one side of the pair, runs as today: its record equals the bonded document's (version 16 section 18.2 frees the face of a left-out body either way). Sweep: CT1's structural study at order 1 swept over the pressure, 5 and 10 MPa: each point equals the single run with that pressure bit for bit but for the embedded document, the run ID and the times, and the 10 MPa point meets CT1's values at 1e-9."
   },
   {
    "id": "CT10",
@@ -5939,7 +6052,29 @@
       "contact_work_j": {
        "max_of_load_work": 1e-09
       },
-      "warnings": "none"
+      "warnings": "none",
+      "contact_faces": {
+       "~inst1:body3|inst2:body3": {
+        "pressure_integral_n": {
+         "equals": "normal_force_n",
+         "tol": {
+          "rel": 1e-05
+         }
+        },
+        "area_mm2": {
+         "equals": "paired_area_mm2",
+         "tol": {
+          "rel": 1e-05
+         }
+        },
+        "max_pressure_pa": {
+         "equals": "contact_pressure_max",
+         "tol": {
+          "rel": 1e-05
+         }
+        }
+       }
+      }
      }
     },
     {
@@ -6022,11 +6157,33 @@
       "contact_work_j": {
        "max_of_load_work": 1e-09
       },
-      "warnings": "none"
+      "warnings": "none",
+      "contact_faces": {
+       "~inst1:body3|inst2:body3": {
+        "pressure_integral_n": {
+         "equals": "normal_force_n",
+         "tol": {
+          "rel": 1e-05
+         }
+        },
+        "area_mm2": {
+         "equals": "paired_area_mm2",
+         "tol": {
+          "rel": 1e-05
+         }
+        },
+        "max_pressure_pa": {
+         "equals": "contact_pressure_max",
+         "tol": {
+          "rel": 1e-05
+         }
+        }
+       }
+      }
      }
     }
    ],
-   "expect_text": "An assembly of one part, a 10 x 10 x 5 mm steel block, placed twice: inst1 at the origin and inst2 turned 90 degrees about z and moved by (10, 0, 5) mm, so that it lies exactly on inst1 with its faces renamed by the turn. A contact between inst1:body3 and inst2:body3 (instance-qualified IDs, section 11.2), the side faces of both held by symmetry, inst1's bottom held, 10 MPa on inst2's top: CT1's values at both orders, gated at 1e-9, with the tag of the qualified IDs."
+   "expect_text": "An assembly of one part, a 10 x 10 x 5 mm steel block, placed twice: inst1 at the origin and inst2 turned 90 degrees about z and moved by (10, 0, 5) mm, so that it lies exactly on inst1 with its faces renamed by the turn. A contact between inst1:body3 and inst2:body3 (instance-qualified IDs, section 11.2), the side faces of both held by symmetry, inst1's bottom held, 10 MPa on inst2's top: CT1's values at both orders, gated at 1e-9, with the tag of the qualified IDs. The map of the contact (surface.contact_faces) agrees with the record within 1e-5, the precision of its 32-bit floats: the pressure integrated over its triangles is normal_force_n, their area paired_area_mm2 and the largest vertex pressure contact_pressure_max."
   },
   {
    "id": "CT12",
@@ -6243,12 +6400,15 @@
      "h_mm": 2.5,
      "code": "CAD_STRUCTURE",
      "params": {
-      "reason": "contact_kind"
+      "reason": "contact_kind",
+      "pairs": [
+       "~body3|body7"
+      ]
      },
      "why": "a thermo_structural study with a contact pair (section 11.4)"
     }
    ],
-   "expect_text": "On CT1's document: a state 'sliding' is refused with CAD_SCHEMA at /interfaces/0/state; so is 'contact' in a version 16 document; a thermo_structural study with the contact pair with CAD_STRUCTURE, reason contact_kind (on CT1's blocks with CT9a's conductors and heat conditions, so that the study could run but for the pair); a run whose memory count is above its limit with contact_memory and its params, the limit set below the count the refusal itself reports (section 11.10 fixes no figure yet). contact_free and contact_lifts are CT7's and CT8's (and CT5's, CT15's, CT16's and CT17's), contact_unfixed CT17's. contact_settle, contact_missed and the record check (reason contact) are the engine's and the server's own failures and are not made to happen here; their tests are theirs."
+   "expect_text": "On CT1's document: a state 'sliding' is refused with CAD_SCHEMA at /interfaces/0/state; so is 'contact' in a version 16 document; a thermo_structural study with the contact pair with CAD_STRUCTURE, reason contact_kind, pairs [~body3|body7] (on CT1's blocks with CT9a's conductors and heat conditions, so that the study could run but for the pair); a run whose memory count is above its limit with contact_memory and its params, the limit set below the count the refusal itself reports (section 11.10 fixes no figure yet). contact_free and contact_lifts are CT7's and CT8's (and CT5's, CT15's, CT16's and CT17's), contact_unfixed CT17's. contact_settle and the record check (reason contact) are the engine's and the server's own failures and are not made to happen here; their tests are theirs."
   },
   {
    "id": "CT13",
