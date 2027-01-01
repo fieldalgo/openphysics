@@ -436,7 +436,8 @@ VTU와 XDMF를 쓰는 `simcase.export`가 이 기록을 다른 기록처럼 받�
     2차에서는 0이 아니라 이산화의 크기이며, 기록할 뿐 거절하지 않음;
   - `pressing_vertices`와 `vertices`: 압력이 양인 접촉 넓이의 슬레이브 꼭짓점 수와 그 전체 수;
   - `iterations`: 엔진이 접촉이 누르는 곳을 찾은 단계의 수.
-- `overlaps`는 여전히 떨어진 짝만 적습니다. 접촉 짝은 거기에 들지 않습니다.
+- `overlaps`는 여전히 떨어진 짝만 적습니다. 접촉 짝은 거기에 들지 않으며, 스터디가 빼는 바디가 있는 짝도(버전 16 18.5절)
+  그 다른 쪽이 메시에 없으므로 들지 않습니다.
 - `values.warnings`: `{"code", "message"}`, 있을 때만, `mechanics.contact3d`의 코드로: `W-CONTACT-COARSE`,
   `W-CONTACT-PRESSURE`, 그리고 `W-CONTACT-P1-CURVED`(11.9절).
 - 일: 조건에 따라 접촉의 일 `∫ p g dA`가 0이므로 `load_work_j`는 여전히 `stress_work_j`와 같습니다. 그 일은

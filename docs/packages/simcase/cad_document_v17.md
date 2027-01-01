@@ -492,7 +492,8 @@ only when the study solves a contact pair:
   - `pressing_vertices` and `vertices`: the slave vertices of the contact area with a positive pressure, and all of
     them;
   - `iterations`: the engine's count of the steps in which it found where the contact presses.
-- `overlaps` keeps naming separated pairs only; a contact pair is never in it.
+- `overlaps` keeps naming separated pairs only; a contact pair is never in it, nor a pair with a body the study leaves
+  out (version 16 section 18.5), whose other side is not in the mesh.
 - `values.warnings`: `{"code", "message"}`, only when there are any, with the codes of `mechanics.contact3d`:
   `W-CONTACT-COARSE`, `W-CONTACT-PRESSURE` and `W-CONTACT-P1-CURVED` (section 11.9).
 - The works: `load_work_j` still equals `stress_work_j`, since the contact's work `∫ p g dA` is zero by the conditions;
