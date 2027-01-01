@@ -6,7 +6,8 @@
 
 The type solves the 2D Euler equations of one calorically perfect ideal gas through
 [`galerkin.compressible_flow`](../galerkin/compressible_flow.md): cell-centred finite volumes on triangles, one value
-per triangle, explicit time stepping, in SI units, per metre of depth. Its key rules: **every boundary carries exactly
+per triangle, explicit time stepping, in SI units, per metre of depth, or over the full revolution with an axisymmetric component
+(below). Its key rules: **every boundary carries exactly
 one condition** (there is no default wall), and **a misuse of an inflow or outflow condition is reported by name**:
 an error before the first step when the document alone proves it, a warning from the engine's counts when it depends
 on the flow.
@@ -24,15 +25,38 @@ Mach 2 air (100 kPa, 300 K) onto a 10° wedge, the engine page's W1 in SI: a 0.8
 polygon from x = 0.1 m to the right side, element size 25 mm, marched to 3.456 ms. That is 3.6 acoustic transits, too short for a steady verdict, so the example accepts `W-NOT-STEADY` with its reason. The exact oblique shock has
 β = 39.31° and p2/p1 = 1.7066.
 
+Two axisymmetric examples, **coarse meshes to see the shape, not accuracy checks** (each runs in under a minute on
+one thread; the accuracy is the study's, on finer meshes, on the [engine page](../galerkin/compressible_flow.md#axisymmetric-flow)):
+- [`compressible_cone_taylor_maccoll.json`](../../../examples/simcase/compressible_cone_taylor_maccoll.json): Mach 2 air
+  (100 kPa, 300 K) onto a 15° cone (a void polygon on the axis, 1 m long) in a [0, 1] × [0, 1.2] m domain, 50 mm
+  elements, 10.5 acoustic transits; 45 s, settled, no warning. On this mesh the cone pressure is 2.2 % below the
+  Taylor–Maccoll value (1.5663 p∞) and the shock about 1.4° below 33.91°; on R_base/40 the study measures −0.45 %
+  and −0.13°.
+- [`compressible_conical_nozzle.json`](../../../examples/simcase/compressible_conical_nozzle.json): a conical
+  converging–diverging nozzle (inlet radius 0.15 m, throat 0.10 m, exit 0.15 m), 5 bar and 300 K in, a supersonic
+  exit, **started from 1 bar at rest** (from nearly the total pressure a nozzle starts slowly: see the engine page),
+  30 mm elements, 14.63 ms (10.3 acoustic transits); 45 s, settled. Its mass flow is 36.34 kg/s against the choked
+  36.65 kg/s (−0.86 %) and its exit Mach number 2.31 against 2.33. It reports two `I-STARTUP-MISUSE` (gas entered
+  through the supersonic outflow and the inflow was clipped while the nozzle started, both before the last tenth):
+  information, not warnings, and expected for a start-up. The study measured the 291 s and 2,589 s of its first,
+  finer forms against a registered limit of 60 s (registered, not met), and this coarser form was chosen after that.
+
 The viscous form (no-slip walls, constant or Sutherland transport) is a second step: it needs the engine's viscous
 stage. Until then `no_slip_wall`, `transport` and `transport_model` in the physics entry, and `dynamic_viscosity` or
 `thermal_conductivity` in the gas record, are refused by name (`E-CONTRACT`, "needs the engine's viscous stage").
 
 ## Geometry, mesh and gas
 
-- A version 1 block with one `2d` component, meshed by `mesh.element_size` on the region route of
-  [`flow.stokes2d`](flow2d.md). An axisymmetric component is refused. A void feature is an obstacle; its border is
-  the boundary `outer`.
+- A version 1 block with one `2d` or `axisymmetric` component, meshed by `mesh.element_size` on the region route
+  of [`flow.stokes2d`](flow2d.md). A void feature is an obstacle; its border is the boundary `outer`.
+- **Axisymmetric** ((r, z) = (x, y), no swirl): the engine's `coordinate_system="axisymmetric"`
+  ([axisymmetric form](../galerkin/compressible_flow.md#axisymmetric-flow)). Vectors are [r, z].
+  - A domain from r = 0 has the side `axis` in place of `left`: the symmetry axis, through which no flux passes.
+    It takes no condition, and naming it is refused. A domain from r > 0 (an annulus) keeps `left` as a boundary.
+  - Refused, because gas would cross the axis: a `supersonic_inflow` velocity or a `subsonic_inflow` direction with
+    a radial component on `bottom` or `top` when the domain starts at r = 0. A `periodic` pair translates along z
+    only.
+  - The totals are over the full revolution (below); the steady-state measures use them unchanged.
 - One gas: every region's material is the same local record with `heat_capacity_ratio` (a bare number, > 1) and
   `specific_gas_constant` (J/(kg K) or kJ/(kg K)). A `physmat:` reference, a second material and a missing property
   are refused.
@@ -225,9 +249,32 @@ settled: in a review, the gas in a 0.2 m × 0.4 m cavity beside a 1 m duct at Ma
 30 transits, when the boundaries were settled, and at 48.4 m/s at 60. Where such a region matters, march longer and
 compare.
 
+**Two checks of the state at the end (single studies).**
+- **`W-STAGNATION-LOW`:** the stagnation point of a wall that the supersonic stream meets blunt (head on, or a nose
+  blunter than the attached-shock limit) is more than 3 % off Rayleigh's pitot pressure of the inflow (5 % at the
+  corner with the axis or a symmetry wall, 8 % at a tilted nose), above or below, or it could not be checked on this
+  mesh. In
+  front of a blunt face the solve can settle in a wrong state that never changes, so `W-NOT-STEADY` cannot see it: a
+  bubble that reads low, or a jet along the axis that reads high. The words name the cell and say not to use the
+  pressure. They do not promise that a finer mesh helps.
+- **`W-INFLOW-SHOCKED` at the end:** the pressure next to a `supersonic_inflow` differs from the prescribed one by a
+  ratio above 1.2, such as a side along the stream that a body's shock has reached. The words name the most upstream
+  point; the values downstream of it are not those of the given inflow.
+- **What was judged:** both checks, and what they miss, on the
+  [engine page](../galerkin/compressible_flow.md#axisymmetric-flow).
+  - Up to about 4 % may go unsaid.
+  - Faces shadowed by another body, and flows that passed an oblique shock first, are not judged.
+  - Refining does not always remove the wrong state.
+
 ## Results
 
-`flow.compressible2d-result-v1`, field layout `compressible2d-p0-v1`.
+`flow.compressible2d-result-v1`, field layout `compressible2d-p0-v1` (planar) or `compressible-axisymmetric-p0-v1`
+(axisymmetric; `coordinate_system` in the summary says which).
+
+**Axisymmetric totals.** With an axisymmetric component every boundary total is **over the full revolution**:
+`boundary_mass_flow` (kg/s), `boundary_force` (N; its r component is zero, because the radial momentum flux cancels
+over a turn) and `boundary_impulse` (N s) take the place of the `_per_depth` keys below; the mean pressure and Mach
+number of a boundary are weighted by the area of revolution 2π r ds; the field components are [r, z].
 
 **Per boundary** (summary), over the judged window (`boundary_window`: the last tenth of a single study, the last
 output interval of a transient one):
@@ -287,7 +334,7 @@ slow tests. Units, refusals and the comparisons with direct engine calls stay in
 | K2 | The document against a direct engine call, written by hand from the tables above, on the kind's mesh: (a) the wedge, (b) Sod in two regions, (c) a Mach 0.5 channel with subsonic in- and outflow and slip walls, (d) a periodic pair | bit-identical ρ, u, v, p, counts, impulse and step count | met |
 | K3 | Sod in SI (1 / 0.125 kg/m^3, 100 / 10 kPa, at rest) on a 1 m × 0.05 m strip, h = 10 mm, 0.632 ms, against the exact Riemann solution | L1 rel(ρ) ≤ 2.0e-2 | 6.5e-3: met |
 | K4 | The wedge example on its document mesh (4,713 triangles), the engine page's measures | p2/p1 plateau within 0.3 % of 1.7066; shock angle within 1.0° of 39.31°; the four counts 0; no warning | −2.5e-4; 39.82°; 0; none: met |
-| K5 | Load-time refusals, no mesh and no engine call: the three `E-` codes above; a missing, doubled or unknown boundary; an unknown key; two gases; a library gas; axisymmetric; γ = 1; Courant 0 and 1.5; the viscous keys | refused by code and path | met |
+| K5 | Load-time refusals, no mesh and no engine call: the three `E-` codes above; a missing, doubled or unknown boundary; an unknown key; two gases; a library gas; axisymmetric (until the axisymmetric component; now a `3d` component); γ = 1; Courant 0 and 1.5; the viscous keys | refused by code and path | met |
 | K6 | One document each: a supersonic outflow on an inflow side entered subsonically, a subsonic outflow at a supersonic exit at the free-stream pressure, a subsonic outflow entered by the gas, a subsonic inflow pushed back, a supersonic inflow entering some edges subsonically | the matching warning in run (and in validate where the table says so); none on the wedge, the channel of K2(c) and Sod | met |
 | K7 | `W-LOW-MACH` | a Mach 0.15 channel warns; Mach 0.25 and Sod do not | met |
 | K8 | Cost | `I-EXPLICIT-COST` on every gate document; `E-EXPLICIT-COST` at a set `maximum_cell_steps`; `max_steps` reached is `E-SOLVE-STOPPED`; ratios reported | met. Step ratios: wedge 0.960 (predicted 0.9–1.1), Sod 1.77 (1.5–1.8), channel 1.00, periodic box 1.04. Rate on the wedge 5.9e-6 s per cell-step |
@@ -327,7 +374,8 @@ cell of 50 mm; no warning), a wrong periodic translation refused at its path wit
 
 ## Limits
 
-- Inviscid, one calorically perfect ideal gas, planar 2D, one component; constant initial and boundary values.
+- Inviscid, one calorically perfect ideal gas, planar 2D or axisymmetric without swirl, one component; constant
+  initial and boundary values.
 - Explicit time stepping with a global step: steady states by time marching only.
 - The engine's limits hold: the subsonic conditions reflect sound, `SupersonicOutflow` is not exact where gas enters,
   the default limiter leaves oscillations at weak shocks, there is no low-Mach correction, and with the carbuncle

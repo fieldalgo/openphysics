@@ -459,9 +459,16 @@ def gw_run(kind, pulse, noise=ROUNDING):
     return result, [str(w.message) for w in caught if issubclass(w.category, st.LoadResolutionWarning)]
 
 
+def ieee_rounding(t):
+    """Rounding noise that IEEE addition and division fix on every platform: 2 ((t/100 + 1) - t/100 - 1), 0 at t = 0,
+    at most 1 eps, nonzero at 20 % of [0, 100] s (sin^2 t + cos^2 t - 1 from Linux's libm: at most 1 eps, 23 %; Windows'
+    gives another noise, one eps at t = 0 among others)."""
+    return 2.0 * ((t / 100.0 + 1.0) - t / 100.0 - 1.0)
+
+
 @pytest.mark.parametrize("kind", ["source", "flux", "regions"])
 def test_gw_noise_alone_is_not_cut_for(kind):
-    result, found = gw_run(kind, lambda t: 0.0)
+    result, found = gw_run(kind, lambda t: 0.0, noise=ieee_rounding)
     assert result.probe_cut_steps == 0 and not found
 
 
