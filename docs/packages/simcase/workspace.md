@@ -764,7 +764,7 @@ pressing force, the force on the pair's first body as a vector, the pressing are
 the largest pressure, the largest gap (how far the pair opened, *0 (stays closed)* when it is only rounding) and how many of its vertices press. The largest
 pressure is read at one vertex and changes with the mesh along the edge of a contact: the force and the pressing area
 are the measures to trust, and a note under the table says so. The warnings of the contact solve follow in words (a
-pressing area small against the element size, a largest pressure not right at this mesh, part of a contact not found,
+pressing area small against the element size, a largest pressure not right at this mesh,
 a curved contact solved at first order). **Contact pressure** in the map list draws the pressure from 0 to its
 largest. A face that touches another body is inside the model, so a record that keeps the touching faces
 (`surface.contact_faces`) draws them on their own: the first body's side of each pair, opaque and coloured on one scale
