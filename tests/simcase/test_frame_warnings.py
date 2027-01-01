@@ -198,10 +198,11 @@ def test_a_member_is_judged_by_its_own_deflection(sway):
         assert "the deflection of member m is about 80 % too small" in said
 
 
-@pytest.mark.parametrize("ratio", [0.3, 0.7, 0.95])
+@pytest.mark.parametrize("ratio", [0.31, 0.7, 0.95])
 def test_a_member_near_its_buckling_load_is_judged_however_small_its_bow(ratio):
     # a pinned column pushed by ratio times its Euler load, with a side load that bows it by less than 1/1000 of its
-    # length, beside a column whose end moves more
+    # length, beside a column whose end moves more. The rule is "more than 0.3" (PUSHED): the first case was 0.3
+    # itself, judged on Linux because its share rounded one ulp above and not on macOS, so it is 0.31, inside the rule
     data = _bar("frame3d", {"a": ["ux", "uy", "uz", "rx"], "b": ["uy", "uz", "rx"], "c": ["clamped"]}, parts=4,
                 nodal_loads=[{"node": "b", "force": [f"{-ratio * math.pi ** 2 * EI!r} N", "0 N", "0 N"]},
                              {"node": "d", "force": [f"{0.03 * 3.0 * EI / 1.5 ** 3!r} N", "0 N", "0 N"]}],
