@@ -760,7 +760,9 @@ lowest temperature of the two solves give the error of the run at either end, as
 temperature the document gives (a held temperature or an ambient), or the drop below the highest, whichever is larger. A heated
 and a cooled body are judged alike. Beyond 3.5 % the warning is at `physics.<name>`. It gives the place the quadratic solve moves
 most, by how much, the error, and an element size for that place, with the region it lies in: add
-`{"select": "<region>", "element_size": "<size>"}` to `mesh.controls`, or give the whole mesh that size. The size is for an
+`{"select": "<region>", "element_size": "<size>"}` to `mesh.controls`, or give the whole mesh that size. A component that holds
+only a `layers` feature takes no `mesh.controls` entry, so there it names `mesh.element_size`, and the layers feature's
+`element_size` where it sets one. The size is for an
 error of 2.5 %, with the error of linear elements taken to fall as the size. The result is returned as it is.
 
 - The limit is 3.5 % here and 2.5 % in 2D. In 180 chips on a plate (2027-01-01), where the run was more than 5 % off a converged
