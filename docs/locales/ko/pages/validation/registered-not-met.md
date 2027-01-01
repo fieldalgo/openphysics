@@ -5670,10 +5670,10 @@
   - **원인:** "메시가 다르고, 그에 달린 결과도 시험의 정밀도에서 다릅니다."
   - **다음 조치:** "플랫폼 사이에 메시가 같아지면 다시 잽니다."
   - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: 5.05 %"
-- **항목** ([메시 생성기의 반올림](platform-tests.md#메시-생성기의-반올림)): 시험: `tests/simcase/test_em_electrostatic_actuation2d.py::test_a_soft_block_with_corners_keeps_its_limit_and_warns`; 플랫폼: macOS; 등록 기준: its warning codes; 그곳에서 잰 값: W-ACTUATION-MESH differs; Linux: as registered; 판정: 등록, 미충족 (macOS)
+- **항목** ([메시 생성기의 반올림](platform-tests.md#메시-생성기의-반올림)): 시험: `tests/simcase/test_em_electrostatic_actuation2d.py::test_a_soft_block_with_corners_keeps_its_limit_and_warns`; 플랫폼: macOS; 등록 기준: its warning codes; 그곳에서 잰 값: W-ACTUATION-EARLY-INSTABILITY as well: the loss of stability counted on a state before the voltage maximum; Linux: the loss at the voltage maximum, 1439.75 V, whose lowest stiffness eigenvalue is -3.4e-10 (1.4e-2 one state before); 판정: 등록, 미충족 (macOS)
   - **원인:** "메시가 다르고, 그에 달린 결과도 시험의 정밀도에서 다릅니다."
   - **다음 조치:** "플랫폼 사이에 메시가 같아지면 다시 잽니다."
-  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: W-ACTUATION-MESH differs"
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: W-ACTUATION-EARLY-INSTABILITY as well: the loss of stability counted on a state before the voltage maximum"
 - **항목** ([메시 생성기의 반올림](platform-tests.md#메시-생성기의-반올림)): 시험: `tests/simcase/test_homogenization_mesh_warning.py::test_two_errors_that_cancel_are_told`; 플랫폼: macOS; 등록 기준: the warning names the effective stiffness; 그곳에서 잰 값: names the shear modulus yz; Linux: as registered; 판정: 등록, 미충족 (macOS)
   - **원인:** "메시가 다르고, 그에 달린 결과도 시험의 정밀도에서 다릅니다."
   - **다음 조치:** "플랫폼 사이에 메시가 같아지면 다시 잽니다."
