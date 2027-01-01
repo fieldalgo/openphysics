@@ -28,7 +28,9 @@ import pytest
 
 from simcase import Document, DocumentError, multiphysics, run, sweep_point
 from simcase.optimization import OptimizationError, _variables
+from simcase.parameter_fit import FitError, _parameters
 from simcase.result_evidence import EvidenceError, evidence, render_text
+from simcase.sweep import about_a_vector
 from simcase.uncertainty_analysis import UncertaintyError, _resolve
 
 from test_multiphysics_sweep import _said, assert_same, read, strip, swept
@@ -196,6 +198,7 @@ REFUSED = [
     (pulled, HELD + ".y", f"the components given there are {HELD}.x"),
     (pulled, HELD + "[0]", f"the components given there are {HELD}.x"),
     (lambda: with_traction({"unit": "Pa", "values": [0, 0]}), PULL + "[0]", "write it as a list of texts, each with its unit"),
+    (lambda: with_traction({"unit": "Pa", "values": [0, 0]}), PULL + ".values[0]", "write it as a list of texts, each with"),
     (lambda: with_traction({"value": ["0 Pa", "0 Pa"], "accept": {"W-MAGNITUDE": "known"}}), PULL + "[0]",
      "its accept in physics.structure.accept"),
     (lambda: with_traction({"value": ["0 Pa", "0 Pa"], "accept": {"W-MAGNITUDE": "known"}}), PULL + ".value[0]",
@@ -263,18 +266,61 @@ def test_an_object_with_a_profile_is_no_vector_of_named_components():
     tree = {"physics": {"f": {"type": "flow.transient_navier_stokes2d", "prescribed_velocity": {
         "left": {"profile": "uniform", "mean_velocity": ["1 m/s", "0 m/s"]}}}}}
     path = "physics.f.prescribed_velocity.left"
-    for refused in (path, path + ".profile"):
+    for refused in (path, path + "[0]"):
         with pytest.raises(DocumentError) as caught:
             sweep_point(tree, refused, "1 m/s", check=False)
-        assert "component" not in str(caught.value)
+        assert f"is written as an object; a component in it is swept as {path}.mean_velocity[0]" in str(caught.value)
     point = sweep_point(tree, path + ".mean_velocity[0]", "2 m/s", check=False)
     assert differences(tree, point) == [("physics", "f", "prescribed_velocity", "left", "mean_velocity", 0)]
 
 
-def test_the_drivers_say_that_they_take_no_component():
+@pytest.mark.parametrize("tail", ["[2]", "", "[3]"])
+def test_the_drivers_say_that_they_take_no_vector_and_advise_no_component(tail):
     tree = arm()
-    path = f"physics.{next(iter(tree['physics']))}.traction.right[2]"
-    with pytest.raises(OptimizationError, match="is one component of a vector"):
-        _variables({"variables": [{"name": "t", "path": path, "lower": "-2 MPa", "upper": "-1 MPa"}]}, tree)
-    with pytest.raises(UncertaintyError, match="is one component of a vector"):
-        _resolve(tree, path, "inputs[0].path")
+    path = f"physics.{next(iter(tree['physics']))}.traction.right{tail}"
+    entry = {"name": "t", "path": path, "lower": "-2 MPa", "upper": "-1 MPa"}
+    for error, call in ((OptimizationError, lambda: _variables({"variables": [entry]}, tree)),
+                        (UncertaintyError, lambda: _resolve(tree, path, "inputs[0].path")),
+                        (FitError, lambda: _parameters({"parameters": [entry]}, tree))):
+        with pytest.raises(error, match="is a vector or one component of it") as caught:
+            call()
+        assert "right[0]" not in str(caught.value)
+
+
+def test_a_value_of_one_number_stays_one_where_a_list_may_stand():
+    """``mechanics.random_vibration3d`` reads one damping ratio, or one per mode."""
+    tree = {"physics": {"s": {"type": "mechanics.random_vibration3d", "modal_damping_ratio": 0.02}}}
+    path = "physics.s.modal_damping_ratio"
+    assert not about_a_vector(tree, path)
+    assert _resolve(tree, path, "inputs[0].path")[1] == "modal_damping_ratio"
+
+
+def held(component):
+    """A held side under a name with dots, in a type that names its components."""
+    return {"physics": {"s": {"type": "mechanics.plasticity3d", "prescribed_displacement": {"top.z1": component}}}}
+
+
+def refusal(tree, path):
+    with pytest.raises(DocumentError) as caught:
+        sweep_point(tree, path, "1 mm", check=False)
+    return str(caught.value)
+
+
+def test_a_component_by_name_is_one_the_kind_has_and_one_that_is_given():
+    top = 'physics.s.prescribed_displacement["top.z1"]'
+    tree = held({"x": "0 mm", "q": "0 mm"})
+    for path in ("physics.s.prescribed_displacement.top.z1.x", top + ".x"):      # the dotted name as well
+        assert differences(tree, sweep_point(tree, path, "1 mm", check=False)) == [
+            ("physics", "s", "prescribed_displacement", "top.z1", "x")]
+    words = refusal(tree, top + ".q")                                            # no component of the kind
+    assert f"names no component of {top}; the components given there are {top}.x" in words and "quotes" not in words
+    for nothing in (None, True):
+        assert f"the components given there are {top}.y" in refusal(held({"x": nothing, "y": "0 mm"}), top + ".x")
+
+
+def test_the_bounds_of_a_range_are_no_components():
+    tree = read("examples/simcase/joule_strip_warmup3d.json")
+    (name,) = tree["physics"]
+    path = f"physics.{name}.electric_potential_window"
+    assert isinstance(tree["physics"][name]["electric_potential_window"], list)
+    assert f"{path} is a range [lower, upper], not a vector with components" in refusal(tree, path + "[0]")
