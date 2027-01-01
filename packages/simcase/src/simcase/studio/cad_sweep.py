@@ -11,6 +11,7 @@ written as ECMAScript's ``Number::toString`` writes them).
 """
 import copy
 import math
+from decimal import Decimal
 
 from simcase import export as _export
 
@@ -263,9 +264,12 @@ def js_number(value):
 
 
 def _cell(value):
+    """One CSV cell as ``cadSweepCsv`` writes it: a number (also a ``Decimal`` of the request reader, which keeps
+    the digits as written: ``2.50``, ``1E-7``) as ECMAScript writes the double it parses to, else its text."""
     if value is None:
         return ""
-    text = js_number(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else str(value)
+    number = isinstance(value, (int, float, Decimal)) and not isinstance(value, bool)
+    text = js_number(value) if number else str(value)
     if any(c in text for c in ',"\r\n'):
         return '"' + text.replace('"', '""') + '"'
     return text
