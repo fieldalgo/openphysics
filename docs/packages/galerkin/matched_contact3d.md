@@ -56,6 +56,11 @@ result.contact[0].normal_force          # N
   kept so far. On the CAD plates at 301,635 unknowns this took 2.2 to 2.4 GB where the factor took 11.0 GB, and 946
   to 2,486 s on one thread where the factor took 309 s. Any other answer factors, to the same bits as without it.
   With four-node elements only it is not asked.
+- `duration`: `None` (no limit) or the seconds from the call after which the solve stops itself, between the solves
+  with the contact's matrix and between their conjugate-gradient iterations; a factorization under way runs to its
+  end. It raises `ContactTimeLimitError` with `duration` (the seconds used), `sets` (the active sets begun),
+  `inner_solves`, `inner_iterations`, `set_size` (the contact vertices of the set being solved) and `history` (the
+  sets tried). A solve that ends in time is the same, to the bit, as without it.
 - `normals`: `None` or one entry per pair, `None` or `callable(points (Q, 3), facet_normals (Q, 3)) -> (Q, 3)`. It
   gives the outward unit normal of the slave's surface, for instance a CAD face's own, at the quadrature points of the
   contact triangles. `None` takes the facet's normal. Each normal must be a unit vector within 1e-6 and point out of the
@@ -130,7 +135,9 @@ set's pressures: started cold from the final set at r times 1, it did not conver
 
 `MatchedContact3DResult` holds, per body, the displacement (N, 3) m, the strain and stress (T, 3, 3), the applied
 load, the reaction at the prescribed components and the nodal contact force, (N, 3) N. It also holds `contact`, one
-`MatchedContactSurface3DResult` per pair, `iterations` and `complementarity_residual`, max |p_i g_i| in N m.
+`MatchedContactSurface3DResult` per pair, `iterations` and `complementarity_residual`, max |p_i g_i| in N m;
+`factorized` tells whether the contact's matrix was factored (`False` after `before_factorization` answered `False`)
+and `inner_iterations` counts the conjugate-gradient iterations of its solves over all sets (0 when factored).
 
 | Field | Unit | Meaning |
 |---|---|---|
