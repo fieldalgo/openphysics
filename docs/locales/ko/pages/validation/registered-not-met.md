@@ -5594,10 +5594,10 @@
   - **원인:** "시험의 한계가 다른 BLAS, LAPACK, SuperLU 빌드의 반올림"
   - **다음 조치:** "그런 한계와 첫 줄의 계수 4는 아직 정해지지 않았습니다."
   - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: 0.192"
-- **항목** ([플랫폼의 반올림](platform-tests.md#플랫폼의-반올림)): 시험: `tests/galerkin/test_axisymmetric_tm0_lowfreq.py::test_l1_static_field_on_the_axis_patch`; 플랫폼: macOS; 등록 기준: field within 2 (kl)^2 + 1e-8 of (0, -1); 그곳에서 잰 값: 2.03e-8; Linux: 3.6e-15; 판정: 등록, 미충족 (macOS)
+- **항목** ([플랫폼의 반올림](platform-tests.md#플랫폼의-반올림)): 시험: `tests/galerkin/test_axisymmetric_tm0_lowfreq.py::test_l1_static_field_on_the_axis_patch`; 플랫폼: macOS; 등록 기준: field within 2 (kl)^2 + 1e-8 of (0, -1); 그곳에서 잰 값: 2.03e-8: the held values differ from their gradient lift by a few ulp, which the curl part scales by 1/omega^2; Linux: 3.6e-15: there they agree; 1 ulp of difference gives 6.7e-9 at 1 Hz and 9.4e-5 at 0.01 Hz; 판정: 등록, 미충족 (macOS)
   - **원인:** "시험의 한계가 다른 BLAS, LAPACK, SuperLU 빌드의 반올림"
   - **다음 조치:** "그런 한계와 첫 줄의 계수 4는 아직 정해지지 않았습니다."
-  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: 2.03e-8"
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: 2.03e-8: the held values differ from their gradient lift by a few ulp, which the curl part scales by 1/omega^2"
 - **항목** ([플랫폼의 반올림](platform-tests.md#플랫폼의-반올림)): 시험: `tests/galerkin/test_amg_cycle.py::test_a_scalar_cycle_smooths_its_one_by_one_blocks_bit_for_bit`; 플랫폼: macOS; 등록 기준: the sweep equals PyAMG's bit for bit; 그곳에서 잰 값: last bits differ; Linux: equal; 판정: 등록, 미충족 (macOS)
   - **원인:** "시험의 한계가 다른 BLAS, LAPACK, SuperLU 빌드의 반올림"
   - **다음 조치:** "그런 한계와 첫 줄의 계수 4는 아직 정해지지 않았습니다."
