@@ -838,9 +838,12 @@ function contactRefusal(p, doc) {
       return [`The load pulls ${who || 'the bodies'} off what ${one ? 'holds it' : 'holds them'}${le ? `: ${le}` : ''}. A contact can only push, so nothing balances this load. Change the load, or add a support that takes it.`,
         `하중이 ${who || '바디'}을(를) 받치는 곳에서 떼어 놓습니다${lk ? `(${lk})` : ''}. 접촉은 밀기만 하므로 이 하중을 받아 주는 것이 없습니다. 하중을 바꾸거나, 그것을 받는 지지 조건을 더하세요.`];
     }
-    case 'contact_unfixed':
-      return [`The load is balanced, but ${who || 'the bodies'} can still move${p.one_way ? ' one way' : ''}${me ? `: ${me}` : ''}${p.one_way ? `, away from a contact that only holds ${one ? 'it' : 'them'} on one side` : ''}, so where ${one ? 'it ends' : 'they end'} up is not decided. Add a support along this motion.`,
-        `하중은 평형이지만 ${who || '바디'}이(가) 아직 ${p.one_way ? '한쪽으로 ' : ''}움직일 수 있어${mk ? `(${mk})` : ''}${p.one_way ? ' 한쪽만 받치는 접촉에서 멀어질 수 있으므로' : ''} 어디에 자리 잡을지 정해지지 않습니다. 이 움직임을 막는 지지 조건을 더하세요.`];
+    case 'contact_unfixed': {
+      // one way, the motion keeps its sense (the other form, away from the contact) and is named when it is plain
+      const [ue, uk] = p.one_way ? liftMotions(doc, p.free) : [me, mk];
+      return [`The load is balanced, but ${who || 'the bodies'} can still move${p.one_way ? ' one way' : ''}${ue ? `: ${ue}` : ''}${p.one_way ? `, away from a contact that only holds ${one ? 'it' : 'them'} on one side` : ''}, so where ${one ? 'it ends' : 'they end'} up is not decided. Add a support along this motion.`,
+        `하중은 평형이지만 ${who || '바디'}이(가) 아직 ${p.one_way ? '한쪽으로 ' : ''}움직일 수 있어${uk ? `(${uk})` : ''}${p.one_way ? ' 한쪽만 받치는 접촉에서 멀어질 수 있으므로' : ''} 어디에 자리 잡을지 정해지지 않습니다. 이 움직임을 막는 지지 조건을 더하세요.`];
+    }
     case 'contact_settle':
       return [`The solve did not settle where the bodies press on each other${Number.isFinite(p.iterations) ? ` after ${n(p.iterations)} tries` : ''}. Hold each body with supports of its own where you can, or give the touching faces a smaller mesh size, and run again.`,
         `바디가 서로 누르는 곳을 ${Number.isFinite(p.iterations) ? `${nk(p.iterations)}번 시도해도 ` : ''}정하지 못했습니다. 가능하면 바디마다 자기 지지 조건으로 잡아 두거나, 맞닿은 면의 메시 크기를 줄여 다시 실행하세요.`];
