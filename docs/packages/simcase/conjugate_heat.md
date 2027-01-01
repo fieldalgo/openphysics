@@ -135,7 +135,11 @@ finds it, its walls the interface and the borders at rest), the summary gives `d
 flow model. 2300 is the pipe's number; flow between plates usually turns turbulent at a higher one, so the warning errs
 on the early side for a channel. The check and the summary entry are those of
 [`thermal.transient_conjugate2d`](transient_conjugate_heat.md). A fluid of another shape gets no Reynolds number and
-no warning, also where its flow is not laminar (see [Limitations](#limitations)); the 3D kind has no such check.
+no warning, also where its flow is not laminar (see [Limitations](#limitations)).
+
+`W-LAMINAR-LIMIT` (3D): the same for a fluid that is one straight round or rectangular duct, as
+[`flow.navier_stokes3d`](flow3d.md#reynolds-number-of-a-straight-duct) finds it. A Navier–Stokes flow that does not converge there above 2300 is
+refused with its Reynolds number in the text. Half and quarter models, whose symmetry plane is no wall of the fluid, get neither.
 
 Refused by name (`E-CONTRACT`): `radiation`, `enclosure_radiation`, `natural_convection`, `buoyancy`,
 `turbulence`, `initial_temperature`, and `thermal_conductivity` or `volumetric_heat_capacity` on the entry (they
@@ -180,7 +184,7 @@ come from `materials`). An axisymmetric component and `results.plots` are refuse
   false` with the reason when a heat source or flux allows such a temperature (a zero value counts as absent).
 - `maximum_cell_peclet_number` (overall and per region), the flow model, element order and stabilization, the
   corner split, and `warnings`.
-- `duct_flow` (2D) when the fluid is one straight channel of one fluid with a mass density: shape, hydraulic
+- `duct_flow` when the fluid is one straight channel (3D: round or rectangular duct) of one fluid with a mass density: shape, hydraulic
   diameter, the solved mean speed, the Reynolds number ρ v D_h / μ and the laminar limit; otherwise `null`. A water
   channel 30 × 9 mm at 2350/18000 m/s reads D_h 0.018 m and Re 2350.
 
@@ -342,7 +346,7 @@ What does not join: `thermal.conjugate2d` and `thermal.transient_conjugate2d` ta
   gets no `duct_flow` and no warning, here and in `thermal.transient_conjugate2d`, even at a Reynolds number of 5000 on
   one channel's hydraulic diameter: water 30 × 9 mm split by a 20 mm fin into two 4 mm channels at 0.625 m/s, and a
   5 mm channel bent by 90° at 0.5 m/s, were both silent in both kinds (`flow.stokes2d`). Judge the Reynolds number of
-  such a fluid yourself. The 3D kind has no Reynolds check.
+  such a fluid yourself. In 3D the fluid must be one whole round or rectangular duct, in the same way.
 - A 3D mesh is bounded by 300,000 temperature unknowns and by the flow kinds' bound of 300,000 flow unknowns.
 - Studio's 3D page shows and runs a 3D document but does not edit its keys. Studio's 2D physics page edits a 2D
   document's values (not its shapes) and runs it, with a mesh of at most 20,000 triangles.

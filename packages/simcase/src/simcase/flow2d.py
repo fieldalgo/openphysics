@@ -795,9 +795,10 @@ def engine_words(exc) -> str:
     return str(exc).replace("; a Reynolds-number continuation through initial_velocity may help", "")
 
 
-def convergence_refusal(exc, path, duct=None):
+def convergence_refusal(exc, path, duct=None, added=""):
     """galerkin's ``NavierStokesConvergenceError``: E-DOMAIN at the physics entry, with its steps. ``duct`` is the
-    ``expected_duct_flow`` of the document: above ``LAMINAR_LIMIT`` a slower flow is not the way on."""
+    ``expected_duct_flow`` of the document: above ``LAMINAR_LIMIT`` a slower flow is not the way on.
+    ``added``: ``added_words`` after the text."""
     from .diagnostics import DocumentError
     history = getattr(exc, "history", ())
     last = f"; last normalized residual {history[-1]:.3g}" if history else ""
@@ -806,7 +807,7 @@ def convergence_refusal(exc, path, duct=None):
                             f"{turbulent_words(duct)}", path=path, code="E-DOMAIN") from exc
     raise DocumentError(f"{path}: the Navier–Stokes iteration does not converge ({engine_words(exc)}; {len(history)} steps{last}); "
                         "the Reynolds number may be too high for a start from the Stokes flow: lower the velocity or "
-                        "the density, or raise the viscosity", path=path, code="E-DOMAIN") from exc
+                        f"the density, or raise the viscosity{added}", path=path, code="E-DOMAIN") from exc
 
 
 def flow2d_mesh(doc):

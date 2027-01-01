@@ -126,7 +126,10 @@ s["energy_balance"]["relative_energy_balance"]
 `physics.<name>`에서 경고합니다(두 유동 모델 모두). 2300은 관의 값입니다. 평판 사이의 유동은 보통 더 높은 값에서 난류가
 되므로, 채널에서는 경고가 이른 쪽으로 틀립니다. 검사와 요약 항목은 [`thermal.transient_conjugate2d`](transient_conjugate_heat.md)의
 것과 같습니다. 다른 모양의 유체는 레이놀즈 수도 경고도 없으며, 그 유동이 층류가 아닐 때도 그렇습니다([한계](#한계) 참고).
-3D 종류에는 이 검사가 없습니다.
+
+`W-LAMINAR-LIMIT`(3D): 유체가 곧은 원형이나 직사각형 덕트 하나이면([`flow.navier_stokes3d`](flow3d.md#곧은-덕트의-레이놀즈-수)가 찾는 대로) 같은
+값과 경고를 줍니다. 2300 위에서 수렴하지 않는 Navier–Stokes 유동은 거부문에 레이놀즈 수가 들어갑니다. 대칭면이 유체의 벽이 아닌
+절반·사분의 일 모델에는 둘 다 없습니다.
 
 이름을 밝혀 거부(`E-CONTRACT`): `radiation`, `enclosure_radiation`, `natural_convection`, `buoyancy`, `turbulence`,
 `initial_temperature`, 그리고 항목의 `thermal_conductivity`나 `volumetric_heat_capacity`(이 둘은 `materials`에서
@@ -161,7 +164,7 @@ s["energy_balance"]["relative_energy_balance"]
   해의 극값, 그 너머로 간 `amount`, 그 `share_of_range`, 영역과 자리, `warned`(그 몫이 `W-TEMPERATURE-OUTSIDE-DATA`의
   1 %를 넘음)를 담습니다. 열원이나 열유속이 그런 온도를 허락하면 `judged: false`와 이유를 냅니다(0인 값은 없는 것으로 봄).
 - `maximum_cell_peclet_number`(전체와 영역마다), 유동 모형, 요소 차수와 안정화, 모서리 나눔, `warnings`.
-- `duct_flow`(2D): 유체가 질량 밀도를 가진 한 유체의 곧은 채널 하나일 때 모양, 수력 직경, 풀린 평균 속도, 레이놀즈 수
+- `duct_flow`: 유체가 질량 밀도를 가진 한 유체의 곧은 채널(3D는 원형이나 직사각형 덕트) 하나일 때 모양, 수력 직경, 풀린 평균 속도, 레이놀즈 수
   ρ v D_h / μ, 층류 한계. 아니면 `null`. 30 × 9 mm 물 채널을 2350/18000 m/s로 흘리면 D_h 0.018 m, Re 2350입니다.
 
 엔진 문서의 페클레 한계는 경고 둘을 냅니다: `W-CELL-PECLET-UNSTABILIZED`(`stabilization: none`에서 셀 페클레 수가
@@ -308,8 +311,8 @@ stress = solve_thermoelasticity_3d(solid, temperature=np.asarray(r.heat.temperat
 - `W-LAMINAR-LIMIT`는 유체 전체가 직사각형 하나일 때만 읽습니다. 채널이 둘인 방열판이나 꺾인 채널은 여기서도
   `thermal.transient_conjugate2d`에서도 한 채널의 수력 직경으로 레이놀즈 수가 5000이어도 `duct_flow`도 경고도 없습니다.
   30 × 9 mm의 물을 20 mm 핀으로 4 mm 채널 둘로 나누어 0.625 m/s로 흘린 것과, 90° 꺾인 5 mm 채널에 0.5 m/s로 흘린 것이
-  두 종류 모두에서 조용했습니다(`flow.stokes2d`). 그런 유체의 레이놀즈 수는 직접 판단하세요. 3D 종류에는 레이놀즈 검사가
-  없습니다.
+  두 종류 모두에서 조용했습니다(`flow.stokes2d`). 그런 유체의 레이놀즈 수는 직접 판단하세요. 3D에서도 마찬가지로
+  유체 전체가 원형이나 직사각형 덕트 하나여야 합니다.
 - 3D 메시는 온도 미지수 300,000개와 유동 종류의 유동 미지수 한계 300,000개로 제한됩니다.
 - Studio의 3D 페이지는 3D 문서를 보여 주고 실행하지만 키는 고치지 않습니다. Studio의 2D 물리 화면은 2D 문서의 값(모양은
   아님)을 고치고 실행하며, 메시는 삼각형 20,000개까지입니다.

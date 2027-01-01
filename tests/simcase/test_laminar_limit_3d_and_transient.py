@@ -354,3 +354,48 @@ def test_l12_creeping_flow_says_that_it_leaves_out_inertia():
     words = "creeping flow leaves out inertia: right for slow or very viscous flow, a Reynolds number below about 1"
     assert words in Document.from_dict(slab(STOKES, 1)).summary() and words in Document.from_dict(slab(STOKES, 5000)).summary()
     assert words not in Document.from_dict(slab(STEADY, 1)).summary()
+
+
+# ------------------------------------------------------------------------------------------------- thermal.conjugate3d
+
+def cooled(reynolds, height=None, cells=3, length=3.0):
+    """Water through a block of copper: a pipe of 10 mm, or a duct of 10 by ``height`` mm."""
+    if height is None:
+        drawn = {"name": "pipe", "id": "pipe", "type": "cylinder", "cx": 0, "cy": 0, "r": 5, "zmin": 0, "zmax": length, "material": "water"}
+        domain, ends, diameter = {"xmin": -8, "xmax": 8, "ymin": -8, "ymax": 8}, ("pipe.bottom", "pipe.top"), 0.010
+    else:
+        drawn = {"name": "pipe", "id": "pipe", "type": "box", "xmin": 0, "xmax": 10, "ymin": 0, "ymax": height, "zmin": 0, "zmax": length,
+                 "material": "water"}
+        domain, ends = {"xmin": -3, "xmax": 13, "ymin": -3, "ymax": height + 3}, ("pipe.z0", "pipe.z1")
+        diameter = 2e-3 * 10 * height / (10 + height)
+    flow = {"prescribed_velocity": {ends[0]: ["0 m/s", "0 m/s", f"{reynolds * MU / (RHO * diameter)!r} m/s"]}, "traction": {ends[1]: ["0 Pa"] * 3}}
+    tree = document("thermal.conjugate3d", {**domain, "zmin": 0, "zmax": length}, [drawn], {}, ends[1], 10 / cells, "mm", background="copper")
+    tree["materials"]["water"].update(thermal_conductivity="0.6 W/(m K)", volumetric_heat_capacity="4.17e6 J/(m^3 K)")
+    tree["materials"]["copper"] = {"thermal_conductivity": "400 W/(m K)"}
+    tree["physics"]["f"] = {"type": "thermal.conjugate3d", "flow": flow, "prescribed_temperature": {ends[0]: "300 K"},
+                            "inward_heat_flux": {"domain.y0": "1000 W/m^2"}}
+    return tree
+
+
+@pytest.mark.parametrize("height, name, diameter, cells", [(None, "pipe", 0.010, 3), (50, "rectangular duct", 1 / 60, 2)], ids=["pipe", "1:5"])
+def test_l1_the_cooled_block(height, name, diameter, cells):
+    kernel()
+    for reynolds in (2250, 2350):
+        result = solved(cooled(reynolds, height, cells))
+        found = result.summary()["duct_flow"]
+        assert found["shape"] == name and found["hydraulic_diameter"]["value"] == pytest.approx(diameter, rel=1e-9)
+        assert found["reynolds_number"]["value"] == pytest.approx(reynolds, rel=1e-6)
+        assert [d.path for d in said(result)] == ["physics.f"] * (reynolds > 2300)
+        assert ("W-LAMINAR-LIMIT" in result.summary()["warnings"]) == (reynolds > 2300)
+
+
+def test_l7_the_cooled_block_that_does_not_converge(monkeypatch):
+    kernel()
+    texts = []
+    for find in (straight_duct3d.find, lambda *a: 1 / 0):
+        monkeypatch.setattr(straight_duct3d, "find", find)
+        with pytest.raises(DocumentError) as error:
+            solved(cooled(50000, cells=2, length=10.0))
+        texts.append(str(error.value))
+    assert texts[1].endswith("or raise the viscosity")
+    assert texts[0].startswith(texts[1] + ". The Reynolds number of this pipe is 5e+04, above 2300")
