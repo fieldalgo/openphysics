@@ -273,3 +273,21 @@ def test_a_chain_whose_rows_and_columns_are_permuted_apart_is_judged(kind):
     matrix.eliminate_zeros()
     verdict, how, work = solve.structural_check(matrix)
     assert verdict == ("regular" if kind == "permuted chain" else "singular") and work <= 2 * matrix.nnz
+
+
+@pytest.mark.parametrize("form", ["csr", "csc", "coo"])
+def test_the_check_leaves_a_matrix_with_stored_zeros_as_it_was(form):
+    """A CSR matrix hands its own index arrays to the check, which drops the stored zeros on a copy."""
+    rng = np.random.default_rng(3)
+    for seed in range(20):
+        matrix = (sp.random(20, 20, density=0.2, random_state=seed) + sp.diags(rng.uniform(2, 4, 20))).tocoo()
+        matrix.data[(matrix.row != matrix.col) & (rng.random(matrix.nnz) < 0.3)] = 0.0
+        matrix = matrix.asformat(form)
+        assert (matrix.data == 0).any()
+        names = ("data", "row", "col") if form == "coo" else ("data", "indices", "indptr")
+        before = [getattr(matrix, name).copy() for name in names]
+        rhs = rng.random(20)
+        expected = spla.spsolve(matrix.tocsc(copy=True), rhs)
+        solution = solve.spsolve(matrix, rhs)
+        assert all(np.array_equal(getattr(matrix, name), old) for name, old in zip(names, before))
+        assert np.allclose(solution, expected, rtol=1e-10, atol=0)
