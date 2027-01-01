@@ -7728,14 +7728,57 @@
            "body12"
           ],
           "motion": {
-           "kind": "translation",
-           "axis": "x"
+           "kind": "other",
+           "rotation": [
+            0.0,
+            0.0,
+            0.0
+           ],
+           "translation_mm": [
+            1.0,
+            0.0,
+            0.0
+           ],
+           "centroid_mm": [
+            15.0,
+            5.0,
+            10.0
+           ]
           }
          }
         ]
        }
       ],
       "one_way": true
+     },
+     "params_tol": {
+      "free/0/moves/0/motion/rotation/0": {
+       "abs": 1e-09
+      },
+      "free/0/moves/0/motion/rotation/1": {
+       "abs": 1e-09
+      },
+      "free/0/moves/0/motion/rotation/2": {
+       "abs": 1e-09
+      },
+      "free/0/moves/0/motion/translation_mm/0": {
+       "abs": 1e-09
+      },
+      "free/0/moves/0/motion/translation_mm/1": {
+       "abs": 1e-09
+      },
+      "free/0/moves/0/motion/translation_mm/2": {
+       "abs": 1e-09
+      },
+      "free/0/moves/0/motion/centroid_mm/0": {
+       "abs": 1e-06
+      },
+      "free/0/moves/0/motion/centroid_mm/1": {
+       "abs": 1e-06
+      },
+      "free/0/moves/0/motion/centroid_mm/2": {
+       "abs": 1e-06
+      }
      }
     },
     {
@@ -7981,7 +8024,7 @@
      }
     }
    ],
-   "expect_text": "A steel floor 30 x 10 x 5 mm (body3, its bottom held) with two steel walls 5 x 10 x 10 mm standing on it at x = 0 to 5 (body8) and x = 25 to 30 (body16), bonded to it (no entry), and a steel block 20 x 10 x 10 mm (body12) that fits exactly between them on the floor; the block's faces y = 0 and y = 10 held by symmetry; the block in contact with the floor and with each wall (the block the slave); 1000 N down on its top; order 1 at h 2.5 mm. Between two walls: the run solves (section 11.6: moving the block toward either wall closes that wall's gap, so it is held whether or not a wall presses); the floor's force on the block is (0, 0, 1000) N and its normal force 1000 N (1e-9: nothing else carries z), the two walls' forces sum to zero within 1e-9 of 1000 N (nothing else carries x), each wall's normal force reported (zero or pressing). Beside one wall (body16 absent), pressed down only: after the solve nothing fixes the block along x, it can move away from the wall: refused with CAD_STRUCTURE, reason contact_unfixed, bodies [body12], free one entry, body12's translation along x, one_way true. With 100 N more on the block's face x = 25 pushing it away from the wall: no pressure balances it, found before the solve: contact_lifts, bodies [body12], free one entry naming body12, one_way true, its motion checked as a certificate (only body12 moves, the load does positive work along it, it closes no vertex of the floor's or the wall's contact and moves no support, each within 1e-9; any motion that takes the block off the wall without closing the floor is one). With the 100 N toward the wall: the run solves, the wall's force on the block is (100, 0, 0) N and the floor's (0, 0, 1000) N (1e-9)."
+   "expect_text": "A steel floor 30 x 10 x 5 mm (body3, its bottom held) with two steel walls 5 x 10 x 10 mm standing on it at x = 0 to 5 (body8) and x = 25 to 30 (body16), bonded to it (no entry), and a steel block 20 x 10 x 10 mm (body12) that fits exactly between them on the floor; the block's faces y = 0 and y = 10 held by symmetry; the block in contact with the floor and with each wall (the block the slave); 1000 N down on its top; order 1 at h 2.5 mm. Between two walls: the run solves (section 11.6: moving the block toward either wall closes that wall's gap, so it is held whether or not a wall presses); the floor's force on the block is (0, 0, 1000) N and its normal force 1000 N (1e-9: nothing else carries z), the two walls' forces sum to zero within 1e-9 of 1000 N (nothing else carries x), each wall's normal force reported (zero or pressing). Beside one wall (body16 absent), pressed down only: after the solve nothing fixes the block along x, it can move away from the wall: refused with CAD_STRUCTURE, reason contact_unfixed, bodies [body12], free one entry, body12's translation away from the wall, +x (a one-way motion in contact_lifts's form, section 11.6: kind other, translation_mm (1, 0, 0) and rotation 0 within 1e-9, about its centroid_mm (15, 5, 10) mm within 1e-6 mm), one_way true. With 100 N more on the block's face x = 25 pushing it away from the wall: no pressure balances it, found before the solve: contact_lifts, bodies [body12], free one entry naming body12, one_way true, its motion checked as a certificate (only body12 moves, the load does positive work along it, it closes no vertex of the floor's or the wall's contact and moves no support, each within 1e-9; any motion that takes the block off the wall without closing the floor is one). With the 100 N toward the wall: the run solves, the wall's force on the block is (100, 0, 0) N and the floor's (0, 0, 1000) N (1e-9)."
   }
  ]
 }
