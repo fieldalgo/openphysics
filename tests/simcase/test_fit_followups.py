@@ -178,7 +178,9 @@ def writers():
 
 
 # the other writers, with what they write
-NAMELESS = {"studio/modes3d_runs.py": "mode numbers and fixed headers",
+NAMELESS = {"multiphysics_sweep.py": "fixed headers, numbers, statuses and codes of simcase; a document's names only in headers "
+                                     "behind a physics name, which is an identifier when the document is read",
+            "studio/modes3d_runs.py": "mode numbers and fixed headers",
             "studio/prestressed_modes3d_runs.py": "mode numbers and fixed headers",
             "studio/rotating3d_runs.py": "numbers, true or false, forward or backward, and fixed headers"}
 

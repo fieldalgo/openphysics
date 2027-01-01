@@ -285,7 +285,7 @@ def _answers(solved) -> list:
             for i, v in enumerate(value):
                 listed(f"{name}/{i}", v, unit)
         elif isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value):
-            out.append([name, value, unit])
+            out.append([name, float(value) if isinstance(value, float) else int(value), unit])   # no numpy number
 
     def size(value):
         return sum(map(size, value)) if isinstance(value, (list, tuple)) else 1
