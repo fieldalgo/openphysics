@@ -87,7 +87,8 @@ test('the refusals of section 11.9 in words, each saying what to do, in English 
  r=R('CAD_STRUCTURE',{reason:'contact_unfixed',bodies:['body6'],one_way:false,free:[{moves:[move(['body6'],'translation','x')]}]});
  assert.doesNotMatch(r.en,/one way/);
  assert.match(R('CAD_STRUCTURE',{reason:'contact_settle',iterations:50}).en,/^The solve did not settle where the bodies press on each other after 50 tries\. .*smaller mesh size, and run again\.$/);
- assert.match(R('CAD_STRUCTURE',{reason:'contact_missed',pair:'~body3|body6',overlap_mm:0.0123}).en,/^The load presses body3 · body6 into each other by 0\.0123 mm, but the contact carried no force there\. Give the touching faces a smaller mesh size and run again\.$/);
+ // contact_missed left the contract: its reason now reads as the general contact refusal, with no words of its own
+ assert.doesNotMatch(R('CAD_STRUCTURE',{reason:'contact_missed',pair:'~body3|body6',overlap_mm:0.0123}).en,/carried no force/);
  assert.match(R('CAD_STRUCTURE',{reason:'contact_kind',pairs:['~body3|body6']}).en,/^A thermo-structural study cannot solve a pair in contact \(body3 · body6\) in this version: .* or leave one of its bodies out under Bodies solved\.$/);
  r=R('CAD_STRUCTURE',{reason:'contact_memory',unknowns:120000,contact_vertices:4000,need_mb:9000.4,limit_mb:8192,element_order:2});
  assert.match(r.en,/^The contact solve would need about 9,000 MB, more than the limit of 8,192 MB \(4,000 vertices on the touching faces, 120,000 unknowns\)\. Nothing was solved\. Use a larger mesh size or first order\.$/);
@@ -98,8 +99,8 @@ test('the refusals of section 11.9 in words, each saying what to do, in English 
  assert.match(R('CAD_STRUCTURE',{reason:'contact_not_built',pairs:['~body3|body6']}).en,/^This study solves a pair in contact \(body3 · body6\), and the contact solve is not built yet\. Set the pair to bonded or separated for now\.$/);
  // an assembly's bodies by their instance names
  const asm={kind:'assembly',instances:[{id:'inst4',name:'Base'},{id:'inst5',name:'Lid'}]};
- assert.match(R('CAD_STRUCTURE',{reason:'contact_missed',pair:'~inst4:body3|inst5:body3',overlap_mm:0.5},asm).en,/presses Base \(inst4:body3\) · Lid \(inst5:body3\) into each other/);
- for(const reason of ['contact_lifts','contact_unfixed','contact_settle','contact_missed','contact_kind','contact_memory','contact','contact_not_built'])
+ assert.match(R('CAD_STRUCTURE',{reason:'contact_kind',pairs:['~inst4:body3|inst5:body3']},asm).en,/in contact \(Base \(inst4:body3\) · Lid \(inst5:body3\)\)/);
+ for(const reason of ['contact_lifts','contact_unfixed','contact_settle','contact_kind','contact_memory','contact','contact_not_built'])
   assert.doesNotMatch(JSON.stringify(R('CAD_STRUCTURE',{reason,bodies:['body6'],pairs:['~body3|body6'],free:plate.free})),/slave|master|active set|multiplier|Lagrange/i,reason);
  assert.match(R('CAD_STRUCTURE',{reason:'balance',error_rel:1e-3}).en,/^The structural solution failed its force balance/,'other reasons as before');
 });
@@ -148,8 +149,9 @@ test('the summary, its words and units; the rows, the warnings and the pressure 
  assert.deepEqual(W.cadSummaryName(`contacts/${TAG}/normal_force_n`),{en:'body3 · body6: contact normal force',ko:'body3 · body6: 접촉 수직력'});
  assert.deepEqual(K.contactRows(RECORD.values).map(r=>[r.first,r.second,Math.round(r.normal_force_n),r.pressing,r.vertices]),[['body3','body6',50,14,14]]);
  assert.deepEqual(K.contactRows({}),[]);
- for(const code of ['W-CONTACT-COARSE','W-CONTACT-PRESSURE','W-CONTACT-MISSED','W-CONTACT-P1-CURVED']){const w=K.contactWarningWords(code);assert.ok(w.en&&w.ko,code);assert.doesNotMatch(w.en+w.ko,/slave|active set|multiplier/i);}
+ for(const code of ['W-CONTACT-COARSE','W-CONTACT-PRESSURE','W-CONTACT-P1-CURVED']){const w=K.contactWarningWords(code);assert.ok(w.en&&w.ko,code);assert.doesNotMatch(w.en+w.ko,/slave|active set|multiplier/i);}
  assert.equal(K.contactWarningWords('W-OTHER'),null);
+ assert.equal(K.contactWarningWords('W-CONTACT-MISSED'),null,'left the contract');
  assert.deepEqual(T.structureMaps(RECORD).map(m=>m.key),['von_mises','principal_max','principal_min','displacement','contact_pressure']);
  const surf=T.structureSurface(RECORD,'contact_pressure',0);
  assert.deepEqual([surf.temperature_min.value,surf.temperature_max.unit],[0,'Pa']);
