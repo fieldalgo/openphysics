@@ -519,3 +519,14 @@ def test_the_guard_warns_when_a_kept_hinge_turns_against_its_moment(monkeypatch)
     (w,) = [x for x in rec if "kept active by the cycle rule" in str(x.message)]
     lo, hi = (float(v) for v in str(w.message).rsplit("λ = ", 1)[1].split(" and the mechanism's unsigned kinematic load "))
     assert rel(lo, r.load_factor) <= 1e-9 and hi > lo * (1.0 + 1e-6)
+
+
+def test_the_mechanism_s_largest_plastic_rotation_is_exactly_one_for_any_top():
+    """The mode is scaled so that its largest plastic rotation is 1. It was multiplied by 1/top, and x * (1/x) is not
+    always 1: for a top of 49 the largest rotation was 0.9999999999999999 (macOS's top in the weekly run failed
+    test_result_shapes_events_and_summary so). Divided, it is 1 (before the change this test failed)."""
+    from galerkin.frame3d import _PlasticRun
+    for top in (49.0, 0.9999999999999999, 3.0, 1e-300):
+        dtp = np.array([[0.0, -top, 0.5 * top]])
+        mode = _PlasticRun.scaled_mode(np.ones((2, 6)), dtp)
+        assert float(np.max(np.abs(mode.plastic_rotation))) == 1.0, top

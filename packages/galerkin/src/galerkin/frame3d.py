@@ -3033,9 +3033,11 @@ class _PlasticRun:
 
     @staticmethod
     def scaled_mode(dU, dtp):
+        # divided, not multiplied by 1/top: x * (1/x) is not always 1 (49, or macOS's top in the weekly run), and the
+        # mode's largest rotation is documented as exactly 1
         top = float(np.max(np.abs(dtp)))
-        scale = 1.0 / top if top > 0 else 1.0 / max(float(np.max(np.abs(dU[:, :3]))), np.finfo(float).tiny)
-        return FramePlasticMode(scale * dU[:, :3], scale * dU[:, 3:], scale * dtp)
+        scale = top if top > 0 else max(float(np.max(np.abs(dU[:, :3]))), np.finfo(float).tiny)
+        return FramePlasticMode(dU[:, :3] / scale, dU[:, 3:] / scale, dtp / scale)
 
     def finish(self, dU, dtp, lam, work):
         """The collapse at λ_c = lam. Guard: a hinge kept by the cycle rule that turns against its moment in the
