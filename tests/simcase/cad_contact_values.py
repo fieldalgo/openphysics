@@ -166,18 +166,36 @@ def core_in_tube(core_radius, outer_radius, length, angle=90):
     return doc
 
 
-def _poly(sid, pre, pts):
+def _poly(sid, pre, pts, names=None):
     """A closed polygon sketch in XY, each point fixed by its two coordinates; its lines are <pre>e0, <pre>e1, ...
-    from point i to point i + 1."""
+    (or <pre> + names[i]) from point i to point i + 1."""
     n = len(pts)
+    names = names or [f"e{i}" for i in range(n)]
     cons = []
     for i, (x, y) in enumerate(pts):
         cons += [{"id": f"{pre}x{i}", "kind": "coordinate", "point": f"{pre}p{i}", "axis": "x", "value": x},
                  {"id": f"{pre}y{i}", "kind": "coordinate", "point": f"{pre}p{i}", "axis": "y", "value": y}]
     return {"op": "sketch", "id": sid, "plane": "XY",
             "points": [{"id": f"{pre}p{i}", "xy": [x + 0.1, y - 0.1]} for i, (x, y) in enumerate(pts)],
-            "lines": [{"id": f"{pre}e{i}", "start": f"{pre}p{i}", "end": f"{pre}p{(i + 1) % n}"} for i in range(n)],
+            "lines": [{"id": pre + names[i], "start": f"{pre}p{i}", "end": f"{pre}p{(i + 1) % n}"} for i in range(n)],
             "arcs": [], "circles": [], "constraints": cons}
+
+
+def cone_ring(r2):
+    """The review's cone (2027-01-01): core_in_tube's two sketches as (0, 0), (10, 0), (r2, 2), (0, 2) (body3: lines
+    bottom, outer, top, inner) and (10, 0), (20, 0), (20, 2), (r2, 2) (body6: e-bottom, e-right, e-top, e-left),
+    revolved 10 degrees about y: the slanted faces, a cone, touch."""
+    def rev(rid, sid, body):
+        return {"op": "revolve", "id": rid, "sketch": sid, "body": body, "operation": "new", "axis": "y",
+                "angle": 10, "flip": False}
+    return {"format": "openphysics-cad", "version": 5, "name": "Cone ring", "unit": "mm", "next_id": 7,
+            "workplanes": [],
+            "commands": [_poly("sketch1", "", [(0, 0), (10, 0), (r2, 2), (0, 2)], ["bottom", "outer", "top", "inner"]),
+                         rev("revolve2", "sketch1", "body3"),
+                         _poly("sketch4", "e-", [(10, 0), (20, 0), (20, 2), (r2, 2)],
+                               ["bottom", "right", "top", "left"]),
+                         rev("revolve5", "sketch4", "body6")],
+            "conditions": []}
 
 
 def revolved(outer, inner, angle=90):
@@ -315,12 +333,18 @@ MEMORY12 = {
         "a model of minutes; instead, at 443 MB, a run that fits (measured peak 309 MB) must solve, as section 11.10 "
         "says no run that fits is refused: CT1's uniform state at 1e-9."),
 }
+OVERLAP_TEXT = (
+    "The sides' passing between the vertices, max_overlap_mm, is compared with the independent code's on the same mesh "
+    "(the largest -(u_master - u_slave) . n at the pair's coincident nodes, its vertices and at order 2 its edge nodes, "
+    "n each slave facet's normal), within twice that code's own change from h to h/2 and at least 5 %, as the "
+    "coordinator asked (2027-01-01): a wrong normal can leave the weighted gaps at zero while the sides pass, 0.204 mm "
+    "in CT19 on f3822c5da2.")
 # CT19 to CT21: the tolerances against the independent code (cad_contact_reference.solve, the normal of each slave
 # triangle), measured with it on the worker's meshes of the fixtures before the fix (2027-01-01): twice that code's own
 # relative change from the run's mesh to the same model meshed at half the size, and at least 5 % (CT6's rule)
 MEASURED22 = {
     "CT19": {
-        "normal_force_tol": 0.05, "force_tol": 0.05, "share_tol": None,
+        "normal_force_tol": 0.05, "force_tol": 0.05, "share_tol": None, "overlap_tol": {1: 0.476, 2: 0.578},
         "text": (
             "A steel cup (body3: the profile (0, 0), (15, 0), (15, 15), (10, 15), (10, 5), (0, 5) mm in (r, y)) with a "
             "blind hole of radius 10 mm and 10 mm deep, and a steel pin (body6: radius 10 mm, 10 mm long) seated in "
@@ -336,9 +360,11 @@ MEASURED22 = {
             "1014.97 and 1006.99 N at order 2 (0.8 %); force (-161.4, 783.0, 162.7) and (-149.6, 784.1, 149.2) N at "
             "order 1 (2.2 %), (-147.2, 783.0, 148.4) and (-142.4, 784.1, 142.2) N at order 2 (1.0 %): twice each is "
             "below 5 %, so 5 %. At order 1 the record carries W-CONTACT-P1-CURVED, at order 2 not. Every contact run's "
-            "checks (every_contact_run) apply.")},
+            "checks (every_contact_run) apply. " + OVERLAP_TEXT + " Measured: 8.450e-5 mm at h 2.5 mm and 6.440e-5 mm "
+            "at h 1.25 mm at order 1 (23.8 % apart, so 47.6 %), 1.440e-4 and 1.024e-4 mm at order 2 (28.9 %, so "
+            "57.8 %).")},
     "CT20": {
-        "normal_force_tol": 0.112, "force_tol": 0.05, "share_tol": 0.05,
+        "normal_force_tol": 0.112, "force_tol": 0.05, "share_tol": 0.05, "overlap_tol": {1: 0.618, 2: 0.618},
         "text": (
             "A steel block 40 x 12 x 12 mm (body3) with two blind holes of radius 4 mm, 8 mm deep, at x = 10 and "
             "30 mm, and a steel bar 40 x 12 x 6 mm (body10) 1 mm above the block with two pins of radius 4 mm down into "
@@ -356,9 +382,11 @@ MEASURED22 = {
             "normal force 836.82 N at h 2 mm and 790.01 N at h 1 mm at order 1 (5.6 % apart, so 11.2 %), 813.62 N at "
             "order 2 at h 2 mm; force (0, 0, 480.0) N at both; shares 239.88 and 240.12 N at h 2 mm, 240.05 and 239.95 "
             "N at h 1 mm (0.07 %), 240.00 and 240.00 N at order 2: twice the change is below 5 %, so 5 %. Order 2 "
-            "takes order 1's change (its mesh at h 1 mm has about 300,000 unknowns at order 2).")},
+            "takes order 1's change (its mesh at h 1 mm has about 300,000 unknowns at order 2). " + OVERLAP_TEXT +
+            " Measured: 3.529e-5 mm at h 2 mm and 2.437e-5 mm at h 1 mm at order 1 (30.9 % apart, so 61.8 %, order 2 "
+            "the same), 5.706e-5 mm at order 2 at h 2 mm.")},
     "CT21": {
-        "normal_force_tol": 0.05, "force_tol": 0.05, "share_tol": None,
+        "normal_force_tol": 0.05, "force_tol": 0.05, "share_tol": None, "overlap_tol": {1: 0.694, 2: 0.782},
         "text": (
             "A steel cup (body3: (0, 0), (15, 0), (15, 20), (10, 20), (10, 12), (5, 12), (5, 5), (0, 5) mm in (r, y)) "
             "with a stepped hole, radius 5 mm from y 5 to 12 mm and radius 10 mm from 12 to 20 mm, and a steel stepped "
@@ -369,7 +397,8 @@ MEASURED22 = {
             "CT19. Measured with that code beforehand: normal force 1053.16 N at h 2.5 mm and 1040.45 N at h 1.25 mm "
             "at order 1 (1.2 %), 1051.85 and 1038.80 N at order 2 (1.2 %); force (-174.0, 783.0, 171.4) and "
             "(-163.9, 784.1, 163.6) N at order 1 (1.6 %), (-172.7, 783.0, 170.9) and (-162.7, 784.1, 162.5) N at "
-            "order 2 (1.6 %): 5 %.")},
+            "order 2 (1.6 %): 5 %. " + OVERLAP_TEXT + " Measured: 1.078e-4 mm at h 2.5 mm and 7.036e-5 mm at "
+            "h 1.25 mm at order 1 (34.7 %, so 69.4 %), 1.807e-4 and 1.100e-4 mm at order 2 (39.1 %, so 78.2 %).")},
 }
 PATCH = 1e-9          # a state the elements represent exactly: rounding only (CT1, CT2, CT3, CT11, CT14a)
 
@@ -1155,8 +1184,10 @@ def build():
                 "reaction_balances_load": {"support": support, "axis": axis, "tol": {"rel": PATCH}}}
 
     def reference(label, g, extra=None):
+        order = int(label[1])
         return {"op": "same_mesh_contact_reference", "label": label, "reference": "cad_contact_reference.solve",
                 "expect": {"normal_force_n": {"tol": {"rel": g["normal_force_tol"]}},
+                           "max_overlap_mm": {"tol": {"rel": g["overlap_tol"][order]}},
                            "force_n": {"tol": {"abs_of_norm": g["force_tol"]}},
                            "area_mm2": {"tol": {"abs": "one ring"}},
                            "pressing_vertices": {"differ_only_within": "one slave triangle of the boundary between "
@@ -1235,6 +1266,13 @@ def build():
                cond("pressure", [face("side/q-e1", *cone)], pa=1e7),
                {"op": "run", "label": "o1", "interface": contact("body6", "body3"), "study": study(1), "h_mm": 5.0,
                 "facet_span_deg": 10.0, "expect": {**statics("~body3|body6", "body6", 1, "fixed"),
+                           "warnings": {"includes": ["W-CONTACT-P1-CURVED"]}}},
+               {"op": "start", "fixture": "cone_ring"}, material("body3", "steel"), material("body6", "steel"),
+               cond("fixed", ["body6/revolve5/sketch4/side/e-right", "body3/revolve2/sketch1/side/top"]),
+               cond("pressure", ["body3/revolve2/sketch1/side/bottom"], pa=1e6),
+               {"op": "run", "label": "review", "interface": contact("body3", "body6"), "study": study(1),
+                "h_mm": 5.0, "facet_span_deg": 10.0,
+                "expect": {"reaction_balances_load": {"support": "fixed", "axis": 1, "tol": {"rel": PATCH}},
                            "warnings": {"includes": ["W-CONTACT-P1-CURVED"]}}}]
     cases.append({
         "id": "CT23", "criteria": [2], "status": "registered",
@@ -1251,7 +1289,13 @@ def build():
             "record carries W-CONTACT-P1-CURVED. Statics: dx = dz = 0 takes no force along y, so the contact's "
             "force on the cone along y equals the load on it, and the seat's bottom reaction along y equals the total "
             "load, each within 1e-9. The 10 degree face is one triangle across, so every_contact_run's bend is taken as 10 "
-            "degrees (facet_span_deg).")})
+            "degrees (facet_span_deg). And the document in which the review saw the run end in CAD_HEAT ('too few "
+            "points for a cone'): core_in_tube's sketches as (0, 0), (10, 0), (9, 2), (0, 2) (body3) and (10, 0), "
+            "(20, 0), (20, 2), (9, 2) (body6), revolved 10 degrees, their slanted faces (a cone) in contact (body3 the "
+            "slave), body6's outer face and body3's top held, 1 MPa on body3's bottom, order 1 at h 5 mm. On the server "
+            "f3822c5da2 it ends in CAD_HEAT at r2 = 9 and 9.5 mm and solves at r2 = 8 mm (h 5 to 50 mm), so 9 mm is "
+            "registered. It must solve, with W-CONTACT-P1-CURVED, the held faces' reaction along y equal to the load "
+            "within 1e-9, and every_contact_run's checks (the bend taken as 10 degrees).")})
 
     # CT24: a contact entry between two bodies that do not touch
     cases.append({
@@ -1295,6 +1339,7 @@ def fixtures():
         "two_pins": two_pins(),
         "small_cone": revolved([(0, 0), (6, 0), (6, 4), (4, 4), (0, 2)], [(0, 2), (4, 4), (0, 4)], angle=10),
         "gap_stack": gap_stack(),
+        "cone_ring": cone_ring(9.0),
     }
 
 
