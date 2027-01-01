@@ -81,6 +81,9 @@ def test_two_fluids_and_an_outlet_held_across_the_flow():
         found = wall_force_3d(flow, wall, **given)
         assert np.allclose(found.force.sum(axis=0), [shear * L * W, 0.0, out * push], rtol=0, atol=1e-9 * push)
         assert abs(found.force[:, 0].sum() / (shear * L * W) - 1) < 1e-9
+        # an error at the inlet and its opposite at the outlet leave the sum as it is, but not the moment
+        about_y = -out * W * (outlet * L**2 / 2 + gradient * L**3 / 6) + shear * L * W * (0.0 if wall == "z0" else H)
+        assert abs(moment(flow.mesh.linear_mesh, found)[1] - about_y) < 1e-9 * push * L
 
 
 def still():
