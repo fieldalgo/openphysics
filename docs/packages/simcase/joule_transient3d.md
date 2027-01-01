@@ -69,7 +69,7 @@ Everything of [`joule.steady3d`](joule_steady3d.md#keys), and:
 | `physics.<name>.initial_temperature` | one uniform temperature in K at the first study time; required |
 | `physics.<name>.electric_potential_window` | `["t_on", "t_off"]`, both study times. An interval whose midpoint lies in the window takes `prescribed_electric_potential`; every other interval holds every fixed-potential face at 0 V (no current, no Joule heat). Absent: on for every interval. |
 | `physics.<name>.iteration` | required: `temperature_tolerance` (K, required), `relaxation_factor` (1, undamped; from 0.01 to 1), `relative_tolerance` (1e-10), `iteration_limit` (100; a whole number from 1 to 1000), as `joule.temperature2d`; Picard only. A value outside its range is refused at validation (`E-DOMAIN`): `relaxation_factor is 1.5; joule.transient3d takes a value from 0.01 to 1.` The wider rule every `relaxation_factor` shares answers first for a value at or below 0 or at or above 2: `relaxation_factor must be > 0 and < 2.` |
-| `physics.<name>.accept` | `{"W-TIME-STEP": "reason"}`: acknowledges the warning about [long steps](#limits), so that `run --strict` passes it |
+| `physics.<name>.accept` | `{"W-TIME-STEP": "reason"}`: acknowledges the warning about [long steps](#limits), so that `run --strict` passes it; `W-CONTACT-WITHOUT-AREA` likewise |
 | `materials.<m>.electrical_conductivity` | a constant, or `{"model": "linear_resistivity", "reference_conductivity", "reference_temperature", "resistivity_temperature_coefficient", "valid": {"temperature": [lo, hi]}}`: σ(T) = σ_ref / (1 + α (T − T_ref)) |
 | `materials.<m>.volumetric_heat_capacity` | in J/(m³ K), for every region; required |
 
@@ -247,6 +247,8 @@ run.
 - The voltage is constant on each interval (taken at its midpoint); include the switch times
   in `study.time`. The window switches every fixed potential together.
 - σ(T) is the `linear_resistivity` model only; the coupling is Picard (no Newton).
+- **Conductors that meet along an edge or at a point only** let a current through that depends on the mesh; `W-CONTACT-WITHOUT-AREA`
+  [tells of it](electric_steady3d.md#conductors-that-meet-along-an-edge-or-at-a-point), once for the whole run.
 - **An insulator next to a conductor:** the limits of `joule.steady3d` apply: ratios to 1e14 are
   checked to run with the series current, and the two-layer bar runs beyond (to 1e17 with the
   oxide next to the datum terminal, to 1e23 away from it). Where it runs, its energy residual is at

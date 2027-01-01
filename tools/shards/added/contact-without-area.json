@@ -1,7 +1,7 @@
 {
  "durations": {
   "seconds": {
-   "tests/simcase/test_contact_without_area.py": 6.0
+   "tests/simcase/test_contact_without_area.py": 14.0
   }
  }
 }
