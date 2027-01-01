@@ -96,6 +96,22 @@ function keptCase(){
  return d;
 }
 
+test('K: the temperature\'s sign is judged on the absolute temperature, as the reader judges it', ()=>{
+ const tube=load('species_tubular_reactor');
+ for(const [typed,kelvin] of [['0 degC',273.15],['-10 degC',263.15],['25 degC',298.15],['300 K',300]]){
+  assert.equal(C.setTemperature(tube,typed).physics.reactor.temperature,typed);
+  assert.equal(C.quantity(typed,'temperature','the temperature',{sign:'positive'}).si,kelvin);
+ }
+ assert.throws(()=>C.setTemperature(tube,'-300 degC'),{message:'The temperature must be above 0 K: -300 degC is -26.85 K.'});
+ assert.throws(()=>C.setTemperature(tube,'-273.15 degC'),{message:'The temperature must be above 0 K: -273.15 degC is 0 K.'});
+ assert.throws(()=>C.setTemperature(tube,'0 K'),{message:'The temperature must be above 0 K.'});
+ assert.throws(()=>C.setTemperature(tube,'-1 K'),{message:'The temperature must be above 0 K.'});
+ // the reader takes no degF for a temperature (physmat: "write K or degC"); the page names its own units
+ assert.throws(()=>C.setTemperature(tube,'50 degF'),{message:'degF is not a unit of the temperature (K, degC).'});
+ // other kinds keep their words
+ assert.throws(()=>C.setDiffusion(tube,'A','0 m^2/s'),{message:'The diffusion coefficient must be above 0.'});
+});
+
 test('K: Arrhenius records, a flow block and per-region diffusion coefficients are kept as written through Save and Open', ()=>{
  const d=keptCase(),t=text(d);
  const rows=Object.fromEntries(C.treeRows(d).map(r=>[r[0],r[2]]));
