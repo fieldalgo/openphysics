@@ -1450,6 +1450,7 @@ def engine2(path, held_by_contact=0):
     del model
     row = dict(question="engine2", part=Path(path).stem, held_by_contact=bool(held_by_contact))
     asked = []
+    row["before_mb"] = round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024)   # the peak before the solve
     begun = time.perf_counter()
     try:
         r = solve_matched_contact_3d(bodies, [ContactPair3D((slave, "touch"), (1 - slave, "touch"))],
