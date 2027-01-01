@@ -154,8 +154,8 @@
    "element_order": 2,
    "tetrahedra": 12060,
    "route": "iteration",
-   "run_s": 36.3,
-   "peak_mb": 666.6,
+   "run_s": 33.1,
+   "peak_mb": 538.9,
    "inner_iterations": 330
   },
   {
@@ -164,8 +164,8 @@
    "element_order": 2,
    "tetrahedra": 22660,
    "route": "iteration",
-   "run_s": 70.9,
-   "peak_mb": 1095.7,
+   "run_s": 76.8,
+   "peak_mb": 867.2,
    "inner_iterations": 420
   },
   {
@@ -174,9 +174,32 @@
    "element_order": 2,
    "tetrahedra": 40909,
    "route": "iteration",
-   "run_s": 139.4,
-   "peak_mb": 1831.3,
+   "run_s": 159.3,
+   "peak_mb": 1457.0,
    "inner_iterations": 472
+  }
+ ],
+ "held_description": "The engine's solve alone (galerkin.matched_contact3d, one process, the same machine class) of a plate held along its normal by the contact alone, element order 1, factored at each active set: solve_s the solve's wall time, sets its active sets where counted. A whole run adds meshing and the rest, taken at the structure's slope (cad_limits.TIME_SLOPES[\"structural\"]). cad_limits.TIME_SLOPE_CONTACT_HELD was set on these.",
+ "held_runs": [
+  {
+   "model": "a plate held along its normal by the contact alone",
+   "element_order": 1,
+   "tetrahedra": 71106,
+   "solve_s": 22.0
+  },
+  {
+   "model": "a plate held along its normal by the contact alone",
+   "element_order": 1,
+   "tetrahedra": 185849,
+   "solve_s": 99.0
+  },
+  {
+   "model": "a plate held along its normal by the contact alone",
+   "element_order": 1,
+   "tetrahedra": 504572,
+   "solve_s": 1461.0,
+   "sets": 63,
+   "contact_vertices": 14117
   }
  ]
 }
