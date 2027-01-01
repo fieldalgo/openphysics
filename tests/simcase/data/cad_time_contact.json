@@ -154,8 +154,8 @@
    "element_order": 2,
    "tetrahedra": 12060,
    "route": "iteration",
-   "run_s": 36.3,
-   "peak_mb": 666.6,
+   "run_s": 33.1,
+   "peak_mb": 538.9,
    "inner_iterations": 330
   },
   {
@@ -164,8 +164,8 @@
    "element_order": 2,
    "tetrahedra": 22660,
    "route": "iteration",
-   "run_s": 70.9,
-   "peak_mb": 1095.7,
+   "run_s": 76.8,
+   "peak_mb": 867.2,
    "inner_iterations": 420
   },
   {
@@ -174,8 +174,8 @@
    "element_order": 2,
    "tetrahedra": 40909,
    "route": "iteration",
-   "run_s": 139.4,
-   "peak_mb": 1831.3,
+   "run_s": 159.3,
+   "peak_mb": 1457.0,
    "inner_iterations": 472
   }
  ],
