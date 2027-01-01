@@ -909,7 +909,12 @@ def build():
                   {"op": "refused", "label": "one_wall", "interfaces": one_wall, "study": study(1), "h_mm": 2.5,
                    "code": "CAD_STRUCTURE", "when": "after_solve",
                    "params": {"reason": "contact_unfixed", "bodies": ["body12"],
-                              "free": [moves((["body12"], shift("x")))], "one_way": True}},
+                              "free": [moves((["body12"], {"kind": "other", "rotation": [0.0, 0.0, 0.0],
+                                                          "translation_mm": [1.0, 0.0, 0.0],
+                                                          "centroid_mm": [15.0, 5.0, 10.0]}))], "one_way": True},
+                   "params_tol": {**{f"free/0/moves/0/motion/{k}/{i}": {"abs": 1e-9} for k in ("rotation", "translation_mm")
+                                     for i in range(3)},
+                                  **{f"free/0/moves/0/motion/centroid_mm/{i}": {"abs": 1e-6} for i in range(3)}}},
                   {"op": "start", "fixture": "one_wall"}, *floor17, *hold17, down,
                   cond("force", [f"{blk}/side/c-right"], fx=100.0, fy=0, fz=0),
                   {"op": "refused", "label": "away", "interfaces": one_wall, "study": study(1), "h_mm": 2.5,
@@ -933,8 +938,9 @@ def build():
             "carries z), the two walls' forces sum to zero within 1e-9 of 1000 N (nothing else carries x), each "
             "wall's normal force reported (zero or pressing). Beside one wall (body16 absent), pressed down only: "
             "after the solve nothing fixes the block along x, it can move away from the wall: refused with "
-            "CAD_STRUCTURE, reason contact_unfixed, bodies [body12], free one entry, body12's translation along x, "
-            "one_way true. With 100 N more on the block's face x = 25 pushing it away from the wall: no pressure "
+            "CAD_STRUCTURE, reason contact_unfixed, bodies [body12], free one entry, body12's translation away from the "
+            "wall, +x (a one-way motion in contact_lifts's form, section 11.6: kind other, translation_mm (1, 0, 0) and "
+            "rotation 0 within 1e-9, about its centroid_mm (15, 5, 10) mm within 1e-6 mm), one_way true. With 100 N more on the block's face x = 25 pushing it away from the wall: no pressure "
             "balances it, found before the solve: contact_lifts, bodies [body12], free one entry naming body12, "
             "one_way true, its motion checked as a certificate (only body12 moves, the load does positive work "
             "along it, it closes no vertex of the floor's or the wall's contact and moves no support, each within "
