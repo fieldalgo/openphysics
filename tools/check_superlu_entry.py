@@ -15,6 +15,7 @@ functions in ``packages/*/src``:
 - ``getattr(X, "splu")`` with a literal name on such an ``X``;
 - ``from scipy.sparse.linalg import *``, and any chain of attributes that names one of the four through the module's
   imports (``import scipy as s; s.sparse.linalg.splu``, ``from scipy.sparse.linalg import _dsolve; _dsolve.splu``);
+- SciPy's sparse ``inv`` (``scipy.sparse.linalg.inv``), which solves with ``spsolve`` inside;
 - ``eigs`` or ``eigsh`` (directly, or as ``arpack_search``'s first argument) given a shift (``sigma``) and no ``OPinv``,
   or ``M`` and no shift and no ``Minv``: SciPy then factors with SuperLU itself. ``galerkin.core.solve.arpack_inverse``
   builds the operator it would make, through the entry.
@@ -70,6 +71,8 @@ def _path(node, bound):
 
 
 SUPERLU = {f"{module}.{name}" for module in LINALG for name in NAMES}
+#: SciPy's sparse inverse solves with spsolve inside; the entry has no inverse (solve with its splu or spsolve)
+INVERSE = {f"{module}.inv" for module in ("scipy.sparse.linalg", "scipy.sparse.linalg._matfuncs")}
 EIGEN = {f"{module}.{name}": name for module in ARPACK for name in ("eigs", "eigsh")}
 
 
@@ -100,12 +103,14 @@ def reaches(source: str) -> list[tuple[int, str]]:
         if isinstance(node, ast.ImportFrom) and node.module in LINALG and not node.level:
             found += [(node.lineno, f"from {node.module} import {a.name}") for a in node.names
                       if a.name in NAMES or a.name == "*"]
-        elif isinstance(node, ast.Attribute) and _path(node, bound) in SUPERLU:
+        if isinstance(node, ast.ImportFrom) and not node.level and f"{node.module}.inv" in INVERSE:
+            found += [(node.lineno, f"from {node.module} import inv") for a in node.names if a.name == "inv"]
+        elif isinstance(node, ast.Attribute) and _path(node, bound) in SUPERLU | INVERSE:
             found.append((node.lineno, ast.unparse(node)))
         elif isinstance(node, ast.Call):
             if (isinstance(node.func, ast.Name) and node.func.id == "getattr" and len(node.args) >= 2
                     and isinstance(node.args[1], ast.Constant) and isinstance(node.args[1].value, str)
-                    and f"{_path(node.args[0], bound)}.{node.args[1].value}" in SUPERLU):
+                    and f"{_path(node.args[0], bound)}.{node.args[1].value}" in SUPERLU | INVERSE):
                 found.append((node.lineno, ast.unparse(node)))
             left = _arpack(node, bound)
             if left:
