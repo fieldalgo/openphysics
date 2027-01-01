@@ -26,7 +26,7 @@ class Look:
 
     def see(self, sigma, electric):
         """One solve: ``sigma`` S/m, by body or one per tetrahedron, and its solution."""
-        from simcase.contact_without_area import Contacts
+        from simcase import ContactsWithoutArea
         if isinstance(sigma, dict):
             sigma = np.array([np.nan if sigma[b] is None else float(sigma[b]) for b in self.mesh.bodies])[self.mesh.regions]
         sigma, current = np.asarray(sigma, dtype=float)[self.keep], np.asarray(electric.current_density, dtype=float)[self.keep]
@@ -34,16 +34,17 @@ class Look:
             return
         self.last = sigma, current
         if self.contacts is None:
-            self.contacts = Contacts(SimpleNamespace(nodes=self.mesh.nodes, num_nodes=len(self.mesh.nodes), region_names=self.mesh.bodies,
-                                                     tets=self.mesh.cells[self.keep], regions=self.mesh.regions[self.keep]))
+            self.contacts = ContactsWithoutArea(SimpleNamespace(
+                nodes=self.mesh.nodes, num_nodes=len(self.mesh.nodes), region_names=self.mesh.bodies,
+                tets=self.mesh.cells[self.keep], regions=self.mesh.regions[self.keep]))
         found = self.contacts.weight(sigma, current, self.terminals, skip=self.inside)
         if found is not None and (self.found is None or found[0] > self.found[0]):
             self.found = found
 
     def note(self):
         """``{"bodies": [one or two], "at_mm": [x, y, z], "share"}``, or None."""
-        from simcase.contact_without_area import SHARE
-        if self.found is None or not self.found[0] > SHARE:
+        from simcase import CONTACT_WITHOUT_AREA_SHARE
+        if self.found is None or not self.found[0] > CONTACT_WITHOUT_AREA_SHARE:
             return None
         share, one, other, at = self.found
         bodies = [b for b in self.mesh.bodies if b in (one, other)]
