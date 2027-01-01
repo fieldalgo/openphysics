@@ -162,3 +162,45 @@ def test_a_conductivity_that_depends_on_the_direction_counts_as_its_smallest():
     for k in ([40.0, 7.0, 5.0], {"a": np.diag([40.0, 7.0, 5.0])}):
         assert bends(mesh, k, 120.0, np.zeros(4)) == pytest.approx([120.0 / 3 / (8 * 5.0)])
         assert not differences(mesh, k, np.arange(4.0))[0].any()
+
+
+def one_temperature(dimension, source="1e6 W/m^3", size="10 mm", layers=1):
+    """A plate 1 mm thick (0.5 W/(m K)) with 300 K on both faces: with one element through it, no node is free."""
+    if dimension == 2:
+        component = {"dimension": "2d", "length_unit": "mm", "depth": None, "background": {"material": "body"},
+                     "domain": {"xmin": 0, "xmax": 2, "ymin": 0, "ymax": 1}, "features": []}
+        faces = ("bottom", "top")
+    else:
+        component = {"dimension": "3d", "length_unit": "mm", "background": {"material": None},
+                     "domain": {"xmin": 0, "xmax": 2, "ymin": 0, "ymax": 2, "zmin": 0, "zmax": 1},
+                     "features": [{"name": "stack", "type": "layers", "z0": 0, "layers": [
+                         {"name": f"body{i}", "thickness": 1 / layers, "material": "body"} for i in range(layers)]}]}
+        faces = ("z0", "z1")
+    return {"openphysics": "0.3", "name": "plate", "geometry": {"version": 1, "components": {"c": component}},
+            "materials": {"body": {"thermal_conductivity": "0.5 W/(m K)"}},
+            "physics": {"heat": {"type": f"thermal.steady{dimension}d", "heat_source_density": source,
+                                 "prescribed_temperature": dict.fromkeys(faces, "300 K")}},
+            "mesh": {"element_size": size}, "study": {"type": "single"}, "results": {"save_fields": False, "plots": False}}
+
+
+@pytest.mark.parametrize("dimension", [2, 3])
+def test_a_heated_plate_whose_nodes_all_have_one_temperature_is_reported(dimension):
+    """The whole rise, q t^2/(8 k) = 0.25 K, is lost. The warning divided by the span of 0 K, and the run ended in an OverflowError
+    (found 2026-12-31)."""
+    result, told = solved(one_temperature(dimension))
+    assert np.ptp(result.temperature) == 0
+    assert [d["path"] for d in told] == ["physics.heat.heat_source_density"]
+    message = told[0]["message"]
+    assert "All nodes of the mesh have one temperature" in message and "through its 0.001 m" in message
+    assert 0.99 * 0.125 <= bend_of(told) <= 1.01 * 0.25                 # a triangle that halves a square: its height is t/sqrt(2)
+    size = re.search(r"about ([0-9.e+-]+) m there", message)[1]
+    count = int(re.search(r"(\d+) or more", message)[1])
+    advised = {"size": f"{size} m"} if dimension == 2 else {"size": "2 mm", "layers": count}
+    result, told = solved(one_temperature(dimension, **advised))
+    assert not told and float(np.max(result.temperature)) - 300 == pytest.approx(0.25, rel=0.02)
+
+
+@pytest.mark.parametrize("source, reported", [("-1e6 W/m^3", True), ("0 W/m^3", False), ("1e-9 W/m^3", False)])
+def test_one_temperature_with_a_sink_no_heat_or_heat_below_its_rounding(source, reported):
+    _result, told = solved(one_temperature(2, source))
+    assert bool(told) is reported

@@ -97,6 +97,8 @@ def flag(doc, mesh, arguments, temperature):
     worst = int(np.argmax(bend))
     if not np.isfinite(bend[worst]) or not bend[worst] > BEND_LIMIT * span:
         return
+    if span == 0 and np.abs(temperature[0]) + bend[worst] == np.abs(temperature[0]):
+        return                                                                                    # less than the rounding of a temperature
     from physmat.units import Diagnostic
     regions = getattr(mesh, "region_names", None)
     region = regions[int(mesh.regions[worst])] if regions else None
@@ -106,11 +108,17 @@ def flag(doc, mesh, arguments, temperature):
     cells = np.asarray(mesh.tets if np.asarray(mesh.nodes).shape[1] == 3 else mesh.triangles)
     height = float(heights(mesh.nodes, cells[worst:worst + 1])[0])
     here = np.unique(cells[np.asarray(mesh.regions, dtype=int) == int(mesh.regions[worst])] if regions else cells)
-    across = float(np.ptp(np.asarray(mesh.nodes, dtype=float)[here], axis=0)[_main_axis(mesh, cells, temperature, here)])
+    extents = np.ptp(np.asarray(mesh.nodes, dtype=float)[here], axis=0)
+    if span > 0:
+        across = float(extents[_main_axis(mesh, cells, temperature, here)])
+        share = f", {100 * bend[worst] / span:.3g} % of the temperature span of {span:.4g} K, and"
+    else:                # one element between walls of one temperature: no node is free to rise, and the rise is at least the bend
+        span, across = float(bend[worst]), float(extents.min())
+        share = ". All nodes of the mesh have one temperature, and"
     finer = 1.25 * (bend[worst] / (BEND_LIMIT * span)) ** 0.5               # a margin: the span moves with the answer
     note = Diagnostic(CODE, path, (
         f"the heat generated in {f'region {region!r}' if region else 'the body'} bends the temperature by {bend[worst]:.3g} K within "
-        f"one element ({height:.3g} m thick), {100 * bend[worst] / span:.3g} % of the temperature span of {span:.4g} K, and a linear element "
+        f"one element ({height:.3g} m thick){share} a linear element "
         "is straight: the temperatures in and beside it are off by about as much. Use elements of about "
         f"{height / finer:.2g} m there: {int(np.ceil(across * finer / height - 1e-9))} or more along the heat flow, through its {across:.3g} m"))
     if note not in list(doc.diagnostics):
