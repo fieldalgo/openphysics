@@ -93,7 +93,8 @@ of its row's largest as zero: a pin that turns about its axis, a hair off its me
 `"lifts"` it is the motion along which the load does positive work and which closes no contact vertex (the relative
 normal motion at each vertex is not negative), the programme's certificate, with its sense kept (its first nonzero
 component positive in size, not in sign).
-`bodies` lists the bodies that move in any row. Two blocks held only at their sides give one row, both moving along z;
+For `"unfixed"` with `one_way` true it is
+likewise the one motion that is free one way, in that sense: it closes no contact vertex and opens one. `bodies` lists the bodies that move in any row. Two blocks held only at their sides give one row, both moving along z;
 a block on a plate with no supports gives three rows, its translations along x and y and its turn about z.
 
 ## Solution
