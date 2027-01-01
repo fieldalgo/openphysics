@@ -663,7 +663,9 @@ measured on Linux x86-64, 2027-01-01). σ(T) = σ₀/(1 + αθ), θ = T − 300 
 - the ratio by which the differences of the neck's mean rise shrink, 2 asked: 0.43 with the loop, and 0.41 without it (J5).
 
 The water's thin warm layer beside the wall is not held by these meshes. A temperature that is too high makes the
-conductivity too low, so an error of the cooling enters the power too: here by 0.7 %. Refine the mesh beside the wall, and compare two meshes.
+conductivity too low, so an error of the cooling enters the power too: here by 0.7 %. **Where the conductivity rises
+with the temperature the error grows**: the neck at 30 mV and 0.4 mm with α = −0.004 takes 2.99 W and is 77.6 K warm on the mean, against 64.0 K of a
+finite-volume program written for the review, 21 % too high, where a constant conductivity is 10 % off. Refine the mesh beside the wall, and compare two meshes.
 
 **Cause of the K2 miss:** the coarse meshes are better than their size. The error of the highest rise is 1e-4 of the rise at 2 mm already
 and falls to 1e-5 without a steady order, with a change of sign; the threshold of its size is met 500 times over.

@@ -39,13 +39,23 @@ def fixed_on_conductors(view, plan, given) -> list:
     """The ``given`` [(path, K)] of a conjugate heat entry's ``prescribed_temperature`` that hold a face of a conductor. The
     others are temperatures of the fluid or of an insulator, which the conductivity never sees. Where only the mesh knows the
     faces none is returned: the solve then finds a temperature outside a model's range."""
+    from .conjugate_heat3d import layer_sides
+    from .geometry_document import clipped_layers
     from .mechanics3d import _solid_faces, left_out_materials
     left = left_out_materials(view)
     conductors = {region for region, material in plan.regions.items() if material not in left}
     if plan.route != "extrude" and plan.complex is None:
         return []
-    return [(path, value) for path, value in given
-            if _solid_faces(plan, view.component, path.split(".prescribed_temperature.", 1)[1], path, conductors)[0]]
+    named = [(path, value, path.split(".prescribed_temperature.", 1)[1]) for path, value in given]
+    layers = {}                                  # the side of one layer is that layer's alone
+    if layer_sides(view):
+        layers = {layer["name"]: layer["material"] not in left for _z0, _z1, layer in clipped_layers(view.component)[0]}
+
+    def conducts(path, name):
+        if name in layer_sides(view):
+            return layers[name.split(".")[1]]
+        return _solid_faces(plan, view.component, name, path, conductors)[0]
+    return [(path, value) for path, value, name in named if conducts(path, name)]
 
 
 def given_back(history, relaxation, highest):

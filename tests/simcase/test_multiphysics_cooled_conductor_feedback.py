@@ -400,6 +400,40 @@ def test_k11_the_temperature_of_an_inlet_may_lie_outside_the_conductors_model():
     assert 285 < result.results["current"].evaluation_temperature.min() and result.results["cooling"].temperature.min() < 281
 
 
+@pytest.mark.parametrize("side, refused", [("stack.water.domain.x0", False), ("stack.plate.domain.y0", True), ("z0", True)])
+def test_k11_the_side_of_a_layer_is_that_layers_alone(side, refused):
+    """Added after review: a name of the layers route counted for every layer, so an inlet was taken for the conductor's."""
+    document = fed_back(plate(structure=False), lowest=296.0)
+    document["physics"]["cooling"]["prescribed_temperature"] = {"stack.water.domain.x0": "300 K", side: "295 K"}
+    if refused:
+        (found,) = _errors(document)
+        assert found[:2] == ("E-OUTSIDE-VALID", f"physics.cooling.prescribed_temperature.{side}")
+    else:
+        assert Document.from_dict(document).data["physics"]["cooling"]["prescribed_temperature"] == {side: "295 K"}
+
+
+def test_k11_linear_elements_too_long_for_the_heat_are_told_by_the_loop_too():
+    """Added after review: with alpha = 0 every warning is that of the one-way chain, word for word, W-SOURCE-RESOLUTION too.
+    W-MATERIAL-PAIR compares two constants of the document, and a model is none."""
+    told = []
+    for looped in (False, True):
+        document = plate(physics={**STILL, "prescribed_temperature": {"{z1}": "300 K"}}, structure=False)
+        document["materials"]["metal"]["thermal_conductivity"] = "0.2 W/(m K)"
+        result = solved(fed_back(document, 0.0) if looped else document)
+        told.append([(d.code, d.path, d.message) for d in result.doc.diagnostics if d.code.startswith("W-") and d.code != "W-MATERIAL-PAIR"])
+    assert sorted(told[0]) == sorted(told[1]) and "W-SOURCE-RESOLUTION" in {code for code, _path, _words in told[0]}
+
+
+def test_k11_when_the_end_is_told():
+    """Added after review: from a share of 0.9 on, and only where a conductivity can rise with the temperature."""
+    from simcase.cooled_conductor import tell_the_end
+    result = solved(bar(-0.004, 0.1))
+    current, cooling = result.results["current"], result.results["cooling"]
+    for last, told in ((0.89, 0), (0.91, 1)):
+        tell_the_end(current, cooling, [1.0, last], 1.0)
+        assert len([d for d in current.doc.diagnostics if d.code == "W-THERMAL-RUNAWAY"]) == told
+
+
 def test_k11_the_warnings_of_the_heat_are_told_once():
     result = _moving(0.004)
     codes = [(d.code, d.path, d.message) for d in result.doc.diagnostics]
@@ -533,7 +567,9 @@ def _late(solve, state, inputs, verbose):
 
 
 def test_k13_the_whole_hand_off_agrees():
-    agree(_damaged())
+    result = _damaged()
+    agree(result)
+    assert [d.path for d in warned(result, "I-NO-CURRENT")] == ["materials.pad.electrical_conductivity"]
 
 
 @pytest.mark.parametrize("cut", [_all_solids, pytest.param(_moved, marks=pytest.mark.slow)])
