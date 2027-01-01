@@ -332,7 +332,9 @@ stagnation point with the exact value (the rule judged as A6 and A7 below).
   - a face that another wall shadows upstream within its lateral span (decided by geometry);
   - flows with more than one supersonic inflow state;
   - a stagnation point with a body on the line upstream;
-  - attached cones and wedges, pointed noses, and runs without a supersonic inflow, which have no stagnation record.
+  - attached cones and wedges, pointed noses, and runs without a supersonic inflow, which have no stagnation record;
+  - a planar body that does not touch a symmetry wall and points a corner upstream, such as a free-standing wedge or
+    polygon. It has no stagnation record either. In a review, ten such runs were 1–12 % low, each with W-NOT-STEADY.
 - **Earlier forms:** the total-pressure check and the layer check (A1–A4 below) were replaced: they missed coarse faces
   5–10 % off.
 
