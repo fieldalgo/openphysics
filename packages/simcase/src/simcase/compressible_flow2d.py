@@ -1271,7 +1271,8 @@ def _front_stagnation_notes(doc, p, path, solved):
     for tag, (status, worst, cells, ratios, kinds, extra) in (solved.front_stagnation_by_tag or {}).items():
         at = _misuse_path(p, path, "", "slip_wall", tag)
         if not status.startswith("judged"):
-            if extra.get("unresolved"):
+            from galerkin import compressible_flow as cf
+            if extra.get("unresolved") and not cf.INJECT["no_unresolved_words"]:
                 across, element = extra.get("elements_across"), extra.get("element")
                 size = ""
                 if across and element:
