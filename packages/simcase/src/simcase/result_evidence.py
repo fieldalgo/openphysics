@@ -88,8 +88,11 @@ def _result(folder: Path) -> dict:
                             "of one point" + (f", such as {folder / points[0]}" if points else ""))
     elif isinstance(summary.get("physics_type"), str):
         entries[str(summary.get("physics_name") or "physics")] = (summary["physics_type"], summary)
-    else:
-        raise EvidenceError(f"{folder / 'summary.json'} is not the summary of a simcase run: it names no physics type")
+    else:                                          # waveguide modes: the summary names no type, the document beside it does
+        entries = {name: (kind, summary) for name, kind in _types_of_model(folder).items()}
+    if not entries:
+        raise EvidenceError(f"{folder / 'summary.json'} is not the summary of a simcase run: it names no physics type, and "
+                            "no model.json beside it does")
     for name, (kind, _own) in entries.items():
         if not isinstance(kind, str):
             _not_a_summary(folder, f"physics.{name}.type is no text")
@@ -97,6 +100,17 @@ def _result(folder: Path) -> dict:
                                           for name, (kind, own) in entries.items()},
             "diagnostics": summary.get("diagnostics"), "couplings": summary.get("couplings") or {},
             "loops": summary.get("loops") or [], "unfinished": unfinished, "missing": missing}
+
+
+def _types_of_model(folder: Path) -> dict:
+    """``{physics name: type}`` of the document that a run saved beside its summary; empty without one."""
+    try:
+        model = json.loads((folder / "model.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    physics = model.get("physics") if isinstance(model, dict) and "openphysics" in model else None
+    return {name: entry["type"] for name, entry in (physics.items() if isinstance(physics, dict) else ())
+            if isinstance(entry, dict) and isinstance(entry.get("type"), str)}
 
 
 def _not_a_summary(folder: Path, why: str):

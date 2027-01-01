@@ -36,11 +36,19 @@ def _rows(page, language):
         cells = [c.strip().replace("\0", "\\|") for c in line.strip().replace("\\|", "\0")[1:-1].split("|")]
         if table is None:
             table = cells[0] in {"Check", "Gate", "Case", "검사", "관문", "경우", "점검", "확인"} and bool(HEADS[language] & set(cells[1:]))
-            if page == "multiphysics_document" and heading in ("Validation", "검증"):
+            if page == "multiphysics_document" and heading in _others(language):
                 table = False
         elif table and set("".join(cells)) - set("-: "):
             out.append([_words(c) for c in cells])
     return out
+
+
+def _others(language):
+    """The headings of the multiphysics page whose tables the tool says are about no connection of the 3D types."""
+    lines = {code: [line.lstrip("# ") for line in (DOCS[code] / "packages/simcase/multiphysics_document.md").read_text(
+        encoding="utf-8").split("\n") if re.match("#+ ", line)] for code in DOCS}
+    assert len(lines["en"]) == len(lines["ko"])
+    return {here for english, here in zip(lines["en"], lines[language]) if english in tool.OTHER_SECTIONS}
 
 
 def _words(text):
@@ -207,20 +215,37 @@ def _section(root, before, title, place=None):
 RESULTS = ("Results: `multiphysics-run-v1`", "결과: `multiphysics-run-v1`")
 
 
-@pytest.mark.parametrize(("title", "chain"), [("A part that a fluid cools", "cooled-part"),
-                                              ("A conductivity that follows the temperature", "temperature-feedback"),
-                                              ("Sweeps: one value, several points", "other")])
-def test_a_listed_section_needs_only_the_command_and_its_criteria_go_with_it(copy, title, chain):
-    _section(copy, RESULTS, title)
+def _passages(data, language):
+    """(connection, text) of the unmet criteria of the multiphysics page."""
+    return [(i["chain"], i["text"]) for i in data["pages"][tool.MULTIPHYSICS][language]["not_met"]]
+
+
+def _added(before, after):
+    rest = list(after)
+    for one in before:
+        rest.remove(one)                            # every passage that was there is there, with its connection
+    return [chain for chain, _text in rest]
+
+
+@pytest.mark.parametrize("listed", ["CHAINS", "OTHER_SECTIONS"])
+def test_a_listed_section_needs_only_the_command_and_its_criteria_go_with_it(copy, monkeypatch, listed):
+    before = tool.build(copy)
+    _section(copy, RESULTS, "A section of this test")
+    chain = "of-this-test" if listed == "CHAINS" else "other"
+    if listed == "CHAINS":
+        monkeypatch.setitem(tool.CHAINS, chain, ("A section of this test", [("a.type", "b.type")]))
+    else:
+        monkeypatch.setitem(tool.OTHER_SECTIONS, "A section of this test", "nothing of the 3D types")
     data = tool.build(copy)
     for language in ("en", "ko"):
-        page = data["pages"][tool.MULTIPHYSICS][language]
-        assert [i["chain"] for i in page["not_met"]] == [chain] * 3
-        assert [t["chain"] for t in page["tables"]].count(chain) == (chain != "other")
-    assert (chain in data["chains"]) is (chain != "other") and "electric-heat-stress" in data["chains"]
+        assert _added(_passages(before, language), _passages(data, language)) == [chain] * 3
+        old, new = ([t["chain"] for t in d["pages"][tool.MULTIPHYSICS][language]["tables"]] for d in (before, data))
+        assert sorted(new) == sorted([*old, *([chain] if listed == "CHAINS" else [])])
+    assert set(data["chains"]) - set(before["chains"]) == ({chain} if listed == "CHAINS" else set())
 
 
 def test_an_unlisted_section_stops_the_tool_and_a_passage_elsewhere_is_of_unknown_connection(copy):
+    before = tool.build(copy)
     _section(copy, RESULTS, "Something new")
     found = "\n".join(tool.check(copy, copy / "data.json"))
     assert "'Something new'" in found and "CHAINS" in found and tool.COMMAND in found
@@ -228,4 +253,11 @@ def test_an_unlisted_section_stops_the_tool_and_a_passage_elsewhere_is_of_unknow
         shutil.copy(ROOT / DATA["prefix"][language] / tool.MULTIPHYSICS, copy / DATA["prefix"][language] / tool.MULTIPHYSICS)
         _change(copy, tool.MULTIPHYSICS, f"\n## {RESULTS[language == 'ko']}\n", f"\n## {RESULTS[language == 'ko']}\n\n{sentence}\n", (language,))
     data = tool.build(copy)
-    assert [i["chain"] for i in data["pages"][tool.MULTIPHYSICS]["ko"]["not_met"]] == [None]
+    for language in ("en", "ko"):
+        assert _added(_passages(before, language), _passages(data, language)) == [None]
+
+
+def test_the_sections_that_this_round_adds_are_listed():
+    assert {heading for heading, _pairs in tool.CHAINS.values()} >= {
+        "The same chain on a 3D component", "A conductivity that follows the temperature", "A part that a fluid cools"}
+    assert "Sweeps: one value, several points" in tool.OTHER_SECTIONS

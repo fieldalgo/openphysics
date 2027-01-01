@@ -335,6 +335,139 @@ def test_the_criteria_of_hexahedra_are_left_out_only_when_the_run_is_surely_on_t
     assert found["physics"][0]["element_shape"] is None and _hexahedra(render_text(found))[0] == _hexahedra("")[1]
 
 
+# -- the results of every type are read ---------------------------------------------------------------------------------
+
+#: type -> an example of it that is solved and saved in less than half a second
+QUICK = {
+    "acoustics.modes3d": "acoustic_box_modes", "acoustics.pressure3d": "porous_impedance_tube",
+    "acoustics.thermoviscous2d": "perforated_absorber", "electric.steady2d": "electric_rectangle",
+    "electric.steady3d": "electric_strip3d", "electrochemistry.secondary2d": "electrochemistry_secondary_cell",
+    "electrochemistry.tertiary2d": "electrochemistry_binary_layer", "em.cavity3d": "cavity_box",
+    "em.charged_particles3d": "tracing_proton_cyclotron", "em.eddy_current2d": "verification_slot_conductor",
+    "em.eddy_current3d": "eddy_current_coaxial_line", "em.eddy_current_axisymmetric": "coil_cylinder_impedance",
+    "em.electroquasistatic2d": "em_lossy_bead_axisymmetric",
+    "em.electrostatics2d": "em_electrostatics_two_layer_capacitor",
+    "em.electrostatics3d": "em_electrostatics3d_layered_plate", "em.induction_heating3d": "induction_rod_in_solenoid",
+    "em.induction_heating_axisymmetric": "induction_rod_axisymmetric",
+    "em.magnetostatics2d": "em_magnetostatics_busbar_pair",
+    "em.magnetostatics3d": "magnetostatics_iron_rod_in_solenoid", "em.modes2d": "vector_slab",
+    "em.rays3d": "verification_ball_lens", "em.rotating_machine2d": "machine_slotless_4pole",
+    "em.tm0_axisymmetric": "tm0_coax_slab", "em.transient_eddy2d": "published_slot_conductor",
+    "em.transient_electroquasistatic2d": "em_charging_two_layer_insulation",
+    "em.transient_electroquasistatic3d": "em_charging_layered_plate3d", "flow.mhd_duct2d": "mhd_duct_thick_walls",
+    "flow.particles3d": "verification_settling_spheres", "flow.stokes2d": "flow_pipe_axisymmetric",
+    "flow.thin_film2d": "thin_film_thrust_pad", "joule.steady2d": "joule_rectangle",
+    "joule.steady3d": "joule_strip3d", "joule.temperature2d": "joule_temperature",
+    "mechanics.cyclic_elasticity3d": "cyclic_fan_blade_force", "mechanics.elasticity2d": "elastic_plate",
+    "mechanics.frame3d": "frame_portal_lateral_load", "mechanics.frame_buckling3d": "published_hinged_column",
+    "mechanics.frame_modes3d": "frame_beam_modes", "mechanics.homogenization2d": "homogenization_fiber_composite",
+    "mechanics.homogenization3d": "homogenization_layer_stack", "mechanics.modes3d": "motor_bracket_modes",
+    "mechanics.plasticity3d": "plasticity_soil_triaxial", "mechanics.plate2d": "plate_mindlin_square",
+    "mechanics.plate_buckling2d": "verification_plate_shear_buckling",
+    "mechanics.plate_modes2d": "plate_modes_square", "mechanics.thermoelastic2d": "thermoelastic_bar",
+    "moisture.transient3d": "verification_moisture_plate", "piezoelectric.harmonic3d": "piezo_thickness_admittance",
+    "piezoelectric.modes3d": "piezo_thickness_resonator", "species.transport2d": "species_tubular_reactor",
+    "thermal.homogenization2d": "homogenization_via_sheet", "thermal.homogenization3d": "homogenization_copper_via3d",
+    "thermal.participating_radiation2d": "participating_fibrous_insulation",
+    "thermal.steady2d": "verification_radiating_bar", "thermal.transient2d": "transient_thermal_uniform",
+    "thermal.transient3d": "thermal_chip_warmup3d", "thermoelectric.steady3d": "thermoelectric_generator_leg",
+}
+#: type -> an example of it that takes up to 8 s
+LONGER = {
+    "em.driven3d": "em_driven3d_dielectric_slab", "em.rotating_machine_static2d": "machine_cogging_12s8p",
+    "em.transient_eddy3d": "transient_eddy3d_rod_step", "flow.darcy2d": "porous_sheet_pile_seepage",
+    "flow.darcy_transient2d": "porous_drained_layer", "flow.mhd2d": "mhd_pump2d", "flow.mhd3d": "mhd_magnet_exit3d",
+    "flow.navier_stokes2d": "flow_lid_cavity", "flow.richards2d": "richards_rain_ditch",
+    "flow.stokes3d": "flow_duct_stokes3d", "flow.transient_navier_stokes2d": "transient_channel_startup",
+    "flow.transient_navier_stokes3d": "transient_duct_startup3d", "fsi.steady2d": "fsi_flap_steady",
+    "joule.transient3d": "joule_strip_warmup3d", "mechanics.buckling3d": "buckling_column",
+    "mechanics.cohesive2d": "cohesive_double_cantilever_beam", "mechanics.contact2d": "contact_cylinder_on_block",
+    "mechanics.contact3d": "contact_sphere_on_block", "mechanics.crack3d": "verification_surface_crack_half_circle",
+    "mechanics.cyclic_modes3d": "cyclic_heated_ring_modes", "mechanics.elasticity3d": "bolted_plates",
+    "mechanics.elastohydrodynamic_contact": "ehl_roller_on_flat",
+    "mechanics.explicit_dynamics3d": "explicit_bar_impact",
+    "mechanics.finite_strain_plasticity3d": "finite_plasticity_bar_stretch",
+    "mechanics.frame_large_displacement3d": "frame_lee_large_displacement", "mechanics.harmonic3d": "harmonic_plate",
+    "mechanics.hygrothermal3d": "hygrothermal_strip3d", "mechanics.hyperelasticity3d": "hyperelastic_block_stretch",
+    "mechanics.laminate_damage2d": "laminate_damage_strip",
+    "mechanics.phase_field_fracture3d": "phase_field_edge_crack3d",
+    "mechanics.poroelasticity2d": "porous_terzaghi_column",
+    "mechanics.prestressed_harmonic3d": "prestressed_harmonic_tension_bar",
+    "mechanics.prestressed_modes3d": "verification_tensioned_microbeam",
+    "mechanics.random_vibration3d": "random_vibration_cantilever",
+    "mechanics.response_spectrum3d": "response_spectrum_cantilever",
+    "mechanics.rotating_modes3d": "verification_rotating_blade_flapwise",
+    "mechanics.shell3d": "shell_scordelis_lo_roof", "mechanics.shell_buckling3d": "shell_cylinder_buckling",
+    "mechanics.shell_modes3d": "shell_modes_panel", "mechanics.state_space3d": "state_space_arm",
+    "mechanics.thermoelastic3d": "thermoelastic_bimetal3d", "mechanics.topology2d": "topology_cantilever2d",
+    "mechanics.transient3d": "transient_plate", "mechanics.transient_thermoelastic3d": "fatigue_power_cycle",
+    "mechanics.vibroacoustic3d": "vibroacoustic_plate_cavity",
+    "mechanics.vibroacoustic_exterior3d": "vibrating_block_in_water",
+    "piezoelectric.static3d": "piezoelectric_bimorph", "semiconductor.steady2d": "published_silicon_diode",
+    "thermal.buoyant2d": "buoyant_cavity", "thermal.conjugate2d": "published_conjugate_channel",
+    "thermal.mhd_duct2d": "mhd_duct_heat_entry", "thermal.phase_change2d": "phase_change_neumann_strip",
+    "thermal.state_space3d": "state_space_chip_plate", "thermal.steady3d": "thermal_chip_stack3d",
+    "thermal.transient_buoyant2d": "transient_buoyant_cavity",
+    "thermoelectric.transient3d": "thermoelectric_pulse_cooling",
+}
+#: the types whose examples all take longer: their summaries are only tried as the two forms a summary has
+TOO_LONG = {
+    "em.electroquasistatic3d", "em.electrostatic_actuation2d", "em.moving_conductor3d",
+    "flow.compressible2d", "flow.navier_stokes3d", "fsi.transient2d",
+    "mechanics.cohesive3d", "mechanics.phase_field_fracture2d", "mechanics.shell_large_displacement3d",
+    "mechanics.topology3d", "thermal.conjugate3d", "thermal.low_mach_buoyant2d",
+    "thermal.phase_change3d", "thermal.transient_conjugate2d",
+}
+KNOWN = {"electric.steady3d", "thermal.steady3d", "joule.steady3d", "mechanics.thermoelastic3d", "mechanics.elasticity3d"}
+
+
+def _is_read(folder, kind):
+    found = evidence(folder)
+    assert [one["type"] for one in found["physics"]] == [kind] and found["kind"] == "result"
+    assert found["physics"][0]["has_evidence"] is (kind in KNOWN)
+    assert ("no evidence data yet" in render_text(found)) is (kind not in KNOWN)
+
+
+def test_every_type_is_on_one_of_the_lists():
+    """A new type goes on a list, so that its saved result is tried."""
+    from simcase import registry
+    assert sorted([*QUICK, *LONGER, *TOO_LONG]) == sorted(registry.physics_types())
+
+
+@pytest.mark.parametrize("kind", QUICK)
+def test_a_saved_result_of_the_type_is_read(tmp_path, kind):
+    document = examples.document(QUICK[kind])
+    assert [entry["type"] for entry in document["physics"].values()] == [kind]
+    _is_read(_save(document, tmp_path / "r"), kind)
+
+
+@pytest.mark.slow
+def test_the_saved_results_of_the_longer_examples_are_read(tmp_path):
+    for kind, name in LONGER.items():
+        _is_read(_save(examples.document(name), tmp_path / kind), kind)
+
+
+@pytest.mark.parametrize("names_it", [True, False])
+def test_both_forms_of_a_summary_are_read_for_every_type(tmp_path, names_it):
+    """A summary names its type, or (waveguide modes) only the document saved beside it does."""
+    for kind in [*QUICK, *LONGER, *TOO_LONG]:
+        folder = tmp_path / kind
+        folder.mkdir()
+        _put(folder / "summary.json", json.dumps({"name": "x", "diagnostics": [], **({"physics_type": kind} if names_it else {})}))
+        _put(folder / "model.json", json.dumps({"openphysics": "0.3", "physics": {"a": {"type": kind}}}))
+        _is_read(folder, kind)
+
+
+@pytest.mark.parametrize("model", [None, "{", "[1]", '{"physics": {"a": {"type": "x"}}}', '{"openphysics": "0.3", "physics": [1]}',
+                                   '{"openphysics": "0.3", "physics": {"a": {"type": 3}}}'])
+def test_a_summary_without_a_type_and_without_a_document_that_has_one_is_refused(tmp_path, capsys, model):
+    _put(tmp_path / "summary.json", '{"name": "x"}')
+    if model is not None:
+        _put(tmp_path / "model.json", model)
+    assert cli.main(["evidence", str(tmp_path)]) == 2
+    assert "names no physics type" in capsys.readouterr().err
+
+
 # -- types without data, and refusals ----------------------------------------------------------------------------------
 
 @pytest.mark.parametrize("name", ["layered_wall", "multiphysics_joule_thermoelastic_strip", "modes_arm3d", "thermal_chip_warmup3d"])
