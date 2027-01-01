@@ -274,7 +274,8 @@ def modes_factor_counts(nodes, tets, held_nodes, held_components=()):
 
 class ContactRefused(ValueError):
     """A contact solve refused by ``solve_matched_contact3d``: ``reason`` is "free" or "lifts" (before the solve),
-    "unfixed" (after it) or "settle" (the pressing set did not settle); ``bodies`` the region names that move in a motion
+    "unfixed" (after it), "settle" (the pressing set did not settle) or "time" (the solve stopped itself at its
+    ``duration``: then ``duration`` s, ``sets`` active sets begun and ``inner_iterations``); ``bodies`` the region names that move in a motion
     left free, in region order; ``free`` the motions, ``[{"moves": [{"bodies", "motion"}]}]`` with each engine body's
     regions and its own motion in the kinds of cad_document_v11.md section 9 (cad_document_v17.md section 11.6);
     ``one_way`` whether some motion is free in one sense only."""
@@ -328,7 +329,8 @@ def contact_surface_normals(kind, points, rough_normals):
 
 
 def solve_matched_contact3d(mesh, prescribed_displacement, youngs_modulus, poisson_ratio, pairs, traction=None,
-                            body_force_density=None, normals=None, quadratic=None):
+                            body_force_density=None, normals=None, quadratic=None, before_factorization=None,
+                            duration=None):
     """Frictionless contact on the matched faces of a split CAD mesh (cad_document_v17.md section 11): galerkin's
     ``matched_contact3d.solve_matched_contact_3d`` with each connected part of ``mesh`` (tetrahedra joined through shared
     nodes, a group of bonded bodies) as one of its bodies.
@@ -342,12 +344,17 @@ def solve_matched_contact3d(mesh, prescribed_displacement, youngs_modulus, poiss
     ``mesh`` (``quadratic_mesh3d``'s, or ``curved_mesh3d``'s where the edge nodes follow the CAD): each part is then solved
     on its own ten-node mesh with the same edge nodes, and ``prescribed_displacement`` and the results are in
     ``quadratic``'s numbering (the vertices, then one node per edge); the pressure stays on the slave's vertices.
+    ``before_factorization``: galerkin's hook, asked with the free unknowns at order 2 right before the contact's
+    matrix would be factored; False solves it by conjugate gradients with the two-level cycle (PyAMG) instead.
+    ``duration``: None, or the s the solve may take from the call; past it the engine stops between its solves and
+    ``ContactRefused`` "time" follows (a factorization under way runs to its end).
 
     Returns ``(solution, solver_version, warnings)``. ``solution`` holds, in the numbering of ``mesh``, the displacement,
     the applied, reaction and contact forces (N, 3), the strain and stress (T, 3, 3), ``pairs`` (per pair ``nodes`` of the
     slave in ``mesh``, ``twins`` the master's, ``pressure`` Pa, ``gap`` m, ``pressing``, ``touching``, ``force`` (3,) N on
     the slave, ``normal_force`` N, ``area`` and ``paired_area`` m²), ``iterations`` and ``complementarity_residual``
-    (N m). ``warnings`` are ``[{"code", "message"}]``, in the engine's order: ``W-CONTACT-COARSE`` and
+    (N m), ``factorized`` whether the contact's matrix was factored and ``inner_iterations`` the engine's count of the
+    iterations of the solves without a factor (0 with one). ``warnings`` are ``[{"code", "message"}]``, in the engine's order: ``W-CONTACT-COARSE`` and
     ``W-CONTACT-PRESSURE`` for a pressing patch too coarse for its force or its largest pressure, and
     ``W-CONTACT-P1-CURVED`` for a pair on a curved face. The holding and settling refusals are ``ContactRefused``;
     galerkin's other refusals are its ``ValueError``."""
@@ -356,7 +363,8 @@ def solve_matched_contact3d(mesh, prescribed_displacement, youngs_modulus, poiss
     from galerkin import __version__ as solver_version
     from galerkin.contact2d import ContactConvergenceError
     from galerkin.contact3d import CoarseContactWarning, ContactPair3D, ContactPressureWarning, ElasticBody3D
-    from galerkin.matched_contact3d import ContactHoldingError, CurvedContactWarning, solve_matched_contact_3d
+    from galerkin.matched_contact3d import (ContactHoldingError, ContactTimeLimitError, CurvedContactWarning,
+                                            solve_matched_contact_3d)
     from galerkin.mesh3d import Mesh3D
     nodes, tets = np.asarray(mesh.nodes, dtype=float), np.asarray(mesh.tets)
     part, count = _parts(mesh)
@@ -419,7 +427,9 @@ def solve_matched_contact3d(mesh, prescribed_displacement, youngs_modulus, poiss
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         try:
-            result = solve_matched_contact_3d(bodies, contact, normals=normals)
+            timed = {} if duration is None else dict(duration=max(float(duration), 0.0))
+            result = solve_matched_contact_3d(bodies, contact, normals=normals, before_factorization=before_factorization,
+                                              **timed)
         except ContactHoldingError as exc:
             def motions(row):
                 sensed = exc.reason == "lifts" or (exc.reason == "unfixed" and exc.one_way)
@@ -434,6 +444,10 @@ def solve_matched_contact3d(mesh, prescribed_displacement, youngs_modulus, poiss
                     for row in exc.free]
             moving = sorted({names.index(n) for b in exc.bodies for n in body_names(b)})
             raise ContactRefused(str(exc), exc.reason, [names[i] for i in moving], free, exc.one_way) from None
+        except ContactTimeLimitError as exc:
+            refused = ContactRefused(str(exc), "time")
+            refused.duration, refused.sets, refused.inner_iterations = exc.duration, exc.sets, exc.inner_iterations
+            raise refused from None
         except ContactConvergenceError as exc:
             refused = ContactRefused(str(exc), "settle")
             refused.iterations = len(exc.history) if getattr(exc, "history", None) else None
@@ -463,6 +477,7 @@ def solve_matched_contact3d(mesh, prescribed_displacement, youngs_modulus, poiss
                              force=np.asarray(c.contact_force), normal_force=float(c.normal_force),
                              area=float(c.contact_area), paired_area=float(c.paired_area)))
     solution = types.SimpleNamespace(**out, pairs=per_pair, iterations=int(result.iterations),
+                                     factorized=bool(result.factorized), inner_iterations=int(result.inner_iterations),
                                      complementarity_residual=float(result.complementarity_residual))
     return solution, solver_version, found
 
