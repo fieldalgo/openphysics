@@ -411,7 +411,9 @@ def face_cut_on(nodes, faces, speed):
     if n <= 600:
         value = eigh(stiff.toarray(), mass.toarray(), eigvals_only=True, subset_by_index=[1, 1])[0]
     else:
+        from galerkin.kernels import arpack_inverse
         shift = -1.0 / np.ptp(q, axis=0).max() ** 2
-        value = np.sort(eigsh(stiff.tocsc(), k=2, M=mass.tocsc(), sigma=shift, return_eigenvectors=False,
-                              **_arpack_rng("eigsh")))[1]
+        stiff, mass = stiff.tocsc(), mass.tocsc()
+        value = np.sort(eigsh(stiff, k=2, M=mass, sigma=shift, return_eigenvectors=False,
+                              OPinv=arpack_inverse(stiff, M=mass, sigma=shift, hermitian=True), **_arpack_rng("eigsh")))[1]
     return float(speed * np.sqrt(value) / (2 * np.pi))

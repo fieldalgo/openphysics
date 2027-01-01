@@ -32,7 +32,7 @@ from ._public import ResultSurface, refuse_text
 from .core.checks import contains_live
 from .core.eigen import arpack_rng, arpack_search
 from .mesh import ShellMesh
-from .core.solve import splu
+from .core.solve import arpack_inverse, splu
 
 __all__ = ["ShellPath", "ShellCriticalPoint", "ShellPathWarning", "imperfect_mesh", "solve_laminated_shell_path"]
 
@@ -276,7 +276,7 @@ class _Factor:
                 self.count = int((la.eigvalsh(self.scaled.toarray(), check_finite=False) < 0).sum())
             else:
                 values = arpack_search(spla.eigsh, self.scaled, k=20, sigma=0.0, which="LM", return_eigenvectors=False,
-                                       v0=np.random.default_rng(0).standard_normal(n), **arpack_rng("eigsh"))
+                                       OPinv=arpack_inverse(self.scaled, sigma=0.0, hermitian=True), v0=np.random.default_rng(0).standard_normal(n), **arpack_rng("eigsh"))
                 self.count, self.certain = int((values < 0).sum()), False         # only those nearest zero were seen
         return self.count
 
