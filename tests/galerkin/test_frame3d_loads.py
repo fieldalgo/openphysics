@@ -476,3 +476,23 @@ def test_refusals_on_a_truss_bar():
         solve_frame_3d(nodes, bar, held=held, springs={1: {"rx": 1e3}})
     r = solve_frame_3d(nodes, bar, held=held, point_forces={0: [(0.5, (1e3, 0, 0))]})
     assert abs(r.reaction_force[0, 0] / -750.0 - 1) <= 1e-10
+
+
+def test_of_equal_largest_stresses_the_first_is_reported():
+    """A member whose normal stress is 1 at its start and 1 + 1 ulp at its end: equal to rounding. The larger of them
+    was reported, so the position and section point of equal maxima (a symmetric beam's ends, 7.5e-16 apart on the
+    Studio portal) followed the platform's last digit (x = L on macOS, x = 0 on Linux). The first stays now (before
+    the change x = L was reported)."""
+    import types
+    from galerkin import frame3d
+    length, one = 6.0, 1.0
+    ulp = np.nextafter(one, 2.0) - one
+    section = types.SimpleNamespace(section_points=np.array([[0.0, 0.0]]), second_moment_of_area=(1.0, 1.0),
+                                    cross_section_area=1.0)
+    polynomials = np.zeros((6, 3))
+    polynomials[0] = [one, ulp / length, 0.0]                         # N = 1 + (ulp / L) x, the stress N / A
+    stand_in = types.SimpleNamespace(sections=[section], _polynomials=[polynomials], position=[np.array([0.0, length])])
+    cls = next(c for c in vars(frame3d).values() if isinstance(c, type) and hasattr(c, "largest_normal_stress"))
+    value, x, point = cls.largest_normal_stress(stand_in, 0)
+    assert one + ulp / length * length > one                          # the end is one ulp larger
+    assert (value, x, point) == (one, 0.0, 0)
