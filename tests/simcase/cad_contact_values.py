@@ -724,9 +724,13 @@ def build():
             "layers on a post), all steel, the layers in contact (lower the slave), symmetry on x = 0 and y = 0, the "
             "post's bottom held in z, 1 MPa on the upper layer's top; order 2 at h 0.5 mm. The contact's force is the "
             "pressure's (1e-9). The record's mesh solved again by cad_contact_reference.py: the largest displacement "
-            "within 1e-3 (two discretizations of the same constraint on coincident nodes, which a pressed flat "
-            "contact leaves nearly alike; 1e-3 leaves the engine its own pressure space), the area within one ring "
-            "and the pressing vertices differing only next to the reference's boundary. Faces are named in words and "
+            "within 1e-3, the area within one ring and the pressing vertices differing only next to the reference's "
+            "boundary. The 1e-3 follows CT14's rule (about a seventh of the reference's own change from h to h/2, "
+            "no finer than 1e-3): measured at order 2 on the worker's meshes of this file, the reference's largest "
+            "displacement is 0.5978756 mm at h 1 mm and 0.5981988 mm at h 0.5 mm (5.4e-4 apart; the force 50 N, "
+            "372 of 403 slave vertices pressing at h 0.5 mm), so the floor decides. The pair is h 1 to h 0.5, not "
+            "h 0.5 to h 0.25: at h 0.25 mm the reference's direct solver (SuperLU) did not fit in 12 GB, and the "
+            "coarser pair changes at least as much. Faces are named in words and "
             "found on the replayed model by the runner (the imported faces have no sketch names)."),
     })
 
@@ -747,15 +751,19 @@ def build():
             "expect": {}},
            {"op": "same_mesh_contact_reference", "label": "tee", "reference": "cad_contact_reference.solve",
             "expect": {"max_displacement_mm": {"tol": {"rel": 1e-3}},
-                       "normal_force_n": {"tol": {"rel": 1e-3}},
+                       "normal_force_n": {"tol": {"rel": 1e-2}},
                        "area_mm2": {"tol": {"abs": "one ring, as CT6"}}, "if_mesh_not_whole": "not_compared"}}],
         "expect_text": (
             f"CT1's stack with body7's top moved by dz = {top_d * 1e6:.5f} um (CT1's top displacement) instead of "
             "the pressure, so that each body is held by its own supports: the pressure is then 10 MPa, everything "
             "as CT1 (1e-9). And CT6's T with its boss's top moved by dz = -0.001 mm besides dx = dy = 0 on the cap: "
-            "held by its own supports, it is compared with the independent code on the same mesh (the largest "
-            "displacement and the force within 1e-3, the area within one ring): section 11.6's same answer where "
-            "the supports hold every group."),
+            "held by its own supports, it is compared with the independent code on the same mesh: section 11.6's "
+            "same answer where the supports hold every group. The tolerances are about a seventh of that code's "
+            "own change from h 2 mm to h 1 mm, and no finer than 1e-3: at order 1 on the worker's meshes its "
+            "largest displacement is 1.010382e-3 mm and then 1.008317e-3 mm (0.2 %), its force 575.62 N and then "
+            "532.36 N (7.5 %). So the largest displacement within 1e-3 and the force within 1e-2 (the same "
+            "discretization on the same mesh, by other code, differs by much less than a halving of the mesh), the "
+            "area within one ring."),
     })
 
     # CT15: tipping, inside and outside the base
