@@ -645,6 +645,7 @@ def _flow_factor(points, lifted, outward, value, held, own):
 
 
 def _callback(value, override):
+    """The velocity ``value``, or ``override[point]`` at the points that have one. ``reads``: what it returns depends on."""
     def velocity(points):
         points = np.asarray(points, dtype=float).reshape(-1, 3)
         out = np.empty((len(points), 3))
@@ -654,6 +655,7 @@ def _callback(value, override):
             if hit is not None:
                 out[i] = hit
         return out
+    velocity.reads = (value, override)
     return velocity
 
 

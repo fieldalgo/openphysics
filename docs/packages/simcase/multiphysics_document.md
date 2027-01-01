@@ -536,7 +536,7 @@ h = Nu k/D ≈ 4.1 × 0.026 / 2.67 mm = 40 W/(m² K) of a long duct: about 38 K.
   (estimated from the three). **Nor does the absence of `W-ENERGY-BALANCE` make the temperature right**: under moving water the
   mean rise of that neck is about 5 % too high at 0.2 mm without it. Solve such a part on two meshes.
 - A [sweep](#sweeps-one-value-several-points) may take the voltage or a component of the inlet velocity. The flow is solved
-  again at every voltage. Studio opens and checks the document and does not run it.
+  once for all voltages. Studio opens and checks the document and does not run it.
 
 Checks J1 to J11, fixed before the code
 ([`tests/simcase/test_multiphysics_current_cooled3d.py`](../../../tests/simcase/test_multiphysics_current_cooled3d.py);
@@ -690,8 +690,23 @@ the temperature and the stress of every voltage.
   are `cancelled`.
 - **Nothing is solved twice without need.** The physics that the swept value does not reach through the couplings are solved at
   the first point and used again; each point lists them under `reused`. Sweeping the first physics
-  of a chain, such as its voltage, changes them all. Every physics that is solved meshes the geometry
-  again at every point.
+  of a chain, such as its voltage, changes them all. Inside a physics that is solved again, its mesh and the flow of a
+  [part that a fluid cools](#a-part-that-a-fluid-cools) are used again when everything they are made from is the same, byte for
+  byte, as at the last point: for the mesh the whole text of that physics' entry, geometry, materials and mesh; for the flow its mesh,
+  model, viscosity, density, boundary velocities, tractions, body force and the solver's settings. So a voltage or an inlet temperature
+  solves the flow once, and an inlet speed solves it at every point. The swept path itself decides nothing, and what cannot be compared is
+  solved again. The warnings of a flow used again are told at every point; its time in the point's `timing` is then near zero.
+- **Several points at once.** `simcase run model.json --workers 2` solves the points in two processes of one BLAS thread each.
+  Without it they run one after another, which needs less memory and for a flow that is used again can be as fast, because each process solves
+  the flow for itself. The first point runs alone: its peak memory tells how many workers the available memory holds, and
+  a smaller number is said in `log.txt` (where the memory cannot be read, as on macOS, the number is as asked). A process that ends
+  without an answer has its point solved once more; if that one ends too, the point is `refused` with the words that
+  the memory may have been too small and that fewer workers can help.
+  The points' arrays and the order in every file do not depend on the number of workers. The `reused` lists and `log.txt` can: which
+  physics a process had solved before depends on the points it got. That changes no other file.
+- **Threads.** The command line and every worker use one BLAS thread. Python without `workers` uses the threads of its
+  environment, and some results, such as optical modes, then differ in their last digits from those of one
+  thread. For equal bits set `OPENBLAS_NUM_THREADS=1` before Python starts.
 - **Memory and disk.** `simcase run` saves each point as it ends and keeps none of its fields, so memory does not
   grow with the number of points. The disk does: each point has its `fields.npz` files. With
   `results.save_fields` false it has none, and `sweep.csv` still has the numbers.
@@ -741,11 +756,12 @@ point. Its `study` has the `parameter`, the `values` in SI and the `points`, in 
   inputs, times and lists of more than 16 numbers;
 - for `refused`: `code` (null for an error without one), `path` and `message`.
 
-`complete` is false when a point is `cancelled`. `summary.json` and `sweep.csv` are written again after every point. What a point is told
+`complete` is false when a point is `cancelled`. `summary.json` and `sweep.csv` are replaced whole after every point, and a folder
+`point_<k>` is always a whole result. What a point is told
 is added to the sweep's `diagnostics` as `point k (value): …`, once per code and path; each
 point's own `summary.json` has all of it. The warnings are not given as Python warnings. The output folder must not exist yet, so no point of an
 earlier sweep can be taken for one of this. A point that could not be saved whole is left as
-`point_<k>.partial`.
+`point_<k>.partial`; with workers it is removed.
 
 Checks S1 to S11, fixed before the sweep was written
 ([`tests/simcase/test_multiphysics_sweep.py`](../../../tests/simcase/test_multiphysics_sweep.py);
@@ -776,6 +792,25 @@ Checks of a swept component, fixed before it was written
 | C4 the push on the walls | EαA × the volume mean of the plate's rise; both fall with the speed | 1e-8 | 2e-15 at 0.2 m/s; they fall |
 | C5 the strip's free end under 1 and 2 MPa | u grows by tL(1 + ν)(1 − 2ν)/(E(1 − ν)) | 1e-8 | passed |
 | C11 a speed of 50 m/s among the others | refused, and the others as C1 | as stated | as stated |
+
+Checks of the answers used again and of the workers, fixed before they were written
+([`tests/simcase/test_multiphysics_sweep_reuse.py`](../../../tests/simcase/test_multiphysics_sweep_reuse.py), smaller; measured on
+Linux x86-64 with 4 cores, 2027-01-01). The busbar is [the one a current heats](#a-part-that-a-current-heats-and-a-fluid-cools):
+
+| Check | Reference | Threshold | Measured |
+|---|---|---|---|
+| P1 three points of the busbar at 0.8 mm, the strip, heat → modes; no workers, 1, 2 and 3; the values reversed | the document written by hand | every array byte for byte, every summary and `model.json` but the times | the same |
+| P2 the same with the threads left to the environment, in Python | the document solved alone in the same way | the same for the busbar and the strip; the modes are measured | the same, the modes too at 0.04 µm; at 0.02 µm the modes with one thread and with more differ in their last digits |
+| P3 one change at a time: inlet speed, outlet traction, body force, viscosity, density, flow model, mesh size, geometry; voltage, inlet temperature, conductivity of the air, stress-free temperature | flow solves counted; the document solved alone | solved again for the first eight, not for the last four; byte for byte | as stated; the same |
+| P3 a setting of the flow's solver, given or filled in | flow solves counted | solved again | as stated |
+| P4 the kept flow after the later points; its warnings | its bytes at the first point; every point | the same; told at each | as stated |
+| P5 a refused point, a worker killed once and twice, a callback that raises, the sweep's process killed | the rules above; P1 for the other points | as stated, and no process left | as stated |
+| P6 the busbar at 0.5 mm, 10 voltages, `simcase run` | the version before | at least 3 times as fast | 67.4 and 67.8 s against 256.7 and 246.8 s: 3.6 times at the least |
+| P7 the peak memory of that run | the version before | at most 10 % more | 879 and 866 MB against 891 and 897 MB |
+| P8 the five examples of this page, each a single run | the version before | every array byte for byte, every summary but the times | the same |
+
+With two workers the sweep of P6 took 54.0 s and its processes together up to 1,609 MB; with three, 49.6 s and 2,121 MB (one process: 67.6 s and 845 MB).
+Each worker solves the flow once for itself, so more workers gain little here.
 
 ## Results: `multiphysics-run-v1`
 
@@ -830,13 +865,20 @@ result.save("heated_slab_results")
 
 `run(doc)` of a sweep gives a `multiphysics_sweep.MultiphysicsSweepResult`: `points` (the entries above) and
 `results[k]`, the result of point `k`, all held in memory until `save`. `multiphysics.run(doc, outdir="volts")`
-saves each point as it ends and holds none, as `simcase run` does; the files are the same.
+saves each point as it ends and holds none, as `simcase run` does; the files are the same. With `outdir`, `workers=2` solves the
+points in two processes; a script then does its work under `if __name__ == "__main__":`, because every process imports it.
+`multiphysics_sweep.swept_quantity(tree, parameter)` gives the written value and the name of its quantity when a sweep can vary
+`parameter`, else None.
 
 `multiphysics.run(doc, on_event=callback)` calls `callback` with one JSON-data dict per step,
 in order, for a progress display: `physics_started` and `physics_finished` (with `seconds`)
 for each physics, and for an accepted loop `loop_started`, one `loop_iteration` per measured
-residual (`iteration`, `residual`, `unit`) and `loop_finished` (`iterations`). A sweep adds `point_started`
-(`point`, `points`) and `point_finished` (with `status` and `seconds`) around the events of each point.
+residual (`iteration`, `residual`, `unit`) and `loop_finished` (`iterations`). A sweep adds `point` to these and puts `point_started`
+(`point`, `points`, `authored`) and `point_finished` (also `status`, `seconds` and `entry`, the point's entry in
+`summary.json`, which is written by then) around the events of each point. With `workers` the points' own events do not come;
+`points_running` gives the `points` at work about every second, and `workers_reduced` (`asked`, `workers`, `peak_bytes`, `available_bytes`) says
+that the memory holds fewer. An exception raised in the callback ends the sweep and its processes: the finished points stay in `outdir`, the
+others are `cancelled`.
 
 `multiphysics.run(doc, on_result=keep)` calls `keep(name, result)` as soon as a physics is solved, before its
 `physics_finished` event, with the object that `results[name]` of the returned result holds. The members of an
