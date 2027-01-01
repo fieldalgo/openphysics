@@ -487,3 +487,25 @@ def test_diagonal_pivot_factor_refuses_a_zero_diagonal_and_large_growth():
     tiny = _sp.csc_matrix(_sp.block_diag([_sp.csr_matrix([[1e-12, 1.0], [1.0, 1e-12]])] * 20))
     fac = diagonal_pivot_factor(tiny)
     assert not fac.accepted and "growth" in fac.reason
+
+
+@pytest.mark.parametrize("zero", ["row", "column"])
+def test_a_matrix_with_a_zero_row_or_column_is_refused_before_superlu(zero):
+    """SuperLU meets a row of zeros with BLAS calls whose arguments are illegal (dtrsv with lda < n); OpenBLAS prints
+    that and goes on, Apple's Accelerate ends the process (a phase-field body cut by a band of damage 1 with
+    residual_stiffness 0, macOS). Such a matrix is exactly singular: factored raises SuperLU's own RuntimeError
+    without calling the factor (before the change the factor was called)."""
+    import scipy.sparse as sps
+    from galerkin.core.solve import factored, spd_factor
+    dense = np.array([[4.0, 1.0, 0.0], [1.0, 3.0, 0.0], [0.0, 0.0, 0.0]])
+    if zero == "column":
+        dense[2] = [0.0, 1.0, 0.0]          # row 2 holds an entry, column 2 none
+    calls = []
+
+    def factor(matrix, **options):
+        calls.append(options)
+        raise AssertionError("the factor was called")
+    for call in (lambda: factored(factor, sps.csc_matrix(dense)), lambda: spd_factor(factor, sps.csc_matrix(dense))):
+        with pytest.raises(RuntimeError, match="exactly singular"):
+            call()
+    assert calls == []
