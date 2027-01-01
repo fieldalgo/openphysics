@@ -2028,9 +2028,13 @@ def solve_compressible_flow_2d(mesh, *, gas=None, initial_mass_density, initial_
                           RuntimeWarning, stacklevel=2)
     for tag, entering in boundary.outflow_backflow_by_tag.items():
         if entering:
-            warnings.warn(f"SubsonicOutflow {tag!r}: gas entered through the outflow at {entering} edge-stages (an "
-                          "outflow fixes only the pressure there; move the boundary further away or use an inflow "
-                          "condition)", RuntimeWarning, stacklevel=2)
+            warnings.warn(f"SubsonicOutflow {tag!r}: gas entered through the outflow at {entering} edge-stages. "
+                          "This outflow fixes only the pressure, so the temperature and speed of the gas that enters "
+                          "are not determined, and the result depends on them; lower the outflow pressure (below the "
+                          "normal-shock pressure of the flow that reaches it, if that flow is supersonic), move the "
+                          "outflow further away, or make that boundary an inflow. Gas that enters only while the "
+                          "flow starts, or in a small share of the outflow, can come with a correct answer",
+                          RuntimeWarning, stacklevel=2)
     final = np.stack(_primitive(U, g), axis=1)
     shocked_at_end = {}
     for idx, cond, tag in boundary.groups:
