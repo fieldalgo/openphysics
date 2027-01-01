@@ -56,9 +56,9 @@ __all__ = ["BuoyantFlow3DCheckError", "BuoyantFlow3DConvergenceError", "BuoyantF
 MAX_DIRECT_UNKNOWNS = 68_981
 MAX_ITERATIVE_UNKNOWNS = 154_457
 REST_HEAT = 1e-2                   # at rest above onset: the conductance at most this above the conduction's
-#: below this many cells along g (the extent over the mean edge length) the onset measured on the mesh is also
-#: measured on the mesh split into eight and the two are extrapolated: the cube's own onset is 1.0523 times the fine
-#: one at n = 4 cells along its height, 1.1355 at 3 and 1.552 at 2
+#: below this many cells along g (the extent over the volume-weighted mean edge length) the onset measured on the
+#: mesh is also measured on the mesh split into eight and the two are extrapolated: the cube's own onset is 1.0523
+#: times the fine one at n = 4 cells along its height, 1.1355 at 3 and 1.552 at 2
 MESH_ONSET_CELLS = 4
 #: the order of that extrapolation, from the cube's factors (3.4 from n = 2 to 4, 3.86 from 4 to 8): it gives 1.0038
 #: from n = 2 and 4 and 1.0001 from 3 and 6
@@ -789,10 +789,14 @@ def _extrapolated_onset(system, coarse):
 
 
 def _mean_edge(fluid, tets):
-    """The mean length of the edges of these tetrahedra of the fluid mesh."""
-    pairs = fluid.tets[tets][:, [[0, 1], [0, 2], [0, 3], [1, 2], [1, 3], [2, 3]]].reshape(-1, 2)
-    edges = np.unique(np.sort(pairs, axis=1), axis=0)
-    return float(np.linalg.norm(fluid.nodes[edges[:, 0]] - fluid.nodes[edges[:, 1]], axis=1).mean())
+    """The volume-weighted mean edge length of these tetrahedra of the fluid mesh: the sum of volume times mean edge
+    over the volume. Weighted by volume, a refined corner does not fill the average, and the coarse bulk, which sets
+    how far the mesh's own onset is off, is what counts."""
+    x = np.asarray(fluid.nodes, dtype=float)[np.asarray(fluid.tets)[tets]]
+    edges = np.stack([np.linalg.norm(x[:, a] - x[:, b], axis=1)
+                      for a, b in ((0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (2, 3))], axis=1)
+    volume = np.abs(np.einsum("ti,ti->t", x[:, 1] - x[:, 0], np.cross(x[:, 2] - x[:, 0], x[:, 3] - x[:, 0]))) / 6
+    return float(volume @ edges.mean(axis=1) / volume.sum())
 
 
 def _mesh_onset(system, conduction):
