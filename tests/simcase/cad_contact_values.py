@@ -725,7 +725,12 @@ def build():
              "study": study(2), "h_mm": 1.0, "code": "CAD_STRUCTURE",
              "params": {"reason": "contact_memory", "unknowns": "> 0", "contact_vertices": "> 0",
                         "need_mb": "> limit_mb", "limit_mb": "as set", "element_order": 2},
-             "why": "the count above the run's memory (section 11.10); the count's figures are not fixed yet"}]]
+             "why": "the count above the run's memory (section 11.10); the count's figures are not fixed yet",
+             "deferred": ("a fault of this fixture, decided by the coordinator (2027-01-01): the count read from a "
+                          "refusal that did not finish counting (688 MB at a 489 MB limit) is an upper bound; the count "
+                          "that finishes (430 MB at 588 MB) minus 100 is below the mesh's own estimate before meshing "
+                          "(488 MB), so this model cannot reach contact_memory. Rewritten, with a model whose contact "
+                          "count is above that estimate, once the engine's iterative solve changes the order 2 count")}]]
         # the thermo_structural refusal on a document a thermo_structural study can run but for the pair: CT9a's
         # heat conditions and conductors, so that no earlier check (the heat supports) answers first
         + [{"op": "start", "fixture": "stack"}, *hot, *holding,
@@ -737,7 +742,9 @@ def build():
             "'contact' in a version 16 document; a thermo_structural study with the contact pair with CAD_STRUCTURE, "
             "reason contact_kind, pairs [~body3|body7] (on CT1's blocks with CT9a's conductors and heat conditions, so that the study "
             "could run but for the pair); a run whose memory count is above its limit with contact_memory and its params, the "
-            "limit set below the count the refusal itself reports (section 11.10 fixes no figure yet). "
+            "limit set below the count the refusal itself reports (section 11.10 fixes no figure yet; deferred: on "
+            "this model the finished count minus 100 falls below the mesh's own memory estimate, so the item waits for "
+            "a model the coordinator will choose). "
             "contact_free and contact_lifts are CT7's and CT8's (and CT5's, CT15's, CT16's and CT17's), "
             "contact_unfixed CT17's. contact_settle and the record "
             "check (reason contact) are the engine's and the server's own failures and are not made to happen here; "
@@ -1012,6 +1019,8 @@ def corpus():
             "ratio": "The ratio of a quantity of two runs.",
             "same_mesh_contact_reference": "Solve the record's mesh again with cad_contact_reference.solve and compare.",
             "records_unchanged": "Run corpora before and after and compare their records.",
+            "deferred": "(a key of a step) The step is not run, for the reason given, until the case is rewritten; "
+                        "reported as not run, never as passed.",
             "records_equal": "Run the study (also_studies beside it in the document) once with each of the two "
                              "interface entries and compare the two records as compare says; state_named: the "
                              "state the record names for the pair.",

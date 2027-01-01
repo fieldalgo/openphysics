@@ -964,6 +964,8 @@ def run_case(cid):
         op = step["op"]
         label = step.get("label", op)
         try:
+            if step.get("deferred"):
+                raise NotRun(f"deferred: {step['deferred']}")
             if op == "set_material":
                 model.set_material(step)
             elif op == "set_condition":
