@@ -906,13 +906,54 @@ function weighing(d,study){
  const mats=new Map(d.materials.map(m=>[m.id,m])),entry=new Map(d.bodies.map(b=>[b.body,b.material]));
  return {a,density:b=>{const x=mats.get(entry.get(b))?.density;return typeof x==='number'?x:null;}};
 }
-function structureValues(v,d,bodies,thermo,strains=false,nodal=false,unused=null,weight=null){
+/** Version 17 section 11.8: the warnings a contact solve may give. */
+export const CONTACT_WARNINGS=Object.freeze(['W-CONTACT-COARSE','W-CONTACT-PRESSURE','W-CONTACT-MISSED','W-CONTACT-P1-CURVED']);
+/**
+ * Version 17 section 11 (contact): the tags "~a|b" (a before b in the model's order) of the pairs in contact a
+ * structural study solves: both bodies among those it solves. A thermo-structural study is refused before it solves one.
+ */
+export function solvedContactTags(d,study,bodies){
+ if(study?.kind!=='structural')return [];
+ const live=new Set(bodies);
+ return (d.interfaces??[]).filter(i=>i.state==='contact'&&i.bodies.every(b=>live.has(b)))
+  .map(i=>[...i.bodies].sort((a,b)=>bodies.indexOf(a)-bodies.indexOf(b))).map(([a,b])=>`~${a}|${b}`);
+}
+/**
+ * Section 11.8's `contacts` (per tag of a pair in contact that touches, at least one), `contact_work_j` and the
+ * optional `warnings`: the slave is the entry's first body, the normal force and the areas not negative, the pressing
+ * vertices at most all of them. The balance of each body with its contact forces is the server's check.
+ */
+function contactValues(v,tags,d){
+ const entries=Object.entries(v.contacts??{});
+ if(!isObject(v.contacts)||!entries.length||!entries.every(([tag,x])=>{
+  if(!tags.includes(tag))return false;
+  const pair=tag.replace(/^~/,'').split('|'),entry=d.interfaces.find(i=>i.state==='contact'&&pair.every(b=>i.bodies.includes(b)));
+  return entry&&exactly(x,['slave','force_n','normal_force_n','area_mm2','paired_area_mm2','max_pressure_pa','max_gap_mm','max_overlap_mm','pressing_vertices','vertices','iterations'])
+   &&x.slave===entry.bodies[0]&&triple(x.force_n)&&[x.normal_force_n,x.area_mm2,x.max_pressure_pa,x.max_gap_mm,x.max_overlap_mm].every(y=>finite(y)&&y>=0)
+   &&positive(x.paired_area_mm2)&&Number.isSafeInteger(x.vertices)&&x.vertices>0&&Number.isSafeInteger(x.pressing_vertices)&&x.pressing_vertices>=0
+   &&x.pressing_vertices<=x.vertices&&Number.isSafeInteger(x.iterations)&&x.iterations>=0;}))return false;
+ if(!finite(v.contact_work_j))return false;
+ if(Object.hasOwn(v,'warnings')&&!(Array.isArray(v.warnings)&&v.warnings.length&&v.warnings.every(w=>exactly(w,['code','message'])
+  &&CONTACT_WARNINGS.includes(w.code)&&typeof w.message==='string')))return false;
+ return true;
+}
+/** Section 11.8's `field.contacts`: per tag of `values.contacts`, the slave vertices (below the node count) with the
+ * pressure (not negative) and the gap at each. */
+function contactField(x,tags,nodes){
+ return exactly(x,tags)&&tags.every(tag=>{
+  const e=x[tag];if(!exactly(e,['nodes','pressure_pa','gap_m']))return false;
+  const n=bytesOf(e.nodes)/4;
+  return Number.isSafeInteger(n)&&n>0&&bytesOf(e.pressure_pa)===n*8&&bytesOf(e.gap_m)===n*8&&unpack(e.nodes,'u4').every(i=>i<nodes)
+   &&unpack(e.pressure_pa,'f8').every(p=>finite(p)&&p>=0)&&unpack(e.gap_m,'f8').every(finite);});
+}
+function structureValues(v,d,bodies,thermo,strains=false,nodal=false,unused=null,weight=null,contact=[]){
  // version 16 section 18.4: the structural conditions on unlisted bodies take no part and are listed last instead
  const out=new Set(unused??[]),taking=d.conditions.filter(c=>!out.has(c.id));
  const supports=taking.filter(c=>CAD_SUPPORT_KINDS.includes(c.kind));
  const loads=taking.filter(c=>conditionCategory(c.kind)==='structural'&&!CAD_SUPPORT_KINDS.includes(c.kind));
  const keys=['reactions_n','loads_n',...(weight?['weight_n']:[]),'force_balance_n',...(thermo?['load_time_s','thermal_force_n','thermal_work_j']:[]),
-  'overlaps','bodies','load_work_j','stress_work_j',...(strains?['thermal_strain_min','thermal_strain_max']:[]),...(unused?.length?['unused_conditions']:[])];
+  'overlaps',...(contact.length?['contacts']:[]),'bodies','load_work_j','stress_work_j',...(contact.length?['contact_work_j']:[]),
+  ...(strains?['thermal_strain_min','thermal_strain_max']:[]),...(unused?.length?['unused_conditions']:[]),...(contact.length&&Object.hasOwn(v??{},'warnings')?['warnings']:[])];
  if(!exactly(v,keys)||(unused?.length&&(Object.keys(v).at(-1)!=='unused_conditions'||JSON.stringify(v.unused_conditions)!==JSON.stringify(unused))))return false;
  if(strains&&!(finite(v.thermal_strain_min)&&finite(v.thermal_strain_max)&&v.thermal_strain_min<=v.thermal_strain_max))return false;
  if(!exactly(v.reactions_n,supports.map(c=>c.id))||!supports.every(c=>triple(v.reactions_n[c.id])))return false;
@@ -933,6 +974,8 @@ function structureValues(v,d,bodies,thermo,strains=false,nodal=false,unused=null
   return pair&&pair.every(b=>live.has(b))&&bodies.indexOf(pair[0])<bodies.indexOf(pair[1])
    &&separated.some(i=>i.bodies.includes(pair[0])&&i.bodies.includes(pair[1]))
    &&exactly(x,['max_overlap_mm'])&&finite(x.max_overlap_mm)&&x.max_overlap_mm>=0;}))return false;
+ // version 17 section 11.8: the pairs in contact the study solves, each that touches, with its forces and areas
+ if(contact.length&&!contactValues(v,contact,d))return false;
  // version 16 section 15.5: at order 2, each body's largest von Mises read at the nodes and where, after the mean's, and its
  // principal stresses read there, after theirs (`nodal` 'all'); an older record has the first pair on curved edges only, or none
  const bodyKeys=['volume_mm3',...(weight?['weight_n']:[]),'max_displacement_mm','max_von_mises_pa',...(nodal?['max_von_mises_nodal_pa','max_von_mises_nodal_at_mm']:[]),
@@ -1105,7 +1148,11 @@ export function isCadStructuralRecord(r){
  }
  // section 15.5: the stress read at the nodes, in the values, the field and the surface together; an older record has none
  const read=order2&&!!sv?.bodies&&Object.hasOwn(sv.bodies[solved[0]]??{},'min_principal_nodal_pa');
- if(!structureValues(sv,d,solved,thermal?{load_time_s:time?time.end_s:null}:null,v3,read?'all':curved,unused,weighing(d,study)))return false;
+ // version 17 section 11.8: a structural study that solves a pair in contact adds its contact keys; the tags of
+ // the pairs that touch are those of `values.contacts`
+ const contactTags=solvedContactTags(d,study,solved);
+ if(!structureValues(sv,d,solved,thermal?{load_time_s:time?time.end_s:null}:null,v3,read?'all':curved,unused,weighing(d,study),contactTags))return false;
+ const touching=contactTags.length?Object.keys(sv.contacts):[];
  if(thermal&&time&&sv.load_time_s!==hv.times_s.at(-1)&&!agrees(sv.load_time_s,hv.times_s.at(-1),time.end_s))return false;
  // a split surface is a surface's: a record without its maps is analysis_adapter 2
  if(split&&(r.maps!=='kept'||solved.length<2))return false;
@@ -1118,7 +1165,7 @@ export function isCadStructuralRecord(r){
  // with several meshes the own field is version 14's, plus a heat source the own mesh receives
  const takes=meshes?received(meshes,meshes.own).filter(k=>k!=='temperature_k'):[];
  const fieldKeys=['nodes_m','tetrahedra','regions','region_names','boundary_faces',...(thermal?['temperature_k']:[]),
-  'displacement_m','von_mises_pa','principal_stress_pa',...(read?['nodal_stress']:[]),...(thermoelastic?['saved_s']:[]),...(order2?['quadratic_edges']:[]),...(curved?['edge_nodes_m']:[]),...takes];
+  'displacement_m','von_mises_pa','principal_stress_pa',...(read?['nodal_stress']:[]),...(thermoelastic?['saved_s']:[]),...(order2?['quadratic_edges']:[]),...(curved?['edge_nodes_m']:[]),...takes,...(touching.length?['contacts']:[])];
  if(!exactly(f,fieldKeys)||!count(nodes)||bytesOf(f.tetrahedra)!==tets*16||bytesOf(f.regions)!==tets*4
     ||JSON.stringify(f.region_names)!==JSON.stringify(solved)||!isObject(f.boundary_faces))return false;
  const faces=Object.keys(f.boundary_faces);
@@ -1129,6 +1176,7 @@ export function isCadStructuralRecord(r){
  if(order2&&(bytesOf(f.quadratic_edges)!==edges*8||!unpack(f.quadratic_edges,'u4').every(i=>i<nodes)))return false;
  // section 17.4: the middle node of every edge, in the order of quadratic_edges
  if(curved&&(bytesOf(f.edge_nodes_m)!==edges*24||!unpack(f.edge_nodes_m,'f8').every(Number.isFinite)))return false;
+ if(touching.length&&!contactField(f.contacts,touching,nodes))return false;
  if(read&&!nodalStress(f.nodal_stress,unpack(f.tetrahedra,'u4'),unpack(f.regions,'u4'),nodes,solved.map(b=>sv.bodies[b])))return false;
  // the heat (and electric) meshes: a transient heat part keeps its fields per saved time when coupled
  // thermo-elastically, and may keep them so otherwise
@@ -1151,12 +1199,19 @@ export function isCadStructuralRecord(r){
  }
  const surf=r.surface,n=surf?.counts?.vertices,t=surf?.counts?.triangles;
  const surfaceKeys=[...SURFACE_BASE,...(thermal?['temperature','temperature_min','temperature_max']:[]),
-  'displacement',...(read?['stress_reading']:[]),'von_mises','principal_max','principal_min','von_mises_min','von_mises_max','principal_min_min','principal_max_max'];
+  'displacement',...(read?['stress_reading']:[]),'von_mises','principal_max','principal_min','von_mises_min','von_mises_max','principal_min_min','principal_max_max',
+  ...(touching.length?['contact_pressure','contact_pressure_max']:[])];
  if(!exactly(surf,surfaceKeys)||!triple(surf.origin_m)||surf.unit!=='mm'||!count(n)||!count(t)||n>(split?nodes*solved.length:nodes)
     ||bytesOf(surf.positions)!==n*12||bytesOf(surf.indices)!==t*12||bytesOf(surf.triangle_faces)!==t*4
     ||!Array.isArray(surf.regions)||JSON.stringify(surf.regions.map(x=>x?.name))!==JSON.stringify(solved)
     ||!Array.isArray(surf.faces)||!surf.faces.length)return false;
  if(read&&surf.stress_reading!=='nodal_average')return false;
+ // section 11.8: the contact pressure at each surface vertex (0 away from the contact areas), its largest in Pa
+ if(touching.length){
+  if(bytesOf(surf.contact_pressure)!==n*4||!exactly(surf.contact_pressure_max,['value','unit'])||surf.contact_pressure_max.unit!=='Pa')return false;
+  const cp=extremes(surf.contact_pressure);
+  if(!cp.values.every(x=>finite(x)&&x>=0)||!rangeOf(surf.contact_pressure_max,cp.max,Math.max(cp.max,1)))return false;
+ }
  // coupled thermo-elasticity keeps the surface fields per saved time too, their ranges over all times
  const at=key=>saved?(Array.isArray(surf[key])&&surf[key].length===saved.length?surf[key]:null):[surf[key]];
  const [stemp,sdisp,svm,spmax,spmin]=['temperature','displacement','von_mises','principal_max','principal_min'].map(at);

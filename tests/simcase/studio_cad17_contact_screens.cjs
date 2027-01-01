@@ -100,3 +100,55 @@ test('the refusals of section 11.9 in words, each saying what to do, in English 
   assert.doesNotMatch(JSON.stringify(R('CAD_STRUCTURE',{reason,bodies:['body6'],pairs:['~body3|body6'],free:plate.free})),/slave|master|active set|multiplier|Lagrange/i,reason);
  assert.match(R('CAD_STRUCTURE',{reason:'balance',error_rel:1e-3}).en,/^The structural solution failed its force balance/,'other reasons as before');
 });
+
+// cad17_contact_record.json: a cad-structural-v2 record of two blocks side by side with the pair in contact, written
+// from a real run of the same document with the pair separated: the entry set to contact, the pair out of `overlaps`,
+// and the contact keys of section 11.8 written to the contract's shapes (not solved): body3, the entry's first body,
+// presses on its face at x = 20 mm with 200 kPa (1 - y / 7 mm) below y = 7 mm and opens above, 3.5 N in all.
+const RECORD=JSON.parse(fs.readFileSync(path.join(__dirname,'cad17_contact_record.json'),'utf8'));
+const TAG='~body3|body6';
+
+test('the record of a structural run with a pair in contact reads, and its contact keys are held to section 11.8',async()=>{
+ const H=await import(root+'workspace-cad-heat-record.mjs');
+ assert.equal(H.isCadStructuralRecord(RECORD),true);
+ const c=RECORD.values.contacts[TAG];
+ assert.deepEqual([c.slave,c.normal_force_n,c.area_mm2,c.paired_area_mm2,c.pressing_vertices,c.vertices],['body3',3.5,35,50,9,14]);
+ const variant=edit=>{const r=structuredClone(RECORD);edit(r);return H.isCadStructuralRecord(r);};
+ assert.equal(variant(r=>{r.document.interfaces[0].state='separated';}),false,'contact keys without a pair in contact');
+ assert.equal(variant(r=>{r.values.contacts[TAG].slave='body6';}),false,'the pressure is taken on the entry\'s first body');
+ assert.equal(variant(r=>{r.values.contacts[TAG].pressing_vertices=15;}),false,'more pressing vertices than vertices');
+ assert.equal(variant(r=>{r.values.contacts[TAG].normal_force_n=-1;}),false,'a pulling normal force');
+ assert.equal(variant(r=>{delete r.values.contact_work_j;}),false,'the contact\'s work kept beside the others');
+ assert.equal(variant(r=>{r.values.warnings=[{code:'W-OTHER',message:'x'}];}),false,'a warning of another code');
+ assert.equal(variant(r=>{delete r.values.warnings;}),true,'warnings only when there are any');
+ assert.equal(variant(r=>{r.values.overlaps={[TAG]:{max_overlap_mm:0}};}),false,'a pair in contact is never in overlaps');
+ assert.equal(variant(r=>{delete r.field.contacts;}),false,'the pressure at the vertices');
+ assert.equal(variant(r=>{r.surface.contact_pressure_max.value*=2;}),false,'the largest surface pressure is that of its values');
+ assert.equal(variant(r=>{delete r.surface.contact_pressure;delete r.surface.contact_pressure_max;}),false,'the pressure on the faces');
+ assert.equal(variant(r=>{delete r.values.contacts;delete r.values.contact_work_j;delete r.values.warnings;delete r.field.contacts;
+  delete r.surface.contact_pressure;delete r.surface.contact_pressure_max;}),false,'a pair in contact that touches has its keys');
+ assert.deepEqual(H.solvedContactTags(RECORD.document,RECORD.document.studies[0],['body3','body6']),[TAG]);
+ assert.deepEqual(H.solvedContactTags(RECORD.document,{...RECORD.document.studies[0],kind:'thermo_structural'},['body3','body6']),[],'refused before it solves one');
+});
+
+test('the summary, its words and units; the rows, the warnings and the pressure map',async()=>{
+ const Y=await import(root+'workspace-cad-summary.mjs'),W=await import(root+'workspace-cad-ko.mjs'),T=await import(root+'workspace-cad-structure-results.mjs');
+ const names=Y.cadRecordSummary?Y.cadRecordSummary(RECORD).map(([n])=>n):null;
+ if(names){const at=names.indexOf(`contacts/${TAG}/normal_force_n`);
+  assert.deepEqual(names.slice(at,at+4),['normal_force_n','area_mm2','max_pressure_pa','max_gap_mm'].map(k=>`contacts/${TAG}/${k}`));}
+ assert.deepEqual(['normal_force_n','area_mm2','max_pressure_pa','max_gap_mm'].map(k=>Y.cadSummaryUnit(`contacts/${TAG}/${k}`)),['N','mm²','Pa','mm']);
+ assert.equal(Y.cadSummaryUnit('reactions_n/bc1/x'),'N','other names as before');
+ assert.deepEqual(W.cadSummaryName(`contacts/${TAG}/normal_force_n`),{en:'body3 · body6: contact normal force',ko:'body3 · body6: 접촉 수직력'});
+ assert.deepEqual(K.contactRows(RECORD.values).map(r=>[r.first,r.second,r.normal_force_n,r.pressing,r.vertices]),[['body3','body6',3.5,9,14]]);
+ assert.deepEqual(K.contactRows({}),[]);
+ for(const code of ['W-CONTACT-COARSE','W-CONTACT-PRESSURE','W-CONTACT-MISSED','W-CONTACT-P1-CURVED']){const w=K.contactWarningWords(code);assert.ok(w.en&&w.ko,code);assert.doesNotMatch(w.en+w.ko,/slave|active set|multiplier/i);}
+ assert.equal(K.contactWarningWords('W-OTHER'),null);
+ assert.deepEqual(T.structureMaps(RECORD).map(m=>m.key),['von_mises','principal_max','principal_min','displacement','contact_pressure']);
+ const surf=T.structureSurface(RECORD,'contact_pressure',0);
+ assert.deepEqual([surf.temperature_min.value,surf.temperature_max.unit],[0,'Pa']);
+ assert.ok(Math.abs(surf.temperature_max.value-2e5)<1,'from 0 to the largest contact pressure');
+ assert.equal(Object.hasOwn(surf,'contact_pressure'),false);
+ assert.match(T.structureMapValuesText('contact_pressure').en,/the contact pressure at each vertex of the touching faces/);
+ const sep=structuredClone(RECORD);
+ assert.deepEqual(T.structureMaps({...sep,surface:(({contact_pressure,contact_pressure_max,...s})=>s)(sep.surface)}).map(m=>m.key),['von_mises','principal_max','principal_min','displacement'],'a record without contact: its maps as before');
+});
