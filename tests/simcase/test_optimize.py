@@ -433,9 +433,10 @@ print(json.dumps({"status": result.status, "history": result.history, "wall": ti
 
 @pytest.mark.slow
 def test_o1_a_vanishing_width_is_refused_by_the_node_limit():
-    """O1: a 1e-6 mm wide slab with 1 mm elements meshes ever more boundary vertices per round; the
-    default node limit ends that point with MeshLimitError within 120 s. A child process with a 300 s
-    timeout turns a regression into a failure instead of a hang."""
+    """O1: a 1e-6 mm wide slab with 1 mm elements would need far more boundary vertices than the default node
+    limit, which ends that point with MeshLimitError within 120 s. It took 23 to 137 s while meshine filled the limit
+    round by round, and a fraction of a second since meshine refuses a region too narrow for it at once. A child process
+    with a 300 s timeout turns a regression into a failure instead of a hang."""
     here = str(Path(__file__).resolve().parent)
     child = subprocess.run([sys.executable, "-c", O1_CHILD, here, *sys.path], capture_output=True, text=True,
                            timeout=300, check=False)
