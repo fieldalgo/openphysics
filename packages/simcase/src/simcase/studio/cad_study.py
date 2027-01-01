@@ -518,6 +518,11 @@ def estimate_sizes(doc, study=None, h_list=None, curve_tolerance_mm=None):
     a positive number is refused with ``CAD_SCHEMA`` at ``/h_list``; a refusal of the whole replay (the worker
     busy, missing or stopped) stands for every size."""
     low, high = SIZES_PER_REQUEST
+    if isinstance(h_list, list):
+        # the request reader gives a number written with a decimal point as Decimal: taken as its float, as the
+        # other CAD routes take h_mm (cad_mesh.run_settings); one beyond a float's range is not finite and refused
+        from decimal import Decimal
+        h_list = [float(h) if isinstance(h, Decimal) and h.is_finite() else h for h in h_list]
     if not (isinstance(h_list, list) and low <= len(h_list) <= high
             and all(isinstance(h, (int, float)) and not isinstance(h, bool) and math.isfinite(h) and h > 0
                     for h in h_list)):
