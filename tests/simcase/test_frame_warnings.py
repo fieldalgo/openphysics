@@ -198,11 +198,7 @@ def test_a_member_is_judged_by_its_own_deflection(sway):
         assert "the deflection of member m is about 80 % too small" in said
 
 
-@pytest.mark.parametrize("ratio", [0.31, 0.7, 0.95])
-def test_a_member_near_its_buckling_load_is_judged_however_small_its_bow(ratio):
-    # a pinned column pushed by ratio times its Euler load, with a side load that bows it by less than 1/1000 of its
-    # length, beside a column whose end moves more. The rule is "more than 0.3" (PUSHED): the first case was 0.3
-    # itself, judged on Linux because its share rounded one ulp above and not on macOS, so it is 0.31, inside the rule
+def _pushed_column(ratio):
     data = _bar("frame3d", {"a": ["ux", "uy", "uz", "rx"], "b": ["uy", "uz", "rx"], "c": ["clamped"]}, parts=4,
                 nodal_loads=[{"node": "b", "force": [f"{-ratio * math.pi ** 2 * EI!r} N", "0 N", "0 N"]},
                              {"node": "d", "force": [f"{0.03 * 3.0 * EI / 1.5 ** 3!r} N", "0 N", "0 N"]}],
@@ -211,7 +207,22 @@ def test_a_member_near_its_buckling_load_is_judged_however_small_its_bow(ratio):
     block = data["geometry"]["frame"]
     block["nodes"].update(c=[0, 5, 0], d=[0, 5, 1.5])
     block["members"]["other"] = {**block["members"]["m"], "start": "c", "end": "d", "orientation": [1, 0, 0]}
-    said = _said(_run(data))
+    return data
+
+
+def test_a_member_below_the_pushed_share_with_a_small_bow_is_not_judged():
+    """The same column at 0.29 of its Euler load, below the rule's "more than 0.3" (PUSHED), with a bow below 1/1000 of
+    its length: it is not judged, so no deflection or bow warning names it (review of the 0.31 case)."""
+    said = _said(_run(_pushed_column(0.29)))
+    assert "deflection of member m" not in said and "bow of member m" not in said
+
+
+@pytest.mark.parametrize("ratio", [0.31, 0.7, 0.95])
+def test_a_member_near_its_buckling_load_is_judged_however_small_its_bow(ratio):
+    # a pinned column pushed by ratio times its Euler load, with a side load that bows it by less than 1/1000 of its
+    # length, beside a column whose end moves more. The rule is "more than 0.3" (PUSHED): the first case was 0.3
+    # itself, judged on Linux because its share rounded one ulp above and not on macOS, so it is 0.31, inside the rule
+    said = _said(_run(_pushed_column(ratio)))
     assert "deflection of member m" in said or "bow of member m" in said
     assert ("more than 0.9 of the frame's linear buckling load" in said) is (ratio > 0.9)
 
