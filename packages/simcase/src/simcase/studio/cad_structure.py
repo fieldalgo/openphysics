@@ -655,10 +655,12 @@ def _outward_normals(nodes, tri):
 
 def _overlaps(mesh, u, contacts, skip=()):
     """Section 10: each separated pair's largest overlap of coincident nodes after the solve, in mm. ``skip``: the tags of
-    the pairs in contact, which are meshed apart too but are not separated (cad_document_v17.md section 11.8)."""
+    the pairs in contact, which are meshed apart too but are not separated (cad_document_v17.md section 11.8). A pair
+    with a body the solve leaves out (a study's ``bodies``, cad_document_v16.md section 18) is not measured and not
+    named: its other side is not in the mesh."""
     out = {}
     for c in contacts:
-        if c["state"] != "separated" or c["tag"] in skip:
+        if c["state"] != "separated" or c["tag"] in skip or not all(b in mesh.bodies for b in c["bodies"]):
             continue
         out[c["tag"]] = _overlap(mesh, u, c["tag"], c["bodies"])
     return out
