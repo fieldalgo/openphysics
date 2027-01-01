@@ -72,6 +72,13 @@ ROUND = 1e-6
 #: in 2 or 3 sets)
 TOUCH = 1e-9
 PRESS = 1e-9
+#: r, the weight of the gaps in the factored matrix, times this when some rigid motion is held by contact alone
+#: (times 1 otherwise). The open vertices' rows of the pressures' operator have their smallest eigenvalue near 7e-4 / r
+#: (relative), the pressing ones near 0.1 r: on CAD meshes of two plates, the upper one held along z by the contact
+#: alone, r times 0.1 took 29 GMRES solves per set on 4,115 contact vertices (69 at r times 1) and 2,120 solves in
+#: 1,461 s on 14,117 (4,842 and about 2,700 s); on the same plates both held by supports r times 0.1 took 231 solves
+#: (122 at r times 1), which those keep
+CONTACT_HELD_WEIGHT = 0.1
 #: GMRES tolerances of the pressures: passing sets, the last set
 ROUGH, TOLERANCE = 1e-4, 1e-11
 #: a caller's normal more than this (rad) from the facet's somewhere on a pair: the face is curved
@@ -511,7 +518,7 @@ def _span(columns):
 class _Once:
     """One Cholesky factor of K + r G^T W^-1 G for every active set; the pressures by GMRES."""
 
-    def __init__(self, K, G, w, free, points, groups):
+    def __init__(self, K, G, w, free, points, groups, weight=1.0):
         self.free, self.K, self.G, self.w = free, K, G, w
         self.Gf = G[:, free].tocsr()
         self.able = np.asarray(abs(self.Gf).sum(axis=1)).ravel() > 1e-9 * w
@@ -519,7 +526,7 @@ class _Once:
         on = self.Gf[self.able]
         per = np.asarray(on.multiply(on).sum(axis=0)).ravel()
         touched = per > 1e-18 * max(per.max(), 1e-300)
-        self.r = Kf.diagonal()[touched].mean() / np.median(w) if touched.any() else 0.0
+        self.r = weight * Kf.diagonal()[touched].mean() / np.median(w) if touched.any() else 0.0
         S = (Kf + self.r * (on.T @ sp.diags(1 / w[self.able]) @ on)).tocsc()
         S.sum_duplicates()
         S.sort_indices()
@@ -642,7 +649,9 @@ def solve_matched_contact_3d(bodies, contact_pairs, *, normals=None):
                          shape=(len(group), len(group)))
     group = sp.csgraph.connected_components(link, directed=False)[1]
     points = np.vstack([s["x"] for s in systems])
-    once = _Once(K, G, w, free_dofs, points[free_dofs // 3], group[free_dofs // 3])
+    held_by_contact = bool(R.shape[1])                                                 # a rigid motion only contact holds
+    once = _Once(K, G, w, free_dofs, points[free_dofs // 3], group[free_dofs // 3],
+                 CONTACT_HELD_WEIGHT if held_by_contact else 1.0)
     u = np.zeros(offsets[-1])
     u[fixed] = values
     history, rows = [], np.concatenate([[0], np.cumsum([len(pr["nodes"]) for pr in pairs])])
