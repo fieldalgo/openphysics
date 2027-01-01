@@ -28,10 +28,11 @@ neither returns a silently wrong number.
 """
 import functools
 import sys
+import warnings
 
 import numpy as np
 import scipy.sparse as sp
-from scipy.sparse.linalg import splu
+from scipy.sparse.csgraph import structural_rank
 
 from .factor_notes import note as _note
 
@@ -83,6 +84,69 @@ def _refuse_zero_rows(matrix):
     size = abs(matrix)
     if (np.asarray(size.sum(axis=1)).ravel() == 0).any() or (np.asarray(size.sum(axis=0)).ravel() == 0).any():
         raise RuntimeError("Factor is exactly singular")
+
+
+# SciPy's SuperLU, all through here. SuperLU may end the process on a structurally singular matrix instead of refusing
+# it: a square matrix with fewer independent places for pivots than rows, such as one with a row or a column of zeros,
+# or two rows whose only entry is in the same column. On Linux (SciPy 1.18.1) some small unsymmetric such matrices end in
+# a segmentation fault; on macOS a row of zeros makes SuperLU call BLAS with illegal arguments and Apple's Accelerate
+# ends the process. Each function below refuses such a matrix as SciPy's own function refuses an exactly singular one,
+# then calls that function (looked up on scipy.sparse.linalg at each call) with the same arguments, so every other
+# answer is SciPy's, bit for bit. tests/galerkin/test_superlu_entry.py keeps every other call off SciPy's.
+
+def structurally_singular(matrix):
+    """Whether a square SciPy sparse ``matrix`` is singular whatever its nonzero values: its structural rank (the size
+    of a largest matching of rows to columns through its nonzero entries; stored zeros do not count) is below its size. One
+    matching over the entries: 0.5 ms for 10,000 unknowns of a 2D Laplacian, 4 ms for 64,000 of a 3D one. Anything
+    else (not sparse, not square, empty) is False and left to SciPy."""
+    if not sp.issparse(matrix) or matrix.ndim != 2 or matrix.shape[0] != matrix.shape[1] or matrix.shape[0] == 0:
+        return False
+    pattern = matrix if matrix.format in ("csr", "csc") else matrix.tocsr()
+    stored = pattern.data != 0
+    if not stored.all():
+        pattern = pattern.copy()
+        pattern.data = stored.astype(np.int8)
+        pattern.eliminate_zeros()
+    return int(structural_rank(pattern)) < matrix.shape[0]
+
+
+def splu(A, *args, **kwargs):
+    """``scipy.sparse.linalg.splu(A, ...)``; RuntimeError("Factor is exactly singular"), SuperLU's own refusal, for a
+    structurally singular ``A`` (:func:`structurally_singular`)."""
+    if structurally_singular(A):
+        raise RuntimeError("Factor is exactly singular")
+    return spla.splu(A, *args, **kwargs)
+
+
+def spilu(A, *args, **kwargs):
+    """``scipy.sparse.linalg.spilu(A, ...)``; RuntimeError("matrix is singular"), as SuperLU's incomplete factor refuses
+    one (its text then names SuperLU's source line), for a structurally singular ``A``."""
+    if structurally_singular(A):
+        raise RuntimeError("matrix is singular")
+    return spla.spilu(A, *args, **kwargs)
+
+
+def factorized(A):
+    """``scipy.sparse.linalg.factorized(A)``; RuntimeError("Factor is exactly singular") for a structurally singular
+    ``A``, as its SuperLU factor refuses an exactly singular one."""
+    if structurally_singular(A):
+        raise RuntimeError("Factor is exactly singular")
+    return spla.factorized(A)
+
+
+def spsolve(A, b, *args, **kwargs):
+    """``scipy.sparse.linalg.spsolve(A, b, ...)``. For a structurally singular ``A`` what SciPy's spsolve does with an
+    exactly singular one: a dense ``b`` gives MatrixRankWarning("Matrix is exactly singular") and NaN in the shape and
+    type spsolve returns; a sparse ``b`` of more than one column gives its factor's RuntimeError."""
+    if structurally_singular(A):
+        rhs = b if sp.issparse(b) else np.asarray(b)
+        vector = rhs.ndim == 1 or (rhs.ndim == 2 and rhs.shape[1] == 1)
+        if sp.issparse(rhs) and not vector:
+            raise RuntimeError("Factor is exactly singular")
+        warnings.warn("Matrix is exactly singular", spla.MatrixRankWarning, stacklevel=2)
+        x = np.full(rhs.shape, np.nan, dtype=np.promote_types(factor_dtype(A.dtype), rhs.dtype))
+        return x.ravel() if vector else x
+    return spla.spsolve(A, b, *args, **kwargs)
 
 
 def spd_factor(factor, matrix):
@@ -188,12 +252,12 @@ def pencil_factor(matrix):
     factor and so a faster solve in every Arnoldi step. A zero pivot, or a check solve whose backward error is above
     ``PENCIL_BACKWARD_ERROR``, gives the default factor with partial pivoting (RuntimeError when that is singular)."""
     try:
-        lu = spla.splu(matrix, permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.01, options={"SymmetricMode": True})
+        lu = splu(matrix, permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.01, options={"SymmetricMode": True})
         if backward_error(matrix, lu) <= PENCIL_BACKWARD_ERROR:
             return lu
     except RuntimeError:
         pass
-    return spla.splu(matrix)
+    return splu(matrix)
 
 
 def _factor(rows, cols, values, shape, order=NO_ORDER):
@@ -585,7 +649,7 @@ def scipy_solve_dirichlet(K, f, dirichlet, factor=False, cache=None, spd=False, 
             raise ValueError(f"singular sparse matrix: {exc}") from exc
         V[free] = lu.solve(np.asarray(rhs, dtype=dtype))
     else:
-        V[free] = spla.spsolve(K_FF.tocsc(), rhs)
+        V[free] = spsolve(K_FF.tocsc(), rhs)
     return V
 
 
