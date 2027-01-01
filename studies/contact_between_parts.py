@@ -40,6 +40,16 @@ Q5 lift-off (a plate pressed at its middle on a block: its ends rise)
   5a  at most 20 iterations on every mesh, no cycle, from both starts (every vertex pressed; none);
   5b  both starts end at the same set; ten times the load gives the same set and ten times the pressures within 1e-8.
 
+Added after the first runs, and why: the round part's mesh is now rings of points triangulated in the plane (squares taken
+to circles, the first one, leave flat corners on the circle, and the quality is listed); an uneven spacing round the circle in 4b (equal facets cancel by symmetry and hid
+what the facet normal does); in 3c a support that leaves the tilt free (the first one held it); 3d, a loose body pressed
+off its middle so that part of its face lifts, with the closed sums of force and moment within 1e-8, and the same set and
+pressures with and without the ground within 1e-6; 3e, a block in a corner under equal pressure on its free faces (every
+contact pressure equal to it within 1e-9), with one pressure per face at a vertex of two faces, and with one for both;
+
+a third route, one Cholesky factor of K + r G^T W^-1 G kept for every set and the pressures found by GMRES (``Once``), in Q1,
+with 3f and 5d, its sets and pressures against the whole system's; 5e, ``pin``, a round pin pushed sideways in its hole.
+
 Usage: python studies/contact_between_parts.py {q1|q2|q3|q4|q5|check} [options]; one JSON line per record.
 Steel, E 200 GPa and nu 0.3, except where a case says otherwise.
 """
@@ -234,9 +244,10 @@ def stacked(nx, ny, nz, lx=1.0, ly=1.0, lz=1.0):
 class Contact:
     """G of a model's contact faces; normal "facet", "mean" (of the facets at a vertex) or a function of the points.
 
-    pressure "vertex" (linear), "quadratic" (at every quadratic node) or "nodes" (node-to-node forces)."""
+    pressure "vertex" (linear), "quadratic" (at every quadratic node) or "nodes" (node-to-node forces). apart: a vertex
+    on two faces that meet at an edge has a pressure for each (faces joined where they turn by less than 40 degrees)."""
 
-    def __init__(self, model, normal="facet", pressure="vertex"):
+    def __init__(self, model, normal="facet", pressure="vertex", apart=True):
         one, two = model.lift(model.first), model.lift(model.second)
         value, weight, n, at = model.surface(one)
         if callable(normal):
@@ -252,8 +263,9 @@ class Contact:
             n /= np.linalg.norm(n, axis=-1, keepdims=True)
         bary = triangle_rule(5)[0]
         hat, carriers = (bary, model.first) if pressure == "vertex" else (value, one)
-        self.at, row = np.unique(carriers, return_inverse=True)
-        row = row.reshape(carriers.shape)
+        side = _smooth(model, model.first) if apart else np.zeros(len(one), dtype=int)
+        keys, row = np.unique(side[:, None] * len(model.x) + carriers, return_inverse=True)
+        self.at, row = keys % len(model.x), row.reshape(carriers.shape)
         if pressure == "nodes":                                                       # u_2 = u_1 along n at each node
             mean = np.zeros((len(self.at), 3))
             np.add.at(mean, row, np.einsum("qe,qei->ei", weight, n)[:, None])
@@ -278,6 +290,20 @@ class Contact:
         self.row, self.hat, self.area, self.points = row, hat, weight, at
 
 
+def _smooth(model, faces, angle=40.0):
+    """The number of the smooth piece of each contact face: joined over an edge where they turn by less than ``angle``."""
+    p = model.x[faces]
+    n = np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0])
+    n /= np.linalg.norm(n, axis=1, keepdims=True)
+    edges = np.sort(faces[:, TRI_EDGES].reshape(-1, 2), axis=1)
+    home = np.repeat(np.arange(len(faces)), 3)
+    order = np.lexsort(edges.T)
+    same = np.all(edges[order][1:] == edges[order][:-1], axis=1)
+    a, b = home[order][:-1][same], home[order][1:][same]
+    near = np.einsum("ij,ij->i", n[a], n[b]) > np.cos(np.radians(angle))
+    return sp.csgraph.connected_components(sp.coo_matrix((np.ones(near.sum()), (a[near], b[near])), shape=(len(faces),) * 2), directed=False)[1]
+
+
 class Cycle(RuntimeError):
     pass
 
@@ -296,7 +322,8 @@ class Whole:
         Gf = G[:, self.free].tocsr()
         self.able = np.asarray(abs(Gf).sum(axis=1)).ravel() > 1e-9 * np.maximum(contact.weight, 1e-300)
         Kf = K[self.free][:, self.free].tocsr()
-        self.scale = Kf.diagonal().mean() / np.median(np.abs(Gf.data[np.abs(Gf.data) > 0]))
+        size_ = np.abs(Gf.data)
+        self.scale = Kf.diagonal().mean() / np.median(size_[size_ > 1e-9 * size_.max()])   # not the entries that only round
         m, n = G.shape[0], len(self.free)
         self.n, self.m = n, m
         pattern = sp.bmat([[_ones(Kf), _ones(Gf).T], [_ones(Gf), sp.identity(m)]], format="csc")
@@ -335,7 +362,7 @@ class Whole:
         right = (f - self.K @ u)[self.free]
         gap0 = self.G @ u
         active = self.able.copy() if start == "all" else np.zeros(self.m, bool)
-        c = self.scale
+        contact_scale = 0.0
         seen = [active.copy()]
         for iteration in range(1, limit + 1):
             self._factor(active)
@@ -350,12 +377,82 @@ class Whole:
                         break
             p = self.scale * x[self.n:] * active
             g = gap0 + self.Gf @ x[:self.n]
-            new = (p - c * self.scale * g > 0) & self.able
+            contact_scale = (abs(self.Gf) @ np.abs(x[:self.n])).max()
+            new = np.where(active, p > 0, g < -1e-13 * contact_scale) & self.able  # one of the two is 0 on a solved set
             if log is not None:
                 log.append(int(np.sum(new != active)))
             if np.array_equal(new, active):
                 u[self.free] = x[:self.n]
                 return u, p, active, iteration
+            if any(np.array_equal(new, old) for old in seen):
+                raise Cycle(f"the set of iteration {iteration} was seen before")
+            seen.append(new.copy())
+            active = new
+        raise Cycle(f"no end within {limit} iterations")
+
+
+class Once:
+    """The same active set from one Cholesky factor of K + r G^T W^-1 G, r a stiffness per length, W the vertices' areas.
+
+    With y = p on the set and r g / w off it, u = (that matrix)^-1 (f + G^T y): the unknowns are y alone, found by GMRES
+    with a solve per step. The matrix is positive definite where supports and every contact pressed hold the bodies."""
+
+    def __init__(self, model, K, contact, fixed):
+        from galerkin.core.cholesky import Fronts
+        self.free = np.setdiff1d(np.arange(model.size), fixed)
+        self.G, self.w, self.K = contact.G, contact.weight, K
+        self.Gf = contact.G[:, self.free].tocsr()
+        self.able = np.asarray(abs(self.Gf).sum(axis=1)).ravel() > 1e-9 * contact.weight
+        Kf = K[self.free][:, self.free]
+        on = self.Gf[self.able]
+        per = np.asarray((on.multiply(on)).sum(axis=0)).ravel()
+        touched = per > 1e-18 * per.max()
+        self.r = Kf.diagonal()[touched].mean() / np.median(contact.weight)
+        S = (Kf + self.r * (on.T @ sp.diags(1 / self.w[self.able]) @ on)).tocsc()
+        S.sum_duplicates()
+        S.sort_indices()
+        from galerkin._structural_eigen import _with_transpose
+        S = _with_transpose(S)                                                        # an entry that rounds to 0 on one side only
+        node = self.free // 3
+        start = time.perf_counter()
+        self.lu = Fronts(S, model.x[node], np.unique(model.place[node], return_inverse=True)[1].ravel()).factor(S)
+        self.factor_s, self.solves, self.factors = time.perf_counter() - start, 0, 1
+
+    def solve(self, f, values, fixed, start="all", limit=60, log=None, tolerance=1e-11, rough=1e-4):
+        u = np.zeros(self.K.shape[0])
+        u[fixed] = values
+        right, gap0 = (f - self.K @ u)[self.free], self.G @ u
+        on, w, r = np.flatnonzero(self.able), self.w, self.r
+        # with a held gap0 the added term acts on the whole gap: its constant part goes to the load
+        base = self.lu.solve(right - r * (self.Gf[on].T @ (gap0[on] / w[on])))
+        g_base = (gap0 + self.Gf @ base)[on]
+        active = self.able[on].copy()
+        size = np.sqrt(w[on])                                                         # symmetric scaling of y and the gaps
+        y = np.zeros(len(on))
+        seen, now = [active.copy()], rough                                            # passing sets are solved roughly
+        for iteration in range(1, limit + 1):
+            def act(z):
+                self.solves += 1
+                g = self.Gf[on] @ self.lu.solve(self.Gf[on].T @ (z / size))
+                return np.where(active, r * g, w[on] * z / size - r * g) / size
+            b = np.where(active, -r * g_base, r * g_base) / size
+            z, info = spla.gmres(spla.LinearOperator((len(on),) * 2, matvec=act, dtype=float), b, x0=y * size, rtol=now, atol=0.0,
+                                 restart=200, maxiter=3)
+            if info:
+                raise Cycle("GMRES did not reach its tolerance")
+            y = z / size
+            new = np.where(active, y > 0, y < 0)                                      # off the set y is the gap's sign
+            if log is not None:
+                log.append(int(np.sum(new != active)))
+            if now > tolerance and any(np.array_equal(new, old) for old in seen):     # an end or a cycle of rough solves
+                seen, now = [active.copy()], tolerance
+                continue
+            if np.array_equal(new, active):
+                x = base + self.lu.solve(self.Gf[on].T @ y)
+                u[self.free] = x
+                p, out = np.zeros(len(w)), np.zeros(len(w), bool)
+                p[on], out[on] = np.where(active, y, 0.0), active
+                return u, p, out, iteration
             if any(np.array_equal(new, old) for old in seen):
                 raise Cycle(f"the set of iteration {iteration} was seen before")
             seen.append(new.copy())
@@ -390,8 +487,7 @@ def rigid(model, contact, fixed):
                 R[3 * nodes + i, 3 + k] = turn[:, i]
         held = np.intersect1d(fixed, (3 * nodes[:, None] + np.arange(3)).ravel())
         if len(held):
-            _, s, V = np.linalg.svd(R[held] / np.sqrt(len(held)), full_matrices=True)
-            s = np.concatenate([s, np.zeros(6 - len(s))])
+            s, V = _values(R[held] / np.sqrt(len(held)))
             R = R @ V[s <= 1e-9 * max(s[0], 1e-300)].T
         basis.append(R)
         owners += [(int(b), middle, size)] * R.shape[1]
@@ -399,9 +495,16 @@ def rigid(model, contact, fixed):
     if not R.shape[1]:
         return dict(held=[], free=[], motions=[], basis=R)
     C = sp.diags(1 / contact.weight) @ contact.G @ R / np.sqrt(len(contact.weight))
-    _, s, V = np.linalg.svd(C, full_matrices=True)
-    s = np.concatenate([s, np.zeros(R.shape[1] - len(s))]) if len(s) < R.shape[1] else s
+    s, V = _values(C)
     return dict(values=s / max(s[0], 1e-300), V=V, basis=R)
+
+
+def _values(A):
+    """Every singular value (zeros for missing rows) and right vector of a matrix of few columns."""
+    if A.shape[0] > A.shape[1]:
+        A = np.linalg.qr(A, mode="r")
+    _, s, V = np.linalg.svd(A, full_matrices=True)
+    return np.concatenate([s, np.zeros(A.shape[1] - len(s))]), V
 
 
 def motion(model, field):
@@ -545,17 +648,42 @@ def turned(nodes, tets, regions, turn):
     return nodes @ Rotation.from_rotvec([0.7, -1.1, 0.4]).as_matrix().T, tets, regions
 
 
-def round_part(n, nz, radius=1.0, outside=2.0, length=0.5):
-    """A core of ``radius`` in a ring to ``outside``, 8 n edges round each circle: squares taken to circles."""
-    nodes, tets = box((2.0, 2.0, length), (2 * n * 2, 2 * n * 2, nz), (-1, -1, 0))
-    a, b = nodes[:, 0], nodes[:, 1]
-    far = np.maximum(np.abs(a), np.abs(b))
-    r = np.where(far <= 0.5, 2 * far * radius, radius + (2 * far - 1) * (outside - radius))
-    with np.errstate(divide="ignore", invalid="ignore"):
-        angle = np.where(np.abs(a) >= np.abs(b), np.pi / 4 * b / np.where(a == 0, 1, a) + np.where(a < 0, np.pi, 0),
-                         np.pi / 2 - np.pi / 4 * a / np.where(b == 0, 1, b) + np.where(b < 0, np.pi, 0))
-    regions = (np.abs(nodes[tets][:, :, :2]).max(axis=2).max(axis=1) > 0.5 + 1e-9).astype(int)
-    return np.column_stack([r * np.cos(angle), r * np.sin(angle), nodes[:, 2]]), tets, regions
+def round_part(n, nz, radius=1.0, outside=2.0, length=0.5, uneven=0.0):
+    """A core of ``radius`` in a ring to ``outside``, 8 n edges round the circle between them: rings of points
+    triangulated in the plane, then extruded in ``nz`` layers of prisms cut in three.
+    uneven: the spacing round the circles varies by about this share."""
+    from scipy.spatial import Delaunay
+    edges = 8 * n
+    h = 2 * np.pi * radius / edges
+    inner = max(1, round(radius / h))
+    radii = [radius * k / inner for k in range(1, inner + 1)]
+    outer = max(1, round(np.log(outside / radius) / np.log(1 + 2 * np.pi / edges)))
+    radii += [radius * (outside / radius) ** (k / outer) for k in range(1, outer + 1)]
+    plane = [np.zeros((1, 2))]
+    for k, r in enumerate(radii):
+        count = edges if r >= radius * (1 - 1e-12) else max(6, round(2 * np.pi * r / h))
+        angle = 2 * np.pi * (np.arange(count) + (0.5 * ((len(radii) - 1 - k) % 2) if k else 0.0)) / count
+        angle = angle + uneven / (3 * n) * (np.sin(3 * n * angle + 1.0) + np.sin(5 * angle)) / 2
+        plane.append(r * np.column_stack([np.cos(angle), np.sin(angle)]))
+    plane = np.vstack(plane)
+    tri = Delaunay(plane).simplices
+    p = plane[tri]
+    flat = np.abs(np.linalg.det(p[:, 1:] - p[:, :1])) / np.max(np.linalg.norm(p - np.roll(p, 1, axis=1), axis=2), axis=1) ** 2
+    tri = np.sort(tri[flat > 1e-6], axis=1)                                          # sorted: neighbours cut a prism's side alike
+    size = len(plane)
+    nodes = np.vstack([np.column_stack([plane, np.full(size, length * k / nz)]) for k in range(nz + 1)])
+    tets = np.vstack([np.column_stack(c) for k in range(nz) for A, B in [(tri + k * size, tri + (k + 1) * size)]
+                      for c in ((A[:, 0], A[:, 1], A[:, 2], B[:, 2]), (A[:, 0], A[:, 1], B[:, 1], B[:, 2]), (A[:, 0], B[:, 0], B[:, 1], B[:, 2]))])
+    far = np.linalg.norm(nodes[:, :2], axis=1)[tets].max(axis=1)
+    return nodes, tets, (far > radius * (1 + 1e-9)).astype(int)
+
+
+def quality(model):
+    """The smallest normalized shape of the straight tetrahedra, 1 for a regular one: 6 sqrt(2) volume / (rms edge)^3."""
+    p = model.x[model.cells[:, :4]]
+    volume = np.abs(np.linalg.det(p[:, 1:] - p[:, :1])) / 6
+    edge = np.sqrt(np.mean(np.sum((p[:, TET_EDGES[:, 0]] - p[:, TET_EDGES[:, 1]]) ** 2, axis=2), axis=1))
+    return float((6 * np.sqrt(2) * volume / edge ** 3).min())
 
 
 def circle(radii):
@@ -607,11 +735,11 @@ def q3():
                     motions=[dict(body=b, turn=np.round(t, 6), shift=np.round(m, 6)) for b, t, m in free] if not turn else None)
     for normal in ("facet", "mean", "true"):                                          # 4b
         for order, curved in ((1, False), (2, False), (2, True)):
-            for n in (2, 4, 8):
-                model = Model(*round_part(n, 2), order, circle((1.0,)) if curved else None)
+            for n, uneven in ((2, 0.0), (4, 0.0), (2, 0.3), (4, 0.3), (8, 0.3)):
+                model = Model(*round_part(n, 2, uneven=uneven), order, circle((1.0,)) if curved else None)
                 fixed = dofs(np.flatnonzero(model.body == 1), 0, 1, 2)
                 s = rigid(model, Contact(model, radial if normal == "true" else normal), fixed)["values"]
-                say(question="4b", normal=normal, order=order, curved=curved, edges=8 * n, smallest=[float(v) for v in s[-3:]])
+                say(question="4b", normal=normal, order=order, curved=curved, edges=8 * n, uneven=uneven, smallest=[float(v) for v in s[-3:]])
     for order in (1, 2):                                                              # 3b
         for loose in (0, 1):
             for ground in (0.0, 1e-6):
@@ -630,17 +758,50 @@ def q3():
                     say(**row, iterations=turns, worst=np.abs(p / 1e6 - 1).max())
                 except (ValueError, Cycle) as exc:
                     say(**row, failed=f"{type(exc).__name__}: {exc}")
-                if order == 1 and not ground:                                          # 3c
-                    found = rigid(model, contact, fixed)
-                    for load, at in (("pressed", None), ("pulled", None), ("pressed inside the edge", 0.9), ("pressed past the edge", 1.1)):
-                        g = f if load != "pulled" else -f
-                        if at is not None:                                              # a force at x = at on the top, by moment
-                            node = np.flatnonzero(model.body == loose)
-                            g = np.zeros(model.size)
-                            z = x[node].mean(axis=0)
-                            a = x[node][:, 0] - z[0]
-                            g[dofs(node, 2)] = (-1 if loose == 0 else 1) * (1 / len(node) + (at - z[0]) * a / np.sum(a ** 2))
-                        say(question="3c", body=loose, load=load, holds=presses(contact, found["basis"], g), motions=found["basis"].shape[1])
+    for order in (1, 2):                                                              # 3c, 3d
+        model = Model(*stacked(8, 8, 8), order)
+        x = model.x
+        up, down = model.body == 0, model.body == 1
+        low = up & (np.abs(x[:, 2]) < 1e-9)                                             # no hold against a tilt: turned about z = 0
+        fixed = np.unique(np.concatenate([dofs(np.flatnonzero(down & (x[:, 2] < -0.5 + 1e-9)), 0, 1, 2),
+                                          dofs(np.flatnonzero(low & (x[:, 0] < 1e-9)), 0), dofs(np.flatnonzero(low & (x[:, 1] < 1e-9)), 1)]))
+        contact = Contact(model)
+        found = rigid(model, contact, fixed)
+        top = np.array([i for i in model.free_faces if np.all(x[model.outer[i]][:, 2] > 0.5 - 1e-9)])
+        for at in (0.5, 0.7, 0.9, 1.1):                                                  # the force's place along x
+            f = model.load(None, top, lambda P, N: -1e6 * N * (1 + 12 * (at - 0.5) * (P[..., :1] - 0.5)))
+            row = dict(order=order, at=at, motions=found["basis"].shape[1])
+            say(question="3c", **row, holds=presses(contact, found["basis"], f), pulled=presses(contact, found["basis"], -f))
+            first = None
+            for ground in (0.0, 1e-6, 1e-4) if at < 1 else ():
+                try:
+                    log = []
+                    system = Whole(model, model.stiffness(), contact, fixed, ground)
+                    u, p, active, turns = system.solve(f, np.zeros(len(fixed)), fixed, log=log)
+                    first = first or (p, active)
+                    if not ground:
+                        one = Once(model, model.stiffness(), contact, fixed)
+                        v, q, same, steps = one.solve(f, np.zeros(len(fixed)), fixed)
+                        say(question="3f", **row, iterations=steps, solves=one.solves, same_set=bool(np.array_equal(same, active)),
+                            difference=np.abs(p - q).max() / p.max(), displacement=np.abs(u - v).max() / np.abs(u).max())
+                    moment = np.sum(contact.weight * p * 0) + np.sum((contact.G.T @ p).reshape(-1, 3)[up][:, 2] * x[up][:, 0]) / 1e6
+                    say(question="3d", ground=ground, **row, iterations=turns, changes=log, pressed=int(active.sum()), vertices=len(p),
+                        force=abs(np.sum(contact.weight * p) / 1e6 - 1), moment=abs(moment - at), same_set=bool(np.array_equal(active, first[1])),
+                        difference=np.abs(p - first[0]).max() / p.max())
+                except (ValueError, Cycle) as exc:
+                    say(question="3d", ground=ground, **row, changes=log, failed=f"{type(exc).__name__}: {exc}")
+    corner = cases["block in a corner"][0]
+    for order in (1, 2):                                                              # 3e
+        for apart in (True, False):
+            model = Model(*corner, order)
+            fixed = dofs(np.flatnonzero(model.body == 1), 0, 1, 2)
+            faces = np.array([i for i in model.free_faces if model.body[model.outer[i][0]] == 0])
+            f = model.load(None, faces, lambda P, N: -1e6 * N)
+            try:
+                u, p, active, turns = Whole(model, model.stiffness(), Contact(model, apart=apart), fixed).solve(f, np.zeros(len(fixed)), fixed)
+                say(question="3e", order=order, apart=apart, iterations=turns, worst=np.abs(p / 1e6 - 1).max())
+            except (ValueError, Cycle) as exc:
+                say(question="3e", order=order, apart=apart, failed=f"{type(exc).__name__}: {exc}")
 
 
 def q4():
@@ -650,20 +811,25 @@ def q4():
     q = k * P * b ** 2 * (2 - 2 * NU) / (k * (a ** 2 * (1 - 2 * NU) + b ** 2) + a * (1 + NU) * (1 - 2 * NU) / Ec)
     for order, curved in ((1, False), (2, False), (2, True)):
         for normal in ("facet", "mean", "true"):
-            for n in (1, 2, 4, 8) if order == 1 else (1, 2, 4):
+            for n in (1, 2, 4, 8, 16) if order == 1 else (1, 2, 4, 8):
                 model = Model(*round_part(n, 1, a, b, 0.25), order, circle((a, b)) if curved else None, young=(Ec, Er))
                 x = model.x
                 contact = Contact(model, radial if normal == "true" else normal)
-                fixed = np.unique(np.concatenate([np.arange(2, model.size, 3), dofs(np.flatnonzero(np.abs(x[:, 0]) < 1e-9), 0),
-                                                  dofs(np.flatnonzero(np.abs(x[:, 1]) < 1e-9), 1)]))
+                r = np.linalg.norm(x[:, :2], axis=1)
+                rim = r > b - 1e-9
+                core = np.flatnonzero((model.body == 0) & (r > 1e-9) & (np.abs(x[:, 1]) < 1e-9) & (x[:, 0] > 0))
+                fixed = np.unique(np.concatenate([np.arange(2, model.size, 3), dofs(np.flatnonzero(rim & (np.abs(x[:, 0]) < 1e-9)), 0),
+                                                  dofs(np.flatnonzero(rim & (np.abs(x[:, 1]) < 1e-9)), 1), dofs(core[:1], 1)]))   # no turning
                 faces = np.array([i for i in model.free_faces if np.all(np.linalg.norm(x[model.outer[i]][:, :2], axis=1) > b - 1e-9)
                                   and np.ptp(x[model.outer[i]][:, 2]) > 1e-9])
                 f = model.load(None, faces, lambda Y, N: -P * N)
-                row = dict(question="4a", order=order, curved=curved, normal=normal, edges=8 * n, unknowns=model.size)
+                left = rigid(model, contact, fixed)
+                assert not left["basis"].shape[1] or left["values"][-1] > 1e-6, "the supports leave a rigid motion"
+                row = dict(question="4a", order=order, curved=curved, normal=normal, edges=8 * n, unknowns=model.size, quality=quality(model))
                 try:
                     u, p, active, turns = Whole(model, model.stiffness(), contact, fixed).solve(f, np.zeros(len(fixed)), fixed)
                     say(**row, iterations=turns, all_pressed=bool(active.all()), closed=q, worst=np.abs(p / q - 1).max(),
-                        mean=float(np.sum(contact.weight * p) / np.sum(contact.weight) / q - 1), spread=float(np.ptp(p) / q))
+                        mean=float(np.sum(contact.weight * p) / np.sum(contact.weight) / q - 1), rms=float(np.sqrt(np.sum(contact.weight * (p / q - 1) ** 2) / np.sum(contact.weight))))
                 except (ValueError, Cycle) as exc:
                     say(**row, failed=f"{type(exc).__name__}: {exc}")
 
@@ -691,14 +857,129 @@ def q5():
                     say(**row, failed=f"{type(exc).__name__}: {exc}", changes=log)
                     continue
                 sets.append((active, p / times))
+                if start == "all" and not ground and times == 1:
+                    one, log_, begun_ = Once(model, K, contact, fixed), [], time.perf_counter()
+                    try:
+                        v, q, same, steps = one.solve(f, np.zeros(len(fixed)), fixed, log=log_)
+                        say(question="5d", order=order, cells=nx, iterations=steps, changes=log_, solves=one.solves, same_set=bool(np.array_equal(same, active)),
+                            difference=np.abs(p - q).max() / p.max(), s=round(time.perf_counter() - begun_, 1))
+                    except (ValueError, Cycle) as exc:
+                        say(question="5d", order=order, cells=nx, changes=log_, failed=f"{type(exc).__name__}: {exc}")
                 across = np.abs(x[contact.at][active][:, 0]).max()
                 say(**row, iterations=turns, changes=log, pressed=int(active.sum()), half_width=across,
                     same_set=bool(np.array_equal(active, sets[0][0])), pressure_difference=np.abs(sets[0][1] - p / times).max() / p.max() * times,
                     balance=abs(np.sum(p * contact.weight) / abs(times * f.reshape(-1, 3)[:, 2].sum()) - 1), s=round(time.perf_counter() - begun, 1))
 
 
+def pin():
+    """5e: a pin pushed sideways in a hole of its own radius, held by the hole alone in the plane (its turning and its
+    length held by single nodes): about half of the round face must open."""
+    for order, curved, sizes in ((1, False, (4, 8, 16)), (2, False, (2, 4, 8)), (2, True, (2, 4, 8))):
+        for normal in ("facet", "true"):
+            for n in sizes:
+                model = Model(*round_part(n, 1, 1.0, 3.0, 2 * np.pi / (8 * n), uneven=0.3), order, circle((1.0, 3.0)) if curved else None)
+                x, contact = model.x, None
+                contact = Contact(model, radial if normal == "true" else normal)
+                r = np.linalg.norm(x[:, :2], axis=1)
+                centre = np.flatnonzero((model.body == 0) & (r < 1e-9))
+                off = np.flatnonzero((model.body == 0) & (r > 0.05) & (r < 0.95))
+                off = off[np.argmin(np.abs(x[off][:, 1]))]
+                fixed = np.unique(np.concatenate([np.arange(2, model.size, 3), dofs(np.flatnonzero(r > 3 - 1e-9), 0, 1), dofs(centre[:1], 1), [3 * off + 1]]))
+                f = np.zeros((len(x), 3))
+                full = model.load(lambda P: np.where(np.linalg.norm(P[:, :2], axis=1, keepdims=True) < 1, [[1e6, 0.0, 0.0]], 0.0))
+                f = full * np.repeat(model.body == 0, 3)
+                row = dict(question="5e", order=order, curved=curved, normal=normal, edges=8 * n, unknowns=model.size, vertices=contact.G.shape[0])
+                K = model.stiffness()
+                for route in (Whole, Once):
+                    log = []
+                    try:
+                        u, p, active, turns = route(model, K, contact, fixed).solve(f, np.zeros(len(fixed)), fixed, log=log)
+                        push = (contact.G.T @ p).reshape(-1, 3)[model.body == 0].sum(axis=0)
+                        angle = np.degrees(np.abs(np.arctan2(x[contact.at][:, 1], x[contact.at][:, 0])))
+                        say(**row, route=route.__name__, iterations=turns, changes=log, pressed=int(active.sum()), last_angle=angle[active].max(),
+                            push=-push[0] / f[::3].sum() if f[::3].sum() else None, highest=p.max() / (f[::3].sum() / (2 * np.ptp(x[:, 2]))))
+                    except (ValueError, Cycle) as exc:
+                        say(**row, route=route.__name__, changes=log, failed=f"{type(exc).__name__}: {exc}")
+
+
+#: two plates of 40 x 40 mm, one on the other: thickness of each and mesh size in mm
+PLATES = {"1k": (10.0, 1.35), "3k": (5.0, 0.78), "10k": (2.2, 0.43)}
+
+
+def mesh(out):
+    """The plates meshed by the CAD route's worker and mesher, saved as ``out``/plates_<name>.npz (nodes in m)."""
+    root = Path(__file__).resolve().parents[1]
+    sys.path[:0] = [str(root / "tests" / "simcase"), str(root / "tests" / "_support")]
+    import cad_enclosure_docs as docs
+    from simcase.studio import cad_mesh, cad_replay
+    for name, (t, h) in PLATES.items():
+        start = time.perf_counter()
+        doc = cad_replay.upgrade(docs.doc([docs.rect("s1", "XY", 0, 0, 40, 40, "A"), docs.ext("e2", "s1", "body3", "new", t),
+                                           docs.rect("s4", "wp10", 0, 0, 40, 40, "B"), docs.ext("e5", "s4", "body6", "new", t)], [docs.wp(10, t)]))["document"]
+        prepared, refusal = cad_mesh.prepare(doc, h)
+        if refusal:
+            say(question="mesh", name=name, refused=refusal)
+            continue
+        made = cad_mesh.build(prepared["solid"], doc, prepared["settings"])
+        np.savez(Path(out) / f"plates_{name}.npz", nodes=made["nodes_m"], tets=made["tetrahedra"], regions=made["regions"])
+        say(question="mesh", name=name, tetrahedra=len(made["tetrahedra"]), s=round(time.perf_counter() - start, 1))
+
+
+def q1(path, route, order=1):
+    """One solve in this process: the lower plate's bottom held, the upper one's top moved down by a tilted plane, so that
+    a part of the faces presses and the rest opens. route: "whole", "once" or "contact3d"."""
+    data = np.load(path)
+    model = Model(data["nodes"], data["tets"], data["regions"], order)
+    x = model.x
+    top, bottom = x[:, 2] > x[:, 2].max() - 1e-9, x[:, 2] < x[:, 2].min() + 1e-9
+    fixed = dofs(np.flatnonzero(top | bottom), 0, 1, 2)
+    move = np.zeros((len(x), 3))
+    move[top, 2] = -1e-6 * (x[top, 0] / x[:, 0].max() - 0.4)
+    values = move.ravel()[fixed]
+    row = dict(question="1", part=Path(path).stem, route=route, order=order, unknowns=model.size - len(fixed))
+    held = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024
+    start = time.perf_counter()
+    try:
+        if route == "contact3d":
+            from galerkin.contact3d import ContactPair3D, ElasticBody3D, solve_frictionless_contact_3d
+            from galerkin.mesh3d import Mesh3D
+            bodies, number = [], np.zeros(len(x), int)
+            for b in (0, 1):
+                nodes = np.flatnonzero(model.body == b)
+                number[nodes] = np.arange(len(nodes))
+                tri = number[model.first if model.body[model.first[0, 0]] == b else model.second[:, [0, 2, 1]]]
+                hold = {(int(number[n]), c): float(move[n, c]) for n in nodes[(top | bottom)[nodes]] for c in range(3)}
+                rest = model.outer[model.free_faces]
+                tags = {"touch": tri, "rest": number[rest[model.body[rest[:, 0]] == b]]}
+                bodies.append(ElasticBody3D(Mesh3D(x[nodes], number[model.cells[model.body[model.cells[:, 0]] == b]], tagged_faces=tags),
+                                            youngs_modulus=E, poisson_ratio=NU, prescribed_displacement=hold))
+            r = solve_frictionless_contact_3d(bodies, [ContactPair3D((0, "touch"), (1, "touch"))])
+            surface = r.contact[0]
+            where = np.flatnonzero(model.body == 0)[surface.nodes]
+            order_ = np.argsort(where)
+            p, active, turns = surface.contact_pressure[order_], np.isin(surface.nodes, surface.active)[order_], r.iterations
+            extra = {}
+        else:
+            contact = Contact(model)
+            K = model.stiffness()
+            row["vertices"] = contact.G.shape[0]
+            system = (Whole if route == "whole" else Once)(model, K, contact, fixed)
+            log = []
+            u, p, active, turns = system.solve(np.zeros(model.size), values, fixed, log=log)
+            residual = (K @ u - contact.G.T @ p)[np.setdiff1d(np.arange(model.size), fixed)]
+            extra = dict(changes=log, factor_s=round(system.factor_s, 1), factors=system.factors, solves=getattr(system, "solves", None),
+                         ordering_s=round(getattr(system, "order_s", 0.0), 1), residual=np.abs(residual).max() / np.abs(contact.G.T @ p).max())
+        np.savez(f"{path[:-4]}_{route}_{order}.npz", p=p, active=active)
+        say(**row, touching=len(p), iterations=turns, pressed=int(active.sum()), s=round(time.perf_counter() - start, 1), before_mb=round(held), **extra)
+    except (ValueError, Cycle, MemoryError) as exc:
+        say(**row, failed=f"{type(exc).__name__}: {exc}"[:300], s=round(time.perf_counter() - start, 1))
+
+
 if __name__ == "__main__":
     sys.path[:0] = [str(p) for p in sorted((Path(__file__).resolve().parents[1] / "packages").glob("*/src"))]
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("question", choices=["check", "q2", "q3", "q4", "q5"])
-    globals()[parser.parse_args().question]()
+    parser.add_argument("question", choices=["check", "mesh", "pin", "q1", "q2", "q3", "q4", "q5"])
+    parser.add_argument("more", nargs="*", help="mesh OUT; q1 PLATES.npz whole|once|contact3d [1|2]")
+    given = parser.parse_args()
+    more = given.more[:2] + [int(v) for v in given.more[2:]]
+    globals()[given.question](*more)
