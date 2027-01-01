@@ -616,7 +616,8 @@ def build():
                                                                         "state"}}},
                   {"op": "start", "fixture": "stack"}, *hot, *apart,
                   {"op": "refused", "label": "thermo", "interface": contact("body3", "body7"), "study": thermo,
-                   "also_studies": [heat], "h_mm": 2.5, "code": "CAD_STRUCTURE", "params": {"reason": "contact_kind"},
+                   "also_studies": [heat], "h_mm": 2.5, "code": "CAD_STRUCTURE",
+                   "params": {"reason": "contact_kind", "pairs": ["~body3|body7"]},
                    "when": "before_any_solve", "no_record": True},
                   {"op": "records_equal", "label": "heat_beside", "study": heat,
                    "also_studies": [thermo], "h_mm": 2.5,
@@ -638,7 +639,7 @@ def build():
             "run ID and the times excluded. thermo_structural: CT9a's heat conditions and CT1's supports (each "
             "body's side symmetry its own condition, so that no condition spans a body the study leaves out), a "
             "transient_heat study 'heat' and a thermo_structural study over it (reference 300 K): the "
-            "thermo_structural study is refused with CAD_STRUCTURE, reason contact_kind, before any solve, its heat "
+            "thermo_structural study is refused with CAD_STRUCTURE, reason contact_kind, pairs [~body3|body7], before any solve, its heat "
             "part included (no record, nothing solved); the heat study of the same document runs and equals the "
             "bonded document's record; the thermo_structural study with bodies [body3], which leaves out one side of "
             "the pair, runs as today: its record equals the bonded document's (version 16 section 18.2 frees the "
@@ -713,11 +714,11 @@ def build():
         + [{"op": "start", "fixture": "stack"}, *hot, *holding,
            {"op": "refused", "interface": contact("body3", "body7"),
             "study": {"kind": "thermo_structural", "reference_kelvin": 300.0}, "h_mm": 2.5, "code": "CAD_STRUCTURE",
-            "params": {"reason": "contact_kind"}, "why": "a thermo_structural study with a contact pair (section 11.4)"}],
+            "params": {"reason": "contact_kind", "pairs": ["~body3|body7"]}, "why": "a thermo_structural study with a contact pair (section 11.4)"}],
         "expect_text": (
             "On CT1's document: a state 'sliding' is refused with CAD_SCHEMA at /interfaces/0/state; so is "
             "'contact' in a version 16 document; a thermo_structural study with the contact pair with CAD_STRUCTURE, "
-            "reason contact_kind (on CT1's blocks with CT9a's conductors and heat conditions, so that the study "
+            "reason contact_kind, pairs [~body3|body7] (on CT1's blocks with CT9a's conductors and heat conditions, so that the study "
             "could run but for the pair); a run whose memory count is above its limit with contact_memory and its params, the "
             "limit set below the count the refusal itself reports (section 11.10 fixes no figure yet). "
             "contact_free and contact_lifts are CT7's and CT8's (and CT5's, CT15's, CT16's and CT17's), "
