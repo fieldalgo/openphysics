@@ -565,3 +565,62 @@ def test_a_block_beside_one_wall_is_unfixed_with_the_sense_it_can_go(native):
     assert move["motion"]["translation_mm"] == pytest.approx([-1, 0, 0], abs=1e-9)
     assert move["motion"]["rotation"] == pytest.approx([0, 0, 0], abs=1e-9)
     assert move["motion"]["centroid_mm"] == pytest.approx([5, 5, 5], abs=1e-6)
+
+
+@pytest.fixture
+def in_process_study(monkeypatch):
+    """The study's solve child run in this process, so that a stand-in set here reaches the contact solve."""
+    import types
+    from simcase.studio import cad_memory
+
+    def popen(args, limit, **kw):
+        def communicate(data, timeout=None):
+            reply = cad_study._reply(*json.loads(data))
+            return json.dumps(reply).encode(), b""
+        return types.SimpleNamespace(communicate=communicate, returncode=0, kill=lambda: None)
+    monkeypatch.setattr(cad_memory, "popen", popen)
+
+
+def with_engine_options(monkeypatch, **forced):
+    """simcase.solve_matched_contact3d with these keyword arguments forced (the hook's answer, the duration)."""
+    import simcase
+    real = simcase.solve_matched_contact3d
+
+    def solve(*args, **kwargs):
+        return real(*args, **{**kwargs, **forced})
+    monkeypatch.setattr(simcase, "solve_matched_contact3d", solve)
+
+
+def test_order_2_without_a_factor_gives_the_factors_contact_and_says_how(native, in_process_study, monkeypatch):
+    """Section 11.10 at order 2: a run whose factor the memory count refuses is solved by the iteration (the engine's
+    hook answered False); its contact is the factored run's within the iteration's tolerance, and its solver path says
+    it was not factored and how many iterations it took."""
+    pytest.importorskip("pyamg")
+    import numpy as np
+    doc = uniaxial([{"bodies": PAIR, "state": "contact"}], ORDER2)
+    factored = cad_study.run(doc, "study91", H_MM, jobs=Jobs(), reuse=False)
+    with_engine_options(monkeypatch, before_factorization=lambda unknowns: False)
+    iterated = cad_study.run(doc, "study91", H_MM, jobs=Jobs(), reuse=False)
+    assert factored.get("ok") and iterated.get("ok"), (factored, iterated)
+    assert factored["record"]["solver"] == dict(preconditioner=None, iterations=0, factorized=True)
+    path = iterated["record"]["solver"]
+    assert path["preconditioner"] == "amg" and path["factorized"] is False and path["iterations"] > 0
+    a, b = (r["record"]["values"]["contacts"]["~body3|body6"] for r in (factored, iterated))
+    assert b["pressing_vertices"] == a["pressing_vertices"]
+    assert b["normal_force_n"] == pytest.approx(a["normal_force_n"], rel=1e-8)
+    assert b["max_pressure_pa"] == pytest.approx(a["max_pressure_pa"], rel=1e-8)
+    _, ua = vertex_field(factored["record"], "displacement_m")
+    _, ub = vertex_field(iterated["record"], "displacement_m")
+    np.testing.assert_allclose(ub, ua, atol=1e-8 * np.abs(ua).max())
+
+
+def test_a_contact_solve_out_of_time_is_refused_by_name(native, in_process_study, monkeypatch):
+    """Section 11.9: the contact solve is given the run's time left; where it stops itself there, the run is refused
+    with contact_time and the time taken, the active sets begun and the unknowns."""
+    with_engine_options(monkeypatch, duration=0.0)
+    doc = uniaxial([{"bodies": PAIR, "state": "contact"}], STRUCTURAL)
+    out = cad_study.run(doc, "study91", H_MM, jobs=Jobs(), reuse=False)
+    assert out.get("ok") is False and out["code"] == "CAD_STRUCTURE", out
+    params = out["params"]
+    assert list(params) == ["reason", "duration_s", "sets", "unknowns"] and params["reason"] == "contact_time"
+    assert params["duration_s"] >= 0 and params["sets"] >= 0 and params["unknowns"] > 0
