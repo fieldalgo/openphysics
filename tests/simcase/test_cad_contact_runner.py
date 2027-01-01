@@ -632,6 +632,14 @@ def certificate(model, judge, label, step, doc, got):
         p = rec.nodes[tets] * 1e3
         vol = np.abs(np.einsum("ij,ij->i", np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]), p[:, 3] - p[:, 0])) / 6
         centroid = (p.mean(axis=1) * vol[:, None]).sum(axis=0) / vol.sum()
+        given = g["motion"].get("centroid_mm") if isinstance(g["motion"], dict) else None
+        if given is not None:                # the record's own reference point of an "other" motion
+            print(f"  {g['bodies']}: centroid_mm {given} (the mesh's volume centroid {centroid.tolist()})")
+            centroid = np.asarray(given, float)
+        rot = g["motion"].get("rotation") if isinstance(g["motion"], dict) else None
+        if rot is not None and abs(rot[1]) > 0 and g["motion"]["kind"] == "other":
+            t = np.asarray(g["motion"]["translation_mm"], float)
+            print(f"  hinge where r_z = 0 on y = centroid y: x = {centroid[0] + t[2] / rot[1]:.6f} mm")
         for b in g["bodies"]:
             motions[b] = _motion(g["motion"], centroid)
 
