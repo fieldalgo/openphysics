@@ -1477,6 +1477,9 @@ reference-tool comparisons. Each platform runs eight parts at once, assigned by
 stopped at 90 minutes; the JUnit file of each part goes to the
 `platform-tests-<os>-<k>-of-8` artifact and `pip freeze` to the step summary. It
 opens no issue. A failure is a report to read, not a verdict on the commit.
+A manual dispatch may give `tests`, pytest arguments (node ids, `-k`, `-s`): each platform then runs
+one job with those tests only, without the shard and the two steps below, and its JUnit file is
+`platform-tests-dispatched.xml`. This checks a fix of a platform failure without the whole suite.
 
 Part 1 of each platform adds two report-only steps (a failure marks the step, not the job). The
 first runs the simcase MCP server's tests (`tests/simcase/test_mcp_server.py`) on their own, with
