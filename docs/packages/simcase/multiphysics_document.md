@@ -520,7 +520,8 @@ h = Nu k/D ≈ 4.1 × 0.026 / 2.67 mm = 40 W/(m² K) of a long duct: about 38 K.
 - **Conductors touch by faces or not at all.** Two that meet only along an edge or at a point, or one that comes back and meets itself so, are refused
   (`E-CONTRACT` at `physics.<name>.prescribed_electric_potential`): such a contact has no area, and the current through it would depend on the
   mesh and has no limit. Most are found before any mesh; one that only the mesh shows, with curved faces for example, before the
-  current is solved. Let them overlap or share a face, or leave a gap. An `electric.steady3d` document of its own does not check this.
+  current is solved. Let them overlap or share a face, or leave a gap. An `electric.steady3d` document of its own
+  [warns](electric_steady3d.md#conductors-that-meet-along-an-edge-or-at-a-point) instead.
 - **One heat source.** The coupled heat takes the place of an authored `heat_source_density`, and both together are refused
   (`E-CONTRACT`), as for `thermal.steady3d`. `inward_heat_flux` and `convection` may stand beside it.
 - **Constant conductivities.** The temperature does not come back to the electric entry in this chain, and a conductivity

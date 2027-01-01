@@ -98,6 +98,7 @@ OTHER_TABLES = frozenset({
     "Case | Mesh | Total | Now | First name: read first | Read second",
     "Case | h (m), tetrahedra | Support, component | Reference | Now | Before v3: key first | Key second",
     "h (m) | 0.25 | 0.125 | 0.0625 | 0.05 | 0.04 | 0.035",
+    "σ₁/σ₂ | 0.5 mm | 0.25 mm | 0.125 mm | 0.0625 mm | Warned",
     "h | Tetrahedra | e(q1) | e(q2) | e(q3) | e(q4)",
     "h_ox | Tetrahedra (estimate then; now) | Run | e(q1) | e(q2) | e(q3) | e(q4)",
     "n (near) | Tetrahedra (estimate) | Mesh + solve | e(q1) | e(q2) | e(q3) | e(q4)",
