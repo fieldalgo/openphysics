@@ -349,7 +349,8 @@ export function createPhysics2dView(ctx){
    const rec=await ctx.get(`${url}/record`);
    if(elsewhere()){lateSay();return;}
    records.push(rec);numbers.push(++runCount);if(records.length>MAX_RECORDS){records.shift();numbers.shift();}viewed=records.length-1;field=rec.default_field;probe='';seeds=[];lines=[];cutEnds=null;cutStart=null;instant=null;historyFrom=null;point=null;
-   say((ownerOf(rec)?.runWords?.(rec,runCount,sig(status.seconds,3))??words(rec.warnings?.length?'run_warned':'run_done',{n:runCount,seconds:sig(status.seconds,3),warnings:rec.warnings?.length}))+(applied.length?' '+words('applied_first',{what:applied.join(', ')}):''));
+   const warned=(rec.warnings??[]).filter(w=>!String(w.code).startsWith('I-')).length;      // a note (an I code: a default that was taken) is listed, not counted
+   say((ownerOf(rec)?.runWords?.(rec,runCount,sig(status.seconds,3))??words(warned?'run_warned':'run_done',{n:runCount,seconds:sig(status.seconds,3),warnings:warned}))+(applied.length?' '+words('applied_first',{what:applied.join(', ')}):''));
   }catch(e){if(elsewhere())lateSay();else say(e.message,'error');}
   finally{
    job.ended();
