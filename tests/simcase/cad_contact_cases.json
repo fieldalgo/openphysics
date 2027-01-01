@@ -5104,6 +5104,271 @@
     }
    ],
    "conditions": []
+  },
+  "cone_ring": {
+   "format": "openphysics-cad",
+   "version": 5,
+   "name": "Cone ring",
+   "unit": "mm",
+   "next_id": 7,
+   "workplanes": [],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "p0",
+       "xy": [
+        0.1,
+        -0.1
+       ]
+      },
+      {
+       "id": "p1",
+       "xy": [
+        10.1,
+        -0.1
+       ]
+      },
+      {
+       "id": "p2",
+       "xy": [
+        9.1,
+        1.9
+       ]
+      },
+      {
+       "id": "p3",
+       "xy": [
+        0.1,
+        1.9
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "bottom",
+       "start": "p0",
+       "end": "p1"
+      },
+      {
+       "id": "outer",
+       "start": "p1",
+       "end": "p2"
+      },
+      {
+       "id": "top",
+       "start": "p2",
+       "end": "p3"
+      },
+      {
+       "id": "inner",
+       "start": "p3",
+       "end": "p0"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "x0",
+       "kind": "coordinate",
+       "point": "p0",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "y0",
+       "kind": "coordinate",
+       "point": "p0",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "x1",
+       "kind": "coordinate",
+       "point": "p1",
+       "axis": "x",
+       "value": 10
+      },
+      {
+       "id": "y1",
+       "kind": "coordinate",
+       "point": "p1",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "x2",
+       "kind": "coordinate",
+       "point": "p2",
+       "axis": "x",
+       "value": 9.0
+      },
+      {
+       "id": "y2",
+       "kind": "coordinate",
+       "point": "p2",
+       "axis": "y",
+       "value": 2
+      },
+      {
+       "id": "x3",
+       "kind": "coordinate",
+       "point": "p3",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "y3",
+       "kind": "coordinate",
+       "point": "p3",
+       "axis": "y",
+       "value": 2
+      }
+     ]
+    },
+    {
+     "op": "revolve",
+     "id": "revolve2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "axis": "y",
+     "angle": 10,
+     "flip": false
+    },
+    {
+     "op": "sketch",
+     "id": "sketch4",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "e-p0",
+       "xy": [
+        10.1,
+        -0.1
+       ]
+      },
+      {
+       "id": "e-p1",
+       "xy": [
+        20.1,
+        -0.1
+       ]
+      },
+      {
+       "id": "e-p2",
+       "xy": [
+        20.1,
+        1.9
+       ]
+      },
+      {
+       "id": "e-p3",
+       "xy": [
+        9.1,
+        1.9
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "e-bottom",
+       "start": "e-p0",
+       "end": "e-p1"
+      },
+      {
+       "id": "e-right",
+       "start": "e-p1",
+       "end": "e-p2"
+      },
+      {
+       "id": "e-top",
+       "start": "e-p2",
+       "end": "e-p3"
+      },
+      {
+       "id": "e-left",
+       "start": "e-p3",
+       "end": "e-p0"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "e-x0",
+       "kind": "coordinate",
+       "point": "e-p0",
+       "axis": "x",
+       "value": 10
+      },
+      {
+       "id": "e-y0",
+       "kind": "coordinate",
+       "point": "e-p0",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "e-x1",
+       "kind": "coordinate",
+       "point": "e-p1",
+       "axis": "x",
+       "value": 20
+      },
+      {
+       "id": "e-y1",
+       "kind": "coordinate",
+       "point": "e-p1",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "e-x2",
+       "kind": "coordinate",
+       "point": "e-p2",
+       "axis": "x",
+       "value": 20
+      },
+      {
+       "id": "e-y2",
+       "kind": "coordinate",
+       "point": "e-p2",
+       "axis": "y",
+       "value": 2
+      },
+      {
+       "id": "e-x3",
+       "kind": "coordinate",
+       "point": "e-p3",
+       "axis": "x",
+       "value": 9.0
+      },
+      {
+       "id": "e-y3",
+       "kind": "coordinate",
+       "point": "e-p3",
+       "axis": "y",
+       "value": 2
+      }
+     ]
+    },
+    {
+     "op": "revolve",
+     "id": "revolve5",
+     "sketch": "sketch4",
+     "body": "body6",
+     "operation": "new",
+     "axis": "y",
+     "angle": 10,
+     "flip": false
+    }
+   ],
+   "conditions": []
   }
  },
  "cases": [
@@ -10192,6 +10457,11 @@
         "rel": 0.05
        }
       },
+      "max_overlap_mm": {
+       "tol": {
+        "rel": 1.058
+       }
+      },
       "force_n": {
        "tol": {
         "abs_of_norm": 0.05
@@ -10257,6 +10527,11 @@
         "rel": 0.05
        }
       },
+      "max_overlap_mm": {
+       "tol": {
+        "rel": 0.658
+       }
+      },
       "force_n": {
        "tol": {
         "abs_of_norm": 0.05
@@ -10274,7 +10549,7 @@
      }
     }
    ],
-   "expect_text": "A steel cup (body3: the profile (0, 0), (15, 0), (15, 15), (10, 15), (10, 5), (0, 5) mm in (r, y)) with a blind hole of radius 10 mm and 10 mm deep, and a steel pin (body6: radius 10 mm, 10 mm long) seated in it, both revolved by 90 degrees about y: the pin touches the hole's wall (a cylinder) and its bottom (a plane), and the two faces are one contact pair (the pin the slave). Each body's two cut planes are held by symmetry (a condition per body), the cup's bottom held, 10 MPa on the pin's top (783 N on the mesh's faceted quarter disk at h 2.5 mm); order 1 and 2 at h 2.5 mm. Statics: the symmetry planes (z = 0 and x = 0) take no force along y, so the contact's force on the pin along y equals the load on it, and the cup's bottom reaction along y equals the total load, each within 1e-9. The record's mesh solved again by the independent code: normal_force_n within 5 %, force_n within 5 % of the code's -sum p n dA, the area within one ring and the pressing vertices differing only next to the code's boundary. Measured with that code beforehand: normal force 1037.05 N at h 2.5 mm and 1017.92 N at h 1.25 mm at order 1 (1.8 % apart), 1014.97 and 1006.99 N at order 2 (0.8 %); force (-161.4, 783.0, 162.7) and (-149.6, 784.1, 149.2) N at order 1 (2.2 %), (-147.2, 783.0, 148.4) and (-142.4, 784.1, 142.2) N at order 2 (1.0 %): twice each is below 5 %, so 5 %. At order 1 the record carries W-CONTACT-P1-CURVED, at order 2 not. Every contact run's checks (every_contact_run) apply."
+   "expect_text": "A steel cup (body3: the profile (0, 0), (15, 0), (15, 15), (10, 15), (10, 5), (0, 5) mm in (r, y)) with a blind hole of radius 10 mm and 10 mm deep, and a steel pin (body6: radius 10 mm, 10 mm long) seated in it, both revolved by 90 degrees about y: the pin touches the hole's wall (a cylinder) and its bottom (a plane), and the two faces are one contact pair (the pin the slave). Each body's two cut planes are held by symmetry (a condition per body), the cup's bottom held, 10 MPa on the pin's top (783 N on the mesh's faceted quarter disk at h 2.5 mm); order 1 and 2 at h 2.5 mm. Statics: the symmetry planes (z = 0 and x = 0) take no force along y, so the contact's force on the pin along y equals the load on it, and the cup's bottom reaction along y equals the total load, each within 1e-9. The record's mesh solved again by the independent code: normal_force_n within 5 %, force_n within 5 % of the code's -sum p n dA, the area within one ring and the pressing vertices differing only next to the code's boundary. Measured with that code beforehand: normal force 1037.05 N at h 2.5 mm and 1017.92 N at h 1.25 mm at order 1 (1.8 % apart), 1014.97 and 1006.99 N at order 2 (0.8 %); force (-161.4, 783.0, 162.7) and (-149.6, 784.1, 149.2) N at order 1 (2.2 %), (-147.2, 783.0, 148.4) and (-142.4, 784.1, 142.2) N at order 2 (1.0 %): twice each is below 5 %, so 5 %. At order 1 the record carries W-CONTACT-P1-CURVED, at order 2 not. Every contact run's checks (every_contact_run) apply. The sides' passing between the vertices, max_overlap_mm, is compared with the independent code's on the same mesh (as section 11.8 defines max_overlap_mm, the overlaps of version 11: the largest max(0, -(u_master - u_slave) . n) at the pair's coincident nodes, its vertices and at order 2 its edge nodes, n the area-weighted mean normal of the slave's facets of the pair that meet at the node, u the code's own displacement), within twice that code's own change from h to h/2 and at least 5 %, as the coordinator asked (2027-01-01): a wrong normal can leave the weighted gaps at zero while the sides pass, 0.204 mm in CT19 on f3822c5da2. Measured: 2.666e-5 mm at h 2.5 mm and 1.256e-5 mm at h 1.25 mm at order 1 (52.9 % apart, so 105.8 %), 6.266e-5 and 4.203e-5 mm at order 2 (32.9 %, so 65.8 %)."
   },
   {
    "id": "CT20",
@@ -10369,6 +10644,11 @@
         "rel": 0.112
        }
       },
+      "max_overlap_mm": {
+       "tol": {
+        "rel": 0.991
+       }
+      },
       "force_n": {
        "tol": {
         "abs_of_norm": 0.05
@@ -10449,6 +10729,11 @@
         "rel": 0.112
        }
       },
+      "max_overlap_mm": {
+       "tol": {
+        "rel": 0.991
+       }
+      },
       "force_n": {
        "tol": {
         "abs_of_norm": 0.05
@@ -10476,7 +10761,7 @@
      }
     }
    ],
-   "expect_text": "A steel block 40 x 12 x 12 mm (body3) with two blind holes of radius 4 mm, 8 mm deep, at x = 10 and 30 mm, and a steel bar 40 x 12 x 6 mm (body10) 1 mm above the block with two pins of radius 4 mm down into the holes to their bottoms: one pair touching in two places, on two cylinders and two discs (the bar the slave). The block's bottom held, 1 MPa on the bar's top (480 N); the bar is held only through the contact; order 1 and 2 at h 2 mm. Statics: the contact's force on the bar along z equals its load and the block's bottom reaction the total load, within 1e-9; the moment about the load's centre (20, 6, 19) mm of the pressure's force on the bar balances that of its load within the bend bound of every_contact_run. By the mirror x -> 40 - x the pins share the load equally, 240 N each; on the mesh, which is not mirrored, each pin's share is compared with the independent code's on the same mesh. Against that code: normal_force_n within 11.2 %, force_n within 5 %, each pin's vertical share (the pressure's force over the slave triangles on each side of x = 20 mm) within 5 %, the area within one ring and the pressing vertices differing only next to its boundary. Measured with that code beforehand on the worker's meshes of this fixture (the mesh of a separated run with the bar held, the contact solved by the code alone): normal force 836.82 N at h 2 mm and 790.01 N at h 1 mm at order 1 (5.6 % apart, so 11.2 %), 813.62 N at order 2 at h 2 mm; force (0, 0, 480.0) N at both; shares 239.88 and 240.12 N at h 2 mm, 240.05 and 239.95 N at h 1 mm (0.07 %), 240.00 and 240.00 N at order 2: twice the change is below 5 %, so 5 %. Order 2 takes order 1's change (its mesh at h 1 mm has about 300,000 unknowns at order 2)."
+   "expect_text": "A steel block 40 x 12 x 12 mm (body3) with two blind holes of radius 4 mm, 8 mm deep, at x = 10 and 30 mm, and a steel bar 40 x 12 x 6 mm (body10) 1 mm above the block with two pins of radius 4 mm down into the holes to their bottoms: one pair touching in two places, on two cylinders and two discs (the bar the slave). The block's bottom held, 1 MPa on the bar's top (480 N); the bar is held only through the contact; order 1 and 2 at h 2 mm. Statics: the contact's force on the bar along z equals its load and the block's bottom reaction the total load, within 1e-9; the moment about the load's centre (20, 6, 19) mm of the pressure's force on the bar balances that of its load within the bend bound of every_contact_run. By the mirror x -> 40 - x the pins share the load equally, 240 N each; on the mesh, which is not mirrored, each pin's share is compared with the independent code's on the same mesh. Against that code: normal_force_n within 11.2 %, force_n within 5 %, each pin's vertical share (the pressure's force over the slave triangles on each side of x = 20 mm) within 5 %, the area within one ring and the pressing vertices differing only next to its boundary. Measured with that code beforehand on the worker's meshes of this fixture (the mesh of a separated run with the bar held, the contact solved by the code alone): normal force 836.82 N at h 2 mm and 790.01 N at h 1 mm at order 1 (5.6 % apart, so 11.2 %), 813.62 N at order 2 at h 2 mm; force (0, 0, 480.0) N at both; shares 239.88 and 240.12 N at h 2 mm, 240.05 and 239.95 N at h 1 mm (0.07 %), 240.00 and 240.00 N at order 2: twice the change is below 5 %, so 5 %. Order 2 takes order 1's change (its mesh at h 1 mm has about 300,000 unknowns at order 2). The sides' passing between the vertices, max_overlap_mm, is compared with the independent code's on the same mesh (as section 11.8 defines max_overlap_mm, the overlaps of version 11: the largest max(0, -(u_master - u_slave) . n) at the pair's coincident nodes, its vertices and at order 2 its edge nodes, n the area-weighted mean normal of the slave's facets of the pair that meet at the node, u the code's own displacement), within twice that code's own change from h to h/2 and at least 5 %, as the coordinator asked (2027-01-01): a wrong normal can leave the weighted gaps at zero while the sides pass, 0.204 mm in CT19 on f3822c5da2. Measured: 9.424e-6 mm at h 2 mm and 4.755e-6 mm at h 1 mm at order 1 (49.5 % apart, so 99.1 %, order 2 the same), 1.938e-5 mm at order 2 at h 2 mm."
   },
   {
    "id": "CT21",
@@ -10577,6 +10862,11 @@
         "rel": 0.05
        }
       },
+      "max_overlap_mm": {
+       "tol": {
+        "rel": 0.695
+       }
+      },
       "force_n": {
        "tol": {
         "abs_of_norm": 0.05
@@ -10637,6 +10927,11 @@
         "rel": 0.05
        }
       },
+      "max_overlap_mm": {
+       "tol": {
+        "rel": 0.531
+       }
+      },
       "force_n": {
        "tol": {
         "abs_of_norm": 0.05
@@ -10654,7 +10949,7 @@
      }
     }
    ],
-   "expect_text": "A steel cup (body3: (0, 0), (15, 0), (15, 20), (10, 20), (10, 12), (5, 12), (5, 5), (0, 5) mm in (r, y)) with a stepped hole, radius 5 mm from y 5 to 12 mm and radius 10 mm from 12 to 20 mm, and a steel stepped pin (body6) filling it, both revolved by 90 degrees about y: one pair over two cylinders, the shoulder (an annulus) and the bottom (a disc), the pin the slave. Supports and load as CT19 (10 MPa on the pin's top, 783 N); order 1 and 2 at h 2.5 mm. Statics as CT19, within 1e-9. Against the independent code on the record's mesh: normal_force_n and force_n within 5 %, the area within one ring, the pressing vertices as CT19. Measured with that code beforehand: normal force 1053.16 N at h 2.5 mm and 1040.45 N at h 1.25 mm at order 1 (1.2 %), 1051.85 and 1038.80 N at order 2 (1.2 %); force (-174.0, 783.0, 171.4) and (-163.9, 784.1, 163.6) N at order 1 (1.6 %), (-172.7, 783.0, 170.9) and (-162.7, 784.1, 162.5) N at order 2 (1.6 %): 5 %."
+   "expect_text": "A steel cup (body3: (0, 0), (15, 0), (15, 20), (10, 20), (10, 12), (5, 12), (5, 5), (0, 5) mm in (r, y)) with a stepped hole, radius 5 mm from y 5 to 12 mm and radius 10 mm from 12 to 20 mm, and a steel stepped pin (body6) filling it, both revolved by 90 degrees about y: one pair over two cylinders, the shoulder (an annulus) and the bottom (a disc), the pin the slave. Supports and load as CT19 (10 MPa on the pin's top, 783 N); order 1 and 2 at h 2.5 mm. Statics as CT19, within 1e-9. Against the independent code on the record's mesh: normal_force_n and force_n within 5 %, the area within one ring, the pressing vertices as CT19. Measured with that code beforehand: normal force 1053.16 N at h 2.5 mm and 1040.45 N at h 1.25 mm at order 1 (1.2 %), 1051.85 and 1038.80 N at order 2 (1.2 %); force (-174.0, 783.0, 171.4) and (-163.9, 784.1, 163.6) N at order 1 (1.6 %), (-172.7, 783.0, 170.9) and (-162.7, 784.1, 162.5) N at order 2 (1.6 %): 5 %. The sides' passing between the vertices, max_overlap_mm, is compared with the independent code's on the same mesh (as section 11.8 defines max_overlap_mm, the overlaps of version 11: the largest max(0, -(u_master - u_slave) . n) at the pair's coincident nodes, its vertices and at order 2 its edge nodes, n the area-weighted mean normal of the slave's facets of the pair that meet at the node, u the code's own displacement), within twice that code's own change from h to h/2 and at least 5 %, as the coordinator asked (2027-01-01): a wrong normal can leave the weighted gaps at zero while the sides pass, 0.204 mm in CT19 on f3822c5da2. Measured: 2.200e-5 mm at h 2.5 mm and 1.436e-5 mm at h 1.25 mm at order 1 (34.7 %, so 69.5 %), 6.350e-5 and 4.665e-5 mm at order 2 (26.5 %, so 53.1 %)."
   },
   {
    "id": "CT22",
@@ -10820,9 +11115,75 @@
        ]
       }
      }
+    },
+    {
+     "op": "start",
+     "fixture": "cone_ring"
+    },
+    {
+     "op": "set_material",
+     "body": "body3",
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "density": 7850.0
+    },
+    {
+     "op": "set_material",
+     "body": "body6",
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "density": 7850.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed",
+     "faces": [
+      "body6/revolve5/sketch4/side/e-right",
+      "body3/revolve2/sketch1/side/top"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "pressure",
+     "faces": [
+      "body3/revolve2/sketch1/side/bottom"
+     ],
+     "pa": 1000000.0
+    },
+    {
+     "op": "run",
+     "label": "review",
+     "interface": {
+      "op": "set_interface",
+      "bodies": [
+       "body3",
+       "body6"
+      ],
+      "state": "contact"
+     },
+     "study": {
+      "kind": "structural",
+      "element_order": 1
+     },
+     "h_mm": 5.0,
+     "facet_span_deg": 10.0,
+     "expect": {
+      "reaction_balances_load": {
+       "support": "fixed",
+       "axis": 1,
+       "tol": {
+        "rel": 1e-09
+       }
+      },
+      "warnings": {
+       "includes": [
+        "W-CONTACT-P1-CURVED"
+       ]
+      }
+     }
     }
    ],
-   "expect_text": "A cone (body6: the triangle (0, 2), (4, 4), (0, 4) mm in (r, y)) seated in a conical seat (body3: (0, 0), (6, 0), (6, 4), (4, 4), (0, 2)), both revolved 10 degrees about y: the conical faces touch, 2 mm high, in contact (the cone the slave); the seat's bottom held, the cone's cut plane on z = 0 held by dx = dz = 0 (the other cut plane is not normal to an axis, so no symmetry can be put on it; this leaves the cone free only along y, where the contact holds it), 10 MPa on the cone's top; order 1 at h 5 mm, larger than the part, so the conical face has only its corners as mesh points and its surface cannot be fitted to them. It must still solve (not end in CAD_HEAT or any other refusal): the true normal comes from the face's surface (section 11.5), and the record carries W-CONTACT-P1-CURVED. Statics: dx = dz = 0 takes no force along y, so the contact's force on the cone along y equals the load on it, and the seat's bottom reaction along y equals the total load, each within 1e-9. The 10 degree face is one triangle across, so every_contact_run's bend is taken as 10 degrees (facet_span_deg)."
+   "expect_text": "A cone (body6: the triangle (0, 2), (4, 4), (0, 4) mm in (r, y)) seated in a conical seat (body3: (0, 0), (6, 0), (6, 4), (4, 4), (0, 2)), both revolved 10 degrees about y: the conical faces touch, 2 mm high, in contact (the cone the slave); the seat's bottom held, the cone's cut plane on z = 0 held by dx = dz = 0 (the other cut plane is not normal to an axis, so no symmetry can be put on it; this leaves the cone free only along y, where the contact holds it), 10 MPa on the cone's top; order 1 at h 5 mm, larger than the part, so the conical face has only its corners as mesh points and its surface cannot be fitted to them. It must still solve (not end in CAD_HEAT or any other refusal): the true normal comes from the face's surface (section 11.5), and the record carries W-CONTACT-P1-CURVED. Statics: dx = dz = 0 takes no force along y, so the contact's force on the cone along y equals the load on it, and the seat's bottom reaction along y equals the total load, each within 1e-9. The 10 degree face is one triangle across, so every_contact_run's bend is taken as 10 degrees (facet_span_deg). And the document in which the review saw the run end in CAD_HEAT ('too few points for a cone'): core_in_tube's sketches as (0, 0), (10, 0), (9, 2), (0, 2) (body3) and (10, 0), (20, 0), (20, 2), (9, 2) (body6), revolved 10 degrees, their slanted faces (a cone) in contact (body3 the slave), body6's outer face and body3's top held, 1 MPa on body3's bottom, order 1 at h 5 mm. On the server f3822c5da2 it ends in CAD_HEAT at r2 = 9 and 9.5 mm and solves at r2 = 8 mm (h 5 to 50 mm), so 9 mm is registered. It must solve, with W-CONTACT-P1-CURVED, the held faces' reaction along y equal to the load within 1e-9, and every_contact_run's checks (the bend taken as 10 degrees)."
   },
   {
    "id": "CT24",
