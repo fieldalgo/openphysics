@@ -1171,6 +1171,16 @@ def interface_peak_3d(result, upto=None):
     return _time_step.peak(result.solid_displacement, result.interface_nodes, last)
 
 
+def _time_step_others_3d(result, upto, start):
+    """The information-only quantities of the time-step check on a 3D run, up to instant ``upto``: the RMS of the
+    largest interface displacement from the time ``start`` on, and the largest magnitude of the fluid's total force on
+    the interface (N)."""
+    sizes = _time_step.magnitudes(result.solid_displacement, result.interface_nodes, upto)
+    force = np.asarray(result.interface_force)[:upto].sum(axis=1)
+    return {"last_window": _time_step.window_rms(np.asarray(result.time)[:upto + 1], sizes, start),
+            "force": float(np.max(np.linalg.norm(force, axis=1))) if len(force) else None}
+
+
 def check_time_step_3d(mesh, result, *, inflow_first=None, inflow_peak=None, why="", **kwargs):
     """The time-step check of a transient 3D run (``galerkin._fsi_time_step``, the rule of the 2D documents):
     ``result`` is what ``solve_transient_fsi_3d(mesh, **kwargs)`` returned. Solves the case once more at twice the
@@ -1183,4 +1193,7 @@ def check_time_step_3d(mesh, result, *, inflow_first=None, inflow_peak=None, why
                                    solid_region=kwargs.get("solid_region", "solid"))
     return _time_step.check_time_step(lambda **kw: solve_transient_fsi_3d(mesh, **kw), kwargs,
                                       lambda upto: interface_peak_3d(result, upto), interface_peak_3d,
-                                      first_period=period, inflow_first=inflow_first, inflow_peak=inflow_peak, why=why)
+                                      first_period=period, inflow_first=inflow_first, inflow_peak=inflow_peak, why=why,
+                                      fine_others_of=lambda upto, start: _time_step_others_3d(result, upto, start),
+                                      coarse_others_of=lambda coarse, start: _time_step_others_3d(
+                                          coarse, len(coarse.time) - 1, start))

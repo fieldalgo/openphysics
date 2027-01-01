@@ -36,6 +36,8 @@ SUDDEN_START = 0.05
 FEWEST_STEPS = 4
 #: the coarse run grew when its w is more than this many times the fine run's
 GROWTH = 2.0
+#: the share of the compared steps whose RMS is reported for information ("last window"), not judged
+LAST_WINDOW = 0.1
 
 
 def coarse_times(time):
@@ -54,6 +56,25 @@ def peak(displacement, nodes, upto):
     """The largest displacement magnitude of ``nodes`` over the instants 0 … ``upto`` of a (S+1, N, d) history."""
     u = np.asarray(displacement)[:upto + 1][:, np.asarray(nodes, dtype=int)]
     return float(np.max(np.sqrt(np.sum(u * u, axis=-1)))) if u.size else 0.0
+
+
+def magnitudes(displacement, nodes, upto):
+    """The largest displacement magnitude of ``nodes`` at every instant 0 … ``upto`` of a (S+1, N, d) history."""
+    u = np.asarray(displacement)[:upto + 1][:, np.asarray(nodes, dtype=int)]
+    return np.sqrt(np.max(np.sum(u * u, axis=-1), axis=1)) if u.size else np.zeros(upto + 1)
+
+
+def window_start(time, upto):
+    """The first time of the last LAST_WINDOW share of the steps 1 … ``upto`` (one step at least)."""
+    k = max(1, math.ceil(LAST_WINDOW * upto))
+    return float(np.asarray(time, dtype=float)[upto - k + 1])
+
+
+def window_rms(time, values, start):
+    """The RMS of ``values`` (one per instant of ``time``) at the instants from ``start`` on."""
+    t, v = np.asarray(time, dtype=float), np.asarray(values, dtype=float)
+    keep = t >= start - 1e-9 * max(1.0, abs(start))
+    return float(np.sqrt(np.mean(v[keep] ** 2))) if np.any(keep) else 0.0
 
 
 def recommended_step(step, change):
@@ -108,6 +129,18 @@ class TimeStepCheck:
     first_period: float = None
     reason: str = ""
     codes: list = field(default_factory=list)
+    others: dict = field(default_factory=dict)
+
+
+def _others(check):
+    """The information-only differences, as a sentence (empty when none was measured)."""
+    parts = []
+    if check.others.get("last_window") is not None:
+        parts.append(f"the last {LAST_WINDOW:.0%} of the steps by {check.others['last_window']:.1%} (RMS of the "
+                     "largest interface displacement)")
+    if check.others.get("force") is not None:
+        parts.append(f"the largest interface force by {check.others['force']:.1%}")
+    return ("; for information, not judged: at twice the step " + " and ".join(parts)) if parts else ""
 
 
 def _texts(check, why=""):
@@ -116,13 +149,13 @@ def _texts(check, why=""):
     out = []
     if check.status == "warn":
         out.append(("W-FSI-TIME-STEP",
-                    f"the largest interface displacement changes by {check.change:.1%} when the time step is doubled; "
-                    "the result at this step is off by at least this order, unless the structure rings faster than "
-                    f"the steps. Use about {check.recommended:.3g} s (split every step into {check.parts}). If a run at "
-                    "that step reports W-FSI-ENERGY or fails, go back to the smallest step that did not; if that run "
-                    "still reports this warning, no time step may get within 5 % for this case: give the inflow a "
-                    "slower, smooth rise or refine the interface mesh. This checks only the largest deflection, not "
-                    f"forces or late times{why}"))
+                    f"the largest interface displacement changes by {check.change:.1%} when the time step is doubled: "
+                    "the error at this step is at least of this order, unless the structure rings faster than the "
+                    f"steps. Use about {check.recommended:.3g} s (split every step into {check.parts}); if the run at "
+                    "that step warns again, halve once more. If a run at a smaller step reports W-FSI-ENERGY or fails, "
+                    "go back to the smallest step that did not; if that run still reports this warning, no time step "
+                    "may get within 5 % for this case: give the inflow a slower, smooth rise or refine the interface "
+                    f"mesh. This judges only the largest deflection, not forces or late times{_others(check)}{why}"))
     elif check.status == "sudden":
         out.append(("W-FSI-TIME-STEP-UNCHECKED",
                     "an inflow that starts suddenly cannot be checked by comparing time steps; give it a rise (the "
@@ -144,12 +177,15 @@ def _texts(check, why=""):
 
 
 def check_time_step(solve, kwargs, fine_peak_of, coarse_peak_of, *, first_period=None, inflow_first=None,
-                    inflow_peak=None, why=""):
+                    inflow_peak=None, why="", fine_others_of=None, coarse_others_of=None):
     """Run the check. ``solve(**kwargs)`` is the engine; ``kwargs["time"]`` the fine run's time list;
     ``fine_peak_of(upto)`` the fine run's w up to instant ``upto``; ``coarse_peak_of(result)`` the coarse run's w.
     ``first_period``: the solid's first period without fluid (s) or None; ``inflow_first`` and ``inflow_peak``: the
     inflow's magnitude at the first instant and its peak (m/s), or None. The coarse run's warnings are dropped, and
-    nothing of it is kept but its w."""
+    nothing of it is kept but its w. ``fine_others_of(upto, start)`` and ``coarse_others_of(result, start)``, when
+    given, return ``{"last_window": RMS of the largest interface displacement from the time ``start`` on, "force":
+    the largest interface force magnitude}`` (up to instant ``upto`` for the fine run); their relative differences are
+    reported in the warning's text for information (measured only when the run warns) and never decide it."""
     time = np.asarray(kwargs["time"], dtype=float)
     step = float(time[1] - time[0])
     if inflow_first is not None and inflow_peak is not None and sudden_start(inflow_first, inflow_peak):
@@ -169,6 +205,9 @@ def check_time_step(solve, kwargs, fine_peak_of, coarse_peak_of, *, first_period
             warnings.simplefilter("ignore")
             result = solve(**{**kwargs, "time": coarse})
             other = coarse_peak_of(result)
+            start = window_start(time, end)
+            warns = np.isfinite(other) and other <= GROWTH * fine and abs(fine - other) / fine > TIME_STEP_CHANGE
+            coarse_more = coarse_others_of(result, start) if warns and coarse_others_of is not None else None
             del result
     except Exception as exc:                               # noqa: BLE001 — any failure of the coarse run is reported
         check = TimeStepCheck("failed", step, fine_peak=fine, first_period=first_period,
@@ -182,6 +221,11 @@ def check_time_step(solve, kwargs, fine_peak_of, coarse_peak_of, *, first_period
         return check
     change = abs(fine - other) / fine
     check = TimeStepCheck("silent", step, change=change, fine_peak=fine, coarse_peak=other, first_period=first_period)
+    if coarse_more is not None and fine_others_of is not None:
+        fine_more = fine_others_of(end, start)
+        check.others = {key: (abs(fine_more[key] - coarse_more[key]) / abs(fine_more[key])
+                              if fine_more.get(key) and coarse_more.get(key) is not None else None)
+                        for key in ("last_window", "force")}
     if change > TIME_STEP_CHANGE:
         check.status = "warn"
         check.recommended, check.parts = recommended_step(step, change)

@@ -438,7 +438,8 @@ M의 부가 질량은 풀린 유체 기둥의 압력이 나릅니다. 경계면�
 담은 `TimeStepCheck`(`galerkin._fsi_time_step`)를 돌려줍니다. 변화가 4 %를 넘으면 `W-FSI-TIME-STEP`, 유입이 갑자기
 시작하거나(호출 쪽이 유입의 첫 값과 최댓값을 줄 때) 성긴 실행이 실패하거나 커지면 `W-FSI-TIME-STEP-UNCHECKED`, 유체 없는
 고체의 첫 주기(`solid_first_period_2d`: 정지 상태 P2 강성과 일관 질량의 가장 낮은 고윳값, 고정 태그는 묶음)에 걸음이 4개보다
-적으면 `I-FSI-TIME-STEP-RINGING`입니다. 실행의 배열은 건드리지 않고, 성긴 실행의 경고는 버리며 그 배열은 남기지 않습니다. 최대
+적으면 `I-FSI-TIME-STEP-RINGING`입니다. 경고할 때 `others`는 참고로만 마지막 10 % 걸음의 경계면 최대 변위 RMS와 경계면
+최대 힘의 상대 변화를 담습니다. 실행의 배열은 건드리지 않고, 성긴 실행의 경고는 버리며 그 배열은 남기지 않습니다. 최대
 처짐만 봅니다. `fsi.transient2d` 문서는 기본으로 이것을 돌립니다([문서 쪽](../simcase/fsi2d.md#시간-간격-검사)). 엔진은 부르지
 않습니다. 시험의 고정된 판에서 `solid_first_period_2d`는 Euler–Bernoulli 보의 주기(평면 변형)와 0.5 % 안에서 같습니다.
 

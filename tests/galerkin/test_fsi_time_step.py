@@ -56,7 +56,8 @@ def test_the_threshold_and_the_recommended_step():
     assert ts.recommended_step(0.02, 0.0401)[1] == 4
     assert ts.recommended_step(0.02, 0.29)[1] == 32
     text = dict(loud.codes)["W-FSI-TIME-STEP"]
-    assert "only the largest deflection" in text and "at least this order" in text
+    assert "judges only the largest deflection" in text and "at least of this order" in text
+    assert "warns again, halve once more" in text
 
 
 def test_the_coarse_run_is_compared_up_to_the_same_instant():
@@ -107,6 +108,22 @@ def test_the_coarse_run_leaks_no_warning_and_keeps_no_array():
     assert not any(isinstance(v, np.ndarray) for v in vars(check).values())
 
 
+def test_the_last_window_and_the_force_are_reported_and_never_decide():
+    def others(value):
+        return lambda *args: {"last_window": value, "force": 2 * value}
+    quiet = ts.check_time_step(lambda **kw: 0.99, {"time": np.arange(9) * 0.01}, lambda upto: 1.0, lambda r: r,
+                               fine_others_of=others(1.0), coarse_others_of=lambda r, start: others(0.5)())
+    assert quiet.status == "silent" and quiet.codes == [] and quiet.others == {}   # measured only when it warns
+    loud = ts.check_time_step(lambda **kw: 0.9, {"time": np.arange(9) * 0.01}, lambda upto: 1.0, lambda r: r,
+                              fine_others_of=others(1.0), coarse_others_of=lambda r, start: others(0.97)())
+    assert loud.status == "warn"                                           # decided by the deflection (10 %) alone
+    text = dict(loud.codes)["W-FSI-TIME-STEP"]
+    assert "for information, not judged" in text and "by 3.0% (RMS" in text and "force by 3.0%" in text
+    assert ts.window_start(np.arange(21) * 0.01, 20) == pytest.approx(0.19, rel=1e-12)   # the last 2 of 20 steps
+    assert ts.window_start(np.arange(5) * 0.01, 4) == pytest.approx(0.04, rel=1e-12)     # one step at least
+    assert ts.window_rms([0, 1, 2, 3], [5, 5, 3, 4], 2.0) == pytest.approx(np.sqrt(12.5), rel=1e-12)
+
+
 def test_rise_times_of_a_table():
     assert ts.rise_times([0, 0.1, 0.4], [0, 1, 1]) == pytest.approx([0.08], rel=1e-12)
     late = ts.rise_times([0, 0.15, 0.175, 0.2, 0.4], [0, 0, 1, 0, 0])      # a late pulse
@@ -139,6 +156,8 @@ def test_a_real_run_keeps_its_arrays():
     assert np.array_equal(np.asarray(result.solid.displacement), before)
     assert check.status in ("silent", "warn") and check.fine_peak == interface_peak_2d(result, 4) > 0
     assert check.first_period is not None
+    if check.status == "warn":
+        assert set(check.others) == {"last_window", "force"} and all(np.isfinite(v) for v in check.others.values())
 
 
 @pytest.mark.filterwarnings("ignore:the solid has a tetrahedron:UserWarning")     # the fine run's own mesh note
@@ -157,3 +176,5 @@ def test_the_3d_run_goes_through_the_same_rule():
     assert np.array_equal(np.asarray(result.solid_displacement), before)
     assert check.status in ("silent", "warn") and check.fine_peak == ft.interface_peak_3d(result, 4) > 0
     assert check.first_period is not None and check.first_period > 0
+    if check.status == "warn":
+        assert set(check.others) == {"last_window", "force"} and all(np.isfinite(v) for v in check.others.values())
