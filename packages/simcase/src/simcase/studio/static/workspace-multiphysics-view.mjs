@@ -6,6 +6,7 @@
 // physics and loop, and Results per physics with the coupling check. The model is its document
 // (workspace-multiphysics.mjs); the server checks and runs it (/api/multiphysics/*).
 import {acceptanceKeeper} from './workspace-accepted.mjs';
+import {evidenceHtml} from './workspace-evidence.mjs';
 import {markPageTabs} from './workspace-tabs.mjs';
 import {droppedBy,dropWarningText,dropWhileRunningText,droppedAfterText,keepInsteadLabel,keptInsteadText,swapCandidate,swapDropped,pinnedDropText,droppedNoSwapText} from './workspace-workflow.mjs';
 import {POLARIZATION_HELP,SOURCE_TEXT,modeTableRows,physicsModes} from './workspace-modes.mjs';
@@ -622,14 +623,14 @@ export function createMultiphysicsView(ctx){
   if(capsError){notice('Studio cannot list the installed physics: '+capsError);return;}
   const willBecome=!isMultiphysics(doc)&&physicsNames(doc).length===1;
   if(isModel3d(doc)){
-   const kinds=chainCatalog(catalog),ports=t=>t.ports.map(port=>`<li>${port.direction==='input'?'in':'out'}: ${esc(quantityWords(port.name))} · ${esc(unitText(port.unit))} · ${esc(locationWords3d(port.location))}${port.direction==='input'?' · one source':''}</li>`).join('');
+   const kinds=chainCatalog(catalog),ports=t=>t.ports.filter(p=>!p.when).map(port=>`<li>${port.direction==='input'?'in':'out'}: ${esc(quantityWords(port.name))} · ${esc(unitText(port.unit))} · ${esc(locationWords3d(port.location))}${port.direction==='input'?' · one source':''}</li>`).join('');
    const d=dialog('Add physics',(willBecome?'<p class="mp-note">Adding a second physics saves this model as a multiphysics model (format 0.3/multiphysics.1).</p>':'')+`<section class="mp-provider"><h3>On a 3D component</h3>${kinds.map(t=>`<div class="mp-kind"><div><strong>${esc(chainLabel(t))}</strong> <code>${esc(t.type)}</code> · ${esc(t.field)}<ul>${ports(t)}</ul></div><button type="button" data-add-chain="${esc(t.type)}">Add physics</button></div>`).join('')||'<p class="muted">This Studio server lists no physics for a 3D component.</p>'}<p class="muted">This page runs a 3D model of these three types, coupled on one mesh. The other 3D types run on the 3D page, one at a time.</p></section>`,'');
    d.querySelectorAll('[data-add-chain]').forEach(b=>b.onclick=()=>{try{const {doc:next,name}=addChainPhysics(doc,catalog.types.get(b.dataset.addChain));d.close();
     commit(next,`${physicsLabel(name)} added.`,'physics:'+name);
     const s=suggestedCouplings(doc,catalog)[0];if(s)notice(`${physicsLabel(name)} added. ${suggestionText(s)} Use Add coupling… to connect them.`);}catch(e){notice(e.message);}});
    return;
   }
-  const body=(willBecome?'<p class="mp-note">Adding a second physics saves this model as a multiphysics model (format 0.3/multiphysics.1).</p>':'')+catalog.providers.map(p=>`<section class="mp-provider"><h3>${esc(p.name)}${p.version?` · ${esc(p.version)}`:''}</h3>${p.status!=='available'?`<p class="muted">Unavailable: ${esc(p.error||'it did not load')}. Other physics stay usable.</p>`:p.types.map(t=>catalog.types.get(t)).filter(Boolean).map(t=>`<div class="mp-kind${t.addable?'':' unavailable'}"><div><strong>${esc(t.label)}</strong> <code>${esc(t.type)}</code> · ${esc(t.field)}<ul>${t.ports.map(port=>`<li>${port.direction==='input'?'in':'out'}: ${esc(quantityWords(port.name))} · ${esc(unitText(port.unit))} · ${esc(locationWords(port.location))}${port.direction==='input'?' · '+((port.combine||'single')==='single'?'one source':'sources add'):''}</li>`).join('')}</ul>${t.addable?'':`<p class="muted">Not offered: ${esc(t.type)} ${esc(t.reason)}.</p>`}</div>${t.addable?`<button type="button" data-add-type="${esc(t.type)}">Add physics</button>`:''}</div>`).join('')}</section>`).join('');
+  const body=(willBecome?'<p class="mp-note">Adding a second physics saves this model as a multiphysics model (format 0.3/multiphysics.1).</p>':'')+catalog.providers.map(p=>`<section class="mp-provider"><h3>${esc(p.name)}${p.version?` · ${esc(p.version)}`:''}</h3>${p.status!=='available'?`<p class="muted">Unavailable: ${esc(p.error||'it did not load')}. Other physics stay usable.</p>`:p.types.map(t=>catalog.types.get(t)).filter(Boolean).map(t=>`<div class="mp-kind${t.addable?'':' unavailable'}"><div><strong>${esc(t.label)}</strong> <code>${esc(t.type)}</code> · ${esc(t.field)}<ul>${t.ports.filter(p=>!p.when).map(port=>`<li>${port.direction==='input'?'in':'out'}: ${esc(quantityWords(port.name))} · ${esc(unitText(port.unit))} · ${esc(locationWords(port.location))}${port.direction==='input'?' · '+((port.combine||'single')==='single'?'one source':'sources add'):''}</li>`).join('')}</ul>${t.addable?'':`<p class="muted">Not offered: ${esc(t.type)} ${esc(t.reason)}.</p>`}</div>${t.addable?`<button type="button" data-add-type="${esc(t.type)}">Add physics</button>`:''}</div>`).join('')}</section>`).join('');
   const d=dialog('Add physics',body,'');
   d.querySelectorAll('[data-add-type]').forEach(b=>b.onclick=()=>{try{const {doc:next,name,becameMultiphysics}=addPhysics(doc,catalog.types.get(b.dataset.addType));d.close();
    commit(next,`${physicsLabel(name)} added.`+(becameMultiphysics?'':''),'physics:'+name);
@@ -768,6 +769,7 @@ export function createMultiphysicsView(ctx){
  // couplings. source: the model that ran; key: what names the run in the drawing.
  function chainResults(host,r,id,{kept=true,key='',noMaps='',source=doc}={}){
   const maps=[];
+  host.insertAdjacentHTML('beforeend',evidenceHtml(source));
   if(id==='check'){host.insertAdjacentHTML('beforeend',couplingsResultHtml(r,{label:physicsLabel,title:n=>couplingTitle(source,n)}));return maps;}
   const p=r.physics[id],field=fieldOf(p,chainShow[id]);
   host.insertAdjacentHTML('beforeend',physicsResultHtml(r,id,{field:chainShow[id],deformed:chainDeformed,kept,noMaps,length:lengthUnit(source),label:physicsLabel,typeLabel:chainLabel(catalog.types.get(p.type))}));

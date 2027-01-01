@@ -176,8 +176,10 @@ class Document:
         so that ``validate`` checks what it holds now. Refused with the reader's diagnostics;
         otherwise the SI tree follows the new values."""
         from .resolve import resolve_tree
-        inputs = self._resolution.coupled_inputs if self._resolution is not None else frozenset()
-        again = resolve_tree(copy.deepcopy(self.data), coupled_inputs=inputs, base_directory=self.base_directory)
+        read = self._resolution
+        again = resolve_tree(copy.deepcopy(self.data), base_directory=self.base_directory,
+                             coupled_inputs=frozenset() if read is None else read.coupled_inputs,
+                             left_out_materials=frozenset() if read is None else read.left_out_materials)
         fresh = again.document()
         if fresh is None:
             raise DocumentError(refusal, diagnostics=list(again.diagnostics))
@@ -201,6 +203,7 @@ class Document:
         from .resolve import resolve_tree
         again = self.copy()
         fresh = resolve_tree(copy.deepcopy(self.data), coupled_inputs=self._resolution.coupled_inputs,
+                             left_out_materials=self._resolution.left_out_materials,
                              base_directory=self.base_directory, mesh_source=self.mesh_source).document()
         again.diagnostics = DiagnosticList(fresh.diagnostics if fresh is not None else ())
         again.validate()

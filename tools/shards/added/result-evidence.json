@@ -1,0 +1,17 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/simcase/test_result_evidence.py": 125.0,
+   "tests/simcase/test_studio_evidence.py": 2.0,
+   "tools/tests/test_result_evidence_data.py": 25.0
+  }
+ },
+ "slow_tests": {
+  "tests": {
+   "tests/simcase/test_result_evidence.py::test_the_saved_results_of_the_longer_examples_are_read": 103.0
+  },
+  "other_tests_seconds": {
+   "tests/simcase/test_result_evidence.py": 22.0
+  }
+ }
+}

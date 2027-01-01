@@ -1,0 +1,15 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/simcase/test_multiphysics_cooled_solid3d.py": 200.0
+  }
+ },
+ "slow_tests": {
+  "tests": {
+   "tests/simcase/test_multiphysics_cooled_solid3d.py::test_h7_the_side_reaction_with_a_real_flow_converges": 145.0
+  },
+  "other_tests_seconds": {
+   "tests/simcase/test_multiphysics_cooled_solid3d.py": 55.0
+  }
+ }
+}

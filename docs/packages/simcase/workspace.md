@@ -4029,7 +4029,13 @@ running is said in the notice only: it is no problem of the model.
   reaches this bound far below the bound in tetrahedra. It is known when the first physics has built the mesh,
   and nothing of the run is kept.
 - What the engine refuses for a chain is shown at the entry it belongs to: a physics of 2D regions beside one of
-  a 3D component, a transient type, another 3D type, a conductivity that follows the temperature, a sweep.
+  a 3D component, a transient type, another 3D type, a conductivity that follows the temperature without a link that
+  gives it one, a sweep.
+- A temperature that goes back into the electric conduction
+  ([a conductivity that follows the temperature](multiphysics_document.md#a-conductivity-that-follows-the-temperature)): "Studio
+  runs a 3D chain in one direction. … Run it with simcase run." The page opens and checks such a model. Its electric
+  entry has a temperature input, and the page suggests linking it, only where a material has such a conductivity; a chain
+  of constant conductivities shows what it showed.
 - One 3D physics alone is not a chain, and this page does not run it: "This workspace does not run
   electric.steady3d documents. Run it with simcase run." The [3D page](studio_3d.md) runs one `thermal.steady3d`
   or `mechanics.thermoelastic3d` physics; `electric.steady3d` alone runs with `simcase run` only.

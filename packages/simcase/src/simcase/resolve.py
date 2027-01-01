@@ -171,6 +171,9 @@ class Resolution:
         self.coupled_inputs = frozenset()
         #: the sweep of a multiphysics document: its values as the points write them, and their unit
         self.sweep_points = None
+        #: the materials whose regions this view of a multiphysics document leaves out of its solve (the fluids of a
+        #: conjugate heat entry, for the structure its temperature goes to); empty elsewhere
+        self.left_out_materials = frozenset()
         #: the views of one multiphysics document share this dict (geometry block as canonical JSON ->
         #: its evaluated region complex), so a block they all read is evaluated once; None elsewhere
         self.geometry_complexes = None
@@ -205,12 +208,12 @@ def resolve_text(raw, *, base_directory=None) -> Resolution:
     return _resolve(tree, result)
 
 
-def resolve_tree(obj, *, from_python: bool = True, coupled_inputs=frozenset(),
+def resolve_tree(obj, *, from_python: bool = True, coupled_inputs=frozenset(), left_out_materials=frozenset(),
                  geometry_complexes: dict | None = None, base_directory=None, mesh_source=None) -> Resolution:
     """Resolve a Python object (``Document.from_dict``): floats are read through their ``repr``.
     ``geometry_complexes`` is the region-complex cache the views of one multiphysics document share."""
     result = Resolution()
-    result.coupled_inputs = coupled_inputs
+    result.coupled_inputs, result.left_out_materials = coupled_inputs, left_out_materials
     result.geometry_complexes = geometry_complexes
     result.base_directory, result.mesh_source = base_directory, mesh_source
     tree, found = reader.read_with_diagnostics(obj) if from_python else (obj, [])
@@ -449,6 +452,10 @@ class _Walker:
         kind = slot["kind"]
         if kind == "refused":
             self.error(slot["code"], path, slot["message"])
+            return _MISSING
+        needs = slot.get("coupled_input")
+        if needs is not None and needs["port"] not in self.r.coupled_inputs:
+            self.error(needs["code"], path, needs["message"])            # taken only beside a coupled input
             return _MISSING
         if kind == "structural":
             if slot.get("read_types") is not None and not self._physics_types() & set(slot["read_types"]):
@@ -822,7 +829,7 @@ class _Walker:
             self.error("E-CONTRACT", path, f'"{value}" names a temperature table, and {name} takes a value here. A table is read from a '
                                            f"material of the document (materials.<m>.{name}), by the types that take one")
             return None
-        if not self._physics_types() & set(slot["model_types"]):
+        if not self._reads_models(slot):
             self.error("E-CONTRACT", path, f'"{value}" names a temperature table; ' + slot["model_message"])
             return None
         if name == "electrical_conductivity":
@@ -841,6 +848,13 @@ class _Walker:
             return None
         self.record(path, None, {"authored": value, "value": copy.deepcopy(table), "unit": units.quantity(name).unit})
         return table
+
+    def _reads_models(self, slot) -> bool:
+        """Whether a physics of this run reads a model of the slot: one of its ``model_types``, or one of its
+        ``coupled_model_types`` whose input port a coupling feeds."""
+        types, coupled = self._physics_types(), slot.get("coupled_model_types") or {}
+        return bool(types & set(slot["model_types"])) or any(
+            port in self.r.coupled_inputs for name, port in coupled.items() if name in types)
 
     def _physics_types(self) -> set:
         physics = self.tree.get("physics") if isinstance(self.tree.get("physics"), dict) else {}
@@ -936,7 +950,7 @@ class _Walker:
                 self.error("E-CONTRACT", path, slot["model_message"])          # a model refused by name
                 return None
             if "model" in value and "MODEL" in forms and slot.get("model_types") is not None \
-                    and not self._physics_types() & set(slot["model_types"]):
+                    and not self._reads_models(slot):
                 self.error("E-CONTRACT", path, slot["model_message"])          # a model this run does not read
                 return None
             reader_ = (slot.get("model_readers") or {}).get(value["model"]) \

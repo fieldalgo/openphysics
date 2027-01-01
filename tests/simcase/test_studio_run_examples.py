@@ -41,6 +41,8 @@ PLASTIC_MODELS = ("cycle.model", "triaxial.load_cases", "load.load_cases")
 #: how the page of a route says that it does not run a document
 SAID = {"multiphysics": ("This workspace does not run ",
                          "Studio runs heat transfer and optical modes in a multiphysics model; this model also has ",
+                         "Studio runs a 3D multiphysics model whose physics are electric.steady3d, thermal.steady3d and "
+                         "mechanics.thermoelastic3d; this model also has ",
                          "This view runs one point. "),
         "plates-shells": ("Studio does not show named laminates or ply failure yet: ",),
         "model3d": ("physics.flow.solver: Studio has no bound for the 'gmres' solver yet; ",

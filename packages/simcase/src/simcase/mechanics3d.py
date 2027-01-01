@@ -214,6 +214,137 @@ def coupled_temperature(doc) -> bool:
     return doc._resolution is not None and "temperature" in doc._resolution.coupled_inputs
 
 
+def left_out_materials(doc) -> frozenset:
+    """The fluids whose regions a coupled entry leaves out: its temperature comes from a conjugate heat entry, and the
+    structure is the solid part of that entry's mesh. Empty for every other document."""
+    return doc._resolution.left_out_materials if doc._resolution is not None else frozenset()
+
+
+#: the reserved name of the faces between solid and fluid (``conjugate_heat3d.INTERFACE``)
+INTERFACE = "interface"
+
+
+def _solid_faces(plan, comp, key, where, solid):
+    """Whether the boundary name ``key`` has a face on a solid region, and the complex faces it has there (None on a route
+    without a complex: on the builder route the mesh decides, ``_solid_part``)."""
+    if plan.route == "extrude":
+        layers = [cell for cell in plan.stack.table[None] if cell is not None]
+        held = {"z0": layers[:1], "z1": layers[-1:]}.get(key, layers)
+        return any(cell in solid for cell in held), None
+    if plan.complex is None:
+        return True, None
+    cells = plan.complex.cells
+    found = {i for i in t3._boundary_faces(plan, comp, key, where, "A support")
+             if any(cells[c].region in solid for side in plan.complex.faces[i].sides for c in side)}
+    return bool(found), found
+
+
+def _surrounded(path, names):
+    """Refuse the solid of the regions ``names``, which has no outer face that a support could hold."""
+    one = names[0] if len(names) == 1 else f"the body of {', '.join(names[:-1])} and {names[-1]}"
+    where = f"{path}.supports"
+    _refuse(f"{where}: {one} has no outer face: the fluid surrounds it. A support needs an outer face, so no support can hold "
+            "it and this document cannot be solved. Extend it to a face of the component, or join it to a solid that "
+            "reaches one", where)
+
+
+def _check_surrounded(plan, solid, path):
+    """``_surrounded`` for a solid that the complex shows to have no outer face, before any mesh. Cells joined by a face are
+    one solid. One whose box meets another solid's may hang on it by an edge, so the mesh decides that (``_solid_part``), as
+    it does without a complex and for curved faces beside a second solid."""
+    if plan.complex is None:
+        return
+    group = {c.index: c.index for c in plan.complex.cells if c.region in solid}
+
+    def root(i):
+        while group[i] != i:
+            i = group[i]
+        return i
+    for face in plan.complex.faces:
+        joined = sorted({root(c) for side in face.sides for c in side if c in group})
+        for c in joined[1:]:
+            group[c] = joined[0]
+    outer, boxes = set(), {}
+    for face in plan.complex.faces:
+        for r in {root(c) for side in face.sides for c in side if c in group}:
+            outer |= {r} if face.exterior else set()
+            if not getattr(plan.complex, "curved", False):
+                points = [p for loop in face.loops for p in loop]
+                low, high = boxes.get(r, (points[0], points[0]))
+                boxes[r] = (tuple(map(min, low, *points)), tuple(map(max, high, *points)))
+
+    def meets(a, b):
+        return not boxes or all(boxes[a][0][k] <= boxes[b][1][k] and boxes[b][0][k] <= boxes[a][1][k] for k in range(3))
+    bodies = {root(i) for i in group}
+    for r in sorted(bodies - outer):
+        if not any(meets(r, other) for other in bodies - {r}):
+            _surrounded(path, sorted({c.region for c in plan.complex.cells if c.index in group and root(c.index) == r}))
+
+
+def _no_solid_face(where, key):
+    _refuse(f"{where}: {key!r} has faces of the fluid only; the structure is the solid regions, so a support goes on an "
+            "outer face of a solid", where, "E-SELECTION-UNKNOWN")
+
+
+def _solid_plan(doc, plan, comp, name, p, path):
+    """``plan`` with the solid regions alone, after the checks of an entry that leaves the fluids out, and the notes of
+    what it does not read."""
+    from physmat.units import Diagnostic
+    left = left_out_materials(doc)
+    kept = copy.copy(plan)
+    kept.regions = {region: m for region, m in plan.regions.items() if m not in left}
+    if not kept.regions:
+        _refuse(f"{path}: every region is a fluid (its material gives dynamic_viscosity), so there is no solid to "
+                "strain; give a region a material without dynamic_viscosity", path)
+    _check_surrounded(plan, kept.regions, path)
+    for key in p.get("supports") or {}:
+        where = f"{path}.supports.{key}"
+        if key == INTERFACE:
+            _refuse(f"{where}: {INTERFACE!r} is the name of the faces between solid and fluid; a support needs an outer "
+                    "face", where)
+        _check_name(plan, comp, key, where, "A support")
+        if not _solid_faces(plan, comp, key, where, kept.regions)[0]:
+            _no_solid_face(where, key)
+    for m in sorted(left & set(plan.regions.values())):
+        for key in ("youngs_modulus", "poisson_ratio", anisotropic3d.RECORD):
+            if key in doc.si["materials"][m]:
+                _note(doc, Diagnostic("I-UNUSED-PROPERTY", f"materials.{m}.{key}", f"{m} is a fluid and {name} solves the "
+                                      f"solid regions only; {key} is checked and not used"))
+    _note(doc, Diagnostic("I-DEFAULT-BOUNDARY", f"{path}.supports.{INTERFACE}", "the faces of the solids that touch the "
+                          "fluid are traction free: the coupling carries the temperature, not the fluid's pressure or friction"))
+    return kept
+
+
+def _solid_support_notes(doc, plan, comp, named, path):
+    """``support_notes`` of the faces on the solid regions: a tag on fluid faces only has none."""
+    from physmat.units import Diagnostic
+    solid = plan.regions
+    if plan.complex is None:
+        support_notes(doc, _with_tags(plan, {t for t in plan.tags if _solid_faces(plan, comp, t, path, solid)[0]}), comp,
+                      named, path)
+        return
+    claimed = set().union(*(_solid_faces(plan, comp, key, path, solid)[1] for key in named))
+    for tag in sorted(plan.tags):
+        mine = _solid_faces(plan, comp, tag, path, solid)[1]
+        free = mine - claimed
+        if free and free == mine:
+            _default(doc, Diagnostic, f"{path}.supports.{tag}", f"boundary {tag!r} has no support: it is traction free")
+        elif free:
+            _default(doc, Diagnostic, f"{path}.supports.{tag}", f"boundary {tag!r} is partly supported: {len(free)} of "
+                     f"{len(mine)} faces have no support; they are traction free")
+
+
+def _with_tags(plan, tags):
+    plan = copy.copy(plan)
+    plan.tags = tags
+    return plan
+
+
+def _note(doc, found):
+    if not any(d.code == found.code and d.path == found.path for d in doc.diagnostics):
+        doc.diagnostics.append(found)
+
+
 def validate_mechanics3d(doc) -> None:
     from physmat.units import Diagnostic
     if doc.si is None:
@@ -234,7 +365,8 @@ def validate_mechanics3d(doc) -> None:
     if coupled:
         for key in HEAT_KEYS:
             if key in doc.data["physics"][name]:
-                _refuse(f"{path}.{key}: give heat inputs on the coupled thermal.steady3d entry", f"{path}.{key}")
+                _refuse(f"{path}.{key}: give heat inputs on the coupled "
+                        f"{'thermal.conjugate3d' if left_out_materials(doc) else 'thermal.steady3d'} entry", f"{path}.{key}")
         if mesh3d_hexahedra.wanted(doc.si):
             _refuse("mesh.element_type: a coupled temperature is carried on four-node tetrahedra; remove "
                     'mesh.element_type "hexahedron"', "mesh.element_type")
@@ -244,7 +376,10 @@ def validate_mechanics3d(doc) -> None:
     mesh3d_hexahedra.validate(doc, PHYSICS)
     plan = t3._plan(doc)
     comp = doc.component
-    check_materials(doc, plan, MATERIAL_KEYS, PHYSICS)
+    solid_only = bool(left_out_materials(doc))
+    if solid_only:
+        plan = _solid_plan(doc, plan, comp, name, p, path)
+    check_materials(doc, plan, MATERIAL_KEYS, PHYSICS, every="solid" if solid_only else "material")
     if coupled:                 # no heat is solved here: a conductivity along the axes turns nothing
         anisotropic3d.check_axes(doc, plan, path)
     else:
@@ -281,7 +416,7 @@ def validate_mechanics3d(doc) -> None:
         elif free:
             _default(doc, Diagnostic, f"{path}.inward_heat_flux.{tag}", f"boundary {tag!r} is partly insulated: "
                      f"{free} of {total} faces have no thermal condition")
-    support_notes(doc, plan, comp, list(p.get("supports") or {}), path)
+    (_solid_support_notes if solid_only else support_notes)(doc, plan, comp, list(p.get("supports") or {}), path)
     if doc.si["study"] != {"type": "single"}:
         _refuse(f'study: {PHYSICS} supports only {{"type": "single"}}', "study.type")
     if doc.si["results"].get("plots"):
@@ -294,7 +429,7 @@ _PROPERTY_WORDS = {"linear_expansion_coefficient": "thermal expansion coefficien
                    "poisson_ratio": "Poisson ratio", "mass_density": "mass density"}
 
 
-def check_materials(doc, plan, keys, kind):
+def check_materials(doc, plan, keys, kind, every="material"):
     """Refuse a meshed region whose material ``materials`` does not give, or that gives no ``keys`` property
     (in that order), in the words of ``kind``. An ``orthotropic`` record, which only the kinds that read it get
     past the reader, stands for the elastic constants and the expansion."""
@@ -315,7 +450,7 @@ def check_materials(doc, plan, keys, kind):
                 continue
             if key not in materials[mname]:
                 _refuse(f"{where}.{key}: {mname} gives no {_PROPERTY_WORDS[key]}; {kind} needs {key} for every "
-                        "material", f"{where}.{key}", "E-PROPERTY-MISSING")
+                        f"{every}", f"{where}.{key}", "E-PROPERTY-MISSING")
 
 
 def component_support_refusal(kind) -> str:
@@ -1113,7 +1248,8 @@ def _solve_given(doc, mesh, route, built, t_mesh, verbose, temperature, how):
     if temperature.shape != (mesh.num_nodes,):
         _refuse(f"physics.{name}: the coupled temperature has {temperature.shape} values for {mesh.num_nodes} nodes",
                 f"physics.{name}")
-    doc.diagnostics.extend(t3.mesh_diagnostics(doc, mesh, route, built))
+    whole = built.whole if isinstance(built, SolidPart) else (mesh, route, built)      # the mesher's notes are of its mesh
+    doc.diagnostics.extend(t3.mesh_diagnostics(doc, *whole))
     t0 = time.perf_counter()
     check_size(mesh, comp=doc.component)
     fixed, supports, axes = support_inputs(doc, mesh, built)
@@ -1749,6 +1885,8 @@ def summary_mechanics3d(doc) -> str:
             f"{_authored(doc, 'mesh.element_size')}",
             f"  stress_free_temperature {_authored(doc, f'{where}.stress_free_temperature')}",
             f"  supports {dict(p.get('supports') or {})}; other exterior faces traction free",
+            *(["  solid regions only: the fluid is left out and its pressure does not load the solid"]
+              if left_out_materials(doc) else []),
             *anisotropic3d.text_lines(doc),
             f"  result: {RESULT_FORMAT_COUPLED}; layout: {FIELD_LAYOUT_COUPLED}"])
     out = [f'{doc.si["name"]} (openphysics 0.3)',
@@ -1768,8 +1906,49 @@ def summary_mechanics3d(doc) -> str:
     return "\n".join(out)
 
 
+class SolidPart:
+    """Stands for the mesher's result of a mesh whose fluid regions were cut away: ``named_faces`` holds the faces of each
+    support name on the solid part (``thermal3d_natural.selection_faces``) and ``whole`` the mesh it was cut from, with
+    its route and its own mesher's result."""
+
+    def __init__(self, named_faces, whole):
+        self.named_faces = named_faces
+        self.whole = whole
+
+
+def _solid_part(state, name):
+    """``state`` (``thermal3d.CoupledSolid``) cut to its solid regions: the mesh of the structure, whose nodes, tetrahedra and
+    regions are compared exactly with those the temperature comes on."""
+    from galerkin.conjugate_heat3d import region_submesh_3d
+    doc, whole, left = state.view, state.mesh, left_out_materials(state.view)
+    table = t3._region_materials(doc, whole)
+    solids = [r for r in whole.region_names if table[r] not in left]
+    part = region_submesh_3d(whole, solids, INTERFACE)
+    chosen = np.isin(np.asarray(whole.regions), [list(whole.region_names).index(r) for r in solids])
+    renumber = np.full(whole.num_nodes, -1)
+    renumber[np.unique(np.asarray(whole.tets)[chosen])] = np.arange(part.num_nodes)
+    # an outer face is the solid's when a solid tetrahedron holds it, not when its three nodes are on solids
+    outer = thermal3d_natural.face_keys(part.outward_boundary_faces())
+    outer -= thermal3d_natural.face_keys(part.tagged_faces.get(INTERFACE, np.zeros((0, 3), dtype=int)))
+    labels, of_tet = t3.bodies(part)
+    reached = set(labels[np.array(sorted(outer), dtype=int).reshape(-1, 3)].ravel().tolist())
+    for body in np.unique(of_tet).tolist():
+        if body not in reached:
+            _surrounded(f"physics.{name}", [part.region_names[i] for i in np.unique(np.asarray(part.regions)[of_tet == body])])
+    named = {}
+    for key in doc.si["physics"][name]["supports"]:
+        faces = renumber[thermal3d_natural.selection_faces(doc, whole, state.built, key)].reshape(-1, 3)
+        named[key] = faces[[tuple(f) in outer for f in np.sort(faces, axis=1).tolist()]]
+        if not len(named[key]):
+            _no_solid_face(f"physics.{name}.supports.{key}", key)
+    cut = t3.CoupledSolid(doc, part, state.route, SolidPart(named, (whole, state.route, state.built)), state.mesh_time)
+    cut.solid_regions = tuple(part.region_names)
+    return cut
+
+
 def _coupling_prepare(doc, name):
-    return t3.prepare_coupled(doc.views[name])
+    state = t3.prepare_coupled(doc.views[name])
+    return _solid_part(state, name) if left_out_materials(state.view) else state
 
 
 def _coupling_solve(state, inputs, verbose):
@@ -1787,7 +1966,7 @@ def _coupling_solve(state, inputs, verbose):
 def _coupling():
     """``mechanics.thermoelastic3d`` in a multiphysics document: it takes a node temperature and couples no output."""
     from .multiphysics import CouplingHook
-    return CouplingHook(prepare=_coupling_prepare, solve=_coupling_solve, outputs=frozenset())
+    return CouplingHook(prepare=_coupling_prepare, solve=_coupling_solve, outputs=frozenset(), solid_part=True)
 
 
 #: the kind this module registers; the built-in provider openphysics-fem reads it here

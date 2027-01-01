@@ -62,7 +62,8 @@ result.save("out/")                                   # summary.json, fields.npz
 |---|---|
 | `physics.<name>.prescribed_electric_potential` | `{boundary name: potential}` in V. Required: at least one. |
 | `physics.<name>.preconditioner` | `"diagonal"` or `"amg"`: solve a large model by iteration whatever its shape. Without it the shape decides, as for the electric solve of [`joule.steady3d`](joule_steady3d.md#large-models-by-iteration) |
-| `materials.<m>.electrical_conductivity` | one constant value in S/m, more than zero, for every region whose material is `m` |
+| `materials.<m>.electrical_conductivity` | one constant value in S/m, more than zero, for every region whose material is `m`; in a multiphysics document that couples a temperature into this entry, also a `linear_resistivity` model or a physmat table ([there](multiphysics_document.md#a-conductivity-that-follows-the-temperature)) |
+| `physics.<name>.initial_temperature` | K, where a coupled loop starts; required in such a loop, and taken only with a coupled temperature |
 | `physics.<name>.accept` | `{code: reason}`: acknowledges a warning of the run, so that `run --strict` passes it. The type's own solve raises none; the mesh of a curved shape can raise `W-CURVED-VOLUME` |
 | `mesh.element_size` | required, as for `thermal.steady3d` |
 
@@ -176,8 +177,10 @@ in a document of its own; `electric_potential` and `current_density` are saved a
 
 ## Limits
 
-- Constant conductivity only: one value per material. A σ(T) model needs a temperature and is taken
-  by [`joule.steady3d`](joule_steady3d.md#temperature-dependent-conductivity).
+- In a document of its own, constant conductivity only: one value per material. A σ(T) model needs a temperature. It is
+  taken by [`joule.steady3d`](joule_steady3d.md#temperature-dependent-conductivity), and by this type when a
+  [multiphysics document](multiphysics_document.md#a-conductivity-that-follows-the-temperature) gives it the temperature of a
+  heat entry.
 - No terminal current or current density input: every outer face without a fixed potential is
   insulating. A fixed potential needs a group of faces that touches no other.
 - Every region conducts: a material without `electrical_conductivity` is refused (an insulator

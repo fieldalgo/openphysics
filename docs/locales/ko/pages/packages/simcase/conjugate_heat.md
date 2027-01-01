@@ -263,9 +263,13 @@ q = 2000 W/m²; Couette 유동은 양 끝 표면력 ∓μU/H로 움직입니다)
 
 ## 열응력으로 이어 가기
 
-오늘 이어지는 것: 요약의 `interface_by_solid`가 열전달 계수와 그 기준 온도를 주므로, 같은 가열 길이와 흐름이면
-[`mechanics.thermoelastic3d`](mechanics_thermoelastic3d.md)의 `convection`으로 쓸 수 있습니다. Python에서는 고체의 풀린
-온도를 탄성 풀이에 바로 넘깁니다.
+3D에서는 다중물리 문서가 결합 하나로 고체의 풀린 온도를 `mechanics.thermoelastic3d` 항목에 넘깁니다:
+[유체가 식히는 부품](multiphysics_document.md#유체가-식히는-부품). 구조는 이 메시의 고체 부분이며, 유체의 압력은 구조에 걸리지
+않습니다.
+
+다른 길이 둘 있습니다. 요약의 `interface_by_solid`가 열전달 계수와 그 기준 온도를 주므로, 같은 가열 길이와 흐름이면
+[`mechanics.thermoelastic3d`](mechanics_thermoelastic3d.md)의 `convection`으로 쓸 수 있습니다. Python에서는 결합이 하는 것처럼
+고체의 풀린 온도를 탄성 풀이에 바로 넘깁니다.
 
 ```python
 import numpy as np
@@ -281,8 +285,7 @@ stress = solve_thermoelasticity_3d(solid, temperature=np.asarray(r.heat.temperat
                                    youngs_modulus=110e9, poisson_ratio=0.34, prescribed_displacement=supports)
 ```
 
-이어지지 않는 것: 문서 안에서 공액 항목의 풀린 온도장을 응력 항목에 넘길 수는 없습니다. 응력 메시가 공액 메시의 고체
-부분이어야 하므로 이 릴리스에는 없습니다.
+이어지지 않는 것: `thermal.conjugate2d`와 `thermal.transient_conjugate2d`는 다중물리 문서에 들어가지 않습니다.
 
 ## 한계
 

@@ -3302,7 +3302,10 @@ Messages가 "No problems: the model passes the check." 대신 그 거절을 보�
   아래에서 이 한도에 닿습니다. 첫 물리가 메시를 만들었을 때 알 수 있으며, 그 실행의 것은 아무것도 남기지
   않습니다.
 - 엔진이 사슬에 대해 거절하는 것은 그 항목에 보입니다. 3D 성분의 물리 옆에 있는 2D 영역의 물리, 과도
-  유형, 다른 3D 유형, 온도를 따르는 전도도, 스윕입니다.
+  유형, 다른 3D 유형, 온도를 주는 연결이 없는데 온도를 따르는 전도도, 스윕입니다.
+- 온도가 전기전도로 되돌아가는 모델([온도를 따르는 전도도](multiphysics_document.md#온도를-따르는-전도도)): "Studio runs a 3D
+  chain in one direction. … Run it with simcase run." 페이지는 이런 모델을 열고 검사합니다. 전기 항목의 온도 입력과 그것을
+  연결하라는 제안은 재료에 그런 전도도가 있을 때만 보입니다. 상수 전도도의 사슬은 전과 같이 보입니다.
 - 3D 물리 하나만 있으면 사슬이 아니며, 이 페이지는 실행하지 않습니다. "This workspace does not run
   electric.steady3d documents. Run it with simcase run." `thermal.steady3d`나 `mechanics.thermoelastic3d`
   물리 하나는 [3D 페이지](studio_3d.md)가 실행하고, `electric.steady3d` 하나는 `simcase run`으로만 실행합니다.

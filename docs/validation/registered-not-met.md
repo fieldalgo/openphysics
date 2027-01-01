@@ -4785,6 +4785,17 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "it now has 0.125 mm"
   - **Impact:** Moisture and swelling stress on a 3D component (`moisture.transient3d`, `mechanics.hygrothermal3d`): not established: "no new warning on this page's example"
 
+### [multiphysics_document.md](../packages/simcase/multiphysics_document.md)
+
+- **Item** ([Checks](../packages/simcase/multiphysics_document.md#checks)): Check: TF13 two materials in series, one constant, against a one-dimensional integration: temperature; Threshold: ≤ 1e-3; last order ≥ 1.8; Measured: 1.4e-3, 2.7e-4, 8.1e-5; orders 2.33, 1.73: **registered, not met: 1.73 < 1.8** (not asserted; the error is within its threshold)
+  - **Cause:** "Its largest error is on the plane where the two materials meet."
+  - **Next action:** not documented
+  - **Impact:** Multiphysics documents: several physics on one geometry, and couplings: not established: "last order ≥ 1.8"
+- **Item** ([A part that a fluid cools](../packages/simcase/multiphysics_document.md#a-part-that-a-fluid-cools)): Check: H3 stress, extrude; Case: a plate with a linear temperature (400 K below, 397.1 K above) on five rollers against σ_xx = σ_yy = −Eαθ(z)/(1 − ν); root mean square over the volume at 1, 0.5 and 0.25 mm; Threshold: order ≥ 0.9 on the last pair; Measured: 1.10e-2, 6.5e-3, 3.5e-3 (**0.88: registered, not met**)
+  - **Cause:** "the mesh, not the coupling"
+  - **Next action:** "its next pair (0.125 mm, run afterwards) has order 0.95"
+  - **Impact:** Multiphysics documents: several physics on one geometry, and couplings: not established: "H3 stress, extrude"
+
 ### [optimization.md](../packages/simcase/optimization.md)
 
 - **Item** ([Validation](../packages/simcase/optimization.md#validation)): - **At the default 4 OpenBLAS threads**, the 3-variable multi-start and the finishing-order check are **registered, not met**. The serial run's threaded BLAS rounds a few solves differently from a worker's one thread. The reports first differ at start 0, evaluation 24, and a later objective differs by up to 0.35 % as the iterates drift; the optimum agrees within 2e-16.

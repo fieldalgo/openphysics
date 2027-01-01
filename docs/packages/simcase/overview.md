@@ -19,6 +19,7 @@ python -m simcase validate model.json
 python -m simcase run model.json                          # -> model_results/
 python -m simcase geometry model.json                     # the region complex of a version 1 geometry block
 python -m simcase derive model_results requests.json      # derived values of a saved result
+python -m simcase evidence model_results                  # how far the result can be trusted (../../results/evidence.md)
 python -m simcase state-space model_results --format fmu   # a saved state-space model as npz, mat or fmu
 python -m simcase material cell_results                   # a 3D cell as a material (homogenization.md)
 python -m simcase optimize spec.json                      # a design optimization (optimization.md)

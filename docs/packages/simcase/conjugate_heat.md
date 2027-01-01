@@ -292,10 +292,14 @@ for it.
 
 ## Going on to thermal stress
 
-What joins today: the summary's `interface_by_solid` gives a heat-transfer coefficient and its reference
+In 3D, a multiphysics document carries the solved temperature of the solids to a `mechanics.thermoelastic3d` entry with one
+coupling: [a part that a fluid cools](multiphysics_document.md#a-part-that-a-fluid-cools). The structure is the solid part of
+this mesh; the fluid's pressure does not load it.
+
+Two other ways: the summary's `interface_by_solid` gives a heat-transfer coefficient and its reference
 temperature, which can be written as `convection` of [`mechanics.thermoelastic3d`](mechanics_thermoelastic3d.md)
 for the same heated length and flow; and in Python the solved temperature of a solid goes to the elastic solve
-directly:
+directly, as the coupling does it:
 
 ```python
 import numpy as np
@@ -311,8 +315,7 @@ stress = solve_thermoelasticity_3d(solid, temperature=np.asarray(r.heat.temperat
                                    youngs_modulus=110e9, poisson_ratio=0.34, prescribed_displacement=supports)
 ```
 
-What does not: a document cannot pass a solved temperature field from a conjugate entry to a stress entry; that
-needs the stress mesh to be the solid part of the conjugate mesh and is not in this release.
+What does not join: `thermal.conjugate2d` and `thermal.transient_conjugate2d` take no part in a multiphysics document.
 
 ## Limitations
 
