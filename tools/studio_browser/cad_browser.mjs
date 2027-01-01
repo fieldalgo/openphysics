@@ -5490,6 +5490,55 @@ try {
       kp);
   }
 
+  // ---- KM: the contact pressure drawn on the touching faces (version 17 section 11.8, surface.contact_faces), from a real
+  // record of the registered case CT17 (a block between two walls on a base: three pairs, the block first in each) with
+  // the touching faces derived from its kept field: every pair's faces opaque and coloured from 0 to the record's largest
+  // pressure over the model drawn see-through in grey, the note saying so; a choice of pair that draws one pair alone and
+  // frames it; a pair whose first body is hidden under "Bodies shown" drawing nothing; in English and Korean ----
+  {
+    const record = JSON.parse(await readFile(new URL('../../tests/simcase/cad17_contact_faces_record.json', import.meta.url), 'utf8')).record;
+    const km = {};
+    for (const lang of ['en', 'ko']) {
+      const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
+      tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+      tab.on('pageerror', e => errors.push(String(e)));
+      await tab.goto(base + `/workspace?fresh=1&lang=${lang}`); await tab.waitForTimeout(800);
+      await tab.setInputFiles('#session-file', {name: 'contact-faces.json', mimeType: 'application/json',
+        buffer: Buffer.from(JSON.stringify({format: 'openphysics-studio-session', version: 2, application: 'model3d', document: record.document, runs: [record]}))});
+      await tab.waitForSelector('#cad-results details[data-run]', {timeout: 120000}).catch(() => {}); await tab.waitForTimeout(1500);
+      const wait = ms => tab.waitForTimeout(ms);
+      const read = () => tab.evaluate(() => ({faces: document.querySelector('#canvas canvas.cad-structure-map-canvas')?.dataset.contactFaces ?? null,
+        legend: document.querySelector('#canvas .cad-structure-legend')?.textContent ?? '', values: document.querySelector('#canvas .cad-structure-values')?.textContent ?? '',
+        pairs: [...(document.querySelector('#canvas select[id^="cad-structure-pair-"]')?.options ?? [])].map(o => [o.value, o.textContent]),
+        pair: document.querySelector('#canvas select[id^="cad-structure-pair-"]')?.value ?? null}));
+      await tab.evaluate(async () => {
+        const d = document.querySelector('#cad-results details[data-run]'); if (!d) return; d.open = true;
+        await new Promise(res => setTimeout(res, 800));
+        const sel = d.querySelector('select[id^="cad-structure-map-"]'); if (sel) { sel.value = 'contact_pressure'; sel.dispatchEvent(new Event('change')); }
+      });
+      await wait(2500);
+      const r = km[lang] = {all: await read()};
+      if (lang === 'en') await tab.screenshot({path: join(out, 'km-contact-faces-all.png')});
+      await tab.selectOption('#canvas select[id^="cad-structure-pair-"]', '~body8|body12').catch(() => {}); await wait(1500);
+      r.one = await read();
+      if (lang === 'en') await tab.screenshot({path: join(out, 'km-contact-faces-one.png')});
+      await tab.selectOption('#canvas select[id^="cad-structure-pair-"]', '').catch(() => {}); await wait(1000);
+      await tab.locator('#canvas fieldset label', {hasText: 'body12'}).locator('input').uncheck().catch(() => {}); await wait(1500);
+      r.hidden = await read();
+      await tab.locator('#canvas fieldset label', {hasText: 'body12'}).locator('input').check().catch(() => {}); await wait(1000);
+      await tab.close();
+    }
+    const en = km.en ?? {}, ko = km.ko ?? {};
+    check('KM the contact pressure on the touching faces of a real three-pair record (CT17): 203 triangles of all pairs over a see-through shell, the bar from 0 to 14.49 MPa, the note; the pair choice (all pairs, then each by its bodies) drawing 48 triangles of body12 · body8 alone; body12 hidden drawing none; in English and Korean',
+      en.all?.faces === '203' && en.all.legend === 'Blue 0 Pa — Red 14.49 MPa' && /^Colours: the contact pressure on the touching faces, drawn on the first body of each pair; the rest of the model is drawn see-through in grey\./.test(en.all.values)
+      && JSON.stringify(en.all.pairs) === JSON.stringify([['', 'All pairs'], ['~body3|body12', 'body12 · body3'], ['~body8|body12', 'body12 · body8'], ['~body12|body16', 'body12 · body16']])
+      && en.one?.faces === '48' && en.one.pair === '~body8|body12' && en.one.legend === 'Blue 0 Pa — Red 14.49 MPa'
+      && en.hidden?.faces === '0'
+      && ko.all?.faces === '203' && ko.all.legend === '파랑 0 Pa — 빨강 14.49 MPa' && /^색: 맞닿은 면의 접촉 압력\./.test(ko.all.values) && ko.all.pairs?.[0]?.[1] === '모든 쌍'
+      && ko.one?.faces === '48',
+      km);
+  }
+
   // ---- KF: real contact runs through Run study, on the documents of the registered cases (version 17 sections 11.6
   // and 11.9): a block on a plate held only through its contact is refused with contact_free and the motions left free
   // (CT7); pulled up, with contact_lifts (CT8); a block beside one wall with no sideways load with contact_unfixed, one
