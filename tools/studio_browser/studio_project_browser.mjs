@@ -473,7 +473,7 @@ try {
   // included, is as written)
   const once = (t, from, to) => { const i = t.indexOf(from); assert.ok(i >= 0, from); return t.slice(0, i) + to + t.slice(i + from.length); };
   const damaged = [
-    ['value', t => once(t, '"completedAt":"2026', '"completedAt":"2027'), 'Project not opened: Optical waveguide changed after it was saved (its check value does not match). The current project is unchanged.'],
+    ['value', t => { const [stamp, year] = t.match(/"completedAt":"(\d{4})/); return once(t, stamp, `"completedAt":"${Number(year) + 1}`); }, 'Project not opened: Optical waveguide changed after it was saved (its check value does not match). The current project is unchanged.'],
     ['duplicate id', t => once(t, '"id":"m2"', '"id":"m1"'), 'Project not opened: Two models have the same id m1. The current project is unchanged.'],
     ['unknown key', t => once(t, '{"format":', '{"comparisons":[],"format":'), 'Project not opened: Unknown key "comparisons" in the project file. The current project is unchanged.']];
   await page.press('tab', 'Results'); await page.until("document.querySelectorAll('.run-item').length===2", 'runs before V-P3');
