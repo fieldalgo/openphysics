@@ -180,7 +180,7 @@ in a document of its own; `electric_potential` and `current_density` are saved a
 - In a document of its own, constant conductivity only: one value per material. A σ(T) model needs a temperature. It is
   taken by [`joule.steady3d`](joule_steady3d.md#temperature-dependent-conductivity), and by this type when a
   [multiphysics document](multiphysics_document.md#a-conductivity-that-follows-the-temperature) gives it the temperature of a
-  heat entry.
+  heat entry, or of a [conductor that a fluid cools](multiphysics_document.md#a-cooled-conductor-whose-conductivity-follows-the-temperature).
 - No terminal current or current density input: every outer face without a fixed potential is
   insulating. A fixed potential needs a group of faces that touches no other.
 - Every region conducts: a material without `electrical_conductivity` is refused (an insulator

@@ -412,9 +412,10 @@ REFUSED = {
                               "materials.water.electrical_conductivity", "no current flows in a fluid here"),
     "two heat sources": (lambda: _edit(block(1.0), physics__cooling__heat_source_density="1 W/m^3"), "E-CONTRACT",
                          "physics.cooling.heat_source_density", "choose one heat source"),
-    "the temperature back": (lambda: _edit(block(1.0), couplings__back={"from": "cooling.temperature", "to": "current.temperature",
-                                                                        "transfer": "same_mesh"}), "E-CONTRACT",
-                             "couplings.back", "is not taken in that chain in this release"),
+    "the temperature back without a loop": (lambda: _edit(
+        block(1.0), couplings__back={"from": "cooling.temperature", "to": "current.temperature", "transfer": "same_mesh"},
+        materials__metal__electrical_conductivity=LINEAR, physics__current__initial_temperature="300 K"), "E-COUPLING-CYCLE",
+        "study.loops", "with no accepted loop"),
     "a conductivity model": (lambda: _edit(block(1.0), materials__metal__electrical_conductivity=LINEAR), "E-CONTRACT",
                              "materials.metal.electrical_conductivity", "give one constant value"),
     "two heats": (lambda: _edit(block(1.0), physics__alone=STEADY, couplings__second={**HEATING, "to": "alone.heat_source_density"}),
