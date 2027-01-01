@@ -83,7 +83,6 @@ macOS에서 Qhull의 판정은 곱셈-덧셈을 합쳐 일부 공원(共圓) 사
 | `tests/simcase/test_thermoelectric3d_documents.py::test_k4_an_interval_of_thermal_runaway_is_named` | macOS | E-OUTSIDE-VALID | E-LOOP-DIVERGED | E-OUTSIDE-VALID | 등록, 미충족 (macOS) |
 | `tests/simcase/test_studio_finite_plasticity3d.py::test_w1_the_p1_warning_at_the_element_order` | macOS | two warnings | one (rounding decides a halving) | two | 등록, 미충족 (macOS) |
 | `tests/galerkin/test_compressible_flow_boundaries.py::test_a_shock_held_at_the_exit_is_warned_and_a_stop_at_the_inlet_says_why` | Windows | the run stops and names the inlet | runs to its end | stops at 0.858 s | 등록, 미충족 (Windows) |
-| `tests/galerkin/test_species_transport_time_probe.py::test_gw_noise_alone_is_not_cut_for` | Windows | no step cut for rounding noise | 1 cut | 0 | 등록, 미충족 (Windows) |
 | `tests/simcase/test_studio_cad_memory.py::test_the_watchdog_refuses_a_child_that_allocates_past_its_limit` | macOS | peak_mb within the watchdog's threshold + 55 MB | 378.9 to 429 MB against 376 | within | 등록, 미충족 (macOS) |
 | `tests/simcase/test_cad_modes_corpus.py::test_corpus_is_what_its_builder_writes` | Windows | the corpus as stored | a backslash record path | equal | 등록, 미충족 (Windows) |
 | `tools/tests/test_examples_smoke.py::test_example_runs[simcase/busbar_losses.py]` | macOS | busbar_losses.py within 900 s | above 900 s | 232 s | 등록, 미충족 (macOS) |
