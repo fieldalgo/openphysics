@@ -1193,7 +1193,9 @@ def _solve_contact(mesh, inputs, el, report, lifted=None):
         matched_edge_nodes(mesh, lifted, contacts)
         prescribed, owner = cad_structure_p2.supports(lifted, s)
         check = cad_fill.contact_check(lifted.nodes, lifted.tets, quadratic_source(mesh, lifted), prescribed)
-    factor = check["fits"]
+    # section 11.10: a run whose first solve the memory watchdog stopped is solved once more without a factor
+    # (cad_structure_p2.retry_after_memory_stop), never factored again
+    factor = check["fits"] and not inputs.get(cad_structure_p2.RETRY_KEY)
     if not factor and lifted is not None:
         # section 11.10 at order 2: where the factor does not fit, the iteration without a factor, if that fits
         check = contact_second_check(check, lifted, prescribed)
