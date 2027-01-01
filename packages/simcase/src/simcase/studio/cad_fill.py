@@ -203,10 +203,12 @@ def contact_check(nodes, cells, source, prescribed):
 
 
 #: cad_document_v17.md section 11.10 at order 2 without a factor: the iterative contact solve's peak memory is what the
-#: run holds as it begins plus this many bytes per scalar entry of the ten-node stiffness (``stiffness_entries``).
-#: Provisional: the engine's study measured about 90 (2.2 to 2.4 GB at 26.1 million entries), and the engine's iteration
-#: is about to change (displacement and pressure solved together); the figure is fitted on that solve's runs
-CONTACT_ITERATIVE_BYTES = 90.0
+#: run holds as it begins plus this many bytes per scalar entry of the ten-node stiffness (``stiffness_entries``), set
+#: to cover every measured run (the count says where a run without a factor fits): the two blocks at 55,911, 102,645 and
+#: 181,899 unknowns took 116.2, 113.9 and 113.3 per entry (tests/simcase/data/cad_memory_contact.json), and the
+#: engine's own two runs of 71,106 tetrahedra (301,635 and 314,309 unknowns, 2.9 and 3.0 GB at about 26 million
+#: entries) about 119 counting their whole peak; so 120
+CONTACT_ITERATIVE_BYTES = 120.0
 
 
 def stiffness_entries(num_nodes, tets):
