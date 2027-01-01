@@ -57,7 +57,7 @@ test('a field with a mask has a difference where both runs have the same mask, a
  const d=C.differenceRecord(a,b);assert.deepEqual([...d.fields[0].array],[1,2,3,0]);
  const cut=cutLine(d,[0,0.5],[1,0.5]).rows;                        // from the masked triangle into the other one
  assert.ok(cut.some(r=>r.values.f===null)&&cut.some(r=>r.values.f>1));
- for(const other of [square([2,4,6,0],{mask:[0,1,0,1]}),square([2,4,6,0])]){const n=C.compareRuns(a,other);assert.deepEqual(n.fields,[]);assert.deepEqual(n.fieldsLeft,['f']);}
+ for(const other of [square([2,4,6,0],{mask:[0,1,0,1]}),square([2,4,6,0])]){const n=C.compareRuns(a,other);assert.deepEqual(n.fields,[]);assert.deepEqual(n.fieldsLeft.map(f=>f.why),['the two runs have values at other places']);}
 });
 
 test('a phase differs the short way round',async()=>{
@@ -67,4 +67,57 @@ test('a phase differs the short way round',async()=>{
  const complex={magnitude:'m',phase:'f',phase_unit:'deg'};
  const d=C.differenceRecord(square([179,-179,10,NaN],{complex}),square([-179,179,20,5],{complex}));
  assert.deepEqual([...d.fields[0].array],[2,-2,10,NaN]);assert.deepEqual(d.fields[0].range,[-10,10]);assert.equal(d.complex,undefined);
+});
+
+const field=(name,values,more={})=>({name,title:name.toUpperCase(),unit:'V',where:'nodes',values:b64(new Float32Array(values)),...more});
+const withFields=(...fields)=>({...square([1,1,1,1]),fields,default_field:fields[0].name});
+
+test('a field without a difference is empty in the difference record, with the reason, and never run a\'s own',async()=>{
+ const C=await load(),P=await import(STATIC+'workspace-physics2d.mjs'),{cutLine}=await import(STATIC+'workspace-physics2d-cutline.mjs');
+ const a=withFields(field('f',[1,2,3,4]),field('only_a',[7,7,7,7]),field('unit',[7,7,7,7]),field('order',[7,7],{where:'triangles'}),field('names',[7,7,7,7],{labels:['x']}),field('gone',[7,7,7,7]));
+ const b=withFields(field('f',[2,2,2,2]),field('only_b',[9,9,9,9]),field('unit',[7,7,7,7],{unit:'A'}),field('order',[7,7,7,7]),field('names',[7,7,7,7],{labels:['x']}),field('gone',[7,7,7,7],{absent:true}));
+ const names=['Run 3','Run 1'],c=C.compareRuns(a,b,{names}),why=Object.fromEntries(c.fieldsLeft.map(f=>[f.name,f.why]));
+ assert.deepEqual(why,{only_a:'in Run 3 only',unit:'units differ: V against A',order:'the two runs give it in another order',names:'names, not numbers',gone:'Run 1 holds no values of it here',only_b:'in Run 1 only'});
+ const d=C.differenceRecord(a,b,names),p=[0.4,0.3];
+ assert.match(P.probeText(d,'f',p),/^Δ F = /);
+ for(const name of ['only_a','unit','order','names','gone']){
+  const model=P.fieldModel(d,name),image={width:20,height:20,data:new Uint8ClampedArray(1600)};
+  assert.equal(model.absent,true,name);assert.ok(model.absentNote.includes(why[name])&&/has no difference b − a/.test(model.absentNote),name);
+  assert.equal(P.paintField(image,d,name,P.makeTransform(P.meshOf(d).domain,20,20,{margin:0})),0,name);
+  const probe=P.probeText(d,name,p);assert.ok(probe.includes(why[name])&&!/ = 7/.test(probe),probe);}
+ const cut=cutLine(d,[0,0.3],[1,0.3]);assert.deepEqual(cut.fields.map(f=>f.name),['f']);assert.ok(cut.rows.every(r=>Object.keys(r.values).join()==='f'));
+});
+
+test('a field that a record holds at several states is named with its state',async()=>{
+ const C=await load(),groups=[{title:'50 V'},{title:'150 V'}];
+ const a={...withFields(field('u@0',[1,1,1,1],{group:0}),field('u@1',[7,7,7,7],{group:1})),groups},b={...withFields(field('u@0',[2,2,2,2],{group:0})),groups:groups.slice(0,1)};
+ assert.deepEqual(C.compareRuns(a,b).fieldsLeft.map(f=>f.title),['U@1, 150 V']);assert.deepEqual(C.compareRuns(b,a).fieldsLeft.map(f=>f.title),['U@1, 150 V']);
+ assert.match(C.differenceRecord(a,b).fields[1].absent_note,/^U@1, 150 V has no difference/);
+});
+
+test('a vector of one run only has no arrows in the difference and is named',async()=>{
+ const C=await load(),vector={name:'u',title:'u',unit:'m/s',values:b64(new Float32Array(8).fill(3))};
+ const a={...square([1,1,1,1]),vector},b=square([1,1,1,1]);
+ assert.equal(C.differenceRecord(a,b).vector,null);assert.equal(C.differenceRecord(b,a).vector,null);
+ assert.deepEqual(C.compareRuns(a,b).fieldsLeft,[{name:'u',title:'u',why:'in run a only'}]);assert.deepEqual(C.compareRuns(b,a).fieldsLeft.map(f=>f.why),['in run b only']);
+ const other={...b,vector:{...vector,unit:'mm/s'}};assert.match(C.compareRuns(a,other).fieldsLeft[0].why,/units differ/);
+});
+
+test('the difference record carries nothing else of run a',async()=>{
+ const C=await load(),state={},P=await import(STATIC+'workspace-physics2d.mjs');
+ // every other key a run of the 2D pages has
+ for(const k of ['actuation','balance','boundary','contact','curve','deformation','document','document_sha256','frequency','groups','history','isolines','path','steps','sweep','tables','time','values_note','vibration','warnings'])state[k]={of:'run a'};
+ const isolines=[{field:'f',value:2,title:'f = 2'}],logarithmic={colour:'log',floor:1,ramp:'density'};
+ const a={...withFields(field('f',[1,2,3,4],logarithmic)),...state,isolines,masks:{m:{nodes:b64(new Uint8Array(4))}}},b=withFields(field('f',[2,2,2,2],logarithmic));
+ const d=C.differenceRecord(a,b);
+ assert.deepEqual(Object.keys(d).sort(),['adapter','default_field','difference','fields','kind','masks','mesh','vector']);
+ assert.deepEqual(P.isolinesOf(d),[]);
+ const f=d.fields[0];assert.deepEqual([f.colour,f.floor,f.ramp,f.values],[undefined,undefined,undefined,undefined]);assert.deepEqual(f.range,[-2,2]);
+});
+
+test('where the fields of an instant were not kept, a cut line reads none (it read those of another instant)',async()=>{
+ const P=await import(STATIC+'workspace-physics2d.mjs'),{cutLine}=await import(STATIC+'workspace-physics2d-cutline.mjs');
+ const values=field('f',[5,5,5,5]).values,r={...withFields(field('f',[5,5,5,5])),frequency:{unit:'Hz',values:[100,200]},steps:{fields_at:[1],fields:{f:[values]},values:[[],[]]}};
+ assert.equal(cutLine(P.atInstant(r,1),[0,0.3],[1,0.3]).rows[0].values.f,5);
+ const cut=cutLine(P.atInstant(r,0),[0,0.3],[1,0.3]);assert.deepEqual(cut.fields,[]);assert.ok(cut.rows.every(x=>!('f' in x.values)));
 });
