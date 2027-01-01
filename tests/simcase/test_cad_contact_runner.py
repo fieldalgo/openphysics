@@ -817,6 +817,27 @@ def reference_solve(model, rec, order, by_bodies=False):
     return P, (R.solve_by_bodies(P, inner="amg") if by_bodies else R.solve(P))
 
 
+def reference_overlap_mm(P, r):
+    """How far the independent code's two sides pass through each other, as max_overlap_mm is defined (section 11.8,
+    the overlaps of version 11): at each of the pair's coincident nodes (its vertices, and its edge nodes at order 2)
+    max(0, -(u_master - u_slave) . n), n the area-weighted mean normal of the slave's facets of the pair that meet at
+    that node; the largest over the nodes (mm). The displacement is the code's own."""
+    worst = 0.0
+    u = r["u"]
+    for c in P.contacts:
+        normal_sum, partner = {}, {}
+        for j, (s_nodes, m_nodes) in enumerate(c["nodes"]):
+            weighted = c["area"][j] * c["normals"][j, 0]          # the facet's area vector (its own normal)
+            for s, m in zip(s_nodes, m_nodes):
+                s, m = int(s), int(m)
+                normal_sum[s] = normal_sum.get(s, 0.0) + weighted
+                partner[s] = m
+        for s, total in normal_sum.items():
+            n = total / np.linalg.norm(total)
+            d = u[partner[s]:partner[s] + 3] - u[s:s + 3]
+            worst = max(worst, -float(np.dot(d, n)))
+    return worst * 1e3
+
 def half_reference(m, run, order, name, judge):
     """The reference's largest gap (mm) on the run's model meshed at h/2, and its mesh in words; None if not run."""
     half = dict(run, h_mm=run["h_mm"] / 2)
@@ -938,6 +959,15 @@ def same_mesh_reference(model, step, judge, results):
                     judge.check(f"{name} {part} {s['at_mm']} mm", off <= want["tol"]["rel"],
                                 f"record {a!r} N, reference {b!r} N (component {comp}, from each one's pressures), "
                                 f"relative {off:.3e} (gate {want['tol']['rel']})")
+        elif key == "max_overlap_mm":
+            ref_ovl = reference_overlap_mm(P, r)
+            got = float(c["max_overlap_mm"])
+            floor = PATCH_U * max(rec.umax * 1e3, 1e-300)
+            off = abs(got - ref_ovl) / max(ref_ovl, floor)
+            judge.check(name, abs(got - ref_ovl) <= want["tol"]["rel"] * max(ref_ovl, floor) or
+                        max(got, ref_ovl) <= floor, f"record {got:.6e} mm, reference {ref_ovl:.6e} mm (its sides' "
+                        f"passing at the coincident nodes), relative {off:.3e} (gate {want['tol']['rel']}, both at most "
+                        f"1e-9 of the largest displacement passing)")
         elif key == "normal_force_n":
             err = abs(c["normal_force_n"] / ref_force - 1)
             judge.check(name, err <= want["tol"]["rel"], f"record {c['normal_force_n']!r}, reference {ref_force!r} N, "
