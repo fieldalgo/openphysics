@@ -79,15 +79,35 @@ test('the refusals of section 11.9 in words, each saying what to do, in English 
  r=R('CAD_STRUCTURE_ANCHOR',{reason:'contact_free',bodies:['body3','body6'],free:[{moves:[move(['body3'],'translation','z'),move(['body6'],'translation','z')]}]});
  assert.match(r.en,/^With their supports and the contacts between them, body3 and body6 can still move: body3 moving along z together with body6 moving along z\. .* Add a support along this motion/);
  r=R('CAD_STRUCTURE',{reason:'contact_lifts',bodies:['body6'],one_way:true,free:[{moves:[move(['body6'],'translation','z')]}]});
- // the motion is not worded yet: the engine's certificate behind it is being corrected
+ // an axis without a sense names no motion (the server writes the other form, with its sense)
  assert.match(r.en,/^The load pulls body6 off what holds it\. A contact can only push, so nothing balances this load\. Change the load, or add a support that takes it\.$/);
  assert.match(r.ko,/하중을 바꾸거나, 그것을 받는 지지 조건을 더하세요\.$/);
+ // version 17 section 11.6: the other form keeps the sense; a plain motion is named, a mixed one is not
+ const lifts=(rotation,translation_mm,extra={},bodies=['body7'])=>R('CAD_STRUCTURE',{reason:'contact_lifts',bodies,one_way:true,free:[{moves:[{bodies,motion:{kind:'other',rotation,translation_mm,...extra}}]}]});
+ const tail=' A contact can only push, so nothing balances this load. Change the load, or add a support that takes it.';
+ assert.equal(lifts([0,0,0],[0,0,1]).en,'The load pulls body7 off what holds it: upward, along +z.'+tail,'CT8, pulled up');
+ assert.match(lifts([0,0,0],[0,0,1]).ko,/^하중이 body7을\(를\) 받치는 곳에서 떼어 놓습니다\(위쪽, \+z 방향\)\. /);
+ assert.equal(lifts([0,0,0],[0,0,-1]).en,'The load pulls body7 off what holds it: downward, along −z.'+tail);
+ assert.equal(lifts([0,0,0],[-1,0,0]).en,'The load pulls body7 off what holds it: along −x.'+tail,'pulled away from a wall along −x');
+ // CT15: a force outside the base tips the T over, a turning about a line along +y (v · ω = 0)
+ assert.equal(lifts([0,1,0],[-6.192460317460339,0,9.9047619047619]).en,'The load pulls body7 off what holds it: turning about a line along +y.'+tail);
+ // with centroid_mm the line's point nearest the centroid, c + ω × v / |ω|²: CT15's T turns about a line on its top face,
+ // which a displacement condition holds in x and y at z = 20 mm
+ assert.equal(lifts([0,1,0],[-6.192460317460339,0,9.9047619047619],{centroid_mm:[20.0952380952381,9.999999999999973,13.807539682539653]}).en,
+  'The load pulls body7 off what holds it: turning about a line along +y through (30, 10, 20) mm.'+tail);
+ assert.match(lifts([0,-2,0],[0,0,4],{centroid_mm:[0,0,0]}).en,/turning about a line along −y through \(-2, 0, 0\) mm\./,'a scaled turning the other way');
+ assert.match(lifts([0,1,0],[-6.19,0,9.90]).ko,/\(\+y 방향 선을 축으로 회전\)\. /);
+ for(const [w,t,why] of [[[0.2,1,0],[0,0,1],'a turning about no axis'],[[0,1,0],[0,1,0],'a screw: translation along the turning axis'],[[0,0,0],[1,1,0],'a translation along no axis'],[[0,0,0],[0,0,0],'no motion']])
+  assert.equal(lifts(w,t).en,'The load pulls body7 off what holds it.'+tail,why);
+ const two=R('CAD_STRUCTURE',{reason:'contact_lifts',bodies:['body3','body7'],one_way:true,free:[{moves:[{bodies:['body3'],motion:{kind:'other',rotation:[0,0,0],translation_mm:[0,0,1]}},{bodies:['body7'],motion:{kind:'other',rotation:[0,0,0],translation_mm:[0,0,0.5]}}]}]});
+ assert.equal(two.en,'The load pulls body3 and body7 off what holds them: body3 upward, along +z together with body7 upward, along +z.'+tail,'each group by its bodies');
  r=R('CAD_STRUCTURE',{reason:'contact_unfixed',bodies:['body6'],one_way:true,free:[{moves:[move(['body6'],'translation','x')]}]});
  assert.match(r.en,/^The load is balanced, but body6 can still move one way: moving along x, away from a contact that only holds it on one side, so where it ends up is not decided\. Add a support along this motion\.$/);
  r=R('CAD_STRUCTURE',{reason:'contact_unfixed',bodies:['body6'],one_way:false,free:[{moves:[move(['body6'],'translation','x')]}]});
  assert.doesNotMatch(r.en,/one way/);
  assert.match(R('CAD_STRUCTURE',{reason:'contact_settle',iterations:50}).en,/^The solve did not settle where the bodies press on each other after 50 tries\. .*smaller mesh size, and run again\.$/);
- assert.match(R('CAD_STRUCTURE',{reason:'contact_missed',pair:'~body3|body6',overlap_mm:0.0123}).en,/^The load presses body3 · body6 into each other by 0\.0123 mm, but the contact carried no force there\. Give the touching faces a smaller mesh size and run again\.$/);
+ // contact_missed left the contract: its reason now reads as the general contact refusal, with no words of its own
+ assert.doesNotMatch(R('CAD_STRUCTURE',{reason:'contact_missed',pair:'~body3|body6',overlap_mm:0.0123}).en,/carried no force/);
  assert.match(R('CAD_STRUCTURE',{reason:'contact_kind',pairs:['~body3|body6']}).en,/^A thermo-structural study cannot solve a pair in contact \(body3 · body6\) in this version: .* or leave one of its bodies out under Bodies solved\.$/);
  r=R('CAD_STRUCTURE',{reason:'contact_memory',unknowns:120000,contact_vertices:4000,need_mb:9000.4,limit_mb:8192,element_order:2});
  assert.match(r.en,/^The contact solve would need about 9,000 MB, more than the limit of 8,192 MB \(4,000 vertices on the touching faces, 120,000 unknowns\)\. Nothing was solved\. Use a larger mesh size or first order\.$/);
@@ -98,8 +118,8 @@ test('the refusals of section 11.9 in words, each saying what to do, in English 
  assert.match(R('CAD_STRUCTURE',{reason:'contact_not_built',pairs:['~body3|body6']}).en,/^This study solves a pair in contact \(body3 · body6\), and the contact solve is not built yet\. Set the pair to bonded or separated for now\.$/);
  // an assembly's bodies by their instance names
  const asm={kind:'assembly',instances:[{id:'inst4',name:'Base'},{id:'inst5',name:'Lid'}]};
- assert.match(R('CAD_STRUCTURE',{reason:'contact_missed',pair:'~inst4:body3|inst5:body3',overlap_mm:0.5},asm).en,/presses Base \(inst4:body3\) · Lid \(inst5:body3\) into each other/);
- for(const reason of ['contact_lifts','contact_unfixed','contact_settle','contact_missed','contact_kind','contact_memory','contact','contact_not_built'])
+ assert.match(R('CAD_STRUCTURE',{reason:'contact_kind',pairs:['~inst4:body3|inst5:body3']},asm).en,/in contact \(Base \(inst4:body3\) · Lid \(inst5:body3\)\)/);
+ for(const reason of ['contact_lifts','contact_unfixed','contact_settle','contact_kind','contact_memory','contact','contact_not_built'])
   assert.doesNotMatch(JSON.stringify(R('CAD_STRUCTURE',{reason,bodies:['body6'],pairs:['~body3|body6'],free:plate.free})),/slave|master|active set|multiplier|Lagrange/i,reason);
  assert.match(R('CAD_STRUCTURE',{reason:'balance',error_rel:1e-3}).en,/^The structural solution failed its force balance/,'other reasons as before');
 });
@@ -148,14 +168,15 @@ test('the summary, its words and units; the rows, the warnings and the pressure 
  assert.deepEqual(W.cadSummaryName(`contacts/${TAG}/normal_force_n`),{en:'body3 · body6: contact normal force',ko:'body3 · body6: 접촉 수직력'});
  assert.deepEqual(K.contactRows(RECORD.values).map(r=>[r.first,r.second,Math.round(r.normal_force_n),r.pressing,r.vertices]),[['body3','body6',50,14,14]]);
  assert.deepEqual(K.contactRows({}),[]);
- for(const code of ['W-CONTACT-COARSE','W-CONTACT-PRESSURE','W-CONTACT-MISSED','W-CONTACT-P1-CURVED']){const w=K.contactWarningWords(code);assert.ok(w.en&&w.ko,code);assert.doesNotMatch(w.en+w.ko,/slave|active set|multiplier/i);}
+ for(const code of ['W-CONTACT-COARSE','W-CONTACT-PRESSURE','W-CONTACT-P1-CURVED']){const w=K.contactWarningWords(code);assert.ok(w.en&&w.ko,code);assert.doesNotMatch(w.en+w.ko,/slave|active set|multiplier/i);}
  assert.equal(K.contactWarningWords('W-OTHER'),null);
+ assert.equal(K.contactWarningWords('W-CONTACT-MISSED'),null,'left the contract');
  assert.deepEqual(T.structureMaps(RECORD).map(m=>m.key),['von_mises','principal_max','principal_min','displacement','contact_pressure']);
  const surf=T.structureSurface(RECORD,'contact_pressure',0);
  assert.deepEqual([surf.temperature_min.value,surf.temperature_max.unit],[0,'Pa']);
  assert.equal(surf.temperature_max.value,RECORD.surface.contact_pressure_max.value,'from 0 to the largest contact pressure');
  assert.equal(Object.hasOwn(surf,'contact_pressure'),false);
- assert.match(T.structureMapValuesText('contact_pressure').en,/the contact pressure at each vertex of the touching faces/);
+ assert.match(T.structureMapValuesText('contact_pressure').en,/^Colours: the contact pressure on the outer surface\. The touching faces lie between two bodies, so it shows only along their rim; 0 elsewhere\.$/);
  const sep=structuredClone(RECORD);
  assert.deepEqual(T.structureMaps({...sep,surface:(({contact_pressure,contact_pressure_max,...s})=>s)(sep.surface)}).map(m=>m.key),['von_mises','principal_max','principal_min','displacement'],'a record without contact: its maps as before');
 });
