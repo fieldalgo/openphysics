@@ -200,6 +200,25 @@ Added after the eighth round's runs, and why: 10a's pressures were 3.6e-8 from t
 residuals of 1.9e-13, so ``check10`` takes the fifth round's pressures on its own set to a displacement by one factor
 of S_A and measures the set's gaps (reported only; the verdict stands).
 
+Ninth round, criteria written before its runs (2027-01-01): the eighth round's saddle solve at first order with one
+factor kept across sets. S_A of the first set is factored; that factor preconditions S_A of the following sets (the
+same MINRES, the same scaling, start, r times 0.1, rough 1e-4, final 1e-11, refinement to 1e-11), and S_A is factored
+again before the next set only when the steps of the last solve exceed the steps of the first solve at that tolerance
+after the last factor by more than the factor's time over the mean time of a step (when the extra steps cost more than
+one factorization). The reference for plates_10k is now the solution on 10a's set (the fifth round's set, the same) by
+one factor of that set's S_A and MINRES refined to 1e-11 (``reference11``): 10a's answer left its gaps at 8.5e-15 and
+the fifth round's at 2.5e-11 of the largest displacement (check10), so the fifth round's is the less accurate one;
+10a's own answer was not saved, and its set's solution is what it converged to.
+11a plates_10k, the plate held along z by the contact alone: 10a's set, pressures within 1e-8 of the largest from the
+    reference, and the true-residual tests of 10a;
+11b plates_10k whole solve at most 900 s on one thread;
+11c plates_3k and plates_1k, the same case: the fifth round's sets and the true-residual tests of 10a (pressures
+    against the fifth round's reported), and a solve (S_A's matrices, factors and MINRES) no slower than the fifth
+    round's solve at r times 0.1 on the same plates (98.8 s and 22.2 s: Once's factor and its sets); where slower on
+    one or both, it is for use only above the contact vertices of the larger of those that are slower (4,115 or
+    1,347).
+If 11a or 11b fails, today's route stays and the round ends.
+
 Usage: python studies/contact_between_parts.py {q1|q2|q3|q4|q5|check} [options]; one JSON line per record.
 Steel, E 200 GPa and nu 0.3, except where a case says otherwise.
 """
