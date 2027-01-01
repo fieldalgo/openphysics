@@ -68,8 +68,12 @@ nothing beyond NumPy and SciPy.
   the whole through a `SubsonicOutflow` over the last tenth of the run, it is refused the same way, since such an
   outflow fixes only the pressure and the gas that enters is not determined (a Mach 2 duct held at 20 times its
   inflow pressure, where the gas behind the shock moves inward: the answers changed with the time step, and one
-  step was refused). Otherwise it returns with a `RuntimeWarning` that names the time and the rule: solve again
-  with smaller steps and compare.
+  step was refused). The inflow is the mean of the steps' mass flows weighted by their lengths, and it counts where
+  it exceeds 1e-3 of ρc times the outflow's length (ρc of the cells next to it at the end; the same 1e-3 of the
+  sound speed that counts an entering edge), so a trace entering one outflow while others carry the flow out is not
+  one. Otherwise it returns with a `RuntimeWarning` that names the time and the rule (`W-FLOW-BROKE-UP` in a
+  document): solve again with smaller steps and compare. Viscous runs and runs with a `SubsonicVelocityInflow` or
+  `SubsonicMassFluxInflow` are not judged, so they have neither this refusal nor this warning.
 - **Steady flows** are reached by time marching to an end time you choose. `density_residual` (the area-weighted RMS
   of `d rho/dt` at the start of every step) shows how far the density is from steady; it says little about a
   viscous layer still developing at nearly constant density (Couette at 5 % of its viscous time: 2e-6, while the
@@ -200,7 +204,17 @@ supersonic exit. Start a nozzle from a state that the back pressure decides, and
 started supersonic at a back pressure that should hold a shock inside used to keep its supersonic exit.
 
 **Gas entering through a `SubsonicOutflow`** (its inside state moving inward by more than 1e-3 of the sound speed)
-is counted in `outflow_backflow_edge_stages`, and a `RuntimeWarning` names the tag: the temperature and speed of that gas are not determined, so lower the outflow pressure (below the normal-shock pressure of a supersonic flow that reaches it; 8.73 times the inflow pressure for a Mach 2 duct), move the outflow further away, or make it an inflow. The warning does not tell a correct run from a wrong one (O3): a Mach 2 duct at 8 times its inflow pressure gives the exact shock and is warned, because some gas enters while the shock settles. **A `SupersonicInflow` given a subsonic state** raises a
+is counted in `outflow_backflow_edge_stages`, and a `RuntimeWarning` names the tag: the temperature and speed of
+that gas are not determined. Move the outflow further away or make it an inflow; or give a pressure at which the gas
+leaves. Where a supersonic flow reaches the outflow, a pressure at or below its normal-shock pressure has no effect
+there (4.5 times the inflow pressure for a Mach 2 duct); a higher one drives a shock upstream, and the gas behind
+that shock still leaves only below the pressure that brings it to rest (8.73 times for the duct). If gas still flows
+in on the whole over the last tenth of the run (the measure above), the warning adds that the answer is not
+determined, and `outflow_net_inflow_by_tag` gives the inflow per tag: a Mach 2 duct at 12 times its inflow pressure
+is not found broken, but its largest pressure at t = 0.5 is 13.5 on 40 cells and 63.9 on 80 where 12 is right. The
+warning alone does not tell a correct run from a wrong one (O3): the duct at 8 times its inflow pressure gives the
+exact shock and is warned, because some gas enters while the shock settles; it lacks that sentence, which the ducts
+at 9, 10 and 12 carry. **A `SupersonicInflow` given a subsonic state** raises a
 `RuntimeWarning` with the tag: every variable is fixed there, which is too much for a subsonic inlet (use
 `SubsonicInflow`). A supersonic free stream along the boundary (a far-field side) is not warned.
 
