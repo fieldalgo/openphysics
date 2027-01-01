@@ -134,7 +134,7 @@ export function structureMapValuesText(key){
   ko:'색: 표면 절점마다 둘레 사면체 응력의 부피 가중 평균(사면체마다 평균 응력 하나). 한 점의 최댓값이 아닙니다.'};
  if(key==='displacement')return {en:'Colours: the displacement at each surface node (nodal values).',ko:'색: 표면 절점마다의 변위(절점 값).'};
  if(key==='temperature')return {en:'Colours: the load temperature at each surface node (nodal values).',ko:'색: 표면 절점마다의 하중 온도(절점 값).'};
- if(key==='contact_pressure')return {en:'Colours: the contact pressure at each vertex of the touching faces, the same on both faces of a pair; 0 where they part and away from the contact.',ko:'색: 맞닿은 면의 꼭짓점마다의 접촉 압력. 한 쌍의 두 면에 같고, 떨어진 곳과 접촉 밖은 0입니다.'};
+ if(key==='contact_pressure')return {en:'Colours: the contact pressure on the outer surface. The touching faces lie between two bodies, so it shows only along their rim; 0 elsewhere.',ko:'색: 바깥 표면의 접촉 압력. 맞닿은 면은 두 바디 사이에 있으므로 그 가장자리에만 보이고, 나머지는 0입니다.'};
  return null;
 }
 
