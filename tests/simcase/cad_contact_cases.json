@@ -1,0 +1,4575 @@
+{
+ "format": "openphysics-cad-contact-cases",
+ "version": 1,
+ "registered": "2027-01-01",
+ "registered_against": "contract version 17 section 11, draft (claude/cad17-contact-contract bf847f0e00), before any code of its solve",
+ "page": "docs/packages/simcase/cad_contact_acceptance.md",
+ "about": "Frictionless contact between CAD bodies (contract version 17 section 11): references from closed forms, statics and an independent finite element code. Registered before implementation.",
+ "units": "SI in materials, conditions other than dx, dy, dz and results unless a key says mm; geometry, h_mm and dx, dy, dz in millimetres.",
+ "materials": {
+  "steel": {
+   "young_modulus": 200000000000.0,
+   "poisson_ratio": 0.3,
+   "density": 7850.0
+  },
+  "steel_nu0": {
+   "young_modulus": 200000000000.0,
+   "poisson_ratio": 0.0,
+   "density": 7850.0
+  },
+  "aluminium_nu0": {
+   "young_modulus": 70000000000.0,
+   "poisson_ratio": 0.0,
+   "density": 2700.0
+  },
+  "aluminium": {
+   "young_modulus": 70000000000.0,
+   "poisson_ratio": 0.33,
+   "density": 2700.0
+  }
+ },
+ "criteria": {
+  "1": "A contact passes a uniform state exactly, at both orders, whichever body is the slave.",
+  "2": "The record's contact values (force, area, pressing vertices, pressure, gap, overlap, work) are consistent with the solve.",
+  "3": "Sliding and curved contacts meet beam theory and Lame's compound cylinder within their 3D gap.",
+  "4": "A partly lifting contact agrees with an independent code on the same mesh at the discretization's tolerances.",
+  "5": "Supports and contacts together hold a group, as section 11.6 says before and after the solve.",
+  "6": "Nothing changes without a contact entry; the other study kinds treat a pair as the user decides.",
+  "7": "An assembly's instance bodies are paired as a part's bodies.",
+  "8": "The refusals of sections 11.2 and 11.9 give their code, path and params."
+ },
+ "steps": {
+  "set_material": "A material for the body (version 11 section 4; thermal_conductivity 10 W/(m K) added by the runner, as the modes corpus does).",
+  "set_condition": "A structural condition on faces; a face named in words is found on the replayed model by the runner as the words say.",
+  "set_interface": "A pair's state (section 11.2); in a run step, the interface entry the run uses, None for none (bonded).",
+  "start": "Continue from a fixture, the conditions cleared.",
+  "run": "Run the study at h_mm and check expect against the record.",
+  "refused": "Run and expect the refusal's code and path or params; a params value written as a phrase is computed by the runner as it says.",
+  "compare_runs": "Compare a field of two runs on the same mesh.",
+  "ratio": "The ratio of a quantity of two runs.",
+  "same_mesh_contact_reference": "Solve the record's mesh again with cad_contact_reference.solve and compare.",
+  "records_unchanged": "Run corpora before and after and compare their records.",
+  "add_instance": "As the assembly corpus (cad_assembly_cases.json).",
+  "add_constraint": "As the assembly corpus.",
+  "set_body": "As the assembly corpus."
+ },
+ "tolerances": {
+  "rel": "|got - value| <= tol * |value|",
+  "abs": "|got - value| <= tol",
+  "abs_of_max": "|got - value| <= tol * the largest displacement magnitude of the run",
+  "abs_of_norm": "|got - value| (vector) <= tol * |value|",
+  "max_of_max_displacement": "got <= tol * the largest displacement magnitude of the run (mm)",
+  "max_of_load_work": "|got| <= tol * load_work_j",
+  "exact": "got == value"
+ },
+ "fixtures": {
+  "stack": {
+   "format": "openphysics-cad",
+   "version": 5,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 8,
+   "workplanes": [
+    {
+     "id": "wp4",
+     "on_face": "body3/extrude2/sketch1/end",
+     "offset": 0
+    }
+   ],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        0.4,
+        -0.2
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        10.7,
+        0.9
+       ]
+      },
+      {
+       "id": "c",
+       "xy": [
+        9.4,
+        10.3
+       ]
+      },
+      {
+       "id": "d",
+       "xy": [
+        -0.5,
+        9.2
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "bottom",
+       "start": "a",
+       "end": "b"
+      },
+      {
+       "id": "right",
+       "start": "b",
+       "end": "c"
+      },
+      {
+       "id": "top",
+       "start": "c",
+       "end": "d"
+      },
+      {
+       "id": "left",
+       "start": "d",
+       "end": "a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "origin",
+       "kind": "origin",
+       "point": "a"
+      },
+      {
+       "id": "align-bottom",
+       "kind": "horizontal",
+       "line": "bottom"
+      },
+      {
+       "id": "align-right",
+       "kind": "vertical",
+       "line": "right"
+      },
+      {
+       "id": "align-top",
+       "kind": "horizontal",
+       "line": "top"
+      },
+      {
+       "id": "align-left",
+       "kind": "vertical",
+       "line": "left"
+      },
+      {
+       "id": "width",
+       "kind": "length",
+       "line": "bottom",
+       "value": 10
+      },
+      {
+       "id": "height",
+       "kind": "length",
+       "line": "right",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "depth": 5,
+     "flip": false
+    },
+    {
+     "op": "sketch",
+     "id": "sketch5",
+     "plane": "wp4",
+     "points": [
+      {
+       "id": "r-a",
+       "xy": [
+        0.4,
+        -0.2
+       ]
+      },
+      {
+       "id": "r-b",
+       "xy": [
+        10.7,
+        0.9
+       ]
+      },
+      {
+       "id": "r-c",
+       "xy": [
+        9.4,
+        10.3
+       ]
+      },
+      {
+       "id": "r-d",
+       "xy": [
+        -0.5,
+        9.2
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "r-bottom",
+       "start": "r-a",
+       "end": "r-b"
+      },
+      {
+       "id": "r-right",
+       "start": "r-b",
+       "end": "r-c"
+      },
+      {
+       "id": "r-top",
+       "start": "r-c",
+       "end": "r-d"
+      },
+      {
+       "id": "r-left",
+       "start": "r-d",
+       "end": "r-a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "r-x0",
+       "kind": "coordinate",
+       "point": "r-a",
+       "axis": "x",
+       "value": 0.0
+      },
+      {
+       "id": "r-y0",
+       "kind": "coordinate",
+       "point": "r-a",
+       "axis": "y",
+       "value": 0.0
+      },
+      {
+       "id": "r-align-bottom",
+       "kind": "horizontal",
+       "line": "r-bottom"
+      },
+      {
+       "id": "r-align-right",
+       "kind": "vertical",
+       "line": "r-right"
+      },
+      {
+       "id": "r-align-top",
+       "kind": "horizontal",
+       "line": "r-top"
+      },
+      {
+       "id": "r-align-left",
+       "kind": "vertical",
+       "line": "r-left"
+      },
+      {
+       "id": "r-width",
+       "kind": "length",
+       "line": "r-bottom",
+       "value": 10
+      },
+      {
+       "id": "r-height",
+       "kind": "length",
+       "line": "r-right",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude6",
+     "sketch": "sketch5",
+     "body": "body7",
+     "operation": "new",
+     "depth": 5,
+     "flip": false
+    }
+   ],
+   "conditions": []
+  },
+  "beams": {
+   "format": "openphysics-cad",
+   "version": 5,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 8,
+   "workplanes": [
+    {
+     "id": "wp4",
+     "on_face": "body3/extrude2/sketch1/end",
+     "offset": 0
+    }
+   ],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        0.4,
+        -0.2
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        100.7,
+        0.9
+       ]
+      },
+      {
+       "id": "c",
+       "xy": [
+        99.4,
+        10.3
+       ]
+      },
+      {
+       "id": "d",
+       "xy": [
+        -0.5,
+        9.2
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "bottom",
+       "start": "a",
+       "end": "b"
+      },
+      {
+       "id": "right",
+       "start": "b",
+       "end": "c"
+      },
+      {
+       "id": "top",
+       "start": "c",
+       "end": "d"
+      },
+      {
+       "id": "left",
+       "start": "d",
+       "end": "a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "origin",
+       "kind": "origin",
+       "point": "a"
+      },
+      {
+       "id": "align-bottom",
+       "kind": "horizontal",
+       "line": "bottom"
+      },
+      {
+       "id": "align-right",
+       "kind": "vertical",
+       "line": "right"
+      },
+      {
+       "id": "align-top",
+       "kind": "horizontal",
+       "line": "top"
+      },
+      {
+       "id": "align-left",
+       "kind": "vertical",
+       "line": "left"
+      },
+      {
+       "id": "width",
+       "kind": "length",
+       "line": "bottom",
+       "value": 100
+      },
+      {
+       "id": "height",
+       "kind": "length",
+       "line": "right",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "depth": 5,
+     "flip": false
+    },
+    {
+     "op": "sketch",
+     "id": "sketch5",
+     "plane": "wp4",
+     "points": [
+      {
+       "id": "r-a",
+       "xy": [
+        0.4,
+        -0.2
+       ]
+      },
+      {
+       "id": "r-b",
+       "xy": [
+        100.7,
+        0.9
+       ]
+      },
+      {
+       "id": "r-c",
+       "xy": [
+        99.4,
+        10.3
+       ]
+      },
+      {
+       "id": "r-d",
+       "xy": [
+        -0.5,
+        9.2
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "r-bottom",
+       "start": "r-a",
+       "end": "r-b"
+      },
+      {
+       "id": "r-right",
+       "start": "r-b",
+       "end": "r-c"
+      },
+      {
+       "id": "r-top",
+       "start": "r-c",
+       "end": "r-d"
+      },
+      {
+       "id": "r-left",
+       "start": "r-d",
+       "end": "r-a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "r-x0",
+       "kind": "coordinate",
+       "point": "r-a",
+       "axis": "x",
+       "value": 0.0
+      },
+      {
+       "id": "r-y0",
+       "kind": "coordinate",
+       "point": "r-a",
+       "axis": "y",
+       "value": 0.0
+      },
+      {
+       "id": "r-align-bottom",
+       "kind": "horizontal",
+       "line": "r-bottom"
+      },
+      {
+       "id": "r-align-right",
+       "kind": "vertical",
+       "line": "r-right"
+      },
+      {
+       "id": "r-align-top",
+       "kind": "horizontal",
+       "line": "r-top"
+      },
+      {
+       "id": "r-align-left",
+       "kind": "vertical",
+       "line": "r-left"
+      },
+      {
+       "id": "r-width",
+       "kind": "length",
+       "line": "r-bottom",
+       "value": 100
+      },
+      {
+       "id": "r-height",
+       "kind": "length",
+       "line": "r-right",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude6",
+     "sketch": "sketch5",
+     "body": "body7",
+     "operation": "new",
+     "depth": 5,
+     "flip": false
+    }
+   ],
+   "conditions": []
+  },
+  "block_on_plate": {
+   "format": "openphysics-cad",
+   "version": 5,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 8,
+   "workplanes": [
+    {
+     "id": "wp4",
+     "on_face": "body3/extrude2/sketch1/end",
+     "offset": 0
+    }
+   ],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        0.4,
+        -0.2
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        30.7,
+        0.9
+       ]
+      },
+      {
+       "id": "c",
+       "xy": [
+        29.4,
+        30.3
+       ]
+      },
+      {
+       "id": "d",
+       "xy": [
+        -0.5,
+        29.2
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "bottom",
+       "start": "a",
+       "end": "b"
+      },
+      {
+       "id": "right",
+       "start": "b",
+       "end": "c"
+      },
+      {
+       "id": "top",
+       "start": "c",
+       "end": "d"
+      },
+      {
+       "id": "left",
+       "start": "d",
+       "end": "a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "origin",
+       "kind": "origin",
+       "point": "a"
+      },
+      {
+       "id": "align-bottom",
+       "kind": "horizontal",
+       "line": "bottom"
+      },
+      {
+       "id": "align-right",
+       "kind": "vertical",
+       "line": "right"
+      },
+      {
+       "id": "align-top",
+       "kind": "horizontal",
+       "line": "top"
+      },
+      {
+       "id": "align-left",
+       "kind": "vertical",
+       "line": "left"
+      },
+      {
+       "id": "width",
+       "kind": "length",
+       "line": "bottom",
+       "value": 30
+      },
+      {
+       "id": "height",
+       "kind": "length",
+       "line": "right",
+       "value": 30
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "depth": 5,
+     "flip": false
+    },
+    {
+     "op": "sketch",
+     "id": "sketch5",
+     "plane": "wp4",
+     "points": [
+      {
+       "id": "r-a",
+       "xy": [
+        0.4,
+        -0.2
+       ]
+      },
+      {
+       "id": "r-b",
+       "xy": [
+        10.7,
+        0.9
+       ]
+      },
+      {
+       "id": "r-c",
+       "xy": [
+        9.4,
+        10.3
+       ]
+      },
+      {
+       "id": "r-d",
+       "xy": [
+        -0.5,
+        9.2
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "r-bottom",
+       "start": "r-a",
+       "end": "r-b"
+      },
+      {
+       "id": "r-right",
+       "start": "r-b",
+       "end": "r-c"
+      },
+      {
+       "id": "r-top",
+       "start": "r-c",
+       "end": "r-d"
+      },
+      {
+       "id": "r-left",
+       "start": "r-d",
+       "end": "r-a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "r-x0",
+       "kind": "coordinate",
+       "point": "r-a",
+       "axis": "x",
+       "value": 0.0
+      },
+      {
+       "id": "r-y0",
+       "kind": "coordinate",
+       "point": "r-a",
+       "axis": "y",
+       "value": 0.0
+      },
+      {
+       "id": "r-align-bottom",
+       "kind": "horizontal",
+       "line": "r-bottom"
+      },
+      {
+       "id": "r-align-right",
+       "kind": "vertical",
+       "line": "r-right"
+      },
+      {
+       "id": "r-align-top",
+       "kind": "horizontal",
+       "line": "r-top"
+      },
+      {
+       "id": "r-align-left",
+       "kind": "vertical",
+       "line": "r-left"
+      },
+      {
+       "id": "r-width",
+       "kind": "length",
+       "line": "r-bottom",
+       "value": 10
+      },
+      {
+       "id": "r-height",
+       "kind": "length",
+       "line": "r-right",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude6",
+     "sketch": "sketch5",
+     "body": "body7",
+     "operation": "new",
+     "depth": 10,
+     "flip": false
+    }
+   ],
+   "conditions": []
+  },
+  "tee_e6": {
+   "format": "openphysics-cad",
+   "version": 5,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 14,
+   "workplanes": [
+    {
+     "id": "wp4",
+     "on_face": "body3/extrude2/sketch1/end",
+     "offset": 0
+    },
+    {
+     "id": "wp8",
+     "on_face": "body7/extrude6/sketch5/end",
+     "offset": 0
+    },
+    {
+     "id": "wp11",
+     "on_face": "body7/extrude10/sketch9/end",
+     "offset": 0
+    }
+   ],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        0.4,
+        -0.2
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        40.7,
+        0.9
+       ]
+      },
+      {
+       "id": "c",
+       "xy": [
+        39.4,
+        20.3
+       ]
+      },
+      {
+       "id": "d",
+       "xy": [
+        -0.5,
+        19.2
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "bottom",
+       "start": "a",
+       "end": "b"
+      },
+      {
+       "id": "right",
+       "start": "b",
+       "end": "c"
+      },
+      {
+       "id": "top",
+       "start": "c",
+       "end": "d"
+      },
+      {
+       "id": "left",
+       "start": "d",
+       "end": "a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "origin",
+       "kind": "origin",
+       "point": "a"
+      },
+      {
+       "id": "align-bottom",
+       "kind": "horizontal",
+       "line": "bottom"
+      },
+      {
+       "id": "align-right",
+       "kind": "vertical",
+       "line": "right"
+      },
+      {
+       "id": "align-top",
+       "kind": "horizontal",
+       "line": "top"
+      },
+      {
+       "id": "align-left",
+       "kind": "vertical",
+       "line": "left"
+      },
+      {
+       "id": "width",
+       "kind": "length",
+       "line": "bottom",
+       "value": 40
+      },
+      {
+       "id": "height",
+       "kind": "length",
+       "line": "right",
+       "value": 20
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "depth": 5,
+     "flip": false
+    },
+    {
+     "op": "sketch",
+     "id": "sketch5",
+     "plane": "wp4",
+     "points": [
+      {
+       "id": "r-a",
+       "xy": [
+        10.4,
+        4.8
+       ]
+      },
+      {
+       "id": "r-b",
+       "xy": [
+        30.7,
+        5.9
+       ]
+      },
+      {
+       "id": "r-c",
+       "xy": [
+        29.4,
+        15.3
+       ]
+      },
+      {
+       "id": "r-d",
+       "xy": [
+        9.5,
+        14.2
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "r-bottom",
+       "start": "r-a",
+       "end": "r-b"
+      },
+      {
+       "id": "r-right",
+       "start": "r-b",
+       "end": "r-c"
+      },
+      {
+       "id": "r-top",
+       "start": "r-c",
+       "end": "r-d"
+      },
+      {
+       "id": "r-left",
+       "start": "r-d",
+       "end": "r-a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "r-x0",
+       "kind": "coordinate",
+       "point": "r-a",
+       "axis": "x",
+       "value": 10.0
+      },
+      {
+       "id": "r-y0",
+       "kind": "coordinate",
+       "point": "r-a",
+       "axis": "y",
+       "value": 5.0
+      },
+      {
+       "id": "r-align-bottom",
+       "kind": "horizontal",
+       "line": "r-bottom"
+      },
+      {
+       "id": "r-align-right",
+       "kind": "vertical",
+       "line": "r-right"
+      },
+      {
+       "id": "r-align-top",
+       "kind": "horizontal",
+       "line": "r-top"
+      },
+      {
+       "id": "r-align-left",
+       "kind": "vertical",
+       "line": "r-left"
+      },
+      {
+       "id": "r-width",
+       "kind": "length",
+       "line": "r-bottom",
+       "value": 20
+      },
+      {
+       "id": "r-height",
+       "kind": "length",
+       "line": "r-right",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude6",
+     "sketch": "sketch5",
+     "body": "body7",
+     "operation": "new",
+     "depth": 10,
+     "flip": false
+    },
+    {
+     "op": "sketch",
+     "id": "sketch9",
+     "plane": "wp8",
+     "points": [
+      {
+       "id": "c-a",
+       "xy": [
+        0.4,
+        4.8
+       ]
+      },
+      {
+       "id": "c-b",
+       "xy": [
+        40.7,
+        5.9
+       ]
+      },
+      {
+       "id": "c-c",
+       "xy": [
+        39.4,
+        15.3
+       ]
+      },
+      {
+       "id": "c-d",
+       "xy": [
+        -0.5,
+        14.2
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "c-bottom",
+       "start": "c-a",
+       "end": "c-b"
+      },
+      {
+       "id": "c-right",
+       "start": "c-b",
+       "end": "c-c"
+      },
+      {
+       "id": "c-top",
+       "start": "c-c",
+       "end": "c-d"
+      },
+      {
+       "id": "c-left",
+       "start": "c-d",
+       "end": "c-a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "c-x0",
+       "kind": "coordinate",
+       "point": "c-a",
+       "axis": "x",
+       "value": 0.0
+      },
+      {
+       "id": "c-y0",
+       "kind": "coordinate",
+       "point": "c-a",
+       "axis": "y",
+       "value": 5.0
+      },
+      {
+       "id": "c-align-bottom",
+       "kind": "horizontal",
+       "line": "c-bottom"
+      },
+      {
+       "id": "c-align-right",
+       "kind": "vertical",
+       "line": "c-right"
+      },
+      {
+       "id": "c-align-top",
+       "kind": "horizontal",
+       "line": "c-top"
+      },
+      {
+       "id": "c-align-left",
+       "kind": "vertical",
+       "line": "c-left"
+      },
+      {
+       "id": "c-width",
+       "kind": "length",
+       "line": "c-bottom",
+       "value": 40
+      },
+      {
+       "id": "c-height",
+       "kind": "length",
+       "line": "c-right",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude10",
+     "sketch": "sketch9",
+     "body": "body7",
+     "operation": "join",
+     "depth": 5,
+     "flip": false
+    },
+    {
+     "op": "sketch",
+     "id": "sketch12",
+     "plane": "wp11",
+     "points": [
+      {
+       "id": "s-a",
+       "xy": [
+        24.16,
+        7.92
+       ]
+      },
+      {
+       "id": "s-b",
+       "xy": [
+        28.28,
+        8.36
+       ]
+      },
+      {
+       "id": "s-c",
+       "xy": [
+        27.76,
+        12.12
+       ]
+      },
+      {
+       "id": "s-d",
+       "xy": [
+        23.8,
+        11.68
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "s-bottom",
+       "start": "s-a",
+       "end": "s-b"
+      },
+      {
+       "id": "s-right",
+       "start": "s-b",
+       "end": "s-c"
+      },
+      {
+       "id": "s-top",
+       "start": "s-c",
+       "end": "s-d"
+      },
+      {
+       "id": "s-left",
+       "start": "s-d",
+       "end": "s-a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "s-x0",
+       "kind": "coordinate",
+       "point": "s-a",
+       "axis": "x",
+       "value": 24.0
+      },
+      {
+       "id": "s-y0",
+       "kind": "coordinate",
+       "point": "s-a",
+       "axis": "y",
+       "value": 8.0
+      },
+      {
+       "id": "s-align-bottom",
+       "kind": "horizontal",
+       "line": "s-bottom"
+      },
+      {
+       "id": "s-align-right",
+       "kind": "vertical",
+       "line": "s-right"
+      },
+      {
+       "id": "s-align-top",
+       "kind": "horizontal",
+       "line": "s-top"
+      },
+      {
+       "id": "s-align-left",
+       "kind": "vertical",
+       "line": "s-left"
+      },
+      {
+       "id": "s-width",
+       "kind": "length",
+       "line": "s-bottom",
+       "value": 4
+      },
+      {
+       "id": "s-height",
+       "kind": "length",
+       "line": "s-right",
+       "value": 4
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude13",
+     "sketch": "sketch12",
+     "body": "body7",
+     "operation": "join",
+     "depth": 2,
+     "flip": false
+    }
+   ],
+   "conditions": []
+  },
+  "tee_e12": {
+   "format": "openphysics-cad",
+   "version": 5,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 14,
+   "workplanes": [
+    {
+     "id": "wp4",
+     "on_face": "body3/extrude2/sketch1/end",
+     "offset": 0
+    },
+    {
+     "id": "wp8",
+     "on_face": "body7/extrude6/sketch5/end",
+     "offset": 0
+    },
+    {
+     "id": "wp11",
+     "on_face": "body7/extrude10/sketch9/end",
+     "offset": 0
+    }
+   ],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        0.4,
+        -0.2
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        40.7,
+        0.9
+       ]
+      },
+      {
+       "id": "c",
+       "xy": [
+        39.4,
+        20.3
+       ]
+      },
+      {
+       "id": "d",
+       "xy": [
+        -0.5,
+        19.2
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "bottom",
+       "start": "a",
+       "end": "b"
+      },
+      {
+       "id": "right",
+       "start": "b",
+       "end": "c"
+      },
+      {
+       "id": "top",
+       "start": "c",
+       "end": "d"
+      },
+      {
+       "id": "left",
+       "start": "d",
+       "end": "a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "origin",
+       "kind": "origin",
+       "point": "a"
+      },
+      {
+       "id": "align-bottom",
+       "kind": "horizontal",
+       "line": "bottom"
+      },
+      {
+       "id": "align-right",
+       "kind": "vertical",
+       "line": "right"
+      },
+      {
+       "id": "align-top",
+       "kind": "horizontal",
+       "line": "top"
+      },
+      {
+       "id": "align-left",
+       "kind": "vertical",
+       "line": "left"
+      },
+      {
+       "id": "width",
+       "kind": "length",
+       "line": "bottom",
+       "value": 40
+      },
+      {
+       "id": "height",
+       "kind": "length",
+       "line": "right",
+       "value": 20
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "depth": 5,
+     "flip": false
+    },
+    {
+     "op": "sketch",
+     "id": "sketch5",
+     "plane": "wp4",
+     "points": [
+      {
+       "id": "r-a",
+       "xy": [
+        10.4,
+        4.8
+       ]
+      },
+      {
+       "id": "r-b",
+       "xy": [
+        30.7,
+        5.9
+       ]
+      },
+      {
+       "id": "r-c",
+       "xy": [
+        29.4,
+        15.3
+       ]
+      },
+      {
+       "id": "r-d",
+       "xy": [
+        9.5,
+        14.2
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "r-bottom",
+       "start": "r-a",
+       "end": "r-b"
+      },
+      {
+       "id": "r-right",
+       "start": "r-b",
+       "end": "r-c"
+      },
+      {
+       "id": "r-top",
+       "start": "r-c",
+       "end": "r-d"
+      },
+      {
+       "id": "r-left",
+       "start": "r-d",
+       "end": "r-a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "r-x0",
+       "kind": "coordinate",
+       "point": "r-a",
+       "axis": "x",
+       "value": 10.0
+      },
+      {
+       "id": "r-y0",
+       "kind": "coordinate",
+       "point": "r-a",
+       "axis": "y",
+       "value": 5.0
+      },
+      {
+       "id": "r-align-bottom",
+       "kind": "horizontal",
+       "line": "r-bottom"
+      },
+      {
+       "id": "r-align-right",
+       "kind": "vertical",
+       "line": "r-right"
+      },
+      {
+       "id": "r-align-top",
+       "kind": "horizontal",
+       "line": "r-top"
+      },
+      {
+       "id": "r-align-left",
+       "kind": "vertical",
+       "line": "r-left"
+      },
+      {
+       "id": "r-width",
+       "kind": "length",
+       "line": "r-bottom",
+       "value": 20
+      },
+      {
+       "id": "r-height",
+       "kind": "length",
+       "line": "r-right",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude6",
+     "sketch": "sketch5",
+     "body": "body7",
+     "operation": "new",
+     "depth": 10,
+     "flip": false
+    },
+    {
+     "op": "sketch",
+     "id": "sketch9",
+     "plane": "wp8",
+     "points": [
+      {
+       "id": "c-a",
+       "xy": [
+        0.4,
+        4.8
+       ]
+      },
+      {
+       "id": "c-b",
+       "xy": [
+        40.7,
+        5.9
+       ]
+      },
+      {
+       "id": "c-c",
+       "xy": [
+        39.4,
+        15.3
+       ]
+      },
+      {
+       "id": "c-d",
+       "xy": [
+        -0.5,
+        14.2
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "c-bottom",
+       "start": "c-a",
+       "end": "c-b"
+      },
+      {
+       "id": "c-right",
+       "start": "c-b",
+       "end": "c-c"
+      },
+      {
+       "id": "c-top",
+       "start": "c-c",
+       "end": "c-d"
+      },
+      {
+       "id": "c-left",
+       "start": "c-d",
+       "end": "c-a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "c-x0",
+       "kind": "coordinate",
+       "point": "c-a",
+       "axis": "x",
+       "value": 0.0
+      },
+      {
+       "id": "c-y0",
+       "kind": "coordinate",
+       "point": "c-a",
+       "axis": "y",
+       "value": 5.0
+      },
+      {
+       "id": "c-align-bottom",
+       "kind": "horizontal",
+       "line": "c-bottom"
+      },
+      {
+       "id": "c-align-right",
+       "kind": "vertical",
+       "line": "c-right"
+      },
+      {
+       "id": "c-align-top",
+       "kind": "horizontal",
+       "line": "c-top"
+      },
+      {
+       "id": "c-align-left",
+       "kind": "vertical",
+       "line": "c-left"
+      },
+      {
+       "id": "c-width",
+       "kind": "length",
+       "line": "c-bottom",
+       "value": 40
+      },
+      {
+       "id": "c-height",
+       "kind": "length",
+       "line": "c-right",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude10",
+     "sketch": "sketch9",
+     "body": "body7",
+     "operation": "join",
+     "depth": 5,
+     "flip": false
+    },
+    {
+     "op": "sketch",
+     "id": "sketch12",
+     "plane": "wp11",
+     "points": [
+      {
+       "id": "s-a",
+       "xy": [
+        30.16,
+        7.92
+       ]
+      },
+      {
+       "id": "s-b",
+       "xy": [
+        34.28,
+        8.36
+       ]
+      },
+      {
+       "id": "s-c",
+       "xy": [
+        33.76,
+        12.12
+       ]
+      },
+      {
+       "id": "s-d",
+       "xy": [
+        29.8,
+        11.68
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "s-bottom",
+       "start": "s-a",
+       "end": "s-b"
+      },
+      {
+       "id": "s-right",
+       "start": "s-b",
+       "end": "s-c"
+      },
+      {
+       "id": "s-top",
+       "start": "s-c",
+       "end": "s-d"
+      },
+      {
+       "id": "s-left",
+       "start": "s-d",
+       "end": "s-a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "s-x0",
+       "kind": "coordinate",
+       "point": "s-a",
+       "axis": "x",
+       "value": 30.0
+      },
+      {
+       "id": "s-y0",
+       "kind": "coordinate",
+       "point": "s-a",
+       "axis": "y",
+       "value": 8.0
+      },
+      {
+       "id": "s-align-bottom",
+       "kind": "horizontal",
+       "line": "s-bottom"
+      },
+      {
+       "id": "s-align-right",
+       "kind": "vertical",
+       "line": "s-right"
+      },
+      {
+       "id": "s-align-top",
+       "kind": "horizontal",
+       "line": "s-top"
+      },
+      {
+       "id": "s-align-left",
+       "kind": "vertical",
+       "line": "s-left"
+      },
+      {
+       "id": "s-width",
+       "kind": "length",
+       "line": "s-bottom",
+       "value": 4
+      },
+      {
+       "id": "s-height",
+       "kind": "length",
+       "line": "s-right",
+       "value": 4
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude13",
+     "sketch": "sketch12",
+     "body": "body7",
+     "operation": "join",
+     "depth": 2,
+     "flip": false
+    }
+   ],
+   "conditions": []
+  },
+  "core_in_tube": {
+   "format": "openphysics-cad",
+   "version": 5,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 7,
+   "workplanes": [],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        0.4,
+        -0.2
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        10.7,
+        0.9
+       ]
+      },
+      {
+       "id": "c",
+       "xy": [
+        9.4,
+        10.3
+       ]
+      },
+      {
+       "id": "d",
+       "xy": [
+        0.5,
+        9.2
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "bottom",
+       "start": "a",
+       "end": "b"
+      },
+      {
+       "id": "outer",
+       "start": "b",
+       "end": "c"
+      },
+      {
+       "id": "top",
+       "start": "c",
+       "end": "d"
+      },
+      {
+       "id": "inner",
+       "start": "d",
+       "end": "a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "x0",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "x",
+       "value": 0.0
+      },
+      {
+       "id": "y0",
+       "kind": "coordinate",
+       "point": "a",
+       "axis": "y",
+       "value": 0.0
+      },
+      {
+       "id": "align-bottom",
+       "kind": "horizontal",
+       "line": "bottom"
+      },
+      {
+       "id": "align-outer",
+       "kind": "vertical",
+       "line": "outer"
+      },
+      {
+       "id": "align-top",
+       "kind": "horizontal",
+       "line": "top"
+      },
+      {
+       "id": "align-inner",
+       "kind": "vertical",
+       "line": "inner"
+      },
+      {
+       "id": "thickness",
+       "kind": "length",
+       "line": "bottom",
+       "value": 10
+      },
+      {
+       "id": "height",
+       "kind": "length",
+       "line": "outer",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "revolve",
+     "id": "revolve2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "axis": "y",
+     "angle": 90,
+     "flip": false
+    },
+    {
+     "op": "sketch",
+     "id": "sketch4",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "e-a",
+       "xy": [
+        10.4,
+        -0.2
+       ]
+      },
+      {
+       "id": "e-b",
+       "xy": [
+        20.7,
+        0.9
+       ]
+      },
+      {
+       "id": "e-c",
+       "xy": [
+        19.4,
+        10.3
+       ]
+      },
+      {
+       "id": "e-d",
+       "xy": [
+        9.5,
+        9.2
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "e-bottom",
+       "start": "e-a",
+       "end": "e-b"
+      },
+      {
+       "id": "e-right",
+       "start": "e-b",
+       "end": "e-c"
+      },
+      {
+       "id": "e-top",
+       "start": "e-c",
+       "end": "e-d"
+      },
+      {
+       "id": "e-left",
+       "start": "e-d",
+       "end": "e-a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "e-x0",
+       "kind": "coordinate",
+       "point": "e-a",
+       "axis": "x",
+       "value": 10
+      },
+      {
+       "id": "e-y0",
+       "kind": "coordinate",
+       "point": "e-a",
+       "axis": "y",
+       "value": 0.0
+      },
+      {
+       "id": "e-align-bottom",
+       "kind": "horizontal",
+       "line": "e-bottom"
+      },
+      {
+       "id": "e-align-right",
+       "kind": "vertical",
+       "line": "e-right"
+      },
+      {
+       "id": "e-align-top",
+       "kind": "horizontal",
+       "line": "e-top"
+      },
+      {
+       "id": "e-align-left",
+       "kind": "vertical",
+       "line": "e-left"
+      },
+      {
+       "id": "e-width",
+       "kind": "length",
+       "line": "e-bottom",
+       "value": 10
+      },
+      {
+       "id": "e-height",
+       "kind": "length",
+       "line": "e-right",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "revolve",
+     "id": "revolve5",
+     "sketch": "sketch4",
+     "body": "body6",
+     "operation": "new",
+     "axis": "y",
+     "angle": 90,
+     "flip": false
+    }
+   ],
+   "conditions": []
+  },
+  "block": {
+   "format": "openphysics-cad",
+   "version": 5,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 4,
+   "workplanes": [],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        0.4,
+        -0.2
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        10.7,
+        0.9
+       ]
+      },
+      {
+       "id": "c",
+       "xy": [
+        9.4,
+        10.3
+       ]
+      },
+      {
+       "id": "d",
+       "xy": [
+        -0.5,
+        9.2
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "bottom",
+       "start": "a",
+       "end": "b"
+      },
+      {
+       "id": "right",
+       "start": "b",
+       "end": "c"
+      },
+      {
+       "id": "top",
+       "start": "c",
+       "end": "d"
+      },
+      {
+       "id": "left",
+       "start": "d",
+       "end": "a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "origin",
+       "kind": "origin",
+       "point": "a"
+      },
+      {
+       "id": "align-bottom",
+       "kind": "horizontal",
+       "line": "bottom"
+      },
+      {
+       "id": "align-right",
+       "kind": "vertical",
+       "line": "right"
+      },
+      {
+       "id": "align-top",
+       "kind": "horizontal",
+       "line": "top"
+      },
+      {
+       "id": "align-left",
+       "kind": "vertical",
+       "line": "left"
+      },
+      {
+       "id": "width",
+       "kind": "length",
+       "line": "bottom",
+       "value": 10
+      },
+      {
+       "id": "height",
+       "kind": "length",
+       "line": "right",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "depth": 5,
+     "flip": false
+    }
+   ],
+   "conditions": []
+  }
+ },
+ "cases": [
+  {
+   "id": "CT1",
+   "criteria": [
+    1,
+    2
+   ],
+   "status": "registered",
+   "title": "Two blocks pressed through a contact: a uniform sigma_zz = -p, p at every vertex, either slave",
+   "start": "stack",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "density": 7850.0
+    },
+    {
+     "op": "set_material",
+     "body": "body7",
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "density": 7850.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/side/left",
+      "body3/extrude2/sketch1/side/right",
+      "body3/extrude2/sketch1/side/bottom",
+      "body3/extrude2/sketch1/side/top",
+      "body7/extrude6/sketch5/side/r-left",
+      "body7/extrude6/sketch5/side/r-right",
+      "body7/extrude6/sketch5/side/r-bottom",
+      "body7/extrude6/sketch5/side/r-top"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed",
+     "faces": [
+      "body3/extrude2/sketch1/start"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "pressure",
+     "faces": [
+      "body7/extrude6/sketch5/end"
+     ],
+     "pa": 10000000.0
+    },
+    {
+     "op": "run",
+     "label": "o1-lower",
+     "interface": {
+      "op": "set_interface",
+      "bodies": [
+       "body3",
+       "body7"
+      ],
+      "state": "contact"
+     },
+     "study": {
+      "kind": "structural",
+      "element_order": 1
+     },
+     "h_mm": 2.5,
+     "expect": {
+      "displacement_z_m": {
+       "piecewise_linear_in_z": {
+        "z_mm": [
+         0.0,
+         5.0,
+         10.0
+        ],
+        "value_m": [
+         0.0,
+         -1.8571428571428572e-07,
+         -3.7142857142857145e-07
+        ]
+       },
+       "tol": {
+        "abs_of_max": 1e-09
+       }
+      },
+      "displacement_xy_m": {
+       "value": 0.0,
+       "tol": {
+        "abs_of_max": 1e-09
+       }
+      },
+      "contacts": {
+       "~body3|body7": {
+        "normal_force_n": {
+         "value": 1000.0,
+         "tol": {
+          "rel": 1e-09
+         }
+        },
+        "force_n": {
+         "value": [
+          0.0,
+          0.0,
+          -1000.0
+         ],
+         "tol": {
+          "abs_of_norm": 1e-09
+         }
+        },
+        "area_mm2": {
+         "value": 100.0,
+         "tol": {
+          "rel": 1e-09
+         }
+        },
+        "paired_area_mm2": {
+         "value": 100.0,
+         "tol": {
+          "rel": 1e-09
+         }
+        },
+        "pressing_vertices": "vertices",
+        "pressure_pa_every_vertex": {
+         "value": 10000000.0,
+         "tol": {
+          "rel": 1e-09
+         }
+        },
+        "max_gap_mm": {
+         "max_of_max_displacement": 1e-09
+        },
+        "max_overlap_mm": {
+         "max_of_max_displacement": 1e-09
+        }
+       }
+      },
+      "contact_work_j": {
+       "max_of_load_work": 1e-09
+      },
+      "warnings": "none"
+     }
+    },
+    {
+     "op": "run",
+     "label": "o1-upper",
+     "interface": {
+      "op": "set_interface",
+      "bodies": [
+       "body7",
+       "body3"
+      ],
+      "state": "contact"
+     },
+     "study": {
+      "kind": "structural",
+      "element_order": 1
+     },
+     "h_mm": 2.5,
+     "expect": {
+      "displacement_z_m": {
+       "piecewise_linear_in_z": {
+        "z_mm": [
+         0.0,
+         5.0,
+         10.0
+        ],
+        "value_m": [
+         0.0,
+         -1.8571428571428572e-07,
+         -3.7142857142857145e-07
+        ]
+       },
+       "tol": {
+        "abs_of_max": 1e-09
+       }
+      },
+      "displacement_xy_m": {
+       "value": 0.0,
+       "tol": {
+        "abs_of_max": 1e-09
+       }
+      },
+      "contacts": {
+       "~body3|body7": {
+        "normal_force_n": {
+         "value": 1000.0,
+         "tol": {
+          "rel": 1e-09
+         }
+        },
+        "force_n": {
+         "value": [
+          0.0,
+          0.0,
+          1000.0
+         ],
+         "tol": {
+          "abs_of_norm": 1e-09
+         }
+        },
+        "area_mm2": {
+         "value": 100.0,
+         "tol": {
+          "rel": 1e-09
+         }
+        },
+        "paired_area_mm2": {
+         "value": 100.0,
+         "tol": {
+          "rel": 1e-09
+         }
+        },
+        "pressing_vertices": "vertices",
+        "pressure_pa_every_vertex": {
+         "value": 10000000.0,
+         "tol": {
+          "rel": 1e-09
+         }
+        },
+        "max_gap_mm": {
+         "max_of_max_displacement": 1e-09
+        },
+        "max_overlap_mm": {
+         "max_of_max_displacement": 1e-09
+        }
+       }
+      },
+      "contact_work_j": {
+       "max_of_load_work": 1e-09
+      },
+      "warnings": "none"
+     }
+    },
+    {
+     "op": "run",
+     "label": "o2-lower",
+     "interface": {
+      "op": "set_interface",
+      "bodies": [
+       "body3",
+       "body7"
+      ],
+      "state": "contact"
+     },
+     "study": {
+      "kind": "structural",
+      "element_order": 2
+     },
+     "h_mm": 2.5,
+     "expect": {
+      "displacement_z_m": {
+       "piecewise_linear_in_z": {
+        "z_mm": [
+         0.0,
+         5.0,
+         10.0
+        ],
+        "value_m": [
+         0.0,
+         -1.8571428571428572e-07,
+         -3.7142857142857145e-07
+        ]
+       },
+       "tol": {
+        "abs_of_max": 1e-09
+       }
+      },
+      "displacement_xy_m": {
+       "value": 0.0,
+       "tol": {
+        "abs_of_max": 1e-09
+       }
+      },
+      "contacts": {
+       "~body3|body7": {
+        "normal_force_n": {
+         "value": 1000.0,
+         "tol": {
+          "rel": 1e-09
+         }
+        },
+        "force_n": {
+         "value": [
+          0.0,
+          0.0,
+          -1000.0
+         ],
+         "tol": {
+          "abs_of_norm": 1e-09
+         }
+        },
+        "area_mm2": {
+         "value": 100.0,
+         "tol": {
+          "rel": 1e-09
+         }
+        },
+        "paired_area_mm2": {
+         "value": 100.0,
+         "tol": {
+          "rel": 1e-09
+         }
+        },
+        "pressing_vertices": "vertices",
+        "pressure_pa_every_vertex": {
+         "value": 10000000.0,
+         "tol": {
+          "rel": 1e-09
+         }
+        },
+        "max_gap_mm": {
+         "max_of_max_displacement": 1e-09
+        },
+        "max_overlap_mm": {
+         "max_of_max_displacement": 1e-09
+        }
+       }
+      },
+      "contact_work_j": {
+       "max_of_load_work": 1e-09
+      },
+      "warnings": "none"
+     }
+    },
+    {
+     "op": "run",
+     "label": "o2-upper",
+     "interface": {
+      "op": "set_interface",
+      "bodies": [
+       "body7",
+       "body3"
+      ],
+      "state": "contact"
+     },
+     "study": {
+      "kind": "structural",
+      "element_order": 2
+     },
+     "h_mm": 2.5,
+     "expect": {
+      "displacement_z_m": {
+       "piecewise_linear_in_z": {
+        "z_mm": [
+         0.0,
+         5.0,
+         10.0
+        ],
+        "value_m": [
+         0.0,
+         -1.8571428571428572e-07,
+         -3.7142857142857145e-07
+        ]
+       },
+       "tol": {
+        "abs_of_max": 1e-09
+       }
+      },
+      "displacement_xy_m": {
+       "value": 0.0,
+       "tol": {
+        "abs_of_max": 1e-09
+       }
+      },
+      "contacts": {
+       "~body3|body7": {
+        "normal_force_n": {
+         "value": 1000.0,
+         "tol": {
+          "rel": 1e-09
+         }
+        },
+        "force_n": {
+         "value": [
+          0.0,
+          0.0,
+          1000.0
+         ],
+         "tol": {
+          "abs_of_norm": 1e-09
+         }
+        },
+        "area_mm2": {
+         "value": 100.0,
+         "tol": {
+          "rel": 1e-09
+         }
+        },
+        "paired_area_mm2": {
+         "value": 100.0,
+         "tol": {
+          "rel": 1e-09
+         }
+        },
+        "pressing_vertices": "vertices",
+        "pressure_pa_every_vertex": {
+         "value": 10000000.0,
+         "tol": {
+          "rel": 1e-09
+         }
+        },
+        "max_gap_mm": {
+         "max_of_max_displacement": 1e-09
+        },
+        "max_overlap_mm": {
+         "max_of_max_displacement": 1e-09
+        }
+       }
+      },
+      "contact_work_j": {
+       "max_of_load_work": 1e-09
+      },
+      "warnings": "none"
+     }
+    },
+    {
+     "op": "compare_runs",
+     "labels": [
+      "o1-lower",
+      "o1-upper"
+     ],
+     "field": "displacement",
+     "tol": {
+      "abs_of_max": 1e-09
+     }
+    },
+    {
+     "op": "compare_runs",
+     "labels": [
+      "o2-lower",
+      "o2-upper"
+     ],
+     "field": "displacement",
+     "tol": {
+      "abs_of_max": 1e-09
+     }
+    }
+   ],
+   "expect_text": "Two 10 x 10 x 5 mm steel blocks (E 200 GPa, nu 0.3), body7 on body3, in contact over 100 mm2; the eight side faces held by symmetry, body3's bottom held, 10 MPa on body7's top; order 1 and order 2 at h 2.5 mm, with body3 and then body7 as the slave (the first body of the entry). Every layer is in uniaxial strain, sigma_zz = -p: u_z = -p z / E_oed, E_oed = E (1 - nu) / ((1 + nu)(1 - 2 nu)) = 269.2 GPa, -0.18571 um at the contact and -0.37143 um at the top; u_x = u_y = 0. The pressure is 10 MPa at every slave vertex, every vertex presses, normal_force_n is 1000 N and force_n is (0, 0, -1000) N on body3 as slave and (0, 0, +1000) N on body7; area_mm2 = paired_area_mm2 = 100. Each is exact in both element orders, so each is gated at 1e-9 (of the largest displacement for displacements, gaps and overlaps, of the load's work for contact_work_j, relative otherwise), and the two slaves give the same displacement within 1e-9 of the largest. No warning."
+  },
+  {
+   "id": "CT2",
+   "criteria": [
+    1
+   ],
+   "status": "registered",
+   "title": "CT1 pulled apart by a displacement of the top block: no force, no vertex pressing, the gap imposed",
+   "start": "stack",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "density": 7850.0
+    },
+    {
+     "op": "set_material",
+     "body": "body7",
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "density": 7850.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/side/left",
+      "body3/extrude2/sketch1/side/right",
+      "body3/extrude2/sketch1/side/bottom",
+      "body3/extrude2/sketch1/side/top",
+      "body7/extrude6/sketch5/side/r-left",
+      "body7/extrude6/sketch5/side/r-right",
+      "body7/extrude6/sketch5/side/r-bottom",
+      "body7/extrude6/sketch5/side/r-top"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed",
+     "faces": [
+      "body3/extrude2/sketch1/start"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "displacement",
+     "faces": [
+      "body7/extrude6/sketch5/end"
+     ],
+     "dz": 0.01
+    },
+    {
+     "op": "run",
+     "label": "o1",
+     "interface": {
+      "op": "set_interface",
+      "bodies": [
+       "body3",
+       "body7"
+      ],
+      "state": "contact"
+     },
+     "study": {
+      "kind": "structural",
+      "element_order": 1
+     },
+     "h_mm": 2.5,
+     "expect": {
+      "contacts": {
+       "~body3|body7": {
+        "normal_force_n": {
+         "value": 0.0,
+         "exact": true
+        },
+        "force_n": {
+         "value": [
+          0.0,
+          0.0,
+          0.0
+         ],
+         "exact": true
+        },
+        "pressing_vertices": 0,
+        "area_mm2": {
+         "value": 0.0,
+         "exact": true
+        },
+        "max_gap_mm": {
+         "value": 0.01,
+         "tol": {
+          "rel": 1e-09
+         }
+        }
+       }
+      },
+      "max_von_mises_pa": {
+       "value": 0.0,
+       "tol": {
+        "abs": 0.4
+       }
+      },
+      "body_max_displacement_mm": {
+       "body3": {
+        "value": 0.0,
+        "tol": {
+         "abs": 1.0000000000000001e-11
+        }
+       }
+      },
+      "warnings": "none"
+     }
+    },
+    {
+     "op": "run",
+     "label": "o2",
+     "interface": {
+      "op": "set_interface",
+      "bodies": [
+       "body3",
+       "body7"
+      ],
+      "state": "contact"
+     },
+     "study": {
+      "kind": "structural",
+      "element_order": 2
+     },
+     "h_mm": 2.5,
+     "expect": {
+      "contacts": {
+       "~body3|body7": {
+        "normal_force_n": {
+         "value": 0.0,
+         "exact": true
+        },
+        "force_n": {
+         "value": [
+          0.0,
+          0.0,
+          0.0
+         ],
+         "exact": true
+        },
+        "pressing_vertices": 0,
+        "area_mm2": {
+         "value": 0.0,
+         "exact": true
+        },
+        "max_gap_mm": {
+         "value": 0.01,
+         "tol": {
+          "rel": 1e-09
+         }
+        }
+       }
+      },
+      "max_von_mises_pa": {
+       "value": 0.0,
+       "tol": {
+        "abs": 0.4
+       }
+      },
+      "body_max_displacement_mm": {
+       "body3": {
+        "value": 0.0,
+        "tol": {
+         "abs": 1.0000000000000001e-11
+        }
+       }
+      },
+      "warnings": "none"
+     }
+    }
+   ],
+   "expect_text": "CT1's blocks and supports with body7's top moved up by dz = 0.01 mm instead of the pressure (held by its own supports: the side symmetry and the displacement), order 1 and 2 at h 2.5 mm. body7 translates rigidly: normal_force_n, force_n and area_mm2 are exactly 0 and no vertex presses (an open contact carries nothing, not a small force); max_gap_mm is 0.01 within 1e-9; no stress anywhere (von Mises at most 1e-9 of E d / H = 0.4 Pa) and body3 does not move (1e-9 of d)."
+  },
+  {
+   "id": "CT3",
+   "criteria": [
+    1
+   ],
+   "status": "registered",
+   "title": "Steel and aluminium blocks in series, nu 0: the approach p (H1 / E1 + H2 / E2)",
+   "start": "stack",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.0,
+     "density": 7850.0
+    },
+    {
+     "op": "set_material",
+     "body": "body7",
+     "young_modulus": 70000000000.0,
+     "poisson_ratio": 0.0,
+     "density": 2700.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/side/left",
+      "body3/extrude2/sketch1/side/right",
+      "body3/extrude2/sketch1/side/bottom",
+      "body3/extrude2/sketch1/side/top",
+      "body7/extrude6/sketch5/side/r-left",
+      "body7/extrude6/sketch5/side/r-right",
+      "body7/extrude6/sketch5/side/r-bottom",
+      "body7/extrude6/sketch5/side/r-top"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed",
+     "faces": [
+      "body3/extrude2/sketch1/start"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "pressure",
+     "faces": [
+      "body7/extrude6/sketch5/end"
+     ],
+     "pa": 10000000.0
+    },
+    {
+     "op": "run",
+     "label": "o1",
+     "interface": {
+      "op": "set_interface",
+      "bodies": [
+       "body3",
+       "body7"
+      ],
+      "state": "contact"
+     },
+     "study": {
+      "kind": "structural",
+      "element_order": 1
+     },
+     "h_mm": 2.5,
+     "expect": {
+      "displacement_z_m": {
+       "piecewise_linear_in_z": {
+        "z_mm": [
+         0.0,
+         5.0,
+         10.0
+        ],
+        "value_m": [
+         0.0,
+         -2.5e-07,
+         -9.642857142857142e-07
+        ]
+       },
+       "tol": {
+        "abs_of_max": 1e-09
+       }
+      },
+      "displacement_xy_m": {
+       "value": 0.0,
+       "tol": {
+        "abs_of_max": 1e-09
+       }
+      },
+      "contacts": {
+       "~body3|body7": {
+        "normal_force_n": {
+         "value": 1000.0,
+         "tol": {
+          "rel": 1e-09
+         }
+        },
+        "force_n": {
+         "value": [
+          0.0,
+          0.0,
+          -1000.0
+         ],
+         "tol": {
+          "abs_of_norm": 1e-09
+         }
+        },
+        "area_mm2": {
+         "value": 100.0,
+         "tol": {
+          "rel": 1e-09
+         }
+        },
+        "paired_area_mm2": {
+         "value": 100.0,
+         "tol": {
+          "rel": 1e-09
+         }
+        },
+        "pressing_vertices": "vertices",
+        "pressure_pa_every_vertex": {
+         "value": 10000000.0,
+         "tol": {
+          "rel": 1e-09
+         }
+        },
+        "max_gap_mm": {
+         "max_of_max_displacement": 1e-09
+        },
+        "max_overlap_mm": {
+         "max_of_max_displacement": 1e-09
+        }
+       }
+      },
+      "contact_work_j": {
+       "max_of_load_work": 1e-09
+      },
+      "warnings": "none"
+     }
+    },
+    {
+     "op": "run",
+     "label": "o2",
+     "interface": {
+      "op": "set_interface",
+      "bodies": [
+       "body3",
+       "body7"
+      ],
+      "state": "contact"
+     },
+     "study": {
+      "kind": "structural",
+      "element_order": 2
+     },
+     "h_mm": 2.5,
+     "expect": {
+      "displacement_z_m": {
+       "piecewise_linear_in_z": {
+        "z_mm": [
+         0.0,
+         5.0,
+         10.0
+        ],
+        "value_m": [
+         0.0,
+         -2.5e-07,
+         -9.642857142857142e-07
+        ]
+       },
+       "tol": {
+        "abs_of_max": 1e-09
+       }
+      },
+      "displacement_xy_m": {
+       "value": 0.0,
+       "tol": {
+        "abs_of_max": 1e-09
+       }
+      },
+      "contacts": {
+       "~body3|body7": {
+        "normal_force_n": {
+         "value": 1000.0,
+         "tol": {
+          "rel": 1e-09
+         }
+        },
+        "force_n": {
+         "value": [
+          0.0,
+          0.0,
+          -1000.0
+         ],
+         "tol": {
+          "abs_of_norm": 1e-09
+         }
+        },
+        "area_mm2": {
+         "value": 100.0,
+         "tol": {
+          "rel": 1e-09
+         }
+        },
+        "paired_area_mm2": {
+         "value": 100.0,
+         "tol": {
+          "rel": 1e-09
+         }
+        },
+        "pressing_vertices": "vertices",
+        "pressure_pa_every_vertex": {
+         "value": 10000000.0,
+         "tol": {
+          "rel": 1e-09
+         }
+        },
+        "max_gap_mm": {
+         "max_of_max_displacement": 1e-09
+        },
+        "max_overlap_mm": {
+         "max_of_max_displacement": 1e-09
+        }
+       }
+      },
+      "contact_work_j": {
+       "max_of_load_work": 1e-09
+      },
+      "warnings": "none"
+     }
+    }
+   ],
+   "expect_text": "CT1's blocks with body3 steel (E 200 GPa) and body7 aluminium (E 70 GPa), both nu 0, 10 MPa on the top, order 1 and 2 at h 2.5 mm. u_z = -0.25000 um at the contact (p H1 / E1) and -0.96429 um at the top (p (H1 / E1 + H2 / E2)), linear in each block; 10 MPa at every vertex; 1000 N. Exact at both orders: gated at 1e-9 as CT1."
+  },
+  {
+   "id": "CT4",
+   "criteria": [
+    3
+   ],
+   "status": "registered",
+   "title": "Two stacked cantilevers that slide: the tip deflection F L^3 / (6 E I), four times the bonded one",
+   "start": "beams",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "density": 7850.0
+    },
+    {
+     "op": "set_material",
+     "body": "body7",
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "density": 7850.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed",
+     "faces": [
+      "body3/extrude2/sketch1/side/left",
+      "body7/extrude6/sketch5/side/r-left"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "force",
+     "faces": [
+      "body7/extrude6/sketch5/side/r-right"
+     ],
+     "fx": 0,
+     "fy": 0,
+     "fz": -10.0
+    },
+    {
+     "op": "run",
+     "label": "contact",
+     "interface": {
+      "op": "set_interface",
+      "bodies": [
+       "body3",
+       "body7"
+      ],
+      "state": "contact"
+     },
+     "study": {
+      "kind": "structural",
+      "element_order": 2
+     },
+     "h_mm": 2.5,
+     "expect": {
+      "tip_deflection_m": {
+       "measure": "minus the mean u_z over body7's side/r-right face",
+       "value": 8e-05,
+       "tol": {
+        "rel": 0.02
+       }
+      },
+      "slip_m": {
+       "measure": "the mean, over the contact's slave vertices at x = 100 mm, of u_x of the master's coincident vertex minus the slave's",
+       "value": -6.000000000000001e-06,
+       "tol": {
+        "rel": 0.02
+       }
+      }
+     }
+    },
+    {
+     "op": "run",
+     "label": "bonded",
+     "interface": null,
+     "study": {
+      "kind": "structural",
+      "element_order": 2
+     },
+     "h_mm": 2.5,
+     "expect": {
+      "tip_deflection_m": {
+       "measure": "as in the contact run",
+       "value": 2e-05,
+       "tol": {
+        "rel": 0.01
+       }
+      }
+     }
+    },
+    {
+     "op": "ratio",
+     "of": [
+      "contact",
+      "bonded"
+     ],
+     "quantity": "tip_deflection_m",
+     "value": 4.0,
+     "tol": {
+      "rel": 0.02
+     }
+    }
+   ],
+   "expect_text": "Two steel cantilevers 100 x 10 x 5 mm (E 200 GPa, nu 0.3), body7 on body3, in contact over their 1000 mm2; both clamped at x = 0 (side/left), 10 N down spread over body7's tip face; order 2 at h 2.5 mm. Beam theory for two beams that slide without friction: both take the same curvature, so each carries half the moment and the contact passes F / 2 at the tip; the tip deflection is F L^3 / (6 E I) = 0.0800 mm (I = 10 x 5^3 / 12 mm4 of one beam) and the faces slide at the free end by t times the slope there, F L^2 t / (4 E I) = 6.00 um (the master's u_x minus the slave's, negative). Bonded (no interface entry), the pair has 8 I and a quarter of the deflection, 0.0200 mm. Measured beforehand with the independent code: on the worker's own mesh of this fixture at h 2.5 mm the 3D tip is 0.58 % and the slip 0.49 % below beam theory, and on structured meshes refined to 80 x 4 x 2 and 40 x 8 x 4 elements per beam the difference settles near 0.5 % and 0.4 %: that is three-dimensional (the load reaches the lower beam as a strip near the tip, and the section is only twice as wide as deep), not discretization. Bonded, the 3D tip is 0.01 % from F L^3 / (24 E I), and the ratio of the two is 3.974. Gates: the tip and the slip within 2 %, the bonded tip within 1 %, the ratio within 2 % of 4."
+  },
+  {
+   "id": "CT5",
+   "criteria": [
+    3
+   ],
+   "status": "registered",
+   "title": "A solid aluminium cylinder in a steel tube under outer pressure: Lame's compound cylinder",
+   "start": "core_in_tube",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "young_modulus": 70000000000.0,
+     "poisson_ratio": 0.33,
+     "density": 2700.0
+    },
+    {
+     "op": "set_material",
+     "body": "body6",
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "density": 7850.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/revolve2/sketch1/start",
+      "body3/revolve2/sketch1/end",
+      "body3/revolve2/sketch1/side/top",
+      "body3/revolve2/sketch1/side/bottom",
+      "body6/revolve5/sketch4/start",
+      "body6/revolve5/sketch4/end",
+      "body6/revolve5/sketch4/side/e-top",
+      "body6/revolve5/sketch4/side/e-bottom"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "pressure",
+     "faces": [
+      "body6/revolve5/sketch4/side/e-right"
+     ],
+     "pa": 10000000.0
+    },
+    {
+     "op": "run",
+     "label": "o1",
+     "interface": {
+      "op": "set_interface",
+      "bodies": [
+       "body3",
+       "body6"
+      ],
+      "state": "contact"
+     },
+     "study": {
+      "kind": "structural",
+      "element_order": 1
+     },
+     "h_mm": 2.5,
+     "expect": {
+      "contact_pressure_pa": {
+       "measure": "normal_force_n / paired_area_mm2 of ~body3|body6",
+       "value": 7586494.372655273,
+       "tol": {
+        "rel": 0.03
+       }
+      },
+      "outer_radial_displacement_m": {
+       "measure": "the mean radial displacement of the nodes of body6's side/e-right face",
+       "value": -6.664193413922468e-07,
+       "tol": {
+        "rel": 0.01
+       }
+      },
+      "contacts": {
+       "~body3|body6": {
+        "pressing_vertices": "vertices",
+        "paired_area_mm2": {
+         "value": 157.07963267948966,
+         "at_most": true,
+         "tol": {
+          "rel": 0.01
+         }
+        }
+       }
+      }
+     }
+    },
+    {
+     "op": "run",
+     "label": "o2",
+     "interface": {
+      "op": "set_interface",
+      "bodies": [
+       "body3",
+       "body6"
+      ],
+      "state": "contact"
+     },
+     "study": {
+      "kind": "structural",
+      "element_order": 2
+     },
+     "h_mm": 2.5,
+     "expect": {
+      "contact_pressure_pa": {
+       "measure": "normal_force_n / paired_area_mm2 of ~body3|body6",
+       "value": 7586494.372655273,
+       "tol": {
+        "rel": 0.01
+       }
+      },
+      "outer_radial_displacement_m": {
+       "measure": "the mean radial displacement of the nodes of body6's side/e-right face",
+       "value": -6.664193413922468e-07,
+       "tol": {
+        "rel": 0.005
+       }
+      },
+      "contacts": {
+       "~body3|body6": {
+        "pressing_vertices": "vertices",
+        "paired_area_mm2": {
+         "value": 157.07963267948966,
+         "at_most": true,
+         "tol": {
+          "rel": 0.01
+         }
+        }
+       }
+      }
+     }
+    }
+   ],
+   "expect_text": "A quarter of a solid aluminium cylinder (radius 10 mm; E 70 GPa, nu 0.33; body3) in a steel tube (10 to 20 mm; E 200 GPa, nu 0.3; body6), 10 mm long along y, both revolved by 90 degrees, their touching cylindrical faces in contact (the core the slave); the two cut planes and both ends held by symmetry (the ends make it plane strain), 10 MPa on the tube's outside; order 1 and order 2 at h 2.5 mm. Lame's compound cylinder in plane strain, the contact pressure q the unknown that makes the radial displacements equal at r = a: q = 7.5865 MPa (less than the 10 MPa outside: the core is softer), u_r(b) = -0.66642 um. Plane strain by the symmetry ends makes Lame exact for this part: there is no thin-wall or beam assumption to leave out, and what a solve misses is its discretization and the faceting of the curved contact (the chord normal of section 11.5). Measured beforehand with the independent code on the worker's own meshes of this fixture: force over paired area -1.02 % (order 1) and -0.19 % (order 2) at h 2.5 mm, -0.28 % and -0.05 % at h 1.25 mm; u_r(b) -0.22 % and -0.10 %, then -0.06 % and -0.04 %; the paired mesh area 0.125 % under pi a L / 2 at h 2.5 mm. Gates: the contact pressure (normal_force_n over paired_area_mm2) within 3 % at order 1 and 1 % at order 2, u_r(b) within 1 % and 0.5 %, every vertex pressing, paired_area_mm2 at most pi a L / 2 = 157.08 mm2 and within 1 % of it."
+  },
+  {
+   "id": "CT6",
+   "criteria": [
+    4
+   ],
+   "status": "registered",
+   "title": "An eccentric load on a T standing on a plate, part of the contact lifting: against an independent code on the same mesh",
+   "start": "tee_e6",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "density": 7850.0
+    },
+    {
+     "op": "set_material",
+     "body": "body7",
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "density": 7850.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed",
+     "faces": [
+      "body3/extrude2/sketch1/start"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "displacement",
+     "faces": [
+      "body7/extrude10/sketch9/end"
+     ],
+     "dx": 0,
+     "dy": 0
+    },
+    {
+     "op": "set_condition",
+     "kind": "force",
+     "faces": [
+      "body7/extrude13/sketch12/end"
+     ],
+     "fx": 0,
+     "fy": 0,
+     "fz": -1000.0
+    },
+    {
+     "op": "run",
+     "label": "o1",
+     "interface": {
+      "op": "set_interface",
+      "bodies": [
+       "body3",
+       "body7"
+      ],
+      "state": "contact"
+     },
+     "study": {
+      "kind": "structural",
+      "element_order": 1
+     },
+     "h_mm": 2.0,
+     "expect": {
+      "contacts": {
+       "~body3|body7": {
+        "normal_force_n": {
+         "value": 1000.0,
+         "tol": {
+          "rel": 1e-09
+         }
+        },
+        "force_n": {
+         "value": [
+          0.0,
+          0.0,
+          -1000.0
+         ],
+         "tol": {
+          "abs_of_norm": 1e-09
+         }
+        }
+       }
+      }
+     }
+    },
+    {
+     "op": "run",
+     "label": "o2",
+     "interface": {
+      "op": "set_interface",
+      "bodies": [
+       "body3",
+       "body7"
+      ],
+      "state": "contact"
+     },
+     "study": {
+      "kind": "structural",
+      "element_order": 2
+     },
+     "h_mm": 2.0,
+     "expect": {
+      "contacts": {
+       "~body3|body7": {
+        "normal_force_n": {
+         "value": 1000.0,
+         "tol": {
+          "rel": 1e-09
+         }
+        },
+        "force_n": {
+         "value": [
+          0.0,
+          0.0,
+          -1000.0
+         ],
+         "tol": {
+          "abs_of_norm": 1e-09
+         }
+        }
+       }
+      }
+     }
+    },
+    {
+     "op": "same_mesh_contact_reference",
+     "label": "o1",
+     "reference": "cad_contact_reference.solve",
+     "expect": {
+      "area_mm2": {
+       "tol": {
+        "abs": "the width of the lift line, 10 mm, times the largest edge of the contact's slave triangles (one ring, section 11.8)"
+       }
+      },
+      "pressing_vertices": {
+       "differ_only_within": "one slave triangle of the boundary between the reference's pressing and open vertices"
+      },
+      "max_gap_mm": {
+       "tol": {
+        "rel": "twice the reference's own change from this mesh to the run's mesh at half the size, and at least 0.05"
+       }
+      },
+      "centre_of_pressure_x_mm": {
+       "measure": "sum of p w x over sum of p w on the slave vertices of field.contacts, w the vertex's third of its slave triangles",
+       "value": 26.0,
+       "tol": {
+        "abs": "the largest edge of the contact's slave triangles"
+       }
+      },
+      "if_mesh_not_whole": "not_compared"
+     }
+    },
+    {
+     "op": "same_mesh_contact_reference",
+     "label": "o2",
+     "reference": "cad_contact_reference.solve",
+     "expect": {
+      "area_mm2": {
+       "tol": {
+        "abs": "the width of the lift line, 10 mm, times the largest edge of the contact's slave triangles (one ring, section 11.8)"
+       }
+      },
+      "pressing_vertices": {
+       "differ_only_within": "one slave triangle of the boundary between the reference's pressing and open vertices"
+      },
+      "max_gap_mm": {
+       "tol": {
+        "rel": "twice the reference's own change from this mesh to the run's mesh at half the size, and at least 0.05"
+       }
+      },
+      "centre_of_pressure_x_mm": {
+       "measure": "sum of p w x over sum of p w on the slave vertices of field.contacts, w the vertex's third of its slave triangles",
+       "value": 26.0,
+       "tol": {
+        "abs": "the largest edge of the contact's slave triangles"
+       }
+      },
+      "if_mesh_not_whole": "not_compared"
+     }
+    }
+   ],
+   "expect_text": "A steel plate 40 x 20 x 5 mm (body3, bottom held) with a steel T standing on it (body7): a stem 20 x 10 x 10 mm centred on the plate (its base, 200 mm2, the contact), a cap 40 x 10 x 5 mm on the stem and a boss 4 x 4 x 2 mm on the cap. The cap's top is held by dx = dy = 0, which holds the T against sliding and turning about z but leaves it free to tip about an axis in that face: only the contact holds it down and against tipping (section 11.6). 1000 N down on the boss's top, its centre at x = 26 mm, 6 mm from the middle of the 20 mm base (beyond a third of the half-width, where a rigid block would start to lift); order 1 and 2 at h 2 mm. Statics: the contact's total force is 1000 N (1e-9) centred at x = 26 mm, nothing horizontal acting on the T. The record's mesh is solved again by cad_contact_reference.py (scikit-fem at the same order, node to node on the coincident contact nodes, a primal-dual active set), a discretization of the contact that need not be the engine's; so the area, the pressing vertices and the gap are compared at tolerances of the discretization, set here: the area within one ring of slave triangles along the 10 mm lift line (the record's area can overestimate by about that, section 11.8), the pressing vertices differing only next to the boundary of the reference's pressing set, max_gap_mm within twice the reference's own change between the run's mesh and the same model meshed at half the size (and at least 5 %), the centre of the vertex pressures within one edge of 26 mm. A record whose mesh cannot be read whole is reported as not compared, never as passed."
+  },
+  {
+   "id": "CT7",
+   "criteria": [
+    5
+   ],
+   "status": "registered",
+   "title": "A block on a plate held only through the contact: contact_free without planes, solved with two",
+   "start": "block_on_plate",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "density": 7850.0
+    },
+    {
+     "op": "set_material",
+     "body": "body7",
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "density": 7850.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed",
+     "faces": [
+      "body3/extrude2/sketch1/start"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "force",
+     "faces": [
+      "body7/extrude6/sketch5/end"
+     ],
+     "fx": 0,
+     "fy": 0,
+     "fz": -1000.0
+    },
+    {
+     "op": "set_interface",
+     "bodies": [
+      "body3",
+      "body7"
+     ],
+     "state": "contact"
+    },
+    {
+     "op": "refused",
+     "label": "free",
+     "study": {
+      "kind": "structural",
+      "element_order": 1
+     },
+     "h_mm": 2.5,
+     "code": "CAD_STRUCTURE_ANCHOR",
+     "params": {
+      "reason": "contact_free",
+      "bodies": [
+       "body7"
+      ],
+      "free": [
+       {
+        "kind": "translation",
+        "axis": "x"
+       },
+       {
+        "kind": "translation",
+        "axis": "y"
+       },
+       {
+        "kind": "rotation",
+        "axis": "z",
+        "point_mm": [
+         5.0,
+         5.0,
+         10.0
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/side/left",
+      "body3/extrude2/sketch1/side/bottom",
+      "body7/extrude6/sketch5/side/r-left",
+      "body7/extrude6/sketch5/side/r-bottom"
+     ]
+    },
+    {
+     "op": "run",
+     "label": "held",
+     "study": {
+      "kind": "structural",
+      "element_order": 1
+     },
+     "h_mm": 2.5,
+     "expect": {
+      "contacts": {
+       "~body3|body7": {
+        "normal_force_n": {
+         "value": 1000.0,
+         "tol": {
+          "rel": 1e-09
+         }
+        },
+        "force_n": {
+         "value": [
+          0.0,
+          0.0,
+          -1000.0
+         ],
+         "tol": {
+          "abs_of_norm": 1e-09
+         }
+        }
+       }
+      }
+     }
+    }
+   ],
+   "expect_text": "A steel block 10 x 10 x 10 mm (body7) on a steel plate 30 x 30 x 5 mm (body3, bottom held) at the plate's corner, 1000 N down on the block's top, contact. Without more supports the block's translations along x and y and its rotation about z are free whatever the load (section 11.6, the check looks at supports and contacts only): refused before meshing with CAD_STRUCTURE_ANCHOR, reason contact_free, bodies [body7], free those three, the rotation about the block's centroid (5, 5, 10) mm as version 11 section 9 writes it. With symmetry on the two planes x = 0 and y = 0 (both bodies' faces there) it is held and solves: normal_force_n 1000 N and force_n (0, 0, -1000) N on body3 (1e-9)."
+  },
+  {
+   "id": "CT8",
+   "criteria": [
+    5
+   ],
+   "status": "registered",
+   "title": "A block held only through the contact, pulled up: contact_lifts with the translation along z",
+   "start": "block_on_plate",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "density": 7850.0
+    },
+    {
+     "op": "set_material",
+     "body": "body7",
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "density": 7850.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed",
+     "faces": [
+      "body3/extrude2/sketch1/start"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/side/left",
+      "body3/extrude2/sketch1/side/bottom",
+      "body7/extrude6/sketch5/side/r-left",
+      "body7/extrude6/sketch5/side/r-bottom"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "force",
+     "faces": [
+      "body7/extrude6/sketch5/end"
+     ],
+     "fx": 0,
+     "fy": 0,
+     "fz": 1000.0
+    },
+    {
+     "op": "set_interface",
+     "bodies": [
+      "body3",
+      "body7"
+     ],
+     "state": "contact"
+    },
+    {
+     "op": "refused",
+     "label": "lifts",
+     "study": {
+      "kind": "structural",
+      "element_order": 1
+     },
+     "h_mm": 2.5,
+     "code": "CAD_STRUCTURE",
+     "params": {
+      "reason": "contact_lifts",
+      "bodies": [
+       "body7"
+      ],
+      "free": [
+       {
+        "kind": "translation",
+        "axis": "z"
+       }
+      ]
+     }
+    }
+   ],
+   "expect_text": "CT7's block held by the two symmetry planes, 1000 N up on its top. The check before the solve passes (every contact point counted as pressing holds z); after the solve no point presses and nothing holds the block along z: refused with CAD_STRUCTURE, reason contact_lifts, bodies [body7], free the translation along z (the planes hold the rest)."
+  },
+  {
+   "id": "CT9",
+   "criteria": [
+    6
+   ],
+   "status": "registered",
+   "title": "Other study kinds with a contact pair",
+   "start": "stack",
+   "steps": [],
+   "pending": "the user's answers to section 11.14 U1 to U3",
+   "expect_text": "Left empty until the user decides what a contact pair means in heat, electric, Joule, modes and thermo_structural studies (section 11.14); registered then, before the solve of those kinds."
+  },
+  {
+   "id": "CT10",
+   "criteria": [
+    6
+   ],
+   "status": "registered",
+   "title": "Documents without a contact entry give every record bit for bit as before section 11",
+   "start": null,
+   "steps": [
+    {
+     "op": "records_unchanged",
+     "corpora": [
+      "cad_structure_cases.json",
+      "cad_physics_cases.json",
+      "cad_assembly_cases.json",
+      "cad_coupling_cases.json",
+      "cad_modes_cases.json"
+     ],
+     "before": "the main commit the contact solve starts from",
+     "compare": "every record's values, field and surface, bit for bit; the embedded document, the run ID and the times excluded"
+    }
+   ],
+   "expect_text": "Every wired case of the structural, physics, assembly, coupling and modes corpora is run on the main commit the contact solve starts from and on the contact build, with the same worker and mesher; every record's values, field and surface are equal bit for bit (section 11.3), the run ID and times excluded."
+  },
+  {
+   "id": "CT11",
+   "criteria": [
+    1,
+    7
+   ],
+   "status": "registered",
+   "title": "Two instances of one block stacked in contact in an assembly, the upper turned: as CT1",
+   "parts": {
+    "partdef1": "block"
+   },
+   "steps": [
+    {
+     "op": "add_instance",
+     "instance": "inst1",
+     "part": "partdef1"
+    },
+    {
+     "op": "add_instance",
+     "instance": "inst2",
+     "part": "partdef1",
+     "placement": {
+      "translation": [
+       10,
+       0,
+       5
+      ],
+      "rotation": {
+       "axis": [
+        0,
+        0,
+        1
+       ],
+       "angle": 90
+      }
+     }
+    },
+    {
+     "op": "add_constraint",
+     "constraint": {
+      "id": "ac5",
+      "kind": "fixed",
+      "instance": "inst1"
+     }
+    },
+    {
+     "op": "add_constraint",
+     "constraint": {
+      "id": "ac6",
+      "kind": "fixed",
+      "instance": "inst2"
+     }
+    },
+    {
+     "op": "set_body",
+     "body": "partdef1:body3",
+     "thermal_conductivity": 10.0,
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "density": 7850.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "inst1:body3/extrude2/sketch1/side/left",
+      "inst1:body3/extrude2/sketch1/side/right",
+      "inst1:body3/extrude2/sketch1/side/bottom",
+      "inst1:body3/extrude2/sketch1/side/top",
+      "inst2:body3/extrude2/sketch1/side/left",
+      "inst2:body3/extrude2/sketch1/side/right",
+      "inst2:body3/extrude2/sketch1/side/bottom",
+      "inst2:body3/extrude2/sketch1/side/top"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed",
+     "faces": [
+      "inst1:body3/extrude2/sketch1/start"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "pressure",
+     "faces": [
+      "inst2:body3/extrude2/sketch1/end"
+     ],
+     "pa": 10000000.0
+    },
+    {
+     "op": "set_interface",
+     "bodies": [
+      "inst1:body3",
+      "inst2:body3"
+     ],
+     "state": "contact"
+    },
+    {
+     "op": "run",
+     "label": "o1",
+     "study": {
+      "kind": "structural",
+      "element_order": 1
+     },
+     "h_mm": 2.5,
+     "expect": {
+      "displacement_z_m": {
+       "piecewise_linear_in_z": {
+        "z_mm": [
+         0.0,
+         5.0,
+         10.0
+        ],
+        "value_m": [
+         0.0,
+         -1.8571428571428572e-07,
+         -3.7142857142857145e-07
+        ]
+       },
+       "tol": {
+        "abs_of_max": 1e-09
+       }
+      },
+      "displacement_xy_m": {
+       "value": 0.0,
+       "tol": {
+        "abs_of_max": 1e-09
+       }
+      },
+      "contacts": {
+       "~inst1:body3|inst2:body3": {
+        "normal_force_n": {
+         "value": 1000.0,
+         "tol": {
+          "rel": 1e-09
+         }
+        },
+        "force_n": {
+         "value": [
+          0.0,
+          0.0,
+          -1000.0
+         ],
+         "tol": {
+          "abs_of_norm": 1e-09
+         }
+        },
+        "area_mm2": {
+         "value": 100.0,
+         "tol": {
+          "rel": 1e-09
+         }
+        },
+        "paired_area_mm2": {
+         "value": 100.0,
+         "tol": {
+          "rel": 1e-09
+         }
+        },
+        "pressing_vertices": "vertices",
+        "pressure_pa_every_vertex": {
+         "value": 10000000.0,
+         "tol": {
+          "rel": 1e-09
+         }
+        },
+        "max_gap_mm": {
+         "max_of_max_displacement": 1e-09
+        },
+        "max_overlap_mm": {
+         "max_of_max_displacement": 1e-09
+        }
+       }
+      },
+      "contact_work_j": {
+       "max_of_load_work": 1e-09
+      },
+      "warnings": "none"
+     }
+    },
+    {
+     "op": "run",
+     "label": "o2",
+     "study": {
+      "kind": "structural",
+      "element_order": 2
+     },
+     "h_mm": 2.5,
+     "expect": {
+      "displacement_z_m": {
+       "piecewise_linear_in_z": {
+        "z_mm": [
+         0.0,
+         5.0,
+         10.0
+        ],
+        "value_m": [
+         0.0,
+         -1.8571428571428572e-07,
+         -3.7142857142857145e-07
+        ]
+       },
+       "tol": {
+        "abs_of_max": 1e-09
+       }
+      },
+      "displacement_xy_m": {
+       "value": 0.0,
+       "tol": {
+        "abs_of_max": 1e-09
+       }
+      },
+      "contacts": {
+       "~inst1:body3|inst2:body3": {
+        "normal_force_n": {
+         "value": 1000.0,
+         "tol": {
+          "rel": 1e-09
+         }
+        },
+        "force_n": {
+         "value": [
+          0.0,
+          0.0,
+          -1000.0
+         ],
+         "tol": {
+          "abs_of_norm": 1e-09
+         }
+        },
+        "area_mm2": {
+         "value": 100.0,
+         "tol": {
+          "rel": 1e-09
+         }
+        },
+        "paired_area_mm2": {
+         "value": 100.0,
+         "tol": {
+          "rel": 1e-09
+         }
+        },
+        "pressing_vertices": "vertices",
+        "pressure_pa_every_vertex": {
+         "value": 10000000.0,
+         "tol": {
+          "rel": 1e-09
+         }
+        },
+        "max_gap_mm": {
+         "max_of_max_displacement": 1e-09
+        },
+        "max_overlap_mm": {
+         "max_of_max_displacement": 1e-09
+        }
+       }
+      },
+      "contact_work_j": {
+       "max_of_load_work": 1e-09
+      },
+      "warnings": "none"
+     }
+    }
+   ],
+   "expect_text": "An assembly of one part, a 10 x 10 x 5 mm steel block, placed twice: inst1 at the origin and inst2 turned 90 degrees about z and moved by (10, 0, 5) mm, so that it lies exactly on inst1 with its faces renamed by the turn. A contact between inst1:body3 and inst2:body3 (instance-qualified IDs, section 11.2), the side faces of both held by symmetry, inst1's bottom held, 10 MPa on inst2's top: CT1's values at both orders, gated at 1e-9, with the tag of the qualified IDs."
+  },
+  {
+   "id": "CT12",
+   "criteria": [
+    8
+   ],
+   "status": "registered",
+   "title": "The refusals of sections 11.2 and 11.9: code, path and params",
+   "start": "stack",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "density": 7850.0
+    },
+    {
+     "op": "set_material",
+     "body": "body7",
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "density": 7850.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/side/left",
+      "body3/extrude2/sketch1/side/right",
+      "body3/extrude2/sketch1/side/bottom",
+      "body3/extrude2/sketch1/side/top",
+      "body7/extrude6/sketch5/side/r-left",
+      "body7/extrude6/sketch5/side/r-right",
+      "body7/extrude6/sketch5/side/r-bottom",
+      "body7/extrude6/sketch5/side/r-top"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed",
+     "faces": [
+      "body3/extrude2/sketch1/start"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "pressure",
+     "faces": [
+      "body7/extrude6/sketch5/end"
+     ],
+     "pa": 10000000.0
+    },
+    {
+     "op": "refused",
+     "interface": {
+      "op": "set_interface",
+      "bodies": [
+       "body3",
+       "body7"
+      ],
+      "state": "sliding"
+     },
+     "study": {
+      "kind": "structural",
+      "element_order": 1
+     },
+     "h_mm": 2.5,
+     "code": "CAD_SCHEMA",
+     "path": "/interfaces/0/state",
+     "why": "a state that is not a value of the grammar"
+    },
+    {
+     "op": "refused",
+     "interface": {
+      "op": "set_interface",
+      "bodies": [
+       "body3",
+       "body7"
+      ],
+      "state": "contact"
+     },
+     "document_version": 16,
+     "study": {
+      "kind": "structural"
+     },
+     "h_mm": 2.5,
+     "code": "CAD_SCHEMA",
+     "path": "/interfaces/0/state",
+     "why": "contact in a version 16 document"
+    },
+    {
+     "op": "refused",
+     "interface": {
+      "op": "set_interface",
+      "bodies": [
+       "body3",
+       "body7"
+      ],
+      "state": "contact"
+     },
+     "study": {
+      "kind": "thermo_structural",
+      "reference_kelvin": 300.0
+     },
+     "h_mm": 2.5,
+     "code": "CAD_STRUCTURE",
+     "params": {
+      "reason": "contact_kind"
+     },
+     "why": "a thermo_structural study with a contact pair (section 11.4)"
+    },
+    {
+     "op": "refused",
+     "interface": {
+      "op": "set_interface",
+      "bodies": [
+       "body3",
+       "body7"
+      ],
+      "state": "contact"
+     },
+     "env": {
+      "OPENPHYSICS_CAD_MEMORY_LIMIT_MB": "the run's memory count minus 100, read from the contact_memory refusal of a first run at 1 MB"
+     },
+     "study": {
+      "kind": "structural",
+      "element_order": 2
+     },
+     "h_mm": 1.0,
+     "code": "CAD_STRUCTURE",
+     "params": {
+      "reason": "contact_memory",
+      "unknowns": "> 0",
+      "contact_vertices": "> 0",
+      "need_mb": "> limit_mb",
+      "limit_mb": "as set",
+      "element_order": 2
+     },
+     "why": "the count above the run's memory (section 11.10); the count's figures are not fixed yet"
+    }
+   ],
+   "expect_text": "On CT1's document: a state 'sliding' is refused with CAD_SCHEMA at /interfaces/0/state; so is 'contact' in a version 16 document; a thermo_structural study with the contact pair with CAD_STRUCTURE, reason contact_kind; a run whose memory count is above its limit with contact_memory and its params, the limit set below the count the refusal itself reports (section 11.10 fixes no figure yet). contact_free and contact_lifts are CT7's and CT8's. contact_settle, contact_missed and the record check (reason contact) are the engine's and the server's own failures and are not made to happen here; their tests are theirs."
+  },
+  {
+   "id": "CT13",
+   "criteria": [
+    4
+   ],
+   "status": "registered",
+   "title": "An imported two-layer strip with its layers in contact at order 2: against the independent code",
+   "start": "step:truck_two_layer_strip.step",
+   "bodies": [
+    "post",
+    "lower",
+    "upper"
+   ],
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body0",
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "density": 7850.0
+    },
+    {
+     "op": "set_material",
+     "body": "body1",
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "density": 7850.0
+    },
+    {
+     "op": "set_material",
+     "body": "body2",
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "density": 7850.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "the planar faces of lower and upper at x = 0"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "the planar faces of lower and upper at y = 0"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "displacement",
+     "faces": [
+      "the planar face of post at z = -0.2"
+     ],
+     "dz": 0
+    },
+    {
+     "op": "set_condition",
+     "kind": "pressure",
+     "faces": [
+      "the planar face of upper at z = 2"
+     ],
+     "pa": 1000000.0
+    },
+    {
+     "op": "set_interface",
+     "bodies": [
+      "body1",
+      "body2"
+     ],
+     "state": "contact"
+    },
+    {
+     "op": "run",
+     "label": "o2",
+     "study": {
+      "kind": "structural",
+      "element_order": 2
+     },
+     "h_mm": 0.5,
+     "expect": {
+      "contacts": {
+       "~body1|body2": {
+        "normal_force_n": {
+         "value": "1 MPa times the area of the face the pressure is on",
+         "tol": {
+          "rel": 1e-09
+         }
+        }
+       }
+      }
+     }
+    },
+    {
+     "op": "same_mesh_contact_reference",
+     "label": "o2",
+     "reference": "cad_contact_reference.solve",
+     "expect": {
+      "max_displacement_mm": {
+       "tol": {
+        "rel": 0.001
+       }
+      },
+      "area_mm2": {
+       "tol": {
+        "abs": "one ring, as CT6"
+       }
+      },
+      "pressing_vertices": {
+       "differ_only_within": "one slave triangle of the reference's pressing set's boundary"
+      },
+      "if_mesh_not_whole": "not_compared"
+     }
+    }
+   ],
+   "expect_text": "tests/simcase/data/cad_step/truck_two_layer_strip.step imported (a quarter strip 20 x 2.5 mm, two 1 mm layers on a post), all steel, the layers in contact (lower the slave), symmetry on x = 0 and y = 0, the post's bottom held in z, 1 MPa on the upper layer's top; order 2 at h 0.5 mm. The contact's force is the pressure's (1e-9). The record's mesh solved again by cad_contact_reference.py: the largest displacement within 1e-3 (two discretizations of the same constraint on coincident nodes, which a pressed flat contact leaves nearly alike; 1e-3 leaves the engine its own pressure space), the area within one ring and the pressing vertices differing only next to the reference's boundary. Faces are named in words and found on the replayed model by the runner (the imported faces have no sketch names)."
+  },
+  {
+   "id": "CT14",
+   "criteria": [
+    5
+   ],
+   "status": "registered",
+   "title": "Every group also held by its own supports: the answer of a solve that counts only the supports",
+   "start": "stack",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "density": 7850.0
+    },
+    {
+     "op": "set_material",
+     "body": "body7",
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "density": 7850.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/side/left",
+      "body3/extrude2/sketch1/side/right",
+      "body3/extrude2/sketch1/side/bottom",
+      "body3/extrude2/sketch1/side/top",
+      "body7/extrude6/sketch5/side/r-left",
+      "body7/extrude6/sketch5/side/r-right",
+      "body7/extrude6/sketch5/side/r-bottom",
+      "body7/extrude6/sketch5/side/r-top"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed",
+     "faces": [
+      "body3/extrude2/sketch1/start"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "displacement",
+     "faces": [
+      "body7/extrude6/sketch5/end"
+     ],
+     "dz": -0.00037142857142857143
+    },
+    {
+     "op": "run",
+     "label": "stack",
+     "interface": {
+      "op": "set_interface",
+      "bodies": [
+       "body3",
+       "body7"
+      ],
+      "state": "contact"
+     },
+     "study": {
+      "kind": "structural",
+      "element_order": 1
+     },
+     "h_mm": 2.5,
+     "expect": {
+      "displacement_z_m": {
+       "piecewise_linear_in_z": {
+        "z_mm": [
+         0.0,
+         5.0,
+         10.0
+        ],
+        "value_m": [
+         0.0,
+         -1.8571428571428572e-07,
+         -3.7142857142857145e-07
+        ]
+       },
+       "tol": {
+        "abs_of_max": 1e-09
+       }
+      },
+      "displacement_xy_m": {
+       "value": 0.0,
+       "tol": {
+        "abs_of_max": 1e-09
+       }
+      },
+      "contacts": {
+       "~body3|body7": {
+        "normal_force_n": {
+         "value": 1000.0,
+         "tol": {
+          "rel": 1e-09
+         }
+        },
+        "force_n": {
+         "value": [
+          0.0,
+          0.0,
+          -1000.0
+         ],
+         "tol": {
+          "abs_of_norm": 1e-09
+         }
+        },
+        "area_mm2": {
+         "value": 100.0,
+         "tol": {
+          "rel": 1e-09
+         }
+        },
+        "paired_area_mm2": {
+         "value": 100.0,
+         "tol": {
+          "rel": 1e-09
+         }
+        },
+        "pressing_vertices": "vertices",
+        "pressure_pa_every_vertex": {
+         "value": 10000000.0,
+         "tol": {
+          "rel": 1e-09
+         }
+        },
+        "max_gap_mm": {
+         "max_of_max_displacement": 1e-09
+        },
+        "max_overlap_mm": {
+         "max_of_max_displacement": 1e-09
+        }
+       }
+      },
+      "contact_work_j": {
+       "max_of_load_work": 1e-09
+      },
+      "warnings": "none"
+     }
+    },
+    {
+     "op": "start",
+     "fixture": "tee_e6"
+    },
+    {
+     "op": "set_material",
+     "body": "body3",
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "density": 7850.0
+    },
+    {
+     "op": "set_material",
+     "body": "body7",
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "density": 7850.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed",
+     "faces": [
+      "body3/extrude2/sketch1/start"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "displacement",
+     "faces": [
+      "body7/extrude10/sketch9/end"
+     ],
+     "dx": 0,
+     "dy": 0
+    },
+    {
+     "op": "set_condition",
+     "kind": "displacement",
+     "faces": [
+      "body7/extrude13/sketch12/end"
+     ],
+     "dz": -0.001
+    },
+    {
+     "op": "run",
+     "label": "tee",
+     "interface": {
+      "op": "set_interface",
+      "bodies": [
+       "body3",
+       "body7"
+      ],
+      "state": "contact"
+     },
+     "study": {
+      "kind": "structural",
+      "element_order": 1
+     },
+     "h_mm": 2.0,
+     "expect": {}
+    },
+    {
+     "op": "same_mesh_contact_reference",
+     "label": "tee",
+     "reference": "cad_contact_reference.solve",
+     "expect": {
+      "max_displacement_mm": {
+       "tol": {
+        "rel": 0.001
+       }
+      },
+      "normal_force_n": {
+       "tol": {
+        "rel": 0.001
+       }
+      },
+      "area_mm2": {
+       "tol": {
+        "abs": "one ring, as CT6"
+       }
+      },
+      "if_mesh_not_whole": "not_compared"
+     }
+    }
+   ],
+   "expect_text": "CT1's stack with body7's top moved by dz = -0.37143 um (CT1's top displacement) instead of the pressure, so that each body is held by its own supports: the pressure is then 10 MPa, everything as CT1 (1e-9). And CT6's T with its boss's top moved by dz = -0.001 mm besides dx = dy = 0 on the cap: held by its own supports, it is compared with the independent code on the same mesh (the largest displacement and the force within 1e-3, the area within one ring): section 11.6's same answer where the supports hold every group."
+  },
+  {
+   "id": "CT15",
+   "criteria": [
+    5
+   ],
+   "status": "registered",
+   "title": "A vertical force at e from the base's middle: statics inside the base, contact_lifts outside",
+   "start": "tee_e6",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "density": 7850.0
+    },
+    {
+     "op": "set_material",
+     "body": "body7",
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "density": 7850.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed",
+     "faces": [
+      "body3/extrude2/sketch1/start"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "displacement",
+     "faces": [
+      "body7/extrude10/sketch9/end"
+     ],
+     "dx": 0,
+     "dy": 0
+    },
+    {
+     "op": "set_condition",
+     "kind": "force",
+     "faces": [
+      "body7/extrude13/sketch12/end"
+     ],
+     "fx": 0,
+     "fy": 0,
+     "fz": -1000.0
+    },
+    {
+     "op": "run",
+     "label": "inside",
+     "interface": {
+      "op": "set_interface",
+      "bodies": [
+       "body3",
+       "body7"
+      ],
+      "state": "contact"
+     },
+     "study": {
+      "kind": "structural",
+      "element_order": 1
+     },
+     "h_mm": 2.0,
+     "expect": {
+      "contacts": {
+       "~body3|body7": {
+        "normal_force_n": {
+         "value": 1000.0,
+         "tol": {
+          "rel": 1e-09
+         }
+        }
+       }
+      },
+      "centre_of_pressure_x_mm": {
+       "measure": "as CT6",
+       "value": 26.0,
+       "tol": {
+        "abs": "the largest edge of the contact's slave triangles"
+       }
+      },
+      "reported": [
+       "pressing_vertices",
+       "area_mm2",
+       "max_gap_mm"
+      ]
+     }
+    },
+    {
+     "op": "start",
+     "fixture": "tee_e12"
+    },
+    {
+     "op": "set_material",
+     "body": "body3",
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "density": 7850.0
+    },
+    {
+     "op": "set_material",
+     "body": "body7",
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "density": 7850.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed",
+     "faces": [
+      "body3/extrude2/sketch1/start"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "displacement",
+     "faces": [
+      "body7/extrude10/sketch9/end"
+     ],
+     "dx": 0,
+     "dy": 0
+    },
+    {
+     "op": "set_condition",
+     "kind": "force",
+     "faces": [
+      "body7/extrude13/sketch12/end"
+     ],
+     "fx": 0,
+     "fy": 0,
+     "fz": -1000.0
+    },
+    {
+     "op": "refused",
+     "label": "outside",
+     "interface": {
+      "op": "set_interface",
+      "bodies": [
+       "body3",
+       "body7"
+      ],
+      "state": "contact"
+     },
+     "study": {
+      "kind": "structural",
+      "element_order": 1
+     },
+     "h_mm": 2.0,
+     "code": "CAD_STRUCTURE",
+     "params": {
+      "reason": "contact_lifts",
+      "bodies": [
+       "body7"
+      ],
+      "free": [
+       {
+        "kind": "rotation",
+        "axis": "y",
+        "point_mm": "not gated (section 11.14 list)"
+       }
+      ]
+     }
+    }
+   ],
+   "expect_text": "A steel plate 40 x 20 x 5 mm (body3, bottom held) with a steel T standing on it (body7): a stem 20 x 10 x 10 mm centred on the plate (its base, 200 mm2, the contact), a cap 40 x 10 x 5 mm on the stem and a boss 4 x 4 x 2 mm on the cap. The cap's top is held by dx = dy = 0, which holds the T against sliding and turning about z but leaves it free to tip about an axis in that face: only the contact holds it down and against tipping (section 11.6). 1000 N down on the boss, once with its centre at e = 6 mm from the middle of the base (half-width a = 10 mm) and once at e = 12 mm, beyond the base. Inside: the run solves, the contact's force is 1000 N (1e-9) with its centre at e (from field.contacts, within one edge), part of the contact may lift (reported). Outside: no equilibrium, refused with CAD_STRUCTURE, reason contact_lifts, bodies [body7] and the tipping rotation about y; the point of that rotation is not gated until the contract says which point it is."
+  }
+ ]
+}
