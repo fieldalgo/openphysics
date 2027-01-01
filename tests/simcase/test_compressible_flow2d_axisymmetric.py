@@ -126,6 +126,7 @@ def test_the_axisymmetric_examples_run_settled_with_their_codes(name, codes):
         assert inflow == pytest.approx(1.1612 * 694.44 * math.pi * 1.0, rel=1e-9)   # its inflow through z = 0, r <= 1 m
 
 
+@pytest.mark.slow
 def test_the_wall_words_of_an_axisymmetric_run_that_still_changes():
     """The W-NOT-STEADY wall words read the totals over the revolution (they read the planar per-depth records and
     raised AttributeError before)."""
