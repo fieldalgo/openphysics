@@ -54,6 +54,18 @@ def split_box(n=16):
     return dict(nodes=nodes, cells=cells, split_nodes=all_nodes, split_cells=split, source=source, held=held)
 
 
+@pytest.mark.parametrize("run", DATA["iterative_runs"], ids=lambda r: f"h={r['h_mm']}")
+def test_the_iterative_count_refuses_no_measured_run(run):
+    """Section 11.10's second step at order 2: what the run held before the solve plus CONTACT_ITERATIVE_BYTES per entry
+    of the split ten-node stiffness is at least the run's peak."""
+    assert run["held_mb"] + cad_fill.CONTACT_ITERATIVE_BYTES * run["entries"] / MB >= run["peak_mb"]
+
+
+def test_the_iterative_bytes_are_close_over_the_largest_measured():
+    per = [(r["peak_mb"] - r["held_mb"]) * MB / r["entries"] for r in DATA["iterative_runs"]]
+    assert max(per) <= cad_fill.CONTACT_ITERATIVE_BYTES < max(per) + 5
+
+
 def test_the_two_sides_of_a_pair_are_counted_as_one_node():
     """The joined count of the split box is the count of the box that was never split."""
     box = split_box()
