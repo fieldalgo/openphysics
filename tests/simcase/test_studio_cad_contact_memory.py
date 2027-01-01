@@ -1,0 +1,76 @@
+"""The memory count before a contact solve (cad_document_v17.md section 11.10), against its measurements
+(data/cad_memory_contact.json): the count refuses no measured run, its bytes per entry sit just under the smallest
+measured, the two sides of a pair are counted as one node, and a count over the limit is refused with
+``contact_memory``."""
+import json
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from simcase.studio import cad_fill, cad_structure
+
+DATA = json.loads((Path(__file__).parent / "data" / "cad_memory_contact.json").read_text(encoding="utf-8"))
+MB = 2.0 ** 20
+
+
+@pytest.mark.parametrize("run", DATA["runs"], ids=lambda r: f"{r['model'][:10]} h={r['h_mm']}")
+def test_the_count_refuses_no_measured_run(run):
+    """What the run held before the solve plus the low side per counted entry is at most its peak."""
+    assert run["unknowns"] > cad_fill.CONTACT_UNCOUNTED
+    assert cad_fill.contact_mb(run, run["held_mb"]) <= run["peak_mb"]
+
+
+def test_the_low_side_is_close_under_the_smallest_measured():
+    per = [(r["peak_mb"] - r["held_mb"]) * MB / r["entries"] for r in DATA["runs"]]
+    assert cad_fill.CONTACT_LOW_BYTES <= min(per) < cad_fill.CONTACT_LOW_BYTES + 1
+
+
+def split_box(n=16):
+    """A unit box of n³ cubes, six tetrahedra each, split at x = 1/2 into two bodies whose nodes on that plane are
+    doubled (the split of a pair, ``source`` each node's number before it), held at x = 0 and x = 1."""
+    g = np.linspace(0.0, 1.0, n + 1)
+    nodes = np.array(np.meshgrid(g, g, g, indexing="ij")).reshape(3, -1).T
+    at = lambda i, j, k: (i * (n + 1) + j) * (n + 1) + k                           # noqa: E731
+    cube = [(0, 1, 3, 7), (0, 1, 5, 7), (0, 2, 3, 7), (0, 2, 6, 7), (0, 4, 5, 7), (0, 4, 6, 7)]
+    cells = []
+    for i in range(n):
+        for j in range(n):
+            for k in range(n):
+                c = [at(i + a, j + b, k + d) for a in (0, 1) for b in (0, 1) for d in (0, 1)]
+                cells += [[c[v] for v in t] for t in cube]
+    cells = np.array(cells)
+    mid = np.flatnonzero(np.isclose(nodes[:, 0], 0.5))
+    twin = np.arange(len(nodes))
+    twin[mid] = len(nodes) + np.arange(len(mid))
+    right = nodes[cells].mean(axis=1)[:, 0] > 0.5
+    split = cells.copy()
+    split[right] = twin[cells[right]]
+    all_nodes = np.vstack([nodes, nodes[mid]])
+    source = np.concatenate([np.arange(len(nodes)), mid])
+    held = [(int(v), c) for v in np.flatnonzero(np.isclose(nodes[:, 0], 0.0) | np.isclose(nodes[:, 0], 1.0)) for c in range(3)]
+    return dict(nodes=nodes, cells=cells, split_nodes=all_nodes, split_cells=split, source=source, held=held)
+
+
+def test_the_two_sides_of_a_pair_are_counted_as_one_node():
+    """The joined count of the split box is the count of the box that was never split."""
+    box = split_box()
+    joined = cad_fill.contact_check(box["split_nodes"], box["split_cells"], box["source"], box["held"])
+    whole = cad_fill.contact_check(box["nodes"], box["cells"], np.arange(len(box["nodes"])), box["held"])
+    assert joined["method"] == whole["method"] == "count" and joined["fits"]
+    assert joined["unknowns"] == whole["unknowns"] + 3 * (len(box["split_nodes"]) - len(box["nodes"]))
+    assert joined["counts"]["entries"] == whole["counts"]["entries"] > 0
+
+
+def test_a_count_over_the_limit_is_refused_before_any_factor(monkeypatch):
+    """Under a limit smaller than what the run holds, the count does not fit, and the refusal says so with the params
+    of section 11.9."""
+    box = split_box()
+    monkeypatch.setenv("OPENPHYSICS_CAD_MEMORY_LIMIT_MB", "64")
+    check = cad_fill.contact_check(box["split_nodes"], box["split_cells"], box["source"], box["held"])
+    assert not check["fits"] and check["method"] in ("count", "count_capped", "count_failed")
+    refusal = cad_structure.contact_memory_refusal(check, 289)
+    assert refusal["ok"] is False and refusal["code"] == "CAD_STRUCTURE"
+    assert list(refusal["params"]) == ["reason", "unknowns", "contact_vertices", "need_mb", "limit_mb", "element_order"]
+    assert refusal["params"]["reason"] == "contact_memory" and refusal["params"]["limit_mb"] == 64
+    assert refusal["params"]["contact_vertices"] == 289 and refusal["params"]["element_order"] == 1
