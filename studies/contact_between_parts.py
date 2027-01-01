@@ -56,6 +56,29 @@ two walls pressed down with nu 0 (the walls touch without pressing) and 0.3, bes
 away from the wall and toward it: the test after the solve (``after``), the load's balance by pressures (``presses``), the
 switching rule with and without a floor on the pressure, and the whole system's factor.
 
+Third round, criteria written before its runs (2027-01-01):
+
+3i  second order by iteration (``iterate``): the matrix of ``Once``, K + r G^T W^-1 G at order 2, solved by conjugate
+    gradients preconditioned by the cycle the second-order structural solve uses (``galerkin._amg``'s two-level cycle:
+    a block Gauss-Seidel sweep on the ten-node matrix around smoothed aggregation on the vertex field), inside Once's
+    GMRES on the pressures. Warm start: each set's pressures start from the last set's (as in Once), and each inner
+    solve starts from the projection of its right side on the inner solutions kept so far, against a start from zero.
+    The inner tolerance is the outer one times 1e-2, at least 1e-13.
+    a) plates_1k at order 2 (301,635 unknowns): the same active set as Once with the factor, pressures within 1e-8 of
+       the largest;
+    b) usable within 8 GB: at most 8,192 MB peak and 900 s at about 300,000 unknowns; then the same at about 820,000
+       (plates_3k at order 2), run only if b) holds at 300,000;
+    c) reported: inner iterations per solve, solves, set-up and iteration time, with and without the kept start.
+    Where b) is not met it is said so, with what a count before the solve would have to refuse.
+4b  lift-off at CAD size (``liftoff``): q1's tilted press on plates_3k and plates_10k at order 1, and the same plates
+    with the upper one held by no support along z but by the contact, pressed on its top off its middle (part of the
+    face lifts): at most 50 sets on each, from every vertex pressed. Reported, no threshold: the sets and the changes
+    per set against the touching vertices, and what the limit should grow with.
+5f  normals from the CAD mesh (``normals``): for a cylinder, a cone, a sphere and a free-form face meshed by the CAD
+    route, what the mesh and the worker's reply carry from which a normal at a contact point can be had, and that
+    normal's angle to the exact one at the quadrature points of the contact triangles; both sides of a pair taking the
+    slave face's. Analytic faces: at most 1e-9 rad from their parameters. Free-form: reported.
+
 Usage: python studies/contact_between_parts.py {q1|q2|q3|q4|q5|check} [options]; one JSON line per record.
 Steel, E 200 GPa and nu 0.3, except where a case says otherwise.
 """
