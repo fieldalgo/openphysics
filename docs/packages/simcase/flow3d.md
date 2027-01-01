@@ -269,7 +269,11 @@ no warning, for any other shape:**
 - two different fluids, and `flow.stokes3d` without a `mass_density` in its material, which it otherwise does not read;
 - flow around a body.
 
-The length is not judged. In a duct a few diameters long the core can stay laminar above 2300, and the warning still comes.
+The length is not judged. In a duct a few diameters long the core can stay laminar above 2300, and the warning still comes. In a longer pipe
+`flow.navier_stokes3d` often does not converge there, and the refusal is what tells you: of the pipes two and three diameters long that were tried at
+2350, none converged, while square ducts three diameters long did up to 3000.
+
+A 3D tracing document that solves its flow with one of these kinds does not pass the warning on.
 
 ### Pressure loss
 
