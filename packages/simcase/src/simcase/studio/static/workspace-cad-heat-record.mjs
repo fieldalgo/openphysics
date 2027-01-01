@@ -932,7 +932,7 @@ function weighing(d,study){
  return {a,density:b=>{const x=mats.get(entry.get(b))?.density;return typeof x==='number'?x:null;}};
 }
 /** Version 17 section 11.8: the warnings a contact solve may give. */
-export const CONTACT_WARNINGS=Object.freeze(['W-CONTACT-COARSE','W-CONTACT-PRESSURE','W-CONTACT-MISSED','W-CONTACT-P1-CURVED']);
+export const CONTACT_WARNINGS=Object.freeze(['W-CONTACT-COARSE','W-CONTACT-PRESSURE','W-CONTACT-P1-CURVED']);
 /**
  * Version 17 section 11 (contact): the tags "~a|b" (a before b in the model's order) of the pairs in contact a
  * structural study solves: both bodies among those it solves. A thermo-structural study is refused before it solves one.

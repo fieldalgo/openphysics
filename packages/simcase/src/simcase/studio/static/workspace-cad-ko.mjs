@@ -810,11 +810,6 @@ function contactRefusal(p, doc) {
     case 'contact_settle':
       return [`The solve did not settle where the bodies press on each other${Number.isFinite(p.iterations) ? ` after ${n(p.iterations)} tries` : ''}. Hold each body with supports of its own where you can, or give the touching faces a smaller mesh size, and run again.`,
         `바디가 서로 누르는 곳을 ${Number.isFinite(p.iterations) ? `${nk(p.iterations)}번 시도해도 ` : ''}정하지 못했습니다. 가능하면 바디마다 자기 지지 조건으로 잡아 두거나, 맞닿은 면의 메시 크기를 줄여 다시 실행하세요.`];
-    case 'contact_missed': {
-      const depth = Number.isFinite(p.overlap_mm) ? `${Number(p.overlap_mm.toPrecision(3))} mm` : null;
-      return [`The load presses ${p.pair ? pairText(doc, p.pair) : 'a pair in contact'} into each other${depth ? ` by ${depth}` : ''}, but the contact carried no force there. Give the touching faces a smaller mesh size and run again.`,
-        `하중이 ${p.pair ? pairText(doc, p.pair) : '접촉 쌍'}을(를) 서로 파고들게 누르는데${depth ? `(${depth})` : ''} 그곳의 접촉이 힘을 전하지 못했습니다. 맞닿은 면의 메시 크기를 줄여 다시 실행하세요.`];
-    }
     case 'contact_kind':
       return [`A thermo-structural study cannot solve a pair in contact${pairs ? ` (${pairs})` : ''} in this version: contact is not solved together with heat and stress. Set the pair to bonded or separated for this study, or leave one of its bodies out under Bodies solved.`,
         `이 버전에서 열-구조 스터디는 접촉 쌍${pairs ? `(${pairs})` : ''}을 풀 수 없습니다. 접촉을 열, 응력과 함께 풀지 않기 때문입니다. 이 스터디에서는 그 쌍을 접합이나 분리로 두거나 푸는 바디에서 한 바디를 빼세요.`];
