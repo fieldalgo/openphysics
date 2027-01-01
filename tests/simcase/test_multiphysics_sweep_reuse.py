@@ -31,7 +31,7 @@ import pytest
 from simcase import Document, _solve_store, conjugate_heat3d, multiphysics, multiphysics_sweep, points
 from simcase.cli import main
 
-from test_multiphysics_sweep import assert_same, by_hand, read, solved, strip, voltage
+from test_multiphysics_sweep import assert_same, bar, by_hand, read, solved, strip, voltage
 
 LEFT = ["physics", "current", "prescribed_electric_potential", "left"]
 INLET = "stack.air.domain.x0"
@@ -157,10 +157,51 @@ def test_p3_the_settings_of_the_flow_s_solver_are_part_of_what_it_reads(monkeypa
     def tighter(mesh, *, viscosity, tolerance=1e-12):
         return solver(mesh, viscosity=viscosity, tolerance=tolerance)
     with _solve_store.using(_solve_store.Store()):
-        for function, options in ((solver, {}), (solver, {}), (solver, {"tolerance": 1e-10}), (tighter, {}), (tighter, {})):
+        for function, options in ((solver, {}), (solver, {}), (tighter, {}), (tighter, {}), (tighter, {"tolerance": 1e-10})):
             monkeypatch.setattr(conjugate_heat3d, "_flow_solver", lambda model, f=function: f)
             conjugate_heat3d.solve_flow("flow.stokes3d", None, {"viscosity": 1.0, **options})
-    assert calls == [1e-9, 1e-10, 1e-12]
+    assert calls == [1e-9, 1e-12, 1e-10]
+
+
+def test_p3_a_moved_node_and_a_velocity_at_one_point_are_read(monkeypatch):
+    """What the sweeps above change together with something else, each alone."""
+    from galerkin import Mesh3D, QuadraticMesh3D
+    from simcase.flow3d import _callback
+    calls = []
+
+    def solver(mesh, *, prescribed_velocity):
+        calls.append(mesh)
+        return object()
+    monkeypatch.setattr(conjugate_heat3d, "_flow_solver", lambda model: solver)
+
+    def solve(height=1.0, point=(0.0, 0.0, 0.0), speed=1.0):
+        mesh = Mesh3D(np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, height]], float), np.array([[0, 1, 2, 3]]))
+        velocity = _callback((1.0, 0.0, 0.0), {point: (speed, 0.0, 0.0)})
+        conjugate_heat3d.solve_flow("flow.stokes3d", QuadraticMesh3D(mesh), {"prescribed_velocity": {"x0": velocity}})
+    with _solve_store.using(_solve_store.Store()):
+        for count, changed in ((1, {}), (1, {}), (2, {"height": 1.5}), (3, {}), (4, {"point": (1.0, 0.0, 0.0)}), (5, {}),
+                               (6, {"speed": 2.0})):
+            solve(**changed)
+            assert len(calls) == count, changed
+
+
+def test_p3_a_mesh_is_made_again_for_another_text_and_other_coupled_inputs(monkeypatch):
+    from simcase import thermal3d
+    bars = [Document.from_dict(tree).views["heat"] for tree in (bar(route="meshloom"),) * 2 + (bar(2.0, "meshloom"),)]
+    with _solve_store.using(_solve_store.Store()):
+        one, same, other = (thermal3d.build(view)[0] for view in bars)
+        assert one is same and len(other.nodes) != len(one.nodes)
+    views = [Document.from_dict(busbar()).views["cooling"] for _ in range(2)]
+    made, real = [], conjugate_heat3d.prepare
+    monkeypatch.setattr(conjugate_heat3d, "prepare", lambda doc: made.append(doc) or real(doc))
+    with _solve_store.using(_solve_store.Store()):
+        for view in views:
+            conjugate_heat3d._prepared(view)
+        assert len(made) == 1
+        views[1]._resolution = copy.copy(views[1]._resolution)
+        views[1]._resolution.coupled_inputs = frozenset()
+        conjugate_heat3d._prepared(views[1])
+        assert len(made) == 2
 
 
 def test_what_cannot_be_read_is_solved_again_and_a_failure_is_not_kept():
@@ -178,7 +219,7 @@ def test_what_cannot_be_read_is_solved_again_and_a_failure_is_not_kept():
             with pytest.raises(ValueError, match="no"):
                 _solve_store.once("s", 1, failing)
         assert calls[8:] == [1, 1]
-    values = [0, 0.0, -0.0, False, "0", b"0", None, [0], (0,), {0: 0}, np.zeros(1), np.zeros(1, int), np.zeros((1, 1)), [[], 0],
+    values = [0, 0.0, -0.0, False, "0", b"0", None, [0], (0,), {0: 0}, np.zeros(1), np.ones(1), np.zeros(1, int), np.zeros((1, 1)), [[], 0],
               [[0]], float("nan")]
     assert len({_solve_store.digest(v) for v in values}) == len(values)
 

@@ -644,7 +644,7 @@ sweep은 양 하나의 값마다 문서 전체를 한 번씩 실행합니다. �
 - **여러 지점을 동시에.** `simcase run model.json --workers 2`는 BLAS 스레드를 하나씩 쓰는 프로세스 둘로 지점을 풉니다. 이것을 적지
   않으면 하나씩 풉니다. 하나씩 풀면 메모리가 덜 들고, 프로세스마다 유동을 따로 풀어야 하므로 유동을 다시 쓰는 sweep에서는 그만큼 빠를 수도
   있습니다. 첫 지점은 혼자 풉니다. 그때의 최대 메모리로 남은 메모리에 프로세스가 몇 개 들어가는지 정하고, 줄이면 `log.txt`에
-  적습니다(macOS처럼 메모리를 읽을 수 없으면 적은 수 그대로입니다). 답 없이 끝난 프로세스의 지점은 한 번 더 풉니다. 또 그렇게 끝나면 메모리가
+  적습니다(macOS와 Windows처럼 메모리를 읽을 수 없으면 적은 수 그대로입니다). 답 없이 끝난 프로세스의 지점은 한 번 더 풉니다. 또 그렇게 끝나면 메모리가
   모자랐을 수 있으니 프로세스 수를 줄이라는 말과 함께 `refused`로 적습니다.
   지점의 배열과 파일 안의 순서는 프로세스 수에 따라 달라지지 않습니다. `reused`와 `log.txt`는 달라질 수 있습니다. 한 프로세스가
   어느 물리를 먼저 풀었는지는 맡은 지점에 달렸기 때문입니다. 다른 파일에는 영향이 없습니다.
@@ -701,7 +701,7 @@ sweep의 `summary.json`에는 `physics`, `couplings`, `loops`가 **없습니다*
 `point_<k>` 폴더는 언제나 온전한 결과입니다. 지점에서 나온
 진단은 `point k (값): …`으로 sweep의 `diagnostics`에 코드와 경로마다 한 번만 더하고, 전부는 그 지점의 `summary.json`에
 있습니다. 경고를 Python 경고로는 내지 않습니다. 출력 폴더는 아직 없어야 합니다. 그래서 전에 쓴 sweep의 지점이 이번
-것으로 읽히지 않습니다. 끝까지 저장하지 못한 지점은 `point_<k>.partial`로 남습니다. 일꾼 프로세스를 쓰면 지웁니다.
+것으로 읽히지 않습니다. 끝까지 저장하지 못한 지점은 `point_<k>.partial`로 남습니다. 일꾼 프로세스를 쓰면 지우지만, sweep을 부른 프로세스가 강제로 죽으면 남습니다.
 
 sweep을 쓰기 전에 정한 검사 S1에서 S11입니다
 ([`tests/simcase/test_multiphysics_sweep.py`](../../../../../../tests/simcase/test_multiphysics_sweep.py);
@@ -801,7 +801,8 @@ result.save("heated_slab_results")
 
 sweep에 `run(doc)`을 부르면 `multiphysics_sweep.MultiphysicsSweepResult`가 나옵니다. `points`는 위의 항목들이고
 `results[k]`는 지점 `k`의 결과이며, `save`할 때까지 모두 메모리에 있습니다. `multiphysics.run(doc, outdir="volts")`은
-`simcase run`처럼 지점이 끝날 때마다 저장하고 들고 있지 않습니다. 파일은 같습니다. `outdir`과 함께 `workers=2`를 주면 프로세스
+`simcase run`처럼 지점이 끝날 때마다 저장하고 들고 있지 않습니다. 파일은 같습니다. `outdir` 없이 부르면
+메시나 유동을 다시 쓴 지점들이 같은 객체를 함께 가지므로 그 배열을 고치지 마십시오. `outdir`과 함께 `workers=2`를 주면 프로세스
 둘로 지점을 풉니다. 프로세스마다 스크립트를 불러오므로 스크립트의 일은 `if __name__ == "__main__":` 아래에 두십시오.
 `multiphysics_sweep.swept_quantity(tree, parameter)`는 sweep이 바꿀 수 있는 `parameter`이면 적힌 값과 그 양의 이름을, 아니면 None을
 돌려줍니다.
