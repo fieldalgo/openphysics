@@ -6,8 +6,9 @@ registered before the code (2026-12-23).
 - SP3: for each species, the field the page draws is the record's ``concentration[s]`` in float32 exactly, and its
   probe is the P1 interpolation of those values within 1e-12 relative (steady, in the document's order when it is not
   sorted, and at instants of a run in time).
-- K: every unit spelling the setters accept is the reader's; the setters write documents the reader accepts; a rate
-  constant accepted by the setter and refused by the reader for its order is shown at its reaction's row; a session
+- K: every unit spelling the setters accept is the reader's, at physmat's factor; the setters write documents the
+  reader accepts; a rate constant accepted by the setter and refused by the reader for its order is shown at its
+  reaction's row; a session
   writes, reads and writes again equal, and an older Studio (the adapters before this one) refuses it in its words.
 """
 from __future__ import annotations
@@ -139,6 +140,24 @@ def test_k_every_unit_the_setters_accept_is_the_readers():
                 e(d)["initial_concentration"] = {n: "0 mol/m^3" for n in "ABC"}
             Document.from_dict(d).validate()
 
+
+def test_k_every_unit_factor_is_physmats():
+    """Each factor of the page's unit table is physmat's SI scale of that spelling, for the quantity the setter
+    writes: the difference between 2 and 1 of the unit (so degC, an offset from K, is a scale of 1)."""
+    from physmat import units as pu
+    quantity = {"diffusion": "diffusion_coefficient", "velocity": "advection_velocity",
+                "concentration": "initial_concentration", "flux": "inward_species_flux",
+                "transfer": "mass_transfer_coefficient", "temperature": "temperature", "length": "element_size",
+                "time": "time"}
+    units = page({"action": "units"})
+    assert set(units) == set(quantity)
+    wrong = {}
+    for kind, factors in units.items():
+        for u, factor in factors.items():
+            scale = pu.q(f"2 {u}", quantity[kind]) - pu.q(f"1 {u}", quantity[kind])
+            if abs(scale - factor) > 1e-12 * abs(scale):
+                wrong[f"{kind} {u}"] = (factor, scale)
+    assert not wrong, wrong
 
 def test_k_the_setters_write_documents_the_reader_accepts():
     ops = [["setDiffusion", "B", "2 cm^2/s"], ["setRate", 0, "forward", "0.5 1/min"],
