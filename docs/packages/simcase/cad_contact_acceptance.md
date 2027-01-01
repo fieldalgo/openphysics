@@ -40,6 +40,14 @@ each wall), and every face a case names was found on the replayed model.
   engine sums the weights or stops its active set is its own, so the corpus compares the two only through measures a
   discretization moves by a known amount (the total force, which statics fixes; the area, the pressing vertices and the
   gap at tolerances taken from this code's own convergence).
+- **Where the whole system does not fit** (CT6's order 2 run at half the size, about 228,000 unknowns), the same code
+  solves it body by body (`solve_by_bodies`): each body factored on its own, or, where that does not fit either, solved
+  by conjugate gradients with smoothed-aggregation AMG (pyamg, MIT) to 1e-11; a small stiffness on the contact
+  vertices (10⁻³ of the mean diagonal) lets a body held only through the contact be solved, and GMRES removes it from
+  the answer. Converged means a relative residual of the whole saddle system at most 1e-10; anything else is reported
+  as not run. On CT1's stack it gives the direct answer within 1e-9 with either inner solver (the corpus test checks
+  it), and on CT6's order 2 run at h, with the AMG inner solver, within 6.0e-12 (displacement) and 3.0e-11 (pressure)
+  at a residual of 9.4e-11.
 - **The 3D gap of the beam and cylinder cases** (CT4, CT5) was measured with that code before the gates were set,
   [`studies/cad_contact_gate_measurements.py`](../../../studies/cad_contact_gate_measurements.py), on the CAD worker's own
   meshes of the fixtures and on structured meshes; the cases' texts give the numbers and the reasons.
