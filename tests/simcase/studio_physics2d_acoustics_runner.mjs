@@ -19,7 +19,8 @@
 //   html     {doc, row, layout?}         -> the row's settings as the shell writes them
 //   submit   {doc, row, layout?, fill?, form?} -> {doc} or {error}: the user fills fields that show and applies the form
 //                                         (bindSettingsOf, as the page binds it); a field that is hidden cannot be filled
-//   remove   {doc, row, layout?}         -> {doc, says}: the row's Remove button pressed, and the words beside it
+//   remove   {doc, row, layout?, button?} -> {doc, says, buttons}: the row's Remove button (the one of that name) pressed,
+//                                         the words beside it, and the names of all of them
 //   rows     {doc, refusal?}             -> the tree rows
 //   paths    {doc, paths}                -> the tree row each refusal or warning path names
 //   session  {doc, runs}                 -> {text} or {error}; read {text} -> {document, runs}
@@ -146,7 +147,7 @@ if(a==='tables'){
  for(const f of forms){f.dataset={};for(const m of f.attr.matchAll(/data-([\w-]+)(?:="([^"]*)")?/g))f.dataset[camel(m[1])]=(m[2]??'').replace(/&quot;/g,'"').replace(/&amp;/g,'&');}
  C.bindSettingsOf({querySelectorAll:sel=>{const k=camel(/^\[data-([\w-]+)\]$/.exec(sel)[1]);return k==='acRemove'?buttons:forms.filter(f=>k in f.dataset);}},edit);
  if(a==='form')answer={forms:forms.map(({attr,fields,left})=>({attr,fields,left})),text:html.replace(/<[^>]*>/g,' ')};
- else if(a==='remove'){if(!buttons.length)answer={error:'no Remove button'};else{buttons[0].onclick();answer={...result,says:buttons[0].says};}}
+ else if(a==='remove'){if(!buttons.length)answer={error:'no Remove button'};else{const b=request.button?buttons.find(x=>x.dataset.acName===request.button):buttons[0];b.onclick();answer={...result,says:b.says,buttons:buttons.map(x=>x.dataset.acName)};}}
  else{const f=forms[request.form??0];if(!f)answer={error:'no form'};
   else if(f.left.length)answer={error:`the form does not show ${f.left.join(', ')}`};
   else{f.onsubmit({preventDefault(){}});answer=result;}}
