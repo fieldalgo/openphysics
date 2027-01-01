@@ -166,8 +166,17 @@ def _types(tree: dict) -> list:
 
 
 def studio_refusal(tree: dict) -> str | None:
-    """Why Studio does not run this document (None when it does). A type that is not a name is the
-    reader's to refuse (its diagnostics name it at its path), so it is left out here."""
+    """Why this view does not run this document (None when it does); the sweep page is named for a sweep of joined
+    physics, whatever their kinds. A type that is not a name is the reader's to refuse (its diagnostics name it at its
+    path), so it is left out here."""
+    reason, study = _view_refusal(tree), tree.get("study")
+    if reason is not None and reason != SWEEP_REFUSAL and isinstance(study, dict) and study.get("type") == "sweep" \
+            and tree.get("openphysics") == multiphysics.ENVELOPE:
+        return reason + " Its sweep is solved on the sweep page (/sweep)."
+    return reason
+
+
+def _view_refusal(tree: dict) -> str | None:
     if chain3d.concerns(tree):                    # a model of the 3D chain: its own rule, the ones below untouched
         study = tree.get("study") if isinstance(tree.get("study"), dict) else {}
         return chain3d.refusal(tree) or (SWEEP_REFUSAL if study.get("type") == "sweep" else None)

@@ -180,17 +180,19 @@ function renderNumbers(){
 }
 const renderGraph=()=>html($('plot'),state.result.rows.some(x=>x.status==='done')?M.graphSvg(state.result,state.number,{chosen:state.chosen,width:Math.min(640,Math.max(320,$('plot').clientWidth||640))}):'');
 function renderTable(){
+ // a table that changed is built again: the focus goes back to the button that had it
+ const at=document.activeElement?.closest?.('#table [data-sweep-look]')?.dataset.sweepLook;
  const r=state.result,states=M.pointStates(r),label=state.number===null?'':M.columnLabel(r.columns[state.number]);
  html($('table'),`<table><thead><tr><th scope="col">${esc(words('value'))}</th><th scope="col">${esc(words('state'))}</th><th scope="col" class="num">${esc(label)}</th><th scope="col" class="num">${esc(words('time'))}</th><td></td></tr></thead><tbody>`+
   r.values.map((value,k)=>{const row=r.rows[k],can=states[k]==='done'||states[k]==='refused',number=row&&states[k]==='done'&&state.number!==null?row.numbers[state.number]:null;
    return `<tr data-sweep-point="${k}"${k===state.chosen?' class="chosen"':''}><th scope="row">${esc(value)}</th><td class="state-${states[k]}">${esc(words(`point:${states[k]}`))}</td><td class="num" title="${esc(number??'')}">${esc(label?M.formatNumber(number):'')}</td><td class="num">${esc(M.formatTime(r.points[k]?.seconds))}</td>`+
     `<td>${can?`<button type="button" data-sweep-look="${k}" aria-pressed="${k===state.chosen}" aria-label="${esc(words('look_at',{k:k+1,value}))}">${esc(words('look'))}</button>`:''}</td></tr>`;}).join('')+'</tbody></table>');
+ if(at!==undefined&&!document.activeElement?.closest('#table'))$('table').querySelector(`[data-sweep-look="${at}"]`)?.focus();
 }
 $('number').addEventListener('change',()=>{state.number=Number($('number').value);renderGraph();renderTable();});
 new ResizeObserver(()=>{if(state.result)renderGraph();}).observe($('plot'));
 $('every').addEventListener('change',()=>{renderNumbers();renderGraph();renderTable();});
 $('plot').addEventListener('click',e=>{const k=e.target.closest('[data-sweep-dot],[data-sweep-missing]');if(k)look(Number(k.dataset.sweepDot??k.dataset.sweepMissing));});
-// html() keeps a table that did not change; one that did is built again, and the focus goes back to the same button
 $('table').addEventListener('click',e=>{const b=e.target.closest('[data-sweep-look]');if(b)look(Number(b.dataset.sweepLook));});
 
 // -- one point
