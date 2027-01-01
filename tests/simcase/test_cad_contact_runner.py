@@ -555,7 +555,8 @@ def run_step(model, step, judge, results):
     results[step["label"]] = (rec, copy.deepcopy(model), step)
     check_run(model, judge, rec, step["expect"], step["label"], results)
     if rec.contacts:
-        every_contact_run(judge, rec, step["label"], step.get("facet_span_deg", 0.0))
+        every_contact_run(judge, rec, step["label"], step)
+
 
 
 # ---- the checks of every run with a contact (the corpus's every_contact_run) ---------------------
@@ -594,7 +595,7 @@ def _groups(rec):
     return list(groups.values()), on
 
 
-def every_contact_run(judge, rec, label, facet_span_deg=0.0):
+def every_contact_run(judge, rec, label, step=None):
     """The corpus's every_contact_run: each group balances, each pair's force is its pressure's, no overlap beyond the
     weighted conditions' allowance."""
     v = rec.values
@@ -625,15 +626,32 @@ def every_contact_run(judge, rec, label, facet_span_deg=0.0):
         pv = np.zeros(len(rec.nodes))
         pv[rec.fields[tag]["nodes"]] = rec.fields[tag]["pressure"]
         got = -np.sum((area * pv[tris].mean(axis=1))[:, None] * n, axis=0)
-        theta = max(_largest_bend(tris, n), math.radians(facet_span_deg))
-        tol = max(1e-9, 2 * (1 - math.cos(theta / 2)))
+        step = step or {}
+        surfaces = step.get("surfaces", [])
+        which, delta = _on_surfaces(rec.nodes, tris, n, surfaces)
+        worst = float(delta.max()) if len(delta) else 0.0
+        pressure_n = float(np.sum(area * pv[tris].mean(axis=1)))          # the integral of p over the triangles
+        curved = (step.get("study") or {}).get("element_shape") == "curved"
+        factor = 2 * math.sin(worst / 2) + ((1 - math.cos(worst)) if curved else 0.0)
         scale = max(float(c["normal_force_n"]), float(np.linalg.norm(c["force_n"])), 1e-300)
-        off = float(np.linalg.norm(got - np.asarray(c["force_n"], float))) / scale
-        judge.check(f"{label} {tag} force from pressure", off <= tol,
-                    f"-sum p n dA over the slave triangles {got.tolist()} N, force_n {c['force_n']} N, relative "
-                    f"{off:.3e} (gate {tol:.3e}: twice 1 - cos(theta / 2), theta {math.degrees(theta):.2f} deg the "
-                    "largest bend between neighbouring triangles of one face, or the arc the case says one triangle "
-                    "spans)")
+        gate = max(1e-9 * scale, factor * pressure_n)
+        extra = ", plus 1 - cos(delta) for curved elements' area" if curved else ""
+        off = float(np.linalg.norm(got - np.asarray(c["force_n"], float)))
+        judge.check(f"{label} {tag} force from pressure", off <= gate,
+                    f"-sum p n dA over the slave triangles with each triangle's normal {got.tolist()} N, force_n "
+                    f"{c['force_n']} N, apart by {off:.6e} N (gate {gate:.6e} N: 2 sin(delta / 2) of the pressure's "
+                    f"integral {pressure_n:.6e} N{extra}"
+                    f", delta {math.degrees(worst):.3f} deg the largest angle between a triangle's normal and the true "
+                    "normal of its face; at least 1e-9 of the force)")
+        if surfaces:
+            # the record's force against the pressure integrated with the faces' true normals (known in closed form)
+            true = _true_normal_force(rec.nodes, tris, n, pv, surfaces, which)
+            tol = max(1e-9 * scale, (1 - math.cos(worst)) * pressure_n)
+            off = float(np.linalg.norm(true - np.asarray(c["force_n"], float)))
+            judge.check(f"{label} {tag} force with the true normal", off <= tol,
+                        f"-integral p n_true dA {true.tolist()} N, force_n {c['force_n']} N, apart by {off:.6e} N (gate "
+                        f"{tol:.6e} N: 1 - cos(delta) of the pressure's integral, the mesh's second order; delta "
+                        f"{math.degrees(worst):.3f} deg)")
         # the conditions hold at the vertices in their weighted form (section 11.5): the weighted gap of field.contacts
         # is not below rounding; between the vertices the sides may pass, by what max_overlap_mm reports
         lowest = float(rec.fields[tag]["gap"].min()) * 1e3 if len(rec.fields[tag]["gap"]) else 0.0
@@ -641,6 +659,94 @@ def every_contact_run(judge, rec, label, facet_span_deg=0.0):
         judge.check(f"{label} {tag} overlap", lowest >= -allowed and float(c["max_overlap_mm"]) >= 0,
                     f"lowest weighted gap of field.contacts {lowest:.3e} mm (gate -1e-9 of the largest displacement, "
                     f"{-allowed:.3e} mm); max_overlap_mm {c['max_overlap_mm']!r} reported, between the vertices")
+
+
+
+def _surface_normal(s, x):
+    """The unit normal (unsigned) of a closed-form surface of the case at points ``x`` (m, rows)."""
+    if s["kind"] == "cylinder":
+        a = np.asarray(s["axis"], float) / np.linalg.norm(s["axis"])
+        d = x - np.asarray(s["point_mm"], float) * 1e-3
+        r = d - np.outer(d @ a, a)
+        return r / np.linalg.norm(r, axis=1)[:, None]
+    if s["kind"] == "sphere":
+        d = x - np.asarray(s["centre_mm"], float) * 1e-3
+        return d / np.linalg.norm(d, axis=1)[:, None]
+    if s["kind"] == "cone":
+        a = np.asarray(s["axis"], float) / np.linalg.norm(s["axis"])
+        d = x - np.asarray(s["apex_mm"], float) * 1e-3
+        r = d - np.outer(d @ a, a)
+        g = r / np.linalg.norm(r, axis=1)[:, None] - math.tan(math.radians(s["half_angle_deg"])) * a
+        return g / np.linalg.norm(g, axis=1)[:, None]
+    raise AssertionError(s["kind"])
+
+
+def _surface_distance(s, x):
+    if s["kind"] == "cylinder":
+        a = np.asarray(s["axis"], float) / np.linalg.norm(s["axis"])
+        d = x - np.asarray(s["point_mm"], float) * 1e-3
+        return np.abs(np.linalg.norm(d - np.outer(d @ a, a), axis=1) - s["radius_mm"] * 1e-3)
+    if s["kind"] == "sphere":
+        return np.abs(np.linalg.norm(x - np.asarray(s["centre_mm"], float) * 1e-3, axis=1) - s["radius_mm"] * 1e-3)
+    if s["kind"] == "cone":
+        a = np.asarray(s["axis"], float) / np.linalg.norm(s["axis"])
+        d = x - np.asarray(s["apex_mm"], float) * 1e-3
+        along = d @ a
+        radial = np.linalg.norm(d - np.outer(along, a), axis=1)
+        return np.abs(radial - math.tan(math.radians(s["half_angle_deg"])) * along) * math.cos(
+            math.radians(s["half_angle_deg"]))
+    raise AssertionError(s["kind"])
+
+
+#: a mesh vertex on a CAD face lies on it to the kernel's accuracy; 0.1 um is far above that and far below any element
+ON_SURFACE_M = 1e-7
+
+
+def _on_surfaces(nodes, tris, n, surfaces):
+    """Each slave triangle's closed-form surface (index into ``surfaces``, or -1 for a plane: its own normal is the
+    face's) and delta, the largest angle between the triangle's normal and the surface's true normal at its corners. A
+    triangle belongs to a surface where its three corners lie on it and the true normal at its centroid is within 45
+    degrees of its own (a flat triangle whose corners all lie on a round rim is not one)."""
+    which = -np.ones(len(tris), dtype=int)
+    delta = np.zeros(len(tris))
+    for k, s in enumerate(surfaces):
+        corners = nodes[tris].reshape(-1, 3)
+        on = (_surface_distance(s, corners).reshape(-1, 3) <= ON_SURFACE_M).all(axis=1)
+        centre = _surface_normal(s, nodes[tris].mean(axis=1))
+        on &= np.abs(np.einsum("ij,ij->i", centre, n)) >= math.cos(math.radians(45))
+        on &= which < 0
+        for t in np.flatnonzero(on):
+            m = _surface_normal(s, nodes[tris[t]])
+            delta[t] = float(np.arccos(np.clip(np.abs(m @ n[t]), -1.0, 1.0)).max())
+            which[t] = k
+    return which, delta
+
+
+# the seven-point rule exact to degree 5 on a triangle (barycentric coordinates and weights)
+_A1, _B1, _A2, _B2 = 0.059715871789770, 0.470142064105115, 0.797426985353087, 0.101286507323456
+_RULE = np.array([[1 / 3, 1 / 3, 1 / 3], [_A1, _B1, _B1], [_B1, _A1, _B1], [_B1, _B1, _A1],
+                  [_A2, _B2, _B2], [_B2, _A2, _B2], [_B2, _B2, _A2]])
+_WEIGHTS = np.array([0.225] + [0.132394152788506] * 3 + [0.125939180544827] * 3)
+
+
+def _true_normal_force(nodes, tris, n, pv, surfaces, which):
+    """-integral of p n_true dA over the slave triangles: p linear between the vertices, n_true the closed-form
+    surface's normal at each point of the seven-point rule (turned to the triangle's outward side), a plane triangle's
+    own normal elsewhere, and on a surface marked "normal": "triangles" (a face section 11.5 leaves to its triangles'
+    normals, too few points for its fit) the triangle's own normal too."""
+    total = np.zeros(3)
+    q = nodes[tris]
+    area = 0.5 * np.linalg.norm(np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0]), axis=1)
+    for t in range(len(tris)):
+        pts = _RULE @ q[t]
+        p = _RULE @ pv[tris[t]]
+        if which[t] < 0 or surfaces[which[t]].get("normal") == "triangles":
+            normals = np.repeat(n[t][None, :], len(pts), axis=0)
+        else:
+            normals = _surface_normal(surfaces[which[t]], pts)
+            normals *= np.sign(normals @ n[t])[:, None]
+        total -= area[t] * np.sum((_WEIGHTS * p)[:, None] * normals, axis=0)
+    return total
 
 
 PATCH_U = 1e-9

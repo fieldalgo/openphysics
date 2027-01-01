@@ -124,9 +124,21 @@ CT19 to CT24 come with three checks that the runner applies to the record of eve
   is never below 1e-8 N, the rounding of a force on these parts.
 - **The force is the pressure's.** `force_n` must equal −∫ p n dA over the slave's contact triangles, with `p` from
   `field.contacts`, linear between the vertices, and `n` each triangle's normal. The contact triangles are those the
-  master has coincident. The gate is twice 1 − cos(θ/2) of `normal_force_n`, where θ is the largest bend between
-  neighbouring triangles of one face: the most a curved face's facets can differ from its true normal. It is never
-  below 1e-9.
+  master has coincident. The gate is 2 sin(δ/2) times ∫ p dA, where δ is the largest angle between a triangle's normal
+  and the true normal of its face. The true normal is known in closed form from the surfaces a run lists, and δ is 0 on
+  a plane. The gate is never below 1e-9 of the force. Curved elements add 1 − cos δ, for their area.
+
+  The bound follows because the solve weighs the pressure with the true normal, and |n_true − n_triangle| ≤ 2 sin(δ/2)
+  at every point, so |F − F_triangles| ≤ 2 sin(δ/2) ∫ p dA. The first gate, twice 1 − cos(θ/2) of the force, was
+  second order in the bend. It holds only for a uniform pressure: where the pressure varies along a curved face, the
+  two forces differ at first order in δ, and that gate refused correct answers.
+- **The force with the true normal.** Where a run lists its surfaces (cylinders, cones, spheres), `force_n` must also
+  equal −∫ p n_true dA, taken with a seven-point rule on each triangle and the true normal at each point. The gate is
+  1 − cos δ of ∫ p dA, the mesh's second order. On a face that section 11.5 leaves to its triangles' normals (too few
+  points for its fit, CT23's cones at h 5 mm), the triangle's normal is used. This check replaces the strictness the
+  wider first gate gives up. On the fixed server it agrees to about 1e-9 on CT19 and CT21. On `f3822c5da2` CT19 and
+  CT21 fail it, and the first check too: CT21 at order 1 is 513 N off against a first gate of 379 N and a true-normal
+  gate of 40 N.
 - **Overlap.** The conditions hold at the vertices in their weighted form (section 11.5), so no weighted gap of
   `field.contacts` may be below −1e-9 of the largest displacement. `max_overlap_mm`, how far the sides pass between
   the vertices, is reported.
