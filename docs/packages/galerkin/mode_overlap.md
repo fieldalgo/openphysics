@@ -80,7 +80,10 @@ not only in the limit; the measurement below confirms it at roundoff.
 
 For several modes (a degenerate pair) `eta` is the share of the input in their
 span, `||P E_in||^2 / ||E_in||^2` with the orthogonal projector of the field
-overlap, computed from the Gram matrix of the modes. A transverse input
+overlap, computed from the Gram matrix of the modes. Modes are refused as linearly
+dependent (`ValueError`) when the smallest eigenvalue of that matrix scaled to a unit
+diagonal is at most the number of degrees of freedom times the machine epsilon, the
+rounding of its sums, so a mode and a scaled copy of it are refused on any BLAS. A transverse input
 (`ez_in` omitted) is compared with `E_t` of the mode alone, so the longitudinal
 component enters `eta` only when the input has one. `Gamma_R` restricts the
 coefficient to the triangles `R`. The scalar functions use `M(1)` alone.
