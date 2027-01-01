@@ -769,6 +769,16 @@ the bodies press, a load that presses a pair through each other without a force,
 limit and a contact result that fails its checks are refused with what to try (a smaller mesh size at the touching
 faces, a larger one, first order).
 
+The result of a structural run with a pair in contact lists each pair that touches under *Bodies in contact*: its
+pressing force, the force on the pair's first body as a vector, the pressing area and the touching area at the start,
+the largest pressure, the largest gap (how far the pair opened) and how many of its vertices press. The largest
+pressure is read at one vertex and changes with the mesh along the edge of a contact: the force and the pressing area
+are the measures to trust, and a note under the table says so. The warnings of the contact solve follow in words (a
+pressing area small against the element size, a largest pressure not right at this mesh, part of a contact not found,
+a curved contact solved at first order). **Contact pressure** in the map list draws the pressure on both touching
+faces, from 0 to its largest. The summary adds, per pair, the pressing force, the pressing area, the largest pressure
+and the largest gap (`contacts/<pair>/…`), named in words in a sweep.
+
 The contract is section 11 of the
 [CAD document version 17 contract](cad_document_v17.md#11-frictionless-contact-between-bodies-draft).
 

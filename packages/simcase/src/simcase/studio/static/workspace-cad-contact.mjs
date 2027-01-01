@@ -67,3 +67,35 @@ export function contactNotes(study,pairs,name=b=>String(b)){
   `이 스터디에서 ${them.ko}의 바디는 서로 누르고, 마찰 없이 미끄러지며, 떨어질 수 있습니다. 접촉 풀이가 아직 이 서버에 없으므로 그때까지 이 스터디의 실행은 거부됩니다. 지금은 그 쌍을 접합이나 분리로 두세요.`);
  return [];
 }
+
+/**
+ * The pairs in contact of a structural record's structure values (section 11.8), in the record's order:
+ * [{tag, first, second, force_n, normal_force_n, area_mm2, paired_area_mm2, max_pressure_pa, max_gap_mm, pressing, vertices}];
+ * `first` is the body the pressure is taken on (the entry's first) and `force_n` the contact force on it. Empty for a
+ * record without contacts.
+ */
+export function contactRows(values){
+ return Object.entries(values?.contacts??{}).map(([tag,x])=>{
+  const pair=tag.replace(/^~/,'').split('|'),first=x.slave,second=pair.find(b=>b!==first)??pair[1];
+  return {tag,first,second,force_n:x.force_n,normal_force_n:x.normal_force_n,area_mm2:x.area_mm2,paired_area_mm2:x.paired_area_mm2,
+   max_pressure_pa:x.max_pressure_pa,max_gap_mm:x.max_gap_mm,pressing:x.pressing_vertices,vertices:x.vertices};
+ });
+}
+
+/** The words of a contact warning (section 11.9) for a user, {en, ko}, by its code; null for another code. */
+export function contactWarningWords(code){
+ return {
+  'W-CONTACT-COARSE':{en:'A pressing area is small against the element size, so the contact force itself may be off. Give the touching faces a smaller mesh size and run again.',
+   ko:'누르는 면적이 요소 크기에 비해 작아 접촉력 자체가 틀릴 수 있습니다. 맞닿은 면의 메시 크기를 줄여 다시 실행하세요.'},
+  'W-CONTACT-PRESSURE':{en:'The contact force is within about 5 %, but the largest contact pressure is not right at this mesh. For the pressure, give the touching faces a smaller mesh size.',
+   ko:'접촉력은 약 5 % 안에서 맞지만, 이 메시에서 최대 접촉 압력은 맞지 않습니다. 압력을 보려면 맞닿은 면의 메시 크기를 줄이세요.'},
+  'W-CONTACT-MISSED':{en:'Part of a contact may not have been found, or the sides overlap where the load did not press them. Check the touching faces and their mesh.',
+   ko:'접촉의 일부를 찾지 못했거나, 하중이 누르지 않은 곳에서 두 쪽이 겹칩니다. 맞닿은 면과 그 메시를 확인하세요.'},
+  'W-CONTACT-P1-CURVED':{en:'A contact on a curved face solved at first order: its total force and area can be trusted, its pressures are rough. Solve at second order for the pressure.',
+   ko:'휘어진 면의 접촉을 1차로 풀었습니다. 전체 힘과 면적은 믿을 수 있지만 압력은 거칩니다. 압력은 2차로 푸세요.'},
+ }[code]??null;
+}
+
+/** What the largest contact pressure is, under the table (section 11.8), {en, ko}. */
+export const MAX_PRESSURE_NOTE={en:'The largest pressure is read at one vertex. Along the edge of a contact it is more the force of a thin strip than a pressure, and it changes with the mesh: the force and the pressing area are the measures to trust.',
+ ko:'최대 압력은 한 꼭짓점에서 읽은 값입니다. 접촉의 가장자리에서는 압력이라기보다 가는 띠의 힘에 가깝고 메시에 따라 달라지므로, 믿을 값은 힘과 누르는 면적입니다.'};
