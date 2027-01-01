@@ -32,8 +32,9 @@ def test_corpus_is_what_its_builder_writes():
 
 def test_corpus_shape():
     assert CORPUS["format"] == "openphysics-cad-contact-cases"
-    assert [c["id"] for c in CORPUS["cases"]] == [f"CT{i}" for i in range(1, 16)]
-    assert "bf847f0e00" in CORPUS["registered_against"]
+    assert [c["id"] for c in CORPUS["cases"]] == ([f"CT{i}" for i in range(1, 9)] + ["CT9a", "CT9b"]
+                                                  + [f"CT{i}" for i in range(10, 18)])
+    assert "00c4f3f793" in CORPUS["registered_against"]
     for c in CORPUS["cases"]:
         assert c["status"] == "registered" and "runner" not in c, c["id"]
         assert set(c["criteria"]) <= {int(k) for k in CORPUS["criteria"]}, c["id"]
@@ -47,7 +48,23 @@ def test_corpus_shape():
             for key in ("tol",):
                 if key in s:
                     assert set(s[key]) <= set(CORPUS["tolerances"]), (c["id"], s)
-    assert CASES["CT9"]["steps"] == [] and "pending" in CASES["CT9"]      # waits for the user (section 11.14)
+    assert not any("pending" in c for c in CORPUS["cases"])
+
+
+def test_other_kinds_follow_section_11_4():
+    """CT9a: heat, electric and Joule records equal the bonded document's; CT9b: modes equals separated,
+    thermo_structural is refused before any solve and runs with one side left out, a sweep is its single runs."""
+    eq = [s for s in CASES["CT9a"]["steps"] if s["op"] == "records_equal"]
+    assert [s["label"] for s in eq] == ["steady_heat", "transient_heat", "electric", "joule"]
+    assert [s["study"] and s["study"]["kind"] for s in eq] == [None, "transient_heat", "electric", "joule"]
+    for s in eq:
+        assert [i["state"] for i in s["interfaces"]] == ["contact", "bonded"] and "mesh key included" in s["compare"]
+    b = {s.get("label"): s for s in CASES["CT9b"]["steps"]}
+    assert [i["state"] for i in b["modes"]["interfaces"]] == ["contact", "separated"]
+    assert b["thermo"]["params"] == {"reason": "contact_kind"} and b["thermo"]["when"] == "before_any_solve"
+    assert b["thermo_one_side"]["study"]["bodies"] == ["body3"]
+    assert [i["state"] for i in b["thermo_one_side"]["interfaces"]] == ["contact", "bonded"]
+    assert b["sweep"]["sweep"]["values"] == [5e6, 1e7]
 
 
 def test_uniform_stacks_are_the_closed_forms():
@@ -119,15 +136,65 @@ def test_statics_of_the_tipping_block():
     (inside,) = runs("CT15")
     assert inside["expect"]["centre_of_pressure_x_mm"]["value"] == 20.0 + 6.0
     (outside,) = [s for s in CASES["CT15"]["steps"] if s["op"] == "refused"]
-    assert outside["params"]["reason"] == "contact_lifts"
+    assert outside["params"]["reason"] == "contact_lifts" and outside["when"] == "before_solve"
+    assert outside["params"]["free"] == [{"moves": [{"bodies": ["body7"], "motion": {
+        "kind": "rotation", "axis": "y", "point_mm": "not gated"}}]}]
+
+
+def _holding_refusals():
+    return [(c["id"], s) for c in CORPUS["cases"] for s in c["steps"]
+            if s["op"] == "refused" and (s.get("params") or {}).get("reason") in
+            ("contact_free", "contact_lifts", "contact_unfixed")]
+
+
+def test_holding_refusals_have_the_final_form():
+    """Section 11.6: free is a list of {moves: [{bodies, motion}]}; bodies lists every body that moves, in body
+    order; contact_lifts and contact_unfixed carry one_way, contact_free does not; lifts and free are decided before
+    the solve, unfixed after it."""
+    found = set()
+    for cid, s in _holding_refusals():
+        p = s["params"]
+        found.add((cid, p["reason"]))
+        assert set(p) == ({"reason", "bodies", "free"} | ({"one_way"} if p["reason"] != "contact_free" else set()))
+        moved = []
+        for entry in p["free"]:
+            assert list(entry) == ["moves"] and entry["moves"], cid
+            for g in entry["moves"]:
+                assert list(g) == ["bodies", "motion"], cid
+                moved += g["bodies"]
+        assert p["bodies"] == sorted(set(moved), key=lambda b: int(b.removeprefix("body"))), cid
+        assert s["when"] == ("after_solve" if p["reason"] == "contact_unfixed" else "before_solve"), cid
+        if p["reason"] != "contact_free":
+            assert p["one_way"] is True, cid
+    assert found == {("CT5", "contact_free"), ("CT7", "contact_free"), ("CT8", "contact_lifts"),
+                     ("CT15", "contact_lifts"), ("CT16", "contact_free"), ("CT17", "contact_unfixed"),
+                     ("CT17", "contact_lifts")}
+    (two,) = [s for cid, s in _holding_refusals() if cid == "CT16"]
+    assert two["params"]["free"] == [{"moves": [
+        {"bodies": ["body3"], "motion": {"kind": "translation", "axis": "z"}},
+        {"bodies": ["body7"], "motion": {"kind": "translation", "axis": "z"}}]}]
+    (pin,) = [s for cid, s in _holding_refusals() if cid == "CT5"]
+    assert pin["params"]["free"][0]["moves"][0]["motion"]["point_mm"] == [0.0, "not gated", 0.0]
+
+
+def test_stacks_held_through_each_other_carry_the_load():
+    """CT16: each of the three contacts carries the 1000 N on the top; CT17: the floor carries the 1000 N down and
+    the wall the 100 N toward it."""
+    for r in runs("CT16"):
+        assert len(r["interfaces"]) == 3
+        forces = {t: c["normal_force_n"]["value"] for t, c in r["expect"]["contacts"].items()}
+        assert forces == {"~body3|body8": 1000.0, "~body8|body12": 1000.0, "~body12|body16": 1000.0}
+    got = {r["label"]: r["expect"]["contacts"] for r in runs("CT17")}
+    assert got["two_walls"]["~body3|body12"]["force_n"]["value"] == [0.0, 0.0, 1000.0]
+    assert got["toward"]["~body8|body12"]["force_n"]["value"] == [100.0, 0.0, 0.0]
 
 
 def test_refusals_name_the_contracts_codes():
     codes = {(s["code"], (s.get("params") or {}).get("reason"), s.get("path"))
-             for c in ("CT7", "CT8", "CT12", "CT15") for s in CASES[c]["steps"] if s["op"] == "refused"}
+             for c in CASES for s in CASES[c]["steps"] if s["op"] == "refused"}
     assert codes == {("CAD_STRUCTURE_ANCHOR", "contact_free", None), ("CAD_STRUCTURE", "contact_lifts", None),
-                     ("CAD_SCHEMA", None, "/interfaces/0/state"), ("CAD_STRUCTURE", "contact_kind", None),
-                     ("CAD_STRUCTURE", "contact_memory", None)}
+                     ("CAD_STRUCTURE", "contact_unfixed", None), ("CAD_SCHEMA", None, "/interfaces/0/state"),
+                     ("CAD_STRUCTURE", "contact_kind", None), ("CAD_STRUCTURE", "contact_memory", None)}
 
 
 def test_fixtures_have_the_stated_measures():
@@ -146,6 +213,10 @@ def test_fixtures_have_the_stated_measures():
     assert rects(f["block_on_plate"]) == [[30, 30, 5], [10, 10, 10]]
     assert rects(f["tee_e6"]) == [[40, 20, 5], [20, 10, 10], [40, 10, 5], [4, 4, 2]]
     assert rects(f["core_in_tube"]) == [[10, 10, 90], [10, 10, 90]]
+    assert rects(f["three_stack"]) == [[10, 10, 5]] * 4
+    assert rects(f["walls"]) == [[30, 10, 5], [5, 10, 10], [20, 10, 10], [5, 10, 10]]
+    assert rects(f["one_wall"]) == rects(f["walls"])[:3]
+    assert list(f["block"]) == ["next_id", "files", "workplanes", "commands"] and rects(f["block"]) == [[10, 10, 5]]
 
 
 def _stack_problem(order, young, poisson):
@@ -167,15 +238,18 @@ def _stack_problem(order, young, poisson):
 
 @pytest.mark.parametrize("order", [1, 2])
 def test_reference_code_passes_the_uniform_stacks(order):
-    """The independent code on structured meshes: CT1's uniform state and CT3's approach at both orders within 1e-10
-    of the largest displacement (3.3e-11 and 8.9e-13 measured), the total force 1000 N."""
+    """The independent code on structured meshes: CT1's uniform state and CT3's approach at both orders, the pressure
+    10 MPa at every slave vertex, every vertex pressing and the normal force 1000 N, all within 1e-10 (the weighted
+    gap reproduces the consistent load of a uniform traction exactly, section 11.5)."""
     from crosscheck import require_tool
     require_tool("scikit-fem")
     P, r = _stack_problem(order, [200e9, 200e9], [0.3, 0.3])
     uz = r["u"][P.basis.nodal_dofs[2]]
     expected = -1e7 * P.mesh.p[2] / O.oedometric_modulus(200e9, 0.3)
     assert np.max(np.abs(uz - expected)) <= 1e-10 * np.max(np.abs(expected))
-    assert r["lambda"].sum() == pytest.approx(1000.0, rel=1e-10)
+    assert r["pressure"] == pytest.approx(np.full(len(r["pressure"]), 1e7), rel=1e-10)
+    assert r["active"].all() and r["normal_force"][0] == pytest.approx(1000.0, rel=1e-10)
     P, r = _stack_problem(order, [200e9, 70e9], [0.0, 0.0])
     top = P.basis.nodal_dofs[2][np.abs(P.mesh.p[2] - .01) < 1e-9]
     assert r["u"][top] == pytest.approx(-1e7 * (0.005 / 200e9 + 0.005 / 70e9), rel=1e-10)
+    assert r["pressure"] == pytest.approx(np.full(len(r["pressure"]), 1e7), rel=1e-10)

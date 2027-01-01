@@ -1,7 +1,7 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
 """Writes cad_contact_cases.json, the CAD contact corpus (contract version 17 section 11, draft of
-claude/cad17-contact-contract bf847f0e00), from cad_contact_oracle.py.
+claude/cad17-contact-contract-2 00c4f3f793), from cad_contact_oracle.py.
 
     python tests/simcase/cad_contact_values.py           # rewrite the corpus
     python tests/simcase/cad_contact_values.py --check   # exit 1 if the file differs from what this writes
@@ -98,6 +98,40 @@ def box(width, height, depth):
     return doc
 
 
+def boxes(first, others):
+    """A box (body3, ``first`` = (w, h, d) from the origin) and more boxes, each a new body standing on a face of an
+    earlier one: ``others`` = [(body, on_face, x0, y0, (w, h, d)), ...], the sketch on a workplane on ``on_face``, its
+    corner at (x0, y0) in that workplane (which, on a top face, is the model's x and y)."""
+    doc = stacked(first, (1, 1, 1))
+    doc["commands"] = doc["commands"][:2]                 # keep body3 alone
+    doc["workplanes"] = []
+    n = 4
+    for k, (body, on_face, x0, y0, size) in enumerate(others):
+        wp, sk, ex = f"wp{n}", f"sketch{n + 1}", f"extrude{n + 2}"
+        doc["workplanes"].append({"id": wp, "on_face": on_face, "offset": 0})
+        doc["commands"] += [_rect_sketch(sk, wp, f"{'bcdefghij'[k]}-", x0, y0, size[0], size[1]),
+                            {"op": "extrude", "id": ex, "sketch": sk, "body": body, "operation": "new",
+                             "depth": size[2], "flip": False}]
+        n += 4
+    doc["next_id"] = n
+    return doc
+
+
+def part(doc):
+    """A one-part document as an assembly's part definition (version 13): its next_id, files, workplanes and
+    commands."""
+    return {"next_id": doc["next_id"], "files": [], "workplanes": doc["workplanes"], "commands": doc["commands"]}
+
+
+def walls(both):
+    """A floor 30 x 10 x 5 mm (body3) with a wall 5 x 10 x 10 mm standing on it at x = 0 to 5 (body8), a block
+    20 x 10 x 10 mm beside it at x = 5 to 25 (body12) and, if ``both``, a second wall at x = 25 to 30 (body16): the
+    block fits between the walls, its faces coincident with theirs and with the floor."""
+    top = face("end")
+    others = [("body8", top, 0, 0, (5, 10, 10)), ("body12", top, 5, 0, (20, 10, 10))]
+    return boxes((30, 10, 5), others + ([("body16", top, 25, 0, (5, 10, 10))] if both else []))
+
+
 def core_in_tube(core_radius, outer_radius, length, angle=90):
     """A solid cylinder (body3, radius a) in a tube (body6, a to b), both revolved about y by ``angle`` from the
     concentric document of cad_analysis_cases.json; the axis along y, ``length`` long."""
@@ -149,7 +183,7 @@ MEASURED = {
             "within 2 %, the bonded tip within 1 %, the ratio within 2 % of 4."),
     },
     "CT5": {
-        "q_tol_o1": 0.03, "u_tol_o1": 0.01, "q_tol_o2": 0.01, "u_tol_o2": 0.005,
+        "q_tol_o1": 0.03, "u_tol_o1": 0.01, "q_tol_o2": 0.01, "u_tol_o2": 0.005, "vertex_tol_o2": 0.12,
         "text": (
             "A quarter of a solid aluminium cylinder (radius 10 mm; E 70 GPa, nu 0.33; body3) in a steel tube "
             "(10 to 20 mm; E 200 GPa, nu 0.3; body6), 10 mm long along y, both revolved by 90 degrees, their "
@@ -158,14 +192,26 @@ MEASURED = {
             "h 2.5 mm. Lame's compound cylinder in plane strain, the contact pressure q the unknown that makes the "
             "radial displacements equal at r = a: q = 7.5865 MPa (less than the 10 MPa outside: the core is "
             "softer), u_r(b) = -0.66642 um. Plane strain by the symmetry ends makes Lame exact for this part: there "
-            "is no thin-wall or beam assumption to leave out, and what a solve misses is its discretization and the "
-            "faceting of the curved contact (the chord normal of section 11.5). Measured beforehand with the "
-            "independent code on the worker's own meshes of this fixture: force over paired area -1.02 % (order 1) "
-            "and -0.19 % (order 2) at h 2.5 mm, -0.28 % and -0.05 % at h 1.25 mm; u_r(b) -0.22 % and -0.10 %, then "
-            "-0.06 % and -0.04 %; the paired mesh area 0.125 % under pi a L / 2 at h 2.5 mm. Gates: the contact "
-            "pressure (normal_force_n over paired_area_mm2) within 3 % at order 1 and 1 % at order 2, u_r(b) within "
-            "1 % and 0.5 %, every vertex pressing, paired_area_mm2 at most pi a L / 2 = 157.08 mm2 and within 1 % of "
-            "it."),
+            "is no thin-wall or beam assumption to leave out. With the true normal of the CAD face (section 11.5), "
+            "what a solve misses is its discretization: the displacement on the elements, the pressure linear "
+            "between the vertices, and the faceted mesh of the round faces (the paired mesh area is 0.125 % under "
+            "pi a L / 2 at h 2.5 mm). Measured beforehand with the independent code (the gap weighted by the "
+            "vertices' hat functions, the pressure at the vertices, the true radial normal) on the worker's own "
+            "meshes of this fixture: force over paired area -1.08 % (order 1) and -0.24 % (order 2) at h 2.5 mm, "
+            "-0.29 % and -0.06 % at h 1.25 mm; u_r(b) -0.22 % and -0.14 %, then -0.06 % and -0.04 %; every vertex "
+            "presses at both orders; the vertex pressures from -15.6 % to +7.0 % of q at order 1 and from -3.8 % "
+            "to +1.2 % at order 2 at h 2.5 mm (-5.0 % to +4.2 % and -1.2 % to +0.9 % at h 1.25 mm). Gates, about "
+            "three times what that code misses: the contact pressure (normal_force_n over paired_area_mm2) within "
+            "3 % at order 1 and 1 % at order 2, u_r(b) within 1 % and 0.5 %, every vertex pressing, "
+            "paired_area_mm2 at most pi a L / 2 = 157.08 mm2 and within 1 % of it; at order 2 the pressure at "
+            "every slave vertex within 12 % of q. At order 1 the vertex pressures are reported, not gated, and the "
+            "record carries W-CONTACT-P1-CURVED (section 11.9); at order 2 it does not. The turning: the same "
+            "parts with the core's cut planes left free (its ends still held by symmetry, the tube held as "
+            "before). Nothing then stops the core turning about its axis, which the true normal sees on the "
+            "worker's uneven mesh (section 11.5): refused before the solve with CAD_STRUCTURE_ANCHOR, reason "
+            "contact_free, bodies [body3], free one entry, the core's rotation about y with its axis at x = z = 0 "
+            "within 1e-6 mm (rounding; the core's centroid is 4.24 mm off the axis); where along the axis the "
+            "point lies (its y) is not gated."),
     },
 }
 PATCH = 1e-9          # a state the elements represent exactly: rounding only (CT1, CT2, CT3, CT11, CT14a)
@@ -197,6 +243,23 @@ def contact(slave, master):
 
 def study(order, **extra):
     return {"kind": "structural", "element_order": order, **extra}
+
+
+def state(slave, master, name):
+    return {"op": "set_interface", "bodies": [slave, master], "state": name}
+
+
+def moves(*groups):
+    """One entry of a refusal's free (section 11.6): the groups that move in it, each (bodies, motion)."""
+    return {"moves": [{"bodies": list(b), "motion": m} for b, m in groups]}
+
+
+def shift(axis):
+    return {"kind": "translation", "axis": axis}
+
+
+def turn(axis, point_mm):
+    return {"kind": "rotation", "axis": axis, "point_mm": point_mm}
 
 
 def uniform_expect(layers, pressure_pa, area_mm2, slave, tag):
@@ -333,8 +396,26 @@ def build():
     g5 = MEASURED.get("CT5", {})
     core_face = lambda s: f"body3/revolve2/sketch1/{s}"
     tube_face = lambda s: f"body6/revolve5/sketch4/{s}"
-    sym5 = [core_face(s) for s in ("start", "end", "side/top", "side/bottom")] + \
-        [tube_face(s) for s in ("start", "end", "side/e-top", "side/e-bottom")]
+    core_ends = [core_face(s) for s in ("side/top", "side/bottom")]
+    tube_sym = [tube_face(s) for s in ("start", "end", "side/e-top", "side/e-bottom")]
+    sym5 = [core_face(s) for s in ("start", "end")] + core_ends + tube_sym
+
+    def ct5_expect(order):
+        vertex = ({"pressure_pa_every_vertex": {"value": lame["contact_pa"], "tol": {"rel": g5.get("vertex_tol_o2")}}}
+                  if order == 2 else {})
+        return {
+            "contact_pressure_pa": {"measure": "normal_force_n / paired_area_mm2 of ~body3|body6",
+                                    "value": lame["contact_pa"], "tol": {"rel": g5.get(f"q_tol_o{order}")}},
+            "outer_radial_displacement_m": {"measure": "the mean radial displacement of the nodes of body6's "
+                                                       "side/e-right face",
+                                            "value": lame["u_outer_m"], "tol": {"rel": g5.get(f"u_tol_o{order}")}},
+            "contacts": {"~body3|body6": {"pressing_vertices": "vertices",
+                                          "paired_area_mm2": {"value": 157.07963267948966,
+                                                              "at_most": True, "tol": {"rel": 0.01}},
+                                          **vertex}},
+            "warnings": {"includes": ["W-CONTACT-P1-CURVED"]} if order == 1 else
+            {"excludes": ["W-CONTACT-P1-CURVED"]},
+            **({"reported": ["the pressure at each slave vertex"]} if order == 1 else {})}
     cases.append({
         "id": "CT5", "criteria": [3], "status": "registered",
         "title": "A solid aluminium cylinder in a steel tube under outer pressure: Lame's compound cylinder",
@@ -342,16 +423,15 @@ def build():
         "steps": [material("body3", "aluminium"), material("body6", "steel"), cond("symmetry", sym5),
                   cond("pressure", [tube_face("side/e-right")], pa=1e7)]
         + [{"op": "run", "label": f"o{order}", "interface": contact("body3", "body6"), "study": study(order),
-            "h_mm": 2.5, "expect": {
-                "contact_pressure_pa": {"measure": "normal_force_n / paired_area_mm2 of ~body3|body6",
-                                        "value": lame["contact_pa"], "tol": {"rel": g5.get(f"q_tol_o{order}")}},
-                "outer_radial_displacement_m": {"measure": "the mean radial displacement of the nodes of body6's "
-                                                           "side/e-right face",
-                                                "value": lame["u_outer_m"], "tol": {"rel": g5.get(f"u_tol_o{order}")}},
-                "contacts": {"~body3|body6": {"pressing_vertices": "vertices",
-                                              "paired_area_mm2": {"value": 157.07963267948966,
-                                                                  "at_most": True, "tol": {"rel": 0.01}}}}}}
-           for order in (1, 2)],
+            "h_mm": 2.5, "expect": ct5_expect(order)} for order in (1, 2)]
+        + [{"op": "start", "fixture": "core_in_tube"}, material("body3", "aluminium"), material("body6", "steel"),
+           cond("symmetry", core_ends + tube_sym), cond("pressure", [tube_face("side/e-right")], pa=1e7),
+           {"op": "refused", "label": "turns", "interface": contact("body3", "body6"), "study": study(2),
+            "h_mm": 2.5, "code": "CAD_STRUCTURE_ANCHOR", "when": "before_solve",
+            "params": {"reason": "contact_free", "bodies": ["body3"],
+                       "free": [moves((["body3"], turn("y", [0.0, "not gated", 0.0])))]},
+            "params_tol": {"free/0/moves/0/motion/point_mm/0": {"abs": 1e-6},
+                           "free/0/moves/0/motion/point_mm/2": {"abs": 1e-6}}}],
         "expect_text": g5.get("text", "(filled from the measurement)"),
     })
 
@@ -393,10 +473,15 @@ def build():
             "1000 N down on the boss's top, its centre at x = 26 mm, 6 mm from the middle of the 20 mm base (beyond "
             "a third of the half-width, where a rigid block would start to lift); order 1 and 2 at h 2 mm. Statics: "
             "the contact's total force is 1000 N (1e-9) centred at x = 26 mm, nothing horizontal acting on the T. "
-            "The record's mesh is solved again by cad_contact_reference.py (scikit-fem at the same order, node to "
-            "node on the coincident contact nodes, a primal-dual active set), a discretization of the contact that "
-            "need not be the engine's; so the area, the pressing vertices and the gap are compared at tolerances of "
-            "the discretization, set here: the area within one ring of slave triangles along the 10 mm lift line "
+            "The record's mesh is solved again by cad_contact_reference.py (scikit-fem at the same order, the gap "
+            "weighted by the slave vertices' hat functions, the pressure at those vertices linear between them, the "
+            "faces' normal, a primal-dual active set): section 11.5's discretization as written, by other code, whose "
+            "details (how the weights are summed, where the active set stops) need not be the engine's; so the area, "
+            "the pressing vertices and the gap are compared at tolerances of the discretization, set here. Measured "
+            "with it at order 1 on the worker's meshes of this fixture: at h 2 mm 60 of 111 slave vertices press, "
+            "over 106.34 of the 200 mm2, the centre of the vertex forces at x = 26.097 mm and the largest gap "
+            "4.247e-4 mm; at h 1 mm 200 of 365, 110.74 mm2, 26.031 mm and 4.773e-4 mm (the gap 12.4 % apart). The "
+            "tolerances: the area within one ring of slave triangles along the 10 mm lift line "
             "(the record's area can overestimate by about that, section 11.8), the pressing vertices differing only "
             "next to the boundary of the reference's pressing set, max_gap_mm within twice the reference's own change "
             "between the run's mesh and the same model meshed at half the size (and at least 5 %), the centre of the "
@@ -413,9 +498,10 @@ def build():
         "steps": [material("body3", "steel"), material("body7", "steel"), cond("fixed", [face("start")]),
                   cond("force", [upper("end")], fx=0, fy=0, fz=-1000.0), contact("body3", "body7"),
                   {"op": "refused", "label": "free", "study": study(1), "h_mm": 2.5, "code": "CAD_STRUCTURE_ANCHOR",
+                   "when": "before_solve",
                    "params": {"reason": "contact_free", "bodies": ["body7"],
-                              "free": [{"kind": "translation", "axis": "x"}, {"kind": "translation", "axis": "y"},
-                                       {"kind": "rotation", "axis": "z", "point_mm": [5.0, 5.0, 10.0]}]}},
+                              "free": [moves((["body7"], shift("x"))), moves((["body7"], shift("y"))),
+                                       moves((["body7"], turn("z", [5.0, 5.0, 10.0])))]}},
                   cond("symmetry", corner),
                   {"op": "run", "label": "held", "study": study(1), "h_mm": 2.5, "expect": {
                       "contacts": {"~body3|body7": {"normal_force_n": {"value": 1000.0, "tol": {"rel": PATCH}},
@@ -425,9 +511,10 @@ def build():
             "A steel block 10 x 10 x 10 mm (body7) on a steel plate 30 x 30 x 5 mm (body3, bottom held) at the "
             "plate's corner, 1000 N down on the block's top, contact. Without more supports the block's "
             "translations along x and y and its rotation about z are free whatever the load (section 11.6, the "
-            "check looks at supports and contacts only): refused before meshing with CAD_STRUCTURE_ANCHOR, reason "
-            "contact_free, bodies [body7], free those three, the rotation about the block's centroid (5, 5, 10) mm "
-            "as version 11 section 9 writes it. With symmetry on the two planes x = 0 and y = 0 (both bodies' faces "
+            "check looks at supports and contacts only): refused before the solve with CAD_STRUCTURE_ANCHOR, reason "
+            "contact_free, bodies [body7], free three entries in the form {moves: [{bodies, motion}]}, each naming "
+            "body7 alone: the translation along x, the translation along y and the rotation about z through the "
+            "block's centroid (5, 5, 10) mm, as version 11 section 9 writes a motion. With symmetry on the two planes x = 0 and y = 0 (both bodies' faces "
             "there) it is held and solves: normal_force_n 1000 N and force_n (0, 0, -1000) N on body3 (1e-9)."),
     })
 
@@ -440,21 +527,99 @@ def build():
                   cond("symmetry", corner), cond("force", [upper("end")], fx=0, fy=0, fz=1000.0),
                   contact("body3", "body7"),
                   {"op": "refused", "label": "lifts", "study": study(1), "h_mm": 2.5, "code": "CAD_STRUCTURE",
+                   "when": "before_solve",
                    "params": {"reason": "contact_lifts", "bodies": ["body7"],
-                              "free": [{"kind": "translation", "axis": "z"}]}}],
+                              "free": [moves((["body7"], shift("z")))], "one_way": True}}],
         "expect_text": (
-            "CT7's block held by the two symmetry planes, 1000 N up on its top. The check before the solve passes "
-            "(every contact point counted as pressing holds z); after the solve no point presses and nothing holds "
-            "the block along z: refused with CAD_STRUCTURE, reason contact_lifts, bodies [body7], free the "
-            "translation along z (the planes hold the rest)."),
+            "CT7's block held by the two symmetry planes, 1000 N up on its top. The holding check passes (every "
+            "contact point counted as pressing holds z); the balance before the solve does not: over the one "
+            "motion the supports leave free, the translation along z, no pressure that is not negative balances a "
+            "load that pulls the block off (section 11.6). Refused before the solve with CAD_STRUCTURE, reason "
+            "contact_lifts, bodies [body7], free one entry, body7's translation along z (the planes hold the rest), "
+            "one_way true."),
     })
 
-    # CT9: waits for the user's answer on the other study kinds (section 11.14, U1 to U3)
+    # CT9a and CT9b: the other study kinds (section 11.4)
+    def conductor(body):
+        return {"op": "set_material", "body": body, **MATERIALS["steel"], "thermal_conductivity": 50.0,
+                "specific_heat": 490.0, "electrical_conductivity": 5e6, "thermal_expansion": 1.2e-5}
+    hot = [conductor("body3"), conductor("body7"), cond("fixed_temperature", [face("start")], kelvin=300.0),
+           cond("heat_flux", [upper("end")], flux=1e4), cond("potential", [face("start")], volts=0.0),
+           cond("potential", [upper("end")], volts=0.01)]
+    clock = {"end_s": 10.0, "steps": 10, "save_every": 1}
+    heat = {"id": "heat", "kind": "transient_heat", "initial_kelvin": 300.0, "time": clock}
+    same = ("every value, field and surface bit for bit, the mesh key included; the embedded document, the run ID and "
+            "the times excluded")
+    kinds = [("steady_heat", None), ("transient_heat", {"kind": "transient_heat", "initial_kelvin": 300.0,
+                                                        "time": clock}),
+             ("electric", {"kind": "electric"}),
+             ("joule", {"kind": "joule", "initial_kelvin": 300.0, "time": clock})]
     cases.append({
-        "id": "CT9", "criteria": [6], "status": "registered", "title": "Other study kinds with a contact pair",
-        "start": "stack", "steps": [], "pending": "the user's answers to section 11.14 U1 to U3",
-        "expect_text": "Left empty until the user decides what a contact pair means in heat, electric, Joule, modes and "
-                       "thermo_structural studies (section 11.14); registered then, before the solve of those kinds."})
+        "id": "CT9a", "criteria": [6], "status": "registered",
+        "title": "Heat, electric and Joule runs pass heat and current through a contact pair as through a bonded pair",
+        "start": "stack",
+        "steps": hot + [{"op": "records_equal", "label": label, "study": kind, "h_mm": 2.5,
+                         "interfaces": [contact("body3", "body7"), state("body3", "body7", "bonded")],
+                         "compare": same,
+                         "expect": {"state_named": {"~body3|body7": "bonded",
+                                                    "where": "wherever the record names the pair's state"}}}
+                        for label, kind in kinds],
+        "expect_text": (
+            "CT1's blocks, steel with a thermal conductivity of 50 W/(m K), a specific heat of 490 J/(kg K) and an "
+            "electrical conductivity of 5 MS/m; body3's bottom at 300 K and 0 V, 10 kW/m2 into body7's top and "
+            "0.01 V on it, so that heat and current cross the pair. The steady heat run of version 6 (no study), a "
+            "transient_heat study, an electric study and a joule study (10 s in 10 steps where timed), each run at "
+            "h 2.5 mm with the pair in contact and again with the same document's pair bonded: each record equals "
+            "the bonded one bit for bit, the mesh key included (section 11.2: the key is that of the state solved), "
+            "the embedded document, the run ID and the times excluded; where a record names the pair's state it "
+            "names bonded (section 11.4). No contact key and no contact warning in these records."),
+    })
+    thermo = {"kind": "thermo_structural", "reference_kelvin": 300.0, "heat": "heat"}
+    point = {"kind": "sweep", "study": "the structural study of the run",
+             "parameter": {"kind": "condition", "condition": "the pressure condition's ID", "key": "pa"},
+             "values": [5e6, 1e7]}
+    cases.append({
+        "id": "CT9b", "criteria": [6], "status": "registered",
+        "title": "A contact pair in modes (separated), thermo_structural (refused before any solve) and a sweep",
+        "start": "stack",
+        "steps": [conductor("body3"), conductor("body7"), cond("fixed", [face("start")]), cond("fixed", [upper("end")]),
+                  {"op": "records_equal", "label": "modes", "study": {"kind": "modes", "count": 3,
+                                                                      "element_order": 1},
+                   "h_mm": 2.5, "interfaces": [contact("body3", "body7"), state("body3", "body7", "separated")],
+                   "compare": same, "expect": {"state_named": {"~body3|body7": "separated",
+                                                               "where": "wherever the record names the pair's "
+                                                                        "state"}}},
+                  {"op": "start", "fixture": "stack"}, *hot, *holding,
+                  {"op": "refused", "label": "thermo", "interface": contact("body3", "body7"), "study": thermo,
+                   "also_studies": [heat], "h_mm": 2.5, "code": "CAD_STRUCTURE", "params": {"reason": "contact_kind"},
+                   "when": "before_any_solve", "no_record": True},
+                  {"op": "records_equal", "label": "heat_beside", "study": heat,
+                   "also_studies": [thermo], "h_mm": 2.5,
+                   "interfaces": [contact("body3", "body7"), state("body3", "body7", "bonded")], "compare": same},
+                  {"op": "records_equal", "label": "thermo_one_side", "study": {**thermo, "bodies": ["body3"]},
+                   "also_studies": [heat], "h_mm": 2.5,
+                   "interfaces": [contact("body3", "body7"), state("body3", "body7", "bonded")], "compare": same},
+                  {"op": "start", "fixture": "stack"}, material("body3", "steel"), material("body7", "steel"),
+                  *holding, cond("pressure", [upper("end")], pa=1e7),
+                  {"op": "sweep", "label": "sweep", "interface": contact("body3", "body7"), "study": study(1),
+                   "sweep": point, "h_mm": 2.5,
+                   "expect": {"each_point": "equals the single run of the structural study with the value written "
+                                            "to the pressure, " + same,
+                              "point_1e7": uniform_expect(stack, 1e7, 100.0, "lower", "~body3|body7")}}],
+        "expect_text": (
+            "On CT1's blocks. Modes: each block held by its own support (body3's bottom, body7's top), a modes study "
+            "of 3 modes at order 1, h 2.5 mm: the record with the pair in contact equals that of the same document "
+            "with the pair separated bit for bit (section 11.4), the mesh key included, the embedded document, the "
+            "run ID and the times excluded. thermo_structural: CT9a's heat conditions and CT1's supports, a "
+            "transient_heat study 'heat' and a thermo_structural study over it (reference 300 K): the "
+            "thermo_structural study is refused with CAD_STRUCTURE, reason contact_kind, before any solve, its heat "
+            "part included (no record, nothing solved); the heat study of the same document runs and equals the "
+            "bonded document's record; the thermo_structural study with bodies [body3], which leaves out one side of "
+            "the pair, runs as today: its record equals the bonded document's (version 16 section 18.2 frees the "
+            "face of a left-out body either way). Sweep: CT1's structural study at order 1 swept over the pressure, "
+            "5 and 10 MPa: each point equals the single run with that pressure bit for bit but for the embedded "
+            "document, the run ID and the times, and the 10 MPa point meets CT1's values at 1e-9."),
+    })
 
     # CT10: nothing changes without a contact entry
     cases.append({
@@ -526,7 +691,8 @@ def build():
             "'contact' in a version 16 document; a thermo_structural study with the contact pair with CAD_STRUCTURE, "
             "reason contact_kind; a run whose memory count is above its limit with contact_memory and its params, the "
             "limit set below the count the refusal itself reports (section 11.10 fixes no figure yet). "
-            "contact_free and contact_lifts are CT7's and CT8's. contact_settle, contact_missed and the record "
+            "contact_free and contact_lifts are CT7's and CT8's (and CT5's, CT15's, CT16's and CT17's), "
+            "contact_unfixed CT17's. contact_settle, contact_missed and the record "
             "check (reason contact) are the engine's and the server's own failures and are not made to happen here; "
             "their tests are theirs."),
     })
@@ -607,16 +773,118 @@ def build():
            {"op": "start", "fixture": "tee_e12"}]
         + tee_steps(cond("force", [boss_top], fx=0, fy=0, fz=-1000.0))
         + [{"op": "refused", "label": "outside", "interface": contact("body3", "body7"), "study": study(1),
-            "h_mm": 2.0, "code": "CAD_STRUCTURE",
+            "h_mm": 2.0, "code": "CAD_STRUCTURE", "when": "before_solve",
             "params": {"reason": "contact_lifts", "bodies": ["body7"],
-                       "free": [{"kind": "rotation", "axis": "y", "point_mm": "not gated (section 11.14 list)"}]}}],
+                       "free": [moves((["body7"], turn("y", "not gated")))], "one_way": True}}],
         "expect_text": (
             tee_text + "1000 N down on the boss, once with its centre at e = 6 mm from the middle of the base "
             "(half-width a = 10 mm) and once at e = 12 mm, beyond the base. Inside: the run solves, the contact's "
             "force is 1000 N (1e-9) with its centre at e (from field.contacts, within one edge), part of the contact "
-            "may lift (reported). Outside: no equilibrium, refused with CAD_STRUCTURE, reason contact_lifts, bodies "
-            "[body7] and the tipping rotation about y; the point of that rotation is not gated until the contract "
-            "says which point it is."),
+            "may lift (reported). Outside: no equilibrium, found before the solve by the balance of section 11.6: "
+            "refused with CAD_STRUCTURE, reason contact_lifts, bodies [body7], free one entry, body7's tipping "
+            "rotation about y, one_way true. The point of that rotation is not gated: the balance's certificate is "
+            "any tipping that lifts the base and keeps the cap's top in its plane, and its axis may cross anywhere "
+            "from the base's edge to the load."),
+    })
+
+    # CT16: groups held through each other, or only seeming to be
+    def sides(body, feature, sketch, pre):
+        return [f"{body}/{feature}/{sketch}/side/{pre}{n}" for n in ("left", "right", "bottom", "top")]
+    tower = [("body3", "extrude2", "sketch1", ""), ("body8", "extrude6", "sketch5", "b-"),
+             ("body12", "extrude10", "sketch9", "c-"), ("body16", "extrude14", "sketch13", "d-")]
+    tags16 = ["~body3|body8", "~body8|body12", "~body12|body16"]
+    layers16 = [(0.005, m["steel"]["young_modulus"], m["steel"]["poisson_ratio"])] * 4
+
+    def tower_expect():
+        e = uniform_expect(layers16, 1e7, 100.0, "lower", tags16[0])
+        e["contacts"] = {t: copy.deepcopy(e["contacts"][tags16[0]]) for t in tags16}
+        return e
+    cases.append({
+        "id": "CT16", "criteria": [5], "status": "registered",
+        "title": "Groups held only through each other: two blocks free along z together; a stack of three on a floor "
+                 "held",
+        "start": "stack",
+        "steps": [material("body3", "steel"), material("body7", "steel"), cond("symmetry", LOW_SIDES + UP_SIDES),
+                  cond("pressure", [upper("end")], pa=1e7),
+                  {"op": "refused", "label": "two", "interface": contact("body3", "body7"), "study": study(1),
+                   "h_mm": 2.5, "code": "CAD_STRUCTURE_ANCHOR", "when": "before_solve",
+                   "params": {"reason": "contact_free", "bodies": ["body3", "body7"],
+                              "free": [moves((["body3"], shift("z")), (["body7"], shift("z")))]}},
+                  {"op": "start", "fixture": "three_stack"}]
+        + [material(b, "steel") for b, _, _, _ in tower]
+        + [cond("symmetry", [f for t in tower for f in sides(*t)]), cond("fixed", [face("start")]),
+           cond("pressure", ["body16/extrude14/sketch13/end"], pa=1e7)]
+        + [{"op": "run", "label": f"three-o{order}",
+            "interfaces": [contact("body3", "body8"), contact("body8", "body12"), contact("body12", "body16")],
+            "study": study(order), "h_mm": 2.5, "expect": tower_expect()} for order in (1, 2)],
+        "expect_text": (
+            "Two: CT1's blocks with their eight side faces held by symmetry and nothing else, no support along z, "
+            "10 MPa on body7's top. Each block is held along z by the other's contact, yet the two move along z "
+            "together: section 11.6 checks all groups at once and refuses before the solve with "
+            "CAD_STRUCTURE_ANCHOR, reason contact_free, bodies [body3, body7], free one entry in which both groups "
+            "move, body3 along z and body7 along z. Three: a floor (body3, 10 x 10 x 5 mm, its bottom held) with "
+            "three 10 x 10 x 5 mm steel blocks stacked on it (body8, body12, body16), the sides of all four held by "
+            "symmetry, each block in contact with the one below (the lower the slave), 10 MPa on the top; order 1 "
+            "and 2 at h 2.5 mm. The upper blocks are held through the ones below and the run solves: the uniform "
+            "state u_z = -p z / E_oed through all four layers, each contact's total force 1000 N, the load on the "
+            "top, with 10 MPa at every slave vertex; exact, so gated at 1e-9 as CT1."),
+    })
+
+    # CT17: a block between walls, and beside one wall
+    blk = "body12/extrude10/sketch9"
+    floor17 = [material(b, "steel") for b in ("body3", "body8", "body12")]
+    hold17 = [cond("fixed", [face("start")]), cond("symmetry", [f"{blk}/side/c-bottom", f"{blk}/side/c-top"])]
+    down = cond("force", [f"{blk}/end"], fx=0, fy=0, fz=-1000.0)
+    one_wall = [contact("body12", "body3"), contact("body12", "body8")]
+    on_floor = {"normal_force_n": {"value": 1000.0, "tol": {"rel": PATCH}},
+                "force_n": {"value": [0.0, 0.0, 1000.0], "tol": {"abs_of_norm": PATCH}}}
+    cases.append({
+        "id": "CT17", "criteria": [5], "status": "registered",
+        "title": "A block between two walls is held though neither may press; beside one wall it is not: "
+                 "contact_unfixed, contact_lifts, or solved",
+        "start": "walls",
+        "steps": [*floor17, material("body16", "steel"), *hold17, down,
+                  {"op": "run", "label": "two_walls", "interfaces": [*one_wall, contact("body12", "body16")],
+                   "study": study(1), "h_mm": 2.5, "expect": {
+                       "contacts": {"~body3|body12": on_floor},
+                       "walls_force_n": {"measure": "force_n of ~body8|body12 plus force_n of ~body12|body16",
+                                         "value": [0.0, 0.0, 0.0], "tol": {"abs": PATCH * 1000.0}},
+                       "reported": ["normal_force_n of each wall (zero or pressing)"]}},
+                  {"op": "start", "fixture": "one_wall"}, *floor17, *hold17, down,
+                  {"op": "refused", "label": "one_wall", "interfaces": one_wall, "study": study(1), "h_mm": 2.5,
+                   "code": "CAD_STRUCTURE", "when": "after_solve",
+                   "params": {"reason": "contact_unfixed", "bodies": ["body12"],
+                              "free": [moves((["body12"], shift("x")))], "one_way": True}},
+                  {"op": "start", "fixture": "one_wall"}, *floor17, *hold17, down,
+                  cond("force", [f"{blk}/side/c-right"], fx=100.0, fy=0, fz=0),
+                  {"op": "refused", "label": "away", "interfaces": one_wall, "study": study(1), "h_mm": 2.5,
+                   "code": "CAD_STRUCTURE", "when": "before_solve",
+                   "params": {"reason": "contact_lifts", "bodies": ["body12"],
+                              "free": [{"moves": [{"bodies": ["body12"], "motion": "not gated"}]}], "one_way": True}},
+                  {"op": "start", "fixture": "one_wall"}, *floor17, *hold17, down,
+                  cond("force", [f"{blk}/side/c-right"], fx=-100.0, fy=0, fz=0),
+                  {"op": "run", "label": "toward", "interfaces": one_wall, "study": study(1), "h_mm": 2.5,
+                   "expect": {"contacts": {
+                       "~body3|body12": on_floor,
+                       "~body8|body12": {"normal_force_n": {"value": 100.0, "tol": {"rel": PATCH}},
+                                         "force_n": {"value": [100.0, 0.0, 0.0], "tol": {"abs_of_norm": PATCH}}}}}}],
+        "expect_text": (
+            "A steel floor 30 x 10 x 5 mm (body3, its bottom held) with two steel walls 5 x 10 x 10 mm standing on "
+            "it at x = 0 to 5 (body8) and x = 25 to 30 (body16), bonded to it (no entry), and a steel block "
+            "20 x 10 x 10 mm (body12) that fits exactly between them on the floor; the block's faces y = 0 and "
+            "y = 10 held by symmetry; the block in contact with the floor and with each wall (the block the slave); "
+            "1000 N down on its top; order 1 at h 2.5 mm. Between two walls: the run solves (section 11.6: moving "
+            "the block toward either wall closes that wall's gap, so it is held whether or not a wall presses); "
+            "the floor's force on the block is (0, 0, 1000) N and its normal force 1000 N (1e-9: nothing else "
+            "carries z), the two walls' forces sum to zero within 1e-9 of 1000 N (nothing else carries x), each "
+            "wall's normal force reported (zero or pressing). Beside one wall (body16 absent), pressed down only: "
+            "after the solve nothing fixes the block along x, it can move away from the wall: refused with "
+            "CAD_STRUCTURE, reason contact_unfixed, bodies [body12], free one entry, body12's translation along x, "
+            "one_way true. With 100 N more on the block's face x = 25 pushing it away from the wall: no pressure "
+            "balances it, found before the solve: contact_lifts, bodies [body12], free one entry naming body12 "
+            "(its motion not gated: the balance's certificate is any motion that takes the block off the wall "
+            "without closing the floor, and need not be unique), one_way true. With the 100 N toward the wall: "
+            "the run solves, the wall's force on the block is (100, 0, 0) N and the floor's (0, 0, 1000) N (1e-9)."),
     })
     return cases, lame, beams
 
@@ -629,7 +897,12 @@ def fixtures():
         "tee_e6": tee_on_plate((40, 20, 5), (20, 10, 10), (40, 10, 5), (4, 4, 2), 26.0),
         "tee_e12": tee_on_plate((40, 20, 5), (20, 10, 10), (40, 10, 5), (4, 4, 2), 32.0),
         "core_in_tube": core_in_tube(10, 20, 10),
-        "block": box(10, 10, 5),
+        "block": part(box(10, 10, 5)),
+        "three_stack": boxes((10, 10, 5), [("body8", face("end"), 0, 0, (10, 10, 5)),
+                                           ("body12", "body8/extrude6/sketch5/end", 0, 0, (10, 10, 5)),
+                                           ("body16", "body12/extrude10/sketch9/end", 0, 0, (10, 10, 5))]),
+        "walls": walls(True),
+        "one_wall": walls(False),
     }
 
 
@@ -639,7 +912,7 @@ def corpus():
         "format": "openphysics-cad-contact-cases",
         "version": 1,
         "registered": "2027-01-01",
-        "registered_against": "contract version 17 section 11, draft (claude/cad17-contact-contract bf847f0e00), "
+        "registered_against": "contract version 17 section 11, draft (claude/cad17-contact-contract-2 00c4f3f793), "
                               "before any code of its solve",
         "page": "docs/packages/simcase/cad_contact_acceptance.md",
         "about": "Frictionless contact between CAD bodies (contract version 17 section 11): references from closed "
@@ -655,25 +928,32 @@ def corpus():
             "4": "A partly lifting contact agrees with an independent code on the same mesh at the discretization's "
                  "tolerances.",
             "5": "Supports and contacts together hold a group, as section 11.6 says before and after the solve.",
-            "6": "Nothing changes without a contact entry; the other study kinds treat a pair as the user decides.",
+            "6": "Nothing changes without a contact entry; the other study kinds treat a pair as section 11.4 says.",
             "7": "An assembly's instance bodies are paired as a part's bodies.",
             "8": "The refusals of sections 11.2 and 11.9 give their code, path and params.",
         },
         "steps": {
             "set_material": "A material for the body (version 11 section 4; thermal_conductivity 10 W/(m K) added "
-                            "by the runner, as the modes corpus does).",
+                            "by the runner where the step gives none, as the modes corpus does).",
             "set_condition": "A structural condition on faces; a face named in words is found on the replayed model "
                              "by the runner as the words say.",
-            "set_interface": "A pair's state (section 11.2); in a run step, the interface entry the run uses, None "
-                             "for none (bonded).",
+            "set_interface": "A pair's state (section 11.2); in a run step, interface is the entry the run uses "
+                             "(None for none: bonded) and interfaces the entries when there are several.",
             "start": "Continue from a fixture, the conditions cleared.",
             "run": "Run the study at h_mm and check expect against the record.",
             "refused": "Run and expect the refusal's code and path or params; a params value written as a phrase is "
-                       "computed by the runner as it says.",
+                       "computed by the runner as it says, and one written 'not gated' is not compared. when: "
+                       "before_solve (no factorization of the contact solve started), before_any_solve (nothing of "
+                       "any study solved, a heat part included) or after_solve. params_tol: a tolerance for the "
+                       "params value at that path; params otherwise compared exactly.",
             "compare_runs": "Compare a field of two runs on the same mesh.",
             "ratio": "The ratio of a quantity of two runs.",
             "same_mesh_contact_reference": "Solve the record's mesh again with cad_contact_reference.solve and compare.",
             "records_unchanged": "Run corpora before and after and compare their records.",
+            "records_equal": "Run the study (also_studies beside it in the document) once with each of the two "
+                             "interface entries and compare the two records as compare says; state_named: the "
+                             "state the record names for the pair.",
+            "sweep": "Run the sweep over the study as the run step would, and check each point as expect says.",
             "add_instance": "As the assembly corpus (cad_assembly_cases.json).",
             "add_constraint": "As the assembly corpus.",
             "set_body": "As the assembly corpus.",
