@@ -7,8 +7,8 @@ structure solve of the run (the iterations per interval times the intervals) and
 The model holds only where the path is known to be direct before meshing, 3N <= 10 000 on the structure's mesh;
 where it is not known, and with a table on E, the structure part keeps version 14's rule (version 12's
 structural term times the iteration count per interval). The heat part and the base are unchanged.
-On one mesh at order 1, without a table of E or alpha, cad_document_v16.md section 21.2 times the run instead: solved
-once, plus every solve of the loop. The estimate route's runs need the pinned CAD worker and the compiled mesher."""
+On one mesh at order 1, without a table of E, cad_document_v16.md section 21.2 times the run instead: solved once, plus
+every solve of the loop, the heat's factored anew with a table of alpha. The estimate route's runs need the pinned CAD worker and the compiled mesher."""
 import json
 from pathlib import Path
 
@@ -87,14 +87,47 @@ def test_a_loop_that_keeps_its_factorizations_is_timed_as_solved_once_and_its_so
     assert typical is None or (out["time_s"], out["coupling"]["time_worst_s"]) == (typical, worst)
 
 
-def test_a_table_of_the_expansion_keeps_version_14s_rule(native):
+def table_loop(t, intervals, iterations, structure=None):
+    """The same with a table of the expansion: the heat assembled and factored at every solve."""
+    s = t if structure is None else structure
+    return 2.2 + (0.379 * s + 0.370 * (t - s)) / 1000.0 + iterations * intervals * (0.019 * t + 0.0081 * s) / 1000.0
+
+
+def test_a_table_of_the_expansion_is_timed_by_its_heat_factored_at_every_solve(native):
     """The heat's capacity then follows the temperature, so each of the loop's heat solves factors anew."""
     doc = plate()
     doc["materials"][0]["thermal_expansion"] = te.ALPHA
     out = cad_study.estimate(doc, "study99", 1.0)
+    t = 1.2 * expected_of(doc, "study99", 1.0)[0]
+    assert out["time_s"] == tenths(table_loop(t, 10, 6)) and out["time_margin"] == 1.2, out
+    assert out["coupling"]["time_worst_s"] == tenths(table_loop(t, 10, 50)), out
+    # its memory is that of the loop that keeps the elastic factorization
+    assert out["memory_advice_mb"] == cad_study.estimate(plate(), "study99", 1.0)["memory_advice_mb"]
+
+
+def test_a_table_of_the_expansion_over_very_many_intervals_keeps_version_14s_rule(native):
+    """Version 14's rule does not count the intervals, and is then the shorter: no run is warned of that was not."""
+    doc = plate(steps=400)
+    doc["materials"][0]["thermal_expansion"] = te.ALPHA
+    out = cad_study.estimate(doc, "study99", 1.0)
     t, n, once = _sizes(doc, 1.0)
     assert 3 * n > 10_000 and "time_margin" not in out
-    assert out["time_s"] == tenths(2.2 + 6 * (once - 2.2)), out
+    assert out["time_s"] == tenths(2.2 + 6 * (once - 2.2)) < table_loop(1.2 * t / 1.86, 400, 6), out
+
+
+def test_every_measured_loop_with_a_table_of_the_expansion_took_less_than_its_time():
+    """data/cad_loop_time.json, table_runs: as they ran, and with six iterations in every interval at their own seconds a
+    solve. Six of them set the number; of the 14 one is still warned of under the limit of 900 s, at 706 s."""
+    shares, warned = [], []
+    for r in RUNS["table_runs"]:
+        t, solves = 1.2 * r["count"], 6 * r["intervals"]
+        each = (r["heat_s"] + r["structure_s"]) / r["iterations"]
+        shares.append(max(r["seconds"], r["seconds"] + (solves - r["iterations"]) * each) / cad_limits.table_loop_s(t, t, solves))
+        if cad_limits.table_loop_s(t, t, solves) > 900:
+            warned.append((r["file"], r["seconds"]))
+        assert r["peak_mb"] < 0.8 * cad_limits.loop_mb(t, t, 0.0, 10, 10)[1], r          # v 0: the least it can be
+    assert len(shares) == 14 and max(shares) < 0.95, shares
+    assert warned == [("nist_ftc_07_asme1_rd.stp", 706.0)]
 
 
 def test_a_compact_body_of_400_000_tetrahedra_is_timed_as_iterating(native):
