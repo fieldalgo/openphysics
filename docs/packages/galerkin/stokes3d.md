@@ -151,6 +151,13 @@ elasticity, through one adapter, `galerkin/_stokes3d_adapter.py`.
     velocity nodes: a right-angled triangular duct was −14 % with one, triangular necks −10 to −27 % with two or three. Some
     ducts with three were only 5 to 6 % off. A rhombic duct one cell across, −50 % at 45°, is caught here: its slanted
     neighbours hide the facing wall from the count above. Beside another, open passage only a section with one free node is found.
+    A section with one free node that only closes a pocket by an opening is not counted: where an inlet with a prescribed
+    velocity meets two walls, a few corner cells fed by one inlet face can lie behind such faces. Their flow is the
+    inlet's, not that of a passage, and a 12 mm square duct with four to eight cells across warned there until
+    2027-01-01 (1 free node 1.1 mm from the inlet). The pocket must lie among the cells that share a vertex with the
+    cells around the node and join the rest only through an opening the rest also reaches; a loop blocked at one
+    section beside a duct's corner is still found. A passage blocked at a single section right next to an opening, whose
+    cells before it fit that description, is left out too.
   - **No warning does not mean an accurate result.** A right-angled triangular duct with 4 or 5 free nodes was 10 to 11 %
     off in silence, rhombic ducts two cells across 7 to 13 % (2 to 5 % at three), and two walls that meet at an edge below 30° are not counted across. The coarse outline of a round pipe
     is not judged: with 8 points around, the octagon alone carries 19 % less than the circle. Near two cells a square neck

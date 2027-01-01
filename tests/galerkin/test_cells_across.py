@@ -229,6 +229,29 @@ def test_a_blocked_side_passage_is_found_and_a_dead_end_is_not():
     assert "blocked by the mesh" not in (noticed(with_side_passage(False)) or "")
 
 
+def chambers(step):
+    """The 3 x 3-cell square duct along z (9 layers) and two chambers beside it, of cells ``step`` wide beyond x = 1 and
+    y = 1, each open to the duct through a wide mouth: a lower one (x 1 to 1 + 3 step, y 0 to 1 + step, layers 1-3)
+    through the duct's face x = 1, an upper one (x 0 to 1 + step, y 1 to 1 + 3 step, layers 4-7) through its face y = 1.
+    They touch in one cell face, x and y 1 to 1 + step at z = 4/3, whose corner is on the duct's corner edge: the loop
+    through them is one cell across there only, and that section has one free velocity node."""
+    x = np.concatenate([lines(3), 1 + step*np.arange(1, 4)])
+    nodes, tets = grid(x, x, lines(9, 3.0))
+    c = nodes[tets].mean(axis=1)
+    i, j, k = (np.searchsorted(line, c[:, n]) - 1 for n, line in enumerate((x, x, lines(9, 3.0))))
+    keep = (((i <= 2) & (j <= 2)) | ((i >= 3) & (j <= 3) & (k >= 1) & (k <= 3))
+            | ((i <= 3) & (j >= 3) & (k >= 4) & (k <= 7)))
+    used, tets = np.unique(tets[keep], return_inverse=True)
+    return channel(nodes[used], tets.reshape(-1, 4), 3.0)
+
+
+def test_a_loop_blocked_at_one_section_beside_a_corner_is_found():
+    """The two sides of the section are one piece of fluid, through the duct right beside it: still a blocked loop."""
+    text = noticed(chambers(0.25))
+    assert text.startswith("the whole flow through a passage crosses a section with only 1 free velocity node near "
+                           "(1.125, 1.125, 1.333) m")
+
+
 def test_a_symmetric_quarter_counts_as_the_whole_duct():
     """One cell in a quarter of a square duct has 2 free nodes in its section; the duct of 2 x 2 cells has 8."""
     nodes, tets = grid(lines(1, 0.5), lines(1, 0.5), lines(4, 2.0))

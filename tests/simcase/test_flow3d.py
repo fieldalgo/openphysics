@@ -539,3 +539,28 @@ def test_a_second_run_of_a_document_replaces_its_cells_across_diagnostic():
     fine = run(second.doc, verbose=False)
     assert len(fine.mesh.tets) > len(second.mesh.tets) and counted(fine) == 0
     assert type(fine.doc.diagnostics) is type(first.doc.diagnostics) is DiagnosticList
+
+
+def square_duct_along_x(size):
+    """A 12 mm square water duct 36 mm long on the layers route (one 12 mm water layer along z), inlet left at 1 mm/s,
+    outlet right, the other four sides walls."""
+    zero, inlet = ["0 m/s", "0 m/s", "0 m/s"], ["1 mm/s", "0 m/s", "0 m/s"]
+    component = {"dimension": "3d", "length_unit": "mm", "background": {"material": None},
+                 "domain": {"xmin": 0, "xmax": 36, "ymin": 0, "ymax": 12, "zmin": 0, "zmax": 12},
+                 "features": [{"name": "fluid", "type": "layers", "z0": 0,
+                               "layers": [{"name": "fluid", "thickness": 12, "material": "water"}]}]}
+    return {"openphysics": "0.3", "name": "square duct", "geometry": {"version": 1, "components": {"c": component}},
+            "materials": {"water": {"dynamic_viscosity": "1e-3 Pa s", "mass_density": "1000 kg/m^3"}},
+            "physics": {"f": {"type": "flow.stokes3d",
+                              "prescribed_velocity": {"bottom": zero, "top": zero, "z0": zero, "z1": zero, "left": inlet},
+                              "traction": {"right": ["0 Pa"] * 3}}},
+            "mesh": {"element_size": f"{size} mm"}, "study": {"type": "single"},
+            "results": {"save_fields": False, "plots": False}}
+
+
+@pytest.mark.parametrize("size", [2.9, 3.0])
+def test_the_corner_of_a_prescribed_inlet_is_no_narrow_passage(size):
+    """Four to eight cells across a square duct: the corner where the inlet meets two walls has a pocket of a few cells
+    fed by one inlet face, behind faces with one free velocity node. It is no passage of the flow, so no warning (it
+    said 1 free node near (0.001125, 0.00075, 0.0105) m until 2027-01-01)."""
+    assert cells_across(square_duct_along_x(size)) == []
