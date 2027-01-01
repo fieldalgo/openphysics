@@ -40,9 +40,10 @@ def _refused(code, message, **params):
 #: how long a cancel waits for the run's thread to give the compute slot back, or a sweep's to end, once its
 #: process is killed
 SLOT_WAIT_S = 5
-#: cad_stage7c.md sections 1.3 and 1.5: the statuses of a pair a run may use unconfirmed, and its states
+#: cad_stage7c.md sections 1.3 and 1.5: the statuses of a pair a run may use unconfirmed, and its states (with
+#: `contact` of cad_document_v17.md section 11)
 UNCONFIRMED_STATUSES = ("changed", "ambiguous", "inert")
-UNCONFIRMED_STATES = ("bonded", "separated", "none")
+UNCONFIRMED_STATES = ("bonded", "separated", "contact", "none")
 
 
 def unconfirmed_pairs(pairs):

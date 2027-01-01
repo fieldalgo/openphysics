@@ -255,6 +255,33 @@ def capacity_refusal(doc, solid, study, heat):
     return None
 
 
+def contact_pairs(doc, solid):
+    """The contact tags of the touching pairs of ``solid`` that the document sets in contact (cad_document_v17.md
+    section 11), in the reply's order: the pairs a study on ``solid`` solves as contact."""
+    contact = {frozenset(i["bodies"]) for i in doc.get("interfaces", []) if i.get("state") == "contact"}
+    return [c["tag"] for c in solid.get("contacts", []) if frozenset(c["bodies"]) in contact]
+
+
+def contact_refusal(doc, elastic, study):
+    """A study that solves a pair in contact and cannot yet (cad_document_v17.md section 11.4): a thermo_structural
+    study is refused with ``contact_kind``, the engine's contact solve taking no thermal strain; a structural study is
+    refused with ``contact_not_built`` until the contact solve of section 11.5 is built, so that no run answers as if
+    the pair were separated or bonded. A modes study solves the pair as separated and is not refused. ``elastic`` is the
+    solve's bodies (section 18), so a pair with a left-out body is not solved and not refused."""
+    kind = study["kind"]
+    pairs = contact_pairs(doc, elastic) if kind in ("structural", "thermo_structural") else []
+    if not pairs:
+        return None
+    if kind == "thermo_structural":
+        return _refused("CAD_STRUCTURE", f"Study {study['id']} solves a pair in contact ({', '.join(pairs)}); contact is not "
+                        "solved with heat and stress in this version. Set the pair to bonded or separated for this "
+                        "study, or leave one of its bodies out of the study's bodies.",
+                        reason="contact_kind", pairs=pairs)
+    return _refused("CAD_STRUCTURE", f"Study {study['id']} solves a pair in contact ({', '.join(pairs)}); the contact solve "
+                    "is not built yet. Set the pair to bonded or separated for now.",
+                    reason="contact_not_built", pairs=pairs)
+
+
 def listed_solid(solid, bodies):
     """The worker's reply as the elastic solve of a study listing ``bodies`` sees it (cad_document_v16.md section
     18.2): the listed bodies, in the reply's order, and the contacts between two of them; ``solid`` itself without
@@ -467,7 +494,8 @@ def check(doc, study, h_mm=None, curve_tolerance_mm=None, several_meshes=False):
         if refusal:
             return dict(refusal=refusal)
     solid = prepared["solid"]
-    bonded = cad_heat.bonded_contacts(model, solid)
+    # cad_document_v17.md section 11.2: a pair in contact is meshed apart for the elastic solve, as a separated one
+    bonded = cad_heat.bonded_contacts(model, solid, contact_separated=True)
     plc = cad_mesh.Plc(solid)
     axes = symmetry_axes(model, plc)
     size = float(np.ptp(plc.points, axis=0).max()) if len(plc.points) else 0.0
@@ -484,6 +512,7 @@ def check(doc, study, h_mm=None, curve_tolerance_mm=None, several_meshes=False):
               lambda: study_runs.table_refusal(model, elastic, study, ("young_modulus",)) if not thermal else None,
               lambda: reference_refusal(model, solid, study),
               lambda: capacity_refusal(model, elastic, study, heat),   # section 18.4: the listed bodies only
+              lambda: contact_refusal(model, elastic, study),
               lambda: anchor_refusal(model, elastic, bonded, solid, study.get("bodies")),
               lambda: symmetry_refusal(model, solid, axes)):
         refusal = c()
