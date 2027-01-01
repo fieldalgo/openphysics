@@ -704,3 +704,35 @@ def test_a_contact_solve_out_of_time_is_refused_by_name(native, in_process_study
     params = out["params"]
     assert list(params) == ["reason", "duration_s", "sets", "unknowns"] and params["reason"] == "contact_time"
     assert params["duration_s"] >= 0 and params["sets"] >= 0 and params["unknowns"] > 0
+
+
+def test_a_contact_inside_one_bonded_group_is_refused_before_meshing(native):
+    """Section 11.9: two blocks standing side by side on a plate, each bonded to it, and in contact with each other are
+    one group of bonded bodies, which the engine solves as one body: refused before meshing with contact_same_group,
+    naming the pair, its two bodies and the bonded pairs that join them. Setting one of those to separated solves it."""
+    import cad_enclosure_docs as D
+    cmds = [D.rect("s1", "XY", 0, 0, 20, 10, "a"), D.ext("e2", "s1", "body3", "new", 2),
+            D.rect("s3", "wp1", 0, 0, 10, 10, "b"), D.ext("e4", "s3", "body6", "new", 5),
+            D.rect("s5", "wp1", 10, 0, 20, 10, "c"), D.ext("e6", "s5", "body9", "new", 5)]
+    doc, refusal = cad_heat.upgrade_to_v6(D.doc(cmds, [D.wp(1, 2)]))
+    assert refusal is None, refusal
+    got = cad_replay.replay(dict(doc, version=17))
+    assert got["ok"], got
+    bottom = [f["reference"] for b in got["bodies"] if b["id"] == "body3" for f in b["face_table"]
+              if f["surface"] == "plane" and abs(f["centroid_mm"][2]) < 1e-9]
+    mat = dict(id="mat90", name="Steel", thermal_conductivity=50.0, density=7800.0, specific_heat=500.0,
+               young_modulus=2.0e11, poisson_ratio=0.3, thermal_expansion=1.2e-5)
+    doc = dict(doc, version=17, next_id=200, materials=[mat],
+               bodies=[dict(body=b, material="mat90") for b in ("body3", "body6", "body9")],
+               interfaces=[{"bodies": ["body6", "body9"], "state": "contact"}],
+               conditions=[dict(id="bc80", kind="fixed", faces=bottom, unresolved=[])],
+               studies=[dict(id="study99", name="S", kind="structural")])
+    checked = cad_study.check(doc, "study99", 5.0)
+    refusal = checked.get("refusal")
+    assert refusal and refusal["code"] == "CAD_STRUCTURE", checked
+    params = refusal["params"]
+    assert list(params) == ["reason", "pair", "bodies", "bonded"] and params["reason"] == "contact_same_group"
+    assert params["pair"] == "~body6|body9" and params["bodies"] == ["body6", "body9"]
+    assert sorted(params["bonded"]) == ["~body3|body6", "~body3|body9"]
+    apart = dict(doc, interfaces=doc["interfaces"] + [{"bodies": ["body3", "body9"], "state": "separated"}])
+    assert "refusal" not in cad_study.check(apart, "study99", 5.0)
