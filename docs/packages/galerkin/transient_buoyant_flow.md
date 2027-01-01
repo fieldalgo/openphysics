@@ -304,9 +304,12 @@ against Table III No. 31 in brackets:
 - **T9 is registered, not met.**
   - On the judging mesh every T9 value is within its threshold.
   - But no level passed the registered stationarity test within the 20-period cap. The period lengths still change by
-    0.5–1e-4 over three periods, and the amplitudes still grow by 2–4e-4 per period. That is the slow approach of the
+    0.5–1e-4 over three periods, and the amplitudes still grow by 2–4e-4 per period
+    (levels 32 and 48; 6–9e-4 on level 24). That is the slow approach of the
     amplitude expected for this weakly growing oscillation.
   - Passing the test would need a longer cap than the registered one.
+  - The τ_ref/50 and τ_ref/100 runs of T10 reached their caps without passing it either: lengths 1.1e-4 and 1.4e-5,
+    amplitudes 8.6e-4 and 1.7e-3 over three periods.
 - **Level 48 used the graded mesh.** It ran on the graded 48 × 192, not on the uniform mesh named above, because the
   driver's `level` phase grades the mesh unless `--uniform` is given. It is not judged in either case.
 - **ΔP14 and the omitted values.** The magnitude of ΔP14 approaches the reference: the relative errors are 9.4e-2,
@@ -320,7 +323,7 @@ against Table III No. 31 in brackets:
 - **Cost (T13).**
   - At most three single-thread processes ran together.
   - Along the chain the logged step times sum to about 24 h, within 72 h: spin-up 8.5 h, then the levels 2.4, 3.1 and
-    9.8 h.
+    9.8 h. The 2.4 h of level 24 include repeated steps; the run itself was 4,750 steps.
   - Peak memory was not measured.
 
 One step on each mesh, one thread, measured before the study:
