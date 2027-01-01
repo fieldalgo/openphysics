@@ -288,11 +288,13 @@ def _levels(mesh, conductivity):
     return out
 
 
-def flag(doc, mesh, conductivity, current_density, terminals, **more) -> None:
+def flag(doc, mesh, conductivity, current_density, terminals, **more) -> Contacts:
     """Add ``W-CONTACT-WITHOUT-AREA`` to ``doc``, a solved conduction on ``mesh`` with ``conductivity`` (cells,) S/m and
     ``current_density`` (cells, dimension) A/m^2 between ``terminals``, once, where more than ``SHARE`` of a terminal's current goes
-    over such contacts. ``more`` goes to ``Contacts.weight``."""
-    _tell(doc, Contacts(mesh).weight(conductivity, current_density, terminals, **more))
+    over such contacts. ``more`` goes to ``Contacts.weight``. Returns the contacts, whose sides another check of the same mesh can use."""
+    contacts = Contacts(mesh)
+    _tell(doc, contacts.weight(conductivity, current_density, terminals, **more))
+    return contacts
 
 
 def flag_history(doc, mesh, steps, terminals, **more) -> None:
