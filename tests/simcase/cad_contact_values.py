@@ -722,7 +722,7 @@ def build():
             "could run but for the pair); a run whose memory count is above its limit with contact_memory and its params, the "
             "limit set below the count the refusal itself reports (section 11.10 fixes no figure yet). "
             "contact_free and contact_lifts are CT7's and CT8's (and CT5's, CT15's, CT16's and CT17's), "
-            "contact_unfixed CT17's. contact_settle, contact_missed and the record "
+            "contact_unfixed CT17's. contact_settle and the record "
             "check (reason contact) are the engine's and the server's own failures and are not made to happen here; "
             "their tests are theirs."),
     })
