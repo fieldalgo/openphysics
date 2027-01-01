@@ -157,7 +157,7 @@ test('the summary, its words and units; the rows, the warnings and the pressure 
  assert.deepEqual([surf.temperature_min.value,surf.temperature_max.unit],[0,'Pa']);
  assert.equal(surf.temperature_max.value,RECORD.surface.contact_pressure_max.value,'from 0 to the largest contact pressure');
  assert.equal(Object.hasOwn(surf,'contact_pressure'),false);
- assert.match(T.structureMapValuesText('contact_pressure').en,/the contact pressure at each vertex of the touching faces/);
+ assert.match(T.structureMapValuesText('contact_pressure').en,/^Colours: the contact pressure on the outer surface\. The touching faces lie between two bodies, so it shows only along their rim; 0 elsewhere\.$/);
  const sep=structuredClone(RECORD);
  assert.deepEqual(T.structureMaps({...sep,surface:(({contact_pressure,contact_pressure_max,...s})=>s)(sep.surface)}).map(m=>m.key),['von_mises','principal_max','principal_min','displacement'],'a record without contact: its maps as before');
 });
