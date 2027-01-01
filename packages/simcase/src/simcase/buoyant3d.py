@@ -526,6 +526,18 @@ MESH_CHECK_LIMIT = 0.023
 MESH_CHECK_UNKNOWNS = 108_676
 
 
+#: a temperature whose range is at most this many eps of its largest |T| is uniform to its rounding (the engine's own
+#: test before its plain-balance warning): its heat rates are round-off, and no balance or mesh change is judged
+UNIFORM_ROUNDING = 1e3
+
+
+def uniform_temperature(result) -> bool:
+    """Whether the solved temperature is uniform to its rounding: its heat rates and range are round-off, so the
+    energy balance and the mesh check have nothing to judge (a range of 1 mK at 300 K is 1.5e10 eps, judged)."""
+    T = np.asarray(result.heat.temperature, dtype=float)
+    return float(np.ptp(T)) <= UNIFORM_ROUNDING * np.finfo(float).eps * float(np.max(np.abs(T)))
+
+
 def _mesh_check(doc, prep, result):
     """The check's summary entry, with W-MESH-CHANGE when the change is above MESH_CHECK_LIMIT, or I-MESH-CHECK-OFF
     when it was not made (turned off, the finer flow above its size, or its own solve refused)."""
@@ -537,6 +549,10 @@ def _mesh_check(doc, prep, result):
     es = float(doc.si["mesh"]["element_size"])
     how = (f"to measure the mesh error, solve again with mesh.element_size {es / 2:.3g} m (half) and compare the heat "
            "rates")
+    if uniform_temperature(result):
+        span = float(np.ptp(np.asarray(result.heat.temperature, dtype=float)))
+        return {"checked": False, "reason": f"the temperature is uniform to its rounding (range {span:.3g} K): no heat "
+                                           "and no range to compare"}
     if doc.si["results"].get("mesh_check") is False:
         reason = "results.mesh_check is false"
     else:
@@ -787,7 +803,7 @@ class Buoyant3DRunResult(c3.Conjugate3DRunResult):
         # fluid entering without a temperature is the engine's "inflow without temperature" (W-BACKFLOW-TEMPERATURE,
         # from the converged state); the kind does not warn it a second time
         imbalance = float(engine.relative_energy_balance)
-        if imbalance > ENERGY_BALANCE_LIMIT:
+        if imbalance > ENERGY_BALANCE_LIMIT and not uniform_temperature(self):
             notes.append(Diagnostic("W-ENERGY-BALANCE", "mesh.element_size",
                                     f"the relative energy balance is {imbalance:.3g}, above {ENERGY_BALANCE_LIMIT:g}: "
                                     "the heat entering and leaving disagree by that share, so the mesh is too coarse "
