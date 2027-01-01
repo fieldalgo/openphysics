@@ -3412,13 +3412,36 @@ foam layer on a rigid wall (its absorption coefficient).
 - **Edit.** The tree lists the gas's values, the ambient temperature, the frequencies (a comma-separated list in one
   unit), one row per boundary that a condition names (its condition, prescribed pressure, outward normal velocity or
   specific impedance, and its value), a row that puts a condition on another boundary, the slip walls, the
-  transmission ends, the absorption boundary, each porous region (its model, its gas and its material's parameters for
-  that model) and the element size. Each field's label lists the reader's units, and the check route answers each
-  edit at its row; a field left as it is keeps the document's own text, so Apply without an edit changes nothing. A
-  warning acknowledged in the document (`accept` on a porous region or on `absorption`) is listed with its reason.
-  [Perforated plates](acoustics_perforated_plates.md) are shown, not edited: one read-only row per plate lists its
-  values, the run uses them as written and Apply keeps them. Acoustic screens, bonded sheets and the porous frame's
-  mounting are shown the same way, each on a read-only row.
+  transmission ends, the absorption boundary, the absorbers, plates and screens (below) and the element size. Each
+  field's label lists the reader's units, and the check route answers each edit at its row; a field left as it is
+  keeps the document's own text, so Apply without an edit changes nothing. A warning acknowledged in the document
+  (`accept` on a porous region, a plate, a screen, the bands or `absorption`) is listed with its reason. The reason of
+  an absorber, a plate, a screen or the bands goes when their values are changed here: it was given for the other values.
+- **Absorbers.** One row per [porous region](acoustics_porous_regions.md). The form asks for the model, the gas in the
+  pores and that model's values, then what the frame does. *Stands still* needs nothing more. *Drifts with the air*
+  needs the frame's density. *Moves and has stiffness* needs also its Young's modulus, Poisson's
+  ratio and loss factor, and one answer per wall the frame touches: *glued* or *slides*; a film glued to its face is
+  optional. The page knows the walls from the geometry. The one optional value of the pores is behind **More**, which
+  is open when it holds a value or a refusal. A frame that stops moving takes its wall answers and its films with it;
+  the material keeps the frame's values, and the run notes them as unused. No values are filled in: the form names two
+  published sources to look at.
+- **Perforated plates and screens.** One row per [plate](acoustics_perforated_plates.md) and per
+  [screen](acoustic_screens.md), its values in one line. On an absorber whose frame moves the form asks how it sits there: a plate is
+  glued to the frame or has a gap before it, and a screen is glued on and moves with the frame. When the frame stops
+  moving, a plate that was glued on touches the absorber.
+- **Add an absorber, a plate or a screen** asks what, then where, then only what that thing needs. An absorber goes
+  into a region that is drawn and holds the gas; the page writes a new material for it and gives it to the region. The
+  places of a plate or a screen are the boundaries between two regions with nothing on them yet; the page names the
+  chosen one in the geometry's `selections` when it has no name. Beyond these two the page writes nothing into the
+  geometry, and it draws nothing: without two regions there is no place, and the form says so. A plate's form follows
+  its choices (the open share or the hole spacing; computed edges or given factors; whether it touches an absorber,
+  asked only beside one). Until it is applied, what is chosen in this form is not in the model, and **Run** leaves it out. Nothing is chosen for you, and beside each field stand the values it can have. **Remove…**
+  opens a line that says what goes, with the button that does it: the boundary keeps its name, and an absorber's
+  region holds the gas again while its material stays. There is no undo.
+- **Frequencies as bands.** The frequency row takes single frequencies or [one-third octave bands](acoustic_bands.md): the first and the last band and
+  the number of frequencies in each. The bands' transmission loss and absorption are steps in the graphs over frequency
+  (dashed where a value is unresolved or not judged) and a table with the reason beside it. The row says how the mean is
+  formed and why there is no Rw.
 - **The frequencies.** The slider steps through them ("f = 500 Hz (frequency 2 of 4)"); the colour range is over all
   frequencies by default, or at this one. When the fields of every frequency do not fit in the record, they are kept at
   evenly spaced frequencies ("fields kept at n of m frequencies"); the slider still steps through every frequency, and
@@ -3429,7 +3452,8 @@ foam layer on a rigid wall (its absorption coefficient).
   largest) and the sound pressure level (dB re 20 µPa rms, 20 log10(|p| / (√2 · 20 µPa))). The fields are the kind's
   quadratic (P2) pressure: each triangle is drawn on its four sub-triangles, exact at the vertices and edge midpoints,
   and the probe reads the same sub-triangle, as the note under the map says. The kind gives no velocity field, so
-  there are no arrows.
+  there are no arrows. With an absorber whose [frame moves](acoustics_porous_regions.md) there is also the size of the
+  frame's displacement, |u| = √(|u_x|² + |u_y|²) (m), grey and "no moving frame here" everywhere else.
 - **Boundaries.** One row per boundary a condition names: the condition, and the mean pressure, the mean outward
   normal velocity (+ out of the gas) and the specific impedance, each as its real and imaginary part (time dependence
   exp(−iωt)), from the run's summary.
@@ -3437,29 +3461,32 @@ foam layer on a rigid wall (its absorption coefficient).
   impedances (W per metre of depth in 2d, W over the revolution in axisymmetric), both boundary-layer thicknesses, the
   pressure transfer ratio, power transmission coefficient and transmission loss, with `W-TRANSMISSION-END` beside the
   loss when the end is not anechoic, the sound absorption coefficient ("not defined here" when the kind gives none)
-  with the cut-on frequency of its boundary, each porous region's effective density and bulk modulus, and each
-  perforated plate's dissipation, transfer impedance and largest hole velocity with the limit of the linear model,
-  each acoustic screen's dissipation and transfer impedance, and the porous frame's share of the porous dissipation
-  (bonded sheets on a porous frame).
+  with the cut-on frequency of its boundary, each porous region's effective density and bulk modulus, the part of the
+  porous dissipation lost in a moving frame, each [screen](acoustic_screens.md)'s dissipation and transfer impedance, and
+  each perforated plate's dissipation, transfer impedance and largest hole velocity with the limit of the linear model
+  and its share of that limit in percent. The share holds for the drive as given: it doubles when the drive doubles.
 - **Balance.** input = viscous + thermal + absorbed (+ porous) (+ perforated plates) (+ screens) and its relative
   closure; the frame's share is inside the porous term and is not added again: "balances" at or below 1e-9
   (30 times the worst closure measured on the examples, a display bound), a `W-POWER-BALANCE` warning above.
 - **Over frequency.** One small graph per row: the transmission loss, the absorption coefficient (a gap where it is not
-  defined) and the porous dissipation, against frequency (a log axis past one decade), the shown frequency marked.
+  defined), the porous dissipation and the losses in the plates, the screens and the moving frame, against frequency (a log axis past one decade), the shown frequency marked.
 - **Warnings** are listed at the rows their paths name: `W-POROUS-RANGE` and `W-POROUS-MESH` at the porous region and
   the element size, `W-ABSORPTION-PLANE-WAVE` at the absorption row, `W-TRANSMISSION-END` at the transmission row,
-  `W-BOUNDARY-LAYER-RANGE` at the type row, `W-CELSIUS-AS-KELVIN` at the temperature, and the default boundaries as
+  `W-BAND-RESOLUTION` at the frequencies, `W-BOUNDARY-LAYER-RANGE` at the type row, `W-CELSIUS-AS-KELVIN` at the temperature, and the default boundaries as
   notes. A second driven boundary while the absorption coefficient is asked for is the kind's refusal at the absorption
   row, not a number.
 - **Bounds.** Each is refused after meshing and before the solve, with the estimate, what to change, and that the
   document still runs in full from Python and the command line: the kind's 300,000 unknowns; 2,000,000 unknowns ×
-  frequencies (measured on one thread: the resonator at 0.1 mm, about 158,000 unknowns at 12 frequencies, 101.7 s); a
+  frequencies (measured on one thread: the resonator at 0.1 mm, about 158,000 unknowns at 12 frequencies, 101.7 s; a
+  moving frame adds two unknowns per node of the absorber and takes about twice as long per unknown); a
   record that would not hold even one frequency's fields in 8 MB, which binds first near 150,000 unknowns (the
   resonator at 0.1 mm is refused by it, an estimated 8.9 MB). A run estimated over 30 s asks first.
 
-Checks: `tests/simcase/test_studio_physics2d_acoustics.py`, `tests/simcase/test_acoustics_thermoviscous2d_exports.py`,
+Checks: `tests/simcase/test_studio_physics2d_acoustics.py`, `tests/simcase/test_studio_acoustic_layers.py`,
+`tests/simcase/test_studio_acoustic_bands.py`, `tests/simcase/test_acoustics_thermoviscous2d_exports.py`,
 the shell's node tests and `tools/studio_browser/physics2d_acoustics_browser.mjs` (the lined duct, the absorption graph,
-a second drive refused at its row and a late answer, at 1440 and 390 pixels wide).
+a second drive refused at its row, a late answer and a moving foam with a film built by clicks, a run in one-third octave bands, values typed and not applied before **Run** and
+**Save session**, at 1440 and 390 pixels wide; and the numbers on the screen against `simcase run` of the same documents).
 
 ### 2D physics: topology optimization and periodic cells
 
