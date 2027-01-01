@@ -67,7 +67,7 @@ function renderValues(){
  show($('range-fields'),ranged);show($('list-fields'),!ranged);show($('unit-field'),!!p?.units.length);
  const problem=state.valueProblem?valueWords(state.valueProblem):'';
  show($('values-problem'),!!problem);put($('values-problem'),problem);
- const points=state.check?.ok?state.check.points:[];
+ const points=state.check?.ok&&!problem?state.check.points:[];
  const list=points.length>8?[...points.slice(0,4),'…',...points.slice(-2)]:points;
  put($('preview'),state.pending?words('checking'):points.length?words(points.length===1?'preview_one':'preview',{n:points.length,list:list.join(', ')}):'');
  const running=state.runs.some(r=>r.here&&r.status==='running');

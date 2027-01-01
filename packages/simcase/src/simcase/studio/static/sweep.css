@@ -37,7 +37,7 @@ select{min-width:0}
 #example{width:20em}
 progress{width:160px}
 .plot svg{width:100%;height:auto;max-height:360px;display:block}
-#table td.num,#table th:first-child,#table button{white-space:nowrap}
+td.num,#table th:first-child,#table button{white-space:nowrap}
 .frame{fill:none;stroke:#cbd2d9}
 .line{fill:none;stroke:#2f5f9e;stroke-width:1.6}
 .dot{fill:#2f5f9e}

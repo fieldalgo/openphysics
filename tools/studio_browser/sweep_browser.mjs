@@ -140,11 +140,11 @@ const PLATE = (() => { const t = example('multiphysics_cold_plate3d'); t.mesh.el
 await check('refused', async (page, d) => {
   const slab = example('multiphysics_heated_slab'); slab.study = {type: 'sweep', parameter: 'physics.heat1.prescribed_temperature.top', values: {unit: 'K', values: [310, -5]}};
   await open(page, JSON.stringify(slab)); d.told = await page.textContent('#told li'); d.disabled = await page.isDisabled('#run');
-  await page.fill('#values', '310, 32O'); d.typed = await page.textContent('#values-problem');
+  await page.fill('#values', '310, 32O'); d.typed = await page.textContent('#values-problem'); d.points = await page.textContent('#preview');
   page.quiet = true; await page.fill('#values', '310, 320, 310'); await page.waitForFunction(() => /^Value 3/.test(document.getElementById('values-problem').textContent), null, {timeout: 8000}); d.twice = await page.textContent('#values-problem'); page.quiet = false;
   await open(page, PLATE, 'plate.json'); await solve(page); await ended(page); d.line = await page.textContent('#status');
   d.states = await page.locator('#table tbody td:nth-child(2)').allTextContents(); await page.click('[data-sweep-look="1"]'); d.why = await page.textContent('[data-sweep-why]');
-  return /study\.values\[1\]/.test(d.told) && d.disabled && d.typed === '“32O” is not a number.' && d.states.join() === 'solved,could not be solved,solved' && d.why.length > 20 && /1 could not be solved\.$/.test(d.line);
+  return /study\.values\[1\]/.test(d.told) && d.disabled && d.typed === '“32O” is not a number.' && d.points === '' && d.states.join() === 'solved,could not be solved,solved' && d.why.length > 20 && /1 could not be solved\.$/.test(d.line);
 });
 await check('thirty', async (page, d) => {
   await open(page, strip(range(30, 0.005), '0.1 mm'));
