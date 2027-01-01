@@ -419,3 +419,34 @@ def test_a_free_form_contact_face_gets_the_curved_warning():
     assert [w["code"] for w in got] == ["W-CONTACT-COARSE", "W-CONTACT-P1-CURVED", "W-CONTACT-P1-CURVED"]
     assert got[1]["message"].startswith("contact pair 0 lies on a curved face") and got[2] == engine[0]
     assert cad_structure.curved_warnings(contacts[2:], [None, None], []) == []
+
+
+def test_a_load_that_lifts_a_body_off_is_refused_with_the_motion_and_its_sense(native):
+    """Section 11.9: body3, held only by two symmetry planes, is pulled away from body6 along -x; the refusal's
+    motion is written as "other", which keeps its sense (translation and rotation name an axis without one)."""
+    doc = document([{"bodies": PAIR, "state": "contact"}], studies=[STRUCTURAL])
+    f = lambda i, k, faces, **kw: dict(id=i, kind=k, **kw, faces=faces, unresolved=[])       # noqa: E731
+    doc["conditions"] = [f("bc71", "fixed", ["body6/extrude5/sketch4/side/sketch4-bc"]),
+                         f("bc80", "symmetry", ["body3/extrude2/sketch1/side/sketch1-ab"]),
+                         f("bc81", "symmetry", ["body3/extrude2/sketch1/start"]),
+                         f("bc82", "force", ["body3/extrude2/sketch1/side/sketch1-da"], fx=-100.0, fy=0, fz=0)]
+    out = cad_study.run(doc, "study91", H_MM, jobs=Jobs(), reuse=False)
+    assert out["ok"] is False and out["code"] == "CAD_STRUCTURE" and out["params"]["reason"] == "contact_lifts"
+    assert out["params"]["one_way"] is True and out["params"]["bodies"] == ["body3"]
+    [entry] = out["params"]["free"]
+    [move] = entry["moves"]
+    assert move["bodies"] == ["body3"] and move["motion"]["kind"] == "other"
+    assert move["motion"]["rotation"] == pytest.approx([0, 0, 0], abs=1e-9)
+    assert move["motion"]["translation_mm"] == pytest.approx([-1, 0, 0], abs=1e-9)
+
+
+def test_a_lifts_certificate_keeps_the_ratio_between_its_groups():
+    """One factor for every group of the row: the largest rotation, else the largest translation in mm."""
+    from simcase.structure3d import _sensed_motions
+    row = [[0, 0, -2e-3, 0, 0, 0], [0, 0, 0, 0, 0, 0], [1e-3, 0, 0, 0, 0, 0]]
+    a, b, c = _sensed_motions(row)
+    assert a["translation_mm"] == pytest.approx([0, 0, -1]) and c["translation_mm"] == pytest.approx([0.5, 0, 0])
+    assert b == dict(kind="other", rotation=[0.0] * 3, translation_mm=[0.0] * 3)
+    turned = _sensed_motions([[1e-3, 0, 0, 0, 0, -0.5], [0, 0, 0, 0, 0, 0.25]])
+    assert turned[0]["rotation"] == pytest.approx([0, 0, -1]) and turned[1]["rotation"] == pytest.approx([0, 0, 0.5])
+    assert turned[0]["translation_mm"] == pytest.approx([2, 0, 0])
