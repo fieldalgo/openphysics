@@ -657,6 +657,23 @@ def _refuse_doubled_edges(mesh, p, path):
                         "their reactions once", at)
 
 
+def species_transport2d_least_steps(doc) -> int:
+    """The fewest time steps galerkin's solve takes for the document's study in time: one per output interval with
+    ``time_stepping: "fixed"``; with ``"adaptive"`` (the default) 1 / ``galerkin.species_transport.MAX_STEP_SHARE``
+    per interval, as the solve bounds every adaptive step by that share of its output interval. Rejected steps,
+    breakpoints and the error control only add steps. A steady study takes none: 0."""
+    from galerkin.species_transport import MAX_STEP_SHARE
+    study = doc.si["study"]
+    if study.get("type") != "transient":
+        return 0
+    times = study["time"]["values"] if isinstance(study["time"], dict) else study["time"]
+    intervals = max(len(times) - 1, 0)
+    entry = next(iter(doc.si["physics"].values()))
+    if entry.get("time_stepping", "adaptive") == "fixed":
+        return intervals
+    return intervals * math.ceil(round(1.0 / MAX_STEP_SHARE, 9))
+
+
 def species_transport2d_mesh(doc):
     """``(mesh, {region: material})`` of a ``species.transport2d`` document: the region mesh ``run`` meshes (before
     a ``flow`` block's corner split, which the solve makes) and the region materials; a name without mesh edges is

@@ -149,7 +149,7 @@ test('K: the rows of a refusal or a warning name the row of its path', ()=>{
 
 test('K: the check\'s line says that the estimate in time is its fast end', ()=>{
  assert.deepEqual(C.checkLines({ok:true,estimated_seconds:1}),[]);
- assert.match(C.checkLines({estimate_basis:'fast_end',study_intervals:12,time_stepping:'adaptive'})[0],/its fast end, one step for each of the 12 study intervals/);
+ assert.match(C.checkLines({estimate_basis:'fast_end',study_intervals:12,least_steps:96,time_stepping:'adaptive'})[0],/its fast end, the engine's least 96 steps \(8 for each of the 12 study intervals\)/);
  assert.match(C.checkLines({estimate_basis:'fast_end',study_intervals:3,time_stepping:'fixed'})[0],/Fixed steps: one step for each of the 3 study intervals/);
 });
 

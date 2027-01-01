@@ -44,7 +44,7 @@ export const STRINGS=Object.freeze({
   times:'Study times',end_time:'End time',intervals:'Study intervals',times_text:'{n} intervals from 0 to {end}',
   uneven:'uneven times ({n}), kept as written; edit them in the document',stepping:'Time stepping',
   adaptive:'adaptive (error-controlled)',fixed:'fixed (one step per study interval)',tolerances:'tolerances: relative {rtol}, concentration {atol}, kept as written',
-  fast_end:'In time the adaptive steps decide the run\'s time, which no estimate bounds before the run: the estimate is its fast end, one step for each of the {n} study intervals.',
+  fast_end:'In time the adaptive steps decide the run\'s time, which no estimate bounds before the run: the estimate is its fast end, the engine\'s least {steps} steps ({per} for each of the {n} study intervals).',
   fixed_estimate:'Fixed steps: one step for each of the {n} study intervals.',
   table_all:'The table lists every boundary with every species.'}),
  ko:Object.freeze({title:'화학종 수송(묽은 화학종, 질량 작용)',kind:'화학종 수송',study:'해석',
@@ -62,7 +62,7 @@ export const STRINGS=Object.freeze({
   times:'해석 시각',end_time:'끝 시각',intervals:'시각 간격 수',times_text:'0부터 {end}까지 간격 {n}개',
   uneven:'고르지 않은 시각({n}개), 적힌 그대로 둡니다. 문서에서 고치세요',stepping:'시간 걸음',
   adaptive:'적응(오차 제어)',fixed:'고정(시각 간격마다 한 걸음)',tolerances:'허용 오차: 상대 {rtol}, 농도 {atol}, 적힌 그대로 둡니다',
-  fast_end:'시간에 따른 해석은 적응 걸음이 실행 시간을 정하며, 실행 전에는 어떤 추정도 그 시간을 묶지 못합니다. 이 추정은 가장 빠른 경우로, 시각 간격 {n}개마다 한 걸음입니다.',
+  fast_end:'시간에 따른 해석은 적응 걸음이 실행 시간을 정하며, 실행 전에는 어떤 추정도 그 시간을 묶지 못합니다. 이 추정은 가장 빠른 경우로, 엔진이 적어도 밟는 {steps}걸음(시각 간격 {n}개마다 {per}걸음)입니다.',
   fixed_estimate:'고정 걸음: 시각 간격 {n}개마다 한 걸음.',
   table_all:'표에는 모든 경계와 모든 화학종의 쌍이 있습니다.'}),
 });
@@ -338,7 +338,8 @@ export function bindSettingsOf(host,edit){
 /** The check's extra lines: in time, what the estimate is (its fast end; the adaptive steps decide the time). */
 export function checkLines(checked){
  if(checked?.estimate_basis!=='fast_end')return [];
- return [say(checked.time_stepping==='fixed'?W.fixed_estimate:W.fast_end,{n:checked.study_intervals})];
+ const n=checked.study_intervals,steps=checked.least_steps??n;
+ return [say(checked.time_stepping==='fixed'?W.fixed_estimate:W.fast_end,{n,steps,per:steps/n})];
 }
 
 /** The adapter as the shell registers it. */

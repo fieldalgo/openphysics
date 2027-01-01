@@ -120,3 +120,32 @@ def test_progress_reads_only_at_document_level():
     simcase.solve_species_transport2d(steady, simcase.species_transport2d_mesh(steady),
                                       progress=lambda *a: pytest.fail("a steady study reported progress"))
 
+
+
+def test_least_steps_is_the_engines_floor(monkeypatch):
+    """``species_transport2d_least_steps``: adaptive, 1 / galerkin's ``MAX_STEP_SHARE`` per output interval, and the
+    solve takes at least that many; fixed, one per interval, exactly what the solve takes; steady, 0. The count
+    follows the engine's constant (halved share, twice the steps)."""
+    from galerkin import species_transport as st
+    d = robertson()
+    doc = Document.from_dict(d)
+    doc.validate()
+    least = simcase.species_transport2d_least_steps(doc)
+    assert least == 3 * round(1 / st.MAX_STEP_SHARE) == 24
+    steps = []
+    simcase.solve_species_transport2d(doc, simcase.species_transport2d_mesh(doc),
+                                      progress=lambda t, accepted, rejected: steps.append(accepted))
+    assert steps[-1] >= least
+    d["physics"]["s"]["time_stepping"] = "fixed"
+    fixed = Document.from_dict(d)
+    fixed.validate()
+    assert simcase.species_transport2d_least_steps(fixed) == 3
+    steps.clear()
+    simcase.solve_species_transport2d(fixed, simcase.species_transport2d_mesh(fixed),
+                                      progress=lambda t, accepted, rejected: steps.append(accepted))
+    assert steps[-1] == 3
+    steady = Document.from_dict(example("species_tubular_reactor"))
+    steady.validate()
+    assert simcase.species_transport2d_least_steps(steady) == 0
+    monkeypatch.setattr(st, "MAX_STEP_SHARE", 1.0 / 16.0)
+    assert simcase.species_transport2d_least_steps(doc) == 48

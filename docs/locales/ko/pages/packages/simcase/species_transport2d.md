@@ -144,6 +144,12 @@ Newton 잔차와 반복 수.
 걸음 수로 `progress(t, accepted, rejected)`를 부르고, 정상 해석에서는 부르지 않습니다. 읽기만 하므로 배열과 요약(벽시계
 시간 빼고)은 있든 없든 같습니다. `run`은 콜백을 받지 않습니다.
 
+`simcase.species_transport2d_least_steps(doc)`는 문서의 시간 해석에서 그 풀이가 적어도 밟는 걸음 수를 줍니다.
+`time_stepping: "adaptive"`(기본)이면 출력 간격마다 1 / galerkin의 `MAX_STEP_SHARE`(8: 적응 걸음은 모두 제 간격의 그
+몫 이하), `"fixed"`이면 간격마다 한 걸음입니다. 거절된 걸음, 끊는 시각, 오차 제어는 걸음을 더할 뿐입니다. 정상
+해석은 0입니다. galerkin의 상수를 읽으므로 그 값을 따릅니다(`test_species_transport2d_exports.py`: 실행은 적어도 그만큼,
+고정 걸음 실행은 꼭 그만큼 밟음).
+
 ## 결과
 
 `species.transport2d-result-v1`, 필드 배치 `species-transport2d-p1-v1`(`flow` 블록이 있으면
