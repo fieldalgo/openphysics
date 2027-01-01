@@ -35,6 +35,7 @@
 - [CAD 선형 구조와 열응력 수용 기준(사전 등록)](../packages/simcase/cad_structure_acceptance.md)
 - [CAD 연성 물리 수용 기준(사전 등록)](../packages/simcase/cad_coupling_acceptance.md)
 - [CAD 고유진동 수용 기준(사전 등록)](../packages/simcase/cad_modes_acceptance.md)
+- [CAD 접촉 수용 기준(사전 등록)](../packages/simcase/cad_contact_acceptance.md)
 - [CAD 매개변수 훑기, 비교, 내보내기 수용 기준(사전 등록)](../packages/simcase/cad_sweep_acceptance.md)
 - [CAD 조립체 수용 기준(사전 등록)](../packages/simcase/cad_assembly_acceptance.md)
 - [CAD 스터디별 메시와 장 전달 수용 기준(사전 등록)](../packages/simcase/cad_transfer_acceptance.md)
