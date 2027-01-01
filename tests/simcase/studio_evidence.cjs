@@ -23,7 +23,7 @@ const settled=()=>new Promise(r=>setImmediate(r));
 test('the request: every entry with its type, connections, and the element shape only when the document says it',()=>{
  const ask=(d,l='en')=>Object.fromEntries([...new URLSearchParams(E.evidenceQuery(d,l))].map(([k,v],i)=>[k==='entry'?`entry${i}`:k,v]));
  assert.deepEqual(ask(doc(['joule.steady3d'])),{entry0:'p0:joule.steady3d',shape:'tetrahedra',language:'en'});
- assert.deepEqual(ask(doc(['a','b'],{couplings:{x:{}},mesh:{element_type:'hexahedron'}}),'ko'),{entry0:'p0:a',entry1:'p1:b',coupled:'1',shape:'hexahedra',language:'ko'});
+ assert.deepEqual(ask(doc(['a','b'],{couplings:{x:{from:'p0.out',to:'p1.in'}},mesh:{element_type:'hexahedron'}}),'ko'),{entry0:'p0:a',entry1:'p1:b',coupling:'p0:p1',shape:'hexahedra',language:'ko'});
  assert.ok(!('shape' in ask(doc(['a'],{mesh:{element_type:'prism'}}))));
  for(const none of [undefined,null,{},{physics:{}},{physics:{a:{}}}])assert.equal(E.evidenceHtml(none,'en'),'');
  assert.deepEqual(Object.keys(E.STRINGS.en),Object.keys(E.STRINGS.ko));

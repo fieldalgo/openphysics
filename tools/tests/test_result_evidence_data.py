@@ -173,5 +173,59 @@ def test_a_new_engine_page_and_a_new_heading_of_the_chain_page_are_not_left_out(
     _change(copy, THERMAL, "## Limits\n", "## Limits\n\nSee [modes](../galerkin/structural_modes3d.md).\n", ("en",))
     assert "structural_modes3d.md" in tool.check(copy, copy / "data.json")[0]
     shutil.copy(ROOT / "docs" / THERMAL, copy / "docs" / THERMAL)
+    assert "CHAINS" not in "".join(tool.check(copy, copy / "data.json"))
     _change(copy, "packages/simcase/multiphysics_document.md", "\n## Validation\n", "\n## More checks\n", ("en",))
     assert tool.check(copy, copy / "data.json")
+
+
+SECTION = """
+## {title}
+
+{words}
+
+| {check} | {threshold} | {measured} |
+|---|---|---|
+| Z1 | 1 | {outcome} |
+
+### {more}
+
+{words}
+
+"""
+
+
+def _section(root, before, title, place=None):
+    """A section with a table and two unmet passages, one of them in a subsection, on both multiphysics pages."""
+    for language, heading, words in (("en", before[0], ("Check", "Threshold", "Measured", "2: registered, not met", "It is not met.", "More")),
+                                     ("ko", before[1], ("검사", "기준", "측정", "2: 미충족", "미충족입니다.", "더"))):
+        check, threshold, measured, outcome, sentence, more = words
+        _change(root, tool.MULTIPHYSICS, f"\n## {heading}\n", SECTION.format(
+            title=title, words=sentence, check=check, threshold=threshold, measured=measured, outcome=outcome, more=more)
+            + f"## {heading}\n", (language,))
+
+
+RESULTS = ("Results: `multiphysics-run-v1`", "결과: `multiphysics-run-v1`")
+
+
+@pytest.mark.parametrize(("title", "chain"), [("A part that a fluid cools", "cooled-part"),
+                                              ("A conductivity that follows the temperature", "temperature-feedback"),
+                                              ("Sweeps: one value, several points", "other")])
+def test_a_listed_section_needs_only_the_command_and_its_criteria_go_with_it(copy, title, chain):
+    _section(copy, RESULTS, title)
+    data = tool.build(copy)
+    for language in ("en", "ko"):
+        page = data["pages"][tool.MULTIPHYSICS][language]
+        assert [i["chain"] for i in page["not_met"]] == [chain] * 3
+        assert [t["chain"] for t in page["tables"]].count(chain) == (chain != "other")
+    assert (chain in data["chains"]) is (chain != "other") and "electric-heat-stress" in data["chains"]
+
+
+def test_an_unlisted_section_stops_the_tool_and_a_passage_elsewhere_is_of_unknown_connection(copy):
+    _section(copy, RESULTS, "Something new")
+    found = "\n".join(tool.check(copy, copy / "data.json"))
+    assert "'Something new'" in found and "CHAINS" in found and tool.COMMAND in found
+    for language, sentence in (("en", "It is not met."), ("ko", "미충족입니다.")):
+        shutil.copy(ROOT / DATA["prefix"][language] / tool.MULTIPHYSICS, copy / DATA["prefix"][language] / tool.MULTIPHYSICS)
+        _change(copy, tool.MULTIPHYSICS, f"\n## {RESULTS[language == 'ko']}\n", f"\n## {RESULTS[language == 'ko']}\n\n{sentence}\n", (language,))
+    data = tool.build(copy)
+    assert [i["chain"] for i in data["pages"][tool.MULTIPHYSICS]["ko"]["not_met"]] == [None]

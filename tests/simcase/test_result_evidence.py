@@ -198,6 +198,111 @@ def test_no_warning_is_said_and_an_engine_warning_is_shown(results, tmp_path, mo
     assert one["code"] == "W-ENGINE" and "not sure of this answer" in one["message"] and one["message"] in render_text(found)
 
 
+def test_every_open_warning_is_shown(results, tmp_path):
+    import shutil
+    folder = tmp_path / "three"
+    shutil.copytree(results("joule.steady3d"), folder)
+    summary = _summary(folder)
+    for i in range(3):
+        summary["diagnostics"].append({"code": f"W-TEST-{i}", "severity": "warning", "path": f"physics.joule.k{i}",
+                                       "message": f"warning number {i}", "fix": None, "suggestions": [], "acknowledged": None})
+    _put(folder / "summary.json", json.dumps(summary))
+    text = render_text(evidence(folder))
+    assert "3 (W-TEST-0, W-TEST-1, W-TEST-2)" in text and "  3 not accepted" in text
+    assert all(f"    - W-TEST-{i} (physics.joule.k{i}): warning number {i}" in text.splitlines() for i in range(3))
+
+
+def test_what_a_result_does_not_record_or_did_not_finish_is_said_first(results, tmp_path):
+    import shutil
+
+    def copied(name, source="chain"):
+        shutil.copytree(results(source), tmp_path / name)
+        return tmp_path / name
+
+    def first(folder, language="en"):
+        lines = render_text(evidence(folder, language=language)).splitlines()
+        return lines[lines.index(result_evidence.WORDS[language]["short"]) + 1:][:6]
+    bare = copied("bare", "joule.steady3d")
+    summary = _summary(bare)
+    del summary["diagnostics"]
+    _put(bare / "summary.json", json.dumps(summary))
+    text = render_text(evidence(bare))
+    assert "does not record them" in first(bare)[2] and "not accepted" not in text and "적혀 있지 않습니다" in first(bare, "ko")[2]
+    for place, said in (("", "half"), ("heat", "heat/")):
+        half = copied("half" + place)
+        (half / place / ".incomplete").write_bytes(b"")
+        assert first(half)[0].startswith("  - THIS RESULT IS NOT COMPLETE") and said in first(half)[0]
+        assert "완전하지 않습니다" in first(half, "ko")[0]
+    lost = copied("lost")
+    shutil.rmtree(lost / "heat")
+    assert first(lost)[0] == "  - THIS RESULT IS NOT COMPLETE: the folder of heat or its summary is missing."
+    assert "NOT COMPLETE" not in render_text(evidence(results("chain")))
+
+
+BROKEN = {
+    "a member is a number": lambda s: s["physics"].update(heat=5),
+    "a type is an object": lambda s: s["physics"]["heat"].update(type={}),
+    "diagnostics is an object": lambda s: s.update(diagnostics={"a": 1}),
+    "a diagnostic is a text": lambda s: s.update(diagnostics=["W-X at y"]),
+    "a diagnostic without a path": lambda s: s["diagnostics"][0].pop("path"),
+    "couplings is a list": lambda s: s.update(couplings=[1]),
+    "a coupling is a number": lambda s: s["couplings"].update(expansion=1),
+    "residuals is a number": lambda s: s.update(loops=[{"physics": ["a"], "residuals": 5}]),
+    "a loop is a number": lambda s: s.update(loops=[1]),
+    "a folder outside": lambda s: s["physics"]["heat"].update(folder="../other"),
+    "a folder deeper": lambda s: s["physics"]["heat"].update(folder="heat/../../other"),
+    "a folder is a number": lambda s: s["physics"]["heat"].update(folder=3),
+}
+
+
+@pytest.mark.parametrize("what", [*BROKEN, "a member's summary is a list", "a member's summary is no JSON"])
+def test_a_damaged_summary_is_refused_in_one_line(results, tmp_path, capsys, what):
+    import shutil
+    folder = tmp_path / "r"
+    shutil.copytree(results("chain"), folder)
+    shutil.copytree(results("chain") / "heat", tmp_path / "other")
+    if what in BROKEN:
+        summary = _summary(folder)
+        BROKEN[what](summary)
+        _put(folder / "summary.json", json.dumps(summary))
+    else:
+        _put(folder / "heat" / "summary.json", "[1]" if "list" in what else "{")
+    for more in ([], ["--checks"], ["--json"]):
+        assert cli.main(["evidence", str(folder), *more]) == 2
+        out, err = capsys.readouterr()
+        assert out == "" and err.startswith("error: ") and err.count("\n") == 1 and "summary" in err
+
+
+# -- the connections ---------------------------------------------------------------------------------------------------
+
+def test_a_connection_gets_its_own_checks_and_criteria_and_an_unplaced_one_is_kept_and_marked(monkeypatch):
+    """Two connections on one page: what is recorded about one is not said of the other, and nothing is dropped unsaid."""
+    import copy
+    data = copy.deepcopy(result_evidence._data())
+    data["chains"] = {"first": {"pairs": [["electric.steady3d", "thermal.steady3d"]], "anchor": {"en": "a", "ko": "a"}},
+                      "second": {"pairs": [["thermal.conjugate3d", "mechanics.thermoelastic3d"]], "anchor": {"en": "b", "ko": "b"}}}
+    for language in ("en", "ko"):
+        page = data["pages"][data["multiphysics"]][language]
+        page["tables"] = [{"section": key, "anchor": key, "columns": ["Check", "Measured"], "chain": key,
+                           "rows": [["", f"{key} check", "1"]]} for key in ("first", "second")]
+        page["not_met"] = [{"section": "s", "anchor": "s", "in_register": True, "remark": False, "text": f"{key} missed", "chain": key}
+                           for key in ("first", "second", "other", None)]
+    monkeypatch.setattr(result_evidence, "_data", lambda: data)
+
+    def said(types, couplings):
+        return simcase.evidence_of_types(types, couplings=couplings)["groups"][-1]
+    steel = said({"e": "electric.steady3d", "h": "thermal.steady3d"}, [("e", "h")])
+    cooled = said({"c": "thermal.conjugate3d", "s": "mechanics.thermoelastic3d"}, [("c", "s")])
+    for one, mine, others in ((steel, "first", "second"), (cooled, "second", "first")):
+        assert [t["section"] for t in one["checks"]] == [mine]
+        assert [p["text"] for p in one["not_met"]] == [f"{mine} missed", "(may be about another connection on this page) None missed"]
+        assert others not in json.dumps(one) and one["not_met_count"] == 2
+    unknown = said({"c": "thermal.conjugate3d", "h": "thermal.steady3d"}, [("c", "h")])
+    assert not unknown["has_evidence"] and not unknown["not_met"]
+    both = said({"e": "electric.steady3d", "h": "thermal.steady3d", "s": "mechanics.thermoelastic3d"}, [("e", "h"), ("h", "s")])
+    assert both["has_evidence"] and both["without_evidence"] == ["h -> s"]
+
+
 # -- the element shape -------------------------------------------------------------------------------------------------
 
 def _hexahedra(text):
@@ -290,12 +395,15 @@ def test_the_folder_of_a_multiphysics_sweep_asks_for_one_point_and_a_point_is_re
     import shutil
     folder = tmp_path / "sweep"
     shutil.copytree(results("chain"), folder / "point_0000")
+    shutil.copytree(results("chain"), folder / "point_0001.partial")               # a point that could not be saved whole
+    shutil.copytree(results("chain"), folder / "point_0000.partial")
     _put(folder / "sweep.csv", "value\n1\n")
     _put(folder / "summary.json", json.dumps({"result": "multiphysics-run-v1", "diagnostics": [], "study": {
         "parameter": "physics.dc.prescribed_electric_potential.z0", "values": [0.1], "points": [{"folder": "point_0000"}]}}))
     assert cli.main(["evidence", str(folder)]) == 2
     out, err = capsys.readouterr()
-    assert out == "" and err.count("\n") == 1 and "holds a sweep (1 point folders)" in err and str(folder / "point_0000") in err
+    assert out == "" and err.count("\n") == 1 and "holds a sweep (1 point folders)" in err
+    assert err.rstrip().endswith(str(folder / "point_0000"))
     assert cli.main(["evidence", str(folder / "point_0000")]) == 0
     assert "the connections between them: 9 recorded checks" in capsys.readouterr().out
 
@@ -314,13 +422,14 @@ def test_a_summary_comes_first_then_what_this_run_said(coarse, language):
     words = result_evidence.WORDS[language]
     start = lines.index(words["short"])
     summary = lines[start + 1:lines.index("", start)]
-    assert start <= 3 and len(summary) == 5 and summary[0] == f"  - {words['not_yours']}"
+    assert start <= 3 and len(summary) == 6 and summary[0] == f"  - {words['not_yours']}"
     assert "W-SOURCE-RESOLUTION" in summary[2] and "W-P1-LOCKING" not in "".join(summary)       # open, and accepted
-    counts = [(7, 0), (39, 6), (39, 7), (9, 0)]
-    numbers = re.findall(r"\): (\d+), and (\d+) criteria" if language == "en" else r"\): (\d+)개, 미충족이나 실패 (\d+)개", summary[3])
-    assert [(int(a), int(b)) for a, b in numbers] == counts[:3] and "9" in summary[3]
+    numbers = [[int(n) for n in re.findall(r": (\d+)", line)] for line in summary[3:5]]
+    groups = [*found["physics"], found["chain"]]
+    assert numbers[0] == [sum(len(t["rows"]) for t in one["checks"]) for one in groups]
+    assert numbers[1] == [*(len(one["not_met"]) + len(one["recorded_as_failed"]) for one in groups), 6] and numbers[1][1:3] == [6, 7]
     heat = next(one for one in found["physics"] if one["name"] == "heat")
-    assert json.dumps(heat["balances"][1]["saved"]["value"]) in summary[4] and "maximum_residual_force" in summary[4]
+    assert json.dumps(heat["balances"][1]["saved"]["value"]) in summary[5] and "maximum_residual_force" in summary[5]
     places = [lines.index(words[key]) for key in ("short", "three", "four", "one", "two", "five")]
     assert places == sorted(places)
 

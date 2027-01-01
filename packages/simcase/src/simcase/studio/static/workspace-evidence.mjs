@@ -20,12 +20,12 @@ export const STRINGS=Object.freeze({
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 const link=(url,text)=>/^https:\/\//.test(url)?`<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(text)}</a>`:esc(text);
 
-/** The request for a document: its types, whether connections join them, and the element shape when the document says it
+/** The request for a document: its types, the connections between them, and the element shape when the document says it
  * (without mesh.element_type a 3D document is solved on tetrahedra). Null for a document without a physics type. */
 export function evidenceQuery(document,language=chosenLanguage()){
  const entries=Object.entries(document?.physics||{}).filter(([,p])=>typeof p?.type==='string');if(!entries.length)return null;
  const q=new URLSearchParams(entries.map(([name,p])=>['entry',`${name}:${p.type}`]));
- if(Object.keys(document.couplings||{}).length)q.append('coupled','1');
+ for(const c of Object.values(document.couplings||{}))q.append('coupling',[c?.from,c?.to].map(port=>String(port).split('.')[0]).join(':'));
  const asked=document.mesh?.element_type,shape=asked===undefined||asked==='tetrahedron'?'tetrahedra':asked==='hexahedron'?'hexahedra':null;
  if(shape)q.append('shape',shape);
  q.append('language',language);return String(q);
@@ -37,6 +37,7 @@ export function answerHtml(a){
  parts.push(`<h4>${esc(W.checks)}</h4>`);
  for(const g of a.groups){
   parts.push(`<p><b>${esc(g.title)}</b>${g.has_evidence?` (${g.count})`:`: ${esc(W.none)}`}</p>`);
+  if(g.without_evidence?.length&&g.has_evidence)parts.push(`<p>${esc(g.without_evidence.join(', '))}: ${esc(W.none)}</p>`);
   for(const t of g.checks)parts.push(`<p>${link(t.url,t.section)}</p><ul>${t.rows.map(r=>`<li data-evidence-check>${esc(r)}</li>`).join('')}</ul>`);
  }
  const known=a.groups.filter(g=>g.has_evidence);

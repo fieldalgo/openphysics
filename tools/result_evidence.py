@@ -13,7 +13,8 @@ The pages are the source. The file is never edited by hand, and after a merge co
 Every table of a page is sorted by its header. One that starts with Check, Gate or Case and has a column of CRITERIA is a
 validation table; any other header must be in OTHER_TABLES, so that a new table cannot be left out silently. In the same
 way every galerkin page that a type's page links to is one of its engine pages or in OTHER_LINKS with the reason, and every
-table of the multiphysics page is under a heading of the 3D chain or in NOT_THE_CHAIN. The numbers of a row must be the
+table of the multiphysics page is under a heading of CHAINS or OTHER_SECTIONS. An unmet criterion there goes with the
+connection of its section; one in any other section is kept for all of them, marked as of unknown connection. The numbers of a row must be the
 same in both languages; NUMBER_WORDS lists the cells where one language writes a number as a word. Standard library only.
 """
 
@@ -47,11 +48,24 @@ TYPES = {
     "mechanics.elasticity3d": (S + "mechanics_elasticity3d.md", [
         G + "elasticity3d.md", G + "anisotropic_elasticity3d.md", G + "stress_recovery.md", G + "hexahedra.md"]),
 }
-#: the chain of a multiphysics document: its page, the English headings of its tables and the types it joins
-CHAIN = {"page": S + "multiphysics_document.md", "sections": ["The same chain on a 3D component"],
-         "types": ["electric.steady3d", "thermal.steady3d", "mechanics.thermoelastic3d"]}
-#: headings of validation tables on that page that are not about the 3D chain
-NOT_THE_CHAIN = {"Validation": "heat into the optical modes on 2D regions, which has no evidence data yet"}
+#: the page of the multiphysics documents, whose sections are about different connections
+MULTIPHYSICS = S + "multiphysics_document.md"
+#: the connections with validation tables on that page: key -> (the English heading of their section, whose subsections belong
+#: to it, and the pairs of types, from and to, that it checks). A heading that is not on the page yet does no harm: a table
+#: under a heading that is on neither list stops the tool
+CHAINS = {
+    "electric-heat-stress": ("The same chain on a 3D component", [
+        ("electric.steady3d", "thermal.steady3d"), ("thermal.steady3d", "mechanics.thermoelastic3d")]),
+    "temperature-feedback": ("A conductivity that follows the temperature", [("thermal.steady3d", "electric.steady3d")]),
+    "cooled-part": ("A part that a fluid cools", [("thermal.conjugate3d", "mechanics.thermoelastic3d")]),
+}
+#: headings of that page whose tables and unmet criteria are about none of these connections, with what they are about
+OTHER_SECTIONS = {
+    "Validation": "heat into the optical modes on 2D regions, which has no evidence data yet",
+    "DC conduction → Joule heating → thermal expansion": "the same connections on 2D regions, which have no evidence data yet",
+    "Heat → n(T) → optical modes": "the optical modes on 2D regions, which have no evidence data yet",
+    "Sweeps: one value, several points": "how the points of a sweep are run and saved, not what a point's physics gives",
+}
 #: an engine page about one element shape only
 SHAPE = {G + "hexahedra.md": "hexahedra"}
 #: galerkin pages that a type's page links to without being solved by them
@@ -118,6 +132,22 @@ NUMBER = re.compile(r"\d+(?:[.,]\d+)*(?:e[-+]?\d+)?")
 GALERKIN_LINK = re.compile(r"\]\(\.\./galerkin/([a-z0-9_]+\.md)")
 
 
+def connection_of(heads: list, index: int | None):
+    """The key of CHAINS, ``"other"`` or None (unknown) for a place under the English heading ``index`` of the multiphysics
+    page: the first of it and the headings around it that is on a list."""
+    level = 7
+    while index is not None and index >= 0:
+        if heads[index][0] < level:
+            level, text = heads[index][:2]
+            for key, (heading, _pairs) in CHAINS.items():
+                if heading == text:
+                    return key
+            if text in OTHER_SECTIONS:
+                return "other"
+        index -= 1
+    return None
+
+
 class Problem(Exception):
     """A page that the rules above cannot sort."""
 
@@ -179,10 +209,9 @@ def validation_tables(name: str, root: Path, used: set) -> dict:
     limits = [i for i, h in enumerate(heads) if h[0] == 2 and h[1] in ("Limits", "Limitations", "Not in this release")]
     if len(limits) != 1:
         raise Problem(f"{PREFIX['en']}{name}: no single section Limits, Limitations or Not in this release")
-    top = CHAIN["sections"][0] if name == CHAIN["page"] else "Validation"
-    validation = [i for i, h in enumerate(heads) if h[:2] == (2, top)]
+    validation = [i for i, h in enumerate(heads) if h[:2] == (2, "Validation")]
     if len(validation) != 1:
-        raise Problem(f"{PREFIX['en']}{name}: no single section {top!r}")
+        raise Problem(f"{PREFIX['en']}{name}: no single section Validation")
     out = {}
     marker = {"en": register.MARKER, "ko": register.MARKER_KO}
     for language, (own_heads, own_tables) in pages.items():
@@ -190,10 +219,12 @@ def validation_tables(name: str, root: Path, used: set) -> dict:
         for k, (section, header, rows, _line) in enumerate(own_tables):
             if not is_validation(tables[k][1], f"{PREFIX['en']}{name}:{tables[k][3]}"):
                 continue
-            if name == CHAIN["page"] and heads[section][1] not in CHAIN["sections"]:
-                if heads[section][1] not in NOT_THE_CHAIN:
-                    raise Problem(f"{PREFIX['en']}{name}:{tables[k][3]}: a validation table under {heads[section][1]!r}, "
-                                  f"which is neither in CHAIN nor in NOT_THE_CHAIN of tools/result_evidence.py")
+            chain = connection_of(heads, section) if name == MULTIPHYSICS else None
+            if name == MULTIPHYSICS and chain is None:
+                raise Problem(f"{PREFIX['en']}{name}:{tables[k][3]}: a validation table under {heads[section][1]!r}, which is "
+                              "neither in CHAINS (with the types it connects) nor in OTHER_SECTIONS (with what it is about) of "
+                              f"tools/result_evidence.py. Add it to one of them, then run {COMMAND}")
+            if chain == "other":
                 continue
             shown = []
             for row in rows:
@@ -201,7 +232,8 @@ def validation_tables(name: str, root: Path, used: set) -> dict:
                 text = " ".join(cells)
                 outcome = "not met" if marker[language].search(text) else "failed" if FAILED[language].search(text) else ""
                 shown.append([outcome, *cells])
-            kept.append({"section": own_heads[section][1], "anchor": own_heads[section][2], "columns": header, "rows": shown})
+            kept.append({"section": own_heads[section][1], "anchor": own_heads[section][2], "columns": header,
+                         **({"chain": chain} if chain else {}), "rows": shown})
         out[language] = {"validation": own_heads[validation[0]][2], "limits": own_heads[limits[0]][2], "tables": kept}
     for table, ko_table in zip(out["en"]["tables"], out["ko"]["tables"]):
         same_numbers(name, table["section"], "heading", table["section"], ko_table["section"], used)
@@ -212,6 +244,12 @@ def validation_tables(name: str, root: Path, used: set) -> dict:
             for column, cell, ko_cell in zip(table["columns"], row[1:], ko_row[1:]):
                 same_numbers(name, row[1], column, cell, ko_cell, used)
     return out
+
+
+def page_anchor(heading: str, language: str, root: Path) -> str:
+    """The anchor of an English heading of the multiphysics page, in either language."""
+    index = [h[1] for h in read_page(page_path(MULTIPHYSICS, "en", root))[0]].index(heading)
+    return read_page(page_path(MULTIPHYSICS, language, root))[0][index][2]
 
 
 def languages(root: Path) -> dict:
@@ -226,7 +264,7 @@ def _rest(one):
                                       "reason", "undocumented", "not_established")]
 
 
-def register_items(language: register.Language, entries: list, name: str, root: Path) -> list[dict]:
+def register_items(language: register.Language, entries: list, name: str, root: Path, heads: list) -> list[dict]:
     """The passages of a page that record a criterion as not met or not decidable, in the page's order, with what the
     register says of each. The register's own check reads line by line, so words split over two lines are not in it: those
     are taken from the page, with ``in_register`` false, and nothing is hidden."""
@@ -249,6 +287,9 @@ def register_items(language: register.Language, entries: list, name: str, root: 
         if entry is not None:
             item |= {key: rebase(entry.fields.get(field, ""), language.register, root) for key, field in
                      (("cause", language.cause), ("next_action", language.action), ("impact", language.impact))}
+        if name == MULTIPHYSICS:                                   # by the place of its heading, which both languages share
+            anchors = [h[2] for h in read_page(path)[0]]
+            item["chain"] = connection_of(heads, anchors.index(block.anchor) if block.anchor in anchors else None)
         found.append(item)
     return found
 
@@ -278,7 +319,7 @@ def build(root: Path = ROOT) -> dict:
     """The data, from the pages under ``root``."""
     check_links(root)
     used, pages = set(), {}
-    for name in [*(page for page, _ in TYPES.values()), CHAIN["page"]]:
+    for name in [*(page for page, _ in TYPES.values()), MULTIPHYSICS]:
         pages[name] = validation_tables(name, root, used)
     for name in dict.fromkeys(p for _, more in TYPES.values() for p in more):
         pages[name] = {language: {} for language in PREFIX}
@@ -289,8 +330,9 @@ def build(root: Path = ROOT) -> dict:
             raise Problem("; ".join(problems))
         read[language] = (one, entries)
     for name, page in pages.items():
+        heads = read_page(page_path(name, "en", root))[0]
         for language, (one, entries) in read.items():
-            page[language]["not_met"] = register_items(one, entries, name, root)
+            page[language]["not_met"] = register_items(one, entries, name, root, heads)
         items, ko_items = page["en"]["not_met"], page["ko"]["not_met"]
         if len(items) != len(ko_items):
             raise Problem(f"{name}: {len(items)} passages record a criterion as not met or not decidable in English and "
@@ -301,7 +343,11 @@ def build(root: Path = ROOT) -> dict:
     if unused:
         raise Problem(f"NUMBER_WORDS of tools/result_evidence.py lists passages whose numbers agree: {unused}. Remove them")
     return {"prefix": PREFIX, "types": {t: {"page": p, "engine": e} for t, (p, e) in TYPES.items()},
-            "chain": CHAIN, "shape": SHAPE, "pages": pages}
+            "multiphysics": MULTIPHYSICS,
+            "chains": {key: {"pairs": [list(p) for p in pairs], "anchor": {
+                language: page_anchor(heading, language, root) for language in PREFIX}}
+                for key, (heading, pairs) in CHAINS.items() if any(t["chain"] == key for t in pages[MULTIPHYSICS]["en"]["tables"])},
+            "shape": SHAPE, "pages": pages}
 
 
 def dumps(value, depth=0) -> str:

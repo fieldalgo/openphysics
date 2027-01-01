@@ -26,7 +26,8 @@ def client():
 
 def _ask(client, document, language, shape="tetrahedra"):
     params = [("entry", f"{name}:{entry['type']}") for name, entry in document["physics"].items()]
-    params += [("coupled", "1")] if document.get("couplings") else []
+    params += [("coupling", ":".join(c[end].partition(".")[0] for end in ("from", "to")))
+               for c in document.get("couplings", {}).values()]
     params += [("shape", shape)] if shape else []
     reply = client.get("/api/evidence", params=[*params, ("language", language)])
     assert reply.status_code == 200 and reply.headers["cache-control"] == "no-store"
@@ -56,7 +57,8 @@ def test_the_answer_is_the_command_s(client, tmp_path, name, language):
     assert all(f"    - {p['text']}" in text for e in answer["engine"] for p in e["not_met"] or [])
     assert [p["url"] for p in answer["read"]] == [p["url"] for p in found["read"]]
     short = render_text(found).splitlines()
-    assert all(any(line.startswith(f"  - {words}") for line in short) for words in answer["summary"]) and len(answer["summary"]) == 3
+    assert all(any(line.startswith(f"  - {words}") for line in short) for words in answer["summary"][:4])
+    assert len(answer["summary"]) == 5 and answer["summary"][4] == short[1]
 
 
 @pytest.mark.parametrize(("shape", "shown"), [("tetrahedra", False), ("hexahedra", True), (None, True)])
@@ -73,6 +75,8 @@ def test_another_type_has_none(client):
 
 
 @pytest.mark.parametrize("query", ["", "entry=x", "entry=:joule.steady3d", "entry=a:b&language=fr", "entry=a:b&shape=prism",
+                                   "entry=a:b&entry=a:c", "entry=a:b&coupling=banana", "entry=a:b&coupling=a:c",
+                                   "entry=a:b&coupling=a:a:a", "entry=a:b&" + "&".join(["coupling=a:a"] * 129),
                                    "&".join(f"entry=p{i}:x" for i in range(33))])
 def test_a_request_it_cannot_read_is_refused_in_words(client, query):
     reply = client.get(f"/api/evidence?{query}")

@@ -22,10 +22,15 @@
    "engine": ["packages/galerkin/elasticity3d.md", "packages/galerkin/anisotropic_elasticity3d.md", "packages/galerkin/stress_recovery.md", "packages/galerkin/hexahedra.md"]
   }
  },
- "chain": {
-  "page": "packages/simcase/multiphysics_document.md",
-  "sections": ["The same chain on a 3D component"],
-  "types": ["electric.steady3d", "thermal.steady3d", "mechanics.thermoelastic3d"]
+ "multiphysics": "packages/simcase/multiphysics_document.md",
+ "chains": {
+  "electric-heat-stress": {
+   "pairs": [
+    ["electric.steady3d", "thermal.steady3d"],
+    ["thermal.steady3d", "mechanics.thermoelastic3d"]
+   ],
+   "anchor": {"en": "the-same-chain-on-a-3d-component", "ko": "3d-성분의-같은-사슬"}
+  }
  },
  "shape": {"packages/galerkin/hexahedra.md": "hexahedra"},
  "pages": {
@@ -671,13 +676,14 @@
   },
   "packages/simcase/multiphysics_document.md": {
    "en": {
-    "validation": "the-same-chain-on-a-3d-component",
+    "validation": "validation",
     "limits": "not-in-this-release",
     "tables": [
      {
       "section": "The same chain on a 3D component",
       "anchor": "the-same-chain-on-a-3d-component",
       "columns": ["Check", "Case", "Threshold", "Measured"],
+      "chain": "electric-heat-stress",
       "rows": [
        ["", "MC1 the bundled Joule type", "the electric and heat members against a `joule.steady3d` document with the same geometry, materials, conditions and mesh block; both routes, three sizes, and the bar in two layers of two materials (6,528 tetrahedra)", "potential, Joule power density and temperature have the same SHA-256; the same node and tetrahedron counts and terminal currents", "the same in all six, and with two materials"],
        ["", "MC2 the bundled thermal-stress type", "the heat and structure members against a `mechanics.thermoelastic3d` document that gives the same watts as one uniform `heat_source_density`; both routes, three sizes, the two materials, and an `orthotropic` record on both routes at 2.5 mm", "temperature ≤ 1e-12 K; displacement ≤ 1e-12 of the largest; stress ≤ 1e-9 of the largest (two materials, with one source per region: 1e-10 K, 1e-10, 1e-9)", "1.1e-13 K; 5.4e-15; 1.6e-14 (two materials: 5.7e-14 K; 2.0e-15; 6.7e-15; orthotropic: 5.7e-14 K; 3.3e-15; 5.0e-15). Not bit for bit: the bundled type hands the solver one number, the chain one value per tetrahedron"],
@@ -694,13 +700,14 @@
     "not_met": []
    },
    "ko": {
-    "validation": "3d-성분의-같은-사슬",
+    "validation": "검증",
     "limits": "이-릴리스에-없는-것",
     "tables": [
      {
       "section": "3D 성분의 같은 사슬",
       "anchor": "3d-성분의-같은-사슬",
       "columns": ["검사", "사례", "기준", "측정"],
+      "chain": "electric-heat-stress",
       "rows": [
        ["", "MC1 묶음 Joule 유형", "전기·열 구성원 대 형상·재료·조건·메시 블록이 같은 `joule.steady3d` 문서. 두 경로, 세 크기, 그리고 두 재료 두 층의 막대(사면체 6,528개)", "전위, Joule 전력 밀도, 온도의 SHA-256이 같음. 노드·사면체 수와 단자 전류가 같음", "여섯 모두 같고, 두 재료에서도 같음"],
        ["", "MC2 묶음 열응력 유형", "열·구조 구성원 대 같은 와트를 균일한 `heat_source_density` 하나로 준 `mechanics.thermoelastic3d` 문서. 두 경로, 세 크기, 두 재료, 그리고 2.5 mm 두 경로의 `orthotropic` 기록", "온도 ≤ 1e-12 K. 변위 ≤ 가장 큰 값의 1e-12. 응력 ≤ 가장 큰 값의 1e-9(두 재료는 영역마다 열원 하나로: 1e-10 K, 1e-10, 1e-9)", "1.1e-13 K, 5.4e-15, 1.6e-14(두 재료: 5.7e-14 K, 2.0e-15, 6.7e-15. orthotropic: 5.7e-14 K, 3.3e-15, 5.0e-15). 비트 단위는 아님: 묶음 유형은 풀이에 수 하나를, 사슬은 사면체마다 값을 넘김"],
