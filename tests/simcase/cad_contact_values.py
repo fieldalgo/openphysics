@@ -22,6 +22,18 @@ OUT = HERE / "cad_contact_cases.json"
 STRUCTURE = json.loads((HERE / "cad_structure_cases.json").read_text(encoding="utf-8"))["fixtures"]
 ANALYSIS = json.loads((HERE / "cad_analysis_cases.json").read_text(encoding="utf-8"))["fixtures"]
 
+#: CT6's order 2 reference at h/2, stored: solving it takes over an hour (228,237 unknowns), so the runner reads it
+#: and solves only the reference on the run's own mesh; OPENPHYSICS_CONTACT_SOLVE_HALF=1 solves it again and compares
+CT6_HALF_O2 = {
+    "max_gap_mm": 5.051463e-4,
+    "mesh": "the run's model meshed by the server at h 1 mm (half of 2 mm): 47,040 tetrahedra, 228,237 unknowns at "
+            "order 2",
+    "how": "cad_contact_reference.solve_by_bodies (the independent code, each body by CG with AMG, GMRES on the "
+           "contact rows), GMRES residual 7.6e-11",
+    "measured": "2027-01-01, server 77eb876a0f and its worker",
+    "solve_again": "OPENPHYSICS_CONTACT_SOLVE_HALF=1: the runner solves it and compares it with this value (1e-6)",
+}
+
 def _rect_points(pre, x0, y0, w, h):
     s = min(1.0, w / 10, h / 10)
     return {pre + "a": [x0 + 0.4 * s, y0 - 0.2 * s], pre + "b": [x0 + w + 0.7 * s, y0 + 0.9 * s],
@@ -357,7 +369,7 @@ def build():
                          "h_mm": 2.5, "expect": {**uniform_expect(stack, 1e7, 100.0, slave, "~body3|body7"),
                                                  **faces_expect("~body3|body7")}})
     cases.append({
-        "id": "CT1", "criteria": [1, 2], "status": "registered",
+        "id": "CT1", "criteria": [1, 2], "status": "wired",
         "title": "Two blocks pressed through a contact: a uniform sigma_zz = -p, p at every vertex, either slave",
         "start": "stack",
         "steps": [material("body3", "steel"), material("body7", "steel"), *holding,
@@ -390,7 +402,7 @@ def build():
                  "body_max_displacement_mm": {"body3": {"value": 0.0, "tol": {"abs": PATCH * d}}},
                  "warnings": "none"}} for order in (1, 2)]
     cases.append({
-        "id": "CT2", "criteria": [1], "status": "registered",
+        "id": "CT2", "criteria": [1], "status": "wired",
         "title": "CT1 pulled apart by a displacement of the top block: no force, no vertex pressing, the gap imposed",
         "start": "stack",
         "steps": [material("body3", "steel"), material("body7", "steel"), *holding,
@@ -407,7 +419,7 @@ def build():
     series = [(0.005, m["steel_nu0"]["young_modulus"], 0.0), (0.005, m["aluminium_nu0"]["young_modulus"], 0.0)]
     tops = O.stack_under_pressure(series, 1e7)
     cases.append({
-        "id": "CT3", "criteria": [1], "status": "registered",
+        "id": "CT3", "criteria": [1], "status": "wired",
         "title": "Steel and aluminium blocks in series, nu 0: the approach p (H1 / E1 + H2 / E2)",
         "start": "stack",
         "steps": [material("body3", "steel_nu0"), material("body7", "aluminium_nu0"), *holding,
@@ -425,7 +437,7 @@ def build():
     beams = O.sliding_cantilevers(0.1, 0.01, 0.005, m["steel"]["young_modulus"], 10.0)
     g4 = MEASURED.get("CT4", {})
     cases.append({
-        "id": "CT4", "criteria": [3], "status": "registered",
+        "id": "CT4", "criteria": [3], "status": "wired",
         "title": "Two stacked cantilevers that slide: the tip deflection F L^3 / (6 E I), four times the bonded one",
         "start": "beams",
         "steps": [material("body3", "steel"), material("body7", "steel"),
@@ -475,7 +487,7 @@ def build():
             {"excludes": ["W-CONTACT-P1-CURVED"]},
             **({"reported": ["the pressure at each slave vertex"]} if order == 1 else {})}
     cases.append({
-        "id": "CT5", "criteria": [3], "status": "registered",
+        "id": "CT5", "criteria": [3], "status": "wired",
         "title": "A solid aluminium cylinder in a steel tube under outer pressure: Lame's compound cylinder",
         "start": "core_in_tube",
         "steps": [material("body3", "aluminium"), material("body6", "steel"), cond("symmetry", sym5),
@@ -505,7 +517,7 @@ def build():
                 "the contact holds it down and against tipping (section 11.6). ")
     # CT6: eccentric, part of the contact lifts; against the independent code on the same mesh
     cases.append({
-        "id": "CT6", "criteria": [4], "status": "registered",
+        "id": "CT6", "criteria": [4], "status": "wired",
         "title": "An eccentric load on a T standing on a plate, part of the contact lifting: against an independent "
                  "code on the same mesh",
         "start": "tee_e6",
@@ -522,7 +534,8 @@ def build():
                 "pressing_vertices": {"differ_only_within": "one slave triangle of the boundary between the "
                                                            "reference's pressing and open vertices"},
                 "max_gap_mm": {"tol": {"rel": "twice the reference's own change from this mesh to the run's mesh at "
-                                              "half the size, and at least 0.05"}},
+                                              "half the size, and at least 0.05"},
+                               **({"at_half_stored": CT6_HALF_O2} if order == 2 else {})},
                 "centre_of_pressure_x_mm": {"measure": "sum of p w x over sum of p w on the slave vertices of "
                                                        "field.contacts, w the vertex's third of its slave triangles",
                                             "value": 26.0, "tol": {"abs": "the largest edge of the contact's "
@@ -551,7 +564,7 @@ def build():
     # CT7: held only through the contact, with and without symmetry planes
     corner = [face("side/left"), face("side/bottom"), upper("side/r-left"), upper("side/r-bottom")]
     cases.append({
-        "id": "CT7", "criteria": [5], "status": "registered",
+        "id": "CT7", "criteria": [5], "status": "wired",
         "title": "A block on a plate held only through the contact: contact_free without planes, solved with two",
         "start": "block_on_plate",
         "steps": [material("body3", "steel"), material("body7", "steel"), cond("fixed", [face("start")]),
@@ -579,7 +592,7 @@ def build():
 
     # CT8: pulled up
     cases.append({
-        "id": "CT8", "criteria": [5], "status": "registered",
+        "id": "CT8", "criteria": [5], "status": "wired",
         "title": "A block held only through the contact, pulled up: contact_lifts with the translation along z",
         "start": "block_on_plate",
         "steps": [material("body3", "steel"), material("body7", "steel"), cond("fixed", [face("start")]),
@@ -615,7 +628,7 @@ def build():
              ("electric", {"kind": "electric"}),
              ("joule", {"kind": "joule", "initial_kelvin": 300.0, "time": clock})]
     cases.append({
-        "id": "CT9a", "criteria": [6], "status": "registered",
+        "id": "CT9a", "criteria": [6], "status": "wired",
         "title": "Heat, electric and Joule runs pass heat and current through a contact pair as through a bonded pair",
         "start": "stack",
         "steps": hot + [{"op": "records_equal", "label": label, "study": kind, "h_mm": 2.5,
@@ -642,7 +655,7 @@ def build():
              "parameter": {"kind": "condition", "condition": "the pressure condition's ID", "key": "pa"},
              "values": [5e6, 1e7]}
     cases.append({
-        "id": "CT9b", "criteria": [6], "status": "registered",
+        "id": "CT9b", "criteria": [6], "status": "wired",
         "title": "A contact pair in modes (separated), thermo_structural (refused before any solve) and a sweep",
         "start": "stack",
         "steps": [conductor("body3"), conductor("body7"), cond("fixed", [face("start")]), cond("fixed", [upper("end")]),
@@ -704,7 +717,7 @@ def build():
 
     # CT11: an assembly of two instances, one turned
     cases.append({
-        "id": "CT11", "criteria": [1, 7], "status": "registered",
+        "id": "CT11", "criteria": [1, 7], "status": "wired",
         "title": "Two instances of one block stacked in contact in an assembly, the upper turned: as CT1",
         "parts": {"partdef1": "block"},
         "steps": [{"op": "add_instance", "instance": "inst1", "part": "partdef1"},
@@ -729,7 +742,7 @@ def build():
 
     # CT12: the refusals
     cases.append({
-        "id": "CT12", "criteria": [8], "status": "registered",
+        "id": "CT12", "criteria": [8], "status": "wired",
         "title": "The refusals of sections 11.2 and 11.9: code, path and params",
         "start": "stack",
         "steps": [material("body3", "steel"), material("body7", "steel"), *holding,
@@ -784,7 +797,7 @@ def build():
 
     # CT13: an imported STEP pair at order 2
     cases.append({
-        "id": "CT13", "criteria": [4], "status": "registered",
+        "id": "CT13", "criteria": [4], "status": "wired",
         "title": "An imported two-layer strip with its layers in contact at order 2: against the independent code",
         "start": "step:truck_two_layer_strip.step",
         "bodies": ["post", "lower", "upper"],
@@ -823,7 +836,7 @@ def build():
     top_d = O.stack_under_pressure(stack, 1e7)[1]
     p14, _ = O.stack_under_displacement(stack, top_d)
     cases.append({
-        "id": "CT14", "criteria": [5], "status": "registered",
+        "id": "CT14", "criteria": [5], "status": "wired",
         "title": "Every group also held by its own supports: the answer of a solve that counts only the supports",
         "start": "stack",
         "steps": [material("body3", "steel"), material("body7", "steel"), *holding,
@@ -853,7 +866,7 @@ def build():
 
     # CT15: tipping, inside and outside the base
     cases.append({
-        "id": "CT15", "criteria": [5], "status": "registered",
+        "id": "CT15", "criteria": [5], "status": "wired",
         "title": "A vertical force at e from the base's middle: statics inside the base, contact_lifts outside",
         "start": "tee_e6",
         "steps": tee_steps(cond("force", [boss_top], fx=0, fy=0, fz=-1000.0))
@@ -893,7 +906,7 @@ def build():
         e["contacts"] = {t: copy.deepcopy(e["contacts"][tags16[0]]) for t in tags16}
         return e
     cases.append({
-        "id": "CT16", "criteria": [5], "status": "registered",
+        "id": "CT16", "criteria": [5], "status": "wired",
         "title": "Groups held only through each other: two blocks free along z together; a stack of three on a floor "
                  "held",
         "start": "stack",
@@ -932,7 +945,7 @@ def build():
     on_floor = {"normal_force_n": {"value": 1000.0, "tol": {"rel": PATCH}},
                 "force_n": {"value": [0.0, 0.0, 1000.0], "tol": {"abs_of_norm": PATCH}}}
     cases.append({
-        "id": "CT17", "criteria": [5], "status": "registered",
+        "id": "CT17", "criteria": [5], "status": "wired",
         "title": "A block between two walls is held though neither may press; beside one wall it is not: "
                  "contact_unfixed, contact_lifts, or solved",
         "start": "walls",
@@ -987,7 +1000,7 @@ def build():
     })
     # CT18: the contact solve stops itself at the run's time left
     cases.append({
-        "id": "CT18", "criteria": [8], "status": "registered",
+        "id": "CT18", "criteria": [8], "status": "wired",
         "title": "A contact solve given less time than it needs stops itself between its solves: contact_time",
         "start": "stack",
         "steps": [material("body3", "steel"), material("body7", "steel"), *holding,
