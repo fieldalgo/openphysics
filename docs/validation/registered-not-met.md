@@ -3997,6 +3997,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "60 × 20 × 60 at 1.2 on 8 mm refused with `E-CONTINUATION-STOPPED` (not decidable)"
   - **Next action:** not documented
   - **Impact:** Natural convection in 3D documents (`thermal.buoyant3d`): not established: "not decidable"
+- **Item** ([A lower limit on the extrapolation (tenth registration, 2027-01-01)](../packages/simcase/buoyant_flow3d.md#a-lower-limit-on-the-extrapolation-tenth-registration-2027-01-01)): The ninth registration's refined meshes were square boxes held at both faces, so the table decided them. Two refined meshes inside the band were added after it. One, a 2 x 2 x 1 box with a flux below and 4 layers in its first 15 % (1.06 cells along g, counted by volume), was at rest at 1.02 of its own onset and was only noted (`I-REST-BETWEEN-ONSETS`). Its own onset, 2,465, and that of the mesh split into eight, 2,172, extrapolate to 2,143; the true one is 1,703. That was registered, not met. The extrapolation is now used only from 1.8 cells along g (uniform meshes of nominally 2 cells read 1.99 to 2.06); below that no onset is read and the rest is warned as not measured. Judged on 0504d42349:
+  - **Cause:** "Its own onset, 2,465, and that of the mesh split into eight, 2,172, extrapolate to 2,143; the true one is 1,703."
+  - **Next action:** "The extrapolation is now used only from 1.8 cells along g"
+  - **Impact:** Natural convection in 3D documents (`thermal.buoyant3d`): not established: "was at rest at 1.02 of its own onset and was only noted"
 
 ### [cad_analysis_acceptance.md](../packages/simcase/cad_analysis_acceptance.md)
 
