@@ -1179,7 +1179,10 @@ def _front_stagnation(geo, final, groups, g):
     all_idx = np.concatenate([idx for idx, _t in walls])
     all_ends = ends(all_idx)
     mids = all_ends.mean(axis=1)
-    along_stream = np.abs(geo.b_n[all_idx] @ d) < 0.02                        # walls along the stream (symmetry)
+    # a symmetry wall: planar, along the stream, on the domain's edge (a body's own side along the stream is not one)
+    lo_box, hi_box = geo.nodes.min(axis=0), geo.nodes.max(axis=0)
+    on_box = np.all((np.abs(all_ends - lo_box) <= tol) | (np.abs(all_ends - hi_box) <= tol), axis=1).any(axis=1)
+    along_stream = (np.abs(geo.b_n[all_idx] @ d) < 0.02) & on_box & (not geo.axisymmetric)
     sym_ends, sym_n = all_ends[along_stream], geo.b_n[all_idx][along_stream]
     p2 = cond.pressure * (1.0 + 2.0 * g / (g + 1.0) * (m_in * m_in - 1.0))
     pitot = cond.pressure * _rayleigh_pitot(m_in, g)
