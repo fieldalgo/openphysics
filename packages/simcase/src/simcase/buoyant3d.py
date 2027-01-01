@@ -720,7 +720,7 @@ DOCUMENT_REST_RECIPE = (". A document has no initial state, so this result is th
                         "roll, of the size of rho beta dT |g|, then with initial= that result")
 
 
-#: the same where the flow moves (max|u| L / alpha at least the engine's REST_PECLET) and only its wall heat is that
+#: the same where the flow moves (max|u| L / alpha at least the engine's REST_PECLET) and only its conductance is that
 #: of conduction: the result is not called the rest state
 DOCUMENT_CONDUCTING_RECIPE = (". A document has no initial state, so no document key leads Newton to another state. "
                               "Solve it in Python with galerkin.buoyant_flow3d.solve_buoyant_flow_3d: once with a "
@@ -733,7 +733,7 @@ def document_rest_recipe(text):
     head, found, _recipe = text.partition(ENGINE_REST_RECIPE)
     if not found:
         raise RuntimeError(f"{TYPE}: the engine's at-rest warning no longer ends with its recipe: {text!r}")
-    return head + (DOCUMENT_CONDUCTING_RECIPE if "its wall heat" in head else DOCUMENT_REST_RECIPE)
+    return head + (DOCUMENT_CONDUCTING_RECIPE if "its conductance" in head else DOCUMENT_REST_RECIPE)
 
 
 def warning_code(text):
