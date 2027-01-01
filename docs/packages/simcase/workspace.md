@@ -771,7 +771,7 @@ faces, a larger one, first order).
 
 The result of a structural run with a pair in contact lists each pair that touches under *Bodies in contact*: its
 pressing force, the force on the pair's first body as a vector, the pressing area and the touching area at the start,
-the largest pressure, the largest gap (how far the pair opened) and how many of its vertices press. The largest
+the largest pressure, the largest gap (how far the pair opened, *0 (stays closed)* when it is only rounding) and how many of its vertices press. The largest
 pressure is read at one vertex and changes with the mesh along the edge of a contact: the force and the pressing area
 are the measures to trust, and a note under the table says so. The warnings of the contact solve follow in words (a
 pressing area small against the element size, a largest pressure not right at this mesh, part of a contact not found,
