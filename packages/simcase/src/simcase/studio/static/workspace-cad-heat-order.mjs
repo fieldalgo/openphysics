@@ -4,6 +4,15 @@
 // the document; 1 by default. Its words say what second order does and does not do (section 28.6), and no more.
 /** Version 16 section 28.1: the run settings with element_order 2, or as they are at order 1 (absent means 1). */
 export const withHeatOrder=(settings,order)=>order===2?{...settings,element_order:2}:settings;
+/** Version 16 section 28.1: whether `study` is a sweep without a base study, whose points are steady heat runs and so
+ * take the steady heat's element order; a sweep over a base study runs at that study's own order. */
+export const sweepOfSteadyHeat=study=>study?.kind==='sweep'&&(study.study===undefined||study.study===null);
+/** The settings of a run of `study` (null: the steady heat run): the steady heat's element order goes with the steady
+ * heat run and with a sweep of steady heat runs, and with nothing else (a study keeps its own key). */
+export const studyRunSettings=(study,settings,order)=>!study||sweepOfSteadyHeat(study)?withHeatOrder(settings,order):settings;
+/** The element order a sweep record's points were solved at: 2 when a done point's summary says so (the server's
+ * `element_order` entry, version 16 section 28.4), else 1. */
+export const sweepRecordOrder=r=>(r?.values?.points??[]).some(p=>p?.status==='done'&&(p.summary??[]).some(e=>e?.[0]==='element_order'&&e[1]===2))?2:1;
 /**
  * Version 16 section 28.6: what the steady heat's element order does and does not do, {en, ko}, or null. At order 2:
  * nearer where air surrounds a part, little on a part alone, and temperatures below the ambient can remain on a coarse
