@@ -121,8 +121,13 @@ def test_a_filled_corner_is_told_and_an_empty_one_carries_nothing(native, monkey
     (taken, words, last), (_, silent, _) = read([record, empty])
     assert taken and words.startswith("body3 and body6 touch only along an edge or at a point, near (1, 1, ") and last == [SHARE, note["share"]]
     assert silent is None
-    # not in another place, and nothing but what it is
+    # not in another place, and nothing but what it is; the bodies need not balance one by one for the note only, all together always
     rest = {k: v for k, v in record.items() if k != KEY}
+    values = json.loads(json.dumps(record["values"]))
+    free = next(face for face in values["outward_a"] if values["outward_a"][face] == 0.0 or abs(values["outward_a"][face]) < 1e-12)
+    values["outward_a"][free] += 1e-3
+    values["balance_a"] += 1e-3
+    assert [taken for taken, *_rest in read([rest, dict(record, values=values)])] == [False, False]
     bad = [{KEY: note, **rest}, dict(rest, **{KEY: note})] + [dict(record, **{KEY: dict(note, **change)}) for change in (
         dict(bodies=[]), dict(bodies=["body6", "body3"]), dict(bodies=["body3", "body9"]), dict(at_mm=[1, 1]), dict(share=0.01),
         dict(share=None), dict(more=1))]
@@ -200,7 +205,7 @@ def test_the_largest_share_of_the_solves_is_told(monkeypatch):
     for k, told in ((1.0, None), (2.0, 0.2), (2.0, 0.2), (3.0, 0.2)):                 # the same current again is not looked at
         look.see(sigma, SimpleNamespace(current_density=np.full((3, 3), k)))
         assert look.note() == (told and dict(bodies=["a", "c"], at_mm=[1.0, 0.0, 2.0], share=told))
-    assert asked == [([[0, 1, 2, 3], [8, 9, 10, 11]], [0, 2], [1.0, 2.0], dict(bc1=[0, 1, 2]), [3, 7, 11])] * 3
+    assert [(*a[:2], pytest.approx(a[2]), *a[3:]) for a in asked] == [([[0, 1, 2, 3], [8, 9, 10, 11]], [0, 2], [1.0, 2.0], dict(bc1=[0, 1, 2]), [3, 7, 11])] * 3
 
 
 def test_conductors_with_an_area_are_not_told_from_the_layer_by_the_sides_either(native, monkeypatch):  # noqa: F811
@@ -215,14 +220,50 @@ def test_conductors_with_an_area_are_not_told_from_the_layer_by_the_sides_either
     assert look.found is None
 
 
+def grid(size, hollow=lambda place: np.zeros(len(place), dtype=bool)):
+    """The nodes of a box of ``size`` cells of side 1, six tetrahedra to a cell, and the corner of each tetrahedron's cell."""
+    points = np.stack(np.meshgrid(*[np.arange(n + 1) for n in size], indexing="ij"), axis=-1).reshape(-1, 3)
+    place = points[(points < size).all(axis=1)]
+    place = place[~hollow(place)]
+    number = lambda p: p @ [(size[1] + 1) * (size[2] + 1), size[2] + 1, 1]
+    cells = [np.stack([number(place + np.sum(np.eye(3, dtype=int)[list(way[:k])], axis=0, initial=0)) for k in range(4)], axis=1)
+             for way in itertools.permutations(range(3))]
+    return points, np.concatenate(cells), np.concatenate([place] * 6)
+
+
+@pytest.mark.parametrize("by_the_sides, further_in, told", [(1e5, 1e2, True), (1e4, 1e7, False)], ids=["would be missed", "would be false"])
+def test_a_conductivity_that_varies_in_a_body_is_judged_by_the_mean_over_all_of_it(by_the_sides, further_in, told, monkeypatch):
+    """A checkerboard of 8 x 8 x 8 cells to a body, its conductors at 1e6 S/m. By the sides of the bodies alone the filling joins
+    them (a tenth) or does not (a hundredth); by its geometric mean it is the other way round."""
+    points, cells, place = grid((16, 16, 8))
+    regions = np.array([[0, 2], [3, 1]])[place[:, 0] // 8, place[:, 1] // 8]
+    sides = {}
+    for body, (x, y) in enumerate(((0, 0), (8, 8), (0, 8), (8, 0))):
+        low, high = np.array([x, y, 0]), np.array([x + 8, y + 8, 8])
+        mine = ((points >= low) & (points <= high)).all(axis=1)
+        sides["abcd"[body]] = {"side": np.flatnonzero(mine & ((points == low) | (points == high)).any(axis=1))}
+    ends = [np.flatnonzero((points[:, 0] == x) & (points[:, 1] <= high) & (points[:, 1] >= low)) for x, low, high in ((0, 0, 8), (16, 8, 16))]
+    mesh = SimpleNamespace(nodes=points * 1e-3, cells=cells, regions=regions, bodies=list("abcd"), sides=sides,
+                           exposed={"a/x/1": ends[0], "b/x/1": ends[1]})
+    inputs = dict(electric=dict(sigma=dict(a=1e6, b=1e6, c=1e5, d=1e5), potentials=dict(bc1=dict(faces=["a/x/1"]), bc2=dict(faces=["b/x/1"]))))
+    near = np.isin(cells, np.concatenate([side["side"] for side in sides.values()])).any(axis=1)
+    sigma = np.where(regions < 2, 1e6, np.where(near, by_the_sides, further_in))
+    current = SimpleNamespace(current_density=np.where((regions < 2)[:, None], [1.0, 1.0, 0.0], 0.0))
+
+    def note():
+        look = cad_contact_area.Look(mesh, inputs)
+        look.see(sigma, current)
+        return look.found
+    layer = note()
+    monkeypatch.setattr(cad_contact_area, "_layer", lambda mesh, conducting: (conducting, None))
+    whole = note()
+    assert (layer is not None) == (whole is not None) == told
+    assert not told or (layer[:3] == whole[:3] and layer[0] > 0.01)
+
+
 def test_the_layers_around_a_cavity_are_one_body():
     """A cube of 8 x 8 x 8 cells with a hole of 2 x 2 x 2: the layer by its outer side and that by the hole's do not meet."""
-    points = np.stack(np.meshgrid(*[np.arange(9)] * 3, indexing="ij"), axis=-1).reshape(-1, 3)
-    place = points.reshape(9, 9, 9, 3)[:8, :8, :8].reshape(-1, 3)
-    place = place[~((place >= 3) & (place < 5)).all(axis=1)]
-    number = lambda p: p @ [81, 9, 1]
-    cells = np.concatenate([np.stack([number(place + np.sum(np.eye(3, dtype=int)[list(way[:k])], axis=0, initial=0)) for k in range(4)], axis=1)
-                            for way in itertools.permutations(range(3))])
+    points, cells, _ = grid((8, 8, 8), lambda place: ((place >= 3) & (place < 5)).all(axis=1))
     outer = np.flatnonzero(((points == 0) | (points == 8)).any(axis=1))
     inner = np.flatnonzero(((points >= 3) & (points <= 5)).all(axis=1) & ((points == 3) | (points == 5)).any(axis=1))
     mesh = SimpleNamespace(nodes=points * 1.0, cells=cells, regions=np.zeros(len(cells), dtype=int), sides={"a": {"out": outer, "hole": inner}})
