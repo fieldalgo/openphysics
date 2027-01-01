@@ -121,6 +121,19 @@ def _given(arguments, temperature) -> tuple[float, float]:
     return (min(given), max(given)) if given else (float(np.min(temperature)), float(np.max(temperature)))
 
 
+def _region_at(mesh, point):
+    """The name of the region whose triangle holds ``point`` (the one it lies deepest in), or None without regions."""
+    names, regions = getattr(mesh, "region_names", None), getattr(mesh, "regions", None)
+    if not names or regions is None:
+        return None
+    nodes, cells = np.asarray(mesh.nodes, dtype=float), np.asarray(mesh.triangles, dtype=int)
+    a, b, c = nodes[cells[:, 0]], nodes[cells[:, 1]], nodes[cells[:, 2]]
+    cross = lambda u, v: u[:, 0] * v[:, 1] - u[:, 1] * v[:, 0]
+    area = cross(b - a, c - a)
+    weights = np.stack([cross(b - point, c - point), cross(c - point, a - point), cross(a - point, b - point)], axis=1) / area[:, None]
+    return str(names[int(np.asarray(regions)[int(np.argmax(weights.min(axis=1)))])])
+
+
 def flag(doc, mesh, arguments, temperature, solve) -> None:
     """Add ``W-HEAT-RESOLUTION`` (or ``I-HEAT-RESOLUTION-SKIPPED``) to ``doc``, a document of one physics entry:
     ``mesh`` and the galerkin ``arguments`` of its linear steady heat solve, its nodal ``temperature`` and ``solve``,
@@ -168,9 +181,10 @@ def flag(doc, mesh, arguments, temperature, solve) -> None:
     longest = max(float(np.linalg.norm(nodes[i] - nodes[j])) for cell in around for i in cell for j in cell)
     size = longest * (AIM / abs(error)) ** 0.5
     where = ", ".join(f"{x:.4g}" for x in point)
+    region = _region_at(mesh, point)
+    give = (f": give region {region!r} that element_size" if region else "") + ", then run again"
     report_late(doc, Diagnostic(CODE, f"physics.{name}", (
         f"a mesh with each triangle cut in {4 ** levels} moves the temperature by {100 * float(moved.max()) / span:.3g} % "
         f"of the span at ({where}) m, and the {('highest', 'lowest')[which]} temperature is {100 * abs(error):.3g} % of "
         f"the span too {'high' if error > 0 else 'low'} on this mesh: the elements there are too large for the heat "
-        f"that passes. Use elements of about {size:.2g} m there, then run again and see whether this check still "
-        "warns")))
+        f"that passes. Use elements of about {size:.2g} m there{give} and see whether this check still warns")))
