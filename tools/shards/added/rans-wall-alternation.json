@@ -1,0 +1,17 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/galerkin/test_rans_wall_alternation.py": 3.5
+  }
+ },
+ "slow_tests": {
+  "tests": {
+   "tests/galerkin/test_rans_flat_plate.py::test_the_finest_plate_warns_that_its_wall_shear_alternates": 0.1,
+   "tests/galerkin/test_turbulent_heat_plate.py::test_the_finest_flow_warns_that_its_wall_shear_alternates": 0.1
+  },
+  "listed_below_the_limit": {
+   "tests/galerkin/test_rans_flat_plate.py::test_the_finest_plate_warns_that_its_wall_shear_alternates": "it reads the warnings of the module's plate solves, which its listed tests share; alone it would run them",
+   "tests/galerkin/test_turbulent_heat_plate.py::test_the_finest_flow_warns_that_its_wall_shear_alternates": "it reads the warnings of the module's plate solves, which its listed tests share; alone it would run them"
+  }
+ }
+}
