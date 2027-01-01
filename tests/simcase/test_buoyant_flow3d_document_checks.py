@@ -267,6 +267,19 @@ def test_a_tall_box_at_rest_below_its_onset_is_not_warned():
     assert engine._closed_box_onset(1 / 3) == pytest.approx(72495, rel=1e-3)
 
 
+@pytest.mark.parametrize("ra, code", [(9000, "W-REST-ABOVE-ONSET"), (3500, "I-REST-BETWEEN-ONSETS")])
+def test_a_box_of_unequal_widths_at_rest_is_judged_by_its_own_mesh_s_onset(ra, code):
+    """30 x 20 x 10 mm heated from below, at 5 mm: between the square boxes of its widths (2674 and 17181) the onset
+    measured on its own mesh (about 5400) decides. At Ra 9000 the rest state is wrong and warned; at Ra 3500 it is
+    stable on this mesh and only noted."""
+    dt = ra / 834.3
+    _result, summary = solved(box(30, 20, [("air", 10)], {"air": AIR}, 5.0,
+                                  prescribed_temperature=kelvin(bottom=293.15 + dt / 2, top=293.15 - dt / 2)))
+    codes = [d["code"] for d in summary["diagnostics"]]
+    other = ({"W-REST-ABOVE-ONSET", "I-REST-BETWEEN-ONSETS"} - {code}).pop()
+    assert code in codes and other not in codes
+
+
 def test_a_box_heated_from_above_has_no_thermal_layer_warning():
     """A 20 mm air cube held 30 K warmer at its top, at 10 mm: a stable layer (its conduction field falls along g,
     curl-free). The coarse mesh's spurious flow makes its heat 7 % high, and the mesh check says so."""
