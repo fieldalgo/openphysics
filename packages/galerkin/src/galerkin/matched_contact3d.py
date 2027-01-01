@@ -43,8 +43,8 @@ from scipy.optimize import linprog
 from scipy.spatial import cKDTree
 
 from . import _elasticity3d
-from ._contact_patch import warn_patch
 from ._curved_bulk3d import CurvedBulk
+from ._contact_patch import warn_patch
 from ._public import ResultSurface
 from ._quadratic_bulk3d import QuadraticBulk
 from .contact2d import ContactConvergenceError
@@ -71,6 +71,13 @@ ROUND = 1e-6
 #: in 2 or 3 sets)
 TOUCH = 1e-9
 PRESS = 1e-9
+#: r, the weight of the gaps in the factored matrix, times this when some rigid motion is held by contact alone
+#: (times 1 otherwise). The open vertices' rows of the pressures' operator have their smallest eigenvalue near 7e-4 / r
+#: (relative), the pressing ones near 0.1 r: on CAD meshes of two plates, the upper one held along z by the contact
+#: alone, r times 0.1 took 29 GMRES solves per set on 4,115 contact vertices (69 at r times 1) and 2,120 solves in
+#: 1,461 s on 14,117 (4,842 and about 2,700 s); on the same plates both held by supports r times 0.1 took 231 solves
+#: (122 at r times 1), which those keep
+CONTACT_HELD_WEIGHT = 0.1
 #: GMRES tolerances of the pressures: passing sets, the last set
 ROUGH, TOLERANCE = 1e-4, 1e-11
 #: a caller's normal more than this (rad) from the facet's somewhere on a pair: the face is curved
@@ -472,9 +479,10 @@ def _lifts(C, D, R, f):
     return True, done.x
 
 
-def _after(C, R, pressing, touching):
+def _after(C, D, R, pressing, touching):
     """After the solve: the motions (columns of R) that move no pressing vertex and close no touching one, as (a basis
-    Z (k, columns), one way)."""
+    Z (k, columns), one way). Where some of them go one way only, Z is that one-way motion alone, in its free sense:
+    it keeps the relative normal motion at every touching vertex (pointwise, D) not negative and opens one."""
     N = R.shape[1]
     Cr = C @ R
     Cr = np.asarray(Cr.todense()) if sp.issparse(Cr) else np.asarray(Cr)
@@ -489,20 +497,15 @@ def _after(C, R, pressing, touching):
         return Z.T, False
     s, V = _values(A)
     both = V[s <= FREE * max(s[0], 1e-300)]
-    # a one-way motion: A z >= 0 with some component > 0, the box keeping it bounded
-    done = linprog(-A.sum(axis=0), A_ub=np.vstack([-A, A]), b_ub=np.concatenate([np.zeros(len(A)), np.ones(len(A))]),
+    # a one-way motion: the touching vertices' pointwise normal motion >= 0 with some > 0, the box keeping it bounded
+    Dr = D @ R
+    Dz = (np.asarray(Dr.todense()) if sp.issparse(Dr) else np.asarray(Dr))[touching] @ Z
+    Dz = Dz / max(np.abs(Dz).max(), 1e-300)
+    done = linprog(-Dz.sum(axis=0), A_ub=np.vstack([-Dz, Dz]), b_ub=np.concatenate([np.zeros(len(Dz)), np.ones(len(Dz))]),
                    bounds=(-1e3, 1e3), method="highs")
     if done.status == 0 and -done.fun > 1e-9:
-        cone = Z @ np.vstack([both, done.x[None]]).T
-        return _span(cone), True
+        return (Z @ done.x)[None], True
     return (Z @ both.T).T, False
-
-
-def _span(columns):
-    """An orthonormal basis (k, n) of the span of the columns (n, m)."""
-    q, r = np.linalg.qr(columns)
-    keep = np.abs(np.diag(r)) > FREE * max(np.abs(np.diag(r)).max(), 1e-300)
-    return q[:, keep].T
 
 
 # ----------------------------------------------------------------------------- the solve
@@ -510,7 +513,7 @@ def _span(columns):
 class _Once:
     """One Cholesky factor of K + r G^T W^-1 G for every active set; the pressures by GMRES."""
 
-    def __init__(self, K, G, w, free, points, groups):
+    def __init__(self, K, G, w, free, points, groups, weight=1.0):
         self.free, self.K, self.G, self.w = free, K, G, w
         self.Gf = G[:, free].tocsr()
         self.able = np.asarray(abs(self.Gf).sum(axis=1)).ravel() > 1e-9 * w
@@ -518,7 +521,7 @@ class _Once:
         on = self.Gf[self.able]
         per = np.asarray(on.multiply(on).sum(axis=0)).ravel()
         touched = per > 1e-18 * max(per.max(), 1e-300)
-        self.r = Kf.diagonal()[touched].mean() / np.median(w) if touched.any() else 0.0
+        self.r = weight * Kf.diagonal()[touched].mean() / np.median(w) if touched.any() else 0.0
         S = (Kf + self.r * (on.T @ sp.diags(1 / w[self.able]) @ on)).tocsc()
         S.sum_duplicates()
         S.sort_indices()
@@ -641,7 +644,9 @@ def solve_matched_contact_3d(bodies, contact_pairs, *, normals=None):
                          shape=(len(group), len(group)))
     group = sp.csgraph.connected_components(link, directed=False)[1]
     points = np.vstack([s["x"] for s in systems])
-    once = _Once(K, G, w, free_dofs, points[free_dofs // 3], group[free_dofs // 3])
+    held_by_contact = bool(R.shape[1])                                                 # a rigid motion only contact holds
+    once = _Once(K, G, w, free_dofs, points[free_dofs // 3], group[free_dofs // 3],
+                 CONTACT_HELD_WEIGHT if held_by_contact else 1.0)
     u = np.zeros(offsets[-1])
     u[fixed] = values
     history, rows = [], np.concatenate([[0], np.cumsum([len(pr["nodes"]) for pr in pairs])])
@@ -660,9 +665,9 @@ def solve_matched_contact_3d(bodies, contact_pairs, *, normals=None):
     pressing = p > 0
     touching = ~pressing & (np.abs(g / w) <= TOUCH * scale)
     if R.shape[1]:
-        Z, one_way = _after(C, R, pressing, touching)
+        Z, one_way = _after(C, sp.vstack([pr["D"] for pr in pairs]).tocsr(), R, pressing, touching)
         if len(Z):
-            free = _physical(Z, owner, motion, systems, len(systems))
+            free = _physical(Z, owner, motion, systems, len(systems), keep_sign=one_way)
             raise ContactHoldingError("after the solve the supports, the pressing and the touching contact vertices leave "
                                       f"a rigid motion free{' in one sense' if one_way else ''}, along which the load does "
                                       f"no work, so where the bodies sit is not decided: {_describe(free, centroids)}",
@@ -698,7 +703,7 @@ def solve_matched_contact_3d(bodies, contact_pairs, *, normals=None):
             contact_area=float(sum(_positive_area(c, a) for c, a in zip(corner, pr["area"]))),
             paired_area=float(pr["area"].sum())))
         # the size of the pressing patch against its elements, by the rules of galerkin.contact3d
-        # (on the corner triangles and tetrahedra at order 2, where the pressure lives on the vertices)
+        # (at second order on the vertices: the corners of the faces and tetrahedra)
         moved = [(systems[b]["x"] + out["displacement"][b], np.asarray(systems[b]["mesh"].tets)[:, :4], tri)
                  for b, tri in ((pr["slave"], pr["faces"][:, :3]), (pr["master"], pr["twin"][pr["rowof"]]))]
         warn_patch(i, systems[pr["slave"]]["x"], pr["faces"][:, :3], pr["nodes"], pressing[rows_i], wi * pi, pi, moved)
