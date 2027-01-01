@@ -313,7 +313,10 @@ E the solid's kinetic and strain and the fluid's kinetic energy. While the refer
 warns (`EnergyBalanceWarning`, "W-FSI-ENERGY") at the first step where the excess passes 1e-2. While it is the work
 of the given loads so far (a run driven from rest, or one where the loads have done more work than E(0)) the run
 warns only when the excess has stayed above 2e-2 for 5 steps in a row: that reference is small in the first steps,
-and the balance of a driven run holds only to about 1 %. The warning gives the step, E(t)/E(0), the excess and the interface work mismatch, and
+and the balance of a driven run holds only to about 1 %. In the first steps of an inflow's rise that reference is still near
+zero and an accurate run can warn at step 5 however fine its step; if the excess later in the run is small
+(0.001–0.002 on the plates measured), the warning, which names its step, came from the start
+([Transient 2D FSI › the energy check](fsi.md#the-energy-check)). The warning gives the step, E(t)/E(0), the excess and the interface work mismatch, and
 the likely cause for the options in use: in the first two steps of a consistent start, a start shape not in the
 solid's discrete equilibrium (start from a static shape); in the first two steps with a spectral radius, the
 generalized-α first-step overshoot on modes the step does not resolve (start from a static shape, or use Newmark);
