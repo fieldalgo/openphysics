@@ -103,6 +103,7 @@ def test_l1_silent_at_2250_and_said_at_2350(kind, shape):
         assert found["hydraulic_diameter"]["value"] == pytest.approx(diameter, rel=1e-9)
         assert found["reynolds_number"]["value"] == pytest.approx(reynolds, rel=1e-6)
         assert [d.path for d in said(result)] == ["physics.f"] * (reynolds > 2300)
+        assert kind != TRANSIENT or found["time"]["value"] == 0.01           # a steady speed: the first step, whatever its rounding
         assert any(line.startswith(f"{name}: Reynolds number") for line in "\n".join(result.log).split("\n"))
         # validate says it of the slab alone, whose sides it knows without a mesh; the run does not repeat it
         assert len(said(Document.from_dict(make(kind, reynolds)))) == (reynolds > 2300 and shape != "pipe")

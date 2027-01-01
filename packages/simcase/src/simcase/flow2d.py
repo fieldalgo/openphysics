@@ -594,12 +594,14 @@ def added_words(duct) -> str:
 
 
 def largest(flows, time):
-    """The entry of ``flows`` (one duct flow per instant of ``time[1:]``) with the largest mean speed, with the instant (``time``)
+    """The entry of ``flows`` (one duct flow per instant of ``time[1:]``) with the largest mean speed, with the first instant that
+    reaches it but for rounding (``time``)
     and the share of the solved time above ``LAMINAR_LIMIT``; None for None."""
     if not flows:
         return None
     steps = np.diff(np.asarray(time, dtype=float))
-    k = int(np.argmax([f["mean_speed"] for f in flows]))
+    speeds = np.array([f["mean_speed"] for f in flows])
+    k = int(np.argmax(speeds >= (1 - 1e-9) * speeds.max()))
     return {**flows[k], "time": float(time[k + 1]),
             "share_above_limit": float(steps[[_turbulent(f) for f in flows]].sum() / steps.sum())}
 
