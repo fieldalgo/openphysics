@@ -91,12 +91,39 @@ def concerns(tree: dict) -> bool:
         isinstance(t, str) and t in TYPES for t in types)
 
 
+#: the type whose conductivity can follow a coupled temperature, and its kind, whose other types take no coupling
+ELECTRIC, ELECTRIC_KIND = "electric.steady3d", "joule3d"
+
+
+def port_condition(kind_name: str, type_name: str, port: dict):
+    """What the page is told of a port beside its description: None for a port it always shows; for the temperature
+    that goes into an electric conduction, when it shows it (only a conductivity that follows the temperature reads
+    it, so a chain of constant conductivities looks as it did); False for that port on the other types of the kind,
+    which take no coupling."""
+    if port["direction"] != "input" or port["name"] != "temperature" or kind_name != ELECTRIC_KIND:
+        return None
+    return "conductivity_model" if type_name == ELECTRIC else False
+
+
+def feeds_back(tree: dict) -> bool:
+    """Whether a coupling carries a temperature into an electric conduction."""
+    physics = tree.get("physics") if isinstance(tree.get("physics"), dict) else {}
+    into = {f"{name}.temperature" for name, p in physics.items() if isinstance(p, dict) and p.get("type") == ELECTRIC}
+    couplings = tree.get("couplings") if isinstance(tree.get("couplings"), dict) else {}
+    return any(isinstance(c, dict) and isinstance(c.get("to"), str) and c["to"] in into for c in couplings.values())
+
+
+FEEDBACK_REFUSAL = ("Studio runs a 3D chain in one direction. In this model the temperature goes back into the electric "
+                    "conduction (a conductivity that depends on the temperature), which needs an iteration this page does "
+                    "not run yet. Run it with simcase run.")
+
+
 def refusal(tree: dict) -> str | None:
-    """Why Studio does not run this chain model (None when it does): a physics of another type among them.
-    Whether the couplings are right, and everything else, is the engine's check to say."""
+    """Why Studio does not run this chain model (None when it does): a physics of another type among them, or a
+    temperature that goes back into the electric conduction. Whether the couplings are right, and everything else, is the engine's check to say."""
     others = sorted({t for t in _types(tree) if isinstance(t, str) and t not in TYPES})
     if not others:
-        return None
+        return FEEDBACK_REFUSAL if feeds_back(tree) else None
     return ("Studio runs a 3D multiphysics model whose physics are electric.steady3d, thermal.steady3d and "
             f"mechanics.thermoelastic3d; this model also has {', '.join(others)}. Give every physics one of the "
             "three types, or remove the others, to run it here.")

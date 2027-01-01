@@ -152,8 +152,9 @@ workflow는 아직 자기 반복을 돕니다. 이것들을 공유 층으로 옮
 [3D 성분의 같은 사슬](packages/simcase/multiphysics_document.md#3d-성분의-같은-사슬)로 풀고, CAD 연구는 한
 방향 실행의 잇닿은 두 풀이가 1차 요소 메시 하나에서 필드를 `simcase.carry_field3d`로 넘깁니다. joule 연구의
 전기 풀이에서 열 풀이로 줄 발열을, thermo_structural 연구의 열 풀이에서 탄성 풀이로 온도를 넘깁니다(바디를
-나열한 연구는 이 함수를 거치지 않고 자기 노드에서 온도를 읽습니다). 되먹임이 있는 같은 한 줄은 여전히 위의
-반복들에서 돕니다. 따로 정할 때까지
+나열한 연구는 이 함수를 거치지 않고 자기 노드에서 온도를 읽습니다). 되먹임이 있는 같은 한 줄, 곧
+온도를 따르는 전도도는 위의 반복들에서 돕니다. 다중물리 문서의 것은 `fixed_point`에서, CAD 연구의 것은 `picard`에서 돌고,
+같은 메시에서 둘은 같은 상태를 냅니다([검사](packages/simcase/multiphysics_document.md#검사)). 따로 정할 때까지
 [`tests/simcase/test_execution_line.py`](../../../../tests/simcase/test_execution_line.py)가 다음을 계속 지금
 수로 붙잡아 둡니다.
 

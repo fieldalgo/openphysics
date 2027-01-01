@@ -103,7 +103,10 @@ export function physicsRows(doc,name){
   rows.push({heading:'Boundaries'},...box);
   for(const side of sides){const kind=electricSide(p,side);
    rows.push({side,kind,kinds:ELECTRIC_SIDES,entry:'electric',fields:kind==='potential'?[{quantity:[...base,'prescribed_electric_potential',side],label:'Potential',unit:'V'}]:[]});}
-  rows.push({note:'A boundary left insulated carries no current; two fixed potentials that differ drive it. Conductivity comes from each material (Materials): one constant value.'});
+  const warm=coupledInto(doc,name,'temperature');
+  rows.push({note:'A boundary left insulated carries no current; two fixed potentials that differ drive it. Conductivity comes from each material (Materials): '+(warm?'its value at the temperature of a coupling.':'one constant value.')});
+  if(warm)rows.push({heading:'Temperature'},{note:'Comes from a coupling: the conductivity of each tetrahedron is taken at the mean temperature of its four nodes. The first solve uses the initial temperature.',coupling:warm},
+   {quantity:[...base,'initial_temperature'],label:'Initial temperature',unit:'K'});
  }else if(p.type==='thermal.steady3d'){
   rows.push({heading:'Boundaries'},...box);
   for(const side of sides){const kind=heatSide(p,side);

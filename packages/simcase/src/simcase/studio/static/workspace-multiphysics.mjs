@@ -36,7 +36,14 @@ export function kindCatalog(caps){
  }
  return {types,providers};
 }
-export function portsOf(doc,catalog,name){const type=doc?.physics?.[name]?.type;return catalog.types.get(type)?.ports||[];}
+export function portsOf(doc,catalog,name){const type=doc?.physics?.[name]?.type;return (catalog.types.get(type)?.ports||[]).filter(p=>portShown(doc,name,p));}
+// A port the server marks with "when" belongs to some models only. "conductivity_model": a material's electrical
+// conductivity follows the temperature (a model, or a physmat table by its name), or a coupling already goes into the port.
+function portShown(doc,name,port){
+ if(!port.when)return true;
+ if(port.when==='conductivity_model'&&Object.values(isObject(doc?.materials)?doc.materials:{}).some(m=>{const s=m?.electrical_conductivity;return (isObject(s)&&'model' in s)||(typeof s==='string'&&s.startsWith('physmat:'));}))return true;
+ return Object.values(isObject(doc?.couplings)?doc.couplings:{}).some(c=>c?.to===`${name}.${port.name}`);
+}
 export function findPort(doc,catalog,spec){
  const [physics,port]=splitSpec(spec);if(!(physics in (doc.physics||{})))return null;
  return portsOf(doc,catalog,physics).find(p=>p.name===port)||null;

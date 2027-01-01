@@ -38,6 +38,8 @@ import base64
 import copy
 import gc
 import json
+import shutil
+import subprocess
 import threading
 import time
 import weakref
@@ -383,6 +385,79 @@ def test_sc4_which_documents_run_and_what_the_others_are_told(api, chain3d, clie
     del single["couplings"]
     assert not chain3d.concerns(single)
     assert api.studio_refusal(single) == "This workspace does not run electric.steady3d documents. Run it with simcase run."
+
+
+def feedback():
+    """The bar with a conductivity that follows the temperature, in an accepted loop."""
+    tree = bar()
+    tree["materials"]["alloy"]["electrical_conductivity"] = {
+        "model": "linear_resistivity", "reference_conductivity": "1e5 S/m", "reference_temperature": "300 K",
+        "resistivity_temperature_coefficient": "0.004 1/K", "valid": {"temperature": ["200 K", "1500 K"]}}
+    tree["physics"]["dc"]["initial_temperature"] = "300 K"
+    tree["couplings"]["feedback"] = {"from": "heat.temperature", "to": "dc.temperature", "transfer": "same_mesh"}
+    tree["study"] = {"type": "single", "loops": [{
+        "physics": ["dc", "heat"], "method": "fixed_point", "max_iterations": 30, "relaxation": 0.5,
+        "tolerance": {"port": "heat.temperature", "norm": "max_abs", "value": "1e-6 K"}}]}
+    return tree
+
+
+def test_a_temperature_back_into_the_conduction_is_checked_here_and_its_run_is_refused_in_words(api, client):
+    """Never a one-way run in its place: the engine takes the model, and the page says where it runs."""
+    tree = feedback()
+    reply = client.post("/api/multiphysics/validate", json={"doc": tree}).json()
+    assert reply["ok"] is True and reply["solve_order"] == [["dc", "heat"], ["structure"]]
+    assert reply["run_refusal"] == api.studio_refusal(tree)
+    assert "the temperature goes back into the electric conduction" in reply["run_refusal"]
+    assert reply["run_refusal"].endswith("Run it with simcase run.")
+    refused = client.post("/api/multiphysics/run", json={"doc": tree})
+    assert refused.status_code == 400 and refused.json()["detail"] == reply["run_refusal"]
+
+
+def test_the_temperature_input_is_marked_for_models_whose_conductivity_follows_it(client):
+    types = {t["type"]: t for p in client.get("/api/multiphysics/capabilities").json()["providers"] for t in p["types"]}
+    marked = {(name, port["name"]): port["when"] for name, t in types.items() for port in t["ports"] if "when" in port}
+    assert marked == {("electric.steady3d", "temperature"): "conductivity_model"}
+    assert [p["name"] for p in types["joule.steady3d"]["ports"]] == ["electric_potential", "current_density",
+                                                                     "joule_power_density"]
+
+
+def test_the_page_shows_the_temperature_input_only_where_it_is_read(client):
+    """The page's own functions with the server's own list of types: no new suggestion or input for a chain of constant
+    conductivities; the input and its suggestion for a model; the connections and the offered loop of a feedback document."""
+    if not shutil.which("node"):
+        pytest.skip("Node.js runs the page's modules")
+    caps = client.get("/api/multiphysics/capabilities").json()
+    open_ = feedback()
+    del open_["couplings"]["feedback"], open_["study"]
+    table = copy.deepcopy(open_)
+    table["materials"]["alloy"]["electrical_conductivity"] = "physmat:copper_vs_temperature"
+    constant = feedback()
+    constant["materials"] = bar()["materials"]
+    documents = {"plain": bar(), "model": open_, "table": table, "fed": feedback(), "constant": constant}
+    script = """
+import {readFileSync} from 'node:fs';
+const m=await import(process.argv[1]),c=await import(process.argv[1].replace('.mjs','-chain3d.mjs')),{caps,documents}=JSON.parse(readFileSync(0,'utf8')),catalog=m.kindCatalog(caps),out={};
+for(const [name,doc] of Object.entries(documents))out[name]={suggested:m.suggestedCouplings(doc,catalog),
+ rows:c.physicsRows(doc,'dc').filter(r=>r.quantity?.[2]==='initial_temperature'||r.coupling).map(r=>r.coupling||r.label),
+ inputs:m.portsOf(doc,catalog,'dc').filter(p=>p.direction==='input').map(p=>p.name),
+ targets:m.targetChoices(doc,catalog,'heat.temperature').map(t=>[t.spec,t.ok]),graph:m.renderMultiphysicsGraph(m.connectionLayout(doc,catalog,[['dc','heat'],['structure']]),null).includes('dc--input--temperature')};
+console.log(JSON.stringify(out));
+"""
+    module = (STUDIO / "static" / "workspace-multiphysics.mjs").as_uri()
+    job = subprocess.run(["node", "--input-type=module", "-e", script, module], capture_output=True, text=True, timeout=60,
+                         input=json.dumps({"caps": caps, "documents": documents}))
+    assert job.returncode == 0, job.stderr[-2000:]
+    found = json.loads(job.stdout)
+    assert found["plain"]["suggested"] == [] and found["plain"]["inputs"] == []
+    assert {name: f["graph"] for name, f in found.items()} == {"plain": False, "model": True, "table": True, "fed": True,
+                                                               "constant": True}
+    assert "dc.temperature" not in [spec for spec, _ok in found["plain"]["targets"]]
+    assert found["plain"]["rows"] == [] and found["fed"]["rows"] == ["feedback", "Initial temperature"]
+    for name in ("model", "table"):
+        assert found[name]["suggested"] == [{"from": "heat.temperature", "to": "dc.temperature"}]
+        assert found[name]["inputs"] == ["temperature"]
+    for name in ("fed", "constant"):
+        assert found[name]["suggested"] == [] and found[name]["inputs"] == ["temperature"]
 
 
 @pytest.mark.parametrize("label, change, code, path, words", [

@@ -20,7 +20,10 @@ and ``message`` (a refused key), ``nullable``, ``model_message`` (a quantity slo
 model object by name), ``model_types`` (with ``model_message``: a slot whose ``MODEL`` form only
 documents with a physics entry of one of these types may use; any other document's model is
 refused by name, before its keys are read), ``model_readers`` (``{model: {types, message}}``: a model of
-that slot that only these types read), ``list_types`` with ``list_message`` (a list form only
+that slot that only these types read), ``coupled_model_types`` (``{type: input port}``: a type that reads the
+model, or the named table, only while a coupling of a multiphysics document feeds that port), ``coupled_input``
+(``{port, code, message}``: a quantity taken only while a coupling feeds ``port``, else refused with these words),
+``list_types`` with ``list_message`` (a list form only
 documents of these types may give), ``models`` (a key of a model object that belongs to these
 values of its ``model`` only), ``read_types`` with ``unread_message`` (a material key only
 documents of these types may give), ``domain_hint`` (words added to an ``E-DOMAIN`` refusal) and
@@ -350,6 +353,8 @@ MATERIAL_MODELS = {
         "model_message": "a conductivity model needs an evaluation temperature, which only joule.temperature2d, "
                          "joule.steady3d, joule.transient3d, thermoelectric.steady3d and thermoelectric.transient3d "
                          "have; give one constant value such as \"2 S/m\"",
+        # with its temperature coming through a coupling (simcase.multiphysics); alone it refuses a model as it did
+        "coupled_model_types": {"electric.steady3d": "temperature"},
         "model_readers": {"temperature_table": {
             "types": THERMOELECTRIC_TYPES,
             "message": "a temperature table of electrical_conductivity is read by thermoelectric.steady3d and "

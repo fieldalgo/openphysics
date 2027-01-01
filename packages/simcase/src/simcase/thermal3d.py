@@ -1438,7 +1438,7 @@ def _solve_noting(doc, name, solve):
     return solution
 
 
-def _solve(doc, mesh, route, built, t_mesh, verbose, direct=True, element_source=None):
+def _solve(doc, mesh, route, built, t_mesh, verbose, direct=True, element_source=None, looped=False):
     """``direct`` False: the linear solve may not factorise (``solid_mesh_check``'s second solve). ``element_source``: the heat
     source density of each tetrahedron in W/m^3, which a coupling carried here (``simcase.multiphysics``); it takes the place
     of an authored ``heat_source_density``."""
@@ -1494,7 +1494,7 @@ def _solve(doc, mesh, route, built, t_mesh, verbose, direct=True, element_source
     from . import conductivity_resolution, source_resolution
     source_resolution.flag(doc, solver_mesh, kwargs, solution.temperature)
     if element_source is not None:
-        _flag_coupled_source(doc, mesh, solver_mesh, built, kwargs, solution.temperature)
+        _flag_coupled_source(doc, mesh, solver_mesh, built, kwargs, solution.temperature, looped)
     conductivity_resolution.flag(doc, solver_mesh, kwargs, solution.temperature, _region_materials(doc, solver_mesh))
     from . import convection_corner
     convection_corner.flag(doc, solver_mesh, kwargs, solution.temperature)
@@ -1513,7 +1513,7 @@ def _solve(doc, mesh, route, built, t_mesh, verbose, direct=True, element_source
     return result
 
 
-def _flag_coupled_source(doc, mesh, solver_mesh, built, kwargs, temperature) -> None:
+def _flag_coupled_source(doc, mesh, solver_mesh, built, kwargs, temperature, looped=False) -> None:
     """``W-SOURCE-RESOLUTION`` for a heat source per element that came through a coupling: the check ``joule.steady3d`` makes
     of its own heat (``edge_curvature``), which knows a conductivity of one value, convection and a heat flux. It does not
     know the heat through a face with radiation, natural convection or radiation exchange: the edges on those faces are
@@ -1527,7 +1527,8 @@ def _flag_coupled_source(doc, mesh, solver_mesh, built, kwargs, temperature) -> 
         return
     held = list(prescribed_faces(doc, mesh, built).values())
     held += [solver_mesh.tagged_faces[tag] for key in NATURAL_KEYS if key != "convection" for tag in kwargs.get(key) or {}]
-    edge_curvature.flag(doc, solver_mesh, kwargs, temperature, kwargs["heat_source_density"], held, coupled=True)
+    edge_curvature.flag(doc, solver_mesh, kwargs, temperature, kwargs["heat_source_density"], held, coupled=True,
+                        looped=looped)
 
 
 class CoupledSolid:
@@ -1543,6 +1544,7 @@ class CoupledSolid:
         self.route = route
         self.built = built
         self.mesh_time = mesh_time
+        self.looped = False                 # whether an accepted loop solves the entry (its hook's ``start``)
         self.element_regions = np.asarray(mesh.region_names, dtype=object)[np.asarray(mesh.regions)]
 
     def document(self):
@@ -1567,6 +1569,12 @@ def _coupling_prepare(doc, name):
     return prepare_coupled(doc.views[name])
 
 
+def _coupling_start(state):
+    """No start of its own: the heat entry of a loop takes the source of the current solved before it."""
+    state.looped = True
+    return {}
+
+
 def _coupling_solve(state, inputs, verbose):
     """The view's steady heat solve, as a single run solves it, with the coupled source of each tetrahedron when one
     comes in; the ``temperature`` output is the node temperature on the view's mesh (K)."""
@@ -1575,7 +1583,7 @@ def _coupling_solve(state, inputs, verbose):
     preconditioned(doc)
     source = inputs.get("heat_source_density")
     result = _solve(doc, state.mesh, state.route, state.built, state.mesh_time, verbose,
-                    element_source=None if source is None else source.values)
+                    element_source=None if source is None else source.values, looped=state.looped)
     return result, {"temperature": Field(state.mesh, np.asarray(result.temperature, dtype=float), location="node",
                                          unit="K", name="temperature")}
 
@@ -1597,7 +1605,10 @@ def _coupling_check(view, name, coupled, materials):
 def _coupling():
     from .multiphysics import CouplingHook
     return CouplingHook(prepare=_coupling_prepare, solve=_coupling_solve, check=_coupling_check,
-                        outputs=frozenset({"temperature"}))
+                        outputs=frozenset({"temperature"}),
+                        # the heat of a current is not relaxed in a loop: the temperature is, so that the heat solve
+                        # is always given the heat of the last electric solve
+                        as_sent=frozenset({"heat_source_density"}), start=_coupling_start)
 
 
 def _finish(doc, result, printed, verbose, again):
