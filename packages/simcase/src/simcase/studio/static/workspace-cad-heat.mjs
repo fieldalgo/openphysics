@@ -289,8 +289,9 @@ export function createCadHeatControls(){
    button.disabled=busy||!!blocked||!!missing;
    form.onsubmit=e=>{e.preventDefault();if(drafts.size){error=word('Apply or discard the CAD edit first.','CAD 편집을 적용하거나 취소하세요.');ctx.render();return;}solve();};
    const s=runSettings();
-   form.append(element('p',word('Run settings','실행 설정')+' · h = '+format(s.h_mm)+' mm'+(s.curve_tolerance_mm?' · '+word('curve tolerance','곡선 허용오차')+' '+format(s.curve_tolerance_mm)+' mm':'')
-    +(heatOrder===2?' · '+word('second order','2차'):'')),orderLabel);
+   const settingsLine=element('p',word('Run settings','실행 설정')+' · h = '+format(s.h_mm)+' mm'+(s.curve_tolerance_mm?' · '+word('curve tolerance','곡선 허용오차')+' '+format(s.curve_tolerance_mm)+' mm':'')
+    +(heatOrder===2?' · '+word('second order','2차'):''));settingsLine.id='cad-heat-run-settings';
+   form.append(settingsLine,orderLabel);
    if(orderNote){const p=element('p','');p.id='cad-heat-order-note';p.className='cad-heat-order-note';cadText(p,orderNote);form.append(p);}
    form.append(button);
    section.append(form);

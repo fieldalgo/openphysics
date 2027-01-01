@@ -25,6 +25,22 @@ export function sizeFromPart(diagonalMm){
  const h=Number((diagonalMm/20).toPrecision(3));return Number.isFinite(h)&&h>0?h:null;
 }
 
+// A size or curve tolerance set in the fields (Enter, Tab or a click elsewhere) redraws the panel, so that the lines that
+// show the run's settings (the steady heat's "Run settings · h = …", a study's "run: …" placeholders and its meshes
+// line, the estimate rows, which results are current) follow it. A field left by a press is redrawn only once the
+// press is over, so that the click that left it still reaches what it pressed; focus stays where it went.
+let pressed=false;
+if(typeof document!=='undefined'&&!globalThis.__cadPressWatch){
+ globalThis.__cadPressWatch=true;
+ document.addEventListener('pointerdown',()=>{pressed=true;},true);
+ document.addEventListener('pointerup',()=>{pressed=false;},true);
+}
+/** Call render() once the page is settled: now (after this event), or after the press under way ends. */
+export function redrawWhenSettled(render,doc=globalThis.document){
+ const go=()=>{const id=doc?.activeElement?.id;render();if(id&&doc.activeElement?.id!==id)doc.getElementById(id)?.focus();};
+ if(pressed&&doc)doc.addEventListener('pointerup',()=>setTimeout(go,0),{once:true,capture:true});else setTimeout(go,0);
+}
+
 export function createCadMeshControls(){
  let onSize=null;
  // the size chosen from the part: while the field still holds its untouched default, the first reply with a body
@@ -57,7 +73,7 @@ export function createCadMeshControls(){
   const heading=document.createElement('h3');heading.textContent=word('Volume mesh','체적 메시');
   const label=document.createElement('label');label.textContent=word('Target size (mm) ','목표 요소 크기 (mm) ');
   const input=document.createElement('input');input.type='number';input.step='any';input.required=true;
-  input.name='mesh-size-mm';input.value=size;label.append(input);
+  input.name='mesh-size-mm';input.id='cad-mesh-size';input.value=size;label.append(input);
   const chosenNote=chosen!==null&&size===chosen?document.createElement('span'):null;
   if(chosenNote){chosenNote.id='cad-mesh-size-chosen';chosenNote.className='cad-mesh-size-chosen';
    chosenNote.textContent=word(` ${size} mm, chosen from the part's size (diagonal / 20); type your own to change it`,
@@ -66,8 +82,9 @@ export function createCadMeshControls(){
   const v6=doc.version>=6,tolLabel=document.createElement('label'),tol=document.createElement('input');
   if(v6){
    tolLabel.textContent=word('Curve tolerance (mm, optional) ','곡선 허용오차 (mm, 선택) ');
-   tol.type='number';tol.step='any';tol.name='curve-tolerance-mm';tol.value=tolerance;tolLabel.append(tol);
+   tol.type='number';tol.step='any';tol.name='curve-tolerance-mm';tol.id='cad-mesh-curve-tolerance';tol.value=tolerance;tolLabel.append(tol);
    tol.oninput=()=>{tolerance=tol.value;stale();if(result||busy||error){clear();ctx.render();ctx.$('cad-mesh-form')?.querySelector('[name=curve-tolerance-mm]')?.focus();}};
+   tol.onchange=()=>{tolerance=tol.value;redrawWhenSettled(()=>ctx.render());};
   }
   const go=document.createElement('button');go.id='cad-mesh-generate';go.disabled=busy;
   go.textContent=busy?word('Meshing…','메시 생성 중…'):word('Generate tetrahedra','사면체 메시 생성');
@@ -124,8 +141,9 @@ export function createCadMeshControls(){
    }
   };
   // stage 8: what follows the size (the clean-up form's proposed defeature sizes and its hint) is told once the size
-  // is set (change: Enter or leaving the field), not at every key; it updates in place, with no redraw of the panel
-  input.onchange=()=>{size=input.value;if(Number(size)>0)onSize?.(Number(size));};
+  // is set (change: Enter or leaving the field), not at every key, and updates in place; the run's settings lines
+  // elsewhere follow by a redraw once the page is settled
+  input.onchange=()=>{size=input.value;if(Number(size)>0)onSize?.(Number(size));redrawWhenSettled(()=>ctx.render());};
   form.onsubmit=async event=>{
    event.preventDefault();
    if(drafts.size){status.textContent=word('Apply or discard the CAD edit first.','CAD 편집을 적용하거나 취소하세요.');return;}
