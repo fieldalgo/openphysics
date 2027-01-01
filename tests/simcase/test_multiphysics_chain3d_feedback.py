@@ -348,6 +348,16 @@ def test_a_loop_that_stops_with_a_long_way_to_go_says_so():
     assert "W-THERMAL-RUNAWAY" not in codes(settled)
 
 
+def test_a_conductivity_that_only_falls_is_not_told_of_an_end():
+    """5 V, relaxation 1, a tolerance of 5 K: the temperature swings about its answer as it settles. The loop ends 2 K from
+    the steady state, less than its last change, and there is no voltage without a steady state to be near."""
+    law = {"conductivities": {"bar": cases.model(ALPHA, top=1e6)}, "volts": 5.0, "structure": False}
+    early, settled = solve(feedback(relaxation=1.0, tolerance="5 K", **law)), solve(feedback(tolerance="1e-6 K", **law))
+    off = early.results["heat"].temperature.max() - settled.results["heat"].temperature.max()
+    assert 0.5 < abs(off) < 5.0
+    assert "W-THERMAL-RUNAWAY" not in codes(early) + codes(settled)
+
+
 def test_the_heat_s_resolution_warning_names_the_current_in_a_loop_only():
     def told(tree):
         return [d.message for d in solve(tree).doc.diagnostics if d.code == "W-SOURCE-RESOLUTION"]
@@ -562,3 +572,36 @@ def test_a_temperature_outside_a_table_names_the_table_and_what_was_reached():
     assert "physmat:copper_vs_temperature" in str(caught.value) and "1357.6 K" in str(caught.value)
     assert "is not extended" in str(caught.value) and "first lower relaxation" in str(caught.value)
     assert "runaway" not in str(caught.value)                           # copper's conductivity only falls
+
+
+@pytest.mark.parametrize("air", [{}, {"electrical_conductivity": "1e-6 S/m"}], ids=["no conductivity", "a conductivity"])
+def test_the_temperature_of_a_cooled_part_is_refused_before_the_fluid_is_asked_for_a_conductivity(air, monkeypatch):
+    """``thermal.conjugate3d`` gives the temperature of the solids, and the conduction is solved on every region."""
+    from simcase import examples, thermal3d
+    monkeypatch.setattr(thermal3d, "build", lambda *a, **k: pytest.fail("a mesh was built"))
+    tree = examples.document("multiphysics_cold_plate3d")
+    tree["materials"]["aluminium"]["electrical_conductivity"] = cases.model(ALPHA)
+    tree["materials"]["air"].update(air)
+    tree["physics"]["dc"] = {"type": "electric.steady3d", "prescribed_electric_potential": {"z0": "0 V"}}
+    tree["couplings"]["warm"] = {"from": "cooling.temperature", "to": "dc.temperature", "transfer": "same_mesh"}
+    with pytest.raises(DocumentError) as caught:
+        Document.from_dict(tree)
+    assert [(d.code, d.path) for d in caught.value.diagnostics if d.severity == "error"] == [("E-CONTRACT", "couplings.warm")]
+    assert "is the temperature of the solid regions only, and dc (electric.steady3d) is solved on every region" in str(caught.value)
+
+
+def test_a_voltage_sweep_over_the_loop_gives_each_document_of_its_own():
+    """0.5, 1.05 and 0.9 of the limit: the middle one has no steady state, and the next starts afresh."""
+    shares = (0.5, 1.05, 0.9)
+    tree = feedback(alpha=-ALPHA, tolerance="1e-6 K")
+    tree["study"].update(type="sweep", parameter="physics.dc.prescribed_electric_potential.z0",
+                         values={"unit": "V", "values": [s * LIMIT for s in shares]})
+    swept = multiphysics.run(Document.from_dict(tree), verbose=False)
+    assert [p["status"] for p in swept.points] == ["done", "refused", "done"]
+    assert swept.points[1]["code"] == "E-OUTSIDE-VALID"
+    for i in (0, 2):
+        alone = solve(feedback(alpha=-ALPHA, tolerance="1e-6 K", volts=shares[i] * LIMIT))
+        assert alone.loops == swept.results[i].loops
+        for name, one in alone.results.items():
+            for key, value in one.arrays().items():
+                assert np.array_equal(value, swept.results[i].results[name].arrays()[key]), (i, name, key)

@@ -1432,7 +1432,9 @@ def _coupling_check_document(tree, views, name):
 
 def _feedback(history, relaxation):
     """G', the share of a change of the temperature that one pass of the electric and the heat solve gives back, read from
-    the last two changes of a loop: they fall by 1 - w (1 - G') under the relaxation w. 1 is the end of the steady states."""
+    the last two changes of a loop: they fall by 1 - w (1 - G') under the relaxation w. 1 is the end of the steady states.
+    The changes are known by their size only, so this holds where the temperature goes one way, not where it swings about
+    its answer, as it can where the conductivity falls with the temperature."""
     return 1.0 - (1.0 - history[-1] / history[-2]) / relaxation
 
 
@@ -1467,7 +1469,9 @@ def _coupling_settled(result, feeding, history, tolerance, relaxation):
                            [(faces, float(p["prescribed_temperature"][key])) for key, faces in cold.items()],
                            [(result.terminals[key], value)
                             for key, value in result.electric_inputs["prescribed_electric_potential"].items()])
+    # a conductivity that only falls has no end of the steady states, and its loop is nearer than its last change
     if len(history) < 2 or not history[-2] > 0 or not history[-1] > 0 or \
+            not may_rise(result.electric_inputs["electrical_conductivity"]) or \
             any(d.code == joule_runaway.CODE for d in result.doc.diagnostics):
         return
     left = _still_to_go(history[-1], _feedback(history, relaxation))

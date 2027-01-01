@@ -1,7 +1,7 @@
 {
  "durations": {
   "seconds": {
-   "tests/simcase/test_multiphysics_chain3d_feedback.py": 185.0
+   "tests/simcase/test_multiphysics_chain3d_feedback.py": 195.0
   }
  },
  "slow_tests": {
