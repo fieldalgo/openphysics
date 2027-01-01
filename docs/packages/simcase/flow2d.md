@@ -67,8 +67,8 @@ before the solve when a uniform velocity is given at an end: the laminar solutio
 near 2000, a very smooth one can stay laminar far above it.
 
 No number is given, and no warning, for any other domain (a void feature, a driven or moving wall, a side without a
-wall, two different fluids), for flow between the plates of an axisymmetric component, for `flow.stokes2d`, which reads
-no density, or for the [3D flow documents](flow3d.md).
+wall, two different fluids), for flow between the plates of an axisymmetric component, or for `flow.stokes2d`, which reads
+no density. The [3D flow documents](flow3d.md#reynolds-number-of-a-straight-duct) judge a round or rectangular duct.
 
 ## Shared corners: the order of `prescribed_velocity` decides
 
