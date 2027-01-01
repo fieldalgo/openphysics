@@ -285,6 +285,7 @@ def test_a_body_left_free_by_its_supports_and_contacts_is_refused(native):
     assert params["reason"] == "contact_free" and params["bodies"] == ["body6"]
     assert params["free"] and all(m["bodies"] == ["body6"] for f in params["free"] for m in f["moves"])
     assert {m["motion"]["kind"] for f in params["free"] for m in f["moves"]} <= {"translation", "rotation", "other"}
+    assert all(("centroid_mm" in m["motion"]) == (m["motion"]["kind"] == "other") for f in params["free"] for m in f["moves"])
 
 
 def test_a_document_without_a_pair_in_contact_keeps_its_structural_record(native):
@@ -438,6 +439,8 @@ def test_a_load_that_lifts_a_body_off_is_refused_with_the_motion_and_its_sense(n
     assert move["bodies"] == ["body3"] and move["motion"]["kind"] == "other"
     assert move["motion"]["rotation"] == pytest.approx([0, 0, 0], abs=1e-9)
     assert move["motion"]["translation_mm"] == pytest.approx([-1, 0, 0], abs=1e-9)
+    assert list(move["motion"]) == ["kind", "rotation", "translation_mm", "centroid_mm"]
+    assert move["motion"]["centroid_mm"] == pytest.approx([5, 5, 5], abs=1e-6)         # body3's middle
 
 
 def test_a_lifts_certificate_keeps_the_ratio_between_its_groups():
