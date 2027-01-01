@@ -46,8 +46,10 @@ jobs:
     runs-on: ${{ matrix.os }}
     # latest-deps.yml's Linux parts take about 10-32 min of tests each; hosted macOS and
     # Windows runners have been up to about 1.5 times slower in platform-install.yml. The
-    # limit only stops hung parts; a part stopped by it shows as cancelled.
-    timeout-minutes: 90
+    # limit only stops hung parts; a part stopped by it shows as cancelled. Measured on 2027-01-01:
+    # finished parts took 42-68 min of tests on macOS and 64-74 min on Windows, and two Windows parts
+    # were stopped at 90 min at 96 % and 69 %, so the limit leaves room for the slowest.
+    timeout-minutes: 150
     strategy:
       fail-fast: false
       matrix:
@@ -62,6 +64,9 @@ jobs:
       OMP_NUM_THREADS: "1"
       MKL_NUM_THREADS: "1"
       PYTHONUTF8: "1"
+      # pytest's progress reaches the log as it happens: Windows buffered a part's whole output until its end, so a
+      # part stopped by the limit showed no time for any test
+      PYTHONUNBUFFERED: "1"
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       # 3.12.10, the version platform-install.yml uses on macOS and Windows (validate.yml
