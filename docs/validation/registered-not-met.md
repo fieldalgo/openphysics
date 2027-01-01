@@ -1821,7 +1821,7 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "Its reference assumes a flat interface that no fluid crosses."
   - **Next action:** not documented
   - **Impact:** 2D level sets and two-phase flow with surface tension: not established: "as MA2a"
-- **Item** ([Wetting and thermocapillary (Marangoni) flow](../packages/galerkin/level_set.md#wetting-and-thermocapillary-marangoni-flow)): Id: MA2d; Case: MA2b's cell with σ0 = 100 (the interface balance reached), n = 32, t_end = 0.1 s; Gate: ratios at y = ∓0.5 within 2% of 1; L2 ≤ 3.5%; Measured: 1.0041 and 0.9986: met. **L2 4.24%: registered, not met**
+- **Item** ([Wetting and thermocapillary (Marangoni) flow](../packages/galerkin/level_set.md#wetting-and-thermocapillary-marangoni-flow)): Id: MA2d; Case: MA2b's cell with σ0 = 100 (the interface balance reached), n = 32, t_end = 0.1 s; Gate: ratios at y = ∓0.5 within 2% of 1; L2 ≤ 3.5%; Measured: 1.0041 and 0.9986: met. **L2 4.24%: registered, not met**. On this engine: 1.0026 and 1.0001, met; **L2 4.41%, not met**
   - **Cause:** "the miss is the first-order mesh convergence of the smoothed interface"
   - **Next action:** "the gate would need about n = 40"
   - **Impact:** 2D level sets and two-phase flow with surface tension: not established: "L2 ≤ 3.5%"

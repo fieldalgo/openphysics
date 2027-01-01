@@ -454,7 +454,9 @@ again:
   carry over on that n = 32 evidence only.
 - MA1b's L2 away from the band moved by 8.9e-8 relative, so it was judged again on this engine: its interface speed
   is −2.78% at n = 32 (gate 4%), met.
-- WB0 and WB1 are met on this engine (the suite's tests). MA2d was run again at n = 32 (below).
+- WB0 and WB1 are met on this engine (the suite's tests).
+- MA2d was judged again at n = 32: its ratios are 1.0026 and 1.0001 (met), and its L2 is 4.41% (4.24% as judged),
+  still above 3.5%.
 
 | Id | Case | Gate | Measured |
 |---|---|---|---|
@@ -466,7 +468,7 @@ again:
 | MA1b | The same, viscosities 1 and 0.5 | as MA1a | −2.78% at n = 32: met; n = 64 not run |
 | MA2a | Pendse–Esmaeeli cell, equal properties | u∞ = 2u(64) − u(32) within 2.5%; L2 at 64 ≤ 5%, order ≥ 0.8 | −0.27%; 0.70%, order 1.48: met |
 | MA2b | The same, μ1/μ2 = 2, k1/k2 = 0.5 | as MA2a | u∞ −0.19%: met. **L2 at 64 5.62%, order 0.35: registered, not met** |
-| MA2d | MA2b's cell with σ0 = 100 (the interface balance reached), n = 32, t_end = 0.1 s | ratios at y = ∓0.5 within 2% of 1; L2 ≤ 3.5% | 1.0041 and 0.9986: met. **L2 4.24%: registered, not met** |
+| MA2d | MA2b's cell with σ0 = 100 (the interface balance reached), n = 32, t_end = 0.1 s | ratios at y = ∓0.5 within 2% of 1; L2 ≤ 3.5% | 1.0041 and 0.9986: met. **L2 4.24%: registered, not met**. On this engine: 1.0026 and 1.0001, met; **L2 4.41%, not met** |
 | W-a, WB2, WB3, MA2c, MB3, MB4, MA3, MA4 | the contact angle, moving contact lines, the permeable cell, the coupled case, migrating drops | registered | not run |
 
 **MA2b and MA2d, the miss (post hoc).**
