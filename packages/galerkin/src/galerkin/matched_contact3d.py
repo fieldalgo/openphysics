@@ -306,7 +306,14 @@ def _pair(index, pair, systems, offsets, size, normals):
     np.add.at(vertex, rowof, np.einsum("qf,qa->fa", w, bary))
     twin = np.zeros(len(rows), dtype=int)
     twin[rowof.ravel()] = twins.ravel()
-    return dict(slave=si, master=mi, faces=faces, rowof=rowof, nodes=rows, twin=twin, G=G, weight=vertex, area=area,
+    # the normal at each vertex (its hat-weighted mean) and the rows of the relative normal motion there, pointwise
+    normal = np.zeros((len(rows), 3))
+    np.add.at(normal, rowof, np.einsum("qf,qa,qfi->fai", w, bary, n))
+    normal /= np.linalg.norm(normal, axis=1, keepdims=True)
+    r3 = np.repeat(np.arange(len(rows)), 3)
+    D = (sp.coo_matrix((normal.ravel(), (r3, (offsets[mi] + 3 * twin[:, None] + np.arange(3)).ravel())), shape=(len(rows), count))
+         - sp.coo_matrix((normal.ravel(), (r3, (offsets[si] + 3 * rows[:, None] + np.arange(3)).ravel())), shape=(len(rows), count))).tocsr()
+    return dict(slave=si, master=mi, faces=faces, rowof=rowof, nodes=rows, twin=twin, G=G, D=D, weight=vertex, area=area,
                 curved=curved)
 
 
@@ -351,7 +358,7 @@ def _rigid(systems, offsets, contact_bodies):
     return sp.hstack(blocks).tocsr(), np.array(owner), np.vstack(motion)
 
 
-def _physical(Z, owner, motion, systems, count):
+def _physical(Z, owner, motion, systems, count, keep_sign=False):
     """Motions Z (k, columns of R) as rigid motions of every body (k, B, 6): translation per unit, rotation in rad about
     the centroid, in reduced row echelon form in body order. The elimination runs on rotations times the body's size,
     so that both kinds compare; an entry below ``ROUND`` of its row's largest there is taken as zero."""
@@ -360,6 +367,14 @@ def _physical(Z, owner, motion, systems, count):
     for j, b in enumerate(owner):
         scaled[:, b] += Z[:, j, None] * motion[j]
     flat = scaled.reshape(len(scaled), -1)
+    if keep_sign:                                                                     # one certificate: its sense kept
+        flat = flat / np.maximum(np.abs(flat).max(axis=1, keepdims=True), 1e-300)
+        flat[np.abs(flat) <= ROUND] = 0.0
+        out = flat.reshape(scaled.shape).copy()
+        out[:, :, 3:] /= size[None, :, None]
+        flat = out.reshape(len(out), -1)
+        lead = np.array([abs(r[np.flatnonzero(r)[0]]) for r in flat])
+        return (flat / lead[:, None]).reshape(out.shape)
     row = 0
     for col in range(flat.shape[1]):                                                  # Gauss-Jordan, partial pivoting
         if row == len(flat):
@@ -396,10 +411,11 @@ def _describe(free, centroids):
     return "; ".join(parts)
 
 
-def _lifts(C, R, f):
-    """Whether no pressures that are not negative balance ``f`` on the motions R; and then the motion (columns of R)
-    that opens or keeps every contact vertex and along which the load does work, the programme's certificate."""
-    A = np.asarray((R.T @ C.T).todense()) if sp.issparse(C) else R.T @ C.T             # (k, vertices): rigid work of p
+def _lifts(C, D, R, f):
+    """Whether no pressures that are not negative balance ``f`` on the motions R (the weighted gaps C, as the solve
+    holds them); and then the motion (columns of R) along which the load does work and that closes no contact vertex:
+    the relative normal motion D at each vertex not negative, or, where no such motion does work, the weighted gaps."""
+    A = np.asarray((R.T @ C.T).todense())                                               # (k, vertices): rigid work of p
     b = -(R.T @ f)
     scale, size = max(np.abs(A).max(), 1e-300), max(np.abs(b).max(), 1e-300)
     if np.abs(b).max() <= 1e-300:
@@ -407,9 +423,13 @@ def _lifts(C, R, f):
     done = linprog(np.ones(A.shape[1]), A_eq=A / scale, b_eq=b / size, bounds=(0, None), method="highs")
     if done.status == 0:
         return False, None
-    # the certificate: maximize f . R z over the gaps that do not close (C R z >= 0), |z| <= 1
-    gaps = A.T / scale
-    done = linprog(-(R.T @ f) / size, A_ub=-gaps, b_ub=np.zeros(len(gaps)), bounds=(-1, 1), method="highs")
+    # the certificate: maximize f . R z with no vertex closing, |z| <= 1
+    for rows in (D, C):
+        gaps = np.asarray((rows @ R).todense())
+        gaps = gaps / max(np.abs(gaps).max(), 1e-300)
+        done = linprog(-(R.T @ f) / size, A_ub=-gaps, b_ub=np.zeros(len(gaps)), bounds=(-1, 1), method="highs")
+        if done.status == 0 and -done.fun > 1e-9:
+            return True, done.x
     return True, done.x
 
 
@@ -564,9 +584,9 @@ def solve_matched_contact_3d(bodies, contact_pairs, *, normals=None):
             free = _physical(V[loose], owner, motion, systems, len(systems))
             raise ContactHoldingError(f"the supports and the contacts leave a rigid motion free: {_describe(free, centroids)}",
                                       "free", free, False, centroids)
-        lifted, z = _lifts(C, R, f)
+        lifted, z = _lifts(C, sp.vstack([pr["D"] for pr in pairs]).tocsr(), R, f)
         if lifted:
-            free = _physical(z[None], owner, motion, systems, len(systems))
+            free = _physical(z[None], owner, motion, systems, len(systems), keep_sign=True)
             raise ContactHoldingError(f"no contact pressures balance the load, which lifts the bodies off: "
                                       f"{_describe(free, centroids)}", "lifts", free, True, centroids)
 

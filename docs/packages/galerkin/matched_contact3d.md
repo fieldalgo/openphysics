@@ -85,7 +85,9 @@ load, is not held (`"unfixed"`, `one_way` true).
 rotation (rad) about its volume centroid (`centroids`, m), the rows in reduced row echelon form in body order. The
 elimination compares rotations times the body's size with translations, and takes a component below `ROUND` (1e-6)
 of its row's largest as zero: a pin that turns about its axis, a hair off its mesh's centroid, gives one rotation. For
-`"lifts"` it is the motion along which the load does work and which closes no contact, the programme's certificate.
+`"lifts"` it is the motion along which the load does positive work and which closes no contact vertex (the relative
+normal motion at each vertex is not negative), the programme's certificate, with its sense kept (its first nonzero
+component positive in size, not in sign).
 `bodies` lists the bodies that move in any row. Two blocks held only at their sides give one row, both moving along z;
 a block on a plate with no supports gives three rows, its translations along x and y and its turn about z.
 
