@@ -773,6 +773,64 @@ function freeMotion(m = {}) {
   }
   return ['a combined turning and moving', '회전과 이동이 섞인 움직임'];
 }
+// version 17 section 11 (contact): a body as the page names it (an assembly's instance name before its ID, as
+// cadBodyName does), a contact tag "~a|b" or a pair [a, b] as "a · b", and the free motions of a contact refusal,
+// {moves: [{bodies, motion}]} per entry, each group with its bodies and its own motion as version 11 words it
+const shownBody = (doc, id) => {
+  const q = /^([^:/]+):/.exec(String(id));
+  const name = q && doc?.kind === 'assembly' ? (doc.instances ?? []).find(i => i.id === q[1])?.name : null;
+  return name ? `${name} (${id})` : String(id);
+};
+const shownBodies = (doc, ids) => (ids ?? []).map(b => shownBody(doc, b));
+const andList = xs => xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`;
+const pairText = (doc, p) => (Array.isArray(p) ? p : String(p ?? '').replace(/^~/, '').split('|')).map(b => shownBody(doc, b)).join(' · ');
+const contactMotions = (doc, free) => {
+  // a single body moving in every entry is named once, before the motions, not in each
+  const alone = new Set((free ?? []).flatMap(e => (e?.moves ?? []).flatMap(m => m?.bodies ?? []))).size === 1;
+  const entries = (free ?? []).map(e => (e?.moves ?? []).map(m => {
+    const [en, ko] = freeMotion(m?.motion), names = shownBodies(doc, m?.bodies);
+    return alone ? [en, ko] : [`${andList(names)} ${en}`, `${names.join(', ')} ${ko}`];
+  }));
+  return [entries.map(e => e.map(x => x[0]).join(' together with ')).join('; '), entries.map(e => e.map(x => x[1]).join(' 및 ')).join('; ')];
+};
+/** The words of a CAD_STRUCTURE refusal about contact (version 17 section 11.9), [en, ko], or null for another reason. */
+function contactRefusal(p, doc) {
+  const who = andList(shownBodies(doc, p.bodies)), one = (p.bodies ?? []).length === 1;
+  const pairs = (p.pairs ?? []).map(t => pairText(doc, t)).join(', ');
+  const n = x => Number(x).toLocaleString('en-US'), nk = x => Number(x).toLocaleString('ko-KR');
+  const [me, mk] = contactMotions(doc, p.free);
+  switch (p.reason) {
+    case 'contact_lifts':
+      return [`The load pulls ${who || 'the bodies'} off what ${one ? 'holds it' : 'holds them'}${me ? `: ${me}` : ''}. A contact can only push, so nothing balances this load. Change the load, or add a support that takes it.`,
+        `하중이 ${who || '바디'}을(를) 받치는 곳에서 떼어 놓습니다${mk ? `: ${mk}` : ''}. 접촉은 밀기만 하므로 이 하중을 받아 주는 것이 없습니다. 하중을 바꾸거나, 그것을 받는 지지 조건을 더하세요.`];
+    case 'contact_unfixed':
+      return [`The load is balanced, but ${who || 'the bodies'} can still move${p.one_way ? ' one way' : ''}${me ? `: ${me}` : ''}${p.one_way ? `, away from a contact that only holds ${one ? 'it' : 'them'} on one side` : ''}, so where ${one ? 'it ends' : 'they end'} up is not decided. Add a support along this motion.`,
+        `하중은 평형이지만 ${who || '바디'}이(가) 아직 ${p.one_way ? '한쪽으로 ' : ''}움직일 수 있어${mk ? `(${mk})` : ''}${p.one_way ? ' 한쪽만 받치는 접촉에서 멀어질 수 있으므로' : ''} 어디에 자리 잡을지 정해지지 않습니다. 이 움직임을 막는 지지 조건을 더하세요.`];
+    case 'contact_settle':
+      return [`The solve did not settle where the bodies press on each other${Number.isFinite(p.iterations) ? ` after ${n(p.iterations)} tries` : ''}. Hold each body with supports of its own where you can, or give the touching faces a smaller mesh size, and run again.`,
+        `바디가 서로 누르는 곳을 ${Number.isFinite(p.iterations) ? `${nk(p.iterations)}번 시도해도 ` : ''}정하지 못했습니다. 가능하면 바디마다 자기 지지 조건으로 잡아 두거나, 맞닿은 면의 메시 크기를 줄여 다시 실행하세요.`];
+    case 'contact_missed': {
+      const depth = Number.isFinite(p.overlap_mm) ? `${Number(p.overlap_mm.toPrecision(3))} mm` : null;
+      return [`The load presses ${p.pair ? pairText(doc, p.pair) : 'a pair in contact'} into each other${depth ? ` by ${depth}` : ''}, but the contact carried no force there. Give the touching faces a smaller mesh size and run again.`,
+        `하중이 ${p.pair ? pairText(doc, p.pair) : '접촉 쌍'}을(를) 서로 파고들게 누르는데${depth ? `(${depth})` : ''} 그곳의 접촉이 힘을 전하지 못했습니다. 맞닿은 면의 메시 크기를 줄여 다시 실행하세요.`];
+    }
+    case 'contact_kind':
+      return [`A thermo-structural study cannot solve a pair in contact${pairs ? ` (${pairs})` : ''} in this version: contact is not solved together with heat and stress. Set the pair to bonded or separated for this study, or leave one of its bodies out under Bodies solved.`,
+        `이 버전에서 열-구조 스터디는 접촉 쌍${pairs ? `(${pairs})` : ''}을 풀 수 없습니다. 접촉을 열, 응력과 함께 풀지 않기 때문입니다. 이 스터디에서는 그 쌍을 접합이나 분리로 두거나 푸는 바디에서 한 바디를 빼세요.`];
+    case 'contact_memory': {
+      const has = Number.isFinite(p.need_mb) && Number.isFinite(p.limit_mb);
+      return [`The contact solve would need ${has ? `about ${n(Math.round(p.need_mb))} MB, more than the limit of ${n(Math.round(p.limit_mb))} MB` : 'more memory than the limit'}${Number.isFinite(p.contact_vertices) ? ` (${n(p.contact_vertices)} vertices on the touching faces${Number.isFinite(p.unknowns) ? `, ${n(p.unknowns)} unknowns` : ''})` : ''}. Nothing was solved. Use a larger mesh size${p.element_order === 2 ? ' or first order' : ''}.`,
+        `접촉 풀이에 ${has ? `메모리가 약 ${nk(Math.round(p.need_mb))} MB 필요해 한도 ${nk(Math.round(p.limit_mb))} MB를 넘습니다` : '한도보다 많은 메모리가 필요합니다'}${Number.isFinite(p.contact_vertices) ? `(맞닿은 면의 꼭짓점 ${nk(p.contact_vertices)}개${Number.isFinite(p.unknowns) ? `, 미지수 ${nk(p.unknowns)}개` : ''})` : ''}. 아무것도 풀지 않았습니다. 메시 크기를 키우${p.element_order === 2 ? '거나 1차로 푸' : ''}세요.`];
+    }
+    case 'contact':
+      return [`The contact result failed a check before it was saved (no pressure below zero, equal and opposite forces on the two sides, each body balanced). Nothing was saved. ${RETRY[0]}`,
+        `접촉 결과가 저장 전 검사(음수 압력 없음, 두 쪽의 힘이 같고 반대, 바디마다 평형)를 통과하지 못했습니다. 아무것도 저장하지 않았습니다. ${RETRY[1]}`];
+    case 'contact_not_built':
+      return [`This study solves a pair in contact${pairs ? ` (${pairs})` : ''}, and the contact solve is not built yet. Set the pair to bonded or separated for now.`,
+        `이 스터디는 접촉 쌍${pairs ? `(${pairs})` : ''}을 푸는데, 접촉 풀이는 아직 만들어지지 않았습니다. 지금은 그 쌍을 접합이나 분리로 두세요.`];
+    default: return null;
+  }
+}
 const freeWords = free => {
   const words = (free ?? []).map(freeMotion);
   return [words.map(w => w[0]).join('; '), words.map(w => w[1]).join(', ')];
@@ -2177,6 +2235,12 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
     case 'CAD_STRUCTURE_ANCHOR': {
       const bodies = p.bodies ?? [], one = bodies.length === 1;
       const who = bodies.length ? list(bodies) : 'A group of bodies', kwho = bodies.length ? list(bodies) : '바디 묶음';
+      // version 17 section 11.6: the supports and the contacts together leave the bodies a rigid motion
+      if (p.reason === 'contact_free') {
+        const [me, mk] = contactMotions(doc, p.free), names = shownBodies(doc, bodies), who2 = andList(names) || who, kwho2 = names.join(', ') || kwho;
+        return pair(`With ${one ? 'its supports and the contacts it touches' : 'their supports and the contacts between them'}, ${who2} can still move${me ? `: ${me}` : ''}. A contact only pushes: it does not hold bodies against sliding along it, turning on it or moving away from it. Add a support along ${(p.free ?? []).length === 1 ? 'this motion' : 'these motions'} (a fixed face, a prescribed displacement or a symmetry plane).`,
+          `${kwho2}은(는) 지지 조건과 서로의 접촉만으로는 아직 움직일 수 있습니다${mk ? `: ${mk}` : ''}. 접촉은 밀기만 하므로, 접촉면을 따라 미끄러지거나 그 위에서 돌거나 떨어지는 움직임은 막지 못합니다. 이 움직임을 막는 지지 조건(고정 면, 변위 지정, 대칭면)을 더하세요.`, false);
+      }
       if (p.reason === 'rigid') {
         const [fe, fk] = freeWords(p.free);
         return pair(`The supports of ${who} still leave ${one ? 'it' : 'them'} free to move${fe ? `: ${fe}` : ''}. Add a support that holds ${(p.free ?? []).length === 1 ? 'this motion' : 'these motions'}, such as a fixed face or another symmetry plane.`,
@@ -2186,6 +2250,9 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
         `${kwho}의 드러난 면에 지지 조건(고정 지지, 변위 지정, 대칭)이 없어 자유롭게 움직입니다. 하나를 더하세요. 붙지 않고 맞닿은 바디는 각자 지지 조건이 필요합니다.`, false);
     }
     case 'CAD_STRUCTURE': {
+      // version 17 section 11.9: the refusals of a study with a pair in contact, each with what to do
+      const contactWords = contactRefusal(p, doc);
+      if (contactWords) return pair(contactWords[0], contactWords[1], false);
       if (p.reason === 'balance') {
         const x = p.error_rel * 100;
         const pct = Number.isFinite(x) ? `${x < 0.01 ? x.toExponential(1).replace('e+', 'e') : Number(x.toPrecision(2))} %` : null;
