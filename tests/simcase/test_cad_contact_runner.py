@@ -511,8 +511,10 @@ def _where(keys):
     return inside
 
 
-def reference_solve(model, rec, order):
-    """The record's mesh solved again by cad_contact_reference.py with the document's supports, loads and contacts."""
+def reference_solve(model, rec, order, by_bodies=False):
+    """The record's mesh solved again by cad_contact_reference.py with the document's supports, loads and contacts;
+    ``by_bodies``: its solve_by_bodies (each body on its own, GMRES to a relative residual of 1e-10) in place of the
+    direct solve of the whole system."""
     import cad_contact_reference as R
     bodies = [b["body"] for b in rec.doc["bodies"] if b["body"] in rec.names]
     index = {b: k for k, b in enumerate(bodies)}
@@ -550,7 +552,9 @@ def reference_solve(model, rec, order):
         s, m = i["bodies"]
         tag = next(t for t in rec.fields if set(t[1:].split("|")) == {s, m})
         P.contact(index[s], index[m], _where(_coords(rec, rec.fields[tag]["nodes"])))
-    return P, R.solve(P)
+    # body by body only where the whole system did not fit: then a body's factors would not fit beside the rest either,
+    # so each body is solved by CG with AMG
+    return P, (R.solve_by_bodies(P, inner="amg") if by_bodies else R.solve(P))
 
 
 def same_mesh_reference(model, step, judge, results):
@@ -599,16 +603,24 @@ def same_mesh_reference(model, step, judge, results):
                 judge.check(name, False, f"the run at h/2 was refused: {reply.get('code')} {reply.get('params')}")
                 continue
             rec2 = Record(reply, doc)
+            unknowns = 3 * (len(rec2.nodes) + (0 if rec2.edges is None else len(rec2.edges)))
             try:
                 _, r2 = reference_solve(m, rec2, order)
+                how = "direct"
             except Exception as exc:                 # SuperLU reports a failed allocation as a plain Exception
                 if "memory" not in str(exc).lower() and "gssv" not in str(exc):
                     raise
-                unknowns = 3 * (len(rec2.nodes) + (0 if rec2.edges is None else len(rec2.edges)))
-                judge.skip(name, f"cannot run: the reference's direct solve (SuperLU) of the run at h/2 "
-                           f"({len(rec2.tets)} tetrahedra, about {unknowns} unknowns at order {order}) ran out of "
-                           f"the runner's memory ({exc!r})")
-                continue
+                print(f"  the direct reference at h/2 ({unknowns} unknowns) ran out of memory ({exc!r}); "
+                      "solving it body by body")
+                try:
+                    _, r2 = reference_solve(m, rec2, order, by_bodies=True)
+                    how = f"body by body, {r2['inner']}, GMRES residual {r2['residual']:.2e}"
+                except (RuntimeError, MemoryError, SystemError) as exc2:
+                    judge.skip(name, f"cannot run: the reference of the run at h/2 ({len(rec2.tets)} tetrahedra, "
+                               f"about {unknowns} unknowns at order {order}) fits neither whole nor body by body "
+                               f"({exc2!r})")
+                    continue
+            print(f"  the reference at h/2: {how}")
             g1, g2 = float(r["gap"].max()) * 1e3, float(r2["gap"].max()) * 1e3
             tol = max(2 * abs(g2 - g1) / g1, 0.05)
             err = abs(c["max_gap_mm"] / g1 - 1)
