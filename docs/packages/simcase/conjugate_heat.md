@@ -128,6 +128,15 @@ a 1 mm copper plate heated by 2e4 W/m², where the outlet's rise is 1.196 K by t
 (one element across a 2D duct loses a third, a 3D duct up to 43 %). Use a smaller `mesh.element_size`. The summary's `prescribed_flow` gives the
 `requested` and the `actual` outward flow rate, as in [`flow.stokes2d`](flow2d.md) and [`flow.stokes3d`](flow3d.md).
 
+`W-LAMINAR-LIMIT` (2D): the kind solves laminar flow only. When the fluid is one straight channel of one fluid with a
+mass density (the whole fluid one rectangle, as [`flow.navier_stokes2d`](flow2d.md#reynolds-number-of-a-pipe-or-channel)
+finds it, its walls the interface and the borders at rest), the summary gives `duct_flow`, and above a Reynolds number
+ρ v D_h / μ of 2300, on the solved mean speed through the inflow end, the run warns at `physics.<name>`, with either
+flow model. 2300 is the pipe's number; flow between plates usually turns turbulent at a higher one, so the warning errs
+on the early side for a channel. The check and the summary entry are those of
+[`thermal.transient_conjugate2d`](transient_conjugate_heat.md). A fluid of another shape gets no Reynolds number and
+no warning, also where its flow is not laminar (see [Limitations](#limitations)); the 3D kind has no such check.
+
 Refused by name (`E-CONTRACT`): `radiation`, `enclosure_radiation`, `natural_convection`, `buoyancy`,
 `turbulence`, `initial_temperature`, and `thermal_conductivity` or `volumetric_heat_capacity` on the entry (they
 come from `materials`). An axisymmetric component and `results.plots` are refused. The study is
@@ -171,6 +180,9 @@ come from `materials`). An axisymmetric component and `results.plots` are refuse
   false` with the reason when a heat source or flux allows such a temperature (a zero value counts as absent).
 - `maximum_cell_peclet_number` (overall and per region), the flow model, element order and stabilization, the
   corner split, and `warnings`.
+- `duct_flow` (2D) when the fluid is one straight channel of one fluid with a mass density: shape, hydraulic
+  diameter, the solved mean speed, the Reynolds number ρ v D_h / μ and the laminar limit; otherwise `null`. A water
+  channel 30 × 9 mm at 2350/18000 m/s reads D_h 0.018 m and Re 2350.
 
 The engine's documented Péclet limits give two warnings: `W-CELL-PECLET-UNSTABILIZED` (cell Péclet number above 1
 with `stabilization: none`) and `W-CELL-PECLET-P1-SUPG` (above 1 with P1 SUPG, which loses an order where the
@@ -326,6 +338,11 @@ What does not join: `thermal.conjugate2d` and `thermal.transient_conjugate2d` ta
   discrete divergence. Use the balance and a second mesh to judge a 3D result.
 - The fluid's ρc in a solid has no effect (K7a), so no check can detect a solid given a fluid's heat capacity; the
   kind reads ρc only for fluid regions.
+- `W-LAMINAR-LIMIT` reads only a fluid that is one whole rectangle. A heat sink with two channels, or a bent channel,
+  gets no `duct_flow` and no warning, here and in `thermal.transient_conjugate2d`, even at a Reynolds number of 5000 on
+  one channel's hydraulic diameter: water 30 × 9 mm split by a 20 mm fin into two 4 mm channels at 0.625 m/s, and a
+  5 mm channel bent by 90° at 0.5 m/s, were both silent in both kinds (`flow.stokes2d`). Judge the Reynolds number of
+  such a fluid yourself. The 3D kind has no Reynolds check.
 - A 3D mesh is bounded by 300,000 temperature unknowns and by the flow kinds' bound of 300,000 flow unknowns.
 - Studio's 3D page shows and runs a 3D document but does not edit its keys. Studio's 2D physics page edits a 2D
   document's values (not its shapes) and runs it, with a mesh of at most 20,000 triangles.

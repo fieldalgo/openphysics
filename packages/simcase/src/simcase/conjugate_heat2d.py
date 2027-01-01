@@ -944,6 +944,60 @@ class ConjugateRunResult:
                 out[tag] = {"inflow": v["inflow"], "share": v["inflow"] / (v["inflow"] + v["outflow"])}
         return out
 
+    def duct_flow(self):
+        """``{"shape", "hydraulic_diameter", "mean_speed", "reynolds_number"}`` in SI when the fluid sub-mesh is a
+        straight duct of one fluid with a mass density (flow2d.duct_of, its walls the interface and the borders at
+        rest), else None. The mean speed is that of the solved flow through the inflow end (Simpson's rule, exact for
+        the P2 velocity) over the area; Re = rho v D_h / mu. Shared with thermal.transient_conjugate2d; None in 3D
+        (duct_of reads a rectangle)."""
+        if self.dimension != 2:
+            return None
+        prep = self.prepared
+        materials = self.doc.si["materials"]
+        fluids = {prep.region_materials[r] for r in prep.fluid_regions}
+        if len(fluids) != 1 or "mass_density" not in materials[next(iter(fluids))]:
+            return None
+        fluid = materials[next(iter(fluids))]
+        mesh = prep.fluid_mesh
+        duct = flow2d.duct_of(mesh, fluid_velocities(self.doc, mesh), False)
+        if duct is None:
+            return None
+        shape, diameter, area, inflow = duct
+        nodes = np.asarray(self.flow.mesh.nodes, dtype=float)
+        velocity = np.asarray(self.flow.velocity, dtype=float)
+        a, b = nodes[inflow[:, 0]], nodes[inflow[:, 1]]
+        along = int(np.argmax(np.abs(a - b).max(axis=0)))
+        middle = {tuple(sorted(e)): len(nodes) + i for i, e in enumerate(np.asarray(self.flow.edges).tolist())}
+        points = np.stack([inflow[:, 0], [middle[tuple(sorted(e))] for e in inflow.tolist()], inflow[:, 1]])
+        u = velocity[points, 1 - along]
+        flow = float(np.sum(np.abs(a - b)[:, along] * (u[0] + 4.0 * u[1] + u[2]) / 6.0))
+        speed = abs(flow) / area
+        return {"shape": shape, "hydraulic_diameter": diameter, "mean_speed": speed,
+                "reynolds_number": float(fluid["mass_density"]) * speed * diameter / float(fluid["dynamic_viscosity"])}
+
+    def laminar_notes(self, path) -> list:
+        """``W-LAMINAR-LIMIT`` at ``path`` when ``duct_flow``'s Reynolds number is above flow2d.LAMINAR_LIMIT."""
+        from physmat.units import Diagnostic
+        duct = self.duct_flow()
+        if duct is None or not duct["reynolds_number"] > flow2d.LAMINAR_LIMIT:
+            return []
+        return [Diagnostic("W-LAMINAR-LIMIT", path,
+                           f"the Reynolds number of this {duct['shape']} is {duct['reynolds_number']:.4g} (mean "
+                           f"speed {duct['mean_speed']:.4g} m/s, hydraulic diameter "
+                           f"{duct['hydraulic_diameter']:.4g} m), above {flow2d.LAMINAR_LIMIT:g}, where the real "
+                           "flow is usually turbulent: the laminar flow solved here and the heat it carries may "
+                           "not be the real ones (a turbulent flow mixes faster and cools the walls more)")]
+
+    def duct_flow_summary(self):
+        """The summary's ``duct_flow``: ``duct_flow`` with units and the laminar limit, or None."""
+        vo = results_common.value_object
+        duct = self.duct_flow()
+        return None if duct is None else {
+            "shape": duct["shape"], "hydraulic_diameter": vo(duct["hydraulic_diameter"], "hydraulic_diameter"),
+            "mean_speed": vo(duct["mean_speed"], "velocity"),
+            "reynolds_number": vo(duct["reynolds_number"], "reynolds_number"),
+            "laminar_limit": vo(flow2d.LAMINAR_LIMIT, "reynolds_number")}
+
     def flag_convection_corner(self):
         """``W-CONVECTION-CORNER`` of the heat solve."""
         from . import convection_corner
@@ -982,6 +1036,7 @@ class ConjugateRunResult:
                                     "for this flow; solve again on a finer mesh (a smaller element_size) and compare "
                                     "the temperatures"))
         notes += self.inlet_notes(flows, path)
+        notes += self.laminar_notes(path)
         notes += flow2d.flow_rate_notes(self.prescribed_flow(flows), f"{path}.flow", self.flow_rate_unit)
         corners = self.flow_corners(flows)
         share = self.pressure_drop_mesh_share(flows, corners)
@@ -1167,7 +1222,8 @@ class ConjugateRunResult:
                "maximum_cell_peclet_number": float(pe.max()) if len(pe) else 0.0,
                "maximum_cell_peclet_number_by_region": {r: float(pe[regions == i].max())
                                                         for i, r in enumerate(self.mesh.region_names)
-                                                        if np.any(regions == i)}}
+                                                        if np.any(regions == i)},
+               "duct_flow": self.duct_flow_summary()}
         for tag, v in flows.items():
             if tag != INTERFACE and v["flow"] > self.floor(flows) and v["rho_c_flow"] != 0:
                 out["mixing_cup_temperature"][tag] = vo(v["enthalpy_flow"] / v["rho_c_flow"], "temperature")

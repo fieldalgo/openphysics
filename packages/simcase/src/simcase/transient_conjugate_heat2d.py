@@ -399,6 +399,7 @@ class TransientConjugateRunResult:
 
     physics_type = TYPE
     flow_rate_unit = "m^2/s"
+    dimension = 2
     result_format = RESULT_FORMAT
     field_layout = FIELD_LAYOUT
 
@@ -459,33 +460,10 @@ class TransientConjugateRunResult:
         return steady.flow_boundary_values(self.flow, self.rho_c, np.asarray(self.heat.temperature[k], dtype=float),
                                            self.mesh, order, edge_dof, freed)
 
-    def duct_flow(self):
-        """``{"shape", "hydraulic_diameter", "mean_speed", "reynolds_number"}`` in SI when the fluid sub-mesh is a
-        straight duct of one fluid with a mass density (flow2d.duct_of, its walls the interface and the borders at
-        rest), else None. The mean speed is that of the solved flow through the inflow end (Simpson's rule, exact for
-        the P2 velocity) over the area; Re = rho v D_h / mu."""
-        prep = self.prepared
-        materials = self.doc.si["materials"]
-        fluids = {prep.region_materials[r] for r in prep.fluid_regions}
-        if len(fluids) != 1 or "mass_density" not in materials[next(iter(fluids))]:
-            return None
-        fluid = materials[next(iter(fluids))]
-        mesh = prep.fluid_mesh
-        duct = flow2d.duct_of(mesh, steady.fluid_velocities(self.doc, mesh), False)
-        if duct is None:
-            return None
-        shape, diameter, area, inflow = duct
-        nodes = np.asarray(self.flow.mesh.nodes, dtype=float)
-        velocity = np.asarray(self.flow.velocity, dtype=float)
-        a, b = nodes[inflow[:, 0]], nodes[inflow[:, 1]]
-        along = int(np.argmax(np.abs(a - b).max(axis=0)))
-        middle = {tuple(sorted(e)): len(nodes) + i for i, e in enumerate(np.asarray(self.flow.edges).tolist())}
-        points = np.stack([inflow[:, 0], [middle[tuple(sorted(e))] for e in inflow.tolist()], inflow[:, 1]])
-        u = velocity[points, 1 - along]
-        flow = float(np.sum(np.abs(a - b)[:, along] * (u[0] + 4.0 * u[1] + u[2]) / 6.0))
-        speed = abs(flow) / area
-        return {"shape": shape, "hydraulic_diameter": diameter, "mean_speed": speed,
-                "reynolds_number": float(fluid["mass_density"]) * speed * diameter / float(fluid["dynamic_viscosity"])}
+    # the fluid's duct, its W-LAMINAR-LIMIT and its summary entry are the steady kind's
+    duct_flow = steady.ConjugateRunResult.duct_flow
+    laminar_notes = steady.ConjugateRunResult.laminar_notes
+    duct_flow_summary = steady.ConjugateRunResult.duct_flow_summary
 
     def time_error(self):
         """A fixed TR-BDF2 run's summed embedded error estimate over its temperature range at the outputs, or None
@@ -688,14 +666,7 @@ class TransientConjugateRunResult:
                                         f"{100 * share:.2g} % of {against(label)}. The share falls with the "
                                         "elements there; use a smaller element_size at the inlet and compare the "
                                         "temperatures, or start the duct before the solid"))
-        duct = self.duct_flow()
-        if duct is not None and duct["reynolds_number"] > flow2d.LAMINAR_LIMIT:
-            notes.append(Diagnostic("W-LAMINAR-LIMIT", path,
-                                    f"the Reynolds number of this {duct['shape']} is {duct['reynolds_number']:.4g} (mean "
-                                    f"speed {duct['mean_speed']:.4g} m/s, hydraulic diameter "
-                                    f"{duct['hydraulic_diameter']:.4g} m), above {flow2d.LAMINAR_LIMIT:g}, where the real "
-                                    "flow is usually turbulent: the laminar flow solved here and the heat it carries may "
-                                    "not be the real ones (a turbulent flow mixes faster and cools the walls more)"))
+        notes += self.laminar_notes(path)
         from .time_step_error import ERROR_LIMIT
         share = self.time_error()
         if share is not None and share > ERROR_LIMIT:
@@ -897,11 +868,7 @@ class TransientConjugateRunResult:
                "backflow": {t: {"inflow_per_depth": vo(v["inflow"], "volumetric_flow_rate_per_depth"),
                                 "share": v["share"]} for t, v in self.backflow(flows).items()},
                "maximum_cell_peclet_number": float(pe.max()) if len(pe) else 0.0,
-               "duct_flow": None if (duct := self.duct_flow()) is None else {
-                   "shape": duct["shape"], "hydraulic_diameter": vo(duct["hydraulic_diameter"], "hydraulic_diameter"),
-                   "mean_speed": vo(duct["mean_speed"], "velocity"),
-                   "reynolds_number": vo(duct["reynolds_number"], "reynolds_number"),
-                   "laminar_limit": vo(flow2d.LAMINAR_LIMIT, "reynolds_number")}}
+               "duct_flow": self.duct_flow_summary()}
         # every warning the run recorded on its document (the kind's, the engine's), once each in the order recorded;
         # an acknowledged one apart, with its reason in the envelope's diagnostics
         warned = [d for d in doc.diagnostics if d.severity == "warning"]

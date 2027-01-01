@@ -928,6 +928,7 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-FATIGUE-UNBOUNDED of results.fatigue (an infinite Miner sum): 81 until then.
     # W-LAMINAR-LIMIT of flow.navier_stokes2d (a pipe or channel above the laminar range) and
     # W-PRESCRIBED-FLOW of the 2D flow kinds (the solved flow rate is off the prescribed one): 82 until then.
+    # W-LAMINAR-LIMIT also of thermal.conjugate2d (the transient kind's check, shared; no new code, the counts stay).
     # W-RADIATION-THIN, -LAYER, -NEGATIVE and -ENGINE of thermal.participating_radiation2d: 103 and 33 until then.
     # W-BOUNDARY-LAYER-MESH and W-BOUNDARY-LAYER-RANGE of acoustics.thermoviscous2d (walls not resolved; the wall
     # condition near its limits): 103 and 33 until then.
