@@ -110,7 +110,7 @@ Developed and buoyant: `axial_temperature_gradient` of the bulk, `wall_temperatu
 | `W-MHD-HARTMANN-LAYER`, `W-MHD-SIDE-LAYER` | too few cells across a layer of the flow, with the `mesh.controls` entry to add. **The Nusselt number is then wrong too**, most of all near the inlet: 9 % at z = 1e-4 D Pe and 2.5 % at 1e-3 D Pe between plates at Hartmann number 50 on a uniform 10 mm mesh |
 | `W-MHD-OWN-HEAT` | buoyant: the flow's own heat, which is left out, is above 5 % of the heating |
 | `W-NON-BOUSSINESQ` | buoyant: the density changes by more than 10 % between the bulk and some point of the liquid |
-| `W-MHD-TURBULENT`, `W-MHD-ENGINE` | as in [`flow.mhd_duct2d`](mhd2d.md#diagnostics) |
+| `W-CONTACT-WITHOUT-AREA`, `W-MHD-TURBULENT`, `W-MHD-ENGINE` | as in [`flow.mhd_duct2d`](mhd2d.md#diagnostics) |
 
 ## Validation
 

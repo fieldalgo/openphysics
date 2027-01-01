@@ -4118,6 +4118,13 @@
   - **다음 조치:** "그것을 위한 검사는 더하지 않습니다"
   - **영향:** 층류 유동 속 공액 열전달(`thermal.conjugate2d`, `thermal.conjugate3d`): 확립되지 않음: "잡지 못함: 고체에서 ρc는 u = 0에 곱해지므로 온도가 비트 단위로 같습니다"
 
+### [contact_without_area_currents.md](../packages/simcase/contact_without_area_currents.md)
+
+- **항목** ([검증](../packages/simcase/contact_without_area_currents.md#검증)): 기준: 풀이에 대한 검사 시간의 비, 표본의 중앙값; 한도: 5 %; 측정: 5.9 %. 되풀이하던 계산을 없앤 뒤 5.1 %(post hoc, 모든 문서에서 말은 같음); **등록했으나 미충족**
+  - **원인:** "격자가 대부분 요소 190~1,250개로 작아서 시간을 넘겼습니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 다른 전류에서 넓이 없이 닿은 곳: 확립되지 않음: "풀이에 대한 검사 시간의 비"
+
 ### [crack_life.md](../packages/simcase/crack_life.md)
 
 - **항목** ([표면 균열의 검증](../packages/simcase/crack_life.md#표면-균열의-검증)): 검사: S3; 경우: 같음, 등록한 대로 Heun 방법만; 문턱: 같음; 측정: **등록, 미충족**: c 1.0과 2.3 %, 수명 0.85와 2.0 %

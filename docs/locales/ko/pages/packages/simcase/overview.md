@@ -712,6 +712,7 @@ script / CLI  ->  runs the document      simcase.run
 | 측정 데이터에 매개변수 맞춤 | [Guide](../../../../../packages/simcase/fit.md) | [한국어](fit.md) |
 | 다중물리 문서 | [Contract](../../../../../packages/simcase/multiphysics_document.md) | [한국어](multiphysics_document.md) |
 | 다른 프로그램이 읽는 층 적층과 재료 값 | [Contract](../../../../../packages/simcase/stack.md) | [한국어](stack.md) |
+| 다른 전류에서 넓이 없이 닿은 곳 | [Contract](../../../../../packages/simcase/contact_without_area_currents.md) | [한국어](contact_without_area_currents.md) |
 | 매개변수 스윕의 한 점 | [Contract](../../../../../packages/simcase/sweep_point.md) | [한국어](sweep_point.md) |
 | 도파관 튜토리얼 | [Analyse your own waveguide](../../../../../packages/simcase/waveguide_tutorial.md) | [한국어](waveguide_tutorial.md) |
 | 벡터 부분공간 추적 | [Guide](../../../../../packages/simcase/vector_subspace_tracking.md) | [한국어](vector_subspace_tracking.md) |

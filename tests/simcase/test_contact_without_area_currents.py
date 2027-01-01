@@ -131,22 +131,38 @@ def told(result):
 
 
 @pytest.fixture
-def shares(monkeypatch):
-    """The shares that the judgement found, for the terminals and currents of each kind."""
-    found, real = [], contact_without_area._tell
-    monkeypatch.setattr(contact_without_area, "_tell", lambda doc, one, when="": found.append(one) or real(doc, one, when))
+def judged(monkeypatch):
+    """``[(share, what the worst node away from the terminals lacks of a balance, as a share of the largest terminal current, that
+    current)]`` of every current that the judgement was asked about."""
+    found, real = [], contact_without_area.Contacts.weight
+
+    def weight(self, conductivity, density, terminals, **more):
+        out = real(self, conductivity, density, terminals, **more)
+        if out is None:                     # a step in which nothing flows
+            return None
+        brought = self.nodal(density)
+        net = np.zeros(self.n, dtype=brought.dtype)
+        np.add.at(net, self.cells, brought)
+        current = max(abs(net[np.unique(nodes)].sum()) for nodes in terminals.values())
+        for nodes in terminals.values():
+            net[np.unique(nodes)] = 0
+        found.append((out[0], abs(net).max() / current, current))
+        return out
+    monkeypatch.setattr(contact_without_area.Contacts, "weight", weight)
     return found
 
 
 @pytest.mark.parametrize("kind", KINDS)
-def test_the_current_between_two_electrodes_goes_over_the_corner_and_is_told(kind, shares):
+def test_the_current_between_two_electrodes_goes_over_the_corner_and_is_told(kind, judged):
     document, ratio = KINDS[kind]
     result = solved(document(ratio))
     (note,) = told(result)
     assert note.severity == "warning" and note.path.startswith("physics.p")
     place = "along an edge or at a point near (0.001, 0.001, " if "3D" in kind else "at a point near (0.001, 0.001) m"
     assert f"the conductors a and b meet only {place}" in note.message
-    assert max(one[0] for one in shares) == pytest.approx(1.0, abs=0.01)
+    assert max(share for share, _lack, _current in judged) == pytest.approx(1.0, abs=0.01)
+    # the whole current was handed over, with what diffuses, is induced or displaced; the solid's goes into the electrolyte a little
+    assert max(lack for _share, lack, _current in judged) < (1e-3 if kind == "porous solid" else 1e-9)
 
 
 @pytest.mark.parametrize("kind", KINDS)
@@ -165,16 +181,44 @@ def test_a_conductor_and_its_dielectric_part_at_the_modulus():
         assert len(told(solved(harmonic(pair, [1e3])))) == warned
 
 
+def test_the_current_of_ions_holds_their_diffusion(judged):
+    """In a salt the currents of the potential and of the diffusion balance each by itself, so only the total tells that both are in."""
+    result = solved(tertiary(1e5))
+    assert judged[0][2] == pytest.approx(abs(result.solved.inward_current_per_depth["bottom"]), rel=1e-9)
+
+
+def test_what_is_kept_for_one_conductivity_is_not_used_for_another():
+    """The two pairs of squares take turns as the good ones on one mesh: each answer is that of a fresh look."""
+    result = solved(harmonic(conductors(1e5), [1.0]))
+    mesh, contacts = result.mesh, contact_without_area.Contacts(result.mesh)
+    good = np.isin(np.asarray(mesh.region_names)[np.asarray(mesh.regions)], ["a", "b"])
+    p = np.asarray(mesh.nodes)
+    terminals = {name: np.flatnonzero(abs(p[:, 1] - y) < 1e-9) for name, y in (("bottom", 0.0), ("top", 2e-3))}
+    field = -np.asarray(result.solved[0].current_density) / np.where(good, 1.0, 1e-5)[:, None]
+    for which in (good, ~good, good):
+        sigma = np.where(which, 1.0, 1e-5)
+        fresh, kept = (c.weight(sigma, sigma[:, None] * field, terminals) for c in (contact_without_area.Contacts(mesh), contacts))
+        assert fresh[:3] == kept[:3] and np.array_equal(fresh[3], kept[3])
+        one, two = (c._scales(which, {"bottom": 1.0, "top": 2.0}, terminals, None) for c in (contact_without_area.Contacts(mesh), contacts))
+        assert np.array_equal(one, two)
+
+
+def test_steps_too_short_for_the_conduction_say_nothing():
+    """Two conductors apart by 1e5 with one permittivity, in steps of a thousandth of the better one's relaxation time: the displacement
+    current passes everywhere alike."""
+    assert not told(solved(transient(conductors(1e5), 1e-3 * E0)))
+
+
 def test_the_worst_frequency_and_the_worst_step_are_named():
-    """A conductor of 1e-6 S/m among dielectrics of its own permittivity: it stands out below 1 kHz only, and only in steps that are long
-    against its 9 us."""
+    """A conductor of 1e-6 S/m among dielectrics of its own permittivity: it stands out 30 times at 600 Hz, and in a step of
+    0.26 ms, and far more at 10 Hz and in a longer step."""
     pair = [{"relative_permittivity": 1, "electrical_conductivity": "1e-6 S/m"}, {"relative_permittivity": 1}]
-    (note,) = told(solved(harmonic(pair, [10.0, 1e6])))
+    (note,) = told(solved(harmonic(pair, [10.0, 600.0])))
     assert note.message.endswith("Of the frequencies it is worst at 10 Hz")
     document = transient(pair, 1.0)
-    document["study"]["time"]["values"] = [0.0, 1e-9, 1e-2]
+    document["study"]["time"]["values"] = [0.0, 2.6e-4, 1e-2, 1.0003e-2]
     (note,) = told(solved(document))
-    assert note.message.endswith("Of the instants looked at it is worst from 1e-09 to 0.01 s")
+    assert note.message.endswith("Of the instants looked at it is worst from 0.00026 to 0.01 s")
 
 
 @pytest.mark.parametrize("kind", ["conductors at a frequency", "3D in time", "duct", "secondary"])

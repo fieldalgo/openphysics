@@ -4061,6 +4061,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "no check is added for it"
   - **Impact:** Conjugate heat transfer in a laminar flow (`thermal.conjugate2d`, `thermal.conjugate3d`): not established: "not caught: the temperature is identical bit for bit"
 
+### [contact_without_area_currents.md](../packages/simcase/contact_without_area_currents.md)
+
+- **Item** ([Validation](../packages/simcase/contact_without_area_currents.md#validation)): Gate: Time of the check as a share of the solve, the median of the sample; Limit: 5 %; Measured: 5.9 %, and 5.1 % after repeated work was taken out (post hoc; the same words in every document); **registered, not met**
+  - **Cause:** "The time was missed because the lattices are small"
+  - **Next action:** not documented
+  - **Impact:** Contacts without an area in other currents: not established: "Time of the check as a share of the solve"
+
 ### [crack_life.md](../packages/simcase/crack_life.md)
 
 - **Item** ([Surface cracks: validation](../packages/simcase/crack_life.md#surface-cracks-validation)): Check: S3; Case: the same with Heun's method alone, as registered; Threshold: the same; Measured: **registered, not met**: c 1.0 and 2.3 %, life 0.85 and 2.0 %
