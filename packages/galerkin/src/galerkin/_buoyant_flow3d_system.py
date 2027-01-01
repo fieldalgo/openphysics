@@ -234,6 +234,10 @@ class Coupled:
     def __init__(self, mesh, fluid_regions, rho, mu, beta, k, rho_c, t_ref, g, prescribed_velocity, traction,
                  prescribed_temperature, heat_source_density, inward_heat_flux, convection, stabilization,
                  body_force_density=None):
+        # the inputs after the mesh, so that the same system can be built on a finer mesh (the onset's extrapolation)
+        self.arguments = (fluid_regions, rho, mu, beta, k, rho_c, t_ref, g, prescribed_velocity, traction,
+                          prescribed_temperature, heat_source_density, inward_heat_flux, convection, stabilization,
+                          body_force_density)
         names = [fluid_regions] if isinstance(fluid_regions, str) else list(fluid_regions)
         if not names or not all(isinstance(n, str) for n in names):
             raise ValueError("fluid_regions must be a region name or a list of region names")
