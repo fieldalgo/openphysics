@@ -612,7 +612,9 @@ EαA times the mean rise. Two things to look at in such a sweep:
   second, against the finer mesh. Repeat the fastest point on a finer mesh.
 - **Accepted warnings.** An `accept` of the document holds at every point, with the reason as written, even where the
   reason gives the numbers of another speed. Each point's own `summary.json` and `simcase evidence` give the warning with
-  that point's numbers. A warning of another code stays open: at 0.1 m/s this plate adds `W-INLET-CONDUCTION`, and at 5 m/s
+  that point's numbers, and these can be far from the reason's. The reason for `W-INLET-TEMPERATURE` gives 3.4 %; at 1 mm the
+  share is 8.4 % at 0.2 m/s, 13 % at 0.4 m/s, 26 % at 1 m/s and 92 % at 5 m/s, and it stays accepted. Read the warnings of the
+  fastest and the slowest point. A warning of another code stays open: at 0.1 m/s this plate adds `W-INLET-CONDUCTION`, and at 5 m/s
   `W-ENERGY-BALANCE`. At 50 m/s the flow has no answer on this mesh and the point is refused.
 
 ```

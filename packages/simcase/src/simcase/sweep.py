@@ -266,6 +266,14 @@ def _widely(tree: dict, parameter: str) -> list | None:
     return keys
 
 
+def about_a_vector(tree: dict, parameter: str) -> bool:
+    """Whether ``parameter`` names a vector, one of its components or a component it does not have: for the callers of
+    ``sweep_point`` that take values of one number only."""
+    whole = re.sub(r"(?:\[[^\[\]\"]*\]|\.[^.\[\]]+)$", "", parameter)
+    return any(keys is not None and isinstance(_lookup(tree, keys), (list, dict)) and _vector_slot(tree, keys) is not None
+               for keys in (_widely(tree, parameter), _widely(tree, whole)))
+
+
 def _no_component(tree: dict, parameter: str) -> None:
     """Refuse a path that has to do with a vector in the words of ``component_words``."""
     words = component_words(tree, parameter)
@@ -289,8 +297,8 @@ def component_words(tree: dict, parameter: str) -> str | None:
         keys = None if asked is None else _widely(tree, asked[1])
         if keys is None:
             return None
-        if keys[-1] == "value" and _vector_slot(tree, keys[:-1]) is not None:
-            keys = keys[:-1]                          # of a vector written with its accept
+        if keys[-1] in ("value", "values") and _vector_slot(tree, keys[:-1]) is not None:
+            keys = keys[:-1]                          # of a vector written with its accept, or as {"unit", "values"}
         slot = _quantity_slot(tree, keys)
         if slot is not None and number is not None and isinstance(_lookup(tree, keys), str):
             return f"{shown}: {display_path(keys)} is one value and has no components; sweep {display_path(keys)}"
@@ -308,7 +316,10 @@ def component_words(tree: dict, parameter: str) -> str | None:
     if isinstance(vector, list):
         given = [f"{path}[{i}]" for i in range(len(vector))]
     elif isinstance(vector, dict) and "CO" in _vector_slot(tree, keys)["forms"]:
-        given = [display_path([*keys, k]) for k, v in vector.items() if isinstance(v, str) or _is_number(v)]
+        given = [display_path([*keys, k]) for k in vector if component_slot(tree, [*keys, k])]
+    elif isinstance(vector, dict):                    # an object of other keys, such as a profile with its mean velocity
+        inner = [f"{display_path([*keys, k])}[0]" for k in vector if component_slot(tree, [*keys, k, 0])]
+        return f"{shown}: {path} is written as an object; a component in it is swept as {', '.join(inner)}" if inner else None
     else:
         return None
     if isinstance(vector, list):
@@ -318,7 +329,7 @@ def component_words(tree: dict, parameter: str) -> str | None:
     if whole:
         return f"{shown} is a vector, and a sweep varies one component; {these}"
     wanted = f"{path}[{number}]" if number is not None else display_path([*keys, name])
-    if wanted in given:                               # the component is there and the path was not read: its name
+    if wanted in given and wanted != parameter:                               # the component is there and the path was not read: its name
         return f"{shown}: a name with dots under a nested key is written in quotes: {wanted}"
     return f"{shown} names no component of {path}; {these}"
 

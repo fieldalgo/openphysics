@@ -152,10 +152,8 @@ def _decimal_text(d: Decimal) -> str:
 
 def _quantity_of(tree: dict, path: str) -> str:
     """The registry quantity a sweepable leaf is read as."""
-    from .sweep import _spellings, component_slot
+    from .sweep import _spellings
     keys = (_spellings(tree, path) or [path.split(".")])[0]
-    if component_slot(tree, keys) is not None:
-        raise OptimizationError("", f"{path} is one component of a vector; the optimizer varies values of one number only")
     if keys[0] == "geometry" and len(keys) > 1:
         return "length"
     from .registry import kind_of_type
@@ -182,7 +180,7 @@ def _convert(text, quantity: str, path: str) -> units.Conversion:
 
 
 def _variables(spec: dict, tree: dict) -> list[_Variable]:
-    from .sweep import sweep_point
+    from .sweep import about_a_vector, sweep_point
     entries = _require(spec.get("variables"), list, "variables", "a non-empty list of variables")
     if not entries:
         raise OptimizationError("variables", "must name at least one variable")
@@ -204,6 +202,9 @@ def _variables(spec: dict, tree: dict) -> list[_Variable]:
             # before: its variables are geometry parameters and physics quantities
             raise OptimizationError(f"{where}.path", f"only a geometry parameter or a physics quantity can be "
                                                      f"swept; {path!r} is neither")
+        if about_a_vector(tree, path):
+            raise OptimizationError(f"{where}.path", f"{path!r} is a vector or one component of it; the optimizer varies "
+                                                     "values of one number only")
         try:
             current = tree_value(tree, path)
         except (KeyError, IndexError, TypeError, ValueError):
