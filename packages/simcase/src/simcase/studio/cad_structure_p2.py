@@ -524,10 +524,13 @@ def retry_after_memory_stop(answer, inputs):
     """Whether ``answer`` (a solve child's answer) is a memory stop (CAD_RESULT_LIMIT ``memory``) of an order 2
     structural run whose factorization was not already forbidden: such a run is solved once more with the
     iteration alone (section 15.4). A factorization the guard (cad_fill) let start can still outgrow the limit on
-    a shape that was never measured."""
+    a shape that was never measured. A study that solves a pair in contact is not solved again: the contact solve
+    factors directly at either order and has no iteration alone to fall back on (cad_document_v17.md section 11.10),
+    so a second solve would only stop again."""
     return (isinstance(answer, dict) and answer.get("code") == "CAD_RESULT_LIMIT"
             and (answer.get("params") or {}).get("reason") == "memory" and not inputs.get(RETRY_KEY)
-            and inputs.get("kind") in ("structural", "thermo_structural") and element_order(inputs["study"]) == 2)
+            and inputs.get("kind") in ("structural", "thermo_structural") and element_order(inputs["study"]) == 2
+            and not (inputs.get("structure") or {}).get("contacts"))
 
 
 def memory_stop(refusal):
