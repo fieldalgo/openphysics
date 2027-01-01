@@ -694,6 +694,8 @@ def _result(problem, x, history, wall_tags, characteristic_velocity, stacklevel)
                       "at both ends was 2 % off in the flow rate); give the inflow velocity, k and omega, or move the boundary to "
                       "where the flow leaves", RansInflowWarning, stacklevel=stacklevel)
     points, shear, cf = _common.wall_shear(problem, x[:2 * n2], wall_tags, rho, characteristic_velocity)
+    for text in _common.alternating_wall_shear(problem.mesh, points, shear, wall_tags):
+        warnings.warn(text, RansResolutionWarning, stacklevel=stacklevel)
     y_plus = _common.wall_y_plus(problem, shear, wall_tags)
     largest = max((float(np.max(v)) for v in y_plus.values() if len(v)), default=0.0)
     if largest > WALL_Y_PLUS_LIMIT:

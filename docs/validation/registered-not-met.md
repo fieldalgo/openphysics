@@ -2661,7 +2661,7 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "Neither registered signature (a second solution far from the exact one, or a stall above 1e-3) appears, so the cause is not decided beyond too few steps."
   - **Next action:** "Mesh sequencing, with V4 and V5 judged again under a new registration."
   - **Impact:** 2D RANS with the Spalart–Allmaras model: not established: "within 1 %; its error falls"
-- **Item** ([Second stage (2026-12-21)](../packages/galerkin/rans.md#second-stage-2026-12-21)): Check: T1, c_f against Coles–Fernholz at the computed Re_θ, M3; Registered: within 5 % at x = 0.5, 0.97, 1.5, 1.9; Measured: +16.8, +16.9, +13.2, +14.0 %; Verdict: registered, not met
+- **Item** ([Second stage (2026-12-21)](../packages/galerkin/rans.md#second-stage-2026-12-21)): Check: T1, c_f against Coles–Fernholz at the computed Re_θ, M3; Registered: within 5 % at x = 0.5, 0.97, 1.5, 1.9; Measured: +16.8, +16.9, +13.2, +14.0 % (each one point on a ±3 % sawtooth, post hoc below); Verdict: registered, not met
   - **Cause:** "The post hoc diagnosis above (θ over the whole height) is unchanged, and the study claims no other cause."
   - **Next action:** "The next action for the plate is a finer mesh level and a corrected θ, registered again."
   - **Impact:** 2D RANS with the Spalart–Allmaras model: not established: "within 5 % at x = 0.5, 0.97, 1.5, 1.9"
@@ -2669,7 +2669,7 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "T2's registered value is dominated by the noise of the slope of θ at x = 1.5."
   - **Next action:** "The next action for the plate is a finer mesh level and a corrected θ, registered again."
   - **Impact:** 2D RANS with the Spalart–Allmaras model: not established: "within 3 % at x = 0.5, 0.97, 1.5"
-- **Item** ([Second stage (2026-12-21)](../packages/galerkin/rans.md#second-stage-2026-12-21)): Check: T4, c_f(0.97) on M1, M2, M3; Registered: differences fall; \|M3 − M2\| ≤ 2 %; Measured: 2.677e-3, 2.720e-3, 2.795e-3: differences 4.3e-5 then 7.4e-5; 2.66 %; Verdict: registered, not met
+- **Item** ([Second stage (2026-12-21)](../packages/galerkin/rans.md#second-stage-2026-12-21)): Check: T4, c_f(0.97) on M1, M2, M3; Registered: differences fall; \|M3 − M2\| ≤ 2 %; Measured: 2.677e-3, 2.720e-3, 2.795e-3: differences 4.3e-5 then 7.4e-5; 2.66 % (M3 one point on a ±3 % sawtooth, post hoc below); Verdict: registered, not met
   - **Cause:** "The cause of the failed T4 is that c_f still rises from M2 to M3."
   - **Next action:** "The next action for the plate is a finer mesh level and a corrected θ, registered again."
   - **Impact:** 2D RANS with the Spalart–Allmaras model: not established: "differences fall; \|M3 − M2\| ≤ 2 %"

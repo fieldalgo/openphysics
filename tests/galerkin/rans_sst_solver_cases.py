@@ -170,9 +170,10 @@ def short_inflow(x, y):
     return np.stack([np.minimum(1.0, 8 * y), 0 * y], axis=-1)
 
 
-def short_channel(length=1.0, time=1.0, mass=1.0, start=None, max_steps=400):
-    """A plug inflow into a channel of 2 x 0.5 with a wall below and a symmetry line above, rho 998 and nu 1e-3, on 6 x 6 cells."""
-    base = rectangle_mesh(2.0, 0.5, 6, 6)
+def short_channel(length=1.0, time=1.0, mass=1.0, start=None, max_steps=400, columns=6):
+    """A plug inflow into a channel of 2 x 0.5 with a wall below and a symmetry line above, rho 998 and nu 1e-3, on
+    ``columns`` x 6 cells."""
+    base = rectangle_mesh(2.0, 0.5, columns, 6)
     mesh = Mesh(np.asarray(base.nodes) * length, base.triangles, base.boundary, base.boundary_edges)
     density, nu, speed = 998.0 * mass / length**3, 2.0**-10 * length**2 / time, length / time
 

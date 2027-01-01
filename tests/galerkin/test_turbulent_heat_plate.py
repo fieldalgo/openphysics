@@ -19,6 +19,8 @@ Recorded, registered and not met (docs/validation/registered-not-met.md):
 Regression pins (fixed after the measurement, post hoc; not accuracy gates): St on M3 (P2, Pr_t 0.85) within 1e-4
 relative of ST_M3_PIN.
 """
+import warnings
+
 import numpy as np
 import pytest
 
@@ -37,6 +39,9 @@ S_MARCHING = np.array([1.2146, 1.2126, 1.2113, 1.2107])                 # Pr_t 0
 ST_M3_PIN = np.array([1.9383e-3, 1.7677e-3, 1.6593e-3, 1.5840e-3])     # P2, Pr_t 0.85 (post hoc)
 
 
+FLOW_WARNED = {}
+
+
 @pytest.fixture(scope="module")
 def plates():
     out, prev = {}, None
@@ -49,7 +54,10 @@ def plates():
             kw["initial_spalart_allmaras_working_variable"] = lambda x, y: p.evaluate(
                 np.column_stack([x.ravel(), y.ravel()]))["spalart_allmaras_working_variable"].reshape(x.shape)
         mesh = rc.plate_mesh(level)
-        prev = flow = solve_rans_spalart_allmaras_2d(mesh, **kw)
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            prev = flow = solve_rans_spalart_allmaras_2d(mesh, **kw)
+        FLOW_WARNED[level] = [str(w.message) for w in caught]
         out[level] = (mesh, flow, {(order, prt): hc.heat_on_plate(flow, mesh, prandtl_t=prt, order=order)
                                    for order in (1, 2) for prt in (0.85, 0.9)})
     return out
@@ -97,3 +105,11 @@ def test_regression_pin_of_the_m3_stanton_numbers(plates):
     mesh, _flow, heats = plates[3]
     st = hc.stanton(heats[(2, 0.85)], mesh, XS)
     assert np.allclose(st, ST_M3_PIN, rtol=1e-4, atol=0)         # a regression pin (post hoc), not an accuracy gate
+
+
+def test_the_finest_flow_warns_that_its_wall_shear_alternates(plates):
+    """Post hoc (2027-01-01): the M3 flow's wall shear alternates from edge to edge by about +-3 % (see
+    test_rans_flat_plate); the wall heat flux has no such check."""
+    says = {level: any("alternates from one wall edge to the next" in m for m in FLOW_WARNED[level]) for level in plates}
+    assert says == {1: False, 2: False, 3: True}
+
