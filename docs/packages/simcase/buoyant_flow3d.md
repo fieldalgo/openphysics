@@ -307,6 +307,20 @@ tall, at 0.85 and 1.15 of their onset, on 5 mm and 3.3 mm meshes:
 | J3 the cube with one side open at Ra 2500 | still warned (1708) | registered, not met: the open cube does not stay at rest (max\|u\| L / alpha 6.8, air entering through the open face), so the warning's condition is not reached; an engine test shows the 1708 for an open box (post hoc) |
 | J4 injection | the rule taken out fails a test; the engine's item-7 test unchanged | as required |
 
+A third registration, after a second outside run found two more warnings on right answers, judged on 37cb137880
+(the solved arrays of five documents bit-identical to before it):
+
+| Criterion | Gate | Measured |
+|---|---|---|
+| K1 tall and square boxes at rest (20 × 20 × 20 mm Ra 3000; 10 × 20 × 10 mm Ra 8300; 8 × 24 × 8 mm Ra 1.4e4; 10 meshes) | no `W-REST-ABOVE-ONSET` | none on all 10 (the coarsest meshes of the two tall boxes still carry `W-CELLS-ACROSS`, one with `W-MESH-CHANGE`) |
+| K2 rests above onset (40 × 40 × 10 mm Ra 2500; the cube at Ra 6000) | warned | 4 of 4 |
+| K3 six shapes not in the table (A = 0.33, 0.6, 0.9, 1.25, 3.5, 5) at 0.85 and 1.15 of their own onsets, at H/5 | silent below; warned above where at rest | 9 of 9 decided as required; A = 5 at H/5 above the size limit (both) and A = 3.5 at 1.15 not converged: not decidable. Post hoc at H/4: A = 3.5 at 1.15 warned, A = 5 at 0.85 silent, A = 5 at 1.15 not converged |
+| L1 uniform temperature (a box, a duct, a duct with held walls, all at 293.15 K) | no `W-ENERGY-BALANCE`, no `W-MESH-CHANGE` | none |
+| L2 the cube side-heated by 1 mK at 16 mm | `W-MESH-CHANGE` | registered, not met: at 1 mK the cube conducts (Ra 0.8) and the check, which is made, measures 3.9e-7; a test holds that 1 mK is judged, not floored |
+| M1 20 and 40 mm cubes heated from above, 6.7 mm | no `W-THERMAL-LAYER` | none |
+| M2 the same with a side heated (a flux: held sides beside a held top are refused) | as before the change | as before (none) |
+| N the new cases of the second registration, 35 meshes | codes and heat rates as before | identical |
+
 Three fine meshes were refused with `E-CONTINUATION-STOPPED` (the side-heated box and the plate at 2.0 mm, the
 corner box at 2.5 mm, all with `"gmres"` or near it): no wrong answer, but no answer there either.
 
