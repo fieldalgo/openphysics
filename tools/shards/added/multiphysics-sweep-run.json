@@ -1,0 +1,20 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/simcase/test_multiphysics_sweep.py": 80.0
+  }
+ },
+ "slow_tests": {
+  "tests": {
+   "tests/simcase/test_multiphysics_sweep.py::test_s3_the_wall_force_converges_at_every_point": 13.1,
+   "tests/simcase/test_multiphysics_sweep.py::test_s5_the_modes_converge_with_order_two": 28.7
+  },
+  "other_tests_seconds": {
+   "tests/simcase/test_multiphysics_sweep.py": 37.0
+  },
+  "listed_below_the_limit": {
+   "tests/simcase/test_multiphysics_sweep.py::test_s3_the_wall_force_converges_at_every_point": "with the other quick tests of its change it goes over the 60 s one change may add to a pull request",
+   "tests/simcase/test_multiphysics_sweep.py::test_s5_the_modes_converge_with_order_two": "with the other quick tests of its change it goes over the 60 s one change may add to a pull request"
+  }
+ }
+}

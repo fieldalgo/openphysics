@@ -387,17 +387,15 @@ def test_a_loop_that_reaches_max_iterations_fails_with_its_history(relays):
     assert "no result is returned" in str(error)
 
 
-def test_a_multiphysics_sweep_is_validated_and_not_run():
+def test_a_multiphysics_sweep_is_read_with_its_si_values():
     tree = heated_slab()
     tree["study"] = {"type": "sweep", "parameter": "physics.modes1.vacuum_wavelength",
                      "values": {"unit": "um", "values": [1.5, 1.55]}}
     assert errors(tree) == []
     doc = Document.from_dict(tree)
-    assert doc.si["study"]["type"] == "sweep"
-    with pytest.raises(DocumentError) as caught:
-        multiphysics.run(doc, verbose=False)
-    assert (caught.value.code, caught.value.path) == ("E-CONTRACT", "study.type")
-    assert "a multiphysics sweep is validated but not run in this release" in str(caught.value)
+    assert doc.si["study"] == {"type": "sweep", "parameter": "physics.modes1.vacuum_wavelength",
+                               "values": [1.5e-6, 1.55e-6]}
+    assert all(view.si["study"] == {"type": "single"} for view in doc.views.values())
 
 
 @pytest.mark.parametrize("parameter, path", [
