@@ -93,3 +93,15 @@ def test_at_order_2_the_two_sides_edge_nodes_are_counted_as_one_node():
     alone = cad_fill.contact_check(np.asarray(whole.nodes), np.asarray(whole.tets), np.arange(whole.num_nodes), held(whole))
     assert joined["method"] == alone["method"] == "count"
     assert joined["counts"]["entries"] == alone["counts"]["entries"] > 0
+
+
+def test_a_contact_run_stopped_at_the_memory_limit_is_not_solved_again():
+    """Section 11.10: an order 2 structural run stopped by the memory watchdog is solved once more with the iteration
+    alone (version 16 section 15.4), but a contact solve has no such path, so its stop stands."""
+    from simcase.studio import cad_structure_p2
+    stop = dict(ok=False, code="CAD_RESULT_LIMIT", params=dict(reason="memory", limit=588, mechanism="rss_watchdog"))
+    study = dict(id="study91", kind="structural", element_order=2)
+    plain = dict(kind="structural", study=study, structure=dict(contacts=[]))
+    assert cad_structure_p2.retry_after_memory_stop(stop, plain)
+    contact = dict(plain, structure=dict(contacts=[dict(tag="~body3|body6", slave="body3", master="body6")]))
+    assert not cad_structure_p2.retry_after_memory_stop(stop, contact)
