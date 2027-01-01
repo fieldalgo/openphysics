@@ -13,6 +13,9 @@
    "tests/simcase/test_compressible_flow2d_stagnation_and_side.py::test_a_blunt_face_within_the_tolerance_of_the_pitot_value_is_quiet": 35.0,
    "tests/simcase/test_compressible_flow2d_stagnation_and_side.py::test_a_face_shadowed_by_a_body_upstream_is_left_out_and_the_body_is_judged": 65.0,
    "tests/simcase/test_compressible_flow2d_stagnation_and_side.py::test_a_nozzle_that_stops_after_gas_entered_its_outlet_names_the_outlet_and_not_the_courant_number": 25.0
+  },
+  "listed_below_the_limit": {
+   "tests/simcase/test_compressible_flow2d_stagnation_and_side.py::test_a_nozzle_that_stops_after_gas_entered_its_outlet_names_the_outlet_and_not_the_courant_number": "24 s in a local one-thread run: kept off the default run so that this piece's new test files, measured alone with -m \"not slow\", stay under 60 s (55.5 s)"
   }
  }
 }
