@@ -4,6 +4,7 @@ import {isCadDocument} from './workspace-cad-document.mjs';
 import {readCadDocument,validateCadDocument,conditionCategory,CAD_DOCUMENT_VERSION,CAD_SUPPORT_KINDS,CAD_THERMAL_KINDS} from './workspace-cad-schema.mjs';
 import {liveBodies} from './workspace-cad-physics.mjs';
 import {isAcceptedBodies} from './workspace-cad-accept.mjs';
+import {contactFacesOk} from './workspace-cad-contact-faces.mjs';
 
 /** The condition categories and material properties each run reads (cad_document_v10.md section 10,
  * cad_document_v11.md section 10); a run without a study is the steady heat of version 6. Required
@@ -1236,7 +1237,9 @@ export function isCadStructuralRecord(r){
  const surf=r.surface,n=surf?.counts?.vertices,t=surf?.counts?.triangles;
  const surfaceKeys=[...SURFACE_BASE,...(thermal?['temperature','temperature_min','temperature_max']:[]),
   'displacement',...(read?['stress_reading']:[]),'von_mises','principal_max','principal_min','von_mises_min','von_mises_max','principal_min_min','principal_max_max',
-  ...(touching.length?['contact_pressure','contact_pressure_max']:[])];
+  ...(touching.length?['contact_pressure','contact_pressure_max']:[]),
+  // section 11.8: the touching faces of each pair, first body's side; optional while the server does not write them yet
+  ...(touching.length&&Object.hasOwn(surf??{},'contact_faces')?['contact_faces']:[])];
  if(!exactly(surf,surfaceKeys)||!triple(surf.origin_m)||surf.unit!=='mm'||!count(n)||!count(t)||n>(split?nodes*solved.length:nodes)
     ||bytesOf(surf.positions)!==n*12||bytesOf(surf.indices)!==t*12||bytesOf(surf.triangle_faces)!==t*4
     ||!Array.isArray(surf.regions)||JSON.stringify(surf.regions.map(x=>x?.name))!==JSON.stringify(solved)
@@ -1250,6 +1253,7 @@ export function isCadStructuralRecord(r){
   // the model, which the outer surface leaves out, so the surface's own largest is at most it
   const top=Math.max(0,...Object.values(sv.contacts).map(c=>c.max_pressure_pa));
   if(!cp.values.every(x=>finite(x)&&x>=0&&x<=top*(1+1e-6)+1e-9)||!rangeOf(surf.contact_pressure_max,top,Math.max(top,1)))return false;
+  if(Object.hasOwn(surf,'contact_faces')&&!contactFacesOk(surf.contact_faces,touching,surf.contact_pressure_max.value))return false;
  }
  // coupled thermo-elasticity keeps the surface fields per saved time too, their ranges over all times
  const at=key=>saved?(Array.isArray(surf[key])&&surf[key].length===saved.length?surf[key]:null):[surf[key]];
