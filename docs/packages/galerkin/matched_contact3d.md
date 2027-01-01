@@ -151,7 +151,16 @@ passed; at 1e-6 the pressures' GMRES did not converge (`ContactConvergenceError`
 with the pin turned by 0.05 and 0.005 rad though no load turned it, and by 18.7 rad under a load that did. Neither is a
 clean refusal. A free-form surface of revolution held only by its contact is such a case.
 
-## Warning
+## Warnings
+
+`CoarseContactWarning` and `ContactPressureWarning` (of `galerkin.contact3d`): a pressing patch judged by the rules of
+`galerkin.contact3d`, on the pressing vertices after the solve: fewer than 3 slave vertices across, fewer than 3
+elements from its middle to its edge, or less than 1 element below it to half its width, and its force can be off
+(`CoarseContactWarning`); 3 to 6 elements to its edge, fewer than 2 below it, or a largest pressure more than 12 %
+above the mean around its vertex, and its largest pressure is not right (`ContactPressureWarning`). The rules are one
+function, `patch_warnings` in `galerkin._contact_patch`, that `galerkin.contact3d` and `galerkin.contact2d` use too. A
+patch that covers the whole face gives neither. No contact can be missed here, since the pairs coincide vertex for
+vertex from the start, so there is no `MissedContactWarning`.
 
 `CurvedContactWarning`: a pair whose normals differ from its facets' by more than `CURVED` (1e-6 rad) lies on a curved
 face. Solved with first-order elements, its vertex pressures are rough there. On a core in a ring under outside
