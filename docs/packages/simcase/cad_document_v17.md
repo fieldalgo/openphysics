@@ -412,8 +412,9 @@ hold a group.
   body order. So the first entry names the first group, by body order, that can move.
   After the solve the motions left free need not be a space: where a touching point lets a motion go one way only, they
   are a cone. `free` is then a basis, in the same form, of the smallest space that holds every motion left free, and
-  `params` adds `"one_way": true` when some of them are free in one sense only; it is `false` otherwise. The block beside
-  one wall gives one entry, the translation across the wall, with `one_way` true.
+  `params` adds `"one_way": true` when some of them are free in one sense only; it is `false` otherwise. Where it is
+  true, `free` is instead that one-way motion alone, in the sense in which it is free, in `contact_lifts`'s form (section
+  11.9). The block beside one wall gives one entry, the translation away from the wall, with `one_way` true.
 - **The same answer where it was held.** Where every group is held by its own supports, the displacement and the
   pressure are those of a solve that counts only the supports, up to rounding.
 
@@ -483,7 +484,7 @@ only when the study solves a contact pair:
 | `CAD_SCHEMA` at `/interfaces/<i>/state` | a value other than `separated` or `contact`; `contact` in version 16 or earlier |
 | `CAD_STRUCTURE_ANCHOR` `reason` `contact_free` | the groups that touch a contact pair, taken together, are left a rigid motion by their supports and all their contact points (section 11.6); `params` `{"reason", "bodies", "free"}`, `free` a list of `{"moves"}`. In these contact refusals an `other` motion also carries `centroid_mm`, the centroid of its group that its rotation and translation are about, so that the record alone places a group of several bodies; version 11's records are unchanged |
 | `CAD_STRUCTURE` `reason` `contact_lifts` | before the solve, no pressures that are not negative balance the load over the motions the supports leave free: no equilibrium (section 11.6); `params` `{"reason", "bodies", "free", "one_way"}`, `free` the motion along which the load does work, each group's motion `other` with its `centroid_mm`, with its sense and the ratios between groups kept (section 11.6) |
-| `CAD_STRUCTURE` `reason` `contact_unfixed` | after the solve, the supports, the pressing points and the touching points leave the groups a rigid motion: an equilibrium whose position is not decided (section 11.6); `params` `{"reason", "bodies", "free", "one_way"}`, `free` a basis of the smallest space that holds the motions left free, in the kinds of `contact_free`: a basis has no sense, so where `one_way` is true the record does not say which sense is free |
+| `CAD_STRUCTURE` `reason` `contact_unfixed` | after the solve, the supports, the pressing points and the touching points leave the groups a rigid motion: an equilibrium whose position is not decided (section 11.6); `params` `{"reason", "bodies", "free", "one_way"}`, `free` a basis of the smallest space that holds the motions left free, in the kinds of `contact_free`; where `one_way` is true, `free` is instead the one-way motion alone, in the sense in which it is free, written as `contact_lifts` writes its certificate (each group's motion `other` with its `centroid_mm`), so that the record says which way the bodies can go |
 | `CAD_STRUCTURE` `reason` `contact_settle` | the engine does not settle where the contact presses within its limit; `params` `{"reason", "iterations"}` |
 | `CAD_STRUCTURE` `reason` `contact_kind` | a `thermo_structural` study with a contact pair it solves (section 11.4), before any solve, its heat part included; `params` `{"reason", "pairs"}`, `pairs` the contact tags it would solve |
 | `CAD_STRUCTURE` `reason` `contact_memory` | section 11.10; `params` `{"reason", "unknowns", "contact_vertices", "need_mb", "limit_mb", "element_order"}` |

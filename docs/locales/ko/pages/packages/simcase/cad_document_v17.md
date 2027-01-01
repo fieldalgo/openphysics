@@ -368,7 +368,8 @@ VTU와 XDMF를 쓰는 `simcase.export`가 이 기록을 다른 기록처럼 받�
   움직이는 모든 바디를 바디 차례로 적습니다. 그래서 첫 항목은 바디 차례로 움직일 수 있는 첫 묶음을 적습니다.
   푼 뒤에 자유로 남는 운동은 공간이 아닐 수 있습니다. 닿은 점이 운동을 한쪽으로만 가게 두는 곳에서는 뿔입니다. 그때
   `free`는 자유로 남는 모든 운동을 담는 가장 작은 공간의 기저를 같은 꼴로 적고, `params`는 그중 어떤 것이 한쪽으로만
-  자유로우면 `"one_way": true`를, 아니면 `false`를 더합니다. 벽 하나 곁의 블록은 벽을 가로지르는 옮김 항목 하나와
+  자유로우면 `"one_way": true`를, 아니면 `false`를 더합니다. true이면 `free`는 대신 한쪽으로만 자유로운 그 운동 하나를,
+  자유로운 방향으로, `contact_lifts`의 꼴로 적습니다(11.9절). 벽 하나 곁의 블록은 벽에서 멀어지는 옮김 항목 하나와
   `one_way` true를 줍니다.
 - **잡혀 있던 곳의 같은 답.** 모든 묶음이 자기 지지로 잡혀 있으면 변위와 압력은 지지만 세는 풀이의 것과 반올림까지
   같습니다.
@@ -431,7 +432,7 @@ VTU와 XDMF를 쓰는 `simcase.export`가 이 기록을 다른 기록처럼 받�
 | `/interfaces/<i>/state`의 `CAD_SCHEMA` | `separated`나 `contact`가 아닌 값; 버전 16 이하의 `contact` |
 | `CAD_STRUCTURE_ANCHOR` `reason` `contact_free` | 접촉 짝에 닿는 묶음들을 함께 놓았을 때 그 지지와 모든 접촉 점이 강체 운동을 남김(11.6절); `params` `{"reason", "bodies", "free"}`, `free`는 `{"moves"}`의 목록. 이 접촉 거절들에서 `other` 운동은 그 회전과 옮김이 기준으로 삼은 묶음 중심 `centroid_mm`도 지니며, 그래서 여러 바디로 된 묶음도 기록만으로 자리가 정해짐; 버전 11의 기록은 그대로 |
 | `CAD_STRUCTURE` `reason` `contact_lifts` | 풀기 전, 지지가 자유로 남기는 운동에 대해 음수가 아닌 어떤 압력도 하중과 평형을 이루지 못함: 평형 없음(11.6절); `params` `{"reason", "bodies", "free", "one_way"}`, `free`는 하중이 일을 하는 운동, 묶음마다의 운동은 `centroid_mm`을 가진 `other`로 방향과 묶음 사이의 비율을 지님(11.6절) |
-| `CAD_STRUCTURE` `reason` `contact_unfixed` | 푼 뒤 지지, 누르는 점, 닿은 점이 묶음들에 강체 운동을 남김: 자리가 정해지지 않은 평형(11.6절); `params` `{"reason", "bodies", "free", "one_way"}`, `free`는 자유로 남은 운동을 담는 가장 작은 공간의 기저이며 `contact_free`의 꼴로 적음: 기저에는 방향이 없으므로 `one_way`가 true여도 기록은 어느 방향이 자유로운지 말하지 않음 |
+| `CAD_STRUCTURE` `reason` `contact_unfixed` | 푼 뒤 지지, 누르는 점, 닿은 점이 묶음들에 강체 운동을 남김: 자리가 정해지지 않은 평형(11.6절); `params` `{"reason", "bodies", "free", "one_way"}`, `free`는 자유로 남은 운동을 담는 가장 작은 공간의 기저이며 `contact_free`의 꼴로 적음; `one_way`가 true이면 `free`는 대신 한쪽으로만 자유로운 그 운동 하나이며, 자유로운 방향으로, `contact_lifts`가 증거를 적듯(묶음마다 `centroid_mm`을 가진 `other`) 적으므로 기록이 바디가 어느 쪽으로 갈 수 있는지 말함 |
 | `CAD_STRUCTURE` `reason` `contact_settle` | 엔진이 접촉이 누르는 곳을 자기 한도 안에 정하지 못함; `params` `{"reason", "iterations"}` |
 | `CAD_STRUCTURE` `reason` `contact_kind` | 푸는 접촉 짝이 있는 `thermo_structural` 스터디(11.4절), 그 열 부분을 포함해 어떤 풀이보다도 앞서; `params` `{"reason", "pairs"}`, `pairs`는 풀려던 접촉 태그 |
 | `CAD_STRUCTURE` `reason` `contact_memory` | 11.10절; `params` `{"reason", "unknowns", "contact_vertices", "need_mb", "limit_mb", "element_order"}` |

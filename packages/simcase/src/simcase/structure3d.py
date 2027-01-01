@@ -302,7 +302,8 @@ def _rigid_motion(t, r, centre):
 
 
 def _sensed_motions(row):
-    """The motion of every body in one row of a "lifts" certificate (cad_document_v17.md section 11.9), each as
+    """The motion of every body in one row with a sense (cad_document_v17.md section 11.9): the "lifts" certificate,
+    and the one-way motion of "unfixed" with ``one_way``, each as
     ``{"kind": "other", "rotation", "translation_mm"}`` about its group's centroid (which the caller adds as
     ``centroid_mm``), so that the sense and the ratios
     between the groups are kept: every group divided by one factor, the largest rotation (rad) of any group, or the
@@ -421,7 +422,8 @@ def solve_matched_contact3d(mesh, prescribed_displacement, youngs_modulus, poiss
             result = solve_matched_contact_3d(bodies, contact, normals=normals)
         except ContactHoldingError as exc:
             def motions(row):
-                out = _sensed_motions(row) if exc.reason == "lifts" else [
+                sensed = exc.reason == "lifts" or (exc.reason == "unfixed" and exc.one_way)
+                out = _sensed_motions(row) if sensed else [
                     _rigid_motion(row[b, :3], row[b, 3:], exc.centroids[b]) if np.any(row[b]) else None
                     for b in range(len(bodies))]
                 for b, m in enumerate(out):                  # the point an "other" motion is about (v17 records only)
