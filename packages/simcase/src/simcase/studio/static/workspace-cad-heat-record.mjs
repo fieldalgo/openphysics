@@ -945,8 +945,9 @@ function weighing(d,study){
 /** Version 17 section 11.8: the warnings a contact solve may give. */
 export const CONTACT_WARNINGS=Object.freeze(['W-CONTACT-COARSE','W-CONTACT-PRESSURE','W-CONTACT-P1-CURVED']);
 /**
- * Version 17 section 11 (contact): the tags "~a|b" (a before b in the model's order) of the pairs in contact a
- * structural study solves: both bodies among those it solves. A thermo-structural study is refused before it solves one.
+ * Version 17 section 11 (contact): the tags "~a|b" (a before b in the model's order) of the entries in contact a
+ * structural study may solve: both bodies among those it solves. Only those whose bodies touch are solved, and the
+ * record's `values.contacts` names them. A thermo-structural study is refused before it solves one.
  */
 export function solvedContactTags(d,study,bodies){
  if(study?.kind!=='structural')return [];
@@ -981,6 +982,16 @@ function contactField(x,tags,nodes){
   const n=bytesOf(e.nodes)/4;
   return Number.isSafeInteger(n)&&n>0&&bytesOf(e.pressure_pa)===n*8&&bytesOf(e.gap_m)===n*8&&unpack(e.nodes,'u4').every(i=>i<nodes)
    &&unpack(e.pressure_pa,'f8').every(p=>finite(p)&&p>=0)&&unpack(e.gap_m,'f8').every(finite);});
+}
+/** Whether the field holds a node of body a and another node of body b at the same place (to 1e-12 m, as the server
+ * pairs them): the pair meshed apart, so its bodies touch. */
+function meshedApart(f,[a,b],solved,nodes){
+ const p=unpack(f.nodes_m,'f8'),t=unpack(f.tetrahedra,'u4'),g=unpack(f.regions,'u4'),ia=solved.indexOf(a),ib=solved.indexOf(b);
+ const of=k=>{const out=new Set();for(let e=0;e<g.length;e++)if(g[e]===k)for(let c=0;c<4;c++)out.add(t[4*e+c]);return out;};
+ const key=i=>`${Math.round(p[3*i]*1e12)},${Math.round(p[3*i+1]*1e12)},${Math.round(p[3*i+2]*1e12)}`;
+ const na=of(ia),at=new Map();for(const i of na)if(i<nodes)at.set(key(i),i);
+ for(const j of of(ib))if(!na.has(j)&&at.has(key(j)))return true;
+ return false;
 }
 function structureValues(v,d,bodies,thermo,strains=false,nodal=false,unused=null,weight=null,contact=[]){
  // version 16 section 18.4: the structural conditions on unlisted bodies take no part and are listed last instead
@@ -1186,8 +1197,11 @@ export function isCadStructuralRecord(r){
  // section 15.5: the stress read at the nodes, in the values, the field and the surface together; an older record has none
  const read=order2&&!!sv?.bodies&&Object.hasOwn(sv.bodies[solved[0]]??{},'min_principal_nodal_pa');
  // version 17 section 11.8: a structural study that solves a pair in contact adds its contact keys; the tags of
- // the pairs that touch are those of `values.contacts`
- const contactTags=solvedContactTags(d,study,solved);
+ // the pairs that touch are those of `values.contacts`. An entry for two bodies that do not touch has no effect
+ // (section 11.2) and the server solves no contact for it, so with no pair in contact touching the record has none of
+ // those keys, as a record without contact entries; the record does not name the pairs that touch, so a `contacts`
+ // present is what says the study solved one
+ const contactTags=Object.hasOwn(sv??{},'contacts')?solvedContactTags(d,study,solved):[];
  if(!structureValues(sv,d,solved,thermal?{load_time_s:time?time.end_s:null}:null,v3,read?'all':curved,unused,weighing(d,study),contactTags))return false;
  const touching=contactTags.length?Object.keys(sv.contacts):[];
  if(thermal&&time&&sv.load_time_s!==hv.times_s.at(-1)&&!agrees(sv.load_time_s,hv.times_s.at(-1),time.end_s))return false;
@@ -1214,6 +1228,10 @@ export function isCadStructuralRecord(r){
  // section 17.4: the middle node of every edge, in the order of quadratic_edges
  if(curved&&(bytesOf(f.edge_nodes_m)!==edges*24||!unpack(f.edge_nodes_m,'f8').every(Number.isFinite)))return false;
  if(touching.length&&!contactField(f.contacts,touching,nodes))return false;
+ // an entry in contact missing from `values.contacts` is one whose bodies do not touch: a pair that touches is meshed
+ // apart (section 11.2), with nodes of its two bodies at the same place, which one that does not touch never has
+ const missed=solvedContactTags(d,study,solved).filter(t=>!touching.includes(t));
+ if(missed.length&&missed.some(t=>meshedApart(f,t.slice(1).split('|'),solved,nodes)))return false;
  if(read&&!nodalStress(f.nodal_stress,unpack(f.tetrahedra,'u4'),unpack(f.regions,'u4'),nodes,solved.map(b=>sv.bodies[b])))return false;
  // the heat (and electric) meshes: a transient heat part keeps its fields per saved time when coupled
  // thermo-elastically, and may keep them so otherwise
