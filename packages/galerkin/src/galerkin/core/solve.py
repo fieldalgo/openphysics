@@ -60,13 +60,29 @@ def out_of_memory(failure):
 
 def factored(factor, matrix, **options):
     """``factor(matrix, **options)``, a failed allocation always a MemoryError (:func:`out_of_memory`); every other
-    exception, another SystemError included, passes through."""
+    exception, another SystemError included, passes through.
+
+    A matrix with a row or a column of zeros only is exactly singular: it raises SuperLU's own RuntimeError ("Factor
+    is exactly singular") before the factor is called. SuperLU meets such a row with BLAS calls whose arguments are
+    illegal (dtrsv with lda < n): OpenBLAS prints that and goes on to the singular factor, but Apple's Accelerate ends
+    the process (macOS, a phase-field body cut by a band of damage 1 with residual_stiffness 0)."""
+    _refuse_zero_rows(matrix)
     try:
         return factor(matrix, **options)
     except SystemError as failure:
         if not out_of_memory(failure):
             raise
         raise MemoryError(f"not enough memory to factor the {matrix.shape[0]:,} equations") from failure
+
+
+def _refuse_zero_rows(matrix):
+    """RuntimeError, as SuperLU's for an exactly singular factor, when a row or a column of a square sparse ``matrix``
+    holds zeros only (one pass over its entries)."""
+    if not hasattr(matrix, "tocsr") or matrix.shape[0] != matrix.shape[1] or matrix.shape[0] == 0:
+        return
+    size = abs(matrix)
+    if (np.asarray(size.sum(axis=1)).ravel() == 0).any() or (np.asarray(size.sum(axis=0)).ravel() == 0).any():
+        raise RuntimeError("Factor is exactly singular")
 
 
 def spd_factor(factor, matrix):
