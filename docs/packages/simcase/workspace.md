@@ -3136,6 +3136,10 @@ Checks: `tests/simcase/test_studio_physics2d_compare.py`.
 - Runs of two adapters, rows in one run only, other units, the blank percent and an out-of-date run are each checked.
 
 Three faults turned it red: the sign reversed, two meshes subtracted by node number, and rows paired by order.
+`tests/simcase/studio_physics2d_compare_rules.cjs` checks two rules on small records: records in time pair by the
+same time (a shared time at another index of b, and a time b does not have, which gives the reason and no numbers),
+and a percent is blank where a is round-off next to a large value of the same quantity. Two more faults turned it
+red: instants paired by index, and the round-off rule reduced to a exactly zero.
 `tools/studio_browser/physics2d_compare_browser.mjs` runs flow and conjugate heat at 1440 × 900 and 390 × 844, with
 the choices made by keyboard alone. Its first run expected b − a = a for the inlet; it is −a/2, because a is the run
 shown (2 mm/s) and b the earlier run (1 mm/s). The script was corrected after that run, not the page.
