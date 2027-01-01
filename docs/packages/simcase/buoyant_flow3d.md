@@ -426,13 +426,43 @@ e83d85988f:
 
 | Criterion | Gate | Measured |
 |---|---|---|
-| M1 at 1.02 and 1.2 of the own onset: the five 13 mm boxes at 4.3 mm and three meshes refined at a corner | every rest warned | 9 of 9 decided on the boxes (4 of them on the bounded path; 5 rests at 1.02); the refined meshes: 5 of 5 rests warned, one run moved (Pe 3.4) |
+| M1 at 1.02 and 1.2 of the own onset: the five 13 mm boxes at 4.3 mm and three meshes refined at a corner | every rest warned | 9 of 9 decided on the boxes (4 of them on the bounded path; 5 rests at 1.02); the refined meshes: 5 of 5 rests warned, one run moved (Pe 3.4); these are square boxes held at both faces and are warned from the table, so they are no evidence for the new count: the case that reaches it is the engine test's 2 x 2 x 1 box with a flux below |
 | M2 at 0.7 and 0.85 | no `W-REST-ABOVE-ONSET` | none in 10 |
 | M3 the coarse mesh's own onset over the true one | at most the cube's factor at the volume-weighted cells | 1.031–1.047 against 1.117–1.148; the refined meshes count under 2 cells and take no factor |
 | M4 earlier sets | as before | 184 of 184, codes and arrays |
 
-The refined cases and their test are at the engine: a box at the corner of a document is a region of its own. A
-document can still get a fluid mesh refined in one place, beside a small solid or a finer neighbouring region.
+The refined cases and their solved test are at the engine: a box at the corner of a document is a region of its own.
+A document does get a fluid mesh finer in one place where a finer solid lies beside the fluid. A 26 x 13 x 26 mm air
+box at 4.3 mm over a 2 mm metal plate meshed at 1 mm (`mesh.controls` on the plate only) gives one air region of 7,703
+tetrahedra with edges from 0.32 to 7.99 mm: 8.1 cells along g by the plain mean edge, 3.2 by volume. The plain count
+passed the 4-cell gate there; a document test counts this mesh without a solve.
+
+### A lower limit on the extrapolation (tenth registration, 2027-01-01)
+
+The ninth registration's refined meshes were square boxes held at both faces, so the table decided them. Two refined
+meshes inside the band were added after it. One, a 2 x 2 x 1 box with a flux below and 4 layers in its first 15 %
+(1.06 cells along g, counted by volume), was at rest at 1.02 of its own onset and was only noted
+(`I-REST-BETWEEN-ONSETS`). Its own onset, 2,465, and that of the mesh split into eight, 2,172, extrapolate to 2,143;
+the true one is 1,703. That was registered, not met. The extrapolation is now used only from 1.8 cells along g
+(uniform meshes of nominally 2 cells read 1.99 to 2.06); below that no onset is read and the rest is warned as not
+measured. Judged on 0504d42349:
+
+| Criterion | Gate | Measured |
+|---|---|---|
+| N1 the failing mesh, and a held 0.5 x 2.5 x 1 box with 7 layers in its first tenth (1.45 cells), at 1.02 | warned | both warned as not measured; with the plain edge back, the first is noted by the extrapolation and the second on the fine path |
+| N2 a mesh not seen before: the flux box with 3 layers in its first 20 % and 2 x 2 x 2 cells beyond (1.37 cells), at 1.02 and 1.2 | a rest warned; a run not at rest is listed and not counted | 1.02: warned (Pe 1.4); 1.2: refused (no convergence at full gravity), not counted |
+| the same meshes at 1.2 | | the failing mesh moves (Pe 10), not counted; the 7-layer box is warned (Pe 3.4) |
+| N3 the 99 runs of earlier registrations | codes and arrays as before | 98 of 98 solved runs identical; the one refused before is refused again |
+| N4 tests | the solved test on the ninth registration's 5-layer mesh warns and fails with the plain edge; a default test fails without the limit | met |
+
+The limit's own answer on meshes that reach the extrapolation was then registered on its own: the same flux box on
+four graded meshes of 1.80 to 2.01 cells, two of them not seen before, at 0.85 and 1.02 of its onset (0504d42349):
+
+| Criterion | Gate | Measured |
+|---|---|---|
+| P1 at 1.02 | warned, on the extrapolated path | 4 of 4 (extrapolated onsets 1,732 to 1,818, against the true 1,703) |
+| P2 at 0.85 | no `W-REST-ABOVE-ONSET` | none in 4; each is noted (`I-REST-BETWEEN-ONSETS`) |
+| P3 not at rest | listed, not counted | none |
 
 ## Limits
 
@@ -465,7 +495,15 @@ document can still get a fluid mesh refined in one place, beside a small solid o
   (h = 10 W/(m² K)) or heated by 20 W/m², although the mesh check measures only 1.7 % and 0.26 % there (below its
   2.3 %).
 - The onset read from a coarse mesh is extrapolated only from 1.8 volume-weighted cells along g. Between 1.8 and 2
-  cells the extrapolation is not calibrated (the cube's calibration starts at 2).
+  cells the extrapolation is not calibrated (the cube's calibration starts at 2). A regular box mesh with 2 cells
+  along g reads 1.59 to 1.97 (1.67 to 1.97 after the fluid's corners are split), so most such meshes are now warned as
+  not measured where they were extrapolated before.
+- The count assumes cells of about equal size in all directions. With cells much taller along g than across, the
+  short edges across shorten the mean, and a rest slightly above the onset can be noted instead of warned. A 2 x 2 x 1
+  box with a flux below on 20 x 20 x 2 bricks (cells five times as tall as wide) counts 3.0 cells, and its rest at
+  1.03 of the onset is noted with the bound 1,797, 1.055 of the onset.
+  The extrude route divides a slab into sub-layers no thicker than `element_size`, so it makes such cells only where
+  its footprint is meshed finer than that.
 - On a mesh refined in one place with a coarse bulk, a rest can carry a spurious flow that lifts its conductance by
   more than 1 %. It is then not called at rest, and no onset word is given; only `W-CELLS-ACROSS` and
   `W-THERMAL-LAYER` speak (a 2 x 2 x 1 box with a flux below, 5 layers in the first tenth, at 1.1 and more of its
