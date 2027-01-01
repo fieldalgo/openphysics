@@ -767,6 +767,12 @@ summary line of the entry says `heat_source_density from a coupling`. On four-no
 
 ## Limits
 
+- No check yet tells a mesh too coarse for heat that spreads from a small source into a plate. In 150 random documents
+  (2027-01-01), 1 of 57 layered stacks was more than 5 % off with no warning (a stack cooled on a side, 8.7 %). Of 89 chips on a plate
+  (the plate cooled or held at 300 K underneath), 5 were 9 to 22 % low with no warning, against the same documents at a sixth of the element size. In each, the chip conducts 20 to 4,900 times
+  better than the plate, or a poor layer lies between them, and the plate is one or two elements thick. The peak moves by half as
+  much with each halving of the size there: refine the plate under the chip and compare two runs. The count is in the research
+  repository; a check is being prepared.
 - A mesh given to `solve_thermal3d` is compared with the document only as
   [What is compared with the document](#what-is-compared-with-the-document) says: the body, its
   regions and the names of its faces, and neither the element size nor the nodes inside a region.
