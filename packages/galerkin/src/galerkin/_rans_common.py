@@ -32,6 +32,16 @@ CFL_MAX = 1e12
 CFL_FLOOR = 1e-3
 CFL_GROWTH = 5.0               # at most this factor per step (switched evolution relaxation)
 REJECT = 10.0                  # a step that raises the residual by more than this is undone
+# the stall rule of the Spalart-Allmaras solve (registered 2027-01-01 with its amendment): when the controlling
+# residual rose on STALL_STEPS accepted steps in a row with the stopping residual at or below STALL_RESIDUAL, switched
+# evolution relaxation has lowered the CFL on every one of them while the iterate still moves; the CFL is then raised
+# to the largest CFL of an accepted step, at least CFL_STALL, and kept at least there until a step is undone; at most
+# STALL_ACTS times in one solve (the flat plate at nu = 5e-8 on its finest mesh: the CFL fell 85 -> 5.9 over 33 steps
+# and the residual rose from 5.4e-4; held at 1e2 or 1e4 it converged in 29 and 7 steps)
+STALL_STEPS = 3
+STALL_RESIDUAL = 1e-2
+CFL_STALL = 1e3
+STALL_ACTS = 3
 COMPLEX_STEP = 1e-30                       # the complex step
 JACOBIAN_ELEMENTS = 256            # elements per pass of the Jacobian: their arrays stay in the processor's cache
 PIVOT = 1e-3                   # diagonal pivots down to this share of their column in the nested-dissection factor:
@@ -812,15 +822,76 @@ def positive_scalar(value, name):
     return v
 
 
+class StepControl:
+    """The pseudo time step's CFL number of ``march``, without a mesh: ``accepted(step, res, control)`` after an
+    accepted step (the residual did not rise more than ``reject`` times), ``rejected()`` after an undone one.
+
+    Switched evolution relaxation multiplies the CFL by growth * previous / control (between 0.1 and CFL_GROWTH, at most
+    CFL_MAX); an undone step divides it by 10 (at least CFL_FLOOR). With ``stall`` the stall rule acts as STALL_STEPS
+    to STALL_ACTS say: the rise count is set to 0 by an act, by an undone step and by an accepted step that does not
+    rise (the first accepted step after an undone one is compared with the control saved before it); an act raises
+    the CFL to ``floor`` = max(largest CFL of an accepted step, CFL_STALL) and the relaxation does not lower it below
+    ``floor`` until a step is undone, which removes it. ``acts`` holds the steps at which the rule acted."""
+
+    def __init__(self, *, growth=1.0, reject=REJECT, stall=False):
+        self.growth, self.reject, self.stall = growth, reject, stall
+        self.cfl, self.previous = CFL_START, None
+        self.rises, self.floor, self.largest, self.acts = 0, 0.0, 0.0, []
+
+    def undoes(self, control):
+        """Whether a step whose controlling residual is ``control`` is undone (it is not finite, or it rose more
+        than ``reject`` times over the last accepted one)."""
+        return not np.isfinite(control) or (self.previous is not None and control > self.reject * self.previous)
+
+    def rejected(self):
+        self.cfl = max(self.cfl / 10.0, CFL_FLOOR)
+        self.rises, self.floor = 0, 0.0
+
+    def accepted(self, step, res, control):
+        used = self.cfl                              # the CFL of the step just accepted
+        self.largest = max(self.largest, used)
+        if self.previous is not None:
+            self.cfl = min(CFL_MAX, self.cfl * min(max(self.growth * self.previous / control, 0.1), CFL_GROWTH))
+            if self.stall:
+                self.rises = self.rises + 1 if control > self.previous else 0
+                if self.rises >= STALL_STEPS and res <= STALL_RESIDUAL and len(self.acts) < STALL_ACTS:
+                    self.floor, self.rises = max(self.largest, CFL_STALL), 0
+                    self.acts.append(step)
+                self.cfl = max(self.cfl, self.floor)
+        self.previous = control
+
+
+def stall_text(steps, R, scale, parts, problem, dofs):
+    """What a Spalart-Allmaras solve that reached max_steps says besides its last residual: whether the stall rule
+    acted, each block's residual over its largest term with the place of its largest entry, and what to change."""
+    names = ["momentum", "continuity"] + [f"transport field {k + 1}" for k in range(max(len(parts) - 2, 0))]
+    if len(parts) == 3:
+        names[2] = "nt"
+    nodes, cells = np.asarray(problem.mesh.nodes, dtype=float), np.asarray(problem.mesh.triangles)
+    blocks = []
+    for name, part in zip(names, parts):
+        rows = np.flatnonzero(part)
+        worst = rows[int(np.argmax(np.abs(R[rows])))]
+        value = float(abs(R[worst])) / max(float(np.max(scale[part])), np.finfo(float).tiny)
+        where = nodes[cells[int(np.argwhere(dofs == worst)[0, 0])]].mean(axis=0)
+        blocks.append(f"{name} {value:.2e} at ({where[0]:.4g}, {where[1]:.4g}) m")
+    acted = (f"the stall rule acted at steps {', '.join(map(str, steps.acts))}" if steps.acts else
+             "the stall rule did not act")
+    return (f"; {acted}; last residual by block: {'; '.join(blocks)}; no result is returned: start from the solution "
+            "on a coarser mesh (initial_velocity and initial_spalart_allmaras_working_variable), raise max_steps, or "
+            "refine the mesh where the largest entry lies")
+
+
 def march(problem, x, held, *, label, max_steps, stokes_start, growth=1.0, watch_scalars=False, reject=REJECT, advice="",
-          dissection=False):
+          dissection=False, stall_rule=False):
     """(unknowns, residual history) of the pseudo-transient Newton iteration from ``x`` (from the Stokes flow of the held
     velocities with ``stokes_start``). The unknowns are u, v (N + E each), p (N), the scalar transport fields of the
     problem (N + E each, starting at 2 (N + E) + N) and, with a gauge, its multiplier; ``held`` are the given ones.
     ``growth`` is the factor of the pseudo time step at an unchanged residual; ``watch_scalars`` lets the scalars' residuals
     control that step too, each over its largest term at the first assembly. A step that raises the controlling residual by more
     than ``reject`` is undone. ``advice`` ends the text of the error. ``dissection`` factors the larger systems by nested
-    dissection with diagonal pivots, which is measured for the Spalart-Allmaras equations only."""
+    dissection with diagonal pivots, which is measured for the Spalart-Allmaras equations only. ``stall_rule`` turns on
+    StepControl's stall rule (registered for the Spalart-Allmaras equations only)."""
     n1, n2, rho = problem.n1, problem.n2, problem.rho
     size = len(x)
     base = size - (1 if problem.gauge else 0)
@@ -1000,30 +1071,31 @@ def march(problem, x, held, *, label, max_steps, stokes_start, growth=1.0, watch
         x = x + factor_solve(constrained(J, frozen), rhs, ~np.isin(np.arange(size), frozen))
 
     history = []
-    cfl = CFL_START
-    previous, saved = None, None
+    steps = StepControl(growth=growth, reject=reject, stall=stall_rule)
+    saved = None
     for step in range(max_steps + 1):
         R, scale = assemble(x)
         res = normalized(R, scale)
         control = control_norm(R, scale)
-        if not (np.isfinite(res) and np.isfinite(control)) or (previous is not None and control > reject * previous):
+        if not np.isfinite(res) or steps.undoes(control):
             if saved is None:
                 raise RansConvergenceError(f"the {label} residual is not finite at step {step}{advice}", history + [res])
             history.append(res)
             x = saved.copy()
-            cfl = max(cfl / 10.0, CFL_FLOOR)
+            steps.rejected()
             R, scale = assemble(x)
-            res, control = normalized(R, scale), previous
+            res = normalized(R, scale)
         else:
             history.append(res)
-            if previous is not None:
-                cfl = min(CFL_MAX, cfl * min(max(growth * previous / control, 0.1), CFL_GROWTH))
-            previous, saved = control, x.copy()
+            steps.accepted(step, res, control)
+            saved = x.copy()
         if res <= TOLERANCE:
             break
         if step == max_steps:
             raise RansConvergenceError(f"the {label} iteration did not reach {TOLERANCE:g} in {max_steps} steps "
-                                       f"(last residual {res:.3e}){advice}", history)
+                                       f"(last residual {res:.3e}){stall_text(steps, R, scale, parts, problem, dofs) if stall_rule else ''}"
+                                       f"{advice}", history)
+        cfl = steps.cfl
         Je = problem.jacobian(x[dofs])
         J = sp.csr_matrix((Je.ravel(), (cell_rows, cell_cols)), (size, size))
         if CIP_GAMMA:

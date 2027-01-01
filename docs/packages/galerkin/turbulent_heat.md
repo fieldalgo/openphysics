@@ -233,10 +233,12 @@ DNS table at those Reynolds numbers was found.
   (Pr 0.71; at Pr 7, +132 and +435 %; measured in review). At Pr 7 the registered check was met with the first vertex at y⁺ 0.37. A second review (post hoc, half channel heated by a uniform flux, Re 30,000) found no wrong value without the warning; at y⁺ 1.9 to 13, Pr 0.71 and 7 stayed within 0.3 % and Pr 50 rose up to 10 %, while at y⁺ 22 Nu was 15 % high at Pr 7 and 2.7 times at Pr 50, and at y⁺ 41 8 times at Pr 7. On the flat plate (the table above) St was 4.1 to 6.9 % low at y⁺ 3.0 to 11.3, and the message quotes both. So the message says "may lose accuracy" up to y⁺ 20 and "not usable" above it; the boundary 20 is set from these numbers, not registered.
 - **Reynolds numbers checked:** a turbulent plate up to Re_L = 5e6 (the registered plate) and 2e6 (a plate not run
   before, every criterion met). At Re_L = 4e7 the RANS flow on the finest mesh (wall cells about 2.4e5 times longer
-  than high at the plate's end) did not converge in its 400 steps; a user there gets `RansConvergenceError` from the
-  flow solve and no temperature. A flow less viscous than air (ν = 5e-8 m²/s on this plate) converges on the coarser
-  meshes but not on the finest one, whatever its first wall spacing (cells 6.6e4 to 2.4e5 times longer than high,
-  while the coarser mesh converged with 8.1e5), so the cell shape is not the reason. Beyond 5e6 nothing is validated.
+  than high at the plate's end) did not converge in its 400 steps, whatever its first wall spacing (cells 6.6e4 to
+  2.4e5 times longer than high, while the coarser mesh converged with 8.1e5); the cause was the control of the pseudo
+  time step. Since the stall rule of 2027-01-01 (see [RANS](rans.md)) that flow converges on the finest mesh, in 24
+  steps at the 2.4e5 cells, and is the same flow as a solve with the time step held large. Its heat transfer has not
+  been judged, and its wall friction is not usable: it alternates from one wall edge to the next by about ±33 % of
+  its local value (see [RANS](rans.md)). Beyond 5e6 nothing is validated.
 - **Temperatures:** only differences enter the equation, so a run in °C gives the kelvin result less 273.15 (to
   5e-13); a negative value is taken as such.
 - **Mesh:** on wall cells with an aspect ratio of order 1e4 and a first vertex well below y⁺ = 1 the friction and the

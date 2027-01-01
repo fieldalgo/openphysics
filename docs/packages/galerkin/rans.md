@@ -72,6 +72,24 @@ d is the wall distance: the exact Euclidean distance to the union of the wall ed
     the largest momentum term at the first step, so that it does not depend on the units. A step that raises the
     norm more than tenfold is undone with a smaller CFL number. The momentum block alone was chosen after
     measurement (post hoc; see [Unit invariance](#unit-invariance-2026-12-22)).
+  - The stall rule (registered 2027-01-01): when the norm has risen on three accepted steps in a row with the
+    normalized residual at or below 1e-2, the relaxation has been lowering the CFL number while the iterate still
+    moves; the CFL number is then raised to the largest CFL number of an accepted step, at least 1e3, and kept at
+    least there until a step is undone, at most three times in one solve. On the flat plate at ν = 5e-8 on its finest
+    mesh the solve took 188 steps and now takes 18; with the first cell height 0.275 times as large it failed in 400
+    steps and now converges in 24 (and in 60 and 23 steps at ν = 4e-8 and 6e-8; the case twice as thick still fails,
+    on its coarser mesh, where the rule does not act). Both are the same flow, within 3.4e-7 of each field's largest
+    value, as a solve with the CFL number held at 1e4, and within 4.3e-8 of the solve without the rule continued
+    below 1e-11. The rule changes how the solve gets there, not the answer, and the answer there is not usable for
+    the wall friction: on these finest meshes the skin friction alternates from one wall edge to the next (see
+    [Results](#results)) with or without the rule. The margin was small: on the 0.275 mesh the step after the third
+    act raised the norm to 1.19 against the 1.20 (ten times the previous norm) that would have undone it; two solves
+    from starts changed by 1e-10 took the same steps, and at ν = 4e-8 that step was undone and the solve converged
+    on the relaxation alone. The threshold is not tuned to these cases. The rule also acts on the registered plate's
+    finest mesh at ν = 2e-7: 14 steps instead of 20, within 1e-8 of the converged state (the 20-step answer was
+    2.1e-7 from it). Where the three rises do not occur with the residual that low, the steps are bit-identical to
+    those before the rule (every other solve of the RANS and turbulent heat tests). galerkin.rans_sst does not use
+    it.
   - Each linear solve scales the blocks of equations and of unknowns by powers of two taken from the largest entries
     of the blocks that always carry the coupling (velocity, pressure gradient, divergence, ν̃), then each row by the
     power of two nearest its largest entry. The step is the same in exact arithmetic; the scaling takes the units out
@@ -80,8 +98,10 @@ d is the wall distance: the exact Euclidean distance to the union of the wall ed
 - **Stopping:** when the normalized residual of each block, the momentum, the continuity and the ν̃ equations, is at
   most 1e-8. Each block is measured against its own largest term: the momentum rows against their terms' magnitudes,
   the continuity rows against ∫ q |u| (tr G)^½ (a speed over the cell length, in the rows' units; the rows' own
-  terms vanish in a developed flow), the ν̃ rows against theirs. Otherwise `RansConvergenceError` is raised; its
-  `history` holds the residual of every step. Until 2026-12-23 the momentum and continuity rows shared one scale,
+  terms vanish in a developed flow), the ν̃ rows against theirs. Otherwise `RansConvergenceError` is raised and no
+  result is returned; its `history` holds the residual of every step, and its text says whether the stall rule
+  acted, gives each block's last residual with the place of its largest entry, and what to change (start from the
+  solution on a coarser mesh, raise `max_steps`, or refine where the entry lies). Until 2026-12-23 the momentum and continuity rows shared one scale,
   although their units differ: on the laminar air plate in mm-tonne-s the iteration stopped after 3 steps with
   c_f 34 times too large and no warning.
 
