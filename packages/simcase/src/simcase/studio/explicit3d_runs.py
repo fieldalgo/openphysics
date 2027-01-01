@@ -201,7 +201,7 @@ def child(doc: dict, component: str, workdir: str, conn) -> None:
         (out / "summary.json").write_text(json.dumps({"summary": result.summary(), "header": header, "rows": rows,
                                                       "diagnostics": diagnostics, "has_contact": result.has_contact},
                                                      default=float), encoding="utf-8")
-        (out / HISTORY_FILE).write_text(result.history_csv(), encoding="utf-8")
+        (out / HISTORY_FILE).write_bytes(result.history_csv().encode("utf-8"))      # no CRLF on Windows: save()'s bytes
         conn.send(("done", None))
     except DocumentError as exc:                    # E-SOLVE-STOPPED among them: the time reached and the element
         words, code, path = refusal(exc)
