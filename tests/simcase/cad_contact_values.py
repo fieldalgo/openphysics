@@ -166,6 +166,73 @@ def core_in_tube(core_radius, outer_radius, length, angle=90):
     return doc
 
 
+def _poly(sid, pre, pts):
+    """A closed polygon sketch in XY, each point fixed by its two coordinates; its lines are <pre>e0, <pre>e1, ...
+    from point i to point i + 1."""
+    n = len(pts)
+    cons = []
+    for i, (x, y) in enumerate(pts):
+        cons += [{"id": f"{pre}x{i}", "kind": "coordinate", "point": f"{pre}p{i}", "axis": "x", "value": x},
+                 {"id": f"{pre}y{i}", "kind": "coordinate", "point": f"{pre}p{i}", "axis": "y", "value": y}]
+    return {"op": "sketch", "id": sid, "plane": "XY",
+            "points": [{"id": f"{pre}p{i}", "xy": [x + 0.1, y - 0.1]} for i, (x, y) in enumerate(pts)],
+            "lines": [{"id": f"{pre}e{i}", "start": f"{pre}p{i}", "end": f"{pre}p{(i + 1) % n}"} for i in range(n)],
+            "arcs": [], "circles": [], "constraints": cons}
+
+
+def revolved(outer, inner, angle=90):
+    """A cup (body3, the profile ``outer`` in (r, y) revolved about y by ``angle`` degrees) and the part seated in
+    it (body6, ``inner``): the revolution starts on the plane z = 0 and ends on the plane at ``angle`` from it (x = 0
+    at 90 degrees)."""
+    def rev(rid, sid, body):
+        return {"op": "revolve", "id": rid, "sketch": sid, "body": body, "operation": "new", "axis": "y",
+                "angle": angle, "flip": False}
+    return {"format": "openphysics-cad", "version": 5, "name": "Seated parts", "unit": "mm", "next_id": 7,
+            "workplanes": [], "commands": [_poly("sketch1", "", outer), rev("revolve2", "sketch1", "body3"),
+                                           _poly("sketch4", "q-", inner), rev("revolve5", "sketch4", "body6")],
+            "conditions": []}
+
+
+def _circles(sid, plane, pre, centres, r):
+    pts, rims, cons = [], [], []
+    for k, (x, y) in enumerate(centres):
+        pts.append({"id": f"{pre}c{k}", "xy": [x + 0.2, y - 0.1]})
+        rims.append({"id": f"{pre}rim{k}", "center": f"{pre}c{k}", "r": 0.9 * r})
+        cons += [{"id": f"{pre}cx{k}", "kind": "coordinate", "point": f"{pre}c{k}", "axis": "x", "value": x},
+                 {"id": f"{pre}cy{k}", "kind": "coordinate", "point": f"{pre}c{k}", "axis": "y", "value": y},
+                 {"id": f"{pre}d{k}", "kind": "diameter", "curve": f"{pre}rim{k}", "value": 2 * r}]
+    return {"op": "sketch", "id": sid, "plane": plane, "points": pts, "lines": [], "arcs": [], "circles": rims,
+            "constraints": cons}
+
+
+def two_pins():
+    """A block 40 x 12 x 12 mm (body3) with two blind holes of radius 4 mm, 8 mm deep, at x = 10 and 30 mm (y = 6);
+    a bar 40 x 12 x 6 mm (body10) 1 mm above the block (z 13 to 19) with two pins of radius 4 mm down into the holes
+    to their bottoms (z = 4): the pins touch the holes' walls and bottoms only."""
+    doc = box(40, 12, 12)
+    doc["workplanes"] = [{"id": "wp4", "on_face": face("end"), "offset": 0},
+                         {"id": "wp7", "on_face": face("end"), "offset": 1}]
+    doc["commands"] += [
+        _circles("sketch5", "wp4", "h-", [(10, 6), (30, 6)], 4),
+        {"op": "extrude", "id": "extrude6", "sketch": "sketch5", "body": "body3", "operation": "cut", "depth": 8,
+         "flip": True},
+        _rect_sketch("sketch8", "wp7", "b-", 0, 0, 40, 12),
+        {"op": "extrude", "id": "extrude9", "sketch": "sketch8", "body": "body10", "operation": "new", "depth": 6,
+         "flip": False},
+        _circles("sketch11", "wp7", "p-", [(10, 6), (30, 6)], 4),
+        {"op": "extrude", "id": "extrude12", "sketch": "sketch11", "body": "body10", "operation": "join",
+         "depth": 9, "flip": True}]
+    doc["next_id"] = 13
+    return doc
+
+
+def gap_stack():
+    """CT1's blocks with body7 1 mm above body3 (z 6 to 11): nothing touches."""
+    doc = stacked((10, 10, 5), (10, 10, 5))
+    doc["workplanes"][0]["offset"] = 1
+    return doc
+
+
 MATERIALS = {
     "steel": {"young_modulus": 200e9, "poisson_ratio": 0.3, "density": 7850.0},
     "steel_nu0": {"young_modulus": 200e9, "poisson_ratio": 0.0, "density": 7850.0},
@@ -247,6 +314,62 @@ MEMORY12 = {
         "order 1 the factor counts 257 MB, below the mesh's estimate of 442 MB, so no budget reaches contact_memory on "
         "a model of minutes; instead, at 443 MB, a run that fits (measured peak 309 MB) must solve, as section 11.10 "
         "says no run that fits is refused: CT1's uniform state at 1e-9."),
+}
+# CT19 to CT21: the tolerances against the independent code (cad_contact_reference.solve, the normal of each slave
+# triangle), measured with it on the worker's meshes of the fixtures before the fix (2027-01-01): twice that code's own
+# relative change from the run's mesh to the same model meshed at half the size, and at least 5 % (CT6's rule)
+MEASURED22 = {
+    "CT19": {
+        "normal_force_tol": 0.05, "force_tol": 0.05, "share_tol": None,
+        "text": (
+            "A steel cup (body3: the profile (0, 0), (15, 0), (15, 15), (10, 15), (10, 5), (0, 5) mm in (r, y)) with a "
+            "blind hole of radius 10 mm and 10 mm deep, and a steel pin (body6: radius 10 mm, 10 mm long) seated in "
+            "it, both revolved by 90 degrees about y: the pin touches the hole's wall (a cylinder) and its bottom (a "
+            "plane), and the two faces are one contact pair (the pin the slave). Each body's two cut planes are held "
+            "by symmetry (a condition per body), the cup's bottom held, 10 MPa on the pin's top (783 N on the mesh's "
+            "faceted quarter disk at h 2.5 mm); order 1 and 2 at h 2.5 mm. Statics: the symmetry planes (z = 0 and "
+            "x = 0) take no force along y, so the contact's force on the pin along y equals the load on it, and the "
+            "cup's bottom reaction along y equals the total load, each within 1e-9. The record's mesh solved again by "
+            "the independent code: normal_force_n within 5 %, force_n within 5 % of the code's -sum p n dA, the area "
+            "within one ring and the pressing vertices differing only next to the code's boundary. Measured with that "
+            "code beforehand: normal force 1037.05 N at h 2.5 mm and 1017.92 N at h 1.25 mm at order 1 (1.8 % apart), "
+            "1014.97 and 1006.99 N at order 2 (0.8 %); force (-161.4, 783.0, 162.7) and (-149.6, 784.1, 149.2) N at "
+            "order 1 (2.2 %), (-147.2, 783.0, 148.4) and (-142.4, 784.1, 142.2) N at order 2 (1.0 %): twice each is "
+            "below 5 %, so 5 %. At order 1 the record carries W-CONTACT-P1-CURVED, at order 2 not. Every contact run's "
+            "checks (every_contact_run) apply.")},
+    "CT20": {
+        "normal_force_tol": 0.112, "force_tol": 0.05, "share_tol": 0.05,
+        "text": (
+            "A steel block 40 x 12 x 12 mm (body3) with two blind holes of radius 4 mm, 8 mm deep, at x = 10 and "
+            "30 mm, and a steel bar 40 x 12 x 6 mm (body10) 1 mm above the block with two pins of radius 4 mm down into "
+            "the holes to their bottoms: one pair touching in two places, on two cylinders and two discs (the bar the "
+            "slave). The block's bottom held, 1 MPa on the bar's top (480 N); the bar is held only through the "
+            "contact; order 1 and 2 at h 2 mm. Statics: the contact's force on the bar along z equals its load and the "
+            "block's bottom reaction the total load, within 1e-9; the moment about the load's centre (20, 6, 19) mm of "
+            "the pressure's force on the bar balances that of its load within the bend bound of every_contact_run. "
+            "By the mirror x -> 40 - x the pins share the load equally, 240 N each; on the mesh, which is not mirrored, "
+            "each pin's share is compared with the independent code's on the same mesh. Against that code: "
+            "normal_force_n within 11.2 %, force_n within 5 %, each pin's vertical share (the pressure's force over "
+            "the slave triangles on each side of x = 20 mm) within 5 %, the area within one ring and the pressing "
+            "vertices differing only next to its boundary. Measured with that code beforehand on the worker's meshes "
+            "of this fixture (the mesh of a separated run with the bar held, the contact solved by the code alone): "
+            "normal force 836.82 N at h 2 mm and 790.01 N at h 1 mm at order 1 (5.6 % apart, so 11.2 %), 813.62 N at "
+            "order 2 at h 2 mm; force (0, 0, 480.0) N at both; shares 239.88 and 240.12 N at h 2 mm, 240.05 and 239.95 "
+            "N at h 1 mm (0.07 %), 240.00 and 240.00 N at order 2: twice the change is below 5 %, so 5 %. Order 2 "
+            "takes order 1's change (its mesh at h 1 mm has about 300,000 unknowns at order 2).")},
+    "CT21": {
+        "normal_force_tol": 0.05, "force_tol": 0.05, "share_tol": None,
+        "text": (
+            "A steel cup (body3: (0, 0), (15, 0), (15, 20), (10, 20), (10, 12), (5, 12), (5, 5), (0, 5) mm in (r, y)) "
+            "with a stepped hole, radius 5 mm from y 5 to 12 mm and radius 10 mm from 12 to 20 mm, and a steel stepped "
+            "pin (body6) filling it, both revolved by 90 degrees about y: one pair over two cylinders, the shoulder "
+            "(an annulus) and the bottom (a disc), the pin the slave. Supports and load as CT19 (10 MPa on the pin's "
+            "top, 783 N); order 1 and 2 at h 2.5 mm. Statics as CT19, within 1e-9. Against the independent code on the "
+            "record's mesh: normal_force_n and force_n within 5 %, the area within one ring, the pressing vertices as "
+            "CT19. Measured with that code beforehand: normal force 1053.16 N at h 2.5 mm and 1040.45 N at h 1.25 mm "
+            "at order 1 (1.2 %), 1051.85 and 1038.80 N at order 2 (1.2 %); force (-174.0, 783.0, 171.4) and "
+            "(-163.9, 784.1, 163.6) N at order 1 (1.6 %), (-172.7, 783.0, 170.9) and (-162.7, 784.1, 162.5) N at "
+            "order 2 (1.6 %): 5 %.")},
 }
 PATCH = 1e-9          # a state the elements represent exactly: rounding only (CT1, CT2, CT3, CT11, CT14a)
 
@@ -1020,6 +1143,134 @@ def build():
             "machine fast enough to finish within 15 s does not reach the refusal; the step is then reported as not "
             "run, never as passed."),
     })
+
+    # CT19 to CT24: pairs that touch on faces of more than one kind, two places, a cone, and entries that the server
+    # refuses or leaves unsolved (the coordinator's list, 2027-01-01, registered before the fix)
+    def seated(body, faces):
+        return [face(f, body, "revolve2" if body == "body3" else "revolve5", "sketch1" if body == "body3" else
+                     "sketch4") for f in faces]
+
+    def statics(tag, loaded, axis, support):
+        return {"contact_force_balances_load": {"tag": tag, "body": loaded, "axis": axis, "tol": {"rel": PATCH}},
+                "reaction_balances_load": {"support": support, "axis": axis, "tol": {"rel": PATCH}}}
+
+    def reference(label, g, extra=None):
+        return {"op": "same_mesh_contact_reference", "label": label, "reference": "cad_contact_reference.solve",
+                "expect": {"normal_force_n": {"tol": {"rel": g["normal_force_tol"]}},
+                           "force_n": {"tol": {"abs_of_norm": g["force_tol"]}},
+                           "area_mm2": {"tol": {"abs": "one ring"}},
+                           "pressing_vertices": {"differ_only_within": "one slave triangle of the boundary between "
+                                                                      "the reference's pressing and open vertices"},
+                           **(extra or {}), "if_mesh_not_whole": "not_compared"}}
+
+    g19, g20, g21 = MEASURED22["CT19"], MEASURED22["CT20"], MEASURED22["CT21"]
+    # CT19: a pin in a blind hole, touching its wall (a cylinder) and its bottom (a plane) as one pair
+    pin = seated("body6", ["start", "end"])
+    cup = seated("body3", ["start", "end"])
+    steps19 = [material("body3", "steel"), material("body6", "steel"), cond("symmetry", cup), cond("symmetry", pin),
+               cond("fixed", seated("body3", ["side/e0"])), cond("pressure", seated("body6", ["side/q-e2"]), pa=1e7)]
+    for order in (1, 2):
+        steps19 += [{"op": "run", "label": f"o{order}", "interface": contact("body6", "body3"), "study": study(order),
+                     "h_mm": 2.5, "expect": {**statics("~body3|body6", "body6", 1, "fixed"),
+                                             "warnings": {"includes": ["W-CONTACT-P1-CURVED"]} if order == 1 else
+                                             {"excludes": ["W-CONTACT-P1-CURVED"]}}},
+                    reference(f"o{order}", g19)]
+    cases.append({
+        "id": "CT19", "criteria": [2, 4], "status": "registered",
+        "title": "A pin in a blind hole, touching its wall and its bottom: statics and the independent code",
+        "start": "pin_in_hole", "steps": steps19, "expect_text": g19["text"]})
+
+    # CT20: one pair touching in two places, two pins in two holes
+    steps20 = [material("body3", "steel"), material("body10", "steel"), cond("fixed", [face("start")]),
+               cond("pressure", ["body10/extrude9/sketch8/end"], pa=1e6)]
+    for order in (1, 2):
+        steps20 += [{"op": "run", "label": f"o{order}", "interface": contact("body10", "body3"),
+                     "study": study(order), "h_mm": 2.0,
+                     "expect": {**statics("~body10|body3", "body10", 2, "fixed"),
+                                "contact_moment_balances_load": {"tag": "~body10|body3", "body": "body10",
+                                                                 "about_mm": [20.0, 6.0, 19.0],
+                                                                 "tol": "the bend bound of every_contact_run"}}},
+                    reference(f"o{order}", g20, {"shares_n": {"split": {"axis": 0, "at_mm": 20.0}, "component": 2,
+                                                             "tol": {"rel": g20["share_tol"]}}})]
+    cases.append({
+        "id": "CT20", "criteria": [2, 4], "status": "registered",
+        "title": "Two parallel pins of one body in two holes of another: one pair touching in two places",
+        "start": "two_pins", "steps": steps20, "expect_text": g20["text"]})
+
+    # CT21: a stepped pin, one pair over two cylinders and two planes
+    steps21 = [material("body3", "steel"), material("body6", "steel"), cond("symmetry", cup), cond("symmetry", pin),
+               cond("fixed", seated("body3", ["side/e0"])), cond("pressure", seated("body6", ["side/q-e4"]), pa=1e7)]
+    for order in (1, 2):
+        steps21 += [{"op": "run", "label": f"o{order}", "interface": contact("body6", "body3"), "study": study(order),
+                     "h_mm": 2.5, "expect": statics("~body3|body6", "body6", 1, "fixed")},
+                    reference(f"o{order}", g21)]
+    cases.append({
+        "id": "CT21", "criteria": [2, 4], "status": "registered",
+        "title": "A stepped pin in a stepped hole: one pair over two cylinders, a shoulder and a bottom",
+        "start": "stepped_pin", "steps": steps21, "expect_text": g21["text"]})
+
+    # CT22: a contact entry between two bodies of one bonded group
+    cases.append({
+        "id": "CT22", "criteria": [8], "status": "registered",
+        "title": "A contact entry between two bodies bonded into one group: refused before the mesh",
+        "start": "one_wall",
+        "steps": [material("body3", "steel"), material("body8", "steel"), material("body12", "steel"),
+                  cond("fixed", [face("start")]), cond("pressure", ["body12/extrude10/sketch9/end"], pa=1e6),
+                  {"op": "refused", "label": "same_group", "interface": contact("body8", "body12"),
+                   "study": study(1), "h_mm": 2.5, "code": "CAD_STRUCTURE", "when": "before_solve",
+                   "params_reason": "contact_same_group",
+                   "params_name": {"pair": ["body8", "body12"], "bodies": ["body8", "body12"]}}],
+        "expect_text": (
+            "CT17's floor (body3) with one wall (body8) and the block beside it (body12), both standing on the floor "
+            "and so bonded to it (no entry between them and the floor): the wall and the block are one group through "
+            "the floor. A contact entry between the wall and the block cannot hold them apart, since the floor joins "
+            "them, so the run is refused before the mesh with CAD_STRUCTURE, reason contact_same_group, its params "
+            "naming the pair's tag and both bodies. The floor held at its bottom and 1 MPa on the block's top, so that "
+            "the run would otherwise solve.")})
+
+    # CT23: a small cone at order 1, too few mesh points on the face to fit its surface
+    cone = ("body6", "revolve5", "sketch4")
+    steps23 = [material("body3", "steel"), material("body6", "steel"), cond("fixed", seated("body3", ["side/e0"])),
+               cond("displacement", seated("body6", ["start"]), dx=0, dz=0),
+               cond("pressure", [face("side/q-e1", *cone)], pa=1e7),
+               {"op": "run", "label": "o1", "interface": contact("body6", "body3"), "study": study(1), "h_mm": 5.0,
+                "facet_span_deg": 10.0, "expect": {**statics("~body3|body6", "body6", 1, "fixed"),
+                           "warnings": {"includes": ["W-CONTACT-P1-CURVED"]}}}]
+    cases.append({
+        "id": "CT23", "criteria": [2], "status": "registered",
+        "title": "A small cone seated in a cone at order 1 and h 5 mm: it solves, with W-CONTACT-P1-CURVED",
+        "start": "small_cone", "steps": steps23,
+        "expect_text": (
+            "A cone (body6: the triangle (0, 2), (4, 4), (0, 4) mm in (r, y)) seated in a conical seat (body3: "
+            "(0, 0), (6, 0), (6, 4), (4, 4), (0, 2)), both revolved 10 degrees about y: the conical faces touch, 2 mm "
+            "high, in contact (the cone the slave); the seat's bottom held, the cone's cut plane on z = 0 held by "
+            "dx = dz = 0 (the other cut plane is not normal to an axis, so no symmetry can be put on it; this leaves "
+            "the cone free only along y, where the contact holds it), 10 MPa on the cone's top; order 1 at h 5 mm, larger than the part, so the conical face has only "
+            "its corners as mesh points and its surface cannot be fitted to them. It must still solve (not end in "
+            "CAD_HEAT or any other refusal): the true normal comes from the face's surface (section 11.5), and the "
+            "record carries W-CONTACT-P1-CURVED. Statics: dx = dz = 0 takes no force along y, so the contact's "
+            "force on the cone along y equals the load on it, and the seat's bottom reaction along y equals the total "
+            "load, each within 1e-9. The 10 degree face is one triangle across, so every_contact_run's bend is taken as 10 "
+            "degrees (facet_span_deg).")})
+
+    # CT24: a contact entry between two bodies that do not touch
+    cases.append({
+        "id": "CT24", "criteria": [6], "status": "registered",
+        "title": "A contact entry between two bodies that do not touch: the run solves as without it",
+        "start": "gap_stack",
+        "steps": [material("body3", "steel"), material("body7", "steel"), cond("fixed", [face("start")]),
+                  cond("pressure", [face("end")], pa=1e6), cond("fixed", [upper("end")]),
+                  cond("pressure", [upper("start")], pa=1e6),
+                  {"op": "records_equal", "label": "apart", "study": study(1), "h_mm": 2.5,
+                   "interfaces": [contact("body3", "body7"), state("body3", "body7", "bonded")],
+                   "compare": "bit for bit, the embedded document, the run ID and the times excluded"}],
+        "expect_text": (
+            "CT1's blocks with body7 1 mm above body3 (z 6 to 11 mm): nothing touches. Each is held on its own "
+            "(body3's bottom, body7's top) and pressed by 1 MPa on its face toward the gap. With a contact entry "
+            "between them the run solves, and its record equals that of the same document without the entry bit "
+            "for bit, the mesh key included, the embedded document, the run ID and the times excluded: a pair that "
+            "does not touch has no contact area, no values.contacts entry and no effect (section 11.8).")})
+
     return cases, lame, beams
 
 
@@ -1037,6 +1288,13 @@ def fixtures():
                                            ("body16", "body12/extrude10/sketch9/end", 0, 0, (10, 10, 5))]),
         "walls": walls(True),
         "one_wall": walls(False),
+        "pin_in_hole": revolved([(0, 0), (15, 0), (15, 15), (10, 15), (10, 5), (0, 5)],
+                                [(0, 5), (10, 5), (10, 15), (0, 15)]),
+        "stepped_pin": revolved([(0, 0), (15, 0), (15, 20), (10, 20), (10, 12), (5, 12), (5, 5), (0, 5)],
+                                [(0, 5), (5, 5), (5, 12), (10, 12), (10, 20), (0, 20)]),
+        "two_pins": two_pins(),
+        "small_cone": revolved([(0, 0), (6, 0), (6, 4), (4, 4), (0, 2)], [(0, 2), (4, 4), (0, 4)], angle=10),
+        "gap_stack": gap_stack(),
     }
 
 
@@ -1096,9 +1354,34 @@ def corpus():
                              "interface entries and compare the two records as compare says; state_named: the "
                              "state the record names for the pair.",
             "sweep": "Run the sweep over the study as the run step would, and check each point as expect says.",
+            "facet_span_deg": "(a key of a run step) The arc, in degrees, that one slave triangle spans on a curved "
+                              "face where the mesh has a single triangle across it, taken as every_contact_run's "
+                              "bend where larger than the mesh's own.",
+            "params_reason": "(a key of a refused step) The params' reason, compared alone, where the other params "
+                             "keys are not fixed by the contract.",
+            "params_name": "(a key of a refused step) A string value of the params is the pair's tag (either order "
+                           "of its bodies) and each body listed is a string value of the params.",
             "add_instance": "As the assembly corpus (cad_assembly_cases.json).",
             "add_constraint": "As the assembly corpus.",
             "set_body": "As the assembly corpus.",
+        },
+        "every_contact_run": {
+            "about": "Checked by the runner on the record of every run that gives values.contacts, in every case "
+                     "(added 2027-01-01 with CT19 to CT24, the coordinator's list; the server's own checks of section "
+                     "11.8 had not caught a pair's force that disagrees with its pressure).",
+            "balance": "The bodies joined by shared mesh nodes (bonded) or by a condition that spans them form a "
+                       "group. For each group, the sum of loads_n and reactions_n of its conditions and of each "
+                       "pair's force with one side in it (force_n on the slave, its opposite on the master) is at "
+                       "most 1e-8 of the largest of those forces, and at least 1e-8 N (rounding).",
+            "force_from_pressure": "force_n equals -sum p n dA over the slave's contact triangles (the triangles "
+                                   "the master has coincident), p from field.contacts linear between the vertices, "
+                                   "n each triangle's outward normal: within twice 1 - cos(theta / 2) of "
+                                   "normal_force_n, theta the largest angle between the normals of two neighbouring "
+                                   "triangles below 45 degrees (a curved face's facets against its true normal), and "
+                                   "at least 1e-9.",
+            "overlap": "The conditions hold at the vertices in their weighted form (section 11.5): no weighted gap "
+                       "of field.contacts is below -1e-9 of the largest displacement; max_overlap_mm, the sides' "
+                       "passing between the vertices, is not negative and is reported.",
         },
         "tolerances": {
             "rel": "|got - value| <= tol * |value|",
