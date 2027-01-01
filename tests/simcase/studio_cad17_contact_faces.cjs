@@ -92,3 +92,9 @@ test('the choice of pair names each pair by its bodies, first body first',()=>{
  const single=copy();for(const k of ['~body8|body12','~body12|body16'])delete single.surface.contact_faces[k];
  assert.deepEqual(F.contactPairChoices(single),[],'one pair needs no choice');
 });
+
+test('the reader takes the contact warnings of section 11.9 and no longer W-CONTACT-MISSED',()=>{
+ const warned=code=>{const r=copy();r.values={...r.values,warnings:[{code,message:'m'}]};return R.isCadStructuralRecord(r);};
+ for(const code of ['W-CONTACT-COARSE','W-CONTACT-PRESSURE','W-CONTACT-P1-CURVED'])assert.equal(warned(code),true,code);
+ assert.equal(warned('W-CONTACT-MISSED'),false,'left the contract');
+});
