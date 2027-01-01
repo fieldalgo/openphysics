@@ -221,7 +221,7 @@ between them. The answer itself is what it was without the warning.
   block along its edge, the bar's current was 0.2 to 0.3 % off at a share of 0.7 %, and 0.2 to 3 % off at 4 to 7 %.
 - The measure is the smallest such terminal current, so a small circuit beside a large one counts by its own. A terminal with less
   than a millionth of the largest current is no measure: a contact in such a circuit can go unsaid.
-- The factor comes from a case with an exact answer: two squares of a checkerboard between two electrodes conduct √(σ₁σ₂) times
+- The factor of 20 comes from a case with an exact answer: two squares of a checkerboard between two electrodes conduct √(σ₁σ₂) times
   the thickness. The current came out too high by these shares (squares of 1 mm):
 
   | σ₁/σ₂ | 0.5 mm | 0.25 mm | 0.125 mm | 0.0625 mm | Warned |
@@ -238,6 +238,33 @@ between them. The answer itself is what it was without the warning.
   and 6 %. Where conductors meet at a corner beside anything that conducts 5 times less, or a void, compare two meshes.
 - `joule.steady3d` and the 3D chains of a [multiphysics document](multiphysics_document.md#the-same-chain-on-a-3d-component) warn in the
   same words, a loop once. Where the heat goes to a `thermal.conjugate3d` entry, such a document is refused.
-- **Not checked**: `joule.transient3d`, `thermoelectric.steady3d` and the 2D conduction and Joule types, which have the same error.
+- **In 2D**, in `electric.steady2d`, `joule.steady2d`, `joule.temperature2d` and the 2D chains of a multiphysics document, the triangles at
+  a node must be joined by sides that hold it, and only points are such contacts. The factor of 20 and the 1 % hold there too. The same
+  checkerboard, with squares of 1 mm on triangles, came out too high by:
+
+  | σ₁/σ₂ (2D) | 0.5 mm | 0.25 mm | 0.125 mm | 0.0625 mm | Warned |
+  |---|---|---|---|---|---|
+  | 3 | 1.9 % | 0.7 % | 0.3 % | 0.1 % | no |
+  | 5 | 5.5 % | 2.4 % | 1.3 % | 0.5 % | no |
+  | 10 | 16 % | 8.9 % | 5.6 % | 2.7 % | no |
+  | 20 | 38 % | 24 % | 17 % | 9.5 % | no |
+  | 30 | 57 % | 38 % | 28 % | 17 % | yes |
+  | 100 | 156 % | 114 % | 92 % | 66 % | yes |
+  | 1e6 | 241 times | 196 times | 172 times | 142 times | yes |
+
+  A bar with two lugs and a block at its corners was 0.1 % off at a share of 0.6 %, 0.3 % at 1.6 to 1.9 %, and 4.5 to 5.3 % at 23 to 28 %.
+- **Through times**, in `joule.transient3d` and `thermoelectric.transient3d`, every interval with a current is looked at, with the
+  conductivities and the current of that interval, and the largest share is told, once. An interval with the voltage off says nothing and
+  hides nothing. Where the shares of the intervals differ by more than a tenth, the message names the worst one.
+- **With the Seebeck effect**, in `thermoelectric.steady3d` and `thermoelectric.transient3d`, a temperature difference drives the current too,
+  so terminals at the same voltage do not keep a contact silent. Where a current goes round in a body and through no terminal, the measure is
+  the current that goes round. Nodes of an interface with a `contact` resistance are not looked at: a contact without area that lies on
+  such an interface goes unsaid.
+- **An edge of one element.** In 3D, a contact along an edge that is one element long has no node of its own to measure the crossing at.
+  The smaller of the two currents that flow beside it stands for it, so such a contact can be told although little goes over. A finer mesh
+  settles it.
+- **Not checked**: the electric solve of Studio's CAD studies has the same error (the checkerboard's current falls from 63 to 51 and 43 mA at
+  0.5, 0.25 and 0.125 mm). The electroquasistatic, MHD and electrochemistry types do not look for such contacts either; how far off they
+  are was not measured.
 - `accept` in the entry acknowledges it.
 

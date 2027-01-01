@@ -1,9 +1,10 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
 
-"""``W-CONTACT-WITHOUT-AREA``: conductors that meet along an edge or at a point only, in the 3D documents that solve a current
-and are not refused for it: ``electric.steady3d`` alone, in the chain to ``thermal.steady3d`` and in the loop back, and
-``joule.steady3d``. The answers stay what they were.
+"""``W-CONTACT-WITHOUT-AREA``: conductors that meet along an edge or at a point only, in the documents that solve a current and are
+not refused for it: ``electric.steady3d`` alone, in the chain to ``thermal.steady3d`` and in the loop back, ``joule.steady3d`` and
+``joule.transient3d``, the two thermoelectric types, and ``electric.steady2d``, ``joule.steady2d`` and ``joule.temperature2d`` on
+regions, where a contact is a point. One judgement serves them all. The answers stay what they were.
 
 The reference for how good a conductor must be against what lies around it: two squares of a checkerboard between two electrodes
 conduct sqrt(s1 s2) times the thickness, exactly."""
@@ -136,8 +137,8 @@ def test_the_whole_current_over_an_edge_behind_a_heater_is_told(heater):
     result = solved(_materials(document, fill=1e-6, good=5.8e7))
     (note,) = told(result)
     assert "the conductors a and c meet only" in note.message
-    share = contact_without_area.weight(result.mesh, result.electric.electrical_conductivity, result.electric.current_density,
-                                        result.terminals)[0]
+    share = contact_without_area.Contacts(result.mesh).weight(
+        result.electric.electrical_conductivity, result.electric.current_density, result.terminals)[0]
     assert share == pytest.approx(1.0, abs=1e-6)
 
 
@@ -160,7 +161,7 @@ def test_a_small_circuit_beside_a_large_one_is_measured_by_its_own_terminal():
 def test_what_the_tetrahedra_bring_to_a_node_adds_up():
     """The balance that the share is read from: 0 at every node but the terminals', whose sums are the currents."""
     result = solved(checkerboard(100))
-    brought = contact_without_area._nodal(result.mesh, result.electric.current_density)
+    brought = contact_without_area.Contacts(result.mesh).nodal(result.electric.current_density)
     balance = np.bincount(np.sort(result.mesh.tets, axis=1).ravel(), weights=brought.ravel(), minlength=result.mesh.num_nodes)
     currents = result.balance()["inward_current"]
     free = np.ones(result.mesh.num_nodes, dtype=bool)
@@ -201,8 +202,8 @@ def chain(loop):
 @pytest.mark.parametrize("loop", [False, True], ids=["one way", "loop"])
 def test_a_chain_is_told_once_and_its_saved_result_shows_it(loop, monkeypatch, tmp_path, capsys):
     from simcase.cli import main
-    looks, weight = [], contact_without_area.weight
-    monkeypatch.setattr(contact_without_area, "weight", lambda *a: looks.append(1) or weight(*a))
+    looks, weight = [], contact_without_area.Contacts.weight
+    monkeypatch.setattr(contact_without_area.Contacts, "weight", lambda *a, **k: looks.append(1) or weight(*a, **k))
     result = run(document := Document.from_dict(chain(loop)), verbose=False)
     assert [d.path for d in document.diagnostics if d.code == CODE] == [PATH] and len(looks) == 1
     summary = result.summary()
@@ -242,3 +243,224 @@ def test_a_value_that_rounding_parts_is_one_conductor():
     levels = contact_without_area._levels(mesh, np.array([1.0, np.nextafter(1.0, 2), 1e-3]))
     assert [(j.tolist(), by.tolist()) for j, by in levels] == [([True, True, False], [True, True, False]),
                                                                ([True, True, True], [True, True, True])]
+
+
+# ----------------------------------------------------------------------------- times
+
+LINEAR = {"model": "linear_resistivity", "reference_conductivity": "1e6 S/m", "reference_temperature": "300 K",
+          "resistivity_temperature_coefficient": "4e-3 1/K", "valid": {"temperature": ["250 K", "900 K"]}}
+
+
+def _untold(document, monkeypatch):
+    """The arrays of ``document`` with the look at its contacts taken out."""
+    with monkeypatch.context() as quiet:
+        quiet.setattr(contact_without_area.Contacts, "weight", lambda *a, **k: None)
+        return solved(document).arrays()
+
+
+def _through_times(document, values):
+    document["study"] = {"type": "transient", "time": {"unit": "s", "values": values}}
+    for record in document["materials"].values():
+        record["volumetric_heat_capacity"] = "2e6 J/(m^3 K)"
+    return document
+
+
+def test_a_voltage_that_is_on_for_a_while_is_told_once(monkeypatch):
+    """The first and the last interval carry nothing. Constant conductivities give one current, which is looked at once."""
+    looks, weight = [], contact_without_area.Contacts.weight
+    monkeypatch.setattr(contact_without_area.Contacts, "weight", lambda *a, **k: looks.append(1) or weight(*a, **k))
+    warm = checkerboard(1e6, 0.5, kind="joule.transient3d", initial_temperature="300 K",
+                        prescribed_temperature={"x0": "300 K", "x1": "300 K"}, electric_potential_window=["1 s", "3 s"],
+                        iteration={"temperature_tolerance": "1e-6 K"})
+    result = solved(_through_times(warm, [0, 1, 2, 3, 4]))
+    (note,) = told(result)
+    assert note.path == PATH and "study's times" not in note.message and len(looks) == 3        # off, on, off
+    assert [float(abs(e.inward_current["x0"])) > 0 for e in result.solution.electric] == [False, True, True, False]
+    silent = _untold(warm, monkeypatch)
+    for name, values in result.arrays().items():
+        assert values.tobytes() == silent[name].tobytes(), name
+
+
+@pytest.mark.parametrize("shares, told_share, words", [
+    ([None, 0.5, 0.2, None], 0.5, ". Of the study's times it is worst from 1 to 2 s"), ([None, 0.5, 0.48], 0.5, ""),
+    ([0.001, 0.3], 0.3, ". Of the study's times it is worst from 1 to 2 s")])
+def test_every_interval_is_looked_at_and_the_worst_is_told(shares, told_share, words, monkeypatch):
+    """A conductivity that follows the temperature changes the share: no one time stands for the others."""
+    result = solved(checkerboard(1e6, 0.5))
+    given, said = iter(shares), []
+    monkeypatch.setattr(contact_without_area.Contacts, "weight",
+                        lambda *a, **k: None if (share := next(given)) is None else (share, "a", "b", np.zeros(3)))
+    monkeypatch.setattr(contact_without_area, "_tell", lambda doc, found, when="": said.append((found[0], when)))
+    e = result.electric
+    steps = [(float(i), i + 1.0, lambda: e.electrical_conductivity, lambda i=i: np.asarray(e.current_density) * i)
+             for i in range(len(shares))]
+    contact_without_area.flag_history(result.doc, result.mesh, steps, result.terminals)
+    assert said == [(told_share, words)]
+
+
+# ----------------------------------------------------------------------------- a temperature difference
+
+def thermoelectric(document, seebeck, warm=("300 K", "310 K"), transient=False, **terminals):
+    for name, record in document["materials"].items():
+        record.update(thermal_conductivity="2 W/(m K)", seebeck_coefficient=f"{seebeck[name]!r} V/K")
+    document["physics"] = {"current": {
+        "type": "thermoelectric.transient3d" if transient else "thermoelectric.steady3d", "initial_temperature": "300 K",
+        "prescribed_temperature": dict(zip(("x0", "x1"), warm)), "iteration": {"temperature_tolerance": "1e-8 K"}, **terminals}}
+    return _through_times(document, [0, 1, 3]) if transient else document
+
+
+SHORTED = {"prescribed_electric_potential": {"x0": "0 V", "x1": "0 V"}}
+DRIVEN = {"prescribed_electric_potential": {"x1": "0 V"}, "inward_current": {"x0": "1 mA"}}
+S = {"good": 2e-4, "poor": 0.0}
+
+
+@pytest.mark.parametrize("transient", [False, True], ids=["steady", "transient"])
+@pytest.mark.parametrize("terminals", [SHORTED, DRIVEN], ids=["one voltage", "a given current"])
+def test_a_thermoelectric_corner_is_told_and_changes_no_answer(terminals, transient, monkeypatch):
+    """Between terminals at one voltage the temperature difference alone drives the current."""
+    document = thermoelectric(checkerboard(1e6, 0.5), S, transient=transient, **terminals)
+    result = solved(document)
+    (note,) = told(result)
+    assert note.path == PATH and "the conductors a and b meet only along an edge" in note.message
+    for name, values in _untold(document, monkeypatch).items():
+        assert values.tobytes() == result.arrays()[name].tobytes(), name
+
+
+def test_a_body_at_one_temperature_and_one_voltage_is_not_told():
+    assert not told(solved(thermoelectric(checkerboard(1e6, 0.5), S, warm=("300 K", "300 K"), **SHORTED)))
+
+
+def test_the_current_of_a_transient_is_the_engines():
+    """The history holds the potential and the temperature; the current of an interval is made from them."""
+    from simcase.thermoelectric3d import _fields_at
+    document = thermoelectric(checkerboard(100, 0.5), {"good": 2e-4, "poor": -1e-4}, **SHORTED)
+    document["materials"]["good"]["electrical_conductivity"] = LINEAR
+    result = solved(document)
+    sigma, current = _fields_at(result.mesh, result.inputs, result.electric_potential, result.temperature)
+    solution = result.solution
+    assert np.abs(sigma / solution.electrical_conductivity - 1).max() <= 1e-12
+    assert np.abs(current - solution.current_density).max() <= 1e-9 * np.abs(solution.current_density).max()
+
+
+@pytest.mark.parametrize("closed", [False, True], ids=["over an edge", "joined"])
+def test_a_ring_of_two_thermoelectric_materials_without_a_current_at_its_terminal(closed):
+    """A current goes round in the ring and none through the terminal: it is measured by what goes round."""
+    boxes = [box("fill", (0, 3), (0, 2), (0, 2), "poor"), box("low", (0, 2), (0, 1), (0, 1)), box("bend", (0, 1), (0, 1), (1, 2)),
+             box("high", (0, 2), (1, 2), (1, 2), "other"), box("end", (0, 1), (1, 2), (1, 2), "other")]
+    boxes += [box("joint", (1, 2), (0, 1), (1, 2), "other")] if closed else []
+    document = _materials(conduction(boxes, (3, 2, 2), 0.5, 1e-4), other=1e6)
+    result = solved(thermoelectric(document, {"good": 2e-4, "other": -2e-4, "poor": 0.0},
+                                   prescribed_electric_potential={"x0": "0 V"}))
+    assert abs(result.solution.inward_current["x0"]) < 1e-9 and len(told(result)) == (not closed)
+
+
+# ----------------------------------------------------------------------------- 2D
+
+def plane(shapes, size=(2, 2), poor=1.0, h=0.25, kind="electric.steady2d", potentials=None, **entry):
+    """Rectangles ``(name, x, y, width, height, material)`` in mm on a ground of the poor material."""
+    materials = {"good": dict(GOOD), "poor": {**GOOD, "electrical_conductivity": f"{poor!r} S/m"}}
+    if kind == "electric.steady2d":
+        materials = {name: {"electrical_conductivity": record["electrical_conductivity"]} for name, record in materials.items()}
+    return {"openphysics": "0.3", "name": "Contact", "geometry": {"version": 1, "components": {"c": {
+        "dimension": "2d", "length_unit": "mm", "depth": "1 mm", "background": {"material": "poor"},
+        "domain": {"xmin": 0, "xmax": size[0], "ymin": 0, "ymax": size[1]},
+        "features": [{"name": n, "type": "rect", "x": x, "y": y, "w": w, "h": v, "material": m} for n, x, y, w, v, m in shapes]}}},
+        "materials": materials, "mesh": {"element_size": f"{h!r} mm"}, "physics": {"current": {
+            "type": kind, "prescribed_electric_potential": potentials or {"left": "1 mV", "right": "0 V"}, **entry}}}
+
+
+SQUARES = [("a", 0, 0, 1, 1, "good"), ("b", 1, 1, 1, 1, "good")]
+HEATED = {"prescribed_temperature": {"left": "300 K", "right": "300 K"}}
+FOLLOWS = {**HEATED, "initial_temperature": "300 K", "iteration": {"temperature_tolerance": "1e-6 K"}}
+
+
+def _codes(result):
+    return [d for d in result.summary()["diagnostics"] if d["code"] == CODE]
+
+
+def _current(result):
+    return abs(result.summary()["balance"]["outward_current_per_depth"]["right"]["value"])
+
+
+@pytest.mark.parametrize("kind, entry", [("electric.steady2d", {}), ("joule.steady2d", HEATED), ("joule.temperature2d", FOLLOWS)])
+def test_a_point_between_plane_conductors_is_told_and_changes_no_answer(kind, entry, monkeypatch):
+    document = plane(SQUARES, kind=kind, **entry)
+    if kind == "joule.temperature2d":
+        for name, value in (("good", "1e6 S/m"), ("poor", "1 S/m")):
+            document["materials"][name]["electrical_conductivity"] = {**LINEAR, "reference_conductivity": value}
+    result = solved(document)
+    (note,) = _codes(result)
+    assert note["path"] == PATH and "the conductors a and b meet only at a point near (0.001, 0.001) m" in note["message"]
+    assert "overlap or share a side there" in note["message"]
+    monkeypatch.setattr(contact_without_area.Contacts, "weight", lambda *a, **k: None)
+    silent = solved(document)
+    assert not _codes(silent)
+    for name, values in result.fields.items():
+        assert np.asarray(values).tobytes() == np.asarray(silent.fields[name]).tobytes(), name
+
+
+@pytest.mark.parametrize("ratio, warned, off", [(10, False, 0.089), (20, False, 0.235), (30, True, 0.376), (100, True, 1.14)])
+def test_the_factor_of_20_holds_in_the_plane(ratio, warned, off):
+    """Against the exact sqrt(s1 s2): the shares by which the current is too high are those of the tetrahedra."""
+    result = solved(plane(SQUARES, poor=1e6 / ratio))
+    exact = 1e-3 * 1e6 / ratio**0.5
+    assert _current(result) / exact - 1 == pytest.approx(off, abs=0.03) and len(_codes(result)) == warned
+
+
+@pytest.mark.parametrize("block, warned", [(1e5, True), (1e4, False)])
+def test_the_share_of_1_percent_holds_in_the_plane(block, warned):
+    """A bar with two lugs and a block that meets a corner of each: the exact current is the bar's without the block. It is 1.1 %
+    off with a share of 5.7 %, and 0.12 % with one of 0.6 %."""
+    lugs = [("bar", 0, 0, 4, 1, "good"), ("one", 0.5, 1, 0.5, 0.5, "good"), ("two", 2, 1, 0.5, 0.5, "good")]
+    alone = plane(lugs, (4, 2.5), 1e-6)
+    beside = plane([*lugs, ("block", 1, 1.5, 1, 0.5, "third")], (4, 2.5), 1e-6)
+    beside["materials"]["third"] = {"electrical_conductivity": f"{block!r} S/m"}
+    result = solved(beside)
+    off = _current(result) / _current(solved(alone)) - 1
+    assert len(_codes(result)) == warned and (off > 5e-3 if warned else off < 2e-3)
+
+
+def test_a_given_current_behind_a_heater_is_told_in_the_plane():
+    document = plane([("heater", 0, 0, 4, 1, "third"), ("a", 4, 0, 1, 1, "good"), ("c", 5, 1, 1, 1, "good")], (6, 2), 1e-6,
+                     potentials={"right": "0 V"}, inward_current_density={"left": "1e3 A/m^2"})
+    document["materials"]["third"] = {"electrical_conductivity": "1e3 S/m"}
+    (note,) = _codes(solved(document))
+    assert "the conductors a and c meet only at a point" in note["message"]
+
+
+def test_plane_conductors_that_are_well_drawn_or_carry_nothing_are_not_told():
+    """A step, half a side, a line past the corner of an insulator, two conductors at one voltage, and insulators at a point."""
+    line = [("wire", 0, 2, 4, 1, "good"), ("pad", 0, 0, 2, 1, "third"), ("other", 2, 1, 2, 1, "third")]
+    for shapes, size, potentials in (
+            ([("a", 0, 0, 2.5, 1, "good"), ("b", 2, 1, 2, 1, "good")], (4, 2), None),
+            ([("a", 0, 0, 2, 1, "good"), ("b", 2, 0.5, 2, 1.5, "good")], (4, 2), None),
+            (line, (4, 3), None), ([("a", 0, 0, 2, 1, "good"), ("b", 2, 1, 2, 1, "good")], (4, 2), {"bottom": "1 mV", "top": "1 mV"})):
+        document = plane(shapes, size, 1e-9, potentials=potentials)
+        document["materials"]["third"] = {"electrical_conductivity": "1e-6 S/m"}
+        if not any(m == "third" for *_rest, m in shapes):
+            del document["materials"]["third"]
+        assert not _codes(solved(document)), shapes
+
+
+def test_a_plane_chain_is_told_once_with_accept_strict_and_evidence(tmp_path, capsys):
+    from simcase.cli import main
+    document = plane(SQUARES, kind="joule.steady2d")
+    del document["physics"]["current"]
+    document["openphysics"] = "0.3/multiphysics.1"
+    document["physics"] = {
+        "current": {"type": "electric.steady2d", "prescribed_electric_potential": {"left": "1 mV", "right": "0 V"}},
+        "heat": {"type": "thermal.steady2d", "prescribed_temperature": {"left": "300 K", "right": "300 K"}}}
+    document["couplings"] = {"heating": {"from": "current.joule_power_density", "to": "heat.heat_source_density",
+                                         "transfer": "same_mesh"}}
+    source = tmp_path / "chain.json"
+    source.write_text(json.dumps(document), encoding="utf-8")
+    assert main(["run", str(source), "--strict", "-o", str(tmp_path / "strict")]) == 3
+    result = run(Document.from_dict(document), verbose=False)
+    assert [d["path"] for d in result.summary()["diagnostics"] if d["code"] == CODE] == [PATH]
+    result.save(tmp_path / "run")
+    capsys.readouterr()
+    assert main(["evidence", str(tmp_path / "run")]) == 0 and CODE in capsys.readouterr().out
+    document["physics"]["current"]["accept"] = {CODE: "checked by hand"}
+    document["physics"]["heat"]["accept"] = {"W-SOURCE-RESOLUTION": "the heat is concentrated at the point"}
+    source.write_text(json.dumps(document), encoding="utf-8")
+    assert main(["run", str(source), "--strict", "-o", str(tmp_path / "accepted")]) == 0

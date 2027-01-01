@@ -33,8 +33,8 @@ import time
 import numpy as np
 
 from . import views
-from .electric_regions import (ELECTRIC_KEYS, boundary_data_03, outward_terminal_currents, region_entry_03,
-                               region_inputs as electric_inputs, summary_lines_03)
+from .electric_regions import (ELECTRIC_KEYS, boundary_data_03, flag_contacts, outward_terminal_currents,
+                               region_entry_03, region_inputs as electric_inputs, summary_lines_03)
 from .thermal_regions import (_refuse, NAMES_03, boundary_names, build_region_mesh, component_03, covered_shapes,
                               default_boundaries_03, depth_03, exterior_sides, handoff_03, has_region_geometry,
                               mesh_controls_03, mesh_diagnostics_03, region_geometry_03, region_inputs as heat_inputs,
@@ -233,6 +233,7 @@ def run_region_joule_temperature(doc, verbose=True, *, mesh_limits=None):
     fixed, held = kwargs['prescribed_electric_potential'], kwargs['prescribed_temperature']
     from . import conductivity_resolution, edge_curvature, joule_runaway
     given = doc.si['physics'][name]
+    flag_contacts(doc, mesh, electric, fixed_by, given.get('inward_current_density'))
     edge_curvature.flag(doc, mesh, kwargs, heat.temperature, electric.joule_power_density,
                         [edge_curvature.sides(mesh, tag) for tag in given.get('prescribed_temperature') or ()])
     conductivity_resolution.flag_electrical(doc, mesh, kwargs['electrical_conductivity'], electric.electric_field, heat.temperature,
