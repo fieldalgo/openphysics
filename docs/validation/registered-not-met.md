@@ -5482,10 +5482,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "A product decision or other work is pending"
   - **Next action:** "Each is kept until the decision is made."
   - **Impact:** macOS and Windows test results: not established: "Measured there: not refused"
-- **Item** ([Decisions pending](platform-tests.md#decisions-pending)): Test: `tests/simcase/test_richards2d_step_check.py::test_the_warning_comes_first_whatever_the_share`; Platform: macOS; Registered criterion: each large change's shares above the limit; Measured there: not all; Linux: all; Verdict: registered, not met (macOS)
+- **Item** ([Decisions pending](platform-tests.md#decisions-pending)): Test: `tests/simcase/test_richards2d_step_check.py::test_the_warning_comes_first_whatever_the_share`; Platform: macOS; Registered criterion: each large change's shares above the limit; Measured there: not all: the bottom inflow's estimate passes 0.03 with a share of 7e-9; Linux: all: the bottom inflow's estimate is 0.026 (share 7e-9), at the onset of drainage, which the coarse run's own halving decides; Verdict: registered, not met (macOS)
   - **Cause:** "A product decision or other work is pending"
   - **Next action:** "Each is kept until the decision is made."
-  - **Impact:** macOS and Windows test results: not established: "Measured there: not all"
+  - **Impact:** macOS and Windows test results: not established: "Measured there: not all: the bottom inflow's estimate passes 0.03 with a share of 7e-9"
 - **Item** ([Decisions pending](platform-tests.md#decisions-pending)): Test: `tests/simcase/test_electrochemistry_start_review.py::test_a_restart_that_reaches_a_clearly_negative_concentration_is_refused`; Platform: macOS; Registered criterion: the 10 s step from 0 V is refused; Measured there: warned (the first attempt converged); Linux: refused; Verdict: registered, not met (macOS)
   - **Cause:** "A product decision or other work is pending"
   - **Next action:** "Each is kept until the decision is made."

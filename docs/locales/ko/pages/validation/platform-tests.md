@@ -77,7 +77,7 @@ macOS에서 Qhull의 판정은 곱셈-덧셈을 합쳐 일부 공원(共圓) 사
 |---|---|---|---|---|---|
 | `tests/simcase/test_richards2d_recheck_references.py::test_the_recheck_references_reproduce` | macOS | C10's stored e | 0.00979 against 0.1199 | equal | 등록, 미충족 (macOS) |
 | `tests/simcase/test_richards2d_review_atmospheric.py::test_ak21_the_stall_beside_clay_loam_names_air_entry_head` | macOS | refused at the stall | not refused | refused | 등록, 미충족 (macOS) |
-| `tests/simcase/test_richards2d_step_check.py::test_the_warning_comes_first_whatever_the_share` | macOS | each large change's shares above the limit | not all | all | 등록, 미충족 (macOS) |
+| `tests/simcase/test_richards2d_step_check.py::test_the_warning_comes_first_whatever_the_share` | macOS | each large change's shares above the limit | not all: the bottom inflow's estimate passes 0.03 with a share of 7e-9 | all: the bottom inflow's estimate is 0.026 (share 7e-9), at the onset of drainage, which the coarse run's own halving decides | 등록, 미충족 (macOS) |
 | `tests/simcase/test_electrochemistry_start_review.py::test_a_restart_that_reaches_a_clearly_negative_concentration_is_refused` | macOS | the 10 s step from 0 V is refused | warned (the first attempt converged) | refused | 등록, 미충족 (macOS) |
 | `tests/simcase/test_thermoelectric3d_documents.py::test_k4_an_interval_of_thermal_runaway_is_named` | macOS | E-OUTSIDE-VALID | E-LOOP-DIVERGED | E-OUTSIDE-VALID | 등록, 미충족 (macOS) |
 | `tests/simcase/test_studio_finite_plasticity3d.py::test_w1_the_p1_warning_at_the_element_order` | macOS | two warnings | one (rounding decides a halving) | two | 등록, 미충족 (macOS) |
