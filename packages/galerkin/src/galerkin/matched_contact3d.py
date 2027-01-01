@@ -350,7 +350,13 @@ def _pair(index, pair, systems, offsets, size, normals):
     # the winding of tagged_faces gives the outward normal, as in galerkin.contact3d
     curved = False
     if normals is not None:
-        given = np.asarray(normals(points.reshape(-1, 3), np.ascontiguousarray(n).reshape(-1, 3)), dtype=float)
+        asked = (points.reshape(-1, 3), np.ascontiguousarray(n).reshape(-1, 3))
+        if getattr(normals, "takes_faces", False):
+            # each point's slave face, as an index into the slave tag's faces (the points are (q, F) in that order)
+            given = normals(*asked, faces=np.tile(np.arange(faces.shape[0]), points.shape[0]))
+        else:
+            given = normals(*asked)
+        given = np.asarray(given, dtype=float)
         if given.shape != (points.size // 3, 3) or not np.all(np.isfinite(given)):
             raise ValueError(f"contact pair {index}: its normals must return finite (Q, 3) vectors for the (Q, 3) points")
         length = np.linalg.norm(given, axis=1)
@@ -770,7 +776,9 @@ def solve_matched_contact_3d(bodies, contact_pairs, *, normals=None, before_fact
     contacts hold it; a body in none must be held by its own. contact_pairs: ``ContactPair3D`` with
     slave = (body, tagged_faces tag) and master = (another body, tag), whose faces coincide vertex for vertex.
     normals: None, or one entry per pair, None or callable(points (Q, 3), facet_normals (Q, 3)) -> (Q, 3) outward unit
-    normals of the slave's surface (a CAD face's own); None takes the facet normal.
+    normals of the slave's surface (a CAD face's own); None takes the facet normal. A callable with a true
+    ``takes_faces`` attribute is also given ``faces=`` (Q,): each point's slave face, an index into the slave tag's
+    ``tagged_faces`` rows, so that a caller whose faces lie on several surfaces knows which one a point is on.
 
     before_factorization: None or callable(unknowns) asked, when some body has ten-node elements, right before the
     factorization of the contact's matrix begins, for a caller that must know its memory first (as
