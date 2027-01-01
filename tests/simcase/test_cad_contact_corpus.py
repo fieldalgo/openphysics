@@ -137,8 +137,7 @@ def test_statics_of_the_tipping_block():
     assert inside["expect"]["centre_of_pressure_x_mm"]["value"] == 20.0 + 6.0
     (outside,) = [s for s in CASES["CT15"]["steps"] if s["op"] == "refused"]
     assert outside["params"]["reason"] == "contact_lifts" and outside["when"] == "before_solve"
-    assert outside["params"]["free"] == [{"moves": [{"bodies": ["body7"], "motion": {
-        "kind": "rotation", "axis": "y", "point_mm": "not gated"}}]}]
+    assert outside["params"]["free"] == [{"moves": [{"bodies": ["body7"], "motion": "certificate"}]}]
 
 
 def _holding_refusals():
@@ -173,6 +172,11 @@ def test_holding_refusals_have_the_final_form():
     assert two["params"]["free"] == [{"moves": [
         {"bodies": ["body3"], "motion": {"kind": "translation", "axis": "z"}},
         {"bodies": ["body7"], "motion": {"kind": "translation", "axis": "z"}}]}]
+    lifted = [(cid, s) for cid, s in _holding_refusals() if s["params"]["reason"] == "contact_lifts"]
+    assert [cid for cid, _ in lifted] == ["CT8", "CT15", "CT17"]
+    for cid, s in lifted:        # the balance's certificate is checked by its properties, not its axis
+        assert s["params"]["free"][0]["moves"][0]["motion"] == "certificate", cid
+        assert set(s["certificate"]) == {"motion", "moves_only", "load_work", "closes_no_vertex", "moves_no_support"}
     (pin,) = [s for cid, s in _holding_refusals() if cid == "CT5"]
     assert pin["params"]["free"][0]["moves"][0]["motion"]["point_mm"] == [0.0, "not gated", 0.0]
 
