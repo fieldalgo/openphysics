@@ -133,10 +133,12 @@ later points have already run. These runs:
 - are not in `optimization.json`.
 
 **Identity and threads.** The bytes are the same between any numbers of workers, and against a serial
-run at one BLAS thread. A serial run with a threaded BLAS can round a large model's solve differently
-from a worker's one-thread solve. Measured on a 20,000-node slab with 4 OpenBLAS threads: a 4-start
-run's objective differs by 1.2e-10 relative at its 13th evaluation, and the later iterates move with
-it. At one thread the two reports are byte-identical. `simcase optimize` starts with
+run at one BLAS thread. The optimizer's own arithmetic uses one thread whatever number is set, where
+SciPy brings OpenBLAS; each model run keeps the threads you set. So a serial run with more threads gives the same bytes too,
+as long as the model's own solve rounds alike. A threaded BLAS can round a large model's solve differently from a worker's
+one-thread solve, and that is not claimed. Measured with 4 OpenBLAS threads: a 4-start run on a 20,000-node slab has the bytes of
+the one-thread run, in the same time (134 s, before 133 s). Before this, SLSQP's small matrices rounded with the number of
+threads, and the later iterates moved with them. `simcase optimize` starts with
 [one thread](../../guide/execution-paths.md#blas-threads) unless you set a number. For a serial run from
 your own Python program that must match a parallel one bit for bit, set `OPENBLAS_NUM_THREADS=1` (and
 `OMP_NUM_THREADS=1`).
@@ -200,12 +202,11 @@ closed forms:
   `optimization.json` is byte-identical for 1, 2 and 4 workers and a serial run at one BLAS thread,
   on five SLSQP cases, a failure at a gradient point and multi-start, under OpenBLAS's SkylakeX and
   Haswell kernels.
-  - **At the default 4 OpenBLAS threads**, the 3-variable multi-start and the finishing-order check are
-    **registered, not met**. The serial run's threaded BLAS rounds a few solves differently from a
-    worker's one thread. The reports first differ at start 0, evaluation 24, and a later objective
-    differs by up to 0.35 % as the iterates drift; the optimum agrees within 2e-16.
-  - On a 20,000-node slab the 4-start report differs by 1.2e-10 relative. A serial run that must match
-    a parallel one runs at one thread (see [Worker processes](#worker-processes)).
+  - **At 4 OpenBLAS threads**, the 3-variable multi-start and the finishing-order check hold too, since SLSQP's own
+    arithmetic is held at one thread. Before that the reports first differed at start 0, evaluation 24, and a later objective by
+    up to 0.35 %. The cause was SLSQP's small matrices, not the model's solves.
+  - A 4-start report on a 20,000-node slab, which differed by 1.2e-10 relative, is now byte-identical at 1 and 4 threads. A
+    serial run that must match a parallel one on any model runs at one thread (see [Worker processes](#worker-processes)).
 
 ## Limits
 

@@ -4954,13 +4954,6 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "judge such a result with a second mesh"
   - **Impact:** Multiphysics documents: several physics on one geometry, and couplings: not established: "J5 a neck, push on the wall (slow)"
 
-### [optimization.md](../packages/simcase/optimization.md)
-
-- **Item** ([Validation](../packages/simcase/optimization.md#validation)): - **At the default 4 OpenBLAS threads**, the 3-variable multi-start and the finishing-order check are **registered, not met**. The serial run's threaded BLAS rounds a few solves differently from a worker's one thread. The reports first differ at start 0, evaluation 24, and a later objective differs by up to 0.35 % as the iterates drift; the optimum agrees within 2e-16.
-  - **Cause:** "The serial run's threaded BLAS rounds a few solves differently from a worker's one thread."
-  - **Next action:** "A serial run that must match a parallel one runs at one thread"
-  - **Impact:** Design optimization: not established: "the 3-variable multi-start and the finishing-order check are"
-
 ### [piezoelectric_static3d.md](../packages/simcase/piezoelectric_static3d.md)
 
 - **Item** ([Validation](../packages/simcase/piezoelectric_static3d.md#validation)): Row: E2d; Check: a bimorph as wide as it is thick, 20 thicknesses long, within 3 % of the beam formula below; Result: **registered, not met**: 0.90; 0.996 where the formula's even field holds
