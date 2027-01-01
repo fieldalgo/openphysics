@@ -92,19 +92,71 @@ def test_a_back_pressure_below_the_outflow_limit_drives_the_exact_shock(pressure
     assert errors[1] <= 0.025 and errors[1] <= errors[0] + 1e-12, errors
 
 
+_INFLOW = cf.SupersonicInflow(mass_density=1.0, prescribed_velocity=(2.0, 0.0), pressure=1.0)
+
+
 def test_a_broken_run_with_gas_entering_at_the_end_is_refused_and_one_without_is_warned():
     """_judge_broken_run: the state was found broken at 0.2 s; with a net inflow over the last tenth through the
     SubsonicOutflow, no answer; without one, a warning that names the time and the rule."""
-    groups = [(None, cf.SupersonicInflow(mass_density=1.0, prescribed_velocity=(2.0, 0.0), pressure=1.0), "left"),
-              (None, cf.SubsonicOutflow(pressure=1.0), "right")]
+    groups = [(None, _INFLOW, "left"), (None, cf.SubsonicOutflow(pressure=1.0), "right")]
     times = np.linspace(0.01, 1.0, 100)
     flows = np.stack([np.full(100, -1.0), np.r_[np.full(85, 1.0), np.full(15, -0.5)]], axis=1)     # inward from 0.86 s
+    entering = cf._net_inflow(groups, times, flows, 0.0, 1.0, {"right": 1e-3})
+    assert entering == pytest.approx({"right": 0.5})
     with pytest.raises(cf.CompressibleFlowCollapseError, match=r"broke up at t = 0.2 s \(its entropy .* gas flows in "
-                       r"through the SubsonicOutflow 'right' \(0.5 kg/\(s m\) in\)"):
-        cf._judge_broken_run((0.2, "entropy"), groups, times, flows, 1.0)
+                       r"through the SubsonicOutflow 'right' \(0.5 kg/\(s m\) in\).* Move the outflow further away"):
+        cf._judge_broken_run((0.2, "entropy"), entering, 1.0)
     flows[:, 1] = 1.0
+    assert cf._net_inflow(groups, times, flows, 0.0, 1.0, {"right": 1e-3}) == {}
     with pytest.warns(RuntimeWarning, match=r"found broken up at t = 0.2 s by the entropy rule and is not at the end"):
-        cf._judge_broken_run((0.2, "entropy"), groups, times, flows, 1.0)
+        cf._judge_broken_run((0.2, "entropy"), {}, 1.0)
+
+
+def test_a_trace_of_gas_entering_one_outflow_is_not_a_net_inflow():
+    """5 kg/(s m) leave through one outflow and 1e-9 enter through another: below the 1e-3 of rho c times its length
+    that counts an entering edge, so the broken run returns with its warning instead of a refusal."""
+    groups = [(None, _INFLOW, "left"), (None, cf.SubsonicOutflow(pressure=1.0), "top"),
+              (None, cf.SubsonicOutflow(pressure=1.0), "right")]
+    times = np.linspace(0.01, 1.0, 100)
+    flows = np.stack([np.full(100, -5.0), np.full(100, 5.0), np.full(100, -1e-9)], axis=1)
+    entering = cf._net_inflow(groups, times, flows, 0.0, 1.0, {"top": 1e-4, "right": 1e-4})
+    assert entering == {}
+    with pytest.warns(RuntimeWarning, match=r"found broken up at t = 0.2 s"):
+        cf._judge_broken_run((0.2, "entropy"), entering, 1.0)
+    assert cf._net_inflow(groups, times, flows, 0.0, 1.0, {"top": 1e-4, "right": 1e-10}) == \
+        pytest.approx({"right": 1e-9})
+
+
+def test_the_net_inflow_is_a_mean_over_time_not_over_steps():
+    """Over the last tenth (0.9, 1], one step of 0.091 s carries 1 kg/(s m) out and nine of 0.001 s carry 5 in: the
+    mean over steps is 4.4 in, the mean over time 0.46 out, and the gas leaves."""
+    groups = [(None, cf.SubsonicOutflow(pressure=1.0), "right")]
+    times = np.r_[np.linspace(0.1, 0.9, 9), 0.991, np.linspace(0.992, 1.0, 9)]
+    flows = np.r_[np.ones(9), 1.0, np.full(9, -5.0)][:, None]
+    assert float(np.mean(flows[-10:])) == pytest.approx(-4.4)
+    assert cf._net_inflow(groups, times, flows, 0.0, 1.0, {"right": 1e-3}) == {}
+    flows[9] = 0.1                                          # the long step carries less out: now the gas enters
+    assert cf._net_inflow(groups, times, flows, 0.0, 1.0, {"right": 1e-3}) == \
+        pytest.approx({"right": (9 * 0.001 * 5 - 0.091 * 0.1) / 0.1})
+
+
+@pytest.mark.parametrize("pressure,still", [(8.0, False), (8.5, False), (9.0, True), (10.0, True), (12.0, True)])
+def test_a_backflow_warning_says_whether_gas_still_enters_at_the_end(pressure, still):
+    """Below the 8.734 at which the gas behind the driven shock comes to rest, gas enters the outflow only while the
+    shock settles, and the answer is the exact one; above it gas flows in on the whole to the end, and the answer
+    is not determined (at 12 on 80 x 8 the largest pressure reaches 63.9 where 12 is right, with no broken state).
+    The warning says so in the second case only."""
+    mesh = rectangle_mesh(1.0, 0.1, 40, 4)
+    bc = {"left": cf.SupersonicInflow(mass_density=1.4, prescribed_velocity=(2.0, 0.0), pressure=1.0),
+          "right": cf.SubsonicOutflow(pressure=pressure), "bottom": cf.SlipWall(), "top": cf.SlipWall()}
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        r = cf.solve_compressible_flow_2d(mesh, gas=cc.UNIT_GAS, initial_mass_density=1.4, initial_velocity=(2.0, 0.0),
+                                          initial_pressure=1.0, boundary_conditions=bc, end_time=0.6)
+    (words,) = [str(w.message) for w in caught if "gas entered through the outflow" in str(w.message)]
+    assert ("still flows in on the whole" in words) == still
+    assert ("right" in r.outflow_net_inflow_by_tag) == still
+    assert not [w for w in caught if "found broken up" in str(w.message)]
 
 
 def test_subsonic_outflow_pressure_below_the_normal_shock_is_counted_and_named():
