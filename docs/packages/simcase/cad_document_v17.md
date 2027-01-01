@@ -366,6 +366,18 @@ outward normal of the slave's face triangle, as a mesh with no CAD face under it
 (section 11.9). At order 2 it takes the normal of the slave's six-node face, which follows the CAD face where the study
 curves its elements, and no warning.
 
+**One normal per CAD face.** A contact area can span several faces of the slave (a pin on a hole's wall and floor, a
+stepped pin, a rounded edge, two parts touching in two holes), and each face has its own normal. The server takes the
+worker's pairs of faces for every structural study with an interface in contact (version 16 section 18.2.1): each
+contact triangle carries the pair of faces it lies on, and each point where the gap is weighed takes the normal of
+the face of the triangle that holds it, never of the nearest face. Each curved face is fitted on its own PLC vertices,
+which lie on it. A face whose fit cannot be used takes its triangles' outward normals instead, as a free-form face
+does, with `W-CONTACT-P1-CURVED` at order 1: a face with too few points for its surface (a small cone, sphere or torus
+on a coarse mesh), or one whose fitted surface misses its points by more than 10⁻⁶ of the face's size (the points then
+lie on another surface; a true fit holds them to rounding). The run is not refused for it. Why: one cylinder fitted to
+all the points of a pin in a blind hole (quarter model, h 2 mm) missed them by 9.2 mm and tilted the floor's normal by
+up to 86°; the run passed at order 1 with 22 GPa and a 0.028 mm overlap where about 20 MPa and none are right.
+
 ### 11.6 Holding the bodies
 
 Without friction, a body resting flat on another slides sideways under the smallest sideways load, and nothing in the
