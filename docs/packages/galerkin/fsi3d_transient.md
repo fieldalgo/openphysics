@@ -386,6 +386,15 @@ warns on none. Not checked: a driven run whose energy grows (none was found to t
 the share of a long run: the reference grows with all the work done, so in a long driven run a gain that is large
 for the solid but below 2 % of that work passes in silence. A driven run is not judged in its first 5 steps.
 
+## The time-step check
+
+`check_time_step_3d(mesh, result, **kwargs)` runs the rule of the 2D documents
+([the 2D engine page](fsi.md#the-time-step-check)) on a run of `solve_transient_fsi_3d(mesh, **kwargs)`: the largest
+displacement of the solid's interface nodes (`interface_peak_3d`) against a run at twice the step, and the solid's
+first period without fluid from `galerkin.structural_modes3d` on its straight-sided P2 tetrahedra with its held
+components fixed (`solid_first_period_3d`; None when the modes cannot be found, and then the ringing line is not
+given). It reads only the largest deflection; the engine does not call it.
+
 ## Cost
 
 Measured on one thread (Linux, OMP_NUM_THREADS=1, one process): the six-step plug column (611 flow unknowns, 2 to
