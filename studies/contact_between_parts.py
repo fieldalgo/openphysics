@@ -145,6 +145,9 @@ first-order answer on the same vertices (its set, and its pressures as GMRES's f
 8c  reported: sets, inner solves, conjugate-gradient iterations, set-up, first-order and iteration time, with and
     without the first-order start; and the peak against the unknowns and the ten-node matrix's entries.
 
+Added after the sixth round's first runs, and why: the tilted press started from the first-order answer was run once
+more with four threads (OPENPHYSICS_GALERKIN_THREADS and OMP_NUM_THREADS at 4), for the time model.
+
 Usage: python studies/contact_between_parts.py {q1|q2|q3|q4|q5|check} [options]; one JSON line per record.
 Steel, E 200 GPa and nu 0.3, except where a case says otherwise.
 """
@@ -536,7 +539,8 @@ class Once:
             R = rigid(model, contact, np.setdiff1d(np.arange(model.size), self.free))["basis"]
             self.U = (contact.G @ R)[self.able] / np.sqrt(contact.weight[self.able])[:, None] if R.shape[1] else None
 
-    def solve(self, f, values, fixed, start="all", limit=60, log=None, tolerance=1e-11, rough=1e-4, floor=0.0, loose=None):
+    def solve(self, f, values, fixed, start="all", limit=60, log=None, tolerance=1e-11, rough=1e-4, floor=0.0, loose=None,
+              y0=None):
         u = np.zeros(self.K.shape[0])
         u[fixed] = values
         right, gap0 = (f - self.K @ u)[self.free], self.G @ u
@@ -546,7 +550,7 @@ class Once:
         g_base = (gap0 + self.Gf @ base)[on]
         active = self.able[on].copy() if isinstance(start, str) else np.asarray(start, bool)[on]   # 6: a given set
         size = np.sqrt(w[on])                                                         # symmetric scaling of y and the gaps
-        y = np.zeros(len(on))
+        y = np.zeros(len(on)) if y0 is None else np.asarray(y0, float)[on]            # 8: a first-order start
         seen, now = [active.copy()], rough                                            # passing sets are solved roughly
         for iteration in range(1, limit + 1):
             getattr(self.lu, "tolerance", lambda t: None)(now)                       # 3i: the inner solves' tolerance
@@ -749,7 +753,7 @@ class Inner:
 class Iterated(Once):
     """3i: Once with its factor replaced by ``Inner``."""
 
-    def __init__(self, model, K, contact, fixed, kept=True):
+    def __init__(self, model, K, contact, fixed, kept=True, weight=1.0):
         self.free = np.setdiff1d(np.arange(model.size), fixed)
         self.G, self.w, self.K = contact.G, contact.weight, K
         self.Gf = contact.G[:, self.free].tocsr()
@@ -758,7 +762,7 @@ class Iterated(Once):
         on = self.Gf[self.able]
         per = np.asarray((on.multiply(on)).sum(axis=0)).ravel()
         touched = per > 1e-18 * per.max()
-        self.r = Kf.diagonal()[touched].mean() / np.median(contact.weight)
+        self.r = weight * Kf.diagonal()[touched].mean() / np.median(contact.weight)
         G_on = contact.G[self.able]
         S_full = (K + self.r * (G_on.T @ sp.diags(1 / self.w[self.able]) @ G_on)).tocsr()
         self.lu = Inner(model, S_full, fixed, kept)
@@ -870,11 +874,11 @@ def liftoff(path, engine=1, exact=0):
         say(**row, route="engine", failed=f"{type(exc).__name__}: {exc}"[:300], s=round(time.perf_counter() - begun, 1))
 
 
-def _plates(path, held_by_contact):
+def _plates(path, held_by_contact, order=1):
     """5g's model: the plates of ``path`` at order 1, either both held (q1's tilted press) or the upper one held along z
     by the contact alone and pressed off its middle. (model, fixed, f, values)."""
     data = np.load(path)
-    model = Model(data["nodes"], data["tets"], data["regions"], 1)
+    model = Model(data["nodes"], data["tets"], data["regions"], order)
     x = model.x
     lo, hi = x.min(axis=0), x.max(axis=0)
     if not held_by_contact:
@@ -955,6 +959,54 @@ def pressure(path, held_by_contact=1, percent=100, variant=0, coarse=""):
     np.savez(f"{path[:-4]}_pressure_{held_by_contact}_{percent}_{variant}.npz", p=p, active=active)
     say(question="7", part=Path(path).stem, held_by_contact=bool(int(held_by_contact)), weight=int(percent) / 100,
         variant=variant, **row, **extra)
+
+
+def second(path, held_by_contact=0, start1=1):
+    """8: order 2 on 5g's plates by ``Iterated`` (3i's inner solve, the kept start), r times 0.1 where a rigid motion is
+    held by contact alone, started from the first-order answer on the same vertices when ``start1``."""
+    held_by_contact, start1 = int(held_by_contact), int(start1)
+    weight = 0.1 if held_by_contact else 1.0
+    row = dict(question="8", part=Path(path).stem, held_by_contact=bool(held_by_contact), start1=bool(start1), weight=weight)
+    began = time.perf_counter()
+    start, y0 = "all", None
+    if start1:
+        m1, fixed1, f1, values1 = _plates(path, held_by_contact, 1)
+        c1, K1 = Contact(m1), m1.stiffness()
+        one = Once(m1, K1, c1, fixed1, weight)
+        log1 = []
+        _, p1, a1, sets1 = one.solve(f1, values1, fixed1, floor=1e-9, log=log1, limit=200)
+        row.update(first_order_sets=sets1, first_order_solves=one.solves, first_order_s=round(time.perf_counter() - began, 1))
+        first = {int(a): k for k, a in enumerate(c1.at)}
+        del one, K1, m1
+    t = time.perf_counter()
+    model, fixed, f, values = _plates(path, held_by_contact, 2)
+    contact, K = Contact(model), model.stiffness()
+    row.update(unknowns=model.size - len(fixed), vertices=contact.G.shape[0], matrix_entries=int(K.nnz), assemble_s=round(time.perf_counter() - t, 1))
+    if start1:
+        index = np.array([first[int(a)] for a in contact.at])
+        start, y0 = a1[index], p1[index]
+    system = Iterated(model, K, contact, fixed, True, weight)
+    log = []
+    try:
+        u, p, active, sets = system.solve(f, values, fixed, start=start, y0=y0, log=log, floor=1e-9, limit=200)
+    except (ValueError, Cycle, MemoryError) as exc:
+        say(**row, failed=f"{type(exc).__name__}: {exc}"[:300], s=round(time.perf_counter() - began, 1))
+        return
+    counts = np.array(system.lu.counts)
+    freed = np.setdiff1d(np.arange(model.size), fixed)
+    residual = (K @ u - f - contact.G.T @ p)[freed]
+    g = contact.G @ u / contact.weight
+    row.update(sets=sets, changes=log, solves=len(counts), inner_total=int(counts.sum()), inner_mean=float(counts.mean()),
+               setup_s=round(system.lu.setup_s, 1), iterate_s=round(system.lu.iterate_s, 1), pressed=int(active.sum()),
+               equilibrium=float(np.abs(residual).max() / max(np.abs(f[freed]).max(), np.abs(contact.G.T @ p).max())),
+               min_pressure=float(p.min() / p.max()), min_gap=float(g.min() / np.abs(u).max()),
+               complementarity=float(np.abs(p * g).max() / (p.max() * np.abs(g).max())))
+    saved = Path(f"{path[:-4]}_once_2.npz")
+    if not held_by_contact and saved.exists():
+        ref = np.load(saved)
+        row.update(same_set=bool(np.array_equal(ref["active"], active)), difference=float(np.abs(ref["p"] - p).max() / ref["p"].max()))
+    np.savez(f"{path[:-4]}_second_{held_by_contact}_{start1}.npz", p=p, active=active)
+    say(**row, s=round(time.perf_counter() - began, 1))
 
 
 # ---- 5f: normals from the CAD mesh -----------------------------------------------------------------------------------
@@ -1758,7 +1810,7 @@ if __name__ == "__main__":
     import os                                                                         # STUDY_PACKAGES: another checkout's packages
     sys.path[:0] = [str(p) for p in sorted((Path(os.environ.get("STUDY_PACKAGES", Path(__file__).resolve().parents[1] / "packages"))).glob("*/src"))]
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("question", choices=["check", "mesh", "pin", "held", "q1", "q2", "q3", "q4", "q5", "iterate", "liftoff", "normals", "bounded", "pressure"])
+    parser.add_argument("question", choices=["check", "mesh", "pin", "held", "q1", "q2", "q3", "q4", "q5", "iterate", "liftoff", "normals", "bounded", "pressure", "second"])
     parser.add_argument("more", nargs="*", help="mesh OUT; q1 PLATES.npz whole|once|contact3d [1|2]")
     given = parser.parse_args()
     more = given.more[:2] + [int(v) for v in given.more[2:]]
