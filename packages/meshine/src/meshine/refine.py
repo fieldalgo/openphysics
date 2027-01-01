@@ -127,9 +127,12 @@ SHARP_CORNER = math.radians(60.0)
 HALVING_SLACK = 1e-8
 
 
-#: ``_least_points`` says nothing of a region narrower than this fraction of the domain's extent: near it the
-#: triangulation stops separating the region's two sides, and ``_refuse_unresolved_points`` has the better words.
-NARROW_FRACTION = 1e-7
+#: ``_least_points`` says nothing where the region's width, the shortest input side, or the spacing its points would have
+#: when they fill the cap is below this fraction of the largest distance from the origin: near it the triangulation stops
+#: separating points, and the error says so. The distance from the origin counts, not the extent alone: Qhull lifts each
+#: point to the sum of its squares, and what that sum rounds away grows with it. The first is for a region whose sides are
+#: all parallel to an axis, where the points of a side stay on one line exactly, the second for any other.
+NARROW_FRACTION = (1e-7, 1e-6)
 
 
 class MeshingError(RuntimeError):
@@ -251,7 +254,7 @@ def generate(domain: Domain, boundary_names="outer", *, min_angle: float = 28.0,
     if twins and unit:
         apex_piece, unit = _treated_twins(P, corners, theta, twins)
     # a region too narrow for the cap is refused in the first round, instead of after the rounds that fill the cap
-    short = None if max_points is None or acute else _least_points(P, seg_list, regions, theta, max_points)
+    short = None if max_points is None or acute else _least_points(P, seg_list, regions, theta, max_points, max_rounds)
     inserted: dict[tuple[int, int], int] = {}     # split segment -> its new vertex, not yet in the loops
 
     def add_points(new: np.ndarray, constrained: bool) -> list[int]:
@@ -368,7 +371,8 @@ def generate(domain: Domain, boundary_names="outer", *, min_angle: float = 28.0,
         flagged = missing | (np.bincount(owner[other], minlength=len(seg_objs)) > 0)
         to_split = [seg_objs[i] for i in np.flatnonzero(flagged)]
         if to_split:
-            refuse_narrow()
+            if size_fn is None:                     # else once its sizes have been looked at, below
+                refuse_narrow()
             split(to_split)
             if verbose:
                 print(f"round {rnd}: split {len(to_split)} segments, {len(P)} points")
@@ -448,9 +452,10 @@ def generate(domain: Domain, boundary_names="outer", *, min_angle: float = 28.0,
 # ---------------------------------------------------------------------------
 
 def _least_points(P: np.ndarray, segs: list[Segment], regions: list[Region], theta: float,
-                  cap: int) -> tuple[str, float, int] | None:
+                  cap: int, rounds: int) -> tuple[str, float, int] | None:
     """(name, width, least number of points) of a region that no finished mesh fills with at most ``cap`` points, or None
-    when this bound rules none out.
+    when this bound rules none out, or when refinement might end otherwise than at the cap (after ``rounds`` rounds, or at
+    points the triangulation cannot separate), so that an input keeps the error it has without the bound.
 
     A region's width w is the least distance between two parallel lines with the region between them. Its triangles lie in
     it, so none has an altitude above w. One with no angle below ``theta`` has a longest edge of at most 2 h cot(theta), h
@@ -463,7 +468,8 @@ def _least_points(P: np.ndarray, segs: list[Segment], regions: list[Region], the
     if theta <= 0:
         return None
     cot = 1.0 / math.tan(theta)
-    extent = float(np.hypot(*np.ptp(P, axis=0)))
+    reach = float(np.hypot(P[:, 0], P[:, 1]).max())
+    shortest = min(float(np.hypot(*(P[s.b] - P[s.a]))) for s in segs)
     curved = {r for s in segs if s.curve is not None for r in s.owners}
     for r, region in enumerate(regions):
         if r in curved:
@@ -476,7 +482,13 @@ def _least_points(P: np.ndarray, segs: list[Segment], regions: list[Region], the
             continue
         width = 1.01 * _width(loops[0])                     # a margin far above rounding
         largest = width ** 2 * cot + 0.5 * AREA_EPS * span ** 2
-        if width > NARROW_FRACTION * extent and area > 2.0 * cap * largest:
+        # each round halves every long side of such a region, so its points double until they pass the cap: twice the
+        # doublings it takes is room enough
+        sides = [np.roll(q, -1, axis=0) - q for q in loops]
+        finest = NARROW_FRACTION[0 if all((d == 0).any(axis=1).all() for d in sides) else 1] * reach
+        doublings = math.log2(cap / len(loops[0])) + 2.0       # the input has at most cap points
+        if (min(width / 1.01, shortest, span / cap) > finest and rounds >= 2.0 * doublings
+                and area > 2.0 * cap * largest):
             return region.name, width / 1.01, math.ceil(area / (2.0 * largest))
     return None
 

@@ -275,8 +275,12 @@ These apply to every input:
   50,000 went up to 32,770 points on two nearly touching rows, which Qhull triangulates in a time that
   grows at least as their square, 40 s in all on one machine and 0.1 s now. On 600 thin shapes meshed
   without a cap, each had at least 3.8 times the points the bound asks for. The bound is not asked with an
-  acute corner or for a region with a side on a `Circle`, where it does not hold, or for a region narrower
-  than 1e-7 of the extent. Every input that meshed gives the same mesh.
+  acute corner or for a region with a side on a `Circle`, where it does not hold. It replaces only the cap's own
+  error: where refinement could end otherwise, the input is refined as before and keeps its error. That is so
+  with a `max_rounds` below about twice the doublings that fill the cap, and where the region, an input
+  side or the spacing of the points is below 1e-7 of the largest distance from the origin (1e-6 unless
+  all its sides are parallel to an axis), where the triangulation stops separating points. Every input that
+  meshed gives the same mesh.
 - A boundary point the triangulation cannot resolve is refused at once. Qhull
   leaves a point out when two boundaries come closer than double precision
   separates at the domain's extent: a vertex a hair off another edge, a sliver
