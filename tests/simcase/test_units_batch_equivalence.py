@@ -969,7 +969,8 @@ if (HARNESS / "compare.py").is_file():
     #: 324 until the bar of the 3D chain of a multiphysics document
     #: 325 until the transient conjugate heat one
     #: 326 until the cold plate of a multiphysics document
-    PHASE3_CORPUS_SIZE = 327
+    #: 327 until the busbar that a current heats and air cools
+    PHASE3_CORPUS_SIZE = 328
 
     def test_the_phase3_corpus_size_matches_its_documents():
         """P3-1's corpus count, checked on every run without solving (P3-1 itself runs only on manual
