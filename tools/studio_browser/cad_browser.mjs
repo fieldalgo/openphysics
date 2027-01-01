@@ -5316,6 +5316,119 @@ try {
       ks);
   }
 
+  // ---- KN: before a run, how each study kind treats a pair in contact (version 17 section 11.4): the steady heat run,
+  // transient heat, electric and Joule conduct as through a bonded pair without a contact resistance; natural
+  // frequencies treat it as separated, each side with its own support; thermo-structural is refused and says what to
+  // do; structural says that the contact solve is not built yet; a sweep says what the study it names does; a study
+  // whose bodies leave one side out says nothing; the same model without the contact entry says nothing anywhere; in
+  // English and Korean ----
+  {
+    const k = (id, kind, f) => ({id, kind, ...f});
+    const box = (sketch, extrude, body, x, p) => [{op: 'sketch', id: sketch, plane: 'XY',
+      points: [{id: p + 'a', xy: [x, 0]}, {id: p + 'b', xy: [x + 20, 0]}, {id: p + 'c', xy: [x + 20, 10]}, {id: p + 'd', xy: [x, 10]}],
+      lines: [{id: p + '1', start: p + 'a', end: p + 'b'}, {id: p + '2', start: p + 'b', end: p + 'c'}, {id: p + '3', start: p + 'c', end: p + 'd'}, {id: p + '4', start: p + 'd', end: p + 'a'}],
+      arcs: [], circles: [],
+      constraints: [k(p + 'x', 'coordinate', {point: p + 'a', axis: 'x', value: x}), k(p + 'y', 'coordinate', {point: p + 'a', axis: 'y', value: 0}),
+        k(p + 'h1', 'horizontal', {line: p + '1'}), k(p + 'v1', 'vertical', {line: p + '2'}), k(p + 'h2', 'horizontal', {line: p + '3'}), k(p + 'v2', 'vertical', {line: p + '4'}),
+        k(p + 'w', 'length', {line: p + '1', value: 20}), k(p + 'h', 'length', {line: p + '2', value: 10})]},
+      {op: 'extrude', id: extrude, sketch, body, operation: 'new', depth: 5, flip: false}];
+    const model = interfaces => ({format: 'openphysics-cad', version: 17, name: 'Pair', unit: 'mm', next_id: 100, files: [], workplanes: [],
+      commands: [...box('sketch1', 'extrude2', 'body3', 0, 'a'), ...box('sketch4', 'extrude5', 'body6', 20, 'b')],
+      materials: [{id: 'm', name: 'Steel', thermal_conductivity: 50, density: 7850, specific_heat: 470, electrical_conductivity: 1e6, young_modulus: 2e11, poisson_ratio: 0.3, thermal_expansion: 1.2e-5}],
+      bodies: [{body: 'body3', material: 'm'}, {body: 'body6', material: 'm'}], interfaces,
+      conditions: [{id: 'bc7', kind: 'fixed_temperature', kelvin: 300, faces: ['body3/extrude2/sketch1/side/a4'], unresolved: []}],
+      studies: [{id: 'study11', name: 'Warm', kind: 'transient_heat', initial_kelvin: 293.15, time: {end_s: 60, steps: 60}},
+        {id: 'study12', name: 'Volts', kind: 'electric'}, {id: 'study13', name: 'Joule', kind: 'joule'},
+        {id: 'study14', name: 'Modes', kind: 'modes', count: 6, element_order: 2},
+        {id: 'study15', name: 'Hot', kind: 'thermo_structural', reference_kelvin: 293.15},
+        {id: 'study16', name: 'Hot one', kind: 'thermo_structural', reference_kelvin: 293.15, bodies: ['body3']},
+        {id: 'study17', name: 'Press', kind: 'structural', element_order: 2},
+        {id: 'study18', name: 'Length', kind: 'sweep', study: 'study17', parameter: {kind: 'dimension', sketch: 'sketch1', constraint: 'aw'}, values: [20, 30]}]});
+    const kn = {};
+    for (const lang of ['en', 'ko']) {
+      const r = kn[lang] = {};
+      for (const [name, doc] of [['contact', model([{bodies: ['body3', 'body6'], state: 'contact'}])], ['bonded', model([])]]) {
+        const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
+        tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+        tab.on('pageerror', e => errors.push(String(e)));
+        await tab.goto(base + `/workspace?fresh=1&lang=${lang}`); await tab.waitForTimeout(800);
+        await tab.setInputFiles('#session-file', {name: 'pair.json', mimeType: 'application/json',
+          buffer: Buffer.from(JSON.stringify({format: 'openphysics-studio-session', version: 1, application: 'model3d', document: doc}))});
+        await tab.waitForSelector('#cad-study-list button[data-study="study11"]', {timeout: 60000}).catch(() => {}); await tab.waitForTimeout(800);
+        const notes = () => tab.evaluate(() => [...document.querySelectorAll('#cad-study-contact-notes p')].map(p => [p.dataset.note, p.className, p.textContent]));
+        const m = r[name] = {heat: await tab.evaluate(() => [...document.querySelectorAll('#cad-heat-contact-note')].map(p => [p.dataset.note, p.textContent]))};
+        for (const id of ['study11', 'study12', 'study13', 'study14', 'study15', 'study16', 'study17', 'study18']) {
+          await tab.click(`#cad-study-list button[data-study="${id}"]`).catch(() => {}); await tab.waitForTimeout(600);
+          m[id] = await notes();
+          if (lang === 'en' && name === 'contact' && id === 'study15') { await tab.evaluate(() => document.getElementById('cad-study-contact-notes')?.scrollIntoView({block: 'center'})); await tab.screenshot({path: join(out, 'kn-contact-thermo.png')}); }
+        }
+        await tab.close();
+      }
+    }
+    const key = (list) => (list ?? []).map(x => x[0]);
+    check('KN before a run: heat, transient heat, electric and Joule conduct through a pair in contact as bonded without its resistance; natural frequencies treat it as separated; thermo-structural refused with what to do (not when its bodies leave a side out); structural not built yet; a sweep as its study; nothing without the contact entry; in English and Korean',
+      ['en', 'ko'].every(lang => { const c = kn[lang]?.contact ?? {}, b = kn[lang]?.bonded ?? {};
+        return JSON.stringify(key(c.heat)) === '["contact_heat"]' && JSON.stringify(key(c.study11)) === '["contact_heat"]'
+          && JSON.stringify(key(c.study12)) === '["contact_current"]' && JSON.stringify(key(c.study13)) === '["contact_current"]'
+          && JSON.stringify(key(c.study14)) === '["contact_modes"]' && JSON.stringify(key(c.study15)) === '["contact_kind"]' && c.study15[0][1] === 'validation-warning'
+          && key(c.study16).length === 0 && JSON.stringify(key(c.study17)) === '["contact_structural"]' && JSON.stringify(key(c.study18)) === '["contact_structural"]'
+          && (lang === 'en' ? /^Heat passes across the pair in contact \(body3 · body6\) as across a bonded pair\./.test(c.heat[0][1])
+            && /^Natural frequencies treat the pair in contact \(body3 · body6\) as separated/.test(c.study14[0][2])
+            && /leave one of its bodies out under Bodies solved\.$/.test(c.study15[0][2])
+            : /접합 쌍처럼 지나갑니다/.test(c.heat[0][1]) && /분리로 다룹니다/.test(c.study14[0][2]) && /실행이 거부됩니다/.test(c.study15[0][2]))
+          && b.heat?.length === 0 && ['study11', 'study12', 'study13', 'study14', 'study15', 'study16', 'study17', 'study18'].every(id => (b[id] ?? [1]).length === 0); }),
+      kn);
+  }
+
+  // ---- KR: the server's refusals of a study with a pair in contact, through Run study (version 17 sections 11.4 and
+  // 11.9): a structural study is refused until the contact solve is built (contact_not_built), a thermo-structural one
+  // with contact_kind; each names the pair and says what to do; in English and Korean ----
+  {
+    const k = (id, kind, f) => ({id, kind, ...f});
+    const box = (sketch, extrude, body, x, p) => [{op: 'sketch', id: sketch, plane: 'XY',
+      points: [{id: p + 'a', xy: [x, 0]}, {id: p + 'b', xy: [x + 20, 0]}, {id: p + 'c', xy: [x + 20, 10]}, {id: p + 'd', xy: [x, 10]}],
+      lines: [{id: p + '1', start: p + 'a', end: p + 'b'}, {id: p + '2', start: p + 'b', end: p + 'c'}, {id: p + '3', start: p + 'c', end: p + 'd'}, {id: p + '4', start: p + 'd', end: p + 'a'}],
+      arcs: [], circles: [],
+      constraints: [k(p + 'x', 'coordinate', {point: p + 'a', axis: 'x', value: x}), k(p + 'y', 'coordinate', {point: p + 'a', axis: 'y', value: 0}),
+        k(p + 'h1', 'horizontal', {line: p + '1'}), k(p + 'v1', 'vertical', {line: p + '2'}), k(p + 'h2', 'horizontal', {line: p + '3'}), k(p + 'v2', 'vertical', {line: p + '4'}),
+        k(p + 'w', 'length', {line: p + '1', value: 20}), k(p + 'h', 'length', {line: p + '2', value: 10})]},
+      {op: 'extrude', id: extrude, sketch, body, operation: 'new', depth: 5, flip: false}];
+    const doc = {format: 'openphysics-cad', version: 17, name: 'Pair', unit: 'mm', next_id: 100, files: [], workplanes: [],
+      commands: [...box('sketch1', 'extrude2', 'body3', 0, 'a'), ...box('sketch4', 'extrude5', 'body6', 20, 'b')],
+      materials: [{id: 'm', name: 'Steel', thermal_conductivity: 50, density: 7850, young_modulus: 2e11, poisson_ratio: 0.3, thermal_expansion: 1.2e-5}],
+      bodies: [{body: 'body3', material: 'm'}, {body: 'body6', material: 'm'}], interfaces: [{bodies: ['body3', 'body6'], state: 'contact'}],
+      conditions: [{id: 'bc7', kind: 'fixed', faces: ['body3/extrude2/sketch1/side/a4'], unresolved: []},
+        {id: 'bc8', kind: 'fixed', faces: ['body6/extrude5/sketch4/side/b2'], unresolved: []},
+        {id: 'bc9', kind: 'fixed_temperature', kelvin: 350, faces: ['body3/extrude2/sketch1/side/a4'], unresolved: []},
+        {id: 'bc10', kind: 'pressure', pa: 1e6, faces: ['body6/extrude5/sketch4/side/b3'], unresolved: []}],
+      studies: [{id: 'study11', name: 'Press', kind: 'structural', element_order: 1}, {id: 'study12', name: 'Hot', kind: 'thermo_structural', reference_kelvin: 293.15, element_order: 1}]};
+    const kr = {};
+    for (const lang of ['en', 'ko']) {
+      const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
+      tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+      tab.on('pageerror', e => errors.push(String(e)));
+      await tab.goto(base + `/workspace?fresh=1&lang=${lang}`); await tab.waitForTimeout(800);
+      await tab.setInputFiles('#session-file', {name: 'pair.json', mimeType: 'application/json',
+        buffer: Buffer.from(JSON.stringify({format: 'openphysics-studio-session', version: 1, application: 'model3d', document: doc}))});
+      await tab.waitForSelector('#cad-study-run-button', {timeout: 60000}).catch(() => {}); await tab.waitForTimeout(800);
+      const r = kr[lang] = {};
+      for (const id of ['study11', 'study12']) {
+        await tab.click(`#cad-study-list button[data-study="${id}"]`).catch(() => {}); await tab.waitForTimeout(600);
+        await tab.click('#cad-study-run-button').catch(() => {});
+        await tab.waitForFunction(() => { const t = document.getElementById('cad-study-run-status')?.textContent ?? ''; return t !== '' && !/so far|Starting|시작하는|지금까지/.test(t); }, null, {timeout: 120000}).catch(() => {});
+        await tab.waitForTimeout(500);
+        r[id] = await tab.evaluate(() => document.getElementById('cad-study-run-status')?.textContent ?? '');
+        if (lang === 'en' && id === 'study11') await tab.screenshot({path: join(out, 'kr-contact-refused.png')});
+      }
+      await tab.close();
+    }
+    check('KR a structural study with a pair in contact refused until the contact solve is built, a thermo-structural one with contact_kind, each naming the pair and what to do, through Run study; in English and Korean',
+      /This study solves a pair in contact \(body3 · body6\), and the contact solve is not built yet\. Set the pair to bonded or separated for now\./.test(kr.en?.study11 ?? '')
+      && /A thermo-structural study cannot solve a pair in contact \(body3 · body6\) in this version: .*leave one of its bodies out under Bodies solved\./.test(kr.en?.study12 ?? '')
+      && /접촉 쌍\(body3 · body6\)을 푸는데, 접촉 풀이는 아직 만들어지지 않았습니다/.test(kr.ko?.study11 ?? '') && /열-구조 스터디는 접촉 쌍\(body3 · body6\)을 풀 수 없습니다/.test(kr.ko?.study12 ?? ''),
+      kr);
+  }
+
   // ---- L: Korean from data-cad-ko ----
   await page.evaluate(() => document.querySelector('#v5-check')?.remove());
   await page.selectOption('select:has(option[value="ko"])', 'ko').catch(() => {});

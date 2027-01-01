@@ -752,7 +752,28 @@ structural study the two bodies then press on each other where they touch, slide
 and part where the load pulls them apart; faces that do not touch at the start never come into contact. The first
 body of the pair is the side its pressure is read on; the list keeps the pair as first written. **Undo** names the
 change (*Put body3 and body8 in contact*). A pair whose bodies no longer touch keeps its state without effect, as a
-separated pair does. The contract is section 11 of the
+separated pair does.
+
+Before a run, the study form (and, for the steady heat, the run's own form) says how the run treats each pair in
+contact it solves. The steady heat run, a transient heat, electric or Joule study: heat and current pass as through a
+bonded pair, and the contact's own resistance is not counted, so the whole touching area conducts, also where a load
+would part the bodies. A natural-frequency study: the pair is separated, and each side needs its own support. A
+thermo-structural study: the run is refused, since contact is not solved together with heat and stress in this
+version; set the pair to bonded or separated for that study, or leave one of its bodies out under *Bodies solved*. A
+structural study: the bodies press, slide and may part; until the server's contact solve is built, its run is refused
+and the note says so. A sweep says what the study it names does, and a pair with a body the study leaves out is not
+named.
+
+A structural run with a pair in contact is refused in words that say what to do. Bodies that their supports and the
+contacts together leave free to move (a block resting on a plate slides and turns on it) are named with the motions
+left free; add a support along them. A load that pulls a body off what holds it cannot be balanced by a contact,
+which only pushes: change the load or add a support that takes it. A body that the load leaves balanced but free to
+move one way, away from a contact, is not placed: add a support along that motion. A solve that does not settle where
+the bodies press, a load that presses a pair through each other without a force, a contact solve above the memory
+limit and a contact result that fails its checks are refused with what to try (a smaller mesh size at the touching
+faces, a larger one, first order).
+
+The contract is section 11 of the
 [CAD document version 17 contract](cad_document_v17.md#11-frictionless-contact-between-bodies-draft).
 
 ### Imports, clean-up and regions (version 16)
