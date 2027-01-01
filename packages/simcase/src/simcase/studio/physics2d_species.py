@@ -37,12 +37,11 @@ meshing and before the solve, a run in time whose record would exceed the shell'
 from __future__ import annotations
 
 import hashlib
-import json
 
 import numpy as np
 
 import simcase
-from simcase import Document
+from simcase import Document, reader
 
 from .physics2d_child import b64
 
@@ -184,7 +183,7 @@ def record_size(document, region) -> int:
     species = len(p["species"])
     return record_bytes(len(region.nodes), len(region.triangles), _edge_count(region) if "flow" in p else 0, species,
                         len(kept_instants(times)), times, species * len(region.boundary_edges),
-                        len(json.dumps(document.data, default=float)),
+                        len(reader.dumps(document.data)),
                         sum(len(np.asarray(e).reshape(-1, 2)) for e in region.boundary_edges.values()),
                         len(region.boundary_edges))
 
