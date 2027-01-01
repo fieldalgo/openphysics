@@ -597,6 +597,9 @@ def build():
             "names bonded (section 11.4). No contact key and no contact warning in these records."),
     })
     thermo = {"kind": "thermo_structural", "reference_kelvin": 300.0, "heat": "heat"}
+    # CT1's supports with each body's side symmetry its own condition: a study whose bodies leave body7 out must not
+    # meet a condition with faces on both bodies (version 16 section 18.4)
+    apart = [cond("symmetry", LOW_SIDES), cond("symmetry", UP_SIDES), cond("fixed", [face("start")])]
     point = {"kind": "sweep", "study": "the structural study of the run",
              "parameter": {"kind": "condition", "condition": "the pressure condition's ID", "key": "pa"},
              "values": [5e6, 1e7]}
@@ -611,7 +614,7 @@ def build():
                    "compare": same, "expect": {"state_named": {"~body3|body7": "separated",
                                                                "where": "wherever the record names the pair's "
                                                                         "state"}}},
-                  {"op": "start", "fixture": "stack"}, *hot, *holding,
+                  {"op": "start", "fixture": "stack"}, *hot, *apart,
                   {"op": "refused", "label": "thermo", "interface": contact("body3", "body7"), "study": thermo,
                    "also_studies": [heat], "h_mm": 2.5, "code": "CAD_STRUCTURE", "params": {"reason": "contact_kind"},
                    "when": "before_any_solve", "no_record": True},
@@ -632,7 +635,8 @@ def build():
             "On CT1's blocks. Modes: each block held by its own support (body3's bottom, body7's top), a modes study "
             "of 3 modes at order 1, h 2.5 mm: the record with the pair in contact equals that of the same document "
             "with the pair separated bit for bit (section 11.4), the mesh key included, the embedded document, the "
-            "run ID and the times excluded. thermo_structural: CT9a's heat conditions and CT1's supports, a "
+            "run ID and the times excluded. thermo_structural: CT9a's heat conditions and CT1's supports (each "
+            "body's side symmetry its own condition, so that no condition spans a body the study leaves out), a "
             "transient_heat study 'heat' and a thermo_structural study over it (reference 300 K): the "
             "thermo_structural study is refused with CAD_STRUCTURE, reason contact_kind, before any solve, its heat "
             "part included (no record, nothing solved); the heat study of the same document runs and equals the "
@@ -697,21 +701,24 @@ def build():
             {"interface": contact("body3", "body7"), "document_version": 16, "study": {"kind": "structural"},
              "h_mm": 2.5, "code": "CAD_SCHEMA", "path": "/interfaces/0/state",
              "why": "contact in a version 16 document"},
-            {"interface": contact("body3", "body7"), "study": {"kind": "thermo_structural",
-                                                               "reference_kelvin": 300.0},
-             "h_mm": 2.5, "code": "CAD_STRUCTURE", "params": {"reason": "contact_kind"},
-             "why": "a thermo_structural study with a contact pair (section 11.4)"},
             {"interface": contact("body3", "body7"), "env": {"OPENPHYSICS_CAD_MEMORY_LIMIT_MB": "the run's memory "
                                                                   "count minus 100, read from the contact_memory "
                                                                   "refusal of a first run at 1 MB"},
              "study": study(2), "h_mm": 1.0, "code": "CAD_STRUCTURE",
              "params": {"reason": "contact_memory", "unknowns": "> 0", "contact_vertices": "> 0",
                         "need_mb": "> limit_mb", "limit_mb": "as set", "element_order": 2},
-             "why": "the count above the run's memory (section 11.10); the count's figures are not fixed yet"}]],
+             "why": "the count above the run's memory (section 11.10); the count's figures are not fixed yet"}]]
+        # the thermo_structural refusal on a document a thermo_structural study can run but for the pair: CT9a's
+        # heat conditions and conductors, so that no earlier check (the heat supports) answers first
+        + [{"op": "start", "fixture": "stack"}, *hot, *holding,
+           {"op": "refused", "interface": contact("body3", "body7"),
+            "study": {"kind": "thermo_structural", "reference_kelvin": 300.0}, "h_mm": 2.5, "code": "CAD_STRUCTURE",
+            "params": {"reason": "contact_kind"}, "why": "a thermo_structural study with a contact pair (section 11.4)"}],
         "expect_text": (
             "On CT1's document: a state 'sliding' is refused with CAD_SCHEMA at /interfaces/0/state; so is "
             "'contact' in a version 16 document; a thermo_structural study with the contact pair with CAD_STRUCTURE, "
-            "reason contact_kind; a run whose memory count is above its limit with contact_memory and its params, the "
+            "reason contact_kind (on CT1's blocks with CT9a's conductors and heat conditions, so that the study "
+            "could run but for the pair); a run whose memory count is above its limit with contact_memory and its params, the "
             "limit set below the count the refusal itself reports (section 11.10 fixes no figure yet). "
             "contact_free and contact_lifts are CT7's and CT8's (and CT5's, CT15's, CT16's and CT17's), "
             "contact_unfixed CT17's. contact_settle, contact_missed and the record "
