@@ -79,6 +79,9 @@ WEAK_SHOCK_RATIO = 1.3       # below this pressure ratio a jump is weak for the 
 #: Rayleigh's pitot pressure of the inflow, either way (between the 1 % that counts as right and the 5 % that counts as
 #: wrong; the engine's front_stagnation_by_tag)
 STAGNATION_TOLERANCE = 0.03
+#: ... and this for the cells at the corner of the axis (or a symmetry wall) and the face, which scatter by 1-4 % on
+#: right runs (the cells near a vertex read off); the landing rule is 5 %
+STAGNATION_CORNER_TOLERANCE = 0.05
 HELD_BAND = 1.03             # with the carbuncle remedy, a back pressure up to ~1.03 x the normal-shock pressure
                              # leaves the shock held at the exit (the engine page's Limitations)
 SECONDS_PER_CELL_STEP = 4.8e-6   # the Euler rate of the engine page's R1 at h = 1/400 (84 s, 16,000 triangles)
@@ -1259,13 +1262,19 @@ def run(doc, verbose=True):
 def _front_stagnation_notes(doc, p, path, solved):
     """W-STAGNATION-LOW from the engine's front_stagnation_by_tag (a steady study, the state at the end): a
     stagnation cell of a wall that the supersonic stream meets head on is more than STAGNATION_TOLERANCE off
-    Rayleigh's pitot pressure of the inflow, above or below."""
+    Rayleigh's pitot pressure of the inflow, above or below (a cell at the corner with the axis or a symmetry wall:
+    more than STAGNATION_CORNER_TOLERANCE)."""
     for tag, (status, worst, cells, ratios, kinds) in (solved.front_stagnation_by_tag or {}).items():
-        if not status.startswith("judged") or abs(worst) <= STAGNATION_TOLERANCE:
+        if not status.startswith("judged"):
             continue
+        limits = [STAGNATION_CORNER_TOLERANCE if "corner" in kind else STAGNATION_TOLERANCE for kind in kinds]
+        over = [j for j, (r, lim) in enumerate(zip(ratios, limits)) if abs(r - 1.0) > lim]
+        if not over:
+            continue
+        k = max(over, key=lambda j: abs(ratios[j] - 1.0))          # the one furthest off, of those over their limit
+        worst = ratios[k] - 1.0
         at = _misuse_path(p, path, "", "slip_wall", tag)
         side = "above" if worst > 0 else "below"
-        k = int(np.argmax([abs(r - 1.0) for r in ratios]))
         listed = ", ".join(f"{100 * (r - 1):+.1f} %" for r in ratios)
         _note(doc, "W-STAGNATION-LOW", at,
               f"the pressure at the stagnation point of the wall {tag!r}, which the supersonic stream meets head on, "
