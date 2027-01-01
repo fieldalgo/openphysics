@@ -21,7 +21,8 @@ not land in each other's circumcircle) and the whole set is re-triangulated
 each round; that trades a little efficiency for a very small, robust code.
 
 Refinement ends with a ``MeshingError`` (a RuntimeError) instead of running on when the built
-input or an insertion would pass ``max_points`` (``MeshSizeLimitError``), after ``max_rounds``
+input or an insertion would pass ``max_points`` (``MeshSizeLimitError``), in the first round where a
+region is too narrow to be filled within ``max_points`` (``_least_points``), after ``max_rounds``
 rounds, or as soon as Qhull leaves a boundary point out of the triangulation: a segment that ends
 at such a point can never appear as an edge, however often it is split.
 
@@ -126,6 +127,11 @@ SHARP_CORNER = math.radians(60.0)
 HALVING_SLACK = 1e-8
 
 
+#: ``_least_points`` says nothing of a region narrower than this fraction of the domain's extent: near it the
+#: triangulation stops separating the region's two sides, and ``_refuse_unresolved_points`` has the better words.
+NARROW_FRACTION = 1e-7
+
+
 class MeshingError(RuntimeError):
     """``generate`` cannot finish meshing this input; the message says why. A ``RuntimeError``,
     so a caller that catches ``RuntimeError`` still catches it."""
@@ -133,7 +139,7 @@ class MeshingError(RuntimeError):
 
 class MeshSizeLimitError(MeshingError):
     """``generate`` refused to pass ``max_points``: the input domain as built already has
-    more points, or an insertion would add more. A ``MeshingError`` and so a ``RuntimeError``;
+    more points, a region is so narrow that any finished mesh of it would, or an insertion would add more. A ``MeshingError`` and so a ``RuntimeError``;
     the message starts with ``more than <max_points> points``."""
 
 
@@ -173,7 +179,8 @@ def generate(domain: Domain, boundary_names="outer", *, min_angle: float = 28.0,
                   (an equilateral triangle of edge h has circumradius 0.577 h)
     max_rounds : MeshingError (a RuntimeError) when refinement has not finished after this many rounds
     max_points : hard cap; MeshSizeLimitError (a MeshingError) when the input domain as built
-                 has more points, or before an insertion would pass it. None disables the point cap.
+                 has more points, in the first round where a region is too narrow to be filled with that
+                 many, or before an insertion would pass it. None disables the point cap.
     on_progress : optional callback receiving the one-based refinement round and actual
                   vertex count before triangulation. The final mesh can omit unused vertices.
     smooth : Laplacian smoothing sweeps of interior nodes after refinement. A move is kept only where no
@@ -243,6 +250,8 @@ def generate(domain: Domain, boundary_names="outer", *, min_angle: float = 28.0,
     apex_piece, unit = _treated_apices(P, corners, theta)    # piece key -> {treated apex: far end of its side}
     if twins and unit:
         apex_piece, unit = _treated_twins(P, corners, theta, twins)
+    # a region too narrow for the cap is refused in the first round, instead of after the rounds that fill the cap
+    short = None if max_points is None or acute else _least_points(P, seg_list, regions, theta, max_points)
     inserted: dict[tuple[int, int], int] = {}     # split segment -> its new vertex, not yet in the loops
 
     def add_points(new: np.ndarray, constrained: bool) -> list[int]:
@@ -253,6 +262,12 @@ def generate(domain: Domain, boundary_names="outer", *, min_angle: float = 28.0,
         P = np.vstack([P, new])
         on_segment = np.concatenate([on_segment, np.full(len(new), constrained)])
         return list(range(start, len(P)))
+
+    def refuse_narrow() -> None:
+        if short is not None:
+            name, width, least = short
+            raise MeshSizeLimitError(f"more than {max_points} points; region {name!r} is {width:.3g} wide, and triangles without "
+                                     f"an angle below {min_angle:g} degrees need at least {least:.3g} points to fill it")
 
     def split(batch: list[Segment], at: list[np.ndarray] | None = None) -> list[int]:
         """Split each segment of ``batch`` (all distinct) at its split point, or at the given
@@ -353,6 +368,7 @@ def generate(domain: Domain, boundary_names="outer", *, min_angle: float = 28.0,
         flagged = missing | (np.bincount(owner[other], minlength=len(seg_objs)) > 0)
         to_split = [seg_objs[i] for i in np.flatnonzero(flagged)]
         if to_split:
+            refuse_narrow()
             split(to_split)
             if verbose:
                 print(f"round {rnd}: split {len(to_split)} segments, {len(P)} points")
@@ -379,6 +395,7 @@ def generate(domain: Domain, boundary_names="outer", *, min_angle: float = 28.0,
             # and classification are the final ones
             final = simp, region_id, _degenerate
             break
+        refuse_narrow()
         cand, cand_R = cc[bad], R[bad]
 
         # circumcenters that encroach a segment -> split the segment instead
@@ -429,6 +446,60 @@ def generate(domain: Domain, boundary_names="outer", *, min_angle: float = 28.0,
 
 
 # ---------------------------------------------------------------------------
+
+def _least_points(P: np.ndarray, segs: list[Segment], regions: list[Region], theta: float,
+                  cap: int) -> tuple[str, float, int] | None:
+    """(name, width, least number of points) of a region that no finished mesh fills with at most ``cap`` points, or None
+    when this bound rules none out.
+
+    A region's width w is the least distance between two parallel lines with the region between them. Its triangles lie in
+    it, so none has an altitude above w. One with no angle below ``theta`` has a longest edge of at most 2 h cot(theta), h
+    the altitude on it, and so an area of at most w**2 cot(theta). A triangle that ``_classify`` leaves out as degenerate
+    has at most AREA_EPS D**2 / 2, D the region's diameter. T triangles that tile a region have at least T / 2 vertices.
+    So ``cap`` points fill at most 2 cap times the sum of the two areas.
+
+    The bound needs every triangle held to ``theta`` and sides that stay where they are, so the caller does not ask where
+    there is an acute corner, and a region with a side on a ``Circle`` is passed over."""
+    if theta <= 0:
+        return None
+    cot = 1.0 / math.tan(theta)
+    extent = float(np.hypot(*np.ptp(P, axis=0)))
+    curved = {r for s in segs if s.curve is not None for r in s.owners}
+    for r, region in enumerate(regions):
+        if r in curved:
+            continue
+        loops = [P[np.array(lp)] - P[region.loops[0][0]] for lp in region.loops]
+        areas = [0.5 * abs(float(np.sum(q[:, 0] * np.roll(q[:, 1], -1) - np.roll(q[:, 0], -1) * q[:, 1]))) for q in loops]
+        area, span = areas[0] - sum(areas[1:]), float(np.hypot(*np.ptp(loops[0], axis=0)))
+        # a region of this area is at least area / span wide: most regions are settled without their width
+        if not area > 0 or 2.0 * cap * cot * (area / span) ** 2 >= area:
+            continue
+        width = 1.01 * _width(loops[0])                     # a margin far above rounding
+        largest = width ** 2 * cot + 0.5 * AREA_EPS * span ** 2
+        if width > NARROW_FRACTION * extent and area > 2.0 * cap * largest:
+            return region.name, width / 1.01, math.ceil(area / (2.0 * largest))
+    return None
+
+
+def _width(q: np.ndarray) -> float:
+    """The least distance between two parallel lines with the points ``q`` (n, 2) between them. One of them carries an
+    edge of the convex hull (Andrew's monotone chain)."""
+    def chain(points):
+        out: list[tuple[float, float]] = []
+        for p in points:
+            while len(out) > 1 and ((out[-1][0] - out[-2][0]) * (p[1] - out[-2][1])
+                                    - (out[-1][1] - out[-2][1]) * (p[0] - out[-2][0])) <= 0:
+                out.pop()
+            out.append(p)
+        return out[:-1]
+    points = sorted(set(map(tuple, q.tolist())))
+    hull = np.array(chain(points) + chain(points[::-1]))
+    best = math.inf
+    for a, b in zip(hull, np.roll(hull, -1, axis=0)):
+        d = b - a
+        best = min(best, float(np.abs((hull[:, 0] - a[0]) * d[1] - (hull[:, 1] - a[1]) * d[0]).max()) / math.hypot(*d))
+    return best
+
 
 def _brief(value) -> str:
     """``repr(value)``, with arrays and long sequences shortened to a few items."""

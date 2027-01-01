@@ -233,3 +233,77 @@ def test_an_exception_from_the_progress_callback_stops_meshing():
         raise KeyboardInterrupt
     with pytest.raises(KeyboardInterrupt):
         generate(plate_and_background(), box_sides(0, 30000, 0, 5000), on_progress=stop)
+
+
+# ---- a region too narrow for the cap ---------------------------------------------------------
+
+def slab(length, width, turn=0.0, size=None):
+    """A length x width rectangle turned by ``turn`` radians."""
+    c, s = math.cos(turn), math.sin(turn)
+    d = Domain(size=length if size is None else size)
+    d.add_region("slab", [(c * x - s * y, s * x + c * y) for x, y in rectangle(0, 0, length, width)])
+    return d
+
+
+def least(domain, cap, min_angle=28.0):
+    P, segs, regions = domain.build("outer")
+    return refine._least_points(P, segs, regions, math.radians(min_angle), cap)
+
+
+@pytest.mark.parametrize("turn", [0.0, 0.7])
+def test_a_region_too_narrow_for_the_cap_is_refused_in_the_first_round(monkeypatch, turn):
+    """A 5000 x 0.001 slab filled the cap of 50,000 round by round: 32,770 points on two nearly touching rows,
+    which Qhull triangulates in a time that grows as their square or faster."""
+    calls = spy(monkeypatch)
+    with pytest.raises(MeshSizeLimitError) as refused:
+        generate(slab(5000.0, 0.001, turn), max_points=50_000)
+    assert str(refused.value).startswith("more than 50000 points; region 'slab' is 0.001 wide")
+    assert calls.delaunay == 1
+
+
+@pytest.mark.parametrize("min_angle", [15.0, 28.0, 30.0])
+def test_the_bound_never_rules_out_a_mesh_that_can_be_made(min_angle):
+    """Every mesh made without a cap has at least as many points as the bound asks for, whatever the shape. Only the
+    number of points is looked at, so the meshes do not pass conftest.py's Delaunay gate: a thin film's edges are off
+    by rounding, -7e-12 relative, with and without the bound."""
+    generate = getattr(refine.generate, "__wrapped__", refine.generate)
+    rng = np.random.default_rng(7)
+    asked = 0
+    for k in range(40):
+        length, width = 1.0, 2.0 ** -int(rng.integers(0, 10))
+        d = slab(length, width)
+        if k % 4 == 1:                                      # a band with a step in it
+            d = Domain(size=1.0)
+            d.add_region("band", [(0, 0), (1, 0), (1, 2 * width), (0.5, 2 * width), (0.5, width), (0, width)])
+        elif k % 4 == 2:                                    # a frame: its hull is wide, so the bound has little to say
+            d = Domain(size=1.0)
+            d.add_region("frame", rectangle(0, 0, 1, 0.5), holes=[rectangle(0.01, 0.01, 0.99, 0.49)])
+        elif k % 4 == 3:                                    # a film between two layers
+            d = Domain(size=1.0)
+            d.add_region("below", rectangle(0, 0, 1, 0.25))
+            d.add_region("film", rectangle(0, 0.25, 1, 0.25 + width))
+            d.add_region("above", rectangle(0, 0.25 + width, 1, 1.5))
+        n = generate(d, min_angle=min_angle, max_points=None, smooth=0).num_nodes
+        assert least(d, n, min_angle) is None
+        asked += least(d, 4, min_angle) is not None         # the bound is not silent on these shapes
+        assert_same_mesh(generate(d, min_angle=min_angle, max_points=n, smooth=0), generate(d, min_angle=min_angle, max_points=None, smooth=0))
+    assert asked >= 15
+
+
+def test_the_bound_is_not_asked_where_it_does_not_hold():
+    # an acute corner keeps its angle, and a side on a circle moves out as it is split
+    wedge = Domain(size=10.0)
+    wedge.add_region("wedge", [(0, 0), (1000, 0), (1000, 0.01)])
+    with pytest.raises(MeshSizeLimitError, match="check sizes / min_angle$"):
+        generate(wedge, max_points=300)
+    P, segs, regions = slab(5000.0, 0.001).build("outer")
+    assert refine._least_points(P, segs, regions, math.radians(28), 50_000) is not None
+    segs[0].curve = object()
+    assert refine._least_points(P, segs, regions, math.radians(28), 50_000) is None
+    assert refine._least_points(P, segs, regions, 0.0, 50_000) is None
+
+
+def test_the_width_of_a_region():
+    for turn in (0.0, 0.3, 1.9):
+        assert refine._width(np.array(slab(7.0, 2.0, turn).build("outer")[0])) == pytest.approx(2.0, rel=1e-12)
+    assert refine._width(np.array([(0, 0), (2, 0), (1, math.sqrt(3)), (1, 0.5)], dtype=float)) == pytest.approx(math.sqrt(3))
