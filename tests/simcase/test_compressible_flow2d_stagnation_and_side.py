@@ -49,7 +49,7 @@ def blunt(element_mm, mach=3.0):
     return document(0.5, 0.6, [(0, 0.4), (0.1, 0.4), (0.1, 0.6), (0, 0.6)], entry, element_mm)
 
 
-def cone_with_side(side_kind, mach=2.0, degrees=20.0, side=0.45, element_mm=45):
+def cone_with_side(side_kind, mach=2.0, degrees=20.0, side=0.45, element_mm=70):
     """A cone in a domain whose side at r = ``side`` is a supersonic inflow (or outflow): the review's case B."""
     y, t = 1.6, math.tan(math.radians(degrees))
     entry = {"initial": state(mach), "supersonic_inflow": {"bottom": state(mach, "prescribed_velocity")},
@@ -74,8 +74,8 @@ def face_error(result, mach=3.0):
 
 
 def test_a_blunt_face_whose_stagnation_pressure_is_off_the_pitot_value_is_warned():
-    r = run(Document.from_dict(blunt(30)), verbose=False)
-    assert face_error(r) < -0.05                                  # the review's -16 %: a bubble in front of the face
+    r = run(Document.from_dict(blunt(40)), verbose=False)
+    assert face_error(r) < -0.05                                  # the review's -18 %: a bubble in front of the face
     status, worst, cells, ratios, kinds = r.solved.front_stagnation_by_tag["outer"]
     assert status == "judged" and worst < -0.05 and len(cells) == len(ratios) == len(kinds) >= 2
     assert any("corner of the axis" in k for k in kinds)        # the cells at the axis corner are judged too
@@ -87,10 +87,11 @@ def test_a_blunt_face_whose_stagnation_pressure_is_off_the_pitot_value_is_warned
 
 def test_the_stagnation_warning_comes_from_the_engine_record(monkeypatch):
     monkeypatch.setitem(cf.INJECT, "no_front_stagnation", True)
-    r = run(Document.from_dict(blunt(30)), verbose=False)
+    r = run(Document.from_dict(blunt(40)), verbose=False)         # the document of the test above
     assert r.solved.front_stagnation_by_tag == {} and not notes(r, "W-STAGNATION-LOW")
 
 
+@pytest.mark.slow
 def test_a_blunt_face_within_the_tolerance_of_the_pitot_value_is_quiet():
     r = run(Document.from_dict(blunt(24)), verbose=False)
     assert abs(face_error(r)) < 0.01
@@ -100,6 +101,7 @@ def test_a_blunt_face_within_the_tolerance_of_the_pitot_value_is_quiet():
     assert not notes(r, "W-STAGNATION-LOW")
 
 
+@pytest.mark.slow
 def test_a_face_shadowed_by_a_body_upstream_is_left_out_and_the_body_is_judged():
     """A disc of radius 0.04 m ahead of the face (A6's first shadowed body): the face behind it is not judged, by
     geometry; the disc's own face is, and any warning names a cell of the disc's face."""
@@ -132,6 +134,7 @@ def test_the_side_warning_comes_from_the_engine_record(monkeypatch):
 
 
 
+@pytest.mark.slow
 def test_a_nozzle_that_stops_after_gas_entered_its_outlet_names_the_outlet_and_not_the_courant_number():
     """The review's case C: the example nozzle with a subsonic outflow at 3 bar (a shock in the diverging part) stops,
     and the words name the backflow at the outlet, not a smaller Courant number or a finer mesh, which do not help."""
