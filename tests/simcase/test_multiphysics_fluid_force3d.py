@@ -294,7 +294,7 @@ def test_the_passages_are_measured_across_the_water():
     original = fluid_load3d.load
 
     def spy(part, field, *rest):
-        seen["passage"] = field.passage
+        seen["passage"], seen["part"] = field.passage, part
         return original(part, field, *rest)
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(fluid_load3d, "load", spy)
@@ -303,6 +303,12 @@ def test_the_passages_are_measured_across_the_water():
     assert len(p.faces) and np.allclose(p.width, 0.5e-3, rtol=1e-12) and p.moves.all()
     assert np.allclose(p.weight.sum(axis=1), 1, rtol=0, atol=1e-12) and p.weight.min() > -1e-9
     assert np.allclose(np.abs(p.direction[:, 2]), 1, rtol=0, atol=1e-12)
+    # both walls move: together, and then apart by 0.01 of the height
+    moved = np.zeros((seen["part"].num_nodes, 3))
+    moved[:, 2] = 1e-5
+    assert np.allclose(fluid_load3d.width_change(seen["part"], p, moved)[0], 0, rtol=0, atol=1e-12)
+    moved[:, 2] = 0.01 * np.asarray(seen["part"].nodes)[:, 2]
+    assert np.allclose(fluid_load3d.width_change(seen["part"], p, moved)[0], 0.01, rtol=1e-9)
 
 
 def block_passages():
