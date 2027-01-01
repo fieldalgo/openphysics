@@ -451,3 +451,97 @@ def test_a_lifts_certificate_keeps_the_ratio_between_its_groups():
     turned = _sensed_motions([[1e-3, 0, 0, 0, 0, -0.5], [0, 0, 0, 0, 0, 0.25]])
     assert turned[0]["rotation"] == pytest.approx([0, 0, -1]) and turned[1]["rotation"] == pytest.approx([0, 0, 0.5])
     assert turned[0]["translation_mm"] == pytest.approx([2, 0, 0])
+
+
+def uniaxial(interfaces, study, pa=1e6):
+    """Case CT1's shape along x: body3's faces at x = 0, y = 0 and z = 0 and body6's at y = 0 and z = 0 held by
+    symmetry, ``pa`` on body6's face at x = 20 mm, so that the two blocks carry a uniform sigma_xx = -pa."""
+    doc = document(interfaces, studies=[study])
+    f = lambda i, k, faces, **kw: dict(id=i, kind=k, **kw, faces=faces, unresolved=[])       # noqa: E731
+    doc["conditions"] = [f("bc80", "symmetry", ["body3/extrude2/sketch1/side/sketch1-da"]),
+                         f("bc81", "symmetry", ["body3/extrude2/sketch1/side/sketch1-ab", "body6/extrude5/sketch4/side/sketch4-ab"]),
+                         f("bc82", "symmetry", ["body3/extrude2/sketch1/start", "body6/extrude5/sketch4/start"]),
+                         f("bc83", "pressure", ["body6/extrude5/sketch4/side/sketch4-bc"], pa=pa)]
+    return doc
+
+
+def vertex_field(record, key):
+    import base64
+    import numpy as np
+    nodes = np.frombuffer(base64.b64decode(record["field"]["nodes_m"]), dtype="<f8").reshape(-1, 3)
+    value = np.frombuffer(base64.b64decode(record["field"][key]), dtype="<f8").reshape(-1, 3)
+    return nodes, value[:len(nodes)]
+
+
+@pytest.mark.parametrize("order", [1, 2])
+@pytest.mark.parametrize("slave", ["body3", "body6"])
+def test_two_blocks_pressed_uniformly_carry_the_pressure_at_every_vertex(native, order, slave):
+    """Case CT1 at both orders, either body the slave: every slave vertex presses at the applied pressure, the
+    displacement is the uniaxial one, and the record is that of an order 2 structural study at order 2."""
+    import base64
+    import numpy as np
+    pa, E, nu = 1e6, 2e11, 0.3
+    pair = [slave] + [b for b in PAIR if b != slave]
+    study = dict(STRUCTURAL, element_order=order) if order == 2 else STRUCTURAL
+    out = cad_study.run(uniaxial([{"bodies": pair, "state": "contact"}], study, pa), "study91", H_MM, jobs=Jobs(),
+                        reuse=False)
+    assert out.get("ok"), out
+    record = out["record"]
+    contact = record["values"]["contacts"]["~body3|body6"]
+    assert record["values"]["overlaps"] == {}                          # a pair in contact is never in overlaps
+    assert contact["slave"] == slave and contact["pressing_vertices"] == contact["vertices"] > 0
+    assert contact["max_pressure_pa"] == pytest.approx(pa, rel=1e-9)
+    assert contact["normal_force_n"] == pytest.approx(pa * 1e-4, rel=1e-9)
+    assert contact["area_mm2"] == pytest.approx(100.0, rel=1e-9) and contact["max_gap_mm"] <= 1e-9
+    pressure = np.frombuffer(base64.b64decode(record["field"]["contacts"]["~body3|body6"]["pressure_pa"]), dtype="<f8")
+    np.testing.assert_allclose(pressure, pa, rtol=1e-9)
+    nodes, u = vertex_field(record, "displacement_m")
+    exact = np.column_stack([-nodes[:, 0], nu * nodes[:, 1], nu * nodes[:, 2]]) * pa / E
+    np.testing.assert_allclose(u, exact, atol=1e-9 * pa / E * 0.02)
+    assert "warnings" not in record["values"]                        # the whole face presses
+    if order == 2:
+        assert record["mesh"]["element_order"] == 2 and record["mesh"]["quadratic_nodes"] > 0
+        assert {"quadratic_edges", "nodal_stress"} <= set(record["field"])
+
+
+@pytest.mark.parametrize("order", [1, 2])
+def test_two_materials_in_series_approach_as_their_compliances_add(native, order):
+    """Case CT3: body3 of 70 GPa and body6 of 200 GPa, nu = 0, as CT1: the loaded face moves p (H1/E1 + H2/E2)."""
+    pa, e1, e2, h = 1e6, 7e10, 2e11, 0.01
+    study = dict(STRUCTURAL, element_order=order) if order == 2 else STRUCTURAL
+    doc = uniaxial([{"bodies": PAIR, "state": "contact"}], study, pa)
+    for m, e in zip(doc["materials"], (e1, e2)):
+        m.update(young_modulus=e, poisson_ratio=0.0)
+    out = cad_study.run(doc, "study91", H_MM, jobs=Jobs(), reuse=False)
+    assert out.get("ok"), out
+    nodes, u = vertex_field(out["record"], "displacement_m")
+    loaded = abs(nodes[:, 0] - 2 * h) < 1e-12
+    assert u[loaded, 0] == pytest.approx(-pa * (h / e1 + h / e2), rel=1e-9)
+    assert out["record"]["values"]["contacts"]["~body3|body6"]["max_pressure_pa"] == pytest.approx(pa, rel=1e-9)
+
+
+def test_a_core_in_a_tube_at_order_2_with_curved_elements_carries_the_pressure(native):
+    """The quarter core in the quarter tube at order 2 with curved elements: the two sides' edge nodes lie on the
+    one cylinder, the normal is the cylinder's, and no warning of rough pressures is given (order 2); the solid
+    cylinder of one material under the outside pressure q carries q at every vertex of the contact face and
+    q times its area in all."""
+    import base64
+    import numpy as np
+    import test_studio_cad_curved as C
+    doc = C.quarter(core=True)
+    find = C.faces(doc)
+    q = 1e7
+    conditions = C.symmetry(find) + C.symmetry(find, "body8") + [dict(kind="pressure", pa=q, faces=find("body3", "cylinder", radius=C.B))]
+    doc = C.study(doc, conditions, "structural", shape="curved", bodies=("body3", "body8"),
+                  interfaces=[{"bodies": ["body8", "body3"], "state": "contact"}])
+    assert doc["studies"][0]["element_order"] == 2
+    out = cad_study.run(doc, "study99", 2.0, jobs=Jobs(), reuse=False)
+    assert out.get("ok"), out
+    record = out["record"]
+    assert "warnings" not in record["values"] and record["mesh"]["element_order"] == 2 and "moved" in record["mesh"]
+    assert "edge_nodes_m" in record["field"]
+    contact = record["values"]["contacts"]["~body3|body8"]
+    assert contact["pressing_vertices"] == contact["vertices"]
+    assert contact["normal_force_n"] == pytest.approx(q * contact["paired_area_mm2"] * 1e-6, rel=1e-4)
+    pressure = np.frombuffer(base64.b64decode(record["field"]["contacts"]["~body3|body8"]["pressure_pa"]), dtype="<f8")
+    np.testing.assert_allclose(pressure, q, rtol=1e-4)                  # 2e-5 measured
