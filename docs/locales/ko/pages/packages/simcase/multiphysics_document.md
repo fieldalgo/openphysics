@@ -76,8 +76,9 @@ couplings`. 형상은 버전 1 블록입니다([형상 문서](geometry_document
 
 물리 이름은 식별자(문자, 숫자, `_`)입니다. 결합을 지원하는 유형은 2D 영역에서
 `electric.steady2d`, `thermal.steady2d`, `mechanics.thermoelastic2d`, `em.modes2d`, 그리고 `3d` 성분
-하나에서 `electric.steady3d`, `thermal.steady3d`, `mechanics.thermoelastic3d`입니다
-([3D 성분의 같은 사슬](#3d-성분의-같은-사슬)). 다른 유형은 `physics.<이름>.type`에서 `E-CONTRACT`를
+하나에서 `electric.steady3d`, `thermal.steady3d`, `thermal.conjugate3d`, `mechanics.thermoelastic3d`입니다
+([3D 성분의 같은 사슬](#3d-성분의-같은-사슬),
+[유체가 식히는 부품](#유체가-식히는-부품)). 다른 유형은 `physics.<이름>.type`에서 `E-CONTRACT`를
 냅니다. 한 문서는 2D 영역의 물리끼리, 또는 3D 성분 하나의 물리끼리 결합하며 둘을 섞지 않습니다
 (`physics`에서 `E-CONTRACT`). 전용 `joule.steady2d`, `joule.temperature2d`, `joule.steady3d`는 단일 물리
 문서를 사용합니다.
@@ -97,7 +98,7 @@ couplings`. 형상은 버전 1 블록입니다([형상 문서](geometry_document
   입력으로 가면 받는 종류가 삼각형마다 세 절점 값의 평균(P1 평균)을 씁니다.
 - `transfer`는 `"same_mesh"`입니다. 한 메시 위의 항등 전달(`galerkin.coupling.transfer`)이며, 절점과
   요소(삼각형, 또는 3D 성분의 4절점 사면체)의 `MeshSignature`가 정확히 같고 요소마다 영역도 같아야
-  합니다. 서로 다른 메시 사이의 투영은 나중에 따로 승인할 전달입니다.
+  합니다. 유체의 흐름이 준 온도라면 양쪽이 저마다 메시의 고체 부분을 뗍니다. 서로 다른 메시 사이의 투영은 나중에 따로 승인할 전달입니다.
 - `combine: "single"` 입력은 결합을 많아야 하나 받고, `"sum"`은 들어오는 결합의 필드를 모두 더합니다.
 - 물리는 자기 자신과 결합하지 않습니다.
 
@@ -115,6 +116,7 @@ couplings`. 형상은 버전 1 블록입니다([형상 문서](geometry_document
 | 자기 결합 | `couplings.<이름>`에서 `E-CONTRACT` |
 | `same_mesh`가 아닌 전달 | `couplings.<이름>.transfer`에서 `E-CONTRACT` |
 | 두 물리가 서로 다른 메시를 만들 `same_mesh` 결합 | `couplings.<이름>.transfer`에서 `E-CONTRACT`, 한 물리가 읽지 않는 `mesh` 키를 밝힘 |
+| 모든 영역을 푸는 종류에 넣은 `thermal.conjugate3d` 항목의 온도 | `couplings.<이름>`에서 `E-CONTRACT` |
 | 받아들인 반복이 없는 순환 | `study.loops`에서 `E-COUPLING-CYCLE`, 제안하는 반복 항목과 함께 |
 | `temperature` 입력이 결합됐는데 열광학 모델이 없는 광학 재료 | `materials.<이름>`(라이브러리 재료는 `physics.<이름>`)에서 `E-PROPERTY-MISSING` |
 
@@ -235,6 +237,78 @@ Linux x86-64에서 2026-12-30에 잼; 측정 열은 관찰값이고 게이트는
 
 양끝이 고정 온도이면 extrude 경로에서 이 막대의 노드 온도가 포물선의 P1 보간이라서, 온도의 차수는 한쪽 끝을
 대류로 두고 잽니다.
+
+## 유체가 식히는 부품
+
+`thermal.conjugate3d` → `mechanics.thermoelastic3d`는 흐르는 유체가 식히는 고체의 온도([공액 열전달](conjugate_heat.md))를
+그 열응력에 넘깁니다. `3d` 성분 하나에서, 한 방향입니다.
+
+```json
+"couplings": {"expansion": {"from": "cooling.temperature", "to": "structure.temperature", "transfer": "same_mesh"}}
+```
+
+[냉각판](../../../../../../examples/simcase/multiphysics_cold_plate3d.json)은 10 × 4 × 1 mm 알루미늄 판입니다. 바닥으로
+1000 W/m²가 들어오고 위로 공기가 0.2 m/s로 흐르며, 길이 방향으로 잡혀 있습니다.
+
+```sh
+simcase validate examples/simcase/multiphysics_cold_plate3d.json
+simcase run examples/simcase/multiphysics_cold_plate3d.json -o cold-plate
+```
+
+약 20초 걸립니다. 판은 공기의 300 K보다 평균 38.2 K 높고, 양 끝은 248.6 N으로 밉니다. 손으로 계산하면
+Eα·(평균 상승)·A = 69 GPa × 23.6e-6 1/K × 38.16 K × 4 mm² = 248.6 N입니다. 이 관계는 모든 메시에서 성립하며, 평균 상승
+자체는 0.4 mm에서 37.5 K입니다.
+
+- **구조는 고체 영역만입니다.** 재료가 `dynamic_viscosity`를 주면 유체입니다. 열 항목의 규칙 그대로입니다. 양쪽이 저마다
+  자기 메시에서 고체 부분을 떼고(`galerkin.conjugate_heat3d.region_submesh_3d`), `same_mesh`가 두 부분의 절점, 사면체, 영역을
+  정확히 견줍니다. 보간은 없습니다. 결합의 기록은 `regions`에 고체의 이름을 적습니다.
+- **재료.** 고체는 모든 열응력 문서처럼 E, ν, α를 줍니다. 유체에는 필요 없습니다. 유체의 E와 ν는 쓰지 않는다고 알리고
+  (`I-UNUSED-PROPERTY`), 유체의 `linear_expansion_coefficient`는 공액 열전달 문서처럼 거부합니다. 부력이 없기 때문입니다.
+- **지지**는 단일 물리 종류의 이름으로 바깥 면에 둡니다. 한 이름이 유체와 고체의 면을 함께 담으면 고체의 면만 잡습니다.
+  유체의 면만 있는 이름은 거부하고(`E-SELECTION-UNKNOWN`), 고체와 유체 사이의 면과 예약된 이름 `interface`도
+  거부합니다(`E-CONTRACT`). 서로 닿지 않는 고체는 저마다 지지가 있어야 합니다.
+  도형 빌더가 메시하는 성분(예: 관)에서는 유체의 면만 있는 이름을 열 풀이 뒤에 메시에서 알아냅니다.
+- **유체의 압력은 넘기지 않습니다.** 유체에 닿은 면에는 힘이 없으며, 모든 문서가 그렇게 알립니다
+  (`physics.<구조>.supports.interface`의 `I-DEFAULT-BOUNDARY`). 무시해도 되는지 보려면 열 항목 요약의 압력(`mean_pressure`,
+  `pressure_drop`)에, 흐름 풀이가 모르는 실제 계통의 압력(주위보다 높은 만큼)을 더해서 보십시오. 그 압력을 열응력과
+  견주기만 해서는 안 됩니다. **압력에 휘는 얇은 판의 응력은 압력의 (폭 / 두께)²배 정도입니다.** 폭이 두께의 100배인
+  판이면 10,000배입니다. 그것이 작지 않으면 압력 하중을 [`mechanics.elasticity3d`](mechanics_elasticity3d.md)로 푸십시오.
+- **온도는 꼭짓점의 값입니다.** 열 항목의 기본 `element_order` 2에서 모서리 중점의 값은 넘기지 않습니다. 구조가 4절점
+  사면체이기 때문입니다. 문턱 없이 적은 값으로, 아래 두 사례의 거친 메시에서 고체 사면체의 P2 온도 평균과 네 꼭짓점 평균의
+  차는 가장 커서 0.92 K, 부피 평균으로 0.30 K입니다(덕트의 블록, 0.6 mm 블록에 0.8 mm 요소, 블록 안의 온도 차 6.7 K).
+  판(0.5 mm 요소, 온도 차 7.3 K)에서는 0.22 K와 0.10 K입니다. 요소가 작으면 줄어듭니다.
+- 열 항목은 단독 문서처럼 풀며 그 경고도 그대로 나옵니다. `W-TEMPERATURE-OUTSIDE-DATA`나 `W-ENERGY-BALANCE`가 의심하는
+  온도에서 나온 응력은 똑같이 의심해야 합니다.
+- 이 온도를 받는 것은 `mechanics.thermoelastic3d`뿐이며, 열 항목에는 입력이 없습니다. 2D 공액 종류는 결합하지 않고, Studio의
+  다중물리 쪽은 이 문서를 거부합니다. `simcase run`이나 Python으로 실행하십시오.
+
+코드보다 먼저 정한 검사 H1~H11입니다
+([`tests/simcase/test_multiphysics_cooled_solid3d.py`](../../../../../../tests/simcase/test_multiphysics_cooled_solid3d.py);
+Linux x86-64, 2027-01-01에 측정). E = 110 GPa, ν = 0.34, α = 17e-6 1/K, θ = T − 300 K입니다. 따로 적지 않으면 물 1 mm
+아래의 4 × 4 × 1 mm 판, 0.5 mm입니다.
+
+| 검사 | 사례 | 문턱 | 측정 |
+|---|---|---|---|
+| H1 판의 단독 문서 | 멈춘 물, 판 아래 400 K, 물 위 300 K. 짝은 판만 있는 `mechanics.thermoelastic3d` 문서이고, 윗면은 직렬 열저항 둘의 경계 온도 | 온도 1e-8 K, 최댓값에 대해 변위 1e-8, 응력 1e-7 | 5.7e-14 K; 6.2e-16; 2.1e-15 |
+| H2 고른 온도 | 350 K의 흐르는 물. 롤러 셋: u = αθx, 응력 없음. 롤러 다섯: σ_xx = σ_yy = −Eαθ/(1 − ν), σ_zz = 0. 물에서 떨어진 둘째 고체, 롤러 여섯: 모든 축 −Eαθ/(1 − 2ν). 두 경로(둘째 고체: meshloom) | 온도 1e-8 K, 변위는 최댓값의 1e-8, 응력은 Eαθ의 1e-7 | 0 K; 1.4e-14; 3.4e-14(둘째 고체 통과) |
+| H3 선형 온도, 온도와 반력 | H1의 온도에 롤러 다섯, σ_xx = σ_yy = −Eαθ(z)/(1 − ν); 두 경로, 1, 0.5, 0.25 mm | 절점 1e-8 K; 0.25 mm에서 옆면 반력 1e-3 | 1.0e-12 K; 4.5e-15 |
+| H3 변위 | 같음 | 마지막 쌍의 차수 ≥ 1.5 | extrude 5.8e-3, 2.0e-3, 5.5e-4 (1.83); meshloom 5.0e-3, 1.2e-3, 3.8e-4 (1.63) |
+| H3 응력, meshloom | 같음, 부피의 제곱평균제곱근 | 마지막 쌍의 차수 ≥ 0.9 | 1.01e-2, 6.5e-3, 2.8e-3 (1.21) |
+| H3 응력, extrude | 같음 | 마지막 쌍의 차수 ≥ 0.9 | 1.10e-2, 6.5e-3, 3.5e-3 (**0.88: 등록했으나 미충족**) |
+| H4 여러 고체 | 물 아래 두 재료의 두 층(두 경로); 사이에 물이 있는 두 판 | H2와 같음 | 통과 |
+| H5 Python 경로 | 실제 흐름과 1e8 W/m³: 판(extrude)과 덕트 바닥의 블록(meshloom), P1과 P2, 유체 모서리 71개와 126개를 나눔; 시험이 직접 부른 `region_submesh_3d`와 `solve_thermoelasticity_3d` | 고체 메시, 온도, 변위, 응력의 SHA-256이 같음 | 넷 모두 같음 |
+| H5 열 항목 | 같은 실행(P2)과 그 항목의 단독 문서 | 온도, 속도, 압력의 SHA-256이 같음; 이름, 시간, 알림을 뺀 요약이 같음 | 같음 |
+| H6 평균 변형률 | 롤러 셋의 가열된 판: 온도가 무엇이든 ε_xx, ε_yy, ε_zz의 부피 평균은 α·(평균 θ), σ_xx, σ_yy, σ_zz의 부피 평균은 0 | 1e-7 | 6.0e-15; 5.0e-15 |
+| H7 실제 흐름에서의 메시 | 폭 1 mm의 가열된 판, 롤러 다섯, 0.5, 0.25, 0.125 mm: 출구 쪽 반력(독립 값 없음) | 이어진 차가 2배 이상 줄어듦 | 157.27, 139.25, 131.79 N (비 2.42) |
+| H8 열 수지 | H5의 네 실행: 열원, 바깥 면, 물로 간 열 | 1e-9 | ≤ 9.9e-14 |
+| H9 거부와 알림 | 메시 전에 거부하는 문서 21개, 2D 종류 둘, 모든 영역을 푸는 종류, 붙잡히지 않은 고체, 알림, 경고마다 한 번 | 코드, 경로, 말 | 전부 |
+| H11 일부러 망가뜨림 | 다른 절점 순서의 온도, 떼지 않은 유체, 마지막 자리 하나만큼 옮긴 절점, 이름을 바꾼 영역, 지지에 들어간 유체 사면체의 면 | 잡힘 | 5/5 |
+
+**H3의 응력 차수가 모자란 원인:** 결합이 아니라 메시입니다. 물이 없는 판의 단독 문서도 오차가 같고, 나중에 돌린 다음 쌍(0.125 mm)의
+차수는 0.95입니다. 이 선형 사면체에서는 차수가 1로 천천히 올라갑니다. H1과 H3의 온도는 판을 지나며 2.9 K 떨어지므로,
+큰 상승 위의 작은 기울기를 시험합니다.
+
+H7의 반력은 0.125 mm에서도 0.25 mm와 5.7 % 다릅니다. 이런 결과는 둘째 메시로 판단하십시오.
 
 ## 열 → n(T) → 광 모드
 
@@ -388,12 +462,11 @@ n₀ 1.444, dn/dT 1.0e-5 1/K인 클래딩으로 된 2.4 µm 창의 폭 1.0 µm �
   sweep is validated but not run in this release")로 거부합니다. 두 사슬의 구성원처럼 그 종류가 단일 study만 받는
   물리의 값을 훑는 sweep은 검증에서 그 종류가 거부합니다(`study.type`에서 `E-CONTRACT`).
 - `same_mesh`가 아닌 전달.
-- 3D 성분에서는 위의 한 방향 사슬 말고는 모두. 결합된 온도를 받는 구조 항목의 10절점 사면체, 육면체, 온도를 따르는 전도도, 과도 유형,
+- 3D 성분에서는 위의 한 방향 사슬과 식힌 부품 말고는 모두. 결합된 온도를 받는 구조 항목의 10절점 사면체, 육면체, 온도를 따르는 전도도, 과도 유형,
   구성원으로서의 묶음 `joule.steady3d`, 서로 다른 메시의 구성원은 거부합니다. 구성원마다 자기 메시를
   만들므로 구성원 셋의 사슬은 형상을 세 번 메시합니다. Studio의 다중물리 쪽은 3D 사슬을 실행하고, 세
   유형을 편집하며, 결과를 보여 줍니다([작업 공간의 3D 사슬](workspace.md#3d-사슬-전기전도--열--열응력)).
   그 쪽이 실행하는 크기를 넘는 사슬은 `simcase run`으로 실행합니다.
 - 결합에 참여하는 다른 공급자의 종류(훅은 내부용입니다).
-- 공액 열 → 열응력: `thermal.conjugate2d`/`3d` 항목은 온도장을 응력 항목에 넘기지 않습니다. 오늘 이어지는 것은 경계면
-  열전달 계수(`mechanics.thermoelastic3d`의 `convection`으로 씀)와 [공액 열전달](conjugate_heat.md#열응력으로-이어-가기)의
-  Python 경로입니다.
+- 2D 공액 열 → 열응력: `thermal.conjugate2d`와 `thermal.transient_conjugate2d` 항목은 다중물리 문서에 들어가지 않습니다.
+  3D에서는 고체에 걸리는 유체의 압력, 그리고 전류의 열을 공액 열 항목에 넘기는 것.

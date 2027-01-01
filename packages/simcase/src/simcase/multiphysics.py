@@ -115,6 +115,9 @@ class CouplingHook:
     outputs: frozenset | None = None
     #: concrete types of a multi-type kind that support this hook
     types: frozenset | None = None
+    #: True of a kind of solids and fluids whose output fields live on the solid part of its mesh (its ``prepare``
+    #: is not asked for a mesh), and of a kind that can solve on that part alone when such a field comes in
+    solid_part: bool = False
 
 
 def ports_of(kind) -> dict[str, dict]:
@@ -236,6 +239,7 @@ def resolve_envelope(tree: dict, result) -> Any:
     if result.diagnostics.errors:
         return result
     incoming = _coupled_inputs(tree)
+    left_out = _left_out_materials(tree)
     views = {}
     grading_read = any(reads_grading(kind) for kind in kinds)       # one entry that grades its mesh is enough
     complexes = {}          # the views read one geometry block: its region complex is evaluated once
@@ -243,6 +247,7 @@ def resolve_envelope(tree: dict, result) -> Any:
         view = _view_tree(tree, name, kind_of_type(entry["type"]))
         views[name] = resolve.resolve_tree(view, from_python=False,
                                            coupled_inputs=incoming.get(name, frozenset()),
+                                           left_out_materials=left_out.get(name, frozenset()),
                                            geometry_complexes=complexes)
         _merge_diagnostics(result.diagnostics, [d for d in views[name].diagnostics
                                                 if not (d.code == MESH_INPUT_UNUSED and d.path == "mesh.grading" and grading_read)])
@@ -550,6 +555,11 @@ def _check_couplings(tree, views, checks: _Checks):
                                                           "mesh)")
             continue
         sk, tk = kind_of_type(physics[source[0]]["type"]), kind_of_type(physics[target[0]]["type"])
+        if sk.coupling.solid_part and not tk.coupling.solid_part:
+            checks.add("E-CONTRACT", path, f"{c['from']} is the temperature of the solid regions only, and {target[0]} "
+                                           f"({physics[target[0]]['type']}) is solved on every region; it goes to "
+                                           "mechanics.thermoelastic3d, which solves the solids alone")
+            continue
         mesh = tree.get("mesh") if isinstance(tree.get("mesh"), dict) else {}
         for key in sorted(mesh):
             ignoring = [n for n, k in ((source[0], sk), (target[0], tk)) if key in k.coupling.ignored_mesh_keys]
@@ -752,6 +762,24 @@ def _coupled_inputs(tree):
     return {name: frozenset(ports) for name, ports in coupled.items()}
 
 
+def _left_out_materials(tree) -> dict:
+    """``{physics: materials}``: the fluids whose regions an entry leaves out, because its field comes from an entry
+    that gives the solid part of its mesh (``CouplingHook.solid_part``)."""
+    from .registry import kind_of_type
+
+    def takes_part(name):
+        entry = tree["physics"].get(name)
+        return entry is not None and kind_of_type(entry["type"]).coupling.solid_part
+    materials = tree.get("materials") if isinstance(tree.get("materials"), dict) else {}
+    fluids = frozenset(m for m, record in materials.items() if isinstance(record, dict) and "dynamic_viscosity" in record)
+    out = {}
+    for c in (tree.get("couplings") or {}).values():
+        source, target = c["from"].partition(".")[0], c["to"].partition(".")[0]
+        if source != target and takes_part(source) and takes_part(target):
+            out[target] = fluids
+    return out
+
+
 def _check_hooks(tree, views, checks: _Checks, materials: dict) -> None:
     """Each kind's own checks of its entry under its coupled inputs."""
     from .registry import kind_of_type
@@ -902,6 +930,8 @@ def _transfer(edge: _Edge, sent, state):
               "quantity": edge.quantity, "unit": edge.unit, "transfer": "same_mesh", "location": sent.location,
               "mesh_signature": "match", "max_abs_difference": {"value": difference, "unit": edge.unit},
               "conservation_residual": None}
+    if getattr(state, "solid_regions", None) is not None:       # the mesh is the solid part of the two physics' mesh
+        record["regions"] = list(state.solid_regions)
     if _is_power(edge.quantity):
         total_sent = _integral(sent, state.mesh)
         total_received = _integral(received, state.mesh)
