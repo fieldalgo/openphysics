@@ -1053,8 +1053,9 @@ def _front_stagnation(geo, final, groups, g):
     inflow's direction): the stagnation cells are the slowest cell next to those edges and, axisymmetric, the one next
     to the axis; each is compared with Rayleigh's pitot pressure of the inflow. The comparison is made only where the
     gas reaching that cell came straight from the inflow through one normal shock: one SupersonicInflow state, gas
-    along the line upstream of the cell at the inflow's pressure (within 2 %) up to a single jump that reaches 0.9 of
-    the normal-shock pressure within 4 of the face's elements, no gap (a body) on that line. Otherwise the tag records
+    along the line upstream of the cell at the inflow's pressure (within 2 %) up to a first jump that reaches half the
+    normal-shock pressure within 4 of the face's elements (a weaker one is an oblique shock first), no gap (a body)
+    on that line. Otherwise the tag records
     why it was not judged."""
     rho, u, v, p = final.T
     speed = np.sqrt(u * u + v * v)
@@ -1101,14 +1102,17 @@ def _front_stagnation(geo, final, groups, g):
                 why = "not judged: a body or a gap on the line upstream of the stagnation point"
                 break
             risen = np.flatnonzero(p_ray > 1.05 * cond.pressure)
-            strong = np.flatnonzero(p_ray > 0.9 * p2)
-            if not len(risen) or not len(strong):
-                why = "not judged: no normal shock on the line upstream of the stagnation point"
+            if not len(risen):
+                why = "not judged: no shock on the line upstream of the stagnation point"
                 break
             ahead = p_ray[:risen[0]]
-            if np.any(np.abs(ahead / cond.pressure - 1.0) > 0.02) or s_ray[risen[0]] - s_ray[strong[0]] > 4.0 * size:
-                why = ("not judged: the gas reaching the stagnation point did not come straight from the inflow "
-                       "through one normal shock")
+            behind = p_ray[risen[0]:][s_ray[risen[0]] - s_ray[risen[0]:] <= 4.0 * size]
+            if np.any(np.abs(ahead / cond.pressure - 1.0) > 0.02):
+                why = "not judged: the gas upstream of the stagnation point is not the inflow's"
+                break
+            if behind.max() < 0.5 * p2:
+                why = ("not judged: the first shock on the line upstream of the stagnation point is weaker than half "
+                       "the normal shock (an oblique shock first)")
                 break
         if why is not None:
             out[tag] = (why, None, tuple(picks), ())
