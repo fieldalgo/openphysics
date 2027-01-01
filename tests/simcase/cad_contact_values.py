@@ -450,7 +450,7 @@ MEASURED25 = {
     "arc_r50": {"normal_force_tol": {1: 0.05}, "force_tol": {1: 0.05}, "overlap_tol": {1: 1.619}},
     "arc_r200": {"normal_force_tol": {2: 0.05}, "force_tol": {2: 0.05}, "overlap_tol": {2: 1.598}},
     "sphere_seat": {"normal_force_tol": {1: 0.05, 2: 0.05}, "force_tol": {1: 0.05, 2: 0.05},
-                    "overlap_tol": {1: 0.100, 2: 0.071}},
+                    "overlap_tol": {1: 0.314, 2: 0.283}},
     "text": (
         "Shallow curved contacts where the pressure varies along the curve (the second review, 2027-01-01). Arcs: a thin "
         "steel seat (body3, r 47 to 50 mm, y 0 to 10 mm) and a steel arc piece on it (body6, r 50 to 53 mm, stepped so "
@@ -469,10 +469,14 @@ MEASURED25 = {
         "11.8 defines it. Measured with that code beforehand (the fixed server's meshes; for r 200 mm, which that "
         "server refuses with reason contact, the mesh of a separated run with the piece held): r 50 order 1, normal "
         "force 1001.754 N at h 2 mm and 1001.773 N at h 1 mm, overlap 3.359e-5 and 6.403e-6 mm (80.9 %, so 161.9 %); "
-        "r 200 order 2, 1000.423 and 1000.425 N, overlap 3.444e-5 and 6.929e-6 mm (79.9 %, so 159.8 %); the cap, order 1 "
-        "553.212 and 555.081 N at h 3 and 1.5 mm, overlap 1.083e-5 and 1.137e-5 mm (5.0 %, so 10.0 %), order 2 554.282 "
-        "and 555.579 N, overlap 1.701e-5 and 1.761e-5 mm (3.6 %, so 7.1 %); every force within 1.0 % between the two "
-        "meshes, so 5 %. Each run lists its surface, so every_contact_run checks the force with the true normal."),
+        "r 200 order 2, 1000.423 and 1000.425 N, overlap 3.444e-5 and 6.929e-6 mm (79.9 %, so 159.8 %); "
+        "the cap solved with its sphere's true normal (contact_normal surfaces, as section 11.5 and the server), order 1 "
+        "553.503 and 555.440 N at h 3 and 1.5 mm, overlap 2.379e-5 and 2.006e-5 mm (15.7 %, so 31.4 %), order 2 "
+        "554.122 and 555.768 N, overlap 3.159e-5 and 2.713e-5 mm (14.1 %, so 28.3 %); every force within 1.0 % "
+        "between the two meshes, so 5 %. (Registered first with the triangles' normals in the code, a different "
+        "problem from the server's: 553.212 and 555.081 N, overlap 1.083e-5 and 1.137e-5 mm at order 1, so 10.0 %; "
+        "554.282 and 555.579 N, 1.701e-5 and 1.761e-5 mm at order 2, so 7.1 %.) Each run lists its surface, so "
+        "every_contact_run checks the force with the true normal."),
     "curved": {
         "pin_tol": 0.05, "sphere_tol": 0.05,
         "text": (
@@ -1291,8 +1295,9 @@ def build():
                                                                       "the reference's pressing and open vertices"},
                            **(extra or {}), "if_mesh_not_whole": "not_compared"}}
 
-    def reference25(label, order, g):
+    def reference25(label, order, g, true_normal=False):
         return {"op": "same_mesh_contact_reference", "label": label, "reference": "cad_contact_reference.solve",
+                **({"contact_normal": "surfaces"} if true_normal else {}),
                 "expect": {"normal_force_n": {"tol": {"rel": g["normal_force_tol"][order]}},
                            "max_overlap_mm": {"tol": {"rel": g["overlap_tol"][order]}},
                            "force_n": {"tol": {"abs_of_norm": g["force_tol"][order]}},
@@ -1455,7 +1460,7 @@ def build():
         sphere_steps += [{"op": "run", "label": label, "interface": contact("body6", "body3"), "study": study(order),
                           "h_mm": 3.0, "surfaces": [sphere([0, 10, 0], 10)],
                           "expect": statics("~body3|body6", "body6", 1, "fixed")},
-                         reference25(label, order, g25["sphere_seat"])]
+                         reference25(label, order, g25["sphere_seat"], true_normal=True)]
     cases.append({
         "id": "CT25", "criteria": [2, 4], "status": "registered",
         "title": "Shallow curved contacts under a pressure that varies along them: two arcs and a spherical cap",
