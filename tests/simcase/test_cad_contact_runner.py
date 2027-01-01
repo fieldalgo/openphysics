@@ -291,9 +291,18 @@ class Record:
 
     def slave_triangles(self, tag):
         """The slave's contact triangles of ``tag``: the faces of the slave body's tetrahedra whose three corners are
-        slave vertices of the pair (the record's boundary faces hold only the exposed parts)."""
-        return tet_faces_on(self.tets[self.regions == self.names.index(self.contacts[tag]["slave"])],
-                            set(self.fields[tag]["nodes"].tolist()))
+        slave vertices of the pair and which the master has coincident (the record's boundary faces hold only the
+        exposed parts; a triangle of another face whose corners all lie on the contact's rim is not one)."""
+        slave = self.contacts[tag]["slave"]
+        master = next(b for b in tag[1:].split("|") if b != slave)
+        tris, opposite = tet_faces_on(self.tets[self.regions == self.names.index(slave)],
+                                      set(self.fields[tag]["nodes"].tolist()))
+        mt = self.tets[self.regions == self.names.index(master)]
+        faces = np.concatenate([mt[:, [a, b, c]] for a, b, c in ((0, 1, 2), (0, 1, 3), (0, 2, 3), (1, 2, 3))])
+        on_master = set(map(tuple, np.round(self.nodes[faces].mean(axis=1) * 1e12).astype(np.int64)))
+        keep = np.array([tuple(c) in on_master for c in np.round(self.nodes[tris].mean(axis=1) * 1e12)
+                         .astype(np.int64)], dtype=bool)
+        return tris[keep], opposite[keep]
 
     def vertex_weights(self, tag):
         """Each slave vertex's third of the area of its slave triangles (the corpus's weight, section 11.8)."""
@@ -499,6 +508,8 @@ def check_run(model, judge, rec, e, label, results):
         elif key == "walls_force_n":
             total = np.sum([rec.contacts[t]["force_n"] for t in ("~body8|body12", "~body12|body16")], axis=0)
             _vec(name, judge, total, want["value"], want["tol"])
+        elif key in ("contact_force_balances_load", "reaction_balances_load", "contact_moment_balances_load"):
+            statics_check(judge, rec, key, want, name)
         elif key == "reported":
             for what in want:
                 print(f"  reported {what}: " + json.dumps({t: {k: c[k] for k in ("normal_force_n", "area_mm2",
@@ -543,7 +554,209 @@ def run_step(model, step, judge, results):
           f"{rec.umax:.6e} m, contacts {json.dumps(rec.contacts)}, warnings {rec.values.get('warnings')}")
     results[step["label"]] = (rec, copy.deepcopy(model), step)
     check_run(model, judge, rec, step["expect"], step["label"], results)
+    if rec.contacts:
+        every_contact_run(judge, rec, step["label"], step.get("facet_span_deg", 0.0))
 
+
+# ---- the checks of every run with a contact (the corpus's every_contact_run) ---------------------
+
+def _groups(rec):
+    """The bodies that share mesh nodes (bonded) or a condition, joined: the parts whose balance the record's forces
+    decide (a condition's reaction cannot be split between the bodies it spans)."""
+    names = [n for n in rec.names if (rec.regions == rec.names.index(n)).any()]
+    nodes = {n: set(rec.body_nodes(n).tolist()) for n in names}
+    parent = {n: n for n in names}
+
+    def find(a):
+        while parent[a] != a:
+            a = parent[a]
+        return a
+
+    def join(a, b):
+        parent[find(a)] = find(b)
+
+    for i, a in enumerate(names):
+        for b in names[i + 1:]:
+            if nodes[a] & nodes[b]:
+                join(a, b)
+    on = {}
+    for c in rec.doc["conditions"]:
+        tris = rec.tris([f for f in c["faces"] if f in rec.faces]) if any(f in rec.faces for f in c["faces"]) else None
+        if tris is None:
+            continue
+        touched = [n for n in names if any(set(tri) <= nodes[n] for tri in tris.tolist())]
+        for a in touched[1:]:
+            join(touched[0], a)
+        on[c["id"]] = touched
+    groups = {}
+    for n in names:
+        groups.setdefault(find(n), []).append(n)
+    return list(groups.values()), on
+
+
+def every_contact_run(judge, rec, label, facet_span_deg=0.0):
+    """The corpus's every_contact_run: each group balances, each pair's force is its pressure's, no overlap beyond the
+    weighted conditions' allowance."""
+    v = rec.values
+    groups, on = _groups(rec)
+    loads, reactions = v.get("loads_n", {}), v.get("reactions_n", {})
+    for group in groups:
+        terms = [np.asarray(x, float) for cid, x in list(loads.items()) + list(reactions.items())
+                 if set(on.get(cid, [])) & set(group)]
+        for tag, c in rec.contacts.items():
+            a, b = tag[1:].split("|")
+            slave = c["slave"]
+            master = b if slave == a else a
+            if (slave in group) != (master in group):
+                terms.append(np.asarray(c["force_n"], float) * (1.0 if slave in group else -1.0))
+        if not terms:
+            continue
+        total = np.sum(terms, axis=0)
+        scale = max(float(np.linalg.norm(x)) for x in terms)
+        gate = max(1e-8 * scale, BALANCE_FLOOR_N)
+        judge.check(f"{label} balance {'+'.join(group)}", float(np.linalg.norm(total)) <= gate,
+                    f"loads + reactions + contact forces = {total.tolist()} N against the largest {scale:.6e} N "
+                    f"(gate 1e-8 of it, at least {BALANCE_FLOOR_N} N: {gate:.3e} N)")
+    for tag, c in rec.contacts.items():
+        tris, opposite = rec.slave_triangles(tag)
+        n = outward(rec.nodes, tris, opposite)
+        q = rec.nodes[tris]
+        area = 0.5 * np.linalg.norm(np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0]), axis=1)
+        pv = np.zeros(len(rec.nodes))
+        pv[rec.fields[tag]["nodes"]] = rec.fields[tag]["pressure"]
+        got = -np.sum((area * pv[tris].mean(axis=1))[:, None] * n, axis=0)
+        theta = max(_largest_bend(tris, n), math.radians(facet_span_deg))
+        tol = max(1e-9, 2 * (1 - math.cos(theta / 2)))
+        scale = max(float(c["normal_force_n"]), float(np.linalg.norm(c["force_n"])), 1e-300)
+        off = float(np.linalg.norm(got - np.asarray(c["force_n"], float))) / scale
+        judge.check(f"{label} {tag} force from pressure", off <= tol,
+                    f"-sum p n dA over the slave triangles {got.tolist()} N, force_n {c['force_n']} N, relative "
+                    f"{off:.3e} (gate {tol:.3e}: twice 1 - cos(theta / 2), theta {math.degrees(theta):.2f} deg the "
+                    "largest bend between neighbouring triangles of one face, or the arc the case says one triangle "
+                    "spans)")
+        # the conditions hold at the vertices in their weighted form (section 11.5): the weighted gap of field.contacts
+        # is not below rounding; between the vertices the sides may pass, by what max_overlap_mm reports
+        lowest = float(rec.fields[tag]["gap"].min()) * 1e3 if len(rec.fields[tag]["gap"]) else 0.0
+        allowed = PATCH_U * rec.umax * 1e3
+        judge.check(f"{label} {tag} overlap", lowest >= -allowed and float(c["max_overlap_mm"]) >= 0,
+                    f"lowest weighted gap of field.contacts {lowest:.3e} mm (gate -1e-9 of the largest displacement, "
+                    f"{-allowed:.3e} mm); max_overlap_mm {c['max_overlap_mm']!r} reported, between the vertices")
+
+
+PATCH_U = 1e-9
+#: rounding of a force on these parts: 1e-16 of E (2e11 Pa) times an area of 1e-4 m2 is 2e-9 N
+BALANCE_FLOOR_N = 1e-8
+
+
+def _largest_bend(tris, n):
+    """The largest angle between the normals of two triangles sharing an edge, below 45 degrees (a larger one is the
+    crease between two faces of the pair, not a curved face's facets)."""
+    by_edge = {}
+    for k, t in enumerate(tris.tolist()):
+        for i, j in ((0, 1), (1, 2), (2, 0)):
+            by_edge.setdefault((min(t[i], t[j]), max(t[i], t[j])), []).append(k)
+    worst = 0.0
+    for ks in by_edge.values():
+        if len(ks) == 2:
+            ang = math.acos(max(-1.0, min(1.0, float(np.dot(n[ks[0]], n[ks[1]])))))
+            if ang < math.radians(45):
+                worst = max(worst, ang)
+    return worst
+
+
+def _leaves(x):
+    if isinstance(x, dict):
+        return [_leaves(v) for v in x.values()]
+    if isinstance(x, list):
+        return [_leaves(v) for v in x]
+    return x
+
+
+def _tag(rec, want):
+    """The record's tag of the pair ``want`` names, whichever order it writes the bodies in."""
+    bodies = set(want[1:].split("|"))
+    return next((t for t in rec.contacts if set(t[1:].split("|")) == bodies), None)
+
+
+def _on_body(rec, body):
+    """The conditions whose faces are all on ``body``."""
+    _, on = _groups(rec)
+    return [cid for cid, bodies in on.items() if bodies == [body]]
+
+
+def _pressure_vector(rec, nodes, pressure):
+    pv = np.zeros(len(rec.nodes))
+    pv[np.asarray(nodes, dtype=np.int64)] = pressure
+    return pv
+
+
+def _triangle_forces(rec, tag, pv):
+    """Per slave triangle of ``tag``: its centroid (m), area (m2), outward normal, the force of the pressure ``pv``
+    (per mesh vertex, linear between the vertices) on the slave (N) and the pressure's first moment over it (N m,
+    about the origin), and the triangles."""
+    tris, opposite = rec.slave_triangles(tag)
+    n = outward(rec.nodes, tris, opposite)
+    q = rec.nodes[tris]
+    area = 0.5 * np.linalg.norm(np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0]), axis=1)
+    p = pv[tris]
+    force = -(area * p.mean(axis=1))[:, None] * n
+    first = (area / 12)[:, None] * (p.sum(axis=1)[:, None] * q.sum(axis=1) + np.einsum("ti,tij->tj", p, q))
+    return q.mean(axis=1), area, n, force, first, tris
+
+
+def statics_check(judge, rec, key, want, name):
+    """The statics a case's geometry decides: a body's contact force against its loads, a support's reaction against
+    every load, or the moment of the contact's pressure on a body against that of its loads."""
+    v = rec.values
+    loads, reactions = v.get("loads_n", {}), v.get("reactions_n", {})
+    if key == "reaction_balances_load":
+        kinds = {c["id"]: c["kind"] for c in rec.doc["conditions"]}
+        r = np.sum([reactions[c] for c in reactions if kinds.get(c) == want["support"]], axis=0)
+        total = np.sum(list(loads.values()), axis=0)
+        a = want["axis"]
+        off = abs(r[a] + total[a])
+        judge.check(name, off <= want["tol"]["rel"] * abs(total[a]),
+                    f"{want['support']} reaction {r[a]!r} N against the total load {total[a]!r} N along axis {a}, "
+                    f"off by {off:.3e} N (gate {want['tol']['rel']} of the load)")
+        return
+    tag = _tag(rec, want["tag"])
+    if tag is None:
+        judge.check(name, False, f"no values.contacts entry for {want['tag']} (have {list(rec.contacts)})")
+        return
+    c = rec.contacts[tag]
+    sign = 1.0 if c["slave"] == want["body"] else -1.0
+    mine = [x for x in _on_body(rec, want["body"]) if x in loads]
+    if key == "contact_force_balances_load":
+        load = np.sum([loads[x] for x in mine], axis=0)
+        a = want["axis"]
+        got = sign * c["force_n"][a]
+        off = abs(got + load[a])
+        judge.check(name, off <= want["tol"]["rel"] * abs(load[a]),
+                    f"contact force on {want['body']} {got!r} N against its load {load[a]!r} N along axis {a}, off "
+                    f"by {off:.3e} N (gate {want['tol']['rel']} of the load)")
+        return
+    p0 = np.asarray(want["about_mm"], float) * 1e-3
+    pv = _pressure_vector(rec, rec.fields[tag]["nodes"], rec.fields[tag]["pressure"])
+    _, area, n, _, first, tris = _triangle_forces(rec, tag, pv)
+    mag = (area * pv[tris].mean(axis=1))[:, None]
+    m_contact = sign * np.sum(np.cross(first - p0 * mag, -n), axis=0)
+    m_load = np.zeros(3)
+    for cid in mine:
+        (cond,) = [x for x in rec.doc["conditions"] if x["id"] == cid]
+        ft = rec.tris([f for f in cond["faces"] if f in rec.faces])
+        qq = rec.nodes[ft]
+        aa = 0.5 * np.linalg.norm(np.cross(qq[:, 1] - qq[:, 0], qq[:, 2] - qq[:, 0]), axis=1)
+        centroid = (qq.mean(axis=1) * aa[:, None]).sum(axis=0) / aa.sum()
+        m_load += np.cross(centroid - p0, np.asarray(loads[cid], float))
+    reach = float(np.linalg.norm(rec.nodes[rec.fields[tag]["nodes"]] - p0, axis=1).max())
+    theta = _largest_bend(tris, n)
+    tol = max(1e-9, 2 * (1 - math.cos(theta / 2)))
+    scale = float(c["normal_force_n"]) * reach
+    off = float(np.linalg.norm(m_contact + m_load))
+    judge.check(name, off <= tol * scale, f"moment of the contact's pressure on {want['body']} {m_contact.tolist()} "
+                f"N m and of its loads {m_load.tolist()} N m about {want['about_mm']} mm: off by {off:.3e} N m (gate "
+                f"{tol:.3e} of normal_force_n times the farthest contact vertex, {scale:.3e} N m; theta "
+                f"{math.degrees(theta):.2f} deg)")
 
 # ---- the same-mesh reference -------------------------------------------------------------------
 
@@ -704,6 +917,27 @@ def same_mesh_reference(model, step, judge, results):
             judge.check(name, err <= want["tol"]["rel"], f"record {rec_umax:.6e}, reference {ref_umax:.6e} mm (at the "
                         "vertices), "
                         f"relative {err:.3e} (gate {want['tol']['rel']})")
+        elif key in ("force_n", "shares_n"):
+            ref_pv = _pressure_vector(rec, r["vertex"], r["pressure"])
+            rec_pv = _pressure_vector(rec, rec.fields[tag]["nodes"], rec.fields[tag]["pressure"])
+            centre, _, _, f_ref, _, _ = _triangle_forces(rec, tag, ref_pv)
+            _, _, _, f_rec, _, _ = _triangle_forces(rec, tag, rec_pv)
+            if key == "force_n":
+                got, ref = np.asarray(c["force_n"], float), f_ref.sum(axis=0)
+                off = float(np.linalg.norm(got - ref)) / float(np.linalg.norm(ref))
+                judge.check(name, off <= want["tol"]["abs_of_norm"], f"record {got.tolist()} N, reference "
+                            f"{ref.tolist()} N (-sum p n dA of its pressures), relative {off:.3e} (gate "
+                            f"{want['tol']['abs_of_norm']})")
+            else:
+                s = want["split"]
+                side = centre[:, s["axis"]] * 1e3 < s["at_mm"]
+                comp = want["component"]
+                for part, mask in (("below", side), ("above", ~side)):
+                    a, b = float(f_rec[mask, comp].sum()), float(f_ref[mask, comp].sum())
+                    off = abs(a / b - 1)
+                    judge.check(f"{name} {part} {s['at_mm']} mm", off <= want["tol"]["rel"],
+                                f"record {a!r} N, reference {b!r} N (component {comp}, from each one's pressures), "
+                                f"relative {off:.3e} (gate {want['tol']['rel']})")
         elif key == "normal_force_n":
             err = abs(c["normal_force_n"] / ref_force - 1)
             judge.check(name, err <= want["tol"]["rel"], f"record {c['normal_force_n']!r}, reference {ref_force!r} N, "
@@ -938,6 +1172,16 @@ def refused(model, step, judge, results):
         check_params(judge, f"{label} params", got, want, step.get("params_tol", {}))
         if step.get("certificate") and got.get("free"):
             certificate(m, judge, label, step, doc, got)
+    if "params_reason" in step:
+        got = (reply.get("params") or {}).get("reason")
+        judge.check(f"{label} reason", got == step["params_reason"], f"{got} (want {step['params_reason']})")
+    if "params_name" in step:
+        values = [v for v in _flat(_leaves(reply.get("params") or {})) if isinstance(v, str)]
+        a, b = step["params_name"]["pair"]
+        judge.check(f"{label} names the pair", any(v in (f"~{a}|{b}", f"~{b}|{a}") for v in values),
+                    f"string values of params: {values}")
+        for body in step["params_name"]["bodies"]:
+            judge.check(f"{label} names {body}", body in values, f"string values of params: {values}")
     if "duration_at_most_s" in step:
         d = (reply.get("params") or {}).get("duration_s")
         judge.check(f"{label} duration_s", isinstance(d, (int, float)) and d <= step["duration_at_most_s"],
