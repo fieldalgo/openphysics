@@ -53,6 +53,8 @@ def test_the_check_changes_no_array_and_no_other_diagnostic(on_and_off):
     assert [c for c in codes(on) if c[0] not in mine] == [c for c in codes(off) if c[0] not in mine]
     assert on.time_step_check is not None and on.time_step_check.status in ("silent", "warn")
     assert on.time_step_check.change is not None
+    expected = set() if on.time_step_check.status == "silent" else {"last_window", "force"}
+    assert set(on.time_step_check.others) == expected                  # information, measured when it warns
     assert on.timings["time_step_check"] > 0
 
 

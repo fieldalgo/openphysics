@@ -1976,6 +1976,19 @@ def interface_peak_2d(result, upto=None):
     return _time_step.peak(result.solid.displacement, shared, last)
 
 
+def _time_step_others_2d(result, upto, start, kwargs):
+    """The information-only quantities of the time-step check on a 2D run, up to instant ``upto``: the RMS of the
+    largest interface displacement from the time ``start`` on, and the largest interface force magnitude (N/m)."""
+    solid_map = np.asarray(result.solid_node_map)
+    shared = np.flatnonzero(np.isin(solid_map, np.asarray(result.fluid_node_map)))
+    sizes = _time_step.magnitudes(result.solid.displacement, shared, upto)
+    force = fluid_boundary_force_history(result.flow, ["interface"], mass_density=kwargs["mass_density"],
+                                         dynamic_viscosity=kwargs["dynamic_viscosity"],
+                                         prescribed_velocity=kwargs["prescribed_velocity"])[:upto]
+    return {"last_window": _time_step.window_rms(np.asarray(result.time)[:upto + 1], sizes, start),
+            "force": float(np.max(np.linalg.norm(force, axis=1))) if len(force) else None}
+
+
 def check_time_step_2d(mesh, result, *, inflow_first=None, inflow_peak=None, why="", **kwargs):
     """The time-step check of a transient 2D run (``galerkin._fsi_time_step``): ``result`` is what
     ``solve_transient_fsi_2d(mesh, **kwargs)`` returned. Solves the case once more at twice the step and returns a
@@ -1987,4 +2000,7 @@ def check_time_step_2d(mesh, result, *, inflow_first=None, inflow_peak=None, why
                                    solid_region=kwargs.get("solid_region", "solid"))
     return _time_step.check_time_step(lambda **kw: solve_transient_fsi_2d(mesh, **kw), kwargs,
                                       lambda upto: interface_peak_2d(result, upto), interface_peak_2d,
-                                      first_period=period, inflow_first=inflow_first, inflow_peak=inflow_peak, why=why)
+                                      first_period=period, inflow_first=inflow_first, inflow_peak=inflow_peak, why=why,
+                                      fine_others_of=lambda upto, start: _time_step_others_2d(result, upto, start, kwargs),
+                                      coarse_others_of=lambda coarse, start: _time_step_others_2d(
+                                          coarse, len(coarse.time) - 1, start, kwargs))
