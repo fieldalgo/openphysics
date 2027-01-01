@@ -271,6 +271,7 @@ def resolve_envelope(tree: dict, result) -> Any:
     if result.diagnostics.errors:
         return result
     _merge(result, tree, views)
+    _check_material_pairs(result)
     _check_materials(tree, result, checks)
     graph = _check_couplings(tree, views, checks)
     if graph is not None:
@@ -284,6 +285,15 @@ def resolve_envelope(tree: dict, result) -> Any:
         doc.views = {name: r.document() for name, r in views.items()}
         result._document = doc
     return result
+
+
+def _check_material_pairs(result) -> None:
+    """``W-MATERIAL-PAIR`` on the materials as the document has them: each view holds only the properties its physics
+    reads, so no view sees a pair that two physics read, one property each. Said once, as a document of one physics."""
+    from . import material_pairs
+    from .diagnostics import acknowledge
+    _merge_diagnostics(result.diagnostics, [acknowledge(d, reason) if reason else d
+                                            for d, reason in material_pairs.check(result)])
 
 
 def _merge_diagnostics(into: DiagnosticList, found) -> None:

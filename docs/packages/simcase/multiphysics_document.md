@@ -80,6 +80,12 @@ property no physics reads stays, so its value is checked and reported unused
 (`I-UNUSED-PROPERTY`). Diagnostics keep their document paths, and a diagnostic two views give
 for a shared block is reported once.
 
+A view that keeps one property of a material cannot see a pair that two physics read, one property each. So the
+document's materials, as written, are checked once more for properties that no ordinary uniform material has together
+(`W-MATERIAL-PAIR`), with the code, path and words of a single-physics document that reads both: a chain of a metal's
+electrical conductivity and a plastic's thermal conductivity warns as its `joule.steady2d` document does.
+[Tests](../../../tests/simcase/test_multiphysics_material_pair.py).
+
 Physics names are identifiers (letters, digits and `_`). The coupled types are
 `electric.steady2d`, `thermal.steady2d`, `mechanics.thermoelastic2d` and `em.modes2d` on 2D
 regions, and `electric.steady3d`, `thermal.steady3d`, `thermal.conjugate3d` and `mechanics.thermoelastic3d` on one

@@ -74,6 +74,11 @@ couplings`. 형상은 버전 1 블록입니다([형상 문서](geometry_document
 남겨서 값을 검사하고 쓰이지 않는다고 알립니다(`I-UNUSED-PROPERTY`). 진단은 문서 경로를 그대로
 쓰고, 두 뷰가 공유 블록에 대해 같은 진단을 내면 한 번만 알립니다.
 
+재료의 물성 하나만 남긴 뷰는 두 물리가 하나씩 읽는 물성의 짝을 보지 못합니다. 그래서 문서의 재료를 쓴 그대로 한 번 더
+검사해, 보통의 균일한 재료가 함께 갖지 않는 물성을 찾습니다(`W-MATERIAL-PAIR`). 코드, 경로, 말은 둘을 다 읽는 단일 물리
+문서와 같습니다. 금속의 전기전도도와 플라스틱의 열전도도로 된 사슬은 그 `joule.steady2d` 문서처럼 경고합니다.
+[시험](../../../../../../tests/simcase/test_multiphysics_material_pair.py).
+
 물리 이름은 식별자(문자, 숫자, `_`)입니다. 결합을 지원하는 유형은 2D 영역에서
 `electric.steady2d`, `thermal.steady2d`, `mechanics.thermoelastic2d`, `em.modes2d`, 그리고 `3d` 성분
 하나에서 `electric.steady3d`, `thermal.steady3d`, `thermal.conjugate3d`, `mechanics.thermoelastic3d`입니다
