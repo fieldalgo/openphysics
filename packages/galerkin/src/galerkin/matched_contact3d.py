@@ -54,6 +54,8 @@ __all__ = ["ContactHoldingError", "CurvedContactWarning", "MatchedContactSurface
 MATCH = 1e-9
 #: a rigid motion is free when its singular value in the holding check is at most this share of the largest
 FREE = 1e-9
+#: a component of a free motion below this share of its row's largest (rotations times the body's size) is zero
+ROUND = 1e-6
 #: after the solve a vertex touches when its gap is at most this share of the largest displacement, and presses when
 #: its pressure is above this share of the largest pressure (without the floor such cases cycled; with it they settled
 #: in 2 or 3 sets)
@@ -344,28 +346,34 @@ def _rigid(systems, offsets, contact_bodies):
 
 def _physical(Z, owner, motion, systems, count):
     """Motions Z (k, columns of R) as rigid motions of every body (k, B, 6): translation per unit, rotation in rad about
-    the centroid, reduced to row echelon form in body order."""
-    out = np.zeros((Z.shape[0], count, 6))
+    the centroid, in reduced row echelon form in body order. The elimination runs on rotations times the body's size,
+    so that both kinds compare; an entry below ``ROUND`` of its row's largest there is taken as zero."""
+    scaled = np.zeros((Z.shape[0], count, 6))
+    size = np.array([s["size"] for s in systems])
     for j, b in enumerate(owner):
-        m = motion[j] * np.concatenate([np.ones(3), np.full(3, 1 / systems[b]["size"])])
-        out[:, b] += Z[:, j, None] * m
-    flat = out.reshape(len(out), -1)
-    flat = flat / np.abs(flat).max(axis=1, keepdims=True)
+        scaled[:, b] += Z[:, j, None] * motion[j]
+    flat = scaled.reshape(len(scaled), -1)
     row = 0
     for col in range(flat.shape[1]):                                                  # Gauss-Jordan, partial pivoting
         if row == len(flat):
             break
+        flat = flat / np.maximum(np.abs(flat).max(axis=1, keepdims=True), 1e-300)
+        flat[np.abs(flat) <= ROUND] = 0.0
         pivot = row + int(np.argmax(np.abs(flat[row:, col])))
-        if abs(flat[pivot, col]) <= 1e-9:
-            flat[row:, col] = 0.0
+        if flat[pivot, col] == 0:
             continue
         flat[[row, pivot]] = flat[[pivot, row]]
         flat[row] /= flat[row, col]
         others = np.arange(len(flat)) != row
         flat[others] -= np.outer(flat[others, col], flat[row])
         row += 1
-    flat[np.abs(flat) <= 1e-12] = 0.0
-    return flat.reshape(out.shape)
+    flat = flat / np.maximum(np.abs(flat).max(axis=1, keepdims=True), 1e-300)
+    flat[np.abs(flat) <= ROUND] = 0.0
+    out = flat.reshape(scaled.shape).copy()
+    out[:, :, 3:] /= size[None, :, None]                                              # rotations in rad
+    flat = out.reshape(len(out), -1)
+    lead = np.array([r[np.flatnonzero(r)[0]] for r in flat])
+    return (flat / lead[:, None]).reshape(out.shape)
 
 
 def _describe(free, centroids):
