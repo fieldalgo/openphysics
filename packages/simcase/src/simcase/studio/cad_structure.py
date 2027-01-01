@@ -410,6 +410,25 @@ def anchor_refusal(doc, solid, bonded, whole=None, bodies=None, contacts=()):
     return None
 
 
+def held_by_contact(doc, solid, bonded, contacts):
+    """Whether a group of bodies (joined by bonded areas) in one of the pairs in contact ``contacts`` (their tags) has no
+    face that its own supports hold in all three components, a fixed face or a displacement giving dx, dy and dz, so
+    that the contact holds it in some direction (cad_document_v17.md section 11.10). Known from the document before
+    meshing; a group held by symmetry faces alone counts as held by the contact, which can only overstate its time."""
+    touching = {b for c in solid.get("contacts", []) if c["tag"] in set(contacts) for b in c["bodies"]}
+    if not touching:
+        return False
+    faces = cad_mesh.faces_of_solid(solid)
+    whole = set()
+    for c in _structural(doc):
+        full = c["kind"] == "fixed" or (c["kind"] == "displacement" and all(c.get(k) is not None for k in ("dx", "dy", "dz")))
+        for face in c.get("faces", []) if full else ():
+            entry = faces.get(face)
+            if entry is not None and entry.get("exposed_area_mm2", entry["area_mm2"]) > 0:
+                whole.add(cad_mesh.tag_bodies(face)[0])
+    return any(touching & set(group) and not whole & set(group) for group in cad_heat.thermal_groups(solid, bonded))
+
+
 def element_order_refusal(doc, solid, study, heat, several_meshes):
     """CAD_ELEMENT_ORDER (cad_document_v16.md section 15.3): a study at order 2 with a combination order 2 does
     not solve yet, after the material properties and before version 14's table and reference checks (so that
@@ -1005,9 +1024,10 @@ def contact_memory_refusal(check, vertices, order=1):
     elif check["method"] == "count":
         why = f"would need about {need:,} MB, over the {limit:,} MB memory limit"
     elif check["method"] == "count_capped":
-        why = f"would need more memory than the {limit:,} MB limit allows: counting it alone passed its share of the limit"
+        why = f"would need more memory than the {limit:,} MB limit allows: counting it alone passed the memory the run had left"
     else:
-        why = f"could not be counted within the {limit:,} MB memory limit ({check.get('reason', 'unknown')})"
+        why = (f"could not be counted ({check.get('reason', 'unknown')}), and its bound, about {need:,} MB, is over the "
+               f"{limit:,} MB memory limit")
     return _refused("CAD_STRUCTURE", f"The contact solve of {check['unknowns']:,} unknowns {why}; nothing was factored. Use "
                     "a larger mesh size.", reason="contact_memory", unknowns=int(check["unknowns"]),
                     contact_vertices=int(vertices), need_mb=need, limit_mb=limit, element_order=int(order),
