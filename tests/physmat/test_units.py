@@ -1297,10 +1297,12 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # I-INLET-UNSETTLED of the same documents (a last output before the run settles): 452 and 65 until then.
     # W-RICHARDS-STEP-ERROR and I-RICHARDS-STEP-NOT-JUDGED of flow.richards2d's step check: 447, 317 and 64 until then.
     # I-MODES-NOT-MATCHED of a multiphysics sweep with optical modes: 458 and 68 until then.
-    assert len(codes) == 459
+    # W-FSI-TIME-STEP, W-FSI-TIME-STEP-UNCHECKED, I-FSI-TIME-STEP-NOT-CHECKED and I-FSI-TIME-STEP-RINGING of
+    # fsi.transient2d's time-step check: 459, 324 and 69 until then.
+    assert len(codes) == 463
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 66
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 324
-    assert sum(1 for c in codes.values() if c["severity"] == "info") == 69
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 326
+    assert sum(1 for c in codes.values() if c["severity"] == "info") == 71
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
         assert c["en"] and c["ko"]
