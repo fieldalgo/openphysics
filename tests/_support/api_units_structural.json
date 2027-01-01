@@ -661,7 +661,7 @@
     {"name": "rough_normals", "category": "positional data", "source": "matched-mesh contact 3D (2027-01-01)", "scope": ["galerkin.matched_contact3d"], "note": "fitted_normals: (K, 3) rough unit normals at the points, only to start the fit", "reviewer_note": "Directions; no units."},
     {"name": "sets", "category": "index or count", "source": "matched-mesh contact 3D time limit (2027-01-01)", "scope": ["galerkin.matched_contact3d"], "note": "ContactTimeLimitError: the active sets begun before the stop", "reviewer_note": "A count, not a quantity."},
     {"name": "inner_solves", "category": "index or count", "source": "matched-mesh contact 3D time limit (2027-01-01)", "scope": ["galerkin.matched_contact3d"], "note": "ContactTimeLimitError: the solves with the contact's matrix before the stop", "reviewer_note": "A count, not a quantity."},
-    {"name": "inner_iterations", "category": "index or count", "source": "matched-mesh contact 3D time limit (2027-01-01)", "scope": ["galerkin.matched_contact3d"], "note": "ContactTimeLimitError: the conjugate-gradient iterations of those solves (0 with a factor)", "reviewer_note": "A count, not a quantity."},
+    {"name": "inner_iterations", "category": "index or count", "source": "matched-mesh contact 3D time limit (2027-01-01)", "scope": ["galerkin.matched_contact3d"], "note": "ContactTimeLimitError: the MINRES steps of those solves (0 with a factor)", "reviewer_note": "A count, not a quantity."},
     {"name": "set_size", "category": "index or count", "source": "matched-mesh contact 3D time limit (2027-01-01)", "scope": ["galerkin.matched_contact3d"], "note": "ContactTimeLimitError: the contact vertices in the set being solved at the stop", "reviewer_note": "A count, not a quantity."}
   ]
 }
