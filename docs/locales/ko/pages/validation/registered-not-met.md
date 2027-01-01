@@ -5392,6 +5392,219 @@
   - **다음 조치:** 문서에 없음
   - **영향:** 레퍼런스 도구 비교: 확립되지 않음: "X2′; 비교: 산화막과 비아를 3.4, 2.4, 1.7 µm로 세분화한 카드 1: e(1.7 µm)와 e(1.7) / e(3.4); 기준: 1e-2, 0.5"
 
+## validation
+
+### [platform-tests.md](platform-tests.md)
+
+- **항목** ([플랫폼의 반올림](platform-tests.md#플랫폼의-반올림)): 시험: `tests/galerkin/test_transient_heat_relaxes_to_ambient.py::test_a_body_cooled_to_its_ambient_runs_through`; 플랫폼: macOS; 등록 기준: step imbalance within 4 eps of the balance's own summands; 그곳에서 잰 값: 6.8 eps at step 48 (2.4e5 s); Linux: 0.39 eps; 판정: 등록, 미충족 (macOS)
+  - **원인:** "시험의 한계가 다른 BLAS, LAPACK, SuperLU 빌드의 반올림"
+  - **다음 조치:** "그런 한계와 첫 줄의 계수 4는 사용자가 정합니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: 6.8 eps at step 48 (2.4e5 s)"
+- **항목** ([플랫폼의 반올림](platform-tests.md#플랫폼의-반올림)): 시험: `tests/galerkin/test_transient_heat_relaxes_to_ambient.py::test_short_steps_after_the_body_has_relaxed_run_through`; 플랫폼: macOS; 등록 기준: the same run, then 20 short steps; 그곳에서 잰 값: stops at step 48, as above; Linux: passes; 판정: 등록, 미충족 (macOS)
+  - **원인:** "시험의 한계가 다른 BLAS, LAPACK, SuperLU 빌드의 반올림"
+  - **다음 조치:** "그런 한계와 첫 줄의 계수 4는 사용자가 정합니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: stops at step 48, as above"
+- **항목** ([플랫폼의 반올림](platform-tests.md#플랫폼의-반올림)): 시험: `tests/galerkin/test_state_space_structure3d.py::test_d2_the_static_response_is_that_of_the_full_model`; 플랫폼: macOS; 등록 기준: max relative difference <= 1e-9 (kappa eps = 8.9e-9, kappa = 4.0e7); 그곳에서 잰 값: 2.39e-9; Linux: 2.85e-10; 판정: 등록, 미충족 (macOS)
+  - **원인:** "시험의 한계가 다른 BLAS, LAPACK, SuperLU 빌드의 반올림"
+  - **다음 조치:** "그런 한계와 첫 줄의 계수 4는 사용자가 정합니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: 2.39e-9"
+- **항목** ([플랫폼의 반올림](platform-tests.md#플랫폼의-반올림)): 시험: `tests/galerkin/test_magnetostatics3d_nonlinear.py::test_linear_curve_one_iteration_and_stage_one_linkage`; 플랫폼: macOS; 등록 기준: two direct solves agree to 1e-12; 그곳에서 잰 값: 1.29e-12; Linux: 6.2e-13; 판정: 등록, 미충족 (macOS)
+  - **원인:** "시험의 한계가 다른 BLAS, LAPACK, SuperLU 빌드의 반올림"
+  - **다음 조치:** "그런 한계와 첫 줄의 계수 4는 사용자가 정합니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: 1.29e-12"
+- **항목** ([플랫폼의 반올림](platform-tests.md#플랫폼의-반올림)): 시험: `tests/galerkin/test_stokes_direct_acceptance.py::test_a_long_thin_channel`; 플랫폼: macOS; 등록 기준: error <= 1e-15 r + 1e-12 (1.0e-9 at r = 1e6); 그곳에서 잰 값: 1.07e-9 and 1.72e-9; Linux: 0.7e-10 to 2.1e-10; 판정: 등록, 미충족 (macOS)
+  - **원인:** "시험의 한계가 다른 BLAS, LAPACK, SuperLU 빌드의 반올림"
+  - **다음 조치:** "그런 한계와 첫 줄의 계수 4는 사용자가 정합니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: 1.07e-9 and 1.72e-9"
+- **항목** ([플랫폼의 반올림](platform-tests.md#플랫폼의-반올림)): 시험: `tests/galerkin/test_substructuring3d.py::test_sound_parts_are_not_refused`; 플랫폼: macOS; 등록 기준: rigid mass ratios 1 to rtol 1e-6; 그곳에서 잰 값: 1.5e-6; Linux: 8.2e-7; 판정: 등록, 미충족 (macOS)
+  - **원인:** "시험의 한계가 다른 BLAS, LAPACK, SuperLU 빌드의 반올림"
+  - **다음 조치:** "그런 한계와 첫 줄의 계수 4는 사용자가 정합니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: 1.5e-6"
+- **항목** ([플랫폼의 반올림](platform-tests.md#플랫폼의-반올림)): 시험: `tests/galerkin/test_static_rounding3d.py::test_a_small_part_is_judged_by_its_own_strain`; 플랫폼: macOS; 등록 기준: the unrefined error >= 1e-2 (the case shown); 그곳에서 잰 값: 9.96e-3; Linux: 6.1e-2; 판정: 등록, 미충족 (macOS)
+  - **원인:** "시험의 한계가 다른 BLAS, LAPACK, SuperLU 빌드의 반올림"
+  - **다음 조치:** "그런 한계와 첫 줄의 계수 4는 사용자가 정합니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: 9.96e-3"
+- **항목** ([플랫폼의 반올림](platform-tests.md#플랫폼의-반올림)): 시험: `tests/galerkin/test_plate_shell_rounding.py::test_very_thin_plates_deflect_as_thin_ones_do`; 플랫폼: macOS; 등록 기준: rounding estimate <= 1e-10; 그곳에서 잰 값: 1.35e-10; Linux: 5.1e-11; 판정: 등록, 미충족 (macOS)
+  - **원인:** "시험의 한계가 다른 BLAS, LAPACK, SuperLU 빌드의 반올림"
+  - **다음 조치:** "그런 한계와 첫 줄의 계수 4는 사용자가 정합니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: 1.35e-10"
+- **항목** ([플랫폼의 반올림](platform-tests.md#플랫폼의-반올림)): 시험: `tests/galerkin/test_electrostatic_actuation.py::test_b9_units`; 플랫폼: macOS; 등록 기준: unit-scaled path within 1e-9 of the largest; 그곳에서 잰 값: 1.07e-9; Linux: 4.6e-11; 판정: 등록, 미충족 (macOS)
+  - **원인:** "시험의 한계가 다른 BLAS, LAPACK, SuperLU 빌드의 반올림"
+  - **다음 조치:** "그런 한계와 첫 줄의 계수 4는 사용자가 정합니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: 1.07e-9"
+- **항목** ([플랫폼의 반올림](platform-tests.md#플랫폼의-반올림)): 시험: `tests/galerkin/test_heat_balance_floor.py::test_f1_the_3d_rod_is_accepted`; 플랫폼: macOS; 등록 기준: the rod's conservation residual above 1e-10 (the case the rule is for); 그곳에서 잰 값: 7.0e-11; Linux: above 1e-10; 판정: 등록, 미충족 (macOS)
+  - **원인:** "시험의 한계가 다른 BLAS, LAPACK, SuperLU 빌드의 반올림"
+  - **다음 조치:** "그런 한계와 첫 줄의 계수 4는 사용자가 정합니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: 7.0e-11"
+- **항목** ([플랫폼의 반올림](platform-tests.md#플랫폼의-반올림)): 시험: `tests/galerkin/test_transient_buoyant_flow.py::test_kelvin_m_a_slow_phase_at_a_few_eps_is_no_rounding_stop`; 플랫폼: macOS; 등록 기준: error <= 5 eps 300 / 3e-12 (0.111); 그곳에서 잰 값: 0.192; Linux: within; 판정: 등록, 미충족 (macOS)
+  - **원인:** "시험의 한계가 다른 BLAS, LAPACK, SuperLU 빌드의 반올림"
+  - **다음 조치:** "그런 한계와 첫 줄의 계수 4는 사용자가 정합니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: 0.192"
+- **항목** ([플랫폼의 반올림](platform-tests.md#플랫폼의-반올림)): 시험: `tests/galerkin/test_axisymmetric_tm0_lowfreq.py::test_l1_static_field_on_the_axis_patch`; 플랫폼: macOS; 등록 기준: field within 2 (kl)^2 + 1e-8 of (0, -1); 그곳에서 잰 값: 2.03e-8; Linux: 3.6e-15; 판정: 등록, 미충족 (macOS)
+  - **원인:** "시험의 한계가 다른 BLAS, LAPACK, SuperLU 빌드의 반올림"
+  - **다음 조치:** "그런 한계와 첫 줄의 계수 4는 사용자가 정합니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: 2.03e-8"
+- **항목** ([플랫폼의 반올림](platform-tests.md#플랫폼의-반올림)): 시험: `tests/galerkin/test_amg_cycle.py::test_a_scalar_cycle_smooths_its_one_by_one_blocks_bit_for_bit`; 플랫폼: macOS; 등록 기준: the sweep equals PyAMG's bit for bit; 그곳에서 잰 값: last bits differ; Linux: equal; 판정: 등록, 미충족 (macOS)
+  - **원인:** "시험의 한계가 다른 BLAS, LAPACK, SuperLU 빌드의 반올림"
+  - **다음 조치:** "그런 한계와 첫 줄의 계수 4는 사용자가 정합니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: last bits differ"
+- **항목** ([플랫폼의 반올림](platform-tests.md#플랫폼의-반올림)): 시험: `tests/galerkin/test_amg_cycle.py::test_the_scalar_sweep_is_used_whatever_the_index_type`; 플랫폼: macOS; 등록 기준: the same; 그곳에서 잰 값: last bits differ; Linux: equal; 판정: 등록, 미충족 (macOS)
+  - **원인:** "시험의 한계가 다른 BLAS, LAPACK, SuperLU 빌드의 반올림"
+  - **다음 조치:** "그런 한계와 첫 줄의 계수 4는 사용자가 정합니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: last bits differ"
+- **항목** ([플랫폼의 반올림](platform-tests.md#플랫폼의-반올림)): 시험: `tests/galerkin/test_amg_cycle.py::test_the_heat_and_elastic_preconditioners_use_the_cycle`; 플랫폼: macOS; 등록 기준: the same; 그곳에서 잰 값: last bits differ; Linux: equal; 판정: 등록, 미충족 (macOS)
+  - **원인:** "시험의 한계가 다른 BLAS, LAPACK, SuperLU 빌드의 반올림"
+  - **다음 조치:** "그런 한계와 첫 줄의 계수 4는 사용자가 정합니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: last bits differ"
+- **항목** ([플랫폼의 반올림](platform-tests.md#플랫폼의-반올림)): 시험: `tests/simcase/test_thermoelectric_physmat_sigma.py::test_e1_copper_at_450_k`; 플랫폼: macOS; 등록 기준: physmat's copper sigma at 450 K is 36416605.97232337 S/m; 그곳에서 잰 값: 36416605.97232338; Linux: 36416605.97232337; 판정: 등록, 미충족 (macOS)
+  - **원인:** "시험의 한계가 다른 BLAS, LAPACK, SuperLU 빌드의 반올림"
+  - **다음 조치:** "그런 한계와 첫 줄의 계수 4는 사용자가 정합니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: 36416605.97232338"
+- **항목** ([플랫폼의 반올림](platform-tests.md#플랫폼의-반올림)): 시험: `tests/galerkin/test_semiconductor_small_signal.py::test_gate_2_the_adjoint_scale_against_the_harmonic_one`; 플랫폼: Windows; 등록 기준: scale ratio <= 1.5; 그곳에서 잰 값: 1.5297; Linux: 1.498; 판정: 등록, 미충족 (Windows)
+  - **원인:** "시험의 한계가 다른 BLAS, LAPACK, SuperLU 빌드의 반올림"
+  - **다음 조치:** "그런 한계와 첫 줄의 계수 4는 사용자가 정합니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: 1.5297"
+- **항목** ([플랫폼의 반올림](platform-tests.md#플랫폼의-반올림)): 시험: `tests/galerkin/test_state_space_structure3d.py::test_r1_a_model_that_rounding_has_taken_over_is_refused`; 플랫폼: Windows; 등록 기준: at 1 MPa the model is built with an error estimate below 10; 그곳에서 잰 값: refused at 24.4; Linux: below 10; 판정: 등록, 미충족 (Windows)
+  - **원인:** "시험의 한계가 다른 BLAS, LAPACK, SuperLU 빌드의 반올림"
+  - **다음 조치:** "그런 한계와 첫 줄의 계수 4는 사용자가 정합니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: refused at 24.4"
+- **항목** ([플랫폼의 반올림](platform-tests.md#플랫폼의-반올림)): 시험: `tests/simcase/test_studio_frame.py::test_f7_the_record_fixtures_hold`; 플랫폼: Windows; 등록 기준: beam_modes' frequencies within the fixture's tolerance; 그곳에서 잰 값: 1.07e-9 apart; Linux: within; 판정: 등록, 미충족 (Windows)
+  - **원인:** "시험의 한계가 다른 BLAS, LAPACK, SuperLU 빌드의 반올림"
+  - **다음 조치:** "그런 한계와 첫 줄의 계수 4는 사용자가 정합니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: 1.07e-9 apart"
+- **항목** ([플랫폼의 반올림](platform-tests.md#플랫폼의-반올림)): 시험: `tests/simcase/test_studio_shell.py::test_p2_p_the_route_is_simcase_run_and_its_record_the_result`; 플랫폼: macOS; 등록 기준: the route within 20 s; 그곳에서 잰 값: 21.7 s; Linux: within; 판정: 등록, 미충족 (macOS)
+  - **원인:** "시험의 한계가 다른 BLAS, LAPACK, SuperLU 빌드의 반올림"
+  - **다음 조치:** "그런 한계와 첫 줄의 계수 4는 사용자가 정합니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: 21.7 s"
+- **항목** ([메시 생성기의 반올림](platform-tests.md#메시-생성기의-반올림)): 시험: `tests/simcase/test_mechanics_regions.py::test_r4_lame_thick_cylinder_converges_at_second_order`; 플랫폼: macOS, Windows; 등록 기준: orders >= 1.8; 그곳에서 잰 값: 1.73 (macOS), 1.75 (Windows); Linux: 1.89; 판정: 등록, 미충족 (macOS, Windows)
+  - **원인:** "메시가 다르고, 그에 달린 결과도 시험의 정밀도에서 다릅니다."
+  - **다음 조치:** "플랫폼 사이에 메시가 같아지면 다시 잽니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: 1.73 (macOS), 1.75 (Windows)"
+- **항목** ([메시 생성기의 반올림](platform-tests.md#메시-생성기의-반올림)): 시험: `tests/simcase/test_mechanics_connections3d.py::test_the_axial_frequency_of_a_rod_with_a_tip_mass_and_a_spring`; 플랫폼: macOS; 등록 기준: orders >= 1.8; 그곳에서 잰 값: 1.75; Linux: >= 1.8; 판정: 등록, 미충족 (macOS)
+  - **원인:** "메시가 다르고, 그에 달린 결과도 시험의 정밀도에서 다릅니다."
+  - **다음 조치:** "플랫폼 사이에 메시가 같아지면 다시 잽니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: 1.75"
+- **항목** ([메시 생성기의 반올림](platform-tests.md#메시-생성기의-반올림)): 시험: `tests/simcase/test_flow2d_prescribed_flow.py::test_q3_a_developing_channel_changes_by_less_than_a_percent`; 플랫폼: macOS; 등록 기준: change < 1 %; 그곳에서 잰 값: 1.43 %; Linux: 0.88 %; 판정: 등록, 미충족 (macOS)
+  - **원인:** "메시가 다르고, 그에 달린 결과도 시험의 정밀도에서 다릅니다."
+  - **다음 조치:** "플랫폼 사이에 메시가 같아지면 다시 잽니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: 1.43 %"
+- **항목** ([메시 생성기의 반올림](platform-tests.md#메시-생성기의-반올림)): 시험: `tests/simcase/test_mhd2d_user_findings.py::test_the_pressure_drop_between_two_applied_pressures`; 플랫폼: macOS; 등록 기준: second error below half the first; 그곳에서 잰 값: 0.0240 against 0.0223; Linux: below; 판정: 등록, 미충족 (macOS)
+  - **원인:** "메시가 다르고, 그에 달린 결과도 시험의 정밀도에서 다릅니다."
+  - **다음 조치:** "플랫폼 사이에 메시가 같아지면 다시 잽니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: 0.0240 against 0.0223"
+- **항목** ([메시 생성기의 반올림](platform-tests.md#메시-생성기의-반올림)): 시험: `tests/simcase/test_mhd2d_user_findings.py::test_an_inlet_beside_a_wall_says_that_its_mean_pressure_does_not_converge`; 플랫폼: macOS; 등록 기준: 4.9e-4 within 20 %; 그곳에서 잰 값: 7.8e-4; Linux: within; 판정: 등록, 미충족 (macOS)
+  - **원인:** "메시가 다르고, 그에 달린 결과도 시험의 정밀도에서 다릅니다."
+  - **다음 조치:** "플랫폼 사이에 메시가 같아지면 다시 잽니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: 7.8e-4"
+- **항목** ([메시 생성기의 반올림](platform-tests.md#메시-생성기의-반올림)): 시험: `tools/tests/test_warning_guide.py::test_the_skin_depth_run`; 플랫폼: macOS; 등록 기준: 9.42 within 0.02; 그곳에서 잰 값: 9.528; Linux: within; 판정: 등록, 미충족 (macOS)
+  - **원인:** "메시가 다르고, 그에 달린 결과도 시험의 정밀도에서 다릅니다."
+  - **다음 조치:** "플랫폼 사이에 메시가 같아지면 다시 잽니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: 9.528"
+- **항목** ([메시 생성기의 반올림](platform-tests.md#메시-생성기의-반올림)): 시험: `tools/tests/test_warning_guide.py::test_the_sliding_contact_run`; 플랫폼: macOS; 등록 기준: 5.49 within 0.01; 그곳에서 잰 값: 5.473; Linux: within; 판정: 등록, 미충족 (macOS)
+  - **원인:** "메시가 다르고, 그에 달린 결과도 시험의 정밀도에서 다릅니다."
+  - **다음 조치:** "플랫폼 사이에 메시가 같아지면 다시 잽니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: 5.473"
+- **항목** ([메시 생성기의 반올림](platform-tests.md#메시-생성기의-반올림)): 시험: `tools/tests/test_engine_guides.py::test_elastic_arm`; 플랫폼: macOS; 등록 기준: 22.3 MPa within 1 %; 그곳에서 잰 값: 23.08 MPa; Linux: within; 판정: 등록, 미충족 (macOS)
+  - **원인:** "메시가 다르고, 그에 달린 결과도 시험의 정밀도에서 다릅니다."
+  - **다음 조치:** "플랫폼 사이에 메시가 같아지면 다시 잽니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: 23.08 MPa"
+- **항목** ([메시 생성기의 반올림](platform-tests.md#메시-생성기의-반올림)): 시험: `tests/sipi/test_conductor.py::test_coupled_resistance_refinement_and_return_currents`; 플랫폼: macOS; 등록 기준: coarse against fine < 5 %; 그곳에서 잰 값: 5.05 %; Linux: 4.09 %; 판정: 등록, 미충족 (macOS)
+  - **원인:** "메시가 다르고, 그에 달린 결과도 시험의 정밀도에서 다릅니다."
+  - **다음 조치:** "플랫폼 사이에 메시가 같아지면 다시 잽니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: 5.05 %"
+- **항목** ([메시 생성기의 반올림](platform-tests.md#메시-생성기의-반올림)): 시험: `tests/sipi/test_roughness.py::test_coupled_r_and_internal_l_refinement`; 플랫폼: macOS; 등록 기준: coarse against fine < 5 %; 그곳에서 잰 값: 5.05 %; Linux: below; 판정: 등록, 미충족 (macOS)
+  - **원인:** "메시가 다르고, 그에 달린 결과도 시험의 정밀도에서 다릅니다."
+  - **다음 조치:** "플랫폼 사이에 메시가 같아지면 다시 잽니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: 5.05 %"
+- **항목** ([메시 생성기의 반올림](platform-tests.md#메시-생성기의-반올림)): 시험: `tests/simcase/test_em_electrostatic_actuation2d.py::test_a_soft_block_with_corners_keeps_its_limit_and_warns`; 플랫폼: macOS; 등록 기준: its warning codes; 그곳에서 잰 값: W-ACTUATION-MESH differs; Linux: as registered; 판정: 등록, 미충족 (macOS)
+  - **원인:** "메시가 다르고, 그에 달린 결과도 시험의 정밀도에서 다릅니다."
+  - **다음 조치:** "플랫폼 사이에 메시가 같아지면 다시 잽니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: W-ACTUATION-MESH differs"
+- **항목** ([메시 생성기의 반올림](platform-tests.md#메시-생성기의-반올림)): 시험: `tests/simcase/test_homogenization_mesh_warning.py::test_two_errors_that_cancel_are_told`; 플랫폼: macOS; 등록 기준: the warning names the effective stiffness; 그곳에서 잰 값: names the shear modulus yz; Linux: as registered; 판정: 등록, 미충족 (macOS)
+  - **원인:** "메시가 다르고, 그에 달린 결과도 시험의 정밀도에서 다릅니다."
+  - **다음 조치:** "플랫폼 사이에 메시가 같아지면 다시 잽니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: names the shear modulus yz"
+- **항목** ([메시 생성기의 반올림](platform-tests.md#메시-생성기의-반올림)): 시험: `tests/galerkin/test_cyclic_symmetry3d.py::test_a16_how_slender_a_ring_may_be`; 플랫폼: Windows; 등록 기준: the slender ring warns; 그곳에서 잰 값: refused instead; Linux: warns; 판정: 등록, 미충족 (Windows)
+  - **원인:** "메시가 다르고, 그에 달린 결과도 시험의 정밀도에서 다릅니다."
+  - **다음 조치:** "플랫폼 사이에 메시가 같아지면 다시 잽니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: refused instead"
+- **항목** ([메시 생성기의 반올림](platform-tests.md#메시-생성기의-반올림)): 시험: `tests/galerkin/test_frame3d_nonlinear_control.py::test_an_arch_bifurcation_is_placed_and_classified_on_coarse_steps`; 플랫폼: Windows; 등록 기준: bifurcation within 1e-5; 그곳에서 잰 값: 2.3e-5; Linux: within; 판정: 등록, 미충족 (Windows)
+  - **원인:** "메시가 다르고, 그에 달린 결과도 시험의 정밀도에서 다릅니다."
+  - **다음 조치:** "플랫폼 사이에 메시가 같아지면 다시 잽니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: 2.3e-5"
+- **항목** ([메시 생성기의 반올림](platform-tests.md#메시-생성기의-반올림)): 시험: `tests/meshine/test_refine_cost.py::test_the_old_implementations_give_the_same_mesh`; 플랫폼: macOS, Windows; 등록 기준: conforming Delaunay (1000-gon in a box); 그곳에서 잰 값: 1 edge over; Linux: 0; 판정: 등록, 미충족 (macOS, Windows)
+  - **원인:** "메시가 다르고, 그에 달린 결과도 시험의 정밀도에서 다릅니다."
+  - **다음 조치:** "플랫폼 사이에 메시가 같아지면 다시 잽니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: 1 edge over"
+- **항목** ([메시 생성기의 반올림](platform-tests.md#메시-생성기의-반올림)): 시험: `tests/meshine/test_delaunay_final_mesh.py::test_m3_m4_m5_counts_quality_and_unchanged_meshes`; 플랫폼: macOS; 등록 기준: the holes mesh unchanged; 그곳에서 잰 값: changed; Linux: unchanged; 판정: 등록, 미충족 (macOS)
+  - **원인:** "메시가 다르고, 그에 달린 결과도 시험의 정밀도에서 다릅니다."
+  - **다음 조치:** "플랫폼 사이에 메시가 같아지면 다시 잽니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: changed"
+- **항목** ([메시 생성기의 반올림](platform-tests.md#메시-생성기의-반올림)): 시험: `tests/galerkin/test_crosscheck_skfem_fracture2d.py::test_stored_skfem_crack_tip_integrals`; 플랫폼: macOS, Windows; 등록 기준: the stored mesh's fingerprint; 그곳에서 잰 값: 25174 (macOS), 25075 (Windows) nodes; Linux: 25083; 판정: 등록, 미충족 (macOS, Windows)
+  - **원인:** "메시가 다르고, 그에 달린 결과도 시험의 정밀도에서 다릅니다."
+  - **다음 조치:** "플랫폼 사이에 메시가 같아지면 다시 잽니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: 25174 (macOS), 25075 (Windows) nodes"
+- **항목** ([메시 생성기의 반올림](platform-tests.md#메시-생성기의-반올림)): 시험: `tests/galerkin/test_crosscheck_circuit_eddy_current3d.py::test_v9_getdp_on_the_same_mesh`; 플랫폼: macOS; 등록 기준: wire current within 1e-8 of GetDP; 그곳에서 잰 값: 3.2e-7 (another mesh); Linux: 4.7e-13; 판정: 등록, 미충족 (macOS)
+  - **원인:** "메시가 다르고, 그에 달린 결과도 시험의 정밀도에서 다릅니다."
+  - **다음 조치:** "플랫폼 사이에 메시가 같아지면 다시 잽니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: 3.2e-7 (another mesh)"
+- **항목** ([메시 생성기의 반올림](platform-tests.md#메시-생성기의-반올림)): 시험: `tests/simcase/test_richards2d_two_mesh_references.py::test_the_two_mesh_references_reproduce`; 플랫폼: macOS; 등록 기준: the stored error to 1e-9; 그곳에서 잰 값: 0.2273 against 0.2298; Linux: equal; 판정: 등록, 미충족 (macOS)
+  - **원인:** "메시가 다르고, 그에 달린 결과도 시험의 정밀도에서 다릅니다."
+  - **다음 조치:** "플랫폼 사이에 메시가 같아지면 다시 잽니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: 0.2273 against 0.2298"
+- **항목** ([메시 생성기의 반올림](platform-tests.md#메시-생성기의-반올림)): 시험: `tests/simcase/test_electrochemistry_step_halving.py::test_a2_a_long_step_after_a_short_first_step_is_judged_and_warns`; 플랫폼: macOS; 등록 기준: its currents printed to 4 digits; 그곳에서 잰 값: another 4th digit; Linux: as printed; 판정: 등록, 미충족 (macOS)
+  - **원인:** "메시가 다르고, 그에 달린 결과도 시험의 정밀도에서 다릅니다."
+  - **다음 조치:** "플랫폼 사이에 메시가 같아지면 다시 잽니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: another 4th digit"
+- **항목** ([메시 생성기의 반올림](platform-tests.md#메시-생성기의-반올림)): 시험: `tests/simcase/test_electrochemistry_step_halving.py::test_a5_a_coarse_unique_step_is_named_as_possibly_coarse`; 플랫폼: macOS; 등록 기준: the same; 그곳에서 잰 값: another 4th digit; Linux: as printed; 판정: 등록, 미충족 (macOS)
+  - **원인:** "메시가 다르고, 그에 달린 결과도 시험의 정밀도에서 다릅니다."
+  - **다음 조치:** "플랫폼 사이에 메시가 같아지면 다시 잽니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: another 4th digit"
+- **항목** ([결정 대기](platform-tests.md#결정-대기)): 시험: `tests/simcase/test_richards2d_recheck_references.py::test_the_recheck_references_reproduce`; 플랫폼: macOS; 등록 기준: C10's stored e; 그곳에서 잰 값: 0.00979 against 0.1199; Linux: equal; 판정: 등록, 미충족 (macOS)
+  - **원인:** "제품의 결정이나 다른 작업이 남았습니다"
+  - **다음 조치:** "각 항목은 결정이 날 때까지 둡니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: 0.00979 against 0.1199"
+- **항목** ([결정 대기](platform-tests.md#결정-대기)): 시험: `tests/simcase/test_richards2d_review_atmospheric.py::test_ak21_the_stall_beside_clay_loam_names_air_entry_head`; 플랫폼: macOS; 등록 기준: refused at the stall; 그곳에서 잰 값: not refused; Linux: refused; 판정: 등록, 미충족 (macOS)
+  - **원인:** "제품의 결정이나 다른 작업이 남았습니다"
+  - **다음 조치:** "각 항목은 결정이 날 때까지 둡니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: not refused"
+- **항목** ([결정 대기](platform-tests.md#결정-대기)): 시험: `tests/simcase/test_richards2d_step_check.py::test_the_warning_comes_first_whatever_the_share`; 플랫폼: macOS; 등록 기준: each large change's shares above the limit; 그곳에서 잰 값: not all; Linux: all; 판정: 등록, 미충족 (macOS)
+  - **원인:** "제품의 결정이나 다른 작업이 남았습니다"
+  - **다음 조치:** "각 항목은 결정이 날 때까지 둡니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: not all"
+- **항목** ([결정 대기](platform-tests.md#결정-대기)): 시험: `tests/simcase/test_electrochemistry_start_review.py::test_a_restart_that_reaches_a_clearly_negative_concentration_is_refused`; 플랫폼: macOS; 등록 기준: the 10 s step from 0 V is refused; 그곳에서 잰 값: warned (the first attempt converged); Linux: refused; 판정: 등록, 미충족 (macOS)
+  - **원인:** "제품의 결정이나 다른 작업이 남았습니다"
+  - **다음 조치:** "각 항목은 결정이 날 때까지 둡니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: warned (the first attempt converged)"
+- **항목** ([결정 대기](platform-tests.md#결정-대기)): 시험: `tests/simcase/test_thermoelectric3d_documents.py::test_k4_an_interval_of_thermal_runaway_is_named`; 플랫폼: macOS; 등록 기준: E-OUTSIDE-VALID; 그곳에서 잰 값: E-LOOP-DIVERGED; Linux: E-OUTSIDE-VALID; 판정: 등록, 미충족 (macOS)
+  - **원인:** "제품의 결정이나 다른 작업이 남았습니다"
+  - **다음 조치:** "각 항목은 결정이 날 때까지 둡니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: E-LOOP-DIVERGED"
+- **항목** ([결정 대기](platform-tests.md#결정-대기)): 시험: `tests/simcase/test_studio_finite_plasticity3d.py::test_w1_the_p1_warning_at_the_element_order`; 플랫폼: macOS; 등록 기준: two warnings; 그곳에서 잰 값: one (rounding decides a halving); Linux: two; 판정: 등록, 미충족 (macOS)
+  - **원인:** "제품의 결정이나 다른 작업이 남았습니다"
+  - **다음 조치:** "각 항목은 결정이 날 때까지 둡니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: one (rounding decides a halving)"
+- **항목** ([결정 대기](platform-tests.md#결정-대기)): 시험: `tests/galerkin/test_compressible_flow_boundaries.py::test_a_shock_held_at_the_exit_is_warned_and_a_stop_at_the_inlet_says_why`; 플랫폼: Windows; 등록 기준: the run stops and names the inlet; 그곳에서 잰 값: runs to its end; Linux: stops at 0.858 s; 판정: 등록, 미충족 (Windows)
+  - **원인:** "제품의 결정이나 다른 작업이 남았습니다"
+  - **다음 조치:** "각 항목은 결정이 날 때까지 둡니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: runs to its end"
+- **항목** ([결정 대기](platform-tests.md#결정-대기)): 시험: `tests/galerkin/test_species_transport_time_probe.py::test_gw_noise_alone_is_not_cut_for`; 플랫폼: Windows; 등록 기준: no step cut for rounding noise; 그곳에서 잰 값: 1 cut; Linux: 0; 판정: 등록, 미충족 (Windows)
+  - **원인:** "제품의 결정이나 다른 작업이 남았습니다"
+  - **다음 조치:** "각 항목은 결정이 날 때까지 둡니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: 1 cut"
+- **항목** ([결정 대기](platform-tests.md#결정-대기)): 시험: `tests/simcase/test_studio_cad_memory.py::test_the_watchdog_refuses_a_child_that_allocates_past_its_limit`; 플랫폼: macOS; 등록 기준: peak_mb within the watchdog's threshold + 55 MB; 그곳에서 잰 값: 378.9 to 429 MB against 376; Linux: within; 판정: 등록, 미충족 (macOS)
+  - **원인:** "제품의 결정이나 다른 작업이 남았습니다"
+  - **다음 조치:** "각 항목은 결정이 날 때까지 둡니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: 378.9 to 429 MB against 376"
+- **항목** ([결정 대기](platform-tests.md#결정-대기)): 시험: `tests/simcase/test_cad_modes_corpus.py::test_corpus_is_what_its_builder_writes`; 플랫폼: Windows; 등록 기준: the corpus as stored; 그곳에서 잰 값: a backslash record path; Linux: equal; 판정: 등록, 미충족 (Windows)
+  - **원인:** "제품의 결정이나 다른 작업이 남았습니다"
+  - **다음 조치:** "각 항목은 결정이 날 때까지 둡니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: a backslash record path"
+- **항목** ([결정 대기](platform-tests.md#결정-대기)): 시험: `tools/tests/test_examples_smoke.py::test_example_runs[simcase/busbar_losses.py]`; 플랫폼: macOS; 등록 기준: busbar_losses.py within 900 s; 그곳에서 잰 값: above 900 s; Linux: 232 s; 판정: 등록, 미충족 (macOS)
+  - **원인:** "제품의 결정이나 다른 작업이 남았습니다"
+  - **다음 조치:** "각 항목은 결정이 날 때까지 둡니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: above 900 s"
+
 ## 관례를 설명하는 줄
 
 - **줄** ([등록 후 미충족 기준](../development/documentation.md#등록-후-미충족-기준)): 기준을 미충족이나 판정 불가로 기록하는 문단, 목록 항목, 표의 행(영어 문서는 "not met", "not decidable", "undecidable", "unmet", 한국어 문서는 그 밖에 미충족, 판정 불가, 미달, 충족하지 못을 담은 것)은 그 언어의 [정리표](registered-not-met.md)에 있어야 하고, 정리표에는 그 밖의 것이 없어야 합니다. 필수 CI가 이를 검사하며, 실패하면 문서와 행을 알려 줍니다. 그러면 다음을 실행합니다.
