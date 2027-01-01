@@ -214,7 +214,7 @@ impl Model {
         let meeting = &self.meeting;
         let sizing = plc::Sizing {
             h: request.h_mm,
-            tolerance: Some(request.curve_tolerance_mm.unwrap_or(plc::DEFAULT_CURVE_TOLERANCE_MM.min(request.h_mm))),
+            tolerance: Some(request.curve_tolerance_mm.unwrap_or(plc::default_curve_tolerance_mm().min(request.h_mm))),
             edge_points: request.edge_points,
             contact_pairs: request.contact_pairs,
         };

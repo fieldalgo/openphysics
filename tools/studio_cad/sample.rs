@@ -2007,6 +2007,13 @@ fn on_face(cut: &kernel::Body, body: usize, face: usize, q: Vec3) -> bool {
     found
 }
 
+/// Study only (claude/cad20-curve-sampling-study, not for landing): whether OPENPHYSICS_CAD_STUDY_CYL_STRIP asks the
+/// narrow-band rule of planes to run on cylinder faces on their lattice too.
+fn study_cyl_strip() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("OPENPHYSICS_CAD_STUDY_CYL_STRIP").is_some())
+}
+
 /// Whether [`PROJECTED`] is emptied at each sampling as before (`OPENPHYSICS_CAD_TEST_SAMPLING_CACHE_OFF`: for
 /// tests only, which compare a request's answer with the map kept and emptied).
 fn projections_per_sampling() -> bool {
@@ -3470,6 +3477,10 @@ fn build_with(
                                     lattice::torus_seam_step(&rev, a, b, h, s.sizing.tolerance, size).unwrap_or(step)
                                 }
                             }
+                            // study only (claude/cad20-curve-sampling-study): a cylinder's line along its axis at its rows' spacing
+                            (Surf::Cylinder { .. }, Curve::Line { .. }) if lattice::study_axial().is_some() => {
+                                (lattice::study_axial().unwrap_or(1.) * step).min(h).max(step)
+                            }
                             _ => step,
                         };
                         s.line_step[l] = s.line_step[l].min(edge_step);
@@ -3670,7 +3681,12 @@ fn build_with(
     for (i, pieces) in body_pieces.iter().enumerate() {
         let topo = s.cuts[i].topology();
         for (f, &piece) in pieces.iter().enumerate() {
-            if !matches!(s.pieces[piece].lattice, Some(lattice::Domain::Plane(_))) {
+            // study only (claude/cad20-curve-sampling-study, OPENPHYSICS_CAD_STUDY_CYL_STRIP): a cylinder face on its
+            // lattice too, its straight sides and its rims (circles about its axis) measured as a plane band's sides
+            let cylinder = study_cyl_strip()
+                && matches!(s.pieces[piece].lattice, Some(lattice::Domain::Revolution(_)))
+                && matches!(s.pieces[piece].surf, Some(Surf::Cylinder { .. }));
+            if !cylinder && !matches!(s.pieces[piece].lattice, Some(lattice::Domain::Plane(_))) {
                 continue;
             }
             let Some(rings) = rings(&s, topo, &body_lines[i], f) else { continue };
@@ -3682,6 +3698,23 @@ fn build_with(
                 // a straight side: a line, or a free-form curve whose samples all lie on its chord (a loft's or a
                 // file's straight edge stored as a B-spline), which is capped rather than sampled again
                 let ends = (s.p(s.lines[l][0]), s.p(*s.lines[l].last().expect("a polyline has points")));
+                // study only: a rim of a cylinder face, its width the largest distance of the face's boundary from the
+                // rim's plane
+                if let (true, Curve::Circle { center, axis, .. }) = (cylinder, s.curves[l]) {
+                    let Some(a) = unit(axis) else { continue };
+                    let width = rings.iter().flatten().map(|&v| dot(s.p(v) - center, a).abs()).fold(0f64, f64::max);
+                    let own = s.line_step[l].min(s.line_h[l]);
+                    if !(width > 0. && width < own) {
+                        continue;
+                    }
+                    let fine = sides.iter().filter(|&&j| j != l && chord(j) >= 0.5 * chord(l)).map(|&j| s.line_step[j]).fold(f64::INFINITY, f64::min);
+                    let half = own / 2.;
+                    let predicted = (fine * width / (half * half + width * width)).atan().to_degrees();
+                    if 3. * fine < own && predicted < BAND_NEEDLE_DEG {
+                        narrowed.push((l, width));
+                    }
+                    continue;
+                }
                 let (point, along) = match s.curves[l] {
                     Curve::Line { point, along } => (point, along),
                     Curve::Other { .. } => {

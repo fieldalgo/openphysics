@@ -77,6 +77,15 @@ pub struct Request {
 /// that a curved face's deviation meets it at any size, inside the range of the cone bounds' derivation.
 pub const DEFAULT_CURVE_TOLERANCE_MM: f64 = 0.1;
 
+/// Study only (claude/cad20-curve-sampling-study, not for landing): the default curve tolerance, DEFAULT_CURVE_TOLERANCE_MM
+/// unless OPENPHYSICS_CAD_STUDY_CURVE_TOLERANCE_MM names another.
+pub fn default_curve_tolerance_mm() -> f64 {
+    static TOL: std::sync::OnceLock<f64> = std::sync::OnceLock::new();
+    *TOL.get_or_init(|| {
+        std::env::var("OPENPHYSICS_CAD_STUDY_CURVE_TOLERANCE_MM").ok().and_then(|v| v.parse::<f64>().ok()).filter(|t| t.is_finite() && *t > 0.).unwrap_or(DEFAULT_CURVE_TOLERANCE_MM)
+    })
+}
+
 impl Request {
     /// The requests named by the worker's arguments: `None` for an ordinary replay, or for
     /// `--plc [--h-mm=<v> | --h-list=<v>,<v>,...] [--curve-tolerance-mm=<v>] [--edge-points]` one request per

@@ -579,6 +579,14 @@ fn snap(values: &mut [&mut f64], eps: f64) {
 /// With `relay`, a face whose first laying gave a triangle under the lattice's smallest angle is laid again
 /// (sample.rs `build`, which asks it only of such a face).
 #[allow(clippy::too_many_arguments)]
+/// Study only (claude/cad20-curve-sampling-study, not for landing): the factor OPENPHYSICS_CAD_STUDY_AXIAL names, over 1,
+/// by which a cylinder's rows along its axis lie farther apart than its step about the axis; `None` when unset, and
+/// every face is laid as before, to the bit.
+pub fn study_axial() -> Option<f64> {
+    static FACTOR: std::sync::OnceLock<Option<f64>> = std::sync::OnceLock::new();
+    *FACTOR.get_or_init(|| std::env::var("OPENPHYSICS_CAD_STUDY_AXIAL").ok().and_then(|v| v.parse::<f64>().ok()).filter(|f| f.is_finite() && *f > 1.))
+}
+
 pub fn fill(
     rev: &Revolution,
     loops: &[Vec<(u32, Vec3)>],
@@ -695,7 +703,13 @@ pub fn fill(
     // with an even count the rows next to both of them are shifted half a step (an unshifted row
     // beside an edge would form rectangles with its samples, whose diagonals are longer than the
     // step and whose four points lie on one circle).
-    let mut rows = (((s1 - s0) / (step * 3f64.sqrt() / 2.)).ceil() as usize).max(1);
+    // Study only (claude/cad20-curve-sampling-study, not for landing): a cylinder's rows along its axis
+    // STUDY_AXIAL steps apart, up to the size, where OPENPHYSICS_CAD_STUDY_AXIAL names a factor; else as before.
+    let along = match (&rev.shape, study_axial()) {
+        (Shape::Cylinder { .. }, Some(f)) => (f * step).min(h).max(step),
+        _ => step,
+    };
+    let mut rows = (((s1 - s0) / (along * 3f64.sqrt() / 2.)).ceil() as usize).max(1);
     // On a cone each row is a third of a step on from the row before it (below), so the gaps are a
     // multiple of three: the rows next to both edges are then a third of a step from them.
     let thirds = match rev.shape {
