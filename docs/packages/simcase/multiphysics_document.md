@@ -291,8 +291,10 @@ Eα·(mean rise)·A = 69 GPa × 23.6e-6 1/K × 38.16 K × 4 mm² = 248.6 N. That
 - **Supports** go on outer faces, by the names of the single-physics kind. A name that holds faces of fluid and solid takes
   the solid's. A name with faces of the fluid only is refused (`E-SELECTION-UNKNOWN`), and so are a face between solid and
   fluid and the reserved name `interface` (`E-CONTRACT`). Solids that do not touch each other each need supports of their own.
-  In a component that a shape builder meshes (a pipe, for example) a name on fluid faces only is found out on the mesh, after
-  the heat solve.
+  A solid that the fluid surrounds has no outer face, so no support can hold it: it is refused before meshing.
+  In a component that a shape builder meshes (a pipe, for example) both of these are found out on the mesh, after
+  the heat solve; so is a surrounded solid whose bounding box meets another solid's, or a surrounded solid beside another one in a
+  component with curved faces.
 - **The fluid's pressure is not carried.** The faces that touch the fluid are traction free, and every document says so
   (`I-DEFAULT-BOUNDARY` at `physics.<structure>.supports.interface`). To see whether that matters, take the pressures of the
   heat entry's summary (`mean_pressure`, `pressure_drop`) together with any pressure of the real system above the surroundings,
