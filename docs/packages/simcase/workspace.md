@@ -3980,8 +3980,9 @@ component is the next section.
 ### The 3D chain: electric conduction → heat → thermal stress
 
 The same page runs a multiphysics document on one `3d` component whose physics are `electric.steady3d`,
-`thermal.steady3d` and `mechanics.thermoelastic3d`: two or three of them, coupled one way on one mesh
-([the same chain on a 3D component](multiphysics_document.md#the-same-chain-on-a-3d-component)). Open the shipped
+`thermal.steady3d` and `mechanics.thermoelastic3d`: two or three of them, coupled on one mesh one way
+([the same chain on a 3D component](multiphysics_document.md#the-same-chain-on-a-3d-component)), or with the temperature
+going back into the electric conduction ([a loop](#a-3d-chain-with-a-loop), below). Open the shipped
 [bar between two walls](../../../examples/simcase/multiphysics_joule_thermoelastic_bar3d.json) with
 **File › Open…**, or press **Open the 3D chain template…** under **Model**. The template replaces the model of
 the page, and asks first when that model has runs or edits. Run, the routes, the job and the engine call are
@@ -4092,11 +4093,6 @@ running is said in the notice only: it is no problem of the model.
 - What the engine refuses for a chain is shown at the entry it belongs to: a physics of 2D regions beside one of
   a 3D component, a transient type, another 3D type, a conductivity that follows the temperature without a link that
   gives it one, a sweep.
-- A temperature that goes back into the electric conduction
-  ([a conductivity that follows the temperature](multiphysics_document.md#a-conductivity-that-follows-the-temperature)): "Studio
-  runs a 3D chain in one direction. … Run it with simcase run." The page opens and checks such a model. Its electric
-  entry has a temperature input, and the page suggests linking it, only where a material has such a conductivity; a chain
-  of constant conductivities shows what it showed.
 - One 3D physics alone is not a chain, and this page does not run it: "This workspace does not run
   electric.steady3d documents. Run it with simcase run." The [3D page](studio_3d.md) runs one `thermal.steady3d`
   or `mechanics.thermoelastic3d` physics; `electric.steady3d` alone runs with `simcase run` only.
@@ -4131,7 +4127,47 @@ the session reader. `tools/studio_browser/multiphysics_chain3d_browser.mjs` walk
 1440 × 900 and 390 × 844, with the keyboard for part of the way: it compares the numbers and the colours on
 screen with the reply, and saves and reopens a session. That walk is a local check; it does not run in CI.
 Limits: the geometry form edits a stack of layers only; the picture shows the outer surface only, with no
-cut through the body; the three types only, one way, on one mesh.
+cut through the body; the three types only, on one mesh.
+
+#### A 3D chain with a loop
+
+The page also runs a chain whose electrical conductivity follows the temperature
+([the document](multiphysics_document.md#a-conductivity-that-follows-the-temperature)): `heat.temperature` goes back into
+`dc.temperature`, and an iteration step of the Study solves the two in turn until the temperature settles. The
+thermal stress is solved once, after it. The electric entry has a temperature input, and the page suggests linking
+it, only where a material has such a conductivity; a chain of constant conductivities shows what it showed. The
+result is the result of `simcase run`, as for the other chains. Without the Joule heat coupling, the temperature goes
+one way into the conduction: the heat is solved first, and there is no iteration.
+
+- **What it costs.** Every iteration solves the electric conduction and the heat once more, so a large model takes
+  minutes. The bound in tetrahedra is the same, and a mesh above it is refused before the first iteration. The
+  settings of the iteration step and of the mesh say so before the run.
+- **While it runs**, the Study sequence shows the last iteration and its largest change: "Iteration 5 of up to 60 ·
+  max |Δ| 2.16 K".
+- **Stop run** is answered at once, and the run ends when the iteration being solved ends. An iteration that has
+  not settled is not a result, and nothing of it is kept; if that iteration settles the loop, what is solved is kept. Stopped while the thermal stress is being solved, the run
+  keeps the electric conduction and the heat, with the record of their loop.
+- **Coupling check** has a row for the temperature that went back. Its two ranges can differ by up to the
+  tolerance: what arrived is the array `evaluation_temperature`, the temperature the last electric solve used, and
+  what was sent is what the heat then gave. Below the table are the number of iterations, the tolerance, the
+  relaxation and the change at every iteration. The last change is not the error of the answer: close to the
+  voltage where the steady states end, the answer can be several times that far from the steady state.
+- **A loop that fails** keeps no result, and Messages gives the engine's words, those of `simcase run`. Under them are
+  buttons to what this page can change: the relaxation, the iteration limit and the tolerance of the iteration step,
+  and the initial temperature and the potentials of the electric conduction. The conductivity model and its
+  `valid.temperature` are changed in the model file only.
+- **Recompute** compares the iterations exactly and each change within 1e-9 K, the rounding of a temperature near
+  300 K.
+
+| Model (0.2 V, temperature coefficient 0.004 1/K) | Tetrahedra | First iteration | Each further one | Iterations | Whole run | Server memory, peak | Reply |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| bar, 0.625 mm | 49,152 | 1.4 s | 0.9 s | 25 | 26 s | 485 MiB | 0.75 MiB |
+| bar, 0.3 mm | 417,792 | 11.7 s | 10.3 s on average, 12.3 s at most | 25 | 297 s | 1,089 MiB | 2.99 MiB |
+
+One run each, on a machine of 4 cores with one BLAS thread; a Stop at 417,792 tetrahedra ended the run after 9.5 s.
+`tests/simcase/test_studio_multiphysics_feedback3d.py` checks the routes and the page's words against `simcase.run`, and
+`tools/studio_browser/multiphysics_feedback3d_browser.mjs` walks the page in Chromium at both sizes, as a local check.
+Limits: the page has no editor for a conductivity model, and it does not run a sweep.
 
 ### Session files of multiphysics models (version 8)
 
