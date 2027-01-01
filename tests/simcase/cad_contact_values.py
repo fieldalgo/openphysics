@@ -1314,7 +1314,7 @@ def build():
                                              {"excludes": ["W-CONTACT-P1-CURVED"]}}},
                     reference(f"o{order}", g19)]
     cases.append({
-        "id": "CT19", "criteria": [2, 4], "status": "registered",
+        "id": "CT19", "criteria": [2, 4], "status": "wired",
         "title": "A pin in a blind hole, touching its wall and its bottom: statics and the independent code",
         "start": "pin_in_hole", "steps": steps19, "expect_text": g19["text"]})
 
@@ -1332,7 +1332,7 @@ def build():
                     reference(f"o{order}", g20, {"shares_n": {"split": {"axis": 0, "at_mm": 20.0}, "component": 2,
                                                              "tol": {"rel": g20["share_tol"]}}})]
     cases.append({
-        "id": "CT20", "criteria": [2, 4], "status": "registered",
+        "id": "CT20", "criteria": [2, 4], "status": "wired",
         "title": "Two parallel pins of one body in two holes of another: one pair touching in two places",
         "start": "two_pins", "steps": steps20, "expect_text": g20["text"]})
 
@@ -1344,13 +1344,13 @@ def build():
                      "h_mm": 2.5, "surfaces": [cylinder([0, 0, 0], [0, 1, 0], 5), cylinder([0, 0, 0], [0, 1, 0], 10)], "expect": statics("~body3|body6", "body6", 1, "fixed")},
                     reference(f"o{order}", g21)]
     cases.append({
-        "id": "CT21", "criteria": [2, 4], "status": "registered",
+        "id": "CT21", "criteria": [2, 4], "status": "wired",
         "title": "A stepped pin in a stepped hole: one pair over two cylinders, a shoulder and a bottom",
         "start": "stepped_pin", "steps": steps21, "expect_text": g21["text"]})
 
     # CT22: a contact entry between two bodies of one bonded group
     cases.append({
-        "id": "CT22", "criteria": [8], "status": "registered",
+        "id": "CT22", "criteria": [8], "status": "wired",
         "title": "A contact entry between two bodies bonded into one group: refused before the mesh",
         "start": "one_wall",
         "steps": [material("body3", "steel"), material("body8", "steel"), material("body12", "steel"),
@@ -1385,7 +1385,7 @@ def build():
                 "expect": {"reaction_balances_load": {"support": "fixed", "axis": 1, "tol": {"rel": PATCH}},
                            "warnings": {"includes": ["W-CONTACT-P1-CURVED"]}}}]
     cases.append({
-        "id": "CT23", "criteria": [2], "status": "registered",
+        "id": "CT23", "criteria": [2], "status": "wired",
         "title": "A small cone seated in a cone at order 1 and h 5 mm: it solves, with W-CONTACT-P1-CURVED",
         "start": "small_cone", "steps": steps23,
         "expect_text": (
@@ -1411,7 +1411,7 @@ def build():
 
     # CT24: a contact entry between two bodies that do not touch
     cases.append({
-        "id": "CT24", "criteria": [6], "status": "registered",
+        "id": "CT24", "criteria": [6], "status": "wired",
         "title": "A contact entry between two bodies that do not touch: the run solves as without it",
         "start": "gap_stack",
         "steps": [material("body3", "steel"), material("body7", "steel"), cond("fixed", [face("start")]),
