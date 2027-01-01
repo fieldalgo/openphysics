@@ -545,3 +545,23 @@ def test_a_core_in_a_tube_at_order_2_with_curved_elements_carries_the_pressure(n
     assert contact["normal_force_n"] == pytest.approx(q * contact["paired_area_mm2"] * 1e-6, rel=1e-4)
     pressure = np.frombuffer(base64.b64decode(record["field"]["contacts"]["~body3|body8"]["pressure_pa"]), dtype="<f8")
     np.testing.assert_allclose(pressure, q, rtol=1e-4)                  # 2e-5 measured
+
+
+def test_a_block_beside_one_wall_is_unfixed_with_the_sense_it_can_go(native):
+    """Section 11.6 and 11.9: body3, held only by two symmetry planes beside body6 (held), with no load: after the
+    solve it touches without pressing and can move away from the wall along -x only; the refusal says so with
+    one_way and the motion as "other" with its sense and centroid_mm."""
+    doc = document([{"bodies": PAIR, "state": "contact"}], studies=[STRUCTURAL])
+    f = lambda i, k, faces, **kw: dict(id=i, kind=k, **kw, faces=faces, unresolved=[])       # noqa: E731
+    doc["conditions"] = [f("bc71", "fixed", ["body6/extrude5/sketch4/side/sketch4-bc"]),
+                         f("bc80", "symmetry", ["body3/extrude2/sketch1/side/sketch1-ab"]),
+                         f("bc81", "symmetry", ["body3/extrude2/sketch1/start"])]
+    out = cad_study.run(doc, "study91", H_MM, jobs=Jobs(), reuse=False)
+    assert out["ok"] is False and out["code"] == "CAD_STRUCTURE" and out["params"]["reason"] == "contact_unfixed"
+    assert out["params"]["one_way"] is True and out["params"]["bodies"] == ["body3"]
+    [entry] = out["params"]["free"]
+    [move] = entry["moves"]
+    assert move["motion"]["kind"] == "other"
+    assert move["motion"]["translation_mm"] == pytest.approx([-1, 0, 0], abs=1e-9)
+    assert move["motion"]["rotation"] == pytest.approx([0, 0, 0], abs=1e-9)
+    assert move["motion"]["centroid_mm"] == pytest.approx([5, 5, 5], abs=1e-6)
