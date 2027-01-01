@@ -28,12 +28,83 @@ def test_subsonic_outflow_pressure_above_the_normal_shock_drives_a_shock_upstrea
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         high = _tube(cf.SubsonicOutflow(pressure=10.0))
-        higher = _tube(cf.SubsonicOutflow(pressure=20.0))
     x = high.cell_centroids[:, 0]
     exit_cells = x > 0.9
     assert high.pressure[-1][exit_cells].mean() > 4.5
-    assert higher.pressure[-1][exit_cells].mean() > high.pressure[-1][exit_cells].mean()
     assert high.ignored_outflow_pressure_edge_stages == 0
+    # at 20 the gas behind the shock moves inward at 1.26 times the inflow's sound speed (Rankine-Hugoniot): the outflow,
+    # which fixes only the pressure, takes in gas it does not determine. The flow breaks up at 0.263 s and it was
+    # returned (its exit band at 177, 264 and 256 at courant numbers 0.5, 0.125 and 0.0625, refused at 0.25): it is
+    # refused now
+    with pytest.raises(cf.CompressibleFlowCollapseError, match=r"broke up at t = [\d.]+ s .* gas flows in through the "
+                       r"SubsonicOutflow 'right'") as caught, warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        _tube(cf.SubsonicOutflow(pressure=20.0))
+    assert caught.value.quantity == "entropy" and caught.value.since < caught.value.time
+
+
+def _shock_tube(pressure, nx, ny, end=0.6):
+    mesh = rectangle_mesh(1.0, 0.1, nx, ny)
+    bc = {"left": cf.SupersonicInflow(mass_density=1.4, prescribed_velocity=(2.0, 0.0), pressure=1.0),
+          "right": cf.SubsonicOutflow(pressure=pressure), "bottom": cf.SlipWall(), "top": cf.SlipWall()}
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        return cf.solve_compressible_flow_2d(mesh, gas=cc.UNIT_GAS, initial_mass_density=1.4, initial_velocity=(2.0, 0.0),
+                                             initial_pressure=1.0, boundary_conditions=bc, end_time=end)
+
+
+def _rankine_hugoniot(ratio, gamma=1.4, speed=2.0):
+    """(shock speed, gas speed behind, density behind) of a shock of pressure ratio ``ratio`` moving into the M 2 stream
+    (rho 1.4, p 1, sound speed 1)."""
+    mach = np.sqrt((gamma + 1) / (2 * gamma) * (ratio - 1) + 1)
+    shock = speed - mach
+    density = (gamma + 1) * mach ** 2 / ((gamma - 1) * mach ** 2 + 2)
+    return shock, shock + (speed - shock) / density, 1.4 * density
+
+
+@pytest.mark.parametrize("pressure", [6.0, 8.0])
+def test_a_back_pressure_below_the_outflow_limit_drives_the_exact_shock(pressure):
+    """P1 (registered before the results): below 8.734, where the gas behind the shock comes to rest, the back pressure
+    drives a shock upstream at the Rankine-Hugoniot speed and the gas behind leaves. At 0.6 s on 40 x 4 and 80 x 8: the
+    shock within two fine cells of 1 + u_s t and no further off on the finer mesh; the state behind within 1 % (speed:
+    of the inflow's); the net flow at the outflow outward over the last tenth and inward only while the run starts (t <
+    0.05 s); no broken state. Measured: shock 0.05 to 0.15 cells off, the state behind within 0.55 % (0.09 % fine)."""
+    shock, behind, density = _rankine_hugoniot(pressure)
+    errors = []
+    for nx, ny in ((40, 4), (80, 8)):
+        r = _shock_tube(pressure, nx, ny)
+        c, p = r.cell_centroids, r.pressure[-1]
+        middle = np.abs(c[:, 1] - 0.05) < 0.05 / ny + 1e-12
+        order = np.argsort(c[middle, 0])
+        x, line = c[middle, 0][order], p[middle][order]
+        half = (1 + pressure) / 2
+        k = np.flatnonzero((line[:-1] < half) & (line[1:] >= half))[0]
+        at = x[k] + (half - line[k]) * (x[k + 1] - x[k]) / (line[k + 1] - line[k])
+        errors.append(abs(at - (1 + shock * 0.6)))
+        right = list(r.boundary_tags).index("right")
+        flow = r.boundary_mass_flow_per_depth[:, right]
+        assert flow[r.step_time >= 0.54].mean() > 0 and np.all(r.step_time[flow < 0] < 0.05)
+        if nx == 80:
+            back = (c[:, 0] > at + 0.05) & (c[:, 0] < 0.98)
+            assert abs(p[back].mean() / pressure - 1) <= 0.01
+            assert abs(r.density[-1][back].mean() / density - 1) <= 0.01
+            assert abs(r.velocity[-1][back, 0].mean() - behind) <= 0.01 * 2.0
+    assert errors[1] <= 0.025 and errors[1] <= errors[0] + 1e-12, errors
+
+
+def test_a_broken_run_with_gas_entering_at_the_end_is_refused_and_one_without_is_warned():
+    """_judge_broken_run: the state was found broken at 0.2 s; with a net inflow over the last tenth through the
+    SubsonicOutflow, no answer; without one, a warning that names the time and the rule."""
+    groups = [(None, cf.SupersonicInflow(mass_density=1.0, prescribed_velocity=(2.0, 0.0), pressure=1.0), "left"),
+              (None, cf.SubsonicOutflow(pressure=1.0), "right")]
+    times = np.linspace(0.01, 1.0, 100)
+    flows = np.stack([np.full(100, -1.0), np.r_[np.full(85, 1.0), np.full(15, -0.5)]], axis=1)     # inward from 0.86 s
+    with pytest.raises(cf.CompressibleFlowCollapseError, match=r"broke up at t = 0.2 s \(its entropy .* gas flows in "
+                       r"through the SubsonicOutflow 'right' \(0.5 kg/\(s m\) in\)"):
+        cf._judge_broken_run((0.2, "entropy"), groups, times, flows, 1.0)
+    flows[:, 1] = 1.0
+    with pytest.warns(RuntimeWarning, match=r"found broken up at t = 0.2 s by the entropy rule and is not at the end"):
+        cf._judge_broken_run((0.2, "entropy"), groups, times, flows, 1.0)
 
 
 def test_subsonic_outflow_pressure_below_the_normal_shock_is_counted_and_named():
