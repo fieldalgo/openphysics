@@ -61,7 +61,7 @@ def test_other_kinds_follow_section_11_4():
         assert [i["state"] for i in s["interfaces"]] == ["contact", "bonded"] and "mesh key included" in s["compare"]
     b = {s.get("label"): s for s in CASES["CT9b"]["steps"]}
     assert [i["state"] for i in b["modes"]["interfaces"]] == ["contact", "separated"]
-    assert b["thermo"]["params"] == {"reason": "contact_kind"} and b["thermo"]["when"] == "before_any_solve"
+    assert b["thermo"]["params"] == {"reason": "contact_kind", "pairs": ["~body3|body7"]} and b["thermo"]["when"] == "before_any_solve"
     assert b["thermo_one_side"]["study"]["bodies"] == ["body3"]
     assert [i["state"] for i in b["thermo_one_side"]["interfaces"]] == ["contact", "bonded"]
     assert b["sweep"]["sweep"]["values"] == [5e6, 1e7]
