@@ -564,7 +564,11 @@ a flat contact in which everything presses is the costliest.
   would, so the count is that of section 6's modes count (`simcase.modes_factor_counts`) on the mesh with the two
   sides of each contact pair joined into one node, under the supports: what the run holds as it begins plus 11.0
   bytes per counted entry. A run of at most 10,000 unknowns is not counted. The refusal's `need_mb` is the count
-  rounded up.
+  rounded up. The count runs at first within a share of the limit; stopped there, it is counted again with all the
+  memory the run has left, and stopped there too it is over the limit (its `need_mb` then the compact bound, or the
+  limit plus one where that bound is smaller). A count that fails for another reason refuses only where the compact
+  bound is over the limit; otherwise the run starts and the watchdog stays. So every refusal's `need_mb` is over its
+  `limit_mb`, at either order.
 - **Its figures.** Measured on whole runs of two blocks and of two plates side by side, the pair in contact over its
   whole face (`tests/simcase/data/cad_memory_contact.json`): 11.46 to 16.4 bytes per entry on the blocks and 18.1 to
   28.9 on the plates, from 10.7 million to 626 million entries, falling as the mesh grows, toward the 8 of the
