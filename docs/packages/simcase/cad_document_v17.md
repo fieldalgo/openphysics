@@ -242,3 +242,27 @@ analysis are unchanged. The reply of the 64 instances is 0.36 MB, and the worker
 
 **Not shared.** The analysis meshes are not shared: each body is meshed in place, as before, since a shared analysis
 mesh could change an answer.
+
+## 13. Conductors that meet without an area
+
+**Status: gates registered on 2027-01-01, before the code.** No document, command or version changes: a run's record gains an
+optional note, as with `flat_maxima` ([version 16 section 22](cad_document_v16.md#22-a-largest-stress-in-a-near-flat-element)).
+
+Two bodies that meet along an edge or at a point only have no area in common for a current. The mesher splits the nodes there
+([version 6 section 8](cad_document_v6.md)), so across an empty space nothing passes, and the answer is right. Where another body
+is bonded to both, an insulator or a much poorer conductor, the split leaves the node whole, and linear elements carry a current
+across it that depends on the mesh. Two 1 mm squares that meet at a corner, the other two squares an insulator: 56, 50 and 43 mA at
+0.5, 0.25 and 0.125 mm, and nothing in truth.
+
+The judgement is that of `W-CONTACT-WITHOUT-AREA`
+([electric.steady3d](electric_steady3d.md#conductors-that-meet-along-an-edge-or-at-a-point)), unchanged: a factor of 20 and a share of 1 %.
+
+| Gate | Registered | Result |
+|---|---|---|
+| S1 the answer | without such a contact the record and the result files are those of main to the byte, times apart; with one, all but the note | not run yet |
+| S2 misses | the checkerboard at 0.5, 0.25 and 0.125 mm and small random assemblies: every contact that more than 1 % of a terminal's current crosses is told, as the document `electric.steady3d` tells it where bodies fill the space between | not run yet |
+| S3 false notes | none for bodies that meet over an area, lie apart, or meet along an edge with no current over it, as across an empty space, where the document tells and the CAD answer is right; none new on the repository's CAD examples and fixtures | not run yet |
+| S4 kept results | the note stays when the electric solve is reused, when a saved record is opened again, and in a coupled run | not run yet |
+| S5 elements | second-order structures, and electric and heat parts on meshes of their own: measured | not run yet |
+| S6 the page | in a real browser, a model with such a contact shows the note once and one without shows none, on a small screen too | not run yet |
+| S7 time | at most 5 % of the electric solve or 2 s; the default tests grow by at most 10 s | not run yet |
