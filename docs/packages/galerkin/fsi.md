@@ -492,7 +492,9 @@ recommended step and the (code, text) pairs a caller reports: `W-FSI-TIME-STEP` 
 `W-FSI-TIME-STEP-UNCHECKED` for a sudden inflow start (when the caller gives the inflow's first value and peak) or a
 coarse run that fails or grows, and `I-FSI-TIME-STEP-RINGING` when the solid's first period without fluid
 (`solid_first_period_2d`: the lowest eigenvalue of its P2 stiffness at rest and consistent mass, its held tags fixed)
-has fewer than 4 steps. The run's arrays are not touched, the coarse run's warnings are dropped and its arrays are not
+has fewer than 4 steps. When it warns, `others` holds, for information only, the relative changes of the RMS of the
+largest interface displacement over the last 10 % of the steps and of the largest interface force. The run's arrays
+are not touched, the coarse run's warnings are dropped and its arrays are not
 kept. It reads only the largest deflection. The `fsi.transient2d` documents run it by default
 ([the document page](../simcase/fsi2d.md#the-time-step-check)); the engine does not call it. On the clamped plate of
 the tests, `solid_first_period_2d` is the Euler–Bernoulli beam's period (plane strain) within 0.5 %.
