@@ -405,8 +405,8 @@ def _floating():
 
 V = "physics.current.prescribed_electric_potential"
 STEADY = {"type": "thermal.steady3d", "prescribed_temperature": {"z0": "300 K"}}
-LINEAR = {"model": "linear_resistivity", "reference_resistivity": "2e-7 ohm m", "reference_temperature": "300 K",
-          "temperature_coefficient": "4e-3 1/K", "valid": {"temperature": ["250 K", "500 K"]}}
+LINEAR = {"model": "linear_resistivity", "reference_conductivity": "5e6 S/m", "reference_temperature": "300 K",
+          "resistivity_temperature_coefficient": "4e-3 1/K", "valid": {"temperature": ["250 K", "500 K"]}}
 REFUSED = {
     "a fluid that conducts": (lambda: _edit(block(1.0), materials__water__electrical_conductivity="5 S/m"), "E-CONTRACT",
                               "materials.water.electrical_conductivity", "no current flows in a fluid here"),
@@ -513,7 +513,8 @@ def test_j8_a_contact_inside_one_region_is_refused_and_one_body_is_not():
     _check_contacts(mesh([[0, 1, 2, 3], [1, 2, 3, 4], [2, 3, 4, 5]], 6), "here")            # an edge, and a way round it by faces
     ring = [[0, 1, 2, 3], [0, 2, 3, 4], [0, 3, 4, 5], [0, 4, 5, 1]]                         # around node 0, closed on the edge 0-1
     around = [[1, 2, 3, 6], [2, 3, 4, 6], [3, 4, 5, 6], [4, 5, 1, 6]]                       # and around node 1
-    for touching in ([[0, 1, 2, 3], [2, 3, 4, 5]], [[0, 1, 2, 3], [3, 4, 5, 6]], ring, ring + around):    # an edge; a point; itself
+    three = [[0, 1, 2, 3], [0, 1, 4, 5], [0, 1, 5, 6]]                                      # at one edge, two of them joined
+    for touching in (three, [[0, 1, 2, 3], [2, 3, 4, 5]], [[0, 1, 2, 3], [3, 4, 5, 6]], ring, ring + around):    # an edge; a point; itself
         with pytest.raises(DocumentError, match="two parts of the conductor bar meet only along"):
             _check_contacts(mesh(touching, 7), "here")
 
@@ -548,18 +549,25 @@ def test_j8_a_conductor_that_meets_itself_along_an_edge_is_refused(drawn, monkey
         "back and there", "there and back")
 
 
-@pytest.mark.parametrize("h", [1.0, 0.7, 0.5])
+@pytest.mark.parametrize("h", [1.0, pytest.param(0.7, marks=pytest.mark.slow), pytest.param(0.5, marks=pytest.mark.slow)])
 def test_j8_conductors_joined_by_faces_or_apart_are_not_refused(h):
-    """Three sizes, both routes: two in series, two apart, a neck, a step joined by half a face, a
-    conductor that comes back beside itself, the block in its duct, and
-    layers with and without a pad between them."""
+    """Three sizes, both routes: two in series, two apart, a neck, a step joined by half a face, a conductor that comes
+    back beside itself, the block in its duct, with a round post on it too, and layers with and without a pad between them."""
     from simcase import joule3d
     step = _stepped(h)
     (component,) = step["geometry"]["components"].values()
     component["features"][1]["zmin"], component["features"][2]["zmax"] = 0.25, 0.25
     stacks = [[("plate", 1, "metal"), ("top", 1, "metal"), ("water", 1, "water")],
               [("plate", 1, "metal"), ("pad", 0.5, "pad"), ("top", 1, "metal"), ("water", 1, "water")]]
-    for document in (bars(SERIES, h), bars(APART, h), neck(h), step, _folded(h, gap=0.4), block(h), *(plate("extrude", h=h, layers=s) for s in stacks)):
+    post = block(h)                                                                        # a round post on the block
+    (component,) = post["geometry"]["components"].values()
+    component["features"].append({"name": "post", "type": "cylinder", "cx": 3, "cy": 1, "r": 0.4, "zmin": 0.6, "zmax": 1.2,
+                                  "material": "metal"})
+    del component["selections"]                                                            # curved faces take tags alone
+    cooling = post["physics"]["cooling"]
+    cooling["flow"].update(prescribed_velocity={"x0": _v(0.01)}, traction={"x1": ["0 Pa", "0 Pa", "0 Pa"]})
+    cooling["prescribed_temperature"] = {"x0": "300 K"}
+    for document in (post, bars(SERIES, h), bars(APART, h), neck(h), step, _folded(h, gap=0.4), block(h), *(plate("extrude", h=h, layers=s) for s in stacks)):
         cut = joule3d._coupling_prepare(Document.from_dict(document), "current")
         assert len(cut.mesh.tets)
 
