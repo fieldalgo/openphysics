@@ -740,3 +740,43 @@ def test_the_weight_for_bodies_held_by_contact_changes_time_not_the_answer(monke
                                   body(held[1].mesh, {**held[1].prescribed_displacement,
                                                       **hold(held[1].mesh, "z1", 2, value=-1e-6)})], held_pairs)
     assert np.all(np.isfinite(r.contact[0].contact_pressure))
+
+
+@pytest.mark.parametrize("case", ["held", "held by contact"])
+def test_second_order_without_a_factor_gives_the_factors_answer(case):
+    """before_factorization answering False: the ten-node system is solved by conjugate gradients with the two-level
+    cycle (no factor); the same sets, the pressures within 1e-8 of the largest and the displacements within 1e-8 of
+    the largest, as with the factor. The question is asked once, with the free unknowns."""
+    pytest.importorskip("pyamg")
+    if case == "held":
+        linear, _, pairs = column(2)
+        meshes = _second(linear)
+        lift = {(int(i), 2): -1e-6 * (meshes[1].nodes[i, 0] - 0.4) for i in np.unique(meshes[1].tagged_faces["z1"])}
+        bodies = [body(meshes[0], {**symmetric(meshes[0]), **hold(meshes[0], "z0", 2)}),
+                  body(meshes[1], {**symmetric(meshes[1]), **lift})]
+    else:
+        up, linear_bodies, pairs = tipping((0.5, 0.75))
+        bodies = []
+        for b in linear_bodies:
+            q = _second([b.mesh])[0]
+            held = {}
+            for (node, comp), value in b.prescribed_displacement.items():
+                held[(node, comp)] = value
+            if b is linear_bodies[0]:
+                held = hold(q, "z0", 0, 1, 2)
+            else:
+                held.update({(int(i), 1): 0.0 for i in np.unique(q.tagged_faces["y0"])})
+            bodies.append(ElasticBody3D(q, youngs_modulus=E, poisson_ratio=NU, prescribed_displacement=held, traction=b.traction))
+    asked = []
+    direct = solve_matched_contact_3d(bodies, pairs)
+    iterated = solve_matched_contact_3d(bodies, pairs, before_factorization=lambda n: asked.append(n) or False)
+    assert len(asked) == 1 and asked[0] > 0
+    a, b = direct.contact[0], iterated.contact[0]
+    assert np.array_equal(a.pressing, b.pressing) and a.pressing.any()
+    assert case != "held" or not a.pressing.all()                                     # part of the face lifts
+    np.testing.assert_allclose(b.contact_pressure, a.contact_pressure, atol=1e-8 * a.contact_pressure.max())
+    for u, v in zip(direct.displacement, iterated.displacement):
+        np.testing.assert_allclose(v, u, atol=1e-8 * np.abs(u).max())
+    same = solve_matched_contact_3d(bodies, pairs, before_factorization=lambda n: True)      # factored: the same bits
+    for u, v in zip(direct.displacement, same.displacement):
+        assert np.array_equal(u, v)
