@@ -45,8 +45,7 @@ triangles, and 8 coupling iterations. The tip moves 15.8 mm downstream.
 
 `examples/simcase/fsi_flap_startup.json` is the same flap with the solid's density (10 kg/m³), as
 `fsi.transient2d`. Its inflow rises from rest to 0.1 m/s over 0.2 s, by a time table, and the run takes 20 steps of
-0.02 s, about 35 s on one thread. In long runs the peak can grow by about the coarse run's history, since the run's own fields stay in memory
-while the coarse run is solved. The tip probe and the force histories of the flap and the floor show the start-up.
+0.02 s, about 35 s on one thread. The tip probe and the force histories of the flap and the floor show the start-up.
 It raises `W-FSI-INTERFACE-POWER` (see [the interface-power check](#the-interface-power-check)).
 
 ## Input
@@ -378,7 +377,8 @@ instant is left out of both) and compares the largest displacement of the solid'
 flap example (one thread, 2.1 GHz): it adds a median of 54 % of the run's time, and at most 84 %. The shipped
 start-up example takes about 61 to 73 % longer. Peak memory is the same with the check on and off (262 MiB
 for the start-up example on one process): the second run's fields are dropped once its largest displacement is
-read. **To turn it off,** give `"check_time_step": false` in the physics entry;
+read. In long runs the peak can grow by about the coarse run's history, since the run's own fields stay in memory
+while the coarse run is solved. **To turn it off,** give `"check_time_step": false` in the physics entry;
 the run then reports `I-FSI-TIME-STEP-NOT-CHECKED`. The result's arrays are the same, bit for bit, either way.
 
 **A short pulse.** Comparing two steps cannot see an error that both steps make alike. On a 3D plate driven by a
