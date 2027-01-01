@@ -352,8 +352,10 @@ def solve_matched_contact3d(mesh, prescribed_displacement, youngs_modulus, poiss
     Returns ``(solution, solver_version, warnings)``. ``solution`` holds, in the numbering of ``mesh``, the displacement,
     the applied, reaction and contact forces (N, 3), the strain and stress (T, 3, 3), ``pairs`` (per pair ``nodes`` of the
     slave in ``mesh``, ``twins`` the master's, ``pressure`` Pa, ``gap`` m, ``pressing``, ``touching``, ``force`` (3,) N on
-    the slave, ``normal_force`` N, ``area`` and ``paired_area`` m²), ``iterations`` and ``complementarity_residual``
-    (N m), ``factorized`` whether the contact's matrix was factored and ``inner_iterations`` the engine's count of the
+    the slave, ``normal_force`` N, ``area`` and ``paired_area`` m², ``parts`` the slave's and the master's engine
+    bodies, indices into ``parts``), ``iterations`` and ``complementarity_residual``
+    (N m), ``parts`` each engine body's nodes in ``mesh`` (a group of bonded bodies is one), ``factorized`` whether the
+    contact's matrix was factored and ``inner_iterations`` the engine's count of the
     iterations of the solves without a factor (0 with one). ``warnings`` are ``[{"code", "message"}]``, in the engine's order: ``W-CONTACT-COARSE`` and
     ``W-CONTACT-PRESSURE`` for a pressing patch too coarse for its force or its largest pressure, and
     ``W-CONTACT-P1-CURVED`` for a pair on a curved face. The holding and settling refusals are ``ContactRefused``;
@@ -475,8 +477,10 @@ def solve_matched_contact3d(mesh, prescribed_displacement, youngs_modulus, poiss
                              weighted_gap=np.asarray(c.weighted_gap),
                              pressing=np.asarray(c.pressing), touching=np.asarray(c.touching),
                              force=np.asarray(c.contact_force), normal_force=float(c.normal_force),
-                             area=float(c.contact_area), paired_area=float(c.paired_area)))
-    solution = types.SimpleNamespace(**out, pairs=per_pair, iterations=int(result.iterations),
+                             area=float(c.contact_area), paired_area=float(c.paired_area),
+                             parts=(int(owner_of[a]), int(owner_of[b]))))
+    solution = types.SimpleNamespace(**out, pairs=per_pair, parts=[np.asarray(glob[k]) for k in range(count)],
+                                     iterations=int(result.iterations),
                                      factorized=bool(result.factorized), inner_iterations=int(result.inner_iterations),
                                      complementarity_residual=float(result.complementarity_residual))
     return solution, solver_version, found

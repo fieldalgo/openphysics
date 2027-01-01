@@ -361,24 +361,88 @@ def test_bodies_pulled_apart_pass_the_checks_and_part(native):
     assert contact["max_gap_mm"] == pytest.approx(0.01, rel=1e-9)
 
 
-def test_the_checks_still_catch_forces_out_of_balance():
-    """The scales of the checks are not a loosening: forces out of balance by 1e-6 of the stiffness's force fail."""
+def _checked(work=1e-20, load_work=1e-4, imbalance=0.0, turn=0.0, gap=0.0, pressure=1.0):
+    """Section 11.8's checks on one flat pair by hand: a slave triangle of 0.5 m² (body3, normal +z) pressed at
+    ``pressure`` Pa against its coincident master (body6), each body balanced by its reaction or load, with the
+    reviewer's kinds of wrong answer: a contact work, a body out of balance, a pair's force turned by ``turn`` rad from
+    what its own pressures give (a wrong normal), a vertex gap below zero."""
     import types
     import numpy as np
     from simcase.studio import cad_structure
-    nodes = np.array([[0.0, 0, 0], [0.01, 0, 0]])
-    mesh = types.SimpleNamespace(nodes=nodes, bodies=["body3"])
-    s = {"bodies": {"body3": {"E": 2e11}}}
-    u = np.array([[0.0, 0, 0], [1e-5, 0, 0]])
-    stiff = 2e11 * 0.01 * 1e-5
+    x = np.array([[0.0, 0, 0], [1, 0, 0], [0, 1, 0]])
+    nodes = np.vstack([x, x])
+    mesh = types.SimpleNamespace(nodes=nodes, cells=np.zeros((0, 4), dtype=np.int64), bodies=["body3", "body6"],
+                                 sides={"body3": {"~body3|body6": np.array([[0, 1, 2]])}}, contact_pairs={})
+    s = {"bodies": {"body3": {"E": 2e11}, "body6": {"E": 2e11}}}
+    f = 0.5 * pressure
+    given = np.array([f * np.sin(turn), 0.0, -f * np.cos(turn)])
+    contact = np.zeros((6, 3))
+    contact[:3], contact[3:] = given / 3, -given / 3
+    reaction, applied = np.zeros((6, 3)), np.zeros((6, 3))
+    reaction[:3] = -given / 3
+    applied[3:] = given / 3
+    reaction[0, 2] += imbalance
+    pair = dict(pressure=np.full(3, pressure), gap=np.array([0.0, 0.0, gap]), nodes=np.arange(3), force=given, parts=(0, 1))
+    solution = types.SimpleNamespace(pairs=[pair], parts=[np.arange(3), np.arange(3, 6)],
+                                     displacement=np.full((6, 3), 1e-6), applied_force=applied, reaction_force=reaction,
+                                     contact_force=contact)
+    structure = {"stress_work_j": load_work, "load_work_j": load_work}
+    return cad_structure.contact_checks(mesh, s, solution, work, structure, [dict(tag="~body3|body6", slave="body3")])
 
-    def solution(extra):
-        return types.SimpleNamespace(pairs=[{"pressure": np.array([0.0, 1.0])}], displacement=u,
-                                     applied_force=np.zeros((2, 3)), reaction_force=np.array([[-1.0, 0, 0], [1.0 + extra, 0, 0]]),
-                                     contact_force=np.zeros((2, 3)), complementarity_residual=0.0)
-    structure = {"stress_work_j": 0.0, "load_work_j": 0.0}
-    assert cad_structure.contact_checks(mesh, s, solution(0.0), 0.0, structure)
-    assert not cad_structure.contact_checks(mesh, s, solution(1e-6 * stiff), 0.0, structure)
+
+def test_the_checks_refuse_the_wrong_answers_a_review_gave():
+    """Section 11.8: a consistent answer passes; the contact's work of 20,000 J against 1e-4 J of the load's, a body
+    5,000 N out of balance, a pair's force 1 degree from what its own pressures give on a flat face, and a vertex gap of
+    -1e-3 of the largest displacement are each refused (the last at 1e-6 m of 1e-6 m, far under rounding)."""
+    ok, ratios = _checked()
+    assert ok, ratios
+    for wrong in (dict(work=2e4), dict(imbalance=5e3), dict(turn=0.0175), dict(gap=-1e-9)):
+        ok, ratios = _checked(**wrong)
+        assert not ok, (wrong, ratios)
+    assert _checked(turn=0.0175)[1]["forces"] > 1 and _checked(work=2e4)[1]["work"] > 1
+
+
+def test_the_pin_solved_with_the_normals_before_the_fix_is_refused(native, monkeypatch):
+    """Section 11.8's force check catches a wrong normal that the weighted gap cannot: the pin of
+    test_a_pin_touching_a_cylinder_and_a_plane_takes_each_faces_normal solved with its wall's cylinder normal on every
+    point, the floor included (what one fit to the whole contact gave), is refused with reason contact."""
+    import json
+    import numpy as np
+    from simcase.studio import cad_memory, cad_structure
+    original, seen = cad_memory.popen, []
+
+    def popen(*args, **kwargs):
+        process = original(*args, **kwargs)
+        communicate = process.communicate
+
+        def recorded(input=None, **named):
+            seen.append(input)
+            return communicate(input, **named)
+        process.communicate = recorded
+        return process
+    monkeypatch.setattr(cad_memory, "popen", popen)
+    first = cad_study.run(pin_in_hole(1), "study99", 2.0, jobs=Jobs(), reuse=False)
+    monkeypatch.setattr(cad_memory, "popen", original)
+    assert first.get("ok"), first
+    (payload,) = [json.loads(p) for p in seen if p is not None]
+
+    def everywhere(inputs, mesh, contact):
+        # the old route: one cylinder fitted to every point of the contact, the floor's with the wall's
+        from simcase import contact_surface_normals
+        tri = mesh.sides[contact["slave"]][contact["tag"]]
+        x = np.asarray(mesh.nodes)[tri]
+        facet = np.cross(x[:, 1] - x[:, 0], x[:, 2] - x[:, 0])
+        facet /= np.linalg.norm(facet, axis=1, keepdims=True)
+        points, where = np.unique(x.reshape(-1, 3), axis=0, return_inverse=True)
+        rough = np.zeros_like(points)
+        np.add.at(rough, where.ravel(), np.repeat(facet, 3, axis=0))
+        rough /= np.linalg.norm(rough, axis=1, keepdims=True)
+        fn, _ = contact_surface_normals("cylinder", points, rough)
+        return fn, False
+    monkeypatch.setattr(cad_structure, "contact_normals", everywhere)
+    wrong = cad_study.solve(payload[0], payload[1])
+    assert wrong.get("code") == "CAD_STRUCTURE" and (wrong.get("params") or {}).get("reason") == "contact", \
+        {k: wrong.get(k) for k in ("code", "params", "refused")} | {"contacts": (wrong.get("values") or {}).get("contacts")}
 
 
 def test_a_structural_study_listing_both_bodies_solves_the_contact(native):
@@ -741,6 +805,10 @@ def test_a_contact_inside_one_bonded_group_is_refused_before_meshing(native):
     assert sorted(params["bonded"]) == ["~body3|body6", "~body3|body9"]
     apart = dict(doc, interfaces=doc["interfaces"] + [{"bodies": ["body3", "body9"], "state": "separated"}])
     assert "refusal" not in cad_study.check(apart, "study99", 5.0)
+    # a study that leaves the plate out does not count it, nor its bonded pairs: the two blocks are not one group there
+    listed = dict(doc, studies=[dict(doc["studies"][0], bodies=["body6", "body9"])])
+    other = cad_study.check(listed, "study99", 5.0).get("refusal")
+    assert other is None or (other.get("params") or {}).get("reason") != "contact_same_group", other
 
 
 def test_the_second_solve_of_a_contact_run_does_not_factor(native, monkeypatch):
