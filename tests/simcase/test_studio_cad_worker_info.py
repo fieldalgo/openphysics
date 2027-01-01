@@ -4,6 +4,7 @@
 worker is found, the installed worker wheel's and simcase's versions and the protocols and kernel revision a reply
 must carry, without running the worker. Nothing is refused that was not before."""
 import json
+import os
 import sys
 import types
 
@@ -38,10 +39,12 @@ def test_no_worker_is_said_so_and_the_versions_studio_accepts_are_given(nowhere)
 
 
 def test_each_place_a_worker_is_found_is_named(nowhere, monkeypatch):
-    found = nowhere / "openphysics-cad-worker"
+    # on Windows PATH finds a name only with an extension of PATHEXT (the real worker is an .exe), in its case
+    found = nowhere / ("openphysics-cad-worker.cmd" if os.name == "nt" else "openphysics-cad-worker")
     found.write_text("#!/bin/sh\n")
     found.chmod(0o755)
-    assert (cad_replay.worker_info()["source"], cad_replay.worker_path()) == ("path", str(found))
+    info, path = cad_replay.worker_info(), cad_replay.worker_path()
+    assert (info["source"], os.path.normcase(path)) == ("path", os.path.normcase(str(found)))
     # the wheel comes before PATH
     wheel = types.ModuleType("openphysics_cad_worker")
     wheel.executable = lambda: nowhere / "from-wheel"
