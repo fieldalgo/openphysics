@@ -534,6 +534,26 @@ def test_the_value_of_an_annotated_quantity_can_be_swept():
     assert doc.si["study"]["values"] == [293.15, 303.15]
 
 
+@pytest.mark.parametrize("name", ["=dc", "@dc", "\tdc", "\rdc", "+dc", "-dc"])
+def test_no_header_of_sweep_csv_can_start_a_formula(name):
+    """A header starts with a physics name, so a spreadsheet would read such a name as a formula: it is refused."""
+    tree = json.loads(json.dumps(strip()).replace('"dc', json.dumps(name)[:-1]))
+    assert name in tree["physics"]
+    for study in ({"type": "single"}, {"type": "sweep", "parameter": f"physics.{name}.prescribed_electric_potential.right",
+                                       "values": {"unit": "V", "values": [0.1]}}):
+        assert any(code == "E-CONTRACT" and path.startswith("physics") for code, path in errors({**tree, "study": study}))
+
+
+def test_every_cell_of_sweep_csv_starts_as_written_by_simcase(tmp_path):
+    found = solved(swept(strip(), "physics.structure.stress_free_temperature", "K", [290, 310]), tmp_path / "o")
+    head, *rows = csv.reader(io.StringIO((tmp_path / "o" / "sweep.csv").read_text(encoding="utf-8")))
+    assert head[:3] == ["value [K]", "status", "code"]
+    assert all(h.split("/")[0] in ("dc", "heat", "structure") for h in head[3:])
+    for row, point in zip(rows, found.points):
+        assert row[1:3] == [point["status"], ""]
+        assert [float(c) for c in (row[0], *row[3:])] == [point["value"], *(v for _, v, _ in point["summary"])]
+
+
 def test_a_sweep_reads_no_tracking():
     tree = swept(heated_slab(), "physics.modes1.vacuum_wavelength", "um", [1.5, 1.55, 1.6], tracking={})
     assert errors(tree) == [("E-CONTRACT", "study.tracking")]
