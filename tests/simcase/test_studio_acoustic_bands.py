@@ -12,6 +12,7 @@ from simcase import Document
 from simcase.studio import physics2d_acoustics as A
 from simcase.studio import run_warnings
 from test_studio_acoustic_layers import accepted, apply, ask, example, fields, page, record, shows, sound
+from test_studio_physics2d_compare import compare
 
 
 def banded(first="250 Hz", last="630 Hz", steps=4) -> dict:
@@ -95,3 +96,20 @@ def test_m7_the_bands_warning_stands_at_its_row_with_its_reason_and_another_valu
     assert json.dumps(ask("submit", d, "frequency")["doc"]) == json.dumps(d)
     finer = ask("submit", d, "frequency", fill={"frequencies_per_band": "8"})["doc"]
     assert sound(finer)["frequency"]["bands"] == {"from": "500 Hz", "to": "500 Hz", "frequencies_per_band": 8}
+
+
+def test_m11_two_runs_compare_band_by_band_whatever_frequency_is_shown():
+    """Three against four frequencies per band: the runs share few frequencies, and their bands all pair."""
+    coarse, fine = banded("250 Hz", "400 Hz", 3), banded("315 Hz", "500 Hz", 4)
+    one, two = ({**record(A.solve(read, A.mesh(read))), "adapter": A.ID} for read in (A.read(coarse), A.read(fine)))
+    of = [{b["nominal"]: b for b in next(s for s in r["history"]["series"] if s["name"] == "Transmission loss")["bands"]} for r in (one, two)]
+    shown = [o["comparison"] for o in compare([one, two], {"a": 0, "b": 1, "instant": 0}, {"a": 0, "b": 1, "instant": 3})]
+    assert not shown[0]["ok"] and "was not solved at the shown frequency" in shown[0]["reason"]
+    for c in shown:
+        (table,) = c["bands"]
+        assert (table["name"], table["unit"]) == ("Transmission loss", "dB") and [r["nominal"] for r in table["rows"]] == [250, 315, 400, 500]
+        for r in table["rows"]:
+            a, b = (x.get(r["nominal"]) for x in of)
+            assert r["a"] == (a and a["value"]) and r["b"] == (b and b["value"])
+            assert r["diff"] == (b["value"] - a["value"] if a and b else None)
+            assert r["notes"] == [a and a["note"], b and b["note"]]

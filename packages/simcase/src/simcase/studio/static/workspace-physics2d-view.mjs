@@ -487,7 +487,11 @@ export function createPhysics2dView(ctx){
   const others=numbers.filter((m,i)=>records[i]!==whole);if(!others.length)return '';
   let html=`<h3>${esc(W.compare_title)}</h3><label>${esc(W.compare_with)} <select data-p2d-compare><option value="">${esc(W.compare_off)}</option>${others.map(m=>`<option value="${m}"${m===compareNumber?' selected':''}>${esc(words('run_name',{n:m}))}</option>`).join('')}</select></label>`;
   const c=comparison(whole);if(!c)return html;
-  if(!c.ok)return html+`<p class="note" role="status" data-p2d-compare-refused>${esc(c.reason)}</p>`;
+  const head=first=>`<thead><tr><th scope="col">${esc(first)}</th><th scope="col">a</th><th scope="col">b</th><th scope="col">${esc(W.compare_diff)}</th><th scope="col">${esc(W.compare_percent)}</th></tr></thead>`;
+  // the bands' values: also where run b was not solved at the shown frequency
+  const said=notes=>notes[0]===notes[1]?notes[0]??'':notes.map((n,i)=>n===null?words(i?'compare_only_a':'compare_only_b',{a:c.names[0],b:c.names[1]}):n&&`${'ab'[i]}: ${n}`).filter(Boolean).join('; ');
+  const bands=(c.bands??[]).map(s=>`<h4>${esc(words('compare_bands',{name:s.name}))}</h4><div class="p2d-table"><table class="mag-values" data-p2d-compare-bands="${esc(s.name)}">${head(`${W.band}${s.unit&&s.unit!=='1'?` · ${s.unit}`:''}`)}<tbody>${s.rows.map(r=>`<tr><th scope="row">${esc(String(r.nominal))}</th>${differenceCells(r,4).map(v=>`<td>${esc(v)}</td>`).join('')}${said(r.notes)?`<td class="note">${esc(said(r.notes))}</td>`:''}</tr>`).join('')}</tbody></table></div>`).join('');
+  if(!c.ok)return html+`<p class="note" role="status" data-p2d-compare-refused>${esc(c.reason)}</p>`+(bands?`<div class="p2d-compare">${bands}</div>`:'');
   const [wa,wb]=c.whole,at=instantsOf(wa)?words('compare_at',{a_at:instantText(wa,c.instant[0]),b_at:instantText(wb,c.instant[1])}):'';
   html+=`<div class="p2d-compare" data-p2d-compare-panel><p data-p2d-compare-head><strong>${esc(words('compare_head',{a:c.names[0],b:c.names[1],at}))}</strong></p>`;
   if(c.stale.length)html+=`<p class="p2d-stale" role="status" data-p2d-compare-stale>${esc(words('compare_stale',{runs:c.stale.join(', ')}))}</p>`;
@@ -495,8 +499,8 @@ export function createPhysics2dView(ctx){
   if(c.mesh.same)html+=`<label><input type="checkbox" data-p2d-compare-show${showDifference?' checked':''}> ${esc(W.compare_show)}</label>`+(showDifference?` <span class="note" data-p2d-compare-shown>${esc(none?words('compare_shown_none',{why:none.absent_note}):words('compare_shown',{a:c.names[0],b:c.names[1]}))}</span>`:'')+(c.fieldsLeft.length?`<p class="note" data-p2d-compare-left>${esc(words('compare_fields_left',{fields:c.fieldsLeft.map(f=>`${f.title} (${f.why})`).join('; ')}))}</p>`:'');
   else html+=`<p class="note" data-p2d-compare-mesh>${esc(words('compare_no_field',{why:c.mesh.why}))}</p>`;
   const note=r=>r.note==='only_a'?words('compare_only_a',{a:c.names[0]}):r.note==='only_b'?words('compare_only_b',{b:c.names[1]}):r.note==='units'?words('compare_units',{ua:r.unit,ub:r.unitB}):'';
-  const head=first=>`<thead><tr><th scope="col">${esc(first)}</th><th scope="col">a</th><th scope="col">b</th><th scope="col">${esc(W.compare_diff)}</th><th scope="col">${esc(W.compare_percent)}</th></tr></thead>`;
   if(c.values.length)html+=`<h4>${esc(W.compare_values)}</h4><div class="p2d-table"><table class="mag-values" data-p2d-compare-values>${head('')}<tbody>${c.values.map(r=>`<tr data-p2d-compare-row="${esc(r.label)}"><th scope="row">${esc(r.label)}${r.unit?` (${esc(r.unit)})`:''}</th>${differenceCells(r).map(v=>`<td>${esc(v)}</td>`).join('')}${note(r)?`<td class="note">${esc(note(r))}</td>`:''}</tr>`).join('')}</tbody></table></div>`;
+  html+=bands;
   const bt=c.boundaries;
   if(bt?.columns.length)html+=`<h4>${esc(W.compare_boundaries)}</h4>`+bt.columns.map(col=>`<div class="p2d-table"><table class="mag-values" data-p2d-compare-boundary="${esc(col.key)}">${head(`${col.title}${col.unit?` (${col.unit})`:''}`)}<tbody>${bt.rows.map(r=>`<tr data-p2d-compare-name="${esc(r.name)}"><th scope="row">${esc(r.name)}</th>${differenceCells(r.cells[col.key]).map(v=>`<td>${esc(v)}</td>`).join('')}${note(r)?`<td class="note">${esc(note(r))}</td>`:''}</tr>`).join('')}</tbody></table></div>`).join('')+
    (bt.notCompared.length?`<p class="note" data-p2d-compare-not>${esc(words('compare_not_compared',{keys:bt.notCompared.join(', ')}))}</p>`:'');
