@@ -543,8 +543,9 @@ a flat contact in which everything presses is the costliest.
   The iteration's vectors are inside what was measured.
 - **At order 2.** The engine factors directly at order 2 too, so the count is the same factor's, on the ten-node mesh
   with each pair's coincident vertices and edge nodes joined, at the same 11.0 bytes per entry, and `contact_memory`
-  gives `element_order` 2. That figure was measured at order 1 only; order 2's is measured when its iterative solve
-  lands, which is to need much less, and is left open here.
+  gives `element_order` 2. Two order 2 runs of the two blocks (56,000 and 103,000 unknowns) measured 16.2 and 14.2
+  bytes per entry, over it, so the count stays on the low side there; order 2's own figure is measured when its
+  iterative solve lands, which is to need much less, and is left open here.
 
 ### 11.11 Candidate cases
 
