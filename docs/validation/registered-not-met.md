@@ -5516,10 +5516,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "the test's bound leaves no room for the rounding of another BLAS, LAPACK or SuperLU build"
   - **Next action:** "such bounds and the first row's factor of 4 are still to be decided"
   - **Impact:** macOS and Windows test results: not established: "Measured there: 0.192"
-- **Item** ([The platform's rounding](platform-tests.md#the-platforms-rounding)): Test: `tests/galerkin/test_axisymmetric_tm0_lowfreq.py::test_l1_static_field_on_the_axis_patch`; Platform: macOS; Registered criterion: field within 2 (kl)^2 + 1e-8 of (0, -1); Measured there: 2.03e-8; Linux: 3.6e-15; Verdict: registered, not met (macOS)
+- **Item** ([The platform's rounding](platform-tests.md#the-platforms-rounding)): Test: `tests/galerkin/test_axisymmetric_tm0_lowfreq.py::test_l1_static_field_on_the_axis_patch`; Platform: macOS; Registered criterion: field within 2 (kl)^2 + 1e-8 of (0, -1); Measured there: 2.03e-8: the held values differ from their gradient lift by a few ulp, which the curl part scales by 1/omega^2; Linux: 3.6e-15: there they agree; 1 ulp of difference gives 6.7e-9 at 1 Hz and 9.4e-5 at 0.01 Hz; Verdict: registered, not met (macOS)
   - **Cause:** "the test's bound leaves no room for the rounding of another BLAS, LAPACK or SuperLU build"
-  - **Next action:** "such bounds and the first row's factor of 4 are still to be decided"
-  - **Impact:** macOS and Windows test results: not established: "Measured there: 2.03e-8"
+  - **Next action:** "such bounds and the first row's factor of 4 are still to be decided."
+  - **Impact:** macOS and Windows test results: not established: "Measured there: 2.03e-8: the held values differ from their gradient lift by a few ulp, which the curl part scales by 1/omega^2"
 - **Item** ([The platform's rounding](platform-tests.md#the-platforms-rounding)): Test: `tests/galerkin/test_amg_cycle.py::test_a_scalar_cycle_smooths_its_one_by_one_blocks_bit_for_bit`; Platform: macOS; Registered criterion: the sweep equals PyAMG's bit for bit; Measured there: last bits differ; Linux: equal; Verdict: registered, not met (macOS)
   - **Cause:** "the test's bound leaves no room for the rounding of another BLAS, LAPACK or SuperLU build"
   - **Next action:** "such bounds and the first row's factor of 4 are still to be decided"
