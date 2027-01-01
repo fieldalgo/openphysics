@@ -223,6 +223,10 @@ def test_a_structural_study_solves_a_pair_in_contact(native):
                              "max_gap_mm", "max_overlap_mm", "pressing_vertices", "vertices", "iterations"]
     assert contact["slave"] == "body3" and contact["normal_force_n"] > 0 and contact["paired_area_mm2"] == pytest.approx(100.0)
     assert 0 < contact["area_mm2"] <= contact["paired_area_mm2"] and 0 < contact["pressing_vertices"] <= contact["vertices"]
+    # 3 of the 13 slave vertices press: a patch fewer than 3 vertices across, by the rules of galerkin.contact3d
+    assert (contact["pressing_vertices"], contact["vertices"]) == (3, 13) and keys[-1] == "warnings"
+    assert [w["code"] for w in values["warnings"]] == ["W-CONTACT-COARSE"]
+    assert "fewer than 3 slave nodes across" in values["warnings"][0]["message"]
     assert abs(values["contact_work_j"]) <= 1e-9 * values["stress_work_j"]
     assert values["load_work_j"] == pytest.approx(values["stress_work_j"], rel=1e-9)
     assert all(abs(x) <= 1e-9 * 100 for x in values["force_balance_n"])
@@ -235,6 +239,40 @@ def test_a_structural_study_solves_a_pair_in_contact(native):
                                                                           "max_gap_mm")]
     assert cad_sweep.summary_unit("contacts/~body3|body6/area_mm2") == "mm\u00b2"
     assert cad_sweep.summary_unit("contacts/~body3|body6/normal_force_n") == "N"
+
+
+def test_the_surface_shows_each_pairs_slave_face_with_its_pressure(native):
+    """Section 11.8's ``surface.contact_faces``: per pair, the slave face's order-1 triangles on their own vertices
+    placed as the surface's ``positions``, with each vertex's contact pressure (that of ``field.contacts``) and
+    displacement."""
+    import base64
+    import numpy as np
+    doc = document([{"bodies": PAIR, "state": "contact"}], studies=[STRUCTURAL])
+    out = cad_study.run(doc, "study91", H_MM, jobs=Jobs(), reuse=False)
+    assert out.get("ok"), out
+    record = out["record"]
+    arr = lambda e, d: np.frombuffer(base64.b64decode(e), dtype=d)              # noqa: E731
+    faces = record["surface"]["contact_faces"]
+    assert list(faces) == ["~body3|body6"]
+    face = faces["~body3|body6"]
+    assert list(face) == ["positions", "indices", "pressure", "displacement"]
+    positions = arr(face["positions"], "<f4").reshape(-1, 3) + np.asarray(record["surface"]["origin_m"])
+    indices = arr(face["indices"], "<u4")
+    pressure, displacement = arr(face["pressure"], "<f4"), arr(face["displacement"], "<f4").reshape(-1, 3)
+    assert len(indices) % 3 == 0 and indices.max() == len(positions) - 1 and len(np.unique(indices)) == len(positions)
+    assert len(pressure) == len(positions) == len(displacement)
+    assert np.allclose(positions[:, 0], 0.010, atol=1e-9)                 # the plane x = 10 mm the two blocks share
+    corners = positions[indices.reshape(-1, 3)]
+    area = 0.5 * np.linalg.norm(np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0]), axis=1).sum()
+    assert area * 1e6 == pytest.approx(100.0, rel=1e-6)
+    contact = record["field"]["contacts"]["~body3|body6"]
+    nodes = arr(record["field"]["nodes_m"], "<f8").reshape(-1, 3)
+    where = nodes[arr(contact["nodes"], "<u4")]
+    nearest = np.linalg.norm(positions[:, None, :] - where[None], axis=2)
+    assert nearest.min(axis=1).max() <= 1e-8                                  # every vertex is one the engine reported
+    expected = arr(contact["pressure_pa"], "<f8")[nearest.argmin(axis=1)]
+    assert np.allclose(pressure, expected, rtol=1e-6, atol=1e-6 * expected.max())
+    assert float(pressure.max()) == pytest.approx(record["values"]["contacts"]["~body3|body6"]["max_pressure_pa"], rel=1e-6)
 
 
 def test_a_body_left_free_by_its_supports_and_contacts_is_refused(native):
@@ -256,3 +294,128 @@ def test_a_document_without_a_pair_in_contact_keeps_its_structural_record(native
     assert out.get("ok"), out
     values = out["record"]["values"]
     assert "contacts" not in values and "contact_work_j" not in values and "~body3|body6" in values["overlaps"]
+
+
+def test_a_torus_contact_face_gets_the_normal_of_its_torus(native):
+    """Section 11.5: a ring revolved about y holds a torus revolved in its groove (R 10 mm, r 3 mm). The contact face's
+    kind is read from the PLC, and the normal fitted to its PLC vertices is the torus's own: the points lie on the fitted
+    surface to rounding and the normals are those of the exact torus far below the engine's CURVED (1e-6 rad)."""
+    import numpy as np
+    import cad_enclosure_docs as D
+    from simcase import contact_surface_normals
+    from simcase.studio import cad_mesh, cad_structure
+    commands = [D.rect("s1", "XY", 5, -5, 15, 5, "r"), D.rev("v2", "s1", "body3"), D.circle("s3", "XY", 10, 0, 3, "c"),
+                D.rev("v4", "s3", "body3", "cut"), D.circle("s5", "XY", 10, 0, 3, "d"), D.rev("v6", "s5", "body7")]
+    doc, refusal = cad_heat.upgrade_to_v6(D.doc(commands))
+    assert refusal is None, refusal
+    prepared, refusal = cad_mesh.prepare(dict(doc, version=17), 2.0, None)
+    assert refusal is None, refusal
+    solid = prepared["solid"]
+    (tag,) = [c["tag"] for c in solid["contacts"]]
+    face = cad_structure.contact_surface(solid, tag)
+    assert face["surface"] == "torus" and len(face["points_m"]) >= 7
+    points = np.asarray(face["points_m"])
+    normals, distance = contact_surface_normals("torus", points, np.asarray(face["rough"]))
+    assert distance <= 1e-9 * 0.01
+    got = normals(points, np.asarray(face["rough"]))
+    radial = points - np.outer(points[:, 1], [0.0, 1.0, 0.0])
+    centre = 0.010 * radial / np.linalg.norm(radial, axis=1, keepdims=True)
+    exact = (points - centre) / np.linalg.norm(points - centre, axis=1, keepdims=True)
+    assert np.arccos(np.clip(np.abs(np.einsum("ij,ij->i", got, exact)), -1, 1)).max() <= 1e-7
+
+
+def test_a_core_in_a_tube_is_solved_with_the_cylinders_normal(native):
+    """A quarter core in a quarter tube of one material, both held by symmetry, a pressure on the tube's outside: the
+    contact face's normal is fitted to its cylinder, which the engine reports as a curved face at order 1
+    (W-CONTACT-P1-CURVED, last in the values), and the pair carries the load across: a solid cylinder of the tube's
+    material under an outside pressure q has the uniform in-plane stress -q, so the normal force is q times the contact
+    face's area. The total force is what the engine's page says can be trusted at order 1; its vertex pressures can be
+    a fifth off on this mesh."""
+    import test_studio_cad_curved as C
+    doc = C.quarter(core=True)
+    find = C.faces(doc)
+    q = 1e7
+    conditions = C.symmetry(find) + C.symmetry(find, "body8") + [dict(kind="pressure", pa=q, faces=find("body3", "cylinder", radius=C.B))]
+    doc = C.study(doc, conditions, "structural", shape=None, bodies=("body3", "body8"),
+                  interfaces=[{"bodies": ["body8", "body3"], "state": "contact"}])
+    doc["studies"][0].pop("element_order")
+    out = cad_study.run(doc, "study99", 2.0, jobs=Jobs(), reuse=False)
+    assert out.get("ok"), out
+    values = out["record"]["values"]
+    assert list(values)[-1] == "warnings" and [w["code"] for w in values["warnings"]] == ["W-CONTACT-P1-CURVED"]
+    contact = values["contacts"]["~body3|body8"]
+    assert contact["slave"] == "body8"
+    assert contact["normal_force_n"] == pytest.approx(q * contact["paired_area_mm2"] * 1e-6, rel=0.02)
+
+
+def test_bodies_pulled_apart_pass_the_checks_and_part(native):
+    """Case CT2's shape: no load, body6 moved 0.01 mm away by a displacement; the section 11.8 checks are judged against
+    the stiffness's own size, so the run is not refused for rounding, and nothing presses."""
+    doc = document([{"bodies": PAIR, "state": "contact"}], studies=[STRUCTURAL])
+    doc["conditions"] = [c for c in doc["conditions"] if c["kind"] not in ("fixed", "pressure") or c["id"] == "bc70"]
+    doc["conditions"].append(dict(id="bc79", kind="displacement", dx=0.01, dy=0, dz=0,
+                                  faces=["body6/extrude5/sketch4/side/sketch4-bc"], unresolved=[]))
+    out = cad_study.run(doc, "study91", H_MM, jobs=Jobs(), reuse=False)
+    assert out.get("ok"), out
+    contact = out["record"]["values"]["contacts"]["~body3|body6"]
+    assert contact["normal_force_n"] == 0.0 and contact["pressing_vertices"] == 0
+    assert contact["max_gap_mm"] == pytest.approx(0.01, rel=1e-9)
+
+
+def test_the_checks_still_catch_forces_out_of_balance():
+    """The scales of the checks are not a loosening: forces out of balance by 1e-6 of the stiffness's force fail."""
+    import types
+    import numpy as np
+    from simcase.studio import cad_structure
+    nodes = np.array([[0.0, 0, 0], [0.01, 0, 0]])
+    mesh = types.SimpleNamespace(nodes=nodes, bodies=["body3"])
+    s = {"bodies": {"body3": {"E": 2e11}}}
+    u = np.array([[0.0, 0, 0], [1e-5, 0, 0]])
+    stiff = 2e11 * 0.01 * 1e-5
+
+    def solution(extra):
+        return types.SimpleNamespace(pairs=[{"pressure": np.array([0.0, 1.0])}], displacement=u,
+                                     applied_force=np.zeros((2, 3)), reaction_force=np.array([[-1.0, 0, 0], [1.0 + extra, 0, 0]]),
+                                     contact_force=np.zeros((2, 3)), complementarity_residual=0.0)
+    structure = {"stress_work_j": 0.0, "load_work_j": 0.0}
+    assert cad_structure.contact_checks(mesh, s, solution(0.0), 0.0, structure)
+    assert not cad_structure.contact_checks(mesh, s, solution(1e-6 * stiff), 0.0, structure)
+
+
+def test_a_structural_study_listing_both_bodies_solves_the_contact(native):
+    both = cad_study.run(document([{"bodies": PAIR, "state": "contact"}], studies=[dict(STRUCTURAL, bodies=PAIR)]),
+                         "study91", H_MM, jobs=Jobs(), reuse=False)
+    assert both.get("ok"), both
+    assert "~body3|body6" in both["record"]["values"]["contacts"]
+
+
+def test_a_structural_study_leaving_a_body_of_the_pair_out_has_no_contact(native):
+    one = cad_study.run(document([{"bodies": PAIR, "state": "contact"}], studies=[dict(STRUCTURAL, bodies=["body3"])]),
+                        "study91", H_MM, jobs=Jobs(), reuse=False)
+    assert one.get("ok"), one
+    assert "contacts" not in one["record"]["values"]
+
+
+def test_a_thermo_structural_study_leaving_a_body_out_passes_heat_through_the_pair(native):
+    """Case CT9b's shape: the heat, solved on every body, passes through the pair in contact as through a bonded one
+    (section 11.4), whatever the structure's bodies: the record is the bonded document's but for the embedded document."""
+    study = dict(THERMO, bodies=["body3"])
+    runs = {name: cad_study.run(document(entries, studies=[study]), "study92", H_MM, jobs=Jobs(), reuse=False)
+            for name, entries in (("contact", [{"bodies": PAIR, "state": "contact"}]), ("bonded", []))}
+    assert all(r.get("ok") for r in runs.values()), runs
+    assert comparable(runs["contact"]["record"]) == comparable(runs["bonded"]["record"])
+
+
+def test_a_free_form_contact_face_gets_the_curved_warning():
+    """Section 11.5: a free-form slave face takes its facets' normals at order 1, which the engine cannot tell from a
+    plane's, so the server gives its W-CONTACT-P1-CURVED, after the other warnings and in pair order; a plane gets
+    none and a fitted face keeps the engine's."""
+    from simcase.studio import cad_structure
+    engine = [dict(code="W-CONTACT-P1-CURVED", message="contact pair 1 lies on a curved face ..."),
+              dict(code="W-CONTACT-COARSE", message="contact pair 0 ...")]
+    contacts = [dict(tag="~a|b", surface="other"), dict(tag="~c|d", surface="torus"), dict(tag="~e|f"),
+                dict(tag="~g|h", surface="plane")]
+    got = cad_structure.curved_warnings(contacts, [None, object(), None, None], engine)
+    assert [w["code"] for w in got] == ["W-CONTACT-COARSE", "W-CONTACT-P1-CURVED", "W-CONTACT-P1-CURVED"]
+    assert got[1]["message"].startswith("contact pair 0 lies on a curved face") and got[2] == engine[0]
+    assert cad_structure.curved_warnings(contacts[2:], [None, None], []) == []
