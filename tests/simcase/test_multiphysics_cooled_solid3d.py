@@ -327,7 +327,9 @@ def _sandwich(supports=(*FIVE, "z1")):
 
 
 def test_h4_two_plates_with_the_water_between_them():
-    r = _uniform(solved(_sandwich()))
+    result = solved(_sandwich())
+    r = _uniform(result)
+    assert sorted(result.summary()["couplings"]["expansion"]["regions"]) == ["above", "below"]
     z = np.asarray(r.mesh.nodes)[:, 2]
     assert sorted(r.mesh.region_names) == ["above", "below"] and not np.any((z > 1.001e-3) & (z < 1.999e-3))
     exact = np.zeros((len(z), 3))
@@ -469,7 +471,7 @@ VISCOUS = {**SOLID, **WATER, "thermal_conductivity": "20 W/(m K)"}
 VISCOUS.pop("linear_expansion_coefficient")
 REFUSALS = {
     "no solid": (_edit(materials__metal=VISCOUS), "E-CONTRACT", S, "every region is a fluid"),
-    "no E": (_edit(materials__metal__youngs_modulus=None), "E-PROPERTY-MISSING", "materials.metal.youngs_modulus", "Young's"),
+    "no E": (_edit(materials__metal__youngs_modulus=None), "E-PROPERTY-MISSING", "materials.metal.youngs_modulus", "for every solid"),
     "no nu": (_edit(materials__metal__poisson_ratio=None), "E-PROPERTY-MISSING", "materials.metal.poisson_ratio", "Poisson"),
     "no alpha": (_edit(materials__metal__linear_expansion_coefficient=None), "E-PROPERTY-MISSING",
                  "materials.metal.linear_expansion_coefficient", "expansion"),
@@ -544,13 +546,58 @@ def test_h9_a_loose_solid_is_named():
     assert (code, path) == ("E-CONTRACT", f"{S}.supports") and "above" in words and "translation along z" in words
 
 
+def _floating(**more):
+    """The block on the floor and a second one in the middle of the water."""
+    d = duct(h=1.0)
+    d["geometry"]["components"]["duct"]["features"].append(
+        {"name": "float", "type": "box", "xmin": 4.5, "xmax": 5.2, "ymin": 0.6, "ymax": 1.4, "zmin": 1, "zmax": 1.6,
+         "material": "metal", **more})
+    return d
+
+
+def test_a_solid_that_the_fluid_surrounds_is_refused_before_any_mesh(monkeypatch):
+    """Added after review: no support can hold it, and it was refused after the flow with advice that cannot be followed."""
+    from simcase import thermal3d
+    monkeypatch.setattr(thermal3d, "build", lambda doc: pytest.fail("a mesh was built"))
+    alone = _floating()
+    del alone["geometry"]["components"]["duct"]["features"][0]
+    del alone["physics"]["cooling"]["heat_source_density"]
+    for d in (_floating(), alone):
+        (code, path, words), = _errors(d)
+        assert (code, path) == ("E-CONTRACT", f"{S}.supports") and "float has no outer face: the fluid surrounds it" in words
+
+
+def test_a_surrounded_solid_that_only_the_mesh_shows_is_refused_in_the_same_words(monkeypatch):
+    from simcase import mechanics3d
+    ball = duct(h=1.0, order=1, model="flow.stokes3d")                    # a shape builder's route: no complex to ask
+    ball["geometry"]["components"]["duct"].update(selections={}, features=[
+        {"name": "float", "type": "sphere", "cx": 3, "cy": 1, "cz": 1, "r": 0.4, "material": "metal"}])
+    heat = ball["physics"]["cooling"]
+    heat["flow"].update(prescribed_velocity={"x0": _v(0.01)}, traction={"x1": ["0 Pa", "0 Pa", "0 Pa"]})
+    heat["prescribed_temperature"] = {"x0": "300 K"}
+    del heat["heat_source_density"]
+    found = [_errors(ball)]
+    monkeypatch.setattr(mechanics3d, "_check_surrounded", lambda *a: None)
+    for (code, path, words), in [*found, _errors(_floating())]:
+        assert (code, path) == ("E-CONTRACT", f"{S}.supports") and "float has no outer face: the fluid surrounds it" in words
+
+
+def test_a_solid_that_meets_another_is_not_called_surrounded():
+    """Joined by a face it is one solid with an outer face; meeting along an edge only, the mesh and its free motions decide."""
+    Document.from_dict(_floating(xmin=3.5, xmax=4.5, zmin=0.6, zmax=1.2))
+    (code, path, words), = _errors(_floating(xmin=4, xmax=4.7, zmin=0.6, zmax=1.2))
+    assert (code, path) == ("E-CONTRACT", f"{S}.supports") and "meet only along an edge" in words
+
+
 def test_h9_the_notes_of_a_cooled_structure():
     d = _edit("duct")
     d["materials"]["water"].update(youngs_modulus="1 GPa", poisson_ratio=0.3)
     notes = [(n.code, n.path, n.message) for n in Document.from_dict(d).diagnostics]
     at = [(c, p) for c, p, _m in notes]
     assert at.count(("I-DEFAULT-BOUNDARY", f"{S}.supports.interface")) == 1
-    assert "not the fluid's pressure" in next(m for _c, p, m in notes if p == f"{S}.supports.interface")
+    assert next(m for _c, p, m in notes if p == f"{S}.supports.interface") == (
+        "the faces of the solids that touch the fluid are traction free: the coupling carries the temperature, not the fluid's "
+        "pressure or friction")                                          # the run's only word that the pressure is left out
     for key in ("youngs_modulus", "poisson_ratio"):
         assert at.count(("I-UNUSED-PROPERTY", f"materials.water.{key}")) == 1
     # the outer faces of the structure are the block's: its two sides, and no wall of the water
