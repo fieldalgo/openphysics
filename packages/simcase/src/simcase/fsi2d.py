@@ -20,6 +20,9 @@ strain coupled with incompressible Navier–Stokes flow on a moving fluid mesh.
 - Outputs: ``displacement_probes`` (points of the solid's reference configuration), ``force_boundaries`` (the
   fluid's force on unions of tags; ``interface`` is the solid's wetted boundary), the coupling counts, the engine's
   energies and interface powers (transient) and, from them, the interface-power check of ``W-FSI-INTERFACE-POWER``.
+- Transient runs check their time step (``check_time_step``, default true): the case is solved once more with every
+  other instant and the largest interface displacements compared, ``W-FSI-TIME-STEP`` above
+  ``galerkin._fsi_time_step.TIME_STEP_CHANGE`` (``_time_step_check``); false reports ``I-FSI-TIME-STEP-NOT-CHECKED``.
 - Documents start at rest. The engine's start options (``consistent_start``) and time integration
   (``spectral_radius``) are passed on only when the document gives them; absent, the engine's defaults apply and the
   summary records the values used.
@@ -112,6 +115,7 @@ def _entry_slots(kind):
                 refused("coupling", f"{STEADY} couples by Aitken relaxation, its engine's only scheme"),
                 refused("spectral_radius", f"{STEADY} has no time integration"),
                 refused("consistent_start", f"{STEADY} has no start"),
+                refused("check_time_step", f"{STEADY} has no time step"),
                 refused("save_every", f"{STEADY} saves one state")]
     else:
         out += velocity_profile.slots(f"{p}.prescribed_velocity.*", "prescribed_velocity",
@@ -125,6 +129,8 @@ def _entry_slots(kind):
                 {"pattern": f"{p}.spectral_radius", "kind": "quantity", "quantity": "spectral_radius",
                  "forms": ["BD", "AV"]},
                 {"pattern": f"{p}.consistent_start", "kind": "bool"},
+                {"pattern": f"{p}.check_time_step", "kind": "bool", "default": True,
+                 "default_reason": "absent: the run is solved once more at twice the time step and compared"},
                 {"pattern": f"{p}.save_every", "kind": "index"}]
     return out
 
@@ -831,6 +837,59 @@ def _failure(exc, path):
                         code="E-DOMAIN") from exc
 
 
+def _inflow_magnitudes(doc, meshed, kwargs):
+    """``(first, peak)``: the largest prescribed inflow speed (m/s) at the first instant and over the run, read at the
+    instants and at every point of the inflow tables (the tables are linear between their points)."""
+    velocities = boundary_velocities(doc, meshed.mesh)
+    _name, p, _path, _kind = _entry(doc)
+    times = set(np.asarray(kwargs["time"], float).tolist())
+
+    def table_times(value):
+        if isinstance(value, dict):
+            if value.get("waveform") == "table":
+                times.update(float(x) for x in value["time"])
+            for v in value.values():
+                table_times(v)
+        elif isinstance(value, (list, tuple)):
+            for v in value:
+                table_times(v)
+    table_times(p.get("prescribed_velocity") or {})
+    t0, t1 = float(kwargs["time"][0]), float(kwargs["time"][-1])
+
+    def speed(t):
+        out = 0.0
+        for value in velocities.values(t).values():
+            mean = getattr(value, "mean", value)
+            if mean is not None:
+                out = max(out, float(np.linalg.norm(np.asarray(mean, float))))
+        return out
+    return speed(t0), max(speed(t) for t in sorted(times) if t0 <= t <= t1)
+
+
+def _time_step_check(doc, meshed, kwargs, solved, verbose):
+    """The time-step check (``galerkin.fsi.check_time_step_2d``): its codes added to the document's diagnostics;
+    returns ``(its wall time (s), galerkin's TimeStepCheck or None when the document turns it off)``."""
+    from physmat.units import Diagnostic
+    from galerkin.fsi import check_time_step_2d
+    _name, p, path, _kind = _entry(doc)
+    found, check = [], None
+    start = time.perf_counter()
+    if p.get("check_time_step", True) is False:
+        found.append(Diagnostic("I-FSI-TIME-STEP-NOT-CHECKED", f"{path}.check_time_step",
+                                "the time step was not checked (check_time_step is false): nothing confirms that the "
+                                "result does not change with a smaller step"))
+    else:
+        if verbose:
+            print("checking the time step (a run at twice the step)")
+        first, top = _inflow_magnitudes(doc, meshed, kwargs)
+        check = check_time_step_2d(meshed.mesh, solved, inflow_first=first, inflow_peak=top, **kwargs)
+        found += [Diagnostic(code, path, text) for code, text in check.codes]
+    for item in found:
+        if not any(d.code == item.code and d.path == item.path for d in doc.diagnostics):
+            doc.diagnostics.append(item)
+    return time.perf_counter() - start, check
+
+
 def run(doc, verbose=True):
     doc.validate()
     doc = doc.copy()
@@ -873,8 +932,11 @@ def run(doc, verbose=True):
         if "overlapping interiors" in str(exc):          # the steady engine's moved fluid mesh, built as a Mesh
             _failure(ValueError(f"the moved fluid mesh inverts a triangle ({exc})"), path)
         common.solver_refusal(exc, path)
-    result = Fsi2DRunResult(doc, meshed, kwargs, taken, solved,
-                            {"mesh": meshed.seconds, "solve": time.perf_counter() - start}, [])
+    timings = {"mesh": meshed.seconds, "solve": time.perf_counter() - start}
+    check = None
+    if kind == TRANSIENT:
+        timings["time_step_check"], check = _time_step_check(doc, meshed, kwargs, solved, verbose)
+    result = Fsi2DRunResult(doc, meshed, kwargs, taken, solved, timings, [], check)
     result.check_interface_power()
     result.flag_prescribed_flow()
     result.flag_laminar_limit()
@@ -919,6 +981,7 @@ class Fsi2DRunResult:
     solved: object
     timings: dict
     log: list
+    time_step_check: object = None
 
     @property
     def physics_type(self) -> str:
