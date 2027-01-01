@@ -439,7 +439,7 @@ class CompressibleFlow2DResult(ResultSurface):
     {tag: (edges failing that test in the final state, from the cell next to each edge; edges the prescribed state
     enters supersonically)}; front_stagnation_by_tag: {SlipWall tag: (status, the
     stagnation pressure over Rayleigh's pitot pressure of the inflow minus 1 at the cell furthest from it, or None,
-    the stagnation cells, their pressures over the pitot pressure)}, for walls that a single supersonic stream meets
+    the stagnation cells, their pressures over the pitot pressure, what each cell is)}, for walls that a single supersonic stream meets
     head on (status "judged", or why not: a body on the line upstream, a shock before the normal one, several inflow
     states); disturbed_inflow_by_tag: {SupersonicInflow tag:
     (disturbed edges at the end, edges, the midpoint of the most upstream disturbed edge or None, the largest
@@ -1046,57 +1046,121 @@ def _rayleigh_pitot(m, g):
     return a * ((g + 1.0) / (2.0 * g * m * m - (g - 1.0))) ** (1.0 / (g - 1.0))
 
 
+def _faces(ends):
+    """Connected runs of edges (E, 2, 2 end points): a list of index arrays, edges sharing an end point joined."""
+    key = {}
+    parent = list(range(len(ends)))
+
+    def root(k):
+        while parent[k] != k:
+            parent[k] = parent[parent[k]]
+            k = parent[k]
+        return k
+    for k, pair in enumerate(ends):
+        for q in pair:
+            q = (round(float(q[0]), 9), round(float(q[1]), 9))
+            if q in key:
+                parent[root(k)] = root(key[q])
+            else:
+                key[q] = k
+    groups = {}
+    for k in range(len(ends)):
+        groups.setdefault(root(k), []).append(k)
+    return [np.asarray(v) for v in groups.values()]
+
+
 def _front_stagnation(geo, final, groups, g):
     """``front_stagnation_by_tag`` of the final primitive state (T, 4) (see the result's fields).
 
-    Per SlipWall tag with edges that a supersonic stream meets head on (outward normal within 10 degrees of the
-    inflow's direction): the stagnation cells are the slowest cell next to those edges and, axisymmetric, the one next
-    to the axis; each is compared with Rayleigh's pitot pressure of the inflow. The comparison is made only where the
-    gas reaching that cell came straight from the inflow through one normal shock: one SupersonicInflow state, gas
-    along the line upstream of the cell at the inflow's pressure (within 2 %, past 2 elements ahead of the shock, which
-    the scheme spreads) up to a first jump that reaches half the
-    normal-shock pressure within 4 of the face's elements (a weaker one is an oblique shock first), no gap (a body)
-    on that line. Otherwise the tag records
-    why it was not judged."""
+    Per SlipWall tag, its faces that a supersonic stream meets head on (runs of edges whose outward normal is within
+    10 degrees of the inflow's direction). A face is left out, by geometry alone, when a wall lies upstream of it
+    within its lateral span (another body, or a part of the same one, shadows it). The stagnation cells of a face are
+    the slowest cell next to it and every cell touching its corner with the axis (axisymmetric) or with a symmetry
+    wall along the stream (planar); each is compared with Rayleigh's pitot pressure of the inflow. The comparison is
+    made only where the gas reaching the cell came straight from the inflow: one SupersonicInflow state, gas along
+    the line upstream of the cell at the inflow's pressure (within 2 %, past 2 elements ahead of the shock, which the
+    scheme spreads) up to a first jump that reaches half the normal-shock pressure within 4 of the face's elements (a
+    weaker one is an oblique shock first), no gap (a body) on that line. Otherwise the tag records why it was not
+    judged."""
     rho, u, v, p = final.T
     speed = np.sqrt(u * u + v * v)
     states = [c for _i, c, _t in groups if isinstance(c, SupersonicInflow)]
     distinct = {(c.mass_density, tuple(c.prescribed_velocity), c.pressure) for c in states}
-    out = {}
     walls = [(idx, tag) for idx, c, tag in groups if isinstance(c, SlipWall)]
+    out = {}
     if not states or not walls:
         return out
     cond = states[0]
     vel = np.asarray(cond.prescribed_velocity, dtype=float)
     w = float(np.hypot(*vel))
     m_in = w / np.sqrt(g * cond.pressure / cond.mass_density) if w > 0 else 0.0
+    if w == 0 or m_in <= 1.0:
+        return out
+    d = vel / w
+    side = np.array([-d[1], d[0]])
     x = geo.centroid
+    scale = float(np.ptp(geo.nodes, axis=0).max())
+
+    def ends(idx):
+        n, mid, half = geo.b_n[idx], geo.b_mid[idx], 0.5 * geo.b_len[idx][:, None]
+        t = np.stack([-n[:, 1], n[:, 0]], axis=1)
+        return np.stack([mid - half * t, mid + half * t], axis=1)              # (E, 2, 2)
+    all_idx = np.concatenate([idx for idx, _t in walls])
+    all_ends = ends(all_idx)
+    along_stream = np.abs(geo.b_n[all_idx] @ d) < 0.02                        # walls along the stream (symmetry)
+    p2 = cond.pressure * (1.0 + 2.0 * g / (g + 1.0) * (m_in * m_in - 1.0))
+    pitot = cond.pressure * _rayleigh_pitot(m_in, g)
     for idx, tag in walls:
-        if w == 0 or m_in <= 1.0:
-            continue
-        d = vel / w
-        facing = geo.b_n[idx] @ d
-        head = facing > np.cos(np.radians(_HEAD_ON_DEGREES))
+        head = (geo.b_n[idx] @ d) > np.cos(np.radians(_HEAD_ON_DEGREES))
         if not head.any():
             continue                                           # no face meets the stream head on (a cone, a wedge)
         if len(distinct) > 1:
-            out[tag] = ("not judged: more than one supersonic inflow state", None, (), ())
+            out[tag] = ("not judged: more than one supersonic inflow state", None, (), (), ())
             continue
-        cells = geo.b_cell[idx][head]
-        size = float(geo.b_len[idx][head].mean())
-        picks = [int(cells[np.argmin(speed[cells])])]
-        if geo.axisymmetric:
-            k = int(np.argmin(geo.b_mid[idx][head][:, 0]))
-            if geo.b_mid[idx][head][k, 0] <= geo.b_len[idx][head][k]:
-                picks.append(int(cells[k]))                    # the cell at the axis (a jet along it)
-        picks = sorted(set(picks))
-        p2 = cond.pressure * (1.0 + 2.0 * g / (g + 1.0) * (m_in * m_in - 1.0))
+        hidx = idx[head]
+        hends = ends(hidx)
+        picks, kinds, shadowed = [], [], 0
+        for face in _faces(hends):
+            fe = hends[face]
+            lat, s_up = fe @ side, fe @ d
+            lo, hi, start = lat.min(), lat.max(), s_up.min()
+            tol = 1e-6 * scale
+            mids = all_ends.mean(axis=1)
+            upstream = (mids @ d < start - tol) & (mids @ side > lo + tol) & (mids @ side < hi - tol)
+            if upstream.any():
+                shadowed += 1
+                continue
+            cells = geo.b_cell[hidx[face]]
+            slow = int(cells[np.argmin(speed[cells])])
+            chosen = {slow: "the slowest cell next to the face"}
+            sym_ends, sym_n = all_ends[along_stream], geo.b_n[all_idx][along_stream]
+            for q, o in [(e[0], e[1]) for e in fe] + [(e[1], e[0]) for e in fe]:
+                corner = None
+                if geo.axisymmetric and abs(q[0]) <= tol:
+                    corner = "a cell at the corner of the axis and the face"
+                else:
+                    # a wall along the stream that meets the face at q in a concave corner (a symmetry wall; a
+                    # body's own side meets its face in a convex corner, where the gas expands)
+                    at_q = np.any(np.all(np.abs(sym_ends - q) <= tol, axis=2), axis=1)
+                    if np.any(sym_n[at_q] @ (o - q) < 0.0):
+                        corner = "a cell at the corner of the symmetry wall and the face"
+                if corner is None:
+                    continue
+                node = int(np.argmin(np.hypot(*(geo.nodes - q).T)))
+                for c in np.flatnonzero(np.any(geo.tris == node, axis=1)):
+                    chosen.setdefault(int(c), corner)
+            for c, k in chosen.items():
+                if c not in picks:
+                    picks.append(c); kinds.append(k)
+        if not picks:
+            out[tag] = ("not judged: every face it turns to the stream is shadowed by a wall upstream", None, (), (), ())
+            continue
+        size = float(geo.b_len[hidx].mean())
         why = None
         for c in picks:
             rel = x - x[c]
             along = -(rel @ d)                                 # distance upstream of the cell
-            off = np.abs(rel @ np.array([-d[1], d[0]]))
-            ray = (along > 0) & (off < size)
+            ray = (along > 0) & (np.abs(rel @ side) < size)
             order = np.argsort(along[ray])[::-1]               # from the inflow toward the wall
             s_ray, p_ray = along[ray][order], p[ray][order]
             if len(s_ray) < 3 or np.max(-np.diff(s_ray)) > 3.0 * size:
@@ -1116,12 +1180,12 @@ def _front_stagnation(geo, final, groups, g):
                        "the normal shock (an oblique shock first)")
                 break
         if why is not None:
-            out[tag] = (why, None, tuple(picks), ())
+            out[tag] = (why, None, tuple(picks), (), tuple(kinds))
             continue
-        pitot = cond.pressure * _rayleigh_pitot(m_in, g)
         ratios = tuple(float(p[c] / pitot) for c in picks)
-        worst = max(ratios, key=lambda r: abs(r - 1.0))
-        out[tag] = ("judged", float(worst - 1.0), tuple(picks), ratios)
+        k = int(np.argmax([abs(r - 1.0) for r in ratios]))
+        status = "judged" if not shadowed else f"judged ({shadowed} shadowed face(s) left out)"
+        out[tag] = (status, float(ratios[k] - 1.0), tuple(picks), ratios, tuple(kinds))
     return out
 
 def _disturbed_inflow(geo, final, groups):
