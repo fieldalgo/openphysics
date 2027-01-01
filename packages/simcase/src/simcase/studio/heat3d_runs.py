@@ -703,6 +703,8 @@ class Heat3DRuns:
         if run.solve_process is not None:                   # a transient run's solve child: end it now
             exited = mesh3d_jobs._stop(run.solve_process)
             mesh3d_jobs.remove_tree(run.solve_dir)
+            if exited:        # free the one child slot now: the receiving thread may not see the pipe's end for a while
+                self.meshes.release_slot(run.id)
             reply["solve"] = {"exited": exited}
         return reply
 
