@@ -592,8 +592,10 @@ a flat contact in which everything presses is the costliest.
 - Before the solve the memory is counted from the mesh and the contact areas, in a child with its own limit, as version
   16 section 15.4 does for a static solve. A count above the run's memory limit is refused with `contact_memory` and
   nothing is factored. The watchdog stays: a run the count lets through that still outgrows the limit ends with
-  `CAD_RESULT_LIMIT` `memory`, and, unlike an order 2 solve without contact (version 16 section 15.4), it is not solved
-  again, since the contact solve factors directly and has no iteration alone to fall back on.
+  `CAD_RESULT_LIMIT` `memory`. At order 2, where PyAMG loads, such a run is solved once more without a factor (the
+  second step below, counted first), as an order 2 solve without contact is solved again with the iteration alone
+  (version 16 section 15.4), and never factored again; the record's `solver` then carries `memory_stop`. At order 1,
+  or without PyAMG, the contact solve has no route without a factor, so its stop stands.
 - **The count** (order 1). The engine factors one matrix that couples the two sides of each pair as a shared node
   would, so the count is that of section 6's modes count (`simcase.modes_factor_counts`) on the mesh with the two
   sides of each contact pair joined into one node, under the supports: what the run holds as it begins plus 11.0
