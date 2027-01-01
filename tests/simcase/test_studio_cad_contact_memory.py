@@ -159,15 +159,22 @@ def test_at_order_2_the_two_sides_edge_nodes_are_counted_as_one_node():
     assert joined["counts"]["entries"] == alone["counts"]["entries"] > 0
 
 
-def test_a_contact_run_stopped_at_the_memory_limit_is_not_solved_again():
+def test_an_order_2_contact_run_stopped_at_the_memory_limit_is_solved_again_without_a_factor(monkeypatch):
     """Section 11.10: an order 2 structural run stopped by the memory watchdog is solved once more with the iteration
-    alone (version 16 section 15.4), but a contact solve has no such path, so its stop stands."""
+    alone (version 16 section 15.4); one that solves a pair in contact is solved once more without a factor where PyAMG
+    loads, and its stop stands at order 1 or without PyAMG, where the contact solve has no route without a factor."""
+    import simcase
     from simcase.studio import cad_structure_p2
     stop = dict(ok=False, code="CAD_RESULT_LIMIT", params=dict(reason="memory", limit=588, mechanism="rss_watchdog"))
     study = dict(id="study91", kind="structural", element_order=2)
     plain = dict(kind="structural", study=study, structure=dict(contacts=[]))
     assert cad_structure_p2.retry_after_memory_stop(stop, plain)
     contact = dict(plain, structure=dict(contacts=[dict(tag="~body3|body6", slave="body3", master="body6")]))
+    monkeypatch.setattr(simcase, "amg_available", lambda: True)
+    assert cad_structure_p2.retry_after_memory_stop(stop, contact)
+    assert not cad_structure_p2.retry_after_memory_stop(stop, dict(contact, **{cad_structure_p2.RETRY_KEY: True}))
+    assert not cad_structure_p2.retry_after_memory_stop(stop, dict(contact, study=dict(study, element_order=1)))
+    monkeypatch.setattr(simcase, "amg_available", lambda: False)
     assert not cad_structure_p2.retry_after_memory_stop(stop, contact)
 
 
