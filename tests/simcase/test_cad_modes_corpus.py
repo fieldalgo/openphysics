@@ -15,7 +15,7 @@ import cad_modes_oracle as O
 import cad_modes_values as V
 import numpy as np
 import pytest
-from scipy import integrate
+from scipy import integrate, optimize
 
 HERE = Path(__file__).parent
 CORPUS = json.loads((HERE / "cad_modes_cases.json").read_text(encoding="utf-8"))
@@ -154,6 +154,56 @@ def test_timoshenko_beam_is_converged_and_meets_its_limit():
     eb_long = O.euler_bernoulli_cantilever_hz(5.0, STEEL["young_modulus"], STEEL["density"], a, i_z, 2)
     assert long == pytest.approx(eb_long, rel=2e-5)
     assert O.cowper_kappa(0.3) == pytest.approx(10 * 1.3 / 15.3)
+
+
+def _det4(m):
+    """The determinant of a 4 x 4 list of floats, expanded along the first row (scalar arithmetic, no BLAS)."""
+    def det3(a):
+        return (a[0][0] * (a[1][1] * a[2][2] - a[1][2] * a[2][1]) - a[0][1] * (a[1][0] * a[2][2] - a[1][2] * a[2][0])
+                + a[0][2] * (a[1][0] * a[2][1] - a[1][1] * a[2][0]))
+    return sum((-1) ** j * m[0][j] * det3([row[:j] + row[j + 1:] for row in m[1:]]) for j in range(4))
+
+
+def _timoshenko_boundary_root(length, young, poisson, density, area, inertia, lo, hi):
+    """A root of the clamped-free Timoshenko beam's 4 x 4 boundary determinant, derived here on its own: with
+    w = W e^(l x), psi = P e^(l x), kappa G A (w'' - psi') + rho A omega^2 w = 0 and E I psi'' + kappa G A (w' - psi)
+    + rho I omega^2 psi = 0 give kGA EI m^2 + m (kGA rho I omega^2 + rho A omega^2 EI) + rho A omega^2 (rho I omega^2
+    - kGA) = 0 for m = l^2, one root a^2 > 0 and one -b^2 < 0 below the second spectrum. Then w = C1 cosh ax + C2 sinh ax
+    + C3 cos bx + C4 sin bx and psi = k1 (C1 sinh ax + C2 cosh ax) + k2 (C3 sin bx - C4 cos bx), and the rows are
+    w(0) = 0, psi(0) = 0, psi'(L) = 0 and w'(L) - psi(L) = 0 (moment and shear free), each with a hyperbolic term
+    divided by cosh(a L)."""
+    kappa = O.cowper_kappa(poisson)
+    kga, ei = kappa * young / (2 * (1 + poisson)) * area, young * inertia
+
+    def boundary(hz):
+        w2 = (2 * math.pi * hz) ** 2
+        qa, qb = kga * ei, kga * density * inertia * w2 + density * area * w2 * ei
+        qc = density * area * w2 * (density * inertia * w2 - kga)
+        disc = math.sqrt(qb * qb - 4 * qa * qc)
+        a, b = math.sqrt((disc - qb) / (2 * qa)), math.sqrt((disc + qb) / (2 * qa))
+        k1, k2 = (kga * a * a + density * area * w2) / (kga * a), (density * area * w2 - kga * b * b) / (kga * b)
+        th, ch, c, s = math.tanh(a * length), math.cosh(a * length), math.cos(b * length), math.sin(b * length)
+        return _det4([[1.0, 0.0, 1.0, 0.0], [0.0, k1, 0.0, -k2],
+                      [k1 * a, k1 * a * th, k2 * b * c / ch, k2 * b * s / ch],
+                      [(a - k1) * th, a - k1, -(b + k2) * s / ch, (b + k2) * c / ch]])
+    return optimize.brentq(boundary, lo, hi, xtol=1e-14 * hi, rtol=4 * np.finfo(float).eps, maxiter=200)
+
+
+def test_timoshenko_closed_form_meets_an_own_determinant_and_the_element_solve():
+    """The closed frequency equation (cad_modes_oracle.timoshenko_cantilever_closed_hz) against the boundary
+    determinant derived above, within 1e-12 on the corpus's three beams (7.7e-14 measured; both agree with a
+    50-digit solve of the same determinant within 2e-16), and against the quadratic element solve at 200, 400 and
+    800 elements within 3e-7 (8.8e-8 measured on OpenBLAS's SkylakeX, Haswell and Sandybridge kernels; the element
+    solve's shift-invert rounding grows with the element count, to 3.1e-7 at 1600)."""
+    e, nu, rho = STEEL["young_modulus"], STEEL["poisson_ratio"], STEEL["density"]
+    for width, depth in ((0.01, 0.005), (0.005, 0.01), (0.01, 0.01)):
+        a, i = width * depth, width * depth ** 3 / 12
+        closed = O.timoshenko_cantilever_closed_hz(0.2, e, nu, rho, a, i, 2)
+        euler = O.euler_bernoulli_cantilever_hz(0.2, e, rho, a, i, 2)
+        own = [_timoshenko_boundary_root(0.2, e, nu, rho, a, i, 0.85 * f, f) for f in euler]
+        assert own == pytest.approx(closed, rel=1e-12)
+        for n in (200, 400, 800):
+            assert O.timoshenko_cantilever_hz(0.2, e, nu, rho, a, i, 2, elements=n) == pytest.approx(closed, rel=3e-7)
 
 
 def test_mo2_mo3_references_are_timoshenko():

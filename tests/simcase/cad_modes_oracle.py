@@ -136,6 +136,40 @@ def timoshenko_cantilever_hz(length, young, poisson, density, area, inertia, cou
     return [float(f) for f in _timoshenko_fe(length, young, poisson, density, area, inertia, kappa, count, elements)]
 
 
+def _timoshenko_parameters(length, young, poisson, density, area, inertia, kappa, hz):
+    """b^2 = rho A omega^2 L^4 / (E I), r^2 = I / (A L^2), s^2 = E I / (kappa G A L^2) at ``hz``."""
+    shear = young / (2 * (1 + poisson))
+    omega = 2 * math.pi * hz
+    b2 = density * area * omega ** 2 * length ** 4 / (young * inertia)
+    return b2, inertia / (area * length ** 2), young * inertia / (kappa * shear * area * length ** 2)
+
+
+def timoshenko_cantilever_closed_hz(length, young, poisson, density, area, inertia, count, kappa=None):
+    """The lowest ``count`` bending frequencies of a clamped-free Timoshenko beam in one plane, from the closed
+    frequency equation (Huang 1961, J. Appl. Mech. 28, 579), divided by cosh(b alpha) so that it stays finite:
+    2 / cosh(b alpha) + (b^2 (r^2 - s^2)^2 + 2) cos(b beta)
+    - b (r^2 + s^2) / sqrt(1 - b^2 r^2 s^2) tanh(b alpha) sin(b beta) = 0,
+    alpha, beta = sqrt((-+ (r^2 + s^2) + sqrt((r^2 - s^2)^2 + 4 / b^2)) / 2), with b, r and s of
+    ``_timoshenko_parameters``; valid below the second spectrum (b^2 r^2 s^2 < 1). Each root is bracketed between
+    0.85 and 1 times the Euler-Bernoulli frequency of the same mode (shear and rotary inertia lower every
+    frequency) and found by Brent's method on scalar arithmetic alone, so that no BLAS kernel enters."""
+    kappa = cowper_kappa(poisson) if kappa is None else kappa
+
+    def equation(hz):
+        b2, r2, s2 = _timoshenko_parameters(length, young, poisson, density, area, inertia, kappa, hz)
+        if b2 * r2 * s2 >= 1:
+            raise ValueError("the frequency is above the beam's second spectrum, where this equation does not hold")
+        b = math.sqrt(b2)
+        root = math.sqrt((r2 - s2) ** 2 + 4 / b2)
+        alpha, beta = math.sqrt((root - (r2 + s2)) / 2), math.sqrt((root + (r2 + s2)) / 2)
+        return (2 / math.cosh(b * alpha) + (b2 * (r2 - s2) ** 2 + 2) * math.cos(b * beta)
+                - b * (r2 + s2) / math.sqrt(1 - b2 * r2 * s2) * math.tanh(b * alpha) * math.sin(b * beta))
+
+    euler = euler_bernoulli_cantilever_hz(length, young, density, area, inertia, count)
+    return [optimize.brentq(equation, 0.85 * f, f, xtol=1e-14 * f, rtol=4 * np.finfo(float).eps, maxiter=200)
+            for f in euler]
+
+
 def rectangle(width, depth):
     """Area and the second moments about the two axes of a ``width`` (y) x ``depth`` (z) rectangle:
     (A, I for bending in z (about y), I for bending in y (about z))."""
