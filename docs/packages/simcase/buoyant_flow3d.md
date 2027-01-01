@@ -431,8 +431,8 @@ e83d85988f:
 | M3 the coarse mesh's own onset over the true one | at most the cube's factor at the volume-weighted cells | 1.031–1.047 against 1.117–1.148; the refined meshes count under 2 cells and take no factor |
 | M4 earlier sets | as before | 184 of 184, codes and arrays |
 
-A mesh refined in one place cannot be made as a single fluid region of a document (a box at the corner is a region
-of its own), so the refined cases and their test are at the engine.
+The refined cases and their test are at the engine: a box at the corner of a document is a region of its own. A
+document can still get a fluid mesh refined in one place, beside a small solid or a finer neighbouring region.
 
 ## Limits
 
