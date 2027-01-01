@@ -1174,9 +1174,16 @@ notices, slow 연구.
 인덱스, macOS는 PyPI)을 Python 3.12.10(`platform-install.yml`이 그 두 플랫폼에서 쓰는 버전)으로
 설치하고, 고정 Rust 도구 모음으로 meshloom 커널을 빌드하며, 고정 RII 데이터베이스를 받고 레퍼런스
 도구 비교를 필수로 돌립니다. 플랫폼마다 여덟 부분이 동시에 돌고, 카나리처럼
-`tools/shards/openphysics_shard.py`가 몫을 나누며(`--shard k/8`), 각 부분은 90분에 멈춥니다. 각
+`tools/shards/openphysics_shard.py`가 몫을 나누며(`--shard k/8`), 각 부분은 150분에 멈춥니다(끝난 부분은 Windows에서 시험에 74분까지 걸림). 각
 부분의 JUnit 파일은 `platform-tests-<os>-<k>-of-8` 아티팩트로, `pip freeze`는 step summary로
 갑니다. 이슈는 열지 않습니다. 실패는 읽을 보고이지 커밋에 대한 판정이 아닙니다.
+부분들이 끝나면 `summary` job(`tools/platform_known_failures.py`)이 플랫폼마다 «new failures n / already recorded m»(새 실패
+n개 / 이미 적힌 것 m개)을 이름과 함께 step summary에 씁니다. 기준은 [macOS와 Windows 시험 결과](validation/platform-tests.md)에
+적힌 시험이며, 적힌 시험 가운데 통과한 것과 JUnit 파일이 없는 부분(그 시험은 세지 않음)도 씁니다. 나누기만 합니다. 적힌 실패도
+그 부분을 실패시키고, 새 실패가 있거나 결과 없는 부분이 있으면 이 job이 실패합니다.
+수동 실행은 `tests`에 공백으로 나뉘는 pytest 인자(노드 id, `-k`, `-s`)를 줄 수 있습니다. 그러면 플랫폼마다 그 시험(non-slow)만 도는 job 하나가
+몫 나누기와 아래의 두 단계 없이 돌고, JUnit 파일은 `platform-tests-dispatched.xml`입니다. 플랫폼 실패의 고침을 전체
+묶음 없이 확인하는 데 씁니다.
 
 플랫폼마다 1번 부분은 보고 전용 단계 둘을 더 돌립니다(실패는 job이 아니라 그 단계에 표시). 첫째는 simcase MCP 서버 시험
 (`tests/simcase/test_mcp_server.py`)만 따로 돌리고 JUnit 파일을 `mcp-server.xml`에 둡니다. 고정 버전에 MCP SDK가 있고,

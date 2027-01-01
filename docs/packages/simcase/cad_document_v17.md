@@ -208,3 +208,37 @@ Fixed before any code runs. References are closed forms or an independent solve;
 
 A free body; curved second-order elements; frequencies of a loaded part (prestress), which the engine has; a frequency
 response.
+
+## 12. The worker's reply: an assembly's display meshes shared (protocol 11)
+
+This section changes no document: it changes the reply of the worker to a plain replay of an assembly, which Studio
+reads, and so the reply protocol, from 10 to 11. A server and a worker of different protocols refuse each other with
+`CAD_VERSION` (reason `worker`), as before.
+
+**Before.** The worker made each part definition body's display mesh once and wrote on every body of every instance a
+copy of it moved by the instance's placement, so the reply grew with the instances: 64 instances of a revolved part
+(the repository's torus groove) gave a reply of 13.7 MB, almost all of it those copies.
+
+**Protocol 11.** In an assembly's replay reply:
+
+- `meshes` lists each part definition body's display mesh once, before any placement, as
+  `{"part": <part definition id>, "body": <body id>, "mesh": {...}}`, in the order of the bodies that first use them.
+  `mesh` has the keys and shapes a body's `mesh` had (`vertices_mm`, `triangles`, `owners`, `edges_mm`, `edge_faces`).
+- Each body has no `mesh`; it has `mesh_of`, the place of its mesh in `meshes`, and `motion`, its instance's 4 × 4
+  matrix as the worker holds it (the rotation in rows 0 to 2, the translation in row 3, in mm), or `null` for an
+  instance that is not moved.
+- A reader moves each point p of the mesh (vertices and edge points) to
+  `m[0][i]·p.x + m[1][i]·p.y + m[2][i]·p.z + m[3][i] + 0` for i = 0, 1, 2, in that order, in binary64 arithmetic with
+  no fused multiply-add (the `+ 0` writes a negative zero as zero). This is how the worker moves the body's face
+  centroids and how it moved the copies, so each coordinate equals what the worker wrote before, to the bit.
+
+Face tables, references, owners and edges are those of each body as before. A part document's reply is unchanged:
+each body keeps its own `mesh`.
+
+**Studio.** The server reads `meshes` once, moves each body's copy as above and builds the page's display as before,
+so the display the page receives is the same bytes as with protocol 10: the picked faces, the face names and every
+analysis are unchanged. The reply of the 64 instances is 0.36 MB, and the worker's peak memory falls from 152 to
+73 MiB. The display the server sends the page is as large as before (8.6 MB for the 64 instances).
+
+**Not shared.** The analysis meshes are not shared: each body is meshed in place, as before, since a shared analysis
+mesh could change an answer.

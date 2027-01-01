@@ -22,6 +22,7 @@
 ## galerkin 계약
 
 - [진공 직육면체 PEC 공동 솔버](../packages/galerkin/cavity_solver.md)
+- [3D 정상 자연 대류(Boussinesq)](../packages/galerkin/buoyant_flow3d.md)
 - [벡터 고유공간 신뢰성](../packages/galerkin/eigenspace_reliability.md)
 - [2차원 소변형률 탄성](../packages/galerkin/elasticity2d.md)
 - [2D 탄성의 직교좌표계 경계 traction](../packages/galerkin/elasticity_traction.md)
@@ -74,6 +75,7 @@
 - [층류 유동 속 공액 열전달(`thermal.conjugate2d`, `thermal.conjugate3d`)](../packages/simcase/conjugate_heat.md)
 - [층류 유동 속 과도 공액 열전달(`thermal.transient_conjugate2d`)](../packages/simcase/transient_conjugate_heat.md)
 - [2D 문서의 자연 대류(`thermal.buoyant2d`)](../packages/simcase/buoyant_flow.md)
+- [3D 문서의 자연 대류(`thermal.buoyant3d`)](../packages/simcase/buoyant_flow3d.md)
 - [2D 문서의 시간에 따른 자연 대류(`thermal.transient_buoyant2d`)](../packages/simcase/transient_buoyant_flow.md)
 - [온도 차이가 큰 기체의 자연 대류(`thermal.low_mach_buoyant2d`)](../packages/simcase/low_mach_buoyant_flow.md)
 - [문서로 만드는 상태 공간 모델(`thermal.state_space3d`, `mechanics.state_space3d`)](../packages/simcase/state_space3d.md)

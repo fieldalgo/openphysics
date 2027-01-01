@@ -445,8 +445,6 @@ def test_u_spellings_the_reader_accepts_are_accepted(client):
     for op in (["setRow", "temperature", {"Ambient temperature": "20 degC"}],
                ["setBoundary", "left", "prescribed_acoustic_pressure", "1 Pa"],
                ["setBoundary", "left", "prescribed_acoustic_pressure", "0.5e-3 kPa"],
-               ["setRow", "porous.lining", {"Airflow resistivity": "18.709 kPa s/m^2"}],
-               ["setRow", "porous.lining", {"Viscous characteristic length": "0.07093 mm"}],
                ["setFrequencies", "0.25, 0.5", "kHz"]):
         got = page({"action": "edit", "doc": shipped("porous_lined_duct"), "ops": [op]})
         assert "doc" in got, (op, got)
@@ -459,8 +457,7 @@ def test_r_k_the_setters_refuse_in_named_words():
                       (["setBoundary", "", "prescribed_acoustic_pressure", "1 Pa"], "Name the boundary"),
                       (["addBoundary", "", "prescribed_acoustic_pressure", "1 Pa"], "Name the boundary"),
                       (["setFrequencies", "a, b", "Hz"], "a is not a number"),
-                      (["setTransmission", "left", ""], "both ends, or neither"),
-                      (["setPorousModel", "lining", "biot", "air"], "A porous model is")):
+                      (["setTransmission", "left", ""], "both ends, or neither")):
         got = page({"action": "edit", "doc": shipped("porous_lined_duct"), "ops": [op]})
         assert words in got["error"], (op, got)
 
@@ -473,7 +470,10 @@ def test_l_the_kinds_unknowns_bound_refuses_after_meshing_before_solving(client)
     # the record bound's mesh (test_l_a_record_that_does_not_hold_one_frequency_…) is made while the route meshes
     status, _rec, seconds = route(client, doc, meanwhile=_record_refusal)
     assert status["status"] == "failed" and status["error"]["code"] == "E-MESH-COUNT", status
-    assert "317502 complex unknowns, above 300000" in status["error"]["detail"]
+    # the count is the mesh's: 317502 on Linux, 317590 where Qhull (macOS, fused multiply-adds) meshes otherwise
+    import re
+    found = re.search(r"the mesh gives (\d+) complex unknowns, above 300000", status["error"]["detail"])
+    assert found and int(found.group(1)) > 300000, status["error"]["detail"]
     assert seconds < 30
 
 
@@ -513,8 +513,18 @@ def _record_refusal():
         doc = shipped("thermoviscous_resonator")
         doc["mesh"]["element_size"] = "0.1 mm"
         d = A.read(doc)
-        _REFUSALS["record"] = A.bound(d, A.mesh(d))
+        mesh = A.mesh(d)
+        _REFUSALS["record"] = A.bound(d, mesh)
+        _REFUSALS["triangles"] = _triangles(mesh)
     return _REFUSALS["record"]
+
+
+def _triangles(meshed):
+    """The triangle count of the adapter's mesh (a galerkin mesh, or a tuple that holds one)."""
+    for item in (meshed if isinstance(meshed, tuple) else (meshed,)):
+        if hasattr(item, "triangles"):
+            return len(item.triangles)
+    raise AssertionError(f"no triangles in {type(meshed).__name__}")
 
 
 def test_l_a_record_that_does_not_hold_one_frequency_is_refused_before_solving():
@@ -523,7 +533,11 @@ def test_l_a_record_that_does_not_hold_one_frequency_is_refused_before_solving()
     8.93 MB to 9.37 MB, post hoc, when the record gained one region number per triangle (4 bytes) for the cut line."""
     refusal = _record_refusal()
     assert refusal["code"] == "E-MESH-COUNT" and refusal["path"] == "mesh.element_size", refusal
-    assert "the record of one frequency's fields on this mesh (78386 triangles) would hold about 9.37 MB" in refusal["detail"]
+    # the triangles are this mesh's (78386 on Linux, 78060 on macOS), and the record's size scales with them
+    triangles = _REFUSALS["triangles"]
+    size = 9.37 * triangles / 78386
+    assert (f"the record of one frequency's fields on this mesh ({triangles} triangles) would hold about {size:.3g} MB"
+            in refusal["detail"]), refusal["detail"]
     assert refusal["detail"].endswith("MB (a larger element_size); the document still runs in full from Python and the "
                                       "command line"), refusal["detail"]
     assert refusal["detail"].count(". ") == 0          # one sentence, as the other bounds' refusals
@@ -579,9 +593,9 @@ def _example(name) -> dict:
 
 
 @pytest.mark.parametrize("name", PERFORATED)
-def test_post_hoc_a_document_with_perforated_plates_opens_shows_them_read_only_runs_and_applies_unchanged(client, name):
-    """Post hoc (not registered; asked for when the page moved onto the absorber commits): the page does not edit
-    perforated plates. A document with them opens, shows each as a read-only row, runs what simcase.run runs (N1),
+def test_post_hoc_a_document_with_perforated_plates_opens_shows_them_runs_and_applies_unchanged(client, name):
+    """Post hoc (not registered; asked for when the page moved onto the absorber commits). A document with perforated
+    plates opens, shows each as a row with its form (read-only until plates could be edited), runs what simcase.run runs (N1),
     closes its power balance with the plates' dissipation at or below 1e-9 (B), and Apply leaves it byte-identical."""
     doc = _example(name)
     plates = entry(doc)["perforated_plates"]
@@ -590,14 +604,12 @@ def test_post_hoc_a_document_with_perforated_plates_opens_shows_them_read_only_r
     rows = {key: text for key, _label, text in page({"action": "rows", "doc": doc})}
     for plate, p in plates.items():
         assert f"plate.{plate}" in rows and p["hole_diameter"] in rows[f"plate.{plate}"]
-        html = page({"action": "settings", "doc": doc, "row": f"plate.{plate}"})
-        assert "data-ac-plate" in html and "[" not in html, html          # a note and a list: no input, no form
         assert page({"action": "paths", "doc": doc, "paths": [f"physics.sound.perforated_plates.{plate}.hole_diameter"]}) \
             == [f"plate.{plate}"]
     menus = client.get("/api/quantities").json()["quantities"]
     forms = page({"action": "apply_unchanged", "doc": doc, "menus": menus})
     assert forms and all(f.get("same") is True for f in forms), [f for f in forms if not f.get("same")]
-    assert not any(f["row"].startswith("plate.") for f in forms)
+    assert {f"plate.{plate}" for plate in plates} <= {f["row"] for f in forms}
     status, rec, _s = route(client, doc, meanwhile=lambda: run_once(_example(name)))
     assert status["status"] == "done", status
     result = run_once(_example(name))

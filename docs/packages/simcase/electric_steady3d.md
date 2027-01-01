@@ -64,7 +64,7 @@ result.save("out/")                                   # summary.json, fields.npz
 | `physics.<name>.preconditioner` | `"diagonal"` or `"amg"`: solve a large model by iteration whatever its shape. Without it the shape decides, as for the electric solve of [`joule.steady3d`](joule_steady3d.md#large-models-by-iteration) |
 | `materials.<m>.electrical_conductivity` | one constant value in S/m, more than zero, for every region whose material is `m`; in a multiphysics document that couples a temperature into this entry, also a `linear_resistivity` model or a physmat table ([there](multiphysics_document.md#a-conductivity-that-follows-the-temperature)) |
 | `physics.<name>.initial_temperature` | K, where a coupled loop starts; required in such a loop, and taken only with a coupled temperature |
-| `physics.<name>.accept` | `{code: reason}`: acknowledges a warning of the run, so that `run --strict` passes it. The type's own solve raises none; the mesh of a curved shape can raise `W-CURVED-VOLUME` |
+| `physics.<name>.accept` | `{code: reason}`: acknowledges a warning of the run, so that `run --strict` passes it. The type's own solve raises [`W-CONTACT-WITHOUT-AREA`](#conductors-that-meet-along-an-edge-or-at-a-point); the mesh of a curved shape can raise `W-CURVED-VOLUME` |
 | `mesh.element_size` | required, as for `thermal.steady3d` |
 
 A boundary name is what `joule.steady3d` takes on the route: a tag on the extrude route; a tag, a
@@ -185,7 +185,9 @@ in a document of its own; `electric_potential` and `current_density` are saved a
   insulating. A fixed potential needs a group of faces that touches no other.
 - Every region conducts: a material without `electrical_conductivity` is refused (an insulator
   takes a small positive value, within the conductivity ratios
-  [`joule.steady3d` is checked for](joule_steady3d.md#limits)).
+  [`joule.steady3d` is checked for](joule_steady3d.md#limits)). In a multiphysics document that carries the heat to a
+  `thermal.conjugate3d` entry, the fluids and such a material are left out of the solve instead
+  ([there](multiphysics_document.md#a-part-that-a-current-heats-and-a-fluid-cools)).
 - A refusal of the solve quotes galerkin's sentence as galerkin gives it; it may name the solver's
   arguments and regions rather than the document's paths and materials.
 - Two sentences of the kind name Joule for this type as well. A stage function of the 2D optical workflow
@@ -202,3 +204,67 @@ in a document of its own; `electric_potential` and `current_density` are saved a
 - On the general curved route the observed order was below two on the sizes tried (Validation above).
 - The meshloom and builder routes are experimental, as for `thermal.steady3d`. Studio runs the type only as
   a physics of the 3D chain, and `simcase.export` refuses the layout.
+
+### Conductors that meet along an edge or at a point
+
+Two conductors that touch along an edge or at a point only, or one that comes back and meets itself so, have no area in common for a
+current to pass. Linear elements share nodes there and let a current through all the same, and how much depends on the mesh. The run
+then warns with `W-CONTACT-WITHOUT-AREA` at `physics.<name>.prescribed_electric_potential`, with the two regions and the place.
+Do not use the currents and the power of such an answer: let the two overlap or share a face there, or leave a gap or an insulator
+between them. The answer itself is what it was without the warning.
+
+- At every node, and around every edge, the tetrahedra that hold it must be joined by faces that hold it too. A material that
+  conducts less than both by more than a factor of 20 does not join them.
+- Only a contact that a current goes over is told: more than 1 % of the current of a terminal that the conductors are joined with.
+  At a node, what the tetrahedra of one side bring to the current balance is what came over from the other. Insulators that touch
+  along an edge in a void pass 1e-12 of it, and two conductors at the same potentials nothing. On a bar with pads, a dead strip or a
+  block along its edge, the bar's current was 0.2 to 0.3 % off at a share of 0.7 %, and 0.2 to 3 % off at 4 to 7 %.
+- The measure is the smallest such terminal current, so a small circuit beside a large one counts by its own. A terminal with less
+  than a millionth of the largest current is no measure: a contact in such a circuit can go unsaid.
+- The factor of 20 comes from a case with an exact answer: two squares of a checkerboard between two electrodes conduct √(σ₁σ₂) times
+  the thickness. The current came out too high by these shares (squares of 1 mm):
+
+  | σ₁/σ₂ | 0.5 mm | 0.25 mm | 0.125 mm | 0.0625 mm | Warned |
+  |---|---|---|---|---|---|
+  | 3 | 2.2 % | 0.9 % | 0.4 % | 0.1 % | no |
+  | 10 | 18 % | 10 % | 5.5 % | 3.1 % | no |
+  | 20 | 41 % | 26 % | 16 % | 11 % | no |
+  | 30 | 61 % | 41 % | 27 % | 19 % | yes |
+  | 100 | 165 % | 121 % | 90 % | 70 % | yes |
+  | 1e6 | 250 times | 204 times | 170 times | 146 times | yes |
+
+  **No warning is no proof.** The review of this check found cases that are not told and are about twice as far off as the table
+  says: with a factor of 19 on one side and a void on the other, 56 % and 34 % at 0.25 and 0.125 mm; with a factor of 5 so, 13 %
+  and 6 %. Where conductors meet at a corner beside anything that conducts 5 times less, or a void, compare two meshes.
+- `joule.steady3d` and the 3D chains of a [multiphysics document](multiphysics_document.md#the-same-chain-on-a-3d-component) warn in the
+  same words, a loop once. Where the heat goes to a `thermal.conjugate3d` entry, such a document is refused.
+- **In 2D**, in `electric.steady2d`, `joule.steady2d`, `joule.temperature2d` and the 2D chains of a multiphysics document, the triangles at
+  a node must be joined by sides that hold it, and only points are such contacts. The factor of 20 and the 1 % hold there too. The same
+  checkerboard, with squares of 1 mm on triangles, came out too high by:
+
+  | σ₁/σ₂ (2D) | 0.5 mm | 0.25 mm | 0.125 mm | 0.0625 mm | Warned |
+  |---|---|---|---|---|---|
+  | 3 | 1.9 % | 0.7 % | 0.3 % | 0.1 % | no |
+  | 5 | 5.5 % | 2.4 % | 1.3 % | 0.5 % | no |
+  | 10 | 16 % | 8.9 % | 5.6 % | 2.7 % | no |
+  | 20 | 38 % | 24 % | 17 % | 9.5 % | no |
+  | 30 | 57 % | 38 % | 28 % | 17 % | yes |
+  | 100 | 156 % | 114 % | 92 % | 66 % | yes |
+  | 1e6 | 241 times | 196 times | 172 times | 142 times | yes |
+
+  A bar with two lugs and a block at its corners was 0.1 % off at a share of 0.6 %, 0.3 % at 1.6 to 1.9 %, and 4.5 to 5.3 % at 23 to 28 %.
+- **Through times**, in `joule.transient3d` and `thermoelectric.transient3d`, every interval with a current is looked at, with the
+  conductivities and the current of that interval, and the largest share is told, once. An interval with the voltage off says nothing and
+  hides nothing. Where the shares of the intervals differ by more than a tenth, the message names the worst one.
+- **With the Seebeck effect**, in `thermoelectric.steady3d` and `thermoelectric.transient3d`, a temperature difference drives the current too,
+  so terminals at the same voltage do not keep a contact silent. Where a current goes round in a body and through no terminal, the measure is
+  the current that goes round. Nodes of an interface with a `contact` resistance are not looked at: a contact without area that lies on
+  such an interface goes unsaid.
+- **An edge of one element.** In 3D, a contact along an edge that is one element long has no node of its own to measure the crossing at.
+  The smaller of the two currents that flow beside it stands for it, so such a contact can be told although little goes over. A finer mesh
+  settles it.
+- **Not checked**: the electric solve of Studio's CAD studies has the same error (the checkerboard's current falls from 63 to 51 and 43 mA at
+  0.5, 0.25 and 0.125 mm). The electroquasistatic, MHD and electrochemistry types do not look for such contacts either; how far off they
+  are was not measured.
+- `accept` in the entry acknowledges it.
+

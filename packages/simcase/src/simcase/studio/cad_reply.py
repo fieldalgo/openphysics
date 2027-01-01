@@ -8,7 +8,11 @@ bodies' ``mesh`` objects. ``json.loads`` makes a Python list, float or int of ev
 the reply's bytes. ``loads`` reads the same reply with each ``mesh`` object's arrays parsed by ``json`` a few MiB at a
 time and kept as numpy arrays, so the numbers are the ones ``json.loads`` gives, to the bit.
 
-It reads only a reply of exactly the form the worker writes: each body's ``mesh`` an object of the five keys
+An assembly's reply (protocol 11, cad_document_v17.md section 12) holds each part definition body's mesh once, in
+``meshes`` entries ``{"body", "mesh", "part"}``, and its bodies name theirs (``mesh_of``, ``motion``); those ``mesh``
+objects are read the same way.
+
+It reads only a reply of exactly the form the worker writes: each ``mesh`` an object of the five keys
 ``edge_faces``, ``edges_mm``, ``owners``, ``triangles``, ``vertices_mm`` in that order, of the shapes ``_display``
 reads. For any other reply it returns None, and the caller reads it with ``json.loads`` as before, so every refusal is
 the one it was.
@@ -97,8 +101,9 @@ def _mesh(span):
 
 
 def loads(raw):
-    """``json.loads(raw)`` of a model reply with each body's ``mesh`` a ``Mesh``; None where ``raw`` is not a reply
-    of that form (no body mesh, a mesh of other keys or shapes, a ``mesh`` key anywhere but on a body)."""
+    """``json.loads(raw)`` of a model reply with each ``mesh`` a ``Mesh``: each body's, or each ``meshes`` entry's in an
+    assembly's reply; None where ``raw`` is not a reply of that form (no mesh, a mesh of other keys or shapes, a
+    ``mesh`` key anywhere else)."""
     if not isinstance(raw, (bytes, bytearray)):
         return None
     spans, pieces, at = [], [], 0
@@ -121,13 +126,16 @@ def loads(raw):
         return None
     del pieces
     bodies = result.get("bodies") if isinstance(result, dict) else None
-    if not isinstance(bodies, list) or len(bodies) != len(spans) or not all(
-            isinstance(body, dict) and type(body.get("mesh")) is int and body["mesh"] == k
-            for k, body in enumerate(bodies)):
+    holders = result.get("meshes") if isinstance(result, dict) and "meshes" in result else bodies
+    if not isinstance(bodies, list) or not isinstance(holders, list) or len(holders) != len(spans) or not all(
+            isinstance(holder, dict) and type(holder.get("mesh")) is int and holder["mesh"] == k
+            for k, holder in enumerate(holders)):
+        return None
+    if holders is not bodies and any(not isinstance(body, dict) or "mesh" in body for body in bodies):
         return None
     try:
-        for body, (start, end) in zip(bodies, spans):
-            body["mesh"] = _mesh(raw[start:end])
+        for holder, (start, end) in zip(holders, spans):
+            holder["mesh"] = _mesh(raw[start:end])
     except (Unexpected, ValueError, TypeError, OverflowError):
         return None
     return result

@@ -19,7 +19,8 @@ the range adds, copies or renames, at the range's last commit:
 4. it does not read package files through the checkout (a ``"packages"`` path part or
    a ``packages/<name>/src`` string): it reads them through the imported package
    (``importlib.resources.files(pkg)``, ``Path(pkg.__file__)``), which is
-   site-packages in the installed run.
+   site-packages in the installed run. This rule also reads the other ``.py`` files
+   under ``tests`` that the range adds or renames (fixtures and helpers).
 
 Then, unless ``--no-run``, it collects the whole suite (``tests`` and
 ``tools/tests``, which must collect with no error) and runs
@@ -63,6 +64,13 @@ def added_test_files(base, head, cwd=ROOT):
         if is_test_file(path):
             out.append(path)
     return sorted(out)
+
+
+def added_helper_files(base, head, cwd=ROOT):
+    """The other Python files under ``tests`` the range adds, copies or renames: fixtures and helpers that test files
+    import, which the installed run copies without the ``packages`` folder."""
+    lines = git("diff", "--name-status", "-M", "-C", "--diff-filter=ACR", base, head, "--", "tests", cwd=cwd).splitlines()
+    return sorted(p for p in (line.split("\t")[-1] for line in lines) if p.endswith(".py") and not is_test_file(p))
 
 
 def duplicate_basenames(files, tracked):
@@ -185,6 +193,10 @@ def check(base, head, tree, run=True, out=print):
     for f in files:
         for line, message in source_problems((Path(tree) / f).read_text(encoding="utf-8"), f):
             fail(f"{f}:{line}: {message}")
+    for f in added_helper_files(base, head):
+        for line, message in source_problems((Path(tree) / f).read_text(encoding="utf-8"), f):
+            if message.startswith("reads the checkout"):
+                fail(f"{f}:{line}: {message}")
     if not run:
         return failures
     env = default_environment()

@@ -419,7 +419,7 @@ their nodes, and `inward_heat_flux` and `convection` as constants per exterior f
 | T4 rigid motions | a translation and an infinitesimal rotation ω × x: dT/dt = 0 within 1e-10 · max \|T\| | 1.5e-16, 5.4e-17 |
 | T5 two-layer box | dQ/dL₁ = −AΔT (1/k₁ − 1/k₂)/R², relative 1e-10 | 4.7e-15 |
 | T6 hollow cylinder | inner radius a against 2πkH(T₁ − T₂)/(a ln²(b/a)); order ≥ 1.5, finest within 1e-2 | 9.7e-3, 2.4e-3, 5.9e-4 at 4 × 16, 8 × 32, 16 × 64 cells; order 2.03 and 2.01 |
-| T7 inversion interval | volumes positive at (1 − 1e-9) of each end, some ≤ 0 at (1 + 1e-9); a step beyond is refused | pass; a triple root (uniform contraction) gives a bound 4e-6 inside the root and a step past it is refused (independent review) |
+| T7 inversion interval | volumes positive at (1 − 1e-9) of each end, some ≤ 0 at (1 + 1e-9); a step beyond is refused | pass; a triple root (uniform contraction) gives a bound 1.8e-5 inside the root, moved in by the spread of the roots the eigenvalue solver splits it into (4e-6 before, and 3.4e-6 outside on macOS), and a step past it is refused (independent review) |
 | T8 extension | harmonic: linear data reproduced within 1e-12 | pass on a perturbed mesh; `"stiffened"` reproduces constants and differs from harmonic there (it does not reproduce linear data, by design) |
 | T9 refusals | a 2-column velocity, live conductivity or Dirichlet value, a source callback, a NumPy t | pass |
 | T10 unchanged | `motion=None` equals no keyword bit for bit | pass |

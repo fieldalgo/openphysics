@@ -36,6 +36,7 @@ Python and JSON/CLI support rectangular and region models. Studio supports recta
 - [Effective conductivity of periodic unit cells (`thermal.homogenization2d`, `thermal.homogenization3d`)](../packages/simcase/homogenization.md)
 - [Conjugate heat transfer in a laminar flow (`thermal.conjugate2d`, `thermal.conjugate3d`)](../packages/simcase/conjugate_heat.md)
 - [Natural convection in 2D documents (`thermal.buoyant2d`)](../packages/simcase/buoyant_flow.md)
+- [Natural convection in 3D documents (`thermal.buoyant3d`)](../packages/simcase/buoyant_flow3d.md)
 - [Natural convection in time in 2D documents (`thermal.transient_buoyant2d`)](../packages/simcase/transient_buoyant_flow.md)
 - [Natural convection of a gas with large temperature differences (`thermal.low_mach_buoyant2d`)](../packages/simcase/low_mach_buoyant_flow.md)
 - [State-space models from documents (`thermal.state_space3d`)](../packages/simcase/state_space3d.md)
@@ -64,6 +65,7 @@ Python and JSON/CLI support rectangular and region models. Studio supports recta
 - [Piecewise-constant materials on named regions](../packages/galerkin/multimaterial.md)
 - [Natural convection with the flow solved: 2D steady Boussinesq (Python)](../packages/galerkin/buoyant_flow.md)
 - [Natural convection in time with the flow solved: 2D transient Boussinesq (Python)](../packages/galerkin/transient_buoyant_flow.md)
+- [Natural convection with the flow solved: 3D steady Boussinesq (Python)](../packages/galerkin/buoyant_flow3d.md)
 
 
 ## Validation records

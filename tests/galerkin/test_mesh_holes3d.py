@@ -284,7 +284,8 @@ def test_h5_injected_faults(hollow, monkeypatch):
     monkeypatch.setitem(holes.INJECT, "holes", False)
     driven = (static, harmonic, PATHS["transient, current"], PATHS["transient, nonlinear"])
     for solve in driven:
-        with pytest.raises(ValueError, match=r"solved to a relative residual of 0\.\d+ only"):
+        # the residual of a singular system is whatever the factor gives: below 1 on Linux, 1.11 on Windows
+        with pytest.raises(ValueError, match=r"solved to a relative residual of \d+(\.\d+)?(e[+-]?\d+)? only \(needed: 0\.001\)"):
             solve(hollow, density)
     transient(hollow, density, coil_voltage={0: 1.0})                  # the residual alone does not see this one
     monkeypatch.setitem(holes.INJECT, "residual", False)

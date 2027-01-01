@@ -84,9 +84,10 @@ const baryAt=(mesh,t,p)=>{const {xy,tri}=mesh,a=tri[3*t],b=tri[3*t+1],c=tri[3*t+
  // on the triangle's edges a sample's coordinates are clamped to it (round-off of the clipping)
  const c3=[Math.max(0,l1),Math.max(0,l2),Math.max(0,1-l1-l2)],s=c3[0]+c3[1]+c3[2];return [c3[0]/s,c3[1]/s,c3[2]/s];};
 
-/** The fields a cut line reads: every scalar field of the record and the vector's two components. */
+/** The fields a cut line reads: every scalar field of the record and the vector's two components. A field without values at
+ * the shown instant, or without a difference (absent), is not read: what it holds then is of another instant. */
 export function cutFields(record){
- const out=record.fields.map(f=>({name:f.name,title:f.title,unit:f.unit??'',order:orderOf(f),comps:1,spec:f,...(f.vertex_values_of==='p2'&&orderOf(f)==='p1'?{vertex_of:'p2'}:{})}));
+ const out=record.fields.filter(f=>!f.absent).map(f=>({name:f.name,title:f.title,unit:f.unit??'',order:orderOf(f),comps:1,spec:f,...(f.vertex_values_of==='p2'&&orderOf(f)==='p1'?{vertex_of:'p2'}:{})}));
  if(record.vector){const v=record.vector,order=v.interpolation==='p0'?'p0':v.interpolation==='p2'?'p2':'p1';
   // the vector's own components, in its own order (a flow's P2 velocity), named apart from a scalar field of the
   // same quantity the record may also hold (its vertex values)
@@ -104,12 +105,21 @@ const COMPLEX=new WeakMap();
  * imaginary parts at the P2 nodes, rebuilt as |p| exp(i phase) (phase 0 where the record has none: |p| is below its
  * floor there), and the largest |p| (the floor of the phase on the line). */
 function complexOf(record){
- const c=record.complex;if(!c)return null;
+ const c=record.complex;if(!c||record.fields.some(f=>f.absent&&(f.name===c.magnitude||f.name===c.phase)))return null;
  const m=fieldValues(record,c.magnitude),ph=fieldValues(record,c.phase);
  if(COMPLEX.has(m))return COMPLEX.get(m);
  const re=new Float64Array(m.length),im=new Float64Array(m.length),k=c.phase_unit==='deg'?Math.PI/180:1;let max=0;
  for(let i=0;i<m.length;i++){const a=m[i],f=ph[i]===ph[i]?ph[i]*k:0;re[i]=a*Math.cos(f);im[i]=a*Math.sin(f);if(a>max)max=a;}
  const out={re,im,max,spec:c};COMPLEX.set(m,out);return out;
+}
+/** A phase difference the short way round: from -180 (not included) to 180 degrees, or the same in radians. */
+export const wrapPhase=(d,unit='deg')=>{const turn=unit==='deg'?360:2*Math.PI,w=d-turn*Math.round(d/turn);return w===-turn/2?turn/2:w;};
+/** |p|, the phase and the level of b minus those of a at barycentric lam of triangle t, for the difference of two runs on one
+ * mesh (record.complex_pair): each run's own, as its own cut line reads them. There is no complex pressure of the
+ * differences of |p| and of the phase. Null where one of the two has no value. */
+function complexPairAt(mesh,pair,t,lam){
+ const [va,vb]=pair.map(cx=>complexAt(mesh,cx,t,lam)),c=pair[0].spec;
+ return Object.fromEntries(Object.keys(va).map(k=>[k,va[k]===null||vb[k]===null?null:k===c.phase?wrapPhase(vb[k]-va[k],c.phase_unit):vb[k]-va[k]]));
 }
 /** |p|, the phase and the level at barycentric lam of triangle t, from the interpolated complex pressure. */
 function complexAt(mesh,cx,t,lam){
@@ -126,7 +136,7 @@ export function cutLine(record,a,b){
  if(!(length>0))fail('A cut line needs two different end points.');
  const regions=regionsOf(record),fields=cutFields(record),values=fields.map(f=>valuesOf(record,f));
  const masks=fields.map(f=>f.spec?.mask?maskOf(record,f.spec.mask):null);
- const anyP2=fields.some(f=>f.order==='p2'),cx=complexOf(record);
+ const anyP2=fields.some(f=>f.order==='p2'),cx=complexOf(record),both=record.complex_pair?.map(complexOf),pair=both?.every(Boolean)?both:null;
  // the triangles the segment passes, through the mesh's buckets over the segment's box
  const {domain:d,grid:{g,cw,ch,cells,cell}}=mesh,seen=new Set(),pieces=[];
  const i0=cell(Math.min(a[0],b[0]),d.xmin,cw),i1=cell(Math.max(a[0],b[0]),d.xmin,cw),j0=cell(Math.min(a[1],b[1]),d.ymin,ch),j1=cell(Math.max(a[1],b[1]),d.ymin,ch);
@@ -136,6 +146,7 @@ export function cutLine(record,a,b){
  const sample=(t,u)=>{const p=at(u),lam=baryAt(mesh,t,p),row={s:u*length,u,x:p[0],y:p[1],triangle:t,region:regions.names[regions.of[t]],values:{}};
   fields.forEach((f,k)=>{if(masked(k,t)){row.values[f.name]=null;return;}const v=valueIn(mesh,values[k],f.order,t,lam,f.comps);row.values[f.name]=f.vector?v[f.component]:v;});
   if(cx)Object.assign(row.values,complexAt(mesh,cx,t,lam));   // the complex pressure's |p|, phase and level
+  if(pair)Object.assign(row.values,complexPairAt(mesh,pair,t,lam));
   return row;};
  let rows=[];
  for(const {t,u:[u0,u1]} of pieces){

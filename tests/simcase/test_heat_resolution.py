@@ -67,6 +67,17 @@ def test_the_warning_names_the_place_and_the_size(coarse):
     assert [d.path for d in coarse.doc.diagnostics if d.code == heat_resolution.CODE] == ["physics.heat"]
     assert (end, sign) == ("highest", "low") and float(error) > 10
     assert float(x) == 0 and 0.007 <= float(y) <= 0.0098 and 0.0001 < float(size) < 0.0032
+    (message,) = [d.message for d in coarse.doc.diagnostics if d.code == heat_resolution.CODE]
+    assert ": give region 'thin' that element_size, then run again" in message
+
+
+@pytest.mark.slow
+def test_the_advised_size_on_the_region_alone_resolves_it(coarse, truth):
+    size = float(said(coarse)[0][6])
+    d = layered()
+    d["geometry"]["shapes"][0]["element_size"] = f"{size * 1e3:.6g} mm"            # the thin layer alone
+    there = solved(d)
+    assert said(there) == [] and abs(rise(there) / truth - 1) < 0.01
 
 
 @pytest.mark.slow

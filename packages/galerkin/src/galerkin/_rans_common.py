@@ -32,6 +32,16 @@ CFL_MAX = 1e12
 CFL_FLOOR = 1e-3
 CFL_GROWTH = 5.0               # at most this factor per step (switched evolution relaxation)
 REJECT = 10.0                  # a step that raises the residual by more than this is undone
+# the stall rule of the Spalart-Allmaras solve (registered 2027-01-01 with its amendment): when the controlling
+# residual rose on STALL_STEPS accepted steps in a row with the stopping residual at or below STALL_RESIDUAL, switched
+# evolution relaxation has lowered the CFL on every one of them while the iterate still moves; the CFL is then raised
+# to the largest CFL of an accepted step, at least CFL_STALL, and kept at least there until a step is undone; at most
+# STALL_ACTS times in one solve (the flat plate at nu = 5e-8 on its finest mesh: the CFL fell 85 -> 5.9 over 33 steps
+# and the residual rose from 5.4e-4; held at 1e2 or 1e4 it converged in 29 and 7 steps)
+STALL_STEPS = 3
+STALL_RESIDUAL = 1e-2
+CFL_STALL = 1e3
+STALL_ACTS = 3
 COMPLEX_STEP = 1e-30                       # the complex step
 JACOBIAN_ELEMENTS = 256            # elements per pass of the Jacobian: their arrays stay in the processor's cache
 PIVOT = 1e-3                   # diagonal pivots down to this share of their column in the nested-dissection factor:
@@ -667,6 +677,135 @@ def wall_shear(problem, u, wall_tags, rho, characteristic_velocity):
     return pts, shear, cf
 
 
+# The edge-to-edge alternation of the wall shear (registered 2027-01-01). On the level-3 flat plate at nu = 5e-8 the
+# shear from the owning triangle's P2 gradient alternated from one wall edge to the next over 93 % of the plate (by
+# about +-18 % of its local value; +-33 % with the first cell 0.275 times as high), today's and a held-CFL solve alike,
+# with no warning. d_i = |c_i - m_i| / max(|m_i|, FLOOR S), m_i the mean of the two neighbours, S the chain's median
+# |c|: a sawtooth of half-amplitude a gives d = 2a / (1 -+ a), so T = 0.05 is a of about 2.5 %. A run of at least
+# RUN edges with alternating signs of c_i - m_i and d_i >= T, covering at least LENGTH of its chain, warns.
+ALTERNATION_T = 0.05
+ALTERNATION_RUN = 5
+ALTERNATION_LENGTH = 0.05           # the short real sawtooth right behind a leading edge (0.5-0.9 % of the wall) is
+ALTERNATION_FLOOR = 0.5             # not reported; a near-zero stretch around reattachment with 1 % stays quiet
+ALTERNATION_TURN = 30.0             # degrees: a wall that turns more is cut there (the two sides are not neighbours)
+
+
+def wall_chains(mesh, tag):
+    """Lists of positions in mesh.boundary_edges[tag], each in order along a stretch of wall that turns by at most
+    ALTERNATION_TURN degrees between neighbouring edges. A closed wall is one open chain from an arbitrary edge."""
+    nodes = np.asarray(mesh.nodes, dtype=float)
+    edges = np.asarray(mesh.boundary_edges[tag], dtype=int).reshape(-1, 2).tolist()
+    at = {}
+    for i, (a, b) in enumerate(edges):
+        at.setdefault(a, []).append(i)
+        at.setdefault(b, []).append(i)
+    cos_turn = np.cos(np.radians(ALTERNATION_TURN))
+    seen = set()
+
+    def walk(i, v):
+        """The edges after edge i beyond its vertex v, in order, while the wall turns by at most ALTERNATION_TURN."""
+        a, b = edges[i]
+        d = nodes[v] - nodes[b if v == a else a]
+        out = []
+        while True:
+            nxt = [j for j in at[v] if j not in seen]
+            if not nxt:
+                return out
+            a, b = edges[nxt[0]]
+            far = b if a == v else a
+            dn = nodes[far] - nodes[v]
+            if float(d @ dn) < cos_turn * np.linalg.norm(d) * np.linalg.norm(dn):
+                return out
+            seen.add(nxt[0])
+            out.append(nxt[0])
+            v, d = far, dn
+
+    chains = []
+    for first in range(len(edges)):
+        if first in seen:
+            continue
+        seen.add(first)
+        a, b = edges[first]
+        chains.append(walk(first, a)[::-1] + [first] + walk(first, b))
+    return chains
+
+
+def alternation(values, lengths):
+    """(first, last, d) of the run, among all runs of interior positions of one chain's values where c_i - m_i
+    alternates in sign with d_i >= ALTERNATION_T, that is longest along the wall, counting only runs of at least
+    ALTERNATION_RUN edges covering at least ALTERNATION_LENGTH of the chain's length; None if there is none or if the
+    chain carries no shear (S = 0)."""
+    c = np.asarray(values, dtype=float)
+    lengths = np.asarray(lengths, dtype=float)
+    S = float(np.median(np.abs(c))) if len(c) else 0.0
+    if len(c) < ALTERNATION_RUN + 2 or S == 0.0:
+        return None
+    m = 0.5 * (c[:-2] + c[2:])
+    s = c[1:-1] - m
+    d = np.abs(s) / np.maximum(np.abs(m), ALTERNATION_FLOOR * S)
+    runs, start = [], None
+    for i in range(len(s)):
+        if d[i] >= ALTERNATION_T and start is not None and np.sign(s[i]) == -np.sign(s[i - 1]):
+            continue
+        if start is not None:
+            runs.append((start, i - 1))
+        start = i if d[i] >= ALTERNATION_T else None
+    if start is not None:
+        runs.append((start, len(s) - 1))
+    total, best, best_length = float(np.sum(lengths)), None, 0.0
+    for a, b in runs:
+        along = float(np.sum(lengths[a + 1:b + 2]))
+        if b - a + 1 >= ALTERNATION_RUN and along >= ALTERNATION_LENGTH * total and along > best_length:
+            best, best_length = (a, b), along
+    if best is None:
+        return None
+    return best[0] + 1, best[1] + 1, d[best[0]:best[1] + 1]
+
+
+def chain_senses(mesh, tag, chain):
+    """+1 or -1 per edge of a chain (positions in mesh.boundary_edges[tag]): whether the chain walks it as listed."""
+    edges = np.asarray(mesh.boundary_edges[tag], dtype=int).reshape(-1, 2)
+    a, b = edges[chain[0]]
+    if len(chain) > 1 and a in edges[chain[1]]:
+        v = b
+    else:
+        v = a
+    senses = []
+    for k in chain:
+        a, b = edges[k]
+        senses.append(1.0 if a == v else -1.0)
+        v = b if a == v else a
+    return np.asarray(senses)
+
+
+def alternating_wall_shear(mesh, points, shear, wall_tags):
+    """The texts of the warnings for the walls whose shear alternates from edge to edge (see ALTERNATION_T). The shear
+    is signed along each edge as listed; it is read along the chain's direction, so a listing that changes direction
+    along the wall is not taken for an alternation."""
+    nodes = np.asarray(mesh.nodes, dtype=float)
+    texts = []
+    for tag in wall_tags:
+        edges = np.asarray(mesh.boundary_edges[tag], dtype=int).reshape(-1, 2)
+        lengths = np.linalg.norm(nodes[edges[:, 1]] - nodes[edges[:, 0]], axis=1)
+        for chain in wall_chains(mesh, tag):
+            values = np.asarray(shear[tag], dtype=float)[chain] * chain_senses(mesh, tag, chain)
+            found = alternation(values, lengths[chain])
+            if found is None:
+                continue
+            first, last, d = found
+            a, b = np.asarray(points[tag])[chain[first]], np.asarray(points[tag])[chain[last]]
+            share = 100 * float(np.sum(lengths[chain][first:last + 1]) / np.sum(lengths[chain]))
+            texts.append(
+                f"the wall shear on {tag!r} alternates from one wall edge to the next over {last - first + 1} edges between "
+                f"({a[0]:.4g}, {a[1]:.4g}) and ({b[0]:.4g}, {b[1]:.4g}) m ({share:.2g} % of that wall), by up to "
+                f"{50 * float(d.max()):.2g} % (median {50 * float(np.median(d)):.2g} %) of its local value (of half the "
+                "wall's median where the shear is smaller than that, such as near separation): the value of a single edge "
+                "there (wall_shear_stress, skin_friction_coefficient) is not usable, nor is a mean over neighbouring edges "
+                "(on the flat plate at nu = 5e-8 the 1-2-1 mean was 4 to 18 % off a boundary-layer reference, and on that "
+                "plate the mesh twice as coarse was smooth); solve on a second mesh and compare before using the wall shear")
+    return texts
+
+
 def wall_y_plus(problem, shear, wall_tags):
     """{tag: (E_tag,)} y+ of the first wall vertex of every wall edge: the wall distance of the third vertex of the
     edge's triangle times u_tau = sqrt(|tau_w| / rho), over nu."""
@@ -705,15 +844,76 @@ def positive_scalar(value, name):
     return v
 
 
+class StepControl:
+    """The pseudo time step's CFL number of ``march``, without a mesh: ``accepted(step, res, control)`` after an
+    accepted step (the residual did not rise more than ``reject`` times), ``rejected()`` after an undone one.
+
+    Switched evolution relaxation multiplies the CFL by growth * previous / control (between 0.1 and CFL_GROWTH, at most
+    CFL_MAX); an undone step divides it by 10 (at least CFL_FLOOR). With ``stall`` the stall rule acts as STALL_STEPS
+    to STALL_ACTS say: the rise count is set to 0 by an act, by an undone step and by an accepted step that does not
+    rise (the first accepted step after an undone one is compared with the control saved before it); an act raises
+    the CFL to ``floor`` = max(largest CFL of an accepted step, CFL_STALL) and the relaxation does not lower it below
+    ``floor`` until a step is undone, which removes it. ``acts`` holds the steps at which the rule acted."""
+
+    def __init__(self, *, growth=1.0, reject=REJECT, stall=False):
+        self.growth, self.reject, self.stall = growth, reject, stall
+        self.cfl, self.previous = CFL_START, None
+        self.rises, self.floor, self.largest, self.acts = 0, 0.0, 0.0, []
+
+    def undoes(self, control):
+        """Whether a step whose controlling residual is ``control`` is undone (it is not finite, or it rose more
+        than ``reject`` times over the last accepted one)."""
+        return not np.isfinite(control) or (self.previous is not None and control > self.reject * self.previous)
+
+    def rejected(self):
+        self.cfl = max(self.cfl / 10.0, CFL_FLOOR)
+        self.rises, self.floor = 0, 0.0
+
+    def accepted(self, step, res, control):
+        used = self.cfl                              # the CFL of the step just accepted
+        self.largest = max(self.largest, used)
+        if self.previous is not None:
+            self.cfl = min(CFL_MAX, self.cfl * min(max(self.growth * self.previous / control, 0.1), CFL_GROWTH))
+            if self.stall:
+                self.rises = self.rises + 1 if control > self.previous else 0
+                if self.rises >= STALL_STEPS and res <= STALL_RESIDUAL and len(self.acts) < STALL_ACTS:
+                    self.floor, self.rises = max(self.largest, CFL_STALL), 0
+                    self.acts.append(step)
+                self.cfl = max(self.cfl, self.floor)
+        self.previous = control
+
+
+def stall_text(steps, R, scale, parts, problem, dofs):
+    """What a Spalart-Allmaras solve that reached max_steps says besides its last residual: whether the stall rule
+    acted, each block's residual over its largest term with the place of its largest entry, and what to change."""
+    names = ["momentum", "continuity"] + [f"transport field {k + 1}" for k in range(max(len(parts) - 2, 0))]
+    if len(parts) == 3:
+        names[2] = "nt"
+    nodes, cells = np.asarray(problem.mesh.nodes, dtype=float), np.asarray(problem.mesh.triangles)
+    blocks = []
+    for name, part in zip(names, parts):
+        rows = np.flatnonzero(part)
+        worst = rows[int(np.argmax(np.abs(R[rows])))]
+        value = float(abs(R[worst])) / max(float(np.max(scale[part])), np.finfo(float).tiny)
+        where = nodes[cells[int(np.argwhere(dofs == worst)[0, 0])]].mean(axis=0)
+        blocks.append(f"{name} {value:.2e} at ({where[0]:.4g}, {where[1]:.4g}) m")
+    acted = (f"the stall rule acted at steps {', '.join(map(str, steps.acts))}" if steps.acts else
+             "the stall rule did not act")
+    return (f"; {acted}; last residual by block: {'; '.join(blocks)}; no result is returned: start from the solution "
+            "on a coarser mesh (initial_velocity and initial_spalart_allmaras_working_variable), raise max_steps, or "
+            "refine the mesh where the largest entry lies")
+
+
 def march(problem, x, held, *, label, max_steps, stokes_start, growth=1.0, watch_scalars=False, reject=REJECT, advice="",
-          dissection=False):
+          dissection=False, stall_rule=False):
     """(unknowns, residual history) of the pseudo-transient Newton iteration from ``x`` (from the Stokes flow of the held
     velocities with ``stokes_start``). The unknowns are u, v (N + E each), p (N), the scalar transport fields of the
     problem (N + E each, starting at 2 (N + E) + N) and, with a gauge, its multiplier; ``held`` are the given ones.
     ``growth`` is the factor of the pseudo time step at an unchanged residual; ``watch_scalars`` lets the scalars' residuals
     control that step too, each over its largest term at the first assembly. A step that raises the controlling residual by more
     than ``reject`` is undone. ``advice`` ends the text of the error. ``dissection`` factors the larger systems by nested
-    dissection with diagonal pivots, which is measured for the Spalart-Allmaras equations only."""
+    dissection with diagonal pivots, which is measured for the Spalart-Allmaras equations only. ``stall_rule`` turns on
+    StepControl's stall rule (registered for the Spalart-Allmaras equations only)."""
     n1, n2, rho = problem.n1, problem.n2, problem.rho
     size = len(x)
     base = size - (1 if problem.gauge else 0)
@@ -893,30 +1093,31 @@ def march(problem, x, held, *, label, max_steps, stokes_start, growth=1.0, watch
         x = x + factor_solve(constrained(J, frozen), rhs, ~np.isin(np.arange(size), frozen))
 
     history = []
-    cfl = CFL_START
-    previous, saved = None, None
+    steps = StepControl(growth=growth, reject=reject, stall=stall_rule)
+    saved = None
     for step in range(max_steps + 1):
         R, scale = assemble(x)
         res = normalized(R, scale)
         control = control_norm(R, scale)
-        if not (np.isfinite(res) and np.isfinite(control)) or (previous is not None and control > reject * previous):
+        if not np.isfinite(res) or steps.undoes(control):
             if saved is None:
                 raise RansConvergenceError(f"the {label} residual is not finite at step {step}{advice}", history + [res])
             history.append(res)
             x = saved.copy()
-            cfl = max(cfl / 10.0, CFL_FLOOR)
+            steps.rejected()
             R, scale = assemble(x)
-            res, control = normalized(R, scale), previous
+            res = normalized(R, scale)
         else:
             history.append(res)
-            if previous is not None:
-                cfl = min(CFL_MAX, cfl * min(max(growth * previous / control, 0.1), CFL_GROWTH))
-            previous, saved = control, x.copy()
+            steps.accepted(step, res, control)
+            saved = x.copy()
         if res <= TOLERANCE:
             break
         if step == max_steps:
             raise RansConvergenceError(f"the {label} iteration did not reach {TOLERANCE:g} in {max_steps} steps "
-                                       f"(last residual {res:.3e}){advice}", history)
+                                       f"(last residual {res:.3e}){stall_text(steps, R, scale, parts, problem, dofs) if stall_rule else ''}"
+                                       f"{advice}", history)
+        cfl = steps.cfl
         Je = problem.jacobian(x[dofs])
         J = sp.csr_matrix((Je.ravel(), (cell_rows, cell_cols)), (size, size))
         if CIP_GAMMA:

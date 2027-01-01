@@ -14,9 +14,9 @@ Every document recorded on both sides is compared:
 - every saved ``fields.npz`` array: the same dtype and shape, and ``tobytes()`` equal to the
   transform of the old array;
 - every ``summary.json`` and ``metadata_json`` leaf, under ``float.hex``; wall times
-  (``timings_s``, ``timing``, ``seconds_per_cell_step``, and ``seconds`` and ``measured_seconds_per_iteration`` under
-  ``time_step_check`` and ``estimates``) and ``software_versions`` are excluded, as are ``log.txt`` and
-  ``results.png``;
+  (``timings_s``, ``timing``, ``seconds_per_cell_step``, and ``seconds`` under ``time_step_check`` and
+  ``mesh_check``, and ``measured_seconds_per_iteration`` under ``estimates``) and ``software_versions``
+  are excluded, as are ``log.txt`` and ``results.png``;
 - the VTU and PVD exports, array by array, and the failure evidence of a failed solve;
 - the preconditions: no picometre rounding diagnostic, no binding the recorder missed.
 
@@ -59,7 +59,8 @@ MAP_FORMAT = "openphysics-units-batch-map-v1"
 EXCLUDED_KEYS = frozenset({"timings_s", "timing", "seconds_per_cell_step", "software_versions"})
 #: wall times excluded only under their parent key: (parent, key). A ``seconds`` elsewhere is a physical time (a
 #: duration of the model, a time point) and is compared.
-EXCLUDED_UNDER = frozenset({("time_step_check", "seconds"), ("estimates", "measured_seconds_per_iteration")})
+EXCLUDED_UNDER = frozenset({("time_step_check", "seconds"), ("mesh_check", "seconds"),
+                            ("estimates", "measured_seconds_per_iteration")})
 #: keys every new summary may add (P2-1 "added" list)
 ADDED_ALWAYS = ("diagnostics", "defaults_applied", "resolved_inputs", "extent", "field_components",
                 "time_convention", "propagation")

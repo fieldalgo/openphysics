@@ -47,7 +47,7 @@ import numpy as np
 from physmat.kernels import told_apart
 
 from . import em_axisymmetric as common
-from . import flow2d, flow3d, results_common, velocity_profile
+from . import flow2d, flow3d, results_common, straight_duct3d, velocity_profile
 from ._shared_boundaries import refuse_contradictions
 from .diagnostics import DocumentError
 from .registry import PhysicsKind, register
@@ -482,6 +482,7 @@ def validate(doc) -> None:
         flow3d.check_solver_keys(doc, p, path, kind)
     _check_study(doc, kind)
     _flag_sampling(doc, p, path, DIMENSION[kind])
+    flow2d.flag_laminar_limit_in_time(doc, expected_duct_flow(doc))
 
 
 # ----------------------------------------------------------------------------- solving
@@ -587,14 +588,61 @@ def _edge_count(triangles) -> int:
     return int(len(np.unique(pairs, axis=0)))
 
 
-def _convergence_refusal(exc, path):
+def _sampled(parts, times) -> np.ndarray:
+    """(K, d): a vector value (``parts_of``) at the K ``times``; (1, d) when nothing in it changes."""
+    return np.array([vector_at(parts, t) for t in times]) if timed(parts) else vector_at(parts, 0.0)[None]
+
+
+def _most(parts, times):
+    """What ``flow2d.duct_of`` asks of a 2D velocity: each component's largest size over the ``times`` (zero: always zero)."""
+    if isinstance(parts, velocity_profile.Profile):
+        if parts.mean is None:                                   # a table of points, constant in time
+            return parts.at()
+        parts = parts.mean
+    return np.abs(_sampled(parts, times)).max(axis=0).tolist()
+
+
+def prescribed_velocities(doc, tag_of=None) -> dict:
+    """``{name or tag: (K, d) or (1, d)}`` m/s at the solved instants ``time[1:]``; a 2D velocity profile is left as it is given."""
+    _name, p, _path, kind = _entry(doc)
+    times = study_times(doc)[1:]
+    return {b if tag_of is None else tag_of[b]: v if velocity_profile.is_profile(v) else _sampled(parts_of(v, DIMENSION[kind]), times)
+            for b, v in p["prescribed_velocity"].items()}
+
+
+def expected_duct_flow(doc, mesh=None, tag_of=None, fluid=None):
+    """``flow2d.largest`` of the flow the document prescribes in a straight duct, before the solve, or None: in 3D on ``mesh`` (or,
+    without one, of a lone slab), in 2D of a whole rectangle."""
+    _name, _p, _path, kind = _entry(doc)
+    times = study_times(doc)
+    given = prescribed_velocities(doc, tag_of)
+    if kind == NS3D:
+        if mesh is None:
+            flows = straight_duct3d.expected(doc, given)
+        else:
+            duct = fluid and straight_duct3d.find(mesh, given)
+            speed = duct and straight_duct3d.prescribed_speed(mesh, duct, given)
+            flows = None if speed is None else [straight_duct3d.flow_values(duct, v, *fluid) for v in np.atleast_1d(speed)]
+    else:
+        most = {b: v if isinstance(v, dict) else np.abs(v).max(axis=0).tolist() for b, v in given.items()}
+        peak = flow2d.expected_duct_flow(doc, velocities=most)
+        if peak is None:
+            return None
+        normal = {"left": 0, "right": 0, "bottom": 1, "top": 1}
+        speeds = functools.reduce(np.maximum, [np.abs(v[:, normal[b]]) for b, v in given.items()])     # a wall gives zero
+        flows = [{**peak, "mean_speed": float(v), "reynolds_number": peak["reynolds_number"] * float(v) / peak["mean_speed"]}
+                 for v in speeds] if peak["mean_speed"] > 0 else None
+    return flow2d.largest(flows * (len(times) - 1) if flows and len(flows) == 1 else flows, times)
+
+
+def _convergence_refusal(exc, path, duct):
     history = getattr(exc, "history", ())
     last = f"; last normalized residual {history[-1]:.3g}" if history else ""
     index = getattr(exc, "time_index", None)
     raise DocumentError(f"{path}: the Newton iteration of the step to time index {index} does not converge ({exc}; "
                         f"{len(history)} solves{last}); the Reynolds number or the step may be too large: take smaller "
-                        "steps, lower the velocity or the density, or raise the viscosity", path=path,
-                        code="E-DOMAIN") from exc
+                        "steps, lower the velocity or the density, or raise the viscosity" + flow2d.added_words(duct),
+                        path=path, code="E-DOMAIN") from exc
 
 
 def prepare2d(doc, meshed=None):
@@ -704,7 +752,8 @@ def _run(doc, verbose, meshed):
     except Diverged as exc:
         if "iterative linear solve did not converge" in str(exc):
             raise DocumentError(f"{path}.solver: {exc}", path=f"{path}.solver", code="E-DOMAIN") from exc
-        _convergence_refusal(exc, path)
+        _convergence_refusal(exc, path, lambda: expected_duct_flow(doc) if kind == NS2D else expected_duct_flow(
+            doc, mesh, tag_of, flow3d.fluid_of(doc, region_materials)))
     except ImportError as exc:                       # galerkin's AMGUnavailableError: PyAMG went missing
         raise DocumentError(f"{path}.solver: {exc}", path=f"{path}.solver", code="E-DEPENDENCY-MISSING") from exc
     except ValueError as exc:
@@ -713,6 +762,7 @@ def _run(doc, verbose, meshed):
                                     {"mesh": mesh_seconds, "solve": time.perf_counter() - start}, [], split, tag_of,
                                     memory)
     result.flag_prescribed_flow()
+    flow2d.flag_laminar_limit_in_time(doc, result.duct_flow)
     result.flag_long_steps()
     printed = [doc.summary(), *result.result_lines()]
     from .thermal import log_lines_03
@@ -900,6 +950,31 @@ class TransientFlowRunResult:
                     entry["uncorrected_points"] = max(entry["uncorrected_points"], uncorrected)
         return {b: out[b] for b in names.values() if b in out}
 
+    @functools.cached_property
+    @flow2d.duct_kept
+    def duct_flow(self):
+        """``flow2d.largest`` of the solved flow of one fluid in one straight duct (``flow2d.duct_of``, ``straight_duct3d.find``): the
+        largest mean speed over ``time[1:]``, the first time holding the given start; else None."""
+        fluid = flow3d.fluid_of(self.doc, self.region_materials)
+        if fluid is None:
+            return None
+        velocity, count = self.velocity[1:], len(self.mesh.nodes)
+        if self.dimension == 3:
+            duct = straight_duct3d.find(self.mesh, prescribed_velocities(self.doc, self.tag_of))
+            if duct is None:
+                return None
+            flows = [straight_duct3d.flow_values(duct, v, *fluid) for v in duct.mean_speed(count, self.edges, velocity)]
+        else:
+            parts = boundary_velocities(self.doc, self.mesh).prescribed
+            found = flow2d.duct_of(self.mesh, {b: _most(v, self.time[1:]) for b, v in parts.items()}, False)
+            if found is None:
+                return None
+            shape, diameter, area, inflow = found
+            speeds = flow2d.end_speeds(self.mesh.nodes, self.edges, velocity, inflow, area)
+            flows = [{"shape": shape, "hydraulic_diameter": diameter, "mean_speed": float(v),
+                      "reynolds_number": float(fluid[0]) * float(v) * diameter / float(fluid[1])} for v in speeds]
+        return flow2d.largest(flows, self.time)
+
     def flag_prescribed_flow(self):
         """``W-PRESCRIBED-FLOW`` at a name whose solved flow rate is off the prescribed one at some time by more than
         ``flow2d.FLOW_RATE_LIMIT`` of the largest it prescribes over the times, and at a name without a prescribed flow
@@ -1030,6 +1105,7 @@ class TransientFlowRunResult:
             f"{b} [{', '.join(f'{float(c):.8g}' for c in v[-1])}] {'N/m' if d == 2 else 'N'}"
             for b, v in self.wall_force.items()))
         lines.append(f"largest relative mass balance residual {float(np.max(self.mass_balance_residual)):.3g}")
+        lines += flow2d.duct_line(self.duct_flow, self)
         lines += flow3d.solver_lines(_entry(self.doc)[1], self.solved, self.memory)
         return lines
 
@@ -1080,6 +1156,7 @@ class TransientFlowRunResult:
         out["newton_residuals"] = [float(r) for r in s.newton_residuals]
         out["iteration_count"] = int(s.iteration_count)
         out.update(flow3d.solver_summary(_entry(doc)[1], s, self.memory))
+        out.update(flow2d.duct_summary(self.duct_flow))
         out["save_fields"] = doc.si["results"]["save_fields"]
         results_common.dumps_summary(out)
         return out

@@ -22,6 +22,14 @@ export const STRINGS=Object.freeze({
   problem_types:'Problem types',open_example:'Open example',open_file:'Open document',save_session:'Save session',
   open_session:'Open session',run:'Run',running:'Running…',cancel:'Cancel',cancelled:'Run cancelled; no result was kept.',
   field:'Colour by',arrows:'Arrows',streamlines:'Streamlines',clear_streamlines:'Clear streamlines',
+  run_name:'Run {n}',replace_back:'Bring back {title}',replaced_note:'{title} was replaced; it is kept with its runs until another model replaces this one or this one is edited.',brought_back:'Brought back {title} with its runs.',compare_title:'Compare two runs',compare_with:'Compare with',compare_off:'not compared',compare_head:'{a} (a) against {b} (b){at}',compare_at:', {a_at} against {b_at}',
+  compare_kinds:'{a} and {b} are of different kinds: they are not compared.',compare_no_instant:'{b} has no instant at the shown time: nothing is compared there.',compare_no_frequency:'{b} was not solved at the shown frequency: nothing is compared there.',compare_bands:'{name} in one-third octave bands, a against b',
+  compare_mesh_counts:'the meshes differ ({na} nodes, {ta} triangles against {nb} nodes, {tb} triangles)',compare_mesh_positions:'the meshes differ (the same counts, other node positions)',
+  compare_no_field:'No difference field: {why}. A cut line draws both runs on one line, each read on its own mesh.',
+  compare_stale:'Out of date: {runs} ran on an earlier version of the document.',compare_show:'Show b − a on the map',compare_shown:'The map shows b − a ({b} minus {a}), colour range symmetric about zero.',compare_shown_none:'{why} The map, the probe and the cut line are empty for it.',compare_fields_left:'No difference for: {fields}.',compare_no_difference:'{field} has no difference b − a: {why}.',compare_why_absent:'{run} holds no values of it here',compare_why_labels:'names, not numbers',compare_why_order:'the two runs give it in another order',compare_why_mask:'the two runs have values at other places',
+  compare_values:'Values, a against b',compare_boundaries:'Boundaries, a against b',compare_diff:'b − a',compare_percent:'(b − a) / |a|',
+  compare_only_a:'in {a} only',compare_only_b:'in {b} only',compare_units:'units differ: {ua} against {ub}',compare_not_compared:'Columns in one run only, or with other units, are not compared: {keys}.',
+  compare_percent_note:'The percent is blank where |a| is below 1e-12 of the largest |value| of that quantity in {a}.',compare_cut:'{field} along the cut line: {a} solid, {b} dashed.',compare_cut_none:'{field} is not drawn for both runs along the cut line: {why}.',
   cut_title:'Cut line',cut_from:'From',cut_to:'To',cut_draw:'Draw',cut_clear:'Clear',cut_click:'cut line (two clicks)',cut_csv:'Download CSV',
   cut_summary:'{n} samples along {length} m · {gaps} stretch(es) outside the body, left empty · {interfaces} region crossing(s), one row per side',
   cut_order:'{field}: {order}',cut_first:'Cut line from ({x}, {y}) m: click its end.',cut_none:'The line does not cross the body: nothing to read.',
@@ -34,7 +42,7 @@ export const STRINGS=Object.freeze({
   balance_source:'sum of the outward flow rates {sum} {unit} − source {source} {unit} = {net} {unit}; {ratio} of the largest inflow ({inflow} {unit})',
   balance_source_only:'sum of the outward flow rates {sum} {unit} − source {source} {unit} = {net} {unit}; {ratio} of the source (no inflow through a boundary)',
   range_note_fixed:'Colour range fixed at {min} to {max} {unit}',warnings:'Warnings',warning_at:'at {path}',time:'Time',over_time:'Over time',history_range:'History',history_all:'all instants',history_from:'from the shown instant',history_from_note:'from {at}',isoline:'{name}: {field} = {level}{unit} (the white and black line)',isoline_above:'No {name} here: {field} is at or above {level}{unit} everywhere.',isoline_below:'No {name} here: {field} is below {level}{unit} everywhere.',time_label:'t = {t} {unit} (instant {k} of {n})',kept_instants:'fields, boundary rows and values kept at {n} of {m} instants (evenly spaced); the Over time history has every instant',colour_range:'Colour range',range_all:'over all {n} instants',range_instant:'at this instant',range_note_all:'Colour range over all {n} instants: {min} to {max} {unit}',range_note_instant:'Colour range at this instant: {min} to {max} {unit}',sweep:'Bias point',over_sweep:'Current–voltage',sweep_equilibrium:'equilibrium (every contact at 0 V)',sweep_label:'bias point {k} of {m}: {voltages}',kept_points:'fields kept at {n} of {m} points (evenly spaced); the currents and the values have every point',range_all_points:'over all {n} points',range_point:'at this point',range_note_all_points:'Colour range over all {n} points: {min} to {max} {unit}',range_note_point:'Colour range at this point: {min} to {max} {unit}',log_note:'Log scale; values below {floor} {unit} are drawn at the floor (the probe reads the true value).',masked:'no value ({note})',below_rounding:'below rounding (scale {scale} {unit})',below_rounding_mark:'under the rounding bound: rounding noise, not leakage',row_notes:'Notes',balance_current:'currents balance to {imbalance} {unit}; bound {bound} {unit}',balance_charge:'inward currents sum to {sum} {unit}; relative charge balance {ratio}',iv_below:'grey: under the rounding bound (at the bottom edge, not in the range)',iv_negative:'hollow and dashed: negative current',iv_zero:'{name}: 0 {unit} at every point',iv_none:'every current is below its rounding scale',iv_axis:'{x}; log10 |I| ({unit})',stopped_title:'The bias sweep stopped',stopped_failed:'Failed: {point} ({voltages}).',stopped_last:'Last converged: {last}.',stopped_next_up:'Next step: end the sweep of {contact} at or below {last} V, its last converged voltage.',stopped_next_down:'Next step: end the sweep of {contact} at or above {last} V, its last converged voltage.',history:'Convergence',values:'Values',stale:'Run {n} does not match the model',
-  current:'Run {n} matches the model',refused:'Refused',estimate:'Estimate before the run: about {triangles} triangles, about {seconds} s',
+  current:'Run {n} matches the model',refused:'Refused',estimate:'Estimate before the run: about {triangles} triangles, about {seconds} s',estimate_floor:'Estimate before the run: about {triangles} triangles, at least about {seconds} s (no estimate of the longest time)',
   estimate_triangles:'Estimate before the run: about {triangles} triangles',mesh_lines:'Mesh',component:'component',
   view_help_scalar:'Arrow keys pan, + and − zoom, Enter reads the value at the centre.',history_step:'step {first} to {last}',
   flat_field:'{field} is zero to round-off (|values| ≤ {size} {unit}, below 1e-12 of the flow\'s scale): drawn in one colour.',
@@ -59,7 +67,7 @@ export const STRINGS=Object.freeze({
   range_all_steps:'over all {n} steps',range_step:'at this step',range_note_all_steps:'Colour range over all {n} steps: {min} to {max} {unit}',range_note_step:'Colour range at this step: {min} to {max} {unit}',
   p2_note:'A quadratic (P2) field: exact at the vertices and edge midpoints, drawn linear on each triangle\'s four sub-triangles; the probe reads the same sub-triangle.',
   balance_power:'input {input} {unit} = viscous {viscous} + thermal {thermal} + absorbed at the impedances {absorbed}{porous}{plates}{screens} {unit}; closure {ratio}',balance_power_porous:' + porous {porous}',balance_power_plates:' + perforated plates {plates}',balance_power_screens:' + screens {screens}',balance_power_ok:': balances (at most {bound})',balance_power_off:', above {bound}: it does not balance',
-  over_frequency:'Over frequency',spectrum_axis:'{label} ({unit}), {lo} to {hi}{log}',spectrum_log:'; log scale',spectrum_gap:'no value at {x} {unit}',
+  bands_title:'{name} per one-third octave band',band:'Band (Hz)',band_note:'Remark',over_frequency:'Over frequency',spectrum_axis:'{label} ({unit}), {lo} to {hi}{log}',spectrum_log:'; log scale',spectrum_gap:'no value at {x} {unit}',
   frequency:'Frequency',frequency_label:'f = {f} {unit} (frequency {k} of {n})',kept_frequencies:'fields kept at {n} of {m} frequencies (evenly spaced); the rows and the graph have every frequency',range_all_frequencies:'over all {n} frequencies',range_frequency:'at this frequency',range_note_all_frequencies:'Colour range over all {n} frequencies: {min} to {max} {unit}',range_note_frequency:'Colour range at this frequency: {min} to {max} {unit}',
   run_warned:'Run {n} ended with {warnings} warning(s), listed with its result ({seconds} s).',
   still_running:'Still running after 15 minutes. Cancel ends it.',
@@ -77,6 +85,14 @@ export const STRINGS=Object.freeze({
   problem_types:'문제 종류',open_example:'예제 열기',open_file:'문서 열기',save_session:'세션 저장',
   open_session:'세션 열기',run:'실행',running:'실행 중…',cancel:'취소',cancelled:'실행을 취소했습니다. 결과는 남지 않습니다.',
   field:'색칠 기준',arrows:'화살표',streamlines:'유선',clear_streamlines:'유선 지우기',
+  run_name:'실행 {n}',replace_back:'{title} 되살리기',replaced_note:'{title}을 바꿨습니다. 다른 모델이 이 모델을 바꾸거나 이 모델을 고치기 전까지 그 실행과 함께 남겨 둡니다.',brought_back:'{title}을 그 실행과 함께 되살렸습니다.',compare_title:'두 실행 비교',compare_with:'비교할 실행',compare_off:'비교 안 함',compare_head:'{a}(a) 대 {b}(b){at}',compare_at:', {a_at} 대 {b_at}',
+  compare_kinds:'{a}와 {b}는 종류가 달라 비교하지 않습니다.',compare_no_instant:'{b}에는 보이는 시각의 순간이 없어 그 순간은 비교하지 않습니다.',compare_no_frequency:'{b}는 보이는 주파수에서 풀지 않아 그 주파수는 비교하지 않습니다.',compare_bands:'1/3 옥타브 대역의 {name}, a 대 b',
+  compare_mesh_counts:'메시가 다릅니다(절점 {na}개, 삼각형 {ta}개 대 절점 {nb}개, 삼각형 {tb}개)',compare_mesh_positions:'메시가 다릅니다(개수는 같고 절점 위치가 다름)',
+  compare_no_field:'차이 장 없음: {why}. 자르는 선이 두 실행을 한 선 위에 그리며, 각각 자기 메시에서 읽습니다.',
+  compare_stale:'오래됨: {runs}은 문서의 이전 판으로 실행했습니다.',compare_show:'지도에 b − a 보이기',compare_shown:'지도는 b − a({b} 빼기 {a})이며 색 범위는 0을 가운데 둔 대칭입니다.',compare_shown_none:'{why} 이 장의 지도, 탐침, 자르는 선은 비어 있습니다.',compare_fields_left:'차이를 내지 않는 장: {fields}.',compare_no_difference:'{field}에는 차이 b − a가 없습니다: {why}.',compare_why_absent:'{run}에 여기서의 값이 없음',compare_why_labels:'수가 아니라 이름',compare_why_order:'두 실행이 다른 차수로 줌',compare_why_mask:'두 실행에서 값이 있는 곳이 다름',
+  compare_values:'값, a 대 b',compare_boundaries:'경계, a 대 b',compare_diff:'차이 b − a',compare_percent:'백분율 (b − a) / |a|',
+  compare_only_a:'{a}에만 있음',compare_only_b:'{b}에만 있음',compare_units:'단위가 다름: {ua} 대 {ub}',compare_not_compared:'한 실행에만 있거나 단위가 다른 열은 비교하지 않습니다: {keys}.',
+  compare_percent_note:'|a|가 {a}에서 그 양의 가장 큰 |값|의 1e-12보다 작으면 백분율은 빈칸입니다.',compare_cut:'자르는 선을 따른 {field}: {a} 실선, {b} 점선.',compare_cut_none:'{field}은(는) 자르는 선 위에 두 실행을 함께 그리지 않습니다: {why}.',
   cut_title:'자르는 선',cut_from:'시작',cut_to:'끝',cut_draw:'그리기',cut_clear:'지우기',cut_click:'자르는 선(두 번 클릭)',cut_csv:'CSV 받기',
   cut_summary:'{length} m를 따라 표본 {n}개 · 몸 밖 구간 {gaps}개는 비움 · 영역 경계 {interfaces}곳은 쪽마다 한 줄',
   cut_order:'{field}의 차수: {order}',cut_first:'자르는 선 시작 ({x}, {y}) m: 끝을 클릭하세요.',cut_none:'선이 몸을 지나지 않습니다. 읽을 값이 없습니다.',
@@ -89,7 +105,7 @@ export const STRINGS=Object.freeze({
   balance_source:'바깥 방향 유량의 합 {sum} {unit} − 유체 원천 {source} {unit} = {net} {unit}; 가장 큰 유입({inflow} {unit})의 {ratio}',
   balance_source_only:'바깥 방향 유량의 합 {sum} {unit} − 유체 원천 {source} {unit} = {net} {unit}; 원천의 {ratio}(경계로 들어오는 유입 없음)',
   range_note_fixed:'색 범위 고정: {min}–{max} {unit}',warnings:'경고',warning_at:'위치 {path}',time:'시간',over_time:'시간에 따라',history_range:'이력',history_all:'모든 순간',history_from:'보이는 순간부터',history_from_note:'{at}부터',isoline:'{name}: {field} = {level}{unit} (흰색과 검은색 선)',isoline_above:'여기에는 {name}이 없습니다: {field}가 모든 곳에서 {level}{unit} 이상입니다.',isoline_below:'여기에는 {name}이 없습니다: {field}가 모든 곳에서 {level}{unit}보다 낮습니다.',time_label:'t = {t} {unit} ({n}개 중 {k}번째 순간)',kept_instants:'장, 경계 행, 값은 {m}개 순간 중 {n}개만 남김(고르게); 시간에 따라의 이력은 모든 순간',colour_range:'색 범위',range_all:'{n}개 순간 전체',range_instant:'이 순간',range_note_all:'{n}개 순간 전체의 색 범위: {min}–{max} {unit}',range_note_instant:'이 순간의 색 범위: {min}–{max} {unit}',sweep:'바이어스 점',over_sweep:'전류–전압',sweep_equilibrium:'평형(모든 접점 0 V)',sweep_label:'{m}개 중 {k}번째 바이어스 점: {voltages}',kept_points:'장은 {m}개 점 중 {n}개만 남김(고르게); 전류와 값은 모든 점',range_all_points:'{n}개 점 전체',range_point:'이 점',range_note_all_points:'{n}개 점 전체의 색 범위: {min}–{max} {unit}',range_note_point:'이 점의 색 범위: {min}–{max} {unit}',log_note:'로그 눈금; {floor} {unit}보다 작은 값은 바닥 색으로 그립니다(탐침은 참값을 읽음).',masked:'값 없음({note})',below_rounding:'반올림 아래(척도 {scale} {unit})',below_rounding_mark:'반올림 한계 아래: 누설이 아니라 반올림 잡음',row_notes:'비고',balance_current:'전류 균형 {imbalance} {unit}; 한계 {bound} {unit}',balance_charge:'들어오는 전류의 합 {sum} {unit}; 상대 전하 수지 {ratio}',iv_below:'회색: 반올림 한계 아래(아래 가장자리, 범위에 넣지 않음)',iv_negative:'속 빈 점과 점선: 음의 전류',iv_zero:'{name}: 모든 점에서 0 {unit}',iv_none:'모든 전류가 반올림 척도 아래입니다',iv_axis:'{x}; 전류 log10 |I| ({unit})',stopped_title:'바이어스 훑기가 멈췄습니다',stopped_failed:'실패: {point} ({voltages}).',stopped_last:'마지막으로 수렴한 점: {last}.',stopped_next_up:'다음 단계: {contact}의 훑기를 마지막으로 수렴한 전압 {last} V 이하에서 끝내세요.',stopped_next_down:'다음 단계: {contact}의 훑기를 마지막으로 수렴한 전압 {last} V 이상에서 끝내세요.',history:'수렴',values:'값',stale:'실행 {n}은 모델과 맞지 않습니다',
-  current:'실행 {n}은 모델과 맞습니다',refused:'거부됨',estimate:'실행 전 추정: 삼각형 약 {triangles}개, 약 {seconds}초',
+  current:'실행 {n}은 모델과 맞습니다',refused:'거부됨',estimate:'실행 전 추정: 삼각형 약 {triangles}개, 약 {seconds}초',estimate_floor:'실행 전 추정: 삼각형 약 {triangles}개, 적어도 약 {seconds}초(가장 긴 시간은 추정하지 않음)',
   estimate_triangles:'실행 전 추정: 삼각형 약 {triangles}개',mesh_lines:'메시',component:'성분',
   view_help_scalar:'화살표 키로 이동, + 와 − 로 확대·축소, Enter로 가운데의 값을 읽습니다.',history_step:'{first}단계부터 {last}단계까지',
   flat_field:'{field}는 반올림 오차 수준에서 0입니다(|값| ≤ {size} {unit}, 유동 척도의 1e-12 미만): 한 색으로 그립니다.',
@@ -113,8 +129,8 @@ export const STRINGS=Object.freeze({
   deformation_probe:'{title} = ({x}, {y}) {unit} (변형 전 위치에서)',load_step:'하중 걸음',path_label:'{m}걸음 중 {k}번째: 하중 계수 {f}',path_moved:'{pair} 이동 ({x}, {y}) mm',kept_steps:'장은 {m}걸음 중 {n}걸음만 남김(고르게); 행과 값은 모든 걸음',
   range_all_steps:'{n}걸음 전체',range_step:'이 걸음',range_note_all_steps:'{n}걸음 전체의 색 범위: {min}–{max} {unit}',range_note_step:'이 걸음의 색 범위: {min}–{max} {unit}',
   p2_note:'2차(P2) 장: 꼭짓점과 변 중점에서 정확하며, 삼각형마다 네 작은 삼각형 위에서 선형으로 그립니다. 탐침도 같은 작은 삼각형을 읽습니다.',
-  balance_power:'입력 {input} {unit} = 점성 {viscous} + 열 {thermal} + 임피던스에서 흡수 {absorbed}{porous}{plates}{screens} {unit}; 닫힘 {ratio}',balance_power_porous:' + 다공성 {porous}',balance_power_plates:' + 타공판 {plates}',balance_power_screens:' + 막(스크린) {screens}',balance_power_ok:': 맞음({bound} 이하)',balance_power_off:', {bound}보다 큼: 맞지 않음',
-  over_frequency:'주파수에 따라',spectrum_axis:'{label}({unit}), {lo}부터 {hi}까지{log}',spectrum_log:'; 로그 눈금',spectrum_gap:'{x} {unit}에서 값 없음',
+  balance_power:'입력 {input} {unit} = 점성 {viscous} + 열 {thermal} + 임피던스에서 흡수 {absorbed}{porous}{plates}{screens} {unit}; 닫힘 {ratio}',balance_power_porous:' + 다공성 {porous}',balance_power_plates:' + 타공판 {plates}',balance_power_screens:' + 스크린 {screens}',balance_power_ok:': 맞음({bound} 이하)',balance_power_off:', {bound}보다 큼: 맞지 않음',
+  bands_title:'1/3 옥타브 대역의 {name}',band:'대역(Hz)',band_note:'비고',over_frequency:'주파수에 따라',spectrum_axis:'{label}({unit}), {lo}부터 {hi}까지{log}',spectrum_log:'; 로그 눈금',spectrum_gap:'{x} {unit}에서 값 없음',
   frequency:'주파수',frequency_label:'f = {f} {unit} ({n}개 중 {k}번째 주파수)',kept_frequencies:'장은 {m}개 주파수 중 {n}개만 남김(고르게); 행과 그래프는 모든 주파수',range_all_frequencies:'{n}개 주파수 전체',range_frequency:'이 주파수',range_note_all_frequencies:'{n}개 주파수 전체의 색 범위: {min}–{max} {unit}',range_note_frequency:'이 주파수의 색 범위: {min}–{max} {unit}',
   run_warned:'실행 {n}이 경고 {warnings}개와 함께 끝났습니다. 경고는 결과와 함께 있습니다({seconds}초).',
   still_running:'15분이 지났고 아직 실행 중입니다. 취소를 누르면 끝냅니다.',
@@ -213,7 +229,9 @@ export function checkRecord(r,what='The record'){
  // S18: a spectrum history gives one value or null per frequency in each series
  if(r.history?.form==='spectrum'){const h=r.history,n=Array.isArray(h.x?.values)?h.x.values.length:-1;
   if(n<1||!h.x.values.every(v=>Number.isFinite(v)&&v>0)||!Array.isArray(h.series)||!h.series.every(s=>typeof s.name==='string'&&Array.isArray(s.values)&&s.values.length===n&&s.values.every(v=>v===null||Number.isFinite(v))))
-   fail(`${what}'s spectrum gives its frequencies (above 0) and, per series, a name and one number or null per frequency.`);}
+   fail(`${what}'s spectrum gives its frequencies (above 0) and, per series, a name and one number or null per frequency.`);
+  if(h.series.some(s=>s.bands!==undefined&&!(Array.isArray(s.bands)&&s.bands.every(b=>isObject(b)&&[b.nominal,b.lower,b.upper].every(v=>Number.isFinite(v)&&v>0)&&(b.value===null||Number.isFinite(b.value))&&typeof b.note==='string'))))
+   fail(`${what}'s bands each give a nominal frequency, two edges, a value or null, and a note.`);}
  // S16: a field's NaN values are no value there (per step: an acoustic phase where |p| is too small to have one)
  for(const f of r.fields)if(f.no_value_note!==undefined&&typeof f.no_value_note!=='string')fail(`${what}'s field ${f.name} gives the words of its no-value places as text.`);
  const given=k=>r[k]!==undefined&&r[k]!==null;
@@ -501,7 +519,7 @@ export function requireVector(record){
  return record.vector;
 }
 const VECTORS=new WeakMap();
-const vectorValues=record=>{const v=requireVector(record);if(!VECTORS.has(v))VECTORS.set(v,f32(v.values));return VECTORS.get(v);};
+const vectorValues=record=>{const v=requireVector(record);if(v.array)return v.array;if(!VECTORS.has(v))VECTORS.set(v,f32(v.values));return VECTORS.get(v);};   // an array: a computed vector (two runs' difference)
 /** The vector field at p (P2: vertex and edge-midpoint values; P0: its triangle's value, as a Darcy velocity is
  * given; else linear), or null outside. */
 export function vectorAt(record,p,hit=null){
@@ -798,7 +816,7 @@ export const tablesOf=record=>(record.tables??[]).map(t=>({title:`${t.title} (${
 export function spectrumOf(h){
  const x=h.x.values,lo=Math.min(...x),hi=Math.max(...x);
  return {form:'spectrum',title:h.title,x:{values:x,unit:h.x.unit,label:h.x.label??W.frequency,log:lo>0&&hi/lo>10},
-  series:h.series.map(s=>({name:s.name,unit:s.unit??'',points:s.values.map((v,i)=>[x[i],v===null||v===undefined?null:v])}))};
+  series:h.series.map(s=>({name:s.name,unit:s.unit??'',...(Array.isArray(s.bands)?{bands:s.bands}:{}),points:s.values.map((v,i)=>[x[i],v===null||v===undefined?null:v])}))};
 }
 
 /** Where a history marks the shown instant k: its own x of each kept instant (`x.at`: a load–displacement curve's

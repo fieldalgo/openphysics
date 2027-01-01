@@ -137,8 +137,8 @@
 | 음압과 음향 모드 | 3D | 주파수, 모드 | 선형 | `acoustics3d` | `acoustics.pressure3d`, `acoustics.modes3d` | 예 | [문서](packages/simcase/acoustics3d.md#검증) |
 | 외부 방사와 산란(경계요소) | 3D | 주파수 | 선형 | `acoustics3d_boundary` | Python만 | 아니요 | [문서](packages/galerkin/acoustics3d_boundary.md#검증) |
 | 열점성 음향(벽의 점성·열 손실) | 2D, 축대칭 | 주파수 | 선형 | `thermoviscous_acoustics` | `acoustics.thermoviscous2d` | 예 | [문서](packages/galerkin/thermoviscous_acoustics.md#검증) |
-| 다공성 흡음재(등가 유체, 움직이는 골격(Biot)도) | 2D, 축대칭, 3D | 주파수 | 선형 | `porous_acoustics` | `acoustics.pressure3d`, `acoustics.thermoviscous2d` | 아니요 | [문서](packages/galerkin/porous_acoustics.md#검증) |
-| 타공판과 미세 타공판 | 2D, 축대칭, 3D | 주파수 | 선형 | `perforated_plates` | `acoustics.pressure3d`, `acoustics.thermoviscous2d` | 아니요 | [문서](packages/galerkin/perforated_plates.md#검증) |
+| 다공성 흡음재(등가 유체, 움직이는 골격(Biot)도) | 2D, 축대칭, 3D | 주파수 | 선형 | `porous_acoustics` | `acoustics.pressure3d`, `acoustics.thermoviscous2d` | 일부 | [문서](packages/galerkin/porous_acoustics.md#검증) |
+| 타공판과 미세 타공판 | 2D, 축대칭, 3D | 주파수 | 선형 | `perforated_plates` | `acoustics.pressure3d`, `acoustics.thermoviscous2d` | 일부 | [문서](packages/galerkin/perforated_plates.md#검증) |
 | 소음기와 덕트 부품: 덕트 모드 포트, 산란 행렬, 투과 손실 | 3D | 주파수 | 선형 | `acoustic_ports` | Python만 | 아니요 | [문서](packages/galerkin/acoustic_ports.md#검증) |
 | 층상 흡음재와 벽: 각도, 확산 음장, 유한한 시편(닫힌 식) | layers; strip or rectangle | 주파수 | 선형 | `layered_acoustics` | Python만 | 아니요 | [문서](packages/galerkin/layered_acoustics.md#검증) |
 | 진동음향(구조와 공기) | 3D | 주파수 | 선형 | `vibroacoustics3d` | `mechanics.vibroacoustic3d` | 아니요 | [문서](packages/simcase/mechanics_vibroacoustic3d.md#검증) |
@@ -173,8 +173,9 @@
 | 자연 대류(Boussinesq, 층류) | 2D | 정상 | 비선형 | `buoyant_flow` | `thermal.buoyant2d` | 아니요 | [문서](packages/simcase/buoyant_flow.md#검증) |
 | 자연 대류(Boussinesq, 층류) | 2D | 과도 | 비선형 | `transient_buoyant_flow` | `thermal.transient_buoyant2d` | 아니요 | [문서](packages/simcase/transient_buoyant_flow.md#검증) |
 | 기체 자연 대류(저마하, 가변 밀도, 층류) | 2D | 정상 | 비선형 | `low_mach_buoyant_flow` | `thermal.low_mach_buoyant2d` | 아니요 | [문서](packages/simcase/low_mach_buoyant_flow.md#검증) |
+| 자연 대류(Boussinesq, 층류) | 3D | 정상 | 비선형 | `buoyant_flow3d` | `thermal.buoyant3d` | 아니요 | [문서](packages/simcase/buoyant_flow3d.md#검증) |
 | **화학** | | | | | | | |
-| 반응이 있는 희석 화학종의 수송 | 2D | 정상, 과도 | 비선형 | `species_transport` | `species.transport2d` | 아니요 | [문서](packages/galerkin/species_transport.md#검증) |
+| 반응이 있는 희석 화학종의 수송 | 2D | 정상, 과도 | 비선형 | `species_transport` | `species.transport2d` | 예 | [문서](packages/galerkin/species_transport.md#검증) |
 | 반응이 있는 희석 화학종의 수송 | 3D | 정상, 과도 | 비선형 | `species_transport3d` | Python만 | 아니요 | [문서](packages/galerkin/species_transport3d.md#검증) |
 | 전류 분포(묽은 용액 수송, Butler-Volmer) | 2D | 정상, 과도 | 비선형 | `electrochemistry` | `electrochemistry.secondary2d`, `electrochemistry.tertiary2d` | 예 | [문서](packages/galerkin/electrochemistry.md#검증) |
 | 리튬 이온 전지, 다공성 전극(P2D, 정전류 방전) | 1D | 과도 | 비선형 | `lithium_ion` | Python만 | 아니요 | [문서](packages/galerkin/lithium_ion.md#검증) |

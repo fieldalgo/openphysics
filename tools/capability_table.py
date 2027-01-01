@@ -69,6 +69,7 @@ STUDIO_SOURCES = (
     ("simcase.studio.physics2d_electrochem", "TYPES", "items"),
     ("simcase.studio.physics2d_contact", "TYPES", "items"),
     ("simcase.studio.physics2d_acoustics", "TYPES", "items"),
+    ("simcase.studio.physics2d_species", "TYPES", "items"),
     ("simcase.studio.frame_runs", "TYPES", "items"),
     ("simcase.studio.tracing_runs", "TYPES", "items"),
     ("simcase.studio.physics2d_topology", "TYPES", "items"),
@@ -103,7 +104,6 @@ STUDIO_NAMED_NOT_RUN = {
     "thermal.transient_conjugate2d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "thermal.phase_change2d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "thermal.phase_change3d": "server.py refuses it as a headless kind (Python and the CLI only)",
-    "species.transport2d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "flow.thin_film2d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "mechanics.phase_field_fracture2d": "server.py refuses it as a headless kind (Python and the CLI only)",
     "mechanics.laminate_damage2d": "server.py refuses it as a headless kind (Python and the CLI only)",
@@ -133,6 +133,7 @@ class Row:
     validation: str              # repository path with an optional #anchor
     request: str = ""            # a key of a document that asks for it on another row's types, such as results.fatigue
     keys_of: tuple[str, ...] = ()  # document types of other rows that take this capability by keys of their own
+    studio_keys: tuple[str, ...] = ()  # those of keys_of whose Studio page takes these keys
 
 
 AREAS = {
@@ -428,10 +429,10 @@ ROWS: tuple[Row, ...] = (
         G + "thermoviscous_acoustics.md#validation"),
     Row("acoustics", "Porous sound absorbers (equivalent fluids; also a moving frame, Biot)", "다공성 흡음재(등가 유체, 움직이는 골격(Biot)도)", ("porous_acoustics",), (),
         "2D, axisymmetric, 3D", "frequency", "linear", G + "porous_acoustics.md#validation",
-        keys_of=("acoustics.pressure3d", "acoustics.thermoviscous2d")),
+        keys_of=("acoustics.pressure3d", "acoustics.thermoviscous2d"), studio_keys=("acoustics.thermoviscous2d",)),
     Row("acoustics", "Perforated and microperforated plates", "타공판과 미세 타공판", ("perforated_plates",), (),
         "2D, axisymmetric, 3D", "frequency", "linear", G + "perforated_plates.md#validation",
-        keys_of=("acoustics.pressure3d", "acoustics.thermoviscous2d")),
+        keys_of=("acoustics.pressure3d", "acoustics.thermoviscous2d"), studio_keys=("acoustics.thermoviscous2d",)),
     Row("acoustics", "Silencers and duct parts: ports with duct modes, scattering matrix, transmission loss", "소음기와 덕트 부품: 덕트 모드 포트, 산란 행렬, 투과 손실", ("acoustic_ports",), (),
         "3D", "frequency", "linear", G + "acoustic_ports.md#validation"),
     Row("acoustics", "Layered absorbers and walls: angles, diffuse field, finite sample (closed forms)", "층상 흡음재와 벽: 각도, 확산 음장, 유한한 시편(닫힌 식)", ("layered_acoustics",), (),
@@ -510,6 +511,8 @@ ROWS: tuple[Row, ...] = (
     Row("fluids", "Natural convection of a gas (low Mach, variable density, laminar)",
         "기체 자연 대류(저마하, 가변 밀도, 층류)", ("low_mach_buoyant_flow",), ("thermal.low_mach_buoyant2d",), "2D", "steady", "nonlinear",
         S + "low_mach_buoyant_flow.md#validation"),
+    Row("fluids", "Natural convection (Boussinesq, laminar)", "자연 대류(Boussinesq, 층류)", ("buoyant_flow3d",),
+        ("thermal.buoyant3d",), "3D", "steady", "nonlinear", S + "buoyant_flow3d.md#validation"),
     # Chemistry: species transport and electrochemistry
     Row("chemistry", "Transport of diluted species with reactions", "반응이 있는 희석 화학종의 수송",
         ("species_transport",), ("species.transport2d",), "2D", "steady, transient", "nonlinear",
@@ -593,10 +596,9 @@ def requests() -> set[str]:
 
 
 def studio_cell(row: Row, studio: set[str]) -> str:
-    if not row.documents:
-        return "no"
-    hit = [t for t in row.documents if t in studio]
-    return "yes" if len(hit) == len(row.documents) else ("partly" if hit else "no")
+    named = row.documents + row.keys_of
+    hit = [t for t in row.documents if t in studio] + [t for t in row.studio_keys if t in studio]
+    return "no" if not hit else "yes" if len(hit) == len(named) else "partly"
 
 
 SOURCE = Path(__file__).resolve()
@@ -639,6 +641,8 @@ def check(rows=ROWS) -> list[str]:
         for t in row.keys_of:
             if t not in types or t in row.documents:
                 problems.append(f"{where(index, rows, lines)}: keys_of names {t}, which must be a registered document type of another row")
+        for t in set(row.studio_keys) - set(row.keys_of):
+            problems.append(f"{where(index, rows, lines)}: studio_keys names {t}, which is not in the row's keys_of")
         for t in row.documents:
             if t not in types:
                 problems.append(f"{where(index, rows, lines)} names document type {t}, which simcase.registry "

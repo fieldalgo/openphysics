@@ -215,7 +215,10 @@ of nodes below zero.
     the default tolerances, 1 × 1 cell: 13,598 calls against 5,697; 7.4 times at tolerances 1e-3), and not in
     increasing time within a step (2,051 calls are earlier than the one before): a callable that keeps a history
     gets its calls out of order. A callable that returns random values cannot converge: with 1 + 0.01 N(0, 1) per
-    call the first Newton solve fails (the line search finds no decrease) and the error names the datum. A fixed
+    call the first Newton solve fails (the line search finds no decrease) and the error names the datum. Where the
+    line search finds no decrease but every free residual is within 16 eps of its own summands (|M| (|c| + |c_ref|),
+    |beta F| and the stage's carried part), the stage has converged: data zero up to rounding leave such a residual
+    at states near 1e-32, where a Newton step changes M c by less than that rounding. A fixed
     run is judged strictly: sin² t at fixed steps of 0.5 s (0.20 % off) warns (14 steps; 0.4 s, 0.13 % off, warns
     too), at 0.3 s (0.068 % off) and 0.02 s it does not.
   - **What can still be missed:** an excursion shorter than the gap between two samples that falls between them.
@@ -259,7 +262,7 @@ solve_species_transport(mesh, *, species, reactions=(), advection_velocity=None,
     prescribed_concentration=None, inward_species_flux=None, mass_transfer=None, surface_reactions=None,
     species_source_density=None, initial_concentration=None, time=None, time_stepping="adaptive",
     relative_tolerance=None, concentration_tolerance=None, stabilization="none", time_step_limit=None,
-    breakpoint_times=None)
+    breakpoint_times=None, progress=None)
 ```
 
 - Records: `DilutedSpecies(name, diffusion_coefficient, elements=None)`, `MassActionReaction(stoichiometry,
@@ -277,6 +280,9 @@ solve_species_transport(mesh, *, species, reactions=(), advection_velocity=None,
   time), `step_sizes`, `accepted_steps`, `rejected_steps`, `probe_cut_steps`, `time_step_limit` (s, per output interval),
   `step_error_estimates` (steps × species, mol/m³: the largest error over the nodes that TR-BDF2 estimates for each step; `"adaptive"` controls it, `"fixed"` only
   records it) and `balance` over the run.
+- `progress` (a run in time, optional): `progress(t, accepted, rejected)` is called after each accepted step with the
+  time reached (s) and the run's accepted and rejected step counts so far. It only reads them: the result's arrays are
+  the same with or without it (tested by SHA-256). A value that is not callable is a `ValueError`.
 - `InflowWithoutInletValueWarning` (a `UserWarning`) names inflow boundaries without an inlet value; see Limits.
 - `LoadResolutionWarning` (a `UserWarning`) names time-dependent data that the steps do not resolve; see the
   time-data probe above.
@@ -373,6 +379,10 @@ the judged runs; that change is post hoc and is reported here.
   [`galerkin.richards_solute`](richards_solute.md) in conservative form on the Richards flow; this engine has no
   water content or retardation in its storage.
 - **Diluted species only:** no migration (use `electrochemistry`), no Maxwell–Stefan, no porous retardation.
+- **A seed far below `concentration_tolerance` that a reaction multiplies** can be lost without a word: the step control
+  takes it for nothing and the long steps damp what should grow. A + B → 2B with k = 40 m³/(mol s), A = 1 mol/m³ and one
+  output at 3 s ends at B = 1 for a start of 1e-14, but at 6e-15 for 1e-16 (default tolerance 1e-12). Give a tolerance
+  below the seed (1e-20 gives 1 for the start of 1e-16; 1e-25 stays lost at it), or start from a larger seed.
 - **Advective form:** at an inflow boundary, give the concentration or a Danckwerts mass-transfer condition. A natural
   (zero diffusive flux) or flux condition at an inflow boundary is not coercive in this form, and Newton can stall
   there. Before solving, `solve_species_transport` warns with `InflowWithoutInletValueWarning`, naming each tagged

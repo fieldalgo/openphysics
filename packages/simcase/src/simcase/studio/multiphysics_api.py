@@ -245,6 +245,8 @@ class Jobs:
             self.jobs[job_id] = {"status": "running", "events": [], "solving": None, "stop": False,
                                  "error": None, "result": None, "chain": chain, "partial": None,
                                  "order": derived_order(tree)}
+            if chain and chain3d.iterates(tree):      # what a stop has to know of the loops: see _event and stop
+                self.jobs[job_id]["loops"] = {"tolerance": chain3d.loop_tolerances(doc), "settled": []}
         try:
             start_thread(self.work, (job_id, doc))
         except Exception:
@@ -265,6 +267,15 @@ class Jobs:
             if stop and job.get("chain") and event["event"] == "physics_finished" and \
                     event["physics"] == job["order"][-1][-1]:
                 stop = False                          # the last physics of a chain is solved: the run is whole
+            loops = job.get("loops")
+            if loops and isinstance(event["physics"], list):
+                members = ",".join(sorted(event["physics"]))
+                if event["event"] == "loop_iteration" and event["residual"] <= loops["tolerance"][members]:
+                    stop = False                      # the loop has converged: its physics are handed over next, and kept
+                elif event["event"] == "loop_finished":
+                    loops["settled"].append(members)
+                    if sorted(event["physics"]) == sorted(job["order"][-1]):
+                        stop = False                  # a chain that ends in its loop is whole once that has converged
         if stop:
             raise Stopped()
 
@@ -282,6 +293,10 @@ class Jobs:
             kept[name] = result
         try:
             if chain:
+                if chain3d.iterates(doc.data):        # nothing is handed over before a loop ends: its mesh is counted now
+                    large = chain3d.loop_mesh_refusal(doc)
+                    if large:
+                        raise chain3d.TooLarge(large)
                 result = multiphysics.run(doc, verbose=False, on_event=emit, on_result=keep)
                 payload = result_payload(result)
             elif doc["openphysics"] == multiphysics.ENVELOPE:
@@ -331,7 +346,7 @@ class Jobs:
             events, order = list(self.jobs[job_id]["events"]), self.jobs[job_id]["order"]
         seconds = {e["physics"]: e["seconds"] for e in events if e["event"] == "physics_finished"}
         try:
-            partial = chain3d.partial_payload(doc, kept, order, seconds)
+            partial = chain3d.partial_payload(doc, kept, order, seconds, events)
             words = chain3d.stopped_words(partial["stopped"]["solved"], partial["stopped"]["not_solved"])
         except Exception as exc:                      # the run was stopped either way; say what happened to the rest
             partial, words = None, "Run stopped. " + unexpected(exc, "multiphysics job")
@@ -363,6 +378,13 @@ class Jobs:
             reply = {"job": job_id, "status": job["status"], "stopping": job["stop"]}
             if job.get("chain"):
                 reply["keeps"] = True                # the physics solved before the stop are kept
+                if job.get("loops") and not job["events"]:
+                    reply["preparing"] = True        # its mesh is being counted
+                elif job.get("loops") and isinstance(job["solving"], list):
+                    # a loop is going: an iteration is a result only when it settles the loop. Once it has, and it was the
+                    # last, the run ends with its result
+                    settled = ",".join(sorted(job["solving"])) in job["loops"]["settled"]
+                    reply["whole" if settled else "iterating"] = True
             return reply
 
     def result(self, job_id: str) -> dict:

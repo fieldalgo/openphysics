@@ -471,3 +471,28 @@ def test_section_28_5_a_mesh_larger_than_1_2_times_its_count_is_still_refused_af
     after = cad_limits.after_meshing_refusal(kinds, 800_000, 150_000)                    # 1.6 times the count: 5,550 MB
     assert after["code"] == "CAD_RESULT_LIMIT" and after["params"]["reason"] == "memory"
     assert after["params"]["values"] == 190 + 6.7 * 800 and after["params"]["limit"] == 5000
+
+
+def test_each_point_of_an_order_2_sweep_is_the_single_order_2_run_of_its_document(plc):
+    """Section 28.1: a sweep of steady heat runs at element_order 2 solves every point as the steady heat run of the
+    point's document at 2 (version 12 section 5: each point as a single run), so each point's summary, mesh key and
+    mesh counts are those of that single run, bit for bit."""
+    from simcase.studio import cad_sweep
+    plc.solid = single_box()
+    c = client()
+    sweep = dict(id="st2", name="Sweep", kind="sweep",
+                 parameter=dict(kind="material", material="m", key="thermal_conductivity"), values=[4, 8.5])
+    doc = doc12([sweep])
+    view = job(c, doc=doc, study="st2", h_mm=2, element_order=2)
+    assert view["status"] == "done", view
+    points = view["record"]["values"]["points"]
+    assert [p["status"] for p in points] == ["done", "done"], points
+    for k, point in enumerate(points):
+        single = job(c, doc=cad_sweep.sweep_point(doc, sweep, k), h_mm=2, element_order=2)
+        assert single["status"] == "done", single
+        record = single["record"]
+        assert record["mesh"]["element_order"] == 2
+        assert point["summary"] == [[name, x] for name, x in cad_sweep.record_summary(record)]
+        assert point["summary"][0] == ["element_order", 2]
+        assert point["mesh_key"] == record["mesh_key"]
+        assert point["mesh"] == dict(nodes=record["mesh"]["nodes"], tetrahedra=record["mesh"]["tetrahedra"])

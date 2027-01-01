@@ -438,7 +438,7 @@ TOO_LONG = {
     "em.electroquasistatic3d", "em.electrostatic_actuation2d", "em.moving_conductor3d",
     "flow.compressible2d", "flow.navier_stokes3d", "fsi.transient2d",
     "mechanics.cohesive3d", "mechanics.phase_field_fracture2d", "mechanics.shell_large_displacement3d",
-    "mechanics.topology3d", "thermal.conjugate3d", "thermal.low_mach_buoyant2d",
+    "mechanics.topology3d", "thermal.buoyant3d", "thermal.conjugate3d", "thermal.low_mach_buoyant2d",
     "thermal.phase_change3d", "thermal.transient_conjugate2d",
 }
 KNOWN = {"electric.steady3d", "thermal.steady3d", "joule.steady3d", "mechanics.thermoelastic3d", "mechanics.elasticity3d"}

@@ -13,11 +13,21 @@
 //   apply_unchanged {doc, menus?}       -> every row's form submitted with the values it shows: the document text
 //                                         after each (byte-identical to the input when nothing changed)
 //   settings {doc, row, menus?}          -> a row's settings as text (each input's label)
+//   form     {doc, row, layout?, refusal?, fill?} -> the row's forms as the user sees them, on the shell's own rules for
+//                                         fields that belong to a choice: [{attr, fields: [{name, label, hint, value,
+//                                         options?, needs, more, shown}]}]; `fill` {name: value} are the choices made
+//   html     {doc, row, layout?}         -> the row's settings as the shell writes them
+//   submit   {doc, row, layout?, fill?, form?} -> {doc} or {error}: the user fills fields that show and applies the form
+//                                         (bindSettingsOf, as the page binds it); a field that is hidden cannot be filled
+//   remove   {doc, row, layout?, button?} -> {doc, says, buttons}: the row's Remove button (the one of that name) pressed,
+//                                         the words beside it, and the names of all of them
 //   rows     {doc, refusal?}             -> the tree rows
 //   paths    {doc, paths}                -> the tree row each refusal or warning path names
 //   session  {doc, runs}                 -> {text} or {error}; read {text} -> {document, runs}
 //   probe    {record, instant?, field, points} -> the probe texts
 //   values   {record, instant?, field, points} -> the field's value at each point (NaN as 'nan')
+//   bands    {record}                    -> the graphs over frequency and the tables of the one-third octave bands
+//   cut      {record, from, to}          -> the cut line's rows: the region and the frame's displacement
 //   spectrum {record}                    -> the history over frequency as the view draws it (its SVG)
 //   paint    {record, instant?, field, range?, width, height} -> per pixel the value painted (NaN: masked) and the
 //                                         colour of a few pixels, on a transform fitted to the mesh
@@ -32,7 +42,7 @@ const S=await import(root+'workspace-physics2d-session.mjs');
 const request=JSON.parse(readFileSync(0,'utf8'));
 if(request.menus)C.useMenus(request.menus);   // the server's /api/quantities, as the shell passes it
 const SETTERS={setRow:C.setRow,setFrequencies:C.setFrequencies,setBoundary:C.setBoundary,addBoundary:C.addBoundary,setSlipWalls:C.setSlipWalls,
- setTransmission:C.setTransmission,setAbsorption:C.setAbsorption,setPorousModel:C.setPorousModel,setType:C.setType};
+ setTransmission:C.setTransmission,setAbsorption:C.setAbsorption,setType:C.setType};
 const at=()=>request.instant===undefined?request.record:P.atInstant(request.record,request.instant);
 let answer;
 const a=request.action;
@@ -91,26 +101,61 @@ if(a==='tables'){
  // each row's settings rendered on stub helpers that keep the values shown, then submitted as the page binds them
  let forms=[],current=null;
  const h={esc:x=>String(x),input:(n,label,v)=>{current[n]=String(v??'');return '';},select:(n,label,opts,v)=>{current[n]=String(v??'');return '';},
-  form:(attr,legend,body)=>'',refusedAt:()=>''};
+  form:(attr,legend,body)=>'',refusedAt:()=>'',more:(t,html)=>'',when:(needs,now,html)=>html(),layout:()=>request.layout??null};
  const wrap=h.form;h.form=(attr,legend,body)=>{forms.push({attr,values:current});current={};return wrap(attr,legend,body);};
  const before=JSON.stringify(request.doc),out=[];
  for(const [row] of C.rows(request.doc)){forms=[];current={};C.settingsOf(request.doc,row,h);
   for(const {attr,values} of forms){const key=(/="([^"]*)"/.exec(attr)??[])[1];let d=request.doc;
    try{
     if(attr.startsWith('data-ac-row'))d=C.setRow(d,key,values);
-    else if(attr.startsWith('data-ac-frequency'))d=C.setFrequencies(d,values.list,values.unit);
+    else if(attr.startsWith('data-ac-frequency'))d=C.setFrequency(d,values);
     else if(attr.startsWith('data-ac-boundary'))d=C.setBoundary(d,key,values.condition,values.value);
     else if(attr.startsWith('data-ac-walls'))d=C.setSlipWalls(d,values.walls);
     else if(attr.startsWith('data-ac-transmission'))d=C.setTransmission(d,values.from,values.to);
     else if(attr.startsWith('data-ac-absorption'))d=C.setAbsorption(d,values.at);
-    else if(attr.startsWith('data-ac-porous'))d=C.setPorousModel(d,key,values.model,values.gas);
+    else if(attr.startsWith('data-ac-plate'))d=C.setPlate(d,key,values);
+    else if(attr.startsWith('data-ac-screen'))d=C.setScreen(d,key,values);
+    else if(attr.startsWith('data-ac-porous'))d=C.setAbsorber(d,key,values,request.layout??null);
     else continue;
     out.push({row,form:attr,same:JSON.stringify(d)===before});
    }catch(e){out.push({row,form:attr,error:e.message});}}}
  answer=out;
+}else if(a==='form'||a==='submit'||a==='remove'){
+ const forms=[],needs=[],buttons=[];let current=[],more=null;
+ const real=V.settingsHelpers(row=>request.refusal&&C.rowOfPath(request.doc,request.refusal.path)===row?request.refusal.detail:null);
+ const add=f=>{current.push({...f,needs:needs.map(x=>x),more});return '';};
+ const h={...real,layout:()=>request.layout??null,refusal:()=>request.refusal??null,
+  input:(name,label,value,extra='',hint='')=>add({name,label,hint,value:String(value??'')}),
+  select:(name,label,options,value)=>add({name,label,hint:'',value:String(options.some(([v])=>v===value)?value:options[0]?.[0]??''),options}),
+  when:(n,now,html)=>{needs.push(n);const out=html();needs.pop();return out;},
+  more:(title,html,open=false)=>{const own=typeof html==='function';const before=more;more={title,open};const text=own?html():html;more=before;
+   for(const m of text.matchAll(/<button[^>]*data-ac-remove="([^"]*)" data-ac-name="([^"]*)"/g))buttons.push({dataset:{acRemove:m[1],acName:m[2]},says:text.replace(/<[^>]*>/g,' ')});return text;},
+  form:(attr,legend,body)=>{const hidden=[...body.matchAll(/<input type="hidden" name="([^"]*)" value="([^"]*)">/g)].map(m=>[m[1],m[2].replace(/&quot;/g,'"').replace(/&amp;/g,'&')]);
+   forms.push({attr,fields:current,hidden});current=[];return '';}};
+ const html=C.settingsOf(request.doc,request.row,h);
+ for(const f of forms){const now=Object.fromEntries(f.fields.filter(x=>x.options).map(x=>[x.name,x.value]));
+  const see=()=>f.fields.forEach(x=>{x.shown=x.needs.every(n=>V.choiceHolds(n,now));});see();
+  const fill={...(request.fill??{})};let moved=true;                       // choices first: a choice can show the next one
+  while(moved){moved=false;for(const x of f.fields)if(x.name in fill&&x.shown){if(x.options&&!x.options.some(([v])=>v===fill[x.name]))throw new Error(`${x.name} does not offer ${fill[x.name]}`);
+   x.value=fill[x.name];if(x.options)now[x.name]=x.value;delete fill[x.name];see();moved=true;}}
+  f.left=Object.keys(fill);}
+ const doc=()=>request.doc;let result=null;
+ const edit=fn=>{try{result={doc:fn(doc())};}catch(e){result={error:e.message};}};
+ globalThis.FormData=class{constructor(f){this.list=f.hidden.concat(f.fields.filter(x=>x.shown).map(x=>[x.name,x.value]));}get(k){return this.list.find(([n])=>n===k)?.[1]??null;}entries(){return this.list[Symbol.iterator]();}};
+ const camel=k=>k.replace(/-([a-z])/g,(_,c)=>c.toUpperCase());
+ for(const b of buttons)b.dataset.acLayout=JSON.stringify(request.layout??null);
+ for(const f of forms){f.dataset={};for(const m of f.attr.matchAll(/data-([\w-]+)(?:="([^"]*)")?/g))f.dataset[camel(m[1])]=(m[2]??'').replace(/&quot;/g,'"').replace(/&amp;/g,'&');}
+ C.bindSettingsOf({querySelectorAll:sel=>{const k=camel(/^\[data-([\w-]+)\]$/.exec(sel)[1]);return k==='acRemove'?buttons:forms.filter(f=>k in f.dataset);}},edit);
+ if(a==='form')answer={forms:forms.map(({attr,fields,left})=>({attr,fields,left})),text:html.replace(/<[^>]*>/g,' ')};
+ else if(a==='remove'){if(!buttons.length)answer={error:'no Remove button'};else{const b=request.button?buttons.find(x=>x.dataset.acName===request.button):buttons[0];b.onclick();answer={...result,says:b.says,buttons:buttons.map(x=>x.dataset.acName)};}}
+ else{const f=forms[request.form??0];if(!f)answer={error:'no form'};
+  else if(f.left.length)answer={error:`the form does not show ${f.left.join(', ')}`};
+  else{f.onsubmit({preventDefault(){}});answer=result;}}
+}else if(a==='html'){
+ answer=C.settingsOf(request.doc,request.row,{...V.settingsHelpers(),layout:()=>request.layout??null});   // the shell's own helpers
 }else if(a==='settings'){
  // the settings HTML of a row, on stub helpers that print each input's label
- const h={esc:x=>String(x),input:(n,label,v)=>`[${label}=${v}]`,select:(n,label)=>`[${label}]`,form:(attr,legend,body)=>body,refusedAt:()=>''};
+ const h={esc:x=>String(x),input:(n,label,v)=>`[${label}=${v}]`,select:(n,label)=>`[${label}]`,form:(attr,legend,body)=>body,refusedAt:()=>'',more:(t,html)=>html,when:(needs,now,html)=>html(),layout:()=>request.layout??null};
  answer=C.settingsOf(request.doc,request.row,h);
 }else if(a==='rows'){
  answer=C.treeRows(request.doc,request.refusal??null);
@@ -124,8 +169,14 @@ if(a==='tables'){
  const r=at();answer=request.points.map(p=>P.probeText(r,request.field,p));
 }else if(a==='values'){
  const r=at();answer=request.points.map(p=>{const v=P.fieldAt(r,request.field,p);return v===null?null:Number.isNaN(v)?'nan':v;});
+}else if(a==='cut'){
+ // the cut line's rows through a record: {region, u: the frame's displacement or null}
+ const {cutLine}=await import(root+'workspace-physics2d-cutline.mjs');
+ answer=cutLine(at(),request.from,request.to).rows.map(r=>({region:r.region,u:r.values.frame_displacement_magnitude}));
 }else if(a==='spectrum'){
  const r=at(),h=P.historyOf(r);answer={history:h,svg:V.spectrumSvg(h,{at:request.at??null})};
+}else if(a==='bands'){
+ const h=P.historyOf(at());answer={svg:V.spectrumSvg(h,{}),table:V.bandTables(h)};
 }else if(a==='check_record'){
  try{P.checkRecord(request.record);answer={ok:true};}catch(e){answer={ok:false,error:e.message};}
 }else if(a==='dropped'){

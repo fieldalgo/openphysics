@@ -296,6 +296,49 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "so (d) is now caught by V2a in this form, post hoc"
   - **Impact:** Buoyant flow in 2D: steady laminar natural convection (Boussinesq): not established: "with dmu/dT left out the misfit stayed at 9.3e-9, below 1e-6"
 
+### [buoyant_flow3d.md](../packages/galerkin/buoyant_flow3d.md)
+
+- **Item** ([Validation](../packages/galerkin/buoyant_flow3d.md#validation)): Check: G1 orders, fluid + solid layer; Case: the same with a solid above z = 1/2 (k_s 4, rho_c 0), both stabilizations; Threshold: as above; Measured: u L2 2.68, u H1 1.60 (gates 2.8, 1.8): registered, not met; T 3.08 and 1.91, p 3.01 met
+  - **Cause:** "The fluid layer is half the height with u ∝ sin²(2πz), still preasymptotic at n = 8."
+  - **Next action:** "Post hoc, on n = 8 → 12, the orders are u L2 2.99, u H1 1.90, T L2 3.09, T H1 1.94 and p L2 2.91"
+  - **Impact:** Buoyant flow in 3D: steady laminar natural convection (Boussinesq): not established: "u L2 2.68, u H1 1.60 (gates 2.8, 1.8)"
+- **Item** ([Validation](../packages/galerkin/buoyant_flow3d.md#validation)): Check: G11 growth; Case: mean FGMRES iterations per linear solve of the side-heated cube; Threshold: it(n = 16) / it(n = 8) ≤ 1.5 at Ra 1e4; it(Ra 1e5) / it(Ra 1e3) ≤ 3 at n = 12; Measured: 280.8 / 123.4 = 2.28: registered, not met; Ra 1e5 at n = 12 did not converge (a linear solve at the 1,000 cap, true relative residual 3.9e-10 against 1.5e-12): registered, not met
+  - **Cause:** "The iterations grow with n, as the registration predicted for the flow block, so the larger meshes stall."
+  - **Next action:** not documented
+  - **Impact:** Buoyant flow in 3D: steady laminar natural convection (Boussinesq): not established: "it(n = 16) / it(n = 8) ≤ 1.5 at Ra 1e4"
+- **Item** ([Validation](../packages/galerkin/buoyant_flow3d.md#validation)): Check: G4 side-heated cube; Case: Ra 1e3, 1e4, 1e5 at n = 8 to 24; Threshold: at n = 24, hot-wall Nu within 0.3 % of the range Lo et al. to Tric et al.; the last difference at most half the one before; Measured: no n = 24 row converged (Ra 1e3: a linear solve at the 1,000 cap at g/128 after 49 min; Ra 1e4: not run, predicted over 3 h; Ra 1e5: a linear solve at the cap at g/128 after 51 min): registered, not met at all three; [Long rows](../packages/galerkin/buoyant_flow3d.md#long-rows)
+  - **Cause:** "The `"gmres"` iterations grow with n until a linear solve reaches the 1,000-iteration cap"
+  - **Next action:** not documented
+  - **Impact:** Buoyant flow in 3D: steady laminar natural convection (Boussinesq): not established: "no n = 24 row converged"
+- **Item** ([Validation](../packages/galerkin/buoyant_flow3d.md#validation)): Check: G13 thermal-layer warning; Case: calibrated on the side-heated cube at Ra 1e5 (n = 2, 6, 12 and a wall-graded n = 8); tested on n = 4, 8, a tangentially refined n = 8 and the cube heated from below at Ra 2e4; Threshold: no silent bad mesh (Nu more than 2 % off) on the test set; Measured: c = 2.6674; n = 8 (3.0 % low) and the tangential mesh (2.4 % low) silent: registered, not met; from below only n = 6 solved (table below)
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Buoyant flow in 3D: steady laminar natural convection (Boussinesq): not established: "n = 8 (3.0 % low) and the tangential mesh (2.4 % low) silent"
+- **Item** ([Validation](../packages/galerkin/buoyant_flow3d.md#validation)): - **G1 with a solid layer, registered, not met.** The velocity orders on n = 4 → 8 are u L2 2.68 and u H1 1.60 against 2.8 and 1.8, with both stabilizations; the temperature and pressure orders are met. The fluid layer is half the height with u ∝ sin²(2πz), still preasymptotic at n = 8. The slow test holds each missed order within 0.05 of its recorded value, so a change either way is noticed. Post hoc, on n = 8 → 12, the orders are u L2 2.99, u H1 1.90, T L2 3.09, T H1 1.94 and p L2 2.91 (`"none"`; `"supg"` within 0.01), all above the bounds; the registered n = 4 → 8 gate stays not met.
+  - **Cause:** "The fluid layer is half the height with u ∝ sin²(2πz), still preasymptotic at n = 8."
+  - **Next action:** "Post hoc, on n = 8 → 12, the orders are u L2 2.99, u H1 1.90, T L2 3.09, T H1 1.94 and p L2 2.91"
+  - **Impact:** Buoyant flow in 3D: steady laminar natural convection (Boussinesq): not established: "The velocity orders on n = 4 → 8 are u L2 2.68 and u H1 1.60 against 2.8 and 1.8"
+- **Item** ([Long rows](../packages/galerkin/buoyant_flow3d.md#long-rows)): G4 is registered, not met at all three Rayleigh numbers: no n = 24 row converged, and a row that does not solve is a miss. The `"gmres"` iterations grow with n until a linear solve reaches the 1,000-iteration cap (see G11 below); at Ra 1e5 that happens from n = 16. Where rows converged, Ra 1e3 is within the range at n = 8 and 12 and above it by 0.004 % at n = 16 and 0.006 % at n = 20 (1.07107), with differences 8.8e-5 (n = 12 → 16) and 2.6e-5 (16 → 20); Ra 1e4 is 0.31 % below the range at n = 8, 0.025 % below at n = 12 and 0.010 % above at n = 16 (2.05441); Ra 1e5 is 0.48 % below 4.3329 at n = 12, its finest converged mesh.
+  - **Cause:** "The `"gmres"` iterations grow with n until a linear solve reaches the 1,000-iteration cap"
+  - **Next action:** not documented
+  - **Impact:** Buoyant flow in 3D: steady laminar natural convection (Boussinesq): not established: "no n = 24 row converged"
+- **Item** ([Long rows](../packages/galerkin/buoyant_flow3d.md#long-rows)): Both growth gates are registered, not met: it(n = 16) / it(n = 8) at Ra 1e4 is 2.28 against 1.5, and Ra 1e5 at n = 12 did not converge (amendment: a row stopped by the cap misses the gate it serves), where Ra 1e3 needed 156.0. The iterations grow with n, as the registration predicted for the flow block, so the larger meshes stall.
+  - **Cause:** "The iterations grow with n, as the registration predicted for the flow block, so the larger meshes stall."
+  - **Next action:** not documented
+  - **Impact:** Buoyant flow in 3D: steady laminar natural convection (Boussinesq): not established: "it(n = 16) / it(n = 8) at Ra 1e4 is 2.28 against 1.5"
+- **Item** ([Long rows](../packages/galerkin/buoyant_flow3d.md#long-rows)): c* = 2.9638 (n = 6), so c = 0.9 c* = 2.6674. The gate is registered, not met: two bad test meshes, n = 8 and the tangentially refined one, are silent. The cube heated from below could not be judged: its roll start (the one-roll body force of size rho beta dT \|g\|, solved once) did not converge at n = 4, 8, 12 or for the n = 16 reference, so no reference Nu exists. No false alarm on the test set.
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Buoyant flow in 3D: steady laminar natural convection (Boussinesq): not established: "two bad test meshes, n = 8 and the tangentially refined one, are silent"
+- **Item** ([Limits](../packages/galerkin/buoyant_flow3d.md#limits)): - **Hydrostatic load.** The momentum rows' convergence scale contains every term of those rows, the pressure and the load included. With a uniform temperature and a load that the pressure balances (the weight rho g given as `body_force_density`), that scale is far above the flow's own terms, and a slow flow can be accepted too early. This known limit is warned ("hydrostatic load:"). Lid-driven mercury cube, 0.2 m, n = 3, lid 4e-5 m/s, rho g as a body force: ratio 1.3e9; the warning states 1.3e-1. Before the converged-state check Newton stopped after 1 iteration instead of 4, the velocity 6.3 % off; the check takes it on to 5 iterations and 1.5e-6 off the unloaded case, the rounding of rows that the load fills. The registered aim for a load-balanced scale is 1e-6 of the unloaded case: 1.5e-6 is above it, and that aim stays not decidable until the scale itself leaves the load out. The test holds 1e-5 as a post hoc regression bound, not as evidence. The scale itself is unchanged, so the warning stays. Ordinary cases (the cavities, the air cube, the chimney, the manufactured case) have ratios of 1.0 to 4.3. Leave the hydrostatic part out of `body_force_density`: `gravitational_acceleration` acts through beta (T − T_ref) only.
+  - **Cause:** "The momentum rows' convergence scale contains every term of those rows, the pressure and the load included."
+  - **Next action:** "that aim stays not decidable until the scale itself leaves the load out."
+  - **Impact:** Buoyant flow in 3D: steady laminar natural convection (Boussinesq): not established: "a slow flow can be accepted too early"
+- **Item** ([Limits](../packages/galerkin/buoyant_flow3d.md#limits)): - **Thermal layer.** The thermal-layer warning compares only the wall cells' thickness with L Ra^(-1/4). A mesh whose wall cells pass it can still give a wall heat several per cent off: the side-heated cube at Ra 1e5 was 3.0 % low at n = 8 and 2.4 % low with 8 cells across and 16 along the walls, both without the warning (G13, registered, not met).
+  - **Cause:** "The thermal-layer warning compares only the wall cells' thickness with L Ra^(-1/4)."
+  - **Next action:** not documented
+  - **Impact:** Buoyant flow in 3D: steady laminar natural convection (Boussinesq): not established: "the side-heated cube at Ra 1e5 was 3.0 % low at n = 8 and 2.4 % low with 8 cells across and 16 along the walls, both without the warning"
+
 ### [chaboche_plasticity3d.md](../packages/galerkin/chaboche_plasticity3d.md)
 
 - **Item** ([Validation](../packages/galerkin/chaboche_plasticity3d.md#validation)): T3; Check: Newton order estimated from three successive residuals, sphere n = 4; Criterion: ≥ 90 % with order ≥ 1.8; Measured: 50 % of 24, smallest 1.64; **registered, not met**
@@ -2618,7 +2661,7 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "Neither registered signature (a second solution far from the exact one, or a stall above 1e-3) appears, so the cause is not decided beyond too few steps."
   - **Next action:** "Mesh sequencing, with V4 and V5 judged again under a new registration."
   - **Impact:** 2D RANS with the Spalart–Allmaras model: not established: "within 1 %; its error falls"
-- **Item** ([Second stage (2026-12-21)](../packages/galerkin/rans.md#second-stage-2026-12-21)): Check: T1, c_f against Coles–Fernholz at the computed Re_θ, M3; Registered: within 5 % at x = 0.5, 0.97, 1.5, 1.9; Measured: +16.8, +16.9, +13.2, +14.0 %; Verdict: registered, not met
+- **Item** ([Second stage (2026-12-21)](../packages/galerkin/rans.md#second-stage-2026-12-21)): Check: T1, c_f against Coles–Fernholz at the computed Re_θ, M3; Registered: within 5 % at x = 0.5, 0.97, 1.5, 1.9; Measured: +16.8, +16.9, +13.2, +14.0 % (each one point on a ±3 % sawtooth, post hoc below); Verdict: registered, not met
   - **Cause:** "The post hoc diagnosis above (θ over the whole height) is unchanged, and the study claims no other cause."
   - **Next action:** "The next action for the plate is a finer mesh level and a corrected θ, registered again."
   - **Impact:** 2D RANS with the Spalart–Allmaras model: not established: "within 5 % at x = 0.5, 0.97, 1.5, 1.9"
@@ -2626,7 +2669,7 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "T2's registered value is dominated by the noise of the slope of θ at x = 1.5."
   - **Next action:** "The next action for the plate is a finer mesh level and a corrected θ, registered again."
   - **Impact:** 2D RANS with the Spalart–Allmaras model: not established: "within 3 % at x = 0.5, 0.97, 1.5"
-- **Item** ([Second stage (2026-12-21)](../packages/galerkin/rans.md#second-stage-2026-12-21)): Check: T4, c_f(0.97) on M1, M2, M3; Registered: differences fall; \|M3 − M2\| ≤ 2 %; Measured: 2.677e-3, 2.720e-3, 2.795e-3: differences 4.3e-5 then 7.4e-5; 2.66 %; Verdict: registered, not met
+- **Item** ([Second stage (2026-12-21)](../packages/galerkin/rans.md#second-stage-2026-12-21)): Check: T4, c_f(0.97) on M1, M2, M3; Registered: differences fall; \|M3 − M2\| ≤ 2 %; Measured: 2.677e-3, 2.720e-3, 2.795e-3: differences 4.3e-5 then 7.4e-5; 2.66 % (M3 one point on a ±3 % sawtooth, post hoc below); Verdict: registered, not met
   - **Cause:** "The cause of the failed T4 is that c_f still rises from M2 to M3."
   - **Next action:** "The next action for the plate is a finer mesh level and a corrected θ, registered again."
   - **Impact:** 2D RANS with the Spalart–Allmaras model: not established: "differences fall; \|M3 − M2\| ≤ 2 %"
@@ -3860,6 +3903,53 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "solve again with more frequencies per band and compare"
   - **Impact:** Transmission loss and absorption per one-third octave band: not established: "costs under 12 % of the bands rightly called resolved"
 
+### [buoyant_flow3d.md](../packages/simcase/buoyant_flow3d.md)
+
+- **Item** ([Validation](../packages/simcase/buoyant_flow3d.md#validation)): Criterion: K11 rounding; Case: the cube at n = 2, at 593.15 K with wall differences of 1e-6 K and 1e-10 K, against the engine at 0 K with the same differences (a document refuses 0 K); Gate: 1e-6 K: within 1e-7, no warning; 1e-10 K: `W-ROUNDING-RESOLUTION` at `prescribed_temperature`, its stated resolution at least the measured velocity error; Measured: 1e-6 K: 1.1e-15, no warning (as at 0 K). 1e-10 K: registered, not met: the engine refuses the solve (eps T0 / dT = 1.3e-3, above its limit 1e-3), so the kind refuses it with `E-CONTRACT` at `prescribed_temperature`; post hoc, 3e-10 K (4.4e-4) gives the code, stated 4.4e-4 against 2.8e-11 measured
+  - **Cause:** "the engine refuses the solve (eps T0 / dT = 1.3e-3, above its limit 1e-3)"
+  - **Next action:** not documented
+  - **Impact:** Natural convection in 3D documents (`thermal.buoyant3d`): not established: "1e-10 K: `W-ROUNDING-RESOLUTION` at `prescribed_temperature`, its stated resolution at least the measured velocity error"
+- **Item** ([Telling the wrong answers (second registration, 2026-12-31)](../packages/simcase/buoyant_flow3d.md#telling-the-wrong-answers-second-registration-2026-12-31)): Criterion: R-A3 the corner's advice; Gate: a re-solve at the advised size is within 5 % or warns again; Measured: the advised sizes, 2.1, 1.6 and 1.2 mm, are above the kind's size limit (274,680 to 901,722 unknowns against 154,457) and are refused: registered, not met. No mesh stayed silent and wrong; halving the size moved the gravity-0 corner box from 69 % to 30 % high, and 3 mm and 2.5 mm to 11.9 %
+  - **Cause:** "are above the kind's size limit (274,680 to 901,722 unknowns against 154,457) and are refused"
+  - **Next action:** not documented
+  - **Impact:** Natural convection in 3D documents (`thermal.buoyant3d`): not established: "the advised sizes, 2.1, 1.6 and 1.2 mm"
+- **Item** ([Telling the wrong answers (second registration, 2026-12-31)](../packages/simcase/buoyant_flow3d.md#telling-the-wrong-answers-second-registration-2026-12-31)): Criterion: R-CD2 right meshes silent; Gate: at least 10 right meshes, none warned; Measured: 12 right meshes; 10 silent; the cube heated from below at Ra 2000 carries `W-REST-ABOVE-ONSET` on both its meshes: registered, not met (the warning's onset is the unbounded layer's 1708; a closed cube's lies near 3400)
+  - **Cause:** "the warning's onset is the unbounded layer's 1708; a closed cube's lies near 3400"
+  - **Next action:** not documented
+  - **Impact:** Natural convection in 3D documents (`thermal.buoyant3d`): not established: "the cube heated from below at Ra 2000 carries `W-REST-ABOVE-ONSET` on both its meshes"
+- **Item** ([Telling the wrong answers (second registration, 2026-12-31)](../packages/simcase/buoyant_flow3d.md#telling-the-wrong-answers-second-registration-2026-12-31)): Criterion: R-F2 a real rest; Gate: the cube heated from below at Ra 6000, left at rest, warns; at Ra 2000 silent; Measured: Ra 6000: max\|u\| L / alpha 0.33 and 0.043, warned; Ra 2000 warned too: registered, not met
+  - **Cause:** "the warning's onset is the unbounded layer's 1708; a closed cube's lies near 3400"
+  - **Next action:** not documented
+  - **Impact:** Natural convection in 3D documents (`thermal.buoyant3d`): not established: "Ra 2000 warned too"
+- **Item** ([Telling the wrong answers (second registration, 2026-12-31)](../packages/simcase/buoyant_flow3d.md#telling-the-wrong-answers-second-registration-2026-12-31)): Criterion: J1 square boxes A = 1, 2 and 2.5 (2.5 against its own onset, 1,872); Gate: at 0.85 no warning; at 1.15 `W-REST-ABOVE-ONSET` where the run ends at rest; Measured: 11 of 12 as required (max\|u\| L / alpha 0.016 to 0.22); A = 2.5 at 1.15 on 3.3 mm was refused (no convergence): not decidable
+  - **Cause:** "was refused (no convergence)"
+  - **Next action:** not documented
+  - **Impact:** Natural convection in 3D documents (`thermal.buoyant3d`): not established: "A = 2.5 at 1.15 on 3.3 mm was refused (no convergence): not decidable"
+- **Item** ([Telling the wrong answers (second registration, 2026-12-31)](../packages/simcase/buoyant_flow3d.md#telling-the-wrong-answers-second-registration-2026-12-31)): Criterion: J3 the cube with one side open at Ra 2500; Gate: still warned (1708); Measured: registered, not met: the open cube does not stay at rest (max\|u\| L / alpha 6.8, air entering through the open face), so the warning's condition is not reached; an engine test shows the 1708 for an open box (post hoc)
+  - **Cause:** "the open cube does not stay at rest (max\|u\| L / alpha 6.8, air entering through the open face)"
+  - **Next action:** "an engine test shows the 1708 for an open box (post hoc)"
+  - **Impact:** Natural convection in 3D documents (`thermal.buoyant3d`): not established: "so the warning's condition is not reached"
+- **Item** ([Telling the wrong answers (second registration, 2026-12-31)](../packages/simcase/buoyant_flow3d.md#telling-the-wrong-answers-second-registration-2026-12-31)): Criterion: K3 six shapes not in the table (A = 0.33, 0.6, 0.9, 1.25, 3.5, 5) at 0.85 and 1.15 of their own onsets, at H/5; Gate: silent below; warned above where at rest; Measured: 9 of 9 decided as required; A = 5 at H/5 above the size limit (both) and A = 3.5 at 1.15 not converged: not decidable. Post hoc at H/4: A = 3.5 at 1.15 warned, A = 5 at 0.85 silent, A = 5 at 1.15 not converged
+  - **Cause:** "A = 5 at H/5 above the size limit (both) and A = 3.5 at 1.15 not converged"
+  - **Next action:** "Post hoc at H/4: A = 3.5 at 1.15 warned, A = 5 at 0.85 silent, A = 5 at 1.15 not converged"
+  - **Impact:** Natural convection in 3D documents (`thermal.buoyant3d`): not established: "not decidable"
+- **Item** ([Telling the wrong answers (second registration, 2026-12-31)](../packages/simcase/buoyant_flow3d.md#telling-the-wrong-answers-second-registration-2026-12-31)): Criterion: L2 the cube side-heated by 1 mK at 16 mm; Gate: `W-MESH-CHANGE`; Measured: registered, not met: at 1 mK the cube conducts (Ra 0.8) and the check, which is made, measures 3.9e-7; a test holds that 1 mK is judged, not floored
+  - **Cause:** "at 1 mK the cube conducts (Ra 0.8) and the check, which is made, measures 3.9e-7"
+  - **Next action:** "a test holds that 1 mK is judged, not floored"
+  - **Impact:** Natural convection in 3D documents (`thermal.buoyant3d`): not established: "at 1 mK the cube conducts (Ra 0.8)"
+- **Item** ([Boxes of unequal widths (fourth registration, 2027-01-01)](../packages/simcase/buoyant_flow3d.md#boxes-of-unequal-widths-fourth-registration-2027-01-01)): Criterion: Q2 the same runs: no right rest warned; Gate: no `W-REST-ABOVE-ONSET`; Measured: registered, not met: 6 of 11 were warned. The reference failed, not the rule: released in one step, Newton went back to rest even at twice the onset, where the measured onset is half the Rayleigh number. Post hoc, releasing the force in steps (1, 0.5, 0.25, 0.1, 0.03, 0.01, 0) from rolls about as wide as the box is tall, all six move, 13 to 74 % off in their wall heat. So every warned run is wrong, and every right run (all at 0.85) is silent or carries `I-REST-BETWEEN-ONSETS`
+  - **Cause:** "The reference failed, not the rule: released in one step, Newton went back to rest even at twice the onset"
+  - **Next action:** "Post hoc, releasing the force in steps (1, 0.5, 0.25, 0.1, 0.03, 0.01, 0) from rolls about as wide as the box is tall, all six move, 13 to 74 % off in their wall heat"
+  - **Impact:** Natural convection in 3D documents (`thermal.buoyant3d`): not established: "6 of 11 were warned"
+- **Item** ([Boxes of unequal widths (fourth registration, 2027-01-01)](../packages/simcase/buoyant_flow3d.md#boxes-of-unequal-widths-fourth-registration-2027-01-01)): Criterion: Q the 80 × 20 × 40 mm box at 4 mm; Gate: decided; Measured: not decidable: all three refused with `E-CONTINUATION-STOPPED`. Post hoc at 5 mm: 0.85 silent and right; 1.15 warned and wrong (1.3 % by the registered reference, 9.4 % by the stepwise one); 2.0 warned and wrong (right by the registered reference, 61.5 % off by the stepwise one)
+  - **Cause:** "all three refused with `E-CONTINUATION-STOPPED`"
+  - **Next action:** "Post hoc at 5 mm: 0.85 silent and right; 1.15 warned and wrong (1.3 % by the registered reference, 9.4 % by the stepwise one)"
+  - **Impact:** Natural convection in 3D documents (`thermal.buoyant3d`): not established: "not decidable"
+- **Item** ([Coarse meshes without false warnings (sixth registration, 2027-01-01)](../packages/simcase/buoyant_flow3d.md#coarse-meshes-without-false-warnings-sixth-registration-2027-01-01)): Criterion: C1 at 1.2 and 1.6 of the true onset; Gate: every rest warned; Measured: 19 of 19 decided; 60 × 20 × 60 at 1.2 on 8 mm refused with `E-CONTINUATION-STOPPED` (not decidable)
+  - **Cause:** "60 × 20 × 60 at 1.2 on 8 mm refused with `E-CONTINUATION-STOPPED` (not decidable)"
+  - **Next action:** not documented
+  - **Impact:** Natural convection in 3D documents (`thermal.buoyant3d`): not established: "not decidable"
+
 ### [cad_analysis_acceptance.md](../packages/simcase/cad_analysis_acceptance.md)
 
 - **Item** ([Tolerances](../packages/simcase/cad_analysis_acceptance.md#tolerances)): - **Convergence order:** P1 converges at order 2 in the L2 norm and in a reaction heat rate, and inscribed sampling adds an O(h²) geometric error when the sag follows h (**Q1**). The independent runs show 1.68 (Q) and 1.86 (RMS) between 1 and 0.5 mm on the ring and 1.89 to 1.99 on the disc, but below 1 on the coarse pair. So N1 and N2 require every error to decrease and an order of at least 1.5 on the finest pair only. N1 was registered with h = 2, 1 and 0.5 mm; its pair between 1 and 0.5 mm gave 1.44 on a mesh denser than its nominal size at 1 mm, so the registered criterion was not met, and on 2026-12-09, after the result, the user moved its finest pair to 0.5 and 0.25 mm (independent 1.75). The threshold 1.5 and the finest bounds are unchanged; the bounds now apply at 0.25 mm. The ring's 0.25 mm column above and its levels 0.7071 and 0.35 mm in the corpus come from a second independent run on that day.
@@ -4795,6 +4885,22 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "the mesh, not the coupling"
   - **Next action:** "its next pair (0.125 mm, run afterwards) has order 0.95"
   - **Impact:** Multiphysics documents: several physics on one geometry, and couplings: not established: "H3 stress, extrude"
+- **Item** ([A part that a current heats and a fluid cools](../packages/simcase/multiphysics_document.md#a-part-that-a-current-heats-and-a-fluid-cools)): Check: J4 the heat the air takes away; Case: the busbar at its 0.5 mm with 0.2, 0.5 and 1 m/s: generated heat − net enthalpy outflow − heat through outer faces; Threshold: 1e-3 of the heat; Measured: 1.9e-3, 4.2e-3, 6.9e-3 (**registered, not met**)
+  - **Cause:** "the mesh of the flow, not the coupling"
+  - **Next action:** not documented
+  - **Impact:** Multiphysics documents: several physics on one geometry, and couplings: not established: "J4 the heat the air takes away"
+- **Item** ([A part that a current heats and a fluid cools](../packages/simcase/multiphysics_document.md#a-part-that-a-current-heats-and-a-fluid-cools)): Check: J4 the outlet, 1 m/s; Case: the busbar at its 0.5 mm: mixing-cup rise over P/(ρcQ), Q the inlet speed times the section; Threshold: 5 %; Measured: +5.4 % (**registered, not met**)
+  - **Cause:** "the mesh of the flow, not the coupling"
+  - **Next action:** not documented
+  - **Impact:** Multiphysics documents: several physics on one geometry, and couplings: not established: "J4 the outlet, 1 m/s"
+- **Item** ([A part that a current heats and a fluid cools](../packages/simcase/multiphysics_document.md#a-part-that-a-current-heats-and-a-fluid-cools)): Check: J5 a neck, mean rise (slow); Case: two blocks joined by a neck half as wide, 6 × 4 × 1 mm, under water at 10 mm/s; 0.8, 0.4 and 0.2 mm (no independent value); Threshold: successive differences shrink by ≥ 2; Measured: 1.495, 1.457, 1.366 K (ratio 0.41: **registered, not met**)
+  - **Cause:** "the heat into the moving water, not the current"
+  - **Next action:** "judge such a result with a second mesh"
+  - **Impact:** Multiphysics documents: several physics on one geometry, and couplings: not established: "J5 a neck, mean rise (slow)"
+- **Item** ([A part that a current heats and a fluid cools](../packages/simcase/multiphysics_document.md#a-part-that-a-current-heats-and-a-fluid-cools)): Check: J5 a neck, push on the wall (slow); Case: two blocks joined by a neck half as wide, 6 × 4 × 1 mm, under water at 10 mm/s; 0.8, 0.4 and 0.2 mm (no independent value); Threshold: successive differences shrink by ≥ 2; Measured: 7.453, 7.080, 6.560 N (ratio 0.72: **registered, not met**)
+  - **Cause:** "the heat into the moving water, not the current"
+  - **Next action:** "judge such a result with a second mesh"
+  - **Impact:** Multiphysics documents: several physics on one geometry, and couplings: not established: "J5 a neck, push on the wall (slow)"
 
 ### [optimization.md](../packages/simcase/optimization.md)
 
@@ -5272,6 +5378,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "u_y and the pressure are exactly zero in the closed form and the record holds round-off only"
   - **Next action:** not documented
   - **Impact:** Experimental model workspace: not established: "the Couette record fixture against its float32 maps within 1e-6"
+- **Item** ([Two runs compared on the 2D pages](../packages/simcase/workspace.md#two-runs-compared-on-the-2d-pages)): - Stokes flow with the inlet velocity doubled is linear: every boundary flow rate of b is twice a's within 1e-9. Registered, not met (2026-12-25): the difference field equal to a's field within 1e-9. The records keep fields in float32, so b − a of two float32 arrays differs from a's array by float32 rounding; post hoc, it agrees within 2^-23 of |a| + |b|.
+  - **Cause:** "The records keep fields in float32, so b − a of two float32 arrays differs from a's array by float32 rounding"
+  - **Next action:** not documented
+  - **Impact:** Experimental model workspace: not established: "the difference field equal to a's field within 1e-9"
 - **Item** ([Flow in time on the 2D page](../packages/simcase/workspace.md#flow-in-time-on-the-2d-page)): Registered, not met (2026-12-23): the record fixture's float64 numbers within 1e-9 of each value's own size under every kernel. The two normalized residuals (the Newton residual, about 1e-12, and the mass-balance residual, about 1e-16) are round-off, and under Haswell, Sandybridge, Nehalem and Prescott they differ from the fixture's (SkylakeX) by 1.0 to 3.25 times their own size; every other number agrees within 2.4e-14, the float32 maps within 5.6e-15. Measured against their normalization (1), post hoc, the residuals agree within 1.9e-12.
   - **Cause:** "The two normalized residuals (the Newton residual, about 1e-12, and the mass-balance residual, about 1e-16) are round-off"
   - **Next action:** not documented
@@ -5305,6 +5415,219 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "X2′ fails because the Si next to the via stays at 40 µm."
   - **Next action:** not documented
   - **Impact:** Reference-tool comparisons: not established: "card 1 with the oxide and via refined to 3.4, 2.4, 1.7 µm: e(1.7 µm) and e(1.7) / e(3.4); Gate: 1e-2; 0.5"
+
+## validation
+
+### [platform-tests.md](platform-tests.md)
+
+- **Item** ([The platform's rounding](platform-tests.md#the-platforms-rounding)): Test: `tests/galerkin/test_transient_heat_relaxes_to_ambient.py::test_a_body_cooled_to_its_ambient_runs_through`; Platform: macOS; Registered criterion: step imbalance within 4 eps of the balance's own summands; Measured there: 6.8 eps at step 48 (2.4e5 s); Linux: 0.39 eps; Verdict: registered, not met (macOS)
+  - **Cause:** "the test's bound leaves no room for the rounding of another BLAS, LAPACK or SuperLU build"
+  - **Next action:** "such bounds and the first row's factor of 4 are still to be decided"
+  - **Impact:** macOS and Windows test results: not established: "Measured there: 6.8 eps at step 48 (2.4e5 s)"
+- **Item** ([The platform's rounding](platform-tests.md#the-platforms-rounding)): Test: `tests/galerkin/test_transient_heat_relaxes_to_ambient.py::test_short_steps_after_the_body_has_relaxed_run_through`; Platform: macOS; Registered criterion: the same run, then 20 short steps; Measured there: stops at step 48, as above; Linux: passes; Verdict: registered, not met (macOS)
+  - **Cause:** "the test's bound leaves no room for the rounding of another BLAS, LAPACK or SuperLU build"
+  - **Next action:** "such bounds and the first row's factor of 4 are still to be decided"
+  - **Impact:** macOS and Windows test results: not established: "Measured there: stops at step 48, as above"
+- **Item** ([The platform's rounding](platform-tests.md#the-platforms-rounding)): Test: `tests/galerkin/test_state_space_structure3d.py::test_d2_the_static_response_is_that_of_the_full_model`; Platform: macOS; Registered criterion: max relative difference <= 1e-9 (kappa eps = 8.9e-9, kappa = 4.0e7); Measured there: 2.39e-9; Linux: 2.85e-10; Verdict: registered, not met (macOS)
+  - **Cause:** "the test's bound leaves no room for the rounding of another BLAS, LAPACK or SuperLU build"
+  - **Next action:** "such bounds and the first row's factor of 4 are still to be decided"
+  - **Impact:** macOS and Windows test results: not established: "Measured there: 2.39e-9"
+- **Item** ([The platform's rounding](platform-tests.md#the-platforms-rounding)): Test: `tests/galerkin/test_magnetostatics3d_nonlinear.py::test_linear_curve_one_iteration_and_stage_one_linkage`; Platform: macOS; Registered criterion: two direct solves agree to 1e-12; Measured there: 1.29e-12; Linux: 6.2e-13; Verdict: registered, not met (macOS)
+  - **Cause:** "the test's bound leaves no room for the rounding of another BLAS, LAPACK or SuperLU build"
+  - **Next action:** "such bounds and the first row's factor of 4 are still to be decided"
+  - **Impact:** macOS and Windows test results: not established: "Measured there: 1.29e-12"
+- **Item** ([The platform's rounding](platform-tests.md#the-platforms-rounding)): Test: `tests/galerkin/test_stokes_direct_acceptance.py::test_a_long_thin_channel`; Platform: macOS; Registered criterion: error <= 1e-15 r + 1e-12 (1.0e-9 at r = 1e6); Measured there: 1.07e-9 and 1.72e-9; Linux: 0.7e-10 to 2.1e-10; Verdict: registered, not met (macOS)
+  - **Cause:** "the test's bound leaves no room for the rounding of another BLAS, LAPACK or SuperLU build"
+  - **Next action:** "such bounds and the first row's factor of 4 are still to be decided"
+  - **Impact:** macOS and Windows test results: not established: "Measured there: 1.07e-9 and 1.72e-9"
+- **Item** ([The platform's rounding](platform-tests.md#the-platforms-rounding)): Test: `tests/galerkin/test_substructuring3d.py::test_sound_parts_are_not_refused`; Platform: macOS; Registered criterion: rigid mass ratios 1 to rtol 1e-6; Measured there: 1.5e-6; Linux: 8.2e-7; Verdict: registered, not met (macOS)
+  - **Cause:** "the test's bound leaves no room for the rounding of another BLAS, LAPACK or SuperLU build"
+  - **Next action:** "such bounds and the first row's factor of 4 are still to be decided"
+  - **Impact:** macOS and Windows test results: not established: "Measured there: 1.5e-6"
+- **Item** ([The platform's rounding](platform-tests.md#the-platforms-rounding)): Test: `tests/galerkin/test_static_rounding3d.py::test_a_small_part_is_judged_by_its_own_strain`; Platform: macOS; Registered criterion: the unrefined error >= 1e-2 (the case shown); Measured there: 9.96e-3; Linux: 6.1e-2; Verdict: registered, not met (macOS)
+  - **Cause:** "the test's bound leaves no room for the rounding of another BLAS, LAPACK or SuperLU build"
+  - **Next action:** "such bounds and the first row's factor of 4 are still to be decided"
+  - **Impact:** macOS and Windows test results: not established: "Measured there: 9.96e-3"
+- **Item** ([The platform's rounding](platform-tests.md#the-platforms-rounding)): Test: `tests/galerkin/test_plate_shell_rounding.py::test_very_thin_plates_deflect_as_thin_ones_do`; Platform: macOS; Registered criterion: rounding estimate <= 1e-10; Measured there: 1.35e-10; Linux: 5.1e-11; Verdict: registered, not met (macOS)
+  - **Cause:** "the test's bound leaves no room for the rounding of another BLAS, LAPACK or SuperLU build"
+  - **Next action:** "such bounds and the first row's factor of 4 are still to be decided"
+  - **Impact:** macOS and Windows test results: not established: "Measured there: 1.35e-10"
+- **Item** ([The platform's rounding](platform-tests.md#the-platforms-rounding)): Test: `tests/galerkin/test_electrostatic_actuation.py::test_b9_units`; Platform: macOS; Registered criterion: unit-scaled path within 1e-9 of the largest; Measured there: 1.07e-9; Linux: 4.6e-11; Verdict: registered, not met (macOS)
+  - **Cause:** "the test's bound leaves no room for the rounding of another BLAS, LAPACK or SuperLU build"
+  - **Next action:** "such bounds and the first row's factor of 4 are still to be decided"
+  - **Impact:** macOS and Windows test results: not established: "Measured there: 1.07e-9"
+- **Item** ([The platform's rounding](platform-tests.md#the-platforms-rounding)): Test: `tests/galerkin/test_heat_balance_floor.py::test_f1_the_3d_rod_is_accepted`; Platform: macOS; Registered criterion: the rod's conservation residual above 1e-10 (the case the rule is for); Measured there: 7.0e-11; Linux: above 1e-10; Verdict: registered, not met (macOS)
+  - **Cause:** "the test's bound leaves no room for the rounding of another BLAS, LAPACK or SuperLU build"
+  - **Next action:** "such bounds and the first row's factor of 4 are still to be decided"
+  - **Impact:** macOS and Windows test results: not established: "Measured there: 7.0e-11"
+- **Item** ([The platform's rounding](platform-tests.md#the-platforms-rounding)): Test: `tests/galerkin/test_transient_buoyant_flow.py::test_kelvin_m_a_slow_phase_at_a_few_eps_is_no_rounding_stop`; Platform: macOS; Registered criterion: error <= 5 eps 300 / 3e-12 (0.111); Measured there: 0.192; Linux: within; Verdict: registered, not met (macOS)
+  - **Cause:** "the test's bound leaves no room for the rounding of another BLAS, LAPACK or SuperLU build"
+  - **Next action:** "such bounds and the first row's factor of 4 are still to be decided"
+  - **Impact:** macOS and Windows test results: not established: "Measured there: 0.192"
+- **Item** ([The platform's rounding](platform-tests.md#the-platforms-rounding)): Test: `tests/galerkin/test_axisymmetric_tm0_lowfreq.py::test_l1_static_field_on_the_axis_patch`; Platform: macOS; Registered criterion: field within 2 (kl)^2 + 1e-8 of (0, -1); Measured there: 2.03e-8; Linux: 3.6e-15; Verdict: registered, not met (macOS)
+  - **Cause:** "the test's bound leaves no room for the rounding of another BLAS, LAPACK or SuperLU build"
+  - **Next action:** "such bounds and the first row's factor of 4 are still to be decided"
+  - **Impact:** macOS and Windows test results: not established: "Measured there: 2.03e-8"
+- **Item** ([The platform's rounding](platform-tests.md#the-platforms-rounding)): Test: `tests/galerkin/test_amg_cycle.py::test_a_scalar_cycle_smooths_its_one_by_one_blocks_bit_for_bit`; Platform: macOS; Registered criterion: the sweep equals PyAMG's bit for bit; Measured there: last bits differ; Linux: equal; Verdict: registered, not met (macOS)
+  - **Cause:** "the test's bound leaves no room for the rounding of another BLAS, LAPACK or SuperLU build"
+  - **Next action:** "such bounds and the first row's factor of 4 are still to be decided"
+  - **Impact:** macOS and Windows test results: not established: "Measured there: last bits differ"
+- **Item** ([The platform's rounding](platform-tests.md#the-platforms-rounding)): Test: `tests/galerkin/test_amg_cycle.py::test_the_scalar_sweep_is_used_whatever_the_index_type`; Platform: macOS; Registered criterion: the same; Measured there: last bits differ; Linux: equal; Verdict: registered, not met (macOS)
+  - **Cause:** "the test's bound leaves no room for the rounding of another BLAS, LAPACK or SuperLU build"
+  - **Next action:** "such bounds and the first row's factor of 4 are still to be decided"
+  - **Impact:** macOS and Windows test results: not established: "Measured there: last bits differ"
+- **Item** ([The platform's rounding](platform-tests.md#the-platforms-rounding)): Test: `tests/galerkin/test_amg_cycle.py::test_the_heat_and_elastic_preconditioners_use_the_cycle`; Platform: macOS; Registered criterion: the same; Measured there: last bits differ; Linux: equal; Verdict: registered, not met (macOS)
+  - **Cause:** "the test's bound leaves no room for the rounding of another BLAS, LAPACK or SuperLU build"
+  - **Next action:** "such bounds and the first row's factor of 4 are still to be decided"
+  - **Impact:** macOS and Windows test results: not established: "Measured there: last bits differ"
+- **Item** ([The platform's rounding](platform-tests.md#the-platforms-rounding)): Test: `tests/simcase/test_thermoelectric_physmat_sigma.py::test_e1_copper_at_450_k`; Platform: macOS; Registered criterion: physmat's copper sigma at 450 K is 36416605.97232337 S/m; Measured there: 36416605.97232338; Linux: 36416605.97232337; Verdict: registered, not met (macOS)
+  - **Cause:** "the test's bound leaves no room for the rounding of another BLAS, LAPACK or SuperLU build"
+  - **Next action:** "such bounds and the first row's factor of 4 are still to be decided"
+  - **Impact:** macOS and Windows test results: not established: "Measured there: 36416605.97232338"
+- **Item** ([The platform's rounding](platform-tests.md#the-platforms-rounding)): Test: `tests/galerkin/test_semiconductor_small_signal.py::test_gate_2_the_adjoint_scale_against_the_harmonic_one`; Platform: Windows; Registered criterion: scale ratio <= 1.5; Measured there: 1.5297; Linux: 1.498; Verdict: registered, not met (Windows)
+  - **Cause:** "the test's bound leaves no room for the rounding of another BLAS, LAPACK or SuperLU build"
+  - **Next action:** "such bounds and the first row's factor of 4 are still to be decided"
+  - **Impact:** macOS and Windows test results: not established: "Measured there: 1.5297"
+- **Item** ([The platform's rounding](platform-tests.md#the-platforms-rounding)): Test: `tests/galerkin/test_state_space_structure3d.py::test_r1_a_model_that_rounding_has_taken_over_is_refused`; Platform: Windows; Registered criterion: at 1 MPa the model is built with an error estimate below 10; Measured there: refused at 24.4; Linux: below 10; Verdict: registered, not met (Windows)
+  - **Cause:** "the test's bound leaves no room for the rounding of another BLAS, LAPACK or SuperLU build"
+  - **Next action:** "such bounds and the first row's factor of 4 are still to be decided"
+  - **Impact:** macOS and Windows test results: not established: "Measured there: refused at 24.4"
+- **Item** ([The platform's rounding](platform-tests.md#the-platforms-rounding)): Test: `tests/simcase/test_studio_frame.py::test_f7_the_record_fixtures_hold`; Platform: Windows; Registered criterion: beam_modes' frequencies within the fixture's tolerance; Measured there: 1.07e-9 apart; Linux: within; Verdict: registered, not met (Windows)
+  - **Cause:** "the test's bound leaves no room for the rounding of another BLAS, LAPACK or SuperLU build"
+  - **Next action:** "such bounds and the first row's factor of 4 are still to be decided"
+  - **Impact:** macOS and Windows test results: not established: "Measured there: 1.07e-9 apart"
+- **Item** ([The platform's rounding](platform-tests.md#the-platforms-rounding)): Test: `tests/simcase/test_studio_shell.py::test_p2_p_the_route_is_simcase_run_and_its_record_the_result`; Platform: macOS; Registered criterion: the route within 20 s; Measured there: 21.7 s; Linux: within; Verdict: registered, not met (macOS)
+  - **Cause:** "the test's bound leaves no room for the rounding of another BLAS, LAPACK or SuperLU build"
+  - **Next action:** "such bounds and the first row's factor of 4 are still to be decided"
+  - **Impact:** macOS and Windows test results: not established: "Measured there: 21.7 s"
+- **Item** ([The mesher's rounding](platform-tests.md#the-meshers-rounding)): Test: `tests/simcase/test_mechanics_regions.py::test_r4_lame_thick_cylinder_converges_at_second_order`; Platform: macOS, Windows; Registered criterion: orders >= 1.8; Measured there: 1.73 (macOS), 1.75 (Windows); Linux: 1.89; Verdict: registered, not met (macOS, Windows)
+  - **Cause:** "The mesh differs, and so do results that depend on it at the test's precision."
+  - **Next action:** "These are measured again once meshes agree across platforms; until then they stay as they are."
+  - **Impact:** macOS and Windows test results: not established: "Measured there: 1.73 (macOS), 1.75 (Windows)"
+- **Item** ([The mesher's rounding](platform-tests.md#the-meshers-rounding)): Test: `tests/simcase/test_mechanics_connections3d.py::test_the_axial_frequency_of_a_rod_with_a_tip_mass_and_a_spring`; Platform: macOS; Registered criterion: orders >= 1.8; Measured there: 1.75; Linux: >= 1.8; Verdict: registered, not met (macOS)
+  - **Cause:** "The mesh differs, and so do results that depend on it at the test's precision."
+  - **Next action:** "These are measured again once meshes agree across platforms; until then they stay as they are."
+  - **Impact:** macOS and Windows test results: not established: "Measured there: 1.75"
+- **Item** ([The mesher's rounding](platform-tests.md#the-meshers-rounding)): Test: `tests/simcase/test_flow2d_prescribed_flow.py::test_q3_a_developing_channel_changes_by_less_than_a_percent`; Platform: macOS; Registered criterion: change < 1 %; Measured there: 1.43 %; Linux: 0.88 %; Verdict: registered, not met (macOS)
+  - **Cause:** "The mesh differs, and so do results that depend on it at the test's precision."
+  - **Next action:** "These are measured again once meshes agree across platforms; until then they stay as they are."
+  - **Impact:** macOS and Windows test results: not established: "Measured there: 1.43 %"
+- **Item** ([The mesher's rounding](platform-tests.md#the-meshers-rounding)): Test: `tests/simcase/test_mhd2d_user_findings.py::test_the_pressure_drop_between_two_applied_pressures`; Platform: macOS; Registered criterion: second error below half the first; Measured there: 0.0240 against 0.0223; Linux: below; Verdict: registered, not met (macOS)
+  - **Cause:** "The mesh differs, and so do results that depend on it at the test's precision."
+  - **Next action:** "These are measured again once meshes agree across platforms; until then they stay as they are."
+  - **Impact:** macOS and Windows test results: not established: "Measured there: 0.0240 against 0.0223"
+- **Item** ([The mesher's rounding](platform-tests.md#the-meshers-rounding)): Test: `tests/simcase/test_mhd2d_user_findings.py::test_an_inlet_beside_a_wall_says_that_its_mean_pressure_does_not_converge`; Platform: macOS; Registered criterion: 4.9e-4 within 20 %; Measured there: 7.8e-4; Linux: within; Verdict: registered, not met (macOS)
+  - **Cause:** "The mesh differs, and so do results that depend on it at the test's precision."
+  - **Next action:** "These are measured again once meshes agree across platforms; until then they stay as they are."
+  - **Impact:** macOS and Windows test results: not established: "Measured there: 7.8e-4"
+- **Item** ([The mesher's rounding](platform-tests.md#the-meshers-rounding)): Test: `tools/tests/test_warning_guide.py::test_the_skin_depth_run`; Platform: macOS; Registered criterion: 9.42 within 0.02; Measured there: 9.528; Linux: within; Verdict: registered, not met (macOS)
+  - **Cause:** "The mesh differs, and so do results that depend on it at the test's precision."
+  - **Next action:** "These are measured again once meshes agree across platforms; until then they stay as they are."
+  - **Impact:** macOS and Windows test results: not established: "Measured there: 9.528"
+- **Item** ([The mesher's rounding](platform-tests.md#the-meshers-rounding)): Test: `tools/tests/test_warning_guide.py::test_the_sliding_contact_run`; Platform: macOS; Registered criterion: 5.49 within 0.01; Measured there: 5.473; Linux: within; Verdict: registered, not met (macOS)
+  - **Cause:** "The mesh differs, and so do results that depend on it at the test's precision."
+  - **Next action:** "These are measured again once meshes agree across platforms; until then they stay as they are."
+  - **Impact:** macOS and Windows test results: not established: "Measured there: 5.473"
+- **Item** ([The mesher's rounding](platform-tests.md#the-meshers-rounding)): Test: `tools/tests/test_engine_guides.py::test_elastic_arm`; Platform: macOS; Registered criterion: 22.3 MPa within 1 %; Measured there: 23.08 MPa; Linux: within; Verdict: registered, not met (macOS)
+  - **Cause:** "The mesh differs, and so do results that depend on it at the test's precision."
+  - **Next action:** "These are measured again once meshes agree across platforms; until then they stay as they are."
+  - **Impact:** macOS and Windows test results: not established: "Measured there: 23.08 MPa"
+- **Item** ([The mesher's rounding](platform-tests.md#the-meshers-rounding)): Test: `tests/sipi/test_conductor.py::test_coupled_resistance_refinement_and_return_currents`; Platform: macOS; Registered criterion: coarse against fine < 5 %; Measured there: 5.05 %; Linux: 4.09 %; Verdict: registered, not met (macOS)
+  - **Cause:** "The mesh differs, and so do results that depend on it at the test's precision."
+  - **Next action:** "These are measured again once meshes agree across platforms; until then they stay as they are."
+  - **Impact:** macOS and Windows test results: not established: "Measured there: 5.05 %"
+- **Item** ([The mesher's rounding](platform-tests.md#the-meshers-rounding)): Test: `tests/sipi/test_roughness.py::test_coupled_r_and_internal_l_refinement`; Platform: macOS; Registered criterion: coarse against fine < 5 %; Measured there: 5.05 %; Linux: below; Verdict: registered, not met (macOS)
+  - **Cause:** "The mesh differs, and so do results that depend on it at the test's precision."
+  - **Next action:** "These are measured again once meshes agree across platforms; until then they stay as they are."
+  - **Impact:** macOS and Windows test results: not established: "Measured there: 5.05 %"
+- **Item** ([The mesher's rounding](platform-tests.md#the-meshers-rounding)): Test: `tests/simcase/test_em_electrostatic_actuation2d.py::test_a_soft_block_with_corners_keeps_its_limit_and_warns`; Platform: macOS; Registered criterion: its warning codes; Measured there: W-ACTUATION-MESH differs; Linux: as registered; Verdict: registered, not met (macOS)
+  - **Cause:** "The mesh differs, and so do results that depend on it at the test's precision."
+  - **Next action:** "These are measured again once meshes agree across platforms; until then they stay as they are."
+  - **Impact:** macOS and Windows test results: not established: "Measured there: W-ACTUATION-MESH differs"
+- **Item** ([The mesher's rounding](platform-tests.md#the-meshers-rounding)): Test: `tests/simcase/test_homogenization_mesh_warning.py::test_two_errors_that_cancel_are_told`; Platform: macOS; Registered criterion: the warning names the effective stiffness; Measured there: names the shear modulus yz; Linux: as registered; Verdict: registered, not met (macOS)
+  - **Cause:** "The mesh differs, and so do results that depend on it at the test's precision."
+  - **Next action:** "These are measured again once meshes agree across platforms; until then they stay as they are."
+  - **Impact:** macOS and Windows test results: not established: "Measured there: names the shear modulus yz"
+- **Item** ([The mesher's rounding](platform-tests.md#the-meshers-rounding)): Test: `tests/galerkin/test_cyclic_symmetry3d.py::test_a16_how_slender_a_ring_may_be`; Platform: Windows; Registered criterion: the slender ring warns; Measured there: refused instead; Linux: warns; Verdict: registered, not met (Windows)
+  - **Cause:** "The mesh differs, and so do results that depend on it at the test's precision."
+  - **Next action:** "These are measured again once meshes agree across platforms; until then they stay as they are."
+  - **Impact:** macOS and Windows test results: not established: "Measured there: refused instead"
+- **Item** ([The mesher's rounding](platform-tests.md#the-meshers-rounding)): Test: `tests/galerkin/test_frame3d_nonlinear_control.py::test_an_arch_bifurcation_is_placed_and_classified_on_coarse_steps`; Platform: Windows; Registered criterion: bifurcation within 1e-5; Measured there: 2.3e-5; Linux: within; Verdict: registered, not met (Windows)
+  - **Cause:** "The mesh differs, and so do results that depend on it at the test's precision."
+  - **Next action:** "These are measured again once meshes agree across platforms; until then they stay as they are."
+  - **Impact:** macOS and Windows test results: not established: "Measured there: 2.3e-5"
+- **Item** ([The mesher's rounding](platform-tests.md#the-meshers-rounding)): Test: `tests/meshine/test_refine_cost.py::test_the_old_implementations_give_the_same_mesh`; Platform: macOS, Windows; Registered criterion: conforming Delaunay (1000-gon in a box); Measured there: 1 edge over; Linux: 0; Verdict: registered, not met (macOS, Windows)
+  - **Cause:** "The mesh differs, and so do results that depend on it at the test's precision."
+  - **Next action:** "These are measured again once meshes agree across platforms; until then they stay as they are."
+  - **Impact:** macOS and Windows test results: not established: "Measured there: 1 edge over"
+- **Item** ([The mesher's rounding](platform-tests.md#the-meshers-rounding)): Test: `tests/meshine/test_delaunay_final_mesh.py::test_m3_m4_m5_counts_quality_and_unchanged_meshes`; Platform: macOS; Registered criterion: the holes mesh unchanged; Measured there: changed; Linux: unchanged; Verdict: registered, not met (macOS)
+  - **Cause:** "The mesh differs, and so do results that depend on it at the test's precision."
+  - **Next action:** "These are measured again once meshes agree across platforms; until then they stay as they are."
+  - **Impact:** macOS and Windows test results: not established: "Measured there: changed"
+- **Item** ([The mesher's rounding](platform-tests.md#the-meshers-rounding)): Test: `tests/galerkin/test_crosscheck_skfem_fracture2d.py::test_stored_skfem_crack_tip_integrals`; Platform: macOS, Windows; Registered criterion: the stored mesh's fingerprint; Measured there: 25174 (macOS), 25075 (Windows) nodes; Linux: 25083; Verdict: registered, not met (macOS, Windows)
+  - **Cause:** "The mesh differs, and so do results that depend on it at the test's precision."
+  - **Next action:** "These are measured again once meshes agree across platforms; until then they stay as they are."
+  - **Impact:** macOS and Windows test results: not established: "Measured there: 25174 (macOS), 25075 (Windows) nodes"
+- **Item** ([The mesher's rounding](platform-tests.md#the-meshers-rounding)): Test: `tests/galerkin/test_crosscheck_circuit_eddy_current3d.py::test_v9_getdp_on_the_same_mesh`; Platform: macOS; Registered criterion: wire current within 1e-8 of GetDP; Measured there: 3.2e-7 (another mesh); Linux: 4.7e-13; Verdict: registered, not met (macOS)
+  - **Cause:** "The mesh differs, and so do results that depend on it at the test's precision."
+  - **Next action:** "These are measured again once meshes agree across platforms; until then they stay as they are."
+  - **Impact:** macOS and Windows test results: not established: "Measured there: 3.2e-7 (another mesh)"
+- **Item** ([The mesher's rounding](platform-tests.md#the-meshers-rounding)): Test: `tests/simcase/test_richards2d_two_mesh_references.py::test_the_two_mesh_references_reproduce`; Platform: macOS; Registered criterion: the stored error to 1e-9; Measured there: 0.2273 against 0.2298; Linux: equal; Verdict: registered, not met (macOS)
+  - **Cause:** "The mesh differs, and so do results that depend on it at the test's precision."
+  - **Next action:** "These are measured again once meshes agree across platforms; until then they stay as they are."
+  - **Impact:** macOS and Windows test results: not established: "Measured there: 0.2273 against 0.2298"
+- **Item** ([The mesher's rounding](platform-tests.md#the-meshers-rounding)): Test: `tests/simcase/test_electrochemistry_step_halving.py::test_a2_a_long_step_after_a_short_first_step_is_judged_and_warns`; Platform: macOS; Registered criterion: its currents printed to 4 digits; Measured there: another 4th digit; Linux: as printed; Verdict: registered, not met (macOS)
+  - **Cause:** "The mesh differs, and so do results that depend on it at the test's precision."
+  - **Next action:** "These are measured again once meshes agree across platforms; until then they stay as they are."
+  - **Impact:** macOS and Windows test results: not established: "Measured there: another 4th digit"
+- **Item** ([The mesher's rounding](platform-tests.md#the-meshers-rounding)): Test: `tests/simcase/test_electrochemistry_step_halving.py::test_a5_a_coarse_unique_step_is_named_as_possibly_coarse`; Platform: macOS; Registered criterion: the same; Measured there: another 4th digit; Linux: as printed; Verdict: registered, not met (macOS)
+  - **Cause:** "The mesh differs, and so do results that depend on it at the test's precision."
+  - **Next action:** "These are measured again once meshes agree across platforms; until then they stay as they are."
+  - **Impact:** macOS and Windows test results: not established: "Measured there: another 4th digit"
+- **Item** ([Decisions pending](platform-tests.md#decisions-pending)): Test: `tests/simcase/test_richards2d_recheck_references.py::test_the_recheck_references_reproduce`; Platform: macOS; Registered criterion: C10's stored e; Measured there: 0.00979 against 0.1199; Linux: equal; Verdict: registered, not met (macOS)
+  - **Cause:** "A product decision or other work is pending"
+  - **Next action:** "Each is kept until the decision is made."
+  - **Impact:** macOS and Windows test results: not established: "Measured there: 0.00979 against 0.1199"
+- **Item** ([Decisions pending](platform-tests.md#decisions-pending)): Test: `tests/simcase/test_richards2d_review_atmospheric.py::test_ak21_the_stall_beside_clay_loam_names_air_entry_head`; Platform: macOS; Registered criterion: refused at the stall; Measured there: not refused; Linux: refused; Verdict: registered, not met (macOS)
+  - **Cause:** "A product decision or other work is pending"
+  - **Next action:** "Each is kept until the decision is made."
+  - **Impact:** macOS and Windows test results: not established: "Measured there: not refused"
+- **Item** ([Decisions pending](platform-tests.md#decisions-pending)): Test: `tests/simcase/test_richards2d_step_check.py::test_the_warning_comes_first_whatever_the_share`; Platform: macOS; Registered criterion: each large change's shares above the limit; Measured there: not all; Linux: all; Verdict: registered, not met (macOS)
+  - **Cause:** "A product decision or other work is pending"
+  - **Next action:** "Each is kept until the decision is made."
+  - **Impact:** macOS and Windows test results: not established: "Measured there: not all"
+- **Item** ([Decisions pending](platform-tests.md#decisions-pending)): Test: `tests/simcase/test_electrochemistry_start_review.py::test_a_restart_that_reaches_a_clearly_negative_concentration_is_refused`; Platform: macOS; Registered criterion: the 10 s step from 0 V is refused; Measured there: warned (the first attempt converged); Linux: refused; Verdict: registered, not met (macOS)
+  - **Cause:** "A product decision or other work is pending"
+  - **Next action:** "Each is kept until the decision is made."
+  - **Impact:** macOS and Windows test results: not established: "Measured there: warned (the first attempt converged)"
+- **Item** ([Decisions pending](platform-tests.md#decisions-pending)): Test: `tests/simcase/test_thermoelectric3d_documents.py::test_k4_an_interval_of_thermal_runaway_is_named`; Platform: macOS; Registered criterion: E-OUTSIDE-VALID; Measured there: E-LOOP-DIVERGED; Linux: E-OUTSIDE-VALID; Verdict: registered, not met (macOS)
+  - **Cause:** "A product decision or other work is pending"
+  - **Next action:** "Each is kept until the decision is made."
+  - **Impact:** macOS and Windows test results: not established: "Measured there: E-LOOP-DIVERGED"
+- **Item** ([Decisions pending](platform-tests.md#decisions-pending)): Test: `tests/simcase/test_studio_finite_plasticity3d.py::test_w1_the_p1_warning_at_the_element_order`; Platform: macOS; Registered criterion: two warnings; Measured there: one (rounding decides a halving); Linux: two; Verdict: registered, not met (macOS)
+  - **Cause:** "A product decision or other work is pending"
+  - **Next action:** "Each is kept until the decision is made."
+  - **Impact:** macOS and Windows test results: not established: "Measured there: one (rounding decides a halving)"
+- **Item** ([Decisions pending](platform-tests.md#decisions-pending)): Test: `tests/galerkin/test_compressible_flow_boundaries.py::test_a_shock_held_at_the_exit_is_warned_and_a_stop_at_the_inlet_says_why`; Platform: Windows; Registered criterion: the run stops and names the inlet; Measured there: runs to its end; Linux: stops at 0.858 s; Verdict: registered, not met (Windows)
+  - **Cause:** "A product decision or other work is pending"
+  - **Next action:** "Each is kept until the decision is made."
+  - **Impact:** macOS and Windows test results: not established: "Measured there: runs to its end"
+- **Item** ([Decisions pending](platform-tests.md#decisions-pending)): Test: `tests/galerkin/test_species_transport_time_probe.py::test_gw_noise_alone_is_not_cut_for`; Platform: Windows; Registered criterion: no step cut for rounding noise; Measured there: 1 cut; Linux: 0; Verdict: registered, not met (Windows)
+  - **Cause:** "A product decision or other work is pending"
+  - **Next action:** "Each is kept until the decision is made."
+  - **Impact:** macOS and Windows test results: not established: "Measured there: 1 cut"
+- **Item** ([Decisions pending](platform-tests.md#decisions-pending)): Test: `tests/simcase/test_studio_cad_memory.py::test_the_watchdog_refuses_a_child_that_allocates_past_its_limit`; Platform: macOS; Registered criterion: peak_mb within the watchdog's threshold + 55 MB; Measured there: 378.9 to 429 MB against 376; Linux: within; Verdict: registered, not met (macOS)
+  - **Cause:** "A product decision or other work is pending"
+  - **Next action:** "Each is kept until the decision is made."
+  - **Impact:** macOS and Windows test results: not established: "Measured there: 378.9 to 429 MB against 376"
+- **Item** ([Decisions pending](platform-tests.md#decisions-pending)): Test: `tests/simcase/test_cad_modes_corpus.py::test_corpus_is_what_its_builder_writes`; Platform: Windows; Registered criterion: the corpus as stored; Measured there: a backslash record path; Linux: equal; Verdict: registered, not met (Windows)
+  - **Cause:** "A product decision or other work is pending"
+  - **Next action:** "Each is kept until the decision is made."
+  - **Impact:** macOS and Windows test results: not established: "Measured there: a backslash record path"
+- **Item** ([Decisions pending](platform-tests.md#decisions-pending)): Test: `tools/tests/test_examples_smoke.py::test_example_runs[simcase/busbar_losses.py]`; Platform: macOS; Registered criterion: busbar_losses.py within 900 s; Measured there: above 900 s; Linux: 232 s; Verdict: registered, not met (macOS)
+  - **Cause:** "A product decision or other work is pending"
+  - **Next action:** "Each is kept until the decision is made."
+  - **Impact:** macOS and Windows test results: not established: "Measured there: above 900 s"
 
 ## Lines that describe the convention
 

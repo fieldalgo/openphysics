@@ -11,6 +11,9 @@ records and plans do not establish a current pass; resource observations are not
 [Registered criteria not met or not decidable](registered-not-met.md) lists every such item of
 the package pages in one place, with links to their sections.
 
+[macOS and Windows test results](platform-tests.md) lists the tests that hold on Linux and not in the weekly macOS and
+Windows run, with their numbers.
+
 ## galerkin acceptance and references
 
 - [Independent acceptance of 2D elasticity](../packages/galerkin/elasticity2d_independent_validation.md)

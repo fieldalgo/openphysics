@@ -54,7 +54,7 @@ python -m simcase run examples/simcase/thermal_slab.json -o first_run
 
 - **[기록된 항목 1136개](validation/registered-not-met.md)**가 한계를 지키지 못했거나 판정할 수 없었습니다. 자기 문제를 먼저 여기서 찾아보십시오.
 - **크기.** 모든 계산은 컴퓨터 한 대에서 돕니다. 3D 응력 문서는 [미지수 1,500,000개](packages/simcase/mechanics_thermoelastic3d.md#한계)까지만 받습니다.
-- **3D 형상.** 평평한 층을 쌓은 모양이 아니면 별도의 메시 도구가 필요합니다. Gmsh를 쓰거나, `openphysics[cad]`로 설치되는 자체 도구 [`meshloom`](packages/meshloom/overview.md)을 씁니다. `meshloom`은 아직 합격 판정을 받지 않았습니다.
+- **3D 형상.** 평평한 층을 쌓은 모양이 아니면 별도의 메시 도구가 필요합니다. Gmsh를 쓰거나, `openphysics[cad]`로 설치되는 자체 도구 [`meshloom`](packages/meshloom/overview.md)을 씁니다. `meshloom`의 버전 1은 main `42233693`에서 판정한 대로 수용되었고, 그 뒤의 변경은 판정하지 않았습니다([수용 기록](packages/meshloom/acceptance.md)).
 - **CAD 파일.** Studio에서 STEP 파일을 열려면 [CAD 작업기](packages/simcase/workspace.md#치수-스케치-cad-문서)가 필요합니다. 별도 프로그램이며 역시 `openphysics[cad]`로 설치됩니다. Linux(x86-64, ARM), macOS, Windows(x86-64)용으로만 냅니다.
 - **macOS와 Windows.** 모든 변경은 Linux에서 전체 테스트를 통과해야 하고, macOS와 Windows에서는 설치와 Studio 검사를 통과해야 합니다. 2026-12-26 실행에서는 두 운영체제 각각 빠른 테스트 약 40,000개 가운데 40개쯤이 실패했고, 끝나지 않은 부분도 있습니다. 대부분은 마지막 자리 반올림, 조금 다른 메시, 또는 Linux용으로 쓴 테스트 때문입니다.
 - **Python 3.15.** 큰 3D 모델을 빨리 푸는 PyAMG가 아직 3.15용 설치 파일을 내놓지 않아 빼고 설치합니다. 큰 모델은 더 오래 걸리고, Studio는 2차 요소를 쓰는 큰 CAD 모델 일부를 거부합니다. Python 3.12–3.14에서는 대부분의 컴퓨터에 PyAMG가 함께 설치됩니다.

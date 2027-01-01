@@ -7,7 +7,7 @@ material regions of one version 1 component: `2d` (per metre of depth, with tota
 component's `depth`) or `axisymmetric` ((r, z), no swirl, totals over the full revolution). The
 solve is galerkin's [`solve_stokes`](../galerkin/stokes.md) on Taylor–Hood triangles: quadratic
 (P2) velocity and linear (P1) pressure. Inertia is absent: the model holds for Reynolds numbers
-well below 1.
+well below 1. [Where it matters](#inertia-that-creeping-flow-leaves-out) the run says so, if the material gives a density.
 
 ```json
 {
@@ -67,8 +67,47 @@ before the solve when a uniform velocity is given at an end: the laminar solutio
 near 2000, a very smooth one can stay laminar far above it.
 
 No number is given, and no warning, for any other domain (a void feature, a driven or moving wall, a side without a
-wall, two different fluids), for flow between the plates of an axisymmetric component, for `flow.stokes2d`, which reads
-no density, or for the [3D flow documents](flow3d.md).
+wall, two different fluids), for flow between the plates of an axisymmetric component, or for `flow.stokes2d`, which reads
+no density. The [3D flow documents](flow3d.md#reynolds-number-of-a-straight-duct) judge a round or rectangular duct.
+
+## Inertia that creeping flow leaves out
+
+`flow.stokes2d` and [`flow.stokes3d`](flow3d.md) solve slow flow. How much they miss depends on the shape more than on the Reynolds number. The pressure
+drop against Navier–Stokes on the same mesh, at the Reynolds number of the entrance:
+
+| Shape | Re 10 | Re 30 | Re 100 |
+|---|---|---|---|
+| a step or a sudden widening | 6 to 10 % | 19 to 27 % | 85 to 133 % |
+| an orifice, a pipe that narrows to half | 7 to 9 % | 19 to 29 % | 44 to 62 % |
+| a bend, a rib, a post | 1 % or less | 2 to 5 % | 7 to 25 % |
+| a straight channel, uniform inlet, 10 gaps long | 1 % | 4 % | 11 % |
+| a straight channel, developed inlet, 10 gaps long | 0.1 % | 0.4 % | 0.8 % |
+
+**When the material gives a `mass_density`, the run judges this from the solved field and warns with `W-CREEPING-INERTIA`.** Nothing is solved again and the
+result does not change. The pressure drop is then likely to be off by more than about 1 %, and by more as the speed grows; if a stress is given at both ends, it is the
+flow rate. Take `flow.navier_stokes2d` or `flow.navier_stokes3d`, which read the same `mass_density`. At a high Reynolds number their steady laminar flow may not converge, or
+may not be the real one.
+
+The summary's `inertia_check` gives the `number`, its `limit` 0.0447 and the two parts, of which the larger counts:
+
+- `first_order`: the kinetic energy the flow gains from the entrance to the outlet, over the friction. Where the fluid enters through an opening with a given traction, it
+  also has to be brought up from a uniform profile.
+- `second_order`: the square of inertia over friction in the whole flow, which is what remains in a bend or behind a post, where the two ends are alike.
+
+The last stretch before a stress-free outlet is left out if the walls are straight there: creeping flow changes its profile at such an end, the real flow does not.
+
+**What the limit was tested on.** It was fixed on 17 shapes and then held on 12 others in 2D, axisymmetric and 3D, 183 flows compared with Navier–Stokes: none that was more than 5 % off stayed
+silent, none that was less than 1 % off was warned about. Of the 38 between, 10 were. In a duct shorter than about two gaps it can speak below 1 %.
+It can also speak where two errors of opposite sign happen to cancel.
+
+**Not judged**, with the reason in `inertia_check` (`"judged": false`) and in the log; this does not mean that the inertia is small:
+
+- a material without a `mass_density`, or more than one fluid;
+- a flow without exactly one entrance and one outlet, each one flat face: a driven lid, a moving wall, several outlets, a side left open;
+- a velocity prescribed on a part of an opening only; a body force.
+
+Peak speeds are not judged: no number that was tried told their error. `thermal.conjugate2d`, `thermal.conjugate3d`, `species.transport2d` and the tracing documents, which can also use a creeping flow, have no such
+check.
 
 ## Shared corners: the order of `prescribed_velocity` decides
 

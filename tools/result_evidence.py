@@ -58,6 +58,7 @@ CHAINS = {
         ("electric.steady3d", "thermal.steady3d"), ("thermal.steady3d", "mechanics.thermoelastic3d")]),
     "temperature-feedback": ("A conductivity that follows the temperature", [("thermal.steady3d", "electric.steady3d")]),
     "cooled-part": ("A part that a fluid cools", [("thermal.conjugate3d", "mechanics.thermoelastic3d")]),
+    "cooled-current": ("A part that a current heats and a fluid cools", [("electric.steady3d", "thermal.conjugate3d")]),
 }
 #: headings of that page whose tables and unmet criteria are about none of these connections, with what they are about
 OTHER_SECTIONS = {
@@ -97,6 +98,8 @@ OTHER_TABLES = frozenset({
     "Case | Mesh | Total | Now | First name: read first | Read second",
     "Case | h (m), tetrahedra | Support, component | Reference | Now | Before v3: key first | Key second",
     "h (m) | 0.25 | 0.125 | 0.0625 | 0.05 | 0.04 | 0.035",
+    "σ₁/σ₂ | 0.5 mm | 0.25 mm | 0.125 mm | 0.0625 mm | Warned",
+    "σ₁/σ₂ (2D) | 0.5 mm | 0.25 mm | 0.125 mm | 0.0625 mm | Warned",
     "h | Tetrahedra | e(q1) | e(q2) | e(q3) | e(q4)",
     "h_ox | Tetrahedra (estimate then; now) | Run | e(q1) | e(q2) | e(q3) | e(q4)",
     "n (near) | Tetrahedra (estimate) | Mesh + solve | e(q1) | e(q2) | e(q3) | e(q4)",

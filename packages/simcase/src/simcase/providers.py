@@ -530,7 +530,8 @@ _BUILTIN_MANIFEST = {
     # 3D conjugate heat: the temperature at the mesh vertices and the flow's velocity at its own nodes
     "thermal.conjugate3d": {"field": "heat", "engine": "galerkin", "process": "in_process",
                             "ports": [_out("temperature", "temperature", "K", "node"),
-                                      _out("velocity", "velocity", "m/s", "node")]},
+                                      _out("velocity", "velocity", "m/s", "node"),
+                                      _in("heat_source_density", "joule_power_density", "W/m^3", "element")]},
     # 2D transient conjugate heat: the temperature at the mesh vertices and the steady flow's velocity at its own nodes
     "thermal.transient_conjugate2d": {"field": "heat", "engine": "galerkin", "process": "in_process",
                                       "ports": [_out("temperature", "temperature", "K", "node"),
@@ -580,6 +581,10 @@ _BUILTIN_MANIFEST = {
                    "ports": [_out("effective_index", "effective_index", "1", "scalar"),
                              {"name": "temperature", "direction": "input", "quantity": "temperature", "unit": "K",
                               "location": "element", "combine": "single"}]},
+    # 3D buoyant flow: the temperature at the mesh vertices and the flow's velocity at its own nodes
+    "thermal.buoyant3d": {"field": "heat", "engine": "galerkin", "process": "in_process",
+                          "ports": [_out("temperature", "temperature", "K", "node"),
+                                    _out("velocity", "velocity", "m/s", "node")]},
 }
 
 

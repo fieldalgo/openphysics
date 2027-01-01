@@ -5305,8 +5305,18 @@
    "source": "v13"
   },
   {
-   "name": "tetrahedra",
+   "name": "tetrahedra_heat_electric",
+   "value": 900000,
+   "source": "v16"
+  },
+  {
+   "name": "tetrahedra_structure",
    "value": 750000,
+   "source": "v16"
+  },
+  {
+   "name": "tetrahedra_other_3d",
+   "value": 600000,
    "source": "v16"
   },
   {

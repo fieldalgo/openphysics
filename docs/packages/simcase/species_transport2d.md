@@ -143,6 +143,26 @@ advective inflow and raises no `W-INFLOW-NO-INLET`. The same holds in the `flow`
 written won on the shared points, or the traction was dropped), and the net volume flow counts each exterior edge
 once.
 
+## Mesh once, solve on it (Python)
+
+`simcase.species_transport2d_mesh(doc)` returns `(mesh, {region: material})`, the region mesh `run` meshes (before a
+`flow` block's corner split), and `simcase.solve_species_transport2d(doc, meshed)` solves on it: the `flow` block's
+corner split and flow solve when there is one, galerkin's species solve and the result, equal to `run`'s arrays bit
+for bit (`tests/simcase/test_species_transport2d_exports.py`: steady with and without a `flow` block, and transient);
+the summary, diagnostics included, differs only in its wall times. A boundary name without mesh edges is refused by
+both, as by `run`, and another kind is refused at its type.
+
+`simcase.solve_species_transport2d(doc, meshed, progress=...)` passes `progress` to galerkin's solve
+([API](../galerkin/species_transport.md#api)): in a study in time, `progress(t, accepted, rejected)` is called after
+each accepted step with the time reached (s) and the step counts so far; a steady study never calls it. It only
+reads: the arrays and the summary (but for the wall times) are the same with or without it. `run` takes no callback.
+
+`simcase.species_transport2d_least_steps(doc)` gives the fewest time steps that solve takes for the document's study
+in time: with `time_stepping: "adaptive"` (the default) 1 / galerkin's `MAX_STEP_SHARE` per output interval (8: every
+adaptive step is at most that share of its interval), with `"fixed"` one per interval; rejected steps, breakpoints
+and the error control only add steps. A steady study gives 0. It reads galerkin's constant, so the count follows it
+(`test_species_transport2d_exports.py`: a run takes at least that many steps, a fixed run exactly that many).
+
 ## Results
 
 `species.transport2d-result-v1`, field layout `species-transport2d-p1-v1` (with a `flow` block
@@ -301,4 +321,5 @@ The amendment, after the first sample: the advised size also respects D/u, and a
   ([engine limits](../galerkin/species_transport.md#limits)).
 - A constant velocity, or a steady flow solved once by the `flow` block (one way: no concentration-dependent
   density or viscosity, no transient flow). The multiphysics velocity port is not planned now.
-- One component, planar 2D. Headless (Python and the command line; Studio does not run it).
+- One component, planar 2D. Python, the command line and Studio's 2D physics page
+  ([Studio](workspace.md#species-transport-on-the-2d-page)); Studio's other routes refuse it.

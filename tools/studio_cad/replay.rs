@@ -33,10 +33,10 @@ use std::{
     io::{self, Read},
 };
 
-/// Studio accepts this reply protocol only from a worker at the pinned revision (10: CAD stage 7c
-/// section 1.1, every model reply, a part document's and an assembly's; the STEP requests keep
-/// step::PROTOCOL).
-pub const PROTOCOL: u32 = 10;
+/// Studio accepts this reply protocol only from a worker at the pinned revision (11: CAD document
+/// version 17 section 12, an assembly's display meshes shared; 10: CAD stage 7c section 1.1, every
+/// model reply, a part document's and an assembly's; the STEP requests keep step::PROTOCOL).
+pub const PROTOCOL: u32 = 11;
 
 /// One fixed face of a condition, as faces.rs assigns it.
 pub struct FixedTemperature {

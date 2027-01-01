@@ -476,9 +476,16 @@ def newton(problem, stage, c0, what, balanced=None, least=0):
                 return balanced.best, iteration, rel, J
             if rel <= tolerance:
                 return c, iteration, rel, J
+            rounded = getattr(stage, "rounded", None)
+            if rounded is not None and rounded(c, G, free):      # at the rounding of its own summands
+                return c, iteration, rel, J
             raise SpeciesTransportConvergenceError(f"{what}: the line search found no decrease", history)
     raise SpeciesTransportConvergenceError(f"{what}: Newton did not reach {tolerance:g} in "
                                            f"{NEWTON_MAX_ITERATIONS} iterations", history)
+
+
+#: a stage residual within this many eps of its own summands is at their rounding (Stage.rounded)
+ROUNDED_RESIDUAL = 16
 
 
 class Stage:
@@ -502,6 +509,20 @@ class Stage:
             self.M = p.mass_matrix(self.tau, self.time)
         G = self.M @ (c - self.ref) + self.beta * F + (0.0 if self.extra is None else self.extra)
         return G, (self.M + self.beta * J if jac else None)
+
+    def rounded(self, c, G, free):
+        """Whether every free row of ``G`` is within ROUNDED_RESIDUAL eps of its own summands, |M| (|c| + |ref|),
+        |beta F| and |extra|: their sum cannot be resolved further, however small it is against the stopping scale
+        (|J| |c| + |G(0)|, which holds neither the stage's reference nor its extra). Data zero up to rounding leave
+        such a residual at states near 1e-32, where a Newton step changes M c by less than that rounding and the line
+        search finds no decrease (two such noises failed on Linux, and sin^2 + cos^2 - 1 on macOS)."""
+        if self.beta is None or self.M is None:
+            return False
+        F, _ = self.p.residual(c, self.time, self.tau, want_jacobian=False)
+        level = abs(self.M) @ (np.abs(c) + np.abs(self.ref)) + abs(self.beta) * np.abs(F)
+        if self.extra is not None:
+            level = level + np.abs(self.extra)
+        return bool(np.all(np.abs(G[free]) <= ROUNDED_RESIDUAL * np.finfo(float).eps * level[free]))
 
 
 def undetermined_levels(names, reactions, anchored):
@@ -1060,8 +1081,11 @@ def balanced(problem, c, iterations, rel, stage, judged, limit):
 
 def solve(problem, *, time, time_stepping, relative_tolerance, concentration_tolerance, initial_concentration,
           state, transient_result, levels, stacklevel, closure_limit=STEADY_CLOSURE_LIMIT, refinements=None,
-          step=None, balance_limit=None):
+          step=None, balance_limit=None, progress=None):
     """The steady solve or the time loop of an engine's public solve, from its checked problem.
+
+    ``progress(t, accepted, rejected)``, if given, is called after each accepted step of a run in time with the time
+    reached (s) and the step counts so far; it only reads them.
 
     ``state(problem, c, balance, iterations, relative, pe, time)`` makes one state result at ``time`` (s), ``transient_result`` is the
     transient result class, ``levels`` the steady-level rule (looked up by the engine when it is called, so a
@@ -1298,6 +1322,8 @@ def solve(problem, *, time, time_stepping, relative_tolerance, concentration_tol
                 # a step to the output time lands on it: t + (target - t) can miss it by one ulp, and the loop would
                 # then take a micro-step
                 t = float(target) if h_step >= target - t else t + h_step
+                if progress is not None:
+                    progress(float(t), accepted, rejected)
                 c = c_new
                 totals = info["balance"] if totals is None else add_balance(totals, info["balance"])
                 last = info

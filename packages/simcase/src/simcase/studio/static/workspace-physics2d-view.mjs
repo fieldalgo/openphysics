@@ -12,8 +12,9 @@
 // opens sessions.
 import {cutLine,cutCsv,cutSvg,ORDER_WORDS,VERTEX_OF_P2} from './workspace-physics2d-cutline.mjs';
 import {acceptanceKeeper} from './workspace-accepted.mjs';
+import {compareRuns,differenceRecord,differenceCells,cutPair} from './workspace-physics2d-compare.mjs';
 import {warningSentence} from './workspace-warnings.mjs';
-import {applyAll,keepTyped,rowsTyped,markRows,notSavedWords,pendingForms} from './workspace-pending-edits.mjs';
+import {applyAll,keepTyped,rowsTyped,markRows,notSavedWords,pendingForms,RESTORED} from './workspace-pending-edits.mjs';
 import {drawPanel} from './workspace-keep-field.mjs';
 import {unsavedWork,savedRefused} from './workspace-unsaved.mjs';
 // the page lists the warnings itself: each links its tree row
@@ -32,6 +33,7 @@ import {CONTACT_ADAPTER} from './workspace-physics2d-contact.mjs';
 import {ACOUSTICS_ADAPTER} from './workspace-physics2d-acoustics.mjs';
 import {TOPOLOGY_ADAPTER,HOMOGENIZATION_ADAPTER} from './workspace-physics2d-solids.mjs';
 import {ACTUATION_ADAPTER} from './workspace-physics2d-actuation.mjs';
+import {SPECIES_ADAPTER} from './workspace-physics2d-species.mjs';
 import {writePhysics2dSession,readPhysics2dSession,sessionFileName} from './workspace-physics2d-session.mjs';
 import {newestThatFit} from './workspace-page-recovery.mjs';
 
@@ -45,6 +47,7 @@ registerAdapter(ACOUSTICS_ADAPTER);
 registerAdapter(TOPOLOGY_ADAPTER);
 registerAdapter(HOMOGENIZATION_ADAPTER);
 registerAdapter(ACTUATION_ADAPTER);
+registerAdapter(SPECIES_ADAPTER);
 // the Korean page lists every problem type
 const kindNames=words=>Object.fromEntries(Object.entries(words).filter(([k])=>k==='kind'||k.startsWith('kind_')));
 for(const a of adapters())addWords(kindNames(a.words.en),kindNames(a.words.ko));
@@ -134,6 +137,12 @@ export function ivSvg(h,{width=360,height=180,at=null}={}){
   `<p class="note" data-p2d-iv-legend>${esc([W.iv_negative,W.iv_below,...h.zeros].join(' · '))}</p>`;
 }
 
+/** The one-third octave band values of a spectrum's series, one table each; '' without bands. */
+export function bandTables(h){
+ return (h?.series??[]).filter(s=>s.bands?.length).map(s=>`<h4>${esc(words('bands_title',{name:s.name}))}</h4><div class="p2d-table"><table class="mag-values" data-p2d-bands="${esc(s.name)}"><thead><tr><th scope="col">${esc(W.band)}</th><th scope="col">${esc(s.unit&&s.unit!=='1'?s.unit:W.value??'Value')}</th><th scope="col">${esc(W.band_note)}</th></tr></thead><tbody>${
+  s.bands.map(b=>`<tr><th scope="row">${esc(String(b.nominal))}</th><td>${b.value===null?'—':esc(String(sig(b.value,4)))}</td><td>${esc(b.note)}</td></tr>`).join('')}</tbody></table></div>`).join('');
+}
+
 /** S18: a history over frequency, one small graph per series (each its own linear y axis and unit), a null a gap in
  * the line and a mark at the bottom; the shown frequency marked. */
 export function spectrumSvg(h,{width=360,height=120,at=null}={}){
@@ -148,6 +157,7 @@ export function spectrumSvg(h,{width=360,height=120,at=null}={}){
   const label=`${s.name}: `+s.points.map(([f,v])=>`${sig(f,4)} ${h.x.unit} ${v===null?words('spectrum_gap',{x:sig(f,4),unit:h.x.unit}):`${sig(v,4)}${unit}`}`).join(', ');
   return `<svg class="p2d-history" viewBox="0 0 ${width} ${height}" role="img" aria-label="${esc(label)}" data-p2d-spectrum="${esc(s.name)}">`+
    runs.map(r=>`<polyline fill="none" stroke="${colour}" stroke-width="1.5" points="${r.map(([f,v])=>`${x(f).toFixed(1)},${y(v).toFixed(1)}`).join(' ')}"/>`).join('')+
+   (s.bands??[]).filter(b=>b.value!==null).map(b=>`<line x1="${x(Math.max(b.lower,lo)).toFixed(1)}" x2="${x(Math.min(b.upper,hi)).toFixed(1)}" y1="${y(b.value).toFixed(1)}" y2="${y(b.value).toFixed(1)}" stroke="#111827" stroke-width="2"${b.note?' stroke-dasharray="4 3"':''} data-p2d-band="${b.nominal}"><title>${esc(`${b.nominal} Hz: ${sig(b.value,4)}${unit}${b.note?` (${b.note})`:''}`)}</title></line>`).join('')+
    s.points.map(([f,v],i)=>v===null?`<circle cx="${x(f).toFixed(1)}" cy="${bottom}" r="3" fill="#9ca3af" data-p2d-spectrum-gap="${i}"><title>${esc(words('spectrum_gap',{x:sig(f,4),unit:h.x.unit}))}</title></circle>`:
     `<circle cx="${x(f).toFixed(1)}" cy="${y(v).toFixed(1)}" r="2.5" fill="${colour}" data-p2d-spectrum-point="${i}"><title>${esc(`${sig(f,4)} ${h.x.unit}: ${sig(v)}${unit}`)}</title></circle>`).join('')+
    (at!==null?`<line data-p2d-history-at x1="${x(at).toFixed(1)}" x2="${x(at).toFixed(1)}" y1="10" y2="${bottom}" stroke="#111827" stroke-dasharray="3 2"/>`:'')+
@@ -172,13 +182,27 @@ export function historySvg(h,{width=320,height=150}={}){
   `<text x="${width/2}" y="${height-4}" font-size="10" text-anchor="middle">${h.points[0][0]===1?`step (1…${n})`:esc(words('history_step',{first:h.points[0][0],last:h.points.at(-1)[0]}))}</text></svg>`;
 }
 
-/** The helpers an adapter's settingsOf writes its forms with ({esc, input, select, form, refusedAt}); ``refusal(row)``
+export const choiceHolds=(needs,now)=>Object.entries(needs).every(([name,values])=>values.includes(now[name]??''));
+/** Every form's `when` fields follow its selects, also when a choice typed before a redraw is put back. */
+export function bindChoices(host){
+ host.querySelectorAll('form').forEach(form=>{const groups=[...form.querySelectorAll('[data-p2d-when]')];if(!groups.length)return;
+  const follow=()=>{const now=Object.fromEntries([...form.querySelectorAll('select')].map(s=>[s.name,s.value]));
+   for(const g of groups){const on=choiceHolds(JSON.parse(g.dataset.p2dWhen),now);g.hidden=!on;g.disabled=!on;}};
+  form.addEventListener('change',follow);form.addEventListener(RESTORED,follow);follow();});
+}
+/** The helpers an adapter's settingsOf writes its forms with ({esc, input, select, form, more, when, refusedAt, layout, refusal}); ``refusal(row)``
  * gives the refusal's words shown at a row, or null. Exported so that a test drives each adapter's real forms. */
 export function settingsHelpers(refusal=()=>null){
  return {esc,
-  input:(name,label,value,extra='')=>`<label>${esc(label)} <input name="${esc(name)}" value="${esc(value??'')}" spellcheck="false" aria-label="${esc(label)}"${extra}></label>`,
+  // `hint`: a line beside the field (the values it can have)
+  input:(name,label,value,extra='',hint='')=>`<label>${esc(label)} <input name="${esc(name)}" value="${esc(value??'')}" spellcheck="false" aria-label="${esc(label)}"${extra}>${hint?` <small class="p2d-hint">${esc(hint)}</small>`:''}</label>`,
   select:(name,label,options,value)=>`<label>${esc(label)} <select name="${esc(name)}" aria-label="${esc(label)}">${options.map(([v,t])=>`<option value="${esc(v)}"${v===value?' selected':''}>${esc(t)}</option>`).join('')}</select></label>`,
   form:(attr,legend,body)=>`<form ${attr}><fieldset><legend>${esc(legend)}</legend>${body}<button type="submit">Apply</button></fieldset></form>`,
+  // optional fields behind one line, closed unless `open` (a value or a refusal is inside); its fields are part of the form either way
+  more:(title,html,open=false)=>`<details class="p2d-more"${open?' open':''}><summary>${esc(title)}</summary>${typeof html==='function'?html():html}</details>`,
+  // fields that belong to a choice of the same form: `needs` {select's name: [values]}, `now` {select's name: its value}. They are
+  // hidden, and left out of the form's data, while the choice is another (bindChoices follows the selects)
+  when:(needs,now,html)=>`<fieldset class="p2d-when" data-p2d-when="${esc(JSON.stringify(needs))}"${choiceHolds(needs,now)?'':' hidden disabled'}>${html()}</fieldset>`,
   refusedAt:row=>{const detail=refusal(row);return detail?`<p class="m3-refused p2d-refused" role="alert" data-p2d-refused="${esc(row)}">${esc(detail)}</p>`:'';}};
 }
 
@@ -189,7 +213,7 @@ export function createPhysics2dView(ctx){
  let numbers=[],runCount=0;
  const keeper=acceptanceKeeper(),written=()=>keeper.written(doc);      // doc has plain values; written() is what leaves the page
  let visible=false,doc=null,model=null,title='',examples=null,records=[],viewed=null,field=null,running=null,message='',refusal=null,checked=null,
-  selection='type',probe='',showArrows=true,showMesh=null,clickMode='probe',seeds=[],lines=[],cutEnds=null,cutStart=null,zoom=1,center=null,resize=null,instant=null,colourRange='all',historyFrom=null,hiddenIsolines=new Set(),openHistories=new Set(),group=0,point=null,
+  selection='type',probe='',showArrows=true,showMesh=null,clickMode='probe',seeds=[],lines=[],cutEnds=null,cutStart=null,replaced=null,compareNumber=null,showDifference=false,zoom=1,center=null,resize=null,instant=null,colourRange='all',historyFrom=null,hiddenIsolines=new Set(),openHistories=new Set(),group=0,point=null,
   asking=false,   // S9: the cost confirmation is showing
   leaving=Promise.resolve(),   // settles once the server has ended the run open() left behind; a new run waits for it (one run at a time)
   deform={whole:null,s:null},   // S10: the deformation scale the reader set, for the record it was set on
@@ -226,14 +250,26 @@ export function createPhysics2dView(ctx){
  /** Asked before another model takes the place of this one when it was edited since it opened or holds runs: false keeps
   * it (as File › Open asks before a project replaces the tab's models). */
  function mayReplace(){
-  if(!doc||!work.any())return true;          // a session file has the document and its runs
+  // a model with nothing to lose is not kept; the one kept before goes too (only the model last replaced comes back)
+  if(!doc||!work.any()){replaced=null;return true;}          // a session file has the document and its runs
   const edited=canonicalJson(doc)!==openedText,n=work.runs();
   // text typed and not applied counts too (what is shown is what is used): on the settings shown or on a row left
   const typed=typedNow();
-  if(!edited&&!n&&!typed)return true;
+  if(!edited&&!n&&!typed){replaced=null;return true;}
   const what=n?words(edited?'replace_runs_edits':'replace_runs',{n}):edited?W.replace_edits:W.replace_typed;
-  if(globalThis.confirm(words('replace_model',{title,what})))return true;
+  if(globalThis.confirm(words('replace_model',{title,what}))){
+   replaced={doc:JSON.parse(JSON.stringify(written())),openedText,title,records:records.slice(),numbers:numbers.slice(),runCount,work:work.keep()};return true;}
   say(words('replace_kept',{title}));render();return false;
+ }
+ /** A3: the model the last replace took away, with its document (still counted as edited, if it was) and its runs, none
+  * of them counted as held by a file that did not hold them; it replaces the shown one, which is asked about and kept
+  * in turn as any replace. */
+ function bringBack(){
+  const k=replaced;if(!k)return;
+  if(!mayReplace())return;
+  if(replaced===k)replaced=null;
+  open(k.doc,{asTitle:k.title,runs:k.records});numbers=k.numbers.slice();runCount=k.runCount;openedText=k.openedText;work.restore(k.work);
+  say(words('brought_back',{title:k.title}));render();
  }
  function open(next,{asTitle=null,runs=[],recovered=false}={}){
   // the same text again (its session saved and opened here) keeps the time or sweep index; another model does not
@@ -242,13 +278,13 @@ export function createPhysics2dView(ctx){
   model={};message=left?W.run_left:'';doc=keeper.open(JSON.parse(JSON.stringify(next)));openedText=recovered?null:canonicalJson(doc);title=asTitle||doc.name||W.app;records=runs.slice();viewed=records.length?records.length-1:null;
   numbers=records.map((_,i)=>i+1);runCount=records.length;work.opened({recovered});
   // nothing of another document stays: its status text (a failure's words) and its time or sweep index
-  field=null;probe='';seeds=[];lines=[];cutEnds=null;cutStart=null;zoom=1;center=null;showMesh=null;point=null;visible=true;ctx.onShow?.();selection='type';checked=null;historyFrom=null;hiddenIsolines=new Set();openHistories=new Set();
+  field=null;probe='';seeds=[];lines=[];cutEnds=null;cutStart=null;compareNumber=null;showDifference=false;zoom=1;center=null;showMesh=null;point=null;visible=true;ctx.onShow?.();selection='type';checked=null;historyFrom=null;hiddenIsolines=new Set();openHistories=new Set();
   if(!same)instant=null;
   ctx.ui.page='Model';if(left)ctx.notice?.(message,'');check();render();
   return left;
  }
  function edit(fn,announce=''){
-  try{const next=keeper.edited(fn,doc);adapterFor(next);doc=next;message=[announce,keeper.dropped()].filter(Boolean).join(' ');check();}
+  try{const next=keeper.edited(fn,doc);adapterFor(next);doc=next;message=[announce,keeper.dropped()].filter(Boolean).join(' ');replaced=null;check();}   // an edit: the model replaced before stays gone
   catch(e){editFailures++;say(e.message,'error');render();}
  }
  const record=()=>viewed===null?null:records[viewed];
@@ -313,7 +349,8 @@ export function createPhysics2dView(ctx){
    const rec=await ctx.get(`${url}/record`);
    if(elsewhere()){lateSay();return;}
    records.push(rec);numbers.push(++runCount);if(records.length>MAX_RECORDS){records.shift();numbers.shift();}viewed=records.length-1;field=rec.default_field;probe='';seeds=[];lines=[];cutEnds=null;cutStart=null;instant=null;historyFrom=null;point=null;
-   say((ownerOf(rec)?.runWords?.(rec,runCount,sig(status.seconds,3))??words(rec.warnings?.length?'run_warned':'run_done',{n:runCount,seconds:sig(status.seconds,3),warnings:rec.warnings?.length}))+(applied.length?' '+words('applied_first',{what:applied.join(', ')}):''));
+   const warned=(rec.warnings??[]).filter(w=>!String(w.code).startsWith('I-')).length;      // a note (an I code: a default that was taken) is listed, not counted
+   say((ownerOf(rec)?.runWords?.(rec,runCount,sig(status.seconds,3))??words(warned?'run_warned':'run_done',{n:runCount,seconds:sig(status.seconds,3),warnings:warned}))+(applied.length?' '+words('applied_first',{what:applied.join(', ')}):''));
   }catch(e){if(elsewhere())lateSay();else say(e.message,'error');}
   finally{
    job.ended();
@@ -367,7 +404,8 @@ export function createPhysics2dView(ctx){
  }
 
  // -- settings, through the adapter
- const helpers=settingsHelpers(row=>refusal&&adapter().rowOfPath(doc,refusal.path)===row?refusal.detail:null);
+ const helpers={...settingsHelpers(row=>refusal&&adapter().rowOfPath(doc,refusal.path)===row?refusal.detail:null),
+  refusal:()=>refusal,layout:()=>checked?.layout??null};   // what the check route says of the geometry (an adapter's own form)
  /** A sweep that stopped: its lines (stoppedLines), as a warning block under the refusal. */
  const stoppedHtml=st=>`<div class="p2d-warnings" role="alert" data-p2d-stopped><strong>${esc(W.stopped_title)}</strong>${stoppedLines(st).map(l=>`<p data-p2d-stopped-line>${esc(l)}</p>`).join('')}</div>`;
  function settings(){
@@ -378,7 +416,8 @@ export function createPhysics2dView(ctx){
   if(refusal?.stopped)parts.push(stoppedHtml(refusal.stopped));
   if(refusal?.unsettled&&a.unsettledLines)parts.push(`<div class="p2d-warnings" role="alert" data-p2d-unsettled><strong>${esc(a.words?.en?.unsettled_title??'')}</strong>${a.unsettledLines(refusal.unsettled).map(l=>`<p data-p2d-unsettled-line>${esc(l)}</p>`).join('')}</div>`);
   for(const line of a.checkLines(checked))parts.push(`<p class="note" data-p2d-check-line>${esc(line)}</p>`);
-  if(checked?.ok&&checked.estimated_triangles)parts.push(`<p class="note" data-p2d-estimate>${esc(words(checked.estimated_seconds===undefined?'estimate_triangles':'estimate',{triangles:checked.estimated_triangles,seconds:sig(checked.estimated_seconds,2)}))}</p>`);
+  // a fast end only (adaptive steps: nothing bounds the slow end before the run) reads as "at least"
+  if(checked?.ok&&checked.estimated_triangles)parts.push(`<p class="note" data-p2d-estimate>${esc(words(checked.estimated_seconds===undefined?'estimate_triangles':checked.estimate_basis==='fast_end'?'estimate_floor':'estimate',{triangles:checked.estimated_triangles,seconds:sig(checked.estimated_seconds,2)}))}</p>`);
   if(message)parts.push(`<p role="status" data-p2d-status>${esc(message)}</p>`);
   return parts.join('');
  }
@@ -412,7 +451,7 @@ export function createPhysics2dView(ctx){
  }
  /** The cut line: its end points (typed or two clicks), the chart of the shown field with its gaps and region
   * crossings, the orders of the fields read, and its CSV (workspace-physics2d-cutline.mjs). */
- function cutOf(rec){if(!cutEnds)return null;try{return cutLine(shownAt(rec),cutEnds[0],cutEnds[1]);}catch(e){return {error:e.message};}}
+ function cutOf(rec){if(!cutEnds)return null;try{return cutLine(differenceShown(rec)??shownAt(rec),cutEnds[0],cutEnds[1]);}catch(e){return {error:e.message};}}
  function cutSection(rec){
   const c=rec.mesh.coordinates||['x','y'],v=k=>cutEnds?String(cutEnds[k>>1][k&1]):'',cut=cutOf(rec);
   let html=`<h3>${esc(W.cut_title)}</h3><form class="p2d-cut" data-p2d-cut><fieldset><legend>${esc(W.cut_title)}</legend>`+
@@ -423,12 +462,67 @@ export function createPhysics2dView(ctx){
   if(!cut)return html;
   if(cut.error)return html+`<p class="m3-refused" role="alert" data-p2d-cut-error>${esc(cut.error)}</p>`;
   if(!cut.rows.length)return html+`<p class="note" data-p2d-cut-none>${esc(W.cut_none)}</p>`;
+  const none=(differenceShown(rec)??shownAt(rec)).fields.find(x=>x.name===field&&x.absent);
+  if(none)return html+`<p class="note" role="status" data-p2d-cut-absent>${esc(none.absent_note??words('last_step_only',{field:none.title}))}</p>`;
   const f=cut.fields.find(x=>x.name===field)??cut.fields[0];
   html+=`<p class="note" data-p2d-cut-summary aria-live="polite">${esc(words('cut_summary',{n:cut.rows.length,length:sig(cut.length,4),gaps:cut.gaps.length,interfaces:cut.interfaces.length}))}</p>`+
    `<p class="note" data-p2d-cut-order>${esc(words('cut_order',{field:f.title,order:ORDER_WORDS[f.order]+(f.vertex_of?` (${VERTEX_OF_P2})`:'')}))}</p>`+cutSvg(cut,f.name)+
    (cut.interfaces.length?`<ul class="note" data-p2d-cut-crossings>${cut.interfaces.slice(0,20).map(i=>`<li>${esc(words('cut_crossing',{from:i.from,to:i.to,s:sig(i.s,6)}))}</li>`).join('')}</ul>`:'')+
    `<button type="button" data-p2d-cut-csv>${esc(W.cut_csv)}</button>`;
   return html;
+ }
+ /** The record of b − a while the map shows it: what the map, the probe and the cut line read; else null. A field
+  * without a difference is empty in it, with the reason: run a's own values never stand under the difference's words. */
+ function differenceShown(whole){
+  const c=showDifference?comparison(whole):null,d=c?.ok&&c.mesh.same?differenceRecord(...c.records,c.names):null;
+  return d?Object.assign(d,{minus:`${c.names[1]} minus ${c.names[0]}`}):null;
+ }
+ /** Two runs (workspace-physics2d-compare.mjs): the shown run (a) against another kept run (b) of this document. */
+ function comparison(whole){
+  const k=numbers.indexOf(compareNumber);if(compareNumber===null||k<0||records[k]===whole)return null;
+  const n=numbers[viewed],names=[words('run_name',{n}),words('run_name',{n:compareNumber})];
+  const c=compareRuns(whole,records[k],{instant:instant??0,names,stale:[!matches(whole,written()),!matches(records[k],written())]});
+  c.names=names;c.whole=[whole,records[k]];return c;
+ }
+ function compareSection(whole){
+  const others=numbers.filter((m,i)=>records[i]!==whole);if(!others.length)return '';
+  let html=`<h3>${esc(W.compare_title)}</h3><label>${esc(W.compare_with)} <select data-p2d-compare><option value="">${esc(W.compare_off)}</option>${others.map(m=>`<option value="${m}"${m===compareNumber?' selected':''}>${esc(words('run_name',{n:m}))}</option>`).join('')}</select></label>`;
+  const c=comparison(whole);if(!c)return html;
+  const head=first=>`<thead><tr><th scope="col">${esc(first)}</th><th scope="col">a</th><th scope="col">b</th><th scope="col">${esc(W.compare_diff)}</th><th scope="col">${esc(W.compare_percent)}</th></tr></thead>`;
+  // the bands' values: also where run b was not solved at the shown frequency
+  const said=notes=>notes[0]===notes[1]?notes[0]??'':notes.map((n,i)=>n===null?words(i?'compare_only_a':'compare_only_b',{a:c.names[0],b:c.names[1]}):n&&`${'ab'[i]}: ${n}`).filter(Boolean).join('; ');
+  const bands=(c.bands??[]).map(s=>`<h4>${esc(words('compare_bands',{name:s.name}))}</h4><div class="p2d-table"><table class="mag-values" data-p2d-compare-bands="${esc(s.name)}">${head(`${W.band}${s.unit&&s.unit!=='1'?` · ${s.unit}`:''}`)}<tbody>${s.rows.map(r=>`<tr><th scope="row">${esc(String(r.nominal))}</th>${differenceCells(r,4).map(v=>`<td>${esc(v)}</td>`).join('')}${said(r.notes)?`<td class="note">${esc(said(r.notes))}</td>`:''}</tr>`).join('')}</tbody></table></div>`).join('');
+  if(!c.ok)return html+`<p class="note" role="status" data-p2d-compare-refused>${esc(c.reason)}</p>`+(bands?`<div class="p2d-compare">${bands}</div>`:'');
+  const [wa,wb]=c.whole,at=instantsOf(wa)?words('compare_at',{a_at:instantText(wa,c.instant[0]),b_at:instantText(wb,c.instant[1])}):'';
+  html+=`<div class="p2d-compare" data-p2d-compare-panel><p data-p2d-compare-head><strong>${esc(words('compare_head',{a:c.names[0],b:c.names[1],at}))}</strong></p>`;
+  if(c.stale.length)html+=`<p class="p2d-stale" role="status" data-p2d-compare-stale>${esc(words('compare_stale',{runs:c.stale.join(', ')}))}</p>`;
+  const none=showDifference?differenceShown(whole)?.fields.find(f=>f.name===field&&f.absent):null;      // the words follow what the map shows
+  if(c.mesh.same)html+=`<label><input type="checkbox" data-p2d-compare-show${showDifference?' checked':''}> ${esc(W.compare_show)}</label>`+(showDifference?` <span class="note" data-p2d-compare-shown>${esc(none?words('compare_shown_none',{why:none.absent_note}):words('compare_shown',{a:c.names[0],b:c.names[1]}))}</span>`:'')+(c.fieldsLeft.length?`<p class="note" data-p2d-compare-left>${esc(words('compare_fields_left',{fields:c.fieldsLeft.map(f=>`${f.title} (${f.why})`).join('; ')}))}</p>`:'');
+  else html+=`<p class="note" data-p2d-compare-mesh>${esc(words('compare_no_field',{why:c.mesh.why}))}</p>`;
+  const note=r=>r.note==='only_a'?words('compare_only_a',{a:c.names[0]}):r.note==='only_b'?words('compare_only_b',{b:c.names[1]}):r.note==='units'?words('compare_units',{ua:r.unit,ub:r.unitB}):'';
+  if(c.values.length)html+=`<h4>${esc(W.compare_values)}</h4><div class="p2d-table"><table class="mag-values" data-p2d-compare-values>${head('')}<tbody>${c.values.map(r=>`<tr data-p2d-compare-row="${esc(r.label)}"><th scope="row">${esc(r.label)}${r.unit?` (${esc(r.unit)})`:''}</th>${differenceCells(r).map(v=>`<td>${esc(v)}</td>`).join('')}${note(r)?`<td class="note">${esc(note(r))}</td>`:''}</tr>`).join('')}</tbody></table></div>`;
+  html+=bands;
+  const bt=c.boundaries;
+  if(bt?.columns.length)html+=`<h4>${esc(W.compare_boundaries)}</h4>`+bt.columns.map(col=>`<div class="p2d-table"><table class="mag-values" data-p2d-compare-boundary="${esc(col.key)}">${head(`${col.title}${col.unit?` (${col.unit})`:''}`)}<tbody>${bt.rows.map(r=>`<tr data-p2d-compare-name="${esc(r.name)}"><th scope="row">${esc(r.name)}</th>${differenceCells(r.cells[col.key]).map(v=>`<td>${esc(v)}</td>`).join('')}${note(r)?`<td class="note">${esc(note(r))}</td>`:''}</tr>`).join('')}</tbody></table></div>`).join('')+
+   (bt.notCompared.length?`<p class="note" data-p2d-compare-not>${esc(words('compare_not_compared',{keys:bt.notCompared.join(', ')}))}</p>`:'');
+  html+=`<p class="note">${esc(words('compare_percent_note',{a:c.names[0]}))}</p>`;
+  if(cutEnds){try{const pair=cutPair(c.records[0],c.records[1],cutEnds[0],cutEnds[1]),f=pair.a.fields.find(x=>x.name===field),left=c.fieldsLeft.find(x=>x.name===field);
+   if(!f||!pair.b.fields.some(x=>x.name===f.name)||(left&&f.unit!==pair.b.fields.find(x=>x.name===f.name).unit))html+=`<p class="note" role="status" data-p2d-compare-cut-none>${esc(words('compare_cut_none',{field:left?.title??field,why:left?.why??''}))}</p>`;
+   else html+=`<p class="note" data-p2d-compare-cut>${esc(words('compare_cut',{field:f.title,a:c.names[0],b:c.names[1]}))}</p>`+cutPairSvg(pair,f.name);}catch(e){html+=`<p class="m3-refused" role="alert">${esc(e.message)}</p>`;}}
+  return html+'</div>';
+ }
+ /** Two cut lines of one field on one chart: run a solid, run b dashed, one range over both. */
+ function cutPairSvg(pair,name){
+  const one=cutSvg(pair.a,name),two=cutSvg(pair.b,name);
+  // the two charts share an axis: drawn from both cuts' values, each its own polyline
+  const vals=[pair.a,pair.b].flatMap(c=>c.rows.map(r=>r.values[name]).filter(v=>v!==null&&v===v));if(!vals.length)return one;
+  let lo=Math.min(...vals),hi=Math.max(...vals);if(hi===lo){hi=lo+1;}
+  const width=420,height=200,left=64,length=Math.max(pair.a.length,pair.b.length),x=s=>left+(width-left-12)*s/length,y=v=>height-30-(height-45)*(v-lo)/(hi-lo);
+  const poly=(c,dash)=>{const out=[];let cur=[];for(const r of c.rows){const v=r.values[name];if(v===null||v!==v){if(cur.length)out.push(cur);cur=[];continue;}cur.push(`${x(r.s).toFixed(1)},${y(v).toFixed(1)}`);}if(cur.length)out.push(cur);
+   return out.map(l=>`<polyline fill="none" stroke="${dash?'#b5452b':'#0969da'}" stroke-width="1.5"${dash?' stroke-dasharray="5 3"':''} points="${l.join(' ')}"/>`).join('');};
+  void two;
+  return `<svg class="p2d-history p2d-cutline" viewBox="0 0 ${width} ${height}" role="img" aria-label="${esc(name)} along the cut line, two runs" data-p2d-compare-chart="${esc(name)}">`+poly(pair.a,false)+poly(pair.b,true)+
+   `<text x="${left-4}" y="20" font-size="10" text-anchor="end">${sig(hi,3)}</text><text x="${left-4}" y="${height-30}" font-size="10" text-anchor="end">${sig(lo,3)}</text></svg>`;
  }
  function results(whole){
   const rec=shownAt(whole),n=numbers[viewed],ok=matches(rec,written()),count=instantsOf(whole),owner=ownerOf(rec);
@@ -452,7 +546,7 @@ export function createPhysics2dView(ctx){
    (spec.note?`<p class="note">${esc(spec.note)}</p>`:'')+(spec.interpolation==='p2'?`<p class="note" data-p2d-p2-note>${esc(W.p2_note)}</p>`:'')+
    `<div class="shell-stage p2d-stage"><canvas class="shell-canvas p2d-canvas" data-p2d-canvas tabindex="0" aria-describedby="p2d-view-help"></canvas><div class="shell-bar" data-p2d-bar></div></div>`+
    `<p class="note" data-p2d-flat hidden></p><p class="note" data-p2d-range-note hidden></p><p class="note" data-p2d-log-note hidden></p><p class="note" data-p2d-mask-note hidden></p><p class="note" data-p2d-absent-note hidden></p>`+
-   isolinesOf(rec).map((s,i)=>`<p class="note" data-p2d-isoline="${esc(s.title)}"><label><input type="checkbox" data-p2d-isoline-show="${i}"${hiddenIsolines.has(s.title)?'':' checked'}> ${esc(isolineText(rec,s))}</label></p>`).join('')+   // S21
+   isolinesOf(showDifference&&differenceShown(whole)?null:rec).map((s,i)=>`<p class="note" data-p2d-isoline="${esc(s.title)}"><label><input type="checkbox" data-p2d-isoline-show="${i}"${hiddenIsolines.has(s.title)?'':' checked'}> ${esc(isolineText(rec,s))}</label></p>`).join('')+   // S21
    `<p class="note" id="p2d-view-help">${esc(rec.vector?W.view_help:W.view_help_scalar)}</p><p class="note" data-p2d-probe aria-live="polite">${esc(probe||W.probe)}</p>`+cutSection(rec);
   for(const t of tablesOf(rec))html+=`<h3>${esc(t.title)}</h3><div class="p2d-table"><table class="mag-values" data-p2d-tensor><thead><tr>${t.head.map(h=>`<th scope="col">${esc(h)}</th>`).join('')}</tr></thead><tbody>${t.rows.map(r=>`<tr>${r.map((v,i)=>i?`<td>${esc(v)}</td>`:`<th scope="row">${esc(v)}</th>`).join('')}</tr>`).join('')}</tbody></table></div><p class="note">${esc(t.note)}</p>`;
   const table=boundaryTable(rec);
@@ -462,7 +556,7 @@ export function createPhysics2dView(ctx){
   for(const p of rec.contact?.pairs??[]){const pr=profileOf(rec,p.name);
    html+=`<h3>${esc(words('contact_profile',{pair:p.name}))}</h3><p class="note">${esc(W.profile_note)}</p>${profileSvg(pr,{units:rec.contact.units})}<p class="note" data-p2d-marks="${esc(p.name)}">${esc(marksLegend(rec,p.name))}</p>`;}
   const balance=balanceText(rec);if(balance)html+=`<p data-p2d-balance><strong>${esc(W.balance)}:</strong> ${esc(balance)}</p>`;
-  const h=historyOf(rec);if(h?.form==='spectrum')html+=`<h3>${esc(W.over_frequency)}</h3><p class="note">${esc(h.title)}</p>${spectrumSvg(h,{at:whole.frequency?.values[instant]??null})}`;
+  const h=historyOf(rec);if(h?.form==='spectrum')html+=`<h3>${esc(W.over_frequency)}</h3><p class="note">${esc(h.title)}</p>${spectrumSvg(h,{at:whole.frequency?.values[instant]??null})}${bandTables(h)}`;
   else if(h?.form==='iv')html+=`<h3>${esc(W.over_sweep)}</h3><p class="note">${esc(h.title)}</p>${ivSvg(h,{at:h.x.values[whole.sweep.points[instant].index]})}`;
   else if(h?.series){   // S20: every history against time, one under the other, from all instants or the shown one
    const from=historyFrom!==null&&count>1?axisAt(whole,historyFrom)?.value??null:null,at=axisAt(whole,instant)?.value??null;
@@ -473,7 +567,7 @@ export function createPhysics2dView(ctx){
   }
   else if(h)html+=`<h3>${esc(W.history)}</h3><p class="note">${esc(h.title)}</p>${historySvg(h)}`;
   html+=`<h3>${esc(W.values)}</h3><table class="mag-values" data-p2d-values>${valueRows(rec).map(([a,b])=>`<tr><th>${esc(a)}</th><td>${esc(b)}</td></tr>`).join('')}</table>`+(rec.values_note?`<p class="note" data-p2d-values-note>${esc(rec.values_note)}</p>`:'');
-  return html;
+  return html+compareSection(whole);
  }
  /** The record's curve: its drawing, the adapter's words for its lines and marks, and the point being read. */
  function curveHtml(rec,owner){
@@ -566,6 +660,7 @@ export function createPhysics2dView(ctx){
   if(running)html+=`<p role="status" data-p2d-running>${esc(W.running)}</p>`;
   if(asking&&!running)html+=`<div class="p2d-confirm" role="alertdialog" aria-labelledby="p2d-confirm-text" data-p2d-confirm><p id="p2d-confirm-text">${esc(words('confirm_run',{seconds:sig(checked?.estimated_seconds??0,2)}))}</p>`+
    `<button type="button" data-p2d-confirm-run>${esc(W.confirm_yes)}</button> <button type="button" data-p2d-confirm-no>${esc(W.confirm_no)}</button></div>`;
+  if(replaced&&doc)html+=`<p class="note" role="status" data-replace-note>${esc(words('replaced_note',{title:replaced.title}))} <button type="button" data-replace-back>${esc(words('replace_back',{title:replaced.title}))}</button></p>`;
   if(doc)html+=`<p class="note" data-p2d-scope>${esc(words('page_scope',{types:typesOf().join(', ')}))}</p>`;
   if(rec)html+=results(rec);else if(doc)html+=`<p class="note">${esc(W.no_run)}</p>`;
   host.innerHTML=html;
@@ -580,11 +675,16 @@ export function createPhysics2dView(ctx){
   host.querySelector('[data-p2d-confirm]')?.addEventListener('keydown',ev=>{if(ev.key==='Escape'){ev.preventDefault();decline();}});
   if(asking)requestAnimationFrame(()=>$('canvas').querySelector('[data-p2d-confirm-run]')?.focus());
   host.querySelector('[data-p2d-cancel]')?.addEventListener('click',()=>cancel());
+  host.querySelector('[data-replace-back]')?.addEventListener('click',()=>bringBack());
   host.querySelector('[data-p2d-save]')?.addEventListener('click',()=>saveSession());
   if(!rec)return;
   host.querySelector('[data-p2d-time]')?.addEventListener('input',ev=>{showInstant(Number(ev.target.value));
    requestAnimationFrame(()=>$('canvas').querySelector('[data-p2d-time]')?.focus());});
   host.querySelector('[data-p2d-field]')?.addEventListener('change',ev=>{field=ev.target.value;probe='';render();});
+  host.querySelector('[data-p2d-compare]')?.addEventListener('change',ev=>{compareNumber=ev.target.value===''?null:Number(ev.target.value);if(compareNumber===null)showDifference=false;probe='';seeds=[];lines=[];render();
+   requestAnimationFrame(()=>$('canvas').querySelector('[data-p2d-compare]')?.focus());});
+  host.querySelector('[data-p2d-compare-show]')?.addEventListener('change',ev=>{showDifference=ev.target.checked;probe='';seeds=[];lines=[];render();   // the streamlines drawn were the other record's
+   requestAnimationFrame(()=>$('canvas').querySelector('[data-p2d-compare-show]')?.focus());});
   host.querySelector('[data-p2d-deform]')?.addEventListener('change',ev=>{const s=Number(ev.target.value);
    if(Number.isFinite(s)&&s>=0){deform={whole:rec,s};render();}else{ev.target.value=String(sig(scaleOf(rec),3));}});
   host.querySelector('[data-p2d-range]')?.addEventListener('change',ev=>{colourRange=ev.target.value==='instant'?'instant':'all';render();});
@@ -601,16 +701,17 @@ export function createPhysics2dView(ctx){
    cutEnds=[[p[0],p[1]],[p[2],p[3]]];cutStart=null;render();requestAnimationFrame(()=>$('canvas').querySelector('[data-p2d-cut-summary],[data-p2d-cut-none],[data-p2d-cut-error]')?.scrollIntoView?.({block:'nearest'}));});
   host.querySelector('[data-p2d-cut-clear]')?.addEventListener('click',()=>{cutEnds=null;cutStart=null;render();});
   host.querySelector('[data-p2d-cut-csv]')?.addEventListener('click',()=>{const cut=cutOf(rec);if(!cut||cut.error)return;
-   const whole=rec,text=cutCsv(cut,shownAt(whole),{instant:instantsOf(whole)?instantText(whole,instant):''});
+   const whole=rec,text=cutCsv(cut,shownAt(whole),{instant:[instantsOf(whole)?instantText(whole,instant):'',differenceShown(whole)?.minus??''].filter(Boolean).join(', ')});
    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'text/csv'}));a.download=`${String(title||'physics2d').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'physics2d'}-cut-line.csv`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);});
   host.querySelectorAll('[data-p2d-history-details]').forEach(d=>d.addEventListener('toggle',()=>{if(d.open)openHistories.add(d.dataset.p2dHistoryDetails);else openHistories.delete(d.dataset.p2dHistoryDetails);}));
   host.querySelectorAll('[data-p2d-isoline-show]').forEach(box=>box.addEventListener('change',()=>{const t=isolinesOf(rec)[Number(box.dataset.p2dIsolineShow)]?.title;
    if(t===undefined)return;if(box.checked)hiddenIsolines.delete(t);else hiddenIsolines.add(t);render();}));
   host.querySelectorAll('[data-p2d-warning-row]').forEach(b=>b.onclick=()=>{selection=b.dataset.p2dWarningRow;message='';render();
    requestAnimationFrame(()=>$('tree').querySelector(`[data-p2d-select="${CSS.escape(selection)}"]`)?.focus());});
-  const at=shownAt(rec),canvas=host.querySelector('[data-p2d-canvas]'),model=fieldModel(at,field,{range:colourRange});
+  // b − a on the map when asked and the meshes are the same (the probe and the cut line read it too)
+  const at=differenceShown(rec)??shownAt(rec),canvas=host.querySelector('[data-p2d-canvas]'),model=fieldModel(at,field,{range:colourRange});
   const unit=model.unit?` ${model.unit}`:'';   // a dimensionless field (a Peclet number) has no unit
-  const top=model.zero?`0${unit}`:`${sig(model.max)}${unit}`,bottom=model.zero?`0${unit}`:`${sig(model.min)}${unit}`;   // a uniform field reads its value
+  const end=v=>model.zero?`0${unit}`:Number.isFinite(v)?`${sig(v)}${unit}`:'—',top=end(model.max),bottom=end(model.min);   // a uniform field reads its value
   host.querySelector('[data-p2d-bar]').innerHTML=`<span data-p2d-bar-max>${esc(top)}</span><span class="shell-gradient${model.flat?' p2d-flat':''}" aria-hidden="true"></span><span data-p2d-bar-min>${esc(bottom)}</span>`;
   const rangeLine=host.querySelector('[data-p2d-range-note]');if(rangeLine){rangeLine.hidden=!model.rangeNote;rangeLine.textContent=model.rangeNote??'';}
   if(model.ramp==='density')host.querySelector('.shell-gradient').classList.add('p2d-density');
@@ -653,7 +754,7 @@ export function createPhysics2dView(ctx){
   $('breadcrumb').textContent=`${W.app} / ${selection}`;
   const note=document.querySelector('.workspace > .note');if(note)note.textContent=words('page_scope',{types:typesOf().join(', ')});
   drawTree();
-  const inspector=$('inspector');drawPanel(inspector,title,`${page}/${selection}`,()=>keepTyped(inspector,()=>{inspector.innerHTML=settings();if(doc)adapter().bindSettingsOf(inspector,edit);},typedRows,selection),()=>render());
+  const inspector=$('inspector');drawPanel(inspector,title,`${page}/${selection}`,()=>keepTyped(inspector,()=>{inspector.innerHTML=settings();if(doc){adapter().bindSettingsOf(inspector,edit);bindChoices(inspector);}},typedRows,selection),()=>render());
   markRows($('tree'),typedRows,'data-p2d-select');   // the rows left with text typed and not applied
   const host=$('canvas');
   if(page==='Applications'){resize?.disconnect();ctx.applications(host);return;}

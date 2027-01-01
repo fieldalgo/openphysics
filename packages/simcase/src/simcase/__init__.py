@@ -66,6 +66,8 @@ __all__ = ["Document", "DocumentError", "FORMAT", "examples", "__version__",
            "contact2d_mesh", "solve_contact2d_meshed",
            "thermoviscous2d_mesh", "solve_thermoviscous2d",
            "transient_flow2d_mesh", "solve_transient_flow2d",
+           "species_transport2d_mesh", "solve_species_transport2d", "species_transport2d_least_steps",
+           "acoustic_places",
            "providers", "multiphysics", "registry", "result_types", "slots", "sweep_point", "sweep_values", "export",
            "frame_model", "frame_member_axes",
            "optimize", "OptimizationResult", "OptimizationError",
@@ -212,6 +214,7 @@ def _import_runner() -> None:
     from .electrochemistry2d import electrochemistry2d_mesh, solve_electrochemistry2d
     from .acoustics_thermoviscous2d import solve_thermoviscous2d, thermoviscous2d_mesh
     from .homogenization import check_homogenization3d, solve_homogenization3d
+    from ._acoustic_places import acoustic_places
     from .em_rotating_machine2d import machine_meshes, solve_rotating_machine2d
     from .em_transient_eddy2d import solve_transient_eddy2d, transient_eddy2d_mesh
     from .em_eddy2d import eddy_current2d_mesh, solve_eddy_current2d
@@ -220,6 +223,8 @@ def _import_runner() -> None:
     from .flow2d import flow2d_mesh, solve_flow2d
     from .velocity_profile import vectors as prescribed_velocity_vectors
     from .transient_flow import solve_transient_flow2d, transient_flow2d_mesh
+    from .species_transport2d import (solve_species_transport2d, species_transport2d_least_steps,
+                                      species_transport2d_mesh)
     from .flow3d import check_flow3d, solve_flow3d
     from .preview import preview_mesh2d
     from .engine_warnings import solve_with_warnings

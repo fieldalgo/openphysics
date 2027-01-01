@@ -27,8 +27,8 @@ import time
 import numpy as np
 
 from . import views
-from .electric_regions import (ELECTRIC_KEYS, boundary_data_03, outward_terminal_currents, positive_conductivities_03,
-                               region_entry_03, region_inputs as electric_inputs, regions_block_03, summary_lines_03)
+from .electric_regions import (ELECTRIC_KEYS, boundary_data_03, flag_contacts, outward_terminal_currents,
+                               positive_conductivities_03, region_entry_03, region_inputs as electric_inputs, regions_block_03, summary_lines_03)
 from .thermal_regions import (NAMES_03, boundary_names, build_region_mesh, component_03, covered_shapes,
                               default_boundaries_03, depth_03, exterior_sides, handoff_03, has_region_geometry,
                               mesh_controls_03, mesh_diagnostics_03, region_geometry_03, region_inputs as heat_inputs,
@@ -108,6 +108,7 @@ def run_region_joule(doc, verbose=True, *, mesh_limits=None):
     very_hot.flag(doc, heat.temperature)
     convection_corner.flag(doc, mesh, views.galerkin_heat_arguments(heat_kwargs), heat.temperature)
     fixed, held = electric_kwargs['dirichlet'], heat_kwargs['dirichlet']
+    flag_contacts(doc, mesh, electric, fixed_by, electric_kwargs['outward_current'])
     from . import edge_curvature
     edge_curvature.flag(doc, mesh, views.galerkin_heat_arguments(heat_kwargs), heat.temperature, electric.joule_power_density,
                         [edge_curvature.sides(mesh, tag) for tag in doc.si['physics'][name].get('prescribed_temperature') or ()])

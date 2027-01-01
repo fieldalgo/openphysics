@@ -233,6 +233,27 @@ def test_review_a_clustered_root_never_admits_an_inverted_step():
     assert np.array_equal(m.tets, tets)
 
 
+def test_a_clustered_root_split_another_way_stays_conservative(monkeypatch):
+    """macOS's dgeev (Accelerate) split the triple root of the test above into a real root above it and a complex
+    pair whose imaginary part is above the 1e-5 cut, so only the real one counted; Newton converges linearly at a
+    triple root and the bound stayed 3.4e-6 of it past the root (an inverted step admitted). The same split is made
+    here on any platform, 2e-5 of the root; each candidate now moves toward 0 by its cluster's spread (before the
+    change hi was 4e-6 of the root above it)."""
+    real_eigvals = np.linalg.eigvals
+
+    def split(matrices):
+        roots = real_eigvals(matrices)
+        triple = np.abs(roots - roots.mean(axis=1, keepdims=True)).max(axis=1) <= 1e-4 * np.abs(roots).max(axis=1)
+        r = roots.real.mean(axis=1)[triple]
+        d = 2e-5 * r
+        roots[triple] = np.stack([r + d, r - d / 2 + 0.866j * d, r - d / 2 - 0.866j * d], axis=1)
+        return roots
+    monkeypatch.setattr(np.linalg, "eigvals", split)
+    m = box_mesh(1.0, 1.0, 1.0, 2, 2, 2)
+    lo, hi = admissible_interval(m, design_velocity=-(m.nodes - 0.3) * 1e3)
+    assert lo == -math.inf and 1e-3 * (1 - 1e-4) < hi <= 1e-3
+
+
 def _perturbed_box():
     m = box_mesh(1.0, 0.7, 0.4, 5, 4, 3)
     nodes = m.nodes.copy()

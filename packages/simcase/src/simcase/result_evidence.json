@@ -42,6 +42,12 @@
     ["thermal.conjugate3d", "mechanics.thermoelastic3d"]
    ],
    "anchor": {"en": "a-part-that-a-fluid-cools", "ko": "유체가-식히는-부품"}
+  },
+  "cooled-current": {
+   "pairs": [
+    ["electric.steady3d", "thermal.conjugate3d"]
+   ],
+   "anchor": {"en": "a-part-that-a-current-heats-and-a-fluid-cools", "ko": "전류로-뜨거워지고-유체가-식히는-부품"}
   }
  },
  "shape": {"packages/galerkin/hexahedra.md": "hexahedra"},
@@ -754,11 +760,39 @@
        ["", "H9 refusals and notes", "21 documents refused before any mesh, the two 2D kinds, a kind that solves every region, a loose solid, the notes and each warning once", "code, path and words", "all"],
        ["", "H11 damaged on purpose", "the temperature in another node order, the fluid kept, a node moved by one unit in the last place, a region renamed, faces of fluid tetrahedra taken into a support", "caught", "5/5"]
       ]
+     },
+     {
+      "section": "A part that a current heats and a fluid cools",
+      "anchor": "a-part-that-a-current-heats-and-a-fluid-cools",
+      "columns": ["Check", "Case", "Threshold", "Measured"],
+      "chain": "cooled-current",
+      "rows": [
+       ["", "J1 a uniform current under still water", "T = 300 K + q″H/k_f + q‴(t² − z²)/(2k) with q‴ = σ(V/L)²; also with an insulating pad of 0.5 mm in between; both routes, P2 temperature", "nodes 1e-8 K; power 1e-10", "2.6e-12 K; 2.2e-16"],
+       ["", "J2 the heat written by hand", "moving water: the same q‴ as `heat_source_density`; both routes", "the same SHA-256 of velocity and pressure; temperature 1e-9 of the largest rise", "the same; 1.3e-14"],
+       ["", "J3 two conductors, σ and 4σ", "in series; apart with a pad between them, in parallel", "current and the power of each, I²R: 1e-9", "1.3e-15"],
+       ["", "J4 the balance of the current", "every run here: V·I, the heat carried and the heat generated; the balance of each solid and of the discrete heat equation; the coupling's `conservation_residual`", "1e-9; 1e-12", "2.0e-15; 5.1e-12; 0"],
+       ["not met", "J4 the heat the air takes away", "the busbar at its 0.5 mm with 0.2, 0.5 and 1 m/s: generated heat − net enthalpy outflow − heat through outer faces", "1e-3 of the heat", "1.9e-3, 4.2e-3, 6.9e-3 (**registered, not met**)"],
+       ["", "J4 the outlet, 0.2 and 0.5 m/s", "the busbar at its 0.5 mm: mixing-cup rise over P/(ρcQ), Q the inlet speed times the section", "5 %", "−3.0 %, +2.2 %"],
+       ["not met", "J4 the outlet, 1 m/s", "the busbar at its 0.5 mm: mixing-cup rise over P/(ρcQ), Q the inlet speed times the section", "5 %", "+5.4 % (**registered, not met**)"],
+       ["", "J5 a neck, power (slow)", "two blocks joined by a neck half as wide, 6 × 4 × 1 mm, under water at 10 mm/s; 0.8, 0.4 and 0.2 mm (no independent value)", "successive differences shrink by ≥ 2", "57.39, 56.38, 55.94 mW (ratio 2.28)"],
+       ["not met", "J5 a neck, mean rise (slow)", "two blocks joined by a neck half as wide, 6 × 4 × 1 mm, under water at 10 mm/s; 0.8, 0.4 and 0.2 mm (no independent value)", "successive differences shrink by ≥ 2", "1.495, 1.457, 1.366 K (ratio 0.41: **registered, not met**)"],
+       ["not met", "J5 a neck, push on the wall (slow)", "two blocks joined by a neck half as wide, 6 × 4 × 1 mm, under water at 10 mm/s; 0.8, 0.4 and 0.2 mm (no independent value)", "successive differences shrink by ≥ 2", "7.453, 7.080, 6.560 N (ratio 0.72: **registered, not met**)"],
+       ["", "J6 the Python route", "moving water: the plate (extrude) and a block on the floor of a duct (meshloom), P1 and P2; against `solve_steady_electric_3d`, `solve_conjugate_heat_3d` and `solve_thermoelasticity_3d` called in turn by the test", "the same SHA-256 of potential, power density, temperature, displacement and stress", "the same in all four"],
+       ["", "J7 sweeps", "the busbar at 1 mm: three voltages, three inlet speeds; against documents written by hand", "every array byte for byte, every summary but the times; the rise goes with V² within 1e-9", "the same; 1.0e-15"],
+       ["", "J8 refusals and notes", "11 documents before any mesh, a conductor without a potential and its two ways out, the notes, conductors that meet along an edge only (added after review), an insulator beside `thermal.steady3d`", "code, path and words", "all"],
+       ["", "J9 the evidence and Studio", "`simcase evidence` on a saved result; the page's refusal to run", "shows these checks and every shortfall; the reason as it was", "as stated"],
+       ["", "J10 documents without this link", "eight examples of conjugate heat, conduction, Joule heat and the 3D chains, against the version before", "the same SHA-256 of every array and of the summaries without the times", "the same"],
+       ["", "J11 damaged on purpose", "the heat in another order, in the water, a conductor left out, a node moved by one unit in the last place, a terminal that takes faces of the water", "caught", "5/5"]
+      ]
      }
     ],
     "not_met": [
      {"section": "Checks", "anchor": "checks", "in_register": true, "remark": false, "text": "Check: TF13 two materials in series, one constant, against a one-dimensional integration: temperature; Threshold: ≤ 1e-3; last order ≥ 1.8; Measured: 1.4e-3, 2.7e-4, 8.1e-5; orders 2.33, 1.73: **registered, not met: 1.73 < 1.8** (not asserted; the error is within its threshold)", "cause": "\"Its largest error is on the plane where the two materials meet.\"", "next_action": "not documented", "impact": "Multiphysics documents: several physics on one geometry, and couplings: not established: \"last order ≥ 1.8\"", "chain": "temperature-feedback"},
-     {"section": "A part that a fluid cools", "anchor": "a-part-that-a-fluid-cools", "in_register": true, "remark": false, "text": "Check: H3 stress, extrude; Case: a plate with a linear temperature (400 K below, 397.1 K above) on five rollers against σ_xx = σ_yy = −Eαθ(z)/(1 − ν); root mean square over the volume at 1, 0.5 and 0.25 mm; Threshold: order ≥ 0.9 on the last pair; Measured: 1.10e-2, 6.5e-3, 3.5e-3 (**0.88: registered, not met**)", "cause": "\"the mesh, not the coupling\"", "next_action": "\"its next pair (0.125 mm, run afterwards) has order 0.95\"", "impact": "Multiphysics documents: several physics on one geometry, and couplings: not established: \"H3 stress, extrude\"", "chain": "cooled-part"}
+     {"section": "A part that a fluid cools", "anchor": "a-part-that-a-fluid-cools", "in_register": true, "remark": false, "text": "Check: H3 stress, extrude; Case: a plate with a linear temperature (400 K below, 397.1 K above) on five rollers against σ_xx = σ_yy = −Eαθ(z)/(1 − ν); root mean square over the volume at 1, 0.5 and 0.25 mm; Threshold: order ≥ 0.9 on the last pair; Measured: 1.10e-2, 6.5e-3, 3.5e-3 (**0.88: registered, not met**)", "cause": "\"the mesh, not the coupling\"", "next_action": "\"its next pair (0.125 mm, run afterwards) has order 0.95\"", "impact": "Multiphysics documents: several physics on one geometry, and couplings: not established: \"H3 stress, extrude\"", "chain": "cooled-part"},
+     {"section": "A part that a current heats and a fluid cools", "anchor": "a-part-that-a-current-heats-and-a-fluid-cools", "in_register": true, "remark": false, "text": "Check: J4 the heat the air takes away; Case: the busbar at its 0.5 mm with 0.2, 0.5 and 1 m/s: generated heat − net enthalpy outflow − heat through outer faces; Threshold: 1e-3 of the heat; Measured: 1.9e-3, 4.2e-3, 6.9e-3 (**registered, not met**)", "cause": "\"the mesh of the flow, not the coupling\"", "next_action": "not documented", "impact": "Multiphysics documents: several physics on one geometry, and couplings: not established: \"J4 the heat the air takes away\"", "chain": "cooled-current"},
+     {"section": "A part that a current heats and a fluid cools", "anchor": "a-part-that-a-current-heats-and-a-fluid-cools", "in_register": true, "remark": false, "text": "Check: J4 the outlet, 1 m/s; Case: the busbar at its 0.5 mm: mixing-cup rise over P/(ρcQ), Q the inlet speed times the section; Threshold: 5 %; Measured: +5.4 % (**registered, not met**)", "cause": "\"the mesh of the flow, not the coupling\"", "next_action": "not documented", "impact": "Multiphysics documents: several physics on one geometry, and couplings: not established: \"J4 the outlet, 1 m/s\"", "chain": "cooled-current"},
+     {"section": "A part that a current heats and a fluid cools", "anchor": "a-part-that-a-current-heats-and-a-fluid-cools", "in_register": true, "remark": false, "text": "Check: J5 a neck, mean rise (slow); Case: two blocks joined by a neck half as wide, 6 × 4 × 1 mm, under water at 10 mm/s; 0.8, 0.4 and 0.2 mm (no independent value); Threshold: successive differences shrink by ≥ 2; Measured: 1.495, 1.457, 1.366 K (ratio 0.41: **registered, not met**)", "cause": "\"the heat into the moving water, not the current\"", "next_action": "\"judge such a result with a second mesh\"", "impact": "Multiphysics documents: several physics on one geometry, and couplings: not established: \"J5 a neck, mean rise (slow)\"", "chain": "cooled-current"},
+     {"section": "A part that a current heats and a fluid cools", "anchor": "a-part-that-a-current-heats-and-a-fluid-cools", "in_register": true, "remark": false, "text": "Check: J5 a neck, push on the wall (slow); Case: two blocks joined by a neck half as wide, 6 × 4 × 1 mm, under water at 10 mm/s; 0.8, 0.4 and 0.2 mm (no independent value); Threshold: successive differences shrink by ≥ 2; Measured: 7.453, 7.080, 6.560 N (ratio 0.72: **registered, not met**)", "cause": "\"the heat into the moving water, not the current\"", "next_action": "\"judge such a result with a second mesh\"", "impact": "Multiphysics documents: several physics on one geometry, and couplings: not established: \"J5 a neck, push on the wall (slow)\"", "chain": "cooled-current"}
     ]
    },
    "ko": {
@@ -828,11 +862,39 @@
        ["", "H9 거부와 알림", "메시 전에 거부하는 문서 21개, 2D 종류 둘, 모든 영역을 푸는 종류, 붙잡히지 않은 고체, 알림, 경고마다 한 번", "코드, 경로, 말", "전부"],
        ["", "H11 일부러 망가뜨림", "다른 절점 순서의 온도, 떼지 않은 유체, 마지막 자리 하나만큼 옮긴 절점, 이름을 바꾼 영역, 지지에 들어간 유체 사면체의 면", "잡힘", "5/5"]
       ]
+     },
+     {
+      "section": "전류로 뜨거워지고 유체가 식히는 부품",
+      "anchor": "전류로-뜨거워지고-유체가-식히는-부품",
+      "columns": ["검사", "사례", "문턱", "측정"],
+      "chain": "cooled-current",
+      "rows": [
+       ["", "J1 멈춘 물 아래의 고른 전류", "T = 300 K + q″H/k_f + q‴(t² − z²)/(2k), q‴ = σ(V/L)²; 사이에 0.5 mm 절연 패드를 끼운 것도; 두 경로, P2 온도", "절점 1e-8 K; 일률 1e-10", "2.6e-12 K; 2.2e-16"],
+       ["", "J2 손으로 적은 열", "흐르는 물: 같은 q‴를 `heat_source_density`로; 두 경로", "속도와 압력의 SHA-256이 같음; 온도는 가장 큰 상승의 1e-9", "같음; 1.3e-14"],
+       ["", "J3 두 도체, σ와 4σ", "직렬; 사이에 패드를 두고 떨어진 병렬", "전류와 저마다의 일률 I²R: 1e-9", "1.3e-15"],
+       ["", "J4 전류의 수지", "여기의 모든 실행: V·I, 넘긴 열, 생긴 열; 고체마다의 수지와 이산 열 방정식의 수지; 결합의 `conservation_residual`", "1e-9; 1e-12", "2.0e-15; 5.1e-12; 0"],
+       ["not met", "J4 공기가 가져가는 열", "0.5 mm의 버스바, 0.2, 0.5, 1 m/s: 생긴 열 − 알짜 엔탈피 유출 − 바깥 면으로 나간 열", "열의 1e-3", "1.9e-3, 4.2e-3, 6.9e-3 (**등록했으나 미충족**)"],
+       ["", "J4 출구, 0.2와 0.5 m/s", "0.5 mm의 버스바: 섞은 온도의 상승을 P/(ρcQ)로 나눔, Q는 입구 속도 × 단면", "5 %", "−3.0 %, +2.2 %"],
+       ["not met", "J4 출구, 1 m/s", "0.5 mm의 버스바: 섞은 온도의 상승을 P/(ρcQ)로 나눔, Q는 입구 속도 × 단면", "5 %", "+5.4 % (**등록했으나 미충족**)"],
+       ["", "J5 목, 일률(slow)", "폭이 절반인 목으로 이은 두 블록, 6 × 4 × 1 mm, 10 mm/s의 물; 0.8, 0.4, 0.2 mm(독립 값 없음)", "이어진 차가 2배 이상 줄어듦", "57.39, 56.38, 55.94 mW (비 2.28)"],
+       ["not met", "J5 목, 평균 상승(slow)", "폭이 절반인 목으로 이은 두 블록, 6 × 4 × 1 mm, 10 mm/s의 물; 0.8, 0.4, 0.2 mm(독립 값 없음)", "이어진 차가 2배 이상 줄어듦", "1.495, 1.457, 1.366 K (비 0.41: **등록했으나 미충족**)"],
+       ["not met", "J5 목, 벽을 미는 힘(slow)", "폭이 절반인 목으로 이은 두 블록, 6 × 4 × 1 mm, 10 mm/s의 물; 0.8, 0.4, 0.2 mm(독립 값 없음)", "이어진 차가 2배 이상 줄어듦", "7.453, 7.080, 6.560 N (비 0.72: **등록했으나 미충족**)"],
+       ["", "J6 Python 경로", "흐르는 물: 판(extrude)과 덕트 바닥의 블록(meshloom), P1과 P2; 시험이 차례로 부른 `solve_steady_electric_3d`, `solve_conjugate_heat_3d`, `solve_thermoelasticity_3d`", "전위, 일률 밀도, 온도, 변위, 응력의 SHA-256이 같음", "넷 모두 같음"],
+       ["", "J7 sweep", "1 mm의 버스바: 전압 셋, 입구 속도 셋; 손으로 적은 문서", "모든 배열이 바이트까지, 시간을 뺀 모든 summary가 같음; 상승은 V²에 비례, 1e-9", "같음; 1.0e-15"],
+       ["", "J8 거부와 알림", "메시 전의 문서 11개, 전위 없는 도체와 그 두 해결, 알림, 변으로만 닿은 도체(검토 뒤에 더함), `thermal.steady3d` 옆의 절연체", "코드, 경로, 말", "전부"],
+       ["", "J9 evidence와 Studio", "저장한 결과의 `simcase evidence`; 실행을 거부하는 쪽의 말", "이 검사들과 모자란 것을 모두 보임; 이유는 전과 같음", "적은 대로"],
+       ["", "J10 이 연결이 없는 문서", "공액 열, 전기전도, 줄 발열, 3D 사슬의 예제 여덟, 앞 버전과", "모든 배열과 시간을 뺀 summary의 SHA-256이 같음", "같음"],
+       ["", "J11 일부러 망가뜨림", "다른 순서의 열, 물에 놓은 열, 빠뜨린 도체, 마지막 자리 하나만큼 옮긴 절점, 물의 면까지 잡는 단자", "잡힘", "5/5"]
+      ]
      }
     ],
     "not_met": [
      {"section": "검사", "anchor": "검사", "in_register": true, "remark": false, "text": "검사: TF13 두 재료를 이은 막대(하나는 상수) 대 1차원 적분: 온도; 기준: ≤ 1e-3. 마지막 차수 ≥ 1.8; 측정: 1.4e-3, 2.7e-4, 8.1e-5. 차수 2.33, 1.73: **등록 미달(registered, not met): 1.73 < 1.8** (단언하지 않음. 오차는 기준 안)", "cause": "\"가장 큰 오차는 두 재료가 만나는 면에 있습니다.\"", "next_action": "문서에 없음", "impact": "다중물리 문서: 한 형상 위의 여러 물리와 결합: 확립되지 않음: \"마지막 차수 ≥ 1.8\"", "chain": "temperature-feedback"},
-     {"section": "유체가 식히는 부품", "anchor": "유체가-식히는-부품", "in_register": true, "remark": false, "text": "검사: H3 응력, extrude; 사례: 온도가 선형인 판(아래 400 K, 위 397.1 K)에 롤러 다섯, σ_xx = σ_yy = −Eαθ(z)/(1 − ν)와 견줌; 1, 0.5, 0.25 mm에서 부피의 제곱평균제곱근; 문턱: 마지막 쌍의 차수 ≥ 0.9; 측정: 1.10e-2, 6.5e-3, 3.5e-3 (**0.88: 등록했으나 미충족**)", "cause": "\"결합이 아니라 메시입니다\"", "next_action": "\"다음 쌍(0.125 mm)의 차수는 0.95입니다\"", "impact": "다중물리 문서: 한 형상 위의 여러 물리와 결합: 확립되지 않음: \"H3 응력, extrude\"", "chain": "cooled-part"}
+     {"section": "유체가 식히는 부품", "anchor": "유체가-식히는-부품", "in_register": true, "remark": false, "text": "검사: H3 응력, extrude; 사례: 온도가 선형인 판(아래 400 K, 위 397.1 K)에 롤러 다섯, σ_xx = σ_yy = −Eαθ(z)/(1 − ν)와 견줌; 1, 0.5, 0.25 mm에서 부피의 제곱평균제곱근; 문턱: 마지막 쌍의 차수 ≥ 0.9; 측정: 1.10e-2, 6.5e-3, 3.5e-3 (**0.88: 등록했으나 미충족**)", "cause": "\"결합이 아니라 메시입니다\"", "next_action": "\"다음 쌍(0.125 mm)의 차수는 0.95입니다\"", "impact": "다중물리 문서: 한 형상 위의 여러 물리와 결합: 확립되지 않음: \"H3 응력, extrude\"", "chain": "cooled-part"},
+     {"section": "전류로 뜨거워지고 유체가 식히는 부품", "anchor": "전류로-뜨거워지고-유체가-식히는-부품", "in_register": true, "remark": false, "text": "검사: J4 공기가 가져가는 열; 사례: 0.5 mm의 버스바, 0.2, 0.5, 1 m/s: 생긴 열 − 알짜 엔탈피 유출 − 바깥 면으로 나간 열; 문턱: 열의 1e-3; 측정: 1.9e-3, 4.2e-3, 6.9e-3 (**등록했으나 미충족**)", "cause": "\"결합이 아니라 유동의 메시입니다\"", "next_action": "문서에 없음", "impact": "다중물리 문서: 한 형상 위의 여러 물리와 결합: 확립되지 않음: \"J4 공기가 가져가는 열\"", "chain": "cooled-current"},
+     {"section": "전류로 뜨거워지고 유체가 식히는 부품", "anchor": "전류로-뜨거워지고-유체가-식히는-부품", "in_register": true, "remark": false, "text": "검사: J4 출구, 1 m/s; 사례: 0.5 mm의 버스바: 섞은 온도의 상승을 P/(ρcQ)로 나눔, Q는 입구 속도 × 단면; 문턱: 5 %; 측정: +5.4 % (**등록했으나 미충족**)", "cause": "\"결합이 아니라 유동의 메시입니다\"", "next_action": "문서에 없음", "impact": "다중물리 문서: 한 형상 위의 여러 물리와 결합: 확립되지 않음: \"J4 출구, 1 m/s\"", "chain": "cooled-current"},
+     {"section": "전류로 뜨거워지고 유체가 식히는 부품", "anchor": "전류로-뜨거워지고-유체가-식히는-부품", "in_register": true, "remark": false, "text": "검사: J5 목, 평균 상승(slow); 사례: 폭이 절반인 목으로 이은 두 블록, 6 × 4 × 1 mm, 10 mm/s의 물; 0.8, 0.4, 0.2 mm(독립 값 없음); 문턱: 이어진 차가 2배 이상 줄어듦; 측정: 1.495, 1.457, 1.366 K (비 0.41: **등록했으나 미충족**)", "cause": "\"전류가 아니라 흐르는 물로 가는 열입니다\"", "next_action": "\"이런 결과는 둘째 메시로 판단하십시오\"", "impact": "다중물리 문서: 한 형상 위의 여러 물리와 결합: 확립되지 않음: \"J5 목, 평균 상승(slow)\"", "chain": "cooled-current"},
+     {"section": "전류로 뜨거워지고 유체가 식히는 부품", "anchor": "전류로-뜨거워지고-유체가-식히는-부품", "in_register": true, "remark": false, "text": "검사: J5 목, 벽을 미는 힘(slow); 사례: 폭이 절반인 목으로 이은 두 블록, 6 × 4 × 1 mm, 10 mm/s의 물; 0.8, 0.4, 0.2 mm(독립 값 없음); 문턱: 이어진 차가 2배 이상 줄어듦; 측정: 7.453, 7.080, 6.560 N (비 0.72: **등록했으나 미충족**)", "cause": "\"전류가 아니라 흐르는 물로 가는 열입니다\"", "next_action": "\"이런 결과는 둘째 메시로 판단하십시오\"", "impact": "다중물리 문서: 한 형상 위의 여러 물리와 결합: 확립되지 않음: \"J5 목, 벽을 미는 힘(slow)\"", "chain": "cooled-current"}
     ]
    }
   },

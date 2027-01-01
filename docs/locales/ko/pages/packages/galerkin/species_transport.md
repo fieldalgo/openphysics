@@ -194,7 +194,9 @@ SUPG 시험 함수의 가중 속도 u_K도 함께 고정하여 두 단계와 질
     sin² t, 1 × 1 칸: 13,598번 대 5,697번; 허용오차 1e-3에서는 7.4배), 한 스텝 안에서 시각이 늘어나는 순서로 호출하지
     않습니다(2,051번이 바로 앞 호출보다 이른 시각). 이력을 지니는 호출 가능 객체는 순서가 뒤섞인 호출을 받습니다. 무작위
     값을 돌려주는 호출 가능 객체는 수렴할 수 없습니다. 호출마다 1 + 0.01 N(0, 1)이면 첫 Newton 풀이가 실패하고(선 탐색이
-    감소를 찾지 못함) 오류가 그 자료의 이름을 댑니다. 고정 계산은 엄격하게 판정합니다. 0.5 s 고정 스텝의 sin² t(0.20 %
+    감소를 찾지 못함) 오류가 그 자료의 이름을 댑니다. 선 탐색이 감소를 찾지 못해도 모든 자유 잔차가 자기 합산 항
+    (|M| (|c| + |c_ref|), |beta F|, 단계가 넘겨받은 부분)의 16 eps 안이면 그 단계는 수렴한 것입니다. 반올림까지 0인
+    자료는 상태가 1e-32 근처일 때 그런 잔차를 남기고, 거기서 Newton 걸음은 M c를 그 반올림보다 적게 바꿉니다. 고정 계산은 엄격하게 판정합니다. 0.5 s 고정 스텝의 sin² t(0.20 %
     차이)는 경고하고(14 스텝; 0.13 % 차이인 0.4 s도 경고), 0.3 s(0.068 % 차이)와 0.02 s는 경고하지 않습니다.
   - **여전히 놓칠 수 있는 것:** 두 표본 사이의 간격보다 짧고 그 사이에 떨어지는 변동. 명시한 한계는 0.193 h(스텝
     경계를 가로질러; 스텝 안에서는 0.144 h)로, 기본 `time_step_limit`에서 출력 구간의 약 1/41이며, 시각이 정해진 자료는
@@ -231,7 +233,7 @@ solve_species_transport(mesh, *, species, reactions=(), advection_velocity=None,
     prescribed_concentration=None, inward_species_flux=None, mass_transfer=None, surface_reactions=None,
     species_source_density=None, initial_concentration=None, time=None, time_stepping="adaptive",
     relative_tolerance=None, concentration_tolerance=None, stabilization="none", time_step_limit=None,
-    breakpoint_times=None)
+    breakpoint_times=None, progress=None)
 ```
 
 - 레코드: `DilutedSpecies(name, diffusion_coefficient, elements=None)`, `MassActionReaction(stoichiometry,
@@ -248,6 +250,9 @@ solve_species_transport(mesh, *, species, reactions=(), advection_velocity=None,
 - `time` 수열을 주면 `TransientSpeciesTransportResult`: `time`, `states`(출력 시각마다 정상형 결과 하나), `step_sizes`,
   `accepted_steps`, `rejected_steps`, `probe_cut_steps`, `time_step_limit`(s, 출력 구간마다),
   `step_error_estimates`(스텝 × 화학종, mol/m³: TR-BDF2가 스텝마다 어림한 오차의 절점 최댓값. `"adaptive"`는 이것을 제어하고 `"fixed"`는 기록만 합니다), 계산 전체의 `balance`.
+- `progress`(시간 해석, 선택): 받아들인 걸음마다 그 뒤에 도달한 시각(s)과 그때까지 받아들인 걸음 수, 버린 걸음 수로
+  `progress(t, accepted, rejected)`를 부릅니다. 읽기만 하므로 결과 배열은 있든 없든 같습니다(SHA-256으로 시험). 호출할 수
+  없는 값은 `ValueError`입니다.
 - `InflowWithoutInletValueWarning`(`UserWarning`)은 유입 값이 없는 유입 경계를 알립니다. 한계 절을 보십시오.
 - `LoadResolutionWarning`(`UserWarning`)은 스텝이 분해하지 못하는 시간 의존 자료의 이름을 댑니다. 위의 시간 자료
   탐침을 보십시오.
@@ -330,6 +335,10 @@ I7의 첫 실행은 통과했습니다. 당시 `closure`는 잔차 행의 합이
 - 함수율이 바뀌는 변포화 토양의 용질은 [`galerkin.richards_solute`](richards_solute.md)가 Richards 흐름 위에서
   보존형으로 수송합니다. 이 엔진의 저장에는 함수율과 지연이 없습니다.
 - **희석 화학종만:** 이동(migration)은 없고(`electrochemistry`를 쓰십시오), Maxwell–Stefan과 다공성 지연도 없습니다.
+- **반응이 불리는 아주 작은 씨앗:** `concentration_tolerance`보다 훨씬 작은 초기 농도는 말없이 사라질 수 있습니다. 걸음 제어가
+  그것을 0으로 보고, 긴 걸음이 자라야 할 것을 줄입니다. k = 40 m³/(mol s), A = 1 mol/m³, 출력 3 s 하나인 A + B → 2B는 시작이
+  1e-14이면 B = 1로 끝나지만 1e-16이면 6e-15로 끝납니다(기본 허용오차 1e-12). 씨앗보다 작은 허용오차를 주거나(1e-20이면 1e-16은
+  1이 되고, 1e-25는 그래도 사라집니다) 더 큰 씨앗에서 시작하십시오.
 - **이류형:** 유입 경계에는 농도나 Danckwerts 물질 전달 조건을 주십시오. 유입 경계의 자연 조건(확산 플럭스 0)이나
   플럭스 조건은 이 형식에서 강제적(coercive)이지 않아 Newton이 멈출 수 있습니다. `solve_species_transport`는 풀기 전에
   `InflowWithoutInletValueWarning`으로 경고하며, 속도가 들어오는(u·n < 0) 태그 경계와 그곳에 지정 농도도 물질 전달도 없는

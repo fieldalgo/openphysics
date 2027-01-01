@@ -64,7 +64,7 @@ result.save("out/")
 | `physics.<name>.initial_temperature` | 첫 study 시간의 균일한 온도 하나, K; 필수 |
 | `physics.<name>.electric_potential_window` | `["t_on", "t_off"]`, 둘 다 study 시간. 중점이 창 안에 있는 구간은 `prescribed_electric_potential`을 받고, 그 밖의 구간은 모든 고정 전위 면을 0 V로 둡니다(전류도 Joule 열도 없음). 없으면 모든 구간에서 켜짐. |
 | `physics.<name>.iteration` | 필수: `temperature_tolerance`(K, 필수), `relaxation_factor`(1, 완화 없음; 0.01부터 1까지), `relative_tolerance`(1e-10), `iteration_limit`(100; 1부터 1000까지의 정수), `joule.temperature2d`와 같음; Picard만. 범위를 벗어난 값은 검증에서 거부합니다(`E-DOMAIN`): `relaxation_factor is 1.5; joule.transient3d takes a value from 0.01 to 1.` 0 이하나 2 이상인 값에는 모든 `relaxation_factor`가 함께 따르는 더 넓은 규칙이 먼저 답합니다: `relaxation_factor must be > 0 and < 2.` |
-| `physics.<name>.accept` | `{"W-TIME-STEP": "이유"}`: [긴 단계](#한계)의 경고를 확인한 것으로 보아 `run --strict`가 통과함 |
+| `physics.<name>.accept` | `{"W-TIME-STEP": "이유"}`: [긴 단계](#한계)의 경고를 확인한 것으로 보아 `run --strict`가 통과함. `W-CONTACT-WITHOUT-AREA`도 같음 |
 | `materials.<m>.electrical_conductivity` | 상수, 또는 `{"model": "linear_resistivity", "reference_conductivity", "reference_temperature", "resistivity_temperature_coefficient", "valid": {"temperature": [lo, hi]}}`: σ(T) = σ_ref / (1 + α (T − T_ref)) |
 | `materials.<m>.volumetric_heat_capacity` | 모든 영역에, J/(m³ K); 필수 |
 
@@ -212,6 +212,8 @@ scikit-fem 8.5e-14), Picard 반복 수(기본 완화 계수 1의 엔진 1에서 
 - 전압은 구간마다 일정합니다(중점에서 취함). 전환 시각을 `study.time`에 넣으십시오. 창은 모든 고정 전위를 함께
   켜고 끕니다.
 - σ(T)는 `linear_resistivity` 모델만이고, 결합은 Picard입니다(Newton 없음).
+- **변이나 점으로만 닿은 도체**가 흘려 보내는 전류는 메시에 따라 다르며, `W-CONTACT-WITHOUT-AREA`가 실행 전체에 한 번
+  [알립니다](electric_steady3d.md#변이나-점으로만-닿은-도체).
 - **도체 옆의 절연체:** `joule.steady3d`의 한계가 적용됩니다: 비 1e14까지는 직렬 전류로 실행되는지 검사하며, 두 층
   막대는 그 너머로도 실행됩니다(산화물이 기준 단자 옆이면 1e17까지, 멀면 1e23까지). 실행될 때 에너지 잔차는 반올림
   수준입니다(1e-2~1e-20 S/m에서 ≤ 1.3e-15). 기준 단자는 번호가 가장 작은 고정 전위 노드를 가진 단자이며 사용자가

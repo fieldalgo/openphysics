@@ -37,9 +37,9 @@ electrical heating and mechanical deformation do not run in this workspace's cou
 ## What you can solve
 
 <!-- capability-summary:begin -->
-- **151 capabilities** in the [capability table](docs/capabilities.md): heat, electric conduction and Joule heating, electromagnetics, structures, acoustics, piezoelectricity, fluids and chemistry, plus user-defined weak forms.
-- **127 JSON document types**, run from Python or the command line, cover 111 of them; the other 40 are Python engines only.
-- **Studio** runs 68 of the 127 document types (49 capabilities fully), besides the studies of its CAD workspace.
+- **152 capabilities** in the [capability table](docs/capabilities.md): heat, electric conduction and Joule heating, electromagnetics, structures, acoustics, piezoelectricity, fluids and chemistry, plus user-defined weak forms.
+- **128 JSON document types**, run from Python or the command line, cover 112 of them; the other 40 are Python engines only.
+- **Studio** runs 69 of the 128 document types (50 capabilities fully), besides the studies of its CAD workspace.
 - Every row names its dimension, time behaviour and linearity and links the page with its validation.
 - **3D shapes and meshloom.** A 3D document whose component is one stack of flat slab layers (a single `layers` feature) needs no extra mesher. Every other 3D shape, including a plain box written without `layers`, needs [meshloom](docs/packages/meshloom/overview.md), which `pip install "openphysics[cad]"` adds. [Examples that need it](docs/capabilities.md#3d-shapes-that-need-meshloom).
 <!-- capability-summary:end -->
@@ -84,8 +84,9 @@ Compared with commercial finite-element tools:
 - **CAD and meshing.** STEP import repairs gaps up to 0.001 mm and refuses other invalid
   solids ([STEP files](docs/packages/simcase/cad_support.md#step-files)); some sketch, loft
   and sweep cases fail ([known not to work](docs/packages/simcase/cad_support.md#known-not-to-work)).
-  The built-in tetrahedral mesher is [not yet accepted](packages/meshloom/README.md);
-  mesh generation otherwise uses a separately installed Gmsh.
+  Version 1 of the built-in tetrahedral mesher is accepted as graded on main `42233693`; later changes
+  are not graded, and importing closed triangle surfaces is not evaluated ([record](docs/packages/meshloom/acceptance.md)).
+  Mesh generation otherwise uses a separately installed Gmsh.
 - **Material data.** physmat ships a small set of sourced records: [optical](docs/packages/physmat/overview.md#built-in-materials),
   [thermal and mechanical at 293.15 K](docs/packages/physmat/overview.md#thermal-and-mechanical-records-sourced-29315-k),
   a few [temperature tables](docs/packages/physmat/overview.md#temperature-tables-sourced-linear-not-extrapolated)
@@ -121,7 +122,7 @@ package has its own distribution, version, dependencies and license notices.
 | [galerkin](packages/galerkin/README.md) | Finite-element engines and field postprocessing |
 | [galerkin-refsol](packages/galerkin-refsol/README.md) | Independent analytical references and published benchmarks; import as `refsol` |
 | [meshine](packages/meshine/README.md) | 2D triangle meshes for material regions, and layered tetrahedral meshes |
-| [meshloom](packages/meshloom/README.md) | Tetrahedral mesher with a compiled exact-arithmetic kernel: polyhedral inputs and its builder's curved primitives, not yet accepted; closed triangle surface (STL-like) import is experimental |
+| [meshloom](packages/meshloom/README.md) | Tetrahedral mesher with a compiled exact-arithmetic kernel: polyhedral inputs and its builder's curved primitives, accepted as graded on main `42233693` (later changes not graded); closed triangle surface (STL-like) import is experimental |
 | [gmshio](packages/gmshio/README.md) | Optional Gmsh executable integration, MSH reader and mesh adapters |
 | [physmat](packages/physmat/README.md) | Material properties, optical dispersion and Drude–Lorentz fitting |
 | [simcase](packages/simcase/README.md) | JSON documents, headless runner and optional local Studio |

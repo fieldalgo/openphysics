@@ -137,8 +137,8 @@ Studio runs those documents. The last column links the page that holds its valid
 | Acoustic pressure and modes | 3D | frequency, modal | linear | `acoustics3d` | `acoustics.pressure3d`, `acoustics.modes3d` | yes | [page](packages/simcase/acoustics3d.md#validation) |
 | Exterior radiation and scattering (boundary elements) | 3D | frequency | linear | `acoustics3d_boundary` | Python only | no | [page](packages/galerkin/acoustics3d_boundary.md#validation) |
 | Thermoviscous acoustics (viscous and thermal wall losses) | 2D, axisymmetric | frequency | linear | `thermoviscous_acoustics` | `acoustics.thermoviscous2d` | yes | [page](packages/galerkin/thermoviscous_acoustics.md#validation) |
-| Porous sound absorbers (equivalent fluids; also a moving frame, Biot) | 2D, axisymmetric, 3D | frequency | linear | `porous_acoustics` | `acoustics.pressure3d`, `acoustics.thermoviscous2d` | no | [page](packages/galerkin/porous_acoustics.md#validation) |
-| Perforated and microperforated plates | 2D, axisymmetric, 3D | frequency | linear | `perforated_plates` | `acoustics.pressure3d`, `acoustics.thermoviscous2d` | no | [page](packages/galerkin/perforated_plates.md#validation) |
+| Porous sound absorbers (equivalent fluids; also a moving frame, Biot) | 2D, axisymmetric, 3D | frequency | linear | `porous_acoustics` | `acoustics.pressure3d`, `acoustics.thermoviscous2d` | partly | [page](packages/galerkin/porous_acoustics.md#validation) |
+| Perforated and microperforated plates | 2D, axisymmetric, 3D | frequency | linear | `perforated_plates` | `acoustics.pressure3d`, `acoustics.thermoviscous2d` | partly | [page](packages/galerkin/perforated_plates.md#validation) |
 | Silencers and duct parts: ports with duct modes, scattering matrix, transmission loss | 3D | frequency | linear | `acoustic_ports` | Python only | no | [page](packages/galerkin/acoustic_ports.md#validation) |
 | Layered absorbers and walls: angles, diffuse field, finite sample (closed forms) | layers; strip or rectangle | frequency | linear | `layered_acoustics` | Python only | no | [page](packages/galerkin/layered_acoustics.md#validation) |
 | Vibroacoustics (structure and air) | 3D | frequency | linear | `vibroacoustics3d` | `mechanics.vibroacoustic3d` | no | [page](packages/simcase/mechanics_vibroacoustic3d.md#validation) |
@@ -173,8 +173,9 @@ Studio runs those documents. The last column links the page that holds its valid
 | Natural convection (Boussinesq, laminar) | 2D | steady | nonlinear | `buoyant_flow` | `thermal.buoyant2d` | no | [page](packages/simcase/buoyant_flow.md#validation) |
 | Natural convection (Boussinesq, laminar) | 2D | transient | nonlinear | `transient_buoyant_flow` | `thermal.transient_buoyant2d` | no | [page](packages/simcase/transient_buoyant_flow.md#validation) |
 | Natural convection of a gas (low Mach, variable density, laminar) | 2D | steady | nonlinear | `low_mach_buoyant_flow` | `thermal.low_mach_buoyant2d` | no | [page](packages/simcase/low_mach_buoyant_flow.md#validation) |
+| Natural convection (Boussinesq, laminar) | 3D | steady | nonlinear | `buoyant_flow3d` | `thermal.buoyant3d` | no | [page](packages/simcase/buoyant_flow3d.md#validation) |
 | **Chemistry** | | | | | | | |
-| Transport of diluted species with reactions | 2D | steady, transient | nonlinear | `species_transport` | `species.transport2d` | no | [page](packages/galerkin/species_transport.md#validation) |
+| Transport of diluted species with reactions | 2D | steady, transient | nonlinear | `species_transport` | `species.transport2d` | yes | [page](packages/galerkin/species_transport.md#validation) |
 | Transport of diluted species with reactions | 3D | steady, transient | nonlinear | `species_transport3d` | Python only | no | [page](packages/galerkin/species_transport3d.md#validation) |
 | Current distribution (dilute transport, Butler-Volmer) | 2D | steady, transient | nonlinear | `electrochemistry` | `electrochemistry.secondary2d`, `electrochemistry.tertiary2d` | yes | [page](packages/galerkin/electrochemistry.md#validation) |
 | Lithium-ion cell, porous electrodes (P2D, constant-current discharge) | 1D | transient | nonlinear | `lithium_ion` | Python only | no | [page](packages/galerkin/lithium_ion.md#validation) |

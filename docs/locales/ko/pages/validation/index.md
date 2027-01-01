@@ -11,6 +11,9 @@
 [등록 후 미충족 또는 판정 불가인 기준](registered-not-met.md)은 패키지 문서의 그런 항목을 절 링크와 함께
 한곳에 모읍니다.
 
+[macOS와 Windows 시험 결과](platform-tests.md)는 Linux에서는 성립하고 주간 macOS·Windows 실행에서는 성립하지 않는
+시험을 수와 함께 적습니다.
+
 ## galerkin 수용 검증·기준해
 
 - [2D 탄성의 독립 수용 검증](../packages/galerkin/elasticity2d_independent_validation.md)

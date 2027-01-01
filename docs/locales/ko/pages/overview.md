@@ -22,9 +22,9 @@ OpenPhysics는 열전도, 전기 전도와 줄 가열, 전자기, 구조, 음향
 ## 해석할 수 있는 문제
 
 <!-- capability-summary:begin -->
-- [기능 표](capabilities.md)의 **기능 151개**: 열, 전기 전도와 줄 가열, 전자기, 구조, 음향, 압전, 유체, 화학, 그리고 사용자 정의 약형식.
-- Python이나 명령줄에서 실행하는 **JSON 문서 유형 127개**가 그중 111개를 다루고, 나머지 40개는 Python 엔진으로만 씁니다.
-- **Studio**는 문서 유형 127개 중 68개를 실행합니다(기능 49개는 전부). CAD 작업 공간의 study는 따로 실행합니다.
+- [기능 표](capabilities.md)의 **기능 152개**: 열, 전기 전도와 줄 가열, 전자기, 구조, 음향, 압전, 유체, 화학, 그리고 사용자 정의 약형식.
+- Python이나 명령줄에서 실행하는 **JSON 문서 유형 128개**가 그중 112개를 다루고, 나머지 40개는 Python 엔진으로만 씁니다.
+- **Studio**는 문서 유형 128개 중 69개를 실행합니다(기능 50개는 전부). CAD 작업 공간의 study는 따로 실행합니다.
 - 각 행은 차원, 시간 거동, 선형성을 적고 검증이 실린 문서로 연결합니다.
 - **3D 형상과 meshloom.** 구성 요소가 평평한 층 한 벌(`layers` 피처 하나)인 3D 문서에는 추가 메셔가 필요 없습니다. `layers` 없이 쓴 단순한 상자를 포함해 그 밖의 3D 형상에는 [meshloom](packages/meshloom/overview.md)이 필요하며, `pip install "openphysics[cad]"`가 함께 설치합니다. [meshloom이 필요한 예제](capabilities.md#meshloom이-필요한-3d-형상).
 <!-- capability-summary:end -->
@@ -65,8 +65,8 @@ OpenPhysics는 열전도, 전기 전도와 줄 가열, 전자기, 구조, 음향
 - **CAD와 메시 생성.** STEP 가져오기는 0.001 mm까지의 틈만 고치고 그 밖의 잘못된 솔리드는
   거절합니다([STEP 파일](packages/simcase/cad_support.md#step-파일)). 일부 스케치, 로프트,
   스윕 사례는 실패합니다([알려진 실패 사례](packages/simcase/cad_support.md#알려진-안-되는-경우)).
-  내장 사면체 메시 생성기는 [아직 수락 전](../../../../packages/meshloom/README.md)이며, 그 밖의 메시
-  생성은 따로 설치하는 Gmsh를 씁니다.
+  내장 사면체 메시 생성기의 버전 1은 main `42233693`에서 판정한 대로 수용되었습니다. 그 뒤의 변경은 판정하지 않았고, 닫힌 삼각형
+  표면 import는 평가하지 않았습니다([수용 기록](packages/meshloom/acceptance.md)). 그 밖의 메시 생성은 따로 설치하는 Gmsh를 씁니다.
 - **재료 데이터.** physmat에는 출처가 있는 소수의 기록만 있습니다. [광학](packages/physmat/overview.md#내장-재료),
   [293.15 K의 열과 기계 물성](packages/physmat/overview.md#열기계-물성-레코드-출처-있음-29315-k),
   몇 개의 [온도 표](packages/physmat/overview.md#온도-표-출처-있음-선형-외삽-없음),
@@ -97,7 +97,7 @@ OpenPhysics는 열전도, 전기 전도와 줄 가열, 전자기, 구조, 음향
 | [galerkin](packages/galerkin/overview.md) | 유한요소 해석기와 장 후처리 |
 | [galerkin-refsol](packages/galerkin-refsol/overview.md) | 독립 해석해와 출판된 benchmark. Python에서는 `refsol`로 import |
 | [meshine](packages/meshine/overview.md) | 재료 영역의 2D 삼각형 메시와 적층 사면체 메시 |
-| [meshloom](packages/meshloom/overview.md) | 정확 산술 컴파일 커널을 가진 사면체 메셔: 다면체 입력과 builder의 곡면 primitive, 아직 합격 전. 닫힌 삼각형 표면(STL 같은 입력) import는 experimental |
+| [meshloom](packages/meshloom/overview.md) | 정확 산술 컴파일 커널을 가진 사면체 메셔: 다면체 입력과 builder의 곡면 primitive는 main `42233693`에서 판정한 대로 수용됨(그 뒤의 변경은 판정하지 않음). 닫힌 삼각형 표면(STL 같은 입력) import는 experimental |
 | [gmshio](packages/gmshio/overview.md) | 선택적 Gmsh 실행파일 연동, MSH reader와 메시 adapter |
 | [physmat](packages/physmat/overview.md) | 재료 물성, 광학 분산과 Drude–Lorentz fitting |
 | [simcase](packages/simcase/overview.md) | JSON 문서, 헤드리스 실행기와 선택적 로컬 Studio |

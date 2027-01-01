@@ -27,6 +27,7 @@ from . import flow3d
 from . import mechanics3d as m3
 from . import results_common
 from . import shared_nodes
+from . import straight_duct3d
 from . import thermal3d as t3
 from . import thermal3d_natural
 from .diagnostics import DocumentError
@@ -38,6 +39,8 @@ RESULT_FORMAT = "thermal.conjugate3d-result-v1"
 FIELD_LAYOUT = "conjugate3d-p1-or-p2-temperature-taylor-hood-flow-v1"
 FLOW_MODELS = ("flow.navier_stokes3d", "flow.stokes3d")
 INTERFACE = c2.INTERFACE
+#: the entry's heat source, which a coupling may bring in place of an authored one
+SOURCE = "heat_source_density"
 MAXIMUM_TEMPERATURE_UNKNOWNS = 300_000
 HEAT_BOUNDARY_KEYS = ("prescribed_temperature", "inward_heat_flux", "convection")
 #: the outward normal of each extrude-route side (amendment A1: a declared inlet there needs a temperature)
@@ -426,7 +429,9 @@ def _solve(doc, prep, verbose):
                                                               prep.flow_kwargs["prescribed_velocity"], prep.tag_of)):
             flow = flow3d.solve_noting_pressure(doc, path, solve_flow, prep.flow_model, prep.quadratic, prep.flow_kwargs)
     except NavierStokesConvergenceError as exc:
-        c2.flow2d.convergence_refusal(exc, path)
+        fluid = flow3d.fluid_of(doc, {r: prep.region_materials[r] for r in prep.fluid_regions})
+        c2.flow2d.convergence_refusal(exc, path, added=c2.flow2d.added_words(
+            lambda: flow3d.prescribed_duct_flow(prep.fluid_mesh, prep.velocities, fluid)))
     except ValueError as exc:
         raise DocumentError(f"{path}: {exc}", path=path, code="E-CONTRACT") from exc
     flow_seconds = time.perf_counter() - start
@@ -542,6 +547,16 @@ class Conjugate3DRunResult(c2.ConjugateRunResult):
 
     def _rate(self, name):
         return getattr(self.heat, name.replace("_per_depth", ""))
+
+    @c2.flow2d.duct_kept
+    def duct_flow(self):
+        """As in 2D, of one fluid in one straight round or rectangular duct (``straight_duct3d.find``; its walls the interface and
+        the borders at rest), at the mean speed of the solved flow; else None."""
+        prep = self.prepared
+        fluid = flow3d.fluid_of(self.doc, {r: prep.region_materials[r] for r in prep.fluid_regions})
+        duct = fluid and straight_duct3d.find(prep.fluid_mesh, prep.velocities)
+        return None if not duct else straight_duct3d.flow_values(
+            duct, duct.mean_speed(len(prep.fluid_mesh.nodes), self.flow.edges, np.asarray(self.flow.velocity, dtype=float)), *fluid)
 
     def boundary_flows(self) -> dict:
         flows = flow_boundary_values(self.flow, self.rho_c)
@@ -728,7 +743,8 @@ class Conjugate3DRunResult(c2.ConjugateRunResult):
                 f"energy: source {balance['source']:.6g} W, conductive in {balance['conductive_in']:.6g} W, enthalpy "
                 f"out {balance['enthalpy_outflow']:.6g} W (relative balance {balance['relative_energy_balance']:.3g})",
                 f"pressure drop {self.pressure_drop(flows):.6g} Pa; largest cell Peclet number "
-                f"{float(np.max(self.heat.peclet_number)):.4g}"]
+                f"{float(np.max(self.heat.peclet_number)):.4g}",
+                *c2.flow2d.duct_line(self.duct_flow(), self)]
 
     def arrays(self) -> dict:
         h = self.heat
@@ -826,7 +842,8 @@ class Conjugate3DRunResult(c2.ConjugateRunResult):
                "maximum_cell_peclet_number": float(pe.max()) if len(pe) else 0.0,
                "maximum_cell_peclet_number_by_region": {r: float(pe[regions == i].max())
                                                         for i, r in enumerate(self.mesh.region_names)
-                                                        if np.any(regions == i)}}
+                                                        if np.any(regions == i)},
+               "duct_flow": self.duct_flow_summary()}
         for tag, v in flows.items():
             if tag != INTERFACE and v["flow"] > self.floor(flows) and v["rho_c_flow"] != 0:
                 out["mixing_cup_temperature"][shown(tag)] = vo(v["enthalpy_flow"] / v["rho_c_flow"], "temperature")
@@ -887,24 +904,73 @@ def summary_text(doc) -> str:
             "pressure drop, cell Peclet number")
 
 
+class _Heated:
+    """The entry with a heat source that comes in: its own mesh and solver inputs, made before the solve, and the part of
+    the mesh that conducts the current, on which the source is given per tetrahedron."""
+
+    triangle_regions = None
+
+    def __init__(self, doc, conductors):
+        from galerkin.conjugate_heat3d import region_submesh_3d
+        self.doc = doc
+        self.prepared = prepare(doc)
+        whole, table = self.prepared.mesh, self.prepared.region_materials
+        kept = [r for r in whole.region_names if table[r] in conductors]
+        self.mesh = region_submesh_3d(whole, kept, INTERFACE)
+        #: the tetrahedra of the whole mesh that ``mesh`` holds, in its order
+        self.chosen = np.flatnonzero(np.isin(np.asarray(whole.regions), [list(whole.region_names).index(r) for r in kept]))
+        self.solid_regions = tuple(self.mesh.region_names)
+        self.element_regions = np.asarray(self.mesh.region_names, dtype=object)[np.asarray(self.mesh.regions)]
+
+
 def _coupling_prepare(doc, name):
     from types import SimpleNamespace
-    return SimpleNamespace(view=doc.views[name], mesh=None, triangle_regions=None)      # no input port: nothing comes in
+    view = doc.views[name]
+    if SOURCE not in view._resolution.coupled_inputs:
+        return SimpleNamespace(view=view, mesh=None, triangle_regions=None)      # nothing comes in
+    (source,) = {c["from"].partition(".")[0] for c in doc.data["couplings"].values() if c["to"] == f"{name}.{SOURCE}"}
+    left = doc.views[source]._resolution.left_out_materials
+    copied = view.copy()
+    copied.validate()
+    return _Heated(copied, set(view.si["materials"]) - left)
 
 
 def _coupling_solve(state, inputs, verbose):
-    """The view's solve, as a single run does it. The ``temperature`` output is the node temperature (K) on the solid
-    part of the mesh: the vertices only, also of a P2 temperature."""
+    """The view's solve, as a single run does it, with the source of each conducting tetrahedron when one comes in and none
+    elsewhere. The ``temperature`` output is the node temperature (K) on the solid part of the mesh: the vertices only, also
+    of a P2 temperature."""
     from galerkin.conjugate_heat3d import region_submesh_3d
     from galerkin.coupling import Field
-    result = run(state.view, verbose)
+    if SOURCE in inputs:
+        density = np.zeros(len(state.prepared.mesh.tets))
+        density[state.chosen] = np.asarray(inputs[SOURCE].values, dtype=float)
+        state.prepared.heat_kwargs[SOURCE] = density
+        result = _solve(state.doc, state.prepared, verbose)
+    else:
+        result = run(state.view, verbose)
     mesh, fluids = result.mesh, result.prepared.fluid_regions
     solids = [r for r in mesh.region_names if r not in fluids]
     part = region_submesh_3d(mesh, solids, INTERFACE)
     chosen = np.isin(np.asarray(mesh.regions), [list(mesh.region_names).index(r) for r in solids])
     kept = np.unique(np.asarray(mesh.tets)[chosen])                     # the part keeps the nodes in this order
+    if SOURCE in inputs and result.heat.element_order == 1:
+        _flag_source(result, part, chosen, kept)
     return result, {"temperature": Field(part, np.asarray(result.heat.temperature, dtype=float)[kept], location="node",
                                          unit="K", name="temperature")}
+
+
+def _flag_source(result, part, chosen, kept) -> None:
+    """``W-SOURCE-RESOLUTION`` of linear elements in the solids, as ``thermal.steady3d`` checks a coupled source. The fluid is
+    left out, and the edges on the faces between the two with it; quadratic elements bend by themselves."""
+    from . import edge_curvature
+    hk = result.prepared.heat_kwargs
+    arguments = {"thermal_conductivity": {r: hk["thermal_conductivity"][r] for r in part.region_names},
+                 **{key: {t: v for t, v in (hk[key] or {}).items() if t in part.tagged_faces}
+                    for key in ("inward_heat_flux", "convection")}}
+    held = [part.tagged_faces[t] for t in (*hk["prescribed_temperature"], INTERFACE) if t in part.tagged_faces]
+    temperature = np.asarray(result.heat.temperature, dtype=float)
+    edge_curvature.flag(result.doc, part, arguments, temperature[kept], hk[SOURCE][chosen], held, coupled=True,
+                        beyond=(float(temperature.min()), float(temperature.max())))
 
 
 def _coupling_check(view, name, coupled, materials):
@@ -915,10 +981,14 @@ def _coupling_check(view, name, coupled, materials):
         if "linear_expansion_coefficient" in (materials.get(material) or {}):
             where = f"materials.{material}.linear_expansion_coefficient"
             yield Diagnostic("E-CONTRACT", where, f"{where}: buoyancy (Boussinesq) is not modelled; {c2.LIMITS}")
+    if SOURCE in coupled and view.si["physics"][name].get(SOURCE) is not None:
+        yield Diagnostic("E-CONTRACT", f"physics.{name}.{SOURCE}", "choose one heat source: the coupling into "
+                         "heat_source_density or an authored heat_source_density")
 
 
 def _coupling():
-    """``thermal.conjugate3d`` in a multiphysics document: it gives the temperature of its solids and takes no input."""
+    """``thermal.conjugate3d`` in a multiphysics document: it gives the temperature of its solids and takes
+    the heat of a current in them."""
     from .multiphysics import CouplingHook
     return CouplingHook(prepare=_coupling_prepare, solve=_coupling_solve, check=_coupling_check,
                         outputs=frozenset({"temperature"}), solid_part=True)

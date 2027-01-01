@@ -15,7 +15,8 @@
 #
 # Eight parts per platform (matrix `part`), assigned by tools/shards/openphysics_shard.py
 # as for latest-deps.yml (-m "not slow" --shard k/8). Results: the JUnit file of each
-# part in the artifact platform-tests-<os>-<k>-of-8.
+# part in the artifact platform-tests-<os>-<k>-of-8; the job `summary` sorts their failures into new ones and
+# ones recorded in docs/validation/platform-tests.md (tools/platform_known_failures.py).
 name: Platform tests (report only)
 
 on:
@@ -24,6 +25,14 @@ on:
     # minutes and outside the 06-09 Pacific peak.
     - cron: "23 18 * * 6"
   workflow_dispatch:
+    inputs:
+      tests:
+        # A manual check of some tests only: their pytest arguments (node ids, -k, -s; split at spaces), run with
+        # -m "not slow" once per platform in one job, without the shard, the MCP server tests and the license check.
+        # Empty: the eight parts, as scheduled.
+        description: "pytest arguments to run instead of the eight parts (empty: the whole non-slow suite)"
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -38,13 +47,15 @@ jobs:
     runs-on: ${{ matrix.os }}
     # latest-deps.yml's Linux parts take about 10-32 min of tests each; hosted macOS and
     # Windows runners have been up to about 1.5 times slower in platform-install.yml. The
-    # limit only stops hung parts; a part stopped by it shows as cancelled.
-    timeout-minutes: 90
+    # limit only stops hung parts; a part stopped by it shows as cancelled. Measured on 2027-01-01:
+    # finished parts took 42-68 min of tests on macOS and 64-74 min on Windows, and two Windows parts
+    # were stopped at 90 min at 96 % and 69 %, so the limit leaves room for the slowest.
+    timeout-minutes: 150
     strategy:
       fail-fast: false
       matrix:
         os: [macos-15, windows-2022]
-        part: [1, 2, 3, 4, 5, 6, 7, 8]
+        part: ${{ fromJSON(inputs.tests != '' && '[1]' || '[1, 2, 3, 4, 5, 6, 7, 8]') }}
     defaults:
       run:
         shell: bash
@@ -54,6 +65,9 @@ jobs:
       OMP_NUM_THREADS: "1"
       MKL_NUM_THREADS: "1"
       PYTHONUTF8: "1"
+      # pytest's progress reaches the log as it happens: Windows buffered a part's whole output until its end, so a
+      # part stopped by the limit showed no time for any test
+      PYTHONUNBUFFERED: "1"
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       # 3.12.10, the version platform-install.yml uses on macOS and Windows (validate.yml
@@ -95,17 +109,28 @@ jobs:
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: python tools/fetch_rii.py "$RUNNER_TEMP/rii"
       - name: Run part ${{ matrix.part }} of 8 of the non-slow source suite
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && inputs.tests == '' }}
         env:
           PHYSMAT_RII_PATH: ${{ runner.temp }}/rii/database
           OPENPHYSICS_REQUIRE_CROSSCHECK: "1"
           OPENPHYSICS_CROSSCHECK_DIR: .validation/crosscheck
           PYTHONPATH: ${{ github.workspace }}/tools/shards
         run: python -m pytest -q -ra -m "not slow" -p openphysics_shard --shard ${{ matrix.part }}/8 --junitxml=.validation/platform-tests-${{ matrix.part }}.xml
+      # A manual dispatch's own tests (inputs.tests); the value reaches the shell as an environment variable only.
+      - name: Run the dispatched tests
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && inputs.tests != '' }}
+        env:
+          PHYSMAT_RII_PATH: ${{ runner.temp }}/rii/database
+          OPENPHYSICS_REQUIRE_CROSSCHECK: "1"
+          OPENPHYSICS_CROSSCHECK_DIR: .validation/crosscheck
+          DISPATCHED_TESTS: ${{ inputs.tests }}
+        run: |
+          read -r -a arguments <<< "$DISPATCHED_TESTS"
+          python -m pytest -q -ra -m "not slow" -p no:cacheprovider --junitxml=.validation/platform-tests-dispatched.xml "${arguments[@]}"
       # Part 1 only, report only. The simcase MCP server's tests on their own (the SDK, and on Windows
       # pywin32, come from the pins above), so their result does not depend on which shard holds them.
       - name: simcase MCP server tests (part 1, report only)
-        if: ${{ !cancelled() && steps.install.outcome == 'success' && matrix.part == 1 }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && matrix.part == 1 && inputs.tests == '' }}
         continue-on-error: true
         run: python -m pytest -q -ra tests/simcase/test_mcp_server.py --junitxml=.validation/mcp-server.xml
       # Part 1 only, report only. This environment against the license inventory: on Windows it holds
@@ -113,7 +138,7 @@ jobs:
       # jaxlib, ml-dtypes and pandas as known, not reviewed off Linux (pending decision); any other error
       # is new and marks this step failed without failing the job.
       - name: License check of this environment (part 1, report only)
-        if: ${{ !cancelled() && steps.install.outcome == 'success' && matrix.part == 1 }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && matrix.part == 1 && inputs.tests == '' }}
         continue-on-error: true
         run: |
           status=0
@@ -127,3 +152,20 @@ jobs:
           path: .validation/
           include-hidden-files: true
           if-no-files-found: warn
+
+  # The week's failures sorted into new ones and ones recorded in docs/validation/platform-tests.md, per platform,
+  # with the parts that left no result. Sorting only: the parts above keep their own outcome, so a recorded failure
+  # still fails its part. Not for a manual dispatch of some tests.
+  summary:
+    name: failures against the recorded list
+    needs: platform-tests
+    if: ${{ always() && inputs.tests == '' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: platform-tests-*
+          path: ${{ runner.temp }}/artifacts
+      - name: Sort the failures into new and recorded
+        run: python3 tools/platform_known_failures.py "$RUNNER_TEMP/artifacts" >> "$GITHUB_STEP_SUMMARY"

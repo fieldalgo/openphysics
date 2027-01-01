@@ -84,8 +84,8 @@ def _refinement_rank(score, free_score):
 
 def _balance_kept(imbalance, throughput, nodal_scale_sum, convective_level):
     """A component's heat balance holds: the heat solves' rule (galerkin._heat_balance.balance_accepted), or an
-    imbalance within the rounding of the convection term's own summands, the phase-change solves' shared rule
-    (galerkin._phase_change_regions.balance_kept)."""
+    imbalance within the rounding of the convection term's own summands and of the storage rate's (``convective_level``
+    holds both here), the phase-change solves' shared rule (galerkin._phase_change_regions.balance_kept)."""
     return _shared_balance_kept(imbalance, throughput, nodal_scale_sum, convective_level, BALANCE_TOLERANCE,
                                 accepted=balance_accepted)
 
@@ -1072,8 +1072,12 @@ def solve_transient_heat_outward(mesh, *, conductivity, volumetric_heat_capacity
                 balance_scale += float(np.sum(radiative_scale[selected]))
             _finite(balance, balance_scale)
             # 1e-10 of the throughput plus the rounding floor of the sum, or the rounding of the convection term's own
-            # summands, which a body relaxed to its ambient leaves however small its rates (galerkin._heat_balance)
+            # summands, which a body relaxed to its ambient leaves however small its rates (galerkin._heat_balance),
+            # and of the storage rate's: M (current - previous) / step differences two temperatures of nearly equal
+            # size, so at an ambient it rounds at eps |M| (|current| + |previous|) / step, far above the convection
+            # floor for short steps (a relaxed body refused its first step of 1 s; macOS a step of 5000 s)
             level = float(np.sum(extra[selected])) if natural else 0.0
+            level += float(np.sum((absolute_mass@(abs(current)+abs(previous)))[selected]))/step
             if not _balance_kept(balance, balance_scale, float(np.sum(balance_terms[selected])), level):
                 raise ValueError("transient solve failed component heat balance tolerance")
         if radiating is not None:

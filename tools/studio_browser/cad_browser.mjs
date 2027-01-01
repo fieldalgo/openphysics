@@ -5153,6 +5153,112 @@ try {
       fr);
   }
 
+  // ---- RS: a size set in the mesh field redraws the lines that show the run's settings (the steady heat's "Run settings
+  // · h = …", the selected study's "run: …" placeholder), by Tab and by a click elsewhere, and the click still selects
+  // what it pressed; in English and Korean ----
+  {
+    const doc = JSON.parse(await readFile(new URL('../../tests/simcase/cad_structure_records.json', import.meta.url), 'utf8')).records.structural_tension.document;
+    const rs = {};
+    for (const lang of ['en', 'ko']) {
+      const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
+      tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+      tab.on('pageerror', e => errors.push(String(e)));
+      await tab.goto(base + `/workspace?fresh=1&lang=${lang}`); await tab.waitForTimeout(800);
+      await tab.setInputFiles('#session-file', {name: 'tension.json', mimeType: 'application/json',
+        buffer: Buffer.from(JSON.stringify({format: 'openphysics-studio-session', version: 1, application: 'model3d', document: doc}))});
+      await tab.waitForSelector('#cad-heat-run-settings', {timeout: 60000}).catch(() => {}); await tab.waitForTimeout(800);
+      await tab.click('#cad-study-list button[data-study="study99"]').catch(() => {}); await tab.waitForTimeout(600);
+      const read = () => tab.evaluate(() => ({line: document.getElementById('cad-heat-run-settings')?.textContent ?? null,
+        placeholder: document.getElementById('cad-mesh-mesh-h')?.placeholder ?? null, focus: document.activeElement?.id ?? ''}));
+      const r = rs[lang] = {before: await read()};
+      // Tab out of the field: the lines follow, focus goes on to the curve tolerance
+      await tab.fill('#cad-mesh-size', '3'); await tab.press('#cad-mesh-size', 'Tab'); await tab.waitForTimeout(600);
+      r.tab = await read();
+      // a click elsewhere leaves the field: the study button it pressed is still selected, and the lines follow
+      await tab.fill('#cad-mesh-size', '4.5'); await tab.click('#cad-study-list button[data-study="study99"]'); await tab.waitForTimeout(800);
+      r.click = await read();
+      r.selected = await tab.evaluate(() => !!document.querySelector('#cad-study-list button[data-study="study99"][aria-pressed="true"], #cad-study-list button[data-study="study99"].selected, #cad-study-list [aria-current="true"]'));
+      if (lang === 'en') await tab.screenshot({path: join(out, 'rs-run-settings.png')});
+      await tab.close();
+    }
+    const en = rs.en ?? {}, ko = rs.ko ?? {};
+    check('RS a size set in the mesh field redraws the run-settings lines: the steady heat\'s "Run settings · h = 3 mm" after Tab (focus on to the curve tolerance) and "h = 4.5 mm" after a click on the study, the study\'s placeholder "run: 3" then "run: 4.5"; in English and Korean',
+      /· h = 3 mm/.test(en.tab?.line ?? '') && en.tab.focus === 'cad-mesh-curve-tolerance' && /· h = 4\.5 mm/.test(en.click?.line ?? '')
+      && !/· h = (3|4\.5) mm/.test(en.before?.line ?? '')
+      && (en.before?.placeholder === null || (en.tab.placeholder === 'run: 3' && en.click.placeholder === 'run: 4.5'))
+      && /^실행 설정 · h = 3 mm/.test(ko.tab?.line ?? '') && /· h = 4\.5 mm/.test(ko.click?.line ?? ''),
+      rs);
+  }
+
+  // ---- SWO: a sweep of steady heat runs (no base study) takes the steady heat's element order (version 16 section 28.1):
+  // untouched, its estimate and run send no element_order, as before; with the steady heat at second order both send
+  // element_order 2, the study panel says so, and the finished sweep's card reads "second order"; a structural study's
+  // estimate never sends it; in English and Korean ----
+  {
+    const tension = JSON.parse(await readFile(new URL('../../tests/simcase/cad_structure_records.json', import.meta.url), 'utf8')).records.structural_tension.document;
+    const doc = JSON.parse(JSON.stringify(tension));
+    doc.conditions.push({id: 'bc85', kind: 'fixed_temperature', kelvin: 300, faces: ['body3/extrude2/sketch1/side/left'], unresolved: []},
+      {id: 'bc86', kind: 'fixed_temperature', kelvin: 350, faces: ['body3/extrude2/sketch1/side/right'], unresolved: []});
+    doc.studies.push({id: 'study98', name: 'Widths', kind: 'sweep', parameter: {kind: 'dimension', sketch: 'sketch1', constraint: 'width'}, values: [20, 30]});
+    doc.next_id = 100;
+    doc.version = 16;      // a sweep is version 12, the steady heat's element order version 16 (section 28)
+    const so = {};
+    for (const lang of ['en', 'ko']) {
+      const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
+      tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+      tab.on('pageerror', e => errors.push(String(e)));
+      const sent = [];
+      tab.on('request', q => { if (q.method() === 'POST' && /\/api\/model3d\/cad\/(runs|estimate)$/.test(q.url())) {
+        try { const b = JSON.parse(q.postData() ?? '{}'); sent.push({route: q.url().split('/').pop(), study: b.study ?? null, order: b.element_order ?? null}); } catch {} } });
+      await tab.goto(base + `/workspace?fresh=1&lang=${lang}`); await tab.waitForTimeout(800);
+      await tab.setInputFiles('#session-file', {name: 'widths.json', mimeType: 'application/json',
+        buffer: Buffer.from(JSON.stringify({format: 'openphysics-studio-session', version: 1, application: 'model3d', document: doc}))});
+      await tab.waitForSelector('#cad-heat-run-settings', {timeout: 60000}).catch(() => {}); await tab.waitForTimeout(800);
+      await tab.fill('#cad-mesh-size', '4'); await tab.press('#cad-mesh-size', 'Tab'); await tab.waitForTimeout(600);
+      const estimate = async id => { const n = sent.length;
+        await tab.click(`#cad-study-list button[data-study="${id}"]`).catch(() => {}); await tab.waitForTimeout(500);
+        await tab.click('#cad-study-estimate').catch(() => {});
+        await tab.waitForFunction(n => document.getElementById('cad-study-estimate-text')?.textContent, n, {timeout: 60000}).catch(() => {});
+        await tab.waitForTimeout(400); return sent.slice(n); };
+      const r = so[lang] = {};
+      r.untouched = await estimate('study98');
+      r.lineFirst = await tab.evaluate(() => document.getElementById('cad-study-sweep-order')?.textContent ?? null);
+      await tab.selectOption('#cad-heat-order', '2'); await tab.waitForTimeout(600);
+      r.second = await estimate('study98');
+      r.lineSecond = await tab.evaluate(() => document.getElementById('cad-study-sweep-order')?.textContent ?? null);
+      r.structural = await estimate('study99');
+      await tab.click('#cad-study-list button[data-study="study98"]').catch(() => {}); await tab.waitForTimeout(500);
+      const n = sent.length;
+      await tab.click('#cad-study-run-button').catch(() => {});
+      await tab.waitForFunction(() => /Run \d+ of this model|이 모델의 결과 \d+/.test(document.getElementById('cad-study-run-status')?.textContent ?? ''), null, {timeout: 300000}).catch(() => {});
+      await tab.waitForTimeout(800);
+      r.run = sent.slice(n).filter(s => s.route === 'runs');
+      r.status = await tab.evaluate(() => document.getElementById('cad-study-run-status')?.textContent ?? '');
+      r.card = await tab.evaluate(() => [...document.querySelectorAll('article[data-study="study98"] p')].map(p => p.textContent));
+      // a point of a sweep of steady heat runs is not run again from its table (it has no study to run it with)
+      r.points = await tab.evaluate(async () => { for (const d of document.querySelectorAll('#cad-results details[data-run]')) d.open = true;
+        await new Promise(res => setTimeout(res, 800));
+        return [...document.querySelectorAll('.cad-sweep-results button[data-point]')].map(b => ({disabled: b.disabled, title: b.title})); });
+      const before = sent.length;
+      await tab.click('.cad-sweep-results button[data-point="0"]', {force: true, timeout: 3000}).catch(() => {}); await tab.waitForTimeout(800);
+      r.afterPointClick = sent.slice(before).filter(s => s.route === 'runs').length;
+      if (lang === 'en') await tab.screenshot({path: join(out, 'swo-sweep-order.png')});
+      await tab.close();
+    }
+    const en = so.en ?? {}, ko = so.ko ?? {};
+    const orders = list => (list ?? []).map(s => s.order);
+    check('SWO a sweep of steady heat runs takes the steady heat\'s element order: untouched its estimate sends none, at second order the estimate and the run send 2 and the panel says so, a structural study\'s estimate sends none, the finished sweep\'s card reads "second order", its points are not run again from the table; in English and Korean',
+      ['en', 'ko'].every(l => { const r = so[l] ?? {};
+        return r.untouched?.length && orders(r.untouched).every(o => o === null) && r.second?.length && orders(r.second).every(o => o === 2)
+          && r.structural?.length && orders(r.structural).every(o => o === null) && JSON.stringify(orders(r.run)) === '[2]'
+          && (r.card ?? []).some(t => /h = 4 mm · (second order|2차)$/.test(t))
+          && r.points?.length === 2 && r.points.every(p => p.disabled && p.title) && r.afterPointClick === 0; })
+      && /^A sweep of the steady heat has no study to run a point with\.$/.test(en.points?.[0]?.title ?? '')
+      && /^Each point is a steady heat run at first order/.test(en.lineFirst ?? '') && /^Each point is a steady heat run at second order/.test(en.lineSecond ?? '')
+      && /2차 정상 열해석입니다\.$/.test(ko.lineSecond ?? ''),
+      so);
+  }
+
   // ---- L: Korean from data-cad-ko ----
   await page.evaluate(() => document.querySelector('#v5-check')?.remove());
   await page.selectOption('select:has(option[value="ko"])', 'ko').catch(() => {});

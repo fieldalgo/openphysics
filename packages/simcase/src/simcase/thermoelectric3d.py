@@ -656,6 +656,7 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
             solve_mesh, **kwargs)
     except (ValueError, ThermoelectricConvergenceError) as exc:
         raise refusal(doc, mesh, exc) from exc
+    flag_contacts(doc, solve_mesh, kwargs, faces, solution)
     from . import convection_corner, thermoelectric_runaway
     convection_corner.flag(doc, solve_mesh, kwargs, solution.temperature)
     if not transient:
@@ -683,6 +684,64 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
         print("\n".join(printed))
     result.summary()                    # validate complete output even without saving raw fields
     return result
+
+
+def _fields_at(mesh, kwargs, potential, temperature):
+    """``(electrical conductivity (T,) S/m, current density (T, 3) A/m^2)`` of one interval of a transient, whose history holds
+    the two nodal fields: the engine's J = -sigma (grad V + S grad T) at each tetrahedron's mean temperature."""
+    tets, regions = np.asarray(mesh.tets), np.asarray(mesh.regions)
+    mean = np.asarray(temperature)[tets].mean(axis=1)
+
+    def values(prop):
+        out = np.empty(len(tets))
+        for i, name in enumerate(mesh.region_names):
+            law, mine = kwargs[prop][name], regions == i
+            if hasattr(law, "evaluate"):
+                out[mine] = law.evaluate(np.clip(mean[mine], *law.temperature_range))
+            else:
+                out[mine] = float(law)
+        return out
+    p = np.asarray(mesh.nodes, dtype=float)[tets]
+    inverse = np.linalg.inv(p[:, 1:] - p[:, :1])                                          # its columns are the gradients of 3 corners
+
+    def slope(field):
+        u = np.asarray(field, dtype=float)[tets]
+        return np.einsum("tda,ta->td", inverse, u[:, 1:] - u[:, :1])
+    sigma = values("electrical_conductivity")
+    seebeck = values("seebeck_coefficient")
+    return sigma, _above_rounding(mesh, -sigma[:, None] * (slope(potential) + seebeck[:, None] * slope(temperature)), sigma,
+                                  seebeck, potential, temperature)
+
+
+def _above_rounding(mesh, current_density, conductivity, seebeck, potential, temperature):
+    """``current_density`` with 0 where it is the rounding of the fields it is the difference of: a body at one temperature and one
+    potential carries nothing, and its rounding must not be told as currents that go round."""
+    span = np.abs(potential).max() + np.abs(seebeck).max() * np.abs(temperature).max()
+    size = np.linalg.norm(np.asarray(current_density), axis=1)
+    return np.where((size > 1e-12 * np.asarray(conductivity) * span / np.cbrt(mesh.volumes()))[:, None], current_density, 0.0)
+
+
+def flag_contacts(doc, mesh, kwargs, faces, solution) -> None:
+    """``W-CONTACT-WITHOUT-AREA`` (``contact_without_area``). A temperature difference drives a current without a terminal too, so a
+    body may carry one that goes round in it. The nodes of an electrical contact are passed over: a current enters there."""
+    from . import contact_without_area
+    _name, p = next(iter(doc.si["physics"].items()))
+    resistor = p.get("external_resistor")
+    terminals = {key: faces[key] for key in (*(p.get("prescribed_electric_potential") or {}), *(p.get("inward_current") or {}),
+                                             *(resistor["boundaries"] if resistor else ()))}
+    tags = [tag for key, c in (p.get("contact") or {}).items() for tag in contact_tags(key, c["between"])]
+    skip = np.unique(np.concatenate([np.ravel(mesh.tagged_faces[tag]) for tag in tags])) if tags else None
+    more = {"skip": skip, "rounds": True}
+    if np.ndim(solution.temperature) == 1:
+        contact_without_area.flag(doc, mesh, solution.electrical_conductivity, _above_rounding(
+            mesh, solution.current_density, solution.electrical_conductivity, solution.seebeck_coefficient,
+            solution.electric_potential, solution.temperature), terminals, **more)
+        return
+    times, warm = np.asarray(solution.time), np.asarray(solution.temperature)
+    contact_without_area.flag_history(doc, mesh, (
+        (times[i], times[i + 1], lambda i=i: _fields_at(mesh, kwargs, solution.electric_potential[i], warm[i + 1])[0],
+         lambda i=i: _fields_at(mesh, kwargs, solution.electric_potential[i], warm[i + 1])[1])
+        for i in range(len(times) - 1)), terminals, **more)
 
 
 # ----------------------------------------------------------------------------- the results

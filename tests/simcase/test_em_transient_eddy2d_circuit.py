@@ -416,3 +416,35 @@ def test_a_side_along_minus_z_reverses_the_field():
     a, b = solve(plus), solve(minus)
     assert np.array_equal(a.current, b.current) and np.any(a.current)
     assert np.array_equal(a.magnetic_vector_potential, -b.magnetic_vector_potential)
+
+
+def test_the_largest_numerical_dissipation_of_an_equal_loss_and_give_back_is_the_first():
+    """BDF2 loses 0.5 C V^2 at the capacitor's first step and gives it back at the next: two magnitudes equal to
+    rounding. The summary named whichever rounded larger, so macOS (Accelerate) reported -2.45e-5 J at the second step
+    and Linux +2.45e-5 J at the first. Made one ulp larger at the give-back here, the report stays at the first step
+    (before the change it took the give-back's sign and time)."""
+    import dataclasses
+    from simcase import em_circuit
+    r = solve(charged(None, 1e-5))
+    solved = r.solved
+    lost = np.array(solved.numerical_dissipation, dtype=float)
+    k = int(np.argmax(np.abs(lost)))
+    lost[k + 1] = -np.nextafter(abs(lost[k]), np.inf)
+    tilted = dataclasses.replace(solved, numerical_dissipation=lost)
+    out = em_circuit.summary(tilted, r.solver_arguments["circuit"].ground, lambda v, q: {"value": v})
+    assert out["largest_numerical_dissipation"]["value"] == lost[k] > 0
+    assert out["largest_numerical_dissipation"]["time"]["value"] == solved.time[k]
+
+
+def test_a_numerical_dissipation_that_is_not_finite_is_reported_where_it_is():
+    """With a NaN in the series the tie rule found no step and raised IndexError (review of the rule above); the
+    summary reports the first value that is not finite at its step, as before the rule."""
+    import dataclasses
+    from simcase import em_circuit
+    r = solve(charged(None, 1e-5))
+    lost = np.array(r.solved.numerical_dissipation, dtype=float)
+    lost[3] = np.nan
+    out = em_circuit.summary(dataclasses.replace(r.solved, numerical_dissipation=lost),
+                             r.solver_arguments["circuit"].ground, lambda v, q: {"value": v})
+    assert np.isnan(out["largest_numerical_dissipation"]["value"])
+    assert out["largest_numerical_dissipation"]["time"]["value"] == r.solved.time[3]

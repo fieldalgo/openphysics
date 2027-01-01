@@ -142,6 +142,10 @@ def test_an_older_document_meshes_from_the_same_plc_as_on_main(worker, name):
     # of the reply's bytes, one for each face that has it, and the rest must be main's to the byte
     rest, pieces = VECTOR_AREA.subn(b"", job.stdout)
     assert pieces == sum("vector_area_mm2" in f for b in reply["bodies"] for f in b["face_table"]), name
+    # and the reply protocol, 10 when the hash was taken, is 11 since an assembly's display meshes are shared
+    # (cad_document_v17.md section 12), which changes no part document's reply but this number
+    assert reply["protocol"] == 11 and rest.count(b'"protocol":11') == 1, name
+    rest = rest.replace(b'"protocol":11', b'"protocol":10')
     if EXACT:
         assert hashlib.sha256(rest).hexdigest() == sha, name
 

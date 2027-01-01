@@ -36,6 +36,7 @@ docs/packages/simcase/flow3d.md.
 from __future__ import annotations
 
 import copy
+import functools
 import time
 import warnings
 from collections import Counter
@@ -49,6 +50,7 @@ from physmat.kernels import told_apart
 
 from . import mechanics3d as m3, results_common, thermal3d as t3, thermal3d_natural
 from .diagnostics import DocumentError
+from . import creeping_inertia, flow2d, straight_duct3d
 from .flow2d import (FLOW_RATE_LIMIT, MIDPOINT_CHANGE_LIMIT, engine_words, leak_text, pressure_uncertain, print_run,
                      solve_noting_pressure, velocity_jump_note, wall_leaks)
 from .registry import PhysicsKind, register
@@ -474,6 +476,8 @@ def validate(doc) -> None:
     if doc.si["results"].get("plots"):
         _refuse(f"results.plots: {kind} is headless; set results.plots to false", "results.plots")
     check_solver_keys(doc, p, path, kind)
+    duct = straight_duct3d.expected(doc, {b: np.array(v, dtype=float) for b, v in p["prescribed_velocity"].items()})
+    flow2d._flag_laminar_limit(doc, duct and duct[0])
 
 
 def _vector3(value, at, key):
@@ -751,6 +755,20 @@ def cells_across_noted(doc, dry=()):
                 "mesh.element_size, at least 3 cells across")))
 
 
+def fluid_of(doc, region_materials):
+    """``(density, viscosity)`` of the one fluid of a run, or None for two fluids or without a density (``straight_duct3d``)."""
+    materials = doc.si.get("materials") or {}
+    return straight_duct3d.one_fluid(set((region_materials or {}).values()), {m: v.get("mass_density") for m, v in materials.items()},
+                                     {m: v.get("dynamic_viscosity") for m, v in materials.items()})
+
+
+def prescribed_duct_flow(mesh, velocities, fluid):
+    """``straight_duct3d.flow_values`` of the prescribed velocities ``{tag: (3,)}`` on a fluid's mesh, or None."""
+    duct = fluid and straight_duct3d.find(mesh, velocities)
+    speed = duct and straight_duct3d.prescribed_speed(mesh, duct, velocities)
+    return None if speed is None else straight_duct3d.flow_values(duct, speed, *fluid)
+
+
 def solve(doc, quadratic, kwargs):
     """galerkin's solve of the document's type with ``kwargs`` (``solver_arguments``)."""
     if _entry(doc)[1]["type"] == NAVIER_STOKES:
@@ -760,9 +778,10 @@ def solve(doc, quadratic, kwargs):
     return solve_stokes_3d(quadratic, **kwargs)
 
 
-def solve_reported(doc, quadratic, kwargs, tag_of):
+def solve_reported(doc, quadratic, kwargs, tag_of, region_materials=None):
     """``solve``, with galerkin's refusals as ``DocumentError`` at the physics entry and a passage of too few cells
-    in the diagnostics of ``doc`` (``cells_across_noted``)."""
+    in the diagnostics of ``doc`` (``cells_across_noted``). With ``region_materials`` a flow that does not converge in a straight
+    duct above ``flow2d.LAMINAR_LIMIT`` also says its Reynolds number."""
     from galerkin.navier_stokes import NavierStokesConvergenceError
     _name, p, path = _entry(doc)
     authored = {b: tuple(float(c) for c in v) for b, v in p["prescribed_velocity"].items()}
@@ -777,7 +796,9 @@ def solve_reported(doc, quadratic, kwargs, tag_of):
         raise DocumentError(f"{path}: the Navier–Stokes iteration does not converge ({engine_words(exc)}; "
                             f"{len(history)} steps"
                             f"{last}); the Reynolds number may be too high for a start from the Stokes flow: lower the "
-                            "velocity or the density, or raise the viscosity", path=path, code="E-DOMAIN") from exc
+                            "velocity or the density, or raise the viscosity" + flow2d.added_words(lambda: prescribed_duct_flow(
+                                quadratic.linear_mesh, document_velocities(doc, tag_of), fluid_of(doc, region_materials))),
+                            path=path, code="E-DOMAIN") from exc
     except ImportError as exc:                       # galerkin's AMGUnavailableError: PyAMG went missing
         raise DocumentError(f"{path}.solver: {exc}", path=f"{path}.solver", code="E-DEPENDENCY-MISSING") from exc
     except ValueError as exc:
@@ -879,11 +900,14 @@ def _finish(doc, mesh, route, built, t0, verbose):
     if memory is not None and verbose:
         print(memory_line(memory))
     start = time.perf_counter()
-    solved = solve_reported(doc, quadratic, kwargs, tag_of)
+    solved = solve_reported(doc, quadratic, kwargs, tag_of, region_materials)
     result = Flow3DRunResult(doc, solve_mesh, route, region_materials, kwargs, taken, solved,
                              {"mesh": t_mesh, "solve": time.perf_counter() - start}, [], split, tag_of, memory,
                              boundary_values(quadratic, document_velocities(doc, tag_of))[2])
     result.flag_prescribed_flow()
+    flow2d._flag_laminar_limit(doc, result.duct_flow)
+    if result.inertia_check is not None:
+        creeping_inertia.flag(doc, result.inertia_check, NAVIER_STOKES)
     named = {tag: name for name, tag in tag_of.items()}
     note = velocity_jump_note({named[t]: {named[u]: n for u, n in others.items()} for t, others in taken.items()},
                               _entry(doc)[1]["prescribed_velocity"], f"{_entry(doc)[2]}.prescribed_velocity")
@@ -978,6 +1002,36 @@ class Flow3DRunResult:
         floor = CROSSING_SHARE * max((abs(v) for v in flow.values()), default=0.0)
         return {b: face_mean(self.mesh.nodes, self.mesh.tagged_faces[t], self.pressure) for b, t in self.tag_of.items()
                 if b in flow and b not in walls and abs(flow[b]) > floor}
+
+    @functools.cached_property
+    @flow2d.duct_kept
+    def duct_flow(self):
+        """``{"shape", "hydraulic_diameter", "mean_speed", "reynolds_number"}`` in SI of one fluid with a density in one straight
+        round or rectangular duct (``straight_duct3d.find``), at the solved mean speed; else None."""
+        fluid = fluid_of(self.doc, self.region_materials)
+        duct = fluid and straight_duct3d.find(self.mesh, document_velocities(self.doc, self.tag_of))
+        return duct and straight_duct3d.flow_values(duct, duct.mean_speed(len(self.mesh.nodes), self.edges, self.velocity), *fluid)
+
+    @functools.cached_property
+    def inertia_check(self):
+        """``creeping_inertia.judge`` of a creeping flow, or ``{"reason": ...}``; None with inertia."""
+        return None if self.physics_type != STOKES else self._left_out()
+
+    @creeping_inertia.kept
+    def _left_out(self):
+        density = creeping_inertia.conditions(_entry(self.doc)[1], set(self.region_materials.values()), self.doc.si.get("materials") or {})
+        faces, opposite = creeping_inertia.outer_faces(self.mesh.tets)
+        still, given = np.zeros(len(faces), dtype=bool), np.zeros(len(faces), dtype=bool)
+        keys = straight_duct3d._rows(faces, len(self.mesh.nodes))
+        order = np.argsort(keys)
+        for tag, value in document_velocities(self.doc, self.tag_of).items():
+            rows = straight_duct3d._rows(self.mesh.tagged_faces[tag], len(self.mesh.nodes))
+            at = order[np.minimum(np.searchsorted(keys[order], rows), len(keys) - 1)]
+            if np.any(keys[at] != rows):
+                raise creeping_inertia.NotJudged("a velocity is prescribed inside the fluid")
+            given[at], still[at] = True, not any(value)
+        return creeping_inertia.judge(self.node_coordinates, self.mesh.tets, self.edges, self.velocity, faces, opposite, still, given, density,
+                                      float(self.solved.viscous_dissipation), self.solved.mesh)
 
     def _body_potential(self, a, b) -> float:
         """Pa: what the body force alone, at rest, makes the pressure at the centre of ``b`` higher than at that of ``a``."""
@@ -1107,7 +1161,9 @@ class Flow3DRunResult:
                 lines.append(f"prescribed flow rate: {b} {flow['requested']:.8g} m^3/s, solved {flow['actual']:.8g}; the "
                              f"velocity normal to it is {flow['velocity_factor']:.6g} times the prescribed one, because "
                              "its edge keeps another boundary's velocity")
-        lines += self.pressure_lines()
+        lines += flow2d.duct_line(self.duct_flow, self) + self.pressure_lines()
+        if self.inertia_check is not None:
+            lines.append(creeping_inertia.line(self.inertia_check))
         if self.physics_type == NAVIER_STOKES:
             history = self.solved.newton_residuals
             lines.append(f"nonlinear steps: {int(self.solved.iteration_count)}" + (
@@ -1184,6 +1240,9 @@ class Flow3DRunResult:
             out["newton_residuals"] = [float(r) for r in s.newton_residuals]
             out["iteration_count"] = int(s.iteration_count)
         out.update(solver_summary(p, s, self.memory))
+        out.update(flow2d.duct_summary(self.duct_flow))
+        if self.inertia_check is not None:
+            out["inertia_check"] = creeping_inertia.summary_entry(self.inertia_check)
         out["save_fields"] = doc.si["results"]["save_fields"]
         results_common.dumps_summary(out)
         return out
@@ -1229,6 +1288,9 @@ def summary_text(doc) -> str:
         f"{_authored(doc, 'mesh.element_size')}",
         f"  {'; '.join(loads)}; other exterior faces stress-free; a point two prescribed_velocity names hold takes the "
         "first name's value",
+        *([] if kind == NAVIER_STOKES else [
+            "  creeping flow leaves out inertia: right for slow or very viscous flow, a Reynolds number below about 1; for water or "
+            "air in a pipe take flow.navier_stokes3d with a mass_density"]),
         "  output: velocity (m/s, P2), pressure (Pa, P1), flow rate per boundary, wall shear, dissipation"])
 
 

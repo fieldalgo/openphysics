@@ -294,6 +294,45 @@
   - **다음 조치:** "이제 이 형식의 V2a가 (d)를 잡습니다(사후)"
   - **영향:** 2D 부력 유동: 정상 층류 자연 대류(Boussinesq): 확립되지 않음: "dmu/dT를 빼도 차이가 9.3e-9로 1e-6 아래에 머물렀습니다"
 
+### [buoyant_flow3d.md](../packages/galerkin/buoyant_flow3d.md)
+
+- **항목** ([검증](../packages/galerkin/buoyant_flow3d.md#검증)): 검사: G1 차수, 유체 + 고체층; 사례: z = 1/2 위에 고체(k_s 4, rho_c 0), 두 안정화 모두; 기준: 위와 같음; 측정: u L2 2.68, u H1 1.60(기준 2.8, 1.8): 등록했으나 미충족; T 3.08과 1.91, p 3.01은 충족
+  - **원인:** "유체층이 높이의 절반이고 u ∝ sin²(2πz)여서 n = 8에서 아직 점근 영역 앞입니다."
+  - **다음 조치:** "사후로 n = 8 → 12에서는 차수가 u L2 2.99, u H1 1.90, T L2 3.09, T H1 1.94, p L2 2.91"
+  - **영향:** 3D 부력 유동: 정상 층류 자연 대류(Boussinesq): 확립되지 않음: "u L2 2.68, u H1 1.60(기준 2.8, 1.8)"
+- **항목** ([검증](../packages/galerkin/buoyant_flow3d.md#검증)): 검사: G11 증가; 사례: 옆면을 데운 정육면체의 선형 풀이당 평균 FGMRES 반복; 기준: Ra 1e4에서 it(n = 16) / it(n = 8) ≤ 1.5; n = 12에서 it(Ra 1e5) / it(Ra 1e3) ≤ 3; 측정: 280.8 / 123.4 = 2.28: 등록했으나 미충족; n = 12의 Ra 1e5는 수렴하지 않음(선형 풀이가 한도 1,000에 닿음, 참 상대 잔차 3.9e-10, 목표 1.5e-12): 등록했으나 미충족
+  - **원인:** "등록에서 유동 블록에 대해 예측한 대로 반복 수가 n과 함께 늘어, 큰 메시에서 멈춥니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 3D 부력 유동: 정상 층류 자연 대류(Boussinesq): 확립되지 않음: "Ra 1e4에서 it(n = 16) / it(n = 8) ≤ 1.5"
+- **항목** ([검증](../packages/galerkin/buoyant_flow3d.md#검증)): 검사: G4 옆면을 데운 정육면체; 사례: Ra 1e3, 1e4, 1e5, n = 8~24; 기준: n = 24에서 뜨거운 벽 Nu가 Lo 외~Tric 외 범위의 0.3 % 안; 마지막 차이가 그 앞 차이의 절반 이하; 측정: n = 24 행은 하나도 수렴하지 않음(Ra 1e3: 49분 뒤 g/128에서 선형 풀이가 한도 1,000에 닿음; Ra 1e4: 3시간 넘게 걸릴 것으로 예측해 돌리지 않음; Ra 1e5: 51분 뒤 g/128에서 선형 풀이가 한도에 닿음): 셋 모두 등록했으나 미충족; [긴 행](../packages/galerkin/buoyant_flow3d.md#긴-행)
+  - **원인:** "`"gmres"` 반복 수는 n과 함께 늘어 선형 풀이가 반복 한도 1,000에 닿습니다"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 3D 부력 유동: 정상 층류 자연 대류(Boussinesq): 확립되지 않음: "n = 24 행은 하나도 수렴하지 않음"
+- **항목** ([검증](../packages/galerkin/buoyant_flow3d.md#검증)): 검사: G13 열 경계층 경고; 사례: 옆면을 데운 정육면체 Ra 1e5(n = 2, 6, 12와 벽 쪽으로 조밀한 n = 8)에서 보정; n = 4, 8, 접선 방향으로 조밀한 n = 8과 아래에서 데운 정육면체 Ra 2e4에서 시험; 기준: 시험 집합에서 조용한 나쁜 메시(Nu가 2 % 넘게 벗어남) 없음; 측정: c = 2.6674; n = 8(3.0 % 낮음)과 접선 메시(2.4 % 낮음)가 경고 없음: 등록했으나 미충족; 아래에서 데운 사례는 n = 6만 풀림(아래 표)
+  - **원인:** 문서에 없음
+  - **다음 조치:** 문서에 없음
+  - **영향:** 3D 부력 유동: 정상 층류 자연 대류(Boussinesq): 확립되지 않음: "n = 8(3.0 % 낮음)과 접선 메시(2.4 % 낮음)가 경고 없음"
+- **항목** ([검증](../packages/galerkin/buoyant_flow3d.md#검증)): - **고체층이 있는 G1, 등록했으나 미충족.** n = 4 → 8의 속도 차수는 두 안정화 모두 u L2 2.68, u H1 1.60으로 기준 2.8과 1.8에 못 미칩니다. 온도와 압력 차수는 충족합니다. 유체층이 높이의 절반이고 u ∝ sin²(2πz)여서 n = 8에서 아직 점근 영역 앞입니다. 느린 테스트는 못 미친 각 차수를 기록값의 0.05 안에 묶어 두어 어느 쪽으로 바뀌어도 드러납니다. 사후로 n = 8 → 12에서는 차수가 u L2 2.99, u H1 1.90, T L2 3.09, T H1 1.94, p L2 2.91(`"none"`; `"supg"`는 0.01 안)로 모두 기준 위입니다. 등록한 n = 4 → 8 기준은 여전히 미충족입니다.
+  - **원인:** "유체층이 높이의 절반이고 u ∝ sin²(2πz)여서 n = 8에서 아직 점근 영역 앞입니다."
+  - **다음 조치:** "사후로 n = 8 → 12에서는 차수가 u L2 2.99, u H1 1.90, T L2 3.09, T H1 1.94, p L2 2.91"
+  - **영향:** 3D 부력 유동: 정상 층류 자연 대류(Boussinesq): 확립되지 않음: "n = 4 → 8의 속도 차수는 두 안정화 모두 u L2 2.68, u H1 1.60으로 기준 2.8과 1.8에 못 미칩니다"
+- **항목** ([긴 행](../packages/galerkin/buoyant_flow3d.md#긴-행)): G4는 세 Rayleigh 수 모두 등록했으나 미충족입니다: n = 24 행은 하나도 수렴하지 않았고, 풀리지 않은 행은 미충족입니다. `"gmres"` 반복 수는 n과 함께 늘어 선형 풀이가 반복 한도 1,000에 닿습니다(아래 G11 참고). Ra 1e5에서는 n = 16부터 그렇습니다. 수렴한 행에서 Ra 1e3은 n = 8과 12에서 범위 안이고 n = 16에서 0.004 %, n = 20에서 0.006 % 범위보다 높으며(1.07107), 차이는 8.8e-5(n = 12 → 16)와 2.6e-5(16 → 20)입니다. Ra 1e4는 n = 8에서 범위보다 0.31 % 낮고, n = 12에서 0.025 % 낮고, n = 16에서 0.010 % 높습니다(2.05441). Ra 1e5는 수렴한 가장 고운 메시 n = 12에서 4.3329보다 0.48 % 낮습니다.
+  - **원인:** "`"gmres"` 반복 수는 n과 함께 늘어 선형 풀이가 반복 한도 1,000에 닿습니다"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 3D 부력 유동: 정상 층류 자연 대류(Boussinesq): 확립되지 않음: "n = 24 행은 하나도 수렴하지 않았고"
+- **항목** ([긴 행](../packages/galerkin/buoyant_flow3d.md#긴-행)): 두 증가 기준은 모두 등록했으나 미충족입니다: Ra 1e4에서 it(n = 16) / it(n = 8)은 기준 1.5에 대해 2.28이고, n = 12에서 Ra 1e5는 수렴하지 않았습니다(수정안: 한도로 멈춘 행은 그 행이 맡은 기준을 놓친 것). 같은 n에서 Ra 1e3은 156.0이 필요했습니다. 등록에서 유동 블록에 대해 예측한 대로 반복 수가 n과 함께 늘어, 큰 메시에서 멈춥니다.
+  - **원인:** "등록에서 유동 블록에 대해 예측한 대로 반복 수가 n과 함께 늘어, 큰 메시에서 멈춥니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 3D 부력 유동: 정상 층류 자연 대류(Boussinesq): 확립되지 않음: "Ra 1e4에서 it(n = 16) / it(n = 8)은 기준 1.5에 대해 2.28이고"
+- **항목** ([긴 행](../packages/galerkin/buoyant_flow3d.md#긴-행)): c* = 2.9638(n = 6)이므로 c = 0.9 c* = 2.6674입니다. 기준은 등록했으나 미충족입니다: 나쁜 시험 메시 둘, n = 8과 접선 방향으로 조밀한 메시가 경고 없이 지나갑니다. 아래에서 데운 정육면체는 판정할 수 없었습니다: 롤 시작(크기 rho beta dT \|g\|의 롤 하나 모양 체적력으로 한 번 푼 것)이 n = 4, 8, 12와 n = 16 기준에서 수렴하지 않아 기준 Nu가 없습니다. 시험 집합에서 거짓 경보는 없습니다.
+  - **원인:** 문서에 없음
+  - **다음 조치:** 문서에 없음
+  - **영향:** 3D 부력 유동: 정상 층류 자연 대류(Boussinesq): 확립되지 않음: "나쁜 시험 메시 둘, n = 8과 접선 방향으로 조밀한 메시가 경고 없이 지나갑니다"
+- **항목** ([한계](../packages/galerkin/buoyant_flow3d.md#한계)): - **열 경계층.** 열 경계층 경고는 벽 셀의 두께만 L Ra^(-1/4)와 비교합니다. 벽 셀이 이를 통과한 메시도 벽 열이 몇 퍼센트 벗어날 수 있습니다: Ra 1e5에서 옆면을 데운 정육면체는 n = 8에서 3.0 %, 가로 8개·벽을 따라 16개 셀에서 2.4 % 낮았고, 둘 다 경고가 없었습니다(G13, 등록했으나 미충족).
+  - **원인:** "열 경계층 경고는 벽 셀의 두께만 L Ra^(-1/4)와 비교합니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 3D 부력 유동: 정상 층류 자연 대류(Boussinesq): 확립되지 않음: "벽 셀이 이를 통과한 메시도 벽 열이 몇 퍼센트 벗어날 수 있습니다"
+
 ### [chaboche_plasticity3d.md](../packages/galerkin/chaboche_plasticity3d.md)
 
 - **항목** ([검증](../packages/galerkin/chaboche_plasticity3d.md#검증)): T3; 확인: 이어진 잔차 셋에서 추정한 뉴턴 차수, 구 n = 4; 기준: ≥ 90 %가 차수 ≥ 1.8; 측정: 24개 중 50 %, 최소 1.64; **등록했으나 미충족**
@@ -2644,7 +2683,7 @@
   - **원인:** "등록한 두 신호(정확 해에서 먼 두 번째 해, 또는 1e-3 위의 정체) 어느 쪽도 나타나지 않으므로, 원인은 «단계가 모자람» 이상으로는 가려지지 않습니다."
   - **다음 조치:** "메시 순차, 그리고 새 등록에서 V4와 V5를 다시 판정합니다."
   - **영향:** Spalart–Allmaras 모델의 2D RANS: 확립되지 않음: "1 % 안; 오차 감소"
-- **항목** ([2단계(2026-12-21)](../packages/galerkin/rans.md#2단계2026-12-21)): 검사: T1, 계산한 Re_θ에서 c_f 대 Coles–Fernholz, M3; 등록 기준: x = 0.5, 0.97, 1.5, 1.9에서 5 % 안; 측정: +16.8, +16.9, +13.2, +14.0 %; 판정: registered, not met(등록, 미충족)
+- **항목** ([2단계(2026-12-21)](../packages/galerkin/rans.md#2단계2026-12-21)): 검사: T1, 계산한 Re_θ에서 c_f 대 Coles–Fernholz, M3; 등록 기준: x = 0.5, 0.97, 1.5, 1.9에서 5 % 안; 측정: +16.8, +16.9, +13.2, +14.0 %(각각 ±3 % 톱니 위의 한 점, 아래 사후 문단); 판정: registered, not met(등록, 미충족)
   - **원인:** "위의 사후 진단(θ를 높이 전체에서 적분)은 그대로이며, 연구는 다른 원인을 주장하지 않습니다."
   - **다음 조치:** "평판의 다음 조치는 더 고운 격자 수준과 고친 θ로 다시 등록하는 것입니다."
   - **영향:** Spalart–Allmaras 모델의 2D RANS: 확립되지 않음: "x = 0.5, 0.97, 1.5, 1.9에서 5 % 안"
@@ -2652,7 +2691,7 @@
   - **원인:** "T2의 등록 값은 x = 1.5에서 θ 기울기의 잡음이 지배합니다."
   - **다음 조치:** "평판의 다음 조치는 더 고운 격자 수준과 고친 θ로 다시 등록하는 것입니다."
   - **영향:** Spalart–Allmaras 모델의 2D RANS: 확립되지 않음: "x = 0.5, 0.97, 1.5에서 3 % 안"
-- **항목** ([2단계(2026-12-21)](../packages/galerkin/rans.md#2단계2026-12-21)): 검사: T4, M1, M2, M3에서 c_f(0.97); 등록 기준: 차이가 줄어듦; \|M3 − M2\| ≤ 2 %; 측정: 2.677e-3, 2.720e-3, 2.795e-3: 차이 4.3e-5 다음 7.4e-5; 2.66 %; 판정: registered, not met(등록, 미충족)
+- **항목** ([2단계(2026-12-21)](../packages/galerkin/rans.md#2단계2026-12-21)): 검사: T4, M1, M2, M3에서 c_f(0.97); 등록 기준: 차이가 줄어듦; \|M3 − M2\| ≤ 2 %; 측정: 2.677e-3, 2.720e-3, 2.795e-3: 차이 4.3e-5 다음 7.4e-5; 2.66 %(M3는 ±3 % 톱니 위의 한 점, 아래 사후 문단); 판정: registered, not met(등록, 미충족)
   - **원인:** "T4가 실패한 원인은 c_f가 M2에서 M3로 여전히 오르는 것입니다."
   - **다음 조치:** "평판의 다음 조치는 더 고운 격자 수준과 고친 θ로 다시 등록하는 것입니다."
   - **영향:** Spalart–Allmaras 모델의 2D RANS: 확립되지 않음: "차이가 줄어듦; \|M3 − M2\| ≤ 2 %"
@@ -3932,6 +3971,53 @@
   - **다음 조치:** "대역마다 주파수를 늘려 다시 풀고 견주어 보십시오."
   - **영향:** 1/3 옥타브 대역의 투과 손실과 흡음: 확립되지 않음: "모든 경우에서 12 %보다 적으리라 예상했으나"
 
+### [buoyant_flow3d.md](../packages/simcase/buoyant_flow3d.md)
+
+- **항목** ([검증](../packages/simcase/buoyant_flow3d.md#검증)): 기준: K11 반올림; 사례: n = 2 정육면체, 593.15 K에서 벽 온도 차 1e-6 K와 1e-10 K, 같은 차의 0 K 엔진과 비교(문서는 0 K를 거부); 문턱: 1e-6 K: 1e-7 안, 경고 없음; 1e-10 K: `prescribed_temperature`의 `W-ROUNDING-RESOLUTION`, 밝힌 분해능이 잰 속도 오차 이상; 측정: 1e-6 K: 1.1e-15, 경고 없음(0 K와 같음). 1e-10 K: 등록했으나 미충족: 엔진이 풀이를 거부하므로(eps T0 / dT = 1.3e-3, 한도 1e-3 위) 종류도 `prescribed_temperature`에서 `E-CONTRACT`로 거부함; 사후로 3e-10 K(4.4e-4)는 코드를 주며 밝힌 값 4.4e-4 대 잰 값 2.8e-11
+  - **원인:** "엔진이 풀이를 거부하므로(eps T0 / dT = 1.3e-3, 한도 1e-3 위)"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 3D 문서의 자연 대류(`thermal.buoyant3d`): 확립되지 않음: "1e-10 K: `prescribed_temperature`의 `W-ROUNDING-RESOLUTION`, 밝힌 분해능이 잰 속도 오차 이상"
+- **항목** ([틀린 답 알리기 (두 번째 등록, 2026-12-31)](../packages/simcase/buoyant_flow3d.md#틀린-답-알리기-두-번째-등록-2026-12-31)): 기준: R-A3 모서리의 권고; 관문: 권한 크기로 다시 풀면 5 % 안이거나 다시 경고; 잰 값: 권한 크기 2.1, 1.6, 1.2 mm는 종류의 크기 한도 위(미지수 274,680~901,722개, 한도 154,457)라 거부됨: 등록, 미충족. 말없이 틀린 채 남은 메시는 없음; 크기를 반으로 줄이면 중력 0 모서리 상자가 69 %에서 30 % 높음으로, 3 mm와 2.5 mm에서 11.9 %로 줄었음
+  - **원인:** "종류의 크기 한도 위(미지수 274,680~901,722개, 한도 154,457)라 거부됨"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 3D 문서의 자연 대류(`thermal.buoyant3d`): 확립되지 않음: "권한 크기 2.1, 1.6, 1.2 mm"
+- **항목** ([틀린 답 알리기 (두 번째 등록, 2026-12-31)](../packages/simcase/buoyant_flow3d.md#틀린-답-알리기-두-번째-등록-2026-12-31)): 기준: R-CD2 맞는 메시는 조용; 관문: 맞는 메시 10개 이상, 경고 없음; 잰 값: 맞는 메시 12개, 조용 10개; Ra 2000에서 아래를 데운 정육면체는 두 메시 모두 `W-REST-ABOVE-ONSET`: 등록, 미충족(경고의 임계는 무한 층의 1708; 닫힌 정육면체는 약 3400)
+  - **원인:** "경고의 임계는 무한 층의 1708; 닫힌 정육면체는 약 3400"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 3D 문서의 자연 대류(`thermal.buoyant3d`): 확립되지 않음: "Ra 2000에서 아래를 데운 정육면체는 두 메시 모두 `W-REST-ABOVE-ONSET`"
+- **항목** ([틀린 답 알리기 (두 번째 등록, 2026-12-31)](../packages/simcase/buoyant_flow3d.md#틀린-답-알리기-두-번째-등록-2026-12-31)): 기준: R-F2 실제 정지; 관문: Ra 6000에서 아래를 데워 정지로 남은 정육면체는 경고, Ra 2000은 조용; 잰 값: Ra 6000: max\|u\| L / alpha 0.33과 0.043, 경고; Ra 2000도 경고: 등록, 미충족
+  - **원인:** "경고의 임계는 무한 층의 1708; 닫힌 정육면체는 약 3400"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 3D 문서의 자연 대류(`thermal.buoyant3d`): 확립되지 않음: "Ra 2000도 경고"
+- **항목** ([틀린 답 알리기 (두 번째 등록, 2026-12-31)](../packages/simcase/buoyant_flow3d.md#틀린-답-알리기-두-번째-등록-2026-12-31)): 기준: J1 정사각 상자 A = 1, 2, 2.5 (2.5는 자기 임계 1,872와 비교); 관문: 0.85배에서 경고 없음; 1.15배에서 정지로 끝나면 `W-REST-ABOVE-ONSET`; 잰 값: 12개 중 11개가 요구대로(max\|u\| L / alpha 0.016~0.22); 3.3 mm의 A = 2.5, 1.15배는 수렴하지 않아 거부: 판정 불가
+  - **원인:** "수렴하지 않아 거부"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 3D 문서의 자연 대류(`thermal.buoyant3d`): 확립되지 않음: "3.3 mm의 A = 2.5, 1.15배는 수렴하지 않아 거부: 판정 불가"
+- **항목** ([틀린 답 알리기 (두 번째 등록, 2026-12-31)](../packages/simcase/buoyant_flow3d.md#틀린-답-알리기-두-번째-등록-2026-12-31)): 기준: J3 옆면 하나를 연 정육면체, Ra 2500; 관문: 여전히 경고(1708); 잰 값: 등록, 미충족: 연 정육면체는 정지로 남지 않아(max\|u\| L / alpha 6.8, 열린 면으로 공기가 들어옴) 경고의 조건에 닿지 않음; 열린 상자의 1708은 엔진 시험이 보임(사후)
+  - **원인:** "연 정육면체는 정지로 남지 않아(max\|u\| L / alpha 6.8, 열린 면으로 공기가 들어옴)"
+  - **다음 조치:** "열린 상자의 1708은 엔진 시험이 보임(사후)"
+  - **영향:** 3D 문서의 자연 대류(`thermal.buoyant3d`): 확립되지 않음: "경고의 조건에 닿지 않음"
+- **항목** ([틀린 답 알리기 (두 번째 등록, 2026-12-31)](../packages/simcase/buoyant_flow3d.md#틀린-답-알리기-두-번째-등록-2026-12-31)): 기준: K3 표에 없는 모양 여섯(A = 0.33, 0.6, 0.9, 1.25, 3.5, 5)을 각자 임계의 0.85배와 1.15배, H/5에서; 관문: 아래는 조용; 위는 정지면 경고; 잰 값: 판정된 9개 중 9개 요구대로; H/5의 A = 5(둘)는 크기 한도 위, A = 3.5의 1.15배는 수렴하지 않음: 판정 불가. 사후로 H/4: A = 3.5 1.15배 경고, A = 5 0.85배 조용, A = 5 1.15배 수렴하지 않음
+  - **원인:** "H/5의 A = 5(둘)는 크기 한도 위, A = 3.5의 1.15배는 수렴하지 않음"
+  - **다음 조치:** "사후로 H/4: A = 3.5 1.15배 경고, A = 5 0.85배 조용, A = 5 1.15배 수렴하지 않음"
+  - **영향:** 3D 문서의 자연 대류(`thermal.buoyant3d`): 확립되지 않음: "판정 불가"
+- **항목** ([틀린 답 알리기 (두 번째 등록, 2026-12-31)](../packages/simcase/buoyant_flow3d.md#틀린-답-알리기-두-번째-등록-2026-12-31)): 기준: L2 1 mK로 옆을 데운 정육면체, 16 mm; 관문: `W-MESH-CHANGE`; 잰 값: 등록, 미충족: 1 mK에서 정육면체는 전도이고(Ra 0.8) 점검은 이루어져 3.9e-7을 잼; 1 mK가 바닥에 걸리지 않고 판정됨은 시험이 지킴
+  - **원인:** "1 mK에서 정육면체는 전도이고(Ra 0.8) 점검은 이루어져 3.9e-7을 잼"
+  - **다음 조치:** "1 mK가 바닥에 걸리지 않고 판정됨은 시험이 지킴"
+  - **영향:** 3D 문서의 자연 대류(`thermal.buoyant3d`): 확립되지 않음: "1 mK에서 정육면체는 전도이고(Ra 0.8)"
+- **항목** ([너비가 다른 상자(네 번째 등록, 2027-01-01)](../packages/simcase/buoyant_flow3d.md#너비가-다른-상자네-번째-등록-2027-01-01)): 판정: Q2 같은 실행: 맞는 정지는 경고하지 않음; 기준: `W-REST-ABOVE-ONSET` 없음; 측정: 등록, 미충족: 11개 중 6개를 경고함. 틀린 것은 규칙이 아니라 기준임: 한 번에 놓으면 Newton은 임계의 두 배에서도 정지로 돌아갔음(잰 임계는 Rayleigh 수의 절반임). 사후에, 높이만 한 너비의 소용돌이들로 밀고 힘을 단계로 놓으면(1, 0.5, 0.25, 0.1, 0.03, 0.01, 0) 여섯 모두 움직이고 벽 열이 13~74 % 다름. 그러므로 경고한 실행은 모두 틀렸고, 맞는 실행(모두 0.85배)은 조용하거나 `I-REST-BETWEEN-ONSETS`를 가짐
+  - **원인:** "틀린 것은 규칙이 아니라 기준임: 한 번에 놓으면 Newton은 임계의 두 배에서도 정지로 돌아갔음"
+  - **다음 조치:** "사후에, 높이만 한 너비의 소용돌이들로 밀고 힘을 단계로 놓으면(1, 0.5, 0.25, 0.1, 0.03, 0.01, 0) 여섯 모두 움직이고 벽 열이 13~74 % 다름"
+  - **영향:** 3D 문서의 자연 대류(`thermal.buoyant3d`): 확립되지 않음: "11개 중 6개를 경고함"
+- **항목** ([너비가 다른 상자(네 번째 등록, 2027-01-01)](../packages/simcase/buoyant_flow3d.md#너비가-다른-상자네-번째-등록-2027-01-01)): 판정: Q 4 mm의 80 × 20 × 40 mm 상자; 기준: 판정됨; 측정: 판정 불가: 셋 모두 `E-CONTINUATION-STOPPED`로 거부됨. 사후에 5 mm: 0.85배는 조용하고 맞음; 1.15배는 경고하고 틀림(등록 기준으로 1.3 %, 단계 기준으로 9.4 %); 2.0배는 경고하고 틀림(등록 기준으로는 맞음, 단계 기준으로 61.5 % 다름)
+  - **원인:** "셋 모두 `E-CONTINUATION-STOPPED`로 거부됨"
+  - **다음 조치:** "사후에 5 mm: 0.85배는 조용하고 맞음; 1.15배는 경고하고 틀림(등록 기준으로 1.3 %, 단계 기준으로 9.4 %)"
+  - **영향:** 3D 문서의 자연 대류(`thermal.buoyant3d`): 확립되지 않음: "판정 불가"
+- **항목** ([거짓 경고 없는 거친 메시(여섯 번째 등록, 2027-01-01)](../packages/simcase/buoyant_flow3d.md#거짓-경고-없는-거친-메시여섯-번째-등록-2027-01-01)): 판정: C1 참 임계의 1.2, 1.6배; 기준: 정지는 모두 경고; 측정: 판정된 19개 중 19개; 8 mm의 60 × 20 × 60, 1.2배는 `E-CONTINUATION-STOPPED`로 거부(판정 불가)
+  - **원인:** "8 mm의 60 × 20 × 60, 1.2배는 `E-CONTINUATION-STOPPED`로 거부(판정 불가)"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 3D 문서의 자연 대류(`thermal.buoyant3d`): 확립되지 않음: "판정 불가"
+
 ### [cad_document_v16.md](../packages/simcase/cad_document_v16.md)
 
 - **항목** ([19.7 등록 사례](../packages/simcase/cad_document_v16.md#197-등록-사례)): - **SW1**: 10 × 10 × 100 mm의 매달린 막대, z 위쪽, 윗면은 롤러(`u_z = 0`), x = 0과 y = 0에 롤러, `[0, 0, -g]`. 그러면 `σ_zz = ρ g z`(z는 자유단에서), 다른 응력은 모두 0, `u_z = ρ g (z² − L²) / (2E)`, 자유단 이동은 `ρ g L² / (2E)` = 1.912e-9 m, 가장 큰 응력은 `ρ g L` = 7 649 Pa입니다. 요소 차수 2에서 정확합니다(변위가 2차). 차수 1에서는 세 크기에 걸쳐 오차가 h의 2차로 줄어듭니다. 고정한 윗면도, `ν` ≠ 0인 롤러도 정확하지 않습니다. 차수 1에서 등록했으나 미충족: h 2.5 mm와 1.25 mm 사이에서 가장 큰 절점 오차가 1.8 이상이 아니라 1.24의 차수로 줄었습니다(5, 2.5, 1.25 mm에서 자유단 이동의 8.25e-4, 2.23e-4, 9.47e-5). 결과를 본 뒤 잰 0.625 mm에서는 2.58e-5로 1.25 mm에서 1.88의 차수이므로, 1.25 mm 메시의 가장 큰 오차가 벗어난 값입니다.
@@ -4856,6 +4942,22 @@
   - **원인:** "결합이 아니라 메시입니다"
   - **다음 조치:** "다음 쌍(0.125 mm)의 차수는 0.95입니다"
   - **영향:** 다중물리 문서: 한 형상 위의 여러 물리와 결합: 확립되지 않음: "H3 응력, extrude"
+- **항목** ([전류로 뜨거워지고 유체가 식히는 부품](../packages/simcase/multiphysics_document.md#전류로-뜨거워지고-유체가-식히는-부품)): 검사: J4 공기가 가져가는 열; 사례: 0.5 mm의 버스바, 0.2, 0.5, 1 m/s: 생긴 열 − 알짜 엔탈피 유출 − 바깥 면으로 나간 열; 문턱: 열의 1e-3; 측정: 1.9e-3, 4.2e-3, 6.9e-3 (**등록했으나 미충족**)
+  - **원인:** "결합이 아니라 유동의 메시입니다"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 다중물리 문서: 한 형상 위의 여러 물리와 결합: 확립되지 않음: "J4 공기가 가져가는 열"
+- **항목** ([전류로 뜨거워지고 유체가 식히는 부품](../packages/simcase/multiphysics_document.md#전류로-뜨거워지고-유체가-식히는-부품)): 검사: J4 출구, 1 m/s; 사례: 0.5 mm의 버스바: 섞은 온도의 상승을 P/(ρcQ)로 나눔, Q는 입구 속도 × 단면; 문턱: 5 %; 측정: +5.4 % (**등록했으나 미충족**)
+  - **원인:** "결합이 아니라 유동의 메시입니다"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 다중물리 문서: 한 형상 위의 여러 물리와 결합: 확립되지 않음: "J4 출구, 1 m/s"
+- **항목** ([전류로 뜨거워지고 유체가 식히는 부품](../packages/simcase/multiphysics_document.md#전류로-뜨거워지고-유체가-식히는-부품)): 검사: J5 목, 평균 상승(slow); 사례: 폭이 절반인 목으로 이은 두 블록, 6 × 4 × 1 mm, 10 mm/s의 물; 0.8, 0.4, 0.2 mm(독립 값 없음); 문턱: 이어진 차가 2배 이상 줄어듦; 측정: 1.495, 1.457, 1.366 K (비 0.41: **등록했으나 미충족**)
+  - **원인:** "전류가 아니라 흐르는 물로 가는 열입니다"
+  - **다음 조치:** "이런 결과는 둘째 메시로 판단하십시오"
+  - **영향:** 다중물리 문서: 한 형상 위의 여러 물리와 결합: 확립되지 않음: "J5 목, 평균 상승(slow)"
+- **항목** ([전류로 뜨거워지고 유체가 식히는 부품](../packages/simcase/multiphysics_document.md#전류로-뜨거워지고-유체가-식히는-부품)): 검사: J5 목, 벽을 미는 힘(slow); 사례: 폭이 절반인 목으로 이은 두 블록, 6 × 4 × 1 mm, 10 mm/s의 물; 0.8, 0.4, 0.2 mm(독립 값 없음); 문턱: 이어진 차가 2배 이상 줄어듦; 측정: 7.453, 7.080, 6.560 N (비 0.72: **등록했으나 미충족**)
+  - **원인:** "전류가 아니라 흐르는 물로 가는 열입니다"
+  - **다음 조치:** "이런 결과는 둘째 메시로 판단하십시오"
+  - **영향:** 다중물리 문서: 한 형상 위의 여러 물리와 결합: 확립되지 않음: "J5 목, 벽을 미는 힘(slow)"
 
 ### [optimization.md](../packages/simcase/optimization.md)
 
@@ -5341,6 +5443,10 @@
   - **원인:** "닫힌 해에서 u_y와 압력이 정확히 0이라 기록에 반올림 오차만 남기 때문입니다"
   - **다음 조치:** 문서에 없음
   - **영향:** 실험적 모델 작업공간: 확립되지 않음: "쿠에트 기록 고정물을 float32 지도마다"
+- **항목** ([2D 화면의 두 실행 비교](../packages/simcase/workspace.md#2d-화면의-두-실행-비교)): - 입구 속도를 두 배로 한 Stokes 유동은 선형이어서, b의 모든 경계 유량이 a의 두 배와 1e-9 안에서 같습니다. 등록했으나 미달(2026-12-25): 차이 장이 a의 장과 1e-9 안에서 같음. 기록은 장을 float32로 담으므로, float32 배열 둘의 b − a는 a의 배열과 float32 반올림만큼 다릅니다. 사후로 보면 |a| + |b|의 2^-23 안에서 같습니다.
+  - **원인:** "기록은 장을 float32로 담으므로"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 실험적 모델 작업공간: 확립되지 않음: "차이 장이 a의 장과 1e-9 안에서 같음"
 - **항목** ([2D 화면의 시간에 따른 유동](../packages/simcase/workspace.md#2d-화면의-시간에-따른-유동)): 등록했으나 미달(2026-12-23): 모든 커널에서 기록 고정물의 float64 수가 각 값 자체 크기의 1e-9 이내. 정규화한 잔차 둘(뉴턴 잔차 약 1e-12, 질량 수지 잔차 약 1e-16)은 반올림 오차이며, Haswell, Sandybridge, Nehalem, Prescott에서 고정물(SkylakeX)과 제 크기의 1.0–3.25배 다릅니다. 다른 수는 모두 2.4e-14 안에서, float32 지도는 5.6e-15 안에서 같습니다. 사후로 정규화 척도(1)에 견주면 잔차는 1.9e-12 안에서 같습니다.
   - **원인:** "정규화한 잔차 둘(뉴턴 잔차 약 1e-12, 질량 수지 잔차 약 1e-16)은 반올림 오차이며"
   - **다음 조치:** 문서에 없음
@@ -5387,6 +5493,219 @@
   - **원인:** "X2′가 실패한 이유는 비아 옆 Si가 40 µm로 남기 때문입니다."
   - **다음 조치:** 문서에 없음
   - **영향:** 레퍼런스 도구 비교: 확립되지 않음: "X2′; 비교: 산화막과 비아를 3.4, 2.4, 1.7 µm로 세분화한 카드 1: e(1.7 µm)와 e(1.7) / e(3.4); 기준: 1e-2, 0.5"
+
+## validation
+
+### [platform-tests.md](platform-tests.md)
+
+- **항목** ([플랫폼의 반올림](platform-tests.md#플랫폼의-반올림)): 시험: `tests/galerkin/test_transient_heat_relaxes_to_ambient.py::test_a_body_cooled_to_its_ambient_runs_through`; 플랫폼: macOS; 등록 기준: step imbalance within 4 eps of the balance's own summands; 그곳에서 잰 값: 6.8 eps at step 48 (2.4e5 s); Linux: 0.39 eps; 판정: 등록, 미충족 (macOS)
+  - **원인:** "시험의 한계가 다른 BLAS, LAPACK, SuperLU 빌드의 반올림"
+  - **다음 조치:** "그런 한계와 첫 줄의 계수 4는 아직 정해지지 않았습니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: 6.8 eps at step 48 (2.4e5 s)"
+- **항목** ([플랫폼의 반올림](platform-tests.md#플랫폼의-반올림)): 시험: `tests/galerkin/test_transient_heat_relaxes_to_ambient.py::test_short_steps_after_the_body_has_relaxed_run_through`; 플랫폼: macOS; 등록 기준: the same run, then 20 short steps; 그곳에서 잰 값: stops at step 48, as above; Linux: passes; 판정: 등록, 미충족 (macOS)
+  - **원인:** "시험의 한계가 다른 BLAS, LAPACK, SuperLU 빌드의 반올림"
+  - **다음 조치:** "그런 한계와 첫 줄의 계수 4는 아직 정해지지 않았습니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: stops at step 48, as above"
+- **항목** ([플랫폼의 반올림](platform-tests.md#플랫폼의-반올림)): 시험: `tests/galerkin/test_state_space_structure3d.py::test_d2_the_static_response_is_that_of_the_full_model`; 플랫폼: macOS; 등록 기준: max relative difference <= 1e-9 (kappa eps = 8.9e-9, kappa = 4.0e7); 그곳에서 잰 값: 2.39e-9; Linux: 2.85e-10; 판정: 등록, 미충족 (macOS)
+  - **원인:** "시험의 한계가 다른 BLAS, LAPACK, SuperLU 빌드의 반올림"
+  - **다음 조치:** "그런 한계와 첫 줄의 계수 4는 아직 정해지지 않았습니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: 2.39e-9"
+- **항목** ([플랫폼의 반올림](platform-tests.md#플랫폼의-반올림)): 시험: `tests/galerkin/test_magnetostatics3d_nonlinear.py::test_linear_curve_one_iteration_and_stage_one_linkage`; 플랫폼: macOS; 등록 기준: two direct solves agree to 1e-12; 그곳에서 잰 값: 1.29e-12; Linux: 6.2e-13; 판정: 등록, 미충족 (macOS)
+  - **원인:** "시험의 한계가 다른 BLAS, LAPACK, SuperLU 빌드의 반올림"
+  - **다음 조치:** "그런 한계와 첫 줄의 계수 4는 아직 정해지지 않았습니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: 1.29e-12"
+- **항목** ([플랫폼의 반올림](platform-tests.md#플랫폼의-반올림)): 시험: `tests/galerkin/test_stokes_direct_acceptance.py::test_a_long_thin_channel`; 플랫폼: macOS; 등록 기준: error <= 1e-15 r + 1e-12 (1.0e-9 at r = 1e6); 그곳에서 잰 값: 1.07e-9 and 1.72e-9; Linux: 0.7e-10 to 2.1e-10; 판정: 등록, 미충족 (macOS)
+  - **원인:** "시험의 한계가 다른 BLAS, LAPACK, SuperLU 빌드의 반올림"
+  - **다음 조치:** "그런 한계와 첫 줄의 계수 4는 아직 정해지지 않았습니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: 1.07e-9 and 1.72e-9"
+- **항목** ([플랫폼의 반올림](platform-tests.md#플랫폼의-반올림)): 시험: `tests/galerkin/test_substructuring3d.py::test_sound_parts_are_not_refused`; 플랫폼: macOS; 등록 기준: rigid mass ratios 1 to rtol 1e-6; 그곳에서 잰 값: 1.5e-6; Linux: 8.2e-7; 판정: 등록, 미충족 (macOS)
+  - **원인:** "시험의 한계가 다른 BLAS, LAPACK, SuperLU 빌드의 반올림"
+  - **다음 조치:** "그런 한계와 첫 줄의 계수 4는 아직 정해지지 않았습니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: 1.5e-6"
+- **항목** ([플랫폼의 반올림](platform-tests.md#플랫폼의-반올림)): 시험: `tests/galerkin/test_static_rounding3d.py::test_a_small_part_is_judged_by_its_own_strain`; 플랫폼: macOS; 등록 기준: the unrefined error >= 1e-2 (the case shown); 그곳에서 잰 값: 9.96e-3; Linux: 6.1e-2; 판정: 등록, 미충족 (macOS)
+  - **원인:** "시험의 한계가 다른 BLAS, LAPACK, SuperLU 빌드의 반올림"
+  - **다음 조치:** "그런 한계와 첫 줄의 계수 4는 아직 정해지지 않았습니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: 9.96e-3"
+- **항목** ([플랫폼의 반올림](platform-tests.md#플랫폼의-반올림)): 시험: `tests/galerkin/test_plate_shell_rounding.py::test_very_thin_plates_deflect_as_thin_ones_do`; 플랫폼: macOS; 등록 기준: rounding estimate <= 1e-10; 그곳에서 잰 값: 1.35e-10; Linux: 5.1e-11; 판정: 등록, 미충족 (macOS)
+  - **원인:** "시험의 한계가 다른 BLAS, LAPACK, SuperLU 빌드의 반올림"
+  - **다음 조치:** "그런 한계와 첫 줄의 계수 4는 아직 정해지지 않았습니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: 1.35e-10"
+- **항목** ([플랫폼의 반올림](platform-tests.md#플랫폼의-반올림)): 시험: `tests/galerkin/test_electrostatic_actuation.py::test_b9_units`; 플랫폼: macOS; 등록 기준: unit-scaled path within 1e-9 of the largest; 그곳에서 잰 값: 1.07e-9; Linux: 4.6e-11; 판정: 등록, 미충족 (macOS)
+  - **원인:** "시험의 한계가 다른 BLAS, LAPACK, SuperLU 빌드의 반올림"
+  - **다음 조치:** "그런 한계와 첫 줄의 계수 4는 아직 정해지지 않았습니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: 1.07e-9"
+- **항목** ([플랫폼의 반올림](platform-tests.md#플랫폼의-반올림)): 시험: `tests/galerkin/test_heat_balance_floor.py::test_f1_the_3d_rod_is_accepted`; 플랫폼: macOS; 등록 기준: the rod's conservation residual above 1e-10 (the case the rule is for); 그곳에서 잰 값: 7.0e-11; Linux: above 1e-10; 판정: 등록, 미충족 (macOS)
+  - **원인:** "시험의 한계가 다른 BLAS, LAPACK, SuperLU 빌드의 반올림"
+  - **다음 조치:** "그런 한계와 첫 줄의 계수 4는 아직 정해지지 않았습니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: 7.0e-11"
+- **항목** ([플랫폼의 반올림](platform-tests.md#플랫폼의-반올림)): 시험: `tests/galerkin/test_transient_buoyant_flow.py::test_kelvin_m_a_slow_phase_at_a_few_eps_is_no_rounding_stop`; 플랫폼: macOS; 등록 기준: error <= 5 eps 300 / 3e-12 (0.111); 그곳에서 잰 값: 0.192; Linux: within; 판정: 등록, 미충족 (macOS)
+  - **원인:** "시험의 한계가 다른 BLAS, LAPACK, SuperLU 빌드의 반올림"
+  - **다음 조치:** "그런 한계와 첫 줄의 계수 4는 아직 정해지지 않았습니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: 0.192"
+- **항목** ([플랫폼의 반올림](platform-tests.md#플랫폼의-반올림)): 시험: `tests/galerkin/test_axisymmetric_tm0_lowfreq.py::test_l1_static_field_on_the_axis_patch`; 플랫폼: macOS; 등록 기준: field within 2 (kl)^2 + 1e-8 of (0, -1); 그곳에서 잰 값: 2.03e-8; Linux: 3.6e-15; 판정: 등록, 미충족 (macOS)
+  - **원인:** "시험의 한계가 다른 BLAS, LAPACK, SuperLU 빌드의 반올림"
+  - **다음 조치:** "그런 한계와 첫 줄의 계수 4는 아직 정해지지 않았습니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: 2.03e-8"
+- **항목** ([플랫폼의 반올림](platform-tests.md#플랫폼의-반올림)): 시험: `tests/galerkin/test_amg_cycle.py::test_a_scalar_cycle_smooths_its_one_by_one_blocks_bit_for_bit`; 플랫폼: macOS; 등록 기준: the sweep equals PyAMG's bit for bit; 그곳에서 잰 값: last bits differ; Linux: equal; 판정: 등록, 미충족 (macOS)
+  - **원인:** "시험의 한계가 다른 BLAS, LAPACK, SuperLU 빌드의 반올림"
+  - **다음 조치:** "그런 한계와 첫 줄의 계수 4는 아직 정해지지 않았습니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: last bits differ"
+- **항목** ([플랫폼의 반올림](platform-tests.md#플랫폼의-반올림)): 시험: `tests/galerkin/test_amg_cycle.py::test_the_scalar_sweep_is_used_whatever_the_index_type`; 플랫폼: macOS; 등록 기준: the same; 그곳에서 잰 값: last bits differ; Linux: equal; 판정: 등록, 미충족 (macOS)
+  - **원인:** "시험의 한계가 다른 BLAS, LAPACK, SuperLU 빌드의 반올림"
+  - **다음 조치:** "그런 한계와 첫 줄의 계수 4는 아직 정해지지 않았습니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: last bits differ"
+- **항목** ([플랫폼의 반올림](platform-tests.md#플랫폼의-반올림)): 시험: `tests/galerkin/test_amg_cycle.py::test_the_heat_and_elastic_preconditioners_use_the_cycle`; 플랫폼: macOS; 등록 기준: the same; 그곳에서 잰 값: last bits differ; Linux: equal; 판정: 등록, 미충족 (macOS)
+  - **원인:** "시험의 한계가 다른 BLAS, LAPACK, SuperLU 빌드의 반올림"
+  - **다음 조치:** "그런 한계와 첫 줄의 계수 4는 아직 정해지지 않았습니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: last bits differ"
+- **항목** ([플랫폼의 반올림](platform-tests.md#플랫폼의-반올림)): 시험: `tests/simcase/test_thermoelectric_physmat_sigma.py::test_e1_copper_at_450_k`; 플랫폼: macOS; 등록 기준: physmat's copper sigma at 450 K is 36416605.97232337 S/m; 그곳에서 잰 값: 36416605.97232338; Linux: 36416605.97232337; 판정: 등록, 미충족 (macOS)
+  - **원인:** "시험의 한계가 다른 BLAS, LAPACK, SuperLU 빌드의 반올림"
+  - **다음 조치:** "그런 한계와 첫 줄의 계수 4는 아직 정해지지 않았습니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: 36416605.97232338"
+- **항목** ([플랫폼의 반올림](platform-tests.md#플랫폼의-반올림)): 시험: `tests/galerkin/test_semiconductor_small_signal.py::test_gate_2_the_adjoint_scale_against_the_harmonic_one`; 플랫폼: Windows; 등록 기준: scale ratio <= 1.5; 그곳에서 잰 값: 1.5297; Linux: 1.498; 판정: 등록, 미충족 (Windows)
+  - **원인:** "시험의 한계가 다른 BLAS, LAPACK, SuperLU 빌드의 반올림"
+  - **다음 조치:** "그런 한계와 첫 줄의 계수 4는 아직 정해지지 않았습니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: 1.5297"
+- **항목** ([플랫폼의 반올림](platform-tests.md#플랫폼의-반올림)): 시험: `tests/galerkin/test_state_space_structure3d.py::test_r1_a_model_that_rounding_has_taken_over_is_refused`; 플랫폼: Windows; 등록 기준: at 1 MPa the model is built with an error estimate below 10; 그곳에서 잰 값: refused at 24.4; Linux: below 10; 판정: 등록, 미충족 (Windows)
+  - **원인:** "시험의 한계가 다른 BLAS, LAPACK, SuperLU 빌드의 반올림"
+  - **다음 조치:** "그런 한계와 첫 줄의 계수 4는 아직 정해지지 않았습니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: refused at 24.4"
+- **항목** ([플랫폼의 반올림](platform-tests.md#플랫폼의-반올림)): 시험: `tests/simcase/test_studio_frame.py::test_f7_the_record_fixtures_hold`; 플랫폼: Windows; 등록 기준: beam_modes' frequencies within the fixture's tolerance; 그곳에서 잰 값: 1.07e-9 apart; Linux: within; 판정: 등록, 미충족 (Windows)
+  - **원인:** "시험의 한계가 다른 BLAS, LAPACK, SuperLU 빌드의 반올림"
+  - **다음 조치:** "그런 한계와 첫 줄의 계수 4는 아직 정해지지 않았습니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: 1.07e-9 apart"
+- **항목** ([플랫폼의 반올림](platform-tests.md#플랫폼의-반올림)): 시험: `tests/simcase/test_studio_shell.py::test_p2_p_the_route_is_simcase_run_and_its_record_the_result`; 플랫폼: macOS; 등록 기준: the route within 20 s; 그곳에서 잰 값: 21.7 s; Linux: within; 판정: 등록, 미충족 (macOS)
+  - **원인:** "시험의 한계가 다른 BLAS, LAPACK, SuperLU 빌드의 반올림"
+  - **다음 조치:** "그런 한계와 첫 줄의 계수 4는 아직 정해지지 않았습니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: 21.7 s"
+- **항목** ([메시 생성기의 반올림](platform-tests.md#메시-생성기의-반올림)): 시험: `tests/simcase/test_mechanics_regions.py::test_r4_lame_thick_cylinder_converges_at_second_order`; 플랫폼: macOS, Windows; 등록 기준: orders >= 1.8; 그곳에서 잰 값: 1.73 (macOS), 1.75 (Windows); Linux: 1.89; 판정: 등록, 미충족 (macOS, Windows)
+  - **원인:** "메시가 다르고, 그에 달린 결과도 시험의 정밀도에서 다릅니다."
+  - **다음 조치:** "플랫폼 사이에 메시가 같아지면 다시 잽니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: 1.73 (macOS), 1.75 (Windows)"
+- **항목** ([메시 생성기의 반올림](platform-tests.md#메시-생성기의-반올림)): 시험: `tests/simcase/test_mechanics_connections3d.py::test_the_axial_frequency_of_a_rod_with_a_tip_mass_and_a_spring`; 플랫폼: macOS; 등록 기준: orders >= 1.8; 그곳에서 잰 값: 1.75; Linux: >= 1.8; 판정: 등록, 미충족 (macOS)
+  - **원인:** "메시가 다르고, 그에 달린 결과도 시험의 정밀도에서 다릅니다."
+  - **다음 조치:** "플랫폼 사이에 메시가 같아지면 다시 잽니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: 1.75"
+- **항목** ([메시 생성기의 반올림](platform-tests.md#메시-생성기의-반올림)): 시험: `tests/simcase/test_flow2d_prescribed_flow.py::test_q3_a_developing_channel_changes_by_less_than_a_percent`; 플랫폼: macOS; 등록 기준: change < 1 %; 그곳에서 잰 값: 1.43 %; Linux: 0.88 %; 판정: 등록, 미충족 (macOS)
+  - **원인:** "메시가 다르고, 그에 달린 결과도 시험의 정밀도에서 다릅니다."
+  - **다음 조치:** "플랫폼 사이에 메시가 같아지면 다시 잽니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: 1.43 %"
+- **항목** ([메시 생성기의 반올림](platform-tests.md#메시-생성기의-반올림)): 시험: `tests/simcase/test_mhd2d_user_findings.py::test_the_pressure_drop_between_two_applied_pressures`; 플랫폼: macOS; 등록 기준: second error below half the first; 그곳에서 잰 값: 0.0240 against 0.0223; Linux: below; 판정: 등록, 미충족 (macOS)
+  - **원인:** "메시가 다르고, 그에 달린 결과도 시험의 정밀도에서 다릅니다."
+  - **다음 조치:** "플랫폼 사이에 메시가 같아지면 다시 잽니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: 0.0240 against 0.0223"
+- **항목** ([메시 생성기의 반올림](platform-tests.md#메시-생성기의-반올림)): 시험: `tests/simcase/test_mhd2d_user_findings.py::test_an_inlet_beside_a_wall_says_that_its_mean_pressure_does_not_converge`; 플랫폼: macOS; 등록 기준: 4.9e-4 within 20 %; 그곳에서 잰 값: 7.8e-4; Linux: within; 판정: 등록, 미충족 (macOS)
+  - **원인:** "메시가 다르고, 그에 달린 결과도 시험의 정밀도에서 다릅니다."
+  - **다음 조치:** "플랫폼 사이에 메시가 같아지면 다시 잽니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: 7.8e-4"
+- **항목** ([메시 생성기의 반올림](platform-tests.md#메시-생성기의-반올림)): 시험: `tools/tests/test_warning_guide.py::test_the_skin_depth_run`; 플랫폼: macOS; 등록 기준: 9.42 within 0.02; 그곳에서 잰 값: 9.528; Linux: within; 판정: 등록, 미충족 (macOS)
+  - **원인:** "메시가 다르고, 그에 달린 결과도 시험의 정밀도에서 다릅니다."
+  - **다음 조치:** "플랫폼 사이에 메시가 같아지면 다시 잽니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: 9.528"
+- **항목** ([메시 생성기의 반올림](platform-tests.md#메시-생성기의-반올림)): 시험: `tools/tests/test_warning_guide.py::test_the_sliding_contact_run`; 플랫폼: macOS; 등록 기준: 5.49 within 0.01; 그곳에서 잰 값: 5.473; Linux: within; 판정: 등록, 미충족 (macOS)
+  - **원인:** "메시가 다르고, 그에 달린 결과도 시험의 정밀도에서 다릅니다."
+  - **다음 조치:** "플랫폼 사이에 메시가 같아지면 다시 잽니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: 5.473"
+- **항목** ([메시 생성기의 반올림](platform-tests.md#메시-생성기의-반올림)): 시험: `tools/tests/test_engine_guides.py::test_elastic_arm`; 플랫폼: macOS; 등록 기준: 22.3 MPa within 1 %; 그곳에서 잰 값: 23.08 MPa; Linux: within; 판정: 등록, 미충족 (macOS)
+  - **원인:** "메시가 다르고, 그에 달린 결과도 시험의 정밀도에서 다릅니다."
+  - **다음 조치:** "플랫폼 사이에 메시가 같아지면 다시 잽니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: 23.08 MPa"
+- **항목** ([메시 생성기의 반올림](platform-tests.md#메시-생성기의-반올림)): 시험: `tests/sipi/test_conductor.py::test_coupled_resistance_refinement_and_return_currents`; 플랫폼: macOS; 등록 기준: coarse against fine < 5 %; 그곳에서 잰 값: 5.05 %; Linux: 4.09 %; 판정: 등록, 미충족 (macOS)
+  - **원인:** "메시가 다르고, 그에 달린 결과도 시험의 정밀도에서 다릅니다."
+  - **다음 조치:** "플랫폼 사이에 메시가 같아지면 다시 잽니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: 5.05 %"
+- **항목** ([메시 생성기의 반올림](platform-tests.md#메시-생성기의-반올림)): 시험: `tests/sipi/test_roughness.py::test_coupled_r_and_internal_l_refinement`; 플랫폼: macOS; 등록 기준: coarse against fine < 5 %; 그곳에서 잰 값: 5.05 %; Linux: below; 판정: 등록, 미충족 (macOS)
+  - **원인:** "메시가 다르고, 그에 달린 결과도 시험의 정밀도에서 다릅니다."
+  - **다음 조치:** "플랫폼 사이에 메시가 같아지면 다시 잽니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: 5.05 %"
+- **항목** ([메시 생성기의 반올림](platform-tests.md#메시-생성기의-반올림)): 시험: `tests/simcase/test_em_electrostatic_actuation2d.py::test_a_soft_block_with_corners_keeps_its_limit_and_warns`; 플랫폼: macOS; 등록 기준: its warning codes; 그곳에서 잰 값: W-ACTUATION-MESH differs; Linux: as registered; 판정: 등록, 미충족 (macOS)
+  - **원인:** "메시가 다르고, 그에 달린 결과도 시험의 정밀도에서 다릅니다."
+  - **다음 조치:** "플랫폼 사이에 메시가 같아지면 다시 잽니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: W-ACTUATION-MESH differs"
+- **항목** ([메시 생성기의 반올림](platform-tests.md#메시-생성기의-반올림)): 시험: `tests/simcase/test_homogenization_mesh_warning.py::test_two_errors_that_cancel_are_told`; 플랫폼: macOS; 등록 기준: the warning names the effective stiffness; 그곳에서 잰 값: names the shear modulus yz; Linux: as registered; 판정: 등록, 미충족 (macOS)
+  - **원인:** "메시가 다르고, 그에 달린 결과도 시험의 정밀도에서 다릅니다."
+  - **다음 조치:** "플랫폼 사이에 메시가 같아지면 다시 잽니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: names the shear modulus yz"
+- **항목** ([메시 생성기의 반올림](platform-tests.md#메시-생성기의-반올림)): 시험: `tests/galerkin/test_cyclic_symmetry3d.py::test_a16_how_slender_a_ring_may_be`; 플랫폼: Windows; 등록 기준: the slender ring warns; 그곳에서 잰 값: refused instead; Linux: warns; 판정: 등록, 미충족 (Windows)
+  - **원인:** "메시가 다르고, 그에 달린 결과도 시험의 정밀도에서 다릅니다."
+  - **다음 조치:** "플랫폼 사이에 메시가 같아지면 다시 잽니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: refused instead"
+- **항목** ([메시 생성기의 반올림](platform-tests.md#메시-생성기의-반올림)): 시험: `tests/galerkin/test_frame3d_nonlinear_control.py::test_an_arch_bifurcation_is_placed_and_classified_on_coarse_steps`; 플랫폼: Windows; 등록 기준: bifurcation within 1e-5; 그곳에서 잰 값: 2.3e-5; Linux: within; 판정: 등록, 미충족 (Windows)
+  - **원인:** "메시가 다르고, 그에 달린 결과도 시험의 정밀도에서 다릅니다."
+  - **다음 조치:** "플랫폼 사이에 메시가 같아지면 다시 잽니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: 2.3e-5"
+- **항목** ([메시 생성기의 반올림](platform-tests.md#메시-생성기의-반올림)): 시험: `tests/meshine/test_refine_cost.py::test_the_old_implementations_give_the_same_mesh`; 플랫폼: macOS, Windows; 등록 기준: conforming Delaunay (1000-gon in a box); 그곳에서 잰 값: 1 edge over; Linux: 0; 판정: 등록, 미충족 (macOS, Windows)
+  - **원인:** "메시가 다르고, 그에 달린 결과도 시험의 정밀도에서 다릅니다."
+  - **다음 조치:** "플랫폼 사이에 메시가 같아지면 다시 잽니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: 1 edge over"
+- **항목** ([메시 생성기의 반올림](platform-tests.md#메시-생성기의-반올림)): 시험: `tests/meshine/test_delaunay_final_mesh.py::test_m3_m4_m5_counts_quality_and_unchanged_meshes`; 플랫폼: macOS; 등록 기준: the holes mesh unchanged; 그곳에서 잰 값: changed; Linux: unchanged; 판정: 등록, 미충족 (macOS)
+  - **원인:** "메시가 다르고, 그에 달린 결과도 시험의 정밀도에서 다릅니다."
+  - **다음 조치:** "플랫폼 사이에 메시가 같아지면 다시 잽니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: changed"
+- **항목** ([메시 생성기의 반올림](platform-tests.md#메시-생성기의-반올림)): 시험: `tests/galerkin/test_crosscheck_skfem_fracture2d.py::test_stored_skfem_crack_tip_integrals`; 플랫폼: macOS, Windows; 등록 기준: the stored mesh's fingerprint; 그곳에서 잰 값: 25174 (macOS), 25075 (Windows) nodes; Linux: 25083; 판정: 등록, 미충족 (macOS, Windows)
+  - **원인:** "메시가 다르고, 그에 달린 결과도 시험의 정밀도에서 다릅니다."
+  - **다음 조치:** "플랫폼 사이에 메시가 같아지면 다시 잽니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: 25174 (macOS), 25075 (Windows) nodes"
+- **항목** ([메시 생성기의 반올림](platform-tests.md#메시-생성기의-반올림)): 시험: `tests/galerkin/test_crosscheck_circuit_eddy_current3d.py::test_v9_getdp_on_the_same_mesh`; 플랫폼: macOS; 등록 기준: wire current within 1e-8 of GetDP; 그곳에서 잰 값: 3.2e-7 (another mesh); Linux: 4.7e-13; 판정: 등록, 미충족 (macOS)
+  - **원인:** "메시가 다르고, 그에 달린 결과도 시험의 정밀도에서 다릅니다."
+  - **다음 조치:** "플랫폼 사이에 메시가 같아지면 다시 잽니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: 3.2e-7 (another mesh)"
+- **항목** ([메시 생성기의 반올림](platform-tests.md#메시-생성기의-반올림)): 시험: `tests/simcase/test_richards2d_two_mesh_references.py::test_the_two_mesh_references_reproduce`; 플랫폼: macOS; 등록 기준: the stored error to 1e-9; 그곳에서 잰 값: 0.2273 against 0.2298; Linux: equal; 판정: 등록, 미충족 (macOS)
+  - **원인:** "메시가 다르고, 그에 달린 결과도 시험의 정밀도에서 다릅니다."
+  - **다음 조치:** "플랫폼 사이에 메시가 같아지면 다시 잽니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: 0.2273 against 0.2298"
+- **항목** ([메시 생성기의 반올림](platform-tests.md#메시-생성기의-반올림)): 시험: `tests/simcase/test_electrochemistry_step_halving.py::test_a2_a_long_step_after_a_short_first_step_is_judged_and_warns`; 플랫폼: macOS; 등록 기준: its currents printed to 4 digits; 그곳에서 잰 값: another 4th digit; Linux: as printed; 판정: 등록, 미충족 (macOS)
+  - **원인:** "메시가 다르고, 그에 달린 결과도 시험의 정밀도에서 다릅니다."
+  - **다음 조치:** "플랫폼 사이에 메시가 같아지면 다시 잽니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: another 4th digit"
+- **항목** ([메시 생성기의 반올림](platform-tests.md#메시-생성기의-반올림)): 시험: `tests/simcase/test_electrochemistry_step_halving.py::test_a5_a_coarse_unique_step_is_named_as_possibly_coarse`; 플랫폼: macOS; 등록 기준: the same; 그곳에서 잰 값: another 4th digit; Linux: as printed; 판정: 등록, 미충족 (macOS)
+  - **원인:** "메시가 다르고, 그에 달린 결과도 시험의 정밀도에서 다릅니다."
+  - **다음 조치:** "플랫폼 사이에 메시가 같아지면 다시 잽니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: another 4th digit"
+- **항목** ([결정 대기](platform-tests.md#결정-대기)): 시험: `tests/simcase/test_richards2d_recheck_references.py::test_the_recheck_references_reproduce`; 플랫폼: macOS; 등록 기준: C10's stored e; 그곳에서 잰 값: 0.00979 against 0.1199; Linux: equal; 판정: 등록, 미충족 (macOS)
+  - **원인:** "제품의 결정이나 다른 작업이 남았습니다"
+  - **다음 조치:** "각 항목은 결정이 날 때까지 둡니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: 0.00979 against 0.1199"
+- **항목** ([결정 대기](platform-tests.md#결정-대기)): 시험: `tests/simcase/test_richards2d_review_atmospheric.py::test_ak21_the_stall_beside_clay_loam_names_air_entry_head`; 플랫폼: macOS; 등록 기준: refused at the stall; 그곳에서 잰 값: not refused; Linux: refused; 판정: 등록, 미충족 (macOS)
+  - **원인:** "제품의 결정이나 다른 작업이 남았습니다"
+  - **다음 조치:** "각 항목은 결정이 날 때까지 둡니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: not refused"
+- **항목** ([결정 대기](platform-tests.md#결정-대기)): 시험: `tests/simcase/test_richards2d_step_check.py::test_the_warning_comes_first_whatever_the_share`; 플랫폼: macOS; 등록 기준: each large change's shares above the limit; 그곳에서 잰 값: not all; Linux: all; 판정: 등록, 미충족 (macOS)
+  - **원인:** "제품의 결정이나 다른 작업이 남았습니다"
+  - **다음 조치:** "각 항목은 결정이 날 때까지 둡니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: not all"
+- **항목** ([결정 대기](platform-tests.md#결정-대기)): 시험: `tests/simcase/test_electrochemistry_start_review.py::test_a_restart_that_reaches_a_clearly_negative_concentration_is_refused`; 플랫폼: macOS; 등록 기준: the 10 s step from 0 V is refused; 그곳에서 잰 값: warned (the first attempt converged); Linux: refused; 판정: 등록, 미충족 (macOS)
+  - **원인:** "제품의 결정이나 다른 작업이 남았습니다"
+  - **다음 조치:** "각 항목은 결정이 날 때까지 둡니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: warned (the first attempt converged)"
+- **항목** ([결정 대기](platform-tests.md#결정-대기)): 시험: `tests/simcase/test_thermoelectric3d_documents.py::test_k4_an_interval_of_thermal_runaway_is_named`; 플랫폼: macOS; 등록 기준: E-OUTSIDE-VALID; 그곳에서 잰 값: E-LOOP-DIVERGED; Linux: E-OUTSIDE-VALID; 판정: 등록, 미충족 (macOS)
+  - **원인:** "제품의 결정이나 다른 작업이 남았습니다"
+  - **다음 조치:** "각 항목은 결정이 날 때까지 둡니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: E-LOOP-DIVERGED"
+- **항목** ([결정 대기](platform-tests.md#결정-대기)): 시험: `tests/simcase/test_studio_finite_plasticity3d.py::test_w1_the_p1_warning_at_the_element_order`; 플랫폼: macOS; 등록 기준: two warnings; 그곳에서 잰 값: one (rounding decides a halving); Linux: two; 판정: 등록, 미충족 (macOS)
+  - **원인:** "제품의 결정이나 다른 작업이 남았습니다"
+  - **다음 조치:** "각 항목은 결정이 날 때까지 둡니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: one (rounding decides a halving)"
+- **항목** ([결정 대기](platform-tests.md#결정-대기)): 시험: `tests/galerkin/test_compressible_flow_boundaries.py::test_a_shock_held_at_the_exit_is_warned_and_a_stop_at_the_inlet_says_why`; 플랫폼: Windows; 등록 기준: the run stops and names the inlet; 그곳에서 잰 값: runs to its end; Linux: stops at 0.858 s; 판정: 등록, 미충족 (Windows)
+  - **원인:** "제품의 결정이나 다른 작업이 남았습니다"
+  - **다음 조치:** "각 항목은 결정이 날 때까지 둡니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: runs to its end"
+- **항목** ([결정 대기](platform-tests.md#결정-대기)): 시험: `tests/galerkin/test_species_transport_time_probe.py::test_gw_noise_alone_is_not_cut_for`; 플랫폼: Windows; 등록 기준: no step cut for rounding noise; 그곳에서 잰 값: 1 cut; Linux: 0; 판정: 등록, 미충족 (Windows)
+  - **원인:** "제품의 결정이나 다른 작업이 남았습니다"
+  - **다음 조치:** "각 항목은 결정이 날 때까지 둡니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: 1 cut"
+- **항목** ([결정 대기](platform-tests.md#결정-대기)): 시험: `tests/simcase/test_studio_cad_memory.py::test_the_watchdog_refuses_a_child_that_allocates_past_its_limit`; 플랫폼: macOS; 등록 기준: peak_mb within the watchdog's threshold + 55 MB; 그곳에서 잰 값: 378.9 to 429 MB against 376; Linux: within; 판정: 등록, 미충족 (macOS)
+  - **원인:** "제품의 결정이나 다른 작업이 남았습니다"
+  - **다음 조치:** "각 항목은 결정이 날 때까지 둡니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: 378.9 to 429 MB against 376"
+- **항목** ([결정 대기](platform-tests.md#결정-대기)): 시험: `tests/simcase/test_cad_modes_corpus.py::test_corpus_is_what_its_builder_writes`; 플랫폼: Windows; 등록 기준: the corpus as stored; 그곳에서 잰 값: a backslash record path; Linux: equal; 판정: 등록, 미충족 (Windows)
+  - **원인:** "제품의 결정이나 다른 작업이 남았습니다"
+  - **다음 조치:** "각 항목은 결정이 날 때까지 둡니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: a backslash record path"
+- **항목** ([결정 대기](platform-tests.md#결정-대기)): 시험: `tools/tests/test_examples_smoke.py::test_example_runs[simcase/busbar_losses.py]`; 플랫폼: macOS; 등록 기준: busbar_losses.py within 900 s; 그곳에서 잰 값: above 900 s; Linux: 232 s; 판정: 등록, 미충족 (macOS)
+  - **원인:** "제품의 결정이나 다른 작업이 남았습니다"
+  - **다음 조치:** "각 항목은 결정이 날 때까지 둡니다."
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: above 900 s"
 
 ## 관례를 설명하는 줄
 

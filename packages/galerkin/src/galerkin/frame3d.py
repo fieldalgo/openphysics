@@ -1138,7 +1138,7 @@ class FrameResult(ResultSurface):
                     xs.append(vertex)
             for x in xs:
                 value = a0 + a1 * x + a2 * x * x
-                if abs(value) > abs(best[0]):
+                if _stress_beyond(value, best[0]):
                     best = (float(value), float(x), k)
         return best
 
@@ -1165,9 +1165,21 @@ class FrameResult(ResultSurface):
                         cand.append(float(r.real))
                 for tc in cand:
                     value = float(np.polynomial.polynomial.polyval(tc, coef))
-                    if abs(value) > abs(best[0]):
+                    if _stress_beyond(value, best[0]):
                         best = (value, float(a + (b - a) * tc), k)
         return best
+
+
+#: a stress larger than the one kept by more than this share of it replaces it: equal maxima (a symmetric member's
+#: two ends, its section's corners) differ by a few ulps, and which of them rounded larger decided the reported
+#: position and section point (macOS's x = L against Linux's x = 0 on the portal's beam, 7.5e-16 apart)
+_STRESS_TIE = 64 * np.finfo(float).eps
+
+
+def _stress_beyond(value, kept):
+    """Whether ``value`` is larger in magnitude than ``kept`` beyond rounding (_STRESS_TIE): the first of equal maxima
+    stays."""
+    return abs(value) > abs(kept) * (1 + _STRESS_TIE)
 
 
 @dataclass(frozen=True)
@@ -3033,9 +3045,11 @@ class _PlasticRun:
 
     @staticmethod
     def scaled_mode(dU, dtp):
+        # divided, not multiplied by 1/top: x * (1/x) is not always 1 (49, or macOS's top in the weekly run), and the
+        # mode's largest rotation is documented as exactly 1
         top = float(np.max(np.abs(dtp)))
-        scale = 1.0 / top if top > 0 else 1.0 / max(float(np.max(np.abs(dU[:, :3]))), np.finfo(float).tiny)
-        return FramePlasticMode(scale * dU[:, :3], scale * dU[:, 3:], scale * dtp)
+        scale = top if top > 0 else max(float(np.max(np.abs(dU[:, :3]))), np.finfo(float).tiny)
+        return FramePlasticMode(dU[:, :3] / scale, dU[:, 3:] / scale, dtp / scale)
 
     def finish(self, dU, dtp, lam, work):
         """The collapse at λ_c = lam. Guard: a hinge kept by the cycle rule that turns against its moment in the

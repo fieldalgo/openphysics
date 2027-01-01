@@ -20,7 +20,7 @@ import {isStructuralRecord,structureMaps} from './workspace-cad-structure-result
 import {isCadModesRecord} from './workspace-cad-modes.mjs';
 import {orderChoice,firstOrderReasonText,PENDING_ORDER_TEXT} from './workspace-cad-default-order.mjs';
 
-import {withHeatOrder,heatOrderText} from './workspace-cad-heat-order.mjs';
+import {withHeatOrder,heatOrderText,studyRunSettings,sweepOfSteadyHeat,sweepRecordOrder} from './workspace-cad-heat-order.mjs';
 export {withHeatOrder,heatOrderText};
 const element=(tag,text)=>{const el=document.createElement(tag);el.textContent=text;return el;};
 // six significant digits, as the Results tables write a value (stage 8: nine gave "300–610.383131 K")
@@ -117,6 +117,8 @@ export function createCadHeatControls(){
  function studyRun(ctx,doc,records,drafts,word,isChecking,runSettings,studyState,toFirstOrder=null){
   const box=document.createElement('div');box.id='cad-study-run';
   const study=(doc.studies??[]).find(s=>s.id===studyState?.selected)??doc.studies[0];
+  // version 16 section 28.1: a sweep of steady heat runs goes with the steady heat's element order
+  const studySettings=()=>studyRunSettings(study,runSettings(),heatOrder);
   const line=element('p','');line.id='cad-study-run-study';cadText(line,studyText(study,doc.studies,doc));
   const say=element('p','');say.id='cad-study-run-status';say.setAttribute('role','status');say.setAttribute('aria-live','polite');
   if(jobState?.status==='running'||jobState?.status==='starting'){
@@ -135,7 +137,7 @@ export function createCadHeatControls(){
   start.disabled=busy||orderEstimating||isChecking()||!!meshBlock(doc)||records.length>=MAX_RUNS;
   start.onclick=async()=>{
    if(drafts.size){error=word('Apply or discard the CAD edit first.','CAD 편집을 적용하거나 취소하세요.');ctx.render();return;}
-   const settings=runSettings();
+   const settings=studySettings();
    // section 29.2: the first run of a study not chosen yet asks for the estimate itself (the page says so, and the
    // request's bar has Stop); the edit comes first, then the run on the edited document. Stop starts no run and chooses
    // nothing; an estimate that fails otherwise chooses nothing and the run starts at second order, as the document says
@@ -155,9 +157,13 @@ export function createCadHeatControls(){
   fresh.disabled=start.disabled;
   fresh.onclick=()=>{
    if(drafts.size){error=word('Apply or discard the CAD edit first.','CAD 편집을 적용하거나 취소하세요.');ctx.render();return;}
-   startJob(ctx,doc,study,records,runSettings(),{reuse:false});
+   startJob(ctx,doc,study,records,studySettings(),{reuse:false});
   };
   if(records.length>=MAX_RUNS)say.textContent=word('Run history is full. Recompute a saved run.','결과 이력이 가득 찼습니다. 저장된 결과를 재계산하세요.');
+  // version 16 section 28.1: a sweep of steady heat runs takes the steady heat's element order, and says which
+  if(sweepOfSteadyHeat(study)&&doc.version>=16){orderLine??=element('p','');orderLine.id='cad-study-sweep-order';
+   cadText(orderLine,heatOrder===2?{en:'Each point is a steady heat run at second order, as the steady heat\'s Element order says.',ko:'각 점은 정상 열해석의 요소 차수대로 2차 정상 열해석입니다.'}
+    :{en:'Each point is a steady heat run at first order, as the steady heat\'s Element order says.',ko:'각 점은 정상 열해석의 요소 차수대로 1차 정상 열해석입니다.'});}
   box.append(line,...(orderLine?[orderLine]:[]),start,fresh,say);
   // version 16 section 29.2 item 4: a second-order run refused on its mesh (the count before meshing was within the
   // limit) keeps its order and offers first order; the mesh is kept, so that run does not mesh again
@@ -168,7 +174,7 @@ export function createCadHeatControls(){
   const warning=cadContactWarning(cadContacts.flags());
   if(warning){const w=element('p','');w.id='cad-contact-unconfirmed';w.dataset.code=warning.code;cadText(w,cadContactWarningText(warning));box.append(w);}
   // version 12 (cad_document_v12.md section 8): the calibrated size, memory and time before a run
-  if(doc.version>=12)box.append(...estimateRow(ctx,doc,study,word,isChecking,runSettings,'cad-study',toFirstOrder));
+  if(doc.version>=12)box.append(...estimateRow(ctx,doc,study,word,isChecking,studySettings,'cad-study',toFirstOrder));
   return box;
  }
  /**
@@ -289,8 +295,9 @@ export function createCadHeatControls(){
    button.disabled=busy||!!blocked||!!missing;
    form.onsubmit=e=>{e.preventDefault();if(drafts.size){error=word('Apply or discard the CAD edit first.','CAD 편집을 적용하거나 취소하세요.');ctx.render();return;}solve();};
    const s=runSettings();
-   form.append(element('p',word('Run settings','실행 설정')+' · h = '+format(s.h_mm)+' mm'+(s.curve_tolerance_mm?' · '+word('curve tolerance','곡선 허용오차')+' '+format(s.curve_tolerance_mm)+' mm':'')
-    +(heatOrder===2?' · '+word('second order','2차'):'')),orderLabel);
+   const settingsLine=element('p',word('Run settings','실행 설정')+' · h = '+format(s.h_mm)+' mm'+(s.curve_tolerance_mm?' · '+word('curve tolerance','곡선 허용오차')+' '+format(s.curve_tolerance_mm)+' mm':'')
+    +(heatOrder===2?' · '+word('second order','2차'):''));settingsLine.id='cad-heat-run-settings';
+   form.append(settingsLine,orderLabel);
    if(orderNote){const p=element('p','');p.id='cad-heat-order-note';p.className='cad-heat-order-note';cadText(p,orderNote);form.append(p);}
    form.append(button);
    section.append(form);
@@ -332,7 +339,9 @@ export function createCadHeatControls(){
     const st=(r.document?.studies??[]).find(x=>x.id===r.study),kinds={'cad-transient-heat':['transient heat','과도 열'],'cad-electric':['electric conduction','전기 전도'],'cad-joule':['Joule heating','줄 발열'],
      'cad-structural':st?.kind==='thermo_structural'?['thermo-structural','열-구조']:['structural','구조'],'cad-sweep':['parameter sweep','매개변수 훑기'],'cad-modes':['natural frequencies','고유 진동수']}[cadResultName(r.result).replace(/-v\d+$/,'')];
     article.dataset.study=r.study??'';
-    article.append(element('p',(st?.name??r.study??'')+' · '+word(kinds[0],kinds[1])+' · h = '+format(r.settings.h_mm)+' mm'));
+    // version 16 section 28.4: a sweep of steady heat runs solved at second order says so, as a steady heat run does
+    const second=cadResultName(r.result).startsWith('cad-sweep')&&sweepOfSteadyHeat(st)&&sweepRecordOrder(r)===2;
+    article.append(element('p',(st?.name??r.study??'')+' · '+word(kinds[0],kinds[1])+' · h = '+format(r.settings.h_mm)+' mm'+(second?' · '+word('second order','2차'):'')));
    }else if(isV3(r)){
     // the tables of a -v3 run are in the Results panel; here: its settings and whether it is current
     const st=v6?runStatus(r,doc,withHeatOrder(runSettings(),heatOrder)):{current:false,differs:[]},[lo,hi]=range(v);

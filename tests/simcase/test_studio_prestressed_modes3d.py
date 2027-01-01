@@ -229,6 +229,35 @@ def test_sp10_cancel_ends_the_solve_and_the_next_run_starts(client):  # noqa: F8
     assert reply.status_code == 200 and client.post(f"/api/model3d/runs/{reply.json()['run']}/cancel").json()["cancelled"]
 
 
+def test_a_cancel_frees_the_child_slot_before_it_replies(client, monkeypatch):  # noqa: F811
+    """Cancel ends the solve child and frees the one child slot itself, so a run started right after its reply is not
+    refused as busy. The receiving thread freed it only when its pipe poll next woke: on Windows a child ended before
+    it took its pipe's handle leaves no end-of-file, and runs started 30 to 70 ms after a cancel were refused with 429
+    (the weekly Windows run). Before the change only that thread called release_slot."""
+    import threading
+    runs, calls = model3d_api.runs, []
+    release, cancel = runs.meshes.release_slot, runs.cancel
+
+    def recorded_release(owner):
+        calls.append((owner, threading.get_ident()))
+        release(owner)
+
+    def recorded_cancel(run_id):
+        calls.append(("cancel", threading.get_ident()))
+        return cancel(run_id)
+
+    monkeypatch.setattr(runs.meshes, "release_slot", recorded_release)
+    monkeypatch.setattr(runs, "cancel", recorded_cancel)
+    run_id = client.post("/api/model3d/run", json={"doc": bar(1e8, static={"z0": "fixed"}, size="3 mm")}).json()["run"]
+    t0 = time.monotonic()
+    while model3d_api.runs.get(run_id).solve_process is None:
+        assert time.monotonic() - t0 < 60 and model3d_api.runs.get(run_id).status == "running"
+        time.sleep(0.02)
+    assert client.post(f"/api/model3d/runs/{run_id}/cancel").json()["solve"]["exited"]
+    (cancelling,) = [ident for owner, ident in calls if owner == "cancel"]
+    assert (run_id, cancelling) in calls
+
+
 def test_sp11_a_model_over_studio_s_memory_is_refused_before_the_solve(client, monkeypatch):  # noqa: F811
     data = edited(element_order=2)
     mesh = build_thermal3d_mesh(Document.from_dict(copy.deepcopy(data)))

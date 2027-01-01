@@ -142,6 +142,8 @@ def test_builtin_ports_are_registry_quantities_with_their_si_unit():
         ("mechanics.thermoelastic3d", "temperature", "node", "single"),
         # and back: the temperature electric.steady3d evaluates its conductivity at
         ("joule3d", "temperature", "node", "single"),
+        # the heat of a current in a part that a fluid cools: electric.steady3d -> thermal.conjugate3d
+        ("thermal.conjugate3d", "heat_source_density", "element", "single"),
     }
 
 
@@ -207,7 +209,7 @@ def test_a_fake_provider_adds_a_kind_a_document_runs_on(fresh):
         "mechanics.explicit_dynamics3d", "mechanics_contact2d", "fsi2d", "participating_radiation2d",
         "acoustics_thermoviscous2d", "thermal.buoyant2d", "mhd_duct2d", "mhd2d", "mhd3d", "thermal.transient_buoyant2d",
         "em.moving_conductor3d", "thermal.state_space3d", "mechanics.state_space3d", "laminate_damage2d", "em.modes2d",
-        "elastohydrodynamic_contact", "phase_field_fracture3d",
+        "thermal.buoyant3d", "elastohydrodynamic_contact", "phase_field_fracture3d",
         "compressible_flow2d", "frame_large_displacement3d", "em.transient_electroquasistatic2d",
         "em.electroquasistatic2d", "em.transient_electroquasistatic3d", "em.electroquasistatic3d",
         "thermal_phase_change3d",

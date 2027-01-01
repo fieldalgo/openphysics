@@ -41,6 +41,7 @@ def _solve(**changes):
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         r = solve_rans_spalart_allmaras_2d(rc.plate_mesh(1), **kw)
+    _solve.messages = [str(w.message) for w in caught]
     return r, {w.category for w in caught}
 
 
@@ -94,3 +95,6 @@ def test_a_coarse_first_spacing_warns(monkeypatch):
     r, categories = _solve()
     assert RansResolutionWarning in categories
     assert float(np.max(r.wall_y_plus["plate"])) > gr.WALL_Y_PLUS_LIMIT
+    # post hoc (2027-01-01): this plate's wall shear also alternates from edge to edge (9 edges, 31 % of the plate,
+    # up to 2.8 %), and the solve says so
+    assert any("alternates from one wall edge to the next" in m for m in _solve.messages)

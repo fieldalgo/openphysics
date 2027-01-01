@@ -237,6 +237,17 @@ def outward_terminal_currents(electric, fixed_by, potentials, mesh):
     return {tag: 0.0 - value for tag, value in injected.items()}
 
 
+def flag_contacts(doc, mesh, electric, fixed_by, given):
+    """``W-CONTACT-WITHOUT-AREA`` of a solved region document (``contact_without_area``): its terminals are the boundaries
+    of a fixed potential, each node with the one that fixes it, and those a current is given on (``given``, by name)."""
+    from . import contact_without_area
+    terminals = {}
+    for node, tag in fixed_by.items():
+        terminals.setdefault(tag, []).append(node)
+    terminals |= {tag: mesh.boundary_edges[tag] for tag, value in (given or {}).items() if value}
+    contact_without_area.flag(doc, mesh, electric.electrical_conductivity, electric.current_density, terminals)
+
+
 def regions_block_03(doc, mesh, region_materials, keys):
     """``region_names`` and ``regions.<r>.{material, <property>...}`` (value objects) of a summary."""
     from .results_common import value_object
@@ -276,6 +287,7 @@ def run_region_electric(doc, verbose=True, *, mesh_limits=None, prepared=None):
     if doc.canonical_json(separators=(',', ':')) != calculation_json:
         raise ValueError('electric calculation inputs changed during the solve')
     fixed = kwargs['dirichlet']
+    flag_contacts(doc, mesh, electric, fixed_by, kwargs['outward_current'])
     arrays = result_arrays(mesh, electric, fixed, regions=mesh.regions)
     balance = electric_balance(electric, fixed, mesh)
     balance['outward_current_per_depth'] = outward_terminal_currents(electric, fixed_by,

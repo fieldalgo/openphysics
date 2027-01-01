@@ -72,6 +72,24 @@ d is the wall distance: the exact Euclidean distance to the union of the wall ed
     the largest momentum term at the first step, so that it does not depend on the units. A step that raises the
     norm more than tenfold is undone with a smaller CFL number. The momentum block alone was chosen after
     measurement (post hoc; see [Unit invariance](#unit-invariance-2026-12-22)).
+  - The stall rule (registered 2027-01-01): when the norm has risen on three accepted steps in a row with the
+    normalized residual at or below 1e-2, the relaxation has been lowering the CFL number while the iterate still
+    moves; the CFL number is then raised to the largest CFL number of an accepted step, at least 1e3, and kept at
+    least there until a step is undone, at most three times in one solve. On the flat plate at ν = 5e-8 on its finest
+    mesh the solve took 188 steps and now takes 18; with the first cell height 0.275 times as large it failed in 400
+    steps and now converges in 24 (and in 60 and 23 steps at ν = 4e-8 and 6e-8; the case twice as thick still fails,
+    on its coarser mesh, where the rule does not act). Both are the same flow, within 3.4e-7 of each field's largest
+    value, as a solve with the CFL number held at 1e4, and within 4.3e-8 of the solve without the rule continued
+    below 1e-11. The rule changes how the solve gets there, not the answer, and the answer there is not usable for
+    the wall friction: on these finest meshes the skin friction alternates from one wall edge to the next (see
+    [Results](#results)) with or without the rule. The margin was small: on the 0.275 mesh the step after the third
+    act raised the norm to 1.19 against the 1.20 (ten times the previous norm) that would have undone it; two solves
+    from starts changed by 1e-10 took the same steps, and at ν = 4e-8 that step was undone and the solve converged
+    on the relaxation alone. The threshold is not tuned to these cases. The rule also acts on the registered plate's
+    finest mesh at ν = 2e-7: 14 steps instead of 20, within 1e-8 of the converged state (the 20-step answer was
+    2.1e-7 from it). Where the three rises do not occur with the residual that low, the steps are bit-identical to
+    those before the rule (every other solve of the RANS and turbulent heat tests). galerkin.rans_sst does not use
+    it.
   - Each linear solve scales the blocks of equations and of unknowns by powers of two taken from the largest entries
     of the blocks that always carry the coupling (velocity, pressure gradient, divergence, ν̃), then each row by the
     power of two nearest its largest entry. The step is the same in exact arithmetic; the scaling takes the units out
@@ -80,8 +98,10 @@ d is the wall distance: the exact Euclidean distance to the union of the wall ed
 - **Stopping:** when the normalized residual of each block, the momentum, the continuity and the ν̃ equations, is at
   most 1e-8. Each block is measured against its own largest term: the momentum rows against their terms' magnitudes,
   the continuity rows against ∫ q |u| (tr G)^½ (a speed over the cell length, in the rows' units; the rows' own
-  terms vanish in a developed flow), the ν̃ rows against theirs. Otherwise `RansConvergenceError` is raised; its
-  `history` holds the residual of every step. Until 2026-12-23 the momentum and continuity rows shared one scale,
+  terms vanish in a developed flow), the ν̃ rows against theirs. Otherwise `RansConvergenceError` is raised and no
+  result is returned; its `history` holds the residual of every step, and its text says whether the stall rule
+  acted, gives each block's last residual with the place of its largest entry, and what to change (start from the
+  solution on a coarser mesh, raise `max_steps`, or refine where the entry lies). Until 2026-12-23 the momentum and continuity rows shared one scale,
   although their units differ: on the laminar air plate in mm-tonne-s the iteration stopped after 3 steps with
   c_f 34 times too large and no warning.
 
@@ -154,6 +174,24 @@ Warnings besides `RansExperimentalWarning`:
   modelled. On the flat plate M3 with its first spacing stretched 2.7 to 10.8 times (largest first-vertex y⁺
   3.0 to 11.3), c_f(0.97) is within 1.4 % of the marching solution, and 6.5 % high at y⁺ 20.9 (post hoc); 5 leaves a
   factor of two.
+- `RansResolutionWarning` also when the wall shear alternates from one wall edge to the next (registered
+  2027-01-01). On the finest flat-plate mesh at ν = 5e-8 the shear, taken from the P2 velocity gradient of each wall
+  edge's triangle, alternated over 93 % of the plate by about ±18 % of its local value (±33 % with the first cell
+  0.275 times as high; ±11 % at ν = 2e-8), the same in a solve with the pseudo time step held large; the mesh
+  twice as coarse was smooth and within 1 % of a marching solution. For each wall tag the edges are put in order along
+  the wall (cut where it turns by more than 30°); with m_i the mean of an edge's two neighbours and S the median |c|,
+  d_i = |c_i − m_i| / max(|m_i|, 0.5 S). A run of at least 5 edges where c_i − m_i changes sign from edge to edge and
+  d_i ≥ 0.05 (a sawtooth of about ±2.5 %), covering at least 5 % of the wall, warns. The shear is read along the wall,
+  whatever the direction in which each edge is listed, and of several such runs the longest along the wall is
+  reported. The message gives the place, the number of edges and d/2 as a share of the local value (of 0.5 S where
+  the shear is smaller, as near separation), and asks for a solve on a second mesh before the wall shear is used. A
+  single edge's value there is not usable, and neither is a mean over neighbouring edges (the 1-2-1 mean was 4 to 18 % off on that plate). The same check runs in
+  [`solve_rans_k_omega_sst_2d`](rans_sst.md). Taking the shear from the wall reaction instead does not remove it
+  (the alternation was larger). The cause is not known. It also warns on the registered flat plate's finest mesh at
+  ν = 2e-7 (about ±3 % over 79 % of the plate; the mesh twice as coarse ±0.5 %) and on that plate with a stretched
+  first spacing (up to ±2.8 % over 31 %): single-edge values of those solves carry that much. At ν = 1e-6 the finest
+  plate stays below ±1.6 %. The turbulent heat transfer's wall heat flux has no such check: the same measure fires
+  on its reaction flux in cases that are not wrong, so it cannot tell a mesh artefact there.
 
 ## Validation
 
@@ -262,11 +300,11 @@ Flat plate (the first stage's case and meshes, solved in sequence M1 → M2 → 
 |---|---|---|---|
 | V3, laminar limit on M3 | ν̃ = 0; c_f/Blasius within 2 % | ν̃ = 0; 1.0120, 1.0119, 1.0101, 1.0072 | met |
 | N1, every turbulent solve converges | ≤ 1e-8 on M1–M3 | 26, 10 and 15 steps; M3 713 s on one thread | met |
-| T1, c_f against Coles–Fernholz at the computed Re_θ, M3 | within 5 % at x = 0.5, 0.97, 1.5, 1.9 | +16.8, +16.9, +13.2, +14.0 % | registered, not met |
+| T1, c_f against Coles–Fernholz at the computed Re_θ, M3 | within 5 % at x = 0.5, 0.97, 1.5, 1.9 | +16.8, +16.9, +13.2, +14.0 % (each one point on a ±3 % sawtooth, post hoc below) | registered, not met |
 | T2, dθ/dx against c_f/2, M3 | within 3 % at x = 0.5, 0.97, 1.5 | +67, +179, +52 % | registered, not met |
 | T3a, sublayer y⁺ ≤ 2 at x = 0.97, M3 | \|u⁺/y⁺ − 1\| ≤ 2 % | 0.38 % | met |
 | T3b, log layer 50 ≤ y⁺ ≤ 300, M3 | within 4 % | 0.44 % | met |
-| T4, c_f(0.97) on M1, M2, M3 | differences fall; \|M3 − M2\| ≤ 2 % | 2.677e-3, 2.720e-3, 2.795e-3: differences 4.3e-5 then 7.4e-5; 2.66 % | registered, not met |
+| T4, c_f(0.97) on M1, M2, M3 | differences fall; \|M3 − M2\| ≤ 2 % | 2.677e-3, 2.720e-3, 2.795e-3: differences 4.3e-5 then 7.4e-5; 2.66 % (M3 one point on a ±3 % sawtooth, post hoc below) | registered, not met |
 | T5, peak of ν_t/ν at x = 0.97, M3 | 0.1 to 0.9 δ99 | 0.48 δ99 | met |
 | N2, two turbulent runs on M1 | bit-identical | bit-identical | met |
 
@@ -275,6 +313,16 @@ to 1.0000 across it, which adds about 75 % to θ at x = 0.97 (Re_θ 13 679 inste
 integrated only up to the edge of the layer, T1 reads +2.6, +5.4, +4.8 and +6.6 % and T2 +2.1, −6.4 and −9.0 %;
 these values are reported only and change no verdict. The cause of the failed T4 is that c_f still rises from M2 to
 M3. The next action for the plate is a finer mesh level and a corrected θ, registered again.
+
+**Post hoc (2027-01-01): the M3 values are single points on a sawtooth.** On M3 the wall shear alternates from one
+wall edge to the next by about ±3 % of its local value over 79 % of the plate (M2 ±0.5 %; see
+[Results](#results)); the values above are read linearly between neighbouring edge midpoints, so each is one point on
+that sawtooth. At x = 0.97 on M3 the reading is 2.795e-3, the two edges around it 2.657e-3 (x = 0.910) and 2.806e-3
+(x = 0.975), their mean 2.731e-3. Read as that mean at every level, c_f(0.97) is 2.717e-3, 2.707e-3 and 2.731e-3 on
+M1, M2 and M3: |M3 − M2| is 0.89 %, within the 2 %, but the differences (−1.0e-5, then 2.4e-5) do not fall, so
+T4's verdict is the same; part of the "rise from M2 to M3" above is the phase of the sawtooth. T1 read the same way
+is about +14.9, +14.3, +11.5 and +12.9 %, above its 5 % as before. These readings are reported only; the verdicts are
+unchanged.
 
 **Backward-facing step (registered, not attempted).** The registration made the separated Driver–Seegmiller step
 (reattachment length within 5 % of the SA reference 6.02 of Rumsey and Thomas, NASA 2008, and four further checks)
@@ -439,7 +487,14 @@ the Haswell and SkylakeX kernels; the plate runs used SkylakeX only.
 
 - **The turbulent results are not validated.** The flat plate converges on all three meshes, but c_f is not
   grid-converged within 2 % and the registered comparisons T1 and T2 fail; MS1 does not converge from ν̃ = 0
-  within the default 400 steps on its finer meshes; no separated flow has been run (see [Validation](#validation)).
+  within the default 400 steps on its finer meshes; no separated flow has been compared with a reference (see [Validation](#validation)).
+- The edge-alternation warning sees only a sign change from one edge to the next: a pattern that repeats every three
+  edges, a run of four edges or fewer (such as the short real sawtooth right behind the flat plate's leading edge,
+  0.5 to 0.9 % of the wall on the coarser meshes), and walls of fewer than 7 edges are not reported. Neither is a
+  run shorter than 5 % of its wall: on a backward-facing step at Re = 2000 on a coarse mesh (1,680 triangles) the top
+  wall alternates by about ±10 % from edge to edge over x = −0.15 to 0.5 (1e3 c_f 10.1, 11.0, 9.0, 10.8, 9.0, 10.1,
+  8.8; measured in review), under 5 % of that wall's length of 28, and no warning is given. A closed wall is
+  measured as an open chain from an arbitrary edge.
 - The start matters. On MS1, the iteration from ν̃ = 0 needs about 2100 steps on n = 16, against the default 400,
   and then reaches the physical solution (see the study under the second stage). The solver starts ν̃ at the
   largest prescribed value. A start from a nearby solution (`initial_velocity`,

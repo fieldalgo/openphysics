@@ -1,0 +1,8 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/simcase/test_studio_acoustic_bands.py": 19.0,
+   "tests/simcase/test_studio_acoustic_layers.py": 30.0
+  }
+ }
+}

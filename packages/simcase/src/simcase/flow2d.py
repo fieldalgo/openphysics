@@ -41,6 +41,7 @@ returned. See docs/packages/simcase/flow2d.md.
 
 from __future__ import annotations
 
+import functools
 import time
 import warnings
 from collections import Counter
@@ -52,7 +53,7 @@ import numpy as np
 from physmat.kernels import told_apart
 
 from . import em_axisymmetric as common
-from . import results_common, velocity_profile
+from . import creeping_inertia, results_common, velocity_profile
 from ._shared_boundaries import refuse_contradictions
 from .registry import PhysicsKind, register
 from .schema import Document
@@ -489,11 +490,12 @@ def _straight_duct(low, high, tolerance, held_at_zero, axisymmetric):
     return None
 
 
-def expected_duct_flow(doc, handoff=None):
+def expected_duct_flow(doc, handoff=None, velocities=None):
     """``duct_flow`` of a document before any mesh or solve, or None (also of a ``flow.stokes2d`` one that gives the density,
     which its solve does not read): one fluid that fills the
     rectangle, every ``prescribed_velocity`` on a whole side, and a uniform velocity through one end, whose normal
-    part is the mean speed. A flow that a traction drives has no speed before the solve."""
+    part is the mean speed. A flow that a traction drives has no speed before the solve. ``velocities`` takes the place of
+    the document's own (a transient kind's, each its largest over the times)."""
     from .thermal_regions import handoff_03
     _name, p, _path = common.entry(doc)
     materials = doc.si.get("materials") or {}
@@ -502,7 +504,7 @@ def expected_duct_flow(doc, handoff=None):
     fluids = {(materials[m]["mass_density"], materials[m]["dynamic_viscosity"])
               if isinstance(materials.get(m), dict) and materials[m].get("mass_density") is not None else None
               for m in used}
-    velocities = p["prescribed_velocity"]
+    velocities = p["prescribed_velocity"] if velocities is None else velocities
     if (len(fluids) != 1 or None in fluids or not set(velocities) <= {"left", "right", "bottom", "top"}
             or not all(isinstance(v, (list, tuple)) and len(v) == 2 and all(isinstance(c, (int, float)) for c in v)
                        for v in velocities.values())):
@@ -542,6 +544,18 @@ def end_pressures(mesh, pressure, axisymmetric, along) -> tuple:
     return tuple(out)
 
 
+def end_speeds(nodes, edges, velocity, end, area):
+    """The mean speed (m/s) through the edges ``end`` (E, 2) of a planar duct at each time of ``velocity`` (K, N + E, 2): Simpson's
+    rule, exact for the P2 velocity."""
+    nodes = np.asarray(nodes, dtype=float)
+    a, b = nodes[end[:, 0]], nodes[end[:, 1]]
+    along = int(np.argmax(np.abs(a - b).max(axis=0)))
+    middle = {tuple(sorted(e)): len(nodes) + i for i, e in enumerate(np.asarray(edges).tolist())}
+    points = np.stack([end[:, 0], [middle[tuple(sorted(e))] for e in end.tolist()], end[:, 1]])
+    u = np.asarray(velocity)[:, points, 1 - along]
+    return np.abs((np.abs(a - b)[:, along] * (u[:, 0] + 4.0 * u[:, 1] + u[:, 2]) / 6.0).sum(axis=1)) / area
+
+
 def _turbulent(duct) -> bool:
     return duct is not None and duct["reynolds_number"] > LAMINAR_LIMIT
 
@@ -553,13 +567,97 @@ def _flag_laminar_limit(doc, duct) -> None:
     path = common.entry(doc)[2]
     if not _turbulent(duct) or any(d.code == "W-LAMINAR-LIMIT" and d.path == path for d in doc.diagnostics):
         return
-    stops = "" if common.entry(doc)[1]["type"] != NAVIER_STOKES else ", and the solve may not converge"
+    stops = "" if common.entry(doc)[1]["type"] not in (NAVIER_STOKES, "flow.navier_stokes3d") else ", and the solve may not converge"
     doc.diagnostics.append(Diagnostic("W-LAMINAR-LIMIT", path, (
         f"the Reynolds number of this {duct['shape']} is {duct['reynolds_number']:.4g} (mean speed "
         f"{duct['mean_speed']:.4g} m/s, hydraulic diameter {duct['hydraulic_diameter']:.4g} m), above "
         f"{LAMINAR_LIMIT:g}, where the real flow is usually turbulent, and there is no turbulence model here: a laminar "
         f"solution may not be the real pressure loss, which is then higher{stops}; use a "
         "friction-factor formula (Darcy-Weisbach with Blasius or Colebrook)")))
+
+
+def turbulent_words(duct) -> str:
+    """What a refused solve of a ``_turbulent`` duct says of its Reynolds number."""
+    return (f"the Reynolds number of this {duct['shape']} is {duct['reynolds_number']:.4g}, above "
+            f"{LAMINAR_LIMIT:g}, where the real flow is usually turbulent, and there is no turbulence "
+            "model here: use a friction-factor formula (Darcy-Weisbach with Blasius or Colebrook) for the "
+            "pressure loss")
+
+
+def added_words(duct) -> str:
+    """``turbulent_words`` as a sentence to put after a refusal's own text, or "". ``duct()`` gives the duct flow the document prescribes, or
+    None; whatever goes wrong in it leaves the refusal as it is."""
+    try:
+        found = duct()
+        return f". T{turbulent_words(found)[1:]}" if _turbulent(found) else ""
+    except Exception:                                # noqa: BLE001 - a refusal is being reported, and this only adds to it
+        return ""
+
+
+def largest(flows, time):
+    """The entry of ``flows`` (one duct flow per instant of ``time[1:]``) with the largest mean speed, with the first instant that
+    reaches it but for rounding (``time``)
+    and the share of the solved time above ``LAMINAR_LIMIT``; None for None."""
+    if not flows:
+        return None
+    steps = np.diff(np.asarray(time, dtype=float))
+    speeds = np.array([f["mean_speed"] for f in flows])
+    k = int(np.argmax(speeds >= (1 - 1e-9) * speeds.max()))
+    return {**flows[k], "time": float(time[k + 1]),
+            "share_above_limit": float(steps[[_turbulent(f) for f in flows]].sum() / steps.sum())}
+
+
+def flag_laminar_limit_in_time(doc, duct) -> None:
+    """``_flag_laminar_limit`` of a transient run, for ``largest``'s duct flow."""
+    from physmat.units import Diagnostic
+    path = common.entry(doc)[2]
+    if not _turbulent(duct) or any(d.code == "W-LAMINAR-LIMIT" and d.path == path for d in doc.diagnostics):
+        return
+    doc.diagnostics.append(Diagnostic("W-LAMINAR-LIMIT", path, (
+        f"the Reynolds number of this {duct['shape']} reaches {duct['reynolds_number']:.4g} at {duct['time']:.4g} s (mean speed "
+        f"{duct['mean_speed']:.4g} m/s, hydraulic diameter {duct['hydraulic_diameter']:.4g} m) and is above {LAMINAR_LIMIT:g} for "
+        f"{100 * duct['share_above_limit']:.3g} % of the solved time. A flow held there is usually turbulent, and there is no "
+        "turbulence model here: this laminar solution may then not be the real pressure loss, which is higher (Darcy-Weisbach with "
+        "Blasius or Colebrook). A start from rest, a short peak or a pulsating flow can stay laminar above it")))
+
+
+def duct_summary(duct):
+    """The summary's ``duct_flow`` of a 3D or a transient kind: ``{"duct_flow": ...}``, or ``{}`` for None."""
+    if duct is None:
+        return {}
+    vo = results_common.value_object
+    out = {"shape": duct["shape"], "hydraulic_diameter": vo(duct["hydraulic_diameter"], "hydraulic_diameter"),
+           "mean_speed": vo(duct["mean_speed"], "velocity"), "reynolds_number": vo(duct["reynolds_number"], "reynolds_number"),
+           "laminar_limit": vo(LAMINAR_LIMIT, "reynolds_number")}
+    if "time" in duct:
+        out.update(time=vo(duct["time"], "time"), share_of_time_above_laminar_limit=duct["share_above_limit"])
+    return {"duct_flow": out}
+
+
+def duct_kept(compute):
+    """``compute(result)``, the duct flow of a finished run of a 3D or a transient kind: whatever goes wrong in it must not cost
+    the result. It is then None, and ``duct_line`` says so in the log."""
+    @functools.wraps(compute)
+    def found(self):
+        try:
+            return compute(self)
+        except Exception as exc:                     # noqa: BLE001 - the solve is done; only this check is lost, and the log tells
+            self.duct_check_failed = f"{type(exc).__name__}: {exc}"
+            return None
+    return found
+
+
+def duct_line(duct, result=None) -> list:
+    """The log line of ``duct_summary``, as the steady 2D kind writes its own, or that the check failed (``duct_kept``)."""
+    failed = getattr(result, "duct_check_failed", None)
+    if failed is not None:
+        return [f"the check for a straight duct failed ({failed}): no Reynolds number is given, and a flow above {LAMINAR_LIMIT:g} is not "
+                "warned about; the solved fields are not affected"]
+    if duct is None:
+        return []
+    when = f" at {duct['time']:.6g} s, its largest" if "time" in duct else ""
+    return [f"{duct['shape']}: Reynolds number {duct['reynolds_number']:.6g}{when} (mean speed {duct['mean_speed']:.6g} m/s, hydraulic "
+            f"diameter {duct['hydraulic_diameter']:.6g} m); laminar up to about {LAMINAR_LIMIT:g}"]
 
 
 def side_wall_factor(width, depth) -> float:
@@ -717,21 +815,19 @@ def engine_words(exc) -> str:
     return str(exc).replace("; a Reynolds-number continuation through initial_velocity may help", "")
 
 
-def convergence_refusal(exc, path, duct=None):
+def convergence_refusal(exc, path, duct=None, added=""):
     """galerkin's ``NavierStokesConvergenceError``: E-DOMAIN at the physics entry, with its steps. ``duct`` is the
-    ``expected_duct_flow`` of the document: above ``LAMINAR_LIMIT`` a slower flow is not the way on."""
+    ``expected_duct_flow`` of the document: above ``LAMINAR_LIMIT`` a slower flow is not the way on.
+    ``added``: ``added_words`` after the text."""
     from .diagnostics import DocumentError
     history = getattr(exc, "history", ())
     last = f"; last normalized residual {history[-1]:.3g}" if history else ""
     if _turbulent(duct):
         raise DocumentError(f"{path}: the Navier–Stokes iteration does not converge ({engine_words(exc)}; {len(history)} steps{last}); "
-                            f"the Reynolds number of this {duct['shape']} is {duct['reynolds_number']:.4g}, above "
-                            f"{LAMINAR_LIMIT:g}, where the real flow is usually turbulent, and there is no turbulence "
-                            "model here: use a friction-factor formula (Darcy-Weisbach with Blasius or Colebrook) for the "
-                            "pressure loss", path=path, code="E-DOMAIN") from exc
+                            f"{turbulent_words(duct)}", path=path, code="E-DOMAIN") from exc
     raise DocumentError(f"{path}: the Navier–Stokes iteration does not converge ({engine_words(exc)}; {len(history)} steps{last}); "
                         "the Reynolds number may be too high for a start from the Stokes flow: lower the velocity or "
-                        "the density, or raise the viscosity", path=path, code="E-DOMAIN") from exc
+                        f"the density, or raise the viscosity{added}", path=path, code="E-DOMAIN") from exc
 
 
 def flow2d_mesh(doc):
@@ -785,6 +881,8 @@ def _finish(doc, region_mesh, region_materials, mesh_seconds, verbose):
     if note is not None and note not in list(doc.diagnostics):
         doc.diagnostics.append(note)
     result.flag_laminar_limit()
+    if result.inertia_check is not None:
+        creeping_inertia.flag(doc, result.inertia_check, NAVIER_STOKES)
     note_shallow_depth(result)
     result.log = [results_common.log_header(doc).rstrip("\n"), *result.result_lines()]
     if verbose:
@@ -938,6 +1036,31 @@ class FlowRunResult:
                 "pressure_loss": first - last if flow >= 0 else last - first,
                 "reynolds_number": density * speed * diameter / viscosity}
 
+    @functools.cached_property
+    def inertia_check(self):
+        """``creeping_inertia.judge`` of a creeping flow, or ``{"reason": ...}``; None with inertia."""
+        return None if self.physics_type != STOKES else self._left_out()
+
+    @creeping_inertia.kept
+    def _left_out(self):
+        _name, p, _path = common.entry(self.doc)
+        used = {self.region_materials[self.mesh.region_names[i]] for i in np.unique(np.asarray(self.mesh.regions)).tolist()}
+        density = creeping_inertia.conditions(p, used, self.doc.si.get("materials") or {})
+        faces, opposite = creeping_inertia.outer_faces(self.mesh.triangles)
+        row = {tuple(e): k for k, e in enumerate(np.sort(faces, axis=1).tolist())}
+        still, given = np.zeros(len(faces), dtype=bool), np.zeros(len(faces), dtype=bool)
+        for tag, value in document_velocities(self.doc, self.mesh).items():
+            for edge in np.sort(np.asarray(self.mesh.boundary_edges[tag], dtype=int).reshape(-1, 2), axis=1).tolist():
+                k = row.get(tuple(edge))
+                if k is None:
+                    raise creeping_inertia.NotJudged("a velocity is prescribed inside the fluid")
+                if not given[k]:                                             # the name written first holds the edge
+                    given[k], still[k] = True, all(value[c] == 0.0 for c in (0, 1))
+        s = self.solved
+        return creeping_inertia.judge(self.node_coordinates, self.mesh.triangles, self.edges, self.velocity, faces, opposite, still, given, density,
+                                      float(s.viscous_dissipation if self.axisymmetric else s.viscous_dissipation_per_depth), self.mesh,
+                                      self.axisymmetric)
+
     def flag_laminar_limit(self):
         """``W-LAMINAR-LIMIT`` at the physics entry for a duct flow above ``LAMINAR_LIMIT``; nothing is refused."""
         _flag_laminar_limit(self.doc, self.duct_flow())
@@ -964,6 +1087,8 @@ class FlowRunResult:
                          f"laminar up to about {LAMINAR_LIMIT:g}")
             lines.append(f"pressure loss between the ends of the {duct['shape']}: {duct['pressure_loss']:.6g} Pa (mean "
                          "pressures; the entrance included)")
+        if self.inertia_check is not None:
+            lines.append(creeping_inertia.line(self.inertia_check))
         return lines
 
     def arrays(self) -> dict:
@@ -1050,6 +1175,8 @@ class FlowRunResult:
                                     "reynolds_number": vo(duct["reynolds_number"], "reynolds_number"),
                                     "pressure_loss": vo(duct["pressure_loss"], "pressure"),
                                     "laminar_limit": vo(LAMINAR_LIMIT, "reynolds_number")}
+        if self.inertia_check is not None:
+            out["inertia_check"] = creeping_inertia.summary_entry(self.inertia_check)
         out["save_fields"] = doc.si["results"]["save_fields"]
         results_common.dumps_summary(out)
         return out

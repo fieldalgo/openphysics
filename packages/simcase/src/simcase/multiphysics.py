@@ -131,6 +131,9 @@ class CouplingHook:
     #: True of a kind of solids and fluids whose output fields live on the solid part of its mesh (its ``prepare``
     #: is not asked for a mesh), and of a kind that can solve on that part alone when such a field comes in
     solid_part: bool = False
+    #: the material property without which a region takes no part in this kind, when its output goes to an entry with
+    #: ``solid_part`` and fluids: that entry's input field is then on those regions only
+    part_property: str | None = None
 
 
 def ports_of(kind) -> dict[str, dict]:
@@ -271,6 +274,7 @@ def resolve_envelope(tree: dict, result) -> Any:
     if result.diagnostics.errors:
         return result
     _merge(result, tree, views)
+    _check_material_pairs(result)
     _check_materials(tree, result, checks)
     graph = _check_couplings(tree, views, checks)
     if graph is not None:
@@ -284,6 +288,15 @@ def resolve_envelope(tree: dict, result) -> Any:
         doc.views = {name: r.document() for name, r in views.items()}
         result._document = doc
     return result
+
+
+def _check_material_pairs(result) -> None:
+    """``W-MATERIAL-PAIR`` on the materials as the document has them: each view holds only the properties its physics
+    reads, so no view sees a pair that two physics read, one property each. Said once, as a document of one physics."""
+    from . import material_pairs
+    from .diagnostics import acknowledge
+    _merge_diagnostics(result.diagnostics, [acknowledge(d, reason) if reason else d
+                                            for d, reason in material_pairs.check(result)])
 
 
 def _merge_diagnostics(into: DiagnosticList, found) -> None:
@@ -797,6 +810,9 @@ def _check_solid_parts(tree, checks: _Checks) -> None:
     an entry on every region would first ask for the fluids' properties, and then not take the field."""
     from .registry import kind_of_type
     physics = tree["physics"]
+    _check_part_sources(tree, checks)
+    if checks.diagnostics.errors:
+        return
     for cname, c in (tree.get("couplings") or {}).items():
         (source, _, output), (target, _, port) = c["from"].partition("."), c["to"].partition(".")
         if source not in physics or target not in physics or source == target:
@@ -810,21 +826,71 @@ def _check_solid_parts(tree, checks: _Checks) -> None:
                        "mechanics.thermoelastic3d, which solves the solids alone")
 
 
+def _part_sources(tree) -> dict:
+    """``{physics: [(coupling, the entry it goes to)]}`` of the entries that are solved on a part of the mesh because
+    their field goes to an entry of solids and fluids (``CouplingHook.part_property``)."""
+    from .registry import kind_of_type
+    physics, out = tree["physics"], {}
+    for cname, c in (tree.get("couplings") or {}).items():
+        (source, _, output), (target, _, port) = c["from"].partition("."), c["to"].partition(".")
+        if source not in physics or target not in physics or source == target:
+            continue
+        sk, tk = (kind_of_type(physics[n]["type"]) for n in (source, target))
+        sent, taken = ports_of(sk).get(output), ports_of(tk).get(port)
+        if sk.coupling.part_property is not None and tk.coupling.solid_part and sent is not None and taken is not None \
+                and (sent["direction"], taken["direction"], sent["quantity"]) == ("output", "input", taken["quantity"]):
+            out.setdefault(source, []).append((cname, target))
+    return out
+
+
+def _check_part_sources(tree, checks: _Checks) -> None:
+    """What an entry solved on its conductors (``_part_sources``) cannot be joined with."""
+    physics, couplings = tree["physics"], tree.get("couplings") or {}
+    materials = tree.get("materials") if isinstance(tree.get("materials"), dict) else {}
+    for source, parts in _part_sources(tree).items():
+        cname, heat = parts[0]
+        for other, c in couplings.items():
+            target = c["to"].partition(".")[0]
+            if c["from"].partition(".")[0] == source and target in physics and other not in [n for n, _t in parts]:
+                checks.add("E-CONTRACT", ["couplings", other], f"{source} is solved on its conductors only, because its heat goes "
+                           f"to {heat} ({physics[heat]['type']}), and {target} ({physics[target]['type']}) is solved on every "
+                           f"region; solve {target} in a document of its own, without {heat}, or remove this coupling")
+            if c["to"].partition(".")[0] == source:
+                checks.add("E-CONTRACT", ["couplings", other], f"{source} gives its heat to {heat} ({physics[heat]['type']}), and "
+                           "a temperature that comes back to the conductivity is not taken in that chain in this release; "
+                           "remove this coupling and give one constant electrical_conductivity at the expected temperature")
+        for m, record in materials.items():
+            if isinstance(record, dict) and "dynamic_viscosity" in record and "electrical_conductivity" in record:
+                checks.add("E-CONTRACT", ["materials", m, "electrical_conductivity"], f"{m} is a fluid (it gives "
+                           f"dynamic_viscosity), and {source} is solved on the solids that conduct: no current flows in a "
+                           "fluid here. Remove electrical_conductivity from it; where the current in the fluid matters, "
+                           "this chain does not model the part")
+
+
+def fluids_of(tree) -> frozenset:
+    """The materials of the document that give ``dynamic_viscosity``."""
+    materials = tree.get("materials") if isinstance(tree.get("materials"), dict) else {}
+    return frozenset(m for m, record in materials.items() if isinstance(record, dict) and "dynamic_viscosity" in record)
+
+
 def _left_out_materials(tree) -> dict:
-    """``{physics: materials}``: the fluids whose regions an entry leaves out, because its field comes from an entry
-    that gives the solid part of its mesh (``CouplingHook.solid_part``)."""
+    """``{physics: materials}``: the materials whose regions an entry leaves out: the fluids, when its field comes from an
+    entry that gives the solid part of its mesh (``CouplingHook.solid_part``); every material without its
+    ``part_property``, when its field goes to such an entry."""
     from .registry import kind_of_type
 
     def takes_part(name):
         entry = tree["physics"].get(name)
         return entry is not None and kind_of_type(entry["type"]).coupling.solid_part
     materials = tree.get("materials") if isinstance(tree.get("materials"), dict) else {}
-    fluids = frozenset(m for m, record in materials.items() if isinstance(record, dict) and "dynamic_viscosity" in record)
-    out = {}
+    fluids, out = fluids_of(tree), {}
     for c in (tree.get("couplings") or {}).values():
         source, target = c["from"].partition(".")[0], c["to"].partition(".")[0]
         if source != target and takes_part(source) and takes_part(target):
             out[target] = fluids
+    for source in _part_sources(tree):
+        needs = kind_of_type(tree["physics"][source]["type"]).coupling.part_property
+        out[source] = frozenset(m for m, record in materials.items() if isinstance(record, dict) and needs not in record)
     return out
 
 

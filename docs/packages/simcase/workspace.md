@@ -256,6 +256,10 @@ text instead of applying it (next paragraph). The app's own
 Save of the project does not hold these pages, except 3D frames, whose Save is its Save session. Before this rule,
 Run used the old value and the page said *Run 1 matches the model*. On 2D physics and 3D frames, another example, problem type, document or session over a
 model edited since it opened, or one with runs, asks first: *Opening another model replaces …. Open it?*; Cancel keeps it.
+After OK, the page keeps the model it replaced, with its document and runs, and offers **Bring back <title>**. That
+puts it back as it was: still counted as edited, its runs under their numbers. The model shown is asked about and kept
+in turn. Only the model last replaced is kept, and an edit of the model shown drops it.
+`tools/studio_browser/replace_undo_browser.mjs` checks this on both pages (its three rows failed before the change).
 
 **On the 3D model page** most fields are written as they are left. The ones with a button of their own are not: the study
 times, the source time window, the body force, the initial velocity and displacement, the material axes and their turn, and
@@ -402,6 +406,9 @@ A run can finish and still carry a warning: a value outside its usual range, a s
 limit. Steady heat, Joule heating, 3D models, 2D magnetics, Plates and shells, 3D frames, 2D physics and Particles and rays show **every** warning of the document and
 of its run above the result. The classic page at `/`, the optical results and the results of the 2D heat → optical modes model do not yet; a [3D chain](#the-3d-chain-electric-conduction--heat--thermal-stress) result shows the warnings of each physics on its result page and in its settings, and their count on the first screen of the result. Each line gives the code, the place in the document and the sentence. A warning that the document
 accepts (`accept`) stays in the list with its reason, without the sentence on how to accept it. Without a warning nothing is shown.
+On 2D physics the list also holds what the page adds itself, after the document's: on acoustics a power balance that does not close and the
+engine's own warnings, and on acoustics, electrochemistry and contact the notes (I codes), such as a default boundary. The count in
+*Run 1 ended with 2 warning(s)* leaves the notes out.
 
 A frame can get two of them: a material value or the gravity outside its usual range (`W-MAGNITUDE`), and a node coordinate
 that moved onto the picometre grid (`W-PM-ROUNDING`).
@@ -560,7 +567,10 @@ its line, keeps its order when it is recomputed, and is current only while the p
 first order mesh, with every node's temperature, the vertices first; the field shown is the vertices'. A run whose iteration
 is not accepted and whose factorization would pass the memory limit is refused: *The heat system of … second-order unknowns
 was not solved: its iteration (diagonal preconditioner) was not accepted, and factoring it would need about … MB, over the …
-MB memory limit. Use a larger mesh size or element order 1.* A sweep of steady heat runs does not offer the order yet.
+MB memory limit. Use a larger mesh size or element order 1.* A sweep without a base study, whose points are steady heat runs,
+takes this order for its run and its estimate, and the study panel says which: *Each point is a steady heat run at second order,
+as the steady heat's Element order says.* Its card in the run list reads *second order* when its points were solved so. Left at
+first order, the sweep runs as before. A sweep over a base study keeps that study's own order.
 
 ### STEP files, fillets and face edits (version 7)
 
@@ -2949,7 +2959,7 @@ curve and the fit's parameters, flags and correlations. See [Parameter fit in St
 
 Choose **Library → 2D physics** to run a 2D problem on its own page. The page is a shell over problem types; each
 type is an adapter that gives its values, fields and boundary rows, and the page draws them the same way. This
-release has seven adapters through `/api/physics2d/run`: steady flow, the two document types of [2D
+release has nine adapters through `/api/physics2d/run`: steady flow, the two document types of [2D
 flow](flow2d.md), `flow.stokes2d` and `flow.navier_stokes2d` (planar or axisymmetric); flow in time,
 `flow.transient_navier_stokes2d` ([below](#flow-in-time-on-the-2d-page)); conjugate heat,
 `thermal.conjugate2d` ([below](#conjugate-heat-on-the-2d-page)); porous media, `flow.darcy2d`,
@@ -2958,7 +2968,8 @@ semiconductors, `semiconductor.steady2d` ([below](#semiconductors-on-the-2d-page
 `electrochemistry.secondary2d` and `electrochemistry.tertiary2d` ([below](#electrochemistry-on-the-2d-page)); 2D
 contact, `mechanics.contact2d` ([below](#contact-on-the-2d-page)); [topology optimization and periodic
 cells](#2d-physics-topology-optimization-and-periodic-cells), an adapter each;
-and [electrostatic actuation](#2d-physics-electrostatic-actuation). This section describes the page with the flow adapter. It opens with the channel past a post.
+[electrostatic actuation](#2d-physics-electrostatic-actuation); and species transport,
+`species.transport2d` ([below](#species-transport-on-the-2d-page)). This section describes the page with the flow adapter. It opens with the channel past a post.
 
 - **Open.** **Open example** lists the three shipped flow documents (the channel past a post, the axisymmetric pipe
   inlet and the lid-driven cavity at Re 100) and planar Couette flow with end tractions ±μU/H. **Open document**
@@ -3095,6 +3106,66 @@ edge (one row per region, the same temperature on both sides and two heat fluxes
 faults turned it red: P2 read as linear, a gap read as zero, and an interface read on one side.
 `tools/studio_browser/physics2d_cutline_browser.mjs` runs the first example of every adapter at 1440 × 900 and
 390 × 844 with a line typed with the keyboard alone, and checks the gap, the crossing and two clicks on the map.
+
+### Two runs compared on the 2D pages
+
+Every 2D page can compare the run shown (a) with another kept run of the same model (b), through one component
+(`workspace-physics2d-compare.mjs`). Choose the other run under **Compare two runs**, **Compare with**. Everything is
+read from the two records alone; nothing is rescaled.
+- **Values and boundaries, by name.** The value rows pair by their label and the boundary table by boundary name and
+  column, never by order. Each has the columns a, b, b − a and (b − a) / |a|. A row of words (the engine, the mesh)
+  shows both texts. A row or boundary in one run only, or with other units, has blank cells, never a zero. The percent
+  is blank where |a| is below 1e-12 of the largest |value| of that quantity in run a, so no "1e9 %" appears.
+- **Difference field, on one mesh only.** When the two meshes are the same, bit for bit (nodes, triangles, edges),
+  **Show b − a on the map** draws b − a in each field's own order, with a colour range symmetric about zero. The probe
+  and the cut line read it too. Two equal runs give a field that is zero everywhere, drawn flat. A field without a value
+  in some places (a mask) has a difference when both runs have the same places.
+- **No difference.** A field that only one run has, or that the two give in another unit or order, with values at other
+  places or as names, has no difference. The page names each with its reason. While the map shows b − a, such a field is
+  empty on the map, at the probe and on the cut line, and says so: run a's own values never stand there. Run a's
+  isolines, contact marks and deformed shape are not drawn over a difference either.
+- **Sound fields.** |p|, the phase and the level belong to one complex pressure. The cut line of b − a reads each run's
+  own pressure, as its own cut line does, and subtracts |p|, the phase and the level at each sample. A phase difference
+  goes the short way round, from −180° to 180°.
+- **Other meshes.** Otherwise there is no difference field, and the page says why (the counts, or the node positions).
+  A cut line then draws both runs on one chart, run a solid and run b dashed, each read on its own mesh. The curves
+  are not interpolated onto one another.
+- **Time.** Records in time compare at the same instant (the same t, bit for bit). If run b has no such instant, the
+  page says so and compares nothing there.
+- **Frequency.** Records over frequency compare at the same frequency, in the same way. One-third octave bands pair by
+  their nominal frequency whatever frequency is shown, also between runs with other numbers of frequencies per band;
+  a band of one run only has no difference, and what is said of each run's value (unresolved, not judged) stands beside it.
+- **Out of date.** A run made from an earlier version of the document is named in the comparison itself.
+- Runs of two adapters (flow against conjugate heat) are not compared, and the page says why.
+
+Checks: `tests/simcase/test_studio_physics2d_compare.py`.
+- A run against itself is exactly zero everywhere, also with its value rows in another order.
+- The difference field of the flow past a post (P2 velocity, P1 pressure) and of conjugate heat (P0 heat flux) is the
+  test's own b − a of the two records' arrays: at every node exactly, and at the cut line's samples within 1e-12 of
+  the difference's size.
+- Stokes flow with the inlet velocity doubled is linear: every boundary flow rate of b is twice a's within 1e-9.
+  Registered, not met (2026-12-25): the difference field equal to a's field within 1e-9. The records keep fields in
+  float32, so b − a of two float32 arrays differs from a's array by float32 rounding; post hoc, it agrees within 2^-23
+  of |a| + |b|.
+- For Navier–Stokes flow in the lid-driven cavity with the lid speed doubled, the difference is the test's b − a of
+  the two records and is not a's field.
+- Other meshes (a finer element size, or moved nodes with the same counts) give no difference field. Each run's
+  curve on a cut line is that record's own cut line, byte for byte.
+- On the lined duct with another far end, the cut of b − a is the difference of the two runs' own cuts at every sample.
+  With twice the drive it is a's own |p|, 20 log10(2) dB and 0° along the whole line (within the records' float32).
+- Runs of two adapters, rows in one run only, other units, the blank percent and an out-of-date run are each checked.
+
+Three faults turned it red: the sign reversed, two meshes subtracted by node number, and rows paired by order.
+`tests/simcase/studio_physics2d_compare_rules.cjs` checks two rules on small records: records in time pair by the
+same time (a shared time at another index of b, and a time b does not have, which gives the reason and no numbers),
+and a percent is blank where a is round-off next to a large value of the same quantity. Two more faults turned it
+red: instants paired by index, and the round-off rule reduced to a exactly zero. It also checks masks, the
+phase, each reason for no difference, and that the difference record carries nothing else of run a.
+`tools/studio_browser/physics2d_compare_browser.mjs` runs flow and conjugate heat at 1440 × 900 and 390 × 844, with
+the choices made by keyboard alone; with b − a shown, the cut line's CSV is −a/2 at every sample of the linear flow. It
+also compares two runs of the lined duct (the CSV of b − a against the two runs' own) and the actuated beam at two
+stiffnesses, where one run has a voltage that the other does not reach. Its first run expected b − a = a for the inlet; it is −a/2, because a is the run
+shown (2 mm/s) and b the earlier run (1 mm/s). The script was corrected after that run, not the page.
 
 ### Flow in time on the 2D page
 
@@ -3412,13 +3483,37 @@ foam layer on a rigid wall (its absorption coefficient).
 - **Edit.** The tree lists the gas's values, the ambient temperature, the frequencies (a comma-separated list in one
   unit), one row per boundary that a condition names (its condition, prescribed pressure, outward normal velocity or
   specific impedance, and its value), a row that puts a condition on another boundary, the slip walls, the
-  transmission ends, the absorption boundary, each porous region (its model, its gas and its material's parameters for
-  that model) and the element size. Each field's label lists the reader's units, and the check route answers each
-  edit at its row; a field left as it is keeps the document's own text, so Apply without an edit changes nothing. A
-  warning acknowledged in the document (`accept` on a porous region or on `absorption`) is listed with its reason.
-  [Perforated plates](acoustics_perforated_plates.md) are shown, not edited: one read-only row per plate lists its
-  values, the run uses them as written and Apply keeps them. Acoustic screens, bonded sheets and the porous frame's
-  mounting are shown the same way, each on a read-only row.
+  transmission ends, the absorption boundary, the absorbers, plates and screens (below) and the element size. Each
+  field's label lists the reader's units, and the check route answers each edit at its row; a field left as it is
+  keeps the document's own text, so Apply without an edit changes nothing. A warning acknowledged in the document
+  (`accept` on a porous region, a plate, a screen, the bands or `absorption`) is listed with its reason. The reason of
+  an absorber, a plate, a screen or the bands goes when their values are changed here: it was given for the other values.
+- **Absorbers.** One row per [porous region](acoustics_porous_regions.md). The form asks for the model, the gas in the
+  pores and that model's values, then what the frame does. *Stands still* needs nothing more. *Drifts with the air*
+  needs the frame's density. *Moves and has stiffness* needs also its Young's modulus, Poisson's
+  ratio and loss factor, and one answer per wall the frame touches: *glued* or *slides*; a film glued to its face is
+  optional. The page knows the walls from the geometry. The one optional value of the pores is behind **More**, which
+  is open when it holds a value or a refusal. A frame that stops moving takes its wall answers and its films with it;
+  the material keeps the frame's values, and the run notes them as unused. No values are filled in: the form names two
+  published sources to look at.
+- **Perforated plates and screens.** One row per [plate](acoustics_perforated_plates.md) and per
+  [screen](acoustic_screens.md), its values in one line. On an absorber whose frame moves the form asks how it sits there: a plate is
+  glued to the frame or has a gap before it, and a screen is glued on and moves with the frame. When the frame stops
+  moving, a plate that was glued on touches the absorber.
+- **Add an absorber, a plate or a screen** asks what, then where, then only what that thing needs. An absorber goes
+  into a region that is drawn and holds the gas; the page writes a new material for it and gives it to the region. The
+  places of a plate or a screen are the boundaries between two regions with nothing on them yet; the page names the
+  chosen one in the geometry's `selections` when it has no name. Beyond these two the page writes nothing into the
+  geometry, and it draws nothing: without two regions there is no place, and the form says so. A plate's form follows
+  its choices (the open share or the hole spacing; computed edges or given factors; whether it touches an absorber,
+  asked only beside one). Until it is applied, what is chosen in this form is not in the model, and **Run** leaves it out. Nothing is chosen for you, and beside each field stand the values it can have. **Remove…**
+  opens a line that says what goes, with the button that does it: the boundary keeps its name, and an absorber's
+  region holds the gas again while its material stays; a plate on it no longer touches an absorber. There is no undo.
+  When the gas before a film becomes an absorber, the run refuses the film, and the moving absorber's row offers to remove it.
+- **Frequencies as bands.** The frequency row takes single frequencies or [one-third octave bands](acoustic_bands.md): the first and the last band and
+  the number of frequencies in each. The bands' transmission loss and absorption are steps in the graphs over frequency
+  (dashed where a value is unresolved or not judged) and a table with the reason beside it. The row says how the mean is
+  formed and why there is no Rw.
 - **The frequencies.** The slider steps through them ("f = 500 Hz (frequency 2 of 4)"); the colour range is over all
   frequencies by default, or at this one. When the fields of every frequency do not fit in the record, they are kept at
   evenly spaced frequencies ("fields kept at n of m frequencies"); the slider still steps through every frequency, and
@@ -3429,7 +3524,8 @@ foam layer on a rigid wall (its absorption coefficient).
   largest) and the sound pressure level (dB re 20 µPa rms, 20 log10(|p| / (√2 · 20 µPa))). The fields are the kind's
   quadratic (P2) pressure: each triangle is drawn on its four sub-triangles, exact at the vertices and edge midpoints,
   and the probe reads the same sub-triangle, as the note under the map says. The kind gives no velocity field, so
-  there are no arrows.
+  there are no arrows. With an absorber whose [frame moves](acoustics_porous_regions.md) there is also the size of the
+  frame's displacement, |u| = √(|u_x|² + |u_y|²) (m), grey and "no moving frame here" everywhere else.
 - **Boundaries.** One row per boundary a condition names: the condition, and the mean pressure, the mean outward
   normal velocity (+ out of the gas) and the specific impedance, each as its real and imaginary part (time dependence
   exp(−iωt)), from the run's summary.
@@ -3437,29 +3533,32 @@ foam layer on a rigid wall (its absorption coefficient).
   impedances (W per metre of depth in 2d, W over the revolution in axisymmetric), both boundary-layer thicknesses, the
   pressure transfer ratio, power transmission coefficient and transmission loss, with `W-TRANSMISSION-END` beside the
   loss when the end is not anechoic, the sound absorption coefficient ("not defined here" when the kind gives none)
-  with the cut-on frequency of its boundary, each porous region's effective density and bulk modulus, and each
-  perforated plate's dissipation, transfer impedance and largest hole velocity with the limit of the linear model,
-  each acoustic screen's dissipation and transfer impedance, and the porous frame's share of the porous dissipation
-  (bonded sheets on a porous frame).
+  with the cut-on frequency of its boundary, each porous region's effective density and bulk modulus, the part of the
+  porous dissipation lost in a moving frame, each [screen](acoustic_screens.md)'s dissipation and transfer impedance, and
+  each perforated plate's dissipation, transfer impedance and largest hole velocity with the limit of the linear model
+  and its share of that limit in percent. The share holds for the drive as given: it doubles when the drive doubles.
 - **Balance.** input = viscous + thermal + absorbed (+ porous) (+ perforated plates) (+ screens) and its relative
   closure; the frame's share is inside the porous term and is not added again: "balances" at or below 1e-9
   (30 times the worst closure measured on the examples, a display bound), a `W-POWER-BALANCE` warning above.
 - **Over frequency.** One small graph per row: the transmission loss, the absorption coefficient (a gap where it is not
-  defined) and the porous dissipation, against frequency (a log axis past one decade), the shown frequency marked.
+  defined), the porous dissipation and the losses in the plates, the screens and the moving frame, against frequency (a log axis past one decade), the shown frequency marked.
 - **Warnings** are listed at the rows their paths name: `W-POROUS-RANGE` and `W-POROUS-MESH` at the porous region and
   the element size, `W-ABSORPTION-PLANE-WAVE` at the absorption row, `W-TRANSMISSION-END` at the transmission row,
-  `W-BOUNDARY-LAYER-RANGE` at the type row, `W-CELSIUS-AS-KELVIN` at the temperature, and the default boundaries as
+  `W-BAND-RESOLUTION` at the frequencies, `W-BOUNDARY-LAYER-RANGE` at the type row, `W-CELSIUS-AS-KELVIN` at the temperature, and the default boundaries as
   notes. A second driven boundary while the absorption coefficient is asked for is the kind's refusal at the absorption
   row, not a number.
 - **Bounds.** Each is refused after meshing and before the solve, with the estimate, what to change, and that the
   document still runs in full from Python and the command line: the kind's 300,000 unknowns; 2,000,000 unknowns ×
-  frequencies (measured on one thread: the resonator at 0.1 mm, about 158,000 unknowns at 12 frequencies, 101.7 s); a
+  frequencies (measured on one thread: the resonator at 0.1 mm, about 158,000 unknowns at 12 frequencies, 101.7 s; a
+  moving frame adds two unknowns per node of the absorber and takes about twice as long per unknown); a
   record that would not hold even one frequency's fields in 8 MB, which binds first near 150,000 unknowns (the
   resonator at 0.1 mm is refused by it, an estimated 8.9 MB). A run estimated over 30 s asks first.
 
-Checks: `tests/simcase/test_studio_physics2d_acoustics.py`, `tests/simcase/test_acoustics_thermoviscous2d_exports.py`,
+Checks: `tests/simcase/test_studio_physics2d_acoustics.py`, `tests/simcase/test_studio_acoustic_layers.py`,
+`tests/simcase/test_studio_acoustic_bands.py`, `tests/simcase/test_acoustics_thermoviscous2d_exports.py`,
 the shell's node tests and `tools/studio_browser/physics2d_acoustics_browser.mjs` (the lined duct, the absorption graph,
-a second drive refused at its row and a late answer, at 1440 and 390 pixels wide).
+a second drive refused at its row, a late answer and a moving foam with a film built by clicks, a run in one-third octave bands, values typed and not applied before **Run** and
+**Save session**, two runs compared band by band, at 1440 and 390 pixels wide; and the numbers on the screen against `simcase run` of the same documents).
 
 ### 2D physics: topology optimization and periodic cells
 
@@ -3543,6 +3642,89 @@ Not run: other browsers, Windows, macOS, installed wheels.
 
 - `tests/simcase/test_studio_physics2d_actuation.py`, `studio_physics2d_actuation.cjs`;
   `tools/studio_browser/physics2d_actuation_browser.mjs` (a local browser check).
+
+### Species transport on the 2D page
+
+**Problem types → Species transport** runs [`species.transport2d`](species_transport2d.md), steady or in time
+(TR-BDF2 at the study times), on the kind's own mesh and with its own solve (`simcase.species_transport2d_mesh` and
+`simcase.solve_species_transport2d`, the same as `simcase.run`; the record keeps the SHA-256 of every result array).
+With a `flow` block the solve splits the flow's corner triangles and solves the flow first, and the record's mesh is
+that split mesh. **Open example** adds the shipped tubular reactor and the channel with its Stokes flow, and the
+page's own tubular reactor filling up from empty to 120 s (12 study intervals of 10 s, adaptive steps at a relative
+tolerance of 1e-3 and a concentration tolerance of 1e-6 mol/m³; about 2 s with one thread).
+
+- **Edit.** The tree lists:
+  - the study, steady or in time. In time every species gets an initial concentration (0 mol/m³ where none is
+    given) and the times from 0 to 10 s in 10 intervals; steady drops the keys of a study in time;
+  - each species' diffusion coefficient (m^2/s, cm^2/s; above 0). A per-region form and the elements are shown and
+    kept as written;
+  - each reaction's forward and reverse rate-constant text (a blank reverse constant removes the reverse
+    reaction). The setter takes a number above 0 and a unit; the reader then checks the unit against the reaction's
+    order n, the sum of its orders (1/s for n = 1, m^3/(mol s) for n = 2), and its refusal (`E-UNIT-DIMENSION`) is
+    shown at the reaction's row. Orders and Arrhenius records are shown and kept as written, and so are surface
+    reactions;
+  - the constant advection velocity (m/s, mm/s; blank removes it) and the temperature (K, degC). A `flow` block is
+    shown and kept as written;
+  - one condition for each (boundary, species) pair: a prescribed concentration, an inward species flux, a mass
+    transfer (k_m at or above 0 and c_b), or none (zero diffusive flux). The pair leaves its other map, and a pair
+    that keeps its map keeps its place in it. The units are the reader's (mol/m^3, mmol/cm^3; mol/(m^2 s),
+    mol/(cm^2 s); m/s, mm/s, cm/s);
+  - the stabilization (none or SUPG) and the element size;
+  - in time, each species' initial concentration, the study times as an end and a number of intervals (uneven times
+    are shown and kept as written), and the time stepping (adaptive or fixed). The tolerances are shown and kept.
+- **Run.** The check estimates the triangles (4 A / h²) and the time. Steady, it is a fitted cost of the triangles T:
+  2.5e-6 T^1.4 s, with a flow block 6.5e-6 T^1.5 s (one thread: the tube at 1,882, 7,566 and 30,432 triangles, the
+  channel at 2,332 to 15,226). In time, the adaptive steps decide the time and no estimate bounds it before the run.
+  The estimate is its fast end: the least steps the engine takes (`simcase.species_transport2d_least_steps`: with
+  adaptive steps galerkin's `MAX_STEP_SHARE` of 1/8 makes at least 8 per study interval, with fixed steps one), at
+  3e-5 s per estimated triangle and step, at or below every run measured (8,000 triangles and 100 intervals: 192 s
+  estimated, 205 s real). It reads "at least about … s (no estimate of the longest time)". Run asks first (Run, Not now) when that fast end is above 120 s. A mesh above 40,000 triangles is
+  refused after meshing and before the solve. So is a run in time whose record would exceed 8 MB, at
+  `study.time.values`. The record's estimated size, without the run's warnings (not known before the solve), was
+  measured within 2 % above the record on five runs.
+- **Results.** **Colour by** offers each species' concentration (mol/m³), in the document's order, the first shown
+  first. A steady record adds each reaction's rate density and, when a reaction gives its enthalpy, the reaction
+  heat. These two are of the last state only, so a record in time has neither. With a `flow` block the page adds
+  the flow's pressure, and the arrows and streamlines follow its P2 velocity; the flow is solved once and steady, so
+  it is the same at every instant. The probe reads the shown species.
+- **Boundaries.** One row for each boundary and species ("left · A"), every pair listed, sorted by species. The
+  columns are the diffusive and the advective inflow per metre of depth from the kind's balance. A boundary without
+  a condition for that species reads "—" (zero diffusive flux). In time the rows are the run's totals, the same at
+  every instant, and the note says "over the whole run": a state's own balance is that of the engine's last internal
+  step, not of the output interval.
+- **Values.** Each species' minimum concentration and nodes below 0 (in time at the instant), its balance closure and
+  production, the largest cell Péclet number, and the Newton iterations and residual (steady) or the run's accepted
+  and rejected steps (in time). With a `flow` block they add the flow's net volume flow share and largest
+  |div u|·h/U, as reports, not gates. The warnings (`W-INFLOW-NO-INLET`) are listed with their paths, and the tree
+  marks the row of each.
+- **In time.** The record keeps the fields and values of at most 101 instants (all of them when there are no more;
+  otherwise evenly spaced, the first and the last included). State 0 is the initial state, and every state is at a
+  study time. **Over time** draws each species' total amount Σ wᵢ cᵢ in mol per metre of depth (wᵢ the lumped nodal
+  area) at every study time.
+- **Progress.** A run in time shows its progress beside **Cancel** (the shell's progress line): the time reached of
+  the last study time, the accepted and rejected steps and the seconds so far, reported by the kind's solve after
+  each accepted step (it only reads; the result is the same without it). A steady run shows none.
+- **In the document.** The species list and the stoichiometry, orders, Arrhenius records, surface reactions,
+  per-element balances and the flow block are edited in the document.
+
+Checks: `tests/simcase/test_studio_physics2d_species.py` (the route against `simcase.run`, the record against the
+result at every kept instant, the kept instants, the bound and the size estimate, nine refusals and a solve that does
+not converge, Cancel, the progress of a run in time through the status route, the record fixtures),
+`tests/simcase/test_studio_physics2d_species_page.py` (each species drawn and probed, the
+setters' units against the reader, a refusal and a warning at their rows, sessions and an older Studio's refusal) and
+`studio_physics2d_species.cjs` (the setters write the shipped tube, each setter and its removal, the refusals, what is
+kept as written, words). The record fixtures, the steady tube and three instants of the filling tube on stored
+meshes, agreed under the SkylakeX, Haswell, Sandybridge, Nehalem and Prescott kernels with one thread within 2.6e-13
+of each float64 number's scale and exactly in float32 (2026-12-23). The filling run's fixture was written again on
+2026-12-24, when galerkin began to bound each adaptive step by 1/8 of its output interval (45 steps accepted instead of
+41, none rejected); on 2027-01-01 it agreed under SkylakeX within 1.2e-16 and Haswell within 3.7e-14, exactly in
+float32, with the same 45 steps, which is reported, not tested. The filling tube's whole run takes 125 accepted steps;
+its test bounds them at 135 (raised from 60 by decision on 2027-01-01). The size check compares the estimate with the record
+without its warnings, because a run's warnings are not known before the solve. The refused case of a solve that does
+not converge is 2A → B with k = 1e20 in fixed steps, because the earlier case (the steady tube with k = 1e12) now
+converges. `tools/studio_browser/physics2d_species_browser.mjs` also compares two runs of the tube (another rate
+constant: b − a on the map, at the probe and in the tables) and brings the tube back with its runs after the channel
+replaced it (B2, 1440, 1280 and 390 pixels).
 
 ## 3D frames
 
@@ -3919,8 +4101,9 @@ component is the next section.
 ### The 3D chain: electric conduction → heat → thermal stress
 
 The same page runs a multiphysics document on one `3d` component whose physics are `electric.steady3d`,
-`thermal.steady3d` and `mechanics.thermoelastic3d`: two or three of them, coupled one way on one mesh
-([the same chain on a 3D component](multiphysics_document.md#the-same-chain-on-a-3d-component)). Open the shipped
+`thermal.steady3d` and `mechanics.thermoelastic3d`: two or three of them, coupled on one mesh one way
+([the same chain on a 3D component](multiphysics_document.md#the-same-chain-on-a-3d-component)), or with the temperature
+going back into the electric conduction ([a loop](#a-3d-chain-with-a-loop), below). Open the shipped
 [bar between two walls](../../../examples/simcase/multiphysics_joule_thermoelastic_bar3d.json) with
 **File › Open…**, or press **Open the 3D chain template…** under **Model**. The template replaces the model of
 the page, and asks first when that model has runs or edits. Run, the routes, the job and the engine call are
@@ -4031,11 +4214,6 @@ running is said in the notice only: it is no problem of the model.
 - What the engine refuses for a chain is shown at the entry it belongs to: a physics of 2D regions beside one of
   a 3D component, a transient type, another 3D type, a conductivity that follows the temperature without a link that
   gives it one, a sweep.
-- A temperature that goes back into the electric conduction
-  ([a conductivity that follows the temperature](multiphysics_document.md#a-conductivity-that-follows-the-temperature)): "Studio
-  runs a 3D chain in one direction. … Run it with simcase run." The page opens and checks such a model. Its electric
-  entry has a temperature input, and the page suggests linking it, only where a material has such a conductivity; a chain
-  of constant conductivities shows what it showed.
 - One 3D physics alone is not a chain, and this page does not run it: "This workspace does not run
   electric.steady3d documents. Run it with simcase run." The [3D page](studio_3d.md) runs one `thermal.steady3d`
   or `mechanics.thermoelastic3d` physics; `electric.steady3d` alone runs with `simcase run` only.
@@ -4070,7 +4248,47 @@ the session reader. `tools/studio_browser/multiphysics_chain3d_browser.mjs` walk
 1440 × 900 and 390 × 844, with the keyboard for part of the way: it compares the numbers and the colours on
 screen with the reply, and saves and reopens a session. That walk is a local check; it does not run in CI.
 Limits: the geometry form edits a stack of layers only; the picture shows the outer surface only, with no
-cut through the body; the three types only, one way, on one mesh.
+cut through the body; the three types only, on one mesh.
+
+#### A 3D chain with a loop
+
+The page also runs a chain whose electrical conductivity follows the temperature
+([the document](multiphysics_document.md#a-conductivity-that-follows-the-temperature)): `heat.temperature` goes back into
+`dc.temperature`, and an iteration step of the Study solves the two in turn until the temperature settles. The
+thermal stress is solved once, after it. The electric entry has a temperature input, and the page suggests linking
+it, only where a material has such a conductivity; a chain of constant conductivities shows what it showed. The
+result is the result of `simcase run`, as for the other chains. Without the Joule heat coupling, the temperature goes
+one way into the conduction: the heat is solved first, and there is no iteration.
+
+- **What it costs.** Every iteration solves the electric conduction and the heat once more, so a large model takes
+  minutes. The bound in tetrahedra is the same, and a mesh above it is refused before the first iteration. The
+  settings of the iteration step and of the mesh say so before the run.
+- **While it runs**, the Study sequence shows the last iteration and its largest change: "Iteration 5 of up to 60 ·
+  max |Δ| 2.16 K".
+- **Stop run** is answered at once, and the run ends when the iteration being solved ends. An iteration that has
+  not settled is not a result, and nothing of it is kept; if that iteration settles the loop, what is solved is kept. Stopped while the thermal stress is being solved, the run
+  keeps the electric conduction and the heat, with the record of their loop.
+- **Coupling check** has a row for the temperature that went back. Its two ranges can differ by up to the
+  tolerance: what arrived is the array `evaluation_temperature`, the temperature the last electric solve used, and
+  what was sent is what the heat then gave. Below the table are the number of iterations, the tolerance, the
+  relaxation and the change at every iteration. The last change is not the error of the answer: close to the
+  voltage where the steady states end, the answer can be several times that far from the steady state.
+- **A loop that fails** keeps no result, and Messages gives the engine's words, those of `simcase run`. Under them are
+  buttons to what this page can change: the relaxation, the iteration limit and the tolerance of the iteration step,
+  and the initial temperature and the potentials of the electric conduction. The conductivity model and its
+  `valid.temperature` are changed in the model file only.
+- **Recompute** compares the iterations exactly and each change within 1e-9 K, the rounding of a temperature near
+  300 K.
+
+| Model (0.2 V, temperature coefficient 0.004 1/K) | Tetrahedra | First iteration | Each further one | Iterations | Whole run | Server memory, peak | Reply |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| bar, 0.625 mm | 49,152 | 1.4 s | 0.9 s | 25 | 26 s | 485 MiB | 0.75 MiB |
+| bar, 0.3 mm | 417,792 | 11.7 s | 10.3 s on average, 12.3 s at most | 25 | 297 s | 1,089 MiB | 2.99 MiB |
+
+One run each, on a machine of 4 cores with one BLAS thread; a Stop at 417,792 tetrahedra ended the run after 9.5 s.
+`tests/simcase/test_studio_multiphysics_feedback3d.py` checks the routes and the page's words against `simcase.run`, and
+`tools/studio_browser/multiphysics_feedback3d_browser.mjs` walks the page in Chromium at both sizes, as a local check.
+Limits: the page has no editor for a conductivity model, and it does not run a sweep.
 
 ### Session files of multiphysics models (version 8)
 

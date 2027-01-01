@@ -130,6 +130,26 @@ Newton 잔차와 반복 수.
 이름은 두 번째 이름의 경로에서 거부하고(전에는 공유한 점에서 먼저 쓴 이름이 이기거나 traction이 버려졌습니다), 순 체적
 유량은 바깥 변마다 한 번만 셉니다.
 
+## 격자를 한 번 만들고 그 위에서 풀기(Python)
+
+`simcase.species_transport2d_mesh(doc)`는 `run`이 만드는 영역 격자(`flow` 블록의 모서리 분할 전)와 영역 재료를
+`(mesh, {region: material})`로 돌려주고, `simcase.solve_species_transport2d(doc, meshed)`는 그 위에서 풉니다.
+`flow` 블록이 있으면 그 모서리 분할과 흐름 풀이, galerkin의 화학종 풀이, 결과까지이며 배열은 `run`과 비트 단위로 같습니다
+(`tests/simcase/test_species_transport2d_exports.py`: `flow` 블록이 있는 정상 상태와 없는 정상 상태, 과도 상태).
+요약은 진단을 포함해 벽시계 시간만 다릅니다. 격자 변이 없는 경계 이름은 `run`처럼 둘 다 거부하고, 다른 종류는 그 type에서
+거부합니다.
+
+`simcase.solve_species_transport2d(doc, meshed, progress=...)`는 `progress`를 galerkin의 풀이에 넘깁니다
+([API](../galerkin/species_transport.md#api)). 시간 해석에서는 받아들인 걸음마다 그 뒤에 도달한 시각(s)과 그때까지의
+걸음 수로 `progress(t, accepted, rejected)`를 부르고, 정상 해석에서는 부르지 않습니다. 읽기만 하므로 배열과 요약(벽시계
+시간 빼고)은 있든 없든 같습니다. `run`은 콜백을 받지 않습니다.
+
+`simcase.species_transport2d_least_steps(doc)`는 문서의 시간 해석에서 그 풀이가 적어도 밟는 걸음 수를 줍니다.
+`time_stepping: "adaptive"`(기본)이면 출력 간격마다 1 / galerkin의 `MAX_STEP_SHARE`(8: 적응 걸음은 모두 제 간격의 그
+몫 이하), `"fixed"`이면 간격마다 한 걸음입니다. 거절된 걸음, 끊는 시각, 오차 제어는 걸음을 더할 뿐입니다. 정상
+해석은 0입니다. galerkin의 상수를 읽으므로 그 값을 따릅니다(`test_species_transport2d_exports.py`: 실행은 적어도 그만큼,
+고정 걸음 실행은 꼭 그만큼 밟음).
+
 ## 결과
 
 `species.transport2d-result-v1`, 필드 배치 `species-transport2d-p1-v1`(`flow` 블록이 있으면
@@ -272,4 +292,5 @@ Newton 잔차와 반복 수.
   ([엔진 한계](../galerkin/species_transport.md#한계)).
 - 상수 속도, 또는 `flow` 블록이 한 번 푸는 정상 흐름(한 방향: 농도에 따른 밀도나 점성 없음, 과도 흐름 없음).
   다중물리 속도 포트는 지금 계획하지 않습니다.
-- 구성요소 하나, 평면 2D. headless입니다(Python과 명령줄; Studio는 돌리지 않습니다).
+- 구성요소 하나, 평면 2D. Python, 명령줄, Studio의 2D 물리 화면
+  ([Studio](workspace.md#2d-화면의-화학종-수송)); Studio의 다른 경로는 거절합니다.

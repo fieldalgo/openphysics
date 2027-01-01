@@ -4,8 +4,8 @@
 
 [Documentation home](../../README.md)
 
-**Status: experimental** until meshloom's own acceptance
-([meshloom](../meshloom/overview.md)). `simcase.geometry_engine3d` is slice 1 of stage 5
+**Status: experimental.** Version 1 of the mesher, [meshloom](../meshloom/overview.md), is accepted as graded on main
+`42233693`; later changes to it are not graded ([acceptance record](../meshloom/acceptance.md)). `simcase.geometry_engine3d` is slice 1 of stage 5
 of the [geometry document contract](geometry_document.md), with slice 2: it builds the 3D
 region complex of the `box` features, slab layers and `extrude` features (rect, trapezoid
 and polygon profiles) of a `3d` component, under the contract's
@@ -1161,7 +1161,8 @@ value), and a quantity gates a tier only if 3 e_R is at most the design value.
 
 ## Limits
 
-- Experimental: meshloom is not yet accepted, and the mesh's quality is meshloom's.
+- Experimental. The mesh's quality is meshloom's, whose version 1 is accepted as graded on main `42233693` and whose later
+  changes are not graded ([acceptance record](../meshloom/acceptance.md)).
 - The estimate with general cylinders and spheres is high for some shapes. The figures below are
   built / estimate measured on its test sets (2026-11-29 to 2026-12-01, kernel built from main
   f3af49fd; the band sets and G1c/141 and G1c/69 measured again on 2026-12-06 with the kernel of

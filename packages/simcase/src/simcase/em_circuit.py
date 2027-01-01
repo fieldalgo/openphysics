@@ -303,7 +303,13 @@ def summary(solved, ground, value_object):
                            state_change_count=int(solved.state_change_count[n]))
     out = {"ground": ground, "nodes": names["nodes"], "elements": elements}
     lost = solved.numerical_dissipation
-    k = int(np.argmax(np.abs(lost)))
+    # the first step within rounding of the largest |lost|: BDF2 gives back a step's loss at the next one, and which of
+    # the two equal magnitudes rounds larger (and so the reported sign and time) depended on the BLAS's last digit
+    size = np.abs(lost)
+    if not len(size) or not np.isfinite(size).all():     # a NaN or inf is reported where it is, as before
+        k = int(np.argmax(size)) if len(size) else 0
+    else:
+        k = int(np.flatnonzero(size >= size.max() * (1 - 64 * np.finfo(float).eps))[0])
     out["total_numerical_dissipation"] = value_object(float(lost.sum()), "numerical_dissipation")
     out["largest_numerical_dissipation"] = {**value_object(float(lost[k]), "numerical_dissipation"),
                                             "time": value_object(float(solved.time[k]), "time")}

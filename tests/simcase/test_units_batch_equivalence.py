@@ -203,15 +203,17 @@ if (HARNESS / "compare.py").is_file():
         assert refused.returncode != 0 and "times2" in (refused.stdout + refused.stderr)
 
     def test_only_the_named_wall_times_are_left_out_and_a_physical_seconds_is_compared():
-        # time_step_check.seconds and estimates.measured_seconds_per_iteration are how long a check or an iteration
-        # took to run; a "seconds" anywhere else is a time of the model, and a change in it is a difference.
+        # time_step_check.seconds, mesh_check.seconds and estimates.measured_seconds_per_iteration are how long a check or
+        # an iteration took to run; a "seconds" anywhere else is a time of the model, and a change in it is a difference.
         compare = _module("compare")
         tree = {"timings_s": {"solve": 1.0}, "time_step_check": {"seconds": 0.8, "limit": 0.25},
+                "mesh_check": {"seconds": 7.3, "temperature": 0.01},
                 "estimates": {"measured_seconds_per_iteration": 0.9, "iterations": 40},
                 "events": [{"seconds": 12.5}], "pulse": {"seconds": 3.0}, "seconds": 7.0}
         assert sorted(compare.leaves(tree)) == [("estimates", "iterations"), ("events", 0, "seconds"),
-                                                ("pulse", "seconds"), ("seconds",), ("time_step_check", "limit")]
-        for path, changed in ((("events", 0, "seconds"), 12.75), (("pulse", "seconds"), 3.5), (("seconds",), 7.5)):
+                                                ("mesh_check", "temperature"), ("pulse", "seconds"), ("seconds",), ("time_step_check", "limit")]
+        for path, changed in ((("events", 0, "seconds"), 12.75), (("pulse", "seconds"), 3.5), (("seconds",), 7.5),
+                              (("mesh_check", "temperature"), 0.02)):
             new = copy.deepcopy(tree)
             parent = new
             for key in path[:-1]:
@@ -222,6 +224,7 @@ if (HARNESS / "compare.py").is_file():
             assert not result.equal, path
         new = copy.deepcopy(tree)
         new["time_step_check"]["seconds"], new["estimates"]["measured_seconds_per_iteration"] = 2.0, 3.0
+        new["mesh_check"]["seconds"] = 7.2
         result = compare.Result("doc", "identity")
         compare.compare_trees_identity(tree, new, "summary.json", result)
         assert result.equal
@@ -969,7 +972,9 @@ if (HARNESS / "compare.py").is_file():
     #: 324 until the bar of the 3D chain of a multiphysics document
     #: 325 until the transient conjugate heat one
     #: 326 until the cold plate of a multiphysics document
-    PHASE3_CORPUS_SIZE = 327
+    #: 327 until the busbar that a current heats and air cools
+    #: 328 until the two 3D natural convection ones
+    PHASE3_CORPUS_SIZE = 330
 
     def test_the_phase3_corpus_size_matches_its_documents():
         """P3-1's corpus count, checked on every run without solving (P3-1 itself runs only on manual

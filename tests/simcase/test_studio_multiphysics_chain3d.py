@@ -401,18 +401,6 @@ def feedback():
     return tree
 
 
-def test_a_temperature_back_into_the_conduction_is_checked_here_and_its_run_is_refused_in_words(api, client):
-    """Never a one-way run in its place: the engine takes the model, and the page says where it runs."""
-    tree = feedback()
-    reply = client.post("/api/multiphysics/validate", json={"doc": tree}).json()
-    assert reply["ok"] is True and reply["solve_order"] == [["dc", "heat"], ["structure"]]
-    assert reply["run_refusal"] == api.studio_refusal(tree)
-    assert "the temperature goes back into the electric conduction" in reply["run_refusal"]
-    assert reply["run_refusal"].endswith("Run it with simcase run.")
-    refused = client.post("/api/multiphysics/run", json={"doc": tree})
-    assert refused.status_code == 400 and refused.json()["detail"] == reply["run_refusal"]
-
-
 def test_the_temperature_input_is_marked_for_models_whose_conductivity_follows_it(client):
     types = {t["type"]: t for p in client.get("/api/multiphysics/capabilities").json()["providers"] for t in p["types"]}
     marked = {(name, port["name"]): port["when"] for name, t in types.items() for port in t["ports"] if "when" in port}

@@ -280,11 +280,15 @@ def normalize_vector(space: EdgeSpace, et, ez, n_eff=None, k0=None, mu_r=1.0,
     return et / scale, ez / scale
 
 
-def _projection_efficiency(gram, cross, self_in):
+def _projection_efficiency(gram, cross, self_in, size=1):
     """|<m, in>|^2 / (<m, m> <in, in>), or for several modes the share of ``in`` in their span.
 
     gram (m, m) = <m_i, m_j>, cross (m,) = <m_i, in>, self_in = <in, in>:
-    eta = cross^H gram^{-1} cross / self_in.
+    eta = cross^H gram^{-1} cross / self_in. Several modes are refused as linearly dependent when the smallest
+    eigenvalue of the Gram matrix scaled to a unit diagonal is within the rounding of its sums over ``size``
+    degrees of freedom (size * eps): only an exactly zero pivot was refused before, and a dependent pair whose
+    Gram rounds otherwise (a scaled copy, or another BLAS) gave a meaningless efficiency. eigvalsh reads one triangle of
+    the Hermitian overlap.
     """
     if not self_in > 0:
         raise ValueError("the input field has zero norm")
@@ -294,10 +298,14 @@ def _projection_efficiency(gram, cross, self_in):
         if not gram[0, 0].real > 0:
             raise ValueError("the mode field has zero norm")
         return float(abs(cross[0]) ** 2 / (gram[0, 0].real * self_in))
-    try:
-        coefficients = np.linalg.solve(gram, cross)
-    except np.linalg.LinAlgError:
-        raise ValueError("the mode fields are linearly dependent") from None
+    diagonal = np.real(np.diag(gram))
+    if not np.all(diagonal > 0):
+        raise ValueError("the mode field has zero norm")
+    unit = np.sqrt(diagonal)
+    scaled = gram / np.outer(unit, unit)
+    if np.linalg.eigvalsh(scaled)[0] <= max(size, len(diagonal)) * np.finfo(float).eps:   # one triangle is read
+        raise ValueError("the mode fields are linearly dependent")
+    coefficients = np.linalg.solve(scaled, cross / unit) / unit
     return float(np.real(np.conj(cross) @ coefficients) / self_in)
 
 
@@ -330,7 +338,7 @@ def coupling_efficiency(space: EdgeSpace, et_mode, ez_mode, et_in, ez_in=None) -
         gram = gram + np.conj(ez_modes) @ (mn @ ez_modes.T)
         cross = cross + np.conj(ez_modes) @ (mn @ ez_in)
         self_in = self_in + (np.conj(ez_in) @ (mn @ ez_in)).real
-    return _projection_efficiency(gram, cross, self_in)
+    return _projection_efficiency(gram, cross, self_in, size=et_in.size + (0 if ez_in is None else ez_in.size))
 
 
 def confinement_factor(space: EdgeSpace, et, ez, eps_r, triangles) -> float:
@@ -551,7 +559,7 @@ def scalar_coupling_efficiency(mesh: Mesh, mode, field) -> float:
     m = assemble_mass(mesh, 1.0)
     gram = np.conj(mode) @ (m @ mode.T)
     cross = np.conj(mode) @ (m @ field)
-    return _projection_efficiency(gram, cross, (np.conj(field) @ (m @ field)).real)
+    return _projection_efficiency(gram, cross, (np.conj(field) @ (m @ field)).real, size=field.size)
 
 
 def scalar_confinement_factor(mesh: Mesh, phi, triangles) -> float:
