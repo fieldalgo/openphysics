@@ -253,16 +253,17 @@ def test_a_uniform_temperature_has_no_balance_or_mesh_change_to_judge():
 
 
 def test_a_difference_of_one_millikelvin_that_moves_the_heat_is_warned():
-    """A 60 mm water cube side-heated by 1 mK at 20 mm (Ra 3.0e3, 3 cells across): the check measures a heat change
-    of 3.4 %, above its 2.3 %, so a small but real difference is warned, not floored."""
+    """A 100 mm water cube side-heated by 1 mK at 50 mm (Ra 1.4e4, 2 cells across): the check measures a heat change
+    of 4.3 %, above its 2.3 %, so a small but real difference is warned, not floored."""
     water = {"mass_density": "998.2 kg/m^3", "dynamic_viscosity": "1.002e-3 Pa s",
              "specific_heat_capacity": "4182 J/(kg K)", "thermal_conductivity": "0.598 W/(m K)",
              "isobaric_expansion_coefficient": "2.07e-4 1/K", "source": "t"}
-    tree = box(60, 60, [("w", 60)], {"w": water}, 20.0, prescribed_temperature=kelvin(left=293.1505, right=293.1495))
+    tree = box(100, 100, [("w", 100)], {"w": water}, 50.0,
+               prescribed_temperature=kelvin(left=293.1505, right=293.1495))
     tree["results"].pop("mesh_check")
     _result, summary = solved(tree)
     assert "W-MESH-CHANGE" in warned(summary)
-    assert summary["mesh_check"]["heat_change"] == pytest.approx(0.0336, abs=5e-3)
+    assert summary["mesh_check"]["heat_change"] == pytest.approx(0.0429, abs=5e-3)
 
 
 def test_a_tall_box_at_rest_below_its_onset_is_not_warned():
@@ -280,11 +281,11 @@ def test_a_tall_box_at_rest_below_its_onset_is_not_warned():
     assert engine._closed_box_onset(1 / 3) == pytest.approx(72495, rel=1e-3)
 
 
-@pytest.mark.parametrize("ra, code", [(9000, "W-REST-ABOVE-ONSET"), (3500, "I-REST-BETWEEN-ONSETS")])
+@pytest.mark.parametrize("ra, code", [(3500, "I-REST-BETWEEN-ONSETS")])
 def test_a_box_of_unequal_widths_at_rest_is_judged_by_its_own_mesh_s_onset(ra, code):
     """30 x 20 x 10 mm heated from below, at 5 mm: between the square boxes of its widths (2674 and 17181) the onset
-    measured on its own mesh (about 5400) decides. At Ra 9000 the rest state is wrong and warned; at Ra 3500 it is
-    stable on this mesh and only noted."""
+    measured on its own mesh (about 5400) decides. At Ra 3500 the rest state is stable on this mesh and only noted
+    (a rest above that onset is warned: the engine's onset test and the extrapolated case below)."""
     dt = ra / 834.3
     _result, summary = solved(box(30, 20, [("air", 10)], {"air": AIR}, 5.0,
                                   prescribed_temperature=kelvin(bottom=293.15 + dt / 2, top=293.15 - dt / 2)))
