@@ -148,6 +148,25 @@ first-order answer on the same vertices (its set, and its pressures as GMRES's f
 Added after the sixth round's first runs, and why: the tilted press started from the first-order answer was run once
 more with four threads (OPENPHYSICS_GALERKIN_THREADS and OMP_NUM_THREADS at 4), for the time model.
 
+Seventh round, criteria written before its runs (2027-01-01): no nesting at order 2. For each set A, u and the pressures
+p_A together from the saddle system [S_A  -G_A^T; -G_A  0], S_A = K + r G_A^T W_A^-1 G_A (only the set's rows added, so
+the rows off the set drop out and p is 0 there), by MINRES with the block preconditioner diag(one two-level cycle of 3i
+built on S_A, W_A / r on the pressures: the augmentation makes the pressures' Schur complement G_A S_A^-1 G_A^T close to
+W_A / r); the cycle is built again for each set (its set-up was 2.3 to 2.8 s in the sixth round). The set's loop, the
+floor (1e-9), the rough (1e-4) and final (1e-11) tolerances, r (times 0.1 where a rigid motion is held by contact alone)
+and the first-order start are the sixth round's; off the set the sign is that of r g / w, as Once's. Each MINRES step is
+one cycle. S with every row added and r g / w unknowns off the set is not run: its pressures' block on the open rows is
+fifth round's, smallest eigenvalue about 7e-4 / r.
+9a  plates_1k at order 2, the tilted press started from the first-order answer: the same set as the sixth round's nested
+    answer (plates_1k_second_0_1) and pressures within 1e-8 of the largest; the true residuals at the sixth round's
+    acceptance: equilibrium of the free components within 1e-9 of the largest of f and G^T p, no negative pressure,
+    no gap below -1e-9 of the largest displacement, p g at most 1e-9 of max p times max |g|;
+9b  at most 600 MINRES steps in all its sets; if not, the way is dropped, and 9c is not run;
+9c  where 9a and 9b hold, the plate held along z by the contact alone (r times 0.1) against plates_1k_second_1_1, the
+    same tests as 9a;
+9d  reported: steps per set, set-up, iteration and whole time, peak, against the sixth round's 1,048 s and 2,486 s.
+At most three hours for the round, the code included.
+
 Usage: python studies/contact_between_parts.py {q1|q2|q3|q4|q5|check} [options]; one JSON line per record.
 Steel, E 200 GPa and nu 0.3, except where a case says otherwise.
 """
