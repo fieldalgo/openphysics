@@ -52,8 +52,8 @@ __all__ = ["IdealGas", "AIR", "SupersonicInflow", "SupersonicOutflow", "Subsonic
            "Periodic", "CompressibleFlow2DResult", "CompressibleFlowPositivityError", "solve_compressible_flow_2d"]
 
 _PRESSURE_RATIO = 1.5            # carbuncle sensor
-#: the front-stagnation record: cells next to a front wall slower than this count as the stagnation region
-_STAGNATION_MACH = 0.3
+#: the stagnation check: a wall edge meets the stream head on when its normal is within this angle of the inflow
+_HEAD_ON_DEGREES = 10.0
 #: a SupersonicInflow edge is disturbed at the end when the pressure next to it differs from the prescribed one by
 #: more than this ratio (either way: a shock or an expansion has reached the side)
 _DISTURBED_RATIO = 1.2
@@ -437,12 +437,11 @@ class CompressibleFlow2DResult(ResultSurface):
     SupersonicInflow edge-stages whose prescribed state enters at a normal Mach number >= 1 while the reconstructed
     state inside does not (a shock reached the inflow; 0 in a correct use), and shocked_inflow_edges_at_end_by_tag:
     {tag: (edges failing that test in the final state, from the cell next to each edge; edges the prescribed state
-    enters supersonically)}; front_stagnation_by_tag: {SlipWall tag: (the largest total pressure of the cells next to
-    its front edges that move below Mach 0.3, over the bound, those cells, the stand-off in m or None, the mean length in
-    m of the front edges next to those cells)}, where a front
-    edge's outward normal has a positive component along an inflow's direction and the bound is the smallest inflow
-    total pressure times the normal-shock total-pressure ratio at the largest Mach number at the end (an inviscid
-    stagnant gas fed through the shock cannot sit below it); disturbed_inflow_by_tag: {SupersonicInflow tag:
+    enters supersonically)}; front_stagnation_by_tag: {SlipWall tag: (status, the
+    stagnation pressure over Rayleigh's pitot pressure of the inflow minus 1 at the cell furthest from it, or None,
+    the stagnation cells, their pressures over the pitot pressure)}, for walls that a single supersonic stream meets
+    head on (status "judged", or why not: a body on the line upstream, a shock before the normal one, several inflow
+    states); disturbed_inflow_by_tag: {SupersonicInflow tag:
     (disturbed edges at the end, edges, the midpoint of the most upstream disturbed edge or None, the largest
     pressure ratio)}, an edge being disturbed when the cell next to it has a pressure differing from the prescribed one
     by a ratio above 1.2 (a shock or an expansion reached it); misuse_edge_stages_by_tag: the same five
@@ -1040,55 +1039,85 @@ def _shocked_inflow(inside, normals, cond, g):
     return (given >= 1.0) & (inward < 1.0)
 
 
-def _normal_shock_total_ratio(m, g):
-    """The total-pressure ratio across a normal shock at upstream Mach number m (1 at m <= 1)."""
-    if m <= 1.0:
-        return 1.0
-    a = ((g + 1.0) * m * m / ((g - 1.0) * m * m + 2.0)) ** (g / (g - 1.0))
+def _rayleigh_pitot(m, g):
+    """Rayleigh's pitot pressure over the static pressure of a stream at Mach m > 1 (a normal shock, then an
+    isentropic stop)."""
+    a = (0.5 * (g + 1.0) * m * m) ** (g / (g - 1.0))
     return a * ((g + 1.0) / (2.0 * g * m * m - (g - 1.0))) ** (1.0 / (g - 1.0))
 
 
 def _front_stagnation(geo, final, groups, g):
-    """``front_stagnation_by_tag`` of the final primitive state (T, 4) (see the result's fields)."""
-    rho, u, v, p = final.T
-    mach = np.sqrt((u * u + v * v) * rho / (g * p))
-    refs = []                                                   # (direction, total pressure) of each inflow
-    for _idx, cond, _tag in groups:
-        if isinstance(cond, SupersonicInflow):
-            vel = np.asarray(cond.prescribed_velocity, dtype=float)
-            speed = float(np.hypot(*vel))
-            if speed > 0:
-                m2 = speed * speed * cond.mass_density / (g * cond.pressure)
-                refs.append((vel / speed, cond.pressure * (1.0 + 0.5 * (g - 1.0) * m2) ** (g / (g - 1.0))))
-        elif isinstance(cond, SubsonicInflow):
-            refs.append((np.asarray(cond.flow_direction, dtype=float), cond.total_pressure))
-    if not refs:
-        return {}
-    bound = min(q for _d, q in refs) * _normal_shock_total_ratio(float(mach.max()), g)
-    total = p * (1.0 + 0.5 * (g - 1.0) * mach * mach) ** (g / (g - 1.0))
-    out = {}
-    for idx, cond, tag in groups:
-        if not isinstance(cond, SlipWall):
-            continue
-        n = geo.b_n[idx]
-        facing = np.stack([n @ d for d, _q in refs])            # (inflows, edges)
-        front = np.any(facing > 0.0, axis=0)
-        cells = np.unique(geo.b_cell[idx][front])
-        cells = cells[mach[cells] < _STAGNATION_MACH]
-        if not len(cells):
-            continue
-        near = front & np.isin(geo.b_cell[idx], cells)
-        face_size = float(geo.b_len[idx][near].mean())          # the real size of the face's cells
-        d = refs[int(np.argmax(facing[:, front].sum(axis=1)))][0]   # the inflow these edges face most
-        lateral = np.array([-d[1], d[0]])
-        x = geo.centroid
-        s, lat = x @ d, x @ lateral
-        lo, hi = lat[cells].min(), lat[cells].max()
-        fast = (mach >= 1.0) & (lat >= lo) & (lat <= hi) & (s < s[cells].min())
-        standoff = float(s[cells].min() - s[fast].max()) if fast.any() else None
-        out[tag] = (float(total[cells].max() / bound), tuple(int(c) for c in cells), standoff, face_size)
-    return out
+    """``front_stagnation_by_tag`` of the final primitive state (T, 4) (see the result's fields).
 
+    Per SlipWall tag with edges that a supersonic stream meets head on (outward normal within 10 degrees of the
+    inflow's direction): the stagnation cells are the slowest cell next to those edges and, axisymmetric, the one next
+    to the axis; each is compared with Rayleigh's pitot pressure of the inflow. The comparison is made only where the
+    gas reaching that cell came straight from the inflow through one normal shock: one SupersonicInflow state, gas
+    along the line upstream of the cell at the inflow's pressure (within 2 %) up to a single jump that reaches 0.9 of
+    the normal-shock pressure within 4 of the face's elements, no gap (a body) on that line. Otherwise the tag records
+    why it was not judged."""
+    rho, u, v, p = final.T
+    speed = np.sqrt(u * u + v * v)
+    states = [c for _i, c, _t in groups if isinstance(c, SupersonicInflow)]
+    distinct = {(c.mass_density, tuple(c.prescribed_velocity), c.pressure) for c in states}
+    out = {}
+    walls = [(idx, tag) for idx, c, tag in groups if isinstance(c, SlipWall)]
+    if not states or not walls:
+        return out
+    cond = states[0]
+    vel = np.asarray(cond.prescribed_velocity, dtype=float)
+    w = float(np.hypot(*vel))
+    m_in = w / np.sqrt(g * cond.pressure / cond.mass_density) if w > 0 else 0.0
+    x = geo.centroid
+    for idx, tag in walls:
+        if w == 0 or m_in <= 1.0:
+            continue
+        d = vel / w
+        facing = geo.b_n[idx] @ d
+        head = facing > np.cos(np.radians(_HEAD_ON_DEGREES))
+        if not head.any():
+            continue                                           # no face meets the stream head on (a cone, a wedge)
+        if len(distinct) > 1:
+            out[tag] = ("not judged: more than one supersonic inflow state", None, (), ())
+            continue
+        cells = geo.b_cell[idx][head]
+        size = float(geo.b_len[idx][head].mean())
+        picks = [int(cells[np.argmin(speed[cells])])]
+        if geo.axisymmetric:
+            k = int(np.argmin(geo.b_mid[idx][head][:, 0]))
+            if geo.b_mid[idx][head][k, 0] <= geo.b_len[idx][head][k]:
+                picks.append(int(cells[k]))                    # the cell at the axis (a jet along it)
+        picks = sorted(set(picks))
+        p2 = cond.pressure * (1.0 + 2.0 * g / (g + 1.0) * (m_in * m_in - 1.0))
+        why = None
+        for c in picks:
+            rel = x - x[c]
+            along = -(rel @ d)                                 # distance upstream of the cell
+            off = np.abs(rel @ np.array([-d[1], d[0]]))
+            ray = (along > 0) & (off < size)
+            order = np.argsort(along[ray])[::-1]               # from the inflow toward the wall
+            s_ray, p_ray = along[ray][order], p[ray][order]
+            if len(s_ray) < 3 or np.max(-np.diff(s_ray)) > 3.0 * size:
+                why = "not judged: a body or a gap on the line upstream of the stagnation point"
+                break
+            risen = np.flatnonzero(p_ray > 1.05 * cond.pressure)
+            strong = np.flatnonzero(p_ray > 0.9 * p2)
+            if not len(risen) or not len(strong):
+                why = "not judged: no normal shock on the line upstream of the stagnation point"
+                break
+            ahead = p_ray[:risen[0]]
+            if np.any(np.abs(ahead / cond.pressure - 1.0) > 0.02) or s_ray[risen[0]] - s_ray[strong[0]] > 4.0 * size:
+                why = ("not judged: the gas reaching the stagnation point did not come straight from the inflow "
+                       "through one normal shock")
+                break
+        if why is not None:
+            out[tag] = (why, None, tuple(picks), ())
+            continue
+        pitot = cond.pressure * _rayleigh_pitot(m_in, g)
+        ratios = tuple(float(p[c] / pitot) for c in picks)
+        worst = max(ratios, key=lambda r: abs(r - 1.0))
+        out[tag] = ("judged", float(worst - 1.0), tuple(picks), ratios)
+    return out
 
 def _disturbed_inflow(geo, final, groups):
     """``disturbed_inflow_by_tag`` of the final primitive state (T, 4) (see the result's fields)."""
