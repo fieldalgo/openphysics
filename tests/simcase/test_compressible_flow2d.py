@@ -977,12 +977,46 @@ def test_a6_the_counts_that_grew_in_the_last_output_interval_are_listed(monkeypa
     assert result.solved.outflow_backflow_edge_stages > 0
     (words,) = [d.message for d in doc.diagnostics if d.code == "W-OUTFLOW-BACKFLOW" and "edge-stages" in d.message]
     assert "the temperature and speed of the gas that enters are not determined" in words
+    assert ("still flows in on the whole" in words) == ("left" in result.solved.outflow_net_inflow_by_tag)
     earlier = dict(result.solver_arguments, end_time=0.5e-3, output_times=np.array([0.5e-3]))
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", RuntimeWarning)          # the oracle's own backflow warning
         before = cf.solve_compressible_flow_2d(result.mesh, **earlier)
     grew = result.solved.outflow_backflow_edge_stages > before.outflow_backflow_edge_stages
     assert ("outflow_backflow_edge_stages" in result.summary()["misuse_in_last_interval"]) == grew
+
+
+def _found_broken_once(monkeypatch):
+    """The engine's check finds the state broken at its first step and never again (the flow itself is sound)."""
+    original = cf._Limits.broken
+
+    def broken(self, U, t):
+        if self.first is None:
+            self.first = (float(t), "entropy")
+        return original(self, U, t)
+    monkeypatch.setattr(cf._Limits, "broken", broken)
+
+
+def test_a_run_found_broken_that_came_back_is_a_document_warning(monkeypatch):
+    """The engine's warning for a run found broken at some step and not at the end, with no gas flowing in through a
+    subsonic outflow, becomes W-FLOW-BROKE-UP in the document (seen in Studio and the summary), not a Python warning
+    only."""
+    _found_broken_once(monkeypatch)
+    doc = Document.from_dict(_misuse("ignored"))
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", RuntimeWarning)           # no engine warning escapes the document
+        warnings.filterwarnings("ignore", message=".*ignored|.*normal-shock", category=RuntimeWarning)
+        run(doc, verbose=False)
+    (found,) = [d for d in doc.diagnostics if d.code == "W-FLOW-BROKE-UP"]
+    assert found.path == "physics.gas" and "found broken up at t = " in found.message
+    assert "by the entropy rule" in found.message
+
+
+def test_a_run_found_broken_with_gas_entering_at_the_end_is_refused(monkeypatch):
+    _found_broken_once(monkeypatch)
+    with pytest.raises(DocumentError, match="gas flows in through the SubsonicOutflow 'left'") as caught:
+        run(Document.from_dict(_misuse("backflow")), verbose=False)
+    assert caught.value.code == "E-SOLVE-STOPPED"
 
 
 # ---- the review of step 1 --------------------------------------------------------------------------------------------

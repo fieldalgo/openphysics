@@ -1202,7 +1202,7 @@ def run(doc, verbose=True):
                                f"was {cost['steps']:,} steps){advice}", f"{path}.max_steps", "E-SOLVE-STOPPED")
             _refuse_at_run(str(exc), engine_path(p, path, str(exc)), "E-VALUE")
     seconds = time.perf_counter() - start
-    low_mach = None
+    low_mach = broken = None
     held = []
     for w in caught:
         text = str(w.message)
@@ -1210,12 +1210,17 @@ def run(doc, verbose=True):
             low_mach = text
         elif issubclass(w.category, RuntimeWarning) and _HELD.match(text):
             held.append((_HELD.match(text).group(1), text))
+        elif issubclass(w.category, RuntimeWarning) and _BROKEN.match(text):
+            broken = text
         elif issubclass(w.category, RuntimeWarning) and _COUNTED.match(text):
             continue                       # the ignored pressure and the backflow: from their counts, per tag, below
         else:
             warnings.warn_explicit(w.message, w.category, w.filename, w.lineno)
     if low_mach is not None:
         _note(doc, "W-LOW-MACH", path, f"the engine at the end of the run: {low_mach}", run_time=True)
+    if broken is not None:
+        _note(doc, "W-FLOW-BROKE-UP", path, f"the engine at the end of the run: {broken}; the state that broke up "
+              "came back inside the bounds, and the answer may depend on the step", run_time=True)
     for tag, text in held:
         _note(doc, "W-OUTFLOW-SHOCK-HELD", _misuse_path(p, path, "ignored_outflow_pressure_edge_stages",
                                                         "subsonic_outflow", tag),
@@ -1235,6 +1240,8 @@ def run(doc, verbose=True):
         for tag, n in result.misuse_by_tag().get(count, {}).items():
             if count == "shocked_inflow_edge_stages":
                 words = _MISUSE_WORDS[count] + result.shocked_inflow_words(tag)
+            if count == "outflow_backflow_edge_stages":
+                words = _MISUSE_WORDS[count] + _net_inflow_words(solved, tag)
             t_last = float((last_time.get(count) or {}).get(tag, end))
             when = f"last at t = {t_last:.6g} s ({t_last / end:.3g} of the run)" if end > 0 else ""
             at = _misuse_path(p, path, count, key, tag)
@@ -1319,6 +1326,17 @@ def _disturbed_inflow_notes(doc, p, path, solved, result):
 
 
 _HELD = re.compile(r"SubsonicOutflow '([^']*)': a shock driven by its pressure may be held at the exit")
+_BROKEN = re.compile(r"the computed flow was found broken up at t = ")
+
+
+def _net_inflow_words(solved, tag):
+    """The sentence a backflow warning adds when gas still flows in on the whole over the last tenth of the run."""
+    inflow = (getattr(solved, "outflow_net_inflow_by_tag", None) or {}).get(tag)
+    if inflow is None:
+        return ""
+    unit = "kg/s" if getattr(solved, "coordinate_system", "cartesian") == "axisymmetric" else "kg/(s m)"
+    return (f"; over the last tenth of the run gas still flows in on the whole ({inflow:.3g} {unit}): this answer is "
+            "not determined")
 # the engine's warnings that the kind reports from the misuse counts instead (named in full, so that any other
 # SubsonicOutflow warning still reaches the caller)
 _COUNTED = re.compile(r"SubsonicOutflow '[^']*': (the outflow was supersonic and the given pressure was not above the "
@@ -1335,9 +1353,11 @@ _MISUSE_WORDS = {
                                             "supersonic exit",
     "outflow_backflow_edge_stages": "gas entered through this subsonic outflow, which fixes only the pressure, so "
                                     "the temperature and speed of the gas that enters are not determined and the "
-                                    "result depends on them; lower the outflow pressure (below the normal-shock "
-                                    "pressure of the flow that reaches it, if that flow is supersonic), move the "
-                                    "outflow further away, or make that side an inflow",
+                                    "result depends on them; move the outflow further away, or make that side an "
+                                    "inflow; or give a pressure at which the gas leaves (where a supersonic flow "
+                                    "reaches it, a pressure above the normal-shock pressure drives a shock upstream, "
+                                    "and the gas behind that shock still leaves only below the pressure that brings "
+                                    "it to rest; below the normal-shock pressure the pressure has no effect)",
     "shocked_inflow_edge_stages": "the gas next to this supersonic inflow was not supersonic into the domain: a shock "
                                   "reached it (a duct that cannot swallow this inflow, or a back pressure that drives "
                                   "a shock out), so the fixed state is not the flow upstream; start the domain far "
