@@ -46,10 +46,10 @@ def test_the_entry_and_other_functions_are_not_reaches(source):
 
 def _packages(tmp_path, files):
     for relative, source in files.items():
-        path = tmp_path / "packages" / relative
+        path = tmp_path / "sources" / relative
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(source, encoding="utf-8")
-    return tmp_path / "packages"
+    return tmp_path / "sources"
 
 
 def test_the_entry_itself_is_not_checked_and_others_are(tmp_path, capsys):
@@ -60,7 +60,7 @@ def test_the_entry_itself_is_not_checked_and_others_are(tmp_path, capsys):
     })
     assert rule.main(["--packages", str(packages)]) == 1
     out = capsys.readouterr().out
-    assert "packages/simcase/src/simcase/run.py:2: from scipy.sparse.linalg import spsolve" in out
+    assert "simcase/src/simcase/run.py:2: from scipy.sparse.linalg import spsolve" in out
     assert "core/solve.py" not in out and "heat.py" not in out
     assert out.strip().endswith("1 reaches for SciPy's SuperLU outside galerkin.core.solve")
 
