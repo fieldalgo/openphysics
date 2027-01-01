@@ -144,6 +144,10 @@ within 1.4 to 1.7 % with straight edges. The total force and the contact area ca
   open and the contact force across equal to the push;
 - a block resting on part of its base, pressed inside it (the total contact force equal to the load and its centre at
   the load's) and outside it (`"lifts"`, turning);
+- what a CAD structural study passes: a body made of two bonded regions of different moduli (three layers in series),
+  weight given per tetrahedron with two densities (the contact force equal to the weight), a block in a corner on
+  two pairs whose common edge lies on both contact areas (every pressure equal to the load, the stress uniform), one
+  pair on two separate faces, and a body in no pair held by its own supports (the answer of `solve_elasticity_3d`);
 - bodies held by their own supports, part of the contact open: the pressures and displacements of
   `solve_frictionless_contact_3d` on the same mesh within 1e-8.
 
