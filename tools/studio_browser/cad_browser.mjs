@@ -5384,6 +5384,49 @@ try {
       kp);
   }
 
+  // ---- KF: real contact runs through Run study, on the documents of the registered cases (version 17 sections 11.6
+  // and 11.9): a block on a plate held only through its contact is refused with contact_free and the motions left free
+  // (CT7); pulled up, with contact_lifts (CT8); a block beside one wall with no sideways load with contact_unfixed, one
+  // way (CT17); an eccentric load on a T standing on a plate solves with part of the contact lifting (CT6: 1000 N, some
+  // vertices pressing, a gap); in English and Korean ----
+  {
+    const cases = JSON.parse(await readFile(new URL('../../tests/simcase/cad17_contact_run_docs.json', import.meta.url), 'utf8')).runs;
+    const kf = {};
+    for (const lang of ['en', 'ko']) {
+      const r = kf[lang] = {};
+      for (const [name, c] of Object.entries(cases)) {
+        const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
+        tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+        tab.on('pageerror', e => errors.push(String(e)));
+        await tab.goto(base + `/workspace?fresh=1&lang=${lang}`); await tab.waitForTimeout(800);
+        await tab.setInputFiles('#session-file', {name: `${name}.json`, mimeType: 'application/json',
+          buffer: Buffer.from(JSON.stringify({format: 'openphysics-studio-session', version: 1, application: 'model3d', document: c.document}))});
+        await tab.waitForSelector('#cad-study-run-button', {timeout: 60000}).catch(() => {}); await tab.waitForTimeout(800);
+        await tab.fill('#cad-mesh-form [name=mesh-size-mm]', String(c.h_mm)).catch(() => {});
+        await tab.dispatchEvent('#cad-mesh-form [name=mesh-size-mm]', 'change').catch(() => {}); await tab.waitForTimeout(500);
+        await tab.click(`#cad-study-list button[data-study="${c.study}"]`).catch(() => {}); await tab.waitForTimeout(600);
+        await tab.click('#cad-study-run-button').catch(() => {});
+        await tab.waitForFunction(() => { const t = document.getElementById('cad-study-run-status')?.textContent ?? '';
+          return /can still move|pulls|움직일 수|떼어 놓습니다|refused|거부/.test(t) || !!document.querySelector('#cad-results table.cad-contact-table'); }, null, {timeout: 300000}).catch(() => {});
+        await tab.waitForTimeout(1000);
+        r[name] = await tab.evaluate(() => ({status: document.getElementById('cad-study-run-status')?.textContent ?? '',
+          cells: [...(document.querySelector('#cad-results table.cad-contact-table')?.querySelectorAll('td') ?? [])].map(x => x.textContent)}));
+        if (lang === 'en' && name === 'free') await tab.screenshot({path: join(out, 'kf-contact-free.png')});
+        if (lang === 'en' && name === 'lifting') await tab.screenshot({path: join(out, 'kf-contact-lifting.png')});
+        await tab.close();
+      }
+    }
+    const en = kf.en ?? {}, ko = kf.ko ?? {}, lift = en.lifting?.cells ?? [];
+    check('KF real contact runs on the registered cases\' documents: CT7 contact_free naming body7 and its motions (along x, along y, turning about z), CT8 contact_lifts without a motion, CT17 contact_unfixed one way along x, CT6 solved with 1000 N and part of the contact lifting (fewer vertices pressing than all, a gap); each saying what to do; in English and Korean',
+      /^With its supports and the contacts it touches, body7 can still move: moving along x; moving along y; turning about the z axis through \(5, 5, 10\) mm\. .*Add a support along these motions/.test(en.free?.status ?? '')
+      && /^The load pulls body7 off what holds it\. A contact can only push, so nothing balances this load\. Change the load, or add a support that takes it\.$/.test(en.lifts?.status ?? '')
+      && /^The load is balanced, but body12 can still move one way: moving along x, away from a contact that only holds it on one side, so where it ends up is not decided\. Add a support along this motion\.$/.test(en.unfixed?.status ?? '')
+      && lift[0] === 'body3 · body7' && lift[1] === '1000 N' && (m => m && Number(m[1]) < Number(m[2]))(/^(\d+) of (\d+)$/.exec(lift[7] ?? '')) && lift[6] !== '0 (stays closed)'
+      && /지지 조건과 서로의 접촉만으로는 아직 움직일 수 있습니다/.test(ko.free?.status ?? '') && /받치는 곳에서 떼어 놓습니다\. 접촉은 밀기만/.test(ko.lifts?.status ?? '')
+      && /한쪽으로 움직일 수 있어/.test(ko.unfixed?.status ?? '') && ko.lifting?.cells?.[1] === '1000 N',
+      kf);
+  }
+
   // ---- L: Korean from data-cad-ko ----
   await page.evaluate(() => document.querySelector('#v5-check')?.remove());
   await page.selectOption('select:has(option[value="ko"])', 'ko').catch(() => {});
