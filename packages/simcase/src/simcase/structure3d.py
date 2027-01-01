@@ -301,6 +301,17 @@ def _rigid_motion(t, r, centre):
     return {"kind": "other", "rotation": [float(x) / norm for x in r], "translation_mm": [float(x) * 1e3 / norm for x in t]}
 
 
+def contact_surface_normals(kind, points, rough_normals):
+    """The outward normals of a contact's analytic CAD surface for ``solve_matched_contact3d``'s ``normals``
+    (cad_document_v17.md section 11.5): galerkin's ``matched_contact3d.fitted_normals``. ``kind`` is ``"plane"``,
+    ``"cylinder"``, ``"cone"``, ``"sphere"`` or ``"torus"``; ``points`` (K, 3) lie on the surface, in metres (the unit
+    the normals are then asked at); ``rough_normals`` (K, 3) are rough unit normals there, only to start the fit. Returns
+    ``(normals, distance)``: ``normals`` callable(points, facet_normals), turned to each facet's side, and ``distance`` the
+    largest distance of a given point from the fitted surface, in metres."""
+    from galerkin.matched_contact3d import fitted_normals
+    return fitted_normals(kind, points, rough_normals)
+
+
 def solve_matched_contact3d(mesh, prescribed_displacement, youngs_modulus, poisson_ratio, pairs, traction=None,
                             body_force_density=None, normals=None):
     """Frictionless contact on the matched faces of a split CAD mesh (cad_document_v17.md section 11): galerkin's
@@ -318,13 +329,15 @@ def solve_matched_contact3d(mesh, prescribed_displacement, youngs_modulus, poiss
     the applied, reaction and contact forces (N, 3), the strain and stress (T, 3, 3), ``pairs`` (per pair ``nodes`` of the
     slave in ``mesh``, ``twins`` the master's, ``pressure`` Pa, ``gap`` m, ``pressing``, ``touching``, ``force`` (3,) N on
     the slave, ``normal_force`` N, ``area`` and ``paired_area`` m²), ``iterations`` and ``complementarity_residual``
-    (N m). ``warnings`` are ``[{"code", "message"}]``: ``W-CONTACT-P1-CURVED`` for a pair on a curved face. The holding
-    and settling refusals are ``ContactRefused``; galerkin's other refusals are its ``ValueError``."""
+    (N m). ``warnings`` are ``[{"code", "message"}]``, in the engine's order: ``W-CONTACT-COARSE`` and
+    ``W-CONTACT-PRESSURE`` for a pressing patch too coarse for its force or its largest pressure, and
+    ``W-CONTACT-P1-CURVED`` for a pair on a curved face. The holding and settling refusals are ``ContactRefused``;
+    galerkin's other refusals are its ``ValueError``."""
     import types
     import warnings
     from galerkin import __version__ as solver_version
     from galerkin.contact2d import ContactConvergenceError
-    from galerkin.contact3d import ContactPair3D, ElasticBody3D
+    from galerkin.contact3d import CoarseContactWarning, ContactPair3D, ContactPressureWarning, ElasticBody3D
     from galerkin.matched_contact3d import ContactHoldingError, CurvedContactWarning, solve_matched_contact_3d
     from galerkin.mesh3d import Mesh3D
     nodes, tets = np.asarray(mesh.nodes, dtype=float), np.asarray(mesh.tets)
@@ -377,9 +390,14 @@ def solve_matched_contact3d(mesh, prescribed_displacement, youngs_modulus, poiss
             refused = ContactRefused(str(exc), "settle")
             refused.iterations = len(exc.history) if getattr(exc, "history", None) else None
             raise refused from None
+        codes = {CoarseContactWarning: "W-CONTACT-COARSE", ContactPressureWarning: "W-CONTACT-PRESSURE",
+                 CurvedContactWarning: "W-CONTACT-P1-CURVED"}
         for w in caught:
-            if issubclass(w.category, CurvedContactWarning):
-                found.append({"code": "W-CONTACT-P1-CURVED", "message": str(w.message)})
+            code = next((c for k, c in codes.items() if issubclass(w.category, k)), None)
+            if code is None:
+                warnings.warn_explicit(w.message, w.category, w.filename, w.lineno)     # not ours to word: passed on
+            else:
+                found.append({"code": code, "message": str(w.message)})
     n3 = lambda: np.zeros((len(nodes), 3))                                                  # noqa: E731
     out = dict(displacement=n3(), applied_force=n3(), reaction_force=n3(), contact_force=n3(),
                strain=np.zeros((len(tets), 3, 3)), stress=np.zeros((len(tets), 3, 3)))
