@@ -41,7 +41,8 @@ INNER_STUDIES = ("steady_heat", "transient_heat", "electric", "structural", "the
 MODELS = ("part", "assembly")
 REFERENCE_KINDS = ("closed_form", "scikit_fem", "tool")
 PLATFORMS = ("linux", "macos", "windows")
-LIMITS = ("instances", "part_definitions", "bodies", "tetrahedra", "memory_mb", "study_time_s")
+LIMITS = ("instances", "part_definitions", "bodies", "tetrahedra_heat_electric", "tetrahedra_structure",
+          "tetrahedra_other_3d", "memory_mb", "study_time_s")
 COMMIT = re.compile(r"^[0-9a-f]{7,40}$")
 KEY = re.compile(r"^[A-Za-z0-9_.-]+$")
 
@@ -91,7 +92,10 @@ WORDS = {
         "model": {"part": "Part document", "assembly": "Assembly"},
         "reference": {"closed_form": "closed form", "scikit_fem": "scikit-fem"},
         "limit": {"instances": "Instances per assembly", "part_definitions": "Part definitions per assembly",
-                  "bodies": "Bodies per assembly", "tetrahedra": "Tetrahedra per run",
+                  "bodies": "Bodies per assembly",
+                  "tetrahedra_heat_electric": "Tetrahedra per heat or electric run (steady, transient, electric, Joule)",
+                  "tetrahedra_structure": "Tetrahedra per run with a structure (structural, thermo-structural)",
+                  "tetrahedra_other_3d": "Tetrahedra per run of another three-dimensional document",
                   "memory_mb": "Memory per run when measured (MB)", "study_time_s": "Time per study run (s)"},
     },
     "ko": {
@@ -134,7 +138,10 @@ WORDS = {
         "model": {"part": "부품 문서", "assembly": "조립체"},
         "reference": {"closed_form": "닫힌 꼴", "scikit_fem": "scikit-fem"},
         "limit": {"instances": "조립체당 인스턴스", "part_definitions": "조립체당 부품 정의",
-                  "bodies": "조립체당 바디", "tetrahedra": "실행당 사면체",
+                  "bodies": "조립체당 바디",
+                  "tetrahedra_heat_electric": "열이나 전기 실행당 사면체(정상, 과도, 전기, 줄)",
+                  "tetrahedra_structure": "구조가 든 실행당 사면체(구조, 열-구조)",
+                  "tetrahedra_other_3d": "다른 입체 문서의 실행당 사면체",
                   "memory_mb": "잴 때의 실행당 메모리(MB)", "study_time_s": "스터디 실행당 시간(s)"},
     },
 }
