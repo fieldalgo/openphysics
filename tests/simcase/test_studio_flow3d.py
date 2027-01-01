@@ -457,11 +457,56 @@ def test_f6_a_navier_stokes_run_that_does_not_converge_is_not_a_result(client):
 
 # ----------------------------------------------------------------------------- the confirmation of a long solve
 
+COUNTERS = """
+import ctypes
+from ctypes import wintypes
+
+
+class Counters(ctypes.Structure):
+    _fields_ = [("cb", wintypes.DWORD), ("PageFaultCount", wintypes.DWORD),
+                ("PeakWorkingSetSize", ctypes.c_size_t), ("WorkingSetSize", ctypes.c_size_t),
+                ("QuotaPeakPagedPoolUsage", ctypes.c_size_t), ("QuotaPagedPoolUsage", ctypes.c_size_t),
+                ("QuotaPeakNonPagedPoolUsage", ctypes.c_size_t), ("QuotaNonPagedPoolUsage", ctypes.c_size_t),
+                ("PagefileUsage", ctypes.c_size_t), ("PeakPagefileUsage", ctypes.c_size_t)]
+
+
+kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+kernel32.OpenProcess.restype = wintypes.HANDLE
+kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+kernel32.K32GetProcessMemoryInfo.restype = wintypes.BOOL
+kernel32.K32GetProcessMemoryInfo.argtypes = [wintypes.HANDLE, ctypes.POINTER(Counters), wintypes.DWORD]
+
+
+def opened(pid):
+    # PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_VM_READ; an open handle keeps an ended process's counters
+    handle = kernel32.OpenProcess(0x1000 | 0x0010, False, pid)
+    if not handle:
+        raise ctypes.WinError(ctypes.get_last_error())
+    return handle
+
+
+def counters(handle):
+    c = Counters()
+    c.cb = ctypes.sizeof(c)
+    if not kernel32.K32GetProcessMemoryInfo(handle, ctypes.byref(c), c.cb):
+        raise ctypes.WinError(ctypes.get_last_error())
+    return c
+"""
+
+
 def _rss_mb(pid):
-    for line in Path(f"/proc/{pid}/status").read_text(encoding="ascii").splitlines():
-        if line.startswith("VmRSS:"):
-            return int(line.split()[1]) / 1024
-    return 0.0
+    """A process's resident memory in MB: Linux VmRSS, macOS ps's rss (KiB), Windows its working set."""
+    if sys.platform.startswith("linux"):
+        for line in Path(f"/proc/{pid}/status").read_text(encoding="ascii").splitlines():
+            if line.startswith("VmRSS:"):
+                return int(line.split()[1]) / 1024
+        return 0.0
+    if sys.platform == "win32":
+        space = {}
+        exec(COUNTERS, space)
+        return space["counters"](space["opened"](pid)).WorkingSetSize / 2 ** 20
+    out = subprocess.run(["ps", "-o", "rss=", "-p", str(pid)], capture_output=True, text=True, check=True).stdout
+    return int(out.split()[0]) / 1024
 
 
 def test_a_long_solve_asks_once_and_cancel_frees_its_memory(client):
@@ -502,7 +547,9 @@ def test_a_long_solve_asks_once_and_cancel_frees_its_memory(client):
         assert time.monotonic() - c0 <= 2.0
         time.sleep(0.01)
     took = time.monotonic() - c0
-    assert not Path(f"/proc/{process.pid}").exists() or "Z" not in Path(f"/proc/{process.pid}/stat").read_text()
+    assert process.exitcode is not None                  # reaped
+    if sys.platform.startswith("linux"):
+        assert not Path(f"/proc/{process.pid}").exists() or "Z" not in Path(f"/proc/{process.pid}/stat").read_text()
     after_rss = _rss_mb(os.getpid())
     print(f"confirm: estimate {est['seconds_low']}–{est['seconds_high']} s, {est['memory_mb']} MB; Cancel {took:.3f} s; "
           f"the child held {child_mb:.0f} MB and is gone; server {before_rss:.0f} -> {after_rss:.0f} MB")
@@ -512,22 +559,39 @@ def test_a_long_solve_asks_once_and_cancel_frees_its_memory(client):
 
 # ----------------------------------------------------------------------------- M3, T
 
-PEAK = """
-import json, resource, sys, time
+PEAK = "COUNTERS = " + repr(COUNTERS) + """
+import json, sys, time
 from fastapi.testclient import TestClient
-from simcase.studio import app
+from simcase.studio import app, model3d_api
+
+if sys.platform == "win32":
+    exec(COUNTERS)
+
+
+def children_peak_mb(handle):
+    # the children's peak resident memory: ru_maxrss is KiB on Linux and bytes on macOS; Windows has no rusage and
+    # gives the solve child's own peak working set through a handle opened while it runs
+    if sys.platform == "win32":
+        return counters(handle).PeakWorkingSetSize / 2 ** 20
+    import resource
+    peak = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss
+    return peak / 2 ** 20 if sys.platform == "darwin" else peak / 1024
 
 
 def main():
     doc = json.loads(open(sys.argv[1], encoding="utf-8").read())
+    handle = None
     with TestClient(app) as c:
         t0 = time.monotonic()
         rid = c.post("/api/model3d/run", json={"doc": doc, "confirmed": True}).json()["run"]
         while (st := c.get(f"/api/model3d/runs/{rid}").json())["status"] == "running":
+            process = model3d_api.runs.get(rid).solve_process
+            if sys.platform == "win32" and handle is None and process is not None and process.pid:
+                handle = opened(process.pid)
             time.sleep(0.05)
         took = time.monotonic() - t0
     print(json.dumps({"status": st["status"], "error": st["error"], "estimate": st.get("solve_estimate"),
-                      "seconds": took, "peak_mb": resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss / 1024}))
+                      "seconds": took, "peak_mb": children_peak_mb(handle)}))
 
 
 if __name__ == "__main__":

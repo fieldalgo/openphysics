@@ -156,7 +156,9 @@ def test_a_failed_allocation_in_numpy_linear_algebra_raises_instead_of_aborting(
     answer, code, err = child(f"""
         op = {operation!r}
         try:
-            for size in (1000, 2000, 3000, 4000, 6000, 8000):
+            # 10000 for the product: at 8000 the matrix and its product (1 GB) fit Windows's backstop of the job
+            # object (3 x 213 + 576 MB here), and the loop ended without a refusal there
+            for size in (1000, 2000, 3000, 4000, 6000, 8000) + ((10000,) if op == "matmul" else ()):
                 a = np.random.default_rng(0).random((size, size))
                 if op == "matmul":
                     r = a @ a.T
@@ -238,9 +240,11 @@ def test_the_linux_backstop_adds_the_address_space_the_child_reserved_but_has_no
     """RLIMIT_AS is the backstop of the limit plus the unbacked address space when it applied (the libraries and
     thread stacks), so that a limit just above the resident baseline does not refuse the child at once."""
     answer, code, err = child("""
-        import resource
-        done(soft=resource.getrlimit(resource.RLIMIT_AS)[0] if cad_memory.backend() == "linux" else None,
-             unbacked=cad_memory.unbacked_mb())
+        soft = None
+        if cad_memory.backend() == "linux":            # no resource module on Windows
+            import resource
+            soft = resource.getrlimit(resource.RLIMIT_AS)[0]
+        done(soft=soft, unbacked=cad_memory.unbacked_mb())
     """, baseline + 50)
     assert code == 0 and answer["ok"], (answer, err[-500:])
     if cad_memory.backend() == "linux":
