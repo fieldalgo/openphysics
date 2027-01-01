@@ -479,9 +479,10 @@ def _lifts(C, D, R, f):
     return True, done.x
 
 
-def _after(C, R, pressing, touching):
+def _after(C, D, R, pressing, touching):
     """After the solve: the motions (columns of R) that move no pressing vertex and close no touching one, as (a basis
-    Z (k, columns), one way)."""
+    Z (k, columns), one way). Where some of them go one way only, Z is that one-way motion alone, in its free sense:
+    it keeps the relative normal motion at every touching vertex (pointwise, D) not negative and opens one."""
     N = R.shape[1]
     Cr = C @ R
     Cr = np.asarray(Cr.todense()) if sp.issparse(Cr) else np.asarray(Cr)
@@ -496,20 +497,15 @@ def _after(C, R, pressing, touching):
         return Z.T, False
     s, V = _values(A)
     both = V[s <= FREE * max(s[0], 1e-300)]
-    # a one-way motion: A z >= 0 with some component > 0, the box keeping it bounded
-    done = linprog(-A.sum(axis=0), A_ub=np.vstack([-A, A]), b_ub=np.concatenate([np.zeros(len(A)), np.ones(len(A))]),
+    # a one-way motion: the touching vertices' pointwise normal motion >= 0 with some > 0, the box keeping it bounded
+    Dr = D @ R
+    Dz = (np.asarray(Dr.todense()) if sp.issparse(Dr) else np.asarray(Dr))[touching] @ Z
+    Dz = Dz / max(np.abs(Dz).max(), 1e-300)
+    done = linprog(-Dz.sum(axis=0), A_ub=np.vstack([-Dz, Dz]), b_ub=np.concatenate([np.zeros(len(Dz)), np.ones(len(Dz))]),
                    bounds=(-1e3, 1e3), method="highs")
     if done.status == 0 and -done.fun > 1e-9:
-        cone = Z @ np.vstack([both, done.x[None]]).T
-        return _span(cone), True
+        return (Z @ done.x)[None], True
     return (Z @ both.T).T, False
-
-
-def _span(columns):
-    """An orthonormal basis (k, n) of the span of the columns (n, m)."""
-    q, r = np.linalg.qr(columns)
-    keep = np.abs(np.diag(r)) > FREE * max(np.abs(np.diag(r)).max(), 1e-300)
-    return q[:, keep].T
 
 
 # ----------------------------------------------------------------------------- the solve
@@ -669,9 +665,9 @@ def solve_matched_contact_3d(bodies, contact_pairs, *, normals=None):
     pressing = p > 0
     touching = ~pressing & (np.abs(g / w) <= TOUCH * scale)
     if R.shape[1]:
-        Z, one_way = _after(C, R, pressing, touching)
+        Z, one_way = _after(C, sp.vstack([pr["D"] for pr in pairs]).tocsr(), R, pressing, touching)
         if len(Z):
-            free = _physical(Z, owner, motion, systems, len(systems))
+            free = _physical(Z, owner, motion, systems, len(systems), keep_sign=one_way)
             raise ContactHoldingError("after the solve the supports, the pressing and the touching contact vertices leave "
                                       f"a rigid motion free{' in one sense' if one_way else ''}, along which the load does "
                                       f"no work, so where the bodies sit is not decided: {_describe(free, centroids)}",
