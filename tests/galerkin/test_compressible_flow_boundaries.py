@@ -159,7 +159,9 @@ def test_subsonic_outflow_backflow_is_counted():
     mesh = rectangle_mesh(1.0, 0.1, 10, 2)
     bc = {"left": cf.SlipWall(), "right": cf.SubsonicOutflow(pressure=1.0), "bottom": cf.SlipWall(),
           "top": cf.SlipWall()}
-    with pytest.warns(RuntimeWarning, match="SubsonicOutflow 'right': gas entered"):
+    # the words say why it matters: the entering gas is not determined, so the answer depends on it
+    with pytest.warns(RuntimeWarning, match="SubsonicOutflow 'right': gas entered through the outflow at .* the "
+                                            "temperature and speed of the gas that enters are not determined"):
         result = cf.solve_compressible_flow_2d(mesh, gas=cc.UNIT_GAS, initial_mass_density=1.0,
                                                initial_velocity=(-0.3, 0.0), initial_pressure=1.0,
                                                boundary_conditions=bc, end_time=0.05)
