@@ -110,6 +110,21 @@ a gap of 1e-12 of the largest displacement instead; the set given to a polish is
 pressure above 1e-9 of the largest (the multipliers alone left 942 vertices where 568 press); plates_10k was run without
 its reference and with a 3,600 s cap, since plates_3k already showed the time.
 
+Fifth round, criteria written before its runs (2027-01-01): Once's GMRES on the pressures preconditioned from the right
+by a lumped inverse of its operator, as FETI's lumped preconditioner: on the pressing vertices (1/r) W^-1 D S D^T W^-1,
+D the relative normal motion at each vertex (its hat-weighted normal) and S Once's matrix; on the others 1/w. Each GMRES
+starts from the last set's pressures (the correction to them is what it solves).
+7a  the plate held along z by the contact alone (5g's case) on plates_3k and plates_10k: at most 20 GMRES steps per set
+    on the mean; the same sets and pressures within 1e-8 of the largest as Once without it on plates_3k (5g's tight
+    run); on plates_10k, where that run did not end, the answer checked on itself: equilibrium of the free components,
+    pressures not negative, no gap below -1e-9 of the largest displacement, p g at most 1e-9 of max p times max |g|.
+7b  no loss on the held bodies: Q1's tilted press on plates_3k and plates_10k with no more solves than without it and
+    the same sets and pressures within 1e-8.
+7c  reported, no threshold, in the same runs: (a) passing sets to 1e-2 while more than 1 % of the vertices change, then
+    1e-4, the last 1e-11; (b) the first set taken from the same case on the next coarser plates mesh (each vertex
+    pressing when its nearest vertex there pressed): sets, solves and time of each.
+Half a day at most; what is reached then is reported.
+
 Usage: python studies/contact_between_parts.py {q1|q2|q3|q4|q5|check} [options]; one JSON line per record.
 Steel, E 200 GPa and nu 0.3, except where a case says otherwise.
 """
