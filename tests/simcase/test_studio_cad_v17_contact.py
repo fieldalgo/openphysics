@@ -382,7 +382,8 @@ def _checked(work=1e-20, load_work=1e-4, imbalance=0.0, turn=0.0, gap=0.0, press
     reaction[:3] = -given / 3
     applied[3:] = given / 3
     reaction[0, 2] += imbalance
-    pair = dict(pressure=np.full(3, pressure), gap=np.array([0.0, 0.0, gap]), nodes=np.arange(3), force=given, parts=(0, 1))
+    pair = dict(pressure=np.full(3, pressure), gap=np.array([0.0, 0.0, gap]), nodes=np.arange(3), force=given, parts=(0, 1),
+                normal_force=f)
     solution = types.SimpleNamespace(pairs=[pair], parts=[np.arange(3), np.arange(3, 6)],
                                      displacement=np.full((6, 3), 1e-6), applied_force=applied, reaction_force=reaction,
                                      contact_force=contact)
@@ -403,9 +404,10 @@ def test_the_checks_refuse_the_wrong_answers_a_review_gave():
 
 
 def test_the_pin_solved_with_the_normals_before_the_fix_is_refused(native, monkeypatch):
-    """Section 11.8's force check catches a wrong normal that the weighted gap cannot: the pin of
-    test_a_pin_touching_a_cylinder_and_a_plane_takes_each_faces_normal solved with its wall's cylinder normal on every
-    point, the floor included (what one fit to the whole contact gave), is refused with reason contact."""
+    """Section 11.8 catches a wrong normal that the weighted gap cannot: the pin of
+    test_a_pin_touching_a_cylinder_and_a_plane_takes_each_faces_normal given one cylinder fitted to its whole contact
+    on every face (the floor's normals tilted up to 86 degrees, as before the fix) is refused with reason contact
+    before the solve, its normals leaving their faces by far more than the faces bend."""
     import json
     import numpy as np
     from simcase.studio import cad_memory, cad_structure
@@ -426,8 +428,11 @@ def test_the_pin_solved_with_the_normals_before_the_fix_is_refused(native, monke
     assert first.get("ok"), first
     (payload,) = [json.loads(p) for p in seen if p is not None]
 
+    original_normals = cad_structure.contact_normals
+
     def everywhere(inputs, mesh, contact):
-        # the old route: one cylinder fitted to every point of the contact, the floor's with the wall's
+        # the old route: one cylinder fitted to every point of the contact, the floor's with the wall's, given to
+        # every face
         from simcase import contact_surface_normals
         tri = mesh.sides[contact["slave"]][contact["tag"]]
         x = np.asarray(mesh.nodes)[tri]
@@ -438,9 +443,11 @@ def test_the_pin_solved_with_the_normals_before_the_fix_is_refused(native, monke
         np.add.at(rough, where.ravel(), np.repeat(facet, 3, axis=0))
         rough /= np.linalg.norm(rough, axis=1, keepdims=True)
         fn, _ = contact_surface_normals("cylinder", points, rough)
-        return fn, False
+        monkeypatch.setattr(cad_structure, "face_fit", lambda entry: (fn, None))
+        return original_normals(inputs, mesh, contact)
     monkeypatch.setattr(cad_structure, "contact_normals", everywhere)
     wrong = cad_study.solve(payload[0], payload[1])
+    assert "leaves its face" in (wrong.get("refused") or ""), wrong.get("refused")
     assert wrong.get("code") == "CAD_STRUCTURE" and (wrong.get("params") or {}).get("reason") == "contact", \
         {k: wrong.get(k) for k in ("code", "params", "refused")} | {"contacts": (wrong.get("values") or {}).get("contacts")}
 
@@ -503,22 +510,45 @@ def test_a_face_whose_fit_cannot_be_used_takes_its_facets_normals():
     assert fn is not None and reason is None
 
 
-def test_each_point_takes_the_face_of_the_triangle_it_lies_in():
-    """Section 11.5: the face of a point is that of the slave triangle holding it, not of the nearest face: two
-    triangles meeting at a right angle (a wall and a floor), points just inside each near their shared edge."""
+def test_each_point_takes_the_normal_of_the_face_the_engine_names():
+    """Sections 11.5 and 11.8: a wall (a quarter cylinder, fitted) and a floor (a plane) in one pair; each point takes
+    the normal of the CAD face of the triangle the engine names, whatever its coordinates, and a normal that leaves its
+    face by more than the face bends is refused before the solve."""
+    import types
     import numpy as np
     from simcase.studio import cad_structure
-    corners = np.array([[[0, 0, 0], [1, 0, 0], [0, 0, 1]], [[0, 0, 0], [0, 1, 0], [1, 0, 0]]], dtype=float)
-    locate = cad_structure._FaceOf(corners, [4, 7])
-    points = np.array([[0.2, 0.0, 0.05], [0.2, 0.05, 0.0], [0.6, 0.0, 0.3], [0.1, 0.6, 0.0]])
-    assert locate(points).tolist() == [4, 7, 4, 7]
-    with pytest.raises(ValueError):
-        locate(np.array([[5.0, 5.0, 5.0]]))
-    # a long triangle beside 40 small ones: a point in it near its corner, whose 16 nearest centroids are all small
-    small = [[[x, 1.0, 0], [x + 0.01, 1.0, 0], [x, 1.01, 0]] for x in np.linspace(0, 0.4, 40)]
-    corners = np.array([[[0, 0, 0], [100, 0, 0], [0, 0.9, 0]]] + small, dtype=float)
-    locate = cad_structure._FaceOf(corners, [3] + [5] * 40)
-    assert locate(np.array([[0.2, 0.5, 0.0]])).tolist() == [3]
+    t = np.linspace(0, np.pi / 2, 9)
+    ring = [[np.cos(a), np.sin(a), z] for z in (1.0, 2.0) for a in t]
+    centre = len(ring)
+    nodes = np.array(ring + [[0.0, 0.0, 1.0]])
+    wall = [[i, i + 1, i + 10] for i in range(8)] + [[i, i + 10, i + 9] for i in range(8)]
+    floor = [[centre, i + 1, i] for i in range(8)]
+    tri = np.array(wall + floor)
+    rows = np.array([0] * len(wall) + [1] * len(floor))
+    mesh = types.SimpleNamespace(nodes=nodes, sides={"body8": {"~body3|body8": tri}}, contact_pairs={"~body3|body8": rows})
+    points = np.array(ring, dtype=float) * 0.01
+    rough = np.array([[np.cos(a), np.sin(a), 0.0] for _ in (1, 2) for a in t])
+    contact = dict(tag="~body3|body8", slave="body8",
+                   faces=[dict(face="w", surface="cylinder", points_m=points.tolist(), rough=rough.tolist()),
+                          dict(face="f", surface="plane")])
+    mesh.nodes = nodes * 0.01
+    normals, rough_flag, seen = cad_structure.contact_normals(None, mesh, contact)
+    assert normals.takes_faces and not rough_flag
+    x = mesh.nodes[tri]
+    facet = np.cross(x[:, 1] - x[:, 0], x[:, 2] - x[:, 0])
+    facet /= np.linalg.norm(facet, axis=1, keepdims=True)
+    mid = x.mean(axis=1)
+    got = normals(mid, facet, np.arange(len(tri)))
+    radial = mid[:len(wall)] * [1, 1, 0]
+    np.testing.assert_allclose(got[:len(wall)], radial / np.linalg.norm(radial, axis=1, keepdims=True), atol=1e-9)
+    np.testing.assert_allclose(got[len(wall):], facet[len(wall):], atol=1e-15)
+    assert 0 < seen["share"] <= 1 and seen["delta"] > 0
+    # a floor point named as a wall face takes the cylinder's normal, which leaves that wall triangle by little;
+    # a floor triangle given the wall's fit (one surface for both faces) is refused
+    wrong = dict(contact, faces=[contact["faces"][0], dict(contact["faces"][0], face="f")])
+    normals, _, _ = cad_structure.contact_normals(None, mesh, wrong)
+    with pytest.raises(cad_structure.NormalRefused):
+        normals(mid, facet, np.arange(len(tri)))
 
 
 def pin_in_hole(order, two=False):
@@ -551,15 +581,18 @@ def pin_in_hole(order, two=False):
                 studies=[dict(id="study99", name="S", kind="structural", element_order=order)])
 
 
-@pytest.mark.parametrize("order", [1, 2])
-def test_a_pin_touching_a_cylinder_and_a_plane_takes_each_faces_normal(native, order):
+@pytest.mark.parametrize("order, shape", [(1, None), (2, None), (2, "curved")])
+def test_a_pin_touching_a_cylinder_and_a_plane_takes_each_faces_normal(native, order, shape):
     """Section 11.5: each CAD face of a pair gets its own normal, so a pin pressed into a blind hole carries the load on
     the hole's floor and presses its wall only as far as its Poisson expansion does. The axial force is the load on
     the pin's top (its meshed area), the wall's radial force on the quarter is under that of a rigid wall,
     nu / (1 - nu) p r h, the largest pressure is of the order of the load and the sides do not overlap (a fit of one
     surface to both faces gave 22 GPa and 0.028 mm at order 1)."""
     import math
-    out = cad_study.run(pin_in_hole(order), "study99", 2.0, jobs=Jobs(), reuse=False)
+    doc = pin_in_hole(order)
+    if shape:
+        doc["studies"][0]["element_shape"] = shape          # the six-node faces' rims curve off the corner triangles
+    out = cad_study.run(doc, "study99", 2.5 if shape else 2.0, jobs=Jobs(), reuse=False)
     assert out.get("ok"), out
     c = out["record"]["values"]["contacts"]["~body3|body8"]
     top = 1e7 * math.pi * 0.01 ** 2 / 4
@@ -847,3 +880,47 @@ def test_the_second_solve_of_a_contact_run_does_not_factor(native, monkeypatch):
     a = first["record"]["values"]["contacts"]["~body3|body6"]
     b = second["values"]["contacts"]["~body3|body6"]
     assert b["normal_force_n"] == pytest.approx(a["normal_force_n"], rel=1e-6)
+
+
+def shallow_arc(R, W, order):
+    """A block pressed on a shallow arc (radius R, width W, 10 mm deep, one material) by 1000 N on a tab over half its
+    top, so that the pressure varies along the arc; the arc's block fixed at its base, the pressed block held along x
+    and z at one side."""
+    import cad_enclosure_docs as D
+    from simcase.studio import cad_replay
+    w, C, y0 = W / 2, 4 * R, R - W
+    cmds = [D.circle("s1", "XY", 0, 0, R, "o"), D.ext("e2", "s1", "body3", "new", 10),
+            D.rect("s3", "XY", -C, -C, -w, C, "a"), D.ext("e4", "s3", "body3", "cut", 10),
+            D.rect("s5", "XY", w, -C, C, C, "b"), D.ext("e6", "s5", "body3", "cut", 10),
+            D.rect("s7", "XY", -C, -C, C, y0, "c"), D.ext("e8", "s7", "body3", "cut", 10),
+            D.rect("s9", "XY", -w, y0, w, R + W, "d"), D.ext("e10", "s9", "body8", "new", 10),
+            D.circle("s11", "XY", 0, 0, R, "e"), D.ext("e12", "s11", "body8", "cut", 10),
+            D.rect("s13", "XY", 0, R + W, w, R + W + 2, "f"), D.ext("e14", "s13", "body8", "join", 10)]
+    doc, refusal = cad_heat.upgrade_to_v6(D.doc(cmds))
+    assert refusal is None, refusal
+    doc = dict(doc, version=17)
+    got = cad_replay.replay(doc)
+    assert got["ok"], got
+    table = {b["id"]: b["face_table"] for b in got["bodies"]}
+    find = lambda body, axis, value: [f["reference"] for f in table[body] if f["surface"] == "plane"    # noqa: E731
+                                      and abs(f["centroid_mm"][axis] - value) < 1e-6]
+    mat = dict(id="mat90", name="Steel", thermal_conductivity=50.0, density=7800.0, specific_heat=500.0,
+               young_modulus=2e11, poisson_ratio=0.3, thermal_expansion=1.2e-5)
+    conds = [dict(kind="fixed", faces=find("body3", 1, y0)), dict(kind="displacement", dx=0, dz=0, faces=find("body8", 0, -w)),
+             dict(kind="pressure", pa=1000.0 / (w * 10 * 1e-6), faces=find("body8", 1, R + W + 2))]
+    return dict(doc, next_id=200, materials=[mat], bodies=[dict(body="body3", material="mat90"), dict(body="body8", material="mat90")],
+                interfaces=[{"bodies": ["body8", "body3"], "state": "contact"}],
+                conditions=[dict(c, id=f"bc{80 + i}", unresolved=[]) for i, c in enumerate(conds)],
+                studies=[dict(id="study99", name="S", kind="structural", element_order=order)])
+
+
+@pytest.mark.parametrize("R, W, order", [(50, 10, 1), (200, 20, 2)])
+def test_a_shallow_arc_pressed_off_its_middle_passes_the_checks(native, R, W, order):
+    """Section 11.8: where the pressure varies along a curved face, the true normals' force and the triangles' differ
+    to first order in the angle between them, so the force check allows 2 sin(delta / 2) of the normal force (delta
+    the largest such angle), not the even pressure's 2 (1 - cos(theta / 2)), which refused this run. The vertical force
+    is the load."""
+    out = cad_study.run(shallow_arc(R, W, order), "study99", 2.0, jobs=Jobs(), reuse=False)
+    assert out.get("ok"), out
+    c = out["record"]["values"]["contacts"]["~body3|body8"]
+    assert c["force_n"][1] == pytest.approx(1000.0, rel=1e-9)
