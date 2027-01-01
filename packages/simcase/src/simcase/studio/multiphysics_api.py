@@ -54,8 +54,8 @@ STUDIO_TYPES = {
 }
 #: compound kinds solve their own coupling; they stay start-page templates (contract D2.2)
 COMPOUND_TYPES = frozenset({"joule.steady2d", "joule.temperature2d", "mechanics.thermoelastic2d"})
-SWEEP_REFUSAL = ("Sweeps of coupled models cannot run in this release. Studio checks the sweep, but running it "
-                 "is refused. Choose Single run, or sweep a model with one physics.")
+SWEEP_REFUSAL = ("Sweeps of coupled models cannot run in Studio. Studio checks the sweep; run it with simcase run, "
+                 "or choose Single run.")
 SINGLE_SWEEP_REFUSAL = ("This view runs one point. Sweep a model with one physics in its own application, or with "
                         "simcase run.")
 MAX_RUNNING = 2

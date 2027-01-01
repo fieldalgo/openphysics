@@ -259,7 +259,11 @@ def _run(args, doc) -> int:
             return 1
     checked = {(d.code, d.path, str(d.message)) for d in doc.diagnostics} if doc.si is not None else set()
     try:
-        result = run(doc, verbose=not args.quiet)
+        if doc.views is not None and data["study"].get("type") == "sweep":      # saved point by point as it runs
+            from .multiphysics import run as run_coupled
+            result = run_coupled(doc, verbose=not args.quiet, outdir=out)
+        else:
+            result = run(doc, verbose=not args.quiet)
     except DocumentError as exc:
         partial = getattr(exc, "partial", None)
         if partial is None:
@@ -313,6 +317,14 @@ def _run(args, doc) -> int:
         from .diagnostics import render_text
         print("warnings raised by the run:" if any(d.code != VERY_HOT for d in raised) else "notes on the run:")
         print(render_text(raised))
+    if doc.views is not None and data["study"].get("type") == "sweep":
+        for i in result.refused:
+            point = result.points[i]
+            print(f"error: point {i} ({point['authored']}) refused: {point['message']}", file=sys.stderr)
+        done = sum(p["status"] == "done" for p in result.points)
+        print(f"results written to {out}/  (summary.json, sweep.csv, log.txt, model.json, and a folder "
+              f"point_<k>/ for each of the {done} solved points of {len(result.points)})")
+        return 2 if result.refused else code
     if doc.views is not None:                    # a multiphysics run: one folder per physics
         folders = ", ".join(f"{name}/" for name in doc.views)
         if results.get("plots"):

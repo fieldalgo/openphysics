@@ -177,7 +177,7 @@ class _Checks:
 
 def resolve_envelope(tree: dict, result) -> Any:
     """Resolve a multiphysics document into ``result`` (``resolve.Resolution``)."""
-    from . import resolve
+    from . import multiphysics_sweep, resolve
     from .registry import kind_of_type
     checks = _Checks(result.diagnostics)
     result.kind = KIND
@@ -255,6 +255,8 @@ def resolve_envelope(tree: dict, result) -> Any:
     if graph is not None:
         _check_order(tree, graph, checks)
         _check_hooks(tree, views, checks, result.si["materials"])
+    if multiphysics_sweep.is_sweep(tree.get("study")) and not result.diagnostics.errors:
+        multiphysics_sweep.check(tree, result, checks)
     if not result.diagnostics.errors:
         from .schema import Document
         doc = Document._from_resolution(result)
@@ -302,6 +304,9 @@ def _check_blocks(tree, checks: _Checks) -> None:
                         checks.add("E-CONTRACT", ["study", k], f'study.{k} belongs to a sweep; a "single" study '
                                                                "solves once")
             if kind == "sweep":
+                if "tracking" in study:
+                    checks.add("E-CONTRACT", ["study", "tracking"], "a multiphysics sweep does not match modes between "
+                                                                    "its points, so it reads no tracking; remove it")
                 for k in ("parameter", "values"):
                     if k not in study:
                         checks.add("E-KEY-MISSING", ["study", k], f"a sweep needs study.{k}")
@@ -371,12 +376,7 @@ def _view_tree(tree: dict, name: str, kind) -> dict:
                                 and not (k in MATERIAL_PROPERTIES and k not in reads and k in others)}
         view["materials"] = materials
     view["physics"] = {name: copy.deepcopy(tree["physics"][name])}
-    study = tree.get("study") if isinstance(tree.get("study"), dict) else {}
-    parameter = study.get("parameter")
-    if study.get("type") == "sweep" and isinstance(parameter, str) and parameter.split(".")[1:2] == [name]:
-        view["study"] = {k: copy.deepcopy(v) for k, v in study.items() if k != "loops"}
-    else:
-        view["study"] = {"type": "single"}
+    view["study"] = {"type": "single"}             # a sweep solves each point as a document of its own
     results = tree.get("results") if isinstance(tree.get("results"), dict) else {}
     view["results"] = {"save_fields": results.get("save_fields", True), "plots": results.get("plots", False)}
     return view
@@ -400,9 +400,6 @@ def _merge(result, tree, views) -> None:
     si["physics"] = {name: copy.deepcopy(r.si["physics"][name]) for name, r in views.items()}
     study = tree.get("study") if isinstance(tree.get("study"), dict) else {}
     si["study"] = {"type": study.get("type", "single")}
-    for name, r in views.items():
-        if r.si["study"].get("type") == "sweep":
-            si["study"] = copy.deepcopy(r.si["study"])
     if "loops" in study:
         si["study"]["loops"] = copy.deepcopy(study["loops"])
     results = tree.get("results") if isinstance(tree.get("results"), dict) else {}
@@ -820,6 +817,9 @@ def _summary(doc) -> str:
                      f"{doc.si['couplings'][e.name]['transfer']})")
     lines.append("solve order: " + " -> ".join("[" + ", ".join(g) + "]" if len(g) > 1 else g[0]
                                               for g in solve_order(list(doc.si["physics"]), edges)))
+    study = doc.si["study"]
+    if study["type"] == "sweep":
+        lines.append(f"sweep: {study['parameter']} at {len(study['values'])} points")
     return "\n".join(lines)
 
 
@@ -924,8 +924,12 @@ def _combine(port: dict, fields: list, mesh):
     return Field(mesh, total, location=fields[0].location, unit=fields[0].unit, name=port["name"])
 
 
-def run(doc, verbose: bool = True, *, on_event=None, on_result=None) -> "MultiphysicsRunResult":
-    """Solve a validated multiphysics document in its solve order.
+def run(doc, verbose: bool = True, *, on_event=None, on_result=None, outdir=None, _kept=None):
+    """Solve a validated multiphysics document in its solve order: a ``MultiphysicsRunResult``.
+
+    A sweep (``study.type`` ``"sweep"``) solves one such document per value and gives a
+    ``multiphysics_sweep.MultiphysicsSweepResult``; ``outdir`` is read by a sweep only, which then saves each
+    point there as it ends and holds no fields (``multiphysics_sweep.run``). ``_kept`` is the sweep's own.
 
     ``on_event``, when given, is called with one JSON-data dict per step, in order, so that a
     caller can show progress: ``{"event": "physics_started", "physics": name}``,
@@ -952,9 +956,11 @@ def run(doc, verbose: bool = True, *, on_event=None, on_result=None) -> "Multiph
         if verbose:
             print(msg)
 
-    if doc.si["study"]["type"] == "sweep":
-        raise DocumentError("study.type: a multiphysics sweep is validated but not run in this release; run each "
-                            "point as its own document (study.type \"single\")", path="study.type")
+    from . import multiphysics_sweep
+    if multiphysics_sweep.is_sweep(doc.si["study"]):
+        return multiphysics_sweep.run(doc, verbose, on_event=on_event, on_result=on_result, outdir=outdir)
+    if outdir is not None:
+        raise ValueError("outdir is read by a multiphysics sweep only; save a single run with result.save(outdir)")
     edges = _edges(doc)
     names = list(doc.si["physics"])
     order = solve_order(names, edges)
@@ -963,6 +969,19 @@ def run(doc, verbose: bool = True, *, on_event=None, on_result=None) -> "Multiph
     say("solve order: " + " -> ".join("[" + ", ".join(g) + "]" if len(g) > 1 else g[0] for g in order))
     outputs, results, records, histories, timings = {}, {}, {}, [], {}
     for group in order:
+        held = _held(doc, group, _kept)
+        if held is not None:                       # solved at an earlier point of a sweep, from the same view
+            for name in group:
+                emit({"event": "physics_started", "physics": name})
+                say(f"physics {name}: unchanged by the swept value, used again")
+                results[name], timings[name] = held["results"][name], 0.0
+                _merge_diagnostics(doc.views[name].diagnostics, held["told"][name])
+                hand(name, results[name])
+                emit({"event": "physics_finished", "physics": name, "seconds": 0.0})
+            outputs.update(held["outputs"])
+            records.update(held["records"])
+            histories += held["histories"]
+            continue
         if len(group) > 1:
             loop = loops[tuple(sorted(group))]
             emit({"event": "loop_started", "physics": list(group)})
@@ -971,6 +990,7 @@ def run(doc, verbose: bool = True, *, on_event=None, on_result=None) -> "Multiph
             for member in group:
                 hand(member, results[member])
             emit({"event": "loop_finished", "physics": list(group), "iterations": history["iterations"]})
+            _hold(doc, group, _kept, results, outputs, records, [history])
             continue
         name = group[0]
         kind = kind_of_type(doc.si["physics"][name]["type"])
@@ -988,10 +1008,29 @@ def run(doc, verbose: bool = True, *, on_event=None, on_result=None) -> "Multiph
         for port, f in produced.items():
             outputs[(name, port)] = f
         log += [f"  {line}" for line in getattr(result, "log", [])]
+        _hold(doc, group, _kept, results, outputs, records, [])
     for name in names:                             # what each solve found, on the document the caller holds
         for found in (doc.views[name], getattr(results[name], "doc", None)):
             _merge_diagnostics(doc.diagnostics, getattr(found, "diagnostics", ()))
     return MultiphysicsRunResult(doc, order, results, records, histories, timings, log)
+
+
+def _held(doc, group, kept):
+    """What an earlier point of a sweep solved for ``group``, when its views read the same; else None."""
+    held = None if kept is None else kept["groups"].get(tuple(group))
+    same = held is not None and all(doc.views[n].canonical_json() == held["views"][n] for n in group)
+    return held if same else None
+
+
+def _hold(doc, group, kept, results, outputs, records, histories) -> None:
+    """Keep the solved ``group`` for the later points of a sweep that its swept value does not reach."""
+    if kept is None or not set(group) <= kept["names"]:
+        return
+    into = {cname: r for cname, r in records.items() if r["to"].split(".", 1)[0] in group}
+    kept["groups"][tuple(group)] = {
+        "views": {n: doc.views[n].canonical_json() for n in group}, "results": {n: results[n] for n in group},
+        "outputs": {k: f for k, f in outputs.items() if k[0] in group}, "records": into,
+        "histories": list(histories), "told": {n: list(doc.views[n].diagnostics) for n in group}}
 
 
 def _inputs(name, kind, state, edges, outputs, records, relaxed=None) -> dict:
@@ -1122,9 +1161,10 @@ class MultiphysicsRunResult:
 
 
 def _make_kind():
+    from .multiphysics_sweep import MultiphysicsSweepResult
     from .registry import PhysicsKind
     return PhysicsKind(name="multiphysics", types=frozenset(), precedence=0, validate=_validate, run=run,
-                       summary=_summary, result_types=(MultiphysicsRunResult,), fresh_output=True,
+                       summary=_summary, result_types=(MultiphysicsRunResult, MultiphysicsSweepResult), fresh_output=True,
                        stage_refusal="{stage} is a single-physics stage; run(document) solves a multiphysics "
                                      "document")
 

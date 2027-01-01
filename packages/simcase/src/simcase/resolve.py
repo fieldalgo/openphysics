@@ -169,6 +169,8 @@ class Resolution:
         self.estimates: dict[str, float] = {}
         self._document = None
         self.coupled_inputs = frozenset()
+        #: the sweep of a multiphysics document: its values as the points write them, and their unit
+        self.sweep_points = None
         #: the views of one multiphysics document share this dict (geometry block as canonical JSON ->
         #: its evaluated region complex), so a block they all read is evaluated once; None elsewhere
         self.geometry_complexes = None
