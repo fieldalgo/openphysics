@@ -14,7 +14,7 @@ import {cutLine,cutCsv,cutSvg,ORDER_WORDS,VERTEX_OF_P2} from './workspace-physic
 import {acceptanceKeeper} from './workspace-accepted.mjs';
 import {compareRuns,differenceRecord,differenceCells,cutPair} from './workspace-physics2d-compare.mjs';
 import {warningSentence} from './workspace-warnings.mjs';
-import {applyAll,keepTyped,rowsTyped,markRows,notSavedWords,pendingForms} from './workspace-pending-edits.mjs';
+import {applyAll,keepTyped,rowsTyped,markRows,notSavedWords,pendingForms,RESTORED} from './workspace-pending-edits.mjs';
 import {drawPanel} from './workspace-keep-field.mjs';
 import {unsavedWork,savedRefused} from './workspace-unsaved.mjs';
 // the page lists the warnings itself: each links its tree row
@@ -137,6 +137,12 @@ export function ivSvg(h,{width=360,height=180,at=null}={}){
   `<p class="note" data-p2d-iv-legend>${esc([W.iv_negative,W.iv_below,...h.zeros].join(' · '))}</p>`;
 }
 
+/** The one-third octave band values of a spectrum's series, one table each; '' without bands. */
+export function bandTables(h){
+ return (h?.series??[]).filter(s=>s.bands?.length).map(s=>`<h4>${esc(words('bands_title',{name:s.name}))}</h4><div class="p2d-table"><table class="mag-values" data-p2d-bands="${esc(s.name)}"><thead><tr><th scope="col">${esc(W.band)}</th><th scope="col">${esc(s.unit&&s.unit!=='1'?s.unit:W.value??'Value')}</th><th scope="col">${esc(W.band_note)}</th></tr></thead><tbody>${
+  s.bands.map(b=>`<tr><th scope="row">${esc(String(b.nominal))}</th><td>${b.value===null?'—':esc(String(sig(b.value,4)))}</td><td>${esc(b.note)}</td></tr>`).join('')}</tbody></table></div>`).join('');
+}
+
 /** S18: a history over frequency, one small graph per series (each its own linear y axis and unit), a null a gap in
  * the line and a mark at the bottom; the shown frequency marked. */
 export function spectrumSvg(h,{width=360,height=120,at=null}={}){
@@ -151,6 +157,7 @@ export function spectrumSvg(h,{width=360,height=120,at=null}={}){
   const label=`${s.name}: `+s.points.map(([f,v])=>`${sig(f,4)} ${h.x.unit} ${v===null?words('spectrum_gap',{x:sig(f,4),unit:h.x.unit}):`${sig(v,4)}${unit}`}`).join(', ');
   return `<svg class="p2d-history" viewBox="0 0 ${width} ${height}" role="img" aria-label="${esc(label)}" data-p2d-spectrum="${esc(s.name)}">`+
    runs.map(r=>`<polyline fill="none" stroke="${colour}" stroke-width="1.5" points="${r.map(([f,v])=>`${x(f).toFixed(1)},${y(v).toFixed(1)}`).join(' ')}"/>`).join('')+
+   (s.bands??[]).filter(b=>b.value!==null).map(b=>`<line x1="${x(Math.max(b.lower,lo)).toFixed(1)}" x2="${x(Math.min(b.upper,hi)).toFixed(1)}" y1="${y(b.value).toFixed(1)}" y2="${y(b.value).toFixed(1)}" stroke="#111827" stroke-width="2"${b.note?' stroke-dasharray="4 3"':''} data-p2d-band="${b.nominal}"><title>${esc(`${b.nominal} Hz: ${sig(b.value,4)}${unit}${b.note?` (${b.note})`:''}`)}</title></line>`).join('')+
    s.points.map(([f,v],i)=>v===null?`<circle cx="${x(f).toFixed(1)}" cy="${bottom}" r="3" fill="#9ca3af" data-p2d-spectrum-gap="${i}"><title>${esc(words('spectrum_gap',{x:sig(f,4),unit:h.x.unit}))}</title></circle>`:
     `<circle cx="${x(f).toFixed(1)}" cy="${y(v).toFixed(1)}" r="2.5" fill="${colour}" data-p2d-spectrum-point="${i}"><title>${esc(`${sig(f,4)} ${h.x.unit}: ${sig(v)}${unit}`)}</title></circle>`).join('')+
    (at!==null?`<line data-p2d-history-at x1="${x(at).toFixed(1)}" x2="${x(at).toFixed(1)}" y1="10" y2="${bottom}" stroke="#111827" stroke-dasharray="3 2"/>`:'')+
@@ -175,13 +182,27 @@ export function historySvg(h,{width=320,height=150}={}){
   `<text x="${width/2}" y="${height-4}" font-size="10" text-anchor="middle">${h.points[0][0]===1?`step (1…${n})`:esc(words('history_step',{first:h.points[0][0],last:h.points.at(-1)[0]}))}</text></svg>`;
 }
 
-/** The helpers an adapter's settingsOf writes its forms with ({esc, input, select, form, refusedAt}); ``refusal(row)``
+export const choiceHolds=(needs,now)=>Object.entries(needs).every(([name,values])=>values.includes(now[name]??''));
+/** Every form's `when` fields follow its selects, also when a choice typed before a redraw is put back. */
+export function bindChoices(host){
+ host.querySelectorAll('form').forEach(form=>{const groups=[...form.querySelectorAll('[data-p2d-when]')];if(!groups.length)return;
+  const follow=()=>{const now=Object.fromEntries([...form.querySelectorAll('select')].map(s=>[s.name,s.value]));
+   for(const g of groups){const on=choiceHolds(JSON.parse(g.dataset.p2dWhen),now);g.hidden=!on;g.disabled=!on;}};
+  form.addEventListener('change',follow);form.addEventListener(RESTORED,follow);follow();});
+}
+/** The helpers an adapter's settingsOf writes its forms with ({esc, input, select, form, more, when, refusedAt, layout, refusal}); ``refusal(row)``
  * gives the refusal's words shown at a row, or null. Exported so that a test drives each adapter's real forms. */
 export function settingsHelpers(refusal=()=>null){
  return {esc,
-  input:(name,label,value,extra='')=>`<label>${esc(label)} <input name="${esc(name)}" value="${esc(value??'')}" spellcheck="false" aria-label="${esc(label)}"${extra}></label>`,
+  // `hint`: a line beside the field (the values it can have)
+  input:(name,label,value,extra='',hint='')=>`<label>${esc(label)} <input name="${esc(name)}" value="${esc(value??'')}" spellcheck="false" aria-label="${esc(label)}"${extra}>${hint?` <small class="p2d-hint">${esc(hint)}</small>`:''}</label>`,
   select:(name,label,options,value)=>`<label>${esc(label)} <select name="${esc(name)}" aria-label="${esc(label)}">${options.map(([v,t])=>`<option value="${esc(v)}"${v===value?' selected':''}>${esc(t)}</option>`).join('')}</select></label>`,
   form:(attr,legend,body)=>`<form ${attr}><fieldset><legend>${esc(legend)}</legend>${body}<button type="submit">Apply</button></fieldset></form>`,
+  // optional fields behind one line, closed unless `open` (a value or a refusal is inside); its fields are part of the form either way
+  more:(title,html,open=false)=>`<details class="p2d-more"${open?' open':''}><summary>${esc(title)}</summary>${typeof html==='function'?html():html}</details>`,
+  // fields that belong to a choice of the same form: `needs` {select's name: [values]}, `now` {select's name: its value}. They are
+  // hidden, and left out of the form's data, while the choice is another (bindChoices follows the selects)
+  when:(needs,now,html)=>`<fieldset class="p2d-when" data-p2d-when="${esc(JSON.stringify(needs))}"${choiceHolds(needs,now)?'':' hidden disabled'}>${html()}</fieldset>`,
   refusedAt:row=>{const detail=refusal(row);return detail?`<p class="m3-refused p2d-refused" role="alert" data-p2d-refused="${esc(row)}">${esc(detail)}</p>`:'';}};
 }
 
@@ -382,7 +403,8 @@ export function createPhysics2dView(ctx){
  }
 
  // -- settings, through the adapter
- const helpers=settingsHelpers(row=>refusal&&adapter().rowOfPath(doc,refusal.path)===row?refusal.detail:null);
+ const helpers={...settingsHelpers(row=>refusal&&adapter().rowOfPath(doc,refusal.path)===row?refusal.detail:null),
+  refusal:()=>refusal,layout:()=>checked?.layout??null};   // what the check route says of the geometry (an adapter's own form)
  /** A sweep that stopped: its lines (stoppedLines), as a warning block under the refusal. */
  const stoppedHtml=st=>`<div class="p2d-warnings" role="alert" data-p2d-stopped><strong>${esc(W.stopped_title)}</strong>${stoppedLines(st).map(l=>`<p data-p2d-stopped-line>${esc(l)}</p>`).join('')}</div>`;
  function settings(){
@@ -529,7 +551,7 @@ export function createPhysics2dView(ctx){
   for(const p of rec.contact?.pairs??[]){const pr=profileOf(rec,p.name);
    html+=`<h3>${esc(words('contact_profile',{pair:p.name}))}</h3><p class="note">${esc(W.profile_note)}</p>${profileSvg(pr,{units:rec.contact.units})}<p class="note" data-p2d-marks="${esc(p.name)}">${esc(marksLegend(rec,p.name))}</p>`;}
   const balance=balanceText(rec);if(balance)html+=`<p data-p2d-balance><strong>${esc(W.balance)}:</strong> ${esc(balance)}</p>`;
-  const h=historyOf(rec);if(h?.form==='spectrum')html+=`<h3>${esc(W.over_frequency)}</h3><p class="note">${esc(h.title)}</p>${spectrumSvg(h,{at:whole.frequency?.values[instant]??null})}`;
+  const h=historyOf(rec);if(h?.form==='spectrum')html+=`<h3>${esc(W.over_frequency)}</h3><p class="note">${esc(h.title)}</p>${spectrumSvg(h,{at:whole.frequency?.values[instant]??null})}${bandTables(h)}`;
   else if(h?.form==='iv')html+=`<h3>${esc(W.over_sweep)}</h3><p class="note">${esc(h.title)}</p>${ivSvg(h,{at:h.x.values[whole.sweep.points[instant].index]})}`;
   else if(h?.series){   // S20: every history against time, one under the other, from all instants or the shown one
    const from=historyFrom!==null&&count>1?axisAt(whole,historyFrom)?.value??null:null,at=axisAt(whole,instant)?.value??null;
@@ -727,7 +749,7 @@ export function createPhysics2dView(ctx){
   $('breadcrumb').textContent=`${W.app} / ${selection}`;
   const note=document.querySelector('.workspace > .note');if(note)note.textContent=words('page_scope',{types:typesOf().join(', ')});
   drawTree();
-  const inspector=$('inspector');drawPanel(inspector,title,`${page}/${selection}`,()=>keepTyped(inspector,()=>{inspector.innerHTML=settings();if(doc)adapter().bindSettingsOf(inspector,edit);},typedRows,selection),()=>render());
+  const inspector=$('inspector');drawPanel(inspector,title,`${page}/${selection}`,()=>keepTyped(inspector,()=>{inspector.innerHTML=settings();if(doc){adapter().bindSettingsOf(inspector,edit);bindChoices(inspector);}},typedRows,selection),()=>render());
   markRows($('tree'),typedRows,'data-p2d-select');   // the rows left with text typed and not applied
   const host=$('canvas');
   if(page==='Applications'){resize?.disconnect();ctx.applications(host);return;}
