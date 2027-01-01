@@ -515,6 +515,18 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "Refining does not always help"
   - **Next action:** not documented
   - **Impact:** 2D compressible flow: the Euler and Navier–Stokes equations of an ideal gas: not established: "M 3.5 at 9.2 mm −8.0 %"
+- **Item** ([Axisymmetric flow](../packages/galerkin/compressible_flow.md#axisymmetric-flow)): Id: A4; Criterion: a second branch: a shock layer thinner than 4 of the face's elements is warned; 20 new faces (12 axisymmetric, 8 planar); Measured: 14 wrong runs: 8 warned by W-STAGNATION-LOW (3 of them by the layer branch), 4 by other codes only (W-NOT-STEADY, W-EXTRAPOLATED-INFLOW), **2 by nothing** (M 3.7, 0.12 m, 22 mm: −7.1 %, layer 4.2 elements; planar M 3.6, 0.08 m, 28 mm: −7.5 %, 5.0 elements). The one correct run (+0.6 %) was warned by the layer branch. The 4 layer-warned runs rerun at the stand-off over 5: −0.6 %, +4.1 %, −3.8 % (warned again), −13 % (warned again, bubble); Verdict: **registered, not met** (2 silent wrong runs); the reruns met
+  - **Cause:** "still misses faces 7 % low with"
+  - **Next action:** not documented
+  - **Impact:** 2D compressible flow: the Euler and Navier–Stokes equations of an ideal gas: not established: "2 by nothing"
+- **Item** ([Axisymmetric flow](../packages/galerkin/compressible_flow.md#axisymmetric-flow)): Id: C1; Criterion: a short nozzle with a shock in its diverging part runs (the example nozzle, a subsonic outflow at 2.7–3.6 bar, h 22 and 28 mm); Measured: 6 of 8 stop with E-SOLVE-STOPPED (the flow breaks up after gas entered through the outlet); 3.4 bar at 22 mm and 3.6 bar at 28 mm run (mass flow −0.85 %, −0.86 %); Verdict: **registered, not met**: not fixed (a reservoir state for the entering gas changed 19 stored planar solves and stopped 6 that had run)
+  - **Cause:** "not fixed (a reservoir state for the entering gas changed 19 stored planar solves and stopped 6 that had run)"
+  - **Next action:** not documented
+  - **Impact:** 2D compressible flow: the Euler and Navier–Stokes equations of an ideal gas: not established: "6 of 8 stop with E-SOLVE-STOPPED"
+- **Item** ([Axisymmetric flow](../packages/galerkin/compressible_flow.md#axisymmetric-flow)): Id: C3; Criterion: a straight pipe of 0.9 m (6 exit radii) after the exit gives an answer at 2.8, 3.2 and 3.6 bar (h 28 mm); Measured: 3.6 bar steady, mass flow −0.93 %; 2.8 and 3.2 bar stop (at 52 and 36 ms); Verdict: **registered, not met**: the words do not advise it
+  - **Cause:** "A 0.9 m pipe after the exit helped at"
+  - **Next action:** not documented
+  - **Impact:** 2D compressible flow: the Euler and Navier–Stokes equations of an ideal gas: not established: "2.8 and 3.2 bar stop"
 - **Item** ([Axisymmetric flow](../packages/galerkin/compressible_flow.md#axisymmetric-flow)): Id: B2; Criterion: no warning on at least 10 correct runs whose side the shock does not reach; Measured: 7 such runs (six cones with the side moved out, the cone example), all quiet; Verdict: **registered, not met** (7 runs, not 10)
   - **Cause:** not documented
   - **Next action:** not documented

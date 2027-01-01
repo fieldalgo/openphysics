@@ -312,8 +312,20 @@ steady states, mostly on coarse meshes.
 - **What it advises:** an element size min(h/2, stand-off/5).
 - **Refining does not always help:** on a 0.09 m face at M 3 the bubble stayed at h 10.8 mm and at 5.4 mm (−18 %,
   −17 %).
+- **A second branch:** when the stagnant gas keeps the shock's total pressure but the shock stands less than 4 of the
+  face's own elements off, the words give the layer in elements and an element size of the stand-off over 5. It
+  catches some thin-layer answers (A4), warns right answers on such meshes too, and still misses faces 7 % low with
+  layers of 4–5 elements.
 - **What it does not see:** a coarse answer **without** the bubble. Judged, its face pressure can be 5–9 % low while a
   stagnant cell still holds the shock's total pressure (table below).
+
+**A short nozzle with a shock in its diverging part** (axisymmetric; the example nozzle, area ratio 2.25, p0 5 bar) is
+refused in a band of back pressures:
+- **Where:** at 2.6–3.5 bar the gas enters through the outlet near the axis behind the shock, feeds itself and the
+  run stops with E-SOLVE-STOPPED, naming that outlet.
+- **What works:** the planar nozzle runs at 3.0–4.5 bar, and the axisymmetric one at about 3.6 bar and above.
+- **What does not:** a smaller Courant number or a finer mesh does not help. A 0.9 m pipe after the exit helped at
+  3.6 bar only.
 
 **The cells next to a vertex** of a body (a cone's tip, a face's corner) read 10–60 % low over 1–3 cells. Read a
 body's pressure past them.
@@ -337,6 +349,9 @@ against Rayleigh's pitot formula; "wrong" is above 5 %, "correct" within 1 %):
 | A1 | every wrong blunt run warned, over the first runs that give 6 wrong ones (M 2.4–4.5, face radius 0.08–0.12 m, h 21–42 mm) | 6 wrong in 9 runs. Warned: −22 %, −14 %, −27 %. **Not warned:** −9.3 % (M 4.5, 33 mm), −7.3 % (M 3.8, 0.08 m, 28 mm), −5.6 % (M 3.6, 21 mm). A 10th run, queued early and not counted: −7.5 %, not warned | **registered, not met** |
 | A2 | no warning on at least 10 correct runs, 5 of them planar | 3 correct runs, all quiet: the nozzle example (mass flow −0.86 %), a planar nozzle at a 3.5 bar back pressure (−0.89 %), a blunt face at M 4 and 13 mm (−0.36 %). The rest were not within 1 %: the cone example −6.8 % next to its tip; blunt faces −1.2 to −2.1 %; two planar steps whose inflow the step chokes (W-INFLOW-SHOCKED). Two planar wedges, measured again after a fault in the measuring script was fixed (the solve unchanged): +2.3 % and −13.4 % at their worst wall cell | **registered, not met** (too few correct runs) |
 | A3 | each warned run, rerun at the advised size: within 5 % or warned again | M 3.5 at 9.2 mm −8.0 % and M 2.8 at 12 mm −10.5 %, each warned only with W-NOT-STEADY; the 0.09 m face at 10.8 mm −18 %, warned again (5.4 mm advised; at 5.4 mm −16.7 %, warned again, 2.7 mm advised); planar M 4 at 7 mm −2.3 % | **registered, not met**: two reruns are more than 5 % off and carry only W-NOT-STEADY |
+| A4 | a second branch: a shock layer thinner than 4 of the face's elements is warned; 20 new faces (12 axisymmetric, 8 planar) | 14 wrong runs: 8 warned by W-STAGNATION-LOW (3 of them by the layer branch), 4 by other codes only (W-NOT-STEADY, W-EXTRAPOLATED-INFLOW), **2 by nothing** (M 3.7, 0.12 m, 22 mm: −7.1 %, layer 4.2 elements; planar M 3.6, 0.08 m, 28 mm: −7.5 %, 5.0 elements). The one correct run (+0.6 %) was warned by the layer branch. The 4 layer-warned runs rerun at the stand-off over 5: −0.6 %, +4.1 %, −3.8 % (warned again), −13 % (warned again, bubble) | **registered, not met** (2 silent wrong runs); the reruns met |
+| C1 | a short nozzle with a shock in its diverging part runs (the example nozzle, a subsonic outflow at 2.7–3.6 bar, h 22 and 28 mm) | 6 of 8 stop with E-SOLVE-STOPPED (the flow breaks up after gas entered through the outlet); 3.4 bar at 22 mm and 3.6 bar at 28 mm run (mass flow −0.85 %, −0.86 %) | **registered, not met**: not fixed (a reservoir state for the entering gas changed 19 stored planar solves and stopped 6 that had run) |
+| C3 | a straight pipe of 0.9 m (6 exit radii) after the exit gives an answer at 2.8, 3.2 and 3.6 bar (h 28 mm) | 3.6 bar steady, mass flow −0.93 %; 2.8 and 3.2 bar stop (at 52 and 36 ms) | **registered, not met**: the words do not advise it |
 | B1 | every wrong cone with a reached side warned (M 2–3, 12–30°) | 6 of 6 wrong (−34 to +39 % against the same run with an outflow side), 6 of 6 warned | met |
 | B2 | no warning on at least 10 correct runs whose side the shock does not reach | 7 such runs (six cones with the side moved out, the cone example), all quiet | **registered, not met** (7 runs, not 10) |
 | B3 | in every warned run, the cone upstream of the named point within 1 % | 0.00–0.02 % in all 8 warned runs | met; recorded: none of the 8 had the whole cone within 1 % (−1.1 % and −2.4 % in the two whose side was reached last) |
