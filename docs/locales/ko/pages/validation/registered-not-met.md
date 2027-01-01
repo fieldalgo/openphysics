@@ -5726,10 +5726,10 @@
   - **원인:** "제품의 결정이나 다른 작업이 남았습니다"
   - **다음 조치:** "각 항목은 결정이 날 때까지 둡니다."
   - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: warned (the first attempt converged)"
-- **항목** ([결정 대기](platform-tests.md#결정-대기)): 시험: `tests/simcase/test_thermoelectric3d_documents.py::test_k4_an_interval_of_thermal_runaway_is_named`; 플랫폼: macOS; 등록 기준: E-OUTSIDE-VALID; 그곳에서 잰 값: E-LOOP-DIVERGED; Linux: E-OUTSIDE-VALID; 판정: 등록, 미충족 (macOS)
+- **항목** ([결정 대기](platform-tests.md#결정-대기)): 시험: `tests/simcase/test_thermoelectric3d_documents.py::test_k4_an_interval_of_thermal_runaway_is_named`; 플랫폼: macOS; 등록 기준: E-OUTSIDE-VALID; 그곳에서 잰 값: E-LOOP-DIVERGED: from Newton step 45 on, the longer trial steps leave the table and steps of 3e-5 to 6e-5 of the Newton step are taken, up to the limit of 50; Linux: E-OUTSIDE-VALID: at step 20 every halving, the shortest included, leaves the table; 판정: 등록, 미충족 (macOS)
   - **원인:** "제품의 결정이나 다른 작업이 남았습니다"
   - **다음 조치:** "각 항목은 결정이 날 때까지 둡니다."
-  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: E-LOOP-DIVERGED"
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: E-LOOP-DIVERGED: from Newton step 45 on, the longer trial steps leave the table and steps of 3e-5 to 6e-5 of the Newton step are taken, up to the limit of 50"
 - **항목** ([결정 대기](platform-tests.md#결정-대기)): 시험: `tests/simcase/test_studio_finite_plasticity3d.py::test_w1_the_p1_warning_at_the_element_order`; 플랫폼: macOS; 등록 기준: two warnings; 그곳에서 잰 값: one (rounding decides a halving); Linux: two; 판정: 등록, 미충족 (macOS)
   - **원인:** "제품의 결정이나 다른 작업이 남았습니다"
   - **다음 조치:** "각 항목은 결정이 날 때까지 둡니다."
