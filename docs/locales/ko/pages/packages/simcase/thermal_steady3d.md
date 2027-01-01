@@ -285,6 +285,7 @@ and these regions.
 | `physics.<name>.enclosure_radiation` | `{경계 이름: {"emissivity": <[0, 1]의 수>, "ambient_temperature": "<K>"}}`, 이름은 `radiation`과 같음: 나열한 면이 서로, 그리고 주변과 복사를 주고받음([면 사이 복사 교환](thermal_enclosure_radiation.md)); 나열 면 3000개 이하. 없거나 `{}`: 없음 |
 | `physics.<name>.accept` | `{코드: 까닭}`: 실행의 `W-SOURCE-RESOLUTION`과 `W-CONDUCTIVITY-RESOLUTION` 경고를 확인한 것으로 보아 `run --strict`가 통과함 |
 | `physics.<name>.preconditioner` | `"diagonal"`(기본) 또는 `"amg"`: 큰 모델의 반복에 쓰는 전처리. [아래](#큰-모델과-amg-전처리) |
+| `physics.<name>.check_resolution` | `true`(기본) 또는 `false`: [메시 검사](#메시-검사)를 할지. `false`면 `I-HEAT-RESOLUTION-SKIPPED` 한 줄만 남습니다 |
 | `materials.<m>.thermal_conductivity` | 재료가 `m`인 모든 영역의 열전도율: 값 하나, [재료 축을 따른 값 셋](#재료-축을-따른-열전도율) 또는 [온도 표](thermal_conductivity_table.md)(k(T), Newton으로 풂) |
 | `physics.<name>.material_axes` | 열전도율이 값 셋인 영역의 `{region: {"axis_1": [x, y, z], "axis_2": [x, y, z]}}`. 없으면 전체 좌표축 |
 | `mesh.element_size` | 필수. `mesh.element_count_limit`은 모든 경로에서 받음(기본 사면체 600,000개; 압출 경로에서는 바닥 메시 뒤, 압출 전에 정확한 개수와 비교). meshloom 경로에서는 [build_mesh3d](geometry_engine3d.md#사용)처럼 `mesh.controls`도 받음. `layers` 피처 하나만 있는 구성 요소(압출 경로)는 `mesh.controls` 항목을 받지 않음: `estimate_mesh3d`, `build_thermal3d_mesh`, 실행이 항목마다 이름을 밝혀 거부함(`mesh.controls[i]`의 `E-CONTRACT`: "a 3d component that holds only a layers feature takes no mesh.controls entry; set mesh.element_size or the layers feature's element_size, or add a feature". 거리 등급은 자체 문구에 같은 해결 방법) |
@@ -688,12 +689,14 @@ galerkin에서 검증하며, 여기의 검사는 문서 경로입니다. [2D 페
 - 문턱은 여기서 3.5 %, 2D에서 2.5 %입니다. 판 위의 칩 180건(2027-01-01)에서 수렴한 참값에서 5 % 넘게 벗어난 실행에서 2차 풀이의 어림은 실행 오차의 0.69–1.6배, 가운데값으로 0.92–0.99배였습니다.
   3.5 %에서 5 % 넘게 틀린 62건을 하나도 놓치지 않았고, 오차가 5 %와 구별되지 않는 46건 가운데 6건에서 울렸습니다(2.5 %에서는 17건).
 - `W-SOURCE-RESOLUTION`이나 `W-CONVECTION-CORNER`가 이미 그 문서에 경고했으면 이 검사는 더 말하지 않습니다.
-- 검사하지 않고 `I-HEAT-RESOLUTION-SKIPPED`로 까닭을 말하는 경우: 온도나 방향에 따른 전도도, 복사, 자연 대류, 복사 교환, 접촉 전도, 운동, 한 값이
-  아닌 잡은 온도, 사면체 90,000개를 넘는 메시. 다중물리 사슬의 열은 검사하지 않습니다.
+- 검사하지 않고 `I-HEAT-RESOLUTION-SKIPPED`가 어느 물리 때문인지 말하는 경우: 온도나 방향에 따른 전도도, 복사, 자연 대류, 복사 교환, 접촉 전도,
+  운동, 한 값이 아닌 잡은 온도. 그때는 메시를 한 번 더 촘촘히 한 실행과 견주세요. `check_resolution: false`도 같은 한 줄로 검사를 끕니다.
+  다중물리 사슬 안의 3D 열은 검사하지 않습니다. 확인하려면 열만 `thermal.steady3d` 문서로 한 번 돌리세요.
+- 사면체가 90,000개를 넘는 메시는 검사하지 않고 `W-CHECK-FAILED`로 알리며, 결과는 그대로입니다. 2차 풀이는 사면체 1,000개당 5.2–5.6 MB를 더 써서
+  90,000개에서 약 500 MB, 200,000개에서 1.1 GB가 되므로 상한이 90,000입니다. `check_resolution: false`면 그 경고 대신 `I-HEAT-RESOLUTION-SKIPPED` 한 줄이 남습니다.
 - 2차 풀이가 실패하면(메모리 포함) `W-CHECK-FAILED`를 남기고 결과는 그대로입니다.
 - `physics.<name>.accept`: `{"W-HEAT-RESOLUTION": "<까닭>"}`으로 경고를 받아들입니다.
-- 검사의 비용은 같은 메시에서 2차 풀이 한 번입니다. 칩 180건에서 가운데값으로 실행 시간의 약 1/4, 최대 1.1배였습니다. 한계는 메모리입니다. 사면체 1,000개당
-  약 5.5 MB를 더 쓰고, 검사가 받는 90,000개에서 약 500 MB입니다.
+- 검사의 비용은 같은 메시에서 2차 풀이 한 번입니다. 칩 180건에서 가운데값으로 실행 시간의 약 1/4, 최대 1.1배였습니다. 한계는 위와 같이 메모리입니다.
 
 ## 다중물리 문서에서
 
@@ -710,6 +713,7 @@ galerkin에서 검증하며, 여기의 검사는 문서 경로입니다. [2D 페
 
 ## 한계
 
+- 다중물리 사슬 안의 3D 열에는 [메시 검사](#메시-검사)가 없습니다. 같은 메시로 열만 `thermal.steady3d` 문서로 한 번 돌려 확인하세요.
 - [메시 검사](#메시-검사) 전에 무작위 문서 150건(2027-01-01)에서 층 쌓기 57건 중 1건이 경고 없이 5 % 넘게 틀렸습니다(옆면을 식힌 쌓기, 8.7 %).
   판 위의 칩 89건 중 5건은 경고 없이 9–22 % 낮았습니다. 그 다섯 모두 칩이 판보다 20–4,900배 잘 통하거나 둘 사이에 나쁜 층이 있고, 판 두께에
   요소가 하나나 둘입니다. 사면체 90,000개를 넘으면 검사하지 않으니, 그때는 칩 아래 판을 잘게 나누고 두 실행을 견주세요.

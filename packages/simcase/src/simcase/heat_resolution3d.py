@@ -21,8 +21,10 @@ The check reads the solve and writes no number of it. Where ``W-SOURCE-RESOLUTIO
 already warned it says nothing more. It is not made, and ``SKIPPED`` says why, for a solve that is not linear in the
 temperature or that quadratic elements do not take (a conductivity model or table, a conductivity that depends on the
 direction, radiation, natural convection, radiation exchange, contact conductance, motion), for a held face whose
-temperature is not one value, and on a mesh of more than ``MOST`` tetrahedra, whose quadratic solve takes about 6 MB of
-memory per thousand tetrahedra. A quadratic solve that fails leaves ``W-CHECK-FAILED`` and the result as it was."""
+temperature is not one value, and where the document sets ``check_resolution`` to false. On a mesh of more than
+``MOST`` tetrahedra it is not made either, and ``W-CHECK-FAILED`` says so: the quadratic solve takes 5.2 to 5.6 MB of
+memory per thousand tetrahedra, some 1.1 GB at 200,000. A quadratic solve that fails leaves ``W-CHECK-FAILED`` too, and
+the result as it was."""
 from __future__ import annotations
 
 from collections.abc import Mapping
@@ -80,24 +82,30 @@ def error_of(temperature, fine, given) -> tuple[float, int, float] | None:
     return ends_moved[which], which, span
 
 
-def flag(doc, mesh, arguments, temperature, held_faces, held) -> None:
+def flag(doc, mesh, arguments, temperature, held_faces, held, enabled=True) -> None:
     """Add ``W-HEAT-RESOLUTION`` (or ``I-HEAT-RESOLUTION-SKIPPED``, ``W-CHECK-FAILED``) to ``doc``, a ``thermal.steady3d``
     document: ``mesh`` and the galerkin ``arguments`` of its linear solve, its nodal ``temperature``, ``held_faces``
-    ``{key: (F, 3) faces}`` and ``held`` ``{key: K}`` of its ``prescribed_temperature``."""
+    ``{key: (F, 3) faces}`` and ``held`` ``{key: K}`` of its ``prescribed_temperature``; ``enabled`` False
+    (``check_resolution: false``) says in one line that the check is off."""
     from physmat.units import Diagnostic
 
     from .diagnostics import SOLVE_FAILED, not_checked, report_late
     if any(d.code in ANSWERED for d in doc.diagnostics):
         return                                                          # one finding, one warning
     name = next(iter(doc.si["physics"]))
-    tetrahedra = len(mesh.tets)
-    why = _skipped(arguments, held)
-    if why is None and tetrahedra > MOST:
-        why = f"its mesh has {tetrahedra} tetrahedra, more than the {MOST} this check solves again"
+    why = "check_resolution is false" if not enabled else _skipped(arguments, held)
     if why is not None:
         report_late(doc, Diagnostic(SKIPPED, f"physics.{name}", (
-            f"the mesh was not checked against quadratic elements: {why}. Compare a run on a mesh with half the "
-            "element size")))
+            f"the mesh was not checked against quadratic elements: {why}. Compare a run on a mesh refined once more, "
+            "with half the element size")))
+        return
+    tetrahedra = len(mesh.tets)
+    if tetrahedra > MOST:
+        report_late(doc, Diagnostic("W-CHECK-FAILED", f"physics.{name}", (
+            f"The element size was not checked: the mesh has {tetrahedra} tetrahedra, more than the {MOST} this check "
+            "solves again with quadratic elements (some 500 MB more memory at that size). The result stands, but "
+            "nothing is known of this error; compare a run on a mesh with half the element size, or set "
+            "check_resolution to false to leave one line instead")))
         return
     from galerkin.thermal3d import solve_steady_heat_3d
 
