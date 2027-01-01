@@ -10,9 +10,8 @@ document, which ``--upgrade`` does not reach.
 
 The runs (section 11.4): a heat run of the base with the pair in contact gives the record of the same document with the
 pair bonded, a modes study the record of it separated, bit for bit apart from the embedded document, the run's identity
-and its timings. A structural study that solves the pair is refused until the contact solve is built
-(``contact_not_built``), a thermo_structural one with ``contact_kind``, and one whose ``bodies`` leave a body of the
-pair out runs. The Python side reads no interface grammar: the worker validates. Editing is tested in
+and its timings. A structural study solves the pair at either element order, a thermo_structural one is refused with
+``contact_kind``, and one whose ``bodies`` leave a body of the pair out runs. The Python side reads no interface grammar: the worker validates. Editing is tested in
 studio_cad_v17_contact.cjs.
 
 The tests need the CAD worker and Node.js, and the runs the compiled mesher; without them they are skipped, not passed.
@@ -189,8 +188,7 @@ THERMO = dict(id="study92", name="Heat and stress", kind="thermo_structural", re
 ORDER2 = dict(STRUCTURAL, element_order=2)
 
 
-@pytest.mark.parametrize("study, reason, extra", [(THERMO, "contact_kind", {}), (ORDER2, "contact_not_built", {"element_order": 2})],
-                         ids=["thermo_structural", "structural at order 2"])
+@pytest.mark.parametrize("study, reason, extra", [(THERMO, "contact_kind", {})], ids=["thermo_structural"])
 def test_a_study_that_cannot_solve_a_pair_in_contact_is_refused_before_any_solve(native, study, reason, extra):
     doc = document([{"bodies": PAIR, "state": "contact"}], studies=[study])
     out = cad_study.check(doc, study["id"], H_MM)
