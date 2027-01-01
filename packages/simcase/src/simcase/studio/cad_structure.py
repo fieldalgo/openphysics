@@ -286,6 +286,20 @@ def contact_refusal(doc, elastic, study):
     return None
 
 
+def _joined_without(pairs, left_out, a, b):
+    """Whether bodies ``a`` and ``b`` are joined through the bonded ``pairs`` (reply contacts) other than ``left_out``."""
+    reached, frontier = {a}, [a]
+    while frontier:
+        x = frontier.pop()
+        for t in pairs:
+            if t["tag"] != left_out and x in t["bodies"]:
+                y = t["bodies"][1] if t["bodies"][0] == x else t["bodies"][0]
+                if y not in reached:
+                    reached.add(y)
+                    frontier.append(y)
+    return b in reached
+
+
 def contact_group_refusal(doc, elastic, bonded, study):
     """CAD_STRUCTURE ``contact_same_group`` (cad_document_v17.md section 11.9), before meshing: a pair in contact whose
     two bodies are also joined through bonded pairs (one group of bodies, section 9), which the engine solves as one
@@ -301,13 +315,19 @@ def contact_group_refusal(doc, elastic, bonded, study):
         g = group_of.get(c["slave"])
         if g is None or g != group_of.get(c["master"]):
             continue
-        inside = [t["tag"] for t in elastic.get("contacts", []) if t["tag"] in joined
-                  and all(b in groups[g] for b in t["bodies"])]
+        pairs = [t for t in elastic.get("contacts", []) if t["tag"] in joined and all(b in groups[g] for b in t["bodies"])]
+        inside = [t["tag"] for t in pairs]
+        cutting = [t["tag"] for t in pairs if not _joined_without(pairs, t["tag"], c["slave"], c["master"])]
+        if cutting:
+            advice = ("Set to contact or separated one of the bonded pairs that alone parts them: "
+                      f"{', '.join(cutting)}.")
+        else:
+            advice = ("No one bonded pair parts them (they are joined more than one way): set enough of those bonded "
+                      "pairs to contact or separated that the two bodies are no longer joined.")
         return _refused("CAD_STRUCTURE", f"Bodies {c['slave']} and {c['master']} are set in contact ({c['tag']}) but are "
                         f"also joined through bonded pairs ({', '.join(inside)}), so the contact would be inside one "
-                        "group of bonded bodies, which is not solved in this version. Set one of those bonded pairs "
-                        "to contact or separated.", reason="contact_same_group", pair=c["tag"],
-                        bodies=[c["slave"], c["master"]], bonded=inside)
+                        f"group of bonded bodies, which is not solved in this version. {advice}",
+                        reason="contact_same_group", pair=c["tag"], bodies=[c["slave"], c["master"]], bonded=inside)
     return None
 
 
