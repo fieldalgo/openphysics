@@ -91,7 +91,11 @@ test('the refusals of section 11.9 in words, each saying what to do, in English 
  assert.equal(lifts([0,0,0],[-1,0,0]).en,'The load pulls body7 off what holds it: along −x.'+tail,'pulled away from a wall along −x');
  // CT15: a force outside the base tips the T over, a turning about a line along +y (v · ω = 0)
  assert.equal(lifts([0,1,0],[-6.192460317460339,0,9.9047619047619]).en,'The load pulls body7 off what holds it: turning about a line along +y.'+tail);
- assert.equal(lifts([0,1,0],[-6.19,0,9.90],{point_mm:[15.9,5,6.19]}).en,'The load pulls body7 off what holds it: turning about a line along +y through (15.9, 5, 6.19) mm.'+tail);
+ // with centroid_mm the line's point nearest the centroid, c + ω × v / |ω|²: CT15's T turns about a line on its top face,
+ // which a displacement condition holds in x and y at z = 20 mm
+ assert.equal(lifts([0,1,0],[-6.192460317460339,0,9.9047619047619],{centroid_mm:[20.0952380952381,9.999999999999973,13.807539682539653]}).en,
+  'The load pulls body7 off what holds it: turning about a line along +y through (30, 10, 20) mm.'+tail);
+ assert.match(lifts([0,-2,0],[0,0,4],{centroid_mm:[0,0,0]}).en,/turning about a line along −y through \(-2, 0, 0\) mm\./,'a scaled turning the other way');
  assert.match(lifts([0,1,0],[-6.19,0,9.90]).ko,/\(\+y 방향 선을 축으로 회전\)\. /);
  for(const [w,t,why] of [[[0.2,1,0],[0,0,1],'a turning about no axis'],[[0,1,0],[0,1,0],'a screw: translation along the turning axis'],[[0,0,0],[1,1,0],'a translation along no axis'],[[0,0,0],[0,0,0],'no motion']])
   assert.equal(lifts(w,t).en,'The load pulls body7 off what holds it.'+tail,why);
