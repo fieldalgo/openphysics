@@ -449,6 +449,18 @@ def solves_contact(checked):
     return bool(contact_pairs(checked["model"], listed_solid(checked["prepared"]["solid"], study.get("bodies"))))
 
 
+def contact_line(checked):
+    """The contact argument of ``cad_limits.time_s`` for a checked run (cad_document_v17.md section 11.10): False
+    without a pair in contact, "held" where a group of bodies in one is held in some direction by the contact alone
+    (``cad_structure.held_by_contact``), else True."""
+    if not solves_contact(checked):
+        return False
+    from .cad_structure import contact_pairs, held_by_contact, listed_solid
+    elastic = listed_solid(checked["prepared"]["solid"], checked["study"].get("bodies"))
+    return "held" if held_by_contact(checked["model"], elastic, checked["bonded"],
+                                     contact_pairs(checked["model"], elastic)) else True
+
+
 def solves_once(checked):
     """Whether a checked study run solves each of its parts once, on one mesh: the runs whose expected time, and a first-order
     structure's memory, are taken with a factor of 1.2 (``cad_limits.TIME_FACTOR``, ``FIRST_ORDER_MEMORY_FACTOR``). A coupled
@@ -617,7 +629,7 @@ def _estimate_one(doc, study_id, h_mm, curve_tolerance_mm, element_order=1):
     if refusal:
         return refusal
     tetrahedra, nodes = cad_limits.before_meshing(expected)
-    solve_s = cad_limits.expected_time_s(kinds, expected, steps, once, contact=solves_contact(checked))
+    solve_s = cad_limits.expected_time_s(kinds, expected, steps, once, contact=contact_line(checked))
     counts, loop, kept_loop = coupled_iterations(checked) if study_id is not None else None, None, False
     # memory_advice_mb (v14 section 9): advice beside the version 12 memory_mb, which alone refuses
     # cad_document_v16.md section 21.2: the count the figures scale (rounded up) and the factor, after the figures
