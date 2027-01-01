@@ -1474,7 +1474,7 @@ the version `platform-install.yml` uses there, builds meshloom's kernel with the
 pinned Rust toolchain, fetches the pinned RII database and requires the
 reference-tool comparisons. Each platform runs eight parts at once, assigned by
 `tools/shards/openphysics_shard.py` as for the canary (`--shard k/8`), each
-stopped at 90 minutes; the JUnit file of each part goes to the
+stopped at 150 minutes (finished parts took up to 74 minutes of tests on Windows); the JUnit file of each part goes to the
 `platform-tests-<os>-<k>-of-8` artifact and `pip freeze` to the step summary. It
 opens no issue. A failure is a report to read, not a verdict on the commit.
 A manual dispatch may give `tests`, pytest arguments split at spaces (node ids, `-k`, `-s`): each platform then runs
