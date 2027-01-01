@@ -460,10 +460,10 @@ def before_meshing(estimate):
     return tetrahedra, NODES_PER_TETRAHEDRON * tetrahedra
 
 
-def expected_time_s(kinds, estimate, steps=0, once=False):
+def expected_time_s(kinds, estimate, steps=0, once=False, contact=False):
     """``time_s`` before meshing, from the expected tetrahedra ``estimate``: times ``TIME_FACTOR`` where the study solves
-    ``once`` (``cad_study.solves_once``), else ``ESTIMATE_FACTOR``."""
-    return time_s(kinds, (TIME_FACTOR if once else ESTIMATE_FACTOR) * float(estimate), steps)
+    ``once`` (``cad_study.solves_once``), else ``ESTIMATE_FACTOR``; ``contact``: the structure solves pairs in contact."""
+    return time_s(kinds, (TIME_FACTOR if once else ESTIMATE_FACTOR) * float(estimate), steps, contact)
 
 
 def expected_memory_mb(kinds, tetrahedra, nodes, steps=0, once=False):
@@ -543,6 +543,20 @@ TIME_BASE_S = 2.2
 #: (tests/simcase/data/cad_time_public_parts.json; the small parts of the calibration need 0.169 and 0.282).
 #: Transient heat and electric are still the small parts'
 TIME_SLOPES = {"steady_heat": 0.298, "transient_heat": 0.370, "electric": 0.281, "structural": 0.379}
+#: cad_document_v17.md section 11.10: s per 1000 tetrahedra of a first-order structural solve with pairs in contact, in
+#: place of the structure's. Its time grows faster than the mesh (the direct factor's and the contact's steps: two blocks
+#: held each by its own face, 0.40 s per 1000 at 32,425 tetrahedra to 0.75 at 279,296; over its runs of more than 5000
+#: tetrahedra, time - TIME_BASE_S ~ T^1.41; tests/simcase/data/cad_time_contact.json), so it is set where the warning
+#: matters: that trend reaches the study time limit (900 s) at about 742,000 tetrahedra at 1.21 per 1000, and 1.22
+#: keeps every run up to the limit under its line, above the measured ones (the smaller the run, the more). A pair held
+#: by the contact alone took fewer steps and less time.
+TIME_SLOPE_CONTACT = 1.22
+#: the same at order 2, in place of the order 2 structure's: before meshing the route (the factor, or the iteration
+#: without it, section 11.10) is not known, so the slower of the two at each measured size. The two blocks: the factor
+#: 2.20, 2.78 and 4.68 s per 1000 tetrahedra at 12,060, 22,660 and 40,909 (growing as T^1.62, about 6.6 at 71,106), the
+#: iteration 2.83, 3.03 and 3.35; the engine's pair held by the contact alone, 447 s of solve at 71,106 tetrahedra (about
+#: 6.7 per 1000 with the rest of a run). So 6.7; not measured above 71,106 tetrahedra
+TIME_SLOPE_CONTACT_P2 = 6.7
 #: cad_document_v16.md section 15.6: the order 2 solves, by the same rule over the order 2 calibration runs (the
 #: heat slope the thermo_structural runs' time less the structural slope's part)
 TIME_SLOPES_P2 = {"steady_heat_p2": 0.665, "structural_p2": 4.925,
@@ -651,7 +665,7 @@ def structural_s(tetrahedra):
     return TIME_SLOPES["structural"] * tetrahedra / 1000.0
 
 
-def time_s(kinds, tetrahedra, steps=0):
+def time_s(kinds, tetrahedra, steps=0, contact=False):
     """The expected wall time in s of a run of the solves ``kinds`` on ``tetrahedra``: the base, the sum of the
     solves' slopes (a Joule or thermo-structural run does each solve in turn; measured at 0.56 to 0.67 of this
     sum) and, for a transient heat solve, ``TIME_STEP_SLOPE`` per step beyond ``CALIBRATED_STEPS``. Data:
@@ -659,12 +673,16 @@ def time_s(kinds, tetrahedra, steps=0):
     line, and so are the public parts of cad_time_public_parts.json. Not measured: more than 112 414 tetrahedra
     (steady heat and order 1 structures: 402 249; order 2: 162 160), more than 100 steps, other processors. An order 2
     structure takes ``TIME_SLOPE_P2_AMG`` where PyAMG loads, and an order 2 steady heat run
-    ``TIME_SLOPE_HEAT_ORDER2_AMG``."""
+    ``TIME_SLOPE_HEAT_ORDER2_AMG``. ``contact``: a first-order structure that solves pairs in contact takes
+    ``TIME_SLOPE_CONTACT`` (cad_document_v17.md section 11.10), one at order 2 ``TIME_SLOPE_CONTACT_P2``, with AMG or
+    without."""
     slopes = {**TIME_SLOPES, **TIME_SLOPES_P2, **MODES_TIME_SLOPES}
     if "structural_p2" in kinds or "heat_run_order2" in kinds:
         from .cad_structure_p2 import preconditioner
         if preconditioner() == "amg":
             slopes.update(structural_p2=TIME_SLOPE_P2_AMG, heat_run_order2=TIME_SLOPE_HEAT_ORDER2_AMG)
+    if contact:
+        slopes.update(structural=TIME_SLOPE_CONTACT, structural_p2=TIME_SLOPE_CONTACT_P2)
     value = TIME_BASE_S + sum(slopes[kind] for kind in kinds) * tetrahedra / 1000.0
     if "transient_heat" in kinds:
         value += TIME_STEP_SLOPE * tetrahedra / 1000.0 * max(0, int(steps) - CALIBRATED_STEPS)

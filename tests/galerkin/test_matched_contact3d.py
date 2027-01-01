@@ -740,3 +740,88 @@ def test_the_weight_for_bodies_held_by_contact_changes_time_not_the_answer(monke
                                   body(held[1].mesh, {**held[1].prescribed_displacement,
                                                       **hold(held[1].mesh, "z1", 2, value=-1e-6)})], held_pairs)
     assert np.all(np.isfinite(r.contact[0].contact_pressure))
+
+
+@pytest.mark.parametrize("case", ["held", "held by contact"])
+def test_second_order_without_a_factor_gives_the_factors_answer(case):
+    """before_factorization answering False: each set's ten-node system is solved by MINRES with the two-level
+    cycle (no factor); the same sets, the pressures within 1e-8 of the largest and the displacements within 1e-8 of
+    the largest, as with the factor. The question is asked once, with the free unknowns."""
+    pytest.importorskip("pyamg")
+    if case == "held":
+        linear, _, pairs = column(2)
+        meshes = _second(linear)
+        lift = {(int(i), 2): -1e-6 * (meshes[1].nodes[i, 0] - 0.4) for i in np.unique(meshes[1].tagged_faces["z1"])}
+        bodies = [body(meshes[0], {**symmetric(meshes[0]), **hold(meshes[0], "z0", 2)}),
+                  body(meshes[1], {**symmetric(meshes[1]), **lift})]
+    else:
+        up, linear_bodies, pairs = tipping((0.5, 0.75))
+        bodies = []
+        for b in linear_bodies:
+            q = _second([b.mesh])[0]
+            held = {}
+            for (node, comp), value in b.prescribed_displacement.items():
+                held[(node, comp)] = value
+            if b is linear_bodies[0]:
+                held = hold(q, "z0", 0, 1, 2)
+            else:
+                held.update({(int(i), 1): 0.0 for i in np.unique(q.tagged_faces["y0"])})
+            bodies.append(ElasticBody3D(q, youngs_modulus=E, poisson_ratio=NU, prescribed_displacement=held, traction=b.traction))
+    asked = []
+    direct = solve_matched_contact_3d(bodies, pairs)
+    iterated = solve_matched_contact_3d(bodies, pairs, before_factorization=lambda n: asked.append(n) or False)
+    assert len(asked) == 1 and asked[0] > 0
+    a, b = direct.contact[0], iterated.contact[0]
+    assert np.array_equal(a.pressing, b.pressing) and a.pressing.any()
+    assert case != "held" or not a.pressing.all()                                     # part of the face lifts
+    np.testing.assert_allclose(b.contact_pressure, a.contact_pressure, atol=1e-8 * a.contact_pressure.max())
+    for u, v in zip(direct.displacement, iterated.displacement):
+        np.testing.assert_allclose(v, u, atol=1e-8 * np.abs(u).max())
+    same = solve_matched_contact_3d(bodies, pairs, before_factorization=lambda n: True)      # factored: the same bits
+    for u, v in zip(direct.displacement, same.displacement):
+        assert np.array_equal(u, v)
+    assert direct.factorized and direct.inner_iterations == 0 and same.factorized
+    assert not iterated.factorized and iterated.inner_iterations > 0
+
+
+class _Ticks:
+    """A clock for ``matched.time``: each reading one second later."""
+
+    def __init__(self):
+        self.now = 0.0
+
+    def monotonic(self):
+        self.now += 1.0
+        return self.now
+
+
+@pytest.mark.parametrize("route", ["factored", "iterated"])
+def test_a_duration_stops_the_solve_and_says_how_far_it_came(monkeypatch, route):
+    """duration: the solve stops itself between the solves with the contact's matrix and between their iterations,
+    raising ContactTimeLimitError with the seconds used, sets, solves, iterations and the set's size; a limit it keeps
+    gives the same bits as none."""
+    linear, bodies, pairs = column(2)
+    kwargs = {}
+    if route == "iterated":
+        pytest.importorskip("pyamg")
+        meshes = _second(linear)
+        lift = {(int(i), 2): -1e-6 for i in np.unique(meshes[1].tagged_faces["z1"])}
+        bodies = [body(meshes[0], {**symmetric(meshes[0]), **hold(meshes[0], "z0", 2)}),
+                  body(meshes[1], {**symmetric(meshes[1]), **lift})]
+        kwargs = dict(before_factorization=lambda n: False)
+    free = solve_matched_contact_3d(bodies, pairs, **kwargs)
+    kept = solve_matched_contact_3d(bodies, pairs, duration=1e6, **kwargs)
+    for u, v in zip(free.displacement, kept.displacement):
+        assert np.array_equal(u, v)
+    with pytest.raises(matched.ContactTimeLimitError, match="time limit of 0 s") as stopped:
+        solve_matched_contact_3d(bodies, pairs, duration=0, **kwargs)
+    assert stopped.value.sets <= 1 and stopped.value.inner_solves == 0 and stopped.value.duration >= 0
+    monkeypatch.setattr(matched, "time", _Ticks())
+    with pytest.raises(matched.ContactTimeLimitError) as stopped:
+        solve_matched_contact_3d(bodies, pairs, duration=5 if route == "factored" else 60, **kwargs)
+    e = stopped.value
+    assert e.duration >= 5 and e.sets >= 1 and e.set_size > 0 and len(e.history) == e.sets
+    assert e.inner_solves >= 1 and (e.inner_iterations > 0) == (route == "iterated")
+    for bad, kind in ((-1.0, ValueError), (float("inf"), ValueError), ("10", TypeError), (True, TypeError)):
+        with pytest.raises(kind, match="duration"):
+            solve_matched_contact_3d(bodies, pairs, duration=bad)

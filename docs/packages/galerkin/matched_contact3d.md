@@ -49,6 +49,21 @@ result.contact[0].normal_force          # N
   bodies. The two tags must hold the same faces: each slave face node (edge nodes included at second order) within
   `MATCH` (1e-9) of the bodies' size of a master face node, face for face. Otherwise the call is refused. The slave's faces must be wound outward, as
   `tagged_faces` are.
+- `before_factorization`: `None` or `callable(unknowns)`, asked when some body has ten-node elements, right before
+  the contact's matrix would be factored, for a caller that must know its memory first, as `solve_elasticity_3d` asks
+  it. `False`: nothing is factored. Each active set's displacement and pressures are then found together by MINRES on
+  the saddle system of the set (the stiffness with only the set's rows added, and their gaps), preconditioned by the
+  two-level cycle of the second-order structural solve built for the set (optional dependency `galerkin[amg]`) and by
+  W/r on the pressures; the last set's answer is corrected on its true residuals until equilibrium and gaps are within
+  1e-11. On the CAD plates at 301,635 unknowns (both plates held, part of the face open) and 314,309 (the upper plate
+  held along z by the contact alone) it gave the sets of the solve by factor or nested iteration, the pressures within
+  1.5e-10 and 1.7e-9 of theirs, in 121 s (8 sets, 252 MINRES steps) and 447 s (20 sets, 1,019 steps) on one thread and
+  at most 3.0 GB, where the factor took 11.0 GB and, on the first, 309 s. Any other answer factors, to the same bits as without it. With four-node elements only it is not asked.
+- `duration`: `None` (no limit) or the seconds from the call after which the solve stops itself, between the solves
+  with the contact's matrix and between their MINRES steps; a factorization under way runs to its
+  end. It raises `ContactTimeLimitError` with `duration` (the seconds used), `sets` (the active sets begun),
+  `inner_solves`, `inner_iterations`, `set_size` (the contact vertices of the set being solved) and `history` (the
+  sets tried). A solve that ends in time is the same, to the bit, as without it.
 - `normals`: `None` or one entry per pair, `None` or `callable(points (Q, 3), facet_normals (Q, 3)) -> (Q, 3)`. It
   gives the outward unit normal of the slave's surface, for instance a CAD face's own, at the quadrature points of the
   contact triangles. `None` takes the facet's normal. Each normal must be a unit vector within 1e-6 and point out of the
@@ -123,7 +138,9 @@ set's pressures: started cold from the final set at r times 1, it did not conver
 
 `MatchedContact3DResult` holds, per body, the displacement (N, 3) m, the strain and stress (T, 3, 3), the applied
 load, the reaction at the prescribed components and the nodal contact force, (N, 3) N. It also holds `contact`, one
-`MatchedContactSurface3DResult` per pair, `iterations` and `complementarity_residual`, max |p_i g_i| in N m.
+`MatchedContactSurface3DResult` per pair, `iterations` and `complementarity_residual`, max |p_i g_i| in N m;
+`factorized` tells whether the contact's matrix was factored (`False` after `before_factorization` answered `False`)
+and `inner_iterations` counts the MINRES steps of its solves over all sets (0 when factored).
 
 | Field | Unit | Meaning |
 |---|---|---|
@@ -216,6 +233,6 @@ within 1.4 to 1.7 % with straight edges. The total force and the contact area ca
 
 ## Limits
 
-At second order each factor is a direct one (the study of the contact between parts measured 11 GB at 301,635
-unknowns); an iterative inner solve is being measured. No friction, large sliding, thermal strain, self contact, or faces that do
+At second order the factor takes much memory (11 GB at 301,635 unknowns); `before_factorization` turns to the
+saddle solve by MINRES, which fits in a fifth of it and takes longer. No friction, large sliding, thermal strain, self contact, or faces that do
 not touch at the start. A body whose pieces meet only along a line is taken as one rigid piece by the holding check.

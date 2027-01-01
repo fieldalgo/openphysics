@@ -1,0 +1,182 @@
+{
+ "description": "Whole runs of a structural study with a pair in contact (cad_document_v17.md section 11.10), 2027-01-01, one at a time, Linux x86_64, 4 vCPU, 15 GB: cad_study.run from the document to the record (replay, meshing, the memory count, the contact solve, the record), element order 1, and the same blocks at element order 2 by each route of section 11.10 (route factor: one direct factor; iteration: without a factor, PyAMG's two-level cycle, inner_iterations its count), the iteration forced where the factor would fit. run_s is the wall time, peak_mb the study child's resident peak, contact_iterations the engine's count of the steps in which it found where the contact presses. cad_limits.TIME_SLOPE_CONTACT was set on the order 1 runs, TIME_SLOPE_CONTACT_P2 above the slower route of the order 2 runs.",
+ "runs": [
+  {
+   "model": "two blocks 10 x 10 x 10 mm side by side, each held at its outer face, 1 MPa on body3's top face",
+   "h_mm": 2.0,
+   "element_order": 1,
+   "tetrahedra": 2068,
+   "nodes": 612,
+   "contact_iterations": 7,
+   "run_s": 2.67,
+   "peak_mb": 145.1
+  },
+  {
+   "model": "the same blocks as case CT1: symmetry planes, 1 MPa pressing body6 on body3, body6 held along x by the contact alone",
+   "h_mm": 2.0,
+   "element_order": 1,
+   "tetrahedra": 2068,
+   "nodes": 612,
+   "contact_iterations": 2,
+   "run_s": 2.25,
+   "peak_mb": 147.7
+  },
+  {
+   "model": "two blocks 10 x 10 x 10 mm side by side, each held at its outer face, 1 MPa on body3's top face",
+   "h_mm": 1.0,
+   "element_order": 1,
+   "tetrahedra": 12060,
+   "nodes": 2861,
+   "contact_iterations": 9,
+   "run_s": 4.49,
+   "peak_mb": 195.1
+  },
+  {
+   "model": "the same blocks as case CT1: symmetry planes, 1 MPa pressing body6 on body3, body6 held along x by the contact alone",
+   "h_mm": 1.0,
+   "element_order": 1,
+   "tetrahedra": 12060,
+   "nodes": 2861,
+   "contact_iterations": 2,
+   "run_s": 3.78,
+   "peak_mb": 196.9
+  },
+  {
+   "model": "two blocks 10 x 10 x 10 mm side by side, each held at its outer face, 1 MPa on body3's top face",
+   "h_mm": 0.7,
+   "element_order": 1,
+   "tetrahedra": 32425,
+   "nodes": 7011,
+   "contact_iterations": 10,
+   "run_s": 15.18,
+   "peak_mb": 331.4
+  },
+  {
+   "model": "the same blocks as case CT1: symmetry planes, 1 MPa pressing body6 on body3, body6 held along x by the contact alone",
+   "h_mm": 0.7,
+   "element_order": 1,
+   "tetrahedra": 32425,
+   "nodes": 7011,
+   "contact_iterations": 2,
+   "run_s": 8.41,
+   "peak_mb": 338.8
+  },
+  {
+   "model": "two blocks 10 x 10 x 10 mm side by side, each held at its outer face, 1 MPa on body3's top face",
+   "h_mm": 0.5,
+   "element_order": 1,
+   "tetrahedra": 84545,
+   "nodes": 17300,
+   "contact_iterations": 12,
+   "run_s": 46.81,
+   "peak_mb": 750.9
+  },
+  {
+   "model": "the same blocks as case CT1: symmetry planes, 1 MPa pressing body6 on body3, body6 held along x by the contact alone",
+   "h_mm": 0.5,
+   "element_order": 1,
+   "tetrahedra": 84545,
+   "nodes": 17300,
+   "contact_iterations": 2,
+   "run_s": 17.38,
+   "peak_mb": 781.8
+  },
+  {
+   "model": "two blocks 10 x 10 x 10 mm side by side, each held at its outer face, 1 MPa on body3's top face",
+   "h_mm": 0.4,
+   "element_order": 1,
+   "tetrahedra": 162154,
+   "nodes": 32282,
+   "contact_iterations": 13,
+   "run_s": 102.92,
+   "peak_mb": 1556.3
+  },
+  {
+   "model": "the same blocks as case CT1: symmetry planes, 1 MPa pressing body6 on body3, body6 held along x by the contact alone",
+   "h_mm": 0.4,
+   "element_order": 1,
+   "tetrahedra": 162154,
+   "nodes": 32282,
+   "contact_iterations": 2,
+   "run_s": 31.68,
+   "peak_mb": 1584.5
+  },
+  {
+   "model": "two blocks 10 x 10 x 10 mm side by side, each held at its outer face, 1 MPa on body3's top face",
+   "h_mm": 0.33,
+   "element_order": 1,
+   "tetrahedra": 279296,
+   "nodes": 53674,
+   "contact_iterations": 15,
+   "run_s": 212.73,
+   "peak_mb": 2887.6
+  },
+  {
+   "model": "the same blocks as case CT1: symmetry planes, 1 MPa pressing body6 on body3, body6 held along x by the contact alone",
+   "h_mm": 0.33,
+   "element_order": 1,
+   "tetrahedra": 279296,
+   "nodes": 53674,
+   "contact_iterations": 2,
+   "run_s": 57.09,
+   "peak_mb": 2701.5
+  },
+  {
+   "model": "two blocks 10 x 10 x 10 mm side by side, each held at its outer face, 1 MPa on body3's top face",
+   "h_mm": 1.0,
+   "element_order": 2,
+   "tetrahedra": 12060,
+   "route": "factor",
+   "run_s": 28.8,
+   "peak_mb": 1159.8
+  },
+  {
+   "model": "two blocks 10 x 10 x 10 mm side by side, each held at its outer face, 1 MPa on body3's top face",
+   "h_mm": 0.8,
+   "element_order": 2,
+   "tetrahedra": 22660,
+   "route": "factor",
+   "run_s": 65.1,
+   "peak_mb": 2367.2
+  },
+  {
+   "model": "two blocks 10 x 10 x 10 mm side by side, each held at its outer face, 1 MPa on body3's top face",
+   "h_mm": 0.65,
+   "element_order": 2,
+   "tetrahedra": 40909,
+   "route": "factor",
+   "run_s": 193.8,
+   "peak_mb": 5660.5
+  },
+  {
+   "model": "two blocks 10 x 10 x 10 mm side by side, each held at its outer face, 1 MPa on body3's top face",
+   "h_mm": 1.0,
+   "element_order": 2,
+   "tetrahedra": 12060,
+   "route": "iteration",
+   "run_s": 36.3,
+   "peak_mb": 666.6,
+   "inner_iterations": 330
+  },
+  {
+   "model": "two blocks 10 x 10 x 10 mm side by side, each held at its outer face, 1 MPa on body3's top face",
+   "h_mm": 0.8,
+   "element_order": 2,
+   "tetrahedra": 22660,
+   "route": "iteration",
+   "run_s": 70.9,
+   "peak_mb": 1095.7,
+   "inner_iterations": 420
+  },
+  {
+   "model": "two blocks 10 x 10 x 10 mm side by side, each held at its outer face, 1 MPa on body3's top face",
+   "h_mm": 0.65,
+   "element_order": 2,
+   "tetrahedra": 40909,
+   "route": "iteration",
+   "run_s": 139.4,
+   "peak_mb": 1831.3,
+   "inner_iterations": 472
+  }
+ ]
+}
