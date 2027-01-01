@@ -98,6 +98,7 @@ The last stretch before a stress-free outlet is left out if the walls are straig
 
 **What the limit was tested on.** It was fixed on 17 shapes and then held on 12 others in 2D, axisymmetric and 3D, 183 flows compared with Navier–Stokes: none that was more than 5 % off stayed
 silent, none that was less than 1 % off was warned about. Of the 38 between, 10 were. In a duct shorter than about two gaps it can speak below 1 %.
+It can also speak where two errors of opposite sign happen to cancel.
 
 **Not judged**, with the reason in `inertia_check` (`"judged": false`) and in the log; this does not mean that the inertia is small:
 

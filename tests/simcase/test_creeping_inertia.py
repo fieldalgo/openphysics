@@ -156,7 +156,9 @@ def test_a_square_duct_under_a_given_pressure():
 
 
 def test_a_round_pipe_is_straight_before_its_outlet():
-    """The flat faces of a round wall lean by some degrees; its points are on one circle, and the end is left out as in a duct."""
+    """The flat faces of a round wall lean by some degrees; its points are on one circle, and the end is left out as in a duct.
+
+    The same pipe made a cone, 1 % narrower per radius towards the outlet, is not straight, and nothing is left out."""
     meshloom = pytest.importorskip("meshloom")
     if not meshloom.kernel_available():
         pytest.skip("meshloom's compiled kernel is not built in this environment")
@@ -166,9 +168,13 @@ def test_a_round_pipe_is_straight_before_its_outlet():
                   domain={"xmin": -10, "xmax": 10, "ymin": -10, "ymax": 10, "zmin": 0, "zmax": 20})
     original = creeping_inertia._near_end
     with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(creeping_inertia, "_near_end", lambda *a: seen.append(original(*a)) or seen[-1])
+        patch.setattr(creeping_inertia, "_near_end", lambda *a: seen.append(a) or original(*a))
         assert check(solved(tree))["judged"]
-    assert len(seen) == 1 and seen[0] is not None
+    (nodes, cells, walls, outlet), = seen
+    assert original(nodes, cells, walls, outlet) is not None
+    cone = nodes.copy()
+    cone[:, :2] *= 1 - 0.01 * nodes[:, 2:] / np.abs(nodes[:, 0]).max()
+    assert original(cone, cells, walls, outlet) is None
 
 
 # ------------------------------------------------------------------------------------------------- what is not judged
