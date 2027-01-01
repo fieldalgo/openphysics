@@ -1131,6 +1131,16 @@ def test_a_moving_state_under_a_held_heat_flux_is_not_called_at_rest():
     assert not [w for w in result.warnings if w.startswith("at rest above onset")], result.warnings
 
 
+def test_a_cube_heated_by_a_held_flux_is_judged_below_the_held_onset():
+    """The nondimensional cube (n = 5) with a heat flux held below and its top held, at Ra 3100: below the held
+    onset (3393) but above its own, so its rest is warned, the band's lower bound lowered for the face not held."""
+    kw = cases.nondimensional(3100.0, hot="z0")
+    kw["prescribed_temperature"] = {"z1": 0.0}
+    result = solve_buoyant_flow_3d(cases.cube(5), **kw, inward_heat_flux={"z0": 1.0})
+    found = [w for w in result.warnings if w.startswith("at rest above onset")]
+    assert found and "is not held at a temperature" in found[0], result.warnings
+
+
 def test_the_rest_test_reads_the_faces_across_g_not_the_range():
     """A cube with a heat flux held below and its top held (n = 3): the bottom face found across g is not held, so the
     band's lower bound is lowered; a field with the bottom face 5 % cooler on average but one corner 20 % hotter has the
