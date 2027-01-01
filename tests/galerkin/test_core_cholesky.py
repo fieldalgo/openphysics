@@ -147,6 +147,14 @@ def test_the_bits_do_not_depend_on_the_threads_of_blas():
         with blas_threads.one_blas_thread(), blas_threads.one_blas_thread():
             assert get() == 1
         assert get() == 4
+        with blas_threads.blas_threads_of_before():                                      # outside of any: nothing to change
+            assert get() == 4
+            with blas_threads.one_blas_thread():
+                assert get() == 1
+                with blas_threads.blas_threads_of_before():
+                    assert get() == 4
+                assert get() == 1
+        assert get() == 4 and blas_threads._depth == 0
         with pytest.raises(NotPositive):
             CholeskyFactor(-matrix, points, groups)
         assert get() == 4

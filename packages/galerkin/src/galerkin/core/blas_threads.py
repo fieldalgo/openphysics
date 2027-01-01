@@ -56,24 +56,29 @@ def one_blas_thread():
 @contextmanager
 def blas_threads_of_before():
     """Within ``one_blas_thread``, a stretch with the number of threads from before it, for work that is not part of the small
-    calls. While another ``one_blas_thread`` overlaps, the one thread stays."""
-    _hold(-1)
+    calls. While another ``one_blas_thread`` overlaps, the one thread stays. Outside of any, nothing changes."""
+    held = _hold(-1)
     try:
         yield
     finally:
-        _hold(1)
+        if held:
+            _hold(1)
 
 
-def _hold(change):
+def _hold(change) -> bool:
+    """Count one more, or one less, that holds the one thread; False where there is nothing to hold or to let go."""
     global _depth, _before
     controls = _controls()
     if controls is None:
-        return
+        return False
     get, put = controls
     with _lock:
+        if _depth + change < 0:
+            return False
         if _depth == 0:
             _before = get()
             put(1)
         _depth += change
         if _depth == 0:
             put(_before)
+    return True
