@@ -70,14 +70,22 @@ Third round, criteria written before its runs (2027-01-01):
        (plates_3k at order 2), run only if b) holds at 300,000;
     c) reported: inner iterations per solve, solves, set-up and iteration time, with and without the kept start.
     Where b) is not met it is said so, with what a count before the solve would have to refuse.
-4b  lift-off at CAD size (``liftoff``): q1's tilted press on plates_3k and plates_10k at order 1, and the same plates
-    with the upper one held by no support along z but by the contact, pressed on its top off its middle (part of the
-    face lifts): at most 50 sets on each, from every vertex pressed. Reported, no threshold: the sets and the changes
-    per set against the touching vertices, and what the limit should grow with.
+5g  lift-off at CAD size (``liftoff``; labelled 4b when written, a label Q4's pin question already had): q1's
+    tilted press on plates_3k and plates_10k at order 1, and the same plates with the upper one held by no support along
+    z but by the contact, pressed on its top off its middle (part of the face lifts): at most 50 sets on each, from
+    every vertex pressed. Reported, no threshold: the sets and the changes per set against the touching vertices, and
+    what the limit should grow with.
 5f  normals from the CAD mesh (``normals``): for a cylinder, a cone, a sphere and a free-form face meshed by the CAD
     route, what the mesh and the worker's reply carry from which a normal at a contact point can be had, and that
     normal's angle to the exact one at the quadrature points of the contact triangles; both sides of a pair taking the
     slave face's. Analytic faces: at most 1e-9 rad from their parameters. Free-form: reported.
+
+Added after the third round's first runs, and why: 5f measures angles by atan2 of the cross and dot products (arccos of
+the dot product has a floor of about 1.5e-8 rad in double precision, which hid the fits' accuracy); 5g builds the engine's
+bodies with every exterior face tagged, as Mesh3D requires, and takes the engine from another checkout
+(``STUDY_PACKAGES``); the runs of 3i and 5g print their progress to stderr, and 5g on plates_10k runs the study's route
+alone (run with the engine it passed the 1,800 s cap of its first run without a line); 5g on plates_3k once more with
+every set solved to the tight tolerance, to see whether the rough solves add sets.
 
 Usage: python studies/contact_between_parts.py {q1|q2|q3|q4|q5|check} [options]; one JSON line per record.
 Steel, E 200 GPa and nu 0.3, except where a case says otherwise.
@@ -461,6 +469,7 @@ class Once:
         y = np.zeros(len(on))
         seen, now = [active.copy()], rough                                            # passing sets are solved roughly
         for iteration in range(1, limit + 1):
+            getattr(self.lu, "tolerance", lambda t: None)(now)                       # 3i: the inner solves' tolerance
             def act(z):
                 self.solves += 1
                 g = self.Gf[on] @ self.lu.solve(self.Gf[on].T @ (z / size))
@@ -475,10 +484,12 @@ class Once:
             new = np.where(active, y > cut, y < -cut)                                      # off the set y is the gap's sign
             if log is not None:
                 log.append(int(np.sum(new != active)))
+                print(json.dumps(dict(set=iteration, changes=log[-1], solves=self.solves)), file=sys.stderr, flush=True)
             if now > tolerance and any(np.array_equal(new, old) for old in seen):     # an end or a cycle of rough solves
                 seen, now = [active.copy()], tolerance
                 continue
             if np.array_equal(new, active):
+                getattr(self.lu, "tolerance", lambda t: None)(tolerance)
                 x = base + self.lu.solve(self.Gf[on].T @ y)
                 u[self.free] = x
                 p, out = np.zeros(len(w)), np.zeros(len(w), bool)
@@ -489,6 +500,335 @@ class Once:
             seen.append(new.copy())
             active = new
         raise Cycle(f"no end within {limit} iterations")
+
+
+class Inner:
+    """3i: x = S^-1 b by conjugate gradients with the two-level cycle of the second-order structural solve, each solve
+    started from the projection of b on the solutions kept so far (kept in an S-orthonormal basis, at most ``keep``)."""
+
+    def __init__(self, model, S_full, fixed, kept=True, keep=100):
+        from galerkin import _amg
+        held = np.zeros(model.size, bool)
+        held[fixed] = True
+        self.free = np.flatnonzero(~held)
+        start = time.perf_counter()
+        interpolation = _amg.vertex_interpolation(model.ends, model.vertices)
+        self.cycle, self.levels = _amg.two_level_elastic_preconditioner(S_full, held, model.x, interpolation)
+        self.S = S_full[self.free][:, self.free].tocsr()
+        self.setup_s = time.perf_counter() - start
+        self.kept, self.keep, self.X = kept, keep, np.zeros((len(self.free), 0))
+        self.rtol, self.counts, self.iterate_s = 1e-13, [], 0.0
+
+    def tolerance(self, outer):
+        self.rtol = max(outer * 1e-2, 1e-13)
+
+    def solve(self, b):
+        start = time.perf_counter()
+        x0 = self.X @ (self.X.T @ b) if self.kept and self.X.shape[1] else None
+        count = [0]
+
+        def step(_):
+            count[0] += 1
+        M = spla.LinearOperator(self.S.shape, matvec=self.cycle, dtype=float)
+        x, info = spla.cg(self.S, b, x0=x0, rtol=self.rtol, atol=0.0, maxiter=2000, M=M, callback=step)
+        if info:
+            raise Cycle(f"conjugate gradients did not reach {self.rtol:.0e} in 2000 iterations")
+        self.counts.append(count[0])
+        if len(self.counts) % 10 == 0:                                                # progress, for runs that are stopped
+            print(json.dumps(dict(progress=len(self.counts), inner=int(np.sum(self.counts)), rtol=self.rtol,
+                                  s=round(self.iterate_s + time.perf_counter() - start, 1))), file=sys.stderr, flush=True)
+        if self.kept:
+            v = x - self.X @ (self.X.T @ (self.S @ x)) if self.X.shape[1] else x.copy()
+            norm = np.sqrt(v @ (self.S @ v))
+            if norm > 1e-12 * np.sqrt(x @ (self.S @ x)):
+                self.X = np.column_stack([self.X[:, -(self.keep - 1):] if self.X.shape[1] >= self.keep else self.X, v / norm])
+        self.iterate_s += time.perf_counter() - start
+        return x
+
+
+class Iterated(Once):
+    """3i: Once with its factor replaced by ``Inner``."""
+
+    def __init__(self, model, K, contact, fixed, kept=True):
+        self.free = np.setdiff1d(np.arange(model.size), fixed)
+        self.G, self.w, self.K = contact.G, contact.weight, K
+        self.Gf = contact.G[:, self.free].tocsr()
+        self.able = np.asarray(abs(self.Gf).sum(axis=1)).ravel() > 1e-9 * contact.weight
+        Kf = K[self.free][:, self.free]
+        on = self.Gf[self.able]
+        per = np.asarray((on.multiply(on)).sum(axis=0)).ravel()
+        touched = per > 1e-18 * per.max()
+        self.r = Kf.diagonal()[touched].mean() / np.median(contact.weight)
+        G_on = contact.G[self.able]
+        S_full = (K + self.r * (G_on.T @ sp.diags(1 / self.w[self.able]) @ G_on)).tocsr()
+        self.lu = Inner(model, S_full, fixed, kept)
+        self.factor_s, self.solves, self.factors = self.lu.setup_s, 0, 0
+
+
+def iterate(path, kept=1):
+    """3i: one solve of q1's tilted press at order 2 by ``Iterated``, against Once's saved pressures when there are."""
+    data = np.load(path)
+    model = Model(data["nodes"], data["tets"], data["regions"], 2)
+    x = model.x
+    top, bottom = x[:, 2] > x[:, 2].max() - 1e-9, x[:, 2] < x[:, 2].min() + 1e-9
+    fixed = dofs(np.flatnonzero(top | bottom), 0, 1, 2)
+    move = np.zeros((len(x), 3))
+    move[top, 2] = -1e-6 * (x[top, 0] / x[:, 0].max() - 0.4)
+    kept = int(kept)
+    row = dict(question="3i", part=Path(path).stem, kept=bool(kept), unknowns=model.size - len(fixed))
+    start = time.perf_counter()
+    try:
+        contact = Contact(model)
+        K = model.stiffness()
+        built = time.perf_counter()
+        system = Iterated(model, K, contact, fixed, bool(kept))
+        log = []
+        u, p, active, turns = system.solve(np.zeros(model.size), move.ravel()[fixed], fixed, log=log)
+        inner = system.lu
+        counts = np.array(inner.counts)
+        row.update(touching=len(p), iterations=turns, changes=log, pressed=int(active.sum()), solves=len(counts),
+                   inner_total=int(counts.sum()), inner_mean=float(counts.mean()), inner_max=int(counts.max()),
+                   inner_first=counts[:5].tolist(), inner_last=counts[-5:].tolist(), levels=inner.levels,
+                   assemble_s=round(built - start, 1), setup_s=round(inner.setup_s, 1), iterate_s=round(inner.iterate_s, 1))
+        saved = Path(f"{path[:-4]}_once_2.npz")
+        if saved.exists():
+            ref = np.load(saved)
+            row.update(same_set=bool(np.array_equal(ref["active"], active)), difference=float(np.abs(ref["p"] - p).max() / ref["p"].max()))
+        say(**row, s=round(time.perf_counter() - start, 1))
+    except (ValueError, Cycle, MemoryError) as exc:
+        say(**row, failed=f"{type(exc).__name__}: {exc}"[:300], s=round(time.perf_counter() - start, 1))
+
+
+def liftoff(path, engine=1, exact=0):
+    """5g: the upper plate held along z by the contact alone (in-plane by planes at x = 0 and y = 0 of it, the lower
+    plate held at its bottom), pressed on the part of its top within 30 % of its length from x = 0: the study's Once
+    route (its sets and changes) and galerkin.matched_contact3d on the same mesh (its time and memory)."""
+    data = np.load(path)
+    model = Model(data["nodes"], data["tets"], data["regions"], 1)
+    x = model.x
+    lo, hi = x.min(axis=0), x.max(axis=0)
+    upper = model.body == model.body[np.argmax(x[:, 2])]
+    bottom = x[:, 2] < lo[2] + 1e-9
+    fixed = np.unique(np.concatenate([dofs(np.flatnonzero(bottom), 0, 1, 2), dofs(np.flatnonzero(upper & (x[:, 0] < lo[0] + 1e-9)), 0),
+                                      dofs(np.flatnonzero(upper & (x[:, 1] < lo[1] + 1e-9)), 1)]))
+    top = np.array([i for i in model.free_faces if np.all(x[model.outer[i]][:, 2] > hi[2] - 1e-9)
+                    and x[model.outer[i]][:, 0].mean() < lo[0] + 0.3 * (hi[0] - lo[0])])
+    f = model.load(None, top, lambda P, N: -1e6 * N)
+    row = dict(question="5g", part=Path(path).stem, unknowns=model.size - len(fixed))
+    start = time.perf_counter()
+    contact = Contact(model)
+    K = model.stiffness()
+    found = rigid(model, contact, fixed)
+    s = found["values"]
+    row.update(vertices=contact.G.shape[0], free_before=int(np.sum(s <= 1e-9 * s[0])), balanced=presses(contact, found["basis"], f),
+               check_s=round(time.perf_counter() - start, 1))
+    log = []
+    try:
+        one = Once(model, K, contact, fixed)
+        u, p, active, turns = one.solve(f, np.zeros(len(fixed)), fixed, log=log, floor=1e-9, **(dict(rough=1e-11) if int(exact) else {}))
+        left = after(model, contact, fixed, u, p, f)
+        say(**row, route="once", exact=bool(int(exact)), iterations=turns, changes=log, pressed=int(active.sum()), solves=one.solves,
+            after_free=left["free"], s=round(time.perf_counter() - start, 1))
+    except (ValueError, Cycle, MemoryError) as exc:
+        say(**row, route="once", exact=bool(int(exact)), changes=log, failed=f"{type(exc).__name__}: {exc}"[:300])
+        return
+    if not int(engine):
+        return
+    # the engine on the same mesh: each body its own Mesh3D, the contact faces tagged on both sides
+    from galerkin.contact3d import ContactPair3D, ElasticBody3D
+    from galerkin.matched_contact3d import solve_matched_contact_3d
+    from galerkin.mesh3d import Mesh3D
+    bodies, number = [], np.zeros(len(x), int)
+    held = np.zeros(model.size, bool)
+    held[fixed] = True
+    slave = int(model.body[model.first[0, 0]])
+    for b in (0, 1):
+        nodes = np.flatnonzero(model.body == b)
+        number[nodes] = np.arange(len(nodes))
+    for b in (0, 1):
+        nodes = np.flatnonzero(model.body == b)
+        tags = {"touch": number[model.first if b == slave else model.second[:, [0, 2, 1]]]}
+        mine = top[model.body[model.outer[top][:, 0]] == b]
+        if len(mine):
+            tags["load"] = number[model.outer[mine]]
+        rest = np.setdiff1d(model.free_faces, mine)
+        tags["rest"] = number[model.outer[rest[model.body[model.outer[rest][:, 0]] == b]]]
+        hold = {(int(number[n]), c): 0.0 for n in nodes for c in range(3) if held[3 * n + c]}
+        bodies.append(ElasticBody3D(Mesh3D(x[nodes], number[model.cells[model.body[model.cells[:, 0]] == b]], tagged_faces=tags),
+                                    youngs_modulus=E, poisson_ratio=NU, prescribed_displacement=hold,
+                                    traction={"load": (0.0, 0.0, -1e6)} if len(mine) else None))
+    begun = time.perf_counter()
+    try:
+        r = solve_matched_contact_3d(bodies, [ContactPair3D((slave, "touch"), (1 - slave, "touch"))])
+        c = r.contact[0]
+        where = np.flatnonzero(model.body == slave)[c.nodes]
+        mine_p = np.zeros(len(x))
+        mine_p[where] = c.contact_pressure
+        say(**row, route="engine", iterations=r.iterations, pressed=int(c.pressing.sum()),
+            difference=float(np.abs(mine_p[contact.at] - p).max() / p.max()), s=round(time.perf_counter() - begun, 1))
+    except (ValueError, RuntimeError, MemoryError) as exc:
+        say(**row, route="engine", failed=f"{type(exc).__name__}: {exc}"[:300], s=round(time.perf_counter() - begun, 1))
+
+
+# ---- 5f: normals from the CAD mesh -----------------------------------------------------------------------------------
+
+def _fit(kind, points, facets):
+    """The surface of ``kind`` through ``points`` (mm), started from the facet normals ``facets``, by Gauss-Newton on the
+    distances: a function of points giving the unit normal (the sign left to the caller) and the largest distance."""
+    from scipy.optimize import least_squares
+    c0 = points.mean(axis=0)
+    if kind == "sphere":
+        A = np.column_stack([2 * points, np.ones(len(points))])
+        sol = np.linalg.lstsq(A, (points ** 2).sum(axis=1), rcond=None)[0]
+        centre = sol[:3]
+        res = least_squares(lambda q: np.linalg.norm(points - q[:3], axis=1) - q[3],
+                            np.concatenate([centre, [np.sqrt(sol[3] + centre @ centre)]]), xtol=1e-15, ftol=1e-15, gtol=1e-15)
+        centre = res.x[:3]
+        return (lambda x: (x - centre) / np.linalg.norm(x - centre, axis=1, keepdims=True)), float(np.abs(res.fun).max())
+    if kind == "cylinder":
+        axis = np.linalg.svd(facets)[2][-1]                                           # facet normals are across the axis
+        def distances(q):
+            a = q[:3] / np.linalg.norm(q[:3])
+            d = points - q[3:6]
+            return np.linalg.norm(d - np.outer(d @ a, a), axis=1) - q[6]
+        d = points - c0
+        radius = np.linalg.norm(d - np.outer(d @ axis, axis), axis=1).mean()
+        res = least_squares(distances, np.concatenate([axis, c0, [radius]]), xtol=1e-15, ftol=1e-15, gtol=1e-15)
+        a, base = res.x[:3] / np.linalg.norm(res.x[:3]), res.x[3:6]
+
+        def normal(x):
+            d = x - base
+            d = d - np.outer(d @ a, a)
+            return d / np.linalg.norm(d, axis=1, keepdims=True)
+        return normal, float(np.abs(res.fun).max())
+    raise ValueError(kind)
+
+
+def _cone(points, facets, centres):
+    """A cone through ``points`` (mm): apex, axis and half angle from the facet planes (normal ``facets`` through
+    ``centres``), refined by Gauss-Newton on the distances; (normal function, largest distance)."""
+    from scipy.optimize import least_squares
+    m = np.column_stack([facets, -np.ones(len(facets))])
+    v = np.linalg.svd(m)[2][-1]
+    axis = v[:3] / np.linalg.norm(v[:3])
+    apex = np.linalg.lstsq(facets, np.einsum("ij,ij->i", facets, centres), rcond=None)[0]
+    d = points - apex
+    angle = np.arccos(np.clip(np.abs(d @ axis) / np.linalg.norm(d, axis=1), 0, 1)).mean()
+    if np.mean(d @ axis) < 0:
+        axis = -axis
+
+    def distances(q):
+        a = q[3:6] / np.linalg.norm(q[3:6])
+        d = points - q[:3]
+        along = d @ a
+        across = np.linalg.norm(d - np.outer(along, a), axis=1)
+        return across * np.cos(q[6]) - along * np.sin(q[6])                          # signed distance to the cone
+    res = least_squares(distances, np.concatenate([apex, axis, [angle]]), xtol=1e-15, ftol=1e-15, gtol=1e-15)
+    apex, a, half = res.x[:3], res.x[3:6] / np.linalg.norm(res.x[3:6]), res.x[6]
+
+    def normal(x):
+        d = x - apex
+        along = d @ a
+        radial = d - np.outer(along, a)
+        radial /= np.linalg.norm(radial, axis=1, keepdims=True)
+        n = radial * np.cos(half) - np.outer(np.ones(len(x)), a) * np.sin(half)
+        return n / np.linalg.norm(n, axis=1, keepdims=True)
+    return normal, float(np.abs(res.fun).max())
+
+
+def _quadratic_normals(p6, bary):
+    """Unit normals of the quadratic triangles through six points each (3 vertices, then the points of edges 01, 12,
+    20) at barycentric points ``bary``: (q, t, 3)."""
+    _, slope = shapes(bary, 2, TRI_EDGES)
+    local = slope[:, :, 1:] - slope[:, :, :1]
+    t = np.einsum("qna,eni->qeia", local, p6)
+    n = np.cross(t[..., 0], t[..., 1])
+    return n / np.linalg.norm(n, axis=-1, keepdims=True)
+
+
+def normals():
+    """5f: the normals a contact point can get from the CAD mesh and the worker's reply, against the exact ones."""
+    root = Path(__file__).resolve().parents[1]
+    sys.path[:0] = [str(root / "tests" / "simcase"), str(root / "tests" / "_support")]
+    import cad_enclosure_docs as docs
+    from cad_revolved_lines import frustum
+    from simcase.studio import cad_mesh, cad_replay
+
+    def step(side):
+        import subprocess, os
+        text, _ = frustum(side=side, ends=side)
+        worker = os.environ["OPENPHYSICS_CAD_WORKER"]
+        listed = json.loads(subprocess.run([worker, "--step-list"], input=json.dumps(dict(protocol=8, text=text)).encode(),
+                                           capture_output=True, timeout=600, check=True).stdout)
+        [solid] = listed["solids"]
+        sha256, size = cad_replay.text_digest(text)
+        return dict(format="openphysics-cad", version=16, name="part", unit="mm", next_id=3,
+                    files=[dict(id="file1", name="part", sha256=sha256, bytes=size, text=text)], workplanes=[], materials=[],
+                    bodies=[], interfaces=[], conditions=[], studies=[],
+                    commands=[dict(op="import", id="import1", file="file1", body="body2", item=solid["item"], occurrence=solid["occurrence"])])
+
+    def contact(d, pair):
+        d = cad_replay.upgrade(d)["document"]
+        d["interfaces"] = [{"bodies": list(pair), "state": "separated"}]
+        return d
+    # exact normals (outward of the first body of the pair, or of the solid), at points near the surface
+    radial = lambda x: np.column_stack([x[:, 0], x[:, 1], np.zeros(len(x))]) / np.hypot(x[:, 0], x[:, 1])[:, None]   # noqa: E731
+    slope = 2.0 / 10.0                                                                  # the frustum: r from 5 to 3 over 10 mm
+    cone = lambda x: (radial(x) + [0, 0, slope]) / np.sqrt(1 + slope ** 2)             # noqa: E731
+    cases = {"cylinder": (lambda: contact(docs.pipe_with_core(), ("body3", "body8")), "~body3|body8", radial),
+             "sphere": (lambda: contact(docs.sphere_in_sphere(), ("body3", "body6")), "~body3|body6", lambda x: x / np.linalg.norm(x, axis=1, keepdims=True)),
+             "cone": (lambda: step("analytic"), None, cone),
+             "free-form": (lambda: step("spline"), None, cone)}
+    bary, _ = triangle_rule(5)
+    for name, (make, tag, exact) in cases.items():
+        for h in (1.0, 0.5):
+            start = time.perf_counter()
+            d = make()
+            prepared, refusal = cad_mesh.prepare(d, h, edge_points=True)
+            if refusal:
+                say(question="5f", case=name, h=h, refused=refusal)
+                continue
+            made = cad_mesh.build(prepared["solid"], d, prepared["settings"])
+            curved = {c["tag"]: c for c in prepared["solid"]["plc"]["curved"]}
+            face = tag if tag is not None else max((t for t, c in curved.items() if c["surface"] != "plane"), key=lambda t: curved[t]["triangles"])
+            kind = curved[face]["surface"]
+            x = np.asarray(made["nodes_m"]) * 1e3
+            tri = np.asarray(made["faces"][face])
+            ep = made["edge_points"]
+            key = {tuple(e): k for k, e in enumerate(np.sort(np.asarray(ep["edges"]), axis=1).tolist())}
+            pts = np.asarray(ep["points_m"]) * 1e3
+            mids = np.full((len(tri), 3, 3), np.nan)
+            for j, (a, b) in enumerate(((0, 1), (1, 2), (2, 0))):
+                for i, t in enumerate(tri):
+                    k = key.get(tuple(sorted((int(t[a]), int(t[b])))))
+                    if k is not None:
+                        mids[i, j] = pts[k]
+            missing = int(np.isnan(mids).any(axis=2).sum())
+            p = x[tri]
+            facet = np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0])
+            facet /= np.linalg.norm(facet, axis=1, keepdims=True)
+            q = np.einsum("qk,tki->qti", bary, p)                                       # quadrature points on the flat triangles
+            ref = exact(q.reshape(-1, 3)).reshape(q.shape)
+            sign = np.sign(np.einsum("qti,ti->qt", ref, facet))
+            ref = ref * sign[..., None]
+            angle = lambda n: float(np.arctan2(np.linalg.norm(np.cross(n, ref), axis=-1), np.abs(np.einsum("qti,qti->qt", n, ref))).max())   # noqa: E731
+            row = dict(question="5f", case=name, h=h, face=face, surface=kind, triangles=len(tri), edge_points_missing=missing,
+                       facet=angle(np.broadcast_to(facet, q.shape)))
+            if not missing:
+                row["quadratic"] = angle(_quadratic_normals(np.concatenate([p, mids], axis=1), bary))
+            cloud = np.concatenate([x[np.unique(tri)], mids[~np.isnan(mids).any(axis=2)]])
+            try:
+                if kind in ("cylinder", "sphere"):
+                    normal, far = _fit(kind, cloud, facet)
+                elif kind == "cone":
+                    normal, far = _cone(cloud, facet, p.mean(axis=1))
+                else:
+                    normal = None
+                if normal is not None:
+                    row.update(fitted=angle(normal(q.reshape(-1, 3)).reshape(q.shape)), fit_distance_mm=far)
+            except Exception as exc:                                                    # noqa: BLE001 - a study reports it
+                row["fit_failed"] = f"{type(exc).__name__}: {exc}"[:200]
+            say(**row, s=round(time.perf_counter() - start, 1))
 
 
 def _ones(matrix):
@@ -1128,9 +1468,10 @@ def q1(path, route, order=1):
 
 
 if __name__ == "__main__":
-    sys.path[:0] = [str(p) for p in sorted((Path(__file__).resolve().parents[1] / "packages").glob("*/src"))]
+    import os                                                                         # STUDY_PACKAGES: another checkout's packages
+    sys.path[:0] = [str(p) for p in sorted((Path(os.environ.get("STUDY_PACKAGES", Path(__file__).resolve().parents[1] / "packages"))).glob("*/src"))]
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("question", choices=["check", "mesh", "pin", "held", "q1", "q2", "q3", "q4", "q5"])
+    parser.add_argument("question", choices=["check", "mesh", "pin", "held", "q1", "q2", "q3", "q4", "q5", "iterate", "liftoff", "normals"])
     parser.add_argument("more", nargs="*", help="mesh OUT; q1 PLATES.npz whole|once|contact3d [1|2]")
     given = parser.parse_args()
     more = given.more[:2] + [int(v) for v in given.more[2:]]
