@@ -154,6 +154,54 @@ def modes_check(nodes, tets, prescribed, order):
     return dict(fits=False, factor_mb=compact, method="count_failed", reason=answer.get("error", "unknown"))
 
 
+#: cad_document_v17.md section 11.10: a contact solve's peak memory is what the run holds as it begins plus at least
+#: CONTACT_LOW_BYTES per entry counted by ``simcase.modes_factor_counts`` on the mesh with its pairs in contact joined
+#: (the engine's one factor of K + r G^T W^-1 G couples the two sides of a pair as a shared node would), fitted on the
+#: runs of tests/simcase/data/cad_memory_contact.json on the low side, so that no part that fits is refused. The
+#: measured bytes per entry fall as the mesh grows (two blocks: 16.4 at 10.7 million entries to 11.46 at 626 million;
+#: two plates 28.9 to 18.1), toward the 8 of the factor's own numbers; a power law through the blocks' last three gives
+#: about 11.2 at 1.1 billion entries, where a run reaches 12,800 MB (the modes measurements' watchdog), so 11.0 rather
+#: than the smallest measured, rounded down (11.4). The iteration's vectors and the pairs' coupling are inside what is measured, and the watchdog
+#: stays for the rest.
+CONTACT_LOW_BYTES = 11.0
+#: below this many unknowns a contact solve is not counted
+CONTACT_UNCOUNTED = 10_000
+
+
+def contact_mb(counts, held_mb):
+    """The counted peak memory of a contact solve in MB (cad_document_v17.md section 11.10) for the ``counts`` of
+    ``simcase.modes_factor_counts`` on the joined mesh: ``held_mb`` plus ``CONTACT_LOW_BYTES`` per entry."""
+    return float(held_mb) + CONTACT_LOW_BYTES * float(counts["entries"]) / 2**20
+
+
+def contact_check(nodes, cells, source, prescribed):
+    """``{fits, factor_mb, method, unknowns[, counts, reason]}`` before a contact solve factors (cad_document_v17.md
+    section 11.10): ``simcase.modes_factor_counts`` in the referee's child on the mesh of ``nodes`` and ``cells`` with
+    each node taken as its number before the split (``source``), so that the two sides of a pair are one node, under the
+    prescribed components; ``method`` as ``modes_check``'s."""
+    import numpy as np
+    from . import cad_limits, cad_memory
+    unknowns, limit = 3 * len(nodes) - len(prescribed), cad_limits.limit_mb()
+    if unknowns <= CONTACT_UNCOUNTED:
+        return dict(fits=True, factor_mb=0.0, method="small", unknowns=unknowns)
+    joined, number = np.unique(np.asarray(source), return_inverse=True)
+    positions = np.zeros((len(joined), 3))
+    positions[number] = np.asarray(nodes, dtype=float)
+    merged = {(int(number[n]), int(c)) for n, c in prescribed}
+    held = held_nodes(merged)
+    whole = set(held)
+    partly = sorted(3 * n + c for n, c in merged if n not in whole)
+    answer = run_referee(len(joined), number[np.asarray(cells)], held, int(REFEREE_SHARE * limit), nodes=positions,
+                         modes=True, components=partly)
+    if "entries" in answer:
+        need = contact_mb(answer, cad_memory.resident_mb())
+        return dict(fits=need <= limit, factor_mb=need, method="count", counts=answer, unknowns=unknowns)
+    compact = cad_limits.factor_mb_p2(unknowns)
+    if "capped" in answer:
+        return dict(fits=False, factor_mb=compact, method="count_capped", unknowns=unknowns)
+    return dict(fits=False, factor_mb=compact, method="count_failed", reason=answer.get("error", "unknown"), unknowns=unknowns)
+
+
 def heat_check_p2(num_nodes, tets, fixed_nodes):
     """``{fits, factor_mb, method[, reason]}`` for the factorization of an order 2 steady heat system, one unknown per
     node of the ten-node mesh (``num_nodes`` nodes, ``tets`` (T, 10), ``fixed_nodes`` those of fixed temperature), as
