@@ -9,6 +9,8 @@
  },
  "slow_tests": {
   "listed_below_the_limit": {
+   "tests/galerkin/test_buoyant_flow3d.py::test_a_mesh_refined_at_a_corner_is_counted_by_its_coarse_bulk": "kept off the default run so that this piece's default selection stays under its 60 s budget",
+   "tests/galerkin/test_buoyant_flow3d.py::test_a_mesh_too_coarse_for_its_onset_to_be_read_is_warned": "kept off the default run so that this piece's default selection stays under its 60 s budget",
    "tests/galerkin/test_buoyant_flow3d.py::test_g1_light_the_manufactured_solution_converges[0.5]": "kept off the default run so that this piece's default selection stays under its 60 s budget",
    "tests/galerkin/test_buoyant_flow3d.py::test_g1_registered_orders_on_the_last_pair[none-0.5]": "kept off the default run so that this piece's default selection stays under its 60 s budget",
    "tests/galerkin/test_buoyant_flow3d.py::test_g1_registered_orders_on_the_last_pair[supg-0.5]": "kept off the default run so that this piece's default selection stays under its 60 s budget",
@@ -30,6 +32,8 @@
    "tests/simcase/test_buoyant_flow3d_documents.py::test_k5_the_nusselt_number_of_the_side_heated_cube": null
   },
   "tests": {
+   "tests/galerkin/test_buoyant_flow3d.py::test_a_mesh_refined_at_a_corner_is_counted_by_its_coarse_bulk": 24.0,
+   "tests/galerkin/test_buoyant_flow3d.py::test_a_mesh_too_coarse_for_its_onset_to_be_read_is_warned": 8.0,
    "tests/galerkin/test_buoyant_flow3d.py::test_g1_light_the_manufactured_solution_converges[0.5]": 1.5,
    "tests/galerkin/test_buoyant_flow3d.py::test_g1_registered_orders_on_the_last_pair[none-0.5]": 14.9,
    "tests/galerkin/test_buoyant_flow3d.py::test_g1_registered_orders_on_the_last_pair[none-None]": 52.9,
