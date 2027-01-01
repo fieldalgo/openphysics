@@ -4061,6 +4061,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "no check is added for it"
   - **Impact:** Conjugate heat transfer in a laminar flow (`thermal.conjugate2d`, `thermal.conjugate3d`): not established: "not caught: the temperature is identical bit for bit"
 
+### [contact_without_area_currents.md](../packages/simcase/contact_without_area_currents.md)
+
+- **Item** ([Validation](../packages/simcase/contact_without_area_currents.md#validation)): Gate: Time of the check as a share of the solve, the median of the sample; Limit: 5 %; Measured: 5.9 %, and 5.1 % after repeated work was taken out (post hoc; the same words in every document); **registered, not met**
+  - **Cause:** "The time was missed because the lattices are small"
+  - **Next action:** not documented
+  - **Impact:** Contacts without an area in other currents: not established: "Time of the check as a share of the solve"
+
 ### [crack_life.md](../packages/simcase/crack_life.md)
 
 - **Item** ([Surface cracks: validation](../packages/simcase/crack_life.md#surface-cracks-validation)): Check: S3; Case: the same with Heun's method alone, as registered; Threshold: the same; Measured: **registered, not met**: c 1.0 and 2.3 %, life 0.85 and 2.0 %
@@ -4957,13 +4964,6 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "the heat into the moving water, not the current"
   - **Next action:** "judge such a result with a second mesh"
   - **Impact:** Multiphysics documents: several physics on one geometry, and couplings: not established: "J5 a neck, push on the wall (slow)"
-
-### [optimization.md](../packages/simcase/optimization.md)
-
-- **Item** ([Validation](../packages/simcase/optimization.md#validation)): - **At the default 4 OpenBLAS threads**, the 3-variable multi-start and the finishing-order check are **registered, not met**. The serial run's threaded BLAS rounds a few solves differently from a worker's one thread. The reports first differ at start 0, evaluation 24, and a later objective differs by up to 0.35 % as the iterates drift; the optimum agrees within 2e-16.
-  - **Cause:** "The serial run's threaded BLAS rounds a few solves differently from a worker's one thread."
-  - **Next action:** "A serial run that must match a parallel one runs at one thread"
-  - **Impact:** Design optimization: not established: "the 3-variable multi-start and the finishing-order check are"
 
 ### [piezoelectric_static3d.md](../packages/simcase/piezoelectric_static3d.md)
 

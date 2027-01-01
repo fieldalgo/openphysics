@@ -22,6 +22,7 @@ from pathlib import Path
 
 import numpy as np
 
+from . import _contact_currents
 from . import em_axisymmetric as common
 from . import flow2d, results_common
 from ._shared_boundaries import refuse_contradictions
@@ -597,6 +598,7 @@ def solve(doc, mesh, region_materials):
         common.solver_refusal(refused, path)
     if p["type"] == DUCT:
         _caution(doc, path, solved, mesh, kwargs)
+        _contact_currents.flag_duct(doc, mesh, kwargs, solved)
     else:
         _flag_flow(doc, path, mesh, solved)
     return solved, kwargs, taken, mesh, split

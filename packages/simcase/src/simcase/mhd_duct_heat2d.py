@@ -23,7 +23,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from . import em_axisymmetric as common
-from . import mhd2d, results_common
+from . import _contact_currents, mhd2d, results_common
 from .registry import PhysicsKind, register
 
 KIND_TYPE = "thermal.mhd_duct2d"
@@ -411,6 +411,7 @@ def solve(doc, mesh, region_materials):
     if state == BUOYANT and buoyant.whole_critical_heating_share >= 1:
         _refuse_critical(path, buoyant.whole_critical_heating_share)
     mhd2d._caution(doc, path, flow, mesh, flow_arguments)
+    _contact_currents.flag_duct(doc, mesh, flow_arguments, flow)
     if state == ENTRY:
         _caution_entry(doc, path, p, flow, heat, heat_arguments(doc, region_materials), asked)
     if state == BUOYANT:

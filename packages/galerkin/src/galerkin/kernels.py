@@ -26,6 +26,9 @@ matrices these assembly functions place, for galerkin's own modules.
   (``galerkin.solver``);
 - the check of a uniform time grid that the transient solvers use, ``uniform_step(t)``
   (``galerkin.core.checks``), so that a document is refused before its mesh is built;
+- SciPy's BLAS at one thread for a stretch of small calls, ``one_blas_thread()``, and back at the number of before within it,
+  ``blas_threads_of_before()`` (``galerkin.core.blas_threads``), so that an optimizer's own arithmetic has the same bits with any
+  number of threads;
 - the sparse factor of a symmetric positive definite matrix, ``spd_splu(matrix)``
   (``galerkin.core.solve``), so that a factor's size is estimated with the ordering galerkin factors with;
   ``out_of_memory(failure)``, whether a SuperLU factorization's exception says its memory could not be had
@@ -121,6 +124,7 @@ matrices these assembly functions place, for galerkin's own modules.
 
 from .assembly import assemble_boundary_mass, assemble_load, assemble_mass, assemble_stiffness
 from .assembly3d import assemble_mass_3d, assemble_stiffness_3d, tet_gradients
+from .core.blas_threads import blas_threads_of_before, one_blas_thread
 from .core.checks import uniform_step
 from .core.solve import out_of_memory, spd_splu
 from ._elimination import node_factor_counts
@@ -167,6 +171,8 @@ __all__ = [
     "tet_gradients", "assemble_stiffness_3d", "assemble_mass_3d", "solve_dirichlet",
     # the check of a uniform time grid
     "uniform_step",
+    "one_blas_thread",
+    "blas_threads_of_before",
     # the factor of a symmetric positive definite matrix
     "spd_splu",
     "out_of_memory",
