@@ -1141,6 +1141,21 @@ def test_a_cube_heated_by_a_held_flux_is_judged_below_the_held_onset():
     assert found and "is not held at a temperature" in found[0], result.warnings
 
 
+@pytest.mark.parametrize("ra, start, words", [(2400.0, "rest between onsets", "over 1.2"),
+                                               (2900.0, "at rest above onset", "was not measured"),
+                                               (3300.0, "at rest above onset", "never lowers it")])
+def test_a_coarse_mesh_whose_split_is_too_large_bounds_its_onset(monkeypatch, ra, start, words):
+    """The nondimensional cube heated by a flux below (n = 3, 2.8 cells across): its own onset is 3089 and the split
+    mesh is refused here (the direct limit lowered), so the onset lies between 3089 / 1.197 (the cube's factor at 2.8
+    cells) and 3089. Ra 2400 is below: noted; 2900 is between: warned as not measured; 3300 is above: warned."""
+    monkeypatch.setattr(bf, "MAX_DIRECT_UNKNOWNS", 5000)
+    kw = cases.nondimensional(ra, hot="z0")
+    kw["prescribed_temperature"] = {"z1": 0.0}
+    result = solve_buoyant_flow_3d(cases.cube(3), **kw, inward_heat_flux={"z0": 1.0})
+    found = [w for w in result.warnings if w.startswith(("at rest above onset", "rest between onsets"))]
+    assert len(found) == 1 and found[0].startswith(start) and words in found[0], found
+
+
 def test_the_rest_test_reads_the_faces_across_g_not_the_range():
     """A cube with a heat flux held below and its top held (n = 3): the bottom face found across g is not held, so the
     band's lower bound is lowered; a field with the bottom face 5 % cooler on average but one corner 20 % hotter has the
