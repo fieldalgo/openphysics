@@ -990,6 +990,7 @@ class FrameRunResult:
 
     def stresses(self):
         from .results_common import value_object as vo
+        tie = 64 * np.finfo(float).eps       # equal maxima differ by a few ulps: the first stays (as galerkin's own)
         s, m = self.static, self.model
         out, missing = {}, []
         for mname in m.member_names:
@@ -999,7 +1000,7 @@ class FrameRunResult:
                     best = None
                     break
                 value, x, point = s.largest_normal_stress(i)
-                if best is None or abs(value) > abs(best[0]):
+                if best is None or abs(value) > abs(best[0]) * (1 + tie):
                     best = (value, self._position(i, x), point)
             if best is None:
                 missing.append(mname)
