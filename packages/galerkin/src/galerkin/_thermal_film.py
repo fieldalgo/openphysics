@@ -10,7 +10,8 @@ from types import SimpleNamespace
 import numpy as np
 from scipy import sparse
 from scipy.linalg import lu_factor, lu_solve
-from scipy.sparse.linalg import LinearOperator, gmres, splu
+from scipy.sparse.linalg import LinearOperator, gmres
+from .core.solve import splu
 
 ROELANDS_ZERO = 138.0                                                     # K, where Roelands' law ends
 MIXED, NEWTON_TURNS, FACTOR_TURNS = 6, 12, 6

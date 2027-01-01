@@ -101,7 +101,7 @@ class _Estimate:
         """``(K, solve)`` of the operator with the coefficient ``weight`` per element; ``solve`` holds the conductors at 0 V."""
         import scipy.sparse as sp
         from scipy.sparse.csgraph import connected_components
-        from scipy.sparse.linalg import splu
+        from galerkin.kernels import splu
         n, corners = len(self.x), self.cells.shape[1]
         rows, columns = np.repeat(self.cells, corners, axis=1).ravel(), np.tile(self.cells, corners).ravel()
         local = np.einsum("mad,mbd->mab", self.gradient, self.gradient) * self.measure[:, None, None]

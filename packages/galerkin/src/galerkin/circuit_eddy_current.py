@@ -33,7 +33,7 @@ import numpy as np
 from scipy.constants import mu_0
 from scipy.linalg import eig
 from scipy.signal import lfilter
-from scipy.sparse.linalg import splu
+from .core.solve import splu
 
 from . import _magnetostatics_common as _common
 from . import assembly as _assembly

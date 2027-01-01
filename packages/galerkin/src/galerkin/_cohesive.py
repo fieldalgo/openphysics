@@ -18,6 +18,7 @@ import scipy.sparse.linalg as spla
 
 from ._public import refuse_text
 from .core.checks import contains_live
+from .core.solve import splu
 
 #: halvings of a load step's displacement increment before the dissipation-controlled fallback
 MAX_STEP_HALVINGS = 10
@@ -436,7 +437,7 @@ class LoadPath:
         self.factorizations += 1
         try:
             with np.errstate(all="ignore"):
-                lu = spla.splu(matrix, permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.01,
+                lu = splu(matrix, permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.01,
                                options={"SymmetricMode": True})
                 y, z = lu.solve(-residual), lu.solve(self.ff)
                 dlam = -(gap + row_u @ y) / (row_u @ z + row_lam)

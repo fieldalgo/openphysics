@@ -33,7 +33,7 @@ import time
 
 import numpy as np
 import scipy.sparse as sp
-from scipy.sparse.linalg import splu
+from .core.solve import splu
 from scipy.spatial import cKDTree
 
 from .core.checks import positive_integer, positive_real

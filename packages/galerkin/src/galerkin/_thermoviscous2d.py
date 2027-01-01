@@ -16,7 +16,7 @@ import warnings
 import numpy as np
 import scipy.sparse as sp
 from scipy.sparse.csgraph import connected_components
-from scipy.sparse.linalg import splu
+from .core.solve import splu
 from scipy.spatial import cKDTree
 from scipy.special import jve
 

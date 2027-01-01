@@ -31,7 +31,7 @@ from dataclasses import dataclass
 
 import numpy as np
 from scipy import sparse
-from scipy.sparse.linalg import spsolve
+from .core.solve import spsolve
 
 from ._public import refuse_text
 from .core.checks import readonly_copy, refuse_live

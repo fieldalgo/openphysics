@@ -13,7 +13,8 @@ from types import MappingProxyType
 
 import numpy as np
 from scipy import linalg, sparse
-from scipy.sparse.linalg import LinearOperator, eigsh, onenormest, splu
+from scipy.sparse.linalg import LinearOperator, eigsh, onenormest
+from .core.solve import splu
 from scipy.spatial import cKDTree
 
 from . import _elasticity3d

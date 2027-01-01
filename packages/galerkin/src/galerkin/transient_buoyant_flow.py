@@ -30,7 +30,7 @@ import inspect
 from types import MappingProxyType
 
 import numpy as np
-from scipy.sparse.linalg import splu
+from .core.solve import splu
 from scipy.spatial import cKDTree
 
 from . import _electrostatics_p2 as _p2

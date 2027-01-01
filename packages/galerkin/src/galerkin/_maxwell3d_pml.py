@@ -20,7 +20,7 @@ import warnings
 
 import numpy as np
 import scipy.sparse as sp
-from scipy.sparse.linalg import splu as _splu
+from .core.solve import splu as _splu
 
 from ._cavity_common import C0 as _C0
 from ._nedelec2_3d import TET_EDGES as _P2_EDGES, TET_FACES as _P2_FACES, VOLUME_POINTS as _P2_POINTS

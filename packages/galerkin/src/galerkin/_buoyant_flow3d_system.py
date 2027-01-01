@@ -16,7 +16,7 @@ from collections.abc import Mapping
 import numpy as np
 import scipy.sparse as sp
 from scipy.sparse.csgraph import connected_components
-from scipy.sparse.linalg import splu
+from .core.solve import splu
 
 from . import _navier_stokes3d_common as ns_common
 from ._buoyant_flow3d_krylov import block_solve

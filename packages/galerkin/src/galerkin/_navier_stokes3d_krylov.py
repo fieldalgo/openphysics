@@ -55,7 +55,8 @@ The pressure block, for every method:
 """
 import numpy as np
 import scipy.sparse as sp
-from scipy.sparse.linalg import LinearOperator, gmres, splu
+from scipy.sparse.linalg import LinearOperator, gmres
+from .core.solve import splu
 
 from . import _amg
 from . import _stokes3d_adapter as adapter

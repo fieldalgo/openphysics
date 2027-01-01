@@ -111,8 +111,9 @@ def _solve(A, b):
     """psi on the free unknowns; None where the system is above DIRECT_LIMIT and PyAMG is not installed (no direct
     solve of that size after the main one), or a status text where PyAMG's residual is above 1e-8 of the right side."""
     import scipy.sparse.linalg as spla
+    from galerkin.kernels import spsolve
     if A.shape[0] <= DIRECT_LIMIT:
-        return spla.spsolve(A.tocsc(), b)
+        return spsolve(A.tocsc(), b)
     try:
         import pyamg
     except ImportError:

@@ -6,7 +6,8 @@ One Lanczos start vector meets the second copy of a repeated eigenvalue, or a mo
 rounding alone. A search can then return the next higher mode in its place and say nothing.
 """
 import numpy as np
-from scipy.sparse.linalg import ArpackError, LinearOperator, eigsh, splu
+from scipy.sparse.linalg import ArpackError, LinearOperator, eigsh
+from .core.solve import splu
 
 from ._pivot_check import PIVOT_TOLERANCE
 from .core.dissection import backward_error

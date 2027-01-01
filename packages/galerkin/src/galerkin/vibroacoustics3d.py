@@ -29,7 +29,8 @@ from types import MappingProxyType
 
 import numpy as np
 import scipy.sparse as sp
-from scipy.sparse.linalg import eigs, splu
+from scipy.sparse.linalg import eigs
+from .core.solve import splu
 
 from . import _elasticity3d, _structural_eigen
 from ._public import ResultSurface, refuse_text

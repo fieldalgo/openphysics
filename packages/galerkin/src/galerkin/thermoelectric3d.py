@@ -16,7 +16,7 @@ from types import MappingProxyType
 import numpy as np
 import scipy.sparse as sp
 from scipy.sparse.csgraph import connected_components
-from scipy.sparse.linalg import splu
+from .core.solve import splu
 
 from ._conductivity_law import ThermalConductivityModel
 from ._heat_balance import BALANCE_TOLERANCE, balance_accepted

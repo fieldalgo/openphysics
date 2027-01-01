@@ -7,7 +7,7 @@ from types import MappingProxyType
 
 import numpy as np
 from scipy import linalg, sparse
-from scipy.sparse.linalg import splu
+from .core.solve import splu
 
 from . import _elasticity3d, _structural_eigen
 from ._dynamic_stiffness import SYMMETRIC_ORDERING, inverse_one_norm as _inverse_one_norm

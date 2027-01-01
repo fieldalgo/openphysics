@@ -16,7 +16,7 @@ from collections.abc import Mapping
 import numpy as np
 import scipy.sparse as sp
 from scipy.sparse.csgraph import connected_components
-from scipy.sparse.linalg import splu
+from .core.solve import splu
 
 from ._radiation import SIGMA, newton
 from ._heat_balance import balance_accepted

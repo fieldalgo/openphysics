@@ -9,7 +9,7 @@ still asks for, which measures the error of the displacement. A residual that ha
 and neither is one that merely fell slowly: near a limit load Newton's method gains a factor of four a step or less.
 """
 import numpy as np
-from scipy.sparse.linalg import splu
+from .core.solve import splu
 
 from . import _elasticity3d
 

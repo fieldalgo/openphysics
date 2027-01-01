@@ -878,7 +878,7 @@ class _Nonlinear:
 
 
 def _free_solve(matrix, rhs, free):
-    from scipy.sparse.linalg import splu
+    from .core.solve import splu
     out = np.zeros(matrix.shape[0])
     if len(free):
         block = sp.csc_array(matrix[free][:, free])
@@ -1129,7 +1129,7 @@ def incremental_inductance_matrix(mesh, *, relative_permeability, magnetic_mater
     tangent = system.K if point.nonlinear is None else system.K + point.nonlinear.tangent(point.A, point.state)
     free = np.setdiff1d(np.arange(len(point.A)), system.fixed)
     F = np.stack(list(point.unit_loads.values()), axis=1)
-    from scipy.sparse.linalg import splu
+    from .core.solve import splu
     columns = np.zeros_like(F)
     if len(free):
         lu = splu(sp.csc_array(tangent[free][:, free]))

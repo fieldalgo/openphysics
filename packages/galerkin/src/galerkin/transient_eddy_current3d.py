@@ -46,7 +46,8 @@ from dataclasses import dataclass
 
 import numpy as np
 import scipy.sparse as sp
-from scipy.sparse.linalg import LinearOperator, cg, splu
+from scipy.sparse.linalg import LinearOperator, cg
+from .core.solve import splu
 
 from . import _conductor_gradients
 from . import _magnetostatics3d_common as _common
