@@ -13,6 +13,7 @@ import {ORDER_WORDS,SHAPE_WORDS,orderNotes} from './workspace-cad-element-order.
 import {cadResolvedMeshSettings,liveBodies} from './workspace-cad-physics.mjs';
 import {mountSweepEditor,newSweepFields,sweepText} from './workspace-cad-parameter-sweeps.mjs';
 import {MODES_KIND,MODES_SINCE,NEW_MODES,modesCountProblem,modesNotes,modesText} from './workspace-cad-modes.mjs';
+import {contactNotes} from './workspace-cad-contact.mjs';
 
 export const STUDY_KINDS=Object.freeze({transient_heat:['Transient heat','과도 열'],electric:['Electric conduction','전기 전도'],joule:['Joule heating','줄 발열'],
  // version 11 (cad_document_v11.md section 5)
@@ -424,7 +425,7 @@ export const writtenTime=({end_s,steps,save_every})=>save_every!==undefined&&sav
  * for what a study at second order costs and its curved faces that carry conditions. onLook({dimmed, arrow}) is called as the
  * open study's form changes: the bodies it leaves out and its acceleration vector (or null), for the model view.
  */
- export function mountStudiesPanel(host,doc,state,{word,ops,apply,nodes=null,separated=[],bonded=[],run:runMesh=null,onSelect=()=>{},meshStats=null,reply=null,onLook=()=>{}}){
+ export function mountStudiesPanel(host,doc,state,{word,ops,apply,nodes=null,separated=[],bonded=[],contact=[],run:runMesh=null,onSelect=()=>{},meshStats=null,reply=null,onLook=()=>{}}){
   state.kept??={};state.entries??={};
  const el=(tag,props={},...children)=>{const n=document.createElement(tag);for(const [k,v] of Object.entries(props)){if(k==='dataset')Object.assign(n.dataset,v);else if(k in n)n[k]=v;else n.setAttribute(k,v);}n.append(...children);return n;};
  const studies=doc.studies??[];
@@ -477,6 +478,11 @@ export const writtenTime=({end_s,steps,save_every})=>save_every!==undefined&&sav
   }});
   const del=el('button',{type:'button',id:'cad-study-delete'},word('Delete study','스터디 삭제'));
   del.onclick=()=>run(()=>ops.deleteStudy(doc,s.id),label(`Delete study ${s.name}`,`스터디 ${s.name} 삭제`));
+  // version 17 section 11.4: a sweep treats the pairs in contact as the study it names does
+  const swept=studies.find(x=>x.id===s.study);
+  if(swept){const notes=el('div',{id:'cad-study-contact-notes'});
+   for(const t of contactNotes(swept,contact,b=>cadBodyName(doc,b))){const p=el('p',{className:t.warn?'validation-warning':'',dataset:{note:t.key}});cadText(p,t);notes.append(p);}
+   sweepBox.append(notes);}
   sweepBox.append(el('p',{},del));box.append(sweepBox);
  }
  else if(s){
@@ -507,6 +513,8 @@ export const writtenTime=({end_s,steps,save_every})=>save_every!==undefined&&sav
   const countBox=el('div',{className:'cad-study-count'},L(word('Number of modes (1 to 40)','모드 개수 (1~40)'),count));
   // version 17 section 3: what the modes study leaves out or needs, before a run
   const modesNote=el('div',{id:'cad-study-modes-notes'});
+  // version 17 section 11.4: how this study kind treats each pair in contact it solves, before a run
+  const contactNote=el('div',{id:'cad-study-contact-notes'});
   // version 11 section 9: separated bodies that touch may overlap under load (no contact in this version)
   const overlap=el('p',{id:'cad-study-overlap',hidden:true});
   if(separated.length){
@@ -605,6 +613,9 @@ export const writtenTime=({end_s,steps,save_every})=>save_every!==undefined&&sav
    overlap.hidden=!separated.length||!['structural','thermo_structural'].includes(k);
    countBox.hidden=k!==MODES_KIND;
    modesNote.replaceChildren();
+   contactNote.replaceChildren();
+   for(const t of contactNotes(d,contact,b=>cadBodyName(doc,b))){
+    const p=el('p',{className:t.warn?'validation-warning':'',dataset:{note:t.key}});cadText(p,t);contactNote.append(p);}
    if(k===MODES_KIND)for(const t of modesNotes(doc,d,{separated,bonded})){
     const p=el('p',{className:t.warn?'validation-warning':'',dataset:{note:t.key}}),words=el('span',{});cadText(words,t);p.append(words);
     // the material of each body without a property the solve needs: that field in Materials, focused
@@ -716,7 +727,7 @@ export const writtenTime=({end_s,steps,save_every})=>save_every!==undefined&&sav
   };
   const del=el('button',{type:'button',id:'cad-study-delete'},word('Delete study','스터디 삭제'));
   del.onclick=()=>run(()=>ops.deleteStudy(doc,s.id),label(`Delete study ${s.name}`,`스터디 ${s.name} 삭제`));
-  form.append(L(word('Name','이름'),name),' ',L(word('Kind','종류'),kindSel),' ',timedLabel,timeBox,heatBox,countBox,meshBoxes.mesh,meshBoxes.electric_mesh,meshBoxes.heat_mesh,meshHelp,meshLine,orderBox,bodiesBox,modesNote,accelBox,couplingBox,overlap,size,el('p',{},go,' ',del));
+  form.append(L(word('Name','이름'),name),' ',L(word('Kind','종류'),kindSel),' ',timedLabel,timeBox,heatBox,countBox,meshBoxes.mesh,meshBoxes.electric_mesh,meshBoxes.heat_mesh,meshHelp,meshLine,orderBox,bodiesBox,modesNote,contactNote,accelBox,couplingBox,overlap,size,el('p',{},go,' ',del));
   // the entries not yet applied outlive a redraw of the panel: put back while the study is as it was, else said to be
   // dropped (an undo or another edit changed it); a note says the form holds entries Apply has not used yet
   const unapplied=el('p',{id:'cad-study-unapplied',className:'validation-warning',hidden:true});
