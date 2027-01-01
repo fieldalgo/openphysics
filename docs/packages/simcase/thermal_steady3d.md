@@ -768,11 +768,11 @@ error of 2.5 %, with the error of linear elements taken to fall as the size. The
 - Where `W-SOURCE-RESOLUTION` or `W-CONVECTION-CORNER` has already warned for the document, this check says nothing more.
 - Not checked, and `I-HEAT-RESOLUTION-SKIPPED` says why: a conductivity that depends on the temperature or on the direction,
   radiation, natural convection, radiation exchange, contact conductance, motion, a held temperature that is not one value, and a
-  mesh of more than 200,000 tetrahedra. The heat of a multiphysics chain is not checked.
+  mesh of more than 90,000 tetrahedra. The heat of a multiphysics chain is not checked.
 - A quadratic solve that fails (memory included) leaves `W-CHECK-FAILED`; the result stands.
 - `physics.<name>.accept`: `{"W-HEAT-RESOLUTION": "<reason>"}` acknowledges the warning.
 - The check costs one quadratic solve on the same mesh: about a quarter of the run's time in the median over 180 chips, at most 1.1 times it.
-  Its memory is the limit: about 6 MB more per thousand tetrahedra, 407 MB at most below 200,000 tetrahedra in those chips.
+  Its memory is the limit: about 5.5 MB more per thousand tetrahedra, some 500 MB at the 90,000 it takes.
 
 ## In a multiphysics document
 
@@ -793,7 +793,7 @@ summary line of the entry says `heat_source_density from a coupling`. On four-no
 - In 150 random documents (2027-01-01), before the [mesh check](#mesh-check), 1 of 57 layered stacks was more than 5 % off with no
   warning (a stack cooled on a side, 8.7 %). Of 89 chips on a plate, 5 were 9 to 22 % low with no warning. In each, the chip conducts
   20 to 4,900 times better than the plate, or a poor layer lies between them, and the plate is one or two elements thick. Above
-  200,000 tetrahedra the check is not made: there, refine the plate under the chip and compare two runs.
+  90,000 tetrahedra the check is not made: there, refine the plate under the chip and compare two runs.
 - A mesh given to `solve_thermal3d` is compared with the document only as
   [What is compared with the document](#what-is-compared-with-the-document) says: the body, its
   regions and the names of its faces, and neither the element size nor the nodes inside a region.
