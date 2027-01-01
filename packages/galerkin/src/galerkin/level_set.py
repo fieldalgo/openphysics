@@ -66,7 +66,8 @@ INJECT = {"surface_tension_sign": 1.0, "delta_scale": 1.0, "crank_nicolson": Tru
           "semi_implicit_sign": 1.0, "reused_single_solve": False, "preserve_interface": True,
           "indicator_on_p2": False, "closest_fallback_all": False, "normal_floor": True, "exact_curvature": None,
           "slip_coefficient_scale": 1.0, "slip_on_normal": False, "wall_velocity_sign": 1.0,
-          "marangoni_sign": 1.0, "closest_single_candidate": False}
+          "marangoni_sign": 1.0, "closest_single_candidate": False,
+          "wall_value_everywhere": False}
 
 #: a private one-shot hook for restartable drivers: set "previous_velocity" to the (N+E, 2) velocity one step before
 #: the next call's initial_velocity, and that call continues with BDF2 from its first step (instead of backward Euler),
@@ -380,9 +381,14 @@ class _Space:
         tangential part +-sin(theta_e), signed like the unconstrained projection there (W-a, item 1)."""
         fixed, values = [], [[], []]
         band = _CLOSEST_BAND*_THICKNESS*self.h
+        rays = None
         for wall in self.contact_walls:
             dofs = np.unique(wall["dofs"])
             dofs = dofs[np.abs(phi[dofs]) < band]
+            if not INJECT["wall_value_everywhere"]:
+                if rays is None:
+                    rays = _contact_rays(self, phi)
+                dofs = dofs[_closest_on_contact(self, phi, dofs, wall, rays)]
             nw = wall["normal"]
             tw = np.array([-nw[1], nw[0]])
             sign = np.sign(plain[0][dofs]*tw[0] + plain[1][dofs]*tw[1])
@@ -799,6 +805,36 @@ def contact_points(space, phi):
                 found.append((space.coords[a] + s_*(space.coords[b] - space.coords[a]), e, s_))
         out[wall["tag"]] = found
     return out
+
+
+def _closest_on_contact(space, phi, dofs, wall, rays):
+    """(D,) bool: the wall dofs whose closest point of the zero curve (extended by the contact rays) is a contact point
+    or on a ray, where n . n_w = -cos(theta_e) is exact; elsewhere the closest point is on the arc, where the exact
+    value is -R cos(theta_e) / (R + phi), and the dof is left free (wetting amendment 3, item 3). The curve is the
+    contour polygon; its closest point counts as a contact point when it lies on the wall."""
+    if not len(dofs):
+        return np.zeros(0, dtype=bool)
+    _p, _t, seg_parent, seg = space.pieces(phi)
+    x = space.coords[dofs]
+    if not len(seg_parent):
+        return np.ones(len(dofs), dtype=bool)
+    ends = space.physical(seg_parent, seg)
+    a, ab = ends[:, 0], ends[:, 1] - ends[:, 0]
+    l2 = np.maximum(np.einsum("sd,sd->s", ab, ab), np.finfo(float).tiny)
+    s_ = np.clip(np.einsum("csd,sd->cs", x[:, None, :] - a[None], ab)/l2[None], 0.0, 1.0)
+    near = a[None] + s_[..., None]*ab[None]                                        # (D, S, 2)
+    d2 = np.sum((x[:, None, :] - near)**2, axis=2)
+    best = np.argmin(d2, axis=1)
+    point = near[np.arange(len(dofs)), best]
+    d_arc = np.sqrt(d2[np.arange(len(dofs)), best])
+    origin = space.coords[wall["dofs"][0, 0]]
+    on_wall = np.abs((point - origin) @ wall["normal"]) <= 1e-9*space.extent
+    d_ray = np.full(len(dofs), np.inf)
+    for start, direction in rays:
+        r = x - start
+        along = np.maximum(r @ direction, 0.0)
+        d_ray = np.minimum(d_ray, np.linalg.norm(r - along[:, None]*direction[None, :], axis=1))
+    return on_wall | (d_ray <= d_arc)
 
 
 def _contact_rays(space, phi):
