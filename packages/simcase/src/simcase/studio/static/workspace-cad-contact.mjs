@@ -32,13 +32,54 @@ export function notTouchingWords(state){
 }
 
 /**
+ * The pairs in contact that a structural `study` would solve inside one group (cad_document_v17.md section 11.6: a
+ * group is the bodies bonded pairs hold together): [{pair, through}], `through` the bonded pairs of a shortest chain
+ * from the pair's first body to its second, in that order. Only pairs and bonded pairs whose bodies the study solves
+ * count (a body its `bodies` leave out takes no part). The server refuses such a run with CAD_STRUCTURE, reason
+ * `contact_same_group`, before meshing.
+ */
+export function sameGroupContacts(study,contact,bonded){
+ if(study?.kind!=='structural')return [];
+ const listed=Array.isArray(study?.bodies)?new Set(study.bodies):null,on=b=>!listed||listed.has(b);
+ const next=new Map();
+ for(const [a,b] of bonded??[])if(on(a)&&on(b))for(const [x,y] of [[a,b],[b,a]]){if(!next.has(x))next.set(x,[]);next.get(x).push([y,[a,b]]);}
+ const out=[];
+ for(const pair of contact??[]){
+  const [a,b]=pair;if(!on(a)||!on(b))continue;
+  const came=new Map([[a,null]]),queue=[a];
+  while(queue.length&&!came.has(b)){const x=queue.shift();for(const [y,edge] of next.get(x)??[])if(!came.has(y)){came.set(y,[x,edge]);queue.push(y);}}
+  if(!came.has(b))continue;
+  const through=[];for(let x=b;came.get(x);x=came.get(x)[0])through.unshift(came.get(x)[1]);
+  out.push({pair:[a,b],through});
+ }
+ return out;
+}
+
+/**
+ * The words of a pair in contact inside one group, {en, ko}: `pair` and `through` as the page names them (a pair's
+ * two bodies joined by ' · ', the bonded pairs listed); `before` for the note before a run, else the refusal's.
+ */
+export function sameGroupWords(pair,through,before=false){
+ const many=through.length>1,list=through.join(', ');
+ return {en:`${before?'This study is refused when it runs: the pair':'The pair'} ${pair} is in contact, but ${many?'the bonded pairs':'the bonded pair'} ${list} ${many?'join':'joins'} its two bodies into one group of bodies held together. Contact is solved between such groups, not inside one. Set ${many?'one of those bonded pairs':'that bonded pair'} to contact or separated, or set the pair ${pair} to bonded.`,
+  ko:`${before?'이 스터디는 실행하면 거부됩니다. ':''}접촉 쌍(${pair})은 접합 쌍(${list})으로 한 그룹에 묶여 있습니다. 접촉은 이렇게 묶인 그룹 사이에서 풀고, 한 그룹 안에서는 풀지 않습니다. ${many?'그 접합 쌍 가운데 하나를':'그 접합 쌍을'} 접촉이나 분리로 두거나, ${pair}을(를) 접합으로 두세요.`};
+}
+
+/**
  * The note before a run of `study` (or of the steady heat run, study null) on the pairs in contact it solves
  * (section 11.4), [{key, warn, pairs, en, ko}], or []: a pair with a body the study's `bodies` leave out is not
  * solved (its face is free, version 16 section 18.2), so it is not named. `name(body)` gives a body's name as the
- * page shows it. A structural study solves the contact at either element order and needs no note.
+ * page shows it. A structural study solves the contact at either element order and needs no note, but for a pair
+ * inside one group (`bonded`, the touching pairs left bonded), which it is refused for.
  */
-export function contactNotes(study,pairs,name=b=>String(b)){
+export function contactNotes(study,pairs,name=b=>String(b),bonded=[]){
  const kind=study?.kind??'steady_heat';
+ // a structural study solves its pairs in contact at either order, but not one inside a group: refused before meshing
+ if(kind==='structural'){
+  const shown=p=>p.map(name).join(' · ');
+  return sameGroupContacts(study,pairs,bonded).map(g=>({key:'contact_same_group',warn:true,pairs:[g.pair],
+   ...sameGroupWords(shown(g.pair),g.through.map(shown),true)}));
+ }
  const listed=Array.isArray(study?.bodies)?new Set(study.bodies):null;
  const solved=(pairs??[]).filter(([a,b])=>!listed||(listed.has(a)&&listed.has(b)));
  if(!solved.length)return [];
