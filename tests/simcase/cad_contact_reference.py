@@ -2,14 +2,20 @@
 # SPDX-License-Identifier: Apache-2.0
 """An independent frictionless contact solve for the CAD contact corpus (cad_contact_cases.json), written on
 scikit-fem and SciPy only: no galerkin, meshloom or simcase. Linear elasticity at order 1 or 2 (scikit-fem's
-ElementTetP1 or ElementTetP2 on a four-node mesh), contact between pairs of coincident nodes (node to node), each
-pair's gap g = (u_master - u_slave) . n along the slave's outward normal at that node, the conditions g >= 0,
-lambda >= 0, lambda g = 0 on the pairs' forces lambda, solved by a primal-dual active set.
+ElementTetP1 or ElementTetP2 on a four-node mesh) and the discretization of the contact that contract version 17
+section 11.5 states, written here on its own: the pressure carried at the vertices of the slave's contact area and
+linear between them, at both orders; the gap of the study's order, g = (u_master - u_slave) . n, weighed by each
+vertex's hat function over the slave's triangles, with n the true normal of the slave's surface at each node (a
+callback; the triangle's own normal where none is given); the conditions g_i >= 0, p_i >= 0, p_i g_i = 0 on the
+weighted gaps g_i and the vertex pressures p_i, solved by a primal-dual active set.
 
-Node to node on coincident nodes is a discretization of its own: the engine's (cad_document_v17.md section 11.5) need
-not be this one. The corpus compares the two only through measures a discretization changes by a known amount (the
-total force, which statics fixes, and the area, pressing set and gap at tolerances taken from this solve's own
-convergence), never pressure by pressure.
+The weights are exact on a straight triangle of area A: at order 1 the P1 x P1 surface mass (A / 6 on its diagonal,
+A / 12 off it); at order 2 the P1 x P2 mass, A / 30 against the vertex's own quadratic function, -A / 60 against another
+vertex's, 2 A / 15 against a midpoint on one of its edges and A / 15 against the opposite one. Each vertex's row sums to
+A / 3, so a uniform pressure gives the consistent nodal load of a uniform traction exactly (the patch test).
+
+The two sides must be meshed with coincident nodes on the contact area (vertices, and edge midpoints at order 2) and
+the same triangles there, as the CAD mesher gives a contact pair (section 11.2).
 
 Lazy imports: scikit-fem is an optional tool (crosscheck.require_tool)."""
 import numpy as np
@@ -35,15 +41,23 @@ def merge(parts):
     return np.vstack(nodes), np.vstack(tets), np.concatenate(body)
 
 
+# the P1 x P2 weights on a triangle, per unit area: rows the three vertices, columns the three vertices then the
+# midpoints of the edges (0, 1), (1, 2), (2, 0)
+_P1P2 = np.array([[1 / 30, -1 / 60, -1 / 60, 2 / 15, 1 / 15, 2 / 15],
+                  [-1 / 60, 1 / 30, -1 / 60, 2 / 15, 2 / 15, 1 / 15],
+                  [-1 / 60, -1 / 60, 1 / 30, 1 / 15, 2 / 15, 2 / 15]])
+_P1P1 = (np.ones((3, 3)) + np.eye(3)) / 12
+
+
 class Problem:
     """A contact problem on ``nodes`` (N, 3) m, ``tets`` (M, 4), ``body`` (M,) the body of each tetrahedron.
 
-    ``young`` and ``poisson``: per body (sequences). Supports and loads are selected by a predicate on points
-    ``where(x) -> bool array`` (x of shape (3, n)) restricted to the boundary facets of one body:
-    ``fix(body, where, components, value=0.0)``, ``pressure(body, where, pa)`` (along the inward normal),
-    ``force(body, where, newton)`` (a total force spread uniformly over the facets' area).
-    ``contact(slave, master, where)``: the coincident node pairs of the two bodies on the facets ``where`` selects of
-    the slave, the slave's outward normal at each node the area-weighted mean of its facets' normals."""
+    ``young`` and ``poisson``: per body (sequences). Supports and loads select the boundary facets of one body whose
+    three corners satisfy ``where(x) -> bool array`` (x of shape (3, n)): ``fix(body, where, components, value=0.0)``,
+    ``pressure(body, where, pa)`` (along the inward normal), ``force(body, where, newton)`` (a total force spread
+    uniformly over the facets' area). ``contact(slave, master, where, normal=None)``: the slave's facets ``where``
+    selects, paired with the master's coincident nodes; ``normal(x) -> (3, n)`` the slave surface's outward unit
+    normal at points x (None: each triangle's own)."""
 
     def __init__(self, nodes, tets, body, young, poisson, order=1):
         from skfem import Basis, ElementTetP1, ElementTetP2, ElementVector, MeshTet
@@ -56,28 +70,22 @@ class Problem:
         self.order = order
         self.fixed = {}                 # dof -> value
         self.load = np.zeros(self.basis.N)
-        self.pairs = []                 # (slave dof triple, master dof triple, normal)
+        self.contacts = []              # per contact: slave facets, normals, node map
         self._facets = None
 
-    # boundary facets of each body, with their outward normals
     def _body_facets(self, k):
-        m = self.mesh
         if self._facets is None:
             self._facets = {}
-            f2t = m.f2t
-            for f in m.boundary_facets():
-                self._facets.setdefault(int(self.body[f2t[0, f]]), []).append(int(f))
-            # facets shared by two tets of different bodies are not boundary facets of the merged mesh unless the
-            # bodies share nodes, which merge() never does
+            for f in self.mesh.boundary_facets():
+                self._facets.setdefault(int(self.body[self.mesh.f2t[0, f]]), []).append(int(f))
         return np.array(self._facets.get(k, []), dtype=np.int64)
 
     def _select(self, k, where):
         """The body's boundary facets whose three corners all satisfy ``where`` (on a curved face the corners lie on
         the surface, a facet's midpoint does not)."""
         facets = self._body_facets(k)
-        corners = self.mesh.facets[:, facets]
         keep = np.ones(len(facets), dtype=bool)
-        for row in corners:
+        for row in self.mesh.facets[:, facets]:
             keep &= np.asarray(where(self.mesh.p[:, row]), bool)
         return facets[keep]
 
@@ -86,7 +94,6 @@ class Problem:
         cross = np.cross((p[:, 1] - p[:, 0]).T, (p[:, 2] - p[:, 0]).T)
         area = 0.5 * np.linalg.norm(cross, axis=1)
         normal = cross / (2 * area[:, None])
-        # orient outward: away from the tet the facet belongs to
         tet = self.mesh.f2t[0, facets]
         inner = self.mesh.p[:, self.mesh.t[:, tet]].mean(axis=1).T
         flip = np.einsum("ij,ij->i", normal, p.mean(axis=1).T - inner) < 0
@@ -94,8 +101,7 @@ class Problem:
         return area, normal
 
     def fix(self, k, where, components, value=0.0):
-        facets = self._select(k, where)
-        dofs = self.basis.get_dofs(facets=facets)
+        dofs = self.basis.get_dofs(facets=self._select(k, where))
         for c in components:
             for d in dofs.all(f"u^{c + 1}"):
                 self.fixed[int(d)] = float(value)
@@ -111,8 +117,7 @@ class Problem:
         self.load += form.assemble(fb)
 
     def pressure(self, k, where, pa):
-        facets = self._select(k, where)
-        self._traction(facets, lambda w: -pa * w.n)
+        self._traction(self._select(k, where), lambda w: -pa * w.n)
 
     def force(self, k, where, newton):
         facets = self._select(k, where)
@@ -120,53 +125,68 @@ class Problem:
         t = np.asarray(newton, float) / area.sum()
         self._traction(facets, lambda w: np.broadcast_to(t[:, None, None], (3,) + w.x.shape[1:]))
 
-    def contact(self, slave, master, where, tol=1e-12):
-        facets = self._select(slave, where)
-        area, normal = self._facet_geometry(facets)
-        # slave nodes on these facets (vertices and, at order 2, edge midpoints) with an area-weighted normal
-        locs = self.basis.doflocs
-        sdofs = self.basis.get_dofs(facets=facets)
-        node_normal = {}
-        corners = self.mesh.facets[:, facets]
-        for j in range(len(facets)):
-            for a in corners[:, j]:
-                node_normal.setdefault(int(a), np.zeros(3))
-                node_normal[int(a)] += area[j] * normal[j]
-        mfacets = self._body_facets(master)
-        mdofs = self.basis.get_dofs(facets=mfacets)
-        mx = mdofs.all("u^1")
-        mpos = locs[:, mx].T
+    def contact(self, slave, master, where, normal=None, tol=1e-10):
+        """Pair the slave's facets ``where`` selects with the master's coincident nodes."""
         from scipy.spatial import cKDTree
-        tree = cKDTree(mpos)
-        sx, sy, sz = sdofs.all("u^1"), sdofs.all("u^2"), sdofs.all("u^3")
-        vertex_of = self._vertex_of_dof()
-        for dx, dy, dz in zip(sx, sy, sz):
-            x = locs[:, dx]
-            dist, i = tree.query(x)
-            if dist > tol:
-                continue
-            mdx = int(mx[i])
-            n = self._normal_at(dx, node_normal, vertex_of, facets)
-            mt = (mdx, mdx + 1, mdx + 2)
-            assert (dy, dz) == (dx + 1, dx + 2) and np.allclose(locs[:, list(mt)], x[:, None], atol=tol)
-            self.pairs.append(((int(dx), int(dy), int(dz)), mt, n))
+        facets = self._select(slave, where)
+        area, tri_normal = self._facet_geometry(facets)
+        locs = self.basis.doflocs
+        sx = self.basis.get_dofs(facets=facets).all("u^1")
+        mx = self.basis.get_dofs(facets=self._body_facets(master)).all("u^1")
+        s_tree, m_tree = cKDTree(locs[:, sx].T), cKDTree(locs[:, mx].T)
+        corners = self.mesh.facets[:, facets]
+        p = self.mesh.p
+        nodes_of = []                   # per facet: the x-dofs (slave, master) of its 3 or 6 nodes
+        points = []
+        for j in range(len(facets)):
+            a, b, c = corners[:, j]
+            pts = [p[:, a], p[:, b], p[:, c]]
+            if self.order == 2:
+                pts += [(p[:, a] + p[:, b]) / 2, (p[:, b] + p[:, c]) / 2, (p[:, c] + p[:, a]) / 2]
+            pts = np.array(pts)
+            ds, js = s_tree.query(pts)
+            dm, jm = m_tree.query(pts)
+            if np.max(ds) > tol or np.max(dm) > tol:
+                raise ValueError("a contact facet's nodes have no coincident node on both sides")
+            nodes_of.append((sx[js], mx[jm]))
+            points.append(pts)
+        points = np.array(points)                                # (F, 3 or 6, 3)
+        if normal is None:
+            normals = np.repeat(tri_normal[:, None, :], points.shape[1], axis=1)
+        else:
+            flat = points.reshape(-1, 3).T
+            n = np.asarray(normal(flat), float).T
+            normals = (n / np.linalg.norm(n, axis=1, keepdims=True)).reshape(points.shape)
+        self.contacts.append({"facets": facets, "area": area, "corners": corners, "nodes": nodes_of,
+                              "normals": normals, "slave": slave, "master": master})
 
-    def _vertex_of_dof(self):
-        return {int(d): v for v, d in enumerate(self.basis.nodal_dofs[0])}
-
-    def _normal_at(self, dof_x, node_normal, vertex_of, facets):
-        if dof_x in vertex_of:
-            n = node_normal[vertex_of[dof_x]]
-        else:                                   # an edge midpoint: the mean of its two ends' normals
-            x = self.basis.doflocs[:, dof_x]
-            ends = [v for v in node_normal if np.linalg.norm(self.mesh.p[:, v] - x) < 0.75 * self._edge_scale(facets)]
-            best = sorted(ends, key=lambda v: np.linalg.norm(self.mesh.p[:, v] - x))[:2]
-            n = node_normal[best[0]] + node_normal[best[1]]
-        return n / np.linalg.norm(n)
-
-    def _edge_scale(self, facets):
-        e = self.mesh.p[:, self.mesh.facets[:, facets]]
-        return float(np.max(np.linalg.norm(e[:, 1] - e[:, 0], axis=0)))
+    def contact_rows(self):
+        """The weighted-gap matrix (rows: the slave vertices of every contact, in order), each row's weight (m2, the
+        integral of the vertex's hat function) and the rows' vertex ids and contact index."""
+        import scipy.sparse as sp
+        weights = _P1P2 if self.order == 2 else _P1P1
+        row_of, rows, cols, vals, weight, vertex, which = {}, [], [], [], [], [], []
+        for k, c in enumerate(self.contacts):
+            for j in range(len(c["facets"])):
+                s_nodes, m_nodes = c["nodes"][j]
+                for i_local, v in enumerate(c["corners"][:, j]):
+                    key = (k, int(v))
+                    if key not in row_of:
+                        row_of[key] = len(weight)
+                        weight.append(0.0)
+                        vertex.append(int(v))
+                        which.append(k)
+                    r = row_of[key]
+                    weight[r] += c["area"][j] / 3
+                    for n_local in range(weights.shape[1]):
+                        w = c["area"][j] * weights[i_local, n_local]
+                        nrm = c["normals"][j, n_local]
+                        for comp in range(3):
+                            rows += [r, r]
+                            cols += [int(m_nodes[n_local]) + comp, int(s_nodes[n_local]) + comp]
+                            vals += [w * nrm[comp], -w * nrm[comp]]
+        B = sp.csr_matrix((vals, (rows, cols)), shape=(len(weight), self.basis.N))
+        return B, np.array(weight), np.array(vertex), np.array(which)
 
     def stiffness(self):
         from skfem import BilinearForm
@@ -183,55 +203,43 @@ class Problem:
         return elasticity.assemble(self.basis, E=e, nu=nu)
 
 
-def solve(problem, max_iterations=100):
-    """The frictionless contact solution: ``{"u", "lambda", "gap", "active", "iterations", "pairs"}``: the displacement
-    (dofs), each pair's force lambda (N, along the slave normal, pushing the sides apart) and gap (m), and the pairs
-    pressing. Primal-dual active set, starting with every pair pressing; raises when it does not settle."""
+def solve(problem, max_iterations=200):
+    """The frictionless contact solution: ``{"u", "pressure", "weight", "gap", "active", "vertex", "contact",
+    "normal_force", "iterations"}``: the displacement (dofs), each slave vertex's pressure (Pa) and hat-function
+    weight (m2), its weighted gap over that weight (m), the vertices pressing, their mesh vertex ids and contact
+    index, the total normal force of each contact (N, sum of p w) and the active set's steps. Starts with every vertex
+    pressing; raises when it does not settle."""
     import scipy.sparse as sp
     from scipy.sparse.linalg import spsolve
     K = problem.stiffness().tocsr()
     n = K.shape[0]
-    f = problem.load.copy()
     fixed = np.array(sorted(problem.fixed), dtype=np.int64)
-    values = np.array([problem.fixed[d] for d in fixed])
-    free = np.setdiff1d(np.arange(n), fixed)
-    rows, cols, vals = [], [], []
-    for i, (s, m, nrm) in enumerate(problem.pairs):
-        for c in range(3):
-            rows += [i, i]
-            cols += [m[c], s[c]]
-            vals += [nrm[c], -nrm[c]]
-    B = sp.csr_matrix((vals, (rows, cols)), shape=(len(problem.pairs), n))
-    # a pair whose six components are all prescribed carries no unknown: its gap is set by the supports alone
-    held = np.zeros(n, dtype=bool)
-    held[fixed] = True
-    live = np.array([not all(held[d] for d in (*s, *m)) for s, m, _ in problem.pairs], dtype=bool)
-    problem.pairs = [p for p, keep in zip(problem.pairs, live) if keep]
-    B = B[np.flatnonzero(live)]
     u_fixed = np.zeros(n)
-    u_fixed[fixed] = values
-    rhs_base = f - K @ u_fixed
-    active = np.ones(len(problem.pairs), dtype=bool)
-    Kff = K[free][:, free]
-    Bf = B[:, free]
-    g0 = B @ u_fixed
+    u_fixed[fixed] = [problem.fixed[d] for d in fixed]
+    free = np.setdiff1d(np.arange(n), fixed)
+    B, weight, vertex, which = problem.contact_rows()
+    live = np.asarray(abs(B[:, free]).sum(axis=1)).ravel() > 0   # a vertex with every component held carries nothing
+    rhs_base = problem.load - K @ u_fixed
+    # the constraint rows scaled to the stiffness (weights in m2 against stiffnesses near E h): the saddle system keeps
+    # its digits; the pressures are scaled back
+    scale = float(np.mean(np.abs(K.diagonal()))) / max(float(np.mean(weight)), 1e-300) if len(weight) else 1.0
+    Kff, Bf, g0 = K[free][:, free], scale * B[:, free], scale * (B @ u_fixed)
+    active = live.copy()
     for it in range(1, max_iterations + 1):
         a = np.flatnonzero(active)
-        Ba = Bf[a]
-        system = sp.bmat([[Kff, -Ba.T], [Ba, None]], format="csc")
-        rhs = np.concatenate([rhs_base[free], -g0[a]])
-        sol = spsolve(system, rhs)
+        system = sp.bmat([[Kff, -Bf[a].T], [Bf[a], None]], format="csc") if len(a) else Kff.tocsc()
+        sol = spsolve(system, np.concatenate([rhs_base[free], -g0[a]]))
         u = u_fixed.copy()
         u[free] = sol[:len(free)]
-        lam = np.zeros(len(problem.pairs))
-        lam[a] = sol[len(free):]
-        gap = B @ u
-        # a relative tolerance on both tests: at order 2 the forces at a face's corners are near zero (the
-        # consistent load of a uniform traction on a quadratic triangle has no corner share), and their sign is rounding
-        lam_tol = 1e-10 * max(np.max(np.abs(lam), initial=0.0), 1e-300)
-        gap_tol = 1e-10 * max(np.max(np.abs(u)), 1e-300)
-        new = (active & (lam > -lam_tol)) | (~active & (gap < -gap_tol))
+        p = np.zeros(len(weight))
+        p[a] = scale * sol[len(free):]
+        gap = (B @ u) / np.where(weight > 0, weight, 1)
+        p_tol = 1e-10 * max(np.max(np.abs(p), initial=0.0), 1e-300)
+        g_tol = 1e-10 * max(np.max(np.abs(u)), 1e-300)
+        new = live & ((active & (p > -p_tol)) | (~active & (gap < -g_tol)))
         if np.array_equal(new, active):
-            return {"u": u, "lambda": lam, "gap": gap, "active": active, "iterations": it, "pairs": problem.pairs}
+            force = np.array([np.sum((p * weight)[which == k]) for k in range(len(problem.contacts))])
+            return {"u": u, "pressure": p, "weight": weight, "gap": gap, "active": active, "vertex": vertex,
+                    "contact": which, "normal_force": force, "iterations": it}
         active = new
     raise RuntimeError("the active set did not settle")
