@@ -5319,7 +5319,7 @@ try {
   // ---- KN: before a run, how each study kind treats a pair in contact (version 17 section 11.4): the steady heat run,
   // transient heat, electric and Joule conduct as through a bonded pair without a contact resistance; natural
   // frequencies treat it as separated, each side with its own support; thermo-structural is refused and says what to
-  // do; structural says that the contact solve is not built yet; a sweep says what the study it names does; a study
+  // do; structural at second order says it is refused for now, at first order nothing; a sweep says what the study it names does; a study
   // whose bodies leave one side out says nothing; the same model without the contact entry says nothing anywhere; in
   // English and Korean ----
   {
@@ -5343,7 +5343,8 @@ try {
         {id: 'study15', name: 'Hot', kind: 'thermo_structural', reference_kelvin: 293.15},
         {id: 'study16', name: 'Hot one', kind: 'thermo_structural', reference_kelvin: 293.15, bodies: ['body3']},
         {id: 'study17', name: 'Press', kind: 'structural', element_order: 2},
-        {id: 'study18', name: 'Length', kind: 'sweep', study: 'study17', parameter: {kind: 'dimension', sketch: 'sketch1', constraint: 'aw'}, values: [20, 30]}]});
+        {id: 'study18', name: 'Length', kind: 'sweep', study: 'study17', parameter: {kind: 'dimension', sketch: 'sketch1', constraint: 'aw'}, values: [20, 30]},
+        {id: 'study19', name: 'Press 1', kind: 'structural', element_order: 1}]});
     const kn = {};
     for (const lang of ['en', 'ko']) {
       const r = kn[lang] = {};
@@ -5357,7 +5358,7 @@ try {
         await tab.waitForSelector('#cad-study-list button[data-study="study11"]', {timeout: 60000}).catch(() => {}); await tab.waitForTimeout(800);
         const notes = () => tab.evaluate(() => [...document.querySelectorAll('#cad-study-contact-notes p')].map(p => [p.dataset.note, p.className, p.textContent]));
         const m = r[name] = {heat: await tab.evaluate(() => [...document.querySelectorAll('#cad-heat-contact-note')].map(p => [p.dataset.note, p.textContent]))};
-        for (const id of ['study11', 'study12', 'study13', 'study14', 'study15', 'study16', 'study17', 'study18']) {
+        for (const id of ['study11', 'study12', 'study13', 'study14', 'study15', 'study16', 'study17', 'study18', 'study19']) {
           await tab.click(`#cad-study-list button[data-study="${id}"]`).catch(() => {}); await tab.waitForTimeout(600);
           m[id] = await notes();
           if (lang === 'en' && name === 'contact' && id === 'study15') { await tab.evaluate(() => document.getElementById('cad-study-contact-notes')?.scrollIntoView({block: 'center'})); await tab.screenshot({path: join(out, 'kn-contact-thermo.png')}); }
@@ -5366,23 +5367,24 @@ try {
       }
     }
     const key = (list) => (list ?? []).map(x => x[0]);
-    check('KN before a run: heat, transient heat, electric and Joule conduct through a pair in contact as bonded without its resistance; natural frequencies treat it as separated; thermo-structural refused with what to do (not when its bodies leave a side out); structural not built yet; a sweep as its study; nothing without the contact entry; in English and Korean',
+    check('KN before a run: heat, transient heat, electric and Joule conduct through a pair in contact as bonded without its resistance; natural frequencies treat it as separated; thermo-structural refused with what to do (not when its bodies leave a side out); structural at second order refused for now and nothing at first order; a sweep as its study; nothing without the contact entry; in English and Korean',
       ['en', 'ko'].every(lang => { const c = kn[lang]?.contact ?? {}, b = kn[lang]?.bonded ?? {};
         return JSON.stringify(key(c.heat)) === '["contact_heat"]' && JSON.stringify(key(c.study11)) === '["contact_heat"]'
           && JSON.stringify(key(c.study12)) === '["contact_current"]' && JSON.stringify(key(c.study13)) === '["contact_current"]'
           && JSON.stringify(key(c.study14)) === '["contact_modes"]' && JSON.stringify(key(c.study15)) === '["contact_kind"]' && c.study15[0][1] === 'validation-warning'
-          && key(c.study16).length === 0 && JSON.stringify(key(c.study17)) === '["contact_structural"]' && JSON.stringify(key(c.study18)) === '["contact_structural"]'
+          && key(c.study16).length === 0 && JSON.stringify(key(c.study17)) === '["contact_order"]' && JSON.stringify(key(c.study18)) === '["contact_order"]' && key(c.study19).length === 0
           && (lang === 'en' ? /^Heat passes across the pair in contact \(body3 · body6\) as across a bonded pair\./.test(c.heat[0][1])
             && /^Natural frequencies treat the pair in contact \(body3 · body6\) as separated/.test(c.study14[0][2])
             && /leave one of its bodies out under Bodies solved\.$/.test(c.study15[0][2])
             : /접합 쌍처럼 지나갑니다/.test(c.heat[0][1]) && /분리로 다룹니다/.test(c.study14[0][2]) && /실행이 거부됩니다/.test(c.study15[0][2]))
-          && b.heat?.length === 0 && ['study11', 'study12', 'study13', 'study14', 'study15', 'study16', 'study17', 'study18'].every(id => (b[id] ?? [1]).length === 0); }),
+          && b.heat?.length === 0 && ['study11', 'study12', 'study13', 'study14', 'study15', 'study16', 'study17', 'study18', 'study19'].every(id => (b[id] ?? [1]).length === 0); }),
       kn);
   }
 
-  // ---- KR: the server's refusals of a study with a pair in contact, through Run study (version 17 sections 11.4 and
-  // 11.9): a structural study is refused until the contact solve is built (contact_not_built), a thermo-structural one
-  // with contact_kind; each names the pair and says what to do; in English and Korean ----
+  // ---- KR: studies with a pair in contact through Run study (version 17 sections 11.4, 11.8 and 11.9): a structural
+  // study at second order is refused for now (contact_not_built with element_order 2), a thermo-structural one with
+  // contact_kind, each naming the pair and saying what to do; at first order the server solves the contact and the
+  // result lists the pair with its 50 N (body6 pushed into body3 by 1 MPa over 50 mm²); in English and Korean ----
   {
     const k = (id, kind, f) => ({id, kind, ...f});
     const box = (sketch, extrude, body, x, p) => [{op: 'sketch', id: sketch, plane: 'XY',
@@ -5398,10 +5400,12 @@ try {
       materials: [{id: 'm', name: 'Steel', thermal_conductivity: 50, density: 7850, young_modulus: 2e11, poisson_ratio: 0.3, thermal_expansion: 1.2e-5}],
       bodies: [{body: 'body3', material: 'm'}, {body: 'body6', material: 'm'}], interfaces: [{bodies: ['body3', 'body6'], state: 'contact'}],
       conditions: [{id: 'bc7', kind: 'fixed', faces: ['body3/extrude2/sketch1/side/a4'], unresolved: []},
-        {id: 'bc8', kind: 'fixed', faces: ['body6/extrude5/sketch4/side/b2'], unresolved: []},
-        {id: 'bc9', kind: 'fixed_temperature', kelvin: 350, faces: ['body3/extrude2/sketch1/side/a4'], unresolved: []},
-        {id: 'bc10', kind: 'pressure', pa: 1e6, faces: ['body6/extrude5/sketch4/side/b3'], unresolved: []}],
-      studies: [{id: 'study11', name: 'Press', kind: 'structural', element_order: 1}, {id: 'study12', name: 'Hot', kind: 'thermo_structural', reference_kelvin: 293.15, element_order: 1}]};
+        {id: 'bc8', kind: 'symmetry', faces: ['body6/extrude5/sketch4/side/b1'], unresolved: []},
+        {id: 'bc10', kind: 'symmetry', faces: ['body6/extrude5/sketch4/start'], unresolved: []},
+        {id: 'bc9', kind: 'pressure', pa: 1e6, faces: ['body6/extrude5/sketch4/side/b2'], unresolved: []},
+        {id: 'bc11', kind: 'fixed_temperature', kelvin: 350, faces: ['body3/extrude2/sketch1/side/a4'], unresolved: []}],
+      studies: [{id: 'study11', name: 'Press', kind: 'structural', element_order: 2}, {id: 'study12', name: 'Hot', kind: 'thermo_structural', reference_kelvin: 293.15, element_order: 1},
+        {id: 'study13', name: 'Press 1', kind: 'structural', element_order: 1}]};
     const kr = {};
     for (const lang of ['en', 'ko']) {
       const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
@@ -5420,30 +5424,41 @@ try {
         r[id] = await tab.evaluate(() => document.getElementById('cad-study-run-status')?.textContent ?? '');
         if (lang === 'en' && id === 'study11') await tab.screenshot({path: join(out, 'kr-contact-refused.png')});
       }
+      // first order: the contact solved, its pair in the result
+      await tab.click('#cad-study-list button[data-study="study13"]').catch(() => {}); await tab.waitForTimeout(600);
+      await tab.click('#cad-study-run-button').catch(() => {});
+      await tab.waitForSelector('#cad-results table.cad-contact-table', {timeout: 240000}).catch(() => {}); await tab.waitForTimeout(800);
+      r.study13 = await tab.evaluate(() => ({status: document.getElementById('cad-study-run-status')?.textContent ?? '',
+        cells: [...(document.querySelector('#cad-results table.cad-contact-table')?.querySelectorAll('td') ?? [])].map(x => x.textContent)}));
+      if (lang === 'en') await tab.screenshot({path: join(out, 'kr-contact-solved.png')});
       await tab.close();
     }
-    check('KR a structural study with a pair in contact refused until the contact solve is built, a thermo-structural one with contact_kind, each naming the pair and what to do, through Run study; in English and Korean',
-      /This study solves a pair in contact \(body3 · body6\), and the contact solve is not built yet\. Set the pair to bonded or separated for now\./.test(kr.en?.study11 ?? '')
+    check('KR through Run study: a structural study with a pair in contact at second order refused for now and asked for first order, a thermo-structural one with contact_kind, each naming the pair; at first order the contact solved and its pair listed with 50 N, every vertex pressing, the pair closed; in English and Korean',
+      /This study solves a pair in contact \(body3 · body6\) at second order, which is not built yet for contact\. Set Element order to first order and run again\./.test(kr.en?.study11 ?? '')
+      && kr.en?.study13?.cells?.[0] === 'body3 · body6' && kr.en.study13.cells[1] === '50 N' && /^(\d+) of \1$/.test(kr.en.study13.cells[7]) && kr.en.study13.cells[6] === '0 (stays closed)'
+      && kr.ko?.study13?.cells?.[1] === '50 N' && kr.ko.study13.cells[6] === '0 (닫힌 채)' && /^(\d+)개 중 \1개$/.test(kr.ko.study13.cells[7])
       && /A thermo-structural study cannot solve a pair in contact \(body3 · body6\) in this version: .*leave one of its bodies out under Bodies solved\./.test(kr.en?.study12 ?? '')
-      && /접촉 쌍\(body3 · body6\)을 푸는데, 접촉 풀이는 아직 만들어지지 않았습니다/.test(kr.ko?.study11 ?? '') && /열-구조 스터디는 접촉 쌍\(body3 · body6\)을 풀 수 없습니다/.test(kr.ko?.study12 ?? ''),
+      && /접촉 쌍\(body3 · body6\)을 2차로 푸는데, 접촉은 2차가 아직 만들어지지 않았습니다/.test(kr.ko?.study11 ?? '') && /열-구조 스터디는 접촉 쌍\(body3 · body6\)을 풀 수 없습니다/.test(kr.ko?.study12 ?? ''),
       kr);
   }
 
-  // ---- KP: the results of a structural run with a pair in contact (version 17 section 11.8), from the record fixture
-  // written to the contract's shapes (the server's contact solve is not built yet): the table of the pair with its
-  // pressing force, the force on the first body, the pressing and touching areas, the largest pressure and gap and the
-  // vertices pressing; the note on the largest pressure; the warning in words; the contact pressure drawn on the faces
-  // from 0 to its largest; in English and Korean ----
+  // ---- KP: the results of a structural run with a pair in contact (version 17 section 11.8), from a real record of the
+  // server's first-order contact solve (two blocks pushed together by 1 MPa over 50 mm²: 50 N): the table of the pair
+  // with its pressing force, the force on the first body, the pressing and touching areas, the largest pressure and gap
+  // and the vertices pressing; the note on the largest pressure; the contact pressure drawn on the faces from 0 to its
+  // largest; and, on a copy of the record with a warning of section 11.9 added, the warning in words; in English and
+  // Korean ----
   {
     const record = JSON.parse(await readFile(new URL('../../tests/simcase/cad17_contact_record.json', import.meta.url), 'utf8'));
     const kp = {};
-    for (const lang of ['en', 'ko']) {
+    const warned = {...record, values: {...record.values, warnings: [{code: 'W-CONTACT-PRESSURE', message: 'the largest pressure is more than 12 % above the mean around its vertex'}]}};
+    for (const [lang, shown] of [['en', record], ['ko', record], ['en-warned', warned]]) {
       const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
       tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
       tab.on('pageerror', e => errors.push(String(e)));
-      await tab.goto(base + `/workspace?fresh=1&lang=${lang}`); await tab.waitForTimeout(800);
+      await tab.goto(base + `/workspace?fresh=1&lang=${lang.slice(0, 2)}`); await tab.waitForTimeout(800);
       await tab.setInputFiles('#session-file', {name: 'contact.json', mimeType: 'application/json',
-        buffer: Buffer.from(JSON.stringify({format: 'openphysics-studio-session', version: 2, application: 'model3d', document: record.document, runs: [record]}))});
+        buffer: Buffer.from(JSON.stringify({format: 'openphysics-studio-session', version: 2, application: 'model3d', document: shown.document, runs: [shown]}))});
       await tab.waitForSelector('#cad-results details[data-run]', {timeout: 120000}).catch(() => {}); await tab.waitForTimeout(1500);
       const r = kp[lang] = await tab.evaluate(async () => {
         const d = document.querySelector('#cad-results details[data-run]'); if (!d) return null; d.open = true;
@@ -5464,16 +5479,58 @@ try {
       if (lang === 'en') await tab.screenshot({path: join(out, 'kp-contact-results.png')});
       await tab.close();
     }
-    const en = kp.en ?? {}, ko = kp.ko ?? {};
-    check('KP contact results from the record fixture: the pair\'s pressing force 3.5 N, the force on body3 (−3.5, 0, 0) N, pressing area 35 mm² of 50 mm², largest pressure 200 kPa, largest gap 3 µm, 9 of 14 vertices pressing; the note on the largest pressure; the coarse warning in words; the contact pressure map from 0; in English and Korean',
-      en.caption === 'Bodies in contact' && JSON.stringify(en.cells) === JSON.stringify(['body3 · body6', '3.5 N', 'body3: (−3.5, 0, 0) N', '35 mm²', '50 mm²', en.cells?.[5], en.cells?.[6], '9 of 14'])
-      && /200 kPa|0\.2 MPa/.test(en.cells?.[5] ?? '') && /3 µm|0\.003 mm/.test(en.cells?.[6] ?? '')
-      && /^The largest pressure is read at one vertex\./.test(en.note) && JSON.stringify(en.warnings?.map(w => w[0])) === '["W-CONTACT-COARSE"]'
-      && /^A pressing area is small against the element size/.test(en.warnings[0][1])
-      && en.maps?.some(([v, t]) => v === 'contact_pressure' && t === 'Contact pressure') && en.canvas && /^Blue 0 Pa — Red 200 kPa$|Blue 0 .*— Red 200 kPa/.test(en.legend)
-      && ko.caption === '접촉한 바디' && ko.cells?.[7] === '14개 중 9개' && /^최대 압력은 한 꼭짓점에서 읽은 값입니다\./.test(ko.note)
+    const en = kp.en ?? {}, ko = kp.ko ?? {}, warnedEn = kp['en-warned'] ?? {};
+    check('KP contact results from a real first-order record: the pair\'s pressing force 50 N, the force on body3 (−50, 0, 0) N, pressing and touching areas 50 mm², largest pressure 1.013 MPa, the gap at rounding read as closed, 14 of 14 vertices pressing; the note on the largest pressure; no warning, and a warning added to a copy read in words; the contact pressure map from 0; in English and Korean',
+      en.caption === 'Bodies in contact' && JSON.stringify(en.cells) === JSON.stringify(['body3 · body6', '50 N', 'body3: (−50, 0, 0) N', '50 mm²', '50 mm²', '1.013 MPa', '0 (stays closed)', '14 of 14'])
+      && /^The largest pressure is read at one vertex\./.test(en.note) && en.warnings?.length === 0
+      && JSON.stringify(warnedEn.warnings?.map(w => w[0])) === '["W-CONTACT-PRESSURE"]' && /^The contact force is within about 5 %, but the largest contact pressure is not right at this mesh\./.test(warnedEn.warnings[0][1])
+      && en.maps?.some(([v, t]) => v === 'contact_pressure' && t === 'Contact pressure') && en.canvas && en.legend === 'Blue 0 Pa — Red 1.013 MPa'
+      && ko.caption === '접촉한 바디' && ko.cells?.[6] === '0 (닫힌 채)' && ko.cells?.[7] === '14개 중 14개' && /^최대 압력은 한 꼭짓점에서 읽은 값입니다\./.test(ko.note)
       && ko.maps?.some(([v, t]) => v === 'contact_pressure' && t === '접촉 압력') && ko.canvas,
       kp);
+  }
+
+  // ---- KF: real contact runs through Run study, on the documents of the registered cases (version 17 sections 11.6
+  // and 11.9): a block on a plate held only through its contact is refused with contact_free and the motions left free
+  // (CT7); pulled up, with contact_lifts (CT8); a block beside one wall with no sideways load with contact_unfixed, one
+  // way (CT17); an eccentric load on a T standing on a plate solves with part of the contact lifting (CT6: 1000 N, some
+  // vertices pressing, a gap); in English and Korean ----
+  {
+    const cases = JSON.parse(await readFile(new URL('../../tests/simcase/cad17_contact_run_docs.json', import.meta.url), 'utf8')).runs;
+    const kf = {};
+    for (const lang of ['en', 'ko']) {
+      const r = kf[lang] = {};
+      for (const [name, c] of Object.entries(cases)) {
+        const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
+        tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+        tab.on('pageerror', e => errors.push(String(e)));
+        await tab.goto(base + `/workspace?fresh=1&lang=${lang}`); await tab.waitForTimeout(800);
+        await tab.setInputFiles('#session-file', {name: `${name}.json`, mimeType: 'application/json',
+          buffer: Buffer.from(JSON.stringify({format: 'openphysics-studio-session', version: 1, application: 'model3d', document: c.document}))});
+        await tab.waitForSelector('#cad-study-run-button', {timeout: 60000}).catch(() => {}); await tab.waitForTimeout(800);
+        await tab.fill('#cad-mesh-form [name=mesh-size-mm]', String(c.h_mm)).catch(() => {});
+        await tab.dispatchEvent('#cad-mesh-form [name=mesh-size-mm]', 'change').catch(() => {}); await tab.waitForTimeout(500);
+        await tab.click(`#cad-study-list button[data-study="${c.study}"]`).catch(() => {}); await tab.waitForTimeout(600);
+        await tab.click('#cad-study-run-button').catch(() => {});
+        await tab.waitForFunction(() => { const t = document.getElementById('cad-study-run-status')?.textContent ?? '';
+          return /can still move|pulls|움직일 수|떼어 놓습니다|refused|거부/.test(t) || !!document.querySelector('#cad-results table.cad-contact-table'); }, null, {timeout: 300000}).catch(() => {});
+        await tab.waitForTimeout(1000);
+        r[name] = await tab.evaluate(() => ({status: document.getElementById('cad-study-run-status')?.textContent ?? '',
+          cells: [...(document.querySelector('#cad-results table.cad-contact-table')?.querySelectorAll('td') ?? [])].map(x => x.textContent)}));
+        if (lang === 'en' && name === 'free') await tab.screenshot({path: join(out, 'kf-contact-free.png')});
+        if (lang === 'en' && name === 'lifting') await tab.screenshot({path: join(out, 'kf-contact-lifting.png')});
+        await tab.close();
+      }
+    }
+    const en = kf.en ?? {}, ko = kf.ko ?? {}, lift = en.lifting?.cells ?? [];
+    check('KF real contact runs on the registered cases\' documents: CT7 contact_free naming body7 and its motions (along x, along y, turning about z), CT8 contact_lifts without a motion, CT17 contact_unfixed one way along x, CT6 solved with 1000 N and part of the contact lifting (fewer vertices pressing than all, a gap); each saying what to do; in English and Korean',
+      /^With its supports and the contacts it touches, body7 can still move: moving along x; moving along y; turning about the z axis through \(5, 5, 10\) mm\. .*Add a support along these motions/.test(en.free?.status ?? '')
+      && /^The load pulls body7 off what holds it\. A contact can only push, so nothing balances this load\. Change the load, or add a support that takes it\.$/.test(en.lifts?.status ?? '')
+      && /^The load is balanced, but body12 can still move one way: moving along x, away from a contact that only holds it on one side, so where it ends up is not decided\. Add a support along this motion\.$/.test(en.unfixed?.status ?? '')
+      && lift[0] === 'body3 · body7' && lift[1] === '1000 N' && (m => m && Number(m[1]) < Number(m[2]))(/^(\d+) of (\d+)$/.exec(lift[7] ?? '')) && lift[6] !== '0 (stays closed)'
+      && /지지 조건과 서로의 접촉만으로는 아직 움직일 수 있습니다/.test(ko.free?.status ?? '') && /받치는 곳에서 떼어 놓습니다\. 접촉은 밀기만/.test(ko.lifts?.status ?? '')
+      && /한쪽으로 움직일 수 있어/.test(ko.unfixed?.status ?? '') && ko.lifting?.cells?.[1] === '1000 N',
+      kf);
   }
 
   // ---- L: Korean from data-cad-ko ----
