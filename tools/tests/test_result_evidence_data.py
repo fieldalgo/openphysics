@@ -20,35 +20,35 @@ DOCS = {"en": ROOT / "docs", "ko": ROOT / "docs/locales/ko/pages"}
 #: page -> (its rows of validation tables, its items of the English register), counted by hand on main 4ba78f1 (2027-01-01)
 COUNTED = {"electric_steady3d": (7, 0), "thermal_steady3d": (39, 4), "joule_steady3d": (18, 3),
            "mechanics_thermoelastic3d": (39, 6), "mechanics_elasticity3d": (25, 1), "multiphysics_document": (9, 0)}
-HEADS = {"en": {"Threshold", "Gate", "Criterion", "Registered", "Gated (1e-9 unless stated)", "Result"},
-         "ko": {"기준", "등록", "판정(따로 적지 않으면 1e-9)", "결과"}}
+HEADS = {"Threshold", "Gate", "Criterion", "Registered", "Gated (1e-9 unless stated)", "Result"}
+
+
+def _tables(page, language):
+    """Every table of the page as (its heading, its rows of cells with the header first), links as their text: a second
+    reading, by splitting."""
+    tables, inside, heading = [], False, ""
+    for line in (DOCS[language] / f"packages/simcase/{page}.md").read_text(encoding="utf-8").split("\n"):
+        if re.match("#+ ", line):
+            heading = line.lstrip("# ")
+        cells = [_words(c.strip().replace("\0", "\\|")) for c in line.strip().replace("\\|", "\0")[1:-1].split("|")]
+        if not line.strip().startswith("|"):
+            inside = False
+        elif not inside:
+            inside = True
+            tables.append((heading, [cells]))
+        elif set("".join(cells)) - set("-: "):
+            tables[-1][1].append(cells)
+    return [(heading, rows) for heading, rows in tables if len(rows) > 1]
 
 
 def _rows(page, language):
-    """Every row of the page's validation tables as its cells, links as their text: a second reading, by splitting."""
-    out, table, heading = [], None, ""
-    for line in (DOCS[language] / f"packages/simcase/{page}.md").read_text(encoding="utf-8").split("\n"):
-        if line.startswith("#"):
-            heading = line.lstrip("# ")
-        if not line.strip().startswith("|"):
-            table = None
-            continue
-        cells = [c.strip().replace("\0", "\\|") for c in line.strip().replace("\\|", "\0")[1:-1].split("|")]
-        if table is None:
-            table = cells[0] in {"Check", "Gate", "Case", "검사", "관문", "경우", "점검", "확인"} and bool(HEADS[language] & set(cells[1:]))
-            if page == "multiphysics_document" and heading in _others(language):
-                table = False
-        elif table and set("".join(cells)) - set("-: "):
-            out.append([_words(c) for c in cells])
-    return out
-
-
-def _others(language):
-    """The headings of the multiphysics page whose tables the tool says are about no connection of the 3D types."""
-    lines = {code: [line.lstrip("# ") for line in (DOCS[code] / "packages/simcase/multiphysics_document.md").read_text(
-        encoding="utf-8").split("\n") if re.match("#+ ", line)] for code in DOCS}
-    assert len(lines["en"]) == len(lines["ko"])
-    return {here for english, here in zip(lines["en"], lines[language]) if english in tool.OTHER_SECTIONS}
+    """Every row of the page's validation tables. The English table in the same place says which these are, so that the
+    words of a Korean header do not matter; a table that the tool says is about no connection of the 3D types is left out."""
+    english, here = _tables(page, "en"), _tables(page, language)
+    assert len(english) == len(here)
+    return [row for (heading, rows), (_heading, own) in zip(english, here)
+            if rows[0][0] in {"Check", "Gate", "Case"} and HEADS & set(rows[0][1:])
+            and not (page == "multiphysics_document" and heading in tool.OTHER_SECTIONS) for row in own[1:]]
 
 
 def _words(text):
