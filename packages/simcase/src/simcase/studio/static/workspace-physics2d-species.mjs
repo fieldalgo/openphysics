@@ -86,7 +86,7 @@ const componentOf=doc=>{const c=Object.values(doc?.geometry?.components||{});if(
 
 // the reader's spellings, the first the default
 export const UNITS=Object.freeze({
- diffusion:{'m^2/s':1,'cm^2/s':1e-4},velocity:{'m/s':1,'mm/s':1e-3},concentration:{'mol/m^3':1,'mmol/cm^3':1},
+ diffusion:{'m^2/s':1,'cm^2/s':1e-4},velocity:{'m/s':1,'mm/s':1e-3},concentration:{'mol/m^3':1,'mmol/cm^3':1e3},
  flux:{'mol/(m^2 s)':1,'mol/(cm^2 s)':1e4},transfer:{'m/s':1,'mm/s':1e-3,'cm/s':1e-2},temperature:{K:1,degC:1},
  length:{m:1,mm:1e-3,cm:1e-2},time:{s:1}});
 const QNUM=/^\s*([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)\s*(\S.*)?$/;
