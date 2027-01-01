@@ -16,7 +16,7 @@ from scipy.sparse.csgraph import connected_components
 
 import test_studio_cad_study as cad
 import test_studio_cad_thermoelastic as te
-from simcase import contact_without_area
+import simcase
 from simcase.studio import cad_contact_area, cad_reuse, cad_study, cad_sweep
 from test_studio_cad_study import native  # noqa: F401
 
@@ -194,7 +194,7 @@ def test_the_largest_share_of_the_solves_is_told(monkeypatch):
     sigma, asked = dict(a=1.0, b=None, c=2.0), []
     look = cad_contact_area.Look(mesh, dict(electric=dict(sigma=sigma, potentials=dict(bc1=dict(faces=["a/x/1"]), bc2=dict(faces=["c/x/1"])))))
     shares = iter([0.01, 0.2, 0.05])
-    monkeypatch.setattr(contact_without_area, "Contacts", lambda part: SimpleNamespace(weight=lambda s, j, ends, skip: asked.append(
+    monkeypatch.setattr(simcase, "ContactsWithoutArea", lambda part: SimpleNamespace(weight=lambda s, j, ends, skip: asked.append(
         (part.tets.tolist(), part.regions.tolist(), s.tolist(), {k: v.tolist() for k, v in ends.items()}, skip.tolist())) or (next(shares), "c", "a", [1e-3, 0, 2e-3])))
     assert look.note() is None
     for k, told in ((1.0, None), (2.0, 0.2), (2.0, 0.2), (3.0, 0.2)):                 # the same current again is not looked at
