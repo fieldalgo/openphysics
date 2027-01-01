@@ -560,10 +560,16 @@ a flat contact in which everything presses is the costliest.
   slower of the two at each measured size. On the two blocks the factor took 2.20 to 4.68 s per 1000 tetrahedra from
   12,060 to 40,909, growing as about T^1.62 (about 6.6 at 71,106), and the iteration 2.83 to 3.35; the engine's pair
   held by the contact alone took 447 s of solve at 71,106 tetrahedra. It is not measured above 71,106. The warning
-  never refuses. A pair held along its normal by the contact alone can take much longer than
-  the line: the engine measured a plate held so at 504,572 tetrahedra in 1,461 s of solve at order 1 (63 active
-  sets), where the line gives 616, while the shape of case CT1 took 57 s at 279,296; the line is set again when that
-  case is measured on the engine's newer solve.
+  never refuses.
+- **Held by the contact alone.** A first-order structure in which some group of bodies in a pair in contact has no
+  face its own supports hold in all three components (a `fixed` face, or a `displacement` giving all of `dx`, `dy`
+  and `dz`) is held in some direction by the contact alone, which the document tells before meshing; it takes 3.3 s
+  per 1000 tetrahedra in place of 1.22. Its solve takes more active sets and grows faster: the engine measured a plate
+  held so along its normal in 22, 99 and 1,461 s of solve at 71,106, 185,849 and 504,572 tetrahedra (63 active sets
+  at the largest), about T^2.7, and with the rest of a run at the structure's slope the largest needs 3.27
+  (`tests/simcase/data/cad_time_contact.json`). Where that trend meets the time limit (about 393,000 tetrahedra) the
+  line is over the limit. A group held by `symmetry` faces alone counts as held by the contact, which can only
+  overstate its time.
 - **Its time in the run.** The run's time limit is that of a study run. The contact solve is given the time the run
   has left, and stops itself there between its solves, refused with `contact_time`, so that the refusal says how far it
   went; a factorization under way runs to its end, so the run's own timer stays and ends a run still over the limit
