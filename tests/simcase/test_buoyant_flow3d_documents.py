@@ -32,7 +32,7 @@ SIDES = ("left", "right", "bottom", "top", "z0", "z1")
 #: every warning text the engine is known to give, by its first words
 ENGINE_PREFIXES = ("plain energy balance", "hydrostatic load", "inflow without temperature", "open boundary",
                    "non-Boussinesq", "rounding limits the resolution", "turbulence likely", "at rest above onset",
-                   "thermal layer under-resolved", "temperature outside its data", "cells across")
+                   "thermal layer under-resolved", "temperature outside its data", "cells across", "rest between onsets")
 
 
 def run(tree):
@@ -313,6 +313,12 @@ def _forced_runs():
     out.append(("at rest above onset", run(with_(with_(CUBE, "mesh.element_size", f"{20 / 3!r} mm"),
                                                   f"{P}.prescribed_temperature",
                                                   {"bottom": "299.15 K", "top": "287.15 K"}))))
+    # a box of unequal widths, 20 x 20 x 10 mm, heated from below at Ra 4000: between the square boxes of its
+    # widths (3393 and 17181) and below its own mesh's onset (about 5300)
+    tree = with_(with_(CUBE, "mesh.element_size", "5.0 mm"), "geometry.components.cube.domain.zmax", 10)
+    tree["geometry"]["components"]["cube"]["features"][0]["layers"][0]["thickness"] = 10
+    out.append(("rest between onsets", run(with_(tree, f"{P}.prescribed_temperature",
+                                                 {"bottom": "295.55 K", "top": "290.75 K"}))))
     return out
 
 
@@ -332,7 +338,8 @@ EXPECTED = {"plain energy balance": ("W-ENERGY-BALANCE", "mesh.element_size"),
             "at rest above onset": ("W-REST-ABOVE-ONSET", f"{P}.flow"),
             "thermal layer under-resolved": ("W-THERMAL-LAYER", "mesh.element_size"),
             "temperature outside its data": ("W-TEMPERATURE-OUTSIDE-DATA", "mesh.element_size"),
-            "cells across": ("W-CELLS-ACROSS", "mesh.element_size")}
+            "cells across": ("W-CELLS-ACROSS", "mesh.element_size"),
+            "rest between onsets": ("I-REST-BETWEEN-ONSETS", f"{P}.flow")}
 
 
 def k3_check(forced):
@@ -340,7 +347,7 @@ def k3_check(forced):
     for prefix, result in forced:
         assert any(w.startswith(prefix) for w in result.engine.warnings), (prefix, result.engine.warnings)
         result.add_warnings()                         # under the current map
-        found = [(d.code, d.path) for d in result.warnings if d.code.startswith("W-")]
+        found = [(d.code, d.path) for d in result.warnings if d.code.startswith(("W-", "I-REST"))]
         assert EXPECTED[prefix] in found, (prefix, found)
         assert "W-BUOYANT-ENGINE" not in [code for code, _p in found], (prefix, found)
 
