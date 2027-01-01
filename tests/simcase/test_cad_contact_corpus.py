@@ -33,12 +33,12 @@ def test_corpus_is_what_its_builder_writes():
 def test_corpus_shape():
     assert CORPUS["format"] == "openphysics-cad-contact-cases"
     assert [c["id"] for c in CORPUS["cases"]] == ([f"CT{i}" for i in range(1, 9)] + ["CT9a", "CT9b"]
-                                                  + [f"CT{i}" for i in range(10, 25)])
+                                                  + [f"CT{i}" for i in range(10, 29)])
     assert "00c4f3f793" in CORPUS["registered_against"]
     for c in CORPUS["cases"]:
-        # CT1 to CT18 passed on the server; CT10 is a script (studies/), not a runner case; CT19 to CT24 were
-        # registered before the fix of the pairs they add
-        new = c["id"] in {f"CT{i}" for i in range(19, 25)}
+        # CT1 to CT18 passed on the server; CT10 is a script (studies/), not a runner case; CT19 to CT28 were
+        # registered before the fixes of what they add
+        new = c["id"] in {f"CT{i}" for i in range(19, 29)}
         want = "registered" if c["id"] == "CT10" or new else "wired"
         assert c["status"] == want and "runner" not in c, c["id"]
         assert set(c["criteria"]) <= {int(k) for k in CORPUS["criteria"]}, c["id"]
@@ -216,7 +216,8 @@ def test_refusals_name_the_contracts_codes():
     assert codes == {("CAD_STRUCTURE_ANCHOR", "contact_free", None), ("CAD_STRUCTURE", "contact_lifts", None),
                      ("CAD_STRUCTURE", "contact_unfixed", None), ("CAD_SCHEMA", None, "/interfaces/0/state"),
                      ("CAD_STRUCTURE", "contact_kind", None), ("CAD_STRUCTURE", "contact_memory", None),
-                     ("CAD_STRUCTURE", "contact_time", None), ("CAD_STRUCTURE", "contact_same_group", None)}
+                     ("CAD_STRUCTURE", "contact_time", None), ("CAD_STRUCTURE", "contact_same_group", None),
+                     ("CAD_STRUCTURE_ANCHOR", "none", None)}
 
 
 def test_fixtures_have_the_stated_measures():
