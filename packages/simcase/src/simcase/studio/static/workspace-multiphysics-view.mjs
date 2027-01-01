@@ -6,6 +6,7 @@
 // physics and loop, and Results per physics with the coupling check. The model is its document
 // (workspace-multiphysics.mjs); the server checks and runs it (/api/multiphysics/*).
 import {acceptanceKeeper} from './workspace-accepted.mjs';
+import {evidenceHtml} from './workspace-evidence.mjs';
 import {markPageTabs} from './workspace-tabs.mjs';
 import {droppedBy,dropWarningText,dropWhileRunningText,droppedAfterText,keepInsteadLabel,keptInsteadText,swapCandidate,swapDropped,pinnedDropText,droppedNoSwapText} from './workspace-workflow.mjs';
 import {POLARIZATION_HELP,SOURCE_TEXT,modeTableRows,physicsModes} from './workspace-modes.mjs';
@@ -768,6 +769,7 @@ export function createMultiphysicsView(ctx){
  // couplings. source: the model that ran; key: what names the run in the drawing.
  function chainResults(host,r,id,{kept=true,key='',noMaps='',source=doc}={}){
   const maps=[];
+  host.insertAdjacentHTML('beforeend',evidenceHtml(source));
   if(id==='check'){host.insertAdjacentHTML('beforeend',couplingsResultHtml(r,{label:physicsLabel,title:n=>couplingTitle(source,n)}));return maps;}
   const p=r.physics[id],field=fieldOf(p,chainShow[id]);
   host.insertAdjacentHTML('beforeend',physicsResultHtml(r,id,{field:chainShow[id],deformed:chainDeformed,kept,noMaps,length:lengthUnit(source),label:physicsLabel,typeLabel:chainLabel(catalog.types.get(p.type))}));

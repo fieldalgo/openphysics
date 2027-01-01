@@ -16,6 +16,7 @@ import {drawPanel,focusAfterAnswer} from './workspace-keep-field.mjs';
 import {acceptanceKeeper,REASON_DROPPED} from './workspace-accepted.mjs';
 import {ask,SILENT} from './workspace-patience.mjs';
 import {warningsHtml,warningLines,chosenLanguage} from './workspace-warnings.mjs';
+import {evidenceHtml} from './workspace-evidence.mjs';
 import {isCadDocument,cadSessionFile} from './workspace-cad-document.mjs';
 import {OPEN_LABEL,checkCadAt} from './workspace-cad-history.mjs';
 import {createCadPanel} from './workspace-cad-panel.mjs';
@@ -531,7 +532,7 @@ export function createModel3dView(ctx){
    `<p class="muted">Up to ${MAX_RUNS} runs are kept with the model and saved with it.</p>`;
   m=/^run:(\d+)$/.exec(selection);
   if(m){const i=+m[1]-1,r=heat.records[i];if(!r)return '';
-   const noted=warningsHtml(r.warnings);
+   const noted=warningsHtml(r.warnings)+evidenceHtml(r.document);
    if(isThermoRecord(r))return noted+thermoDeviceRunPage(i,r);
    if(isTransientRecord(r))return noted+transientRunPage(i,r);
    if(r.result===JOULE_RECORD)return noted+jouleRunPage(i,r);
