@@ -75,12 +75,16 @@ def test_s1_a_local_reference_is_evaluated_as_physmat_evaluates_the_record(recor
 
 
 def test_s1_copper_at_450_k_by_either_way_of_naming_the_record():
+    # physmat's own value on this platform (36416605.97232337 S/m on Linux; one ulp above on macOS, where NumPy's
+    # interpolation fuses its multiply and add): the stack must hand it on unchanged
+    import physmat
+    own = float(physmat.material("copper_vs_temperature").properties["electrical_conductivity"].value(450.0))
     local = read_stack(rod({"electrical_conductivity": CU, "thermal_conductivity": "400 W/(m K)"}))
-    assert local.value("rod", "electrical_conductivity", temperature=450.0) == 36416605.97232337
-    assert local.value("rod", "electrical_conductivity", temperature="450 K") == 36416605.97232337
+    assert local.value("rod", "electrical_conductivity", temperature=450.0) == own
+    assert local.value("rod", "electrical_conductivity", temperature="450 K") == own
     library = read_stack(Path(__file__).parent / "data" / "layered_column.json")      # the layer's material is CU
     assert library.layer("plane").material == CU
-    assert library.value("plane", "electrical_conductivity", temperature=450.0) == 36416605.97232337
+    assert library.value("plane", "electrical_conductivity", temperature=450.0) == own
 
 
 def test_s2_typed_tables_and_a_thermal_conductivity_record_stay_linear():
