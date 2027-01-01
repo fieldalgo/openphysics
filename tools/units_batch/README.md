@@ -152,9 +152,9 @@ step's mode ([below](#phase-3-the-galerkin-step)). A document passes when:
   not read the bound form);
 - every `fields.npz` array has the same dtype, shape and bytes (after its map rule);
 - every `summary.json`, `metadata_json` and failure-evidence leaf is equal under
-  `float.hex`; the wall times `timings_s`, `timing`, `seconds_per_cell_step`, `time_step_check.seconds` and
-  `estimates.measured_seconds_per_iteration` (these two only under that parent key: a `seconds` elsewhere is a time
-  of the model and is compared) and `software_versions` are excluded, as are `log.txt`
+  `float.hex`; the wall times `timings_s`, `timing`, `seconds_per_cell_step`, `time_step_check.seconds`,
+  `mesh_check.seconds` and `estimates.measured_seconds_per_iteration` (these three only under that
+  parent key: a `seconds` elsewhere is a time of the model and is compared) and `software_versions` are excluded, as are `log.txt`
   and `results.png` (only their presence is compared);
 - the VTU exports agree array by array, the PVD time steps under `float.hex`, and a refused
   export is refused with the same exception;
