@@ -111,6 +111,40 @@ class Model:
             return cad_study.run(doc, sid, step["h_mm"], None, jobs=T.Jobs()), doc, sid
 
 
+class AssemblyModel(Model):
+    """A case's version 13 assembly (CT11): its part definitions from the corpus's fixtures, built step by step with
+    the assembly corpus's edits."""
+
+    def __init__(self, parts):
+        self.doc = {"format": "openphysics-cad", "version": 17, "kind": "assembly", "name": "Contact assembly",
+                    "unit": "mm", "next_id": 1000,
+                    "parts": [dict(id=pid, name=pid, **copy.deepcopy(CORPUS["fixtures"][fx])) for pid, fx in parts.items()],
+                    "instances": [], "constraints": [], "materials": [], "bodies": [], "interfaces": [],
+                    "conditions": [], "studies": []}
+        self.interfaces = []
+
+    def add_instance(self, step):
+        entry = {"id": step["instance"], "part": step["part"]}
+        if step.get("placement"):
+            entry["placement"] = copy.deepcopy(step["placement"])
+        self.doc["instances"].append(entry)
+
+    def add_constraint(self, step):
+        self.doc["constraints"].append(copy.deepcopy(step["constraint"]))
+
+    def set_body(self, step):
+        self.set_material(step)
+
+    def material_of(self, body):
+        entries = {b["body"]: b for b in self.doc["bodies"]}
+        if body not in entries:
+            inst, name = body.split(":", 1)
+            (part,) = [i["part"] for i in self.doc["instances"] if i["id"] == inst]
+            body = f"{part}:{name}"
+        (mat,) = [m for m in self.doc["materials"] if m["id"] == entries[body]["material"]]
+        return mat
+
+
 def step_interfaces(step):
     if "interfaces" in step:
         return step["interfaces"]
@@ -454,7 +488,19 @@ def same_mesh_reference(model, step, judge, results):
         elif key == "pressing_vertices":
             judge.check(name, *pressing_agree(rec, tag, P, r))
         elif key == "max_gap_mm":
-            judge.skip(name, "needs the reference's own change to the same model at half the size; run separately")
+            half = dict(run, h_mm=run["h_mm"] / 2)
+            reply, doc, _ = m.reply(half)
+            if not reply.get("ok"):
+                judge.check(name, False, f"the run at h/2 was refused: {reply.get('code')} {reply.get('params')}")
+                continue
+            rec2 = Record(reply, doc)
+            _, r2 = reference_solve(m, rec2, order)
+            g1, g2 = float(r["gap"].max()) * 1e3, float(r2["gap"].max()) * 1e3
+            tol = max(2 * abs(g2 - g1) / g1, 0.05)
+            err = abs(c["max_gap_mm"] / g1 - 1)
+            judge.check(name, err <= tol, f"record {c['max_gap_mm']:.6e} mm, reference {g1:.6e} mm (at h/2 {g2:.6e}, "
+                        f"{len(rec2.tets)} tetrahedra), relative {err:.3e} (gate twice the reference's change, at "
+                        f"least 0.05: {tol:.4f})")
         elif key == "centre_of_pressure_x_mm":
             w, _ = rec.vertex_weights(tag)
             p = rec.fields[tag]["pressure"]
@@ -712,7 +758,31 @@ def compare_runs(step, judge, results):
 
 
 def sweep(model, step, judge, results):
-    judge.skip(step["label"], "the sweep of a contact study is run once the single runs pass (T.job on the routes)")
+    """The sweep through the server's routes; each point's summary against the single run of its document, bit for
+    bit, and the point of 10 MPa judged as CT1."""
+    from simcase.studio import cad_study, cad_sweep
+    doc, sid = model.document(step["study"], step_interfaces(step))
+    cid = next(c["id"] for c in doc["conditions"] if c["kind"] == "pressure")
+    entry = {"id": SWEEP, "name": "Sweep", "kind": "sweep", "study": sid,
+             "parameter": dict(step["sweep"]["parameter"], condition=cid), "values": list(step["sweep"]["values"])}
+    doc["studies"].append(entry)
+    view = T.job(doc, SWEEP, step["h_mm"])
+    if view.get("status") != "done":
+        judge.check(step["label"], False, json.dumps({k: view.get(k) for k in ("status", "code", "params", "refused")}))
+        return
+    for k, point in enumerate(view["record"]["values"]["points"]):
+        single = cad_sweep.sweep_point(doc, entry, k)
+        reply = cad_study.run(single, sid, step["h_mm"], None, jobs=T.Jobs())
+        if point.get("status") != "done" or not reply.get("ok"):
+            judge.check(f"{step['label']} point {k}", False, f"point {point.get('status')}, single "
+                        f"{reply.get('code')} {reply.get('params')}")
+            continue
+        mine = [(n, float(v).hex() if isinstance(v, float) else v) for n, v in point["summary"]]
+        theirs = [(n, float(v).hex() if isinstance(v, float) else v) for n, v in cad_sweep.record_summary(reply["record"])]
+        judge.check(f"{step['label']} point {k} ({point['value']})", mine == theirs,
+                    "summary bit for bit as the single run" if mine == theirs else f"{mine} != {theirs}")
+        if point["value"] == 1e7:
+            check_run(model, judge, Record(reply, single), step["expect"]["point_1e7"], f"{step['label']} 1e7", results)
 
 
 # ---- the case ----------------------------------------------------------------------------------
@@ -720,12 +790,12 @@ def sweep(model, step, judge, results):
 def run_case(cid):
     case = CASES[cid]
     judge = Judge(cid)
-    if "parts" in case or case.get("start") is None or str(case.get("start", "")).startswith("step:"):
-        why = {"CT10": "compares other corpora on two builds", "CT11": "an assembly (the assembly runner's edits)",
+    if case.get("start") is None and "parts" not in case or str(case.get("start", "")).startswith("step:"):
+        why = {"CT10": "compares other corpora on two builds (records_unchanged, run separately)",
                "CT13": "an imported STEP file at order 2"}.get(cid, "not handled by this runner yet")
         judge.skip(cid, why)
         return judge
-    model = Model(case["start"])
+    model = AssemblyModel(case["parts"]) if "parts" in case else Model(case["start"])
     results = {}
     for step in case["steps"]:
         op = step["op"]
@@ -739,6 +809,8 @@ def run_case(cid):
                 model.set_interface(step)
             elif op == "start":
                 model.start(step["fixture"])
+            elif op in ("add_instance", "add_constraint", "set_body"):
+                getattr(model, op)(step)
             elif op == "run":
                 run_step(model, step, judge, results)
             elif op == "refused":
