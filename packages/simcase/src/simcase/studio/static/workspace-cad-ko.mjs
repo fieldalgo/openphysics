@@ -853,7 +853,8 @@ function contactRefusal(p, doc) {
         `이 버전에서 열-구조 스터디는 접촉 쌍${pairs ? `(${pairs})` : ''}을 풀 수 없습니다. 접촉을 열, 응력과 함께 풀지 않기 때문입니다. 이 스터디에서는 그 쌍을 접합이나 분리로 두거나 푸는 바디에서 한 바디를 빼세요.`];
     case 'contact_memory': {
       // version 17 section 11.10: at order 2 the count is the smaller of the factor's and the solve without a factor's,
-      // so neither fits; without PyAMG on the server (params.iterative "unavailable") only the factor was counted
+      // so neither fits; without PyAMG on the server (params.iterative "unavailable", need_mb then the factor's) only the
+      // factor was counted
       const has = Number.isFinite(p.need_mb) && Number.isFinite(p.limit_mb);
       const size = Number.isFinite(p.contact_vertices) ? [` (${n(p.contact_vertices)} vertices on the touching faces${Number.isFinite(p.unknowns) ? `, ${n(p.unknowns)} unknowns` : ''})`,
         `(맞닿은 면의 꼭짓점 ${nk(p.contact_vertices)}개${Number.isFinite(p.unknowns) ? `, 미지수 ${nk(p.unknowns)}개` : ''})`] : ['', ''];
@@ -861,8 +862,10 @@ function contactRefusal(p, doc) {
       if (noAmg)
         return [`Factoring the contact solve would need ${has ? `about ${n(Math.round(p.need_mb))} MB, more than the limit of ${n(Math.round(p.limit_mb))} MB` : 'more memory than the limit'}${size[0]}, and solving it without a factor needs PyAMG, which is not installed on the server (pip install pyamg). Nothing was solved. Install PyAMG, or use a larger mesh size or first order.`,
           `접촉 풀이를 인수분해하려면 ${has ? `메모리가 약 ${nk(Math.round(p.need_mb))} MB 필요해 한도 ${nk(Math.round(p.limit_mb))} MB를 넘고` : '한도보다 많은 메모리가 필요하고'}${size[1]}, 인수분해 없이 풀려면 서버에 설치되지 않은 PyAMG가 필요합니다(pip install pyamg). 아무것도 풀지 않았습니다. PyAMG를 설치하거나, 메시 크기를 키우거나 1차로 푸세요.`];
-      return [`The contact solve would need ${has ? `about ${n(Math.round(p.need_mb))} MB${two ? ' even without a factor' : ''}, more than the limit of ${n(Math.round(p.limit_mb))} MB` : 'more memory than the limit'}${size[0]}. Nothing was solved. Use a larger mesh size${two ? ' or first order' : ''}.`,
-        `접촉 풀이에 ${has ? `${two ? '인수분해 없이도 ' : ''}메모리가 약 ${nk(Math.round(p.need_mb))} MB 필요해 한도 ${nk(Math.round(p.limit_mb))} MB를 넘습니다` : '한도보다 많은 메모리가 필요합니다'}${size[1]}. 아무것도 풀지 않았습니다. 메시 크기를 키우${two ? '거나 1차로 푸' : ''}세요.`];
+      // at order 2 params.direct_mb is the factor's count (the server's, rounded up), beside the iteration's need_mb
+      const factored = two && Number.isFinite(p.direct_mb) ? [` (about ${n(Math.round(p.direct_mb))} MB factored)`, `(인수분해하면 약 ${nk(Math.round(p.direct_mb))} MB)`] : ['', ''];
+      return [`The contact solve would need ${has ? `about ${n(Math.round(p.need_mb))} MB${two ? ' even without a factor' : ''}${factored[0]}, more than the limit of ${n(Math.round(p.limit_mb))} MB` : 'more memory than the limit'}${size[0]}. Nothing was solved. Use a larger mesh size${two ? ' or first order' : ''}.`,
+        `접촉 풀이에 ${has ? `${two ? '인수분해 없이도 ' : ''}메모리가 약 ${nk(Math.round(p.need_mb))} MB${factored[1]} 필요해 한도 ${nk(Math.round(p.limit_mb))} MB를 넘습니다` : '한도보다 많은 메모리가 필요합니다'}${size[1]}. 아무것도 풀지 않았습니다. 메시 크기를 키우${two ? '거나 1차로 푸' : ''}세요.`];
     }
     case 'contact_time': {
       // version 17 section 11.10: the contact solve stopped itself at the run's time left, between its solves
