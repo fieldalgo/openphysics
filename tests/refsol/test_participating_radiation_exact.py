@@ -60,6 +60,20 @@ def test_the_coupled_slab_between_its_limits():
     assert radiating.heat_flux == pytest.approx(equilibrium, rel=1e-2)
 
 
+@pytest.mark.parametrize("conductivity, intervals", [(1e-2, 120), (1e-2, 160), (5e-3, 80), (3e-3, 80)])
+def test_the_coupled_slab_converges_where_its_newton_steps_reach_the_rounding_floor(conductivity, intervals):
+    """Newton converges quadratically to steps of about 1e-9 of the largest temperature and then stays at 2e-12 to
+    6e-12, the rounding of the residual's sums, above the strict bound of 1e-12: these four refused to converge on
+    Linux, and the test above (k = 1e-2, 80 intervals) on macOS. A step below 1e-10 of the largest temperature that
+    no longer halves ends the iteration; the flux is that of 40 intervals to 1e-3 (before the
+    change each raised RuntimeError)."""
+    common = dict(length=1.0, absorption_coefficient=0.4, scattering_coefficient=0.6, temperature=(1000.0, 500.0))
+    slab = conduction_radiation_slab(thermal_conductivity=conductivity, intervals=intervals, **common)
+    coarse = conduction_radiation_slab(thermal_conductivity=conductivity, intervals=40, **common)
+    assert np.all(np.isfinite(slab.temperature)) and slab.heat_flux > 0
+    assert slab.heat_flux == pytest.approx(coarse.heat_flux, rel=1e-3)
+
+
 def test_refusals():
     with pytest.raises(ValueError, match="optical_thickness"):
         isothermal_slab_flux(optical_thickness=0.0)

@@ -176,6 +176,7 @@ def conduction_radiation_slab(*, length, absorption_coefficient, scattering_coef
     k = thermal_conductivity
     T = temperature[0]+(temperature[1]-temperature[0])*x/x[-1]
     q = k*(temperature[0]-temperature[1])/x[-1]
+    previous = np.inf
     for _ in range(60):
         residual = (k*(T[0]-T)+integral@(SIGMA*T**4)-q*x)[1:]
         jacobian = np.zeros((n-1, n-1))
@@ -187,6 +188,11 @@ def conduction_radiation_slab(*, length, absorption_coefficient, scattering_coef
             size /= 2
         T[1:-1] += size*step[:-1]
         q += size*step[-1]
-        if np.max(np.abs(step[:-1])) < 1e-12*np.max(T):
+        largest = np.max(np.abs(step[:-1]))
+        # converged, or at the residual's rounding floor: quadratic convergence ends at steps of 2e-12 to 6e-12 of
+        # the largest temperature that no longer shrink (the strict bound alone failed at k = 3e-3 to 1e-2 on Linux
+        # and at the test's k = 1e-2 on macOS)
+        if largest < 1e-12*np.max(T) or (largest < 1e-10*np.max(T) and largest >= previous/2):
             return ConductionRadiationSlab(t, T, float(q))
+        previous = largest
     raise RuntimeError("the conduction-radiation slab did not converge")
