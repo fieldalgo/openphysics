@@ -121,9 +121,9 @@ def test_p4_a_strip_bends_as_beam_theory_says():
     limit = found[2] + (found[2] - found[1]) / (2**order - 1)
     print("P4", found / strip_theory(), order, limit / strip_theory())
     assert abs(limit / strip_theory() - 1) <= 0.03
-    # registered, not met: order 1.20 on the last pair, against 1.5. The mesh, not the force: the same strip without water, under
-    # the pressure as its own load on cells of the same size, has 0.97 and then 1.58 on the next pair (linear tetrahedra are
-    # too stiff in bending, and W-P1-LOCKING says so). Reported in the documentation and pinned here, not asserted.
+    # registered, not met: order 1.20 on the last pair, against 1.5. The mesh, not the force: the same strip on the same meshes
+    # without water, under the pressure as its own load, has the same deflections, and 1.61 on the next pair (linear tetrahedra
+    # are too stiff in bending, and W-P1-LOCKING says so). Reported in the documentation and pinned here, not asserted.
     assert found / strip_theory() == pytest.approx([0.56221, 0.81667, 0.92782], rel=1e-3)
 
 
@@ -303,6 +303,50 @@ def test_the_passages_are_measured_across_the_water():
     assert len(p.faces) and np.allclose(p.width, 0.5e-3, rtol=1e-12) and p.moves.all()
     assert np.allclose(p.weight.sum(axis=1), 1, rtol=0, atol=1e-12) and p.weight.min() > -1e-9
     assert np.allclose(np.abs(p.direction[:, 2]), 1, rtol=0, atol=1e-12)
+
+
+def block_passages():
+    """The passages of a block 2 x 2 x 1 mm on the floor of a duct 6 x 2 x 2 mm open at both ends."""
+    from galerkin.conjugate_heat3d import region_submesh_3d
+    from galerkin.mesh3d import Mesh3D, box_mesh
+    mesh = box_mesh(6e-3, 2e-3, 2e-3, 6, 2, 2)
+    centre = np.asarray(mesh.nodes)[np.asarray(mesh.tets)].mean(axis=1)
+    solid = (centre[:, 0] > 2e-3) & (centre[:, 0] < 4e-3) & (centre[:, 2] < 1e-3)
+    both = Mesh3D(mesh.nodes, mesh.tets, regions=solid.astype(int), region_names=["water", "block"], tagged_faces=mesh.tagged_faces)
+    water, block = region_submesh_3d(both, "water"), region_submesh_3d(both, "block")
+    fluid_nodes, solid_nodes = (np.unique(np.asarray(both.tets)[np.asarray(both.regions) == k]) for k in (0, 1))
+    to_part = np.full(mesh.num_nodes, -1)
+    to_part[solid_nodes] = np.arange(len(solid_nodes))
+    return block, fluid_load3d._passage(water, "interface", {"x0", "x1"}, to_part[fluid_nodes])
+
+
+def test_a_face_that_looks_at_an_opening_has_no_passage_and_an_outer_wall_stands_still():
+    block, passage = block_passages()
+    # the front and the back of the block look out of the duct; its top looks at the lid, 1 mm above
+    assert len(passage.faces) == 8 and np.allclose(passage.direction, [0, 0, 1]) and np.allclose(passage.width, 1e-3)
+    assert not passage.moves.any()
+    lifted = np.zeros((block.num_nodes, 3))
+    lifted[:, 2] = 1e-4
+    change, area = fluid_load3d.width_change(block, passage, lifted)
+    assert np.allclose(change, -0.1) and area.sum() == pytest.approx(4e-6)
+
+
+def test_the_change_told_is_that_of_all_but_one_percent_of_the_area():
+    area = np.ones(1000)
+    for changed, told in ((9, 0.01), (11, -0.2)):
+        change = np.full(1000, 0.01)
+        change[:changed] = -0.2
+        assert change[fluid_load3d.typical_largest(change, area)] == told
+
+
+def test_a_passage_that_closes_is_told_as_closed():
+    base = sandwich("50 bar").results["structure"].summary()["fluid_load"]["largest_passage_width_change"]
+    found = {}
+    for share in (-0.5, -1.2):
+        result = sandwich(f"{50 * share / base!r} bar")
+        (found[share],) = [d.message for d in result.doc.diagnostics if d.code == "W-CHANNEL-DEFORMED"]
+    assert "changes by -50 %" in found[-0.5] and "would be 8 times as large" in found[-0.5]
+    assert "closes a passage" in found[-1.2] and "0.5 mm apart, move 0.6 mm towards each other" in found[-1.2]
 
 
 @pytest.mark.parametrize("damage", ["turned", "twice"])

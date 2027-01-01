@@ -247,21 +247,32 @@ def width_change(part, passage, displacement):
     return np.einsum("fi,fi->f", there - here, passage.direction) / passage.width, area
 
 
+def typical_largest(change, area) -> int:
+    """The position of the largest change in size but for ``LEAST_PART`` of the area."""
+    order = np.argsort(-np.abs(change), kind="stable")
+    return int(order[np.searchsorted(np.cumsum(area[order]), LEAST_PART*area.sum())])
+
+
 def check_deformation(doc, name, part, load_, displacement) -> float | None:
     """The largest change of a passage's width but for ``LEAST_PART`` of the area, signed; ``W-CHANNEL-DEFORMED`` above
     ``LARGEST_CHANGE``. None where no interface face looks at another wall."""
     change, area = width_change(part, load_.passage, displacement)
     if not len(change):
         return None
-    order = np.argsort(-np.abs(change), kind="stable")
-    k = order[np.searchsorted(np.cumsum(area[order]), LEAST_PART*area.sum())]
+    k = typical_largest(change, area)
     largest = float(change[k])
     if abs(largest) > LARGEST_CHANGE:
         from ._small_strain import add
         x, y, z = (float(v) for v in np.asarray(part.nodes)[load_.passage.faces[k]].mean(axis=0) * 1e3)
-        add(doc, CODE, f"physics.{name}", f"the part deforms enough to change a passage of the fluid: its width of "
-            f"{load_.passage.width[k]*1e3:.3g} mm changes by {100*largest:+.2g} % near ({x:.4g}, {y:.4g}, {z:.4g}) mm. The flow was "
-            "solved in the undeformed passage, and the pressure drop of a narrow one goes as its width to the power -3, so the "
-            "flow, its pressure and the temperature there are off by about three times that. Solve the flow again in the "
-            "deformed shape, or stiffen the part")
+        width, where = f"{load_.passage.width[k]*1e3:.3g} mm", f"near ({x:.4g}, {y:.4g}, {z:.4g}) mm"
+        if largest <= -1:
+            add(doc, CODE, f"physics.{name}", f"the part closes a passage of the fluid: its walls, {width} apart, move "
+                f"{-largest*load_.passage.width[k]*1e3:.3g} mm towards each other {where}, so they would meet and the solution has them "
+                "pass through each other. Contact is not modelled and the flow was solved in the open passage, so neither the flow "
+                "nor the deformation holds. Check the loads and their signs, or stiffen the part")
+        else:
+            add(doc, CODE, f"physics.{name}", f"the part deforms enough to change a passage of the fluid: its width of {width} changes "
+                f"by {100*largest:+.2g} % {where}. The flow was solved in the undeformed passage; the pressure drop between plates goes "
+                f"as the width to the power -3, so that of the same flow would be {(1 + largest)**-3:.2g} times as large there. Solve the "
+                "flow again in the deformed shape, or stiffen the part")
     return largest

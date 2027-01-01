@@ -56,6 +56,33 @@ def test_p3_the_force_of_developed_flow_between_plates(model, wall, out):
     assert abs(moment(flow.mesh.linear_mesh, found)[1] - about_y) < 1e-9 * push * L
 
 
+def test_two_fluids_and_an_outlet_held_across_the_flow():
+    """Two layers of different viscosity between plates, and an outlet that holds the velocity across it and gives the traction
+    along it: each plate's drag is the closed form's, whose walls share nodes with both the inlet and the outlet."""
+    from galerkin.mesh3d import Mesh3D
+    mesh = box_mesh(L, W, H, 6, 3, 4, diagonals="alternating")
+    upper = np.asarray(mesh.nodes)[np.asarray(mesh.tets)].mean(axis=1)[:, 2] > H / 2
+    mesh = Mesh3D(np.array(mesh.nodes), np.array(mesh.tets), regions=upper.astype(int), region_names=["thin", "thick"],
+                  tagged_faces=mesh.tagged_faces)
+    mu, gradient, outlet = {"thin": MU, "thick": 3 * MU}, 4e3, 7.0            # Pa s, Pa/m, Pa
+    a = gradient * H / 2 * (1 / mu["thin"] + 3 / mu["thick"]) / (1 / mu["thin"] + 1 / mu["thick"]) / 2     # the shear stress at z = 0
+
+    def velocity(x):
+        z = x[:, 2]
+        low = (a * z - gradient * z**2 / 2) / mu["thin"]
+        high = (a * (z - H) - gradient * (z**2 - H**2) / 2) / mu["thick"]
+        return np.column_stack([np.where(z <= H / 2, low, high), 0 * z, 0 * z])
+    given = dict(dynamic_viscosity=mu, traction={"x1": (-outlet, 0.0, 0.0)},
+                 prescribed_velocity={"x0": velocity, "x1": (None, 0.0, 0.0), "y0": (None, 0.0, None), "y1": (None, 0.0, None),
+                                      "z0": (0.0, 0.0, 0.0), "z1": (0.0, 0.0, 0.0)})
+    flow = solve_stokes_3d(mesh, **given)
+    push = (outlet + gradient * L / 2) * L * W
+    for wall, out, shear in (("z0", -1.0, a), ("z1", 1.0, gradient * H - a)):
+        found = wall_force_3d(flow, wall, **given)
+        assert np.allclose(found.force.sum(axis=0), [shear * L * W, 0.0, out * push], rtol=0, atol=1e-9 * push)
+        assert abs(found.force[:, 0].sum() / (shear * L * W) - 1) < 1e-9
+
+
 def still():
     """Water at rest under gravity in a box, open at the top."""
     mesh = box_mesh(L, W, H, 5, 3, 4)

@@ -4946,7 +4946,7 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Impact:** Multiphysics documents: several physics on one geometry, and couplings: not established: "H3 stress, extrude"
 - **Item** ([The force of the fluid on the part](../packages/simcase/multiphysics_document.md#the-force-of-the-fluid-on-the-part)): Check: P4 a thin strip, its order; Case: clamped ends, length / thickness 10, 2 bar, at 0.2, 0.1 and 0.05 mm (0.562, 0.817 and 0.928 of beam theory); Threshold: order ≥ 1.5 on the last pair; Measured: **1.20: registered, not met**
   - **Cause:** "the mesh, not the force"
-  - **Next action:** "1.58 on the next pair (run afterwards)"
+  - **Next action:** "order 1.61 on the next pair (0.025 mm, run afterwards: 0.964 of beam theory)"
   - **Impact:** Multiphysics documents: several physics on one geometry, and couplings: not established: "P4 a thin strip, its order"
 - **Item** ([A part that a current heats and a fluid cools](../packages/simcase/multiphysics_document.md#a-part-that-a-current-heats-and-a-fluid-cools)): Check: J4 the heat the air takes away; Case: the busbar at its 0.5 mm with 0.2, 0.5 and 1 m/s: generated heat − net enthalpy outflow − heat through outer faces; Threshold: 1e-3 of the heat; Measured: 1.9e-3, 4.2e-3, 6.9e-3 (**registered, not met**)
   - **Cause:** "the mesh of the flow, not the coupling"

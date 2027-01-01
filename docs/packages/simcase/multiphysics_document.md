@@ -522,7 +522,9 @@ shear gives 0.40 µm: four linear tetrahedra through the cover are 19 % too stif
 - **One way, small deformation.** The flow is that of the undeformed passage. Where the part changes the width of a passage by
   more than 3 % on over 1 % of the interface, `W-CHANNEL-DEFORMED` names the place: between plates the pressure drop goes as the
   width to the power −3, so 3 % is about 10 %. The width is measured along the normal of each interface face, and an outer wall of
-  the fluid is taken to stand still. The warning does not correct anything.
+  the fluid is taken to stand still. Where the walls would meet, it says that the passage closes. The warning does not correct
+  anything, and it can come late: with two linear elements through a wall, a bending and its change of the width come out 44 % too
+  small (P4).
 - **Bending needs cells.** The structure takes four-node tetrahedra, which are too stiff in bending: in check P4 a strip with 2, 4
   and 8 cells through its thickness deflects by 56, 82 and 93 % of beam theory. `W-P1-LOCKING` estimates the error. For a thin wall
   solve the pressure with second-order elements in [`mechanics.elasticity3d`](mechanics_elasticity3d.md) as well.
@@ -550,9 +552,10 @@ Checks P1 to P12, fixed before the code
 | P11 the warning | a passage that changes by 2.9 and by 3.1 % | silent; told | as registered |
 | P12 damaged on purpose | the sign turned, friction left out, the inlet's share left in, midpoint forces dropped, the level twice | caught | 5/5 |
 
-**Cause of the P4 miss:** the mesh, not the force. The same strip without water, under the pressure as its own load on cells of
-the same size, converges with order 0.97, and 1.58 on the next pair (run afterwards): linear tetrahedra reach their order in
-bending late.
+**Cause of the P4 miss:** the mesh, not the force. The same strip on the same meshes without water, under the pressure as its own
+load, gives the same deflections to the four digits above, and order 1.61 on the next pair (0.025 mm, run afterwards: 0.964 of beam
+theory): linear tetrahedra reach their order in bending late. Hexahedra of 27 nodes give 0.977, so beam theory is 2.3 % above
+the solid's own deflection, and the extrapolation of these meshes, which passes its threshold, is 3.7 % above it.
 
 ## A part that a current heats and a fluid cools
 
