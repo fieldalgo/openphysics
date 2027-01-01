@@ -66,3 +66,37 @@ test('a pair with a body the study leaves out is not named; two pairs are named 
  assert.match(both.en,/^Current passes across the pairs in contact \(Part body3 · Part body6, Part body6 · Part body9\)/);
  assert.deepEqual(K.contactNotes({kind:'electric'},[]),[],'no pair in contact: no note, as before');
 });
+
+test('the refusals of section 11.9 in words, each saying what to do, in English and Korean',async()=>{
+ const W=await import(root+'workspace-cad-ko.mjs');
+ const R=(code,params,doc=null)=>W.cadRefusal({code,params,path:''},doc);
+ const move=(bodies,kind,axis,point_mm)=>({bodies,motion:{kind,axis,...point_mm?{point_mm}:{}}});
+ const plate={reason:'contact_free',bodies:['body6'],free:[{moves:[move(['body6'],'translation','x')]},{moves:[move(['body6'],'translation','y')]},{moves:[move(['body6'],'rotation','z',[10,5,7.5])]}]};
+ let r=R('CAD_STRUCTURE_ANCHOR',plate);
+ assert.equal(r.en,'With its supports and the contacts it touches, body6 can still move: moving along x; moving along y; turning about the z axis through (10, 5, 7.5) mm. A contact only pushes: it does not hold bodies against sliding along it, turning on it or moving away from it. Add a support along these motions (a fixed face, a prescribed displacement or a symmetry plane).');
+ assert.match(r.ko,/^body6은\(는\) 지지 조건과 서로의 접촉만으로는 아직 움직일 수 있습니다: x 방향 이동; y 방향 이동; \(10, 5, 7\.5\) mm를 지나는 z축 둘레 회전\. .*지지 조건\(고정 면, 변위 지정, 대칭면\)을 더하세요\.$/);
+ r=R('CAD_STRUCTURE_ANCHOR',{reason:'contact_free',bodies:['body3','body6'],free:[{moves:[move(['body3'],'translation','z'),move(['body6'],'translation','z')]}]});
+ assert.match(r.en,/^With their supports and the contacts between them, body3 and body6 can still move: body3 moving along z together with body6 moving along z\. .* Add a support along this motion/);
+ r=R('CAD_STRUCTURE',{reason:'contact_lifts',bodies:['body6'],one_way:true,free:[{moves:[move(['body6'],'translation','z')]}]});
+ assert.match(r.en,/^The load pulls body6 off what holds it: moving along z\. A contact can only push, so nothing balances this load\. Change the load, or add a support that takes it\.$/);
+ assert.match(r.ko,/하중을 바꾸거나, 그것을 받는 지지 조건을 더하세요\.$/);
+ r=R('CAD_STRUCTURE',{reason:'contact_unfixed',bodies:['body6'],one_way:true,free:[{moves:[move(['body6'],'translation','x')]}]});
+ assert.match(r.en,/^The load is balanced, but body6 can still move one way: moving along x, away from a contact that only holds it on one side, so where it ends up is not decided\. Add a support along this motion\.$/);
+ r=R('CAD_STRUCTURE',{reason:'contact_unfixed',bodies:['body6'],one_way:false,free:[{moves:[move(['body6'],'translation','x')]}]});
+ assert.doesNotMatch(r.en,/one way/);
+ assert.match(R('CAD_STRUCTURE',{reason:'contact_settle',iterations:50}).en,/^The solve did not settle where the bodies press on each other after 50 tries\. .*smaller mesh size, and run again\.$/);
+ assert.match(R('CAD_STRUCTURE',{reason:'contact_missed',pair:'~body3|body6',overlap_mm:0.0123}).en,/^The load presses body3 · body6 into each other by 0\.0123 mm, but the contact carried no force there\. Give the touching faces a smaller mesh size and run again\.$/);
+ assert.match(R('CAD_STRUCTURE',{reason:'contact_kind',pairs:['~body3|body6']}).en,/^A thermo-structural study cannot solve a pair in contact \(body3 · body6\) in this version: .* or leave one of its bodies out under Bodies solved\.$/);
+ r=R('CAD_STRUCTURE',{reason:'contact_memory',unknowns:120000,contact_vertices:4000,need_mb:9000.4,limit_mb:8192,element_order:2});
+ assert.match(r.en,/^The contact solve would need about 9,000 MB, more than the limit of 8,192 MB \(4,000 vertices on the touching faces, 120,000 unknowns\)\. Nothing was solved\. Use a larger mesh size or first order\.$/);
+ assert.match(r.ko,/메시 크기를 키우거나 1차로 푸세요\.$/);
+ assert.match(R('CAD_STRUCTURE',{reason:'contact_memory',need_mb:9000,limit_mb:8192,element_order:1}).ko,/메시 크기를 키우세요\.$/);
+ assert.match(R('CAD_STRUCTURE',{reason:'contact'}).en,/^The contact result failed a check before it was saved .* Nothing was saved\./);
+ assert.match(R('CAD_STRUCTURE',{reason:'contact_not_built',pairs:['~body3|body6']}).en,/^This study solves a pair in contact \(body3 · body6\), and the contact solve is not built yet\. Set the pair to bonded or separated for now\.$/);
+ // an assembly's bodies by their instance names
+ const asm={kind:'assembly',instances:[{id:'inst4',name:'Base'},{id:'inst5',name:'Lid'}]};
+ assert.match(R('CAD_STRUCTURE',{reason:'contact_missed',pair:'~inst4:body3|inst5:body3',overlap_mm:0.5},asm).en,/presses Base \(inst4:body3\) · Lid \(inst5:body3\) into each other/);
+ for(const reason of ['contact_lifts','contact_unfixed','contact_settle','contact_missed','contact_kind','contact_memory','contact','contact_not_built'])
+  assert.doesNotMatch(JSON.stringify(R('CAD_STRUCTURE',{reason,bodies:['body6'],pairs:['~body3|body6'],free:plate.free})),/slave|master|active set|multiplier|Lagrange/i,reason);
+ assert.match(R('CAD_STRUCTURE',{reason:'balance',error_rel:1e-3}).en,/^The structural solution failed its force balance/,'other reasons as before');
+});
