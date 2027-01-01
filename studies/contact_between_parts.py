@@ -1100,6 +1100,7 @@ class Saddle:
         from galerkin import _amg
         self.interpolation = _amg.vertex_interpolation(model.ends, model.vertices) if model.order == 2 else None
         self.steps, self.setup_s, self.iterate_s, self.refinements = [], 0.0, 0.0, []
+        self.kept, self.refactor, self.factors, self.factor_s, self.baseline = None, True, 0, 0.0, {}   # 11
 
     def _system(self, rows):
         from galerkin import _amg
@@ -1109,6 +1110,20 @@ class Saddle:
         S = S_full[self.free][:, self.free].tocsr()
         if self.model.order == 2:
             cycle, _ = _amg.two_level_elastic_preconditioner(S_full, self.held, self.model.x, self.interpolation)
+        elif self.inner == "kept":                                                    # 11: one factor kept across sets
+            if self.refactor:
+                from galerkin.core.cholesky import Fronts
+                from galerkin._structural_eigen import _with_transpose
+                began = time.perf_counter()
+                Sc = S.tocsc()
+                Sc.sum_duplicates()
+                Sc.sort_indices()
+                Sc = _with_transpose(Sc)
+                node = self.free // 3
+                self.kept = None
+                self.kept = Fronts(Sc, self.model.x[node], np.unique(self.model.place[node], return_inverse=True)[1].ravel()).factor(Sc)
+                self.factor_s, self.factors, self.refactor, self.baseline = time.perf_counter() - began, self.factors + 1, False, {}
+            cycle = self.kept.solve
         elif self.inner == "cycle":                                                   # 10: one V-cycle at first order
             cycle, _ = _amg.elastic_preconditioner(S_full, self.held, self.model.x)
         else:                                                                           # 10: a factor of S_A
@@ -1149,8 +1164,14 @@ class Saddle:
         A = spla.LinearOperator((n + m,) * 2, matvec=matvec, dtype=float)
         M = spla.LinearOperator((n + m,) * 2, matvec=precondition, dtype=float)
         x, info = spla.minres(A, rhs, x0=x0, rtol=rtol, maxiter=5000, M=M, callback=step)
-        self.iterate_s += time.perf_counter() - start
+        spent = time.perf_counter() - start
+        self.iterate_s += spent
         self.steps.append(count[0])
+        if self.inner == "kept" and self.model.order == 1 and count[0]:               # 11: the rule to factor again
+            if rtol not in self.baseline:
+                self.baseline[rtol] = count[0]
+            elif (count[0] - self.baseline[rtol]) * spent / count[0] > self.factor_s:
+                self.refactor = True
         print(json.dumps(dict(set=len(self.steps), rows=m, steps=count[0], rtol=rtol, info=int(info),
                               s=round(self.iterate_s, 1))), file=sys.stderr, flush=True)
         if info:
@@ -1317,12 +1338,37 @@ def saddle1(path, inner="cycle"):
                equilibrium=float(np.abs(residual).max() / max(np.abs(f[freed]).max(), np.abs(contact.G.T @ p).max())),
                min_pressure=float(p.min() / p.max()), min_gap=float(g.min() / np.abs(u).max()),
                complementarity=float(np.abs(p * g).max() / (p.max() * np.abs(g).max())))
-    saved = Path(path).with_name(f"w_{Path(path).stem}_1_0.1.npz")
-    if saved.exists():
-        ref = np.load(saved)
-        row.update(same_set=bool(np.array_equal(ref["active"], active)), difference=float(np.abs(ref["p"] - p).max() / ref["p"].max()))
+    row.update(factors=system.factors)
+    for name, saved in (("", Path(path).with_name(f"w_{Path(path).stem}_1_0.1.npz")),
+                        ("_reference11", Path(f"{path[:-4]}_reference11.npz"))):
+        if saved.exists():
+            ref = np.load(saved)
+            row.update({f"same_set{name}": bool(np.array_equal(ref["active"], active)),
+                        f"difference{name}": float(np.abs(ref["p"] - p).max() / ref["p"].max())})
     np.savez(f"{path[:-4]}_saddle1.npz", p=p, active=active)
     say(**row, s=round(time.perf_counter() - began, 1))
+
+
+def reference11(path):
+    """11: the reference on 10a's set (the fifth round's) of 5g's plate held by contact alone: one factor of the set's
+    S_A, MINRES to 1e-11 from zero, then Saddle.refine to 1e-11; saved as <plates>_reference11.npz."""
+    model, fixed, f, values = _plates(path, 1, 1)
+    contact, K = Contact(model), model.stiffness()
+    system = Saddle(model, K, contact, fixed, 0.1, "factor")
+    ref = np.load(Path(path).with_name(f"w_{Path(path).stem}_1_0.1.npz"))
+    rows = np.flatnonzero(ref["active"])
+    u = np.zeros(model.size)
+    u[fixed] = values
+    right, gap0 = (f - K @ u)[system.free], contact.G @ u
+    began = time.perf_counter()
+    x, pA = system._solve(rows, right, gap0, np.zeros(len(system.free) + len(rows)), 1e-11)
+    x, pA = system.refine(right, gap0, x, pA, 1e-11)
+    p = np.zeros(len(contact.weight))
+    p[rows] = pA
+    np.savez(f"{path[:-4]}_reference11.npz", p=p, active=ref["active"])
+    say(question="reference11", part=Path(path).stem, steps=system.steps, refinements=system.refinements,
+        difference_fifth=float(np.abs(p - ref["p"]).max() / ref["p"].max()), min_pressure=float(p.min() / p.max()),
+        s=round(time.perf_counter() - began, 1))
 
 
 def check10(path):
@@ -2224,7 +2270,7 @@ if __name__ == "__main__":
     import os                                                                         # STUDY_PACKAGES: another checkout's packages
     sys.path[:0] = [str(p) for p in sorted((Path(os.environ.get("STUDY_PACKAGES", Path(__file__).resolve().parents[1] / "packages"))).glob("*/src"))]
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("question", choices=["check", "mesh", "pin", "held", "q1", "q2", "q3", "q4", "q5", "iterate", "liftoff", "normals", "bounded", "pressure", "second", "saddle", "engine2", "saddle1", "check10"])
+    parser.add_argument("question", choices=["check", "mesh", "pin", "held", "q1", "q2", "q3", "q4", "q5", "iterate", "liftoff", "normals", "bounded", "pressure", "second", "saddle", "engine2", "saddle1", "check10", "reference11"])
     parser.add_argument("more", nargs="*", help="mesh OUT; q1 PLATES.npz whole|once|contact3d [1|2]")
     given = parser.parse_args()
     more = given.more[:2] + [int(v) for v in given.more[2:]]
