@@ -1,7 +1,7 @@
 {
  "durations": {
   "seconds": {
-   "tests/simcase/test_multiphysics_current_cooled3d.py": 30.0
+   "tests/simcase/test_multiphysics_current_cooled3d.py": 28.0
   }
  }
 }

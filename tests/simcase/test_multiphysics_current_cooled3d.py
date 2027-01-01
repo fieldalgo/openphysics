@@ -100,8 +100,9 @@ def balances(result, most=1e-9):
 
 # -- J1 ------------------------------------------------------------------------------------------
 
-@pytest.mark.parametrize("pad", [False, True], ids=["bare", "pad"])
-@pytest.mark.parametrize("route", ROUTES)
+@pytest.mark.parametrize("route, pad", [
+    ("extrude", False), ("meshloom", True), pytest.param("extrude", True, marks=pytest.mark.slow),
+    pytest.param("meshloom", False, marks=pytest.mark.slow)], ids=lambda v: v if isinstance(v, str) else ("pad" if v else "bare"))
 def test_j1_a_uniform_current_under_still_water(route, pad):
     still = {**STILL, "element_order": 2, "prescribed_temperature": {"{z1}": "300 K"}}
     layers = [("plate", 1, "metal"), *([("pad", 0.5, "pad")] if pad else []), ("water", 1, "water")]
@@ -181,7 +182,8 @@ def test_j3_two_conductors_share_the_current_by_their_resistances(parts):
 
 # -- J4, J6 --------------------------------------------------------------------------------------
 
-@pytest.mark.parametrize("name, order", [("extrude", 1), ("extrude", 2), ("block", 1), ("block", 2)])
+@pytest.mark.parametrize("name, order", [("extrude", 1), ("extrude", 2), pytest.param("block", 1, marks=pytest.mark.slow),
+                                         ("block", 2)])
 def test_j4_and_j6_the_chain_is_the_python_route_bit_for_bit(name, order):
     from galerkin.conjugate_heat3d import region_submesh_3d, solve_conjugate_heat_3d
     from galerkin.electric3d import solve_steady_electric_3d
