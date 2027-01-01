@@ -60,7 +60,7 @@ export const STRINGS=Object.freeze({
   held_still:'held still',limp_cloth:'limp cloth',airtight_film:'airtight film',
   add_layer:'Add an absorber, a plate or a screen',absorber:'Absorber',what:'What',choose:'choose',place:'Where',between:'between {a} and {b}',
   no_place:'No free boundary between two regions. A plate or a screen lies between two regions of the gas or on an absorber: split the region in the document first.',
-  lies:'Lies {where}.',remove:'Remove',remove_layer:'Removes {name} from the model. Its boundary keeps the name {name} in the geometry. There is no undo.',
+  lies:'Lies {where}.',remove:'Remove',remove_film:'The film {name} lies between two absorbers. A film lies only between a moving frame and the gas, so the run refuses it. This removes the film; its boundary keeps the name {name} in the geometry. There is no undo.',remove_layer:'Removes {name} from the model. Its boundary keeps the name {name} in the geometry. There is no undo.',
   above:'above {v}',at_least:'at least {v}',at_most:'at most {v}',below:'below {v}',usual:'usually {a} to {b}{unit}'}),
  ko:Object.freeze({title:'경계층 손실이 있는 음향',kind:'음향(경계층 손실)',
   wall_model:'벽 모델',boundary_layer:'경계층을 벽 조건으로',resolved_read_only:'이 문서는 경계층을 풀어 냅니다(wall_model "resolved"). 화면은 읽기 전용으로 보이며, Python과 명령줄에서 실행합니다.',
@@ -101,7 +101,7 @@ export const STRINGS=Object.freeze({
   held_still:'고정됨',limp_cloth:'늘어진 천',airtight_film:'공기가 통하지 않는 막',
   add_layer:'흡음재, 판, 스크린 더하기',absorber:'흡음재',what:'종류',choose:'선택',place:'자리',between:'{a}와 {b} 사이',
   no_place:'두 영역 사이에 빈 경계가 없습니다. 판이나 스크린은 기체의 두 영역 사이나 흡음재 위에 놓입니다. 먼저 문서에서 영역을 나누세요.',
-  lies:'자리: {where}.',remove:'지우기',remove_layer:'모델에서 {name}을(를) 지웁니다. 그 경계는 형상에서 {name}이라는 이름을 유지합니다. 되돌릴 수 없습니다.',
+  lies:'자리: {where}.',remove:'지우기',remove_film:'막 {name}이(가) 두 흡음재 사이에 있습니다. 막은 움직이는 골격과 기체 사이에만 놓이므로 실행이 거부합니다. 막을 지우며, 그 경계는 형상에서 {name}이라는 이름을 유지합니다. 되돌릴 수 없습니다.',remove_layer:'모델에서 {name}을(를) 지웁니다. 그 경계는 형상에서 {name}이라는 이름을 유지합니다. 되돌릴 수 없습니다.',
   above:'{v} 초과',at_least:'{v} 이상',at_most:'{v} 이하',below:'{v} 미만',usual:'보통 {a}–{b}{unit}'}),
 });
 export const W=STRINGS.en;
@@ -329,6 +329,8 @@ const frameOf=(p,record)=>p.frame??(record?.frame_mass_density!==undefined&&p.mo
 const wallField=(region,name)=>`wall:${region}:${name}`,filmField=(region,p)=>`film:${region}:${p.selection??''}:${(p.between??[]).join('|')}`;
 /** The faces of a region that can carry a glued film: towards the gas, with nothing else on them. */
 const facesOf=(doc,region,layout)=>{const {e}=entryOf(doc);return (layout?.places??[]).filter(p=>p.between?.includes(region)&&!p.between.some(r=>r!==region&&porousOf(e).includes(r))&&(!p.held||p.held[0]==='bonded_sheets'));};
+/** The films on `region` that no longer face the gas (the region before them became an absorber): no field of the form holds them. */
+const strandedFilms=(doc,region,layout)=>{const {e}=entryOf(doc);return Object.keys(e.bonded_sheets??{}).filter(name=>{const pair=pairOf(doc,name,layout);return pair?.includes(region)&&pair.every(r=>porousOf(e).includes(r));});};
 /** The wall mountings and films of `region` go, but for walls that another moving frame touches too; a plate there that was glued on now
  * touches a frame that does not move, unless the region itself is `gone`. */
 function dropMounting(doc,e,region,layout,gone=false){
@@ -404,7 +406,7 @@ export function addLayer(doc,v,layout=null){
 /** Take an absorber, a plate or a screen out of the entry. A boundary selection stays in the geometry; the region of an
  * absorber holds the gas again, and its material stays, since another region may use it. */
 export function removeLayer(doc,key,name,layout=null){
- const out=copy(doc),{e}=entryOf(out);if(!['perforated_plates','acoustic_screens','porous_regions'].includes(key)||!e[key]?.[name])fail(`No ${name} in ${key}.`);
+ const out=copy(doc),{e}=entryOf(out);if(!['perforated_plates','acoustic_screens','porous_regions','bonded_sheets'].includes(key)||!e[key]?.[name])fail(`No ${name} in ${key}.`);
  if(key==='porous_regions'){if(e[key][name].frame==='moving')dropMounting(out,e,name,layout,true);
   for(const f of component(out).features??[])if(f.name===name)f.material=gasName(out);
   // a plate that touched it touches gas now, unless another absorber lies on its other side
@@ -469,7 +471,7 @@ export function settingsOf(doc,selection,h){
  const row=rows(doc).find(r=>r[0]===selection);if(!row)return '';
  if(selection.startsWith('porous.')){const region=selection.slice(7),p=e.porous_regions[region],m=regionMaterial(doc,region),layout=h.layout?.()??null;
   return h.form(`data-ac-porous="${h.esc(region)}"`,`${W.porous}: ${region}`,carried(h,'layout',layout)+absorberFields(doc,region,p,doc.materials?.[m]??{},h))+
-   `<p class="note">${h.esc(W.sources)}</p>`+acceptedNote(p,h)+h.refusedAt(selection)+removeHtml('porous_regions',region,h,words('remove_absorber',{name:region,material:m}),layout);}
+   `<p class="note">${h.esc(W.sources)}</p>`+acceptedNote(p,h)+h.refusedAt(selection)+strandedFilms(doc,region,layout).map(name=>removeHtml('bonded_sheets',name,h,words('remove_film',{name}),null,true)).join('')+removeHtml('porous_regions',region,h,words('remove_absorber',{name:region,material:m}),layout);}
  let html='';
  if(row[3].length)html+=h.form(`data-ac-row="${h.esc(selection)}"`,row[1],row[3].map(f=>h.input(f.label,labelOf(h,f),textOf(getAt(holder(copy(doc),f),f.path))??'')).join(''));
  return html+h.refusedAt(selection);
@@ -479,7 +481,7 @@ export function settingsOf(doc,selection,h){
 const carried=(h,name,value)=>value?`<input type="hidden" name="${name}" value="${h.esc(JSON.stringify(value))}">`:'';
 const liesNote=(pair,h)=>pair?`<p class="note">${h.esc(words('lies',{where:pairText(pair)}))}</p>`:'';
 /** Remove, behind one line that says what goes. A button, not a form: Apply never removes. */
-const removeHtml=(key,name,h,says=words('remove_layer',{name}),layout=null)=>h.more(`${W.remove}…`,`<p class="note">${h.esc(says)}</p><button type="button" data-ac-remove="${h.esc(key)}" data-ac-name="${h.esc(name)}"${layout?` data-ac-layout="${h.esc(JSON.stringify(layout))}"`:''}>${h.esc(`${W.remove} ${name}`)}</button>`);
+const removeHtml=(key,name,h,says=words('remove_layer',{name}),layout=null,open=false)=>h.more(`${W.remove}…`,`<p class="note">${h.esc(says)}</p><button type="button" data-ac-remove="${h.esc(key)}" data-ac-name="${h.esc(name)}"${layout?` data-ac-layout="${h.esc(JSON.stringify(layout))}"`:''}>${h.esc(`${W.remove} ${name}`)}</button>`,open);
 const quantityInput=(h,key,label,value)=>h.input(key,labelOf(h,{label,quantity:key}),textOf(value)??'','',rangeText(key));
 const bareInput=(h,key,value)=>h.input(key,W[key],textOf(value)??'','',rangeText(key));
 const choose=list=>[['',`— ${W.choose} —`],...list.map(k=>[k,W[k]])];
