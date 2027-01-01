@@ -772,6 +772,15 @@ def solid_first_period_2d(mesh, *, youngs_modulus, poisson_ratio, solid_mass_den
     stiffness at rest and its consistent mass, the tags of ``prescribed_displacement`` held and the interface free.
     None when it cannot be found (no held degrees of freedom, or the eigensolver fails). The fluid's added mass only
     makes the coupled period longer."""
+    try:
+        return _solid_first_period_2d(mesh, youngs_modulus, poisson_ratio, solid_mass_density, prescribed_displacement,
+                                      solid_region)
+    except Exception:                                      # noqa: BLE001 — the check then says nothing of ringing
+        return None
+
+
+def _solid_first_period_2d(mesh, youngs_modulus, poisson_ratio, solid_mass_density, prescribed_displacement,
+                           solid_region):
     from scipy.sparse.linalg import eigsh
     part, _map = region_submesh(mesh, solid_region)
     lam, mu = _lame(youngs_modulus, poisson_ratio)
@@ -792,11 +801,8 @@ def solid_first_period_2d(mesh, *, youngs_modulus, poisson_ratio, solid_mass_den
         return None
     free = np.ones(size, dtype=bool)
     free[np.concatenate([held, held + solid.n2])] = False
-    try:
-        value = eigsh(stiffness[free][:, free].tocsc(), k=1, M=mass[free][:, free].tocsc(), sigma=0.0, which="LM",
-                      return_eigenvectors=False)[0]
-    except Exception:                                      # noqa: BLE001 — the check then says nothing of ringing
-        return None
+    value = eigsh(stiffness[free][:, free].tocsc(), k=1, M=mass[free][:, free].tocsc(), sigma=0.0, which="LM",
+                  return_eigenvectors=False)[0]
     return float(2 * np.pi / np.sqrt(value)) if value > 0 and np.isfinite(value) else None
 
 

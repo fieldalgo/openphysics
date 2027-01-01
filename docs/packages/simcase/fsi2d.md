@@ -45,7 +45,8 @@ triangles, and 8 coupling iterations. The tip moves 15.8 mm downstream.
 
 `examples/simcase/fsi_flap_startup.json` is the same flap with the solid's density (10 kg/m³), as
 `fsi.transient2d`. Its inflow rises from rest to 0.1 m/s over 0.2 s, by a time table, and the run takes 20 steps of
-0.02 s, about 35 s on one thread. The tip probe and the force histories of the flap and the floor show the start-up.
+0.02 s, about 35 s on one thread. In long runs the peak can grow by about the coarse run's history, since the run's own fields stay in memory
+while the coarse run is solved. The tip probe and the force histories of the flap and the floor show the start-up.
 It raises `W-FSI-INTERFACE-POWER` (see [the interface-power check](#the-interface-power-check)).
 
 ## Input
@@ -360,8 +361,12 @@ instant is left out of both) and compares the largest displacement of the solid'
   text also gives, for information, how much the last 10 % of the steps (the RMS of the largest interface
   displacement there) and the largest force on the interface change at twice the step; those numbers never decide
   the warning.
-- An inflow that starts suddenly (at the first instant it differs from the fluid at rest by more than 5 % of its
-  largest value) cannot be checked by comparing steps: `W-FSI-TIME-STEP-UNCHECKED`. Give it a rise.
+- An inflow or moving wall that starts suddenly (at the first instant a prescribed velocity differs from the fluid at
+  rest by more than 5 % of its largest value) cannot be checked by comparing steps: `W-FSI-TIME-STEP-UNCHECKED`. Give
+  it a rise.
+- If the check itself fails, the run keeps its result and reports `W-CHECK-FAILED` at `physics.<name>`: compare a
+  run at half the time step yourself. The information-only numbers are left out when they cannot be measured; they
+  never change the verdict.
 - The run at twice the step failing or growing (its largest displacement more than twice this run's) is also
   `W-FSI-TIME-STEP-UNCHECKED`; the result is kept, but nothing confirms it.
 - When the solid's first period without fluid has fewer than 4 steps, `I-FSI-TIME-STEP-RINGING`: ringing at that
