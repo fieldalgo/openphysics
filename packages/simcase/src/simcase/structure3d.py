@@ -327,7 +327,7 @@ def contact_surface_normals(kind, points, rough_normals):
 
 
 def solve_matched_contact3d(mesh, prescribed_displacement, youngs_modulus, poisson_ratio, pairs, traction=None,
-                            body_force_density=None, normals=None):
+                            body_force_density=None, normals=None, quadratic=None):
     """Frictionless contact on the matched faces of a split CAD mesh (cad_document_v17.md section 11): galerkin's
     ``matched_contact3d.solve_matched_contact_3d`` with each connected part of ``mesh`` (tetrahedra joined through shared
     nodes, a group of bonded bodies) as one of its bodies.
@@ -337,7 +337,10 @@ def solve_matched_contact3d(mesh, prescribed_displacement, youngs_modulus, poiss
     ``{region name: value}``; ``traction`` maps face tags to what galerkin takes; ``body_force_density`` is (3,) or one per
     tetrahedron (T, 3). ``pairs``: ``[(slave tag, master tag)]``, tags of ``mesh.tagged_faces`` on two different parts whose
     faces coincide vertex for vertex. ``normals``: None or one entry per pair, None or ``callable(points, facet_normals)``,
-    the outward unit normal of the slave's surface.
+    the outward unit normal of the slave's surface. ``quadratic``: None (four-node elements), or the ten-node mesh of
+    ``mesh`` (``quadratic_mesh3d``'s, or ``curved_mesh3d``'s where the edge nodes follow the CAD): each part is then solved
+    on its own ten-node mesh with the same edge nodes, and ``prescribed_displacement`` and the results are in
+    ``quadratic``'s numbering (the vertices, then one node per edge); the pressure stays on the slave's vertices.
 
     Returns ``(solution, solver_version, warnings)``. ``solution`` holds, in the numbering of ``mesh``, the displacement,
     the applied, reaction and contact forces (N, 3), the strain and stress (T, 3, 3), ``pairs`` (per pair ``nodes`` of the
@@ -369,12 +372,33 @@ def solve_matched_contact3d(mesh, prescribed_displacement, youngs_modulus, poiss
     tagged = {t: np.asarray(f, dtype=np.int64) for t, f in (mesh.tagged_faces or {}).items()}
     owner_of = {t: int(part[f[0, 0]]) for t, f in tagged.items() if len(f)}
     force = None if body_force_density is None else np.asarray(body_force_density, dtype=float)
+    total, node_part, node_local, glob = len(nodes), part, local, [m for m in members]
+    if quadratic is not None:
+        from galerkin.curved_mesh3d import CurvedMesh3D
+        from galerkin.quadratic_mesh3d import QuadraticMesh3D
+        qnodes, qedges = np.asarray(quadratic.nodes, dtype=float), np.asarray(quadratic.edges, dtype=np.int64)
+        if not np.array_equal(np.asarray(quadratic.tets)[:, :4], tets) or len(qnodes) != len(nodes) + len(qedges):
+            raise ValueError("the ten-node mesh is not that of the four-node mesh")
+        edge_node = {(int(a), int(b)): len(nodes) + e for e, (a, b) in enumerate(qedges)}
+        total = len(qnodes)
+        node_part = np.concatenate([part, part[qedges[:, 0]]])
+        node_local = np.full(total, -1, dtype=np.int64)
     bodies = []
     for k in range(count):
         faces = {t: local[f] for t, f in tagged.items() if owner_of.get(t) == k}
         sub = Mesh3D(nodes[members[k]], local[tets[cells[k]]], regions=regions[cells[k]], region_names=names,
                      tagged_faces=faces)
-        held = {(int(local[n]), int(c)): float(v) for (n, c), v in prescribed_displacement.items() if part[n] == k}
+        if quadratic is not None:
+            # the part's own ten-node mesh, each edge node where the whole mesh has it (members is ascending, so
+            # the local ends of an edge keep their order)
+            lifted = QuadraticMesh3D(sub)
+            ends = members[k][np.asarray(lifted.edges)]
+            glob[k] = np.concatenate([members[k], [edge_node[(int(a), int(b))] for a, b in ends]]).astype(np.int64)
+            node_local[glob[k]] = np.arange(len(glob[k]))
+            sub = CurvedMesh3D(lifted, qnodes[glob[k][len(members[k]):]]) if isinstance(quadratic, CurvedMesh3D) \
+                else lifted
+        held = {(int(node_local[n]), int(c)): float(v) for (n, c), v in prescribed_displacement.items()
+                if node_part[n] == k}
         load = None if traction is None else {t: v for t, v in traction.items() if owner_of.get(t) == k}
         extra = {}
         if force is not None:
@@ -383,7 +407,7 @@ def solve_matched_contact3d(mesh, prescribed_displacement, youngs_modulus, poiss
                                     prescribed_displacement=held, traction=load or None, **extra))
     contact = [ContactPair3D((owner_of[a], a), (owner_of[b], b)) for a, b in pairs]
     in_pair = {owner_of[t] for pair in pairs for t in pair}
-    loose = {(n, c): v for (n, c), v in prescribed_displacement.items() if part[n] not in in_pair}
+    loose = {(n, c): v for (n, c), v in prescribed_displacement.items() if n < len(nodes) and part[n] not in in_pair}
     _check_supports(types.SimpleNamespace(nodes=nodes, tets=tets[np.isin(of_tet, sorted(set(range(count)) - in_pair))],
                                           regions=regions[np.isin(of_tet, sorted(set(range(count)) - in_pair))],
                                           region_names=names), loose)
@@ -420,17 +444,17 @@ def solve_matched_contact3d(mesh, prescribed_displacement, youngs_modulus, poiss
                 warnings.warn_explicit(w.message, w.category, w.filename, w.lineno)     # not ours to word: passed on
             else:
                 found.append({"code": code, "message": str(w.message)})
-    n3 = lambda: np.zeros((len(nodes), 3))                                                  # noqa: E731
+    n3 = lambda: np.zeros((total, 3))                                                       # noqa: E731
     out = dict(displacement=n3(), applied_force=n3(), reaction_force=n3(), contact_force=n3(),
                strain=np.zeros((len(tets), 3, 3)), stress=np.zeros((len(tets), 3, 3)))
     for k in range(count):
         for name in ("displacement", "applied_force", "reaction_force", "contact_force"):
-            out[name][members[k]] = getattr(result, name)[k]
+            out[name][glob[k]] = getattr(result, name)[k]
         for name in ("strain", "stress"):
             out[name][cells[k]] = getattr(result, name)[k]
     per_pair = []
     for (a, b), c in zip(pairs, result.contact):
-        slave = members[owner_of[a]][c.nodes]
+        slave = glob[owner_of[a]][c.nodes]
         per_pair.append(dict(nodes=slave, pressure=np.asarray(c.contact_pressure), gap=np.asarray(c.gap),
                              weighted_gap=np.asarray(c.weighted_gap),
                              pressing=np.asarray(c.pressing), touching=np.asarray(c.touching),
