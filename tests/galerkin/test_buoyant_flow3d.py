@@ -1103,5 +1103,6 @@ def test_the_onset_is_a_closed_box_s_only_where_every_border_is_a_wall():
                                  {open_face: (0.0, 0.0, 0.0)} if open_face else None, kw["prescribed_temperature"],
                                  None, None, None, "none")
         found[open_face] = bf._onset(system, np.arange(len(system.fluid.tets)), g / np.linalg.norm(g))
-    assert found[None] == (3393.0, "the onset of a closed box 1 times as wide as tall")
+    assert found[None][0] == pytest.approx(3393.0, rel=1e-12)
+    assert found[None][1] == "the onset of a closed box 1 times as wide as tall"
     assert found["x1"] == (bf.ONSET_RAYLEIGH, "the onset of an unbounded layer")
