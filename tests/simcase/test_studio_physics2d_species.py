@@ -171,9 +171,11 @@ def physics2d_species_transient_keys():
     return {"initial_concentration", "time_stepping", "relative_tolerance", "concentration_tolerance"}
 
 
-#: the filling tube's adaptive steps: 53 accepted and 0 rejected, measured 2026-12-23 (about 1.3 to 2 s with one
-#: thread on the development machine; a step count, not a wall-clock time, is bounded, so a busy runner does not fail it)
-FILLING_MAX_STEPS = 60
+#: the filling tube's adaptive steps: 125 accepted and 0 rejected, measured 2027-01-01 (53 and 0 on 2026-12-23, before
+#: galerkin bounded every adaptive step by 1/8 of its output interval, MAX_STEP_SHARE: at least 96 steps over the 12
+#: intervals of 10 s); a step count, not a wall-clock time, is bounded, so a busy runner does not fail it. The bound was
+#: 60 and was raised to 135 by decision on 2027-01-01.
+FILLING_MAX_STEPS = 135
 
 
 def test_the_filling_tube_takes_few_steps_and_fills_up():
