@@ -7,17 +7,19 @@
 **Status: contract, implemented.** Studio and the CAD worker read and check version 17 and upgrade earlier versions to
 it. This page says what version 17 adds: a study of the natural frequencies and mode shapes of a CAD part or assembly.
 All 12 cases of section 8 are wired and run ([acceptance](cad_modes_acceptance.md)). Section 11, frictionless contact
-between bodies, is a draft: nothing of it is implemented. A later change that corrects this
+between bodies, is implemented: Studio, the CAD worker and the server read, check and solve it, and 18 of its 19 cases
+are wired ([contact acceptance](cad_contact_acceptance.md); CT10 compares other corpora's records and is run by a
+script). A later change that corrects this
 page updates it, its Korean page and the tests together.
 
 **Why a new version.** The study kind `modes` is unknown to a version 16 reader (`CAD_SCHEMA`). A version 17 file is
-refused by version 16 readers with `CAD_VERSION_NEWER`. The interface state `contact` of the draft section 11 is
+refused by version 16 readers with `CAD_VERSION_NEWER`. The interface state `contact` of section 11 is
 unknown to a version 16 reader too (`CAD_SCHEMA`).
 
 ## 1. Document
 
-The document shape of version 16 with `version` 17. A study may be of the kind `modes` (section 2), and, once the
-draft section 11 is accepted and built, an interface may have the state `contact`. Nothing else changes.
+The document shape of version 16 with `version` 17. A study may be of the kind `modes` (section 2), and an
+interface may have the state `contact` (section 11). Nothing else changes.
 Readers accept versions 1 to 17; a version 16 file is checked against the version 16 grammar first, and then
 only its version becomes 17. A run of an upgraded document gives the record of version 16 bit for bit apart from the
 embedded document's `version`.
@@ -231,10 +233,10 @@ Fixed before any code runs. References are closed forms or an independent solve;
 A free body; curved second-order elements; frequencies of a loaded part (prestress), which the engine has; a frequency
 response.
 
-## 11. Frictionless contact between bodies (draft)
+## 11. Frictionless contact between bodies
 
-**Status: draft contract, not implemented.** Nothing in this section is read, checked or solved yet, and no case of
-section 11.11 is registered. It says what must hold; how the engine holds it (its factorization) is left to the
+**Status: contract, implemented.** This section is read, checked and solved; its cases are registered and wired in the
+[contact acceptance](cad_contact_acceptance.md). It says what must hold; how the engine holds it (its factorization) is left to the
 engine. Where the engine's measurements settled a choice (the normal, the pressure at order 2), this section states it. What was decided and what is left to measure are in
 section 11.14.
 
