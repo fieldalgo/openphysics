@@ -12,8 +12,8 @@ from __future__ import annotations
 import numpy as np
 
 #: the share G' of a change of the temperature that one pass of the two solves gives back, from which an answer is told to
-#: be close to the end of the steady states, where G' is 1. In a bar between two fixed temperatures it is reached 0.5 %
-#: below the last voltage, the distance from which ``joule_runaway`` tells it
+#: be close to the end of the steady states, where G' is 1. In the closed form of a bar between two fixed temperatures it is
+#: reached 0.5 % below the last voltage, the distance from which ``joule_runaway`` tells it; on a mesh, later: about 0.2 % below its end
 CLOSE = 0.9
 #: changes below this many units in the last place of the temperature say nothing about how fast a loop goes on
 ROUNDING = 1e4

@@ -4969,6 +4969,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "at V\* this conductivity has no limit in the middle of the bar, and elements lose such a peak first"
   - **Next action:** not documented
   - **Impact:** Multiphysics documents: several physics on one geometry, and couplings: not established: "K6 the end, mesh by mesh"
+- **Item** ([A cooled conductor whose conductivity follows the temperature](../packages/simcase/multiphysics_document.md#a-cooled-conductor-whose-conductivity-follows-the-temperature)): Check: K6 the warning; Case: the same bar at 0.9 V\* and at 0.998 of the mesh's own end, at 2 and 1 mm; Threshold: none; `W-THERMAL-RUNAWAY`; Measured: none; none (**registered, not met**): it comes at 0.994 V\*, 0.2 % below the mesh's own end
+  - **Cause:** "was fixed from the closed form, in which it is 0.5 % below the end"
+  - **Next action:** "Do not take a run without this warning as far from the end."
+  - **Impact:** Multiphysics documents: several physics on one geometry, and couplings: not established: "K6 the warning"
 - **Item** ([A cooled conductor whose conductivity follows the temperature](../packages/simcase/multiphysics_document.md#a-cooled-conductor-whose-conductivity-follows-the-temperature)): Check: K14 a neck, mean rise (slow); Case: the neck of J5 at 5 mV, α = 0.004, at 0.8, 0.4 and 0.2 mm (no independent value); Threshold: successive differences shrink by ≥ 2; Measured: 1.631, 1.594, 1.510 K (ratio 0.43: **registered, not met**)
   - **Cause:** "the mesh of the flow, not the loop"
   - **Next action:** "Refine the mesh beside the wall, and compare two meshes."

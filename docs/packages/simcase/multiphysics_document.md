@@ -621,7 +621,7 @@ What [a conductivity that follows the temperature](#a-conductivity-that-follows-
   steady state. `electric.steady3d` takes potentials only: a given current, under which a metal can run away, cannot be written in this chain.
 - **A conductivity that rises with the temperature can** ([no steady state](#no-steady-state-thermal-runaway)): beyond the last voltage
   the run ends without a result. Near it `W-THERMAL-RUNAWAY` tells of an answer where one pass of the two solves gives back 0.9 or more
-  of a change of the temperature, read from the last two changes of the loop; in the bar below that is the last 0.5 % of the voltage. It is
+  of a change of the temperature, read from the last two changes of the loop; in the bar below that is the last 0.2 % of the voltage before the mesh's own end; further off nothing is said. It is
   a weaker check than that of `thermal.steady3d`, which solves again with quadratic elements: here a coarse mesh can hold a
   state that the part does not have without a word. Compare two meshes.
 - A [sweep](#sweeps-one-value-several-points) may take the voltage. The flow is solved again at every point.
@@ -643,7 +643,7 @@ measured on Linux x86-64, 2027-01-01). σ(T) = σ₀/(1 + αθ), θ = T − 300 
 | K5 moving water, the mean rise | the same plate at 0.5, 0.35 and 0.25 mm against 18.87 K of the finite volumes | 5e-2 at 0.25 mm | 22.89, 21.36, 20.67 K, 9.6e-2 (**registered, not met**) |
 | K6 the end of the steady states | the bar with α = −0.004, whose steady states end at V\* = √(4k/(σ₀\|α\|)) = 0.316 V | an answer at 0.97 V\* and none at 1.03 V\*; the mesh's own end within 2 % | passed at 2, 1 and 0.5 mm; the ends are 0.3 to 0.6 % below V\* |
 | K6 the end, mesh by mesh | the same bar at 2, 1 and 0.5 mm | each end nearer to V\* than the one before | between 0.9953 and 0.9963, 0.9944 and 0.9963, 0.9953 and 0.9972 of V\*: not shown (**registered, not met**) |
-| K6 the warning | the same bar at 0.9 V\* and at 0.998 of the mesh's own end | none; `W-THERMAL-RUNAWAY` | passed at 2 and 1 mm |
+| K6 the warning | the same bar at 0.9 V\* and at 0.998 of the mesh's own end, at 2 and 1 mm | none; `W-THERMAL-RUNAWAY` | none; none (**registered, not met**): it comes at 0.994 V\*, 0.2 % below the mesh's own end |
 | K6 a metal | α = +0.004 at five times the voltage | the closed form within 2 %, no warning | 1.4e-4, none |
 | K7 how the loop is set | relaxation 0.3, 0.5 and 1, tolerance 1e-4 to 1e-8 K, start at 300 and 340 K; the entries in the other order | within 2 tolerances; the same bits | 0.16 of a tolerance; the same |
 | K8 the flow | solves in one run; velocity and pressure against the one-way chain | one; the same SHA-256 | one; the same |
@@ -665,6 +665,10 @@ and falls to 1e-5 without a steady order, with a change of sign; the threshold o
 
 **Cause of the K6 miss:** at V\* this conductivity has no limit in the middle of the bar, and elements lose such a peak first. The three ends
 lie within 0.3 % of each other, closer than the search for them (0.2 %) can order.
+
+**Cause of the miss of the warning:** its limit, 0.9 of a change given back, was fixed from the closed form, in which it is 0.5 % below the end. On a
+mesh, whose end comes earlier, the share rises later and faster: at 0.998 of that end it is still below 0.9. The limit was not changed afterwards.
+Do not take a run without this warning as far from the end.
 
 Limits: steady only, one mesh; the loop is judged on the temperature. Studio opens and checks the document and does not run it.
 

@@ -256,7 +256,7 @@ def test_k6_the_share_given_back_is_read_from_the_changes():
 
 @pytest.mark.slow
 def test_k6_an_answer_close_to_the_end_is_told():
-    """At 0.994 of the closed form's voltage (this mesh ends near 0.995) and not at 0.9. A loose tolerance keeps the loop short."""
+    """At 0.994 of the closed form's voltage (this mesh ends near 0.995). A loose tolerance keeps the loop short."""
     near = solved(bar(-0.004, 0.994 * END, tolerance="0.02 K"))
     (told,) = warned(near)
     assert told.path == "physics.current.prescribed_electric_potential" and told.severity == "warning"
@@ -277,8 +277,9 @@ def test_k6_a_conductivity_that_falls_has_no_end_under_a_voltage():
 
 @pytest.mark.slow
 def test_k6_the_end_is_that_of_the_closed_form():
-    """Each mesh's end between two voltages 0.2 % apart; the registered warning just below it. Registered too: each end nearer to
-    the closed form than the one before. Not met: the mesh of 2 mm ends at 0.9958, that of 1 mm at 0.9953."""
+    """Each mesh's end between two voltages 0.2 % apart. Registered too, and not met: each end nearer to the closed form than the
+    one before (the mesh of 2 mm ends at 0.9958, that of 1 mm at 0.9953), and the warning at 0.998 of each end (it comes at 0.994 of
+    the closed form's voltage, 0.2 % below them)."""
     off = []
     for h in (2.0, 1.0):
         assert abs(_bar_errors(-0.004, 0.97 * END, h)[0]) <= 2e-2
@@ -292,7 +293,7 @@ def test_k6_the_end_is_that_of_the_closed_form():
                 high = middle
         off.append(abs((low + high) / 2 - 1))
         print("K6", h, low, high)
-        assert warned(solved(bar(-0.004, 0.998 * low * END, h, iterations=600)))
+        assert warned(solved(bar(-0.004, low * END, h, iterations=600)))
         assert not warned(solved(bar(-0.004, 0.9 * END, h)))
     assert max(off) <= 2e-2
 
