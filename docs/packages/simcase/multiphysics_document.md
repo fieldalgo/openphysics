@@ -686,7 +686,7 @@ the temperature and the stress of every voltage.
 - **A point that fails in its solve** (a refusal, a loop that does not converge, an error of the solver) is
   recorded as `refused` with its `code`, `path` and `message`, and the next point runs. `simcase run` then writes the results,
   names each refused point and ends with exit code 2. An interrupt, a lack of memory, a full disk or a
-  defect of the program ends the sweep with that error: the finished points stay on disk and the others
+  defect of the program ends the sweep with that error (with workers, a lack of memory refuses the point only): the finished points stay on disk and the others
   are `cancelled`.
 - **Nothing is solved twice without need.** The physics that the swept value does not reach through the couplings are solved at
   the first point and used again; each point lists them under `reused`. Sweeping the first physics
@@ -699,8 +699,8 @@ the temperature and the stress of every voltage.
 - **Several points at once.** `simcase run model.json --workers 2` solves the points in two processes of one BLAS thread each.
   Without it they run one after another, which needs less memory and for a flow that is used again can be as fast, because each process solves
   the flow for itself. The first point runs alone: its peak memory tells how many workers the available memory holds, and
-  a smaller number is said in `log.txt` (where the memory cannot be read, as on macOS, the number is as asked). A process that ends
-  without an answer has its point solved once more; if that one ends too, the point is `refused` with the words that
+  a smaller number is said in `log.txt` (where the memory cannot be read, as on macOS and Windows, the number is as asked). A process that ends
+  without an answer, or has no memory for its point (`MemoryError`), has it solved once more; if that fails too, the point is `refused` with the words that
   the memory may have been too small and that fewer workers can help.
   The points' arrays and the order in every file do not depend on the number of workers. The `reused` lists and `log.txt` can: which
   physics a process had solved before depends on the points it got. That changes no other file.
@@ -761,7 +761,7 @@ point. Its `study` has the `parameter`, the `values` in SI and the `points`, in 
 is added to the sweep's `diagnostics` as `point k (value): …`, once per code and path; each
 point's own `summary.json` has all of it. The warnings are not given as Python warnings. The output folder must not exist yet, so no point of an
 earlier sweep can be taken for one of this. A point that could not be saved whole is left as
-`point_<k>.partial`; with workers it is removed.
+`point_<k>.partial`. With workers it is removed, unless the sweep's own process was killed.
 
 Checks S1 to S11, fixed before the sweep was written
 ([`tests/simcase/test_multiphysics_sweep.py`](../../../tests/simcase/test_multiphysics_sweep.py);
@@ -865,7 +865,8 @@ result.save("heated_slab_results")
 
 `run(doc)` of a sweep gives a `multiphysics_sweep.MultiphysicsSweepResult`: `points` (the entries above) and
 `results[k]`, the result of point `k`, all held in memory until `save`. `multiphysics.run(doc, outdir="volts")`
-saves each point as it ends and holds none, as `simcase run` does; the files are the same. With `outdir`, `workers=2` solves the
+saves each point as it ends and holds none, as `simcase run` does; the files are the same. Without it, points that use a mesh or a flow again share that
+object, so do not change its arrays. With `outdir`, `workers=2` solves the
 points in two processes; a script then does its work under `if __name__ == "__main__":`, because every process imports it.
 `multiphysics_sweep.swept_quantity(tree, parameter)` gives the written value and the name of its quantity when a sweep can vary
 `parameter`, else None.
