@@ -1,0 +1,60 @@
+/* Copyright 2026 Yongha Kim (FieldAlgo) · SPDX-License-Identifier: Apache-2.0 */
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;font:14px/1.45 system-ui,-apple-system,"Segoe UI","Noto Sans KR",sans-serif;color:#1f2933;background:#f6f7f9}
+header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding:10px 16px;background:#1f2a37;color:#fff}
+header strong span{font-weight:400;opacity:.8}
+header h1{font-size:14px;font-weight:400;margin:0}
+header label{margin-left:auto}
+.note{color:#52606d;margin:6px 0}
+body>.note{margin:6px 16px}
+.actions,.run-list,.run-line,#progress-line{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.actions{padding:8px 16px}
+.run-list,#progress-line{margin:6px 0}
+button,.button,select,input,textarea{font:inherit;max-width:100%}
+button,.button,select,input[type=text],textarea{min-height:28px}
+input[type=checkbox],input[type=radio]{width:16px;height:16px;margin:4px;vertical-align:middle}
+button,.button{padding:3px 12px;border:1px solid #9aa5b1;border-radius:4px;background:#fff;color:#1f2933;text-decoration:none;cursor:pointer;display:inline-block}
+button:disabled{color:#7b8794;cursor:default;background:#f0f2f5}
+#run:not(:disabled){background:#1f5fae;border-color:#1f5fae;color:#fff}
+:focus-visible{outline:3px solid #f0a020;outline-offset:1px}
+#refusal,.problem{padding:8px 12px;border:1px solid #b42318;background:#fef3f2;color:#7a271a;overflow-wrap:anywhere;white-space:pre-wrap}
+#refusal{margin:8px 16px}
+main{display:grid;grid-template-columns:minmax(0,380px) minmax(0,1fr);gap:16px;padding:0 16px 24px;align-items:start}
+@media (max-width:900px){main{grid-template-columns:minmax(0,1fr);padding:0 8px 16px}}
+main>section{background:#fff;border:1px solid #d9dee5;border-radius:6px;padding:10px 12px;min-width:0}
+h2{font-size:15px;margin:6px 0}
+h3{font-size:14px;margin:12px 0 6px}
+h4{font-size:13px;margin:10px 0 4px}
+fieldset{border:1px solid #d9dee5;border-radius:4px;margin:8px 0;padding:6px 10px;min-width:0}
+fieldset>label{display:block;margin:4px 0}
+label.wide{display:block;margin:6px 0}
+label.wide select,label.wide textarea,.grid input{width:100%;display:block}
+textarea,.grid input{font:13px ui-monospace,monospace}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(90px,1fr));gap:6px}
+select{min-width:0}
+#runs,#number{width:22em}
+#example{width:20em}
+progress{width:160px}
+.plot svg{width:100%;height:auto;max-height:360px;display:block}
+#table td.num,#table th:first-child,#table button{white-space:nowrap}
+.frame{fill:none;stroke:#cbd2d9}
+.line{fill:none;stroke:#2f5f9e;stroke-width:1.6}
+.dot{fill:#2f5f9e}
+.dot.chosen{fill:#f0a020;stroke:#1f2933}
+.missing{stroke:#b42318;stroke-width:1.6}
+.tick,.axis{font-size:11px;fill:#3e4c59}
+.end{text-anchor:end}.middle{text-anchor:middle}
+.table-wrap{overflow:auto;max-height:420px;border:1px solid #e4e7eb}
+table{border-collapse:collapse;width:100%;font-size:13px;word-break:keep-all}
+th,td{border-bottom:1px solid #e4e7eb;padding:3px 8px;text-align:left;vertical-align:top}
+thead>tr>*{position:sticky;top:0;background:#f0f2f5}
+.num{text-align:right;font-variant-numeric:tabular-nums}
+tr.chosen{background:#fff6e5}
+tr button{min-height:24px;padding:1px 8px}
+.state-refused{color:#b42318}.state-done{color:#1d6b38}.state-solving{color:#1f5fae}
+#told{margin-top:10px}#told li,#point-body li{overflow-wrap:anywhere}
+#point{border-top:2px solid #d9dee5;margin-top:12px}
+pre{overflow:auto;max-height:260px;background:#f6f7f9;padding:8px;font-size:12px}
+#point img{max-width:100%;height:auto;display:block}
+.cards{display:flex;flex-wrap:wrap;gap:8px}

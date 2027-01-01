@@ -1,0 +1,689 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""Studio's sweep page: ``GET /sweep`` and ``/api/sweep/...``, the sweep of a multiphysics document.
+
+The page solves a document with physics joined by couplings at several values of one quantity. It computes nothing
+itself: a run is one ``simcase.multiphysics.run(doc, outdir=...)`` in a **spawn child process**, the call ``simcase
+run`` makes, and every number shown is read from the files that call writes (``summary.json``, ``sweep.csv``, a folder
+``point_<k>`` for each solved point). So a point solved here and one solved by ``simcase run`` have the same files.
+
+The document travels as its **text**, and the run solves those bytes. ``POST /api/sweep/write`` writes the study of a
+sweep into a text: the values (a list, or a range with its ends and the number of points) go through
+``simcase.sweep_values``, and every other number of the document keeps its digits.
+
+Runs are kept on this computer, so they outlive the page and the server:
+
+- **Where.** ``OPENPHYSICS_STUDIO_SWEEPS``, otherwise ``openphysics/sweeps`` under ``$XDG_CACHE_HOME`` or ``~/.cache``
+  (``%LOCALAPPDATA%`` on Windows). A run's folder has ``run.json`` (its state), ``document.json`` (the text that was
+  solved), ``held`` and ``result`` (what ``simcase run`` would write).
+- **Stop** ends the process. The engine replaces ``summary.json`` and ``sweep.csv`` whole after every point, and a folder
+  ``point_<k>`` is a whole point, so the points that ended before the stop stay.
+- **A server that is gone.** The child watches its parent and ends with it. It holds a lock on ``held`` while it lives: a
+  run that says ``running`` and whose lock is free was interrupted, and its solved points are shown.
+- **How many.** One sweep runs at a time. The newest ``MAX_KEPT`` are kept; a run that another server is solving is
+  never removed.
+"""
+from __future__ import annotations
+
+import atexit
+import json
+import multiprocessing
+import os
+import re
+import shutil
+import tempfile
+import threading
+import time
+import uuid
+import zipfile
+from datetime import datetime, timezone
+from decimal import Decimal
+from pathlib import Path
+
+from fastapi import APIRouter, HTTPException, Request
+from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import FileResponse, JSONResponse, Response
+from starlette.background import BackgroundTask
+
+from physmat import units
+from simcase import Document, DocumentError, examples, multiphysics, reader, sweep_values
+
+from . import limits
+from .bodies import USER_FACING, diagnostics as coded, exact_json, unexpected
+from .child_end import stop as end_process
+
+router = APIRouter()
+STATIC = Path(__file__).parent / "static"
+NO_STORE = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
+# The page loads only its own files: no inline script or style, no other origin.
+PAGE_POLICY = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; "
+               "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+#: the page reads and solves at most this many points: the document of every point is read before the first is solved
+MAX_POINTS = 200
+MAX_KEPT = 4
+#: a run's folder younger than this may not have its lock yet (s)
+STARTING = 60.0
+FOLDER = "OPENPHYSICS_STUDIO_SWEEPS"
+RUN_ID = re.compile(r"sw-[0-9]{14}-[0-9a-f]{6}")
+POINT = re.compile(r"point_[0-9]{4,}")
+BUSY = "A sweep is running; wait for it to finish or stop it."
+UNKNOWN = "There is no such sweep on this computer; it may have been removed."
+ENDED = "The sweep's process ended without a result; the points solved before that are kept."
+#: the shipped documents the page offers, each with a sweep written into it
+EXAMPLES = (
+    ("bar", "multiphysics_joule_thermoelastic_bar3d", "physics.dc.prescribed_electric_potential.left", "V", ("0.05", "0.1", "0.2")),
+    ("slab", "multiphysics_heated_slab", "physics.heat1.prescribed_temperature.top", "K", ("310", "320", "330", "340", "350")),
+    ("strip", "multiphysics_joule_thermoelastic_strip", "physics.dc.prescribed_electric_potential.right", "V",
+     ("0.05", "0.1", "0.15", "0.2")),
+    ("plate", "multiphysics_cold_plate3d", 'physics.cooling.flow.prescribed_velocity["stack.air.domain.x0"][0]', "m/s",
+     ("0.1", "0.2", "0.4")),
+)
+
+
+class Refused(Exception):
+    def __init__(self, status, message, found=(), **more):
+        super().__init__(message)
+        self.status, self.message, self.found, self.more = status, message, list(found), more
+
+    def body(self) -> dict:
+        return {"detail": self.message, "diagnostics": coded(self.found), **self.more}
+
+
+# ----------------------------------------------------------------------------- the document
+
+def read_text(text) -> dict:
+    """The tree of a document's text, with its digits, or ``Refused`` in the reader's words."""
+    if not isinstance(text, str):
+        raise Refused(400, "text: the document is sent as its JSON text")
+    tree, found = reader.parse(text.encode("utf-8"))
+    if tree is None or found or not isinstance(tree, dict):
+        said = "; ".join(d.message for d in found) or "a document is a JSON object"
+        raise Refused(400, f"the document is not readable JSON: {said}", found)
+    bound = limits.feature_count_refusal(tree) or limits.shape_count_refusal(tree)
+    if bound is not None:
+        raise Refused(400, bound[1])
+    return tree
+
+
+def joined(tree: dict) -> dict:
+    """``{"ok": True}`` for a multiphysics document; otherwise why this page does not solve it (``reason``)."""
+    if tree.get("openphysics") == multiphysics.ENVELOPE:
+        return {"ok": True}
+    physics = tree.get("physics") if isinstance(tree.get("physics"), dict) else {}
+    types = [p.get("type") for p in physics.values() if isinstance(p, dict)]
+    return {"ok": False, "reason": "modes" if types == ["em.modes2d"] else "single"}
+
+
+def _leaves(tree: dict) -> list[list]:
+    """The keys of every text and number of the physics entries, in the document's order."""
+    out = []
+
+    def walk(node, keys):
+        if isinstance(node, dict):
+            for key, value in node.items():
+                if key not in ("type", "accept"):
+                    walk(value, [*keys, key])
+        elif isinstance(node, list):
+            for i, value in enumerate(node):
+                walk(value, [*keys, i])
+        elif isinstance(node, (str, int, float, Decimal)) and not isinstance(node, bool):
+            out.append(keys)
+    for name, entry in (tree.get("physics") or {}).items():
+        walk(entry, ["physics", name])
+    return out
+
+
+def _plain(value):
+    return value if isinstance(value, str) else str(value)
+
+
+def parameters(tree: dict) -> list[dict]:
+    """The quantities a sweep of this document can vary: path, physics, value as written and units."""
+    from simcase.multiphysics_sweep import _swept
+    base, out = {**tree, "study": {"type": "single"}}, []
+    for keys in _leaves(tree):
+        path = reader.display_path(keys)
+        try:
+            found = _swept(base, path)
+        except (DocumentError, LookupError, TypeError, ValueError):       # a text that names no single value
+            continue
+        if found is None or not (found[1] or {}).get("quantity"):
+            continue
+        value, quantity = found[0], units.quantity(found[1]["quantity"])
+        written = units.normalize(value).rpartition(" ")[2] if isinstance(value, str) and " " in value else None
+        out.append({"path": path, "physics": keys[1], "name": reader.display_path(keys[2:]), "value": _plain(value),
+                    "quantity": quantity.name, "units": [] if quantity.bare else list(quantity.menu),
+                    "unit": None if quantity.bare else written if written in quantity.menu else quantity.menu[0]})
+    return out
+
+
+def written_values(tree: dict):
+    """``{parameter, unit, values}`` of the document's sweep with the values as texts, or None."""
+    study = tree.get("study")
+    if not isinstance(study, dict) or study.get("type") != "sweep":
+        return None
+    values = study.get("values")
+    unit = values.get("unit") if isinstance(values, dict) else None
+    listed = values.get("values") if isinstance(values, dict) else values
+    return {"parameter": _plain(study.get("parameter", "")), "unit": unit,
+            "values": [_plain(v) for v in listed] if isinstance(listed, list) else []}
+
+
+def check(text) -> dict:
+    """What the page shows of a document: whether it is one to sweep, its quantities, its sweep, and the reader's
+    diagnostics, those of every point among them."""
+    tree = read_text(text)
+    kind = joined(tree)
+    out = {"ok": False, "name": _plain(tree.get("name") or ""), "joined": kind, "parameters": [], "sweep": None,
+           "diagnostics": [], "points": []}
+    if not kind["ok"]:
+        return out
+    out["parameters"], out["sweep"] = parameters(tree), written_values(tree)
+    count = len(out["sweep"]["values"]) if out["sweep"] else 0
+    if count > MAX_POINTS:
+        out["too_many"] = {"points": count, "limit": MAX_POINTS}
+        return out
+    doc, found = reader.check(tree)
+    out["diagnostics"] = coded(found)
+    if doc is not None and out["sweep"] is not None:
+        out["ok"], out["points"] = True, [_plain(w) for w in doc._resolution.sweep_points["written"]]
+    return out
+
+
+def _values_refusal(exc: DocumentError, given: list | None) -> Refused:
+    """A refusal of ``sweep_values``, with the place of the value it is about."""
+    at = re.search(r"\[(\d+)\]", getattr(exc, "path", None) or "")
+    index = int(at.group(1)) if at else None
+    return Refused(400, str(exc), index=index, value=given[index] if given and index is not None and index < len(given) else None)
+
+
+def write(body: dict) -> dict:
+    """``{"text", "values", "check"}``: the document's text with this sweep as its study. The values are a list of
+    texts (``values``) or a range (``from``, ``to``, ``count``); the accepted ``loops`` of the study stay."""
+    tree = read_text(body.get("text"))
+    if not joined(tree)["ok"]:
+        raise Refused(400, "only a document with physics joined by couplings is swept here")
+    parameter, unit = body.get("parameter"), body.get("unit")
+    known = {p["path"]: p for p in parameters(tree)}
+    if parameter not in known:
+        raise Refused(400, f"{parameter!r} is not one quantity of a physics entry of this document")
+    ranged = "values" not in body
+    spec = {**({"unit": unit} if unit else {}),
+            **({k: body.get(k) for k in ("from", "to", "count")} if ranged else {"values": body["values"]})}
+    if ranged and isinstance(spec["count"], int) and spec["count"] > MAX_POINTS:
+        raise Refused(400, f"this page solves at most {MAX_POINTS} points", too_many=True)
+    try:
+        values = sweep_values(spec)
+    except DocumentError as exc:
+        raise _values_refusal(exc, None if ranged else body["values"]) from None
+    numbers = [v if isinstance(v, Decimal) else Decimal(v.split(" ", 1)[0]) for v in values]
+    old = tree.get("study") if isinstance(tree.get("study"), dict) else {}
+    study = {"type": "sweep", "parameter": parameter, "values": {"unit": unit, "values": numbers} if unit else numbers,
+             **({"loops": old["loops"]} if "loops" in old else {})}
+    written = {**tree, "study": study}
+    text = reader.dumps(written, indent=2, ensure_ascii=False) + "\n"
+    return {"text": text, "values": [str(n) for n in numbers], "check": check(text)}
+
+
+def example(name: str) -> dict:
+    for key, document, parameter, unit, values in EXAMPLES:
+        if key == name:
+            tree = {**examples.document(document), "study": {
+                "type": "sweep", "parameter": parameter, "values": {"unit": unit, "values": [Decimal(v) for v in values]}}}
+            return {"name": document, "text": reader.dumps(tree, indent=2, ensure_ascii=False) + "\n"}
+    raise Refused(404, f"there is no example {name!r}")
+
+
+# ----------------------------------------------------------------------------- the folder of the runs
+
+def root() -> Path:
+    named = os.environ.get(FOLDER)
+    if named:
+        return Path(named)
+    base = (os.environ.get("XDG_CACHE_HOME") or (os.environ.get("LOCALAPPDATA") if os.name == "nt" else None)
+            or os.path.join(os.path.expanduser("~"), ".cache"))
+    return Path(base) / "openphysics" / "sweeps"
+
+
+def _lock(handle) -> bool:
+    """Take the lock of an open file without waiting; whether it was free. It ends with the process that holds it."""
+    try:
+        if os.name == "nt":
+            import msvcrt
+            handle.seek(0)
+            msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        return False
+    return True
+
+
+def held(folder: Path) -> bool:
+    """Whether a process is solving the run of this folder."""
+    try:
+        with open(folder / "held", "r+b") as handle:
+            return not _lock(handle)                 # a lock taken here is let go as the file closes
+    except FileNotFoundError:
+        return False
+
+
+def _replace(path: Path, text: str) -> None:
+    new = path.with_name(path.name + ".new")
+    new.write_text(text, encoding="utf-8")
+    for patience in (0.05, 0.2, 1.0, None):          # Windows refuses while a reader has the file open
+        try:
+            os.replace(new, path)
+            return
+        except PermissionError:
+            if patience is None:
+                raise
+            time.sleep(patience)
+
+
+def _load(path: Path):
+    """A JSON file of a run, or None when it is not there (yet) or not whole."""
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+# ----------------------------------------------------------------------------- the child
+
+def child(folder: str, conn) -> None:
+    """In a spawn child: the run of ``simcase run`` on the folder's document, its events sent to the server."""
+    folder = Path(folder)
+    handle = open(folder / "held", "r+b")            # noqa: SIM115 - held until the process ends
+    _lock(handle)
+    parent = multiprocessing.parent_process()
+
+    def watch():
+        parent.join()                                # the server is gone: nobody reads this run, and nobody can stop it
+        os._exit(1)
+    if parent is not None:
+        threading.Thread(target=watch, daemon=True).start()
+    try:
+        doc = Document.loads((folder / "document.json").read_bytes())
+        result = multiphysics.run(doc, verbose=False, on_event=lambda event: conn.send(("event", event)),
+                                  outdir=folder / "result")
+        conn.send(("done", {"refused": result.refused}))
+    except Exception as exc:                         # noqa: BLE001 - Studio's policy: a refusal keeps its words
+        conn.send(("failed", {"detail": str(exc) if isinstance(exc, (*USER_FACING, OSError)) else
+                              unexpected(exc, "sweep"), "type": type(exc).__name__}))
+    finally:
+        conn.close()
+
+
+# ----------------------------------------------------------------------------- runs
+
+class Live:
+    """What only this server knows of a run it is solving: the process, and where it is."""
+
+    def __init__(self, process):
+        self.process, self.started, self.stopping = process, time.monotonic(), False
+        self.point, self.point_started, self.physics, self.loop = None, None, [], None
+
+    def event(self, event: dict) -> None:
+        kind = event.get("event")
+        if kind == "point_started":
+            self.point, self.point_started, self.physics, self.loop = event["point"], time.monotonic(), [], None
+        elif kind in ("physics_started", "loop_started"):
+            named = event["physics"]
+            self.physics, self.loop = list(named) if isinstance(named, (list, tuple)) else [named], None
+        elif kind == "loop_iteration":
+            self.loop = event.get("iteration")
+        elif kind == "point_finished":
+            self.physics, self.loop = [], None
+
+
+class SweepRuns:
+    """The sweeps of this computer: at most one solved by this server, the newest few kept in their folders."""
+
+    def __init__(self):
+        self.lock = threading.RLock()
+        self.live: dict[str, Live] = {}
+        self.context = multiprocessing.get_context("spawn")
+
+    def _folder(self, run_id) -> Path:
+        folder = root() / run_id
+        if not RUN_ID.fullmatch(run_id) or not (folder / "run.json").is_file():
+            raise Refused(404, UNKNOWN)
+        return folder
+
+    def start(self, text) -> dict:
+        found = check(text)
+        if "too_many" in found:
+            raise Refused(400, f"this sweep has {found['too_many']['points']} points; this page solves at most {MAX_POINTS}. "
+                               "Run it with simcase run")
+        if not found["ok"]:
+            raise Refused(400, "the document is refused; nothing was solved" if found["diagnostics"] else
+                          "the document has no sweep: choose what changes and its values")
+        with self.lock:
+            if self.live:
+                raise Refused(429, BUSY)
+            base = root()
+            base.mkdir(parents=True, exist_ok=True)
+            self._prune(MAX_KEPT - 1)
+            now = datetime.now(timezone.utc)
+            run_id = f"sw-{now:%Y%m%d%H%M%S}-{uuid.uuid4().hex[:6]}"
+            folder = base / run_id
+            folder.mkdir()
+            try:
+                (folder / "document.json").write_bytes(text.encode("utf-8"))
+                (folder / "held").write_bytes(b"\0")
+                state = {"run": run_id, "name": found["name"], "created": now.isoformat(timespec="seconds"), "status": "running",
+                         "parameter": found["sweep"]["parameter"], "points": found["points"]}
+                _replace(folder / "run.json", json.dumps(state, ensure_ascii=False))
+                receive, send = self.context.Pipe(duplex=False)
+                process = self.context.Process(target=child, args=(str(folder), send), daemon=True)
+                process.start()
+            except BaseException:
+                shutil.rmtree(folder, ignore_errors=True)
+                raise
+            send.close()
+            self.live[run_id] = live = Live(process)
+        threading.Thread(target=self._wait, args=(run_id, folder, live, receive), daemon=True).start()
+        return {"run": run_id, "status": "running"}
+
+    def _wait(self, run_id, folder, live, conn) -> None:
+        ending = {"status": "failed", "error": {"detail": ENDED}}
+        try:
+            while True:
+                kind, body = conn.recv()
+                if kind == "event":
+                    with self.lock:
+                        live.event(body)
+                    continue
+                ending = {"status": "done"} if kind == "done" else {"status": "failed", "error": body}
+                break
+        except (EOFError, OSError):
+            pass
+        finally:
+            conn.close()
+            live.process.join(timeout=5)
+            end_process(live.process)
+            with self.lock:
+                self._end(run_id, folder, live, ending)
+
+    def _end(self, run_id, folder, live, ending) -> None:
+        """Write how a run ended, once: its state, its time, no half-saved point."""
+        if self.live.get(run_id) is not live:
+            return
+        if live.stopping and ending["status"] != "done":
+            ending = {"status": "stopped"}
+        state = _load(folder / "run.json")
+        if state is not None:
+            for partial in (folder / "result").glob("point_*.partial"):
+                shutil.rmtree(partial, ignore_errors=True)
+            _replace(folder / "run.json", json.dumps({**state, **ending, "seconds": time.monotonic() - live.started},
+                                                     ensure_ascii=False))
+        del self.live[run_id]
+
+    def _prune(self, keep: int) -> None:
+        finished = [s["run"] for s in self.listed() if s["status"] != "running"]
+        for run_id in finished[keep:]:
+            shutil.rmtree(root() / run_id, ignore_errors=True)
+
+    def stop(self, run_id) -> dict:
+        folder = self._folder(run_id)
+        with self.lock:
+            live = self.live.get(run_id)
+            if live is None:
+                return {"run": run_id, "status": self.state(run_id, folder)["status"]}
+            live.stopping = True
+        ended = end_process(live.process)
+        with self.lock:
+            if ended:
+                self._end(run_id, folder, live, {"status": "stopped"})
+        return {"run": run_id, "status": "stopped" if ended else "running", "alive": not ended}
+
+    def remove(self, run_id) -> dict:
+        folder = self._folder(run_id)
+        with self.lock:
+            if self.state(run_id, folder)["status"] == "running":
+                raise Refused(409, "This sweep is running; stop it first.")
+            shutil.rmtree(folder, ignore_errors=True)
+        return {"run": run_id, "removed": not folder.exists()}
+
+    def shutdown(self) -> None:
+        """End the sweep being solved: the server is exiting. Its solved points stay."""
+        for run_id in list(self.live):
+            try:
+                self.stop(run_id)
+            except (Refused, OSError):
+                pass
+
+    # -- reading
+
+    def state(self, run_id, folder) -> dict:
+        """``run.json``, with ``interrupted`` for a run whose process is gone without having said so."""
+        state = _load(folder / "run.json") or {"run": run_id, "name": "", "created": "", "status": "failed", "points": []}
+        if state["status"] == "running" and run_id not in self.live and not held(folder):
+            try:
+                young = time.time() - (folder / "held").stat().st_mtime < STARTING and not (folder / "result").exists()
+            except OSError:
+                young = False
+            if not young:
+                state = {**state, "status": "interrupted"}
+        return state
+
+    def listed(self) -> list[dict]:
+        base, out = root(), []
+        for folder in sorted(base.iterdir(), reverse=True) if base.is_dir() else []:
+            if RUN_ID.fullmatch(folder.name) and (folder / "run.json").is_file():
+                state = self.state(folder.name, folder)
+                out.append({k: state.get(k) for k in ("run", "name", "created", "status", "parameter")} | {
+                    "points": len(state["points"]), "here": folder.name in self.live})
+        return out
+
+    def status(self, run_id) -> dict:
+        """What the page asks for while a run goes on: small, whatever the number of values of a point."""
+        folder = self._folder(run_id)
+        with self.lock:
+            state, live = self.state(run_id, folder), self.live.get(run_id)
+            now = None if live is None else {
+                "point": live.point, "physics": list(live.physics), "iteration": live.loop, "stopping": live.stopping,
+                "seconds": time.monotonic() - live.started,
+                "point_seconds": None if live.point_started is None else time.monotonic() - live.point_started}
+        summary = _load(folder / "result" / "summary.json") or {}
+        points = (summary.get("study") or {}).get("points") or []
+        times = (summary.get("timing") or {}).get("points") or []
+        return {**{k: state.get(k) for k in ("run", "name", "created", "status", "parameter", "error", "seconds")},
+                "values": state["points"], "now": now,
+                "points": [{"status": p["status"], "seconds": t and t["value"]} for p, t in zip(points, times)]}
+
+    def result(self, run_id) -> dict:
+        """The points of a run as ``summary.json`` has them: the numbers as one list of names and a row per point."""
+        folder = self._folder(run_id)
+        summary = _load(folder / "result" / "summary.json")
+        out = {**self.status(run_id), "document": (folder / "document.json").read_text(encoding="utf-8"), "columns": [],
+               "rows": [], "unit": None, "diagnostics": [], "solve_order": []}
+        if summary is None:
+            return out
+        points = summary["study"]["points"]
+        columns = list(dict.fromkeys((n, u) for p in points for n, _, u in p.get("summary", ())))
+        for p in points:
+            numbers = {(n, u): v for n, v, u in p.get("summary", ())}
+            out["rows"].append({**{k: p.get(k) for k in ("authored", "value", "status", "code", "path", "message", "reused")},
+                                "numbers": [numbers.get(c) for c in columns]})
+        return {**out, "columns": [list(c) for c in columns], "unit": summary["study"]["values"]["unit"],
+                "diagnostics": summary["diagnostics"], "solve_order": summary["solve_order"]}
+
+    def point(self, run_id, k: int) -> Path:
+        folder = self._folder(run_id) / "result" / f"point_{k:04d}"
+        if not POINT.fullmatch(folder.name) or not (folder / "summary.json").is_file():
+            raise Refused(404, "This point has no result.")
+        return folder
+
+
+def point_view(folder: Path) -> dict:
+    """What the page shows of one solved point beside its numbers: what it was told, its log and its pictures."""
+    summary = _load(folder / "summary.json") or {}
+    try:
+        log = (folder / "log.txt").read_text(encoding="utf-8")
+    except OSError:
+        log = ""
+    return {"diagnostics": summary.get("diagnostics", []), "solve_order": summary.get("solve_order", []),
+            "loops": summary.get("loops", []), "log": log,
+            "pictures": [p.parent.name for p in sorted(folder.glob("*/results.png"))]}
+
+
+def packed(folder: Path) -> Path:
+    """The files of a point in one zip, in a temporary file the reply deletes."""
+    handle, name = tempfile.mkstemp(prefix="studio-sweep-", suffix=".zip")
+    os.close(handle)
+    try:
+        with zipfile.ZipFile(name, "w") as z:
+            for path in sorted(p for p in folder.rglob("*") if p.is_file()):
+                # the arrays are compressed already, or do not compress
+                z.write(path, f"{folder.name}/{path.relative_to(folder).as_posix()}",
+                        zipfile.ZIP_STORED if path.suffix in (".npz", ".png") else zipfile.ZIP_DEFLATED)
+    except BaseException:
+        os.unlink(name)
+        raise
+    return Path(name)
+
+
+runs = SweepRuns()
+atexit.register(runs.shutdown)
+
+
+# ----------------------------------------------------------------------------- routes
+
+def _reply(call, *arguments, write_exact=False):
+    try:
+        out = call(*arguments)
+    except Refused as exc:
+        return exact_json(exc.body(), exc.status)
+    return exact_json(out) if write_exact else JSONResponse(out, headers=NO_STORE)
+
+
+async def _body(request: Request, keys) -> dict:
+    tree, found = reader.parse(await request.body())
+    if not isinstance(tree, dict) or found or set(tree) - set(keys):
+        raise Refused(400, f"the request body is a JSON object with the keys {', '.join(keys)}")
+    return tree
+
+
+@router.get("/sweep")
+@router.get("/sweep/")
+def sweep_index():
+    return FileResponse(STATIC / "sweep.html", headers={**NO_STORE, "Content-Security-Policy": PAGE_POLICY})
+
+
+@router.get("/sweep-assets/{filename}")
+def sweep_asset(filename: str):
+    assets = {path.name: path for path in STATIC.glob("sweep-*.mjs")}
+    assets["sweep.css"] = STATIC / "sweep.css"
+    path = assets.get(filename)
+    if path is None:
+        raise HTTPException(404, "Unknown sweep page asset")
+    return FileResponse(path, media_type="text/css" if path.suffix == ".css" else "text/javascript", headers=NO_STORE)
+
+
+@router.get("/api/sweep/examples")
+def sweep_examples():
+    return JSONResponse({"examples": [{"id": e[0], "document": e[1]} for e in EXAMPLES], "limit": MAX_POINTS, "kept": MAX_KEPT},
+                        headers=NO_STORE)
+
+
+@router.get("/api/sweep/examples/{name}")
+def sweep_example(name: str):
+    return _reply(example, name)
+
+
+@router.post("/api/sweep/check")
+async def sweep_check(request: Request):
+    try:
+        body = await _body(request, ("text",))
+    except Refused as exc:
+        return exact_json(exc.body(), exc.status)
+    return await run_in_threadpool(_reply, check, body.get("text"), write_exact=True)
+
+
+@router.post("/api/sweep/write")
+async def sweep_write(request: Request):
+    try:
+        body = await _body(request, ("text", "parameter", "unit", "values", "from", "to", "count"))
+    except Refused as exc:
+        return exact_json(exc.body(), exc.status)
+    return await run_in_threadpool(_reply, write, body, write_exact=True)
+
+
+@router.post("/api/sweep/run")
+async def sweep_run(request: Request):
+    try:
+        body = await _body(request, ("text",))
+    except Refused as exc:
+        return exact_json(exc.body(), exc.status)
+    return await run_in_threadpool(_reply, runs.start, body.get("text"))
+
+
+@router.get("/api/sweep/runs")
+def sweep_list():
+    return _reply(lambda: {"runs": runs.listed()})
+
+
+@router.get("/api/sweep/runs/{run_id}")
+def sweep_status(run_id: str):
+    return _reply(runs.status, run_id)
+
+
+@router.get("/api/sweep/runs/{run_id}/result")
+def sweep_result(run_id: str):
+    return _reply(runs.result, run_id)
+
+
+@router.post("/api/sweep/runs/{run_id}/stop")
+def sweep_stop(run_id: str):
+    return _reply(runs.stop, run_id)
+
+
+@router.post("/api/sweep/runs/{run_id}/remove")
+def sweep_remove(run_id: str):
+    return _reply(runs.remove, run_id)
+
+
+@router.get("/api/sweep/runs/{run_id}/csv")
+def sweep_csv(run_id: str):
+    try:
+        body = (runs._folder(run_id) / "result" / "sweep.csv").read_bytes()
+    except Refused as exc:
+        return exact_json(exc.body(), exc.status)
+    except OSError:
+        return exact_json({"detail": "This sweep has no table yet."}, 404)
+    return Response(body, media_type="text/csv; charset=utf-8", headers={**NO_STORE, "Content-Disposition": 'attachment; filename="sweep.csv"'})
+
+
+@router.get("/api/sweep/runs/{run_id}/points/{k}")
+def sweep_point(run_id: str, k: int):
+    return _reply(lambda: point_view(runs.point(run_id, k)))
+
+
+@router.get("/api/sweep/runs/{run_id}/points/{k}/picture/{physics}")
+def sweep_picture(run_id: str, k: int, physics: str):
+    try:
+        folder = runs.point(run_id, k)
+    except Refused as exc:
+        return exact_json(exc.body(), exc.status)
+    picture = next((p for p in folder.glob("*/results.png") if p.parent.name == physics), None)
+    if picture is None:
+        return exact_json({"detail": "This physics has no picture."}, 404)
+    return FileResponse(picture, media_type="image/png", headers=NO_STORE)
+
+
+@router.get("/api/sweep/runs/{run_id}/points/{k}/files")
+def sweep_files(run_id: str, k: int):
+    try:
+        path = packed(runs.point(run_id, k))
+    except Refused as exc:
+        return exact_json(exc.body(), exc.status)
+    return FileResponse(path, media_type="application/zip", filename=f"{run_id}-point_{k:04d}.zip", headers=NO_STORE,
+                        background=BackgroundTask(os.unlink, path))
+
+
+def install(app) -> None:
+    for route in router.routes:
+        app.add_api_route(route.path, route.endpoint, methods=list(route.methods), include_in_schema=False)
