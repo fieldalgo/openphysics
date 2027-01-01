@@ -42,6 +42,7 @@ from scipy.optimize import linprog
 from scipy.spatial import cKDTree
 
 from . import _elasticity3d
+from ._contact_patch import warn_patch
 from ._public import ResultSurface
 from .contact2d import MAX_ITERATIONS, ContactConvergenceError
 from .contact3d import ContactPair3D, ElasticBody3D
@@ -521,7 +522,9 @@ def solve_matched_contact_3d(bodies, contact_pairs, *, normals=None):
     normals of the slave's surface (a CAD face's own); None takes the facet normal.
 
     Raises ``ContactHoldingError`` when supports and contacts do not hold the bodies (before or after the solve) and
-    ``ContactConvergenceError`` when the active set does not settle. Warns ``CurvedContactWarning`` for a pair whose
+    ``ContactConvergenceError`` when the active set does not settle. Warns ``CoarseContactWarning`` or
+    ``ContactPressureWarning`` (of ``galerkin.contact3d``, by its rules) for a pressing patch too few elements across or
+    deep for its force or its largest pressure, and ``CurvedContactWarning`` for a pair whose
     normals are not its facets'. Returns a ``MatchedContact3DResult``.
     """
     bodies, contact_pairs = list(bodies), list(contact_pairs)
@@ -632,6 +635,10 @@ def solve_matched_contact_3d(bodies, contact_pairs, *, normals=None):
             contact_force=force, normal_force=float(wi @ pi),
             contact_area=float(sum(_positive_area(c, a) for c, a in zip(corner, pr["area"]))),
             paired_area=float(pr["area"].sum())))
+        # the size of the pressing patch against its elements, by the rules of galerkin.contact3d
+        moved = [(systems[b]["x"] + out["displacement"][b], np.asarray(systems[b]["mesh"].tets), tri)
+                 for b, tri in ((pr["slave"], pr["faces"]), (pr["master"], pr["twin"][pr["rowof"]]))]
+        warn_patch(i, systems[pr["slave"]]["x"], pr["faces"], pr["nodes"], pressing[rows_i], wi * pi, pi, moved)
     return MatchedContact3DResult(**{k: tuple(v) for k, v in out.items()}, contact=tuple(surfaces),
                                   iterations=int(iterations),
                                   complementarity_residual=float(np.abs(p * g).max()) if len(p) else 0.0)
