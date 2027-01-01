@@ -374,7 +374,8 @@ instant is left out of both) and compares the largest displacement of the solid'
 - Fewer than 4 steps are not checked (`I-FSI-TIME-STEP-NOT-CHECKED`).
 
 **Cost.** The second run has half the steps and keeps no fields. Measured on 235 pairs of runs of plates and the
-flap example (one thread, 2.1 GHz): it adds a median of 54 % of the run's time, and at most 84 %. The shipped
+flap example (one thread, 2.1 GHz): it adds a median of 54 % of the run's time, and at most 84 %. On 187 later runs (2D, 3D and documents) it added
+50.4 % of their total time, and at most 95 % to a single run. The shipped
 start-up example takes about 61 to 73 % longer. Peak memory is the same with the check on and off (262 MiB
 for the start-up example on one process): the second run's fields are dropped once its largest displacement is
 read. In long runs the peak can grow by about the coarse run's history, since the run's own fields stay in memory
