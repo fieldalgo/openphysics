@@ -592,9 +592,16 @@ TIME_SLOPE_CONTACT = 1.22
 #: the same at order 2, in place of the order 2 structure's: before meshing the route (the factor, or the iteration
 #: without it, section 11.10) is not known, so the slower of the two at each measured size. The two blocks: the factor
 #: 2.20, 2.78 and 4.68 s per 1000 tetrahedra at 12,060, 22,660 and 40,909 (growing as T^1.62, about 6.6 at 71,106), the
-#: iteration 2.83, 3.03 and 3.35; the engine's pair held by the contact alone, 447 s of solve at 71,106 tetrahedra (about
+#: iteration 2.56, 3.29 and 3.84; the engine's pair held by the contact alone, 447 s of solve at 71,106 tetrahedra (about
 #: 6.7 per 1000 with the rest of a run). So 6.7; not measured above 71,106 tetrahedra
 TIME_SLOPE_CONTACT_P2 = 6.7
+#: the first-order line of a structure with a group of bodies held in some direction by the contact alone
+#: (cad_structure.held_by_contact), in place of TIME_SLOPE_CONTACT: the engine's plate held so took 22, 99 and 1,461 s
+#: of solve at 71,106, 185,849 and 504,572 tetrahedra (63 active sets at the largest), growing about as T^2.7; with the
+#: rest of a run at the structure's slope (TIME_SLOPES["structural"]) the largest needs 3.27 per 1000 tetrahedra above
+#: TIME_BASE_S, so 3.3, at or above all three. Where that trend meets the time limit (about 393,000 tetrahedra) the
+#: line is at 1,300 s, over the limit. Not measured above 504,572 tetrahedra
+TIME_SLOPE_CONTACT_HELD = 3.3
 #: cad_document_v16.md section 15.6: the order 2 solves, by the same rule over the order 2 calibration runs (the
 #: heat slope the thermo_structural runs' time less the structural slope's part)
 TIME_SLOPES_P2 = {"steady_heat_p2": 0.665, "structural_p2": 4.925,
@@ -712,7 +719,8 @@ def time_s(kinds, tetrahedra, steps=0, contact=False):
     (steady heat and order 1 structures: 402 249; order 2: 162 160), more than 100 steps, other processors. An order 2
     structure takes ``TIME_SLOPE_P2_AMG`` where PyAMG loads, and an order 2 steady heat run
     ``TIME_SLOPE_HEAT_ORDER2_AMG``. ``contact``: a first-order structure that solves pairs in contact takes
-    ``TIME_SLOPE_CONTACT`` (cad_document_v17.md section 11.10), one at order 2 ``TIME_SLOPE_CONTACT_P2``, with AMG or
+    ``TIME_SLOPE_CONTACT`` (cad_document_v17.md section 11.10), or ``TIME_SLOPE_CONTACT_HELD`` where ``contact`` is
+    "held" (a group held in some direction by the contact alone), one at order 2 ``TIME_SLOPE_CONTACT_P2``, with AMG or
     without."""
     slopes = {**TIME_SLOPES, **TIME_SLOPES_P2, **MODES_TIME_SLOPES}
     if "structural_p2" in kinds or "heat_run_order2" in kinds:
@@ -720,7 +728,8 @@ def time_s(kinds, tetrahedra, steps=0, contact=False):
         if preconditioner() == "amg":
             slopes.update(structural_p2=TIME_SLOPE_P2_AMG, heat_run_order2=TIME_SLOPE_HEAT_ORDER2_AMG)
     if contact:
-        slopes.update(structural=TIME_SLOPE_CONTACT, structural_p2=TIME_SLOPE_CONTACT_P2)
+        slopes.update(structural=TIME_SLOPE_CONTACT_HELD if contact == "held" else TIME_SLOPE_CONTACT,
+                      structural_p2=TIME_SLOPE_CONTACT_P2)
     value = TIME_BASE_S + sum(slopes[kind] for kind in kinds) * tetrahedra / 1000.0
     if "transient_heat" in kinds:
         value += TIME_STEP_SLOPE * tetrahedra / 1000.0 * max(0, int(steps) - CALIBRATED_STEPS)
