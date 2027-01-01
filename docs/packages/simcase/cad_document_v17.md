@@ -367,7 +367,11 @@ hold a group.
   are not negative at the contact points: a small linear programme asks whether such pressures exist. When none do, the
   run is refused with `CAD_STRUCTURE`, `reason` `contact_lifts`, `params` `{"reason", "bodies", "free", "one_way"}`:
   `free` holds the motion along which the load does work and which no such pressures stop (the programme's
-  certificate, normalized as below), and `one_way` is true. The certificate is not unique: any motion that moves no
+  certificate), and `one_way` is true. Its entry lists the groups that move as below, but each group's motion is
+  always `{"kind": "other", "rotation", "translation_mm"}` about its centroid, all groups divided by one factor (the
+  largest rotation of any group, in rad, or where none turns the largest translation, in mm): the certificate's sense
+  and the ratios between its groups are what prove it, and `translation` and `rotation` name an axis without a sense,
+  each normalized alone. A block pulled away from its wall along −x gives `translation_mm` `[-1, 0, 0]`. The certificate is not unique: any motion that moves no
   supported component, closes no contact point and along which the load does positive work proves that no balance
   exists, and the engine may give any of them; a case compares these three properties, not the motion itself. A contact that can
   push only one way against a load the other way, and a block tipped over by a load outside what it rests on, are
@@ -472,8 +476,8 @@ only when the study solves a contact pair:
 |---|---|
 | `CAD_SCHEMA` at `/interfaces/<i>/state` | a value other than `separated` or `contact`; `contact` in version 16 or earlier |
 | `CAD_STRUCTURE_ANCHOR` `reason` `contact_free` | the groups that touch a contact pair, taken together, are left a rigid motion by their supports and all their contact points (section 11.6); `params` `{"reason", "bodies", "free"}`, `free` a list of `{"moves"}` |
-| `CAD_STRUCTURE` `reason` `contact_lifts` | before the solve, no pressures that are not negative balance the load over the motions the supports leave free: no equilibrium (section 11.6); `params` `{"reason", "bodies", "free", "one_way"}`, `free` the motion along which the load does work |
-| `CAD_STRUCTURE` `reason` `contact_unfixed` | after the solve, the supports, the pressing points and the touching points leave the groups a rigid motion: an equilibrium whose position is not decided (section 11.6); `params` as `contact_lifts` |
+| `CAD_STRUCTURE` `reason` `contact_lifts` | before the solve, no pressures that are not negative balance the load over the motions the supports leave free: no equilibrium (section 11.6); `params` `{"reason", "bodies", "free", "one_way"}`, `free` the motion along which the load does work, each group's motion `other`, with its sense and the ratios between groups kept (section 11.6) |
+| `CAD_STRUCTURE` `reason` `contact_unfixed` | after the solve, the supports, the pressing points and the touching points leave the groups a rigid motion: an equilibrium whose position is not decided (section 11.6); `params` `{"reason", "bodies", "free", "one_way"}`, `free` a basis of the smallest space that holds the motions left free, in the kinds of `contact_free`: a basis has no sense, so where `one_way` is true the record does not say which sense is free |
 | `CAD_STRUCTURE` `reason` `contact_settle` | the engine does not settle where the contact presses within its limit; `params` `{"reason", "iterations"}` |
 | `CAD_STRUCTURE` `reason` `contact_kind` | a `thermo_structural` study with a contact pair it solves (section 11.4), before any solve, its heat part included; `params` `{"reason", "pairs"}`, `pairs` the contact tags it would solve |
 | `CAD_STRUCTURE` `reason` `contact_not_built` | a `structural` study that solves a contact pair at element order 2, until the engine takes it (section 11.5); `params` `{"reason", "pairs", "element_order"}` |
