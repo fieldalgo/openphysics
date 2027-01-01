@@ -9,6 +9,7 @@
 - `galerkin`: **a face across g not held at a temperature lowers the onset band.** With a flux, a convection or a solid between the fluid and a held face, the band's lower bound is 0.70 of the held onset (0.40 with both faces), and the onset measured on the mesh decides above it; the at-rest test reads the area-mean temperature difference of the two faces across g.
 - `galerkin`: **a right rest on a coarse mesh whose split is too large is noted, not warned.** The mesh's own onset bounds the true one (a coarse mesh raises it at most by the cube's factor at the cells across the region's smallest extent): below that bound the rest is noted as `I-REST-BETWEEN-ONSETS`, above the mesh's own onset it is warned, in between it stays warned as not measured. The lower bound for one face across g not held is 0.68 of the held one (measured down to 0.685).
 - `galerkin`: **a mesh's cells are counted by its volume-weighted mean edge.** A mesh refined at a corner no longer reads as fine in the 4-cell gate or the coarse-mesh factor; the coarse bulk, which sets how far the mesh's own onset is off, is counted.
+- `galerkin`: **no onset is read from a mesh under 1.8 cells along g.** The split-mesh extrapolation of a coarse mesh's onset needs at least 1.8 volume-weighted cells along g; below that the rest is warned, with that reason.
 
 ## 한국어
 
@@ -19,3 +20,4 @@
 - `galerkin`: **g를 가로지르는 면이 온도로 잡히지 않으면 임계 구간을 낮춥니다.** 열유속, 대류, 또는 유체와 잡힌 면 사이의 고체가 있으면 구간의 아래 한계는 잡힌 임계의 0.70배(두 면 모두면 0.40배)이고, 그 위에서는 메시에서 잰 임계가 정합니다. 정지 판정은 g를 가로지르는 두 면의 면적 평균 온도 차를 봅니다.
 - `galerkin`: **나눈 메시가 너무 큰 거친 메시의 맞는 정지는 경고하지 않고 알립니다.** 메시 자신의 임계가 참 임계의 범위를 줍니다(거친 메시는 임계를 영역의 가장 작은 크기를 가로지르는 셀 수에서의 정육면체 인수보다 더 올리지 않음): 그 아래의 정지는 `I-REST-BETWEEN-ONSETS`로 알리고, 메시 자신의 임계 위는 경고하며, 그 사이는 재지 못한 것으로 경고합니다. g를 가로지르는 한 면이 잡히지 않았을 때의 아래 한계는 잡힌 것의 0.68배입니다(0.685까지 잼).
 - `galerkin`: **메시의 셀 수를 부피로 무게를 둔 평균 모서리로 셉니다.** 모서리만 고운 메시가 4칸 문턱과 거친 메시 인수에서 곱게 읽히지 않고, 메시 자신의 임계가 얼마나 어긋나는지를 정하는 거친 본체로 셉니다.
+- `galerkin`: **g 방향 셀이 1.8개보다 적은 메시에서는 임계를 읽지 않습니다.** 거친 메시 임계의 나눈 메시 외삽에는 부피로 무게를 둔 셀이 g 방향으로 1.8개 이상 필요하고, 그 아래에서는 그 까닭과 함께 정지를 경고합니다.
