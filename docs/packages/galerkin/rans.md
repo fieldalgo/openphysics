@@ -490,7 +490,10 @@ the Haswell and SkylakeX kernels; the plate runs used SkylakeX only.
   within the default 400 steps on its finer meshes; no separated flow has been run (see [Validation](#validation)).
 - The edge-alternation warning sees only a sign change from one edge to the next: a pattern that repeats every three
   edges, a run of four edges or fewer (such as the short real sawtooth right behind the flat plate's leading edge,
-  0.5 to 0.9 % of the wall on the coarser meshes), and walls of fewer than 7 edges are not reported. A closed wall is
+  0.5 to 0.9 % of the wall on the coarser meshes), and walls of fewer than 7 edges are not reported. Neither is a
+  run shorter than 5 % of its wall: on a backward-facing step at Re = 2000 on a coarse mesh (1,680 triangles) the top
+  wall alternates by about ±10 % from edge to edge over x = −0.15 to 0.5 (1e3 c_f 10.1, 11.0, 9.0, 10.8, 9.0, 10.1,
+  8.8; measured in review), under 5 % of that wall's length of 28, and no warning is given. A closed wall is
   measured as an open chain from an arbitrary edge.
 - The start matters. On MS1, the iteration from ν̃ = 0 needs about 2100 steps on n = 16, against the default 400,
   and then reaches the physical solution (see the study under the second stage). The solver starts ν̃ at the
