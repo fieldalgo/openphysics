@@ -124,7 +124,7 @@ Version ranges are the package requirements; the exact CI versions are pinned in
 
 | Distribution | Required by (range) | SPDX | Notes |
 |---|---|---|---|
-| `numpy` | all except openphysics (`>=1.26`) | BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0 | Wheels bundle OpenBLAS and GCC runtime libraries, including libquadmath (LGPL-2.1-or-later, not covered by the GCC exception): separate shared libraries on Linux and on macOS before 14, none on macOS 14 and later (Apple Accelerate is used), and on Windows an OpenBLAS DLL with the GCC runtime statically linked, plus `msvcp140.dll`. See [bundled components](#bundled-components) |
+| `numpy` | all except openphysics (`>=1.26`) | BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0 (2.6.0 declares it without Zlib: it no longer ships libdivide) | Wheels bundle OpenBLAS and GCC runtime libraries, including libquadmath (LGPL-2.1-or-later, not covered by the GCC exception): separate shared libraries on Linux and on macOS before 14, none on macOS 14 and later (Apple Accelerate is used), and on Windows an OpenBLAS DLL with the GCC runtime statically linked, plus `msvcp140.dll`. See [bundled components](#bundled-components) |
 | `scipy` | galerkin, galerkin-refsol, meshine, physmat, simcase (`>=1.11.2`) | BSD-3-Clause | Wheels bundle GCC runtime libraries, including libquadmath (LGPL-2.1-or-later), as shared libraries on Linux and every macOS version, with OpenBLAS except on macOS 14 and later. On Windows the GCC runtime is static in the OpenBLAS DLL and in one extension module. Qhull is statically linked. See [bundled components](#bundled-components) |
 | `shapely` | simcase, sipi (`>=2.0.2`) | BSD-3-Clause | Wheels bundle GEOS (LGPL-2.1) as separate shared libraries on Linux, macOS and Windows, loaded dynamically by shapely's own extension modules; Windows wheels also bundle `msvcp140.dll`. OpenPhysics calls only shapely's Python API and redistributes neither. See [bundled components](#bundled-components) |
 | `matplotlib` | simcase and plotting extras (`>=3.8`) | LicenseRef-Matplotlib | PSF-based permissive license agreement. Extension modules statically include FreeType (FTL OR GPL-2.0-or-later, used under the FTL), HarfBuzz, libraqm, SheenBidi and Qhull; data files include fonts under OFL-1.1, BaKoMa and Bitstream Vera terms |
@@ -153,7 +153,8 @@ Version ranges are the package requirements; the exact CI versions are pinned in
 | `rich`, `markdown-it-py`, `mdurl` (and `pygments`, BSD-2-Clause) | meshio | MIT |
 | `mcp` | `simcase[mcp]` (`>=2.3,<3`) | MIT |
 | `mcp-types`, `jsonschema`, `pyjwt` | mcp | MIT |
-| `httpx2`, `sse-starlette` | mcp | BSD-3-Clause |
+| `httpx2` | mcp | BSD-3-Clause AND MIT (`httpx2/_sse.py`, derived from httpx-sse; before 2.18.4 the metadata declares only BSD-3-Clause) |
+| `sse-starlette` | mcp | BSD-3-Clause |
 | `python-multipart` | mcp | Apache-2.0 |
 | `httpcore2` | httpx2 | BSD-3-Clause |
 | `truststore` | httpx2 | MIT |
@@ -291,10 +292,10 @@ the pinned numpy, scipy and shapely also publish cp313 to cp315 wheels.
 | Wheel | Component | License (SPDX) | Platforms and linkage |
 |---|---|---|---|
 | `numpy` | OpenBLAS with LAPACK | BSD-3-Clause, BSD-3-Clause-Open-MPI | Shared library on Linux (`numpy.libs/`) and macOS before 14 (`numpy/.dylibs/`); DLL on Windows (`numpy.libs/`). Not bundled on macOS 14 and later, where numpy uses Apple Accelerate |
-| | GCC runtime: libgfortran, and libgcc_s on macOS | GPL-3.0-or-later WITH GCC-exception-3.1 | Shared libraries on Linux and macOS before 14. On Windows statically linked into the OpenBLAS DLL, as the wheel's notice states |
-| | libquadmath | LGPL-2.1-or-later; the GCC exception does not cover it | Shared library on Linux and macOS before 14. The wheel's notice names the license with a URL but does not include the LGPL text. On Windows it was not found in the stripped DLL, which is inconclusive |
+| | GCC runtime: libgfortran, and libgcc_s on macOS | GPL-3.0-or-later WITH GCC-exception-3.1 | Shared libraries on Linux and macOS before 14; from 2.6.0 statically linked into OpenBLAS there. On Windows statically linked into the OpenBLAS DLL, as the wheel's notice states |
+| | libquadmath | LGPL-2.1-or-later; the GCC exception does not cover it | Shared library on Linux and macOS before 14, up to 2.5.4; the notice of 2.6.0 no longer names it. The wheel's notice names the license with a URL but does not include the LGPL text. On Windows it was not found in the stripped DLL, which is inconclusive |
 | | winpthreads | MIT AND BSD-3-Clause | Windows: statically linked into the OpenBLAS DLL; not named in the wheel's notice |
-| | Microsoft C++ runtime `msvcp140.dll` | Microsoft redistributable terms | Windows: separate DLL; the wheel carries no notice for it |
+| | Microsoft C++ runtime `msvcp140.dll` | Microsoft redistributable terms | Windows: separate DLL; the wheel carries no notice for it before 2.6.0 |
 | `scipy` | OpenBLAS with LAPACK | BSD-3-Clause, BSD-3-Clause-Open-MPI | Shared library on Linux (`scipy.libs/`) and macOS before 14 (`scipy/.dylibs/`); DLL on Windows. Not bundled on macOS 14 and later (Apple Accelerate) |
 | | GCC runtime: libgfortran, and libgcc_s on macOS | GPL-3.0-or-later WITH GCC-exception-3.1 | Shared libraries on Linux (two libgfortran builds) and every macOS version. On Windows statically linked into the OpenBLAS DLL and into the `scipy/odr/__odrpack` extension module; the notice mentions only the DLL |
 | | libquadmath | LGPL-2.1-or-later | Shared library on Linux (two copies) and every macOS version. On Windows `scipy/odr/__odrpack` very likely contains it statically (byte-level match, not confirmed by symbols); the notice does not mention it |
