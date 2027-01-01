@@ -13299,6 +13299,7 @@
      "op": "same_mesh_contact_reference",
      "label": "sphere-o1",
      "reference": "cad_contact_reference.solve",
+     "contact_normal": "surfaces",
      "expect": {
       "normal_force_n": {
        "tol": {
@@ -13307,7 +13308,7 @@
       },
       "max_overlap_mm": {
        "tol": {
-        "rel": 0.1
+        "rel": 0.314
        }
       },
       "force_n": {
@@ -13375,6 +13376,7 @@
      "op": "same_mesh_contact_reference",
      "label": "sphere-o2",
      "reference": "cad_contact_reference.solve",
+     "contact_normal": "surfaces",
      "expect": {
       "normal_force_n": {
        "tol": {
@@ -13383,7 +13385,7 @@
       },
       "max_overlap_mm": {
        "tol": {
-        "rel": 0.071
+        "rel": 0.283
        }
       },
       "force_n": {
@@ -13403,7 +13405,7 @@
      }
     }
    ],
-   "expect_text": "Shallow curved contacts where the pressure varies along the curve (the second review, 2027-01-01). Arcs: a thin steel seat (body3, r 47 to 50 mm, y 0 to 10 mm) and a steel arc piece on it (body6, r 50 to 53 mm, stepped so that its outer face spans only y 0 to 3 mm), both revolved about y by the angle whose arc at r 50 mm is 10 mm (11.46 degrees); the seat's inner face held, the piece held by dy = dz = 0 on its z = 0 plane, 1000 N toward the axis at the middle angle spread over the piece's outer face, so the pressure varies across the contact (the load is low on the piece) and along it; the piece the slave; order 1 at h 2 and 1 mm. The same with r 200 mm and an arc of 20 mm (5.73 degrees, r 197 to 203 mm), order 2 at h 2 and 1 mm. A spherical cap (body6: the sphere of radius 10 mm about (0, 10) mm in (r, y) below y = 3.572 mm, its rim at 50 degrees from the pole) in a block with its cavity (body3, r 0 to 12 mm, y -3 to 3.572 mm), a quarter revolved by 90 degrees, both cut planes of each body held by symmetry, the block's bottom held, 10 MPa on the cap's top; orders 1 and 2 at h 3 mm. Statics, within 1e-9: on the arcs the dy = dz support takes no force along x, so the contact's force on the piece along x equals its load and the seat's reaction the total load; on the cap the symmetry planes take no force along y. Against the independent code on the record's mesh: normal_force_n and force_n within 5 %, the area within one ring, the pressing vertices differing only next to its boundary, and max_overlap_mm as section 11.8 defines it. Measured with that code beforehand (the fixed server's meshes; for r 200 mm, which that server refuses with reason contact, the mesh of a separated run with the piece held): r 50 order 1, normal force 1001.754 N at h 2 mm and 1001.773 N at h 1 mm, overlap 3.359e-5 and 6.403e-6 mm (80.9 %, so 161.9 %); r 200 order 2, 1000.423 and 1000.425 N, overlap 3.444e-5 and 6.929e-6 mm (79.9 %, so 159.8 %); the cap, order 1 553.212 and 555.081 N at h 3 and 1.5 mm, overlap 1.083e-5 and 1.137e-5 mm (5.0 %, so 10.0 %), order 2 554.282 and 555.579 N, overlap 1.701e-5 and 1.761e-5 mm (3.6 %, so 7.1 %); every force within 1.0 % between the two meshes, so 5 %. Each run lists its surface, so every_contact_run checks the force with the true normal."
+   "expect_text": "Shallow curved contacts where the pressure varies along the curve (the second review, 2027-01-01). Arcs: a thin steel seat (body3, r 47 to 50 mm, y 0 to 10 mm) and a steel arc piece on it (body6, r 50 to 53 mm, stepped so that its outer face spans only y 0 to 3 mm), both revolved about y by the angle whose arc at r 50 mm is 10 mm (11.46 degrees); the seat's inner face held, the piece held by dy = dz = 0 on its z = 0 plane, 1000 N toward the axis at the middle angle spread over the piece's outer face, so the pressure varies across the contact (the load is low on the piece) and along it; the piece the slave; order 1 at h 2 and 1 mm. The same with r 200 mm and an arc of 20 mm (5.73 degrees, r 197 to 203 mm), order 2 at h 2 and 1 mm. A spherical cap (body6: the sphere of radius 10 mm about (0, 10) mm in (r, y) below y = 3.572 mm, its rim at 50 degrees from the pole) in a block with its cavity (body3, r 0 to 12 mm, y -3 to 3.572 mm), a quarter revolved by 90 degrees, both cut planes of each body held by symmetry, the block's bottom held, 10 MPa on the cap's top; orders 1 and 2 at h 3 mm. Statics, within 1e-9: on the arcs the dy = dz support takes no force along x, so the contact's force on the piece along x equals its load and the seat's reaction the total load; on the cap the symmetry planes take no force along y. Against the independent code on the record's mesh: normal_force_n and force_n within 5 %, the area within one ring, the pressing vertices differing only next to its boundary, and max_overlap_mm as section 11.8 defines it. Measured with that code beforehand (the fixed server's meshes; for r 200 mm, which that server refuses with reason contact, the mesh of a separated run with the piece held): r 50 order 1, normal force 1001.754 N at h 2 mm and 1001.773 N at h 1 mm, overlap 3.359e-5 and 6.403e-6 mm (80.9 %, so 161.9 %); r 200 order 2, 1000.423 and 1000.425 N, overlap 3.444e-5 and 6.929e-6 mm (79.9 %, so 159.8 %); the cap solved with its sphere's true normal (contact_normal surfaces, as section 11.5 and the server), order 1 553.503 and 555.440 N at h 3 and 1.5 mm, overlap 2.379e-5 and 2.006e-5 mm (15.7 %, so 31.4 %), order 2 554.122 and 555.768 N, overlap 3.159e-5 and 2.713e-5 mm (14.1 %, so 28.3 %); every force within 1.0 % between the two meshes, so 5 %. (Registered first with the triangles' normals in the code, a different problem from the server's: 553.212 and 555.081 N, overlap 1.083e-5 and 1.137e-5 mm at order 1, so 10.0 %; 554.282 and 555.579 N, 1.701e-5 and 1.761e-5 mm at order 2, so 7.1 %.) Each run lists its surface, so every_contact_run checks the force with the true normal."
   },
   {
    "id": "CT26",
