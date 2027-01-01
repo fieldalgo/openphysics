@@ -506,8 +506,11 @@ def check(doc, study, h_mm=None, curve_tolerance_mm=None, several_meshes=False):
         if refusal:
             return dict(refusal=refusal)
     solid = prepared["solid"]
-    # cad_document_v17.md section 11.2: a pair in contact is meshed apart for the elastic solve, as a separated one
-    bonded = cad_heat.bonded_contacts(model, solid, contact_separated=True)
+    # cad_document_v17.md section 11.2: a pair in contact is meshed apart for the elastic solve of a structural or modes
+    # study, as a separated one. A thermo_structural study that solves one is refused (contact_refusal); one whose
+    # bodies leave a side out solves its heat, on every body, with the pair bonded (section 11.4), and its elastic solve
+    # does not reach the pair.
+    bonded = cad_heat.bonded_contacts(model, solid, contact_separated=study["kind"] != "thermo_structural")
     plc = cad_mesh.Plc(solid)
     axes = symmetry_axes(model, plc)
     size = float(np.ptp(plc.points, axis=0).max()) if len(plc.points) else 0.0
@@ -584,7 +587,7 @@ def solver_inputs(model, study, solid, bonded, heat, axes):
         # document without one has the inputs, and the reuse keys, it had
         contacts = contact_entries(model, listed_solid(solid, study.get("bodies")))
         if contacts:
-            inputs["structure"]["contacts"] = contacts
+            inputs["structure"]["contacts"] = [dict(c, **contact_surface(solid, c["tag"])) for c in contacts]
     if weighed is not None:
         inputs["structure"]["acceleration_m_s2"] = [float(x) for x in weighed]   # section 19: only when nonzero
     return inputs
@@ -816,11 +819,93 @@ class _Elastic:
 CONTACT_BALANCE = 1e-9
 
 
+#: the analytic surfaces whose normal is fitted to the contact face's PLC vertices (section 11.5)
+FITTED_SURFACES = ("cylinder", "cone", "sphere", "torus")
+
+
+def contact_surface(solid, tag):
+    """What the true normal of a contact face is made from (section 11.5), in the parent, where the PLC is: ``surface``,
+    the kind of the contact tag's face in the PLC's ``curved`` list (absent: a plane), and for a fitted kind ``points_m``
+    and ``rough``, the face's PLC vertices in metres (they lie on the CAD surface) and the mean of their facets' normals.
+    A plane's facets have its normal; a free-form face (``"other"``) takes its facets' normals in this version, since the
+    points of its edges would split the order 1 mesh."""
+    kind = next((c.get("surface", "other") for c in solid["plc"].get("curved", []) if c["tag"] == tag), None)
+    if kind is None:
+        return {}
+    if kind not in FITTED_SURFACES:
+        return dict(surface=kind)
+    corners = cad_mesh.Plc(solid).tag_triangles(tag)
+    if not len(corners):
+        return dict(surface=kind)
+    facet = np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0])
+    facet /= np.linalg.norm(facet, axis=1, keepdims=True)
+    points, where = np.unique(np.round(corners.reshape(-1, 3), 9), axis=0, return_inverse=True)
+    rough = np.zeros_like(points)
+    np.add.at(rough, where.ravel(), np.repeat(facet, 3, axis=0))
+    rough /= np.linalg.norm(rough, axis=1, keepdims=True)
+    return dict(surface=kind, points_m=(points * 1e-3).tolist(), rough=rough.tolist())
+
+
 def contact_normals(inputs, mesh, contact):
     """The outward normal of the slave's CAD face for one pair in contact (section 11.5), ``callable(points,
-    facet_normals)`` for the engine, or None for the facets' normals. The fit of the CAD faces is not built yet, so every
-    pair takes the facets' normals for now (a placeholder: the true normal replaces it)."""
-    return None
+    facet_normals)`` for the engine (``simcase.contact_surface_normals`` fitted to its PLC vertices), or None where the
+    facets' normals are taken: a plane, whose facets have its normal, and a free-form face (``contact_surface``)."""
+    if contact.get("surface") not in FITTED_SURFACES or "points_m" not in contact:
+        return None
+    from simcase import contact_surface_normals
+    normals, _ = contact_surface_normals(contact["surface"], np.asarray(contact["points_m"]), np.asarray(contact["rough"]))
+    return normals
+
+
+def curved_warnings(contacts, normals, warnings):
+    """The engine's warnings with section 11.9's ``W-CONTACT-P1-CURVED`` for each pair on a curved slave face that
+    took its facets' normals (a free-form face, section 11.5), which the engine cannot tell from a plane, in pair
+    order."""
+    out = list(warnings)
+    for i, (c, n) in enumerate(zip(contacts, normals)):
+        if n is None and c.get("surface", "plane") != "plane" and not any(w["code"] == "W-CONTACT-P1-CURVED" and
+                                                      w["message"].startswith(f"contact pair {i} ") for w in out):
+            out.append(dict(code="W-CONTACT-P1-CURVED", message=(
+                f"contact pair {i} lies on a curved face and is solved with first-order elements: its vertex pressures "
+                "are rough there; its total force and contact area can be trusted, and second-order elements give the "
+                "pressure")))
+    curved = [w for w in out if w["code"] == "W-CONTACT-P1-CURVED"]
+    order = lambda w: int(w["message"].split()[2]) if w["message"].startswith("contact pair ") else -1   # noqa: E731
+    return [w for w in out if w["code"] != "W-CONTACT-P1-CURVED"] + sorted(curved, key=order)
+
+
+def contact_checks(mesh, s, solution, work, structure):
+    """Section 11.8's checks before a record is written: every pressure finite and not negative, the contact's work at
+    rounding, and the forces on all the bodies (applied, reaction and contact) balanced, each against a scale that is
+    not zero where the load is: the forces and works of the solve, and those the stiffness gives at the largest
+    displacement (the largest modulus times the model's size times the largest displacement, and that force times the
+    displacement), so that a run with no load and no work (bodies pulled apart) is judged against its own size rather
+    than against rounding alone."""
+    pressures = np.concatenate([got["pressure"] for got in solution.pairs]) if solution.pairs else np.zeros(0)
+    applied, reaction = np.asarray(solution.applied_force), np.asarray(solution.reaction_force)
+    forces = applied + reaction + np.asarray(solution.contact_force)
+    u = float(np.abs(np.asarray(solution.displacement)).max()) if len(solution.displacement) else 0.0
+    size = float(np.ptp(mesh.nodes, axis=0).max()) if len(mesh.nodes) else 0.0
+    young = max((float(np.max(s["bodies"][b]["E"])) for b in mesh.bodies), default=0.0)
+    stiff = young * size * u
+    scale = max(float(np.abs(applied).sum() + np.abs(reaction).sum()), stiff, 1e-300)
+    work_scale = max(abs(structure["stress_work_j"]), abs(structure["load_work_j"]), stiff * u, 1e-300)
+    return bool(np.all(np.isfinite(pressures)) and np.all(pressures >= 0.0)
+                and abs(work) <= CONTACT_BALANCE * work_scale + solution.complementarity_residual * len(pressures)
+                and np.all(np.abs(forces.sum(axis=0)) <= CONTACT_BALANCE * scale))
+
+
+def contact_face(mesh, triangles, got, u):
+    """Section 11.8's ``surface.contact_faces`` entry of one pair before the record's view places it: the slave
+    face's order-1 triangles on its own vertices (global node numbers kept for the placing), with each vertex's
+    contact pressure (zero at a vertex the engine did not report) and displacement."""
+    pack = cad_replay._packed
+    triangles = np.asarray(triangles)[:, :3]
+    nodes, local = np.unique(triangles, return_inverse=True)
+    pressure = dict(zip((int(n) for n in got["nodes"]), (float(x) for x in got["pressure"])))
+    return dict(nodes=pack(nodes, "<u4"), indices=pack(local.reshape(-1), "<u4"),
+                pressure=pack(np.array([pressure.get(int(n), 0.0) for n in nodes]), "<f4"),
+                displacement=pack(np.asarray(u)[nodes], "<f4"))
 
 
 def _twins(mesh, slave, master):
@@ -858,14 +943,15 @@ def _solve_contact(mesh, inputs, el, report):
     pairs = [(f"{c['tag']}@{c['slave']}", f"{c['tag']}@{c['master']}") for c in contacts]
     report("structure")
     E = {b: s["bodies"][b]["E"] for b in mesh.bodies}
+    normals = [contact_normals(inputs, mesh, c) for c in contacts]
     try:
         solution, version, warnings = solve_matched_contact3d(
-            mesh.galerkin, el.prescribed, E, el.nu, pairs, traction=el.traction,
-            normals=[contact_normals(inputs, mesh, c) for c in contacts], **el.body)
+            mesh.galerkin, el.prescribed, E, el.nu, pairs, traction=el.traction, normals=normals, **el.body)
     except ContactRefused as exc:
         return _contact_refusal(exc)
     except ValueError as exc:
         return _elastic_refusal(exc)
+    warnings = curved_warnings(contacts, normals, warnings)
     structure, u, vm, principal = _structure_values(mesh, inputs, el, solution, None, None, None)
     entries, work, node_pressure = {}, 0.0, np.zeros(len(mesh.nodes))
     for c, (slave, master), got in zip(contacts, pairs, solution.pairs):
@@ -885,14 +971,7 @@ def _solve_contact(mesh, inputs, el, report):
                                  pressing_vertices=int(np.count_nonzero(got["pressing"])), vertices=int(len(p)),
                                  iterations=solution.iterations)
     # section 11.8's checks before a record is written
-    pressures = np.concatenate([got["pressure"] for got in solution.pairs])
-    forces = np.asarray(solution.applied_force) + np.asarray(solution.reaction_force) + np.asarray(solution.contact_force)
-    scale = max(float(np.abs(np.asarray(solution.applied_force)).sum() + np.abs(np.asarray(solution.reaction_force)).sum()),
-                1e-300)
-    work_scale = max(abs(structure["stress_work_j"]), abs(structure["load_work_j"]), 1e-300)
-    if not (np.all(np.isfinite(pressures)) and np.all(pressures >= 0.0)
-            and abs(work) <= CONTACT_BALANCE * work_scale + solution.complementarity_residual * len(pressures)
-            and np.all(np.abs(forces.sum(axis=0)) <= CONTACT_BALANCE * scale)):
+    if not contact_checks(mesh, s, solution, work, structure):
         return dict(ok=False, code="CAD_STRUCTURE", refused="The contact solve failed its checks.",
                     params=dict(reason="contact"))
     ordered = {}
@@ -912,7 +991,10 @@ def _solve_contact(mesh, inputs, el, report):
                                 for c, got in zip(contacts, solution.pairs)}
     used, _, _ = study_runs.surface_vertices(mesh, True)
     out["surface"]["contact_pressure"] = pack(node_pressure[used], "<f4")
-    out["surface"]["contact_ranges"] = dict(contact_pressure_max=float(pressures.max()) if len(pressures) else 0.0)
+    out["surface"]["contact_faces"] = {c["tag"]: contact_face(mesh, mesh.galerkin.tagged_faces[slave], got, u)
+                                       for c, (slave, _), got in zip(contacts, pairs, solution.pairs)}
+    pressures = [float(got["pressure"].max()) for got in solution.pairs if len(got["pressure"])]
+    out["surface"]["contact_ranges"] = dict(contact_pressure_max=max(pressures, default=0.0))
     result = dict(solver_version=version, values=ordered, field=out["field"], surface=out["surface"])
     stiff = stiff_cells(el, solution, None, None)
     if stiff is not None:
