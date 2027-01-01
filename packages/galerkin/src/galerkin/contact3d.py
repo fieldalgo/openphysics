@@ -92,7 +92,8 @@ def _no_live(name, value):
 
 @dataclass(frozen=True)
 class ElasticBody3D:
-    """One P1 tetrahedral elastic body: the data ``galerkin.elasticity3d.solve_elasticity_3d`` takes.
+    """One tetrahedral elastic body: the data ``galerkin.elasticity3d.solve_elasticity_3d`` takes. The contact solves
+    of this module take a Mesh3D (P1 tetrahedra); ``galerkin.matched_contact3d`` also a QuadraticMesh3D or CurvedMesh3D.
 
     youngs_modulus (Pa) and poisson_ratio are scalars or {region name: value} mappings;
     prescribed_displacement maps (node, component) to metres and must hold the body against
@@ -112,8 +113,11 @@ class ElasticBody3D:
             refuse_text(name, getattr(self, name))
             _no_live(name, getattr(self, name))
         refuse_tagged_text("traction", self.traction)
-        if not isinstance(self.mesh, Mesh3D):
-            raise ValueError("mesh must be a galerkin.mesh3d.Mesh3D (P1 tetrahedra)")
+        from .curved_mesh3d import CurvedMesh3D
+        from .quadratic_mesh3d import QuadraticMesh3D
+        if not isinstance(self.mesh, (Mesh3D, QuadraticMesh3D, CurvedMesh3D)):
+            raise ValueError("mesh must be a galerkin.mesh3d.Mesh3D (P1 tetrahedra), or for "
+                             "galerkin.matched_contact3d a QuadraticMesh3D or CurvedMesh3D")
 
 
 @dataclass(frozen=True)
@@ -501,6 +505,9 @@ def _positive_area(values, area):
 
 def _body_system(index, body, check_parts=True):
     mesh = body.mesh
+    if not isinstance(mesh, Mesh3D):
+        raise ValueError(f"body {index}: mesh must be a galerkin.mesh3d.Mesh3D (P1 tetrahedra); ten-node meshes are "
+                         "solved by galerkin.matched_contact3d")
     gradients, volumes = _elasticity3d.element_geometry(mesh)
     _, _, shear, lame = _elasticity3d.elastic_moduli(mesh, body.youngs_modulus, body.poisson_ratio)
     k = _elasticity3d.stiffness_matrix(mesh, gradients, volumes, shear, lame).tocsr()
