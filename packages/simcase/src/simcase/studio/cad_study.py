@@ -629,7 +629,7 @@ def _estimate_one(doc, study_id, h_mm, curve_tolerance_mm, element_order=1):
     else:
         typical, worst = counts
         intervals = kept_intervals(checked)
-        time_of, kept_loop = _loop_time(loop, kinds, steps, expected, expected,
+        time_of, kept_loop = _loop_time(loop, kinds, steps, expected, expected, typical,
                                         lambda n: _coupled_time(solve_s, n, intervals, tetrahedra, nodes))
         out["time_s"] = _tenths(time_of(typical))
         out["coupling"] = dict(iterations=typical, iterations_worst=worst, time_worst_s=_tenths(time_of(worst)))
@@ -652,20 +652,20 @@ def _estimate_one(doc, study_id, h_mm, curve_tolerance_mm, element_order=1):
 
 
 def _loop(checked, kinds, heat, structure, volume):
-    """A coupled run whose loop keeps both factorizations wherever the elastic one fits (cad_document_v16.md section
-    21.2), else None: a thermo-elastic one at order 1 on one mesh, without a table of E or alpha and without an electric
-    solve in it. ``heat`` and ``structure`` are the counts before meshing of the two solves, ``volume()`` the volume
-    term of the structure's; its values are ``TIME_FACTOR`` times those counts, the volume's share of the
-    structure's, the intervals and whether the elastic factorization is expected to fit."""
+    """A coupled run whose loop keeps its elastic factorization wherever it fits (cad_document_v16.md section 21.2), else
+    None: a thermo-elastic one at order 1 on one mesh, without a table of E and without an electric solve in it.
+    ``heat`` and ``structure`` are the counts before meshing of the two solves, ``volume()`` the volume term of the
+    structure's; its values are ``TIME_FACTOR`` times those counts, the volume's share of the structure's, the intervals,
+    whether the elastic factorization is expected to fit, and whether a table of alpha has the heat, whose capacity then
+    follows the temperature, factored anew at every solve."""
     from . import cad_limits
     intervals = kept_intervals(checked)
     if intervals is None or kinds != ["transient_heat", "structural"]:
         return None
-    if any(is_table(b["alpha"]) for b in inputs_of(checked)["structure"]["bodies"].values()):
-        return None                 # the heat's capacity follows the temperature: factored anew at every solve
     solved, share = cad_limits.TIME_FACTOR * structure, min(1.0, volume() / structure)
     return dict(heat=cad_limits.TIME_FACTOR * heat, structure=solved, volume_share=share, intervals=intervals,
-                fits=cad_limits.loop_factor_fits(solved, share))
+                fits=cad_limits.loop_factor_fits(solved, share),
+                table=any(is_table(b["alpha"]) for b in inputs_of(checked)["structure"]["bodies"].values()))
 
 
 def _loop_memory(checked, loop, memory):
@@ -680,15 +680,22 @@ def _loop_memory(checked, loop, memory):
     return max(memory, iterating, limit), (iterating, limit)
 
 
-def _loop_time(loop, kinds, steps, heat, structure, repeated):
+def _loop_time(loop, kinds, steps, heat, structure, typical, repeated):
     """``(time, kept)``: the time in s of a coupled run by its iterations per interval, as a function, and whether it is
-    that of a ``loop`` (``_loop``) that keeps both factorizations. A run without one has ``repeated``, version 14's rule;
-    one whose elastic factorization is not expected to fit has the larger of the two."""
+    that of a ``loop`` (``_loop``) that keeps its elastic factorization. A run without one has ``repeated``, version
+    14's rule; one whose elastic factorization is not expected to fit has the larger of the two. A loop with a table of the expansion
+    has the smaller at its ``typical`` iterations: version 14's rule does not count the intervals, and a loop of very many
+    is not warned of where it was not before."""
     from . import cad_limits
     if loop is None:
         return repeated, False
     once = (cad_limits.expected_time_s(["transient_heat"], heat, steps, True)
             + cad_limits.expected_time_s(["structural"], structure, 0, True) - cad_limits.TIME_BASE_S)
+
+    if loop["table"]:
+        def factored(iterations):
+            return cad_limits.table_loop_s(loop["heat"], loop["structure"], iterations * loop["intervals"])
+        return (factored, True) if loop["fits"] and factored(typical) < repeated(typical) else (repeated, False)
 
     def kept(iterations):
         return once + cad_limits.loop_s(loop["heat"], loop["structure"], iterations * loop["intervals"])
@@ -745,7 +752,7 @@ def _estimate_listed(checked, kinds, steps):
         # as on one mesh (one base), the structure's terms on the listed bodies' share
         typical, worst = counts
         intervals = kept_intervals(checked)
-        time_of, kept_loop = _loop_time(loop, kinds, steps, expected, share,
+        time_of, kept_loop = _loop_time(loop, kinds, steps, expected, share, typical,
                                         lambda n: _coupled_time(solve_s, n, intervals, *solved))
         out["time_s"] = _tenths(time_of(typical))
         out["coupling"] = dict(iterations=typical, iterations_worst=worst, time_worst_s=_tenths(time_of(worst)))

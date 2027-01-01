@@ -614,6 +614,21 @@ def loop_s(heat, structure, solves):
     return solves * (LOOP_HEAT_S * heat + LOOP_STRUCTURE_S * structure) / 1000.0
 
 
+#: the same for the heat of a loop whose thermal expansion is a table: the heat's capacity follows the temperature, so each
+#: heat solve assembles and factors anew. s per 1000 tetrahedra of 1.2 times the count: above the largest of six runs
+#: (0.0185, NIST FTC-11 AP242), then run against eight others (tests/simcase/data/cad_loop_time.json, table_runs)
+LOOP_HEAT_TABLE_S = 0.019
+
+
+def table_loop_s(heat, structure, solves):
+    """The time in s of a coupled thermo-elastic run with a table of the expansion, whose loop keeps the elastic
+    factorization, from the tetrahedra of the heat's and of the structure's mesh: the structure solved once with its
+    meshing, what the heat's mesh has beyond the structure's, and the loop's ``solves`` heat and structure solves."""
+    meshed = TIME_SLOPES["structural"] * structure + TIME_SLOPES["transient_heat"] * max(0.0, heat - structure)
+    return (TIME_BASE_S + meshed / 1000.0
+            + solves * (LOOP_HEAT_TABLE_S * heat + LOOP_STRUCTURE_S * structure) / 1000.0)
+
+
 #: cad_document_v16.md section 21.2: the MB such a loop holds, from ``TIME_FACTOR`` times the counts: per 1000
 #: tetrahedra of the heat's mesh (its factorization in it) and of the structure's, per 1000 of the heat's and step
 #: beyond KEPT_FREE, and per entry of the kept elastic factorization, (LOOP_KEPT_FILL + LOOP_KEPT_FILL_VOLUME v)

@@ -2731,9 +2731,18 @@ with H and S 1.2 times the counts of the heat's and of the structure's mesh (`ca
 once as many times as an interval has iterations, whatever the intervals. That rule foresaw 6 to 29 times what such runs
 now take, and warned of 900 s for runs of 72 to 250 s.
 
-- **Where.** First order, one mesh, a transient heat study without an electric solve, and no table of Young's modulus or of the expansion.
-  With a table of the modulus the structure is factored at every solve, with one of the expansion the heat is, since its
-  capacity follows the temperature. These, a loop with Joule heat and a run on several meshes keep version 14's rule.
+- **Where.** First order, one mesh, a transient heat study without an electric solve, and no table of Young's modulus, with
+  which the structure is factored at every solve. That, a loop with Joule heat and a run on several meshes keep version 14's rule.
+- **A table of the expansion.** The heat's capacity then follows the temperature, so the heat is assembled and factored at every
+  solve; the elastic factorization is still kept. Such a run is timed as
+
+  `2.2 + (0.379 S + 0.370 max(0, H − S)) / 1000 + iterations × intervals × (0.019 × H + 0.0081 × S) / 1000` s
+
+  (`cad_limits.table_loop_s`), or by version 14's rule where that is shorter, as with very many intervals, which that rule
+  does not count, or where the elastic factorization is not expected to fit. Fourteen runs of ten public files, a cube and a bar, 10,387 to 375,562
+  tetrahedra, took at most 0.85 of it as they ran, and at most 0.94 with six iterations counted in every interval. Version
+  14's rule foresaw 2 to 11 times their time and warned of seven that took 218 to 706 s. One is still warned of: FTC-07 at a
+  twentieth of its diagonal, 706 s of an expected 992 s. Six of the runs set the number 0.019 (`table_runs` in the file below).
 - **A factorization that would not fit.** The loop then iterates at every solve. It is expected not to fit where
   145 + 3 S / 1000 + 2.35 × 10⁻⁵ E MB is over the memory limit, with E = (6.2 + 15.5 v) S^(4/3) the entries section 25 counts and v
   the share of the count that the volume gives (near 0 for thin parts, 0.9 for a cube). Such a run takes the larger of the
@@ -2759,7 +2768,8 @@ then adds no advice. A run that saves many intervals can pass it.
   `memory_iterative_mb` nor `memory_factor_mb`.
 - **A factorization not expected to fit** (above) leaves both open: `memory_iterative_mb` is P without its last term, and
   `memory_factor_mb`, like `memory_advice_mb`, is the memory limit, up to which the run may still factor.
-- **Where.** The loops timed above. A table of Young's modulus or of the expansion, a Joule heat, several meshes and second order
+- **Where.** The loops timed above, with a table of the expansion too: its fourteen runs peaked at less than 0.8 of P, where
+  version 14's advice came to 7 to 99 times the peak. A table of Young's modulus, a Joule heat, several meshes and second order
   keep version 14's advice.
 - **Measured.** 33 runs, up to 409,774 tetrahedra, with 10 to 100 intervals, five in a box of air and three that saved 40 to 100
   intervals, peaked at 0.41 to 0.88 of P. The numbers come from 27 of them; the other six, run after they were fixed, reached at most 0.79
