@@ -15,13 +15,26 @@ DATA = json.loads((Path(__file__).parent / "data" / "cad_time_contact.json").rea
 
 @pytest.mark.parametrize("run", DATA["runs"], ids=lambda r: f"{r['model'][:12]} h={r['h_mm']}")
 def test_every_measured_contact_run_is_under_its_line(run):
-    assert run["run_s"] <= cad_limits.time_s(["structural"], run["tetrahedra"], contact=True)
+    kind = "structural" if run["element_order"] == 1 else "structural_p2"
+    assert run["run_s"] <= cad_limits.time_s([kind], run["tetrahedra"], contact=True)
+
+
+def test_at_order_2_the_line_is_over_the_slower_route_at_each_measured_size():
+    """Before meshing the route of an order 2 contact solve (the factor, or the iteration without it) is not known,
+    so the line is above the slower of the two at each size, and above the order 2 structure's without contact."""
+    runs = [r for r in DATA["runs"] if r["element_order"] == 2]
+    assert {r["route"] for r in runs} == {"factor", "iteration"}
+    for tets in {r["tetrahedra"] for r in runs}:
+        slower = max(r["run_s"] for r in runs if r["tetrahedra"] == tets)
+        assert slower <= cad_limits.time_s(["structural_p2"], tets, contact=True)
+    assert cad_limits.TIME_SLOPE_CONTACT_P2 > max(cad_limits.TIME_SLOPES_P2["structural_p2"], cad_limits.TIME_SLOPE_P2_AMG)
 
 
 def test_the_line_holds_the_measured_trend_up_to_the_time_limit():
     """The slowest model's runs over 5,000 tetrahedra follow time - base ~ T^k; where that trend reaches the study time
     limit, the line is at or above it, so a run the trend puts over the limit is warned of."""
-    runs = [r for r in DATA["runs"] if r["tetrahedra"] > 5000 and r["model"].startswith("two blocks")]
+    runs = [r for r in DATA["runs"] if r["tetrahedra"] > 5000 and r["model"].startswith("two blocks")
+            and r["element_order"] == 1]
     t = np.array([r["tetrahedra"] for r in runs], dtype=float)
     s = np.array([r["run_s"] for r in runs]) - cad_limits.TIME_BASE_S
     k, c = np.polyfit(np.log(t), np.log(s), 1)
@@ -31,11 +44,21 @@ def test_the_line_holds_the_measured_trend_up_to_the_time_limit():
     assert cad_limits.TIME_SLOPE_CONTACT > cad_limits.TIME_SLOPES["structural"]
 
 
-def test_only_a_first_order_structure_in_contact_takes_the_contact_line():
+def test_only_a_structure_in_contact_takes_a_contact_line():
     plain = cad_limits.time_s(["structural"], 100_000)
     assert cad_limits.time_s(["structural"], 100_000, contact=True) > plain
     assert cad_limits.time_s(["steady_heat"], 100_000, contact=True) == cad_limits.time_s(["steady_heat"], 100_000)
-    assert cad_limits.time_s(["structural_p2"], 100_000, contact=True) == cad_limits.time_s(["structural_p2"], 100_000)
+    order2 = cad_limits.time_s(["structural_p2"], 100_000, contact=True)
+    assert order2 == pytest.approx(cad_limits.TIME_BASE_S + cad_limits.TIME_SLOPE_CONTACT_P2 * 100)
+
+
+def test_the_order_2_contact_line_stands_with_pyamg_or_without(monkeypatch):
+    from simcase.studio import cad_structure_p2
+    lines = set()
+    for route in ("amg", "diagonal"):
+        monkeypatch.setattr(cad_structure_p2, "preconditioner", lambda route=route: route)
+        lines.add(cad_limits.time_s(["structural_p2"], 50_000, contact=True))
+    assert len(lines) == 1
 
 
 def test_the_estimate_takes_the_contact_line_for_a_pair_in_contact(native):
