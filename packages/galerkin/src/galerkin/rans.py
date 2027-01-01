@@ -217,7 +217,7 @@ def solve_rans_spalart_allmaras_2d(mesh, *, mass_density, dynamic_viscosity, wal
     held = np.concatenate([problem.held_u[0], problem.held_u[1] + n2, problem.held_nt + 2 * n2 + n1])
     x[held] = np.concatenate([*problem.held_u_values, problem.held_nt_values])
     x, history = _common.march(problem, x, held, label="RANS-SA", max_steps=max_steps, stokes_start=initial_velocity is None,
-                               dissection=True)
+                               dissection=True, stall_rule=True)
     u = x[:2 * n2]
     velocity = np.stack([u[:n2], u[n2:]], axis=1)
     pressure = x[2 * n2:2 * n2 + n1]

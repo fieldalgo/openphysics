@@ -1,0 +1,16 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/galerkin/test_rans_step_control.py": 719.1
+  }
+ },
+ "slow_tests": {
+  "tests": {
+   "tests/galerkin/test_rans_step_control.py::test_the_plate_at_nu_5e_8_converges_on_its_finest_mesh[K]": 320.8,
+   "tests/galerkin/test_rans_step_control.py::test_the_plate_at_nu_5e_8_converges_on_its_finest_mesh[N1]": 391.5
+  },
+  "other_tests_seconds": {
+   "tests/galerkin/test_rans_step_control.py": 6.8
+  }
+ }
+}
