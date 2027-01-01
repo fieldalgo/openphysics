@@ -232,6 +232,17 @@ def test_g1_other_noise_at_a_fixed_step_finishes(noise, monkeypatch):
     assert abs(result.balance["A"]["accumulation"]) <= 1e-14 and not found
 
 
+@pytest.mark.parametrize("fixed", [False, True])
+def test_random_data_are_still_refused(fixed):
+    """A source that returns 1 + 0.01 N(0, 1) at every call cannot converge: the line search finds no decrease. The
+    acceptance of a stage at the rounding of its own summands (16 eps of them) must not take such a residual, which is
+    about 1e-2 of them."""
+    rng = np.random.default_rng(0)
+    options = dict(time_stepping="fixed", time_step_limit=0.3) if fixed else {}
+    with pytest.raises(st.SpeciesTransportConvergenceError, match="the line search found no decrease"):
+        closed_box(lambda t: 1 + 0.01 * rng.standard_normal(), [0.0, 10.0], **options)
+
+
 @pytest.mark.parametrize("noise", list(NOISE))
 def test_g1_noise_beside_a_real_slowly_varying_source(noise, monkeypatch):
     """G1 addition: the noise as species A's source beside 1 + 0.5 sin(0.5 t) on species B finishes in <= 5 s, B
