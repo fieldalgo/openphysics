@@ -10,7 +10,9 @@ refuses for now); a case passes only when every step passed. Every value a step 
 does not pass reports what it measured.
 
 Tests need the CAD worker and the compiled mesher; without them they are skipped, and a skip is not a pass. Cases the
-corpus lists as registered are run only with ``OPENPHYSICS_CONTACT_RUN_REGISTERED=1``.
+corpus lists as registered are run only with ``OPENPHYSICS_CONTACT_RUN_REGISTERED=1``. A reference the corpus stores
+(``at_half_stored``: CT6's order 2 reference at h/2, over an hour to solve) is read, not solved; with
+``OPENPHYSICS_CONTACT_SOLVE_HALF=1`` it is solved and compared with the stored value.
 """
 import contextlib
 import copy
@@ -602,6 +604,35 @@ def reference_solve(model, rec, order, by_bodies=False):
     return P, (R.solve_by_bodies(P, inner="amg") if by_bodies else R.solve(P))
 
 
+def half_reference(m, run, order, name, judge):
+    """The reference's largest gap (mm) on the run's model meshed at h/2, and its mesh in words; None if not run."""
+    half = dict(run, h_mm=run["h_mm"] / 2)
+    reply, doc, _ = m.reply(half)
+    if not reply.get("ok"):
+        judge.check(name, False, f"the run at h/2 was refused: {reply.get('code')} {reply.get('params')}")
+        return None
+    rec2 = Record(reply, doc)
+    unknowns = 3 * (len(rec2.nodes) + (0 if rec2.edges is None else len(rec2.edges)))
+    try:
+        if unknowns > DIRECT_UNKNOWNS:
+            raise MemoryError(f"{unknowns} unknowns, above the {DIRECT_UNKNOWNS} a direct solve fits")
+        _, r2 = reference_solve(m, rec2, order)
+        how = "direct"
+    except Exception as exc:                 # SuperLU reports a failed allocation as a plain Exception
+        if not isinstance(exc, MemoryError) and "memory" not in str(exc).lower() and "gssv" not in str(exc):
+            raise
+        print(f"  the direct reference at h/2 ({unknowns} unknowns) does not fit ({exc!r}); solving it body by body")
+        try:
+            _, r2 = reference_solve(m, rec2, order, by_bodies=True)
+            how = f"body by body, {r2['inner']}, GMRES residual {r2['residual']:.2e}"
+        except (RuntimeError, MemoryError, SystemError) as exc2:
+            judge.skip(name, f"cannot run: the reference of the run at h/2 ({len(rec2.tets)} tetrahedra, about "
+                       f"{unknowns} unknowns at order {order}) fits neither whole nor body by body ({exc2!r})")
+            return None
+    print(f"  the reference at h/2: {how}")
+    return float(r2["gap"].max()) * 1e3, f"{len(rec2.tets)} tetrahedra, {unknowns} unknowns"
+
+
 def same_mesh_reference(model, step, judge, results):
     from crosscheck import require_tool
     require_tool("scikit-fem")
@@ -642,37 +673,24 @@ def same_mesh_reference(model, step, judge, results):
         elif key == "pressing_vertices":
             judge.check(name, *pressing_agree(rec, tag, P, r))
         elif key == "max_gap_mm":
-            half = dict(run, h_mm=run["h_mm"] / 2)
-            reply, doc, _ = m.reply(half)
-            if not reply.get("ok"):
-                judge.check(name, False, f"the run at h/2 was refused: {reply.get('code')} {reply.get('params')}")
-                continue
-            rec2 = Record(reply, doc)
-            unknowns = 3 * (len(rec2.nodes) + (0 if rec2.edges is None else len(rec2.edges)))
-            try:
-                if unknowns > DIRECT_UNKNOWNS:
-                    raise MemoryError(f"{unknowns} unknowns, above the {DIRECT_UNKNOWNS} a direct solve fits")
-                _, r2 = reference_solve(m, rec2, order)
-                how = "direct"
-            except Exception as exc:                 # SuperLU reports a failed allocation as a plain Exception
-                if not isinstance(exc, MemoryError) and "memory" not in str(exc).lower() and "gssv" not in str(exc):
-                    raise
-                print(f"  the direct reference at h/2 ({unknowns} unknowns) does not fit ({exc!r}); "
-                      "solving it body by body")
-                try:
-                    _, r2 = reference_solve(m, rec2, order, by_bodies=True)
-                    how = f"body by body, {r2['inner']}, GMRES residual {r2['residual']:.2e}"
-                except (RuntimeError, MemoryError, SystemError) as exc2:
-                    judge.skip(name, f"cannot run: the reference of the run at h/2 ({len(rec2.tets)} tetrahedra, "
-                               f"about {unknowns} unknowns at order {order}) fits neither whole nor body by body "
-                               f"({exc2!r})")
+            stored = want.get("at_half_stored")
+            g1 = float(r["gap"].max()) * 1e3
+            if stored and os.environ.get("OPENPHYSICS_CONTACT_SOLVE_HALF") != "1":
+                g2, tets = stored["max_gap_mm"], stored["mesh"]
+                print(f"  the reference at h/2: stored ({stored['how']}; {stored['measured']})")
+            else:
+                got = half_reference(m, run, order, name, judge)
+                if got is None:
                     continue
-            print(f"  the reference at h/2: {how}")
-            g1, g2 = float(r["gap"].max()) * 1e3, float(r2["gap"].max()) * 1e3
+                g2, tets = got
+                if stored:
+                    off = abs(g2 / stored["max_gap_mm"] - 1)
+                    judge.check(f"{name} stored", off <= 1e-6, f"solved at h/2 {g2:.6e} mm, stored "
+                                f"{stored['max_gap_mm']:.6e} mm, relative {off:.2e} (gate 1e-6)")
             tol = max(2 * abs(g2 - g1) / g1, 0.05)
             err = abs(c["max_gap_mm"] / g1 - 1)
             judge.check(name, err <= tol, f"record {c['max_gap_mm']:.6e} mm, reference {g1:.6e} mm (at h/2 {g2:.6e}, "
-                        f"{len(rec2.tets)} tetrahedra), relative {err:.3e} (gate twice the reference's change, at "
+                        f"{tets}), relative {err:.3e} (gate twice the reference's change, at "
                         f"least 0.05: {tol:.4f})")
         elif key == "centre_of_pressure_x_mm":
             w, _ = rec.vertex_weights(tag)
