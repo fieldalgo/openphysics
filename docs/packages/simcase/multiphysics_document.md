@@ -660,9 +660,9 @@ measured on Linux x86-64, 2027-01-01). σ(T) = σ₀/(1 + αθ), θ = T − 300 
 - the heat the air takes away, at 0.2, 0.5 and 1 m/s: 1.9e-3, 4.2e-3 and 6.9e-3 with the loop, and 1.9e-3, 4.2e-3 and 6.9e-3 without it (J4);
 - the mean rise of the plate under water at 0.25 mm: 9.6 % too high with the loop (20.67 K against 18.87 K), and 10.3 % without it (22.38 K against
   20.29 K of the same finite volumes);
-- how the differences of the neck's mean rise shrink: by 0.43 with the loop, and by 0.41 without it (J5).
+- the ratio by which the differences of the neck's mean rise shrink, 2 asked: 0.43 with the loop, and 0.41 without it (J5).
 
- The water's thin warm layer beside the wall is not held by these meshes. A temperature that is too high makes the
+The water's thin warm layer beside the wall is not held by these meshes. A temperature that is too high makes the
 conductivity too low, so an error of the cooling enters the power too: here by 0.7 %. Refine the mesh beside the wall, and compare two meshes.
 
 **Cause of the K2 miss:** the coarse meshes are better than their size. The error of the highest rise is 1e-4 of the rise at 2 mm already
