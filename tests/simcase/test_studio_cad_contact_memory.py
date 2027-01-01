@@ -54,6 +54,18 @@ def split_box(n=16):
     return dict(nodes=nodes, cells=cells, split_nodes=all_nodes, split_cells=split, source=source, held=held)
 
 
+@pytest.mark.parametrize("run", DATA["iterative_runs"], ids=lambda r: f"h={r['h_mm']}")
+def test_the_iterative_count_refuses_no_measured_run(run):
+    """Section 11.10's second step at order 2: what the run held before the solve plus CONTACT_ITERATIVE_BYTES per entry
+    of the split ten-node stiffness is at least the run's peak."""
+    assert run["held_mb"] + cad_fill.CONTACT_ITERATIVE_BYTES * run["entries"] / MB >= run["peak_mb"]
+
+
+def test_the_iterative_bytes_are_close_over_the_largest_measured():
+    per = [(r["peak_mb"] - r["held_mb"]) * MB / r["entries"] for r in DATA["iterative_runs"]]
+    assert max(per) <= cad_fill.CONTACT_ITERATIVE_BYTES < max(per) + 5
+
+
 def test_the_two_sides_of_a_pair_are_counted_as_one_node():
     """The joined count of the split box is the count of the box that was never split."""
     box = split_box()
@@ -128,7 +140,8 @@ def test_at_order_2_the_second_step_needs_pyamg_and_says_so(monkeypatch):
     assert check["fits"] is False and check["iterative"] == "unavailable"
     refusal = cad_structure.contact_memory_refusal(check, 40, 2)
     assert "PyAMG" in refusal["refused"] and refusal["params"]["need_mb"] == 900
-    assert list(refusal["params"]) == ["reason", "unknowns", "contact_vertices", "need_mb", "limit_mb", "element_order"]
+    assert list(refusal["params"]) == ["reason", "unknowns", "contact_vertices", "need_mb", "limit_mb", "element_order", "direct_mb", "iterative"]
+    assert refusal["params"]["direct_mb"] == 900 and refusal["params"]["iterative"] == "unavailable"
     monkeypatch.setattr(simcase, "amg_available", lambda: True)
     monkeypatch.setenv("OPENPHYSICS_CAD_MEMORY_LIMIT_MB", "64")
     check = cad_structure.contact_second_check(direct, lifted, {})
@@ -136,6 +149,26 @@ def test_at_order_2_the_second_step_needs_pyamg_and_says_so(monkeypatch):
     assert check["fits"] is False                                   # the run already holds more than 64 MB
     refusal = cad_structure.contact_memory_refusal(check, 40, 2)
     assert "even without a factor" in refusal["refused"] and refusal["params"]["need_mb"] == math.ceil(check["factor_mb"])
+    assert list(refusal["params"]) == ["reason", "unknowns", "contact_vertices", "need_mb", "limit_mb", "element_order", "direct_mb"]
+    assert refusal["params"]["direct_mb"] == 900
+
+
+def test_at_order_2_a_screen_tells_a_missing_pyamg_from_neither_fitting_by_the_params(monkeypatch):
+    """Section 11.9: the two order 2 refusals differ in their params alone, not only in the message: ``iterative``
+    "unavailable" only where PyAMG is missing, ``direct_mb`` in both; an order 1 refusal has neither."""
+    import simcase
+    direct = dict(fits=False, factor_mb=899.2, method="count", unknowns=60000)
+    lifted = types.SimpleNamespace(nodes=np.zeros((20, 3)), tets=np.arange(10)[None], unknowns=60)
+    monkeypatch.setenv("OPENPHYSICS_CAD_MEMORY_LIMIT_MB", "64")
+    params = {}
+    for amg in (False, True):
+        monkeypatch.setattr(simcase, "amg_available", lambda amg=amg: amg)
+        check = cad_structure.contact_second_check(direct, lifted, {})
+        params[amg] = cad_structure.contact_memory_refusal(check, 40, 2)["params"]
+    assert params[False]["iterative"] == "unavailable" and "iterative" not in params[True]
+    assert params[False]["direct_mb"] == params[True]["direct_mb"] == 900
+    first = cad_structure.contact_memory_refusal(direct, 40, 1)["params"]
+    assert "direct_mb" not in first and "iterative" not in first
 
 
 def test_a_factored_contact_record_says_so_in_its_solver_path():

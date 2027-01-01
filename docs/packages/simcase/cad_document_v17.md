@@ -509,7 +509,7 @@ only when the study solves a contact pair:
 | `CAD_STRUCTURE` `reason` `contact_unfixed` | after the solve, the supports, the pressing points and the touching points leave the groups a rigid motion: an equilibrium whose position is not decided (section 11.6); `params` `{"reason", "bodies", "free", "one_way"}`, `free` a basis of the smallest space that holds the motions left free, in the kinds of `contact_free`; where `one_way` is true, `free` is instead the one-way motion alone, in the sense in which it is free, written as `contact_lifts` writes its certificate (each group's motion `other` with its `centroid_mm`), so that the record says which way the bodies can go |
 | `CAD_STRUCTURE` `reason` `contact_settle` | the engine does not settle where the contact presses within its limit; `params` `{"reason", "iterations"}` |
 | `CAD_STRUCTURE` `reason` `contact_kind` | a `thermo_structural` study with a contact pair it solves (section 11.4), before any solve, its heat part included; `params` `{"reason", "pairs"}`, `pairs` the contact tags it would solve |
-| `CAD_STRUCTURE` `reason` `contact_memory` | section 11.10; `params` `{"reason", "unknowns", "contact_vertices", "need_mb", "limit_mb", "element_order"}` |
+| `CAD_STRUCTURE` `reason` `contact_memory` | section 11.10; `params` `{"reason", "unknowns", "contact_vertices", "need_mb", "limit_mb", "element_order"}`, and at order 2 also `"direct_mb"`, the factor's count rounded up, and, only where PyAMG is missing so that the iteration was not counted, `"iterative": "unavailable"` |
 | `CAD_STRUCTURE` `reason` `contact_time` | the contact solve stopped itself at the run's time left (section 11.10); `params` `{"reason", "duration_s", "sets", "unknowns"}`: the s it ran, the active sets it began and its unknowns |
 | `CAD_STRUCTURE` `reason` `contact` | a check of section 11.8 fails |
 
@@ -555,8 +555,12 @@ a flat contact in which everything presses is the costliest.
   time limit (version 14 section 9), count the contact. Its time grows faster than the mesh: two blocks held each at
   its own face took 0.40 s per 1000 tetrahedra at 32,425 to 0.75 at 279,296, about T^1.41, and the slope is where that
   trend meets the limit (about 742,000 tetrahedra), above every measured run
-  (`tests/simcase/data/cad_time_contact.json`). At order 2 the structure's slope stands until the contact solve's is
-  measured. The warning never refuses. A pair held along its normal by the contact alone can take much longer than
+  (`tests/simcase/data/cad_time_contact.json`). At order 2 it takes 6.7 s per 1000 tetrahedra, with PyAMG or
+  without: before meshing the route (the factor, or the iteration without it) is not known, so the slope is over the
+  slower of the two at each measured size. On the two blocks the factor took 2.20 to 4.68 s per 1000 tetrahedra from
+  12,060 to 40,909, growing as about T^1.62 (about 6.6 at 71,106), and the iteration 2.83 to 3.35; the engine's pair
+  held by the contact alone took 447 s of solve at 71,106 tetrahedra. It is not measured above 71,106. The warning
+  never refuses. A pair held along its normal by the contact alone can take much longer than
   the line: the engine measured a plate held so at 504,572 tetrahedra in 1,461 s of solve at order 1 (63 active
   sets), where the line gives 616, while the shape of case CT1 took 57 s at 279,296; the line is set again when that
   case is measured on the engine's newer solve.
@@ -587,9 +591,11 @@ a flat contact in which everything presses is the costliest.
   count is what the run holds plus a figure per scalar entry of the ten-node stiffness; where that fits, the run
   solves so, and where neither fits it is refused with `contact_memory`, its `need_mb` the smaller, the iteration's.
   Without PyAMG, a run whose factor does not fit is refused with `contact_memory` and a message that names PyAMG;
-  first order and the factored route run without it. The iteration's figure, and the time at order 2, are measured
-  on the engine's iteration when it settles, and are left open here; the engine's study measured about 90 bytes per
-  entry.
+  first order and the factored route run without it. **The iteration's figure** is 120 bytes per entry: whole runs of
+  the two blocks solved so (the route forced where the factor would fit) measured 116.2, 113.9 and 113.3 over what
+  they held, at 55,911, 102,645 and 181,899 unknowns (4.5 to 15.0 million entries,
+  `tests/simcase/data/cad_memory_contact.json`), and the engine's own two runs at 71,106 tetrahedra (about 26.1
+  million entries, 2.9 and 3.0 GB) about 119 counting their whole peak.
 
 ### 11.11 Candidate cases
 
@@ -655,8 +661,8 @@ no handling of its own (section 11.6); the warning `W-CONTACT-P1-CURVED` (sectio
 **Also settled by them**: the balance before the solve as a linear programme, and the floors of touching and pressing
 (section 11.6).
 
-**Settled by the server's measurements**: the memory count at order 1 (section 11.10); at order 2 it is measured when
-the engine takes it.
+**Settled by the server's measurements**: the memory count at both orders, and the time line of a first-order and of
+an order 2 structure in contact (section 11.10).
 
 ## 12. The worker's reply: an assembly's display meshes shared (protocol 11)
 
