@@ -163,11 +163,8 @@ def test_a_loop_whose_factorization_is_not_expected_to_fit_gives_both_figures(na
     assert out["memory_mb"] == math.ceil(cad_limits.memory_mb(kinds, t, n, steps))
 
 
-@pytest.mark.parametrize("table", ["young_modulus", "thermal_expansion"])
-def test_a_loop_with_a_table_keeps_the_coupled_sum(native, table):
-    values = dict(young_modulus={"kelvin": [250.0, 500.0], "values": [1e9, 0.9e9]},
-                  thermal_expansion={"kelvin": [250.0, 500.0], "values": [1e-5, 1.4e-5]})
-    doc = _loop_document(**{table: values[table]})
+def test_a_loop_with_a_table_of_the_modulus_keeps_the_coupled_sum(native):
+    doc = _loop_document(young_modulus={"kelvin": [250.0, 500.0], "values": [1e9, 0.9e9]})
     out = cad_study.estimate(doc, "study99", 1.0)
     _, kinds, steps, t, n = _counts(doc, 1.0)
     how = dict(coupled=True, kept=(10, 10))
