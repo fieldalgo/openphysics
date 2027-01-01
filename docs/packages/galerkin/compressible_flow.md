@@ -327,8 +327,11 @@ refused in a band of back pressures:
 - **What does not:** a smaller Courant number or a finer mesh does not help. A 0.9 m pipe after the exit helped at
   3.6 bar only.
 
-**The cells next to a vertex** of a body (a cone's tip, a face's corner) read 10–60 % low over 1–3 cells. Read a
-body's pressure past them.
+**The cells near a vertex** of a body (a cone's tip, a wedge's edge, a face's corner) read low.
+- **How far:** counted along the wall, cells more than 5 % off reach about 5 cells from the vertex, up to −35 % on the
+  cone example (h 50 mm) and −47 % on a 10° wedge at Mach 3 (h 16 mm).
+- **Past that:** a few stragglers remain, at 6.7 and 8.6 cells on the cone, and the cone's wall cells read 1–4 % low.
+- **How to read the body:** take its pressure past about 5 cells from the vertex.
 
 **A supersonic inflow reached from inside.** A side given as `supersonic_inflow` along the stream is not crossed by its
 prescribed state, so a shock that reaches it was never counted.
