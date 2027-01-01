@@ -293,6 +293,25 @@ def test_a_box_of_unequal_widths_at_rest_is_judged_by_its_own_mesh_s_onset(ra, c
     assert code in codes and other not in codes
 
 
+def test_a_rest_state_below_conduction_on_a_coarse_mesh_is_warned():
+    """40 x 20 x 40 mm at Ra 3115 with 2 elements per height: the spurious flow takes the wall heat 1.7 % below
+    conduction, which is mesh error where a rest state exists, so the rest is still recognized and warned."""
+    dt = 3115 / 834.3
+    _result, summary = solved(box(40, 20, [("air", 40)], {"air": AIR}, 10.0,
+                                  prescribed_temperature=kelvin(bottom=293.15 + dt / 2, top=293.15 - dt / 2)))
+    assert "W-REST-ABOVE-ONSET" in warned(summary)
+
+
+def test_a_box_of_unequal_widths_on_too_coarse_a_mesh_is_warned_not_measured():
+    """30 x 20 x 10 mm at Ra 3500 on 6.7 mm (3.6 cells along g): below the 4 cells that the onset measured on the mesh
+    needs (a coarse mesh raises its own onset: the cube's by 14 % at 3 cells), so the rest is warned."""
+    dt = 3500 / 834.3
+    _result, summary = solved(box(30, 20, [("air", 10)], {"air": AIR}, 20 / 3,
+                                  prescribed_temperature=kelvin(bottom=293.15 + dt / 2, top=293.15 - dt / 2)))
+    (text,) = [d["message"] for d in summary["diagnostics"] if d["code"] == "W-REST-ABOVE-ONSET"]
+    assert "fewer than 4" in text and "I-REST-BETWEEN-ONSETS" not in [d["code"] for d in summary["diagnostics"]]
+
+
 def test_a_box_heated_from_above_has_no_thermal_layer_warning():
     """A 20 mm air cube held 30 K warmer at its top, at 10 mm: a stable layer (its conduction field falls along g,
     curl-free). The coarse mesh's spurious flow makes its heat 7 % high, and the mesh check says so."""
