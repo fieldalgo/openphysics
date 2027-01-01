@@ -567,7 +567,10 @@ its line, keeps its order when it is recomputed, and is current only while the p
 first order mesh, with every node's temperature, the vertices first; the field shown is the vertices'. A run whose iteration
 is not accepted and whose factorization would pass the memory limit is refused: *The heat system of … second-order unknowns
 was not solved: its iteration (diagonal preconditioner) was not accepted, and factoring it would need about … MB, over the …
-MB memory limit. Use a larger mesh size or element order 1.* A sweep of steady heat runs does not offer the order yet.
+MB memory limit. Use a larger mesh size or element order 1.* A sweep without a base study, whose points are steady heat runs,
+takes this order for its run and its estimate, and the study panel says which: *Each point is a steady heat run at second order,
+as the steady heat's Element order says.* Its card in the run list reads *second order* when its points were solved so. Left at
+first order, the sweep runs as before. A sweep over a base study keeps that study's own order.
 
 ### STEP files, fillets and face edits (version 7)
 
