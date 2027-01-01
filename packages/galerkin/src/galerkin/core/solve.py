@@ -118,7 +118,8 @@ def structural_check(matrix):
     a = matrix.tocsr()
     nonzero = a.data != 0
     if not nonzero.all():
-        a = sp.csr_matrix((nonzero.astype(np.int8), a.indices, a.indptr), shape=a.shape)
+        # copies: dropping the zeros rewrites the index arrays, which a CSR matrix shares with the caller
+        a = sp.csr_matrix((nonzero.astype(np.int8), a.indices, a.indptr), shape=a.shape, copy=True)
         a.eliminate_zeros()
     indptr, indices = a.indptr, a.indices
     if np.any(np.diff(indptr) == 0):
