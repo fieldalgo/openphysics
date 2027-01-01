@@ -142,17 +142,17 @@ def _plain(value):
 
 def parameters(tree: dict) -> list[dict]:
     """The quantities a sweep of this document can vary: path, physics, value as written and units."""
-    from simcase.multiphysics_sweep import _swept
+    from simcase.multiphysics_sweep import swept_quantity
     base, out = {**tree, "study": {"type": "single"}}, []
     for keys in _leaves(tree):
         path = reader.display_path(keys)
         try:
-            found = _swept(base, path)
+            found = swept_quantity(base, path)
         except (DocumentError, LookupError, TypeError, ValueError):       # a text that names no single value
             continue
-        if found is None or not (found[1] or {}).get("quantity"):
+        if found is None:
             continue
-        value, quantity = found[0], units.quantity(found[1]["quantity"])
+        value, quantity = found[0], units.quantity(found[1])
         written = units.normalize(value).rpartition(" ")[2] if isinstance(value, str) and " " in value else None
         out.append({"path": path, "physics": keys[1], "name": reader.display_path(keys[2:]), "value": _plain(value),
                     "quantity": quantity.name, "units": [] if quantity.bare else list(quantity.menu),

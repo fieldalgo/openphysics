@@ -37,6 +37,7 @@ import scipy.sparse as sp
 from scipy.sparse.linalg import splu
 
 from . import _fsi_energy as _energy
+from . import _fsi_time_step as _time_step
 from . import _p2_geometry as _p2
 from ._fsi_energy import (ENERGY_DRIVEN_STEPS, ENERGY_EXCESS, ENERGY_EXCESS_DRIVEN,  # noqa: F401  (the shared check)
                           EnergyBalanceWarning)
@@ -53,7 +54,8 @@ from .navier_stokes import NavierStokesConvergenceError, solve_navier_stokes
 __all__ = ["SolidConvergenceError", "FsiConvergenceError", "FsiMeshWarning", "StVenantKirchhoff2DResult", "SteadyFsi2DResult",
            "StVenantKirchhoffDynamic2DResult", "solve_st_venant_kirchhoff_2d", "solve_st_venant_kirchhoff_dynamic_2d",
            "solve_fsi_steady_2d", "fluid_boundary_force", "fluid_boundary_force_history", "region_submesh",
-           "TransientFsi2DResult", "solve_transient_fsi_2d", "EnergyBalanceWarning"]
+           "TransientFsi2DResult", "solve_transient_fsi_2d", "EnergyBalanceWarning", "check_time_step_2d",
+           "interface_peak_2d", "solid_first_period_2d"]
 
 _NEWTON_TOL = 1e-10                 # the solid residual relative to the load
 _NEWTON_MAX = 30
@@ -762,6 +764,51 @@ class _Newmark:
 
     def displacement(self, x):
         return np.stack([x[:self.n2], x[self.n2:]], axis=-1)
+
+
+def solid_first_period_2d(mesh, *, youngs_modulus, poisson_ratio, solid_mass_density, prescribed_displacement,
+                          solid_region="solid"):
+    """The first natural period (s) of the solid region alone, without fluid: the lowest eigenvalue of its P2
+    stiffness at rest and its consistent mass, the tags of ``prescribed_displacement`` held and the interface free.
+    None when it cannot be found (no held degrees of freedom, or the eigensolver fails). The fluid's added mass only
+    makes the coupled period longer."""
+    for name, value in (("youngs_modulus", youngs_modulus), ("poisson_ratio", poisson_ratio),
+                        ("solid_mass_density", solid_mass_density),
+                        ("prescribed_displacement", prescribed_displacement)):
+        refuse_text(name, value)
+    try:
+        return _solid_first_period_2d(mesh, youngs_modulus, poisson_ratio, solid_mass_density, prescribed_displacement,
+                                      solid_region)
+    except Exception:                                      # noqa: BLE001 — the check then says nothing of ringing
+        return None
+
+
+def _solid_first_period_2d(mesh, youngs_modulus, poisson_ratio, solid_mass_density, prescribed_displacement,
+                           solid_region):
+    from scipy.sparse.linalg import eigsh
+    from .core.eigen import arpack_search
+    part, _map = region_submesh(mesh, solid_region)
+    lam, mu = _lame(youngs_modulus, poisson_ratio)
+    rho = _positive(solid_mass_density, "solid_mass_density")
+    solid = _Solid(part, lam, mu)
+    size = 2 * solid.n2
+    rows = np.repeat(solid.dofs, 12, axis=1).ravel()
+    cols = np.tile(solid.dofs, (1, 12)).ravel()
+    stiffness = sp.csr_matrix((solid.jacobian(np.zeros((len(solid.dofs), 12))).ravel(), (rows, cols)), (size, size))
+    nn = rho * np.einsum("tq,qi,qj->tij", solid.w, solid.N, solid.N)
+    Me = np.zeros((len(solid.dofs), 12, 12))
+    Me[:, :6, :6] = nn
+    Me[:, 6:, 6:] = nn
+    mass = sp.csr_matrix((Me.ravel(), (rows, cols)), (size, size))
+    held = np.array(sorted(set(np.concatenate([d for d, _v in _held_tags(solid, prescribed_displacement)]).tolist())),
+                    dtype=int)
+    if not len(held):
+        return None
+    free = np.ones(size, dtype=bool)
+    free[np.concatenate([held, held + solid.n2])] = False
+    value = arpack_search(eigsh, stiffness[free][:, free].tocsc(), k=1, M=mass[free][:, free].tocsc(), sigma=0.0,
+                          which="LM", return_eigenvectors=False)[0]
+    return float(2 * np.pi / np.sqrt(value)) if value > 0 and np.isfinite(value) else None
 
 
 def solve_st_venant_kirchhoff_dynamic_2d(mesh, *, youngs_modulus, poisson_ratio, mass_density, time,
@@ -1929,3 +1976,43 @@ def solve_transient_fsi_2d(mesh, *, mass_density, dynamic_viscosity, prescribed_
     for step in range(1, len(t)):
         coupled.step(step)
     return coupled.result()
+
+
+def interface_peak_2d(result, time_index=None):
+    """The largest displacement magnitude (m) of the solid's interface vertices over the instants 0 … ``time_index`` (all
+    when None) of a :class:`TransientFsi2DResult`."""
+    solid_map = np.asarray(result.solid_node_map)
+    shared = np.flatnonzero(np.isin(solid_map, np.asarray(result.fluid_node_map)))
+    last = len(result.time) - 1 if time_index is None else int(time_index)
+    return _time_step.peak(result.solid.displacement, shared, last)
+
+
+def _time_step_others_2d(result, upto, start, kwargs):
+    """The information-only quantities of the time-step check on a 2D run, up to instant ``upto``: the RMS of the
+    largest interface displacement from the time ``start`` on, and the largest interface force magnitude (N/m)."""
+    solid_map = np.asarray(result.solid_node_map)
+    shared = np.flatnonzero(np.isin(solid_map, np.asarray(result.fluid_node_map)))
+    sizes = _time_step.magnitudes(result.solid.displacement, shared, upto)
+    force = fluid_boundary_force_history(result.flow, ["interface"], mass_density=kwargs["mass_density"],
+                                         dynamic_viscosity=kwargs["dynamic_viscosity"],
+                                         prescribed_velocity=kwargs["prescribed_velocity"])[:upto]
+    return {"last_window": _time_step.window_rms(np.asarray(result.time)[:upto + 1], sizes, start),
+            "force": float(np.max(np.linalg.norm(force, axis=1))) if len(force) else None}
+
+
+def check_time_step_2d(mesh, result, *, arguments, sudden_inflow=False):
+    """The time-step check of a transient 2D run (``galerkin._fsi_time_step``): ``result`` is what
+    ``solve_transient_fsi_2d(mesh, **arguments)`` returned. Solves the case once more at twice the step and returns a
+    ``TimeStepCheck`` whose ``codes`` are the (code, text) to report; the run's arrays are not touched."""
+    period = solid_first_period_2d(mesh, youngs_modulus=arguments["youngs_modulus"],
+                                   poisson_ratio=arguments["poisson_ratio"],
+                                   solid_mass_density=arguments["solid_mass_density"],
+                                   prescribed_displacement=arguments["prescribed_displacement"],
+                                   solid_region=arguments.get("solid_region", "solid"))
+    return _time_step.check_time_step(lambda **kw: solve_transient_fsi_2d(mesh, **kw), arguments,
+                                      lambda upto: interface_peak_2d(result, upto), interface_peak_2d,
+                                      first_period=period, sudden=sudden_inflow,
+                                      fine_others_of=lambda upto, start: _time_step_others_2d(
+                                          result, upto, start, arguments),
+                                      coarse_others_of=lambda coarse, start: _time_step_others_2d(
+                                          coarse, len(coarse.time) - 1, start, arguments))

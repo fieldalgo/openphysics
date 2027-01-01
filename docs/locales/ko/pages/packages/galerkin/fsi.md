@@ -438,6 +438,19 @@ FSI3(Turek와 Hron)은 B1에서 t = 12 s의 발달된 유동으로부터 Δt = 0
 M의 부가 질량은 풀린 유체 기둥의 압력이 나릅니다. 경계면에서 잔차의 관성 항은 바로 옆 셀만 관여하므로, 이를 빼도
 드러나지 않습니다.
 
+## 시간 간격 검사
+
+`check_time_step_2d(mesh, result, arguments=kwargs)`는 `solve_transient_fsi_2d(mesh, **kwargs)` 실행의 시간 간격을 검사합니다.
+시각을 하나 건너 하나씩 써서(간격 두 배; 걸음 수가 홀수면 마지막 시각은 둘 다에서 뺌) 사례를 한 번 더 풀고, 실행 동안
+고체 경계면 꼭짓점의 최대 변위(`interface_peak_2d`)를 견줍니다. 상대 변화, 권하는 간격, 호출 쪽이 알릴 (코드, 문구) 쌍을
+담은 `TimeStepCheck`(`galerkin._fsi_time_step`)를 돌려줍니다. 변화가 4 %를 넘으면 `W-FSI-TIME-STEP`, 유입이 갑자기
+시작하거나(호출 쪽이 `sudden_inflow=True`로 알릴 때) 성긴 실행이 실패하거나 커지면 `W-FSI-TIME-STEP-UNCHECKED`, 유체 없는
+고체의 첫 주기(`solid_first_period_2d`: 정지 상태 P2 강성과 일관 질량의 가장 낮은 고윳값, 고정 태그는 묶음)에 걸음이 4개보다
+적으면 `I-FSI-TIME-STEP-RINGING`입니다. 경고할 때 `others`는 참고로만 마지막 10 % 걸음의 경계면 최대 변위 RMS와 경계면
+최대 힘의 상대 변화를 담습니다. 실행의 배열은 건드리지 않고, 성긴 실행의 경고는 버리며 그 배열은 남기지 않습니다. 최대
+처짐만 봅니다. `fsi.transient2d` 문서는 기본으로 이것을 돌립니다([문서 쪽](../simcase/fsi2d.md#시간-간격-검사)). 엔진은 부르지
+않습니다. 시험의 고정된 판에서 `solid_first_period_2d`는 Euler–Bernoulli 보의 주기(평면 변형)와 0.5 % 안에서 같습니다.
+
 ## 한계
 
 - **흐르는 유체 속에서 시작하면 시작 에너지의 잘못이 가려질 수 있습니다.** 유체가 흐르며 시작하고 시작 모양이 이산 평형이
