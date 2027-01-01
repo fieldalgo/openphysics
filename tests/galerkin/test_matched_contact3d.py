@@ -14,8 +14,9 @@ import numpy as np
 import pytest
 
 from galerkin.contact3d import ContactPair3D, ElasticBody3D, solve_frictionless_contact_3d
-from galerkin.matched_contact3d import (ContactHoldingError, CurvedContactWarning, MatchedContact3DResult,
-                                        solve_matched_contact_3d)
+import galerkin.matched_contact3d as matched
+from galerkin.matched_contact3d import (ContactConvergenceError, ContactHoldingError, CurvedContactWarning,
+                                        MatchedContact3DResult, solve_matched_contact_3d)
 from galerkin.mesh3d import Mesh3D, box_mesh
 
 E, NU, P = 2e11, 0.3, 1e6
@@ -387,3 +388,15 @@ def test_a_round_pin_held_against_turning_is_solved_and_warned_of_rough_pressure
     load = r.applied_force[0].sum(axis=0)
     np.testing.assert_allclose(c.contact_force[0], -load[0], rtol=1e-9)                 # only the contact takes x
     assert c.contact_area < c.paired_area
+
+
+def test_a_set_that_does_not_settle_within_the_limit_is_refused_with_its_history(monkeypatch):
+    _, bodies, pairs = tipping((0.5, 0.75))
+    settled = solve_matched_contact_3d(bodies, pairs)
+    assert settled.iterations > 1
+    monkeypatch.setattr(matched, "SET_LIMIT", settled.iterations - 1)
+    with pytest.raises(ContactConvergenceError, match="did not settle") as info:
+        solve_matched_contact_3d(bodies, pairs)
+    history = info.value.active_set_history
+    assert len(history) == settled.iterations - 1 and len(history[0]) == 1
+    assert len(history[0][0]) == len(settled.contact[0].nodes)                            # every vertex pressed at the start
