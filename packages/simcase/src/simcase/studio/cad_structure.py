@@ -290,7 +290,8 @@ def contact_group_refusal(doc, elastic, bonded, study):
     """CAD_STRUCTURE ``contact_same_group`` (cad_document_v17.md section 11.9), before meshing: a pair in contact whose
     two bodies are also joined through bonded pairs (one group of bodies, section 9), which the engine solves as one
     body and so cannot put in contact with itself. ``params`` ``{reason, pair, bodies, bonded}``: the contact tag, its
-    slave and master, and the bonded pairs inside that group, in the reply's order. Not solved in this version."""
+    slave and master, and the bonded pairs inside that group, in the reply's order. Not solved in this version.
+    ``elastic`` is the study's solid (``listed_solid``): a body it leaves out, and its bonded pairs, do not count."""
     if study["kind"] != "structural":
         return None
     joined = set(bonded)
