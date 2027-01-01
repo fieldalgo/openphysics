@@ -126,6 +126,19 @@ export function fieldsLeft(a,b,names=NAMES){
  return out;
 }
 
+/** The one-third octave band values of two records: [{name, unit, rows: [{nominal, a, b, diff, percent, notes: [a's, b's]}]}], by the
+ * series' name and the band's nominal frequency. A band is a mean over its frequencies, so this does not depend on the
+ * shown frequency, and two runs with other numbers of frequencies per band compare. */
+export function compareBands(a,b){
+ const of=r=>(r.history?.series??[]).filter(s=>s.bands?.length),B=new Map(of(b).map(s=>[s.name,s])),out=[];
+ for(const s of of(a)){const t=B.get(s.name);if(!t||(t.unit??'')!==(s.unit??''))continue;
+  const mine=new Map(s.bands.map(x=>[x.nominal,x])),theirs=new Map(t.bands.map(x=>[x.nominal,x]));
+  const scale=Math.max(0,...s.bands.map(x=>Math.abs(x.value??0)));
+  out.push({name:s.name,unit:s.unit??'',rows:[...new Set([...mine.keys(),...theirs.keys()])].sort((x,y)=>x-y).map(nominal=>{const x=mine.get(nominal),y=theirs.get(nominal);
+   return {nominal,...difference(x?.value??null,y?.value??null,scale),notes:[x?x.note??'':null,y?y.note??'':null]};})});}
+ return out;
+}
+
 /** The difference record: on run a's mesh, each common field as b − a (Float64Array, its own order), the vector as b − a
  * when both have one of one order; null when the meshes differ. Its fields are named as a's, titled "Δ title", and carry
  * their symmetric range (±max |b − a|). A field of a without a difference is there without values (absent, with the
@@ -159,15 +172,15 @@ export function differenceRecord(a,b,names=NAMES){
  * another and nothing is subtracted when the meshes differ). */
 export const cutPair=(a,b,p,q)=>({a:cutLine(a,p,q),b:cutLine(b,p,q)});
 
-/** The whole comparison of shown run a (instant k) with run b: {ok, reason?, instant: [ka, kb], values, boundaries,
+/** The whole comparison of shown run a (instant k) with run b: {ok, reason?, instant: [ka, kb], values, boundaries, bands,
  * fields, fieldsLeft: [{name, title, why}], mesh: {same, why}, stale: [names]}. `names` are the two runs' names ("Run 2"), `stale` their out-of-date flags. */
 export function compareRuns(wholeA,wholeB,{instant=0,names=['run a','run b'],stale=[false,false]}={}){
  if(!sameKind(wholeA,wholeB))return {ok:false,reason:words('compare_kinds',{a:names[0],b:names[1]})};
  const na=instantsOf(wholeA),ka=na?Math.min(Math.max(0,instant|0),na-1):0,kb=sameInstant(wholeA,ka,wholeB);
- if(kb===null)return {ok:false,reason:words('compare_no_instant',{b:names[1]}),instant:[ka,null]};
+ if(kb===null)return {ok:false,reason:words(axisOf(wholeA)==='frequency'?'compare_no_frequency':'compare_no_instant',{b:names[1]}),instant:[ka,null],bands:compareBands(wholeA,wholeB)};
  const a=atInstant(wholeA,ka),b=atInstant(wholeB,kb);
  const same=sameMesh(a,b);
- return {ok:true,instant:[ka,kb],values:compareValues(a,b,{wholeA}),boundaries:compareBoundaries(a,b,{wholeA}),
+ return {ok:true,instant:[ka,kb],values:compareValues(a,b,{wholeA}),boundaries:compareBoundaries(a,b,{wholeA}),bands:compareBands(wholeA,wholeB),
   fields:commonFields(a,b).map(({spec,...f})=>f),fieldsLeft:fieldsLeft(a,b,names),mesh:{same,why:same?'':meshDifference(a,b)},
   stale:names.filter((_,i)=>stale[i]),records:[a,b]};
 }

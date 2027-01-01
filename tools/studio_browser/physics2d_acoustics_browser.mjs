@@ -27,6 +27,9 @@
 //      a value the reader refuses stops Run on its row; Save session writes a value typed and not applied; a half-filled Add form neither stops Run nor is in the run.
 //  B21 (gate M1) the numbers on the screen against `simcase run` of the same document on the command line (PYTHON, python):
 //      an absorber with a plate, one with a cloth, the moving foam with its film, and the lined duct in bands.
+//  B22 two runs compared: the lined duct in bands with its plate at 0.5 and at 0.8 mm: every band has a, b and b − a of the two
+//      records; b − a on the map, and the level on its cut line stays within the difference's own size; then a run with another
+//      number of frequencies per band: the page says the shown frequency was not solved, and still compares the bands.
 // It writes report.json and screenshots to out-dir and exits non-zero if a check fails. B=14,15 runs a subset.
 import {createRequire} from 'node:module';
 import {mkdir, mkdtemp, readFile, writeFile} from 'node:fs/promises';
@@ -37,7 +40,7 @@ const require = createRequire(import.meta.url);
 const {chromium} = require('playwright');
 const base = process.argv[2] || 'http://127.0.0.1:8765';
 const out = process.argv[3] || 'physics2d-acoustics-browser';
-const only = (process.env.B || '14,15,16,17,18,19,20,21').split(',');
+const only = (process.env.B || '14,15,16,17,18,19,20,21,22').split(',');
 await mkdir(out, {recursive: true});
 const report = {base, checks: {}};
 let failed = false;
@@ -355,6 +358,34 @@ async function b21(browser, v) {
   await page.close();
 }
 
+/** Two runs compared on this page: bands, sound fields and a frequency one of them does not have. */
+async function b22(browser, v) {
+  const {page, seen} = await openPage(browser, v.viewport), d = {}, source = await example('perforated_lined_duct');
+  Object.values(source.physics)[0].frequency = {bands: {from: '250 Hz', to: '400 Hz', frequencies_per_band: 3}};
+  await page.setInputFiles('[data-p2d-file]', await writeDoc(`b22-${v.name}.json`, source)); await settle(page, 1000); await runAndWait(page);
+  const set = async (row, form, name, value) => { await selectRow(page, row); await page.fill(`${form} [name="${name}"]`, value); await page.click(`${form} button[type="submit"]`); await settle(page, 900); await runAndWait(page); };
+  const bands = rec => rec.history.series.find(x => x.name === 'Transmission loss').bands, table = () => page.$$eval('[data-p2d-compare-bands="Transmission loss"] tbody tr', rs => rs.map(r => [...r.children].slice(0, 4).map(c => c.textContent)));
+  const four = x => Number(x.toPrecision(4)), match = (rows, a, b) => rows.length === a.length && rows.every(([n, x, y, z], i) => Number(n) === a[i].nominal && Number(x) === four(a[i].value) && Number(y) === four(b[i].value) && Number(z) === four(b[i].value - a[i].value));
+  await set('plate.facing', '[data-ac-plate]', 'plate_thickness', '0.8 mm'); await page.selectOption('[data-p2d-compare]', '1'); await settle(page);
+  const [one, two] = seen.records.slice(-2); d.bands = await table(); d.paired = match(d.bands, bands(two), bands(one));
+  await page.check('[data-p2d-compare-show]'); await settle(page); await page.selectOption('[data-p2d-field]', 'sound_pressure_level'); await settle(page);
+  const dom = domainOf(two); for (const [name, value] of Object.entries({x0: dom.xmin, y0: 0.01, x1: dom.xmax, y1: 0.01})) await page.fill(`[data-p2d-cut] [name="${name}"]`, String(value));
+  await page.click('[data-p2d-cut] button[type="submit"]'); await settle(page, 600);
+  const last = r => f32(r.fields.find(f => f.name === 'sound_pressure_level').values), a = last(two), b = last(one); let size = 0; for (let i = 0; i < a.length; i++) if (Math.abs(b[i] - a[i]) > size) size = Math.abs(b[i] - a[i]);
+  const [download] = await Promise.all([page.waitForEvent('download'), page.click('[data-p2d-cut-csv]')]), file = join(out, `b22-${v.name}.csv`); await download.saveAs(file);
+  const lines = (await readFile(file, 'utf8')).trim().split(/\r?\n/).filter(l => !l.startsWith('#')).map(l => l.split(',')), column = lines[0].findIndex(h => /Δ SPL/.test(h));
+  d.cut = {header: lines[0], samples: lines.length - 1, largest: Math.max(...lines.slice(1).map(l => Math.abs(Number(l[column])))), size};
+  await page.locator('[data-p2d-compare-bands]').scrollIntoViewIfNeeded();
+  await page.screenshot({path: join(out, `b22-${v.name}.png`), fullPage: true});
+  await set('frequency', '[data-ac-frequency]', 'frequencies_per_band', '4'); await page.selectOption('[data-p2d-compare]', '2'); await settle(page);
+  await focusSlider(page); await page.keyboard.press('Home'); await page.keyboard.press('ArrowRight'); await settle(page, 600);
+  d.refused = await page.textContent('[data-p2d-compare-refused]').catch(() => null); d.still = match(await table(), bands(seen.records.at(-1)), bands(two)); d.noScroll = await noScroll(page);
+  const csp = await page.evaluate(() => window.__csp);
+  const ok = d.paired && d.bands.length === 3 && d.cut.samples > 50 && d.cut.size > 0 && d.cut.largest <= 1.05 * d.cut.size && /was not solved at the shown frequency/.test(d.refused ?? '') && d.still && d.noScroll && !errors(seen, csp).length;
+  record(`B22 two runs compared ${v.name}`, ok, {...d, errors: errors(seen, csp)});
+  await page.close();
+}
+
 const browser = await chromium.launch();
 try {
   for (const v of VIEWPORTS) {
@@ -365,6 +396,7 @@ try {
     if (only.includes('18')) await b18(browser, v);
     if (only.includes('19')) await b19(browser, v);
     if (only.includes('20')) await b20(browser, v);
+    if (only.includes('22')) await b22(browser, v);
     if (only.includes('21') && v.name === '1440') await b21(browser, v);      // the numbers do not depend on the width
   }
 } finally {
