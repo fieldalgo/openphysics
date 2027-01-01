@@ -286,6 +286,30 @@ def contact_refusal(doc, elastic, study):
     return None
 
 
+def contact_group_refusal(doc, elastic, bonded, study):
+    """CAD_STRUCTURE ``contact_same_group`` (cad_document_v17.md section 11.9), before meshing: a pair in contact whose
+    two bodies are also joined through bonded pairs (one group of bodies, section 9), which the engine solves as one
+    body and so cannot put in contact with itself. ``params`` ``{reason, pair, bodies, bonded}``: the contact tag, its
+    slave and master, and the bonded pairs inside that group, in the reply's order. Not solved in this version."""
+    if study["kind"] != "structural":
+        return None
+    joined = set(bonded)
+    groups = cad_heat.thermal_groups(elastic, joined)
+    group_of = {b: i for i, g in enumerate(groups) for b in g}
+    for c in contact_entries(doc, elastic):
+        g = group_of.get(c["slave"])
+        if g is None or g != group_of.get(c["master"]):
+            continue
+        inside = [t["tag"] for t in elastic.get("contacts", []) if t["tag"] in joined
+                  and all(b in groups[g] for b in t["bodies"])]
+        return _refused("CAD_STRUCTURE", f"Bodies {c['slave']} and {c['master']} are set in contact ({c['tag']}) but are "
+                        f"also joined through bonded pairs ({', '.join(inside)}), so the contact would be inside one "
+                        "group of bonded bodies, which is not solved in this version. Set one of those bonded pairs "
+                        "to contact or separated.", reason="contact_same_group", pair=c["tag"],
+                        bodies=[c["slave"], c["master"]], bonded=inside)
+    return None
+
+
 def listed_solid(solid, bodies):
     """The worker's reply as the elastic solve of a study listing ``bodies`` sees it (cad_document_v16.md section
     18.2): the listed bodies, in the reply's order, and the contacts between two of them; ``solid`` itself without
@@ -550,6 +574,7 @@ def check(doc, study, h_mm=None, curve_tolerance_mm=None, several_meshes=False):
               lambda: reference_refusal(model, solid, study),
               lambda: capacity_refusal(model, elastic, study, heat),   # section 18.4: the listed bodies only
               lambda: contact_refusal(model, elastic, study),
+              lambda: contact_group_refusal(model, elastic, bonded, study),
               lambda: anchor_refusal(model, elastic, bonded, solid, study.get("bodies"),
                                      contact_pairs(model, elastic) if study["kind"] == "structural" else ()),
               lambda: symmetry_refusal(model, solid, axes)):
