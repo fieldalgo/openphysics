@@ -28,7 +28,7 @@ from dataclasses import dataclass
 from types import MappingProxyType
 
 import numpy as np
-from scipy.sparse.linalg import splu
+from scipy.sparse.linalg import ArpackError, ArpackNoConvergence, LinearOperator, eigs, splu
 
 from . import _amg
 from . import _blocked_passages
@@ -61,8 +61,9 @@ REST_HEAT = 1e-2                   # at rest above onset: the wall heat within t
 #: sign of the smallest real eigenvalue at the conduction state (G7's method), each divided by the cube's mesh
 #: factor at its mesh (6 cells across and n = 6 / A along the height below A = 1, n = 6 for 1 <= A <= 2, n = 4 above;
 #: the cube's factors 1 at n >= 12, 1.0036 at 8, 1.0121 at 6, 1.0523 at 4). Below A = 0.25 the first value holds,
-#: above A = 4 the last. A box of unequal sides takes the narrower, the higher onset: a rest state
-#: between its true onset and that one is not warned
+#: above A = 4 the last. A box of unequal widths a H < b H lies between the square boxes of its two widths: its onset
+#: is at most the table at a and, as measured on six such boxes, at least the table at b; between the two the
+#: engine measures the onset on the solved mesh itself (_mesh_onset)
 CLOSED_BOX_ONSET = ((0.25, 201250.0), (0.5, 17181.0), (0.75, 5637.0), (1.0, 3393.0), (1.5, 2674.0), (2.0, 2077.0),
                     (3.0, 1847.0), (4.0, 1761.0))
 REST_CURL = 1e-6                   # ... only where the conduction field's buoyancy is curl-free (a rest state exists)
@@ -671,11 +672,11 @@ def _closed_box_onset(aspect):
 
 
 def _onset(system, tets, direction):
-    """(the onset Rayleigh number of a fluid region, the words that name it): a closed box's, from
-    CLOSED_BOX_ONSET, where the region's fluid is an axis-aligned box with gravity along one axis and every face of
-    its border a no-slip wall (all three components held at 0, the fluid-solid interface among them); the unbounded
-    layer's 1708 otherwise."""
-    layer = (ONSET_RAYLEIGH, "the onset of an unbounded layer")
+    """(upper, lower, the words that name them): bounds of the onset Rayleigh number of a fluid region. A closed
+    box's, where the region's fluid is an axis-aligned box with gravity along one axis and every face of its border a
+    no-slip wall (all three components held at 0, the fluid-solid interface among them): CLOSED_BOX_ONSET at its
+    narrower and at its wider width (equal for a square box). The unbounded layer's 1708 otherwise, both."""
+    layer = (ONSET_RAYLEIGH, ONSET_RAYLEIGH, "the onset of an unbounded layer")
     axis = int(np.argmax(np.abs(direction)))
     if np.any(np.abs(np.delete(direction, axis)) > 1e-12):
         return layer
@@ -699,8 +700,33 @@ def _onset(system, tets, direction):
     if not np.all(held[np.asarray(system.fluid_quad.lift_faces(border), dtype=np.int64)]):
         return layer
     extent = hi - lo
-    aspect = float(min(np.delete(extent, axis)) / extent[axis])
-    return _closed_box_onset(aspect), f"the onset of a closed box {aspect:.3g} times as wide as tall"
+    narrow, wide = sorted(float(w) for w in np.delete(extent, axis) / extent[axis])
+    if narrow == wide:
+        return (*(_closed_box_onset(narrow),) * 2, f"the onset of a closed box {narrow:.3g} times as wide as tall")
+    return (_closed_box_onset(narrow), _closed_box_onset(wide),
+            f"a closed box {narrow:.3g} by {wide:.3g} times as wide as tall")
+
+
+def _mesh_onset(system, conduction):
+    """The smallest fraction s > 0 of gravity at which the Jacobian at rest (velocity 0, the conduction temperature)
+    is singular: the onset on this mesh is s times the Rayleigh number solved. At u = 0 the Jacobian is J0 + s Bc,
+    Bc the buoyancy's coupling of T into the momentum rows (the advection's derivative does not depend on s), so 1 / s
+    is the largest real eigenvalue of J0^-1 (-Bc), from ARPACK on an LU of J0. None where it is not measured: above
+    MAX_DIRECT_UNKNOWNS, or ARPACK fails, or no positive real eigenvalue is among the six largest."""
+    if system.unknowns > MAX_DIRECT_UNKNOWNS:
+        return None
+    u, pressure, _T = system.held_state()
+    _n, _v, J1 = system.residual(u, pressure, conduction, 1.0, jacobian=True)
+    _n, _v, J0 = system.residual(u, pressure, conduction, 0.0, jacobian=True)
+    coupling = (J1 - J0).tocsr()
+    try:
+        factors = splu(J0.tocsc())
+        operator = LinearOperator(J0.shape, matvec=lambda x: factors.solve(-(coupling @ x)), dtype=float)
+        values = eigs(operator, k=6, which="LM", return_eigenvectors=False)
+    except (RuntimeError, ArpackError, ArpackNoConvergence):
+        return None
+    real = values.real[(np.abs(values.imag) <= 1e-8 * np.abs(values)) & (values.real > 0)]
+    return float(1.0 / real.max()) if len(real) else None
 
 
 def _stably_layered(system, parent, temperature, direction):
@@ -887,8 +913,8 @@ def _warnings(system, temperature, velocity, heat):
         if ra > TURBULENT_RAYLEIGH:
             out.append(f"turbulence likely: the Rayleigh estimate of fluid region {name!r} is {ra:.3g} (above "
                        f"{TURBULENT_RAYLEIGH:g}); this steady laminar model may not hold there")
-        onset, which = _onset(system, tets, direction) if g > 0 else (ONSET_RAYLEIGH, "")
-        if ra > onset and g > 0:
+        upper, lower, which = _onset(system, tets, direction) if g > 0 else (ONSET_RAYLEIGH,) * 2 + ("",)
+        if ra > lower and g > 0:
             peclet = float(np.max(np.linalg.norm(velocity[dofs], axis=1))) * extent / (k / rc)
             # the volume mean of grad T . g over the region (exact for P2: the gradient is linear on a tetrahedron)
             w = 6 * system.volumes[parent, None] * system.qw[None, :]
@@ -908,12 +934,39 @@ def _warnings(system, temperature, velocity, heat):
                     why = (f"its flow is at rest (max|u| L / alpha = {peclet:.2g})" if peclet < REST_PECLET else
                            f"its wall heat {wall_heat:.4g} W is within {REST_HEAT:.0%} of the conduction heat "
                            f"{conduction_heat:.4g} W (max|u| L / alpha = {peclet:.2g})")
-                    out.append(f"at rest above onset: fluid region {name!r} is heated from below (its temperature "
-                               f"rises along g) with a Rayleigh estimate of {ra:.3g}, above {onset:.4g} ({which}), "
-                               f"yet {why}. The rest state solves the equations but is "
-                               "usually unstable here, and Newton found it; to reach the convective state, solve "
-                               "once with a body_force_density of the size of the buoyancy rho beta dT |g|, shaped "
-                               "as one roll, and pass that result as initial=")
+                    heated = (f"fluid region {name!r} is heated from below (its temperature rises along g) with a "
+                              f"Rayleigh estimate of {ra:.3g}")
+                    recipe = (f"yet {why}. The rest state solves the equations but is usually unstable here, and "
+                              "Newton found it; to reach the convective state, solve once with a body_force_density "
+                              "of the size of the buoyancy rho beta dT |g|, shaped as one roll, and pass that result "
+                              "as initial=")
+                    if ra > upper:
+                        bound = "" if upper == lower else ", the onset of a square box as wide as its narrower width"
+                        out.append(f"at rest above onset: {heated}, above {upper:.4g} ({which}{bound}), {recipe}")
+                    else:
+                        # between the square boxes of its two widths: the onset on this mesh decides
+                        single = sum(bool(np.any(fl.regions == q)) for q in range(len(fl.region_names))) == 1
+                        exists = _rest_exists(system, parent, conduction, direction)
+                        s_c = _mesh_onset(system, conduction) if single and exists else None
+                        band = (f"between {lower:.4g} and {upper:.4g}, the onsets of square boxes as wide as its "
+                                f"wider and its narrower width ({which})")
+                        if s_c is None:
+                            reason = ("the system has more than one fluid region" if not single else
+                                      "the conduction field's buoyancy is not curl-free, so it is no rest state"
+                                      if not exists else
+                                      f"above {MAX_DIRECT_UNKNOWNS:,} unknowns" if system.unknowns > MAX_DIRECT_UNKNOWNS
+                                      else "its eigenvalue solve did not give it")
+                            out.append(f"at rest above onset: {heated}, {band}; this box's own onset was not "
+                                       f"measured on this mesh ({reason}), so it may lie below {ra:.3g}, {recipe}")
+                        elif s_c < 1:
+                            out.append(f"at rest above onset: {heated}, above {s_c * ra:.4g}, the onset of this box "
+                                       f"on this mesh (measured at the rest state; its Rayleigh estimate is {band}), {recipe}")
+                        else:
+                            out.append(f"rest between onsets: {heated}, {band}; on this mesh its onset is "
+                                       f"{s_c * ra:.4g} (measured at the rest state), above it, so the rest state "
+                                       f"is stable on this mesh and {why}; a finer mesh lowers the onset (by 5 % on "
+                                       "the cube from 4 to 12 cells along the height), so a rest this close to it "
+                                       "may move there")
         if ra > THERMAL_LAYER_RAYLEIGH and conduction is None:
             conduction_heat, conduction = _conduction_heat(system, temperature)
         layer = None if conduction is not None and _stably_layered(system, parent, conduction, direction) else \

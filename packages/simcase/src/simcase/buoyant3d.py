@@ -703,6 +703,7 @@ WARNING_CODES = (("plain energy balance", "W-ENERGY-BALANCE"), ("hydrostatic loa
                  ("open boundary", "W-OPEN-BOUNDARY"), ("non-Boussinesq", "W-NON-BOUSSINESQ"),
                  ("rounding limits the resolution", "W-ROUNDING-RESOLUTION"),
                  ("turbulence likely", "W-TURBULENCE-LIKELY"), ("at rest above onset", "W-REST-ABOVE-ONSET"),
+                 ("rest between onsets", "I-REST-BETWEEN-ONSETS"),
                  ("thermal layer under-resolved", "W-THERMAL-LAYER"),
                  ("temperature outside its data", "W-TEMPERATURE-OUTSIDE-DATA"), ("cells across", "W-CELLS-ACROSS"))
 #: the engine's advice, in a gmres refusal, to solve with "direct" (a document reaches it by its size only)
@@ -789,7 +790,7 @@ class Buoyant3DRunResult(c3.Conjugate3DRunResult):
                 text = document_rest_recipe(text)
             where = {"W-NON-BOUSSINESQ": f"{path}.reference_temperature",
                      "W-TURBULENCE-LIKELY": f"{path}.gravitational_acceleration",
-                     "W-REST-ABOVE-ONSET": f"{path}.flow", "W-OPEN-BOUNDARY": f"{path}.flow",
+                     "W-REST-ABOVE-ONSET": f"{path}.flow", "I-REST-BETWEEN-ONSETS": f"{path}.flow", "W-OPEN-BOUNDARY": f"{path}.flow",
                      "W-BACKFLOW-TEMPERATURE": f"{path}.flow", "W-HYDROSTATIC-LOAD": f"{path}.flow",
                      "W-ROUNDING-RESOLUTION": f"{path}.prescribed_temperature",
                      "W-ENERGY-BALANCE": "mesh.element_size",
