@@ -14,6 +14,10 @@ the passage. (Taylor-Hood conserves mass only weakly, so the flow rate reported 
 - ``Sections.stopped(False)``: plugs join the pieces of fluid between them into a graph, in which the openings are tied to
   one outside node. A plug on a cycle stops a flow that should exist; one that is a bridge closes a dead-end pocket.
 - ``Sections.stopped(True)``: the same for sections with one free midpoint, made of the faces around it that have no other.
+  A section that only closes a pocket by an opening is left out: the cells it cuts off lie among those that share a
+  vertex with the cells around its node, reach no other cell, and join the rest of the fluid through an opening that
+  the rest also reaches. Where an inlet with a prescribed velocity meets two walls, a corner of a few cells fed by one
+  inlet face is such a pocket; the flow through it is the inlet's, not that of a passage.
 - ``Sections.fewest``: the minimum cut between each opening and the others counts the free midpoints of the narrowest
   section the whole flow crosses, up to ``NODES``.
 """
@@ -112,6 +116,7 @@ class Sections:
         same = np.flatnonzero(rim[order][1:] == rim[order][:-1])
         owner = order//3
         patch = _groups(len(opening), owner[same], owner[same + 1]) if len(opening) else np.zeros(0, dtype=int)
+        self.tets = tets
         self.cells, self.openings = len(tets), int(patch.max()) + 1 if len(patch) else 0
         self.outside = self.cells + self.openings
         b = np.where(exterior, 0, across[slot]//4)
@@ -145,6 +150,11 @@ class Sections:
             _, first = np.unique(part, return_index=True)
             around, piece = both[first]//size, both[first] % size
             cut = np.bincount(around, minlength=len(self.nodes)) >= 2
+            if cut.any():
+                held = gone | (single & cut[only])
+                untied = _groups(self.outside, self.a[~held], self.b[~held])     # the openings apart, not one outside
+                where = np.flatnonzero(cut)
+                cut[where[self._pockets(where, single, plug, untied)]] = False
             gone |= single & cut[only]
             number = np.cumsum(cut) - 1 + len(shut)
             section.append(number[around[cut[around]]])
@@ -159,6 +169,39 @@ class Sections:
         pieces = int(piece.max()) + 1
         cycle = _on_a_cycle(pieces + len(place), np.column_stack([piece[side], pieces + section]))
         return place[section[cycle][0]] if cycle.any() else None
+
+    def _pockets(self, nodes, single, plug, untied):
+        """Whether each one-node section at ``nodes`` only closes a pocket by an opening (the module's text). ``untied``
+        numbers the pieces of cells and openings with every section's faces left out and the openings kept apart."""
+        if not hasattr(self, "_touching"):
+            count = int(self.tets.max()) + 1
+            rows = np.repeat(np.arange(self.cells), 4)
+            self._touching = sp.csr_matrix((np.ones(len(rows), dtype=bool), (self.tets.ravel(), rows)),
+                                           shape=(count, self.cells))                 # vertex -> its cells
+            inner = np.flatnonzero(self.b < self.cells)
+            faces = np.concatenate([np.arange(len(self.a)), inner])
+            self._faces_of = sp.csr_matrix((np.ones(len(faces), dtype=bool), (np.concatenate([self.a, self.b[inner]]),
+                                                                              faces)), shape=(self.cells, len(self.a)))
+        local = np.full(self.outside, -1)
+        out = np.zeros(len(nodes), dtype=bool)
+        for k, node in enumerate(nodes):
+            ring = np.flatnonzero(np.any((self.middle == node) & self.free, axis=1))
+            sides = np.concatenate([self.a[ring], self.b[ring]])
+            sides = np.unique(sides[sides < self.cells])
+            near = np.unique(self._touching[np.unique(self.tets[sides])].indices)
+            faces = np.unique(self._faces_of[near].indices)
+            faces = faces[~plug[faces] & ~np.isin(faces, ring[single[ring]])]
+            a, b = self.a[faces], self.b[faces]
+            local[near] = np.arange(len(near))
+            a_in, b_in = local[a] >= 0, (b < self.cells) & (local[b] >= 0)
+            group = _groups(len(near), local[a[a_in & b_in]], local[b[a_in & b_in]])
+            leaking = np.zeros(len(near), dtype=bool)
+            leaking[group[local[a[a_in & (b < self.cells) & ~b_in]]]] = True
+            leaking[group[local[b[~a_in]]]] = True
+            mine = np.unique(group[local[sides]])
+            out[k] = len(mine) >= 2 and not leaking[mine].all() and len(np.unique(untied[sides])) == 1
+            local[near] = -1
+        return out
 
     def fewest(self):
         """``(free velocity nodes, place)`` of the narrowest section between an opening and the others when it has fewer than
