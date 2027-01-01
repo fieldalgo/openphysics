@@ -62,7 +62,7 @@ def flag_harmonic(doc, result) -> None:
 
 
 class Steps:
-    """What passes in the steps of a transient electroquasistatic solve: ``watch`` takes them from the solver (its ``_on_step``) as they come."""
+    """What passes in the steps of a transient electroquasistatic solve: ``watch`` takes them from the solver (its ``on_step``) as they come."""
 
     def __init__(self, mesh, arguments):
         from scipy.constants import epsilon_0

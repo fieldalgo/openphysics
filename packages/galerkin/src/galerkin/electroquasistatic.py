@@ -234,7 +234,7 @@ def admittance_matrix(mesh: Mesh, *, frequency, relative_permittivity, electrica
 def solve_transient_electroquasistatic(mesh: Mesh, *, time, relative_permittivity, electrical_conductivity,
                                        conductors, ground=None, initial_electric_potential=None,
                                        initial_free_charge_density=None, time_integration="sdirk2",
-                                       coordinate_system="cartesian", _on_step=None):
+                                       coordinate_system="cartesian", on_step=None):
     """Solve ``div(sigma grad V + d/dt(eps0 eps_r grad V)) = 0`` at the instants ``time`` (s, increasing).
 
     conductors: ``{name: (node ids, volts)}``; volts is a scalar or one value per listed node, or a function of
@@ -250,6 +250,9 @@ def solve_transient_electroquasistatic(mesh: Mesh, *, time, relative_permittivit
     potential. time_integration: "sdirk2" (two stages, second order, L-stable) or "backward_euler"; the step
     may vary, and each run of equal steps is factorized once. "sdirk2" can reverse the sign of a relaxing charge when
     the step is longer than 2.4 relaxation times eps/sigma; a RuntimeWarning says so when a material is affected.
+    on_step: None or a function called as ``on_step(k, step, density)`` after each instant ``k`` with the mean density of the
+    conduction and displacement current together since the one before, one row per cell (A/m^2), and the ``step`` in s; at the
+    first instant ``step`` is None and the rows are the displaced charge per area (C/m^2). What it returns is ignored.
     """
     _refuse_text(time=time, relative_permittivity=relative_permittivity,
                  electrical_conductivity=electrical_conductivity, conductors=conductors, ground=ground,
@@ -270,7 +273,7 @@ def solve_transient_electroquasistatic(mesh: Mesh, *, time, relative_permittivit
         share = (total + radius) / (4.0 * total)
     np.add.at(load, mesh.triangles, (density * cells.weights)[:, None] * share)
     raw = common.transient(cells, instants, eps_r, sigma, terminals, initial_electric_potential, load,
-                           time_integration, _on_step)
+                           time_integration, on_step)
     V, E, free, charge, current, power, energy = raw
     cls = (TransientAxisymmetricElectroquasistaticResult if coordinate_system == "axisymmetric"
            else TransientElectroquasistaticResult)
