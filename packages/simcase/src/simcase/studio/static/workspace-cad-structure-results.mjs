@@ -14,7 +14,7 @@ import {timeText} from './workspace-cad-studies.mjs';
 import {cadResultName} from './workspace-cad-heat-record.mjs';
 import {recordMemoryStopText,recordOrderText,recordShapeText,recordSolverText,straightFaceText,straightFacesWarning,stressReadingText,readsAtNodes} from './workspace-cad-element-order.mjs';
 import {cadBodyName,cadFaceLabel} from './workspace-cad-boundaries.mjs';
-import {contactRows,contactWarningWords,MAX_PRESSURE_NOTE} from './workspace-cad-contact.mjs';
+import {contactRows,contactWarningWords,MAX_PRESSURE_NOTE,stayedClosed,CLOSED_WORDS} from './workspace-cad-contact.mjs';
 import {bodyFieldSurface,bodyChoice,shownBodies,partialScaleText,NO_BODY_TEXT,HIDDEN_BODIES} from './workspace-cad-body-surface.mjs';
 
 export const STRUCTURAL_RECORD='cad-structural-v2';
@@ -523,10 +523,13 @@ export function mountStructureResults(host,record,state,{word,render=()=>{},titl
  const sv=structureValues(record),pressing=contactRows(sv);
  if(pressing.length){
   const area=x=>`${g(x)} mm²`,force=x=>`${g(x)} N`,vector=f=>`(${f.map(g).join(', ')}) N`;
+  // a largest gap at rounding (section 11.6's floor against the largest displacement) reads as closed
+  const largest=Math.max(0,...Object.values(sv?.bodies??{}).map(b=>b.max_displacement_mm).filter(Number.isFinite));
+  const gapText=x=>stayedClosed(x,largest)?word(CLOSED_WORDS.en,CLOSED_WORDS.ko):lengthMm(x);
   const t=table(word('Bodies in contact','접촉한 바디'),[word('Pair','쌍'),word('Pressing force','누르는 힘'),word('Force on the first body','첫 바디가 받는 힘'),
    word('Pressing area','누르는 면적'),word('Touching area at the start','처음 맞닿은 면적'),word('Largest pressure','최대 압력'),word('Largest gap','최대 틈'),word('Vertices pressing','누르는 꼭짓점')],
    pressing.map(c=>[`${shown(c.first)} · ${shown(c.second)}`,force(c.normal_force_n),`${shown(c.first)}: ${vector(c.force_n)}`,area(c.area_mm2),area(c.paired_area_mm2),
-    stressText(c.max_pressure_pa),lengthMm(c.max_gap_mm),word(`${c.pressing} of ${c.vertices}`,`${c.vertices}개 중 ${c.pressing}개`)]));
+    stressText(c.max_pressure_pa),gapText(c.max_gap_mm),word(`${c.pressing} of ${c.vertices}`,`${c.vertices}개 중 ${c.pressing}개`)]));
   t.className='cad-contact-table';box.append(t);
   {const p=el('p',{className:'cad-contact-note'});cadText(p,MAX_PRESSURE_NOTE);box.append(p);}
   for(const w of sv?.warnings??[]){const words=contactWarningWords(w.code);if(!words)continue;

@@ -152,3 +152,11 @@ test('the summary, its words and units; the rows, the warnings and the pressure 
  const sep=structuredClone(RECORD);
  assert.deepEqual(T.structureMaps({...sep,surface:(({contact_pressure,contact_pressure_max,...s})=>s)(sep.surface)}).map(m=>m.key),['von_mises','principal_max','principal_min','displacement'],'a record without contact: its maps as before');
 });
+
+test('a largest gap at rounding reads as closed (section 11.6: touching up to 1e-9 of the largest displacement)',()=>{
+ assert.equal(K.stayedClosed(1.561e-16,4.2e-4),true,'the real record\'s 1.6e-16 mm against 0.42 µm');
+ assert.equal(K.stayedClosed(4.2e-13,4.2e-4),true,'exactly at the floor');
+ assert.equal(K.stayedClosed(3e-3,4.2e-4),false,'an opened pair');
+ assert.equal(K.stayedClosed(0,0),true);
+ assert.deepEqual(K.CLOSED_WORDS,{en:'0 (stays closed)',ko:'0 (닫힌 채)'});
+});
