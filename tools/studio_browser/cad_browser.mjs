@@ -5235,16 +5235,25 @@ try {
       r.run = sent.slice(n).filter(s => s.route === 'runs');
       r.status = await tab.evaluate(() => document.getElementById('cad-study-run-status')?.textContent ?? '');
       r.card = await tab.evaluate(() => [...document.querySelectorAll('article[data-study="study98"] p')].map(p => p.textContent));
+      // a point of a sweep of steady heat runs is not run again from its table (it has no study to run it with)
+      r.points = await tab.evaluate(async () => { for (const d of document.querySelectorAll('#cad-results details[data-run]')) d.open = true;
+        await new Promise(res => setTimeout(res, 800));
+        return [...document.querySelectorAll('.cad-sweep-results button[data-point]')].map(b => ({disabled: b.disabled, title: b.title})); });
+      const before = sent.length;
+      await tab.click('.cad-sweep-results button[data-point="0"]', {force: true, timeout: 3000}).catch(() => {}); await tab.waitForTimeout(800);
+      r.afterPointClick = sent.slice(before).filter(s => s.route === 'runs').length;
       if (lang === 'en') await tab.screenshot({path: join(out, 'swo-sweep-order.png')});
       await tab.close();
     }
     const en = so.en ?? {}, ko = so.ko ?? {};
     const orders = list => (list ?? []).map(s => s.order);
-    check('SWO a sweep of steady heat runs takes the steady heat\'s element order: untouched its estimate sends none, at second order the estimate and the run send 2 and the panel says so, a structural study\'s estimate sends none, the finished sweep\'s card reads "second order"; in English and Korean',
+    check('SWO a sweep of steady heat runs takes the steady heat\'s element order: untouched its estimate sends none, at second order the estimate and the run send 2 and the panel says so, a structural study\'s estimate sends none, the finished sweep\'s card reads "second order", its points are not run again from the table; in English and Korean',
       ['en', 'ko'].every(l => { const r = so[l] ?? {};
         return r.untouched?.length && orders(r.untouched).every(o => o === null) && r.second?.length && orders(r.second).every(o => o === 2)
           && r.structural?.length && orders(r.structural).every(o => o === null) && JSON.stringify(orders(r.run)) === '[2]'
-          && (r.card ?? []).some(t => /h = 4 mm · (second order|2차)$/.test(t)); })
+          && (r.card ?? []).some(t => /h = 4 mm · (second order|2차)$/.test(t))
+          && r.points?.length === 2 && r.points.every(p => p.disabled && p.title) && r.afterPointClick === 0; })
+      && /^A sweep of the steady heat has no study to run a point with\.$/.test(en.points?.[0]?.title ?? '')
       && /^Each point is a steady heat run at first order/.test(en.lineFirst ?? '') && /^Each point is a steady heat run at second order/.test(en.lineSecond ?? '')
       && /2차 정상 열해석입니다\.$/.test(ko.lineSecond ?? ''),
       so);
