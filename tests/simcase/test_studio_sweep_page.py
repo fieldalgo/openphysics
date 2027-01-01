@@ -445,8 +445,9 @@ def test_every_listed_quantity_is_one_the_engine_sweeps(client):
     from simcase import Document
     bar = examples.document("multiphysics_joule_thermoelastic_bar3d")
     bar["physics"]["heat"]["convection"] = {"top": {"heat_transfer_coefficient": "10 W/(m^2*K)", "ambient_temperature": "300 K"}}
+    bar["physics"]["heat"]["radiation"] = {"bottom": {"emissivity": 0.8, "ambient_temperature": "300 K"}}
     Document.from_dict(bar)
-    assert not [p for p in sweep_runs.parameters(bar) if "convection" in p["path"]]      # the page's document says so
+    assert not [p for p in sweep_runs.parameters(bar) if "convection" in p["path"] or "radiation" in p["path"]]      # the page's document says so
     listed = 0
     for name in ("multiphysics_heated_slab", "multiphysics_joule_thermoelastic_strip", "multiphysics_joule_thermoelastic_bar3d",
                  "multiphysics_cold_plate3d", "multiphysics_cooled_busbar3d"):
