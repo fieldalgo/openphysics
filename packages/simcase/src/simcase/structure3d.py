@@ -272,6 +272,135 @@ def modes_factor_counts(nodes, tets, held_nodes, held_components=()):
     return modes_factor_count(graph, np.asarray(nodes, dtype=float)[free], components)
 
 
+class ContactRefused(ValueError):
+    """A contact solve refused by ``solve_matched_contact3d``: ``reason`` is "free" or "lifts" (before the solve),
+    "unfixed" (after it) or "settle" (the pressing set did not settle); ``bodies`` the region names that move in a motion
+    left free, in region order; ``free`` the motions, ``[{"moves": [{"bodies", "motion"}]}]`` with each engine body's
+    regions and its own motion in the kinds of cad_document_v11.md section 9 (cad_document_v17.md section 11.6);
+    ``one_way`` whether some motion is free in one sense only."""
+
+    def __init__(self, message, reason, bodies=(), free=(), one_way=False):
+        super().__init__(message)
+        self.reason, self.bodies, self.free, self.one_way = reason, list(bodies), list(free), bool(one_way)
+
+
+def _rigid_motion(t, r, centre):
+    """One body's rigid motion, (tx, ty, tz) and (rx, ry, rz) in rad about ``centre`` (m), as section 9 names it."""
+    t, r = np.asarray(t, dtype=float), np.asarray(r, dtype=float)
+    if not np.any(r):
+        nz = np.flatnonzero(t)
+        if len(nz) == 1:
+            return {"kind": "translation", "axis": AXES[int(nz[0])]}
+    else:
+        nz = np.flatnonzero(r)
+        if len(nz) == 1 and t[nz[0]] == 0.0:
+            # u(x) = t + r x (x - c) = r x (x - p) with p = c + (r x t) / |r|^2
+            point = np.asarray(centre, dtype=float) + np.cross(r, t) / float(r @ r)
+            return {"kind": "rotation", "axis": AXES[int(nz[0])], "point_mm": [float(x) * 1e3 for x in point]}
+    norm = float(np.linalg.norm(r)) if np.any(r) else float(np.linalg.norm(t))
+    return {"kind": "other", "rotation": [float(x) / norm for x in r], "translation_mm": [float(x) * 1e3 / norm for x in t]}
+
+
+def solve_matched_contact3d(mesh, prescribed_displacement, youngs_modulus, poisson_ratio, pairs, traction=None,
+                            body_force_density=None, normals=None):
+    """Frictionless contact on the matched faces of a split CAD mesh (cad_document_v17.md section 11): galerkin's
+    ``matched_contact3d.solve_matched_contact_3d`` with each connected part of ``mesh`` (tetrahedra joined through shared
+    nodes, a group of bonded bodies) as one of its bodies.
+
+    ``mesh``: a ``mesh3d_from_mesher`` mesh, metres, P1, its ``tagged_faces`` holding both sides of every pair.
+    ``prescribed_displacement`` maps ``(node, component)`` to metres; Young's modulus and Poisson's ratio are numbers or
+    ``{region name: value}``; ``traction`` maps face tags to what galerkin takes; ``body_force_density`` is (3,) or one per
+    tetrahedron (T, 3). ``pairs``: ``[(slave tag, master tag)]``, tags of ``mesh.tagged_faces`` on two different parts whose
+    faces coincide vertex for vertex. ``normals``: None or one entry per pair, None or ``callable(points, facet_normals)``,
+    the outward unit normal of the slave's surface.
+
+    Returns ``(solution, solver_version, warnings)``. ``solution`` holds, in the numbering of ``mesh``, the displacement,
+    the applied, reaction and contact forces (N, 3), the strain and stress (T, 3, 3), ``pairs`` (per pair ``nodes`` of the
+    slave in ``mesh``, ``twins`` the master's, ``pressure`` Pa, ``gap`` m, ``pressing``, ``touching``, ``force`` (3,) N on
+    the slave, ``normal_force`` N, ``area`` and ``paired_area`` m²), ``iterations`` and ``complementarity_residual``
+    (N m). ``warnings`` are ``[{"code", "message"}]``: ``W-CONTACT-P1-CURVED`` for a pair on a curved face. The holding
+    and settling refusals are ``ContactRefused``; galerkin's other refusals are its ``ValueError``."""
+    import types
+    import warnings
+    from galerkin import __version__ as solver_version
+    from galerkin.contact2d import ContactConvergenceError
+    from galerkin.contact3d import ContactPair3D, ElasticBody3D
+    from galerkin.matched_contact3d import ContactHoldingError, CurvedContactWarning, solve_matched_contact_3d
+    from galerkin.mesh3d import Mesh3D
+    nodes, tets = np.asarray(mesh.nodes, dtype=float), np.asarray(mesh.tets)
+    part, count = _parts(mesh)
+    regions = np.asarray(mesh.regions) if mesh.regions is not None else np.zeros(len(tets), dtype=np.int64)
+    names = list(mesh.region_names) if mesh.region_names else ["solid"]
+    of_tet = part[tets[:, 0]]
+    local = np.full(len(nodes), -1, dtype=np.int64)
+    members, cells = [], []
+    for k in range(count):
+        mine = np.flatnonzero(part == k)
+        local[mine] = np.arange(len(mine))
+        members.append(mine)
+        cells.append(np.flatnonzero(of_tet == k))
+    tagged = {t: np.asarray(f, dtype=np.int64) for t, f in (mesh.tagged_faces or {}).items()}
+    owner_of = {t: int(part[f[0, 0]]) for t, f in tagged.items() if len(f)}
+    force = None if body_force_density is None else np.asarray(body_force_density, dtype=float)
+    bodies = []
+    for k in range(count):
+        faces = {t: local[f] for t, f in tagged.items() if owner_of.get(t) == k}
+        sub = Mesh3D(nodes[members[k]], local[tets[cells[k]]], regions=regions[cells[k]], region_names=names,
+                     tagged_faces=faces)
+        held = {(int(local[n]), int(c)): float(v) for (n, c), v in prescribed_displacement.items() if part[n] == k}
+        load = None if traction is None else {t: v for t, v in traction.items() if owner_of.get(t) == k}
+        extra = {}
+        if force is not None:
+            extra["body_force_density"] = force[cells[k]] if force.ndim == 2 else force
+        bodies.append(ElasticBody3D(sub, youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio,
+                                    prescribed_displacement=held, traction=load or None, **extra))
+    contact = [ContactPair3D((owner_of[a], a), (owner_of[b], b)) for a, b in pairs]
+    in_pair = {owner_of[t] for pair in pairs for t in pair}
+    loose = {(n, c): v for (n, c), v in prescribed_displacement.items() if part[n] not in in_pair}
+    _check_supports(types.SimpleNamespace(nodes=nodes, tets=tets[np.isin(of_tet, sorted(set(range(count)) - in_pair))],
+                                          regions=regions[np.isin(of_tet, sorted(set(range(count)) - in_pair))],
+                                          region_names=names), loose)
+
+    def body_names(b):
+        return [names[int(r)] for r in np.unique(regions[cells[b]])]
+    found = []
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        try:
+            result = solve_matched_contact_3d(bodies, contact, normals=normals)
+        except ContactHoldingError as exc:
+            free = [{"moves": [{"bodies": body_names(b), "motion": _rigid_motion(row[b, :3], row[b, 3:], exc.centroids[b])}
+                               for b in range(len(bodies)) if np.any(row[b])]} for row in exc.free]
+            moving = sorted({names.index(n) for b in exc.bodies for n in body_names(b)})
+            raise ContactRefused(str(exc), exc.reason, [names[i] for i in moving], free, exc.one_way) from None
+        except ContactConvergenceError as exc:
+            refused = ContactRefused(str(exc), "settle")
+            refused.iterations = len(exc.history) if getattr(exc, "history", None) else None
+            raise refused from None
+        for w in caught:
+            if issubclass(w.category, CurvedContactWarning):
+                found.append({"code": "W-CONTACT-P1-CURVED", "message": str(w.message)})
+    n3 = lambda: np.zeros((len(nodes), 3))                                                  # noqa: E731
+    out = dict(displacement=n3(), applied_force=n3(), reaction_force=n3(), contact_force=n3(),
+               strain=np.zeros((len(tets), 3, 3)), stress=np.zeros((len(tets), 3, 3)))
+    for k in range(count):
+        for name in ("displacement", "applied_force", "reaction_force", "contact_force"):
+            out[name][members[k]] = getattr(result, name)[k]
+        for name in ("strain", "stress"):
+            out[name][cells[k]] = getattr(result, name)[k]
+    per_pair = []
+    for (a, b), c in zip(pairs, result.contact):
+        slave = members[owner_of[a]][c.nodes]
+        per_pair.append(dict(nodes=slave, pressure=np.asarray(c.contact_pressure), gap=np.asarray(c.gap),
+                             weighted_gap=np.asarray(c.weighted_gap),
+                             pressing=np.asarray(c.pressing), touching=np.asarray(c.touching),
+                             force=np.asarray(c.contact_force), normal_force=float(c.normal_force),
+                             area=float(c.contact_area), paired_area=float(c.paired_area)))
+    solution = types.SimpleNamespace(**out, pairs=per_pair, iterations=int(result.iterations),
+                                     complementarity_residual=float(result.complementarity_residual))
+    return solution, solver_version, found
+
+
 def solve_structural_modes3d(mesh, prescribed_displacement, youngs_modulus, poisson_ratio, density, count):
     """The ``count`` lowest natural frequencies and mode shapes of the free vibration ``K u = (2 pi f)^2 M u``
     (galerkin's ``structural_modes3d.solve_structural_modes_3d``) on ``mesh``: a ``mesh3d_from_mesher`` mesh (four-node
