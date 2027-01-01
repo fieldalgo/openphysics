@@ -91,8 +91,10 @@ g_i = ∫ ψ_i (u_master − u_slave) · n dA,   K u = f + Gᵀ p,   g ≥ 0,  p
 집합에 씁니다(`W`는 꼭짓점 면적, `r`은 닿은 성분의 강성 대각 평균을 면적 중앙값으로 나눈 값). 집합마다 압력은
 GMRES로 구하며 한 단계가 그 분해로 한 번 푸는 것입니다. 지나가는 집합은 `ROUGH`(1e-4)까지, 마지막 집합은
 `TOLERANCE`(1e-11)까지 풉니다. 집합 밖의 변수는 비례한 간극이므로 간극이 음이 되면 집합에 들고 압력이 음이 되면
-나갑니다. 지지와 눌린 모든 접촉이 물체를 잡으면 이 행렬은 양의 정부호이며, 풀기 전 검사가 이를 보장합니다. 50번
-안에 정해지지 않거나 되풀이되는 집합은 `ContactConvergenceError`를 냅니다.
+나갑니다. 지지와 눌린 모든 접촉이 물체를 잡으면 이 행렬은 양의 정부호이며, 풀기 전 검사가 이를 보장합니다. `SET_LIMIT`(50)개
+집합 안에 정해지지 않거나 되풀이되는 집합은 시도한 집합을 담아 `ContactConvergenceError`를 냅니다. 두 판의 CAD 메시에서
+잰 값: 자기 지지로 잡히면 접촉 꼭짓점 14,117개까지 6~7개 집합에서 정해졌고, 위 판을 z 방향으로 접촉만으로 잡고 가운데를
+벗어나 누르면 꼭짓점 1,347개에서 15개, 4,115개에서 19개, 14,117개에서 약 61개가 걸려 한도에 거절됩니다.
 
 ## 결과
 
@@ -110,7 +112,45 @@ GMRES로 구하며 한 단계가 그 분해로 한 번 푸는 것입니다. 지�
 | `normal_force` | N | ∫ p dA |
 | `contact_area`, `paired_area` | m² | 선형 압력이 양인 slave 면적; 쌍의 면 면적 |
 
+## CAD 면의 법선
+
+두 함수가 CAD 메시가 가진 것, 곧 접촉면 삼각형의 꼭짓점과 변 가운데의 정확한 곡면 점으로 쌍의 `normals` 항목을 줍니다.
+
+- `fitted_normals(kind, points, rough_normals)`는 `kind`(`SURFACE_KINDS`: plane, cylinder, cone, sphere, torus)의
+  곡면을 `points` (K, 3)(길이 단위는 무엇이든)에 맞추며, 점마다의 대략적인 단위 법선(꼭짓점에서는 삼각형 법선의 평균)에서
+  시작합니다. 호출 가능 객체와, 맞춘 곡면에서 가장 먼 점의 거리를 돌려줍니다. 정확한 점에서는 법선이 반올림까지
+  정확합니다. 종류마다 면의 일부나 전부를 돌리고 옮겨 0.1 rad 틀린 대략적 법선에서 시작해도 1.1e-15 rad 이하였고,
+  CAD 경로로 메시한 원기둥·원뿔·구 면에서 3.2e-15 rad였습니다.
+- `patch_normals(nodes)`는 접촉 삼각형마다 (F, 6, 3) 세 꼭짓점과 변 01, 12, 20의 점을 받아, 각 점에서 그 점을 담은
+  2차 삼각형의 법선을 줍니다. 자유 곡면용입니다. 정확하지 않고 2차 정확도입니다. CAD 메시에서 크기 1 mm에 2.0e-3 rad,
+  0.5 mm에 5.0e-4 rad였습니다.
+
+```python
+import numpy as np
+from galerkin.matched_contact3d import fitted_normals
+
+angle = np.linspace(0.0, 2 * np.pi, 24, endpoint=False)
+points = np.column_stack([np.cos(angle), np.sin(angle), np.linspace(0.0, 1.0, 24)])   # on a cylinder of radius 1
+rough = np.column_stack([np.cos(angle), np.sin(angle), np.zeros(24)])
+normal, distance = fitted_normals("cylinder", points, rough)
+normal(points[:3], rough[:3])                                                          # the outward normals
+```
+
+**한계.** `patch_normals`로 맞춘 자유 곡면처럼 법선이 근사일 뿐인 면은, 그 면이 풀어 두는 운동을 잡힌 것처럼 보이게 할
+수 있습니다. 잡힘 검사가 법선 오차 정도의 특잇값을 보므로 `FREE`보다 훨씬 큽니다. 시험의 둥근 핀에서 법선을 최대
+1e-6, 1e-4, 1e-3 rad 돌려 재 보니 검사는 통과했고, 1e-6에서는 압력의 GMRES가 수렴하지 않았으며
+(`ContactConvergenceError`), 1e-4와 1e-3에서는 핀을 돌리는 하중이 없는데도 0.05, 0.005 rad 돈 채로, 돌리는 하중에서는
+18.7 rad 돈 채로 풀렸습니다. 어느 쪽도 깔끔한 거절이 아닙니다. 접촉만으로 잡힌 자유 곡면의 회전면이 이런 경우입니다.
+
 ## 경고
+
+`CoarseContactWarning`과 `ContactPressureWarning`(`galerkin.contact3d`의 것): 누르는 조각을 푼 뒤의 누르는 꼭짓점에서
+`galerkin.contact3d`의 규칙으로 봅니다. 가로질러 슬레이브 꼭짓점 3개 미만, 가운데에서 가장자리까지 요소 3개 미만, 또는
+너비의 절반 깊이까지 그 아래 요소 1개 미만이면 힘이 어긋날 수 있습니다(`CoarseContactWarning`). 가장자리까지 요소 3~6개,
+그 아래 2개 미만, 또는 가장 큰 압력이 그 꼭짓점 둘레 평균보다 12 % 넘게 크면 가장 큰 압력이 맞지 않습니다
+(`ContactPressureWarning`). 규칙은 `galerkin._contact_patch`의 함수 `patch_warnings` 하나이며, `galerkin.contact3d`와
+`galerkin.contact2d`도 그것을 씁니다. 면 전체를 덮는 조각은 어느 것도 주지 않습니다. 여기서는 짝이 처음부터 꼭짓점마다
+겹치므로 놓칠 접촉이 없고, 그래서 `MissedContactWarning`이 없습니다.
 
 `CurvedContactWarning`: 법선이 면 삼각형의 법선과 `CURVED`(1e-6 rad)보다 더 다른 쌍은 곡면에 있습니다. 1차 요소로
 풀면 거기서 꼭짓점 압력이 거칩니다. 바깥 압력을 받는 고리 속 심에서 원둘레 32분할로 Lamé 압력과 19에서 21 %
@@ -131,6 +171,9 @@ GMRES로 구하며 한 단계가 그 분해로 한 번 푸는 것입니다. 지�
   옆으로 밀면 `CurvedContactWarning`과 함께 풀리며 접촉 일부가 열리고 가로 방향 접촉력이 미는 힘과 같습니다;
 - 밑면 일부에만 놓인 블록을 그 안에서 누르면(전체 접촉력이 하중과 같고 그 중심이 하중의 중심) 풀리고, 밖에서
   누르면 `"lifts"`(회전)입니다;
+- CAD 구조 해석이 넘기는 것: 탄성 계수가 다른 두 영역을 붙인 물체(직렬의 세 층), 사면체마다 주어진 두 밀도의
+  자중(접촉력이 자중과 같음), 공통 모서리가 두 접촉면에 모두 놓이는 두 쌍 위 모서리 블록(모든 압력이 하중과 같고 응력이
+  균일), 떨어진 두 면으로 된 한 쌍, 어느 쌍에도 들지 않고 자기 지지로 잡힌 물체(`solve_elasticity_3d`의 답);
 - 물체마다 자기 지지로 잡히고 접촉 일부가 열린 경우: 같은 메시에서 `solve_frictionless_contact_3d`의 압력과 변위와
   1e-8 안에서 같습니다.
 

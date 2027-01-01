@@ -23,7 +23,7 @@ Solution: the primal-dual active set, started from every vertex pressed. One Cho
 K + r G^T W^-1 G (W the vertices' areas, r a stiffness per length) serves every set; the pressures are found by
 GMRES, each step one solve with that factor, passing sets to a rough tolerance and the last to a tight one. The matrix
 is positive definite whenever the supports and every contact pressed hold the bodies, which the check before the solve
-ensures. A set that is not settled within ``MAX_ITERATIONS`` raises ``ContactConvergenceError``.
+ensures. A set that is not settled within ``SET_LIMIT`` (50) sets raises ``ContactConvergenceError``.
 
 Limits of this stage: first-order tetrahedra; no friction, large sliding, thermal strain, self contact, or faces that
 do not touch at the start. Every body in a contact pair must be one connected piece. See
@@ -42,13 +42,17 @@ from scipy.optimize import linprog
 from scipy.spatial import cKDTree
 
 from . import _elasticity3d
+from ._contact_patch import warn_patch
 from ._public import ResultSurface
 from .contact2d import MAX_ITERATIONS, ContactConvergenceError
 from .contact3d import ContactPair3D, ElasticBody3D
 from .core.cholesky import Fronts, NotPositive
 
 __all__ = ["ContactHoldingError", "CurvedContactWarning", "MatchedContactSurface3DResult", "MatchedContact3DResult",
-           "solve_matched_contact_3d", "ContactConvergenceError"]
+           "solve_matched_contact_3d", "ContactConvergenceError", "fitted_normals", "patch_normals", "SURFACE_KINDS"]
+
+#: the surfaces whose normals ``fitted_normals`` gives from points on them
+SURFACE_KINDS = ("plane", "cylinder", "cone", "sphere", "torus")
 
 #: nodes of the two sides of a pair coincide when they are within this share of the bodies' size
 MATCH = 1e-9
@@ -65,6 +69,10 @@ PRESS = 1e-9
 ROUGH, TOLERANCE = 1e-4, 1e-11
 #: a caller's normal more than this (rad) from the facet's somewhere on a pair: the face is curved
 CURVED = 1e-6
+#: the most active sets tried (galerkin.contact2d's limit): measured, bodies held by their supports settle in 6 or 7 sets
+#: on CAD meshes of up to 14,117 contact vertices; a plate held along z by the contact alone took 15 sets at 1,347
+#: vertices, 19 at 4,115 and about 61 at 14,117, which this limit refuses
+SET_LIMIT = MAX_ITERATIONS
 #: the collapsed Gauss rule on each contact triangle, exact to degree 2 n - 2
 RULE_POINTS = 5
 
@@ -514,7 +522,9 @@ def solve_matched_contact_3d(bodies, contact_pairs, *, normals=None):
     normals of the slave's surface (a CAD face's own); None takes the facet normal.
 
     Raises ``ContactHoldingError`` when supports and contacts do not hold the bodies (before or after the solve) and
-    ``ContactConvergenceError`` when the active set does not settle. Warns ``CurvedContactWarning`` for a pair whose
+    ``ContactConvergenceError`` when the active set does not settle. Warns ``CoarseContactWarning`` or
+    ``ContactPressureWarning`` (of ``galerkin.contact3d``, by its rules) for a pressing patch too few elements across or
+    deep for its force or its largest pressure, and ``CurvedContactWarning`` for a pair whose
     normals are not its facets'. Returns a ``MatchedContact3DResult``.
     """
     bodies, contact_pairs = list(bodies), list(contact_pairs)
@@ -581,7 +591,7 @@ def solve_matched_contact_3d(bodies, contact_pairs, *, normals=None):
         history.append(tuple(pr["nodes"][active[(active >= rows[i]) & (active < rows[i + 1])] - rows[i]]
                              for i, pr in enumerate(pairs)))
     try:
-        u, p, iterations = once.solve(f, u, record, MAX_ITERATIONS)
+        u, p, iterations = once.solve(f, u, record, SET_LIMIT)
     except ContactConvergenceError as exc:
         raise ContactConvergenceError(str(exc), tuple(history)) from None
 
@@ -625,6 +635,211 @@ def solve_matched_contact_3d(bodies, contact_pairs, *, normals=None):
             contact_force=force, normal_force=float(wi @ pi),
             contact_area=float(sum(_positive_area(c, a) for c, a in zip(corner, pr["area"]))),
             paired_area=float(pr["area"].sum())))
+        # the size of the pressing patch against its elements, by the rules of galerkin.contact3d
+        moved = [(systems[b]["x"] + out["displacement"][b], np.asarray(systems[b]["mesh"].tets), tri)
+                 for b, tri in ((pr["slave"], pr["faces"]), (pr["master"], pr["twin"][pr["rowof"]]))]
+        warn_patch(i, systems[pr["slave"]]["x"], pr["faces"], pr["nodes"], pressing[rows_i], wi * pi, pi, moved)
     return MatchedContact3DResult(**{k: tuple(v) for k, v in out.items()}, contact=tuple(surfaces),
                                   iterations=int(iterations),
                                   complementarity_residual=float(np.abs(p * g).max()) if len(p) else 0.0)
+
+
+# ----------------------------------------------------------------------------- normals of CAD faces
+
+def _facing(normal):
+    """callable(points, facet_normals): ``normal(points)`` turned to the side of the facets, as solve_matched_contact_3d
+    takes it."""
+    def oriented(points, facet_normals):
+        n = normal(np.asarray(points, dtype=float))
+        return n * np.where(np.einsum("ij,ij->i", n, facet_normals) < 0, -1.0, 1.0)[:, None]
+    return oriented
+
+
+def _least_squares(residual, start):
+    from scipy.optimize import least_squares
+    done = least_squares(residual, start, xtol=1e-15, ftol=1e-15, gtol=1e-15)
+    return done.x, float(np.abs(done.fun).max())
+
+
+def _axis_of(facet_normals, cone=False):
+    """The axis of a cylinder (normals across it) or a cone (normals at one angle to it) from rough normals."""
+    m = np.column_stack([facet_normals, -np.ones(len(facet_normals))]) if cone else facet_normals
+    v = np.linalg.svd(m, full_matrices=False)[2][-1]
+    return v[:3] / np.linalg.norm(v[:3])
+
+
+def _axis_point(points, normals, axis):
+    """The point of the axis that the normal lines of a cylinder or a cone meet: their projections on the plane across
+    the axis all pass through it, found by least squares there."""
+    u = np.linalg.svd(axis[None], full_matrices=True)[2][1:]                         # two directions across the axis
+    p, m = points @ u.T, normals @ u.T
+    m = m / np.maximum(np.linalg.norm(m, axis=1, keepdims=True), 1e-300)
+    across = np.eye(2)[None] - np.einsum("ni,nj->nij", m, m)                        # (I - m m^T), distance to each line
+    c = np.linalg.solve(across.sum(axis=0), np.einsum("nij,nj->i", across, p))
+    return c @ u + (points.mean(axis=0) @ axis) * axis
+
+
+def _circle(points):
+    """(centre, axis, radius, largest distance) of the circle nearest ``points`` (K, 3): its plane by SVD, then the circle
+    in it by least squares."""
+    middle = points.mean(axis=0)
+    _, _, V = np.linalg.svd(points - middle, full_matrices=False)
+    u, v, axis = V
+    xy = np.column_stack([(points - middle) @ u, (points - middle) @ v])
+    A = np.column_stack([2 * xy, np.ones(len(xy))])
+    sol = np.linalg.lstsq(A, (xy ** 2).sum(axis=1), rcond=None)[0]
+    radius = np.sqrt(max(sol[2] + sol[:2] @ sol[:2], 0.0))
+    centre = middle + sol[0] * u + sol[1] * v
+    off = np.hypot(np.linalg.norm(xy - sol[:2], axis=1) - radius, (points - middle) @ axis)
+    return centre, axis, radius, float(off.max())
+
+
+def fitted_normals(kind, points, rough_normals):
+    """The outward unit normals of an analytic surface through ``points``, for ``solve_matched_contact_3d``'s normals.
+
+    kind: one of ``SURFACE_KINDS``. points (K, 3): points on the surface, such as the vertices of a contact face's
+    triangles and the surface points at their edges' middles, in any length unit. rough_normals (K, 3): a rough unit
+    normal at each point (the mean of the triangles' normals at a vertex, the triangle's at an edge point), used only
+    to start the fit. Returns ``(normals, distance)``: normals a
+    callable(points, facet_normals) -> (Q, 3), each turned to its facet's side, and distance the largest distance of a
+    given point from the fitted surface, in the unit of the points. Fitted to exact points of a cylinder, cone, sphere or
+    torus the normals are exact to rounding (3.2e-15 rad measured on CAD meshes).
+    """
+    if kind not in SURFACE_KINDS:
+        raise ValueError(f"kind must be one of {SURFACE_KINDS}, not {kind!r}")
+    points = np.asarray(points, dtype=float)
+    facets = np.asarray(rough_normals, dtype=float)
+    if points.ndim != 2 or points.shape[1] != 3 or facets.shape != points.shape:
+        raise ValueError("points and rough_normals must be (K, 3) arrays of one length")
+    if not (np.all(np.isfinite(points)) and np.all(np.isfinite(facets))):
+        raise ValueError("points and rough_normals must be finite")
+    if len(points) < {"plane": 3, "sphere": 4, "cylinder": 5, "cone": 6, "torus": 7}[kind]:
+        raise ValueError(f"too few points for a {kind}")
+    middle = points.mean(axis=0)
+    if kind == "plane":
+        n = np.linalg.svd(points - middle, full_matrices=False)[2][-1]
+        distance = float(np.abs((points - middle) @ n).max())
+        return _facing(lambda x: np.broadcast_to(n, x.shape).copy()), distance
+    if kind == "sphere":
+        A = np.column_stack([2 * points, np.ones(len(points))])
+        sol = np.linalg.lstsq(A, (points ** 2).sum(axis=1), rcond=None)[0]
+        q, distance = _least_squares(lambda q: np.linalg.norm(points - q[:3], axis=1) - q[3],
+                                     np.concatenate([sol[:3], [np.sqrt(sol[3] + sol[:3] @ sol[:3])]]))
+        centre = q[:3]
+        return _facing(lambda x: (x - centre) / np.linalg.norm(x - centre, axis=1, keepdims=True)), distance
+    if kind == "cylinder":
+        axis = _axis_of(facets)
+        middle = _axis_point(points, facets, axis)
+        d = points - middle
+        radius = np.linalg.norm(d - np.outer(d @ axis, axis), axis=1).mean()
+
+        def off(q):
+            a = q[:3] / np.linalg.norm(q[:3])
+            d = points - q[3:6]
+            return np.linalg.norm(d - np.outer(d @ a, a), axis=1) - q[6]
+        q, distance = _least_squares(off, np.concatenate([axis, middle, [radius]]))
+        a, base = q[:3] / np.linalg.norm(q[:3]), q[3:6]
+
+        def normal(x):
+            d = x - base
+            d = d - np.outer(d @ a, a)
+            return d / np.linalg.norm(d, axis=1, keepdims=True)
+        return _facing(normal), distance
+    if kind == "cone":
+        axis = _axis_of(facets, cone=True)
+        # the radius is linear along the axis: its zero is the apex, its slope the half angle
+        middle = _axis_point(points, facets, axis)
+        z = (points - middle) @ axis
+        rho = np.linalg.norm(points - middle - np.outer(z, axis), axis=1)
+        slope, at = np.polyfit(z, rho, 1)
+        apex = middle - at / slope * axis
+        if slope < 0:
+            axis = -axis
+        d = points - apex
+        half = np.arccos(np.clip(np.abs(d @ axis) / np.linalg.norm(d, axis=1), 0, 1)).mean()
+
+        def off(q):
+            a = q[3:6] / np.linalg.norm(q[3:6])
+            d = points - q[:3]
+            along = d @ a
+            return np.linalg.norm(d - np.outer(along, a), axis=1) * np.cos(q[6]) - along * np.sin(q[6])
+        q, distance = _least_squares(off, np.concatenate([apex, axis, [half]]))
+        apex, a, half = q[:3], q[3:6] / np.linalg.norm(q[3:6]), q[6]
+
+        def normal(x):
+            d = x - apex
+            radial = d - np.outer(d @ a, a)
+            radial /= np.linalg.norm(radial, axis=1, keepdims=True)
+            n = radial * np.cos(half) - a * np.sin(half)
+            return n / np.linalg.norm(n, axis=1, keepdims=True)
+        return _facing(normal), distance
+    # torus: the centres of its tube, p - r n, lie on a circle; r is searched with the rough normals, then all is fitted
+    near = facets
+    size = np.linalg.norm(np.ptp(points, axis=0))
+    best = None
+    for r in np.concatenate([np.geomspace(1e-3, 1.0, 61) * size, -np.geomspace(1e-3, 1.0, 61) * size]):
+        centre, axis, radius, off_ = _circle(points - r * near)
+        if best is None or off_ < best[0]:
+            best = (off_, r, centre, axis, radius)
+    _, r, centre, axis, radius = best
+
+    def off(q):
+        a = q[3:6] / np.linalg.norm(q[3:6])
+        d = points - q[:3]
+        z = d @ a
+        rho = np.linalg.norm(d - np.outer(z, a), axis=1)
+        return np.hypot(rho - q[6], z) - q[7]
+    q, distance = _least_squares(off, np.concatenate([centre, axis, [radius, abs(r)]]))
+    centre, a, radius = q[:3], q[3:6] / np.linalg.norm(q[3:6]), q[6]
+
+    def normal(x):
+        d = x - centre
+        radial = d - np.outer(d @ a, a)
+        tube = centre + radius * radial / np.linalg.norm(radial, axis=1, keepdims=True)
+        n = x - tube
+        return n / np.linalg.norm(n, axis=1, keepdims=True)
+    return _facing(normal), distance
+
+
+def patch_normals(nodes):
+    """Normals of a free-form face from its quadratic triangles, for ``solve_matched_contact_3d``'s normals.
+
+    nodes (F, 6, 3): per contact triangle its three vertices, then the surface points of its edges 01, 12 and 20 (the
+    CAD route's edge points). Returns callable(points, facet_normals) -> (Q, 3): at each point the unit normal of the
+    quadratic triangle that holds it, turned to its facet's side. On CAD meshes this normal was 2.0e-3 rad from exact at a
+    size of 1 mm and 5.0e-4 rad at 0.5 mm: second order, not exact. A turning that such a face leaves free can then look
+    held: its smallest singular value in the holding check is of the order of the normal's error, above ``FREE``.
+    """
+    nodes = np.asarray(nodes, dtype=float)
+    if nodes.ndim != 3 or nodes.shape[1:] != (6, 3) or not len(nodes) or not np.all(np.isfinite(nodes)):
+        raise ValueError("nodes must be a finite (F, 6, 3) array: three vertices, then the points of edges 01, 12, 20")
+    corner = nodes[:, :3]
+    middle = corner.mean(axis=1)
+    tree = cKDTree(middle)
+    e1, e2 = corner[:, 1] - corner[:, 0], corner[:, 2] - corner[:, 0]
+    gram = np.stack([np.stack([np.einsum("ij,ij->i", e1, e1), np.einsum("ij,ij->i", e1, e2)], axis=1),
+                     np.stack([np.einsum("ij,ij->i", e1, e2), np.einsum("ij,ij->i", e2, e2)], axis=1)], axis=1)
+    inverse = np.linalg.inv(gram)
+
+    def normal(x):
+        k = min(8, len(middle))
+        _, near = tree.query(x, k=k)
+        near = near.reshape(len(x), k)
+        best, where = np.full(len(x), -np.inf), np.zeros((len(x), 3))
+        chosen = np.zeros(len(x), dtype=int)
+        for j in range(k):
+            t = near[:, j]
+            d = x - corner[t, 0]
+            st = np.einsum("nab,nb->na", inverse[t], np.column_stack([np.einsum("ij,ij->i", d, e1[t]), np.einsum("ij,ij->i", d, e2[t])]))
+            bary = np.column_stack([1 - st.sum(axis=1), st])
+            worst = bary.min(axis=1)
+            take = worst > best
+            best[take], where[take], chosen[take] = worst[take], bary[take], t[take]
+        l0, l1, l2 = where.T
+        # derivatives of the six quadratic shapes along the two free coordinates (l1, l2), l0 = 1 - l1 - l2
+        d1 = np.column_stack([1 - 4 * l0, 4 * l1 - 1, np.zeros_like(l0), 4 * (l0 - l1), 4 * l2, -4 * l2])
+        d2 = np.column_stack([1 - 4 * l0, np.zeros_like(l0), 4 * l2 - 1, -4 * l1, 4 * l1, 4 * (l0 - l2)])
+        p = nodes[chosen]
+        n = np.cross(np.einsum("nk,nki->ni", d1, p), np.einsum("nk,nki->ni", d2, p))
+        return n / np.linalg.norm(n, axis=1, keepdims=True)
+    return _facing(normal)

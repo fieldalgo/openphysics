@@ -14,8 +14,9 @@ import numpy as np
 import pytest
 
 from galerkin.contact3d import ContactPair3D, ElasticBody3D, solve_frictionless_contact_3d
-from galerkin.matched_contact3d import (ContactHoldingError, CurvedContactWarning, MatchedContact3DResult,
-                                        solve_matched_contact_3d)
+import galerkin.matched_contact3d as matched
+from galerkin.matched_contact3d import (ContactConvergenceError, ContactHoldingError, CurvedContactWarning,
+                                        MatchedContact3DResult, fitted_normals, patch_normals, solve_matched_contact_3d)
 from galerkin.mesh3d import Mesh3D, box_mesh
 
 E, NU, P = 2e11, 0.3, 1e6
@@ -387,3 +388,202 @@ def test_a_round_pin_held_against_turning_is_solved_and_warned_of_rough_pressure
     load = r.applied_force[0].sum(axis=0)
     np.testing.assert_allclose(c.contact_force[0], -load[0], rtol=1e-9)                 # only the contact takes x
     assert c.contact_area < c.paired_area
+
+
+def test_a_set_that_does_not_settle_within_the_limit_is_refused_with_its_history(monkeypatch):
+    _, bodies, pairs = tipping((0.5, 0.75))
+    settled = solve_matched_contact_3d(bodies, pairs)
+    assert settled.iterations > 1
+    monkeypatch.setattr(matched, "SET_LIMIT", settled.iterations - 1)
+    with pytest.raises(ContactConvergenceError, match="did not settle") as info:
+        solve_matched_contact_3d(bodies, pairs)
+    history = info.value.active_set_history
+    assert len(history) == settled.iterations - 1 and len(history[0]) == 1
+    assert len(history[0][0]) == len(settled.contact[0].nodes)                            # every vertex pressed at the start
+
+
+# ---- what a CAD structural study passes: groups of several materials, loads per tetrahedron, several pairs -------------
+
+def test_a_bonded_group_of_two_materials_is_one_body():
+    """The lower body is two bonded regions (one mesh, shared nodes), E1 below E2, nu = 0: three layers in series."""
+    e1, e2, e3 = 7e10, 1.2e11, 2e11
+    lower = block((0, 0, 0), (1, 1, 1), (3, 2, 4))
+    region = (lower.nodes[lower.tets].mean(axis=1)[:, 2] > 0.5).astype(int)
+    lower = Mesh3D(lower.nodes, lower.tets, tagged_faces=lower.tagged_faces, regions=region, region_names=("soft", "hard"))
+    upper = block((0, 0, 1), (1, 1, 1), (3, 2, 3))
+    bodies = [body(lower, {**symmetric(lower), **hold(lower, "z0", 2)}, young={"soft": e1, "hard": e2}, poisson=0.0),
+              body(upper, symmetric(upper), {"z1": (0.0, 0.0, -P)}, young=e3, poisson=0.0)]
+    r = solve_matched_contact_3d(bodies, [ContactPair3D((1, "z0"), (0, "z1"))])
+    top = nodes_of(upper, "z1")
+    np.testing.assert_allclose(r.displacement[1][top, 2], -P * (0.5 / e1 + 0.5 / e2 + 1 / e3), rtol=1e-9)
+    np.testing.assert_allclose(r.contact[0].contact_pressure, P, rtol=1e-9)
+
+
+def test_weight_given_per_tetrahedron_rests_on_the_contact():
+    """A block held along z by the contact alone under its own weight, of two densities (one value per tetrahedron)."""
+    _, bodies, pairs = plate_and_block(symmetric, top=0.0)
+    up = bodies[1].mesh
+    density = np.where(up.nodes[up.tets].mean(axis=1)[:, 0] < 0.5, 7800.0, 2700.0)
+    weight = np.column_stack([np.zeros((len(density), 2)), -9.81 * density])
+    bodies[1] = body(up, symmetric(up), force=weight)
+    r = solve_matched_contact_3d(bodies, pairs)
+    total = -r.applied_force[1][:, 2].sum()
+    np.testing.assert_allclose(total, 9.81 * density @ np.abs(np.linalg.det(up.nodes[up.tets[:, 1:]] - up.nodes[up.tets[:, :1]])) / 6, rtol=1e-12)
+    np.testing.assert_allclose(r.contact[0].normal_force, total, rtol=1e-9)
+    assert r.contact[0].pressing.all()
+
+
+def corner(load=P):
+    """A block in a corner: on a floor (z) and against a wall (x), both held at every node, held along y by planes at
+    both its y faces; pressed on its free faces x1 and z1. Two pairs on one body, the vertices of their common edge
+    on both contact areas."""
+    floor = block((0, 0, -1), (2, 1, 1), (4, 2, 2), under=("z1", lambda c: c[:, 0] > 1))
+    wall = block((0, 0, 0), (1, 1, 1), (2, 2, 2))
+    box = block((1, 0, 0), (1, 1, 1), (2, 2, 2))
+    everything = lambda m: {(i, c): 0.0 for i in range(m.num_nodes) for c in range(3)}   # noqa: E731
+    bodies = [body(floor, everything(floor)), body(wall, everything(wall)),
+              body(box, {**hold(box, "y0", 1), **hold(box, "y1", 1)}, {"x1": (-load, 0.0, 0.0), "z1": (0.0, 0.0, -load)},
+                   poisson=0.0)]
+    return box, bodies, [ContactPair3D((2, "z0"), (0, "under")), ContactPair3D((2, "x0"), (1, "x1"))]
+
+
+def test_a_block_in_a_corner_presses_both_contacts_with_the_load():
+    box, bodies, pairs = corner()
+    r = solve_matched_contact_3d(bodies, pairs)
+    for c in r.contact:
+        assert c.pressing.all()
+        np.testing.assert_allclose(c.contact_pressure, P, rtol=1e-9)
+        np.testing.assert_allclose(c.normal_force, P, rtol=1e-9)
+    edge = set(r.contact[0].nodes) & set(r.contact[1].nodes)                           # on both contact areas
+    assert len(edge) == 3
+    np.testing.assert_allclose(r.stress[2][:, 0, 0], -P, rtol=1e-9)
+    np.testing.assert_allclose(r.stress[2][:, 2, 2], -P, rtol=1e-9)
+
+
+def test_one_pair_on_two_separate_faces_and_a_body_in_no_pair():
+    """A block standing on two separate strips of one floor (one pair, two faces apart), and beside them a third body
+    held by its own supports, whose answer is that of galerkin.elasticity3d alone."""
+    from galerkin.elasticity3d import solve_elasticity_3d
+    feet = lambda c: (c[:, 0] < 0.34) | (c[:, 0] > 0.66)                                # noqa: E731
+    floor = block((0, 0, -0.5), (1, 1, 0.5), (3, 2, 2), feet=("z1", feet))
+    up = block((0, 0, 0), (1, 1, 1), (3, 2, 3), feet=("z0", feet))
+    alone = block((3, 0, 0), (1, 1, 1), (2, 2, 2))
+    own = {**hold(alone, "x0", 0, 1, 2)}
+    bodies = [body(floor, {**symmetric(floor), **hold(floor, "z0", 2)}), body(up, symmetric(up), {"z1": (0.0, 0.0, -P)}),
+              body(alone, own, {"x1": (0.0, 0.0, -P)})]
+    r = solve_matched_contact_3d(bodies, [ContactPair3D((1, "feet"), (0, "feet"))])
+    c = r.contact[0]
+    np.testing.assert_allclose(c.paired_area, 2 / 3, rtol=1e-12)
+    np.testing.assert_allclose(c.normal_force, P, rtol=1e-9)                            # the load on the 1 x 1 top
+    ref = solve_elasticity_3d(alone, youngs_modulus=E, poisson_ratio=NU, prescribed_displacement=own,
+                              traction={"x1": (0.0, 0.0, -P)})
+    np.testing.assert_allclose(r.displacement[2], ref.displacement, atol=1e-9 * np.abs(ref.displacement).max())
+
+
+# ---- normals of CAD faces ----------------------------------------------------------------------------------------------
+
+def _patch(kind, u, v):
+    """Points and exact unit normals of a cylinder, cone, sphere, torus or plane at parameters u, v."""
+    c, s_ = np.cos(u), np.sin(u)
+    if kind == "cylinder":
+        return np.column_stack([2 * c, 2 * s_, v]), np.column_stack([c, s_, 0 * u])
+    if kind == "cone":
+        n = np.column_stack([c, s_, -0.4 * np.ones_like(u)])
+        return np.column_stack([(1 + 0.4 * v) * c, (1 + 0.4 * v) * s_, v]), n / np.linalg.norm(n, axis=1)[:, None]
+    if kind == "sphere":
+        n = np.column_stack([np.cos(v) * c, np.cos(v) * s_, np.sin(v)])
+        return 3 * n, n
+    if kind == "torus":
+        n = np.column_stack([np.cos(v) * c, np.cos(v) * s_, np.sin(v)])
+        return np.column_stack([3 * c, 3 * s_, 0 * u]) + 0.7 * n, n
+    return np.column_stack([u, v, 0 * u]), np.tile([0.0, 0.0, 1.0], (len(u), 1))
+
+
+def _angle(a, b):
+    return np.arctan2(np.linalg.norm(np.cross(a, b), axis=1), np.abs(np.einsum("ij,ij->i", a, b))).max()
+
+
+@pytest.mark.parametrize("kind", ["plane", "cylinder", "cone", "sphere", "torus"])
+@pytest.mark.parametrize("turn", [1.0, 2 * np.pi])
+def test_fitted_normals_are_exact_on_part_or_all_of_a_face(kind, turn):
+    """Exact points of a face, part of a turn or all of it, turned and moved; rough normals 0.1 rad off."""
+    rng = np.random.default_rng(1)
+    q, _ = np.linalg.qr(np.random.default_rng(3).normal(size=(3, 3)))
+    move = lambda x: x @ q.T + (0.3, -1.2, 2.0)                                           # noqa: E731
+    x, n = _patch(kind, rng.uniform(0, turn, 200), rng.uniform(-0.5, 0.5, 200))
+    rough = n + 0.1 * rng.normal(size=n.shape)
+    normal, distance = fitted_normals(kind, move(x), (rough / np.linalg.norm(rough, axis=1)[:, None]) @ q.T)
+    assert distance <= 1e-12
+    y, m = _patch(kind, rng.uniform(0, turn, 50), rng.uniform(-0.5, 0.5, 50))
+    assert _angle(normal(move(y), -(m @ q.T)), m @ q.T) <= 1e-12
+    assert np.all(np.einsum("ij,ij->i", normal(move(y), -(m @ q.T)), m @ q.T) < 0)      # turned to the facets' side
+
+
+def test_patch_normals_are_second_order_on_a_sphere():
+    """Quadratic triangles through exact points of a sphere: the normal's error falls as the square of the size."""
+    errors = []
+    for n in (8, 16):
+        t = np.linspace(0, 1, n + 1)
+        a, b = np.meshgrid(t, t, indexing="ij")
+        grid = lambda i, j: (0.8 * a[i, j] - 0.4, 0.8 * b[i, j] - 0.4)                  # noqa: E731
+        uv = []
+        for i in range(n):
+            for j in range(n):
+                for tri in (((i, j), (i + 1, j), (i + 1, j + 1)), ((i, j), (i + 1, j + 1), (i, j + 1))):
+                    c = np.array([grid(*k) for k in tri])
+                    uv.append(np.vstack([c, (c[[0, 1, 2]] + c[[1, 2, 0]]) / 2]))
+        uv = np.array(uv)
+        nodes = _patch("sphere", uv[..., 0].ravel(), uv[..., 1].ravel())[0].reshape(-1, 6, 3)
+        bary = np.array([[0.2, 0.3, 0.5], [0.6, 0.2, 0.2]])
+        flat = np.einsum("qk,fki->qfi", bary, nodes[:, :3]).reshape(-1, 3)
+        exact = flat / np.linalg.norm(flat, axis=1)[:, None]                             # the sphere's normal at the foot
+        errors.append(_angle(patch_normals(nodes)(flat, exact), exact))
+    assert errors[0] < 1e-2 and 3.0 < errors[0] / errors[1] < 5.0
+
+
+def test_a_round_pin_with_fitted_normals_turns_freely():
+    """The pin of the tests above with the cylinder fitted to its contact face's vertices: its turning is found free."""
+    core, _, bodies, pairs = pin_in_ring(False)
+    faces = core.tagged_faces["core"]
+    p = core.nodes[faces]
+    facet = np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0])
+    facet /= np.linalg.norm(facet, axis=1)[:, None]
+    vertices = np.unique(faces)
+    rough = np.zeros((core.num_nodes, 3))
+    np.add.at(rough, faces.ravel(), np.repeat(facet, 3, axis=0))
+    normal, distance = fitted_normals("cylinder", core.nodes[vertices], rough[vertices] / np.linalg.norm(rough[vertices], axis=1)[:, None])
+    assert distance <= 1e-12
+    with pytest.raises(ContactHoldingError) as info, pytest.warns(CurvedContactWarning):
+        solve_matched_contact_3d(bodies, pairs, normals=[normal])
+    np.testing.assert_allclose(info.value.free[0], [[0, 0, 0, 0, 0, 1], [0] * 6], atol=1e-9)
+
+
+def test_a_pressing_patch_is_judged_by_the_rules_of_contact3d():
+    """warn_patch applies galerkin.contact3d's patch rules (patch_warnings, shared with PatchCheck.report) to a finished
+    solve on matching meshes: a patch two vertices across is thin (CoarseContactWarning), one a few elements from its
+    middle to its edge is coarse, one wide enough for the force but not for the pressure gives ContactPressureWarning,
+    and a patch that covers the whole face says nothing."""
+    import warnings
+    from galerkin.contact3d import CoarseContactWarning, ContactPressureWarning
+    from galerkin._contact_patch import warn_patch
+    n = 41
+    xs, ys = np.meshgrid(np.arange(n), np.arange(n), indexing="ij")
+    points = np.column_stack([xs.ravel(), ys.ravel(), np.zeros(n * n)]) * 1e-3
+    at = lambda i, j: i * n + j                                                      # noqa: E731
+    facets = np.array([t for i in range(n - 1) for j in range(n - 1)
+                       for t in ([at(i, j), at(i + 1, j), at(i + 1, j + 1)], [at(i, j), at(i + 1, j + 1), at(i, j + 1)])])
+    nodes = np.arange(n * n)
+    middle = points[at(n // 2, n // 2)]
+
+    def said(radius):
+        active = np.linalg.norm(points - middle, axis=1) <= radius * 1e-3
+        pressure = np.where(active, 1.0, 0.0)
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            warn_patch(0, points, facets, nodes, active, pressure, pressure)
+        return [w.category for w in caught]
+    assert said(0.5) == [CoarseContactWarning]                     # one vertex: fewer than 3 across
+    assert said(2.5) == [CoarseContactWarning]                     # about 2.5 elements from its middle to its edge
+    assert said(4.5) == [ContactPressureWarning]                   # enough for the force, not for the largest pressure
+    assert said(12.5) == []
+    assert said(100.0) == []                                       # the whole face presses

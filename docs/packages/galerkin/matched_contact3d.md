@@ -96,8 +96,11 @@ set (`W` the vertices' areas, `r` the mean diagonal of the stiffness at the touc
 The pressures of a set are found by GMRES, one solve with that factor per step: passing sets to `ROUGH` (1e-4), the
 last to `TOLERANCE` (1e-11). Off the set the variable is the scaled gap, so a vertex enters the set when its gap turns
 negative and leaves when its pressure does. The matrix is positive definite whenever the supports and every contact
-pressed hold the bodies, which the check before the solve ensures. A set that does not settle within 50 iterations,
-or that repeats, raises `ContactConvergenceError`.
+pressed hold the bodies, which the check before the solve ensures. A set that does not settle within `SET_LIMIT`
+(50) sets, or that repeats, raises `ContactConvergenceError` with the sets tried. Measured on CAD meshes of two plates:
+held by their supports they settled in 6 or 7 sets up to 14,117 contact vertices; with the upper plate held along z by
+the contact alone, pressed off its middle, in 15 sets at 1,347 vertices and 19 at 4,115, and in about 61 at 14,117,
+which the limit refuses.
 
 ## Results
 
@@ -115,7 +118,49 @@ load, the reaction at the prescribed components and the nodal contact force, (N,
 | `normal_force` | N | ∫ p dA |
 | `contact_area`, `paired_area` | m² | the slave area where the linear pressure is positive; the area of the pair's faces |
 
-## Warning
+## Normals of CAD faces
+
+Two functions give the `normals` entry of a pair from what a CAD mesh holds: the vertices of the contact face's
+triangles and the exact surface points at their edges' middles.
+
+- `fitted_normals(kind, points, rough_normals)` fits a surface of `kind` (`SURFACE_KINDS`: plane, cylinder, cone,
+  sphere, torus) to `points` (K, 3), in any length unit, starting from a rough unit normal at each point (the mean of
+  the triangles' normals at a vertex). It returns the callable and the largest distance of a point from the fitted
+  surface. On exact points the normals are exact to rounding: at most 1.1e-15 rad on part or all of each kind of face,
+  turned and moved, from rough normals 0.1 rad off; 3.2e-15 rad on cylinder, cone and sphere faces meshed by the CAD
+  route.
+- `patch_normals(nodes)` takes per contact triangle (F, 6, 3) its three vertices and the points of its edges 01, 12
+  and 20, and gives at each point the normal of the quadratic triangle that holds it: for a free-form face. It is
+  second order, not exact: 2.0e-3 rad at a size of 1 mm and 5.0e-4 rad at 0.5 mm on a CAD mesh.
+
+```python
+import numpy as np
+from galerkin.matched_contact3d import fitted_normals
+
+angle = np.linspace(0.0, 2 * np.pi, 24, endpoint=False)
+points = np.column_stack([np.cos(angle), np.sin(angle), np.linspace(0.0, 1.0, 24)])   # on a cylinder of radius 1
+rough = np.column_stack([np.cos(angle), np.sin(angle), np.zeros(24)])
+normal, distance = fitted_normals("cylinder", points, rough)
+normal(points[:3], rough[:3])                                                          # the outward normals
+```
+
+**Limit.** A face whose normals are only approximate, such as a free-form face fitted by `patch_normals`, can make a
+motion that it leaves free look held: the holding check sees a singular value of the order of the normals' error, far
+above `FREE`. Measured on the round pin of the tests with normals turned by up to 1e-6, 1e-4 and 1e-3 rad: the check
+passed; at 1e-6 the pressures' GMRES did not converge (`ContactConvergenceError`); at 1e-4 and 1e-3 the solve ended
+with the pin turned by 0.05 and 0.005 rad though no load turned it, and by 18.7 rad under a load that did. Neither is a
+clean refusal. A free-form surface of revolution held only by its contact is such a case.
+
+## Warnings
+
+`CoarseContactWarning` and `ContactPressureWarning` (of `galerkin.contact3d`): a pressing patch judged by the rules of
+`galerkin.contact3d`, on the pressing vertices after the solve: fewer than 3 slave vertices across, fewer than 3
+elements from its middle to its edge, or less than 1 element below it to half its width, and its force can be off
+(`CoarseContactWarning`); 3 to 6 elements to its edge, fewer than 2 below it, or a largest pressure more than 12 %
+above the mean around its vertex, and its largest pressure is not right (`ContactPressureWarning`). The rules are one
+function, `patch_warnings` in `galerkin._contact_patch`, that `galerkin.contact3d` and `galerkin.contact2d` use too. A
+patch that covers the whole face gives neither. No contact can be missed here, since the pairs coincide vertex for
+vertex from the start, so there is no `MissedContactWarning`.
 
 `CurvedContactWarning`: a pair whose normals differ from its facets' by more than `CURVED` (1e-6 rad) lies on a curved
 face. Solved with first-order elements, its vertex pressures are rough there. On a core in a ring under outside
@@ -141,6 +186,10 @@ within 1.4 to 1.7 % with straight edges. The total force and the contact area ca
   open and the contact force across equal to the push;
 - a block resting on part of its base, pressed inside it (the total contact force equal to the load and its centre at
   the load's) and outside it (`"lifts"`, turning);
+- what a CAD structural study passes: a body made of two bonded regions of different moduli (three layers in series),
+  weight given per tetrahedron with two densities (the contact force equal to the weight), a block in a corner on
+  two pairs whose common edge lies on both contact areas (every pressure equal to the load, the stress uniform), one
+  pair on two separate faces, and a body in no pair held by its own supports (the answer of `solve_elasticity_3d`);
 - bodies held by their own supports, part of the contact open: the pressures and displacements of
   `solve_frictionless_contact_3d` on the same mesh within 1e-8.
 
