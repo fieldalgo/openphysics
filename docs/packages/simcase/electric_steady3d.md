@@ -215,6 +215,12 @@ between them. The answer itself is what it was without the warning.
 
 - At every node, and around every edge, the tetrahedra that hold it must be joined by faces that hold it too. A material that
   conducts less than both by more than a factor of 20 does not join them.
+- Only a contact that a current goes over is told: more than 1 % of the current of a terminal that the conductors are joined with.
+  At a node, what the tetrahedra of one side bring to the current balance is what came over from the other. Insulators that touch
+  along an edge in a void pass 1e-12 of it, and two conductors at the same potentials nothing. On a bar with pads, a dead strip or a
+  block along its edge, the bar's current was 0.2 to 0.3 % off at a share of 0.7 %, and 0.2 to 3 % off at 4 to 7 %.
+- The measure is the smallest such terminal current, so a small circuit beside a large one counts by its own. A terminal with less
+  than a millionth of the largest current is no measure: a contact in such a circuit can go unsaid.
 - The factor comes from a case with an exact answer: two squares of a checkerboard between two electrodes conduct √(σ₁σ₂) times
   the thickness. The current came out too high by these shares (squares of 1 mm):
 
@@ -227,9 +233,11 @@ between them. The answer itself is what it was without the warning.
   | 100 | 165 % | 121 % | 90 % | 70 % | yes |
   | 1e6 | 250 times | 204 times | 170 times | 146 times | yes |
 
-  Near a corner between conductors a factor of 10 to 20 apart, compare two meshes.
+  **No warning is no proof.** The review of this check found cases that are not told and are about twice as far off as the table
+  says: with a factor of 19 on one side and a void on the other, 56 % and 34 % at 0.25 and 0.125 mm; with a factor of 5 so, 13 %
+  and 6 %. Where conductors meet at a corner beside anything that conducts 5 times less, or a void, compare two meshes.
 - `joule.steady3d` and the 3D chains of a [multiphysics document](multiphysics_document.md#the-same-chain-on-a-3d-component) warn in the
   same words, a loop once. Where the heat goes to a `thermal.conjugate3d` entry, such a document is refused.
-- **Not checked**: `joule.transient3d` and the 2D conduction and Joule types, which have the same error.
-- `accept` in the entry acknowledges it, for example where both conductors have the same potential and no current crosses.
+- **Not checked**: `joule.transient3d`, `thermoelectric.steady3d` and the 2D conduction and Joule types, which have the same error.
+- `accept` in the entry acknowledges it.
 
