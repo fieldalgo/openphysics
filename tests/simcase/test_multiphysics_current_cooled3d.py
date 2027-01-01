@@ -249,23 +249,27 @@ def _stripped(path):
     return walk(json.loads(path.read_text(encoding="utf-8")))
 
 
+SWEEPS = {"voltage": (1, VOLTAGE, [0.75, 1.5, 3], "mV"), "speed": (2, SPEED, [0.2, 0.5, 1], "m/s")}
+
+
 @pytest.fixture(scope="module")
 def swept(tmp_path_factory):
-    """Both sweeps of the busbar: ``{parameter: (folder, values, unit)}``."""
-    out = {}
-    for name, order, parameter, values, unit in (("voltage", 1, VOLTAGE, [0.75, 1.5, 3], "mV"),
-                                                 ("speed", 2, SPEED, [0.2, 0.5, 1], "m/s")):
+    """``swept(name)`` runs a sweep of the busbar once: ``(folder, values, unit)``."""
+    @functools.lru_cache(maxsize=None)
+    def made(name):
+        order, parameter, values, unit = SWEEPS[name]
         folder = tmp_path_factory.mktemp(name) / "run"
         multiphysics.run(Document.from_dict(busbar(order=order, parameter=parameter, values={"unit": unit, "values": values})),
                          verbose=False, outdir=folder)
-        out[name] = folder, values, unit
-    return out
+        return folder, values, unit
+    return made
 
 
-@pytest.mark.parametrize("name, index", [("voltage", 0), ("speed", 2)] + [
-    pytest.param(*point, marks=pytest.mark.slow) for point in (("voltage", 1), ("voltage", 2), ("speed", 0), ("speed", 1))])
+@pytest.mark.parametrize("name, index", [("voltage", 0)] + [
+    pytest.param(*point, marks=pytest.mark.slow) for point in (("voltage", 1), ("voltage", 2), ("speed", 0), ("speed", 1),
+                                                              ("speed", 2))])
 def test_j7_each_point_of_a_sweep_is_the_document_written_by_hand(swept, name, index, tmp_path):
-    folder, values, unit = swept[name]
+    folder, values, unit = swept(name)
     written = busbar(order=1 if name == "voltage" else 2)
     if name == "voltage":
         written["physics"]["current"]["prescribed_electric_potential"]["left"] = f"{values[index]} {unit}"
@@ -293,13 +297,14 @@ def _mean_rise(point):
 
 
 def test_j7_the_rise_goes_with_the_square_of_the_voltage(swept):
-    folder, _values, _unit = swept["voltage"]
+    folder, _values, _unit = swept("voltage")
     rises = [_mean_rise(folder / f"point_{i:04d}") for i in range(3)]
     assert rises[1] > 10 and [r / rises[1] for r in rises] == pytest.approx([0.25, 1, 4], rel=1e-9)
 
 
+@pytest.mark.slow
 def test_j4_the_air_takes_the_heat_of_the_current(swept):
-    folder, speeds, _unit = swept["speed"]
+    folder, speeds, _unit = swept("speed")
     print("J4 speed, relative energy balance, enthalpy outflow / (V I), outlet rise / (V I / (rho c Q)), W-ENERGY-BALANCE")
     rises = []
     for i, speed in enumerate(speeds):
@@ -464,11 +469,61 @@ def _stepped(h, lift=0.0):
     return document
 
 
-def test_j8_conductors_that_meet_along_an_edge_only_are_refused():
-    """Added after review: half as much power again was lost into the second strip, more or less with the mesh."""
-    (code, path, words), = _errors(_stepped(1.0))
+def _told_apart(found):
+    (code, path, words), = found
     assert (code, path) == ("E-CONTRACT", V) and "strip" in words and "two" in words
-    assert "meet only along an edge or at a point" in words and "depends on the mesh" in words
+    assert "meet only along an edge or at a point, near (" in words and ", 0.002, 0.0005) m" in words and "overlap or share a face, or leave a gap" in words
+
+
+@pytest.mark.parametrize("both", [False, True], ids=["one potential", "both with potentials"])
+def test_j8_conductors_that_meet_along_an_edge_only_are_refused_before_any_mesh(both, monkeypatch):
+    """Added after review: half as much power again was lost into the second strip, more or less with the mesh."""
+    from simcase import thermal3d
+    monkeypatch.setattr(thermal3d, "build", lambda doc: pytest.fail("a mesh was built"))
+    document = _stepped(1.0)
+    if both:
+        document["physics"]["current"]["prescribed_electric_potential"].update({"two.x0": "4 mV", "two.x1": "0 V"})
+    _told_apart(_errors(document))
+
+
+def test_j8_the_mesh_shows_such_a_contact_too(monkeypatch):
+    """Where the drawing does not show it: by tetrahedra joined by faces, before the solve."""
+    from galerkin import electric3d
+    from simcase import joule3d
+    monkeypatch.setattr(joule3d, "_check_drawn_contacts", lambda *a: None)
+    monkeypatch.setattr(electric3d, "solve_steady_electric_3d", lambda *a, **k: pytest.fail("the current was solved"))
+    _told_apart(_errors(_stepped(1.0)))
+
+
+def test_j8_a_contact_inside_one_region_is_refused_and_one_body_is_not():
+    from types import SimpleNamespace
+
+    from simcase.joule3d import _check_contacts
+
+    def mesh(tets, count):
+        return SimpleNamespace(tets=np.array(tets), num_nodes=count, regions=np.zeros(len(tets), dtype=int), region_names=["bar"],
+                               nodes=np.arange(3.0 * count).reshape(-1, 3))
+    _check_contacts(mesh([[0, 1, 2, 3], [1, 2, 3, 4]], 5), "here")                          # a face
+    _check_contacts(mesh([[0, 1, 2, 3], [4, 5, 6, 7]], 8), "here")                          # apart
+    _check_contacts(mesh([[0, 1, 2, 3], [1, 2, 3, 4], [2, 3, 4, 5]], 6), "here")            # an edge, and a way round by faces
+    for touching in ([[0, 1, 2, 3], [2, 3, 4, 5]], [[0, 1, 2, 3], [3, 4, 5, 6]]):           # an edge; a point
+        with pytest.raises(DocumentError, match="two parts of the conductor bar meet only along"):
+            _check_contacts(mesh(touching, 7), "here")
+
+
+@pytest.mark.parametrize("h", [1.0, 0.7, 0.5])
+def test_j8_conductors_joined_by_faces_or_apart_are_not_refused(h):
+    """Three sizes, both routes: two in series, two apart, a neck, a step joined by half a face, the block in its duct, and
+    layers with and without a pad between them."""
+    from simcase import joule3d
+    step = _stepped(h)
+    (component,) = step["geometry"]["components"].values()
+    component["features"][1]["zmin"], component["features"][2]["zmax"] = 0.25, 0.25
+    stacks = [[("plate", 1, "metal"), ("top", 1, "metal"), ("water", 1, "water")],
+              [("plate", 1, "metal"), ("pad", 0.5, "pad"), ("top", 1, "metal"), ("water", 1, "water")]]
+    for document in (bars(SERIES, h), bars(APART, h), neck(h), step, block(h), *(plate("extrude", h=h, layers=s) for s in stacks)):
+        cut = joule3d._coupling_prepare(Document.from_dict(document), "current")
+        assert len(cut.mesh.tets)
 
 
 @pytest.mark.slow
@@ -484,16 +539,20 @@ def test_j8_such_conductors_have_an_answer_both_ways_that_the_message_names():
     assert solved(joined).results["current"].balance()["joule_power"] > power
 
 
-def test_j8_the_second_heat_goes_on_in_a_document_of_its_own_as_the_message_says():
-    document = _edit(block(1.0), physics__alone=STEADY, couplings__second={**HEATING, "to": "alone.heat_source_density"})
-    del document["physics"]["cooling"], document["physics"]["structure"]
-    del document["couplings"]["heating"], document["couplings"]["expansion"]
-    (component,) = document["geometry"]["components"].values()
-    component["background"]["material"] = None                                              # every region conducts
-    del document["materials"]["water"]
-    component["domain"]["zmax"] = 0.6
-    component["domain"]["xmin"], component["domain"]["xmax"] = 2, 4
-    Document.from_dict(document)
+@pytest.mark.slow
+def test_j8_the_second_heat_is_solved_in_a_document_of_its_own_as_the_message_says():
+    """The refused document, in two: the chain without the second heat, and the second heat with a current of its own."""
+    both = _edit(block(1.0), physics__alone=STEADY, couplings__second={**HEATING, "to": "alone.heat_source_density"})
+    first, second = copy.deepcopy(both), copy.deepcopy(both)
+    del first["physics"]["alone"], first["couplings"]["second"]
+    del second["physics"]["cooling"], second["physics"]["structure"]
+    del second["couplings"]["heating"], second["couplings"]["expansion"]
+    (component,) = second["geometry"]["components"].values()                               # the conductor, without the water
+    component["domain"].update(xmin=2, xmax=4, zmax=0.6)
+    component["background"]["material"], component["selections"] = None, {}
+    del second["materials"]["water"]
+    powers = [solved(document).results["current"].balance()["joule_power"] for document in (first, second)]
+    assert powers[0] == pytest.approx(powers[1], rel=1e-9)
 
 
 def test_j8_the_notes_of_the_conductors():

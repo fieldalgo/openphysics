@@ -511,9 +511,10 @@ h = Nu k/D ≈ 4.1 × 0.026 / 2.67 mm = 40 W/(m² K) of a long duct: about 38 K.
 - **Each separate conductor needs a potential.** One that only takes up heat, such as a metal plate behind a pad, gets
   0 V, or a material without `electrical_conductivity`; both give the same answer. A conductor that other regions surround has no
   outer face and is refused.
-- **Conductors touch by faces or not at all.** Two that meet only along an edge or at a point are refused when the mesh is made
+- **Conductors touch by faces or not at all.** Two that meet only along an edge or at a point are refused
   (`E-CONTRACT` at `physics.<name>.prescribed_electric_potential`): such a contact has no area, and the current through it would depend on the
-  mesh. An `electric.steady3d` document of its own does not check this.
+  mesh and has no limit. Most are found before any mesh; one that only the mesh shows, with curved faces for example, before the
+  current is solved. Let them overlap or share a face, or leave a gap. An `electric.steady3d` document of its own does not check this.
 - **One heat source.** The coupled heat takes the place of an authored `heat_source_density`, and both together are refused
   (`E-CONTRACT`), as for `thermal.steady3d`. `inward_heat_flux` and `convection` may stand beside it.
 - **Constant conductivities.** The temperature does not come back to the electric entry in this chain, and a conductivity
@@ -522,7 +523,8 @@ h = Nu k/D ≈ 4.1 × 0.026 / 2.67 mm = 40 W/(m² K) of a long duct: about 38 K.
   solids, as in [the chain on a 3D component](#the-same-chain-on-a-3d-component); ten-node temperatures bend by themselves. **No
   warning judges the current itself.** It is solved on four-node tetrahedra, and where it turns a corner its power comes
   out too high: in the neck of J5, 2 mm wide, by about 3.2 %, 1.4 % and 0.6 % with elements of 0.8, 0.4 and 0.2 mm
-  (estimated from the three). Solve such a part on two meshes.
+  (estimated from the three). **Nor does the absence of `W-ENERGY-BALANCE` make the temperature right**: under moving water the
+  mean rise of that neck is about 5 % too high at 0.2 mm without it. Solve such a part on two meshes.
 - A [sweep](#sweeps-one-value-several-points) may take the voltage or a component of the inlet velocity. The flow is solved
   again at every voltage. Studio opens and checks the document and does not run it.
 

@@ -293,6 +293,44 @@ def _no_conductor_face(where, key):
             "electrical_conductivity, so a fixed potential goes on an outer face of one", where, "E-SELECTION-UNKNOWN")
 
 
+def _refuse_contact(names, at, where):
+    """Refuse the contact without an area of the two conductors ``names``, lists of regions, at the point ``at`` in metres."""
+    one, other = (t3.plain(regions) for regions in names)
+    who = f"two parts of the conductor {one}" if one == other else f"two conductors, of {one} and of {other},"
+    _refuse(f"{where}: {who} meet only along an edge or at a point, near "
+            f"({', '.join(f'{float(v):.4g}' for v in at)}) m. Such a contact has no area for a current to pass: what the elements "
+            "would let through depends on the mesh and has no limit. Draw them so that they overlap or share a face, or leave a "
+            "gap or an insulator between them", where)
+
+
+def _check_drawn_contacts(plan, conductors, where):
+    """``_check_contacts`` before any mesh, where the region complex shows a corner that two conductors share and no face joins
+    them. A contact it does not show (curved faces, a corner inside an edge, a route without a complex) is left to the mesh."""
+    if plan.complex is None or getattr(plan.complex, "curved", False):
+        return
+    region = {c.index: c.region for c in plan.complex.cells if c.region in conductors}
+    body = {i: i for i in region}
+
+    def root(i):
+        while body[i] != i:
+            i = body[i]
+        return i
+    corners = {}
+    for face in plan.complex.faces:
+        cells = sorted({c for side in face.sides for c in side if c in region})
+        for c in cells[1:]:
+            body[root(c)] = root(cells[0])
+        for c in cells:
+            corners.setdefault(c, set()).update(tuple(p) for loop in face.loops for p in loop)
+    owner = {}
+    for c in sorted(corners):
+        for p in sorted(corners[c]):
+            other = owner.setdefault(p, c)
+            if root(other) != root(c):
+                _refuse_contact([sorted({region[i] for i in region if root(i) == root(k)}) for k in (other, c)],
+                                [float(v) * 1e-12 for v in p], where)
+
+
 def _check_contacts(mesh, where):
     """Refuse conductors that meet along an edge or at a point only. Linear elements carry a current across their shared nodes,
     though the contact has no area: it depends on the mesh and has no limit. Bodies are tetrahedra joined by faces."""
@@ -313,12 +351,8 @@ def _check_contacts(mesh, where):
     if not len(shared):
         return
     at = shared[0]
-    names = [t3.plain(sorted({mesh.region_names[r] for r in np.unique(np.asarray(mesh.regions)[of_tet == body])}))
-             for body in (low[at], high[at])]
-    x, y, z = np.asarray(mesh.nodes)[at]
-    _refuse(f"{where}: two conductors, of {names[0]} and of {names[1]}, meet only along an edge or at a point, near ({x:.4g}, {y:.4g}, "
-            f"{z:.4g}) m. Such a contact has no area, so no current can be given for it: what the elements would let through "
-            "depends on the mesh. Join them by a face, or leave a gap or an insulator between them", where)
+    _refuse_contact([sorted({mesh.region_names[r] for r in np.unique(np.asarray(mesh.regions)[of_tet == body])})
+                     for body in (low[at], high[at])], np.asarray(mesh.nodes)[at], where)
 
 
 def _conductor_plan(doc, plan, comp, p, path):
@@ -332,6 +366,7 @@ def _conductor_plan(doc, plan, comp, p, path):
         _refuse(f"{path}: no region conducts: no material of a region gives electrical_conductivity. Give it to the material "
                 "that carries the current", path, "E-PROPERTY-MISSING")
     m3._check_surrounded(plan, kept.regions, path, refuse=_conductors_surrounded)
+    _check_drawn_contacts(plan, kept.regions, f"{path}.prescribed_electric_potential")
     for key in p.get("prescribed_electric_potential") or {}:
         where = f"{path}.prescribed_electric_potential.{key}"
         if key == m3.INTERFACE:
