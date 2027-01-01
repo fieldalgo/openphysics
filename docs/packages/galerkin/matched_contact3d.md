@@ -109,6 +109,15 @@ two plates: held by their supports they settled in 6 or 7 sets up to 14,117 cont
 along z by the contact alone, pressed off its middle, in 15 sets at 1,347 vertices, 19 at 4,115 and 61 at 14,117 (about
 45 minutes on one thread), each with the right answer. A large contact that alone holds a body can take tens of sets.
 
+The weight `r` is multiplied by `CONTACT_HELD_WEIGHT` (0.1) when the holding check finds a rigid motion that only the
+contact holds, and left as it is otherwise, so the solves of bodies held by their supports do not change. The measured
+reason: the open vertices' rows of the pressures' operator have their smallest eigenvalue near 7e-4 / r (relative),
+the pressing rows near 0.1 r. On the plate held along z by the contact alone, r times 0.1 took 29 GMRES solves per set
+at 4,115 contact vertices against 69 (99 s against 258 s), and 2,120 solves in 1,461 s at 14,117 against 4,842 in about
+45 minutes, with the same sets; the answer at 14,117 holds equilibrium, the signs and the gaps to 1e-11. On the same
+plates held by their supports r times 0.1 would take 231 solves against 122. Each set's GMRES starts from the last
+set's pressures: started cold from the final set at r times 1, it did not converge in 600 steps on 14,117 vertices.
+
 ## Results
 
 `MatchedContact3DResult` holds, per body, the displacement (N, 3) m, the strain and stress (T, 3, 3), the applied
