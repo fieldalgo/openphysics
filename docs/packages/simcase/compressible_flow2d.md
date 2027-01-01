@@ -250,8 +250,10 @@ settled: in a review, the gas in a 0.2 m × 0.4 m cavity beside a 1 m duct at Ma
 compare.
 
 **Two checks of the state at the end (single studies).**
-- **`W-STAGNATION-LOW`:** the stagnation point of a wall that the supersonic stream meets head on is more than 3 %
-  off Rayleigh's pitot pressure of the inflow (5 % at the corner with the axis or a symmetry wall), above or below. In
+- **`W-STAGNATION-LOW`:** the stagnation point of a wall that the supersonic stream meets blunt (head on, or a nose
+  blunter than the attached-shock limit) is more than 3 % off Rayleigh's pitot pressure of the inflow (5 % at the
+  corner with the axis or a symmetry wall, 8 % at a tilted nose), above or below, or it could not be checked on this
+  mesh. In
   front of a blunt face the solve can settle in a wrong state that never changes, so `W-NOT-STEADY` cannot see it: a
   bubble that reads low, or a jet along the axis that reads high. The words name the cell and say not to use the
   pressure. They do not promise that a finer mesh helps.
