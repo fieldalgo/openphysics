@@ -96,34 +96,62 @@ export function compareBoundaries(a,b,{wholeA=a}={}){
 
 /** Two fields have a value at the same places: no mask, or the same one. */
 const sameMask=(a,f,b,g)=>!f.mask&&!g.mask||!!f.mask&&!!g.mask&&JSON.stringify(a.masks?.[f.mask])===JSON.stringify(b.masks?.[g.mask]);
+/** Why field f of record a has no difference to record b, in words; '' when it has one. */
+function whyNot(a,f,b,names){
+ const g=b.fields.find(x=>x.name===f.name);
+ if(!g)return words('compare_only_a',{a:names[0]});
+ if(f.absent||g.absent)return words('compare_why_absent',{run:names[f.absent?0:1]});
+ if(f.labels||g.labels)return words('compare_why_labels');
+ if(orderOf(f)!==orderOf(g))return words('compare_why_order');
+ if((f.unit??'')!==(g.unit??''))return words('compare_units',{ua:f.unit??'',ub:g.unit??''});
+ return sameMask(a,f,b,g)?'':words('compare_why_mask');
+}
+const vectorOrder=v=>v.interpolation??'p1';
+/** Why the vector of one record has no difference to the other's ('' when it has one, or there is none at all). */
+function whyNoVector(a,b,names){
+ const v=a.vector,w=b.vector;if(!v&&!w)return '';
+ if(!v||!w)return v?words('compare_only_a',{a:names[0]}):words('compare_only_b',{b:names[1]});
+ return vectorOrder(v)!==vectorOrder(w)?words('compare_why_order'):(v.unit??'')!==(w.unit??'')?words('compare_units',{ua:v.unit??'',ub:w.unit??''}):'';
+}
+const NAMES=['run a','run b'];
 /** The fields both records hold with the same order, unit and mask: [{name, title, unit, order}]. */
-export function commonFields(a,b){
- return a.fields.filter(f=>!f.absent).map(f=>{const g=b.fields.find(x=>x.name===f.name&&!x.absent);
-  return g&&orderOf(f)===orderOf(g)&&(f.unit??'')===(g.unit??'')&&sameMask(a,f,b,g)?{name:f.name,title:f.title,unit:f.unit??'',order:orderOf(f),spec:f}:null;}).filter(Boolean);
+export const commonFields=(a,b)=>a.fields.filter(f=>!whyNot(a,f,b,NAMES)).map(f=>({name:f.name,title:f.title,unit:f.unit??'',order:orderOf(f),spec:f}));
+/** A field's title with the state it belongs to, where a record holds several (a beam at each of its voltages). */
+const titleIn=(r,f)=>{const g=f.group===undefined?null:r.groups?.[f.group]?.title;return g?`${f.title}, ${g}`:f.title;};
+/** What has no difference, and why: [{name, title, why}], run a's fields, then run b's own, then the vector. */
+export function fieldsLeft(a,b,names=NAMES){
+ const out=a.fields.map(f=>({name:f.name,title:titleIn(a,f),why:whyNot(a,f,b,names)})).filter(x=>x.why);
+ for(const g of b.fields)if(!a.fields.some(f=>f.name===g.name))out.push({name:g.name,title:titleIn(b,g),why:words('compare_only_b',{b:names[1]})});
+ const v=whyNoVector(a,b,names);if(v)out.push({name:(a.vector??b.vector).name??'vector',title:(a.vector??b.vector).title,why:v});
+ return out;
 }
 
-/** The difference record: run a's record with each common field replaced by b − a (Float64Array, its own order), the
- * vector by b − a when both have one of one order; null when the meshes differ. Its fields are named as a's, titled
- * "Δ title", and carry their symmetric range (±max |b − a|). */
-export function differenceRecord(a,b){
+/** The difference record: on run a's mesh, each common field as b − a (Float64Array, its own order), the vector as b − a
+ * when both have one of one order; null when the meshes differ. Its fields are named as a's, titled "Δ title", and carry
+ * their symmetric range (±max |b − a|). A field of a without a difference is there without values (absent, with the
+ * reason), so that the map, the probe and the cut line say so and cannot read run a's own.
+ * Only what a difference has is written: nothing of run a's state (its isolines, contact marks, deformation, values,
+ * tables, balance, warnings, history, axis, complex pressure) is carried over. */
+export function differenceRecord(a,b,names=NAMES){
  if(!sameMesh(a,b))return null;
- const fields=commonFields(a,b).map(f=>{const va=fieldValues(a,f.name),vb=fieldValues(b,f.name);
+ const fields=a.fields.map(f=>{const why=whyNot(a,f,b,names),{values,array,range,colour,floor,ramp,...spec}=f;   // no logarithmic colour or density ramp: a difference changes sign
+  if(why){const {mask,no_value_note,labels,...rest}=spec;return {...rest,title:`Δ ${f.title}`,array:new Float64Array(0),absent:true,absent_note:words('compare_no_difference',{field:titleIn(a,f),why})};}
+  const va=fieldValues(a,f.name),vb=fieldValues(b,f.name);
   if(va.length!==vb.length)fail(`The two runs' ${f.title} have different lengths.`);
   const turn=f.name===a.complex?.phase?a.complex.phase_unit:null;      // a phase
   const d=new Float64Array(va.length);let m=0;for(let i=0;i<d.length;i++){d[i]=turn?wrapPhase(vb[i]-va[i],turn):vb[i]-va[i];const x=Math.abs(d[i]);if(x>m)m=x;}
   // a colour range symmetric about zero; two equal runs give a field that is zero everywhere (drawn flat, at zero)
-  // (a logarithmic colour does not hold a difference, which changes sign)
-  const {values,range,colour,floor,...spec}=f.spec;
-  return {...spec,title:`Δ ${f.spec.title}`,array:d,difference:true,symmetric:m,...(m>0?{range:[-m,m]}:{})};});
+  return {...spec,title:`Δ ${f.title}`,array:d,difference:true,symmetric:m,...(m>0?{range:[-m,m]}:{})};});
  let vector=null;
- if(a.vector&&b.vector&&(a.vector.interpolation??'p1')===(b.vector.interpolation??'p1')&&(a.vector.unit??'')===(b.vector.unit??'')){
+ if(a.vector&&b.vector&&!whyNoVector(a,b,names)){
   const dec=v=>{if(v.array)return v.array;const t=atob(v.values),u=new Uint8Array(t.length);for(let i=0;i<t.length;i++)u[i]=t.charCodeAt(i);return new Float32Array(u.buffer);};
   const va=dec(a.vector),vb=dec(b.vector);
   if(va.length===vb.length){const d=new Float64Array(va.length);for(let i=0;i<d.length;i++)d[i]=vb[i]-va[i];
-   const {values,...spec}=a.vector;vector={...spec,title:`Δ ${a.vector.title}`,array:d};}}
- const out={...a,fields,vector,difference:true,default_field:fields.some(f=>f.name===a.default_field)?a.default_field:fields[0]?.name};
+   const {values,array,...spec}=a.vector;vector={...spec,title:`Δ ${a.vector.title}`,array:d};}}
+ const out={difference:true,mesh:a.mesh,fields,vector};
+ for(const k of ['kind','adapter','masks'])if(a[k]!==undefined)out[k]=a[k];
+ out.default_field=fields.some(f=>f.name===a.default_field&&!f.absent)?a.default_field:(fields.find(f=>!f.absent)??fields[0])?.name;
  if(a.complex&&b.complex)out.complex_pair=[a,b];   // the cut line reads each run's own complex pressure
- delete out.complex;delete out.deformation;delete out.history;delete out.steps;delete out.time;delete out.sweep;delete out.path;delete out.frequency;
  return out;
 }
 
@@ -132,7 +160,7 @@ export function differenceRecord(a,b){
 export const cutPair=(a,b,p,q)=>({a:cutLine(a,p,q),b:cutLine(b,p,q)});
 
 /** The whole comparison of shown run a (instant k) with run b: {ok, reason?, instant: [ka, kb], values, boundaries,
- * fields, fieldsLeft: [titles of a's fields without a difference], mesh: {same, why}, stale: [names]}. `names` are the two runs' names ("Run 2"), `stale` their out-of-date flags. */
+ * fields, fieldsLeft: [{name, title, why}], mesh: {same, why}, stale: [names]}. `names` are the two runs' names ("Run 2"), `stale` their out-of-date flags. */
 export function compareRuns(wholeA,wholeB,{instant=0,names=['run a','run b'],stale=[false,false]}={}){
  if(!sameKind(wholeA,wholeB))return {ok:false,reason:words('compare_kinds',{a:names[0],b:names[1]})};
  const na=instantsOf(wholeA),ka=na?Math.min(Math.max(0,instant|0),na-1):0,kb=sameInstant(wholeA,ka,wholeB);
@@ -140,7 +168,7 @@ export function compareRuns(wholeA,wholeB,{instant=0,names=['run a','run b'],sta
  const a=atInstant(wholeA,ka),b=atInstant(wholeB,kb);
  const same=sameMesh(a,b);
  return {ok:true,instant:[ka,kb],values:compareValues(a,b,{wholeA}),boundaries:compareBoundaries(a,b,{wholeA}),
-  fields:commonFields(a,b).map(({spec,...f})=>f),fieldsLeft:a.fields.filter(f=>!f.absent&&!commonFields(a,b).some(x=>x.name===f.name)).map(f=>f.title),mesh:{same,why:same?'':meshDifference(a,b)},
+  fields:commonFields(a,b).map(({spec,...f})=>f),fieldsLeft:fieldsLeft(a,b,names),mesh:{same,why:same?'':meshDifference(a,b)},
   stale:names.filter((_,i)=>stale[i]),records:[a,b]};
 }
 
