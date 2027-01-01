@@ -5,7 +5,6 @@
 // on that point's document, a graph of the name against the parameter, the CSV table, and running one
 // point again as an ordinary run to see its fields. The summary names, their units and the CSV are the
 // summary module's (workspace-cad-summary.mjs); the point documents too (cadSweepPoint).
-import {sweepRecordOrder} from './workspace-cad-heat-order.mjs';
 import {sweepPointReuse,reuseSummary} from './workspace-cad-reuse.mjs';
 import {cadRefusal,cadSummaryName,cadText} from './workspace-cad-ko.mjs';
 import {lineGraph} from './workspace-model3d-time.mjs';
@@ -40,8 +39,7 @@ export function downloadText(text,name,type='text/csv'){
 
 /**
  * Mount the results of one cad-sweep-v2 (or cad-sweep-v1) record in `host`. state keeps the summary name shown per run.
- * options: word, runPoint(pointDoc, study, order) (null: running a point is not offered; order: the element order the
- * sweep's steady heat points were solved at, version 16 section 28.4), running() (a run is going).
+ * options: word, runPoint(pointDoc, study) (null: running a point is not offered), running() (a run is going).
  */
 export function mountSweepResults(host,record,state,{word,runPoint=null,running=()=>false}){
  const el=(tag,props={},...children)=>{const n=document.createElement(tag);for(const [k,v] of Object.entries(props)){if(k==='dataset')Object.assign(n.dataset,v);else if(k in n)n[k]=v;else n.setAttribute(k,v);}n.append(...children);return n;};
@@ -91,7 +89,7 @@ export function mountSweepResults(host,record,state,{word,runPoint=null,running=
    const again=el('button',{type:'button',dataset:{point:String(r.index)}},word('Run this point','이 점 실행'));
    again.disabled=!runPoint||!base||running();
    if(!base)again.title=word('A sweep of the steady heat has no study to run a point with.','정상 열 훑기는 점을 실행할 스터디가 없습니다.');
-   again.onclick=()=>{let pd;try{pd=cadSweepPoint(doc,record.study,r.index);}catch{return;}runPoint(pd,base,sweepRecordOrder(record));};
+   again.onclick=()=>{let pd;try{pd=cadSweepPoint(doc,record.study,r.index);}catch{return;}runPoint(pd,base);};
    t.append(el('tr',{dataset:{status:r.status}},el('td',{translate:false},`${r.value}${unit?` ${unit}`:''}`),el('td',{},status),el('td',{translate:false},cell),el('td',{},mesh),
     ...withReuse?[el('td',{className:'cad-sweep-reuse'},(s=>s?word(s.en,s.ko):'')(reuseSummary(reuse[r.index])))]:[],el('td',{},again)));
   }
