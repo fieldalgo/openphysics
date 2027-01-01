@@ -992,7 +992,8 @@ def contact_solver_path(solution):
 
 def contact_memory_refusal(check, vertices, order=1):
     """CAD_STRUCTURE ``contact_memory`` (section 11.10): ``params`` ``{reason, unknowns, contact_vertices, need_mb,
-    limit_mb, element_order}``, ``need_mb`` the counted memory rounded up."""
+    limit_mb, element_order}``, ``need_mb`` the counted memory rounded up; at order 2 then ``direct_mb``, the factor's
+    count rounded up, and, only where PyAMG is missing, ``iterative`` "unavailable" (section 11.9)."""
     from . import cad_limits
     need, limit = math.ceil(check["factor_mb"]), cad_limits.limit_mb()
     if check.get("iterative") == "unavailable":
@@ -1009,7 +1010,18 @@ def contact_memory_refusal(check, vertices, order=1):
         why = f"could not be counted within the {limit:,} MB memory limit ({check.get('reason', 'unknown')})"
     return _refused("CAD_STRUCTURE", f"The contact solve of {check['unknowns']:,} unknowns {why}; nothing was factored. Use "
                     "a larger mesh size.", reason="contact_memory", unknowns=int(check["unknowns"]),
-                    contact_vertices=int(vertices), need_mb=need, limit_mb=limit, element_order=int(order))
+                    contact_vertices=int(vertices), need_mb=need, limit_mb=limit, element_order=int(order),
+                    **_contact_memory_route(check, order))
+
+
+def _contact_memory_route(check, order):
+    """The params of a ``contact_memory`` refusal that tell its route at order 2 (section 11.9): ``direct_mb``, and
+    ``iterative`` "unavailable" where PyAMG is missing (the iteration was not counted)."""
+    if int(order) != 2:
+        return {}
+    if check.get("iterative") == "unavailable":
+        return dict(direct_mb=math.ceil(check["factor_mb"]), iterative="unavailable")
+    return dict(direct_mb=math.ceil(check.get("direct_mb", check["factor_mb"])))
 
 
 def _solve_contact(mesh, inputs, el, report, lifted=None):
