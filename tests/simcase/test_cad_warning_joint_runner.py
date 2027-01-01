@@ -10,8 +10,10 @@ disagreement with no failed test, opens with the warning of section 4.10 (the im
 
 JS: two bonded quarter tubes (plane strain) through Studio's study run, built with the stage 6b structure runner's
 document builder. A surface vertex belongs to the bodies of its triangles (``triangle_faces``, ``faces[].minus``);
-the joint vertices are those at radius 12.5 mm. JS1's largest values per body and JS3's record digests are compared
-with the records of main ``35c223929``, measured by the acceptance track on 2026-12-23 (``MAIN_35C223929`` below).
+the joint vertices are those at radius 12.5 mm. JS1's largest values per body and JS3's record are compared with the
+records of main ``35c223929``, measured by the acceptance track on 2026-12-23 (``MAIN_35C223929`` below): the mesh to
+the bit, the solve's values and fields within rounding (``ROUNDING``), since the linear algebra's kernel (OpenBLAS picks
+one per processor) changes their last digits.
 
 The tests need the CAD worker and the compiled mesher; without them they are skipped, not passed.
 """
@@ -49,6 +51,8 @@ MAIN_35C223929 = {
                     "mesh": "0ddd6e97d547c44661f4740b13585182b59f98897842bfc88471296373b54f2e"},
     "JS3_analysis_adapter": 2,
 }
+#: JS3's record as numbers (the mesh's digest, the solve's values and summarized fields), main 35c223929's
+JS3_COMPARABLE = json.loads((HERE / "cad_warning_joint_js3_record.json").read_text(encoding="utf-8"))
 
 
 class Jobs:
@@ -295,6 +299,85 @@ def joint(record):
     return per
 
 
+#: the solve's values and fields against a stored record: the same document and mesh solved with OpenBLAS's kernels for
+#: SkylakeX, Haswell, Zen and Nehalem (OPENBLAS_CORETYPE) differ by at most 3.3e-13 of a field's largest value
+#: (principal stress, JS1) and 5e-14 of a value, and force_balance_n by about 1e-15 of the loads; rounding in a solve
+#: of a stiffness of condition near 1e6 is about 1e-10 (condition times 2.2e-16), which the gate takes
+ROUNDING = 1e-10
+#: the surface's 32-bit arrays: eight units in their last place
+ROUNDING_F32 = 1e-6
+AT = 8                      # each array's values at eight indices spread over it
+
+
+def _floats(x, path=""):
+    if isinstance(x, dict):
+        for k, v in x.items():
+            yield from _floats(v, f"{path}/{k}")
+    elif isinstance(x, list):
+        for i, v in enumerate(x):
+            yield from _floats(v, f"{path}/{i}")
+    elif isinstance(x, float):
+        yield path, x
+
+
+def _summary(a):
+    a = np.asarray(a, float)
+    idx = np.linspace(0, len(a) - 1, AT).astype(int) if len(a) else []
+    return {"max_abs": float(np.abs(a).max()) if len(a) else 0.0, "l2": float(np.linalg.norm(a)),
+            "sum": float(a.sum()), "at": [[int(i), float(a[i])] for i in idx]}
+
+
+def comparable(record):
+    """What the solve gives, as numbers that can be compared within rounding: every float of values and of the
+    surface, and the solved arrays of the field and the surface summarized (largest magnitude, norm, sum and the values
+    at eight indices); the mesh's own arrays are left out (the mesh is compared to the bit)."""
+    import base64
+    arrays = {}
+    for part, dtype, skip in (("field", "<f8", {"nodes_m"}), ("surface", "<f4", {"positions"})):
+        for k, v in record[part].items():
+            if k in skip or not isinstance(v, str) or len(v) <= 64:
+                continue
+            raw = base64.b64decode(v)
+            if len(raw) % np.dtype(dtype).itemsize or k in ("tetrahedra", "regions", "indices", "triangle_faces"):
+                continue
+            arrays[f"{part}/{k}"] = _summary(np.frombuffer(raw, dtype))
+    return {"values": dict(_floats(record["values"])), "surface": dict(_floats(record["surface"])), "arrays": arrays}
+
+
+def same_as(got, want):
+    """Each number of ``want`` matched in ``got`` within rounding: a value within ROUNDING of itself (the loads,
+    reactions and force balance within ROUNDING of the largest load or reaction, their scale), an array's summary
+    within ROUNDING (field) or ROUNDING_F32 (surface) of the array's largest magnitude. Returns the worst ratio of a
+    difference to its gate."""
+    worst = (0.0, "")
+    forces = [abs(v) for p, v in want["values"].items() if p.startswith(("/loads_n", "/reactions_n"))]
+    force_scale = max(forces, default=0.0)
+
+    def check(label, g, w, gate):
+        nonlocal worst
+        assert g is not None, (label, "missing")
+        ratio = abs(g - w) / gate if gate > 0 else (0.0 if g == w else math.inf)
+        assert ratio <= 1.0, (label, g, w, gate)
+        worst = max(worst, (ratio, label))
+
+    for p, w in want["values"].items():
+        scale = force_scale if p.startswith(("/loads_n", "/reactions_n", "/force_balance_n")) else abs(w)
+        check(f"values{p}", got["values"].get(p), w, ROUNDING * scale)
+    for p, w in want["surface"].items():
+        check(f"surface{p}", got["surface"].get(p), w, ROUNDING * abs(w))
+    for name, s in want["arrays"].items():
+        g = got["arrays"].get(name)
+        assert g is not None, (name, "missing")
+        tol = (ROUNDING_F32 if name.startswith("surface/") else ROUNDING) * s["max_abs"]
+        n = max(1, len(s["at"]))
+        for key in ("max_abs", "l2", "sum"):
+            factor = {"max_abs": 1, "l2": math.sqrt(n), "sum": n}[key]
+            check(f"{name} {key}", g[key], s[key], tol * factor)
+        for (i, w), (j, v) in zip(s["at"], g["at"]):
+            assert i == j, (name, i, j)
+            check(f"{name}[{i}]", v, w, tol)
+    return f"{worst[0]:.2e} of its gate ({worst[1]})"
+
 def js_two(cid, order):
     e = CASES[cid]["expect"]
     record = tubes(True, order)
@@ -318,7 +401,10 @@ def js_two(cid, order):
 def js1():
     got, record = js_two("JS1", 1)
     largest = {b: v["max_von_mises_pa"] for b, v in record["values"]["bodies"].items()}
-    assert largest == MAIN_35C223929["JS1_max_von_mises_pa"], largest
+    want = MAIN_35C223929["JS1_max_von_mises_pa"]
+    assert sorted(largest) == sorted(want), largest
+    for b, w in want.items():
+        assert abs(largest[b] - w) <= ROUNDING * abs(w), (b, largest[b], w)
     return got
 
 
@@ -328,10 +414,11 @@ def js2():
 
 def js3():
     record = tubes(False, 1)
-    got = {k: digest(record[k]) for k in ("field", "values", "surface", "mesh")}
-    assert got == MAIN_35C223929["JS3_digests"], got
+    assert digest(record["mesh"]) == MAIN_35C223929["JS3_digests"]["mesh"], digest(record["mesh"])
+    worst = same_as(comparable(record), JS3_COMPARABLE)
     assert adapter(record) == MAIN_35C223929["JS3_analysis_adapter"], adapter(record)
-    return {"digests": "equal to main 35c223929", "analysis_adapter": adapter(record)}
+    return {"mesh": "equal to main 35c223929 to the bit", "solve": f"within rounding, worst {worst}",
+            "analysis_adapter": adapter(record)}
 
 
 def js4():

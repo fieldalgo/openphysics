@@ -54,8 +54,17 @@ acceptance with the import key `"accept": "kernel_check"` (version 16 section 4.
 read from its message and matched by class, number and name. WR1's accepted box is then run twice, once as steady
 heat and once as a structural study, and both records must end with `accepted_bodies`. JS documents are built with
 the stage 6b structure runner's builder. Each surface vertex belongs to the bodies of its triangles, and the joint
-vertices are those at radius 12.5 mm. JS1's largest values per body and JS3's digests of `field`, `values`,
-`surface` and `mesh` are held in the runner, measured on main `35c223929` on 2026-12-23. WR5 must open
+vertices are those at radius 12.5 mm. JS1's largest values per body and JS3's record are held as main `35c223929`'s,
+measured on 2026-12-23. JS3's record is kept as its mesh digest plus numbers
+([`cad_warning_joint_js3_record.json`](../../../tests/simcase/cad_warning_joint_js3_record.json)): every float of its
+values and surface, and each solved array of the field and surface summarized by its largest magnitude, norm, sum and
+values at eight indices. The mesh is compared to the bit. The solve's numbers are compared within rounding, 1e-10 of
+each value, or of the largest load for loads, reactions and the force balance, and 1e-6 for the surface's 32-bit
+arrays. The reason is that OpenBLAS picks a kernel per processor. Solved with the SkylakeX, Haswell, Zen and Nehalem
+kernels, the same document and mesh differ by at most 3.3e-13 of a field's largest value and 5e-14 of a value, and the
+force balance by about 1e-15 of the loads. A stiffness of condition near 1e6 rounds to about 1e-10. The stored
+numbers are those of main `382636c12a` with the SkylakeX kernel, whose record has the same SHA-256 for `field`,
+`values`, `surface` and `mesh` as main `35c223929`'s. WR5 must open
 with the section 4.10 warning. The file is registered with the CAD worker files; it takes about 11 s, so no test
 is on the slow list.
 
@@ -70,7 +79,7 @@ Measured on main `382636c12a` with its own worker, 2027-01-01 (all 9 pass):
 | WR5 | opens with and without the key, with no `accepted` and no refusal; `volume_check` ratio 2.500, `exceeds` true (kernel 1015.0 mm³, display 1000.0 mm³), in the listing and the import entry |
 | JS1 | 57 joint positions, each with a value per body: inner mean 269.04 MPa, outer 91.52 MPa, inner above outer everywhere (by 161.95 MPa at least); largest values per body equal to main `35c223929`'s; `analysis_adapter` 3 |
 | JS2 | 57 positions: inner mean 260.72 MPa, outer 95.98 MPa, inner above outer everywhere (by 163.07 MPa at least) |
-| JS3 | `field`, `values`, `surface` and `mesh` equal to main `35c223929`'s to the bit; `analysis_adapter` 2 |
+| JS3 | with the SkylakeX kernel, `field`, `values`, `surface` and `mesh` equal to main `35c223929`'s to the bit; with Haswell, Zen and Nehalem the mesh is equal and the solve within rounding (at most 5.7 % of the gate); `analysis_adapter` 2 |
 | JS4 | JS1 3, JS3 2 |
 
 JS2's values differ from those the acceptance track measured on main `f9f85c7f9` (inner 272.22, outer 91.97 MPa). The
