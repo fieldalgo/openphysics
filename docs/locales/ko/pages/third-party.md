@@ -103,7 +103,7 @@ Python 사이트, 고객 납품물)을 배포하기 전에는 재배포 체크�
 
 | 배포판 | 요구하는 패키지(범위) | SPDX | 비고 |
 |---|---|---|---|
-| `numpy` | openphysics 외 전부(`>=1.26`) | BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0 | 휠에 OpenBLAS와 GCC 런타임 라이브러리가 들어 있고, 그 가운데 libquadmath는 LGPL-2.1-or-later(GCC 예외 대상 아님). Linux와 macOS 14 미만에서는 별도 공유 라이브러리, macOS 14 이상에서는 없음(Apple Accelerate 사용), Windows에서는 GCC 런타임이 정적으로 링크된 OpenBLAS DLL과 `msvcp140.dll`. [묶인 구성 요소](#묶인-구성-요소) 참고 |
+| `numpy` | openphysics 외 전부(`>=1.26`) | BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0(2.6.0은 libdivide가 빠져 Zlib 없이 선언) | 휠에 OpenBLAS와 GCC 런타임 라이브러리가 들어 있고, 그 가운데 libquadmath는 LGPL-2.1-or-later(GCC 예외 대상 아님). Linux와 macOS 14 미만에서는 별도 공유 라이브러리, macOS 14 이상에서는 없음(Apple Accelerate 사용), Windows에서는 GCC 런타임이 정적으로 링크된 OpenBLAS DLL과 `msvcp140.dll`. [묶인 구성 요소](#묶인-구성-요소) 참고 |
 | `scipy` | galerkin, galerkin-refsol, meshine, physmat, simcase(`>=1.11.2`) | BSD-3-Clause | 휠에 libquadmath(LGPL-2.1-or-later)를 포함한 GCC 런타임 라이브러리가 Linux와 모든 macOS에서 공유 라이브러리로 들어 있고, macOS 14 이상을 빼면 OpenBLAS도 들어 있음. Windows에서는 GCC 런타임이 OpenBLAS DLL과 확장 모듈 하나에 정적으로 들어 있음. Qhull은 정적 링크. [묶인 구성 요소](#묶인-구성-요소) 참고 |
 | `shapely` | simcase, sipi(`>=2.0.2`) | BSD-3-Clause | 휠에 GEOS(LGPL-2.1)가 Linux·macOS·Windows 모두 별도 공유 라이브러리로 들어 있고 shapely 자신의 확장 모듈이 동적으로 로드함. Windows 휠에는 `msvcp140.dll`도 있음. OpenPhysics는 shapely의 Python API만 부르고 어느 것도 재배포하지 않음. [묶인 구성 요소](#묶인-구성-요소) 참고 |
 | `matplotlib` | simcase와 그림 extra(`>=3.8`) | LicenseRef-Matplotlib | PSF 기반 허용형 라이선스. 확장 모듈에 FreeType(FTL OR GPL-2.0-or-later, FTL로 사용), HarfBuzz, libraqm, SheenBidi, Qhull이 정적으로 들어 있고, 데이터 파일에 OFL-1.1·BaKoMa·Bitstream Vera 조건의 글꼴이 있음 |
@@ -132,7 +132,8 @@ Python 사이트, 고객 납품물)을 배포하기 전에는 재배포 체크�
 | `rich`, `markdown-it-py`, `mdurl` (and `pygments`, BSD-2-Clause) | meshio | MIT |
 | `mcp` | `simcase[mcp]`(`>=2.3,<3`) | MIT |
 | `mcp-types`, `jsonschema`, `pyjwt` | mcp | MIT |
-| `httpx2`, `sse-starlette` | mcp | BSD-3-Clause |
+| `httpx2` | mcp | BSD-3-Clause AND MIT(httpx-sse에서 가져온 `httpx2/_sse.py`. 2.18.4 전의 메타데이터는 BSD-3-Clause만 선언) |
+| `sse-starlette` | mcp | BSD-3-Clause |
 | `python-multipart` | mcp | Apache-2.0 |
 | `httpcore2` | httpx2 | BSD-3-Clause |
 | `truststore` | httpx2 | MIT |
@@ -258,10 +259,10 @@ numpy·scipy·shapely는 cp313부터 cp315까지의 휠도 올립니다.
 | 휠 | 구성 요소 | 라이선스(SPDX) | 플랫폼과 링크 방식 |
 |---|---|---|---|
 | `numpy` | OpenBLAS(LAPACK 포함) | BSD-3-Clause, BSD-3-Clause-Open-MPI | Linux(`numpy.libs/`)와 macOS 14 미만(`numpy/.dylibs/`)은 공유 라이브러리, Windows는 DLL(`numpy.libs/`). macOS 14 이상은 Apple Accelerate를 써서 들어 있지 않음 |
-| | GCC 런타임: libgfortran, macOS에서는 libgcc_s도 | GPL-3.0-or-later WITH GCC-exception-3.1 | Linux와 macOS 14 미만은 공유 라이브러리. Windows는 휠 고지대로 OpenBLAS DLL에 정적으로 링크 |
-| | libquadmath | LGPL-2.1-or-later. GCC 예외 대상 아님 | Linux와 macOS 14 미만은 공유 라이브러리. 휠 고지는 라이선스 이름과 URL만 적고 LGPL 전문은 없음. Windows에서는 strip된 DLL에서 찾지 못했으나 확정할 수 없음 |
+| | GCC 런타임: libgfortran, macOS에서는 libgcc_s도 | GPL-3.0-or-later WITH GCC-exception-3.1 | Linux와 macOS 14 미만은 공유 라이브러리이고, 2.6.0부터는 OpenBLAS에 정적으로 링크. Windows는 휠 고지대로 OpenBLAS DLL에 정적으로 링크 |
+| | libquadmath | LGPL-2.1-or-later. GCC 예외 대상 아님 | 2.5.4까지 Linux와 macOS 14 미만은 공유 라이브러리이고, 2.6.0의 고지에는 없음. 휠 고지는 라이선스 이름과 URL만 적고 LGPL 전문은 없음. Windows에서는 strip된 DLL에서 찾지 못했으나 확정할 수 없음 |
 | | winpthreads | MIT AND BSD-3-Clause | Windows: OpenBLAS DLL에 정적으로 링크. 휠 고지에 없음 |
-| | Microsoft C++ 런타임 `msvcp140.dll` | Microsoft 재배포 조건 | Windows: 별도 DLL. 휠에 고지 없음 |
+| | Microsoft C++ 런타임 `msvcp140.dll` | Microsoft 재배포 조건 | Windows: 별도 DLL. 2.6.0 전의 휠에는 고지 없음 |
 | `scipy` | OpenBLAS(LAPACK 포함) | BSD-3-Clause, BSD-3-Clause-Open-MPI | Linux(`scipy.libs/`)와 macOS 14 미만(`scipy/.dylibs/`)은 공유 라이브러리, Windows는 DLL. macOS 14 이상은 들어 있지 않음(Apple Accelerate) |
 | | GCC 런타임: libgfortran, macOS에서는 libgcc_s도 | GPL-3.0-or-later WITH GCC-exception-3.1 | Linux(libgfortran 빌드 두 개)와 모든 macOS는 공유 라이브러리. Windows는 OpenBLAS DLL과 확장 모듈 `scipy/odr/__odrpack`에 정적으로 링크. 고지는 DLL만 언급 |
 | | libquadmath | LGPL-2.1-or-later | Linux(사본 두 개)와 모든 macOS는 공유 라이브러리. Windows는 `scipy/odr/__odrpack`에 정적으로 들어 있을 가능성이 높음(바이트 일치, 심볼로 확인하지는 못함). 고지에 없음 |
