@@ -570,6 +570,10 @@ the temperature and the stress of every voltage.
   array with one unit for all (`"200 mV"` in the list is refused), or a plain list for a quantity without a unit: 1 to
   1,000 values, none twice, in any order. A value written with its `accept` is swept as `<path>.value` where it stands directly
   under its key. Under a name, such as the potential of one side, write the value alone and the `accept` in the physics entry.
+- **One component of a vector** is a value too. In a list such as `["0.2 m/s", "0 m/s", "0 m/s"]` it is named by its number
+  from 0, in the spelling that the reader's messages use; in an object such as `{"x": "0 mm"}` by its name:
+  `physics.structure.traction.right[0]`, `physics.structure.prescribed_displacement.left.x`. The other components stay
+  as written. A whole vector is refused, and the message gives the paths of its components.
 - **A point is a document**: the one written here with that value in place of the swept one and a `single`
   study. Its result files hold that document's arrays, bit for bit, and its summaries but for the times, whatever the other points and their
   order. Only `log.txt` can differ: it says which physics were used again. `study.loops` holds for every point.
@@ -590,6 +594,26 @@ the temperature and the stress of every voltage.
 - **Modes are not matched between points** (`I-MODES-NOT-MATCHED`): each point lists its modes in its own
   order, so the same place in the list can be another mode at another point. There is no group index, and
   `study.tracking` is refused. A single-physics [`em.modes2d`](document_format.md) sweep matches its modes.
+
+For example, the speed of the air over [the cold plate](#a-part-that-a-fluid-cools):
+
+```json
+"study": {"type": "sweep",
+          "parameter": "physics.cooling.flow.prescribed_velocity[\"stack.air.domain.x0\"][0]",
+          "values": {"unit": "m/s", "values": [0.1, 0.2, 0.4]}}
+```
+
+The name of the inlet has dots and stands under a nested key (`flow`), so it is written in quotes. With elements of 1 mm the
+mean rise of the plate is 54.6, 40.6 and 32.1 K, and the plate pushes on its walls with 356, 265 and 209 N, which is
+EαA times the mean rise. Two things to look at in such a sweep:
+
+- **The mesh.** Faster air has a thinner boundary layer, and one mesh serves every point. With elements of 0.5 mm the push is
+  248.6 N at 0.2 m/s and 193.3 N at 0.4 m/s: the mesh of 1 mm is 6.4 % too high at the first speed and 8.3 % at the
+  second, against the finer mesh. Repeat the fastest point on a finer mesh.
+- **Accepted warnings.** An `accept` of the document holds at every point, with the reason as written, even where the
+  reason gives the numbers of another speed. Each point's own `summary.json` and `simcase evidence` give the warning with
+  that point's numbers. A warning of another code stays open: at 0.1 m/s this plate adds `W-INLET-CONDUCTION`, and at 5 m/s
+  `W-ENERGY-BALANCE`. At 50 m/s the flow has no answer on this mesh and the point is refused.
 
 ```
 <out>/
@@ -635,6 +659,17 @@ measured on Linux x86-64, 2027-01-01). The bar and the strip are those of the ex
 | S9 refused points, an interrupt, a defect, a failing save, an existing folder | the rules above | status, words, exit code and files | as stated |
 | S10 `simcase run`, `run(doc).save(out)` and `outdir` | each other | the same files and arrays | the same |
 | S11 2 and 12 points with `outdir` | the results alive, counted | at most one, none at the end | as stated |
+
+Checks of a swept component, fixed before it was written
+([`tests/simcase/test_sweep_components.py`](../../../tests/simcase/test_sweep_components.py); the plate at 1 mm):
+
+| Check | Reference | Threshold | Measured |
+|---|---|---|---|
+| C1 the plate at 0.1, 0.2, 0.4 m/s; the strip with a traction or a held side of three values | the document written by hand | every array byte for byte, every summary but the times | the same |
+| C3 the heat of the plate | net enthalpy outflow = the heat that enters; over ρcQ it is qA/(ρcUHW) at 0.2 and 0.4 m/s | 1e-3; 5 % | 3.5e-4; 2.6 % and 0.7 % |
+| C4 the push on the walls | EαA × the volume mean of the plate's rise; both fall with the speed | 1e-8 | 2e-15 at 0.2 m/s; they fall |
+| C5 the strip's free end under 1 and 2 MPa | u grows by tL(1 + ν)(1 − 2ν)/(E(1 − ν)) | 1e-8 | passed |
+| C11 a speed of 50 m/s among the others | refused, and the others as C1 | as stated | as stated |
 
 ## Results: `multiphysics-run-v1`
 
@@ -733,7 +768,7 @@ and [`tests/simcase/test_multiphysics_document.py`](../../../tests/simcase/test_
 
 ## Not in this release
 
-- In a [sweep](#sweeps-one-value-several-points): a material, geometry or mesh value, several values at
+- In a [sweep](#sweeps-one-value-several-points): a material, geometry or mesh value, a whole vector or its direction, several values at
   once, points in parallel, one mesh for several points, modes matched between points. Studio checks a
   sweep and does not run it.
 - Transfers other than `same_mesh`.
