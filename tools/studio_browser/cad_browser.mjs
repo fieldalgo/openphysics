@@ -4111,7 +4111,8 @@ try {
 
   // ---- TW: Compare with twice the size is offered once: with both the steady heat's estimate and a study's on screen,
   // only the study's, which answers for the study shown; with the steady heat's alone (no study, or a study run going,
-  // whose estimate is not shown), the steady heat's as before; no id twice on the page; in English and Korean ----
+  // whose estimate is not shown), the steady heat's as before; no id twice on the page; a fractional run size (2.5 mm, and
+  // 0.75 mm whose double is fractional too) answered at both sizes and the larger one typed back; in English and Korean ----
   {
     const k = (id, kind, f) => ({id, kind, ...f});
     const block = studies => ({format: 'openphysics-cad', version: 16, name: 'Block', unit: 'mm', next_id: 100, files: [], workplanes: [],
@@ -4133,6 +4134,22 @@ try {
         heatRow: !!document.getElementById('cad-heat-estimate-row'), studyRun: !!document.getElementById('cad-study-run'),
         studyEstimate: !!document.getElementById('cad-study-estimate'), running: !!document.getElementById('cad-study-cancel'), duplicates: [...twice]};
     });
+    // a fractional run size typed into the mesh field, Compare asked, its two lines and verdict read, then Use X mm
+    const fraction = async (tab, prefix, h) => {
+      await tab.evaluate(h => { const i = document.querySelector('#cad-mesh-form [name=mesh-size-mm]'); i.value = String(h);
+        i.dispatchEvent(new Event('input', {bubbles: true})); i.dispatchEvent(new Event('change', {bubbles: true})); }, h);
+      await tab.waitForTimeout(800);
+      await tab.click(`#${prefix}-sizes`).catch(() => {}); await tab.waitForTimeout(300);
+      // the answer to this click: the button enabled again and the box starting with this size, or holding a refusal
+      // with no size lines (an earlier answer at another size can stay on screen until the page is drawn again)
+      await tab.waitForFunction(([p, h]) => { const t = document.getElementById(`${p}-sizes-text`)?.textContent ?? '';
+        return !document.getElementById(`${p}-sizes`)?.disabled && t !== '' && (t.startsWith(`${h} mm:`) || !/ mm: /.test(t)); }, [prefix, h], {timeout: 240000}).catch(() => {});
+      const got = await tab.evaluate(p => ({lines: [...document.querySelectorAll(`#${p}-sizes-text p`)].map(x => [x.dataset.verdict ?? '', x.textContent]),
+        use: document.getElementById(`${p}-sizes-use`)?.textContent ?? null}), prefix);
+      await tab.click(`#${prefix}-sizes-use`).catch(() => {}); await tab.waitForTimeout(800);
+      got.field = await tab.evaluate(() => document.querySelector('#cad-mesh-form [name=mesh-size-mm]')?.value ?? null);
+      return got;
+    };
     const tw = {};
     for (const lang of ['en', 'ko']) {
       const r = tw[lang] = {};
@@ -4159,17 +4176,28 @@ try {
           for (let i = 0; i < 120 && await tab.$('#cad-study-cancel'); i++) await tab.waitForTimeout(250);
           await tab.waitForTimeout(800);
           r.after = await look(tab);
+          // a fractional size, twice a whole one: 2.5 mm and 5 mm, asked by the study's button
+          r.half = await fraction(tab, 'cad-study', 2.5);
+        } else {
+          // one whose double is fractional too: 0.75 mm and 1.5 mm, asked by the steady heat's button
+          r.quarter = await fraction(tab, 'cad-heat', 0.75);
         }
         await tab.close();
       }
     }
-    check('TW Compare with twice the size offered once: only the study\'s with both estimates on screen, answering for the study; the steady heat\'s alone without a study and while a study run goes; no id twice; in English and Korean',
+    check('TW Compare with twice the size offered once: only the study\'s with both estimates on screen, answering for the study; the steady heat\'s alone without a study and while a study run goes; no id twice; fractional sizes (2.5 and 5 mm, 0.75 and 1.5 mm) estimated and the larger one used; in English and Korean',
       ['en', 'ko'].every(lang => { const r = tw[lang] ?? {};
         return r.both?.heatRow && r.both.studyEstimate && JSON.stringify(r.both.buttons) === '["cad-study-sizes"]' && r.both.duplicates.length === 0
           && r.heat?.heatRow && !r.heat.studyRun && JSON.stringify(r.heat.buttons) === '["cad-heat-sizes"]' && r.heat.duplicates.length === 0
           && r.answer?.study !== '' && r.answer?.heat === false
           && r.running?.running && !r.running.studyEstimate && JSON.stringify(r.running.buttons) === '["cad-heat-sizes"]' && r.running.duplicates.length === 0
-          && JSON.stringify(r.after?.buttons) === '["cad-study-sizes"]' && r.after.duplicates.length === 0; }),
+          && JSON.stringify(r.after?.buttons) === '["cad-study-sizes"]' && r.after.duplicates.length === 0
+          // fractional sizes are estimated, each line naming its size as typed and doubled, then the larger one used
+          && [[r.half, 2.5, 5], [r.quarter, 0.75, 1.5]].every(([x, h, d]) => { const line = lang === 'en'
+              ? s => new RegExp(`^${String(s).replace('.', '\\.')} mm: about [\\d,]+ tetrahedra and [\\d.,]+ s\\.$`)
+              : s => new RegExp(`^${String(s).replace('.', '\\.')} mm: 사면체 약 [\\d,]+개, [\\d.,]+초\\.$`);
+            return x?.lines?.length === 3 && line(h).test(x.lines[0][1]) && line(d).test(x.lines[1][1]) && x.lines[2][0] === 'fewer'
+              && x.lines[2][1].includes(`${d} mm`) && x.use === (lang === 'en' ? `Use ${d} mm` : `${d} mm 쓰기`) && x.field === String(d); }); }),
       tw);
   }
 
