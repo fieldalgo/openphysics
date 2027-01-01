@@ -181,9 +181,11 @@ Warnings besides `RansExperimentalWarning`:
   twice as coarse was smooth and within 1 % of a marching solution. For each wall tag the edges are put in order along
   the wall (cut where it turns by more than 30°); with m_i the mean of an edge's two neighbours and S the median |c|,
   d_i = |c_i − m_i| / max(|m_i|, 0.5 S). A run of at least 5 edges where c_i − m_i changes sign from edge to edge and
-  d_i ≥ 0.05 (a sawtooth of about ±2.5 %), covering at least 5 % of the wall, warns. The message gives the place, the
-  number of edges and d/2 as a share of the local value. A single edge's value there is not usable, and neither is a
-  mean over neighbouring edges (the 1-2-1 mean was 4 to 18 % off on that plate). The same check runs in
+  d_i ≥ 0.05 (a sawtooth of about ±2.5 %), covering at least 5 % of the wall, warns. The shear is read along the wall,
+  whatever the direction in which each edge is listed, and of several such runs the longest along the wall is
+  reported. The message gives the place, the number of edges and d/2 as a share of the local value (of 0.5 S where
+  the shear is smaller, as near separation), and asks for a solve on a second mesh before the wall shear is used. A
+  single edge's value there is not usable, and neither is a mean over neighbouring edges (the 1-2-1 mean was 4 to 18 % off on that plate). The same check runs in
   [`solve_rans_k_omega_sst_2d`](rans_sst.md). Taking the shear from the wall reaction instead does not remove it
   (the alternation was larger). The cause is not known. It also warns on the registered flat plate's finest mesh at
   ν = 2e-7 (about ±3 % over 79 % of the plate; the mesh twice as coarse ±0.5 %) and on that plate with a stretched

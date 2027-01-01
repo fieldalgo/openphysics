@@ -69,6 +69,33 @@ def test_a_sawtooth_needs_five_edges(edges, expect):
     assert len(warns(x, c)) == expect
 
 
+def test_a_long_sawtooth_is_not_hidden_by_a_short_one_with_more_edges():
+    # 30 edges over the first 1 % of the wall and 40 over the rest; a 20 % sawtooth on either part or on both
+    x = np.concatenate([np.linspace(0.0, 0.01, 31), np.linspace(0.01, 1.0, 41)[1:]])
+    mid = 0.5 * (x[:-1] + x[1:])
+    smooth, sign = 2e-3 * (1 + 0.1 * mid), (-1.0) ** np.arange(len(mid))
+    short, long_ = np.arange(len(mid)) < 30, np.arange(len(mid)) >= 45
+    assert warns(x, smooth * (1 + 0.2 * sign * short)) == []
+    alone = warns(x, smooth * (1 + 0.2 * sign * long_))
+    assert len(alone) == 1
+    assert warns(x, smooth * (1 + 0.2 * sign * (short | long_))) == alone
+
+
+@pytest.mark.parametrize("seed", range(5))
+def test_the_direction_in_which_an_edge_is_listed_is_not_an_alternation(seed):
+    # wall_shear_stress is signed along each edge as listed: flip the listing of random edges and the sign with it
+    x = np.linspace(0.0, 2.0, 101)
+    nodes = np.column_stack([x, np.zeros_like(x)])
+    flip = np.random.default_rng(seed).random(100) < 0.5
+    edges = [[i + 1, i] if f else [i, i + 1] for i, f in enumerate(flip)]
+    mesh = types.SimpleNamespace(nodes=nodes, boundary_edges={"w": edges})
+    points = np.column_stack([MID, np.zeros_like(MID)])
+    signed = np.where(flip, -1.0, 1.0)
+    assert common.alternating_wall_shear(mesh, {"w": points}, {"w": SMOOTH * signed}, ("w",)) == []
+    sawtooth = SMOOTH * (1 + 0.05 * SIGN) * signed
+    assert len(common.alternating_wall_shear(mesh, {"w": points}, {"w": sawtooth}, ("w",))) == 1
+
+
 def test_a_growing_profile_without_alternation_is_quiet():
     # c grows by e^0.4 per edge: d = 1 - 1/cosh(0.4) = 0.075 >= 0.05 on every edge, but c_i - m_i never changes sign
     assert warns(np.arange(31.0), 1e-3 * np.exp(0.4 * np.arange(30))) == []
