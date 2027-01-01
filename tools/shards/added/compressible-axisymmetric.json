@@ -1,0 +1,27 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/galerkin/test_compressible_flow_axisymmetric.py": 4.0,
+   "tests/simcase/test_compressible_flow2d_axisymmetric.py": 11.0,
+   "tests/simcase/test_compressible_flow2d_stagnation_and_side.py": 230.0
+  }
+ },
+ "slow_tests": {
+  "tests": {
+   "tests/simcase/test_compressible_flow2d_axisymmetric.py::test_the_axisymmetric_examples_run_settled_with_their_codes[compressible_cone_taylor_maccoll-codes0]": 45.0,
+   "tests/simcase/test_compressible_flow2d_axisymmetric.py::test_the_axisymmetric_examples_run_settled_with_their_codes[compressible_conical_nozzle-codes1]": 50.0,
+   "tests/simcase/test_compressible_flow2d_axisymmetric.py::test_the_wall_words_of_an_axisymmetric_run_that_still_changes": 5.5,
+   "tests/simcase/test_compressible_flow2d_stagnation_and_side.py::test_a_blunt_face_whose_stagnation_pressure_is_off_the_pitot_value_is_warned": 13.0,
+   "tests/simcase/test_compressible_flow2d_stagnation_and_side.py::test_a_blunt_face_within_the_tolerance_of_the_pitot_value_is_quiet": 45.0,
+   "tests/simcase/test_compressible_flow2d_stagnation_and_side.py::test_a_face_shadowed_by_a_body_upstream_is_left_out_and_the_body_is_judged": 75.0,
+   "tests/simcase/test_compressible_flow2d_stagnation_and_side.py::test_a_nozzle_that_stops_after_gas_entered_its_outlet_names_the_outlet_and_not_the_courant_number": 25.0,
+   "tests/simcase/test_compressible_flow2d_stagnation_and_side.py::test_the_stagnation_warning_comes_from_the_engine_record": 9.0
+  },
+  "listed_below_the_limit": {
+   "tests/simcase/test_compressible_flow2d_axisymmetric.py::test_the_wall_words_of_an_axisymmetric_run_that_still_changes": "5.5 s in a local one-thread run: kept off the default run so that this piece's new test files, measured alone with -m \"not slow\" on one thread, stay under 60 s",
+   "tests/simcase/test_compressible_flow2d_stagnation_and_side.py::test_a_blunt_face_whose_stagnation_pressure_is_off_the_pitot_value_is_warned": "13 s in a local one-thread run: kept off the default run so that this piece's new test files, measured alone with -m \"not slow\" on one thread, stay under 60 s",
+   "tests/simcase/test_compressible_flow2d_stagnation_and_side.py::test_a_nozzle_that_stops_after_gas_entered_its_outlet_names_the_outlet_and_not_the_courant_number": "25 s in a local one-thread run: kept off the default run so that this piece's new test files, measured alone with -m \"not slow\" on one thread, stay under 60 s",
+   "tests/simcase/test_compressible_flow2d_stagnation_and_side.py::test_the_stagnation_warning_comes_from_the_engine_record": "9 s in a local one-thread run: kept off the default run so that this piece's new test files, measured alone with -m \"not slow\" on one thread, stay under 60 s"
+  }
+ }
+}

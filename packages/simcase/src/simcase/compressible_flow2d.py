@@ -3,7 +3,9 @@
 
 """``flow.compressible2d``: 2D compressible inviscid flow of an ideal gas (the Euler equations), as a document.
 
-A format 0.3 document with one version 1 component of dimension ``2d`` (planar, per metre of depth), meshed by
+A format 0.3 document with one version 1 component of dimension ``2d`` (planar, per metre of depth) or
+``axisymmetric`` ((r, z), no swirl, totals over the full revolution; the side on r = 0 is the symmetry axis, which
+takes no condition), meshed by
 ``mesh.element_size`` on the region route of ``flow.stokes2d`` (``thermal_regions.build_region_mesh_03``), is solved
 by ``galerkin.compressible_flow.solve_compressible_flow_2d``: cell-centred finite volumes, one value per triangle,
 explicit SSP Runge-Kutta 3 time stepping. Study ``single`` is the steady use (march to the entry's ``end_time`` and
@@ -48,6 +50,8 @@ PHYSICS = "flow.compressible2d"
 KIND_NAME = "compressible_flow2d"
 RESULT_FORMAT = "flow.compressible2d-result-v1"
 FIELD_LAYOUT = "compressible2d-p0-v1"
+#: (planar, axisymmetric) field layouts: the totals of an axisymmetric run are over the revolution
+FIELD_LAYOUTS = {"2d": FIELD_LAYOUT, "axisymmetric": "compressible-axisymmetric-p0-v1"}
 ENGINE = "galerkin.compressible_flow.solve_compressible_flow_2d"
 
 #: the boundary maps, in the order the engine's conditions are built
@@ -69,7 +73,18 @@ MISUSE_WARNINGS = {"extrapolated_inflow_edge_stages": ("W-EXTRAPOLATED-INFLOW", 
                    "shocked_inflow_edge_stages": ("W-INFLOW-SHOCKED", "supersonic_inflow")}
 ENTERING = 1e-3              # inward speed over the sound speed that counts as gas entering (the engine's)
 LOW_MACH = 0.2               # the engine's low-Mach bound
+DISTURBED_RATIO = 1.2        # the engine's bound of a disturbed supersonic inflow edge (disturbed_inflow_by_tag)
 WEAK_SHOCK_RATIO = 1.3       # below this pressure ratio a jump is weak for the default limiter
+#: W-STAGNATION-LOW: a stagnation cell of a wall that a supersonic stream meets head on is further than this from
+#: Rayleigh's pitot pressure of the inflow, either way (between the 1 % that counts as right and the 5 % that counts as
+#: wrong; the engine's front_stagnation_by_tag)
+STAGNATION_TOLERANCE = 0.03
+#: ... and this for the cells at the corner of the axis (or a symmetry wall) and the face, which scatter by 1-4 % on
+#: right runs (the cells near a vertex read off); the landing rule is 5 %
+STAGNATION_CORNER_TOLERANCE = 0.05
+#: ... and this for the cells at a tilted nose (a wall blunter than the attached-shock limit, not head on), where the
+#: cell at the axis reads about 4.5 % low even on a fine mesh (chosen on fine runs before judging, A7)
+STAGNATION_NOSE_TOLERANCE = 0.08
 HELD_BAND = 1.03             # with the carbuncle remedy, a back pressure up to ~1.03 x the normal-shock pressure
                              # leaves the shock held at the exit (the engine page's Limitations)
 SECONDS_PER_CELL_STEP = 4.8e-6   # the Euler rate of the engine page's R1 at h = 1/400 (84 s, 16,000 triangles)
@@ -174,17 +189,31 @@ def compressible_slots():
 
 
 def _refuse_03(tree):
-    """A compressible flow document has a version 1 block with one ``2d`` component."""
-    message = (f"{PHYSICS} takes a version 1 geometry block with exactly one component, of dimension 2d (planar; "
-               "axisymmetric components are not taken)")
+    """A compressible flow document has a version 1 block with one ``2d`` or ``axisymmetric`` component."""
+    message = (f"{PHYSICS} takes a version 1 geometry block with exactly one component, of dimension 2d (planar) or "
+               "axisymmetric ((r, z), no swirl)")
     g = tree.get("geometry") if isinstance(tree, dict) else None
     comps = g.get("components") if isinstance(g, dict) else None
     if not isinstance(comps, dict) or len(comps) != 1:
         return ("geometry", message)
     (cname, comp), = comps.items()
-    if not isinstance(comp, dict) or comp.get("dimension") != "2d":
+    if not isinstance(comp, dict) or comp.get("dimension") not in ("2d", "axisymmetric"):
         return (f"geometry.components.{cname}.dimension", message)
     return None
+
+
+def is_axisymmetric(doc):
+    """The document's component is axisymmetric: (r, z) = (x, y), totals over the full revolution."""
+    return doc.component.dimension == "axisymmetric"
+
+
+def _on_axis_sides(doc):
+    """The domain sides that touch the symmetry axis r = 0 (``bottom`` and ``top`` of an axisymmetric domain from
+    r = 0), where an inflow with a radial velocity would put gas through the axis."""
+    from .thermal_regions import handoff_03
+    if not is_axisymmetric(doc) or handoff_03(doc).domain["xmin"] != 0:
+        return ()
+    return ("bottom", "top")
 
 
 # ----------------------------------------------------------------------------- reading
@@ -288,7 +317,8 @@ def validate(doc) -> None:
         _refuse(f'{PHYSICS} reads format 0.3 documents only ("openphysics": "0.3")', "openphysics", "E-FORMAT")
     name, p, path = common.entry(doc)
     if not doc.is_version_1:
-        _refuse(f"{PHYSICS} takes a version 1 geometry block with exactly one 2d component", "geometry")
+        _refuse(f"{PHYSICS} takes a version 1 geometry block with exactly one 2d or axisymmetric component",
+                "geometry")
     comp = doc.component
     where = f"geometry.components.{comp.name}"
     region_mesh_settings_03(doc, f"a {PHYSICS} document")
@@ -310,6 +340,7 @@ def validate(doc) -> None:
     g, R, _m = gas(doc)
     _check_boundaries(doc, h, p, path)
     _check_conditions(doc, p, path, g)
+    _check_axisymmetric(doc, p, path)
     _check_sides(doc, p, path, g, states if p.get("initial") is not None else None)
     blocked = _check_no_inflow(doc, p, path, states)
     _check_low_mach(doc, p, path, g, R, blocked)
@@ -398,9 +429,13 @@ def _check_boundaries(doc, h, p, path):
     allowed = set(required) | tags
     named = boundary_names_of(p)
     _check_retagged_sides(h, named, path)
+    axis = common.boundary_choices(h)[1] if is_axisymmetric(doc) else None
     for b, held in named.items():
         key, rel = held[0]
         at = f"{path}.{rel}"
+        if axis is not None and b == axis:
+            _refuse(f"{at}: {b!r} is the symmetry axis r = 0, which takes no condition in an axisymmetric document "
+                    "(no flux crosses it); name the other boundaries only", at)
         if b in inside or b in outside:
             _refuse(f"{at}: {b!r} is a boundary selection; {PHYSICS} takes its conditions on the domain sides, outer "
                     "and the boundary_tags names (each boundary edge in exactly one condition)", at)
@@ -466,6 +501,26 @@ def _check_conditions(doc, p, path, g):
             _refuse(f"{at}: two components [x, y]", at, "E-VALUE-FORM")
         if math.hypot(*map(float, s["flow_direction"])) == 0:
             _refuse(f"{at}: a direction must be nonzero", at, "E-DOMAIN")
+
+
+def _check_axisymmetric(doc, p, path):
+    """An axisymmetric document: a periodic pair translates along z only, and an inflow on a side that touches the
+    axis r = 0 has no radial component (gas would cross the axis)."""
+    if not is_axisymmetric(doc):
+        return
+    for i, pair in enumerate(p.get("periodic") or []):
+        if float(pair["translation"][0]) != 0.0:
+            at = f"{path}.periodic[{i}].translation"
+            _refuse(f"{at}: an axisymmetric periodic pair translates along z only ([0, dz]); a radial translation "
+                    "does not map the flow onto itself", at, "E-DOMAIN")
+    touching = _on_axis_sides(doc)
+    for key, field_ in (("supersonic_inflow", "prescribed_velocity"), ("subsonic_inflow", "flow_direction")):
+        for b, s in (p.get(key) or {}).items():
+            if b in touching and float(s[field_][0]) != 0.0:
+                at = f"{path}.{key}.{b}.{field_}"
+                _refuse(f"{at}: the side {b!r} touches the symmetry axis r = 0, where an inflow with a radial "
+                        f"component ({float(s[field_][0]):.6g}) would put gas through the axis; give [0, w]", at,
+                        "E-INFLOW-DIRECTION")
 
 
 def _inward(vector, normal):
@@ -706,17 +761,26 @@ AT_REST = 1e-6
 
 
 def wall_changes(solved, walls, window, mesh) -> dict:
-    """{wall tag: the mean pressure on it (Pa) and the gas's force on it (N per metre of depth, [x, y]) at the end, each with its value a
-    ``window`` (s) before and its range since, and the wall's length (m)}, for the ``walls``."""
+    """{wall tag: the mean pressure on it (Pa) and the gas's force on it (N per metre of depth, [x, y]; in an axisymmetric
+    result N over the revolution, [r, z]) at the end, each with its value a ``window`` (s) before and its range since, and the
+    wall's length (m; axisymmetric: its area of revolution, m^2)}, for the ``walls``."""
     last = np.flatnonzero(solved.step_time >= solved.step_time[-1] - window)
+    axisymmetric = getattr(solved, "coordinate_system", "cartesian") == "axisymmetric"
     out = {}
     for j, tag in enumerate(solved.boundary_tags):
         if tag in walls:
-            length = float(np.linalg.norm(np.diff(mesh.nodes[mesh.boundary_edges[tag]], axis=1)[:, 0], axis=1).sum())
-            pressure, force = solved.boundary_pressure_integral_per_depth[last, j] / length, solved.boundary_force_per_depth[last, j]
+            ends = mesh.nodes[mesh.boundary_edges[tag]]                                  # (E, 2, 2)
+            ds = np.linalg.norm(np.diff(ends, axis=1)[:, 0], axis=1)
+            if axisymmetric:
+                length = float(2.0 * np.pi * np.sum(ds * ends[:, :, 0].mean(axis=1)))
+                pressure, force = solved.boundary_pressure_integral[last, j] / length, solved.boundary_force[last, j]
+            else:
+                length = float(ds.sum())
+                pressure, force = solved.boundary_pressure_integral_per_depth[last, j] / length, solved.boundary_force_per_depth[last, j]
             out[tag] = {"pressure": float(pressure[-1]), "pressure_before": float(pressure[0]), "pressure_range": float(np.ptp(pressure)),
                         "force": force[-1].tolist(), "force_before": force[0].tolist(), "force_range": np.ptp(force, axis=0).tolist(),
-                        "length": length}
+                        "length": length, "axes": "rz" if axisymmetric else "xy",
+                        "unit": "N over the revolution" if axisymmetric else "N per metre of depth"}
     return out
 
 
@@ -727,7 +791,8 @@ def percent(share) -> str:
 
 def _still_moving(changes, window) -> str:
     """The wall whose pressure or force changed the most over the ``window``, in words with numbers. The force's change counts against
-    the pressure times the wall's length: the force itself can cancel to nothing, as on two facing walls of one name."""
+    the pressure times the wall's length (its area of revolution, axisymmetric): the force itself can cancel to nothing, as on two facing
+    walls of one name."""
     def share(c):
         return max(c["pressure_range"], max(c["force_range"]) / c["length"]) / abs(c["pressure"])
     changes = {t: c for t, c in changes.items() if c["pressure"]}
@@ -739,7 +804,7 @@ def _still_moving(changes, window) -> str:
     size = math.hypot(*c["force"])
     for axis in (0, 1):
         if abs(c["force"][axis]) > 0.01 * size:
-            parts.append(f"{'its force' if len(parts) == 1 else 'the one'} along {'xy'[axis]} from {c['force_before'][axis]:.4g} to {c['force'][axis]:.4g} N per metre of depth")
+            parts.append(f"{'its force' if len(parts) == 1 else 'the one'} along {c.get('axes', 'xy')[axis]} from {c['force_before'][axis]:.4g} to {c['force'][axis]:.4g} {c.get('unit', 'N per metre of depth')}")
     return (f" In the last {window:.3g} s {', '.join(parts[:-1])}{' and ' if len(parts) > 1 else ''}{parts[-1]} (a range of up to "
             f"{percent(share(c))} % of the pressure, or of the pressure times the wall's length); what is left to change can be several times that.")
 
@@ -909,6 +974,8 @@ def solver_arguments(doc, mesh):
     kwargs.update({k: p["scheme"][k] for k in SCHEME_DEFAULTS})
     kwargs["courant_number"] = float(kwargs["courant_number"])
     kwargs["carbuncle_remedy"] = bool(kwargs["carbuncle_remedy"])
+    if is_axisymmetric(doc):
+        kwargs["coordinate_system"] = "axisymmetric"
     return kwargs
 
 
@@ -1118,10 +1185,12 @@ def run(doc, verbose=True):
         try:
             solved = _engine_solve(mesh, kwargs)
         except cf.CompressibleFlowPositivityError as exc:
+            cause = getattr(exc, "cause", "") or ""
             _refuse_at_run(f"the {exc.quantity} of the cell at ({exc.centroid[0]:.6g}, {exc.centroid[1]:.6g}) m "
                            f"reached zero or below after stage {exc.stage} of step {exc.step} (t = {exc.time:.6g} "
-                           "s); the run stops instead of clipping and returns no result. Lower "
-                           "scheme.courant_number or refine the mesh", path, "E-SOLVE-STOPPED")
+                           "s); the run stops instead of clipping and returns no result. " +
+                           (cause.rstrip(".") if cause else "Lower scheme.courant_number or refine the mesh"),
+                           path, "E-SOLVE-STOPPED")
         except cf.CompressibleFlowCollapseError as exc:
             _refuse_at_run(f"{exc} No result is returned", engine_path(p, path, str(exc)), "E-SOLVE-STOPPED")
         except ValueError as exc:
@@ -1178,6 +1247,8 @@ def run(doc, verbose=True):
                 _note(doc, code, at, f"{n:,} edge-stages of {tag!r} ({count}), {when}{judged}: {words}",
                       run_time=True)
     if steady:
+        _front_stagnation_notes(doc, p, path, solved)
+        _disturbed_inflow_notes(doc, p, path, solved, result)
         m = result.steady_state()
         words = [] if m["settled"] is True else [m["words"]]
         inside = _still_changing(doc, path, solved, mesh)
@@ -1189,6 +1260,62 @@ def run(doc, verbose=True):
     if verbose:
         print("\n".join(result.log))
     return result
+
+
+def _front_stagnation_notes(doc, p, path, solved):
+    """W-STAGNATION-LOW from the engine's front_stagnation_by_tag (a steady study, the state at the end): a
+    stagnation cell of a wall that the supersonic stream meets head on (or a tilted nose blunter than the
+    attached-shock limit) is off Rayleigh's pitot pressure of the inflow by more than STAGNATION_TOLERANCE, above or
+    below (STAGNATION_CORNER_TOLERANCE at the corner with the axis or a symmetry wall, STAGNATION_NOSE_TOLERANCE at a
+    tilted nose); or such a wall could not be judged because the shock before it is not resolved on this mesh."""
+    for tag, (status, worst, cells, ratios, kinds, extra) in (solved.front_stagnation_by_tag or {}).items():
+        at = _misuse_path(p, path, "", "slip_wall", tag)
+        if not status.startswith("judged"):
+            from galerkin import compressible_flow as cf
+            if extra.get("unresolved") and not cf.INJECT["no_unresolved_words"]:
+                across, element = extra.get("elements_across"), extra.get("element")
+                size = ""
+                if across and element:
+                    size = (f" The wall is {across:.2g} elements across (elements of {element:.3g} m); try an element "
+                            f"size of at most {min(0.5 * element, element * across / 8):.3g} m.")
+                _note(doc, "W-STAGNATION-LOW", at,
+                      f"the stagnation pressure of the wall {tag!r}, which the supersonic stream meets blunt, could not "
+                      f"be checked on this mesh ({status[len('not judged: '):]}): do not use this pressure or the "
+                      f"wall's load until it is.{size} A finer mesh does not always give a better value, and a run at "
+                      "another size may not reach a steady state", run_time=True)
+            continue
+        limits = [STAGNATION_NOSE_TOLERANCE if "nose" in kind else
+                  STAGNATION_CORNER_TOLERANCE if "corner" in kind else STAGNATION_TOLERANCE for kind in kinds]
+        over = [j for j, (r, lim) in enumerate(zip(ratios, limits)) if abs(r - 1.0) > lim]
+        if not over:
+            continue
+        k = max(over, key=lambda j: abs(ratios[j] - 1.0))          # the one furthest off, of those over their limit
+        worst = ratios[k] - 1.0
+        side = "above" if worst > 0 else "below"
+        listed = ", ".join(f"{100 * (r - 1):+.1f} %" for r in ratios)
+        _note(doc, "W-STAGNATION-LOW", at,
+              f"the pressure at the stagnation point of the wall {tag!r}, which the supersonic stream meets blunt, "
+              f"is {100 * abs(worst):.1f} % {side} the exact value, Rayleigh's pitot pressure of the inflow, at "
+              f"{kinds[k]} (the stagnation cells: {listed}): do not use this pressure or the wall's load. On a coarse "
+              "mesh this solve can settle in front of a blunt face in a wrong state (a bubble, or a jet along the "
+              "axis); a finer mesh does not always give a better value, and a run at another size may not reach a "
+              "steady state", run_time=True)
+
+
+def _disturbed_inflow_notes(doc, p, path, solved, result):
+    """W-INFLOW-SHOCKED for a supersonic inflow that a shock or an expansion reached by the end (steady study)."""
+    already = set((result.misuse_by_tag().get("shocked_inflow_edge_stages") or {}))
+    for tag, (k, e, first, worst) in (solved.disturbed_inflow_by_tag or {}).items():
+        if not k or tag in already:
+            continue
+        at = _misuse_path(p, path, "", "supersonic_inflow", tag)
+        where = f" from ({first[0]:.4g}, {first[1]:.4g}) m" if first is not None else ""
+        _note(doc, "W-INFLOW-SHOCKED", at,
+              f"at the end the pressure next to {k} of the {e} edges of {tag!r} differs from the prescribed one by "
+              f"more than a ratio of {DISTURBED_RATIO:g} (up to {worst:.3g}): a shock or an expansion from inside "
+              f"has reached this supersonic inflow{where}, where it no longer is the flow outside. The values "
+              "downstream of that point along the inflow are not those of the given inflow; move the boundary "
+              "further out", run_time=True)
 
 
 _HELD = re.compile(r"SubsonicOutflow '([^']*)': a shock driven by its pressure may be held at the exit")
@@ -1328,8 +1455,8 @@ def misuse_in_last_interval(solved):
 
 @dataclass
 class CompressibleRunResult:
-    """A ``flow.compressible2d`` result in SI, per metre of depth: ``solved`` is galerkin's
-    ``CompressibleFlow2DResult``."""
+    """A ``flow.compressible2d`` result in SI, per metre of depth (planar) or over the full revolution
+    (axisymmetric): ``solved`` is galerkin's ``CompressibleFlow2DResult`` or ``CompressibleFlowAxisymmetricResult``."""
     doc: object
     mesh: object
     region_materials: dict
@@ -1342,7 +1469,36 @@ class CompressibleRunResult:
     last_interval: list = field(default_factory=list)
 
     result_format = RESULT_FORMAT
-    field_layout = FIELD_LAYOUT
+
+    @property
+    def axisymmetric(self) -> bool:
+        return self.solver_arguments.get("coordinate_system") == "axisymmetric"
+
+    @property
+    def field_layout(self) -> str:
+        return FIELD_LAYOUTS["axisymmetric" if self.axisymmetric else "2d"]
+
+    def records(self):
+        """``(mass flow (S, B), force (S, B, 2), pressure integral (S, B), impulse (B, 2), names)``: per metre of
+        depth (planar) or over the revolution (axisymmetric), with their quantity names."""
+        s = self.solved
+        if self.axisymmetric:
+            return (s.boundary_mass_flow, s.boundary_force, s.boundary_pressure_integral, s.boundary_impulse,
+                    {"mass_flow": "boundary_mass_flow", "force": "boundary_force", "impulse": "boundary_impulse"})
+        return (s.boundary_mass_flow_per_depth, s.boundary_force_per_depth, s.boundary_pressure_integral_per_depth,
+                s.boundary_impulse_per_depth,
+                {"mass_flow": "boundary_mass_flow_per_depth", "force": "boundary_force_per_depth",
+                 "impulse": "boundary_impulse_per_depth"})
+
+    def edge_weights(self, tag):
+        """``(edges (E, 2), weights (E,))`` of a boundary tag: the edge lengths (planar) or the areas of revolution
+        2 pi r_mid ds (axisymmetric)."""
+        nodes = np.asarray(self.mesh.nodes, dtype=float)
+        edges = np.asarray(self.mesh.boundary_edges[tag], dtype=np.int64).reshape(-1, 2)
+        length = np.linalg.norm(nodes[edges[:, 1]] - nodes[edges[:, 0]], axis=1)
+        if self.axisymmetric:
+            length = 2.0 * math.pi * 0.5 * (nodes[edges[:, 0], 0] + nodes[edges[:, 1], 0]) * length
+        return edges, length
 
     def window(self):
         """The judged window of the per-boundary means: the last tenth of a single study, the last output interval
@@ -1370,11 +1526,9 @@ class CompressibleRunResult:
         t_a, speed, length = acoustic_transit(self.doc, p, g, R, states)
         rho0 = max(st[0] for st in states.values())
         c0 = max(_sound(st, g) for st in states.values())
-        open_length = sum(float(np.sum(np.linalg.norm(
-            np.diff(np.asarray(self.mesh.nodes, float)[np.asarray(self.mesh.boundary_edges[t], int).reshape(-1, 2)],
-                    axis=1)[:, 0], axis=1))) for t, o in zip(s.boundary_tags, is_open) if o)
-        m = steady_measures(s.step_time, s.boundary_mass_flow_per_depth, s.boundary_force_per_depth, end, is_open,
-                            pressure=s.boundary_pressure_integral_per_depth, t_a=t_a,
+        open_length = sum(float(np.sum(self.edge_weights(t)[1])) for t, o in zip(s.boundary_tags, is_open) if o)
+        mass, force, pressure, _impulse, _names = self.records()
+        m = steady_measures(s.step_time, mass, force, end, is_open, pressure=pressure, t_a=t_a,
                             mass_floor=MASS_FLOW_FLOOR * rho0 * c0 * open_length)
         largest = float(np.max(s.step_signal_speed)) if s.step_signal_speed is not None and len(s.step_signal_speed) \
             else speed
@@ -1396,12 +1550,13 @@ class CompressibleRunResult:
     def boundary_means(self) -> dict:
         """Per boundary tag: the mean mass flow and force out over ``window()`` and at the last step, and for an
         open boundary (not a slip wall or periodic) the edge-length-weighted mean pressure and Mach number of the
-        boundary cells at the last kept instant (the cell values next to the edges, not the face states)."""
+        boundary cells at the last kept instant (the cell values next to the edges, not the face states; weighted by
+        the area of revolution when axisymmetric)."""
         s = self.solved
         lo, hi, _what = self.window()
-        q, _n, _ = _window_means(s.step_time, s.boundary_mass_flow_per_depth, lo, hi)
-        f, _n, _ = _window_means(s.step_time, s.boundary_force_per_depth, lo, hi)
-        nodes = np.asarray(self.mesh.nodes, dtype=float)
+        mass, force, _pressure, _impulse, _names = self.records()
+        q, _n, _ = _window_means(s.step_time, mass, lo, hi)
+        f, _n, _ = _window_means(s.step_time, force, lo, hi)
         owner = {}
         for k, tri in enumerate(np.asarray(self.mesh.triangles, dtype=np.int64).tolist()):
             for a, b in ((tri[0], tri[1]), (tri[1], tri[2]), (tri[2], tri[0])):
@@ -1410,13 +1565,12 @@ class CompressibleRunResult:
         out = {}
         for i, tag in enumerate(s.boundary_tags):
             row = {"mass_flow": None if q is None else float(q[i]),
-                   "mass_flow_last_step": float(s.boundary_mass_flow_per_depth[-1, i]) if len(s.step_time) else None,
+                   "mass_flow_last_step": float(mass[-1, i]) if len(s.step_time) else None,
                    "force": None if f is None else [float(c) for c in f[i]],
                    "mean_pressure": None, "mean_mach_number": None}
             if type(conditions[tag]).__name__ not in ("SlipWall", "Periodic"):
-                edges = np.asarray(self.mesh.boundary_edges[tag], dtype=np.int64).reshape(-1, 2)
+                edges, length = self.edge_weights(tag)
                 cells = np.array([owner[(min(a, b), max(a, b))] for a, b in edges.tolist()], dtype=np.int64)
-                length = np.linalg.norm(nodes[edges[:, 1]] - nodes[edges[:, 0]], axis=1)
                 row["mean_pressure"] = float(np.sum(length * np.asarray(s.pressure)[-1, cells]) / length.sum())
                 row["mean_mach_number"] = float(np.sum(length * np.asarray(s.mach_number)[-1, cells]) / length.sum())
             out[tag] = row
@@ -1424,15 +1578,13 @@ class CompressibleRunResult:
 
     def inflow_mass_flow_ratio(self, tag):
         """A supersonic inflow side's mean mass flow over the judged window over the prescribed state's (the
-        prescribed rho u.n summed over the side's edges), or None."""
+        prescribed rho u.n summed over the side's edges, weighted as the totals are), or None."""
         record = ((common.entry(self.doc)[1].get("supersonic_inflow")) or {}).get(tag)
         mean = self.boundary_means().get(tag, {}).get("mass_flow")
         if record is None or mean is None:
             return None
-        nodes = np.asarray(self.mesh.nodes, dtype=float)
         normals, _cells = _boundary_edges(self.mesh)[tag]
-        edges = np.asarray(self.mesh.boundary_edges[tag], dtype=np.int64).reshape(-1, 2)
-        length = np.linalg.norm(nodes[edges[:, 1]] - nodes[edges[:, 0]], axis=1)
+        _edges, length = self.edge_weights(tag)                # lengths, or 2 pi r ds when axisymmetric
         given = float(np.sum(float(record["mass_density"]) * (normals @ np.asarray(record["prescribed_velocity"],
                                                                                    dtype=float)) * length))
         return mean / given if given != 0 else None
@@ -1446,8 +1598,10 @@ class CompressibleRunResult:
         return f" ({k} of its {e} supersonically entering edges at the end{flow})"
 
     def inflow_shocked(self) -> bool:
-        """A supersonic inflow's shocked count grew in the judged part (W-INFLOW-SHOCKED is a warning)."""
-        return "shocked_inflow_edge_stages" in (self.last_interval or [])
+        """A supersonic inflow's shocked count grew in the judged part, or one is disturbed at the end
+        (W-INFLOW-SHOCKED is a warning)."""
+        disturbed = any(k for k, _e, _f, _w in (self.solved.disturbed_inflow_by_tag or {}).values())
+        return "shocked_inflow_edge_stages" in (self.last_interval or []) or disturbed
 
     def misuse_by_tag(self) -> dict:
         """``{count: {tag: edge-stages}}`` of the counts in ``MISUSE_COUNTS`` (tags with none left out)."""
@@ -1471,7 +1625,8 @@ class CompressibleRunResult:
                               if r["mass_flow"] is not None and abs(r["mass_flow"]) > 0 and
                               type(self.solver_arguments["boundary_conditions"][t]).__name__ != "SlipWall")
             if flows:
-                lines.append(f"mass flow out over {what} (kg/(s m)): {flows}")
+                unit = "kg/s, over the revolution" if self.axisymmetric else "kg/(s m)"
+                lines.append(f"mass flow out over {what} ({unit}): {flows}")
             m = self.steady_state()
             if m is not None:
                 lines.append("steady state: " + self._steady_summary()["line"])
@@ -1503,18 +1658,19 @@ class CompressibleRunResult:
 
     def field_specs(self) -> dict:
         n, m = len(self.mesh.nodes), len(self.mesh.triangles)
+        xy = ["r", "z"] if self.axisymmetric else ["x", "y"]
         k = len(self.solved.time)
         per = lambda q: {"quantity": q, "location": "triangles", "shape": [k, m], "time_axis": "time"}
         return {"node_coordinates": {"quantity": "node_coordinates", "location": "nodes", "shape": [n, 2],
-                                     "components": ["x", "y"]},
+                                     "components": xy},
                 "triangles": {"quantity": None, "location": "triangle_connectivity", "shape": [m, 3]},
                 "triangle_regions": {"quantity": None, "location": "triangles", "shape": [m]},
                 "centroid": {"quantity": "centroid", "location": "triangles", "shape": [m, 2],
-                             "components": ["x", "y"]},
+                             "components": xy},
                 "time": {"quantity": "time", "location": "kept_instants", "shape": [k]},
                 "mass_density": per("mass_density"),
                 "velocity": {"quantity": "velocity", "location": "triangles", "shape": [k, m, 2], "time_axis": "time",
-                             "components": ["x", "y"]},
+                             "components": xy},
                 "pressure": per("pressure"), "temperature": per("temperature"), "mach_number": per("mach_number"),
                 "density_residual": {"quantity": "density_residual", "location": "steps",
                                      "shape": [len(self.solved.density_residual)]}}
@@ -1527,10 +1683,11 @@ class CompressibleRunResult:
         _g, _R, mname = gas(doc)
         steps = int(s.step_count)
         out = {"name": doc.si["name"], "physics_name": name, "physics_type": PHYSICS,
-               **results_common.envelope(doc, result_format=RESULT_FORMAT, field_layout=FIELD_LAYOUT,
+               **results_common.envelope(doc, result_format=RESULT_FORMAT, field_layout=self.field_layout,
                                          timing_=results_common.timing(self.timings["mesh"], self.timings["solve"])),
                **results_common.field_maps(self.field_specs()),
                "engine": ENGINE,
+               "coordinate_system": "axisymmetric" if self.axisymmetric else "cartesian",
                "gas": {"material": mname},
                "region_names": list(self.mesh.region_names),
                "regions": {r: {"material": self.region_materials[r],
@@ -1557,9 +1714,8 @@ class CompressibleRunResult:
                                       else "the last tenth of the run"),
                "misuse_last_time": {c: {t: vo(float(v), "time") for t, v in (s.misuse_last_time_by_tag or {})
                                         .get(c, {}).items()} for c in MISUSE_COUNTS},
-               "boundary_impulse_per_depth": {tag: results_common.tagged_array(v, "boundary_impulse_per_depth")
-                                              for tag, v in zip(s.boundary_tags, np.asarray(
-                                                  s.boundary_impulse_per_depth))},
+               self.records()[4]["impulse"]: {tag: results_common.tagged_array(v, self.records()[4]["impulse"])
+                                              for tag, v in zip(s.boundary_tags, np.asarray(self.records()[3]))},
                "minimum_mass_density": vo(float(np.min(s.density)), "mass_density"),
                "minimum_pressure": vo(float(np.min(s.pressure)), "pressure"),
                "maximum_mach_number": float(np.max(s.mach_number)),
@@ -1578,18 +1734,17 @@ class CompressibleRunResult:
         vo = results_common.value_object
         means = self.boundary_means()
         lo, hi, what = self.window()
+        names = self.records()[4]
 
         def value(v, q):
             return None if v is None else vo(v, q)
         return {"boundary_window": {"from": vo(lo, "time"), "to": vo(hi, "time"), "part": what},
-                "boundary_mass_flow_per_depth": {t: {"mean": value(r["mass_flow"], "boundary_mass_flow_per_depth"),
-                                                     "last_step": value(r["mass_flow_last_step"],
-                                                                        "boundary_mass_flow_per_depth")}
-                                                 for t, r in means.items()},
-                "boundary_force_per_depth": {t: (None if r["force"] is None else
-                                                 results_common.tagged_array(np.asarray(r["force"]),
-                                                                             "boundary_force_per_depth"))
-                                             for t, r in means.items()},
+                names["mass_flow"]: {t: {"mean": value(r["mass_flow"], names["mass_flow"]),
+                                         "last_step": value(r["mass_flow_last_step"], names["mass_flow"])}
+                                     for t, r in means.items()},
+                names["force"]: {t: (None if r["force"] is None else
+                                     results_common.tagged_array(np.asarray(r["force"]), names["force"]))
+                                 for t, r in means.items()},
                 "boundary_mean_pressure": {t: vo(r["mean_pressure"], "pressure") for t, r in means.items()
                                            if r["mean_pressure"] is not None},
                 "boundary_mean_mach_number": {t: r["mean_mach_number"] for t, r in means.items()
@@ -1636,7 +1791,7 @@ class CompressibleRunResult:
         results_common.write_model_json(self.doc, outdir / "model.json")
         if self.doc.si["results"]["save_fields"]:
             np.savez_compressed(outdir / "fields.npz", **self.arrays(), result_format=np.array(RESULT_FORMAT),
-                                field_layout=np.array(FIELD_LAYOUT),
+                                field_layout=np.array(self.field_layout),
                                 metadata_json=results_common.metadata_json(summary))
         return outdir
 
@@ -1649,8 +1804,9 @@ def summary_text(doc) -> str:
     transient = doc.si["study"].get("type") == "transient"
     marched = "transient" if transient else "marched to end_time " + shown(doc, f"{path}.end_time")
     lines = [f"{doc.si['name']} (openphysics 0.3)",
-             f"  physics {name}: {PHYSICS}, inviscid ideal gas {mname!r} (gamma {g:g}, R {R:g} J/(kg K)), planar per "
-             f"depth, one value per triangle, {marched}"]
+             f"  physics {name}: {PHYSICS}, inviscid ideal gas {mname!r} (gamma {g:g}, R {R:g} J/(kg K)), "
+             + ("axisymmetric (r, z), totals over the full revolution" if is_axisymmetric(doc) else "planar per depth")
+             + f", one value per triangle, {marched}"]
     def mach(state, velocity):
         speed = math.sqrt(sum(float(v) ** 2 for v in state[velocity]))
         return f" (Mach {speed / math.sqrt(g * state['pressure'] / state['mass_density']):.4g})"
@@ -1668,7 +1824,7 @@ def summary_text(doc) -> str:
         lines.append(f"  {key} on " + ", ".join(names))
     lines.append("  scheme: " + ", ".join(f"{k} {p['scheme'][k]}" for k in SCHEME_DEFAULTS))
     lines.append(f"  element_size {shown(doc, 'mesh.element_size')}")
-    lines.append(f"  result: {RESULT_FORMAT}; layout: {FIELD_LAYOUT}")
+    lines.append(f"  result: {RESULT_FORMAT}; layout: {FIELD_LAYOUTS[doc.component.dimension]}")
     return "\n".join(lines)
 
 
