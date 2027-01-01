@@ -132,7 +132,15 @@ class TimeStepCheck:
     others: dict = field(default_factory=dict)
 
 
-def _others(check):
+def _others(measure, *args):
+    """``measure(*args)``, or None when it fails: the information-only numbers never change the verdict."""
+    try:
+        return measure(*args)
+    except Exception:                                      # noqa: BLE001
+        return None
+
+
+def _others_text(check):
     """The information-only differences, as a sentence (empty when none was measured)."""
     parts = []
     if check.others.get("last_window") is not None:
@@ -155,11 +163,11 @@ def _texts(check, why=""):
                     "that step warns again, halve once more. If a run at a smaller step reports W-FSI-ENERGY or fails, "
                     "go back to the smallest step that did not; if that run still reports this warning, no time step "
                     "may get within 5 % for this case: give the inflow a slower, smooth rise or refine the interface "
-                    f"mesh. This judges only the largest deflection, not forces or late times{_others(check)}{why}"))
+                    f"mesh. This judges only the largest deflection, not forces or late times{_others_text(check)}{why}"))
     elif check.status == "sudden":
         out.append(("W-FSI-TIME-STEP-UNCHECKED",
-                    "an inflow that starts suddenly cannot be checked by comparing time steps; give it a rise (the "
-                    "inflow at the first instant differs from the fluid at rest by more than "
+                    "an inflow or moving wall that starts suddenly cannot be checked by comparing time steps; give it "
+                    "a rise (a prescribed velocity at the first instant differs from the fluid at rest by more than "
                     f"{SUDDEN_START:.0%} of its peak)"))
     elif check.status == "failed":
         out.append(("W-FSI-TIME-STEP-UNCHECKED",
@@ -207,7 +215,7 @@ def check_time_step(solve, kwargs, fine_peak_of, coarse_peak_of, *, first_period
             other = coarse_peak_of(result)
             start = window_start(time, end)
             warns = np.isfinite(other) and other <= GROWTH * fine and abs(fine - other) / fine > TIME_STEP_CHANGE
-            coarse_more = coarse_others_of(result, start) if warns and coarse_others_of is not None else None
+            coarse_more = _others(coarse_others_of, result, start) if warns and coarse_others_of is not None else None
             del result
     except Exception as exc:                               # noqa: BLE001 — any failure of the coarse run is reported
         check = TimeStepCheck("failed", step, fine_peak=fine, first_period=first_period,
@@ -221,8 +229,8 @@ def check_time_step(solve, kwargs, fine_peak_of, coarse_peak_of, *, first_period
         return check
     change = abs(fine - other) / fine
     check = TimeStepCheck("silent", step, change=change, fine_peak=fine, coarse_peak=other, first_period=first_period)
-    if coarse_more is not None and fine_others_of is not None:
-        fine_more = fine_others_of(end, start)
+    fine_more = _others(fine_others_of, end, start) if coarse_more is not None and fine_others_of is not None else None
+    if fine_more is not None:
         check.others = {key: (abs(fine_more[key] - coarse_more[key]) / abs(fine_more[key])
                               if fine_more.get(key) and coarse_more.get(key) is not None else None)
                         for key in ("last_window", "force")}
