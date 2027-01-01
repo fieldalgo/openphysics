@@ -721,7 +721,10 @@ def meshed_of(data):
 def test_k8_a_name_on_both_sides_is_split_by_side():
     _doc, meshed = meshed_of(turek_hron())
     mesh = meshed.mesh
-    assert len(mesh.triangles) - 2 * meshed.split == 5327 and meshed.interface_edges == 130
+    # each split corner adds two triangles to the region mesh (5327 on Linux; macOS's Qhull, with fused multiply-adds,
+    # takes the other diagonal of some cocircular quads and meshes the interior otherwise, 5351 there)
+    assert len(mesh.triangles) - 2 * meshed.split == len(meshed.region_mesh.triangles) and meshed.split > 0
+    assert meshed.interface_edges == 130
     assert meshed.edges_used["prescribed_velocity"]["outer"] == 59
     assert meshed.edges_used["prescribed_displacement"] == {"outer": 5}
     fluid, _f = engine.region_submesh(mesh, "fluid")
