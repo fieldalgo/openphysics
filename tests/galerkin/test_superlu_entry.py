@@ -1,0 +1,170 @@
+# Copyright 2027 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""galerkin's one entry to SciPy's SuperLU (galerkin.core.solve: splu, spilu, spsolve, factorized).
+
+A structurally singular matrix (a row or a column of zeros, two rows whose only entry is in the same column) is refused
+before SuperLU sees it, as SciPy's own function refuses an exactly singular one: SuperLU can end the process on such a
+matrix (a segmentation fault on Linux, Accelerate's exit on macOS). Every other answer is SciPy's, bit for bit.
+"""
+import warnings
+
+import numpy as np
+import pytest
+import scipy.sparse as sp
+import scipy.sparse.linalg as spla
+
+from galerkin import kernels
+from galerkin.core import solve
+
+ZERO_ROW = np.array([[2., 1, 0, 0], [0, 0, 0, 0], [0, 1, 3, 0], [1, 0, 0, 4]])
+ZERO_COLUMN = ZERO_ROW.T.copy()
+SAME_COLUMN = np.array([[2., 1, 0, 0], [0, 0, 5, 0], [0, 0, 3, 0], [1, 0, 0, 4]])    # rows 1 and 2: column 2 only
+SINGULAR = {"a row of zeros": ZERO_ROW, "a column of zeros": ZERO_COLUMN, "one column for two rows": SAME_COLUMN}
+
+
+def _stored_zeros(dense):
+    """``dense`` as CSC with every entry of its zero row stored as a zero: SuperLU's supernodes hold them, the structure
+    does not."""
+    full = dense.copy()
+    full[1] = 1.0
+    matrix = sp.csc_matrix(full)
+    matrix.data[matrix.indices == 1] = 0.0
+    return matrix
+
+
+def _never_called(monkeypatch):
+    for name in ("splu", "spilu", "spsolve", "factorized"):
+        monkeypatch.setattr(spla, name, lambda *a, _name=name, **k: pytest.fail(f"SciPy's {_name} was called"))
+
+
+@pytest.mark.parametrize("name", SINGULAR)
+@pytest.mark.parametrize("fmt", ["csc", "csr", "coo"])
+def test_a_structurally_singular_matrix_is_refused_before_superlu_sees_it(monkeypatch, name, fmt):
+    matrix = sp.csc_matrix(SINGULAR[name]).asformat(fmt)
+    _never_called(monkeypatch)
+    for factor in (solve.splu, solve.factorized):
+        with pytest.raises(RuntimeError, match="^Factor is exactly singular$"):
+            factor(matrix)
+    with pytest.raises(RuntimeError, match="^matrix is singular$"):
+        solve.spilu(matrix)
+    with pytest.warns(spla.MatrixRankWarning, match="^Matrix is exactly singular$"):
+        assert np.isnan(solve.spsolve(matrix, np.ones(4))).all()
+
+
+def test_stored_zeros_do_not_count_as_entries(monkeypatch):
+    matrix = _stored_zeros(ZERO_ROW)
+    assert matrix.nnz == np.count_nonzero(ZERO_ROW) + 4 and solve.structurally_singular(matrix)
+    _never_called(monkeypatch)
+    with pytest.raises(RuntimeError, match="^Factor is exactly singular$"):
+        solve.splu(matrix)
+
+
+def _crashing(kind, seed):
+    """Matrices that end the process in SciPy 1.18.1's splu on Linux (segmentation fault, every time with
+    MALLOC_PERTURB_=165): ``row``, rows of zeros; ``pair``, no row or column of zeros but the first and last rows' only
+    entries in one column."""
+    r = np.random.default_rng(seed)
+    if kind == "row":
+        n = int(r.integers(2, 60))
+        a = (sp.random(n, n, density=r.uniform(.05, .5), random_state=seed) + sp.eye(n) * r.uniform(0, 5)).tocsc()
+        d = np.ones(n)
+        d[r.choice(n, min(n, int(r.integers(1, 4))), False)] = 0
+        a = (sp.diags(d) @ a).tocsc()
+    else:
+        n = int(r.integers(4, 60))
+        a = (sp.random(n, n, density=r.uniform(.05, .5), random_state=seed) + sp.eye(n) * 3).tolil()
+        c = int(r.integers(n))
+        for i in (0, n - 1):
+            a[i] = 0
+            a[i, c] = 1. + i
+        a = a.tocsc()
+    a.eliminate_zeros()
+    return a
+
+
+@pytest.mark.parametrize("kind, seed", [("row", 196), ("pair", 737)])
+def test_matrices_that_end_the_process_in_superlu_are_refused_first(monkeypatch, kind, seed):
+    matrix = _crashing(kind, seed)
+    zero_rows = int((np.asarray(abs(matrix).sum(axis=1)).ravel() == 0).sum())
+    assert (matrix.shape, zero_rows) == (((16, 16), 3) if kind == "row" else ((21, 21), 0))
+    _never_called(monkeypatch)
+    with pytest.raises(RuntimeError, match="^Factor is exactly singular$"):
+        solve.splu(matrix)
+
+
+@pytest.mark.parametrize("name", SINGULAR)
+def test_the_refusals_are_scipys_own(name):
+    """SciPy refuses these small matrices itself (on Linux): the same class and text, spsolve's warning and NaN of the
+    same shape and type; spilu's text is the first part of SuperLU's, which then names its source line."""
+    matrix = sp.csc_matrix(SINGULAR[name])
+    for ours, theirs in ((solve.splu, spla.splu), (solve.factorized, spla.factorized)):
+        with pytest.raises(RuntimeError) as mine:
+            ours(matrix)
+        with pytest.raises(RuntimeError) as scipys:
+            theirs(matrix)
+        assert str(mine.value) == str(scipys.value)
+    with pytest.raises(RuntimeError) as scipys:
+        spla.spilu(matrix)
+    assert "matrix is singular" in str(scipys.value)
+    for rhs in (np.ones(4), np.ones((4, 1)), np.ones((4, 2)), np.ones(4, dtype=complex), sp.csc_matrix(np.ones((4, 1)))):
+        with warnings.catch_warnings(record=True) as mine:
+            warnings.simplefilter("always")
+            ours = solve.spsolve(matrix, rhs)
+        with warnings.catch_warnings(record=True) as scipys:
+            warnings.simplefilter("always")
+            theirs = spla.spsolve(matrix, rhs)
+        assert [(w.category, str(w.message)) for w in mine] == [(w.category, str(w.message)) for w in scipys]
+        assert type(ours) is type(theirs) and ours.shape == theirs.shape and ours.dtype == theirs.dtype
+        assert np.isnan(ours).all() and np.isnan(theirs).all()
+    with pytest.raises(RuntimeError, match="^Factor is exactly singular$"):
+        solve.spsolve(matrix, sp.csc_matrix(np.ones((4, 2))))
+    with pytest.raises(RuntimeError, match="^Factor is exactly singular$"):
+        spla.spsolve(matrix, sp.csc_matrix(np.ones((4, 2))))
+
+
+def _matrices():
+    rng = np.random.default_rng(7)
+    for n, density, dtype in ((30, 0.2, float), (200, 0.03, float), (60, 0.1, complex)):
+        a = sp.random(n, n, density, random_state=rng, format="csc", dtype=float)
+        if dtype is complex:
+            a = a + 1j * sp.random(n, n, density, random_state=rng, format="csc")
+        yield (a + sp.eye(n, format="csc")).tocsc()
+
+
+def test_every_other_answer_is_scipys_bit_for_bit():
+    for matrix in _matrices():
+        rhs = np.arange(1.0, matrix.shape[0] + 1)
+        options = dict(permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.1)
+        assert np.array_equal(solve.splu(matrix, **options).solve(rhs), spla.splu(matrix, **options).solve(rhs))
+        assert np.array_equal(solve.spilu(matrix, drop_tol=1e-3).solve(rhs), spla.spilu(matrix, drop_tol=1e-3).solve(rhs))
+        assert np.array_equal(solve.factorized(matrix)(rhs), spla.factorized(matrix)(rhs))
+        assert np.array_equal(solve.spsolve(matrix, rhs), spla.spsolve(matrix, rhs))
+
+
+def test_a_numerically_singular_matrix_is_left_to_superlu():
+    matrix = sp.csc_matrix(np.array([[1.0, 2.0], [2.0, 4.0]]))
+    assert not solve.structurally_singular(matrix)
+    with pytest.raises(RuntimeError, match="^Factor is exactly singular$"):
+        solve.splu(matrix)
+
+
+def test_scipys_function_is_looked_up_at_each_call(monkeypatch):
+    """A test that replaces scipy.sparse.linalg.splu still sees every factor."""
+    seen = []
+    original = spla.splu
+    monkeypatch.setattr(spla, "splu", lambda *a, **k: seen.append(a[0].shape) or original(*a, **k))
+    solve.splu(sp.eye(3, format="csc"))
+    assert seen == [(3, 3)]
+
+
+def test_anything_but_a_square_sparse_matrix_is_left_to_scipy():
+    for matrix in (np.eye(3), sp.csc_matrix((0, 0)), sp.csc_matrix(np.ones((2, 3)))):
+        assert not solve.structurally_singular(matrix)
+    with pytest.raises(ValueError), warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        solve.splu(sp.csc_matrix(np.ones((2, 3))))
+
+
+def test_simcase_and_sipi_reach_it_through_kernels():
+    assert (kernels.splu, kernels.spilu, kernels.spsolve, kernels.factorized) == \
+        (solve.splu, solve.spilu, solve.spsolve, solve.factorized)
