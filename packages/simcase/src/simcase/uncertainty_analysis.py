@@ -894,7 +894,7 @@ class UncertaintyResult:
         text = json.dumps(self.as_dict(), indent=1, allow_nan=False) + "\n"
         target, temporary = out / "uncertainty.json", out / "uncertainty.json.tmp"
         try:                                          # whole or not at all: an interrupt leaves no half file
-            temporary.write_text(text, encoding="utf-8")
+            temporary.write_text(text, encoding="utf-8", newline="\n")      # the same bytes on Windows (no CRLF)
             os.replace(temporary, target)
         finally:
             temporary.unlink(missing_ok=True)
@@ -1167,9 +1167,9 @@ def uncertainty(spec, model=None, out=None, resume: bool = False, workers=None) 
                 done.add(k)
             with log_path.open("r+b") as f:           # drop an incomplete last line before appending
                 f.truncate(keep_bytes)
-            log = log_path.open("a", encoding="utf-8")
+            log = log_path.open("a", encoding="utf-8", newline="\n")
         else:
-            log = log_path.open("w", encoding="utf-8")
+            log = log_path.open("w", encoding="utf-8", newline="\n")     # one LF per line on Windows too
             log.write(json.dumps(header) + "\n")
             log.flush()
     check_thresholds(set())
