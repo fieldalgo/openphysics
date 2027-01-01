@@ -24,12 +24,14 @@ from pathlib import Path
 
 import numpy as np
 
+import simcase
+
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import studio_magnetics2d_fixtures as mfx  # noqa: E402  (save_mesh, load_mesh)
 
 FIXTURES = HERE / "studio_session_fixtures"
-STATIC = HERE.parents[1] / "packages" / "simcase" / "src" / "simcase" / "studio" / "static"
+STATIC = Path(simcase.__file__).parent / "studio" / "static"     # the imported package's, also in the installed run
 F64_TOL, F32_TOL = 1e-9, 1e-6
 MAX_BYTES = 2_000_000
 CASES = ("tube", "filling")

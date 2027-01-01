@@ -89,6 +89,17 @@ def test_the_range_lists_added_copied_and_renamed_test_files_at_its_end(tmp_path
     git(repo, "add", ".")
     git(repo, "commit", "-q", "-m", "change")
     assert preflight.added_test_files(base, "HEAD", cwd=repo) == ["tests/test_new.py", "tests/test_renamed.py"]
+    assert preflight.added_helper_files(base, "HEAD", cwd=repo) == ["tests/helper.py"]
+
+
+def test_a_new_helper_that_reads_the_checkout_fails_the_check(tmp_path, monkeypatch):
+    (tmp_path / "helper.py").write_text('STATIC = ROOT / "packages" / "simcase" / "src"\n')
+    monkeypatch.setattr(preflight, "added_test_files", lambda base, head: [])
+    monkeypatch.setattr(preflight, "added_helper_files", lambda base, head: ["helper.py"])
+    monkeypatch.setattr(preflight, "git", lambda *args, **kwargs: "")
+    said = []
+    assert preflight.check("a", "b", tmp_path, run=False, out=said.append) == 1
+    assert said[-1].startswith("FAIL helper.py:1: reads the checkout's package files")
 
 
 def test_a_file_with_no_default_test_collects_nothing(tmp_path):
