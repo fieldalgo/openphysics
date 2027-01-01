@@ -372,7 +372,9 @@ curves its elements, and no warning.
 stepped pin, a rounded edge, two parts touching in two holes), and each face has its own normal. The server takes the
 worker's pairs of faces for every structural study with an interface in contact (version 16 section 18.2.1): each
 contact triangle carries the pair of faces it lies on, and each point where the gap is weighed takes the normal of
-the face of the triangle that holds it, never of the nearest face. Each curved face is fitted on its own PLC vertices,
+the CAD face of the slave face the engine made the point on (the engine names each point's face), never of the
+nearest face, and the point is not found again from its coordinates: on a curved six-node face its rim lies off the
+corner triangles. Each curved face is fitted on its own PLC vertices,
 which lie on it. A face whose fit cannot be used takes its triangles' outward normals instead, as a free-form face
 does, with `W-CONTACT-P1-CURVED` at order 1: a face with too few points for its surface (a small cone, sphere or torus
 on a coarse mesh), or one whose fitted surface misses its points by more than 10⁻⁶ of the face's size (the points then
@@ -517,10 +519,17 @@ only when the study solves a contact pair:
   - the conditions of section 11.5, as the engine checks them: each vertex's weighted gap is at least −10⁻⁹ of the
     largest displacement;
   - each group of bonded bodies balances its loads, reactions and contact forces within 10⁻⁹ of the run's forces;
+  - each point's normal, before the solve, as the engine asks it: the normal given at each point leaves the engine's
+    face normal there (the triangle's at order 1, the curved six-node face's own at order 2) by no more than that
+    face bends at its triangle, `θ`: the largest angle between the triangle and a neighbour sharing an edge on the
+    same CAD face, and, where the face is fitted, between the fitted normals at the triangle's corners (what the
+    surface turns across it, which a triangle without a neighbour on its face has). The weighted gap is measured along
+    the normal the solve used, so a wrong normal passes it; it does not pass this;
   - each pair's `force_n` equals `−∫ p n dA` of its own vertex pressures over the slave's contact triangles, `n` each
-    triangle's outward normal, within `2 (1 − cos(θ/2))` of `|force_n|`, `θ` the largest angle between two
-    neighbouring triangles of one CAD face of the pair, and within 10⁻⁹ on a flat pair. The weighted gap is measured
-    along the normal the solve used, so a wrong normal passes it; it does not pass this;
+    triangle's outward normal, within `2 sin(δ/2)` of the pair's normal force `∫ p dA`, `δ` the largest angle
+    between a normal the solve used and its point's triangle, and within 10⁻⁹ on a flat pair: the two differ by
+    `∫ p |n − n_face| dA`, at most `2 sin(δ/2) ∫ p dA`. An even pressure alone would keep them within
+    `2 (1 − cos(θ/2))`; a pressure that varies along a curved face does not;
   - each pair's two forces are equal and opposite: the contact forces the nodes of each group of bonded bodies
     receive equal the forces of its pairs (each pair's force on the slave, and its opposite on the master), within 10⁻⁹
     of the sum of those pairs' forces, reactions kept out;
