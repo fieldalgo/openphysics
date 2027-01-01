@@ -212,6 +212,46 @@ def revolved(outer, inner, angle=90):
             "conditions": []}
 
 
+def arc_pair(radius, width_mm, height=10.0, thick=3.0):
+    """A thin arc seat (body3: r from radius - thick to radius, y 0 to height) and the arc piece resting on it (body6:
+    r from radius to radius + thick, stepped so that its outer face, r = radius + thick, spans only y 0 to 3 mm),
+    both revolved about y by the angle whose arc at ``radius`` is ``width_mm``: the two touch on the cylinder of
+    ``radius``."""
+    angle = math.degrees(width_mm / radius)
+    seat = [(radius - thick, 0), (radius, 0), (radius, height), (radius - thick, height)]
+    piece = [(radius, 0), (radius + thick, 0), (radius + thick, 3), (radius + thick / 3, 3),
+             (radius + thick / 3, height), (radius, height)]
+    return revolved(seat, piece, angle=angle)
+
+
+def _arc_sketch(sid, pre, pts, arc):
+    """A polygon sketch as _poly with one of its sides an arc: ``arc`` = (i, centre): the side from point i to point
+    i + 1 is the arc about ``centre`` (its start the lower-angle end)."""
+    doc = _poly(sid, pre, pts)
+    i, centre, start, end = arc
+    n = len(pts)
+    doc["lines"] = [ln for ln in doc["lines"] if ln["id"] != f"{pre}e{i}"]
+    doc["points"].append({"id": f"{pre}o", "xy": [centre[0] + 0.1, centre[1] - 0.1]})
+    # the arc's two ends fix its centre up to the side; its x fixes that (its y would be redundant)
+    doc["constraints"] += [{"id": f"{pre}ox", "kind": "coordinate", "point": f"{pre}o", "axis": "x", "value": centre[0]}]
+    doc["arcs"] = [{"id": f"{pre}e{i}", "center": f"{pre}o", "start": f"{pre}p{start}", "end": f"{pre}p{end}"}]
+    assert n > 2
+    return doc
+
+
+def sphere_seat():
+    """A spherical cap (body6: the part of the sphere of radius 10 mm about (0, 10) mm in (r, y) below y = 3.572 mm,
+    its rim at 50 degrees from the pole) seated in a block (body3: r 0 to 12, y -3 to 3.572, with the cap's cavity),
+    both revolved by 90 degrees about y: the two touch on the sphere."""
+    s, c = math.sin(math.radians(50)), math.cos(math.radians(50))
+    ax, ay = 10 * s, 10 - 10 * c
+    seat = [(0, -3), (12, -3), (12, ay), (ax, ay), (0, 0)]           # e3 the arc from (ax, ay) down to the pole
+    cap = [(0, 0), (ax, ay), (0, ay)]                                 # q-e0 the arc from the pole up to the rim
+    doc = revolved(seat, cap)
+    doc["commands"][0] = _arc_sketch("sketch1", "", seat, (3, (0, 10), 4, 3))
+    doc["commands"][2] = _arc_sketch("sketch4", "q-", cap, (0, (0, 10), 0, 1))
+    return doc
+
 def _circles(sid, plane, pre, centres, r):
     pts, rims, cons = [], [], []
     for k, (x, y) in enumerate(centres):
@@ -402,6 +442,48 @@ MEASURED22 = {
             "order 2 (1.6 %): 5 %. " + OVERLAP_TEXT + " Measured: 2.200e-5 mm at h 2.5 mm and 1.436e-5 mm at "
             "h 1.25 mm at order 1 (34.7 %, so 69.5 %), 6.350e-5 and 4.665e-5 mm at order 2 (26.5 %, so 53.1 %).")},
 }
+# CT25 and CT26: the tolerances against the independent code (cad_contact_reference.solve), measured with it before
+# the fix (2027-01-01) on the worker's meshes of the fixtures: twice that code's own relative change from the run's
+# mesh to the same model meshed at half the size, and at least 5 % (CT6's rule), each run's order taking the change
+# measured at its coarser mesh (the finer run changes less); the overlap as section 11.8 defines it
+MEASURED25 = {
+    "arc_r50": {"normal_force_tol": {1: 0.05}, "force_tol": {1: 0.05}, "overlap_tol": {1: 1.619}},
+    "arc_r200": {"normal_force_tol": {2: 0.05}, "force_tol": {2: 0.05}, "overlap_tol": {2: 1.598}},
+    "sphere_seat": {"normal_force_tol": {1: 0.05, 2: 0.05}, "force_tol": {1: 0.05, 2: 0.05},
+                    "overlap_tol": {1: 0.100, 2: 0.071}},
+    "text": (
+        "Shallow curved contacts where the pressure varies along the curve (the second review, 2027-01-01). Arcs: a thin "
+        "steel seat (body3, r 47 to 50 mm, y 0 to 10 mm) and a steel arc piece on it (body6, r 50 to 53 mm, stepped so "
+        "that its outer face spans only y 0 to 3 mm), both revolved about y by the angle whose arc at r 50 mm is 10 mm "
+        "(11.46 degrees); the seat's inner face held, the piece held by dy = dz = 0 on its z = 0 plane, 1000 N toward "
+        "the axis at the middle angle spread over the piece's outer face, so the pressure varies across the contact "
+        "(the load is low on the piece) and along it; the piece the slave; order 1 at h 2 and 1 mm. The same with r 200 "
+        "mm and an arc of 20 mm (5.73 degrees, r 197 to 203 mm), order 2 at h 2 and 1 mm. A spherical cap (body6: the "
+        "sphere of radius 10 mm about (0, 10) mm in (r, y) below y = 3.572 mm, its rim at 50 degrees from the pole) in a "
+        "block with its cavity (body3, r 0 to 12 mm, y -3 to 3.572 mm), a quarter revolved by 90 degrees, both cut "
+        "planes of each body held by symmetry, the block's bottom held, 10 MPa on the cap's top; orders 1 and 2 at h 3 "
+        "mm. Statics, within 1e-9: on the arcs the dy = dz support takes no force along x, so the contact's force on the "
+        "piece along x equals its load and the seat's reaction the total load; on the cap the symmetry planes take no "
+        "force along y. Against the independent code on the record's mesh: normal_force_n and force_n within 5 %, the "
+        "area within one ring, the pressing vertices differing only next to its boundary, and max_overlap_mm as section "
+        "11.8 defines it. Measured with that code beforehand (the fixed server's meshes; for r 200 mm, which that "
+        "server refuses with reason contact, the mesh of a separated run with the piece held): r 50 order 1, normal "
+        "force 1001.754 N at h 2 mm and 1001.773 N at h 1 mm, overlap 3.359e-5 and 6.403e-6 mm (80.9 %, so 161.9 %); "
+        "r 200 order 2, 1000.423 and 1000.425 N, overlap 3.444e-5 and 6.929e-6 mm (79.9 %, so 159.8 %); the cap, order 1 "
+        "553.212 and 555.081 N at h 3 and 1.5 mm, overlap 1.083e-5 and 1.137e-5 mm (5.0 %, so 10.0 %), order 2 554.282 "
+        "and 555.579 N, overlap 1.701e-5 and 1.761e-5 mm (3.6 %, so 7.1 %); every force within 1.0 % between the two "
+        "meshes, so 5 %. Each run lists its surface, so every_contact_run checks the force with the true normal."),
+    "curved": {
+        "pin_tol": 0.05, "sphere_tol": 0.05,
+        "text": (
+            "element_shape curved at order 2 (version 16 section 17; straight leaves the key out): CT19's pin in its blind hole at h 2.5 mm, and "
+            "CT25's spherical cap in its seat at h 3 mm with the cap the slave and then the seat the slave, each run "
+            "with straight and with curved elements. Each curved run must solve, meet the statics of its straight twin "
+            "(within 1e-9), pass every_contact_run (the curved elements' area added to the force check's bound) and "
+            "give a normal force within 5 % of its straight twin's: twice the independent code's own change of the "
+            "order 2 normal force from h to h/2, and at least 5 % (the pin 0.79 %, CT19; the cap 0.23 %, CT25).")},
+}
+
 def cylinder(point_mm, axis, radius_mm):
     return {"kind": "cylinder", "point_mm": point_mm, "axis": axis, "radius_mm": radius_mm}
 
@@ -1209,6 +1291,16 @@ def build():
                                                                       "the reference's pressing and open vertices"},
                            **(extra or {}), "if_mesh_not_whole": "not_compared"}}
 
+    def reference25(label, order, g):
+        return {"op": "same_mesh_contact_reference", "label": label, "reference": "cad_contact_reference.solve",
+                "expect": {"normal_force_n": {"tol": {"rel": g["normal_force_tol"][order]}},
+                           "max_overlap_mm": {"tol": {"rel": g["overlap_tol"][order]}},
+                           "force_n": {"tol": {"abs_of_norm": g["force_tol"][order]}},
+                           "area_mm2": {"tol": {"abs": "one ring"}},
+                           "pressing_vertices": {"differ_only_within": "one slave triangle of the boundary between "
+                                                                      "the reference's pressing and open vertices"},
+                           "if_mesh_not_whole": "not_compared"}}
+
     g19, g20, g21 = MEASURED22["CT19"], MEASURED22["CT20"], MEASURED22["CT21"]
     # CT19: a pin in a blind hole, touching its wall (a cylinder) and its bottom (a plane) as one pair
     pin = seated("body6", ["start", "end"])
@@ -1336,6 +1428,86 @@ def build():
             "does not touch has no contact area, no values.contacts entry and no effect (section 11.8).")})
 
 
+    # CT25 to CT27 (the second review, 2027-01-01, registered before the fix): shallow curved faces under a pressure
+    # that varies along them, elements curved at order 2, and a pair with one body left out of the study
+    g25 = MEASURED25
+    piece = ("body6", "revolve5", "sketch4")
+    arc_steps = []
+    for fixture, radius, width, order, hs in (("arc_r50", 50.0, 10.0, 1, (2.0, 1.0)),
+                                              ("arc_r200", 200.0, 20.0, 2, (2.0, 1.0))):
+        half = width / radius / 2
+        arc_steps += [{"op": "start", "fixture": fixture}, material("body3", "steel"), material("body6", "steel"),
+                      cond("fixed", [face("side/e3", "body3", "revolve2", "sketch1")]),
+                      cond("displacement", [face("start", *piece)], dy=0, dz=0),
+                      cond("force", [face("side/q-e1", *piece)], fx=-1000 * math.cos(half), fy=0.0,
+                           fz=1000 * math.sin(half))]
+        for h in hs:
+            label = f"r{int(radius)}-h{int(h)}"
+            arc_steps += [{"op": "run", "label": label, "interface": contact("body6", "body3"), "study": study(order),
+                           "h_mm": h, "surfaces": [cylinder([0, 0, 0], [0, 1, 0], radius)],
+                           "expect": statics("~body3|body6", "body6", 0, "fixed")},
+                          reference25(label, order, g25[fixture])]
+    sphere_steps = [{"op": "start", "fixture": "sphere_seat"}, material("body3", "steel"), material("body6", "steel"),
+                    cond("symmetry", seated("body3", ["start", "end"])), cond("symmetry", seated("body6", ["start", "end"])),
+                    cond("fixed", seated("body3", ["side/e0"])), cond("pressure", seated("body6", ["side/q-e1"]), pa=1e7)]
+    for order in (1, 2):
+        label = f"sphere-o{order}"
+        sphere_steps += [{"op": "run", "label": label, "interface": contact("body6", "body3"), "study": study(order),
+                          "h_mm": 3.0, "surfaces": [sphere([0, 10, 0], 10)],
+                          "expect": statics("~body3|body6", "body6", 1, "fixed")},
+                         reference25(label, order, g25["sphere_seat"])]
+    cases.append({
+        "id": "CT25", "criteria": [2, 4], "status": "registered",
+        "title": "Shallow curved contacts under a pressure that varies along them: two arcs and a spherical cap",
+        "start": "arc_r50", "steps": arc_steps + sphere_steps, "expect_text": g25["text"]})
+
+    # CT26: curved elements at order 2
+    g26 = MEASURED25["curved"]
+    pin_steps = [material("body3", "steel"), material("body6", "steel"), cond("symmetry", cup), cond("symmetry", pin),
+                 cond("fixed", seated("body3", ["side/e0"])), cond("pressure", seated("body6", ["side/q-e2"]), pa=1e7)]
+    runs26 = []
+    for shape in ("straight", "curved"):
+        runs26.append({"op": "run", "label": f"pin-{shape}", "interface": contact("body6", "body3"),
+                       "study": study(2, **({"element_shape": "curved"} if shape == "curved" else {})), "h_mm": 2.5,
+                       "surfaces": [cylinder([0, 0, 0], [0, 1, 0], 10)],
+                       "expect": {**statics("~body3|body6", "body6", 1, "fixed"),
+                                  **({"normal_force_vs": {"run": "pin-straight", "tol": {"rel": g26["pin_tol"]}}}
+                                     if shape == "curved" else {})}})
+    seat26 = [{"op": "start", "fixture": "sphere_seat"}] + sphere_steps[1:7]
+    for slave, master in (("body6", "body3"), ("body3", "body6")):
+        for shape in ("straight", "curved"):
+            label = f"sphere-{slave}-{shape}"
+            seat26.append({"op": "run", "label": label, "interface": contact(slave, master),
+                           "study": study(2, **({"element_shape": "curved"} if shape == "curved" else {})),
+                           "h_mm": 3.0, "surfaces": [sphere([0, 10, 0], 10)],
+                           "expect": {**statics("~body3|body6", "body6", 1, "fixed"),
+                                      **({"normal_force_vs": {"run": f"sphere-{slave}-straight",
+                                                              "tol": {"rel": g26["sphere_tol"]}}}
+                                         if shape == "curved" else {})}})
+    cases.append({
+        "id": "CT26", "criteria": [2, 7], "status": "registered",
+        "title": "Curved elements at order 2: a pin in a blind hole and a spherical seat, either body the slave",
+        "start": "pin_in_hole", "steps": pin_steps + runs26 + seat26, "expect_text": g26["text"]})
+
+    # CT27: a pair with one body left out of the study
+    three = [material("body3", "steel"), material("body8", "steel"), material("body12", "steel"),
+             cond("fixed", [face("start")]), cond("pressure", ["body8/extrude6/sketch5/side/b-right"], pa=1e6)]
+    runs27 = [{"op": "run", "label": name, "interface": state("body8", "body12", name),
+               "study": study(1, bodies=["body3", "body8"]), "h_mm": 2.5,
+               "expect": {"pairs_absent": ["body8", "body12"], "studio_reads": "isCadStructuralRecord"}}
+              for name in ("contact", "separated")]
+    cases.append({
+        "id": "CT27", "criteria": [6], "status": "registered",
+        "title": "A pair with one of its bodies left out of the study: the run, overlaps and Studio's reading",
+        "start": "three_blocks", "steps": three + runs27,
+        "expect_text": (
+            "Three steel blocks 10 x 10 x 5 mm stacked (body3, body8, body12), body3's bottom held, 1 MPa on a side of "
+            "body8; a structural study of body3 and body8 only (bodies), the top block left out, at order 1 and "
+            "h 2.5 mm, with the pair body8 | body12 set once in contact and once separated. The study leaves body12 out, "
+            "so its pair with body8 is not solved: each run solves (a record, not a refusal), the record's "
+            "values.overlaps and values.contacts have no entry for the pair, and Studio's reader of a structural record "
+            "(isCadStructuralRecord in workspace-cad-heat-record.mjs, run by Node) accepts the record.")})
+
     return cases, lame, beams
 
 
@@ -1361,6 +1533,11 @@ def fixtures():
         "small_cone": revolved([(0, 0), (6, 0), (6, 4), (4, 4), (0, 2)], [(0, 2), (4, 4), (0, 4)], angle=10),
         "gap_stack": gap_stack(),
         "cone_ring": cone_ring(9.0),
+        "arc_r50": arc_pair(50.0, 10.0),
+        "arc_r200": arc_pair(200.0, 20.0),
+        "sphere_seat": sphere_seat(),
+        "three_blocks": boxes((10, 10, 5), [("body8", face("end"), 0, 0, (10, 10, 5)),
+                                            ("body12", "body8/extrude6/sketch5/end", 0, 0, (10, 10, 5))]),
     }
 
 

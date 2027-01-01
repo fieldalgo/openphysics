@@ -508,6 +508,22 @@ def check_run(model, judge, rec, e, label, results):
         elif key == "walls_force_n":
             total = np.sum([rec.contacts[t]["force_n"] for t in ("~body8|body12", "~body12|body16")], axis=0)
             _vec(name, judge, total, want["value"], want["tol"])
+        elif key == "normal_force_vs":
+            if want["run"] not in results:
+                judge.skip(name, f"its run {want['run']} gave no record")
+                continue
+            other = results[want["run"]][0]
+            (tag,) = list(rec.contacts)
+            a, b = rec.contacts[tag]["normal_force_n"], other.contacts[_tag(other, tag)]["normal_force_n"]
+            judge.check(name, abs(a / b - 1) <= want["tol"]["rel"], f"{a!r} N against {want['run']}'s {b!r} N, "
+                        f"relative {abs(a / b - 1):.3e} (gate {want['tol']['rel']})")
+        elif key == "pairs_absent":
+            bodies = set(want)
+            for part in ("overlaps", "contacts"):
+                names = [t for t in (rec.values.get(part) or {}) if set(t[1:].split("|")) == bodies]
+                judge.check(f"{name} {part}", not names, f"values.{part} keys {list(rec.values.get(part) or {})}")
+        elif key == "studio_reads":
+            judge.check(name, *studio_reads(rec.record, want))
         elif key in ("contact_force_balances_load", "reaction_balances_load", "contact_moment_balances_load"):
             statics_check(judge, rec, key, want, name)
         elif key == "reported":
@@ -557,6 +573,28 @@ def run_step(model, step, judge, results):
     if rec.contacts:
         every_contact_run(judge, rec, step["label"], step)
 
+
+
+def studio_reads(record, function):
+    """Studio's reader of a record (workspace-cad-heat-record.mjs), run by Node: (accepted, detail)."""
+    import shutil
+    import subprocess
+    if not shutil.which("node"):
+        raise NotRun("Node.js is not installed")
+    from simcase.studio import cad_replay
+    module = (Path(cad_replay.__file__).parent / "static" / "workspace-cad-heat-record.mjs").as_uri()
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "record.json"
+        path.write_text(json.dumps(record), encoding="utf-8")
+        script = (f"import * as R from {json.dumps(module)}; import {{readFileSync}} from 'node:fs';"
+                  f"const r = JSON.parse(readFileSync({json.dumps(str(path))}, 'utf8'));"
+                  f"console.log(JSON.stringify(R.{function}(r)));")
+        done = subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True,
+                              timeout=120, check=False)
+    if done.returncode != 0:
+        return False, f"node failed: {done.stderr[-400:]}"
+    got = json.loads(done.stdout.strip().splitlines()[-1])
+    return got is True, f"{function} gave {got!r}"
 
 
 # ---- the checks of every run with a contact (the corpus's every_contact_run) ---------------------
