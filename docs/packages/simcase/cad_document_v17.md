@@ -520,8 +520,17 @@ a flat contact in which everything presses is the costliest.
 - Before the solve the memory is counted from the mesh and the contact areas, in a child with its own limit, as version
   16 section 15.4 does for a static solve. A count above the run's memory limit is refused with `contact_memory` and
   nothing is factored. The watchdog stays.
-- The count's form and its figures are those of the engine's method, measured on it before the limits are set, as
-  section 6 did for modes, so that no run that fits is refused. None is fixed here.
+- **The count** (order 1). The engine factors one matrix that couples the two sides of each pair as a shared node
+  would, so the count is that of section 6's modes count (`simcase.modes_factor_counts`) on the mesh with the two
+  sides of each contact pair joined into one node, under the supports: what the run holds as it begins plus 11.0
+  bytes per counted entry. A run of at most 10,000 unknowns is not counted. The refusal's `need_mb` is the count
+  rounded up.
+- **Its figures.** Measured on whole runs of two blocks and of two plates side by side, the pair in contact over its
+  whole face (`tests/simcase/data/cad_memory_contact.json`): 11.46 to 16.4 bytes per entry on the blocks and 18.1 to
+  28.9 on the plates, from 10.7 million to 626 million entries, falling as the mesh grows, toward the 8 of the
+  factor's own numbers. 11.0 is under every measured run and under the 11.2 that the blocks' trend gives at
+  1.1 billion entries (a run of about 12,800 MB), so that no run that fits is refused; the watchdog covers the rest.
+  The iteration's vectors are inside what was measured. Order 2 is measured when its solve lands.
 
 ### 11.11 Candidate cases
 
@@ -587,8 +596,8 @@ no handling of its own (section 11.6); the warning `W-CONTACT-P1-CURVED` (sectio
 **Also settled by them**: the balance before the solve as a linear programme, and the floors of touching and pressing
 (section 11.6).
 
-**Left to the engine's measurements**: the memory count (section 11.10), whose check at CAD sizes the engine part
-makes.
+**Settled by the server's measurements**: the memory count at order 1 (section 11.10); at order 2 it is measured when
+the engine takes it.
 
 ## 12. The worker's reply: an assembly's display meshes shared (protocol 11)
 

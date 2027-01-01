@@ -933,6 +933,22 @@ def _contact_refusal(exc):
                 params=dict(reason="contact_settle", iterations=getattr(exc, "iterations", None)))
 
 
+def contact_memory_refusal(check, vertices):
+    """CAD_STRUCTURE ``contact_memory`` (section 11.10): ``params`` ``{reason, unknowns, contact_vertices, need_mb,
+    limit_mb, element_order}``, ``need_mb`` the counted memory rounded up."""
+    from . import cad_limits
+    need, limit = math.ceil(check["factor_mb"]), cad_limits.limit_mb()
+    if check["method"] == "count":
+        why = f"would need about {need:,} MB, over the {limit:,} MB memory limit"
+    elif check["method"] == "count_capped":
+        why = f"would need more memory than the {limit:,} MB limit allows: counting it alone passed its share of the limit"
+    else:
+        why = f"could not be counted within the {limit:,} MB memory limit ({check.get('reason', 'unknown')})"
+    return _refused("CAD_STRUCTURE", f"The contact solve of {check['unknowns']:,} unknowns {why}; nothing was factored. Use "
+                    "a larger mesh size.", reason="contact_memory", unknowns=int(check["unknowns"]),
+                    contact_vertices=int(vertices), need_mb=need, limit_mb=limit, element_order=1)
+
+
 def _solve_contact(mesh, inputs, el, report):
     """A structural study with pairs in contact at element order 1 (sections 11.5 to 11.8): simcase's
     ``solve_matched_contact3d`` on the split mesh, the record's values with ``contacts`` after ``overlaps``,
@@ -941,6 +957,10 @@ def _solve_contact(mesh, inputs, el, report):
     s = inputs["structure"]
     contacts = s["contacts"]
     pairs = [(f"{c['tag']}@{c['slave']}", f"{c['tag']}@{c['master']}") for c in contacts]
+    from . import cad_fill
+    check = cad_fill.contact_check(mesh.nodes, mesh.cells, mesh.source, el.prescribed)
+    if not check["fits"]:
+        return contact_memory_refusal(check, sum(len(np.unique(mesh.galerkin.tagged_faces[a])) for a, _ in pairs))
     report("structure")
     E = {b: s["bodies"][b]["E"] for b in mesh.bodies}
     normals = [contact_normals(inputs, mesh, c) for c in contacts]
