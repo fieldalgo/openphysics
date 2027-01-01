@@ -504,7 +504,7 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** 2D compressible flow: the Euler and Navier–Stokes equations of an ideal gas: not established: "spread between the directions 2.40 %"
 - **Item** ([Axisymmetric flow](../packages/galerkin/compressible_flow.md#axisymmetric-flow)): Id: A1; Criterion: every wrong blunt run warned, over the first runs that give 6 wrong ones (M 2.4–4.5, face radius 0.08–0.12 m, h 21–42 mm); Measured: 6 wrong in 9 runs. Warned: −22 %, −14 %, −27 %. **Not warned:** −9.3 % (M 4.5, 33 mm), −7.3 % (M 3.8, 0.08 m, 28 mm), −5.6 % (M 3.6, 21 mm). A 10th run, queued early and not counted: −7.5 %, not warned; Verdict: **registered, not met**
-  - **Cause:** "a coarse answer **without** the bubble"
+  - **Cause:** "they missed coarse faces"
   - **Next action:** not documented
   - **Impact:** 2D compressible flow: the Euler and Navier–Stokes equations of an ideal gas: not established: "−9.3 % (M 4.5, 33 mm)"
 - **Item** ([Axisymmetric flow](../packages/galerkin/compressible_flow.md#axisymmetric-flow)): Id: A2; Criterion: no warning on at least 10 correct runs, 5 of them planar; Measured: 3 correct runs, all quiet: the nozzle example (mass flow −0.86 %), a planar nozzle at a 3.5 bar back pressure (−0.89 %), a blunt face at M 4 and 13 mm (−0.36 %). The rest were not within 1 %: the cone example −6.8 % next to its tip; blunt faces −1.2 to −2.1 %; two planar steps whose inflow the step chokes (W-INFLOW-SHOCKED). Two planar wedges, measured again after a fault in the measuring script was fixed (the solve unchanged): +2.3 % and −13.4 % at their worst wall cell; Verdict: **registered, not met** (too few correct runs)
@@ -512,13 +512,17 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** 2D compressible flow: the Euler and Navier–Stokes equations of an ideal gas: not established: "3 correct runs, all quiet"
 - **Item** ([Axisymmetric flow](../packages/galerkin/compressible_flow.md#axisymmetric-flow)): Id: A3; Criterion: each warned run, rerun at the advised size: within 5 % or warned again; Measured: M 3.5 at 9.2 mm −8.0 % and M 2.8 at 12 mm −10.5 %, each warned only with W-NOT-STEADY; the 0.09 m face at 10.8 mm −18 %, warned again (5.4 mm advised; at 5.4 mm −16.7 %, warned again, 2.7 mm advised); planar M 4 at 7 mm −2.3 %; Verdict: **registered, not met**: two reruns are more than 5 % off and carry only W-NOT-STEADY
-  - **Cause:** "Refining does not always help"
+  - **Cause:** "the bubble stayed at h 10.8 and 5.4 mm"
   - **Next action:** not documented
   - **Impact:** 2D compressible flow: the Euler and Navier–Stokes equations of an ideal gas: not established: "M 3.5 at 9.2 mm −8.0 %"
 - **Item** ([Axisymmetric flow](../packages/galerkin/compressible_flow.md#axisymmetric-flow)): Id: A4; Criterion: a second branch: a shock layer thinner than 4 of the face's elements is warned; 20 new faces (12 axisymmetric, 8 planar); Measured: 14 wrong runs: 8 warned by W-STAGNATION-LOW (3 of them by the layer branch), 4 by other codes only (W-NOT-STEADY, W-EXTRAPOLATED-INFLOW), **2 by nothing** (M 3.7, 0.12 m, 22 mm: −7.1 %, layer 4.2 elements; planar M 3.6, 0.08 m, 28 mm: −7.5 %, 5.0 elements). The one correct run (+0.6 %) was warned by the layer branch. The 4 layer-warned runs rerun at the stand-off over 5: −0.6 %, +4.1 %, −3.8 % (warned again), −13 % (warned again, bubble); Verdict: **registered, not met** (2 silent wrong runs); the reruns met
-  - **Cause:** "still misses faces 7 % low with"
+  - **Cause:** "they missed coarse faces"
   - **Next action:** not documented
   - **Impact:** 2D compressible flow: the Euler and Navier–Stokes equations of an ideal gas: not established: "2 by nothing"
+- **Item** ([Axisymmetric flow](../packages/galerkin/compressible_flow.md#axisymmetric-flow)): Id: A5; Criterion: the stagnation point against the pitot pressure (±3 %, the slowest head-on cell and the axis cell); 20 new blunt faces and 8 out-of-scope bodies; Measured: 12 wrong runs, 12 warned. 1 correct run (quiet), 3 were asked. Of the 8 out-of-scope bodies, a face behind a front disc was warned (−70 %; its upstream line passed beside the disc); cones, wedges, a spike, a cone–flare and a subsonic stream stayed quiet; Verdict: wrong runs met; **registered, not met** (a false warning; too few correct runs)
+  - **Cause:** "its upstream line passed beside the disc"
+  - **Next action:** not documented
+  - **Impact:** 2D compressible flow: the Euler and Navier–Stokes equations of an ideal gas: not established: "1 correct run (quiet), 3 were asked"
 - **Item** ([Axisymmetric flow](../packages/galerkin/compressible_flow.md#axisymmetric-flow)): Id: C1; Criterion: a short nozzle with a shock in its diverging part runs (the example nozzle, a subsonic outflow at 2.7–3.6 bar, h 22 and 28 mm); Measured: 6 of 8 stop with E-SOLVE-STOPPED (the flow breaks up after gas entered through the outlet); 3.4 bar at 22 mm and 3.6 bar at 28 mm run (mass flow −0.85 %, −0.86 %); Verdict: **registered, not met**: not fixed (a reservoir state for the entering gas changed 19 stored planar solves and stopped 6 that had run)
   - **Cause:** "not fixed (a reservoir state for the entering gas changed 19 stored planar solves and stopped 6 that had run)"
   - **Next action:** not documented

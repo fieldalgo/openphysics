@@ -304,20 +304,28 @@ steady states, mostly on coarse meshes.
 - **Not the cause:** the limiter, the Riemann solver, the carbuncle remedy, first-order reconstruction, or a
   pressure-gradient form of the axis source.
 
-`flow.compressible2d` warns `W-STAGNATION-LOW` from this engine's `front_stagnation_by_tag`.
-- **What it compares:** the largest total pressure of the cells, next to the edges of a slip wall that face an inflow,
-  whose Mach number is below 0.3, against the smallest inflow total pressure times the normal-shock total-pressure ratio
-  at the largest Mach number.
-- **When it warns:** below 0.95 of that.
-- **What it advises:** an element size min(h/2, stand-off/5).
-- **Refining does not always help:** on a 0.09 m face at M 3 the bubble stayed at h 10.8 mm and at 5.4 mm (−18 %,
-  −17 %).
-- **A second branch:** when the stagnant gas keeps the shock's total pressure but the shock stands less than 4 of the
-  face's own elements off, the words give the layer in elements and an element size of the stand-off over 5. It
-  catches some thin-layer answers (A4), warns right answers on such meshes too, and still misses faces 7 % low with
-  layers of 4–5 elements.
-- **What it does not see:** a coarse answer **without** the bubble. Judged, its face pressure can be 5–9 % low while a
-  stagnant cell still holds the shock's total pressure (table below).
+`flow.compressible2d` warns `W-STAGNATION-LOW` from this engine's `front_stagnation_by_tag`, which compares the
+stagnation point with the exact value (the rule judged as A6 below).
+- **Which faces:** the runs of `slip_wall` edges that the supersonic stream meets head on (normal within 10° of the
+  inflow).
+- **Which cells:** the slowest cell next to such a face, and every cell touching its corner with the axis
+  (axisymmetric) or with a symmetry wall (planar).
+- **The comparison:** each cell's pressure against Rayleigh's pitot pressure of the inflow Mach number.
+- **When it warns:** a wall cell more than ±3 % off, or a corner cell more than ±5 % off. The corner cells scatter by
+  1–4 % on right runs, so **up to about 4 % may go unsaid.** The words give the cell furthest off, with its sign.
+- **The wrong states are of both signs:** a bubble reads low; a jet along the axis reads high (+14 % at the axis
+  corner in a review case).
+- **What the words say first:** "do not use this pressure or the wall's load". A finer mesh does not always give a
+  better value: on a 0.09 m face at M 3, the bubble stayed at h 10.8 and 5.4 mm (−18 %, −17 %). A run at another size
+  may not reach a steady state.
+- **What is not judged (no warning):**
+  - a face that another wall shadows upstream within its lateral span (decided by geometry);
+  - flows with more than one supersonic inflow state;
+  - a stagnation point with a body on the line upstream, or an oblique shock before the normal one. This is decided
+    from the solve: the first shock must reach half the normal-shock pressure within 4 elements.
+  - Faces met at an angle (cones, wedges) and subsonic inflows have no stagnation record.
+- **Earlier forms:** the total-pressure check and the layer check (A1–A4 below) were replaced: they missed coarse faces
+  5–10 % off.
 
 **A short nozzle with a shock in its diverging part** (axisymmetric; the example nozzle, area ratio 2.25, p0 5 bar) is
 refused in a band of back pressures:
@@ -353,6 +361,8 @@ against Rayleigh's pitot formula; "wrong" is above 5 %, "correct" within 1 %):
 | A2 | no warning on at least 10 correct runs, 5 of them planar | 3 correct runs, all quiet: the nozzle example (mass flow −0.86 %), a planar nozzle at a 3.5 bar back pressure (−0.89 %), a blunt face at M 4 and 13 mm (−0.36 %). The rest were not within 1 %: the cone example −6.8 % next to its tip; blunt faces −1.2 to −2.1 %; two planar steps whose inflow the step chokes (W-INFLOW-SHOCKED). Two planar wedges, measured again after a fault in the measuring script was fixed (the solve unchanged): +2.3 % and −13.4 % at their worst wall cell | **registered, not met** (too few correct runs) |
 | A3 | each warned run, rerun at the advised size: within 5 % or warned again | M 3.5 at 9.2 mm −8.0 % and M 2.8 at 12 mm −10.5 %, each warned only with W-NOT-STEADY; the 0.09 m face at 10.8 mm −18 %, warned again (5.4 mm advised; at 5.4 mm −16.7 %, warned again, 2.7 mm advised); planar M 4 at 7 mm −2.3 % | **registered, not met**: two reruns are more than 5 % off and carry only W-NOT-STEADY |
 | A4 | a second branch: a shock layer thinner than 4 of the face's elements is warned; 20 new faces (12 axisymmetric, 8 planar) | 14 wrong runs: 8 warned by W-STAGNATION-LOW (3 of them by the layer branch), 4 by other codes only (W-NOT-STEADY, W-EXTRAPOLATED-INFLOW), **2 by nothing** (M 3.7, 0.12 m, 22 mm: −7.1 %, layer 4.2 elements; planar M 3.6, 0.08 m, 28 mm: −7.5 %, 5.0 elements). The one correct run (+0.6 %) was warned by the layer branch. The 4 layer-warned runs rerun at the stand-off over 5: −0.6 %, +4.1 %, −3.8 % (warned again), −13 % (warned again, bubble) | **registered, not met** (2 silent wrong runs); the reruns met |
+| A5 | the stagnation point against the pitot pressure (±3 %, the slowest head-on cell and the axis cell); 20 new blunt faces and 8 out-of-scope bodies | 12 wrong runs, 12 warned. 1 correct run (quiet), 3 were asked. Of the 8 out-of-scope bodies, a face behind a front disc was warned (−70 %; its upstream line passed beside the disc); cones, wedges, a spike, a cone–flare and a subsonic stream stayed quiet | wrong runs met; **registered, not met** (a false warning; too few correct runs) |
+| A6 | A5 with shadowed faces left out (geometry), the corner cells added (±5 %), 8 new blunt faces and 4 shadowed bodies | 2 wrong runs (−22 %, −18 %), 2 warned; no run came out within 1 % (5 planar runs at 1.1–2.3 %, all quiet). Every shadowed face left out, every other face judged; the 3 warnings named cells of judged faces (a disc −8.5 %, a ring −12.4 %, a block +6.9 %) | met |
 | C1 | a short nozzle with a shock in its diverging part runs (the example nozzle, a subsonic outflow at 2.7–3.6 bar, h 22 and 28 mm) | 6 of 8 stop with E-SOLVE-STOPPED (the flow breaks up after gas entered through the outlet); 3.4 bar at 22 mm and 3.6 bar at 28 mm run (mass flow −0.85 %, −0.86 %) | **registered, not met**: not fixed (a reservoir state for the entering gas changed 19 stored planar solves and stopped 6 that had run) |
 | C3 | a straight pipe of 0.9 m (6 exit radii) after the exit gives an answer at 2.8, 3.2 and 3.6 bar (h 28 mm) | 3.6 bar steady, mass flow −0.93 %; 2.8 and 3.2 bar stop (at 52 and 36 ms) | **registered, not met**: the words do not advise it |
 | B1 | every wrong cone with a reached side warned (M 2–3, 12–30°) | 6 of 6 wrong (−34 to +39 % against the same run with an outflow side), 6 of 6 warned | met |
