@@ -94,7 +94,7 @@ def meaning(record):
 def read(records):
     """Whether Studio's readers take each record, and the note's words in English where it has one."""
     script = f"""import {{isCadStudyRecord,isCadStructuralRecord}} from {json.dumps((STATIC / 'workspace-cad-heat-record.mjs').as_uri())};
-      import {{contactAreaText}} from {json.dumps((STATIC / 'workspace-cad-contacts.mjs').as_uri())};
+      import {{contactAreaText}} from {json.dumps((STATIC / 'workspace-cad-touching.mjs').as_uri())};
       import {{cadRecordSummary}} from {json.dumps((STATIC / 'workspace-cad-summary.mjs').as_uri())};
       import fs from 'node:fs'; console.log(JSON.stringify(JSON.parse(fs.readFileSync(0,'utf8')).map(r=>
        [!!(isCadStudyRecord(r)||isCadStructuralRecord(r)),contactAreaText(r)?.en??null,cadRecordSummary(r).at(-1)])));"""
@@ -119,7 +119,7 @@ def test_a_filled_corner_is_told_and_an_empty_one_carries_nothing(native, monkey
     empty = record_of(board(dict(kind="electric"), monkeypatch, fill=False))
     assert KEY not in empty and abs(empty["values"]["conditions"]["bc91"]["a"]) < 1e-12
     (taken, words, last), (_, silent, _) = read([record, empty])
-    assert taken and words.startswith("body3 and body6 meet only along an edge or at a point, near (1, 1, ") and last == [SHARE, note["share"]]
+    assert taken and words.startswith("body3 and body6 touch only along an edge or at a point, near (1, 1, ") and last == [SHARE, note["share"]]
     assert silent is None
     # not in another place, and nothing but what it is
     rest = {k: v for k, v in record.items() if k != KEY}
@@ -127,6 +127,17 @@ def test_a_filled_corner_is_told_and_an_empty_one_carries_nothing(native, monkey
         dict(bodies=[]), dict(bodies=["body6", "body3"]), dict(bodies=["body3", "body9"]), dict(at_mm=[1, 1]), dict(share=0.01),
         dict(share=None), dict(more=1))]
     assert [taken for taken, *_rest in read([r for r in bad if r[KEY]["bodies"]])] == [False] * (len(bad) - 1)
+
+
+def test_the_split_of_the_nodes_does_not_reach_every_contact(native, monkeypatch):  # noqa: F811
+    """A third conductor that is bonded to one and set apart from the other keeps the edge whole with the insulator on the far
+    side. With each filling bonded to one conductor only, the edge is split and nothing passes."""
+    apart = lambda *pairs: [dict(bodies=list(pair), state="separated") for pair in pairs]
+    bodies = [dict(body=f"body{n}", material=m) for n, m in ((3, GOOD), (6, GOOD), (9, GOOD), (12, FILL))]
+    doc = board(dict(kind="electric"), monkeypatch, interfaces=apart(("body6", "body9")))
+    assert record_of(dict(doc, bodies=bodies))[KEY]["share"] == pytest.approx(1, abs=1e-9)
+    record = record_of(dict(doc, interfaces=apart(("body3", "body9"), ("body6", "body12"))))
+    assert KEY not in record and abs(record["values"]["conditions"]["bc91"]["a"]) < 1e-12
 
 
 HEAT = dict(id="study98", name="Heat", kind="joule")

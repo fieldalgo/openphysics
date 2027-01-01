@@ -11,6 +11,7 @@ import {cadRefusal,cadReplaceNotice,cadText,CONDITION_KINDS,ELECTRIC_KINDS,STRUC
 import {cadCreatesBody,cadAssemblyBodies} from './workspace-cad-schema.mjs';
 import {cadRecordView,cadResultName} from './workspace-cad-heat-record.mjs';
 import {mountStudyResults} from './workspace-cad-study-results.mjs';
+import {contactAreaText} from './workspace-cad-touching.mjs';
 import {staleResultText} from './workspace-cad-result-view.mjs';
 import {mountStructureResults,isStructuralRecord} from './workspace-cad-structure-results.mjs';
 import {mountFlatSize} from './workspace-cad-flat-size.mjs';
@@ -22,7 +23,7 @@ import {mountReuse} from './workspace-cad-reuse.mjs';
 import {mountCoupledResults} from './workspace-cad-coupled-results.mjs';
 import {mountTransfers} from './workspace-cad-transfers.mjs';
 import {isTable,mountTableEditor,TABLE_UNITS} from './workspace-cad-tables.mjs';
-import {contactAreaText,unconfirmedRunText} from './workspace-cad-contacts.mjs';
+import {unconfirmedRunText} from './workspace-cad-contacts.mjs';
 import {acceptedWarning} from './workspace-cad-accept.mjs';
 import {cadBodyName,cadFaceLabel} from './workspace-cad-boundaries.mjs';
 import {mountLibraryPicker,libraryProperties} from './workspace-cad-library.mjs';

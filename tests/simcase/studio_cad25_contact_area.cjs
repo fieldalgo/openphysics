@@ -7,15 +7,15 @@ const path=require('node:path');
 const {pathToFileURL}=require('node:url');
 const root=pathToFileURL(path.join(__dirname,'../../packages/simcase/src/simcase/studio/static/')).href;
 let C,K;
-test.before(async()=>{C=await import(root+'workspace-cad-contacts.mjs');K=await import(root+'workspace-cad-ko.mjs');});
+test.before(async()=>{C=await import(root+'workspace-cad-touching.mjs');K=await import(root+'workspace-cad-ko.mjs');});
 const record=bodies=>({contacts_without_area:{bodies,at_mm:[1,1.00000001,-0],share:0.4},values:{}});
 
 test('the bodies, the place and what to do',()=>{
  const t=C.contactAreaText(record(['body3','body6']),b=>b.toUpperCase());
- assert.equal(t.en,'BODY3 and BODY6 meet only along an edge or at a point, near (1, 1, 0) mm, and a current passes there. Such a contact has no area, so the currents and the heat of this run change with the mesh: do not use them. Let the two touch over a face, or leave a gap between them, and run again.');
+ assert.equal(t.en,'BODY3 and BODY6 touch only along an edge or at a point, near (1, 1, 0) mm, and a current passes there. They have no area in common, so the currents and the heat of this run change with the mesh: do not use them. Let the two touch over a face and bond them there, or leave a gap between them, and run again.');
  assert.match(t.ko,/^BODY3, BODY6이\(가\) \(1, 1, 0\) mm 근처에서 변이나 점으로만 닿아 있고/);
  const one=C.contactAreaText(record(['body3']));
- assert.match(one.en,/^Two parts of body3 meet only/);assert.match(one.ko,/^body3의 두 부분이 \(1, 1, 0\) mm 근처에서/);
+ assert.match(one.en,/^Two parts of body3 touch only/);assert.match(one.ko,/^body3의 두 부분이 \(1, 1, 0\) mm 근처에서/);
 });
 
 test('a sweep counts its values; nothing is said without the key',()=>{
@@ -23,5 +23,5 @@ test('a sweep counts its values; nothing is said without the key',()=>{
  const sweep=(...points)=>({values:{points}});
  assert.match(C.contactAreaText(sweep(point('power_w','contact_without_area_share'),point('power_w'),{status:'refused'})).en,/^At 1 of the 3 values two conductors/);
  for(const r of [sweep(point('power_w'),{status:'cancelled'}),{values:{}},null])assert.equal(C.contactAreaText(r),null);
- assert.deepEqual(K.cadSummaryName('contact_without_area_share'),{en:"Share of an electrode's current over a contact without area",ko:'넓이 없는 접촉을 건너는 전극 전류의 몫'});
+ assert.deepEqual(K.cadSummaryName('contact_without_area_share'),{en:"Share of an electrode's current where conductors touch without an area",ko:'넓이 없이 닿은 곳을 건너는 전극 전류의 몫'});
 });

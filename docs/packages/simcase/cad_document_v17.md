@@ -282,9 +282,9 @@ The record gains the optional top-level key `contacts_without_area`, the last of
 
 ### 13.2 What Studio shows
 
-Under the run, above its tables: *body3 and body6 meet only along an edge or at a point, near (1, 1, 0.125) mm, and a current passes
-there. Such a contact has no area, so the currents and the heat of this run change with the mesh: do not use them. Let the two touch
-over a face, or leave a gap between them, and run again.* A sweep says at how many of its values there is one.
+Under the run, above its tables: *body3 and body6 touch only along an edge or at a point, near (1, 1, 0.125) mm, and a current passes
+there. They have no area in common, so the currents and the heat of this run change with the mesh: do not use them. Let the two touch
+over a face and bond them there, or leave a gap between them, and run again.* A sweep says at how many of its values there is one.
 
 **No note is no proof.** The limits are those of the judgement: conductors that meet at a corner beside a body that conducts up to 20
 times less are not told, and their current can be off by tens of percent on a coarse mesh. Compare two meshes there.
@@ -294,7 +294,7 @@ times less are not told, and their current can be off by tens of percent on a co
 | Gate | Registered | Result |
 |---|---|---|
 | S1 the answer | without such a contact the record and the result files are those of main to the byte, times apart; with one, all but the note | met: 150 records that hold an electric solve, from the repository's CAD tests, and 9 models of this section, 6 of them with a contact, are main's to the byte but for the note |
-| S2 misses | the checkerboard at 0.5, 0.25 and 0.125 mm and small random assemblies: every contact that more than 1 % of a terminal's current crosses is told, as the document `electric.steady3d` tells it where bodies fill the space between | met: the checkerboard told at all three sizes. 96 random assemblies run as Studio runs them: none missed; the largest change of a current without a note, when such contacts are parted, is 0.07 %. 90 have the document's answer. In the other 6, which hold an empty space, the document tells and the CAD run, which passes nothing there, does not |
+| S2 misses | the checkerboard at 0.5, 0.25 and 0.125 mm and small random assemblies: every contact that more than 1 % of a terminal's current crosses is told, as the document `electric.steady3d` tells it where bodies fill the space between | met: the checkerboard told at all three sizes. 96 random assemblies run as Studio runs them: none missed; the largest change of a current without a note, when such contacts are parted, is 0.07 %. 90 have the document's answer. In the other 6, which hold an empty space, the document tells and the CAD run, which passes nothing there, does not. Added on the same day, where the split does not reach: a body that comes back to its own corner with an insulator beside it is told (115 mA, 59 with the space empty, where nothing is told); so is a conductor beside two others, bonded to one and set apart from the other; with each filling bonded to one side only 0 A flow and nothing is told |
 | S3 false notes | none for bodies that meet over an area, lie apart, or meet along an edge with no current over it, as across an empty space, where the document tells and the CAD answer is right; none new on the repository's CAD examples and fixtures | met: none on the random assemblies, on an area, an empty space or a filling that conducts a tenth, and none on the 150 records |
 | S4 kept results | the note stays when the electric solve is reused, when a saved record is opened again, and in a coupled run | met: with the electric solve or the whole loop reused, in every coupled run, and after a project was saved and opened again. For that Studio's reader had to take records whose current goes over such a contact |
 | S5 elements | second-order structures, and electric and heat parts on meshes of their own: measured | met where a current is solved: the electric part is always on four-node tetrahedra, as a second-order structure over a `joule` study is refused (`CAD_ELEMENT_ORDER`, version 16). Told with an electric, heat or structure mesh of its own, coupled or not |
