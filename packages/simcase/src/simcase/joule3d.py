@@ -751,10 +751,13 @@ def range_refusal(doc, mesh, exc):
         path=f"materials.{material}.electrical_conductivity.valid.temperature", code="E-OUTSIDE-VALID")
 
 
-#: what a coupled temperature above a model's range can also mean, for the refusal words
+#: what a coupled temperature above a model's range can mean where the conductivity rises with the temperature
 RUNAWAY = ("A temperature that keeps rising from one iteration to the next can mean that this voltage has no steady state "
            "(thermal runaway); close to the end of the steady states a coarse mesh can lose one that exists, or show one that "
            "does not")
+#: and what comes first in a loop: an iteration can leave a range that holds the answer
+OVERSHOOT = ("one iteration can overshoot an answer that lies inside the range: first lower relaxation in study.loops, or start "
+             "nearer with initial_temperature (that of the cold body is the usual one)")
 _RANGE = re.compile(r"material '(.+)': temperature \[(\S+), (\S+)\] K outside \[(\S+), (\S+)\] K")
 
 
@@ -1139,9 +1142,21 @@ class Joule3DRunResult:
 
 # ----------------------------------------------------------------------------- electric.steady3d
 
-def _sigma_at(doc, mesh, ekw, temperature):
+def may_rise(laws) -> bool:
+    """Whether a conductivity of ``laws`` {region: S/m or model} rises with the temperature somewhere in its range: only then
+    can the steady states of a given voltage end."""
+    for law in laws.values():
+        if hasattr(law, "evaluate"):
+            sigma = np.asarray(law.evaluate(np.linspace(*law.temperature_range, 201)), dtype=float)
+            if np.any(np.diff(sigma) > 1e-12 * sigma[:-1]):
+                return True
+    return False
+
+
+def _sigma_at(doc, mesh, ekw, temperature, looped=False):
     """S/m per tetrahedron at the coupled node ``temperature`` (K): a model at the mean of the four nodes, a constant as
-    it is, as ``joule.steady3d``'s solver evaluates them. A node outside a model's range is refused at that material."""
+    it is, as ``joule.steady3d``'s solver evaluates them. A node outside a model's range is refused at that material;
+    ``looped``: as an iterate of a loop."""
     from galerkin.temperature_joule_heating import ConductivityModel
     from .electrical_conductivity_table import covers, is_table, remedy
     laws, materials = ekw["electrical_conductivity"], t3._region_materials(doc, mesh)
@@ -1163,20 +1178,21 @@ def _sigma_at(doc, mesh, ekw, temperature):
             continue
         material = materials[region]
         spec = doc.si["materials"][material]["electrical_conductivity"]
-        hot = f". {RUNAWAY}" if high > hi else ""
+        loop = f"{OVERSHOOT}; else " if looped else ""
+        hot = f". {RUNAWAY}" if looped and high > hi and may_rise(laws) else ""
         reached = high if high > hi else low
         where = f"materials.{material}.electrical_conductivity"
         if is_table(spec):                               # a physmat table, named with its range
             _refuse(f"{where}: {covers(spec)}; the coupled temperature of material {material} reached {reached:.4g} K "
-                    f"({low:.6g} to {high:.6g} K in region {region!r}); {remedy(spec)}{hot}", where, "E-DOMAIN")
+                    f"({low:.6g} to {high:.6g} K in region {region!r}); {loop}{remedy(spec)}{hot}", where, "E-DOMAIN")
         told = told_apart(reached, lo, hi, spec=(".4g", ".6g", ".6g"))
         _refuse(f"The coupled temperature of material {material} reached {told[0]} K, outside the conductivity model's "
-                f"valid range [{told[1]}, {told[2]}] K; widen valid.temperature where the model holds or lower the "
+                f"valid range [{told[1]}, {told[2]}] K; {loop}widen valid.temperature where the model holds or lower the "
                 f"potentials{hot}", f"{where}.valid.temperature", "E-OUTSIDE-VALID")
     return sigma
 
 
-def _solve_electric(doc, mesh, route, built, t_mesh, verbose, temperature=None):
+def _solve_electric(doc, mesh, route, built, t_mesh, verbose, temperature=None, looped=False):
     """The conduction alone: ``joule.steady3d``'s electric solve, on the same mesh with the same arguments.
     ``temperature``: (N,) K that came through a coupling, where the conductivity models are evaluated."""
     from galerkin.electric3d import solve_steady_electric_3d
@@ -1188,7 +1204,7 @@ def _solve_electric(doc, mesh, route, built, t_mesh, verbose, temperature=None):
     emesh, ekw, terminals = electric_inputs(doc, mesh, built)
     t_mesh += time.perf_counter() - t0
     t0 = time.perf_counter()
-    sigma = {} if temperature is None else {"electrical_conductivity": _sigma_at(doc, emesh, ekw, temperature)}
+    sigma = {} if temperature is None else {"electrical_conductivity": _sigma_at(doc, emesh, ekw, temperature, looped)}
     try:
         electric = solve_steady_electric_3d(emesh, **{**ekw, **sigma}, **how)
     except ValueError as exc:
@@ -1354,7 +1370,7 @@ def _coupling_solve(state, inputs, verbose):
     from galerkin.coupling import Field
     at = inputs.get(COUPLED_TEMPERATURE)
     result = _solve_electric(state.document(), state.mesh, state.route, state.built, state.mesh_time, verbose,
-                             None if at is None else np.asarray(at.values, dtype=float))
+                             None if at is None else np.asarray(at.values, dtype=float), state.looped)
     return result, {"joule_power_density": Field(state.mesh, np.asarray(result.joule_power_density, dtype=float),
                                                  location="element", unit="W/m^3", name="joule_power_density")}
 
@@ -1362,6 +1378,7 @@ def _coupling_solve(state, inputs, verbose):
 def _coupling_start(state):
     """What a loop starts from: ``initial_temperature`` at every node."""
     from galerkin.coupling import Field
+    state.looped = True
     (p,) = state.view.si["physics"].values()
     kelvin = p.get(START_KEY)
     if kelvin is None:
@@ -1413,51 +1430,98 @@ def _coupling_check_document(tree, views, name):
     return found
 
 
-def _coupling_settled(result, feeding):
-    """``W-THERMAL-RUNAWAY`` of a converged loop, by the check ``joule.steady3d`` makes of its own answer. The check
-    knows a thermal conductivity of one value, fixed temperatures, convection and a heat flux; with another heat
-    condition it is not made."""
+def _feedback(history, relaxation):
+    """G', the share of a change of the temperature that one pass of the electric and the heat solve gives back, read from
+    the last two changes of a loop: they fall by 1 - w (1 - G') under the relaxation w. 1 is the end of the steady states."""
+    return 1.0 - (1.0 - history[-1] / history[-2]) / relaxation
+
+
+def _still_to_go(change, gain):
+    """K from the last iterate's answer to the steady state of this mesh, where the last ``change`` of the temperature
+    gives back the share ``gain`` (``_feedback``) at every further pass: the sum of what is still to come."""
+    return change * gain / (1.0 - gain) if gain < 1 else np.inf
+
+
+#: a loop that stopped is told to have stopped early where it still has this many tolerances to go, and this share of the
+#: temperature rise
+EARLY, EARLY_SHARE = 3.0, 1e-3
+
+
+def _coupling_settled(result, feeding, history, tolerance, relaxation):
+    """``W-THERMAL-RUNAWAY`` of a converged loop: by the check ``joule.steady3d`` makes of its own answer, and where that says
+    nothing, for a loop that met its tolerance with a long way still to go (``_still_to_go``). The first check knows a thermal conductivity of one value, fixed temperatures, convection
+    and a heat flux; with another heat condition it is not made."""
     from . import joule_runaway
     heat = feeding.get(COUPLED_TEMPERATURE)
     if result.evaluation_temperature is None or not isinstance(heat, t3.Thermal3DRunResult):
         return
     (name, p), = heat.doc.si["physics"].items()
     conductivity = heat.inputs["thermal_conductivity"]
-    if any(np.ndim(k) for k in (conductivity.values() if hasattr(conductivity, "values") else [conductivity])) or \
-            any(p.get(key) for key in t3.NATURAL_KEYS if key != "convection"):
+    if not any(np.ndim(k) for k in (conductivity.values() if hasattr(conductivity, "values") else [conductivity])) and \
+            not any(p.get(key) for key in t3.NATURAL_KEYS if key != "convection"):
+        groups = {key: LABELS[key] for key in ("inward_heat_flux", "convection") if p.get(key)}
+        mesh = thermal3d_natural.natural(heat.doc, heat.mesh, heat.built, groups=groups)[0] if groups else heat.mesh
+        cold = t3.prescribed_faces(heat.doc, heat.mesh, heat.built)
+        joule_runaway.flag(result.doc, mesh, heat.inputs, heat.temperature, heat.inputs["heat_source_density"],
+                           result.electric_inputs["electrical_conductivity"],
+                           [(faces, float(p["prescribed_temperature"][key])) for key, faces in cold.items()],
+                           [(result.terminals[key], value)
+                            for key, value in result.electric_inputs["prescribed_electric_potential"].items()])
+    if len(history) < 2 or not history[-2] > 0 or not history[-1] > 0 or \
+            any(d.code == joule_runaway.CODE for d in result.doc.diagnostics):
         return
-    groups = {key: LABELS[key] for key in ("inward_heat_flux", "convection") if p.get(key)}
-    mesh = thermal3d_natural.natural(heat.doc, heat.mesh, heat.built, groups=groups)[0] if groups else heat.mesh
-    cold = t3.prescribed_faces(heat.doc, heat.mesh, heat.built)
-    joule_runaway.flag(result.doc, mesh, heat.inputs, heat.temperature, heat.inputs["heat_source_density"],
-                       result.electric_inputs["electrical_conductivity"],
-                       [(faces, float(p["prescribed_temperature"][key])) for key, faces in cold.items()],
-                       [(result.terminals[key], value)
-                        for key, value in result.electric_inputs["prescribed_electric_potential"].items()])
+    left = _still_to_go(history[-1], _feedback(history, relaxation))
+    given = [*(p.get("prescribed_temperature") or {}).values(),
+             *(c["ambient_temperature"] for table in p.values() if isinstance(table, dict) for c in table.values()
+               if isinstance(c, dict) and c.get("ambient_temperature") is not None)]
+    highest = float(np.max(heat.temperature))
+    if not left > max(EARLY * tolerance, EARLY_SHARE * (highest - min(given, default=highest))):
+        return
+    from physmat.units import Diagnostic
+
+    from .diagnostics import report_late
+    way = f"about {left:.2g} K" if np.isfinite(left) else "an unknown way"
+    (dc,) = result.doc.si["physics"]
+    report_late(result.doc, Diagnostic(joule_runaway.CODE, f"physics.{dc}.prescribed_electric_potential", (
+        f"the loop met its tolerance of {tolerance:.3g} K with {way} still to go, by the rate at which its changes fell: this "
+        f"voltage is close to the end of the steady states, or beyond it, and the highest temperature ({highest:.5g} K) and the "
+        "current are off by that. Lower the tolerance in study.loops: the loop then reaches the steady state, or shows that this "
+        "mesh has none")))
 
 
-#: a change that falls by less than this share per iteration says little about where it ends
-SLOW_FALL = 0.98
+#: the feedback G' from which a loop says little about where it ends
+NEAR_THE_END = 0.95
 
 
-def _coupling_advice(history, tolerance, limit) -> str:
-    """What to do about a loop of this electric solve that did not converge, from its last two changes."""
+def _coupling_advice(state, history, tolerance, limit, relaxation) -> str:
+    """What to do about a loop of this electric solve that did not converge, from its last two changes. They fall slowly
+    for two reasons, a small relaxation and a strong feedback, which ``_feedback`` tells apart."""
     import math
-    beyond = ("this voltage probably has no steady state on this mesh (thermal runaway): the heat of the current outgrows the "
+    materials = state.view.si["materials"]
+    rising = may_rise({m: _conductivity(materials[m]["electrical_conductivity"])
+                       for m in t3._plan(state.view, ELECTRIC).regions.values()})
+    beyond = ("this voltage may have no steady state on this mesh (thermal runaway): the heat of the current outgrows the "
               "cooling. Lower the potentials or cool the body better; close to the end of the steady states, compare smaller "
               "elements")
     if len(history) < 2 or not history[-2] > 0:
         return "Raise max_iterations: the change was measured too few times to tell whether it falls"
     factor = history[-1] / history[-2]
     if factor >= 1:
-        return f"The change of the temperature is growing, by {factor:.3g} times in the last iteration: {beyond}"
-    if factor > SLOW_FALL:
-        return (f"The change of the temperature hardly falls (to {factor:.4g} of it in the last iteration): this voltage is "
-                "close to the end of the steady states, or beyond it. Raise max_iterations to tell which; if the change "
-                f"then grows, {beyond}")
+        grows = f"The change of the temperature is growing, by {factor:.3g} times in the last iteration: "
+        if not rising:
+            return grows + "lower relaxation in study.loops"
+        return grows + f"the loop started too warm (lower initial_temperature), or {beyond}"
     more = limit + math.ceil(math.log(tolerance / history[-1]) / math.log(factor))
-    return (f"The change of the temperature is still falling, to {factor:.3g} of it in the last iteration: raise "
-            f"max_iterations, to at least about {math.ceil(1.2 * more)}. If the change grows again before that, {beyond}")
+    go_on = f"raise max_iterations, to at least about {math.ceil(1.2 * more)}"
+    if relaxation < 0.5:
+        go_on += f", or raise relaxation (now {relaxation:g})"
+    falls = f"The change of the temperature is still falling, to {factor:.3g} of it in the last iteration: {go_on}"
+    if not rising:
+        return falls
+    if _feedback(history, relaxation) > NEAR_THE_END:
+        return (f"The change of the temperature hardly falls for this relaxation (to {factor:.4g} of it in the last iteration): "
+                f"{go_on}, to tell whether it goes on falling. If it then grows, {beyond}")
+    return f"{falls}. If the change grows again before that, {beyond}"
 
 
 def _coupling():

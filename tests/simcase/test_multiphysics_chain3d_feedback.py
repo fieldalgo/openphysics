@@ -271,10 +271,93 @@ def test_tf14_a_change_that_grows_is_told_of_the_runaway():
 
 
 def test_tf14_the_advice_in_words():
-    from simcase.joule3d import _coupling_advice as advice
-    assert "too few times" in advice([1.0], 1e-6, 2)
-    assert "hardly falls" in advice([1.0, 0.999], 1e-6, 30)
-    assert "raise max_iterations, to at least about 60" in advice([2e-3, 1e-3], 1e-9, 30)     # 20 more, and a fifth
+    """A change that falls slowly because the relaxation is small is not read as the end of the steady states."""
+    from simcase.joule3d import _coupling_advice, _coupling_prepare
+    rising, falling = (_coupling_prepare(Document.from_dict(feedback(alpha=a, structure=False)), "dc") for a in (-ALPHA, ALPHA))
+
+    def advice(state, history, tolerance=1e-6, limit=30, relaxation=0.5):
+        return _coupling_advice(state, history, tolerance, limit, relaxation)
+    assert "too few times" in advice(rising, [1.0])
+    assert "raise max_iterations, to at least about 60" in advice(rising, [2e-3, 1e-3], 1e-9)     # 20 more, and a fifth
+    near = advice(rising, [1.0, 0.99])                                                     # G' = 0.98
+    assert "hardly falls for this relaxation" in near and "thermal runaway" in near
+    slow = advice(rising, [1.0, 0.99], relaxation=0.01)                                    # G' = 0
+    assert "is still falling" in slow and "raise relaxation (now 0.01)" in slow and "hardly" not in slow
+    for history in ([1.0, 0.99], [1.0, 1.1]):                 # a conductivity that only falls: no voltage without a state
+        for relaxation in (0.01, 0.5):
+            words = advice(falling, history, relaxation=relaxation)
+            assert "steady state" not in words and "runaway" not in words
+    assert "lower relaxation" in advice(falling, [1.0, 1.1]) and "started too warm" in advice(rising, [1.0, 1.1])
+
+
+@pytest.mark.parametrize("alpha, volts", [(0.0, 0.1), (ALPHA, 0.1), (-ALPHA, 0.3 * LIMIT)])
+def test_a_small_relaxation_is_not_taken_for_the_end_of_the_steady_states(alpha, volts):
+    with pytest.raises(multiphysics.LoopNotConverged) as caught:
+        solve(feedback(alpha=alpha, volts=volts, structure=False, relaxation=0.01, iterations=30, tolerance="1e-6 K"))
+    words = str(caught.value)
+    assert "is still falling" in words and "raise relaxation (now 0.01)" in words and "hardly" not in words
+    assert ("runaway" in words) is (alpha < 0)
+
+
+def _from(kelvin, **more):
+    tree = feedback(structure=False, **more)
+    tree["physics"]["dc"]["initial_temperature"] = f"{kelvin!r} K"
+    return tree
+
+
+def test_an_iteration_that_overshoots_the_range_is_told_to_relax_or_to_start_colder():
+    """Three answers inside the range that an iteration leaves on the way: a falling conductivity (1 V to 900 K, 3 V to
+    2700 K), which has no runaway, and a rising one started at 450 K. The advice, followed, gives the answer. The last
+    case also fails a run that does not start from ``initial_temperature``."""
+    def refused(tree):
+        with pytest.raises(DocumentError) as caught:
+            solve(tree)
+        assert caught.value.code == "E-OUTSIDE-VALID"
+        words = str(caught.value)
+        assert words.index("first lower relaxation in study.loops, or start nearer with initial_temperature") < \
+            words.index("widen valid.temperature")
+        return words
+
+    def hottest(tree):
+        return solve(tree).results["heat"].temperature.max()
+    low = {"conductivities": {"bar": cases.model(ALPHA, top=900.0)}, "volts": 1.0, "tolerance": "1e-6 K"}
+    assert "runaway" not in refused(feedback(structure=False, relaxation=0.5, **low))
+    exact = T0 + cases.highest(ALPHA, 1.0)
+    assert abs(hottest(feedback(structure=False, relaxation=0.3, **low)) - exact) <= 0.01 * (exact - T0)
+    high = {"conductivities": {"bar": cases.model(ALPHA, top=2700.0)}, "volts": 3.0, "tolerance": "1e-6 K"}
+    assert "runaway" not in refused(feedback(structure=False, relaxation=0.5, **high))
+    exact = T0 + cases.highest(ALPHA, 3.0)
+    assert abs(hottest(feedback(structure=False, relaxation=0.1, **high)) - exact) <= 0.02 * (exact - T0)
+    warm = {"alpha": -ALPHA, "volts": 0.9 * LIMIT, "tolerance": "1e-6 K"}
+    assert "thermal runaway" in refused(_from(450.0, relaxation=1.0, **warm))
+    a, b = hottest(_from(300.0, relaxation=1.0, **warm)), hottest(_from(450.0, relaxation=0.5, **warm))
+    assert abs(a - b) <= 1e-5
+
+
+def test_a_loop_that_stops_with_a_long_way_to_go_says_so():
+    """0.986 of the limit at 1.25 mm: the steady state of this mesh is 515.265 K (the loop run to 1e-7 K). At 1 K the loop
+    ends 4.5 K below it, and the warning says so. A cooled body as close to its end, settled to 1e-2 K, is not warned of."""
+    result = solve(feedback("extrude", SIZES[1], -ALPHA, volts=0.986 * LIMIT, structure=False, tolerance="1 K"))
+    off = 515.2648 - result.results["heat"].temperature.max()
+    (told,) = [d for d in result.doc.diagnostics if d.code == "W-THERMAL-RUNAWAY"]
+    assert told.path == "physics.dc.prescribed_electric_potential" and off > 4.0
+    assert "still to go" in told.message and "Lower the tolerance in study.loops" in told.message
+    assert 0.8 * off <= float(told.message.split("with about ")[1].split(" K")[0]) <= 1.2 * off
+    settled = solve(cooled(0.993, tolerance="1e-2 K"))
+    assert abs(settled.results["heat"].temperature.max() - T0 - (1 - np.sqrt(1 - 0.993 ** 2)) / (2 * ALPHA)) <= 0.1
+    assert "W-THERMAL-RUNAWAY" not in codes(settled)
+
+
+def test_the_heat_s_resolution_warning_names_the_current_in_a_loop_only():
+    def told(tree):
+        return [d.message for d in solve(tree).doc.diagnostics if d.code == "W-SOURCE-RESOLUTION"]
+    fed = feedback(structure=False)
+    plain = copy.deepcopy(fed)
+    plain["materials"]["bar"]["electrical_conductivity"] = f"{SIGMA!r} S/m"
+    del plain["couplings"]["feedback"], plain["study"], plain["physics"]["dc"]["initial_temperature"]
+    (looped,), (one_way,) = told(fed), told(plain)
+    assert "and so is the current, whose conductivity follows the temperature" in looped
+    assert "the temperatures there are off by about as much. Use elements" in one_way
 
 
 @pytest.mark.parametrize("tree", [feedback(alpha=-ALPHA, volts=1.05 * LIMIT, relaxation=w) for w in (0.5, 1.0)]
@@ -477,4 +560,5 @@ def test_a_temperature_outside_a_table_names_the_table_and_what_was_reached():
         solve(feedback(conductivities={"bar": "physmat:copper_vs_temperature"}, volts=2.0, k=400.0, structure=False))
     assert (caught.value.code, caught.value.path) == ("E-DOMAIN", "materials.bar.electrical_conductivity")
     assert "physmat:copper_vs_temperature" in str(caught.value) and "1357.6 K" in str(caught.value)
-    assert "is not extended" in str(caught.value) and "thermal runaway" in str(caught.value)
+    assert "is not extended" in str(caught.value) and "first lower relaxation" in str(caught.value)
+    assert "runaway" not in str(caught.value)                           # copper's conductivity only falls

@@ -310,12 +310,29 @@ steady state exists. Such a run ends without a result and without files, by one 
 - `E-OUTSIDE-VALID` at `materials.<m>.electrical_conductivity.valid.temperature` (`E-DOMAIN` at the conductivity for a
   physmat table): an iteration left the temperatures the model holds for;
 - `E-LOOP-DIVERGED` at `study.loops`: the loop reached `max_iterations`. Its words say whether the change of the
-  temperature was still falling (raise `max_iterations`, with an estimate) or growing (the voltage probably has no
-  steady state; lower it).
+  temperature was still falling (raise `max_iterations`, with an estimate) or growing (the loop started too warm, or the
+  voltage may have no steady state).
+
+**The first of them does not prove a runaway.** One iteration can overshoot an answer that lies inside the range. The bar
+below at 1 V with α > 0 and a model that holds to 900 K settles at 880 K, but with relaxation 0.5 an iteration reaches
+925 K and the run is refused; with relaxation 0.3 it converges. With α < 0 at 0.9 of its limit voltage, a start at 450 K
+and relaxation 1 is refused; relaxation 0.5, or a start at 300 K, converges. So first lower `relaxation`, or start at the
+temperature of the cold body. A conductivity that only falls with the temperature has no runaway under a given voltage, and
+the words then name none.
 
 Close to that voltage a loop needs many iterations, and a coarse mesh moves the end. For the bar below at 0.99 of the
 voltage where its steady states end, the mesh of 2.5 mm finds none, the mesh of 1.25 mm finds a rise of 227.5 K
-and the mesh of 0.625 mm one of 216.8 K. The closed form gives 214.7 K.
+and the mesh of 0.625 mm one of 216.8 K. The closed form gives 214.7 K. No warning is a promise there: at 0.98 of
+that voltage the mesh of 1.25 mm gives a rise 2.2 % and a current 3.2 % too high and says nothing. `W-SOURCE-RESOLUTION` is also
+too mild there: at 0.99 it tells of 1.8 %, and the rise is 5.9 % and the current 15 % too high.
+
+**The tolerance is not the error.** One pass of the two solves gives back a share G′ of a change of the temperature, and G′
+is 1 where the steady states end. A loop that stops at a change r is about r·G′/(1 − G′) away from its steady state: 0.8 r
+at 0.9 of the limit voltage of the bar, 3.9 r at 0.98. With a loose tolerance a loop can even stop where the mesh has no
+steady state: at 0.992 and 1.25 mm a tolerance of 1 K ends at 524.8 K, and with 0.3 K no answer is found. The run reads G′
+from the last two changes, and where that leaves more than three tolerances, and more than a thousandth of the rise, to go, it
+says so with the number (`W-THERMAL-RUNAWAY` at `physics.<dc>.prescribed_electric_potential`). A loop that stops at its first
+measured change has no such estimate. Use a tolerance far below the accuracy you want, such as the offered 1e-6 K.
 
 ### Refused
 
@@ -359,15 +376,15 @@ take their place, and the steady states end at V\*² = 4k/(σ₀|α|), 0.3162 V.
 | TF12 the shared layer | one call of `relaxed_sweeps`, every link by `transfer` | as stated |
 | TF13 two materials in series, one constant, against a one-dimensional integration: temperature | ≤ 1e-3; last order ≥ 1.8 | 1.4e-3, 2.7e-4, 8.1e-5; orders 2.33, 1.73: **registered, not met: 1.73 < 1.8** (not asserted; the error is within its threshold) |
 | TF13 the current of the same bar | ≤ 1e-3; last order ≥ 1.8 | 1.1e-3, 2.7e-4, 6.8e-5 (2.00) |
-| TF14 the offered loop (1e-6 K, 30 iterations, 0.5) at 0.9 V\* and 0.99 V\* | the advice fits, and more iterations end it | 56 and 589 iterations at 1.25 mm; at 30 the run says "still falling" with an estimate, and ends when given more |
+| TF14 the offered loop (1e-6 K, 30 iterations, 0.5) at 0.9 V\* and 0.99 V\* | the advice fits, and more iterations end it | 56 and 589 iterations at 1.25 mm; at 30 the run says "still falling" with an estimate (70; 305, which is too few), and ends when given more. At first this held at relaxation 0.5 only: at 0.01 a sound voltage was said to be near the end. Since the review the relaxation is taken out of that judgement: with 0.01 at 0.3 V\* the estimates are 1,941 (α = 0) and 1,986 (α < 0), and the loops end in 1,617 and 1,657 |
 | No steady state: the bar and the cooled body at 1.05 of the limit | no result, by name, on every mesh | `E-OUTSIDE-VALID` in all six |
 | Recorded, not a gate: the bar at 1.01 V\* | | no answer on any of the three meshes |
 
 TF13 was measured once more at 0.3125 mm after its result was seen, as an observation: 2.0e-5, order 2.04 from
 0.625 mm. Its largest error is on the plane where the two materials meet.
 
-Limits: steady states only, on one mesh; the loop is judged by the temperature alone, so σ is settled to |dσ/dT| times
-the tolerance; each member builds its own mesh.
+Limits: steady states only, on one mesh; the loop is judged by the temperature alone, so σ is settled to
+|dσ/dT| times the error above, not times the tolerance; each member builds its own mesh.
 
 ## Heat → n(T) → optical modes
 

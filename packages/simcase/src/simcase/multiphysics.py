@@ -117,16 +117,16 @@ class CouplingHook:
     types: frozenset | None = None
     #: input ports that take the field of a coupling inside an accepted loop as it is sent, never relaxed
     as_sent: frozenset = frozenset()
-    #: ``start(state) -> {input port: Field}``: what a loop holds for these inputs before its first iteration. The
-    #: members that give one are solved first in each iteration
+    #: ``start(state) -> {input port: Field}``: called before a loop; what it holds for these inputs before its first
+    #: iteration. The members that give one are solved first in each iteration
     start: Any = None
     #: ``check_document(tree, views, name) -> diagnostics``: the checks of the entry that need the whole document
     check_document: Any = None
-    #: ``settled(result, feeding)``: called once for a member of a loop that has converged; ``feeding`` holds the
-    #: result of the physics behind each coupled input port
+    #: ``settled(result, feeding, history, tolerance, relaxation)``: called once for a member of a loop that has
+    #: converged; ``feeding`` holds the result of the physics behind each coupled input port, ``history`` the residuals
     settled: Any = None
-    #: ``advice(history, tolerance, limit) -> str``: what to do about a loop that did not converge, in place of the
-    #: general words
+    #: ``advice(state, history, tolerance, limit, relaxation) -> str``: what to do about a loop that did not converge,
+    #: in place of the general words
     advice: Any = None
 
 
@@ -1112,14 +1112,15 @@ def _run_loop(doc, group, loop, edges, outputs, results, records, timings, say, 
         for n in group:
             timings[n] = (time.perf_counter() - t0) / len(group)
             if kinds[n].coupling.settled is not None:
-                kinds[n].coupling.settled(results[n], {e.input: results[e.source] for e in edges if e.target == n})
+                kinds[n].coupling.settled(results[n], {e.input: results[e.source] for e in edges if e.target == n},
+                                          history, tolerance, w)
         return {"physics": list(group), "method": "fixed_point", "tolerance": copy.deepcopy(spec),
                 "relaxation": w, "iterations": iteration, "converged": True,
                 "residuals": [{"value": r, "unit": port_info["unit"]} for r in history]}
     shown = ", ".join(f"{r:.3e}" for r in history) or "none (one iteration gives no change to measure)"
-    advice = next((kinds[n].coupling.advice for n in group if kinds[n].coupling.advice is not None), None)
-    what = ("Raise max_iterations, lower relaxation or check the couplings" if advice is None
-            else advice(history, tolerance, int(loop["max_iterations"])))
+    adviser = next((n for n in group if kinds[n].coupling.advice is not None), None)
+    what = ("Raise max_iterations, lower relaxation or check the couplings" if adviser is None
+            else kinds[adviser].coupling.advice(states[adviser], history, tolerance, int(loop["max_iterations"]), w))
     raise LoopNotConverged(f"study.loops: the loop of {', '.join(group)} did not converge in "
                            f"{loop['max_iterations']} iterations: max_abs |G(x) - x| of {port_name} per iteration "
                            f"({port_info['unit']}): {shown}; no result is returned. {what}", history, port_info["unit"])
