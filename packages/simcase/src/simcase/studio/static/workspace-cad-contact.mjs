@@ -99,3 +99,12 @@ export function contactWarningWords(code){
 /** What the largest contact pressure is, under the table (section 11.8), {en, ko}. */
 export const MAX_PRESSURE_NOTE={en:'The largest pressure is read at one vertex. Along the edge of a contact it is more the force of a thin strip than a pressure, and it changes with the mesh: the force and the pressing area are the measures to trust.',
  ko:'최대 압력은 한 꼭짓점에서 읽은 값입니다. 접촉의 가장자리에서는 압력이라기보다 가는 띠의 힘에 가깝고 메시에 따라 달라지므로, 믿을 값은 힘과 누르는 면적입니다.'};
+
+/**
+ * Whether a pair's largest gap is a gap at all (section 11.6): a point touches while its gap is at most 1e-9 of the
+ * largest displacement, so a largest gap at or below that is rounding and the pair stayed closed. `largest_mm` is the
+ * largest displacement of the bodies, in mm.
+ */
+export const stayedClosed=(gap_mm,largest_mm)=>Number.isFinite(gap_mm)&&gap_mm<=1e-9*Math.max(0,Number(largest_mm)||0);
+/** The words of a pair that stayed closed, in the gap's cell. */
+export const CLOSED_WORDS={en:'0 (stays closed)',ko:'0 (닫힌 채)'};
