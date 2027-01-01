@@ -81,7 +81,7 @@ def fixture(tmp_path):
             {"study": "sweep", "model": "part", "case": "SW2.q1", "platform": "linux", "tetrahedra": 3300,
              "wall_s": 4.25, "peak_mb": 210.0, "source": "runs"},
         ],
-        "limits": [{"name": "tetrahedra", "value": 600000, "source": "limits"},
+        "limits": [{"name": "tetrahedra_other_3d", "value": 600000, "source": "limits"},
                    {"name": "instances", "value": 64, "source": "limits"}],
     }
 
@@ -161,8 +161,9 @@ def test_the_largest_run_and_the_time_band(tmp_path):
     # 21.37 / 20 and 80 / 50; the structural run gives no estimate
     assert "| Steady heat | 2 | 1.07–1.60 |" in text
     assert "| Structural |" not in text.split("### Time model error")[1].split("### Limits")[0]
-    assert "| Tetrahedra per run | 600,000 | S2 |" in text
-    assert text.index("Instances per assembly") < text.index("Tetrahedra per run")
+    assert "| Tetrahedra per run of another three-dimensional document | 600,000 | S2 |" in text
+    assert text.index("Instances per assembly") < text.index("Tetrahedra per run of another three-dimensional document")
+    assert "| 다른 입체 문서의 실행당 사면체 | 600,000 | S2 |" in page.render(inventory, "ko")
     assert "- Shapes measured: 40:1 bar, 4:2:1 plate" in text
     assert "- Platforms measured: Linux, macOS" in text
     assert "| S1 | `cases.json` | `77c0695c5` | Linux, 4 cores |" in text
@@ -302,7 +303,8 @@ def broken(tmp_path, change):
     (lambda i: i["runs"][0].pop("shape"), "either a"),
     (lambda i: i["runs"][0].update(platform="bsd"), "is not one of"),
     (lambda i: i["runs"][0].pop("source"), "missing source"),
-    (lambda i: i["limits"].append({"name": "tetrahedra", "value": 1, "source": "limits"}), "repeated"),
+    (lambda i: i["limits"].append({"name": "tetrahedra_other_3d", "value": 1, "source": "limits"}), "repeated"),
+    (lambda i: i["limits"].append({"name": "tetrahedra", "value": 1, "source": "limits"}), "is not one of"),
 ])
 def test_the_inventory_rules(tmp_path, change, message):
     with pytest.raises(page.InventoryError, match=re.escape(message)):
