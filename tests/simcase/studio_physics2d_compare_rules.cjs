@@ -121,3 +121,21 @@ test('where the fields of an instant were not kept, a cut line reads none (it re
  assert.equal(cutLine(P.atInstant(r,1),[0,0.3],[1,0.3]).rows[0].values.f,5);
  const cut=cutLine(P.atInstant(r,0),[0,0.3],[1,0.3]);assert.deepEqual(cut.fields,[]);assert.ok(cut.rows.every(x=>!('f' in x.values)));
 });
+
+test('bands pair by their nominal frequency: b − a, a band of one run only, no value, another unit',async()=>{
+ const C=await load(),band=(nominal,value,note='')=>({nominal,lower:nominal*0.89,upper:nominal*1.12,value,note});
+ const run=(values,bands,unit='dB')=>({...square([1,1,1,1]),frequency:{unit:'Hz',values},history:{form:'spectrum',x:{values},series:[
+  {name:'Transmission loss',unit,values:values.map(()=>1),bands},{name:'Porous dissipation',unit:'W/m',values:values.map(()=>1)}]}});
+ // three frequencies per band against four: no list of frequencies in common
+ const a=run([200,250,315],[band(200,8),band(250,4,'not judged'),band(315,null,'no value'),band(400,2)]),b=run([180,230,290,350],[band(250,5),band(315,7),band(400,0.5,'unresolved'),band(500,3)]);
+ const tables=C.compareBands(a,b);assert.equal(tables.length,1);assert.deepEqual([tables[0].name,tables[0].unit],['Transmission loss','dB']);
+ assert.deepEqual(tables[0].rows,[
+  {nominal:200,a:8,b:null,diff:null,percent:null,notes:['',null]},
+  {nominal:250,a:4,b:5,diff:1,percent:25,notes:['not judged','']},
+  {nominal:315,a:null,b:7,diff:null,percent:null,notes:['no value','']},
+  {nominal:400,a:2,b:0.5,diff:-1.5,percent:-75,notes:['','unresolved']},
+  {nominal:500,a:null,b:3,diff:null,percent:null,notes:[null,'']}]);
+ assert.deepEqual(C.compareBands(a,run([250],[band(250,5)],'1')),[]);                          // another unit: not compared
+ assert.deepEqual(C.compareBands(a,square([1,1,1,1])),[]);
+ const c=C.compareRuns(a,b);assert.equal(c.ok,false);assert.match(c.reason,/not solved at the shown frequency/);assert.deepEqual(c.bands,tables);
+});

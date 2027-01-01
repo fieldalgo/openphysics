@@ -31,6 +31,9 @@ def test_b10_the_page_the_run_and_the_function_give_one_number():
     assert [b["value"] for b in series["bands"]] == [r["value"]["value"] for r in rows] and len(rows) == 5
     own = simcase.band_average(result.frequency, result.transmission()[1].tolist(), transmission_loss=True)
     assert [r["value"] for r in own if r["value"] is not None] == [r["value"]["value"] for r in rows]
+    for b, r in zip(series["bands"], [r for r in own if r["value"] is not None], strict=True):   # the two ends of its step in the graph
+        assert (b["nominal"], b["lower"], b["upper"]) == (r["nominal"], r["lower"], r["upper"])
+        assert b["lower"] < b["nominal"] < b["upper"]
     for r, line in zip(rows, [text for text in result.log if text.startswith("  ") and " Hz: " in text and text.endswith(" dB")], strict=True):
         assert line == f"  {r['nominal_frequency']['value']:g} Hz: {r['value']['value']:.4g} dB"
     assert page({"action": "check_record", "record": rec}) == {"ok": True}

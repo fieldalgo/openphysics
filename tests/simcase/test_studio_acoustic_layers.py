@@ -751,3 +751,8 @@ def test_m8_a_cut_line_has_a_displacement_in_the_frame_only():
     largest = max(r["u"] for r in rows if r["u"] is not None)
     size = np.sqrt((np.abs(result.arrays()["frame_displacement"][-1]) ** 2).sum(axis=1))
     assert 0.5 * np.nanmax(size) < largest < 1.01 * np.nanmax(size)                              # a quadratic passes its nodes' largest by a little
+
+
+def test_u7_each_regions_share_of_the_area():
+    """A tube of 100 by 20 mm: the gas up to 25 mm, two regions of 10 and 15 mm, and the foam over the last 50 mm."""
+    assert simcase.acoustic_places(EVERYTHING())["area_share"] == pytest.approx({"background": 0.25, "middle": 0.10, "rear": 0.15, "lining": 0.50}, rel=1e-12)
