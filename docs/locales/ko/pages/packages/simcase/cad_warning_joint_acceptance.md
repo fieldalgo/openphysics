@@ -32,3 +32,23 @@
 | JS2 | 등록 | 같은 관, 2차 | 안쪽 평균 248.50–327.02 MPa, 바깥 77.90–101.12 MPa; 분리는 JS1과 같음 |
 | JS3 | 등록 | 물체 하나: 기록이 바뀌기 전과 비트까지 같음 | 안쪽 관만 둔 문서가 main `35c223929`의 기록과 비트까지 같음 |
 | JS4 | 등록 | 바뀐 기록에만 `analysis_adapter` 3 | JS1의 기록은 3; JS3은 그대로 |
+
+## 실행기와 main에서의 결과
+
+[`test_cad_warning_joint_runner.py`](../../../../../../tests/simcase/test_cad_warning_joint_runner.py)는 모든 사례를 Studio 서버와 CAD 워커에서 돌리며, 위의 기대는 바꾸지 않습니다. WR 문서는 버전 16이고, 받아들임은 가져오기 키 `"accept": "kernel_check"`로 적습니다(버전 16 4.9절). 거부가 이름 대는 시험은 그 메시지에서 읽어 클래스·번호·이름으로 맞춥니다. WR1에서 받아들인 상자는 정상 상태 열과 구조 해석으로 한 번씩 돌리고, 두 기록 모두 `accepted_bodies`로 끝나야 합니다. JS 문서는 6b단계 구조 실행기의 문서 작성기로 만듭니다. 표면 꼭짓점은 그 삼각형들이 속한 물체의 것으로 보고, 접합면 꼭짓점은 반지름 12.5 mm에 있는 것입니다. JS1의 물체별 최대값과 JS3의 `field`, `values`, `surface`, `mesh` 요약값은 2026-12-23에 main `35c223929`에서 잰 값으로 실행기에 들어 있습니다. WR5는 기대가 미정이므로 보고만 하고 건너뜁니다. 이 파일은 CAD 워커 파일로 등록되어 있고, 약 11초 걸리므로 느린 목록에 오른 시험은 없습니다.
+
+main `382636c12a`에서 그 트리의 워커로 잰 결과(2027-01-01, 9개 통과, WR5 건너뜀):
+
+| 사례 | 결과 |
+|---|---|
+| WR1 | `accepted` SmBrep #0–#3와 함께 열림. 키 없이 거부될 때 이름 댄 시험과 같음. 부피 1000.0 mm³. 두 기록 모두 `accepted_bodies`로 끝남 |
+| WR2 | `CAD_IMPORT` `invalid`, SmBrep #0–#3 이름 댐 |
+| WR3 | 키가 있든 없든 `CAD_IMPORT` `invalid`. SmBrep #0–#3와 목록에 없는 SmVertex #1 "Bad Vertex Gap"을 이름 댐. 목록 조회의 `acceptable`은 null |
+| WR4 | 키가 있든 없든 `CAD_IMPORT` `invalid`. 목록 조회의 `volume_check` 비율 2.493(1015.0 대 1000.04 mm³) |
+| WR5 | 미정, 건너뜀. 키가 있든 없든 `accepted` 없이 열리고, 4.10절의 `volume_check`는 비율 2.500, `exceeds` true(커널 1015.0 mm³, 표시 1000.0 mm³). 지금은 4.10절에 따라 가져오기 항목에 경고로 나타나지만, 모음의 기대는 여전히 미정으로 적혀 있음 |
+| JS1 | 접합면 위치 57곳 모두 물체별 값이 있음. 안쪽 평균 269.04 MPa, 바깥 91.52 MPa, 어디서나 안쪽이 큼(차이 최소 161.95 MPa). 물체별 최대값이 main `35c223929`와 같음. `analysis_adapter` 3 |
+| JS2 | 57곳. 안쪽 평균 260.72 MPa, 바깥 95.98 MPa, 어디서나 안쪽이 큼(차이 최소 163.07 MPa) |
+| JS3 | `field`, `values`, `surface`, `mesh`가 main `35c223929`와 비트까지 같음. `analysis_adapter` 2 |
+| JS4 | JS1은 3, JS3은 2 |
+
+JS2의 값은 수용 트랙이 main `f9f85c7f9`에서 잰 값(안쪽 272.22, 바깥 91.97 MPa)과 다릅니다. 그 뒤 2차 표면에 `stress_reading` 키가 붙었고, `field`, `values`, `surface` 요약값이 바뀌었습니다. 메시는 그대로입니다. 두 값 모두 등록된 한계 안에 있습니다. JS1과 JS3의 요약값은 `f9f85c7f9`의 것과 같습니다.
