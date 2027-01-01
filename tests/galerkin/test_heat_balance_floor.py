@@ -47,8 +47,10 @@ def test_f1_the_3d_rod_is_accepted(cells):
     rates = (result.generated_heat_rate, result.reaction_heat_rate)
     relative = abs(sum(float(r.sum()) for r in rates)) / sum(float(np.abs(r).sum()) for r in rates)
     assert result.relative_conservation_residual == pytest.approx(relative, rel=1e-6, abs=0)
-    if cells >= 3000:
-        assert result.relative_conservation_residual > 1e-10        # the case the purely relative gate refused
+    # the case the purely relative gate refused: from 4000 cells on every platform (Linux 2.2e-10 at 4000); at 3000
+    # the residual is at the gate (Linux 1.17e-10, macOS 7.0e-11), so there only the acceptance is checked
+    if cells >= 4000:
+        assert result.relative_conservation_residual > 1e-10
 
 
 @pytest.mark.parametrize("cells", [2000, 4000])
