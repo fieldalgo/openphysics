@@ -70,6 +70,10 @@ def _result(folder: Path) -> dict:
         for name, member in members.items():
             path = folder / str(member.get("folder", name)) / "summary.json"
             entries[name] = (member.get("type"), _read_json(path, "the summary of a member") if path.is_file() else {})
+    elif summary.get("result") == MULTIPHYSICS and isinstance(summary.get("study"), dict):
+        points = sorted(p.name for p in folder.glob("point_*") if p.is_dir())
+        raise EvidenceError(f"{folder} holds a sweep ({len(points)} point folders), each a result of its own; give the folder of one "
+                            f"point" + (f", such as {folder / points[0]}" if points else ""))
     elif isinstance(summary.get("physics_type"), str):
         entries[summary.get("physics_name") or "physics"] = (summary["physics_type"], summary)
     else:

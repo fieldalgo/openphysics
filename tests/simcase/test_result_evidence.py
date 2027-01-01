@@ -286,6 +286,20 @@ def test_refusals_are_one_line_and_exit_2(tmp_path, capsys, what):
     assert out == "" and words in err and err.startswith("error: ") and err.count("\n") == 1
 
 
+def test_the_folder_of_a_multiphysics_sweep_asks_for_one_point_and_a_point_is_read(results, tmp_path, capsys):
+    import shutil
+    folder = tmp_path / "sweep"
+    shutil.copytree(results("chain"), folder / "point_0000")
+    _put(folder / "sweep.csv", "value\n1\n")
+    _put(folder / "summary.json", json.dumps({"result": "multiphysics-run-v1", "diagnostics": [], "study": {
+        "parameter": "physics.dc.prescribed_electric_potential.z0", "values": [0.1], "points": [{"folder": "point_0000"}]}}))
+    assert cli.main(["evidence", str(folder)]) == 2
+    out, err = capsys.readouterr()
+    assert out == "" and err.count("\n") == 1 and "holds a sweep (1 point folders)" in err and str(folder / "point_0000") in err
+    assert cli.main(["evidence", str(folder / "point_0000")]) == 0
+    assert "the connections between them: 9 recorded checks" in capsys.readouterr().out
+
+
 def test_an_unknown_language_is_refused(results, capsys):
     assert cli.main(["evidence", str(results("thermal.steady3d")), "--language", "fr"]) == 2
     assert "'fr' is not one of en, ko" in capsys.readouterr().err

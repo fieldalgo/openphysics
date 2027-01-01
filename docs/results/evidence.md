@@ -16,7 +16,7 @@ simcase evidence model.json                # a document that has not been run
 ```
 
 It runs nothing, builds no mesh and writes nothing. The exit code is 0, or 2 when the input is neither a folder that
-`simcase run` wrote nor a valid format 0.3 document.
+`simcase run` wrote nor a valid format 0.3 document. Of a multiphysics sweep, give the folder of one point.
 
 ## What it shows
 
