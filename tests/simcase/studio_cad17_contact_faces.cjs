@@ -98,3 +98,23 @@ test('the reader takes the contact warnings of section 11.9 and no longer W-CONT
  for(const code of ['W-CONTACT-COARSE','W-CONTACT-PRESSURE','W-CONTACT-P1-CURVED'])assert.equal(warned(code),true,code);
  assert.equal(warned('W-CONTACT-MISSED'),false,'left the contract');
 });
+
+test('a second-order record with curved elements keeps its touching faces as corner triangles with vertex pressures',()=>{
+ // a real record of CT5 (a cylinder in a tube) at order 2, element_shape curved (tests/simcase/cad17_contact_order2_record.json)
+ const o2=JSON.parse(fs.readFileSync(path.join(__dirname,'cad17_contact_order2_record.json'),'utf8')).record;
+ assert.equal(o2.document.studies.find(s=>s.id===o2.study).element_order,2);
+ assert.ok(Object.hasOwn(o2.field,'edge_nodes_m'),'curved elements');
+ assert.equal(R.isCadStructuralRecord(o2),true);
+ const [f]=F.contactFacesOf(o2),c=o2.values.contacts[f.tag];
+ let area=0;const p=f.positions;
+ for(let t=0;t<f.indices.length;t+=3){
+  const [a,b,d]=[0,1,2].map(j=>3*f.indices[t+j]),u=[0,1,2].map(k=>p[b+k]-p[a+k]),v=[0,1,2].map(k=>p[d+k]-p[a+k]);
+  area+=0.5*Math.hypot(u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]);
+ }
+ // the corner triangles are flat chords of the curved faces, so their area is a little below the true one
+ assert.ok(area*1e6<=c.paired_area_mm2&&area*1e6>0.99*c.paired_area_mm2,`${area*1e6} mm² against ${c.paired_area_mm2}`);
+ assert.equal(f.pressure.length,c.vertices);assert.equal([...f.pressure].filter(x=>x>0).length,c.pressing_vertices);
+ assert.ok(Math.abs(Math.max(...f.pressure)-c.max_pressure_pa)<=1e-6*c.max_pressure_pa);
+ const o=F.contactOverlay(o2);assert.equal(o.indices.length/3,97);assert.equal(o.hi,o2.surface.contact_pressure_max.value);
+ assert.deepEqual(F.contactPairChoices(o2),[],'one pair');
+});
