@@ -28,7 +28,7 @@ export function createCadContactSession(){
   // an inert entry, or a pair before with no pair after it: nothing the run uses
   if(f.status==='inert'||f.touching===false)return 'none';
   const b=tagBodies(f.contact);
-  return b&&(doc?.interfaces??[]).some(i=>samePair(i,...b))?'separated':'bonded';
+  return (b&&(doc?.interfaces??[]).find(i=>samePair(i,...b)))?.state??'bonded';
  };
  return {
   rows:()=>rows,
@@ -52,7 +52,7 @@ export function createCadContactSession(){
     if(!b||!(doc?.interfaces??[]).some(i=>samePair(i,...b)))return false;
     return !(touching&&touching.has([...b].sort().join('|')));
    }).map(f=>({...f,state:stateOf(doc,f)}));
-   rows=rows.map(r=>r.after?{...r,state:(doc?.interfaces??[]).some(i=>samePair(i,...tagBodies(r.after)))?'separated':'bonded'}:r);
+   rows=rows.map(r=>r.after?{...r,state:(doc?.interfaces??[]).find(i=>samePair(i,...tagBodies(r.after)))?.state??'bonded'}:r);
   },
   clear(){rows=[];flags=[];},
   // the state of one history entry (Model3dHistory's `state`), so that Undo and Redo restore it

@@ -132,7 +132,7 @@ function unmeasured(r,sweep=false){
  return rest;
 }
 /** Stage 7c sections 1.3 and 1.5 (cad_stage7c.md): the statuses a run may use unconfirmed, and its states. */
-const UNCONFIRMED_STATUSES=['changed','ambiguous','inert'],UNCONFIRMED_STATES=['bonded','separated','none'];
+const UNCONFIRMED_STATUSES=['changed','ambiguous','inert'],UNCONFIRMED_STATES=['bonded','separated','contact','none'];
 /** Whether `pairs` is a record's `unconfirmed_contacts` (section 1.6): the warning's non-empty list of
  * {contact, status, state}, each contact a tag `~a|b`. */
 export function isUnconfirmedContacts(pairs){
@@ -479,8 +479,9 @@ function isV3(r){
  if(!exactly(v.conditions_w,thermal.map(c=>c.id))||!thermal.every(c=>{
   const w=v.conditions_w[c.id],terms=c.faces.map(f=>out[f]);
   return finite(w)&&agrees(w,sum(terms),sum(terms.map(Math.abs)));}))return false;
- // a contact tag ~<a>|<b> joins two bodies in the order of their new features; separated as written
- const live=new Set(bodies),separated=x=>d.interfaces.some(i=>i.bodies.includes(x[0])&&i.bodies.includes(x[1]));
+ // a contact tag ~<a>|<b> joins two bodies in the order of their new features; separated as written, and a pair in
+ // contact solved as bonded (version 17 section 11.4), so the record names the state it solved
+ const live=new Set(bodies),separated=x=>d.interfaces.some(i=>i.state==='separated'&&i.bodies.includes(x[0])&&i.bodies.includes(x[1]));
  if(!isObject(v.interfaces)||!Object.entries(v.interfaces).every(([tag,x])=>{
   const pair=CONTACT_TAG.exec(tag)?.slice(1);
   return pair&&pair[0]!==pair[1]&&pair.every(b=>live.has(b))&&bodies.indexOf(pair[0])<bodies.indexOf(pair[1])
@@ -703,7 +704,8 @@ function conductingBodies(d,bodies){
 }
 /** The checks of a contact entry {<rate>, area_mm2, state} between two of `among` (version 6 section 9). */
 function contacts(v,d,among,check){
- const live=new Set(among),separated=x=>d.interfaces.some(i=>i.bodies.includes(x[0])&&i.bodies.includes(x[1]));
+ // a pair in contact is solved as bonded in the heat, electric and Joule studies (version 17 section 11.4)
+ const live=new Set(among),separated=x=>d.interfaces.some(i=>i.state==='separated'&&i.bodies.includes(x[0])&&i.bodies.includes(x[1]));
  return isObject(v)&&Object.entries(v).every(([tag,x])=>{
   const pair=CONTACT_TAG.exec(tag)?.slice(1);
   return pair&&pair[0]!==pair[1]&&pair.every(b=>live.has(b))&&among.indexOf(pair[0])<among.indexOf(pair[1])
