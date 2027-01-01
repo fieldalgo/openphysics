@@ -45,6 +45,9 @@ def selection_faces(doc, mesh, built, key, where=None) -> np.ndarray:
     """The (F, 3) exterior faces a boundary name selects, on the route the mesh was made by: ``built``
     is None on the extrude route, a ``Mesh3DResult`` otherwise (builder route when it has no complex).
     ``where`` labels a meshloom-route name that resolves to nothing (default: the name itself)."""
+    named = getattr(built, "named_faces", None)
+    if named is not None:                                   # the solid part of a mesh (mechanics3d.SolidPart)
+        return named[key]
     if built is None:                                        # extrude route: its tags
         return np.asarray(mesh.tagged_faces.get(key, np.zeros((0, 3))), dtype=int).reshape(-1, 3)
     if built.complex is None or getattr(built.complex, "curved", False):  # builder or general curved route:

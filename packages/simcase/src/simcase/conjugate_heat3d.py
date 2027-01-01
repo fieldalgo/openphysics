@@ -887,8 +887,46 @@ def summary_text(doc) -> str:
             "pressure drop, cell Peclet number")
 
 
+def _coupling_prepare(doc, name):
+    from types import SimpleNamespace
+    return SimpleNamespace(view=doc.views[name], mesh=None, triangle_regions=None)      # no input port: nothing comes in
+
+
+def _coupling_solve(state, inputs, verbose):
+    """The view's solve, as a single run does it. The ``temperature`` output is the node temperature (K) on the solid
+    part of the mesh: the vertices only, also of a P2 temperature."""
+    from galerkin.conjugate_heat3d import region_submesh_3d
+    from galerkin.coupling import Field
+    result = run(state.view, verbose)
+    mesh, fluids = result.mesh, result.prepared.fluid_regions
+    solids = [r for r in mesh.region_names if r not in fluids]
+    part = region_submesh_3d(mesh, solids, INTERFACE)
+    chosen = np.isin(np.asarray(mesh.regions), [list(mesh.region_names).index(r) for r in solids])
+    kept = np.unique(np.asarray(mesh.tets)[chosen])                     # the part keeps the nodes in this order
+    return result, {"temperature": Field(part, np.asarray(result.heat.temperature, dtype=float)[kept], location="node",
+                                         unit="K", name="temperature")}
+
+
+def _coupling_check(view, name, coupled, materials):
+    """A single-physics document refuses a fluid's expansion coefficient; here another entry may read it, which takes it
+    out of this view, so it is looked for in the whole document's materials."""
+    from physmat.units import Diagnostic
+    for material in sorted(c2.fluid_materials(view)):
+        if "linear_expansion_coefficient" in (materials.get(material) or {}):
+            where = f"materials.{material}.linear_expansion_coefficient"
+            yield Diagnostic("E-CONTRACT", where, f"{where}: buoyancy (Boussinesq) is not modelled; {c2.LIMITS}")
+
+
+def _coupling():
+    """``thermal.conjugate3d`` in a multiphysics document: it gives the temperature of its solids and takes no input."""
+    from .multiphysics import CouplingHook
+    return CouplingHook(prepare=_coupling_prepare, solve=_coupling_solve, check=_coupling_check,
+                        outputs=frozenset({"temperature"}), solid_part=True)
+
+
 KIND = register(PhysicsKind(
     name="thermal.conjugate3d", types=frozenset({TYPE}), precedence=66,
     validate=validate, run=run, summary=summary_text, result_types=(Conjugate3DRunResult,), fresh_output=True,
     stage_refusal="{stage} is not a conjugate heat stage; use run(document)",
-    slots=c2.conjugate_heat_slots(TYPE), forms_03=frozenset({"v1"}), refuse_03=_refuse_03, geometry_3d=True))
+    slots=c2.conjugate_heat_slots(TYPE), forms_03=frozenset({"v1"}), refuse_03=_refuse_03, geometry_3d=True,
+    coupling=_coupling()))

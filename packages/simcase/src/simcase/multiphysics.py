@@ -128,6 +128,9 @@ class CouplingHook:
     #: ``advice(state, history, tolerance, limit, relaxation) -> str``: what to do about a loop that did not converge,
     #: in place of the general words
     advice: Any = None
+    #: True of a kind of solids and fluids whose output fields live on the solid part of its mesh (its ``prepare``
+    #: is not asked for a mesh), and of a kind that can solve on that part alone when such a field comes in
+    solid_part: bool = False
 
 
 def ports_of(kind) -> dict[str, dict]:
@@ -190,7 +193,7 @@ class _Checks:
 
 def resolve_envelope(tree: dict, result) -> Any:
     """Resolve a multiphysics document into ``result`` (``resolve.Resolution``)."""
-    from . import resolve
+    from . import multiphysics_sweep, resolve
     from .registry import kind_of_type
     checks = _Checks(result.diagnostics)
     result.kind = KIND
@@ -248,7 +251,11 @@ def resolve_envelope(tree: dict, result) -> Any:
     _check_blocks(tree, checks)
     if result.diagnostics.errors:
         return result
+    _check_solid_parts(tree, checks)
+    if result.diagnostics.errors:
+        return result
     incoming = _coupled_inputs(tree)
+    left_out = _left_out_materials(tree)
     views = {}
     grading_read = any(reads_grading(kind) for kind in kinds)       # one entry that grades its mesh is enough
     complexes = {}          # the views read one geometry block: its region complex is evaluated once
@@ -256,6 +263,7 @@ def resolve_envelope(tree: dict, result) -> Any:
         view = _view_tree(tree, name, kind_of_type(entry["type"]))
         views[name] = resolve.resolve_tree(view, from_python=False,
                                            coupled_inputs=incoming.get(name, frozenset()),
+                                           left_out_materials=left_out.get(name, frozenset()),
                                            geometry_complexes=complexes)
         _merge_diagnostics(result.diagnostics, [d for d in views[name].diagnostics
                                                 if not (d.code == MESH_INPUT_UNUSED and d.path == "mesh.grading" and grading_read)])
@@ -268,6 +276,8 @@ def resolve_envelope(tree: dict, result) -> Any:
     if graph is not None:
         _check_order(tree, graph, checks)
         _check_hooks(tree, views, checks, result.si["materials"])
+    if multiphysics_sweep.is_sweep(tree.get("study")) and not result.diagnostics.errors:
+        multiphysics_sweep.check(tree, result, checks)
     if not result.diagnostics.errors:
         from .schema import Document
         doc = Document._from_resolution(result)
@@ -315,6 +325,9 @@ def _check_blocks(tree, checks: _Checks) -> None:
                         checks.add("E-CONTRACT", ["study", k], f'study.{k} belongs to a sweep; a "single" study '
                                                                "solves once")
             if kind == "sweep":
+                if "tracking" in study:
+                    checks.add("E-CONTRACT", ["study", "tracking"], "a multiphysics sweep does not match modes between "
+                                                                    "its points, so it reads no tracking; remove it")
                 for k in ("parameter", "values"):
                     if k not in study:
                         checks.add("E-KEY-MISSING", ["study", k], f"a sweep needs study.{k}")
@@ -384,12 +397,7 @@ def _view_tree(tree: dict, name: str, kind) -> dict:
                                 and not (k in MATERIAL_PROPERTIES and k not in reads and k in others)}
         view["materials"] = materials
     view["physics"] = {name: copy.deepcopy(tree["physics"][name])}
-    study = tree.get("study") if isinstance(tree.get("study"), dict) else {}
-    parameter = study.get("parameter")
-    if study.get("type") == "sweep" and isinstance(parameter, str) and parameter.split(".")[1:2] == [name]:
-        view["study"] = {k: copy.deepcopy(v) for k, v in study.items() if k != "loops"}
-    else:
-        view["study"] = {"type": "single"}
+    view["study"] = {"type": "single"}             # a sweep solves each point as a document of its own
     results = tree.get("results") if isinstance(tree.get("results"), dict) else {}
     view["results"] = {"save_fields": results.get("save_fields", True), "plots": results.get("plots", False)}
     return view
@@ -413,9 +421,6 @@ def _merge(result, tree, views) -> None:
     si["physics"] = {name: copy.deepcopy(r.si["physics"][name]) for name, r in views.items()}
     study = tree.get("study") if isinstance(tree.get("study"), dict) else {}
     si["study"] = {"type": study.get("type", "single")}
-    for name, r in views.items():
-        if r.si["study"].get("type") == "sweep":
-            si["study"] = copy.deepcopy(r.si["study"])
     if "loops" in study:
         si["study"]["loops"] = copy.deepcopy(study["loops"])
     results = tree.get("results") if isinstance(tree.get("results"), dict) else {}
@@ -787,6 +792,42 @@ def _coupled_inputs(tree):
     return {name: frozenset(ports) for name, ports in coupled.items()}
 
 
+def _check_solid_parts(tree, checks: _Checks) -> None:
+    """A field of the solid regions alone goes to a kind that can solve those alone. Said before the entries are read:
+    an entry on every region would first ask for the fluids' properties, and then not take the field."""
+    from .registry import kind_of_type
+    physics = tree["physics"]
+    for cname, c in (tree.get("couplings") or {}).items():
+        (source, _, output), (target, _, port) = c["from"].partition("."), c["to"].partition(".")
+        if source not in physics or target not in physics or source == target:
+            continue
+        sk, tk = (kind_of_type(physics[n]["type"]) for n in (source, target))
+        out, inp = ports_of(sk).get(output), ports_of(tk).get(port)
+        if sk.coupling.solid_part and not tk.coupling.solid_part and out is not None and inp is not None \
+                and (out["direction"], inp["direction"], out["quantity"]) == ("output", "input", inp["quantity"]):
+            checks.add("E-CONTRACT", ["couplings", cname], f"{c['from']} is the temperature of the solid regions only, and "
+                       f"{target} ({physics[target]['type']}) is solved on every region; it goes to "
+                       "mechanics.thermoelastic3d, which solves the solids alone")
+
+
+def _left_out_materials(tree) -> dict:
+    """``{physics: materials}``: the fluids whose regions an entry leaves out, because its field comes from an entry
+    that gives the solid part of its mesh (``CouplingHook.solid_part``)."""
+    from .registry import kind_of_type
+
+    def takes_part(name):
+        entry = tree["physics"].get(name)
+        return entry is not None and kind_of_type(entry["type"]).coupling.solid_part
+    materials = tree.get("materials") if isinstance(tree.get("materials"), dict) else {}
+    fluids = frozenset(m for m, record in materials.items() if isinstance(record, dict) and "dynamic_viscosity" in record)
+    out = {}
+    for c in (tree.get("couplings") or {}).values():
+        source, target = c["from"].partition(".")[0], c["to"].partition(".")[0]
+        if source != target and takes_part(source) and takes_part(target):
+            out[target] = fluids
+    return out
+
+
 def _check_hooks(tree, views, checks: _Checks, materials: dict) -> None:
     """Each kind's own checks of its entry under its coupled inputs."""
     from .registry import kind_of_type
@@ -857,6 +898,9 @@ def _summary(doc) -> str:
                      f"{doc.si['couplings'][e.name]['transfer']})")
     lines.append("solve order: " + " -> ".join("[" + ", ".join(g) + "]" if len(g) > 1 else g[0]
                                               for g in solve_order(list(doc.si["physics"]), edges)))
+    study = doc.si["study"]
+    if study["type"] == "sweep":
+        lines.append(f"sweep: {study['parameter']} at {len(study['values'])} points")
     return "\n".join(lines)
 
 
@@ -939,6 +983,8 @@ def _transfer(edge: _Edge, sent, state):
               "quantity": edge.quantity, "unit": edge.unit, "transfer": "same_mesh", "location": sent.location,
               "mesh_signature": "match", "max_abs_difference": {"value": difference, "unit": edge.unit},
               "conservation_residual": None}
+    if getattr(state, "solid_regions", None) is not None:       # the mesh is the solid part of the two physics' mesh
+        record["regions"] = list(state.solid_regions)
     if _is_power(edge.quantity):
         total_sent = _integral(sent, state.mesh)
         total_received = _integral(received, state.mesh)
@@ -961,8 +1007,12 @@ def _combine(port: dict, fields: list, mesh):
     return Field(mesh, total, location=fields[0].location, unit=fields[0].unit, name=port["name"])
 
 
-def run(doc, verbose: bool = True, *, on_event=None, on_result=None) -> "MultiphysicsRunResult":
-    """Solve a validated multiphysics document in its solve order.
+def run(doc, verbose: bool = True, *, on_event=None, on_result=None, outdir=None, _kept=None):
+    """Solve a validated multiphysics document in its solve order: a ``MultiphysicsRunResult``.
+
+    A sweep (``study.type`` ``"sweep"``) solves one such document per value and gives a
+    ``multiphysics_sweep.MultiphysicsSweepResult``; ``outdir`` is read by a sweep only, which then saves each
+    point there as it ends and holds no fields (``multiphysics_sweep.run``). ``_kept`` is the sweep's own.
 
     ``on_event``, when given, is called with one JSON-data dict per step, in order, so that a
     caller can show progress: ``{"event": "physics_started", "physics": name}``,
@@ -989,9 +1039,11 @@ def run(doc, verbose: bool = True, *, on_event=None, on_result=None) -> "Multiph
         if verbose:
             print(msg)
 
-    if doc.si["study"]["type"] == "sweep":
-        raise DocumentError("study.type: a multiphysics sweep is validated but not run in this release; run each "
-                            "point as its own document (study.type \"single\")", path="study.type")
+    from . import multiphysics_sweep
+    if multiphysics_sweep.is_sweep(doc.si["study"]):
+        return multiphysics_sweep.run(doc, verbose, on_event=on_event, on_result=on_result, outdir=outdir)
+    if outdir is not None:
+        raise ValueError("outdir is read by a multiphysics sweep only; save a single run with result.save(outdir)")
     edges = _edges(doc)
     names = list(doc.si["physics"])
     order = solve_order(names, edges)
@@ -1000,6 +1052,19 @@ def run(doc, verbose: bool = True, *, on_event=None, on_result=None) -> "Multiph
     say("solve order: " + " -> ".join("[" + ", ".join(g) + "]" if len(g) > 1 else g[0] for g in order))
     outputs, results, records, histories, timings = {}, {}, {}, [], {}
     for group in order:
+        held = None if _kept is None else _kept["groups"].get(tuple(group))
+        if held is not None:                       # solved at an earlier point of a sweep (_hold)
+            for name in group:
+                emit({"event": "physics_started", "physics": name})
+                say(f"physics {name}: unchanged by the swept value, used again")
+                results[name], timings[name] = held["results"][name], 0.0
+                _merge_diagnostics(doc.views[name].diagnostics, held["told"][name])
+                hand(name, results[name])
+                emit({"event": "physics_finished", "physics": name, "seconds": 0.0})
+            outputs.update(held["outputs"])
+            records.update(held["records"])
+            histories += held["histories"]
+            continue
         if len(group) > 1:
             loop = loops[tuple(sorted(group))]
             emit({"event": "loop_started", "physics": list(group)})
@@ -1008,6 +1073,7 @@ def run(doc, verbose: bool = True, *, on_event=None, on_result=None) -> "Multiph
             for member in group:
                 hand(member, results[member])
             emit({"event": "loop_finished", "physics": list(group), "iterations": history["iterations"]})
+            _hold(doc, group, _kept, results, outputs, records, [history])
             continue
         name = group[0]
         kind = kind_of_type(doc.si["physics"][name]["type"])
@@ -1025,10 +1091,24 @@ def run(doc, verbose: bool = True, *, on_event=None, on_result=None) -> "Multiph
         for port, f in produced.items():
             outputs[(name, port)] = f
         log += [f"  {line}" for line in getattr(result, "log", [])]
+        _hold(doc, group, _kept, results, outputs, records, [])
     for name in names:                             # what each solve found, on the document the caller holds
         for found in (doc.views[name], getattr(results[name], "doc", None)):
             _merge_diagnostics(doc.diagnostics, getattr(found, "diagnostics", ()))
     return MultiphysicsRunResult(doc, order, results, records, histories, timings, log)
+
+
+def _hold(doc, group, kept, results, outputs, records, histories) -> None:
+    """Keep the solved ``group`` for the later points of a sweep that its swept value does not reach. Its views are
+    the same at every point: a view holds the blocks that the points share and its own entry, and the points differ
+    in one value of another entry. ``told`` is what the run told a view, which a result with a copy of it lacks."""
+    if kept is None or not set(group) <= kept["names"]:
+        return
+    into = {cname: r for cname, r in records.items() if r["to"].split(".", 1)[0] in group}
+    kept["groups"][tuple(group)] = {
+        "results": {n: results[n] for n in group},
+        "outputs": {k: f for k, f in outputs.items() if k[0] in group}, "records": into,
+        "histories": list(histories), "told": {n: list(doc.views[n].diagnostics) for n in group}}
 
 
 def _inputs(name, kind, state, edges, outputs, records, relaxed=None) -> dict:
@@ -1172,9 +1252,10 @@ class MultiphysicsRunResult:
 
 
 def _make_kind():
+    from .multiphysics_sweep import MultiphysicsSweepResult
     from .registry import PhysicsKind
     return PhysicsKind(name="multiphysics", types=frozenset(), precedence=0, validate=_validate, run=run,
-                       summary=_summary, result_types=(MultiphysicsRunResult,), fresh_output=True,
+                       summary=_summary, result_types=(MultiphysicsRunResult, MultiphysicsSweepResult), fresh_output=True,
                        stage_refusal="{stage} is a single-physics stage; run(document) solves a multiphysics "
                                      "document")
 

@@ -169,6 +169,11 @@ class Resolution:
         self.estimates: dict[str, float] = {}
         self._document = None
         self.coupled_inputs = frozenset()
+        #: the sweep of a multiphysics document: its values as the points write them, and their unit
+        self.sweep_points = None
+        #: the materials whose regions this view of a multiphysics document leaves out of its solve (the fluids of a
+        #: conjugate heat entry, for the structure its temperature goes to); empty elsewhere
+        self.left_out_materials = frozenset()
         #: the views of one multiphysics document share this dict (geometry block as canonical JSON ->
         #: its evaluated region complex), so a block they all read is evaluated once; None elsewhere
         self.geometry_complexes = None
@@ -203,12 +208,12 @@ def resolve_text(raw, *, base_directory=None) -> Resolution:
     return _resolve(tree, result)
 
 
-def resolve_tree(obj, *, from_python: bool = True, coupled_inputs=frozenset(),
+def resolve_tree(obj, *, from_python: bool = True, coupled_inputs=frozenset(), left_out_materials=frozenset(),
                  geometry_complexes: dict | None = None, base_directory=None, mesh_source=None) -> Resolution:
     """Resolve a Python object (``Document.from_dict``): floats are read through their ``repr``.
     ``geometry_complexes`` is the region-complex cache the views of one multiphysics document share."""
     result = Resolution()
-    result.coupled_inputs = coupled_inputs
+    result.coupled_inputs, result.left_out_materials = coupled_inputs, left_out_materials
     result.geometry_complexes = geometry_complexes
     result.base_directory, result.mesh_source = base_directory, mesh_source
     tree, found = reader.read_with_diagnostics(obj) if from_python else (obj, [])

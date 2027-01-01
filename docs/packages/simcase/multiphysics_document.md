@@ -73,8 +73,8 @@ and `plots` (default false); `study.type` is `"single"` (the default) or `"sweep
 
 Each `physics.<name>` entry is read by the kind that claims its type, exactly as that kind
 reads a single-physics document. The reader builds the entry's *view*: a `"0.3"` document with
-the shared `geometry`, `mesh` and `results`, that one entry, `study` (a sweep only in the
-view of the physics it varies), and the material records cut down to what that kind reads. A
+the shared `geometry`, `mesh` and `results`, that one entry, a single `study` (each point of a
+[sweep](#sweeps-one-value-several-points) is a document of its own), and the material records cut down to what that kind reads. A
 property another physics reads is left out of a view (it is that physics' to check); a
 property no physics reads stays, so its value is checked and reported unused
 (`I-UNUSED-PROPERTY`). Diagnostics keep their document paths, and a diagnostic two views give
@@ -82,8 +82,9 @@ for a shared block is reported once.
 
 Physics names are identifiers (letters, digits and `_`). The coupled types are
 `electric.steady2d`, `thermal.steady2d`, `mechanics.thermoelastic2d` and `em.modes2d` on 2D
-regions, and `electric.steady3d`, `thermal.steady3d` and `mechanics.thermoelastic3d` on one
-`3d` component ([the chain on a 3D component](#the-same-chain-on-a-3d-component)).
+regions, and `electric.steady3d`, `thermal.steady3d`, `thermal.conjugate3d` and `mechanics.thermoelastic3d` on one
+`3d` component ([the chain on a 3D component](#the-same-chain-on-a-3d-component),
+[a part that a fluid cools](#a-part-that-a-fluid-cools)).
 Other types give `E-CONTRACT` at `physics.<name>.type`. A document couples physics of 2D
 regions or physics of one 3D component, not both (`E-CONTRACT` at `physics`). The dedicated
 `joule.steady2d`, `joule.temperature2d` and `joule.steady3d` workflows use single-physics
@@ -105,7 +106,8 @@ documents.
   three node values of each triangle (the P1 mean).
 - `transfer` is `"same_mesh"`: the identity on one mesh (`galerkin.coupling.transfer`), with
   exact `MeshSignature` equality of nodes and elements (triangles, or the four-node tetrahedra
-  of a 3D component) and the same region on every element. Projection between different meshes
+  of a 3D component) and the same region on every element. Of a temperature that a fluid's flow
+  gave, both ends take the solid part of their mesh. Projection between different meshes
   is a later, separately approved transfer.
 - An input with `combine: "single"` takes at most one coupling; `"sum"` adds the fields of
   every coupling into it.
@@ -126,6 +128,7 @@ physics and what to change:
 | a self-coupling | `E-CONTRACT` at `couplings.<name>` |
 | a transfer other than `same_mesh` | `E-CONTRACT` at `couplings.<name>.transfer` |
 | a `same_mesh` coupling whose physics would build different meshes | `E-CONTRACT` at `couplings.<name>.transfer`, naming the `mesh` key one physics does not read |
+| the temperature of a `thermal.conjugate3d` entry into a kind that solves every region | `E-CONTRACT` at `couplings.<name>` |
 | a cycle without an accepted loop | `E-COUPLING-CYCLE` at `study.loops`, with the proposed loop entry |
 | an optical material without a thermo-optic model when its `temperature` input is coupled | `E-PROPERTY-MISSING` at `materials.<name>` (or `physics.<name>` for a library material) |
 
@@ -332,7 +335,7 @@ at 0.9 of the limit voltage of the bar, 3.9 r at 0.98. With a loose tolerance a 
 steady state: at 0.992 and 1.25 mm a tolerance of 1 K ends at 524.8 K, and with 0.3 K no answer is found. The run reads G′
 from the last two changes, and where that leaves more than three tolerances, and more than a thousandth of the rise, to go, it
 says so with the number (`W-THERMAL-RUNAWAY` at `physics.<dc>.prescribed_electric_potential`). A loop that stops at its first
-measured change has no such estimate. Use a tolerance far below the accuracy you want, such as the offered 1e-6 K.
+measured change has no such estimate, and a conductivity that only falls with the temperature needs none: it has less than r to go. Use a tolerance far below the accuracy you want, such as the offered 1e-6 K.
 
 ### Refused
 
@@ -345,6 +348,7 @@ Each before any mesh is built:
 | the link, and every conductivity a constant | `E-CONTRACT` at `couplings.<name>.to` |
 | the link without an accepted loop | `E-COUPLING-CYCLE` at `study.loops`, with an entry to add |
 | a loop judged on `dc.joule_power_density` | `E-CONTRACT` at `study.loops[i].tolerance.port`: this field is not relaxed and has no residual |
+| the temperature of a `thermal.conjugate3d` entry, which is that of the solids only | `E-CONTRACT` at `couplings.<name>` |
 | an initial, fixed or ambient temperature outside a model's range | `E-OUTSIDE-VALID` at that value (`E-DOMAIN` for a physmat table) |
 
 The link exists on 3D components only: `electric.steady2d` has no temperature input. Studio's multiphysics page opens and
@@ -385,6 +389,87 @@ TF13 was measured once more at 0.3125 mm after its result was seen, as an observ
 
 Limits: steady states only, on one mesh; the loop is judged by the temperature alone, so σ is settled to
 |dσ/dT| times the error above, not times the tolerance; each member builds its own mesh.
+
+## A part that a fluid cools
+
+`thermal.conjugate3d` → `mechanics.thermoelastic3d` carries the temperature of the solids that a flowing fluid cools
+([conjugate heat](conjugate_heat.md)) to their thermal stress, on one `3d` component and one way:
+
+```json
+"couplings": {"expansion": {"from": "cooling.temperature", "to": "structure.temperature", "transfer": "same_mesh"}}
+```
+
+[The cold plate](../../../examples/simcase/multiphysics_cold_plate3d.json) is an aluminium plate 10 × 4 × 1 mm with
+1000 W/m² through its floor and air at 0.2 m/s over it, held along its length:
+
+```sh
+simcase validate examples/simcase/multiphysics_cold_plate3d.json
+simcase run examples/simcase/multiphysics_cold_plate3d.json -o cold-plate
+```
+
+It takes about 20 s. Its plate is 38.2 K above the air's 300 K on the mean, and each end pushes with 248.6 N. By hand,
+Eα·(mean rise)·A = 69 GPa × 23.6e-6 1/K × 38.16 K × 4 mm² = 248.6 N. That holds on every mesh; the mean rise itself is
+37.5 K at 0.4 mm.
+
+- **The structure is the solid regions only.** A region is a fluid when its material gives `dynamic_viscosity`, the rule
+  of the heat entry. Each end cuts the solid part out of the mesh it has (`galerkin.conjugate_heat3d.region_submesh_3d`),
+  and `same_mesh` compares the two parts exactly, nodes, tetrahedra and regions. Nothing is interpolated. The coupling's
+  record names the solids under `regions`.
+- **Materials.** A solid gives E, ν and α as in every thermal-stress document. A fluid needs none of them; its E and ν are
+  noted as unused (`I-UNUSED-PROPERTY`), and its `linear_expansion_coefficient` is refused, as in a conjugate heat
+  document: there is no buoyancy.
+- **Supports** go on outer faces, by the names of the single-physics kind. A name that holds faces of fluid and solid takes
+  the solid's. A name with faces of the fluid only is refused (`E-SELECTION-UNKNOWN`), and so are a face between solid and
+  fluid and the reserved name `interface` (`E-CONTRACT`). Solids that do not touch each other each need supports of their own.
+  A solid that the fluid surrounds has no outer face, so no support can hold it: it is refused before meshing.
+  In a component that a shape builder meshes (a pipe, for example) both of these are found out on the mesh, after
+  the heat solve; so is a surrounded solid whose bounding box meets another solid's, or a surrounded solid beside another one in a
+  component with curved faces.
+- **The fluid's pressure is not carried.** The faces that touch the fluid are traction free, and every document says so
+  (`I-DEFAULT-BOUNDARY` at `physics.<structure>.supports.interface`). To see whether that matters, take the pressures of the
+  heat entry's summary (`mean_pressure`, `pressure_drop`) together with any pressure of the real system above the surroundings,
+  which the flow solve does not know. Do not only compare that pressure with the thermal stress: **a thin plate that the
+  pressure bends carries a stress of the order of (width / thickness)² times the pressure**, 10,000 times for a plate 100 times
+  wider than thick. Where that is not small, solve the pressure load with
+  [`mechanics.elasticity3d`](mechanics_elasticity3d.md).
+- **The vertices carry the temperature.** With the heat entry's default `element_order` 2, the values at the edge midpoints are
+  not handed over: the structure takes four-node tetrahedra. Recorded, without a threshold, in the solids of two cases below on
+  coarse meshes: the mean of the P2 temperature over a tetrahedron differs from the mean of its four vertices by up to 0.92 K
+  and by 0.30 K on the volume mean (block in a duct, 0.8 mm elements on a 0.6 mm block, 6.7 K across the block), and by up
+  to 0.22 K and 0.10 K (plate, 0.5 mm elements, 7.3 K across the plate). Smaller elements reduce it.
+- The heat entry is solved as its own document is, with its warnings. A temperature that `W-TEMPERATURE-OUTSIDE-DATA` or
+  `W-ENERGY-BALANCE` doubts gives a stress to doubt.
+- Only `mechanics.thermoelastic3d` takes this temperature; the heat entry has no input. `electric.steady3d` has a temperature
+  input too, but it is solved on every region, so the link is refused (`E-CONTRACT` at `couplings.<name>`). The 2D conjugate kinds are not coupled,
+  and Studio's multiphysics page refuses the document: run it with `simcase run` or Python.
+
+Checks H1 to H11, fixed before the code
+([`tests/simcase/test_multiphysics_cooled_solid3d.py`](../../../tests/simcase/test_multiphysics_cooled_solid3d.py); measured
+on Linux x86-64, 2027-01-01). E = 110 GPa, ν = 0.34, α = 17e-6 1/K, θ = T − 300 K; a plate 4 × 4 × 1 mm under 1 mm of water
+unless said, at 0.5 mm:
+
+| Check | Case | Threshold | Measured |
+|---|---|---|---|
+| H1 the plate's own document | still water, 400 K under the plate and 300 K over the water; the twin is a `mechanics.thermoelastic3d` document of the plate alone, its top at the temperature of two thermal resistances in series | temperature 1e-8 K; displacement 1e-8 and stress 1e-7 of the largest | 5.7e-14 K; 6.2e-16; 2.1e-15 |
+| H2 a uniform temperature | moving water at 350 K. Three rollers: u = αθx and no stress. Five rollers: σ_xx = σ_yy = −Eαθ/(1 − ν), σ_zz = 0. A second solid away from the water on six: −Eαθ/(1 − 2ν) along every axis. Both routes (the second solid: meshloom) | temperature 1e-8 K; displacement 1e-8 of the largest; stress 1e-7 of Eαθ | 0 K; 1.4e-14; 3.4e-14 (the second solid passes) |
+| H3 a linear temperature, temperature and reaction | H1's temperature on five rollers, σ_xx = σ_yy = −Eαθ(z)/(1 − ν); both routes at 1, 0.5 and 0.25 mm | nodes 1e-8 K; the side reaction 1e-3 at 0.25 mm | 1.0e-12 K; 4.5e-15 |
+| H3 displacement | the same plate against u_z = α(1 + ν)/(1 − ν)·∫θ dz; largest nodal error at 1, 0.5 and 0.25 mm | order ≥ 1.5 on the last pair | extrude 5.8e-3, 2.0e-3, 5.5e-4 (1.83); meshloom 5.0e-3, 1.2e-3, 3.8e-4 (1.63) |
+| H3 stress, meshloom | a plate with a linear temperature (400 K below, 397.1 K above) on five rollers against σ_xx = σ_yy = −Eαθ(z)/(1 − ν); root mean square over the volume at 1, 0.5 and 0.25 mm | order ≥ 0.9 on the last pair | 1.01e-2, 6.5e-3, 2.8e-3 (1.21) |
+| H3 stress, extrude | a plate with a linear temperature (400 K below, 397.1 K above) on five rollers against σ_xx = σ_yy = −Eαθ(z)/(1 − ν); root mean square over the volume at 1, 0.5 and 0.25 mm | order ≥ 0.9 on the last pair | 1.10e-2, 6.5e-3, 3.5e-3 (**0.88: registered, not met**) |
+| H4 several solids | two layers of two materials under the water (both routes); two plates with the water between them | as H2 | passed |
+| H5 the Python route | a real flow and 1e8 W/m³: the plate (extrude) and a block on the floor of a duct (meshloom), P1 and P2, with 71 and 126 fluid corners split; against `region_submesh_3d` and `solve_thermoelasticity_3d` called by the test | the same SHA-256 of the solid mesh, temperature, displacement and stress | the same in all four |
+| H5 the heat entry | the same runs (P2) against the entry as its own document | the same SHA-256 of temperature, velocity and pressure; the same summary but for name, time and notes | the same |
+| H6 the mean strain | the heated plate on three rollers: whatever the temperature, the volume mean of ε_xx, ε_yy and ε_zz is α·(mean θ), and that of σ_xx, σ_yy and σ_zz is 0 | 1e-7 | 6.0e-15; 5.0e-15 |
+| H7 the mesh, with a real flow | the heated plate, 1 mm wide, on five rollers at 0.5, 0.25 and 0.125 mm: the reaction on the outlet side (no independent value) | successive differences shrink by ≥ 2 | 157.27, 139.25, 131.79 N (ratio 2.42) |
+| H8 the heat balance | the four runs of H5: source, outer faces and heat to the water | 1e-9 | ≤ 9.9e-14 |
+| H9 refusals and notes | 21 documents refused before any mesh, the two 2D kinds, a kind that solves every region, a loose solid, the notes and each warning once | code, path and words | all |
+| H11 damaged on purpose | the temperature in another node order, the fluid kept, a node moved by one unit in the last place, a region renamed, faces of fluid tetrahedra taken into a support | caught | 5/5 |
+
+**Cause of the H3 miss:** the mesh, not the coupling. The plate's own document, with no water, has the same errors, and
+its next pair (0.125 mm, run afterwards) has order 0.95: the order rises to 1 slowly on these linear tetrahedra. The
+temperature of H1 and H3 falls by 2.9 K across the plate, so they test a small gradient on a large rise.
+
+At 0.125 mm the reaction of H7 still changes by 5.7 % from 0.25 mm: judge such a result with a second mesh.
 
 ## Heat → n(T) → optical modes
 
@@ -469,7 +554,92 @@ residual, so the tolerance cannot be on it, and the offered entry is on `heat.te
 electric entry's `initial_temperature`, so the electric entry is solved first in every iteration, whatever the order of the
 `physics` block, and the first residual is measured at the first iteration.
 
+## Sweeps: one value, several points
+
+A sweep runs the whole document once per value of one quantity: for example the voltage of a chain, with
+the temperature and the stress of every voltage.
+
+```json
+"study": {"type": "sweep", "parameter": "physics.dc.prescribed_electric_potential.right",
+          "values": {"unit": "V", "values": [0.05, 0.1, 0.2]}}
+```
+
+- **The value.** `parameter` names one quantity of a physics entry, by the path rule of
+  [`sweep_point`](sweep_point.md#which-leaf-the-path-rule), whatever the entry's type. A choice (an enum), a
+  material, geometry or mesh value is refused (`E-CONTRACT` at `study.parameter`). `values` is a tagged
+  array with one unit for all (`"200 mV"` in the list is refused), or a plain list for a quantity without a unit: 1 to
+  1,000 values, none twice, in any order. A value written with its `accept` is swept as `<path>.value` where it stands directly
+  under its key. Under a name, such as the potential of one side, write the value alone and the `accept` in the physics entry.
+- **A point is a document**: the one written here with that value in place of the swept one and a `single`
+  study. Its result files hold that document's arrays, bit for bit, and its summaries but for the times, whatever the other points and their
+  order. Only `log.txt` can differ: it says which physics were used again. `study.loops` holds for every point.
+- **Reading.** `simcase validate` reads the document of every point (about 0.015 s each). A value that a
+  physics refuses is an error at `study.values[k]`, and nothing is solved.
+- **A point that fails in its solve** (a refusal, a loop that does not converge, an error of the solver) is
+  recorded as `refused` with its `code`, `path` and `message`, and the next point runs. `simcase run` then writes the results,
+  names each refused point and ends with exit code 2. An interrupt, a lack of memory, a full disk or a
+  defect of the program ends the sweep with that error: the finished points stay on disk and the others
+  are `cancelled`.
+- **Nothing is solved twice without need.** The physics that the swept value does not reach through the couplings are solved at
+  the first point and used again; each point lists them under `reused`. Sweeping the first physics
+  of a chain, such as its voltage, changes them all. Every physics that is solved meshes the geometry
+  again at every point.
+- **Memory and disk.** `simcase run` saves each point as it ends and keeps none of its fields, so memory does not
+  grow with the number of points. The disk does: each point has its `fields.npz` files. With
+  `results.save_fields` false it has none, and `sweep.csv` still has the numbers.
+- **Modes are not matched between points** (`I-MODES-NOT-MATCHED`): each point lists its modes in its own
+  order, so the same place in the list can be another mode at another point. There is no group index, and
+  `study.tracking` is refused. A single-physics [`em.modes2d`](document_format.md) sweep matches its modes.
+
+```
+<out>/
+  summary.json    result "multiphysics-run-v1", format, name, diagnostics, defaults_applied,
+                  solve_order, complete, study, timing
+  sweep.csv       one row per point: value, status, code, then every number of the physics' summaries
+  model.json      the document as read
+  log.txt
+  point_0000/     the first point: the folder of a single run, as in the next section
+  point_0001/     ...; a refused or cancelled point has no folder
+```
+
+The `summary.json` of a sweep has **no** `physics`, `couplings` and `loops`: they are in the `summary.json` of each
+point. Its `study` has the `parameter`, the `values` in SI and the `points`, in the order of the values:
+
+- `authored`, `value` (SI), `unit` and `status` (`done`, `refused` or `cancelled`);
+- for `done`: `folder`, `reused` and `summary`, a list of `[name, value, unit]` such as
+  `["heat/maximum_temperature", 302.5, "K"]`. These are the numbers of each physics' own summary without its
+  inputs, times and lists of more than 16 numbers;
+- for `refused`: `code` (null for an error without one), `path` and `message`.
+
+`complete` is false when a point is `cancelled`. `summary.json` and `sweep.csv` are written again after every point. What a point is told
+is added to the sweep's `diagnostics` as `point k (value): …`, once per code and path; each
+point's own `summary.json` has all of it. The warnings are not given as Python warnings. The output folder must not exist yet, so no point of an
+earlier sweep can be taken for one of this. A point that could not be saved whole is left as
+`point_<k>.partial`.
+
+Checks S1 to S11, fixed before the sweep was written
+([`tests/simcase/test_multiphysics_sweep.py`](../../../tests/simcase/test_multiphysics_sweep.py);
+measured on Linux x86-64, 2027-01-01). The bar and the strip are those of the examples, at 0.05, 0.1 and
+0.2 V; the rise is θ = σV²x(L − x)/(2kL²), at most σV²/(8k):
+
+| Check | Reference | Threshold | Measured |
+|---|---|---|---|
+| S1 every point: the 2D chain, the 3D chain on both mesh routes, heat → modes | the single document with the value written by hand | every array byte for byte, every summary and `model.json` but the times | the same |
+| S2 the bar's temperature at 1.25 mm | θ(x); the rise divided by V² is the same at every point | 1e-2 of the largest rise; 1e-9 | 3.4e-3; 9e-15 |
+| S3 the force of the walls | EαAσV²/(12k) = 250, 1000, 4000 N | 1e-2 at 1.25 mm; the error decreases over 2.5, 1.25, 0.625 mm, order ≥ 1.5 on the last pair; force / V² 1e-8 | 249.4, 997.7, 3990.9 N; order 2.04; 2e-16 |
+| S4 the strip at 0.1, 0.05, 0.025 mm | θ(x); the mean of σ_zz = −EασV²/(12k(1 − ν)) | errors decrease, order ≥ 1.5 on the last pair; at 0.025 mm 5e-3 and 1e-2; rise / V² 1e-9 | 1.3e-4 (order 2.19) and 2.2e-4 (order 2.00); 2e-13 |
+| S5 the slab at a uniform 310 K, 1.50, 1.55 and 1.60 µm | the dispersion between PEC walls | 3e-3 at 0.04 µm, 1e-3 at 0.02 µm; order 1.8 to 2.2 down to 0.01 µm | 1.3e-3, 3.5e-4, 8.7e-5; orders 1.90 and 2.01 |
+| S6 the values in reverse order | the same points | byte for byte | the same |
+| S7 a physics the value does not reach | the calls counted; S1 | one solve; byte for byte | one; the same |
+| S8 a loop whose middle point diverges (test-local kinds) | the closed fixed point | within the bound of the tolerance; `E-LOOP-DIVERGED`, and the next point solved | as stated |
+| S9 refused points, an interrupt, a defect, a failing save, an existing folder | the rules above | status, words, exit code and files | as stated |
+| S10 `simcase run`, `run(doc).save(out)` and `outdir` | each other | the same files and arrays | the same |
+| S11 2 and 12 points with `outdir` | the results alive, counted | at most one, none at the end | as stated |
+
 ## Results: `multiphysics-run-v1`
+
+A sweep's folder has one folder of this kind per point
+([above](#sweeps-one-value-several-points)).
 
 ```
 <out>/
@@ -517,10 +687,15 @@ result.couplings["heat_to_optics"]        # the coupling record
 result.save("heated_slab_results")
 ```
 
+`run(doc)` of a sweep gives a `multiphysics_sweep.MultiphysicsSweepResult`: `points` (the entries above) and
+`results[k]`, the result of point `k`, all held in memory until `save`. `multiphysics.run(doc, outdir="volts")`
+saves each point as it ends and holds none, as `simcase run` does; the files are the same.
+
 `multiphysics.run(doc, on_event=callback)` calls `callback` with one JSON-data dict per step,
 in order, for a progress display: `physics_started` and `physics_finished` (with `seconds`)
 for each physics, and for an accepted loop `loop_started`, one `loop_iteration` per measured
-residual (`iteration`, `residual`, `unit`) and `loop_finished` (`iterations`).
+residual (`iteration`, `residual`, `unit`) and `loop_finished` (`iterations`). A sweep adds `point_started`
+(`point`, `points`) and `point_finished` (with `status` and `seconds`) around the events of each point.
 
 `multiphysics.run(doc, on_result=keep)` calls `keep(name, result)` as soon as a physics is solved, before its
 `physics_finished` event, with the object that `results[name]` of the returned result holds. The members of an
@@ -558,19 +733,16 @@ and [`tests/simcase/test_multiphysics_document.py`](../../../tests/simcase/test_
 
 ## Not in this release
 
-- Running a multiphysics sweep: `study.type: "sweep"` and its parameter path (a value of one
-  physics entry, `physics.<name>.…`) are validated, and `simcase run` refuses the sweep with
-  `E-CONTRACT` at `study.type` ("a multiphysics sweep is validated but not run in this
-  release"). A sweep of a value of a physics whose kind takes a single study only, as the members of
-  the two chains do, is refused at validation by that kind (`E-CONTRACT` at `study.type`).
+- In a [sweep](#sweeps-one-value-several-points): a material, geometry or mesh value, several values at
+  once, points in parallel, one mesh for several points, modes matched between points. Studio checks a
+  sweep and does not run it.
 - Transfers other than `same_mesh`.
-- On a 3D component: anything but the chain above, one way or with an electrical conductivity that follows the temperature. Ten-node tetrahedra on a structure entry that
+- On a 3D component: anything but the chain above, one way or with an electrical conductivity that follows the temperature, and the cooled part. Ten-node tetrahedra on a structure entry that
   takes a coupled temperature, hexahedra, a thermal conductivity that follows the temperature, transient types, the bundled `joule.steady3d` as a
   member and members on different meshes are refused. Each member builds its own mesh: a chain
   of three members meshes the geometry three times. Studio's multiphysics page runs the one-way 3D chain, edits its
   three types and shows its results ([the 3D chain in the workspace](workspace.md#the-3d-chain-electric-conduction--heat--thermal-stress));
   a chain above the size that page runs is run with `simcase run`.
 - Other providers' kinds in couplings (the hook is internal).
-- Conjugate heat → thermal stress: a `thermal.conjugate2d`/`3d` entry does not pass its temperature field to a
-  stress entry. What joins today is its interface heat-transfer coefficient (written as `convection` of
-  `mechanics.thermoelastic3d`) and the Python route in [conjugate heat](conjugate_heat.md#going-on-to-thermal-stress).
+- Conjugate heat in 2D → thermal stress: a `thermal.conjugate2d` or `thermal.transient_conjugate2d` entry takes no part in
+  a multiphysics document. In 3D, the fluid's pressure on the solid, and the heat of a current into the conjugate heat entry.

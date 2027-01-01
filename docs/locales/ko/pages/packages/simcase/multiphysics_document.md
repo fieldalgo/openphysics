@@ -68,16 +68,17 @@ couplings`. 형상은 버전 1 블록입니다([형상 문서](geometry_document
 ## 물리 항목마다 그 종류가 검증합니다
 
 `physics.<이름>` 항목은 그 유형을 맡은 종류가 단일 물리 문서를 읽을 때와 똑같이 읽습니다. 읽기는
-항목마다 *뷰*를 만듭니다. 뷰는 공유하는 `geometry`, `mesh`, `results`와 그 항목 하나, `study`(sweep은
-그 값을 바꾸는 물리의 뷰에만), 그 종류가 읽는 것만 남긴 재료 기록으로 이루어진 `"0.3"` 문서입니다.
+항목마다 *뷰*를 만듭니다. 뷰는 공유하는 `geometry`, `mesh`, `results`와 그 항목 하나, 단일 `study`([sweep](#sweep-값-하나-여러-지점)은
+지점마다 따로 한 문서임), 그 종류가 읽는 것만 남긴 재료 기록으로 이루어진 `"0.3"` 문서입니다.
 다른 물리가 읽는 물성은 뷰에서 뺍니다(그 물리가 검사합니다). 어떤 물리도 읽지 않는 물성은
 남겨서 값을 검사하고 쓰이지 않는다고 알립니다(`I-UNUSED-PROPERTY`). 진단은 문서 경로를 그대로
 쓰고, 두 뷰가 공유 블록에 대해 같은 진단을 내면 한 번만 알립니다.
 
 물리 이름은 식별자(문자, 숫자, `_`)입니다. 결합을 지원하는 유형은 2D 영역에서
 `electric.steady2d`, `thermal.steady2d`, `mechanics.thermoelastic2d`, `em.modes2d`, 그리고 `3d` 성분
-하나에서 `electric.steady3d`, `thermal.steady3d`, `mechanics.thermoelastic3d`입니다
-([3D 성분의 같은 사슬](#3d-성분의-같은-사슬)). 다른 유형은 `physics.<이름>.type`에서 `E-CONTRACT`를
+하나에서 `electric.steady3d`, `thermal.steady3d`, `thermal.conjugate3d`, `mechanics.thermoelastic3d`입니다
+([3D 성분의 같은 사슬](#3d-성분의-같은-사슬),
+[유체가 식히는 부품](#유체가-식히는-부품)). 다른 유형은 `physics.<이름>.type`에서 `E-CONTRACT`를
 냅니다. 한 문서는 2D 영역의 물리끼리, 또는 3D 성분 하나의 물리끼리 결합하며 둘을 섞지 않습니다
 (`physics`에서 `E-CONTRACT`). 전용 `joule.steady2d`, `joule.temperature2d`, `joule.steady3d`는 단일 물리
 문서를 사용합니다.
@@ -97,7 +98,7 @@ couplings`. 형상은 버전 1 블록입니다([형상 문서](geometry_document
   입력으로 가면 받는 종류가 삼각형마다 세 절점 값의 평균(P1 평균)을 씁니다.
 - `transfer`는 `"same_mesh"`입니다. 한 메시 위의 항등 전달(`galerkin.coupling.transfer`)이며, 절점과
   요소(삼각형, 또는 3D 성분의 4절점 사면체)의 `MeshSignature`가 정확히 같고 요소마다 영역도 같아야
-  합니다. 서로 다른 메시 사이의 투영은 나중에 따로 승인할 전달입니다.
+  합니다. 유체의 흐름이 준 온도라면 양쪽이 저마다 메시의 고체 부분을 뗍니다. 서로 다른 메시 사이의 투영은 나중에 따로 승인할 전달입니다.
 - `combine: "single"` 입력은 결합을 많아야 하나 받고, `"sum"`은 들어오는 결합의 필드를 모두 더합니다.
 - 물리는 자기 자신과 결합하지 않습니다.
 
@@ -115,6 +116,7 @@ couplings`. 형상은 버전 1 블록입니다([형상 문서](geometry_document
 | 자기 결합 | `couplings.<이름>`에서 `E-CONTRACT` |
 | `same_mesh`가 아닌 전달 | `couplings.<이름>.transfer`에서 `E-CONTRACT` |
 | 두 물리가 서로 다른 메시를 만들 `same_mesh` 결합 | `couplings.<이름>.transfer`에서 `E-CONTRACT`, 한 물리가 읽지 않는 `mesh` 키를 밝힘 |
+| 모든 영역을 푸는 종류에 넣은 `thermal.conjugate3d` 항목의 온도 | `couplings.<이름>`에서 `E-CONTRACT` |
 | 받아들인 반복이 없는 순환 | `study.loops`에서 `E-COUPLING-CYCLE`, 제안하는 반복 항목과 함께 |
 | `temperature` 입력이 결합됐는데 열광학 모델이 없는 광학 재료 | `materials.<이름>`(라이브러리 재료는 `physics.<이름>`)에서 `E-PROPERTY-MISSING` |
 
@@ -307,7 +309,7 @@ r에서 멈춘 반복은 정상 상태에서 약 r·G′/(1 − G′)만큼 떨�
 r입니다. tolerance가 느슨하면 그 메시에 정상 상태가 없는 곳에서 멈출 수도 있습니다. 0.992배, 1.25 mm에서 1 K면 524.8 K에서
 끝나고, 0.3 K면 답을 찾지 못합니다. 실행은 마지막 두 변화에서 G′를 읽어, 남은 거리가 tolerance의 세 배와 온도 상승의 천분의 일을
 모두 넘으면 그 값을 말합니다(`physics.<dc>.prescribed_electric_potential`의 `W-THERMAL-RUNAWAY`). 처음 잰 변화에서 바로 멈춘
-반복에는 이 어림이 없습니다. 원하는 정확도보다 훨씬 작은 tolerance를, 이를테면 제안하는 1e-6 K를 쓰십시오.
+반복에는 이 어림이 없고, 온도가 오를 때 내려가기만 하는 전도도에는 필요가 없습니다(남은 거리가 r보다 작습니다). 원하는 정확도보다 훨씬 작은 tolerance를, 이를테면 제안하는 1e-6 K를 쓰십시오.
 
 ### 거부
 
@@ -320,6 +322,7 @@ r입니다. tolerance가 느슨하면 그 메시에 정상 상태가 없는 곳�
 | 연결은 있는데 모든 전도도가 상수 | `couplings.<이름>.to`에서 `E-CONTRACT` |
 | 연결은 있는데 받아들인 반복이 없음 | `study.loops`에서 `E-COUPLING-CYCLE`, 더할 항목과 함께 |
 | `dc.joule_power_density`로 판정하는 반복 | `study.loops[i].tolerance.port`에서 `E-CONTRACT`: 완화하지 않는 장이라 잔차가 없음 |
+| `thermal.conjugate3d` 항목의 온도(고체만의 온도) | `couplings.<이름>`에서 `E-CONTRACT` |
 | 시작, 고정, 주변 온도가 모델의 범위 밖 | 그 값에서 `E-OUTSIDE-VALID`(physmat 표는 `E-DOMAIN`) |
 
 이 연결은 3D 성분에만 있습니다. `electric.steady2d`에는 온도 입력이 없습니다. Studio의 다중물리 쪽은 이런 문서를 열고
@@ -360,6 +363,81 @@ TF13은 결과를 본 뒤 0.3125 mm에서 한 번 더 쟀습니다(관찰값): 2
 
 한계: 정상 상태만, 한 메시에서만 풉니다. 반복은 온도만으로 판정하므로 σ는 |dσ/dT| × 위의 오차까지 맞고, tolerance까지가 아닙니다. 구성원마다 자기
 메시를 만듭니다.
+
+## 유체가 식히는 부품
+
+`thermal.conjugate3d` → `mechanics.thermoelastic3d`는 흐르는 유체가 식히는 고체의 온도([공액 열전달](conjugate_heat.md))를
+그 열응력에 넘깁니다. `3d` 성분 하나에서, 한 방향입니다.
+
+```json
+"couplings": {"expansion": {"from": "cooling.temperature", "to": "structure.temperature", "transfer": "same_mesh"}}
+```
+
+[냉각판](../../../../../../examples/simcase/multiphysics_cold_plate3d.json)은 10 × 4 × 1 mm 알루미늄 판입니다. 바닥으로
+1000 W/m²가 들어오고 위로 공기가 0.2 m/s로 흐르며, 길이 방향으로 잡혀 있습니다.
+
+```sh
+simcase validate examples/simcase/multiphysics_cold_plate3d.json
+simcase run examples/simcase/multiphysics_cold_plate3d.json -o cold-plate
+```
+
+약 20초 걸립니다. 판은 공기의 300 K보다 평균 38.2 K 높고, 양 끝은 248.6 N으로 밉니다. 손으로 계산하면
+Eα·(평균 상승)·A = 69 GPa × 23.6e-6 1/K × 38.16 K × 4 mm² = 248.6 N입니다. 이 관계는 모든 메시에서 성립하며, 평균 상승
+자체는 0.4 mm에서 37.5 K입니다.
+
+- **구조는 고체 영역만입니다.** 재료가 `dynamic_viscosity`를 주면 유체입니다. 열 항목의 규칙 그대로입니다. 양쪽이 저마다
+  자기 메시에서 고체 부분을 떼고(`galerkin.conjugate_heat3d.region_submesh_3d`), `same_mesh`가 두 부분의 절점, 사면체, 영역을
+  정확히 견줍니다. 보간은 없습니다. 결합의 기록은 `regions`에 고체의 이름을 적습니다.
+- **재료.** 고체는 모든 열응력 문서처럼 E, ν, α를 줍니다. 유체에는 필요 없습니다. 유체의 E와 ν는 쓰지 않는다고 알리고
+  (`I-UNUSED-PROPERTY`), 유체의 `linear_expansion_coefficient`는 공액 열전달 문서처럼 거부합니다. 부력이 없기 때문입니다.
+- **지지**는 단일 물리 종류의 이름으로 바깥 면에 둡니다. 한 이름이 유체와 고체의 면을 함께 담으면 고체의 면만 잡습니다.
+  유체의 면만 있는 이름은 거부하고(`E-SELECTION-UNKNOWN`), 고체와 유체 사이의 면과 예약된 이름 `interface`도
+  거부합니다(`E-CONTRACT`). 서로 닿지 않는 고체는 저마다 지지가 있어야 합니다.
+  유체가 둘러싼 고체는 바깥 면이 없어 어떤 지지로도 잡을 수 없으므로 메시 전에 거부합니다.
+  도형 빌더가 메시하는 성분(예: 관)에서는 이 둘을 열 풀이 뒤에 메시에서 알아냅니다. 둘러싸인 고체의 둘레 상자가 다른 고체의 것과 만나거나,
+  곡면이 있는 성분에 다른 고체가 함께 있을 때도 그렇습니다.
+- **유체의 압력은 넘기지 않습니다.** 유체에 닿은 면에는 힘이 없으며, 모든 문서가 그렇게 알립니다
+  (`physics.<구조>.supports.interface`의 `I-DEFAULT-BOUNDARY`). 무시해도 되는지 보려면 열 항목 요약의 압력(`mean_pressure`,
+  `pressure_drop`)에, 흐름 풀이가 모르는 실제 계통의 압력(주위보다 높은 만큼)을 더해서 보십시오. 그 압력을 열응력과
+  견주기만 해서는 안 됩니다. **압력에 휘는 얇은 판의 응력은 압력의 (폭 / 두께)²배 정도입니다.** 폭이 두께의 100배인
+  판이면 10,000배입니다. 그것이 작지 않으면 압력 하중을 [`mechanics.elasticity3d`](mechanics_elasticity3d.md)로 푸십시오.
+- **온도는 꼭짓점의 값입니다.** 열 항목의 기본 `element_order` 2에서 모서리 중점의 값은 넘기지 않습니다. 구조가 4절점
+  사면체이기 때문입니다. 문턱 없이 적은 값으로, 아래 두 사례의 거친 메시에서 고체 사면체의 P2 온도 평균과 네 꼭짓점 평균의
+  차는 가장 커서 0.92 K, 부피 평균으로 0.30 K입니다(덕트의 블록, 0.6 mm 블록에 0.8 mm 요소, 블록 안의 온도 차 6.7 K).
+  판(0.5 mm 요소, 온도 차 7.3 K)에서는 0.22 K와 0.10 K입니다. 요소가 작으면 줄어듭니다.
+- 열 항목은 단독 문서처럼 풀며 그 경고도 그대로 나옵니다. `W-TEMPERATURE-OUTSIDE-DATA`나 `W-ENERGY-BALANCE`가 의심하는
+  온도에서 나온 응력은 똑같이 의심해야 합니다.
+- 이 온도를 받는 것은 `mechanics.thermoelastic3d`뿐이며, 열 항목에는 입력이 없습니다. `electric.steady3d`에도 온도
+  입력이 있지만 모든 영역에서 풀리므로 그 연결은 거부합니다(`couplings.<이름>`에서 `E-CONTRACT`). 2D 공액 종류는 결합하지 않고, Studio의
+  다중물리 쪽은 이 문서를 거부합니다. `simcase run`이나 Python으로 실행하십시오.
+
+코드보다 먼저 정한 검사 H1~H11입니다
+([`tests/simcase/test_multiphysics_cooled_solid3d.py`](../../../../../../tests/simcase/test_multiphysics_cooled_solid3d.py);
+Linux x86-64, 2027-01-01에 측정). E = 110 GPa, ν = 0.34, α = 17e-6 1/K, θ = T − 300 K입니다. 따로 적지 않으면 물 1 mm
+아래의 4 × 4 × 1 mm 판, 0.5 mm입니다.
+
+| 검사 | 사례 | 문턱 | 측정 |
+|---|---|---|---|
+| H1 판의 단독 문서 | 멈춘 물, 판 아래 400 K, 물 위 300 K. 짝은 판만 있는 `mechanics.thermoelastic3d` 문서이고, 윗면은 직렬 열저항 둘의 경계 온도 | 온도 1e-8 K, 최댓값에 대해 변위 1e-8, 응력 1e-7 | 5.7e-14 K; 6.2e-16; 2.1e-15 |
+| H2 고른 온도 | 350 K의 흐르는 물. 롤러 셋: u = αθx, 응력 없음. 롤러 다섯: σ_xx = σ_yy = −Eαθ/(1 − ν), σ_zz = 0. 물에서 떨어진 둘째 고체, 롤러 여섯: 모든 축 −Eαθ/(1 − 2ν). 두 경로(둘째 고체: meshloom) | 온도 1e-8 K, 변위는 최댓값의 1e-8, 응력은 Eαθ의 1e-7 | 0 K; 1.4e-14; 3.4e-14(둘째 고체 통과) |
+| H3 선형 온도, 온도와 반력 | H1의 온도에 롤러 다섯, σ_xx = σ_yy = −Eαθ(z)/(1 − ν); 두 경로, 1, 0.5, 0.25 mm | 절점 1e-8 K; 0.25 mm에서 옆면 반력 1e-3 | 1.0e-12 K; 4.5e-15 |
+| H3 변위 | 같은 판을 u_z = α(1 + ν)/(1 − ν)·∫θ dz와 견줌; 1, 0.5, 0.25 mm의 가장 큰 절점 오차 | 마지막 쌍의 차수 ≥ 1.5 | extrude 5.8e-3, 2.0e-3, 5.5e-4 (1.83); meshloom 5.0e-3, 1.2e-3, 3.8e-4 (1.63) |
+| H3 응력, meshloom | 온도가 선형인 판(아래 400 K, 위 397.1 K)에 롤러 다섯, σ_xx = σ_yy = −Eαθ(z)/(1 − ν)와 견줌; 1, 0.5, 0.25 mm에서 부피의 제곱평균제곱근 | 마지막 쌍의 차수 ≥ 0.9 | 1.01e-2, 6.5e-3, 2.8e-3 (1.21) |
+| H3 응력, extrude | 온도가 선형인 판(아래 400 K, 위 397.1 K)에 롤러 다섯, σ_xx = σ_yy = −Eαθ(z)/(1 − ν)와 견줌; 1, 0.5, 0.25 mm에서 부피의 제곱평균제곱근 | 마지막 쌍의 차수 ≥ 0.9 | 1.10e-2, 6.5e-3, 3.5e-3 (**0.88: 등록했으나 미충족**) |
+| H4 여러 고체 | 물 아래 두 재료의 두 층(두 경로); 사이에 물이 있는 두 판 | H2와 같음 | 통과 |
+| H5 Python 경로 | 실제 흐름과 1e8 W/m³: 판(extrude)과 덕트 바닥의 블록(meshloom), P1과 P2, 유체 모서리 71개와 126개를 나눔; 시험이 직접 부른 `region_submesh_3d`와 `solve_thermoelasticity_3d` | 고체 메시, 온도, 변위, 응력의 SHA-256이 같음 | 넷 모두 같음 |
+| H5 열 항목 | 같은 실행(P2)과 그 항목의 단독 문서 | 온도, 속도, 압력의 SHA-256이 같음; 이름, 시간, 알림을 뺀 요약이 같음 | 같음 |
+| H6 평균 변형률 | 롤러 셋의 가열된 판: 온도가 무엇이든 ε_xx, ε_yy, ε_zz의 부피 평균은 α·(평균 θ), σ_xx, σ_yy, σ_zz의 부피 평균은 0 | 1e-7 | 6.0e-15; 5.0e-15 |
+| H7 실제 흐름에서의 메시 | 폭 1 mm의 가열된 판, 롤러 다섯, 0.5, 0.25, 0.125 mm: 출구 쪽 반력(독립 값 없음) | 이어진 차가 2배 이상 줄어듦 | 157.27, 139.25, 131.79 N (비 2.42) |
+| H8 열 수지 | H5의 네 실행: 열원, 바깥 면, 물로 간 열 | 1e-9 | ≤ 9.9e-14 |
+| H9 거부와 알림 | 메시 전에 거부하는 문서 21개, 2D 종류 둘, 모든 영역을 푸는 종류, 붙잡히지 않은 고체, 알림, 경고마다 한 번 | 코드, 경로, 말 | 전부 |
+| H11 일부러 망가뜨림 | 다른 절점 순서의 온도, 떼지 않은 유체, 마지막 자리 하나만큼 옮긴 절점, 이름을 바꾼 영역, 지지에 들어간 유체 사면체의 면 | 잡힘 | 5/5 |
+
+**H3의 응력 차수가 모자란 원인:** 결합이 아니라 메시입니다. 물이 없는 판의 단독 문서도 오차가 같고, 나중에 돌린 다음 쌍(0.125 mm)의
+차수는 0.95입니다. 이 선형 사면체에서는 차수가 1로 천천히 올라갑니다. H1과 H3의 온도는 판을 지나며 2.9 K 떨어지므로,
+큰 상승 위의 작은 기울기를 시험합니다.
+
+H7의 반력은 0.125 mm에서도 0.25 mm와 5.7 % 다릅니다. 이런 결과는 둘째 메시로 판단하십시오.
 
 ## 열 → n(T) → 광 모드
 
@@ -431,7 +509,86 @@ tolerance 이하이면 수렴이고, 결과에 잔차를 모두 적습니다. `m
 `heat.temperature`에 겁니다. 이 반복에는 시작값, 곧 전기 항목의 `initial_temperature`도 있습니다. 그래서 `physics` 블록의 순서와
 상관없이 반복마다 전기 항목을 먼저 풀고, 첫 잔차를 첫 반복에서 잽니다.
 
+## sweep: 값 하나, 여러 지점
+
+sweep은 양 하나의 값마다 문서 전체를 한 번씩 실행합니다. 예를 들면 사슬의 전압을 바꾸며 전압마다
+온도와 응력을 함께 받습니다.
+
+```json
+"study": {"type": "sweep", "parameter": "physics.dc.prescribed_electric_potential.right",
+          "values": {"unit": "V", "values": [0.05, 0.1, 0.2]}}
+```
+
+- **바꾸는 값.** `parameter`는 물리 항목의 양 하나를 [`sweep_point`](sweep_point.md)의 경로 규칙으로
+  가리킵니다. 항목의 유형은 가리지 않습니다. 선택지(enum), 재료, 형상, 메시의 값은 거부합니다(`study.parameter`에서
+  `E-CONTRACT`). `values`는 모든 값에 단위 하나를 적은 배열이고(목록 안의 `"200 mV"`는 거부), 단위가 없는 양이면 그냥 목록입니다. 1개에서 1,000개까지, 같은 값
+  없이, 순서는 자유입니다. `accept`와 함께 적은 값은 키 바로 아래에 있으면 `<경로>.value`로 바꿉니다. 한 변의 전위처럼 이름 아래에
+  있으면 값만 적고 `accept`는 물리 항목에 적습니다.
+- **한 지점은 문서 하나입니다.** 이 문서에서 바꿀 값만 그 값으로 적고 study를 `single`로 한 것입니다. 지점의 결과 파일에서
+  배열은 그 문서의 것과 비트까지 같고 summary는 시간 말고 같습니다. 다른 지점이나 순서에 따라 달라지지 않습니다. `log.txt`만 다를 수
+  있습니다. 어느 물리를 다시 썼는지 적기 때문입니다. `study.loops`는 모든
+  지점에 적용됩니다.
+- **읽기.** `simcase validate`는 모든 지점의 문서를 읽습니다(하나에 약 0.015초). 물리가 거부하는 값은
+  `study.values[k]`의 오류이고, 아무것도 풀지 않습니다.
+- **풀다가 실패한 지점**(거부, 수렴하지 않은 반복, 풀이기의 오류)은 `code`, `path`, `message`와 함께 `refused`로 적고 다음
+  지점을 풉니다. 이때 `simcase run`은 결과를 쓰고, 거부된 지점을 하나씩 알리며, 종료 코드 2로 끝납니다. 중단, 메모리 부족,
+  가득 찬 디스크, 프로그램의 결함은 그 오류로 sweep을 끝냅니다. 끝난 지점은 디스크에 남고 나머지는 `cancelled`입니다.
+- **필요 없이 두 번 풀지 않습니다.** 바꾼 값이 결합을 따라 닿지 않는 물리는 첫 지점에서 풀고 다시 씁니다. 지점마다
+  `reused`에 그 이름이 있습니다. 사슬의 첫 물리를 바꾸면(전압처럼) 모두 달라집니다. 푸는 물리는 지점마다
+  형상을 다시 메시합니다.
+- **메모리와 디스크.** `simcase run`은 지점이 끝날 때마다 저장하고 필드를 들고 있지 않으므로 메모리는 지점 수에 따라
+  늘지 않습니다. 디스크는 늡니다. 지점마다 `fields.npz`가 있기 때문입니다. `results.save_fields`가 false이면 필드를 쓰지 않고,
+  숫자는 그대로 `sweep.csv`에 있습니다.
+- **지점 사이에 모드를 짝짓지 않습니다**(`I-MODES-NOT-MATCHED`). 지점마다 자기 순서로 모드를 나열하므로 목록의 같은
+  자리가 다른 지점에서는 다른 모드일 수 있습니다. 군굴절률이 없고 `study.tracking`은 거부합니다. 단일 물리
+  [`em.modes2d`](document_format.md) sweep은 모드를 짝짓습니다.
+
+```
+<out>/
+  summary.json    result "multiphysics-run-v1", format, name, diagnostics, defaults_applied,
+                  solve_order, complete, study, timing
+  sweep.csv       지점마다 한 행: value, status, code, 그다음 각 물리 summary의 모든 숫자
+  model.json      읽은 그대로의 문서
+  log.txt
+  point_0000/     첫 지점: 다음 절의 단일 실행 폴더
+  point_0001/     ...; 거부되거나 취소된 지점은 폴더가 없음
+```
+
+sweep의 `summary.json`에는 `physics`, `couplings`, `loops`가 **없습니다**. 각 지점의 `summary.json`에 있습니다.
+`study`에는 `parameter`, SI 값 `values`, 값 순서대로의 `points`가 있습니다.
+
+- `authored`, `value`(SI), `unit`, `status`(`done`, `refused`, `cancelled`).
+- `done`이면 `folder`, `reused`, `summary`. `summary`는 `["heat/maximum_temperature", 302.5, "K"]` 같은 `[이름, 값, 단위]`의
+  목록입니다. 각 물리의 summary에서 입력, 시간, 숫자가 16개를 넘는 목록을 뺀 숫자입니다.
+- `refused`이면 `code`(코드가 없는 오류는 null), `path`, `message`.
+
+`cancelled`인 지점이 있으면 `complete`가 false입니다. `summary.json`과 `sweep.csv`는 지점이 끝날 때마다 다시 씁니다. 지점에서 나온
+진단은 `point k (값): …`으로 sweep의 `diagnostics`에 코드와 경로마다 한 번만 더하고, 전부는 그 지점의 `summary.json`에
+있습니다. 경고를 Python 경고로는 내지 않습니다. 출력 폴더는 아직 없어야 합니다. 그래서 전에 쓴 sweep의 지점이 이번
+것으로 읽히지 않습니다. 끝까지 저장하지 못한 지점은 `point_<k>.partial`로 남습니다.
+
+sweep을 쓰기 전에 정한 검사 S1에서 S11입니다
+([`tests/simcase/test_multiphysics_sweep.py`](../../../../../../tests/simcase/test_multiphysics_sweep.py);
+Linux x86-64에서 2027-01-01에 잼). 막대와 띠는 예제의 것이고 전압은 0.05, 0.1, 0.2 V입니다. 온도 상승은
+θ = σV²x(L − x)/(2kL²)이고 가장 큰 값은 σV²/(8k)입니다.
+
+| 검사 | 기준 | 기준값 | 측정 |
+|---|---|---|---|
+| S1 모든 지점: 2D 사슬, 두 메시 경로의 3D 사슬, 열 → 모드 | 그 값을 손으로 적은 단일 문서 | 모든 배열이 바이트까지, 시간을 뺀 모든 summary와 `model.json`이 같음 | 같음 |
+| S2 1.25 mm에서 막대의 온도 | θ(x); 상승을 V²으로 나눈 값이 지점마다 같음 | 가장 큰 상승의 1e-2; 1e-9 | 3.4e-3; 9e-15 |
+| S3 벽의 힘 | EαAσV²/(12k) = 250, 1000, 4000 N | 1.25 mm에서 1e-2; 2.5, 1.25, 0.625 mm에서 오차 감소, 끝 쌍 차수 ≥ 1.5; 힘 / V² 1e-8 | 249.4, 997.7, 3990.9 N; 차수 2.04; 2e-16 |
+| S4 0.1, 0.05, 0.025 mm의 띠 | θ(x); σ_zz의 평균 = −EασV²/(12k(1 − ν)) | 오차 감소, 끝 쌍 차수 ≥ 1.5; 0.025 mm에서 5e-3과 1e-2; 상승 / V² 1e-9 | 1.3e-4(차수 2.19)와 2.2e-4(차수 2.00); 2e-13 |
+| S5 고르게 310 K인 슬랩, 1.50, 1.55, 1.60 µm | PEC 벽 사이의 분산 관계 | 0.04 µm에서 3e-3, 0.02 µm에서 1e-3; 0.01 µm까지 차수 1.8에서 2.2 | 1.3e-3, 3.5e-4, 8.7e-5; 차수 1.90과 2.01 |
+| S6 값의 순서를 뒤집음 | 같은 지점들 | 바이트까지 | 같음 |
+| S7 값이 닿지 않는 물리 | 호출 수를 셈; S1 | 한 번만 풂; 바이트까지 | 한 번; 같음 |
+| S8 가운데 지점이 발산하는 반복(시험용 종류) | 고정점의 닫힌 식 | 허용오차에서 나온 한계 안; `E-LOOP-DIVERGED`, 다음 지점은 풀림 | 적은 대로 |
+| S9 거부된 지점, 중단, 결함, 저장 실패, 이미 있는 폴더 | 위의 규칙 | 상태, 말, 종료 코드, 파일 | 적은 대로 |
+| S10 `simcase run`, `run(doc).save(out)`, `outdir` | 서로 | 같은 파일과 배열 | 같음 |
+| S11 `outdir`로 지점 2개와 12개 | 살아 있는 결과의 수 | 많아야 하나, 끝나면 없음 | 적은 대로 |
+
 ## 결과: `multiphysics-run-v1`
+
+sweep의 폴더에는 지점마다 이런 폴더가 하나씩 있습니다([위](#sweep-값-하나-여러-지점)).
 
 ```
 <out>/
@@ -476,10 +633,15 @@ result.couplings["heat_to_optics"]        # 결합 기록
 result.save("heated_slab_results")
 ```
 
+sweep에 `run(doc)`을 부르면 `multiphysics_sweep.MultiphysicsSweepResult`가 나옵니다. `points`는 위의 항목들이고
+`results[k]`는 지점 `k`의 결과이며, `save`할 때까지 모두 메모리에 있습니다. `multiphysics.run(doc, outdir="volts")`은
+`simcase run`처럼 지점이 끝날 때마다 저장하고 들고 있지 않습니다. 파일은 같습니다.
+
 `multiphysics.run(doc, on_event=callback)`은 진행 표시를 위해 단계마다 JSON 데이터 dict 하나로
 `callback`을 순서대로 부릅니다. 물리마다 `physics_started`와 `physics_finished`(`seconds` 포함),
 받아들인 반복에서는 `loop_started`, 잰 잔차마다 `loop_iteration`(`iteration`, `residual`, `unit`),
-`loop_finished`(`iterations`)입니다.
+`loop_finished`(`iterations`)입니다. sweep은 지점마다 그 사건들의 앞뒤에 `point_started`(`point`, `points`)와
+`point_finished`(`status`, `seconds` 포함)를 더합니다.
 
 `multiphysics.run(doc, on_result=keep)`은 물리 하나가 풀리자마자, 그 물리의 `physics_finished` 사건보다 먼저
 `keep(name, result)`를 부릅니다. `result`는 돌려받는 결과의 `results[name]`이 가리키는 바로 그 객체입니다.
@@ -515,17 +677,14 @@ n₀ 1.444, dn/dT 1.0e-5 1/K인 클래딩으로 된 2.4 µm 창의 폭 1.0 µm �
 
 ## 이 릴리스에 없는 것
 
-- 다중물리 sweep의 실행. `study.type: "sweep"`과 그 매개변수 경로(물리 항목 하나의 값,
-  `physics.<이름>.…`)는 검증하고, `simcase run`은 sweep을 `study.type`에서 `E-CONTRACT`("a multiphysics
-  sweep is validated but not run in this release")로 거부합니다. 두 사슬의 구성원처럼 그 종류가 단일 study만 받는
-  물리의 값을 훑는 sweep은 검증에서 그 종류가 거부합니다(`study.type`에서 `E-CONTRACT`).
+- [sweep](#sweep-값-하나-여러-지점)에서: 재료, 형상, 메시의 값, 여러 값을 한꺼번에 바꾸기, 지점의 병렬 실행, 여러 지점이 함께
+  쓰는 메시, 지점 사이의 모드 짝짓기. Studio는 sweep을 검사하지만 실행하지 않습니다.
 - `same_mesh`가 아닌 전달.
-- 3D 성분에서는 위의 사슬(한 방향, 또는 전기 전도도가 온도를 따르는 것) 말고는 모두. 결합된 온도를 받는 구조 항목의 10절점 사면체, 육면체, 온도를 따르는 열전도도, 과도 유형,
+- 3D 성분에서는 위의 사슬(한 방향, 또는 전기 전도도가 온도를 따르는 것)과 식힌 부품 말고는 모두. 결합된 온도를 받는 구조 항목의 10절점 사면체, 육면체, 온도를 따르는 열전도도, 과도 유형,
   구성원으로서의 묶음 `joule.steady3d`, 서로 다른 메시의 구성원은 거부합니다. 구성원마다 자기 메시를
   만들므로 구성원 셋의 사슬은 형상을 세 번 메시합니다. Studio의 다중물리 쪽은 한 방향 3D 사슬을 실행하고, 세
   유형을 편집하며, 결과를 보여 줍니다([작업 공간의 3D 사슬](workspace.md#3d-사슬-전기전도--열--열응력)).
   그 쪽이 실행하는 크기를 넘는 사슬은 `simcase run`으로 실행합니다.
 - 결합에 참여하는 다른 공급자의 종류(훅은 내부용입니다).
-- 공액 열 → 열응력: `thermal.conjugate2d`/`3d` 항목은 온도장을 응력 항목에 넘기지 않습니다. 오늘 이어지는 것은 경계면
-  열전달 계수(`mechanics.thermoelastic3d`의 `convection`으로 씀)와 [공액 열전달](conjugate_heat.md#열응력으로-이어-가기)의
-  Python 경로입니다.
+- 2D 공액 열 → 열응력: `thermal.conjugate2d`와 `thermal.transient_conjugate2d` 항목은 다중물리 문서에 들어가지 않습니다.
+  3D에서는 고체에 걸리는 유체의 압력, 그리고 전류의 열을 공액 열 항목에 넘기는 것.
