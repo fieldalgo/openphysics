@@ -69,7 +69,7 @@ bit, with no mesh time ([on an existing mesh](thermal_steady3d.md#on-an-existing
 | `physics.<name>.iteration` | `temperature_tolerance` (required), `relative_tolerance` (1e-10), `iteration_limit` (100), `relaxation_factor` (0.5, in (0, 1]; Picard only), `method` (`"picard"` by default, or `"newton"`); required with a conductivity model and taken only then |
 | `physics.<name>.preconditioner` | `"diagonal"` or `"amg"`: solve a large model by iteration, whatever its shape. [Below](#large-models-by-iteration) |
 | `materials.<m>.thermal_conductivity` | in W/(m K), for every region whose material is `m` |
-| `physics.<name>.accept` | `{code: reason}`: acknowledges the `W-SOURCE-RESOLUTION`, `W-CONDUCTIVITY-RESOLUTION`, `W-CONTACT-WITHOUT-AREA` and `W-THERMAL-RUNAWAY` warnings of the run, so that `run --strict` passes them |
+| `physics.<name>.accept` | `{code: reason}`: acknowledges the `W-SOURCE-RESOLUTION`, `W-CONDUCTIVITY-RESOLUTION`, `W-CONTACT-WITHOUT-AREA`, `W-CURRENT-RESOLUTION` and `W-THERMAL-RUNAWAY` warnings of the run, so that `run --strict` passes them |
 | `mesh.element_size` | required, as for `thermal.steady3d` |
 
 A boundary name is what `thermal.steady3d` takes for `prescribed_temperature` on the route:
@@ -328,7 +328,8 @@ terminal touches runs in both, with the current of one of 1e12 S/m (refused unti
 - No terminal current or current density input: every outer face without a fixed potential
   is insulating. A fixed potential needs a group of faces that touches no other.
 - **Coarse meshes** warn with `W-SOURCE-RESOLUTION` and `W-CONDUCTIVITY-RESOLUTION`
-  ([when and how well](electric_joule.md#meshes-too-coarse-for-the-heat-of-the-current)).
+  ([when and how well](electric_joule.md#meshes-too-coarse-for-the-heat-of-the-current)), and with `W-CURRENT-RESOLUTION` where
+  [the current turns too fast for them](electric_steady3d.md#a-mesh-too-coarse-for-the-current).
 - **Conductors that meet along an edge or at a point only** let a current through that depends on the mesh;
   `W-CONTACT-WITHOUT-AREA` [tells of it](electric_steady3d.md#conductors-that-meet-along-an-edge-or-at-a-point).
 - **No steady state**: a voltage beyond thermal runaway can still return an answer on a coarse mesh; `W-THERMAL-RUNAWAY`

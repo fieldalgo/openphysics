@@ -720,6 +720,10 @@ def run_electric_joule(doc, verbose=True, *, mesh_limits=None):
             coupled = solve_steady_joule_heat(mesh, electrical_result=electric,
                                               **views.galerkin_heat_arguments(heat_args))
     solve_time = time.perf_counter()-start
+    if kind != 'joule.temperature2d':
+        from . import current_resolution
+        current_resolution.flag(doc, mesh, electric, list(electric_fixed),
+                                [(mesh.boundary_edges[tag], -value) for tag, value in inputs.outward_current.items()])
     if coupled is not None:
         from . import conductivity_resolution, convection_corner, edge_curvature, joule_runaway, very_hot
         very_hot.flag(doc, coupled.thermal.temperature)

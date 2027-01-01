@@ -70,6 +70,16 @@
        ["", "ES6 notes", "the five routes of ES1: the notes of this type against those of the `joule.steady3d` run that belong to the conduction and to the mesh; equal potentials; a `thermal_conductivity` the type does not read", "the same set of (code, path); no note of a heat solve; `I-NO-CURRENT` and `I-UNUSED-PROPERTY`", "the same on all five"],
        ["", "ES7 saved result", "the uniform bar saved", "four files; `physics_type`, `result_format` and `field_layout`; the keys of the summary and of `balance` in order; the ten arrays first in `fields.npz`; no `temperature`", "as stated"]
       ]
+     },
+     {
+      "section": "A mesh too coarse for the current",
+      "anchor": "a-mesh-too-coarse-for-the-current",
+      "columns": ["Check", "Gate", "2D", "3D"],
+      "rows": [
+       ["", "power more than 5 % off: warned", "95 % or more", "46 of 46", "39 of 39"],
+       ["", "power less than 1 % off: warned", "2 % or less", "0 of 148", "0 of 117"],
+       ["", "between: warned", "none set", "61 of 139", "90 of 161"]
+      ]
      }
     ],
     "not_met": []
@@ -90,6 +100,16 @@
        ["", "ES5 거부", "위 표의 경우들과 모르는 키", "코드, 경로, 문구", "26/26"],
        ["", "ES6 알림", "ES1의 다섯 경로: 이 유형의 알림 대 `joule.steady3d` 실행의 알림 가운데 전도와 메시에 속하는 것. 같은 전위. 이 유형이 읽지 않는 `thermal_conductivity`", "(코드, 경로) 집합이 같음. 열 풀이의 알림이 없음. `I-NO-CURRENT`와 `I-UNUSED-PROPERTY`", "다섯 모두 같음"],
        ["", "ES7 저장한 결과", "균일 막대를 저장", "파일 넷. `physics_type`, `result_format`, `field_layout`. summary와 `balance`의 키 순서. `fields.npz`의 처음 열 배열. `temperature` 없음", "적은 대로"]
+      ]
+     },
+     {
+      "section": "전류에 비해 거친 메시",
+      "anchor": "전류에-비해-거친-메시",
+      "columns": ["확인", "판정선", "2D", "3D"],
+      "rows": [
+       ["", "일률이 5 % 넘게 틀림: 경고", "95 % 이상", "46개 중 46", "39개 중 39"],
+       ["", "일률이 1 % 아래로 틀림: 경고", "2 % 이하", "148개 중 0", "117개 중 0"],
+       ["", "그 사이: 경고", "정하지 않음", "139개 중 61", "161개 중 90"]
       ]
      }
     ],
