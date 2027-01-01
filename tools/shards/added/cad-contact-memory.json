@@ -1,0 +1,15 @@
+{
+ "cad_worker_files": {
+  "files_that_only_name_it": [
+   "tests/simcase/test_studio_cad_contact_memory.py"
+  ]
+ },
+ "durations": {
+  "longest_test": {
+   "tests/simcase/test_studio_cad_contact_memory.py": 1.5
+  },
+  "seconds": {
+   "tests/simcase/test_studio_cad_contact_memory.py": 3.0
+  }
+ }
+}

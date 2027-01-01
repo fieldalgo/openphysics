@@ -1,0 +1,124 @@
+{
+ "description": "Frictionless contact solves of a structural study (cad_document_v17.md section 11.10), 2027-01-01, one at a time, Linux x86_64, 4 vCPU, 15 GB. Each run is a whole Studio run of a structural study (check, meshing, the count, the solve, the record) of the model at the mesh size h_mm, element order 1, the pair in contact, each body fixed at its outer face across from the contact and 1 MPa on body3's top face. entries, path, blocks and unknowns are simcase.modes_factor_counts of the mesh with each pair's two sides joined (cad_fill.contact_check); held_mb is the resident memory contact_check read before the factorization, peak_mb the study child's resident peak, run_s the run's time. cad_fill.CONTACT_LOW_BYTES was fitted on these.",
+ "runs": [
+  {
+   "model": "two blocks 10 x 10 x 10 mm side by side, the pair in contact over 100 mm²",
+   "h_mm": 0.7,
+   "element_order": 1,
+   "unknowns": 20037,
+   "entries": 10732554,
+   "path": "dissection",
+   "blocks": 1,
+   "held_mb": 164.1,
+   "peak_mb": 331.6
+  },
+  {
+   "model": "two blocks 10 x 10 x 10 mm side by side, the pair in contact over 100 mm²",
+   "h_mm": 0.5,
+   "element_order": 1,
+   "unknowns": 49941,
+   "entries": 40635441,
+   "path": "dissection",
+   "blocks": 1,
+   "held_mb": 194.6,
+   "peak_mb": 751.7,
+   "run_s": 51.8
+  },
+  {
+   "model": "two blocks 10 x 10 x 10 mm side by side, the pair in contact over 100 mm²",
+   "h_mm": 0.4,
+   "element_order": 1,
+   "unknowns": 93762,
+   "entries": 104190525,
+   "path": "dissection",
+   "blocks": 1,
+   "held_mb": 254.3,
+   "peak_mb": 1578.3,
+   "run_s": 123.7
+  },
+  {
+   "model": "two blocks 10 x 10 x 10 mm side by side, the pair in contact over 100 mm²",
+   "h_mm": 0.33,
+   "element_order": 1,
+   "unknowns": 156930,
+   "entries": 211033638,
+   "path": "dissection",
+   "blocks": 1,
+   "held_mb": 343.0,
+   "peak_mb": 2906.0,
+   "run_s": 253.0
+  },
+  {
+   "model": "two blocks 10 x 10 x 10 mm side by side, the pair in contact over 100 mm²",
+   "h_mm": 0.28,
+   "element_order": 1,
+   "unknowns": 253791,
+   "entries": 405164007,
+   "path": "dissection",
+   "blocks": 1,
+   "held_mb": 440.9,
+   "peak_mb": 4948.3,
+   "run_s": 540.5
+  },
+  {
+   "model": "two blocks 10 x 10 x 10 mm side by side, the pair in contact over 100 mm²",
+   "h_mm": 0.25,
+   "element_order": 1,
+   "unknowns": 345483,
+   "entries": 625953933,
+   "path": "dissection",
+   "blocks": 1,
+   "held_mb": 559.4,
+   "peak_mb": 7402.4,
+   "run_s": 689.6
+  },
+  {
+   "model": "two plates 5 x 60 x 60 mm side by side, the pair in contact over 3,600 mm²",
+   "h_mm": 1.5,
+   "element_order": 1,
+   "unknowns": 36657,
+   "entries": 11429298,
+   "path": "dissection",
+   "blocks": 1,
+   "held_mb": 202.5,
+   "peak_mb": 517.3,
+   "run_s": 26.6
+  },
+  {
+   "model": "two plates 5 x 60 x 60 mm side by side, the pair in contact over 3,600 mm²",
+   "h_mm": 1.2,
+   "element_order": 1,
+   "unknowns": 66114,
+   "entries": 28017792,
+   "path": "dissection",
+   "blocks": 1,
+   "held_mb": 225.7,
+   "peak_mb": 926.7,
+   "run_s": 46.9
+  },
+  {
+   "model": "two plates 5 x 60 x 60 mm side by side, the pair in contact over 3,600 mm²",
+   "h_mm": 1.0,
+   "element_order": 1,
+   "unknowns": 106737,
+   "entries": 61934904,
+   "path": "dissection",
+   "blocks": 1,
+   "held_mb": 289.5,
+   "peak_mb": 1547.7,
+   "run_s": 80.0
+  },
+  {
+   "model": "two plates 5 x 60 x 60 mm side by side, the pair in contact over 3,600 mm²",
+   "h_mm": 0.8,
+   "element_order": 1,
+   "unknowns": 204300,
+   "entries": 164996109,
+   "path": "dissection",
+   "blocks": 1,
+   "held_mb": 400.7,
+   "peak_mb": 3240.5,
+   "run_s": 167.6
+  }
+ ]
+}
