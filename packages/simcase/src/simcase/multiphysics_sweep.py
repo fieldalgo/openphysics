@@ -12,7 +12,7 @@ read, so a value a physics refuses is found before anything is solved. ``run`` g
 ``multiphysics.run``; no solve is written here.
 
 The physics that the swept value does not reach through the couplings are solved at the first point
-and their answer is used again, when their single-physics view is the same text. A point that fails
+and their answer is used again: their single-physics view is the same at every point. A point that fails
 in its solve is recorded as ``refused`` and the next one runs; the words ``done``, ``refused`` and
 ``cancelled`` are those of a CAD sweep.
 """
@@ -78,6 +78,21 @@ def _swept(base: dict, parameter: str):
     return holder[key], found[0]
 
 
+def _not_swept(base: dict, parameter: str) -> str:
+    """Why ``parameter`` is not a value a sweep can vary."""
+    from .sweep import _MISSING, _lookup, _spellings
+    readings = _spellings(base, parameter)
+    written = _lookup(base, readings[0]) if readings else _MISSING
+    if isinstance(written, dict) and "accept" in written and "value" in written:
+        if _swept(base, parameter + ".value") is not None:
+            return f"{parameter!r} is written with its accept; its value is swept as {parameter + '.value'!r}"
+        entry = f"physics.{readings[0][1]}.accept"
+        return (f"{parameter!r} is written with its accept, and a value under a name cannot be swept in that form; write "
+                f"the value alone there and its accept in {entry}")
+    return (f"{parameter!r} is not one quantity of a physics entry; a multiphysics sweep varies one value under "
+            "physics.<name>.")
+
+
 def _values(study: dict, leaf, slot, checks, result):
     """``(the SI values, the values as a point writes them)``, or None (reported)."""
     from .sweep import sweep_values
@@ -87,8 +102,9 @@ def _values(study: dict, leaf, slot, checks, result):
         checks.add("E-VALUE-FORM", where, "study.values is a tagged array or a list")
         return None
     if not quantity.bare and (isinstance(values, list) or "unit" not in values):
-        checks.add("E-UNIT-MISSING", where, f"study.values of {study['parameter']} ({quantity.name}) carry their unit: "
-                                            f'write a tagged array such as {{"unit": "{quantity.menu[0]}", "values": [...]}}')
+        checks.add("E-UNIT-MISSING", where, f"study.values of {study['parameter']} ({quantity.name}) have one unit, written "
+                                            "once beside the numbers and not in each value: write "
+                                            f'{{"unit": "{quantity.menu[0]}", "values": [1, 2]}}')
         return None
     data = values if isinstance(values, dict) else {"values": values}
     converted = units.convert_array(data, quantity.name, path="study.values")
@@ -125,8 +141,7 @@ def check(tree: dict, result, checks) -> None:
     parameter = study["parameter"]
     found = _swept(base, parameter)
     if found is None:
-        checks.add("E-CONTRACT", ["study", "parameter"], f"{parameter!r} is not one quantity of a physics entry; a "
-                                                         "multiphysics sweep varies one value under physics.<name>.")
+        checks.add("E-CONTRACT", ["study", "parameter"], _not_swept(base, parameter))
         return
     read = _values(study, *found, checks, result)
     if read is None:

@@ -27,6 +27,7 @@ import gc
 import io
 import json
 import math
+import warnings
 import weakref
 
 import numpy as np
@@ -292,6 +293,36 @@ def test_s7_a_physics_the_value_does_not_reach_is_solved_once(relays):
         assert found.results[i].results["a"] is found.results[0].results["a"]
 
 
+@pytest.mark.parametrize("case", REUSED)
+def test_s7_the_views_of_the_physics_used_again_are_the_same_at_every_point(case):
+    """Why their answer may be used again without a look at each point."""
+    base, _, keys, texts = CASES[case]
+    points = [Document.from_dict(by_hand(base(), keys, text)) for text in texts]
+    for name in REUSED[case]:
+        assert len({p.views[name].canonical_json() for p in points}) == 1
+    assert len({p.views[keys[1]].canonical_json() for p in points}) == len(texts)
+
+
+def test_s7_a_warning_of_a_physics_used_again_is_told_at_every_point(monkeypatch):
+    """The solve warns and its result holds a copy of the view, so the warning is on the view alone."""
+    kind = relay_kind()
+    solve = kind.coupling.solve
+
+    def warning(state, inputs, verbose):
+        result, produced = solve(state, inputs, verbose)
+        result.doc = state.view.copy()
+        if state.name == "a":
+            warnings.warn("the relay a is coarse", UserWarning, stacklevel=1)
+        return result, produced
+    object.__setattr__(kind.coupling, "solve", warning)
+    monkeypatch.setitem(registry._KINDS, kind.name, kind)
+    tree = relay_document({"a": ("test.relay", 1, 300), "b": ("test.relay", 1, 1)}, {"ab": ("a.y", "b.x")})
+    found = solved(swept(tree, "physics.b.offset", "K", [1, 2]))
+    assert found.points[1]["reused"] == ["a"]
+    told = [[(d.code, d.path, d.message) for d in found.results[i].doc.diagnostics if d.severity == "warning"] for i in (0, 1)]
+    assert told[0] == told[1] == [("W-ENGINE", "physics.a", "UserWarning: the relay a is coarse")]
+
+
 def _loop(gain=0.5, **over):
     loop = {"physics": ["a", "b"], "method": "fixed_point",
             "tolerance": {"port": "a.y", "norm": "max_abs", "value": "1e-9 K"}, "max_iterations": 60,
@@ -552,6 +583,38 @@ def test_every_cell_of_sweep_csv_starts_as_written_by_simcase(tmp_path):
     for row, point in zip(rows, found.points):
         assert row[1:3] == [point["status"], ""]
         assert [float(c) for c in (row[0], *row[3:])] == [point["value"], *(v for _, v, _ in point["summary"])]
+
+
+def _said(tree):
+    with pytest.raises(DocumentError) as caught:
+        Document.from_dict(tree)
+    (found,) = [d for d in caught.value.diagnostics if d.severity == "error"]
+    return found.code, found.path, found.message
+
+
+def test_a_value_with_its_accept_says_how_it_can_be_swept():
+    accept = {"accept": {"W-MAGNITUDE": "known"}}
+    tree = strip()
+    tree["physics"]["structure"]["stress_free_temperature"] = {"value": "300 K", **accept}
+    path = "physics.structure.stress_free_temperature"
+    code, where, words = _said(swept(tree, path, "K", [290, 310]))
+    assert (code, where) == ("E-CONTRACT", "study.parameter") and f"is swept as '{path}.value'" in words
+    assert errors(swept(tree, path + ".value", "K", [290, 310])) == []
+    # under a name the value alone can be swept, and its accept is written in the entry
+    tree = strip()
+    tree["physics"]["dc"]["prescribed_electric_potential"]["right"] = {"value": "0.2 V", **accept}
+    code, where, words = _said(voltage(tree))
+    assert (code, where) == ("E-CONTRACT", "study.parameter") and "its accept in physics.dc.accept" in words
+    tree = strip()
+    tree["physics"]["dc"].update(accept)
+    assert errors(voltage(tree)) == []
+
+
+def test_values_that_each_carry_a_unit_say_where_the_unit_goes():
+    for values in (["0.1 V", "200 mV"], [0.1, 0.2], {"values": [0.1, 0.2]}):
+        code, where, words = _said({**strip(), "study": {"type": "sweep", "parameter": RIGHT, "values": values}})
+        assert (code, where) == ("E-UNIT-MISSING", "study.values")
+        assert "one unit, written once beside the numbers and not in each value" in words and '"values": [1, 2]}' in words
 
 
 def test_a_sweep_reads_no_tracking():

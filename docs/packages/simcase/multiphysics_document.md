@@ -344,10 +344,12 @@ the temperature and the stress of every voltage.
 - **The value.** `parameter` names one quantity of a physics entry, by the path rule of
   [`sweep_point`](sweep_point.md#which-leaf-the-path-rule), whatever the entry's type. A choice (an enum), a
   material, geometry or mesh value is refused (`E-CONTRACT` at `study.parameter`). `values` is a tagged
-  array, or a plain list for a quantity without a unit: 1 to 1,000 values, none twice, in any order.
+  array with one unit for all (`"200 mV"` in the list is refused), or a plain list for a quantity without a unit: 1 to
+  1,000 values, none twice, in any order. A value written with its `accept` is swept as `<path>.value` where it stands directly
+  under its key. Under a name, such as the potential of one side, write the value alone and the `accept` in the physics entry.
 - **A point is a document**: the one written here with that value in place of the swept one and a `single`
-  study. Its result is that document's, bit for bit, and does not depend on the other points or their
-  order. `study.loops` holds for every point.
+  study. Its result files hold that document's arrays, bit for bit, and its summaries but for the times, whatever the other points and their
+  order. Only `log.txt` can differ: it says which physics were used again. `study.loops` holds for every point.
 - **Reading.** `simcase validate` reads the document of every point (about 0.015 s each). A value that a
   physics refuses is an error at `study.values[k]`, and nothing is solved.
 - **A point that fails in its solve** (a refusal, a loop that does not converge, an error of the solver) is
@@ -399,7 +401,7 @@ measured on Linux x86-64, 2027-01-01). The bar and the strip are those of the ex
 
 | Check | Reference | Threshold | Measured |
 |---|---|---|---|
-| S1 every point: the 2D chain, the 3D chain on both mesh routes, heat → modes | the single document with the value written by hand | every array byte for byte, every text but the times | the same |
+| S1 every point: the 2D chain, the 3D chain on both mesh routes, heat → modes | the single document with the value written by hand | every array byte for byte, every summary and `model.json` but the times | the same |
 | S2 the bar's temperature at 1.25 mm | θ(x); the rise divided by V² is the same at every point | 1e-2 of the largest rise; 1e-9 | 3.4e-3; 9e-15 |
 | S3 the force of the walls | EαAσV²/(12k) = 250, 1000, 4000 N | 1e-2 at 1.25 mm; the error decreases over 2.5, 1.25, 0.625 mm, order ≥ 1.5 on the last pair; force / V² 1e-8 | 249.4, 997.7, 3990.9 N; order 2.04; 2e-16 |
 | S4 the strip at 0.1, 0.05, 0.025 mm | θ(x); the mean of σ_zz = −EασV²/(12k(1 − ν)) | errors decrease, order ≥ 1.5 on the last pair; at 0.025 mm 5e-3 and 1e-2; rise / V² 1e-9 | 1.3e-4 (order 2.19) and 2.2e-4 (order 2.00); 2e-13 |
