@@ -38,6 +38,7 @@ simcase overview and the specific physics contract for the supported scope.
 ## Apply this to your model
 
 - [Read saved fields and export them to ParaView](saved-results.md)
+- [See how far a result can be trusted](evidence.md): what its type was checked against, and what your run said
 - [Check convergence of your calculation](../validation/convergence.md)
 - [Diagnose model, solver and result errors](../guide/troubleshooting.md)
 - [When a run gives a warning](../guide/warnings.md)

@@ -4,6 +4,7 @@
 """Command line:  simcase run model.json [-o outdir]  |  simcase validate model.json  |  simcase example NAME [-o model.json]
 |  simcase derive <result dir> <requests.json>
 |  simcase material <result dir> [--into model.json --name NAME -o new.json]
+|  simcase evidence <result dir | model.json> [--checks] [--language en|ko] [--json]
 |  simcase optimize spec.json [-o outdir] [--workers N] [--json] [--strict]
 |  simcase uncertainty spec.json [-o outdir] [--plan] [--resume] [--workers N] [--json]
    [--strict]
@@ -16,6 +17,9 @@ warning the run itself adds ends it with exit code 3 with the results written. E
 (and run succeeded), 1 run failure, 2 document errors, 3 refused only because of ``--strict``.
 ``material`` prints the result of a 3D homogenization document as a material of another document, or adds
 it to a copy of one (``--into``): exit 2 when the cell gives no such material.
+``evidence`` shows what the document types of a result or a document were validated against, the criteria recorded as not
+met, the run's warnings and its balances (``simcase.result_evidence``); it runs nothing: exit 0, or 2 when the input
+cannot be read.
 ``optimize`` runs a design optimization spec (``simcase.optimize``): exit 0 when it converged,
 1 when it did not (not converged, infeasible or a failed run), 2 when the spec is refused.
 ``uncertainty`` runs an uncertainty and sensitivity spec (``simcase.uncertainty``) after printing
@@ -102,6 +106,13 @@ def main(argv=None) -> int:
     hm.add_argument("--into", default=None, metavar="MODEL", help="the document to copy with the material added")
     hm.add_argument("--name", default=None, help="the material's name in that document")
     hm.add_argument("-o", "--out", default=None, help="the new document file (with --into; never overwritten)")
+    ev = sub.add_parser("evidence", help="show how far a result can be trusted: what its type was checked against, the "
+                                         "criteria not met, the run's warnings and balances")
+    ev.add_argument("source", help="a saved result directory, or a format 0.3 document (which is not run)")
+    ev.add_argument("--checks", action="store_true", help="print every recorded check with its case, threshold and "
+                    "measured value")
+    ev.add_argument("--language", default="en", help="en (default) or ko")
+    ev.add_argument("--json", action="store_true", help="print everything as JSON")
     g = sub.add_parser("geometry", help="print the region complex of a version 1 geometry document (a diagnostic)")
     g.add_argument("model")
     g.add_argument("-c", "--component", default=None, help="component name (default: the only one)")
@@ -138,6 +149,8 @@ def main(argv=None) -> int:
         return _geometry(args.model, args.component)
     if args.cmd == "derive":
         return _derive(args)
+    if args.cmd == "evidence":
+        return _evidence(args)
     if args.cmd == "state-space":
         return _state_space(args)
     if args.cmd == "material":
@@ -203,6 +216,19 @@ def _derive(args) -> int:
             print(note)
         for line in format_lines(values):
             print(line)
+    return 0
+
+
+def _evidence(args) -> int:
+    from .result_evidence import EvidenceError, evidence, render_text
+    try:
+        found = evidence(args.source, language=args.language)
+    except EvidenceError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    if hasattr(sys.stdout, "reconfigure"):                       # a console whose code page lacks a character
+        sys.stdout.reconfigure(errors="backslashreplace")
+    print(json.dumps(found, indent=2, ensure_ascii=False) if args.json else render_text(found, checks=args.checks))
     return 0
 
 
