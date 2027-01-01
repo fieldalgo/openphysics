@@ -231,10 +231,11 @@ SPEED = 'physics.cooling.flow.prescribed_velocity["stack.air.domain.x0"][0]'
 VOLTAGE = "physics.current.prescribed_electric_potential.left"
 
 
-def busbar(h=1.0, order=2, **study):
+def busbar(h=1.0, order=2, length=10, **study):
     document = examples.document(EXAMPLE)
     document["mesh"]["element_size"] = f"{h!r} mm"
     document["physics"]["cooling"]["element_order"] = order
+    document["geometry"]["components"]["busbar"]["domain"]["xmax"] = length
     if study:
         document["study"] = {"type": "sweep", **study}
     return document
@@ -249,7 +250,10 @@ def _stripped(path):
     return walk(json.loads(path.read_text(encoding="utf-8")))
 
 
-SWEEPS = {"voltage": (1, VOLTAGE, [0.75, 1.5, 3], "mV"), "speed": (2, SPEED, [0.2, 0.5, 1], "m/s")}
+#: name -> (the bar: element_order and length in mm, the parameter, its values, their unit)
+SWEEPS = {"voltage": ({"order": 1, "length": 4}, VOLTAGE, [0.75, 1.5, 3], "mV"),
+          "speed": ({"order": 1, "length": 4}, SPEED, [0.2, 0.5, 1], "m/s"),
+          "busbar": ({"order": 2, "length": 10}, SPEED, [0.2, 0.5, 1], "m/s")}
 
 
 @pytest.fixture(scope="module")
@@ -257,20 +261,20 @@ def swept(tmp_path_factory):
     """``swept(name)`` runs a sweep of the busbar once: ``(folder, values, unit)``."""
     @functools.lru_cache(maxsize=None)
     def made(name):
-        order, parameter, values, unit = SWEEPS[name]
+        bar, parameter, values, unit = SWEEPS[name]
         folder = tmp_path_factory.mktemp(name) / "run"
-        multiphysics.run(Document.from_dict(busbar(order=order, parameter=parameter, values={"unit": unit, "values": values})),
+        multiphysics.run(Document.from_dict(busbar(**bar, parameter=parameter, values={"unit": unit, "values": values})),
                          verbose=False, outdir=folder)
         return folder, values, unit
     return made
 
 
-@pytest.mark.parametrize("name, index", [("voltage", 0)] + [
-    pytest.param(*point, marks=pytest.mark.slow) for point in (("voltage", 1), ("voltage", 2), ("speed", 0), ("speed", 1),
-                                                              ("speed", 2))])
+@pytest.mark.parametrize("name, index", [("voltage", 0), ("voltage", 2), ("speed", 0), ("speed", 2)] + [
+    pytest.param(*point, marks=pytest.mark.slow) for point in (("voltage", 1), ("speed", 1), ("busbar", 0), ("busbar", 1),
+                                                              ("busbar", 2))])
 def test_j7_each_point_of_a_sweep_is_the_document_written_by_hand(swept, name, index, tmp_path):
     folder, values, unit = swept(name)
-    written = busbar(order=1 if name == "voltage" else 2)
+    written = busbar(**SWEEPS[name][0])
     if name == "voltage":
         written["physics"]["current"]["prescribed_electric_potential"]["left"] = f"{values[index]} {unit}"
     else:
@@ -304,7 +308,7 @@ def test_j7_the_rise_goes_with_the_square_of_the_voltage(swept):
 
 @pytest.mark.slow
 def test_j4_the_air_takes_the_heat_of_the_current(swept):
-    folder, speeds, _unit = swept("speed")
+    folder, speeds, _unit = swept("busbar")
     print("J4 speed, relative energy balance, enthalpy outflow / (V I), outlet rise / (V I / (rho c Q)), W-ENERGY-BALANCE")
     rises = []
     for i, speed in enumerate(speeds):
@@ -472,7 +476,8 @@ def _stepped(h, lift=0.0):
 def _told_apart(found):
     (code, path, words), = found
     assert (code, path) == ("E-CONTRACT", V) and "strip" in words and "two" in words
-    assert "meet only along an edge or at a point, near (" in words and ", 0.002, 0.0005) m" in words and "overlap or share a face, or leave a gap" in words
+    assert "meet only along an edge or at a point near (" in words and ", 0.002, 0.0005) m" in words
+    assert "overlap or share a face there, or leave a gap" in words
 
 
 @pytest.mark.parametrize("both", [False, True], ids=["one potential", "both with potentials"])
@@ -505,15 +510,48 @@ def test_j8_a_contact_inside_one_region_is_refused_and_one_body_is_not():
                                nodes=np.arange(3.0 * count).reshape(-1, 3))
     _check_contacts(mesh([[0, 1, 2, 3], [1, 2, 3, 4]], 5), "here")                          # a face
     _check_contacts(mesh([[0, 1, 2, 3], [4, 5, 6, 7]], 8), "here")                          # apart
-    _check_contacts(mesh([[0, 1, 2, 3], [1, 2, 3, 4], [2, 3, 4, 5]], 6), "here")            # an edge, and a way round by faces
-    for touching in ([[0, 1, 2, 3], [2, 3, 4, 5]], [[0, 1, 2, 3], [3, 4, 5, 6]]):           # an edge; a point
+    _check_contacts(mesh([[0, 1, 2, 3], [1, 2, 3, 4], [2, 3, 4, 5]], 6), "here")            # an edge, and a way round it by faces
+    ring = [[0, 1, 2, 3], [0, 2, 3, 4], [0, 3, 4, 5], [0, 4, 5, 1]]                         # around node 0, closed on the edge 0-1
+    around = [[1, 2, 3, 6], [2, 3, 4, 6], [3, 4, 5, 6], [4, 5, 1, 6]]                       # and around node 1
+    for touching in ([[0, 1, 2, 3], [2, 3, 4, 5]], [[0, 1, 2, 3], [3, 4, 5, 6]], ring, ring + around):    # an edge; a point; itself
         with pytest.raises(DocumentError, match="two parts of the conductor bar meet only along"):
             _check_contacts(mesh(touching, 7), "here")
 
 
+def _folded(h, gap=0.0):
+    """One conductor that goes there, over a joint at its end, and back half a millimetre up: on the way back it has an edge in
+    common with itself, unless a pad of the width ``gap`` lies between."""
+    pads = {"above": (0, 5, 0, 2, 0.5, 1), "below": (0, 5, 2, 4, 0, 0.5), "beside": (0, 1, 2, 3, 0.5, 1)}
+    boxes = {"there": (0, 5, 0, 2, 0, 0.5), "back": (1, 5, 2 + gap, 4, 0.5, 1), "end": (0, 1, 3, 4, 0.5, 1),
+             "joint": (5, 6, 0, 4, 0, 1), **pads}
+    if gap:
+        boxes["between"] = (1, 5, 2, 2 + gap, 0.5, 1)
+    document = bars({n: (*b[:4], "pad" if n in pads or n == "between" else "metal") for n, b in boxes.items()}, h)
+    (component,) = document["geometry"]["components"].values()
+    component["domain"]["xmax"] = component["features"][-1]["xmax"] = 6
+    for feature, box in zip(component["features"], boxes.values()):
+        feature.update(zmin=box[4], zmax=box[5])
+    document["physics"]["current"]["prescribed_electric_potential"] = {"there.x0": "4 mV", "end.x0": "0 V"}
+    return document
+
+
+@pytest.mark.parametrize("drawn", [True, False], ids=["the drawing", "the mesh"])
+def test_j8_a_conductor_that_meets_itself_along_an_edge_is_refused(drawn, monkeypatch):
+    """Added after the second review: the current took the short way over the edge, twice as much of it."""
+    from simcase import joule3d, thermal3d
+    if drawn:
+        monkeypatch.setattr(thermal3d, "build", lambda doc: pytest.fail("a mesh was built"))
+    else:
+        monkeypatch.setattr(joule3d, "_check_drawn_contacts", lambda *a: None)
+    (code, path, words), = _errors(_folded(1.0))
+    assert (code, path) == ("E-CONTRACT", V) and "the conductors there and back meet only along an edge" in words.replace(
+        "back and there", "there and back")
+
+
 @pytest.mark.parametrize("h", [1.0, 0.7, 0.5])
 def test_j8_conductors_joined_by_faces_or_apart_are_not_refused(h):
-    """Three sizes, both routes: two in series, two apart, a neck, a step joined by half a face, the block in its duct, and
+    """Three sizes, both routes: two in series, two apart, a neck, a step joined by half a face, a
+    conductor that comes back beside itself, the block in its duct, and
     layers with and without a pad between them."""
     from simcase import joule3d
     step = _stepped(h)
@@ -521,7 +559,7 @@ def test_j8_conductors_joined_by_faces_or_apart_are_not_refused(h):
     component["features"][1]["zmin"], component["features"][2]["zmax"] = 0.25, 0.25
     stacks = [[("plate", 1, "metal"), ("top", 1, "metal"), ("water", 1, "water")],
               [("plate", 1, "metal"), ("pad", 0.5, "pad"), ("top", 1, "metal"), ("water", 1, "water")]]
-    for document in (bars(SERIES, h), bars(APART, h), neck(h), step, block(h), *(plate("extrude", h=h, layers=s) for s in stacks)):
+    for document in (bars(SERIES, h), bars(APART, h), neck(h), step, _folded(h, gap=0.4), block(h), *(plate("extrude", h=h, layers=s) for s in stacks)):
         cut = joule3d._coupling_prepare(Document.from_dict(document), "current")
         assert len(cut.mesh.tets)
 

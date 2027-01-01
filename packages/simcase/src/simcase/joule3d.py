@@ -293,66 +293,90 @@ def _no_conductor_face(where, key):
             "electrical_conductivity, so a fixed potential goes on an outer face of one", where, "E-SELECTION-UNKNOWN")
 
 
-def _refuse_contact(names, at, where):
-    """Refuse the contact without an area of the two conductors ``names``, lists of regions, at the point ``at`` in metres."""
-    one, other = (t3.plain(regions) for regions in names)
-    who = f"two parts of the conductor {one}" if one == other else f"two conductors, of {one} and of {other},"
-    _refuse(f"{where}: {who} meet only along an edge or at a point, near "
-            f"({', '.join(f'{float(v):.4g}' for v in at)}) m. Such a contact has no area for a current to pass: what the elements "
-            "would let through depends on the mesh and has no limit. Draw them so that they overlap or share a face, or leave a "
-            "gap or an insulator between them", where)
+def _refuse_contact(one, other, at, where):
+    """Refuse the contact without an area of the conducting regions ``one`` and ``other`` at the point ``at`` in metres."""
+    who = f"two parts of the conductor {one}" if one == other else f"the conductors {one} and {other}"
+    _refuse(f"{where}: {who} meet only along an edge or at a point near ({', '.join(f'{float(v):.4g}' for v in at)}) m. Such a "
+            "contact has no area for a current to pass: what the elements would let through depends on the mesh and has no "
+            "limit. Draw them so that they overlap or share a face there, or leave a gap or an insulator between them", where)
 
 
 def _check_drawn_contacts(plan, conductors, where):
-    """``_check_contacts`` before any mesh, where the region complex shows a corner that two conductors share and no face joins
-    them. A contact it does not show (curved faces, a corner inside an edge, a route without a complex) is left to the mesh."""
+    """``_check_contacts`` before any mesh, where the region complex shows it: two conducting regions at one corner, with no way
+    from one to the other through conducting regions by faces at that corner. A region is at a corner of another that lies on
+    one of its edges along an axis. A face whose box holds the corner counts as one at it, so that nothing well drawn is
+    refused. What is not seen here is left to the mesh: curved faces, other edges, a region that meets itself (the complex
+    does not keep its inner faces), a route without a complex."""
     if plan.complex is None or getattr(plan.complex, "curved", False):
         return
     region = {c.index: c.region for c in plan.complex.cells if c.region in conductors}
-    body = {i: i for i in region}
-
-    def root(i):
-        while body[i] != i:
-            i = body[i]
-        return i
-    corners = {}
+    corners, edges, joints = set(), ([], [], []), ([], [], [])                             # lowest and highest corner, regions
     for face in plan.complex.faces:
-        cells = sorted({c for side in face.sides for c in side if c in region})
-        for c in cells[1:]:
-            body[root(c)] = root(cells[0])
-        for c in cells:
-            corners.setdefault(c, set()).update(tuple(p) for loop in face.loops for p in loop)
-    owner = {}
-    for c in sorted(corners):
-        for p in sorted(corners[c]):
-            other = owner.setdefault(p, c)
-            if root(other) != root(c):
-                _refuse_contact([sorted({region[i] for i in region if root(i) == root(k)}) for k in (other, c)],
-                                [float(v) * 1e-12 for v in p], where)
+        names = sorted({region[c] for side in face.sides for c in side if c in region})
+        if not names:
+            continue
+        loops = [np.array([[float(v) for v in p] for p in loop]) for loop in face.loops]
+        corners.update(tuple(p) for loop in loops for p in loop.tolist())
+        for loop in loops:
+            ends = np.stack([loop, np.roll(loop, -1, axis=0)])
+            for low, high in zip(ends.min(axis=0), ends.max(axis=0)):
+                if np.count_nonzero(low != high) == 1:
+                    for kept, value in zip(edges, (low, high, names)):
+                        kept.append(value)
+        if len(names) > 1:
+            points = np.concatenate(loops)
+            for kept, value in zip(joints, (points.min(axis=0), points.max(axis=0), names)):
+                kept.append(value)
+
+    def at(boxes, p):
+        low, high = boxes[:2]
+        return [boxes[2][i] for i in np.flatnonzero(((low <= p) & (p <= high)).all(axis=1))]
+    edges, joints = ([np.array(v).reshape(-1, 3) for v in kept[:2]] + [kept[2]] for kept in (edges, joints))
+    for p in sorted(corners):
+        here = sorted({name for names in at(edges, np.array(p)) for name in names})
+        if len(here) < 2:
+            continue
+        near, reached, waiting = at(joints, np.array(p)), set(), here[:1]
+        while waiting:
+            name = waiting.pop()
+            if name not in reached:
+                reached.add(name)
+                waiting += [other for names in near if name in names for other in names]
+        for name in here:
+            if name not in reached:
+                _refuse_contact(here[0], name, np.array(p) * 1e-12, where)
 
 
 def _check_contacts(mesh, where):
-    """Refuse conductors that meet along an edge or at a point only. Linear elements carry a current across their shared nodes,
-    though the contact has no area: it depends on the mesh and has no limit. Bodies are tetrahedra joined by faces."""
+    """Refuse conductors, or two parts of one, that meet along an edge or at a point only. Linear elements carry a current across
+    the shared nodes, though the contact has no area: it depends on the mesh and has no limit. At every node, and around every
+    edge, the tetrahedra that hold it must be joined by faces that hold it too."""
     from scipy.sparse import coo_matrix
     from scipy.sparse.csgraph import connected_components
-    tets, count = np.asarray(mesh.tets), len(mesh.tets)
-    faces = np.sort(tets[:, [[1, 2, 3], [0, 2, 3], [0, 1, 3], [0, 1, 2]]].reshape(-1, 3), axis=1)
+    tets, n = np.sort(np.asarray(mesh.tets, dtype=np.int64), axis=1), int(mesh.num_nodes)
+    parts = np.array([[1, 2, 3], [0, 2, 3], [0, 1, 3], [0, 1, 2]])                         # the corners of each face
+    pairs = np.array([[0, 1], [0, 2], [0, 3], [1, 2], [1, 3], [2, 3]])
+    faces = tets[:, parts].reshape(-1, 3)
     order = np.lexsort(faces.T)
-    same = (faces[order[1:]] == faces[order[:-1]]).all(axis=1)
-    a, b = order[:-1][same] // 4, order[1:][same] // 4
-    bodies, of_tet = connected_components(coo_matrix((np.ones(len(a)), (a, b)), shape=(count, count)), directed=False)
-    if bodies == 1:
-        return
-    low, high = np.full(mesh.num_nodes, bodies), np.full(mesh.num_nodes, -1)
-    np.minimum.at(low, tets.ravel(), np.repeat(of_tet, 4))
-    np.maximum.at(high, tets.ravel(), np.repeat(of_tet, 4))
-    shared = np.flatnonzero(low < high)
-    if not len(shared):
-        return
-    at = shared[0]
-    _refuse_contact([sorted({mesh.region_names[r] for r in np.unique(np.asarray(mesh.regions)[of_tet == body])})
-                     for body in (low[at], high[at])], np.asarray(mesh.nodes)[at], where)
+    same = np.flatnonzero((faces[order[1:]] == faces[order[:-1]]).all(axis=1))
+    a, b = order[same], order[same + 1]                                                   # face numbers, 4 to a tetrahedron
+    of_pair = {tuple(p): i for i, p in enumerate(pairs.tolist())}
+    sides = np.array([[of_pair[(f[i], f[j])] for i, j in ((0, 1), (0, 2), (1, 2))] for f in parts.tolist()])
+    for held, on_face, width in ((tets, parts, 4), (tets[:, pairs[:, 0]] * n + tets[:, pairs[:, 1]], sides, 6)):
+        # (tetrahedron, its corner or edge), joined where two tetrahedra share a face that holds the same one
+        left = (a // 4 * width)[:, None] + on_face[a % 4]
+        right = (b // 4 * width)[:, None] + on_face[b % 4]
+        size = len(tets) * width
+        label = connected_components(coo_matrix((np.ones(left.size), (left.ravel(), right.ravel())), shape=(size, size)),
+                                     directed=False)[1]
+        keys = held.ravel()
+        by = np.argsort(keys, kind="stable")
+        broken = np.flatnonzero((keys[by[1:]] == keys[by[:-1]]) & (label[by[1:]] != label[by[:-1]]))
+        if len(broken):
+            one, other = by[broken[0]], by[broken[0] + 1]
+            names = [mesh.region_names[int(np.asarray(mesh.regions)[k // width])] for k in (one, other)]
+            nodes = [keys[one]] if width == 4 else [keys[one] // n, keys[one] % n]
+            _refuse_contact(*names, np.asarray(mesh.nodes)[nodes].mean(axis=0), where)
 
 
 def _conductor_plan(doc, plan, comp, p, path):

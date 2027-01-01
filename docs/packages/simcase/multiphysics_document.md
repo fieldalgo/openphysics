@@ -511,7 +511,7 @@ h = Nu k/D ≈ 4.1 × 0.026 / 2.67 mm = 40 W/(m² K) of a long duct: about 38 K.
 - **Each separate conductor needs a potential.** One that only takes up heat, such as a metal plate behind a pad, gets
   0 V, or a material without `electrical_conductivity`; both give the same answer. A conductor that other regions surround has no
   outer face and is refused.
-- **Conductors touch by faces or not at all.** Two that meet only along an edge or at a point are refused
+- **Conductors touch by faces or not at all.** Two that meet only along an edge or at a point, or one that comes back and meets itself so, are refused
   (`E-CONTRACT` at `physics.<name>.prescribed_electric_potential`): such a contact has no area, and the current through it would depend on the
   mesh and has no limit. Most are found before any mesh; one that only the mesh shows, with curved faces for example, before the
   current is solved. Let them overlap or share a face, or leave a gap. An `electric.steady3d` document of its own does not check this.
