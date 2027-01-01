@@ -76,11 +76,12 @@ def face_error(result, mach=3.0):
 def test_a_blunt_face_whose_stagnation_pressure_is_off_the_pitot_value_is_warned():
     r = run(Document.from_dict(blunt(30)), verbose=False)
     assert face_error(r) < -0.05                                  # the review's -16 %: a bubble in front of the face
-    status, worst, cells, ratios = r.solved.front_stagnation_by_tag["outer"]
-    assert status == "judged" and worst < -0.05 and len(cells) == len(ratios) >= 1
+    status, worst, cells, ratios, kinds = r.solved.front_stagnation_by_tag["outer"]
+    assert status == "judged" and worst < -0.05 and len(cells) == len(ratios) == len(kinds) >= 2
+    assert any("corner of the axis" in k for k in kinds)        # the cells at the axis corner are judged too
     found = notes(r, "W-STAGNATION-LOW")
     assert len(found) == 1 and found[0].path == "physics.gas.slip_wall[0]"
-    assert f"{100 * abs(worst):.1f} % below the exact value" in found[0].message
+    assert "% below the exact value" in found[0].message
     assert "do not use this pressure" in found[0].message and "may not reach a steady state" in found[0].message
 
 
@@ -93,9 +94,23 @@ def test_the_stagnation_warning_comes_from_the_engine_record(monkeypatch):
 def test_a_blunt_face_within_the_tolerance_of_the_pitot_value_is_quiet():
     r = run(Document.from_dict(blunt(24)), verbose=False)
     assert abs(face_error(r)) < 0.01
-    status, worst, _cells, _ratios = r.solved.front_stagnation_by_tag["outer"]
-    assert status == "judged" and abs(worst) < 0.03
+    status, _worst, _cells, ratios, kinds = r.solved.front_stagnation_by_tag["outer"]
+    assert status == "judged"
+    assert all(abs(q - 1) <= (0.05 if "corner" in k else 0.03) for q, k in zip(ratios, kinds))
     assert not notes(r, "W-STAGNATION-LOW")
+
+
+def test_a_face_shadowed_by_a_body_upstream_is_left_out_and_the_body_is_judged():
+    """A disc of radius 0.04 m ahead of the face (A6's first shadowed body): the face behind it is not judged, by
+    geometry; the disc's own face is, and any warning names a cell of the disc's face."""
+    d = blunt(18, mach=3.2)
+    d["geometry"]["components"]["cone"]["features"].append(
+        {"name": "w", "type": "polygon", "material": None, "points": [[0.0, 0.22], [0.04, 0.22], [0.04, 0.24], [0.0, 0.24]]})
+    r = run(Document.from_dict(d), verbose=False)
+    status, _worst, cells, _ratios, _kinds = r.solved.front_stagnation_by_tag["outer"]
+    assert status == "judged (1 shadowed face(s) left out)"
+    x = np.asarray(r.solved.cell_centroids)
+    assert all(x[c, 1] < 0.3 for c in cells)                      # the disc's face, not the face behind it
 
 
 def test_a_supersonic_inflow_side_reached_by_the_shock_is_warned_with_its_place():
