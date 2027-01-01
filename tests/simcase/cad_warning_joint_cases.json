@@ -63,7 +63,7 @@
    "diagnostic_worker_c4c0206fe": "no kernel test fails; one shell; display mesh closed; kernel volume 1015.0 mm3, display volume 1000.0 mm3, display area 600.0 mm2, |dV| / (A c) = 2.5 at c = 0.01 mm (version 16 section 4.9's bound is 1, applied on the warned path only)",
    "batch_5_48439eb3a": "opens without a warning and meshes at h 0.866 mm: reported volume 1015.0 mm3, area 600.0 mm2, bounding box z 0 to 10.0; the mesh's own volume 1015.0 mm3 (9253 tetrahedra), so the solve uses the lifted shape while the bounding box, area and display follow the edges"
   },
-  "expect": "undecided: the user's decision (whether the volume check of section 4.9 applies to every import, which can refuse or warn on files that open today)",
+  "expect": {"opens": true, "accepted": "none", "refused": false, "warning": "the import entry's volume_check (version 16 section 4.10) with exceeds true, with and without acceptance recorded", "decided": "the user's decision, written as version 16 section 4.10: a volume disagreement opens with a warning and is never refused"},
   "why": "A silent disagreement: no warning, and the reported volume, the mesh and the display do not describe one shape. Registered with its facts so the decision can be asked with numbers; the public files measured so far stay at 0.0079 to 0.087.",
   "status": "registered"
  },
