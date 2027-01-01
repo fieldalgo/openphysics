@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """``simcase evidence``: what a result's types were checked against, the criteria not met, its warnings and balances.
 
-That the checks are the documentation's is ``tools/tests/test_result_evidence.py``'s. Here: real runs of the types of the 3D
+That the checks are the documentation's is ``tools/tests/test_result_evidence_data.py``'s. Here: real runs of the types of the 3D
 chain, both languages, the warnings and balances as their files have them, the types without data, and the refusals."""
 from collections import Counter
 import hashlib

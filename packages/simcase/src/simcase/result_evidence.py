@@ -201,14 +201,16 @@ def evidence(source, *, language: str = "en") -> dict:
             "read": _pages(physics, chain, engine, language)}
 
 
-def _pages(physics, chain, engine, language) -> list[str]:
-    data, urls = _data(), []
+def _pages(physics, chain, engine, language) -> list[dict]:
+    """``{"about", "url"}`` of each page to read, the page of the connections first."""
+    data = _data()
     pages = [data["types"][one["type"]]["page"] for one in physics if one["has_evidence"]]
-    for page in [*([data["chain"]["page"]] if chain and chain["has_evidence"] else []), *pages]:
-        own = data["pages"][page][language]
-        urls += [_url(page, language, own["validation"]), _url(page, language, own["limits"])]
-    urls += [_url(page, language) for page, about in engine.items() if about["concerns_this_run"]]
-    return list(dict.fromkeys([*urls, _url("guide/warnings.md", language), _url("validation/registered-not-met.md", language)]))
+    found = [(about, _url(page, language, data["pages"][page][language][about]))
+             for page in dict.fromkeys([*([data["chain"]["page"]] if chain and chain["has_evidence"] else []), *pages])
+             for about in ("validation", "limits")]
+    found += [("solver", _url(page, language)) for page, about in engine.items() if about["concerns_this_run"]]
+    found += [("warnings", _url("guide/warnings.md", language)), ("register", _url("validation/registered-not-met.md", language))]
+    return [{"about": about, "url": url} for about, url in found]
 
 
 # -- the text ---------------------------------------------------------------------------------------------------------
@@ -227,6 +229,8 @@ WORDS = {
         "none": "no evidence data yet. This says nothing for or against the type.",
         "more": "Every check with its case, threshold and measured value: add --checks.",
         "two": "2. Recorded as not met or not decidable",
+        "two_means": "Not met: what was measured missed the number set for the check. The words are those of the page. Some "
+                     "are about options that you may not have used.",
         "own": "{name}, {n} on the page of the type", "chain_own": "the connections, {n} on their page",
         "failed": "{name}, {n} that the page records as failed",
         "engine": "the solver behind it ({page}), {n}",
@@ -237,13 +241,16 @@ WORDS = {
                               "document asks for tetrahedra. --checks shows them: {url}",
         "three": "3. Warnings of this run", "three_document": "3. Warnings of the check before a run (it has not been run)",
         "open": "{n} not accepted", "accepted": "{n} accepted in the document", "reason": "accepted because: {reason}",
-        "info": "{n} notes: {codes}",
+        "info": "{n} notes, which are no warnings: {codes}",
+        "how": "To accept a warning that you have judged, write accept with your reason in the document: {url}",
         "four": "4. What the solve balanced", "no_run": "nothing to show: the document has not been run",
         "missing": "not in this result", "not_read": "not read for this type yet; see its summary.json", "loop": "loop {physics}: {iterations} iterations, last residual {last}",
         "no_sum": "no sum to compare for this quantity",
         "meaning": "A small value says that the equations were solved on this mesh. It does not say that the mesh is fine "
                    "enough: compare with a finer mesh.",
         "five": "5. To read",
+        "validation": "how it was checked", "limits": "its limits", "solver": "the solver behind it",
+        "warnings": "what each warning means and what to do", "register": "every criterion missed, in one place",
     },
     "ko": {
         "result": "{source} 결과의 근거", "document": "{source} 문서의 근거(아직 돌리지 않음)",
@@ -256,6 +263,7 @@ WORDS = {
         "none": "아직 근거 자료 없음. 이 종류가 맞다는 뜻도 틀리다는 뜻도 아닙니다.",
         "more": "검사마다의 사례, 기준, 측정값을 모두 보려면 --checks를 더하십시오.",
         "two": "2. 미충족이거나 판정하지 못한 것으로 기록된 것",
+        "two_means": "미충족: 잰 값이 그 검사에 정한 숫자를 못 맞췄다는 뜻입니다. 글은 쪽에 적힌 그대로입니다. 당신이 쓰지 않은 선택 사항에 대한 것도 있습니다.",
         "own": "{name}, 이 종류의 쪽에 {n}개", "chain_own": "물리 사이의 연결, 그 쪽에 {n}개",
         "failed": "{name}, 문서가 실패라고 적은 것 {n}개",
         "engine": "뒤에서 푸는 엔진({page}), {n}개",
@@ -265,12 +273,15 @@ WORDS = {
                               "--checks로 봅니다: {url}",
         "three": "3. 이 실행의 경고", "three_document": "3. 실행 전 검사의 경고(아직 돌리지 않음)",
         "open": "받아들이지 않은 것 {n}개", "accepted": "문서에서 받아들인 것 {n}개", "reason": "받아들인 까닭: {reason}",
-        "info": "알림 {n}개: {codes}",
+        "info": "경고가 아닌 알림 {n}개: {codes}",
+        "how": "살펴본 경고를 받아들이려면 문서에 accept와 까닭을 적습니다: {url}",
         "four": "4. 풀이의 보존 잔차", "no_run": "보일 것 없음: 아직 돌리지 않은 문서입니다",
         "missing": "이 결과에 없음", "not_read": "이 종류는 아직 읽지 않음. 그 summary.json을 보십시오", "loop": "반복 {physics}: {iterations}번, 마지막 잔차 {last}",
         "no_sum": "이 양에는 견줄 합이 없음",
         "meaning": "값이 작으면 이 메시에서 방정식이 풀렸다는 뜻입니다. 메시가 충분히 곱다는 뜻은 아닙니다. 더 고운 메시와 견주어 보십시오.",
         "five": "5. 더 읽을 쪽",
+        "validation": "검사한 방법", "limits": "한계", "solver": "뒤에서 푸는 엔진",
+        "warnings": "경고마다의 뜻과 할 일", "register": "못 맞춘 기준을 모은 쪽",
     },
 }
 _LINK = re.compile(r"\[((?:[^\[\]]|\[[^\]]*\])*)\]\([^)\s]+\)")
@@ -323,6 +334,8 @@ def render_text(found: dict, *, checks: bool = False) -> str:
     if not checks and any(one["has_evidence"] for _, one in groups):
         say(f"  {w['more']}")
     lines += ["", w["two"]]
+    if any(one["has_evidence"] for _, one in groups):
+        say(f"  {w['two_means']}")
     for title, one in groups:
         if not one["has_evidence"]:
             say(f"  {title}: {w['unknown']}")
@@ -345,6 +358,8 @@ def render_text(found: dict, *, checks: bool = False) -> str:
     given = found["diagnostics"]
     lines += ["", w["three" if ran else "three_document"], f"  {w['open'].format(n=len(given['open']))}"]
     lines += [f"    - {d['code']} ({d['path']}): {d['message']}" for d in given["open"]]
+    if given["open"]:
+        say(f"  {w['how'].format(url=next(p['url'] for p in found['read'] if p['about'] == 'warnings'))}")
     say(f"  {w['accepted'].format(n=len(given['accepted']))}")
     for d in given["accepted"]:
         say(f"    - {d['code']} ({d['path']}): {d['message']}")
@@ -374,7 +389,7 @@ def render_text(found: dict, *, checks: bool = False) -> str:
                       for b in one["balances"]]
         if any(one["has_evidence"] for _, one in groups):
             say(f"  {w['meaning']}")
-    return "\n".join([*lines, "", w["five"], *(f"  {url}" for url in found["read"])])
+    return "\n".join([*lines, "", w["five"], *(f"  {w[p['about']]}: {p['url']}" for p in found["read"])])
 
 
 def _passages(say, items) -> None:

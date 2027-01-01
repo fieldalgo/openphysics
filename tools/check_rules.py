@@ -58,7 +58,7 @@ TESTS = {
         "tools/tests/test_readme_links.py",
         "tools/tests/test_capability_table.py",
         "tools/tests/test_registered_not_met.py",
-        "tools/tests/test_result_evidence.py",
+        "tools/tests/test_result_evidence_data.py",
         "tools/tests/test_first_run_check.py",
         "tools/tests/test_check_release_version.py",
         "tools/tests/test_release_selection.py",
