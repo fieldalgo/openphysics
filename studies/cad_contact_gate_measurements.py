@@ -63,7 +63,7 @@ def ct4(levels):
         loc, u = P.basis.doflocs, r["u"]
         zd = np.arange(2, P.basis.N, 3)
         tip = -u[zd[(np.abs(loc[0, zd] - length) < TOL) & (loc[2, zd] > thick + TOL)]].mean()
-        slip = np.mean([u[m[0]] - u[s[0]] for s, m, _ in r["pairs"] if abs(loc[0, s[0]] - length) < TOL])
+        slip = end_slip(P, u, length)
         nodes, tets = R.box_mesh(xs, ys, np.linspace(0, 2 * thick, 2 * nz + 1))
         Q = R.Problem(nodes, tets, np.zeros(len(tets), int), [E], [NU], 2)
         Q.fix(0, lambda x: np.abs(x[0]) < TOL, [0, 1, 2])
@@ -73,9 +73,38 @@ def ct4(levels):
         bz = np.arange(2, Q.basis.N, 3)
         bonded = -b["u"][bz[(np.abs(bl[0, bz] - length) < TOL) & (bl[2, bz] > thick + TOL)]].mean()
         print(f"order 2, {nx} x {ny} x {nz} per beam: tip {tip:.6e} m ({tip / theory['tip_m'] - 1:+.4%}), slip "
-              f"{slip:.6e} m ({abs(slip) / theory['slip_m'] - 1:+.4%}), contact force {r['lambda'].sum():.4f} N, pressing "
-              f"{int(r['active'].sum())} of {len(r['pairs'])}; bonded tip {bonded:.6e} m "
+              f"{slip:.6e} m ({abs(slip) / theory['slip_m'] - 1:+.4%}), contact force {r['normal_force'][0]:.4f} N, pressing "
+              f"{int(r['active'].sum())} of {len(r['active'])} vertices; bonded tip {bonded:.6e} m "
               f"({bonded / theory['bonded_tip_m'] - 1:+.4%}), ratio {tip / bonded:.5f}; {time.time() - t0:.0f} s", flush=True)
+
+
+def end_slip(P, u, length):
+    """The mean, over the contact's coincident node pairs at x = length, of the master's u_x minus the slave's."""
+    loc = P.basis.doflocs
+    pairs = {(int(s), int(m)) for c in P.contacts for sn, mn in c["nodes"] for s, m in zip(sn, mn)}
+    return float(np.mean([u[m] - u[s] for s, m in pairs if abs(loc[0, s] - length) < TOL]))
+
+
+def ct4_worker(sizes):
+    """CT4 at order 2 on the CAD worker's own mesh of the fixture."""
+    length, force = 0.1, 10.0
+    theory = O.sliding_cantilevers(length, 0.01, 0.005, E, force)
+    for h in sizes:
+        nodes, tets, body = worker_mesh("beams", h, [("fixed", ["body3/extrude2/sketch1/side/left",
+                                                                "body7/extrude6/sketch5/side/r-left"])], ["steel", "steel"])
+        P = R.Problem(nodes, tets, body, [E, E], [NU, NU], 2)
+        for k in (0, 1):
+            P.fix(k, lambda x: np.abs(x[0]) < TOL, [0, 1, 2])
+        P.force(1, lambda x: np.abs(x[0] - length) < TOL, [0, 0, -force])
+        P.contact(0, 1, lambda x: np.abs(x[2] - 0.005) < TOL)
+        r = R.solve(P)
+        loc, u = P.basis.doflocs, r["u"]
+        zd = np.arange(2, P.basis.N, 3)
+        tip = -u[zd[(np.abs(loc[0, zd] - length) < TOL) & (loc[2, zd] > 0.005 + TOL)]].mean()
+        slip = end_slip(P, u, length)
+        print(f"worker mesh h {h}, order 2: {len(tets)} tetrahedra, tip {tip:.6e} m ({tip / theory['tip_m'] - 1:+.4%}), "
+              f"slip {slip:.6e} m ({abs(slip) / theory['slip_m'] - 1:+.4%}), contact force {r['normal_force'][0]:.4f} N",
+              flush=True)
 
 
 def worker_mesh(fixture, h, conditions, materials):
@@ -121,7 +150,9 @@ def ct5(sizes):
                 P.fix(k, lambda q: np.abs(q[1]) < TOL, [1])
                 P.fix(k, lambda q: np.abs(q[1] - length) < TOL, [1])
             P.pressure(1, lambda q: np.abs(rad(q) - b) < 1e-7, pressure)
-            P.contact(0, 1, lambda q: np.abs(rad(q) - a) < 1e-7, tol=1e-10)
+            # the true outward normal of the core's cylindrical face (section 11.5), radial in x and z
+            P.contact(0, 1, lambda q: np.abs(rad(q) - a) < 1e-7,
+                      normal=lambda q: np.vstack([q[0], 0 * q[1], q[2]]) / rad(q), tol=1e-10)
             area, _ = P._facet_geometry(P._select(0, lambda q: np.abs(rad(q) - a) < 1e-7))
             r = R.solve(P)
             loc, u = P.basis.doflocs, r["u"]
@@ -129,8 +160,10 @@ def ct5(sizes):
             rr = np.hypot(loc[0, xd], loc[2, xd])
             ur = (u[xd] * loc[0, xd] + u[xd + 2] * loc[2, xd]) / np.where(rr > 0, rr, 1)
             outer = ur[np.abs(rr - b) < 1e-7].mean()
-            q = r["lambda"].sum() / area.sum()
-            print(f"h {h} order {order}: {len(tets)} tetrahedra, pressing {int(r['active'].sum())} of {len(r['pairs'])}; "
+            q = r["normal_force"][0] / area.sum()
+            pv = r["pressure"]
+            print(f"h {h} order {order}: {len(tets)} tetrahedra, pressing {int(r['active'].sum())} of {len(pv)} vertices, "
+                  f"vertex pressures {pv.min() / lame['contact_pa'] - 1:+.2%} to {pv.max() / lame['contact_pa'] - 1:+.2%}; "
                   f"paired area {area.sum() * 1e6:.4f} mm2 ({area.sum() / (math.pi / 2 * a * length) - 1:+.3%}); "
                   f"force / paired area {q:.6e} Pa ({q / lame['contact_pa'] - 1:+.3%}); u_r(b) {outer:.6e} m "
                   f"({outer / lame['u_outer_m'] - 1:+.3%}); {time.time() - t0:.1f} s", flush=True)
@@ -151,26 +184,98 @@ def ct6(sizes, eccentricity=6.0):
                               & (np.abs(q[1] - 0.010) <= 0.002 + TOL)), [0, 0, -1000.0])
         P.contact(0, 1, inside)
         r = R.solve(P)
-        facets = P._select(0, inside)
-        area, _ = P._facet_geometry(facets)
-        third = {}
-        for j, f in enumerate(facets):
-            for v in P.mesh.facets[:, f]:
-                third[int(v)] = third.get(int(v), 0.0) + area[j] / 3
-        vdof = {int(d): v for v, d in enumerate(P.basis.nodal_dofs[0])}
-        forces = [(vdof[s[0]], lam) for (s, _, _), lam in zip(r["pairs"], r["lambda"]) if s[0] in vdof]
-        x = P.mesh.p[0]
-        total = sum(lam for _, lam in forces)
-        print(f"h {h}: {len(tets)} tetrahedra, pressing {sum(lam > 0 for _, lam in forces)} of {len(forces)} vertices, "
-              f"pressing area (vertex thirds) {sum(third[v] for v, lam in forces if lam > 0) * 1e6:.2f} of "
-              f"{area.sum() * 1e6:.2f} mm2, total {total:.6f} N, centre {sum(lam * x[v] for v, lam in forces) / total * 1e3:.4f}"
-              f" mm (load at {centre * 1e3:.1f}), largest gap {r['gap'].max() * 1e3:.6e} mm", flush=True)
+        p, w, v = r["pressure"], r["weight"], r["vertex"]
+        x = P.mesh.p[0, v]
+        total = r["normal_force"][0]
+        print(f"h {h}: {len(tets)} tetrahedra, pressing {int(r['active'].sum())} of {len(p)} vertices, pressing area "
+              f"(vertex weights) {w[p > 0].sum() * 1e6:.2f} of {w.sum() * 1e6:.2f} mm2, total {total:.6f} N, centre of "
+              f"p w x {np.sum(p * w * x) / total * 1e3:.4f} mm (load at {centre * 1e3:.1f}), largest gap "
+              f"{r['gap'].max() * 1e3:.6e} mm", flush=True)
+
+
+def ct14(sizes):
+    """CT14b: the T with its boss's top moved by dz = -0.001 mm besides dx = dy = 0 on the cap, held by its own
+    supports, at order 1: the largest displacement and the contact's force, and their change from h to h/2."""
+    inside = lambda q: ((np.abs(q[2] - 0.005) < TOL) & (q[0] >= 0.010 - TOL) & (q[0] <= 0.030 + TOL)
+                        & (q[1] >= 0.005 - TOL) & (q[1] <= 0.015 + TOL))
+    for h in sizes:
+        nodes, tets, body = worker_mesh("tee_e6", h, [("fixed", ["body3/extrude2/sketch1/start",
+                                                                 "body7/extrude13/sketch12/end"])], ["steel", "steel"])
+        P = R.Problem(nodes, tets, body, [E, E], [NU, NU], 1)
+        P.fix(0, lambda q: np.abs(q[2]) < TOL, [0, 1, 2])
+        P.fix(1, lambda q: np.abs(q[2] - 0.020) < TOL, [0, 1])
+        P.fix(1, lambda q: ((np.abs(q[2] - 0.022) < TOL) & (np.abs(q[0] - 0.026) <= 0.002 + TOL)
+                            & (np.abs(q[1] - 0.010) <= 0.002 + TOL)), [2], value=-1e-6)
+        P.contact(0, 1, inside)
+        r = R.solve(P)
+        u = r["u"]
+        mag = np.sqrt(u[0::3] ** 2 + u[1::3] ** 2 + u[2::3] ** 2).max()
+        print(f"h {h}: {len(tets)} tetrahedra, largest displacement {mag * 1e3:.6e} mm, contact force "
+              f"{r['normal_force'][0]:.6f} N, pressing {int(r['active'].sum())} of {len(r['active'])}", flush=True)
+
+
+def ct13(sizes):
+    """CT13: the imported two-layer strip, its layers in contact, at order 2: the largest displacement and its change
+    from h to h/2 (the STEP file read and meshed by the CAD worker)."""
+    import test_cad_modes_runner as T
+    from simcase.studio import cad_replay, cad_study
+    path = ROOT / "tests" / "simcase" / "data" / "cad_step" / "truck_two_layer_strip.step"
+    text = path.read_bytes().decode("utf-8")
+    listing = cad_replay.step_list(path.name, text)
+    sha, size = cad_replay.text_digest(text)
+    doc = {"format": "openphysics-cad", "version": 15, "name": path.stem, "unit": "mm", "next_id": 100,
+           "files": [{"id": "file90", "name": path.name, "sha256": sha, "bytes": size, "text": text}], "workplanes": [],
+           "commands": [{"op": "import", "id": f"import{i}", "file": "file90", "body": f"body{i}", "item": s["item"],
+                         "occurrence": s["occurrence"]} for i, s in enumerate(listing["solids"])],
+           "materials": [{"id": "mat91", "name": "st", "thermal_conductivity": 10.0, **STEEL}],
+           "bodies": [{"body": f"body{i}", "material": "mat91"} for i in range(3)],
+           "interfaces": [{"bodies": ["body1", "body2"], "state": "separated"}], "conditions": [], "studies": []}
+    doc = T.current(doc)
+    reply = cad_replay.replay(doc)
+    faces = [(b["id"], f) for b in reply["bodies"] for f in b["face_table"]]
+    plane = lambda ids, axis, value: [f["reference"] for b, f in faces if b in ids and f["surface"] == "plane"
+                                      and abs(f["centroid_mm"][axis] - value) < 1e-9]
+    doc["conditions"] = [{"id": "bc90", "kind": "fixed", "faces": plane(["body0"], 2, -0.2) + plane(["body1", "body2"], 0, 0.0),
+                          "unresolved": []}]
+    doc["studies"] = [{"id": "study99", "name": "S", "kind": "structural"}]
+    print("solids", len(listing["solids"]), "closed", [s["closed"] for s in listing["solids"]], flush=True)
+    for h in sizes:
+        r = cad_study.run(doc, "study99", h, None, jobs=T.Jobs())
+        assert r.get("ok"), {k: r.get(k) for k in ("code", "params", "refused")}
+        f = r["record"]["field"]
+        nodes = T.arr(f["nodes_m"], "<f8", 3)
+        tets = T.arr(f["tetrahedra"], "<u4", 4).astype(np.int64)
+        regions = np.frombuffer(base64.b64decode(f["regions"]), dtype="<u4").astype(np.int64)
+        names = f["region_names"]
+        body = np.array([{"body0": 0, "body1": 1, "body2": 2}[names[g]] for g in regions])
+        z_top = nodes[np.isin(np.arange(len(nodes)), np.unique(tets[body == 2]))][:, 2].max()
+        z_mid = nodes[np.isin(np.arange(len(nodes)), np.unique(tets[body == 1]))][:, 2].max()
+        P = R.Problem(nodes, tets, body, [E] * 3, [NU] * 3, 2)
+        for k in (1, 2):
+            P.fix(k, lambda q: np.abs(q[0]) < TOL, [0])
+            P.fix(k, lambda q: np.abs(q[1]) < TOL, [1])
+        P.fix(0, lambda q: np.abs(q[2] + 0.0002) < TOL, [2])
+        P.fix(0, lambda q: np.abs(q[1]) < TOL, [1])
+        P.fix(0, lambda q: np.abs(q[0]) < TOL, [0])
+        P.pressure(2, lambda q, top=z_top: np.abs(q[2] - top) < TOL, 1e6)
+        P.contact(1, 2, lambda q, mid=z_mid: np.abs(q[2] - mid) < TOL)
+        res = R.solve(P)
+        u = res["u"]
+        mag = np.sqrt(u[0::3] ** 2 + u[1::3] ** 2 + u[2::3] ** 2).max()
+        print(f"h {h}: {len(tets)} tetrahedra, order 2, largest displacement {mag * 1e3:.6e} mm, contact force "
+              f"{res['normal_force'][0]:.6f} N, pressing {int(res['active'].sum())} of {len(res['active'])}", flush=True)
 
 
 if __name__ == "__main__":
     what, args = sys.argv[1], sys.argv[2:]
     if what == "ct4":
         ct4([tuple(int(v) for v in a.split("x")) for a in args])
+    elif what == "ct4w":
+        ct4_worker([float(a) for a in args])
+    elif what == "ct13":
+        ct13([float(a) for a in args])
+    elif what == "ct14":
+        ct14([float(a) for a in args])
     elif what == "ct5":
         ct5([float(a) for a in args])
     elif what == "ct6":
