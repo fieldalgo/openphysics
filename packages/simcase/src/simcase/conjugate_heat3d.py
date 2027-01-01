@@ -17,11 +17,13 @@ from __future__ import annotations
 
 import copy
 import dataclasses
+import inspect
 import time
 from dataclasses import dataclass
 
 import numpy as np
 
+from . import _solve_store
 from . import conjugate_heat2d as c2
 from . import flow3d
 from . import mechanics3d as m3
@@ -376,19 +378,46 @@ def prepare(doc, kept=None) -> Prepared:
                     taken, heat_kwargs, tag_of, split, time.perf_counter() - t0, held, requested, still | velocities)
 
 
-def solve_flow(model, quadratic, kwargs):
+def _prepared(doc) -> Prepared:
+    """``prepare(doc)``; in a sweep the last one again for a document of the same text, with the same notes."""
+    from . import mesh_file
+    if mesh_file.is_file(doc.component):               # the text does not hold the file's bytes
+        return prepare(doc)
+    at = len(doc.diagnostics)
+
+    def build():
+        made = prepare(doc)
+        return made, tuple(doc.diagnostics[at:])
+    resolution = doc._resolution
+    reads = (TYPE, doc.canonical_json(), sorted(resolution.coupled_inputs), sorted(resolution.left_out_materials))
+    made, told = _solve_store.once("conjugate heat mesh", reads, build)
+    if len(doc.diagnostics) == at:                     # a kept one: its notes belong to this document too
+        doc.diagnostics.extend(told)
+    # its solve writes the coupled source into ``heat_kwargs``: a copy for each user
+    return dataclasses.replace(made, flow_kwargs=dict(made.flow_kwargs), heat_kwargs=dict(made.heat_kwargs))
+
+
+def _flow_solver(model):
     if model == FLOW_MODELS[0]:
         from galerkin.navier_stokes3d import solve_navier_stokes_3d
-        return solve_navier_stokes_3d(quadratic, **kwargs)
+        return solve_navier_stokes_3d
     from galerkin.stokes3d import solve_stokes_3d
-    return solve_stokes_3d(quadratic, **kwargs)
+    return solve_stokes_3d
+
+
+def solve_flow(model, quadratic, kwargs):
+    """The flow of ``model`` on the fluid's mesh; in a sweep the last one again when all that the solver is given is the
+    same, with the settings it fills in itself."""
+    solver = _flow_solver(model)
+    filled = {p.name: p.default for p in inspect.signature(solver).parameters.values() if p.default is not p.empty}
+    return _solve_store.once("flow", (model, quadratic, kwargs, filled), lambda: solver(quadratic, **kwargs))
 
 
 def run(doc, verbose=True):
     doc.validate()
     doc = doc.copy()
     doc.validate()
-    return _solve(doc, prepare(doc), verbose)
+    return _solve(doc, _prepared(doc), verbose)
 
 
 def _accepted(document, mesh, name):
@@ -913,7 +942,7 @@ class _Heated:
     def __init__(self, doc, conductors):
         from galerkin.conjugate_heat3d import region_submesh_3d
         self.doc = doc
-        self.prepared = prepare(doc)
+        self.prepared = _prepared(doc)
         whole, table = self.prepared.mesh, self.prepared.region_materials
         kept = [r for r in whole.region_names if table[r] in conductors]
         self.mesh = region_submesh_3d(whole, kept, INTERFACE)

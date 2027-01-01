@@ -12,7 +12,9 @@ read, so a value a physics refuses is found before anything is solved. ``run`` g
 ``multiphysics.run``; no solve is written here.
 
 The physics that the swept value does not reach through the couplings are solved at the first point
-and their answer is used again: their single-physics view is the same at every point. A point that fails
+and their answer is used again: their single-physics view is the same at every point. Inside a physics that is
+solved again, a mesh or a flow whose every input is the same as at the last point is used again (``_solve_store``).
+A point that fails
 in its solve is recorded as ``refused`` and the next one runs; the words ``done``, ``refused`` and
 ``cancelled`` are those of a CAD sweep.
 """
@@ -24,7 +26,11 @@ import dataclasses
 import io
 import math
 import os
+import pickle
+import shutil
+import threading
 import time
+import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -34,7 +40,7 @@ from physmat.units import Diagnostic
 
 from .diagnostics import DocumentError
 
-__all__ = ["MAX_POINTS", "MultiphysicsSweepResult", "check", "is_sweep", "run"]
+__all__ = ["MAX_POINTS", "MultiphysicsSweepResult", "check", "is_sweep", "run", "swept_quantity"]
 
 #: the most points of one sweep: every point's document is read before the first one is solved
 MAX_POINTS = 1000
@@ -79,6 +85,13 @@ def _swept(base: dict, parameter: str):
     table = table_for(kind_of_type(base["physics"][keys[1]]["type"]))
     found = table.match(keys, base) or table.match(keys[:-1], base)      # the value of {"value", "accept"}
     return holder[key], found[0]
+
+
+def swept_quantity(tree: dict, parameter: str):
+    """``(the authored value, the name of its quantity)`` when ``parameter`` of a multiphysics document's tree is a value
+    that a sweep can vary, else None. The tree's own study is not read."""
+    found = _swept(_single({**tree, "study": tree.get("study") or {}}), parameter)
+    return None if found is None else (found[0], found[1]["quantity"])
 
 
 def _not_swept(base: dict, parameter: str) -> str:
@@ -201,96 +214,283 @@ def _reached(tree: dict, parameter: str) -> list[str]:
 
 # -- running --------------------------------------------------------------------------------------
 
-def run(doc, verbose: bool = True, *, on_event=None, on_result=None, outdir=None) -> "MultiphysicsSweepResult":
+def run(doc, verbose: bool = True, *, on_event=None, on_result=None, outdir=None,
+        workers=None) -> "MultiphysicsSweepResult":
     """Solve every point of a validated multiphysics sweep, in the order of ``study.values``.
 
     With ``outdir`` (a folder that does not exist yet) each point is saved as it ends and its fields are let
-    go, and ``summary.json`` is written again after every point, so a sweep that is ended keeps what it
-    finished. Without it the result holds every point's result until ``save``. ``on_event`` gets
-    ``point_started`` and ``point_finished`` around the events of each point's run."""
-    from . import multiphysics
+    go, and ``summary.json`` and ``sweep.csv`` are replaced whole after every point, so a sweep that is ended keeps
+    what it finished, and a folder ``point_<k>`` is always a whole result. Without it the result holds every
+    point's result until ``save``.
+
+    ``workers=N`` (with ``outdir``) solves the points in N processes of ``points.WorkerPool``, one BLAS thread each.
+    The first solved point is alone: its peak memory tells how many of the N the available memory can hold.
+    A worker that ends without a result has its point solved once more in a new one, then the point is
+    ``refused``.
+
+    ``on_event`` gets one dict per step:
+
+    - ``{"event": "point_started", "point": k, "points": n, "authored": value}``;
+    - the events of the point's run (``multiphysics.run``), each with ``"point": k`` added; none with workers;
+    - ``{"event": "point_finished", "point": k, "points": n, "status": s, "seconds": t, "entry": {...}}`` with the
+      point's entry of ``study.points``, after ``summary.json`` has it;
+    - with workers, ``{"event": "points_running", "points": [k, ...]}`` about every second, and
+      ``{"event": "workers_reduced", "asked": N, "workers": m, "peak_bytes": p, "available_bytes": a}`` when the
+      memory is short.
+
+    An exception that a callback raises ends the sweep and its workers, and is raised again as it is; the points
+    that did not finish are ``cancelled``."""
+    from .points import check_workers
+    from .thermal import require_fresh_output
+    workers = check_workers(workers)
+    if workers is not None and outdir is None:
+        raise ValueError("workers needs outdir: a worker saves its points there and hands over no fields")
+    if workers is not None and on_result is not None:
+        raise ValueError("on_result is not called with workers: the results are in their processes; read them from outdir")
+    sweep = _Sweep(doc, verbose, on_event, None if outdir is None else Path(outdir))
+    if sweep.outdir is not None:
+        require_fresh_output(sweep.outdir)
+        sweep.outdir.mkdir(parents=True)
+        sweep.write()
+    sweep.say(None, f"multiphysics sweep: {doc.si.get('name', 'untitled')}, {sweep.job['parameter']} at {sweep.count} points")
+    try:
+        if workers is None:
+            sweep.here(on_result)
+        else:
+            sweep.in_workers(workers)
+    except BaseException:
+        sweep.ended()
+        raise
+    sweep.result.saved_to = sweep.outdir
+    return sweep.result
+
+
+class _State:
+    """What one process keeps between the points of a sweep: the physics the swept value does not reach
+    (``multiphysics._hold``) and the last answer of each stage of a solve (``_solve_store``)."""
+
+    def __init__(self, names):
+        from ._solve_store import Store
+        self.kept, self.store = {"names": frozenset(names), "groups": {}}, Store()
+
+
+def _solve_point(job: dict, i: int, state: _State, verbose=False, on_event=None, on_result=None, raised=()):
+    """``(what to add to the entry, the point's diagnostics, its result or None)`` of point ``i``. With
+    ``job["outdir"]`` the result is saved as ``point_<i>.partial``, which the caller renames. ``raised`` holds what a
+    callback raised: that is no refusal of the point."""
+    from . import _solve_store, multiphysics
     from .engine_warnings import _HOOK, collecting, save
     from .schema import Document
     from .sweep import sweep_point
-    from .thermal import require_fresh_output
-    base, parameter = _single(doc.data), doc.si["study"]["parameter"]
-    written, unit = doc._resolution.sweep_points["written"], doc._resolution.sweep_points["unit"]
-    reached = _reached(doc.data, parameter)
-    kept = {"names": frozenset(doc.si["physics"]) - set(reached), "groups": {}}
-    emit = on_event if on_event is not None else (lambda event: None)
-    result = MultiphysicsSweepResult(doc, parameter, unit, [
-        {"authored": w if isinstance(w, str) else doc._resolution.inputs[f"study.values[{i}]"]["authored"],
-         "value": v, "unit": unit, "status": "cancelled"}
-        for i, (w, v) in enumerate(zip(written, doc.si["study"]["values"]))])
-    count, raised = len(written), []
-
-    def watched(callback):
-        """``callback``, whose own exception is no refusal of a point: it ends the sweep."""
-        def call(*arguments):
-            try:
-                return callback(*arguments)
-            except BaseException as exc:
-                raised.append(exc)
-                raise
-        return callback and call
-
-    def say(text):
-        result.log.append(text)
-        if verbose:
-            print(text)
-
-    if outdir is not None:
-        outdir = Path(outdir)
-        require_fresh_output(outdir)
-        outdir.mkdir(parents=True)
-        result._write(outdir)
-    say(f"multiphysics sweep: {doc.si.get('name', 'untitled')}, {parameter} at {count} points")
+    point = Document.from_dict(sweep_point(job["base"], job["parameter"], job["written"][i], check=False))
+    before = {name for group in state.kept["groups"] for name in group}
+    # what a point is told is kept in its own document and passed on by _told, which names the point
+    _HOOK.open(lambda *warning: None)
     try:
-        for i, value in enumerate(written):
-            entry, started = result.points[i], time.perf_counter()
-            emit({"event": "point_started", "point": i, "points": count})
-            say(f"point {i} of {count}: {value}")
-            point = Document.from_dict(sweep_point(base, parameter, value, check=False))
-            before = {name for group in kept["groups"] for name in group}
-            # what a point is told is kept in its own document and passed on by _told, which names the point
-            _HOOK.open(lambda *warning: None)
+        with _solve_store.using(state.store):
             try:
                 with collecting(point):
-                    solved = multiphysics.run(point, verbose, on_event=watched(on_event), on_result=watched(on_result),
-                                             _kept=kept)
+                    solved = multiphysics.run(point, verbose, on_event=on_event, on_result=on_result, _kept=state.kept)
             except REFUSED as exc:
                 if raised or isinstance(exc, _DEFECTS):
                     raise
-                entry.update(status="refused", code=getattr(exc, "code", None), path=getattr(exc, "path", None),
-                             message=str(exc))
-                say(f"point {i} refused: {exc}")
-            else:
-                if outdir is not None:                 # a point that cannot be saved ends the sweep
-                    partial = outdir / (_folder(i) + ".partial")
-                    save(solved, point, partial)
-                    partial.rename(outdir / _folder(i))      # so that a folder point_<i> is a whole result
-                entry.update(status="done", folder=_folder(i),
-                             reused=[n for n in doc.si["physics"] if n in before], summary=_answers(solved))
-                if outdir is None:
-                    result.results[i] = solved
-                del solved
-            finally:
-                _HOOK.close()
-            _told(doc.diagnostics, i, value, point.diagnostics)
-            result.timings[i] = time.perf_counter() - started
-            emit({"event": "point_finished", "point": i, "points": count, "status": entry["status"],
-                  "seconds": result.timings[i]})
-            if outdir is not None:
-                result._write(outdir)
-    except BaseException:
-        if outdir is not None:
+                return ({"status": "refused", "code": getattr(exc, "code", None), "path": getattr(exc, "path", None),
+                         "message": str(exc)}, list(point.diagnostics), None)
+        if job["outdir"] is not None:                  # a point that cannot be saved ends the sweep
+            save(solved, point, Path(job["outdir"]) / (_folder(i) + ".partial"))
+        return ({"status": "done", "folder": _folder(i), "reused": [n for n in point.si["physics"] if n in before],
+                 "summary": _answers(solved)}, list(point.diagnostics), solved)
+    finally:
+        _HOOK.close()
+
+
+class _Sweep:
+    """One sweep as it runs: its result, and what its points said, which is put in the order of the points whatever
+    order they end in."""
+
+    def __init__(self, doc, verbose, on_event, outdir):
+        self.doc, self.verbose, self.on_event, self.outdir = doc, verbose, on_event, outdir
+        points, values = doc._resolution.sweep_points, doc.si["study"]["values"]
+        written, parameter = points["written"], doc.si["study"]["parameter"]
+        self.count = len(written)
+        #: what a point is made from, in this process or in a worker
+        self.job = {"base": _single(doc.data), "parameter": parameter, "written": written,
+                    "outdir": None if outdir is None else str(outdir.resolve()),
+                    "still": sorted(set(doc.si["physics"]) - set(_reached(doc.data, parameter)))}
+        self.result = MultiphysicsSweepResult(doc, parameter, points["unit"], [
+            {"authored": w if isinstance(w, str) else doc._resolution.inputs[f"study.values[{i}]"]["authored"],
+             "value": v, "unit": points["unit"], "status": "cancelled"} for i, (w, v) in enumerate(zip(written, values))])
+        self.head, self.lines, self.found, self.passed, self.since = [], {}, {}, 0, {}
+
+    def emit(self, event: dict) -> None:
+        if self.on_event is not None:
+            self.on_event(event)
+
+    def say(self, i, text: str) -> None:
+        """A line of the log, at point ``i``'s place or (None) before the points."""
+        (self.head if i is None else self.lines.setdefault(i, [])).append(text)
+        self.result.log[:] = self.head + [line for k in sorted(self.lines) for line in self.lines[k]]
+        if self.verbose:
+            print(text)
+
+    def write(self) -> None:
+        if self.outdir is not None:
+            self.result._write(self.outdir)
+
+    def tell(self, last: bool = False) -> None:
+        """Pass on what the points were told, up to the first one that has not ended (``last``: of all)."""
+        for i in sorted(self.found):
+            if i != self.passed and not last:
+                break
+            _told(self.doc.diagnostics, i, self.job["written"][i], self.found.pop(i))
+            self.passed = i + 1
+
+    def started(self, i: int) -> None:
+        if i not in self.since:                        # a point that a second worker takes has started already
+            self.since[i] = time.perf_counter()
+            self.emit({"event": "point_started", "point": i, "points": self.count,
+                       "authored": self.result.points[i]["authored"]})
+            self.say(i, f"point {i} of {self.count}: {self.job['written'][i]}")
+
+    def finished(self, i: int, update: dict, found: list, seconds: float) -> None:
+        entry = self.result.points[i]
+        if update["status"] == "done" and self.outdir is not None:
+            # only now, so that a folder point_<i> is a whole result of a point that the summary calls done
+            (self.outdir / (_folder(i) + ".partial")).rename(self.outdir / _folder(i))
+        entry.update(update)
+        if update["status"] == "refused":
+            self.say(i, f"point {i} refused: {update['message']}")
+        self.found[i], self.result.timings[i] = found, seconds
+        self.tell()
+        self.write()
+        self.emit({"event": "point_finished", "point": i, "points": self.count, "status": entry["status"],
+                   "seconds": seconds, "entry": dict(entry)})
+
+    def ended(self) -> None:
+        """Leave the files of what finished, whatever ended the sweep: the first failure is the one to tell."""
+        self.tell(last=True)
+        if self.outdir is not None:
             try:
-                result._write(outdir)
-            except OSError:                            # the first failure is the one to tell
+                self.write()
+            except OSError:
                 pass
-        raise
-    result.saved_to = outdir
-    return result
+
+    def here(self, on_result) -> None:
+        raised, state = [], _State(self.job["still"])
+
+        def watched(callback):
+            """``callback``, whose own exception is no refusal of a point: it ends the sweep."""
+            def call(*arguments):
+                try:
+                    return callback(*arguments)
+                except BaseException as exc:
+                    raised.append(exc)
+                    raise
+            return callback and call
+        for i in range(self.count):
+            at = time.perf_counter()
+            self.started(i)
+            inner = self.on_event and (lambda event, i=i: self.on_event({**event, "point": i}))
+            update, found, solved = _solve_point(self.job, i, state, self.verbose, watched(inner), watched(on_result), raised)
+            if solved is not None and self.outdir is None:
+                self.result.results[i] = solved
+            del solved
+            self.finished(i, update, found, time.perf_counter() - at)
+
+    def in_workers(self, workers: int) -> None:
+        from .points import WorkerPool
+        token = uuid.uuid4().hex
+        measured, waiting = {}, list(range(self.count))
+
+        def finish(entry):
+            i = indices[entry["index"]]
+            if entry["status"] != "ok":                # the worker ended twice: nothing of the point came back
+                # the exit code of a worker does not tell why it ended
+                self.finished(i, {"status": "refused", "code": None, "path": None, "message":
+                                  f"{entry['error']}; the memory may have been too small for {pool.workers} workers at once: "
+                                  "sweep this value again with fewer workers, or without workers"}, [], time.perf_counter() - self.since[i])
+                return
+            answer = entry["summary"]
+            if "ended" in answer:
+                raise answer["ended"]
+            measured.update(answer["memory"], done=answer["update"]["status"] == "done")
+            self.finished(i, answer["update"], answer["found"], answer["seconds"])
+        try:
+            with WorkerPool(1, "simcase.multiphysics_sweep:_point_in_worker") as pool:
+                # one point at a time until one is solved: a refused point may have ended before its memory was taken
+                while waiting:
+                    alone = not measured.get("done")
+                    indices = [waiting.pop(0)] if alone else waiting
+                    pool.run([{"token": token, "job": self.job, "index": i} for i in indices], None, finish,
+                             started=lambda k: self.started(indices[k]),
+                             waiting=lambda ks: self.emit({"event": "points_running", "points": [indices[k] for k in ks]}))
+                    if not alone:
+                        return
+                    if measured.get("done") and waiting:
+                        pool.workers = self.fitting(min(workers, len(waiting)), measured)
+        finally:                                       # the workers have ended: what one was writing is no point
+            for partial in self.outdir.glob("point_*.partial"):
+                shutil.rmtree(partial, ignore_errors=True)
+
+    def fitting(self, workers: int, measured: dict) -> int:
+        """How many workers the memory holds, each with the peak that a solved point had."""
+        from .available_memory import available_bytes
+        available, peak = available_bytes(), measured["peak"]
+        if workers == 1:
+            return 1
+        if available is None or not peak:
+            self.say(None, f"{workers} workers; the memory of this machine or of a worker cannot be read, so their number is as asked")
+            return workers
+        # the worker that is there already holds ``now`` of its own peak
+        fit = max(1, min(workers, (available + (measured["now"] or 0)) // peak))
+        if fit < workers:
+            self.say(None, f"{fit} of {workers} workers: a point took up to {peak / 1e6:,.0f} MB and {available / 1e6:,.0f} MB are available")
+            self.emit({"event": "workers_reduced", "asked": workers, "workers": fit, "peak_bytes": peak,
+                       "available_bytes": available})
+        return fit
+
+
+#: in a worker: the sweep it works for and what it keeps between the points of that sweep
+_WORKER: dict = {}
+
+
+def _point_in_worker(task: dict, max_nodes=None) -> dict:
+    """A worker's run of one point: its entry, or under ``ended`` the exception that ends the sweep."""
+    from .available_memory import resident_bytes
+    job, i, started = task["job"], task["index"], time.perf_counter()
+    if not _WORKER:
+        threading.Thread(target=_end_with_parent, daemon=True).start()
+    if _WORKER.get("token") != task["token"]:
+        _WORKER.update(token=task["token"], state=_State(job["still"]))
+    partial = Path(job["outdir"]) / (_folder(i) + ".partial")
+    if partial.exists():                               # of a worker that ended on this point
+        shutil.rmtree(partial)
+    try:
+        update, found, solved = _solve_point(job, i, _WORKER["state"])
+        del solved
+    except Exception as exc:                           # noqa: BLE001 - raised again in the sweep's process
+        return {"ended": _portable(exc)}
+    now, peak = resident_bytes()
+    return {"update": update, "found": found, "seconds": time.perf_counter() - started, "memory": {"now": now, "peak": peak}}
+
+
+def _portable(exc: Exception) -> Exception:
+    """``exc`` if another process can rebuild it, else a RuntimeError with its words."""
+    try:
+        if type(pickle.loads(pickle.dumps(exc))) is type(exc):
+            return exc
+    except Exception:                                  # noqa: BLE001 - any failure means the same
+        pass
+    return RuntimeError(f"{type(exc).__name__}: {exc}")
+
+
+def _end_with_parent() -> None:
+    """End this worker when the sweep's process ends, also when that was killed in the middle of a point."""
+    import multiprocessing
+    parent = multiprocessing.parent_process()
+    if parent is not None:
+        parent.join()
+        os._exit(1)
 
 
 def _folder(i: int) -> str:
@@ -323,7 +523,7 @@ def _answers(solved) -> list:
             walk(f"{name}/{key}", value)
 
     for name, one in solved.results.items():
-        walk(name, {k: v for k, v in one.summary().items() if k not in _NOT_ANSWERS})
+        walk(name, {k: v for k, v in (solved._saved.get(name) or one.summary()).items() if k not in _NOT_ANSWERS})
     return out
 
 

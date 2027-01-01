@@ -82,6 +82,8 @@ def main(argv=None) -> int:
     r.add_argument("-o", "--out", default=None, help="output folder (default: <model>_results)")
     r.add_argument("-q", "--quiet", action="store_true")
     r.add_argument("--strict", action="store_true", help="refuse a format 0.3 document with unacknowledged warnings")
+    r.add_argument("--workers", type=int, default=None, metavar="N",
+                   help="solve the points of a multiphysics sweep in N processes (default: one after another)")
     v = sub.add_parser("validate", help="check a document and print its summary")
     v.add_argument("model")
     v.add_argument("--json", action="store_true", help="print the result as JSON")
@@ -269,6 +271,17 @@ def _run(args, doc) -> int:
     from .registry import kind_of
     from .thermal import require_fresh_output
     data = doc.si if doc.si is not None else doc.data
+    if args.workers is not None:
+        from .points import check_workers
+        sweep = doc.views is not None and data["study"].get("type") == "sweep"
+        try:
+            check_workers(args.workers)
+        except ValueError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 2
+        if not sweep:
+            print("error: --workers is for a multiphysics document with a sweep (study.type \"sweep\")", file=sys.stderr)
+            return 2
     tracking = data["study"].get("tracking") if "study" in data else None
     subspace = (isinstance(tracking, dict) and tracking.get("method") == "electric-l2-subspace-v1"
                 and data["study"].get("type") == "sweep")
@@ -287,7 +300,7 @@ def _run(args, doc) -> int:
     try:
         if doc.views is not None and data["study"].get("type") == "sweep":      # saved point by point as it runs
             from .multiphysics import run as run_coupled
-            result = run_coupled(doc, verbose=not args.quiet, outdir=out)
+            result = run_coupled(doc, verbose=not args.quiet, outdir=out, workers=args.workers)
         else:
             result = run(doc, verbose=not args.quiet)
     except DocumentError as exc:
