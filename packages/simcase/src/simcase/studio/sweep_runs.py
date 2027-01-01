@@ -63,6 +63,8 @@ MAX_POINTS = 200
 MAX_KEPT = 4
 #: a run's folder younger than this may not have its lock yet (s)
 STARTING = 60.0
+#: how long a run tries to take its lock while another server looks at it (s)
+LOOKING = 10.0
 FOLDER = "OPENPHYSICS_STUDIO_SWEEPS"
 RUN_ID = re.compile(r"sw-[0-9]{14}-[0-9a-f]{6}")
 POINT = re.compile(r"point_[0-9]{4,}")
@@ -128,7 +130,8 @@ def _leaves(tree: dict) -> list[list]:
                 walk(value, [*keys, i])
         elif isinstance(node, (str, int, float, Decimal)) and not isinstance(node, bool):
             out.append(keys)
-    for name, entry in (tree.get("physics") or {}).items():
+    physics = tree.get("physics")
+    for name, entry in physics.items() if isinstance(physics, dict) else ():
         walk(entry, ["physics", name])
     return out
 
@@ -205,7 +208,7 @@ def write(body: dict) -> dict:
         raise Refused(400, "only a document with physics joined by couplings is swept here")
     parameter, unit = body.get("parameter"), body.get("unit")
     known = {p["path"]: p for p in parameters(tree)}
-    if parameter not in known:
+    if not isinstance(parameter, str) or parameter not in known:
         raise Refused(400, f"{parameter!r} is not one quantity of a physics entry of this document")
     ranged = "values" not in body
     spec = {**({"unit": unit} if unit else {}),
@@ -260,6 +263,15 @@ def _lock(handle) -> bool:
     return True
 
 
+def _take(handle) -> None:
+    """Take the lock for the life of this process. ``held`` of another server has it for a moment while it looks."""
+    end = time.monotonic() + LOOKING
+    while not _lock(handle):
+        if time.monotonic() > end:
+            raise RuntimeError("another process is solving in this sweep's folder")
+        time.sleep(0.01)
+
+
 def held(folder: Path) -> bool:
     """Whether a process is solving the run of this folder."""
     try:
@@ -296,7 +308,6 @@ def child(folder: str, conn) -> None:
     """In a spawn child: the run of ``simcase run`` on the folder's document, its events sent to the server."""
     folder = Path(folder)
     handle = open(folder / "held", "r+b")            # noqa: SIM115 - held until the process ends
-    _lock(handle)
     parent = multiprocessing.parent_process()
 
     def watch():
@@ -305,6 +316,7 @@ def child(folder: str, conn) -> None:
     if parent is not None:
         threading.Thread(target=watch, daemon=True).start()
     try:
+        _take(handle)
         doc = Document.loads((folder / "document.json").read_bytes())
         result = multiphysics.run(doc, verbose=False, on_event=lambda event: conn.send(("event", event)),
                                   outdir=folder / "result")
@@ -395,6 +407,9 @@ class SweepRuns:
                 if kind == "event":
                     with self.lock:
                         live.event(body)
+                    if not (folder / "run.json").is_file():       # its folder was removed: nobody can read this run
+                        end_process(live.process)
+                        break
                     continue
                 ending = {"status": "done"} if kind == "done" else {"status": "failed", "error": body}
                 break
@@ -427,11 +442,11 @@ class SweepRuns:
             shutil.rmtree(root() / run_id, ignore_errors=True)
 
     def stop(self, run_id) -> dict:
-        folder = self._folder(run_id)
         with self.lock:
-            live = self.live.get(run_id)
+            live = self.live.get(run_id)             # can be stopped also when its folder is gone
             if live is None:
-                return {"run": run_id, "status": self.state(run_id, folder)["status"]}
+                return {"run": run_id, "status": self.state(run_id, self._folder(run_id))["status"]}
+            folder = root() / run_id
             live.stopping = True
         ended = end_process(live.process)
         with self.lock:

@@ -9,7 +9,7 @@ import * as M from './sweep-model.mjs';
 const $=id=>document.getElementById(id),{words,esc}=M;
 const POLL_MS=400,WRITE_MS=300;
 const state={text:null,file:'',check:null,limit:200,runs:[],run:null,result:null,chosen:null,view:null,number:null,
- document:0,writing:0,writeTimer:null,problem:null,busy:false,following:null,pointAsked:0,said:null};
+ document:0,writing:0,writeTimer:null,problem:null,unpicked:false,busy:false,following:null,pointAsked:0,said:null};
 
 async function ask(url,body){
  let reply;try{reply=await fetch(url,body===undefined?{credentials:'same-origin'}:{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});}
@@ -67,11 +67,11 @@ function renderValues(){
  show($('range-fields'),ranged);show($('list-fields'),!ranged);show($('unit-field'),!!p?.units.length);
  const problem=state.valueProblem?valueWords(state.valueProblem):'';
  show($('values-problem'),!!problem);put($('values-problem'),problem);
- const points=state.check?.ok&&!problem?state.check.points:[];
+ const points=state.check?.ok&&!problem&&!state.unpicked?state.check.points:[];
  const list=points.length>8?[...points.slice(0,4),'…',...points.slice(-2)]:points;
  put($('preview'),state.pending?words('checking'):points.length?words(points.length===1?'preview_one':'preview',{n:points.length,list:list.join(', ')}):'');
  const running=state.runs.some(r=>r.here&&r.status==='running');
- $('run').disabled=!(state.check?.ok&&!state.pending&&!state.valueProblem&&!running&&!state.busy);$('run').title=running?words('busy'):'';
+ $('run').disabled=!(state.check?.ok&&!state.pending&&!state.valueProblem&&!state.unpicked&&!running&&!state.busy);$('run').title=running?words('busy'):'';
 }
 function valueWords(problem){
  if(Array.isArray(problem))return words(problem[0],problem[1]);
@@ -87,7 +87,7 @@ function renderTold(){
 }
 /** Opens a document's text; the values in the form are the document's own. */
 async function openText(text,file){
- const token=++state.document;++state.writing;clearTimeout(state.writeTimer);state.pending=false;state.valueProblem=null;refuse(null);
+ const token=++state.document;++state.writing;clearTimeout(state.writeTimer);state.pending=false;state.valueProblem=null;state.unpicked=false;refuse(null);
  let check;try{check=await ask('/api/sweep/check',{text});}catch(e){if(token===state.document)refuse(e);return false;}
  if(token!==state.document)return false;
  state.text=text;state.file=file;state.check=check;fillForm();renderDocument();renderRun();return true;
@@ -95,7 +95,7 @@ async function openText(text,file){
 /** What is typed goes into the document a moment after the last key. */
 function changed(wait=WRITE_MS){
  clearTimeout(state.writeTimer);const token=++state.writing,asked=typed();
- state.valueProblem=asked?.problem??null;state.pending=!!asked&&!asked.problem;renderValues();
+ state.unpicked=!asked;state.valueProblem=asked?.problem??null;state.pending=!!asked&&!asked.problem;renderValues();
  if(!state.pending)return;
  state.writeTimer=setTimeout(async()=>{
   try{const answer=await ask('/api/sweep/write',{text:state.text,...asked});if(token!==state.writing)return;

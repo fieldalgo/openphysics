@@ -13,9 +13,11 @@ import io
 import json
 import os
 import re
+import shutil
 import signal
 import subprocess
 import sys
+import threading
 import time
 import zipfile
 from decimal import Decimal
@@ -218,6 +220,138 @@ def test_ds4_a_killed_server_leaves_its_points_and_no_process(client, tmp_path):
     assert client.post(f"/api/sweep/runs/{run}/remove").json()["removed"] is True
 
 
+#: a server whose solve takes ten minutes and says nothing on the way, so its end is not that of a broken pipe
+LONG = """
+import sys, time
+from simcase.studio import sweep_runs
+solve = sweep_runs.child
+
+def child(folder, conn):
+    sweep_runs.multiphysics.run = lambda *given, **named: time.sleep(600)
+    solve(folder, conn)
+
+if __name__ == '__main__':
+    sweep_runs.child = child
+    run = sweep_runs.runs.start(open(sys.argv[1], encoding='utf-8').read())['run']
+    while not sweep_runs.held(sweep_runs.root() / run):
+        time.sleep(0.01)
+    print(run, sweep_runs.runs.live[run].process.pid, flush=True)
+    time.sleep(600)
+"""
+
+
+def test_a_sweep_of_another_server_is_never_removed_and_ends_with_its_server(client, tmp_path):
+    (tmp_path / "long.py").write_text(LONG, encoding="utf-8")
+    (tmp_path / "typed.json").write_text(strip([0.05, 0.1]), encoding="utf-8")
+    server = subprocess.Popen([sys.executable, str(tmp_path / "long.py"), str(tmp_path / "typed.json")], stdout=subprocess.PIPE, text=True)
+    try:
+        run, pid = server.stdout.readline().split()
+        for _ in range(50):                              # each look takes the lock for a moment, and gives it back
+            assert status(client, run)["status"] == "running"
+        sweep_runs.runs._prune(0)
+        assert status(client, run)["status"] == "running"
+        server.kill()
+        server.wait(10)
+        end = time.monotonic() + 20
+        while not gone(int(pid)) and time.monotonic() < end:
+            time.sleep(0.05)
+        assert gone(int(pid))
+    finally:
+        server.kill()
+        server.stdout.close()
+    old = time.time() - 2 * sweep_runs.STARTING          # it had no result yet: for a minute it may be one that starts
+    os.utime(Path(os.environ[sweep_runs.FOLDER]) / run / "held", (old, old))
+    assert status(client, run)["status"] == "interrupted"
+    sweep_runs.runs._prune(0)
+    assert client.get(f"/api/sweep/runs/{run}").status_code == 404
+
+
+def test_a_run_waits_for_its_lock_while_another_server_looks(tmp_path, monkeypatch):
+    (tmp_path / "held").write_bytes(b"\0")
+    looking = open(tmp_path / "held", "r+b")             # noqa: SIM115
+    assert sweep_runs._lock(looking)
+    threading.Timer(0.3, looking.close).start()
+    with open(tmp_path / "held", "r+b") as handle:
+        sweep_runs._take(handle)
+        assert sweep_runs.held(tmp_path)
+        monkeypatch.setattr(sweep_runs, "LOOKING", 0.05)
+        with open(tmp_path / "held", "r+b") as second, pytest.raises(RuntimeError, match="another process"):
+            sweep_runs._take(second)
+    assert not sweep_runs.held(tmp_path)
+
+
+@pytest.mark.parametrize("how", ["its next event", "stop"])
+def test_a_sweep_whose_folder_is_removed_ends(client, how):
+    """Nobody can read it, and the next sweep does not wait for its end. The process here would take ten minutes."""
+    name, context = "sw-20270101000000-0c0c0c", sweep_runs.runs.context
+    process = context.Process(target=time.sleep, args=(600,), daemon=True)
+    process.start()
+    live = sweep_runs.runs.live[name] = sweep_runs.Live(process)
+    receive, send = context.Pipe(duplex=False)
+    waits = threading.Thread(target=sweep_runs.runs._wait, args=(name, sweep_runs.root() / name, live, receive), daemon=True)
+    try:
+        waits.start()
+        if how == "stop":
+            assert client.post(f"/api/sweep/runs/{name}/stop").json()["status"] == "stopped"
+            send.close()                                 # as the end of the process does
+        else:
+            send.send(("event", {"event": "point_started", "point": 1}))
+        waits.join(20)                                   # it alone collects the process
+        assert not waits.is_alive() and not process.is_alive()
+    finally:
+        process.kill()
+        send.close()
+        waits.join(20)
+    assert name not in sweep_runs.runs.live
+
+
+def kept_folder(name, **state):
+    folder = Path(os.environ[sweep_runs.FOLDER]) / name
+    folder.mkdir(parents=True)
+    (folder / "held").write_bytes(b"\0")
+    (folder / "run.json").write_text(json.dumps({"run": name, "name": "", "created": "", "status": "running", "parameter": "",
+                                                 "points": ["1 V"], **state}), encoding="utf-8")
+    return folder
+
+
+def test_a_sweep_that_has_just_been_started_is_not_called_interrupted(client):
+    """Its process has not taken the lock yet."""
+    name = "sw-20270101000000-0a0a0a"
+    folder = kept_folder(name)
+    assert status(client, name)["status"] == "running"
+    assert client.post(f"/api/sweep/runs/{name}/remove").status_code == 409
+    old = time.time() - 2 * sweep_runs.STARTING
+    os.utime(folder / "held", (old, old))
+    assert status(client, name)["status"] == "interrupted"
+
+
+def test_the_end_of_a_run_takes_its_half_saved_point_away(client):
+    name = "sw-20270101000000-0b0b0b"
+    folder = kept_folder(name)
+    for point in ("point_0000", "point_0001.partial"):
+        (folder / "result" / point).mkdir(parents=True)
+    live = sweep_runs.runs.live[name] = sweep_runs.Live(None)
+    sweep_runs.runs._end(name, folder, live, {"status": "stopped"})
+    assert [p.name for p in (folder / "result").iterdir()] == ["point_0000"] and status(client, name)["status"] == "stopped"
+
+
+def test_a_folder_that_is_no_run_is_neither_read_nor_removed(client):
+    folder = kept_folder("notes", status="done")
+    for reply in (client.get("/api/sweep/runs/notes"), client.get("/api/sweep/runs/notes/result"), client.get("/api/sweep/runs/notes/csv"),
+                  client.post("/api/sweep/runs/notes/remove"), client.post("/api/sweep/runs/notes/stop")):
+        assert reply.status_code == 404
+    assert folder.is_dir() and client.get("/api/sweep/runs").json()["runs"] == []
+
+
+@pytest.mark.parametrize("physics", [[1], 1, "a", None, [[1]], {"a": 1}, {"a": [1]}, {"a": {"type": 5}}, {"a": {"type": [1]}}])
+def test_a_document_of_the_wrong_shape_is_refused_in_the_readers_words(client, physics):
+    text = json.dumps({**json.loads(strip([0.1])), "physics": physics})
+    checked = client.post("/api/sweep/check", json={"text": text})
+    assert checked.status_code == 200 and not checked.json()["ok"]
+    assert any(d["severity"] == "error" for d in checked.json()["diagnostics"])
+    assert client.post("/api/sweep/run", json={"text": text}).status_code == 400
+
+
 def test_ds5_a_refused_point_says_why_and_the_next_is_solved(client):
     """The cold plate at 50 m/s has no answer on this mesh (the document's page)."""
     meshloom = pytest.importorskip("meshloom")
@@ -309,6 +443,10 @@ def test_the_loops_a_study_accepts_stay(client):
 
 def test_every_listed_quantity_is_one_the_engine_sweeps(client):
     from simcase import Document
+    bar = examples.document("multiphysics_joule_thermoelastic_bar3d")
+    bar["physics"]["heat"]["convection"] = {"top": {"heat_transfer_coefficient": "10 W/(m^2*K)", "ambient_temperature": "300 K"}}
+    Document.from_dict(bar)
+    assert not [p for p in sweep_runs.parameters(bar) if "convection" in p["path"]]      # the page's document says so
     listed = 0
     for name in ("multiphysics_heated_slab", "multiphysics_joule_thermoelastic_strip", "multiphysics_joule_thermoelastic_bar3d",
                  "multiphysics_cold_plate3d", "multiphysics_cooled_busbar3d"):
