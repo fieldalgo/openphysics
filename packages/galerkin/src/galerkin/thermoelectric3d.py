@@ -738,6 +738,9 @@ class ThermoelectricProblem3D:
         to three more while its imbalance exceeds a hundredth of that tolerance."""
         n, system, reduce = self.n, self.system, self.reduce
         history, polished = [], 0
+        import sys as _sys
+        def _trace(*words):
+            print("K4TRACE", what, f"it={len(history)}", *words, file=_sys.stderr, flush=True)
         try:
             state = self.evaluate(potential, temperature, storage)
         except ValueError as exc:
@@ -756,8 +759,8 @@ class ThermoelectricProblem3D:
                     trial = self.evaluate(potential + update[:n], temperature + update[n:], storage)
                     if change <= tolerance or np.linalg.norm(weight*trial[3]) <= .1*np.linalg.norm(weight*r):
                         accepted = 1., potential + update[:n], temperature + update[n:], trial
-                except ValueError:
-                    pass
+                except ValueError as exc:
+                    _trace("reuse left a range:", str(exc)[:160])
             if accepted is None:
                 try:
                     if self.size:
@@ -781,6 +784,7 @@ class ThermoelectricProblem3D:
                         trial = self.evaluate(v, t, storage)
                     except ValueError as exc:
                         failure = exc
+                        _trace(f"halving {halving} left a range:", str(exc)[:160])
                         continue
                     # at the rounding level the residual no longer falls: a full step below the tolerance is taken
                     if ((halving == 0 and change <= tolerance)
@@ -789,6 +793,7 @@ class ThermoelectricProblem3D:
                         accepted = alpha, v, t, trial
                         break
                 if accepted is None:
+                    _trace("no halving reduces the residual; failure kept:", repr(failure)[:160])
                     reason = "no step along the Newton direction reduces the residual"
                     if failure is not None:
                         reason += f" ({failure})"
@@ -796,6 +801,7 @@ class ThermoelectricProblem3D:
                         f"no {what} found: {reason}; the prescribed current, voltage or heat may have no "
                         f"{what} at a positive temperature", history, temperature=temperature)
             alpha, potential, temperature, state = accepted
+            _trace(f"accepted alpha={alpha:g} change={change:.4g} Tmax={float(temperature.max()):.6g}")
             f, _, _, r, s = state
             sizes = size_v, size_t = system.rounding(f, potential, temperature)
             size_t = size_t + system.robin_size@temperature
@@ -814,6 +820,7 @@ class ThermoelectricProblem3D:
                     continue
                 return potential, temperature, f, rates, tuple(history)
             if len(history) >= self.limit:
+                _trace("iteration limit")
                 raise ThermoelectricConvergenceError(
                     f"no {what} found in {self.limit} Newton steps (last temperature change {alpha*change:.3g} K, "
                     f"largest relative residual {relative:.3g}, energy imbalance {rates['imbalance']:.3g} W of "
