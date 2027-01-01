@@ -361,6 +361,7 @@ class _Limits:
         self.entropy, self.enthalpy = min(entropy), max(enthalpy)
         self.mild = max(pressures) < _MILD * min(pressures)
         self.since = {}
+        self.first = None                                             # (t, quantity) of the first broken state seen
 
     def broken(self, U, t):
         """{quantity: (cells beyond the limit, how far each cell is beyond it)} of the state at ``t``; remembers since when."""
@@ -378,6 +379,8 @@ class _Limits:
                 if cells.any() and mass[cells].sum() > part * mass.sum():
                     found[name] = cells, beyond
                     self.since.setdefault(name, t)
+                    if self.first is None:
+                        self.first = (float(t), name)
                     break
             else:
                 self.since.pop(name, None)
@@ -420,6 +423,35 @@ def _positivity_error(time, step, stage, centroid, quantity, cause=""):
     error.time, error.step, error.stage, error.centroid, error.quantity = time, step, stage, centroid, quantity
     error.cause = cause
     return error
+
+
+def _judge_broken_run(first, groups, step_times, mass_flows, end, cause=lambda: ""):
+    """A run whose state was found broken up at some step (``first``: its time and quantity) and is not at the end.
+    With gas flowing in on the whole through a SubsonicOutflow over the last tenth of the run, it is no answer: that
+    outflow fixes only the pressure, so what enters is not determined, and a smaller step gives another answer or a
+    refusal (a Mach 2 duct held at 20 times its inflow pressure: an exit pressure within 4 to 9 % of the given one at
+    three steps, a refusal at a fourth). Otherwise the run returns with a warning that names the time and the rule."""
+    when, quantity = first
+    last = step_times >= 0.9 * end if len(step_times) else np.zeros(0, bool)
+    entering = []
+    for k, (_idx, cond, tag) in enumerate(groups):
+        if isinstance(cond, SubsonicOutflow) and last.any():
+            out = float(mass_flows.reshape(len(step_times), len(groups))[last, k].mean())
+            if out < 0:
+                entering.append((tag, -out))
+    if entering:
+        tags = ", ".join(f"{tag!r} ({inflow:.3g} kg/(s m) in)" for tag, inflow in entering)
+        error = CompressibleFlowCollapseError(
+            f"the computed flow broke up at t = {when:.6g} s (its {quantity} left what the initial state and the inflows "
+            f"give) and at the end gas flows in through the SubsonicOutflow {tags}: such an outflow fixes only the "
+            "pressure, so the gas that enters is not determined and a smaller step gives another answer or a refusal; "
+            "this one is no answer." + (f" {cause()}" if cause() else " Lower the outflow pressure until the gas leaves, "
+                                         "move the boundary further away, or give it an inflow condition"))
+        error.time, error.since, error.centroid, error.quantity = end, when, None, quantity
+        error.cause = cause()
+        raise error
+    warnings.warn(f"the computed flow was found broken up at t = {when:.6g} s by the {quantity} rule and is not at the "
+                  "end; solve again with smaller steps (courant_number) and compare", RuntimeWarning, stacklevel=3)
 
 
 @dataclass(frozen=True, eq=False)
@@ -1985,6 +2017,9 @@ def solve_compressible_flow_2d(mesh, *, gas=None, initial_mass_density, initial_
         counts_at.append(_frozen_counts(boundary.by_tag))
         if transport_model is not None:
             walls.append(wall_values(U, step))
+    if limits is not None and limits.first is not None:
+        _judge_broken_run(limits.first, boundary.groups, np.asarray(step_times, dtype=float),
+                          np.asarray(mass_flows, dtype=float), float(times[-1]), cause)
     for tag, ignored in boundary.ignored_outflow_pressure.items():
         if ignored:
             warnings.warn(f"SubsonicOutflow {tag!r}: the outflow was supersonic and the given pressure was not above "

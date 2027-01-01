@@ -64,6 +64,12 @@ nothing beyond NumPy and SciPy.
   other, since strong waves and a fast stream into a lighter gas do raise it. The pressure itself is not a criterion: stagnation,
   reflected shocks and blasts exceed the supply rightly. Not judged: viscous runs, and runs with a `SubsonicVelocityInflow` or
   `SubsonicMassFluxInflow`, whose entropy follows the pressure inside. Smaller errors pass: this finds a flow that has broken up, not one that is inaccurate.
+  A run whose state broke up at some step and no longer does at the end is judged at the end: if gas flows in on
+  the whole through a `SubsonicOutflow` over the last tenth of the run, it is refused the same way, since such an
+  outflow fixes only the pressure and the gas that enters is not determined (a Mach 2 duct held at 20 times its
+  inflow pressure, where the gas behind the shock moves inward: the answers changed with the time step, and one
+  step was refused). Otherwise it returns with a `RuntimeWarning` that names the time and the rule: solve again
+  with smaller steps and compare.
 - **Steady flows** are reached by time marching to an end time you choose. `density_residual` (the area-weighted RMS
   of `d rho/dt` at the start of every step) shows how far the density is from steady; it says little about a
   viscous layer still developing at nearly constant density (Couette at 5 % of its viscous time: 2e-6, while the
