@@ -276,7 +276,8 @@ VTU와 XDMF를 쓰는 `simcase.export`가 이 기록을 다른 기록처럼 받�
 **한 문서에서 지나가는 열과 거절.** 문서에는 `transient_heat` 스터디와 그 위의 `thermo_structural` 스터디가 함께 있을
 수 있습니다. 열 스터디는 접촉 짝을 접합한 채로 홀로 돕니다. `thermo_structural` 스터디는 그 열 부분까지 어떤 풀이보다도
 앞서 `contact_kind`로 거절됩니다. 다만 그 `bodies`가 모든 접촉 짝에서 바디 하나씩을 빼면 접촉 짝을 풀지 않으므로 지금처럼
-돕니다.
+돕니다. 그때 모든 바디에서 푸는 그 열 부분(버전 16 18.1절)은 열 스터디처럼 접촉 짝마다 접합된 짝처럼 열을 지나게 하며,
+바디를 빼는 것은 구조 부분뿐입니다. 그 기록은 짝을 접합한 같은 문서의 기록과, 포함한 문서 말고는 비트까지 같습니다.
 
 `bodies`(버전 16 18.1절)가 접촉 짝의 한 바디를 뺀 스터디는 그 짝을 버전 16 18.2절이 빠진 바디와의 접촉을 다루는
 것처럼 다룹니다. 그 면은 자유입니다.
@@ -312,8 +313,15 @@ VTU와 XDMF를 쓰는 `simcase.export`가 이 기록을 다른 기록처럼 받�
 - **접촉 넓이의 지지.** 떨어진 짝처럼 접촉 넓이에는 조건을 둘 수 없습니다(버전 6). 덮인 부분은 접촉 압력 말고는 견인력을
   받지 않습니다.
 
-엔진은 `galerkin.contact3d`이며, 다른 풀이처럼 simcase의 공개 API로 닿습니다. 지금은 1차 사면체만 받고, 모든 바디를 그
-자신의 정한 변위로 잡으며, 열 변형률을 받지 않습니다. 앞의 둘은 이 절을 위해 바뀝니다(11.13절).
+엔진은 `galerkin.matched_contact3d`이며, 다른 풀이처럼 simcase의 공개 `solve_matched_contact3d`로 닿습니다. 나뉜
+메시(11.2절)의 겹치는 꼭짓점을 하나씩 짝짓고, 바디를 지지와 접촉이 함께 잡으며(11.6절), 열 변형률을 받지 않습니다. 지금은
+1차 사면체만 받습니다. 2차는 뒤따르며(11.13절), 그때까지 접촉 짝을 2차로 푸는 `structural` 스터디는
+`contact_not_built`로 거절됩니다(11.9절).
+
+**자유 곡면의 법선.** 평면, 원기둥, 원뿔, 구, 원환(버전 16 17절)은 면의 점에 맞춘 닫힌 꼴의 법선을 줍니다. 자유 곡면(스플라인
+곡면, 버전 16 가져오기)은 여기서 그런 것이 없습니다. 그 법선은 면의 모서리 절점을 지나는 조각에서 나와야 하는데, 1차에는
+그 절점이 없습니다. 1차에서는 메시 아래에 CAD 면이 없는 경우처럼 슬레이브 면 삼각형의 바깥 법선을 쓰며,
+`W-CONTACT-P1-CURVED`를 줍니다(11.9절).
 
 ### 11.6 바디 잡기
 
@@ -405,14 +413,21 @@ VTU와 XDMF를 쓰는 `simcase.export`가 이 기록을 다른 기록처럼 받�
   - `iterations`: 엔진이 접촉이 누르는 곳을 찾은 단계의 수.
 - `overlaps`는 여전히 떨어진 짝만 적습니다. 접촉 짝은 거기에 들지 않습니다.
 - `values.warnings`: `{"code", "message"}`, 있을 때만, `mechanics.contact3d`의 코드로: `W-CONTACT-COARSE`,
-  `W-CONTACT-PRESSURE`, `W-CONTACT-MISSED`, 그리고 `W-CONTACT-P1-CURVED`(11.9절).
+  `W-CONTACT-PRESSURE`, 그리고 `W-CONTACT-P1-CURVED`(11.9절).
 - 일: 조건에 따라 접촉의 일 `∫ p g dA`가 0이므로 `load_work_j`는 여전히 `stress_work_j`와 같습니다. 그 일은
   `p g = 0`의 검사로 `contact_work_j`에 남깁니다.
 - `field.contacts`: 접촉 태그마다 `{"nodes", "pressure_pa", "gap_m"}`: 그 접촉 넓이의 슬레이브 꼭짓점(32비트 정수),
   각 꼭짓점의 압력과 틈(64비트 실수), 기록의 다른 필드처럼 묶음.
 - `surface.contact_pressure`: 표면 꼭짓점마다 Pa(32비트 실수), 슬레이브 꼭짓점에서는 그 압력, 마스터 꼭짓점에서는
-  겹치는 슬레이브 꼭짓점의 것, 그래서 두 면이 모두 보임; 다른 곳은 0. 두 짝의 접촉 넓이에 걸친 꼭짓점은 큰 쪽을 가짐.
-  함께 `contact_pressure_max`(`{"value", "unit": "Pa"}`).
+  겹치는 슬레이브 꼭짓점의 것; 다른 곳은 0. 표면은 드러난 면만 담고 접촉 넓이는 두 바디 사이에 있으므로, 이 압력은 접촉
+  넓이가 드러난 면과 만나는 곳, 그 테두리에서만 보입니다. 두 짝의 접촉 넓이에 걸친 꼭짓점은 큰 쪽을 가짐. 함께
+  `contact_pressure_max`(`{"value", "unit": "Pa"}`), 테두리든 아니든 모든 접촉 넓이에서 가장 큰 압력.
+- `surface.contact_faces`: 압력 지도를 위한 접촉 넓이 그 자체. `values.contacts`의 접촉 태그마다 그 차례로
+  `{"positions", "indices", "pressure", "displacement"}`: 접촉 넓이의 슬레이브 면을 자기 꼭짓점 위의 1차 삼각형으로,
+  `positions`(32비트 실수, 꼭짓점마다 셋, 표면의 `positions`처럼 표면의 `origin_m`에서 잰 미터)와 `indices`(32비트
+  정수, 삼각형마다 셋, 그 꼭짓점을 가리킴), 그리고 꼭짓점마다 접촉 `pressure`(Pa)와 `displacement` `[x, y, z]`(미터)
+  (32비트 실수). 엔진이 압력을 주지 않은 꼭짓점은 0. 2차에서는 삼각형이 10절점 면의 꼭짓점 삼각형이므로 두 차수가 같게
+  그려집니다.
 - **기록을 쓰기 전의 검사.** 음수인 압력이 없음; `|contact_work_j|`와 가장 큰 겹침이 엔진이 검사하듯 하중의 일과 가장
   큰 변위에 대해 반올림 수준; 짝마다 두 힘이 큰 쪽의 10⁻⁹ 안에서 크기가 같고 방향이 반대; 바디마다 하중, 반력, 접촉력이
   평형. 검사 하나가 실패하면 기록을 `CAD_STRUCTURE`, `reason` `contact`로 거절합니다.
@@ -428,13 +443,13 @@ VTU와 XDMF를 쓰는 `simcase.export`가 이 기록을 다른 기록처럼 받�
 | `CAD_STRUCTURE` `reason` `contact_lifts` | 풀기 전, 지지가 자유로 남기는 운동에 대해 음수가 아닌 어떤 압력도 하중과 평형을 이루지 못함: 평형 없음(11.6절); `params` `{"reason", "bodies", "free", "one_way"}`, `free`는 하중이 일을 하는 운동 |
 | `CAD_STRUCTURE` `reason` `contact_unfixed` | 푼 뒤 지지, 누르는 점, 닿은 점이 묶음들에 강체 운동을 남김: 자리가 정해지지 않은 평형(11.6절); `params`는 `contact_lifts`와 같음 |
 | `CAD_STRUCTURE` `reason` `contact_settle` | 엔진이 접촉이 누르는 곳을 자기 한도 안에 정하지 못함; `params` `{"reason", "iterations"}` |
-| `CAD_STRUCTURE` `reason` `contact_missed` | 하중이 두 쪽을 서로 뚫게 누르는데 짝이 힘을 받지 않음(엔진의 `MissedContactError`); `params` `{"reason", "pair", "overlap_mm"}` |
-| `CAD_STRUCTURE` `reason` `contact_kind` | 푸는 접촉 짝이 있는 `thermo_structural` 스터디(11.4절), 그 열 부분을 포함해 어떤 풀이보다도 앞서 |
+| `CAD_STRUCTURE` `reason` `contact_kind` | 푸는 접촉 짝이 있는 `thermo_structural` 스터디(11.4절), 그 열 부분을 포함해 어떤 풀이보다도 앞서; `params` `{"reason", "pairs"}`, `pairs`는 풀려던 접촉 태그 |
+| `CAD_STRUCTURE` `reason` `contact_not_built` | 접촉 짝을 요소 차수 2로 푸는 `structural` 스터디, 엔진이 받을 때까지(11.5절); `params` `{"reason", "pairs", "element_order"}` |
 | `CAD_STRUCTURE` `reason` `contact_memory` | 11.10절; `params` `{"reason", "unknowns", "contact_vertices", "need_mb", "limit_mb", "element_order"}` |
 | `CAD_STRUCTURE` `reason` `contact` | 11.8절의 검사가 실패 |
 
 차례: `structural` 스터디의 검사(버전 11 9절)를 지지까지, 그다음 스터디 종류(11.4절), 그다음 풀기 전에 11.6절의
-잡힘(`contact_free`)과 평형(`contact_lifts`), 그다음 메모리, 그다음 풀이(`contact_settle`, `contact_missed`), 그다음
+잡힘(`contact_free`)과 평형(`contact_lifts`), 그다음 메모리, 그다음 풀이(`contact_settle`), 그다음
 푼 뒤의 자리(`contact_unfixed`)와 기록의 검사(`contact`). 열, 전기, 줄, `modes` 실행에서 접촉 짝은 그것을 푸는 상태의 것 말고는 거절도 경고도 주지 않습니다. 그것을
 어떻게 다루는지는 실행 전 Studio의 알림이 말합니다.
 
@@ -445,11 +460,15 @@ VTU와 XDMF를 쓰는 `simcase.export`가 이 기록을 다른 기록처럼 받�
   절반 깊이까지 표면 아래 요소 1개 미만: 힘 자체가 어긋날 수 있음. 접촉 넓이가 요소 크기에 비해 작은 경우가 여기입니다;
 - `W-CONTACT-PRESSURE`: 가장자리까지 요소 3~6개, 표면 아래 2개 미만, 또는 가장 큰 압력이 그 꼭짓점 둘레 평균보다
   12 % 넘게 큼: 힘은 5 %쯤 안이고, 가장 큰 압력은 맞지 않음;
-- `W-CONTACT-MISSED`: 접촉을 일부만 찾았거나, 꼭짓점 사이에 하중이 만들지 않은 겹침;
 - `W-CONTACT-P1-CURVED`: 휜 CAD 면의 접촉 넓이를 1차로 풂. 거기서 꼭짓점 압력은 거칩니다. 바깥 압력을 받는 고리 속
   속심에서 원 둘레 32조각일 때 라메 압력과 19~21 %, 128조각일 때 5~8 %까지 어긋났고, 2차는 32조각에서 곧은 모서리로
   1.4~1.7 %, 휜 모서리로 0.3~0.4 % 안이었습니다. 알림은 전체 힘과 접촉 넓이는 믿을 수 있고 압력은 2차가 준다고 말합니다.
   사용자에게 필요한 조각 수를 실행 전에 알 수 없으므로 메시가 무엇이든 줍니다.
+
+놓친 접촉에 대한 경고나 거절은 없습니다. 짝은 처음부터 나뉜 메시의 겹치는 꼭짓점이므로(11.2절) 접촉 넓이의 모든 점이
+풀기 전에 짝지어지고, 놓칠 수 있는 것이 없습니다. 짝지은 꼭짓점 사이, 압력이 선형이고 조건이 가중된 꼴로만 성립하는 곳의
+겹침은 `max_overlap_mm`이 잽니다(11.8절). 그런 것이 필요한 쪽은 맞지 않는 메시에서 찾아 짝을 짓는 `mechanics.contact3d`의
+엔진입니다.
 
 슬레이브 꼭짓점이 모두 누르는 접촉 넓이는 이 중 `W-CONTACT-P1-CURVED` 말고는 어느 것도 주지 않습니다. 그 경고는 휜
 면을 1차로 풀면 얼마나 누르든 줍니다(사례 CT5). 이 수들은 1차에서 잰 것이며, 2차에서 맞는지는
