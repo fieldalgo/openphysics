@@ -117,7 +117,9 @@ def test_the_types_route_names_the_flow_adapter(client):
         {"adapter": "topology2d", "title": "Topology optimization (minimum compliance)", "types": ["mechanics.topology2d"], "max_triangles": 40_000},
         {"adapter": "homogenization2d", "title": "Effective properties of a periodic cell",
          "types": ["mechanics.homogenization2d", "thermal.homogenization2d"], "max_triangles": 40_000},
-        {"adapter": "actuation2d", "title": "Electrostatic actuation", "types": ["em.electrostatic_actuation2d"], "max_triangles": 5_000}]}
+        {"adapter": "actuation2d", "title": "Electrostatic actuation", "types": ["em.electrostatic_actuation2d"], "max_triangles": 5_000},
+        {"adapter": "species2d", "title": "Species transport (diluted species, mass action)", "types": ["species.transport2d"],
+         "max_triangles": 40_000}]}
 
 
 def test_the_shipped_examples_are_the_example_files():
