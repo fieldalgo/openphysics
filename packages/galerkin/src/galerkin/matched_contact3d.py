@@ -43,7 +43,6 @@ from scipy.optimize import linprog
 from scipy.spatial import cKDTree
 
 from . import _elasticity3d
-from ._contact_patch import warn_patch
 from ._curved_bulk3d import CurvedBulk
 from ._contact_patch import warn_patch
 from ._public import ResultSurface
