@@ -20,6 +20,9 @@ Registered before the implementation (K1-K5 here; K6 is the browser script, K7 t
 - K5 kinds and rows: runs of two adapters are not compared, with words; a row or boundary in one run only, or with
   other units, has blank cells (never zero); a percent is blank where |a| is below 1e-12 of the largest |value| of
   that quantity in run a (no "1e9 %"); a run out of date is named in the comparison.
+- K8 sound fields (written after the cut line of a difference record was seen to read tens of dB): |p|, the
+  phase and the level on the cut line of b - a are the difference of the two runs' own cuts; twice the drive gives
+  20 log10(2) dB and no phase.
 """
 from __future__ import annotations
 
@@ -235,3 +238,52 @@ def test_k5_kinds_rows_in_one_run_units_percent_and_out_of_date():
     walls = [r for r in cmp_["boundaries"]["rows"] if r["name"] in ("top", "bottom", "outer")]
     assert walls and any(d["percent"] is None for r in walls for d in r["cells"].values())
     assert cmp_["stale"] == ["Run 1"]
+
+
+def duct(impedance=None, drive=None):
+    """The shipped lined duct (a complex acoustic pressure over frequency), its far end or its drive changed."""
+    doc = example("acoustics2d", "porous_lined_duct")
+    entry = doc["physics"][next(iter(doc["physics"]))]
+    doc["mesh"]["element_size"] = "10 mm"
+    if impedance:
+        entry["specific_acoustic_impedance"]["right"] = impedance
+    if drive:
+        entry["prescribed_acoustic_pressure"]["left"] = drive
+    return solve("acoustics2d", doc)
+
+
+@pytest.mark.parametrize("instant", [0, 3])
+def test_k8_the_cut_of_a_sound_fields_difference_is_the_difference_of_the_two_cuts(instant):
+    """|p|, the phase and the level are of one complex pressure: each run's is rebuilt and read, then subtracted. Without
+    this rule the cut line rebuilds a pressure from the differences: |p| loses its sign and the level reads tens of dB."""
+    ra, rb = duct(), duct("700 Pa s/m")
+    x = arrays(ra)[0]
+    line = [[float(x[:, 0].min()), 0.4 * float(x[:, 1].max())], [float(x[:, 0].max()), 0.6 * float(x[:, 1].max())]]
+    (o,) = compare([ra, rb], {"a": 0, "b": 1, "instant": instant, "cut": line})
+    rows = list(zip(o["diffCut"]["rows"], *(one["rows"] for one in o["own"]), strict=True))
+    assert len(rows) > 100 and o["comparison"]["fieldsLeft"] == []
+    signs, turned = set(), 0
+    for d, a, b in rows:
+        assert (d["s"], d["triangle"]) == (a["s"], a["triangle"]) == (b["s"], b["triangle"])
+        for name in ("acoustic_pressure_magnitude", "sound_pressure_level"):
+            assert d["values"][name] == b["values"][name] - a["values"][name], name
+        signs.add(np.sign(d["values"]["acoustic_pressure_magnitude"]))
+        turn = b["values"]["acoustic_pressure_phase"] - a["values"]["acoustic_pressure_phase"]
+        shown = d["values"]["acoustic_pressure_phase"]
+        assert -180 < shown <= 180 and abs((shown - turn + 180) % 360 - 180) < 1e-9
+        turned += abs(turn) > 180
+    assert -1 in signs
+    phase = np.asarray(o["arrays"]["fields"]["acoustic_pressure_phase"]["values"])
+    assert np.nanmax(np.abs(phase)) <= 180
+
+
+def test_k8_twice_the_drive_is_six_decibels_and_no_phase_everywhere_on_the_cut():
+    """An independent reference: the equations are linear, so b - a is a's own |p|, 20 log10(2) dB and 0 degrees."""
+    ra, rb = duct(drive="1 Pa"), duct(drive="2 Pa")
+    x = arrays(ra)[0]
+    line = [[float(x[:, 0].min()), 0.01], [float(x[:, 0].max()), 0.01]]
+    (o,) = compare([ra, rb], {"a": 0, "b": 1, "cut": line})
+    for d, a in zip(o["diffCut"]["rows"], o["own"][0]["rows"], strict=True):
+        assert d["values"]["sound_pressure_level"] == pytest.approx(20 * np.log10(2), abs=1e-5)
+        assert d["values"]["acoustic_pressure_phase"] == pytest.approx(0, abs=1e-4)
+        assert d["values"]["acoustic_pressure_magnitude"] == pytest.approx(a["values"]["acoustic_pressure_magnitude"], rel=1e-5)

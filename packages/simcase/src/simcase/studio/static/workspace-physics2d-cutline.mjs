@@ -111,6 +111,15 @@ function complexOf(record){
  for(let i=0;i<m.length;i++){const a=m[i],f=ph[i]===ph[i]?ph[i]*k:0;re[i]=a*Math.cos(f);im[i]=a*Math.sin(f);if(a>max)max=a;}
  const out={re,im,max,spec:c};COMPLEX.set(m,out);return out;
 }
+/** A phase difference the short way round: from -180 (not included) to 180 degrees, or the same in radians. */
+export const wrapPhase=(d,unit='deg')=>{const turn=unit==='deg'?360:2*Math.PI,w=d-turn*Math.round(d/turn);return w===-turn/2?turn/2:w;};
+/** |p|, the phase and the level of b minus those of a at barycentric lam of triangle t, for the difference of two runs on one
+ * mesh (record.complex_pair): each run's own, as its own cut line reads them. There is no complex pressure of the
+ * differences of |p| and of the phase. Null where one of the two has no value. */
+function complexPairAt(mesh,pair,t,lam){
+ const [va,vb]=pair.map(cx=>complexAt(mesh,cx,t,lam)),c=pair[0].spec;
+ return Object.fromEntries(Object.keys(va).map(k=>[k,va[k]===null||vb[k]===null?null:k===c.phase?wrapPhase(vb[k]-va[k],c.phase_unit):vb[k]-va[k]]));
+}
 /** |p|, the phase and the level at barycentric lam of triangle t, from the interpolated complex pressure. */
 function complexAt(mesh,cx,t,lam){
  const x=valueIn(mesh,cx.re,'p2',t,lam),y=valueIn(mesh,cx.im,'p2',t,lam),a=Math.hypot(x,y),c=cx.spec;
@@ -126,7 +135,7 @@ export function cutLine(record,a,b){
  if(!(length>0))fail('A cut line needs two different end points.');
  const regions=regionsOf(record),fields=cutFields(record),values=fields.map(f=>valuesOf(record,f));
  const masks=fields.map(f=>f.spec?.mask?maskOf(record,f.spec.mask):null);
- const anyP2=fields.some(f=>f.order==='p2'),cx=complexOf(record);
+ const anyP2=fields.some(f=>f.order==='p2'),cx=complexOf(record),pair=record.complex_pair?.map(complexOf);
  // the triangles the segment passes, through the mesh's buckets over the segment's box
  const {domain:d,grid:{g,cw,ch,cells,cell}}=mesh,seen=new Set(),pieces=[];
  const i0=cell(Math.min(a[0],b[0]),d.xmin,cw),i1=cell(Math.max(a[0],b[0]),d.xmin,cw),j0=cell(Math.min(a[1],b[1]),d.ymin,ch),j1=cell(Math.max(a[1],b[1]),d.ymin,ch);
@@ -136,6 +145,7 @@ export function cutLine(record,a,b){
  const sample=(t,u)=>{const p=at(u),lam=baryAt(mesh,t,p),row={s:u*length,u,x:p[0],y:p[1],triangle:t,region:regions.names[regions.of[t]],values:{}};
   fields.forEach((f,k)=>{if(masked(k,t)){row.values[f.name]=null;return;}const v=valueIn(mesh,values[k],f.order,t,lam,f.comps);row.values[f.name]=f.vector?v[f.component]:v;});
   if(cx)Object.assign(row.values,complexAt(mesh,cx,t,lam));   // the complex pressure's |p|, phase and level
+  if(pair)Object.assign(row.values,complexPairAt(mesh,pair,t,lam));
   return row;};
  let rows=[];
  for(const {t,u:[u0,u1]} of pieces){
