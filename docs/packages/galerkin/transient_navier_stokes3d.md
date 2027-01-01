@@ -173,7 +173,8 @@ Poiseuille tractions of G = 1 from rest, steps of 0.05).
 
 - A passage that the mesh blocks, or that has fewer than 1.5 cells across or fewer than 4 free velocity nodes in a
   section, gives a `CellsAcrossWarning` (exported by `galerkin.stokes3d`): with one cell across, a square duct's flow
-  rate is 36 % low and a triangular duct has none. See
+  rate is 36 % low and a triangular duct has none. A one-node section that only closes a corner pocket by an
+  opening (where a prescribed inlet meets two walls) is not counted. See
   [the Stokes limits](stokes3d.md#limits) for what is counted and missed.
 - Uniform time steps only: no variable-step BDF2 and no adaptive steps.
 - No projection or splitting method, and no stabilization; each step is a full coupled Newton solve.

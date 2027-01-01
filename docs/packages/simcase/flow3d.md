@@ -300,7 +300,9 @@ an oblique force and is not met: across a stress-free end the pressure is unifor
   section, is reported as `W-CELLS-ACROSS` at `mesh.element_size`, with its place. With one cell across, this page's duct (`element_size` 1 mm) has a pressure
   drop 12.5 % too high, and 1.6 % with two. `flow.transient_navier_stokes3d` and `thermal.conjugate3d` report it too. The
   steady kinds also report an inlet whose every node belongs to boundaries named before it, which brings no fluid at
-  all: a triangular duct with one cell across and its walls named first. No report does not mean an accurate result. See
+  all: a triangular duct with one cell across and its walls named first. The corner where an inlet with a prescribed
+  velocity meets two walls is not reported: a 12 mm square duct on the `layers` route, 36 mm long at 2.9 to 3.1 mm
+  elements, was reported there with 1 free velocity node until 2027-01-01. No report does not mean an accurate result. See
   [what is counted and missed](../galerkin/stokes3d.md#limits).
 - Steady, laminar, incompressible, Newtonian; constant boundary data and body force.
 - A round pipe is a polygon in the mesh, and its resistance rises by twice the section it loses: +22 % at a radius of one
