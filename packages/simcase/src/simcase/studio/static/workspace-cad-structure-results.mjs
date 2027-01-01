@@ -14,6 +14,7 @@ import {timeText} from './workspace-cad-studies.mjs';
 import {cadResultName} from './workspace-cad-heat-record.mjs';
 import {recordMemoryStopText,recordOrderText,recordShapeText,recordSolverText,straightFaceText,straightFacesWarning,stressReadingText,readsAtNodes} from './workspace-cad-element-order.mjs';
 import {cadBodyName,cadFaceLabel} from './workspace-cad-boundaries.mjs';
+import {contactRows,contactWarningWords,MAX_PRESSURE_NOTE,stayedClosed,CLOSED_WORDS} from './workspace-cad-contact.mjs';
 import {bodyFieldSurface,bodyChoice,shownBodies,partialScaleText,NO_BODY_TEXT,HIDDEN_BODIES} from './workspace-cad-body-surface.mjs';
 
 export const STRUCTURAL_RECORD='cad-structural-v2';
@@ -132,6 +133,7 @@ export function structureMapValuesText(key){
   ko:'색: 표면 절점마다 둘레 사면체 응력의 부피 가중 평균(사면체마다 평균 응력 하나). 한 점의 최댓값이 아닙니다.'};
  if(key==='displacement')return {en:'Colours: the displacement at each surface node (nodal values).',ko:'색: 표면 절점마다의 변위(절점 값).'};
  if(key==='temperature')return {en:'Colours: the load temperature at each surface node (nodal values).',ko:'색: 표면 절점마다의 하중 온도(절점 값).'};
+ if(key==='contact_pressure')return {en:'Colours: the contact pressure at each vertex of the touching faces, the same on both faces of a pair; 0 where they part and away from the contact.',ko:'색: 맞닿은 면의 꼭짓점마다의 접촉 압력. 한 쌍의 두 면에 같고, 떨어진 곳과 접촉 밖은 0입니다.'};
  return null;
 }
 
@@ -172,6 +174,8 @@ export function structureMaps(record){
  if(packed(s.principal_min))out.push({key:'principal_min',en:'Smallest principal stress'+en,ko:'최소 주응력'+ko});
  if(packed(s.displacement))out.push({key:'displacement',en:'Displacement',ko:'변위'});
  if(packed(s.temperature))out.push({key:'temperature',en:'Load temperature',ko:'하중 온도'});
+ // version 17 section 11.8: the contact pressure on both touching faces
+ if(packed(s.contact_pressure))out.push({key:'contact_pressure',en:'Contact pressure',ko:'접촉 압력'});
  return out;
 }
 
@@ -202,7 +206,7 @@ export function autoScale(record){
  return umax>0&&diagonal>0?Number((AUTO_FRACTION*diagonal/umax).toPrecision(2)):0;
 }
 
-const RANGE_UNITS={von_mises:'Pa',principal_max:'Pa',principal_min:'Pa',displacement:'mm',temperature:'K'};
+const RANGE_UNITS={von_mises:'Pa',principal_max:'Pa',principal_min:'Pa',displacement:'mm',temperature:'K',contact_pressure:'Pa'};
 /**
  * The surface the temperature viewer loads for a map key at a deformation scale: positions moved by
  * scale × displacement, the undeformed ones as rest_positions, the map's values in `temperature` and
@@ -222,11 +226,13 @@ export function structureSurface(record,key,scale=autoScale(record),index=null,s
   for(let i=0;i<n;i++){values[i]=1e3*Math.hypot(u[3*i],u[3*i+1],u[3*i+2]);if(values[i]>hi)hi=values[i];}
  }else{
   values=decode(atTime(s[key],index),Float32Array);
-  const r=key==='von_mises'?[ranges.von_mises_min,ranges.von_mises_max]:key==='temperature'?[s.temperature_min,s.temperature_max]:[ranges.principal_min_min,ranges.principal_max_max];
+  // the contact pressure from 0 to its largest (section 11.8)
+  const r=key==='von_mises'?[ranges.von_mises_min,ranges.von_mises_max]:key==='temperature'?[s.temperature_min,s.temperature_max]
+   :key==='contact_pressure'?[{value:0},s.contact_pressure_max]:[ranges.principal_min_min,ranges.principal_max_max];
   lo=r[0]?.value;hi=r[1]?.value;
   // batch 14: read at the nodes, a stress map's bar ends at the table's nodal values of the bodies shown (the paint stays
   // per vertex), so that the table and the bar agree
-  if(s.stress_reading==='nodal_average'&&key!=='temperature'){
+  if(s.stress_reading==='nodal_average'&&key!=='temperature'&&key!=='contact_pressure'){
    const v=structureValues(record),all=v?.bodies??{},rows=(shown??Object.keys(all)).map(b=>all[b]).filter(Boolean);
    const pick=k=>rows.map(b=>b[k]).filter(Number.isFinite);
    if(key==='von_mises'){const top=pick('max_von_mises_nodal_pa');if(top.length)hi=Math.max(...top);}
@@ -237,7 +243,7 @@ export function structureSurface(record,key,scale=autoScale(record),index=null,s
  if(!(hi>lo))hi=lo+Math.max(1e-12,Math.abs(lo)*1e-12);
  const out={...s,positions:encode(positions),rest_positions:encode(rest),temperature:encode(values),
   temperature_min:{value:lo,unit:RANGE_UNITS[key]},temperature_max:{value:hi,unit:RANGE_UNITS[key]},field:key};
- for(const k of ['displacement','von_mises','principal_max','principal_min','von_mises_min','von_mises_max','principal_min_min','principal_max_max'])delete out[k];
+ for(const k of ['displacement','von_mises','principal_max','principal_min','von_mises_min','von_mises_max','principal_min_min','principal_max_max','contact_pressure','contact_pressure_max'])delete out[k];
  return out;
 }
 const rangeText=(lo,hi,unit)=>unit==='Pa'?`${stressText(lo.value)} — ${stressText(hi.value)}`:unit==='mm'?`${lengthMm(lo.value)} — ${lengthMm(hi.value)}`:`${g(lo.value)} — ${g(hi.value)} ${unit}`;
@@ -511,6 +517,23 @@ export function mountStructureResults(host,record,state,{word,render=()=>{},titl
    :{en:`Separated bodies that touch (${overlaps.map(o=>o.bodies.map(shown).join(' · ')).join(', ')}) part under this load; they do not overlap.`,
     ko:`맞닿은 분리 바디(${overlaps.map(o=>o.bodies.map(shown).join('·')).join(', ')})는 이 하중에서 떨어지며 겹치지 않습니다.`});
   box.append(p);
+ }
+ // version 17 section 11.8: each pair in contact that touches, its forces, areas, largest pressure and gap, and the
+ // warnings of the contact solve
+ const sv=structureValues(record),pressing=contactRows(sv);
+ if(pressing.length){
+  const area=x=>`${g(x)} mm²`,force=x=>`${g(x)} N`,vector=f=>`(${f.map(g).join(', ')}) N`;
+  // a largest gap at rounding (section 11.6's floor against the largest displacement) reads as closed
+  const largest=Math.max(0,...Object.values(sv?.bodies??{}).map(b=>b.max_displacement_mm).filter(Number.isFinite));
+  const gapText=x=>stayedClosed(x,largest)?word(CLOSED_WORDS.en,CLOSED_WORDS.ko):lengthMm(x);
+  const t=table(word('Bodies in contact','접촉한 바디'),[word('Pair','쌍'),word('Pressing force','누르는 힘'),word('Force on the first body','첫 바디가 받는 힘'),
+   word('Pressing area','누르는 면적'),word('Touching area at the start','처음 맞닿은 면적'),word('Largest pressure','최대 압력'),word('Largest gap','최대 틈'),word('Vertices pressing','누르는 꼭짓점')],
+   pressing.map(c=>[`${shown(c.first)} · ${shown(c.second)}`,force(c.normal_force_n),`${shown(c.first)}: ${vector(c.force_n)}`,area(c.area_mm2),area(c.paired_area_mm2),
+    stressText(c.max_pressure_pa),gapText(c.max_gap_mm),word(`${c.pressing} of ${c.vertices}`,`${c.vertices}개 중 ${c.pressing}개`)]));
+  t.className='cad-contact-table';box.append(t);
+  {const p=el('p',{className:'cad-contact-note'});cadText(p,MAX_PRESSURE_NOTE);box.append(p);}
+  for(const w of sv?.warnings??[]){const words=contactWarningWords(w.code);if(!words)continue;
+   const p=el('p',{className:'cad-contact-warning validation-warning',dataset:{code:w.code}});cadText(p,words);p.title=w.message;box.append(p);}
  }
  // the maps on the deformed shape, von Mises first; the scale is automatic unless the user gives one
  const maps=structureMaps(record);
