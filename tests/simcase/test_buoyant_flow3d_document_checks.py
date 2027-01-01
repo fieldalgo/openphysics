@@ -252,6 +252,19 @@ def test_a_uniform_temperature_has_no_balance_or_mesh_change_to_judge():
     assert summary["mesh_check"]["checked"] and summary["mesh_check"]["heat_change"] != 0
 
 
+def test_a_difference_of_one_millikelvin_that_moves_the_heat_is_warned():
+    """A 60 mm water cube side-heated by 1 mK at 20 mm (Ra 3.0e3, 3 cells across): the check measures a heat change
+    of 3.4 %, above its 2.3 %, so a small but real difference is warned, not floored."""
+    water = {"mass_density": "998.2 kg/m^3", "dynamic_viscosity": "1.002e-3 Pa s",
+             "specific_heat_capacity": "4182 J/(kg K)", "thermal_conductivity": "0.598 W/(m K)",
+             "isobaric_expansion_coefficient": "2.07e-4 1/K", "source": "t"}
+    tree = box(60, 60, [("w", 60)], {"w": water}, 20.0, prescribed_temperature=kelvin(left=293.1505, right=293.1495))
+    tree["results"].pop("mesh_check")
+    _result, summary = solved(tree)
+    assert "W-MESH-CHANGE" in warned(summary)
+    assert summary["mesh_check"]["heat_change"] == pytest.approx(0.0336, abs=5e-3)
+
+
 def test_a_tall_box_at_rest_below_its_onset_is_not_warned():
     """10 x 20 x 10 mm heated from below at Ra 8300: its onset is near 1.2e4 (the table read log-log between A = 0.5
     and 0.75), so its rest state is the answer."""
