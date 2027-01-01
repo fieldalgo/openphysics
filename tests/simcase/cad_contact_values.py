@@ -307,6 +307,20 @@ def uniform_expect(layers, pressure_pa, area_mm2, slave, tag):
         "warnings": "none"}
 
 
+def faces_expect(tag):
+    """surface.contact_faces of a pair (section 11.8), against the record's own values: the pressure integrated over
+    the triangles (linear between the vertices) is normal_force_n, the triangles' area is paired_area_mm2 and the largest
+    vertex pressure is surface.contact_ranges.contact_pressure_max, each within 1e-5 (the map's 32-bit floats)."""
+    return {"contact_faces": {tag: {"pressure_integral_n": {"equals": "normal_force_n", "tol": {"rel": 1e-5}},
+                                    "area_mm2": {"equals": "paired_area_mm2", "tol": {"rel": 1e-5}},
+                                    "max_pressure_pa": {"equals": "contact_pressure_max", "tol": {"rel": 1e-5}}}}}
+
+
+FACES_TEXT = (" The map of the contact (surface.contact_faces) agrees with the record within 1e-5, the precision of its "
+              "32-bit floats: the pressure integrated over its triangles is normal_force_n, their area paired_area_mm2 and "
+              "the largest vertex pressure contact_pressure_max.")
+
+
 def build():
     m = MATERIALS
     cases = []
@@ -318,7 +332,8 @@ def build():
     for order in (1, 2):
         for slave, first in (("lower", ("body3", "body7")), ("upper", ("body7", "body3"))):
             runs.append({"op": "run", "label": f"o{order}-{slave}", "interface": contact(*first), "study": study(order),
-                         "h_mm": 2.5, "expect": uniform_expect(stack, 1e7, 100.0, slave, "~body3|body7")})
+                         "h_mm": 2.5, "expect": {**uniform_expect(stack, 1e7, 100.0, slave, "~body3|body7"),
+                                                 **faces_expect("~body3|body7")}})
     cases.append({
         "id": "CT1", "criteria": [1, 2], "status": "registered",
         "title": "Two blocks pressed through a contact: a uniform sigma_zz = -p, p at every vertex, either slave",
@@ -339,7 +354,7 @@ def build():
             "(0, 0, +1000) N on body7; area_mm2 = paired_area_mm2 = 100. Each is exact in both element orders, so "
             "each is gated at 1e-9 (of the largest displacement for displacements, gaps and overlaps, of the load's "
             "work for contact_work_j, relative otherwise), and the two slaves give the same displacement within 1e-9 "
-            "of the largest. No warning."),
+            "of the largest. No warning." + FACES_TEXT),
     })
 
     # CT2: pulled apart
@@ -476,7 +491,8 @@ def build():
         + [{"op": "run", "label": f"o{order}", "interface": contact("body3", "body7"), "study": study(order),
             "h_mm": 2.0, "expect": {"contacts": {"~body3|body7": {
                 "normal_force_n": {"value": 1000.0, "tol": {"rel": PATCH}},
-                "force_n": {"value": [0.0, 0.0, -1000.0], "tol": {"abs_of_norm": PATCH}}}}}} for order in (1, 2)]
+                "force_n": {"value": [0.0, 0.0, -1000.0], "tol": {"abs_of_norm": PATCH}}}},
+                **(faces_expect("~body3|body7") if order == 1 else {})}} for order in (1, 2)]
         + [{"op": "same_mesh_contact_reference", "label": f"o{order}", "reference": "cad_contact_reference.solve",
             "expect": {
                 "area_mm2": {"tol": {"abs": "the width of the lift line, 10 mm, times the largest edge of the "
@@ -507,7 +523,7 @@ def build():
             "next to the boundary of the reference's pressing set, max_gap_mm within twice the reference's own change "
             "between the run's mesh and the same model meshed at half the size (and at least 5 %), the centre of the "
             "vertex pressures within one edge of 26 mm. A record whose mesh cannot be read whole is reported as not "
-            "compared, never as passed."),
+            "compared, never as passed." + FACES_TEXT.replace(" The map", " At order 1 the map")),
     })
 
     # CT7: held only through the contact, with and without symmetry planes
@@ -679,13 +695,14 @@ def build():
                   cond("fixed", ["inst1:" + face("start")]), cond("pressure", ["inst2:" + face("end")], pa=1e7),
                   {"op": "set_interface", "bodies": ["inst1:body3", "inst2:body3"], "state": "contact"}]
         + [{"op": "run", "label": f"o{order}", "study": study(order), "h_mm": 2.5,
-            "expect": uniform_expect(stack, 1e7, 100.0, "lower", "~inst1:body3|inst2:body3")} for order in (1, 2)],
+            "expect": {**uniform_expect(stack, 1e7, 100.0, "lower", "~inst1:body3|inst2:body3"),
+                       **faces_expect("~inst1:body3|inst2:body3")}} for order in (1, 2)],
         "expect_text": (
             "An assembly of one part, a 10 x 10 x 5 mm steel block, placed twice: inst1 at the origin and inst2 "
             "turned 90 degrees about z and moved by (10, 0, 5) mm, so that it lies exactly on inst1 with its faces "
             "renamed by the turn. A contact between inst1:body3 and inst2:body3 (instance-qualified IDs, section "
             "11.2), the side faces of both held by symmetry, inst1's bottom held, 10 MPa on inst2's top: CT1's "
-            "values at both orders, gated at 1e-9, with the tag of the qualified IDs."),
+            "values at both orders, gated at 1e-9, with the tag of the qualified IDs." + FACES_TEXT),
     })
 
     # CT12: the refusals

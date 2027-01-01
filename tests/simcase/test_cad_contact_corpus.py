@@ -181,6 +181,18 @@ def test_holding_refusals_have_the_final_form():
     assert pin["params"]["free"][0]["moves"][0]["motion"]["point_mm"] == [0.0, "not gated", 0.0]
 
 
+def test_contact_faces_are_checked_against_the_record():
+    """CT1, CT6 (order 1) and CT11: the map of the contact against the record's own values within 1e-5."""
+    got = {(cid, r["label"]) for cid in ("CT1", "CT6", "CT11") for r in runs(cid) if "contact_faces" in r["expect"]}
+    assert got == {("CT1", "o1-lower"), ("CT1", "o1-upper"), ("CT1", "o2-lower"), ("CT1", "o2-upper"), ("CT6", "o1"),
+                   ("CT11", "o1"), ("CT11", "o2")}
+    for cid, label in got:
+        (f,) = next(r for r in runs(cid) if r["label"] == label)["expect"]["contact_faces"].values()
+        assert {k: (v["equals"], v["tol"]["rel"]) for k, v in f.items()} == {
+            "pressure_integral_n": ("normal_force_n", 1e-5), "area_mm2": ("paired_area_mm2", 1e-5),
+            "max_pressure_pa": ("contact_pressure_max", 1e-5)}
+
+
 def test_stacks_held_through_each_other_carry_the_load():
     """CT16: each of the three contacts carries the 1000 N on the top; CT17: the floor carries the 1000 N down and
     the wall the 100 N toward it."""
