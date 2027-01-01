@@ -3635,13 +3635,14 @@ tolerance of 1e-3 and a concentration tolerance of 1e-6 mol/m³; about 2 s with 
   - the stabilization (none or SUPG) and the element size;
   - in time, each species' initial concentration, the study times as an end and a number of intervals (uneven times
     are shown and kept as written), and the time stepping (adaptive or fixed). The tolerances are shown and kept.
-- **Run.** The check estimates the triangles (4 A / h²) and the time. Steady, it is the triangles times a fitted
-  cost (2e-4 s each, 1e-3 s with a flow block; one thread: the tube at 1,882 to 30,432 triangles, the channel at
-  6,863 and 15,226). In time, the adaptive steps decide the time and no estimate bounds it before the run. The
-  estimate is its fast end, one step for each study interval (6e-5 s per triangle and step), and the line under it
-  says so. Run asks first (Run, Not now) when that fast end is above 120 s. A mesh above 40,000 triangles is
+- **Run.** The check estimates the triangles (4 A / h²) and the time. Steady, it is a fitted cost of the triangles T:
+  2.5e-6 T^1.4 s, with a flow block 6.5e-6 T^1.5 s (one thread: the tube at 1,882, 7,566 and 30,432 triangles, the
+  channel at 2,332 to 15,226). In time, the adaptive steps decide the time and no estimate bounds it before the run.
+  The estimate is its fast end, one step for each study interval (8e-5 s per triangle and step), and reads "at least
+  about … s (no estimate of the longest time)". Run asks first (Run, Not now) when that fast end is above 120 s. A mesh above 40,000 triangles is
   refused after meshing and before the solve. So is a run in time whose record would exceed 8 MB, at
-  `study.time.values`. The record's estimated size was measured within 2 % above the record on five runs.
+  `study.time.values`. The record's estimated size, without the run's warnings (not known before the solve), was
+  measured within 2 % above the record on five runs.
 - **Results.** **Colour by** offers each species' concentration (mol/m³), in the document's order, the first shown
   first. A steady record adds each reaction's rate density and, when a reaction gives its enthalpy, the reaction
   heat. These two are of the last state only, so a record in time has neither. With a `flow` block the page adds
@@ -3674,9 +3675,12 @@ not converge, Cancel, the progress of a run in time through the status route, th
 setters' units against the reader, a refusal and a warning at their rows, sessions and an older Studio's refusal) and
 `studio_physics2d_species.cjs` (the setters write the shipped tube, each setter and its removal, the refusals, what is
 kept as written, words). The record fixtures, the steady tube and three instants of the filling tube on stored
-meshes, agree under the SkylakeX, Haswell, Sandybridge, Nehalem and Prescott kernels with one thread within 2.6e-13
-of each float64 number's scale and exactly in float32; the adaptive steps (41 accepted, none rejected) were the same
-under all five, which is reported, not tested.
+meshes, agreed under the SkylakeX, Haswell, Sandybridge, Nehalem and Prescott kernels with one thread within 2.6e-13
+of each float64 number's scale and exactly in float32 (2026-12-23). The filling run's fixture was written again on
+2026-12-24, when galerkin began to bound each adaptive step by 1/8 of its output interval (45 steps accepted instead of
+41, none rejected); on 2027-01-01 it agreed under SkylakeX within 1.2e-16 and Haswell within 3.7e-14, exactly in
+float32, with the same 45 steps, which is reported, not tested. The filling tube's whole run takes 125 accepted steps;
+its test bounds them at 135 (raised from 60 by decision on 2027-01-01).
 
 ## 3D frames
 
