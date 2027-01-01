@@ -2377,6 +2377,21 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
         `면 ${list(faces)}에 서로 다른 고정 온도가 있고 모서리나 점에서 만납니다. 같은 온도를 주거나 한쪽을 다른 종류로 바꾸세요.`, false);
     }
     case 'CAD_HEAT':
+      // a solve child that ended without answering (cad_memory.worker_refusal): the error its stderr gave, and a
+      // galerkin that does not match this simcase named as such; the English as the server writes it
+      if (p.reason === 'worker_failed' && typeof p.error === 'string') {
+        const g = p.galerkin;
+        if (g && typeof g === 'object') {
+          const same = g.installed != null && g.required === `galerkin==${g.installed}`;
+          const en = same ? `the installed galerkin ${g.installed} is an older build than this simcase needs`
+            : `the installed galerkin ${g.installed ?? '(unknown version)'} does not match this simcase, which needs ${g.required ?? 'its own galerkin'}`;
+          const ko = same ? `설치된 galerkin ${g.installed}은(는) 이 simcase가 필요로 하는 것보다 오래된 빌드입니다`
+            : `설치된 galerkin ${g.installed ?? '(버전 모름)'}이(가) 이 simcase에 맞지 않습니다(${g.required ?? '함께 나온 galerkin'} 필요)`;
+          return pair(`The study worker did not finish: ${en}; reinstall them together (${p.error}).`,
+            `스터디 작업이 끝나지 않았습니다: ${ko}. 둘을 함께 다시 설치하세요(${p.error}).`, false);
+        }
+        return pair(`The study worker did not finish: ${p.error}.`, `스터디 작업이 끝나지 않았습니다: ${p.error}.`, false);
+      }
       if (p.reason === 'balance') {
         // error_rel: |Σ nodal heat| / Σ |nodal heat|, refused above 1e-10, so usually tiny: shown in
         // percent, in scientific notation below 0.01 %
