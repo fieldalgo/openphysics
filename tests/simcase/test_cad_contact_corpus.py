@@ -39,6 +39,7 @@ def test_corpus_shape():
         assert c["status"] == "registered" and "runner" not in c, c["id"]
         assert set(c["criteria"]) <= {int(k) for k in CORPUS["criteria"]}, c["id"]
         assert {s["op"] for s in c["steps"]} <= set(CORPUS["steps"]), c["id"]
+        assert all("deferred" not in s or c["id"] == "CT12" for s in c["steps"]), c["id"]
         start = c.get("start")
         if start and not start.startswith("step:"):
             assert start in CORPUS["fixtures"], c["id"]
