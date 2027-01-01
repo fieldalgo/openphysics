@@ -163,3 +163,26 @@ def test_a_summary_names_unit_is_that_of_its_quantity_part():
     assert cad_sweep.summary_unit("overlaps_mm/~body3|body7") == "mm"
     for record in RECORDS.values():
         assert all(cad_sweep.summary_unit(n) for n, _ in cad_sweep.record_summary(record))
+
+
+def test_numbers_kept_with_their_written_digits_are_written_as_studio_writes_them():
+    """A sweep record read with the request reader's numbers (Decimal, the digits as written: 0.100, 1e-07,
+    1.5e+21), as a run's points carry the document's sweep values, gives the table Studio gives for the same text."""
+    from decimal import Decimal
+    twins = json.loads((Path(__file__).parent / "cad_sweep_twins.json").read_text(encoding="utf-8"))
+    twin = twins["sweep_csv"][0]
+    text = json.dumps(twin["record"]).replace('"value": 0.1,', '"value": 0.100,')
+    assert '"value": 0.100,' in text and '"value": 1e-07,' in text
+    kept = json.loads(text, parse_float=Decimal)
+    assert cad_sweep.sweep_csv(kept) == twin["expect"]
+    assert cad_sweep._cell(Decimal("2.50")) == "2.5" and cad_sweep._cell(Decimal("-0.0")) == "0"
+    assert cad_sweep._cell(Decimal("1E+3")) == "1000" and cad_sweep._cell(Decimal("300.0")) == "300"
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("Node is needed to compare with Studio's cadSweepCsv")
+    static = Path(cad_sweep.__file__).parent / "static" / "workspace-cad-summary.mjs"
+    script = (f"import('{static.as_uri()}').then(async M=>{{const fs=await import('node:fs');"
+              "process.stdout.write(M.cadSweepCsv(JSON.parse(fs.readFileSync(0,'utf8'))));})")
+    done = subprocess.run([node, "-e", script], input=text, capture_output=True, text=True, timeout=120)
+    assert done.returncode == 0, done.stderr
+    assert done.stdout == cad_sweep.sweep_csv(kept)
