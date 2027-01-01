@@ -3121,6 +3121,9 @@ read from the two records alone; nothing is rescaled.
   are not interpolated onto one another.
 - **Time.** Records in time compare at the same instant (the same t, bit for bit). If run b has no such instant, the
   page says so and compares nothing there.
+- **Frequency.** Records over frequency compare at the same frequency, in the same way. One-third octave bands pair by
+  their nominal frequency whatever frequency is shown, also between runs with other numbers of frequencies per band;
+  a band of one run only has no difference, and what is said of each run's value (unresolved, not judged) stands beside it.
 - **Out of date.** A run made from an earlier version of the document is named in the comparison itself.
 - Runs of two adapters (flow against conjugate heat) are not compared, and the page says why.
 
@@ -3540,7 +3543,7 @@ Checks: `tests/simcase/test_studio_physics2d_acoustics.py`, `tests/simcase/test_
 `tests/simcase/test_studio_acoustic_bands.py`, `tests/simcase/test_acoustics_thermoviscous2d_exports.py`,
 the shell's node tests and `tools/studio_browser/physics2d_acoustics_browser.mjs` (the lined duct, the absorption graph,
 a second drive refused at its row, a late answer and a moving foam with a film built by clicks, a run in one-third octave bands, values typed and not applied before **Run** and
-**Save session**, at 1440 and 390 pixels wide; and the numbers on the screen against `simcase run` of the same documents).
+**Save session**, two runs compared band by band, at 1440 and 390 pixels wide; and the numbers on the screen against `simcase run` of the same documents).
 
 ### 2D physics: topology optimization and periodic cells
 

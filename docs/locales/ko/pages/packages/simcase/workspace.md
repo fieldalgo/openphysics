@@ -2507,6 +2507,9 @@ Haswell, Sandybridge, Nehalem, Prescott 커널에서 맞지 않습니다(최대 
   그래프에 그립니다. 실행 a는 실선, 실행 b는 점선이며 각각 자기 메시에서 읽습니다. 곡선을 서로에게 보간하지 않습니다.
 - **시간.** 시간 기록은 같은 순간(같은 t, 비트까지)끼리 비교합니다. 실행 b에 그 순간이 없으면 그렇게 말하고 그 순간은
   비교하지 않습니다.
+- **주파수.** 주파수 기록도 같은 주파수끼리 같은 방법으로 비교합니다. 1/3 옥타브 대역은 보이는 주파수와 관계없이 대역의 공칭 주파수로
+  짝지으며, 대역마다 주파수 개수가 다른 실행끼리도 비교합니다. 한 실행에만 있는 대역에는 차이가 없고, 각 실행의 값에 붙은 말(확실하지
+  않음, 판단하지 않음)은 옆에 그대로 나옵니다.
 - **오래됨.** 문서의 이전 판으로 한 실행은 비교 안에서 이름으로 말합니다.
 - 다른 두 어댑터의 실행(유동 대 공액 열)은 비교하지 않고, 화면이 이유를 말합니다.
 
@@ -2861,8 +2864,8 @@ Haswell, Sandybridge, Nehalem, Prescott 커널에서 맞지 않습니다(최대 
 검사: `tests/simcase/test_studio_physics2d_acoustics.py`, `tests/simcase/test_studio_acoustic_layers.py`,
 `tests/simcase/test_studio_acoustic_bands.py`, `tests/simcase/test_acoustics_thermoviscous2d_exports.py`, 틀의
 node 시험, `tools/studio_browser/physics2d_acoustics_browser.mjs`(흡음 덕트, 흡음 그래프, 행에서 거부되는 둘째 구동, 늦은 답,
-클릭만으로 만든 막 붙은 움직이는 폼, 1/3 옥타브 대역 실행, **Run**과 **Save session** 전에 적고 적용하지 않은 값, 1440과 390
-픽셀 폭, 그리고 화면의 수와 같은 문서의 `simcase run` 비교).
+클릭만으로 만든 막 붙은 움직이는 폼, 1/3 옥타브 대역 실행, **Run**과 **Save session** 전에 적고 적용하지 않은 값, 대역별로 비교한 두 실행,
+1440과 390 픽셀 폭, 그리고 화면의 수와 같은 문서의 `simcase run` 비교).
 
 ### 2D 물리: 위상 최적화와 주기 셀
 
