@@ -39,7 +39,7 @@ compares the last bits.
 | `tests/simcase/test_studio_shell.py::test_p2_p_the_route_is_simcase_run_and_its_record_the_result` | macOS | the route within 20 s | 21.7 s | within | registered, not met (macOS) |
 
 A bound below kappa eps, as the first state-space row's, cannot be met by any computer; such bounds and the first
-row's factor of 4 are to be decided by the user.
+row's factor of 4 are still to be decided.
 
 ## The mesher's rounding
 

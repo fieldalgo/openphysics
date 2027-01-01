@@ -5422,83 +5422,83 @@ workflow and fails when this page and the documentation disagree in either direc
 
 - **Item** ([The platform's rounding](platform-tests.md#the-platforms-rounding)): Test: `tests/galerkin/test_transient_heat_relaxes_to_ambient.py::test_a_body_cooled_to_its_ambient_runs_through`; Platform: macOS; Registered criterion: step imbalance within 4 eps of the balance's own summands; Measured there: 6.8 eps at step 48 (2.4e5 s); Linux: 0.39 eps; Verdict: registered, not met (macOS)
   - **Cause:** "the test's bound leaves no room for the rounding of another BLAS, LAPACK or SuperLU build"
-  - **Next action:** "such bounds and the first row's factor of 4 are to be decided by the user"
+  - **Next action:** "such bounds and the first row's factor of 4 are still to be decided"
   - **Impact:** macOS and Windows test results: not established: "Measured there: 6.8 eps at step 48 (2.4e5 s)"
 - **Item** ([The platform's rounding](platform-tests.md#the-platforms-rounding)): Test: `tests/galerkin/test_transient_heat_relaxes_to_ambient.py::test_short_steps_after_the_body_has_relaxed_run_through`; Platform: macOS; Registered criterion: the same run, then 20 short steps; Measured there: stops at step 48, as above; Linux: passes; Verdict: registered, not met (macOS)
   - **Cause:** "the test's bound leaves no room for the rounding of another BLAS, LAPACK or SuperLU build"
-  - **Next action:** "such bounds and the first row's factor of 4 are to be decided by the user"
+  - **Next action:** "such bounds and the first row's factor of 4 are still to be decided"
   - **Impact:** macOS and Windows test results: not established: "Measured there: stops at step 48, as above"
 - **Item** ([The platform's rounding](platform-tests.md#the-platforms-rounding)): Test: `tests/galerkin/test_state_space_structure3d.py::test_d2_the_static_response_is_that_of_the_full_model`; Platform: macOS; Registered criterion: max relative difference <= 1e-9 (kappa eps = 8.9e-9, kappa = 4.0e7); Measured there: 2.39e-9; Linux: 2.85e-10; Verdict: registered, not met (macOS)
   - **Cause:** "the test's bound leaves no room for the rounding of another BLAS, LAPACK or SuperLU build"
-  - **Next action:** "such bounds and the first row's factor of 4 are to be decided by the user"
+  - **Next action:** "such bounds and the first row's factor of 4 are still to be decided"
   - **Impact:** macOS and Windows test results: not established: "Measured there: 2.39e-9"
 - **Item** ([The platform's rounding](platform-tests.md#the-platforms-rounding)): Test: `tests/galerkin/test_magnetostatics3d_nonlinear.py::test_linear_curve_one_iteration_and_stage_one_linkage`; Platform: macOS; Registered criterion: two direct solves agree to 1e-12; Measured there: 1.29e-12; Linux: 6.2e-13; Verdict: registered, not met (macOS)
   - **Cause:** "the test's bound leaves no room for the rounding of another BLAS, LAPACK or SuperLU build"
-  - **Next action:** "such bounds and the first row's factor of 4 are to be decided by the user"
+  - **Next action:** "such bounds and the first row's factor of 4 are still to be decided"
   - **Impact:** macOS and Windows test results: not established: "Measured there: 1.29e-12"
 - **Item** ([The platform's rounding](platform-tests.md#the-platforms-rounding)): Test: `tests/galerkin/test_stokes_direct_acceptance.py::test_a_long_thin_channel`; Platform: macOS; Registered criterion: error <= 1e-15 r + 1e-12 (1.0e-9 at r = 1e6); Measured there: 1.07e-9 and 1.72e-9; Linux: 0.7e-10 to 2.1e-10; Verdict: registered, not met (macOS)
   - **Cause:** "the test's bound leaves no room for the rounding of another BLAS, LAPACK or SuperLU build"
-  - **Next action:** "such bounds and the first row's factor of 4 are to be decided by the user"
+  - **Next action:** "such bounds and the first row's factor of 4 are still to be decided"
   - **Impact:** macOS and Windows test results: not established: "Measured there: 1.07e-9 and 1.72e-9"
 - **Item** ([The platform's rounding](platform-tests.md#the-platforms-rounding)): Test: `tests/galerkin/test_substructuring3d.py::test_sound_parts_are_not_refused`; Platform: macOS; Registered criterion: rigid mass ratios 1 to rtol 1e-6; Measured there: 1.5e-6; Linux: 8.2e-7; Verdict: registered, not met (macOS)
   - **Cause:** "the test's bound leaves no room for the rounding of another BLAS, LAPACK or SuperLU build"
-  - **Next action:** "such bounds and the first row's factor of 4 are to be decided by the user"
+  - **Next action:** "such bounds and the first row's factor of 4 are still to be decided"
   - **Impact:** macOS and Windows test results: not established: "Measured there: 1.5e-6"
 - **Item** ([The platform's rounding](platform-tests.md#the-platforms-rounding)): Test: `tests/galerkin/test_static_rounding3d.py::test_a_small_part_is_judged_by_its_own_strain`; Platform: macOS; Registered criterion: the unrefined error >= 1e-2 (the case shown); Measured there: 9.96e-3; Linux: 6.1e-2; Verdict: registered, not met (macOS)
   - **Cause:** "the test's bound leaves no room for the rounding of another BLAS, LAPACK or SuperLU build"
-  - **Next action:** "such bounds and the first row's factor of 4 are to be decided by the user"
+  - **Next action:** "such bounds and the first row's factor of 4 are still to be decided"
   - **Impact:** macOS and Windows test results: not established: "Measured there: 9.96e-3"
 - **Item** ([The platform's rounding](platform-tests.md#the-platforms-rounding)): Test: `tests/galerkin/test_plate_shell_rounding.py::test_very_thin_plates_deflect_as_thin_ones_do`; Platform: macOS; Registered criterion: rounding estimate <= 1e-10; Measured there: 1.35e-10; Linux: 5.1e-11; Verdict: registered, not met (macOS)
   - **Cause:** "the test's bound leaves no room for the rounding of another BLAS, LAPACK or SuperLU build"
-  - **Next action:** "such bounds and the first row's factor of 4 are to be decided by the user"
+  - **Next action:** "such bounds and the first row's factor of 4 are still to be decided"
   - **Impact:** macOS and Windows test results: not established: "Measured there: 1.35e-10"
 - **Item** ([The platform's rounding](platform-tests.md#the-platforms-rounding)): Test: `tests/galerkin/test_electrostatic_actuation.py::test_b9_units`; Platform: macOS; Registered criterion: unit-scaled path within 1e-9 of the largest; Measured there: 1.07e-9; Linux: 4.6e-11; Verdict: registered, not met (macOS)
   - **Cause:** "the test's bound leaves no room for the rounding of another BLAS, LAPACK or SuperLU build"
-  - **Next action:** "such bounds and the first row's factor of 4 are to be decided by the user"
+  - **Next action:** "such bounds and the first row's factor of 4 are still to be decided"
   - **Impact:** macOS and Windows test results: not established: "Measured there: 1.07e-9"
 - **Item** ([The platform's rounding](platform-tests.md#the-platforms-rounding)): Test: `tests/galerkin/test_heat_balance_floor.py::test_f1_the_3d_rod_is_accepted`; Platform: macOS; Registered criterion: the rod's conservation residual above 1e-10 (the case the rule is for); Measured there: 7.0e-11; Linux: above 1e-10; Verdict: registered, not met (macOS)
   - **Cause:** "the test's bound leaves no room for the rounding of another BLAS, LAPACK or SuperLU build"
-  - **Next action:** "such bounds and the first row's factor of 4 are to be decided by the user"
+  - **Next action:** "such bounds and the first row's factor of 4 are still to be decided"
   - **Impact:** macOS and Windows test results: not established: "Measured there: 7.0e-11"
 - **Item** ([The platform's rounding](platform-tests.md#the-platforms-rounding)): Test: `tests/galerkin/test_transient_buoyant_flow.py::test_kelvin_m_a_slow_phase_at_a_few_eps_is_no_rounding_stop`; Platform: macOS; Registered criterion: error <= 5 eps 300 / 3e-12 (0.111); Measured there: 0.192; Linux: within; Verdict: registered, not met (macOS)
   - **Cause:** "the test's bound leaves no room for the rounding of another BLAS, LAPACK or SuperLU build"
-  - **Next action:** "such bounds and the first row's factor of 4 are to be decided by the user"
+  - **Next action:** "such bounds and the first row's factor of 4 are still to be decided"
   - **Impact:** macOS and Windows test results: not established: "Measured there: 0.192"
 - **Item** ([The platform's rounding](platform-tests.md#the-platforms-rounding)): Test: `tests/galerkin/test_axisymmetric_tm0_lowfreq.py::test_l1_static_field_on_the_axis_patch`; Platform: macOS; Registered criterion: field within 2 (kl)^2 + 1e-8 of (0, -1); Measured there: 2.03e-8; Linux: 3.6e-15; Verdict: registered, not met (macOS)
   - **Cause:** "the test's bound leaves no room for the rounding of another BLAS, LAPACK or SuperLU build"
-  - **Next action:** "such bounds and the first row's factor of 4 are to be decided by the user"
+  - **Next action:** "such bounds and the first row's factor of 4 are still to be decided"
   - **Impact:** macOS and Windows test results: not established: "Measured there: 2.03e-8"
 - **Item** ([The platform's rounding](platform-tests.md#the-platforms-rounding)): Test: `tests/galerkin/test_amg_cycle.py::test_a_scalar_cycle_smooths_its_one_by_one_blocks_bit_for_bit`; Platform: macOS; Registered criterion: the sweep equals PyAMG's bit for bit; Measured there: last bits differ; Linux: equal; Verdict: registered, not met (macOS)
   - **Cause:** "the test's bound leaves no room for the rounding of another BLAS, LAPACK or SuperLU build"
-  - **Next action:** "such bounds and the first row's factor of 4 are to be decided by the user"
+  - **Next action:** "such bounds and the first row's factor of 4 are still to be decided"
   - **Impact:** macOS and Windows test results: not established: "Measured there: last bits differ"
 - **Item** ([The platform's rounding](platform-tests.md#the-platforms-rounding)): Test: `tests/galerkin/test_amg_cycle.py::test_the_scalar_sweep_is_used_whatever_the_index_type`; Platform: macOS; Registered criterion: the same; Measured there: last bits differ; Linux: equal; Verdict: registered, not met (macOS)
   - **Cause:** "the test's bound leaves no room for the rounding of another BLAS, LAPACK or SuperLU build"
-  - **Next action:** "such bounds and the first row's factor of 4 are to be decided by the user"
+  - **Next action:** "such bounds and the first row's factor of 4 are still to be decided"
   - **Impact:** macOS and Windows test results: not established: "Measured there: last bits differ"
 - **Item** ([The platform's rounding](platform-tests.md#the-platforms-rounding)): Test: `tests/galerkin/test_amg_cycle.py::test_the_heat_and_elastic_preconditioners_use_the_cycle`; Platform: macOS; Registered criterion: the same; Measured there: last bits differ; Linux: equal; Verdict: registered, not met (macOS)
   - **Cause:** "the test's bound leaves no room for the rounding of another BLAS, LAPACK or SuperLU build"
-  - **Next action:** "such bounds and the first row's factor of 4 are to be decided by the user"
+  - **Next action:** "such bounds and the first row's factor of 4 are still to be decided"
   - **Impact:** macOS and Windows test results: not established: "Measured there: last bits differ"
 - **Item** ([The platform's rounding](platform-tests.md#the-platforms-rounding)): Test: `tests/simcase/test_thermoelectric_physmat_sigma.py::test_e1_copper_at_450_k`; Platform: macOS; Registered criterion: physmat's copper sigma at 450 K is 36416605.97232337 S/m; Measured there: 36416605.97232338; Linux: 36416605.97232337; Verdict: registered, not met (macOS)
   - **Cause:** "the test's bound leaves no room for the rounding of another BLAS, LAPACK or SuperLU build"
-  - **Next action:** "such bounds and the first row's factor of 4 are to be decided by the user"
+  - **Next action:** "such bounds and the first row's factor of 4 are still to be decided"
   - **Impact:** macOS and Windows test results: not established: "Measured there: 36416605.97232338"
 - **Item** ([The platform's rounding](platform-tests.md#the-platforms-rounding)): Test: `tests/galerkin/test_semiconductor_small_signal.py::test_gate_2_the_adjoint_scale_against_the_harmonic_one`; Platform: Windows; Registered criterion: scale ratio <= 1.5; Measured there: 1.5297; Linux: 1.498; Verdict: registered, not met (Windows)
   - **Cause:** "the test's bound leaves no room for the rounding of another BLAS, LAPACK or SuperLU build"
-  - **Next action:** "such bounds and the first row's factor of 4 are to be decided by the user"
+  - **Next action:** "such bounds and the first row's factor of 4 are still to be decided"
   - **Impact:** macOS and Windows test results: not established: "Measured there: 1.5297"
 - **Item** ([The platform's rounding](platform-tests.md#the-platforms-rounding)): Test: `tests/galerkin/test_state_space_structure3d.py::test_r1_a_model_that_rounding_has_taken_over_is_refused`; Platform: Windows; Registered criterion: at 1 MPa the model is built with an error estimate below 10; Measured there: refused at 24.4; Linux: below 10; Verdict: registered, not met (Windows)
   - **Cause:** "the test's bound leaves no room for the rounding of another BLAS, LAPACK or SuperLU build"
-  - **Next action:** "such bounds and the first row's factor of 4 are to be decided by the user"
+  - **Next action:** "such bounds and the first row's factor of 4 are still to be decided"
   - **Impact:** macOS and Windows test results: not established: "Measured there: refused at 24.4"
 - **Item** ([The platform's rounding](platform-tests.md#the-platforms-rounding)): Test: `tests/simcase/test_studio_frame.py::test_f7_the_record_fixtures_hold`; Platform: Windows; Registered criterion: beam_modes' frequencies within the fixture's tolerance; Measured there: 1.07e-9 apart; Linux: within; Verdict: registered, not met (Windows)
   - **Cause:** "the test's bound leaves no room for the rounding of another BLAS, LAPACK or SuperLU build"
-  - **Next action:** "such bounds and the first row's factor of 4 are to be decided by the user"
+  - **Next action:** "such bounds and the first row's factor of 4 are still to be decided"
   - **Impact:** macOS and Windows test results: not established: "Measured there: 1.07e-9 apart"
 - **Item** ([The platform's rounding](platform-tests.md#the-platforms-rounding)): Test: `tests/simcase/test_studio_shell.py::test_p2_p_the_route_is_simcase_run_and_its_record_the_result`; Platform: macOS; Registered criterion: the route within 20 s; Measured there: 21.7 s; Linux: within; Verdict: registered, not met (macOS)
   - **Cause:** "the test's bound leaves no room for the rounding of another BLAS, LAPACK or SuperLU build"
-  - **Next action:** "such bounds and the first row's factor of 4 are to be decided by the user"
+  - **Next action:** "such bounds and the first row's factor of 4 are still to be decided"
   - **Impact:** macOS and Windows test results: not established: "Measured there: 21.7 s"
 - **Item** ([The mesher's rounding](platform-tests.md#the-meshers-rounding)): Test: `tests/simcase/test_mechanics_regions.py::test_r4_lame_thick_cylinder_converges_at_second_order`; Platform: macOS, Windows; Registered criterion: orders >= 1.8; Measured there: 1.73 (macOS), 1.75 (Windows); Linux: 1.89; Verdict: registered, not met (macOS, Windows)
   - **Cause:** "The mesh differs, and so do results that depend on it at the test's precision."
