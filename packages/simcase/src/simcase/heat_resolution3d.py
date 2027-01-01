@@ -1,0 +1,140 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""``W-HEAT-RESOLUTION`` for ``thermal.steady3d``: a 3D steady heat solve that quadratic elements move.
+
+After a linear ``thermal.steady3d`` solve on at most ``MOST`` tetrahedra, the same problem is solved again on the same
+mesh with quadratic (ten-node) elements, which are taken as the nearer answer. The highest and the lowest temperature of
+the two solves give the error of the run at either end:
+
+    e = (T_end - T_end,quadratic) / span,   span = max(T_max,quadratic - T_low, T_high - T_min,quadratic)
+
+with ``T_low`` and ``T_high`` the lowest and highest temperature the document gives (held temperatures and ambients), or
+the solve's own (as the 2D check, ``heat_resolution``). The end that moves more is judged; beyond ``LIMIT`` the document
+warns, with the region where the quadratic solve moves most and an element size for it. A chip on a plate one or two
+elements thick was 5 to 22 % off at its peak with no warning before; the quadratic solve's peak was within 1 % of a
+converged reference in half of such runs and within 5.3 % in nine in ten.
+
+``LIMIT`` is 3.5 % here and 2.5 % in 2D: in 3D, 2.5 % also warned in a third of the runs whose error could not be told
+apart from 5 %, where 3.5 % warned in one in eight and missed none of the runs more than 5 % off.
+
+The check reads the solve and writes no number of it. Where ``W-SOURCE-RESOLUTION`` or ``W-CONVECTION-CORNER`` has
+already warned it says nothing more. It is not made, and ``SKIPPED`` says why, for a solve that is not linear in the
+temperature or that quadratic elements do not take (a conductivity model or table, a conductivity that depends on the
+direction, radiation, natural convection, radiation exchange, contact conductance, motion), for a held face whose
+temperature is not one value, and on a mesh of more than ``MOST`` tetrahedra, whose quadratic solve takes about 6 MB of
+memory per thousand tetrahedra. A quadratic solve that fails leaves ``W-CHECK-FAILED`` and the result as it was."""
+from __future__ import annotations
+
+from collections.abc import Mapping
+
+import numpy as np
+
+from .heat_resolution import ANSWERED, CODE, SKIPPED
+from .heat_resolution import _skipped as _not_linear
+
+LIMIT = 0.035          # of the span: beyond it the run's end is said to move
+AIM = 0.025            # the error the advised element size is for, with the size law of linear elements
+MOST = 200_000         # at most this many tetrahedra: beyond it the check is not made
+
+
+def _skipped(arguments, held) -> str | None:
+    """Why the check is not made for these arguments and held temperatures, or None."""
+    why = _not_linear(arguments)
+    if why is not None:
+        return why
+    if arguments.get("thermal_contact_conductance"):
+        return "it has contact conductance"
+    if any(not isinstance(v, (int, float)) for v in held.values()):
+        return "a held temperature is not one value"
+    return None
+
+
+def _given(arguments, held, temperature) -> tuple[float, float]:
+    """The lowest and the highest temperature the document gives (held temperatures and ambients), or the solve's own."""
+    given = [float(v) for v in held.values()]
+    given += [float(ambient) for _, ambient in (arguments.get("convection") or {}).values()]
+    return (min(given), max(given)) if given else (float(np.min(temperature)), float(np.max(temperature)))
+
+
+def _region_at(mesh, node) -> str | None:
+    """The name of the region most of the tetrahedra around ``node`` are in, or None without regions."""
+    names, regions = getattr(mesh, "region_names", None), getattr(mesh, "regions", None)
+    if not names or regions is None:
+        return None
+    around = np.any(np.asarray(mesh.tets) == node, axis=1)
+    counts = np.bincount(np.asarray(regions, dtype=int)[around], minlength=len(names))
+    return str(names[int(np.argmax(counts))])
+
+
+def error_of(temperature, fine, given) -> tuple[float, int, float] | None:
+    """``(error, end, span)`` of the run's ``temperature`` against the quadratic ``fine`` at the mesh nodes, ``given`` the
+    lowest and highest temperature the document gives: the end (0 the highest, 1 the lowest) that moves more, and its move
+    over the span; None for one temperature all through."""
+    low, high = given
+    top, bottom = float(np.max(fine)), float(np.min(fine))
+    span = max(top - low, high - bottom)
+    if not np.isfinite(span) or not span > 1e-9 * max(1.0, abs(high)):
+        return None
+    ends_moved = ((float(np.max(temperature)) - top) / span, (float(np.min(temperature)) - bottom) / span)
+    which = int(abs(ends_moved[1]) > abs(ends_moved[0]))
+    return ends_moved[which], which, span
+
+
+def flag(doc, mesh, arguments, temperature, held_faces, held) -> None:
+    """Add ``W-HEAT-RESOLUTION`` (or ``I-HEAT-RESOLUTION-SKIPPED``, ``W-CHECK-FAILED``) to ``doc``, a ``thermal.steady3d``
+    document: ``mesh`` and the galerkin ``arguments`` of its linear solve, its nodal ``temperature``, ``held_faces``
+    ``{key: (F, 3) faces}`` and ``held`` ``{key: K}`` of its ``prescribed_temperature``."""
+    from physmat.units import Diagnostic
+
+    from .diagnostics import SOLVE_FAILED, not_checked, report_late
+    if any(d.code in ANSWERED for d in doc.diagnostics):
+        return                                                          # one finding, one warning
+    name = next(iter(doc.si["physics"]))
+    tetrahedra = len(mesh.tets)
+    why = _skipped(arguments, held)
+    if why is None and tetrahedra > MOST:
+        why = f"its mesh has {tetrahedra} tetrahedra, more than the {MOST} this check solves again"
+    if why is not None:
+        report_late(doc, Diagnostic(SKIPPED, f"physics.{name}", (
+            f"the mesh was not checked against quadratic elements: {why}. Compare a run on a mesh with half the "
+            "element size")))
+        return
+    from galerkin.thermal3d import solve_steady_heat_3d
+
+    from .thermal3d_natural import tagged
+    tags = {f"held {key}": faces for key, faces in held_faces.items()}
+    quadratic_mesh = tagged(mesh, tags) if tags else mesh
+    keep = ("thermal_conductivity", "heat_source_density", "inward_heat_flux", "convection")
+    given = {key: arguments[key] for key in keep if arguments.get(key) is not None}
+    if isinstance(given.get("thermal_conductivity"), Mapping):
+        given["thermal_conductivity"] = dict(given["thermal_conductivity"])
+    try:
+        quadratic = solve_steady_heat_3d(quadratic_mesh, element_order=2,
+                                         prescribed_temperature={f"held {k}": float(v) for k, v in held.items()},
+                                         **given)
+    except SOLVE_FAILED as exc:
+        not_checked(doc, f"physics.{name}", "The element size", exc)
+        return
+    fine = np.asarray(quadratic.temperature, dtype=float)                # at the mesh nodes
+    found = error_of(np.asarray(temperature, dtype=float), fine, _given(arguments, held, temperature))
+    if found is None:
+        return                                                          # one temperature all through
+    error, which, span = found
+    if not abs(error) > LIMIT:
+        return
+    temperature = np.asarray(temperature, dtype=float)
+    moved = np.abs(fine - temperature)
+    node = int(np.argmax(moved))
+    nodes, cells = np.asarray(mesh.nodes, dtype=float), np.asarray(mesh.tets, dtype=int)
+    around = cells[np.any(cells == node, axis=1)]
+    longest = max(float(np.linalg.norm(nodes[i] - nodes[j])) for cell in around for i in cell for j in cell)
+    size = longest * AIM / abs(error)
+    where = ", ".join(f"{x:.4g}" for x in nodes[node])
+    region = _region_at(mesh, node)
+    give = (f": add {{\"select\": \"{region}\", \"element_size\": \"{size:.2g} m\"}} to mesh.controls, or give mesh.element_size "
+            "that size" if region else ": give mesh.element_size that size") + ", then run again"
+    report_late(doc, Diagnostic(CODE, f"physics.{name}", (
+        f"quadratic elements on this mesh move the temperature by {100 * float(moved.max()) / span:.3g} % of the span "
+        f"at ({where}) m, and the {('highest', 'lowest')[which]} temperature is {100 * abs(error):.3g} % of the span "
+        f"too {'high' if error > 0 else 'low'} on this mesh: the elements there are too large for the heat that passes. "
+        f"Use elements of about {size:.2g} m there{give} and see whether this check still warns")))

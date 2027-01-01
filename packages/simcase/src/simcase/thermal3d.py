@@ -1438,7 +1438,7 @@ def _solve_noting(doc, name, solve):
     return solution
 
 
-def _solve(doc, mesh, route, built, t_mesh, verbose, direct=True, element_source=None, looped=False):
+def _solve(doc, mesh, route, built, t_mesh, verbose, direct=True, element_source=None, looped=False, checked=True):
     """``direct`` False: the linear solve may not factorise (``solid_mesh_check``'s second solve). ``element_source``: the heat
     source density of each tetrahedron in W/m^3, which a coupling carried here (``simcase.multiphysics``); it takes the place
     of an authored ``heat_source_density``."""
@@ -1498,6 +1498,10 @@ def _solve(doc, mesh, route, built, t_mesh, verbose, direct=True, element_source
     conductivity_resolution.flag(doc, solver_mesh, kwargs, solution.temperature, _region_materials(doc, solver_mesh))
     from . import convection_corner
     convection_corner.flag(doc, solver_mesh, kwargs, solution.temperature)
+    if checked and element_source is None:                # a coupled source is its chain's to check
+        from . import heat_resolution3d
+        heat_resolution3d.flag(doc, solver_mesh, kwargs, solution.temperature, prescribed_faces(doc, mesh, built),
+                               dict(entry.get("prescribed_temperature") or {}))
     result = Thermal3DRunResult(doc, mesh, solution, route, kwargs, by_key,
                                 {"mesh": t_mesh, "solve": t_solve}, built)
     from .thermal import hottest_lines, in_celsius, source_lines
@@ -1508,7 +1512,7 @@ def _solve(doc, mesh, route, built, t_mesh, verbose, direct=True, element_source
                f"generated_heat_rate {float(solution.generated_heat_rate.sum()):.6g} W; "
                f"outward_reaction_heat_rate {-float(solution.reaction_heat_rate.sum()):.6g} W",
                *solver_lines(solver_report(doc, solution), "heat")]
-    _finish(doc, result, printed, verbose, lambda d, m, b, direct: _solve(d, m, route, b, 0.0, False, direct))
+    _finish(doc, result, printed, verbose, lambda d, m, b, direct: _solve(d, m, route, b, 0.0, False, direct, checked=False))
     result.summary()                    # validate complete output even without saving raw fields
     return result
 

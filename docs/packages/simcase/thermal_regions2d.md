@@ -317,7 +317,7 @@ and an element size for that place, with the name of the region it lies in. Give
 - Where `W-SOURCE-RESOLUTION` or `W-CONVECTION-CORNER` has already warned for the document, this check says nothing more.
 - Not checked, and `I-HEAT-RESOLUTION-SKIPPED` says why: a conductivity that depends on the temperature, radiation, natural
   convection, radiation exchange, motion, quadratic elements and curved sides, and a mesh of more than 50,000 triangles.
-- Region, rectangle and axisymmetric documents and the heat entry of a 2D chain are checked; transient and 3D documents are not.
+- Region, rectangle and axisymmetric documents and the heat entry of a 2D chain are checked; transient documents are not. 3D steady documents have their own check, against quadratic elements ([thermal.steady3d](thermal_steady3d.md#mesh-check)).
 - `physics.<name>.accept`: `{"W-HEAT-RESOLUTION": "<reason>"}` acknowledges the warning.
 - The check costs one or two more solves on the finer mesh: about as long as the run on small meshes, and at most half of it beyond
   one second.
