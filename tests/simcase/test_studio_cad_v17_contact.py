@@ -924,3 +924,15 @@ def test_a_shallow_arc_pressed_off_its_middle_passes_the_checks(native, R, W, or
     assert out.get("ok"), out
     c = out["record"]["values"]["contacts"]["~body3|body8"]
     assert c["force_n"][1] == pytest.approx(1000.0, rel=1e-9)
+
+
+@pytest.mark.parametrize("order", [1, 2])
+def test_a_separated_pair_with_a_body_left_out_is_not_in_overlaps(native, order):
+    """Version 16 section 18.5: a study listing one body of a separated pair does not measure the pair's overlap (its
+    other side is not in the mesh) and does not name it, so a reader that expects the live pairs only reads the
+    record."""
+    study = dict(STRUCTURAL, element_order=order, bodies=["body3"])
+    one = cad_study.run(document([{"bodies": PAIR, "state": "separated"}], studies=[study]), "study91", H_MM,
+                        jobs=Jobs(), reuse=False)
+    assert one.get("ok"), one
+    assert one["record"]["values"]["overlaps"] == {}
