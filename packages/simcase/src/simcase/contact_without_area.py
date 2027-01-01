@@ -49,7 +49,7 @@ def _joined(size, left, right):
 
 class Contacts:
     """The contacts of one mesh: of tetrahedra (``mesh.tets``) or triangles (``mesh.triangles``) with their regions. What a level
-    of conductivities shows is kept, so that the times of a history ask once."""
+    of conductivities shows is kept, so that the times of a history ask once, and so are the slopes of the cells and their bodies."""
 
     def __init__(self, mesh):
         self.mesh, self.n = mesh, int(mesh.num_nodes)
@@ -65,7 +65,7 @@ class Contacts:
             order = np.argsort(keys, kind="stable")
             same = np.flatnonzero(keys[order[1:]] == keys[order[:-1]])
         self.first, self.second = order[same], order[same + 1]                            # side numbers, ``corners`` to a cell
-        self._kept = {}
+        self._kept, self._sorted, self._bodies, self._slopes, self._level = {}, {}, {}, None, None
 
     def at(self, joined=None, joining=None):
         """``[(keys, width, label, mine, broken, rows)]`` of what the cells ``joined`` leave open, which the cells ``joining`` may
@@ -103,7 +103,12 @@ class Contacts:
             width, keys = held.shape[1], held.ravel()
             left, right = ((f // corners * width)[:, None] + on_side[f % corners] for f in (first, second))
             label = _joined(len(keys), left, right)
-            by = np.argsort(keys, kind="stable")
+            # the same for every level of a mesh of tetrahedra, whose cells are all looked at
+            by = self._sorted.get(width)
+            if by is None:
+                by = np.argsort(keys, kind="stable")
+                if corners == 4:
+                    self._sorted[width] = by
             mine = by if joined is None else by[joined[rows[by // width]]]
             broken = np.flatnonzero((keys[mine[1:]] == keys[mine[:-1]]) & (label[mine[1:]] != label[mine[:-1]]))
             if len(broken):
@@ -118,7 +123,25 @@ class Contacts:
     def levels(self, conductivity):
         """For each region's conductivity (its geometric mean, where it follows a temperature), the cells of the regions that
         conduct at least as well, and those of the regions within ``RATIO`` of it, which may join them."""
-        return _levels(self.mesh, conductivity)
+        if self._level is None or not np.array_equal(self._level[0], conductivity):
+            self._level = np.array(conductivity), _levels(self.mesh, conductivity)
+        return self._level[1]
+
+    def _gradients(self):
+        """``(cofactors, factor)``, kept: their product is the volume, or area, of each cell times the gradients of its corners
+        after the first."""
+        if self._slopes is None:
+            p = np.asarray(self.mesh.nodes, dtype=float)[self.cells]
+            s = p[:, 1:] - p[:, :1]
+            # the gradients of the corners after the first are the cofactors over 6 V or 2 A, and that of the first balances them
+            if self.corners == 4:
+                size = np.linalg.det(s)
+                cofactors = np.stack([np.cross(s[:, 1], s[:, 2]), np.cross(s[:, 2], s[:, 0]), np.cross(s[:, 0], s[:, 1])], axis=1)
+            else:
+                size = s[:, 0, 0] * s[:, 1, 1] - s[:, 0, 1] * s[:, 1, 0]
+                cofactors = np.stack([np.stack([s[:, 1, 1], -s[:, 1, 0]], axis=1), np.stack([-s[:, 0, 1], s[:, 0, 0]], axis=1)], axis=1)
+            self._slopes = cofactors, (np.sign(size) / (6.0 if self.corners == 4 else 2.0))[:, None]
+        return self._slopes
 
     def none(self, conductivity) -> bool:
         """Whether no conductors of this mesh meet without an area, at these conductivities."""
@@ -127,16 +150,8 @@ class Contacts:
     def nodal(self, current_density):
         """(cells, corners) A, or A/m of depth in 2D: what each cell brings to the current balance of each of its corners, sorted
         by node as ``cells`` are. At a node that is not on a terminal all of them add up to 0."""
-        p, j = np.asarray(self.mesh.nodes, dtype=float)[self.cells], np.asarray(current_density)
-        s = p[:, 1:] - p[:, :1]
-        # the gradients of the corners after the first are the cofactors over 6 V or 2 A, and that of the first balances them
-        if self.corners == 4:
-            size = np.linalg.det(s)
-            cofactors = np.stack([np.cross(s[:, 1], s[:, 2]), np.cross(s[:, 2], s[:, 0]), np.cross(s[:, 0], s[:, 1])], axis=1)
-        else:
-            size = s[:, 0, 0] * s[:, 1, 1] - s[:, 0, 1] * s[:, 1, 0]
-            cofactors = np.stack([np.stack([s[:, 1, 1], -s[:, 1, 0]], axis=1), np.stack([-s[:, 0, 1], s[:, 0, 0]], axis=1)], axis=1)
-        out = np.einsum("tad,td->ta", cofactors, j) * (np.sign(size) / (6.0 if self.corners == 4 else 2.0))[:, None]
+        cofactors, factor = self._gradients()
+        out = np.einsum("tad,td->ta", cofactors, np.asarray(current_density)) * factor
         return np.concatenate([-out.sum(axis=1, keepdims=True), out], axis=1)
 
     def _carried(self, current_density):
@@ -150,8 +165,10 @@ class Contacts:
         """(N,) A: for the nodes of each body of the cells ``joined``, bodies that share a node being one, the smallest current of a
         terminal that the body reaches, among those that carry one. For a body that reaches none: the largest of all, or, where
         currents go round without a terminal (``carried``), the current of a bar as long as the body that carries as much."""
-        cells = self.cells[joined]
-        body = _joined(self.n, np.repeat(cells[:, :1], self.corners - 1, axis=1), cells[:, 1:])
+        cells, name = self.cells[joined], joined.tobytes()
+        if name not in self._bodies:
+            self._bodies[name] = _joined(self.n, np.repeat(cells[:, :1], self.corners - 1, axis=1), cells[:, 1:])
+        body = self._bodies[name]
         held = np.zeros(self.n, dtype=bool)
         held[cells.ravel()] = True
         count, largest = int(body.max()) + 1, max(currents.values(), default=0.0)
