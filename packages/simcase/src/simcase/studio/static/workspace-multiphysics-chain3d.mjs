@@ -263,9 +263,9 @@ export function handedOverRows(result,label=physicsLabel){
  return Object.entries(result.couplings||{}).map(([name,record])=>{
   // every digit of the two numbers: they come from two summaries, and where they differ in the last place it shows
   const h=result.handed_over?.[name],value=v=>`${String(v.value)} ${unitWords(v.unit)}`;
-  const side=s=>!isObject(s)||!Array.isArray(s.values)||s.values.length<(h.kind==='range'?2:1)||!Array.isArray(s.summary_keys)?'—':(h.kind==='range'?`${value(s.values[0])} to ${value(s.values[1])}`:value(s.values[0]))+` · ${label(s.physics)}: ${s.summary_keys.join(', ')}`;
+  const side=s=>!isObject(s)||!Array.isArray(s.values)||s.values.length<(h.kind==='range'?2:1)||!Array.isArray(s.summary_keys)?'—':(h.kind==='range'?`${value(s.values[0])} to ${value(s.values[1])}`:value(s.values[0]))+` · ${label(s.physics)}: ${s.array?`the array ${s.array}`:s.summary_keys.join(', ')}`;
   const residual=record.conservation_residual,difference=record.max_abs_difference,passed=record.mesh_signature==='match'&&difference?.value===0;
-  return {name,from:record.from,to:record.to,quantity:record.quantity,unit:record.unit,location:locationWords3d(record.location),
+  return {name,...(h?.received?.array?{array:true}:{}),from:record.from,to:record.to,quantity:record.quantity,unit:record.unit,location:locationWords3d(record.location),
    what:h?.kind==='range'?'Range handed over':'Total handed over',sent:side(h?.sent),received:side(h?.received),
    check:(passed?'Same mesh · largest difference ':'Largest difference ')+`${shown(difference?.value)} ${unitWords(difference?.unit||'')}`
     +(residual===null||residual===undefined?' · not a conserved quantity':` · conservation residual ${shown(residual)}`),passed};});
@@ -374,12 +374,36 @@ export function physicsResultHtml(result,name,{field=null,deformed=false,kept=tr
   (diag.warnings.length?`<h3 data-mp-chain-warnings tabindex="-1">Warnings of this run</h3>${diag.warnings.map(w=>`<p class="validation-warning" data-mp-chain-warning="${esc(w.path)}">${esc(w.text)} <small><code>${esc(w.code)}</code> at <code>${esc(w.path||'document')}</code></small></p>`).join('')}`:'')+
   (diag.notes.length?`<details class="mp-file-details" data-mp-chain-notes><summary>What the engine assumed (${diag.notes.length})</summary>${diag.notes.map(n=>`<p>${esc(n.text)} <small><code>${esc(n.path)}</code></small></p>`).join('')}</details>`:'');
 }
+/** The loops of a chain result: how many iterations each took and its change at every one, in the engine's numbers. chart:
+ * the page's drawing of them. */
+export function loopsResultHtml(result,{label=physicsLabel,chart=()=>''}={}){
+ return (result.loops||[]).map(l=>{const last=l.residuals.at(-1),port=String(l.tolerance?.port??'');
+  return `<section data-mp-chain-loop><h3>${esc(l.physics.map(label).join(' ⇄ '))} · settled in ${l.iterations} iterations</h3>`+
+   pair('Measured on',`${label(port.split('.')[0])} ${port.split('.').slice(1).join('.').replace(/_/g,' ')}, the largest change`)+pair('Tolerance',String(l.tolerance?.value??'—'))+pair('Relaxation',String(l.relaxation))+
+   (last?pair('Last change',`${shown(last.value)} ${unitWords(last.unit)}`):'')+chart(l.residuals,l.tolerance?.value)+
+   `<p>${esc(LOOP_MEANING)}</p>`+
+   `<details class="mp-file-details"><summary>The change at every iteration</summary><div class="table-scroll"><table class="mp-check"><thead><tr><th>Iteration</th><th>Largest change</th></tr></thead><tbody>${l.residuals.map((r,i)=>`<tr><td>${l.iterations-l.residuals.length+i+1}</td><td data-residual>${esc(`${String(r.value)} ${unitWords(r.unit)}`)}</td></tr>`).join('')}</tbody></table></div></details></section>`;}).join('');
+}
+export const LOOP_MEANING='The last change is not the error of the answer. Close to the voltage where the steady states end, the answer can be several times the last change away from the steady state. The mesh has an error of its own.';
+/** What a loop costs, said before a run: the numbers are of one machine. */
+export const LOOP_COST='Every iteration solves the electric conduction and the heat once more, so a large model takes minutes. Measured on one core of a 4-core Linux machine, one BLAS thread: about 1 s for each iteration at 49,152 tetrahedra and 10 s at 417,792; the bar at 0.2 V took 25 iterations, 5 minutes in all at the larger size. Stop ends the run after the iteration being solved.';
+/** Whether a model of this page iterates between its electric conduction and its heat. */
+export const iterates=doc=>isModel3d(doc)&&Array.isArray(doc?.study?.loops)&&doc.study.loops.length>0;
+/** Where on this page the things are that an engine's words about a loop ask to change, and what only the file can change:
+ * {places: [{node, words}], file} or null for a failure outside a loop. */
+export function loopFixes(error,doc,label=physicsLabel){
+ const members=Array.isArray(error?.physics)?error.physics:null;if(!members||!isModel3d(doc))return null;
+ const loops=Array.isArray(doc.study?.loops)?doc.study.loops:[],key=[...members].sort().join(),at=loops.findIndex(l=>Array.isArray(l?.physics)&&[...l.physics].sort().join()===key);if(at<0)return null;
+ const dc=members.find(n=>doc.physics?.[n]?.type==='electric.steady3d'),places=[{node:'loop:'+at,words:`Iteration step ${at+1}: relaxation, iteration limit, tolerance`}];
+ if(dc)places.push({node:'physics:'+dc,words:`${label(dc)}: initial temperature, potentials`});
+ return {places,file:'The conductivity model and its range (valid.temperature) are changed in the model file, not on this page.'};
+}
 /** The couplings of a chain result: what each handed over, and the engine's check of it. */
-export function couplingsResultHtml(result,{label=physicsLabel,title=name=>name}={}){
+export function couplingsResultHtml(result,{label=physicsLabel,title=name=>name,chart=()=>''}={}){
  const rows=handedOverRows(result,label);
  return `<h2>Coupling check</h2>${pair('Solve order used',result.solve_order.map(g=>g.map(label).join(' ⇄ ')).join(' → '))}`+
   `<div class="table-scroll"><table class="mp-check" data-mp-chain-couplings><thead><tr><th>Coupling</th><th>Handed over</th><th>Sent · read from</th><th>Received · read from</th><th>The engine’s check</th></tr></thead><tbody>${rows.map(r=>`<tr data-coupling="${esc(r.name)}"><td>${esc(title(r.name))}<br><small>${esc(r.name)} · ${esc(r.location)}</small></td><td>${esc(r.what)}</td><td data-sent>${esc(r.sent)}</td><td data-received>${esc(r.received)}</td><td class="${r.passed?'passed':'failed'}" data-check>${esc(r.check)}</td></tr>`).join('')}</tbody></table></div>`+
-  `<p class="muted">The values pass on the same mesh, unchanged: the largest difference between what was sent and what arrived, and for a conserved quantity the conservation residual, are the engine’s records. The totals and ranges are the numbers each physics wrote in its own summary, under the keys named.</p>`;
+  `<p class="muted">The values pass on the same mesh, unchanged: the largest difference between what was sent and what arrived, and for a conserved quantity the conservation residual, are the engine’s records. The totals and ranges are the numbers each physics wrote in its own summary, under the keys named.${rows.some(r=>r.array)?' The temperature that went back into the electric conduction is the one its last solve used: the loop ended when the heat gave it back within the tolerance, so the two ranges can differ by that much.':''}</p>`+loopsResultHtml(result,{label,chart});
 }
 
 // ---- the surface, for the drawing --------------------------------------------------------------------------

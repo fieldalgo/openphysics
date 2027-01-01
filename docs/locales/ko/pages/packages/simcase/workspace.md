@@ -3198,8 +3198,9 @@ Studio는 이 문서를 `/api/multiphysics/*`(validate, run, 진행 이벤트, s
 ### 3D 사슬: 전기전도 → 열 → 열응력
 
 같은 페이지가 `3d` 성분 하나 위의 다중물리 문서도 실행합니다. 물리는 `electric.steady3d`, `thermal.steady3d`,
-`mechanics.thermoelastic3d` 가운데 둘 또는 셋이고, 한 메시에서 한 방향으로 결합합니다
-([3D 성분의 같은 사슬](multiphysics_document.md#3d-성분의-같은-사슬)). 함께 들어 있는
+`mechanics.thermoelastic3d` 가운데 둘 또는 셋이고, 한 메시에서 결합합니다. 한 방향이거나
+([3D 성분의 같은 사슬](multiphysics_document.md#3d-성분의-같은-사슬)), 온도가 전기전도로 되돌아갑니다(아래의
+[반복](#반복이-있는-3d-사슬)). 함께 들어 있는
 [두 벽 사이의 막대](../../../../../../examples/simcase/multiphysics_joule_thermoelastic_bar3d.json)를
 **File › Open…**으로 열거나, **Model** 아래의 **Open the 3D chain template…**을 누릅니다. 템플릿은 이 페이지의
 모델을 바꾸며, 그 모델에 실행이나 편집이 있으면 먼저 묻습니다. Run, 경로, 작업, 엔진 호출은 2D 모델의
@@ -3303,9 +3304,6 @@ Messages가 "No problems: the model passes the check." 대신 그 거절을 보�
   않습니다.
 - 엔진이 사슬에 대해 거절하는 것은 그 항목에 보입니다. 3D 성분의 물리 옆에 있는 2D 영역의 물리, 과도
   유형, 다른 3D 유형, 온도를 주는 연결이 없는데 온도를 따르는 전도도, 스윕입니다.
-- 온도가 전기전도로 되돌아가는 모델([온도를 따르는 전도도](multiphysics_document.md#온도를-따르는-전도도)): "Studio runs a 3D
-  chain in one direction. … Run it with simcase run." 페이지는 이런 모델을 열고 검사합니다. 전기 항목의 온도 입력과 그것을
-  연결하라는 제안은 재료에 그런 전도도가 있을 때만 보입니다. 상수 전도도의 사슬은 전과 같이 보입니다.
 - 3D 물리 하나만 있으면 사슬이 아니며, 이 페이지는 실행하지 않습니다. "This workspace does not run
   electric.steady3d documents. Run it with simcase run." `thermal.steady3d`나 `mechanics.thermoelastic3d`
   물리 하나는 [3D 페이지](studio_3d.md)가 실행하고, `electric.steady3d` 하나는 `simcase run`으로만 실행합니다.
@@ -3339,7 +3337,40 @@ Messages가 "No problems: the model passes the check." 대신 그 거절을 보�
 `tools/studio_browser/multiphysics_chain3d_browser.mjs`는 Chromium에서 1440 × 900과 390 × 844로 이 페이지를
 걸으며, 일부는 키보드로 합니다. 화면의 수와 색을 응답과 견주고, 세션을 저장했다가 다시 엽니다. 이 걷기는
 로컬 검사이며 CI에서 돌지 않습니다. 한계: 형상 양식은 층 스택만 고칩니다. 그림은 겉면만 보이며 몸체를
-자른 단면은 없습니다. 세 유형만, 한 방향으로, 한 메시에서입니다.
+자른 단면은 없습니다. 세 유형만, 한 메시에서입니다.
+
+#### 반복이 있는 3D 사슬
+
+전기 전도도가 온도를 따르는 사슬도 이 페이지에서 실행합니다
+([문서](multiphysics_document.md#온도를-따르는-전도도)). `heat.temperature`가 `dc.temperature`로 되돌아가고, Study의 반복 단계가
+온도가 자리 잡을 때까지 둘을 번갈아 풉니다. 열응력은 그 뒤에 한 번 풉니다. 전기 항목의 온도 입력과 그것을 연결하라는
+제안은 재료에 그런 전도도가 있을 때만 보입니다. 상수 전도도의 사슬은 전과 같이 보입니다. 결과는 다른 사슬처럼
+`simcase run`의 결과입니다.
+
+- **비용.** 반복 한 번마다 전기전도와 열을 한 번씩 더 풀므로 큰 모델은 몇 분이 걸립니다. 사면체 한도는 같고, 넘는
+  메시는 첫 반복 전에 거절합니다. 반복 단계와 메시의 설정이 실행 전에 이것을 말합니다.
+- **도는 동안** Study sequence는 마지막 반복과 그 가장 큰 변화를 보여 줍니다. "Iteration 5 of up to 60 · max |Δ|
+  2.16 K"처럼 보입니다.
+- **Stop run**을 누르면 곧바로 답하고, 풀고 있던 반복이 끝나면 실행이 끝납니다. 자리 잡지 않은 반복은 결과가
+  아니므로 아무것도 남기지 않습니다. 열응력을 푸는 동안 멈추면 전기전도와 열이 반복의 기록과 함께 남습니다.
+- **Coupling check**에는 되돌아간 온도의 줄이 있습니다. 두 범위는 허용값만큼까지 다를 수 있습니다. 받은 쪽은 마지막
+  전기 풀이가 쓴 온도인 배열 `evaluation_temperature`이고, 보낸 쪽은 그다음에 열이 준 온도입니다. 표 아래에는 반복
+  횟수, 허용값, 완화, 반복마다의 변화가 있습니다. 마지막 변화는 답의 오차가 아닙니다. 정상 상태가 끝나는 전압
+  가까이에서는 답이 정상 상태에서 그 몇 배만큼 떨어져 있을 수 있습니다.
+- **실패한 반복**은 결과를 남기지 않고, Messages가 `simcase run`과 같은 엔진의 문장을 보여 줍니다. 그 아래에 이
+  페이지에서 바꿀 수 있는 곳으로 가는 버튼이 있습니다. 반복 단계의 완화, 반복 한도, 허용값과, 전기전도의 시작 온도,
+  전위입니다. 전도도 모델과 그 `valid.temperature`는 모델 파일에서만 바꿉니다.
+- **Recompute**는 반복 횟수를 정확히, 반복마다의 변화를 1e-9 K 안에서 견줍니다. 300 K 근처 온도의 반올림 크기입니다.
+
+| 모델(0.2 V, 온도 계수 0.004 1/K) | 사면체 | 첫 반복 | 그다음 반복마다 | 반복 | 실행 전체 | 서버 메모리, 최대 | 응답 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 막대, 0.625 mm | 49,152 | 1.4 s | 0.9 s | 25 | 26 s | 485 MiB | 0.75 MiB |
+| 막대, 0.3 mm | 417,792 | 11.7 s | 평균 10.3 s, 최대 12.3 s | 25 | 297 s | 1,089 MiB | 2.99 MiB |
+
+코어 4개, BLAS 스레드 1개인 기계에서 한 번씩 잰 값입니다. 사면체 417,792개에서 누른 Stop은 9.5 s 뒤에 실행을 끝냈습니다.
+`tests/simcase/test_studio_multiphysics_feedback3d.py`는 경로와 화면의 말을 `simcase.run`과 견주고,
+`tools/studio_browser/multiphysics_feedback3d_browser.mjs`는 Chromium에서 두 크기로 페이지를 걷는 로컬 검사입니다.
+한계: 이 페이지에는 전도도 모델을 고치는 양식이 없고, 스윕을 실행하지 않습니다.
 
 ### 다중물리 모델의 세션 파일(버전 8)
 

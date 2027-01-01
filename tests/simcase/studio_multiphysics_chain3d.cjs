@@ -450,8 +450,8 @@ test('the page says a run\'s warnings on its first screen and does not call a re
  assert.ok(view.includes("  if(stopped){if(!partial)return;partial.shown=name;}"));
  // the row of the physics in the Study sequence, with the count of that physics
  assert.ok(view.includes("rows=rows.map(r=>r.state==='done'&&r.group.length===1&&counts.has(r.group[0])?{...r,warnings:counts.get(r.group[0]),stopped:ran!==lastRun?.result}:r);"));
- assert.ok(view.includes("const rowWarnings=r=>r.warnings?` · <button type=\"button\" class=\"mp-row-warnings\" ${r.stopped?'data-stopped ':''}data-mp-warning-go=\"${esc(r.group[0])}\">${esc(warningCount(r.warnings))}</button>`:'';"));
- assert.ok(view.includes("${esc(r.label)} · ${esc(r.text)}${rowWarnings(r)}</span>`).join('')"));
+ assert.ok(view.includes("const rowWarnings=r=>r.warnings?` · <button type=\"button\" class=\"mp-row-warnings\" ${r.stopped?'data-stopped ':''}data-mp-warning-go=\"${esc(r.warned??r.group[0])}\">${esc(warningCount(r.warnings))}</button>`:'';"));
+ assert.ok(view.includes("${esc(r.label)} · ${esc(r.text)}${esc(ending(r))}${rowWarnings(r)}</span>`).join('')"));
  // Messages, while the model is the one that ran: each warning of the run once, not one the check lists already;
  // the stopped run's when it is what the dock shows
  assert.ok(view.includes("const stoppedShown=partial&&runFailure?.status==='stopped'&&runFreshness({doc:partial.doc},written())!=='stale';"));
@@ -474,5 +474,5 @@ test('the page says a run\'s warnings on its first screen and does not call a re
  assert.equal((view.match(/runRefusal=null/g)||[]).length,8);      // declared, opened (a file, a session), discarded, edited, undone, redone, run
  assert.ok(css.includes('[data-mp-chain-warnings]:focus{outline:2px solid #c99a2e;outline-offset:2px}'));
  // the Mesh panel says what simcase run takes: a model above the page's bound, up to the engine's own limit
- assert.ok(view.includes("simcase run takes such a model, up to mesh.element_count_limit (600,000 unless the file sets it).</p>';}"));assert.equal(view.includes('simcase run takes such a model.<'),false);
+ assert.ok(view.includes("simcase run takes such a model, up to mesh.element_count_limit (600,000 unless the file sets it).</p>'+(iterates(doc)?`<p data-mp-loop-cost>${esc(LOOP_COST)}</p>`:'');}"));assert.equal(view.includes('simcase run takes such a model.<'),false);
 });

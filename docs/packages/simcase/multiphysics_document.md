@@ -351,8 +351,8 @@ Each before any mesh is built:
 | the temperature of a `thermal.conjugate3d` entry, which is that of the solids only | `E-CONTRACT` at `couplings.<name>` |
 | an initial, fixed or ambient temperature outside a model's range | `E-OUTSIDE-VALID` at that value (`E-DOMAIN` for a physmat table) |
 
-The link exists on 3D components only: `electric.steady2d` has no temperature input. Studio's multiphysics page opens and
-checks such a document, and says that it does not run it; `simcase run` does.
+The link exists on 3D components only: `electric.steady2d` has no temperature input. Studio's multiphysics page runs
+such a document ([a 3D chain with a loop](workspace.md#a-3d-chain-with-a-loop)).
 
 ### Checks
 
@@ -740,7 +740,7 @@ and [`tests/simcase/test_multiphysics_document.py`](../../../tests/simcase/test_
 - On a 3D component: anything but the chain above, one way or with an electrical conductivity that follows the temperature, and the cooled part. Ten-node tetrahedra on a structure entry that
   takes a coupled temperature, hexahedra, a thermal conductivity that follows the temperature, transient types, the bundled `joule.steady3d` as a
   member and members on different meshes are refused. Each member builds its own mesh: a chain
-  of three members meshes the geometry three times. Studio's multiphysics page runs the one-way 3D chain, edits its
+  of three members meshes the geometry three times. Studio's multiphysics page runs the 3D chain, one way or with the loop, edits its
   three types and shows its results ([the 3D chain in the workspace](workspace.md#the-3d-chain-electric-conduction--heat--thermal-stress));
   a chain above the size that page runs is run with `simcase run`.
 - Other providers' kinds in couplings (the hook is internal).

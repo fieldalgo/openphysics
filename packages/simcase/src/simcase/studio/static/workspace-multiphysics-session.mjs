@@ -332,10 +332,11 @@ const nodesText=n=>n.toLocaleString('en-US');
 const countsOf=run=>run.maps==='not kept'?run.counts:meshCounts(run.result);
 const fieldWords=field=>`${String(field?.name).replace(/_/g,' ')}${field?.component===null||field?.component===undefined?'':' '+String(field.component).replace(/^.*_/,'')}`;
 // the values a run stores and a recompute checks, in the order the refusal names them: each item
-// {name, stored, fresh, exact}
+// {name, stored, fresh, exact, near}: near is an absolute difference that is let pass
+const NEAR_KELVIN=1e-9;
 function checkedValues(run,fresh){
  const out=[],s=run.result,f=fresh||{},doc=run.doc||{};
- const value=(name,a,b,exact=false)=>out.push({name,stored:a,fresh:b,exact});
+ const value=(name,a,b,exact=false,near=0)=>out.push({name,stored:a,fresh:b,exact,near});
  for(const [name,p] of Object.entries(s.physics||{})){
   const q=f.physics?.[name],label=physicsLabel(name);
   if(p.type==='em.modes2d'){
@@ -362,10 +363,12 @@ function checkedValues(run,fresh){
   value(`${title} max |received − sent|`,c.max_abs_difference?.value??null,k?k.max_abs_difference?.value??null:undefined);
   value(`${title} conservation residual`,c.conservation_residual??null,k?k.conservation_residual??null:undefined);
  }
+ // a change of a 3D chain is the difference of two temperatures near 300 K: equal to their rounding, not to its own
+ const chain=Object.values(s.physics||{}).some(p=>Array.isArray(p.fields));
  (s.loops||[]).forEach((l,i)=>{
   const k=(f.loops||[])[i],title=`iteration step ${(l.physics||[]).map(physicsLabel).join(' ⇄ ')}`;
   value(`${title} iterations`,l.iterations,k?.iterations,true);
-  (l.residuals||[]).forEach((r,j)=>value(`${title} residual ${j+1}`,r?.value,k?.residuals?.[j]?.value));
+  (l.residuals||[]).forEach((r,j)=>value(`${title} residual ${j+1}`,r?.value,k?.residuals?.[j]?.value,false,chain?NEAR_KELVIN:0));
  });
  return out;
 }
@@ -374,7 +377,7 @@ function checkedValues(run,fresh){
  * counts exactly, then n_eff (real and imaginary) of every physics, point and mode, each heat
  * physics' temperature range, each coupling's mesh check (exactly), max |received − sent| and
  * conservation residual, and each iteration step's count (exactly) and residuals, each value to 1e-12
- * relative (1e-15 absolute below 1e-3). */
+ * relative (1e-15 absolute below 1e-3), but for a 3D chain's residuals: see NEAR_KELVIN. */
 export function recomputeMapsMismatch(run,fresh){
  const a=countsOf(run);let b=null;try{b=fresh?.mesh?meshCounts(fresh):null;}catch{}
  if(!b)return 'the mesh is not in the recomputed result';
@@ -383,6 +386,7 @@ export function recomputeMapsMismatch(run,fresh){
   if(v.fresh===undefined)return `${v.name} is not in the recomputed result`;
   if(v.exact){if(v.stored!==v.fresh){if(/ iterations$/.test(v.name))return `${v.name.replace(/ iterations$/,'')} came out ${v.fresh} iterations, stored ${v.stored}`;return `${v.name} came out ${JSON.stringify(v.fresh)}, stored ${JSON.stringify(v.stored)}`;}continue;}
   if(typeof v.stored!=='number'&&v.stored!==null)continue;
+  if(v.near&&Math.abs(v.stored-v.fresh)<=v.near)continue;
   if(!sameValue(v.stored,typeof v.fresh==='number'||v.fresh===null?v.fresh:NaN)){const [came,was]=valuePair(v.name,v.fresh,v.stored);return `${v.name} came out ${came}, stored ${was}`;}
  }
  // the recomputed result has the arrays of the run's physics
@@ -515,7 +519,9 @@ function checkChain(r,result,run){
   if(!own(result.couplings,name)||!isObject(h)||!['total','range'].includes(h.kind))bad();
   for(const side of ['sent','received']){
    const s=h[side],want=h.kind==='range'?2:1;
-   if(!isObject(s)||typeof s.physics!=='string'||!own(result.physics,s.physics)||!Array.isArray(s.summary_keys)||s.summary_keys.length!==want||!s.summary_keys.every(k=>typeof k==='string')
+   // the temperature an electric conduction took is an array it saves, not a number of its summary: no key to compare with
+   const array=side==='received'&&s?.array==='evaluation_temperature'&&result.physics[s.physics]?.type==='electric.steady3d';
+   if(!isObject(s)||typeof s.physics!=='string'||!own(result.physics,s.physics)||!Array.isArray(s.summary_keys)||s.summary_keys.length!==(array?0:want)||!s.summary_keys.every(k=>typeof k==='string')
     ||!Array.isArray(s.values)||s.values.length!==want||!s.values.every(v=>isObject(v)&&finite(v.value)&&typeof v.unit==='string'))bad();
    s.summary_keys.forEach((key,i)=>{let at=result.physics[s.physics].summary;for(const part of key.split('.'))at=isObject(at)&&Object.hasOwn(at,part)?at[part]:undefined;
     if(!isObject(at)||at.value!==s.values[i].value||at.unit!==s.values[i].unit)fail(`${r}'s value ${side} over coupling ${name} is not the one in ${physicsLabel(s.physics)}'s summary under ${key}.`);});
@@ -549,10 +555,12 @@ function checkStructure(r,result,doc){
  const set=l=>[...(l?.physics||[])].sort().join();
  if(!Array.isArray(stored)||!loops.every(isObject)||!stored.every(isObject)||stored.length!==loops.length||loops.some(l=>!stored.some(s=>set(s)===set(l))))fail(`${r}'s iteration steps do not match its model.`);
  for(const s of stored){
+  // a loop with an electric conduction starts from its initial temperature, so its first iteration has a change too
+  const measured=(s.physics||[]).some(n=>physics[n]?.type==='electric.steady3d')?s.iterations:s.iterations-1;
   // the tolerance is the model's (study.loops), not a value the result repeats
   const step=loops.find(l=>set(l)===set(s));const what=`${r}'s iteration step ${(s.physics||[]).map(physicsLabel).join(' ⇄ ')}`;
   if(s.converged!==true||!Number.isInteger(s.iterations)||s.iterations<1)fail(`${what} did not converge; a run that did not succeed cannot be in a session.`);
-  if(!Array.isArray(s.residuals)||s.residuals.length!==s.iterations-1||!s.residuals.every(x=>finite(x?.value)))fail(`${what} has ${Array.isArray(s.residuals)?s.residuals.length:'no'} residuals for ${s.iterations} iterations.`);
+  if(!Array.isArray(s.residuals)||s.residuals.length!==measured||!s.residuals.every(x=>finite(x?.value)))fail(`${what} has ${Array.isArray(s.residuals)?s.residuals.length:'no'} residuals for ${s.iterations} iterations.`);
   const last=s.residuals.at(-1),limit=tolerance(step.tolerance?.value,last?.unit);
   if(last&&!(last.value<=limit))fail(`${what} did not converge: its last change ${last.value} ${last.unit} is above the tolerance.`);}
  if(!Array.isArray(result.solve_order)||!result.solve_order.every(g=>Array.isArray(g)&&g.every(n=>names.includes(n))))fail(`${r}'s solve order is not well formed.`);

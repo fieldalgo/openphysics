@@ -1,7 +1,8 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
 
-"""The 3D chain of a multiphysics model in Studio: electric conduction, heat and thermal stress on one 3D component.
+"""The 3D chain of a multiphysics model in Studio: electric conduction, heat and thermal stress on one 3D component, one
+way or with the temperature going back into the conduction through an accepted loop.
 
 ``multiphysics_api`` asks this module which documents are a chain Studio runs (``concerns``, ``refusal``), whether
 one is too large for the page (``size_refusal`` before anything is solved, ``mesh_refusal`` when the first physics
@@ -105,25 +106,17 @@ def port_condition(kind_name: str, type_name: str, port: dict):
     return "conductivity_model" if type_name == ELECTRIC else False
 
 
-def feeds_back(tree: dict) -> bool:
-    """Whether a coupling carries a temperature into an electric conduction."""
-    physics = tree.get("physics") if isinstance(tree.get("physics"), dict) else {}
-    into = {f"{name}.temperature" for name, p in physics.items() if isinstance(p, dict) and p.get("type") == ELECTRIC}
-    couplings = tree.get("couplings") if isinstance(tree.get("couplings"), dict) else {}
-    return any(isinstance(c, dict) and isinstance(c.get("to"), str) and c["to"] in into for c in couplings.values())
-
-
-FEEDBACK_REFUSAL = ("Studio runs a 3D chain in one direction. In this model the temperature goes back into the electric "
-                    "conduction (a conductivity that depends on the temperature), which needs an iteration this page does "
-                    "not run yet. Run it with simcase run.")
+def iterates(tree: dict) -> bool:
+    """Whether the document has an accepted loop: its members are then solved again at every iteration."""
+    study = tree.get("study") if isinstance(tree.get("study"), dict) else {}
+    return isinstance(study.get("loops"), list) and bool(study["loops"])
 
 
 def refusal(tree: dict) -> str | None:
-    """Why Studio does not run this chain model (None when it does): a physics of another type among them, or a
-    temperature that goes back into the electric conduction. Whether the couplings are right, and everything else, is the engine's check to say."""
+    """Why Studio does not run this chain model (None when it does): a physics of another type among them. Whether the couplings are right, and everything else, is the engine's check to say."""
     others = sorted({t for t in _types(tree) if isinstance(t, str) and t not in TYPES})
     if not others:
-        return FEEDBACK_REFUSAL if feeds_back(tree) else None
+        return None
     return ("Studio runs a 3D multiphysics model whose physics are electric.steady3d, thermal.steady3d and "
             f"mechanics.thermoelastic3d; this model also has {', '.join(others)}. Give every physics one of the "
             "three types, or remove the others, to run it here.")
@@ -210,6 +203,13 @@ def mesh_refusal(mesh) -> str | None:
                 f"chain of up to {LIMIT_SURFACE_TRIANGLES:,}. Use a larger mesh.element_size, or run it with simcase "
                 "run.")
     return None
+
+
+def loop_mesh_refusal(doc) -> str | None:
+    """``mesh_refusal`` of a document with a loop, on the mesh its physics build: no physics is handed over before the
+    loop has converged, and a model too large for the page is to be refused before the first iteration."""
+    built = build_thermal3d_mesh(doc)                 # the mesh itself, or the mesher's result that holds it
+    return mesh_refusal(getattr(built, "mesh", built))
 
 
 def template() -> bytes:
@@ -328,17 +328,23 @@ def _read(summary: dict, path: tuple):
     return json_value(value)
 
 
-def handed_over(couplings: dict, summaries: dict) -> dict:
+def handed_over(couplings: dict, summaries: dict, evaluated: dict | None = None) -> dict:
     """For each coupling record, what the two physics' summaries say went over it: the total on each side for a
-    density, the range on each side for a temperature. Each number is one the engine wrote, with where it stands."""
+    density, the range on each side for a temperature. Each number is one the engine wrote, with where it stands.
+    ``evaluated`` {physics: node temperatures}: what an electric conduction took its conductivity at, which it saves as
+    the array ``evaluation_temperature`` and not in its summary; that side then has ``array`` and no keys."""
     out = {}
     for name, record in couplings.items():
         known = HANDED_OVER.get(record.get("quantity"))
-        source, target = record["from"].partition(".")[0], record["to"].partition(".")[0]
+        source, (target, _, port) = record["from"].partition(".")[0], record["to"].partition(".")
         if known is None or source not in summaries or target not in summaries:
             continue
-        sides = {}
+        sides, at = {}, (evaluated or {}).get(target) if port == "temperature" else None
         for side, physics in (("sent", source), ("received", target)):
+            if side == "received" and at is not None:
+                sides[side] = {"physics": physics, "summary_keys": [], "array": "evaluation_temperature",
+                               "values": [{"value": float(v), "unit": "K"} for v in (np.min(at), np.max(at))]}
+                continue
             paths = known[side] if known["kind"] == "range" else (known[side],)
             paths = [(p,) if isinstance(p, str) else tuple(p) for p in paths]
             sides[side] = {"physics": physics, "summary_keys": [".".join(p) for p in paths],
@@ -354,16 +360,33 @@ def payload(result) -> dict:
     first = next(iter(result.results.values()))
     surface = Surface(first.mesh)
     summaries = {name: res.summary() for name, res in result.results.items()}
+    evaluated = {name: res.evaluation_temperature for name, res in result.results.items()
+                 if getattr(res, "evaluation_temperature", None) is not None}
     return {"result": summary["result"], "name": summary["name"], "solve_order": summary["solve_order"],
             "couplings": summary["couplings"], "loops": summary["loops"], "timing": summary["timing"],
             "diagnostics": summary["diagnostics"], "mesh": _mesh(first.mesh, surface),
-            "handed_over": handed_over(summary["couplings"], summaries),
+            "handed_over": handed_over(summary["couplings"], summaries, evaluated),
             "physics": {name: _physics(types[name], res, surface) for name, res in result.results.items()}}
 
 
-def partial_payload(doc, kept: dict, order: list, seconds: dict) -> dict:
-    """What a stopped run leaves: the physics solved before the stop, each as in a whole run. The coupling
-    records belong to a whole run and are not here."""
+def settled_loops(doc, kept: dict, events: list) -> list:
+    """The records of the loops that had converged when a run was stopped, as the engine writes them in a whole run: from
+    the events of the run and the loops of the document."""
+    out = []
+    for loop in doc.si["study"].get("loops", []):
+        mine = [e for e in events if isinstance(e.get("physics"), list) and sorted(e["physics"]) == sorted(loop["physics"])]
+        ended = next((e for e in mine if e["event"] == "loop_finished"), None)
+        if ended is not None and all(name in kept for name in loop["physics"]):
+            out.append({"physics": list(ended["physics"]), "method": loop["method"], "tolerance": dict(loop["tolerance"]),
+                        "relaxation": float(loop["relaxation"]), "iterations": ended["iterations"], "converged": True,
+                        "residuals": [{"value": e["residual"], "unit": e["unit"]} for e in mine
+                                      if e["event"] == "loop_iteration"]})
+    return out
+
+
+def partial_payload(doc, kept: dict, order: list, seconds: dict, events: list = ()) -> dict:
+    """What a stopped run leaves: the physics solved before the stop, each as in a whole run, and the loops that had
+    converged. The coupling records belong to a whole run and are not here."""
     types = {name: doc.si["physics"][name]["type"] for name in kept}
     first = next(iter(kept.values()))
     surface = Surface(first.mesh)
@@ -374,7 +397,8 @@ def partial_payload(doc, kept: dict, order: list, seconds: dict) -> dict:
             if item not in found:
                 found.append(item)
     return {"result": multiphysics.RESULT_FORMAT, "name": doc.si.get("name"), "solve_order": order, "couplings": {},
-            "loops": [], "timing": {"physics": {name: {"value": seconds[name], "unit": "s"} for name in kept if name in seconds}},
+            "loops": settled_loops(doc, kept, list(events)),
+            "timing": {"physics": {name: {"value": seconds[name], "unit": "s"} for name in kept if name in seconds}},
             "diagnostics": json_value(found), "mesh": _mesh(first.mesh, surface), "handed_over": {},
             "stopped": {"solved": list(kept), "not_solved": [name for name in names if name not in kept]},
             "physics": {name: _physics(types[name], res, surface) for name, res in kept.items()}}
