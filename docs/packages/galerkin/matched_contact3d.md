@@ -85,7 +85,9 @@ load, is not held (`"unfixed"`, `one_way` true).
 rotation (rad) about its volume centroid (`centroids`, m), the rows in reduced row echelon form in body order. The
 elimination compares rotations times the body's size with translations, and takes a component below `ROUND` (1e-6)
 of its row's largest as zero: a pin that turns about its axis, a hair off its mesh's centroid, gives one rotation. For
-`"lifts"` it is the motion along which the load does work and which closes no contact, the programme's certificate.
+`"lifts"` it is the motion along which the load does positive work and which closes no contact vertex (the relative
+normal motion at each vertex is not negative), the programme's certificate, with its sense kept (its first nonzero
+component positive in size, not in sign).
 `bodies` lists the bodies that move in any row. Two blocks held only at their sides give one row, both moving along z;
 a block on a plate with no supports gives three rows, its translations along x and y and its turn about z.
 
@@ -97,10 +99,10 @@ The pressures of a set are found by GMRES, one solve with that factor per step: 
 last to `TOLERANCE` (1e-11). Off the set the variable is the scaled gap, so a vertex enters the set when its gap turns
 negative and leaves when its pressure does. The matrix is positive definite whenever the supports and every contact
 pressed hold the bodies, which the check before the solve ensures. A set that does not settle within `SET_LIMIT`
-(50) sets, or that repeats, raises `ContactConvergenceError` with the sets tried. Measured on CAD meshes of two plates:
-held by their supports they settled in 6 or 7 sets up to 14,117 contact vertices; with the upper plate held along z by
-the contact alone, pressed off its middle, in 15 sets at 1,347 vertices and 19 at 4,115, and in about 61 at 14,117,
-which the limit refuses.
+(200) sets, or that repeats (a cycle), raises `ContactConvergenceError` with the sets tried. Measured on CAD meshes of
+two plates: held by their supports they settled in 6 or 7 sets up to 14,117 contact vertices; with the upper plate held
+along z by the contact alone, pressed off its middle, in 15 sets at 1,347 vertices, 19 at 4,115 and 61 at 14,117 (about
+45 minutes on one thread), each with the right answer. A large contact that alone holds a body can take tens of sets.
 
 ## Results
 

@@ -247,7 +247,7 @@ def test_a_block_pressed_outside_its_base_tips_over():
         solve_matched_contact_3d(bodies, pairs)
     e = info.value
     assert e.reason == "lifts" and e.bodies == (1,)
-    assert abs(e.free[0, 1, 4]) > 0                                                     # it turns about y
+    np.testing.assert_allclose(e.free[0, 1], [0, 0, 0, 0, 1, 0], atol=1e-9)              # it turns about y, about its edge
 
 
 def test_bodies_held_by_their_own_supports_match_contact3d():
@@ -587,3 +587,44 @@ def test_a_pressing_patch_is_judged_by_the_rules_of_contact3d():
     assert said(4.5) == [ContactPressureWarning]                   # enough for the force, not for the largest pressure
     assert said(12.5) == []
     assert said(100.0) == []                                       # the whole face presses
+
+
+def _certificate_properties(bodies, pairs):
+    """The "lifts" certificate's row checked on itself: (largest support motion, smallest relative normal motion at a
+    contact vertex, the load's work), the motions relative to the largest rigid displacement of any node."""
+    from galerkin import _elasticity3d
+    with pytest.raises(ContactHoldingError) as info:
+        solve_matched_contact_3d(bodies, pairs)
+    e = info.value
+    assert e.reason == "lifts" and e.one_way and len(e.free) == 1
+    move = [e.free[0, b, :3] + np.cross(e.free[0, b, 3:], b_.mesh.nodes - e.centroids[b]) for b, b_ in enumerate(bodies)]
+    big = max(np.abs(m).max() for m in move)
+    support = max((abs(move[b][n, c]) for b, b_ in enumerate(bodies) for n, c in b_.prescribed_displacement), default=0.0)
+    closing = np.inf
+    for pair in pairs:
+        (si, st), (mi, _) = pair.slave, pair.master
+        faces = bodies[si].mesh.tagged_faces[st]
+        p = bodies[si].mesh.nodes[faces]
+        n = np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0])
+        n /= np.linalg.norm(n, axis=1)[:, None]
+        for k in range(3):                                                             # at every vertex of every face
+            x = p[:, k]
+            other = e.free[0, mi, :3] + np.cross(e.free[0, mi, 3:], x - e.centroids[mi])
+            closing = min(closing, float(np.einsum("ij,ij->i", other - move[si][faces[:, k]], n).min()))
+    work = 0.0
+    for b, b_ in enumerate(bodies):
+        gradients, volumes = _elasticity3d.element_geometry(b_.mesh)
+        load = np.asarray(_elasticity3d.applied_load(b_.mesh, volumes, b_.body_force_density, b_.traction)).reshape(-1, 3)
+        work += float((move[b] * load).sum())
+    return support / big, closing / big, work
+
+
+@pytest.mark.parametrize("case", ["pulled off", "tipped outside its base", "pushed away from one wall"])
+def test_the_lifts_certificate_moves_no_support_closes_no_contact_and_does_work(case):
+    bodies, pairs = {"pulled off": lambda: plate_and_block(symmetric, top=P)[1:],
+                     "tipped outside its base": lambda: tipping((1.5, 1.75))[1:],
+                     "pushed away from one wall": lambda: walls((0,), P, 0.3)[1:]}[case]()
+    support, closing, work = _certificate_properties(bodies, pairs)
+    assert support <= 1e-12
+    assert closing >= -1e-12
+    assert work > 0
