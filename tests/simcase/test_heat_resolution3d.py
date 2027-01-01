@@ -91,6 +91,7 @@ def test_a_quiet_coarse_chip_warns_with_a_size(chip):
     words = found[0].message
     assert "highest temperature is 14.3 % of the span too low" in words
     assert "to mesh.controls" in words and "then run again" in words
+    assert words.endswith("this check warned again; then make it smaller once more")
 
 
 def test_a_lone_layers_feature_is_advised_the_size_it_takes():

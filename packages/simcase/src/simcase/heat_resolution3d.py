@@ -152,4 +152,6 @@ def flag(doc, mesh, arguments, temperature, held_faces, held, enabled=True) -> N
         f"quadratic elements on this mesh move the temperature by {100 * float(moved.max()) / span:.3g} % of the span "
         f"at ({where}) m, and the {('highest', 'lowest')[which]} temperature is {100 * abs(error):.3g} % of the span "
         f"too {'high' if error > 0 else 'low'} on this mesh: the elements there are too large for the heat that passes. "
-        f"Use elements of about {size:.2g} m there{give} and see whether this check still warns")))
+        f"Use elements of about {size:.2g} m there{give} and see whether this check still warns. The size is an "
+        "estimate for that place alone: on about 3 of 10 chips judged, the run at it stayed more than 5 % off, and "
+        "this check warned again; then make it smaller once more")))
