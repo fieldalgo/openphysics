@@ -56,9 +56,13 @@ __all__ = ["BuoyantFlow3DCheckError", "BuoyantFlow3DConvergenceError", "BuoyantF
 MAX_DIRECT_UNKNOWNS = 68_981
 MAX_ITERATIVE_UNKNOWNS = 154_457
 REST_HEAT = 1e-2                   # at rest above onset: the wall heat at most this above the conduction heat
-#: the onset measured on the mesh needs this many cells along g (the mean edge length over the extent): the cube's
-#: own onset is 1.0523 times the fine one at n = 4 cells along its height, 1.1355 at 3 and 1.552 at 2
+#: below this many cells along g (the extent over the mean edge length) the onset measured on the mesh is also
+#: measured on the mesh split into eight and the two are extrapolated: the cube's own onset is 1.0523 times the fine
+#: one at n = 4 cells along its height, 1.1355 at 3 and 1.552 at 2
 MESH_ONSET_CELLS = 4
+#: the order of that extrapolation, from the cube's factors (3.4 from n = 2 to 4, 3.86 from 4 to 8): it gives 1.0038
+#: from n = 2 and 4 and 1.0001 from 3 and 6
+MESH_ONSET_ORDER = 3.5
 #: the onset Rayleigh number of a closed box heated from below, held at its bottom and top, insulated and no-slip on
 #: its four sides, of square cross-section A H x A H x H: (A, Ra_c), measured with this engine by bisection on the
 #: sign of the smallest real eigenvalue at the conduction state (G7's method), each divided by the cube's mesh
@@ -710,6 +714,19 @@ def _onset(system, tets, direction):
             f"a closed box {narrow:.3g} by {wide:.3g} times as wide as tall")
 
 
+def _extrapolated_onset(system, coarse):
+    """The onset fraction s extrapolated from this mesh's (coarse) and that of the mesh split into eight (h / 2):
+    s_f - (coarse - s_f) / (2^MESH_ONSET_ORDER - 1). None where the split system is above MAX_DIRECT_UNKNOWNS or its
+    onset is not found."""
+    from ._octasect import octasect
+    finer = _system.Coupled(octasect(system.mesh), *system.arguments)
+    if finer.unknowns > MAX_DIRECT_UNKNOWNS:
+        return None
+    _heat, conduction = _conduction_heat(finer, np.full(finer.n_t, float(system.anchor)))
+    fine = _mesh_onset(finer, conduction)
+    return None if fine is None else fine - (coarse - fine) / (2.0 ** MESH_ONSET_ORDER - 1.0)
+
+
 def _mean_edge(fluid, tets):
     """The mean length of the edges of these tetrahedra of the fluid mesh."""
     pairs = fluid.tets[tets][:, [[0, 1], [0, 2], [0, 3], [1, 2], [1, 3], [2, 3]]].reshape(-1, 2)
@@ -964,28 +981,40 @@ def _warnings(system, temperature, velocity, heat):
                         exists = _rest_exists(system, parent, conduction, direction)
                         cells = extent / _mean_edge(fl, tets)
                         fine = cells >= MESH_ONSET_CELLS
-                        s_c = _mesh_onset(system, conduction) if single and exists and fine else None
+                        s_c = _mesh_onset(system, conduction) if single and exists else None
+                        if s_c is not None and not fine:
+                            s_c = _extrapolated_onset(system, s_c)
                         band = (f"between {lower:.4g} and {upper:.4g}, the onsets of square boxes as wide as its "
                                 f"wider and its narrower width ({which})")
                         if s_c is None:
                             reason = ("the system has more than one fluid region" if not single else
                                       "the conduction field's buoyancy is not curl-free, so it is no rest state"
                                       if not exists else
-                                      f"{cells:.2g} cells along g, fewer than {MESH_ONSET_CELLS}: a coarse mesh raises "
-                                      "its own onset" if not fine else
+                                      f"{cells:.2g} cells along g, fewer than {MESH_ONSET_CELLS}, and the mesh split into "
+                                      f"eight is above {MAX_DIRECT_UNKNOWNS:,} unknowns or its onset was not found"
+                                      if not fine else
                                       f"above {MAX_DIRECT_UNKNOWNS:,} unknowns" if system.unknowns > MAX_DIRECT_UNKNOWNS
                                       else "its eigenvalue solve did not give it")
                             out.append(f"at rest above onset: {heated}, {band}; this box's own onset was not "
                                        f"measured on this mesh ({reason}), so it may lie below {ra:.3g}, {recipe}")
                         elif s_c < 1:
+                            where = ("on this mesh" if fine else f"extrapolated from this mesh ({cells:.2g} cells "
+                                     "along g) and the mesh split into eight")
                             out.append(f"at rest above onset: {heated}, above {s_c * ra:.4g}, the onset of this box "
-                                       f"on this mesh (measured at the rest state; its Rayleigh estimate is {band}), {recipe}")
+                                       f"{where} (measured at the rest state; its Rayleigh estimate is {band}), {recipe}")
                         else:
-                            out.append(f"rest between onsets: {heated}, {band}; on this mesh its onset is "
-                                       f"{s_c * ra:.4g} (measured at the rest state), above it, so the rest state "
-                                       f"is stable on this mesh and {why}; a finer mesh lowers the onset (by 5 % on "
-                                       "the cube from 4 to 12 cells along the height), so a rest this close to it "
-                                       "may move there")
+                            if fine:
+                                out.append(f"rest between onsets: {heated}, {band}; on this mesh its onset is "
+                                           f"{s_c * ra:.4g} (measured at the rest state), above it, so the rest state "
+                                           f"is stable on this mesh and {why}; a finer mesh lowers the onset (by 5 % "
+                                           "on the cube from 4 to 12 cells along the height), so a rest this close to "
+                                           "it may move there")
+                            else:
+                                out.append(f"rest between onsets: {heated}, {band}; its onset extrapolated from this "
+                                           f"mesh ({cells:.2g} cells along g) and the mesh split into eight is "
+                                           f"{s_c * ra:.4g} (measured at the rest state), above it, and {why}; the "
+                                           "extrapolation gave the cube's onset within 0.4 % from 2 and 4 cells, so "
+                                           "a rest this close to it may move on a finer mesh")
         if ra > THERMAL_LAYER_RAYLEIGH and conduction is None:
             conduction_heat, conduction = _conduction_heat(system, temperature)
         layer = None if conduction is not None and _stably_layered(system, parent, conduction, direction) else \
