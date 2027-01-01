@@ -418,7 +418,7 @@ The lower bound for one face across g not held is now 0.68 of the held one (meas
 
 ### Cells counted by volume (ninth registration, 2027-01-01)
 
-The review of the eighth registration found that the plain mean edge is fooled by a mesh refined in one place. A cube
+After the eighth registration, an outside reading found that the plain mean edge is fooled by a mesh refined in one place. A cube
 with 6 layers in the first tenth of each axis and 1 cell beyond reads as 4 cells, though its own onset is 2.9 times
 the true one. So the 4-cell gate took that onset as it was, and a wrong rest was only noted. Both the gate and the
 coarse-mesh factor now count cells by the volume-weighted mean edge, where that mesh reads under 1 cell. Judged on
