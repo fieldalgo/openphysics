@@ -23,7 +23,7 @@ Solution: the primal-dual active set, started from every vertex pressed. One Cho
 K + r G^T W^-1 G (W the vertices' areas, r a stiffness per length) serves every set; the pressures are found by
 GMRES, each step one solve with that factor, passing sets to a rough tolerance and the last to a tight one. The matrix
 is positive definite whenever the supports and every contact pressed hold the bodies, which the check before the solve
-ensures. A set that is not settled within ``SET_LIMIT`` (50) sets raises ``ContactConvergenceError``.
+ensures. A set that is not settled within ``SET_LIMIT`` (200) sets, or one seen before, raises ``ContactConvergenceError``.
 
 Limits of this stage: first-order tetrahedra; no friction, large sliding, thermal strain, self contact, or faces that
 do not touch at the start. Every body in a contact pair must be one connected piece. See
@@ -44,7 +44,7 @@ from scipy.spatial import cKDTree
 from . import _elasticity3d
 from ._contact_patch import warn_patch
 from ._public import ResultSurface
-from .contact2d import MAX_ITERATIONS, ContactConvergenceError
+from .contact2d import ContactConvergenceError
 from .contact3d import ContactPair3D, ElasticBody3D
 from .core.cholesky import Fronts, NotPositive
 
@@ -69,10 +69,11 @@ PRESS = 1e-9
 ROUGH, TOLERANCE = 1e-4, 1e-11
 #: a caller's normal more than this (rad) from the facet's somewhere on a pair: the face is curved
 CURVED = 1e-6
-#: the most active sets tried (galerkin.contact2d's limit): measured, bodies held by their supports settle in 6 or 7 sets
-#: on CAD meshes of up to 14,117 contact vertices; a plate held along z by the contact alone took 15 sets at 1,347
-#: vertices, 19 at 4,115 and about 61 at 14,117, which this limit refuses
-SET_LIMIT = MAX_ITERATIONS
+#: the most active sets tried; a set seen before ends the solve sooner (a cycle). Measured on CAD meshes of two plates:
+#: bodies held by their supports settle in 6 or 7 sets up to 14,117 contact vertices; a plate held along z by the
+#: contact alone, pressed off its middle, took 15 sets at 1,347 vertices, 19 at 4,115 and 61 at 14,117, with the right
+#: answer: a large contact that alone holds a body can take tens of sets, and a slow answer is kept over none
+SET_LIMIT = 200
 #: the collapsed Gauss rule on each contact triangle, exact to degree 2 n - 2
 RULE_POINTS = 5
 
