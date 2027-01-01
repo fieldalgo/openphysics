@@ -1108,6 +1108,29 @@ def test_the_onset_is_a_closed_box_s_only_where_every_border_is_a_wall():
     assert found["x1"] == (bf.ONSET_RAYLEIGH, bf.ONSET_RAYLEIGH, "the onset of an unbounded layer")
 
 
+def test_a_moving_state_under_a_held_heat_flux_is_not_called_at_rest():
+    """A 20 mm air cube (n = 5) with a heat flux held at the bottom and the top held, at conduction Ra 8000, moved by
+    a one-roll body force of 0.1 times the buoyancy (max|u| L / alpha about 21): its wall heat is the flux's whatever
+    the flow does (the wall heat alone called it at rest), so only the conductance, the wall heat over the temperature
+    range, shows the flow, and it is not called at rest."""
+    rho, mu, k, cp, beta, g, H = 1.204, 1.82e-5, 0.0257, 1006.0, 0.003411, 9.80665, 0.02
+    dT = 8000 * (mu / rho) * (k / (rho * cp)) / (g * beta * H ** 3)
+    force = 0.1 * rho * beta * dT * g
+
+    def roll(p):
+        x, z = p[:, 0] / H, p[:, 2] / H
+        return force * np.stack([np.sin(np.pi * x) * np.cos(np.pi * z), 0 * x, -np.cos(np.pi * x) * np.sin(np.pi * z)],
+                                axis=1)
+    result = solve_buoyant_flow_3d(
+        cases.cube(5, size=(H, H, H)), fluid_regions="fluid", mass_density=rho, dynamic_viscosity=mu,
+        thermal_conductivity=k, volumetric_heat_capacity=rho * cp, isobaric_expansion_coefficient=beta,
+        reference_temperature=293.15, gravitational_acceleration=(0.0, 0.0, -g),
+        prescribed_velocity={t: (0.0, 0.0, 0.0) for t in ALL}, prescribed_temperature={"z1": 293.15 - dT / 2},
+        inward_heat_flux={"z0": k * dT / H}, body_force_density=roll)
+    assert float(np.max(np.linalg.norm(result.velocity, axis=1))) * H / (k / (rho * cp)) > 10
+    assert not [w for w in result.warnings if w.startswith("at rest above onset")], result.warnings
+
+
 def test_a_box_of_unequal_widths_measures_its_onset_on_its_own_mesh():
     """A closed box 0.5 x 1 x 1 (n = 6, 3 x 6 x 6 cells) lies between the square boxes of its two widths, and the
     onset measured at its rest state (one eigenvalue solve at Ra 5000) is the one the G7 bisection on the sign of the
