@@ -13,6 +13,8 @@ import {temperatureColor,cutColor,srgbToLinear,UNITS} from './workspace-model3d.
 /** 3D flow: the cut's arrows as line segments (a shaft and two head strokes each, in the plane x_axis = const):
  * bases from the cut's origin_m shifted by ``shift``, the in-plane velocity scaled so the longest arrow is 0.9 of
  * the grid spacing. */
+const SHELL_GREY=[0.62,0.65,0.7];
+
 export function cutArrows(arrows,axis,shift=[0,0,0]){
  const b=decode(arrows.bases,Float32Array),v=decode(arrows.vectors,Float32Array),n=arrows.count,big=arrows.largest_in_plane?.value||0;
  const scale=big>0?0.9*arrows.spacing_m/big:0,c='xyz'.indexOf(axis),i1=(c+1)%3,i2=(c+2)%3,seg=[];
@@ -29,7 +31,11 @@ export function cutArrows(arrows,axis,shift=[0,0,0]){
 
 export class TemperatureView3D extends View3D{
  constructor(canvas,options){super(canvas,options);this.colorOf=options?.color||temperatureColor;   /* Y4: Compare's ΔT passes its own map */this.cut=null;this.lastHit=null;
-  this.outlineMaterial3=new THREE.LineBasicMaterial({color:0x111827});}   // X2: near-black, on neither colour map
+  this.outlineMaterial3=new THREE.LineBasicMaterial({color:0x111827});
+  // section 11.8: the see-through shell and the opaque touching faces of a contact pressure map
+  this.overlay=null;this.overlayMesh=null;
+  this.shellMaterial=new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide,transparent:true,opacity:0.22,depthWrite:false});
+  this.overlayMaterial=new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});}   // X2: near-black, on neither colour map
 
  /** X2: the selected face's boundary edges (edges of one of its triangles only), as line segments. */
  selectionOutline(){
@@ -75,8 +81,9 @@ export class TemperatureView3D extends View3D{
   const pos=new Float32Array(9*m),col=new Float32Array(9*m);let k=0;
   // the colour map once per position, not per triangle corner (each position is shared by several triangles); kept
   // in doubles, so every corner's colour is what colorOf gave it before
-  const T=this.temperature,base=new Float64Array(3*T.length);
-  for(let i=0;i<T.length;i++){const c=this.colorOf(T[i],this.tmin,this.tmax);base[3*i]=c[0];base[3*i+1]=c[1];base[3*i+2]=c[2];}
+  const T=this.temperature,base=new Float64Array(3*T.length),o=this.overlay;
+  // CAD version 17 section 11.8: under the touching faces of a contact (the overlay), the surface is a grey see-through shell
+  for(let i=0;i<T.length;i++){const c=o?SHELL_GREY:this.colorOf(T[i],this.tmin,this.tmax);base[3*i]=c[0];base[3*i+1]=c[1];base[3*i+2]=c[2];}
   for(let t=0;t<n;t++){
    const f=this.owner[t];if(!shown.has(f))continue;
    // X2: a selected face keeps its temperature colours (red is the scale's hot end); its outline marks it
@@ -88,10 +95,36 @@ export class TemperatureView3D extends View3D{
   }
   const g=new THREE.BufferGeometry();
   g.setAttribute('position',new THREE.BufferAttribute(pos,3));g.setAttribute('color',new THREE.BufferAttribute(col,3));
-  this.mesh=new THREE.Mesh(g,this.material);
+  this.mesh=new THREE.Mesh(g,o?this.shellMaterial:this.material);
   this.edges=new THREE.LineSegments(this.selectionOutline(),this.outlineMaterial3);
   this.scene.add(this.mesh,this.edges);
+  if(this.overlayMesh){this.scene.remove(this.overlayMesh);this.overlayMesh.geometry.dispose();this.overlayMesh=null;}
+  if(o){
+   const ix=o.indices,opos=new Float32Array(3*ix.length),ocol=new Float32Array(3*ix.length);
+   for(let q=0;q<ix.length;q++){const i=ix[q],c=this.colorOf(o.pressure[i],o.lo,o.hi);
+    for(let a=0;a<3;a++){opos[3*q+a]=o.positions[3*i+a];ocol[3*q+a]=srgbToLinear(c[a]);}}
+   const og=new THREE.BufferGeometry();
+   og.setAttribute('position',new THREE.BufferAttribute(opos,3));og.setAttribute('color',new THREE.BufferAttribute(ocol,3));
+   this.overlayMesh=new THREE.Mesh(og,this.overlayMaterial);this.scene.add(this.overlayMesh);
+  }
   this.applySection();this.render();
+ }
+
+ /** CAD version 17 section 11.8: draw the touching faces of a contact over the surface (set before load): {positions (about
+  * origin_m, as drawn), indices, pressure, lo, hi, centre, half}, the surface then a grey see-through shell; null draws the
+  * surface in its colours again. */
+ setOverlay(o){this.overlay=o??null;if(this.view)this.rebuild();}
+
+ /** Fit the camera to the overlay's faces (a pair chosen on its own), keeping the direction. */
+ frameOverlay(){
+  const o=this.overlay;if(!o||!this.cam)return;
+  const r=Math.hypot(...o.half),whole=radiusOf(this.view);
+  this.cam={...this.cam,target:[...o.centre],r:Math.max(1.5*r,0.05*whole),zoom:1};this.render();
+ }
+
+ applySection(){
+  super.applySection();
+  for(const m of [this.shellMaterial,this.overlayMaterial])if(m){m.clippingPlanes=this.material.clippingPlanes;m.needsUpdate=true;}
  }
 
  /** Move the drawn surface to new positions (the same vertices, a moving mode shape: cad_document_v17.md section 7),
