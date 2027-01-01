@@ -231,17 +231,21 @@ export function setBodySettings(doc,selection,set){
 
 // ---- interfaces ------------------------------------------------------------------------------------
 /**
- * Set the state of a pair of bodies (section 7): `separated` adds an entry with the bodies in the
- * order of their `new` features, `bonded` removes the entry in either order. Any two distinct bodies
- * of the model are accepted; Studio offers the pairs the worker reports as touching.
+ * Set the state of a pair of bodies (section 7): `separated`, or `contact` in a version 17 document (version 17
+ * section 11), adds an entry with the bodies in the order of their `new` features, or changes the state of the
+ * pair's entry in place, its bodies kept as written; `bonded` removes the entry in either order. Any two distinct
+ * bodies of the model are accepted; Studio offers the pairs the worker reports as touching. `contact` in an earlier
+ * document is refused by the reader (CAD_SCHEMA at the entry's state).
  */
 export function setInterfaceState(doc,a,b,state){
- if(state!=='separated'&&state!=='bonded')fail('CAD_SCHEMA','',`An interface is bonded or separated, not ${JSON.stringify(state)}.`,{state});
+ if(state!=='separated'&&state!=='bonded'&&state!=='contact')
+  fail('CAD_SCHEMA','',`An interface is bonded, separated or in contact, not ${JSON.stringify(state)}.`,{state});
  if(a===b)fail('CAD_SCHEMA','','An interface joins two different bodies.',{bodies:[a,b]});
- const present=doc.interfaces.some(x=>samePair(x,a,b));
- if(state==='bonded')return present?validateCadDocument({...doc,interfaces:doc.interfaces.filter(x=>!samePair(x,a,b))}):doc;
- if(present)return doc;
- return validateCadDocument({...doc,interfaces:[...doc.interfaces,{bodies:ordered(doc,a,b),state:'separated'}]});
+ const at=doc.interfaces.findIndex(x=>samePair(x,a,b));
+ if(state==='bonded')return at>=0?validateCadDocument({...doc,interfaces:doc.interfaces.filter(x=>!samePair(x,a,b))}):doc;
+ if(at>=0)return doc.interfaces[at].state===state?doc
+  :validateCadDocument({...doc,interfaces:doc.interfaces.map((x,i)=>i===at?{...x,state}:x)});
+ return validateCadDocument({...doc,interfaces:[...doc.interfaces,{bodies:ordered(doc,a,b),state}]});
 }
 
 // ---- conditions ------------------------------------------------------------------------------------
