@@ -221,6 +221,77 @@ def test_the_worst_frequency_and_the_worst_step_are_named():
     assert note.message.endswith("Of the instants looked at it is worst from 0.00026 to 0.01 s")
 
 
+@pytest.mark.parametrize("on", [range(17), range(9, 15)])
+def test_a_voltage_that_is_on_between_the_instants_looked_at(on):
+    """The checkerboard has an electrode of its own beside a bar that is fed all the time. Steps 9 to 14 are none of 0, 1, 2, 4, 8 and 16:
+    the one in which an electrode moves its largest charge is looked at too."""
+    times = [float(k) for k in range(17)]
+    document = transient(conductors(1e7), 1.0)
+    document["study"]["time"]["values"] = times
+    component = document["geometry"]["components"]["c"]
+    component["domain"]["xmax"], component["background"]["material"] = 5, "poor"
+    component["features"] += [{"name": f"bar{k}", "type": "rect", "x": 3.5, "y": k, "w": 1, "h": 1, "material": "good"} for k in (0, 1)]
+    component["boundary_tags"] = [{"tag": tag, "select": {"boundary": {"between": [one, "exterior"]}}}
+                                  for tag, one in (("fed", "a"), ("always", "bar0"), ("back", {"any": ["b", "bar1"]}))]
+    document["physics"]["p"]["prescribed_electric_potential"] = {"always": "1 V", "back": "0 V", "fed": {
+        "waveform": "table", "time": {"unit": "s", "values": times}, "values": {"unit": "V", "values": [float(k in on) for k in range(17)]}}}
+    (note,) = told(solved(document))
+    assert "the conductors a and b" in note.message
+
+
+def test_an_instant_that_moves_next_to_nothing_is_left_out(monkeypatch):
+    """Step 1 moves a uniform current, a little of it over the corner; step 2 a thousandth of that, all of it over the corner."""
+    from simcase._contact_currents import Steps
+    result = solved(harmonic(conductors(1e5), [1.0]))
+    mesh = result.mesh
+    steps = Steps(mesh, {**result.solver_arguments, "time": [0.0, 1.0, 2.0]})
+    corner = np.asarray(result.solved[0].current_density).real
+    uniform = np.zeros_like(corner)
+    uniform[:, 1] = corner[:, 1].mean()
+    said = []
+    monkeypatch.setattr(contact_without_area, "_tell", lambda doc, found, when: said.append(when))
+    for size, worst in ((1e-3, "0 to 1 s"), (1.0, "1 to 2 s")):
+        steps.found, steps.contacts = {}, None
+        steps.watch(1, 1.0, uniform)
+        steps.watch(2, 1.0, size * corner)
+        steps.flag(result.doc, [0.0, 1.0, 2.0])
+        assert said.pop().endswith(f"it is worst from {worst}")
+
+
+def test_a_current_that_goes_round_in_a_duct_is_told(judged):
+    """No electrode has a net current: the field drives it over the corner and back through the one electrode that joins both ends."""
+    document = duct(1e5, h=0.25)
+    entry = document["physics"]["p"]
+    del entry["prescribed_electric_potential"]
+    entry["floating_electrodes"] = [["bottom", "top"]]
+    assert len(told(solved(document))) == 1
+    assert 0.05 < judged[0][0] < 0.5                                            # of what goes round, most stays within a square
+
+
+@pytest.mark.parametrize("bottom", [{}, {"wall_sheet_conductance": {"bottom": "3e3 S"}}])
+def test_a_thin_wall_joins_what_meets_on_it(bottom):
+    """Two triangles of liquid meet at a point of the bottom; a thin wall there carries the current from one to the other."""
+    document = duct(1e5, h=0.25)
+    component = document["geometry"]["components"]["c"]
+    component["features"] = [{"name": "c", "type": "polygon", "material": "poor", "points": [[1, 0], [2, 1], [2, 2], [0, 2], [0, 1]]}]
+    entry = document["physics"]["p"]
+    entry.update({"solid_regions": ["c"], "prescribed_electric_potential": {"left": "1 mV", "right": "0 V"}})
+    entry.update(bottom)
+    assert len(told(solved(document))) == (not bottom)
+
+
+def test_the_steps_of_an_electrochemical_history_that_are_looked_at(monkeypatch):
+    """1, 2, 4 and the last, 7, and the long step 3, in which the terminals move their largest charge."""
+    from simcase import _contact_currents
+    document, seen, real = tertiary(1e5), [], _contact_currents._worst
+    document["physics"]["p"]["initial_concentration"] = {"M": "100 mol/m^3", "A": "100 mol/m^3"}
+    document["study"] = {"type": "transient", "time": {"unit": "s", "values": [0, 1, 2, 102, 103, 104, 105, 106]}}
+    monkeypatch.setattr(_contact_currents, "_worst",
+                        lambda doc, contacts, cases, *rest: seen.append([c[0] for c in cases]) or real(doc, contacts, cases, *rest))
+    (note,) = told(solved(document))
+    assert seen == [[1, 2, 3, 4, 7]] and "Of the instants looked at it is worst at" in note.message
+
+
 @pytest.mark.parametrize("kind", ["conductors at a frequency", "3D in time", "duct", "secondary"])
 def test_accept_acknowledges_it_and_no_answer_moves(kind, monkeypatch):
     document, ratio = KINDS[kind]

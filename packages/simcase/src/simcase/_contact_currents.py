@@ -16,13 +16,36 @@ import numpy as np
 from . import contact_without_area as contact
 
 #: the instants of a history that are looked at are the first ones, those with a number that is a power of two, and the last
-#: one; of these, the ones that move less than this part of the most that one of them moves are left out
+#: one; of these, the ones that move less than this part of the most that one of them moves are left out. Beside them, for every
+#: terminal, the one in which it moves its largest charge: a voltage may be on between the others only
 IDLE_STEP = 0.01
 
 
-def _worst(doc, mesh, cases, terminals, when, **more):
+class _Largest:
+    """The instant in which each terminal moves its largest charge, with what it is judged by."""
+
+    def __init__(self, contacts, terminals):
+        self.contacts, self.terminals, self.most, self.held = contacts, terminals, dict.fromkeys(terminals, 0.0), {}
+
+    def see(self, k, step, conductivity, density) -> float:
+        """C, or C/m: the largest charge that a terminal moves in the instant ``k`` of the length ``step``."""
+        brought = self.contacts.nodal(density)
+        balance = np.bincount(self.contacts.cells.ravel(), weights=brought.ravel(), minlength=self.contacts.n)
+        moved = {name: abs(float(balance[np.unique(nodes)].sum())) * step for name, nodes in self.terminals.items()}
+        for name, charge in moved.items():
+            if charge > self.most[name]:
+                self.most[name], self.held[name] = charge, (k, conductivity, density)
+        return max(moved.values(), default=0.0)
+
+    def instants(self) -> dict:
+        """``{k: (conductivity, current density)}``, without the terminals that carry next to nothing at any time."""
+        floor = contact.IDLE * max(self.most.values(), default=0.0)
+        return {k: case for name, (k, *case) in self.held.items() if self.most[name] > floor}
+
+
+def _worst(doc, contacts, cases, terminals, when, **more):
     """Tell the contact of the largest share among ``cases``, ``(label, conductivity, current density)``; ``when(label)`` names the one."""
-    contacts, found, label = contact.Contacts(mesh), None, None
+    found, label = None, None
     for name, conductivity, density in cases:
         if contacts.none(conductivity):
             continue
@@ -58,7 +81,7 @@ def flag_harmonic(doc, result) -> None:
     cases = [(f, np.abs(sigma - 2j * np.pi * f * eps), lambda s=s: np.asarray(s.current_density) * around)
              for f, s in zip(np.asarray(result.frequency, dtype=float).tolist(), result.solved)]
     many = len(cases) > 1
-    _worst(doc, mesh, cases, _terminals(a), lambda f: f". Of the frequencies it is worst at {f:.4g} Hz" if many else "")
+    _worst(doc, contact.Contacts(mesh), cases, _terminals(a), lambda f: f". Of the frequencies it is worst at {f:.4g} Hz" if many else "")
 
 
 class Steps:
@@ -70,25 +93,27 @@ class Steps:
         self.sigma = _cells(mesh, arguments["electrical_conductivity"]).astype(float)
         self.eps = _cells(mesh, arguments["relative_permittivity"]).real * epsilon_0
         self.around = _swept(mesh, arguments.get("coordinate_system") == "axisymmetric")
-        self.last, self.contacts, self.found = len(arguments["time"]) - 1, None, []
+        self.last, self.contacts, self.largest, self.found = len(arguments["time"]) - 1, None, None, {}
 
     def watch(self, k, step, density):
-        if k & (k - 1) and k != self.last:
-            return
         if self.contacts is None:
             self.contacts = contact.Contacts(self.mesh)
+            self.largest = _Largest(self.contacts, self.terminals)
         conductivity = self.eps if step is None else self.sigma + self.eps / step
         if self.contacts.none(conductivity):
             return
         density = density * self.around
-        brought = self.contacts.nodal(density)
-        balance = np.bincount(self.contacts.cells.ravel(), weights=brought.ravel(), minlength=self.contacts.n)
-        moved = max(abs(float(balance[nodes].sum())) for nodes in self.terminals.values()) * (1.0 if step is None else step)
-        self.found.append((moved, k, self.contacts.weight(conductivity, density, self.terminals)))
+        moved = self.largest.see(k, 1.0 if step is None else step, conductivity, density)
+        if not k & (k - 1) or k == self.last:
+            self.found[k] = moved, self.contacts.weight(conductivity, density, self.terminals)
 
     def flag(self, doc, time) -> None:
-        most = max((moved for moved, _k, _share in self.found), default=0.0)
-        told = [(share, k) for moved, k, share in self.found if share is not None and moved > IDLE_STEP * most]
+        most = max((moved for moved, _share in self.found.values()), default=0.0)
+        told = {k: share for k, (moved, share) in self.found.items() if moved > IDLE_STEP * most}
+        for k, case in (self.largest.instants() if self.largest else {}).items():
+            if k not in told:
+                told[k] = self.found[k][1] if k in self.found else self.contacts.weight(*case, self.terminals)
+        told = [(share, k) for k, share in sorted(told.items()) if share is not None]
         if told:
             share, k = max(told, key=lambda one: one[0][0])
             at = f"when the potentials act at {time[0]:.4g} s" if k == 0 else f"from {time[k - 1]:.4g} to {time[k]:.4g} s"
@@ -102,12 +127,12 @@ def flag_duct(doc, mesh, arguments, solved) -> None:
     terminals.update({"+".join(group): np.unique(np.concatenate([np.ravel(edges[tag]) for tag in group]))
                       for group in arguments.get("floating_electrodes") or ()})
     walls = [np.ravel(edges[tag]) for tag, s in (arguments.get("wall_sheet_conductance") or {}).items() if s > 0]
-    _worst(doc, mesh, [(None, _cells(mesh, arguments["electrical_conductivity"]), lambda: np.asarray(solved.current_density))], terminals,
+    _worst(doc, contact.Contacts(mesh), [(None, _cells(mesh, arguments["electrical_conductivity"]), lambda: np.asarray(solved.current_density))], terminals,
            lambda _label: "", skip=np.unique(np.concatenate(walls)) if walls else None, rounds=True)
 
 
 def flag_electrochemistry(doc, result) -> None:
-    """Of every state, or some instants of a history: the electrolyte, then the solid of the porous electrodes."""
+    """Of a steady state, or of some instants of a history: the electrolyte, then the solid of the porous electrodes."""
     from scipy.constants import physical_constants
     faraday, gas = (physical_constants[k][0] for k in ("Faraday constant", "molar gas constant"))
     a, mesh, solved = result.solver_arguments, result.mesh, result.solved
@@ -145,18 +170,29 @@ def flag_electrochemistry(doc, result) -> None:
 
     def when(k):
         return "" if time is None else f". Of the instants looked at it is worst at {float(time[k]):.4g} s"
-    cases = []
-    for k in chosen:
-        kappa, density = electrolyte(states[k])
-        if kappa.min() > 0:
-            cases.append((k, kappa, lambda density=density: density))
-    _worst(doc, mesh, cases, terminals, when)
+    contacts = contact.Contacts(mesh)
+
+    def judge(answer, ends):
+        """``answer(state)`` gives the conductivity and the current density of each cell, or None."""
+        cases, largest = {}, _Largest(contacts, ends)
+        for k in chosen if time is None else range(1, len(states)):
+            if (case := answer(states[k])) is not None and not contacts.none(case[0]):
+                if k in chosen:
+                    cases[k] = case
+                if time is not None:
+                    largest.see(k, float(time[k] - time[k - 1]), *case)
+        cases.update(largest.instants())
+        _worst(doc, contacts, [(k, kappa, lambda density=density: density) for k, (kappa, density) in sorted(cases.items())], ends, when)
+
+    def liquid(state):
+        kappa, density = electrolyte(state)
+        return (kappa, density) if kappa.min() > 0 else None
+    judge(liquid, terminals)
     solid = {r: getattr(porous.get(r), "electrical_conductivity", 0.0) for r in mesh.region_names}
     if any(solid.values()):
         # elsewhere there is no solid: a value so small that it joins nothing and carries nothing
         sigma = _cells(mesh, solid)
         sigma = np.maximum(sigma, sigma.max() * 1e-30)
         inside = sigma > sigma.max() * 1e-29
-        collectors = {tag: np.unique(edges[tag]) for tag in a.get("prescribed_electrode_potential") or {}}
-        _worst(doc, mesh, [(k, sigma, lambda k=k: np.where(inside[:, None], -sigma[:, None] * gradient(
-            np.nan_to_num(states[k].electrode_potential)), 0.0)) for k in chosen], collectors, when)
+        judge(lambda state: (sigma, np.where(inside[:, None], -sigma[:, None] * gradient(np.nan_to_num(state.electrode_potential)), 0.0)),
+              {tag: np.unique(edges[tag]) for tag in a.get("prescribed_electrode_potential") or {}})
