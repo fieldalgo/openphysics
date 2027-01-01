@@ -5592,10 +5592,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The mesh differs, and so do results that depend on it at the test's precision."
   - **Next action:** "These are measured again once meshes agree across platforms; until then they stay as they are."
   - **Impact:** macOS and Windows test results: not established: "Measured there: 5.05 %"
-- **Item** ([The mesher's rounding](platform-tests.md#the-meshers-rounding)): Test: `tests/simcase/test_em_electrostatic_actuation2d.py::test_a_soft_block_with_corners_keeps_its_limit_and_warns`; Platform: macOS; Registered criterion: its warning codes; Measured there: W-ACTUATION-MESH differs; Linux: as registered; Verdict: registered, not met (macOS)
+- **Item** ([The mesher's rounding](platform-tests.md#the-meshers-rounding)): Test: `tests/simcase/test_em_electrostatic_actuation2d.py::test_a_soft_block_with_corners_keeps_its_limit_and_warns`; Platform: macOS; Registered criterion: its warning codes; Measured there: W-ACTUATION-EARLY-INSTABILITY as well: the loss of stability counted on a state before the voltage maximum; Linux: the loss at the voltage maximum, 1439.75 V, whose lowest stiffness eigenvalue is -3.4e-10 (1.4e-2 one state before); Verdict: registered, not met (macOS)
   - **Cause:** "The mesh differs, and so do results that depend on it at the test's precision."
   - **Next action:** "These are measured again once meshes agree across platforms; until then they stay as they are."
-  - **Impact:** macOS and Windows test results: not established: "Measured there: W-ACTUATION-MESH differs"
+  - **Impact:** macOS and Windows test results: not established: "Measured there: W-ACTUATION-EARLY-INSTABILITY as well: the loss of stability counted on a state before the voltage maximum"
 - **Item** ([The mesher's rounding](platform-tests.md#the-meshers-rounding)): Test: `tests/simcase/test_homogenization_mesh_warning.py::test_two_errors_that_cancel_are_told`; Platform: macOS; Registered criterion: the warning names the effective stiffness; Measured there: names the shear modulus yz; Linux: as registered; Verdict: registered, not met (macOS)
   - **Cause:** "The mesh differs, and so do results that depend on it at the test's precision."
   - **Next action:** "These are measured again once meshes agree across platforms; until then they stay as they are."
