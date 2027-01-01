@@ -770,7 +770,12 @@ move one way, away from a contact, is not placed: add a support along that motio
 plain. A solve that does not settle where
 the bodies press, a contact solve above the memory
 limit and a contact result that fails its checks are refused with what to try (a smaller mesh size at the touching
-faces, a larger one, first order).
+faces, a larger one, first order). At second order a contact solve that cannot be factored within the memory limit is
+solved without a factor, and the run's details say *Solved by iteration with the AMG preconditioner: … iterations.*; it
+is refused only when that does not fit either, or, with the server missing PyAMG, with words that name it (`pip install
+pyamg`). A contact solve that would not end within the study's time limit stops itself and says how far it got (the
+seconds it ran and how many times it looked for where the bodies press), with what helps: a larger mesh size, fewer
+bodies in contact, or first order.
 
 The result of a structural run with a pair in contact lists each pair that touches under *Bodies in contact*: its
 pressing force, the force on the pair's first body as a vector, the pressing area and the touching area at the start,
