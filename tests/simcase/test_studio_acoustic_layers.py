@@ -756,3 +756,20 @@ def test_m8_a_cut_line_has_a_displacement_in_the_frame_only():
 def test_u7_each_regions_share_of_the_area():
     """A tube of 100 by 20 mm: the gas up to 25 mm, two regions of 10 and 15 mm, and the foam over the last 50 mm."""
     assert simcase.acoustic_places(EVERYTHING())["area_share"] == pytest.approx({"background": 0.25, "middle": 0.10, "rear": 0.15, "lining": 0.50}, rel=1e-12)
+
+
+def test_u9_a_plate_no_longer_touches_an_absorber_that_was_removed():
+    doc = example("perforated_lined_duct")
+    (region,), (plate,) = sound(doc)["porous_regions"], sound(doc)["perforated_plates"]
+    assert sound(doc)["perforated_plates"][plate]["porous_contact"] is True
+    left = ask("remove", doc, f"porous.{region}")["doc"]
+    assert "porous_contact" not in sound(left)["perforated_plates"][plate] and accepted(left) is None
+    # another absorber on the plate's other side: it still touches one
+    both = EVERYTHING()
+    del sound(both)["bonded_sheets"]
+    for name in ("middle", "rear"):
+        sound(both)["porous_regions"][name] = {"model": "delany_bazley_miki", "gas": "air"}
+    sound(both)["perforated_plates"]["plate"]["porous_contact"] = True
+    one = ask("remove", both, "porous.rear", button="rear")["doc"]
+    assert sound(one)["perforated_plates"]["plate"]["porous_contact"] is True
+    assert "porous_contact" not in sound(ask("remove", one, "porous.middle", button="middle")["doc"])["perforated_plates"]["plate"]
