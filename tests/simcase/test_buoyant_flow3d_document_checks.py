@@ -315,6 +315,17 @@ def test_a_box_of_unequal_widths_on_a_coarse_mesh_takes_the_extrapolated_onset(r
     assert [c for c, _m in found] == [code] and "split into eight" in found[0][1], found
 
 
+def test_a_box_heated_by_a_held_flux_is_judged_below_the_held_onset():
+    """The 20 mm air cube with a heat flux held below and its top held, at conduction Ra 3100 and 5 mm: below the held
+    onset (3393) but above its own (about 2750 on this mesh), so the rest is warned, the bound lowered for the face not
+    held."""
+    dt = 3100 / 834.3
+    _result, summary = solved(box(20, 20, [("air", 20)], {"air": AIR}, 5.0, prescribed_temperature=kelvin(top=293.15),
+                                  inward_heat_flux={"bottom": f"{0.0257 * dt / 0.02!r} W/m^2"}))
+    (text,) = [d["message"] for d in summary["diagnostics"] if d["code"] == "W-REST-ABOVE-ONSET"]
+    assert "is not held at a temperature" in text, text
+
+
 def test_a_box_heated_from_above_has_no_thermal_layer_warning():
     """A 20 mm air cube held 30 K warmer at its top, at 10 mm: a stable layer (its conduction field falls along g,
     curl-free). The coarse mesh's spurious flow makes its heat 7 % high, and the mesh check says so."""

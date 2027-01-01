@@ -740,6 +740,20 @@ def _faces_across(system, parent, direction):
     return tuple(out)
 
 
+def _conductances(faces, temperature, conduction, dofs, wall_heat, conduction_heat):
+    """(the conductance, that of conduction): the wall heat over the area-mean temperature difference of the region's
+    two faces across g (_faces_across; its range where it has none). With a heat flux held the heat is that of
+    conduction whatever the flow does, and the flow shows in that difference; not in the range, which a rising plume
+    widens just above onset."""
+    if faces[0] is not None and faces[1] is not None:
+        across = _face_mean(faces[0], temperature) - _face_mean(faces[1], temperature)
+        rest_across = _face_mean(faces[0], conduction) - _face_mean(faces[1], conduction)
+    else:
+        across, rest_across = float(np.ptp(np.asarray(temperature)[dofs])), float(np.ptp(np.asarray(conduction)[dofs]))
+    tiny = np.finfo(float).tiny
+    return wall_heat / max(across, tiny), conduction_heat / max(rest_across, tiny)
+
+
 def _face_mean(face, temperature):
     """The area mean of a P2 temperature over triangles (the edge-midpoint rule, exact for quadratics)."""
     nodes, area = face
@@ -1001,13 +1015,8 @@ def _warnings(system, temperature, velocity, heat):
                 # shows in the range instead (with both temperatures held, the ranges are the same). One-sided: where
                 # a rest state exists, less than conduction is a coarse mesh's spurious flow, not convection
                 tiny = np.finfo(float).tiny
-                if faces[0] is not None and faces[1] is not None:   # the area-mean difference across g
-                    across = _face_mean(faces[0], temperature) - _face_mean(faces[1], temperature)
-                    rest_across = _face_mean(faces[0], conduction) - _face_mean(faces[1], conduction)
-                else:                                                # no faces across g: the region's range
-                    across, rest_across = dT, float(np.ptp(conduction[dofs]))
-                conductance = wall_heat / max(across, tiny)
-                rest_conductance = conduction_heat / max(rest_across, tiny)
+                conductance, rest_conductance = _conductances(faces, temperature, conduction, dofs, wall_heat,
+                                                              conduction_heat)
                 conducting = (conductance - rest_conductance <= REST_HEAT * max(rest_conductance, tiny)
                               and _rest_exists(system, parent, conduction, direction))
                 if peclet < REST_PECLET or conducting:
