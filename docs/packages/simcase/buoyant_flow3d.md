@@ -364,4 +364,11 @@ the calls before it. No judged run had taken the path where the onset is not mea
 - Where nothing drives a fluid part (gravity or beta 0 there, no body force, no traction, every prescribed velocity
   zero) its velocity and pressure are set to exactly 0 after each Newton step, and the run is conduction (the
   2D engine's rule, with beta added).
+- Temperature differences of a few mK are judged by the mesh check, not floored. A 60 mm water cube side-heated
+  by 1 mK and by 10 mK, on a 20 mm mesh (3 cells across; Ra 3.0e3 and 3.0e4), gives `W-MESH-CHANGE` at 3.4 % and
+  7.5 %; the 10 mK one also gives `W-THERMAL-LAYER`.
+- `W-THERMAL-LAYER` is left out only for a layer heated from above whose conduction field is curl-free. The 20 mm air
+  cube held 30 K warmer at its top keeps the warning at 6.7 mm when one side is also cooled by convection
+  (h = 10 W/(m² K)) or heated by 20 W/m², although the mesh check measures only 1.7 % and 0.26 % there (below its
+  2.3 %).
 - Headless: Python and the CLI only.
