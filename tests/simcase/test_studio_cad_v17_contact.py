@@ -311,7 +311,7 @@ def test_a_torus_contact_face_gets_the_normal_of_its_torus(native):
     assert refusal is None, refusal
     solid = prepared["solid"]
     (tag,) = [c["tag"] for c in solid["contacts"]]
-    face = cad_structure.contact_surface(solid, tag)
+    (face,) = cad_structure.contact_surface(solid, tag)["faces"]
     assert face["surface"] == "torus" and len(face["points_m"]) >= 7
     points = np.asarray(face["points_m"])
     normals, distance = contact_surface_normals("torus", points, np.asarray(face["rough"]))
@@ -412,12 +412,92 @@ def test_a_free_form_contact_face_gets_the_curved_warning():
     from simcase.studio import cad_structure
     engine = [dict(code="W-CONTACT-P1-CURVED", message="contact pair 1 lies on a curved face ..."),
               dict(code="W-CONTACT-COARSE", message="contact pair 0 ...")]
-    contacts = [dict(tag="~a|b", surface="other"), dict(tag="~c|d", surface="torus"), dict(tag="~e|f"),
-                dict(tag="~g|h", surface="plane")]
-    got = cad_structure.curved_warnings(contacts, [None, object(), None, None], engine)
+    assert cad_structure.face_fit(dict(surface="other")) == (None, "free-form")
+    assert cad_structure.face_fit(dict(surface="plane")) == (None, None)
+    got = cad_structure.curved_warnings([True, False, False, False], engine)
     assert [w["code"] for w in got] == ["W-CONTACT-COARSE", "W-CONTACT-P1-CURVED", "W-CONTACT-P1-CURVED"]
     assert got[1]["message"].startswith("contact pair 0 lies on a curved face") and got[2] == engine[0]
-    assert cad_structure.curved_warnings(contacts[2:], [None, None], []) == []
+    assert cad_structure.curved_warnings([False, False], []) == []
+
+
+def test_a_face_whose_fit_cannot_be_used_takes_its_facets_normals():
+    """Section 11.5: a curved face with too few points for its surface, or whose fit misses its points by more than
+    FIT_TOLERANCE of its size (points of another surface), is not fitted: it takes its facets' normals, and the pair is
+    marked for W-CONTACT-P1-CURVED, rather than failing the run or taking a wrong surface's normal."""
+    import numpy as np
+    from simcase.studio import cad_structure
+    few = dict(surface="cone", points_m=np.eye(3).tolist(), rough=np.eye(3).tolist())
+    fn, reason = cad_structure.face_fit(few)
+    assert fn is None and "too few points" in reason
+    t = np.linspace(0, np.pi / 2, 9)
+    wall = [[0.01 * np.cos(a), 0.01 * np.sin(a), z] for a in t for z in (0.01, 0.015, 0.02)]
+    floor = [[r * np.cos(a), r * np.sin(a), 0.01] for a in t for r in (0.004, 0.008)]
+    rough = [[np.cos(a), np.sin(a), 0.0] for a in t for _ in range(3)] + [[0.0, 0.0, -1.0]] * len(floor)
+    fn, reason = cad_structure.face_fit(dict(surface="cylinder", points_m=wall + floor, rough=rough))
+    assert fn is None and "misses its points" in reason
+    fn, reason = cad_structure.face_fit(dict(surface="cylinder", points_m=wall, rough=rough[:len(wall)]))
+    assert fn is not None and reason is None
+
+
+def test_each_point_takes_the_face_of_the_triangle_it_lies_in():
+    """Section 11.5: the face of a point is that of the slave triangle holding it, not of the nearest face: two
+    triangles meeting at a right angle (a wall and a floor), points just inside each near their shared edge."""
+    import numpy as np
+    from simcase.studio import cad_structure
+    corners = np.array([[[0, 0, 0], [1, 0, 0], [0, 0, 1]], [[0, 0, 0], [0, 1, 0], [1, 0, 0]]], dtype=float)
+    locate = cad_structure._FaceOf(corners, [4, 7])
+    points = np.array([[0.2, 0.0, 0.05], [0.2, 0.05, 0.0], [0.6, 0.0, 0.3], [0.1, 0.6, 0.0]])
+    assert locate(points).tolist() == [4, 7, 4, 7]
+    with pytest.raises(ValueError):
+        locate(np.array([[5.0, 5.0, 5.0]]))
+
+
+def pin_in_hole(order, two=False):
+    """A pin in a blind hole (r 10 mm, 10 mm deep) of a 20 mm block, a quarter by symmetry, the block's bottom fixed
+    and 10 MPa on the pin's top: the pair touches a cylinder and a plane at once."""
+    import cad_enclosure_docs as D
+    from simcase.studio import cad_replay
+    C = 60.0
+    cmds = [D.rect("s1", "XY", 0, 0, 20, 20, "a"), D.ext("e2", "s1", "body3", "new", 20),
+            D.circle("s3", "wp1", 0, 0, 10, "h"), D.ext("e4", "s3", "body3", "cut", 10),
+            D.circle("s5", "wp1", 0, 0, 10, "p"), D.ext("e6", "s5", "body8", "new", 10)]
+    for n, box in ((10, (-C, -C, C, 0)), (12, (-C, -C, 0, C))):
+        cmds += [D.rect(f"s{n}", "XY", *box, f"q{n}"), D.ext(f"e{n + 1}", f"s{n}", "body8", "cut", 40)]
+    doc, refusal = cad_heat.upgrade_to_v6(D.doc(cmds, [D.wp(1, 10)]))
+    assert refusal is None, refusal
+    doc = dict(doc, version=17)
+    got = cad_replay.replay(doc)
+    assert got["ok"], got
+    table = {b["id"]: b["face_table"] for b in got["bodies"]}
+    find = lambda body, axis, value: [f["reference"] for f in table[body] if f["surface"] == "plane"    # noqa: E731
+                                      and abs(f["centroid_mm"][axis] - value) < 1e-6]
+    mat = dict(id="mat90", name="Steel", thermal_conductivity=50.0, density=7800.0, specific_heat=500.0,
+               young_modulus=2.0e11, poisson_ratio=0.3, thermal_expansion=1.2e-5)
+    conds = [dict(kind="displacement", dx=0, faces=find("body3", 0, 0.0) + find("body8", 0, 0.0)),
+             dict(kind="displacement", dy=0, faces=find("body3", 1, 0.0) + find("body8", 1, 0.0)),
+             dict(kind="fixed", faces=find("body3", 2, 0.0)), dict(kind="pressure", pa=1e7, faces=find("body8", 2, 20.0))]
+    return dict(doc, next_id=200, materials=[mat], bodies=[dict(body="body3", material="mat90"), dict(body="body8", material="mat90")],
+                interfaces=[{"bodies": ["body8", "body3"], "state": "contact"}],
+                conditions=[dict(c, id=f"bc{80 + i}", unresolved=[]) for i, c in enumerate(conds)],
+                studies=[dict(id="study99", name="S", kind="structural", element_order=order)])
+
+
+@pytest.mark.parametrize("order", [1, 2])
+def test_a_pin_touching_a_cylinder_and_a_plane_takes_each_faces_normal(native, order):
+    """Section 11.5: each CAD face of a pair gets its own normal, so a pin pressed into a blind hole carries the load on
+    the hole's floor and presses its wall only as far as its Poisson expansion does. The axial force is the load on
+    the pin's top (its meshed area), the wall's radial force on the quarter is under that of a rigid wall,
+    nu / (1 - nu) p r h, the largest pressure is of the order of the load and the sides do not overlap (a fit of one
+    surface to both faces gave 22 GPa and 0.028 mm at order 1)."""
+    import math
+    out = cad_study.run(pin_in_hole(order), "study99", 2.0, jobs=Jobs(), reuse=False)
+    assert out.get("ok"), out
+    c = out["record"]["values"]["contacts"]["~body3|body8"]
+    top = 1e7 * math.pi * 0.01 ** 2 / 4
+    assert c["force_n"][2] == pytest.approx(top, rel=0.01)
+    rigid = 0.3 / 0.7 * 1e7 * 0.01 * 0.01
+    assert 0 < -c["force_n"][0] < rigid and 0 < -c["force_n"][1] < rigid
+    assert c["max_pressure_pa"] < 5e7 and c["max_overlap_mm"] < 1e-3
 
 
 def test_a_load_that_lifts_a_body_off_is_refused_with_the_motion_and_its_sense(native):
