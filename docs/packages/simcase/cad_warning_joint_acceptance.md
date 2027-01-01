@@ -40,7 +40,7 @@ is h = diagonal / 20 = 1.0794 mm with 16 pieces on the bore.
 | WR2 | registered | The same box, the document not recording acceptance: refused as today | `CAD_IMPORT` `invalid`, naming the failed tests |
 | WR3 | registered | A closed solid failing a kernel test the contract does not list stays refused | `CAD_IMPORT` `invalid`, also with acceptance recorded; fixture `s8_box_vertex_gap_wide.step`, which also fails SmVertex test #1, failed by none of the six NIST files |
 | WR4 | registered | A closed solid whose kernel volume disagrees with an independent volume stays refused | `CAD_IMPORT` `invalid`, also with acceptance recorded; fixture `s8_box_face_off.step` (fails SmBrep tests #0 to #3 only; kernel 1015.0 against display 1000.04 mm³, \|ΔV\| / (A c) = 2.49 against version 16 section 4.9's bound of 1) |
-| WR5 | registered | A closed solid that passes every kernel test while its kernel volume disagrees with its display volume (no warning path) | undecided: a maintainer decision. Now (fixture `s8_box_face_lift.step`, top plane 0.15 mm above its edges): no kernel test fails; opens without a warning; kernel and mesh volume 1015.0 mm³, display 1000.0 mm³, bounding box and area of the edges; \|ΔV\| / (A c) = 2.5 |
+| WR5 | registered | A closed solid that passes every kernel test while its kernel volume disagrees with its display volume | decided (a maintainer decision, version 16 section 4.10): opens with and without acceptance recorded, accepts nothing, is not refused, and warns through the import entry's `volume_check` with `exceeds` true. Fixture `s8_box_face_lift.step`, top plane 0.15 mm above its edges: no kernel test fails; kernel 1015.0 mm³, display 1000.0 mm³, \|ΔV\| / (A c) = 2.5. Registered undecided on 2026-12-23 |
 | JS1 | registered | Two bonded tubes at order 1: each body's surface stress at the joint, and no averaging across it | a value per body at every joint vertex; inner mean 222.35–358.16 MPa, outer 69.70–110.75 MPa; inner above outer at every joint vertex; per-body largest values unchanged |
 | JS2 | registered | The same tubes at order 2 | inner mean 248.50–327.02 MPa, outer 77.90–101.12 MPa; separated as JS1 |
 | JS3 | registered | One body: the record is the same to the bit as before the change | the inner tube alone equals main `35c223929`'s record to the bit |
@@ -55,11 +55,11 @@ read from its message and matched by class, number and name. WR1's accepted box 
 heat and once as a structural study, and both records must end with `accepted_bodies`. JS documents are built with
 the stage 6b structure runner's builder. Each surface vertex belongs to the bodies of its triangles, and the joint
 vertices are those at radius 12.5 mm. JS1's largest values per body and JS3's digests of `field`, `values`,
-`surface` and `mesh` are held in the runner, measured on main `35c223929` on 2026-12-23. WR5 is reported and skipped,
-since its expectation is undecided. The file is registered with the CAD worker files; it takes about 11 s, so no test
+`surface` and `mesh` are held in the runner, measured on main `35c223929` on 2026-12-23. WR5 must open
+with the section 4.10 warning. The file is registered with the CAD worker files; it takes about 11 s, so no test
 is on the slow list.
 
-Measured on main `382636c12a` with its own worker, 2027-01-01 (9 passed, WR5 skipped):
+Measured on main `382636c12a` with its own worker, 2027-01-01 (all 9 pass):
 
 | Case | Got |
 |---|---|
@@ -67,7 +67,7 @@ Measured on main `382636c12a` with its own worker, 2027-01-01 (9 passed, WR5 ski
 | WR2 | `CAD_IMPORT` `invalid`, naming SmBrep #0–#3 |
 | WR3 | `CAD_IMPORT` `invalid` with and without the key, naming SmBrep #0–#3 and SmVertex #1 "Bad Vertex Gap" (not listed); the listing gives `acceptable` null |
 | WR4 | `CAD_IMPORT` `invalid` with and without the key; the listing's `volume_check` ratio 2.493 (1015.0 against 1000.04 mm³) |
-| WR5 | undecided, skipped. It opens with and without the key, with no `accepted` and with a section 4.10 `volume_check` of ratio 2.500, `exceeds` true (kernel 1015.0 mm³, display 1000.0 mm³). Section 4.10 now makes this a warning in the import's entry; the corpus still records the expectation as undecided. |
+| WR5 | opens with and without the key, with no `accepted` and no refusal; `volume_check` ratio 2.500, `exceeds` true (kernel 1015.0 mm³, display 1000.0 mm³), in the listing and the import entry |
 | JS1 | 57 joint positions, each with a value per body: inner mean 269.04 MPa, outer 91.52 MPa, inner above outer everywhere (by 161.95 MPa at least); largest values per body equal to main `35c223929`'s; `analysis_adapter` 3 |
 | JS2 | 57 positions: inner mean 260.72 MPa, outer 95.98 MPa, inner above outer everywhere (by 163.07 MPa at least) |
 | JS3 | `field`, `values`, `surface` and `mesh` equal to main `35c223929`'s to the bit; `analysis_adapter` 2 |

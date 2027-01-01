@@ -5,8 +5,8 @@ unchanged.
 
 WR: the import of a solid that fails only the kernel tests version 16 section 4.9 lists. The document records
 acceptance with the import key ``"accept": "kernel_check"``; the listing (``step_list``) and the replay give the
-tests, and every record of a run in which the body was accepted ends with ``accepted_bodies``. WR5's expectation is
-undecided in the corpus: its test reports what the server does and is skipped, not passed.
+tests, and every record of a run in which the body was accepted ends with ``accepted_bodies``. WR5, a volume
+disagreement with no failed test, opens with the warning of section 4.10 (the import's ``volume_check``).
 
 JS: two bonded quarter tubes (plane strain) through Studio's study run, built with the stage 6b structure runner's
 document builder. A surface vertex belongs to the bodies of its triangles (``triangle_faces``, ``faces[].minus``);
@@ -187,18 +187,20 @@ def wr4():
 
 
 def wr5():
+    """Opens with and without the key, accepts nothing, and warns through the import's volume check (4.10)."""
+    e = CASES["WR5"]["expect"]
     name = fixture_of("WR5")
-    _, solid = listed(name)
-    facts = {"listed_volume_check": solid.get("volume_check"), "acceptable": solid.get("acceptable")}
+    got = {}
     for accept in (False, True):
         reply = replayed(name, accept)
-        facts["accept" if accept else "plain"] = (
-            {"opens": True, "volume_mm3": reply["bodies"][0]["measure"]["volume"],
-             "accepted": reply["bodies"][0].get("accepted"),
-             "volume_check": reply["bodies"][0]["import"].get("volume_check")} if reply["ok"]
-            else {"opens": False, "code": reply["code"], "reason": (reply.get("params") or {}).get("reason")})
-    pytest.skip(f"WR5's expectation is undecided in the corpus ({CASES['WR5']['expect']}); measured: "
-                + json.dumps(facts, sort_keys=True))
+        assert reply["ok"] is e["opens"] and (reply["ok"] or not e["refused"]), reply
+        (body,) = reply["bodies"]
+        assert "accepted" not in body, body                   # "accepted": "none"
+        check = body["import"]["volume_check"]
+        assert check["exceeds"] is True and check["ratio"] > 1, check
+        got["accept" if accept else "plain"] = {"volume_mm3": body["measure"]["volume"], "volume_check": check}
+    assert listed(name)[1]["volume_check"]["exceeds"] is True, listed(name)[1]   # warned before importing too
+    return got
 
 
 # ---- JS: joint stress of bonded bodies ---------------------------------------------------------
