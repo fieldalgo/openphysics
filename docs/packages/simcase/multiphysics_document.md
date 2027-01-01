@@ -289,9 +289,12 @@ it is solved once, with the temperature the loop ended at. In the document of th
   A CAD study's table is read with σ linear instead. Between two points the two differ: for
   `physmat:copper_vs_temperature` by 1.6 % at most, at 450 K between its points at 400 K and 500 K. Neither rule is
   changed here.
-- **`initial_temperature`** of the electric entry is required with this link, and refused without it. The first electric
-  solve takes its conductivity there. Where a voltage has more than one steady state it decides which one the loop
+- **`initial_temperature`** of the electric entry is required when the entry is in a loop, and refused without this link.
+  The first electric solve takes its conductivity there. Where a voltage has more than one steady state it decides which one the loop
   goes to; the temperature of the cold body is the usual choice.
+  When the heat entry takes nothing back from the electric one there is no loop: the heat is solved first, no start is
+  needed, and one that is written is checked and reported unused (`I-UNUSED-PROPERTY`). Until the review of this link it was
+  required there too; that was changed after the checks below were registered.
 - **The electric result** adds `evaluation_temperature` (K, per node), the temperature its conductivity was taken at. It
   differs from the heat result's temperature by at most the loop's tolerance.
 - **Warnings** are those of the entries' own kinds and, each of the last solve, those a `joule.steady3d` document of the
@@ -321,7 +324,7 @@ Each before any mesh is built:
 | Problem | Code and path |
 |---|---|
 | a conductivity model or table without the link | `E-CONTRACT` at `materials.<m>.electrical_conductivity`, as before |
-| `initial_temperature` without the link / the link without it | `E-CONTRACT` / `E-KEY-MISSING` at `physics.<dc>.initial_temperature` |
+| `initial_temperature` without the link / a loop without it | `E-CONTRACT` / `E-KEY-MISSING` at `physics.<dc>.initial_temperature` |
 | the link, and every conductivity a constant | `E-CONTRACT` at `couplings.<name>.to` |
 | the link without an accepted loop | `E-COUPLING-CYCLE` at `study.loops`, with an entry to add |
 | a loop judged on `dc.joule_power_density` | `E-CONTRACT` at `study.loops[i].tolerance.port`: this field is not relaxed and has no residual |
@@ -357,7 +360,7 @@ take their place, and the steady states end at V\*² = 4k/(σ₀|α|), 0.3162 V.
 | TF13 two materials in series, one constant, against a one-dimensional integration: temperature | ≤ 1e-3; last order ≥ 1.8 | 1.4e-3, 2.7e-4, 8.1e-5; orders 2.33, 1.73: **registered, not met: 1.73 < 1.8** (not asserted; the error is within its threshold) |
 | TF13 the current of the same bar | ≤ 1e-3; last order ≥ 1.8 | 1.1e-3, 2.7e-4, 6.8e-5 (2.00) |
 | TF14 the offered loop (1e-6 K, 30 iterations, 0.5) at 0.9 V\* and 0.99 V\* | the advice fits, and more iterations end it | 56 and 589 iterations at 1.25 mm; at 30 the run says "still falling" with an estimate, and ends when given more |
-| No steady state: the bar and the cooled body at 1.05 of the limit | no result, by name, on every mesh | `E-OUTSIDE-VALID` in all |
+| No steady state: the bar and the cooled body at 1.05 of the limit | no result, by name, on every mesh | `E-OUTSIDE-VALID` in all six |
 | Recorded, not a gate: the bar at 1.01 V\* | | no answer on any of the three meshes |
 
 TF13 was measured once more at 0.3125 mm after its result was seen, as an observation: 2.0e-5, order 2.04 from

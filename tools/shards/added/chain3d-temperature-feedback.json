@@ -1,7 +1,7 @@
 {
  "durations": {
   "seconds": {
-   "tests/simcase/test_multiphysics_chain3d_feedback.py": 160.0
+   "tests/simcase/test_multiphysics_chain3d_feedback.py": 175.0
   }
  },
  "slow_tests": {
@@ -11,20 +11,22 @@
    "tests/simcase/test_multiphysics_chain3d_feedback.py::test_tf1_to_tf4_the_bar_converges_to_the_closed_forms[meshloom-0.004]": 13.3,
    "tests/simcase/test_multiphysics_chain3d_feedback.py::test_tf1_to_tf4_the_bar_converges_to_the_closed_forms[meshloom--0.004]": 16.2,
    "tests/simcase/test_multiphysics_chain3d_feedback.py::test_tf13_two_materials_in_series_converge_to_the_one_dimensional_integration": 11.6,
-   "tests/simcase/test_multiphysics_chain3d_feedback.py::test_the_finest_mesh_has_no_answer_past_the_limit[1.01]": 16.6,
-   "tests/simcase/test_multiphysics_chain3d_feedback.py::test_the_finest_mesh_has_no_answer_past_the_limit[1.05]": 6.0
+   "tests/simcase/test_multiphysics_chain3d_feedback.py::test_the_finest_mesh_has_no_answer_past_the_limit[bar 1.01]": 16.6,
+   "tests/simcase/test_multiphysics_chain3d_feedback.py::test_the_finest_mesh_has_no_answer_past_the_limit[bar 1.05]": 6.0,
+   "tests/simcase/test_multiphysics_chain3d_feedback.py::test_the_finest_mesh_has_no_answer_past_the_limit[cooled 1.05]": 13.3
   },
   "other_tests_seconds": {
    "tests/simcase/test_multiphysics_chain3d_feedback.py": 58.0
   },
   "listed_below_the_limit": {
-   "tests/simcase/test_multiphysics_chain3d_feedback.py::test_tf1_to_tf4_the_bar_converges_to_the_closed_forms[extrude-0.004]": "one of seven solves on the finest mesh of this file that add up to 100 s; the two coarser meshes run on every pull request",
-   "tests/simcase/test_multiphysics_chain3d_feedback.py::test_tf1_to_tf4_the_bar_converges_to_the_closed_forms[extrude--0.004]": "one of seven solves on the finest mesh of this file that add up to 100 s; the two coarser meshes run on every pull request",
-   "tests/simcase/test_multiphysics_chain3d_feedback.py::test_tf1_to_tf4_the_bar_converges_to_the_closed_forms[meshloom-0.004]": "one of seven solves on the finest mesh of this file that add up to 100 s; the two coarser meshes run on every pull request",
-   "tests/simcase/test_multiphysics_chain3d_feedback.py::test_tf1_to_tf4_the_bar_converges_to_the_closed_forms[meshloom--0.004]": "one of seven solves on the finest mesh of this file that add up to 100 s; the two coarser meshes run on every pull request",
-   "tests/simcase/test_multiphysics_chain3d_feedback.py::test_tf13_two_materials_in_series_converge_to_the_one_dimensional_integration": "one of seven solves on the finest mesh of this file that add up to 100 s; the two coarser meshes run on every pull request",
-   "tests/simcase/test_multiphysics_chain3d_feedback.py::test_the_finest_mesh_has_no_answer_past_the_limit[1.01]": "one of seven solves on the finest mesh of this file that add up to 100 s; the two coarser meshes run on every pull request",
-   "tests/simcase/test_multiphysics_chain3d_feedback.py::test_the_finest_mesh_has_no_answer_past_the_limit[1.05]": "one of seven solves on the finest mesh of this file that add up to 100 s; the two coarser meshes run on every pull request"
+   "tests/simcase/test_multiphysics_chain3d_feedback.py::test_tf1_to_tf4_the_bar_converges_to_the_closed_forms[extrude-0.004]": "one of eight solves on the finest mesh of this file that add up to 115 s; the two coarser meshes run on every pull request",
+   "tests/simcase/test_multiphysics_chain3d_feedback.py::test_tf1_to_tf4_the_bar_converges_to_the_closed_forms[extrude--0.004]": "one of eight solves on the finest mesh of this file that add up to 115 s; the two coarser meshes run on every pull request",
+   "tests/simcase/test_multiphysics_chain3d_feedback.py::test_tf1_to_tf4_the_bar_converges_to_the_closed_forms[meshloom-0.004]": "one of eight solves on the finest mesh of this file that add up to 115 s; the two coarser meshes run on every pull request",
+   "tests/simcase/test_multiphysics_chain3d_feedback.py::test_tf1_to_tf4_the_bar_converges_to_the_closed_forms[meshloom--0.004]": "one of eight solves on the finest mesh of this file that add up to 115 s; the two coarser meshes run on every pull request",
+   "tests/simcase/test_multiphysics_chain3d_feedback.py::test_tf13_two_materials_in_series_converge_to_the_one_dimensional_integration": "one of eight solves on the finest mesh of this file that add up to 115 s; the two coarser meshes run on every pull request",
+   "tests/simcase/test_multiphysics_chain3d_feedback.py::test_the_finest_mesh_has_no_answer_past_the_limit[bar 1.01]": "one of eight solves on the finest mesh of this file that add up to 115 s; the two coarser meshes run on every pull request",
+   "tests/simcase/test_multiphysics_chain3d_feedback.py::test_the_finest_mesh_has_no_answer_past_the_limit[bar 1.05]": "one of eight solves on the finest mesh of this file that add up to 115 s; the two coarser meshes run on every pull request",
+   "tests/simcase/test_multiphysics_chain3d_feedback.py::test_the_finest_mesh_has_no_answer_past_the_limit[cooled 1.05]": "one of eight solves on the finest mesh of this file that add up to 115 s; the two coarser meshes run on every pull request"
   }
  }
 }

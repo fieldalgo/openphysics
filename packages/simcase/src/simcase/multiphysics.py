@@ -650,6 +650,13 @@ def _taken_as_sent(edge, types) -> bool:
     return edge.input in kind_of_type(types[edge.target]["type"]).coupling.as_sent
 
 
+def in_a_cycle(tree, name) -> bool:
+    """Whether the couplings of the document put ``physics.<name>`` in a cycle (``tree`` has passed ``_check_couplings``)."""
+    edges = [_Edge(cname, *c["from"].split(".", 1), *c["to"].split(".", 1), "", "")
+             for cname, c in (tree.get("couplings") or {}).items()]
+    return any(name in group for group in solve_order(list(tree["physics"]), edges) if len(group) > 1)
+
+
 def _loop_proposal(group, edges, tree) -> dict:
     """The accepted-loop entry a cycle without one is offered: its first member's first output
     inside the cycle carries the tolerance, in that port's unit. A field that is taken as it is

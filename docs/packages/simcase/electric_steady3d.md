@@ -63,7 +63,7 @@ result.save("out/")                                   # summary.json, fields.npz
 | `physics.<name>.prescribed_electric_potential` | `{boundary name: potential}` in V. Required: at least one. |
 | `physics.<name>.preconditioner` | `"diagonal"` or `"amg"`: solve a large model by iteration whatever its shape. Without it the shape decides, as for the electric solve of [`joule.steady3d`](joule_steady3d.md#large-models-by-iteration) |
 | `materials.<m>.electrical_conductivity` | one constant value in S/m, more than zero, for every region whose material is `m`; in a multiphysics document that couples a temperature into this entry, also a `linear_resistivity` model or a physmat table ([there](multiphysics_document.md#a-conductivity-that-follows-the-temperature)) |
-| `physics.<name>.initial_temperature` | K, where a coupled loop starts; required with a coupled temperature and a conductivity model, and taken only then |
+| `physics.<name>.initial_temperature` | K, where a coupled loop starts; required in such a loop, and taken only with a coupled temperature |
 | `physics.<name>.accept` | `{code: reason}`: acknowledges a warning of the run, so that `run --strict` passes it. The type's own solve raises none; the mesh of a curved shape can raise `W-CURVED-VOLUME` |
 | `mesh.element_size` | required, as for `thermal.steady3d` |
 

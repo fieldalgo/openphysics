@@ -402,19 +402,14 @@ def _models(materials, regions) -> dict:
 
 
 def _validate_coupled_model(p, path, plan, materials):
-    """``electric.steady3d`` with a coupled temperature: ``initial_temperature`` is required beside a conductivity
-    model and lies inside every model's range. With constant conductivities only, the document is refused at the
-    coupling (``_coupling_check_document``)."""
+    """``electric.steady3d`` with a coupled temperature: the models' own checks, and a given ``initial_temperature``
+    inside every model's range. Whether it is needed, and that some conductivity is a model, is the whole document's
+    to check (``_coupling_check_document``)."""
     from .electric_joule import _model_checks
-    models = _models(materials, plan.regions)
-    if not models:
-        return
-    if START_KEY not in p:
-        _refuse(f"{path}.{START_KEY}: required with a coupling into temperature (the temperature the first electric "
-                "solve takes its conductivity at, such as \"300 K\")", f"{path}.{START_KEY}", "E-KEY-MISSING")
-    for mname, spec in models.items():
+    given = [(f"{path}.{START_KEY}", p[START_KEY])] if START_KEY in p else []
+    for mname, spec in _models(materials, plan.regions).items():
         _model_checks(spec, f"materials.{mname}")
-        _check_range(mname, spec, [(f"{path}.{START_KEY}", p[START_KEY])])
+        _check_range(mname, spec, given)
 
 
 def _check_range(mname, spec, temperatures):
@@ -1376,9 +1371,11 @@ def _coupling_start(state):
 
 
 def _coupling_check_document(tree, views, name):
-    """The checks of a coupled temperature that need the whole document: some conductivity follows it, and the fixed
-    and ambient temperatures of the heat entry it comes from lie inside every model's range."""
+    """The checks of a coupled temperature that need the whole document: some conductivity follows it, a loop has the
+    temperature it starts from (without a loop the heat is solved first and nothing reads one), and the fixed and
+    ambient temperatures of the heat entry it comes from lie inside every model's range."""
     from physmat.units import Diagnostic
+    from .multiphysics import in_a_cycle
     links = [(cname, c["from"].partition(".")[0]) for cname, c in (tree.get("couplings") or {}).items()
              if c["to"] == f"{name}.{COUPLED_TEMPERATURE}"]
     if not links:
@@ -1391,6 +1388,15 @@ def _coupling_check_document(tree, views, name):
                            f"{name} reads is constant, so the temperature changes nothing there; give a material a "
                            "conductivity that depends on the temperature (the linear_resistivity model or a "
                            f"\"physmat:<record>\" table), or remove the coupling and {name}.{START_KEY}")]
+    found, where = [], f"physics.{name}.{START_KEY}"
+    looped, written = in_a_cycle(tree, name), START_KEY in view.si["physics"][name]
+    if looped and not written:
+        found.append(Diagnostic("E-KEY-MISSING", where, f"{where}: required in a loop (the temperature the first electric "
+                                                        "solve takes its conductivity at, such as \"300 K\")"))
+    elif written and not looped:
+        found.append(Diagnostic("I-UNUSED-PROPERTY", where, f"{name} is in no loop: {source} is solved before it and gives "
+                                                            f"its temperature, so nothing reads {START_KEY}; it is "
+                                                            "checked and not used"))
     entry, given = views[source].document().si["physics"][source], []
     given += [(f"physics.{source}.prescribed_temperature.{k}", v)
               for k, v in (entry.get("prescribed_temperature") or {}).items()]
@@ -1403,8 +1409,8 @@ def _coupling_check_document(tree, views, name):
             _check_range(mname, spec, given)
     except DocumentError as exc:
         from .diagnostics import from_exception
-        return list(from_exception(exc))
-    return []
+        found += from_exception(exc)
+    return found
 
 
 def _coupling_settled(result, feeding):

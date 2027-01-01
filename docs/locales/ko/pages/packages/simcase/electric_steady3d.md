@@ -59,7 +59,7 @@ result.save("out/")                                   # summary.json, fields.npz
 | `physics.<name>.prescribed_electric_potential` | `{경계 이름: 전위}`, V. 필수: 하나 이상. |
 | `physics.<name>.preconditioner` | `"diagonal"` 또는 `"amg"`: 큰 모델을 모양과 상관없이 반복으로 풉니다. 없으면 [`joule.steady3d`](joule_steady3d.md#큰-모델을-반복으로-풀기)의 전기 풀이처럼 모양이 정합니다 |
 | `materials.<m>.electrical_conductivity` | 재료가 `m`인 모든 영역의 상수 값 하나, S/m, 0보다 큼. 이 항목에 온도를 결합하는 다중물리 문서에서는 `linear_resistivity` 모델이나 physmat 표도 받음([설명](multiphysics_document.md#온도를-따르는-전도도)) |
-| `physics.<name>.initial_temperature` | K, 결합된 반복이 시작하는 온도. 결합된 온도와 전도도 모델이 있으면 필수이고 그때만 받음 |
+| `physics.<name>.initial_temperature` | K, 결합된 반복이 시작하는 온도. 그런 반복에서 필수이고, 온도가 결합됐을 때만 받음 |
 | `physics.<name>.accept` | `{코드: 까닭}`: 실행의 경고를 확인한 것으로 보아 `run --strict`가 통과합니다. 이 유형의 풀이 자체는 경고를 내지 않고, 굽은 형상의 메시가 `W-CURVED-VOLUME`을 낼 수 있습니다 |
 | `mesh.element_size` | 필수, `thermal.steady3d`와 같음 |
 

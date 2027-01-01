@@ -298,10 +298,12 @@ def test_a_voltage_without_a_steady_state_gives_no_result_and_says_why(tree, tmp
     assert not out.exists() or not list(out.rglob("*.npz"))
 
 
-@pytest.mark.parametrize("share", [1.01, 1.05])
-def test_the_finest_mesh_has_no_answer_past_the_limit(share):
+@pytest.mark.parametrize("tree", [
+    *(feedback("extrude", SIZES[2], -ALPHA, volts=share * LIMIT, structure=False, relaxation=1.0, tolerance="1e-6 K")
+      for share in (1.01, 1.05)), cooled(1.05, SIZES[2])], ids=["bar 1.01", "bar 1.05", "cooled 1.05"])
+def test_the_finest_mesh_has_no_answer_past_the_limit(tree):
     with pytest.raises(DocumentError) as caught:
-        solve(feedback("extrude", SIZES[2], -ALPHA, volts=share * LIMIT, structure=False, relaxation=1.0, tolerance="1e-6 K"))
+        solve(tree)
     assert caught.value.code in ("E-OUTSIDE-VALID", "E-LOOP-DIVERGED")
 
 
@@ -359,6 +361,28 @@ def test_what_is_saved(tmp_path):
     assert len(loop["residuals"]) == loop["iterations"]                # measured from the first: the start is given
 
 
+def warmed(**entry):
+    """No loop: a heat entry with walls of its own (300 K and 400 K) sets the conductivity, and no heat comes back."""
+    tree = feedback(heat={"prescribed_temperature": {"z0": "300 K", "z1": "400 K"}}, structure=False)
+    del tree["couplings"]["joule_heat"], tree["study"], tree["physics"]["dc"]["initial_temperature"]
+    tree["physics"]["dc"].update(entry)
+    return tree
+
+
+def test_without_a_loop_no_start_is_asked_for_and_a_given_one_is_said_to_be_unused():
+    """sigma at theta = 100 z / L: I = A V / int rho dz = sigma0 A V / (L (1 + 50 alpha)), within 1 % on
+    the coarsest mesh. A start that is given changes nothing, and the document says so."""
+    plain, given = solve(warmed()), solve(warmed(initial_temperature="350 K"))
+    assert plain.solve_order == [["heat"], ["dc"]] and plain.loops == []
+    exact = SIGMA * AREA * VOLTS / (cases.LENGTH * (1 + 50 * ALPHA))
+    assert abs(plain.results["dc"].inward_current["z0"] / exact - 1) <= 1e-2
+    for key, value in plain.results["dc"].arrays().items():
+        assert np.array_equal(value, given.results["dc"].arrays()[key]), key
+    unused = [(d.code, d.path) for d in given.doc.diagnostics if d.code == "I-UNUSED-PROPERTY"]
+    assert unused == [("I-UNUSED-PROPERTY", "physics.dc.initial_temperature")]
+    assert not [d for d in plain.doc.diagnostics if d.code == "I-UNUSED-PROPERTY"]
+
+
 def _without(tree, *path):
     at = tree
     for key in path[:-1]:
@@ -377,7 +401,7 @@ REFUSALS = {
         "electric.steady3d solves the conduction only and takes no initial_temperature; joule.steady3d solves the conduction "
         "and the heat"),
     "no start": (lambda t: _without(t, "physics", "dc", "initial_temperature"), "E-KEY-MISSING",
-                 "physics.dc.initial_temperature", "required with a coupling into temperature"),
+                 "physics.dc.initial_temperature", "required in a loop"),
     "constant conductivities": (lambda t: t["materials"]["bar"].update(electrical_conductivity="1e5 S/m"), "E-CONTRACT",
                                 "couplings.feedback.to", "every electrical_conductivity dc reads is constant"),
     "no accepted loop": (lambda t: _without(t, "study"), "E-COUPLING-CYCLE", "study.loops",
