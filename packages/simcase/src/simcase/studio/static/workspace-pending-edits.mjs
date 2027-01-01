@@ -11,6 +11,8 @@
 // - applyAll(host, rows, failed, only, visit): what is shown is what is used. Run, Save and Export apply the settings
 //   shown and every row set aside, and stop at the first refused value on its row.
 // A form marked data-adds (an "Add" form) is never pending.
+/** The event (not bubbling) of a form that typed text was put back into. */
+export const RESTORED='typed-restored';
 const SKIP=new Set(['submit','button','file','reset','image']);
 export const controlsOf=form=>[...form.elements].filter(e=>e.name&&!SKIP.has(e.type));
 const isChoice=e=>e.type==='checkbox'||e.type==='radio';
@@ -48,7 +50,8 @@ export function restoreTyped(host,typed,{always=false}={}){
  // always: the text a row set aside goes back even where its value changed meanwhile (a unit menu wrote the thickness
  // in m): the text is what the user wrote and has not applied
  for(const [f,k] of keys(host)){const t=typed[k];if(!t)continue;
-  for(const e of controlsOf(f)){const v=t[controlKey(e)];if(v&&(always||defaultOf(e)===v[0]))setValue(e,v[1]);}}
+  for(const e of controlsOf(f)){const v=t[controlKey(e)];if(v&&(always||defaultOf(e)===v[0]))setValue(e,v[1]);}
+  f.dispatchEvent?.(new Event(RESTORED));}   // no change event: nobody chose; a form whose fields follow a choice listens
 }
 /** A form whose Apply was taken: what it shows is now its value (it is typed no more). */
 function settle(form){
