@@ -100,6 +100,19 @@ def test_a_contact_that_carries_nothing_is_not_told(poor, warned):
     assert len(told(result)) == warned and (off > 0.01 if warned else off < 1e-3)
 
 
+def test_a_line_over_the_edge_of_an_oxide_runs_under_strict(tmp_path):
+    """Added after review: the edge between a good line and an oxide that lies beside it, in a void. The current is the line's own,
+    and a contact that does carry one still stops ``--strict``."""
+    from simcase.cli import main
+    line = conduction([box("plate", (0, 4), (0, 2), (0, 0.5), "poor"), box("wire", (0, 4), (2, 3), (0.5, 1))], (4, 3, 1), 0.5, 1e-10)
+    line["materials"]["good"]["electrical_conductivity"] = "5.8e7 S/m"
+    assert solved(line).balance()["inward_current"]["x0"] == pytest.approx(7.25, rel=1e-9)
+    for name, document, code in (("line", line, 0), ("pads", beside(1e-6), 0), ("board", checkerboard(1e6), 3)):
+        source = tmp_path / f"{name}.json"
+        source.write_text(json.dumps(document), encoding="utf-8")
+        assert main(["run", str(source), "--strict", "-o", str(tmp_path / name)]) == code, name
+
+
 def test_a_contact_of_poor_conductors_in_series_is_told():
     """Added after review: two poor squares that meet at a corner carry the whole current between good ends."""
     result = solved(conduction([box("a", (0, 1), (0, 2), (0, 0.5)), box("b", (1, 2), (0, 1), (0, 0.5), "poor"),
