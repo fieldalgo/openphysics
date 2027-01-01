@@ -74,3 +74,22 @@ def test_a_count_over_the_limit_is_refused_before_any_factor(monkeypatch):
     assert list(refusal["params"]) == ["reason", "unknowns", "contact_vertices", "need_mb", "limit_mb", "element_order"]
     assert refusal["params"]["reason"] == "contact_memory" and refusal["params"]["limit_mb"] == 64
     assert refusal["params"]["contact_vertices"] == 289 and refusal["params"]["element_order"] == 1
+
+
+def test_at_order_2_the_two_sides_edge_nodes_are_counted_as_one_node():
+    """Section 11.10 at order 2: the ten-node mesh's nodes numbered as before the split (cad_structure.quadratic_source),
+    so that the joined count of the split box is that of the ten-node box that was never split."""
+    import types
+    from galerkin.mesh3d import Mesh3D
+    from galerkin.quadratic_mesh3d import QuadraticMesh3D
+    box = split_box(8)
+    split = QuadraticMesh3D(Mesh3D(box["split_nodes"], box["split_cells"]))
+    whole = QuadraticMesh3D(Mesh3D(box["nodes"], box["cells"]))
+    source = cad_structure.quadratic_source(types.SimpleNamespace(source=box["source"]), split)
+    assert len(np.unique(source)) == whole.num_nodes
+    held = lambda q: [(int(v), c) for v in np.flatnonzero(np.isclose(q.nodes[:, 0], 0.0) | np.isclose(q.nodes[:, 0], 1.0))   # noqa: E731
+                      for c in range(3)]
+    joined = cad_fill.contact_check(np.asarray(split.nodes), np.asarray(split.tets), source, held(split))
+    alone = cad_fill.contact_check(np.asarray(whole.nodes), np.asarray(whole.tets), np.arange(whole.num_nodes), held(whole))
+    assert joined["method"] == alone["method"] == "count"
+    assert joined["counts"]["entries"] == alone["counts"]["entries"] > 0

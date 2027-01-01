@@ -256,13 +256,14 @@ def solve(lifted, el, temperature=None):
     return solution, version, prescribed, owner, work, thermal_force, thermal_work
 
 
-def overlaps(lifted, u, contacts):
+def overlaps(lifted, u, contacts, skip=()):
     """Section 10's largest overlap of each separated pair after the solve, in mm, over every node of its two
-    sides, vertex and edge (section 15.3: each side's nodes are its own)."""
+    sides, vertex and edge (section 15.3: each side's nodes are its own). ``skip``: the tags of the pairs in contact,
+    which are meshed apart too but are not separated (cad_document_v17.md section 11.8)."""
     mesh, nodes = lifted.mesh, lifted.nodes
     out = {}
     for c in contacts:
-        if c["state"] != "separated":
+        if c["state"] != "separated" or c["tag"] in skip:
             continue
         tag, (a, b) = c["tag"], c["bodies"]
         ta, tb = mesh.sides.get(a, {}).get(tag), mesh.sides.get(b, {}).get(tag)
@@ -395,7 +396,8 @@ def structure_values(lifted, inputs, el, solved, load_time):
                                                  *([weight[i]] if weight is not None else [])]) for i in range(3)])
     if inputs["kind"] == "thermo_structural":
         structure.update(load_time_s=load_time, thermal_force_n=thermal_force, thermal_work_j=thermal_work)
-    structure.update(overlaps=overlaps(lifted, u, inputs["heat"]["contacts"]), bodies=per_body,
+    in_contact = {c["tag"] for c in s.get("contacts") or ()}
+    structure.update(overlaps=overlaps(lifted, u, inputs["heat"]["contacts"], in_contact), bodies=per_body,
                      load_work_j=math.fsum(((applied + reaction) * u).ravel()), stress_work_j=math.fsum(work))
     return structure, u, vm, principal
 
