@@ -70,6 +70,7 @@ from ._magnetostatics3d_common import gauge as _gauge
 from ._magnetostatics3d_common import region_mask as _region_mask
 from ._magnetostatics3d_common import reluctivity as _nu
 from ._magnetostatics3d_common import wall_faces as _wall_faces
+from .core.solve import splu
 
 COMPATIBILITY_LIMIT = 1e-12
 
@@ -192,7 +193,7 @@ def conduction_current_density(mesh: Mesh3D, conductor, *, current: float,
     free = np.setdiff1d(np.arange(len(nodes)), fixed)
     rhs_f = rhs[free] - K[free][:, fixed] @ values
     Kff = K[free][:, free].tocsc()
-    lu = spla.splu(Kff, permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0,
+    lu = splu(Kff, permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0,
                    options={"SymmetricMode": True})
     x = lu.solve(rhs_f)
     x += lu.solve(rhs_f - Kff @ x)             # one step of iterative refinement
@@ -366,7 +367,7 @@ def solve_magnetostatics_3d(mesh: Mesh3D, *, current_density, relative_permeabil
         cot = edges
         rhs = b[cot] - K[cot][:, gauge.wall_edges] @ a[gauge.wall_edges]
         Kcc = K[cot][:, cot].tocsc()
-        lu = _common.cotree_factor(spla.splu, Kcc, _common.elimination_order(
+        lu = _common.cotree_factor(splu, Kcc, _common.elimination_order(
             Kcc, mesh.nodes[space.edges[cot]].mean(axis=1)))
         a[gauge.free_edges] = 0.0
         a[cot] = lu.solve(rhs)
@@ -543,7 +544,7 @@ def _solve_nonlinear(mesh, *, current_density, relative_permeability, flux_walls
         block = matrix[cot][:, cot].tocsc()
         if not order:
             order.append(_common.elimination_order(block, mesh.nodes[space.edges[cot]].mean(axis=1)))
-        lu = _common.cotree_factor(spla.splu, block, order[0])
+        lu = _common.cotree_factor(splu, block, order[0])
         out = lu.solve(rhs)
         if not np.all(np.isfinite(out)):
             raise ValueError("the cotree block is singular: the domain is not topologically trivial")

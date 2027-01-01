@@ -397,7 +397,7 @@ def shares_by_name(points, faces, reaction, order, weight=None) -> dict:
     that share nodes are read through the field on their faces whose boundary mass matrix gives the reaction. ``weight`` (N,)
     gives the integral of weight times that field: a coordinate, for a moment."""
     from scipy.sparse import coo_matrix
-    from scipy.sparse.linalg import spsolve
+    from galerkin.kernels import spsolve
     reaction = np.asarray(reaction, dtype=float)
     nodes = {k: np.unique(f) for k, f in faces.items()}
     held = np.bincount(np.concatenate(list(nodes.values())), minlength=len(reaction)) if nodes else np.zeros(0)

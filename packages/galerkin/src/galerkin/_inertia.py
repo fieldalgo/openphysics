@@ -8,7 +8,7 @@ of A. SuperLU returns U = D L^T, whose diagonal is D. A factor with pivots from 
 makes by default, does not have this property: its count is wrong (14 for 2 in one tangent).
 """
 import numpy as np
-from scipy.sparse.linalg import splu
+from .core.solve import splu
 
 from ._memory import available_memory
 from .core.dissection import backward_error

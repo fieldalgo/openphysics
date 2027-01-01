@@ -22,7 +22,7 @@ from dataclasses import dataclass
 from types import MappingProxyType
 
 import numpy as np
-from scipy.sparse.linalg import splu
+from .core.solve import splu
 
 from . import _electrostatics_p2 as _p2
 from . import _log_conformation as lc

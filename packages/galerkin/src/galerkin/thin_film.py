@@ -29,7 +29,7 @@ import warnings
 import numpy as np
 from scipy.sparse import coo_matrix, diags
 from scipy.sparse.csgraph import connected_components
-from scipy.sparse.linalg import splu
+from .core.solve import splu
 
 from .mesh import Mesh, refuse_untagged
 from .core.checks import readonly_copy

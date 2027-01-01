@@ -29,7 +29,8 @@ from types import SimpleNamespace
 
 import numpy as np
 from scipy.linalg import null_space
-from scipy.sparse.linalg import LinearOperator, cg, splu
+from scipy.sparse.linalg import LinearOperator, cg
+from .core.solve import splu
 
 from . import _conductor_gradients, _mesh_holes3d, _return_path
 from . import circuit_eddy_current as _circuit

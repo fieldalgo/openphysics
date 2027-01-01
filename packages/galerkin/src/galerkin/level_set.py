@@ -31,7 +31,7 @@ from types import MappingProxyType
 
 import numpy as np
 import scipy.sparse as sp
-from scipy.sparse.linalg import splu
+from .core.solve import splu
 
 from . import _flow_residual
 from . import _navier_stokes_common as _ns_common

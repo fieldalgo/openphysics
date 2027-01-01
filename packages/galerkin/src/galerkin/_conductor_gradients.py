@@ -11,7 +11,8 @@ import warnings
 import numpy as np
 import scipy.sparse as sp
 from scipy.sparse.csgraph import connected_components
-from scipy.sparse.linalg import LinearOperator, cg, splu
+from scipy.sparse.linalg import LinearOperator, cg
+from .core.solve import splu
 
 from . import _mesh_holes3d
 from .core.solve import spd_factor

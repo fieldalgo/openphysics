@@ -450,7 +450,7 @@ and the resource observations follow. Without the source suite the job took 8 to
 runner speed varies.
 
 **The repository's rules first** (`repository-rules`). Layers and private names inside and between the
-packages, sign and unit conventions, stored reference values, Markdown links, registers, changelog fragments,
+packages, the one entry to SciPy's SuperLU (`galerkin.core.solve`), sign and unit conventions, stored reference values, Markdown links, registers, changelog fragments,
 release versions and the workflows are checked from the repository's files by `tools/check_rules.py`. The job
 waits for no other and needs neither the CAD worker nor meshloom's kernel, so a broken rule shows in a minute or
 two, not at the end of a source part. It is an early answer, not a replacement: the source parts and the `checks`

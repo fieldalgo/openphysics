@@ -19,7 +19,8 @@ from typing import NamedTuple
 import numpy as np
 import scipy.sparse as sp
 from scipy.sparse.csgraph import connected_components
-from scipy.sparse.linalg import ArpackNoConvergence, LinearOperator, eigsh, gmres, splu
+from scipy.sparse.linalg import ArpackNoConvergence, LinearOperator, eigsh, gmres
+from .core.solve import splu
 
 from ._public import refuse_text
 from ._quadratic_bulk3d import tet10_basis

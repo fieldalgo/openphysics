@@ -22,7 +22,7 @@ from types import MappingProxyType
 
 import numpy as np
 import scipy.sparse as sp
-from scipy.sparse.linalg import spsolve
+from .core.solve import spsolve
 
 from . import _electrostatics_p2 as _p2
 from . import _conjugate_heat_solve as _chs

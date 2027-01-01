@@ -26,7 +26,7 @@ from types import MappingProxyType
 
 import numpy as np
 from scipy import sparse
-from scipy.sparse.linalg import splu
+from .core.solve import splu
 
 from . import _elasticity3d, _newton_stop
 from ._elimination import of_components

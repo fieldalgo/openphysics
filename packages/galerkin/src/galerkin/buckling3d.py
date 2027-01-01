@@ -22,7 +22,8 @@ from types import MappingProxyType
 
 import numpy as np
 from scipy import linalg, sparse
-from scipy.sparse.linalg import ArpackError, LinearOperator, eigsh, splu
+from scipy.sparse.linalg import ArpackError, LinearOperator, eigsh
+from .core.solve import splu
 
 from . import _elasticity3d
 from ._elimination import DEFINITE_COUPLINGS, of_components

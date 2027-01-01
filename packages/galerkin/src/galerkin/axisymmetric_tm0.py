@@ -50,7 +50,8 @@ import scipy.sparse as sp
 from scipy.sparse.csgraph import connected_components, minimum_spanning_tree
 from scipy.constants import epsilon_0, mu_0
 from scipy.optimize import brentq
-from scipy.sparse.linalg import LinearOperator, onenormest, splu
+from scipy.sparse.linalg import LinearOperator, onenormest
+from .core.solve import splu
 from scipy.special import hankel1, hankel2, ive, j0, j1, kve, lpmv, spherical_jn, spherical_yn, y0, y1
 
 from .core.checks import finite_scalar

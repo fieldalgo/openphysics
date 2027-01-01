@@ -47,7 +47,7 @@ from dataclasses import dataclass, field
 from types import MappingProxyType
 
 import numpy as np
-from scipy.sparse.linalg import splu
+from .core.solve import splu
 
 from .core import forms, kernels
 from .core.checks import contains_live

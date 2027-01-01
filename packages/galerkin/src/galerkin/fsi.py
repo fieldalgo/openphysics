@@ -34,7 +34,7 @@ import warnings
 
 import numpy as np
 import scipy.sparse as sp
-from scipy.sparse.linalg import splu
+from .core.solve import splu
 
 from . import _fsi_energy as _energy
 from . import _fsi_time_step as _time_step

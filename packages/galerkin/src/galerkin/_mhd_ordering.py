@@ -11,7 +11,7 @@ answers and ``MhdFactorizationWarning`` says so.
 """
 import numpy as np
 from scipy.sparse import csc_array, csr_array
-from scipy.sparse.linalg import splu
+from .core.solve import splu
 
 __all__ = ["DISSECTION", "PIVOTING", "MhdFactorizationWarning", "Ordering", "row_residual"]
 

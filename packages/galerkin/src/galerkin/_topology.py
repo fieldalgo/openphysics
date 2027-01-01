@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import numpy as np
 import scipy.sparse as sp
-from scipy.sparse.linalg import splu
+from .core.solve import splu
 from scipy.spatial import cKDTree
 
 from ._elimination import REPEATED_COUPLINGS, of_components

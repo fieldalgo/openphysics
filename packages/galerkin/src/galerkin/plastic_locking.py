@@ -12,7 +12,7 @@ from dataclasses import dataclass
 
 import numpy as np
 from scipy.sparse import csr_array, dia_array
-from scipy.sparse.linalg import splu
+from .core.solve import splu
 
 from ._plastic_body import plastic_body, plastic_model
 from ._public import refuse_text

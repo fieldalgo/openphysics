@@ -67,6 +67,7 @@ from .contact2d import MAX_ITERATIONS, ContactConvergenceError
 from .core.checks import contains_live, real_array
 from .mesh3d import Mesh3D
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
+from .core.solve import splu
 
 __all__ = ["ElasticBody3D", "RigidSurface3D", "ContactPair3D", "ContactSurface3DResult",
            "FrictionlessContact3DResult", "ContactConvergenceError", "solve_frictionless_contact_3d",
@@ -599,7 +600,7 @@ class _Solver:
         self.mode = linear_solver
         if linear_solver == "direct":
             try:
-                self.lu = spla.splu(self.Kff, permc_spec="MMD_AT_PLUS_A")
+                self.lu = splu(self.Kff, permc_spec="MMD_AT_PLUS_A")
             except RuntimeError as exc:
                 raise ValueError("singular stiffness: a body is not held against rigid motion by its "
                                  "prescribed_displacement (contact-only support is not supported)") from exc
@@ -1470,7 +1471,7 @@ class _LargeSliding:
         self.p = np.concatenate([s["p"] for s in self.systems])
         self.Kff = self.K[self.free][:, self.free].tocsc()
         try:
-            self.lu = spla.splu(self.Kff, permc_spec="MMD_AT_PLUS_A")
+            self.lu = splu(self.Kff, permc_spec="MMD_AT_PLUS_A")
         except RuntimeError as exc:
             raise ValueError("singular stiffness: a body is not held against rigid motion by its "
                              "prescribed_displacement (contact-only support is not supported)") from exc
@@ -2334,7 +2335,7 @@ def _bordered_solve(J, rhs):
     row = 1.0 / np.where(row > 0, row, 1.0)
     A = (sp.diags_array(row) @ Jc).tocsc()
     try:
-        lu = spla.splu(A, permc_spec="COLAMD")
+        lu = splu(A, permc_spec="COLAMD")
     except RuntimeError as exc:
         raise ValueError("singular large-sliding Newton system: redundant contact constraints") from exc
     return col * lu.solve(row * rhs)

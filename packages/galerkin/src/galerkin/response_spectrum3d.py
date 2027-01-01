@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from types import MappingProxyType
 
 import numpy as np
-from scipy.sparse.linalg import splu
+from .core.solve import splu
 
 from . import _elasticity3d, _structural_eigen
 from ._public import ResultSurface, refuse_text
