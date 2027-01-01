@@ -24,6 +24,7 @@ import {mountCoupledResults} from './workspace-cad-coupled-results.mjs';
 import {mountTransfers} from './workspace-cad-transfers.mjs';
 import {isTable,mountTableEditor,TABLE_UNITS} from './workspace-cad-tables.mjs';
 import {unconfirmedRunText} from './workspace-cad-contacts.mjs';
+import {interfaceStateOptions,interfaceLabelWords,notTouchingWords} from './workspace-cad-contact.mjs';
 import {acceptedWarning} from './workspace-cad-accept.mjs';
 import {cadBodyName,cadFaceLabel} from './workspace-cad-boundaries.mjs';
 import {mountLibraryPicker,libraryProperties} from './workspace-cad-library.mjs';
@@ -327,7 +328,8 @@ export const PHYSICS_LABELS=Object.freeze({
  // version 14: a property's temperature table, set or replaced by a number
  table:(id,key)=>{const [en,ko]=TABLE_WORDS[key]??[key,key];return cadLabel(`Set the ${en} table of ${id}`,`${id}의 ${ko} 표 설정`);},
  untable:(id,key)=>{const [en,ko]=TABLE_WORDS[key]??[key,key];return cadLabel(`Use a number for the ${en} of ${id}`,`${id}의 ${ko}에 수 사용`);},
- interface:([a,b],state)=>cadLabel(`${state==='separated'?'Separate':'Bond'} ${a} and ${b}`,`${a}·${b} ${state==='separated'?'분리':'접합'}`),
+ // version 17 section 11: a pair put in contact says so; bonded and separated read as before
+ interface:(pair,state)=>{const w=interfaceLabelWords(pair,state);return cadLabel(w.en,w.ko);},
 });
 const WHAT={material:{en:'material',ko:'재료'},heat_source_density:{en:'heat source',ko:'열원'},mesh_size:{en:'mesh size',ko:'메시 크기'}};
 
@@ -501,11 +503,12 @@ function interfacesSection(doc,reply,{word,run,ops}){
    item.append(r.unknown?el('span',{},word('contact unknown: the worker could not compute it',
     '접촉 알 수 없음: 작업기가 계산하지 못함'),' · '):`${Number(r.area_mm2.toPrecision(6))} mm² · `);
    const choice=el('select',{'aria-label':word(`State of ${r.bodies.join(' and ')}`,`${r.bodies.join('·')} 상태`)});
-   choice.add(new Option(word('bonded: heat passes','접합: 열이 통함'),'bonded'));choice.add(new Option(word('separated: no heat passes','분리: 열이 통하지 않음'),'separated'));
+   // version 17 section 11.2: contact is offered for a touching pair from version 17; the two others as before
+   for(const o of interfaceStateOptions(doc.version))choice.add(new Option(word(o.en,o.ko),o.value));
    choice.value=r.state;
    choice.onchange=()=>run(()=>ops.setInterfaceState(doc,r.bodies[0],r.bodies[1],choice.value),PHYSICS_LABELS.interface(r.bodies,choice.value));
    item.append(choice);
-  }else item.append(el('span',{},word('separated; the bodies do not touch now, so this has no effect.','분리. 지금은 맞닿지 않아 효과가 없습니다.')));
+  }else{const w=notTouchingWords(r.state);item.append(el('span',{},word(w.en,w.ko)));}
   list.append(item);
  }
  box.append(list);
