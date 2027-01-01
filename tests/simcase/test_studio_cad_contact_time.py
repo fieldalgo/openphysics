@@ -61,6 +61,41 @@ def test_the_order_2_contact_line_stands_with_pyamg_or_without(monkeypatch):
     assert len(lines) == 1
 
 
+@pytest.mark.parametrize("run", DATA["held_runs"], ids=lambda r: f"T={r['tetrahedra']}")
+def test_a_pair_held_by_the_contact_alone_is_under_its_own_line(run):
+    """Section 11.10: the engine's solve of a plate held along its normal by the contact alone, with the rest of a run
+    at the structure's slope, is under the line of a first-order structure held so."""
+    whole = cad_limits.TIME_BASE_S + run["solve_s"] + cad_limits.TIME_SLOPES["structural"] * run["tetrahedra"] / 1000
+    assert whole <= cad_limits.time_s(["structural"], run["tetrahedra"], contact="held")
+
+
+def test_the_held_line_is_over_the_time_limit_where_the_held_trend_reaches_it():
+    runs = DATA["held_runs"][-2:]
+    (t1, s1), (t2, s2) = [(r["tetrahedra"], r["solve_s"]) for r in runs]
+    k = math.log(s2 / s1) / math.log(t2 / t1)
+    rest = lambda t: cad_limits.TIME_BASE_S + cad_limits.TIME_SLOPES["structural"] * t / 1000      # noqa: E731
+    lo, hi = t1, t2
+    for _ in range(60):
+        mid = (lo + hi) / 2
+        lo, hi = (mid, hi) if s1 * (mid / t1) ** k + rest(mid) < cad_study.TIME_LIMIT_S else (lo, mid)
+    assert cad_limits.time_s(["structural"], lo, contact="held") >= cad_study.TIME_LIMIT_S
+    assert cad_limits.TIME_SLOPE_CONTACT_HELD > cad_limits.TIME_SLOPE_CONTACT
+    assert cad_limits.time_s(["structural_p2"], 1000, contact="held") == cad_limits.time_s(["structural_p2"], 1000, contact=True)
+
+
+def test_the_estimate_takes_the_held_line_where_supports_leave_a_body_to_the_contact(native):
+    """Before meshing: the blocks each fixed at a face take the contact line, the same blocks held by symmetry faces
+    and pressed together (case CT1 along x, body6 held along x by the contact alone) the held line."""
+    import test_studio_cad_v17_contact as T
+    pair = [{"bodies": T.PAIR, "state": "contact"}]
+    lines = {}
+    for name, doc in (("fixed", T.document(pair, studies=[T.STRUCTURAL])), ("held", T.uniaxial(pair, T.STRUCTURAL))):
+        checked = cad_study.check(doc, "study91", 1.0)
+        assert "refusal" not in checked, checked
+        lines[name] = cad_study.contact_line(checked)
+    assert lines == {"fixed": True, "held": "held"}
+
+
 def test_the_estimate_takes_the_contact_line_for_a_pair_in_contact(native):
     import test_studio_cad_v17_contact as T
     times = {}
