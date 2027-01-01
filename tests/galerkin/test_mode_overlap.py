@@ -560,6 +560,18 @@ def test_coupling_efficiency_is_one_for_the_mode_itself_and_scale_free(small):
         coupling_efficiency(space, np.stack([et[0], et[0]]), np.stack([ez[0], ez[0]]), et[1], ez[1])
 
 
+@pytest.mark.parametrize("factor", [3.1, 0.7, 1 / 3, 1.1])
+def test_a_mode_and_a_scaled_copy_of_it_are_refused_as_dependent(small, factor):
+    """Only an exactly zero pivot of the Gram matrix was refused: a mode with a scaled copy of itself gave an
+    efficiency of 1e-17 or -9e-18 for 3.1, 0.7 and 1/3 (Linux), and the two equal modes of the test above gave a
+    number on macOS, whose zgemm rounds the Gram's entries unevenly. Judged by the smallest eigenvalue of the Gram
+    scaled to a unit diagonal against the rounding of its sums, each is refused (before the change three of four
+    returned a number)."""
+    space, _, et, ez = small
+    with pytest.raises(ValueError, match="dependent"):
+        coupling_efficiency(space, np.stack([et[0], factor * et[0]]), np.stack([ez[0], factor * ez[0]]), et[1], ez[1])
+
+
 def test_confinement_masks_and_bounds(small):
     space, _, et, ez = small
     mesh = space.mesh
