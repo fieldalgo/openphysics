@@ -37,7 +37,7 @@ dsyevd와 그 위의 SuperLU 분해는 달리 반올림함)에 여유를 두지 
 | `tests/simcase/test_studio_frame.py::test_f7_the_record_fixtures_hold` | Windows | beam_modes' frequencies within the fixture's tolerance | 1.07e-9 apart | within | 등록, 미충족 (Windows) |
 | `tests/simcase/test_studio_shell.py::test_p2_p_the_route_is_simcase_run_and_its_record_the_result` | macOS | the route within 20 s | 21.7 s | within | 등록, 미충족 (macOS) |
 
-상태 공간 첫 줄처럼 한계가 kappa eps보다 낮으면 어떤 컴퓨터도 맞출 수 없습니다. 그런 한계와 첫 줄의 계수 4는 사용자가 정합니다.
+상태 공간 첫 줄처럼 한계가 kappa eps보다 낮으면 어떤 컴퓨터도 맞출 수 없습니다. 그런 한계와 첫 줄의 계수 4는 아직 정해지지 않았습니다.
 
 ## 메시 생성기의 반올림
 

@@ -5500,83 +5500,83 @@
 
 - **항목** ([플랫폼의 반올림](platform-tests.md#플랫폼의-반올림)): 시험: `tests/galerkin/test_transient_heat_relaxes_to_ambient.py::test_a_body_cooled_to_its_ambient_runs_through`; 플랫폼: macOS; 등록 기준: step imbalance within 4 eps of the balance's own summands; 그곳에서 잰 값: 6.8 eps at step 48 (2.4e5 s); Linux: 0.39 eps; 판정: 등록, 미충족 (macOS)
   - **원인:** "시험의 한계가 다른 BLAS, LAPACK, SuperLU 빌드의 반올림"
-  - **다음 조치:** "그런 한계와 첫 줄의 계수 4는 사용자가 정합니다."
+  - **다음 조치:** "그런 한계와 첫 줄의 계수 4는 아직 정해지지 않았습니다."
   - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: 6.8 eps at step 48 (2.4e5 s)"
 - **항목** ([플랫폼의 반올림](platform-tests.md#플랫폼의-반올림)): 시험: `tests/galerkin/test_transient_heat_relaxes_to_ambient.py::test_short_steps_after_the_body_has_relaxed_run_through`; 플랫폼: macOS; 등록 기준: the same run, then 20 short steps; 그곳에서 잰 값: stops at step 48, as above; Linux: passes; 판정: 등록, 미충족 (macOS)
   - **원인:** "시험의 한계가 다른 BLAS, LAPACK, SuperLU 빌드의 반올림"
-  - **다음 조치:** "그런 한계와 첫 줄의 계수 4는 사용자가 정합니다."
+  - **다음 조치:** "그런 한계와 첫 줄의 계수 4는 아직 정해지지 않았습니다."
   - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: stops at step 48, as above"
 - **항목** ([플랫폼의 반올림](platform-tests.md#플랫폼의-반올림)): 시험: `tests/galerkin/test_state_space_structure3d.py::test_d2_the_static_response_is_that_of_the_full_model`; 플랫폼: macOS; 등록 기준: max relative difference <= 1e-9 (kappa eps = 8.9e-9, kappa = 4.0e7); 그곳에서 잰 값: 2.39e-9; Linux: 2.85e-10; 판정: 등록, 미충족 (macOS)
   - **원인:** "시험의 한계가 다른 BLAS, LAPACK, SuperLU 빌드의 반올림"
-  - **다음 조치:** "그런 한계와 첫 줄의 계수 4는 사용자가 정합니다."
+  - **다음 조치:** "그런 한계와 첫 줄의 계수 4는 아직 정해지지 않았습니다."
   - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: 2.39e-9"
 - **항목** ([플랫폼의 반올림](platform-tests.md#플랫폼의-반올림)): 시험: `tests/galerkin/test_magnetostatics3d_nonlinear.py::test_linear_curve_one_iteration_and_stage_one_linkage`; 플랫폼: macOS; 등록 기준: two direct solves agree to 1e-12; 그곳에서 잰 값: 1.29e-12; Linux: 6.2e-13; 판정: 등록, 미충족 (macOS)
   - **원인:** "시험의 한계가 다른 BLAS, LAPACK, SuperLU 빌드의 반올림"
-  - **다음 조치:** "그런 한계와 첫 줄의 계수 4는 사용자가 정합니다."
+  - **다음 조치:** "그런 한계와 첫 줄의 계수 4는 아직 정해지지 않았습니다."
   - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: 1.29e-12"
 - **항목** ([플랫폼의 반올림](platform-tests.md#플랫폼의-반올림)): 시험: `tests/galerkin/test_stokes_direct_acceptance.py::test_a_long_thin_channel`; 플랫폼: macOS; 등록 기준: error <= 1e-15 r + 1e-12 (1.0e-9 at r = 1e6); 그곳에서 잰 값: 1.07e-9 and 1.72e-9; Linux: 0.7e-10 to 2.1e-10; 판정: 등록, 미충족 (macOS)
   - **원인:** "시험의 한계가 다른 BLAS, LAPACK, SuperLU 빌드의 반올림"
-  - **다음 조치:** "그런 한계와 첫 줄의 계수 4는 사용자가 정합니다."
+  - **다음 조치:** "그런 한계와 첫 줄의 계수 4는 아직 정해지지 않았습니다."
   - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: 1.07e-9 and 1.72e-9"
 - **항목** ([플랫폼의 반올림](platform-tests.md#플랫폼의-반올림)): 시험: `tests/galerkin/test_substructuring3d.py::test_sound_parts_are_not_refused`; 플랫폼: macOS; 등록 기준: rigid mass ratios 1 to rtol 1e-6; 그곳에서 잰 값: 1.5e-6; Linux: 8.2e-7; 판정: 등록, 미충족 (macOS)
   - **원인:** "시험의 한계가 다른 BLAS, LAPACK, SuperLU 빌드의 반올림"
-  - **다음 조치:** "그런 한계와 첫 줄의 계수 4는 사용자가 정합니다."
+  - **다음 조치:** "그런 한계와 첫 줄의 계수 4는 아직 정해지지 않았습니다."
   - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: 1.5e-6"
 - **항목** ([플랫폼의 반올림](platform-tests.md#플랫폼의-반올림)): 시험: `tests/galerkin/test_static_rounding3d.py::test_a_small_part_is_judged_by_its_own_strain`; 플랫폼: macOS; 등록 기준: the unrefined error >= 1e-2 (the case shown); 그곳에서 잰 값: 9.96e-3; Linux: 6.1e-2; 판정: 등록, 미충족 (macOS)
   - **원인:** "시험의 한계가 다른 BLAS, LAPACK, SuperLU 빌드의 반올림"
-  - **다음 조치:** "그런 한계와 첫 줄의 계수 4는 사용자가 정합니다."
+  - **다음 조치:** "그런 한계와 첫 줄의 계수 4는 아직 정해지지 않았습니다."
   - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: 9.96e-3"
 - **항목** ([플랫폼의 반올림](platform-tests.md#플랫폼의-반올림)): 시험: `tests/galerkin/test_plate_shell_rounding.py::test_very_thin_plates_deflect_as_thin_ones_do`; 플랫폼: macOS; 등록 기준: rounding estimate <= 1e-10; 그곳에서 잰 값: 1.35e-10; Linux: 5.1e-11; 판정: 등록, 미충족 (macOS)
   - **원인:** "시험의 한계가 다른 BLAS, LAPACK, SuperLU 빌드의 반올림"
-  - **다음 조치:** "그런 한계와 첫 줄의 계수 4는 사용자가 정합니다."
+  - **다음 조치:** "그런 한계와 첫 줄의 계수 4는 아직 정해지지 않았습니다."
   - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: 1.35e-10"
 - **항목** ([플랫폼의 반올림](platform-tests.md#플랫폼의-반올림)): 시험: `tests/galerkin/test_electrostatic_actuation.py::test_b9_units`; 플랫폼: macOS; 등록 기준: unit-scaled path within 1e-9 of the largest; 그곳에서 잰 값: 1.07e-9; Linux: 4.6e-11; 판정: 등록, 미충족 (macOS)
   - **원인:** "시험의 한계가 다른 BLAS, LAPACK, SuperLU 빌드의 반올림"
-  - **다음 조치:** "그런 한계와 첫 줄의 계수 4는 사용자가 정합니다."
+  - **다음 조치:** "그런 한계와 첫 줄의 계수 4는 아직 정해지지 않았습니다."
   - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: 1.07e-9"
 - **항목** ([플랫폼의 반올림](platform-tests.md#플랫폼의-반올림)): 시험: `tests/galerkin/test_heat_balance_floor.py::test_f1_the_3d_rod_is_accepted`; 플랫폼: macOS; 등록 기준: the rod's conservation residual above 1e-10 (the case the rule is for); 그곳에서 잰 값: 7.0e-11; Linux: above 1e-10; 판정: 등록, 미충족 (macOS)
   - **원인:** "시험의 한계가 다른 BLAS, LAPACK, SuperLU 빌드의 반올림"
-  - **다음 조치:** "그런 한계와 첫 줄의 계수 4는 사용자가 정합니다."
+  - **다음 조치:** "그런 한계와 첫 줄의 계수 4는 아직 정해지지 않았습니다."
   - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: 7.0e-11"
 - **항목** ([플랫폼의 반올림](platform-tests.md#플랫폼의-반올림)): 시험: `tests/galerkin/test_transient_buoyant_flow.py::test_kelvin_m_a_slow_phase_at_a_few_eps_is_no_rounding_stop`; 플랫폼: macOS; 등록 기준: error <= 5 eps 300 / 3e-12 (0.111); 그곳에서 잰 값: 0.192; Linux: within; 판정: 등록, 미충족 (macOS)
   - **원인:** "시험의 한계가 다른 BLAS, LAPACK, SuperLU 빌드의 반올림"
-  - **다음 조치:** "그런 한계와 첫 줄의 계수 4는 사용자가 정합니다."
+  - **다음 조치:** "그런 한계와 첫 줄의 계수 4는 아직 정해지지 않았습니다."
   - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: 0.192"
 - **항목** ([플랫폼의 반올림](platform-tests.md#플랫폼의-반올림)): 시험: `tests/galerkin/test_axisymmetric_tm0_lowfreq.py::test_l1_static_field_on_the_axis_patch`; 플랫폼: macOS; 등록 기준: field within 2 (kl)^2 + 1e-8 of (0, -1); 그곳에서 잰 값: 2.03e-8; Linux: 3.6e-15; 판정: 등록, 미충족 (macOS)
   - **원인:** "시험의 한계가 다른 BLAS, LAPACK, SuperLU 빌드의 반올림"
-  - **다음 조치:** "그런 한계와 첫 줄의 계수 4는 사용자가 정합니다."
+  - **다음 조치:** "그런 한계와 첫 줄의 계수 4는 아직 정해지지 않았습니다."
   - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: 2.03e-8"
 - **항목** ([플랫폼의 반올림](platform-tests.md#플랫폼의-반올림)): 시험: `tests/galerkin/test_amg_cycle.py::test_a_scalar_cycle_smooths_its_one_by_one_blocks_bit_for_bit`; 플랫폼: macOS; 등록 기준: the sweep equals PyAMG's bit for bit; 그곳에서 잰 값: last bits differ; Linux: equal; 판정: 등록, 미충족 (macOS)
   - **원인:** "시험의 한계가 다른 BLAS, LAPACK, SuperLU 빌드의 반올림"
-  - **다음 조치:** "그런 한계와 첫 줄의 계수 4는 사용자가 정합니다."
+  - **다음 조치:** "그런 한계와 첫 줄의 계수 4는 아직 정해지지 않았습니다."
   - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: last bits differ"
 - **항목** ([플랫폼의 반올림](platform-tests.md#플랫폼의-반올림)): 시험: `tests/galerkin/test_amg_cycle.py::test_the_scalar_sweep_is_used_whatever_the_index_type`; 플랫폼: macOS; 등록 기준: the same; 그곳에서 잰 값: last bits differ; Linux: equal; 판정: 등록, 미충족 (macOS)
   - **원인:** "시험의 한계가 다른 BLAS, LAPACK, SuperLU 빌드의 반올림"
-  - **다음 조치:** "그런 한계와 첫 줄의 계수 4는 사용자가 정합니다."
+  - **다음 조치:** "그런 한계와 첫 줄의 계수 4는 아직 정해지지 않았습니다."
   - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: last bits differ"
 - **항목** ([플랫폼의 반올림](platform-tests.md#플랫폼의-반올림)): 시험: `tests/galerkin/test_amg_cycle.py::test_the_heat_and_elastic_preconditioners_use_the_cycle`; 플랫폼: macOS; 등록 기준: the same; 그곳에서 잰 값: last bits differ; Linux: equal; 판정: 등록, 미충족 (macOS)
   - **원인:** "시험의 한계가 다른 BLAS, LAPACK, SuperLU 빌드의 반올림"
-  - **다음 조치:** "그런 한계와 첫 줄의 계수 4는 사용자가 정합니다."
+  - **다음 조치:** "그런 한계와 첫 줄의 계수 4는 아직 정해지지 않았습니다."
   - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: last bits differ"
 - **항목** ([플랫폼의 반올림](platform-tests.md#플랫폼의-반올림)): 시험: `tests/simcase/test_thermoelectric_physmat_sigma.py::test_e1_copper_at_450_k`; 플랫폼: macOS; 등록 기준: physmat's copper sigma at 450 K is 36416605.97232337 S/m; 그곳에서 잰 값: 36416605.97232338; Linux: 36416605.97232337; 판정: 등록, 미충족 (macOS)
   - **원인:** "시험의 한계가 다른 BLAS, LAPACK, SuperLU 빌드의 반올림"
-  - **다음 조치:** "그런 한계와 첫 줄의 계수 4는 사용자가 정합니다."
+  - **다음 조치:** "그런 한계와 첫 줄의 계수 4는 아직 정해지지 않았습니다."
   - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: 36416605.97232338"
 - **항목** ([플랫폼의 반올림](platform-tests.md#플랫폼의-반올림)): 시험: `tests/galerkin/test_semiconductor_small_signal.py::test_gate_2_the_adjoint_scale_against_the_harmonic_one`; 플랫폼: Windows; 등록 기준: scale ratio <= 1.5; 그곳에서 잰 값: 1.5297; Linux: 1.498; 판정: 등록, 미충족 (Windows)
   - **원인:** "시험의 한계가 다른 BLAS, LAPACK, SuperLU 빌드의 반올림"
-  - **다음 조치:** "그런 한계와 첫 줄의 계수 4는 사용자가 정합니다."
+  - **다음 조치:** "그런 한계와 첫 줄의 계수 4는 아직 정해지지 않았습니다."
   - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: 1.5297"
 - **항목** ([플랫폼의 반올림](platform-tests.md#플랫폼의-반올림)): 시험: `tests/galerkin/test_state_space_structure3d.py::test_r1_a_model_that_rounding_has_taken_over_is_refused`; 플랫폼: Windows; 등록 기준: at 1 MPa the model is built with an error estimate below 10; 그곳에서 잰 값: refused at 24.4; Linux: below 10; 판정: 등록, 미충족 (Windows)
   - **원인:** "시험의 한계가 다른 BLAS, LAPACK, SuperLU 빌드의 반올림"
-  - **다음 조치:** "그런 한계와 첫 줄의 계수 4는 사용자가 정합니다."
+  - **다음 조치:** "그런 한계와 첫 줄의 계수 4는 아직 정해지지 않았습니다."
   - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: refused at 24.4"
 - **항목** ([플랫폼의 반올림](platform-tests.md#플랫폼의-반올림)): 시험: `tests/simcase/test_studio_frame.py::test_f7_the_record_fixtures_hold`; 플랫폼: Windows; 등록 기준: beam_modes' frequencies within the fixture's tolerance; 그곳에서 잰 값: 1.07e-9 apart; Linux: within; 판정: 등록, 미충족 (Windows)
   - **원인:** "시험의 한계가 다른 BLAS, LAPACK, SuperLU 빌드의 반올림"
-  - **다음 조치:** "그런 한계와 첫 줄의 계수 4는 사용자가 정합니다."
+  - **다음 조치:** "그런 한계와 첫 줄의 계수 4는 아직 정해지지 않았습니다."
   - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: 1.07e-9 apart"
 - **항목** ([플랫폼의 반올림](platform-tests.md#플랫폼의-반올림)): 시험: `tests/simcase/test_studio_shell.py::test_p2_p_the_route_is_simcase_run_and_its_record_the_result`; 플랫폼: macOS; 등록 기준: the route within 20 s; 그곳에서 잰 값: 21.7 s; Linux: within; 판정: 등록, 미충족 (macOS)
   - **원인:** "시험의 한계가 다른 BLAS, LAPACK, SuperLU 빌드의 반올림"
-  - **다음 조치:** "그런 한계와 첫 줄의 계수 4는 사용자가 정합니다."
+  - **다음 조치:** "그런 한계와 첫 줄의 계수 4는 아직 정해지지 않았습니다."
   - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: 21.7 s"
 - **항목** ([메시 생성기의 반올림](platform-tests.md#메시-생성기의-반올림)): 시험: `tests/simcase/test_mechanics_regions.py::test_r4_lame_thick_cylinder_converges_at_second_order`; 플랫폼: macOS, Windows; 등록 기준: orders >= 1.8; 그곳에서 잰 값: 1.73 (macOS), 1.75 (Windows); Linux: 1.89; 판정: 등록, 미충족 (macOS, Windows)
   - **원인:** "메시가 다르고, 그에 달린 결과도 시험의 정밀도에서 다릅니다."
