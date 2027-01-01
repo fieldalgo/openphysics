@@ -736,3 +736,41 @@ def test_a_contact_inside_one_bonded_group_is_refused_before_meshing(native):
     assert sorted(params["bonded"]) == ["~body3|body6", "~body3|body9"]
     apart = dict(doc, interfaces=doc["interfaces"] + [{"bodies": ["body3", "body9"], "state": "separated"}])
     assert "refusal" not in cad_study.check(apart, "study99", 5.0)
+
+
+def test_the_second_solve_of_a_contact_run_does_not_factor(native, monkeypatch):
+    """Section 11.10: the second solve of an order 2 contact run (its inputs marked by the memory stop) solves without
+    a factor although the factor would fit, and gives the first solve's contact to the iteration's tolerance (without
+    PyAMG there is no second solve: retry_after_memory_stop)."""
+    import json
+    import simcase
+    from simcase.studio import cad_memory, cad_structure_p2
+    original, seen = cad_memory.popen, []
+
+    def popen(*args, **kwargs):
+        process = original(*args, **kwargs)
+        communicate = process.communicate
+
+        def recorded(input=None, **named):
+            seen.append(input)
+            return communicate(input, **named)
+        process.communicate = recorded
+        return process
+    monkeypatch.setattr(cad_memory, "popen", popen)
+    doc = document([{"bodies": PAIR, "state": "contact"}], studies=[dict(STRUCTURAL, element_order=2)])
+    first = cad_study.run(doc, "study91", H_MM, jobs=Jobs(), reuse=False)
+    monkeypatch.setattr(cad_memory, "popen", original)
+    assert first.get("ok"), first
+    assert first["record"]["solver"]["factorized"] is True
+    (payload,) = [json.loads(p) for p in seen if p is not None]
+    retry = dict(payload[1], **{cad_structure_p2.RETRY_KEY: True})
+    if not simcase.amg_available():
+        # without PyAMG there is no route without a factor: the memory stop stands, no second solve is asked for
+        stop = dict(ok=False, code="CAD_RESULT_LIMIT", params=dict(reason="memory", limit=588, mechanism="rss_watchdog"))
+        assert not cad_structure_p2.retry_after_memory_stop(stop, payload[1])
+        return
+    second = cad_study.solve(payload[0], retry)
+    assert second["solver"]["factorized"] is False and second["solver"]["preconditioner"] == "amg"
+    a = first["record"]["values"]["contacts"]["~body3|body6"]
+    b = second["values"]["contacts"]["~body3|body6"]
+    assert b["normal_force_n"] == pytest.approx(a["normal_force_n"], rel=1e-6)
