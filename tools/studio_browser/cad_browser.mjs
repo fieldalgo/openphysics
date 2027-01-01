@@ -5385,8 +5385,8 @@ try {
   }
 
   // ---- KM: the contact pressure drawn on the touching faces (version 17 section 11.8, surface.contact_faces), from a real
-  // record of the registered case CT17 (a block between two walls on a base: three pairs, the block first in each) with
-  // the touching faces derived from its kept field: every pair's faces opaque and coloured from 0 to the record's largest
+  // record the server wrote for the registered case CT17 (a block between two walls on a base: three pairs, the block
+  // first in each): every pair's faces opaque and coloured from 0 to the record's largest
   // pressure over the model drawn see-through in grey, the note saying so; a choice of pair that draws one pair alone and
   // frames it; a pair whose first body is hidden under "Bodies shown" drawing nothing; in English and Korean ----
   {
