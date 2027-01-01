@@ -969,8 +969,8 @@ def run(doc, verbose: bool = True, *, on_event=None, on_result=None, outdir=None
     say("solve order: " + " -> ".join("[" + ", ".join(g) + "]" if len(g) > 1 else g[0] for g in order))
     outputs, results, records, histories, timings = {}, {}, {}, [], {}
     for group in order:
-        held = _held(doc, group, _kept)
-        if held is not None:                       # solved at an earlier point of a sweep, from the same view
+        held = None if _kept is None else _kept["groups"].get(tuple(group))
+        if held is not None:                       # solved at an earlier point of a sweep (_hold)
             for name in group:
                 emit({"event": "physics_started", "physics": name})
                 say(f"physics {name}: unchanged by the swept value, used again")
@@ -1015,20 +1015,15 @@ def run(doc, verbose: bool = True, *, on_event=None, on_result=None, outdir=None
     return MultiphysicsRunResult(doc, order, results, records, histories, timings, log)
 
 
-def _held(doc, group, kept):
-    """What an earlier point of a sweep solved for ``group``, when its views read the same; else None."""
-    held = None if kept is None else kept["groups"].get(tuple(group))
-    same = held is not None and all(doc.views[n].canonical_json() == held["views"][n] for n in group)
-    return held if same else None
-
-
 def _hold(doc, group, kept, results, outputs, records, histories) -> None:
-    """Keep the solved ``group`` for the later points of a sweep that its swept value does not reach."""
+    """Keep the solved ``group`` for the later points of a sweep that its swept value does not reach. Its views are
+    the same at every point: a view holds the blocks that the points share and its own entry, and the points differ
+    in one value of another entry. ``told`` is what the run told a view, which a result with a copy of it lacks."""
     if kept is None or not set(group) <= kept["names"]:
         return
     into = {cname: r for cname, r in records.items() if r["to"].split(".", 1)[0] in group}
     kept["groups"][tuple(group)] = {
-        "views": {n: doc.views[n].canonical_json() for n in group}, "results": {n: results[n] for n in group},
+        "results": {n: results[n] for n in group},
         "outputs": {k: f for k, f in outputs.items() if k[0] in group}, "records": into,
         "histories": list(histories), "told": {n: list(doc.views[n].diagnostics) for n in group}}
 
