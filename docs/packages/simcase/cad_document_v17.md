@@ -246,9 +246,10 @@ solves this at element order 1 and 2. Section 11.4 says what the other study kin
   `modes` study as a separated pair, with coincident nodes on the two sides of its contact area that are not shared
   (version 6 section 8); in the steady heat run, `transient_heat`, `electric` and `joule` as a bonded pair, with one node
   on its contact area. At both element orders, the run's mesh, its key and its node split are those of the same document
-  with the pair in that state. So a heat run of a document with a contact pair gives the mesh and key of that document
-  with the pair bonded, and a structural run those of the pair separated; the two keys differ, as they differ today
-  between a bonded and a separated pair. Why: each solve then runs on exactly the mesh it runs on today, so its answer
+  with the pair in that state. So a heat run of a document with a contact pair gives the mesh of that document with the
+  pair bonded, and a structural run that of the pair separated. The mesh key does not cover interface states (version 6
+  section 8: the node split is made after the mesh its key names), so both runs have the key of the unsplit mesh, as a
+  bonded and a separated pair have today. Why: each solve then runs on exactly the mesh it runs on today, so its answer
   is that of a known document bit for bit, and no solve needs a tie between nodes that the mesh split. The only study
   that solves heat and structure on one mesh is `thermo_structural`, and it is refused when it solves a contact pair, so
   no mesh has to be both.
