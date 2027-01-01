@@ -392,7 +392,7 @@ def check_run(model, judge, rec, e, label, results):
 def check_faces(judge, rec, want, label):
     """surface.contact_faces against the record's own values (section 11.8)."""
     faces = rec.record["surface"].get("contact_faces", {})
-    peak = rec.record["surface"].get("contact_ranges", {}).get("contact_pressure_max")
+    peak = (rec.record["surface"].get("contact_pressure_max") or {}).get("value")   # {"value", "unit": "Pa"}
     for tag, e in want.items():
         f = faces.get(tag)
         if f is None:

@@ -310,7 +310,7 @@ def uniform_expect(layers, pressure_pa, area_mm2, slave, tag):
 def faces_expect(tag):
     """surface.contact_faces of a pair (section 11.8), against the record's own values: the pressure integrated over
     the triangles (linear between the vertices) is normal_force_n, the triangles' area is paired_area_mm2 and the largest
-    vertex pressure is surface.contact_ranges.contact_pressure_max, each within 1e-5 (the map's 32-bit floats)."""
+    vertex pressure is the value of surface.contact_pressure_max, each within 1e-5 (the map's 32-bit floats)."""
     return {"contact_faces": {tag: {"pressure_integral_n": {"equals": "normal_force_n", "tol": {"rel": 1e-5}},
                                     "area_mm2": {"equals": "paired_area_mm2", "tol": {"rel": 1e-5}},
                                     "max_pressure_pa": {"equals": "contact_pressure_max", "tol": {"rel": 1e-5}}}}}
