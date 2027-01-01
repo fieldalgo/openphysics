@@ -5153,6 +5153,43 @@ try {
       fr);
   }
 
+  // ---- RS: a size set in the mesh field redraws the lines that show the run's settings (the steady heat's "Run settings
+  // · h = …", the selected study's "run: …" placeholder), by Tab and by a click elsewhere, and the click still selects
+  // what it pressed; in English and Korean ----
+  {
+    const doc = JSON.parse(await readFile(new URL('../../tests/simcase/cad_structure_records.json', import.meta.url), 'utf8')).records.structural_tension.document;
+    const rs = {};
+    for (const lang of ['en', 'ko']) {
+      const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
+      tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+      tab.on('pageerror', e => errors.push(String(e)));
+      await tab.goto(base + `/workspace?fresh=1&lang=${lang}`); await tab.waitForTimeout(800);
+      await tab.setInputFiles('#session-file', {name: 'tension.json', mimeType: 'application/json',
+        buffer: Buffer.from(JSON.stringify({format: 'openphysics-studio-session', version: 1, application: 'model3d', document: doc}))});
+      await tab.waitForSelector('#cad-heat-run-settings', {timeout: 60000}).catch(() => {}); await tab.waitForTimeout(800);
+      await tab.click('#cad-study-list button[data-study="study99"]').catch(() => {}); await tab.waitForTimeout(600);
+      const read = () => tab.evaluate(() => ({line: document.getElementById('cad-heat-run-settings')?.textContent ?? null,
+        placeholder: document.getElementById('cad-mesh-mesh-h')?.placeholder ?? null, focus: document.activeElement?.id ?? ''}));
+      const r = rs[lang] = {before: await read()};
+      // Tab out of the field: the lines follow, focus goes on to the curve tolerance
+      await tab.fill('#cad-mesh-size', '3'); await tab.press('#cad-mesh-size', 'Tab'); await tab.waitForTimeout(600);
+      r.tab = await read();
+      // a click elsewhere leaves the field: the study button it pressed is still selected, and the lines follow
+      await tab.fill('#cad-mesh-size', '4.5'); await tab.click('#cad-study-list button[data-study="study99"]'); await tab.waitForTimeout(800);
+      r.click = await read();
+      r.selected = await tab.evaluate(() => !!document.querySelector('#cad-study-list button[data-study="study99"][aria-pressed="true"], #cad-study-list button[data-study="study99"].selected, #cad-study-list [aria-current="true"]'));
+      if (lang === 'en') await tab.screenshot({path: join(out, 'rs-run-settings.png')});
+      await tab.close();
+    }
+    const en = rs.en ?? {}, ko = rs.ko ?? {};
+    check('RS a size set in the mesh field redraws the run-settings lines: the steady heat\'s "Run settings · h = 3 mm" after Tab (focus on to the curve tolerance) and "h = 4.5 mm" after a click on the study, the study\'s placeholder "run: 3" then "run: 4.5"; in English and Korean',
+      /· h = 3 mm/.test(en.tab?.line ?? '') && en.tab.focus === 'cad-mesh-curve-tolerance' && /· h = 4\.5 mm/.test(en.click?.line ?? '')
+      && !/· h = (3|4\.5) mm/.test(en.before?.line ?? '')
+      && (en.before?.placeholder === null || (en.tab.placeholder === 'run: 3' && en.click.placeholder === 'run: 4.5'))
+      && /^실행 설정 · h = 3 mm/.test(ko.tab?.line ?? '') && /· h = 4\.5 mm/.test(ko.click?.line ?? ''),
+      rs);
+  }
+
   // ---- L: Korean from data-cad-ko ----
   await page.evaluate(() => document.querySelector('#v5-check')?.remove());
   await page.selectOption('select:has(option[value="ko"])', 'ko').catch(() => {});
