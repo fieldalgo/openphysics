@@ -855,13 +855,6 @@ function contactRefusal(p, doc) {
     case 'contact':
       return [`The contact result failed a check before it was saved (no pressure below zero, equal and opposite forces on the two sides, each body balanced). Nothing was saved. ${RETRY[0]}`,
         `접촉 결과가 저장 전 검사(음수 압력 없음, 두 쪽의 힘이 같고 반대, 바디마다 평형)를 통과하지 못했습니다. 아무것도 저장하지 않았습니다. ${RETRY[1]}`];
-    case 'contact_not_built':
-      // the server solves contact at first order; at second order it refuses it for now, with element_order 2
-      if (p.element_order === 2)
-        return [`This study solves a pair in contact${pairs ? ` (${pairs})` : ''} at second order, which is not built yet for contact. Set Element order to first order and run again.`,
-          `이 스터디는 접촉 쌍${pairs ? `(${pairs})` : ''}을 2차로 푸는데, 접촉은 2차가 아직 만들어지지 않았습니다. 요소 차수를 1차로 두고 다시 실행하세요.`];
-      return [`This study solves a pair in contact${pairs ? ` (${pairs})` : ''}, and the contact solve is not built yet. Set the pair to bonded or separated for now.`,
-        `이 스터디는 접촉 쌍${pairs ? `(${pairs})` : ''}을 푸는데, 접촉 풀이는 아직 만들어지지 않았습니다. 지금은 그 쌍을 접합이나 분리로 두세요.`];
     default: return null;
   }
 }
