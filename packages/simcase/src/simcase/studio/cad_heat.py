@@ -128,13 +128,18 @@ def assign_run_material(doc6, bodies, conductivity, source):
 
 # ---- the checks between the PLC and the mesh (section 9 order) ---------------------------------------
 
-def separated_pairs(doc):
-    return {frozenset(i["bodies"]) for i in doc.get("interfaces", []) if i.get("state") == "separated"}
+def separated_pairs(doc, contact_separated=False):
+    """The pairs meshed apart: the `separated` entries, and with ``contact_separated`` the `contact` ones too. A pair
+    in contact is meshed as the state its study solves it as (cad_document_v17.md section 11.2): apart in a structural
+    or modes study, as bonded in the heat, electric and Joule runs."""
+    states = ("separated", "contact") if contact_separated else ("separated",)
+    return {frozenset(i["bodies"]) for i in doc.get("interfaces", []) if i.get("state") in states}
 
 
-def bonded_contacts(doc, solid):
-    """The contact tags of the touching pairs that are bonded (no `separated` entry; section 5)."""
-    separated = separated_pairs(doc)
+def bonded_contacts(doc, solid, contact_separated=False):
+    """The contact tags of the touching pairs that are bonded (no `separated` entry; section 5). A `contact` entry
+    is bonded here unless ``contact_separated`` (cad_document_v17.md section 11.2)."""
+    separated = separated_pairs(doc, contact_separated)
     return [c["tag"] for c in solid.get("contacts", []) if frozenset(c["bodies"]) not in separated]
 
 
