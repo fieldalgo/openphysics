@@ -59,10 +59,12 @@ REST_HEAT = 1e-2                   # at rest above onset: the wall heat within t
 #: the onset Rayleigh number of a closed box heated from below, held at its bottom and top, insulated and no-slip on
 #: its four sides, of square cross-section A H x A H x H: (A, Ra_c), measured with this engine by bisection on the
 #: sign of the smallest real eigenvalue at the conduction state (G7's method), each divided by the cube's mesh
-#: factor at its mesh (n = 6 for A <= 2, n = 4 above: 3432.98 / 3391.97 and 3569.46 / 3391.97). Below A = 0.5 the
-#: first value holds, above A = 4 the last. A box of unequal sides takes the narrower, the higher onset: a rest state
+#: factor at its mesh (6 cells across and n = 6 / A along the height below A = 1, n = 6 for 1 <= A <= 2, n = 4 above;
+#: the cube's factors 1 at n >= 12, 1.0036 at 8, 1.0121 at 6, 1.0523 at 4). Below A = 0.25 the first value holds,
+#: above A = 4 the last. A box of unequal sides takes the narrower, the higher onset: a rest state
 #: between its true onset and that one is not warned
-CLOSED_BOX_ONSET = ((0.5, 17980.0), (1.0, 3393.0), (1.5, 2674.0), (2.0, 2077.0), (3.0, 1847.0), (4.0, 1761.0))
+CLOSED_BOX_ONSET = ((0.25, 201250.0), (0.5, 17181.0), (0.75, 5637.0), (1.0, 3393.0), (1.5, 2674.0), (2.0, 2077.0),
+                    (3.0, 1847.0), (4.0, 1761.0))
 REST_CURL = 1e-6                   # ... only where the conduction field's buoyancy is curl-free (a rest state exists)
 THERMAL_LAYER_RAYLEIGH = 1e3       # the thermal-layer check applies above this Rayleigh estimate
 #: c in h_n > c L Ra^(-1/4), calibrated by G13: 0.9 times the smallest h_n / delta (2.9638, n = 6) among the
@@ -662,10 +664,10 @@ def _conduction_heat(system, temperature):
 
 
 def _closed_box_onset(aspect):
-    """Ra_c of a closed box heated from below, linear in its aspect ratio between the points of CLOSED_BOX_ONSET,
-    its end values outside them."""
+    """Ra_c of a closed box heated from below: log Ra_c linear in log A between the points of CLOSED_BOX_ONSET, its
+    end values outside them."""
     a, ra = np.array(CLOSED_BOX_ONSET).T
-    return float(np.interp(aspect, a, ra))
+    return float(np.exp(np.interp(np.log(aspect), np.log(a), np.log(ra))))
 
 
 def _onset(system, tets, direction):
@@ -699,6 +701,18 @@ def _onset(system, tets, direction):
     extent = hi - lo
     aspect = float(min(np.delete(extent, axis)) / extent[axis])
     return _closed_box_onset(aspect), f"the onset of a closed box {aspect:.3g} times as wide as tall"
+
+
+def _stably_layered(system, parent, temperature, direction):
+    """Whether the conduction temperature (beta = 0) in these tetrahedra falls along g (heated from above, the volume
+    mean of grad T . g negative) and is curl-free there as in _rest_exists: a stable layer with no wall layer to
+    resolve. The conduction field, not the solved one: a coarse mesh's spurious flow bends the solved one."""
+    w = 6 * system.volumes[parent, None] * system.qw[None, :]
+    dphi = np.einsum("qnk,tkd->tqnd", system.p2_deriv, system.gradients[parent])
+    gradient = np.einsum("tqnd,tn->tqd", dphi, np.asarray(temperature)[system.cells[parent]])
+    along = gradient @ direction
+    across = float(np.einsum("tq,tq->", w, np.linalg.norm(np.cross(gradient, direction), axis=2)))
+    return float(np.einsum("tq,tq->", w, along)) < 0 and across <= REST_CURL * float(np.einsum("tq,tq->", w, np.abs(along)))
 
 
 def _rest_exists(system, parent, conduction, direction):
@@ -884,6 +898,7 @@ def _warnings(system, temperature, velocity, heat):
             if along > 0:
                 if wall_heat is None:
                     wall_heat = _gross(heat)
+                if conduction is None:
                     conduction_heat, conduction = _conduction_heat(system, temperature)
                 # the wall heat of conduction tells a rest state only where one exists: in a side-heated box the
                 # flow moves, and a corner error can make its wall heat equal the conduction heat
@@ -899,7 +914,10 @@ def _warnings(system, temperature, velocity, heat):
                                "usually unstable here, and Newton found it; to reach the convective state, solve "
                                "once with a body_force_density of the size of the buoyancy rho beta dT |g|, shaped "
                                "as one roll, and pass that result as initial=")
-        layer = _thermal_layer(system, tets, repr(name), ra, extent)
+        if ra > THERMAL_LAYER_RAYLEIGH and conduction is None:
+            conduction_heat, conduction = _conduction_heat(system, temperature)
+        layer = None if conduction is not None and _stably_layered(system, parent, conduction, direction) else \
+            _thermal_layer(system, tets, repr(name), ra, extent)
         if layer:
             out.append(layer)
     return out, rayleigh
