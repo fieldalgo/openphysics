@@ -210,6 +210,28 @@ def test_g1_data_zero_up_to_rounding_finish(noise, monkeypatch):
     assert abs(result.balance["A"]["accumulation"]) <= 1e-14 and not found
 
 
+def _hashed_noise(t):
+    """A few eps, -4 to 4 of them, fixed by the time's bytes: rounding noise that no platform's libm decides."""
+    import hashlib
+    h = int.from_bytes(hashlib.sha256(np.float64(t).tobytes() + bytes([2])).digest()[:4], "little")
+    return ((h % 9) - 4) * np.finfo(float).eps * 3
+
+
+OTHER_NOISE = {"sin^2 + cos^2 - 1 at t + 1e-3": lambda t: np.sin(t + 1e-3) ** 2 + np.cos(t + 1e-3) ** 2 - 1,
+               "hashed eps": _hashed_noise}
+
+
+@pytest.mark.parametrize("noise", list(OTHER_NOISE))
+def test_g1_other_noise_at_a_fixed_step_finishes(noise, monkeypatch):
+    """Data zero up to rounding drive the state to about 1e-32, where the stage residual sits at the rounding of its
+    own summands (M ref, beta F, the stage's extra) and a Newton step changes M c by less than that: the line search
+    found no decrease, and sin^2 + cos^2 - 1 failed so on macOS (G1). These two noises failed so on Linux with fixed
+    steps of 0.3 s; a residual within 16 eps of its summands is now converged (before the change each raised)."""
+    bounded(monkeypatch)
+    result, found = closed_box(OTHER_NOISE[noise], [0.0, 10.0], time_stepping="fixed", time_step_limit=0.3)
+    assert abs(result.balance["A"]["accumulation"]) <= 1e-14 and not found
+
+
 @pytest.mark.parametrize("noise", list(NOISE))
 def test_g1_noise_beside_a_real_slowly_varying_source(noise, monkeypatch):
     """G1 addition: the noise as species A's source beside 1 + 0.5 sin(0.5 t) on species B finishes in <= 5 s, B
