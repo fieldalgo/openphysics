@@ -75,5 +75,5 @@ Measured on main `382636c12a` with its own worker, 2027-01-01 (all 9 pass):
 
 JS2's values differ from those measured on main `f9f85c7f9` (inner 272.22, outer 91.97 MPa). The
 order 2 surface has since gained a `stress_reading` key, and its `field`, `values` and `surface` digests changed,
-while its mesh did not. Both sets of values are inside the registered bounds. JS1's and JS3's digests equal those of
+while its mesh did not. This is probably the later decision to read the order 2 surface stress as nodal values (`stress_reading`); that was not checked apart, before and after that change. Both sets of values are inside the registered bounds, so JS2's expectation is unchanged. JS1's and JS3's digests equal those of
 `f9f85c7f9`.
