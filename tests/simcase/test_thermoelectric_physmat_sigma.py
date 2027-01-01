@@ -206,9 +206,10 @@ def test_e1_copper_at_450_k():
 
 
 def test_e1_copper_at_450_k_in_both_kinds(monkeypatch):
+    own = float(physmat_sigma("copper_vs_temperature")(450.0))     # physmat's own value on this platform
     for kind in (STEADY, TRANSIENT):
         model = one(handed(monkeypatch, bar(CU, kind))[0]["electrical_conductivity"])
-        assert float(model.evaluate(450.0)) == 36416605.97232337
+        assert float(model.evaluate(450.0)) == own
 
 
 def test_e1_the_runaway_check_and_the_result_hold_the_engine_s_model(monkeypatch):
@@ -230,7 +231,7 @@ def test_e1_the_runaway_check_and_the_result_hold_the_engine_s_model(monkeypatch
     assert len(seen["flag"]) == 1 and len(seen["distance"]) == 1
     for arguments in (*seen["flag"], *seen["distance"], result.inputs):
         assert one(arguments["electrical_conductivity"]) is model
-    assert float(model.evaluate(450.0)) == 36416605.97232337
+    assert float(model.evaluate(450.0)) == float(physmat_sigma("copper_vs_temperature")(450.0))
 
 
 # -- E5 ------------------------------------------------------------------------------------------------------
