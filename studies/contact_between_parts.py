@@ -174,6 +174,10 @@ tolerance is 1e-13 in MINRES's own norm, since at 1e-11 the contact-held case's 
 2.9e-8 from the nested answer (1e-12: 1.9e-9; 1e-13: 1.5e-10 and 1.7e-10). The criteria are unchanged.
 Added after the seventh round's runs, and why: 9c was not met (pressures 2.1e-8 from the nested answer), so the
 contact-held plate is run once more with a final tolerance of 1e-14, reported only; it does not count for 9c.
+And beside it, also reported only: the final tolerance back at 1e-11, then corrections by the same MINRES (to 1e-6)
+on the true residuals of both blocks until the equilibrium of the free components is within 1e-11 of the largest of
+the load and G^T p and the set's gaps within 1e-11 of the largest displacement (``Saddle.refine``; on plates_dev the
+contact-held case took 3 rounds and 410 steps, pressures 3.9e-11 from the nested answer).
 
 Usage: python studies/contact_between_parts.py {q1|q2|q3|q4|q5|check} [options]; one JSON line per record.
 Steel, E 200 GPa and nu 0.3, except where a case says otherwise.
@@ -1055,7 +1059,7 @@ class Saddle:
         self.held[fixed] = True
         from galerkin import _amg
         self.interpolation = _amg.vertex_interpolation(model.ends, model.vertices)
-        self.steps, self.setup_s, self.iterate_s = [], 0.0, 0.0
+        self.steps, self.setup_s, self.iterate_s, self.refinements = [], 0.0, 0.0, []
 
     def _system(self, rows):
         from galerkin import _amg
@@ -1070,6 +1074,7 @@ class Saddle:
 
     def _solve(self, rows, right, gap0, x0, rtol):
         S, GA, cycle = self._system(rows)
+        self.last = (rows, (S, GA, cycle))
         n, m, r, w = S.shape[0], len(rows), self.r, self.w[rows]
         # scaled on both sides by D = (diag(S)^-1/2, (r / w)^1/2): the same Krylov steps, but scipy's MINRES reached its
         # test at a true residual of 1e-2 unscaled (a test run on a small mesh)
@@ -1101,7 +1106,57 @@ class Saddle:
         x = D * x
         return x[:n], x[n:]
 
-    def solve(self, f, values, fixed, start="all", y0=None, limit=200, log=None, tolerance=1e-11, rough=1e-4, floor=1e-9):
+    def refine(self, right, gap0, x, pA, target, rtol=1e-6, rounds=30):
+        """(a) after the seventh round: corrections by the same MINRES (to ``rtol``) on the true residuals of both blocks
+        until the equilibrium of the free components is within ``target`` of the largest of the load and G^T p and the
+        set's gaps within ``target`` of the largest displacement."""
+        rows, (S, GA, cycle) = self.last
+        w, r = self.w[rows], self.r
+        b = np.concatenate([right - r * (GA.T @ (gap0[rows] / w)), gap0[rows]])
+        n = S.shape[0]
+        for k in range(rounds + 1):
+            ru = b[:n] - (S @ x - GA.T @ pA)
+            rp = b[n:] + GA @ x
+            eq = np.abs(ru).max() / max(np.abs(right).max(), np.abs(GA.T @ pA).max())
+            gap = np.abs(rp / w).max() / max(np.abs(x).max(), 1e-300)
+            self.refinements.append(dict(round=k, equilibrium=float(eq), gap=float(gap)))
+            print(json.dumps(self.refinements[-1]), file=sys.stderr, flush=True)
+            if eq <= target and gap <= target:
+                return x, pA
+            if k == rounds:
+                raise Cycle(f"refinement did not reach {target:.0e} in {rounds} rounds")
+            dx, dp = self._correction(ru, rp, rtol)
+            x, pA = x + dx, pA + dp
+
+    def _correction(self, ru, rp, rtol):
+        rows, (S, GA, cycle) = self.last
+        n, m, r, w = S.shape[0], len(rows), self.r, self.w[rows]
+        du, dp = 1 / np.sqrt(S.diagonal()), np.sqrt(r / w)
+        D = np.concatenate([du, dp])
+
+        def matvec(v):
+            u, p = du * v[:n], dp * v[n:]
+            return D * np.concatenate([S @ u - GA.T @ p, -(GA @ u)])
+
+        def precondition(v):
+            return np.concatenate([cycle(v[:n] / du) / du, v[n:]])
+        count = [0]
+
+        def step(_):
+            count[0] += 1
+        start = time.perf_counter()
+        A = spla.LinearOperator((n + m,) * 2, matvec=matvec, dtype=float)
+        M = spla.LinearOperator((n + m,) * 2, matvec=precondition, dtype=float)
+        y, info = spla.minres(A, D * np.concatenate([ru, rp]), rtol=rtol, maxiter=5000, M=M, callback=step)
+        self.iterate_s += time.perf_counter() - start
+        self.steps.append(count[0])
+        if info:
+            raise Cycle(f"MINRES did not reach {rtol:.0e} in 5000 steps")
+        y = D * y
+        return y[:n], y[n:]
+
+    def solve(self, f, values, fixed, start="all", y0=None, limit=200, log=None, tolerance=1e-11, rough=1e-4, floor=1e-9,
+              refine=None):
         u = np.zeros(self.K.shape[0])
         u[fixed] = values
         right, gap0 = (f - self.K @ u)[self.free], self.G @ u
@@ -1125,6 +1180,9 @@ class Saddle:
                 seen, now = [active.copy()], tolerance
                 continue
             if np.array_equal(new, active):
+                if refine:
+                    x, pA = self.refine(right, gap0, x, pA, refine)
+                    p_all[rows] = pA
                 u[self.free] = x
                 out = np.zeros(len(w), bool)
                 out[on] = active
@@ -1136,11 +1194,12 @@ class Saddle:
         raise Cycle(f"no end within {limit} iterations")
 
 
-def saddle(path, held_by_contact=0, final=13):
+def saddle(path, held_by_contact=0, final=13, refine=0):
     """9: order 2 on 5g's plates by ``Saddle``, started from the first-order answer on the same vertices as in 8."""
     held_by_contact = int(held_by_contact)
     weight = 0.1 if held_by_contact else 1.0
-    row = dict(question="9", part=Path(path).stem, held_by_contact=bool(held_by_contact), weight=weight, final=10.0 ** -int(final))
+    row = dict(question="9", part=Path(path).stem, held_by_contact=bool(held_by_contact), weight=weight, final=10.0 ** -int(final),
+               refine=10.0 ** -int(refine) if int(refine) else None)
     began = time.perf_counter()
     m1, fixed1, f1, values1 = _plates(path, held_by_contact, 1)
     c1, K1 = Contact(m1), m1.stiffness()
@@ -1157,13 +1216,15 @@ def saddle(path, held_by_contact=0, final=13):
     system = Saddle(model, K, contact, fixed, weight)
     log = []
     try:
-        u, p, active, sets = system.solve(f, values, fixed, start=a1[index], y0=p1[index], log=log, tolerance=10.0 ** -int(final))
+        u, p, active, sets = system.solve(f, values, fixed, start=a1[index], y0=p1[index], log=log, tolerance=10.0 ** -int(final),
+                                          refine=10.0 ** -int(refine) if int(refine) else None)
     except (ValueError, Cycle, MemoryError) as exc:
         say(**row, failed=f"{type(exc).__name__}: {exc}"[:300], steps=system.steps, s=round(time.perf_counter() - began, 1))
         return
     freed = np.setdiff1d(np.arange(model.size), fixed)
     residual = (K @ u - f - contact.G.T @ p)[freed]
     g = contact.G @ u / contact.weight
+    row.update(refinements=system.refinements)
     row.update(sets=sets, changes=log, steps=system.steps, steps_total=int(np.sum(system.steps)), pressed=int(active.sum()),
                setup_s=round(system.setup_s, 1), iterate_s=round(system.iterate_s, 1),
                equilibrium=float(np.abs(residual).max() / max(np.abs(f[freed]).max(), np.abs(contact.G.T @ p).max())),
