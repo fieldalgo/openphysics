@@ -3902,6 +3902,14 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "at 1 mK the cube conducts (Ra 0.8) and the check, which is made, measures 3.9e-7"
   - **Next action:** "a test holds that 1 mK is judged, not floored"
   - **Impact:** Natural convection in 3D documents (`thermal.buoyant3d`): not established: "at 1 mK the cube conducts (Ra 0.8)"
+- **Item** ([Boxes of unequal widths (fourth registration, 2027-01-01)](../packages/simcase/buoyant_flow3d.md#boxes-of-unequal-widths-fourth-registration-2027-01-01)): Criterion: Q2 the same runs: no right rest warned; Gate: no `W-REST-ABOVE-ONSET`; Measured: registered, not met: 6 of 11 were warned. The reference failed, not the rule: released in one step, Newton went back to rest even at twice the onset, where the measured onset is half the Rayleigh number. Post hoc, releasing the force in steps (1, 0.5, 0.25, 0.1, 0.03, 0.01, 0) from rolls about as wide as the box is tall, all six move, 13 to 74 % off in their wall heat. So every warned run is wrong, and every right run (all at 0.85) is silent or carries `I-REST-BETWEEN-ONSETS`
+  - **Cause:** "The reference failed, not the rule: released in one step, Newton went back to rest even at twice the onset"
+  - **Next action:** "Post hoc, releasing the force in steps (1, 0.5, 0.25, 0.1, 0.03, 0.01, 0) from rolls about as wide as the box is tall, all six move, 13 to 74 % off in their wall heat"
+  - **Impact:** Natural convection in 3D documents (`thermal.buoyant3d`): not established: "6 of 11 were warned"
+- **Item** ([Boxes of unequal widths (fourth registration, 2027-01-01)](../packages/simcase/buoyant_flow3d.md#boxes-of-unequal-widths-fourth-registration-2027-01-01)): Criterion: Q the 80 × 20 × 40 mm box at 4 mm; Gate: decided; Measured: not decidable: all three refused with `E-CONTINUATION-STOPPED`. Post hoc at 5 mm: 0.85 silent and right; 1.15 warned and wrong (1.3 % by the registered reference, 9.4 % by the stepwise one); 2.0 warned and wrong (right by the registered reference, 61.5 % off by the stepwise one)
+  - **Cause:** "all three refused with `E-CONTINUATION-STOPPED`"
+  - **Next action:** "Post hoc at 5 mm: 0.85 silent and right; 1.15 warned and wrong (1.3 % by the registered reference, 9.4 % by the stepwise one)"
+  - **Impact:** Natural convection in 3D documents (`thermal.buoyant3d`): not established: "not decidable"
 
 ### [cad_analysis_acceptance.md](../packages/simcase/cad_analysis_acceptance.md)
 
