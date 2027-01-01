@@ -459,11 +459,15 @@ def test_a_structural_study_listing_both_bodies_solves_the_contact(native):
     assert "~body3|body6" in both["record"]["values"]["contacts"]
 
 
-def test_a_structural_study_leaving_a_body_of_the_pair_out_has_no_contact(native):
-    one = cad_study.run(document([{"bodies": PAIR, "state": "contact"}], studies=[dict(STRUCTURAL, bodies=["body3"])]),
-                        "study91", H_MM, jobs=Jobs(), reuse=False)
+@pytest.mark.parametrize("order", [1, 2])
+def test_a_structural_study_leaving_a_body_of_the_pair_out_has_no_contact(native, order):
+    """Section 11.8: a pair in contact with a body the study leaves out is neither solved nor named, in contacts or in
+    overlaps (its other side is not in the mesh), so Studio's reader, which expects the live pairs only, reads it."""
+    study = dict(STRUCTURAL, element_order=order, bodies=["body3"])
+    one = cad_study.run(document([{"bodies": PAIR, "state": "contact"}], studies=[study]), "study91", H_MM, jobs=Jobs(),
+                        reuse=False)
     assert one.get("ok"), one
-    assert "contacts" not in one["record"]["values"]
+    assert "contacts" not in one["record"]["values"] and one["record"]["values"]["overlaps"] == {}
 
 
 def test_a_thermo_structural_study_leaving_a_body_out_passes_heat_through_the_pair(native):
