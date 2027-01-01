@@ -22,9 +22,9 @@ from simcase import reader
 from . import cad_reply, cad_worker_memory
 
 REVISION = "021f71592a29056834e713a49926b41980b15825"
-PROTOCOL = 10  # cad_stage7c.md section 1.1 (8 from cad_document_v9.md section 8)
+PROTOCOL = 11  # cad_document_v17.md section 12 (10: cad_stage7c.md section 1.1; 8: cad_document_v9.md section 8)
 #: the reply protocol of an assembly document: 9 from cad_document_v13.md section 9, the same as a part
-#: document's from cad_stage7c.md section 1.1 (the patch of each contact)
+#: document's from cad_stage7c.md section 1.1 (the patch of each contact) and cad_document_v17.md section 12
 ASSEMBLY_PROTOCOL = PROTOCOL
 
 
@@ -401,15 +401,43 @@ def _edge_points(edges):
     return np.asarray(edges).reshape(-1, 3)
 
 
+def _moved(points, motion):
+    """``points`` ((n, 3) float, mm) moved by an instance's 4 x 4 ``motion`` (None: not moved) as the worker moves a body
+    (placement.rs ``Motion::point``, then ``v3``): ``m[0][i] x + m[1][i] y + m[2][i] z + m[3][i]``, in that order, in
+    float64, plus 0 (a negative zero written as 0), so each coordinate is the worker's to the bit (cad_document_v17.md
+    section 12)."""
+    if motion is None:
+        return points
+    m = [[float(v) for v in row] for row in motion]
+    x, y, z = points[:, 0], points[:, 1], points[:, 2]
+    return np.column_stack([m[0][i] * x + m[1][i] * y + m[2][i] * z + m[3][i] + 0.0 for i in range(3)])
+
+
+def _placed(shared, body):
+    """An assembly body's display mesh (protocol 11): the shared mesh it names (``mesh_of``) moved by its ``motion``,
+    as a ``cad_reply.Mesh``; its keys leave the body, as a body's ``mesh`` did."""
+    holder = shared[body.pop("mesh_of")]
+    motion = body.pop("motion")
+    mesh = holder["mesh"]
+    if not isinstance(mesh, cad_reply.Mesh):
+        mesh = cad_reply.Mesh(edge_faces=mesh["edge_faces"], owners=np.asarray(mesh["owners"], dtype=np.int64),
+                              triangles=np.asarray(mesh["triangles"], dtype=np.int64).reshape(-1, 3),
+                              vertices=np.asarray(mesh["vertices_mm"], dtype=float).reshape(-1, 3),
+                              edges=[np.asarray(line, dtype=float).reshape(-1, 3) for line in mesh["edges_mm"]])
+    return cad_reply.Mesh(mesh, vertices=_moved(mesh["vertices"], motion),
+                          edges=[_moved(line, motion) for line in mesh["edges"]])
+
+
 def _display(result):
     bodies = result["bodies"]
+    shared = result.pop("meshes", None)
     lo = np.min([np.asarray(b["measure"]["bbox"]["min"]) for b in bodies], axis=0) / 1000
     hi = np.max([np.asarray(b["measure"]["bbox"]["max"]) for b in bodies], axis=0) / 1000
     origin = (lo + hi) / 2
     faces, positions, indices, triangle_faces, edges, edge_pairs, edge_first = [], [], [], [], [], [], []
     first = offset = base = segments = 0
     for body in bodies:
-        mesh = body.pop("mesh")
+        mesh = _placed(shared, body) if shared is not None else body.pop("mesh")
         table = body["face_table"]
         if len(table) != body["measure"]["faces"] or any(f["index"] != i for i, f in enumerate(table)):
             raise ValueError("Incomplete CAD boundary table")
