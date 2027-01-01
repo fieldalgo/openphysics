@@ -3894,6 +3894,14 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "the open cube does not stay at rest (max\|u\| L / alpha 6.8, air entering through the open face)"
   - **Next action:** "an engine test shows the 1708 for an open box (post hoc)"
   - **Impact:** Natural convection in 3D documents (`thermal.buoyant3d`): not established: "so the warning's condition is not reached"
+- **Item** ([Telling the wrong answers (second registration, 2026-12-31)](../packages/simcase/buoyant_flow3d.md#telling-the-wrong-answers-second-registration-2026-12-31)): Criterion: K3 six shapes not in the table (A = 0.33, 0.6, 0.9, 1.25, 3.5, 5) at 0.85 and 1.15 of their own onsets, at H/5; Gate: silent below; warned above where at rest; Measured: 9 of 9 decided as required; A = 5 at H/5 above the size limit (both) and A = 3.5 at 1.15 not converged: not decidable. Post hoc at H/4: A = 3.5 at 1.15 warned, A = 5 at 0.85 silent, A = 5 at 1.15 not converged
+  - **Cause:** "A = 5 at H/5 above the size limit (both) and A = 3.5 at 1.15 not converged"
+  - **Next action:** "Post hoc at H/4: A = 3.5 at 1.15 warned, A = 5 at 0.85 silent, A = 5 at 1.15 not converged"
+  - **Impact:** Natural convection in 3D documents (`thermal.buoyant3d`): not established: "not decidable"
+- **Item** ([Telling the wrong answers (second registration, 2026-12-31)](../packages/simcase/buoyant_flow3d.md#telling-the-wrong-answers-second-registration-2026-12-31)): Criterion: L2 the cube side-heated by 1 mK at 16 mm; Gate: `W-MESH-CHANGE`; Measured: registered, not met: at 1 mK the cube conducts (Ra 0.8) and the check, which is made, measures 3.9e-7; a test holds that 1 mK is judged, not floored
+  - **Cause:** "at 1 mK the cube conducts (Ra 0.8) and the check, which is made, measures 3.9e-7"
+  - **Next action:** "a test holds that 1 mK is judged, not floored"
+  - **Impact:** Natural convection in 3D documents (`thermal.buoyant3d`): not established: "at 1 mK the cube conducts (Ra 0.8)"
 
 ### [cad_analysis_acceptance.md](../packages/simcase/cad_analysis_acceptance.md)
 
