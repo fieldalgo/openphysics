@@ -163,7 +163,7 @@ drive of every source is its voltage, `electric_potential`. More arrays, one col
 | `stored_energy` | every inductor and capacitor |
 
 `numerical_dissipation` is the energy in J, per step, that the sources supply and that neither a loss nor the stored energies account for: what
-the time steps lose. The summary gives its largest value with its time, its sum, and `largest_total_stored_energy` to compare
+the time steps lose. The summary gives its largest value (by size, with its sign; of steps equal to rounding, the first) with its time, its sum, and `largest_total_stored_energy` to compare
 them with. The sum can hide a jump, because BDF2's next step takes the energy back; look at the largest value too, and
 where a switch opens. An LC circuit at 20 steps a period loses about half of its energy in ten periods.
 
