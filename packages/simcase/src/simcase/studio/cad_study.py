@@ -11,6 +11,7 @@ it synchronously (the job route of ``cad_runs`` does it in steps, with progress 
 The engines are reached through simcase's public API only: ``mesh3d_from_mesher``,
 ``solve_electric3d``, ``solve_steady_heat3d``, ``solve_transient_heat3d`` and ``heat_rates_by_name``.
 """
+import base64
 import copy
 import json
 import math
@@ -1792,6 +1793,13 @@ def _record_surface(s, solid, key):
         surface["contact_pressure"] = s["contact_pressure"]
         for key, value in s["contact_ranges"].items():
             surface[key] = dict(value=value, unit="Pa")
+        nodes = np.frombuffer(base64.b64decode(s["nodes"]), dtype="<f8").reshape(-1, 3)
+        origin = np.asarray(surface["origin_m"], dtype=np.float64)
+        unpack = lambda e: np.frombuffer(base64.b64decode(e), dtype="<u4")       # noqa: E731
+        surface["contact_faces"] = {tag: dict(positions=cad_replay._packed((nodes[unpack(f["nodes"])] - origin)
+                                                                           .astype(np.float32), "<f4"),
+                                              indices=f["indices"], pressure=f["pressure"], displacement=f["displacement"])
+                                    for tag, f in s["contact_faces"].items()}
     return surface
 
 
