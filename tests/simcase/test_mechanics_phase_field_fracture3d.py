@@ -1023,7 +1023,13 @@ def test_a_a_crack_too_small_for_its_hold_radius_is_refused_by_the_size_it_needs
     entry(data)["initial_cracks"] = [polygon((0, 0, 0), (0.05, 0, 0), (0.05, 0, 0.1), (0, 0, 0.1))]
     exc = refused(data, run_it=True)
     assert codes(exc) == [("E-DOMAIN", "physics.crack.initial_cracks[0]")]
-    assert "moved in by its hold radius" in str(exc) and "more than 8.00391e-05 m in" in str(exc)
+    # r is the longest edge of the tetrahedra the crack crosses, so its last digits are the mesh's: 8.00391e-05 m on
+    # Linux, another value on macOS, whose Qhull (fused multiply-adds) meshes otherwise
+    import re
+    r = float(re.search(r"moved in by its hold radius r = (\S+) m", str(exc)).group(1))
+    assert f"{r * 1e3:.2f}" == "0.08"
+    across = float(re.search(r"more than (\S+) m across", str(exc)).group(1))
+    assert f"more than {r:.6g} m in" in str(exc) and abs(across - 2 * r) <= 1e-5 * across    # both printed to 6 digits
 
 
 def front_reaction(size):
