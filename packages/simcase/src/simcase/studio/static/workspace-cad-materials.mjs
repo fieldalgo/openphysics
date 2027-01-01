@@ -22,7 +22,7 @@ import {mountReuse} from './workspace-cad-reuse.mjs';
 import {mountCoupledResults} from './workspace-cad-coupled-results.mjs';
 import {mountTransfers} from './workspace-cad-transfers.mjs';
 import {isTable,mountTableEditor,TABLE_UNITS} from './workspace-cad-tables.mjs';
-import {unconfirmedRunText} from './workspace-cad-contacts.mjs';
+import {contactAreaText,unconfirmedRunText} from './workspace-cad-contacts.mjs';
 import {acceptedWarning} from './workspace-cad-accept.mjs';
 import {cadBodyName,cadFaceLabel} from './workspace-cad-boundaries.mjs';
 import {mountLibraryPicker,libraryProperties} from './workspace-cad-library.mjs';
@@ -713,6 +713,9 @@ function resultsSection(doc,{word,records,settings,state={},runPoint=null,runFre
    if(cadResultName(r.result)!=='cad-sweep-v2')state.reuse??={};mountReuse(d,r,{word,state:state.reuse,again:runFresh&&st.current&&study&&!running()?()=>runFresh(study):null});
    // stage 7c section 1.6: the unconfirmed contact pairs the run used
    const unconfirmed=unconfirmedRunText(r);if(unconfirmed){const p=el('p',{className:'cad-run-unconfirmed'});cadText(p,unconfirmed);d.append(p);}
+   // version 17 section 13: a current that passes where two conductors have no area in common
+   const area=contactAreaText(r,b=>cadBodyName(r.document,b));
+   if(area){const p=el('p',{className:'cad-run-contact-area validation-warning',role:'note'});cadText(p,area);d.append(p);}
    // version 16 section 16: what its conditions asked for and what the mesh gave them, where they differ
    mountAmounts(d,r,{word,ask:amounts});
    // version 12 (cad_document_v12.md sections 9 and 10): the exports and the comparison with an

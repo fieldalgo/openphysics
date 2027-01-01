@@ -20,7 +20,7 @@ import numpy as np
 
 from physmat.kernels import told_apart
 
-from . import cad_heat, cad_mesh, cad_replay, cad_structure_p2
+from . import cad_contact_area, cad_heat, cad_mesh, cad_replay, cad_structure_p2
 from . import cad_study as study_runs
 
 KINDS = ("structural", "thermo_structural", "modes")
@@ -1059,7 +1059,7 @@ def solve(volume_mesh, inputs, report, kept=None):
         whole = None if mesh is hmesh or inputs["kind"] != "thermo_structural" else cad_structure_p2.Lifted(hmesh, placed)
         return cad_structure_p2.run(mesh, inputs, el, report, kept, lifted, whole)
     el = _Elastic(mesh, s)
-    values, temperature, load_time, version, coupled = {}, None, None, None, False
+    values, temperature, load_time, version, coupled, note = {}, None, None, None, False, None
     electric, heat_temperature = None, None
     try:
         if inputs["kind"] == "thermo_structural":
@@ -1081,15 +1081,15 @@ def solve(volume_mesh, inputs, report, kept=None):
                     if "refused" in got:
                         return got
                     loop = dict(values=got["values"], temperature=np.asarray(got["temperatures"][-1], dtype=float),
-                                electric=got["electric"], joule=got["joule"])
+                                electric=got["electric"], joule=got["joule"], contact=got["contact"])
                     _keep_loop(kept, loop, meshes, timer.seconds())
-                values, coupled = loop["values"], True
+                values, coupled, note = loop["values"], True, loop["contact"]
                 temps, electric, joule = [loop["temperature"]], loop["electric"], loop["joule"]
             else:
                 joule = None
                 if "electric" in inputs:
                     try:
-                        electric, values["electric"] = study_runs.electric_unit(emesh, heat_inputs, kept)
+                        electric, values["electric"], note = study_runs.electric_unit(emesh, heat_inputs, kept)
                     except ValueError as exc:
                         return dict(ok=False, code="CAD_ELECTRIC", refused=f"The electric solve failed: {exc}",
                                     params=dict(reason="balance", error_rel=getattr(exc, "balance_error", None)))
@@ -1148,6 +1148,7 @@ def solve(volume_mesh, inputs, report, kept=None):
         result["stiff_cells"] = stiff
     _with_flat_maxima(result, mesh, vm)
     with_held_edge_maxima(result, mesh, inputs["structure"]["supports"], _largest(mesh, vm))
+    cad_contact_area.noted(result, note)
     if v3:
         result["result"] = "cad-structural-v3"
     listed_record(result, mesh, inputs)
@@ -1188,7 +1189,7 @@ def _kept_loop(kept, emesh, hmesh, meshes):
     for source, target, field, note in d.get("notes", []):
         meshes.records[(source, target, field)] = note
     electric = study_runs._KeptElectric(dict(potential=a["potential"], current=a["current"], joule=a["electric_joule"]))
-    return dict(values=d["values"], temperature=a["temperature"], electric=electric, joule=a.get("joule"))
+    return dict(values=d["values"], temperature=a["temperature"], electric=electric, joule=a.get("joule"), contact=d["contact"])
 
 
 def _keep_loop(kept, loop, meshes, seconds):
@@ -1200,8 +1201,8 @@ def _keep_loop(kept, loop, meshes, seconds):
     if loop["joule"] is not None:
         arrays["joule"] = loop["joule"]
     notes = [] if meshes is None else [[*k, v] for k, v in meshes.records.items()]
-    kept.keep("coupled", arrays, dict(values=loop["values"], notes=notes, projected=loop["joule"] is not None),
-              seconds)
+    kept.keep("coupled", arrays, dict(values=loop["values"], notes=notes, projected=loop["joule"] is not None,
+                                      contact=loop["contact"]), seconds)
 
 
 def _solve_thermoelastic(mesh, inputs, heat_inputs, el, report, meshes=None, whole=None):
@@ -1258,7 +1259,9 @@ def _solve_thermoelastic(mesh, inputs, heat_inputs, el, report, meshes=None, who
 
     base = study_runs._sources(hmesh, heat_inputs, None)
     problem, _ = study_runs._heat_problem(hmesh, heat_inputs, base)
-    values, ev, joule_fixed, electric_step, last = {}, None, None, None, {}
+    values, ev, joule_fixed, electric_step, last, look = {}, None, None, None, {}, None
+    if "electric" in inputs:
+        look = cad_contact_area.Look(emesh, heat_inputs)
     if "electric" in inputs:
         if study_runs.coupled_joule(heat_inputs):
             from simcase import TemperatureTable, element_values, solve_electric3d
@@ -1288,6 +1291,7 @@ def _solve_thermoelastic(mesh, inputs, heat_inputs, el, report, meshes=None, who
                 return dict(ok=False, code="CAD_ELECTRIC", refused=f"The electric solve failed: {exc}",
                             params=dict(reason="balance", error_rel=getattr(exc, "balance_error", None)))
             last.update(electric=solved)
+            look.see(heat_inputs["electric"]["sigma"], solved)
             joule_fixed = np.asarray(solved.joule_power_density, dtype=float)
             if across:
                 try:
@@ -1336,6 +1340,8 @@ def _solve_thermoelastic(mesh, inputs, heat_inputs, el, report, meshes=None, who
     def interval_done(k):
         if "level" in step:                    # the per-iterate path; heat_run gives the levels at its end
             levels.extend(np.atleast_1d(step.pop("level")))
+        if electric_step is not None:
+            look.see(last["sigma"], last["electric"])
         report("heat", k)
 
     def heat_run(grid, initial_temperature, capacity, interval_iteration):
@@ -1409,6 +1415,8 @@ def _solve_thermoelastic(mesh, inputs, heat_inputs, el, report, meshes=None, who
                   surface=out["surface"])
     _with_flat_maxima(result, mesh, vm_end)
     with_held_edge_maxima(result, mesh, inputs["structure"]["supports"], _largest(mesh, vm_end))
+    if look is not None:
+        cad_contact_area.noted(result, look.note())
     if meshes is not None:
         # each other mesh keeps its geometry and its parts' fields; the heat mesh keeps the heat it received
         # (cad_document_v15.md section 10), the structure's (the top-level field) the interpolated temperature

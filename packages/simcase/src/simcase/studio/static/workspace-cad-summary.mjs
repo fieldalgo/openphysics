@@ -103,6 +103,8 @@ export function cadRecordSummary(record){
   case 'cad-modes-v1':out=[...v.modes.map((m,i)=>[`mode_${i+1}_hz`,m.frequency_hz]),['mass_kg',v.mass_kg]];break;
   default:throw new CadDocumentError('CAD_COMPARE','',`No summary for ${JSON.stringify(record.result)}.`,{reason:'kind'});
  }
+ // version 17 section 13: the share of an electrode's current that goes over a contact without an area
+ if(record.contacts_without_area)out=[...out,['contact_without_area_share',record.contacts_without_area.share]];
  // version 16 section 15.5: the study's element_order first, when the document gives it
  const study=(doc?.studies??[]).find(s=>s&&s.id===record.study);
  if(study&&Object.hasOwn(study,'element_order'))out=[['element_order',study.element_order],...out];
