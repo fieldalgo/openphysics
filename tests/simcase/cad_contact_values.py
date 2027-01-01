@@ -724,9 +724,13 @@ def build():
             "layers on a post), all steel, the layers in contact (lower the slave), symmetry on x = 0 and y = 0, the "
             "post's bottom held in z, 1 MPa on the upper layer's top; order 2 at h 0.5 mm. The contact's force is the "
             "pressure's (1e-9). The record's mesh solved again by cad_contact_reference.py: the largest displacement "
-            "within 1e-3 (two discretizations of the same constraint on coincident nodes, which a pressed flat "
-            "contact leaves nearly alike; 1e-3 leaves the engine its own pressure space), the area within one ring "
-            "and the pressing vertices differing only next to the reference's boundary. Faces are named in words and "
+            "within 1e-3, the area within one ring and the pressing vertices differing only next to the reference's "
+            "boundary. The 1e-3 follows CT14's rule (about a seventh of the reference's own change from h to h/2, "
+            "no finer than 1e-3): measured at order 2 on the worker's meshes of this file, the reference's largest "
+            "displacement is 0.5978756 mm at h 1 mm and 0.5981988 mm at h 0.5 mm (5.4e-4 apart; the force 50 N, "
+            "372 of 403 slave vertices pressing at h 0.5 mm), so the floor decides. The pair is h 1 to h 0.5, not "
+            "h 0.5 to h 0.25: at h 0.25 mm the reference's direct solver (SuperLU) did not fit in 12 GB, and the "
+            "coarser pair changes at least as much. Faces are named in words and "
             "found on the replayed model by the runner (the imported faces have no sketch names)."),
     })
 
