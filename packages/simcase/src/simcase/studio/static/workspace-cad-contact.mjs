@@ -91,8 +91,6 @@ export function contactWarningWords(code){
    ko:'누르는 면적이 요소 크기에 비해 작아 접촉력 자체가 틀릴 수 있습니다. 맞닿은 면의 메시 크기를 줄여 다시 실행하세요.'},
   'W-CONTACT-PRESSURE':{en:'The contact force is within about 5 %, but the largest contact pressure is not right at this mesh. For the pressure, give the touching faces a smaller mesh size.',
    ko:'접촉력은 약 5 % 안에서 맞지만, 이 메시에서 최대 접촉 압력은 맞지 않습니다. 압력을 보려면 맞닿은 면의 메시 크기를 줄이세요.'},
-  'W-CONTACT-MISSED':{en:'Part of a contact may not have been found, or the sides overlap where the load did not press them. Check the touching faces and their mesh.',
-   ko:'접촉의 일부를 찾지 못했거나, 하중이 누르지 않은 곳에서 두 쪽이 겹칩니다. 맞닿은 면과 그 메시를 확인하세요.'},
   'W-CONTACT-P1-CURVED':{en:'A contact on a curved face solved at first order: its total force and area can be trusted, its pressures are rough. Solve at second order for the pressure.',
    ko:'휘어진 면의 접촉을 1차로 풀었습니다. 전체 힘과 면적은 믿을 수 있지만 압력은 거칩니다. 압력은 2차로 푸세요.'},
  }[code]??null;
