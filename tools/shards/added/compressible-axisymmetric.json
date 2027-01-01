@@ -3,7 +3,7 @@
   "seconds": {
    "tests/galerkin/test_compressible_flow_axisymmetric.py": 4.0,
    "tests/simcase/test_compressible_flow2d_axisymmetric.py": 11.0,
-   "tests/simcase/test_compressible_flow2d_stagnation_and_side.py": 260.0
+   "tests/simcase/test_compressible_flow2d_stagnation_and_side.py": 185.0
   }
  },
  "slow_tests": {
@@ -12,8 +12,7 @@
    "tests/simcase/test_compressible_flow2d_axisymmetric.py::test_the_axisymmetric_examples_run_settled_with_their_codes[compressible_conical_nozzle-codes1]": 50.0,
    "tests/simcase/test_compressible_flow2d_stagnation_and_side.py::test_a_blunt_face_within_the_tolerance_of_the_pitot_value_is_quiet": 35.0,
    "tests/simcase/test_compressible_flow2d_stagnation_and_side.py::test_a_face_shadowed_by_a_body_upstream_is_left_out_and_the_body_is_judged": 65.0,
-   "tests/simcase/test_compressible_flow2d_stagnation_and_side.py::test_a_supersonic_inflow_side_reached_by_the_shock_is_warned_with_its_place": 33.0,
-   "tests/simcase/test_compressible_flow2d_stagnation_and_side.py::test_the_side_warning_comes_from_the_engine_record": 42.0
+   "tests/simcase/test_compressible_flow2d_stagnation_and_side.py::test_a_nozzle_that_stops_after_gas_entered_its_outlet_names_the_outlet_and_not_the_courant_number": 25.0
   }
  }
 }
