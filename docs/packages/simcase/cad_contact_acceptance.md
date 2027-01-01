@@ -34,7 +34,12 @@ each wall), and every face a case names was found on the replayed model.
   written, in code of its own: the pressure at the slave's vertices, linear between them at both orders; the gap
   weighted by those vertices' hat functions, with the displacement of the study's order on both sides (the weights
   exact on each triangle); the normal given per point, the CAD face's true normal where the case has a curved face and
-  the face's own normal where it is flat; a primal-dual active set. On CT1's uniform stack the displacement is exact to
+  the face's own normal where it is flat; a primal-dual active set. A comparison step with `contact_normal` `surfaces`
+  takes its run's closed-form surfaces' true normals at each point of a 36-point rule on each triangle, where section
+  11.5 weighs the gap; without it, each triangle's own normal. On CT25's cap (h 3 mm) the rows of the weighted gaps
+  then equal the engine's (`galerkin.matched_contact3d`, exact sphere normals) within 2.3e-11 (order 1) and 8.0e-10
+  (order 2) of the largest entry, the difference of the two quadrature rules, and within 2.4e-22 with the triangles'
+  normals; a true normal taken at the nodes instead differed by 1 to 5 %. On CT1's uniform stack the displacement is exact to
   1.1e-15 (order 1) and 6.1e-15 (order 2) of the largest, the pressure is 10 MPa at every vertex within 7e-15 and
   7.3e-15, every vertex presses and the total force is 1000 N; the corpus test checks CT1 and CT3 at 1e-10. How the
   engine sums the weights or stops its active set is its own, so the corpus compares the two only through measures a
