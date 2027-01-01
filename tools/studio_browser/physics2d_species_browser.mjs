@@ -13,6 +13,10 @@
 //  filling tube run: the slider at the last instant, Home moves it (its words and the map change), Over time draws one
 //  series per species; a long run asks first (Not now runs nothing; Run runs it) and Cancel keeps no record; Save and
 //  Open keep the run; no horizontal scroll; no console error or CSP violation.
+// Added 2027-01-01 with the page on main (B2, at the same sizes): the tube run twice with another rate constant and the two
+//  runs compared: the values and boundaries of a against b with a difference, b − a on the map (painted, its words) and no
+//  field without a difference; then the channel opened over it (the question answered yes) and the tube brought back with
+//  its two runs, still compared.
 // It writes report.json and screenshots to out-dir and exits non-zero if a check fails.
 import {createRequire} from 'node:module';
 import {mkdir, readFile, writeFile} from 'node:fs/promises';
@@ -180,9 +184,43 @@ async function check(browser, v) {
   await page.close();
 }
 
+// B2: two runs of the tube compared, then the tube replaced by the channel and brought back with its runs.
+async function compareAndBringBack(browser, v) {
+  const d = {}, seen = {console: [], pageErrors: []};
+  const {page} = await openPage(browser, v.viewport, seen);
+  let asked = 0; page.on('dialog', x => { asked++; x.accept(); });
+  d.title = await openExample(page, '^Series reactions A → B → C in a tubular reactor \\(steady\\)');
+  await runAndWait(page);
+  d.rate = await editRow(page, 'reactions.0', '[data-sp-reaction="0"]', {forward: '0.9 1/min'});
+  await runAndWait(page);
+  await page.selectOption('[data-p2d-compare]', '1'); await settle(page, 600);
+  d.head = await page.textContent('[data-p2d-compare-head]').catch(() => null);
+  d.differences = await page.$$eval('[data-p2d-compare-panel] table tbody tr', rs => rs.map(r => [...r.querySelectorAll('td')].map(c => c.textContent)).filter(c => c.length >= 3 && c[2] !== '' && Number(c[2]) !== 0).length);
+  await page.check('[data-p2d-compare-show]'); await settle(page, 600);
+  d.shown = await page.textContent('[data-p2d-compare-shown]').catch(() => null);
+  d.left = await page.$('[data-p2d-compare-left]').then(Boolean);
+  d.painted = await painted(page);
+  d.probe = await clickCentre(page);
+  await page.screenshot({path: join(out, `species-compare-${v.name}.png`), fullPage: true});
+  // the channel over the tube and its two runs: asked first, answered yes; then the tube comes back with them
+  await openExample(page, '^A \\+ B → C in a channel with its Stokes flow');
+  d.asked = asked; d.note = await page.textContent('[data-replace-note]').catch(() => null);
+  await page.click('[data-replace-back]'); await settle(page, 900);
+  d.back = await page.textContent('#view-detail');
+  d.stale = await page.textContent('[data-p2d-stale]').catch(() => null);
+  d.compareOptions = await page.$$eval('[data-p2d-compare] option', os => os.map(o => o.value));
+  d.noScroll = await noScroll(page);
+  const csp = await page.evaluate(() => window.__csp);
+  const ok = /Run 2 and Run 1|Run 2.*Run 1/.test(d.head ?? '') && d.differences > 0 && /b − a/.test(d.shown ?? '') && !d.left && d.painted > 1000 &&
+    /\S/.test(d.probe ?? '') && d.asked === 1 && /replaced/.test(d.note ?? '') && /tubular reactor/.test(d.back) && /^Run 2 /.test(d.stale ?? '') &&
+    d.compareOptions.includes('1') && d.noScroll && !seen.console.length && !seen.pageErrors.length && !csp.length;
+  record(`B2 species compared and brought back ${v.name}`, ok, {...d, console: seen.console, pageErrors: seen.pageErrors, csp});
+  await page.close();
+}
+
 const browser = await chromium.launch(process.getuid?.() === 0 ? {args: ['--no-sandbox']} : {});
 try {
-  for (const v of VIEWPORTS) await check(browser, v);
+  for (const v of VIEWPORTS) { await check(browser, v); await compareAndBringBack(browser, v); }
 } catch (e) {
   failed = true; report.error = String(e?.stack ?? e); console.log('FAIL error', e);
 } finally {

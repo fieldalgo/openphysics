@@ -3680,7 +3680,12 @@ of each float64 number's scale and exactly in float32 (2026-12-23). The filling 
 2026-12-24, when galerkin began to bound each adaptive step by 1/8 of its output interval (45 steps accepted instead of
 41, none rejected); on 2027-01-01 it agreed under SkylakeX within 1.2e-16 and Haswell within 3.7e-14, exactly in
 float32, with the same 45 steps, which is reported, not tested. The filling tube's whole run takes 125 accepted steps;
-its test bounds them at 135 (raised from 60 by decision on 2027-01-01).
+its test bounds them at 135 (raised from 60 by decision on 2027-01-01). The size check compares the estimate with the record
+without its warnings, because a run's warnings are not known before the solve. The refused case of a solve that does
+not converge is 2A → B with k = 1e20 in fixed steps, because the earlier case (the steady tube with k = 1e12) now
+converges. `tools/studio_browser/physics2d_species_browser.mjs` also compares two runs of the tube (another rate
+constant: b − a on the map, at the probe and in the tables) and brings the tube back with its runs after the channel
+replaced it (B2, 1440, 1280 and 390 pixels).
 
 ## 3D frames
 
