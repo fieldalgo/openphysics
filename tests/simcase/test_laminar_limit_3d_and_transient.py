@@ -400,3 +400,23 @@ def test_l7_the_cooled_block_that_does_not_converge(monkeypatch):
         texts.append(str(error.value))
     assert texts[1].endswith("or raise the viscosity")
     assert texts[0].startswith(texts[1] + ". The Reynolds number of this pipe is 5e+04, above 2300")
+
+
+@pytest.mark.parametrize("make", [lambda: slab(STOKES, 5000), lambda: slab(STEADY, 2350), lambda: slab(TRANSIENT, 2350), lambda: channel(5000),
+                                  lambda: cooled(2350, cells=3)], ids=["creeping", "steady", "transient 3D", "transient 2D", "cooled"])
+def test_a_finder_that_fails_after_the_solve_does_not_cost_the_result(make, monkeypatch):
+    kernel()
+    doc = Document.from_dict(make())
+    whole = run(doc, verbose=False)
+    doc = Document.from_dict(make())                                         # its validation still finds the duct
+    planted = lambda *a: 1 / 0                                               # noqa: E731
+    monkeypatch.setattr(straight_duct3d, "find", planted)
+    monkeypatch.setattr(flow2d, "duct_of", planted)
+    monkeypatch.setattr(straight_duct3d, "expected", lambda *a: None)
+    result = run(doc, verbose=False)
+    for name, values in whole.arrays().items():
+        assert np.array_equal(values, result.arrays()[name]), name
+    assert (result.duct_flow() if callable(result.duct_flow) else result.duct_flow) is None
+    assert not result.summary().get("duct_flow")
+    line, = [part for entry in result.log for part in entry.split("\n") if "check for a straight duct failed" in part]
+    assert "ZeroDivisionError: division by zero" in line and "not affected" in line

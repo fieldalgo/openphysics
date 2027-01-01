@@ -546,6 +546,7 @@ class Conjugate3DRunResult(c2.ConjugateRunResult):
     def _rate(self, name):
         return getattr(self.heat, name.replace("_per_depth", ""))
 
+    @c2.flow2d.duct_kept
     def duct_flow(self):
         """As in 2D, of one fluid in one straight round or rectangular duct (``straight_duct3d.find``; its walls the interface and
         the borders at rest), at the mean speed of the solved flow; else None."""
@@ -740,7 +741,8 @@ class Conjugate3DRunResult(c2.ConjugateRunResult):
                 f"energy: source {balance['source']:.6g} W, conductive in {balance['conductive_in']:.6g} W, enthalpy "
                 f"out {balance['enthalpy_outflow']:.6g} W (relative balance {balance['relative_energy_balance']:.3g})",
                 f"pressure drop {self.pressure_drop(flows):.6g} Pa; largest cell Peclet number "
-                f"{float(np.max(self.heat.peclet_number)):.4g}"]
+                f"{float(np.max(self.heat.peclet_number)):.4g}",
+                *c2.flow2d.duct_line(self.duct_flow(), self)]
 
     def arrays(self) -> dict:
         h = self.heat
