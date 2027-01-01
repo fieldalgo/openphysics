@@ -725,7 +725,12 @@ def build():
              "study": study(2), "h_mm": 1.0, "code": "CAD_STRUCTURE",
              "params": {"reason": "contact_memory", "unknowns": "> 0", "contact_vertices": "> 0",
                         "need_mb": "> limit_mb", "limit_mb": "as set", "element_order": 2},
-             "why": "the count above the run's memory (section 11.10); the count's figures are not fixed yet"}]]
+             "why": "the count above the run's memory (section 11.10); the count's figures are not fixed yet",
+             "deferred": ("a fault of this fixture, decided by the coordinator (2027-01-01): the count read from a "
+                          "refusal that did not finish counting (688 MB at a 489 MB limit) is an upper bound; the count "
+                          "that finishes (430 MB at 588 MB) minus 100 is below the mesh's own estimate before meshing "
+                          "(488 MB), so this model cannot reach contact_memory. Rewritten, with a model whose contact "
+                          "count is above that estimate, once the engine's iterative solve changes the order 2 count")}]]
         # the thermo_structural refusal on a document a thermo_structural study can run but for the pair: CT9a's
         # heat conditions and conductors, so that no earlier check (the heat supports) answers first
         + [{"op": "start", "fixture": "stack"}, *hot, *holding,
@@ -737,7 +742,9 @@ def build():
             "'contact' in a version 16 document; a thermo_structural study with the contact pair with CAD_STRUCTURE, "
             "reason contact_kind, pairs [~body3|body7] (on CT1's blocks with CT9a's conductors and heat conditions, so that the study "
             "could run but for the pair); a run whose memory count is above its limit with contact_memory and its params, the "
-            "limit set below the count the refusal itself reports (section 11.10 fixes no figure yet). "
+            "limit set below the count the refusal itself reports (section 11.10 fixes no figure yet; deferred: on "
+            "this model the finished count minus 100 falls below the mesh's own memory estimate, so the item waits for "
+            "a model the coordinator will choose). "
             "contact_free and contact_lifts are CT7's and CT8's (and CT5's, CT15's, CT16's and CT17's), "
             "contact_unfixed CT17's. contact_settle and the record "
             "check (reason contact) are the engine's and the server's own failures and are not made to happen here; "
@@ -909,7 +916,12 @@ def build():
                   {"op": "refused", "label": "one_wall", "interfaces": one_wall, "study": study(1), "h_mm": 2.5,
                    "code": "CAD_STRUCTURE", "when": "after_solve",
                    "params": {"reason": "contact_unfixed", "bodies": ["body12"],
-                              "free": [moves((["body12"], shift("x")))], "one_way": True}},
+                              "free": [moves((["body12"], {"kind": "other", "rotation": [0.0, 0.0, 0.0],
+                                                          "translation_mm": [1.0, 0.0, 0.0],
+                                                          "centroid_mm": [15.0, 5.0, 10.0]}))], "one_way": True},
+                   "params_tol": {**{f"free/0/moves/0/motion/{k}/{i}": {"abs": 1e-9} for k in ("rotation", "translation_mm")
+                                     for i in range(3)},
+                                  **{f"free/0/moves/0/motion/centroid_mm/{i}": {"abs": 1e-6} for i in range(3)}}},
                   {"op": "start", "fixture": "one_wall"}, *floor17, *hold17, down,
                   cond("force", [f"{blk}/side/c-right"], fx=100.0, fy=0, fz=0),
                   {"op": "refused", "label": "away", "interfaces": one_wall, "study": study(1), "h_mm": 2.5,
@@ -933,8 +945,9 @@ def build():
             "carries z), the two walls' forces sum to zero within 1e-9 of 1000 N (nothing else carries x), each "
             "wall's normal force reported (zero or pressing). Beside one wall (body16 absent), pressed down only: "
             "after the solve nothing fixes the block along x, it can move away from the wall: refused with "
-            "CAD_STRUCTURE, reason contact_unfixed, bodies [body12], free one entry, body12's translation along x, "
-            "one_way true. With 100 N more on the block's face x = 25 pushing it away from the wall: no pressure "
+            "CAD_STRUCTURE, reason contact_unfixed, bodies [body12], free one entry, body12's translation away from the "
+            "wall, +x (a one-way motion in contact_lifts's form, section 11.6: kind other, translation_mm (1, 0, 0) and "
+            "rotation 0 within 1e-9, about its centroid_mm (15, 5, 10) mm within 1e-6 mm), one_way true. With 100 N more on the block's face x = 25 pushing it away from the wall: no pressure "
             "balances it, found before the solve: contact_lifts, bodies [body12], free one entry naming body12, "
             "one_way true, its motion checked as a certificate (only body12 moves, the load does positive work "
             "along it, it closes no vertex of the floor's or the wall's contact and moves no support, each within "
@@ -1006,6 +1019,8 @@ def corpus():
             "ratio": "The ratio of a quantity of two runs.",
             "same_mesh_contact_reference": "Solve the record's mesh again with cad_contact_reference.solve and compare.",
             "records_unchanged": "Run corpora before and after and compare their records.",
+            "deferred": "(a key of a step) The step is not run, for the reason given, until the case is rewritten; "
+                        "reported as not run, never as passed.",
             "records_equal": "Run the study (also_studies beside it in the document) once with each of the two "
                              "interface entries and compare the two records as compare says; state_named: the "
                              "state the record names for the pair.",
