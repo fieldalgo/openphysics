@@ -451,6 +451,12 @@ warnings only weakly.
   before the steps after a doubtful one were judged, a graded run at ratio 1.3 had steps wrong by 10 to 73 % that
   were not judged. Steps shorter than a quiet first step are still not judged
   ([above](#a-time-step-against-two-half-steps)).
+- **A second solution, by computer:** whether a step reaches a second solution depends on the last bits of its
+  Newton iterations, so the same document can be refused on one computer and answered with a warning on another. The
+  accelerating cell's 10 s step from 0 V is refused with `E-SOLVE-STOPPED` on Linux; on macOS its first attempt
+  converges and the run ends with `W-NEGATIVE-CONCENTRATION`
+  ([macOS and Windows test results](../../validation/platform-tests.md#decisions-pending)). Both mean: take smaller
+  steps.
 - **Constants only:** values are constants. Position callbacks and volume sources are galerkin-only.
 - **No convection** with a given flow.
 - **Studio:** the [2D physics page](workspace.md#electrochemistry-on-the-2d-page) runs both types, with φ, φ₁ and the concentrations, the boundary currents and, in time, a slider and the current history.
