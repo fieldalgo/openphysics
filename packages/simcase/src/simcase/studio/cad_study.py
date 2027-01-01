@@ -439,6 +439,16 @@ def solve_profile(checked):
     return cad_limits.solve_kinds(study, heat), cad_limits.steps_of(study, heat)
 
 
+def solves_contact(checked):
+    """Whether a checked run's structure solves pairs in contact (cad_document_v17.md section 11.5): a structural
+    study with a contact pair whose two bodies it solves."""
+    study = checked.get("study")
+    if not study or study.get("kind") != "structural":
+        return False
+    from .cad_structure import contact_pairs, listed_solid
+    return bool(contact_pairs(checked["model"], listed_solid(checked["prepared"]["solid"], study.get("bodies"))))
+
+
 def solves_once(checked):
     """Whether a checked study run solves each of its parts once, on one mesh: the runs whose expected time, and a first-order
     structure's memory, are taken with a factor of 1.2 (``cad_limits.TIME_FACTOR``, ``FIRST_ORDER_MEMORY_FACTOR``). A coupled
@@ -607,7 +617,7 @@ def _estimate_one(doc, study_id, h_mm, curve_tolerance_mm, element_order=1):
     if refusal:
         return refusal
     tetrahedra, nodes = cad_limits.before_meshing(expected)
-    solve_s = cad_limits.expected_time_s(kinds, expected, steps, once)
+    solve_s = cad_limits.expected_time_s(kinds, expected, steps, once, contact=solves_contact(checked))
     counts, loop, kept_loop = coupled_iterations(checked) if study_id is not None else None, None, False
     # memory_advice_mb (v14 section 9): advice beside the version 12 memory_mb, which alone refuses
     # cad_document_v16.md section 21.2: the count the figures scale (rounded up) and the factor, after the figures

@@ -1,5 +1,5 @@
 {
- "description": "Frictionless contact solves of a structural study (cad_document_v17.md section 11.10), 2027-01-01, one at a time, Linux x86_64, 4 vCPU, 15 GB. Each run is a whole Studio run of a structural study (check, meshing, the count, the solve, the record) of the model at the mesh size h_mm, element order 1, the pair in contact, each body fixed at its outer face across from the contact and 1 MPa on body3's top face. entries, path, blocks and unknowns are simcase.modes_factor_counts of the mesh with each pair's two sides joined (cad_fill.contact_check); held_mb is the resident memory contact_check read before the factorization, peak_mb the study child's resident peak, run_s the run's time. cad_fill.CONTACT_LOW_BYTES was fitted on these.",
+ "description": "Frictionless contact solves of a structural study (cad_document_v17.md section 11.10), 2027-01-01, one at a time, Linux x86_64, 4 vCPU, 15 GB. Each run is a whole Studio run of a structural study (check, meshing, the count, the solve, the record) of the model at the mesh size h_mm, element order 1 (and two block runs at element order 2, whose count is the direct factor's on the ten-node mesh with the pair joined), the pair in contact, each body fixed at its outer face across from the contact and 1 MPa on body3's top face. entries, path, blocks and unknowns are simcase.modes_factor_counts of the mesh with each pair's two sides joined (cad_fill.contact_check); held_mb is the resident memory contact_check read before the factorization, peak_mb the study child's resident peak, run_s the run's time. cad_fill.CONTACT_LOW_BYTES was fitted on these.",
  "runs": [
   {
    "model": "two blocks 10 x 10 x 10 mm side by side, the pair in contact over 100 mm²",
@@ -119,6 +119,30 @@
    "held_mb": 400.7,
    "peak_mb": 3240.5,
    "run_s": 167.6
+  },
+  {
+   "model": "two blocks 10 x 10 x 10 mm side by side, the pair in contact over 100 mm²",
+   "h_mm": 1.0,
+   "element_order": 2,
+   "unknowns": 55911,
+   "entries": 64826001,
+   "path": "dissection",
+   "blocks": 1,
+   "held_mb": 143.7,
+   "peak_mb": 1142.3,
+   "run_s": 29.4
+  },
+  {
+   "model": "two blocks 10 x 10 x 10 mm side by side, the pair in contact over 100 mm²",
+   "h_mm": 0.8,
+   "element_order": 2,
+   "unknowns": 102645,
+   "entries": 162868374,
+   "path": "dissection",
+   "blocks": 1,
+   "held_mb": 155.4,
+   "peak_mb": 2365.5,
+   "run_s": 61.1
   }
  ]
 }
