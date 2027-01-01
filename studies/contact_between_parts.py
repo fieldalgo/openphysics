@@ -132,6 +132,19 @@ ones); a coarse correction from the rigid motions held by contact alone (``preco
 of r were then measured; the study's Once runs plates_10k with a limit of 200 sets; the check on itself of plates_10k's
 answer starts from its set at r times 0.1 (at r times 1, from that set and cold, GMRES did not converge in 600 steps).
 
+Sixth round, criteria written before its runs (2027-01-01): second order at CAD size with the iterative inner solve
+of 3i (conjugate gradients with the order-2 structural solve's two-level cycle, the kept start), now with the weight of
+the gaps chosen as the engine chooses it (r times 0.1 where a rigid motion is held by contact alone) and started from the
+first-order answer on the same vertices (its set, and its pressures as GMRES's first pressures).
+8a  plates_1k at order 2 (301,635 unknowns), the tilted press (Q1's case, both plates held) and the plate held along z
+    by the contact alone (5g's case): the same sets as the direct factor where it ran (the tilted press, 3i) and
+    pressures within 1e-8 of the largest; the contact-held one checked on itself (equilibrium of the free components,
+    no negative pressure, no gap below -1e-9 of the largest displacement, p g at most 1e-9 of max p times max |g|);
+8b  at most 8,192 MB peak and 900 s, as 3i registered, on each; then plates_3k at order 2 (about 820,000 unknowns)
+    reported, run only where 8b holds on plates_1k;
+8c  reported: sets, inner solves, conjugate-gradient iterations, set-up, first-order and iteration time, with and
+    without the first-order start; and the peak against the unknowns and the ten-node matrix's entries.
+
 Usage: python studies/contact_between_parts.py {q1|q2|q3|q4|q5|check} [options]; one JSON line per record.
 Steel, E 200 GPa and nu 0.3, except where a case says otherwise.
 """
