@@ -262,6 +262,27 @@ def turn(axis, point_mm):
     return {"kind": "rotation", "axis": axis, "point_mm": point_mm}
 
 
+# contact_lifts: the balance's certificate need not be unique (section 11.6), so its motion is checked by what makes it
+# a certificate, not by its axis or point (the coordinator's decision, 2027-01-01)
+CERTIFICATE = {
+    "motion": "rebuilt from the entry's kind and fields (version 11 section 9), one rigid motion r(x) per group listed",
+    "moves_only": "the groups listed in the entry; no other group moves",
+    "load_work": "the load's work along the motion is positive: sum over the loads of F . r(x) > 1e-9 of the sum of "
+                 "|F| times the largest |r| over the model",
+    "closes_no_vertex": "at every slave vertex of every registered contact area, (r_master(x) - r_slave(x)) . n_s >= "
+                        "-1e-9 of the largest |r| over those vertices (n_s the slave face's true normal)",
+    "moves_no_support": "every supported component (fixed, displacement and symmetry faces) moves by at most 1e-9 of the "
+                        "largest |r| over the model",
+}
+
+
+def lifts(bodies):
+    """A contact_lifts refusal's params: one entry naming the group, its motion checked as a certificate."""
+    return {"reason": "contact_lifts", "bodies": bodies, "free": [{"moves": [{"bodies": bodies,
+                                                                               "motion": "certificate"}]}],
+            "one_way": True}
+
+
 def uniform_expect(layers, pressure_pa, area_mm2, slave, tag):
     """The checks of a uniform stack (CT1, CT3, CT11, CT14a): every node's displacement is the closed form's, the
     pressure is the same at every slave vertex, every vertex presses, the force is pressure x area."""
@@ -528,15 +549,16 @@ def build():
                   contact("body3", "body7"),
                   {"op": "refused", "label": "lifts", "study": study(1), "h_mm": 2.5, "code": "CAD_STRUCTURE",
                    "when": "before_solve",
-                   "params": {"reason": "contact_lifts", "bodies": ["body7"],
-                              "free": [moves((["body7"], shift("z")))], "one_way": True}}],
+                   "params": lifts(["body7"]), "certificate": CERTIFICATE}],
         "expect_text": (
             "CT7's block held by the two symmetry planes, 1000 N up on its top. The holding check passes (every "
             "contact point counted as pressing holds z); the balance before the solve does not: over the one "
             "motion the supports leave free, the translation along z, no pressure that is not negative balances a "
             "load that pulls the block off (section 11.6). Refused before the solve with CAD_STRUCTURE, reason "
-            "contact_lifts, bodies [body7], free one entry, body7's translation along z (the planes hold the rest), "
-            "one_way true."),
+            "contact_lifts, bodies [body7], free one entry naming body7, one_way true. The entry's motion is checked "
+            "as a certificate, as in CT15 and CT17: only body7 moves, the load does positive work along it, it "
+            "closes no vertex of the contact and moves no support (each within 1e-9); here that is the translation "
+            "along z, the one motion the planes leave."),
     })
 
     # CT9a and CT9b: the other study kinds (section 11.4)
@@ -782,17 +804,17 @@ def build():
         + tee_steps(cond("force", [boss_top], fx=0, fy=0, fz=-1000.0))
         + [{"op": "refused", "label": "outside", "interface": contact("body3", "body7"), "study": study(1),
             "h_mm": 2.0, "code": "CAD_STRUCTURE", "when": "before_solve",
-            "params": {"reason": "contact_lifts", "bodies": ["body7"],
-                       "free": [moves((["body7"], turn("y", "not gated")))], "one_way": True}}],
+            "params": lifts(["body7"]), "certificate": CERTIFICATE}],
         "expect_text": (
             tee_text + "1000 N down on the boss, once with its centre at e = 6 mm from the middle of the base "
             "(half-width a = 10 mm) and once at e = 12 mm, beyond the base. Inside: the run solves, the contact's "
             "force is 1000 N (1e-9) with its centre at e (from field.contacts, within one edge), part of the contact "
             "may lift (reported). Outside: no equilibrium, found before the solve by the balance of section 11.6: "
-            "refused with CAD_STRUCTURE, reason contact_lifts, bodies [body7], free one entry, body7's tipping "
-            "rotation about y, one_way true. The point of that rotation is not gated: the balance's certificate is "
-            "any tipping that lifts the base and keeps the cap's top in its plane, and its axis may cross anywhere "
-            "from the base's edge to the load."),
+            "refused with CAD_STRUCTURE, reason contact_lifts, bodies [body7], free one entry naming body7, "
+            "one_way true. The balance's certificate is not unique (any tipping that lifts the base and keeps the "
+            "cap's top in its plane, a slight tilt about x included), so its motion is checked by what makes it a "
+            "certificate, not by its axis: only body7 moves, the load does positive work along it, it closes no "
+            "vertex of the contact and moves no support, each within 1e-9."),
     })
 
     # CT16: groups held through each other, or only seeming to be
@@ -867,8 +889,7 @@ def build():
                   cond("force", [f"{blk}/side/c-right"], fx=100.0, fy=0, fz=0),
                   {"op": "refused", "label": "away", "interfaces": one_wall, "study": study(1), "h_mm": 2.5,
                    "code": "CAD_STRUCTURE", "when": "before_solve",
-                   "params": {"reason": "contact_lifts", "bodies": ["body12"],
-                              "free": [{"moves": [{"bodies": ["body12"], "motion": "not gated"}]}], "one_way": True}},
+                   "params": lifts(["body12"]), "certificate": CERTIFICATE},
                   {"op": "start", "fixture": "one_wall"}, *floor17, *hold17, down,
                   cond("force", [f"{blk}/side/c-right"], fx=-100.0, fy=0, fz=0),
                   {"op": "run", "label": "toward", "interfaces": one_wall, "study": study(1), "h_mm": 2.5,
@@ -889,9 +910,10 @@ def build():
             "after the solve nothing fixes the block along x, it can move away from the wall: refused with "
             "CAD_STRUCTURE, reason contact_unfixed, bodies [body12], free one entry, body12's translation along x, "
             "one_way true. With 100 N more on the block's face x = 25 pushing it away from the wall: no pressure "
-            "balances it, found before the solve: contact_lifts, bodies [body12], free one entry naming body12 "
-            "(its motion not gated: the balance's certificate is any motion that takes the block off the wall "
-            "without closing the floor, and need not be unique), one_way true. With the 100 N toward the wall: "
+            "balances it, found before the solve: contact_lifts, bodies [body12], free one entry naming body12, "
+            "one_way true, its motion checked as a certificate (only body12 moves, the load does positive work "
+            "along it, it closes no vertex of the floor's or the wall's contact and moves no support, each within "
+            "1e-9; any motion that takes the block off the wall without closing the floor is one). With the 100 N toward the wall: "
             "the run solves, the wall's force on the block is (100, 0, 0) N and the floor's (0, 0, 1000) N (1e-9)."),
     })
     return cases, lame, beams
@@ -949,7 +971,8 @@ def corpus():
                              "(None for none: bonded) and interfaces the entries when there are several.",
             "start": "Continue from a fixture, the conditions cleared.",
             "run": "Run the study at h_mm and check expect against the record.",
-            "refused": "Run and expect the refusal's code and path or params; a params value written as a phrase is "
+            "refused": "Run and expect the refusal's code and path or params (a motion written 'certificate' is "
+                       "checked as the step's certificate says); a params value written as a phrase is "
                        "computed by the runner as it says, and one written 'not gated' is not compared. when: "
                        "before_solve (no factorization of the contact solve started), before_any_solve (nothing of "
                        "any study solved, a heat part included) or after_solve. params_tol: a tolerance for the "
