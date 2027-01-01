@@ -794,8 +794,9 @@ const contactMotions = (doc, free) => {
   return [entries.map(e => e.map(x => x[0]).join(' together with ')).join('; '), entries.map(e => e.map(x => x[1]).join(' 및 ')).join('; ')];
 };
 // version 17 section 11.6: the motion of a contact_lifts refusal keeps its sense, {kind: 'other', rotation, translation_mm}
-// per group about its centroid. Worded only when plain: a translation along one axis with its sign, or a turning about a
-// line along one axis (through point_mm when the motion gives it); anything mixed is not worded ([]).
+// per group about its centroid (centroid_mm). Worded only when plain: a translation along one axis with its sign, or a
+// turning about a line along one axis, through the point c + ω × v / |ω|² on it nearest the centroid c (v the
+// centroid's translation); anything mixed is not worded ([]).
 const SMALL = 1e-6;
 const signedAxis = v => {
   const big = Math.max(...v.map(Math.abs)), i = v.findIndex(x => Math.abs(x) === big);
@@ -812,7 +813,10 @@ function liftMotion(m = {}) {
   }
   // a turning about a line: no translation along the axis
   const a = signedAxis(w); if (!a || Math.abs(w[0] * t[0] + w[1] * t[1] + w[2] * t[2]) > SMALL * wn * Math.max(tn, 1)) return null;
-  const at = three(m.point_mm) ? `(${m.point_mm.map(mm).join(', ')}) mm` : null;
+  const c = m.centroid_mm, cross = [w[1] * t[2] - w[2] * t[1], w[2] * t[0] - w[0] * t[2], w[0] * t[1] - w[1] * t[0]];
+  // a coordinate at rounding against the model reads as 0
+  const point = three(c) ? c.map((x, k) => x + cross[k] / (wn * wn)) : null, size = point ? Math.max(...point.map(Math.abs), 1) : 1;
+  const at = point ? `(${point.map(x => mm(Math.abs(x) <= 1e-9 * size ? 0 : x)).join(', ')}) mm` : null;
   return [`turning about a line along ${a}${at ? ` through ${at}` : ''}`, `${at ? `${at}를 지나는 ` : ''}${a} 방향 선을 축으로 회전`];
 }
 const liftMotions = (doc, free) => {
