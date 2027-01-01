@@ -355,7 +355,9 @@ hold a group.
   are not negative at the contact points: a small linear programme asks whether such pressures exist. When none do, the
   run is refused with `CAD_STRUCTURE`, `reason` `contact_lifts`, `params` `{"reason", "bodies", "free", "one_way"}`:
   `free` holds the motion along which the load does work and which no such pressures stop (the programme's
-  certificate: a motion that closes no contact point, normalized as below), and `one_way` is true. A contact that can
+  certificate, normalized as below), and `one_way` is true. The certificate is not unique: any motion that moves no
+  supported component, closes no contact point and along which the load does positive work proves that no balance
+  exists, and the engine may give any of them; a case compares these three properties, not the motion itself. A contact that can
   push only one way against a load the other way, and a block tipped over by a load outside what it rests on, are
   refused here.
 - **After the solve: fixed.** The groups are held when the only set of rigid motions that moves no supported component,
@@ -479,7 +481,8 @@ it is treated.
   ones at 32. The message says that the total force and the contact area can be trusted, and that order 2 gives the
   pressure. It is given whatever the mesh, since the segments a user would need are not known before the run.
 
-A contact area in which every slave vertex presses gives none of these. The counts were measured at order 1; whether
+A contact area in which every slave vertex presses gives none of these but `W-CONTACT-P1-CURVED`, which a curved
+face solved at order 1 gives however much of it presses (case CT5). The counts were measured at order 1; whether
 they hold at order 2 is measured before the warnings are given there (section 11.14).
 
 ### 11.10 Size, memory and time
