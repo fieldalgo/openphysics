@@ -56,7 +56,7 @@ class Model:
         if start is None:
             self.doc = None
         elif start.startswith("step:"):
-            self.doc = T.current(T.step_document(start[5:]))
+            self.doc = step_document(start[5:])
         else:
             self.doc = T.current(copy.deepcopy(CORPUS["fixtures"][start]))
         self.interfaces = []
@@ -75,6 +75,8 @@ class Model:
         return mat
 
     def set_condition(self, step):
+        if any(" " in f for f in step["faces"]):
+            step = dict(step, faces=[r for words in step["faces"] for r in faces_in_words(self.doc, words)])
         cid = f"bc9{len(self.doc['conditions']) + 1}"
         values = {k: v for k, v in step.items() if k not in ("op", "kind", "faces")}
         self.doc["conditions"].append(dict(id=cid, kind=step["kind"], **values, faces=list(step["faces"]),
@@ -109,6 +111,45 @@ class Model:
             if sid is None:                       # the steady heat run of version 6, the run without a study
                 return cad_heat.run(doc, step["h_mm"], jobs=T.Jobs()), doc, sid
             return cad_study.run(doc, sid, step["h_mm"], None, jobs=T.Jobs()), doc, sid
+
+
+STEP_BODIES = {"post": "body0", "lower": "body1", "upper": "body2"}    # CT13's "bodies", in the file's order
+
+
+def step_document(name):
+    """CT13's start: every solid of the file imported, in the file's order, as body0, body1, ... (the IDs the case's
+    steps name), in a version 15 document upgraded to the current version."""
+    from simcase.studio import cad_replay
+    text = (HERE / "data" / "cad_step" / name).read_bytes().decode("utf-8")
+    listing = cad_replay.step_list(name, text)
+    assert listing["ok"], listing
+    sha, size = cad_replay.text_digest(text)
+    doc = {"format": "openphysics-cad", "version": 15, "name": Path(name).stem, "unit": "mm", "next_id": 100,
+           "files": [{"id": "file90", "name": name, "sha256": sha, "bytes": size, "text": text}], "workplanes": [],
+           "commands": [{"op": "import", "id": f"import{i}", "file": "file90", "body": f"body{i}", "item": s["item"],
+                         "occurrence": s["occurrence"]} for i, s in enumerate(listing["solids"])],
+           "materials": [], "bodies": [], "interfaces": [], "conditions": [], "studies": []}
+    print(f"{name}: {len(listing['solids'])} solids, closed {[s['closed'] for s in listing['solids']]}")
+    return T.current(doc)
+
+
+def faces_in_words(doc, words):
+    """A face set CT13 names in words, "the planar face(s) of <bodies> at <axis> = <value>", found on the replayed
+    model: the planar faces of those bodies whose centroid has that coordinate (mm)."""
+    import re
+
+    from simcase.studio import cad_replay
+    m = re.fullmatch(r"the planar faces? of (.+) at ([xyz]) = (-?[0-9.]+)", words)
+    assert m, words
+    bodies = [STEP_BODIES[b] for b in re.split(r" and |, ", m.group(1))]
+    axis, value = "xyz".index(m.group(2)), float(m.group(3))
+    reply = cad_replay.replay(doc)
+    assert reply.get("ok"), reply
+    found = [f["reference"] for b in reply["bodies"] if b["id"] in bodies for f in b["face_table"]
+             if f.get("surface") == "plane" and abs(f["centroid_mm"][axis] - value) <= 1e-9]
+    print(f"  '{words}': {found}")
+    assert found, words
+    return found
 
 
 class AssemblyModel(Model):
@@ -173,12 +214,33 @@ class Record:
         self.names = f["region_names"]
         self.faces = {t: T.arr(v, "<u4", 3).astype(np.int64) for t, v in f["boundary_faces"].items()}
         self.u = T.arr(f["displacement_m"], "<f8", 3)
+        # order 2 (version 16 section 15): displacement_m holds the N vertices, then an edge node per row of
+        # quadratic_edges, at the midpoint of its two vertices on straight elements
+        self.edges = T.arr(f["quadratic_edges"], "<u4", 2).astype(np.int64) if "quadratic_edges" in f else None
+        self.all_nodes = self.nodes if self.edges is None else np.vstack(
+            [self.nodes, 0.5 * (self.nodes[self.edges[:, 0]] + self.nodes[self.edges[:, 1]])])
+        self.edge_of = None if self.edges is None else {
+            (int(min(a, b)), int(max(a, b))): len(self.nodes) + k for k, (a, b) in enumerate(self.edges)}
         self.values = record["values"]
         self.contacts = self.values.get("contacts", {})
         self.fields = {t: {"nodes": T.arr(c["nodes"], "<u4").astype(np.int64),
                            "pressure": T.arr(c["pressure_pa"], "<f8"), "gap": T.arr(c["gap_m"], "<f8")}
                        for t, c in f.get("contacts", {}).items()}
         self.umax = float(np.linalg.norm(self.u, axis=1).max()) if len(self.u) else 0.0
+
+    def face_mean_u(self, faces):
+        """The area mean of u over faces' triangles: at order 1 the vertices' mean; at order 2 the quadratic
+        triangle's exact mean, the mean of its three edge nodes (its vertex shape functions integrate to zero)."""
+        tris = self.tris(faces)
+        p = self.nodes[tris]
+        area = 0.5 * np.linalg.norm(np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]), axis=1)
+        if self.edges is None:
+            per = self.u[tris].mean(axis=1)
+        else:
+            mid = np.array([[self.edge_of[(min(t[i], t[j]), max(t[i], t[j]))] for i, j in ((0, 1), (1, 2), (2, 0))]
+                            for t in tris.tolist()])
+            per = self.u[mid].mean(axis=1)
+        return (per * area[:, None]).sum(axis=0) / area.sum()
 
     def tris(self, faces):
         return np.concatenate([self.faces[f] for f in faces])
@@ -278,6 +340,12 @@ def check_contact(judge, rec, tag, e, label):
     umax_mm = rec.umax * 1e3
     for key, want in e.items():
         name = f"{label} {tag} {key}"
+        if key == "normal_force_n" and want.get("value") == "1 MPa times the area of the face the pressure is on":
+            faces = [f for c in rec.doc["conditions"] if c["kind"] == "pressure" for f in c["faces"]]
+            tris = rec.tris(faces)
+            p = rec.nodes[tris]
+            area = float(0.5 * np.linalg.norm(np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]), axis=1).sum())
+            want = dict(want, value=1e6 * area)
         if key in ("normal_force_n", "area_mm2", "paired_area_mm2"):
             if want.get("exact"):
                 judge.value(name, c[key], want["value"], None, exact=True)
@@ -317,7 +385,7 @@ def check_run(model, judge, rec, e, label, results):
         name = f"{label} {key}"
         if key == "displacement_z_m":
             pl = want["piecewise_linear_in_z"]
-            ref = piecewise(rec.nodes[:, 2] * 1e3, pl["z_mm"], pl["value_m"])
+            ref = piecewise(rec.all_nodes[:, 2] * 1e3, pl["z_mm"], pl["value_m"])
             err = float(np.abs(rec.u[:, 2] - ref).max())
             bound = want["tol"]["abs_of_max"] * umax
             judge.check(name, err <= bound, f"largest |u_z - closed form| {err:.3e} m (gate {bound:.3e} m)")
@@ -357,14 +425,19 @@ def check_run(model, judge, rec, e, label, results):
             got = float(np.mean((x * rec.u[nodes, 0] + z * rec.u[nodes, 2]) / np.hypot(x, z)))
             judge.value(name, got, want["value"], want["tol"])
         elif key == "tip_deflection_m":
-            tris = rec.tris(["body7/extrude6/sketch5/side/r-right"])
-            p = rec.nodes[tris]
-            area = 0.5 * np.linalg.norm(np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]), axis=1)
-            got = -float((rec.u[tris, 2].mean(axis=1) * area).sum() / area.sum())
+            got = -float(rec.face_mean_u(["body7/extrude6/sketch5/side/r-right"])[2])
             results[label + ".tip"] = got
             judge.value(name, got, want["value"], want["tol"])
         elif key == "slip_m":
-            judge.skip(name, "the slip needs the engine's slave-master pairing at x = 100 mm, read when CT4 runs")
+            (tag,) = [t for t in rec.contacts]
+            slave, master = rec.contacts[tag]["slave"], next(b for b in tag[1:].split("|")
+                                                              if b != rec.contacts[tag]["slave"])
+            at = {tuple(np.round(rec.nodes[n] * 1e12).astype(np.int64)): int(n) for n in rec.body_nodes(master)}
+            ends = [int(n) for n in rec.fields[tag]["nodes"] if abs(rec.nodes[n, 0] - 0.1) < 1e-9]
+            pairs = [(n, at[tuple(np.round(rec.nodes[n] * 1e12).astype(np.int64))]) for n in ends]
+            got = float(np.mean([rec.u[m_, 0] - rec.u[n, 0] for n, m_ in pairs]))
+            print(f"  slip over {len(pairs)} slave vertices at x = 100 mm (slave {slave}, master {master})")
+            judge.value(name, got, want["value"], want["tol"])
         elif key == "centre_of_pressure_x_mm":
             (tag,) = [t for t in rec.contacts]
             w, _ = rec.vertex_weights(tag)
@@ -497,7 +570,8 @@ def same_mesh_reference(model, step, judge, results):
     c = rec.contacts[tag]
     ref_force = float(r["normal_force"][0])
     ref_area = float(r["weight"][r["pressure"] > 0].sum()) * 1e6
-    ref_umax = float(np.linalg.norm(r["u"][P.basis.nodal_dofs].T, axis=1).max()) * 1e3
+    ref_umax = float(np.linalg.norm(r["u"][P.basis.nodal_dofs].T, axis=1).max()) * 1e3   # at the vertices
+    rec_umax = float(np.linalg.norm(rec.u[:len(rec.nodes)], axis=1).max()) * 1e3           # at the vertices
     print(f"  reference: force {ref_force!r} N, pressing {int(r['active'].sum())} of {len(r['pressure'])}, area "
           f"{ref_area:.4f} mm2, largest |u| {ref_umax:.6e} mm, largest gap {r['gap'].max() * 1e3:.6e} mm; record: force "
           f"{c['normal_force_n']!r} N, pressing {c['pressing_vertices']} of {c['vertices']}, area {c['area_mm2']!r} mm2, "
@@ -507,9 +581,15 @@ def same_mesh_reference(model, step, judge, results):
     for key, want in e.items():
         name = f"{step['label']} reference {key}"
         if key == "area_mm2":
-            bound = 10.0 * edge
+            phrase = want["tol"]["abs"]
+            if "10 mm" in phrase:                     # CT6: the 10 mm lift line times the largest slave edge
+                bound, how = 10.0 * edge, f"one ring, 10 mm x {edge:.3f} mm"
+            else:                                     # one ring: the slave triangles the reference's boundary crosses
+                ring = ring_area_mm2(rec, tag, P, r)
+                bound = max(ring, 1e-9 * ref_area)
+                how = f"one ring, the {ring:.3f} mm2 of the slave triangles with pressing and open reference vertices"
             judge.check(name, abs(c["area_mm2"] - ref_area) <= bound, f"record {c['area_mm2']:.4f}, reference "
-                        f"{ref_area:.4f} mm2 (gate one ring, 10 mm x {edge:.3f} mm = {bound:.3f} mm2)")
+                        f"{ref_area:.4f} mm2 (gate {how} = {bound:.3f} mm2)")
         elif key == "pressing_vertices":
             judge.check(name, *pressing_agree(rec, tag, P, r))
         elif key == "max_gap_mm":
@@ -519,7 +599,16 @@ def same_mesh_reference(model, step, judge, results):
                 judge.check(name, False, f"the run at h/2 was refused: {reply.get('code')} {reply.get('params')}")
                 continue
             rec2 = Record(reply, doc)
-            _, r2 = reference_solve(m, rec2, order)
+            try:
+                _, r2 = reference_solve(m, rec2, order)
+            except Exception as exc:                 # SuperLU reports a failed allocation as a plain Exception
+                if "memory" not in str(exc).lower() and "gssv" not in str(exc):
+                    raise
+                unknowns = 3 * (len(rec2.nodes) + (0 if rec2.edges is None else len(rec2.edges)))
+                judge.skip(name, f"cannot run: the reference's direct solve (SuperLU) of the run at h/2 "
+                           f"({len(rec2.tets)} tetrahedra, about {unknowns} unknowns at order {order}) ran out of "
+                           f"the runner's memory ({exc!r})")
+                continue
             g1, g2 = float(r["gap"].max()) * 1e3, float(r2["gap"].max()) * 1e3
             tol = max(2 * abs(g2 - g1) / g1, 0.05)
             err = abs(c["max_gap_mm"] / g1 - 1)
@@ -534,8 +623,9 @@ def same_mesh_reference(model, step, judge, results):
             judge.check(name, abs(got - want["value"]) <= edge, f"{got:.4f} mm against {want['value']} mm "
                         f"(one edge {edge:.3f} mm)")
         elif key == "max_displacement_mm":
-            err = abs(rec.umax * 1e3 / ref_umax - 1)
-            judge.check(name, err <= want["tol"]["rel"], f"record {rec.umax * 1e3:.6e}, reference {ref_umax:.6e} mm, "
+            err = abs(rec_umax / ref_umax - 1)
+            judge.check(name, err <= want["tol"]["rel"], f"record {rec_umax:.6e}, reference {ref_umax:.6e} mm (at the "
+                        "vertices), "
                         f"relative {err:.3e} (gate {want['tol']['rel']})")
         elif key == "normal_force_n":
             err = abs(c["normal_force_n"] / ref_force - 1)
@@ -545,6 +635,26 @@ def same_mesh_reference(model, step, judge, results):
             pass
         else:
             raise AssertionError(key)
+
+
+def _reference_pressing(rec, tag, P, r):
+    keys = [tuple(np.round(rec.nodes[n] * 1e12).astype(np.int64)) for n in rec.fields[tag]["nodes"]]
+    vx = P.mesh.p[:, r["vertex"]].T
+    ref = {tuple(np.round(q * 1e12).astype(np.int64)): bool(a) for q, a in zip(vx, r["pressure"] > 0)}
+    return np.array([ref.get(k, False) for k in keys])
+
+
+def ring_area_mm2(rec, tag, P, r):
+    """The area of the slave triangles that have both pressing and open vertices in the reference."""
+    theirs = _reference_pressing(rec, tag, P, r)
+    pos = {int(n): i for i, n in enumerate(rec.fields[tag]["nodes"])}
+    tris, _ = rec.slave_triangles(tag)
+    total = 0.0
+    for t in tris:
+        if len({bool(theirs[pos[int(n)]]) for n in t}) > 1:
+            q = rec.nodes[t]
+            total += 0.5 * float(np.linalg.norm(np.cross(q[1] - q[0], q[2] - q[0])))
+    return total * 1e6
 
 
 def pressing_agree(rec, tag, P, r):
@@ -707,6 +817,22 @@ def refused(model, step, judge, results):
     m = copy.deepcopy(model)
     if "document_version" in step:
         m.doc["version"] = step["document_version"]
+    env = step.get("env", {})
+    if any(isinstance(v, str) and v.startswith("the run's memory count minus 100") for v in env.values()):
+        first, _, _ = m.reply(dict(step, env={k: "1" for k in env}))
+        not_built(first)
+        print(f"  first run at 1 MB: {first.get('code')} {json.dumps(first.get('params'))}")
+        fp = first.get("params") or {}
+        if first.get("code") == "CAD_MESH_LIMIT" and fp.get("reason") == "memory" and "estimate" in fp:
+            # the mesh's own memory check (version 16 section 15.4) answers first at 1 MB; the contact count is read
+            # from a run just above that estimate, which the case's phrase means by "a first run"
+            first, _, _ = m.reply(dict(step, env={k: str(fp["estimate"] + 1) for k in env}))
+            print(f"  run at {fp['estimate'] + 1} MB: {first.get('code')} {json.dumps(first.get('params'))}")
+        need = (first.get("params") or {}).get("need_mb")
+        if not isinstance(need, int) or need <= 101:
+            judge.check(f"{step.get('why')} first run", False, f"no usable need_mb from a run at 1 MB: {first}")
+            return
+        step = dict(step, env={k: str(need - 100) for k in env})
     reply, doc, _ = m.reply(step)
     label = step.get("label") or step.get("why", "refusal")
     print(f"{label}: {reply.get('code')} path {reply.get('path')} params {json.dumps(reply.get('params'))}")
@@ -721,10 +847,14 @@ def refused(model, step, judge, results):
         want = copy.deepcopy(step["params"])
         got = copy.deepcopy(reply.get("params") or {})
         for k, v in list(want.items()):
-            if isinstance(v, str) and v.startswith("> "):
-                judge.check(f"{label} {k}", isinstance(got.get(k), (int, float)) and v[2:] != "", f"{got.get(k)} {v}")
+            if isinstance(v, str) and v.startswith("> "):        # "> 0" or "> <another params key>"
+                bound = got.get(v[2:]) if v[2:] in got else float(v[2:])
+                ok = isinstance(got.get(k), (int, float)) and isinstance(bound, (int, float)) and got[k] > bound
+                judge.check(f"{label} {k}", ok, f"{got.get(k)} {v} ({bound})")
                 want[k] = got.get(k)
-            elif isinstance(v, str) and v in ("as set",):
+            elif isinstance(v, str) and v == "as set":
+                judge.check(f"{label} {k}", str(got.get(k)) == next(iter(step["env"].values())),
+                            f"{got.get(k)} (set {next(iter(step['env'].values()))})")
                 want[k] = got.get(k)
         check_params(judge, f"{label} params", got, want, step.get("params_tol", {}))
         if step.get("certificate") and got.get("free"):
@@ -823,7 +953,7 @@ def sweep(model, step, judge, results):
 def run_case(cid):
     case = CASES[cid]
     judge = Judge(cid)
-    if case.get("start") is None and "parts" not in case or str(case.get("start", "")).startswith("step:"):
+    if case.get("start") is None and "parts" not in case:
         why = {"CT10": "compares other corpora on two builds (records_unchanged, run separately)",
                "CT13": "an imported STEP file at order 2"}.get(cid, "not handled by this runner yet")
         judge.skip(cid, why)
