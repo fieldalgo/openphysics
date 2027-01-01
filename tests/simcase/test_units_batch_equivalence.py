@@ -971,7 +971,8 @@ if (HARNESS / "compare.py").is_file():
     #: 326 until the cold plate of a multiphysics document
     #: 327 until the busbar that a current heats and air cools
     #: 328 until the two 3D natural convection ones
-    PHASE3_CORPUS_SIZE = 330
+    #: 330 until the two axisymmetric compressible ones
+    PHASE3_CORPUS_SIZE = 332
 
     def test_the_phase3_corpus_size_matches_its_documents():
         """P3-1's corpus count, checked on every run without solving (P3-1 itself runs only on manual
