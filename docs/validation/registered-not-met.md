@@ -4785,6 +4785,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "it now has 0.125 mm"
   - **Impact:** Moisture and swelling stress on a 3D component (`moisture.transient3d`, `mechanics.hygrothermal3d`): not established: "no new warning on this page's example"
 
+### [multiphysics_document.md](../packages/simcase/multiphysics_document.md)
+
+- **Item** ([A part that a fluid cools](../packages/simcase/multiphysics_document.md#a-part-that-a-fluid-cools)): Check: H3 stress, extrude; Case: the same; Threshold: order ≥ 0.9 on the last pair; Measured: 1.10e-2, 6.5e-3, 3.5e-3 (**0.88: registered, not met**)
+  - **Cause:** "the mesh, not the coupling"
+  - **Next action:** "its next pair (0.125 mm, run afterwards) has order 0.95"
+  - **Impact:** Multiphysics documents: several physics on one geometry, and couplings: not established: "H3 stress, extrude"
+
 ### [optimization.md](../packages/simcase/optimization.md)
 
 - **Item** ([Validation](../packages/simcase/optimization.md#validation)): - **At the default 4 OpenBLAS threads**, the 3-variable multi-start and the finishing-order check are **registered, not met**. The serial run's threaded BLAS rounds a few solves differently from a worker's one thread. The reports first differ at start 0, evaluation 24, and a later objective differs by up to 0.35 % as the iterates drift; the optimum agrees within 2e-16.

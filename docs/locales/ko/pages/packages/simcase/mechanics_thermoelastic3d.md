@@ -577,7 +577,7 @@ XS4의 첫 실행 전에 열전달률 기준의 정규화 값을 바로잡았습
 같습니다. 결합이 있으면:
 
 - `prescribed_temperature`, `inward_heat_flux`, `convection`, `heat_source_density`는 거부합니다(`E-CONTRACT`,
-  `give heat inputs on the coupled thermal.steady3d entry`).
+  `give heat inputs on the coupled thermal.steady3d entry`, 또는 `thermal.conjugate3d`).
 - `element_order` 2와 `mesh.element_type` `"hexahedron"`은 거부합니다. 온도는 4절점 사면체에서 넘깁니다.
   그래서 `W-P1-LOCKING`은 더 작은 요소만 권합니다. 단독 문서에는 `element_order` 2를 먼저 권합니다.
 - 재료의 `orthotropic` 기록은 이 항목만 읽습니다. 사슬의 전기·열 항목에는 보이지 않습니다.
@@ -586,6 +586,10 @@ XS4의 첫 실행 전에 열전달률 기준의 정규화 값을 바로잡았습
   `strain`, `stress`, `von_mises_stress`, `applied_force`, `reaction_force`, `residual_force`,
   `prescribed_node_ids`, `prescribed_components`, 그리고 탄성 풀이의 요약 키와 온도의 극값. 열 풀이의 배열과
   키는 없습니다.
+
+온도는 흐름으로 부품을 식히는 `thermal.conjugate3d` 항목에서 올 수도 있습니다
+([유체가 식히는 부품](multiphysics_document.md#유체가-식히는-부품)). 그때 이 항목은 고체 영역만 풀고, 지지는 고체의 바깥 면을
+잡으며, 유체에 닿은 면에는 힘이 없습니다.
 
 다중물리 문서의 항목이라도 들어오는 결합이 없으면 자기 열을 풀고 이 쪽의 결과를 냅니다. 이 종류의 `temperature`
 포트는 이 입력입니다. 이 종류의 모든 문서는 여전히 `temperature`를 저장합니다.

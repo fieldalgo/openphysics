@@ -632,7 +632,7 @@ node temperature through the input port `temperature` (K, from `thermal.steady3d
 elastic solve, its checks and its notes are those of a document of its own. With the coupling:
 
 - `prescribed_temperature`, `inward_heat_flux`, `convection` and `heat_source_density` are refused
-  (`E-CONTRACT`, `give heat inputs on the coupled thermal.steady3d entry`);
+  (`E-CONTRACT`, `give heat inputs on the coupled thermal.steady3d entry`, or `thermal.conjugate3d`);
 - `element_order` 2 and `mesh.element_type` `"hexahedron"` are refused: the temperature is carried on four-node
   tetrahedra. `W-P1-LOCKING` therefore advises smaller elements only, where a document of its own is advised
   `element_order` 2 first;
@@ -643,6 +643,10 @@ elastic solve, its checks and its notes are those of a document of its own. With
   `temperature` (the one it was given), `displacement`, `strain`, `stress`, `von_mises_stress`, `applied_force`,
   `reaction_force`, `residual_force`, `prescribed_node_ids` and `prescribed_components`, and the summary keys of
   the elastic solve with the temperature extremes. It holds no array and no key of a heat solve.
+
+The temperature may also come from a `thermal.conjugate3d` entry, whose flow cools the part
+([a part that a fluid cools](multiphysics_document.md#a-part-that-a-fluid-cools)). The entry then solves the solid regions
+only, its supports hold outer faces of solids, and the faces that touch the fluid are traction free.
 
 An entry of a multiphysics document that no coupling feeds solves its own heat and gives this page's result.
 The kind's `temperature` port is this input: every document of the kind still saves `temperature`.
