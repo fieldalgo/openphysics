@@ -17,8 +17,9 @@ python -m simcase.studio            # then open http://127.0.0.1:8765/sweep
 1. **Open** an example or a document (`.json`). The physics can be of any kind that `simcase run` joins, also those that the
    workspace does not run.
 2. **What changes.** Choose one value from the list, which has the quantities of the physics entries that a sweep can vary, one component of a vector
-   among them. **A value that is not in the list cannot be varied**, here or with `simcase run`: materials, geometry, the mesh, and the two
-   values of a `convection` entry (`heat_transfer_coefficient` and `ambient_temperature`). Then give the values: type them, separated by commas or
+   among them. **A value that is not in the list cannot be varied**, here or with `simcase run`: a sweep varies one quantity that
+   stands by itself under `physics`. So materials, geometry and the mesh are not in the list, and the two values of a `convection` entry
+   (`heat_transfer_coefficient` and `ambient_temperature`), which are read together, are not either: solve one document for each. Then give the values: type them, separated by commas or
    spaces, or give a first value, a last value and the number of points. The line below says which points will be solved. **Write a
    decimal with a point**: `1,5` is two values.
 3. **Solve all points.** The line above the table says which point and which physics is being solved. **Stop** ends the

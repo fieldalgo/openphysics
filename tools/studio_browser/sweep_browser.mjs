@@ -146,7 +146,7 @@ await check('refused', async (page, d) => {
   await page.selectOption('#parameter', ''); d.unpicked = [await page.isDisabled('#run'), await page.textContent('#preview')];
   await open(page, PLATE, 'plate.json'); await solve(page); await ended(page); d.line = await page.textContent('#status');
   d.states = await page.locator('#table tbody td:nth-child(2)').allTextContents(); await page.click('[data-sweep-look="1"]'); d.why = await page.textContent('[data-sweep-why]');
-  return /study\.values\[1\]/.test(d.told) && d.disabled && d.typed === '“32O” is not a number.' && d.points === '' && d.ready && d.unpicked.join() === 'true,' && d.states.join() === 'solved,could not be solved,solved' && d.why.length > 20 && /1 could not be solved\.$/.test(d.line);
+  return /study\.values\[1\]/.test(d.told) && d.disabled && d.typed === '“32O” is not a number.' && d.points === '' && d.ready && d.unpicked.join() === 'true,Choose the value to change; then give its values.' && d.states.join() === 'solved,could not be solved,solved' && d.why.length > 20 && /1 could not be solved\.$/.test(d.line);
 });
 await check('thirty', async (page, d) => {
   await open(page, strip(range(30, 0.005), '0.1 mm'));
