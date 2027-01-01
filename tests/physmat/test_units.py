@@ -1300,14 +1300,14 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-CONTACT-WITHOUT-AREA of electric.steady3d and joule.steady3d (conductors that meet along an edge only): 459 and 324 until then.
     # W-OPEN-BOUNDARY, W-THERMAL-LAYER, W-HYDROSTATIC-LOAD and I-ITERATIVE-SOLVE of thermal.buoyant3d (fluid faces left
     # open, wall cells thicker than the thermal layer, a pressure-balanced load filling the momentum scale, the coupled
-    # system solved with GMRES by size): 447, 317 and 64 until then.
-    # I-MESH-CHECK-OFF of thermal.buoyant3d (its mesh check not made): 451 and 65 until then.
-    # I-REST-BETWEEN-ONSETS of thermal.buoyant3d (a box of unequal widths at rest below its own mesh's onset): 452
-    # and 66 until then.
-    assert len(codes) == 464
+    # system solved with GMRES by size): 459, 324 and 69 until then.
+    # I-MESH-CHECK-OFF of thermal.buoyant3d (its mesh check not made): 463 and 70 until then.
+    # I-REST-BETWEEN-ONSETS of thermal.buoyant3d (a box of unequal widths at rest below its own mesh's onset): 464
+    # and 71 until then.
+    assert len(codes) == 465
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 66
     assert sum(1 for c in codes.values() if c["severity"] == "warning") == 328
-    assert sum(1 for c in codes.values() if c["severity"] == "info") == 71
+    assert sum(1 for c in codes.values() if c["severity"] == "info") == 72
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
         assert c["en"] and c["ko"]
