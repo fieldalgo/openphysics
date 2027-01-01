@@ -501,7 +501,7 @@ def test_a_type_without_data_is_said_to_have_none(tmp_path, name, capsys):
     text = capsys.readouterr().out
     for entry in examples.document(name)["physics"].values():
         assert f"({entry['type']}): no evidence data yet" in text and f"({entry['type']}): not known" in text
-    assert "recorded checks" not in text and "none recorded" not in text
+    assert "recorded checks" not in text and "none recorded" not in text and "listed in 3" not in text
     assert cli.main(["evidence", str(path), "--language", "ko"]) == 0
     assert "아직 근거 자료 없음" in capsys.readouterr().out
 
