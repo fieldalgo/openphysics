@@ -348,15 +348,20 @@ contact adds what follows. What must hold is stated; how the engine holds it is 
 
 The engine is `galerkin.matched_contact3d`, reached through simcase's public `solve_matched_contact3d` like the
 other solves. It pairs the coincident vertices of the split mesh (section 11.2) one to one, holds the bodies by their
-supports and contacts together (section 11.6) and takes no thermal strain. Today it takes first-order tetrahedra only;
-order 2 follows (section 11.13), and until then a `structural` study that solves a contact pair at order 2 is refused
-with `contact_not_built` (section 11.9).
+supports and contacts together (section 11.6) and takes no thermal strain. At order 2 each body is solved on its
+ten-node mesh, with the curved edge nodes of `element_shape` `"curved"` where the study has them, every node of the
+pair's six-node faces paired (edge nodes included) and the pressure on the slave's vertices (section 11.7). The server
+states before the solve that the two sides' edge nodes lie at one place, pair by pair, as their vertices do; a body in
+no pair has its supports checked on its vertices. An order 2 record carries what an order 2 `structural` record
+carries (version 16 section 15.5): the ten-node mesh (`quadratic_edges`, and `edge_nodes_m` where curved), the stress
+at the nodes and `solver`, here `{"preconditioner": null, "iterations": 0, "factorized": true}`: one direct factor.
 
 **The normal of a free-form face.** A plane, cylinder, cone, sphere or torus (version 16 section 17) gives its normal
 in closed form, fitted to the face's points. A free-form face (a spline surface, version 16 import) has none here: its
 normal would come from a patch through the face's edge nodes, which order 1 does not have. At order 1 it takes the
 outward normal of the slave's face triangle, as a mesh with no CAD face under it does, with `W-CONTACT-P1-CURVED`
-(section 11.9).
+(section 11.9). At order 2 it takes the normal of the slave's six-node face, which follows the CAD face where the study
+curves its elements, and no warning.
 
 ### 11.6 Holding the bodies
 
@@ -500,7 +505,6 @@ only when the study solves a contact pair:
 | `CAD_STRUCTURE` `reason` `contact_unfixed` | after the solve, the supports, the pressing points and the touching points leave the groups a rigid motion: an equilibrium whose position is not decided (section 11.6); `params` `{"reason", "bodies", "free", "one_way"}`, `free` a basis of the smallest space that holds the motions left free, in the kinds of `contact_free`: a basis has no sense, so where `one_way` is true the record does not say which sense is free |
 | `CAD_STRUCTURE` `reason` `contact_settle` | the engine does not settle where the contact presses within its limit; `params` `{"reason", "iterations"}` |
 | `CAD_STRUCTURE` `reason` `contact_kind` | a `thermo_structural` study with a contact pair it solves (section 11.4), before any solve, its heat part included; `params` `{"reason", "pairs"}`, `pairs` the contact tags it would solve |
-| `CAD_STRUCTURE` `reason` `contact_not_built` | a `structural` study that solves a contact pair at element order 2, until the engine takes it (section 11.5); `params` `{"reason", "pairs", "element_order"}` |
 | `CAD_STRUCTURE` `reason` `contact_memory` | section 11.10; `params` `{"reason", "unknowns", "contact_vertices", "need_mb", "limit_mb", "element_order"}` |
 | `CAD_STRUCTURE` `reason` `contact` | a check of section 11.8 fails |
 
@@ -554,7 +558,11 @@ a flat contact in which everything presses is the costliest.
   28.9 on the plates, from 10.7 million to 626 million entries, falling as the mesh grows, toward the 8 of the
   factor's own numbers. 11.0 is under every measured run and under the 11.2 that the blocks' trend gives at
   1.1 billion entries (a run of about 12,800 MB), so that no run that fits is refused; the watchdog covers the rest.
-  The iteration's vectors are inside what was measured. Order 2 is measured when its solve lands.
+  The iteration's vectors are inside what was measured.
+- **At order 2.** The engine factors directly at order 2 too, so the count is the same factor's, on the ten-node mesh
+  with each pair's coincident vertices and edge nodes joined, at the same 11.0 bytes per entry, and `contact_memory`
+  gives `element_order` 2. That figure was measured at order 1 only; order 2's is measured when its iterative solve
+  lands, which is to need much less, and is left open here.
 
 ### 11.11 Candidate cases
 
