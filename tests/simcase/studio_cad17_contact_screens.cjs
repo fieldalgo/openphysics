@@ -41,8 +41,8 @@ test('before a run: how each study kind treats the pairs in contact it solves (s
  assert.deepEqual(keys('joule'),[['contact_current',false]]);
  assert.deepEqual(keys('modes'),[['contact_modes',false]]);
  assert.deepEqual(keys('thermo_structural'),[['contact_kind',true]]);
- assert.deepEqual(keys('structural'),[],'a structural study at first order solves the contact: no note');
- assert.deepEqual(K.contactNotes({kind:'structural',element_order:2},pairs).map(n=>[n.key,n.warn]),[['contact_order',true]],'at second order it is refused for now');
+ assert.deepEqual(keys('structural'),[],'a structural study solves the contact: no note');
+ assert.deepEqual(K.contactNotes({kind:'structural',element_order:2},pairs),[],'at second order too: the server solves it');
  assert.deepEqual(keys('sweep'),[],'a sweep\'s note is that of the study it names');
  const heat=K.contactNotes({kind:'transient_heat'},pairs)[0];
  assert.match(heat.en,/^Heat passes across the pair in contact \(body3 · body6\) as across a bonded pair\. The contact's own resistance is not counted/);
@@ -53,7 +53,6 @@ test('before a run: how each study kind treats the pairs in contact it solves (s
  const kindNote=K.contactNotes({kind:'thermo_structural'},pairs)[0];
  assert.match(kindNote.en,/the run is refused: contact is not solved together with heat and stress in this version/);
  assert.match(kindNote.en,/Set the pair to bonded or separated for this study, or leave one of its bodies out under Bodies solved\.$/);
- assert.match(K.contactNotes({kind:'structural',element_order:2},pairs)[0].en,/^This study solves the pair in contact \(body3 · body6\) at second order, which is not built yet for contact: a run is refused for now\. Set Element order to first order\.$/);
  for(const kind of ['transient_heat','electric','joule','modes','thermo_structural','structural'])
   assert.doesNotMatch(JSON.stringify(K.contactNotes({kind,element_order:2},pairs)),/slave|master|active set|multiplier/i,`${kind}: no solver words`);
 });
@@ -114,12 +113,12 @@ test('the refusals of section 11.9 in words, each saying what to do, in English 
  assert.match(r.ko,/메시 크기를 키우거나 1차로 푸세요\.$/);
  assert.match(R('CAD_STRUCTURE',{reason:'contact_memory',need_mb:9000,limit_mb:8192,element_order:1}).ko,/메시 크기를 키우세요\.$/);
  assert.match(R('CAD_STRUCTURE',{reason:'contact'}).en,/^The contact result failed a check before it was saved .* Nothing was saved\./);
- assert.match(R('CAD_STRUCTURE',{reason:'contact_not_built',pairs:['~body3|body6'],element_order:2}).en,/^This study solves a pair in contact \(body3 · body6\) at second order, which is not built yet for contact\. Set Element order to first order and run again\.$/);
- assert.match(R('CAD_STRUCTURE',{reason:'contact_not_built',pairs:['~body3|body6']}).en,/^This study solves a pair in contact \(body3 · body6\), and the contact solve is not built yet\. Set the pair to bonded or separated for now\.$/);
+ // contact_not_built left the contract (the server solves contact at both orders): it has no words of its own
+ assert.doesNotMatch(R('CAD_STRUCTURE',{reason:'contact_not_built',pairs:['~body3|body6'],element_order:2}).en,/not built yet/);
  // an assembly's bodies by their instance names
  const asm={kind:'assembly',instances:[{id:'inst4',name:'Base'},{id:'inst5',name:'Lid'}]};
  assert.match(R('CAD_STRUCTURE',{reason:'contact_kind',pairs:['~inst4:body3|inst5:body3']},asm).en,/in contact \(Base \(inst4:body3\) · Lid \(inst5:body3\)\)/);
- for(const reason of ['contact_lifts','contact_unfixed','contact_settle','contact_kind','contact_memory','contact','contact_not_built'])
+ for(const reason of ['contact_lifts','contact_unfixed','contact_settle','contact_kind','contact_memory','contact'])
   assert.doesNotMatch(JSON.stringify(R('CAD_STRUCTURE',{reason,bodies:['body6'],pairs:['~body3|body6'],free:plate.free})),/slave|master|active set|multiplier|Lagrange/i,reason);
  assert.match(R('CAD_STRUCTURE',{reason:'balance',error_rel:1e-3}).en,/^The structural solution failed its force balance/,'other reasons as before');
 });
