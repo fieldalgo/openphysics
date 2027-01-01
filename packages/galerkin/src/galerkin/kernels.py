@@ -51,6 +51,9 @@ matrices these assembly functions place, for galerkin's own modules.
   (the package-private ``galerkin._flow_inertia``);
 - transient FSI: ``fsi_sudden_start(first, peak_value, initial=0.0)``, whether an inflow starts suddenly for the time-step check
   (the package-private ``galerkin._fsi_time_step``);
+- the load of a flow on a part: ``wall_force_3d(flow, tag, ...)``, the force of a solved 3D flow on one of its walls at the wall's
+  vertices, ``WallForce`` (the package-private ``galerkin._fluid_load3d``), and ``NodalLoad(force)``, such forces as the value
+  of a face tag in ``traction=`` of a 3D elastic solve on linear tetrahedra (``galerkin._elasticity3d``);
 - mechanics: ``lame``, ``constitutive``, ``element_materials``,
   ``element_constitutive``, ``stiffness_and_stress``, ``stress_of``, ``body_load``,
   ``check_solution``, ``displacement``, ``at_fixed`` and ``vector_stiffness`` (the
@@ -136,7 +139,9 @@ from ._interior_interfaces2d import cut as cut_along_interfaces
 from ._interior_interfaces3d import cut as cut_along_interfaces_3d
 from ._heat_kernels import dirichlet_from_faces, scalar_boundary_system, source_load_3d
 from ._connected_large_deflection import connected_large_deflection
+from ._elasticity3d import NodalLoad
 from ._flow_inertia import flow_inertia
+from ._fluid_load3d import WallForce, wall_force_3d
 from ._fsi_time_step import sudden_start as fsi_sudden_start
 from ._p2_geometry import LOCAL_EDGES as p2_local_edges, space as p2_space
 from ._thermoviscous2d import Boundary as ThermoviscousBoundary
@@ -173,6 +178,8 @@ __all__ = [
     "p2_space", "p2_local_edges", "cut_along_interfaces_3d",
     # creeping flow: what it leaves out
     "flow_inertia", "fsi_sudden_start",
+    # the load of a flow on a part
+    "WallForce", "wall_force_3d", "NodalLoad",
     # mechanics
     "lame", "constitutive", "element_materials", "element_constitutive", "stiffness_and_stress", "stress_of",
     "body_load", "check_solution", "displacement", "at_fixed", "vector_stiffness",

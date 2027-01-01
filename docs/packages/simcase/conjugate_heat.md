@@ -310,7 +310,8 @@ for it.
 
 In 3D, a multiphysics document carries the solved temperature of the solids to a `mechanics.thermoelastic3d` entry with one
 coupling: [a part that a fluid cools](multiphysics_document.md#a-part-that-a-fluid-cools). The structure is the solid part of
-this mesh; the fluid's pressure does not load it. The heat source may itself come from a current that an `electric.steady3d`
+this mesh. A second coupling carries [the force of the fluid](multiphysics_document.md#the-force-of-the-fluid-on-the-part), its
+pressure and friction. The heat source may itself come from a current that an `electric.steady3d`
 entry solves in the conductors: [a part that a current heats and a fluid
 cools](multiphysics_document.md#a-part-that-a-current-heats-and-a-fluid-cools).
 

@@ -46,6 +46,7 @@ import numpy as np
 from physmat import units
 from physmat.units import Diagnostic, Suggestion
 
+from . import fluid_load3d
 from .checks import MESH_INPUT_UNUSED, reads_grading
 from .diagnostics import DiagnosticList, DocumentError
 from .engine_warnings import collecting
@@ -811,6 +812,7 @@ def _check_solid_parts(tree, checks: _Checks) -> None:
     from .registry import kind_of_type
     physics = tree["physics"]
     _check_part_sources(tree, checks)
+    fluid_load3d.check_couplings(tree, checks)
     if checks.diagnostics.errors:
         return
     for cname, c in (tree.get("couplings") or {}).items():
@@ -1031,7 +1033,10 @@ def _transfer(edge: _Edge, sent, state):
     message = (f"couplings.{edge.name}: same_mesh needs one mesh, but {edge.source} and {edge.target} built "
                f"different meshes (nodes or {cells} differ)")
     try:
-        received = transfer(sent, state.mesh, regions=False, message=message)
+        if isinstance(sent, fluid_load3d.NodeVectors):                     # a vector at each node
+            received = sent.transferred(state.mesh, regions=False, message=message)
+        else:
+            received = transfer(sent, state.mesh, regions=False, message=message)
     except ValueError as exc:
         raise DocumentError(str(exc), path=f"couplings.{edge.name}") from exc
     sent_regions = _triangle_regions(sent.signature)
@@ -1051,6 +1056,9 @@ def _transfer(edge: _Edge, sent, state):
               "conservation_residual": None}
     if getattr(state, "solid_regions", None) is not None:       # the mesh is the solid part of the two physics' mesh
         record["regions"] = list(state.solid_regions)
+    if edge.quantity == "force":
+        total, arrived = np.asarray(sent.values).sum(axis=0), np.asarray(received.values).sum(axis=0)
+        record["conservation_residual"] = float(np.abs(total - arrived).max() / max(np.abs(total).max(), np.finfo(float).tiny))
     if _is_power(edge.quantity):
         total_sent = _integral(sent, state.mesh)
         total_received = _integral(received, state.mesh)

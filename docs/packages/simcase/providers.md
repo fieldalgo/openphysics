@@ -220,6 +220,7 @@ Built-in input ports are read in a [multiphysics document](multiphysics_document
 | `thermal.conjugate3d` | `heat_source_density` (joule_power_density, W/m^3, element, `single`) | takes the Joule power of each conducting tetrahedron from `electric.steady3d`; the other regions have none |
 | `electric.steady3d` (kind `joule3d`) | `temperature` (temperature, K, node, `single`) | takes the temperature its electrical conductivity is evaluated at; the other types of the kind take no coupling |
 | `mechanics.thermoelastic3d` | `temperature` (temperature, K, node, `single`) | takes the node temperature for the thermal strain, solves no heat and saves that temperature |
+| `mechanics.thermoelastic3d` | `interface_force` (force, N, node, `single`) | takes the force of a fluid, three components per node, from `thermal.conjugate3d`, with its temperature |
 
 ## Writing a provider
 

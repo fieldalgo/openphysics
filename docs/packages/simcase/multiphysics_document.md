@@ -136,6 +136,7 @@ physics and what to change:
 | a transfer other than `same_mesh` | `E-CONTRACT` at `couplings.<name>.transfer` |
 | a `same_mesh` coupling whose physics would build different meshes | `E-CONTRACT` at `couplings.<name>.transfer`, naming the `mesh` key one physics does not read |
 | the temperature of a `thermal.conjugate3d` entry into a kind that solves every region | `E-CONTRACT` at `couplings.<name>` |
+| the `interface_force` of a `thermal.conjugate3d` entry without the temperature of the same entry | `E-CONTRACT` at `couplings.<name>` |
 | an `electric.steady3d` entry whose heat goes to a `thermal.conjugate3d` entry and also to another entry, or that takes a temperature back | `E-CONTRACT` at `couplings.<name>` |
 | a cycle without an accepted loop | `E-COUPLING-CYCLE` at `study.loops`, with the proposed loop entry |
 | an optical material without a thermo-optic model when its `temperature` input is coupled | `E-PROPERTY-MISSING` at `materials.<name>` (or `physics.<name>` for a library material) |
@@ -436,12 +437,13 @@ Eα·(mean rise)·A = 69 GPa × 23.6e-6 1/K × 38.16 K × 4 mm² = 248.6 N. That
   In a component that a shape builder meshes (a pipe, for example) both of these are found out on the mesh, after
   the heat solve; so is a surrounded solid whose bounding box meets another solid's, or a surrounded solid beside another one in a
   component with curved faces.
-- **The fluid's pressure is not carried.** The faces that touch the fluid are traction free, and every document says so
+- **The temperature alone carries no pressure.** Without [the coupling of the force](#the-force-of-the-fluid-on-the-part) the faces
+  that touch the fluid are traction free, and the document says so
   (`I-DEFAULT-BOUNDARY` at `physics.<structure>.supports.interface`). To see whether that matters, take the pressures of the
   heat entry's summary (`mean_pressure`, `pressure_drop`) together with any pressure of the real system above the surroundings,
   which the flow solve does not know. Do not only compare that pressure with the thermal stress: **a thin plate that the
   pressure bends carries a stress of the order of (width / thickness)² times the pressure**, 10,000 times for a plate 100 times
-  wider than thick. Where that is not small, solve the pressure load with
+  wider than thick. Where that is not small, couple the force too, or solve the pressure load with
   [`mechanics.elasticity3d`](mechanics_elasticity3d.md).
 - **The vertices carry the temperature.** With the heat entry's default `element_order` 2, the values at the edge midpoints are
   not handed over: the structure takes four-node tetrahedra. Recorded, without a threshold, in the solids of two cases below on
@@ -482,6 +484,75 @@ its next pair (0.125 mm, run afterwards) has order 0.95: the order rises to 1 sl
 temperature of H1 and H3 falls by 2.9 K across the plate, so they test a small gradient on a large rise.
 
 At 0.125 mm the reaction of H7 still changes by 5.7 % from 0.25 mm: judge such a result with a second mesh.
+
+### The force of the fluid on the part
+
+A second coupling carries the force of the fluid, its pressure and its friction, to the same structure:
+
+```json
+"couplings": {"expansion": {"from": "cooling.temperature", "to": "structure.temperature", "transfer": "same_mesh"},
+              "push": {"from": "cooling.interface_force", "to": "structure.interface_force", "transfer": "same_mesh"}}
+```
+
+```json
+"structure": {"type": "mechanics.thermoelastic3d", "system_gauge_pressure": "2 bar"}
+```
+
+[The cover of a water channel](../../../examples/simcase/multiphysics_coolant_pressure3d.json) is 8 mm wide and 1 mm thick,
+clamped along both sides, over water at 2 bar:
+
+```sh
+simcase run examples/simcase/multiphysics_coolant_pressure3d.json -o coolant-pressure
+```
+
+It takes about 20 s. The water pushes with 1.6 N, which is 2 bar × 8 mm², and lifts the middle by 0.33 µm. Beam theory with its
+shear gives 0.40 µm: four linear tetrahedra through the cover are 19 % too stiff, and `W-P1-LOCKING` says so.
+
+- **`system_gauge_pressure`** is how far the pressure of the real system is above the surroundings where the flow's pressure is
+  zero (the outlet, unless a traction there says otherwise). A flow solve knows pressure only up to such a constant, and the
+  constant is often the larger load. Without the key it is 0 Pa, and the document says so (`I-DEFAULT-BOUNDARY` at
+  `physics.<structure>.system_gauge_pressure`). A negative value is suction. An absolute unit (`bara`, `psia`) is refused
+  (`E-ABSOLUTE-AS-LOAD`), and a value near one atmosphere is asked about (`W-GAUGE-ATMOSPHERIC`). Outer faces carry no pressure.
+- **What is carried** is a force in N at each vertex of the faces between solid and fluid. It is read from the momentum
+  equations of the solved flow, as [`galerkin.fsi3d_transient`](../galerkin/fsi3d_transient.md) reads it, and already integrated
+  with the structure's linear shape functions: its sum is the force of the flow, with nothing lost between the two meshes.
+- **The temperature comes along.** The force is taken only together with the temperature of the same entry; alone, or with
+  another entry's temperature, it is refused (`E-CONTRACT` at `couplings.<name>`). So is `system_gauge_pressure` without the
+  force.
+- **One way, small deformation.** The flow is that of the undeformed passage. Where the part changes the width of a passage by
+  more than 3 % on over 1 % of the interface, `W-CHANNEL-DEFORMED` names the place: between plates the pressure drop goes as the
+  width to the power −3, so 3 % is about 10 %. The width is measured along the normal of each interface face, and an outer wall of
+  the fluid is taken to stand still. The warning does not correct anything.
+- **Bending needs cells.** The structure takes four-node tetrahedra, which are too stiff in bending: in check P4 a strip with 2, 4
+  and 8 cells through its thickness deflects by 56, 82 and 93 % of beam theory. `W-P1-LOCKING` estimates the error. For a thin wall
+  solve the pressure with second-order elements in [`mechanics.elasticity3d`](mechanics_elasticity3d.md) as well.
+- The structure's summary has `fluid_load`: the force (the sum over every solid, so that opposite walls cancel), its parts from
+  the flow's pressure, friction and `system_gauge_pressure`, and the largest change of a passage's width.
+
+Checks P1 to P12, fixed before the code
+([`tests/simcase/test_multiphysics_fluid_force3d.py`](../../../tests/simcase/test_multiphysics_fluid_force3d.py),
+[`tests/galerkin/test_fluid_load3d.py`](../../../tests/galerkin/test_fluid_load3d.py); measured on Linux x86-64, 2027-01-01):
+
+| Check | Case | Threshold | Measured |
+|---|---|---|---|
+| P1 a constant pressure | still water at 2 bar on a plate, one temperature, against the `mechanics.elasticity3d` document of the plate alone with that `gauge_pressure` | displacement and stress 1e-9 of the largest | 3.9e-16; 2.0e-15 |
+| P2 the weight of water | water at rest under gravity on a floor and on a side wall; p = ρg(h − z) as a surface load in the engine | force and displacement 1e-9 | 2.1e-15; passed |
+| P3 plane Poiseuille flow | developed flow between plates, Stokes and Navier–Stokes: pressure and friction on each plate against the closed form | 1e-9 | 2.2e-16 |
+| P4 a thin strip, its limit | clamped ends, length / thickness 10, 2 bar, at 0.2, 0.1 and 0.05 mm: the extrapolated deflection of the middle against beam theory with shear | 3 % | +1.4 % |
+| P4 a thin strip, its order | clamped ends, length / thickness 10, 2 bar, at 0.2, 0.1 and 0.05 mm (0.562, 0.817 and 0.928 of beam theory) | order ≥ 1.5 on the last pair | **1.20: registered, not met** |
+| P5a momentum, as equations | a block on the floor of a duct, Reynolds number 25: the force on all walls against the applied loads less the momentum carried, by another quadrature | 1e-9 | 7.9e-16 |
+| P5b momentum, by stresses | the same flow at 2, 3 and 4 cells to 1 mm: the force on the block against the stresses integrated over every other face | falling; 2 % on the finest | 1.30, 0.96, 0.52 % |
+| P6 the reactions | the supports of P1 and of two plates with moving water between them, against the load | 1e-8 | 4.4e-15; 3.8e-15 |
+| P7 the sign | two plates with water between them at +50 and −50 bar | open; close | +0.73 %; −0.73 % |
+| P8 documents without the coupling | six shipped examples run before and after the change: 45 files | the same bytes but for times and versions | the same |
+| P9 heat and force together | heated plates under 50 bar against the sum of the two alone | 1e-9 | 3.1e-15 |
+| P10 refusals and notes | seven refused couplings and levels, a single-physics document, the note of a missing level | code, path and words | all |
+| P11 the warning | a passage that changes by 2.9 and by 3.1 % | silent; told | as registered |
+| P12 damaged on purpose | the sign turned, friction left out, the inlet's share left in, midpoint forces dropped, the level twice | caught | 5/5 |
+
+**Cause of the P4 miss:** the mesh, not the force. The same strip without water, under the pressure as its own load on cells of
+the same size, converges with order 0.97, and 1.58 on the next pair (run afterwards): linear tetrahedra reach their order in
+bending late.
 
 ## A part that a current heats and a fluid cools
 

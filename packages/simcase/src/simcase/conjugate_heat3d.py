@@ -24,6 +24,7 @@ import numpy as np
 
 from . import conjugate_heat2d as c2
 from . import flow3d
+from . import fluid_load3d
 from . import mechanics3d as m3
 from . import results_common
 from . import shared_nodes
@@ -926,13 +927,16 @@ class _Heated:
 def _coupling_prepare(doc, name):
     from types import SimpleNamespace
     view = doc.views[name]
+    sends_force = fluid_load3d.sends(doc, name)
     if SOURCE not in view._resolution.coupled_inputs:
-        return SimpleNamespace(view=view, mesh=None, triangle_regions=None)      # nothing comes in
+        return SimpleNamespace(view=view, mesh=None, triangle_regions=None, sends_force=sends_force)      # nothing comes in
     (source,) = {c["from"].partition(".")[0] for c in doc.data["couplings"].values() if c["to"] == f"{name}.{SOURCE}"}
     left = doc.views[source]._resolution.left_out_materials
     copied = view.copy()
     copied.validate()
-    return _Heated(copied, set(view.si["materials"]) - left)
+    state = _Heated(copied, set(view.si["materials"]) - left)
+    state.sends_force = sends_force
+    return state
 
 
 def _coupling_solve(state, inputs, verbose):
@@ -955,8 +959,11 @@ def _coupling_solve(state, inputs, verbose):
     kept = np.unique(np.asarray(mesh.tets)[chosen])                     # the part keeps the nodes in this order
     if SOURCE in inputs and result.heat.element_order == 1:
         _flag_source(result, part, chosen, kept)
-    return result, {"temperature": Field(part, np.asarray(result.heat.temperature, dtype=float)[kept], location="node",
-                                         unit="K", name="temperature")}
+    outputs = {"temperature": Field(part, np.asarray(result.heat.temperature, dtype=float)[kept], location="node",
+                                    unit="K", name="temperature")}
+    if state.sends_force:
+        outputs[fluid_load3d.PORT] = fluid_load3d.field(result, part, kept, INTERFACE)
+    return result, outputs
 
 
 def _flag_source(result, part, chosen, kept) -> None:
@@ -987,11 +994,11 @@ def _coupling_check(view, name, coupled, materials):
 
 
 def _coupling():
-    """``thermal.conjugate3d`` in a multiphysics document: it gives the temperature of its solids and takes
-    the heat of a current in them."""
+    """``thermal.conjugate3d`` in a multiphysics document: it gives the temperature of its solids and the
+    force of its fluid on them, and takes the heat of a current in them."""
     from .multiphysics import CouplingHook
     return CouplingHook(prepare=_coupling_prepare, solve=_coupling_solve, check=_coupling_check,
-                        outputs=frozenset({"temperature"}), solid_part=True)
+                        outputs=frozenset({"temperature", fluid_load3d.PORT}), solid_part=True)
 
 
 KIND = register(PhysicsKind(

@@ -762,6 +762,28 @@
       ]
      },
      {
+      "section": "The force of the fluid on the part",
+      "anchor": "the-force-of-the-fluid-on-the-part",
+      "columns": ["Check", "Case", "Threshold", "Measured"],
+      "chain": "cooled-part",
+      "rows": [
+       ["", "P1 a constant pressure", "still water at 2 bar on a plate, one temperature, against the `mechanics.elasticity3d` document of the plate alone with that `gauge_pressure`", "displacement and stress 1e-9 of the largest", "3.9e-16; 2.0e-15"],
+       ["", "P2 the weight of water", "water at rest under gravity on a floor and on a side wall; p = ρg(h − z) as a surface load in the engine", "force and displacement 1e-9", "2.1e-15; passed"],
+       ["", "P3 plane Poiseuille flow", "developed flow between plates, Stokes and Navier–Stokes: pressure and friction on each plate against the closed form", "1e-9", "2.2e-16"],
+       ["", "P4 a thin strip, its limit", "clamped ends, length / thickness 10, 2 bar, at 0.2, 0.1 and 0.05 mm: the extrapolated deflection of the middle against beam theory with shear", "3 %", "+1.4 %"],
+       ["not met", "P4 a thin strip, its order", "clamped ends, length / thickness 10, 2 bar, at 0.2, 0.1 and 0.05 mm (0.562, 0.817 and 0.928 of beam theory)", "order ≥ 1.5 on the last pair", "**1.20: registered, not met**"],
+       ["", "P5a momentum, as equations", "a block on the floor of a duct, Reynolds number 25: the force on all walls against the applied loads less the momentum carried, by another quadrature", "1e-9", "7.9e-16"],
+       ["", "P5b momentum, by stresses", "the same flow at 2, 3 and 4 cells to 1 mm: the force on the block against the stresses integrated over every other face", "falling; 2 % on the finest", "1.30, 0.96, 0.52 %"],
+       ["", "P6 the reactions", "the supports of P1 and of two plates with moving water between them, against the load", "1e-8", "4.4e-15; 3.8e-15"],
+       ["", "P7 the sign", "two plates with water between them at +50 and −50 bar", "open; close", "+0.73 %; −0.73 %"],
+       ["", "P8 documents without the coupling", "six shipped examples run before and after the change: 45 files", "the same bytes but for times and versions", "the same"],
+       ["", "P9 heat and force together", "heated plates under 50 bar against the sum of the two alone", "1e-9", "3.1e-15"],
+       ["", "P10 refusals and notes", "seven refused couplings and levels, a single-physics document, the note of a missing level", "code, path and words", "all"],
+       ["", "P11 the warning", "a passage that changes by 2.9 and by 3.1 %", "silent; told", "as registered"],
+       ["", "P12 damaged on purpose", "the sign turned, friction left out, the inlet's share left in, midpoint forces dropped, the level twice", "caught", "5/5"]
+      ]
+     },
+     {
       "section": "A part that a current heats and a fluid cools",
       "anchor": "a-part-that-a-current-heats-and-a-fluid-cools",
       "columns": ["Check", "Case", "Threshold", "Measured"],
@@ -789,6 +811,7 @@
     "not_met": [
      {"section": "Checks", "anchor": "checks", "in_register": true, "remark": false, "text": "Check: TF13 two materials in series, one constant, against a one-dimensional integration: temperature; Threshold: ≤ 1e-3; last order ≥ 1.8; Measured: 1.4e-3, 2.7e-4, 8.1e-5; orders 2.33, 1.73: **registered, not met: 1.73 < 1.8** (not asserted; the error is within its threshold)", "cause": "\"Its largest error is on the plane where the two materials meet.\"", "next_action": "not documented", "impact": "Multiphysics documents: several physics on one geometry, and couplings: not established: \"last order ≥ 1.8\"", "chain": "temperature-feedback"},
      {"section": "A part that a fluid cools", "anchor": "a-part-that-a-fluid-cools", "in_register": true, "remark": false, "text": "Check: H3 stress, extrude; Case: a plate with a linear temperature (400 K below, 397.1 K above) on five rollers against σ_xx = σ_yy = −Eαθ(z)/(1 − ν); root mean square over the volume at 1, 0.5 and 0.25 mm; Threshold: order ≥ 0.9 on the last pair; Measured: 1.10e-2, 6.5e-3, 3.5e-3 (**0.88: registered, not met**)", "cause": "\"the mesh, not the coupling\"", "next_action": "\"its next pair (0.125 mm, run afterwards) has order 0.95\"", "impact": "Multiphysics documents: several physics on one geometry, and couplings: not established: \"H3 stress, extrude\"", "chain": "cooled-part"},
+     {"section": "The force of the fluid on the part", "anchor": "the-force-of-the-fluid-on-the-part", "in_register": true, "remark": false, "text": "Check: P4 a thin strip, its order; Case: clamped ends, length / thickness 10, 2 bar, at 0.2, 0.1 and 0.05 mm (0.562, 0.817 and 0.928 of beam theory); Threshold: order ≥ 1.5 on the last pair; Measured: **1.20: registered, not met**", "cause": "\"the mesh, not the force\"", "next_action": "\"1.58 on the next pair (run afterwards)\"", "impact": "Multiphysics documents: several physics on one geometry, and couplings: not established: \"P4 a thin strip, its order\"", "chain": "cooled-part"},
      {"section": "A part that a current heats and a fluid cools", "anchor": "a-part-that-a-current-heats-and-a-fluid-cools", "in_register": true, "remark": false, "text": "Check: J4 the heat the air takes away; Case: the busbar at its 0.5 mm with 0.2, 0.5 and 1 m/s: generated heat − net enthalpy outflow − heat through outer faces; Threshold: 1e-3 of the heat; Measured: 1.9e-3, 4.2e-3, 6.9e-3 (**registered, not met**)", "cause": "\"the mesh of the flow, not the coupling\"", "next_action": "not documented", "impact": "Multiphysics documents: several physics on one geometry, and couplings: not established: \"J4 the heat the air takes away\"", "chain": "cooled-current"},
      {"section": "A part that a current heats and a fluid cools", "anchor": "a-part-that-a-current-heats-and-a-fluid-cools", "in_register": true, "remark": false, "text": "Check: J4 the outlet, 1 m/s; Case: the busbar at its 0.5 mm: mixing-cup rise over P/(ρcQ), Q the inlet speed times the section; Threshold: 5 %; Measured: +5.4 % (**registered, not met**)", "cause": "\"the mesh of the flow, not the coupling\"", "next_action": "not documented", "impact": "Multiphysics documents: several physics on one geometry, and couplings: not established: \"J4 the outlet, 1 m/s\"", "chain": "cooled-current"},
      {"section": "A part that a current heats and a fluid cools", "anchor": "a-part-that-a-current-heats-and-a-fluid-cools", "in_register": true, "remark": false, "text": "Check: J5 a neck, mean rise (slow); Case: two blocks joined by a neck half as wide, 6 × 4 × 1 mm, under water at 10 mm/s; 0.8, 0.4 and 0.2 mm (no independent value); Threshold: successive differences shrink by ≥ 2; Measured: 1.495, 1.457, 1.366 K (ratio 0.41: **registered, not met**)", "cause": "\"the heat into the moving water, not the current\"", "next_action": "\"judge such a result with a second mesh\"", "impact": "Multiphysics documents: several physics on one geometry, and couplings: not established: \"J5 a neck, mean rise (slow)\"", "chain": "cooled-current"},
@@ -864,6 +887,28 @@
       ]
      },
      {
+      "section": "유체가 부품을 미는 힘",
+      "anchor": "유체가-부품을-미는-힘",
+      "columns": ["검사", "사례", "문턱", "측정"],
+      "chain": "cooled-part",
+      "rows": [
+       ["", "P1 일정 압력", "판 위의 멈춘 물 2 bar, 한 온도. 짝은 판만 있고 같은 `gauge_pressure`를 준 `mechanics.elasticity3d` 문서", "변위와 응력이 최댓값의 1e-9", "3.9e-16; 2.0e-15"],
+       ["", "P2 물의 무게", "중력 아래 멈춘 물의 바닥과 옆벽; 엔진에서 면 하중으로 준 p = ρg(h − z)", "힘과 변위 1e-9", "2.1e-15; 통과"],
+       ["", "P3 평면 Poiseuille 유동", "평행판 사이의 발달한 유동, Stokes와 Navier–Stokes: 각 판의 압력과 마찰을 닫힌 식과 견줌", "1e-9", "2.2e-16"],
+       ["", "P4 얇은 띠, 극한값", "양 끝 고정, 길이 / 두께 10, 2 bar, 0.2, 0.1, 0.05 mm: 가운데 처짐의 외삽값을 전단을 더한 보 이론과 견줌", "3 %", "+1.4 %"],
+       ["not met", "P4 얇은 띠, 차수", "양 끝 고정, 길이 / 두께 10, 2 bar, 0.2, 0.1, 0.05 mm(보 이론의 0.562, 0.817, 0.928)", "마지막 쌍의 차수 ≥ 1.5", "**1.20: 등록했으나 미충족**"],
+       ["", "P5a 운동량, 방정식으로", "덕트 바닥의 블록, 레이놀즈 수 25: 모든 벽의 힘을 준 하중에서 실려 나간 운동량을 뺀 값과 견줌, 다른 구적으로", "1e-9", "7.9e-16"],
+       ["", "P5b 운동량, 응력으로", "같은 유동, 1 mm에 셀 2, 3, 4개: 블록의 힘을 나머지 모든 면에서 적분한 응력과 견줌", "줄어듦; 가장 고운 메시에서 2 %", "1.30, 0.96, 0.52 %"],
+       ["", "P6 반력", "P1의 지지와, 사이에 물이 흐르는 두 판의 지지를 하중과 견줌", "1e-8", "4.4e-15; 3.8e-15"],
+       ["", "P7 부호", "사이에 물이 있는 두 판, +50 bar와 −50 bar", "벌어짐; 좁아짐", "+0.73 %; −0.73 %"],
+       ["", "P8 결합이 없는 문서", "배포 예제 여섯을 바꾸기 전과 뒤에 실행: 파일 45개", "시간과 버전을 빼고 바이트까지 같음", "같음"],
+       ["", "P9 열과 힘을 함께", "50 bar 아래 가열된 판을 따로 푼 둘의 합과 견줌", "1e-9", "3.1e-15"],
+       ["", "P10 거부와 알림", "거부하는 결합과 압력 일곱, 단일 물리 문서, 압력을 안 줬다는 알림", "코드, 경로, 말", "전부"],
+       ["", "P11 경고", "2.9 %와 3.1 % 바뀌는 통로", "없음; 있음", "등록대로"],
+       ["", "P12 일부러 망가뜨림", "부호를 뒤집음, 마찰을 뺌, 입구의 몫을 남김, 중점의 힘을 버림, 압력을 두 번 줌", "잡힘", "5/5"]
+      ]
+     },
+     {
       "section": "전류로 뜨거워지고 유체가 식히는 부품",
       "anchor": "전류로-뜨거워지고-유체가-식히는-부품",
       "columns": ["검사", "사례", "문턱", "측정"],
@@ -891,6 +936,7 @@
     "not_met": [
      {"section": "검사", "anchor": "검사", "in_register": true, "remark": false, "text": "검사: TF13 두 재료를 이은 막대(하나는 상수) 대 1차원 적분: 온도; 기준: ≤ 1e-3. 마지막 차수 ≥ 1.8; 측정: 1.4e-3, 2.7e-4, 8.1e-5. 차수 2.33, 1.73: **등록 미달(registered, not met): 1.73 < 1.8** (단언하지 않음. 오차는 기준 안)", "cause": "\"가장 큰 오차는 두 재료가 만나는 면에 있습니다.\"", "next_action": "문서에 없음", "impact": "다중물리 문서: 한 형상 위의 여러 물리와 결합: 확립되지 않음: \"마지막 차수 ≥ 1.8\"", "chain": "temperature-feedback"},
      {"section": "유체가 식히는 부품", "anchor": "유체가-식히는-부품", "in_register": true, "remark": false, "text": "검사: H3 응력, extrude; 사례: 온도가 선형인 판(아래 400 K, 위 397.1 K)에 롤러 다섯, σ_xx = σ_yy = −Eαθ(z)/(1 − ν)와 견줌; 1, 0.5, 0.25 mm에서 부피의 제곱평균제곱근; 문턱: 마지막 쌍의 차수 ≥ 0.9; 측정: 1.10e-2, 6.5e-3, 3.5e-3 (**0.88: 등록했으나 미충족**)", "cause": "\"결합이 아니라 메시입니다\"", "next_action": "\"다음 쌍(0.125 mm)의 차수는 0.95입니다\"", "impact": "다중물리 문서: 한 형상 위의 여러 물리와 결합: 확립되지 않음: \"H3 응력, extrude\"", "chain": "cooled-part"},
+     {"section": "유체가 부품을 미는 힘", "anchor": "유체가-부품을-미는-힘", "in_register": true, "remark": false, "text": "검사: P4 얇은 띠, 차수; 사례: 양 끝 고정, 길이 / 두께 10, 2 bar, 0.2, 0.1, 0.05 mm(보 이론의 0.562, 0.817, 0.928); 문턱: 마지막 쌍의 차수 ≥ 1.5; 측정: **1.20: 등록했으나 미충족**", "cause": "\"힘이 아니라 메시입니다\"", "next_action": "\"나중에 돌린 다음 쌍에서 1.58입니다\"", "impact": "다중물리 문서: 한 형상 위의 여러 물리와 결합: 확립되지 않음: \"P4 얇은 띠, 차수\"", "chain": "cooled-part"},
      {"section": "전류로 뜨거워지고 유체가 식히는 부품", "anchor": "전류로-뜨거워지고-유체가-식히는-부품", "in_register": true, "remark": false, "text": "검사: J4 공기가 가져가는 열; 사례: 0.5 mm의 버스바, 0.2, 0.5, 1 m/s: 생긴 열 − 알짜 엔탈피 유출 − 바깥 면으로 나간 열; 문턱: 열의 1e-3; 측정: 1.9e-3, 4.2e-3, 6.9e-3 (**등록했으나 미충족**)", "cause": "\"결합이 아니라 유동의 메시입니다\"", "next_action": "문서에 없음", "impact": "다중물리 문서: 한 형상 위의 여러 물리와 결합: 확립되지 않음: \"J4 공기가 가져가는 열\"", "chain": "cooled-current"},
      {"section": "전류로 뜨거워지고 유체가 식히는 부품", "anchor": "전류로-뜨거워지고-유체가-식히는-부품", "in_register": true, "remark": false, "text": "검사: J4 출구, 1 m/s; 사례: 0.5 mm의 버스바: 섞은 온도의 상승을 P/(ρcQ)로 나눔, Q는 입구 속도 × 단면; 문턱: 5 %; 측정: +5.4 % (**등록했으나 미충족**)", "cause": "\"결합이 아니라 유동의 메시입니다\"", "next_action": "문서에 없음", "impact": "다중물리 문서: 한 형상 위의 여러 물리와 결합: 확립되지 않음: \"J4 출구, 1 m/s\"", "chain": "cooled-current"},
      {"section": "전류로 뜨거워지고 유체가 식히는 부품", "anchor": "전류로-뜨거워지고-유체가-식히는-부품", "in_register": true, "remark": false, "text": "검사: J5 목, 평균 상승(slow); 사례: 폭이 절반인 목으로 이은 두 블록, 6 × 4 × 1 mm, 10 mm/s의 물; 0.8, 0.4, 0.2 mm(독립 값 없음); 문턱: 이어진 차가 2배 이상 줄어듦; 측정: 1.495, 1.457, 1.366 K (비 0.41: **등록했으나 미충족**)", "cause": "\"전류가 아니라 흐르는 물로 가는 열입니다\"", "next_action": "\"이런 결과는 둘째 메시로 판단하십시오\"", "impact": "다중물리 문서: 한 형상 위의 여러 물리와 결합: 확립되지 않음: \"J5 목, 평균 상승(slow)\"", "chain": "cooled-current"},
