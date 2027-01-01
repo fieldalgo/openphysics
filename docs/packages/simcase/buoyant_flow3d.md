@@ -330,7 +330,8 @@ corner box at 2.5 mm, all with `"gmres"` or near it): no wrong answer, but no an
 A fourth registration came after an outside reading found that a box of unequal widths took the onset of its
 narrower width. That onset is the higher one, so a wrong rest state below it was silent. It was judged on
 03a77ec3c7. The solved arrays of nine documents are bit-identical to before it, and the codes of K1 and K2 are
-unchanged.
+unchanged. Afterwards the eigenvalue solve was given a fixed start vector, because ARPACK's own depends on
+the calls before it. No judged run had taken the path where the onset is not measured.
 
 | Criterion | Gate | Measured |
 |---|---|---|
