@@ -28,6 +28,15 @@ def plate(frequency=None, **entry):
     return data
 
 
+def resonance_hz(result):
+    """The skipped resonance of the plate as the note finds it, on this run's own mesh: its last digits depend on the
+    mesh, which macOS's Qhull (fused multiply-adds) makes otherwise (417.076 Hz there, 417.078 Hz on Linux)."""
+    inputs = {**mechanics3d.harmonic_inputs(result.doc.copy(), result.mesh, {(int(n), c): 0.0 for n in np.flatnonzero(
+        result.node_coordinates[:, 0] == 0) for c in range(3)}), "traction": {"z1": (0.0, 0.0, -1000.0)}}
+    found, _lines, _spent = mechanics3d._look_between(result.quadratic, result.response, inputs)
+    return found.frequency
+
+
 def told(data):
     result = run(Document.from_dict(data), verbose=False)
     return result, [d for d in result.doc.diagnostics if d.code in CODES]
@@ -36,7 +45,9 @@ def told(data):
 def test_the_shipped_plate_has_a_note():
     result, (note,) = told(plate())
     assert note.code == "I-RESONANCE-SKIPPED" and note.severity == "info" and note.path == "physics.response.frequency"
-    assert "417.078 Hz lies between 100 and 500 Hz" in note.message and "17 times the largest one listed" in note.message
+    hz = resonance_hz(result)
+    assert f"{hz:.4g}" == "417.1"
+    assert f"{hz:.6g} Hz lies between 100 and 500 Hz" in note.message and "17 times the largest one listed" in note.message
     assert "resonance_check" in result.summary()["timing"]["wall_time"]
 
 
@@ -93,7 +104,8 @@ def test_a_rounding_warning_beside_the_same_resonance_is_one_with_it(near, one, 
     said = [d for d in tuple(doc.diagnostics)[before:]]
     assert [d.code for d in said] == ["W-ROUNDING-UNCERTAIN"] + ["W-RESONANCE-SKIPPED"] * (not one)
     assert said[0].path == "physics.response.frequency" and "by 3.0e-06 of itself at " + str(int(near)) in said[0].message
-    assert ("which is at 417.078" in said[0].message) == one
+    hz = resonance_hz(result)
+    assert f"{hz:.4g}" == "417.1" and (f"which is at {hz:.9g} Hz" in said[0].message) == one
     if one:
         assert ("without damping the response there has no limit" in said[0].message) == (damping is None)
 
