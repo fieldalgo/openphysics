@@ -230,3 +230,46 @@ def test_the_rest_warning_takes_the_onset_of_a_closed_box(dt, open_side, warns):
     if warns:
         assert ("closed box 1 times as wide as tall" in said[0]) is (not open_side)
     assert max(a for a, _ in engine.CLOSED_BOX_ONSET) == 4.0
+
+
+def test_a_uniform_temperature_has_no_balance_or_mesh_change_to_judge():
+    """Both held walls at 293.15 K: every heat rate is round-off (the mesh check read "+2.9e277 %"). A range of
+    1 mK is not round-off and is judged."""
+    tree = box(20, 20, [("air", 20)], {"air": AIR}, 10.0, prescribed_temperature=kelvin(left=293.15, right=293.15))
+    tree["results"].pop("mesh_check")
+    _result, summary = solved(tree)
+    codes = [d["code"] for d in summary["diagnostics"]]
+    assert "W-MESH-CHANGE" not in codes and "W-ENERGY-BALANCE" not in codes and "I-MESH-CHECK-OFF" not in codes
+    assert summary["mesh_check"]["reason"].startswith("the temperature is uniform to its rounding")
+    duct = box(40, 12, [("air", 12)], {"air": AIR}, 8.0, walls=("bottom", "top", "z0", "z1"),
+               velocity={"left": ["0.06 m/s", "0 m/s", "0 m/s"]}, traction={"right": ["0 Pa"] * 3},
+               prescribed_temperature=kelvin(left=293.15))
+    _result, summary = solved(duct)                          # its relative balance read 0.405 of round-off heat
+    assert "W-ENERGY-BALANCE" not in warned(summary)
+    tree = box(20, 20, [("air", 20)], {"air": AIR}, 16.0, prescribed_temperature=kelvin(left=293.1505, right=293.1495))
+    tree["results"].pop("mesh_check")
+    _result, summary = solved(tree)
+    assert summary["mesh_check"]["checked"] and summary["mesh_check"]["heat_change"] != 0
+
+
+def test_a_tall_box_at_rest_below_its_onset_is_not_warned():
+    """10 x 20 x 10 mm heated from below at Ra 8300: its onset is near 1.2e4 (the table read log-log between A = 0.5
+    and 0.75), so its rest state is the answer."""
+    from galerkin import buoyant_flow3d as engine
+    dt = 8300 / 834.3
+    tree = box(10, 20, [("air", 10)], {"air": AIR}, 10.0,
+               prescribed_temperature=kelvin(bottom=293.15 + dt / 2, top=293.15 - dt / 2))
+    _result, summary = solved(tree)
+    assert "W-REST-ABOVE-ONSET" not in warned(summary)
+    assert engine._closed_box_onset(0.5) == pytest.approx(17181.0, rel=1e-12)
+    assert engine._closed_box_onset(0.1) == pytest.approx(201250.0, rel=1e-12)
+    assert engine._closed_box_onset(10.0) == pytest.approx(1761.0, rel=1e-12)
+    assert engine._closed_box_onset(1 / 3) == pytest.approx(72495, rel=1e-3)
+
+
+def test_a_box_heated_from_above_has_no_thermal_layer_warning():
+    """A 20 mm air cube held 30 K warmer at its top, at 10 mm: a stable layer (its conduction field falls along g,
+    curl-free). The coarse mesh's spurious flow makes its heat 7 % high, and the mesh check says so."""
+    _result, summary = solved(box(20, 20, [("air", 20)], {"air": AIR}, 10.0,
+                                  prescribed_temperature=kelvin(bottom=278.15, top=308.15)))
+    assert "W-THERMAL-LAYER" not in warned(summary)
