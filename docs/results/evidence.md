@@ -57,7 +57,7 @@ on tetrahedra or the document asks for them. `--checks` shows it, and so does th
 ## In Studio
 
 The 3D model page and the results of a 3D chain have a closed line, "How far can I trust this answer?". Opened, it gives the
-summary, the recorded checks, the criteria not met and the pages to read, in the words of this command and in the language
+summary, the recorded checks, the criteria that were missed and the pages to read, in the words of this command and in the language
 of the page. The warnings and values of the run are on the page already, so they are not repeated; not every page gives the
 residuals that the command lists. It is asked for when it is first opened, and nothing of it is saved with the run.
 
