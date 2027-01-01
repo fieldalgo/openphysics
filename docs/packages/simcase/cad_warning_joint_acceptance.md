@@ -45,3 +45,35 @@ is h = diagonal / 20 = 1.0794 mm with 16 pieces on the bore.
 | JS2 | registered | The same tubes at order 2 | inner mean 248.50–327.02 MPa, outer 77.90–101.12 MPa; separated as JS1 |
 | JS3 | registered | One body: the record is the same to the bit as before the change | the inner tube alone equals main `35c223929`'s record to the bit |
 | JS4 | registered | Only the changed records carry `analysis_adapter` 3 | 3 on JS1's record; JS3's unchanged |
+
+## Runner and results on main
+
+[`test_cad_warning_joint_runner.py`](../../../tests/simcase/test_cad_warning_joint_runner.py) runs every case on
+Studio's server and the CAD worker, with the expectations above unchanged. WR documents are version 16 and record
+acceptance with the import key `"accept": "kernel_check"` (version 16 section 4.9). The tests a refusal names are
+read from its message and matched by class, number and name. WR1's accepted box is then run twice, once as steady
+heat and once as a structural study, and both records must end with `accepted_bodies`. JS documents are built with
+the stage 6b structure runner's builder. Each surface vertex belongs to the bodies of its triangles, and the joint
+vertices are those at radius 12.5 mm. JS1's largest values per body and JS3's digests of `field`, `values`,
+`surface` and `mesh` are held in the runner, measured on main `35c223929` on 2026-12-23. WR5 is reported and skipped,
+since its expectation is undecided. The file is registered with the CAD worker files; it takes about 11 s, so no test
+is on the slow list.
+
+Measured on main `382636c12a` with its own worker, 2027-01-01 (9 passed, WR5 skipped):
+
+| Case | Got |
+|---|---|
+| WR1 | opens with `accepted` SmBrep #0–#3, the same tests the refusal without the key names; volume 1000.0 mm³; both records end with `accepted_bodies` |
+| WR2 | `CAD_IMPORT` `invalid`, naming SmBrep #0–#3 |
+| WR3 | `CAD_IMPORT` `invalid` with and without the key, naming SmBrep #0–#3 and SmVertex #1 "Bad Vertex Gap" (not listed); the listing gives `acceptable` null |
+| WR4 | `CAD_IMPORT` `invalid` with and without the key; the listing's `volume_check` ratio 2.493 (1015.0 against 1000.04 mm³) |
+| WR5 | undecided, skipped. It opens with and without the key, with no `accepted` and with a section 4.10 `volume_check` of ratio 2.500, `exceeds` true (kernel 1015.0 mm³, display 1000.0 mm³). Section 4.10 now makes this a warning in the import's entry; the corpus still records the expectation as undecided. |
+| JS1 | 57 joint positions, each with a value per body: inner mean 269.04 MPa, outer 91.52 MPa, inner above outer everywhere (by 161.95 MPa at least); largest values per body equal to main `35c223929`'s; `analysis_adapter` 3 |
+| JS2 | 57 positions: inner mean 260.72 MPa, outer 95.98 MPa, inner above outer everywhere (by 163.07 MPa at least) |
+| JS3 | `field`, `values`, `surface` and `mesh` equal to main `35c223929`'s to the bit; `analysis_adapter` 2 |
+| JS4 | JS1 3, JS3 2 |
+
+JS2's values differ from those measured on main `f9f85c7f9` (inner 272.22, outer 91.97 MPa). The
+order 2 surface has since gained a `stress_reading` key, and its `field`, `values` and `surface` digests changed,
+while its mesh did not. Both sets of values are inside the registered bounds. JS1's and JS3's digests equal those of
+`f9f85c7f9`.
