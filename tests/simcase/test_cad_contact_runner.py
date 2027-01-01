@@ -31,6 +31,9 @@ CASES = {c["id"]: c for c in CORPUS["cases"]}
 RUN = [cid for cid, c in CASES.items()
        if c["status"] == "wired" or os.environ.get("OPENPHYSICS_CONTACT_RUN_REGISTERED") == "1"]
 STUDY = "study99"
+#: the largest reference solved whole by the direct solver (measured: 40,218 unknowns fit in 0.9 GB; 228,237 did not
+#: fit in 13 GB, and a failed attempt leaves too little for the body-by-body solve, which then fits in 3.4 GB)
+DIRECT_UNKNOWNS = 120_000
 SWEEP = "study98"
 SUPPORTS = ("fixed", "displacement", "symmetry")
 LOADS = ("force", "pressure")
@@ -605,12 +608,14 @@ def same_mesh_reference(model, step, judge, results):
             rec2 = Record(reply, doc)
             unknowns = 3 * (len(rec2.nodes) + (0 if rec2.edges is None else len(rec2.edges)))
             try:
+                if unknowns > DIRECT_UNKNOWNS:
+                    raise MemoryError(f"{unknowns} unknowns, above the {DIRECT_UNKNOWNS} a direct solve fits")
                 _, r2 = reference_solve(m, rec2, order)
                 how = "direct"
             except Exception as exc:                 # SuperLU reports a failed allocation as a plain Exception
-                if "memory" not in str(exc).lower() and "gssv" not in str(exc):
+                if not isinstance(exc, MemoryError) and "memory" not in str(exc).lower() and "gssv" not in str(exc):
                     raise
-                print(f"  the direct reference at h/2 ({unknowns} unknowns) ran out of memory ({exc!r}); "
+                print(f"  the direct reference at h/2 ({unknowns} unknowns) does not fit ({exc!r}); "
                       "solving it body by body")
                 try:
                     _, r2 = reference_solve(m, rec2, order, by_bodies=True)
