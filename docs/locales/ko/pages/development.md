@@ -301,7 +301,7 @@ Studio 3D 페이지의 호출 지점 여섯 곳을 지키는 유일한 검사입
 
 CI에 없는 것: `leave_page_browser.mjs`(다른 모델을 열며 화면을 떠날 때 잃는 것이 없음, 1분)와 `apply_browser.mjs`,
 `apply_documents.py`(모든 종류의 문서를 다른 단위로, 또 이유를 적어 받아들인 값으로 써서, 고치지 않고 적용하기와 숫자 하나씩
-바꾸기, 문서 363개), `workspace_inputs_browser.mjs`(광학, 열 평판, 줄 가열 작업 공간에서 같은 일, 1분). 화면의 칸이나
+바꾸기, 문서 363개), `workspace_inputs_browser.mjs`(광학, 열 평판, 줄 가열 작업 공간에서 같은 일, 1분), `evidence_browser.mjs`(3D 결과의 "이 답을 어디까지 믿어도 되나?" 칸, 1분). 화면의 칸이나
 화면을 열고 떠나는 방식을 고친 뒤에 돌리세요.
 
 **main 전용 job, 정의는 하나.** main push와 수동 실행이 돌리고 pull request는 돌리지 않는 job은

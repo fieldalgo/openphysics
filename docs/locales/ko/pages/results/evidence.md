@@ -45,10 +45,17 @@ simcase evidence model.json                # 아직 돌리지 않은 문서
 
 `electric.steady3d`, `thermal.steady3d`, `joule.steady3d`, `mechanics.thermoelastic3d`, `mechanics.elasticity3d`, 그리고 첫째, 둘째,
 넷째를 잇는 [3D 성분의 사슬](../packages/simcase/multiphysics_document.md#3d-성분의-같은-사슬)입니다. 다른 종류는 모두 "아직 근거 자료
-없음"이라고 말하며, 이는 맞다는 뜻도 틀리다는 뜻도 아닙니다. 경고는 그대로 보입니다. Studio가 저장한 기록은 읽지 않습니다.
+없음"이라고 말하며, 이는 맞다는 뜻도 틀리다는 뜻도 아닙니다. 경고는 그대로 보입니다. 이 명령은 Studio가 저장한 기록을 읽지 않으며,
+그것에 대해서는 Studio가 같은 내용을 직접 보입니다.
 
 육면체 요소에만 해당하는 항목은 결과가 사면체로 풀렸다고 말하거나 문서가 사면체를 쓸 때 수와 링크만 남기고 줄입니다.
 `--checks`로 볼 수 있고, 요소 모양을 알 수 없으면 짧은 출력에도 모두 나옵니다.
+
+## Studio에서
+
+3D 모델 화면과 3D 사슬의 결과에는 닫힌 줄 "이 답을 어디까지 믿어도 되나?"가 있습니다. 열면 요약, 기록된 검사, 못 맞춘 기준, 더 읽을
+쪽을 이 명령과 같은 말로, 화면의 언어로 보여 줍니다. 이 실행의 경고와 값은 이미 화면에 있어 되풀이하지 않습니다. 다만 명령이 보이는
+잔차가 모든 화면에 있는 것은 아닙니다. 처음 열 때만 서버에 묻고, 실행과 함께 저장되는 것은 없습니다.
 
 ## Python에서
 
@@ -60,6 +67,9 @@ found["diagnostics"]["open"]                      # the warnings that nobody acc
 found["physics"][0]["balances"]                   # [{"name": ..., "saved": {"value": ..., "unit": ...}}, ...]
 print(render_text(found, checks=True))
 ```
+
+자기 경고와 함께 결과를 보이는 프로그램은 종류만으로 물을 수 있습니다:
+`simcase.evidence_of_types({"heat": "thermal.steady3d"}, shape="tetrahedra", language="en")`. Studio가 이렇게 합니다.
 
 읽지 못하는 입력은 `EvidenceError`(`ValueError`의 하나)가 알려 줍니다.
 

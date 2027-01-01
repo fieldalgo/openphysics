@@ -48,10 +48,18 @@ A summary of five lines comes first, then:
 `electric.steady3d`, `thermal.steady3d`, `joule.steady3d`, `mechanics.thermoelastic3d` and `mechanics.elasticity3d`, and
 [the chain on a 3D component](../packages/simcase/multiphysics_document.md#the-same-chain-on-a-3d-component) that connects
 the first, the second and the fourth. Every other type is said to have "no evidence data yet", which speaks neither for nor
-against it; its warnings are still shown. The records that Studio keeps are not read.
+against it; its warnings are still shown. The command does not read the records that Studio keeps; Studio
+shows the same about them itself.
 
 What is known about hexahedral elements only is left out, with its number and a link, when the result says that it was solved
 on tetrahedra or the document asks for them. `--checks` shows it, and so does the short form when the element shape is unknown.
+
+## In Studio
+
+The 3D model page and the results of a 3D chain have a closed line, "How far can I trust this answer?". Opened, it gives the
+summary, the recorded checks, the criteria not met and the pages to read, in the words of this command and in the language
+of the page. The warnings and values of the run are on the page already, so they are not repeated; not every page gives the
+residuals that the command lists. It is asked for when it is first opened, and nothing of it is saved with the run.
 
 ## In Python
 
@@ -63,6 +71,9 @@ found["diagnostics"]["open"]                      # the warnings that nobody acc
 found["physics"][0]["balances"]                   # [{"name": ..., "saved": {"value": ..., "unit": ...}}, ...]
 print(render_text(found, checks=True))
 ```
+
+A program that shows a result with its own warnings can ask for the types alone:
+`simcase.evidence_of_types({"heat": "thermal.steady3d"}, shape="tetrahedra", language="en")`. Studio does.
 
 `EvidenceError` (a `ValueError`) names the input that cannot be read.
 
