@@ -1646,6 +1646,26 @@ mod tests {
     use solidcraft_kernel as kernel;
 
     #[test]
+    fn answers_asked_at_once_are_read_in_their_order_and_the_first_refusal_is_the_lowest() {
+        // an assembly's bodies are measured at once (placement.rs) and read in their order: the later ones finish
+        // first here, and the answers still come back by position, so the first refusal read is the first body's
+        // that fails, as when the bodies were measured one after another
+        let answers = super::each_at_once(8, |k| {
+            std::thread::sleep(std::time::Duration::from_millis(10 * (8 - k as u64)));
+            if k == 3 || k == 6 { Err(format!("body {k}")) } else { Ok(k) }
+        });
+        assert_eq!(answers.iter().map(|a| a.clone().unwrap_or(usize::MAX)).collect::<Vec<_>>(), [0, 1, 2, usize::MAX, 4, 5, usize::MAX, 7]);
+        let read = || -> Result<Vec<usize>, String> {
+            let mut seen = Vec::new();
+            for a in answers.clone() {
+                seen.push(a?);
+            }
+            Ok(seen)
+        };
+        assert_eq!(read(), Err("body 3".to_string()));
+    }
+
+    #[test]
     fn a_face_the_construction_covers_whole_reads_no_exposed_area() {
         // the face table's integral and the contact's read one boundary two ways (NIST FTC-11 face 1226: 0.529201
         // against 0.522901 mm2, vertices 0.0025 mm off their edges' lines): whole from the construction, it is 0
