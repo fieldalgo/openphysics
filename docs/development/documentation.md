@@ -69,6 +69,21 @@ documented" (Korean "문서에 없음"), and its Impact as `<page title>: not es
 item>"`. A passage that only describes the convention goes under "Lines that describe the convention"
 with the reason.
 
+## Evidence data of results
+
+[`simcase evidence`](../results/evidence.md) shows the validation tables of the 3D electric, heat and structure pages and the
+register's entries about them. They are copied into `packages/simcase/src/simcase/result_evidence.json`. After editing one of
+those pages (`TYPES` and `CHAIN` of the tool list them) or the register, run
+
+```sh
+python tools/result_evidence.py --write
+python tools/result_evidence.py --check
+```
+
+and commit the file. Do not edit it, and after a merge conflict in it, write it again. Required CI runs the check. It also
+fails when a table has a header that the tool does not know, when a validation page links to an engine page that the tool does
+not list, and when a number differs between the English and the Korean page.
+
 ## Warning codes
 
 [When a run gives a warning](../guide/warnings.md) is the one list of warning codes. A new code needs one row there in each language: the code, its

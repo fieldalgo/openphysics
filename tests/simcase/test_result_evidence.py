@@ -1,0 +1,301 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""``simcase evidence``: what a result's types were checked against, the criteria not met, its warnings and balances.
+
+That the checks are the documentation's is ``tools/tests/test_result_evidence.py``'s. Here: real runs of the types of the 3D
+chain, both languages, the warnings and balances as their files have them, the types without data, and the refusals."""
+from collections import Counter
+import hashlib
+import json
+import re
+import warnings
+
+import pytest
+
+import simcase
+from simcase import cli, examples, result_evidence
+from simcase.result_evidence import EvidenceError, evidence, render_text
+
+RUNS = {"electric.steady3d": "electric_strip3d", "thermal.steady3d": "thermal_chip_stack3d", "joule.steady3d": "joule_strip3d",
+        "mechanics.thermoelastic3d": "thermoelastic_bimetal3d", "mechanics.elasticity3d": "elastic_arm3d",
+        "chain": "multiphysics_joule_thermoelastic_bar3d"}
+SOURCE = "W-SOURCE-RESOLUTION"
+
+
+def _save(document, folder):
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        simcase.run(simcase.Document.from_dict(document), verbose=False).save(folder)
+    return folder
+
+
+@pytest.fixture(scope="module")
+def results(tmp_path_factory):
+    """{type: the folder of one real run}, each solved once when it is asked for."""
+    made = {}
+
+    def get(name):
+        if name not in made:
+            made[name] = _save(examples.document(RUNS[name]), tmp_path_factory.mktemp("run") / "result")
+        return made[name]
+    return get
+
+
+@pytest.fixture(scope="module")
+def coarse(tmp_path_factory):
+    """The chain on one element along the bar with a stiff bending material: two warnings, one of them accepted."""
+    document = examples.document(RUNS["chain"])
+    document["mesh"]["element_size"] = "5 mm"
+    next(iter(document["materials"].values()))["poisson_ratio"] = 0.49
+    document["physics"]["structure"]["accept"] = {"W-P1-LOCKING": "only the current matters here"}
+    return _save(document, tmp_path_factory.mktemp("coarse") / "result")
+
+
+def _summary(folder):
+    return json.loads((folder / "summary.json").read_text(encoding="utf-8"))
+
+
+def _files(folder):
+    return {p.relative_to(folder).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest() for p in folder.rglob("*") if p.is_file()}
+
+
+@pytest.mark.parametrize("name", RUNS)
+@pytest.mark.parametrize("language", ["en", "ko"])
+def test_every_unmet_criterion_is_in_the_short_text(results, name, language):
+    found = evidence(results(name), language=language)
+    text = render_text(found)
+    types = {one["type"] for one in found["physics"]}
+    assert types == ({name} if name != "chain" else {"electric.steady3d", "thermal.steady3d", "mechanics.thermoelastic3d"})
+    data = result_evidence._data()
+    pages = {data["types"][t]["page"] for t in types} | {p for t in types for p in data["types"][t]["engine"]}
+    shown = 0
+    for page in pages:
+        for item in data["pages"][page][language]["not_met"]:
+            words = result_evidence._EMPTY.sub("", result_evidence._plain(item["text"]))
+            assert (words in text) is (not page.endswith("hexahedra.md")), words     # solved on tetrahedra
+            shown += words in text
+    assert shown >= {"electric.steady3d": 1, "thermal.steady3d": 7, "joule.steady3d": 7, "mechanics.thermoelastic3d": 11,
+                     "mechanics.elasticity3d": 4, "chain": 17}[name]
+
+
+def test_the_rows_recorded_as_failed_are_shown_apart(results):
+    text = render_text(evidence(results("chain")))
+    assert text.count("that the page records as failed") == 2
+    assert "R4 (first registration)" in text and "XS3, check (c); Gated" in text
+
+
+@pytest.mark.parametrize("name", RUNS)
+def test_all_the_checks_are_in_the_long_text(results, name):
+    for language in ("en", "ko"):
+        found = evidence(results(name), language=language)
+        text = render_text(found, checks=True)
+        groups = [*found["physics"], *([found["chain"]] if found["chain"] else [])]
+        cells = [cell for one in groups for t in one["checks"] for row in t["rows"] for cell in row["cells"].values()]
+        assert len(cells) > 20 and all(result_evidence._plain(cell) in text for cell in cells)
+
+
+#: the words that stand for a number in one language only
+WORDS = ("million", "an eighth", "en-node", "laminate, 2 × 1 mm", "three", "second-order", "quadratic field", "at most one")
+
+
+@pytest.mark.parametrize("name", RUNS)
+@pytest.mark.parametrize("checks", [False, True])
+def test_both_languages_give_the_same_numbers(results, name, checks):
+    texts = [render_text(evidence(results(name), language=language), checks=checks).splitlines() for language in ("en", "ko")]
+    assert len(texts[0]) == len(texts[1])
+    for english, korean in zip(*texts):
+        numbers = [Counter(re.findall(r"\d+(?:[.,]\d+)*(?:e[-+]?\d+)?", re.sub(r"https://\S+", "", line)))
+                   for line in (english, korean)]
+        assert numbers[0] == numbers[1] or any(word in english for word in WORDS), (english, korean)
+
+
+@pytest.mark.parametrize("name", RUNS)
+def test_the_balances_are_the_saved_values(results, name):
+    folder = results(name)
+    summary, found = _summary(folder), evidence(folder)
+    text = render_text(found)
+    for one in found["physics"]:
+        own = _summary(folder / one["name"]) if name == "chain" else summary
+        flat = {**own, **{f"balance.{k}": v for k, v in own.get("balance", {}).items()}}
+        assert one["balances"] and [b["saved"] for b in one["balances"]] == [flat.get(b["name"]) for b in one["balances"]]
+        missing = [b["name"] for b in one["balances"] if b["saved"] is None]
+        assert missing == (["heat_rate_imbalance", "relative_conservation_residual"] if one["name"] == "structure" and name == "chain"
+                           else [])                               # the chain's structure entry solves no heat
+        for b in one["balances"]:
+            value = (b["saved"] or {}).get("value", (b["saved"] or {}).get("values"))
+            assert f"{b['name'].removeprefix('balance.')}: {'not in this result' if value is None else json.dumps(value)}" in text
+    if name == "chain":
+        assert [c["conservation_residual"] for c in found["chain"]["couplings"]] == [
+            c["conservation_residual"] for c in summary["couplings"].values()] == [0.0, None]
+    assert "It does not say that the mesh is fine enough" in text
+
+
+def test_nothing_is_written_solved_or_meshed(results, monkeypatch, capsys):
+    folder = results("chain")
+    before = _files(folder)
+    document = folder / "model.json"
+
+    def never(*_a, **_k):
+        raise AssertionError("evidence solved or meshed something")
+    import simcase.geometry_engine3d as engine
+    import simcase.runner as runner
+    for module, name in ((simcase, "run"), (runner, "run"), (engine, "build_mesh3d"), (cli, "run")):
+        monkeypatch.setattr(module, name, never)
+    assert cli.main(["evidence", str(folder)]) == 0 and cli.main(["evidence", str(document)]) == 0
+    capsys.readouterr()
+    assert cli.main(["evidence", str(folder), "--json"]) == 0
+    assert json.loads(capsys.readouterr().out) == evidence(folder)
+    assert _files(folder) == before
+
+
+# -- the warnings ------------------------------------------------------------------------------------------------------
+
+def _listed(found):
+    return [(d["code"], d["path"], d["message"], d["acknowledged"]) for d in (
+        *found["diagnostics"]["open"], *found["diagnostics"]["accepted"])]
+
+
+def _saved_warnings(folder):
+    return [(d["code"], d["path"], d["message"], d["acknowledged"]) for d in _summary(folder)["diagnostics"]
+            if d["severity"] == "warning"]
+
+
+def test_one_warning_open_and_one_accepted_in_a_chain(coarse):
+    found = evidence(coarse)
+    (is_open,), (accepted,) = found["diagnostics"]["open"], found["diagnostics"]["accepted"]
+    assert is_open["code"] == SOURCE and accepted["code"] == "W-P1-LOCKING"
+    assert sorted(_listed(found)) == sorted(_saved_warnings(coarse))
+    text = render_text(found)
+    assert text.count(is_open["message"]) == 1 and text.count(accepted["message"]) == 1
+    assert "1 not accepted" in text and "accepted because: only the current matters here" in text
+    korean = render_text(evidence(coarse, language="ko"))
+    assert is_open["message"] in korean and "받아들인 까닭: only the current matters here" in korean
+
+
+@pytest.mark.parametrize("accept", [False, True])
+def test_a_coarse_joule_run_and_the_same_accepted(tmp_path, accept):
+    document = examples.document(RUNS["joule.steady3d"])
+    (entry,) = document["physics"].values()
+    document["mesh"]["element_size"] = "40 mm"
+    if accept:
+        entry["accept"] = {SOURCE: "a first look"}
+    found = evidence(_save(document, tmp_path / "r"))
+    assert [d["code"] for d in found["diagnostics"]["accepted" if accept else "open"]] == [SOURCE]
+    assert _listed(found) == _saved_warnings(tmp_path / "r") and not found["diagnostics"]["open" if accept else "accepted"]
+
+
+def test_no_warning_is_said_and_an_engine_warning_is_shown(results, tmp_path, monkeypatch):
+    assert "  0 not accepted\n  0 accepted in the document" in render_text(evidence(results("thermal.steady3d")))
+    import galerkin.thermal3d as module
+    solve = module.solve_steady_heat_3d
+
+    def warns(*args, **kwargs):
+        warnings.warn("the test's engine is not sure of this answer", UserWarning, stacklevel=2)
+        return solve(*args, **kwargs)
+    monkeypatch.setattr(module, "solve_steady_heat_3d", warns)
+    found = evidence(_save(examples.document(RUNS["thermal.steady3d"]), tmp_path / "r"))
+    (one,) = found["diagnostics"]["open"]
+    assert one["code"] == "W-ENGINE" and "not sure of this answer" in one["message"] and one["message"] in render_text(found)
+
+
+# -- the element shape -------------------------------------------------------------------------------------------------
+
+def _hexahedra(text):
+    items = result_evidence._data()["pages"]["packages/galerkin/hexahedra.md"]["en"]["not_met"]
+    assert len(items) >= 13
+    return sum(result_evidence._EMPTY.sub("", result_evidence._plain(i["text"])) in text for i in items), len(items)
+
+
+def test_the_criteria_of_hexahedra_are_left_out_only_when_the_run_is_surely_on_tetrahedra(results, tmp_path):
+    text = render_text(evidence(results("mechanics.elasticity3d")))
+    assert _hexahedra(text)[0] == 0 and f"{_hexahedra(text)[1]} about hexahedral elements are left out" in text
+    everything = render_text(evidence(results("mechanics.elasticity3d")), checks=True)
+    assert _hexahedra(everything)[0] == _hexahedra(everything)[1]
+    document = examples.document(RUNS["mechanics.elasticity3d"])
+    path = tmp_path / "model.json"
+    path.write_text(json.dumps(document), encoding="utf-8")
+    assert _hexahedra(render_text(evidence(path)))[0] == 0 and "this document asks for tetrahedra" in render_text(evidence(path))
+    (entry,) = document["physics"].values()
+    document["mesh"] = {"element_size": "4 mm", "element_type": "hexahedron"}
+    entry["element_order"] = 1
+    path.write_text(json.dumps(document), encoding="utf-8")
+    for source in (path, _save(document, tmp_path / "hex")):
+        found = evidence(source)
+        assert found["physics"][0]["element_shape"] == "hexahedra"
+        assert _hexahedra(render_text(found))[0] == _hexahedra("")[1]
+    summary = _summary(tmp_path / "hex")                          # a result that does not say: everything is shown
+    del summary["field_shapes"]
+    (tmp_path / "hex" / "summary.json").write_text(json.dumps(summary), encoding="utf-8")
+    found = evidence(tmp_path / "hex")
+    assert found["physics"][0]["element_shape"] is None and _hexahedra(render_text(found))[0] == _hexahedra("")[1]
+
+
+# -- types without data, and refusals ----------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("name", ["layered_wall", "multiphysics_joule_thermoelastic_strip", "modes_arm3d", "thermal_chip_warmup3d"])
+def test_a_type_without_data_is_said_to_have_none(tmp_path, name, capsys):
+    path = tmp_path / "model.json"
+    path.write_text(json.dumps(examples.document(name)), encoding="utf-8")
+    assert cli.main(["evidence", str(path)]) == 0
+    text = capsys.readouterr().out
+    for entry in examples.document(name)["physics"].values():
+        assert f"({entry['type']}): no evidence data yet" in text and f"({entry['type']}): not known" in text
+    assert "recorded checks" not in text and "none recorded" not in text
+    assert cli.main(["evidence", str(path), "--language", "ko"]) == 0
+    assert "아직 근거 자료 없음" in capsys.readouterr().out
+
+
+def test_a_type_without_data_beside_one_with_data_and_its_warnings(results, tmp_path):
+    """No document couples such a pair today; the folder is a saved one with a type this release does not know."""
+    import shutil
+    folder = tmp_path / "mixed"
+    shutil.copytree(results("chain"), folder)
+    summary = _summary(folder)
+    summary["physics"]["heat"]["type"] = "thermal.other3d"
+    summary["diagnostics"].append({"code": "W-ENGINE", "severity": "warning", "path": "physics.heat", "message": "odd",
+                                   "fix": None, "suggestions": [], "acknowledged": None})
+    (folder / "summary.json").write_text(json.dumps(summary), encoding="utf-8")
+    text = render_text(evidence(folder))
+    assert "heat (thermal.other3d): no evidence data yet" in text and "dc (electric.steady3d): 7 recorded checks" in text
+    assert "the connections between them: no evidence data yet" in text and "W-ENGINE (physics.heat): odd" in text
+
+
+REFUSED = {
+    "missing": (lambda p: p / "nowhere", "does not exist"),
+    "no summary": (lambda p: p, "has no summary.json"),
+    "broken": (lambda p: (_put(p / "summary.json", "{"), p)[1], "cannot be read"),
+    "another JSON": (lambda p: (_put(p / "summary.json", '{"a": 1}'), p)[1], "names no physics type"),
+    "a list": (lambda p: (_put(p / "summary.json", "[1]"), p)[1], "is not the summary of a simcase run"),
+    "optimization": (lambda p: (_put(p / "optimization.json", "{}"), p)[1], "holds an optimization"),
+    "uncertainty": (lambda p: (_put(p / "uncertainty.json", "{}"), p)[1], "holds an uncertainty study"),
+    "no document": (lambda p: _put(p / "m.json", '{"a": 1}'), "neither a result folder nor a format 0.3 document"),
+    "an invalid document": (lambda p: _put(p / "m.json", '{"openphysics": "0.3", "name": "x"}'), "is not a valid document"),
+}
+
+
+def _put(path, text):
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+@pytest.mark.parametrize("what", REFUSED)
+def test_refusals_are_one_line_and_exit_2(tmp_path, capsys, what):
+    make, words = REFUSED[what]
+    assert cli.main(["evidence", str(make(tmp_path))]) == 2
+    out, err = capsys.readouterr()
+    assert out == "" and words in err and err.startswith("error: ") and err.count("\n") == 1
+
+
+def test_an_unknown_language_is_refused(results, capsys):
+    assert cli.main(["evidence", str(results("thermal.steady3d")), "--language", "fr"]) == 2
+    assert "'fr' is not one of en, ko" in capsys.readouterr().err
+    with pytest.raises(EvidenceError):
+        evidence(results("thermal.steady3d"), language="fr")
+
+
+def test_the_limits_of_what_is_said_are_always_said(results, tmp_path):
+    path = _put(tmp_path / "m.json", json.dumps(examples.document("joule_strip3d")))
+    for source in (results("joule.steady3d"), path):
+        text = render_text(evidence(source))
+        assert "Your problem was not checked." in text and "was not judged" in text and "passed" not in text
+    assert "not run" in text and "the document has not been run" in text
