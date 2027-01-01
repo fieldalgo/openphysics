@@ -1823,6 +1823,10 @@ def _solve_transient(doc, mesh, route, built, t_mesh, verbose):
     from . import convection_corner
     convection_corner.flag(doc, solve_mesh, kwargs, solution.heat.temperature)
     times = np.asarray(solution.heat.time)
+    from . import contact_without_area
+    contact_without_area.flag_history(doc, mesh, (
+        (start, end, lambda e=e: e.electrical_conductivity, lambda e=e: e.current_density)
+        for start, end, e in zip(times[:-1], times[1:], solution.electric)), terminals)
     from .thermal_transient3d import relative_conservation_residual
     check_heat_history(doc, times, solution.heat.temperature,
                        relative_conservation_residual(*nodal_rates(solution.heat)), solve_mesh.nodes)

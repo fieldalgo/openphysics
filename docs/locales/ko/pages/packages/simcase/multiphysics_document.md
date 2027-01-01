@@ -170,6 +170,9 @@ u_y = σ_xx = σ_xy = 0, du_x/dx = α(1 + ν)ΔT/(1 − ν),
 0.1 mm 메시에서 scikit-fem 12.0.2로 독립 조립한 결과와의 최대 차이는 온도 5.7e-14 K,
 변위 7.3e-23 m, 평면 내 응력 4.8e-9 Pa였습니다.
 
+점으로만 닿은 도체는 전기 항목에서 `W-CONTACT-WITHOUT-AREA`로 경고합니다. [전기 단독 문서](electric_joule.md#점으로만-닿은-도체)와
+같습니다.
+
 메시가 전류의 열에 비해 너무 굵으면 열 항목에서 경고합니다.
 [`joule.steady2d`](thermal_regions2d.md#얇은-층에서-생기는-열)가 자기 열에 대해 경고하는 것과 같습니다:
 `physics.<heat>.heat_source_density`의 `W-SOURCE-RESOLUTION`(`the coupled heat source in region …

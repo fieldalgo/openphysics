@@ -604,6 +604,13 @@ Under a given current, a bar between cold ends has the closed form J\* = (π/L) 
 elements every current of 1.01 to 1.2 J\* was told of or refused, and none at 0.9 J\* or less was told of. With one element the check
 misses them, and only `W-SOURCE-RESOLUTION` appears.
 
+## Conductors that meet at a point
+
+In a region document two conductors whose corners touch have no common side for a current to pass, and the elements let one through
+that depends on the mesh. `electric.steady2d`, `joule.steady2d` and `joule.temperature2d` then warn with `W-CONTACT-WITHOUT-AREA` at
+`physics.<name>.prescribed_electric_potential` ([when, and what it was judged on](electric_steady3d.md#conductors-that-meet-along-an-edge-or-at-a-point)). Let the two overlap or share
+a side, or leave a gap or an insulator between them. `accept` acknowledges it. The result is not changed.
+
 ## Validation and limits
 
 The adapter is checked against direct Python calls; separate 1D resistor and

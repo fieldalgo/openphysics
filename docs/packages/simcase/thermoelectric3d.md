@@ -355,6 +355,9 @@ late, and the two contact conductances swapped.
 - A contact covers a whole interface, has constant conductances and no Seebeck coefficient of its own.
 - The properties are isotropic and depend on temperature only.
 - A coarse mesh can answer a current that has no steady state; `W-THERMAL-RUNAWAY` [tells of it](#no-steady-state).
+- Conductors that meet along an edge or at a point only let a current through that depends on the mesh, also one that a temperature
+  difference drives; `W-CONTACT-WITHOUT-AREA` [tells of it](electric_steady3d.md#conductors-that-meet-along-an-edge-or-at-a-point), in a transient once.
+  `physics.<n>.accept` acknowledges it. On an interface with a `contact` it is not looked for.
 - A converged state is one solution. Near the largest current a second, hotter one can exist; `initial_temperature`
   decides which is found.
 - physmat has no Seebeck coefficients and no thermoelectric materials. Give your own values with their source.

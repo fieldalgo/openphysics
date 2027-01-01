@@ -187,6 +187,9 @@ the existing dedicated Joule and prescribed-temperature mechanics solvers.
 A separate scikit-fem 12.0.2 assembly on the 0.1 mm mesh gave maximum differences of
 5.7e-14 K in temperature, 7.3e-23 m in displacement and 4.8e-9 Pa in in-plane stress.
 
+Conductors that touch at a point only warn at the electric entry, `W-CONTACT-WITHOUT-AREA`, as in
+[an electric document of its own](electric_joule.md#conductors-that-meet-at-a-point).
+
 A mesh too coarse for the heat of the current warns at the heat entry, as
 [`joule.steady2d`](thermal_regions2d.md#heat-generated-in-a-thin-layer) warns for its own heat:
 `W-SOURCE-RESOLUTION` at `physics.<heat>.heat_source_density` (`the coupled heat source in region …
