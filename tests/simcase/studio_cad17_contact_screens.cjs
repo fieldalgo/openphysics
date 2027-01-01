@@ -41,8 +41,8 @@ test('before a run: how each study kind treats the pairs in contact it solves (s
  assert.deepEqual(keys('joule'),[['contact_current',false]]);
  assert.deepEqual(keys('modes'),[['contact_modes',false]]);
  assert.deepEqual(keys('thermo_structural'),[['contact_kind',true]]);
- assert.deepEqual(keys('structural'),[],'a structural study at first order solves the contact: no note');
- assert.deepEqual(K.contactNotes({kind:'structural',element_order:2},pairs).map(n=>[n.key,n.warn]),[['contact_order',true]],'at second order it is refused for now');
+ assert.deepEqual(keys('structural'),[],'a structural study solves the contact: no note');
+ assert.deepEqual(K.contactNotes({kind:'structural',element_order:2},pairs),[],'at second order too: the server solves it');
  assert.deepEqual(keys('sweep'),[],'a sweep\'s note is that of the study it names');
  const heat=K.contactNotes({kind:'transient_heat'},pairs)[0];
  assert.match(heat.en,/^Heat passes across the pair in contact \(body3 · body6\) as across a bonded pair\. The contact's own resistance is not counted/);
@@ -53,7 +53,6 @@ test('before a run: how each study kind treats the pairs in contact it solves (s
  const kindNote=K.contactNotes({kind:'thermo_structural'},pairs)[0];
  assert.match(kindNote.en,/the run is refused: contact is not solved together with heat and stress in this version/);
  assert.match(kindNote.en,/Set the pair to bonded or separated for this study, or leave one of its bodies out under Bodies solved\.$/);
- assert.match(K.contactNotes({kind:'structural',element_order:2},pairs)[0].en,/^This study solves the pair in contact \(body3 · body6\) at second order, which is not built yet for contact: a run is refused for now\. Set Element order to first order\.$/);
  for(const kind of ['transient_heat','electric','joule','modes','thermo_structural','structural'])
   assert.doesNotMatch(JSON.stringify(K.contactNotes({kind,element_order:2},pairs)),/slave|master|active set|multiplier/i,`${kind}: no solver words`);
 });
@@ -102,24 +101,50 @@ test('the refusals of section 11.9 in words, each saying what to do, in English 
  const two=R('CAD_STRUCTURE',{reason:'contact_lifts',bodies:['body3','body7'],one_way:true,free:[{moves:[{bodies:['body3'],motion:{kind:'other',rotation:[0,0,0],translation_mm:[0,0,1]}},{bodies:['body7'],motion:{kind:'other',rotation:[0,0,0],translation_mm:[0,0,0.5]}}]}]});
  assert.equal(two.en,'The load pulls body3 and body7 off what holds them: body3 upward, along +z together with body7 upward, along +z.'+tail,'each group by its bodies');
  r=R('CAD_STRUCTURE',{reason:'contact_unfixed',bodies:['body6'],one_way:true,free:[{moves:[move(['body6'],'translation','x')]}]});
- assert.match(r.en,/^The load is balanced, but body6 can still move one way: moving along x, away from a contact that only holds it on one side, so where it ends up is not decided\. Add a support along this motion\.$/);
+ // one way, an axis without a sense names no motion (the server writes the other form, with its sense)
+ assert.match(r.en,/^The load is balanced, but body6 can still move one way, away from a contact that only holds it on one side, so where it ends up is not decided\. Add a support along this motion\.$/);
  r=R('CAD_STRUCTURE',{reason:'contact_unfixed',bodies:['body6'],one_way:false,free:[{moves:[move(['body6'],'translation','x')]}]});
  assert.doesNotMatch(r.en,/one way/);
+ // one way, the other form keeps the sense away from the contact (CT17's block beside one wall)
+ r=R('CAD_STRUCTURE',{reason:'contact_unfixed',bodies:['body12'],one_way:true,free:[{moves:[{bodies:['body12'],motion:{kind:'other',rotation:[0,0,0],translation_mm:[1,0,0],centroid_mm:[15,5,10]}}]}]});
+ assert.equal(r.en,'The load is balanced, but body12 can still move one way: along +x, away from a contact that only holds it on one side, so where it ends up is not decided. Add a support along this motion.');
+ assert.match(r.ko,/^하중은 평형이지만 body12이\(가\) 아직 한쪽으로 움직일 수 있어\(\+x 방향\) 한쪽만 받치는/);
+ r=R('CAD_STRUCTURE',{reason:'contact_unfixed',bodies:['body12'],one_way:true,free:[{moves:[{bodies:['body12'],motion:{kind:'other',rotation:[0,0.3,1],translation_mm:[1,0,0],centroid_mm:[15,5,10]}}]}]});
+ assert.equal(r.en,'The load is balanced, but body12 can still move one way, away from a contact that only holds it on one side, so where it ends up is not decided. Add a support along this motion.','a mixed motion is not named');
  assert.match(R('CAD_STRUCTURE',{reason:'contact_settle',iterations:50}).en,/^The solve did not settle where the bodies press on each other after 50 tries\. .*smaller mesh size, and run again\.$/);
  // contact_missed left the contract: its reason now reads as the general contact refusal, with no words of its own
  assert.doesNotMatch(R('CAD_STRUCTURE',{reason:'contact_missed',pair:'~body3|body6',overlap_mm:0.0123}).en,/carried no force/);
  assert.match(R('CAD_STRUCTURE',{reason:'contact_kind',pairs:['~body3|body6']}).en,/^A thermo-structural study cannot solve a pair in contact \(body3 · body6\) in this version: .* or leave one of its bodies out under Bodies solved\.$/);
  r=R('CAD_STRUCTURE',{reason:'contact_memory',unknowns:120000,contact_vertices:4000,need_mb:9000.4,limit_mb:8192,element_order:2});
- assert.match(r.en,/^The contact solve would need about 9,000 MB, more than the limit of 8,192 MB \(4,000 vertices on the touching faces, 120,000 unknowns\)\. Nothing was solved\. Use a larger mesh size or first order\.$/);
+ assert.match(r.en,/^The contact solve would need about 9,000 MB even without a factor, more than the limit of 8,192 MB \(4,000 vertices on the touching faces, 120,000 unknowns\)\. Nothing was solved\. Use a larger mesh size or first order\.$/);
  assert.match(r.ko,/메시 크기를 키우거나 1차로 푸세요\.$/);
  assert.match(R('CAD_STRUCTURE',{reason:'contact_memory',need_mb:9000,limit_mb:8192,element_order:1}).ko,/메시 크기를 키우세요\.$/);
+ // version 17 section 11.10: at order 2 neither the factor nor the solve without one fits; without PyAMG the words name it
+ r=R('CAD_STRUCTURE',{reason:'contact_memory',unknowns:1000000,contact_vertices:4000,need_mb:9000,limit_mb:8192,element_order:2});
+ assert.match(r.en,/^The contact solve would need about 9,000 MB even without a factor, more than the limit of 8,192 MB \(4,000 vertices on the touching faces, 1,000,000 unknowns\)\. Nothing was solved\. Use a larger mesh size or first order\.$/);
+ assert.match(r.ko,/^접촉 풀이에 인수분해 없이도 메모리가 약 9,000 MB/);
+ // the server's direct_mb, the factor's count, beside the iteration's
+ r=R('CAD_STRUCTURE',{reason:'contact_memory',unknowns:1000000,contact_vertices:4000,need_mb:9000,limit_mb:8192,element_order:2,direct_mb:21000});
+ assert.match(r.en,/^The contact solve would need about 9,000 MB even without a factor \(about 21,000 MB factored\), more than the limit of 8,192 MB /);
+ assert.match(r.ko,/약 9,000 MB\(인수분해하면 약 21,000 MB\) 필요해/);
+ r=R('CAD_STRUCTURE',{reason:'contact_memory',unknowns:1000000,contact_vertices:4000,need_mb:9000,limit_mb:8192,element_order:2,iterative:'unavailable'});
+ assert.match(r.en,/^Factoring the contact solve would need about 9,000 MB, more than the limit of 8,192 MB .*needs PyAMG, which is not installed on the server \(pip install pyamg\)\. Nothing was solved\. Install PyAMG, or use a larger mesh size or first order\.$/);
+ assert.match(r.ko,/PyAMG가 필요합니다\(pip install pyamg\)/);
+ assert.doesNotMatch(R('CAD_STRUCTURE',{reason:'contact_memory',need_mb:9000,limit_mb:8192,element_order:1,iterative:'unavailable'}).en,/PyAMG/,'first order needs no PyAMG');
+ // the contact solve stopped itself at the run's time left: how far it got, and what helps
+ r=R('CAD_STRUCTURE',{reason:'contact_time',duration_s:1432.6,sets:12,unknowns:301234});
+ assert.equal(r.en,'The contact solve of 301,234 unknowns did not finish within the study\'s time limit: it stopped itself after 1,433 s, in its 12th round of finding where the bodies press. Nothing was saved. Use a larger mesh size, fewer bodies in contact, or first order.');
+ assert.equal(r.ko,'접촉 풀이(미지수 301,234개)가 스터디의 시간 한도 안에 끝나지 않았습니다: 1,433초 뒤, 바디가 누르는 곳을 찾는 12번째 차례에서 스스로 멈췄습니다. 아무것도 저장하지 않았습니다. 메시 크기를 키우거나, 접촉하는 바디를 줄이거나, 1차로 푸세요.');
+ assert.match(R('CAD_STRUCTURE',{reason:'contact_time',duration_s:60,sets:1,unknowns:10}).en,/in its 1st round/);
+ assert.match(R('CAD_STRUCTURE',{reason:'contact_time',duration_s:60,sets:22,unknowns:10}).en,/in its 22nd round/);
+ assert.match(R('CAD_STRUCTURE',{reason:'contact_time',duration_s:60,sets:13,unknowns:10}).en,/in its 13th round/);
  assert.match(R('CAD_STRUCTURE',{reason:'contact'}).en,/^The contact result failed a check before it was saved .* Nothing was saved\./);
- assert.match(R('CAD_STRUCTURE',{reason:'contact_not_built',pairs:['~body3|body6'],element_order:2}).en,/^This study solves a pair in contact \(body3 · body6\) at second order, which is not built yet for contact\. Set Element order to first order and run again\.$/);
- assert.match(R('CAD_STRUCTURE',{reason:'contact_not_built',pairs:['~body3|body6']}).en,/^This study solves a pair in contact \(body3 · body6\), and the contact solve is not built yet\. Set the pair to bonded or separated for now\.$/);
+ // contact_not_built left the contract (the server solves contact at both orders): it has no words of its own
+ assert.doesNotMatch(R('CAD_STRUCTURE',{reason:'contact_not_built',pairs:['~body3|body6'],element_order:2}).en,/not built yet/);
  // an assembly's bodies by their instance names
  const asm={kind:'assembly',instances:[{id:'inst4',name:'Base'},{id:'inst5',name:'Lid'}]};
  assert.match(R('CAD_STRUCTURE',{reason:'contact_kind',pairs:['~inst4:body3|inst5:body3']},asm).en,/in contact \(Base \(inst4:body3\) · Lid \(inst5:body3\)\)/);
- for(const reason of ['contact_lifts','contact_unfixed','contact_settle','contact_kind','contact_memory','contact','contact_not_built'])
+ for(const reason of ['contact_lifts','contact_unfixed','contact_settle','contact_kind','contact_memory','contact_time','contact'])
   assert.doesNotMatch(JSON.stringify(R('CAD_STRUCTURE',{reason,bodies:['body6'],pairs:['~body3|body6'],free:plate.free})),/slave|master|active set|multiplier|Lagrange/i,reason);
  assert.match(R('CAD_STRUCTURE',{reason:'balance',error_rel:1e-3}).en,/^The structural solution failed its force balance/,'other reasons as before');
 });
