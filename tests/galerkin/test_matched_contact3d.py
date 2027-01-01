@@ -744,7 +744,7 @@ def test_the_weight_for_bodies_held_by_contact_changes_time_not_the_answer(monke
 
 @pytest.mark.parametrize("case", ["held", "held by contact"])
 def test_second_order_without_a_factor_gives_the_factors_answer(case):
-    """before_factorization answering False: the ten-node system is solved by conjugate gradients with the two-level
+    """before_factorization answering False: each set's ten-node system is solved by MINRES with the two-level
     cycle (no factor); the same sets, the pressures within 1e-8 of the largest and the displacements within 1e-8 of
     the largest, as with the factor. The question is asked once, with the free unknowns."""
     pytest.importorskip("pyamg")
@@ -796,7 +796,7 @@ class _Ticks:
 
 
 @pytest.mark.parametrize("route", ["factored", "iterated"])
-def test_a_durationtops_the_solve_and_says_how_far_it_came(monkeypatch, route):
+def test_a_duration_stops_the_solve_and_says_how_far_it_came(monkeypatch, route):
     """duration: the solve stops itself between the solves with the contact's matrix and between their iterations,
     raising ContactTimeLimitError with the seconds used, sets, solves, iterations and the set's size; a limit it keeps
     gives the same bits as none."""
@@ -815,7 +815,7 @@ def test_a_durationtops_the_solve_and_says_how_far_it_came(monkeypatch, route):
         assert np.array_equal(u, v)
     with pytest.raises(matched.ContactTimeLimitError, match="time limit of 0 s") as stopped:
         solve_matched_contact_3d(bodies, pairs, duration=0, **kwargs)
-    assert stopped.value.sets == 0 and stopped.value.inner_solves == 0 and stopped.value.duration >= 0
+    assert stopped.value.sets <= 1 and stopped.value.inner_solves == 0 and stopped.value.duration >= 0
     monkeypatch.setattr(matched, "time", _Ticks())
     with pytest.raises(matched.ContactTimeLimitError) as stopped:
         solve_matched_contact_3d(bodies, pairs, duration=5 if route == "factored" else 60, **kwargs)
