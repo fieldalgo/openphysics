@@ -68,10 +68,11 @@ def test_the_coarse_run_is_compared_up_to_the_same_instant():
 
 
 def test_a_sudden_start_is_unchecked():
-    check, seen = _fake(1.0, 1.0, inflow_first=0.006, inflow_peak=0.1)
+    assert ts.sudden_start(0.006, 0.1) and not ts.sudden_start(0.004, 0.1)
+    check, seen = _fake(1.0, 1.0, sudden=ts.sudden_start(0.006, 0.1))
     assert check.status == "sudden" and [c for c, _t in check.codes] == ["W-FSI-TIME-STEP-UNCHECKED"]
     assert "starts suddenly" in check.codes[0][1] and not seen
-    check, _ = _fake(1.0, 1.0, inflow_first=0.004, inflow_peak=0.1)
+    check, _ = _fake(1.0, 1.0, sudden=ts.sudden_start(0.004, 0.1))
     assert check.status == "silent"
 
 
@@ -172,7 +173,7 @@ def test_a_real_run_keeps_its_arrays():
               prescribed_displacement={"clamp": (0.0, 0.0)}, body_force_density=load, time=np.arange(5) * 0.02)
     result = solve_transient_fsi_2d(mesh, **kw)
     before = np.array(result.solid.displacement, copy=True)
-    check = check_time_step_2d(mesh, result, **kw)
+    check = check_time_step_2d(mesh, result, arguments=kw)
     assert np.array_equal(np.asarray(result.solid.displacement), before)
     assert check.status in ("silent", "warn") and check.fine_peak == interface_peak_2d(result, 4) > 0
     assert check.first_period is not None
@@ -192,7 +193,7 @@ def test_the_3d_run_goes_through_the_same_rule():
               consistent_start=True)
     result = ft.solve_transient_fsi_3d(mesh, **kw)
     before = np.array(result.solid_displacement, copy=True)
-    check = ft.check_time_step_3d(mesh, result, **kw)
+    check = ft.check_time_step_3d(mesh, result, arguments=kw)
     assert np.array_equal(np.asarray(result.solid_displacement), before)
     assert check.status in ("silent", "warn") and check.fine_peak == ft.interface_peak_3d(result, 4) > 0
     assert check.first_period is not None and check.first_period > 0

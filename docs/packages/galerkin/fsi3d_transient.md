@@ -388,7 +388,7 @@ for the solid but below 2 % of that work passes in silence. A driven run is not 
 
 ## The time-step check
 
-`check_time_step_3d(mesh, result, **kwargs)` runs the rule of the 2D documents
+`check_time_step_3d(mesh, result, arguments=kwargs)` runs the rule of the 2D documents
 ([the 2D engine page](fsi.md#the-time-step-check)) on a run of `solve_transient_fsi_3d(mesh, **kwargs)`: the largest
 displacement of the solid's interface nodes (`interface_peak_3d`) against a run at twice the step, and the solid's
 first period without fluid from `galerkin.structural_modes3d` on its straight-sided P2 tetrahedra with its held

@@ -871,6 +871,7 @@ def _time_step_check(doc, meshed, kwargs, solved, verbose):
     returns ``(its wall time (s), galerkin's TimeStepCheck or None when the document turns it off)``."""
     from physmat.units import Diagnostic
     from galerkin.fsi import check_time_step_2d
+    from galerkin.kernels import fsi_sudden_start
     _name, p, path, _kind = _entry(doc)
     found, check = [], None
     start = time.perf_counter()
@@ -882,7 +883,8 @@ def _time_step_check(doc, meshed, kwargs, solved, verbose):
         if verbose:
             print("checking the time step (a run at twice the step)")
         first, top = _inflow_magnitudes(doc, meshed, kwargs)
-        check = check_time_step_2d(meshed.mesh, solved, inflow_first=first, inflow_peak=top, **kwargs)
+        check = check_time_step_2d(meshed.mesh, solved, arguments=kwargs,
+                                   sudden_inflow=fsi_sudden_start(first, top))
         found += [Diagnostic(code, path, text) for code, text in check.codes]
     for item in found:
         if not any(d.code == item.code and d.path == item.path for d in doc.diagnostics):

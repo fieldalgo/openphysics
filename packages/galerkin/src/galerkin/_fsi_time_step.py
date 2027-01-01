@@ -184,19 +184,19 @@ def _texts(check, why=""):
     return out
 
 
-def check_time_step(solve, kwargs, fine_peak_of, coarse_peak_of, *, first_period=None, inflow_first=None,
-                    inflow_peak=None, why="", fine_others_of=None, coarse_others_of=None):
+def check_time_step(solve, kwargs, fine_peak_of, coarse_peak_of, *, first_period=None, sudden=False,
+                    why="", fine_others_of=None, coarse_others_of=None):
     """Run the check. ``solve(**kwargs)`` is the engine; ``kwargs["time"]`` the fine run's time list;
     ``fine_peak_of(upto)`` the fine run's w up to instant ``upto``; ``coarse_peak_of(result)`` the coarse run's w.
-    ``first_period``: the solid's first period without fluid (s) or None; ``inflow_first`` and ``inflow_peak``: the
-    inflow's magnitude at the first instant and its peak (m/s), or None. The coarse run's warnings are dropped, and
+    ``first_period``: the solid's first period without fluid (s) or None; ``sudden``: True when the
+    inflow starts suddenly (:func:`sudden_start`), which is then not checked. The coarse run's warnings are dropped, and
     nothing of it is kept but its w. ``fine_others_of(upto, start)`` and ``coarse_others_of(result, start)``, when
     given, return ``{"last_window": RMS of the largest interface displacement from the time ``start`` on, "force":
     the largest interface force magnitude}`` (up to instant ``upto`` for the fine run); their relative differences are
     reported in the warning's text for information (measured only when the run warns) and never decide it."""
     time = np.asarray(kwargs["time"], dtype=float)
     step = float(time[1] - time[0])
-    if inflow_first is not None and inflow_peak is not None and sudden_start(inflow_first, inflow_peak):
+    if sudden:
         check = TimeStepCheck("sudden", step, first_period=first_period)
         check.codes = _texts(check)
         return check
