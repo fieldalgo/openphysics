@@ -196,7 +196,8 @@ bends the temperature by …`)이며, 숫자와 권하는 요소 크기는 같�
   결합이 없으면 그 항목은 자기 열을 풀고 그 종류의 평소 결과를 냅니다. 재료의 `orthotropic` 기록은 구조
   항목만 읽습니다. `W-P1-LOCKING`은 더 작은 요소만 권합니다. 단독 문서에 먼저 권하는 `element_order` 2는
   결합된 온도와 함께 쓰면 거부하기 때문입니다.
-- 전류의 열은 한 방향입니다. 전도도는 상수입니다. 전도도 모델이나 온도 표는 2D 영역에서처럼 거부하고,
+- 열에서 되돌아오는 연결이 없으면 전류의 열은 한 방향이고 전도도는 상수입니다. 온도를 되돌려 연결하면 전기 전도도가 온도를
+  따를 수 있습니다([아래](#온도를-따르는-전도도)). `thermal_conductivity`의 모델이나 온도 표는 2D 영역에서처럼 거부하고,
   참조로 이름만 적은 표(`"thermal_conductivity": "physmat:…"`)도 거부합니다.
 - 전류의 열에 견주어 메시가 너무 거칠면 열 항목에서 알립니다. [`joule.steady3d`](joule_steady3d.md#한계)가
   자기 열에 대해 알리는 것과 같습니다: `physics.<heat>.heat_source_density`에서 `W-SOURCE-RESOLUTION`
@@ -235,6 +236,113 @@ Linux x86-64에서 2026-12-30에 잼; 측정 열은 관찰값이고 게이트는
 
 양끝이 고정 온도이면 extrude 경로에서 이 막대의 노드 온도가 포물선의 P1 보간이라서, 온도의 차수는 한쪽 끝을
 대류로 두고 잽니다.
+
+## 온도를 따르는 전도도
+
+3D 사슬은 전류와 열 사이를 양쪽으로도 돌 수 있습니다. 두 번째 연결이 온도를 전기전도로 되돌리고, 그 온도가 전기
+전도도를 정합니다.
+
+| 출발 | 도착 | 장 |
+|---|---|---|
+| `heat.temperature` (`thermal.steady3d`) | `dc.temperature` (`electric.steady3d`) | 절대온도, 노드당 한 값, K. 사면체의 σ는 네 노드의 평균 온도에서 계산 |
+
+그러면 `dc`와 `heat`가 순환을 이루므로 [받아들인 반복](#풀이-순서와-반복)이 있어야 합니다. 구조는 순환에 들지 않습니다.
+반복이 끝난 온도로 한 번만 풉니다. 위 막대의 문서에서 다음이 바뀝니다.
+
+```json
+"materials": {"alloy": {"electrical_conductivity": {
+    "model": "linear_resistivity", "reference_conductivity": "1e5 S/m", "reference_temperature": "300 K",
+    "resistivity_temperature_coefficient": "0.004 1/K", "valid": {"temperature": ["200 K", "600 K"]}}, "…": "…"}},
+"physics": {"dc": {"type": "electric.steady3d", "initial_temperature": "300 K",
+                   "prescribed_electric_potential": {"left": "0.2 V", "right": "0 V"}}, "…": "…"},
+"couplings": {"feedback": {"from": "heat.temperature", "to": "dc.temperature", "transfer": "same_mesh"}, "…": "…"},
+"study": {"type": "single", "loops": [
+  {"physics": ["dc", "heat"], "method": "fixed_point",
+   "tolerance": {"port": "heat.temperature", "norm": "max_abs", "value": "1e-6 K"},
+   "max_iterations": 30, "relaxation": 0.5}]}
+```
+
+- **전도도**는 `linear_resistivity` 모델 σ(T) = σ₀ / (1 + α (T − T₀))이거나 이름으로 적은 physmat 표
+  (`"physmat:copper_vs_temperature"`)입니다. 둘 다 [`joule.steady3d`](joule_steady3d.md#온도-의존-전도도)가 읽는 그대로
+  읽습니다. 문서의 다른 재료는 상수를 써도 됩니다. 표는 점 사이에서 1/σ를 선형으로 읽습니다. CAD 연구의 표는 σ를
+  선형으로 읽습니다. 두 점 사이에서 둘은 다릅니다. `physmat:copper_vs_temperature`에서는 가장 클 때 1.6 %이고, 400 K와
+  500 K 점 사이의 450 K에서입니다. 여기서는 어느 규칙도 바꾸지 않았습니다.
+- 전기 항목의 **`initial_temperature`**는 이 연결이 있으면 반드시 적고, 없으면 거부합니다. 첫 전기 풀이가 이 온도에서
+  전도도를 계산합니다. 한 전압에 정상 상태가 여럿이면 반복이 어느 쪽으로 갈지를 이 값이 정합니다. 보통 식은 물체의
+  온도를 씁니다.
+- **전기 결과**에는 `evaluation_temperature`(K, 노드마다)가 더해집니다. 전도도를 계산한 온도이고, 열 결과의 온도와 많아야
+  반복의 tolerance만큼 다릅니다.
+- **경고**는 항목마다 자기 종류의 것과, 같은 문제의 `joule.steady3d` 문서가 전류와 열을 함께 보고 내는 것입니다. 모두 마지막
+  풀이의 것입니다: `W-SOURCE-RESOLUTION`,
+  `W-CONDUCTIVITY-RESOLUTION`, `W-THERMAL-RUNAWAY`(`physics.<dc>.prescribed_electric_potential`). 마지막 것은 반복이
+  수렴했을 때 한 번 검사합니다. `radiation`, `natural_convection`, `enclosure_radiation`이 있거나 열전도도가 방향마다 다르면
+  검사하지 않습니다.
+
+### 정상 상태가 없을 때(열폭주)
+
+온도가 오르면 전도도도 오르는 재료(α < 0)에서는 열이 전류를 키우므로, 어떤 전압부터는 정상 상태가 없습니다. 그런 실행은
+결과도 파일도 없이 다음 둘 가운데 한 이름으로 끝납니다.
+
+- `materials.<m>.electrical_conductivity.valid.temperature`의 `E-OUTSIDE-VALID`(physmat 표는 그 전도도 자리의
+  `E-DOMAIN`): 반복 도중 온도가 모델이 맞는 범위를 벗어났습니다.
+- `study.loops`의 `E-LOOP-DIVERGED`: `max_iterations`에 닿았습니다. 온도 변화가 아직 줄고 있었는지(`max_iterations`를
+  늘리라고 어림값과 함께 말함), 커지고 있었는지(정상 상태가 없는 전압일 수 있으니 낮추라고 말함)를 알려 줍니다.
+
+그 전압 가까이에서는 반복이 많이 필요하고, 굵은 메시는 끝나는 전압을 옮깁니다. 아래 막대에 정상 상태가 끝나는 전압의
+0.99배를 걸면 2.5 mm 메시는 답을 찾지 못하고, 1.25 mm 메시는 227.5 K, 0.625 mm 메시는 216.8 K 오른 답을 냅니다. 닫힌
+해는 214.7 K입니다.
+
+### 거부
+
+모두 메시를 만들기 전에 거부합니다.
+
+| 문제 | 코드와 경로 |
+|---|---|
+| 연결 없이 전도도 모델이나 표 | 전과 같이 `materials.<m>.electrical_conductivity`에서 `E-CONTRACT` |
+| 연결 없이 `initial_temperature` / 연결은 있는데 그 값이 없음 | `physics.<dc>.initial_temperature`에서 `E-CONTRACT` / `E-KEY-MISSING` |
+| 연결은 있는데 모든 전도도가 상수 | `couplings.<이름>.to`에서 `E-CONTRACT` |
+| 연결은 있는데 받아들인 반복이 없음 | `study.loops`에서 `E-COUPLING-CYCLE`, 더할 항목과 함께 |
+| `dc.joule_power_density`로 판정하는 반복 | `study.loops[i].tolerance.port`에서 `E-CONTRACT`: 완화하지 않는 장이라 잔차가 없음 |
+| 시작, 고정, 주변 온도가 모델의 범위 밖 | 그 값에서 `E-OUTSIDE-VALID`(physmat 표는 `E-DOMAIN`) |
+
+이 연결은 3D 성분에만 있습니다. `electric.steady2d`에는 온도 입력이 없습니다. Studio의 다중물리 쪽은 이런 문서를 열고
+검사하지만 실행하지는 않으며 그 이유를 말합니다. 실행은 `simcase run`으로 합니다.
+
+### 검사
+
+코드를 쓰기 전에 고정했습니다
+([`tests/simcase/test_multiphysics_chain3d_feedback.py`](../../../../../../tests/simcase/test_multiphysics_chain3d_feedback.py);
+Linux x86-64에서 2027-01-01에 잼). 막대는 z 방향으로 20 × 10 × 5 mm이고 양끝이 300 K, 옆면은 단열입니다.
+σ₀ = 1e5 S/m, k = 10 W/(m K), 0.2 V, α = ±0.004 1/K, h = 2.5, 1.25, 0.625 mm입니다. θ = T − 300 K이고 전류 밀도 j가 막대를
+따라 일정하면 k θ″ = −j²(1 + αθ)/σ₀입니다. 그래서 모든 점에서 (k/σ₀)(θ + αθ²/2) = φ(V − φ)/2입니다. α > 0이면
+p = atan((V/2)√(ασ₀/k))로 j = (2p/L)√(kσ₀/α), θ의 평균은 (tan p/p − 1)/α입니다. α < 0이면 atanh와 tanh가 대신하고, 정상
+상태는 V\*² = 4k/(σ₀|α|), 곧 0.3162 V에서 끝납니다.
+
+| 검사 | 기준 | 측정 |
+|---|---|---|
+| TF1 모든 노드의 온도, extrude 경로, 가장 큰 상승 대비 | 0.625 mm에서 ≤ 1e-3. 마지막 차수 ≥ 1.8 | α > 0: 6.5e-4, 1.6e-4, 3.9e-5(차수 2.01). α < 0: 2.0e-3, 5.1e-4, 1.3e-4(2.00) |
+| TF2 전류, extrude 경로 | ≤ 1e-3. 마지막 차수 ≥ 1.8 | 1.8e-3, 4.6e-4, 1.1e-4(2.00). 2.3e-3, 5.7e-4, 1.4e-4(2.00) |
+| TF3 두 벽이 구조를 미는 힘, extrude 경로 | ≤ 5e-3. 마지막 차수 ≥ 1.5 | 1.6e-2, 4.0e-3, 1.0e-3(2.00). 1.4e-2, 3.5e-3, 8.8e-4(2.00) |
+| TF4 같은 셋을 meshloom 경로에서 | 오차가 줄어듦. 마지막 차수 ≥ 1.5. ≤ 5e-3 | 0.625 mm에서 가장 큰 오차 1.3e-3. 차수 1.62, 1.76, 1.77과 1.87, 1.79, 1.78 |
+| TF5 네 옆면을 대류로 식히는 물체(h = 20 W/(m² K), k = 400 W/(m K), α < 0): θ(1 − \|α\|θ) = c, 한계 전압의 0.9배와 0.99배 | ≤ 2e-3, ≤ 1e-2 | 1.5e-4, 2.8e-4 |
+| TF6 `joule.steady3d` 문서와 비교, 두 경로, 재료 하나와 둘 | 온도 1e-7 K. 전위 1e-9 V₀. 열 1e-8 | 8.4e-10 K. 8.3e-12. 7.1e-11 |
+| TF7 같은 메시에서 CAD 연구의 `solve_joule3d_coupled`와 비교, 모델을 0.05 K마다 적은 표로 | 1e-5 K. 전류 1e-7 | 5.9e-7 K. 1.2e-8 |
+| TF8 전기 전력, Joule 전력, 받은 열, 나간 열. relaxation 1과 0.5 | 1e-10 | 5.1e-15 |
+| TF9 relaxation 0.3, 0.5, 1 | 서로 1e-7 K 안 | 4.6e-11 K |
+| TF10 α = 0 대 한 방향 사슬 | 1e-12 | 정확히 같음 |
+| TF11 연결이 없는 문서. 구조 풀이 | 비트 단위로 같음. 한 번 | 함께 제공하는 예제 11개의 저장 배열과 요약이 같음(Haswell 커널로도). 한 번 |
+| TF12 공유 층 | `relaxed_sweeps` 호출 하나, 모든 연결은 `transfer`로 | 적은 대로 |
+| TF13 두 재료를 이은 막대(하나는 상수) 대 1차원 적분: 온도 | ≤ 1e-3. 마지막 차수 ≥ 1.8 | 1.4e-3, 2.7e-4, 8.1e-5. 차수 2.33, 1.73: **등록 미달(registered, not met): 1.73 < 1.8** (단언하지 않음. 오차는 기준 안) |
+| TF13 같은 막대의 전류 | ≤ 1e-3. 마지막 차수 ≥ 1.8 | 1.1e-3, 2.7e-4, 6.8e-5(2.00) |
+| TF14 제안하는 반복(1e-6 K, 30회, 0.5)을 0.9 V\*와 0.99 V\*에서 | 조언이 맞고, 횟수를 늘리면 끝남 | 1.25 mm에서 56회와 589회. 30회에서는 "still falling"과 어림값을 말하고, 늘리면 끝남 |
+| 정상 상태 없음: 막대와 식히는 물체, 한계의 1.05배 | 모든 메시에서 결과 없이 이름 있는 오류 | 모두 `E-OUTSIDE-VALID` |
+| 기록(게이트 아님): 막대, 1.01 V\* | | 세 메시 모두 답이 없음 |
+
+TF13은 결과를 본 뒤 0.3125 mm에서 한 번 더 쟀습니다(관찰값): 2.0e-5, 0.625 mm에서의 차수 2.04. 가장 큰 오차는 두 재료가
+만나는 면에 있습니다.
+
+한계: 정상 상태만, 한 메시에서만 풉니다. 반복은 온도만으로 판정하므로 σ는 |dσ/dT| × tolerance까지 맞습니다. 구성원마다 자기
+메시를 만듭니다.
 
 ## 열 → n(T) → 광 모드
 
@@ -297,7 +405,14 @@ tolerance 이하이면 수렴이고, 결과에 잔차를 모두 적습니다. `m
 닿은 반복은 `study.loops`에서 잔차 이력과 함께 `E-LOOP-DIVERGED`로 실패합니다. 마지막 반복값을
 결과로 돌려주지 않으며 아무것도 쓰지 않습니다.
 
-내장 종류의 쌍 가운데 아직 순환을 이루는 것은 없습니다. 반복은 시험 전용 종류로만 시험합니다.
+내장 유형 가운데 순환을 이루는 쌍은 하나, `electric.steady3d`와 `thermal.steady3d`입니다
+([온도를 따르는 전도도](#온도를-따르는-전도도)). 이 반복에서는 전류의 열을 완화하지 않습니다. 열 풀이는 언제나 방금 푼 전기 풀이의
+열을 받고, CAD 연구의 반복처럼 온도만 완화합니다. 둘 다 완화하면 w가 1보다 작을 때 두 가지가 잘못됩니다. 저장된 열이 마지막
+전류의 열이 아니라 지난 전류들의 열을 섞은 값이라서 전기 전력과 열이 맞지 않습니다. 그리고 두 번째 반복의 잔차가 실제의 약 w배로
+작게 나옵니다. 열이 w만큼만 움직였기 때문입니다. 종류는 이런 입력을 자기 훅(`as_sent`)에 적습니다. 다른 종류는 적지 않으며, 다른
+반복은 모두 전처럼 모든 장을 완화합니다. 완화하지 않는 장에는 잔차가 없으므로 tolerance를 걸 수 없고, 제안하는 항목은
+`heat.temperature`에 겁니다. 이 반복에는 시작값, 곧 전기 항목의 `initial_temperature`도 있습니다. 그래서 `physics` 블록의 순서와
+상관없이 반복마다 전기 항목을 먼저 풀고, 첫 잔차를 첫 반복에서 잽니다.
 
 ## 결과: `multiphysics-run-v1`
 
@@ -388,9 +503,9 @@ n₀ 1.444, dn/dT 1.0e-5 1/K인 클래딩으로 된 2.4 µm 창의 폭 1.0 µm �
   sweep is validated but not run in this release")로 거부합니다. 두 사슬의 구성원처럼 그 종류가 단일 study만 받는
   물리의 값을 훑는 sweep은 검증에서 그 종류가 거부합니다(`study.type`에서 `E-CONTRACT`).
 - `same_mesh`가 아닌 전달.
-- 3D 성분에서는 위의 한 방향 사슬 말고는 모두. 결합된 온도를 받는 구조 항목의 10절점 사면체, 육면체, 온도를 따르는 전도도, 과도 유형,
+- 3D 성분에서는 위의 사슬(한 방향, 또는 전기 전도도가 온도를 따르는 것) 말고는 모두. 결합된 온도를 받는 구조 항목의 10절점 사면체, 육면체, 온도를 따르는 열전도도, 과도 유형,
   구성원으로서의 묶음 `joule.steady3d`, 서로 다른 메시의 구성원은 거부합니다. 구성원마다 자기 메시를
-  만들므로 구성원 셋의 사슬은 형상을 세 번 메시합니다. Studio의 다중물리 쪽은 3D 사슬을 실행하고, 세
+  만들므로 구성원 셋의 사슬은 형상을 세 번 메시합니다. Studio의 다중물리 쪽은 한 방향 3D 사슬을 실행하고, 세
   유형을 편집하며, 결과를 보여 줍니다([작업 공간의 3D 사슬](workspace.md#3d-사슬-전기전도--열--열응력)).
   그 쪽이 실행하는 크기를 넘는 사슬은 `simcase run`으로 실행합니다.
 - 결합에 참여하는 다른 공급자의 종류(훅은 내부용입니다).

@@ -1597,7 +1597,10 @@ def _coupling_check(view, name, coupled, materials):
 def _coupling():
     from .multiphysics import CouplingHook
     return CouplingHook(prepare=_coupling_prepare, solve=_coupling_solve, check=_coupling_check,
-                        outputs=frozenset({"temperature"}))
+                        outputs=frozenset({"temperature"}),
+                        # the heat of a current is not relaxed in a loop: the temperature is, so that the heat solve
+                        # is always given the heat of the last electric solve
+                        as_sent=frozenset({"heat_source_density"}))
 
 
 def _finish(doc, result, printed, verbose, again):

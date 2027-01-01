@@ -86,9 +86,14 @@ def capabilities() -> dict:
             for type_name in kind["types"]:
                 ports = []
                 for port in kind["ports"]:
+                    when = chain3d.port_condition(kind_name, type_name, port)
+                    if when is False:
+                        continue
                     item = {k: port[k] for k in ("name", "direction", "quantity", "unit", "location")}
                     if port["direction"] == "input":
                         item["combine"] = port.get("combine", "single")
+                    if when is not None:
+                        item["when"] = when
                     ports.append(item)
                 studio = STUDIO_TYPES.get(type_name)
                 chain = chain3d.TYPES.get(type_name)         # added to a model on a 3D component: under its own key

@@ -4846,6 +4846,13 @@
   - **다음 조치:** "이제 0.125 mm"
   - **영향:** 3D 구성 요소의 수분과 팽윤 응력(`moisture.transient3d`, `mechanics.hygrothermal3d`): 확립되지 않음: "이 문서의 예시에서 새 경고 없음"
 
+### [multiphysics_document.md](../packages/simcase/multiphysics_document.md)
+
+- **항목** ([검사](../packages/simcase/multiphysics_document.md#검사)): 검사: TF13 두 재료를 이은 막대(하나는 상수) 대 1차원 적분: 온도; 기준: ≤ 1e-3. 마지막 차수 ≥ 1.8; 측정: 1.4e-3, 2.7e-4, 8.1e-5. 차수 2.33, 1.73: **등록 미달(registered, not met): 1.73 < 1.8** (단언하지 않음. 오차는 기준 안)
+  - **원인:** "가장 큰 오차는 두 재료가 만나는 면에 있습니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 다중물리 문서: 한 형상 위의 여러 물리와 결합: 확립되지 않음: "마지막 차수 ≥ 1.8"
+
 ### [optimization.md](../packages/simcase/optimization.md)
 
 - **항목** ([검증](../packages/simcase/optimization.md#검증)): - **기본 OpenBLAS 스레드 4개에서는** 변수 3개 다중 시작과 끝나는 순서 검사가 **등록했으나 미충족**이다. 직렬 실행의 여러 스레드 BLAS가 몇몇 풀이를 작업자의 한 스레드와 다르게 반올림하기 때문이다. 보고서는 시작 0의 평가 24에서 처음 다르고, 반복점이 움직이면서 뒤의 목적값이 최대 0.35 % 달라진다. 최적점은 2e-16 안에서 같다.

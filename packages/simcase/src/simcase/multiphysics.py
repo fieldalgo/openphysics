@@ -115,6 +115,19 @@ class CouplingHook:
     outputs: frozenset | None = None
     #: concrete types of a multi-type kind that support this hook
     types: frozenset | None = None
+    #: input ports that take the field of a coupling inside an accepted loop as it is sent, never relaxed
+    as_sent: frozenset = frozenset()
+    #: ``start(state) -> {input port: Field}``: what a loop holds for these inputs before its first iteration. The
+    #: members that give one are solved first in each iteration
+    start: Any = None
+    #: ``check_document(tree, views, name) -> diagnostics``: the checks of the entry that need the whole document
+    check_document: Any = None
+    #: ``settled(result, feeding)``: called once for a member of a loop that has converged; ``feeding`` holds the
+    #: result of the physics behind each coupled input port
+    settled: Any = None
+    #: ``advice(history, tolerance, limit) -> str``: what to do about a loop that did not converge, in place of the
+    #: general words
+    advice: Any = None
 
 
 def ports_of(kind) -> dict[str, dict]:
@@ -631,11 +644,19 @@ def solve_order(names: list[str], edges) -> list[list[str]]:
     return order
 
 
+def _taken_as_sent(edge, types) -> bool:
+    """Whether the receiver of ``edge`` takes its field unrelaxed in a loop; ``types`` gives each physics' type."""
+    from .registry import kind_of_type
+    return edge.input in kind_of_type(types[edge.target]["type"]).coupling.as_sent
+
+
 def _loop_proposal(group, edges, tree) -> dict:
     """The accepted-loop entry a cycle without one is offered: its first member's first output
-    inside the cycle carries the tolerance, in that port's unit."""
+    inside the cycle carries the tolerance, in that port's unit. A field that is taken as it is
+    sent has no residual and is passed over."""
     from .registry import kind_of_type
     inside = [e for e in edges if e.source in group and e.target in group]
+    inside = [e for e in inside if not _taken_as_sent(e, tree["physics"])] or inside
     first = min(inside, key=lambda e: (group.index(e.source), e.name))
     unit = ports_of(kind_of_type(tree["physics"][first.source]["type"]))[first.output]["unit"]
     return {"physics": list(group), "method": LOOP_DEFAULTS["method"],
@@ -723,6 +744,13 @@ def _check_order(tree, edges, checks: _Checks) -> None:
                                                        "residual is measured on a coupled field: "
                                                        + ", ".join(dict.fromkeys(carried)))
             continue
+        relaxed = sorted(f"{e.source}.{e.output}" for e in edges if e.source in group and e.target in group
+                         and not _taken_as_sent(e, tree["physics"]))
+        if spec not in relaxed:
+            checks.add("E-CONTRACT", tpath + ["port"], f"{spec} is handed on as it is sent and not relaxed, so it has "
+                                                       "no residual; the loop is judged on a relaxed field: "
+                                                       + ", ".join(dict.fromkeys(relaxed)))
+            continue
         try:
             c = units.convert(tol["value"], _DIFFERENCE.get(ports[port]["quantity"], ports[port]["quantity"]),
                               path=display_path(tpath + ["value"]))
@@ -761,6 +789,8 @@ def _check_hooks(tree, views, checks: _Checks, materials: dict) -> None:
         if hook.check is not None:
             for d in hook.check(r.document(), name, coupled.get(name, set()), materials):
                 checks.diagnostics.append(d)
+        if hook.check_document is not None:
+            checks.diagnostics.extend(hook.check_document(tree, views, name))
     read = set()
     for name, ports in coupled.items():
         if "temperature" in ports and tree["physics"].get(name, {}).get("type") == "em.modes2d":
@@ -1038,6 +1068,12 @@ def _run_loop(doc, group, loop, edges, outputs, results, records, timings, say, 
     t0 = time.perf_counter()
     states = {n: kinds[n].coupling.prepare(doc, n) for n in group}
     relaxed = {e.name: None for e in inside}
+    starts = {n: kinds[n].coupling.start(states[n]) for n in group if kinds[n].coupling.start is not None}
+    for e in inside:
+        relaxed[e.name] = starts.get(e.target, {}).get(e.input)
+    # a member whose start is given goes first, or the one before it would be solved without its input
+    members = sorted(group, key=lambda n: not any(e.target == n and relaxed[e.name] is not None for e in inside))
+    types = doc.si["physics"]
     say(f"loop {', '.join(group)}: fixed_point, relaxation {w:g}, tolerance {spec['value']} on {port_name}")
 
     def solve(n):
@@ -1050,6 +1086,8 @@ def _run_loop(doc, group, loop, edges, outputs, results, records, timings, say, 
     def carried(e):
         def carry():
             received, records[e.name] = _transfer(e, outputs[(e.source, e.output)], states[e.target])
+            if _taken_as_sent(e, types):
+                relaxed[e.name] = None                # the sweeps take a field as it is where they hold none
             return received
         return carry
 
@@ -1061,19 +1099,23 @@ def _run_loop(doc, group, loop, edges, outputs, results, records, timings, say, 
     # a coupling's change is the residual when it carries the tolerance port
     links = [(e.name, e.source, f"{e.source}.{e.output}" == port_name, carried(e), lambda e=e: states[e.target].mesh)
              for e in inside]
-    converged, iteration, history = relaxed_sweeps(group, solve, links, relaxed, relaxation=w, tolerance=tolerance,
+    converged, iteration, history = relaxed_sweeps(members, solve, links, relaxed, relaxation=w, tolerance=tolerance,
                                                    iterations=loop["max_iterations"], report=report)
     if converged:
         for n in group:
             timings[n] = (time.perf_counter() - t0) / len(group)
+            if kinds[n].coupling.settled is not None:
+                kinds[n].coupling.settled(results[n], {e.input: results[e.source] for e in edges if e.target == n})
         return {"physics": list(group), "method": "fixed_point", "tolerance": copy.deepcopy(spec),
                 "relaxation": w, "iterations": iteration, "converged": True,
                 "residuals": [{"value": r, "unit": port_info["unit"]} for r in history]}
     shown = ", ".join(f"{r:.3e}" for r in history) or "none (one iteration gives no change to measure)"
+    advice = next((kinds[n].coupling.advice for n in group if kinds[n].coupling.advice is not None), None)
+    what = ("Raise max_iterations, lower relaxation or check the couplings" if advice is None
+            else advice(history, tolerance, int(loop["max_iterations"])))
     raise LoopNotConverged(f"study.loops: the loop of {', '.join(group)} did not converge in "
                            f"{loop['max_iterations']} iterations: max_abs |G(x) - x| of {port_name} per iteration "
-                           f"({port_info['unit']}): {shown}; no result is returned. Raise max_iterations, lower "
-                           "relaxation or check the couplings", history, port_info["unit"])
+                           f"({port_info['unit']}): {shown}; no result is returned. {what}", history, port_info["unit"])
 
 
 @dataclass

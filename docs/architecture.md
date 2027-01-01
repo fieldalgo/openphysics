@@ -213,8 +213,10 @@ document ([the chain on a 3D component](packages/simcase/multiphysics_document.m
 and the CAD studies, where two consecutive solves of a one-way run on one mesh of first-order elements hand their
 field over through `simcase.carry_field3d`: the Joule heat from the electric solve of a joule study to its heat
 solve, and the temperature from the heat solve of a thermo-structural study to its elastic solve (a study on
-listed bodies reads the temperature at its own nodes without it). The same chain with feedback still runs in the
-loops above. Until it is decided otherwise,
+listed bodies reads the temperature at its own nodes without it). The same chain with feedback, a conductivity that
+follows the temperature, runs in the loops above: the multiphysics document's in `fixed_point`, a CAD study's in
+`picard`. On one mesh the two give the same state
+([checked](packages/simcase/multiphysics_document.md#checks)). Until it is decided otherwise,
 [`tests/simcase/test_execution_line.py`](../tests/simcase/test_execution_line.py) keeps holding these at
 today's numbers:
 

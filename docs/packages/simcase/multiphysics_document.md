@@ -213,9 +213,10 @@ every tetrahedron; nothing is interpolated.
   solves its own heat and gives the kind's usual result. A material's `orthotropic` record is read by
   the structure entry alone. `W-P1-LOCKING` advises smaller elements only: `element_order` 2, which a
   document of its own is advised first, is refused with a coupled temperature.
-- The heat of the current is one way: the conductivities are constants. A conductivity model or
-  a temperature table is refused, as on 2D regions, and so is a table named by reference
-  (`"thermal_conductivity": "physmat:…"`).
+- Without a link back from the heat, the heat of the current is one way and the conductivities are constants. The
+  electrical conductivity may follow the temperature when the temperature is linked back
+  ([below](#a-conductivity-that-follows-the-temperature)). A model or a temperature table of `thermal_conductivity` is
+  refused, as on 2D regions, and so is a table named by reference (`"thermal_conductivity": "physmat:…"`).
 - A mesh too coarse for the heat of the current warns at the heat entry, as
   [`joule.steady3d`](joule_steady3d.md#limits) warns for its own heat: `W-SOURCE-RESOLUTION`
   at `physics.<heat>.heat_source_density` (`the coupled heat source in region … bends the
@@ -256,6 +257,114 @@ extrude route (768, 6,144 and 49,152 tetrahedra) and on the meshloom route (637,
 
 With both ends at a fixed temperature the node temperatures of this bar on the extrude route are P1's
 interpolant of the parabola, so the temperature order is measured with one end convecting.
+
+## A conductivity that follows the temperature
+
+The 3D chain can also run both ways between the current and the heat: a second link takes the temperature back to
+the conduction, where it sets the electrical conductivity.
+
+| From | To | Field |
+|---|---|---|
+| `heat.temperature` (`thermal.steady3d`) | `dc.temperature` (`electric.steady3d`) | Absolute temperature in K, one value per node; σ of a tetrahedron is taken at the mean of its four nodes |
+
+`dc` and `heat` then form a cycle and need an [accepted loop](#solve-order-and-loops). The structure is not part of it:
+it is solved once, with the temperature the loop ended at. In the document of the bar above, these change:
+
+```json
+"materials": {"alloy": {"electrical_conductivity": {
+    "model": "linear_resistivity", "reference_conductivity": "1e5 S/m", "reference_temperature": "300 K",
+    "resistivity_temperature_coefficient": "0.004 1/K", "valid": {"temperature": ["200 K", "600 K"]}}, "…": "…"}},
+"physics": {"dc": {"type": "electric.steady3d", "initial_temperature": "300 K",
+                   "prescribed_electric_potential": {"left": "0.2 V", "right": "0 V"}}, "…": "…"},
+"couplings": {"feedback": {"from": "heat.temperature", "to": "dc.temperature", "transfer": "same_mesh"}, "…": "…"},
+"study": {"type": "single", "loops": [
+  {"physics": ["dc", "heat"], "method": "fixed_point",
+   "tolerance": {"port": "heat.temperature", "norm": "max_abs", "value": "1e-6 K"},
+   "max_iterations": 30, "relaxation": 0.5}]}
+```
+
+- **The conductivity** is the `linear_resistivity` model, σ(T) = σ₀ / (1 + α (T − T₀)), or a physmat table by its name
+  (`"physmat:copper_vs_temperature"`), both as [`joule.steady3d`](joule_steady3d.md#temperature-dependent-conductivity)
+  reads them. Other materials of the document may keep a constant. A table is read with 1/σ linear between its points.
+  A CAD study's table is read with σ linear instead. Between two points the two differ: for
+  `physmat:copper_vs_temperature` by 1.6 % at most, at 450 K between its points at 400 K and 500 K. Neither rule is
+  changed here.
+- **`initial_temperature`** of the electric entry is required with this link, and refused without it. The first electric
+  solve takes its conductivity there. Where a voltage has more than one steady state it decides which one the loop
+  goes to; the temperature of the cold body is the usual choice.
+- **The electric result** adds `evaluation_temperature` (K, per node), the temperature its conductivity was taken at. It
+  differs from the heat result's temperature by at most the loop's tolerance.
+- **Warnings** are those of the entries' own kinds and, each of the last solve, those a `joule.steady3d` document of the
+  same problem gives for its current and heat together: `W-SOURCE-RESOLUTION`, `W-CONDUCTIVITY-RESOLUTION` and `W-THERMAL-RUNAWAY` (at
+  `physics.<dc>.prescribed_electric_potential`). The last is checked once, when the loop has converged. It is not
+  made with `radiation`, `natural_convection` or `enclosure_radiation`, or with a thermal conductivity by direction.
+
+### No steady state (thermal runaway)
+
+Where the conductivity rises with the temperature (α < 0), more heat drives more current, and beyond some voltage no
+steady state exists. Such a run ends without a result and without files, by one of two names:
+
+- `E-OUTSIDE-VALID` at `materials.<m>.electrical_conductivity.valid.temperature` (`E-DOMAIN` at the conductivity for a
+  physmat table): an iteration left the temperatures the model holds for;
+- `E-LOOP-DIVERGED` at `study.loops`: the loop reached `max_iterations`. Its words say whether the change of the
+  temperature was still falling (raise `max_iterations`, with an estimate) or growing (the voltage probably has no
+  steady state; lower it).
+
+Close to that voltage a loop needs many iterations, and a coarse mesh moves the end. For the bar below at 0.99 of the
+voltage where its steady states end, the mesh of 2.5 mm finds none, the mesh of 1.25 mm finds a rise of 227.5 K
+and the mesh of 0.625 mm one of 216.8 K. The closed form gives 214.7 K.
+
+### Refused
+
+Each before any mesh is built:
+
+| Problem | Code and path |
+|---|---|
+| a conductivity model or table without the link | `E-CONTRACT` at `materials.<m>.electrical_conductivity`, as before |
+| `initial_temperature` without the link / the link without it | `E-CONTRACT` / `E-KEY-MISSING` at `physics.<dc>.initial_temperature` |
+| the link, and every conductivity a constant | `E-CONTRACT` at `couplings.<name>.to` |
+| the link without an accepted loop | `E-COUPLING-CYCLE` at `study.loops`, with an entry to add |
+| a loop judged on `dc.joule_power_density` | `E-CONTRACT` at `study.loops[i].tolerance.port`: this field is not relaxed and has no residual |
+| an initial, fixed or ambient temperature outside a model's range | `E-OUTSIDE-VALID` at that value (`E-DOMAIN` for a physmat table) |
+
+The link exists on 3D components only: `electric.steady2d` has no temperature input. Studio's multiphysics page opens and
+checks such a document, and says that it does not run it; `simcase run` does.
+
+### Checks
+
+Fixed before the code was written
+([`tests/simcase/test_multiphysics_chain3d_feedback.py`](../../../tests/simcase/test_multiphysics_chain3d_feedback.py);
+measured on Linux x86-64, 2027-01-01). The bar is 20 × 10 × 5 mm along z with its ends at 300 K and its sides
+insulated, σ₀ = 1e5 S/m, k = 10 W/(m K), 0.2 V, α = ±0.004 1/K, at h = 2.5, 1.25 and 0.625 mm. With θ = T − 300 K and
+one current density j along the bar, k θ″ = −j²(1 + αθ)/σ₀. So (k/σ₀)(θ + αθ²/2) = φ(V − φ)/2 at every point. For
+α > 0, with p = atan((V/2)√(ασ₀/k)): j = (2p/L)√(kσ₀/α) and the mean of θ is (tan p/p − 1)/α. For α < 0 atanh and tanh
+take their place, and the steady states end at V\*² = 4k/(σ₀|α|), 0.3162 V.
+
+| Check | Threshold | Measured |
+|---|---|---|
+| TF1 temperature at every node, extrude route, over the largest rise | ≤ 1e-3 at 0.625 mm; last order ≥ 1.8 | α > 0: 6.5e-4, 1.6e-4, 3.9e-5 (order 2.01); α < 0: 2.0e-3, 5.1e-4, 1.3e-4 (2.00) |
+| TF2 current, extrude route | ≤ 1e-3; last order ≥ 1.8 | 1.8e-3, 4.6e-4, 1.1e-4 (2.00); 2.3e-3, 5.7e-4, 1.4e-4 (2.00) |
+| TF3 push of two walls on the structure, extrude route | ≤ 5e-3; last order ≥ 1.5 | 1.6e-2, 4.0e-3, 1.0e-3 (2.00); 1.4e-2, 3.5e-3, 8.8e-4 (2.00) |
+| TF4 the same three on the meshloom route | falling; last order ≥ 1.5; ≤ 5e-3 | largest at 0.625 mm 1.3e-3; orders 1.62, 1.76, 1.77 and 1.87, 1.79, 1.78 |
+| TF5 a body cooled by convection on four sides (h = 20 W/(m² K), k = 400 W/(m K), α < 0): θ(1 − \|α\|θ) = c, at 0.9 and 0.99 of its limit voltage | ≤ 2e-3, ≤ 1e-2 | 1.5e-4, 2.8e-4 |
+| TF6 against a `joule.steady3d` document, both routes, one and two materials | temperature 1e-7 K; potential 1e-9 V₀; heat 1e-8 | 8.4e-10 K; 8.3e-12; 7.1e-11 |
+| TF7 against the CAD study's `solve_joule3d_coupled` on the same mesh, the model written as a table every 0.05 K | 1e-5 K; current 1e-7 | 5.9e-7 K; 1.2e-8 |
+| TF8 electric power, Joule power, heat received and heat leaving, at relaxation 1 and 0.5 | 1e-10 | 5.1e-15 |
+| TF9 relaxation 0.3, 0.5 and 1 | 1e-7 K apart | 4.6e-11 K |
+| TF10 α = 0 against the one-way chain | 1e-12 | equal exactly |
+| TF11 documents without the link; the structure | bit for bit; solved once | the same saved arrays and summaries on 11 shipped examples, also with the Haswell kernels; once |
+| TF12 the shared layer | one call of `relaxed_sweeps`, every link by `transfer` | as stated |
+| TF13 two materials in series, one constant, against a one-dimensional integration: temperature | ≤ 1e-3; last order ≥ 1.8 | 1.4e-3, 2.7e-4, 8.1e-5; orders 2.33, 1.73: **registered, not met: 1.73 < 1.8** (not asserted; the error is within its threshold) |
+| TF13 the current of the same bar | ≤ 1e-3; last order ≥ 1.8 | 1.1e-3, 2.7e-4, 6.8e-5 (2.00) |
+| TF14 the offered loop (1e-6 K, 30 iterations, 0.5) at 0.9 V\* and 0.99 V\* | the advice fits, and more iterations end it | 56 and 589 iterations at 1.25 mm; at 30 the run says "still falling" with an estimate, and ends when given more |
+| No steady state: the bar and the cooled body at 1.05 of the limit | no result, by name, on every mesh | `E-OUTSIDE-VALID` in all |
+| Recorded, not a gate: the bar at 1.01 V\* | | no answer on any of the three meshes |
+
+TF13 was measured once more at 0.3125 mm after its result was seen, as an observation: 2.0e-5, order 2.04 from
+0.625 mm. Its largest error is on the plane where the two materials meet.
+
+Limits: steady states only, on one mesh; the loop is judged by the temperature alone, so σ is settled to |dσ/dT| times
+the tolerance; each member builds its own mesh.
 
 ## Heat → n(T) → optical modes
 
@@ -329,7 +438,16 @@ tolerance; the result then records each residual. A loop that reaches
 `max_iterations` fails with `E-LOOP-DIVERGED` at `study.loops` and its residual history; it
 never returns the last iterate as a result, and nothing is written.
 
-No pair of built-in kinds forms a cycle yet: the loop is tested with test-local kinds only.
+One pair of built-in types forms a cycle: `electric.steady3d` and `thermal.steady3d`
+([a conductivity that follows the temperature](#a-conductivity-that-follows-the-temperature)). In it the heat of the current
+is not relaxed: the heat solve always takes the heat of the electric solve just made, and only the temperature is relaxed,
+as in the loop of a CAD study. Were both relaxed, two things would go wrong for w below 1. The saved heat would be a mix of
+the last currents' and not the last one's, so the electric power and the heat would not balance. And the residual of the second
+iteration would be about w times the real one, because the heat had only moved by w. A kind names such an input in its
+hook (`as_sent`); no other kind does, and every other loop relaxes all its fields. A field that is not relaxed has no
+residual, so the tolerance cannot be on it, and the offered entry is on `heat.temperature`. This loop also has a start, the
+electric entry's `initial_temperature`, so the electric entry is solved first in every iteration, whatever the order of the
+`physics` block, and the first residual is measured at the first iteration.
 
 ## Results: `multiphysics-run-v1`
 
@@ -426,10 +544,10 @@ and [`tests/simcase/test_multiphysics_document.py`](../../../tests/simcase/test_
   release"). A sweep of a value of a physics whose kind takes a single study only, as the members of
   the two chains do, is refused at validation by that kind (`E-CONTRACT` at `study.type`).
 - Transfers other than `same_mesh`.
-- On a 3D component: anything but the one-way chain above. Ten-node tetrahedra on a structure entry that
-  takes a coupled temperature, hexahedra, a conductivity that follows the temperature, transient types, the bundled `joule.steady3d` as a
+- On a 3D component: anything but the chain above, one way or with an electrical conductivity that follows the temperature. Ten-node tetrahedra on a structure entry that
+  takes a coupled temperature, hexahedra, a thermal conductivity that follows the temperature, transient types, the bundled `joule.steady3d` as a
   member and members on different meshes are refused. Each member builds its own mesh: a chain
-  of three members meshes the geometry three times. Studio's multiphysics page runs the 3D chain, edits its
+  of three members meshes the geometry three times. Studio's multiphysics page runs the one-way 3D chain, edits its
   three types and shows its results ([the 3D chain in the workspace](workspace.md#the-3d-chain-electric-conduction--heat--thermal-stress));
   a chain above the size that page runs is run with `simcase run`.
 - Other providers' kinds in couplings (the hook is internal).

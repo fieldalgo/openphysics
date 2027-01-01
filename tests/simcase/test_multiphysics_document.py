@@ -503,3 +503,25 @@ def test_progress_events_follow_the_solve_order(relays):
     residuals = [e["residual"] for e in events if e["event"] == "loop_iteration"]
     assert residuals == [r["value"] for r in result.loops[0]["residuals"]]
     assert events[-1]["iterations"] == result.loops[0]["iterations"]
+
+
+@pytest.mark.parametrize("relaxation", [0.3, 0.5, 1.0])
+def test_a_loop_of_kinds_that_name_no_unrelaxed_input_relaxes_every_field_as_before(relays, relaxation):
+    """The sweeps written out here for y_a = x_a / 2 + 1 K and y_b = x_b / 2 + 2 K, both fields relaxed: the same
+    residuals, bit for bit. Only an input a kind names in ``as_sent`` is left out of the relaxation."""
+    from simcase.registry import kind_of_type
+    assert kind_of_type("test.relay").coupling.as_sent == frozenset()
+    into_a = into_b = None
+    expected = []
+    for _ in range(300):
+        y_a = 0.5 * (0.0 if into_a is None else into_a) + 1.0
+        change = None if into_b is None else abs(y_a - into_b)
+        into_b = y_a if into_b is None else (1 - relaxation) * into_b + relaxation * y_a
+        y_b = 0.5 * into_b + 2.0
+        into_a = y_b if into_a is None else (1 - relaxation) * into_a + relaxation * y_b
+        if change is not None:
+            expected.append(change)
+            if change <= 1e-10:
+                break
+    found = [r["value"] for r in _run_cycle(0.5, relaxation=relaxation).loops[0]["residuals"]]
+    assert found == expected

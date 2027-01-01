@@ -4785,6 +4785,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "it now has 0.125 mm"
   - **Impact:** Moisture and swelling stress on a 3D component (`moisture.transient3d`, `mechanics.hygrothermal3d`): not established: "no new warning on this page's example"
 
+### [multiphysics_document.md](../packages/simcase/multiphysics_document.md)
+
+- **Item** ([Checks](../packages/simcase/multiphysics_document.md#checks)): Check: TF13 two materials in series, one constant, against a one-dimensional integration: temperature; Threshold: ≤ 1e-3; last order ≥ 1.8; Measured: 1.4e-3, 2.7e-4, 8.1e-5; orders 2.33, 1.73: **registered, not met: 1.73 < 1.8** (not asserted; the error is within its threshold)
+  - **Cause:** "Its largest error is on the plane where the two materials meet."
+  - **Next action:** not documented
+  - **Impact:** Multiphysics documents: several physics on one geometry, and couplings: not established: "last order ≥ 1.8"
+
 ### [optimization.md](../packages/simcase/optimization.md)
 
 - **Item** ([Validation](../packages/simcase/optimization.md#validation)): - **At the default 4 OpenBLAS threads**, the 3-variable multi-start and the finishing-order check are **registered, not met**. The serial run's threaded BLAS rounds a few solves differently from a worker's one thread. The reports first differ at start 0, evaluation 24, and a later objective differs by up to 0.35 % as the iterates drift; the optimum agrees within 2e-16.

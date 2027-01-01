@@ -31,7 +31,10 @@ on the study times and the Picard ``iteration`` block, and solves with
 ``electric.steady3d`` (the same kind) is step 1 alone: the conduction with constant conductivities on the
 same mesh, with the same fixed potentials and the same call of ``galerkin.solve_steady_electric_3d``, and
 no heat. It takes no thermal key and reads ``electrical_conductivity`` only; its result holds the electric
-arrays of ``joule.steady3d`` under the same names (``docs/packages/simcase/electric_steady3d.md``).
+arrays of ``joule.steady3d`` under the same names (``docs/packages/simcase/electric_steady3d.md``). In a
+multiphysics document it takes a node temperature through a coupling; a material may then give sigma(T), evaluated
+on each tetrahedron's mean node temperature as ``joule.steady3d`` evaluates it, and ``initial_temperature`` is
+what an accepted loop starts from (``docs/packages/simcase/multiphysics_document.md``).
 """
 
 from __future__ import annotations
@@ -67,6 +70,8 @@ MODEL_KEYS = ("initial_temperature", "iteration")
 ITERATION_METHODS = ("picard", "newton")
 STEADY_KEYS = ALLOWED_KEYS | set(MODEL_KEYS) | {"preconditioner"}
 ELECTRIC_KEYS = frozenset({"type", "prescribed_electric_potential", "preconditioner"})
+#: the input port of ``electric.steady3d``, and the key the entry takes only while a coupling feeds it
+COUPLED_TEMPERATURE, START_KEY = "temperature", "initial_temperature"
 #: the keys of the heat solve, which ``electric.steady3d`` refuses by name
 HEAT_KEYS = ("prescribed_temperature", "inward_heat_flux", "convection", "initial_temperature", "iteration")
 CURRENT_SIGN = "inward_current: the current into the model through each fixed-potential key, positive into the model"
@@ -145,7 +150,10 @@ def _entry_slots(kind):
                 obj("prescribed_electric_potential", required=True),
                 q("prescribed_electric_potential.*", "prescribed_electric_potential"),
                 refused("electrical_conductivity", f"{kind} takes electrical_conductivity from materials.<m>"),
-                *(refused(key, no_heat.format(key)) for key in HEAT_KEYS),
+                *(refused(key, no_heat.format(key)) for key in HEAT_KEYS if key != START_KEY),
+                q(START_KEY, "initial_temperature",
+                  coupled_input={"port": COUPLED_TEMPERATURE, "code": "E-CONTRACT",
+                                 "message": no_heat.format(START_KEY)}),
                 refused("thermal_conductivity", f"{kind} solves the conduction only and reads no thermal_conductivity"),
                 refused("heat_source_density", f"{kind} solves the conduction only: it has no heat equation and takes "
                                                "no heat_source_density"),
@@ -233,7 +241,7 @@ def _entry(doc):
     path = f"physics.{name}"
     kind = p["type"]
     if kind == ELECTRIC:
-        extra = sorted(set(p) - ELECTRIC_KEYS)
+        extra = sorted(set(p) - ELECTRIC_KEYS - ({START_KEY} if coupled_temperature(doc) else set()))
         if extra:
             _refuse(f"{kind} does not take {extra[0]}; it takes prescribed_electric_potential and preconditioner",
                     f"{path}.{extra[0]}", "E-KEY-UNKNOWN")
@@ -246,6 +254,11 @@ def _entry(doc):
         _refuse(f"{kind} does not take {extra[0]}; it takes prescribed_electric_potential, "
                 f"prescribed_temperature, inward_heat_flux, convection{more}", f"{path}.{extra[0]}", "E-KEY-UNKNOWN")
     return name, p, path
+
+
+def coupled_temperature(doc) -> bool:
+    """Whether the entry's temperature comes through a coupling of a multiphysics document (``simcase.multiphysics``)."""
+    return doc._resolution is not None and COUPLED_TEMPERATURE in doc._resolution.coupled_inputs
 
 
 def _check_key(plan, comp, group, key, where):
@@ -306,6 +319,8 @@ def validate_joule3d(doc) -> None:
                     "positive convection coefficient on an outer face; a fully insulated body has no steady state",
                     f"{path}.prescribed_temperature", "E-KEY-MISSING")
         _validate_steady_model(p, path, plan, materials, doc)
+    elif coupled_temperature(doc):
+        _validate_coupled_model(p, path, plan, materials)
     volts = set((p.get("prescribed_electric_potential") or {}).values())
     if len(volts) == 1:
         (v,) = volts
@@ -343,8 +358,7 @@ def _validate_steady_model(p, path, plan, materials, doc=None):
     and taken only then; the model's checks are ``joule.temperature2d``'s; the start, fixed and ambient
     temperatures lie inside every model's ``valid.temperature``."""
     from .electric_joule import _model_checks
-    models = {m: materials[m]["electrical_conductivity"] for m in dict.fromkeys(plan.regions.values())
-              if isinstance(materials[m]["electrical_conductivity"], dict)}
+    models = _models(materials, plan.regions)
     if not models:
         for key in MODEL_KEYS:
             if key in p:
@@ -376,20 +390,47 @@ def _validate_steady_model(p, path, plan, materials, doc=None):
     temperatures += [(f"{path}.prescribed_temperature.{k}", v) for k, v in (p.get("prescribed_temperature") or {}).items()]
     temperatures += [(f"{path}.convection.{k}.ambient_temperature", c["ambient_temperature"])
                      for k, c in (p.get("convection") or {}).items()]
-    from .electrical_conductivity_table import is_table, temperature_range
     for mname, spec in models.items():
         _model_checks(spec, f"materials.{mname}")
-        lo, hi = temperature_range(spec)
-        for where, t in temperatures:
-            if not lo <= t <= hi:
-                if is_table(spec):                       # a physmat table, named with its range
-                    told = told_apart(t, lo, hi)
-                    _refuse(f"{told[0]} K lies outside the electrical conductivity table {spec['record']} of material "
-                            f"{mname}, which covers {told[1]} to {told[2]} K as entered and is not extrapolated",
-                            where, "E-DOMAIN")
+        _check_range(mname, spec, temperatures)
+
+
+def _models(materials, regions) -> dict:
+    """``{material: record}`` of the regions' conductivity models, in region order."""
+    return {m: materials[m]["electrical_conductivity"] for m in dict.fromkeys(regions.values())
+            if isinstance(materials[m]["electrical_conductivity"], dict)}
+
+
+def _validate_coupled_model(p, path, plan, materials):
+    """``electric.steady3d`` with a coupled temperature: ``initial_temperature`` is required beside a conductivity
+    model and lies inside every model's range. With constant conductivities only, the document is refused at the
+    coupling (``_coupling_check_document``)."""
+    from .electric_joule import _model_checks
+    models = _models(materials, plan.regions)
+    if not models:
+        return
+    if START_KEY not in p:
+        _refuse(f"{path}.{START_KEY}: required with a coupling into temperature (the temperature the first electric "
+                "solve takes its conductivity at, such as \"300 K\")", f"{path}.{START_KEY}", "E-KEY-MISSING")
+    for mname, spec in models.items():
+        _model_checks(spec, f"materials.{mname}")
+        _check_range(mname, spec, [(f"{path}.{START_KEY}", p[START_KEY])])
+
+
+def _check_range(mname, spec, temperatures):
+    """Refuse the first of ``temperatures`` [(path, K)] outside the range of the conductivity model ``spec``."""
+    from .electrical_conductivity_table import is_table, temperature_range
+    lo, hi = temperature_range(spec)
+    for where, t in temperatures:
+        if not lo <= t <= hi:
+            if is_table(spec):                       # a physmat table, named with its range
                 told = told_apart(t, lo, hi)
-                _refuse(f"{told[0]} K lies outside the valid.temperature range [{told[1]}, {told[2]}] K of material {mname}",
-                        where, "E-OUTSIDE-VALID")
+                _refuse(f"{told[0]} K lies outside the electrical conductivity table {spec['record']} of material "
+                        f"{mname}, which covers {told[1]} to {told[2]} K as entered and is not extrapolated",
+                        where, "E-DOMAIN")
+            told = told_apart(t, lo, hi)
+            _refuse(f"{told[0]} K lies outside the valid.temperature range [{told[1]}, {told[2]}] K of material {mname}",
+                    where, "E-OUTSIDE-VALID")
 
 
 def _validate_transient(doc, p, path, plan, materials):
@@ -715,6 +756,10 @@ def range_refusal(doc, mesh, exc):
         path=f"materials.{material}.electrical_conductivity.valid.temperature", code="E-OUTSIDE-VALID")
 
 
+#: what a coupled temperature above a model's range can also mean, for the refusal words
+RUNAWAY = ("A temperature that keeps rising from one iteration to the next can mean that this voltage has no steady state "
+           "(thermal runaway); close to the end of the steady states a coarse mesh can lose one that exists, or show one that "
+           "does not")
 _RANGE = re.compile(r"material '(.+)': temperature \[(\S+), (\S+)\] K outside \[(\S+), (\S+)\] K")
 
 
@@ -1099,8 +1144,46 @@ class Joule3DRunResult:
 
 # ----------------------------------------------------------------------------- electric.steady3d
 
-def _solve_electric(doc, mesh, route, built, t_mesh, verbose):
-    """The conduction alone: ``joule.steady3d``'s electric solve, on the same mesh with the same arguments."""
+def _sigma_at(doc, mesh, ekw, temperature):
+    """S/m per tetrahedron at the coupled node ``temperature`` (K): a model at the mean of the four nodes, a constant as
+    it is, as ``joule.steady3d``'s solver evaluates them. A node outside a model's range is refused at that material."""
+    from galerkin.temperature_joule_heating import ConductivityModel
+    from .electrical_conductivity_table import covers, is_table, remedy
+    laws, materials = ekw["electrical_conductivity"], t3._region_materials(doc, mesh)
+    if np.any(temperature < 0):
+        raise solver_refusal(doc, ValueError(BELOW_ZERO))
+    sigma = np.empty(mesh.num_tets)
+    for i, region in enumerate(mesh.region_names):
+        cells, law = mesh.regions == i, laws[region]
+        if not isinstance(law, ConductivityModel):
+            sigma[cells] = law
+            continue
+        values = temperature[mesh.tets[cells]]
+        if not values.size:
+            continue
+        lo, hi = law.temperature_range
+        low, high = float(values.min()), float(values.max())
+        if lo <= low and high <= hi:
+            sigma[cells] = law.evaluate(np.sum(values / 4., axis=1))
+            continue
+        material = materials[region]
+        spec = doc.si["materials"][material]["electrical_conductivity"]
+        hot = f". {RUNAWAY}" if high > hi else ""
+        reached = high if high > hi else low
+        where = f"materials.{material}.electrical_conductivity"
+        if is_table(spec):                               # a physmat table, named with its range
+            _refuse(f"{where}: {covers(spec)}; the coupled temperature of material {material} reached {reached:.4g} K "
+                    f"({low:.6g} to {high:.6g} K in region {region!r}); {remedy(spec)}{hot}", where, "E-DOMAIN")
+        told = told_apart(reached, lo, hi, spec=(".4g", ".6g", ".6g"))
+        _refuse(f"The coupled temperature of material {material} reached {told[0]} K, outside the conductivity model's "
+                f"valid range [{told[1]}, {told[2]}] K; widen valid.temperature where the model holds or lower the "
+                f"potentials{hot}", f"{where}.valid.temperature", "E-OUTSIDE-VALID")
+    return sigma
+
+
+def _solve_electric(doc, mesh, route, built, t_mesh, verbose, temperature=None):
+    """The conduction alone: ``joule.steady3d``'s electric solve, on the same mesh with the same arguments.
+    ``temperature``: (N,) K that came through a coupling, where the conductivity models are evaluated."""
     from galerkin.electric3d import solve_steady_electric_3d
     name, entry = doc.sole_physics()
     preconditioned(doc)                    # refuses "amg" without PyAMG
@@ -1110,18 +1193,25 @@ def _solve_electric(doc, mesh, route, built, t_mesh, verbose):
     emesh, ekw, terminals = electric_inputs(doc, mesh, built)
     t_mesh += time.perf_counter() - t0
     t0 = time.perf_counter()
+    sigma = {} if temperature is None else {"electrical_conductivity": _sigma_at(doc, emesh, ekw, temperature)}
     try:
-        electric = solve_steady_electric_3d(emesh, **ekw, **how)
+        electric = solve_steady_electric_3d(emesh, **{**ekw, **sigma}, **how)
     except ValueError as exc:
         raise solver_refusal(doc, exc) from exc
     result = Electric3DRunResult(doc, mesh, electric, route, ekw, terminals,
-                                 {"mesh": t_mesh, "solve": time.perf_counter() - t0}, built)
+                                 {"mesh": t_mesh, "solve": time.perf_counter() - t0}, built, temperature)
     balance = result.balance()
     printed = [doc.summary(),
                f"electric_potential: {electric.electric_potential.min():.6g} V to "
                f"{electric.electric_potential.max():.6g} V",
                "inward_current " + ", ".join(f"{k} {v:.6g} A" for k, v in balance["inward_current"].items()),
                f"joule_power {electric.joule_power:.6g} W; inward_electric_power {electric.inward_electric_power:.6g} W"]
+    if temperature is not None:
+        from . import conductivity_resolution
+        printed.append(f"electrical_conductivity at the coupled temperature, {temperature.min():.6g} K to "
+                       f"{temperature.max():.6g} K")
+        conductivity_resolution.flag_electrical(doc, mesh, ekw["electrical_conductivity"], electric.electric_field,
+                                                temperature, t3._region_materials(doc, mesh))
     if "preconditioner" in entry:
         printed += solver_lines({"requested": entry["preconditioner"], **dict(electric.solver_path)}, "electric")
     else:
@@ -1142,8 +1232,10 @@ class Electric3DRunResult:
     result_format = RESULT_FORMAT_ELECTRIC
     field_layout = FIELD_LAYOUT_ELECTRIC
 
-    def __init__(self, doc, mesh, electric, route, electric_inputs, terminals, timings, built=None):
+    def __init__(self, doc, mesh, electric, route, electric_inputs, terminals, timings, built=None,
+                 evaluation_temperature=None):
         self.doc = doc
+        self.evaluation_temperature = evaluation_temperature    # (N,) K of a coupling, else None
         self.mesh = mesh
         self.electric = electric
         self.route = route
@@ -1186,9 +1278,11 @@ class Electric3DRunResult:
     def arrays(self) -> dict:
         e = self.electric
         efixed = self.electric_fixed()
+        at = self.evaluation_temperature
         return {"node_coordinates": np.asarray(self.mesh.nodes, dtype=float),
                 "tetrahedra": np.asarray(self.mesh.tets, dtype=np.int64),
                 "tetrahedron_regions": np.asarray(self.mesh.regions, dtype=np.int64),
+                **({} if at is None else {"evaluation_temperature": np.asarray(at, dtype=float)}),
                 "electric_potential": np.asarray(e.electric_potential, dtype=float),
                 "electric_field": np.asarray(e.electric_field, dtype=float),
                 "current_density": np.asarray(e.current_density, dtype=float),
@@ -1240,6 +1334,8 @@ class Electric3DRunResult:
         result["prescribed_electric_potential"] = {k: vo(v, "prescribed_electric_potential")
                                                    for k, v in p["prescribed_electric_potential"].items()}
         result["electric_prescribed_nodes"] = len(arrays["electric_prescribed_node_ids"])
+        if START_KEY in p:
+            result[START_KEY] = vo(p[START_KEY], "initial_temperature")
         units_of = {"potential_difference": "electric_potential", "minimum_electric_potential": "electric_potential",
                     "maximum_electric_potential": "electric_potential"}
         result["balance"] = {key: ({k: vo(v, "inward_current") for k, v in value.items()} if key == "inward_current"
@@ -1259,18 +1355,112 @@ def _coupling_prepare(doc, name):
 
 def _coupling_solve(state, inputs, verbose):
     """The view's conduction solve, as a single run solves it; the ``joule_power_density`` output is that of each
-    tetrahedron of the view's mesh (W/m^3)."""
+    tetrahedron of the view's mesh (W/m^3). A coupled ``temperature`` is where its conductivity models are evaluated."""
     from galerkin.coupling import Field
-    result = _solve_electric(state.document(), state.mesh, state.route, state.built, state.mesh_time, verbose)
+    at = inputs.get(COUPLED_TEMPERATURE)
+    result = _solve_electric(state.document(), state.mesh, state.route, state.built, state.mesh_time, verbose,
+                             None if at is None else np.asarray(at.values, dtype=float))
     return result, {"joule_power_density": Field(state.mesh, np.asarray(result.joule_power_density, dtype=float),
                                                  location="element", unit="W/m^3", name="joule_power_density")}
 
 
+def _coupling_start(state):
+    """What a loop starts from: ``initial_temperature`` at every node."""
+    from galerkin.coupling import Field
+    (p,) = state.view.si["physics"].values()
+    kelvin = p.get(START_KEY)
+    if kelvin is None:
+        return {}
+    return {COUPLED_TEMPERATURE: Field(state.mesh, np.full(state.mesh.num_nodes, float(kelvin)), location="node",
+                                       unit="K", name=COUPLED_TEMPERATURE)}
+
+
+def _coupling_check_document(tree, views, name):
+    """The checks of a coupled temperature that need the whole document: some conductivity follows it, and the fixed
+    and ambient temperatures of the heat entry it comes from lie inside every model's range."""
+    from physmat.units import Diagnostic
+    links = [(cname, c["from"].partition(".")[0]) for cname, c in (tree.get("couplings") or {}).items()
+             if c["to"] == f"{name}.{COUPLED_TEMPERATURE}"]
+    if not links:
+        return []
+    (cname, source), = links
+    view = views[name].document()
+    models = _models(view.si["materials"], t3._plan(view, ELECTRIC).regions)
+    if not models:
+        return [Diagnostic("E-CONTRACT", f"couplings.{cname}.to", f"couplings.{cname}.to: every electrical_conductivity "
+                           f"{name} reads is constant, so the temperature changes nothing there; give a material a "
+                           "conductivity that depends on the temperature (the linear_resistivity model or a "
+                           f"\"physmat:<record>\" table), or remove the coupling and {name}.{START_KEY}")]
+    entry, given = views[source].document().si["physics"][source], []
+    given += [(f"physics.{source}.prescribed_temperature.{k}", v)
+              for k, v in (entry.get("prescribed_temperature") or {}).items()]
+    for group, table in entry.items():
+        if group != "prescribed_temperature" and isinstance(table, dict):
+            given += [(f"physics.{source}.{group}.{k}.ambient_temperature", c["ambient_temperature"])
+                      for k, c in table.items() if isinstance(c, dict) and c.get("ambient_temperature") is not None]
+    try:
+        for mname, spec in models.items():
+            _check_range(mname, spec, given)
+    except DocumentError as exc:
+        from .diagnostics import from_exception
+        return list(from_exception(exc))
+    return []
+
+
+def _coupling_settled(result, feeding):
+    """``W-THERMAL-RUNAWAY`` of a converged loop, by the check ``joule.steady3d`` makes of its own answer. The check
+    knows a thermal conductivity of one value, fixed temperatures, convection and a heat flux; with another heat
+    condition it is not made."""
+    from . import joule_runaway
+    heat = feeding.get(COUPLED_TEMPERATURE)
+    if result.evaluation_temperature is None or not isinstance(heat, t3.Thermal3DRunResult):
+        return
+    (name, p), = heat.doc.si["physics"].items()
+    conductivity = heat.inputs["thermal_conductivity"]
+    if any(np.ndim(k) for k in (conductivity.values() if hasattr(conductivity, "values") else [conductivity])) or \
+            any(p.get(key) for key in t3.NATURAL_KEYS if key != "convection"):
+        return
+    groups = {key: LABELS[key] for key in ("inward_heat_flux", "convection") if p.get(key)}
+    mesh = thermal3d_natural.natural(heat.doc, heat.mesh, heat.built, groups=groups)[0] if groups else heat.mesh
+    cold = t3.prescribed_faces(heat.doc, heat.mesh, heat.built)
+    joule_runaway.flag(result.doc, mesh, heat.inputs, heat.temperature, heat.inputs["heat_source_density"],
+                       result.electric_inputs["electrical_conductivity"],
+                       [(faces, float(p["prescribed_temperature"][key])) for key, faces in cold.items()],
+                       [(result.terminals[key], value)
+                        for key, value in result.electric_inputs["prescribed_electric_potential"].items()])
+
+
+#: a change that falls by less than this share per iteration says little about where it ends
+SLOW_FALL = 0.98
+
+
+def _coupling_advice(history, tolerance, limit) -> str:
+    """What to do about a loop of this electric solve that did not converge, from its last two changes."""
+    import math
+    beyond = ("this voltage probably has no steady state on this mesh (thermal runaway): the heat of the current outgrows the "
+              "cooling. Lower the potentials or cool the body better; close to the end of the steady states, compare smaller "
+              "elements")
+    if len(history) < 2 or not history[-2] > 0:
+        return "Raise max_iterations: the change was measured too few times to tell whether it falls"
+    factor = history[-1] / history[-2]
+    if factor >= 1:
+        return f"The change of the temperature is growing, by {factor:.3g} times in the last iteration: {beyond}"
+    if factor > SLOW_FALL:
+        return (f"The change of the temperature hardly falls (to {factor:.4g} of it in the last iteration): this voltage is "
+                "close to the end of the steady states, or beyond it. Raise max_iterations to tell which; if the change "
+                f"then grows, {beyond}")
+    more = limit + math.ceil(math.log(tolerance / history[-1]) / math.log(factor))
+    return (f"The change of the temperature is still falling, to {factor:.3g} of it in the last iteration: raise "
+            f"max_iterations, to at least about {math.ceil(1.2 * more)}. If the change grows again before that, {beyond}")
+
+
 def _coupling():
-    """``electric.steady3d`` in a multiphysics document: the heat of its current is carried to a heat solve."""
+    """``electric.steady3d`` in a multiphysics document: the heat of its current is carried to a heat solve, and a
+    temperature that comes back is where its conductivity is evaluated."""
     from .multiphysics import CouplingHook
     return CouplingHook(prepare=_coupling_prepare, solve=_coupling_solve, outputs=frozenset({"joule_power_density"}),
-                        types=frozenset({ELECTRIC}))
+                        types=frozenset({ELECTRIC}), start=_coupling_start, settled=_coupling_settled,
+                        check_document=_coupling_check_document, advice=_coupling_advice)
 
 
 # ----------------------------------------------------------------------------- joule.transient3d
@@ -1792,6 +1982,7 @@ def summary_joule3d(doc) -> str:
                 f"{k} {t3.authored_entry(doc, f'{where}.prescribed_electric_potential', k)}"
                 for k in p["prescribed_electric_potential"]),
             "  other exterior faces electrically insulating",
+            *(["  electrical_conductivity at the temperature of a coupling"] if coupled_temperature(doc) else []),
             f"  result: {RESULT_FORMAT_ELECTRIC}; layout: {FIELD_LAYOUT_ELECTRIC}"])
     transient = p["type"] == TRANSIENT
     what = "transient Joule heating, sigma(T) by Picard" if transient else "steady Joule heating"
