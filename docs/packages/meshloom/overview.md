@@ -4,8 +4,9 @@
 
 [Documentation home](../../README.md)
 
-**Status: first mesher, not yet accepted** (the [acceptance record](acceptance.md) grades the plan row by
-row). meshloom is OpenPhysics's general
+**Status: version 1 accepted, as graded on main `42233693`**: polyhedral inputs and those of
+`meshloom.builder`. Later changes are not graded, and the import of closed triangle surfaces is not evaluated
+(the [acceptance record](acceptance.md) grades the plan row by row). meshloom is OpenPhysics's general
 tetrahedral mesher for multi-material piecewise-linear inputs: constrained Delaunay
 tetrahedralization with exact predicates, boundary recovery, quality refinement and
 (later) mesh improvement, in a compiled Rust kernel. `meshloom.generate3d` meshes a
@@ -172,10 +173,10 @@ tetrahedron, each after its neighbours of lower index, as the sequential pass do
 `threads`, bit for bit; only the time changes. 0, negative numbers, bools and non-integers
 raise. Keep 1 when meshes already run in parallel processes or threads: on a 4-core
 machine, 4 processes at once with 4 threads each took about 15% longer per mesh than
-with 1 thread each (2026-12-02, the unit cube at h = 0.03). The criteria meshloom is accepted by are fixed in advance in the
-[pre-registered 3D validation plan](../meshine/validation3d.md). Until it passes them,
+with 1 thread each (2026-12-02, the unit cube at h = 0.03). The criteria meshloom is graded by were fixed in advance in the
+[pre-registered 3D validation plan](../meshine/validation3d.md).
 [`meshine.extrude`](../meshine/overview.md#layered-tetrahedral-meshes) (layered
-geometry) and Gmsh through [`gmshio`](../gmshio/overview.md) stay the tested routes.
+geometry) and Gmsh through [`gmshio`](../gmshio/overview.md) are the other routes.
 
 ## Curved surfaces to a chord height
 
@@ -682,8 +683,8 @@ See [third-party software](../../third-party.md).
 
 ## Limits
 
-- Not yet accepted. Measured with the defaults (2026-11-21), every row run so far
-  passes:
+- Accepted only for version 1's inputs and only as graded on main `42233693` (the [acceptance record](acceptance.md)).
+  Measured with the defaults (2026-11-21), every row run so far passes:
   - V10 on all 15 pairs (C2–C6 at the plan's three sizes): smallest dihedral angle
     15.4–23.1°, mean q 0.767–0.857, T within its window.
   - V9 on C1: smallest angle 25.2 / 21.1 / 19.0°, smallest q ≥ 0.43, mean q above the

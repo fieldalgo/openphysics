@@ -73,8 +73,9 @@ Compared with commercial finite-element tools:
 - **CAD and meshing.** STEP import repairs gaps up to 0.001 mm and refuses other invalid
   solids ([STEP files](packages/simcase/cad_support.md#step-files)); some sketch, loft
   and sweep cases fail ([known not to work](packages/simcase/cad_support.md#known-not-to-work)).
-  The built-in tetrahedral mesher is [not yet accepted](../packages/meshloom/README.md);
-  mesh generation otherwise uses a separately installed Gmsh.
+  Version 1 of the built-in tetrahedral mesher is accepted as graded on main `42233693`; later changes
+  are not graded, and importing closed triangle surfaces is not evaluated ([record](packages/meshloom/acceptance.md)).
+  Mesh generation otherwise uses a separately installed Gmsh.
 - **Material data.** physmat ships a small set of sourced records: [optical](packages/physmat/overview.md#built-in-materials),
   [thermal and mechanical at 293.15 K](packages/physmat/overview.md#thermal-and-mechanical-records-sourced-29315-k),
   a few [temperature tables](packages/physmat/overview.md#temperature-tables-sourced-linear-not-extrapolated)
@@ -110,7 +111,7 @@ package has its own distribution, version, dependencies and license notices.
 | [galerkin](../packages/galerkin/README.md) | Finite-element engines and field postprocessing |
 | [galerkin-refsol](../packages/galerkin-refsol/README.md) | Independent analytical references and published benchmarks; import as `refsol` |
 | [meshine](../packages/meshine/README.md) | 2D triangle meshes for material regions, and layered tetrahedral meshes |
-| [meshloom](../packages/meshloom/README.md) | Tetrahedral mesher with a compiled exact-arithmetic kernel: polyhedral inputs and its builder's curved primitives, not yet accepted; closed triangle surface (STL-like) import is experimental |
+| [meshloom](../packages/meshloom/README.md) | Tetrahedral mesher with a compiled exact-arithmetic kernel: polyhedral inputs and its builder's curved primitives, accepted as graded on main `42233693` (later changes not graded); closed triangle surface (STL-like) import is experimental |
 | [gmshio](../packages/gmshio/README.md) | Optional Gmsh executable integration, MSH reader and mesh adapters |
 | [physmat](../packages/physmat/README.md) | Material properties, optical dispersion and Drude–Lorentz fitting |
 | [simcase](../packages/simcase/README.md) | JSON documents, headless runner and optional local Studio |
