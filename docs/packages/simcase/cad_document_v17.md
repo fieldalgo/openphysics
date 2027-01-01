@@ -343,35 +343,41 @@ hold a group.
   x. What is left free is the space of such sets. A chain of any length of groups held only through contact, and any
   ring or branching of them, is covered by the same rule, since the check takes every group and every contact point at
   once.
-- **Before the solve.** Every point of every contact area counts as pressing. First, a group that touches no contact
-  pair is checked alone as today (`reason` `none` or `rigid`, version 11 section 9). Then the check above runs over the
-  groups that touch a contact pair; a space left free is refused with `CAD_STRUCTURE_ANCHOR`, `reason` `contact_free`,
-  `params` `{"reason", "bodies", "free"}` (below). A block on a flat plate with only a downward force leaves the
-  translations along x and y and the rotation about z free and is refused; with two `symmetry` planes it is held. The
-  check looks at the supports and the contacts, not at the load: a group is refused even when the load along every
-  motion it leaves free is exactly zero, as for that block pressed straight down.
-- **After the solve.** The groups are held when the only set of rigid motions that moves no supported component, moves
-  no pressing point (positive pressure) along its normal relative to the other side, and closes no point that touches
-  without pressing (gap zero, pressure zero) is no motion at all: at a pressing point `(r_b(x) − r_a(x)) · n_s = 0`, at a
-  touching point `(r_b(x) − r_a(x)) · n_s ≥ 0`, and a point that has opened (positive gap) holds nothing. A block that
-  fits between two walls on a held floor, pressed down only, may end with no pressure on either wall, yet it is held:
-  moving it toward one wall closes that wall's gap. A pin that fits a hole is held the same way. A block beside one wall
-  only is not: it can move away from the wall, and nothing stops it.
-  Where motions are left free, the run is refused for one of two reasons, because they are fixed in different ways:
-  - `contact_lifts`, when the load does work along a motion left free: no equilibrium exists, the load moves the bodies
-    away. Change the load or add a support that takes it;
-  - `contact_unfixed`, when the load does no work along any motion left free: an equilibrium exists, but where the bodies
-    sit along those motions is not decided. Add a support along them.
-
-  The check before the solve counts every point as pressing, so a model it passes can still be left unheld once only
-  some points press: a contact that can push only one way against a load the other way (`contact_lifts`), a block
-  tipped over by a load outside what it rests on (`contact_lifts`), a block beside one wall with no sideways load
-  (`contact_unfixed`). The check after the solve is the one that refuses these. Which points count as touching, a gap
-  zero up to rounding, is set after the engine's measurements, as the other limits of the engine are.
+- **Before the solve: held.** Every point of every contact area counts as pressing. First, a group that touches no
+  contact pair is checked alone as today (`reason` `none` or `rigid`, version 11 section 9). Then the check above runs
+  over the groups that touch a contact pair; a space left free is refused with `CAD_STRUCTURE_ANCHOR`, `reason`
+  `contact_free`, `params` `{"reason", "bodies", "free"}` (below). A block on a flat plate with only a downward force
+  leaves the translations along x and y and the rotation about z free and is refused; with two `symmetry` planes it is
+  held. The check looks at the supports and the contacts, not at the load: a group is refused even when the load along
+  every motion it leaves free is exactly zero, as for that block pressed straight down.
+- **Before the solve: balanced.** A load that lifts bodies off leaves the solve no final state to look at, so it is found
+  before the solve. Over the rigid motions that the supports leave free, the load must be balanced by pressures that
+  are not negative at the contact points: a small linear programme asks whether such pressures exist. When none do, the
+  run is refused with `CAD_STRUCTURE`, `reason` `contact_lifts`, `params` `{"reason", "bodies", "free", "one_way"}`:
+  `free` holds the motion along which the load does work and which no such pressures stop (the programme's
+  certificate: a motion that closes no contact point, normalized as below), and `one_way` is true. A contact that can
+  push only one way against a load the other way, and a block tipped over by a load outside what it rests on, are
+  refused here.
+- **After the solve: fixed.** The groups are held when the only set of rigid motions that moves no supported component,
+  moves no pressing point along its normal relative to the other side, and closes no point that touches without
+  pressing is no motion at all: at a pressing point `(r_b(x) − r_a(x)) · n_s = 0`, at a touching point
+  `(r_b(x) − r_a(x)) · n_s ≥ 0`, and a point that has opened holds nothing. A block that fits between two walls on a held
+  floor, pressed down only, may end with no pressure on either wall, yet it is held: moving it toward one wall closes
+  that wall's gap. A pin that fits a hole is held the same way. A block beside one wall only, with no sideways load, is
+  not: it can move away from the wall. The load, balanced by then, does no work along such a motion: an equilibrium
+  exists, but where the bodies sit along it is not decided. The run is refused with `CAD_STRUCTURE`, `reason`
+  `contact_unfixed`, `params` `{"reason", "bodies", "free", "one_way"}`. Add a support along that motion.
+- **Touching and pressing.** A point touches when its gap is at most 10⁻⁹ of the largest displacement, and presses when
+  its pressure is above 10⁻⁹ of the largest pressure. The engine measured the gaps of touching points at most
+  1.7 × 10⁻¹⁶ of the largest displacement and the smallest gap of an open point 2.7 × 10⁻⁴ of it. Without these floors
+  every case with a point that touches without pressing went round without settling; with them they settled in 2 or 3
+  steps.
 - **During the solve.** While the engine looks for where the contact presses, a step whose pressing points do not hold
-  the groups is not a refusal by itself: the solve goes on, and only its final state decides, with `contact_lifts` or
-  `contact_unfixed` when that state leaves motions free and `contact_settle` when no state settles. Such a step needs
-  no handling of its own.
+  the groups is not a refusal by itself and needs no handling of its own: the solve goes on, and only its final state
+  decides, `contact_unfixed` when that state leaves motions free and `contact_settle` when no state settles.
+- **Two reasons, two fixes.** `contact_lifts` (no equilibrium: change the load, or add a support that takes it) and
+  `contact_unfixed` (an equilibrium whose position is not decided: add a support along the free motion) are kept apart
+  because they are fixed in different ways.
 - **What the refusal says.** `free` is a basis of the space left free, in the form of version 11 section 9 taken over all
   the groups checked: their motions in the order of the groups' first bodies, six for each (tx, ty, tz, rx, ry, rz about
   the group's centroid), reduced to row echelon form in that order and normalized. Each entry of `free` is one motion of
@@ -443,16 +449,18 @@ only when the study solves a contact pair:
 |---|---|
 | `CAD_SCHEMA` at `/interfaces/<i>/state` | a value other than `separated` or `contact`; `contact` in version 16 or earlier |
 | `CAD_STRUCTURE_ANCHOR` `reason` `contact_free` | the groups that touch a contact pair, taken together, are left a rigid motion by their supports and all their contact points (section 11.6); `params` `{"reason", "bodies", "free"}`, `free` a list of `{"moves"}` |
-| `CAD_STRUCTURE` `reason` `contact_lifts` | after the solve, the supports, the pressing points and the touching points leave the groups a rigid motion, and the load does work along it: no equilibrium (section 11.6); `params` `{"reason", "bodies", "free", "one_way"}` |
-| `CAD_STRUCTURE` `reason` `contact_unfixed` | the same, but the load does no work along any motion left free: an equilibrium whose position is not decided; `params` as `contact_lifts` |
+| `CAD_STRUCTURE` `reason` `contact_lifts` | before the solve, no pressures that are not negative balance the load over the motions the supports leave free: no equilibrium (section 11.6); `params` `{"reason", "bodies", "free", "one_way"}`, `free` the motion along which the load does work |
+| `CAD_STRUCTURE` `reason` `contact_unfixed` | after the solve, the supports, the pressing points and the touching points leave the groups a rigid motion: an equilibrium whose position is not decided (section 11.6); `params` as `contact_lifts` |
 | `CAD_STRUCTURE` `reason` `contact_settle` | the engine does not settle where the contact presses within its limit; `params` `{"reason", "iterations"}` |
 | `CAD_STRUCTURE` `reason` `contact_missed` | a pair carries no force although the load presses its sides through each other (the engine's `MissedContactError`); `params` `{"reason", "pair", "overlap_mm"}` |
 | `CAD_STRUCTURE` `reason` `contact_kind` | a `thermo_structural` study with a contact pair it solves (section 11.4), before any solve, its heat part included |
 | `CAD_STRUCTURE` `reason` `contact_memory` | section 11.10; `params` `{"reason", "unknowns", "contact_vertices", "need_mb", "limit_mb", "element_order"}` |
 | `CAD_STRUCTURE` `reason` `contact` | a check of section 11.8 fails |
 
-The order: the checks of a `structural` study (version 11 section 9) up to the supports, then the study kind and the
-holding of sections 11.4 and 11.6, then the memory, then the solve. A contact pair gives no refusal and no warning in a
+The order: the checks of a `structural` study (version 11 section 9) up to the supports, then the study kind (section
+11.4), then before the solve the holding (`contact_free`) and the balance (`contact_lifts`) of section 11.6, then the
+memory, then the solve (`contact_settle`, `contact_missed`), then after it the fixing (`contact_unfixed`) and the
+record's checks (`contact`). A contact pair gives no refusal and no warning in a
 heat, electric, Joule or `modes` run beyond those of the state it is solved as; Studio's note before the run says how
 it is treated.
 
@@ -547,5 +555,8 @@ current conductance that depends on the pressure; dynamics.
 displacement with the pressure on the vertices (section 11.7); a step whose pressing contacts do not hold a group needs
 no handling of its own (section 11.6); the warning `W-CONTACT-P1-CURVED` (section 11.9).
 
-**Left to the engine's measurements**: which points count as touching (section 11.6) and the memory count (section
-11.10).
+**Also settled by them**: the balance before the solve as a linear programme, and the floors of touching and pressing
+(section 11.6).
+
+**Left to the engine's measurements**: the memory count (section 11.10), whose check at CAD sizes the engine part
+makes.
