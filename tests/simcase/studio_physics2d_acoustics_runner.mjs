@@ -128,7 +128,7 @@ if(a==='tables'){
   select:(name,label,options,value)=>add({name,label,hint:'',value:String(options.some(([v])=>v===value)?value:options[0]?.[0]??''),options}),
   when:(n,now,html)=>{needs.push(n);const out=html();needs.pop();return out;},
   more:(title,html,open=false)=>{const own=typeof html==='function';const before=more;more={title,open};const text=own?html():html;more=before;
-   for(const m of text.matchAll(/<button[^>]*data-ac-remove="([^"]*)" data-ac-name="([^"]*)"/g))buttons.push({dataset:{acRemove:m[1],acName:m[2]},says:text.replace(/<[^>]*>/g,'')});return text;},
+   for(const m of text.matchAll(/<button[^>]*data-ac-remove="([^"]*)" data-ac-name="([^"]*)"/g))buttons.push({dataset:{acRemove:m[1],acName:m[2]},says:text.replace(/<[^>]*>/g,' ')});return text;},
   form:(attr,legend,body)=>{const hidden=[...body.matchAll(/<input type="hidden" name="([^"]*)" value="([^"]*)">/g)].map(m=>[m[1],m[2].replace(/&quot;/g,'"').replace(/&amp;/g,'&')]);
    forms.push({attr,fields:current,hidden});current=[];return '';}};
  const html=C.settingsOf(request.doc,request.row,h);
