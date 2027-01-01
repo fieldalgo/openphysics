@@ -96,8 +96,11 @@ set (`W` the vertices' areas, `r` the mean diagonal of the stiffness at the touc
 The pressures of a set are found by GMRES, one solve with that factor per step: passing sets to `ROUGH` (1e-4), the
 last to `TOLERANCE` (1e-11). Off the set the variable is the scaled gap, so a vertex enters the set when its gap turns
 negative and leaves when its pressure does. The matrix is positive definite whenever the supports and every contact
-pressed hold the bodies, which the check before the solve ensures. A set that does not settle within 50 iterations,
-or that repeats, raises `ContactConvergenceError`.
+pressed hold the bodies, which the check before the solve ensures. A set that does not settle within `SET_LIMIT`
+(50) sets, or that repeats, raises `ContactConvergenceError` with the sets tried. Measured on CAD meshes of two plates:
+held by their supports they settled in 6 or 7 sets up to 14,117 contact vertices; with the upper plate held along z by
+the contact alone, pressed off its middle, in 15 sets at 1,347 vertices and 19 at 4,115, and in about 61 at 14,117,
+which the limit refuses.
 
 ## Results
 
