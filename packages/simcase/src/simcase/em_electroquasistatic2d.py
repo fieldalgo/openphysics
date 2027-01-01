@@ -518,7 +518,7 @@ def _solve_transient(doc, mesh, region_materials, kwargs, taken, touching, solve
     try:
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
-            solved = solve(mesh, **kwargs, _on_step=steps.watch)
+            solved = solve(mesh, **kwargs, on_step=steps.watch)
     except ValueError as exc:
         common.solver_refusal(exc, path)
     for w in caught:
