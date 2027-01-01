@@ -4417,7 +4417,9 @@ ADDED = {"p2_space": ("galerkin._p2_geometry", "space"), "p2_local_edges": ("gal
          "plate_output_error": ("galerkin._plate_mesh_error", "output_error"),
          "connected_large_deflection": ("galerkin._connected_large_deflection", "connected_large_deflection"),
          "second_order_frame": ("galerkin._frame_second_order", "second_order"),
-         "patch_elements": ("galerkin._contact_patch", "patch_elements")}
+         "patch_elements": ("galerkin._contact_patch", "patch_elements"),
+         "one_blas_thread": ("galerkin.core.blas_threads", "one_blas_thread"),
+         "blas_threads_of_before": ("galerkin.core.blas_threads", "blas_threads_of_before")}
 
 
 HEAT_KERNELS = {"scalar_boundary_system", "source_load_3d", "dirichlet_from_faces"}
