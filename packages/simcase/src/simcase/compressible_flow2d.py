@@ -1260,16 +1260,17 @@ def _front_stagnation_notes(doc, p, path, solved):
     """W-STAGNATION-LOW from the engine's front_stagnation_by_tag (a steady study, the state at the end): a
     stagnation cell of a wall that the supersonic stream meets head on is more than STAGNATION_TOLERANCE off
     Rayleigh's pitot pressure of the inflow, above or below."""
-    for tag, (status, worst, cells, ratios) in (solved.front_stagnation_by_tag or {}).items():
-        if status != "judged" or abs(worst) <= STAGNATION_TOLERANCE:
+    for tag, (status, worst, cells, ratios, kinds) in (solved.front_stagnation_by_tag or {}).items():
+        if not status.startswith("judged") or abs(worst) <= STAGNATION_TOLERANCE:
             continue
         at = _misuse_path(p, path, "", "slip_wall", tag)
         side = "above" if worst > 0 else "below"
+        k = int(np.argmax([abs(r - 1.0) for r in ratios]))
         listed = ", ".join(f"{100 * (r - 1):+.1f} %" for r in ratios)
         _note(doc, "W-STAGNATION-LOW", at,
               f"the pressure at the stagnation point of the wall {tag!r}, which the supersonic stream meets head on, "
-              f"is {100 * abs(worst):.1f} % {side} the exact value, Rayleigh's pitot pressure of the inflow (the "
-              f"stagnation cells: {listed}): do not use this pressure or the wall's load. On a coarse mesh this solve "
+              f"is {100 * abs(worst):.1f} % {side} the exact value, Rayleigh's pitot pressure of the inflow, at "
+              f"{kinds[k]} (the stagnation cells: {listed}): do not use this pressure or the wall's load. On a coarse mesh this solve "
               "can settle in front of a blunt face in a wrong state (a bubble, or a jet along the axis); a finer mesh "
               "does not always give a better value, and a run at another size may not reach a steady state",
               run_time=True)
