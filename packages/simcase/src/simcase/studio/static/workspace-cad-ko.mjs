@@ -5,7 +5,7 @@ import {koreanLabel} from './workspace-cad-history.mjs';
 import {workerWhere} from './workspace-cad-worker-info.mjs';
 import {CAD_UNITS,CAD_SURFACES_VERSION} from './workspace-cad-schema.mjs';
 import {faceRole, PATTERN_LIMIT} from './workspace-cad-v8.mjs';
-import {sameGroupWords} from './workspace-cad-contact.mjs';
+import {sameGroup, sameGroupWords} from './workspace-cad-contact.mjs';
 /** The estimate's tetrahedra over what the target sizes alone give at and above which small features set the mesh
  * (stage 8: CAD_MESH_LIMIT then points to clean-up rather than to a larger mesh size). */
 export const FEATURE_BOUND = 2;
@@ -858,10 +858,13 @@ function contactRefusal(p, doc) {
         `바디가 서로 누르는 곳을 ${Number.isFinite(p.iterations) ? `${nk(p.iterations)}번 시도해도 ` : ''}정하지 못했습니다. 가능하면 바디마다 자기 지지 조건으로 잡아 두거나, 맞닿은 면의 메시 크기를 줄여 다시 실행하세요.`];
     // section 11.9: a pair in contact whose two bodies bonded pairs also join (params.bonded, the tags of those pairs)
     case 'contact_same_group': {
-      const joined = (p.bonded ?? []).map(t => pairText(doc, t)).filter(Boolean);
+      // the bonded pairs of the group (params.bonded) and, among them, those that alone part the two bodies
+      const tags = (p.bonded ?? []).filter(t => typeof t === 'string'), split = t => t.replace(/^~/, '').split('|');
+      const bodies = Array.isArray(p.bodies) && p.bodies.length === 2 ? p.bodies : typeof p.pair === 'string' ? split(p.pair) : null;
       const pair = pairText(doc, p.pair ?? p.bodies);
-      if (!pair || !joined.length) return null;
-      const w = sameGroupWords(pair, joined);
+      if (!pair || !tags.length || !bodies) return null;
+      const found = sameGroup(bodies, tags.map(split));
+      const w = sameGroupWords(pair, tags.map(t => pairText(doc, t)), (found ? found.cuts : []).map(e => pairText(doc, e)));
       return [w.en, w.ko];
     }
     case 'contact_kind':

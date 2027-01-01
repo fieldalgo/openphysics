@@ -31,38 +31,52 @@ export function notTouchingWords(state){
   :{en:'separated; the bodies do not touch now, so this has no effect.',ko:'분리. 지금은 맞닿지 않아 효과가 없습니다.'};
 }
 
+/** Whether bonded pairs `edges` ([x, y] each) join body a to body b. */
+function joined(a,b,edges){
+ const seen=new Set([a]),queue=[a];
+ while(queue.length){const x=queue.shift();if(x===b)return true;
+  for(const [p,q] of edges){const y=p===x?q:q===x?p:null;if(y!==null&&!seen.has(y)){seen.add(y);queue.push(y);}}}
+ return false;
+}
+
+/**
+ * A pair in contact [a, b] inside one group of bonded pairs `edges` ([x, y] each), or null: `group`, the bonded pairs
+ * of that group in the order given (those the server's params.bonded name), and `cuts`, those of them that alone part
+ * a from b when set to contact or separated (every chain of bonded pairs from a to b passes through each), in the
+ * same order; none when a ring of them joins the two.
+ */
+export function sameGroup([a,b],edges){
+ if(!joined(a,b,edges))return null;
+ const group=edges.filter(([x,y])=>joined(a,x,edges)&&joined(a,y,edges));
+ return {pair:[a,b],group,cuts:group.filter(e=>!joined(a,b,group.filter(f=>f!==e)))};
+}
+
 /**
  * The pairs in contact that a structural `study` would solve inside one group (cad_document_v17.md section 11.6: a
- * group is the bodies bonded pairs hold together): [{pair, through}], `through` the bonded pairs of a shortest chain
- * from the pair's first body to its second, in that order. Only pairs and bonded pairs whose bodies the study solves
- * count (a body its `bodies` leave out takes no part). The server refuses such a run with CAD_STRUCTURE, reason
- * `contact_same_group`, before meshing.
+ * group is the bodies bonded pairs hold together), as sameGroup gives each. Only pairs and bonded pairs whose bodies
+ * the study solves count (a body its `bodies` leave out takes no part, as the server counts them). The server
+ * refuses such a run with CAD_STRUCTURE, reason `contact_same_group`, before meshing.
  */
 export function sameGroupContacts(study,contact,bonded){
  if(study?.kind!=='structural')return [];
  const listed=Array.isArray(study?.bodies)?new Set(study.bodies):null,on=b=>!listed||listed.has(b);
- const next=new Map();
- for(const [a,b] of bonded??[])if(on(a)&&on(b))for(const [x,y] of [[a,b],[b,a]]){if(!next.has(x))next.set(x,[]);next.get(x).push([y,[a,b]]);}
- const out=[];
- for(const pair of contact??[]){
-  const [a,b]=pair;if(!on(a)||!on(b))continue;
-  const came=new Map([[a,null]]),queue=[a];
-  while(queue.length&&!came.has(b)){const x=queue.shift();for(const [y,edge] of next.get(x)??[])if(!came.has(y)){came.set(y,[x,edge]);queue.push(y);}}
-  if(!came.has(b))continue;
-  const through=[];for(let x=b;came.get(x);x=came.get(x)[0])through.unshift(came.get(x)[1]);
-  out.push({pair:[a,b],through});
- }
- return out;
+ const edges=(bonded??[]).filter(([x,y])=>on(x)&&on(y));
+ return (contact??[]).filter(([x,y])=>on(x)&&on(y)).map(p=>sameGroup(p,edges)).filter(Boolean);
 }
 
 /**
- * The words of a pair in contact inside one group, {en, ko}: `pair` and `through` as the page names them (a pair's
- * two bodies joined by ' · ', the bonded pairs listed); `before` for the note before a run, else the refusal's.
+ * The words of a pair in contact inside one group, {en, ko}: `pair`, `group` and `cuts` as the page names them (a
+ * pair's two bodies joined by ' · '); what to do names the bonded pairs that alone part the two bodies, or, with
+ * none (a ring joins them), asks for enough of the group's; `before` for the note before a run, else the refusal's.
  */
-export function sameGroupWords(pair,through,before=false){
- const many=through.length>1,list=through.join(', ');
- return {en:`${before?'This study is refused when it runs: the pair':'The pair'} ${pair} is in contact, but ${many?'the bonded pairs':'the bonded pair'} ${list} ${many?'join':'joins'} its two bodies into one group of bodies held together. Contact is solved between such groups, not inside one. Set ${many?'one of those bonded pairs':'that bonded pair'} to contact or separated, or set the pair ${pair} to bonded.`,
-  ko:`${before?'이 스터디는 실행하면 거부됩니다. ':''}접촉 쌍(${pair})은 접합 쌍(${list})으로 한 그룹에 묶여 있습니다. 접촉은 이렇게 묶인 그룹 사이에서 풀고, 한 그룹 안에서는 풀지 않습니다. ${many?'그 접합 쌍 가운데 하나를':'그 접합 쌍을'} 접촉이나 분리로 두거나, ${pair}을(를) 접합으로 두세요.`};
+export function sameGroupWords(pair,group,cuts,before=false){
+ const list=group.join(', '),one=cuts.length===1,some=cuts.join(', ');
+ const todo=cuts.length?{en:one?`Set the bonded pair ${some} to contact or separated`:`Set one of the bonded pairs ${some} to contact or separated`,
+   ko:one?`접합 쌍 ${some}을(를) 접촉이나 분리로 두거나`:`접합 쌍 ${some} 가운데 하나를 접촉이나 분리로 두거나`}
+  :{en:'Set enough of those bonded pairs to contact or separated that none of them still joins the two bodies',
+   ko:'두 바디를 잇는 접합 쌍이 남지 않도록 그 가운데 여럿을 접촉이나 분리로 두거나'};
+ return {en:`${before?'This study is refused when it runs: the pair':'The pair'} ${pair} is in contact, but bonded pairs also hold its two bodies in one group (${list}). Contact is solved between such groups, not inside one. ${todo.en}, or set the pair ${pair} to bonded.`,
+  ko:`${before?'이 스터디는 실행하면 거부됩니다. ':''}접촉 쌍(${pair})의 두 바디는 접합 쌍(${list})으로 한 그룹에 묶여 있습니다. 접촉은 이렇게 묶인 그룹 사이에서 풀고, 한 그룹 안에서는 풀지 않습니다. ${todo.ko}, ${pair}을(를) 접합으로 두세요.`};
 }
 
 /**
@@ -78,7 +92,7 @@ export function contactNotes(study,pairs,name=b=>String(b),bonded=[]){
  if(kind==='structural'){
   const shown=p=>p.map(name).join(' · ');
   return sameGroupContacts(study,pairs,bonded).map(g=>({key:'contact_same_group',warn:true,pairs:[g.pair],
-   ...sameGroupWords(shown(g.pair),g.through.map(shown),true)}));
+   ...sameGroupWords(shown(g.pair),g.group.map(shown),g.cuts.map(shown),true)}));
  }
  const listed=Array.isArray(study?.bodies)?new Set(study.bodies):null;
  const solved=(pairs??[]).filter(([a,b])=>!listed||(listed.has(a)&&listed.has(b)));
