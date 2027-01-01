@@ -973,7 +973,7 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
             raise solver_refusal(doc, exc) from exc
     t_solve = time.perf_counter() - t0
     from . import conductivity_resolution, contact_without_area, convection_corner, edge_curvature, joule_runaway
-    contact_without_area.flag(doc, mesh, electric.electrical_conductivity)
+    contact_without_area.flag(doc, mesh, electric.electrical_conductivity, electric.joule_power_density)
     convection_corner.flag(doc, hmesh, hkw, heat.temperature)
     cold = t3.prescribed_faces(doc, mesh, built)
     edge_curvature.flag(doc, hmesh, hkw, heat.temperature, electric.joule_power_density, list(cold.values()))
@@ -1348,7 +1348,7 @@ def _solve_electric(doc, mesh, route, built, t_mesh, verbose, temperature=None, 
                f"joule_power {electric.joule_power:.6g} W; inward_electric_power {electric.inward_electric_power:.6g} W"]
     if not looped:                         # a loop is told once, when it has converged (``_coupling_settled``)
         from . import contact_without_area
-        contact_without_area.flag(doc, mesh, electric.electrical_conductivity)
+        contact_without_area.flag(doc, mesh, electric.electrical_conductivity, electric.joule_power_density)
     if temperature is not None:
         from . import conductivity_resolution
         printed.append(f"electrical_conductivity at the coupled temperature, {temperature.min():.6g} K to "
@@ -1609,7 +1609,8 @@ def _coupling_settled(result, feeding, history, tolerance, relaxation):
     nothing, for a loop that met its tolerance with a long way still to go (``_still_to_go``). The first check knows a thermal conductivity of one value, fixed temperatures, convection
     and a heat flux; with another heat condition it is not made."""
     from . import contact_without_area, joule_runaway
-    contact_without_area.flag(result.doc, result.mesh, result.electric.electrical_conductivity)
+    contact_without_area.flag(result.doc, result.mesh, result.electric.electrical_conductivity,
+                              result.electric.joule_power_density)
     heat = feeding.get(COUPLED_TEMPERATURE)
     if result.evaluation_temperature is None or not isinstance(heat, t3.Thermal3DRunResult):
         return

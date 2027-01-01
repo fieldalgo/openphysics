@@ -85,6 +85,29 @@ def test_the_current_over_such_a_contact_follows_the_mesh():
     assert currents[0] > 1.1 * currents[1] > 100 * 1e-3 * 1e3 * 0.25e-3
 
 
+def beside(poor, h=0.5):
+    """A good bar, and beside it in a void three pads that touch each other and the bar along edges too."""
+    return conduction([box("bar", (0, 4), (0, 1), (0, 1)), box("p1", (1, 2), (1, 2), (0, 1), "poor"),
+                       box("p2", (2, 3), (2, 3), (0, 1), "poor"), box("p3", (2, 3), (1, 2), (1, 2), "poor")], (4, 3, 2), h, poor)
+
+
+@pytest.mark.parametrize("poor, warned", [(1e-6, False), (1e3, False), (1e5, True)])
+def test_a_contact_that_carries_nothing_is_not_told(poor, warned):
+    """Added after review: insulators that touch along an edge change nothing, and the answer was called unusable. A pad that conducts
+    a tenth as well as the bar takes 1.5 % of its current over the edge."""
+    result = solved(beside(poor))
+    off = result.balance()["inward_current"]["x0"] / 0.25 - 1
+    assert len(told(result)) == warned and (off > 0.01 if warned else off < 1e-3)
+
+
+def test_a_contact_of_poor_conductors_in_series_is_told():
+    """Added after review: two poor squares that meet at a corner carry the whole current between good ends."""
+    result = solved(conduction([box("a", (0, 1), (0, 2), (0, 0.5)), box("b", (1, 2), (0, 1), (0, 0.5), "poor"),
+                                box("c", (2, 3), (1, 2), (0, 0.5), "poor"), box("d", (3, 4), (0, 2), (0, 0.5))], (4, 2, 0.5), 0.5, 1.0))
+    (note,) = told(result)
+    assert "the conductors b and c meet only" in note.message
+
+
 def test_the_joule_document_is_told_too():
     heated = checkerboard(1e6, kind="joule.steady3d", prescribed_temperature={"x0": "300 K", "x1": "300 K"})
     (note,) = told(solved(heated))
@@ -115,8 +138,8 @@ def chain(loop):
 @pytest.mark.parametrize("loop", [False, True], ids=["one way", "loop"])
 def test_a_chain_is_told_once_and_its_saved_result_shows_it(loop, monkeypatch, tmp_path, capsys):
     from simcase.cli import main
-    looks, find = [], contact_without_area.find
-    monkeypatch.setattr(contact_without_area, "find", lambda *a: looks.append(1) or find(*a))
+    looks, weight = [], contact_without_area.weight
+    monkeypatch.setattr(contact_without_area, "weight", lambda *a: looks.append(1) or weight(*a))
     result = run(document := Document.from_dict(chain(loop)), verbose=False)
     assert [d.path for d in document.diagnostics if d.code == CODE] == [PATH] and len(looks) == 1
     summary = result.summary()

@@ -215,6 +215,10 @@ between them. The answer itself is what it was without the warning.
 
 - At every node, and around every edge, the tetrahedra that hold it must be joined by faces that hold it too. A material that
   conducts less than both by more than a factor of 20 does not join them.
+- A contact that carries next to nothing is not told, such as insulators that touch along an edge in a void: the tetrahedra at the
+  contacts, on their weaker sides, must hold more than 0.1 % of the heat. On a bar with pads or a dead strip along its edge the
+  current was 0.3 % off at that share, and 1.5 to 3 % at 0.4 to 1 %. The share is of the whole document: a contact in a small
+  circuit beside a much larger one can go unsaid.
 - The factor comes from a case with an exact answer: two squares of a checkerboard between two electrodes conduct √(σ₁σ₂) times
   the thickness. The current came out too high by these shares (squares of 1 mm):
 
@@ -227,9 +231,11 @@ between them. The answer itself is what it was without the warning.
   | 100 | 165 % | 121 % | 90 % | 70 % | yes |
   | 1e6 | 250 times | 204 times | 170 times | 146 times | yes |
 
-  Near a corner between conductors a factor of 10 to 20 apart, compare two meshes.
+  **No warning is no proof.** The review of this check found cases that are not told and are about twice as far off as the table
+  says: with a factor of 19 on one side and a void on the other, 56 % and 34 % at 0.25 and 0.125 mm; with a factor of 5 so, 13 %
+  and 6 %. Where conductors meet at a corner beside anything that conducts 5 times less, or a void, compare two meshes.
 - `joule.steady3d` and the 3D chains of a [multiphysics document](multiphysics_document.md#the-same-chain-on-a-3d-component) warn in the
   same words, a loop once. Where the heat goes to a `thermal.conjugate3d` entry, such a document is refused.
-- **Not checked**: `joule.transient3d` and the 2D conduction and Joule types, which have the same error.
-- `accept` in the entry acknowledges it, for example where both conductors have the same potential and no current crosses.
+- **Not checked**: `joule.transient3d`, `thermoelectric.steady3d` and the 2D conduction and Joule types, which have the same error.
+- `accept` in the entry acknowledges it.
 
