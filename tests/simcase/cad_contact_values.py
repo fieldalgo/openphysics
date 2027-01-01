@@ -1514,28 +1514,27 @@ def build():
              cond("fixed", [face("start")]), cond("pressure", ["body12/extrude10/sketch9/end"], pa=1e6)]
     refusals28 = []
     for order in (1, 2):
-        for name, reason in (("contact", "contact_free"), ("separated", "none"), ("bonded", "none")):
+        for name, reason in (("contact", "none"), ("separated", "none"), ("bonded", "none")):
             entry = {"op": "refused", "label": f"o{order}-{name}", "interface": state("body8", "body12", name),
                      "study": study(order, bodies=["body8", "body12"]), "h_mm": 2.5, "code": "CAD_STRUCTURE_ANCHOR",
                      "when": "before_solve", "params_reason": reason}
             if name == "contact":
-                entry.update({"params_bodies": ["body8", "body12"], "free_count": 9})
+                entry.update({"params_bodies": ["body8", "body12"]})
             refusals28.append(entry)
     cases.append({
         "id": "CT28", "criteria": [5, 8], "status": "registered",
-        "title": "A contact in a study none of whose bodies is supported: contact_free, not a failed worker",
+        "title": "A contact in a study none of whose bodies is supported: refused as unsupported, not a failed worker",
         "start": "one_wall", "steps": loose + refusals28,
         "expect_text": (
             "CT17's floor (body3) with one wall (body8) and the block beside it (body12); the floor's bottom held and "
             "1 MPa on the block's top, but the structural study solves only the wall and the block (bodies), so the "
             "floor and its support are left out and nothing the study solves is supported; the wall and the block in "
-            "contact, order 1 and 2 at h 2.5 mm. Section 11.6: the groups that touch a contact pair, held by no support "
-            "and only by their contact, are left rigid motions, so the run is refused before the solve with "
-            "CAD_STRUCTURE_ANCHOR, reason contact_free, bodies [body8, body12], and free a basis of the motions left "
-            "free: two groups have 12 rigid motions, and the flat 10 x 10 mm contact on x = 5 mm holds three of them "
-            "(the relative translation along x and the relative rotations about y and z), so free has 9 entries. The "
-            "same study with the pair separated, and with it bonded (no entry), touches no contact pair and is refused "
-            "as version 11 section 9 refuses a group with no support: CAD_STRUCTURE_ANCHOR, reason none.")})
+            "contact, order 1 and 2 at h 2.5 mm. Section 11.6 (decided 2027-01-01): groups joined through contact "
+            "pairs with no support on any of them are refused before the mesh as a group with no support is "
+            "(version 11 section 9): CAD_STRUCTURE_ANCHOR, reason none, bodies every body of them (here body8 and "
+            "body12, compared as a set). The same study with the pair separated, and with it bonded (no entry), is "
+            "refused the same way, reason none. Registered first with contact_free and nine free motions, before "
+            "section 11.6 took this decision.")})
 
     return cases, lame, beams
 
