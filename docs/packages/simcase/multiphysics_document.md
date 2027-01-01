@@ -800,16 +800,17 @@ Linux x86-64 with 4 cores, 2027-01-01). The busbar is [the one a current heats](
 | Check | Reference | Threshold | Measured |
 |---|---|---|---|
 | P1 three points of the busbar at 0.8 mm, the strip, heat → modes; no workers, 1, 2 and 3; the values reversed | the document written by hand | every array byte for byte, every summary and `model.json` but the times | the same |
-| P2 the same with the threads left to the environment, in Python | the document solved alone in the same way | the same for the busbar and the strip; the modes are measured | not measured yet (P2) |
+| P2 the same with the threads left to the environment, in Python | the document solved alone in the same way | the same for the busbar and the strip; the modes are measured | the same, the modes too at 0.04 µm; at 0.02 µm the modes with one thread and with more differ in their last digits |
 | P3 one change at a time: inlet speed, outlet traction, body force, viscosity, density, flow model, mesh size, geometry; voltage, inlet temperature, conductivity of the air, stress-free temperature | flow solves counted; the document solved alone | solved again for the first eight, not for the last four; byte for byte | as stated; the same |
 | P3 a setting of the flow's solver, given or filled in | flow solves counted | solved again | as stated |
 | P4 the kept flow after the later points; its warnings | its bytes at the first point; every point | the same; told at each | as stated |
 | P5 a refused point, a worker killed once and twice, a callback that raises, the sweep's process killed | the rules above; P1 for the other points | as stated, and no process left | as stated |
-| P6 the busbar at 0.5 mm, 10 voltages, `simcase run` | the version before | at least 3 times as fast | not measured yet (P6) |
-| P7 the peak memory of that run | the version before | at most 10 % more | not measured yet (P7) |
+| P6 the busbar at 0.5 mm, 10 voltages, `simcase run` | the version before | at least 3 times as fast | 67.4 and 67.8 s against 256.7 and 246.8 s: 3.6 times at the least |
+| P7 the peak memory of that run | the version before | at most 10 % more | 879 and 866 MB against 891 and 897 MB |
 | P8 the five examples of this page, each a single run | the version before | every array byte for byte, every summary but the times | the same |
 
-The times with two and three workers are not measured yet.
+With two workers the sweep of P6 took 54.0 s and its processes together up to 1,609 MB; with three, 49.6 s and 2,121 MB (one process: 67.6 s and 845 MB).
+Each worker solves the flow once for itself, so more workers gain little here.
 
 ## Results: `multiphysics-run-v1`
 
