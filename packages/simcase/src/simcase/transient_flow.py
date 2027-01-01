@@ -951,6 +951,7 @@ class TransientFlowRunResult:
         return {b: out[b] for b in names.values() if b in out}
 
     @functools.cached_property
+    @flow2d.duct_kept
     def duct_flow(self):
         """``flow2d.largest`` of the solved flow of one fluid in one straight duct (``flow2d.duct_of``, ``straight_duct3d.find``): the
         largest mean speed over ``time[1:]``, the first time holding the given start; else None."""
@@ -1104,7 +1105,7 @@ class TransientFlowRunResult:
             f"{b} [{', '.join(f'{float(c):.8g}' for c in v[-1])}] {'N/m' if d == 2 else 'N'}"
             for b, v in self.wall_force.items()))
         lines.append(f"largest relative mass balance residual {float(np.max(self.mass_balance_residual)):.3g}")
-        lines += flow2d.duct_line(self.duct_flow)
+        lines += flow2d.duct_line(self.duct_flow, self)
         lines += flow3d.solver_lines(_entry(self.doc)[1], self.solved, self.memory)
         return lines
 

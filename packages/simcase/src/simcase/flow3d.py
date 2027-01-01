@@ -1002,6 +1002,7 @@ class Flow3DRunResult:
                 if b in flow and b not in walls and abs(flow[b]) > floor}
 
     @functools.cached_property
+    @flow2d.duct_kept
     def duct_flow(self):
         """``{"shape", "hydraulic_diameter", "mean_speed", "reynolds_number"}`` in SI of one fluid with a density in one straight
         round or rectangular duct (``straight_duct3d.find``), at the solved mean speed; else None."""
@@ -1137,7 +1138,7 @@ class Flow3DRunResult:
                 lines.append(f"prescribed flow rate: {b} {flow['requested']:.8g} m^3/s, solved {flow['actual']:.8g}; the "
                              f"velocity normal to it is {flow['velocity_factor']:.6g} times the prescribed one, because "
                              "its edge keeps another boundary's velocity")
-        lines += flow2d.duct_line(self.duct_flow) + self.pressure_lines()
+        lines += flow2d.duct_line(self.duct_flow, self) + self.pressure_lines()
         if self.physics_type == NAVIER_STOKES:
             history = self.solved.newton_residuals
             lines.append(f"nonlinear steps: {int(self.solved.iteration_count)}" + (
