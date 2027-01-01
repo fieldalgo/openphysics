@@ -167,20 +167,34 @@ impl Model {
     }
 
     /// The reply to a plain replay: the display meshes, one per body, made at once on up to as many threads as the
-    /// machine has cores, and read in body order (the first failure in that order is the answer); an assembly's, each body's
-    /// before its placement, once, moved with it.
+    /// machine has cores, and read in body order (the first failure in that order is the answer). An assembly's
+    /// (cad_document_v17.md section 12): one mesh per body of a part definition, before any placement, in the reply's
+    /// `meshes` as `{part, body, mesh}` (in the order of the bodies that first use them), and on each body `mesh_of`,
+    /// that entry's place, and
+    /// `motion`, its instance's 4 x 4 matrix (`null` for the identity); a reader moves each point p to
+    /// `m[0][i] p.x + m[1][i] p.y + m[2][i] p.z + m[3][i] + 0`, in that order (the `+ 0` writes a negative zero as 0),
+    /// as the worker moves the body's other points (placement.rs `v3`).
     pub fn drawn(&self) -> Result<Value, Error> {
         let mut reply = self.reply(false)?;
         if self.assembly {
-            let mut meshes: std::collections::HashMap<usize, Value> = std::collections::HashMap::new();
+            let mut meshes: Vec<Value> = Vec::new();
+            let mut of: std::collections::HashMap<usize, usize> = std::collections::HashMap::new();
             for k in 0..self.bodies.len() {
                 let (body, motion) = self.before(k).ok_or("an assembly's body without its part definition's")?;
-                let mesh = match meshes.entry(self.placed[k].0) {
-                    std::collections::hash_map::Entry::Occupied(e) => e.into_mut(),
-                    std::collections::hash_map::Entry::Vacant(e) => e.insert(shown(&self.names[k], body)?),
+                let i = match of.entry(self.placed[k].0) {
+                    std::collections::hash_map::Entry::Occupied(e) => *e.get(),
+                    std::collections::hash_map::Entry::Vacant(e) => {
+                        let mesh = shown(&self.names[k], body)?;
+                        let entry = &reply["bodies"][k];
+                        let own = entry["id"].as_str().and_then(|id| id.split_once(':')).map(|(_, b)| b.to_string());
+                        meshes.push(json!({"part": entry["part"], "body": own, "mesh": mesh}));
+                        *e.insert(meshes.len() - 1)
+                    }
                 };
-                reply["bodies"][k]["mesh"] = placement::moved_mesh(mesh, motion.as_ref());
+                reply["bodies"][k]["mesh_of"] = json!(i);
+                reply["bodies"][k]["motion"] = json!(motion.map(|m| m.m));
             }
+            reply["meshes"] = json!(meshes);
             return Ok(reply);
         }
         let (bodies, names) = (&self.bodies, &self.names);
