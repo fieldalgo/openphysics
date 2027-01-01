@@ -129,6 +129,13 @@ class Problem:
         """Pair the slave's facets ``where`` selects with the master's coincident nodes."""
         from scipy.spatial import cKDTree
         facets = self._select(slave, where)
+        # a facet is paired only where the master has the coincident facet: a facet of another face of the slave whose
+        # three corners all lie on the contact's rim (a coarse mesh of a round rim) is not part of the contact area
+        def key(fs):
+            return {tuple(np.round(self.mesh.p[:, self.mesh.facets[:, f]].mean(axis=1) * 1e12).astype(np.int64)): f
+                    for f in fs}
+        on_master = key(self._body_facets(master))
+        facets = np.array([f for c, f in key(facets).items() if c in on_master], dtype=np.int64)
         area, tri_normal = self._facet_geometry(facets)
         locs = self.basis.doflocs
         sx = self.basis.get_dofs(facets=facets).all("u^1")
