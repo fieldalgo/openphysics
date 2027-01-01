@@ -303,7 +303,8 @@ def _rigid_motion(t, r, centre):
 
 def _sensed_motions(row):
     """The motion of every body in one row of a "lifts" certificate (cad_document_v17.md section 11.9), each as
-    ``{"kind": "other", "rotation", "translation_mm"}`` about its group's centroid, so that the sense and the ratios
+    ``{"kind": "other", "rotation", "translation_mm"}`` about its group's centroid (which the caller adds as
+    ``centroid_mm``), so that the sense and the ratios
     between the groups are kept: every group divided by one factor, the largest rotation (rad) of any group, or the
     largest translation (mm) where none turns. The kinds ``translation`` and ``rotation`` name an axis without a
     sense."""
@@ -396,10 +397,13 @@ def solve_matched_contact3d(mesh, prescribed_displacement, youngs_modulus, poiss
             result = solve_matched_contact_3d(bodies, contact, normals=normals)
         except ContactHoldingError as exc:
             def motions(row):
-                if exc.reason == "lifts":
-                    return _sensed_motions(row)
-                return [_rigid_motion(row[b, :3], row[b, 3:], exc.centroids[b]) if np.any(row[b]) else None
-                        for b in range(len(bodies))]
+                out = _sensed_motions(row) if exc.reason == "lifts" else [
+                    _rigid_motion(row[b, :3], row[b, 3:], exc.centroids[b]) if np.any(row[b]) else None
+                    for b in range(len(bodies))]
+                for b, m in enumerate(out):                  # the point an "other" motion is about (v17 records only)
+                    if m is not None and m["kind"] == "other":
+                        m["centroid_mm"] = [float(x) * 1e3 for x in exc.centroids[b]]
+                return out
             free = [{"moves": [{"bodies": body_names(b), "motion": m} for b, m in enumerate(motions(row)) if np.any(row[b])]}
                     for row in exc.free]
             moving = sorted({names.index(n) for b in exc.bodies for n in body_names(b)})
