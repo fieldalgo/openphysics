@@ -8,11 +8,12 @@
 //   different units, or in one run only, has no difference: its other cells are blank, never zero;
 // - the difference field b − a, only where the two meshes are the same, bit for bit (nodes, triangles, edges): in the
 //   field's own order (P0 per triangle, P1, P2 at nodes and edge midpoints), as a record the map and the cut line read;
+//   a field with a mask has one when both runs have the same mask, and a phase differs the short way round;
 // - meshes that differ give no difference field and say why; the cut line then draws each run's own curve
 //   (cutLine of each record) on the same line;
 // - records in time compare at the same instant (the same t, bit for bit) or say there is none.
 import {fieldValues,instantsOf,atInstant,axisOf,sig,words} from './workspace-physics2d.mjs';
-import {cutLine,orderOf} from './workspace-physics2d-cutline.mjs';
+import {cutLine,orderOf,wrapPhase} from './workspace-physics2d-cutline.mjs';
 
 export const ROUNDING=1e-12;   // a value below this share of its quantity's largest |value| in run a has no percent
 
@@ -93,10 +94,12 @@ export function compareBoundaries(a,b,{wholeA=a}={}){
  return {columns,rows,notCompared:left};
 }
 
-/** The fields both records hold with the same order and unit: [{name, title, unit, order}]. */
+/** Two fields have a value at the same places: no mask, or the same one. */
+const sameMask=(a,f,b,g)=>!f.mask&&!g.mask||!!f.mask&&!!g.mask&&JSON.stringify(a.masks?.[f.mask])===JSON.stringify(b.masks?.[g.mask]);
+/** The fields both records hold with the same order, unit and mask: [{name, title, unit, order}]. */
 export function commonFields(a,b){
  return a.fields.filter(f=>!f.absent).map(f=>{const g=b.fields.find(x=>x.name===f.name&&!x.absent);
-  return g&&orderOf(f)===orderOf(g)&&(f.unit??'')===(g.unit??'')&&!f.mask&&!g.mask?{name:f.name,title:f.title,unit:f.unit??'',order:orderOf(f),spec:f}:null;}).filter(Boolean);
+  return g&&orderOf(f)===orderOf(g)&&(f.unit??'')===(g.unit??'')&&sameMask(a,f,b,g)?{name:f.name,title:f.title,unit:f.unit??'',order:orderOf(f),spec:f}:null;}).filter(Boolean);
 }
 
 /** The difference record: run a's record with each common field replaced by b − a (Float64Array, its own order), the
@@ -106,7 +109,8 @@ export function differenceRecord(a,b){
  if(!sameMesh(a,b))return null;
  const fields=commonFields(a,b).map(f=>{const va=fieldValues(a,f.name),vb=fieldValues(b,f.name);
   if(va.length!==vb.length)fail(`The two runs' ${f.title} have different lengths.`);
-  const d=new Float64Array(va.length);let m=0;for(let i=0;i<d.length;i++){d[i]=vb[i]-va[i];const x=Math.abs(d[i]);if(x>m)m=x;}
+  const turn=f.name===a.complex?.phase?a.complex.phase_unit:null;      // a phase
+  const d=new Float64Array(va.length);let m=0;for(let i=0;i<d.length;i++){d[i]=turn?wrapPhase(vb[i]-va[i],turn):vb[i]-va[i];const x=Math.abs(d[i]);if(x>m)m=x;}
   // a colour range symmetric about zero; two equal runs give a field that is zero everywhere (drawn flat, at zero)
   // (a logarithmic colour does not hold a difference, which changes sign)
   const {values,range,colour,floor,...spec}=f.spec;
@@ -118,7 +122,8 @@ export function differenceRecord(a,b){
   if(va.length===vb.length){const d=new Float64Array(va.length);for(let i=0;i<d.length;i++)d[i]=vb[i]-va[i];
    const {values,...spec}=a.vector;vector={...spec,title:`Δ ${a.vector.title}`,array:d};}}
  const out={...a,fields,vector,difference:true,default_field:fields.some(f=>f.name===a.default_field)?a.default_field:fields[0]?.name};
- delete out.deformation;delete out.history;delete out.steps;delete out.time;delete out.sweep;delete out.path;delete out.frequency;
+ if(a.complex&&b.complex)out.complex_pair=[a,b];   // the cut line reads each run's own complex pressure
+ delete out.complex;delete out.deformation;delete out.history;delete out.steps;delete out.time;delete out.sweep;delete out.path;delete out.frequency;
  return out;
 }
 
@@ -127,7 +132,7 @@ export function differenceRecord(a,b){
 export const cutPair=(a,b,p,q)=>({a:cutLine(a,p,q),b:cutLine(b,p,q)});
 
 /** The whole comparison of shown run a (instant k) with run b: {ok, reason?, instant: [ka, kb], values, boundaries,
- * fields, mesh: {same, why}, stale: [names]}. `names` are the two runs' names ("Run 2"), `stale` their out-of-date flags. */
+ * fields, fieldsLeft: [titles of a's fields without a difference], mesh: {same, why}, stale: [names]}. `names` are the two runs' names ("Run 2"), `stale` their out-of-date flags. */
 export function compareRuns(wholeA,wholeB,{instant=0,names=['run a','run b'],stale=[false,false]}={}){
  if(!sameKind(wholeA,wholeB))return {ok:false,reason:words('compare_kinds',{a:names[0],b:names[1]})};
  const na=instantsOf(wholeA),ka=na?Math.min(Math.max(0,instant|0),na-1):0,kb=sameInstant(wholeA,ka,wholeB);
@@ -135,7 +140,7 @@ export function compareRuns(wholeA,wholeB,{instant=0,names=['run a','run b'],sta
  const a=atInstant(wholeA,ka),b=atInstant(wholeB,kb);
  const same=sameMesh(a,b);
  return {ok:true,instant:[ka,kb],values:compareValues(a,b,{wholeA}),boundaries:compareBoundaries(a,b,{wholeA}),
-  fields:commonFields(a,b).map(({spec,...f})=>f),mesh:{same,why:same?'':meshDifference(a,b)},
+  fields:commonFields(a,b).map(({spec,...f})=>f),fieldsLeft:a.fields.filter(f=>!f.absent&&!commonFields(a,b).some(x=>x.name===f.name)).map(f=>f.title),mesh:{same,why:same?'':meshDifference(a,b)},
   stale:names.filter((_,i)=>stale[i]),records:[a,b]};
 }
 

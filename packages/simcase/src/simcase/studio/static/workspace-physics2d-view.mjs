@@ -425,7 +425,7 @@ export function createPhysics2dView(ctx){
  }
  /** The cut line: its end points (typed or two clicks), the chart of the shown field with its gaps and region
   * crossings, the orders of the fields read, and its CSV (workspace-physics2d-cutline.mjs). */
- function cutOf(rec){if(!cutEnds)return null;try{return cutLine(shownAt(rec),cutEnds[0],cutEnds[1]);}catch(e){return {error:e.message};}}
+ function cutOf(rec){if(!cutEnds)return null;try{return cutLine(differenceShown(rec)??shownAt(rec),cutEnds[0],cutEnds[1]);}catch(e){return {error:e.message};}}
  function cutSection(rec){
   const c=rec.mesh.coordinates||['x','y'],v=k=>cutEnds?String(cutEnds[k>>1][k&1]):'',cut=cutOf(rec);
   let html=`<h3>${esc(W.cut_title)}</h3><form class="p2d-cut" data-p2d-cut><fieldset><legend>${esc(W.cut_title)}</legend>`+
@@ -443,6 +443,11 @@ export function createPhysics2dView(ctx){
    `<button type="button" data-p2d-cut-csv>${esc(W.cut_csv)}</button>`;
   return html;
  }
+ /** The record of b − a while the map shows it: what the map, the probe and the cut line read; else null. */
+ function differenceShown(whole){
+  const c=showDifference?comparison(whole):null,d=c?.ok&&c.mesh.same?differenceRecord(...c.records):null;
+  return d?.fields.some(f=>f.name===field)?Object.assign(d,{minus:`${c.names[1]} minus ${c.names[0]}`}):null;
+ }
  /** Two runs (workspace-physics2d-compare.mjs): the shown run (a) against another kept run (b) of this document. */
  function comparison(whole){
   const k=numbers.indexOf(compareNumber);if(compareNumber===null||k<0||records[k]===whole)return null;
@@ -458,7 +463,7 @@ export function createPhysics2dView(ctx){
   const [wa,wb]=c.whole,at=instantsOf(wa)?words('compare_at',{a_at:instantText(wa,c.instant[0]),b_at:instantText(wb,c.instant[1])}):'';
   html+=`<div class="p2d-compare" data-p2d-compare-panel><p data-p2d-compare-head><strong>${esc(words('compare_head',{a:c.names[0],b:c.names[1],at}))}</strong></p>`;
   if(c.stale.length)html+=`<p class="p2d-stale" role="status" data-p2d-compare-stale>${esc(words('compare_stale',{runs:c.stale.join(', ')}))}</p>`;
-  if(c.mesh.same)html+=`<label><input type="checkbox" data-p2d-compare-show${showDifference?' checked':''}> ${esc(W.compare_show)}</label>`+(showDifference?` <span class="note" data-p2d-compare-shown>${esc(words('compare_shown',{a:c.names[0],b:c.names[1]}))}</span>`:'');
+  if(c.mesh.same)html+=`<label><input type="checkbox" data-p2d-compare-show${showDifference?' checked':''}> ${esc(W.compare_show)}</label>`+(showDifference?` <span class="note" data-p2d-compare-shown>${esc(words('compare_shown',{a:c.names[0],b:c.names[1]}))}</span>`:'')+(c.fieldsLeft.length?`<p class="note" data-p2d-compare-left>${esc(words('compare_fields_left',{fields:c.fieldsLeft.join(', ')}))}</p>`:'');
   else html+=`<p class="note" data-p2d-compare-mesh>${esc(words('compare_no_field',{why:c.mesh.why}))}</p>`;
   const note=r=>r.note==='only_a'?words('compare_only_a',{a:c.names[0]}):r.note==='only_b'?words('compare_only_b',{b:c.names[1]}):r.note==='units'?words('compare_units',{ua:r.unit,ub:r.unitB}):'';
   const head=first=>`<thead><tr><th scope="col">${esc(first)}</th><th scope="col">a</th><th scope="col">b</th><th scope="col">${esc(W.compare_diff)}</th><th scope="col">${esc(W.compare_percent)}</th></tr></thead>`;
@@ -661,7 +666,7 @@ export function createPhysics2dView(ctx){
    cutEnds=[[p[0],p[1]],[p[2],p[3]]];cutStart=null;render();requestAnimationFrame(()=>$('canvas').querySelector('[data-p2d-cut-summary],[data-p2d-cut-none],[data-p2d-cut-error]')?.scrollIntoView?.({block:'nearest'}));});
   host.querySelector('[data-p2d-cut-clear]')?.addEventListener('click',()=>{cutEnds=null;cutStart=null;render();});
   host.querySelector('[data-p2d-cut-csv]')?.addEventListener('click',()=>{const cut=cutOf(rec);if(!cut||cut.error)return;
-   const whole=rec,text=cutCsv(cut,shownAt(whole),{instant:instantsOf(whole)?instantText(whole,instant):''});
+   const whole=rec,text=cutCsv(cut,shownAt(whole),{instant:[instantsOf(whole)?instantText(whole,instant):'',differenceShown(whole)?.minus??''].filter(Boolean).join(', ')});
    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'text/csv'}));a.download=`${String(title||'physics2d').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'physics2d'}-cut-line.csv`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);});
   host.querySelectorAll('[data-p2d-history-details]').forEach(d=>d.addEventListener('toggle',()=>{if(d.open)openHistories.add(d.dataset.p2dHistoryDetails);else openHistories.delete(d.dataset.p2dHistoryDetails);}));
   host.querySelectorAll('[data-p2d-isoline-show]').forEach(box=>box.addEventListener('change',()=>{const t=isolinesOf(rec)[Number(box.dataset.p2dIsolineShow)]?.title;
@@ -669,8 +674,7 @@ export function createPhysics2dView(ctx){
   host.querySelectorAll('[data-p2d-warning-row]').forEach(b=>b.onclick=()=>{selection=b.dataset.p2dWarningRow;message='';render();
    requestAnimationFrame(()=>$('tree').querySelector(`[data-p2d-select="${CSS.escape(selection)}"]`)?.focus());});
   // b − a on the map when asked and the meshes are the same (the probe and the cut line read it too)
-  const compared=showDifference?comparison(rec):null,diff=compared?.ok&&compared.mesh.same?differenceRecord(...compared.records):null;
-  const at=diff&&diff.fields.some(f=>f.name===field)?diff:shownAt(rec),canvas=host.querySelector('[data-p2d-canvas]'),model=fieldModel(at,field,{range:colourRange});
+  const at=differenceShown(rec)??shownAt(rec),canvas=host.querySelector('[data-p2d-canvas]'),model=fieldModel(at,field,{range:colourRange});
   const unit=model.unit?` ${model.unit}`:'';   // a dimensionless field (a Peclet number) has no unit
   const top=model.zero?`0${unit}`:`${sig(model.max)}${unit}`,bottom=model.zero?`0${unit}`:`${sig(model.min)}${unit}`;   // a uniform field reads its value
   host.querySelector('[data-p2d-bar]').innerHTML=`<span data-p2d-bar-max>${esc(top)}</span><span class="shell-gradient${model.flat?' p2d-flat':''}" aria-hidden="true"></span><span data-p2d-bar-min>${esc(bottom)}</span>`;

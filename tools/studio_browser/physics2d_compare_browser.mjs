@@ -10,6 +10,7 @@
 //  K6a same mesh   the flow past a post run at 1 and at 2 mm/s: the comparison of run 2 (a) with run 1 (b) pairs the
 //                  boundary table by name, the inlet's flow rate has b − a = −a/2 (a linear flow), the percent of a wall's zero flow
 //                  rate is blank, and "Show b − a on the map" draws a colour bar symmetric about zero.
+//  K6e cut line   with b − a shown, the cut line's CSV holds b − a (−a/2 at every sample) and says so; without, run a's own.
 //  K6b out of date the model edited after both runs: the comparison names both runs as out of date.
 //  K6c other mesh  a third run at a finer element size compared with run 1: no difference field and the words why;
 //                  a cut line draws both runs' curves on one chart.
@@ -17,7 +18,7 @@
 //  every viewport: no console error, no page error, no horizontal scroll.
 // It writes report.json and screenshots to out-dir and exits non-zero if a check fails.
 import {createRequire} from 'node:module';
-import {mkdir, writeFile} from 'node:fs/promises';
+import {mkdir, readFile, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 
 const require = createRequire(import.meta.url);
@@ -103,6 +104,17 @@ try {
     record(`K6a same mesh ${tag}`, chose && !!a && /Run 2 \(a\) against Run 1 \(b\)/.test(a.head) && a.show && !!linear && wall?.cells[3] === '' && !!symmetric && !!shown,
       {chose, head: a?.head, left, wall, bar, shown});
     await page.screenshot({path: join(out, `compare-${tag}.png`), fullPage: true});
+    // K6e: the cut line reads what the map shows: b − a is −a/2 at every sample of this linear flow
+    const csv = async () => { const [download] = await Promise.all([page.waitForEvent('download'), page.click('[data-p2d-cut-csv]')]);
+      const file = join(out, `cut-${tag}.csv`); await download.saveAs(file); const all = (await readFile(file, 'utf8')).trim().split('\n');
+      return {note: all[0], head: all[1].split(','), rows: all.slice(2).map(l => l.split(',').map(Number))}; };
+    for (const [name, value] of Object.entries({x0: '0.001', y0: '0.0013', x1: '0.018', y1: '0.0031'})) await page.fill(`[data-p2d-cut] [name="${name}"]`, value);
+    await page.press('[data-p2d-cut] [name="y1"]', 'Enter'); await settle(page, 600);
+    const difference = await csv(); await page.focus('[data-p2d-compare-show]'); await page.keyboard.press('Space'); await settle(page, 600); const own = await csv();
+    const same = difference.rows.length === own.rows.length && own.rows.length > 50, sizes = own.head.map((_, k) => Math.max(...own.rows.map(x => Math.abs(x[k]))));
+    const off = same ? Math.max(...difference.rows.flatMap((x, i) => x.slice(4).map((v, k) => Math.abs(v + own.rows[i][k + 4] / 2) / sizes[k + 4]))) : null;
+    record(`K6e cut line of b − a ${tag}`, same && off < 1e-5 && difference.head.slice(4).every(h => /Δ/.test(h)) && !own.head.some(h => /Δ/.test(h)) && /Run 1 minus Run 2/.test(difference.note) && !/minus/.test(own.note), {off, head: difference.head, samples: own.rows.length});
+    await page.click('[data-p2d-cut-clear]'); await settle(page);
     // K6b: an edit after both runs: both are out of date, named in the panel
     await typeAndApply(page, 'boundaries.left', LEFT, 'c0', '3 mm/s');
     const b = await panel(page);

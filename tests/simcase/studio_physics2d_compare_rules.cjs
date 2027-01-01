@@ -42,3 +42,29 @@ test('a percent is blank where a is round-off next to a large value of the same 
  const small=C.compareBoundaries(rec([{name:'wall',flow_rate:1e-17}]),rec([{name:'wall',flow_rate:-2e-17}]));
  assert.equal(small.rows[0].cells.flow_rate.percent,-300);
 });
+
+const b64=a=>Buffer.from(a.buffer,a.byteOffset,a.byteLength).toString('base64');
+const nodes=new Float64Array([0,0,1,0,1,1,0,1]),triangles=new Uint32Array([0,1,2,0,2,3]);
+/** A unit square of two triangles; `field`: its values at the corners; `mask`: the nodes without a value. */
+const square=(values,{mask=null,name='f',complex=null}={})=>({adapter:'flow2d',kind:'flow.stokes2d',mesh:{nodes:b64(nodes),node_count:4,triangles:b64(triangles),triangle_count:2},
+ fields:[{name,title:'f',unit:'V',where:'nodes',values:b64(new Float32Array(values)),...(mask?{mask:'off'}:{})}],default_field:name,vector:null,values:[],
+ ...(mask?{masks:{off:{nodes:b64(new Uint8Array(mask)),note:'no value here'}}}:{}),...(complex?{complex}:{})});
+
+test('a field with a mask has a difference where both runs have the same mask, and is named where they do not',async()=>{
+ const C=await load(),{cutLine}=await import(STATIC+'workspace-physics2d-cutline.mjs');
+ const a=square([1,2,3,0],{mask:[0,0,0,1]}),b=square([2,4,6,0],{mask:[0,0,0,1]});
+ const c=C.compareRuns(a,b);assert.deepEqual(c.fields.map(f=>f.name),['f']);assert.deepEqual(c.fieldsLeft,[]);
+ const d=C.differenceRecord(a,b);assert.deepEqual([...d.fields[0].array],[1,2,3,0]);
+ const cut=cutLine(d,[0,0.5],[1,0.5]).rows;                        // from the masked triangle into the other one
+ assert.ok(cut.some(r=>r.values.f===null)&&cut.some(r=>r.values.f>1));
+ for(const other of [square([2,4,6,0],{mask:[0,1,0,1]}),square([2,4,6,0])]){const n=C.compareRuns(a,other);assert.deepEqual(n.fields,[]);assert.deepEqual(n.fieldsLeft,['f']);}
+});
+
+test('a phase differs the short way round',async()=>{
+ const C=await load(),{wrapPhase}=await import(STATIC+'workspace-physics2d-cutline.mjs');
+ assert.deepEqual([359,-359,181,180,-180,0,-90].map(x=>wrapPhase(x)),[-1,1,-179,180,180,0,-90]);
+ assert.ok(Math.abs(wrapPhase(2*Math.PI-0.1,'rad')+0.1)<1e-12&&Number.isNaN(wrapPhase(NaN)));
+ const complex={magnitude:'m',phase:'f',phase_unit:'deg'};
+ const d=C.differenceRecord(square([179,-179,10,NaN],{complex}),square([-179,179,20,5],{complex}));
+ assert.deepEqual([...d.fields[0].array],[2,-2,10,NaN]);assert.deepEqual(d.fields[0].range,[-10,10]);assert.equal(d.complex,undefined);
+});
