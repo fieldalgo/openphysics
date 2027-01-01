@@ -246,7 +246,8 @@ component's imbalance within 1e-10 of the sum of its absolute storage, source,
 reaction, prescribed and convective rates plus the rounding floor of the sum, 4 eps times the
 component's sum of |M| |rate| + |K| |centered T| + |load| (with the convective and radiative terms;
 [steady 3D heat](thermal3d.md)), else the step raises. The floor counts at most 1e-6 of those rates; an imbalance
-within 4 eps of the convection term's own summands (|H| |u|, |shifted B| and |G| of the component) is accepted
+within 4 eps of the convection term's own summands (|H| |u|, |shifted B| and |G| of the component) and of the
+storage rate's (|M| (|u| + |u_prev|) / dt, the rounding of a difference of two nearly equal temperatures) is accepted
 beyond that cap, as in [phase change](phase_change.md). A body cooled to its ambient has net rates of rounding
 size while those summands stay at h A |T_start - T_a|. The rule adds an acceptance only at net rates below about
 1e-9 of the summands, and an imbalance just above the earlier limit is still refused while heat flows. The step's
