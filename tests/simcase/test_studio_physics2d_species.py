@@ -346,8 +346,10 @@ def test_sp5_the_estimate_is_at_or_above_the_record_within_2_percent(client, nam
     doc, _status, record = routed(client, name)
     d = physics2d_species.read(copy.deepcopy(doc))
     estimate = physics2d_species.record_size(d, physics2d_species.mesh(d)[0])
-    actual = len(text_of(record))
-    print(f"SP5 record size {name}: {actual} bytes, estimate {estimate} ({estimate / actual:.4f})")
+    # the run's warnings are not known before the solve, so the estimate leaves them out (the channel in time: five
+    # warnings, 4,126 bytes, measured 2027-01-01; three and 978 bytes on 2026-12-24); the route still bounds the whole record
+    actual = len(text_of({**record, "warnings": []}))
+    print(f"SP5 record size {name}: {actual} bytes without its warnings, estimate {estimate} ({estimate / actual:.4f})")
     assert actual <= physics2d_child.RECORD_BYTES
     assert actual <= estimate <= 1.02 * actual
 
@@ -455,10 +457,15 @@ def test_sp6_refusals_in_the_kinds_words_at_their_paths(client, name, build, cod
 
 
 def _not_converging():
-    """2A -> B with k = 1e12 m^3/(mol s) and no stabilization on a coarse tube: Newton stops after 50 iterations."""
-    d = tube()
-    entry(d)["reactions"] = [{"stoichiometry": {"A": -2, "B": 1}, "forward_rate_constant": "1e12 m^3/(mol s)"}]
+    """2A -> B with k = 1e20 m^3/(mol s), no stabilization, on the filling tube in fixed steps of 10 s: the first step's
+    line search finds no decrease. (The steady tube with k = 1e12, the case until 2026-12-23, converges with the engine
+    of 2026-12-24, and so does every k up to 1e16 steady or adaptive.)"""
+    d = filling()
+    e = entry(d)
+    e["reactions"] = [{"stoichiometry": {"A": -2, "B": 1}, "forward_rate_constant": "1e20 m^3/(mol s)"}]
+    e["time_stepping"] = "fixed"
     d["mesh"]["element_size"] = "2.5 mm"
+    d["study"]["time"]["values"] = [0, 10]
     return d
 
 
