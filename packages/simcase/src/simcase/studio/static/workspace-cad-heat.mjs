@@ -18,6 +18,7 @@ import {colourBar,resultHead,staleResultText} from './workspace-cad-result-view.
 import {claimCentre,ownsCentre,releaseCentre} from './workspace-cad-centre.mjs';
 import {isStructuralRecord,structureMaps} from './workspace-cad-structure-results.mjs';
 import {isCadModesRecord} from './workspace-cad-modes.mjs';
+import {contactNotes} from './workspace-cad-contact.mjs';
 import {orderChoice,firstOrderReasonText,PENDING_ORDER_TEXT} from './workspace-cad-default-order.mjs';
 
 import {withHeatOrder,heatOrderText,studyRunSettings,sweepOfSteadyHeat,sweepRecordOrder} from './workspace-cad-heat-order.mjs';
@@ -233,7 +234,7 @@ export function createCadHeatControls(){
  }
  // runSettings: the run settings shown (the mesh controls' settings()); a version 6 run takes its
  // materials, sources and conditions from the document (cad_document_v6.md section 9)
- function render(inspector,host,ctx,doc,records,canRun,drafts,meshSize,word,isChecking,runSettings=()=>({h_mm:meshSize()}),studyState=null,select=null,toFirstOrder=null,meshStats=null,firstOrderDefault=null){
+ function render(inspector,host,ctx,doc,records,canRun,drafts,meshSize,word,isChecking,runSettings=()=>({h_mm:meshSize()}),studyState=null,select=null,toFirstOrder=null,meshStats=null,firstOrderDefault=null,contactPairs=[]){
   orderState=studyState;defaultOrderEdit=firstOrderDefault;
   shownMesh=meshStats;
   const v6=doc.version>=6;
@@ -299,6 +300,8 @@ export function createCadHeatControls(){
     +(heatOrder===2?' · '+word('second order','2차'):''));settingsLine.id='cad-heat-run-settings';
    form.append(settingsLine,orderLabel);
    if(orderNote){const p=element('p','');p.id='cad-heat-order-note';p.className='cad-heat-order-note';cadText(p,orderNote);form.append(p);}
+   // version 17 section 11.4: the pairs in contact conduct as bonded ones, without a contact resistance
+   for(const n of contactNotes(null,contactPairs,b=>cadBodyName(doc,b))){const p=element('p','');p.id='cad-heat-contact-note';p.dataset.note=n.key;cadText(p,n);form.append(p);}
    form.append(button);
    section.append(form);
    // stage 8: the steady heat's own size, memory and time before it runs, as a study run has them
