@@ -157,11 +157,12 @@ try {
     // K6g: a field of one run only, both ways: the stiffer beam holds a third voltage, the softer one pulls in before it
     const text = selector => page.$eval(selector, e => e.hidden ? '' : e.textContent).catch(() => '');
     const words = async () => ({left: await text('[data-p2d-compare-left]'), absent: await text('[data-p2d-absent-note]'), cut: await text('[data-p2d-cut-absent]'), pair: await text('[data-p2d-compare-cut-none]'),
-      chart: await page.$('[data-p2d-compare-chart]') !== null, bar: await text('[data-p2d-bar-max]')});
+      chart: await page.$('[data-p2d-compare-chart]') !== null, bar: await text('[data-p2d-bar-max]'), shown: await text('[data-p2d-compare-shown]')});
     await openNamed('Clamped beam over an electrode'); await runAndWait(page);
     await typeAndApply(page, 'materials.silicon', '[data-act-material="silicon"]', 'youngs_modulus', '253.5 GPa'); await runAndWait(page);
     await page.selectOption('[data-p2d-compare]', '1'); await settle(page, 600); await page.check('[data-p2d-compare-show]'); await settle(page, 600);
-    const g = {groups: await page.$$eval('[data-p2d-group] option', os => os.map(o => [o.value, o.disabled, o.textContent]))};
+    await page.selectOption('[data-p2d-group]', '1'); await settle(page, 400);              // 100 V: both runs have it
+    const g = {both: await words(), groups: await page.$$eval('[data-p2d-group] option', os => os.map(o => [o.value, o.disabled, o.textContent]))};
     await page.selectOption('[data-p2d-group]', g.groups.filter(x => !x[1]).at(-1)[0]); await settle(page, 400);
     g.fields = await page.$$eval('[data-p2d-field] option', os => os.map(o => o.value)); g.name = g.fields.find(x => /displacement_magnitude/.test(x)); await page.selectOption('[data-p2d-field]', g.name); await settle(page, 400);
     await cutAt({x0: '0.00001', y0: '0.000002', x1: '0.00009', y1: '0.000002'}); g.onlyA = await words();
@@ -169,7 +170,7 @@ try {
     await page.screenshot({path: join(out, `compare-only-${tag}.png`), fullPage: true});
     await typeAndApply(page, 'materials.silicon', '[data-act-material="silicon"]', 'youngs_modulus', '169 GPa'); await runAndWait(page);
     await page.selectOption('[data-p2d-compare]', '2'); await settle(page, 600); g.onlyB = (await words()).left;
-    record(`K6g a field of one run only ${tag}`, /in Run 2 only/.test(g.onlyA.left) && /, 150 V has no difference b − a: in Run 2 only/.test(g.onlyA.absent) && /has no difference/.test(g.onlyA.cut) && /in Run 2 only/.test(g.onlyA.pair) && !g.onlyA.chart && g.onlyA.bar === '—' &&
+    record(`K6g a field of one run only ${tag}`, /in Run 2 only/.test(g.onlyA.left) && /, 150 V has no difference b − a: in Run 2 only/.test(g.onlyA.absent) && /has no difference/.test(g.onlyA.cut) && /in Run 2 only/.test(g.onlyA.pair) && !g.onlyA.chart && g.onlyA.bar === '—' && !/The map shows/.test(g.onlyA.shown) && /150 V has no difference b − a: in Run 2 only\. The map, the probe and the cut line are empty for it/.test(g.onlyA.shown) && /^The map shows b − a/.test(g.both.shown) && g.both.bar !== '—' &&
       /has no difference/.test(g.probe) && /in Run 2 only/.test(g.onlyB), g);
     record(`no errors, no horizontal scroll ${tag}`, !seen.console.length && !seen.pageErrors.length && await noScroll(page), {console: seen.console, pageErrors: seen.pageErrors});
     await page.close();
