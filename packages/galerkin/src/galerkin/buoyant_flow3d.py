@@ -762,8 +762,8 @@ def _face_mean(face, temperature):
 
 
 #: the cube's own onset over the fine one at n cells along its height (G7's method): a coarse mesh's onset is at most
-#: this far above the true one at n cells across the region's smallest extent (measured on ten boxes, 1.04 to 1.53
-#: at 1.35 to 3.16 cells, all at or below it)
+#: this far above the true one at n cells across the region's smallest extent (measured on ten boxes: from 2 cells on,
+#: 1.04 to 1.23, all at or below it; below 2 cells there is no factor)
 COARSE_ONSET_FACTOR = ((2, 1.55203), (3, 1.13550), (4, 1.05233), (5, 1.02411), (6, 1.01209), (12, 1.0))
 
 
