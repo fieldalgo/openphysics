@@ -946,8 +946,9 @@ def _twins(mesh, slave, master):
     return {int(n): position[key(n)] for n in np.unique(slave) if key(n) in position}
 
 
-def _contact_refusal(exc):
-    """The record's refusal of a ``simcase.ContactRefused`` (section 11.9)."""
+def _contact_refusal(exc, unknowns=None):
+    """The record's refusal of a ``simcase.ContactRefused`` (section 11.9); ``unknowns`` the solve's, for
+    ``contact_time``."""
     params = dict(reason=f"contact_{exc.reason}", bodies=exc.bodies, free=exc.free)
     if exc.reason == "free":
         return dict(ok=False, code="CAD_STRUCTURE_ANCHOR", refused="The supports and the contacts leave a group of "
@@ -959,8 +960,34 @@ def _contact_refusal(exc):
         return dict(ok=False, code="CAD_STRUCTURE", refused="After the solve the supports and the contacts leave a group "
                     "of bodies free along a motion the load does not push: where it sits is not decided.",
                     params=dict(params, one_way=exc.one_way))
+    if exc.reason == "time":
+        return dict(ok=False, code="CAD_STRUCTURE", refused=f"The contact solve of {int(unknowns):,} unknowns did not end "
+                    f"within the run's time: it stopped after {exc.duration:,.0f} s, in its active set {exc.sets}. Use a "
+                    "larger mesh size, or first order.",
+                    params=dict(reason="contact_time", duration_s=float(exc.duration), sets=int(exc.sets),
+                                unknowns=int(unknowns)))
     return dict(ok=False, code="CAD_STRUCTURE", refused="The contact solve did not settle where the contact presses.",
                 params=dict(reason="contact_settle", iterations=getattr(exc, "iterations", None)))
+
+
+def contact_second_check(direct, lifted, prescribed):
+    """Section 11.10's second step at order 2, where the factor (``direct``, ``cad_fill.contact_check``'s answer) does
+    not fit: the iterative solve's count (``cad_fill.contact_iterative_check``) where PyAMG loads, its two-level cycle
+    being what the iteration needs; without PyAMG, ``direct`` with ``iterative`` "unavailable", which refuses."""
+    from simcase import amg_available
+    from . import cad_fill
+    if not amg_available():
+        return dict(direct, iterative="unavailable")
+    return dict(cad_fill.contact_iterative_check(len(lifted.nodes), lifted.tets, lifted.unknowns - len(prescribed)),
+                direct_mb=direct["factor_mb"])
+
+
+def contact_solver_path(solution):
+    """An order 2 contact record's ``solver`` (version 16 section 15.5), as the engine reports its route: one direct
+    factor, or the iteration with the two-level cycle (AMG) and the engine's count of its iterations."""
+    if solution.factorized:
+        return dict(preconditioner=None, iterations=0, factorized=True)
+    return dict(preconditioner="amg", iterations=int(solution.inner_iterations), factorized=False)
 
 
 def contact_memory_refusal(check, vertices, order=1):
@@ -968,7 +995,13 @@ def contact_memory_refusal(check, vertices, order=1):
     limit_mb, element_order}``, ``need_mb`` the counted memory rounded up."""
     from . import cad_limits
     need, limit = math.ceil(check["factor_mb"]), cad_limits.limit_mb()
-    if check["method"] == "count":
+    if check.get("iterative") == "unavailable":
+        why = (f"would need about {need:,} MB to be factored, over the {limit:,} MB memory limit, and solving it "
+               "without a factor needs PyAMG, which is not installed (pip install pyamg)")
+    elif check["method"] == "iterative":
+        why = (f"would need about {need:,} MB even without a factor (about {math.ceil(check['direct_mb']):,} MB "
+               f"factored), over the {limit:,} MB memory limit")
+    elif check["method"] == "count":
         why = f"would need about {need:,} MB, over the {limit:,} MB memory limit"
     elif check["method"] == "count_capped":
         why = f"would need more memory than the {limit:,} MB limit allows: counting it alone passed its share of the limit"
@@ -996,6 +1029,10 @@ def _solve_contact(mesh, inputs, el, report, lifted=None):
         matched_edge_nodes(mesh, lifted, contacts)
         prescribed, owner = cad_structure_p2.supports(lifted, s)
         check = cad_fill.contact_check(lifted.nodes, lifted.tets, quadratic_source(mesh, lifted), prescribed)
+    factor = check["fits"]
+    if not factor and lifted is not None:
+        # section 11.10 at order 2: where the factor does not fit, the iteration without a factor, if that fits
+        check = contact_second_check(check, lifted, prescribed)
     if not check["fits"]:
         return contact_memory_refusal(check, sum(len(np.unique(mesh.galerkin.tagged_faces[a])) for a, _ in pairs),
                                       1 if lifted is None else 2)
@@ -1005,9 +1042,10 @@ def _solve_contact(mesh, inputs, el, report, lifted=None):
     try:
         solution, version, warnings = solve_matched_contact3d(
             mesh.galerkin, prescribed, E, el.nu, pairs, traction=el.traction, normals=normals,
-            quadratic=None if lifted is None else lifted.q, **el.body)
+            quadratic=None if lifted is None else lifted.q, before_factorization=lambda unknowns: factor,
+            duration=cad_structure_p2._time_limit_s(), **el.body)
     except ContactRefused as exc:
-        return _contact_refusal(exc)
+        return _contact_refusal(exc, check["unknowns"])
     except ValueError as exc:
         return _elastic_refusal(exc)
     if lifted is None:
@@ -1080,7 +1118,7 @@ def _solve_contact(mesh, inputs, el, report, lifted=None):
     # that meet at it do
     shape = dict(moved=lifted.placed.moved, straight_faces=lifted.placed.straight_faces) if lifted.curved else {}
     result.update(mesh=dict(element_order=2, quadratic_nodes=lifted.quadratic_nodes, **shape),
-                  solver=dict(preconditioner=None, iterations=0, factorized=True))
+                  solver=contact_solver_path(solution))
     _with_flat_maxima(result, mesh, vm)
     places = {}
     for i, (at, mises, _) in enumerate(lifted.nodal):
