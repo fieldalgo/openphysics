@@ -214,6 +214,28 @@ MEASURED = {
             "point lies (its y) is not gated."),
     },
 }
+# CT12's memory (section 11.10): the budgets set on the server's own counts (claude/cad17-contact-server 77eb876a0f,
+# its count functions read during runs of this model): at h 0.6 mm the order 2 factor counts 2,716 MB (a measured
+# peak of 3,405 MB when factored), the iteration 1,078 MB (peak 1,038 MB) and the mesh's estimate before meshing
+# 1,407 MB; at order 1 the factor counts 257 MB (peak 309 MB) and the mesh's estimate is 442 MB
+MEMORY12 = {
+    "h_mm": 0.6, "direct_mb": 4500, "iterative_mb": 2000, "fits_o1_mb": 443,
+    "text": (
+        "The memory (section 11.10), on CT1's blocks at h 0.6 mm (about 27,000 tetrahedra), the budgets set on the "
+        "server's own counts of this model: at order 2 the factor counts 2,716 MB (a measured peak of 3,405 MB), the "
+        "iteration 1,078 MB (peak 1,038 MB), the mesh's own estimate before meshing 1,407 MB. At 4,500 MB the run "
+        "factors: solver {preconditioner null, iterations 0, factorized true} and CT1's uniform state at 1e-9. At "
+        "2,000 MB the factor does not fit and the iteration does: solver {preconditioner amg, iterations > 0, "
+        "factorized false}, the normal force 1000 N within 1e-8 and the displacement within 1e-8 of the largest of the "
+        "factored run's. At 2,000 MB on a machine without PyAMG (the runner hides it from the solve) the run is refused "
+        "with contact_memory, unknowns, contact_vertices, need_mb and direct_mb above limit_mb, limit_mb as set, "
+        "element_order 2 and iterative unavailable. A refusal with PyAMG present is not reachable through the memory "
+        "setting: the iteration's count (about 40 kB per tetrahedron and what the run holds) stays below the mesh's "
+        "own estimate (57 kB per tetrahedron), so a budget that lets the mesh through lets the iteration through. At "
+        "order 1 the factor counts 257 MB, below the mesh's estimate of 442 MB, so no budget reaches contact_memory on "
+        "a model of minutes; instead, at 443 MB, a run that fits (measured peak 309 MB) must solve, as section 11.10 "
+        "says no run that fits is refused: CT1's uniform state at 1e-9."),
+}
 PATCH = 1e-9          # a state the elements represent exactly: rounding only (CT1, CT2, CT3, CT11, CT14a)
 
 
@@ -718,33 +740,42 @@ def build():
              "why": "a state that is not a value of the grammar"},
             {"interface": contact("body3", "body7"), "document_version": 16, "study": {"kind": "structural"},
              "h_mm": 2.5, "code": "CAD_SCHEMA", "path": "/interfaces/0/state",
-             "why": "contact in a version 16 document"},
-            {"interface": contact("body3", "body7"), "env": {"OPENPHYSICS_CAD_MEMORY_LIMIT_MB": "the run's memory "
-                                                                  "count minus 100, read from the contact_memory "
-                                                                  "refusal of a first run at 1 MB"},
-             "study": study(2), "h_mm": 1.0, "code": "CAD_STRUCTURE",
-             "params": {"reason": "contact_memory", "unknowns": "> 0", "contact_vertices": "> 0",
-                        "need_mb": "> limit_mb", "limit_mb": "as set", "element_order": 2},
-             "why": "the count above the run's memory (section 11.10); the count's figures are not fixed yet",
-             "deferred": ("a fault of this fixture, decided by the coordinator (2027-01-01): the count read from a "
-                          "refusal that did not finish counting (688 MB at a 489 MB limit) is an upper bound; the count "
-                          "that finishes (430 MB at 588 MB) minus 100 is below the mesh's own estimate before meshing "
-                          "(488 MB), so this model cannot reach contact_memory. Rewritten, with a model whose contact "
-                          "count is above that estimate, once the engine's iterative solve changes the order 2 count")}]]
+             "why": "contact in a version 16 document"}]]
         # the thermo_structural refusal on a document a thermo_structural study can run but for the pair: CT9a's
         # heat conditions and conductors, so that no earlier check (the heat supports) answers first
         + [{"op": "start", "fixture": "stack"}, *hot, *holding,
            {"op": "refused", "interface": contact("body3", "body7"),
             "study": {"kind": "thermo_structural", "reference_kelvin": 300.0}, "h_mm": 2.5, "code": "CAD_STRUCTURE",
-            "params": {"reason": "contact_kind", "pairs": ["~body3|body7"]}, "why": "a thermo_structural study with a contact pair (section 11.4)"}],
+            "params": {"reason": "contact_kind", "pairs": ["~body3|body7"]}, "why": "a thermo_structural study with a contact pair (section 11.4)"}]
+        # the memory of section 11.10 on CT1's blocks at h 0.6 mm: order 2 factored, iterated, refused without PyAMG;
+        # order 1 a run that fits solves
+        + [{"op": "start", "fixture": "stack"}, material("body3", "steel"), material("body7", "steel"), *holding,
+           cond("pressure", [upper("end")], pa=1e7),
+           {"op": "run", "label": "direct", "interface": contact("body3", "body7"), "study": study(2),
+            "h_mm": MEMORY12["h_mm"], "env": {"OPENPHYSICS_CAD_MEMORY_LIMIT_MB": str(MEMORY12["direct_mb"])},
+            "expect": {**uniform_expect(stack, 1e7, 100.0, "lower", "~body3|body7"),
+                       "solver": {"value": {"preconditioner": None, "iterations": 0, "factorized": True}}}},
+           {"op": "run", "label": "iterative", "interface": contact("body3", "body7"), "study": study(2),
+            "h_mm": MEMORY12["h_mm"], "env": {"OPENPHYSICS_CAD_MEMORY_LIMIT_MB": str(MEMORY12["iterative_mb"])},
+            "expect": {"solver": {"value": {"preconditioner": "amg", "iterations": "> 0", "factorized": False}},
+                       "contacts": {"~body3|body7": {"normal_force_n": {"value": 1000.0, "tol": {"rel": 1e-8}}}}}},
+           {"op": "compare_runs", "labels": ["direct", "iterative"], "field": "displacement",
+            "tol": {"abs_of_max": 1e-8}},
+           {"op": "refused", "label": "no_pyamg", "interface": contact("body3", "body7"), "study": study(2),
+            "h_mm": MEMORY12["h_mm"], "env": {"OPENPHYSICS_CAD_MEMORY_LIMIT_MB": str(MEMORY12["iterative_mb"])},
+            "without": ["pyamg"], "code": "CAD_STRUCTURE",
+            "params": {"reason": "contact_memory", "unknowns": "> 0", "contact_vertices": "> 0", "need_mb": "> limit_mb",
+                       "limit_mb": "as set", "element_order": 2, "direct_mb": "> limit_mb", "iterative": "unavailable"},
+            "why": "order 2 without PyAMG where the factor does not fit (section 11.10)"},
+           {"op": "run", "label": "fits_o1", "interface": contact("body3", "body7"), "study": study(1),
+            "h_mm": MEMORY12["h_mm"], "env": {"OPENPHYSICS_CAD_MEMORY_LIMIT_MB": str(MEMORY12["fits_o1_mb"])},
+            "expect": uniform_expect(stack, 1e7, 100.0, "lower", "~body3|body7")}],
         "expect_text": (
             "On CT1's document: a state 'sliding' is refused with CAD_SCHEMA at /interfaces/0/state; so is "
             "'contact' in a version 16 document; a thermo_structural study with the contact pair with CAD_STRUCTURE, "
             "reason contact_kind, pairs [~body3|body7] (on CT1's blocks with CT9a's conductors and heat conditions, so that the study "
             "could run but for the pair); a run whose memory count is above its limit with contact_memory and its params, the "
-            "limit set below the count the refusal itself reports (section 11.10 fixes no figure yet; deferred: on "
-            "this model the finished count minus 100 falls below the mesh's own memory estimate, so the item waits for "
-            "a model the coordinator will choose). "
+            "memory of section 11.10 below. " + MEMORY12["text"] + " "
             "contact_free and contact_lifts are CT7's and CT8's (and CT5's, CT15's, CT16's and CT17's), "
             "contact_unfixed CT17's. contact_settle and the record "
             "check (reason contact) are the engine's and the server's own failures and are not made to happen here; "
@@ -954,6 +985,28 @@ def build():
             "1e-9; any motion that takes the block off the wall without closing the floor is one). With the 100 N toward the wall: "
             "the run solves, the wall's force on the block is (100, 0, 0) N and the floor's (0, 0, 1000) N (1e-9)."),
     })
+    # CT18: the contact solve stops itself at the run's time left
+    cases.append({
+        "id": "CT18", "criteria": [8], "status": "registered",
+        "title": "A contact solve given less time than it needs stops itself between its solves: contact_time",
+        "start": "stack",
+        "steps": [material("body3", "steel"), material("body7", "steel"), *holding,
+                  cond("pressure", [upper("end")], pa=1e7),
+                  {"op": "refused", "label": "time", "interface": contact("body3", "body7"), "study": study(2),
+                   "h_mm": MEMORY12["h_mm"], "env": {"OPENPHYSICS_CAD_MEMORY_LIMIT_MB": str(MEMORY12["iterative_mb"])},
+                   "time_limit_s": 15, "code": "CAD_STRUCTURE",
+                   "params": {"reason": "contact_time", "duration_s": "> 0", "sets": "> 0", "unknowns": "> 0"},
+                   "duration_at_most_s": 15,
+                   "if_solved": "not reached (a machine that solves it within the limit): reported as not run"}],
+        "expect_text": (
+            "CT12's iterated run (CT1's blocks at h 0.6 mm, order 2, 2,000 MB, the iteration's route) with the run's "
+            "time limit set to 15 s by the runner (the study's time limit, a module setting of the server): the contact "
+            "solve is given the time the run has left and stops itself between its solves (section 11.10), refused with "
+            "CAD_STRUCTURE, reason contact_time, duration_s above 0 and at most 15, sets at least 1 and unknowns above "
+            "0 (on the server's 77eb876a0f, measured: 6.1 s, 2 sets, 120,901 unknowns), not with CAD_RUN_TIMEOUT. A "
+            "machine fast enough to finish within 15 s does not reach the refusal; the step is then reported as not "
+            "run, never as passed."),
+    })
     return cases, lame, beams
 
 
@@ -1021,6 +1074,11 @@ def corpus():
             "records_unchanged": "Run corpora before and after and compare their records.",
             "deferred": "(a key of a step) The step is not run, for the reason given, until the case is rewritten; "
                         "reported as not run, never as passed.",
+            "without": "(a key of a run or refused step) Modules the solve cannot import meanwhile, as on a machine "
+                       "without them; the runner puts a stub that raises ImportError first on the solve's import "
+                       "path.",
+            "time_limit_s": "(a key of a run or refused step) The study run's time limit set to this meanwhile (the "
+                            "server's TIME_LIMIT_S); if_solved: what a run that solves within it is reported as.",
             "records_equal": "Run the study (also_studies beside it in the document) once with each of the two "
                              "interface entries and compare the two records as compare says; state_named: the "
                              "state the record names for the pair.",
