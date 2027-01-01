@@ -13,6 +13,7 @@
   The engine's plain-balance warning is `W-ENERGY-BALANCE`, its "inflow without temperature" is `W-BACKFLOW-TEMPERATURE`, and its refusal of differences below its rounding is `E-CONTRACT` at `prescribed_temperature`. Raised after the solve, `W-BACKFLOW-TEMPERATURE` is refused by `simcase run --strict` unless acknowledged. `W-TOP-IS-A-SIDE` is not raised for a physics entry whose `gravitational_acceleration` points along y only: there `top` and `bottom` are the upper and lower faces.
   
   `E-CONTINUATION-STOPPED` carries the count of stalled linear solves. Examples: a 20 mm side-heated air cube (Ra 1.0e4, Nu 1.96 on its 6 mm mesh) and a double-glazing unit with two 20 mm gaps, whose 10 mm mesh carries `W-THERMAL-LAYER`. A run equals the direct engine call bit for bit; at 300 K more the cube's flow moves by 1.2e-15. See [natural convection in 3D documents](docs/packages/simcase/buoyant_flow3d.md).
+- `simcase`: **`I-REST-BETWEEN-ONSETS` in `thermal.buoyant3d`.** A closed box of unequal widths at rest below the onset measured on its own mesh, but above the onset of the square box of its wider width, is noted, and its rest above that onset is warned `W-REST-ABOVE-ONSET`.
 
 ## 한국어
 
@@ -27,3 +28,4 @@
   엔진의 단순 수지 경고는 `W-ENERGY-BALANCE`, "inflow without temperature"는 `W-BACKFLOW-TEMPERATURE`, 반올림보다 작은 차이에 대한 거부는 `prescribed_temperature`의 `E-CONTRACT`가 됩니다. 풀이 뒤에 나오는 `W-BACKFLOW-TEMPERATURE`는 인정하지 않으면 `simcase run --strict`가 거부합니다. `gravitational_acceleration`이 y 방향만 가리키는 물리 항목에는 `W-TOP-IS-A-SIDE`를 내지 않습니다: 그때 `top`과 `bottom`이 위아래 면입니다.
   
   `E-CONTINUATION-STOPPED`가 멈춘 선형 풀이 수를 가집니다. 예제: 옆면을 데운 20 mm 공기 정육면체(Ra 1.0e4, 6 mm 메시에서 Nu 1.96)와 20 mm 공기층 둘의 이중 유리(10 mm 메시에서 `W-THERMAL-LAYER`가 나옴). 실행은 직접 부른 엔진과 비트 단위로 같고, 300 K를 더해도 정육면체의 유동은 1.2e-15만 움직입니다. [3D 문서의 자연 대류](packages/simcase/buoyant_flow3d.md) 참고.
+- `simcase`: **`thermal.buoyant3d`의 `I-REST-BETWEEN-ONSETS`.** 너비가 다른 닫힌 상자가 넓은 쪽 너비의 정사각 상자 임계값 위이지만 자기 메시에서 잰 임계값 아래에서 정지해 있으면 알리고, 그 임계 위의 정지는 `W-REST-ABOVE-ONSET`으로 경고합니다.
