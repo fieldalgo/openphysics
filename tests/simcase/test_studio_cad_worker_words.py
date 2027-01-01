@@ -6,6 +6,7 @@ kernel commit, so that neither reads as a fault of the document. A stand-in work
 worker is needed.
 """
 import json
+import os
 import stat
 import sys
 
@@ -17,6 +18,21 @@ DOC = {"format": "openphysics-cad", "version": 16, "name": "empty", "unit": "mm"
        "workplanes": [], "commands": [], "materials": [], "bodies": [], "interfaces": [], "conditions": [], "studies": []}
 
 
+def stand_in(folder, reply):
+    """A worker that reads its input and prints ``reply``: a #! script, or on Windows, whose CreateProcess runs no #!
+    script, the same Python behind a .bat launcher (as test_studio_cad_step_routes' worker)."""
+    script = folder / "worker.py"
+    script.write_text(f"import sys\nsys.stdin.read()\nprint({json.dumps(json.dumps(reply))})\n")
+    if os.name == "nt":  # %~dp0 is the launcher's own folder
+        launcher = folder / "worker.bat"
+        launcher.write_bytes(f'@"{sys.executable}" "%~dp0{script.name}" %*\r\n'.encode("mbcs"))
+        return launcher
+    launcher = folder / "worker"
+    launcher.write_text(f"#!{sys.executable}\n" + script.read_text())
+    launcher.chmod(launcher.stat().st_mode | stat.S_IEXEC)
+    return launcher
+
+
 def test_no_worker_says_what_to_install(monkeypatch):
     monkeypatch.setattr(cad_replay, "worker_path", lambda: None)
     reply = cad_replay.replay(DOC)
@@ -26,11 +42,9 @@ def test_no_worker_says_what_to_install(monkeypatch):
 
 
 def test_a_worker_of_another_release_gives_both_sides(monkeypatch, tmp_path):
-    stand_in = tmp_path / "worker"
     reply = {"ok": True, "protocol": 3, "kernel_commit": "0123456789abcdef0123", "stage": "empty"}
-    stand_in.write_text(f"#!{sys.executable}\nimport sys\nsys.stdin.read()\nprint({json.dumps(json.dumps(reply))})\n")
-    stand_in.chmod(stand_in.stat().st_mode | stat.S_IEXEC)
-    monkeypatch.setattr(cad_replay, "worker_path", lambda: str(stand_in))
+    worker = stand_in(tmp_path, reply)
+    monkeypatch.setattr(cad_replay, "worker_path", lambda: str(worker))
     got = cad_replay.replay(DOC)
     assert (got["ok"], got["code"]) == (False, "CAD_VERSION")
     assert got["params"] == {"reason": "worker", "protocol": 3, "kernel": "0123456789abcdef0123",
@@ -50,10 +64,8 @@ def test_a_worker_reply_without_its_protocol_or_kernel_gives_null(monkeypatch, t
              "document": DOC, "solids": []}
     for key in (["protocol", "kernel_commit"] if missing == "both" else [missing]):
         del reply[key]
-    stand_in = tmp_path / "worker"
-    stand_in.write_text(f"#!{sys.executable}\nimport sys\nsys.stdin.read()\nprint({json.dumps(json.dumps(reply))})\n")
-    stand_in.chmod(stand_in.stat().st_mode | stat.S_IEXEC)
-    monkeypatch.setattr(cad_replay, "worker_path", lambda: str(stand_in))
+    worker = stand_in(tmp_path, reply)
+    monkeypatch.setattr(cad_replay, "worker_path", lambda: str(worker))
     got = {"replay": lambda: cad_replay.replay(DOC), "upgrade": lambda: cad_replay.upgrade(DOC),
            "step_list": lambda: cad_replay.step_list("part.step", "ISO-10303-21;\nEND-ISO-10303-21;\n")}[route]()
     assert (got["ok"], got["code"], got["params"]["reason"]) == (False, "CAD_VERSION", "worker")
