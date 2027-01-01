@@ -840,6 +840,7 @@ def test_a_contact_inside_one_bonded_group_is_refused_before_meshing(native):
     assert list(params) == ["reason", "pair", "bodies", "bonded"] and params["reason"] == "contact_same_group"
     assert params["pair"] == "~body6|body9" and params["bodies"] == ["body6", "body9"]
     assert sorted(params["bonded"]) == ["~body3|body6", "~body3|body9"]
+    assert "alone parts them: ~body3|body6, ~body3|body9." in refusal["refused"]
     apart = dict(doc, interfaces=doc["interfaces"] + [{"bodies": ["body3", "body9"], "state": "separated"}])
     assert "refusal" not in cad_study.check(apart, "study99", 5.0)
     # a study that leaves the plate out does not count it, nor its bonded pairs: the two blocks are not one group there;
@@ -953,3 +954,13 @@ def test_a_refusal_in_a_study_listing_its_bodies_is_returned_as_it_is():
     mesh = types.SimpleNamespace(whole=[0, 1], cells=[[0, 1, 2, 3]])
     assert cad_structure.listed_record(dict(refused), mesh, dict(kind="structural", unused_conditions=["bc1"])) == refused
 
+
+def test_the_same_group_advice_names_the_pairs_that_alone_part_the_two_bodies():
+    """Section 11.9: on a chain, each bonded pair between the two bodies parts them alone and is named; on a ring
+    (joined two ways) none does, and the advice asks for enough of them."""
+    from simcase.studio import cad_structure
+    t = lambda tag: dict(tag=tag, bodies=tag[1:].split("|"))                           # noqa: E731
+    chain = [t("~a|c"), t("~b|c")]
+    assert not cad_structure._joined_without(chain, "~a|c", "a", "b")
+    ring = chain + [t("~a|d"), t("~b|d")]
+    assert all(cad_structure._joined_without(ring, x["tag"], "a", "b") for x in ring)
