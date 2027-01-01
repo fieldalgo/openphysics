@@ -1765,6 +1765,10 @@ def _record_surface(s, solid, key):
                        temperature_max=dict(value=s["temperature_range"][1], unit="K"))
     for key, value in s.get("stress_ranges", {}).items():
         surface[key] = dict(value=value, unit="Pa")
+    if "contact_pressure" in s:                          # cad_document_v17.md section 11.8
+        surface["contact_pressure"] = s["contact_pressure"]
+        for key, value in s["contact_ranges"].items():
+            surface[key] = dict(value=value, unit="Pa")
     return surface
 
 
