@@ -25,7 +25,8 @@ GMRES, each step one solve with that factor, passing sets to a rough tolerance a
 is positive definite whenever the supports and every contact pressed hold the bodies, which the check before the solve
 ensures. A set that is not settled within ``SET_LIMIT`` (200) sets, or one seen before, raises ``ContactConvergenceError``.
 
-Limits of this stage: first-order tetrahedra; no friction, large sliding, thermal strain, self contact, or faces that
+The body's mesh sets the element order: Mesh3D four-node tetrahedra, QuadraticMesh3D or CurvedMesh3D ten-node ones
+(the pressure on the vertices at both orders). Limits of this stage: a direct factor at second order; no friction, large sliding, thermal strain, self contact, or faces that
 do not touch at the start. Every body in a contact pair must be one connected piece. See
 docs/packages/galerkin/matched_contact3d.md.
 """
@@ -42,10 +43,15 @@ from scipy.optimize import linprog
 from scipy.spatial import cKDTree
 
 from . import _elasticity3d
+from ._curved_bulk3d import CurvedBulk
 from ._public import ResultSurface
+from ._quadratic_bulk3d import QuadraticBulk
 from .contact2d import ContactConvergenceError
 from .contact3d import ContactPair3D, ElasticBody3D
 from .core.cholesky import Fronts, NotPositive
+from .curved_mesh3d import CurvedMesh3D
+from .mesh3d import Mesh3D
+from .quadratic_mesh3d import QuadraticMesh3D
 
 __all__ = ["ContactHoldingError", "CurvedContactWarning", "MatchedContactSurface3DResult", "MatchedContact3DResult",
            "solve_matched_contact_3d", "ContactConvergenceError", "fitted_normals", "patch_normals", "SURFACE_KINDS"]
@@ -186,37 +192,64 @@ def _triangle_rule(n):
     return np.column_stack([1 - l1 - l2, l1, l2]), (2 * np.outer(w, w) * (1 - a)).ravel()
 
 
+def _triangle_shapes(bary, width):
+    """Values (q, width) and derivatives along the second and third barycentric coordinates (the first being 1 minus
+    them) of the 3 linear or 6 quadratic shape functions of a triangle, the quadratic ones at the vertices, then the
+    middles of edges 01, 12 and 20."""
+    l0, l1, l2 = bary.T
+    if width == 3:
+        one = np.ones_like(l0)
+        return bary, np.column_stack([-one, one, 0 * one]), np.column_stack([-one, 0 * one, one])
+    value = np.column_stack([l0 * (2 * l0 - 1), l1 * (2 * l1 - 1), l2 * (2 * l2 - 1), 4 * l0 * l1, 4 * l1 * l2, 4 * l2 * l0])
+    d1 = np.column_stack([1 - 4 * l0, 4 * l1 - 1, 0 * l0, 4 * (l0 - l1), 4 * l2, -4 * l2])
+    d2 = np.column_stack([1 - 4 * l0, 0 * l0, 4 * l2 - 1, -4 * l1, 4 * l1, 4 * (l0 - l2)])
+    return value, d1, d2
+
+
 def _body(index, body, in_pair):
+    """A body's system. Its mesh sets the order: a Mesh3D is solved with four-node tetrahedra, a QuadraticMesh3D or a
+    CurvedMesh3D with ten-node ones (their supports are checked on the vertices, as galerkin.elasticity3d does)."""
     if not isinstance(body, ElasticBody3D):
         raise ValueError(f"body {index}: must be an ElasticBody3D")
     mesh = body.mesh
-    gradients, volumes = _elasticity3d.element_geometry(mesh)
-    young, _, shear, lame = _elasticity3d.elastic_moduli(mesh, body.youngs_modulus, body.poisson_ratio)
-    k = _elasticity3d.stiffness_matrix(mesh, gradients, volumes, shear, lame).tocsr()
-    load = np.asarray(_elasticity3d.applied_load(mesh, volumes, body.body_force_density, body.traction), float)
+    quadratic = not isinstance(mesh, Mesh3D)
+    linear = mesh.linear_mesh if quadratic else mesh
+    gradients, volumes = _elasticity3d.element_geometry(linear)
+    bulk = shear = lame = None
+    if quadratic:
+        Bulk = CurvedBulk if isinstance(mesh, CurvedMesh3D) else QuadraticBulk
+        bulk = Bulk(mesh, youngs_modulus=body.youngs_modulus, poisson_ratio=body.poisson_ratio,
+                    body_force_density=body.body_force_density, traction=body.traction)
+        k, load = bulk.stiffness.tocsr(), np.asarray(bulk.applied, float)
+    else:
+        _, _, shear, lame = _elasticity3d.elastic_moduli(mesh, body.youngs_modulus, body.poisson_ratio)
+        k = _elasticity3d.stiffness_matrix(mesh, gradients, volumes, shear, lame).tocsr()
+        load = np.asarray(_elasticity3d.applied_load(mesh, volumes, body.body_force_density, body.traction), float)
+    prescribed = _elasticity3d.constrained_dofs(mesh, body.prescribed_displacement, allow_rigid_modes=True)
     if in_pair:
-        prescribed = _elasticity3d.constrained_dofs(mesh, body.prescribed_displacement, allow_rigid_modes=True)
-        if _elasticity3d.solid_components(mesh)[0] != 1:
+        if _elasticity3d.solid_components(linear)[0] != 1:
             raise ValueError(f"body {index}: a body in a contact pair must be one connected piece; give each piece as a body")
     else:
+        vertices = {key: value for key, value in body.prescribed_displacement.items() if int(key[0]) < linear.num_nodes}
         try:
-            prescribed = _elasticity3d.constrained_dofs(mesh, body.prescribed_displacement)
+            held = _elasticity3d.constrained_dofs(linear, vertices)
         except ValueError as exc:
             if "rigid-body modes" in str(exc):
                 raise ValueError(f"body {index}: it is in no contact pair and its prescribed_displacement does not hold "
                                  "it against rigid motion") from exc
             raise
         try:
-            _elasticity3d.refuse_free_parts(mesh, prescribed)
+            _elasticity3d.refuse_free_parts(linear, held)
         except ValueError as exc:
             raise ValueError(f"body {index}: {exc}") from None
     fixed = np.fromiter(prescribed, dtype=int, count=len(prescribed))
     values = np.fromiter(prescribed.values(), dtype=float, count=len(prescribed))
     order = np.argsort(fixed)
     x = np.asarray(mesh.nodes, float)
-    centroid = np.einsum("t,ti->i", volumes, x[mesh.tets].mean(axis=1)) / volumes.sum()
-    return dict(mesh=mesh, x=x, gradients=gradients, shear=shear, lame=lame, k=k, load=load.ravel(),
-                fixed=fixed[order], values=values[order], centroid=centroid,
+    corners = np.asarray(linear.nodes, float)
+    centroid = np.einsum("t,ti->i", volumes, corners[linear.tets].mean(axis=1)) / volumes.sum()
+    return dict(mesh=mesh, x=x, gradients=gradients, shear=shear, lame=lame, bulk=bulk, k=k, load=load.ravel(),
+                fixed=fixed[order], values=values[order], centroid=centroid, order=2 if quadratic else 1,
                 size=float(np.linalg.norm(np.ptp(x, axis=0))) / 2)
 
 
@@ -243,8 +276,9 @@ def _faces(index, system, tag, name):
     if not isinstance(tag, str) or tag not in mesh.tagged_faces:
         raise ValueError(f"contact pair {index}: {name} tagged_faces tag {tag!r} not found")
     faces = np.asarray(mesh.tagged_faces[tag], dtype=int)
-    if faces.ndim != 2 or faces.shape[1] != 3 or not len(faces):
-        raise ValueError(f"contact pair {index}: {name} tag {tag!r} must hold (F, 3) node triples")
+    width = 6 if system["order"] == 2 else 3
+    if faces.ndim != 2 or faces.shape[1] != width or not len(faces):
+        raise ValueError(f"contact pair {index}: {name} tag {tag!r} must hold (F, {width}) face nodes")
     return faces
 
 
@@ -257,8 +291,8 @@ def _match(index, slave, master, faces, master_faces, size):
         raise ValueError(f"contact pair {index}: its slave and master faces do not coincide node for node (a slave vertex "
                          f"is {distance.max():.3g} m from every master vertex); this solver takes matched meshes only")
     twins = nodes[near].reshape(faces.shape)
-    own = np.sort(master_faces, axis=1)
-    found = np.sort(twins, axis=1)
+    own = np.sort(master_faces[:, :3], axis=1)                                       # the faces by their vertices
+    found = np.sort(twins[:, :3], axis=1)
     key = lambda t: (t[:, 0] * (len(master["x"]) + 1) + t[:, 1]) * (len(master["x"]) + 1) + t[:, 2]   # noqa: E731
     if len(own) != len(found) or not np.array_equal(np.unique(key(own)), np.unique(key(found))) or len(np.unique(key(found))) != len(found):
         raise ValueError(f"contact pair {index}: its slave and master faces do not coincide face for face")
@@ -272,14 +306,17 @@ def _pair(index, pair, systems, offsets, size, normals):
     slave, master = systems[si], systems[mi]
     faces = _faces(index, slave, stag, "slave")
     twins = _match(index, slave, master, faces, _faces(index, master, mtag, "master"), size)
-    p = slave["x"][faces]
-    cross = np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0])
-    area = np.linalg.norm(cross, axis=1) / 2
-    facet = cross / (2 * area[:, None])
-    # the winding of tagged_faces gives the outward normal, as in galerkin.contact3d
+    # the faces' map from the reference triangle, through their 3 or 6 nodes: points, area weights and normals
     bary, weight = _triangle_rule(RULE_POINTS)
-    points = np.einsum("qk,fki->qfi", bary, p)
-    n = np.broadcast_to(facet, points.shape)
+    value, d1, d2 = _triangle_shapes(bary, faces.shape[1])
+    p = slave["x"][faces]                                                               # (F, nodes, 3)
+    points = np.einsum("qc,fci->qfi", value, p)
+    cross = np.cross(np.einsum("qc,fci->qfi", d1, p), np.einsum("qc,fci->qfi", d2, p))
+    jac = np.linalg.norm(cross, axis=-1)                                                # twice the area per reference area
+    n = cross / jac[..., None]
+    w = weight[:, None] * jac / 2                                                       # (q, f) area weights
+    area = w.sum(axis=0)
+    # the winding of tagged_faces gives the outward normal, as in galerkin.contact3d
     curved = False
     if normals is not None:
         given = np.asarray(normals(points.reshape(-1, 3), np.ascontiguousarray(n).reshape(-1, 3)), dtype=float)
@@ -292,12 +329,12 @@ def _pair(index, pair, systems, offsets, size, normals):
         facing = np.einsum("qfi,qfi->qf", given, n)
         if np.any(facing <= 0):
             raise ValueError(f"contact pair {index}: its normals must point out of the slave body, as its faces' winding does")
-        curved = bool(np.arccos(np.clip(facing, -1, 1)).max() > CURVED)
+        curved = bool(slave["order"] == 1 and np.arccos(np.clip(facing, -1, 1)).max() > CURVED)
         n = given
-    rows, rowof = np.unique(faces, return_inverse=True)
-    rowof = rowof.reshape(faces.shape)
-    w = weight[:, None] * area                                                          # (q, f)
-    part = np.einsum("qf,qa,qc,qfi->faci", w, bary, bary, n, optimize=True)            # row a, node c, component i
+    corners = faces[:, :3]
+    rows, rowof = np.unique(corners, return_inverse=True)                                # the pressure at the vertices
+    rowof = rowof.reshape(corners.shape)
+    part = np.einsum("qf,qa,qc,qfi->faci", w, bary, value, n, optimize=True)           # row a, node c, component i
     count = offsets[-1]
     cols = lambda body, tri: (offsets[body] + 3 * tri[:, None, :, None] + np.arange(3)).astype(np.int64)  # noqa: E731
     r = np.broadcast_to(rowof[:, :, None, None], part.shape).ravel()
@@ -306,7 +343,7 @@ def _pair(index, pair, systems, offsets, size, normals):
     vertex = np.zeros(len(rows))
     np.add.at(vertex, rowof, np.einsum("qf,qa->fa", w, bary))
     twin = np.zeros(len(rows), dtype=int)
-    twin[rowof.ravel()] = twins.ravel()
+    twin[rowof.ravel()] = twins[:, :3].ravel()
     # the normal at each vertex (its hat-weighted mean) and the rows of the relative normal motion there, pointwise
     normal = np.zeros((len(rows), 3))
     np.add.at(normal, rowof, np.einsum("qf,qa,qfi->fai", w, bary, n))
@@ -315,7 +352,7 @@ def _pair(index, pair, systems, offsets, size, normals):
     D = (sp.coo_matrix((normal.ravel(), (r3, (offsets[mi] + 3 * twin[:, None] + np.arange(3)).ravel())), shape=(len(rows), count))
          - sp.coo_matrix((normal.ravel(), (r3, (offsets[si] + 3 * rows[:, None] + np.arange(3)).ravel())), shape=(len(rows), count))).tocsr()
     return dict(slave=si, master=mi, faces=faces, rowof=rowof, nodes=rows, twin=twin, G=G, D=D, weight=vertex, area=area,
-                curved=curved)
+                curved=curved, links=(faces.ravel(), twins.ravel()))
 
 
 # ----------------------------------------------------------------------------- holding
@@ -535,8 +572,9 @@ class _Once:
 def solve_matched_contact_3d(bodies, contact_pairs, *, normals=None):
     """Frictionless contact of P1 bodies on faces that match node for node; supports and contacts hold them together.
 
-    bodies: a sequence of ``ElasticBody3D``. A body in a contact pair may have few or no prescribed displacements where
-    its contacts hold it; a body in none must be held by its own. contact_pairs: ``ContactPair3D`` with
+    bodies: a sequence of ``ElasticBody3D``, its mesh a Mesh3D (four-node tetrahedra) or a QuadraticMesh3D or
+    CurvedMesh3D (ten-node ones). A body in a contact pair may have few or no prescribed displacements where its
+    contacts hold it; a body in none must be held by its own. contact_pairs: ``ContactPair3D`` with
     slave = (body, tagged_faces tag) and master = (another body, tag), whose faces coincide vertex for vertex.
     normals: None, or one entry per pair, None or callable(points (Q, 3), facet_normals (Q, 3)) -> (Q, 3) outward unit
     normals of the slave's surface (a CAD face's own); None takes the facet normal.
@@ -594,9 +632,9 @@ def solve_matched_contact_3d(bodies, contact_pairs, *, normals=None):
     # the solve
     free_dofs = np.setdiff1d(np.arange(offsets[-1]), fixed)
     group = np.arange(offsets[-1] // 3)
-    link = sp.coo_matrix((np.ones(sum(len(pr["nodes"]) for pr in pairs)),
-                          (np.concatenate([offsets[pr["slave"]] // 3 + pr["nodes"] for pr in pairs]),
-                           np.concatenate([offsets[pr["master"]] // 3 + pr["twin"] for pr in pairs]))),
+    link = sp.coo_matrix((np.ones(sum(len(pr["links"][0]) for pr in pairs)),
+                          (np.concatenate([offsets[pr["slave"]] // 3 + pr["links"][0] for pr in pairs]),
+                           np.concatenate([offsets[pr["master"]] // 3 + pr["links"][1] for pr in pairs]))),
                          shape=(len(group), len(group)))
     group = sp.csgraph.connected_components(link, directed=False)[1]
     points = np.vstack([s["x"] for s in systems])
@@ -636,7 +674,10 @@ def solve_matched_contact_3d(bodies, contact_pairs, *, normals=None):
     for b, s in enumerate(systems):
         part = slice(offsets[b], offsets[b + 1])
         ub = u[part].reshape(-1, 3)
-        strain, stress = _elasticity3d.strain_stress(s["mesh"], ub, s["gradients"], s["shear"], s["lame"])
+        if s["bulk"] is not None:
+            strain, stress = s["bulk"].fields(ub)[:2]
+        else:
+            strain, stress = _elasticity3d.strain_stress(s["mesh"], ub, s["gradients"], s["shear"], s["lame"])
         for name, value in (("displacement", ub), ("strain", strain), ("stress", stress),
                             ("applied_force", f[part].reshape(-1, 3)), ("reaction_force", reaction[part].reshape(-1, 3)),
                             ("contact_force", contact[part].reshape(-1, 3))):

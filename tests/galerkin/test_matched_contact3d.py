@@ -597,3 +597,87 @@ def test_the_lifts_certificate_moves_no_support_closes_no_contact_and_does_work(
     assert support <= 1e-12
     assert closing >= -1e-12
     assert work > 0
+
+
+# ---- second order: the body's mesh a QuadraticMesh3D or a CurvedMesh3D -----------------------------------------------
+
+def _second(meshes):
+    from galerkin.quadratic_mesh3d import QuadraticMesh3D
+    return [QuadraticMesh3D(m) for m in meshes]
+
+
+def test_second_order_uniform_compression_is_exact():
+    linear, _, pairs = column(2)
+    meshes = _second(linear)
+    bodies = [body(meshes[0], {**symmetric(meshes[0]), **hold(meshes[0], "z0", 2)}),
+              body(meshes[1], symmetric(meshes[1]), {"z1": (0.0, 0.0, -P)})]
+    r = solve_matched_contact_3d(bodies, pairs)
+    c = r.contact[0]
+    assert c.pressing.all() and len(c.nodes) == len(np.unique(linear[1].tagged_faces["z0"]))   # at the vertices
+    np.testing.assert_allclose(c.contact_pressure, P, rtol=1e-9)
+    for m, u in zip(meshes, r.displacement):
+        np.testing.assert_allclose(u, uniaxial(m.nodes, E, NU), atol=1e-9 * P / E)
+    for s in r.stress:
+        np.testing.assert_allclose(s[:, 2, 2], -P, rtol=1e-9)
+
+
+def test_second_order_materials_in_series_and_free_blocks():
+    h1, h2, e1, e2 = 0.6, 1.4, 7e10, 2e11
+    linear, _, pairs = column(2, height=(h1, h2))
+    meshes = _second(linear)
+    bodies = [body(meshes[0], {**symmetric(meshes[0]), **hold(meshes[0], "z0", 2)}, young=e1, poisson=0.0),
+              body(meshes[1], symmetric(meshes[1]), {"z1": (0.0, 0.0, -P)}, young=e2, poisson=0.0)]
+    r = solve_matched_contact_3d(bodies, pairs)
+    top = np.unique(meshes[1].tagged_faces["z1"])
+    np.testing.assert_allclose(r.displacement[1][top, 2], -P * (h1 / e1 + h2 / e2), rtol=1e-9)
+    loose = [body(m, symmetric(m), {"z1": (0.0, 0.0, -P)} if k else None) for k, m in enumerate(meshes)]
+    with pytest.raises(ContactHoldingError) as info:
+        solve_matched_contact_3d(loose, pairs)
+    np.testing.assert_allclose(info.value.free[0], [[0, 0, 1, 0, 0, 0]] * 2, atol=1e-9)
+
+
+def test_second_order_curved_core_in_a_ring_gives_lames_pressure():
+    """A core (E 20 GPa) in a ring (200 GPa) under outside pressure, plane strain, 32 edges round the circle, the edge
+    nodes on the circles (CurvedMesh3D) and the cylinder's true normal: every vertex pressure within 5 % of Lame's
+    compound-cylinder pressure (the criterion registered for the contact study's second-order curved case, 0.3 to
+    0.4 % measured there), and no warning of rough pressures."""
+    from galerkin.curved_mesh3d import CurvedMesh3D
+    from galerkin.quadratic_mesh3d import QuadraticMesh3D
+    ec, er, a, b = 2e10, 2e11, 1.0, 2.0
+    k = (1 + NU) * a / (b ** 2 - a ** 2) / er
+    closed = k * P * b ** 2 * (2 - 2 * NU) / (k * (a ** 2 * (1 - 2 * NU) + b ** 2) + a * (1 + NU) * (1 - 2 * NU) / ec)
+    meshes = []
+    for m in round_core_in_ring(uneven=0.0):
+        q = QuadraticMesh3D(m)
+        ends = q.linear_mesh.nodes[q.edges]
+        middle = ends.mean(axis=1)
+        r_ = np.linalg.norm(ends[:, :, :2], axis=2)
+        for radius in (a, b):                                                         # edges along a circle follow it
+            on = np.all(np.abs(r_ - radius) < 1e-9, axis=1)
+            middle[on, :2] *= radius / np.linalg.norm(middle[on, :2], axis=1)[:, None]
+        meshes.append(CurvedMesh3D(q, middle))
+    core, ring = meshes
+    plane = lambda m: {(i, 2): 0.0 for i in range(m.num_nodes)}                          # noqa: E731
+    rim = np.unique(ring.tagged_faces["rim"])
+    x = ring.nodes
+    held = {**plane(ring), **{(int(i), 0): 0.0 for i in rim if abs(x[i, 0]) < 1e-9},
+            **{(int(i), 1): 0.0 for i in rim if abs(x[i, 1]) < 1e-9}}
+    c_x = core.nodes
+    one = int(np.flatnonzero((np.abs(c_x[:, 1]) < 1e-9) & (c_x[:, 0] > 0.5))[0])
+    bodies = [body(core, {**plane(core), (one, 1): 0.0}, young=ec),
+              body(ring, held, {"rim": lambda points, normals: -P * normals}, young=er)]
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", CurvedContactWarning)
+        r = solve_matched_contact_3d(bodies, [ContactPair3D((0, "core"), (1, "inside"))], normals=[radial])
+    c = r.contact[0]
+    assert c.pressing.all()
+    assert np.abs(c.contact_pressure / closed - 1).max() <= 0.05
+
+
+def test_contact3d_still_takes_four_node_bodies_only():
+    linear, _, _ = column(2)
+    q = _second(linear)
+    bodies = [body(q[0], {(int(i), c): 0.0 for i in np.unique(q[0].tagged_faces["z0"]) for c in range(3)}),
+              body(q[1], {(int(i), c): 0.0 for i in np.unique(q[1].tagged_faces["z1"]) for c in range(3)})]
+    with pytest.raises(ValueError, match="ten-node meshes are solved by galerkin.matched_contact3d"):
+        solve_frictionless_contact_3d(bodies, [ContactPair3D((1, "z0"), (0, "z1"))])

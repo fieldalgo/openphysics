@@ -2,8 +2,8 @@
 
 **English** | [한국어](../../locales/ko/pages/packages/galerkin/matched_contact3d.md)
 
-`galerkin.matched_contact3d.solve_matched_contact_3d` solves small-strain contact without friction between P1
-tetrahedral elastic bodies whose contact faces match node for node. A CAD mesh of touching parts, split along their
+`galerkin.matched_contact3d.solve_matched_contact_3d` solves small-strain contact without friction between
+tetrahedral elastic bodies whose contact faces match node for node, with four-node or ten-node elements. A CAD mesh of touching parts, split along their
 contact, has such faces. A body needs no supports of its own where its contacts hold it: a block resting on a held
 floor needs only what stops it sliding and turning. The solver checks before the solve that the supports and contacts
 together hold the bodies and that pressures can balance the load, and after the solve that the final contact leaves
@@ -39,12 +39,15 @@ result.contact[0].normal_force          # N
 
 ## Inputs
 
-- `bodies`: `ElasticBody3D` records, as for [contact3d](contact3d.md). A body in a contact pair may have few or no
+- `bodies`: `ElasticBody3D` records, as for [contact3d](contact3d.md). The body's mesh sets the element order: a
+  `Mesh3D` is solved with four-node tetrahedra, a `QuadraticMesh3D` or a `CurvedMesh3D` (edge nodes on the curved
+  faces) with ten-node ones; a body in no pair has its supports checked on its vertices, as `solve_elasticity_3d`
+  does. At both orders the pressure lies on the slave's vertices, linear between them. A body in a contact pair may have few or no
   prescribed displacements; a body in no pair must be held by its own. Every body in a pair must be one connected
   piece.
 - `contact_pairs`: `ContactPair3D(slave=(body, tag), master=(body, tag))` with `tagged_faces` tags of two different
-  bodies. The two tags must hold the same faces: each slave vertex within `MATCH` (1e-9) of the bodies' size of a
-  master vertex, face for face. Otherwise the call is refused. The slave's faces must be wound outward, as
+  bodies. The two tags must hold the same faces: each slave face node (edge nodes included at second order) within
+  `MATCH` (1e-9) of the bodies' size of a master face node, face for face. Otherwise the call is refused. The slave's faces must be wound outward, as
   `tagged_faces` are.
 - `normals`: `None` or one entry per pair, `None` or `callable(points (Q, 3), facet_normals (Q, 3)) -> (Q, 3)`. It
   gives the outward unit normal of the slave's surface, for instance a CAD face's own, at the quadrature points of the
@@ -59,7 +62,9 @@ With `n` the slave's outward normal, `ψ_i` the hat of slave vertex `i` and `G` 
 g_i = ∫ ψ_i (u_master − u_slave) · n dA,   K u = f + Gᵀ p,   g ≥ 0,  p ≥ 0,  p_i g_i = 0
 ```
 
-The pressure `p` is linear on the slave faces, at their vertices, compressive positive. The gap starts at zero, and
+The pressure `p` is linear on the slave faces, at their vertices, compressive positive; `u` is linear or quadratic
+with the elements, and the faces' geometry follows their nodes (isoparametric), so a `CurvedMesh3D`'s faces are
+curved. The gap starts at zero, and
 the pairs and normals are those of the unloaded shape (small sliding). Over a curved face the gap is weighed with the
 caller's normal at each quadrature point, so a round pin turning in its hole is found free. With the facet normal it
 would look held: on an uneven mesh its smallest singular value in the holding check was 0.0025 to 0.046 of the largest.
@@ -183,10 +188,15 @@ within 1.4 to 1.7 % with straight edges. The total force and the contact area ca
   weight given per tetrahedron with two densities (the contact force equal to the weight), a block in a corner on
   two pairs whose common edge lies on both contact areas (every pressure equal to the load, the stress uniform), one
   pair on two separate faces, and a body in no pair held by its own supports (the answer of `solve_elasticity_3d`);
+- second order: the uniform compression exact with ten-node elements (pressures at the vertices), two materials in
+  series, the free motion of two blocks held at their sides, and a curved core in a ring (`CurvedMesh3D`, the
+  cylinder's true normal, 32 edges round the circle) within 5 % of Lamé's pressure at every vertex (0.29 % measured),
+  with no warning; `solve_frictionless_contact_3d` still refuses ten-node bodies;
 - bodies held by their own supports, part of the contact open: the pressures and displacements of
   `solve_frictionless_contact_3d` on the same mesh within 1e-8.
 
 ## Limits
 
-First-order tetrahedra only in this stage. No friction, large sliding, thermal strain, self contact, or faces that do
+At second order each factor is a direct one (the study of the contact between parts measured 11 GB at 301,635
+unknowns); an iterative inner solve is being measured. No friction, large sliding, thermal strain, self contact, or faces that do
 not touch at the start. A body whose pieces meet only along a line is taken as one rigid piece by the holding check.
