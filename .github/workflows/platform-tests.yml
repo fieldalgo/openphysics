@@ -15,7 +15,8 @@
 #
 # Eight parts per platform (matrix `part`), assigned by tools/shards/openphysics_shard.py
 # as for latest-deps.yml (-m "not slow" --shard k/8). Results: the JUnit file of each
-# part in the artifact platform-tests-<os>-<k>-of-8.
+# part in the artifact platform-tests-<os>-<k>-of-8; the job `summary` sorts their failures into new ones and
+# ones recorded in docs/validation/platform-tests.md (tools/platform_known_failures.py).
 name: Platform tests (report only)
 
 on:
@@ -151,3 +152,20 @@ jobs:
           path: .validation/
           include-hidden-files: true
           if-no-files-found: warn
+
+  # The week's failures sorted into new ones and ones recorded in docs/validation/platform-tests.md, per platform,
+  # with the parts that left no result. Sorting only: the parts above keep their own outcome, so a recorded failure
+  # still fails its part. Not for a manual dispatch of some tests.
+  summary:
+    name: failures against the recorded list
+    needs: platform-tests
+    if: ${{ always() && inputs.tests == '' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: platform-tests-*
+          path: ${{ runner.temp }}/artifacts
+      - name: Sort the failures into new and recorded
+        run: python3 tools/platform_known_failures.py "$RUNNER_TEMP/artifacts" >> "$GITHUB_STEP_SUMMARY"
