@@ -27,6 +27,24 @@ CHIP = {
     "results": {"save_fields": True, "plots": False}}
 
 
+# four layers cooled on one side: the lowest temperature is 10 % low on this mesh with no other warning
+LAYERS = {
+    "openphysics": "0.3", "name": "layers 3d",
+    "geometry": {"version": 1, "components": {"p": {
+        "dimension": "3d", "length_unit": "mm",
+        "domain": {"xmin": 0, "xmax": 16.62, "ymin": 0, "ymax": 5.88, "zmin": 0, "zmax": 4.805},
+        "background": {"material": None},
+        "features": [{"name": "stack", "type": "layers", "z0": 0, "layers": [
+            {"name": "L0", "thickness": 0.876, "material": "m0"}, {"name": "L1", "thickness": 2.166, "material": "m1"},
+            {"name": "L2", "thickness": 1.189, "material": "m2"}, {"name": "L3", "thickness": 0.574, "material": "m3"}]}]}}},
+    "materials": {"m0": {"thermal_conductivity": "2000 W/(m K)"}, "m1": {"thermal_conductivity": "38.8621 W/(m K)"},
+                  "m2": {"thermal_conductivity": "1870.07 W/(m K)"}, "m3": {"thermal_conductivity": "209.007 W/(m K)"}},
+    "physics": {"heat": {"type": "thermal.steady3d", "heat_source_density": {"m2": "1.74931e+06 W/m^3"},
+                         "convection": {"left": {"heat_transfer_coefficient": "42827 W/(m^2 K)",
+                                                 "ambient_temperature": "300 K"}}}},
+    "mesh": {"element_size": "3.20333 mm"}, "study": {"type": "single"},
+    "results": {"save_fields": True, "plots": False}}
+
 def _run(data):
     return simcase.run(simcase.Document.from_dict(copy.deepcopy(data)), verbose=False)
 
@@ -73,6 +91,18 @@ def test_a_quiet_coarse_chip_warns_with_a_size(chip):
     words = found[0].message
     assert "highest temperature is 14.3 % of the span too low" in words
     assert "to mesh.controls" in words and "then run again" in words
+
+
+def test_a_lone_layers_feature_is_advised_the_size_it_takes():
+    # the extrude route refuses mesh.controls, so the advice names the sizes that act there
+    found = _found(_run(LAYERS))
+    assert len(found) == 1
+    words = found[0].message
+    assert "lowest temperature is 10.4 % of the span too low" in words
+    assert "mesh.controls" not in words and "give mesh.element_size" in words
+    advised = copy.deepcopy(LAYERS)
+    advised["mesh"]["element_size"] = "1 mm"
+    assert "W-HEAT-RESOLUTION" not in _codes(_run(advised))
 
 
 def test_the_check_leaves_the_result_as_it_was(chip, monkeypatch):

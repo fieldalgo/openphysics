@@ -139,8 +139,15 @@ def flag(doc, mesh, arguments, temperature, held_faces, held, enabled=True) -> N
     size = longest * AIM / abs(error)
     where = ", ".join(f"{x:.4g}" for x in nodes[node])
     region = _region_at(mesh, node)
-    give = (f": add {{\"select\": \"{region}\", \"element_size\": \"{size:.2g} m\"}} to mesh.controls, or give mesh.element_size "
-            "that size" if region else ": give mesh.element_size that size") + ", then run again"
+    from .thermal3d import is_extrude_route
+    if is_extrude_route(doc.component):                                  # a lone layers feature takes no control
+        give = ": give mesh.element_size, and the layers feature's element_size where it sets one, that size"
+    elif region:
+        give = (f": add {{\"select\": \"{region}\", \"element_size\": \"{size:.2g} m\"}} to mesh.controls, "
+                "or give mesh.element_size that size")
+    else:
+        give = ": give mesh.element_size that size"
+    give += ", then run again"
     report_late(doc, Diagnostic(CODE, f"physics.{name}", (
         f"quadratic elements on this mesh move the temperature by {100 * float(moved.max()) / span:.3g} % of the span "
         f"at ({where}) m, and the {('highest', 'lowest')[which]} temperature is {100 * abs(error):.3g} % of the span "
