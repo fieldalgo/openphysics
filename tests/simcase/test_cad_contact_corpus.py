@@ -33,11 +33,14 @@ def test_corpus_is_what_its_builder_writes():
 def test_corpus_shape():
     assert CORPUS["format"] == "openphysics-cad-contact-cases"
     assert [c["id"] for c in CORPUS["cases"]] == ([f"CT{i}" for i in range(1, 9)] + ["CT9a", "CT9b"]
-                                                  + [f"CT{i}" for i in range(10, 19)])
+                                                  + [f"CT{i}" for i in range(10, 25)])
     assert "00c4f3f793" in CORPUS["registered_against"]
     for c in CORPUS["cases"]:
-        # every case passed on the server; CT10 is a script (studies/), not a runner case
-        assert c["status"] == ("registered" if c["id"] == "CT10" else "wired") and "runner" not in c, c["id"]
+        # CT1 to CT18 passed on the server; CT10 is a script (studies/), not a runner case; CT19 to CT24 were
+        # registered before the fix of the pairs they add
+        new = c["id"] in {f"CT{i}" for i in range(19, 25)}
+        want = "registered" if c["id"] == "CT10" or new else "wired"
+        assert c["status"] == want and "runner" not in c, c["id"]
         assert set(c["criteria"]) <= {int(k) for k in CORPUS["criteria"]}, c["id"]
         assert {s["op"] for s in c["steps"]} <= set(CORPUS["steps"]), c["id"]
         assert all("deferred" not in s or c["id"] == "CT12" for s in c["steps"]), c["id"]
@@ -208,12 +211,12 @@ def test_stacks_held_through_each_other_carry_the_load():
 
 
 def test_refusals_name_the_contracts_codes():
-    codes = {(s["code"], (s.get("params") or {}).get("reason"), s.get("path"))
+    codes = {(s["code"], (s.get("params") or {}).get("reason", s.get("params_reason")), s.get("path"))
              for c in CASES for s in CASES[c]["steps"] if s["op"] == "refused"}
     assert codes == {("CAD_STRUCTURE_ANCHOR", "contact_free", None), ("CAD_STRUCTURE", "contact_lifts", None),
                      ("CAD_STRUCTURE", "contact_unfixed", None), ("CAD_SCHEMA", None, "/interfaces/0/state"),
                      ("CAD_STRUCTURE", "contact_kind", None), ("CAD_STRUCTURE", "contact_memory", None),
-                     ("CAD_STRUCTURE", "contact_time", None)}
+                     ("CAD_STRUCTURE", "contact_time", None), ("CAD_STRUCTURE", "contact_same_group", None)}
 
 
 def test_fixtures_have_the_stated_measures():
