@@ -33,6 +33,9 @@ REACHES = {
     "from scipy.sparse.linalg import eigsh\nw = eigsh(a, k=2, M=m, which='LA')": 1,
     "from scipy.sparse.linalg import eigsh\nw = arpack_search(eigsh, a, k=2, M=m, sigma=0.0)": 1,
     "import scipy.sparse as sp\nw = arpack_search(sp.linalg.eigsh, a, k=2, sigma=-1e-3)": 1,
+    "from scipy.sparse.linalg import inv\nx = inv(a)": 1,
+    "import scipy.sparse.linalg as spla\nx = spla.inv(a)": 1,
+    "import scipy as s\nx = s.sparse.linalg.inv(a)": 1,
 }
 CLEAN = [
     "from scipy.sparse.linalg import LinearOperator, gmres, spsolve_triangular",
@@ -46,6 +49,8 @@ CLEAN = [
     "from scipy.sparse.linalg import eigsh\nw = eigsh(a, k=2, which='SA')",
     "from scipy.sparse.linalg import eigsh\nw = arpack_search(eigsh, a, k=2, M=m, sigma=0.0, OPinv=inverse)",
     "import scipy.sparse.linalg as spla\nw = spla.eigs(op, k=2, which='LM')",
+    "import numpy as np\nx = np.linalg.inv(a)",
+    "import scipy.linalg as la\nx = la.inv(a)",
     "from .core.solve import splu as s\nfrom scipy import sparse\nx = sparse.csr_matrix(a)",
 ]
 
