@@ -437,7 +437,7 @@ VTU와 XDMF를 쓰는 `simcase.export`가 이 기록을 다른 기록처럼 받�
 | `CAD_STRUCTURE` `reason` `contact_unfixed` | 푼 뒤 지지, 누르는 점, 닿은 점이 묶음들에 강체 운동을 남김: 자리가 정해지지 않은 평형(11.6절); `params` `{"reason", "bodies", "free", "one_way"}`, `free`는 자유로 남은 운동을 담는 가장 작은 공간의 기저이며 `contact_free`의 꼴로 적음; `one_way`가 true이면 `free`는 대신 한쪽으로만 자유로운 그 운동 하나이며, 자유로운 방향으로, `contact_lifts`가 증거를 적듯(묶음마다 `centroid_mm`을 가진 `other`) 적으므로 기록이 바디가 어느 쪽으로 갈 수 있는지 말함 |
 | `CAD_STRUCTURE` `reason` `contact_settle` | 엔진이 접촉이 누르는 곳을 자기 한도 안에 정하지 못함; `params` `{"reason", "iterations"}` |
 | `CAD_STRUCTURE` `reason` `contact_kind` | 푸는 접촉 짝이 있는 `thermo_structural` 스터디(11.4절), 그 열 부분을 포함해 어떤 풀이보다도 앞서; `params` `{"reason", "pairs"}`, `pairs`는 풀려던 접촉 태그 |
-| `CAD_STRUCTURE` `reason` `contact_memory` | 11.10절; `params` `{"reason", "unknowns", "contact_vertices", "need_mb", "limit_mb", "element_order"}` |
+| `CAD_STRUCTURE` `reason` `contact_memory` | 11.10절; `params` `{"reason", "unknowns", "contact_vertices", "need_mb", "limit_mb", "element_order"}`, 2차에서는 분해의 셈을 올림한 `"direct_mb"`도, 그리고 PyAMG가 없어 반복을 세지 않았을 때만 `"iterative": "unavailable"`도 |
 | `CAD_STRUCTURE` `reason` `contact_time` | 접촉 풀이가 실행에 남은 시간에서 스스로 멈춤(11.10절); `params` `{"reason", "duration_s", "sets", "unknowns"}`: 돈 초, 시작한 활성 집합 수, 미지수 |
 | `CAD_STRUCTURE` `reason` `contact` | 11.8절의 검사가 실패 |
 

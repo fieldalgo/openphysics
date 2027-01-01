@@ -140,7 +140,8 @@ def test_at_order_2_the_second_step_needs_pyamg_and_says_so(monkeypatch):
     assert check["fits"] is False and check["iterative"] == "unavailable"
     refusal = cad_structure.contact_memory_refusal(check, 40, 2)
     assert "PyAMG" in refusal["refused"] and refusal["params"]["need_mb"] == 900
-    assert list(refusal["params"]) == ["reason", "unknowns", "contact_vertices", "need_mb", "limit_mb", "element_order"]
+    assert list(refusal["params"]) == ["reason", "unknowns", "contact_vertices", "need_mb", "limit_mb", "element_order", "direct_mb", "iterative"]
+    assert refusal["params"]["direct_mb"] == 900 and refusal["params"]["iterative"] == "unavailable"
     monkeypatch.setattr(simcase, "amg_available", lambda: True)
     monkeypatch.setenv("OPENPHYSICS_CAD_MEMORY_LIMIT_MB", "64")
     check = cad_structure.contact_second_check(direct, lifted, {})
@@ -148,6 +149,26 @@ def test_at_order_2_the_second_step_needs_pyamg_and_says_so(monkeypatch):
     assert check["fits"] is False                                   # the run already holds more than 64 MB
     refusal = cad_structure.contact_memory_refusal(check, 40, 2)
     assert "even without a factor" in refusal["refused"] and refusal["params"]["need_mb"] == math.ceil(check["factor_mb"])
+    assert list(refusal["params"]) == ["reason", "unknowns", "contact_vertices", "need_mb", "limit_mb", "element_order", "direct_mb"]
+    assert refusal["params"]["direct_mb"] == 900
+
+
+def test_at_order_2_a_screen_tells_a_missing_pyamg_from_neither_fitting_by_the_params(monkeypatch):
+    """Section 11.9: the two order 2 refusals differ in their params alone, not only in the message: ``iterative``
+    "unavailable" only where PyAMG is missing, ``direct_mb`` in both; an order 1 refusal has neither."""
+    import simcase
+    direct = dict(fits=False, factor_mb=899.2, method="count", unknowns=60000)
+    lifted = types.SimpleNamespace(nodes=np.zeros((20, 3)), tets=np.arange(10)[None], unknowns=60)
+    monkeypatch.setenv("OPENPHYSICS_CAD_MEMORY_LIMIT_MB", "64")
+    params = {}
+    for amg in (False, True):
+        monkeypatch.setattr(simcase, "amg_available", lambda amg=amg: amg)
+        check = cad_structure.contact_second_check(direct, lifted, {})
+        params[amg] = cad_structure.contact_memory_refusal(check, 40, 2)["params"]
+    assert params[False]["iterative"] == "unavailable" and "iterative" not in params[True]
+    assert params[False]["direct_mb"] == params[True]["direct_mb"] == 900
+    first = cad_structure.contact_memory_refusal(direct, 40, 1)["params"]
+    assert "direct_mb" not in first and "iterative" not in first
 
 
 def test_a_factored_contact_record_says_so_in_its_solver_path():
