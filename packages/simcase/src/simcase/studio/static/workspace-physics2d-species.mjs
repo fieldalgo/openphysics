@@ -11,6 +11,7 @@
 // elements, per-region diffusion coefficients, the flow block, the tolerances, uneven times and the geometry are
 // shown and kept as written. The unit spellings accepted are the reader's own (each is checked against
 // Document.validate by the tests).
+import {writtenNumber,listedTimes} from './workspace-number.mjs';
 
 export const ID='species2d';
 export const KIND='species.transport2d';
@@ -100,7 +101,7 @@ export function quantity(raw,kind,what,{sign='any'}={}){
  const What=what[0].toUpperCase()+what.slice(1);
  if(sign==='positive'&&!(v>0))fail(`${What} must be above 0.`);
  if(sign==='nonnegative'&&!(v>=0))fail(`${What} must be 0 or above.`);
- return {text:`${m[1]} ${u}`,value:v};
+ return {text:`${writtenNumber(m[1])} ${u}`,value:v};
 }
 const speciesOf=(e,nm)=>isObject(e.species?.[nm])?e.species[nm]:fail(`No species named ${nm}.`);
 
@@ -125,7 +126,7 @@ export function setRate(doc,i,direction,raw){
  if(!m||!(m[2]??'').trim())fail(`Enter the ${direction} rate constant as a number and a unit such as 1 1/s.`);
  const v=Number(m[1]);if(!Number.isFinite(v))fail(`${m[1]} is not a finite number.`);
  if(!(v>0))fail(`A rate constant must be above 0; leave the reverse one blank to switch it off.`);
- r[key]=`${m[1]} ${m[2].trim()}`;return out;
+ r[key]=`${writtenNumber(m[1])} ${m[2].trim()}`;return out;
 }
 /** The constant advection velocity [x, y]; blank removes it. A flow block is kept: it gives the velocity instead. */
 export function setVelocity(doc,value){
@@ -204,10 +205,10 @@ export function setStudyTimes(doc,end,count){
 }
 /** The study's times when they are even from 0: {end, count}; otherwise null. */
 export function evenTimes(doc){
- const t=doc?.study?.time;if(!t||!Array.isArray(t.values)||t.values.length<2)return null;
- const v=t.values.map(Number),dt=(v.at(-1)-v[0])/(v.length-1);
+ const t=doc?.study?.time,listed=listedTimes(t);if(listed.length<2)return null;   // a list, or start, stop and steps
+ const v=listed.map(Number),dt=(v.at(-1)-v[0])/(v.length-1);
  if(v[0]!==0||!v.every((x,i)=>Math.abs(x-i*dt)<=1e-9*Math.abs(v.at(-1))))return null;
- return {end:`${t.values.at(-1)} ${t.unit??'s'}`,count:v.length-1};
+ return {end:`${listed.at(-1)} ${t.unit??'s'}`,count:v.length-1};
 }
 export function setTimeStepping(doc,value){
  if(!STEPPINGS.includes(value))fail('The time stepping is adaptive or fixed.');
@@ -256,7 +257,7 @@ export function treeRows(doc,refusal=null,record=null){
  rows.push(['element_size',W.element_size,String(doc.mesh?.element_size??'—')+mark('mesh')]);
  if(transient){
   rows.push(['initial',W.initial,species.map(nm=>`${nm} ${e.initial_concentration?.[nm]??'—'}`).join(', ')+mark(`${p}.initial_concentration`)]);
-  const t=doc.study?.time?.values??[],even=evenTimes(doc);
+  const t=listedTimes(doc.study?.time),even=evenTimes(doc);
   rows.push(['times',W.times,(even?say(W.times_text,{n:even.count,end:even.end}):t.length?say(W.uneven,{n:t.length}):'—')+mark('study.time')]);
   rows.push(['stepping',W.stepping,(W[e.time_stepping??'adaptive']??String(e.time_stepping))+
    (e.relative_tolerance!==undefined||e.concentration_tolerance!==undefined?`; ${say(W.tolerances,{rtol:e.relative_tolerance??'1e-6',atol:e.concentration_tolerance??'1e-12 mol/m^3'})}`:'')+
@@ -311,7 +312,7 @@ export function settingsOf(doc,selection,h){
  else if(group==='element_size')out.push(h.form('data-sp-size',W.element_size,h.input('element_size',W.element_size,doc.mesh?.element_size??''))+h.refusedAt('element_size'));
  else if(group==='initial')out.push(h.form('data-sp-initial',W.initial,speciesNames(doc).map(nm=>h.input(`c_${nm}`,`${W.initial} ${nm}`,e.initial_concentration?.[nm]??'')).join(''))+h.refusedAt('initial'));
  else if(group==='times'){const even=evenTimes(doc);
-  out.push((even?'':`<p class="note">${h.esc(say(W.uneven,{n:(doc.study?.time?.values??[]).length}))}</p>`)+
+  out.push((even?'':`<p class="note">${h.esc(say(W.uneven,{n:listedTimes(doc.study?.time).length}))}</p>`)+
    h.form('data-sp-times',W.times,h.input('end',W.end_time,even?.end??'')+h.input('count',W.intervals,even?.count??''))+h.refusedAt('times'));}
  else if(group==='stepping')out.push(h.form('data-sp-stepping',W.stepping,h.select('stepping',W.stepping,STEPPINGS.map(s=>[s,W[s]]),e.time_stepping??'adaptive'))+h.refusedAt('stepping'));
  return out.join('');
