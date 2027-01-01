@@ -168,3 +168,47 @@ def test_anything_but_a_square_sparse_matrix_is_left_to_scipy():
 def test_simcase_and_sipi_reach_it_through_kernels():
     assert (kernels.splu, kernels.spilu, kernels.spsolve, kernels.factorized) == \
         (solve.splu, solve.spilu, solve.spsolve, solve.factorized)
+
+
+@pytest.mark.parametrize("rhs", [np.ones(3), np.ones((5, 1)), np.ones((3, 2))])
+def test_a_right_hand_side_of_the_wrong_length_is_scipys_to_refuse(rhs):
+    """A structurally singular matrix with a right-hand side whose length is not its own: SciPy's ValueError, not NaN."""
+    matrix = sp.csc_matrix(ZERO_ROW)
+    with pytest.raises(ValueError) as ours:
+        solve.spsolve(matrix, rhs)
+    with pytest.raises(ValueError) as theirs:
+        spla.spsolve(matrix, rhs)
+    assert str(ours.value) == str(theirs.value)
+
+
+def _pencil(fmt):
+    rng = np.random.default_rng(3)
+    n = 240
+    a = sp.random(n, n, 0.02, random_state=4)
+    a = (a + a.T + 10 * sp.eye(n)).asformat(fmt)
+    m = (sp.eye(n) + 0.1 * sp.diags(rng.random(n))).asformat(fmt)
+    return a, m, rng.standard_normal(n)
+
+
+@pytest.mark.parametrize("fmt", ["csr", "csc"])
+@pytest.mark.parametrize("solver, hermitian", [(spla.eigsh, True), (spla.eigs, False)])
+@pytest.mark.parametrize("shift, with_mass", [(2.0, True), (0.0, True), (-1e-3, False), (0.0, False), (None, True)])
+def test_the_arpack_inverse_gives_scipys_eigenvalues_bit_for_bit(fmt, solver, hermitian, shift, with_mass):
+    """The operator eigs and eigsh make themselves (a shift without OPinv, M without Minv), through the entry."""
+    a, m, v0 = _pencil(fmt)
+    mass = m if with_mass else None
+    theirs = dict(M=mass) if shift is None else dict(M=mass, sigma=shift)
+    if shift is None:
+        ours = dict(theirs, Minv=solve.arpack_inverse(M=m, hermitian=hermitian))
+    else:
+        ours = dict(theirs, OPinv=solve.arpack_inverse(a, M=mass, sigma=shift, hermitian=hermitian))
+    which = dict(which="LA") if solver is spla.eigsh and shift is None else {}
+    expected = solver(a, k=4, v0=v0, return_eigenvectors=False, **theirs, **which)
+    assert np.array_equal(solver(a, k=4, v0=v0, return_eigenvectors=False, **ours, **which), expected)
+
+
+def test_the_arpack_inverse_of_a_structurally_singular_matrix_is_refused_first(monkeypatch):
+    _never_called(monkeypatch)
+    with pytest.raises(RuntimeError, match="^Factor is exactly singular$"):
+        solve.arpack_inverse(sp.csc_matrix(ZERO_ROW), sigma=0.0, hermitian=True)
+    assert kernels.arpack_inverse is solve.arpack_inverse

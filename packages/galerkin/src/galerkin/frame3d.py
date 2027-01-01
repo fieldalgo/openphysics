@@ -41,7 +41,7 @@ from ._pencil3d import Singular, factorize
 from ._plate_common import refine
 from ._stress_level import stress_level
 from ._structural_eigen import lowest_modes
-from .core.solve import splu
+from .core.solve import arpack_inverse, splu
 
 __all__ = ["COMPONENTS", "BUCKLING_ELEMENTS_PER_MEMBER", "Section", "rectangle_section", "circle_section", "tube_section", "i_section",
            "general_section", "Member", "FrameResult", "FrameModesResult", "FrameBucklingResult", "FrameNonlinearResult",
@@ -1006,7 +1006,9 @@ def _mechanism_message(ks, free_index, model):
     else:
         bound = min(12, n - 2)
         try:                                                        # RESTARTS: identical parts have equal free motions
-            w, v = arpack_search(sp.linalg.eigsh, ks.tocsc(), k=bound, sigma=-1e-3, which="LM", maxiter=RESTARTS,
+            matrix = ks.tocsc()
+            w, v = arpack_search(sp.linalg.eigsh, matrix, k=bound, sigma=-1e-3, which="LM", maxiter=RESTARTS,
+                                 OPinv=arpack_inverse(matrix, sigma=-1e-3, hermitian=True),
                                  v0=np.random.default_rng(0).standard_normal(n), **arpack_rng("eigsh"))
         except EigenSearchError as exc:                             # the motions it did find are named
             w, v = exc.eigenvalues, exc.eigenvectors
@@ -1708,7 +1710,8 @@ def _largest_inverse_factors(minus_geometric, stiffness, count):
     for with those found deflated. The first search is widened after ``RESTARTS``: SciPy's own limit, ten
     times the unknowns, is minutes away."""
     n = stiffness.shape[0]
-    options = dict(M=stiffness, which="LA", v0=np.random.default_rng(0).standard_normal(n), maxiter=RESTARTS)
+    options = dict(M=stiffness, Minv=arpack_inverse(M=stiffness, hermitian=True), which="LA",
+                   v0=np.random.default_rng(0).standard_normal(n), maxiter=RESTARTS)
     try:
         mu, vec = arpack_search(sp.linalg.eigsh, minus_geometric, k=min(n - 1, count + 6), **options, **arpack_rng("eigsh"))
         while True:

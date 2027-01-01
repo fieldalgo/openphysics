@@ -91,8 +91,15 @@ def _refuse_zero_rows(matrix):
 # or two rows whose only entry is in the same column. On Linux (SciPy 1.18.1) some small unsymmetric such matrices end in
 # a segmentation fault; on macOS a row of zeros makes SuperLU call BLAS with illegal arguments and Apple's Accelerate
 # ends the process. Each function below refuses such a matrix as SciPy's own function refuses an exactly singular one,
-# then calls that function (looked up on scipy.sparse.linalg at each call) with the same arguments, so every other
-# answer is SciPy's, bit for bit. tests/galerkin/test_superlu_entry.py keeps every other call off SciPy's.
+# then calls that function (looked up on scipy.sparse.linalg at each call) with the same arguments, so every answer of
+# a structurally regular matrix is SciPy's, bit for bit. A structurally singular matrix that SciPy did factor (236 of
+# 3,506 random ones with its default options) gave no usable answer to a general right-hand side (a residual above 1 %,
+# or NaN), but 235 of those 236 met a right-hand side in their range to 1e-8: a multiplier equation that holds
+# one constraint twice was answered, by rounding, and is now always refused. The check costs one matching over the
+# entries; a chain of 300,001 unknowns whose rows and columns are permuted apart (no finite-element pattern) takes up to
+# 7.6 s. SciPy's eigs and eigsh factor with SuperLU themselves when given a shift and no OPinv, or M and no Minv:
+# :func:`arpack_inverse` builds that operator through here. tools/check_superlu_entry.py keeps every other call off
+# SciPy's.
 
 def structurally_singular(matrix):
     """Whether a square SciPy sparse ``matrix`` is singular whatever its nonzero values: its structural rank (the size
@@ -137,9 +144,10 @@ def factorized(A):
 def spsolve(A, b, *args, **kwargs):
     """``scipy.sparse.linalg.spsolve(A, b, ...)``. For a structurally singular ``A`` what SciPy's spsolve does with an
     exactly singular one: a dense ``b`` gives MatrixRankWarning("Matrix is exactly singular") and NaN in the shape and
-    type spsolve returns; a sparse ``b`` of more than one column gives its factor's RuntimeError."""
-    if structurally_singular(A):
-        rhs = b if sp.issparse(b) else np.asarray(b)
+    type spsolve returns; a sparse ``b`` of more than one column gives its factor's RuntimeError. A ``b`` whose length is
+    not A's is SciPy's to refuse."""
+    rhs = b if sp.issparse(b) else np.asarray(b)
+    if structurally_singular(A) and rhs.ndim in (1, 2) and rhs.shape[0] == A.shape[0]:   # else SciPy's own ValueError
         vector = rhs.ndim == 1 or (rhs.ndim == 2 and rhs.shape[1] == 1)
         if sp.issparse(rhs) and not vector:
             raise RuntimeError("Factor is exactly singular")
@@ -147,6 +155,42 @@ def spsolve(A, b, *args, **kwargs):
         x = np.full(rhs.shape, np.nan, dtype=np.promote_types(factor_dtype(A.dtype), rhs.dtype))
         return x.ravel() if vector else x
     return spla.spsolve(A, b, *args, **kwargs)
+
+
+class _Inverse(spla.LinearOperator):
+    """SciPy's own ``SpLuInv`` (the inverse eigs and eigsh build), its factor made by :func:`splu`."""
+
+    def __init__(self, matrix):
+        self.M_lu = splu(matrix)
+        super().__init__(dtype=matrix.dtype, shape=matrix.shape)
+        self.isreal = not np.issubdtype(self.dtype, np.complexfloating)
+
+    def _matvec(self, x):
+        x = np.asarray(x)
+        if self.isreal and np.issubdtype(x.dtype, np.complexfloating):     # splu.solve drops the imaginary part
+            return self.M_lu.solve(np.real(x).astype(self.dtype)) + 1j * self.M_lu.solve(np.imag(x).astype(self.dtype))
+        return self.M_lu.solve(x.astype(self.dtype))
+
+
+def _arpack_csc(matrix, hermitian):
+    """The CSC matrix SciPy's eigs and eigsh factor: a real CSR matrix of a hermitian problem is taken transposed."""
+    if matrix.format == "csr" and hermitian and not np.issubdtype(matrix.dtype, np.complexfloating):
+        return matrix.T
+    return matrix.tocsc()
+
+
+def arpack_inverse(A=None, *, M=None, sigma=None, hermitian):
+    """The operator SciPy's eigsh (``hermitian=True``) or eigs (``hermitian=False``) makes itself, and factors with
+    SuperLU, when it is not given one; here its factor goes through :func:`splu`. With ``sigma``, the ``OPinv`` of the
+    shift: (A - sigma M)^-1, M the identity when None, A^-1 when sigma is 0. Without it, the ``Minv`` of a generalized
+    problem: M^-1, built as both build it (hermitian). The same matrix by the same operations as SciPy's
+    ``get_OPinv_matvec`` and ``get_inv_matvec`` for sparse matrices, so the eigenvalues are SciPy's bit for bit."""
+    if sigma is None:
+        return _Inverse(_arpack_csc(M, True))
+    if sigma == 0:
+        return _Inverse(_arpack_csc(A, hermitian))
+    shifted = A - sigma * (sp.eye_array(A.shape[0]) if M is None else M)
+    return _Inverse(_arpack_csc(shifted, hermitian))
 
 
 def spd_factor(factor, matrix):

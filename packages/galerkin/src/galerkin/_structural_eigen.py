@@ -21,7 +21,7 @@ from .core.cholesky import Fronts, IndefiniteFactor, NotPositive
 from .core.heap import give_back
 from .core.dissection import cross_section, dissected_factor, layers_across, nested_dissection
 from .core.eigen import arpack_rng, arpack_search
-from .core.solve import spd_options
+from .core.solve import arpack_inverse, spd_options
 from .mesh3d import Mesh3D
 
 #: the refusal of an eigenpair whose residual fails: rounding alone fails it on a slender solid that is well supported
@@ -195,7 +195,8 @@ def solve_block(stiffness, mass, count, points=None, node=None, static_load=None
             factor.append(lu or splu(stiffness.tocsr().T))   # as eigsh factors it, so that the modes stay the same to the bit
             lu = factor[0]
         return arpack_search(eigsh, stiffness, k=count, M=mass, sigma=0.0, which="LM", v0=np.random.default_rng(0).standard_normal(size),
-                             OPinv=None if lu is None else LinearOperator((size, size), matvec=lu.solve, dtype=float), **arpack_rng("eigsh"))
+                             OPinv=(arpack_inverse(stiffness, M=mass, sigma=0.0, hermitian=True) if lu is None   # eigsh's own
+                                    else LinearOperator((size, size), matvec=lu.solve, dtype=float)), **arpack_rng("eigsh"))
     values, vectors = search()
     if fronts is not None:
         # the dense fronts' factor is many medium-sized arrays: freed, the C library keeps them for its next requests,
