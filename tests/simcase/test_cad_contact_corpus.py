@@ -61,7 +61,7 @@ def test_other_kinds_follow_section_11_4():
         assert [i["state"] for i in s["interfaces"]] == ["contact", "bonded"] and "mesh key included" in s["compare"]
     b = {s.get("label"): s for s in CASES["CT9b"]["steps"]}
     assert [i["state"] for i in b["modes"]["interfaces"]] == ["contact", "separated"]
-    assert b["thermo"]["params"] == {"reason": "contact_kind"} and b["thermo"]["when"] == "before_any_solve"
+    assert b["thermo"]["params"] == {"reason": "contact_kind", "pairs": ["~body3|body7"]} and b["thermo"]["when"] == "before_any_solve"
     assert b["thermo_one_side"]["study"]["bodies"] == ["body3"]
     assert [i["state"] for i in b["thermo_one_side"]["interfaces"]] == ["contact", "bonded"]
     assert b["sweep"]["sweep"]["values"] == [5e6, 1e7]
@@ -179,6 +179,18 @@ def test_holding_refusals_have_the_final_form():
         assert set(s["certificate"]) == {"motion", "moves_only", "load_work", "closes_no_vertex", "moves_no_support"}
     (pin,) = [s for cid, s in _holding_refusals() if cid == "CT5"]
     assert pin["params"]["free"][0]["moves"][0]["motion"]["point_mm"] == [0.0, "not gated", 0.0]
+
+
+def test_contact_faces_are_checked_against_the_record():
+    """CT1, CT6 (order 1) and CT11: the map of the contact against the record's own values within 1e-5."""
+    got = {(cid, r["label"]) for cid in ("CT1", "CT6", "CT11") for r in runs(cid) if "contact_faces" in r["expect"]}
+    assert got == {("CT1", "o1-lower"), ("CT1", "o1-upper"), ("CT1", "o2-lower"), ("CT1", "o2-upper"), ("CT6", "o1"),
+                   ("CT11", "o1"), ("CT11", "o2")}
+    for cid, label in got:
+        (f,) = next(r for r in runs(cid) if r["label"] == label)["expect"]["contact_faces"].values()
+        assert {k: (v["equals"], v["tol"]["rel"]) for k, v in f.items()} == {
+            "pressure_integral_n": ("normal_force_n", 1e-5), "area_mm2": ("paired_area_mm2", 1e-5),
+            "max_pressure_pa": ("contact_pressure_max", 1e-5)}
 
 
 def test_stacks_held_through_each_other_carry_the_load():
