@@ -5259,6 +5259,63 @@ try {
       so);
   }
 
+  // ---- KS: the state contact in the list of touching bodies (version 17 section 11.2): offered for a touching pair;
+  // chosen, the pair's entry reads contact, Undo names it, and the list shows it after the panel is drawn again; bonded
+  // and separated read as before. A version 16 file is read as version 17 (Studio's reader upgrades it by its version
+  // only), so it is offered contact too; the list of a version 16 document itself is held in the node tests; in English
+  // and Korean ----
+  {
+    const k = (id, kind, f) => ({id, kind, ...f});
+    const box = (sketch, extrude, body, x, p) => [{op: 'sketch', id: sketch, plane: 'XY',
+      points: [{id: p + 'a', xy: [x, 0]}, {id: p + 'b', xy: [x + 20, 0]}, {id: p + 'c', xy: [x + 20, 10]}, {id: p + 'd', xy: [x, 10]}],
+      lines: [{id: p + '1', start: p + 'a', end: p + 'b'}, {id: p + '2', start: p + 'b', end: p + 'c'}, {id: p + '3', start: p + 'c', end: p + 'd'}, {id: p + '4', start: p + 'd', end: p + 'a'}],
+      arcs: [], circles: [],
+      constraints: [k(p + 'x', 'coordinate', {point: p + 'a', axis: 'x', value: x}), k(p + 'y', 'coordinate', {point: p + 'a', axis: 'y', value: 0}),
+        k(p + 'h1', 'horizontal', {line: p + '1'}), k(p + 'v1', 'vertical', {line: p + '2'}), k(p + 'h2', 'horizontal', {line: p + '3'}), k(p + 'v2', 'vertical', {line: p + '4'}),
+        k(p + 'w', 'length', {line: p + '1', value: 20}), k(p + 'h', 'length', {line: p + '2', value: 10})]},
+      {op: 'extrude', id: extrude, sketch, body, operation: 'new', depth: 5, flip: false}];
+    const pair = version => ({format: 'openphysics-cad', version, name: 'Pair', unit: 'mm', next_id: 100, files: [], workplanes: [],
+      commands: [...box('sketch1', 'extrude2', 'body3', 0, 'a'), ...box('sketch4', 'extrude5', 'body6', 20, 'b')],
+      materials: [{id: 'm', name: 'Steel', thermal_conductivity: 50, density: 7850, young_modulus: 2e11, poisson_ratio: 0.3}],
+      bodies: [{body: 'body3', material: 'm'}, {body: 'body6', material: 'm'}], interfaces: [], conditions: [], studies: []});
+    const ks = {};
+    for (const lang of ['en', 'ko']) {
+      const r = ks[lang] = {};
+      for (const version of [17, 16]) {
+        const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
+        tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+        tab.on('pageerror', e => errors.push(String(e)));
+        await tab.goto(base + `/workspace?fresh=1&lang=${lang}`); await tab.waitForTimeout(800);
+        await tab.setInputFiles('#session-file', {name: 'pair.json', mimeType: 'application/json',
+          buffer: Buffer.from(JSON.stringify({format: 'openphysics-studio-session', version: 1, application: 'model3d', document: pair(version)}))});
+        await tab.waitForSelector('#cad-interfaces select', {timeout: 60000}).catch(() => {}); await tab.waitForTimeout(800);
+        const look = () => tab.evaluate(() => { const li = document.querySelector('#cad-interfaces li'), sel = li?.querySelector('select');
+          return {state: li?.dataset.state ?? null, value: sel?.value ?? null, options: [...(sel?.options ?? [])].map(o => [o.value, o.textContent]),
+            undo: document.getElementById('undo-edit')?.title ?? ''}; });
+        const v = r[`v${version}`] = {opened: await look()};
+        if (version === 17) {
+          await tab.selectOption('#cad-interfaces select', 'contact').catch(() => {}); await tab.waitForTimeout(2000);
+          v.contact = await look();
+          if (lang === 'en') { await tab.evaluate(() => document.getElementById('cad-interfaces')?.scrollIntoView({block: 'center'})); await tab.screenshot({path: join(out, 'ks-contact-state.png')}); }
+          await tab.click('#undo-edit').catch(() => {}); await tab.waitForTimeout(2000);
+          v.undone = await look();
+          await tab.click('#redo-edit').catch(() => {}); await tab.waitForTimeout(2000);
+          v.redone = await look();
+        }
+        await tab.close();
+      }
+    }
+    const words = {en: {bonded: 'bonded: heat passes', separated: 'separated: no heat passes', contact: 'contact: they press, slide and may part; heat passes', undo: 'Undo: Put body3 and body6 in contact'},
+      ko: {bonded: '접합: 열이 통함', separated: '분리: 열이 통하지 않음', contact: '접촉: 누르고 미끄러지며 떨어질 수 있음, 열이 통함', undo: '실행 취소: body3·body6 접촉'}};
+    check('KS the state contact offered for a touching pair (a version 16 file read as version 17); chosen, the pair reads contact with Undo naming it, back to bonded by Undo and contact again by Redo; bonded and separated as before; in English and Korean',
+      ['en', 'ko'].every(lang => { const r = ks[lang] ?? {}, w = words[lang];
+        return JSON.stringify(r.v17?.opened?.options) === JSON.stringify([['bonded', w.bonded], ['separated', w.separated], ['contact', w.contact]])
+          && JSON.stringify(r.v16?.opened?.options) === JSON.stringify([['bonded', w.bonded], ['separated', w.separated], ['contact', w.contact]])
+          && r.v17.opened.state === 'bonded' && r.v17.contact?.state === 'contact' && r.v17.contact.value === 'contact' && r.v17.contact.undo === w.undo
+          && r.v17.undone?.state === 'bonded' && r.v17.redone?.state === 'contact'; }),
+      ks);
+  }
+
   // ---- L: Korean from data-cad-ko ----
   await page.evaluate(() => document.querySelector('#v5-check')?.remove());
   await page.selectOption('select:has(option[value="ko"])', 'ko').catch(() => {});
