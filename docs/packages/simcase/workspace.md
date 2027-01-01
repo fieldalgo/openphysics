@@ -758,8 +758,7 @@ bonded pair, and the contact's own resistance is not counted, so the whole touch
 would part the bodies. A natural-frequency study: the pair is separated, and each side needs its own support. A
 thermo-structural study: the run is refused, since contact is not solved together with heat and stress in this
 version; set the pair to bonded or separated for that study, or leave one of its bodies out under *Bodies solved*. A
-structural study solves the contact at first order and needs no note; at second order its run is refused for now,
-and the note asks for first order. A sweep says what the study it names does, and a pair with a body the study leaves out is not
+structural study solves the contact at either element order and needs no note. A sweep says what the study it names does, and a pair with a body the study leaves out is not
 named.
 
 A structural run with a pair in contact is refused in words that say what to do. Bodies that their supports and the
@@ -767,7 +766,8 @@ contacts together leave free to move (a block resting on a plate slides and turn
 left free; add a support along them. A load that pulls a body off what holds it cannot be balanced by a contact,
 which only pushes: change the load or add a support that takes it. The way the load pulls it is named when it is plain:
 along one axis with its sign (*upward, along +z*), or turning about a line along one axis through the point named; a mixed motion is not named. A body that the load leaves balanced but free to
-move one way, away from a contact, is not placed: add a support along that motion. A solve that does not settle where
+move one way, away from a contact, is not placed: add a support along that motion, whose way is named as above when it is
+plain. A solve that does not settle where
 the bodies press, a contact solve above the memory
 limit and a contact result that fails its checks are refused with what to try (a smaller mesh size at the touching
 faces, a larger one, first order).
@@ -783,7 +783,8 @@ largest. A face that touches another body is inside the model, so a record that 
 (`surface.contact_faces`) draws them on their own: the first body's side of each pair, opaque and coloured on one scale
 for every pair, over the rest of the model drawn see-through in grey, on the deformed shape. With more than one pair a
 **Pair** choice above the map draws all pairs or one pair alone, framed; a pair whose first body is unticked under
-**Bodies shown** is not drawn. A record without those faces draws the pressure on the outer surface, where it shows only
+**Bodies shown** is not drawn. At second order the touching faces are drawn as the corner triangles of the ten-node faces,
+coloured by the pressure at their vertices, as at first order. A record without those faces draws the pressure on the outer surface, where it shows only
 along the edges of the touching faces. The summary adds, per pair, the pressing force, the pressing area, the largest pressure
 and the largest gap (`contacts/<pair>/…`), named in words in a sweep.
 
