@@ -63,6 +63,10 @@ MESH_ONSET_CELLS = 4
 #: the order of that extrapolation, from the cube's factors (3.4 from n = 2 to 4, 3.86 from 4 to 8): it gives 1.0038
 #: from n = 2 and 4 and 1.0001 from 3 and 6
 MESH_ONSET_ORDER = 3.5
+#: the lower bound of the onset band where one of the fluid's two faces across g is not held at a temperature (a
+#: flux, a convection or a solid between it and a held face), and where neither is: below the layer's 1296 / 1708 =
+#: 0.759 and 720 / 1708 = 0.42, and below the measured 80 x 20 x 80 mm box's 0.748 (flux below, top held)
+ONSET_NOT_HELD = (1.0, 0.70, 0.40)
 #: the onset Rayleigh number of a closed box heated from below, held at its bottom and top, insulated and no-slip on
 #: its four sides, of square cross-section A H x A H x H: (A, Ra_c), measured with this engine by bisection on the
 #: sign of the smallest real eigenvalue at the conduction state (G7's method), each divided by the cube's mesh
@@ -714,6 +718,34 @@ def _onset(system, tets, direction):
             f"a closed box {narrow:.3g} by {wide:.3g} times as wide as tall")
 
 
+def _faces_across(system, parent, direction):
+    """(bottom, top): the P2 nodes (F, 6) and areas (F,) of the fluid region's boundary triangles across g (normal
+    within 1e-3 of g) at its lowest and highest level along g; None for a side that has none."""
+    tets = np.asarray(system.mesh.tets)[parent]
+    faces = np.sort(tets[:, [[1, 2, 3], [0, 2, 3], [0, 1, 3], [0, 1, 2]]].reshape(-1, 3), axis=1)
+    keys, counts = np.unique(faces, axis=0, return_counts=True)
+    border = keys[counts == 1]
+    x = np.asarray(system.mesh.nodes, dtype=float)[border]
+    normal = np.cross(x[:, 1] - x[:, 0], x[:, 2] - x[:, 0])
+    area = 0.5 * np.linalg.norm(normal, axis=1)
+    across = np.abs(normal @ direction) >= (1 - 1e-3) * 2 * area
+    level = x.mean(axis=1) @ direction
+    nodes = np.asarray(system.mesh.nodes, dtype=float)[np.unique(tets)] @ direction
+    span = float(np.ptp(nodes))
+    out = []
+    for end in (nodes.max(), nodes.min()):                  # along g: the bottom is the largest, the top the smallest
+        chosen = across & (np.abs(level - end) <= 1e-6 * span)
+        out.append((np.asarray(system.quad.lift_faces(border[chosen]), dtype=np.int64), area[chosen])
+                   if np.any(chosen) else None)
+    return tuple(out)
+
+
+def _face_mean(face, temperature):
+    """The area mean of a P2 temperature over triangles (the edge-midpoint rule, exact for quadratics)."""
+    nodes, area = face
+    return float(area @ np.asarray(temperature)[nodes[:, 3:]].mean(axis=1) / area.sum())
+
+
 def _extrapolated_onset(system, coarse):
     """The onset fraction s extrapolated from this mesh's (coarse) and that of the mesh split into eight (h / 2):
     s_f - (coarse - s_f) / (2^MESH_ONSET_ORDER - 1). None where the split system is above MAX_DIRECT_UNKNOWNS or its
@@ -944,6 +976,12 @@ def _warnings(system, temperature, velocity, heat):
             out.append(f"turbulence likely: the Rayleigh estimate of fluid region {name!r} is {ra:.3g} (above "
                        f"{TURBULENT_RAYLEIGH:g}); this steady laminar model may not hold there")
         upper, lower, which = _onset(system, tets, direction) if g > 0 else (ONSET_RAYLEIGH,) * 2 + ("",)
+        faces = _faces_across(system, parent, direction) if g > 0 else (None, None)
+        fixed = np.zeros(system.n_t, dtype=bool)
+        fixed[system.fixed_tt] = True
+        loose = sum(1 for f in faces if f is None or not np.all(fixed[f[0]]))
+        lowered = ONSET_NOT_HELD[loose]
+        lower = lowered * lower
         if ra > lower and g > 0:
             peclet = float(np.max(np.linalg.norm(velocity[dofs], axis=1))) * extent / (k / rc)
             # the volume mean of grad T . g over the region (exact for P2: the gradient is linear on a tetrahedron)
@@ -963,14 +1001,20 @@ def _warnings(system, temperature, velocity, heat):
                 # shows in the range instead (with both temperatures held, the ranges are the same). One-sided: where
                 # a rest state exists, less than conduction is a coarse mesh's spurious flow, not convection
                 tiny = np.finfo(float).tiny
-                conductance = wall_heat / max(dT, tiny)
-                rest_conductance = conduction_heat / max(float(np.ptp(conduction[dofs])), tiny)
+                if faces[0] is not None and faces[1] is not None:   # the area-mean difference across g
+                    across = _face_mean(faces[0], temperature) - _face_mean(faces[1], temperature)
+                    rest_across = _face_mean(faces[0], conduction) - _face_mean(faces[1], conduction)
+                else:                                                # no faces across g: the region's range
+                    across, rest_across = dT, float(np.ptp(conduction[dofs]))
+                conductance = wall_heat / max(across, tiny)
+                rest_conductance = conduction_heat / max(rest_across, tiny)
                 conducting = (conductance - rest_conductance <= REST_HEAT * max(rest_conductance, tiny)
                               and _rest_exists(system, parent, conduction, direction))
                 if peclet < REST_PECLET or conducting:
                     why = (f"its flow is at rest (max|u| L / alpha = {peclet:.2g})" if peclet < REST_PECLET else
-                           f"its conductance (wall heat over temperature range) {conductance:.4g} W/K is at most "
-                           f"{REST_HEAT:.0%} above that of conduction, {rest_conductance:.4g} W/K "
+                           f"it is at rest or nearly so: its conductance (wall heat over the mean temperature "
+                           f"difference of its faces across g) {conductance:.4g} W/K is at most {REST_HEAT:.0%} above "
+                           f"that of conduction, {rest_conductance:.4g} W/K, so its heat is that of conduction "
                            f"(max|u| L / alpha = {peclet:.2g})")
                     heated = (f"fluid region {name!r} is heated from below (its temperature rises along g) with a "
                               f"Rayleigh estimate of {ra:.3g}")
@@ -981,7 +1025,7 @@ def _warnings(system, temperature, velocity, heat):
                     refine = (f"yet {why}. First refine the mesh to at least {MESH_ONSET_CELLS} cells along g and solve "
                               f"again: there the onset measured on the mesh settles it. {roll}")
                     if ra > upper:
-                        bound = "" if upper == lower else ", the onset of a square box as wide as its narrower width"
+                        bound = ", the onset of a square box as wide as its narrower width" if " by " in which else ""
                         out.append(f"at rest above onset: {heated}, above {upper:.4g} ({which}{bound}), {recipe}")
                     else:
                         # between the square boxes of its two widths: the onset on this mesh decides
@@ -992,8 +1036,12 @@ def _warnings(system, temperature, velocity, heat):
                         s_c = _mesh_onset(system, conduction) if single and exists else None
                         if s_c is not None and not fine:
                             s_c = _extrapolated_onset(system, s_c)
+                        held = ("" if lowered == 1 else
+                                f"; the lower bound is {lowered:g} of it, as {loose} of the fluid's faces across g "
+                                f"{'is' if loose == 1 else 'are'} not held at a temperature")
                         band = (f"between {lower:.4g} and {upper:.4g}, the onsets of square boxes as wide as its "
-                                f"wider and its narrower width ({which})")
+                                f"wider and its narrower width ({which}{held})" if " by " in which else
+                                f"between {lower:.4g} and {upper:.4g} ({which}{held})")
                         if s_c is None:
                             reason = ("the system has more than one fluid region" if not single else
                                       "the conduction field's buoyancy is not curl-free, so it is no rest state"
