@@ -82,6 +82,9 @@ STAGNATION_TOLERANCE = 0.03
 #: ... and this for the cells at the corner of the axis (or a symmetry wall) and the face, which scatter by 1-4 % on
 #: right runs (the cells near a vertex read off); the landing rule is 5 %
 STAGNATION_CORNER_TOLERANCE = 0.05
+#: ... and this for the cells at a tilted nose (a wall blunter than the attached-shock limit, not head on), where the
+#: cell at the axis reads about 4.5 % low even on a fine mesh (chosen on fine runs before judging, A7)
+STAGNATION_NOSE_TOLERANCE = 0.08
 HELD_BAND = 1.03             # with the carbuncle remedy, a back pressure up to ~1.03 x the normal-shock pressure
                              # leaves the shock held at the exit (the engine page's Limitations)
 SECONDS_PER_CELL_STEP = 4.8e-6   # the Euler rate of the engine page's R1 at h = 1/400 (84 s, 16,000 triangles)
@@ -1261,28 +1264,41 @@ def run(doc, verbose=True):
 
 def _front_stagnation_notes(doc, p, path, solved):
     """W-STAGNATION-LOW from the engine's front_stagnation_by_tag (a steady study, the state at the end): a
-    stagnation cell of a wall that the supersonic stream meets head on is more than STAGNATION_TOLERANCE off
-    Rayleigh's pitot pressure of the inflow, above or below (a cell at the corner with the axis or a symmetry wall:
-    more than STAGNATION_CORNER_TOLERANCE)."""
-    for tag, (status, worst, cells, ratios, kinds) in (solved.front_stagnation_by_tag or {}).items():
+    stagnation cell of a wall that the supersonic stream meets head on (or a tilted nose blunter than the
+    attached-shock limit) is off Rayleigh's pitot pressure of the inflow by more than STAGNATION_TOLERANCE, above or
+    below (STAGNATION_CORNER_TOLERANCE at the corner with the axis or a symmetry wall, STAGNATION_NOSE_TOLERANCE at a
+    tilted nose); or such a wall could not be judged because the shock before it is not resolved on this mesh."""
+    for tag, (status, worst, cells, ratios, kinds, extra) in (solved.front_stagnation_by_tag or {}).items():
+        at = _misuse_path(p, path, "", "slip_wall", tag)
         if not status.startswith("judged"):
+            if extra.get("unresolved"):
+                across, element = extra.get("elements_across"), extra.get("element")
+                size = ""
+                if across and element:
+                    size = (f" The wall is {across:.2g} elements across (elements of {element:.3g} m); try an element "
+                            f"size of at most {min(0.5 * element, element * across / 8):.3g} m.")
+                _note(doc, "W-STAGNATION-LOW", at,
+                      f"the stagnation pressure of the wall {tag!r}, which the supersonic stream meets blunt, could not "
+                      f"be checked on this mesh ({status[len('not judged: '):]}): do not use this pressure or the "
+                      f"wall's load until it is.{size} A finer mesh does not always give a better value, and a run at "
+                      "another size may not reach a steady state", run_time=True)
             continue
-        limits = [STAGNATION_CORNER_TOLERANCE if "corner" in kind else STAGNATION_TOLERANCE for kind in kinds]
+        limits = [STAGNATION_NOSE_TOLERANCE if "nose" in kind else
+                  STAGNATION_CORNER_TOLERANCE if "corner" in kind else STAGNATION_TOLERANCE for kind in kinds]
         over = [j for j, (r, lim) in enumerate(zip(ratios, limits)) if abs(r - 1.0) > lim]
         if not over:
             continue
         k = max(over, key=lambda j: abs(ratios[j] - 1.0))          # the one furthest off, of those over their limit
         worst = ratios[k] - 1.0
-        at = _misuse_path(p, path, "", "slip_wall", tag)
         side = "above" if worst > 0 else "below"
         listed = ", ".join(f"{100 * (r - 1):+.1f} %" for r in ratios)
         _note(doc, "W-STAGNATION-LOW", at,
-              f"the pressure at the stagnation point of the wall {tag!r}, which the supersonic stream meets head on, "
+              f"the pressure at the stagnation point of the wall {tag!r}, which the supersonic stream meets blunt, "
               f"is {100 * abs(worst):.1f} % {side} the exact value, Rayleigh's pitot pressure of the inflow, at "
-              f"{kinds[k]} (the stagnation cells: {listed}): do not use this pressure or the wall's load. On a coarse mesh this solve "
-              "can settle in front of a blunt face in a wrong state (a bubble, or a jet along the axis); a finer mesh "
-              "does not always give a better value, and a run at another size may not reach a steady state",
-              run_time=True)
+              f"{kinds[k]} (the stagnation cells: {listed}): do not use this pressure or the wall's load. On a coarse "
+              "mesh this solve can settle in front of a blunt face in a wrong state (a bubble, or a jet along the "
+              "axis); a finer mesh does not always give a better value, and a run at another size may not reach a "
+              "steady state", run_time=True)
 
 
 def _disturbed_inflow_notes(doc, p, path, solved, result):
