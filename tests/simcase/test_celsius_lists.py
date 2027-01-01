@@ -604,7 +604,7 @@ def repository_documents():
     for base in ("examples", "tests"):
         for p in sorted((ROOT / base).rglob("*.json")):
             try:
-                nested(json.loads(p.read_text(encoding="utf-8")), str(p.relative_to(ROOT)), out)
+                nested(json.loads(p.read_text(encoding="utf-8")), p.relative_to(ROOT).as_posix(), out)
             except ValueError:
                 continue
     for name, tree in examples.EXAMPLES.items():

@@ -574,7 +574,7 @@ def repository_documents():
         tree = json.loads(path.read_text(encoding="utf-8"))
         if isinstance(tree, dict) and any(isinstance(p, dict) and p.get("type") in KINDS
                                           for p in (tree.get("physics") or {}).values()):
-            out[str(path.relative_to(root))] = tree
+            out[path.relative_to(root).as_posix()] = tree
     for name, tree in examples.EXAMPLES.items():
         if any(isinstance(p, dict) and p.get("type") in KINDS for p in (tree.get("physics") or {}).values()):
             out[f"examples.EXAMPLES[{name}]"] = tree
