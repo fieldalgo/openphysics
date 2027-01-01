@@ -74,6 +74,7 @@ __all__ = ["Document", "DocumentError", "FORMAT", "examples", "__version__",
            "fit", "FitResult", "FitError", "fit_check", "fit_parameter", "fit_difference_points", "fit_read",
            "run_points", "RunPointsError",
            "homogenized_material", "HomogenizedMaterial", "HomogenizedMaterialError", "add_material", "material_of_files",
+           "evidence_of_types",
            "limit_blas_threads", "preview_mesh2d", "prescribed_velocity_vectors", "solve_with_warnings", "check_homogenization3d", "solve_homogenization3d",
            "eddy_current2d_mesh", "solve_eddy_current2d", "induction_heating_axisymmetric_mesh", "solve_induction_heating_axisymmetric"]
 #: the variables that set the number of BLAS threads; OpenMP's is read by some BLAS builds and by other programs
@@ -234,6 +235,7 @@ def _import_runner() -> None:
     from .uncertainty_analysis import UncertaintyError, UncertaintyResult, uncertainty, uncertainty_plan
     from .parameter_fit import FitError, FitResult, fit, fit_check, fit_difference_points, fit_parameter, fit_read
     from .points import RunPointsError, run_points
+    from .result_evidence import evidence_of_types
     from .effective_material import (HomogenizedMaterial, HomogenizedMaterialError, add_material,
                                      homogenized_material, material_of_files)
     names = dict(locals())
