@@ -3,6 +3,8 @@
 measured, the two sides of a pair are counted as one node, and a count over the limit is refused with
 ``contact_memory``."""
 import json
+import math
+import types
 from pathlib import Path
 
 import numpy as np
@@ -105,3 +107,39 @@ def test_a_contact_run_stopped_at_the_memory_limit_is_not_solved_again():
     assert cad_structure_p2.retry_after_memory_stop(stop, plain)
     contact = dict(plain, structure=dict(contacts=[dict(tag="~body3|body6", slave="body3", master="body6")]))
     assert not cad_structure_p2.retry_after_memory_stop(stop, contact)
+
+
+def test_the_stiffness_entries_are_nine_per_pair_of_nodes_sharing_an_element():
+    one = np.array([[0, 1, 2, 3]])
+    assert cad_fill.stiffness_entries(4, one) == 9 * 16
+    two = np.array([[0, 1, 2, 3], [1, 2, 3, 4]])                  # a shared face of three nodes
+    assert cad_fill.stiffness_entries(5, two) == 9 * (16 + 16 - 9)
+    assert cad_fill.stiffness_entries(10, np.arange(10)[None]) == 9 * 100
+
+
+def test_at_order_2_the_second_step_needs_pyamg_and_says_so(monkeypatch):
+    """Section 11.10: where the factor does not fit at order 2, the iteration without a factor is counted where PyAMG
+    loads; without it the refusal names PyAMG, and a count over the limit even without a factor names both."""
+    import simcase
+    direct = dict(fits=False, factor_mb=900.0, method="count", unknowns=60000)
+    lifted = types.SimpleNamespace(nodes=np.zeros((20, 3)), tets=np.arange(10)[None], unknowns=60)
+    monkeypatch.setattr(simcase, "amg_available", lambda: False)
+    check = cad_structure.contact_second_check(direct, lifted, {})
+    assert check["fits"] is False and check["iterative"] == "unavailable"
+    refusal = cad_structure.contact_memory_refusal(check, 40, 2)
+    assert "PyAMG" in refusal["refused"] and refusal["params"]["need_mb"] == 900
+    assert list(refusal["params"]) == ["reason", "unknowns", "contact_vertices", "need_mb", "limit_mb", "element_order"]
+    monkeypatch.setattr(simcase, "amg_available", lambda: True)
+    monkeypatch.setenv("OPENPHYSICS_CAD_MEMORY_LIMIT_MB", "64")
+    check = cad_structure.contact_second_check(direct, lifted, {})
+    assert check["method"] == "iterative" and check["entries"] == 900 and check["direct_mb"] == 900.0
+    assert check["fits"] is False                                   # the run already holds more than 64 MB
+    refusal = cad_structure.contact_memory_refusal(check, 40, 2)
+    assert "even without a factor" in refusal["refused"] and refusal["params"]["need_mb"] == math.ceil(check["factor_mb"])
+
+
+def test_a_factored_contact_record_says_so_in_its_solver_path():
+    factored = types.SimpleNamespace(factorized=True, inner_iterations=0)
+    assert cad_structure.contact_solver_path(factored) == dict(preconditioner=None, iterations=0, factorized=True)
+    iterated = types.SimpleNamespace(factorized=False, inner_iterations=417)
+    assert cad_structure.contact_solver_path(iterated) == dict(preconditioner="amg", iterations=417, factorized=False)
