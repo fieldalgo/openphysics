@@ -348,7 +348,7 @@ ROWS: tuple[Row, ...] = (
     Row("structures", "Hyperelasticity, large deformation", "초탄성, 대변형", ("hyperelasticity3d",),
         ("mechanics.hyperelasticity3d",), "3D", "steady (load steps)", "nonlinear",
         S + "mechanics_hyperelasticity3d.md#validation"),
-    Row("structures", "Contact, frictionless or with friction", "접촉(마찰 없음 또는 마찰)", ("contact3d",), ("mechanics.contact3d",),
+    Row("structures", "Contact, frictionless or with friction", "접촉(마찰 없음 또는 마찰)", ("contact3d", "matched_contact3d"), ("mechanics.contact3d",),
         "3D", "steady (load steps)", "nonlinear", S + "mechanics_contact3d.md#validation"),
     Row("structures", "Contact, frictionless or with friction, large sliding",
         "접촉(마찰 없음 또는 마찰, 큰 미끄러짐)", ("contact2d",), ("mechanics.contact2d",),
