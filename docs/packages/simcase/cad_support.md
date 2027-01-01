@@ -701,7 +701,9 @@ no recorded run with an estimate
 | Instances per assembly | 64 | S3 |
 | Part definitions per assembly | 32 | S3 |
 | Bodies per assembly | 256 | S3 |
-| Tetrahedra per run | 750,000 | S4 |
+| Tetrahedra per heat or electric run (steady, transient, electric, Joule) | 900,000 | S4 |
+| Tetrahedra per run with a structure (structural, thermo-structural) | 750,000 | S4 |
+| Tetrahedra per run of another three-dimensional document | 600,000 | S4 |
 | Memory per run when measured (MB) | 8,192 | S2 |
 | Time per study run (s) | 900 | S2 |
 
