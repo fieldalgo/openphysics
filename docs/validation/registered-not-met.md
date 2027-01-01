@@ -5648,10 +5648,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "A product decision or other work is pending"
   - **Next action:** "Each is kept until the decision is made."
   - **Impact:** macOS and Windows test results: not established: "Measured there: warned (the first attempt converged)"
-- **Item** ([Decisions pending](platform-tests.md#decisions-pending)): Test: `tests/simcase/test_thermoelectric3d_documents.py::test_k4_an_interval_of_thermal_runaway_is_named`; Platform: macOS; Registered criterion: E-OUTSIDE-VALID; Measured there: E-LOOP-DIVERGED; Linux: E-OUTSIDE-VALID; Verdict: registered, not met (macOS)
+- **Item** ([Decisions pending](platform-tests.md#decisions-pending)): Test: `tests/simcase/test_thermoelectric3d_documents.py::test_k4_an_interval_of_thermal_runaway_is_named`; Platform: macOS; Registered criterion: E-OUTSIDE-VALID; Measured there: E-LOOP-DIVERGED: from Newton step 45 on, the longer trial steps leave the table and steps of 3e-5 to 6e-5 of the Newton step are taken, up to the limit of 50; Linux: E-OUTSIDE-VALID: at step 20 every halving, the shortest included, leaves the table; Verdict: registered, not met (macOS)
   - **Cause:** "A product decision or other work is pending"
   - **Next action:** "Each is kept until the decision is made."
-  - **Impact:** macOS and Windows test results: not established: "Measured there: E-LOOP-DIVERGED"
+  - **Impact:** macOS and Windows test results: not established: "Measured there: E-LOOP-DIVERGED: from Newton step 45 on, the longer trial steps leave the table and steps of 3e-5 to 6e-5 of the Newton step are taken, up to the limit of 50"
 - **Item** ([Decisions pending](platform-tests.md#decisions-pending)): Test: `tests/simcase/test_studio_finite_plasticity3d.py::test_w1_the_p1_warning_at_the_element_order`; Platform: macOS; Registered criterion: two warnings; Measured there: one (rounding decides a halving); Linux: two; Verdict: registered, not met (macOS)
   - **Cause:** "A product decision or other work is pending"
   - **Next action:** "Each is kept until the decision is made."
