@@ -751,6 +751,29 @@ moisture gives that jump to the solver beside the inputs the document makes. The
 opposite faces of `whole` do not match and it is refused; the share of each layer is the same. Both were changed after the
 registration.
 
+## Mesh check
+
+**`W-HEAT-RESOLUTION`** checks the solve itself, as in [2D](thermal_regions2d.md). After the linear solve, the same problem is
+solved again on the same mesh with quadratic (ten-node) elements, which are taken as the nearer answer. The highest and the
+lowest temperature of the two solves give the error of the run at either end, as a share of the span: the rise above the lowest
+temperature the document gives (a held temperature or an ambient), or the drop below the highest, whichever is larger. A heated
+and a cooled body are judged alike. Beyond 3.5 % the warning is at `physics.<name>`. It gives the place the quadratic solve moves
+most, by how much, the error, and an element size for that place, with the region it lies in: add
+`{"select": "<region>", "element_size": "<size>"}` to `mesh.controls`, or give the whole mesh that size. The size is for an
+error of 2.5 %, with the error of linear elements taken to fall as the size. The result is returned as it is.
+
+- The limit is 3.5 % here and 2.5 % in 2D. In 180 chips on a plate (2027-01-01), where the run was more than 5 % off a converged
+  reference, the quadratic solve's estimate was 0.69 to 1.6 times the run's error, 0.92 to 0.99 times in the median. At 3.5 % it missed none of the 62 runs more than 5 % off, and it
+  warned in 6 of 46 runs whose error could not be told apart from 5 %, against 17 of 46 at 2.5 %.
+- Where `W-SOURCE-RESOLUTION` or `W-CONVECTION-CORNER` has already warned for the document, this check says nothing more.
+- Not checked, and `I-HEAT-RESOLUTION-SKIPPED` says why: a conductivity that depends on the temperature or on the direction,
+  radiation, natural convection, radiation exchange, contact conductance, motion, a held temperature that is not one value, and a
+  mesh of more than 200,000 tetrahedra. The heat of a multiphysics chain is not checked.
+- A quadratic solve that fails (memory included) leaves `W-CHECK-FAILED`; the result stands.
+- `physics.<name>.accept`: `{"W-HEAT-RESOLUTION": "<reason>"}` acknowledges the warning.
+- The check costs one quadratic solve on the same mesh: about a quarter of the run's time in the median over 180 chips, at most 1.1 times it.
+  Its memory is the limit: about 6 MB more per thousand tetrahedra, 407 MB at most below 200,000 tetrahedra in those chips.
+
 ## In a multiphysics document
 
 In [the chain on a 3D component](multiphysics_document.md#the-same-chain-on-a-3d-component) the entry takes a
@@ -767,12 +790,10 @@ summary line of the entry says `heat_source_density from a coupling`. On four-no
 
 ## Limits
 
-- No check yet tells a mesh too coarse for heat that spreads from a small source into a plate. In 150 random documents
-  (2027-01-01), 1 of 57 layered stacks was more than 5 % off with no warning (a stack cooled on a side, 8.7 %). Of 89 chips on a plate
-  (the plate cooled or held at 300 K underneath), 5 were 9 to 22 % low with no warning, against the same documents at a sixth of the element size. In each, the chip conducts 20 to 4,900 times
-  better than the plate, or a poor layer lies between them, and the plate is one or two elements thick. The peak moves by half as
-  much with each halving of the size there: refine the plate under the chip and compare two runs. The count is in the research
-  repository; a check is being prepared.
+- In 150 random documents (2027-01-01), before the [mesh check](#mesh-check), 1 of 57 layered stacks was more than 5 % off with no
+  warning (a stack cooled on a side, 8.7 %). Of 89 chips on a plate, 5 were 9 to 22 % low with no warning. In each, the chip conducts
+  20 to 4,900 times better than the plate, or a poor layer lies between them, and the plate is one or two elements thick. Above
+  200,000 tetrahedra the check is not made: there, refine the plate under the chip and compare two runs.
 - A mesh given to `solve_thermal3d` is compared with the document only as
   [What is compared with the document](#what-is-compared-with-the-document) says: the body, its
   regions and the names of its faces, and neither the element size nor the nodes inside a region.
