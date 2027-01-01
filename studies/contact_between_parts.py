@@ -104,6 +104,12 @@ r raised when the gaps fall too slowly (SMALBE). Each step of the programme is o
 Time box: one implementation and one round of its settings (r, the expansion step, the tolerances); what 6a to 6d reach
 then is reported before anything is built on it.
 
+Added after the fourth round's first runs, and why: the polish by Once from the set found (the first design) was left
+off, since Once's GMRES took 550 solves at r times 10 and did not converge at r times 100, and the bound loop was run to
+a gap of 1e-12 of the largest displacement instead; the set given to a polish is the slacks at their bound with a
+pressure above 1e-9 of the largest (the multipliers alone left 942 vertices where 568 press); plates_10k was run without
+its reference and with a 3,600 s cap, since plates_3k already showed the time.
+
 Usage: python studies/contact_between_parts.py {q1|q2|q3|q4|q5|check} [options]; one JSON line per record.
 Steel, E 200 GPa and nu 0.3, except where a case says otherwise.
 """
@@ -452,7 +458,7 @@ class Once:
     With y = p on the set and r g / w off it, u = (that matrix)^-1 (f + G^T y): the unknowns are y alone, found by GMRES
     with a solve per step. The matrix is positive definite where supports and every contact pressed hold the bodies."""
 
-    def __init__(self, model, K, contact, fixed):
+    def __init__(self, model, K, contact, fixed, weight=1.0):
         from galerkin.core.cholesky import Fronts
         self.free = np.setdiff1d(np.arange(model.size), fixed)
         self.G, self.w, self.K = contact.G, contact.weight, K
@@ -462,7 +468,7 @@ class Once:
         on = self.Gf[self.able]
         per = np.asarray((on.multiply(on)).sum(axis=0)).ravel()
         touched = per > 1e-18 * per.max()
-        self.r = Kf.diagonal()[touched].mean() / np.median(contact.weight)
+        self.r = weight * Kf.diagonal()[touched].mean() / np.median(contact.weight)
         S = (Kf + self.r * (on.T @ sp.diags(1 / self.w[self.able]) @ on)).tocsc()
         S.sum_duplicates()
         S.sort_indices()
@@ -481,7 +487,7 @@ class Once:
         # with a held gap0 the added term acts on the whole gap: its constant part goes to the load
         base = self.lu.solve(right - r * (self.Gf[on].T @ (gap0[on] / w[on])))
         g_base = (gap0 + self.Gf @ base)[on]
-        active = self.able[on].copy()
+        active = self.able[on].copy() if isinstance(start, str) else np.asarray(start, bool)[on]   # 6: a given set
         size = np.sqrt(w[on])                                                         # symmetric scaling of y and the gaps
         y = np.zeros(len(on))
         seen, now = [active.copy()], rough                                            # passing sets are solved roughly
@@ -517,6 +523,101 @@ class Once:
             seen.append(new.copy())
             active = new
         raise Cycle(f"no end within {limit} iterations")
+
+
+class Bound(Once):
+    """6: the gaps kept by an augmented Lagrangian with slacks s >= 0 (SMALBE), each programme in s solved by MPRGP, on
+    Once's factor; the set found is then solved exactly by Once's loop started from it.
+
+    In t = s / sqrt(w) (w the vertices' areas) the programme's matrix is I - r W^-1/2 G S^-1 G^T W^-1/2 (times r),
+    whose eigenvalues lie in [0, 1]: MPRGP's expansion step is ``step`` (below 2)."""
+
+    def bound(self, f, values, fixed, tolerance=1e-10, outer=200, step=1.9, gamma=1.0, log=None):
+        u = np.zeros(self.K.shape[0])
+        u[fixed] = values
+        right, gap0 = (f - self.K @ u)[self.free], self.G @ u
+        on, w, r = np.flatnonzero(self.able), self.w[self.able], self.r
+        Gon = self.Gf[on]
+        root = np.sqrt(w)
+        self.solves = 0
+
+        def S_inv(b):
+            self.solves += 1
+            return self.lu.solve(b)
+        lam = np.zeros(len(on))
+        t = np.zeros(len(on))                                                          # every gap closed at the start
+
+        def pieces(lam):
+            # u = u0 + r S^-1 G^T W^-1 s; in t: gradient of the programme (divided by r) at t, and its matrix on d
+            x0 = S_inv(right + Gon.T @ lam - r * (Gon.T @ (gap0[on] / w)))
+            b = -(lam / r - (Gon @ x0 + gap0[on]) / w) * root                           # A t - b = grad / r in t
+            return x0, b
+
+        def A(d):
+            return d - r * (Gon @ S_inv(Gon.T @ (d / root))) / root
+        steps, violation = 0, None
+        for k in range(1, outer + 1):
+            x0, b = pieces(lam)
+            g = A(t) - b
+
+            def parts(t, g):
+                free = t > 0
+                return np.where(free, g, 0.0), np.where(free, 0.0, np.minimum(g, 0.0))
+            phi, beta = parts(t, g)
+            p = phi.copy()
+            scale = max(np.linalg.norm(b), 1e-300) if k == 1 else scale
+            # the programme to a tenth of the last constraint's violation, at least to the final tolerance
+            eps = max(tolerance * scale, 1e-2 * scale if violation is None else 0.1 * violation)
+            for _ in range(20000):
+                if np.linalg.norm(phi + beta) <= eps:
+                    break
+                reduced = np.where(t > 0, np.minimum(t / step, phi), 0.0)
+                if beta @ beta <= gamma ** 2 * (reduced @ phi):
+                    Ap = A(p)
+                    pAp = p @ Ap
+                    if pAp <= 0:
+                        break
+                    a_cg = (g @ p) / pAp
+                    move = p > 0
+                    a_f = np.min(t[move] / p[move]) if move.any() else np.inf
+                    if a_cg <= a_f:
+                        t = t - a_cg * p
+                        g = g - a_cg * Ap
+                        phi, beta = parts(t, g)
+                        p = phi - (phi @ Ap) / pAp * p
+                    else:                                                              # expansion
+                        t = t - a_f * p
+                        g = g - a_f * Ap
+                        phi, _ = parts(t, g)
+                        t = np.maximum(t - step * phi, 0.0)
+                        g = A(t) - b
+                        phi, beta = parts(t, g)
+                        p = phi.copy()
+                else:                                                                  # proportioning
+                    d = beta
+                    Ad = A(d)
+                    a = (d @ g) / (d @ Ad)
+                    t = t - a * d
+                    g = g - a * Ad
+                    phi, beta = parts(t, g)
+                    p = phi.copy()
+            steps += 1
+            # the constraint and the multipliers
+            x = x0 + r * S_inv(Gon.T @ (t * root / w))
+            c = Gon @ x + gap0[on] - t * root                                            # G u + g0 - s
+            lam = lam - r * c / w
+            violation = np.linalg.norm(root * c / w)
+            gap = np.abs(c / w).max() / max(np.abs(x).max(), 1e-300)
+            if log is not None:
+                log.append(dict(outer=k, solves=self.solves, gap=float(gap), pressing=int((lam > 0).sum())))
+                print(json.dumps(log[-1]), file=sys.stderr, flush=True)
+            if gap <= tolerance:
+                break
+        p_full = np.zeros(len(self.w))
+        p_full[on] = lam
+        active = np.zeros(len(self.w), bool)
+        active[on] = (t == 0) & (lam > 1e-9 * max(lam.max(), 1e-300))                  # at the bound and pressing
+        return p_full, active, steps
 
 
 class Inner:
@@ -685,6 +786,64 @@ def liftoff(path, engine=1, exact=0):
             difference=float(np.abs(mine_p[contact.at] - p).max() / p.max()), s=round(time.perf_counter() - begun, 1))
     except (ValueError, RuntimeError, MemoryError) as exc:
         say(**row, route="engine", failed=f"{type(exc).__name__}: {exc}"[:300], s=round(time.perf_counter() - begun, 1))
+
+
+def _plates(path, held_by_contact):
+    """5g's model: the plates of ``path`` at order 1, either both held (q1's tilted press) or the upper one held along z
+    by the contact alone and pressed off its middle. (model, fixed, f, values)."""
+    data = np.load(path)
+    model = Model(data["nodes"], data["tets"], data["regions"], 1)
+    x = model.x
+    lo, hi = x.min(axis=0), x.max(axis=0)
+    if not held_by_contact:
+        top, bottom = x[:, 2] > hi[2] - 1e-9, x[:, 2] < lo[2] + 1e-9
+        fixed = dofs(np.flatnonzero(top | bottom), 0, 1, 2)
+        move = np.zeros((len(x), 3))
+        move[top, 2] = -1e-6 * (x[top, 0] / x[:, 0].max() - 0.4)
+        return model, fixed, np.zeros(model.size), move.ravel()[fixed]
+    upper = model.body == model.body[np.argmax(x[:, 2])]
+    bottom = x[:, 2] < lo[2] + 1e-9
+    fixed = np.unique(np.concatenate([dofs(np.flatnonzero(bottom), 0, 1, 2), dofs(np.flatnonzero(upper & (x[:, 0] < lo[0] + 1e-9)), 0),
+                                      dofs(np.flatnonzero(upper & (x[:, 1] < lo[1] + 1e-9)), 1)]))
+    top = np.array([i for i in model.free_faces if np.all(x[model.outer[i]][:, 2] > hi[2] - 1e-9)
+                    and x[model.outer[i]][:, 0].mean() < lo[0] + 0.3 * (hi[0] - lo[0])])
+    return model, fixed, model.load(None, top, lambda P, N: -1e6 * N), np.zeros(len(fixed))
+
+
+def bounded(path, held_by_contact=1, weight=10, reference=0, digits=10, polish=1):
+    """6: ``Bound`` with r times ``weight``, then Once from the set it found (the polish); with ``reference`` also Once
+    from every vertex pressed without a set limit, against which the pressures are compared."""
+    model, fixed, f, values = _plates(path, int(held_by_contact))
+    contact, K = Contact(model), model.stiffness()
+    row = dict(question="6", part=Path(path).stem, held_by_contact=bool(int(held_by_contact)), weight=int(weight),
+               unknowns=model.size - len(fixed), vertices=contact.G.shape[0])
+    start = time.perf_counter()
+    b = Bound(model, K, contact, fixed, float(weight))
+    factored = time.perf_counter()
+    log = []
+    pb, ab, steps = b.bound(f, values, fixed, tolerance=10.0 ** -int(digits), log=log)
+    found = time.perf_counter()
+    bound_solves = b.solves
+    b.solves = 0
+    changes = []
+    if int(polish):
+        u, p, active, turns = b.solve(f, values, fixed, start=ab, log=changes, floor=1e-9)
+    else:
+        p, active, turns = pb, ab, 0
+    row.update(digits=int(digits), outer=steps, bound_solves=bound_solves, polish_sets=turns, polish_changes=changes, polish_solves=b.solves,
+               factor_s=round(factored - start, 1), bound_s=round(found - factored, 1), s=round(time.perf_counter() - start, 1),
+               bound_difference=float(np.abs(pb - p).max() / p.max()), pressed=int(active.sum()),
+               last=log[-1] if log else None)
+    if int(reference):
+        one = Once(model, K, contact, fixed)
+        began, changes = time.perf_counter(), []
+        try:
+            _, q, same, sets = one.solve(f, values, fixed, limit=400, log=changes, floor=1e-9)
+            row.update(reference_sets=sets, reference_solves=one.solves, reference_s=round(time.perf_counter() - began, 1),
+                       same_set=bool(np.array_equal(same, active)), difference=float(np.abs(q - p).max() / q.max()))
+        except (ValueError, Cycle) as exc:
+            row.update(reference_failed=f"{type(exc).__name__}: {exc}"[:200])
+    say(**row)
 
 
 # ---- 5f: normals from the CAD mesh -----------------------------------------------------------------------------------
@@ -1488,7 +1647,7 @@ if __name__ == "__main__":
     import os                                                                         # STUDY_PACKAGES: another checkout's packages
     sys.path[:0] = [str(p) for p in sorted((Path(os.environ.get("STUDY_PACKAGES", Path(__file__).resolve().parents[1] / "packages"))).glob("*/src"))]
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("question", choices=["check", "mesh", "pin", "held", "q1", "q2", "q3", "q4", "q5", "iterate", "liftoff", "normals"])
+    parser.add_argument("question", choices=["check", "mesh", "pin", "held", "q1", "q2", "q3", "q4", "q5", "iterate", "liftoff", "normals", "bounded"])
     parser.add_argument("more", nargs="*", help="mesh OUT; q1 PLATES.npz whole|once|contact3d [1|2]")
     given = parser.parse_args()
     more = given.more[:2] + [int(v) for v in given.more[2:]]
