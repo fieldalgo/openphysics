@@ -326,6 +326,7 @@ body's box with the right names, a part of the box) and the ones taken.
 | `physics.<name>.enclosure_radiation` | `{boundary name: {"emissivity": <number in [0, 1]>, "ambient_temperature": "<K>"}}`, the names as for `radiation`: the listed faces exchange radiation with each other and the surroundings ([radiation exchange between surfaces](thermal_enclosure_radiation.md)); at most 3000 listed faces. Absent or `{}`: none |
 | `physics.<name>.accept` | `{code: reason}`: acknowledges the `W-SOURCE-RESOLUTION` and `W-CONDUCTIVITY-RESOLUTION` warnings of the run, so that `run --strict` passes them |
 | `physics.<name>.preconditioner` | `"diagonal"` (default) or `"amg"`: what preconditions the iteration of a large model. [Below](#large-models-and-the-amg-preconditioner) |
+| `physics.<name>.check_resolution` | `true` (default) or `false`: whether the [mesh check](#mesh-check) is made; `false` leaves one `I-HEAT-RESOLUTION-SKIPPED` line |
 | `materials.<m>.thermal_conductivity` | the conductivity of every region whose material is `m`: one value, three [along the material axes](#conductivity-along-the-material-axes), or a [temperature table](thermal_conductivity_table.md) (k(T), solved by Newton) |
 | `physics.<name>.material_axes` | `{region: {"axis_1": [x, y, z], "axis_2": [x, y, z]}}` of regions with three conductivities; absent: the global axes |
 | `mesh.element_size` | required; `mesh.element_count_limit` on every route (default 600,000 tetrahedra; on the extrude route checked against the exact count after the footprint mesh and before extruding); on the meshloom route also `mesh.controls`, as [build_mesh3d](geometry_engine3d.md#use) takes them. A component that holds only a `layers` feature (the extrude route) takes no `mesh.controls` entry: each is refused by name (`E-CONTRACT` at `mesh.controls[i]`: "a 3d component that holds only a layers feature takes no mesh.controls entry; set mesh.element_size or the layers feature's element_size, or add a feature"; a distance grading in its own words with the same remedy) by `estimate_mesh3d`, `build_thermal3d_mesh` and the run |
@@ -766,13 +767,17 @@ error of 2.5 %, with the error of linear elements taken to fall as the size. The
   reference, the quadratic solve's estimate was 0.69 to 1.6 times the run's error, 0.92 to 0.99 times in the median. At 3.5 % it missed none of the 62 runs more than 5 % off, and it
   warned in 6 of 46 runs whose error could not be told apart from 5 %, against 17 of 46 at 2.5 %.
 - Where `W-SOURCE-RESOLUTION` or `W-CONVECTION-CORNER` has already warned for the document, this check says nothing more.
-- Not checked, and `I-HEAT-RESOLUTION-SKIPPED` says why: a conductivity that depends on the temperature or on the direction,
-  radiation, natural convection, radiation exchange, contact conductance, motion, a held temperature that is not one value, and a
-  mesh of more than 90,000 tetrahedra. The heat of a multiphysics chain is not checked.
+- Not checked, and `I-HEAT-RESOLUTION-SKIPPED` says which physics: a conductivity that depends on the temperature or on the
+  direction, radiation, natural convection, radiation exchange, contact conductance, motion, and a held temperature that is not one
+  value. Compare a run on a mesh refined once more instead. `check_resolution: false` turns the check off, with the same one line.
+  The 3D heat inside a multiphysics chain is not checked: to check it, run the heat alone once as a `thermal.steady3d` document.
+- On a mesh of more than 90,000 tetrahedra the check is not made and `W-CHECK-FAILED` says so; the result stands. The quadratic
+  solve takes 5.2 to 5.6 MB more memory per thousand tetrahedra, some 500 MB at 90,000 and 1.1 GB at 200,000, which is why the
+  limit is 90,000. `check_resolution: false` replaces that warning with one `I-HEAT-RESOLUTION-SKIPPED` line.
 - A quadratic solve that fails (memory included) leaves `W-CHECK-FAILED`; the result stands.
 - `physics.<name>.accept`: `{"W-HEAT-RESOLUTION": "<reason>"}` acknowledges the warning.
 - The check costs one quadratic solve on the same mesh: about a quarter of the run's time in the median over 180 chips, at most 1.1 times it.
-  Its memory is the limit: about 5.5 MB more per thousand tetrahedra, some 500 MB at the 90,000 it takes.
+  Its memory is the limit, as above.
 
 ## In a multiphysics document
 
@@ -790,6 +795,8 @@ summary line of the entry says `heat_source_density from a coupling`. On four-no
 
 ## Limits
 
+- The 3D heat inside a multiphysics chain gets no [mesh check](#mesh-check). Run the heat alone once as a `thermal.steady3d`
+  document with the same mesh to check it.
 - In 150 random documents (2027-01-01), before the [mesh check](#mesh-check), 1 of 57 layered stacks was more than 5 % off with no
   warning (a stack cooled on a side, 8.7 %). Of 89 chips on a plate, 5 were 9 to 22 % low with no warning. In each, the chip conducts
   20 to 4,900 times better than the plate, or a poor layer lies between them, and the plate is one or two elements thick. Above

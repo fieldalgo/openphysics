@@ -111,11 +111,31 @@ def test_a_failed_quadratic_solve_leaves_check_failed(chip, monkeypatch):
     assert np.array_equal(failed.solution.temperature, chip.solution.temperature)
 
 
-def test_a_mesh_beyond_the_limit_is_not_checked(monkeypatch):
+def test_a_mesh_beyond_the_limit_warns_that_it_is_not_checked(chip, monkeypatch):
     monkeypatch.setattr(heat_resolution3d, "MOST", 100)
-    skipped = _run(CHIP)
-    words = _found(skipped, "I-HEAT-RESOLUTION-SKIPPED")[0].message
-    assert "tetrahedra, more than the 100" in words and "W-HEAT-RESOLUTION" not in _codes(skipped)
+    large = _run(CHIP)
+    words = _found(large, "W-CHECK-FAILED")[0].message
+    assert "tetrahedra, more than the 100" in words and "check_resolution" in words
+    assert "W-HEAT-RESOLUTION" not in _codes(large) and not _found(large, "I-HEAT-RESOLUTION-SKIPPED")
+    assert np.array_equal(large.solution.temperature, chip.solution.temperature)
+
+
+def test_check_resolution_false_leaves_one_line(monkeypatch):
+    monkeypatch.setattr(heat_resolution3d, "MOST", 100)
+    off = copy.deepcopy(CHIP)
+    off["physics"]["heat"]["check_resolution"] = False
+    quiet = _run(off)
+    assert [d.code for d in quiet.doc.diagnostics if "RESOLUTION" in d.code or d.code == "W-CHECK-FAILED"] \
+        == ["I-HEAT-RESOLUTION-SKIPPED"]
+    assert "check_resolution is false" in _found(quiet, "I-HEAT-RESOLUTION-SKIPPED")[0].message
+
+
+def test_check_resolution_takes_true_or_false():
+    wrong = copy.deepcopy(CHIP)
+    wrong["physics"]["heat"]["check_resolution"] = "no"
+    with pytest.raises(simcase.DocumentError) as refused:
+        _run(wrong)
+    assert "check_resolution: expected true or false" in str(refused.value)
 
 
 @pytest.mark.parametrize("arguments, why", [
