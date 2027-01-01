@@ -400,3 +400,81 @@ def test_a_set_that_does_not_settle_within_the_limit_is_refused_with_its_history
     history = info.value.active_set_history
     assert len(history) == settled.iterations - 1 and len(history[0]) == 1
     assert len(history[0][0]) == len(settled.contact[0].nodes)                            # every vertex pressed at the start
+
+
+# ---- what a CAD structural study passes: groups of several materials, loads per tetrahedron, several pairs -------------
+
+def test_a_bonded_group_of_two_materials_is_one_body():
+    """The lower body is two bonded regions (one mesh, shared nodes), E1 below E2, nu = 0: three layers in series."""
+    e1, e2, e3 = 7e10, 1.2e11, 2e11
+    lower = block((0, 0, 0), (1, 1, 1), (3, 2, 4))
+    region = (lower.nodes[lower.tets].mean(axis=1)[:, 2] > 0.5).astype(int)
+    lower = Mesh3D(lower.nodes, lower.tets, tagged_faces=lower.tagged_faces, regions=region, region_names=("soft", "hard"))
+    upper = block((0, 0, 1), (1, 1, 1), (3, 2, 3))
+    bodies = [body(lower, {**symmetric(lower), **hold(lower, "z0", 2)}, young={"soft": e1, "hard": e2}, poisson=0.0),
+              body(upper, symmetric(upper), {"z1": (0.0, 0.0, -P)}, young=e3, poisson=0.0)]
+    r = solve_matched_contact_3d(bodies, [ContactPair3D((1, "z0"), (0, "z1"))])
+    top = nodes_of(upper, "z1")
+    np.testing.assert_allclose(r.displacement[1][top, 2], -P * (0.5 / e1 + 0.5 / e2 + 1 / e3), rtol=1e-9)
+    np.testing.assert_allclose(r.contact[0].contact_pressure, P, rtol=1e-9)
+
+
+def test_weight_given_per_tetrahedron_rests_on_the_contact():
+    """A block held along z by the contact alone under its own weight, of two densities (one value per tetrahedron)."""
+    _, bodies, pairs = plate_and_block(symmetric, top=0.0)
+    up = bodies[1].mesh
+    density = np.where(up.nodes[up.tets].mean(axis=1)[:, 0] < 0.5, 7800.0, 2700.0)
+    weight = np.column_stack([np.zeros((len(density), 2)), -9.81 * density])
+    bodies[1] = body(up, symmetric(up), force=weight)
+    r = solve_matched_contact_3d(bodies, pairs)
+    total = -r.applied_force[1][:, 2].sum()
+    np.testing.assert_allclose(total, 9.81 * density @ np.abs(np.linalg.det(up.nodes[up.tets[:, 1:]] - up.nodes[up.tets[:, :1]])) / 6, rtol=1e-12)
+    np.testing.assert_allclose(r.contact[0].normal_force, total, rtol=1e-9)
+    assert r.contact[0].pressing.all()
+
+
+def corner(load=P):
+    """A block in a corner: on a floor (z) and against a wall (x), both held at every node, held along y by planes at
+    both its y faces; pressed on its free faces x1 and z1. Two pairs on one body, the vertices of their common edge
+    on both contact areas."""
+    floor = block((0, 0, -1), (2, 1, 1), (4, 2, 2), under=("z1", lambda c: c[:, 0] > 1))
+    wall = block((0, 0, 0), (1, 1, 1), (2, 2, 2))
+    box = block((1, 0, 0), (1, 1, 1), (2, 2, 2))
+    everything = lambda m: {(i, c): 0.0 for i in range(m.num_nodes) for c in range(3)}   # noqa: E731
+    bodies = [body(floor, everything(floor)), body(wall, everything(wall)),
+              body(box, {**hold(box, "y0", 1), **hold(box, "y1", 1)}, {"x1": (-load, 0.0, 0.0), "z1": (0.0, 0.0, -load)},
+                   poisson=0.0)]
+    return box, bodies, [ContactPair3D((2, "z0"), (0, "under")), ContactPair3D((2, "x0"), (1, "x1"))]
+
+
+def test_a_block_in_a_corner_presses_both_contacts_with_the_load():
+    box, bodies, pairs = corner()
+    r = solve_matched_contact_3d(bodies, pairs)
+    for c in r.contact:
+        assert c.pressing.all()
+        np.testing.assert_allclose(c.contact_pressure, P, rtol=1e-9)
+        np.testing.assert_allclose(c.normal_force, P, rtol=1e-9)
+    edge = set(r.contact[0].nodes) & set(r.contact[1].nodes)                           # on both contact areas
+    assert len(edge) == 3
+    np.testing.assert_allclose(r.stress[2][:, 0, 0], -P, rtol=1e-9)
+    np.testing.assert_allclose(r.stress[2][:, 2, 2], -P, rtol=1e-9)
+
+
+def test_one_pair_on_two_separate_faces_and_a_body_in_no_pair():
+    """A block standing on two separate strips of one floor (one pair, two faces apart), and beside them a third body
+    held by its own supports, whose answer is that of galerkin.elasticity3d alone."""
+    from galerkin.elasticity3d import solve_elasticity_3d
+    feet = lambda c: (c[:, 0] < 0.34) | (c[:, 0] > 0.66)                                # noqa: E731
+    floor = block((0, 0, -0.5), (1, 1, 0.5), (3, 2, 2), feet=("z1", feet))
+    up = block((0, 0, 0), (1, 1, 1), (3, 2, 3), feet=("z0", feet))
+    alone = block((3, 0, 0), (1, 1, 1), (2, 2, 2))
+    own = {**hold(alone, "x0", 0, 1, 2)}
+    bodies = [body(floor, {**symmetric(floor), **hold(floor, "z0", 2)}), body(up, symmetric(up), {"z1": (0.0, 0.0, -P)}),
+              body(alone, own, {"x1": (0.0, 0.0, -P)})]
+    r = solve_matched_contact_3d(bodies, [ContactPair3D((1, "feet"), (0, "feet"))])
+    c = r.contact[0]
+    np.testing.assert_allclose(c.paired_area, 2 / 3, rtol=1e-12)
+    np.testing.assert_allclose(c.normal_force, P, rtol=1e-9)                            # the load on the 1 x 1 top
+    ref = solve_elasticity_3d(alone, youngs_modulus=E, poisson_ratio=NU, prescribed_displacement=own,
+                              traction={"x1": (0.0, 0.0, -P)})
+    np.testing.assert_allclose(r.displacement[2], ref.displacement, atol=1e-9 * np.abs(ref.displacement).max())
