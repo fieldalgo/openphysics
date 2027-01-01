@@ -35,8 +35,8 @@ export function notTouchingWords(state){
  * The note before a run of `study` (or of the steady heat run, study null) on the pairs in contact it solves
  * (section 11.4), [{key, warn, pairs, en, ko}], or []: a pair with a body the study's `bodies` leave out is not
  * solved (its face is free, version 16 section 18.2), so it is not named. `name(body)` gives a body's name as the
- * page shows it. A structural run is refused with contact_not_built until the server's contact solve is built, and
- * the note says so; its words change when the solve lands.
+ * page shows it. A structural study at first order solves the contact and needs no note; at second order the server
+ * refuses it for now (contact_not_built), and the note says so.
  */
 export function contactNotes(study,pairs,name=b=>String(b)){
  const kind=study?.kind??'steady_heat';
@@ -62,9 +62,11 @@ export function contactNotes(study,pairs,name=b=>String(b)){
  if(kind==='thermo_structural')return note('contact_kind',true,
   `This thermo-structural study solves ${them.en}, and the run is refused: contact is not solved together with heat and stress in this version, and treating the pair as separated would let the heated bodies pass through each other. Set the pair to bonded or separated for this study, or leave one of its bodies out under Bodies solved.`,
   `이 열-구조 스터디는 ${them.ko}을 풀므로 실행이 거부됩니다. 이 버전에서는 접촉을 열, 응력과 함께 풀지 않으며, 그 쌍을 분리로 다루면 데워진 바디가 서로를 지나갈 수 있기 때문입니다. 이 스터디에서는 그 쌍을 접합이나 분리로 두거나, 푸는 바디에서 한 바디를 빼세요.`);
- if(kind==='structural')return note('contact_structural',true,
-  `In this study the bodies of ${them.en} press on each other, slide without friction and may part. The contact solve is not in this server yet, so a run of this study is refused until it is; set the pair to bonded or separated for now.`,
-  `이 스터디에서 ${them.ko}의 바디는 서로 누르고, 마찰 없이 미끄러지며, 떨어질 수 있습니다. 접촉 풀이가 아직 이 서버에 없으므로 그때까지 이 스터디의 실행은 거부됩니다. 지금은 그 쌍을 접합이나 분리로 두세요.`);
+ // a structural study solves the contact at first order; at second order the server refuses it for now
+ // (contact_not_built with element_order 2), and the note says so before the run
+ if(kind==='structural')return study?.element_order===2?note('contact_order',true,
+  `This study solves ${them.en} at second order, which is not built yet for contact: a run is refused for now. Set Element order to first order.`,
+  `이 스터디는 ${them.ko}을 2차로 푸는데, 접촉은 2차가 아직 만들어지지 않아 지금은 실행이 거부됩니다. 요소 차수를 1차로 두세요.`):[];
  return [];
 }
 
