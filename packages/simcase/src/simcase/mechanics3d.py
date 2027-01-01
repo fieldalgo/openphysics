@@ -239,6 +239,48 @@ def _solid_faces(plan, comp, key, where, solid):
     return bool(found), found
 
 
+def _surrounded(path, names):
+    """Refuse the solid of the regions ``names``, which has no outer face that a support could hold."""
+    one = names[0] if len(names) == 1 else f"the body of {', '.join(names[:-1])} and {names[-1]}"
+    where = f"{path}.supports"
+    _refuse(f"{where}: {one} has no outer face: the fluid surrounds it. A support needs an outer face, so no support can hold "
+            "it and this document cannot be solved. Extend it to a face of the component, or join it to a solid that "
+            "reaches one", where)
+
+
+def _check_surrounded(plan, solid, path):
+    """``_surrounded`` for a solid that the complex shows to have no outer face, before any mesh. Cells joined by a face are
+    one solid. One whose box meets another solid's may hang on it by an edge, so the mesh decides that (``_solid_part``), as
+    it does without a complex and for curved faces beside a second solid."""
+    if plan.complex is None:
+        return
+    group = {c.index: c.index for c in plan.complex.cells if c.region in solid}
+
+    def root(i):
+        while group[i] != i:
+            i = group[i]
+        return i
+    for face in plan.complex.faces:
+        joined = sorted({root(c) for side in face.sides for c in side if c in group})
+        for c in joined[1:]:
+            group[c] = joined[0]
+    outer, boxes = set(), {}
+    for face in plan.complex.faces:
+        for r in {root(c) for side in face.sides for c in side if c in group}:
+            outer |= {r} if face.exterior else set()
+            if not getattr(plan.complex, "curved", False):
+                points = [p for loop in face.loops for p in loop]
+                low, high = boxes.get(r, (points[0], points[0]))
+                boxes[r] = (tuple(map(min, low, *points)), tuple(map(max, high, *points)))
+
+    def meets(a, b):
+        return not boxes or all(boxes[a][0][k] <= boxes[b][1][k] and boxes[b][0][k] <= boxes[a][1][k] for k in range(3))
+    bodies = {root(i) for i in group}
+    for r in sorted(bodies - outer):
+        if not any(meets(r, other) for other in bodies - {r}):
+            _surrounded(path, sorted({c.region for c in plan.complex.cells if c.index in group and root(c.index) == r}))
+
+
 def _no_solid_face(where, key):
     _refuse(f"{where}: {key!r} has faces of the fluid only; the structure is the solid regions, so a support goes on an "
             "outer face of a solid", where, "E-SELECTION-UNKNOWN")
@@ -254,6 +296,7 @@ def _solid_plan(doc, plan, comp, name, p, path):
     if not kept.regions:
         _refuse(f"{path}: every region is a fluid (its material gives dynamic_viscosity), so there is no solid to "
                 "strain; give a region a material without dynamic_viscosity", path)
+    _check_surrounded(plan, kept.regions, path)
     for key in p.get("supports") or {}:
         where = f"{path}.supports.{key}"
         if key == INTERFACE:
@@ -336,7 +379,7 @@ def validate_mechanics3d(doc) -> None:
     solid_only = bool(left_out_materials(doc))
     if solid_only:
         plan = _solid_plan(doc, plan, comp, name, p, path)
-    check_materials(doc, plan, MATERIAL_KEYS, PHYSICS)
+    check_materials(doc, plan, MATERIAL_KEYS, PHYSICS, every="solid" if solid_only else "material")
     if coupled:                 # no heat is solved here: a conductivity along the axes turns nothing
         anisotropic3d.check_axes(doc, plan, path)
     else:
@@ -386,7 +429,7 @@ _PROPERTY_WORDS = {"linear_expansion_coefficient": "thermal expansion coefficien
                    "poisson_ratio": "Poisson ratio", "mass_density": "mass density"}
 
 
-def check_materials(doc, plan, keys, kind):
+def check_materials(doc, plan, keys, kind, every="material"):
     """Refuse a meshed region whose material ``materials`` does not give, or that gives no ``keys`` property
     (in that order), in the words of ``kind``. An ``orthotropic`` record, which only the kinds that read it get
     past the reader, stands for the elastic constants and the expansion."""
@@ -407,7 +450,7 @@ def check_materials(doc, plan, keys, kind):
                 continue
             if key not in materials[mname]:
                 _refuse(f"{where}.{key}: {mname} gives no {_PROPERTY_WORDS[key]}; {kind} needs {key} for every "
-                        "material", f"{where}.{key}", "E-PROPERTY-MISSING")
+                        f"{every}", f"{where}.{key}", "E-PROPERTY-MISSING")
 
 
 def component_support_refusal(kind) -> str:
@@ -1887,6 +1930,11 @@ def _solid_part(state, name):
     # an outer face is the solid's when a solid tetrahedron holds it, not when its three nodes are on solids
     outer = thermal3d_natural.face_keys(part.outward_boundary_faces())
     outer -= thermal3d_natural.face_keys(part.tagged_faces.get(INTERFACE, np.zeros((0, 3), dtype=int)))
+    labels, of_tet = t3.bodies(part)
+    reached = set(labels[np.array(sorted(outer), dtype=int).reshape(-1, 3)].ravel().tolist())
+    for body in np.unique(of_tet).tolist():
+        if body not in reached:
+            _surrounded(f"physics.{name}", [part.region_names[i] for i in np.unique(np.asarray(part.regions)[of_tet == body])])
     named = {}
     for key in doc.si["physics"][name]["supports"]:
         faces = renumber[thermal3d_natural.selection_faces(doc, whole, state.built, key)].reshape(-1, 3)
