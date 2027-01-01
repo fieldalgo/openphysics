@@ -93,7 +93,8 @@ of its row's largest as zero: a pin that turns about its axis, a hair off its me
 `"lifts"` it is the motion along which the load does positive work and which closes no contact vertex (the relative
 normal motion at each vertex is not negative), the programme's certificate, with its sense kept (its first nonzero
 component positive in size, not in sign).
-`bodies` lists the bodies that move in any row. Two blocks held only at their sides give one row, both moving along z;
+For `"unfixed"` with `one_way` true it is
+likewise the one motion that is free one way, in that sense: it closes no contact vertex and opens one. `bodies` lists the bodies that move in any row. Two blocks held only at their sides give one row, both moving along z;
 a block on a plate with no supports gives three rows, its translations along x and y and its turn about z.
 
 ## Solution
@@ -108,6 +109,15 @@ pressed hold the bodies, which the check before the solve ensures. A set that do
 two plates: held by their supports they settled in 6 or 7 sets up to 14,117 contact vertices; with the upper plate held
 along z by the contact alone, pressed off its middle, in 15 sets at 1,347 vertices, 19 at 4,115 and 61 at 14,117 (about
 45 minutes on one thread), each with the right answer. A large contact that alone holds a body can take tens of sets.
+
+The weight `r` is multiplied by `CONTACT_HELD_WEIGHT` (0.1) when the holding check finds a rigid motion that only the
+contact holds, and left as it is otherwise, so the solves of bodies held by their supports do not change. The measured
+reason: the open vertices' rows of the pressures' operator have their smallest eigenvalue near 7e-4 / r (relative),
+the pressing rows near 0.1 r. On the plate held along z by the contact alone, r times 0.1 took 29 GMRES solves per set
+at 4,115 contact vertices against 69 (99 s against 258 s), and 2,120 solves in 1,461 s at 14,117 against 4,842 in about
+45 minutes, with the same sets; the answer at 14,117 holds equilibrium, the signs and the gaps to 1e-11. On the same
+plates held by their supports r times 0.1 would take 231 solves against 122. Each set's GMRES starts from the last
+set's pressures: started cold from the final set at r times 1, it did not converge in 600 steps on 14,117 vertices.
 
 ## Results
 
