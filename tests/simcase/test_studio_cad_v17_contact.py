@@ -842,10 +842,12 @@ def test_a_contact_inside_one_bonded_group_is_refused_before_meshing(native):
     assert sorted(params["bonded"]) == ["~body3|body6", "~body3|body9"]
     apart = dict(doc, interfaces=doc["interfaces"] + [{"bodies": ["body3", "body9"], "state": "separated"}])
     assert "refusal" not in cad_study.check(apart, "study99", 5.0)
-    # a study that leaves the plate out does not count it, nor its bonded pairs: the two blocks are not one group there
+    # a study that leaves the plate out does not count it, nor its bonded pairs: the two blocks are not one group there;
+    # left without the plate's support, the two blocks in contact are refused with none before meshing (section 11.6),
+    # as a separated layout is
     listed = dict(doc, studies=[dict(doc["studies"][0], bodies=["body6", "body9"])])
     other = cad_study.check(listed, "study99", 5.0).get("refusal")
-    assert other is None or (other.get("params") or {}).get("reason") != "contact_same_group", other
+    assert other["code"] == "CAD_STRUCTURE_ANCHOR" and other["params"] == {"reason": "none", "bodies": ["body6", "body9"]}
 
 
 def test_the_second_solve_of_a_contact_run_does_not_factor(native, monkeypatch):
@@ -940,3 +942,14 @@ def test_a_separated_pair_with_a_body_left_out_is_not_in_overlaps(native, order)
                         jobs=Jobs(), reuse=False)
     assert one.get("ok"), one
     assert one["record"]["values"]["overlaps"] == {}
+
+
+def test_a_refusal_in_a_study_listing_its_bodies_is_returned_as_it_is():
+    """Version 16 section 18.5: what a listing study adds to its answer is added to a record only; a refusal of its
+    contact solve passes unchanged rather than failing the worker."""
+    import types
+    from simcase.studio import cad_structure
+    refused = dict(ok=False, code="CAD_STRUCTURE_ANCHOR", refused="x", params=dict(reason="contact_free"))
+    mesh = types.SimpleNamespace(whole=[0, 1], cells=[[0, 1, 2, 3]])
+    assert cad_structure.listed_record(dict(refused), mesh, dict(kind="structural", unused_conditions=["bc1"])) == refused
+
