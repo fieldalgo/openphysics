@@ -257,6 +257,12 @@ export const CAD_ELEMENT_ORDERS=Object.freeze([1,2]);
 /** The first document version that knows the study kind `modes`, the natural frequencies of a part or assembly
  * (version 17 section 2). One constant, so that moving the kind to a later version is one change. */
 export const CAD_MODES_SINCE=17;
+/** The first document version whose interfaces take the state `contact`, frictionless contact (version 17 section
+ * 11). One constant, so that moving the state to a later version is one change. */
+export const CAD_CONTACT_SINCE=17;
+/** The interface states a document of this grammar writes: `separated` (version 6 section 5) and, from version 17,
+ * `contact` (version 17 section 11). A bonded pair has no entry. */
+export const cadInterfaceStates=grammar=>grammar>=CAD_CONTACT_SINCE?['separated','contact']:['separated'];
 /** The fewest and most frequencies a `modes` study finds (version 17 section 2). */
 export const CAD_MODES_COUNT=Object.freeze([1,40]);
 /** The first document version whose studies take `element_order` (version 16 section 15.1). It is one
@@ -1135,7 +1141,8 @@ function checkPhysics(doc,grammar){
  });
  list(doc.interfaces,'/interfaces',128).forEach((x,i)=>{
   const q='/interfaces/'+i;shape(x,q,['bodies','state']);pair(x.bodies,q+'/bodies');
-  if(x.state!=='separated')fail('CAD_SCHEMA',q+'/state','An interface entry records a separated pair.');
+  if(!cadInterfaceStates(grammar).includes(x.state))fail('CAD_SCHEMA',q+'/state',grammar>=CAD_CONTACT_SINCE
+   ?'An interface entry records a separated pair or a pair in contact.':'An interface entry records a separated pair.');
  });
 }
 
