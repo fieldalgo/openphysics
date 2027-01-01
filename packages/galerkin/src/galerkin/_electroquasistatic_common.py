@@ -440,10 +440,14 @@ def same_step(step, held, origin, end):
     return step == held or (tolerance <= GROUPING_CAP * held and abs(step - held) <= tolerance)
 
 
-def transient(mesh_cells, time, eps_r, sigma, terminals, initial_potential, initial_load, scheme):
+def transient(mesh_cells, time, eps_r, sigma, terminals, initial_potential, initial_load, scheme, on_step=None):
     """Histories of V, E, the nodal free charge, the terminals' delivered charge and conduction current, the loss
     power and the stored energy. The unknown of the scheme is the nodal charge ``q = D^T W_eps D V``, which obeys
-    ``dq/dt = -D^T W_sigma D V`` at every node that no electrode holds."""
+    ``dq/dt = -D^T W_sigma D V`` at every node that no electrode holds.
+
+    ``on_step(k, step, density)``, if given, is called after the instant ``k`` with what passed in each cell since the one before,
+    conduction and displacement together, which adds up to nothing at every such node: the mean current density (T, d) A/m^2 over
+    the ``step`` in s, and at the first instant, whose ``step`` is None, the charge per area, C/m^2."""
     if scheme not in SCHEMES:
         raise ValueError(f"time_integration must be one of {SCHEMES}, not {scheme!r}")
     eps, fixed = epsilon_0 * eps_r, terminals.nodes
@@ -484,6 +488,8 @@ def transient(mesh_cells, time, eps_r, sigma, terminals, initial_potential, init
     u = system.solve(system.restrict(q), system.boundary(fixed, terminals.values(float(time[0]))))
     gradient = system.field(u)
     store(0, system, u, gradient)
+    if on_step is not None:
+        on_step(0, None, -eps[:, None] * (gradient - start))
 
     implicit = GAMMA if scheme == "sdirk2" else 1.0
     dt, system = 0.0, None
@@ -506,10 +512,13 @@ def transient(mesh_cells, time, eps_r, sigma, terminals, initial_potential, init
             _, gradient = stage(begin + GAMMA * dt, None)
             earlier = ((1.0 - GAMMA) * dt * sigma)[:, None] * gradient
         u, gradient = stage(float(time[k]), earlier)
-        moved = (implicit * dt * sigma)[:, None] * gradient
-        moved = nodal_flux(mesh_cells, moved if earlier is None else moved + earlier)
+        conducted = (implicit * dt * sigma)[:, None] * gradient
+        conducted = conducted if earlier is None else conducted + earlier
+        moved = nodal_flux(mesh_cells, conducted)
         q = q - moved
         passed = passed + moved
         store(k, system, u, gradient)
+        if on_step is not None:
+            on_step(k, dt, -(conducted + eps[:, None] * (gradient + E[k - 1])) / dt)
     _finite(V, E, free_charge, power, energy, *charge.values(), *current.values())
     return V, E, free_charge, charge, current, power, energy

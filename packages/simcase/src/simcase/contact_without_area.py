@@ -32,6 +32,13 @@ _FACE_EDGES = np.array([[3, 4, 5], [1, 2, 5], [0, 2, 4], [0, 1, 3]])
 _SIDES = np.array([[1, 2], [0, 2], [0, 1]])
 
 
+def _sums(at, weights, size):
+    """(size,) the sums of ``weights``, which are complex for a current at one frequency, by the numbers ``at``."""
+    if np.iscomplexobj(weights):
+        return np.bincount(at, weights=weights.real, minlength=size) + 1j * np.bincount(at, weights=weights.imag, minlength=size)
+    return np.bincount(at, weights=weights, minlength=size)
+
+
 def _joined(size, left, right):
     """(size,) the group of each of ``size`` things, where ``left`` and ``right`` name pairs that belong together."""
     from scipy.sparse import coo_matrix
@@ -120,7 +127,7 @@ class Contacts:
     def nodal(self, current_density):
         """(cells, corners) A, or A/m of depth in 2D: what each cell brings to the current balance of each of its corners, sorted
         by node as ``cells`` are. At a node that is not on a terminal all of them add up to 0."""
-        p, j = np.asarray(self.mesh.nodes, dtype=float)[self.cells], np.asarray(current_density, dtype=float)
+        p, j = np.asarray(self.mesh.nodes, dtype=float)[self.cells], np.asarray(current_density)
         s = p[:, 1:] - p[:, :1]
         # the gradients of the corners after the first are the cofactors over 6 V or 2 A, and that of the first balances them
         if self.corners == 4:
@@ -137,7 +144,7 @@ class Contacts:
         p = np.asarray(self.mesh.nodes, dtype=float)[self.cells]
         s = p[:, 1:] - p[:, :1]
         size = np.abs(np.linalg.det(s)) / (6.0 if self.corners == 4 else 2.0)
-        return np.linalg.norm(np.asarray(current_density, dtype=float), axis=1) * size
+        return np.linalg.norm(np.asarray(current_density), axis=1) * size
 
     def _scales(self, joined, currents, terminals, carried):
         """(N,) A: for the nodes of each body of the cells ``joined``, bodies that share a node being one, the smallest current of a
@@ -169,7 +176,8 @@ class Contacts:
 
     def weight(self, conductivity, current_density, terminals, *, skip=None, rounds=False):
         """``(share, region, region, point)`` of the contact that matters most in a solved conduction, or None: the share of a
-        terminal's current (``_scales``) that goes over the contacts of one body. ``current_density`` (cells, dimension) A/m^2,
+        terminal's current (``_scales``) that goes over the contacts of one body. ``current_density`` (cells, dimension) A/m^2, complex
+        at one frequency, where a current is the size of its phasor,
         ``terminals`` ``{name: nodes, or faces, of a fixed potential or a given current}``, ``skip`` other nodes where a current
         enters or leaves, ``rounds`` whether currents can go round without a terminal, as those of a temperature difference do.
 
@@ -181,9 +189,9 @@ class Contacts:
             return None
         n, corners = self.n, self.corners
         brought = self.nodal(current_density)
-        balance = np.bincount(self.cells.ravel(), weights=brought.ravel(), minlength=n)
+        balance = _sums(self.cells.ravel(), brought.ravel(), n)
         nodes_of = {key: np.unique(faces) for key, faces in terminals.items()}
-        currents = {key: abs(float(balance[nodes].sum())) for key, nodes in nodes_of.items()}
+        currents = {key: float(abs(balance[nodes].sum())) for key, nodes in nodes_of.items()}
         carried = self._carried(current_density) if rounds else None
         if not max(currents.values(), default=0.0) > 0 and not (rounds and carried.any()):
             return None
@@ -212,7 +220,7 @@ class Contacts:
                     group, of = np.unique(np.stack([keys[touched], label[touched]], axis=1), axis=0, return_inverse=True)
                     of = of.ravel()
                     good = np.bincount(of, weights=must) > 0                              # groups of those that must be joined
-                    amount = np.where(good, np.abs(np.bincount(of, weights=gives[touched])), 0.0)
+                    amount = np.where(good, np.abs(_sums(of, gives[touched], 0)), 0.0)
                     place = np.searchsorted(chosen, group[:, 0])
                     most = np.zeros(len(chosen))
                     np.maximum.at(most, place, amount)
