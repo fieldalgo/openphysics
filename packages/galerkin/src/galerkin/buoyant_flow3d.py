@@ -722,7 +722,10 @@ def _mesh_onset(system, conduction):
     try:
         factors = splu(J0.tocsc())
         operator = LinearOperator(J0.shape, matvec=lambda x: factors.solve(-(coupling @ x)), dtype=float)
-        values = eigs(operator, k=6, which="LM", return_eigenvectors=False)
+        # a fixed start vector: ARPACK's own random one carries over from earlier calls in the process
+        start = np.random.default_rng(0).standard_normal(J0.shape[0])
+        values = eigs(operator, k=6, which="LM", v0=start, ncv=min(J0.shape[0] - 1, 24), tol=1e-12,
+                      return_eigenvectors=False)
     except (RuntimeError, ArpackError, ArpackNoConvergence):
         return None
     real = values.real[(np.abs(values.imag) <= 1e-8 * np.abs(values)) & (values.real > 0)]
