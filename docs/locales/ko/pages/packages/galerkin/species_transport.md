@@ -333,6 +333,10 @@ I7의 첫 실행은 통과했습니다. 당시 `closure`는 잔차 행의 합이
 - 함수율이 바뀌는 변포화 토양의 용질은 [`galerkin.richards_solute`](richards_solute.md)가 Richards 흐름 위에서
   보존형으로 수송합니다. 이 엔진의 저장에는 함수율과 지연이 없습니다.
 - **희석 화학종만:** 이동(migration)은 없고(`electrochemistry`를 쓰십시오), Maxwell–Stefan과 다공성 지연도 없습니다.
+- **반응이 불리는 아주 작은 씨앗:** `concentration_tolerance`보다 훨씬 작은 초기 농도는 말없이 사라질 수 있습니다. 걸음 제어가
+  그것을 0으로 보고, 긴 걸음이 자라야 할 것을 줄입니다. k = 40 m³/(mol s), A = 1 mol/m³, 출력 3 s 하나인 A + B → 2B는 시작이
+  1e-14이면 B = 1로 끝나지만 1e-16이면 6e-15로 끝납니다(기본 허용오차 1e-12). 씨앗보다 작은 허용오차를 주거나(1e-20이면 1e-16은
+  1이 되고, 1e-25는 그래도 사라집니다) 더 큰 씨앗에서 시작하십시오.
 - **이류형:** 유입 경계에는 농도나 Danckwerts 물질 전달 조건을 주십시오. 유입 경계의 자연 조건(확산 플럭스 0)이나
   플럭스 조건은 이 형식에서 강제적(coercive)이지 않아 Newton이 멈출 수 있습니다. `solve_species_transport`는 풀기 전에
   `InflowWithoutInletValueWarning`으로 경고하며, 속도가 들어오는(u·n < 0) 태그 경계와 그곳에 지정 농도도 물질 전달도 없는

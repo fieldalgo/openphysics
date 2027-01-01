@@ -376,6 +376,10 @@ the judged runs; that change is post hoc and is reported here.
   [`galerkin.richards_solute`](richards_solute.md) in conservative form on the Richards flow; this engine has no
   water content or retardation in its storage.
 - **Diluted species only:** no migration (use `electrochemistry`), no Maxwell–Stefan, no porous retardation.
+- **A seed far below `concentration_tolerance` that a reaction multiplies** can be lost without a word: the step control
+  takes it for nothing and the long steps damp what should grow. A + B → 2B with k = 40 m³/(mol s), A = 1 mol/m³ and one
+  output at 3 s ends at B = 1 for a start of 1e-14, but at 6e-15 for 1e-16 (default tolerance 1e-12). Give a tolerance
+  below the seed (1e-20 gives 1 for the start of 1e-16; 1e-25 stays lost at it), or start from a larger seed.
 - **Advective form:** at an inflow boundary, give the concentration or a Danckwerts mass-transfer condition. A natural
   (zero diffusive flux) or flux condition at an inflow boundary is not coercive in this form, and Newton can stall
   there. Before solving, `solve_species_transport` warns with `InflowWithoutInletValueWarning`, naming each tagged
