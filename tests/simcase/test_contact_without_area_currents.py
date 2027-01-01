@@ -239,6 +239,16 @@ def test_a_voltage_that_is_on_between_the_instants_looked_at(on):
     assert "the conductors a and b" in note.message
 
 
+@pytest.mark.parametrize("kind", ["axisymmetric", "3D at a frequency"])
+def test_the_charge_of_a_terminal_is_what_all_cells_bring_to_its_nodes(kind):
+    from simcase._contact_currents import _Largest
+    result = solved(KINDS[kind][0](1e5))
+    contacts, density = contact_without_area.Contacts(result.mesh), np.asarray(result.solved[0].current_density).real
+    (name, (nodes, _volts)), *_ = result.solver_arguments["conductors"].items()
+    net = np.bincount(contacts.cells.ravel(), contacts.nodal(density).ravel(), contacts.n)[np.unique(nodes)].sum()
+    assert _Largest(contacts, {name: nodes}).see(1, 3.0, None, density) == pytest.approx(3.0 * abs(net), rel=1e-12)
+
+
 def test_an_instant_that_moves_next_to_nothing_is_left_out(monkeypatch):
     """Step 1 moves a uniform current, a little of it over the corner; step 2 a thousandth of that, all of it over the corner."""
     from simcase._contact_currents import Steps
@@ -251,7 +261,7 @@ def test_an_instant_that_moves_next_to_nothing_is_left_out(monkeypatch):
     said = []
     monkeypatch.setattr(contact_without_area, "_tell", lambda doc, found, when: said.append(when))
     for size, worst in ((1e-3, "0 to 1 s"), (1.0, "1 to 2 s")):
-        steps.found, steps.contacts = {}, None
+        steps.found, steps.contacts, steps.largest = {}, None, None
         steps.watch(1, 1.0, uniform)
         steps.watch(2, 1.0, size * corner)
         steps.flag(result.doc, [0.0, 1.0, 2.0])
