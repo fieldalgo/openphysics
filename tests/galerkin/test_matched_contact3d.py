@@ -711,3 +711,21 @@ def test_a_pressing_patch_is_judged_by_the_rules_of_contact3d():
     assert said(4.5) == [ContactPressureWarning]                   # enough for the force, not for the largest pressure
     assert said(12.5) == []
     assert said(100.0) == []                                       # the whole face presses
+
+
+def test_the_weight_for_bodies_held_by_contact_changes_time_not_the_answer(monkeypatch):
+    """The smaller weight of the gaps is taken when a rigid motion is held by contact alone; with the ordinary one the
+    answer is the same within the pressures' tolerance, and held bodies never take it."""
+    _, bodies, pairs = tipping((0.5, 0.75))
+    small = solve_matched_contact_3d(bodies, pairs)
+    monkeypatch.setattr(matched, "CONTACT_HELD_WEIGHT", 1.0)
+    ordinary = solve_matched_contact_3d(bodies, pairs)
+    a, b = small.contact[0], ordinary.contact[0]
+    assert np.array_equal(a.pressing, b.pressing)
+    np.testing.assert_allclose(a.contact_pressure, b.contact_pressure, atol=1e-8 * b.contact_pressure.max())
+    monkeypatch.setattr(matched, "CONTACT_HELD_WEIGHT", float("nan"))               # held bodies must not read it
+    _, held, held_pairs = column(2)
+    r = solve_matched_contact_3d([body(held[0].mesh, {**held[0].prescribed_displacement}),
+                                  body(held[1].mesh, {**held[1].prescribed_displacement,
+                                                      **hold(held[1].mesh, "z1", 2, value=-1e-6)})], held_pairs)
+    assert np.all(np.isfinite(r.contact[0].contact_pressure))
