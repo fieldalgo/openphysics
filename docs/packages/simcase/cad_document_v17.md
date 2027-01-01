@@ -283,7 +283,10 @@ own support.
 **Heat that passes and a refusal in one document.** A document may hold a `transient_heat` study and a
 `thermo_structural` study over it. The heat study runs on its own with the contact pair bonded; the
 `thermo_structural` study is refused with `contact_kind` before any solve, its heat part included, unless its `bodies`
-leave out a body of every contact pair, in which case it solves no contact pair and runs as today.
+leave out a body of every contact pair, in which case it solves no contact pair and runs as today. When it runs, its
+heat part, which solves on every body (version 16 section 18.1), passes heat through each contact pair as through a
+bonded pair, as the heat study does; only its structure part leaves the body out. Its record is that of the same
+document with the pair bonded, bit for bit apart from the embedded document.
 
 A study whose `bodies` (version 16 section 18.1) leave out one body of a contact pair treats the pair as version 16
 section 18.2 treats a contact with a left-out body: its face is free.
@@ -324,9 +327,17 @@ contact adds what follows. What must hold is stated; how the engine holds it is 
 - **Supports on a contact area.** As for a separated pair, a condition cannot be put on a contact area (version 6);
   the covered parts carry no traction but the contact pressure.
 
-The engine is `galerkin.contact3d`, reached through simcase's public API like the other solves. Today it takes
-first-order tetrahedra only, holds every body by its own prescribed displacements and takes no thermal strain; the
-first two change for this section (section 11.13).
+The engine is `galerkin.matched_contact3d`, reached through simcase's public `solve_matched_contact3d` like the
+other solves. It pairs the coincident vertices of the split mesh (section 11.2) one to one, holds the bodies by their
+supports and contacts together (section 11.6) and takes no thermal strain. Today it takes first-order tetrahedra only;
+order 2 follows (section 11.13), and until then a `structural` study that solves a contact pair at order 2 is refused
+with `contact_not_built` (section 11.9).
+
+**The normal of a free-form face.** A plane, cylinder, cone, sphere or torus (version 16 section 17) gives its normal
+in closed form, fitted to the face's points. A free-form face (a spline surface, version 16 import) has none here: its
+normal would come from a patch through the face's edge nodes, which order 1 does not have. At order 1 it takes the
+outward normal of the slave's face triangle, as a mesh with no CAD face under it does, with `W-CONTACT-P1-CURVED`
+(section 11.9).
 
 ### 11.6 Holding the bodies
 
@@ -431,14 +442,23 @@ only when the study solves a contact pair:
   - `iterations`: the engine's count of the steps in which it found where the contact presses.
 - `overlaps` keeps naming separated pairs only; a contact pair is never in it.
 - `values.warnings`: `{"code", "message"}`, only when there are any, with the codes of `mechanics.contact3d`:
-  `W-CONTACT-COARSE`, `W-CONTACT-PRESSURE`, `W-CONTACT-MISSED`, and `W-CONTACT-P1-CURVED` (section 11.9).
+  `W-CONTACT-COARSE`, `W-CONTACT-PRESSURE` and `W-CONTACT-P1-CURVED` (section 11.9).
 - The works: `load_work_j` still equals `stress_work_j`, since the contact's work `∫ p g dA` is zero by the conditions;
   that work is kept as `contact_work_j`, the check of `p g = 0`.
 - `field.contacts`: per contact tag, `{"nodes", "pressure_pa", "gap_m"}`: the slave vertices of its contact area
   (32-bit integers), the pressure and the gap at each (64-bit floats), packed as the record's other fields.
 - `surface.contact_pressure`: per surface vertex in Pa (32-bit floats), the pressure at a slave vertex and that of its
-  coincident slave vertex at a master vertex, so both faces show it; 0 elsewhere. A vertex on the contact areas of two
-  pairs takes the larger. With it `contact_pressure_max` (`{"value", "unit": "Pa"}`).
+  coincident slave vertex at a master vertex; 0 elsewhere. The surface holds the exposed faces only, and a contact area
+  lies between two bodies, so it shows this pressure only where a contact area meets the exposed faces, along its rim.
+  A vertex on the contact areas of two pairs takes the larger. With it `contact_pressure_max`
+  (`{"value", "unit": "Pa"}`), the largest pressure of every contact area, rim or not.
+- `surface.contact_faces`: the contact areas themselves, for a map of the pressure. Per contact tag of `values.contacts`,
+  in its order, `{"positions", "indices", "pressure", "displacement"}`: the slave's face of the contact area as
+  first-order triangles on its own vertices, `positions` (32-bit floats, three per vertex, in metres from the surface's
+  `origin_m`, as the surface's `positions`) and `indices` (32-bit integers, three per triangle, into those vertices),
+  and at each vertex the contact `pressure` in Pa and the `displacement` `[x, y, z]` in metres (32-bit floats). A vertex
+  the engine gives no pressure at has 0. At order 2 the triangles are the ten-node faces' corner triangles, so both
+  orders are drawn alike.
 - **Checks before a record is written.** No pressure is negative; `|contact_work_j|` and the largest overlap are at
   rounding against the load's work and the largest displacement, as the engine checks them; each pair's two forces are
   equal and opposite within 10⁻⁹ of the larger; each body balances its loads, reactions and contact forces. A failed
@@ -455,14 +475,14 @@ only when the study solves a contact pair:
 | `CAD_STRUCTURE` `reason` `contact_lifts` | before the solve, no pressures that are not negative balance the load over the motions the supports leave free: no equilibrium (section 11.6); `params` `{"reason", "bodies", "free", "one_way"}`, `free` the motion along which the load does work |
 | `CAD_STRUCTURE` `reason` `contact_unfixed` | after the solve, the supports, the pressing points and the touching points leave the groups a rigid motion: an equilibrium whose position is not decided (section 11.6); `params` as `contact_lifts` |
 | `CAD_STRUCTURE` `reason` `contact_settle` | the engine does not settle where the contact presses within its limit; `params` `{"reason", "iterations"}` |
-| `CAD_STRUCTURE` `reason` `contact_missed` | a pair carries no force although the load presses its sides through each other (the engine's `MissedContactError`); `params` `{"reason", "pair", "overlap_mm"}` |
-| `CAD_STRUCTURE` `reason` `contact_kind` | a `thermo_structural` study with a contact pair it solves (section 11.4), before any solve, its heat part included |
+| `CAD_STRUCTURE` `reason` `contact_kind` | a `thermo_structural` study with a contact pair it solves (section 11.4), before any solve, its heat part included; `params` `{"reason", "pairs"}`, `pairs` the contact tags it would solve |
+| `CAD_STRUCTURE` `reason` `contact_not_built` | a `structural` study that solves a contact pair at element order 2, until the engine takes it (section 11.5); `params` `{"reason", "pairs", "element_order"}` |
 | `CAD_STRUCTURE` `reason` `contact_memory` | section 11.10; `params` `{"reason", "unknowns", "contact_vertices", "need_mb", "limit_mb", "element_order"}` |
 | `CAD_STRUCTURE` `reason` `contact` | a check of section 11.8 fails |
 
 The order: the checks of a `structural` study (version 11 section 9) up to the supports, then the study kind (section
 11.4), then before the solve the holding (`contact_free`) and the balance (`contact_lifts`) of section 11.6, then the
-memory, then the solve (`contact_settle`, `contact_missed`), then after it the fixing (`contact_unfixed`) and the
+memory, then the solve (`contact_settle`), then after it the fixing (`contact_unfixed`) and the
 record's checks (`contact`). A contact pair gives no refusal and no warning in a
 heat, electric, Joule or `modes` run beyond those of the state it is solved as; Studio's note before the run says how
 it is treated.
@@ -475,12 +495,17 @@ it is treated.
   where a contact area is small against the element size;
 - `W-CONTACT-PRESSURE`: 3 to 6 elements to the edge, fewer than 2 below the surface, or a largest pressure more than 12 %
   above the mean around its vertex: the force is within about 5 %, the largest pressure is not right;
-- `W-CONTACT-MISSED`: part of a contact found, or an overlap between the vertices that the load did not make;
 - `W-CONTACT-P1-CURVED`: a contact area on a curved CAD face solved at order 1. Its vertex pressures are rough there: on
   a core in a ring under outside pressure they were up to 19 to 21 % off Lamé's pressure with 32 segments round the
   circle and 5 to 8 % with 128, where order 2 was within 1.4 to 1.7 % with straight edges and 0.3 to 0.4 % with curved
   ones at 32. The message says that the total force and the contact area can be trusted, and that order 2 gives the
   pressure. It is given whatever the mesh, since the segments a user would need are not known before the run.
+
+There is no warning or refusal for a missed contact. The pairs are the coincident vertices of the split mesh from the
+start (section 11.2), so every point of a contact area is paired before the solve and none can be missed; an overlap
+between the paired vertices, where the pressure is linear and the conditions hold only in their weighted form, is what
+`max_overlap_mm` measures (section 11.8). The engine of `mechanics.contact3d`, which finds its pairs by a search on
+non-matching meshes, is the one that needs them.
 
 A contact area in which every slave vertex presses gives none of these but `W-CONTACT-P1-CURVED`, which a curved
 face solved at order 1 gives however much of it presses (case CT5). The counts were measured at order 1; whether
