@@ -23,6 +23,16 @@ REACHES = {
     "import scipy.sparse.linalg as spla\nf = getattr(spla, 'splu')": 1,
     "def f(a):\n    import scipy.sparse.linalg as spla\n    return spla.splu(a)": 1,
     "def f(a):\n    from scipy.sparse.linalg import splu\n    return splu(a)": 1,
+    "import scipy as s\nlu = s.sparse.linalg.splu(a)": 1,
+    "import scipy.sparse.linalg\nlu = scipy.sparse.linalg._dsolve.splu(a)": 1,
+    "from scipy.sparse.linalg import *": 1,
+    "from scipy.sparse.linalg import _dsolve\nlu = _dsolve.splu(a)": 1,
+    "from scipy.sparse.linalg import _dsolve\nlu = _dsolve.linsolve.spsolve(a, b)": 1,
+    "from scipy.sparse.linalg import eigsh\nw = eigsh(a, k=2, sigma=0.0)": 1,
+    "import scipy.sparse.linalg as spla\nw = spla.eigs(a, 2, None, 1.5)": 1,
+    "from scipy.sparse.linalg import eigsh\nw = eigsh(a, k=2, M=m, which='LA')": 1,
+    "from scipy.sparse.linalg import eigsh\nw = arpack_search(eigsh, a, k=2, M=m, sigma=0.0)": 1,
+    "import scipy.sparse as sp\nw = arpack_search(sp.linalg.eigsh, a, k=2, sigma=-1e-3)": 1,
 }
 CLEAN = [
     "from scipy.sparse.linalg import LinearOperator, gmres, spsolve_triangular",
@@ -31,6 +41,12 @@ CLEAN = [
     "from .core.solve import spilu, splu",
     "lu = factor.splu(a)",                   # not SciPy's module
     "import numpy as np\nx = np.linalg.solve(a, b)",
+    "from scipy.sparse.linalg import eigsh\nw = eigsh(a, k=2, sigma=0.0, OPinv=inverse)",
+    "from scipy.sparse.linalg import eigsh\nw = eigsh(a, k=2, M=m, Minv=inverse)",
+    "from scipy.sparse.linalg import eigsh\nw = eigsh(a, k=2, which='SA')",
+    "from scipy.sparse.linalg import eigsh\nw = arpack_search(eigsh, a, k=2, M=m, sigma=0.0, OPinv=inverse)",
+    "import scipy.sparse.linalg as spla\nw = spla.eigs(op, k=2, which='LM')",
+    "from .core.solve import splu as s\nfrom scipy import sparse\nx = sparse.csr_matrix(a)",
 ]
 
 
