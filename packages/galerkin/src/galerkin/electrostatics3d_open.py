@@ -28,7 +28,7 @@ import numpy as np
 import scipy.sparse as sp
 from scipy.constants import epsilon_0
 from scipy.sparse.csgraph import connected_components
-from scipy.sparse.linalg import splu
+from .core.solve import splu
 
 from . import _electrostatics_common as common
 from ._conventions import to_kernel, to_public

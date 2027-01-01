@@ -9,7 +9,7 @@ from types import MappingProxyType
 
 import numpy as np
 import scipy.sparse as sp
-from scipy.sparse.linalg import splu
+from .core.solve import splu
 
 from . import _p2_geometry as _p2
 from ._public import refuse_text

@@ -14,6 +14,7 @@ import numpy as np
 import scipy.sparse as sp
 import scipy.sparse.linalg as spla
 from scipy.sparse.csgraph import connected_components
+from .core.solve import splu
 
 SUPPORTS = ("clamped", "simply_supported", "simply_supported_soft")
 #: a vertex whose hard simply supported edges turn by more than this (rad) is a corner: beta = 0 there
@@ -390,7 +391,7 @@ def pivoted_solver(matrix, scale):
     """``solve(rhs)`` from the factors of diag(scale) matrix diag(scale) with pivoting. Unscaled, the stiffness of a
     rotation is so much smaller than that of a displacement at small lengths that the pivots would lose it."""
     scaling = sp.diags(scale)
-    lu = spla.splu((scaling @ matrix @ scaling).tocsc())
+    lu = splu((scaling @ matrix @ scaling).tocsc())
     return lambda b: scale * lu.solve(scale * b)
 
 
@@ -431,7 +432,7 @@ def symmetric_factor(matrix, trusted):
 
     With one order for rows and columns the pivots are those of L D L^T, so their signs count the eigenvalues'."""
     try:
-        lu = spla.splu(matrix.tocsc(), permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0, options={"SymmetricMode": True})
+        lu = splu(matrix.tocsc(), permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0, options={"SymmetricMode": True})
     except RuntimeError:
         return None
     pivots = lu.U.diagonal()

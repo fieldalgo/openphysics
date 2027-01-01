@@ -13,7 +13,7 @@ galerkin._p2_boundary along the quadratic edge. NumPy values only.
 """
 import numpy as np
 from scipy.sparse import coo_array
-from scipy.sparse.linalg import splu
+from .core.solve import splu
 
 from .core.quadrature import triangle_product_rule
 from .core.triangles import triangle_geometry

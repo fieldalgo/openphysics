@@ -39,7 +39,7 @@ from types import MappingProxyType
 
 import numpy as np
 import scipy.sparse as sp
-from scipy.sparse.linalg import splu
+from .core.solve import splu
 
 from . import assembly, assembly3d
 from .mesh import Mesh, refuse_untagged

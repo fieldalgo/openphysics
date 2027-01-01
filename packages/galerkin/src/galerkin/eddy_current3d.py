@@ -70,6 +70,7 @@ from .magnetostatics3d import compatibility_residual, conduction_current_density
 from .mesh3d import Mesh3D
 from ._conductor_cells import ConductorLossWarning, cell_losses, excess_of, note_loss
 from ._wave_cells import SkinDepthWarning, note_skin
+from .core.solve import splu
 
 
 def _conductivity(mesh, value):
@@ -344,7 +345,7 @@ def solve_eddy_current_3d(mesh: Mesh3D, *, angular_frequency, electrical_conduct
         cot = edges
         rhs = rhs_full[cot] - S[cot][:, gauge.wall_edges] @ a[gauge.wall_edges]
         Scc = S[cot][:, cot].tocsc()
-        lu = spla.splu(Scc, permc_spec=MOTION_ORDERING)
+        lu = splu(Scc, permc_spec=MOTION_ORDERING)
         a[cot] = lu.solve(rhs)
         if not np.all(np.isfinite(a)):
             raise ValueError("the cotree block is singular: the domain is not topologically trivial")
@@ -473,7 +474,7 @@ def _solve_steady(space, gauge, K, C, sigma, a, rhs_full, walls, moving, edges):
     bottom = sp.hstack([(Pk.T @ D)[:, cot], -(Pk.T @ L @ Pk)])
     M = sp.vstack([top, bottom]).tocsc()
     rhs = np.vstack([rhs_full[cot] - A[cot][:, wl] @ a[wl], -((Pk.T @ D)[:, wl] @ a[wl])])
-    lu = spla.splu(M, permc_spec=MOTION_ORDERING)
+    lu = splu(M, permc_spec=MOTION_ORDERING)
     sol = lu.solve(rhs.real) + (1j * lu.solve(rhs.imag) if np.any(rhs.imag) else 0.0)
     if not np.all(np.isfinite(sol)):
         raise ValueError("the steady A-phi system is singular: the domain is not topologically trivial")
@@ -502,10 +503,10 @@ def _factor(matrix, points):
     the edge midpoints ``points`` (``core.dissection``), and on a small, thin or slender mesh, or when that factor
     fails its checks, in SuperLU's minimum-degree order without pivoting."""
     if _dissects(matrix, points):
-        lu = dissected_factor(spla.splu, matrix, points, accepted=_clearly_regular)
+        lu = dissected_factor(splu, matrix, points, accepted=_clearly_regular)
         if lu is not None:
             return lu
-    return spla.splu(matrix, permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0, options={"SymmetricMode": True})
+    return splu(matrix, permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0, options={"SymmetricMode": True})
 
 
 def _solve_hx(space, gauge, K, Ms, S, w, a, rhs_full, conducting, walls):

@@ -26,7 +26,7 @@ from dataclasses import dataclass
 
 import numpy as np
 from scipy import sparse
-from scipy.sparse.linalg import splu
+from .core.solve import splu
 
 from ._creep import array as _array
 from ._creep import scalar as _scalar

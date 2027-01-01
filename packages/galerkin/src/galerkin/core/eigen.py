@@ -30,6 +30,7 @@ import scipy.sparse.linalg as spla
 from . import solve as core_solve
 from .backend import lift, to_numpy
 from .sparse import CooMatrix
+from .solve import splu
 
 DEGENERATE_GAP = 1e-8
 _DENSE_LIMIT = 300
@@ -164,7 +165,7 @@ def neighbour_gap(a, b, lam0):
     sigma = lam0 + 1e-10 * scale
     dtype = np.result_type(a.dtype, b.dtype, np.complex128 if np.iscomplexobj(lam0) else np.float64)
     try:
-        lu = spla.splu((a - sigma * b).tocsc().astype(dtype))
+        lu = splu((a - sigma * b).tocsc().astype(dtype))
         operator = spla.LinearOperator((n, n), matvec=lambda v: lu.solve(b @ v), dtype=dtype)
         nu = spla.eigs(operator, k=2, which="LM", v0=np.random.default_rng(0).standard_normal(n),
                        return_eigenvectors=False, tol=1e-12, **arpack_rng())
@@ -191,7 +192,7 @@ def nearest_eigenvalues(a, b, lam, k):
         sigma = sigma.real
     dtype = np.result_type(a.dtype, b.dtype, np.complex128 if np.iscomplexobj(sigma) else np.float64)
     try:
-        lu = spla.splu((a - sigma * b).tocsc().astype(dtype))
+        lu = splu((a - sigma * b).tocsc().astype(dtype))
         operator = spla.LinearOperator((n, n), matvec=lambda v: lu.solve(b @ v), dtype=dtype)
         nu = spla.eigs(operator, k=min(k, n - 2), which="LM", v0=np.random.default_rng(0).standard_normal(n),
                        return_eigenvectors=False, tol=1e-12, **arpack_rng())

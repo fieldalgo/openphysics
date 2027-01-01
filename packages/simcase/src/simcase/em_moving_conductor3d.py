@@ -690,7 +690,7 @@ def axial_field_loss(mesh, mask, sigma, rate, axis, field) -> float:
     no current flows, whatever the shape. The linear potential of the mesh cannot follow r^2, so what is left is
     min over phi of int sigma |v x B - grad phi|^2. Adding a constant vector to r changes nothing."""
     import scipy.sparse as sp
-    from scipy.sparse.linalg import spsolve
+    from galerkin.kernels import spsolve
     corner = np.asarray(mesh.nodes, dtype=float)[np.asarray(mesh.tets)[mask]]
     edges = corner[:, 1:] - corner[:, :1]
     volume = np.abs(np.linalg.det(edges)) / 6.0

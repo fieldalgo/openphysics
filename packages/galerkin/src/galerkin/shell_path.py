@@ -32,6 +32,7 @@ from ._public import ResultSurface, refuse_text
 from .core.checks import contains_live
 from .core.eigen import arpack_rng, arpack_search
 from .mesh import ShellMesh
+from .core.solve import splu
 
 __all__ = ["ShellPath", "ShellCriticalPoint", "ShellPathWarning", "imperfect_mesh", "solve_laminated_shell_path"]
 
@@ -244,7 +245,7 @@ class _Factor:
         self.scaled = (scale @ k @ scale).tocsc()
         self.lu, self.count, self.certain = None, None, True
         try:
-            lu = spla.splu(self.scaled, permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0, options={"SymmetricMode": True})
+            lu = splu(self.scaled, permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0, options={"SymmetricMode": True})
             pivots = lu.U.diagonal()
             if np.array_equal(lu.perm_r, lu.perm_c) and np.abs(pivots).min() > 1e-14:
                 self.lu, self.count = lu, int((pivots < 0).sum())
@@ -256,7 +257,7 @@ class _Factor:
         if self.lu is None:
             self.count = None
             try:
-                self.lu = spla.splu(self.scaled)
+                self.lu = splu(self.scaled)
             except RuntimeError:
                 raise _Failed("the stiffness is singular") from None
 

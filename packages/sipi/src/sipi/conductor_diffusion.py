@@ -14,7 +14,7 @@ from dataclasses import dataclass
 
 import numpy as np
 from scipy.constants import epsilon_0, mu_0
-from scipy.sparse.linalg import splu
+from galerkin.kernels import splu
 
 from galerkin.kernels import assemble_load, assemble_mass, assemble_stiffness
 from .network import _frequencies, _scalar, rlgc_network

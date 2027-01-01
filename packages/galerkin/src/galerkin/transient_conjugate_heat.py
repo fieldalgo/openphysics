@@ -43,7 +43,7 @@ import warnings
 
 import numpy as np
 import scipy.sparse as sp
-from scipy.sparse.linalg import splu
+from .core.solve import splu
 
 from .core.backend import is_live
 from .core.checks import finite_scalar, readonly_copy

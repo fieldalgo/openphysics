@@ -54,6 +54,7 @@ from .phase_field_fracture2d import check_load_factors as _load_factors
 from .phase_field_fracture2d import check_positive_scalar as _positive_scalar
 from .phase_field_fracture2d import flush_step_warnings as _flush_step_warnings
 from .phase_field_fracture2d import solve_damage_subproblem as _solve_d
+from .core.solve import splu
 
 _EPS = np.finfo(float).eps
 #: the length-scale warning (LENGTH_SCALE_WARNING of the planar module, 0.25) compares l with the middle of the
@@ -544,7 +545,7 @@ class _Linear:
         k = full[self.free][:, self.free].tocsc()
         if self.mode == "direct":
             try:
-                return spd_factor(spla.splu, k).solve(rhs)
+                return spd_factor(splu, k).solve(rhs)
             except RuntimeError as exc:      # SuperLU: an exactly singular factor
                 raise _Failure(f"the displacement matrix is singular ({exc}): with residual_stiffness "
                                f"{self.k:g} a fully broken band carries no stiffness; use a residual_stiffness "

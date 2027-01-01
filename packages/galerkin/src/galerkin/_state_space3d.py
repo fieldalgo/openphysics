@@ -4,7 +4,7 @@
 from collections.abc import Mapping
 
 import numpy as np
-from scipy.sparse.linalg import splu
+from .core.solve import splu
 
 from ._public import refuse_text
 from .core.checks import real_array

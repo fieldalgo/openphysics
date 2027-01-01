@@ -36,6 +36,7 @@ import scipy.sparse.linalg as spla
 from . import _rotations as rot
 from .core.eigen import arpack_rng, arpack_search
 from .core.solve import diagonal_pivot_factor
+from .core.solve import splu
 
 EPS = np.finfo(float).eps
 #: local rotations of a beam above this angle (rad) are refused: the corotational frame no longer follows the member
@@ -606,7 +607,7 @@ class Factor:
             self.smallest_pivot = float(np.min(np.abs(diag))) if self.n else math.inf
             self.sign = int(np.prod(np.sign(diag)) * (-1) ** swaps) if not self.singular else 0
         else:
-            self.lu = spla.splu(kff.tocsc())
+            self.lu = splu(kff.tocsc())
             diag = self.lu.U.diagonal()
             self.singular = np.any(diag == 0) or not np.all(np.isfinite(diag))
             self.smallest_pivot = float(np.min(np.abs(diag))) if self.n else math.inf
@@ -767,7 +768,7 @@ def lanczos_count(ksym, sign=None):
         return _complete(ksym, np.zeros((n, 0)), lam_min, floor, sign)
     _FACTORIZATIONS[0] += 1
     try:
-        lu = spla.splu(ksym)
+        lu = splu(ksym)
     except RuntimeError as exc:
         if "singular" in str(exc):                     # exactly singular: critical
             return Count(-1, "lanczos", True)

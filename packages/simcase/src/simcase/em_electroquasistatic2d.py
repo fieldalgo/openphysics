@@ -410,7 +410,7 @@ def missing_reactance(x, cells, held, axisymmetric, permeability=1.0):
     conductors' nodes."""
     import scipy.sparse as sp
     from scipy.sparse.csgraph import connected_components
-    from scipy.sparse.linalg import splu
+    from galerkin.kernels import splu
     p, n = x[cells], len(x)
     area2 = (p[:, 1, 0] - p[:, 0, 0]) * (p[:, 2, 1] - p[:, 0, 1]) - (p[:, 2, 0] - p[:, 0, 0]) * (p[:, 1, 1] - p[:, 0, 1])
     edge = np.roll(p, -1, axis=1) - np.roll(p, 1, axis=1)

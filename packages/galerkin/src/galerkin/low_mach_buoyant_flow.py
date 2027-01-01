@@ -43,7 +43,7 @@ from types import MappingProxyType
 
 import numpy as np
 import scipy.sparse as sp
-from scipy.sparse.linalg import splu
+from .core.solve import splu
 
 from . import _buoyant_flow_common as _common
 from . import _electrostatics_p2 as _p2

@@ -80,6 +80,7 @@ COMMANDS = {
     "list of warning codes": ["tools/warning_guide.py", "--check"],
     "first-15-minutes page": ["tools/first_run_check.py", "--check-pages"],
     "register of criteria not met": ["tools/check_registered_not_met.py", "--check"],
+    "one entry to SciPy's SuperLU": ["tools/check_superlu_entry.py"],
     "evidence data of results": ["tools/result_evidence.py", "--check"],
 }
 

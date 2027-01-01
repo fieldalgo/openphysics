@@ -48,7 +48,7 @@ def quadratic_torque(rotor, stator, shift, currents, held, band, length):
     stator's walls."""
     from scipy.constants import mu_0
     from scipy.sparse import csc_matrix
-    from scipy.sparse.linalg import splu
+    from galerkin.kernels import splu
     count, first, second = len(stator.circle), len(stator.mesh.nodes), len(rotor.mesh.nodes)
     angle = 2 * np.pi * shift / count
     turn = np.array([[np.cos(angle), np.sin(angle)], [-np.sin(angle), np.cos(angle)]])              # rows are vectors

@@ -13,7 +13,7 @@ from dataclasses import dataclass, field, replace
 
 import numpy as np
 from scipy.sparse import coo_array
-from scipy.sparse.linalg import splu
+from .core.solve import splu
 
 from . import _anisotropic3d
 from ._elasticity3d import ElasticEquilibrium

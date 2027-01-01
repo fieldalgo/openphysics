@@ -63,7 +63,7 @@ def _factor(A):
     takes the default options (as the Newton step's ``galerkin._drift_diffusion._newton_solve``). The factor also
     serves the transposed solves of the adjoint rounding scale."""
     from scipy.sparse import coo_array
-    from scipy.sparse.linalg import splu
+    from .core.solve import splu
     matrix = coo_array((A.values, (A.rows, A.cols)), shape=A.shape).tocsc()
     if ORDER != "default":
         try:

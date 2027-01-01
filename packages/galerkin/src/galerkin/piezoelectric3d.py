@@ -27,7 +27,8 @@ import numpy as np
 import scipy.sparse as sp
 from scipy.constants import epsilon_0
 from scipy import linalg as _linalg
-from scipy.sparse.linalg import LinearOperator, eigsh, splu
+from scipy.sparse.linalg import LinearOperator, eigsh
+from .core.solve import splu
 
 from . import _structural_eigen
 from ._pivot_check import clearly_regular as _clearly_regular

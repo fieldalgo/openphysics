@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import numpy as np
 import scipy.sparse as sp
+from .core.solve import splu
 
 #: the axial unknowns of a member's twelve
 AXIAL = np.array([0, 6])
@@ -381,7 +382,7 @@ def _solve(matrix, rhs):
         scale = sp.diags(1.0 / np.sqrt(size))
         scaled, right = (scale @ matrix @ scale).tocsc(), scale @ rhs
         try:
-            lu = sp.linalg.splu(scaled, permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0, options={"SymmetricMode": True})
+            lu = splu(scaled, permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0, options={"SymmetricMode": True})
             x = lu.solve(right)
             x += lu.solve(right - scaled @ x)
         except RuntimeError:                      # a zero pivot
@@ -389,7 +390,7 @@ def _solve(matrix, rhs):
         left = np.abs(right - scaled @ x).max()
         if left <= RESIDUAL * (np.abs(scaled).sum(axis=1).max() * np.abs(x).max() + np.abs(right).max()):
             return scale @ x
-    return sp.linalg.splu(matrix, permc_spec="MMD_AT_PLUS_A").solve(rhs)
+    return splu(matrix, permc_spec="MMD_AT_PLUS_A").solve(rhs)
 
 
 def _positive_definite(matrix):
@@ -407,7 +408,7 @@ def _positive_definite(matrix):
             return False
         return True
     try:                       # the pivots of a symmetric elimination have the signs of the eigenvalues
-        lu = sp.linalg.splu(scaled.tocsc(), permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0,
+        lu = splu(scaled.tocsc(), permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0,
                             options={"SymmetricMode": True})
     except RuntimeError:       # a zero pivot
         return False

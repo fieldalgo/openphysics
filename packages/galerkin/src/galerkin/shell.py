@@ -43,6 +43,7 @@ from .laminated_plate import IsotropicPly, OrthotropicPly
 from .mesh import ShellMesh
 from ._plate_common import (MID_RULE, SEVEN_RULE, SOUND, PlateGeometry, bending_operator, element_unknowns, pivoted_solver, refine,
                             settle, shear_operator, strain_forces, symmetric_factor)
+from .core.solve import splu
 
 __all__ = ["COMPONENTS", "planar_shell_mesh", "ShellResult", "solve_shell", "solve_laminated_shell"]
 
@@ -1173,7 +1174,7 @@ class DamagedFacets(FacetLaminates):
         stiffness = sp.csr_matrix((self.ke.ravel(), (self.rows, self.cols)), shape=(n, n))
         kff = stiffness[self.free][:, self.free]
         self.big = sp.bmat([[kff, self.tie.T], [self.tie, None]], format="csc")
-        self.lu = spla.splu(self.big).solve
+        self.lu = splu(self.big).solve
         self.x = np.zeros((n, 2))
         self.x[:, 0] = self.x_held
         rhs = np.stack([self.load, self.heat()], axis=1) - (stiffness @ self.x)
