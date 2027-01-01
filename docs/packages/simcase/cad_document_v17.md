@@ -548,7 +548,9 @@ a flat contact in which everything presses is the costliest.
 - The limits of elements and unknowns are those of a `structural` study.
 - Before the solve the memory is counted from the mesh and the contact areas, in a child with its own limit, as version
   16 section 15.4 does for a static solve. A count above the run's memory limit is refused with `contact_memory` and
-  nothing is factored. The watchdog stays.
+  nothing is factored. The watchdog stays: a run the count lets through that still outgrows the limit ends with
+  `CAD_RESULT_LIMIT` `memory`, and, unlike an order 2 solve without contact (version 16 section 15.4), it is not solved
+  again, since the contact solve factors directly and has no iteration alone to fall back on.
 - **The count** (order 1). The engine factors one matrix that couples the two sides of each pair as a shared node
   would, so the count is that of section 6's modes count (`simcase.modes_factor_counts`) on the mesh with the two
   sides of each contact pair joined into one node, under the supports: what the run holds as it begins plus 11.0
@@ -562,8 +564,9 @@ a flat contact in which everything presses is the costliest.
   The iteration's vectors are inside what was measured.
 - **At order 2.** The engine factors directly at order 2 too, so the count is the same factor's, on the ten-node mesh
   with each pair's coincident vertices and edge nodes joined, at the same 11.0 bytes per entry, and `contact_memory`
-  gives `element_order` 2. That figure was measured at order 1 only; order 2's is measured when its iterative solve
-  lands, which is to need much less, and is left open here.
+  gives `element_order` 2. Two order 2 runs of the two blocks (56,000 and 103,000 unknowns) measured 16.2 and 14.2
+  bytes per entry, over it, so the count stays on the low side there; order 2's own figure is measured when its
+  iterative solve lands, which is to need much less, and is left open here.
 
 ### 11.11 Candidate cases
 
