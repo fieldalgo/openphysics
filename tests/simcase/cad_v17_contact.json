@@ -1,0 +1,497 @@
+{
+ "about": "Shared reader cases of the interface state contact (cad_document_v17.md section 11.2): each case is the base with its interfaces (and its version where given), and its expectation, null for a document read as written, else the refusal's code and JSON pointer. Read by Studio's reader and the CAD worker's alike (test_studio_cad_v17_contact.py, studio_cad_v17_contact.cjs). The base is two 10 mm blocks side by side that touch on the plane x = 10, each held at its far end, with thermal conditions at both ends.",
+ "base": {
+  "format": "openphysics-cad",
+  "version": 17,
+  "name": "Two blocks side by side",
+  "unit": "mm",
+  "next_id": 100,
+  "files": [],
+  "workplanes": [],
+  "commands": [
+   {
+    "op": "sketch",
+    "id": "sketch1",
+    "plane": "XY",
+    "points": [
+     {
+      "id": "sketch1-a",
+      "xy": [
+       0,
+       0
+      ]
+     },
+     {
+      "id": "sketch1-b",
+      "xy": [
+       10,
+       0
+      ]
+     },
+     {
+      "id": "sketch1-c",
+      "xy": [
+       10,
+       10
+      ]
+     },
+     {
+      "id": "sketch1-d",
+      "xy": [
+       0,
+       10
+      ]
+     }
+    ],
+    "lines": [
+     {
+      "id": "sketch1-ab",
+      "start": "sketch1-a",
+      "end": "sketch1-b"
+     },
+     {
+      "id": "sketch1-bc",
+      "start": "sketch1-b",
+      "end": "sketch1-c"
+     },
+     {
+      "id": "sketch1-cd",
+      "start": "sketch1-c",
+      "end": "sketch1-d"
+     },
+     {
+      "id": "sketch1-da",
+      "start": "sketch1-d",
+      "end": "sketch1-a"
+     }
+    ],
+    "arcs": [],
+    "circles": [],
+    "constraints": [
+     {
+      "id": "sketch1-ax",
+      "kind": "coordinate",
+      "point": "sketch1-a",
+      "axis": "x",
+      "value": 0
+     },
+     {
+      "id": "sketch1-ay",
+      "kind": "coordinate",
+      "point": "sketch1-a",
+      "axis": "y",
+      "value": 0
+     },
+     {
+      "id": "sketch1-bx",
+      "kind": "coordinate",
+      "point": "sketch1-b",
+      "axis": "x",
+      "value": 10
+     },
+     {
+      "id": "sketch1-by",
+      "kind": "coordinate",
+      "point": "sketch1-b",
+      "axis": "y",
+      "value": 0
+     },
+     {
+      "id": "sketch1-cx",
+      "kind": "coordinate",
+      "point": "sketch1-c",
+      "axis": "x",
+      "value": 10
+     },
+     {
+      "id": "sketch1-cy",
+      "kind": "coordinate",
+      "point": "sketch1-c",
+      "axis": "y",
+      "value": 10
+     },
+     {
+      "id": "sketch1-dx",
+      "kind": "coordinate",
+      "point": "sketch1-d",
+      "axis": "x",
+      "value": 0
+     },
+     {
+      "id": "sketch1-dy",
+      "kind": "coordinate",
+      "point": "sketch1-d",
+      "axis": "y",
+      "value": 10
+     }
+    ]
+   },
+   {
+    "op": "extrude",
+    "id": "extrude2",
+    "sketch": "sketch1",
+    "body": "body3",
+    "operation": "new",
+    "depth": 10.0,
+    "flip": false
+   },
+   {
+    "op": "sketch",
+    "id": "sketch4",
+    "plane": "XY",
+    "points": [
+     {
+      "id": "sketch4-a",
+      "xy": [
+       10,
+       0
+      ]
+     },
+     {
+      "id": "sketch4-b",
+      "xy": [
+       20,
+       0
+      ]
+     },
+     {
+      "id": "sketch4-c",
+      "xy": [
+       20,
+       10
+      ]
+     },
+     {
+      "id": "sketch4-d",
+      "xy": [
+       10,
+       10
+      ]
+     }
+    ],
+    "lines": [
+     {
+      "id": "sketch4-ab",
+      "start": "sketch4-a",
+      "end": "sketch4-b"
+     },
+     {
+      "id": "sketch4-bc",
+      "start": "sketch4-b",
+      "end": "sketch4-c"
+     },
+     {
+      "id": "sketch4-cd",
+      "start": "sketch4-c",
+      "end": "sketch4-d"
+     },
+     {
+      "id": "sketch4-da",
+      "start": "sketch4-d",
+      "end": "sketch4-a"
+     }
+    ],
+    "arcs": [],
+    "circles": [],
+    "constraints": [
+     {
+      "id": "sketch4-ax",
+      "kind": "coordinate",
+      "point": "sketch4-a",
+      "axis": "x",
+      "value": 10
+     },
+     {
+      "id": "sketch4-ay",
+      "kind": "coordinate",
+      "point": "sketch4-a",
+      "axis": "y",
+      "value": 0
+     },
+     {
+      "id": "sketch4-bx",
+      "kind": "coordinate",
+      "point": "sketch4-b",
+      "axis": "x",
+      "value": 20
+     },
+     {
+      "id": "sketch4-by",
+      "kind": "coordinate",
+      "point": "sketch4-b",
+      "axis": "y",
+      "value": 0
+     },
+     {
+      "id": "sketch4-cx",
+      "kind": "coordinate",
+      "point": "sketch4-c",
+      "axis": "x",
+      "value": 20
+     },
+     {
+      "id": "sketch4-cy",
+      "kind": "coordinate",
+      "point": "sketch4-c",
+      "axis": "y",
+      "value": 10
+     },
+     {
+      "id": "sketch4-dx",
+      "kind": "coordinate",
+      "point": "sketch4-d",
+      "axis": "x",
+      "value": 10
+     },
+     {
+      "id": "sketch4-dy",
+      "kind": "coordinate",
+      "point": "sketch4-d",
+      "axis": "y",
+      "value": 10
+     }
+    ]
+   },
+   {
+    "op": "extrude",
+    "id": "extrude5",
+    "sketch": "sketch4",
+    "body": "body6",
+    "operation": "new",
+    "depth": 10.0,
+    "flip": false
+   }
+  ],
+  "materials": [
+   {
+    "id": "mat60",
+    "name": "Material 0",
+    "thermal_conductivity": 45.0,
+    "density": 7850.0,
+    "specific_heat": 470.0,
+    "young_modulus": 200000000000.0,
+    "poisson_ratio": 0.3,
+    "thermal_expansion": 1.2e-05
+   },
+   {
+    "id": "mat61",
+    "name": "Material 1",
+    "thermal_conductivity": 45.0,
+    "density": 7850.0,
+    "specific_heat": 470.0,
+    "young_modulus": 200000000000.0,
+    "poisson_ratio": 0.3,
+    "thermal_expansion": 1.2e-05
+   }
+  ],
+  "bodies": [
+   {
+    "body": "body3",
+    "material": "mat60"
+   },
+   {
+    "body": "body6",
+    "material": "mat61"
+   }
+  ],
+  "interfaces": [],
+  "conditions": [
+   {
+    "id": "bc70",
+    "kind": "fixed",
+    "faces": [
+     "body3/extrude2/sketch1/side/sketch1-da"
+    ],
+    "unresolved": []
+   },
+   {
+    "id": "bc71",
+    "kind": "fixed",
+    "faces": [
+     "body6/extrude5/sketch4/side/sketch4-bc"
+    ],
+    "unresolved": []
+   },
+   {
+    "id": "bc72",
+    "kind": "pressure",
+    "pa": 1000000.0,
+    "faces": [
+     "body3/extrude2/sketch1/end"
+    ],
+    "unresolved": []
+   },
+   {
+    "id": "bc73",
+    "kind": "fixed_temperature",
+    "kelvin": 350.0,
+    "faces": [
+     "body3/extrude2/sketch1/side/sketch1-da"
+    ],
+    "unresolved": []
+   },
+   {
+    "id": "bc74",
+    "kind": "fixed_temperature",
+    "kelvin": 300.0,
+    "faces": [
+     "body6/extrude5/sketch4/side/sketch4-bc"
+    ],
+    "unresolved": []
+   }
+  ],
+  "studies": []
+ },
+ "reader": [
+  {
+   "name": "in contact",
+   "interfaces": [
+    {
+     "bodies": [
+      "body3",
+      "body6"
+     ],
+     "state": "contact"
+    }
+   ],
+   "expect": null
+  },
+  {
+   "name": "in contact, bodies in the other order",
+   "interfaces": [
+    {
+     "bodies": [
+      "body6",
+      "body3"
+     ],
+     "state": "contact"
+    }
+   ],
+   "expect": null
+  },
+  {
+   "name": "separated, as before",
+   "interfaces": [
+    {
+     "bodies": [
+      "body3",
+      "body6"
+     ],
+     "state": "separated"
+    }
+   ],
+   "expect": null
+  },
+  {
+   "name": "contact in a version 16 document",
+   "interfaces": [
+    {
+     "bodies": [
+      "body3",
+      "body6"
+     ],
+     "state": "contact"
+    }
+   ],
+   "expect": {
+    "code": "CAD_SCHEMA",
+    "path": "/interfaces/0/state"
+   },
+   "version": 16
+  },
+  {
+   "name": "bonded is no entry",
+   "interfaces": [
+    {
+     "bodies": [
+      "body3",
+      "body6"
+     ],
+     "state": "bonded"
+    }
+   ],
+   "expect": {
+    "code": "CAD_SCHEMA",
+    "path": "/interfaces/0/state"
+   }
+  },
+  {
+   "name": "a state in capitals",
+   "interfaces": [
+    {
+     "bodies": [
+      "body3",
+      "body6"
+     ],
+     "state": "Contact"
+    }
+   ],
+   "expect": {
+    "code": "CAD_SCHEMA",
+    "path": "/interfaces/0/state"
+   }
+  },
+  {
+   "name": "a state that is not text",
+   "interfaces": [
+    {
+     "bodies": [
+      "body3",
+      "body6"
+     ],
+     "state": 1
+    }
+   ],
+   "expect": {
+    "code": "CAD_SCHEMA",
+    "path": "/interfaces/0/state"
+   }
+  },
+  {
+   "name": "one pair in contact and separated",
+   "interfaces": [
+    {
+     "bodies": [
+      "body3",
+      "body6"
+     ],
+     "state": "contact"
+    },
+    {
+     "bodies": [
+      "body6",
+      "body3"
+     ],
+     "state": "separated"
+    }
+   ],
+   "expect": {
+    "code": "CAD_SCHEMA",
+    "path": "/interfaces/1"
+   }
+  },
+  {
+   "name": "one pair twice in contact",
+   "interfaces": [
+    {
+     "bodies": [
+      "body3",
+      "body6"
+     ],
+     "state": "contact"
+    },
+    {
+     "bodies": [
+      "body3",
+      "body6"
+     ],
+     "state": "contact"
+    }
+   ],
+   "expect": {
+    "code": "CAD_SCHEMA",
+    "path": "/interfaces/1"
+   }
+  }
+ ]
+}
