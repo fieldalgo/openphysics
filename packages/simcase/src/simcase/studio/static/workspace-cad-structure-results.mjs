@@ -15,6 +15,7 @@ import {cadResultName} from './workspace-cad-heat-record.mjs';
 import {recordMemoryStopText,recordOrderText,recordShapeText,recordSolverText,straightFaceText,straightFacesWarning,stressReadingText,readsAtNodes} from './workspace-cad-element-order.mjs';
 import {cadBodyName,cadFaceLabel} from './workspace-cad-boundaries.mjs';
 import {contactRows,contactWarningWords,MAX_PRESSURE_NOTE,stayedClosed,CLOSED_WORDS} from './workspace-cad-contact.mjs';
+import {contactFacesOf,contactOverlay,contactPairChoices,CONTACT_FACES_NOTE} from './workspace-cad-contact-faces.mjs';
 import {bodyFieldSurface,bodyChoice,shownBodies,partialScaleText,NO_BODY_TEXT,HIDDEN_BODIES} from './workspace-cad-body-surface.mjs';
 
 export const STRUCTURAL_RECORD='cad-structural-v2';
@@ -423,7 +424,7 @@ export function mountStructureResults(host,record,state,{word,render=()=>{},titl
  const kindWord=kind=>{const w=STRUCTURAL_KINDS[kind];return w?word(w[0],w[1]):String(kind??'');};
  // stage 13: a support or load reads by its kind, its id after it ("fixed (bc9)"); the id alone where the kind is unknown
  const byKind=r=>r.kind?`${kindWord(r.kind)} (${r.condition})`:r.condition;
- const shown=b=>cadBodyName(record.document,b);
+ const shown=b=>cadBodyName(record.document,b),bodyName=shown;
  const key=record.run??'run';
  const box=el('div',{className:'cad-structure-results',dataset:{run:key}});
  // version 16 section 15.5: a run at second order says so
@@ -582,11 +583,26 @@ export function mountStructureResults(host,record,state,{word,render=()=>{},titl
     onModel:()=>{releaseCentre('structure',key);render();}});
    // stage 8 (item 9, step c): the deformation scale is set in the header, beside what it draws
    head.append(el('p',{className:'cad-result-controls'},el('label',{},word('Deformation scale ','변형 배율 '),scale),' ',autoButton,' ',scaleNote));
-   const valuesNote=structureMapValuesText(k),values=valuesNote?el('p',{className:'cad-structure-values'}):null;if(values)cadText(values,valuesNote);
+   // version 17 section 11.8: a record that keeps the touching faces draws the contact pressure on them, over the
+   // model as a see-through shell, every pair or the one chosen
+   const faces=k==='contact_pressure'&&contactFacesOf(record)?.length>0;
+   const valuesNote=faces?CONTACT_FACES_NOTE:structureMapValuesText(k),values=valuesNote?el('p',{className:'cad-structure-values'}):null;if(values)cadText(values,valuesNote);
    const {shown,partial}=shownBodies(record,hidden);
    const index=time?time.valueAsNumber:null;
    const sub=partial&&shown.length?bodyFieldSurface(record,shown):null;
-   const surface=partial&&!sub?null:structureSurface(partial?{...record,surface:sub}:record,k,shownScale(),index,partial?shown:null);
+   let surface=partial&&!sub?null:structureSurface(partial?{...record,surface:sub}:record,faces?'displacement':k,shownScale(),index,partial?shown:null);
+   state.pair??={};
+   const pairs=faces?contactPairChoices(record,b=>bodyName(b)):[];
+   if(!pairs.some(p=>p.value===state.pair[key]))delete state.pair[key];
+   const overlay=faces?contactOverlay(record,{scale:shownScale(),pair:state.pair[key]||null,hidden}):null;
+   if(faces&&surface)surface={...surface,temperature_min:{value:0,unit:'Pa'},temperature_max:{value:record.surface.contact_pressure_max.value,unit:'Pa'},field:k};
+   if(pairs.length){
+    const pick=el('select',{id:`cad-structure-pair-${key}`,'aria-label':word('Pair in contact','접촉 쌍')});
+    for(const p of pairs)pick.add(new Option(word(p.en,p.ko),p.value));
+    pick.value=state.pair[key]??'';
+    pick.onchange=()=>{if(pick.value)state.pair[key]=pick.value;else delete state.pair[key];show(k);};
+    head.append(el('p',{className:'cad-result-controls cad-contact-pair'},el('label',{},word('Pair ','쌍 '),pick)));
+   }
    if(!surface){dropMapViewer(state.viewers,key);if(partial)cadText(legend,NO_BODY_TEXT);
     host.replaceChildren(head,legend,...values?[values]:[],...choice?[choice]:[]);return;}
    const {TemperatureView3D}=await import('./workspace-model3d-results.mjs');
@@ -597,7 +613,7 @@ export function mountStructureResults(host,record,state,{word,render=()=>{},titl
    canvas.setAttribute('aria-label',word('Saved field of the run on the deformed shape','변형된 형상 위의 실행 장'));
    view.replaceChildren(canvas);
    const unit=surface.temperature_min.unit;
-   const whole=partial?structureSurface(record,k,shownScale(),index):null;
+   const whole=partial&&!faces?structureSurface(record,k,shownScale(),index):null;
    const tail=whole?partialScaleText(shown,rangeText(whole.temperature_min,whole.temperature_max,unit).replace(' — ','–')):{en:'',ko:''};
    cadText(legend,{en:`Blue ${rangeText(surface.temperature_min,surface.temperature_max,unit).replace(' — ',' — Red ')}${tail.en}`,
     ko:`파랑 ${rangeText(surface.temperature_min,surface.temperature_max,unit).replace(' — ',' — 빨강 ')}${tail.ko}`});
@@ -609,7 +625,11 @@ export function mountStructureResults(host,record,state,{word,render=()=>{},titl
    host.replaceChildren(head,colourBar({lo:surface.temperature_min.value,hi:surface.temperature_max.value,unit,title:mapName,word,loText,hiText}),
     legend,...values?[values]:[],...choice?[choice]:[],view);
    fitMapCanvas(canvas);
+   // a pair whose first body is hidden draws no face: the shell alone
+   viewer.setOverlay(faces?(overlay??{positions:new Float32Array(0),indices:new Uint32Array(0),pressure:new Float32Array(0),lo:0,hi:1,centre:[0,0,0],half:[0,0,0]}):null);
    viewer.load(surface);
+   if(overlay&&state.pair[key])viewer.frameOverlay();
+   canvas.dataset.contactFaces=faces?String(overlay?.indices.length/3||0):'';
   };
   choose.onchange=()=>{
    const k=choose.value;
