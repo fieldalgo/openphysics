@@ -29,16 +29,26 @@ export function sizeFromPart(diagonalMm){
 // show the run's settings (the steady heat's "Run settings · h = …", a study's "run: …" placeholders and its meshes
 // line, the estimate rows, which results are current) follow it. A field left by a press is redrawn only once the
 // press is over, so that the click that left it still reaches what it pressed; focus stays where it went.
+// A press ends with pointerup, or with pointercancel when the browser takes it over (a touch that scrolls the page).
+const PRESS_ENDS=['pointerup','pointercancel'],CAPTURE={capture:true};
 let pressed=false;
-if(typeof document!=='undefined'&&!globalThis.__cadPressWatch){
- globalThis.__cadPressWatch=true;
- document.addEventListener('pointerdown',()=>{pressed=true;},true);
- document.addEventListener('pointerup',()=>{pressed=false;},true);
+/** Follow the presses of `doc`'s pointer (once per document): a press begins with pointerdown and ends with either of
+ * PRESS_ENDS. */
+export function watchPresses(doc){
+ if(!doc||doc.__cadPressWatch)return;
+ doc.__cadPressWatch=true;
+ // {capture: true} as an object, which every EventTarget reads alike (Node's does not read a bare true on removal)
+ doc.addEventListener('pointerdown',()=>{pressed=true;},CAPTURE);
+ for(const end of PRESS_ENDS)doc.addEventListener(end,()=>{pressed=false;},CAPTURE);
 }
-/** Call render() once the page is settled: now (after this event), or after the press under way ends. */
+if(typeof document!=='undefined')watchPresses(document);
+/** Call render() once the page is settled: now (after this event), or after the press under way ends, by whichever
+ * of PRESS_ENDS comes first. */
 export function redrawWhenSettled(render,doc=globalThis.document){
  const go=()=>{const id=doc?.activeElement?.id;render();if(id&&doc.activeElement?.id!==id)doc.getElementById(id)?.focus();};
- if(pressed&&doc)doc.addEventListener('pointerup',()=>setTimeout(go,0),{once:true,capture:true});else setTimeout(go,0);
+ if(!(pressed&&doc)){setTimeout(go,0);return;}
+ const done=()=>{for(const end of PRESS_ENDS)doc.removeEventListener(end,done,CAPTURE);setTimeout(go,0);};
+ for(const end of PRESS_ENDS)doc.addEventListener(end,done,CAPTURE);
 }
 
 export function createCadMeshControls(){
