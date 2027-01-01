@@ -215,8 +215,8 @@ response.
 ## 11. Frictionless contact between bodies (draft)
 
 **Status: draft contract, not implemented.** Nothing in this section is read, checked or solved yet, and no case of
-section 11.11 is registered. It says what must hold; how the engine holds it (the space of the pressure, the
-factorization) is left to the engine and is being measured. What was decided and what is left to measure are in
+section 11.11 is registered. It says what must hold; how the engine holds it (its factorization) is left to the
+engine. Where the engine's measurements settled a choice (the normal, the pressure at order 2), this section states it. What was decided and what is left to measure are in
 section 11.14.
 
 ### 11.1 What it adds
@@ -305,14 +305,19 @@ contact adds what follows. What must hold is stated; how the engine holds it is 
 - **The gap.** `g = (u_m − u_s) · n_s`: the master's displacement at the point opposite minus the slave's, along the
   slave's normal, with the displacement of the study's element order on both sides.
 - **The conditions.** On the contact area, the gap is not negative, the pressure `p` is not negative (compressive
-  positive), and where one is positive the other is zero: `g ≥ 0`, `p ≥ 0`, `p g = 0`. They hold in the discrete sense
-  of the engine's method, at the points where it carries the pressure; between those points the gap can be slightly
-  negative, and the record says how much (section 11.8). The pressure pushes the slave along `−n_s` and the master along
+  positive), and where one is positive the other is zero: `g ≥ 0`, `p ≥ 0`, `p g = 0`. The pressure is carried at the
+  vertices of the slave's contact area and is linear between them, at both orders, and the conditions hold there, in
+  their weighted form; between the vertices the gap can be slightly negative, and the record says how much (section
+  11.8). The pressure pushes the slave along `−n_s` and the master along
   `+n_s`, with equal and opposite total forces.
-- **The normal.** `n_s` is the outward unit normal of the slave's face triangle through its three corner vertices,
-  constant on it, at both orders and with either `element_shape`. On a curved face the two sides start on the same
-  faces, so the gap still starts at exactly zero; the normal is the chord's and differs from the surface's by about the
-  angle the triangle spans (h/(2R) on a radius R), and the pressure leans by that angle.
+- **The normal.** `n_s` is the true outward unit normal of the slave's CAD face at each point where the gap is
+  weighed, the surface's own normal, not that of a mesh triangle; both sides use it. It is the same at both orders and
+  with either `element_shape`. A mesh with no CAD face under it (none in this version's runs) takes the outward normal
+  of the slave's face triangle. Why: on an uneven mesh of a round pin in its hole, the normal of the triangles, or their
+  mean at a vertex, makes the pin's turning about its axis look held (the smallest singular value of the holding check
+  0.0025 to 0.046 of the largest, at 16 to 64 segments round the circle), where the true normal finds it free (below
+  10⁻¹⁶); the pressures are about as accurate either way. The gap is measured from the displacement, so it still starts
+  at exactly zero on a curved face.
 - **One load.** The load is applied at once, as in a `structural` study. The engine finds which parts of the contact
   press; a run in which it does not settle within its own limit is refused (section 11.9).
 - **Supports on a contact area.** As for a separated pair, a condition cannot be put on a contact area (version 6);
@@ -365,8 +370,8 @@ hold a group.
   zero up to rounding, is set after the engine's measurements, as the other limits of the engine are.
 - **During the solve.** While the engine looks for where the contact presses, a step whose pressing points do not hold
   the groups is not a refusal by itself: the solve goes on, and only its final state decides, with `contact_lifts` or
-  `contact_unfixed` when that state leaves motions free and `contact_settle` when no state settles. How the engine
-  solves such a step is its own.
+  `contact_unfixed` when that state leaves motions free and `contact_settle` when no state settles. Such a step needs
+  no handling of its own.
 - **What the refusal says.** `free` is a basis of the space left free, in the form of version 11 section 9 taken over all
   the groups checked: their motions in the order of the groups' first bodies, six for each (tx, ty, tz, rx, ry, rz about
   the group's centroid), reduced to row echelon form in that order and normalized. Each entry of `free` is one motion of
@@ -386,9 +391,11 @@ hold a group.
 
 Both orders are solved. At order 2 the displacement is that of the ten-node elements on both sides, and the gap and
 the conditions of section 11.5 use it. Where `element_shape` curves the elements (version 16 section 17), the edge
-nodes of the two sides still coincide, so the gap starts at zero; the normal stays that of section 11.5. Which points
-carry the pressure at order 2 is the engine's choice; the record gives the pressure at the mesh's vertices at both
-orders (section 11.8), so that records of the two orders can be compared. A new study starts at order 2 where that fits,
+nodes of the two sides still coincide, so the gap starts at zero; the normal stays that of section 11.5. At order 2 the
+pressure stays on the vertices, linear between them, as at order 1 (section 11.5), so the record's pressures are at the
+same vertices at both orders and records of the two orders can be compared (section 11.8). The engine measured this
+pairing exact on a patch (6 × 10⁻¹³) and, under a smooth manufactured pressure, converging at orders 3.04 (displacement
+in L2), 1.96 (energy) and 2.05 (pressure in L2). A new study starts at order 2 where that fits,
 by the rule of version 16 section 29, contact or not.
 
 ### 11.8 The record
@@ -415,7 +422,7 @@ only when the study solves a contact pair:
   - `iterations`: the engine's count of the steps in which it found where the contact presses.
 - `overlaps` keeps naming separated pairs only; a contact pair is never in it.
 - `values.warnings`: `{"code", "message"}`, only when there are any, with the codes of `mechanics.contact3d`:
-  `W-CONTACT-COARSE`, `W-CONTACT-PRESSURE`, `W-CONTACT-MISSED` (section 11.9).
+  `W-CONTACT-COARSE`, `W-CONTACT-PRESSURE`, `W-CONTACT-MISSED`, and `W-CONTACT-P1-CURVED` (section 11.9).
 - The works: `load_work_j` still equals `stress_work_j`, since the contact's work `∫ p g dA` is zero by the conditions;
   that work is kept as `contact_work_j`, the check of `p g = 0`.
 - `field.contacts`: per contact tag, `{"nodes", "pressure_pa", "gap_m"}`: the slave vertices of its contact area
@@ -457,8 +464,12 @@ it is treated.
   where a contact area is small against the element size;
 - `W-CONTACT-PRESSURE`: 3 to 6 elements to the edge, fewer than 2 below the surface, or a largest pressure more than 12 %
   above the mean around its vertex: the force is within about 5 %, the largest pressure is not right;
-- `W-CONTACT-MISSED`: part of a contact found, or an overlap between the points that carry the pressure that the load
-  did not make.
+- `W-CONTACT-MISSED`: part of a contact found, or an overlap between the vertices that the load did not make;
+- `W-CONTACT-P1-CURVED`: a contact area on a curved CAD face solved at order 1. Its vertex pressures are rough there: on
+  a core in a ring under outside pressure they were up to 19 to 21 % off Lamé's pressure with 32 segments round the
+  circle and 5 to 8 % with 128, where order 2 was within 1.4 to 1.7 % with straight edges and 0.3 to 0.4 % with curved
+  ones at 32. The message says that the total force and the contact area can be trusted, and that order 2 gives the
+  pressure. It is given whatever the mesh, since the segments a user would need are not known before the run.
 
 A contact area in which every slave vertex presses gives none of these. The counts were measured at order 1; whether
 they hold at order 2 is measured before the warnings are given there (section 11.14).
@@ -486,7 +497,7 @@ before any code runs; this list says what each case measures.
 | CT2 | CT1 pulled apart by a `displacement` of the top block | a force of exactly 0, no vertex pressing, `max_gap_mm` the imposed displacement, no stress |
 | CT3 | two blocks of different materials in series, ν = 0, as CT1 | the approach `p (H₁/E₁ + H₂/E₂)` |
 | CT4 | two equal cantilevers stacked in contact, clamped at one end, a force at the top one's tip, at order 2 | beam theory for two beams that slide: the tip deflection `F L³ / (6 E I)` (four times that of the same beams bonded) and the slip at the free end |
-| CT5 | a solid cylinder in a tube, the contact coincident, a pressure on the tube's outside, a quarter with two `symmetry` planes, plane strain by `symmetry` ends | Lamé's compound cylinder: the contact pressure and the radial displacement, on a curved contact at both orders |
+| CT5 | a solid cylinder in a tube, the contact coincident, a pressure on the tube's outside, a quarter with two `symmetry` planes, plane strain by `symmetry` ends; on an uneven mesh, the cylinder with nothing that stops it turning about its axis | Lamé's compound cylinder: the contact pressure and the radial displacement at both orders, with the true normal of the CAD face, and `W-CONTACT-P1-CURVED` at order 1; the turning: `contact_free` with the rotation about the axis |
 | CT6 | an eccentric load on a block resting on a block, so that part of the contact lifts | an independent finite element code on the same mesh: the force, the area, the pressing vertices and `max_gap_mm` |
 | CT7 | a block on a plate under a downward force, held only through the contact, with and without two `symmetry` planes | `contact_free` with the translations along x and y and the rotation about z, and solved with the planes |
 | CT8 | a block held only through contact pulled upward | `contact_lifts` with the motion that lifts it |
@@ -532,6 +543,9 @@ current conductance that depends on the pressure; dynamics.
   two contact areas takes the larger pressure; the warnings use the codes of `mechanics.contact3d`, and their counts are
   measured at order 2 before they are given there.
 
-**Left to the engine's measurements**: how the pressure reaches the vertices at order 2 (section 11.7), how a step
-whose pressing contacts do not hold a group is solved and which points count as touching (section 11.6), and the
-memory count (section 11.10).
+**Settled by the engine's measurements**: the true normal of the CAD face (section 11.5); at order 2 the quadratic
+displacement with the pressure on the vertices (section 11.7); a step whose pressing contacts do not hold a group needs
+no handling of its own (section 11.6); the warning `W-CONTACT-P1-CURVED` (section 11.9).
+
+**Left to the engine's measurements**: which points count as touching (section 11.6) and the memory count (section
+11.10).
