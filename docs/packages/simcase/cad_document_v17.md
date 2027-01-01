@@ -399,7 +399,10 @@ hold a group.
   ring or branching of them, is covered by the same rule, since the check takes every group and every contact point at
   once.
 - **Before the solve: held.** Every point of every contact area counts as pressing. First, a group that touches no
-  contact pair is checked alone as today (`reason` `none` or `rigid`, version 11 section 9). Then the check above runs
+  contact pair is checked alone as today (`reason` `none` or `rigid`, version 11 section 9). Groups joined through pairs
+  in contact hold each other only where one of them is supported: where none of them has a support, they are refused
+  before meshing with `reason` `none` as a separated or bonded layout is, `bodies` all of their bodies in the reply's
+  order. Then the check above runs
   over the groups that touch a contact pair; a space left free is refused with `CAD_STRUCTURE_ANCHOR`, `reason`
   `contact_free`, `params` `{"reason", "bodies", "free"}` (below). A block on a flat plate with only a downward force
   leaves the translations along x and y and the rotation about z free and is refused; with two `symmetry` planes it is
