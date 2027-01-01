@@ -793,6 +793,38 @@ const contactMotions = (doc, free) => {
   }));
   return [entries.map(e => e.map(x => x[0]).join(' together with ')).join('; '), entries.map(e => e.map(x => x[1]).join(' 및 ')).join('; ')];
 };
+// version 17 section 11.6: the motion of a contact_lifts refusal keeps its sense, {kind: 'other', rotation, translation_mm}
+// per group about its centroid (centroid_mm). Worded only when plain: a translation along one axis with its sign, or a
+// turning about a line along one axis, through the point c + ω × v / |ω|² on it nearest the centroid c (v the
+// centroid's translation); anything mixed is not worded ([]).
+const SMALL = 1e-6;
+const signedAxis = v => {
+  const big = Math.max(...v.map(Math.abs)), i = v.findIndex(x => Math.abs(x) === big);
+  return big > 0 && v.every((x, k) => k === i || Math.abs(x) <= SMALL * big) ? `${v[i] > 0 ? '+' : '−'}${'xyz'[i]}` : null;
+};
+function liftMotion(m = {}) {
+  const w = m.rotation, t = m.translation_mm, three = a => Array.isArray(a) && a.length === 3 && a.every(Number.isFinite);
+  if (m.kind !== 'other' || !three(w) || !three(t)) return null;
+  const wn = Math.hypot(...w), tn = Math.hypot(...t);
+  if (wn <= SMALL * Math.max(tn, 1)) {
+    const a = signedAxis(t); if (!a) return null;
+    const up = {'+z': ['upward, ', '위쪽, '], '−z': ['downward, ', '아래쪽, ']}[a] ?? ['', ''];
+    return [`${up[0]}along ${a}`, `${up[1]}${a} 방향`];
+  }
+  // a turning about a line: no translation along the axis
+  const a = signedAxis(w); if (!a || Math.abs(w[0] * t[0] + w[1] * t[1] + w[2] * t[2]) > SMALL * wn * Math.max(tn, 1)) return null;
+  const c = m.centroid_mm, cross = [w[1] * t[2] - w[2] * t[1], w[2] * t[0] - w[0] * t[2], w[0] * t[1] - w[1] * t[0]];
+  // a coordinate at rounding against the model reads as 0
+  const point = three(c) ? c.map((x, k) => x + cross[k] / (wn * wn)) : null, size = point ? Math.max(...point.map(Math.abs), 1) : 1;
+  const at = point ? `(${point.map(x => mm(Math.abs(x) <= 1e-9 * size ? 0 : x)).join(', ')}) mm` : null;
+  return [`turning about a line along ${a}${at ? ` through ${at}` : ''}`, `${at ? `${at}를 지나는 ` : ''}${a} 방향 선을 축으로 회전`];
+}
+const liftMotions = (doc, free) => {
+  const alone = new Set((free ?? []).flatMap(e => (e?.moves ?? []).flatMap(m => m?.bodies ?? []))).size === 1;
+  const moves = (free ?? []).flatMap(e => e?.moves ?? []), words = moves.map(m => [liftMotion(m?.motion), shownBodies(doc, m?.bodies)]);
+  if (!words.length || words.some(([w]) => !w)) return ['', ''];
+  return [words.map(([w, n]) => alone ? w[0] : `${andList(n)} ${w[0]}`).join(' together with '), words.map(([w, n]) => alone ? w[1] : `${n.join(', ')} ${w[1]}`).join(' 및 ')];
+};
 /** The words of a CAD_STRUCTURE refusal about contact (version 17 section 11.9), [en, ko], or null for another reason. */
 function contactRefusal(p, doc) {
   const who = andList(shownBodies(doc, p.bodies)), one = (p.bodies ?? []).length === 1;
@@ -800,10 +832,12 @@ function contactRefusal(p, doc) {
   const n = x => Number(x).toLocaleString('en-US'), nk = x => Number(x).toLocaleString('ko-KR');
   const [me, mk] = contactMotions(doc, p.free);
   switch (p.reason) {
-    // the motion the load does work along (params.free) is not worded yet: the engine's certificate is being corrected
-    case 'contact_lifts':
-      return [`The load pulls ${who || 'the bodies'} off what ${one ? 'holds it' : 'holds them'}. A contact can only push, so nothing balances this load. Change the load, or add a support that takes it.`,
-        `하중이 ${who || '바디'}을(를) 받치는 곳에서 떼어 놓습니다. 접촉은 밀기만 하므로 이 하중을 받아 주는 것이 없습니다. 하중을 바꾸거나, 그것을 받는 지지 조건을 더하세요.`];
+    // the motion the load does work along (params.free, with its sense), named when it is plain
+    case 'contact_lifts': {
+      const [le, lk] = liftMotions(doc, p.free);
+      return [`The load pulls ${who || 'the bodies'} off what ${one ? 'holds it' : 'holds them'}${le ? `: ${le}` : ''}. A contact can only push, so nothing balances this load. Change the load, or add a support that takes it.`,
+        `하중이 ${who || '바디'}을(를) 받치는 곳에서 떼어 놓습니다${lk ? `(${lk})` : ''}. 접촉은 밀기만 하므로 이 하중을 받아 주는 것이 없습니다. 하중을 바꾸거나, 그것을 받는 지지 조건을 더하세요.`];
+    }
     case 'contact_unfixed':
       return [`The load is balanced, but ${who || 'the bodies'} can still move${p.one_way ? ' one way' : ''}${me ? `: ${me}` : ''}${p.one_way ? `, away from a contact that only holds ${one ? 'it' : 'them'} on one side` : ''}, so where ${one ? 'it ends' : 'they end'} up is not decided. Add a support along this motion.`,
         `하중은 평형이지만 ${who || '바디'}이(가) 아직 ${p.one_way ? '한쪽으로 ' : ''}움직일 수 있어${mk ? `(${mk})` : ''}${p.one_way ? ' 한쪽만 받치는 접촉에서 멀어질 수 있으므로' : ''} 어디에 자리 잡을지 정해지지 않습니다. 이 움직임을 막는 지지 조건을 더하세요.`];
