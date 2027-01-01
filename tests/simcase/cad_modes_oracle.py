@@ -126,12 +126,13 @@ def _timoshenko_fe(length, young, poisson, density, area, inertia, kappa, count,
     return np.sort(np.sqrt(values)) / (2 * math.pi)
 
 
-def timoshenko_cantilever_hz(length, young, poisson, density, area, inertia, count, kappa=None, elements=800):
-    """The lowest ``count`` bending frequencies of a clamped-free Timoshenko beam in one plane: a quadratic
+def timoshenko_cantilever_fe_hz(length, young, poisson, density, area, inertia, count, kappa=None, elements=800):
+    """The lowest ``count`` bending frequencies of a clamped-free Timoshenko beam in one plane by a quadratic
     element solve of kappa G A (w'' - psi') + rho A omega^2 w = 0 and E I psi'' + kappa G A (w' - psi) +
-    rho I omega^2 psi = 0, w = psi = 0 at the clamp, shear and moment zero at the free end. ``elements`` = 800
-    agrees with 200, 400 and 1600 within 3e-7 on the corpus's beams (cad_modes_cases.json): the rounding of the
-    shift-invert solve, which no longer falls with the element count."""
+    rho I omega^2 psi = 0, w = psi = 0 at the clamp, shear and moment zero at the free end: a check of the closed
+    equation (``timoshenko_cantilever_hz``), not the corpus's reference. At 200, 400 and 800 elements it is within
+    8.8e-8 of the closed equation on the corpus's beams; its shift-invert rounding differs between BLAS kernels and
+    grows with the element count (3.1e-7 at 1600)."""
     kappa = cowper_kappa(poisson) if kappa is None else kappa
     return [float(f) for f in _timoshenko_fe(length, young, poisson, density, area, inertia, kappa, count, elements)]
 
@@ -144,7 +145,7 @@ def _timoshenko_parameters(length, young, poisson, density, area, inertia, kappa
     return b2, inertia / (area * length ** 2), young * inertia / (kappa * shear * area * length ** 2)
 
 
-def timoshenko_cantilever_closed_hz(length, young, poisson, density, area, inertia, count, kappa=None):
+def timoshenko_cantilever_hz(length, young, poisson, density, area, inertia, count, kappa=None):
     """The lowest ``count`` bending frequencies of a clamped-free Timoshenko beam in one plane, from the closed
     frequency equation (Huang 1961, J. Appl. Mech. 28, 579), divided by cosh(b alpha) so that it stays finite:
     2 / cosh(b alpha) + (b^2 (r^2 - s^2)^2 + 2) cos(b beta)
