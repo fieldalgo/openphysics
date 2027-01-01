@@ -159,7 +159,7 @@ def admittance_matrix_3d(mesh: Mesh3D, *, frequency, relative_permittivity, elec
 
 def solve_transient_electroquasistatic_3d(mesh: Mesh3D, *, time, relative_permittivity, electrical_conductivity,
                                           conductors, ground=None, initial_electric_potential=None,
-                                          initial_free_charge_density=None, time_integration="sdirk2", _on_step=None):
+                                          initial_free_charge_density=None, time_integration="sdirk2", on_step=None):
     """Solve ``div(sigma grad V + d/dt(eps0 eps_r grad V)) = 0`` at the instants ``time`` (s, increasing).
 
     conductors: ``{name: (node ids, volts)}``; volts is a scalar or one value per listed node, or a function of
@@ -174,6 +174,9 @@ def solve_transient_electroquasistatic_3d(mesh: Mesh3D, *, time, relative_permit
     potential. time_integration: "sdirk2" (two stages, second order, L-stable) or "backward_euler"; the step
     may vary, and each run of equal steps is factorized once. "sdirk2" can reverse the sign of a relaxing charge when
     the step is longer than 2.4 relaxation times eps/sigma; a RuntimeWarning says so when a material is affected.
+    on_step: None or a function called as ``on_step(k, step, density)`` after each instant ``k`` with the mean density of the
+    conduction and displacement current together since the one before, one row per cell (A/m^2), and the ``step`` in s; at the
+    first instant ``step`` is None and the rows are the displaced charge per area (C/m^2). What it returns is ignored.
     """
     _refuse_text(time=time, relative_permittivity=relative_permittivity,
                  electrical_conductivity=electrical_conductivity, conductors=conductors, ground=ground,
@@ -188,7 +191,7 @@ def solve_transient_electroquasistatic_3d(mesh: Mesh3D, *, time, relative_permit
     load = np.zeros(mesh.num_nodes)
     np.add.at(load, mesh.tets, (density * cells.weights / 4.0)[:, None])
     raw = common.transient(cells, instants, eps_r, sigma, terminals, initial_electric_potential, load,
-                           time_integration, _on_step)
+                           time_integration, on_step)
     V, E, free, charge, current, power, energy = raw
     return TransientElectroquasistatic3DResult(
         *(readonly_copy(v) for v in (instants, V, E, free)), _frozen(charge), _frozen(current),

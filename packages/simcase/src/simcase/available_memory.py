@@ -22,6 +22,19 @@ def available_bytes(platform: str | None = None, root: str | Path = "/") -> int 
     return _windows() if platform == "win32" else None
 
 
+def resident_bytes() -> tuple[int | None, int | None]:
+    """``(now, peak)`` of this process's resident memory; None for what cannot be read. The peak on Linux is the process's
+    own (``VmHWM``): ``ru_maxrss`` there can carry over what its parent had."""
+    if sys.platform.startswith("linux"):
+        found = dict(line.split(":", 1) for line in (_read(Path("/proc/self/status")) or "").splitlines() if ":" in line)
+        now, peak = (int(found[key].split()[0]) * 1024 if key in found else None for key in ("VmRSS", "VmHWM"))
+        return now, peak
+    if sys.platform == "darwin":
+        import resource
+        return None, resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    return None, None
+
+
 def _read(path: Path) -> str | None:
     try:
         return path.read_text(encoding="ascii", errors="replace")

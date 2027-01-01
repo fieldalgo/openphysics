@@ -450,6 +450,8 @@ def transient(mesh_cells, time, eps_r, sigma, terminals, initial_potential, init
     the ``step`` in s, and at the first instant, whose ``step`` is None, the charge per area, C/m^2."""
     if scheme not in SCHEMES:
         raise ValueError(f"time_integration must be one of {SCHEMES}, not {scheme!r}")
+    if on_step is not None and not callable(on_step):
+        raise TypeError("on_step: None or a function of (instant, step, density)")
     eps, fixed = epsilon_0 * eps_r, terminals.nodes
     if scheme == "sdirk2":
         _warn_reversal(np.diff(time), eps, sigma)
