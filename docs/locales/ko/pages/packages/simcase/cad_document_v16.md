@@ -1976,7 +1976,7 @@ Studio는 다른 실행 때 거부처럼 실행 전에 보이고, 추정 경로�
 ### 18.5 기록과 추정
 
 - **기록.** 구조 기록의 `field`와 `surface`는 지정한 바디만 담습니다: `region_names`는 모델 순서로 지정한 바디, 절점은
-  그 사면체가 쓰는 것, 면은 탄성 풀이에서 노출된 면(18.2절)입니다. `values.bodies`에는 지정한 바디가 있고, `values`의 마지막 키인
+  그 사면체가 쓰는 것, 면은 탄성 풀이에서 노출된 면(18.2절)입니다. `values.bodies`에는 지정한 바디가 있고, `values.overlaps`는 두 바디가 모두 지정된 분리된 짝만 적으며(뺀 바디가 있는 짝의 다른 쪽은 메시에 없으므로 그 겹침은 재지 않음), `values`의 마지막 키인
   `values.unused_conditions`는 참여하지 않은 구조 조건(18.4절)을 문서 순서로 id로 적으며, 키가 있고 그런 조건이 있을
   때만 있습니다. 열-구조 기록은 구조의 값을 `values.structure` 아래에 두므로, 그곳에서 둘은 `values.structure.bodies`와
   `values.structure.unused_conditions`이며 후자가 `values.structure`의 마지막 키입니다. `values` 자체의 키는 그대로입니다. 담은 문서가 키를 지니므로 기록은 어느 바디를 풀었는지 말합니다. `mesh`는 메시 전체의 값을 지키고, 바디를 하나라도 빼는 키가
