@@ -1,0 +1,145 @@
+# Contact on matched faces, bodies held by supports and contacts
+
+**English** | [한국어](../../locales/ko/pages/packages/galerkin/matched_contact3d.md)
+
+`galerkin.matched_contact3d.solve_matched_contact_3d` solves small-strain contact without friction between P1
+tetrahedral elastic bodies whose contact faces match node for node. A CAD mesh of touching parts, split along their
+contact, has such faces. A body needs no supports of its own where its contacts hold it: a block resting on a held
+floor needs only what stops it sliding and turning. The solver checks before the solve that the supports and contacts
+together hold the bodies and that pressures can balance the load, and after the solve that the final contact leaves
+no body loose. A failed check raises `ContactHoldingError`, naming the motion left free.
+
+For meshes that do not match, or a rigid surface, use [contact3d](contact3d.md). There every body must be held by its
+own supports.
+
+```python
+import numpy as np
+from galerkin.contact3d import ContactPair3D, ElasticBody3D
+from galerkin.matched_contact3d import solve_matched_contact_3d
+from galerkin.mesh3d import Mesh3D, box_mesh
+
+def block(z, cells):
+    m = box_mesh(1.0, 1.0, 1.0, 3, 3, cells)
+    return Mesh3D(m.nodes + (0.0, 0.0, z), m.tets, tagged_faces=m.tagged_faces)
+
+def held(mesh, *pairs):
+    return {(int(node), axis): 0.0 for tag, axis in pairs for node in np.unique(mesh.tagged_faces[tag])}
+
+floor, top = block(0.0, 2), block(1.0, 3)
+bodies = [ElasticBody3D(floor, youngs_modulus=2e11, poisson_ratio=0.3,
+                        prescribed_displacement=held(floor, ("x0", 0), ("y0", 1), ("z0", 2))),
+          # held only at its sides: the contact holds it along z
+          ElasticBody3D(top, youngs_modulus=2e11, poisson_ratio=0.3,
+                        prescribed_displacement=held(top, ("x0", 0), ("y0", 1)),
+                        traction={"z1": (0.0, 0.0, -1e6)})]
+result = solve_matched_contact_3d(bodies, [ContactPair3D((1, "z0"), (0, "z1"))])
+result.contact[0].contact_pressure      # Pa at the slave vertices: 1e6 at every vertex
+result.contact[0].normal_force          # N
+```
+
+## Inputs
+
+- `bodies`: `ElasticBody3D` records, as for [contact3d](contact3d.md). A body in a contact pair may have few or no
+  prescribed displacements; a body in no pair must be held by its own. Every body in a pair must be one connected
+  piece.
+- `contact_pairs`: `ContactPair3D(slave=(body, tag), master=(body, tag))` with `tagged_faces` tags of two different
+  bodies. The two tags must hold the same faces: each slave vertex within `MATCH` (1e-9) of the bodies' size of a
+  master vertex, face for face. Otherwise the call is refused. The slave's faces must be wound outward, as
+  `tagged_faces` are.
+- `normals`: `None` or one entry per pair, `None` or `callable(points (Q, 3), facet_normals (Q, 3)) -> (Q, 3)`. It
+  gives the outward unit normal of the slave's surface, for instance a CAD face's own, at the quadrature points of the
+  contact triangles. `None` takes the facet's normal. Each normal must be a unit vector within 1e-6 and point out of the
+  slave body.
+
+## Equations
+
+With `n` the slave's outward normal, `ψ_i` the hat of slave vertex `i` and `G` the matrix of the weighted gaps:
+
+```text
+g_i = ∫ ψ_i (u_master − u_slave) · n dA,   K u = f + Gᵀ p,   g ≥ 0,  p ≥ 0,  p_i g_i = 0
+```
+
+The pressure `p` is linear on the slave faces, at their vertices, compressive positive. The gap starts at zero, and
+the pairs and normals are those of the unloaded shape (small sliding). Over a curved face the gap is weighed with the
+caller's normal at each quadrature point, so a round pin turning in its hole is found free. With the facet normal it
+would look held: on an uneven mesh its smallest singular value in the holding check was 0.0025 to 0.046 of the largest.
+
+## Holding the bodies
+
+The check takes the rigid motions of all the bodies in contact pairs at once, six per body, less those that its own
+supports stop. A set of motions is left free when it moves no supported component and no contact vertex along its
+normal relative to the other side.
+
+| When | Check | `ContactHoldingError.reason` |
+|---|---|---|
+| before the solve | every contact vertex counts as pressing; a free motion is one whose singular value is at most `FREE` (1e-9) of the largest | `"free"` |
+| before the solve | pressures `p ≥ 0` that balance the load over the motions the supports leave free, a linear programme | `"lifts"` |
+| after the solve | pressing vertices hold both ways, touching vertices hold one way (closing), open vertices hold nothing | `"unfixed"` |
+
+A vertex presses when its pressure is above `PRESS` (1e-9) of the largest, and touches when its gap is at most
+`TOUCH` (1e-9) of the largest displacement. So a block that fits between two walls, pressed down only, is held even
+when neither wall presses: moving it toward a wall closes that wall's gap. A block beside one wall, with no sideways
+load, is not held (`"unfixed"`, `one_way` true).
+
+`ContactHoldingError.free` (k, bodies, 6) is a basis of the motions left free: per body a translation (per unit) and a
+rotation (rad) about its volume centroid (`centroids`, m), the rows in reduced row echelon form in body order. For
+`"lifts"` it is the motion along which the load does work and which closes no contact, the programme's certificate.
+`bodies` lists the bodies that move in any row. Two blocks held only at their sides give one row, both moving along z;
+a block on a plate with no supports gives three rows, its translations along x and y and its turn about z.
+
+## Solution
+
+The primal-dual active set, started from every vertex pressed. One Cholesky factor of `K + r Gᵀ W⁻¹ G` serves every
+set (`W` the vertices' areas, `r` the mean diagonal of the stiffness at the touched components over the median area).
+The pressures of a set are found by GMRES, one solve with that factor per step: passing sets to `ROUGH` (1e-4), the
+last to `TOLERANCE` (1e-11). Off the set the variable is the scaled gap, so a vertex enters the set when its gap turns
+negative and leaves when its pressure does. The matrix is positive definite whenever the supports and every contact
+pressed hold the bodies, which the check before the solve ensures. A set that does not settle within 50 iterations,
+or that repeats, raises `ContactConvergenceError`.
+
+## Results
+
+`MatchedContact3DResult` holds, per body, the displacement (N, 3) m, the strain and stress (T, 3, 3), the applied
+load, the reaction at the prescribed components and the nodal contact force, (N, 3) N. It also holds `contact`, one
+`MatchedContactSurface3DResult` per pair, `iterations` and `complementarity_residual`, max |p_i g_i| in N m.
+
+| Field | Unit | Meaning |
+|---|---|---|
+| `nodes`, `coordinates` | —, m | the slave vertices of the pair's faces |
+| `contact_pressure` | Pa | at each slave vertex, compressive positive |
+| `weighted_gap`, `gap` | m³, m | g_i and g_i / ∫ψ_i, after deformation |
+| `pressing`, `touching` | — | per vertex, as above |
+| `contact_force` | N | (3,), the force on the slave body, −∫ p n dA |
+| `normal_force` | N | ∫ p dA |
+| `contact_area`, `paired_area` | m² | the slave area where the linear pressure is positive; the area of the pair's faces |
+
+## Warning
+
+`CurvedContactWarning`: a pair whose normals differ from its facets' by more than `CURVED` (1e-6 rad) lies on a curved
+face. Solved with first-order elements, its vertex pressures are rough there. On a core in a ring under outside
+pressure they were 19 to 21 % off Lamé's pressure with 32 segments round the circle, where second-order elements were
+within 1.4 to 1.7 % with straight edges. The total force and the contact area can be trusted.
+
+## Validation
+
+`tests/galerkin/test_matched_contact3d.py`, against closed values (1e-9 relative):
+
+- a uniform compression of two stacked blocks: every vertex pressure, the displacement and the stress exact, with
+  either side as the slave;
+- two blocks pulled apart: no force, the gap the imposed displacement, no stress;
+- two materials in series with ν = 0: the approach `p (H₁/E₁ + H₂/E₂)`;
+- holding: two blocks held only at their sides (one free motion, both along z), three on a held floor (each contact
+  carries the load), a block on a plate (free to slide and turn; held by two symmetry planes), a block pulled off
+  (`"lifts"`);
+- a block between two walls (held at ν = 0 with the walls touching and not pressing, and at ν = 0.3 with both
+  pressing), beside one wall (`"unfixed"`, one way), with a sideways load away from it (`"lifts"`) and toward it (the
+  wall's force equal to the load);
+- a block resting on part of its base, pressed inside it (the total contact force equal to the load and its centre at
+  the load's) and outside it (`"lifts"`, turning);
+- bodies held by their own supports, part of the contact open: the pressures and displacements of
+  `solve_frictionless_contact_3d` on the same mesh within 1e-8.
+
+## Limits
+
+First-order tetrahedra only in this stage. No friction, large sliding, thermal strain, self contact, or faces that do
+not touch at the start. A body whose pieces meet only along a line is taken as one rigid piece by the holding check.

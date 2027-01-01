@@ -1,0 +1,622 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""Frictionless small-strain contact of P1 tetrahedral bodies whose contact faces match node for node, the bodies held
+by their supports and their contacts together.
+
+The faces of each contact pair coincide vertex for vertex at the start (a mesh split along the contact, as a CAD mesh
+of two touching parts gives), so the pairing is exact and the gap starts at zero. The first side of a pair is the slave:
+the pressure, the gap and the normal are taken on it. With n the outward unit normal of the slave (the caller's, at
+each quadrature point, or else the facet's), psi_i the hat of slave vertex i and G the matrix of the weighted gaps,
+
+    g_i = integral of psi_i (u_master - u_slave) . n,   K u = f + G^T p,   g >= 0,  p >= 0,  p_i g_i = 0.
+
+The pressure is linear on the slave faces, at their vertices, compressive positive.
+
+Holding. A body may have no support of its own where contacts hold it. Before the solve, the rigid motions of all the
+bodies of the contact pairs together that move no supported component and no contact vertex along its normal (every
+vertex counted as pressing) must be none (``ContactHoldingError`` reason "free"), and pressures that are not negative
+must be able to balance the load over the rigid motions the supports leave free, a linear programme (reason "lifts").
+After the solve, the motions that move no supported component, no pressing vertex and close no touching vertex must be
+none (reason "unfixed": an equilibrium exists, but where the bodies sit along the motion is not decided).
+
+Solution: the primal-dual active set, started from every vertex pressed. One Cholesky factor of
+K + r G^T W^-1 G (W the vertices' areas, r a stiffness per length) serves every set; the pressures are found by
+GMRES, each step one solve with that factor, passing sets to a rough tolerance and the last to a tight one. The matrix
+is positive definite whenever the supports and every contact pressed hold the bodies, which the check before the solve
+ensures. A set that is not settled within ``MAX_ITERATIONS`` raises ``ContactConvergenceError``.
+
+Limits of this stage: first-order tetrahedra; no friction, large sliding, thermal strain, self contact, or faces that
+do not touch at the start. Every body in a contact pair must be one connected piece. See
+docs/packages/galerkin/matched_contact3d.md.
+"""
+from __future__ import annotations
+
+import warnings
+from dataclasses import dataclass
+from types import MappingProxyType
+
+import numpy as np
+import scipy.sparse as sp
+import scipy.sparse.linalg as spla
+from scipy.optimize import linprog
+from scipy.spatial import cKDTree
+
+from . import _elasticity3d
+from ._public import ResultSurface
+from .contact2d import MAX_ITERATIONS, ContactConvergenceError
+from .contact3d import ContactPair3D, ElasticBody3D
+from .core.cholesky import Fronts, NotPositive
+
+__all__ = ["ContactHoldingError", "CurvedContactWarning", "MatchedContactSurface3DResult", "MatchedContact3DResult",
+           "solve_matched_contact_3d", "ContactConvergenceError"]
+
+#: nodes of the two sides of a pair coincide when they are within this share of the bodies' size
+MATCH = 1e-9
+#: a rigid motion is free when its singular value in the holding check is at most this share of the largest
+FREE = 1e-9
+#: after the solve a vertex touches when its gap is at most this share of the largest displacement, and presses when
+#: its pressure is above this share of the largest pressure (without the floor such cases cycled; with it they settled
+#: in 2 or 3 sets)
+TOUCH = 1e-9
+PRESS = 1e-9
+#: GMRES tolerances of the pressures: passing sets, the last set
+ROUGH, TOLERANCE = 1e-4, 1e-11
+#: a caller's normal more than this (rad) from the facet's somewhere on a pair: the face is curved
+CURVED = 1e-6
+#: the collapsed Gauss rule on each contact triangle, exact to degree 2 n - 2
+RULE_POINTS = 5
+
+
+class ContactHoldingError(ValueError):
+    """The supports and the contacts do not hold the bodies.
+
+    ``reason``: "free" (before the solve, a rigid motion moves no support and no contact vertex), "lifts" (before the
+    solve, no pressures that are not negative balance the load) or "unfixed" (after the solve, the supports, the
+    pressing vertices and the touching ones leave a rigid motion). ``free`` (k, B, 6): a basis of the motions left free
+    (for "lifts", the motion along which the load does work), each row a rigid motion of every body: (tx, ty, tz) in m
+    per unit and (rx, ry, rz) in rad about the body's ``centroids`` (B, 3) m, rows in reduced row echelon form in body
+    order. ``one_way``: some motion is free in one sense only. ``bodies``: the bodies that move in any row.
+    """
+
+    def __init__(self, message, reason, free, one_way, centroids):
+        super().__init__(message)
+        self.reason, self.free, self.one_way, self.centroids = reason, free, bool(one_way), centroids
+        self.bodies = tuple(int(b) for b in np.flatnonzero(np.abs(free).max(axis=(0, 2)) > 0)) if len(free) else ()
+
+
+class CurvedContactWarning(UserWarning):
+    """A contact pair on a curved face (the caller's normals are not the facets') solved with first-order elements:
+    its vertex pressures are rough there, while its total force and contact area can be trusted."""
+
+
+@dataclass(frozen=True)
+class MatchedContactSurface3DResult(ResultSurface):
+    """The contact of one pair, at the slave vertices of its faces.
+
+    ``nodes``: slave-body vertex indices; ``coordinates`` their positions (m); ``contact_pressure`` (Pa, compressive
+    positive); ``weighted_gap`` g_i (m^3) and ``gap`` = g_i / integral of psi_i (m), after deformation; ``pressing`` and
+    ``touching`` (bool per vertex, see ``TOUCH`` and ``PRESS``); ``contact_force`` (3,) N: the force the slave body
+    receives, - integral of p n; ``normal_force`` the integral of p (N); ``contact_area`` the slave area where the linear
+    pressure is positive (m^2); ``paired_area`` the area of the pair's faces (m^2).
+    """
+    UNITS = MappingProxyType({"coordinates": "m", "contact_pressure": "Pa", "weighted_gap": "m^3", "gap": "m",
+                              "contact_force": "N", "normal_force": "N", "contact_area": "m^2", "paired_area": "m^2"})
+    BASIS = "3d"
+
+    nodes: np.ndarray
+    coordinates: np.ndarray
+    contact_pressure: np.ndarray
+    weighted_gap: np.ndarray
+    gap: np.ndarray
+    pressing: np.ndarray
+    touching: np.ndarray
+    contact_force: np.ndarray
+    normal_force: float
+    contact_area: float
+    paired_area: float
+
+
+@dataclass(frozen=True)
+class MatchedContact3DResult(ResultSurface):
+    """Per body (tuples in body order): nodal displacement (N, 3) m, element strain and stress (T, 3, 3) (Pa), the
+    applied load, the reaction at the prescribed components (K u - load - contact force there, zero elsewhere) and the
+    nodal contact force, all (N, 3) in N. ``contact``: one MatchedContactSurface3DResult per pair; ``iterations``: the
+    active sets tried; ``complementarity_residual``: max_i |p_i g_i| (N m)."""
+    UNITS = MappingProxyType({"displacement": "m", "strain": "1", "stress": "Pa", "applied_force": "N",
+                              "reaction_force": "N", "contact_force": "N", "complementarity_residual": "N m"})
+    BASIS = "3d"
+
+    displacement: tuple
+    strain: tuple
+    stress: tuple
+    applied_force: tuple
+    reaction_force: tuple
+    contact_force: tuple
+    contact: tuple
+    iterations: int
+    complementarity_residual: float
+
+
+# ----------------------------------------------------------------------------- bodies and pairs
+
+def _positive_area(values, area):
+    """Area of the part of a triangle where an affine function with corner values (3,) is positive (as contact3d)."""
+    v = np.sort(values)
+    if v[0] > 0:
+        return area
+    if v[2] <= 0:
+        return 0.0
+    if v[1] <= 0:                                                                       # one positive corner v[2]
+        return area * v[2] ** 2 / ((v[2] - v[0]) * (v[2] - v[1]))
+    return area * (1 - v[0] ** 2 / ((v[0] - v[1]) * (v[0] - v[2])))                    # one non-positive corner v[0]
+
+
+def _with_transpose(matrix):
+    """``matrix`` (canonical CSC) with the entries of its transpose's pattern that it lacks stored as explicit zeros:
+    an assembled K can keep an entry on one side that rounding made exactly 0, and so dropped, on the other."""
+    size = matrix.shape[0]
+    own = np.repeat(np.arange(size, dtype=np.int64), np.diff(matrix.indptr)) * size + matrix.indices
+    column, row = np.divmod(own, size)
+    mirrored = np.sort(row * size + column)
+    if np.array_equal(own, mirrored):
+        return matrix
+    known = np.union1d(own, mirrored)
+    values = np.zeros(len(known))
+    values[np.searchsorted(known, own)] = matrix.data
+    column, row = np.divmod(known, size)
+    return sp.csc_matrix((values, row, np.searchsorted(column, np.arange(size + 1))), shape=matrix.shape)
+
+
+def _triangle_rule(n):
+    """Barycentric points and weights (sum 1) of the collapsed Gauss rule, exact to degree 2 n - 2."""
+    x, w = np.polynomial.legendre.leggauss(n)
+    x, w = (x + 1) / 2, w / 2
+    a, b = np.meshgrid(x, x, indexing="ij")
+    l1, l2 = a.ravel(), (b * (1 - a)).ravel()
+    return np.column_stack([1 - l1 - l2, l1, l2]), (2 * np.outer(w, w) * (1 - a)).ravel()
+
+
+def _body(index, body, in_pair):
+    if not isinstance(body, ElasticBody3D):
+        raise ValueError(f"body {index}: must be an ElasticBody3D")
+    mesh = body.mesh
+    gradients, volumes = _elasticity3d.element_geometry(mesh)
+    young, _, shear, lame = _elasticity3d.elastic_moduli(mesh, body.youngs_modulus, body.poisson_ratio)
+    k = _elasticity3d.stiffness_matrix(mesh, gradients, volumes, shear, lame).tocsr()
+    load = np.asarray(_elasticity3d.applied_load(mesh, volumes, body.body_force_density, body.traction), float)
+    if in_pair:
+        prescribed = _elasticity3d.constrained_dofs(mesh, body.prescribed_displacement, allow_rigid_modes=True)
+        if _elasticity3d.solid_components(mesh)[0] != 1:
+            raise ValueError(f"body {index}: a body in a contact pair must be one connected piece; give each piece as a body")
+    else:
+        try:
+            prescribed = _elasticity3d.constrained_dofs(mesh, body.prescribed_displacement)
+        except ValueError as exc:
+            if "rigid-body modes" in str(exc):
+                raise ValueError(f"body {index}: it is in no contact pair and its prescribed_displacement does not hold "
+                                 "it against rigid motion") from exc
+            raise
+        try:
+            _elasticity3d.refuse_free_parts(mesh, prescribed)
+        except ValueError as exc:
+            raise ValueError(f"body {index}: {exc}") from None
+    fixed = np.fromiter(prescribed, dtype=int, count=len(prescribed))
+    values = np.fromiter(prescribed.values(), dtype=float, count=len(prescribed))
+    order = np.argsort(fixed)
+    x = np.asarray(mesh.nodes, float)
+    centroid = np.einsum("t,ti->i", volumes, x[mesh.tets].mean(axis=1)) / volumes.sum()
+    return dict(mesh=mesh, x=x, gradients=gradients, shear=shear, lame=lame, k=k, load=load.ravel(),
+                fixed=fixed[order], values=values[order], centroid=centroid,
+                size=float(np.linalg.norm(np.ptp(x, axis=0))) / 2)
+
+
+def _sides(index, pair, count):
+    if not isinstance(pair, ContactPair3D):
+        raise ValueError(f"contact pair {index}: must be a ContactPair3D")
+    out = []
+    for name in ("slave", "master"):
+        try:
+            body, tag = getattr(pair, name)
+            body = int(body)
+        except (TypeError, ValueError):
+            raise ValueError(f"contact pair {index}: {name} must be (body index, tagged_faces tag)") from None
+        if not 0 <= body < count:
+            raise ValueError(f"contact pair {index}: {name} body index out of range")
+        out.append((body, tag))
+    if out[0][0] == out[1][0]:
+        raise ValueError(f"contact pair {index}: self contact (slave and master in one body) is not supported")
+    return out
+
+
+def _faces(index, system, tag, name):
+    mesh = system["mesh"]
+    if not isinstance(tag, str) or tag not in mesh.tagged_faces:
+        raise ValueError(f"contact pair {index}: {name} tagged_faces tag {tag!r} not found")
+    faces = np.asarray(mesh.tagged_faces[tag], dtype=int)
+    if faces.ndim != 2 or faces.shape[1] != 3 or not len(faces):
+        raise ValueError(f"contact pair {index}: {name} tag {tag!r} must hold (F, 3) node triples")
+    return faces
+
+
+def _match(index, slave, master, faces, master_faces, size):
+    """The master faces, vertex for vertex opposite the slave faces: (F, 3) master node indices."""
+    tol = MATCH * size
+    nodes = np.unique(master_faces)
+    distance, near = cKDTree(master["x"][nodes]).query(slave["x"][faces.ravel()])
+    if np.any(distance > tol):
+        raise ValueError(f"contact pair {index}: its slave and master faces do not coincide node for node (a slave vertex "
+                         f"is {distance.max():.3g} m from every master vertex); this solver takes matched meshes only")
+    twins = nodes[near].reshape(faces.shape)
+    own = np.sort(master_faces, axis=1)
+    found = np.sort(twins, axis=1)
+    key = lambda t: (t[:, 0] * (len(master["x"]) + 1) + t[:, 1]) * (len(master["x"]) + 1) + t[:, 2]   # noqa: E731
+    if len(own) != len(found) or not np.array_equal(np.unique(key(own)), np.unique(key(found))) or len(np.unique(key(found))) != len(found):
+        raise ValueError(f"contact pair {index}: its slave and master faces do not coincide face for face")
+    return twins
+
+
+# ----------------------------------------------------------------------------- the gap matrix
+
+def _pair(index, pair, systems, offsets, size, normals):
+    (si, stag), (mi, mtag) = _sides(index, pair, len(systems))
+    slave, master = systems[si], systems[mi]
+    faces = _faces(index, slave, stag, "slave")
+    twins = _match(index, slave, master, faces, _faces(index, master, mtag, "master"), size)
+    p = slave["x"][faces]
+    cross = np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0])
+    area = np.linalg.norm(cross, axis=1) / 2
+    facet = cross / (2 * area[:, None])
+    # the winding of tagged_faces gives the outward normal, as in galerkin.contact3d
+    bary, weight = _triangle_rule(RULE_POINTS)
+    points = np.einsum("qk,fki->qfi", bary, p)
+    n = np.broadcast_to(facet, points.shape)
+    curved = False
+    if normals is not None:
+        given = np.asarray(normals(points.reshape(-1, 3), np.ascontiguousarray(n).reshape(-1, 3)), dtype=float)
+        if given.shape != (points.size // 3, 3) or not np.all(np.isfinite(given)):
+            raise ValueError(f"contact pair {index}: its normals must return finite (Q, 3) vectors for the (Q, 3) points")
+        length = np.linalg.norm(given, axis=1)
+        if np.any(np.abs(length - 1) > 1e-6):
+            raise ValueError(f"contact pair {index}: its normals must be unit vectors")
+        given = given.reshape(points.shape)
+        facing = np.einsum("qfi,qfi->qf", given, n)
+        if np.any(facing <= 0):
+            raise ValueError(f"contact pair {index}: its normals must point out of the slave body, as its faces' winding does")
+        curved = bool(np.arccos(np.clip(facing, -1, 1)).max() > CURVED)
+        n = given
+    rows, rowof = np.unique(faces, return_inverse=True)
+    rowof = rowof.reshape(faces.shape)
+    w = weight[:, None] * area                                                          # (q, f)
+    part = np.einsum("qf,qa,qc,qfi->faci", w, bary, bary, n, optimize=True)            # row a, node c, component i
+    count = offsets[-1]
+    cols = lambda body, tri: (offsets[body] + 3 * tri[:, None, :, None] + np.arange(3)).astype(np.int64)  # noqa: E731
+    r = np.broadcast_to(rowof[:, :, None, None], part.shape).ravel()
+    G = (sp.coo_matrix((part.ravel(), (r, np.broadcast_to(cols(mi, twins), part.shape).ravel())), shape=(len(rows), count))
+         - sp.coo_matrix((part.ravel(), (r, np.broadcast_to(cols(si, faces), part.shape).ravel())), shape=(len(rows), count))).tocsr()
+    vertex = np.zeros(len(rows))
+    np.add.at(vertex, rowof, np.einsum("qf,qa->fa", w, bary))
+    twin = np.zeros(len(rows), dtype=int)
+    twin[rowof.ravel()] = twins.ravel()
+    return dict(slave=si, master=mi, faces=faces, rowof=rowof, nodes=rows, twin=twin, G=G, weight=vertex, area=area,
+                curved=curved)
+
+
+# ----------------------------------------------------------------------------- holding
+
+def _values(A):
+    """Every singular value (zeros for missing rows) and the right vectors of a matrix of few columns."""
+    A = np.asarray(A)
+    if A.shape[0] > A.shape[1]:
+        A = np.linalg.qr(A, mode="r")
+    _, s, V = np.linalg.svd(A, full_matrices=True)
+    return np.concatenate([s, np.zeros(A.shape[1] - len(s))]), V
+
+
+def _rigid(systems, offsets, contact_bodies):
+    """The rigid motions of the contact bodies that their supports leave: a sparse basis R (dofs, k), each body's six
+    motions scaled to a unit at its size, and for each column its body and its (6,) motion in those units."""
+    blocks, owner, motion = [], [], []
+    for b in contact_bodies:
+        s = systems[b]
+        x, c, size = s["x"], s["centroid"], s["size"]
+        nodes = np.arange(len(x))
+        local = np.zeros((3 * len(x), 6))
+        for k in range(3):
+            local[3 * nodes + k, k] = 1.0
+            turn = np.cross(np.eye(3)[k], (x - c) / size)
+            for i in range(3):
+                local[3 * nodes + i, 3 + k] = turn[:, i]
+        V = np.eye(6)
+        if len(s["fixed"]):
+            sv, right = _values(local[s["fixed"]])
+            V = right[sv <= FREE * max(sv[0], 1e-300)].T
+        if not V.shape[1]:
+            continue
+        block = sp.csr_matrix(local @ V)
+        blocks.append(sp.vstack([sp.csr_matrix((offsets[b], V.shape[1])), block,
+                                 sp.csr_matrix((offsets[-1] - offsets[b + 1], V.shape[1]))]))
+        owner += [b] * V.shape[1]
+        motion.append(V.T)
+    if not blocks:
+        return sp.csr_matrix((offsets[-1], 0)), np.zeros(0, int), np.zeros((0, 6))
+    return sp.hstack(blocks).tocsr(), np.array(owner), np.vstack(motion)
+
+
+def _physical(Z, owner, motion, systems, count):
+    """Motions Z (k, columns of R) as rigid motions of every body (k, B, 6): translation per unit, rotation in rad about
+    the centroid, reduced to row echelon form in body order."""
+    out = np.zeros((Z.shape[0], count, 6))
+    for j, b in enumerate(owner):
+        m = motion[j] * np.concatenate([np.ones(3), np.full(3, 1 / systems[b]["size"])])
+        out[:, b] += Z[:, j, None] * m
+    flat = out.reshape(len(out), -1)
+    flat = flat / np.abs(flat).max(axis=1, keepdims=True)
+    row = 0
+    for col in range(flat.shape[1]):                                                  # Gauss-Jordan, partial pivoting
+        if row == len(flat):
+            break
+        pivot = row + int(np.argmax(np.abs(flat[row:, col])))
+        if abs(flat[pivot, col]) <= 1e-9:
+            flat[row:, col] = 0.0
+            continue
+        flat[[row, pivot]] = flat[[pivot, row]]
+        flat[row] /= flat[row, col]
+        others = np.arange(len(flat)) != row
+        flat[others] -= np.outer(flat[others, col], flat[row])
+        row += 1
+    flat[np.abs(flat) <= 1e-12] = 0.0
+    return flat.reshape(out.shape)
+
+
+def _describe(free, centroids):
+    parts = []
+    for row in free:
+        moves = []
+        for b in np.flatnonzero(np.abs(row).max(axis=1) > 0):
+            t, r = row[b, :3], row[b, 3:]
+            moves.append(f"body {b} " + (f"turns about {np.round(r / np.linalg.norm(r), 6).tolist()} through "
+                                         f"{np.round(centroids[b], 9).tolist()}" if np.linalg.norm(r) > 1e-9
+                                         else f"moves along {np.round(t / np.linalg.norm(t), 6).tolist()}"))
+        parts.append(" with ".join(moves))
+    return "; ".join(parts)
+
+
+def _lifts(C, R, f):
+    """Whether no pressures that are not negative balance ``f`` on the motions R; and then the motion (columns of R)
+    that opens or keeps every contact vertex and along which the load does work, the programme's certificate."""
+    A = np.asarray((R.T @ C.T).todense()) if sp.issparse(C) else R.T @ C.T             # (k, vertices): rigid work of p
+    b = -(R.T @ f)
+    scale, size = max(np.abs(A).max(), 1e-300), max(np.abs(b).max(), 1e-300)
+    if np.abs(b).max() <= 1e-300:
+        return False, None
+    done = linprog(np.ones(A.shape[1]), A_eq=A / scale, b_eq=b / size, bounds=(0, None), method="highs")
+    if done.status == 0:
+        return False, None
+    # the certificate: maximize f . R z over the gaps that do not close (C R z >= 0), |z| <= 1
+    gaps = A.T / scale
+    done = linprog(-(R.T @ f) / size, A_ub=-gaps, b_ub=np.zeros(len(gaps)), bounds=(-1, 1), method="highs")
+    return True, done.x
+
+
+def _after(C, R, pressing, touching):
+    """After the solve: the motions (columns of R) that move no pressing vertex and close no touching one, as (a basis
+    Z (k, columns), one way)."""
+    N = R.shape[1]
+    Cr = C @ R
+    Cr = np.asarray(Cr.todense()) if sp.issparse(Cr) else np.asarray(Cr)
+    Z = np.eye(N)
+    if pressing.any():
+        s, V = _values(Cr[pressing])
+        Z = V[s <= FREE * max(s[0], 1e-300)].T
+    if not Z.shape[1]:
+        return np.zeros((0, N)), False
+    A = Cr[touching] @ Z
+    if not len(A):
+        return Z.T, False
+    s, V = _values(A)
+    both = V[s <= FREE * max(s[0], 1e-300)]
+    # a one-way motion: A z >= 0 with some component > 0, the box keeping it bounded
+    done = linprog(-A.sum(axis=0), A_ub=np.vstack([-A, A]), b_ub=np.concatenate([np.zeros(len(A)), np.ones(len(A))]),
+                   bounds=(-1e3, 1e3), method="highs")
+    if done.status == 0 and -done.fun > 1e-9:
+        cone = Z @ np.vstack([both, done.x[None]]).T
+        return _span(cone), True
+    return (Z @ both.T).T, False
+
+
+def _span(columns):
+    """An orthonormal basis (k, n) of the span of the columns (n, m)."""
+    q, r = np.linalg.qr(columns)
+    keep = np.abs(np.diag(r)) > FREE * max(np.abs(np.diag(r)).max(), 1e-300)
+    return q[:, keep].T
+
+
+# ----------------------------------------------------------------------------- the solve
+
+class _Once:
+    """One Cholesky factor of K + r G^T W^-1 G for every active set; the pressures by GMRES."""
+
+    def __init__(self, K, G, w, free, points, groups):
+        self.free, self.K, self.G, self.w = free, K, G, w
+        self.Gf = G[:, free].tocsr()
+        self.able = np.asarray(abs(self.Gf).sum(axis=1)).ravel() > 1e-9 * w
+        Kf = K[free][:, free]
+        on = self.Gf[self.able]
+        per = np.asarray(on.multiply(on).sum(axis=0)).ravel()
+        touched = per > 1e-18 * max(per.max(), 1e-300)
+        self.r = Kf.diagonal()[touched].mean() / np.median(w) if touched.any() else 0.0
+        S = (Kf + self.r * (on.T @ sp.diags(1 / w[self.able]) @ on)).tocsc()
+        S.sum_duplicates()
+        S.sort_indices()
+        S = _with_transpose(S)                                                          # a K entry that rounds to 0 on one side only
+        try:
+            self.lu = Fronts(S, points, groups).factor(S)
+        except NotPositive as exc:
+            raise ValueError(f"the stiffness with every contact pressed is not positive definite ({exc}); the supports and "
+                             "contacts do not hold the bodies, or an element is degenerate") from None
+
+    def solve(self, f, u, history, limit):
+        right, gap0 = (f - self.K @ u)[self.free], self.G @ u
+        on, w, r = np.flatnonzero(self.able), self.w, self.r
+        Gon = self.Gf[on]
+        base = self.lu.solve(right - r * (Gon.T @ (gap0[on] / w[on])))
+        g_base = (gap0 + self.Gf @ base)[on]
+        active = np.ones(len(on), bool)
+        size = np.sqrt(w[on])                                                           # symmetric scaling of y and the gaps
+        y = np.zeros(len(on))
+        seen, now = [active.copy()], ROUGH
+        for iteration in range(1, limit + 1):
+            history(on[active])
+
+            def act(z, active=active):
+                g = Gon @ self.lu.solve(Gon.T @ (z / size))
+                return np.where(active, r * g, w[on] * z / size - r * g) / size
+            b = np.where(active, -r * g_base, r * g_base) / size
+            z, info = spla.gmres(spla.LinearOperator((len(on),) * 2, matvec=act, dtype=float), b, x0=y * size, rtol=now,
+                                 atol=0.0, restart=200, maxiter=3)
+            if info:
+                raise ContactConvergenceError("the pressures of an active set did not converge (GMRES)", None)
+            y = z / size
+            cut = PRESS * max(np.abs(y).max(), 1e-300)
+            new = np.where(active, y > cut, y < -cut)                                   # off the set y is r g / w: the gap's sign
+            if now > TOLERANCE and any(np.array_equal(new, old) for old in seen):       # an end or a cycle of rough solves
+                seen, now = [active.copy()], TOLERANCE
+                continue
+            if np.array_equal(new, active):
+                x = base + self.lu.solve(Gon.T @ y)
+                out = u.copy()
+                out[self.free] = x
+                p = np.zeros(len(w))
+                p[on] = np.where(active, y, 0.0)
+                return out, p, iteration
+            if any(np.array_equal(new, old) for old in seen):
+                raise ContactConvergenceError(f"the active set of iteration {iteration} was seen before", None)
+            seen.append(new.copy())
+            active = new
+        raise ContactConvergenceError(f"the active set did not settle within {limit} iterations", None)
+
+
+def solve_matched_contact_3d(bodies, contact_pairs, *, normals=None):
+    """Frictionless contact of P1 bodies on faces that match node for node; supports and contacts hold them together.
+
+    bodies: a sequence of ``ElasticBody3D``. A body in a contact pair may have few or no prescribed displacements where
+    its contacts hold it; a body in none must be held by its own. contact_pairs: ``ContactPair3D`` with
+    slave = (body, tagged_faces tag) and master = (another body, tag), whose faces coincide vertex for vertex.
+    normals: None, or one entry per pair, None or callable(points (Q, 3), facet_normals (Q, 3)) -> (Q, 3) outward unit
+    normals of the slave's surface (a CAD face's own); None takes the facet normal.
+
+    Raises ``ContactHoldingError`` when supports and contacts do not hold the bodies (before or after the solve) and
+    ``ContactConvergenceError`` when the active set does not settle. Warns ``CurvedContactWarning`` for a pair whose
+    normals are not its facets'. Returns a ``MatchedContact3DResult``.
+    """
+    bodies, contact_pairs = list(bodies), list(contact_pairs)
+    if not bodies:
+        raise ValueError("at least one body is required")
+    if not contact_pairs:
+        raise ValueError("at least one contact pair is required")
+    if normals is None:
+        normals = [None] * len(contact_pairs)
+    normals = list(normals)
+    if len(normals) != len(contact_pairs) or any(n is not None and not callable(n) for n in normals):
+        raise ValueError("normals must hold one entry per contact pair, None or callable(points, facet_normals)")
+    in_pair = sorted({b for i, pr in enumerate(contact_pairs) for b, _ in _sides(i, pr, len(bodies))})
+    systems = [_body(i, body, i in in_pair) for i, body in enumerate(bodies)]
+    offsets = np.concatenate([[0], np.cumsum([3 * len(s["x"]) for s in systems])])
+    size = max(s["size"] for s in systems)
+    pairs = [_pair(i, pr, systems, offsets, size, normals[i]) for i, pr in enumerate(contact_pairs)]
+    for i, pr in enumerate(pairs):
+        if pr["curved"]:
+            warnings.warn(f"contact pair {i} lies on a curved face and is solved with first-order elements: its vertex "
+                          "pressures are rough there (on a core in a ring under outside pressure 19 to 21 % off the closed "
+                          "value with 32 segments round the circle); its total force and contact area can be trusted, and "
+                          "second-order elements give the pressure", CurvedContactWarning, stacklevel=2)
+    K = sp.block_diag([s["k"] for s in systems], format="csr")
+    f = np.concatenate([s["load"] for s in systems])
+    fixed = np.concatenate([offsets[b] + s["fixed"] for b, s in enumerate(systems)]).astype(np.int64)
+    values = np.concatenate([s["values"] for s in systems])
+    G = sp.vstack([pr["G"] for pr in pairs]).tocsr()
+    w = np.concatenate([pr["weight"] for pr in pairs])
+    C = sp.diags(1 / w) @ G
+    centroids = np.array([s["centroid"] for s in systems])
+
+    # before the solve: held with every contact vertex pressing, then balanced
+    R, owner, motion = _rigid(systems, offsets, in_pair)
+    if R.shape[1]:
+        CR = np.asarray((C @ R).todense()) / np.sqrt(len(w))
+        s, V = _values(CR)
+        loose = s <= FREE * max(s[0], 1e-300)
+        if loose.any():
+            free = _physical(V[loose], owner, motion, systems, len(systems))
+            raise ContactHoldingError(f"the supports and the contacts leave a rigid motion free: {_describe(free, centroids)}",
+                                      "free", free, False, centroids)
+        lifted, z = _lifts(C, R, f)
+        if lifted:
+            free = _physical(z[None], owner, motion, systems, len(systems))
+            raise ContactHoldingError(f"no contact pressures balance the load, which lifts the bodies off: "
+                                      f"{_describe(free, centroids)}", "lifts", free, True, centroids)
+
+    # the solve
+    free_dofs = np.setdiff1d(np.arange(offsets[-1]), fixed)
+    group = np.arange(offsets[-1] // 3)
+    link = sp.coo_matrix((np.ones(sum(len(pr["nodes"]) for pr in pairs)),
+                          (np.concatenate([offsets[pr["slave"]] // 3 + pr["nodes"] for pr in pairs]),
+                           np.concatenate([offsets[pr["master"]] // 3 + pr["twin"] for pr in pairs]))),
+                         shape=(len(group), len(group)))
+    group = sp.csgraph.connected_components(link, directed=False)[1]
+    points = np.vstack([s["x"] for s in systems])
+    once = _Once(K, G, w, free_dofs, points[free_dofs // 3], group[free_dofs // 3])
+    u = np.zeros(offsets[-1])
+    u[fixed] = values
+    history, rows = [], np.concatenate([[0], np.cumsum([len(pr["nodes"]) for pr in pairs])])
+
+    def record(active):
+        history.append(tuple(pr["nodes"][active[(active >= rows[i]) & (active < rows[i + 1])] - rows[i]]
+                             for i, pr in enumerate(pairs)))
+    try:
+        u, p, iterations = once.solve(f, u, record, MAX_ITERATIONS)
+    except ContactConvergenceError as exc:
+        raise ContactConvergenceError(str(exc), tuple(history)) from None
+
+    # after the solve: fixed
+    g = G @ u
+    scale = max(np.abs(u).max(), 1e-300)
+    pressing = p > 0
+    touching = ~pressing & (np.abs(g / w) <= TOUCH * scale)
+    if R.shape[1]:
+        Z, one_way = _after(C, R, pressing, touching)
+        if len(Z):
+            free = _physical(Z, owner, motion, systems, len(systems))
+            raise ContactHoldingError("after the solve the supports, the pressing and the touching contact vertices leave "
+                                      f"a rigid motion free{' in one sense' if one_way else ''}, along which the load does "
+                                      f"no work, so where the bodies sit is not decided: {_describe(free, centroids)}",
+                                      "unfixed", free, one_way, centroids)
+
+    # the result
+    contact = G.T @ p
+    residual = K @ u - f - contact
+    reaction = np.zeros(offsets[-1])
+    reaction[fixed] = residual[fixed]
+    out = dict(displacement=[], strain=[], stress=[], applied_force=[], reaction_force=[], contact_force=[])
+    for b, s in enumerate(systems):
+        part = slice(offsets[b], offsets[b + 1])
+        ub = u[part].reshape(-1, 3)
+        strain, stress = _elasticity3d.strain_stress(s["mesh"], ub, s["gradients"], s["shear"], s["lame"])
+        for name, value in (("displacement", ub), ("strain", strain), ("stress", stress),
+                            ("applied_force", f[part].reshape(-1, 3)), ("reaction_force", reaction[part].reshape(-1, 3)),
+                            ("contact_force", contact[part].reshape(-1, 3))):
+            out[name].append(value)
+    surfaces = []
+    for i, pr in enumerate(pairs):
+        rows_i = slice(rows[i], rows[i + 1])
+        pi, gi, wi = p[rows_i], g[rows_i], w[rows_i]
+        force = (pr["G"].T @ pi)[offsets[pr["slave"]]:offsets[pr["slave"] + 1]].reshape(-1, 3).sum(axis=0)
+        corner = pi[pr["rowof"]]
+        surfaces.append(MatchedContactSurface3DResult(
+            nodes=pr["nodes"].copy(), coordinates=systems[pr["slave"]]["x"][pr["nodes"]].copy(), contact_pressure=pi.copy(),
+            weighted_gap=gi.copy(), gap=gi / wi, pressing=pressing[rows_i].copy(), touching=touching[rows_i].copy(),
+            contact_force=force, normal_force=float(wi @ pi),
+            contact_area=float(sum(_positive_area(c, a) for c, a in zip(corner, pr["area"]))),
+            paired_area=float(pr["area"].sum())))
+    return MatchedContact3DResult(**{k: tuple(v) for k, v in out.items()}, contact=tuple(surfaces),
+                                  iterations=int(iterations),
+                                  complementarity_residual=float(np.abs(p * g).max()) if len(p) else 0.0)
