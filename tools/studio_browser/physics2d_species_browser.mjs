@@ -144,7 +144,7 @@ async function check(browser, v) {
   await page.setInputFiles('[data-p2d-session]', file); await settle(page, 800);
   d.reopened = await page.textContent('[data-p2d-stale]');
   d.reopenedSlider = await page.$eval('[data-p2d-time]', i => [i.min, i.max, i.value]).catch(() => null);
-  // a long run asks first: 0.7 mm and 600 intervals (fast end about 200 s): Not now runs nothing; Run runs it; Cancel
+  // a long run asks first: 0.7 mm and 600 intervals (fast end about 600 s): Not now runs nothing; Run runs it; Cancel
   d.size = await editRow(page, 'element_size', '[data-sp-size]', {element_size: '0.7 mm'});
   d.times = await editRow(page, 'times', '[data-sp-times]', {end: '120 s', count: 600});
   await page.click('[data-p2d-run]');
@@ -171,7 +171,7 @@ async function check(browser, v) {
     d.mapA !== d.mapB && d.paintedB > 1000 && /^c A = /.test(d.probeA) && /^c B = /.test(d.probeB) && d.probeA !== d.probeB &&
     d.tableRows.length === 12 && d.tableRows[0] === 'bottom · A' && d.tableRows[4] === 'bottom · B' &&
     /channel with its Stokes flow/.test(d.channelTitle) && d.channelRun === 'Run 1 matches the model' && d.channelFields.includes('pressure') && d.arrows &&
-    /12 study intervals of 10 s/.test(d.fillTitle) && /^Estimate before the run: about \d+ triangles, at least about [\d.]+ s \(no estimate of the longest time\)$/.test(d.estimate ?? '') && /fast end, one step for each of the 12 study intervals/.test(d.fastEnd ?? '') &&
+    /12 study intervals of 10 s/.test(d.fillTitle) && /^Estimate before the run: about \d+ triangles, at least about [\d.]+ s \(no estimate of the longest time\)$/.test(d.estimate ?? '') && /fast end, the engine's least 96 steps \(8 for each of the 12 study intervals\)/.test(d.fastEnd ?? '') &&
     d.fillRun === 'Run 1 matches the model' && d.last.value === '12' && /^t = 120 s \(instant 13 of 13\)$/.test(d.last.label) &&
     d.first.value === '0' && /^t = 0 s \(instant 1 of 13\)$/.test(d.first.label) && d.second.value === '1' && d.second.pixels !== d.first.pixels &&
     d.series === 3 && /Amount of each species/.test(d.history[0] ?? '') &&

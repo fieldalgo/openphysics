@@ -3668,8 +3668,10 @@ tolerance of 1e-3 and a concentration tolerance of 1e-6 mol/m³; about 2 s with 
 - **Run.** The check estimates the triangles (4 A / h²) and the time. Steady, it is a fitted cost of the triangles T:
   2.5e-6 T^1.4 s, with a flow block 6.5e-6 T^1.5 s (one thread: the tube at 1,882, 7,566 and 30,432 triangles, the
   channel at 2,332 to 15,226). In time, the adaptive steps decide the time and no estimate bounds it before the run.
-  The estimate is its fast end, one step for each study interval (8e-5 s per triangle and step), and reads "at least
-  about … s (no estimate of the longest time)". Run asks first (Run, Not now) when that fast end is above 120 s. A mesh above 40,000 triangles is
+  The estimate is its fast end: the least steps the engine takes (`simcase.species_transport2d_least_steps`: with
+  adaptive steps galerkin's `MAX_STEP_SHARE` of 1/8 makes at least 8 per study interval, with fixed steps one), at
+  3e-5 s per estimated triangle and step, at or below every run measured (8,000 triangles and 100 intervals: 192 s
+  estimated, 205 s real). It reads "at least about … s (no estimate of the longest time)". Run asks first (Run, Not now) when that fast end is above 120 s. A mesh above 40,000 triangles is
   refused after meshing and before the solve. So is a run in time whose record would exceed 8 MB, at
   `study.time.values`. The record's estimated size, without the run's warnings (not known before the solve), was
   measured within 2 % above the record on five runs.

@@ -30,8 +30,10 @@ makes a ``flow`` block's corner split and flow solve, so the record's mesh is th
 accepted step of a study in time with the time reached and the step counts; ``end_time`` gives the study's last time.
 
 ``check_extra`` estimates the triangles (4 A / h², A the domain's area) and the time: steady, seconds per triangle
-(one thread, fitted on the shipped tube and channel); in time, the per-step cost times the requested intervals, the
-fast end: the adaptive steps decide the time, which no estimate bounds before the run. ``bound`` refuses, after
+(one thread, fitted on the shipped tube and channel); in time, the per-step cost times the least steps the engine
+takes (``simcase.species_transport2d_least_steps``: with adaptive steps galerkin's ``MAX_STEP_SHARE`` bounds each
+step to a share of its interval, so at least 8 per interval; one per interval with fixed steps), the fast end: the
+adaptive steps decide the time, which no estimate bounds before the run. ``bound`` refuses, after
 meshing and before the solve, a run in time whose record would exceed the shell's size, at ``study.time.values``.
 """
 from __future__ import annotations
@@ -59,9 +61,12 @@ MAX_FIELD_INSTANTS = 101
 #: 9,750 and 15,226 triangles, 0.74, about 4.4, 6.5 and about 13 s)
 SECONDS_FACTOR, SECONDS_POWER = 2.5e-6, 1.4
 SECONDS_FACTOR_FLOW, SECONDS_POWER_FLOW = 6.5e-6, 1.5
-#: a run in time: seconds per triangle and TR-BDF2 step, one thread (fitted 2026-12-23: the filling tube at 324 and
-#: 1,882 triangles 8.1e-5 and 5.9e-5, the channel with its flow 1.1e-4); the fast end takes one step per study interval
-SECONDS_PER_TRIANGLE_STEP = 8e-5
+#: a run in time: seconds per estimated triangle and least step (``simcase.species_transport2d_least_steps``), one
+#: thread, the fast end: at or below every measured run (refitted 2027-01-01; real / (triangles x least steps) on the
+#: filling tube at 320, 2,000 and 8,000 estimated triangles with 12 intervals 6.8e-5, 4.2e-5, 4.5e-5, at 320 and 8,000
+#: with 100 intervals 4.8e-5 and 3.2e-5 (205 s, 835 steps; 3.1e-5 on a second machine, 197 s), the channel with its
+#: flow in time 4.4e-3 (3,460 steps where the least is 96))
+SECONDS_PER_TRIANGLE_STEP = 3e-5
 FIELD_UNIT = "mol/m³"
 SEP = " · "
 #: the shell's progress channel: ``solve`` takes ``progress`` and ``end_time`` gives the run's end
@@ -122,9 +127,10 @@ def check_extra(document) -> dict:
         return {}
     if _transient(document):
         intervals = max(len(_times(document)) - 1, 1)
+        steps = max(simcase.species_transport2d_least_steps(document), 1)
         return {"estimated_triangles": estimated,
-                "estimated_seconds": SECONDS_PER_TRIANGLE_STEP * estimated * intervals,
-                "estimate_basis": "fast_end", "study_intervals": intervals,
+                "estimated_seconds": SECONDS_PER_TRIANGLE_STEP * estimated * steps,
+                "estimate_basis": "fast_end", "study_intervals": intervals, "least_steps": steps,
                 "time_stepping": _entry(document).get("time_stepping", "adaptive")}
     factor, power = ((SECONDS_FACTOR_FLOW, SECONDS_POWER_FLOW) if "flow" in _entry(document) else
                      (SECONDS_FACTOR, SECONDS_POWER))
