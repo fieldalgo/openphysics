@@ -152,8 +152,10 @@ def _decimal_text(d: Decimal) -> str:
 
 def _quantity_of(tree: dict, path: str) -> str:
     """The registry quantity a sweepable leaf is read as."""
-    from .sweep import _spellings
+    from .sweep import _spellings, component_slot
     keys = (_spellings(tree, path) or [path.split(".")])[0]
+    if component_slot(tree, keys) is not None:
+        raise OptimizationError("", f"{path} is one component of a vector; the optimizer varies values of one number only")
     if keys[0] == "geometry" and len(keys) > 1:
         return "length"
     from .registry import kind_of_type

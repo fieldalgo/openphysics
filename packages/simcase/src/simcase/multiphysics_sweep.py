@@ -67,12 +67,15 @@ def _swept(base: dict, parameter: str):
     """``(the authored value, its slot)`` of the swept leaf, or None when it is not one quantity."""
     from .registry import kind_of_type
     from .slots import table_for
-    from .sweep import _leaf, _spellings
+    from .sweep import _leaf, _spellings, component_slot
     try:
         holder, key = _leaf(base, parameter)
     except DocumentError:
         return None
     keys = _spellings(base, parameter)[0]
+    component = component_slot(base, keys)
+    if component is not None:
+        return holder[key], component
     table = table_for(kind_of_type(base["physics"][keys[1]]["type"]))
     found = table.match(keys, base) or table.match(keys[:-1], base)      # the value of {"value", "accept"}
     return holder[key], found[0]
@@ -80,7 +83,10 @@ def _swept(base: dict, parameter: str):
 
 def _not_swept(base: dict, parameter: str) -> str:
     """Why ``parameter`` is not a value a sweep can vary."""
-    from .sweep import _MISSING, _lookup, _spellings
+    from .sweep import _MISSING, _lookup, _spellings, component_words
+    words = component_words(base, parameter)
+    if words is not None:
+        return words
     readings = _spellings(base, parameter)
     written = _lookup(base, readings[0]) if readings else _MISSING
     if isinstance(written, dict) and "accept" in written and "value" in written:

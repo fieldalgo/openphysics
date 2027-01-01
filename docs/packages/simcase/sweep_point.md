@@ -64,6 +64,7 @@ physics entry, or one scalar property of a material record written in the docume
 | `physics.<entry>.<key>` | a quantity written directly in a physics entry, such as `physics.heat1.thermal_conductivity` |
 | `physics.<entry>.<key>.<name>` | a quantity under a name, such as `physics.heat.prescribed_temperature.z0` |
 | `materials.<material>.<property>` | a property of a material record in the document, such as `materials.steel.thermal_conductivity` |
+| `<path of a vector>[<n>]`, `<path of a vector>.<x>` | one component of a vector of a physics entry, by its number from 0 in a list (`physics.solid.traction.right[2]`) or by its name in an object (`physics.solid.prescribed_displacement.left.x`) |
 
 The path is split on `.`: `physics`, the entry, the key. When the key holds an
 object, **everything after the key is one name, dots included**, and must be a key
@@ -83,6 +84,13 @@ reader's rule for `study.parameter`). The `value` of an annotated value
 `formulation`, a boundary kind), an object, a list and a key the kind does not know
 are not. A multiphysics document is judged entry by entry, like a single-physics
 one.
+
+A component is a leaf when the kind reads the value around it as a short list (`["0 Pa", "0 Pa", "-1 MPa"]`) or an
+object of named components. It may lie deeper than the other leaves, as in
+`physics.cooling.flow.prescribed_velocity["stack.air.domain.x0"][0]`; a name with dots under such a nested key is written in
+quotes. A vector as a whole, a number it does not have, a component that is not given, a `[lower, upper]` range, and a vector written
+as `{"unit", "values"}` or with its `accept` are refused (`E-CONTRACT` at `parameter`) with the path or the form to write.
+`optimize`, `uncertainty` and `fit` take no component yet and say so.
 
 A material leaf is a property of a record written in the document's `materials`
 block. It must be a quantity text or a number, and the slot table of one of the

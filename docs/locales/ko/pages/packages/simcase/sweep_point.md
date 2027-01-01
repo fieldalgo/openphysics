@@ -59,6 +59,7 @@ point = sweep_point(tree, "physics.heat1.thermal_conductivity", values[2])
 | `physics.<entry>.<key>` | 물리 항목에 바로 쓴 물리량. 예: `physics.heat1.thermal_conductivity` |
 | `physics.<entry>.<key>.<name>` | 이름 아래의 물리량. 예: `physics.heat.prescribed_temperature.z0` |
 | `materials.<material>.<property>` | 문서에 쓴 재료 레코드의 물성. 예: `materials.steel.thermal_conductivity` |
+| `<벡터의 경로>[<n>]`, `<벡터의 경로>.<x>` | 물리 항목에 쓴 벡터의 한 성분. 목록이면 0부터 세는 번호(`physics.solid.traction.right[2]`), 객체면 이름(`physics.solid.prescribed_displacement.left.x`) |
 
 경로는 `.`에서 나눕니다. `physics`, 항목, 키 순서입니다. 키가 객체를 담고 있으면 **키 뒤의 전부가
 점을 포함해 이름 하나**이고, 그 객체의 키여야 합니다. 경계 이름에는 점이 들어가므로
@@ -74,6 +75,12 @@ point = sweep_point(tree, "physics.heat1.thermal_conductivity", values[2])
 `{"value": ..., "accept": {...}}`의 `value`도 그 물리량입니다. 열거값(`type`, `formulation`, 경계
 종류), 객체, 목록, 종류가 모르는 키는 아닙니다. 다중물리 문서는 단일 물리 문서처럼 항목별로
 판단합니다.
+
+성분은 그것을 담은 값을 종류가 짧은 목록(`["0 Pa", "0 Pa", "-1 MPa"]`)이나 이름 붙은 성분의 객체로 읽을 때 잎입니다.
+`physics.cooling.flow.prescribed_velocity["stack.air.domain.x0"][0]`처럼 다른 잎보다 깊은 곳에 있어도 됩니다. 이런 깊은 키
+아래에서 점이 있는 이름은 따옴표로 씁니다. 벡터 전체, 없는 번호, 주어지지 않은 성분, `[아래, 위]` 범위, `{"unit", "values"}`나
+`accept`와 함께 쓴 벡터는 쓸 경로나 형태를 알려 주며 거부합니다(`parameter`에서 `E-CONTRACT`). `optimize`, `uncertainty`, `fit`은
+아직 성분을 받지 않고 그렇게 말합니다.
 
 재료 잎은 문서의 `materials` 블록에 쓴 레코드의 물성입니다. 물리량 텍스트나 수여야 하고, 문서의 물리
 종류 가운데 하나의 슬롯 표가 그것을 재료 물성으로 읽어야 합니다. 그래서 어느 종류도 읽지 않는 키는
