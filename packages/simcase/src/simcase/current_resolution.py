@@ -91,16 +91,23 @@ def shares(mesh, conductivity, current_density, potential, held, given=(), sides
 
 
 def finer(error) -> float:
-    """How many times smaller the elements must be for an estimated ``error`` to fall below ``LIMIT``."""
-    return 1.05 * (error / LIMIT) ** (1.0 / ORDER)
+    """How many times smaller the elements must be for an estimated ``error`` to fall below ``LIMIT``; an estimate above 1 tells
+    no more than that the answer is wrong, and asks for what 1 does."""
+    return 1.05 * (min(error, 1.0) / LIMIT) ** (1.0 / ORDER)
 
 
 def _advice(doc, mesh, cell, times) -> tuple:
     """``(path, words)``: the sizes to ask for where the element ``cell`` is, ``times`` smaller than now."""
     asked = doc.si.get("mesh") or {}
     if asked.get("subdivision_count"):
-        counts = [int(np.ceil(times * count)) for count in asked["subdivision_count"]]
-        return "mesh.subdivision_count", f"Use a mesh.subdivision_count of at least {counts}"
+        from .electric_joule import MAX_TRIANGLES
+        now = asked["subdivision_count"]
+        counts = [int(np.ceil(times * count)) for count in now]
+        if 2 * counts[0] * counts[1] <= MAX_TRIANGLES:
+            return "mesh.subdivision_count", f"Use a mesh.subdivision_count of at least {counts}"
+        most = (MAX_TRIANGLES / (2 * now[0] * now[1])) ** 0.5
+        return "mesh.subdivision_count", (f"It would take a mesh.subdivision_count of {counts}, more than the {MAX_TRIANGLES:,} triangles a rectangle may have: "
+                                          f"use up to {[max(count, int(most * count)) for count in now]}, and expect an error still")
     nodes = np.asarray(mesh.nodes, dtype=float)
     x = nodes[np.asarray(mesh.triangles if nodes.shape[1] == 2 else mesh.tets)[cell]]
     there = float(np.sqrt(np.max(np.sum((x[:, None] - x[None]) ** 2, axis=2))))
@@ -130,4 +137,4 @@ def flag(doc, mesh, electric, held, given=(), sides=None) -> None:
     path, advice = _advice(doc, mesh, worst, finer(error))
     report_late(doc, Diagnostic(CODE, path, (
         f"the current turns or crowds faster than the elements can follow: the resistance, and with it the current or the voltage and the "
-        f"power, is off by an estimated {100 * error:.2g} %, most of it near ({', '.join(f'{v:.4g}' for v in at)}) m{region}. {advice}")))
+        f"power, is off by {f'an estimated {100 * error:.2g} %' if error < 1 else 'more than 100 % by estimate'}, most of it near ({', '.join(f'{v:.4g}' for v in at)}) m{region}. {advice}")))
