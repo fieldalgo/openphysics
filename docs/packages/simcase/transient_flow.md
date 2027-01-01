@@ -130,6 +130,12 @@ holds `prescribed_flow`, `mass_balance_residual`, the galerkin `newton_residuals
 - **A table between the study times (`W-WAVEFORM-SAMPLING`):** the solve reads a table at the study times alone. A pulse that lies between two of them leaves the fluid at rest without a trace. Validation compares the
   table's impulse with that of the straight lines between the values read and warns at `study.time` where more than 5 % is missed or added. Put the table's corners among the study times. In the 240 documents it
   was the only word for 35 that were more than 5 % off, and it did not speak for any within 1 %.
+- **Past the laminar range (`W-LAMINAR-LIMIT`):** when one fluid fills one straight duct (a plane channel in 2D; in 3D a round or rectangular duct, with
+  the [same limits on the shape](flow3d.md#reynolds-number-of-a-straight-duct)), the summary's `duct_flow` gives the largest mean speed over the solved
+  times, its `time`, the Reynolds number there and `share_of_time_above_laminar_limit`. The first time, which holds the given
+  `initial_velocity`, does not count. Above 2300 the run warns, and `simcase validate` does for a 2D channel and a lone `layers` slab whose velocity is
+  prescribed. 2300 is the limit of a steady flow: a start from rest, a short peak or a pulsating flow can stay laminar above it. A step that does not
+  converge in such a duct is refused with the largest prescribed Reynolds number in its text.
 - **Point probes:** `results.derived` probes take the fields at a `time_index` (default the last), for example
   `{"name": "centre", "type": "probe", "field": "velocity", "points": [[3, 0.5]], "time_index": 40}`. Fluxes,
   integrals and maxima of `velocity` work the same way. `pressure` is located at the vertices only, so derived
@@ -197,7 +203,7 @@ To refine near a wall, add a fluid feature around it with its own control, for e
 
 ## Limits
 
-- Constant material properties; no turbulence model; Cartesian only.
+- Constant material properties; no turbulence model; Cartesian only. Only a straight duct is warned about above Re 2300.
 - Boundary values are constant in space on each name, except a 2D velocity [profile](flow2d.md#velocity-profiles). Other
   variation along a boundary, and any in 3D, needs the engine API.
 - Every instant is saved, so long runs on fine meshes reach the size limit; split them into shorter documents.

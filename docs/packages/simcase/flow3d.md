@@ -42,6 +42,7 @@ steps to a normalized residual of 1e-10, every linear system by sparse LU. The s
 `newton_residuals` (every step) and `iteration_count`; a flow the Stokes start already solves takes no step.
 An iteration that does not converge is refused, `E-DOMAIN` at the physics entry, with its steps: lower the
 velocity or the density, or raise the viscosity. A document cannot continue from a lower Reynolds number.
+In a straight duct above a Reynolds number of 2300 the refusal also [says so](#reynolds-number-of-a-straight-duct).
 `examples/simcase/flow_duct_navier_stokes3d.json` is the entry flow into the same duct, 8 mm long, at
 Re = ρUa/μ = 10.
 
@@ -241,6 +242,35 @@ mean when every face carries a prescribed velocity, otherwise set by the tractio
 counts, the requested and actual flow rates (`prescribed_flow`), and for Navier–Stokes the residuals and the step count. `save` writes `summary.json`, `model.json`,
 `log.txt` and `fields.npz`, into a fresh directory only.
 
+### Reynolds number of a straight duct
+
+When one fluid fills one straight round or rectangular duct, the summary gives `duct_flow` and the log a line:
+
+| Key | Meaning |
+|---|---|
+| `shape` | `pipe` or `rectangular duct` |
+| `hydraulic_diameter` | the diameter of the drawn circle, or 2 a b / (a + b) |
+| `mean_speed` | the solved flow rate over the area of an end in the mesh |
+| `reynolds_number` | ρ v D_h / μ |
+| `laminar_limit` | 2300 |
+
+**Above 2300 the run warns with `W-LAMINAR-LIMIT`**, as [`flow.navier_stokes2d`](flow2d.md#reynolds-number-of-a-pipe-or-channel) does: the real
+flow is usually turbulent there, and no kind here has a turbulence model. Nothing is refused, and the solution is the same with or without the
+warning. `simcase validate` already warns for a lone `layers` slab with a uniform velocity at an end; the sides of other shapes are known only
+in the mesh. A Navier–Stokes flow that does not converge is refused, and if the duct's prescribed velocity is above 2300, the refusal
+adds the Reynolds number. A duct driven by a traction has no speed before the solve, so its refusal does not.
+
+The duct is read from the mesh: two parallel plane ends that fluid can cross, and walls at [0, 0, 0] on everything between them. **No number is given, and
+no warning, for any other shape:**
+
+- a half or quarter model with a symmetry plane (its open side is no wall);
+- a bend, a branch, a taper, a step, an obstacle in the duct, an annulus, several ducts, an oblique end;
+- a polygon other than a rectangle, an end that is partly closed, a moving wall;
+- two different fluids, and `flow.stokes3d` without a `mass_density` in its material, which it otherwise does not read;
+- flow around a body.
+
+The length is not judged. In a duct a few diameters long the core can stay laminar above 2300, and the warning still comes.
+
 ### Pressure loss
 
 The run prints `pressure loss from 'z0' to 'z1': 0.179 Pa`, and the summary gives
@@ -302,7 +332,8 @@ an oblique force and is not met: across a stress-free end the pressure is unifor
   steady kinds also report an inlet whose every node belongs to boundaries named before it, which brings no fluid at
   all: a triangular duct with one cell across and its walls named first. No report does not mean an accurate result. See
   [what is counted and missed](../galerkin/stokes3d.md#limits).
-- Steady, laminar, incompressible, Newtonian; constant boundary data and body force.
+- Steady, laminar, incompressible, Newtonian; constant boundary data and body force. Only a straight round or rectangular duct is
+  [warned about above Re 2300](#reynolds-number-of-a-straight-duct).
 - A round pipe is a polygon in the mesh, and its resistance rises by twice the section it loses: +22 % at a radius of one
   element, +4.5 % at two, +1.9 % at three. `W-CURVED-VOLUME` reports a pipe that loses over 1 % of its section, with an
   element size that is small enough.
