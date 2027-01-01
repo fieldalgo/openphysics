@@ -33,3 +33,16 @@ test('a job that had already finished: its result is kept and nothing is cancell
  const alone=await stopWith({job:'abc',status:'done',stopping:false},'heat');
  assert.deepEqual([alone.stopAsked,alone.baselineQueue,alone.notices],[false,['electric'],['Heat transfer without heater had already finished; it is kept.']]);
 });
+
+test('the words of a stop belong to the run that was stopped, not to the without-heater solve after it',async()=>{
+ const at=view.indexOf(' async function stop(){'),src=view.slice(at,view.indexOf('\n',at)),M=await import(STATIC+'workspace-multiphysics-view.mjs');
+ // the job as the page's run() makes it: a new one for every run
+ const made=/job=(\{id:reply\.job,.*?started:Date\.now\(\)\});/.exec(view)[1];
+ const start=alone=>new Function('reply','sent','order','alone','key','recompute',`return ${made};`)({job:'x'},{},[],alone,null,null);
+ const stopOf=new Function('job','ctx','notice','physicsLabel','stopReplyText',`let baselineQueue=[],stopAsked=false;${src}\nreturn stop;`);
+ const coupled=start(null),row={group:['heat','modes1'],state:'solving'};
+ assert.equal(M.endingWords(row,coupled),'');
+ await stopOf(coupled,{request:async()=>({stopping:true})},()=>{},n=>n,M.stopReplyText)();
+ assert.equal(M.endingWords(row,coupled),' · stopping after this iteration');
+ assert.equal(M.endingWords({group:['modes1'],state:'solving'},start('modes1')),'');
+});
