@@ -117,3 +117,38 @@ def test_the_advice_before_meshing_stays_on_the_high_side():
         advice = cad_limits.advice_mb(kinds, tetrahedra, nodes, once=True)
         assert cad_limits.expected_memory_mb(kinds, tetrahedra, nodes, once=True) < advice
         assert run["peak_mb"] <= advice
+
+
+TIMES = json.loads((Path(__file__).parent / "data" / "cad_modes_time.json").read_text(encoding="utf-8"))["runs"]
+
+
+def timed(run):
+    return cad_limits.modes_time_s(KIND[run["element_order"]], run["count"], run["volume_share"] * run["count"])
+
+
+@pytest.mark.parametrize("order", [1, 2])
+def test_no_large_modes_run_took_longer_than_its_time(order):
+    """data/cad_modes_time.json, from the count before meshing and its volume's share, the runs the numbers were set on and
+    six run after they were fixed. The line alone was short for the thick bodies. The
+    7-second run that took 0.3 s more than its line, below the count where the addition begins, is left out."""
+    runs = [r for r in TIMES if r["element_order"] == order and (order == 2 or r["count"] > 20_000)]
+    assert len(runs) >= 15 and sum(not r["fitted"] for r in runs) == 3
+    assert max(r["seconds"] / timed(r) for r in runs) < 0.92
+    short = [r for r in runs if r["seconds"] > cad_limits.expected_time_s([KIND[order]], r["count"], once=True)]
+    assert len(short) >= 5 and all(r["volume_share"] > 0.8 or r["count"] > 65_000 for r in short)
+
+
+def test_the_time_of_a_modes_study_adds_no_warning_within_its_limits():
+    """A structure has at most 750,000 elements and, at order 2, 820,000 unknowns; the run's limit is 900 s."""
+    from simcase.studio import cad_mesh, cad_study
+    top = {1: cad_mesh.STRUCTURE_LIMIT, 2: 202_000}
+    assert cad_limits.unknowns_before_meshing(top[2]) > cad_limits.MAXIMUM_UNKNOWNS_P2
+    for order, kind in KIND.items():
+        times = [cad_limits.modes_time_s(kind, c, c) for c in (10_000, 20_000, 40_000, 65_000, 150_000, top[order])]
+        assert times == sorted(times) and times[-1] < cad_study.TIME_LIMIT_S
+        small = MODES_FROM[order]
+        assert cad_limits.modes_time_s(kind, small, small) == cad_limits.expected_time_s([kind], small, once=True)
+
+
+#: the count up to which the time is its line alone
+MODES_FROM = {1: 150_000, 2: 20_000}

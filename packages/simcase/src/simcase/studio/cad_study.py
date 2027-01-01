@@ -625,6 +625,8 @@ def _estimate_one(doc, study_id, h_mm, curve_tolerance_mm, element_order=1):
     # the advice on each path of a structure whose path only the mesh decides: iterated, and factored
     _put_paths(out, paths)
     if counts is None:
+        if kinds[0] in cad_limits.MODES_TIME_BEYOND:
+            solve_s = cad_limits.modes_time_s(kinds[0], expected, cad_mesh.counted_volume(dict(checked["prepared"], doc=checked["model"])))
         out["time_s"] = _tenths(solve_s)
     else:
         typical, worst = counts
@@ -747,6 +749,8 @@ def _estimate_listed(checked, kinds, steps):
     solve_s = (sum(cad_limits.expected_time_s(k, e, steps, once) for k, e in [(heat, expected)] * bool(heat) + [(structure, share)])
                - (len(parts) - 1) * cad_limits.TIME_BASE_S)
     if counts is None:
+        if structure[0] in cad_limits.MODES_TIME_BEYOND:
+            solve_s = cad_limits.modes_time_s(structure[0], share, cad_mesh.listed_share(prepared, listed)[1])
         out["time_s"] = _tenths(solve_s)
     else:
         # as on one mesh (one base), the structure's terms on the listed bodies' share
