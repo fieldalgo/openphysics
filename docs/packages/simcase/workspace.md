@@ -758,8 +758,8 @@ bonded pair, and the contact's own resistance is not counted, so the whole touch
 would part the bodies. A natural-frequency study: the pair is separated, and each side needs its own support. A
 thermo-structural study: the run is refused, since contact is not solved together with heat and stress in this
 version; set the pair to bonded or separated for that study, or leave one of its bodies out under *Bodies solved*. A
-structural study: the bodies press, slide and may part; until the server's contact solve is built, its run is refused
-and the note says so. A sweep says what the study it names does, and a pair with a body the study leaves out is not
+structural study solves the contact at first order and needs no note; at second order its run is refused for now,
+and the note asks for first order. A sweep says what the study it names does, and a pair with a body the study leaves out is not
 named.
 
 A structural run with a pair in contact is refused in words that say what to do. Bodies that their supports and the
