@@ -5,8 +5,9 @@ scikit-fem and SciPy only: no galerkin, meshloom or simcase. Linear elasticity a
 ElementTetP1 or ElementTetP2 on a four-node mesh) and the discretization of the contact that contract version 17
 section 11.5 states, written here on its own: the pressure carried at the vertices of the slave's contact area and
 linear between them, at both orders; the gap of the study's order, g = (u_master - u_slave) . n, weighed by each
-vertex's hat function over the slave's triangles, with n the true normal of the slave's surface at each node (a
-callback; the triangle's own normal where none is given); the conditions g_i >= 0, p_i >= 0, p_i g_i = 0 on the
+vertex's hat function over the slave's triangles, with n the true normal of the slave's surface (a callback: at
+each node, or with facet_normal at each point of a quadrature rule as section 11.5 states; the triangle's own normal
+where none is given); the conditions g_i >= 0, p_i >= 0, p_i g_i = 0 on the
 weighted gaps g_i and the vertex pressures p_i, solved by a primal-dual active set.
 
 The weights are exact on a straight triangle of area A: at order 1 the P1 x P1 surface mass (A / 6 on its diagonal,
@@ -125,8 +126,11 @@ class Problem:
         t = np.asarray(newton, float) / area.sum()
         self._traction(facets, lambda w: np.broadcast_to(t[:, None, None], (3,) + w.x.shape[1:]))
 
-    def contact(self, slave, master, where, normal=None, tol=1e-10):
-        """Pair the slave's facets ``where`` selects with the master's coincident nodes."""
+    def contact(self, slave, master, where, normal=None, tol=1e-10, facet_normal=None):
+        """Pair the slave's facets ``where`` selects with the master's coincident nodes. ``facet_normal(x, n, c) -> (3,
+        q)``, in place of ``normal``: the normal at points x (3, q) of facets with outward normals n (3, q) and corners
+        c (q, 3, 3), for a surface known on some of the facets; it is taken at each point of a quadrature rule on the
+        facet (section 11.5: at each point where the gap is weighed), not at the nodes."""
         from scipy.spatial import cKDTree
         facets = self._select(slave, where)
         # a facet is paired only where the master has the coincident facet: a facet of another face of the slave whose
@@ -158,14 +162,42 @@ class Problem:
             nodes_of.append((sx[js], mx[jm]))
             points.append(pts)
         points = np.array(points)                                # (F, 3 or 6, 3)
-        if normal is None:
+        part = None
+        if facet_normal is not None:
+            normals = np.repeat(tri_normal[:, None, :], points.shape[1], axis=1)
+            part = self._weighed(points[:, :3], area, tri_normal, facet_normal)
+        elif normal is None:
             normals = np.repeat(tri_normal[:, None, :], points.shape[1], axis=1)
         else:
             flat = points.reshape(-1, 3).T
             n = np.asarray(normal(flat), float).T
             normals = (n / np.linalg.norm(n, axis=1, keepdims=True)).reshape(points.shape)
         self.contacts.append({"facets": facets, "area": area, "corners": corners, "nodes": nodes_of,
-                              "normals": normals, "slave": slave, "master": master})
+                              "normals": normals, "facet_normals": tri_normal, "part": part,
+                              "slave": slave, "master": master})
+
+    def _weighed(self, corners, area, tri_normal, facet_normal):
+        """Per facet (F, 3, nodes, 3): the integral over the straight facet of psi_a N_c n, psi_a the hat of its
+        vertex a, N_c the shape function of its node c at the study's order, n the callback's normal at each point of
+        a 36-point collapsed Gauss rule (exact to degree 10 where n is constant)."""
+        x, w = np.polynomial.legendre.leggauss(6)
+        x, w = (x + 1) / 2, w / 2
+        a, b = np.meshgrid(x, x, indexing="ij")
+        l1, l2 = a.ravel(), (b * (1 - a)).ravel()
+        bary = np.column_stack([1 - l1 - l2, l1, l2])                    # (q, 3)
+        weight = (2 * np.outer(w, w) * (1 - a)).ravel()                   # sums to 1
+        if self.order == 2:
+            l0 = bary[:, 0]
+            shape = np.column_stack([l0 * (2 * l0 - 1), l1 * (2 * l1 - 1), l2 * (2 * l2 - 1),
+                                     4 * l0 * l1, 4 * l1 * l2, 4 * l2 * l0])
+        else:
+            shape = bary
+        q = len(weight)
+        pts = np.einsum("qc,fci->fqi", bary, corners).reshape(-1, 3)
+        own = np.repeat(tri_normal, q, axis=0)
+        n = np.asarray(facet_normal(pts.T, own.T, np.repeat(corners, q, axis=0)), float).T
+        n = (n / np.linalg.norm(n, axis=1, keepdims=True)).reshape(len(corners), q, 3)
+        return np.einsum("f,q,qa,qc,fqi->faci", area, weight, bary, shape, n)
 
     def contact_rows(self):
         """The weighted-gap matrix (rows: the slave vertices of every contact, in order), each row's weight (m2, the
@@ -186,12 +218,14 @@ class Problem:
                     r = row_of[key]
                     weight[r] += c["area"][j] / 3
                     for n_local in range(weights.shape[1]):
-                        w = c["area"][j] * weights[i_local, n_local]
-                        nrm = c["normals"][j, n_local]
+                        if c["part"] is None:
+                            wn = c["area"][j] * weights[i_local, n_local] * c["normals"][j, n_local]
+                        else:
+                            wn = c["part"][j, i_local, n_local]
                         for comp in range(3):
                             rows += [r, r]
                             cols += [int(m_nodes[n_local]) + comp, int(s_nodes[n_local]) + comp]
-                            vals += [w * nrm[comp], -w * nrm[comp]]
+                            vals += [wn[comp], -wn[comp]]
         B = sp.csr_matrix((vals, (rows, cols)), shape=(len(weight), self.basis.N))
         return B, np.array(weight), np.array(vertex), np.array(which)
 
