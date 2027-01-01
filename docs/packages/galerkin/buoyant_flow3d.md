@@ -22,10 +22,12 @@ T_ref is not included).
 
 ```python
 from galerkin.buoyant_flow3d import solve_buoyant_flow_3d
+from galerkin.mesh3d import box_mesh
 
+mesh = box_mesh(0.02, 0.02, 0.02, 4, 4, 4, "alternating")        # a 20 mm cube of air, one region: "domain"
 walls = {t: (0.0, 0.0, 0.0) for t in ("x0", "x1", "y0", "y1", "z0", "z1")}
 result = solve_buoyant_flow_3d(
-    mesh, fluid_regions="air",                        # mesh: a galerkin.Mesh3D with named regions
+    mesh, fluid_regions="domain",
     mass_density=1.2, dynamic_viscosity=1.8e-5, isobaric_expansion_coefficient=1 / 300,
     thermal_conductivity=0.026, volumetric_heat_capacity=1.2 * 1005.0,
     reference_temperature=300.0, gravitational_acceleration=(0.0, 0.0, -9.81),
