@@ -41,6 +41,7 @@ returned. See docs/packages/simcase/flow2d.md.
 
 from __future__ import annotations
 
+import functools
 import time
 import warnings
 from collections import Counter
@@ -633,8 +634,25 @@ def duct_summary(duct):
     return {"duct_flow": out}
 
 
-def duct_line(duct) -> list:
-    """The log line of ``duct_summary``, as the steady 2D kind writes its own."""
+def duct_kept(compute):
+    """``compute(result)``, the duct flow of a finished run of a 3D or a transient kind: whatever goes wrong in it must not cost
+    the result. It is then None, and ``duct_line`` says so in the log."""
+    @functools.wraps(compute)
+    def found(self):
+        try:
+            return compute(self)
+        except Exception as exc:                     # noqa: BLE001 - the solve is done; only this check is lost, and the log tells
+            self.duct_check_failed = f"{type(exc).__name__}: {exc}"
+            return None
+    return found
+
+
+def duct_line(duct, result=None) -> list:
+    """The log line of ``duct_summary``, as the steady 2D kind writes its own, or that the check failed (``duct_kept``)."""
+    failed = getattr(result, "duct_check_failed", None)
+    if failed is not None:
+        return [f"the check for a straight duct failed ({failed}): no Reynolds number is given, and a flow above {LAMINAR_LIMIT:g} is not "
+                "warned about; the solved fields are not affected"]
     if duct is None:
         return []
     when = f" at {duct['time']:.6g} s, its largest" if "time" in duct else ""
