@@ -495,7 +495,8 @@ def _summary(found: dict, groups, w) -> list[str]:
               w["short_open" if found["kind"] == "result" else "short_open_document"].format(
                   n=len(given["open"]), codes=f" ({', '.join(opened)})" if opened else "")]
     checks, *missed = _counts(groups, found["engine"], w)
-    lines += [f"{checks} {w['where']}", *(f"{line} {w['where_missed']}" for line in missed)]
+    listed = any(one["has_evidence"] for _title, one in groups)
+    lines += [f"{checks} {w['where']}" if listed else checks, *(f"{line} {w['where_missed']}" for line in missed)]
     values = []
     for one in found["physics"]:
         saved = {b["name"].removeprefix("balance."): b["saved"] for b in one["balances"] or [] if b["saved"] is not None}
