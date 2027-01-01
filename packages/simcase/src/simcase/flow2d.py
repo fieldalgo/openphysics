@@ -53,7 +53,7 @@ import numpy as np
 from physmat.kernels import told_apart
 
 from . import em_axisymmetric as common
-from . import results_common, velocity_profile
+from . import creeping_inertia, results_common, velocity_profile
 from ._shared_boundaries import refuse_contradictions
 from .registry import PhysicsKind, register
 from .schema import Document
@@ -881,6 +881,8 @@ def _finish(doc, region_mesh, region_materials, mesh_seconds, verbose):
     if note is not None and note not in list(doc.diagnostics):
         doc.diagnostics.append(note)
     result.flag_laminar_limit()
+    if result.inertia_check is not None:
+        creeping_inertia.flag(doc, result.inertia_check, NAVIER_STOKES)
     note_shallow_depth(result)
     result.log = [results_common.log_header(doc).rstrip("\n"), *result.result_lines()]
     if verbose:
@@ -1034,6 +1036,31 @@ class FlowRunResult:
                 "pressure_loss": first - last if flow >= 0 else last - first,
                 "reynolds_number": density * speed * diameter / viscosity}
 
+    @functools.cached_property
+    def inertia_check(self):
+        """``creeping_inertia.judge`` of a creeping flow, or ``{"reason": ...}``; None with inertia."""
+        return None if self.physics_type != STOKES else self._left_out()
+
+    @creeping_inertia.kept
+    def _left_out(self):
+        _name, p, _path = common.entry(self.doc)
+        used = {self.region_materials[self.mesh.region_names[i]] for i in np.unique(np.asarray(self.mesh.regions)).tolist()}
+        density = creeping_inertia.conditions(p, used, self.doc.si.get("materials") or {})
+        faces, opposite = creeping_inertia.outer_faces(self.mesh.triangles)
+        row = {tuple(e): k for k, e in enumerate(np.sort(faces, axis=1).tolist())}
+        still, given = np.zeros(len(faces), dtype=bool), np.zeros(len(faces), dtype=bool)
+        for tag, value in document_velocities(self.doc, self.mesh).items():
+            for edge in np.sort(np.asarray(self.mesh.boundary_edges[tag], dtype=int).reshape(-1, 2), axis=1).tolist():
+                k = row.get(tuple(edge))
+                if k is None:
+                    raise creeping_inertia.NotJudged("a velocity is prescribed inside the fluid")
+                if not given[k]:                                             # the name written first holds the edge
+                    given[k], still[k] = True, all(value[c] == 0.0 for c in (0, 1))
+        s = self.solved
+        return creeping_inertia.judge(self.node_coordinates, self.mesh.triangles, self.edges, self.velocity, faces, opposite, still, given, density,
+                                      float(s.viscous_dissipation if self.axisymmetric else s.viscous_dissipation_per_depth), self.mesh,
+                                      self.axisymmetric)
+
     def flag_laminar_limit(self):
         """``W-LAMINAR-LIMIT`` at the physics entry for a duct flow above ``LAMINAR_LIMIT``; nothing is refused."""
         _flag_laminar_limit(self.doc, self.duct_flow())
@@ -1060,6 +1087,8 @@ class FlowRunResult:
                          f"laminar up to about {LAMINAR_LIMIT:g}")
             lines.append(f"pressure loss between the ends of the {duct['shape']}: {duct['pressure_loss']:.6g} Pa (mean "
                          "pressures; the entrance included)")
+        if self.inertia_check is not None:
+            lines.append(creeping_inertia.line(self.inertia_check))
         return lines
 
     def arrays(self) -> dict:
@@ -1146,6 +1175,8 @@ class FlowRunResult:
                                     "reynolds_number": vo(duct["reynolds_number"], "reynolds_number"),
                                     "pressure_loss": vo(duct["pressure_loss"], "pressure"),
                                     "laminar_limit": vo(LAMINAR_LIMIT, "reynolds_number")}
+        if self.inertia_check is not None:
+            out["inertia_check"] = creeping_inertia.summary_entry(self.inertia_check)
         out["save_fields"] = doc.si["results"]["save_fields"]
         results_common.dumps_summary(out)
         return out
