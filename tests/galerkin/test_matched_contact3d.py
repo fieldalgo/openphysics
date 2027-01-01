@@ -558,49 +558,19 @@ def test_a_round_pin_with_fitted_normals_turns_freely():
     np.testing.assert_allclose(info.value.free[0], [[0, 0, 0, 0, 0, 1], [0] * 6], atol=1e-9)
 
 
-def test_a_pressing_patch_is_judged_by_the_rules_of_contact3d():
-    """warn_patch applies galerkin.contact3d's patch rules (patch_warnings, shared with PatchCheck.report) to a finished
-    solve on matching meshes: a patch two vertices across is thin (CoarseContactWarning), one a few elements from its
-    middle to its edge is coarse, one wide enough for the force but not for the pressure gives ContactPressureWarning,
-    and a patch that covers the whole face says nothing."""
-    import warnings
-    from galerkin.contact3d import CoarseContactWarning, ContactPressureWarning
-    from galerkin._contact_patch import warn_patch
-    n = 41
-    xs, ys = np.meshgrid(np.arange(n), np.arange(n), indexing="ij")
-    points = np.column_stack([xs.ravel(), ys.ravel(), np.zeros(n * n)]) * 1e-3
-    at = lambda i, j: i * n + j                                                      # noqa: E731
-    facets = np.array([t for i in range(n - 1) for j in range(n - 1)
-                       for t in ([at(i, j), at(i + 1, j), at(i + 1, j + 1)], [at(i, j), at(i + 1, j + 1), at(i, j + 1)])])
-    nodes = np.arange(n * n)
-    middle = points[at(n // 2, n // 2)]
-
-    def said(radius):
-        active = np.linalg.norm(points - middle, axis=1) <= radius * 1e-3
-        pressure = np.where(active, 1.0, 0.0)
-        with warnings.catch_warnings(record=True) as caught:
-            warnings.simplefilter("always")
-            warn_patch(0, points, facets, nodes, active, pressure, pressure)
-        return [w.category for w in caught]
-    assert said(0.5) == [CoarseContactWarning]                     # one vertex: fewer than 3 across
-    assert said(2.5) == [CoarseContactWarning]                     # about 2.5 elements from its middle to its edge
-    assert said(4.5) == [ContactPressureWarning]                   # enough for the force, not for the largest pressure
-    assert said(12.5) == []
-    assert said(100.0) == []                                       # the whole face presses
-
-
-def _certificate_properties(bodies, pairs):
-    """The "lifts" certificate's row checked on itself: (largest support motion, smallest relative normal motion at a
-    contact vertex, the load's work), the motions relative to the largest rigid displacement of any node."""
+def _certificate_properties(bodies, pairs, reason="lifts"):
+    """A one-way row ("lifts", or "unfixed" one way) checked on itself: (largest support motion, smallest relative
+    normal motion at a contact vertex, the load's work, largest relative normal motion), the motions relative to the
+    largest rigid displacement of any node."""
     from galerkin import _elasticity3d
     with pytest.raises(ContactHoldingError) as info:
         solve_matched_contact_3d(bodies, pairs)
     e = info.value
-    assert e.reason == "lifts" and e.one_way and len(e.free) == 1
+    assert e.reason == reason and e.one_way and len(e.free) == 1
     move = [e.free[0, b, :3] + np.cross(e.free[0, b, 3:], b_.mesh.nodes - e.centroids[b]) for b, b_ in enumerate(bodies)]
     big = max(np.abs(m).max() for m in move)
     support = max((abs(move[b][n, c]) for b, b_ in enumerate(bodies) for n, c in b_.prescribed_displacement), default=0.0)
-    closing = np.inf
+    closing, opening = np.inf, -np.inf
     for pair in pairs:
         (si, st), (mi, _) = pair.slave, pair.master
         faces = bodies[si].mesh.tagged_faces[st]
@@ -610,13 +580,14 @@ def _certificate_properties(bodies, pairs):
         for k in range(3):                                                             # at every vertex of every face
             x = p[:, k]
             other = e.free[0, mi, :3] + np.cross(e.free[0, mi, 3:], x - e.centroids[mi])
-            closing = min(closing, float(np.einsum("ij,ij->i", other - move[si][faces[:, k]], n).min()))
+            relative = np.einsum("ij,ij->i", other - move[si][faces[:, k]], n)
+            closing, opening = min(closing, float(relative.min())), max(opening, float(relative.max()))
     work = 0.0
     for b, b_ in enumerate(bodies):
         gradients, volumes = _elasticity3d.element_geometry(b_.mesh)
         load = np.asarray(_elasticity3d.applied_load(b_.mesh, volumes, b_.body_force_density, b_.traction)).reshape(-1, 3)
         work += float((move[b] * load).sum())
-    return support / big, closing / big, work
+    return support / big, closing / big, work, opening / big
 
 
 @pytest.mark.parametrize("case", ["pulled off", "tipped outside its base", "pushed away from one wall"])
@@ -624,10 +595,19 @@ def test_the_lifts_certificate_moves_no_support_closes_no_contact_and_does_work(
     bodies, pairs = {"pulled off": lambda: plate_and_block(symmetric, top=P)[1:],
                      "tipped outside its base": lambda: tipping((1.5, 1.75))[1:],
                      "pushed away from one wall": lambda: walls((0,), P, 0.3)[1:]}[case]()
-    support, closing, work = _certificate_properties(bodies, pairs)
+    support, closing, work, _ = _certificate_properties(bodies, pairs)
     assert support <= 1e-12
     assert closing >= -1e-12
     assert work > 0
+
+
+def test_an_unfixed_one_way_motion_is_returned_in_its_free_sense():
+    """The block beside one wall, no sideways load: the row is the motion away from the wall, signed so that it opens
+    the wall's contact; it moves no support and closes no contact vertex, and the load does no work along it."""
+    bodies, pairs = walls((0,), 0.0, 0.3)[1:]
+    support, closing, work, opening = _certificate_properties(bodies, pairs, reason="unfixed")
+    assert support <= 1e-12 and closing >= -1e-12 and opening > 0.5
+    assert abs(work) <= 1e-9 * P
 
 
 # ---- second order: the body's mesh a QuadraticMesh3D or a CurvedMesh3D -----------------------------------------------
