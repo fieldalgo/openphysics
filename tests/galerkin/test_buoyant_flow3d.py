@@ -1103,6 +1103,24 @@ def test_the_onset_is_a_closed_box_s_only_where_every_border_is_a_wall():
                                  {open_face: (0.0, 0.0, 0.0)} if open_face else None, kw["prescribed_temperature"],
                                  None, None, None, "none")
         found[open_face] = bf._onset(system, np.arange(len(system.fluid.tets)), g / np.linalg.norm(g))
-    assert found[None][0] == pytest.approx(3393.0, rel=1e-12)
-    assert found[None][1] == "the onset of a closed box 1 times as wide as tall"
-    assert found["x1"] == (bf.ONSET_RAYLEIGH, "the onset of an unbounded layer")
+    assert found[None][:2] == pytest.approx((3393.0, 3393.0), rel=1e-12)
+    assert found[None][2] == "the onset of a closed box 1 times as wide as tall"
+    assert found["x1"] == (bf.ONSET_RAYLEIGH, bf.ONSET_RAYLEIGH, "the onset of an unbounded layer")
+
+
+def test_a_box_of_unequal_widths_measures_its_onset_on_its_own_mesh():
+    """A closed box 0.5 x 1 x 1 (n = 6, 3 x 6 x 6 cells) lies between the square boxes of its two widths, and the
+    onset measured at its rest state (one eigenvalue solve at Ra 5000) is the one the G7 bisection on the sign of the
+    critical eigenvalue finds on the same mesh: 5346.3 (to 0.03 %)."""
+    from galerkin import _buoyant_flow3d_system as bsystem
+    from galerkin.mesh3d import box_mesh
+    mesh = cases.split_fluid_corners(cases.with_regions(box_mesh(0.5, 1.0, 1.0, 3, 6, 6), None), [0], None)
+    kw = cases.nondimensional(5000.0, hot="z0")
+    g = np.asarray(kw["gravitational_acceleration"], dtype=float)
+    system = bsystem.Coupled(mesh, "fluid", 1.0, cases.PR, cases.BETA, 1.0, 1.0, 0.5, g, kw["prescribed_velocity"],
+                             None, kw["prescribed_temperature"], None, None, None, "none")
+    upper, lower, words = bf._onset(system, np.arange(len(system.fluid.tets)), g / np.linalg.norm(g))
+    assert (upper, lower) == pytest.approx((17181.0, 3393.0), rel=1e-12)
+    assert words == "a closed box 0.5 by 1 times as wide as tall"
+    conduction = 1.0 - np.asarray(system.quad.nodes)[:, 2]
+    assert bf._mesh_onset(system, conduction) * 5000.0 == pytest.approx(5346.27, rel=5e-3)
