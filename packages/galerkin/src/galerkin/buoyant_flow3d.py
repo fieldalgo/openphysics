@@ -55,7 +55,10 @@ __all__ = ["BuoyantFlow3DCheckError", "BuoyantFlow3DConvergenceError", "BuoyantF
 #: converge, its linear solves reaching the iteration cap after 113 min)
 MAX_DIRECT_UNKNOWNS = 68_981
 MAX_ITERATIVE_UNKNOWNS = 154_457
-REST_HEAT = 1e-2                   # at rest above onset: the wall heat within this of the conduction heat
+REST_HEAT = 1e-2                   # at rest above onset: the wall heat at most this above the conduction heat
+#: the onset measured on the mesh needs this many cells along g (the mean edge length over the extent): the cube's
+#: own onset is 1.0523 times the fine one at n = 4 cells along its height, 1.1355 at 3 and 1.552 at 2
+MESH_ONSET_CELLS = 4
 #: the onset Rayleigh number of a closed box heated from below, held at its bottom and top, insulated and no-slip on
 #: its four sides, of square cross-section A H x A H x H: (A, Ra_c), measured with this engine by bisection on the
 #: sign of the smallest real eigenvalue at the conduction state (G7's method), each divided by the cube's mesh
@@ -707,6 +710,13 @@ def _onset(system, tets, direction):
             f"a closed box {narrow:.3g} by {wide:.3g} times as wide as tall")
 
 
+def _mean_edge(fluid, tets):
+    """The mean length of the edges of these tetrahedra of the fluid mesh."""
+    pairs = fluid.tets[tets][:, [[0, 1], [0, 2], [0, 3], [1, 2], [1, 3], [2, 3]]].reshape(-1, 2)
+    edges = np.unique(np.sort(pairs, axis=1), axis=0)
+    return float(np.linalg.norm(fluid.nodes[edges[:, 0]] - fluid.nodes[edges[:, 1]], axis=1).mean())
+
+
 def _mesh_onset(system, conduction):
     """The smallest fraction s > 0 of gravity at which the Jacobian at rest (velocity 0, the conduction temperature)
     is singular: the onset on this mesh is s times the Rayleigh number solved. At u = 0 the Jacobian is J0 + s Bc,
@@ -931,11 +941,13 @@ def _warnings(system, temperature, velocity, heat):
                     conduction_heat, conduction = _conduction_heat(system, temperature)
                 # the wall heat of conduction tells a rest state only where one exists: in a side-heated box the
                 # flow moves, and a corner error can make its wall heat equal the conduction heat
-                conducting = (abs(wall_heat - conduction_heat) <= REST_HEAT * max(conduction_heat, np.finfo(float).tiny)
+                # one-sided: where a rest state exists, less heat than conduction is mesh error (a coarse mesh's
+                # spurious flow), not convection
+                conducting = (wall_heat - conduction_heat <= REST_HEAT * max(conduction_heat, np.finfo(float).tiny)
                               and _rest_exists(system, parent, conduction, direction))
                 if peclet < REST_PECLET or conducting:
                     why = (f"its flow is at rest (max|u| L / alpha = {peclet:.2g})" if peclet < REST_PECLET else
-                           f"its wall heat {wall_heat:.4g} W is within {REST_HEAT:.0%} of the conduction heat "
+                           f"its wall heat {wall_heat:.4g} W is at most {REST_HEAT:.0%} above the conduction heat "
                            f"{conduction_heat:.4g} W (max|u| L / alpha = {peclet:.2g})")
                     heated = (f"fluid region {name!r} is heated from below (its temperature rises along g) with a "
                               f"Rayleigh estimate of {ra:.3g}")
@@ -950,13 +962,17 @@ def _warnings(system, temperature, velocity, heat):
                         # between the square boxes of its two widths: the onset on this mesh decides
                         single = sum(bool(np.any(fl.regions == q)) for q in range(len(fl.region_names))) == 1
                         exists = _rest_exists(system, parent, conduction, direction)
-                        s_c = _mesh_onset(system, conduction) if single and exists else None
+                        cells = extent / _mean_edge(fl, tets)
+                        fine = cells >= MESH_ONSET_CELLS
+                        s_c = _mesh_onset(system, conduction) if single and exists and fine else None
                         band = (f"between {lower:.4g} and {upper:.4g}, the onsets of square boxes as wide as its "
                                 f"wider and its narrower width ({which})")
                         if s_c is None:
                             reason = ("the system has more than one fluid region" if not single else
                                       "the conduction field's buoyancy is not curl-free, so it is no rest state"
                                       if not exists else
+                                      f"{cells:.2g} cells along g, fewer than {MESH_ONSET_CELLS}: a coarse mesh raises "
+                                      "its own onset" if not fine else
                                       f"above {MAX_DIRECT_UNKNOWNS:,} unknowns" if system.unknowns > MAX_DIRECT_UNKNOWNS
                                       else "its eigenvalue solve did not give it")
                             out.append(f"at rest above onset: {heated}, {band}; this box's own onset was not "
