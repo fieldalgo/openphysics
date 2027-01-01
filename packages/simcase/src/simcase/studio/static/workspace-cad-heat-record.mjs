@@ -1202,7 +1202,7 @@ export function isCadStructuralRecord(r){
  const surfaceKeys=[...SURFACE_BASE,...(thermal?['temperature','temperature_min','temperature_max']:[]),
   'displacement',...(read?['stress_reading']:[]),'von_mises','principal_max','principal_min','von_mises_min','von_mises_max','principal_min_min','principal_max_max',
   ...(touching.length?['contact_pressure','contact_pressure_max']:[]),
-  // section 11.8: the touching faces of each pair, first body's side; optional while the server does not write them yet
+  // section 11.8: the touching faces of each pair, first body's side; a record from before the key has none
   ...(touching.length&&Object.hasOwn(surf??{},'contact_faces')?['contact_faces']:[])];
  if(!exactly(surf,surfaceKeys)||!triple(surf.origin_m)||surf.unit!=='mm'||!count(n)||!count(t)||n>(split?nodes*solved.length:nodes)
     ||bytesOf(surf.positions)!==n*12||bytesOf(surf.indices)!==t*12||bytesOf(surf.triangle_faces)!==t*4
