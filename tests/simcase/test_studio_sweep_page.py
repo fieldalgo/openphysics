@@ -473,6 +473,11 @@ def test_a_document_this_page_does_not_solve_says_where_to_go(client):
     assert "/sweep" in refused
 
 
+def test_the_workspace_has_a_link_to_the_page(client):
+    assert '<a href="/sweep" target="_blank" rel="noopener">Solve at several values ↗</a>' in client.get("/workspace").text
+    assert "addWords({sweep:'Solve at several values ↗'}" in client.get("/workspace-assets/workspace-app.mjs").text
+
+
 def test_the_page_loads_only_its_own_files(client):
     page = client.get("/sweep")
     assert page.status_code == 200 and "unsafe-inline" not in page.headers["content-security-policy"]
