@@ -264,7 +264,7 @@ between them. The answer itself is what it was without the warning.
   The smaller of the two currents that flow beside it stands for it, so such a contact can be told although little goes over. A finer mesh
   settles it.
 - **Not checked**: the electric solve of Studio's CAD studies has the same error (the checkerboard's current falls from 63 to 51 and 43 mA at
-  0.5, 0.25 and 0.125 mm). The electroquasistatic, MHD and electrochemistry types do not look for such contacts either; how far off they
-  are was not measured.
+  0.5, 0.25 and 0.125 mm).
+- **Other types.** The electroquasistatic documents, `flow.mhd_duct2d`, `thermal.mhd_duct2d` and the electrochemistry documents warn by the same judgement: see
+  [electroquasistatic, liquid-metal and electrochemical currents](contact_without_area_currents.md).
 - `accept` in the entry acknowledges it.
-

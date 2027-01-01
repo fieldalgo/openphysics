@@ -1097,6 +1097,7 @@ script / CLI  ->  runs the document      simcase.run
 | Fitting parameters to measured data | [Guide](fit.md) | [한국어](../../locales/ko/pages/packages/simcase/fit.md) |
 | Multiphysics documents | [Contract](multiphysics_document.md) | [한국어](../../locales/ko/pages/packages/simcase/multiphysics_document.md) |
 | Layer stack and material values for other programs | [Contract](stack.md) | [한국어](../../locales/ko/pages/packages/simcase/stack.md) |
+| Contacts without an area in other currents | [Contract](contact_without_area_currents.md) | [한국어](../../locales/ko/pages/packages/simcase/contact_without_area_currents.md) |
 | One point of a parametric sweep | [Contract](sweep_point.md) | [한국어](../../locales/ko/pages/packages/simcase/sweep_point.md) |
 | Waveguide tutorial | [Analyse your own waveguide](waveguide_tutorial.md) | [한국어](../../locales/ko/pages/packages/simcase/waveguide_tutorial.md) |
 | Vector subspace tracking | [Guide](vector_subspace_tracking.md) | [한국어](../../locales/ko/pages/packages/simcase/vector_subspace_tracking.md) |
