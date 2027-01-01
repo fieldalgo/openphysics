@@ -103,7 +103,7 @@ test('the adapters of the page are those the server names (test_the_types_route_
   ['electrochem2d',['electrochemistry.secondary2d','electrochemistry.tertiary2d']],['contact2d',['mechanics.contact2d']],
   ['acoustics2d',['acoustics.thermoviscous2d']],
   ['topology2d',['mechanics.topology2d']],
-  ['homogenization2d',['mechanics.homogenization2d','thermal.homogenization2d']],['actuation2d',['em.electrostatic_actuation2d']]]);
+  ['homogenization2d',['mechanics.homogenization2d','thermal.homogenization2d']],['actuation2d',['em.electrostatic_actuation2d']],['species2d',['species.transport2d']]]);
 });
 
 test('a key the document leaves out stays out when another value is edited, and its menu says so',()=>{
