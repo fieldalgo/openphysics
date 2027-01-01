@@ -78,6 +78,10 @@ PRESS = 1e-9
 #: 1,461 s on 14,117 (4,842 and about 2,700 s); on the same plates both held by supports r times 0.1 took 231 solves
 #: (122 at r times 1), which those keep
 CONTACT_HELD_WEIGHT = 0.1
+#: the iterative inner solve (second order, where the factor is refused by ``before_factorization``): its tolerance
+#: at least this, and at most this many conjugate-gradient iterations per solve
+INNER_FLOOR = 1e-13
+INNER_LIMIT = 2000
 #: GMRES tolerances of the pressures: passing sets, the last set
 ROUGH, TOLERANCE = 1e-4, 1e-11
 #: a caller's normal more than this (rad) from the facet's somewhere on a pair: the face is curved
@@ -510,10 +514,75 @@ def _after(C, D, R, pressing, touching):
 
 # ----------------------------------------------------------------------------- the solve
 
+class _IterativeInner:
+    """``solve(b)`` = S^-1 b on the free components by conjugate gradients preconditioned by the two-level cycle of the
+    second-order structural solve (galerkin._amg: a block Gauss-Seidel sweep on the ten-node matrix around smoothed
+    aggregation on the vertices' first-order field), each solve started from the projection of b on the solutions
+    kept so far (an S-orthonormal basis of at most ``KEEP``). ``tolerance(outer)`` sets the relative tolerance to a
+    hundredth of the pressures' one, at least ``INNER_FLOOR``."""
+
+    KEEP = 100
+
+    def __init__(self, S_full, held, coordinates, interpolation, free):
+        from . import _amg
+        self.cycle, _ = _amg.two_level_elastic_preconditioner(S_full, held, coordinates, interpolation)
+        self.S = S_full[free][:, free].tocsr()
+        self.X = np.zeros((len(free), 0))
+        self.rtol = INNER_FLOOR
+        self.iterations = []
+
+    def tolerance(self, outer):
+        self.rtol = max(outer * 1e-2, INNER_FLOOR)
+
+    def solve(self, b):
+        x0 = self.X @ (self.X.T @ b) if self.X.shape[1] else None
+        count = [0]
+
+        def step(_):
+            count[0] += 1
+        M = spla.LinearOperator(self.S.shape, matvec=self.cycle, dtype=float)
+        x, info = spla.cg(self.S, b, x0=x0, rtol=self.rtol, atol=0.0, maxiter=INNER_LIMIT, M=M, callback=step)
+        if info:
+            raise ContactConvergenceError(f"the inner solve did not reach {self.rtol:.0e} in {INNER_LIMIT} iterations", None)
+        self.iterations.append(count[0])
+        v = x - self.X @ (self.X.T @ (self.S @ x)) if self.X.shape[1] else x.copy()
+        norm = np.sqrt(max(v @ (self.S @ v), 0.0))
+        if norm > 1e-12 * np.sqrt(max(x @ (self.S @ x), 1e-300)):
+            kept = self.X[:, -(self.KEEP - 1):] if self.X.shape[1] >= self.KEEP else self.X
+            self.X = np.column_stack([kept, v / norm])
+        return x
+
+
+def _interpolation(systems, offsets):
+    """(I, coarse) from the vertices of every body to all their nodes, as galerkin._amg.vertex_interpolation gives it
+    for one ten-node mesh: a vertex keeps its value, an edge node takes the mean of its edge's two vertices; a
+    four-node body's nodes are all vertices. coarse: the vertices' node numbers."""
+    rows, cols, vals, coarse, v0 = [], [], [], [], 0
+    for b, s in enumerate(systems):
+        n0 = offsets[b] // 3
+        mesh = s["mesh"]
+        vertices = mesh.linear_mesh.num_nodes if s["order"] == 2 else len(s["x"])
+        rows.append(n0 + np.arange(vertices))
+        cols.append(v0 + np.arange(vertices))
+        vals.append(np.ones(vertices))
+        coarse.append(n0 + np.arange(vertices))
+        if s["order"] == 2:
+            edges = np.asarray(mesh.edges)
+            middle = n0 + vertices + np.arange(len(edges))
+            for k in (0, 1):
+                rows.append(middle)
+                cols.append(v0 + edges[:, k])
+                vals.append(np.full(len(edges), 0.5))
+        v0 += vertices
+    I = sp.coo_matrix((np.concatenate(vals), (np.concatenate(rows), np.concatenate(cols))),
+                      shape=(offsets[-1] // 3, v0)).tocsr()
+    return I, np.concatenate(coarse)
+
+
 class _Once:
     """One Cholesky factor of K + r G^T W^-1 G for every active set; the pressures by GMRES."""
 
-    def __init__(self, K, G, w, free, points, groups, weight=1.0):
+    def __init__(self, K, G, w, free, points, groups, weight=1.0, iterative=None):
         self.free, self.K, self.G, self.w = free, K, G, w
         self.Gf = G[:, free].tocsr()
         self.able = np.asarray(abs(self.Gf).sum(axis=1)).ravel() > 1e-9 * w
@@ -522,6 +591,12 @@ class _Once:
         per = np.asarray(on.multiply(on).sum(axis=0)).ravel()
         touched = per > 1e-18 * max(per.max(), 1e-300)
         self.r = weight * Kf.diagonal()[touched].mean() / np.median(w) if touched.any() else 0.0
+        if iterative is not None:                                                     # the inner solve by iteration
+            held, coordinates, interpolation = iterative
+            G_on = G[self.able]
+            S_full = (K + self.r * (G_on.T @ sp.diags(1 / w[self.able]) @ G_on)).tocsr()
+            self.lu = _IterativeInner(S_full, held, coordinates, interpolation, free)
+            return
         S = (Kf + self.r * (on.T @ sp.diags(1 / w[self.able]) @ on)).tocsc()
         S.sum_duplicates()
         S.sort_indices()
@@ -536,6 +611,7 @@ class _Once:
         right, gap0 = (f - self.K @ u)[self.free], self.G @ u
         on, w, r = np.flatnonzero(self.able), self.w, self.r
         Gon = self.Gf[on]
+        getattr(self.lu, "tolerance", lambda t: None)(TOLERANCE)
         base = self.lu.solve(right - r * (Gon.T @ (gap0[on] / w[on])))
         g_base = (gap0 + self.Gf @ base)[on]
         active = np.ones(len(on), bool)
@@ -544,6 +620,7 @@ class _Once:
         seen, now = [active.copy()], ROUGH
         for iteration in range(1, limit + 1):
             history(on[active])
+            getattr(self.lu, "tolerance", lambda t: None)(now)
 
             def act(z, active=active):
                 g = Gon @ self.lu.solve(Gon.T @ (z / size))
@@ -560,6 +637,7 @@ class _Once:
                 seen, now = [active.copy()], TOLERANCE
                 continue
             if np.array_equal(new, active):
+                getattr(self.lu, "tolerance", lambda t: None)(TOLERANCE)
                 x = base + self.lu.solve(Gon.T @ y)
                 out = u.copy()
                 out[self.free] = x
@@ -573,7 +651,7 @@ class _Once:
         raise ContactConvergenceError(f"the active set did not settle within {limit} iterations", None)
 
 
-def solve_matched_contact_3d(bodies, contact_pairs, *, normals=None):
+def solve_matched_contact_3d(bodies, contact_pairs, *, normals=None, before_factorization=None):
     """Frictionless contact of P1 bodies on faces that match node for node; supports and contacts hold them together.
 
     bodies: a sequence of ``ElasticBody3D``, its mesh a Mesh3D (four-node tetrahedra) or a QuadraticMesh3D or
@@ -582,6 +660,13 @@ def solve_matched_contact_3d(bodies, contact_pairs, *, normals=None):
     slave = (body, tagged_faces tag) and master = (another body, tag), whose faces coincide vertex for vertex.
     normals: None, or one entry per pair, None or callable(points (Q, 3), facet_normals (Q, 3)) -> (Q, 3) outward unit
     normals of the slave's surface (a CAD face's own); None takes the facet normal.
+
+    before_factorization: None or callable(unknowns) asked, when some body has ten-node elements, right before the
+    factorization of the contact's matrix begins, for a caller that must know its memory first (as
+    ``solve_elasticity_3d`` asks it): False, and the matrix is not factored; its solves are then done by conjugate
+    gradients with the two-level cycle of the second-order structural solve (optional dependency ``galerkin[amg]``),
+    much less memory and much more time. Anything else factors as without it. With four-node elements only, it is not
+    asked.
 
     Raises ``ContactHoldingError`` when supports and contacts do not hold the bodies (before or after the solve) and
     ``ContactConvergenceError`` when the active set does not settle. Warns ``CoarseContactWarning`` or
@@ -645,8 +730,16 @@ def solve_matched_contact_3d(bodies, contact_pairs, *, normals=None):
     group = sp.csgraph.connected_components(link, directed=False)[1]
     points = np.vstack([s["x"] for s in systems])
     held_by_contact = bool(R.shape[1])                                                 # a rigid motion only contact holds
+    if before_factorization is not None and not callable(before_factorization):
+        raise TypeError("before_factorization must be None or a callable")
+    iterative = None
+    if before_factorization is not None and any(s_["order"] == 2 for s_ in systems):
+        if before_factorization(int(len(free_dofs))) is False:
+            held_mask = np.zeros(offsets[-1], dtype=bool)
+            held_mask[fixed] = True
+            iterative = (held_mask, points, _interpolation(systems, offsets))
     once = _Once(K, G, w, free_dofs, points[free_dofs // 3], group[free_dofs // 3],
-                 CONTACT_HELD_WEIGHT if held_by_contact else 1.0)
+                 CONTACT_HELD_WEIGHT if held_by_contact else 1.0, iterative)
     u = np.zeros(offsets[-1])
     u[fixed] = values
     history, rows = [], np.concatenate([[0], np.cumsum([len(pr["nodes"]) for pr in pairs])])
