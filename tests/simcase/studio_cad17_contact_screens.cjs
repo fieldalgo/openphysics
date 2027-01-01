@@ -123,6 +123,10 @@ test('the refusals of section 11.9 in words, each saying what to do, in English 
  r=R('CAD_STRUCTURE',{reason:'contact_memory',unknowns:1000000,contact_vertices:4000,need_mb:9000,limit_mb:8192,element_order:2});
  assert.match(r.en,/^The contact solve would need about 9,000 MB even without a factor, more than the limit of 8,192 MB \(4,000 vertices on the touching faces, 1,000,000 unknowns\)\. Nothing was solved\. Use a larger mesh size or first order\.$/);
  assert.match(r.ko,/^접촉 풀이에 인수분해 없이도 메모리가 약 9,000 MB/);
+ // the server's direct_mb, the factor's count, beside the iteration's
+ r=R('CAD_STRUCTURE',{reason:'contact_memory',unknowns:1000000,contact_vertices:4000,need_mb:9000,limit_mb:8192,element_order:2,direct_mb:21000});
+ assert.match(r.en,/^The contact solve would need about 9,000 MB even without a factor \(about 21,000 MB factored\), more than the limit of 8,192 MB /);
+ assert.match(r.ko,/약 9,000 MB\(인수분해하면 약 21,000 MB\) 필요해/);
  r=R('CAD_STRUCTURE',{reason:'contact_memory',unknowns:1000000,contact_vertices:4000,need_mb:9000,limit_mb:8192,element_order:2,iterative:'unavailable'});
  assert.match(r.en,/^Factoring the contact solve would need about 9,000 MB, more than the limit of 8,192 MB .*needs PyAMG, which is not installed on the server \(pip install pyamg\)\. Nothing was solved\. Install PyAMG, or use a larger mesh size or first order\.$/);
  assert.match(r.ko,/PyAMG가 필요합니다\(pip install pyamg\)/);
