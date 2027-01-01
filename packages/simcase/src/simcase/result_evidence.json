@@ -779,7 +779,7 @@
        ["not met", "J5 a neck, push on the wall (slow)", "two blocks joined by a neck half as wide, 6 × 4 × 1 mm, under water at 10 mm/s; 0.8, 0.4 and 0.2 mm (no independent value)", "successive differences shrink by ≥ 2", "7.453, 7.080, 6.560 N (ratio 0.72: **registered, not met**)"],
        ["", "J6 the Python route", "moving water: the plate (extrude) and a block on the floor of a duct (meshloom), P1 and P2; against `solve_steady_electric_3d`, `solve_conjugate_heat_3d` and `solve_thermoelasticity_3d` called in turn by the test", "the same SHA-256 of potential, power density, temperature, displacement and stress", "the same in all four"],
        ["", "J7 sweeps", "the busbar at 1 mm: three voltages, three inlet speeds; against documents written by hand", "every array byte for byte, every summary but the times; the rise goes with V² within 1e-9", "the same; 1.0e-15"],
-       ["", "J8 refusals and notes", "11 documents before any mesh, a conductor without a potential and its two ways out, the notes, an insulator beside `thermal.steady3d`", "code, path and words", "all"],
+       ["", "J8 refusals and notes", "11 documents before any mesh, a conductor without a potential and its two ways out, the notes, conductors that meet along an edge only (added after review), an insulator beside `thermal.steady3d`", "code, path and words", "all"],
        ["", "J9 the evidence and Studio", "`simcase evidence` on a saved result; the page's refusal to run", "shows these checks and every shortfall; the reason as it was", "as stated"],
        ["", "J10 documents without this link", "eight examples of conjugate heat, conduction, Joule heat and the 3D chains, against the version before", "the same SHA-256 of every array and of the summaries without the times", "the same"],
        ["", "J11 damaged on purpose", "the heat in another order, in the water, a conductor left out, a node moved by one unit in the last place, a terminal that takes faces of the water", "caught", "5/5"]
@@ -881,7 +881,7 @@
        ["not met", "J5 목, 벽을 미는 힘(slow)", "폭이 절반인 목으로 이은 두 블록, 6 × 4 × 1 mm, 10 mm/s의 물; 0.8, 0.4, 0.2 mm(독립 값 없음)", "이어진 차가 2배 이상 줄어듦", "7.453, 7.080, 6.560 N (비 0.72: **등록했으나 미충족**)"],
        ["", "J6 Python 경로", "흐르는 물: 판(extrude)과 덕트 바닥의 블록(meshloom), P1과 P2; 시험이 차례로 부른 `solve_steady_electric_3d`, `solve_conjugate_heat_3d`, `solve_thermoelasticity_3d`", "전위, 일률 밀도, 온도, 변위, 응력의 SHA-256이 같음", "넷 모두 같음"],
        ["", "J7 sweep", "1 mm의 버스바: 전압 셋, 입구 속도 셋; 손으로 적은 문서", "모든 배열이 바이트까지, 시간을 뺀 모든 summary가 같음; 상승은 V²에 비례, 1e-9", "같음; 1.0e-15"],
-       ["", "J8 거부와 알림", "메시 전의 문서 11개, 전위 없는 도체와 그 두 해결, 알림, `thermal.steady3d` 옆의 절연체", "코드, 경로, 말", "전부"],
+       ["", "J8 거부와 알림", "메시 전의 문서 11개, 전위 없는 도체와 그 두 해결, 알림, 변으로만 닿은 도체(검토 뒤에 더함), `thermal.steady3d` 옆의 절연체", "코드, 경로, 말", "전부"],
        ["", "J9 evidence와 Studio", "저장한 결과의 `simcase evidence`; 실행을 거부하는 쪽의 말", "이 검사들과 모자란 것을 모두 보임; 이유는 전과 같음", "적은 대로"],
        ["", "J10 이 연결이 없는 문서", "공액 열, 전기전도, 줄 발열, 3D 사슬의 예제 여덟, 앞 버전과", "모든 배열과 시간을 뺀 summary의 SHA-256이 같음", "같음"],
        ["", "J11 일부러 망가뜨림", "다른 순서의 열, 물에 놓은 열, 빠뜨린 도체, 마지막 자리 하나만큼 옮긴 절점, 물의 면까지 잡는 단자", "잡힘", "5/5"]

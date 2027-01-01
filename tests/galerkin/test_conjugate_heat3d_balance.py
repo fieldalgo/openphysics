@@ -176,6 +176,13 @@ def test_a_source_per_tetrahedron_is_the_region_table_it_repeats(order):
     one, two = (solve_conjugate_heat_3d(mesh, heat_source_density=q, **common) for q in (table, density))
     for name in ("temperature", "generated_heat_rate", "reaction_heat_rate"):
         assert getattr(one, name).tobytes() == getattr(two, name).tobytes(), name
+    # in a moving fluid, whose stabilization weighs the source too
+    from galerkin.conjugate_heat import AdvectedRegionsWarning
+    moving = {**common, "volumetric_heat_capacity": 1e3, "prescribed_velocity": (0.5, 0.0, 0.0), "stabilization": "supg",
+              "prescribed_temperature": {"x0": 300.0}}
+    with pytest.warns(AdvectedRegionsWarning):
+        one, two = (solve_conjugate_heat_3d(mesh, heat_source_density=q, **moving) for q in (table, density))
+    assert one.temperature.tobytes() == two.temperature.tobytes() and np.ptp(one.temperature) > 0
     # a source that is not one value per region: each tetrahedron generates its own
     rising = np.linspace(1e3, 5e3, mesh.num_tets)
     made = solve_conjugate_heat_3d(mesh, heat_source_density=rising, **common)

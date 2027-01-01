@@ -953,8 +953,9 @@ def _flag_source(result, part, chosen, kept) -> None:
                  **{key: {t: v for t, v in (hk[key] or {}).items() if t in part.tagged_faces}
                     for key in ("inward_heat_flux", "convection")}}
     held = [part.tagged_faces[t] for t in (*hk["prescribed_temperature"], INTERFACE) if t in part.tagged_faces]
-    edge_curvature.flag(result.doc, part, arguments, np.asarray(result.heat.temperature, dtype=float)[kept],
-                        hk[SOURCE][chosen], held, coupled=True)
+    temperature = np.asarray(result.heat.temperature, dtype=float)
+    edge_curvature.flag(result.doc, part, arguments, temperature[kept], hk[SOURCE][chosen], held, coupled=True,
+                        beyond=(float(temperature.min()), float(temperature.max())))
 
 
 def _coupling_check(view, name, coupled, materials):

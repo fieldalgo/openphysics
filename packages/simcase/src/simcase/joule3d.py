@@ -293,6 +293,34 @@ def _no_conductor_face(where, key):
             "electrical_conductivity, so a fixed potential goes on an outer face of one", where, "E-SELECTION-UNKNOWN")
 
 
+def _check_contacts(mesh, where):
+    """Refuse conductors that meet along an edge or at a point only. Linear elements carry a current across their shared nodes,
+    though the contact has no area: it depends on the mesh and has no limit. Bodies are tetrahedra joined by faces."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    tets, count = np.asarray(mesh.tets), len(mesh.tets)
+    faces = np.sort(tets[:, [[1, 2, 3], [0, 2, 3], [0, 1, 3], [0, 1, 2]]].reshape(-1, 3), axis=1)
+    order = np.lexsort(faces.T)
+    same = (faces[order[1:]] == faces[order[:-1]]).all(axis=1)
+    a, b = order[:-1][same] // 4, order[1:][same] // 4
+    bodies, of_tet = connected_components(coo_matrix((np.ones(len(a)), (a, b)), shape=(count, count)), directed=False)
+    if bodies == 1:
+        return
+    low, high = np.full(mesh.num_nodes, bodies), np.full(mesh.num_nodes, -1)
+    np.minimum.at(low, tets.ravel(), np.repeat(of_tet, 4))
+    np.maximum.at(high, tets.ravel(), np.repeat(of_tet, 4))
+    shared = np.flatnonzero(low < high)
+    if not len(shared):
+        return
+    at = shared[0]
+    names = [t3.plain(sorted({mesh.region_names[r] for r in np.unique(np.asarray(mesh.regions)[of_tet == body])}))
+             for body in (low[at], high[at])]
+    x, y, z = np.asarray(mesh.nodes)[at]
+    _refuse(f"{where}: two conductors, of {names[0]} and of {names[1]}, meet only along an edge or at a point, near ({x:.4g}, {y:.4g}, "
+            f"{z:.4g}) m. Such a contact has no area, so no current can be given for it: what the elements would let through "
+            "depends on the mesh. Join them by a face, or leave a gap or an insulator between them", where)
+
+
 def _conductor_plan(doc, plan, comp, p, path):
     """``plan`` with the conducting regions alone: the entry's heat goes to a conjugate heat entry, whose fluids carry no
     current and whose solids may be insulators (``multiphysics._left_out_materials``)."""
@@ -1432,9 +1460,11 @@ def _coupling_prepare(doc, name):
         return state
     from .mechanics3d import cut_part
     path = f"physics.{name}"
-    return cut_part(state, state.view.si["physics"][name]["prescribed_electric_potential"],
-                    lambda regions: _conductors_surrounded(path, regions),
-                    lambda key: _no_conductor_face(f"{path}.prescribed_electric_potential.{key}", key))
+    cut = cut_part(state, state.view.si["physics"][name]["prescribed_electric_potential"],
+                   lambda regions: _conductors_surrounded(path, regions),
+                   lambda key: _no_conductor_face(f"{path}.prescribed_electric_potential.{key}", key))
+    _check_contacts(cut.mesh, f"{path}.prescribed_electric_potential")
+    return cut
 
 
 def _coupling_solve(state, inputs, verbose):

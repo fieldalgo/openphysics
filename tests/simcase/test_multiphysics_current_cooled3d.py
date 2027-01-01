@@ -126,7 +126,7 @@ def _real(name, order):
     return solved(plate(name, {**HEATED, "element_order": order}) if name in ROUTES else block(order=order))
 
 
-@pytest.mark.parametrize("route", ROUTES)
+@pytest.mark.parametrize("route", ["extrude", pytest.param("meshloom", marks=pytest.mark.slow)])
 def test_j2_a_uniform_current_is_the_same_heat_written_as_a_source(route):
     written = plate(route)
     del written["physics"]["current"], written["couplings"]["heating"]
@@ -409,7 +409,7 @@ REFUSED = {
     "a conductivity model": (lambda: _edit(block(1.0), materials__metal__electrical_conductivity=LINEAR), "E-CONTRACT",
                              "materials.metal.electrical_conductivity", "give one constant value"),
     "two heats": (lambda: _edit(block(1.0), physics__alone=STEADY, couplings__second={**HEATING, "to": "alone.heat_source_density"}),
-                  "E-CONTRACT", "couplings.second", "give alone a electric.steady3d entry of its own"),
+                  "E-CONTRACT", "couplings.second", "solve alone in a document of its own, without cooling"),
     "no conductor": (lambda: _edit(block(1.0), materials__metal__electrical_conductivity=None), "E-PROPERTY-MISSING",
                      "physics.current", "no region conducts"),
     "a terminal on water": (lambda: _edit(block(1.0), physics__current__prescribed_electric_potential={"z1": "1 V", "y0": "0 V"}),
@@ -435,16 +435,65 @@ def test_j8_refusals_before_any_mesh(case, monkeypatch):
 
 
 def test_j8_a_conductor_without_a_terminal_is_told_both_ways_out():
-    """Two conductors a pad apart, one with terminals. Each way the message names gives the document an answer."""
+    """Two conductors a pad apart, one with terminals."""
     ends = {"one.x0": "5 mV", "one.x1": "0 V"}
     (code, path, words), = _errors(_apart(physics__current__prescribed_electric_potential=ends))
     assert (code, path) == ("E-CONTRACT", V) and "two" in words and "0 V where it is grounded" in words
+
+
+@pytest.mark.slow
+def test_j8_a_conductor_without_a_terminal_has_an_answer_both_ways():
+    ends = {"one.x0": "5 mV", "one.x1": "0 V"}
     grounded = solved(_apart(physics__current__prescribed_electric_potential={**ends, "two.x1": "0 V"}))
     dry = solved(_apart(physics__current__prescribed_electric_potential=ends, materials__better__electrical_conductivity=None))
     for result in (grounded, dry):
         balances(result)
     assert grounded.results["current"].balance()["joule_power"] == pytest.approx(
         dry.results["current"].balance()["joule_power"], rel=1e-12)
+
+
+def _stepped(h, lift=0.0):
+    """A strip with a current and, beside it and half a millimetre up, a second one: they share one edge unless ``lift``."""
+    document = bars({"strip": (0, 4, 0, 2, "metal"), "two": (0, 4, 2, 4, "metal"), "under": (0, 4, 2, 4, "pad"),
+                     "over": (0, 4, 0, 2, "pad")}, h)
+    (component,) = document["geometry"]["components"].values()
+    strip, two, under, over = component["features"][:4]
+    strip.update(zmin=0, zmax=0.5), over.update(zmin=0.5, zmax=1)
+    under.update(zmin=0, zmax=0.5 + lift), two.update(zmin=0.5 + lift, zmax=1)
+    document["physics"]["current"]["prescribed_electric_potential"] = {"strip.x0": "4 mV", "strip.x1": "0 V"}
+    return document
+
+
+def test_j8_conductors_that_meet_along_an_edge_only_are_refused():
+    """Added after review: half as much power again was lost into the second strip, more or less with the mesh."""
+    (code, path, words), = _errors(_stepped(1.0))
+    assert (code, path) == ("E-CONTRACT", V) and "strip" in words and "two" in words
+    assert "meet only along an edge or at a point" in words and "depends on the mesh" in words
+
+
+@pytest.mark.slow
+def test_j8_such_conductors_have_an_answer_both_ways_that_the_message_names():
+    """A gap, with a potential of its own, and a face."""
+    apart = _stepped(1.0, lift=0.1)
+    apart["physics"]["current"]["prescribed_electric_potential"]["two.x1"] = "0 V"
+    power = solved(apart).results["current"].balance()["joule_power"]
+    assert power == pytest.approx(SIGMA * (4e-3 / SIDE) ** 2 * SIDE * 2e-3 * 0.5e-3, rel=1e-9)
+    joined = _stepped(1.0)
+    (component,) = joined["geometry"]["components"].values()
+    component["features"][1]["zmin"], component["features"][2]["zmax"] = 0.25, 0.25
+    assert solved(joined).results["current"].balance()["joule_power"] > power
+
+
+def test_j8_the_second_heat_goes_on_in_a_document_of_its_own_as_the_message_says():
+    document = _edit(block(1.0), physics__alone=STEADY, couplings__second={**HEATING, "to": "alone.heat_source_density"})
+    del document["physics"]["cooling"], document["physics"]["structure"]
+    del document["couplings"]["heating"], document["couplings"]["expansion"]
+    (component,) = document["geometry"]["components"].values()
+    component["background"]["material"] = None                                              # every region conducts
+    del document["materials"]["water"]
+    component["domain"]["zmax"] = 0.6
+    component["domain"]["xmin"], component["domain"]["xmax"] = 2, 4
+    Document.from_dict(document)
 
 
 def test_j8_the_notes_of_the_conductors():
@@ -477,6 +526,34 @@ def test_linear_elements_too_long_for_the_heat_of_the_current_are_told():
         codes.append([(d.code, d.path) for d in solved(document).results["cooling"].doc.diagnostics])
     told = ("W-SOURCE-RESOLUTION", "physics.cooling.heat_source_density")
     assert told in codes[0] and told not in codes[1]
+
+
+def test_the_check_of_the_heat_reads_the_heat_of_each_tetrahedron(monkeypatch):
+    """Added after review: a plate over water, whose tetrahedra are not the first of the mesh."""
+    from simcase import edge_curvature
+    given = []
+    monkeypatch.setattr(edge_curvature, "flag", lambda doc, mesh, arguments, temperature, source, held, **more: given.append(source))
+    still = {"element_order": 1, "flow": {"model": "flow.stokes3d", "prescribed_velocity": {"{z0}": _v(0.0)}},
+             "prescribed_temperature": {"{z0}": "300 K"}}
+    result = solved(plate("extrude", still, h=0.7, layers=[("water", 1, "water"), ("plate", 1, "metal")], structure=False))
+    assert [_sha(source) for source in given] == [_sha(result.results["current"].joule_power_density)]
+    sent = result.results["cooling"].prepared.heat_kwargs["heat_source_density"]
+    assert sent[0] == 0 and np.count_nonzero(sent) == len(given[0])
+
+
+def test_the_check_of_the_heat_leaves_out_the_wetted_edges_and_knows_the_waters_temperatures():
+    """Added after review: the plate's own heat bends its temperature by 1.0 % of the 13 K between it and the top of the water,
+    below the limit of 1.5 %. Were the heat that leaves into the water forgotten it would be 3 %, and of the plate's own span more."""
+    still = {**STILL, "element_order": 1, "prescribed_temperature": {"{z1}": "300 K"}}
+    document = plate("extrude", still, structure=False)
+    document["materials"]["metal"]["thermal_conductivity"] = "8 W/(m K)"
+    assert "W-SOURCE-RESOLUTION" not in [d.code for d in solved(document).results["cooling"].doc.diagnostics]
+
+
+def test_the_heat_of_a_current_lets_the_coldest_temperature_be_judged():
+    """Added after review: with every source >= 0 nothing may lie below the coldest given temperature, and no bound above."""
+    found = _real("extrude", 2).results["cooling"].summary()["temperature_beyond_given"]
+    assert found["below_coldest"]["judged"] is True and found["above_hottest"]["judged"] is False
 
 
 # -- J9 ------------------------------------------------------------------------------------------
@@ -561,4 +638,13 @@ def test_j11_a_terminal_holds_the_faces_of_the_conductor_only():
         corners = x[faces]
         area = 0.5 * np.linalg.norm(np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0]), axis=1).sum()
         assert (corners[..., 1] == y).all() and area == pytest.approx(2e-3 * 0.6e-3, rel=1e-12)
+    # two blocks a third of an element apart: the faces of the water between them have all their nodes on the blocks
+    (component,) = (document := block(1.0, structure=False))["geometry"]["components"].values()
+    component["features"] = [{**component["features"][0], "name": n, "xmin": a, "xmax": b} for n, a, b in
+                             (("block", 2, 3), ("second", 3.3, 4))]
+    gap = solved(document).results["current"]
+    assert gap.balance()["joule_power"] == pytest.approx(SIGMA * (3e-3 / 2e-3) ** 2 * 1.7e-3 * 2e-3 * 0.6e-3, rel=1e-9)
+    corners = np.asarray(gap.mesh.nodes)[gap.terminals["y0"]]
+    area = 0.5 * np.linalg.norm(np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0]), axis=1).sum()
+    assert area == pytest.approx(1.7e-3 * 0.6e-3, rel=1e-12)
     assert math.isclose(electric.balance()["joule_power"], SIGMA * (3e-3 / 2e-3) ** 2 * 2e-3 * 2e-3 * 0.6e-3, rel_tol=1e-9)

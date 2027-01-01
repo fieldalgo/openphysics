@@ -844,7 +844,7 @@ def _check_part_sources(tree, checks: _Checks) -> None:
             if c["from"].partition(".")[0] == source and target in physics and other not in [n for n, _t in parts]:
                 checks.add("E-CONTRACT", ["couplings", other], f"{source} is solved on its conductors only, because its heat goes "
                            f"to {heat} ({physics[heat]['type']}), and {target} ({physics[target]['type']}) is solved on every "
-                           f"region; give {target} a {physics[source]['type']} entry of its own")
+                           f"region; solve {target} in a document of its own, without {heat}, or remove this coupling")
             if c["to"].partition(".")[0] == source:
                 checks.add("E-CONTRACT", ["couplings", other], f"{source} gives its heat to {heat} ({physics[heat]['type']}), and "
                            "a temperature that comes back to the conductivity is not taken in that chain in this release; "

@@ -504,13 +504,16 @@ h = Nu k/D ≈ 4.1 × 0.026 / 2.67 mm = 40 W/(m² K) of a long duct: about 38 K.
 - **A fluid carries no current.** Give it no `electrical_conductivity`; one that is written is refused, not ignored.
 - **A solid without `electrical_conductivity` is an insulator** here, such as a thermal pad, and every document that has
   one says so (`I-NO-CURRENT` at `materials.<m>.electrical_conductivity`). In every other document `electric.steady3d` still
-  refuses such a material.
+  refuses such a material. Leave the key out: a conductivity of 0 S/m is refused.
 - **Terminals** go on outer faces. A name that holds faces of a conductor and of other regions takes the conductor's. A
   name without a face of a conductor is refused (`E-SELECTION-UNKNOWN`), and so are a face inside the component and the
   name `interface` (`E-CONTRACT`). In a component of `layers` alone, a side such as `left` is one terminal of every conductor.
 - **Each separate conductor needs a potential.** One that only takes up heat, such as a metal plate behind a pad, gets
   0 V, or a material without `electrical_conductivity`; both give the same answer. A conductor that other regions surround has no
   outer face and is refused.
+- **Conductors touch by faces or not at all.** Two that meet only along an edge or at a point are refused when the mesh is made
+  (`E-CONTRACT` at `physics.<name>.prescribed_electric_potential`): such a contact has no area, and the current through it would depend on the
+  mesh. An `electric.steady3d` document of its own does not check this.
 - **One heat source.** The coupled heat takes the place of an authored `heat_source_density`, and both together are refused
   (`E-CONTRACT`), as for `thermal.steady3d`. `inward_heat_flux` and `convection` may stand beside it.
 - **Constant conductivities.** The temperature does not come back to the electric entry in this chain, and a conductivity
@@ -541,20 +544,24 @@ measured on Linux x86-64, 2027-01-01). Unless said, a plate 4 × 4 × 1 mm with 
 | J5 a neck, push on the wall (slow) | two blocks joined by a neck half as wide, 6 × 4 × 1 mm, under water at 10 mm/s; 0.8, 0.4 and 0.2 mm (no independent value) | successive differences shrink by ≥ 2 | 7.453, 7.080, 6.560 N (ratio 0.72: **registered, not met**) |
 | J6 the Python route | moving water: the plate (extrude) and a block on the floor of a duct (meshloom), P1 and P2; against `solve_steady_electric_3d`, `solve_conjugate_heat_3d` and `solve_thermoelasticity_3d` called in turn by the test | the same SHA-256 of potential, power density, temperature, displacement and stress | the same in all four |
 | J7 sweeps | the busbar at 1 mm: three voltages, three inlet speeds; against documents written by hand | every array byte for byte, every summary but the times; the rise goes with V² within 1e-9 | the same; 1.0e-15 |
-| J8 refusals and notes | 11 documents before any mesh, a conductor without a potential and its two ways out, the notes, an insulator beside `thermal.steady3d` | code, path and words | all |
+| J8 refusals and notes | 11 documents before any mesh, a conductor without a potential and its two ways out, the notes, conductors that meet along an edge only (added after review), an insulator beside `thermal.steady3d` | code, path and words | all |
 | J9 the evidence and Studio | `simcase evidence` on a saved result; the page's refusal to run | shows these checks and every shortfall; the reason as it was | as stated |
 | J10 documents without this link | eight examples of conjugate heat, conduction, Joule heat and the 3D chains, against the version before | the same SHA-256 of every array and of the summaries without the times | the same |
 | J11 damaged on purpose | the heat in another order, in the water, a conductor left out, a node moved by one unit in the last place, a terminal that takes faces of the water | caught | 5/5 |
 
 **Cause of the J4 misses:** the mesh of the flow, not the coupling. The missing heat equals the `velocity_divergence` of the heat
-entry's `energy_balance`: linear pressures hold the volume flow only in the mean, and the error is weighed with the absolute
-temperature. `W-ENERGY-BALANCE` starts at 1 %, so none of the three speeds has it. The solid's own balance, and so the heat that
+entry's `energy_balance`: linear pressures hold the volume flow only in the mean over neighbouring elements, and where the temperature
+differs between them the error does not cancel. A uniform temperature has no part in it: with the inlet at 30 K in place of 300 K
+the balance is the same. `W-ENERGY-BALANCE` starts at 1 %, so none of the three speeds has it. The solid's own balance, and so the heat that
 enters the air, is exact.
 
 **Cause of the J5 misses:** the heat into the moving water, not the current. The same neck with its heat written as a source,
 without a current, misses them too (ratios 0.18 and 0.56), and under still water the whole chain meets the criterion (power 2.28,
-mean rise 2.18, push 2.02; added afterwards). At 0.2 mm the mean rise still changes by 6 % from 0.4 mm: refine the mesh beside
-the wall, and judge such a result with a second mesh.
+mean rise 2.18, push 2.02; added afterwards). The review of this work solved the neck with a finite-volume program of its own, on
+staggered cells of 1/12 to 1/20 mm: mean rise 1.302, 1.301 and 1.298 K, power 55.42, 55.47 and 55.50 mW. So the mean rise here is
+about 5 % too high at 0.2 mm, and 3.5 % at 0.15 mm (1.345 K): the differences start to shrink only below 0.2 mm, where the mesh
+begins to hold the thin warm layer beside the wall. **`W-ENERGY-BALANCE` does not tell of this error**: it appears at 0.8 and
+0.4 mm and not at 0.2 mm. Refine the mesh beside the wall, and judge such a result with a second mesh.
 
 ## Heat → n(T) → optical modes
 
