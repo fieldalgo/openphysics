@@ -90,6 +90,56 @@ def test_a_count_over_the_limit_is_refused_before_any_factor(monkeypatch):
     assert refusal["params"]["contact_vertices"] == 289 and refusal["params"]["element_order"] == 1
 
 
+def _counted(monkeypatch, answers, resident=100.0, limit=443):
+    """contact_check on the split box with the referee answering ``answers`` in turn (recording each share asked)."""
+    from simcase.studio import cad_memory
+    shares, queue = [], list(answers)
+    monkeypatch.setenv("OPENPHYSICS_CAD_MEMORY_LIMIT_MB", str(limit))
+    monkeypatch.setattr(cad_memory, "resident_mb", lambda: resident)
+    monkeypatch.setattr(cad_fill, "run_referee", lambda *a, **k: (shares.append(a[3]), queue.pop(0))[1])
+    box = split_box()
+    return cad_fill.contact_check(box["split_nodes"], box["split_cells"], box["source"], box["held"]), shares
+
+
+def test_a_count_stopped_at_its_share_is_counted_again_with_the_memory_left(monkeypatch):
+    """Section 11.10: a count stopped at its share of the limit does not refuse a run that fits; it is counted again with
+    all the memory the run has left, and that count decides."""
+    check, shares = _counted(monkeypatch, [dict(capped="watchdog"), dict(entries=1_000_000)])
+    assert shares == [int(cad_fill.REFEREE_SHARE * 443), 443 - 100]
+    assert check["method"] == "count" and check["fits"]
+
+
+def test_a_count_not_finished_refuses_only_over_the_limit(monkeypatch):
+    """Stopped with all the memory left, the count alone is over the limit: refused, its count above it. Failed for
+    another reason, the run starts where the compact bound fits (the watchdog stays), and is refused where it does not."""
+    check, shares = _counted(monkeypatch, [dict(capped="watchdog"), dict(capped="watchdog")])
+    assert len(shares) == 2 and check["method"] == "count_capped" and not check["fits"] and check["factor_mb"] > 443
+    check, shares = _counted(monkeypatch, [dict(error="boom")])
+    assert shares == [int(cad_fill.REFEREE_SHARE * 443)] and check["method"] == "count_failed"
+    assert check["fits"] == (check["factor_mb"] <= 443)
+    check, _ = _counted(monkeypatch, [dict(error="boom")], limit=1)
+    assert not check["fits"]
+
+
+@pytest.mark.parametrize("answers", [[dict(entries=10**9)], [dict(capped="watchdog")] * 2, [dict(error="boom")],
+                                     [dict(capped="watchdog"), dict(entries=10**9)]])
+@pytest.mark.parametrize("order", [1, 2])
+def test_every_contact_memory_refusal_needs_more_than_its_limit(monkeypatch, answers, order):
+    """Whatever the count answered, at either order and with PyAMG or without, a refused run's need_mb is over its
+    limit_mb, so that no refusal turns away a run it counted as fitting."""
+    import simcase
+    for limit in (2, 443):
+        for amg in (False, True):
+            monkeypatch.setattr(simcase, "amg_available", lambda amg=amg: amg)
+            check, _ = _counted(monkeypatch, list(answers), limit=limit, resident=1.0)
+            if order == 2 and not check["fits"]:
+                lifted = types.SimpleNamespace(nodes=np.zeros((20, 3)), tets=np.arange(10)[None], unknowns=60)
+                check = cad_structure.contact_second_check(check, lifted, {})
+            if not check["fits"]:
+                params = cad_structure.contact_memory_refusal(check, 40, order)["params"]
+                assert params["need_mb"] > params["limit_mb"] == limit
+
+
 def test_at_order_2_the_two_sides_edge_nodes_are_counted_as_one_node():
     """Section 11.10 at order 2: the ten-node mesh's nodes numbered as before the split (cad_structure.quadratic_source),
     so that the joined count of the split box is that of the ten-node box that was never split."""
