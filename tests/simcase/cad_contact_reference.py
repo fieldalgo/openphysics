@@ -243,3 +243,140 @@ def solve(problem, max_iterations=200):
                     "contact": which, "normal_force": force, "iterations": it}
         active = new
     raise RuntimeError("the active set did not settle")
+
+
+def solve_by_bodies(problem, max_iterations=200, rtol=1e-10, regularization=1e-3, inner="auto"):
+    """``solve``'s answer for meshes too large to factor whole: each body's stiffness is factored on its own, and each
+    active-set step's saddle system is solved by GMRES to a relative residual of ``rtol``. The preconditioner is the
+    same system with a small stiffness (``regularization`` times the mean diagonal) added on the contact vertices'
+    components, which lets a body held only through the contact be factored; it is solved exactly (the bodies'
+    factors and the dense Schur complement of the contact rows), and GMRES removes the added stiffness from the answer.
+    ``inner``: "lu" factors each body (SuperLU); "amg" solves each body by conjugate gradients to 1e-11 with a
+    smoothed-aggregation AMG preconditioner (pyamg, the body's six rigid motions as its near null space); "auto"
+    factors a body and falls back to "amg" where the factorization does not fit in memory. Raises when GMRES does not
+    reach ``rtol`` or the active set does not settle."""
+    import scipy.linalg as la
+    import scipy.sparse as sp
+    from scipy.sparse.linalg import LinearOperator, gmres, splu
+    K = problem.stiffness().tocsr()
+    n = K.shape[0]
+    fixed = np.array(sorted(problem.fixed), dtype=np.int64)
+    u_fixed = np.zeros(n)
+    u_fixed[fixed] = [problem.fixed[d] for d in fixed]
+    free = np.setdiff1d(np.arange(n), fixed)
+    B, weight, vertex, which = problem.contact_rows()
+    live = np.asarray(abs(B[:, free]).sum(axis=1)).ravel() > 0
+    rhs_base = problem.load - K @ u_fixed
+    scale = float(np.mean(np.abs(K.diagonal()))) / max(float(np.mean(weight)), 1e-300) if len(weight) else 1.0
+    Kff, Bf, g0 = K[free][:, free].tocsc(), (scale * B[:, free]).tocsr(), scale * (B @ u_fixed)
+    # each free dof's body, from the elements that hold it (the meshes are split at the contacts)
+    dof_body = np.full(n, -1)
+    for k in range(problem.basis.element_dofs.shape[0]):
+        dof_body[problem.basis.element_dofs[k]] = problem.body
+    body_of = dof_body[free]
+    touched = np.zeros(len(free), dtype=bool)
+    touched[np.unique(Bf.indices)] = True
+    eps = regularization * float(np.mean(np.abs(Kff.diagonal())))
+    comp = np.full(n, -1)                          # the vector element's components are interleaved
+    for k in range(problem.basis.element_dofs.shape[0]):
+        comp[problem.basis.element_dofs[k]] = k % 3
+    blocks, used = [], []
+    for b in np.unique(body_of):
+        idx = np.flatnonzero(body_of == b)
+        Kb = (Kff[idx][:, idx] + sp.diags(eps * touched[idx].astype(float))).tocsc()
+        solver = None
+        if inner in ("lu", "auto"):
+            try:
+                solver = splu(Kb, permc_spec="MMD_AT_PLUS_A").solve
+                used.append(("lu", len(idx)))
+            except (MemoryError, SystemError, RuntimeError):
+                if inner == "lu":
+                    raise
+        if solver is None:
+            solver = _amg_solver(Kb.tocsr(), problem.basis.doflocs[:, free[idx]], comp[free[idx]])
+            used.append(("amg", len(idx)))
+        blocks.append((idx, solver))
+
+    def k_tilde_solve(r):
+        out = np.zeros_like(r)
+        for idx, solve_block in blocks:
+            out[idx] = solve_block(r[idx])
+        return out
+    rows = np.flatnonzero(live)
+    Z = np.zeros((len(free), len(weight)))
+    for j in rows:
+        Z[:, j] = k_tilde_solve(Bf[j].toarray().ravel())
+    S = np.asarray(Bf @ Z)
+    nf = len(free)
+    active = live.copy()
+    worst = 0.0
+    for it in range(1, max_iterations + 1):
+        a = np.flatnonzero(active)
+        Ba = Bf[a]
+        Sa = la.lu_factor(S[np.ix_(a, a)]) if len(a) else None
+        Za = Z[:, a]
+
+        def apply_a(x, Ba=Ba):
+            u, p = x[:nf], x[nf:]
+            return np.concatenate([Kff @ u - Ba.T @ p, Ba @ u])
+
+        def precondition(r, Ba=Ba, Sa=Sa, Za=Za):
+            u0 = k_tilde_solve(r[:nf])
+            p = la.lu_solve(Sa, r[nf:] - Ba @ u0) if Sa is not None else np.zeros(0)
+            return np.concatenate([u0 + Za @ p, p])
+        size = nf + len(a)
+        rhs = np.concatenate([rhs_base[free], -g0[a]])
+        x0 = precondition(rhs)
+        sol, info = gmres(LinearOperator((size, size), apply_a), rhs, x0=x0, rtol=rtol, atol=0.0, restart=60,
+                          maxiter=50, M=LinearOperator((size, size), precondition))
+        residual = float(np.linalg.norm(rhs - apply_a(sol)) / max(np.linalg.norm(rhs), 1e-300))
+        worst = max(worst, residual)
+        if info != 0 or residual > rtol:
+            raise RuntimeError(f"GMRES stopped at a relative residual of {residual:.3e} (info {info})")
+        u = u_fixed.copy()
+        u[free] = sol[:nf]
+        p = np.zeros(len(weight))
+        p[a] = scale * sol[nf:]
+        gap = (B @ u) / np.where(weight > 0, weight, 1)
+        p_tol = 1e-10 * max(np.max(np.abs(p), initial=0.0), 1e-300)
+        g_tol = 1e-10 * max(np.max(np.abs(u)), 1e-300)
+        new = live & ((active & (p > -p_tol)) | (~active & (gap < -g_tol)))
+        if np.array_equal(new, active):
+            force = np.array([np.sum((p * weight)[which == k]) for k in range(len(problem.contacts))])
+            return {"u": u, "pressure": p, "weight": weight, "gap": gap, "active": active, "vertex": vertex,
+                    "contact": which, "normal_force": force, "iterations": it, "residual": worst,
+                    "inner": used}
+        active = new
+    raise RuntimeError("the active set did not settle")
+
+
+def _amg_solver(A, locs, comp, rtol=1e-11):
+    """x = A^-1 b by conjugate gradients preconditioned by smoothed-aggregation AMG, the six rigid motions of the
+    dofs (locations ``locs``, components ``comp``) as the near null space; raises when CG does not reach ``rtol``."""
+    import pyamg
+    from scipy.sparse.linalg import cg
+    x, y, z = (locs - locs.mean(axis=1, keepdims=True))
+    modes = np.zeros((len(comp), 6))
+    for c in range(3):
+        modes[comp == c, c] = 1.0
+    modes[:, 3] = np.where(comp == 1, -z, np.where(comp == 2, y, 0.0))       # about x
+    modes[:, 4] = np.where(comp == 0, z, np.where(comp == 2, -x, 0.0))       # about y
+    modes[:, 5] = np.where(comp == 0, -y, np.where(comp == 1, x, 0.0))       # about z
+    ml = pyamg.smoothed_aggregation_solver(A, B=modes, max_coarse=2000)
+    M = ml.aspreconditioner(cycle="V")
+
+    def solve(b):
+        """CG restarted on the true residual (the recursive residual drifts on a body held only by the small added
+        stiffness) until the true residual is within ``rtol``."""
+        scale = max(np.linalg.norm(b), 1e-300)
+        out = np.zeros_like(b)
+        for _ in range(8):
+            r = b - A @ out
+            if np.linalg.norm(r) <= rtol * scale:
+                return out
+            step, info = cg(A, r, rtol=rtol, atol=0.0, maxiter=2000, M=M)
+            if info != 0:
+                break
+            out = out + step
+        raise RuntimeError(f"CG did not reach {rtol} (true residual {np.linalg.norm(b - A @ out) / scale:.2e})")
+    return solve
