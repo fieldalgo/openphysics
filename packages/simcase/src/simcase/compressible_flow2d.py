@@ -1333,9 +1333,11 @@ _MISUSE_WORDS = {
     "ignored_outflow_pressure_edge_stages": "the exit was supersonic and the pressure was not above the normal-shock "
                                             "pressure, so it had no effect there; use supersonic_outflow for a "
                                             "supersonic exit",
-    "outflow_backflow_edge_stages": "gas entered through this subsonic outflow, which fixes only the pressure there "
-                                    "(the entering gas takes the inside entropy); move the boundary further away or "
-                                    "give an inflow condition",
+    "outflow_backflow_edge_stages": "gas entered through this subsonic outflow, which fixes only the pressure, so "
+                                    "the temperature and speed of the gas that enters are not determined and the "
+                                    "result depends on them; lower the outflow pressure (below the normal-shock "
+                                    "pressure of the flow that reaches it, if that flow is supersonic), move the "
+                                    "outflow further away, or make that side an inflow",
     "shocked_inflow_edge_stages": "the gas next to this supersonic inflow was not supersonic into the domain: a shock "
                                   "reached it (a duct that cannot swallow this inflow, or a back pressure that drives "
                                   "a shock out), so the fixed state is not the flow upstream; start the domain far "

@@ -971,9 +971,12 @@ def test_a6_the_counts_that_grew_in_the_last_output_interval_are_listed(monkeypa
     monkeypatch.setattr(kind, "_engine_solve", lambda mesh, kwargs: calls.append(1) or original(mesh, kwargs))
     data = _misuse("backflow")
     data["study"] = transient(0, 0.5, 1.0)
-    result = run(Document.from_dict(data), verbose=False)
+    doc = Document.from_dict(data)
+    result = run(doc, verbose=False)
     assert len(calls) == 1                                        # the engine's counts per kept instant, no second run
     assert result.solved.outflow_backflow_edge_stages > 0
+    (words,) = [d.message for d in doc.diagnostics if d.code == "W-OUTFLOW-BACKFLOW" and "edge-stages" in d.message]
+    assert "the temperature and speed of the gas that enters are not determined" in words
     earlier = dict(result.solver_arguments, end_time=0.5e-3, output_times=np.array([0.5e-3]))
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", RuntimeWarning)          # the oracle's own backflow warning
