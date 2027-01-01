@@ -1477,6 +1477,11 @@ reference-tool comparisons. Each platform runs eight parts at once, assigned by
 stopped at 150 minutes (finished parts took up to 74 minutes of tests on Windows); the JUnit file of each part goes to the
 `platform-tests-<os>-<k>-of-8` artifact and `pip freeze` to the step summary. It
 opens no issue. A failure is a report to read, not a verdict on the commit.
+After the parts, the job `summary` (`tools/platform_known_failures.py`) writes to its step summary, per platform,
+"new failures n / already recorded m" with the names, against the tests recorded in
+[macOS and Windows test results](validation/platform-tests.md), the recorded tests that passed, and the parts with
+no JUnit file, whose tests are not counted. It only sorts: a recorded failure still fails its part, and the job fails
+when a failure is new or a part has no result.
 A manual dispatch may give `tests`, pytest arguments split at spaces (node ids, `-k`, `-s`): each platform then runs
 one job with those tests only (non-slow), without the shard and the two steps below, and its JUnit file is
 `platform-tests-dispatched.xml`. This checks a fix of a platform failure without the whole suite.
