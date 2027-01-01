@@ -794,7 +794,7 @@ along the edges of the touching faces. The summary adds, per pair, the pressing 
 and the largest gap (`contacts/<pair>/…`), named in words in a sweep.
 
 The contract is section 11 of the
-[CAD document version 17 contract](cad_document_v17.md#11-frictionless-contact-between-bodies-draft).
+[CAD document version 17 contract](cad_document_v17.md#11-frictionless-contact-between-bodies).
 
 ### Imports, clean-up and regions (version 16)
 
