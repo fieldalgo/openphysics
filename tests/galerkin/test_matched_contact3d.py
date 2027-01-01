@@ -299,3 +299,91 @@ def test_a_body_in_no_pair_must_hold_itself():
     loose = block((5, 0, 0), (1, 1, 1), (1, 1, 1))
     with pytest.raises(ValueError, match="body 2: it is in no contact pair"):
         solve_matched_contact_3d(bodies + [body(loose, {})], pairs)
+
+
+def round_core_in_ring(edges=32, uneven=0.3, radius=1.0, outside=2.0, length=0.25):
+    """A core of ``radius`` in a ring to ``outside``, one layer of prisms cut in three: rings of points round the axis
+    (``edges`` round the circle between them, spaced unevenly by about ``uneven``) triangulated in the plane. Tags:
+    "rim" (the ring's outside), "inside" (the ring's face on the core), "core" (the core's face on the ring),
+    "ends" and "rest"."""
+    from scipy.spatial import Delaunay
+    n = edges // 8
+    h = 2 * np.pi * radius / edges
+    inner = max(1, round(radius / h))
+    radii = [radius * k / inner for k in range(1, inner + 1)]
+    outer = max(1, round(np.log(outside / radius) / np.log(1 + 2 * np.pi / edges)))
+    radii += [radius * (outside / radius) ** (k / outer) for k in range(1, outer + 1)]
+    plane = [np.zeros((1, 2))]
+    for k, r in enumerate(radii):
+        count = edges if r >= radius * (1 - 1e-12) else max(6, round(2 * np.pi * r / h))
+        angle = 2 * np.pi * (np.arange(count) + (0.5 * ((len(radii) - 1 - k) % 2) if k else 0.0)) / count
+        angle = angle + uneven / (3 * n) * (np.sin(3 * n * angle + 1.0) + np.sin(5 * angle)) / 2
+        plane.append(r * np.column_stack([np.cos(angle), np.sin(angle)]))
+    plane = np.vstack(plane)
+    tri = Delaunay(plane).simplices
+    p = plane[tri]
+    flat = np.abs(np.linalg.det(p[:, 1:] - p[:, :1])) / np.max(np.linalg.norm(p - np.roll(p, 1, axis=1), axis=2), axis=1) ** 2
+    tri = np.sort(tri[flat > 1e-6], axis=1)
+    size = len(plane)
+    nodes = np.vstack([np.column_stack([plane, np.full(size, z)]) for z in (0.0, length)])
+    A, B = tri, tri + size
+    tets = np.vstack([np.column_stack(c) for c in ((A[:, 0], A[:, 1], A[:, 2], B[:, 2]), (A[:, 0], A[:, 1], B[:, 1], B[:, 2]),
+                                                   (A[:, 0], B[:, 0], B[:, 1], B[:, 2]))])
+    vol = np.einsum("ti,ti->t", np.cross(nodes[tets[:, 1]] - nodes[tets[:, 0]], nodes[tets[:, 2]] - nodes[tets[:, 0]]),
+                    nodes[tets[:, 3]] - nodes[tets[:, 0]])
+    tets[vol < 0] = tets[vol < 0][:, [0, 2, 1, 3]]
+    ring = np.linalg.norm(nodes[:, :2], axis=1)[tets].max(axis=1) > radius * (1 + 1e-9)
+    meshes = []
+    for part in (~ring, ring):
+        used, local = np.unique(tets[part], return_inverse=True)
+        x, t = nodes[used], local.reshape(-1, 4)
+        faces = np.vstack([t[:, f] for f in ([1, 2, 3], [0, 3, 2], [0, 1, 3], [0, 2, 1])])
+        key = np.sort(faces, axis=1)
+        _, first, count = np.unique(key, axis=0, return_index=True, return_counts=True)
+        faces = faces[first[count == 1]]
+        r = np.linalg.norm(x[faces][:, :, :2], axis=2)
+        z = x[faces][:, :, 2]
+        tags = {"ends": np.ptp(z, axis=1) < 1e-12}
+        tags["rim"] = ~tags["ends"] & np.all(r > outside * (1 - 1e-9), axis=1)
+        tags["inside" if part is ring else "core"] = ~tags["ends"] & np.all(np.abs(r - radius) < 1e-9, axis=1)
+        meshes.append(Mesh3D(x, t, tagged_faces={k: faces[v] for k, v in tags.items() if v.any()}))
+    return meshes
+
+
+def radial(points, facet):
+    n = np.column_stack([points[:, 0], points[:, 1], np.zeros(len(points))])
+    return n / np.linalg.norm(n, axis=1)[:, None]
+
+
+def pin_in_ring(turn_held):
+    core, ring = round_core_in_ring()
+    flat = {(i, 2): 0.0 for i in range(core.num_nodes)}
+    if turn_held:
+        flat[(int(np.argmax(core.nodes[:, 0])), 1)] = 0.0                              # one node on the x axis, along y
+    bodies = [body(core, flat, young=2e10),
+              body(ring, {**{(i, 2): 0.0 for i in range(ring.num_nodes)}, **hold(ring, "rim", 0, 1)},
+                   None)]
+    return core, ring, bodies, [ContactPair3D((0, "core"), (1, "inside"))]
+
+
+def test_a_round_pin_turning_in_its_hole_is_free_with_the_true_normal():
+    core, _, bodies, pairs = pin_in_ring(False)
+    with pytest.raises(ContactHoldingError) as info:
+        with pytest.warns(CurvedContactWarning):
+            solve_matched_contact_3d(bodies, pairs, normals=[radial])
+    e = info.value
+    assert e.reason == "free" and e.bodies == (0,) and e.free.shape == (1, 2, 6)
+    np.testing.assert_allclose(e.free[0], [[0, 0, 0, 0, 0, 1], [0] * 6], atol=1e-9)    # the core turns about z
+
+
+def test_a_round_pin_held_against_turning_is_solved_and_warned_of_rough_pressures():
+    core, ring, bodies, pairs = pin_in_ring(True)
+    push = 1e7                                                                          # N/m^3 along x on the core
+    bodies[0] = body(core, bodies[0].prescribed_displacement, young=2e10, force=(push, 0.0, 0.0))
+    with pytest.warns(CurvedContactWarning):
+        r = solve_matched_contact_3d(bodies, pairs, normals=[radial])
+    c = r.contact[0]
+    assert c.pressing.any() and not c.pressing.all() and np.all(c.contact_pressure >= 0)
+    load = r.applied_force[0].sum(axis=0)
+    np.testing.assert_allclose(c.contact_force[0], -load[0], rtol=1e-9)                 # only the contact takes x
+    assert c.contact_area < c.paired_area
