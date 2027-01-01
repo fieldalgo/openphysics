@@ -329,27 +329,39 @@ contact stops it turning about the normal. A `structural` study today refuses a 
 leave free (`CAD_STRUCTURE_ANCHOR`, version 11 section 9). With contact, **the supports and the contacts together**
 hold a group.
 
-- **Before the solve.** A group is held when its supports together with the normals of its contact pairs hold its six
-  rigid motions, every point of its contact areas counted as pressing. What they leave free is refused with
-  `CAD_STRUCTURE_ANCHOR`, `reason` `contact_free`, `params` `{"reason", "bodies", "free"}`: the bodies of the group and
-  each rigid motion left free, a translation along an axis or a rotation about an axis through a point, as version 11
-  section 9 writes `free` (about the group's centroid). A block on a flat plate with only a downward force leaves the
+- **All groups at once.** Groups that touch through contact pairs can hold each other, or only seem to: two blocks
+  that touch, each held only at its sides, are each held along the normal by the other, yet move along it together;
+  three blocks stacked on a held floor are held, the upper ones through the ones below. So the check is one check over
+  the rigid motions of every group together, not one per group: a set of rigid motions, six for each group, is left free
+  when it moves no supported component of any group and no contact point of any pair along its normal relative to the
+  other side, `(r_b(x) − r_a(x)) · n_s = 0` with `r_a` and `r_b` the rigid motions of the two sides' groups at the point
+  x. What is left free is the space of such sets. A chain of any length of groups held only through contact, and any
+  ring or branching of them, is covered by the same rule, since the check takes every group and every contact point at
+  once.
+- **Before the solve.** Every point of every contact area counts as pressing. First, a group that touches no contact
+  pair is checked alone as today (`reason` `none` or `rigid`, version 11 section 9). Then the check above runs over the
+  groups that touch a contact pair; a space left free is refused with `CAD_STRUCTURE_ANCHOR`, `reason` `contact_free`,
+  `params` `{"reason", "bodies", "free"}` (below). A block on a flat plate with only a downward force leaves the
   translations along x and y and the rotation about z free and is refused; with two `symmetry` planes it is held. The
   check looks at the supports and the contacts, not at the load: a group is refused even when the load along every
-  motion it leaves free is exactly zero, as for that block pressed straight down. A group held by its own supports is
-  checked as today (`reason` `none` or `rigid`).
-- **After the solve.** The contacts that press must still hold what the supports leave free. When the load lifts a
-  group off instead, no equilibrium exists and the run is refused with `CAD_STRUCTURE`, `reason` `contact_lifts`,
-  `params` `{"reason", "bodies", "free"}`: the group's bodies and the motions that the pressing contacts no longer hold.
-  The check before the solve counts every point as pressing, so a group it passes can still be left unheld once only
-  some points press: a contact that can push only one way against a load the other way, or a block tipped over by a
-  load outside what it rests on. The check after the solve is the one that refuses these.
+  motion it leaves free is exactly zero, as for that block pressed straight down.
+- **After the solve.** The same check with only the points that press, where the pressure is positive, must leave
+  nothing free. When it does, the load lifts something off, no equilibrium exists, and the run is refused with
+  `CAD_STRUCTURE`, `reason` `contact_lifts`, the same `params`. The check before the solve counts every point as
+  pressing, so a model it passes can still be left unheld once only some points press: a contact that can push only one
+  way against a load the other way, or a block tipped over by a load outside what it rests on. The check after the solve
+  is the one that refuses these.
 - **During the solve.** While the engine looks for where the contact presses, a step whose pressing points do not hold
-  a group is not a refusal by itself: the solve goes on, and only its final state decides, `contact_lifts` when that
-  state does not hold the group and `contact_settle` when no state settles. How the engine solves such a step is its
-  own.
-- **Several groups.** The groups are checked in the order of their first body; the first that fails is refused, as
-  version 11 section 9 does.
+  the groups is not a refusal by itself: the solve goes on, and only its final state decides, `contact_lifts` when that
+  state does not hold them and `contact_settle` when no state settles. How the engine solves such a step is its own.
+- **What the refusal says.** `free` is a basis of the space left free, in the form of version 11 section 9 taken over all
+  the groups checked: their motions in the order of the groups' first bodies, six for each (tx, ty, tz, rx, ry, rz about
+  the group's centroid), reduced to row echelon form in that order and normalized. Each entry of `free` is one motion of
+  that basis, `{"moves": [{"bodies", "motion"}]}`: for each group that moves in it, in the order of the groups, its
+  bodies and its own motion in the kinds of version 11 (`translation`, `rotation` with its `point_mm`, or `other`);
+  a group that does not move in it is not listed. The two blocks above give one entry, both blocks moving along z;
+  a block on a plate gives three entries, each naming the block. `bodies` lists every body that moves in any entry, in
+  body order. So the first entry names the first group, by body order, that can move.
 - **The same answer where it was held.** Where every group is held by its own supports, the displacement and the
   pressure are those of a solve that counts only the supports, up to rounding.
 
@@ -406,8 +418,8 @@ only when the study solves a contact pair:
 | Code | When |
 |---|---|
 | `CAD_SCHEMA` at `/interfaces/<i>/state` | a value other than `separated` or `contact`; `contact` in version 16 or earlier |
-| `CAD_STRUCTURE_ANCHOR` `reason` `contact_free` | a group its supports and contacts leave free; `params` `{"reason", "bodies", "free"}` |
-| `CAD_STRUCTURE` `reason` `contact_lifts` | the load lifts a group held only through contact; `params` `{"reason", "bodies", "free"}` |
+| `CAD_STRUCTURE_ANCHOR` `reason` `contact_free` | the groups that touch a contact pair, taken together, are left a rigid motion by their supports and all their contact points (section 11.6); `params` `{"reason", "bodies", "free"}`, `free` a list of `{"moves"}` |
+| `CAD_STRUCTURE` `reason` `contact_lifts` | after the solve, the supports and the points that press leave the groups a rigid motion: the load lifts something off; `params` as `contact_free` |
 | `CAD_STRUCTURE` `reason` `contact_settle` | the engine does not settle where the contact presses within its limit; `params` `{"reason", "iterations"}` |
 | `CAD_STRUCTURE` `reason` `contact_missed` | a pair carries no force although the load presses its sides through each other (the engine's `MissedContactError`); `params` `{"reason", "pair", "overlap_mm"}` |
 | `CAD_STRUCTURE` `reason` `contact_kind` | a `thermo_structural` study with a contact pair it solves (section 11.4), before any solve, its heat part included |
@@ -468,6 +480,7 @@ before any code runs; this list says what each case measures.
 | CT13 | an imported STEP assembly with a contact pair at order 2 | an independent finite element code on the same mesh |
 | CT14 | CT1 and CT6 with every group also held by its own supports | the same displacement and pressure as a solve that counts only the supports (section 11.6) |
 | CT15 | a block resting on a plate, held against sliding and against turning about the normal by supports that leave it free to tip, a downward force at a distance e from the middle of its base of half-width a, once with e inside the base and once outside | statics: inside, the run solves, part of the contact may lift, and the contact's total force is the load with its centre at e (from `field.contacts`); outside, no equilibrium exists and the run is refused with `contact_lifts` and the tipping rotation |
+| CT16 | two blocks that touch, each held only by `symmetry` planes at its sides, no support along z; and three blocks stacked on a held floor, each held at its sides, a pressure on the top | the two: `contact_free` with one entry, both blocks moving along z; the three: solved, each contact's total force equal to the load on the top |
 
 ### 11.12 Not in this version
 
