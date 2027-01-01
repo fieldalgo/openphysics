@@ -8,7 +8,7 @@ import math
 import numpy as np
 import scipy.sparse as sp
 from scipy.sparse.csgraph import connected_components
-from scipy.sparse.linalg import splu as _scipy_splu
+from .core.solve import splu as _scipy_splu
 
 from .core.solve import DEFAULT_ORDERING, factored, spd_factor
 

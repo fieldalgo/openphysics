@@ -25,7 +25,7 @@ from collections.abc import Mapping
 
 import numpy as np
 from scipy.sparse import issparse
-from scipy.sparse.linalg import splu
+from .core.solve import splu
 
 from .heat_source import ElementHeatSource
 from ._heat_balance import balance_accepted

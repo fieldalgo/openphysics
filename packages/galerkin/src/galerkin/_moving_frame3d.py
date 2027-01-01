@@ -7,7 +7,7 @@ multiplied by omega^2 here, as ``acoustics3d`` writes the pressure. exp(-i omega
 node on one is taken along its normal and across it, and only the first is held where the frame slides. Package-private."""
 import numpy as np
 import scipy.sparse as sp
-from scipy.sparse.linalg import splu
+from .core.solve import splu
 
 from ._acoustics3d_common import P2_UNIT_MASS, face_areas
 from ._interior_interfaces3d import FACE_NODES

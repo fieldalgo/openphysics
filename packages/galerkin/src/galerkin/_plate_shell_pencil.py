@@ -19,7 +19,8 @@ import numpy as np
 import scipy.linalg as la
 import scipy.sparse as sp
 from scipy.sparse.csgraph import connected_components
-from scipy.sparse.linalg import ArpackError, LinearOperator, eigsh, splu
+from scipy.sparse.linalg import ArpackError, LinearOperator, eigsh
+from .core.solve import splu
 
 from . import _laminate_common, laminated_plate as _lp, mindlin_plate as _mp, shell as _sh
 from ._plate_common import (SEVEN_RULE, PlateGeometry, bending_matrix, bending_operator, check_rigid, element_unknowns,

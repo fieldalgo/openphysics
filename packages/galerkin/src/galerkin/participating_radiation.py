@@ -19,7 +19,7 @@ import warnings
 import numpy as np
 from scipy.constants import Stefan_Boltzmann as SIGMA
 from scipy.sparse import block_array, coo_array, diags_array
-from scipy.sparse.linalg import splu
+from .core.solve import splu
 
 from ._heat_kernels import scalar_boundary_system as _scalar_boundary_system
 from ._heat_newton import HeatNewtonError

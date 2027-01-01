@@ -33,7 +33,7 @@ import warnings as _warnings
 
 import numpy as np
 from scipy.sparse import coo_matrix, csc_matrix
-from scipy.sparse.linalg import splu
+from .core.solve import splu
 
 from ._public import ResultSurface, refuse_text
 from . import _rounding_floor as _rounding

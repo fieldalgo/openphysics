@@ -17,7 +17,7 @@ from dataclasses import dataclass
 
 import numpy as np
 from scipy import sparse
-from scipy.sparse.linalg import spsolve
+from .core.solve import spsolve
 
 from . import _anand, _creep
 from ._creep import CreepConvergenceError, CreepSolid, GarofaloCreep

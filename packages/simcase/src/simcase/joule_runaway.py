@@ -67,7 +67,7 @@ def basis(points, quadratic):
 
 
 def factored(matrix):
-    from scipy.sparse.linalg import splu
+    from galerkin.kernels import splu
     return splu(matrix.tocsc(), permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0, options={"SymmetricMode": True})
 
 

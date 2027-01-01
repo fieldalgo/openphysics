@@ -7,7 +7,7 @@ from collections.abc import Mapping
 
 import numpy as np
 import scipy.sparse as sp
-from scipy.sparse.linalg import splu
+from .core.solve import splu
 
 from . import _conjugate_resolution as _resolution
 from . import _electrostatics_p2 as _p2

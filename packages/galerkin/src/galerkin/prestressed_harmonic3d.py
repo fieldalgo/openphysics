@@ -18,7 +18,7 @@ from types import MappingProxyType
 import numpy as np
 from scipy import sparse
 from scipy.sparse.csgraph import reverse_cuthill_mckee
-from scipy.sparse.linalg import splu
+from .core.solve import splu
 
 from . import _elasticity3d, _pencil3d, _quadratic_bulk3d
 from ._dynamic_stiffness import inverse_one_norm

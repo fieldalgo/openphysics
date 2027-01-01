@@ -8,7 +8,7 @@ from types import MappingProxyType, SimpleNamespace
 import numpy as np
 from scipy import sparse
 from scipy.sparse.csgraph import connected_components
-from scipy.sparse.linalg import splu as _scipy_splu
+from .core.solve import splu as _scipy_splu
 
 from .core.factor_notes import note as _note
 from scipy.spatial import cKDTree

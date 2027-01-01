@@ -27,7 +27,8 @@ caller shifts the pressure to zero mean.
 """
 import numpy as np
 import scipy.sparse as sp
-from scipy.sparse.linalg import LinearOperator, minres, spilu, splu, spsolve_triangular
+from scipy.sparse.linalg import LinearOperator, minres, spsolve_triangular
+from .core.solve import spilu, splu
 
 DROP_TOLERANCE = 0.0
 FILL_FACTOR = 1000

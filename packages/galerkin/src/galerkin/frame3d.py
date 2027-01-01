@@ -41,6 +41,7 @@ from ._pencil3d import Singular, factorize
 from ._plate_common import refine
 from ._stress_level import stress_level
 from ._structural_eigen import lowest_modes
+from .core.solve import splu
 
 __all__ = ["COMPONENTS", "BUCKLING_ELEMENTS_PER_MEMBER", "Section", "rectangle_section", "circle_section", "tube_section", "i_section",
            "general_section", "Member", "FrameResult", "FrameModesResult", "FrameBucklingResult", "FrameNonlinearResult",
@@ -1055,7 +1056,7 @@ def _factor(kff, free_index, model):
     # K_s is symmetric positive definite: a symmetric minimum-degree ordering, no pivoting off the diagonal
     matrix = ks.tocsc()
     try:
-        lu = sp.linalg.splu(matrix, permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0, options={"SymmetricMode": True})
+        lu = splu(matrix, permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0, options={"SymmetricMode": True})
     except RuntimeError:                                            # a pivot of exactly zero
         _mechanism(ks, free_index, model)
     if not _pivots_accepted(matrix, lu, _SINGULAR):
@@ -1769,7 +1770,7 @@ def _stress_limit(model, pre):
 def _definite(matrix):
     """Whether a sparse symmetric matrix is positive definite: with diagonal pivots, their signs are its inertia."""
     try:
-        lu = sp.linalg.splu(matrix.tocsc(), permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0,
+        lu = splu(matrix.tocsc(), permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0,
                             options={"SymmetricMode": True})
     except RuntimeError:                                                       # a pivot vanished
         return False

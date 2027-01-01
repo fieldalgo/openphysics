@@ -23,7 +23,7 @@ import warnings
 import numpy as np
 from scipy.sparse import block_array, coo_array, csr_array, diags_array, eye_array
 from scipy.sparse.csgraph import connected_components
-from scipy.sparse.linalg import splu
+from .core.solve import splu
 
 from ._mhd_ordering import PIVOTING, PIVOTING_LIMIT, REFINEMENTS, RESIDUAL, row_residual
 from ._public import refuse_text
