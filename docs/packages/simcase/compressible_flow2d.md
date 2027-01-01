@@ -250,17 +250,19 @@ settled: in a review, the gas in a 0.2 m × 0.4 m cavity beside a 1 m duct at Ma
 compare.
 
 **Two checks of the state at the end (single studies).**
-- **`W-STAGNATION-LOW`:** the gas that stops in front of a wall facing an inflow keeps less than 0.95 of the total
-  pressure that an inviscid gas fed through the shock keeps. The solve can hold two steady states in front of a blunt
-  face, and the run sits in the wrong one: a bubble whose stagnation pressure is 12–27 % low and that never changes,
-  so `W-NOT-STEADY` cannot see it. The words give an element size to try.
+- **`W-STAGNATION-LOW`:** the stagnation point of a wall that the supersonic stream meets head on is more than 3 %
+  off Rayleigh's pitot pressure of the inflow (5 % at the corner with the axis or a symmetry wall), above or below. In
+  front of a blunt face the solve can settle in a wrong state that never changes, so `W-NOT-STEADY` cannot see it: a
+  bubble that reads low, or a jet along the axis that reads high. The words name the cell and say not to use the
+  pressure. They do not promise that a finer mesh helps.
 - **`W-INFLOW-SHOCKED` at the end:** the pressure next to a `supersonic_inflow` differs from the prescribed one by a
   ratio above 1.2, such as a side along the stream that a body's shock has reached. The words name the most upstream
   point; the values downstream of it are not those of the given inflow.
 - **What was judged:** both checks, and what they miss, on the
   [engine page](../galerkin/compressible_flow.md#axisymmetric-flow).
-  - The stagnation check misses a coarse face 5–9 % low that has no bubble.
-  - Refining does not always remove the bubble.
+  - Up to about 4 % may go unsaid.
+  - Faces shadowed by another body, and flows that passed an oblique shock first, are not judged.
+  - Refining does not always remove the wrong state.
 
 ## Results
 
