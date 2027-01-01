@@ -58,6 +58,7 @@ TESTS = {
         "tools/tests/test_readme_links.py",
         "tools/tests/test_capability_table.py",
         "tools/tests/test_registered_not_met.py",
+        "tools/tests/test_result_evidence_data.py",
         "tools/tests/test_first_run_check.py",
         "tools/tests/test_check_release_version.py",
         "tools/tests/test_release_selection.py",
@@ -79,6 +80,7 @@ COMMANDS = {
     "list of warning codes": ["tools/warning_guide.py", "--check"],
     "first-15-minutes page": ["tools/first_run_check.py", "--check-pages"],
     "register of criteria not met": ["tools/check_registered_not_met.py", "--check"],
+    "evidence data of results": ["tools/result_evidence.py", "--check"],
 }
 
 
