@@ -1349,6 +1349,14 @@ def refused(model, step, judge, results):
     if "params_reason" in step:
         got = (reply.get("params") or {}).get("reason")
         judge.check(f"{label} reason", got == step["params_reason"], f"{got} (want {step['params_reason']})")
+    if "params_bodies" in step:
+        got = (reply.get("params") or {}).get("bodies")
+        judge.check(f"{label} bodies", isinstance(got, list) and sorted(got) == sorted(step["params_bodies"]),
+                    f"{got} (want {sorted(step['params_bodies'])})")
+    if "free_count" in step:
+        got = (reply.get("params") or {}).get("free")
+        judge.check(f"{label} free", isinstance(got, list) and len(got) == step["free_count"],
+                    f"{len(got) if isinstance(got, list) else got} entries (want {step['free_count']})")
     if "params_name" in step:
         values = [v for v in _flat(_leaves(reply.get("params") or {})) if isinstance(v, str)]
         a, b = step["params_name"]["pair"]
