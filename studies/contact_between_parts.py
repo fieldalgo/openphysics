@@ -179,6 +179,23 @@ on the true residuals of both blocks until the equilibrium of the free component
 the load and G^T p and the set's gaps within 1e-11 of the largest displacement (``Saddle.refine``; on plates_dev the
 contact-held case took 3 rounds and 410 steps, pressures 3.9e-11 from the nested answer).
 
+Eighth round, criteria written before its runs (2027-01-01): the seventh round's saddle solve at first order, for
+bodies held by contact. For each set the same saddle system with S_A of the four-node stiffness, S_A preconditioned
+either by a Cholesky factor of S_A made for each set or by one V-cycle of galerkin._amg.elastic_preconditioner built
+for each set, whichever takes less whole time on plates_3k's plate held by contact alone (no registered case; both
+reported); the engine's start (every vertex pressed, no first-order start), r times 0.1, rough 1e-4, final 1e-11, then
+Saddle.refine to 1e-11.
+10a plates_10k, the plate held along z by the contact alone (14,117 contact vertices): the same set as the fifth
+    round's answer (w_plates_10k_1_0.1) and pressures within 1e-8 of the largest; equilibrium of the free components
+    within 1e-9 of the largest of f and G^T p, no negative pressure, no gap below -1e-9 of the largest displacement,
+    p g at most 1e-9 of max p times max |g|. That reference and its own check from its set differed by 1.66e-8 (fifth
+    round): a difference between 1e-8 and that is still reported as not met, with this noted;
+10b the whole solve, set-up and every factorization or cycle included, at most 450 s on one thread (half of a CAD
+    study's 900 s), against the 1,461 s of the nested solve;
+10c reported: sets, steps per set, set-up, iteration and whole time, peak.
+Where 10a and 10b hold the engine takes it at first order for bodies held by contact only; bodies held by supports keep
+today's route to the bit.
+
 Usage: python studies/contact_between_parts.py {q1|q2|q3|q4|q5|check} [options]; one JSON line per record.
 Steel, E 200 GPa and nu 0.3, except where a case says otherwise.
 """
@@ -1238,6 +1255,70 @@ def saddle(path, held_by_contact=0, final=13, refine=0):
     say(**row, s=round(time.perf_counter() - began, 1))
 
 
+def engine2(path, held_by_contact=0):
+    """(b) galerkin.matched_contact3d itself at order 2 without a factor (before_factorization answering False) on 5g's
+    plates, against the sixth round's nested answer (plates_*_second_<held>_1): sets, pressures, time."""
+    from scipy.spatial import cKDTree
+    from galerkin.contact3d import ContactPair3D, ElasticBody3D
+    from galerkin.matched_contact3d import solve_matched_contact_3d
+    from galerkin.mesh3d import Mesh3D
+    from galerkin.quadratic_mesh3d import QuadraticMesh3D
+    held_by_contact = int(held_by_contact)
+    model, fixed, f, values = _plates(path, held_by_contact, 1)
+    m2, fixed2, _, values2 = _plates(path, held_by_contact, 2)
+    x = model.x
+    lo, hi = x.min(axis=0), x.max(axis=0)
+    top = np.array([i for i in model.free_faces if np.all(x[model.outer[i]][:, 2] > hi[2] - 1e-9)
+                    and x[model.outer[i]][:, 0].mean() < lo[0] + 0.3 * (hi[0] - lo[0])]) if held_by_contact else np.zeros(0, int)
+    number = np.zeros(len(x), int)
+    slave = int(model.body[model.first[0, 0]])
+    for b in (0, 1):
+        nodes = np.flatnonzero(model.body == b)
+        number[nodes] = np.arange(len(nodes))
+    bodies = []
+    for b in (0, 1):
+        nodes = np.flatnonzero(model.body == b)
+        tags = {"touch": number[model.first if b == slave else model.second[:, [0, 2, 1]]]}
+        mine = top[model.body[model.outer[top][:, 0]] == b] if len(top) else top
+        if len(mine):
+            tags["load"] = number[model.outer[mine]]
+        rest = np.setdiff1d(model.free_faces, mine)
+        tags["rest"] = number[model.outer[rest[model.body[model.outer[rest][:, 0]] == b]]]
+        mesh = QuadraticMesh3D(Mesh3D(x[nodes], number[model.cells[model.body[model.cells[:, 0]] == b]], tagged_faces=tags))
+        # the supports of the order-2 model (edge nodes included), found by position
+        near = cKDTree(np.asarray(mesh.nodes))
+        hold = {}
+        for dof, v in zip(fixed2, values2):
+            n2 = dof // 3
+            if m2.body[n2] != b:
+                continue
+            dist, k = near.query(m2.x[n2])
+            assert dist < 1e-12
+            hold[(int(k), int(dof % 3))] = float(v)
+        bodies.append(ElasticBody3D(mesh, youngs_modulus=E, poisson_ratio=NU, prescribed_displacement=hold,
+                                    traction={"load": (0.0, 0.0, -1e6)} if len(mine) else None))
+    del model
+    row = dict(question="engine2", part=Path(path).stem, held_by_contact=bool(held_by_contact))
+    asked = []
+    begun = time.perf_counter()
+    try:
+        r = solve_matched_contact_3d(bodies, [ContactPair3D((slave, "touch"), (1 - slave, "touch"))],
+                                     before_factorization=lambda n: asked.append(n) or False)
+    except (ValueError, RuntimeError, MemoryError) as exc:
+        say(**row, failed=f"{type(exc).__name__}: {exc}"[:300], s=round(time.perf_counter() - begun, 1))
+        return
+    row.update(s=round(time.perf_counter() - begun, 1), unknowns=asked[0] if asked else None, sets=r.iterations,
+               factorized=r.factorized, inner_iterations=r.inner_iterations)
+    c = r.contact[0]
+    c2 = Contact(m2)
+    ref = np.load(f"{path[:-4]}_second_{held_by_contact}_1.npz")
+    d, k = cKDTree(c.coordinates).query(m2.x[c2.at])
+    p = c.contact_pressure[k]
+    row.update(matched=float(d.max()), pressed=int(c.pressing.sum()), same_set=bool(np.array_equal(c.pressing[k], ref["active"])),
+               difference=float(np.abs(p - ref["p"]).max() / ref["p"].max()), complementarity=r.complementarity_residual)
+    say(**row)
+
+
 # ---- 5f: normals from the CAD mesh -----------------------------------------------------------------------------------
 
 def _fit(kind, points, facets):
@@ -2039,7 +2120,7 @@ if __name__ == "__main__":
     import os                                                                         # STUDY_PACKAGES: another checkout's packages
     sys.path[:0] = [str(p) for p in sorted((Path(os.environ.get("STUDY_PACKAGES", Path(__file__).resolve().parents[1] / "packages"))).glob("*/src"))]
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("question", choices=["check", "mesh", "pin", "held", "q1", "q2", "q3", "q4", "q5", "iterate", "liftoff", "normals", "bounded", "pressure", "second", "saddle"])
+    parser.add_argument("question", choices=["check", "mesh", "pin", "held", "q1", "q2", "q3", "q4", "q5", "iterate", "liftoff", "normals", "bounded", "pressure", "second", "saddle", "engine2"])
     parser.add_argument("more", nargs="*", help="mesh OUT; q1 PLATES.npz whole|once|contact3d [1|2]")
     given = parser.parse_args()
     more = given.more[:2] + [int(v) for v in given.more[2:]]
