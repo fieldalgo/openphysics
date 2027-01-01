@@ -675,7 +675,8 @@ lie within 0.3 % of each other, closer than the search for them (0.2 %) can orde
 
 **Cause of the miss of the warning:** its limit, 0.9 of a change given back, was fixed from the closed form, in which it is 0.5 % below the end. On a
 mesh, whose end comes earlier, the share rises later and faster: at 0.998 of that end it is still below 0.9. The limit was not changed afterwards.
-Do not take a run without this warning as far from the end.
+Do not take a run without this warning as far from the end. The error of the mesh grows there without a word: in the review's check, a plate under
+still water with 1 mm elements at 0.995, 0.998 and 0.9995 of its last voltage had a highest rise 1.1, 1.6 and 2.6 % too low and no warning.
 
 Limits: steady only, one mesh; the loop is judged on the temperature. Studio opens and checks the document and does not run it.
 
