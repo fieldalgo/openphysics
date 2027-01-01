@@ -3506,6 +3506,7 @@ foam layer on a rigid wall (its absorption coefficient).
   asked only beside one). Until it is applied, what is chosen in this form is not in the model, and **Run** leaves it out. Nothing is chosen for you, and beside each field stand the values it can have. **Remove…**
   opens a line that says what goes, with the button that does it: the boundary keeps its name, and an absorber's
   region holds the gas again while its material stays; a plate on it no longer touches an absorber. There is no undo.
+  When the gas before a film becomes an absorber, the run refuses the film, and the moving absorber's row offers to remove it.
 - **Frequencies as bands.** The frequency row takes single frequencies or [one-third octave bands](acoustic_bands.md): the first and the last band and
   the number of frequencies in each. The bands' transmission loss and absorption are steps in the graphs over frequency
   (dashed where a value is unresolved or not judged) and a table with the reason beside it. The row says how the mean is
