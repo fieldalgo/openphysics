@@ -281,8 +281,14 @@ def test_e6_a_traction_and_a_support_on_the_same_faces_under_two_names(support, 
 
 def test_e6_the_size_bound(monkeypatch):
     monkeypatch.setattr(kind, "MAXIMUM_UNKNOWNS", 6000)
-    with pytest.raises(DocumentError, match="6,201 displacement components") as error:
+    # the count is the mesh's (6,201 on Linux; macOS's Qhull, with fused multiply-adds, meshes otherwise: 6,165)
+    with pytest.raises(DocumentError, match=r"([\d,]+) nodes x 3 = ([\d,]+) displacement components; .* at most 6,000") \
+            as error:
         solve(EXAMPLE)
+    import re
+    found = re.search(r"([\d,]+) nodes x 3 = ([\d,]+) displacement components", str(error.value))
+    nodes, components = (int(v.replace(",", "")) for v in found.groups())
+    assert components == 3 * nodes > 6000
     assert (error.value.code, error.value.path) == ("E-MESH-COUNT", "mesh.element_size")
 
 

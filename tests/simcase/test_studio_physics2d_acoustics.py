@@ -470,7 +470,10 @@ def test_l_the_kinds_unknowns_bound_refuses_after_meshing_before_solving(client)
     # the record bound's mesh (test_l_a_record_that_does_not_hold_one_frequency_…) is made while the route meshes
     status, _rec, seconds = route(client, doc, meanwhile=_record_refusal)
     assert status["status"] == "failed" and status["error"]["code"] == "E-MESH-COUNT", status
-    assert "317502 complex unknowns, above 300000" in status["error"]["detail"]
+    # the count is the mesh's: 317502 on Linux, 317590 where Qhull (macOS, fused multiply-adds) meshes otherwise
+    import re
+    found = re.search(r"the mesh gives (\d+) complex unknowns, above 300000", status["error"]["detail"])
+    assert found and int(found.group(1)) > 300000, status["error"]["detail"]
     assert seconds < 30
 
 
@@ -510,8 +513,18 @@ def _record_refusal():
         doc = shipped("thermoviscous_resonator")
         doc["mesh"]["element_size"] = "0.1 mm"
         d = A.read(doc)
-        _REFUSALS["record"] = A.bound(d, A.mesh(d))
+        mesh = A.mesh(d)
+        _REFUSALS["record"] = A.bound(d, mesh)
+        _REFUSALS["triangles"] = _triangles(mesh)
     return _REFUSALS["record"]
+
+
+def _triangles(meshed):
+    """The triangle count of the adapter's mesh (a galerkin mesh, or a tuple that holds one)."""
+    for item in (meshed if isinstance(meshed, tuple) else (meshed,)):
+        if hasattr(item, "triangles"):
+            return len(item.triangles)
+    raise AssertionError(f"no triangles in {type(meshed).__name__}")
 
 
 def test_l_a_record_that_does_not_hold_one_frequency_is_refused_before_solving():
@@ -520,7 +533,11 @@ def test_l_a_record_that_does_not_hold_one_frequency_is_refused_before_solving()
     8.93 MB to 9.37 MB, post hoc, when the record gained one region number per triangle (4 bytes) for the cut line."""
     refusal = _record_refusal()
     assert refusal["code"] == "E-MESH-COUNT" and refusal["path"] == "mesh.element_size", refusal
-    assert "the record of one frequency's fields on this mesh (78386 triangles) would hold about 9.37 MB" in refusal["detail"]
+    # the triangles are this mesh's (78386 on Linux, 78060 on macOS), and the record's size scales with them
+    triangles = _REFUSALS["triangles"]
+    size = 9.37 * triangles / 78386
+    assert (f"the record of one frequency's fields on this mesh ({triangles} triangles) would hold about {size:.3g} MB"
+            in refusal["detail"]), refusal["detail"]
     assert refusal["detail"].endswith("MB (a larger element_size); the document still runs in full from Python and the "
                                       "command line"), refusal["detail"]
     assert refusal["detail"].count(". ") == 0          # one sentence, as the other bounds' refusals
