@@ -463,8 +463,11 @@ only when the study solves a contact pair:
     more the force of a thin strip than a pressure, and it converges slowly: the force and the area are the measures to
     trust;
   - `max_gap_mm`: the largest gap after the solve, how far the pair opened;
-  - `max_overlap_mm`: as `overlaps` measures it, over the pair's coincident vertices (edge nodes included at order 2):
-    how far the sides pass through each other, zero up to the discrete sense of section 11.5;
+  - `max_overlap_mm`: as `overlaps` measures it (version 11): at each coincident point of the pair,
+    `max(0, −(u_master − u_slave) · n)`, `n` the area-weighted mean of the outward normals of the slave's triangles of
+    the pair that meet there, edge nodes included at order 2; the largest. How far the sides pass through each other
+    between the weighted conditions of section 11.5: on a curved face or at order 2 it is of the discretization's size,
+    not zero, and it is recorded, not refused;
   - `pressing_vertices` and `vertices`: the slave vertices of the contact area with a positive pressure, and all of
     them;
   - `iterations`: the engine's count of the steps in which it found where the contact presses.
@@ -487,10 +490,22 @@ only when the study solves a contact pair:
   and at each vertex the contact `pressure` in Pa and the `displacement` `[x, y, z]` in metres (32-bit floats). A vertex
   the engine gives no pressure at has 0. At order 2 the triangles are the ten-node faces' corner triangles, so both
   orders are drawn alike.
-- **Checks before a record is written.** No pressure is negative; `|contact_work_j|` and the largest overlap are at
-  rounding against the load's work and the largest displacement, as the engine checks them; each pair's two forces are
-  equal and opposite within 10⁻⁹ of the larger; each body balances its loads, reactions and contact forces. A failed
-  check refuses the record with `CAD_STRUCTURE`, `reason` `contact`.
+- **Checks before a record is written.** Each against the engine's own conditions or the record's own numbers; a
+  failed check refuses the record with `CAD_STRUCTURE`, `reason` `contact`:
+  - every pressure is finite and none is negative;
+  - `|contact_work_j|` is at most 10⁻⁹ of the load's work (or, where the load does none, of the work the stiffness
+    gives at the largest displacement);
+  - the conditions of section 11.5, as the engine checks them: each vertex's weighted gap is at least −10⁻⁹ of the
+    largest displacement;
+  - each group of bonded bodies balances its loads, reactions and contact forces within 10⁻⁹ of the run's forces;
+  - each pair's `force_n` equals `−∫ p n dA` of its own vertex pressures over the slave's contact triangles, `n` each
+    triangle's outward normal, within `2 (1 − cos(θ/2))` of `|force_n|`, `θ` the largest angle between two
+    neighbouring triangles of one CAD face of the pair, and within 10⁻⁹ on a flat pair. The weighted gap is measured
+    along the normal the solve used, so a wrong normal passes it; it does not pass this;
+  - each pair's two forces are equal and opposite: the contact forces the nodes of each group of bonded bodies
+    receive equal the forces of its pairs (each pair's force on the slave, and its opposite on the master), within 10⁻⁹
+    of the sum of those pairs' forces, reactions kept out;
+  `max_overlap_mm` never refuses (above).
 - **Summary (version 12 section 8).** After `overlaps_mm/<tag>`: `contacts/<tag>/normal_force_n`, `/area_mm2`,
   `/max_pressure_pa` and `/max_gap_mm`.
 

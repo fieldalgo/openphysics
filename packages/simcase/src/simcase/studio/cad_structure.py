@@ -1031,25 +1031,81 @@ def curved_warnings(rough, warnings):
     return [w for w in out if w["code"] != "W-CONTACT-P1-CURVED"] + sorted(curved, key=order)
 
 
-def contact_checks(mesh, s, solution, work, structure):
-    """Section 11.8's checks before a record is written: every pressure finite and not negative, the contact's work at
-    rounding, and the forces on all the bodies (applied, reaction and contact) balanced, each against a scale that is
-    not zero where the load is: the forces and works of the solve, and those the stiffness gives at the largest
-    displacement (the largest modulus times the model's size times the largest displacement, and that force times the
-    displacement), so that a run with no load and no work (bodies pulled apart) is judged against its own size rather
-    than against rounding alone."""
+def pressure_force(mesh, tri, rows, got):
+    """``(force, bend)`` of one pair from the record's own numbers (section 11.8): ``force`` ``−∫ p n dA`` of its vertex
+    pressures (``got``'s ``nodes`` and ``pressure``, linear on each triangle) over the slave's contact triangles ``tri``
+    (order-1 corners, wound outward), ``n`` each triangle's own normal; ``bend`` the largest angle in rad between two
+    triangles that share an edge and lie on one CAD face of the pair (``rows``, each triangle's pair of faces)."""
+    tri = np.asarray(tri, dtype=np.int64)[:, :3]
+    x = np.asarray(mesh.nodes, dtype=float)
+    area = 0.5 * np.cross(x[tri[:, 1]] - x[tri[:, 0]], x[tri[:, 2]] - x[tri[:, 0]])           # (T, 3), |a| the area
+    p = np.zeros(len(x))
+    p[np.asarray(got["nodes"], dtype=np.int64)] = np.asarray(got["pressure"], dtype=float)
+    force = -(p[tri].mean(axis=1)[:, None] * area).sum(axis=0)
+    unit = area / np.linalg.norm(area, axis=1, keepdims=True)
+    edges = {}
+    for t, (a, b, c) in enumerate(tri):
+        for e in ((a, b), (b, c), (c, a)):
+            edges.setdefault((min(e), max(e)), []).append(t)
+    bend = 0.0
+    for ts in edges.values():
+        if len(ts) == 2 and rows[ts[0]] == rows[ts[1]]:
+            bend = max(bend, float(np.arccos(np.clip(unit[ts[0]] @ unit[ts[1]], -1.0, 1.0))))
+    return force, bend
+
+
+def contact_checks(mesh, s, solution, work, structure, contacts=()):
+    """Section 11.8's checks before a record is written, ``(ok, ratios)``, each against the engine's own conditions or
+    the record's own numbers: every pressure finite and not negative; the contact's work ``work`` at most
+    ``CONTACT_BALANCE`` of the load's work; each vertex's weighted gap (section 11.5, the condition the engine holds) at
+    least ``-CONTACT_BALANCE`` of the largest displacement; each engine body (a group of bonded bodies) balancing its
+    loads, reactions and contact forces; the contact forces each engine body's nodes receive equal to its pairs'
+    forces (the slave's, and its opposite on the master: each pair's two forces equal and opposite), against the
+    pairs' forces on it; and each pair's force equal to ``pressure_force`` of its own pressures within
+    ``2 (1 - cos(bend / 2))``, at least ``CONTACT_BALANCE`` (a flat pair), which a wrong normal does not pass, since the
+    weighted gap is measured along the normal the solve used. ``contacts`` are the pairs' entries (tag, slave), in the
+    order of ``solution.pairs``. The scales are not zero where the load is: the forces and works of the solve, and those
+    the stiffness gives at the largest displacement (the largest modulus times the model's size times the largest
+    displacement, and that force times the displacement), so that a run with no load (bodies pulled apart) is judged
+    against its own size. ``ratios`` gives each measure over its allowance, each to be at most 1. The largest overlap
+    between the vertices (``max_overlap_mm``) is recorded, not checked: it is of the discretization's size on a curved
+    face or at order 2 (section 11.5)."""
     pressures = np.concatenate([got["pressure"] for got in solution.pairs]) if solution.pairs else np.zeros(0)
+    gaps = np.concatenate([got["gap"] for got in solution.pairs]) if solution.pairs else np.zeros(0)
     applied, reaction = np.asarray(solution.applied_force), np.asarray(solution.reaction_force)
-    forces = applied + reaction + np.asarray(solution.contact_force)
+    contact = np.asarray(solution.contact_force)
     u = float(np.abs(np.asarray(solution.displacement)).max()) if len(solution.displacement) else 0.0
     size = float(np.ptp(mesh.nodes, axis=0).max()) if len(mesh.nodes) else 0.0
     young = max((float(np.max(s["bodies"][b]["E"])) for b in mesh.bodies), default=0.0)
     stiff = young * size * u
     scale = max(float(np.abs(applied).sum() + np.abs(reaction).sum()), stiff, 1e-300)
     work_scale = max(abs(structure["stress_work_j"]), abs(structure["load_work_j"]), stiff * u, 1e-300)
-    return bool(np.all(np.isfinite(pressures)) and np.all(pressures >= 0.0)
-                and abs(work) <= CONTACT_BALANCE * work_scale + solution.complementarity_residual * len(pressures)
-                and np.all(np.abs(forces.sum(axis=0)) <= CONTACT_BALANCE * scale))
+    given, carried = np.zeros((len(solution.parts), 3)), np.zeros(len(solution.parts))
+    for got in solution.pairs:
+        slave, master = got["parts"]
+        given[slave] += got["force"]
+        given[master] -= got["force"]
+        carried[[slave, master]] += np.linalg.norm(got["force"])
+    received = np.array([contact[nodes].sum(axis=0) for nodes in solution.parts]).reshape(-1, 3)
+    net = np.array([(applied + reaction + contact)[nodes].sum(axis=0) for nodes in solution.parts]).reshape(-1, 3)
+    bound = CONTACT_BALANCE * np.maximum(carried, 1e-300 + CONTACT_BALANCE * scale)
+    forces = 0.0
+    for c, got in zip(contacts, solution.pairs):
+        tri = mesh.sides[c["slave"]][c["tag"]]
+        rows = mesh.contact_pairs.get(c["tag"])
+        rows = rows if rows is not None and len(rows) == len(tri) else np.zeros(len(tri), dtype=np.int64)
+        force, bend = pressure_force(mesh, tri, rows, got)
+        allowed = max(2.0 * (1.0 - math.cos(bend / 2.0)), CONTACT_BALANCE)
+        larger = max(float(np.linalg.norm(got["force"])), float(np.linalg.norm(force)), CONTACT_BALANCE * scale)
+        forces = max(forces, float(np.linalg.norm(np.asarray(got["force"]) - force)) / (allowed * larger))
+    ratios = dict(work=abs(work) / (CONTACT_BALANCE * work_scale),
+                  gap=float(max(0.0, -gaps.min())) / (CONTACT_BALANCE * max(u, 1e-300)) if len(gaps) else 0.0,
+                  bodies=float(np.max(np.linalg.norm(net, axis=1), initial=0.0)) / (CONTACT_BALANCE * scale),
+                  pairs=float(np.max(np.linalg.norm(received - given, axis=1) / bound, initial=0.0)),
+                  forces=forces)
+    ok = bool(np.all(np.isfinite(pressures)) and np.all(pressures >= 0.0)
+              and all(np.isfinite(v) and v <= 1.0 for v in ratios.values()))
+    return ok, ratios
 
 
 def contact_face(mesh, triangles, got, u):
@@ -1253,7 +1309,8 @@ def _solve_contact(mesh, inputs, el, report, lifted=None):
                                  pressing_vertices=int(np.count_nonzero(got["pressing"])), vertices=int(len(p)),
                                  iterations=solution.iterations)
     # section 11.8's checks before a record is written
-    if not contact_checks(mesh, s, solution, work, structure):
+    ok, _ = contact_checks(mesh, s, solution, work, structure, contacts)
+    if not ok:
         return dict(ok=False, code="CAD_STRUCTURE", refused="The contact solve failed its checks.",
                     params=dict(reason="contact"))
     ordered = {}
