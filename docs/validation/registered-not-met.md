@@ -3580,6 +3580,17 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "Give `iteration_limit` about 600 for 3D, and judge convergence on `compliance` as well."
   - **Impact:** Topology optimization in 3D: minimum compliance: not established: "Q6c not met at 300 updates"
 
+### [transient_buoyant_flow.md](../packages/galerkin/transient_buoyant_flow.md)
+
+- **Item** ([Validation](../packages/galerkin/transient_buoyant_flow.md#validation)): Check: T9; Case: the 8:1 cavity (below), graded 32 × 128, τ_ref/200, against Table III No. 31; Threshold: period ≤ 1e-3; mean Nu ≤ 1e-3; mean u1 ≤ 5e-3; mean θ1 ≤ 2e-3; peak-to-valley u1, θ1, Nu ≤ 3e-2; the level stationary before its measured periods; Measured: period 5.6e-4, Nu 2.5e-6, u1 1.2e-3, θ1 3.1e-5; amplitudes 9.2e-3, 8.8e-3, 8.1e-3; the level reached its 20-period cap without being stationary (lengths 9.7e-5 against 1e-5, amplitudes 8.0e-4 against 1e-4): registered, not met
+  - **Cause:** "no level passed the registered stationarity test within the 20-period cap"
+  - **Next action:** "Passing the test would need a longer cap than the registered one."
+  - **Impact:** Transient buoyant flow in 2D: laminar natural convection in time (Boussinesq): not established: "registered, not met"
+- **Item** ([The 8:1 cavity (T9–T12): the study](../packages/galerkin/transient_buoyant_flow.md#the-81-cavity-t9t12-the-study)): - **T9 is registered, not met.**
+  - **Cause:** "no level passed the registered stationarity test within the 20-period cap"
+  - **Next action:** "Passing the test would need a longer cap than the registered one."
+  - **Impact:** Transient buoyant flow in 2D: laminar natural convection in time (Boussinesq): not established: "registered, not met"
+
 ### [transient_conjugate_heat.md](../packages/galerkin/transient_conjugate_heat.md)
 
 - **Item** ([Time-dependent data](../packages/galerkin/transient_conjugate_heat.md#time-dependent-data)): Id: P4; Case: the same; Criterion: the heat within the scheme's tolerance of exact, read as `relative_tolerance`; Measured: `1e-6`: **registered, not met** (−5.0e-5 at the default bound, −6.2e-5 at 5 s, −2.0e-6 at 1 s); with both tolerances `1e-3`: −3.4e-4 at the default bound, −1.2e-3 at 50 s
