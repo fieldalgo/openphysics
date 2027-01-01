@@ -174,6 +174,7 @@
 | 평면 변형 평면 P1 물체의 준정적 취성–연성 파괴: 취성 엔진의 상장 손상과 선형 등방 경화 J2 소성의 변분 결합(소성 소산도 손상으로 저감), 비가역 손상과 소성 변형률 | `galerkin.phase_field_ductile2d.solve_phase_field_ductile_2d` | [계약, 검증, 한계](phase_field_ductile2d.md) | — |
 | 10절점 사면체로 된 3D 물체가 맞닿은 계면을 따라 준정적으로 박리: 같은 혼합 모드 법칙과 하중 제어 | `galerkin.cohesive_zone3d.solve_cohesive_zone_3d` | [계약, 검증, 한계](cohesive_zone3d.md) | — |
 | P1 사면체 탄성체끼리(비일치 메시) 또는 탄성체와 강체 삼각형 면의 소변형 접촉, 마찰 없음 또는 하중 단계에 걸친 Coulomb 마찰, 대미끄러짐(현재 형상에서 짝짓기, 정확한 선형화, 마찰 없음 또는 Coulomb 마찰): mortar 승수, 능동 집합 / 반평활 Newton, 직접 또는 AMG 풀이 | `galerkin.contact3d.solve_frictionless_contact_3d`, `solve_frictional_contact_3d`, `solve_large_sliding_contact_3d`, `solve_large_sliding_frictional_contact_3d` | [계약, 검증, 한계](contact3d.md) | — |
+| 접촉면이 절점까지 맞물린 P1 사면체 물체의 마찰 없는 소변형 접촉, 지지와 접촉이 함께 물체를 잡음: 풀기 전후의 잡힘 검사, 꼭짓점 압력, 모든 능동 집합에 분해 하나 | `galerkin.matched_contact3d.solve_matched_contact_3d` | [계약, 검증, 한계](matched_contact3d.md) | — |
 | 중립면 삼각형 메시 위 전단 잠김 없는 Reissner–Mindlin 판 굽힘: clamped, hard·soft 단순지지, 압력과 집중하중 | `galerkin.mindlin_plate.solve_mindlin_plate` | [계약, 검증, 한계](mindlin_plate.md) | — |
 | 적층 판(임의 각도의 등방·직교 이방 층, 신장–굽힘 결합): 압력·집중하중·온도 변화, 면내 지지 | `galerkin.laminated_plate.solve_laminated_plate`, `laminate_stiffness` | [계약, 검증, 한계](laminated_plate.md) | — |
 | 복합재 적층판의 파손: 층 응력, 파손 기준 다섯과 여유 계수, 첫 층부터 마지막 층까지의 강성 저감 | `galerkin.laminate_failure.ply_failure`, `progressive_failure`, `solve_progressive_shell`, `recover_ply_stresses` | [계약, 검증, 한계](laminate_failure.md) | — |

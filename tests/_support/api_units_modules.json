@@ -165,6 +165,7 @@
       "galerkin.cohesive_zone2d",
       "galerkin.cohesive_zone3d",
       "galerkin.contact3d",
+      "galerkin.matched_contact3d",
       "galerkin.hyperelasticity3d",
       "galerkin.plasticity3d",
       "galerkin.chaboche_plasticity3d",
