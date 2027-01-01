@@ -830,7 +830,7 @@ summary line of the entry says `heat_source_density from a coupling`. On four-no
   flux or transient yet, and no coupling but the one-way chain of a
   [multiphysics document](#in-a-multiphysics-document). Studio's 3D view runs this kind; it does not yet run
   `thermal.transient3d` or `joule.steady3d`.
-- The meshloom route is experimental until meshloom's acceptance, and takes boxes, slab
+- The meshloom route is experimental, and takes boxes, slab
   layers and rect, trapezoid and polygon extrudes ([3D boxes, slab layers and
   extrudes](geometry_engine3d.md)); the extrude route takes a lone stack of slab layers. The
   builder route takes meshloom's four builder shapes with one element size; its result's
