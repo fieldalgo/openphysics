@@ -167,15 +167,18 @@ def _stack_problem(order, young, poisson):
 
 @pytest.mark.parametrize("order", [1, 2])
 def test_reference_code_passes_the_uniform_stacks(order):
-    """The independent code on structured meshes: CT1's uniform state and CT3's approach at both orders within 1e-10
-    of the largest displacement (3.3e-11 and 8.9e-13 measured), the total force 1000 N."""
+    """The independent code on structured meshes: CT1's uniform state and CT3's approach at both orders, the pressure
+    10 MPa at every slave vertex, every vertex pressing and the normal force 1000 N, all within 1e-10 (the weighted
+    gap reproduces the consistent load of a uniform traction exactly, section 11.5)."""
     from crosscheck import require_tool
     require_tool("scikit-fem")
     P, r = _stack_problem(order, [200e9, 200e9], [0.3, 0.3])
     uz = r["u"][P.basis.nodal_dofs[2]]
     expected = -1e7 * P.mesh.p[2] / O.oedometric_modulus(200e9, 0.3)
     assert np.max(np.abs(uz - expected)) <= 1e-10 * np.max(np.abs(expected))
-    assert r["lambda"].sum() == pytest.approx(1000.0, rel=1e-10)
+    assert r["pressure"] == pytest.approx(np.full(len(r["pressure"]), 1e7), rel=1e-10)
+    assert r["active"].all() and r["normal_force"][0] == pytest.approx(1000.0, rel=1e-10)
     P, r = _stack_problem(order, [200e9, 70e9], [0.0, 0.0])
     top = P.basis.nodal_dofs[2][np.abs(P.mesh.p[2] - .01) < 1e-9]
     assert r["u"][top] == pytest.approx(-1e7 * (0.005 / 200e9 + 0.005 / 70e9), rel=1e-10)
+    assert r["pressure"] == pytest.approx(np.full(len(r["pressure"]), 1e7), rel=1e-10)
