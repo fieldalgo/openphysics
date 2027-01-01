@@ -1177,6 +1177,10 @@ notices, slow 연구.
 `tools/shards/openphysics_shard.py`가 몫을 나누며(`--shard k/8`), 각 부분은 150분에 멈춥니다(끝난 부분은 Windows에서 시험에 74분까지 걸림). 각
 부분의 JUnit 파일은 `platform-tests-<os>-<k>-of-8` 아티팩트로, `pip freeze`는 step summary로
 갑니다. 이슈는 열지 않습니다. 실패는 읽을 보고이지 커밋에 대한 판정이 아닙니다.
+부분들이 끝나면 `summary` job(`tools/platform_known_failures.py`)이 플랫폼마다 «new failures n / already recorded m»(새 실패
+n개 / 이미 적힌 것 m개)을 이름과 함께 step summary에 씁니다. 기준은 [macOS와 Windows 시험 결과](validation/platform-tests.md)에
+적힌 시험이며, 적힌 시험 가운데 통과한 것과 JUnit 파일이 없는 부분(그 시험은 세지 않음)도 씁니다. 나누기만 합니다. 적힌 실패도
+그 부분을 실패시키고, 새 실패가 있거나 결과 없는 부분이 있으면 이 job이 실패합니다.
 수동 실행은 `tests`에 공백으로 나뉘는 pytest 인자(노드 id, `-k`, `-s`)를 줄 수 있습니다. 그러면 플랫폼마다 그 시험(non-slow)만 도는 job 하나가
 몫 나누기와 아래의 두 단계 없이 돌고, JUnit 파일은 `platform-tests-dispatched.xml`입니다. 플랫폼 실패의 고침을 전체
 묶음 없이 확인하는 데 씁니다.
