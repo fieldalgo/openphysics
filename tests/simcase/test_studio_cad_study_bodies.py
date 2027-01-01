@@ -417,6 +417,26 @@ def test_the_estimate_counts_the_mesh_whole_and_the_elastic_solve_on_the_listed_
         assert listed["unknowns"] == math.ceil(cad_limits.unknowns_before_meshing(share))
 
 
+def test_a_listed_part_s_time_by_its_own_count_and_reach(native, built, monkeypatch):
+    """cad_document_v16.md section 24: the allowance of a large structure is taken at the listed bodies' count, and left out
+    where that one body, a cantilever here, is factored at once; the allowance's points are moved down to this small mesh."""
+    doc = dict(_air_part(1), studies=[_part_study(1)])
+    plain = cad_study.estimate(doc, "study99", 2.0)
+    checked = cad_study.check(doc, "study99", 2.0, None)
+    prepared = dict(checked["prepared"], doc=checked["model"])
+    whole, _ = cad_mesh.limits_before_meshing(prepared)
+    share, _ = cad_mesh.listed_share(prepared, ["body3"])
+    monkeypatch.setattr(cad_limits, "LARGE_STRUCTURE_S", ((share / 2, 0.0), (share, 300.0), (2 * share, 500.0)))
+    reached = []
+    bound = cad_mesh.least_reach
+    monkeypatch.setattr(cad_mesh, "least_reach", lambda *a: reached.append(bound(*a)) or reached[-1])
+    assert cad_study.estimate(doc, "study99", 2.0) == plain and reached[-1] > 3.5
+    monkeypatch.setattr(cad_mesh, "least_reach", lambda *a: 3.5)
+    kinds, _ = cad_study.solve_profile(checked)
+    want = cad_limits.large_structure_s(kinds, whole, share)
+    assert want > 300 and cad_study.estimate(doc, "study99", 2.0) == dict(plain, time_s=math.ceil(want * 10 - 1e-9) / 10)
+
+
 def test_a_memory_limit_between_the_part_and_the_whole_refuses_only_the_unlisted_study(native, built, monkeypatch):
     """The air layer has no elastic values, so its unlisted twin is a two-steel bimetal of the same mesh. At h 1 mm the
     two estimates are 245.6 and 346.3 MB, so the limit between them, 295.9 MB, puts the watchdog at 281.1 MB, 95.9 MB above

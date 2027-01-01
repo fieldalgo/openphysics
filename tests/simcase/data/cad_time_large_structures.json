@@ -1,0 +1,784 @@
+{
+ "description": "First-order structures of Studio CAD solved once on one mesh, by Studio's own run: count the expected tetrahedra before meshing, seconds the run's wall time from its check to its record, heat_s and structure_s of its solves, reach galerkin's support_reach of the mesh (above 3.5 it factors at once), limit_mb the memory limit. Steel; one face held and 1 MPa on the farthest; thermo-structural runs with two fixed temperatures. cube, plate, bar, slab, stub, wide, near, short: boxes; the others public STEP parts. Seventeen runs took longer than the sum of their solves' lines. Source of cad_limits.LARGE_STRUCTURE_S and LARGE_HEAT_S. fitted false: run after they were fixed.",
+ "measured": {
+  "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+  "cores": 4,
+  "runs": "one at a time",
+  "dates": [
+   "2026-12-27",
+   "2027-01-01"
+  ]
+ },
+ "runs": [
+  {
+   "model": "cube",
+   "solves": [
+    "structural"
+   ],
+   "count": 474529,
+   "tetrahedra": 464353,
+   "seconds": 127.259,
+   "heat_s": null,
+   "structure_s": 84.939,
+   "limit_mb": 12288,
+   "reach": 1.0,
+   "measured_on": "2026-12-27",
+   "fitted": true
+  },
+  {
+   "model": "plate",
+   "solves": [
+    "structural"
+   ],
+   "count": 735132,
+   "tetrahedra": 743564,
+   "seconds": 159.045,
+   "heat_s": null,
+   "structure_s": 58.802,
+   "limit_mb": 12288,
+   "reach": 50.0,
+   "measured_on": "2026-12-27",
+   "fitted": true
+  },
+  {
+   "model": "bar",
+   "solves": [
+    "structural"
+   ],
+   "count": 493342,
+   "tetrahedra": 485305,
+   "seconds": 98.057,
+   "heat_s": null,
+   "structure_s": 38.698,
+   "limit_mb": 12288,
+   "reach": 20.0,
+   "measured_on": "2026-12-27",
+   "fitted": true
+  },
+  {
+   "model": "ctc_01_rd",
+   "solves": [
+    "structural"
+   ],
+   "count": 125331,
+   "tetrahedra": 145575,
+   "seconds": 29.807,
+   "heat_s": null,
+   "structure_s": 8.869,
+   "limit_mb": 12288,
+   "reach": 5.71,
+   "measured_on": "2026-12-27",
+   "fitted": true
+  },
+  {
+   "model": "cube",
+   "solves": [
+    "structural"
+   ],
+   "count": 708150,
+   "tetrahedra": 685964,
+   "seconds": 219.755,
+   "heat_s": null,
+   "structure_s": 152.631,
+   "limit_mb": 12288,
+   "reach": 1.0,
+   "measured_on": "2026-12-27",
+   "fitted": true
+  },
+  {
+   "model": "stub",
+   "solves": [
+    "structural"
+   ],
+   "count": 605258,
+   "tetrahedra": 585801,
+   "seconds": 157.619,
+   "heat_s": null,
+   "structure_s": 92.748,
+   "limit_mb": 12288,
+   "reach": 3.67,
+   "measured_on": "2026-12-27",
+   "fitted": true
+  },
+  {
+   "model": "stub",
+   "solves": [
+    "structural"
+   ],
+   "count": 887868,
+   "tetrahedra": 862589,
+   "seconds": 268.514,
+   "heat_s": null,
+   "structure_s": 167.564,
+   "limit_mb": 12288,
+   "reach": 3.67,
+   "measured_on": "2026-12-27",
+   "fitted": true
+  },
+  {
+   "model": "cube",
+   "solves": [
+    "structural"
+   ],
+   "count": 609858,
+   "tetrahedra": 594185,
+   "seconds": 190.958,
+   "heat_s": null,
+   "structure_s": 129.779,
+   "limit_mb": 12288,
+   "reach": 1.0,
+   "measured_on": "2026-12-27",
+   "fitted": true
+  },
+  {
+   "model": "cube",
+   "solves": [
+    "structural"
+   ],
+   "count": 915119,
+   "tetrahedra": 881202,
+   "seconds": 319.714,
+   "heat_s": null,
+   "structure_s": 215.566,
+   "limit_mb": 12288,
+   "reach": 1.0,
+   "measured_on": "2026-12-27",
+   "fitted": true
+  },
+  {
+   "model": "plate",
+   "solves": [
+    "structural"
+   ],
+   "count": 859131,
+   "tetrahedra": 847214,
+   "seconds": 208.665,
+   "heat_s": null,
+   "structure_s": 75.637,
+   "limit_mb": 12288,
+   "reach": 50.0,
+   "measured_on": "2026-12-27",
+   "fitted": true
+  },
+  {
+   "model": "bar",
+   "solves": [
+    "structural"
+   ],
+   "count": 874216,
+   "tetrahedra": 845699,
+   "seconds": 199.368,
+   "heat_s": null,
+   "structure_s": 93.571,
+   "limit_mb": 12288,
+   "reach": 20.0,
+   "measured_on": "2026-12-27",
+   "fitted": true
+  },
+  {
+   "model": "slab",
+   "solves": [
+    "structural"
+   ],
+   "count": 632617,
+   "tetrahedra": 611472,
+   "seconds": 147.829,
+   "heat_s": null,
+   "structure_s": 82.816,
+   "limit_mb": 12288,
+   "reach": 5.0,
+   "measured_on": "2026-12-27",
+   "fitted": true
+  },
+  {
+   "model": "ctc_01_rd",
+   "solves": [
+    "structural"
+   ],
+   "count": 563430,
+   "tetrahedra": 561214,
+   "seconds": 135.283,
+   "heat_s": null,
+   "structure_s": 55.941,
+   "limit_mb": 12288,
+   "reach": 5.71,
+   "measured_on": "2026-12-27",
+   "fitted": true
+  },
+  {
+   "model": "wide",
+   "solves": [
+    "structural"
+   ],
+   "count": 619060,
+   "tetrahedra": 599196,
+   "seconds": 161.277,
+   "heat_s": null,
+   "structure_s": 91.687,
+   "limit_mb": 12288,
+   "reach": 3.67,
+   "measured_on": "2026-12-27",
+   "fitted": true
+  },
+  {
+   "model": "wide",
+   "solves": [
+    "structural"
+   ],
+   "count": 772935,
+   "tetrahedra": 744394,
+   "seconds": 227.47,
+   "heat_s": null,
+   "structure_s": 146.454,
+   "limit_mb": 12288,
+   "reach": 3.67,
+   "measured_on": "2026-12-27",
+   "fitted": true
+  },
+  {
+   "model": "wide",
+   "solves": [
+    "structural"
+   ],
+   "count": 905356,
+   "tetrahedra": 876593,
+   "seconds": 292.854,
+   "heat_s": null,
+   "structure_s": 176.614,
+   "limit_mb": 12288,
+   "reach": 3.67,
+   "measured_on": "2026-12-27",
+   "fitted": true
+  },
+  {
+   "model": "near",
+   "solves": [
+    "structural"
+   ],
+   "count": 617641,
+   "tetrahedra": 599708,
+   "seconds": 288.971,
+   "heat_s": null,
+   "structure_s": 202.667,
+   "limit_mb": 12288,
+   "reach": 3.4,
+   "measured_on": "2026-12-27",
+   "fitted": true
+  },
+  {
+   "model": "near",
+   "solves": [
+    "structural"
+   ],
+   "count": 901770,
+   "tetrahedra": 872051,
+   "seconds": 426.884,
+   "heat_s": null,
+   "structure_s": 328.51,
+   "limit_mb": 12288,
+   "reach": 3.4,
+   "measured_on": "2026-12-27",
+   "fitted": true
+  },
+  {
+   "model": "stub",
+   "solves": [
+    "structural"
+   ],
+   "count": 759574,
+   "tetrahedra": 734955,
+   "seconds": 230.077,
+   "heat_s": null,
+   "structure_s": 141.641,
+   "limit_mb": 12288,
+   "reach": 3.67,
+   "measured_on": "2026-12-27",
+   "fitted": true
+  },
+  {
+   "model": "stub",
+   "solves": [
+    "steady_heat",
+    "structural"
+   ],
+   "count": 887868,
+   "tetrahedra": 862589,
+   "seconds": 305.274,
+   "heat_s": 21.838,
+   "structure_s": 183.809,
+   "limit_mb": 12288,
+   "reach": 3.67,
+   "measured_on": "2026-12-27",
+   "fitted": true
+  },
+  {
+   "model": "cube",
+   "solves": [
+    "steady_heat",
+    "structural"
+   ],
+   "count": 915119,
+   "tetrahedra": 881202,
+   "seconds": 357.645,
+   "heat_s": 16.063,
+   "structure_s": 241.154,
+   "limit_mb": 12288,
+   "reach": 1.0,
+   "measured_on": "2026-12-27",
+   "fitted": true
+  },
+  {
+   "model": "wide",
+   "solves": [
+    "structural"
+   ],
+   "count": 772935,
+   "tetrahedra": 744394,
+   "seconds": 240.897,
+   "heat_s": null,
+   "structure_s": 151.577,
+   "limit_mb": 8192,
+   "reach": 3.67,
+   "measured_on": "2026-12-27",
+   "fitted": true
+  },
+  {
+   "model": "near",
+   "solves": [
+    "structural"
+   ],
+   "count": 901770,
+   "tetrahedra": 872051,
+   "seconds": 453.035,
+   "heat_s": null,
+   "structure_s": 353.193,
+   "limit_mb": 8192,
+   "reach": 3.4,
+   "measured_on": "2026-12-27",
+   "fitted": true
+  },
+  {
+   "model": "near",
+   "solves": [
+    "structural"
+   ],
+   "count": 901770,
+   "tetrahedra": 872051,
+   "seconds": 430.491,
+   "heat_s": null,
+   "structure_s": 328.063,
+   "limit_mb": 6144,
+   "reach": 3.4,
+   "measured_on": "2026-12-27",
+   "fitted": true
+  },
+  {
+   "model": "ctc_03_rc",
+   "solves": [
+    "structural"
+   ],
+   "count": 412439,
+   "tetrahedra": 438904,
+   "seconds": 233.623,
+   "heat_s": null,
+   "structure_s": 159.196,
+   "limit_mb": 12288,
+   "reach": 3.23,
+   "measured_on": "2026-12-27",
+   "fitted": true
+  },
+  {
+   "model": "ctc_05_rd",
+   "solves": [
+    "structural"
+   ],
+   "count": 843178,
+   "tetrahedra": 880291,
+   "seconds": 917.896,
+   "heat_s": null,
+   "structure_s": 811.468,
+   "limit_mb": 12288,
+   "reach": 1.09,
+   "measured_on": "2026-12-27",
+   "fitted": true
+  },
+  {
+   "model": "ftc_06_rd",
+   "solves": [
+    "structural"
+   ],
+   "count": 844920,
+   "tetrahedra": 849258,
+   "seconds": 205.05,
+   "heat_s": null,
+   "structure_s": 105.555,
+   "limit_mb": 12288,
+   "reach": 3.66,
+   "measured_on": "2026-12-27",
+   "fitted": true
+  },
+  {
+   "model": "ftc_08_rc",
+   "solves": [
+    "structural"
+   ],
+   "count": 844172,
+   "tetrahedra": 878827,
+   "seconds": 179.382,
+   "heat_s": null,
+   "structure_s": 60.035,
+   "limit_mb": 12288,
+   "reach": 7.26,
+   "measured_on": "2026-12-27",
+   "fitted": true
+  },
+  {
+   "model": "ftc_09_rd",
+   "solves": [
+    "structural"
+   ],
+   "count": 626801,
+   "tetrahedra": 603103,
+   "seconds": 130.713,
+   "heat_s": null,
+   "structure_s": 43.96,
+   "limit_mb": 12288,
+   "reach": 100.2,
+   "measured_on": "2026-12-27",
+   "fitted": true
+  },
+  {
+   "model": "ftc_10_rb",
+   "solves": [
+    "structural"
+   ],
+   "count": 846619,
+   "tetrahedra": 842301,
+   "seconds": 203.038,
+   "heat_s": null,
+   "structure_s": 109.567,
+   "limit_mb": 12288,
+   "reach": 5.01,
+   "measured_on": "2026-12-27",
+   "fitted": true
+  },
+  {
+   "model": "ftc_11_rb",
+   "solves": [
+    "structural"
+   ],
+   "count": 843221,
+   "tetrahedra": 848337,
+   "seconds": 180.712,
+   "heat_s": null,
+   "structure_s": 78.705,
+   "limit_mb": 12288,
+   "reach": 1.0,
+   "measured_on": "2026-12-27",
+   "fitted": true
+  },
+  {
+   "model": "ctc_05_rd",
+   "solves": [
+    "structural"
+   ],
+   "count": 537404,
+   "tetrahedra": 561399,
+   "seconds": 528.851,
+   "heat_s": null,
+   "structure_s": 456.903,
+   "limit_mb": 12288,
+   "reach": 1.09,
+   "measured_on": "2026-12-27",
+   "fitted": true
+  },
+  {
+   "model": "ctc_05_rd",
+   "solves": [
+    "structural"
+   ],
+   "count": 688521,
+   "tetrahedra": 723914,
+   "seconds": 703.95,
+   "heat_s": null,
+   "structure_s": 610.919,
+   "limit_mb": 12288,
+   "reach": 1.09,
+   "measured_on": "2026-12-27",
+   "fitted": true
+  },
+  {
+   "model": "ctc_05_rd",
+   "solves": [
+    "structural"
+   ],
+   "count": 537404,
+   "tetrahedra": 561399,
+   "seconds": 509.339,
+   "heat_s": null,
+   "structure_s": 433.64,
+   "limit_mb": 6144,
+   "reach": 1.09,
+   "measured_on": "2026-12-27",
+   "fitted": true
+  },
+  {
+   "model": "ctc_03_rc",
+   "solves": [
+    "structural"
+   ],
+   "count": 725670,
+   "tetrahedra": 733109,
+   "seconds": 399.549,
+   "heat_s": null,
+   "structure_s": 284.458,
+   "limit_mb": 12288,
+   "reach": 3.23,
+   "measured_on": "2026-12-27",
+   "fitted": true
+  },
+  {
+   "model": "ctc_04_rd",
+   "solves": [
+    "structural"
+   ],
+   "count": 654956,
+   "tetrahedra": 876467,
+   "seconds": 198.504,
+   "heat_s": null,
+   "structure_s": 77.134,
+   "limit_mb": 12288,
+   "reach": 6.0,
+   "measured_on": "2026-12-27",
+   "fitted": true
+  },
+  {
+   "model": "nist_ctc_05_asme1_rd.stp",
+   "solves": [
+    "structural"
+   ],
+   "count": 299829,
+   "tetrahedra": 338364,
+   "seconds": 70.043,
+   "heat_s": null,
+   "structure_s": 32.323,
+   "limit_mb": 12288,
+   "reach": 1.09,
+   "measured_on": "2027-01-01",
+   "fitted": true
+  },
+  {
+   "model": "nist_ctc_05_asme1_rd.stp",
+   "solves": [
+    "structural"
+   ],
+   "count": 399874,
+   "tetrahedra": 432272,
+   "seconds": 96.575,
+   "heat_s": null,
+   "structure_s": 46.403,
+   "limit_mb": 12288,
+   "reach": 1.09,
+   "measured_on": "2027-01-01",
+   "fitted": true
+  },
+  {
+   "model": "nist_ctc_05_asme1_rd.stp",
+   "solves": [
+    "structural"
+   ],
+   "count": 469762,
+   "tetrahedra": 504513,
+   "seconds": 110.159,
+   "heat_s": null,
+   "structure_s": 55.921,
+   "limit_mb": 12288,
+   "reach": 1.09,
+   "measured_on": "2027-01-01",
+   "fitted": true
+  },
+  {
+   "model": "nist_ctc_03_asme1_rc.stp",
+   "solves": [
+    "structural"
+   ],
+   "count": 300000,
+   "tetrahedra": 193308,
+   "seconds": 56.56,
+   "heat_s": null,
+   "structure_s": 31.64,
+   "limit_mb": 12288,
+   "reach": 3.23,
+   "measured_on": "2027-01-01",
+   "fitted": true
+  },
+  {
+   "model": "short",
+   "solves": [
+    "structural"
+   ],
+   "count": 299763,
+   "tetrahedra": 289790,
+   "seconds": 79.597,
+   "heat_s": null,
+   "structure_s": 53.357,
+   "limit_mb": 12288,
+   "reach": 2.5,
+   "measured_on": "2027-01-01",
+   "fitted": true
+  },
+  {
+   "model": "nist_ctc_05_asme1_rd.stp",
+   "solves": [
+    "structural"
+   ],
+   "count": 537404,
+   "tetrahedra": 561399,
+   "seconds": 419.702,
+   "heat_s": null,
+   "structure_s": 357.617,
+   "limit_mb": 12288,
+   "reach": 1.09,
+   "measured_on": "2027-01-01",
+   "fitted": true
+  },
+  {
+   "model": "nist_ctc_05_asme1_rd.stp",
+   "solves": [
+    "structural"
+   ],
+   "count": 499829,
+   "tetrahedra": 531695,
+   "seconds": 412.392,
+   "heat_s": null,
+   "structure_s": 350.843,
+   "limit_mb": 12288,
+   "reach": 1.09,
+   "measured_on": "2027-01-01",
+   "fitted": true
+  },
+  {
+   "model": "nist_ctc_03_asme1_rc.stp",
+   "solves": [
+    "structural"
+   ],
+   "count": 412439,
+   "tetrahedra": 438904,
+   "seconds": 191.446,
+   "heat_s": null,
+   "structure_s": 123.583,
+   "limit_mb": 12288,
+   "reach": 3.23,
+   "measured_on": "2027-01-01",
+   "fitted": true
+  },
+  {
+   "model": "nist_ctc_03_asme1_rc.stp",
+   "solves": [
+    "structural"
+   ],
+   "count": 539245,
+   "tetrahedra": 557783,
+   "seconds": 267.73,
+   "heat_s": null,
+   "structure_s": 176.678,
+   "limit_mb": 12288,
+   "reach": 3.23,
+   "measured_on": "2027-01-01",
+   "fitted": true
+  },
+  {
+   "model": "nist_stc_07_asme1_ap242-e3.stp",
+   "solves": [
+    "structural"
+   ],
+   "count": 559833,
+   "tetrahedra": 642528,
+   "seconds": 147.669,
+   "heat_s": null,
+   "structure_s": 57.24,
+   "limit_mb": 12288,
+   "reach": 2.61,
+   "measured_on": "2027-01-01",
+   "fitted": true
+  },
+  {
+   "model": "nist_ctc_05_asme1_rd.stp",
+   "solves": [
+    "steady_heat",
+    "structural"
+   ],
+   "count": 537404,
+   "tetrahedra": 561399,
+   "seconds": 497.111,
+   "heat_s": 14.314,
+   "structure_s": 419.007,
+   "limit_mb": 12288,
+   "reach": 1.09,
+   "measured_on": "2027-01-01",
+   "fitted": true
+  },
+  {
+   "model": "nist_stc_07_asme1_ap242-e3.stp",
+   "solves": [
+    "steady_heat",
+    "structural"
+   ],
+   "count": 446121,
+   "tetrahedra": 402249,
+   "seconds": 146.084,
+   "heat_s": 10.866,
+   "structure_s": 32.35,
+   "limit_mb": 12288,
+   "reach": 2.61,
+   "measured_on": "2027-01-01",
+   "fitted": true
+  },
+  {
+   "model": "nist_ctc_03_asme1_rc.stp",
+   "solves": [
+    "steady_heat",
+    "structural"
+   ],
+   "count": 539245,
+   "tetrahedra": 557783,
+   "seconds": 220.931,
+   "heat_s": 47.385,
+   "structure_s": 84.819,
+   "limit_mb": 12288,
+   "reach": 3.23,
+   "measured_on": "2027-01-01",
+   "fitted": true
+  },
+  {
+   "model": "nist_ctc_05_asme1_rd.stp",
+   "solves": [
+    "structural"
+   ],
+   "count": 619075,
+   "tetrahedra": 638185,
+   "seconds": 517.851,
+   "heat_s": null,
+   "structure_s": 449.21,
+   "limit_mb": 12288,
+   "reach": 1.09,
+   "measured_on": "2027-01-01",
+   "fitted": false
+  },
+  {
+   "model": "nist_ctc_03_asme1_rc.stp",
+   "solves": [
+    "structural"
+   ],
+   "count": 619886,
+   "tetrahedra": 635591,
+   "seconds": 285.981,
+   "heat_s": null,
+   "structure_s": 192.418,
+   "limit_mb": 12288,
+   "reach": 3.23,
+   "measured_on": "2027-01-01",
+   "fitted": false
+  }
+ ]
+}

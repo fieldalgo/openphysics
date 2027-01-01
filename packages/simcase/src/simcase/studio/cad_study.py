@@ -625,7 +625,7 @@ def _estimate_one(doc, study_id, h_mm, curve_tolerance_mm, element_order=1):
     # the advice on each path of a structure whose path only the mesh decides: iterated, and factored
     _put_paths(out, paths)
     if counts is None:
-        out["time_s"] = _tenths(solve_s)
+        out["time_s"] = _tenths(_solved_once_s(checked, kinds, expected, expected, solve_s))
     else:
         typical, worst = counts
         intervals = kept_intervals(checked)
@@ -649,6 +649,22 @@ def _estimate_one(doc, study_id, h_mm, curve_tolerance_mm, element_order=1):
         return out
     out["limits"] = _limits(kinds)
     return out
+
+
+def _solved_once_s(checked, kinds, whole, structure, solve_s):
+    """The time in s of a study that solves once, ``solve_s`` or, for a large first-order structure, at least
+    ``cad_limits.large_structure_s`` (cad_document_v16.md section 24), which a body that is factored at once never needs:
+    one alone that reaches further from its supports than galerkin iterates (``cad_mesh.least_reach``)."""
+    from . import cad_limits
+    least = cad_limits.large_structure_s(kinds, whole, structure)
+    if least <= solve_s:
+        return solve_s
+    inputs = inputs_of(checked)["structure"]
+    if len(inputs["bodies"]) == 1:
+        held = [{f for c in inputs["supports"] for f, given in c["faces"].items() if str(k) in given} for k in range(3)]
+        if cad_mesh.least_reach(checked["prepared"], next(iter(inputs["bodies"])), held) > cad_limits.REACH_LIMIT:
+            return solve_s
+    return least
 
 
 def _loop(checked, kinds, heat, structure, volume):
@@ -747,7 +763,7 @@ def _estimate_listed(checked, kinds, steps):
     solve_s = (sum(cad_limits.expected_time_s(k, e, steps, once) for k, e in [(heat, expected)] * bool(heat) + [(structure, share)])
                - (len(parts) - 1) * cad_limits.TIME_BASE_S)
     if counts is None:
-        out["time_s"] = _tenths(solve_s)
+        out["time_s"] = _tenths(_solved_once_s(checked, kinds, expected, share, solve_s))
     else:
         # as on one mesh (one base), the structure's terms on the listed bodies' share
         typical, worst = counts

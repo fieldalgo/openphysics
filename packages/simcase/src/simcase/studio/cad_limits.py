@@ -466,6 +466,34 @@ def expected_time_s(kinds, estimate, steps=0, once=False):
     return time_s(kinds, (TIME_FACTOR if once else ESTIMATE_FACTOR) * float(estimate), steps)
 
 
+#: cad_document_v16.md section 24: s that a first-order structure solved once on one mesh can take beyond its line, by its
+#: count before meshing, straight between these points and beyond the last. Above about 480,000 counted tetrahedra a compact
+#: part whose first iteration does not converge is no longer factored early, and iterates twice: NIST CTC-05 took 111 s at
+#: 469,762 and 413 s at 499,829 (tests/simcase/data/cad_time_large_structures.json). Zero where no run was short of its line
+LARGE_STRUCTURE_S = ((380_000, 0.0), (537_000, 300.0), (843_000, 561.0))
+#: s per 1000 tetrahedra (1.2 times the count) of the steady heat solve before such a structure, its meshing left out: the
+#: largest of five runs of more than 400,000 tetrahedra was 0.073 (NIST CTC-03)
+LARGE_HEAT_S = 0.075
+
+
+#: galerkin factors a first-order structure at once, without iterating, where it reaches further from its supports than this,
+#: in units of its smallest extent (``galerkin._elasticity3d.REACH_LIMIT``); 22 such runs took at most 0.71 of their line
+REACH_LIMIT = 3.5
+
+
+def large_structure_s(kinds, whole, structure):
+    """The time in s before meshing of a first-order structure solved once on one mesh, alone or after its steady heat
+    (``kinds``), at least: its line at ``TIME_FACTOR`` times its count ``structure``, ``LARGE_STRUCTURE_S`` and the heat on
+    the ``whole`` count. 0 for other solves and up to the first point's count."""
+    points = LARGE_STRUCTURE_S
+    if kinds not in (["structural"], ["steady_heat", "structural"]) or structure <= points[0][0]:
+        return 0.0
+    (a, low), (b, high) = next((pair for pair in zip(points, points[1:]) if structure <= pair[1][0]), points[-2:])
+    beyond = low + (high - low) * (structure - a) / (b - a)
+    heat = LARGE_HEAT_S * TIME_FACTOR * whole / 1000.0 if "steady_heat" in kinds else 0.0
+    return time_s(["structural"], TIME_FACTOR * structure) + beyond + heat
+
+
 def expected_memory_mb(kinds, tetrahedra, nodes, steps=0, once=False):
     """``memory_mb`` before meshing, from ``before_meshing``'s counts, each solve at its own (``solve_shares``: a first-order
     structure solved ``once`` at ``FIRST_ORDER_MEMORY_FACTOR`` times the count). ``ESTIMATE_FACTOR`` can put an order 2

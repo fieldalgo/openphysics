@@ -1,0 +1,8 @@
+{
+ "cad_worker_files": {
+  "files": [],
+  "files_that_only_name_it": [
+   "tests/simcase/test_studio_cad_time_model.py"
+  ]
+ }
+}

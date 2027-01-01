@@ -3145,9 +3145,30 @@ about 4,900 steps of it are lost before a second one does. The others there took
 - **Memory can refuse first.** The memory estimate before meshing refuses a first-order structure from about 552,000 counted
   tetrahedra on a computer of 8 GB (a limit of 6,144 MB), 740,000 at 8,192 MB, and none within the element limit from 8,300 MB. So
   on a computer of 8 GB the higher limit changes little.
-- **Where the estimates are too low.** After meshing, thick blocks that are factored took up to 1.18 times the memory estimate, below
-  600,000 tetrahedra up to 1.10 times; the watchdog stops a run that passes the limit. CTC-05 took 2.1 to 2.4 times its
-  expected time at every size, and is not warned of.
+- **Where the estimate is too low.** After meshing, thick blocks that are factored took up to 1.18 times the memory estimate, below
+  600,000 tetrahedra up to 1.10 times; the watchdog stops a run that passes the limit.
+- **The time of a large structure that iterates.** CTC-05 took half its expected time up to about 470,000 counted tetrahedra, and
+  1.7 to 2.4 times it from 500,000 on: there the factorization costs too much to be made early (section 25), the first
+  iteration does not converge and a second one runs. So a first-order structure solved once on one mesh, alone or after a steady
+  heat solve, takes at least its line at 1.2 times the count plus an allowance, 0 s at 380,000 counted tetrahedra, 300 s at 537,000
+  and 561 s at 843,000, straight between, and 0.075 s per 1,000 tetrahedra for the heat
+  (`cad_limits.large_structure_s`). It reaches 893 s at the element limit, so it gives no warning of the 900 s limit there.
+  - A body that reaches further from its supports than 3.5 times its smallest extent is factored at once and has no such
+    allowance. That reach is read before meshing from the corners of the one body solved and the boxes round its held faces
+    (`cad_mesh.least_reach`), never above the mesh's own. With several bodies the allowance applies.
+  - Measured: 51 runs of 125,000 to 915,000 counted tetrahedra, every one below its time, two of them run after it was
+    fixed (`tests/simcase/data/cad_time_large_structures.json`).
+  - **What it costs.** Most parts that iterate converge without a second iteration, which only the iteration itself tells, and
+    their time is now longer than it was. The expected time over the measured one, above 380,000 counted tetrahedra:
+
+    | | without the allowance | with it |
+    |---|---|---|
+    | CTC-05 from 500,000 | 0.42 to 0.88 | 1.03 to 1.30 |
+    | CTC-03 | 0.81 to 1.99 | 1.08 to 2.71 |
+    | a block that reaches 3.4 | 0.91 to 0.98 | 2.26 to 2.40 |
+    | a cube | 1.31 to 2.08 | 3.13 to 3.51 |
+    | STC-07 | 1.74 to 2.50 | 2.54 to 3.90 |
+    | FTC-11 | 2.13 | 5.24 |
 - **Not measured**: other computers, a run without PyAMG, parts in a box of air, several bodies.
 
 Not changed: the margin 1.86, the meshing time limit, the worker's limit of 300,000 fixed

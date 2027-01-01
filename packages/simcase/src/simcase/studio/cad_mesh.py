@@ -1573,6 +1573,28 @@ def counted_volume(prepared):
     return _counted(_counts_key(prepared))["volume"]
 
 
+def least_reach(prepared, body, held):
+    """A lower bound, before meshing, of how far ``body`` reaches from its supports in units of its smallest extent
+    (``galerkin``'s ``support_reach`` on the mesh): ``held`` is three sets of face tags, those that prescribe each
+    displacement component. Every corner of the body is a node, and no held node is nearer to it than the box round its
+    face. Infinite where a component is held nowhere, 0.0 for a body without thickness."""
+    plc = _plc_of(prepared)
+    corners = plc.points[np.unique(np.concatenate([plc.triangles[i].ravel() for i in plc.body_facets[body]]))]
+    extent = float(np.ptp(corners, axis=0).min())
+    if not extent > 0.0:
+        return 0.0
+    furthest = 0.0
+    for tags in held:
+        nearest = np.full(len(corners), np.inf)
+        for tag in tags:
+            own = plc.tag_triangles(tag).reshape(-1, 3)
+            if len(own):
+                away = np.maximum(np.maximum(own.min(axis=0) - corners, corners - own.max(axis=0)), 0.0)
+                nearest = np.minimum(nearest, np.linalg.norm(away, axis=1))
+        furthest = max(furthest, float(nearest.max()))
+    return furthest / extent
+
+
 #: the solve kinds (cad_limits.solve_kinds) of a structure: a structural solve and, cad_document_v17.md section 6, the modes
 STRUCTURE_KINDS = ("structural", "modes")
 

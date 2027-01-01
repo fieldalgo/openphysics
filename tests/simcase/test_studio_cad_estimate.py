@@ -157,3 +157,28 @@ def test_a_refusals_estimate_is_the_routes_value(monkeypatch):
     plc = cad_mesh.Plc(checked["prepared"]["solid"])
     expected = cad_mesh.estimate_tetrahedra(plc, cad_mesh.SizeField(checked["model"], plc, h / 70))
     assert elements["estimate"] == math.ceil(expected) and expected > 1350000
+
+
+@pytest.mark.parametrize("face, reach", [("LEFT", 4.0), ("BOTTOM", 2.0), ("START", 1.0)])
+@pytest.mark.parametrize("kind", ["structural", "thermo_structural"])
+def test_a_large_structure_s_time_by_how_far_it_reaches_from_its_supports(face, reach, kind):
+    """cad_document_v16.md section 24: a 20 x 10 x 5 mm block held on one face. Held at its end it reaches four times its
+    smallest extent and is factored at once, in the plain sum's time; held on a longer face it iterates, and may be long."""
+    import test_studio_cad_thermoelastic as te
+    thermal = kind == "thermo_structural"
+    held = [dict(id="bc81", kind="fixed", faces=[getattr(te, face)])]
+    heated = [dict(id="bc80", kind="fixed_temperature", kelvin=400.0, faces=[te.RIGHT])]
+    study = dict(kind=kind, **({"reference_kelvin": 300.0} if thermal else {}))
+    doc = te.v14(held + (heated if thermal else []), study, te.SYNTHETIC)
+    out = cad_study.estimate(doc, "study99", 0.21)
+    count, (kinds, steps) = expected_of(doc, "study99", 0.21)
+    plain = cad_limits.expected_time_s(kinds, count, steps, once=True)
+    large = cad_limits.large_structure_s(kinds, count, count)
+    assert 500_000 < count < 600_000 and large > plain
+    prepared = cad_study.check(doc, "study99", 0.21)["prepared"]
+    tags = {getattr(te, face)}
+    assert cad_mesh.least_reach(prepared, "body3", [tags] * 3) == pytest.approx(reach, rel=1e-9)
+    assert cad_mesh.least_reach(prepared, "body3", [tags, tags, set()]) == math.inf
+    assert out["time_s"] == math.ceil((plain if reach > 3.5 else large) * 10 - 1e-9) / 10, out
+    # the run is refused or accepted as before, and its other figures are those of the count
+    assert out["memory_mb"] == math.ceil(cad_limits.expected_memory_mb(kinds, *cad_limits.before_meshing(count), steps, once=True))

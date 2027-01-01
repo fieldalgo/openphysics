@@ -68,3 +68,42 @@ def test_no_public_part_takes_longer_than_expected_or_is_warned_of_the_time_limi
     assert max(r["seconds"] / e for r, e in zip(counted, expected)) < 1 and max(expected) < 220
     # a coupled loop or several meshes: the count's own factor
     assert cad_limits.expected_time_s(["structural"], 1000) == cad_limits.time_s(["structural"], 1860)
+
+
+LARGE = json.loads((HERE / "cad_time_large_structures.json").read_text(encoding="utf-8"))
+
+
+def line(run):
+    """The time of a study solved once: the sum of its solves and, unless the structure is factored at once, at least
+    that of a large one that iterates."""
+    plain = cad_limits.expected_time_s(run["solves"], run["count"], once=True)
+    if run["reach"] > cad_limits.REACH_LIMIT:
+        return plain
+    return max(plain, cad_limits.large_structure_s(run["solves"], run["count"], run["count"]))
+
+
+def test_every_large_first_order_structure_took_less_than_its_time():
+    """data/cad_time_large_structures.json: runs of 125,000 to 915,000 counted tetrahedra, two after the numbers were
+    fixed; the sum alone was short for 17 of them, every one with a structure that iterates."""
+    from galerkin._elasticity3d import REACH_LIMIT
+    assert cad_limits.REACH_LIMIT == REACH_LIMIT
+    shares = [r["seconds"] / line(r) for r in LARGE["runs"]]
+    assert len(shares) == 51 and max(shares) < 1, shares
+    short = [r for r in LARGE["runs"] if r["seconds"] > cad_limits.expected_time_s(r["solves"], r["count"], once=True)]
+    assert len(short) == 17 and all(r["reach"] <= REACH_LIMIT for r in short)
+
+
+@pytest.mark.parametrize("kinds", [["structural"], ["steady_heat", "structural"]])
+def test_the_large_structure_s_time_adds_no_warning_within_the_element_limit(kinds):
+    """A structure run has at most 750,000 elements and a run 900 s; where no run was short the time is what it was."""
+    from simcase.studio import cad_mesh, cad_study
+    limit = cad_mesh.STRUCTURE_LIMIT
+    times = [cad_limits.large_structure_s(kinds, c, c) for c in (380_000, 380_001, 470_000, 537_000, 600_000, limit, 900_000)]
+    assert times[0] == 0.0 and times == sorted(times) and times[-2] < cad_study.TIME_LIMIT_S < times[-1]
+    # a part of the mesh: the structure on its own count, the heat on the whole mesh
+    assert cad_limits.large_structure_s(kinds, limit, 500_000) <= times[-2]
+
+
+def test_other_solves_have_no_such_time():
+    for kinds in (["steady_heat"], ["structural_p2"], ["modes"], ["transient_heat", "structural"], ["electric", "steady_heat", "structural"]):
+        assert cad_limits.large_structure_s(kinds, 700_000, 700_000) == 0.0
