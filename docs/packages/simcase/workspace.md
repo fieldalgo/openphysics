@@ -3112,7 +3112,11 @@ read from the two records alone; nothing is rescaled.
 - **Difference field, on one mesh only.** When the two meshes are the same, bit for bit (nodes, triangles, edges),
   **Show b − a on the map** draws b − a in each field's own order, with a colour range symmetric about zero. The probe
   and the cut line read it too. Two equal runs give a field that is zero everywhere, drawn flat. A field without a value
-  in some places (a mask) has a difference when both runs have the same places; the page names the fields that have none.
+  in some places (a mask) has a difference when both runs have the same places.
+- **No difference.** A field that only one run has, or that the two give in another unit or order, with values at other
+  places or as names, has no difference. The page names each with its reason. While the map shows b − a, such a field is
+  empty on the map, at the probe and on the cut line, and says so: run a's own values never stand there. Run a's
+  isolines, contact marks and deformed shape are not drawn over a difference either.
 - **Sound fields.** |p|, the phase and the level belong to one complex pressure. The cut line of b − a reads each run's
   own pressure, as its own cut line does, and subtracts |p|, the phase and the level at each sample. A phase difference
   goes the short way round, from −180° to 180°.
@@ -3145,9 +3149,12 @@ Three faults turned it red: the sign reversed, two meshes subtracted by node num
 `tests/simcase/studio_physics2d_compare_rules.cjs` checks two rules on small records: records in time pair by the
 same time (a shared time at another index of b, and a time b does not have, which gives the reason and no numbers),
 and a percent is blank where a is round-off next to a large value of the same quantity. Two more faults turned it
-red: instants paired by index, and the round-off rule reduced to a exactly zero. It also checks masks and the phase.
+red: instants paired by index, and the round-off rule reduced to a exactly zero. It also checks masks, the
+phase, each reason for no difference, and that the difference record carries nothing else of run a.
 `tools/studio_browser/physics2d_compare_browser.mjs` runs flow and conjugate heat at 1440 × 900 and 390 × 844, with
-the choices made by keyboard alone; with b − a shown, the cut line's CSV is −a/2 at every sample of the linear flow. Its first run expected b − a = a for the inlet; it is −a/2, because a is the run
+the choices made by keyboard alone; with b − a shown, the cut line's CSV is −a/2 at every sample of the linear flow. It
+also compares two runs of the lined duct (the CSV of b − a against the two runs' own) and the actuated beam at two
+stiffnesses, where one run has a voltage that the other does not reach. Its first run expected b − a = a for the inlet; it is −a/2, because a is the run
 shown (2 mm/s) and b the earlier run (1 mm/s). The script was corrected after that run, not the page.
 
 ### Flow in time on the 2D page
