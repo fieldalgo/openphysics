@@ -32,6 +32,8 @@ docs/packages/galerkin/matched_contact3d.md.
 """
 from __future__ import annotations
 
+import math
+import time
 import warnings
 from dataclasses import dataclass
 from types import MappingProxyType
@@ -45,7 +47,7 @@ from scipy.spatial import cKDTree
 from . import _elasticity3d
 from ._curved_bulk3d import CurvedBulk
 from ._contact_patch import warn_patch
-from ._public import ResultSurface
+from ._public import ResultSurface, refuse_text
 from ._quadratic_bulk3d import QuadraticBulk
 from .contact2d import ContactConvergenceError
 from .contact3d import ContactPair3D, ElasticBody3D
@@ -54,7 +56,7 @@ from .curved_mesh3d import CurvedMesh3D
 from .mesh3d import Mesh3D
 from .quadratic_mesh3d import QuadraticMesh3D
 
-__all__ = ["ContactHoldingError", "CurvedContactWarning", "MatchedContactSurface3DResult", "MatchedContact3DResult",
+__all__ = ["ContactHoldingError", "ContactTimeLimitError", "CurvedContactWarning", "MatchedContactSurface3DResult", "MatchedContact3DResult",
            "solve_matched_contact_3d", "ContactConvergenceError", "fitted_normals", "patch_normals", "SURFACE_KINDS"]
 
 #: the surfaces whose normals ``fitted_normals`` gives from points on them
@@ -112,6 +114,19 @@ class ContactHoldingError(ValueError):
         self.bodies = tuple(int(b) for b in np.flatnonzero(np.abs(free).max(axis=(0, 2)) > 0)) if len(free) else ()
 
 
+class ContactTimeLimitError(RuntimeError):
+    """The solve stopped itself at its ``duration``: ``duration`` (s) from the call to the stop, ``sets`` active sets begun,
+    ``inner_solves`` solves with the contact's matrix (by its factor or by iteration) and ``inner_iterations``
+    conjugate-gradient iterations in them (0 with a factor), ``set_size`` contact vertices in the set being solved, and
+    ``history`` the sets tried, as ``ContactConvergenceError`` gives them."""
+
+    def __init__(self, message, *, duration, sets, inner_solves, inner_iterations, set_size, history=None):
+        refuse_text("duration", duration)
+        super().__init__(message)
+        self.duration, self.sets, self.inner_solves = float(duration), int(sets), int(inner_solves)
+        self.inner_iterations, self.set_size, self.history = int(inner_iterations), int(set_size), history
+
+
 class CurvedContactWarning(UserWarning):
     """A contact pair on a curved face (the caller's normals are not the facets') solved with first-order elements:
     its vertex pressures are rough there, while its total force and contact area can be trusted."""
@@ -149,7 +164,9 @@ class MatchedContact3DResult(ResultSurface):
     """Per body (tuples in body order): nodal displacement (N, 3) m, element strain and stress (T, 3, 3) (Pa), the
     applied load, the reaction at the prescribed components (K u - load - contact force there, zero elsewhere) and the
     nodal contact force, all (N, 3) in N. ``contact``: one MatchedContactSurface3DResult per pair; ``iterations``: the
-    active sets tried; ``complementarity_residual``: max_i |p_i g_i| (N m)."""
+    active sets tried; ``complementarity_residual``: max_i |p_i g_i| (N m); ``factorized``: whether the contact's matrix
+    was factored (False: its solves by iteration, ``before_factorization``); ``inner_iterations``: the conjugate-gradient
+    iterations of those solves over all sets (0 when factored)."""
     UNITS = MappingProxyType({"displacement": "m", "strain": "1", "stress": "Pa", "applied_force": "N",
                               "reaction_force": "N", "contact_force": "N", "complementarity_residual": "N m"})
     BASIS = "3d"
@@ -163,6 +180,8 @@ class MatchedContact3DResult(ResultSurface):
     contact: tuple
     iterations: int
     complementarity_residual: float
+    factorized: bool
+    inner_iterations: int
 
 
 # ----------------------------------------------------------------------------- bodies and pairs
@@ -523,8 +542,9 @@ class _IterativeInner:
 
     KEEP = 100
 
-    def __init__(self, S_full, held, coordinates, interpolation, free):
+    def __init__(self, S_full, held, coordinates, interpolation, free, clock):
         from . import _amg
+        self.clock = clock
         self.cycle, _ = _amg.two_level_elastic_preconditioner(S_full, held, coordinates, interpolation)
         self.S = S_full[free][:, free].tocsr()
         self.X = np.zeros((len(free), 0))
@@ -540,6 +560,7 @@ class _IterativeInner:
 
         def step(_):
             count[0] += 1
+            self.clock.check(count[0])
         M = spla.LinearOperator(self.S.shape, matvec=self.cycle, dtype=float)
         x, info = spla.cg(self.S, b, x0=x0, rtol=self.rtol, atol=0.0, maxiter=INNER_LIMIT, M=M, callback=step)
         if info:
@@ -579,11 +600,34 @@ def _interpolation(systems, offsets):
     return I, np.concatenate(coarse)
 
 
+class _Clock:
+    """The time limit of a solve: ``check()`` raises ``ContactTimeLimitError`` once ``limit`` s have passed since
+    ``start`` (time.monotonic()); ``limit`` None never. Counts the sets begun, the solves and the set's size."""
+
+    def __init__(self, start, limit):
+        self.start, self.limit = start, limit
+        self.sets = self.solves = self.set_size = 0
+        self.iterations = []                                                             # per finished iterative solve
+
+    def check(self, running=0):
+        if self.limit is None:
+            return
+        elapsed = time.monotonic() - self.start
+        if elapsed >= self.limit:
+            done = int(sum(self.iterations)) + int(running)
+            raise ContactTimeLimitError(
+                f"the contact solve stopped at its time limit of {self.limit:g} s after {elapsed:.1f} s: {self.sets} active "
+                f"sets begun, {self.solves} solves with the contact's matrix ({done} conjugate-gradient iterations), "
+                f"{self.set_size} contact vertices in the current set", duration=elapsed, sets=self.sets,
+                inner_solves=self.solves, inner_iterations=done, set_size=self.set_size)
+
+
 class _Once:
     """One Cholesky factor of K + r G^T W^-1 G for every active set; the pressures by GMRES."""
 
-    def __init__(self, K, G, w, free, points, groups, weight=1.0, iterative=None):
+    def __init__(self, K, G, w, free, points, groups, weight=1.0, iterative=None, clock=None):
         self.free, self.K, self.G, self.w = free, K, G, w
+        self.clock = clock if clock is not None else _Clock(time.monotonic(), None)
         self.Gf = G[:, free].tocsr()
         self.able = np.asarray(abs(self.Gf).sum(axis=1)).ravel() > 1e-9 * w
         Kf = K[free][:, free]
@@ -595,7 +639,8 @@ class _Once:
             held, coordinates, interpolation = iterative
             G_on = G[self.able]
             S_full = (K + self.r * (G_on.T @ sp.diags(1 / w[self.able]) @ G_on)).tocsr()
-            self.lu = _IterativeInner(S_full, held, coordinates, interpolation, free)
+            self.lu = _IterativeInner(S_full, held, coordinates, interpolation, free, self.clock)
+            self.clock.iterations = self.lu.iterations
             return
         S = (Kf + self.r * (on.T @ sp.diags(1 / w[self.able]) @ on)).tocsc()
         S.sum_duplicates()
@@ -607,12 +652,17 @@ class _Once:
             raise ValueError(f"the stiffness with every contact pressed is not positive definite ({exc}); the supports and "
                              "contacts do not hold the bodies, or an element is degenerate") from None
 
+    def _solve(self, b):
+        self.clock.check()
+        self.clock.solves += 1
+        return self.lu.solve(b)
+
     def solve(self, f, u, history, limit):
         right, gap0 = (f - self.K @ u)[self.free], self.G @ u
         on, w, r = np.flatnonzero(self.able), self.w, self.r
         Gon = self.Gf[on]
         getattr(self.lu, "tolerance", lambda t: None)(TOLERANCE)
-        base = self.lu.solve(right - r * (Gon.T @ (gap0[on] / w[on])))
+        base = self._solve(right - r * (Gon.T @ (gap0[on] / w[on])))
         g_base = (gap0 + self.Gf @ base)[on]
         active = np.ones(len(on), bool)
         size = np.sqrt(w[on])                                                           # symmetric scaling of y and the gaps
@@ -620,10 +670,11 @@ class _Once:
         seen, now = [active.copy()], ROUGH
         for iteration in range(1, limit + 1):
             history(on[active])
+            self.clock.sets, self.clock.set_size = iteration, int(active.sum())
             getattr(self.lu, "tolerance", lambda t: None)(now)
 
             def act(z, active=active):
-                g = Gon @ self.lu.solve(Gon.T @ (z / size))
+                g = Gon @ self._solve(Gon.T @ (z / size))
                 return np.where(active, r * g, w[on] * z / size - r * g) / size
             b = np.where(active, -r * g_base, r * g_base) / size
             z, info = spla.gmres(spla.LinearOperator((len(on),) * 2, matvec=act, dtype=float), b, x0=y * size, rtol=now,
@@ -638,7 +689,7 @@ class _Once:
                 continue
             if np.array_equal(new, active):
                 getattr(self.lu, "tolerance", lambda t: None)(TOLERANCE)
-                x = base + self.lu.solve(Gon.T @ y)
+                x = base + self._solve(Gon.T @ y)
                 out = u.copy()
                 out[self.free] = x
                 p = np.zeros(len(w))
@@ -651,7 +702,7 @@ class _Once:
         raise ContactConvergenceError(f"the active set did not settle within {limit} iterations", None)
 
 
-def solve_matched_contact_3d(bodies, contact_pairs, *, normals=None, before_factorization=None):
+def solve_matched_contact_3d(bodies, contact_pairs, *, normals=None, before_factorization=None, duration=None):
     """Frictionless contact of P1 bodies on faces that match node for node; supports and contacts hold them together.
 
     bodies: a sequence of ``ElasticBody3D``, its mesh a Mesh3D (four-node tetrahedra) or a QuadraticMesh3D or
@@ -668,12 +719,24 @@ def solve_matched_contact_3d(bodies, contact_pairs, *, normals=None, before_fact
     much less memory and much more time. Anything else factors as without it. With four-node elements only, it is not
     asked.
 
+    duration: None (no limit) or the s from the call after which the solve stops itself, between the solves with the
+    contact's matrix and between their conjugate-gradient iterations (a factorization under way runs to its end), by
+    raising ``ContactTimeLimitError`` with the seconds used, the sets begun, the solves and iterations so far and the
+    current set's size. A solve that ends in time is the same as without it.
+
     Raises ``ContactHoldingError`` when supports and contacts do not hold the bodies (before or after the solve) and
     ``ContactConvergenceError`` when the active set does not settle. Warns ``CoarseContactWarning`` or
     ``ContactPressureWarning`` (of ``galerkin.contact3d``, by its rules) for a pressing patch too few elements across or
     deep for its force or its largest pressure, and ``CurvedContactWarning`` for a pair whose
     normals are not its facets'. Returns a ``MatchedContact3DResult``.
     """
+    start = time.monotonic()
+    if duration is not None:
+        if isinstance(duration, bool) or not isinstance(duration, (int, float, np.integer, np.floating)):
+            raise TypeError("duration must be None or a number of seconds")
+        duration = float(duration)
+        if not math.isfinite(duration) or duration < 0.0:
+            raise ValueError("duration must be finite and at least 0 s")
     bodies, contact_pairs = list(bodies), list(contact_pairs)
     if not bodies:
         raise ValueError("at least one body is required")
@@ -738,8 +801,9 @@ def solve_matched_contact_3d(bodies, contact_pairs, *, normals=None, before_fact
             held_mask = np.zeros(offsets[-1], dtype=bool)
             held_mask[fixed] = True
             iterative = (held_mask, points, _interpolation(systems, offsets))
+    clock = _Clock(start, duration)
     once = _Once(K, G, w, free_dofs, points[free_dofs // 3], group[free_dofs // 3],
-                 CONTACT_HELD_WEIGHT if held_by_contact else 1.0, iterative)
+                 CONTACT_HELD_WEIGHT if held_by_contact else 1.0, iterative, clock)
     u = np.zeros(offsets[-1])
     u[fixed] = values
     history, rows = [], np.concatenate([[0], np.cumsum([len(pr["nodes"]) for pr in pairs])])
@@ -751,6 +815,9 @@ def solve_matched_contact_3d(bodies, contact_pairs, *, normals=None, before_fact
         u, p, iterations = once.solve(f, u, record, SET_LIMIT)
     except ContactConvergenceError as exc:
         raise ContactConvergenceError(str(exc), tuple(history)) from None
+    except ContactTimeLimitError as exc:
+        exc.history = tuple(history)
+        raise
 
     # after the solve: fixed
     g = G @ u
@@ -802,7 +869,8 @@ def solve_matched_contact_3d(bodies, contact_pairs, *, normals=None, before_fact
         warn_patch(i, systems[pr["slave"]]["x"], pr["faces"][:, :3], pr["nodes"], pressing[rows_i], wi * pi, pi, moved)
     return MatchedContact3DResult(**{k: tuple(v) for k, v in out.items()}, contact=tuple(surfaces),
                                   iterations=int(iterations),
-                                  complementarity_residual=float(np.abs(p * g).max()) if len(p) else 0.0)
+                                  complementarity_residual=float(np.abs(p * g).max()) if len(p) else 0.0,
+                                  factorized=iterative is None, inner_iterations=int(sum(clock.iterations)))
 
 
 # ----------------------------------------------------------------------------- normals of CAD faces

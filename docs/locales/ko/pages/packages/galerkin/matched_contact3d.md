@@ -54,6 +54,10 @@ result.contact[0].normal_force          # N
   `galerkin[amg]`)으로 풀며, 각 풀이는 그때까지 모아 둔 해에서 시작합니다. CAD 판 미지수 301,635개에서 분해는 11.0 GB였고
   이 방법은 2.2~2.4 GB였으며, 한 스레드로 분해는 309 s, 이 방법은 946~2,486 s였습니다. 다른 답이면 분해하며, 없을 때와
   같은 비트입니다. 4절점 요소만 있으면 묻지 않습니다.
+- `duration`: `None`(제한 없음) 또는 호출부터 센 초이며, 이 시간이 지나면 접촉 행렬로 푸는 일 사이와 그 켤레 기울기
+  반복 사이에서 풀이가 스스로 멈춥니다. 진행 중인 분해는 끝까지 갑니다. 멈추면 `duration`(쓴 초), `sets`(시작한 활성
+  집합 수), `inner_solves`, `inner_iterations`, `set_size`(풀던 집합의 접촉 꼭짓점 수), `history`(시도한 집합)를 담아
+  `ContactTimeLimitError`를 냅니다. 시간 안에 끝난 풀이는 없을 때와 같은 비트입니다.
 - `normals`: `None`이거나 쌍마다 하나씩, `None` 또는 `callable(points (Q, 3), facet_normals (Q, 3)) -> (Q, 3)`입니다.
   접촉 삼각형의 적분점에서 slave 곡면의 바깥 단위 법선(예: CAD 면 자체의 법선)을 줍니다. `None`이면 면 삼각형의 법선을
   씁니다. 법선은 1e-6 안에서 단위 벡터이고 slave 물체 바깥을 향해야 합니다.
@@ -121,7 +125,8 @@ GMRES 풀이 29번(r×1에서 69번; 99 s 대 258 s), 14,117개에서 2,120번�
 
 `MatchedContact3DResult`는 물체마다 변위 (N, 3) m, 변형률과 응력 (T, 3, 3), 가한 하중, 정해진 성분의 반력, 절점
 접촉력 (N, 3) N을 담습니다. 또 쌍마다 `MatchedContactSurface3DResult` 하나씩인 `contact`, `iterations`,
-`complementarity_residual`(max |p_i g_i|, N m)을 담습니다.
+`complementarity_residual`(max |p_i g_i|, N m)을 담습니다. `factorized`는 접촉 행렬을 분해했는지(`before_factorization`이
+`False`를 답했으면 `False`), `inner_iterations`는 모든 집합에 걸친 그 풀이의 켤레 기울기 반복 수(분해했으면 0)입니다.
 
 | 필드 | 단위 | 뜻 |
 |---|---|---|

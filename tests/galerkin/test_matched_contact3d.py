@@ -780,3 +780,48 @@ def test_second_order_without_a_factor_gives_the_factors_answer(case):
     same = solve_matched_contact_3d(bodies, pairs, before_factorization=lambda n: True)      # factored: the same bits
     for u, v in zip(direct.displacement, same.displacement):
         assert np.array_equal(u, v)
+    assert direct.factorized and direct.inner_iterations == 0 and same.factorized
+    assert not iterated.factorized and iterated.inner_iterations > 0
+
+
+class _Ticks:
+    """A clock for ``matched.time``: each reading one second later."""
+
+    def __init__(self):
+        self.now = 0.0
+
+    def monotonic(self):
+        self.now += 1.0
+        return self.now
+
+
+@pytest.mark.parametrize("route", ["factored", "iterated"])
+def test_a_durationtops_the_solve_and_says_how_far_it_came(monkeypatch, route):
+    """duration: the solve stops itself between the solves with the contact's matrix and between their iterations,
+    raising ContactTimeLimitError with the seconds used, sets, solves, iterations and the set's size; a limit it keeps
+    gives the same bits as none."""
+    linear, bodies, pairs = column(2)
+    kwargs = {}
+    if route == "iterated":
+        pytest.importorskip("pyamg")
+        meshes = _second(linear)
+        lift = {(int(i), 2): -1e-6 for i in np.unique(meshes[1].tagged_faces["z1"])}
+        bodies = [body(meshes[0], {**symmetric(meshes[0]), **hold(meshes[0], "z0", 2)}),
+                  body(meshes[1], {**symmetric(meshes[1]), **lift})]
+        kwargs = dict(before_factorization=lambda n: False)
+    free = solve_matched_contact_3d(bodies, pairs, **kwargs)
+    kept = solve_matched_contact_3d(bodies, pairs, duration=1e6, **kwargs)
+    for u, v in zip(free.displacement, kept.displacement):
+        assert np.array_equal(u, v)
+    with pytest.raises(matched.ContactTimeLimitError, match="time limit of 0 s") as stopped:
+        solve_matched_contact_3d(bodies, pairs, duration=0, **kwargs)
+    assert stopped.value.sets == 0 and stopped.value.inner_solves == 0 and stopped.value.duration >= 0
+    monkeypatch.setattr(matched, "time", _Ticks())
+    with pytest.raises(matched.ContactTimeLimitError) as stopped:
+        solve_matched_contact_3d(bodies, pairs, duration=5 if route == "factored" else 60, **kwargs)
+    e = stopped.value
+    assert e.duration >= 5 and e.sets >= 1 and e.set_size > 0 and len(e.history) == e.sets
+    assert e.inner_solves >= 1 and (e.inner_iterations > 0) == (route == "iterated")
+    for bad, kind in ((-1.0, ValueError), (float("inf"), ValueError), ("10", TypeError), (True, TypeError)):
+        with pytest.raises(kind, match="duration"):
+            solve_matched_contact_3d(bodies, pairs, duration=bad)
