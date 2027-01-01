@@ -406,7 +406,9 @@ export function addLayer(doc,v,layout=null){
 export function removeLayer(doc,key,name,layout=null){
  const out=copy(doc),{e}=entryOf(out);if(!['perforated_plates','acoustic_screens','porous_regions'].includes(key)||!e[key]?.[name])fail(`No ${name} in ${key}.`);
  if(key==='porous_regions'){if(e[key][name].frame==='moving')dropMounting(out,e,name,layout,true);
-  for(const f of component(out).features??[])if(f.name===name)f.material=gasName(out);}
+  for(const f of component(out).features??[])if(f.name===name)f.material=gasName(out);
+  // a plate that touched it touches gas now, unless another absorber lies on its other side
+  for(const [plate,p] of Object.entries(e.perforated_plates??{})){const pair=pairOf(out,plate,layout);if(pair?.includes(name)&&!pair.some(r=>r!==name&&porousOf(e).includes(r)))delete p.porous_contact;}}
  delete e[key][name];if(!Object.keys(e[key]).length)delete e[key];return out;}
 
 /** The tree row a document path names. */
