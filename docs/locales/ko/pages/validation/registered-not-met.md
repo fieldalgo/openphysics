@@ -481,6 +481,54 @@
 
 ### [compressible_flow.md](../packages/galerkin/compressible_flow.md)
 
+- **항목** ([축대칭 유동](../packages/galerkin/compressible_flow.md#축대칭-유동)): Id: R2; 사례: 원뿔 노즐(입구 반지름 0.15 m, 목 0.10 m와 0.10 m 호, 출구 0.15 m), p0 5 bar, T0 300 K, 초음속 출구, 0.9 p0 정지에서 시작해 6.80 ms까지; h 10, 5 mm; 측정: 유량은 질식 유량의 +22.4 %, +16.3 %; 출구 Mach 0.54, 0.49 대 2.33; 판정: **등록, 미충족**: 시동 중에 실행이 끝남(아래)
+  - **원인:** "시동 중에 실행이 끝남"
+  - **다음 조치:** "낮은 압력에서 시작하거나"
+  - **영향:** 2D 압축성 유동: 이상기체의 Euler·Navier–Stokes 방정식: 확립되지 않음: "유량은 질식 유량의 +22.4 %, +16.3 %"
+- **항목** ([축대칭 유동](../packages/galerkin/compressible_flow.md#축대칭-유동)): Id: R2b; 사례: 시동 뒤(20.4 ms): 목 0.09 m, 출구 0.13 m 노즐(미리 돌리지 않음), h 10, 5 mm; 측정: 유량 +0.05 %, −0.38 %; 출구 Mach −0.96 %, −0.46 %(면적–Mach 관계로 2.245); 자리 잡음; 판정: 2 % 안: 충족; 두 격자의 출구 Mach 차 0.51 %(기준 0.5 %): **등록, 미충족**
+  - **원인:** 문서에 없음
+  - **다음 조치:** 문서에 없음
+  - **영향:** 2D 압축성 유동: 이상기체의 Euler·Navier–Stokes 방정식: 확립되지 않음: "두 격자의 출구 Mach 차 0.51 %"
+- **항목** ([축대칭 유동](../packages/galerkin/compressible_flow.md#축대칭-유동)): Id: R3; 사례: Mach 2·3, 15°·20° Taylor–Maccoll 원뿔, R_base/20과 /40; 측정: /40에서 충격각 −0.13° ~ +0.11°, 원뿔 압력 −0.45 % ~ −0.98 %; 판정: 한 조항 빼고 충족: Mach 3, 15°에서 충격각 오차가 세분할 때 0.097°에서 0.114°로 커짐(**등록, 미충족**)
+  - **원인:** 문서에 없음
+  - **다음 조치:** 문서에 없음
+  - **영향:** 2D 압축성 유동: 이상기체의 Euler·Navier–Stokes 방정식: 확립되지 않음: "충격각 오차가 세분할 때 0.097°에서 0.114°로 커짐"
+- **항목** ([축대칭 유동](../packages/galerkin/compressible_flow.md#축대칭-유동)): Id: R4; 사례: 축 위에 중심을 둔 10 bar 구(1 bar 속), h 5 mm, 1차원 구 대칭 해와 비교; 측정: 밀도 L1: 축 방향 2.27 %, 45° 0.85 %, 반지름 0.87 %; 충격파 반지름 2 h 안; 방향 간 퍼짐 2.40 %; 판정: 방향별 충족; **퍼짐은 등록, 미충족(기준 2 %)**
+  - **원인:** "벽 가열의 축판입니다"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 2D 압축성 유동: 이상기체의 Euler·Navier–Stokes 방정식: 확립되지 않음: "방향 간 퍼짐 2.40 %"
+- **항목** ([축대칭 유동](../packages/galerkin/compressible_flow.md#축대칭-유동)): Id: A1; 기준: 틀린 실행이 6개 나올 때까지의 무딘 물체 실행(M 2.4–4.5, 면 반지름 0.08–0.12 m, h 21–42 mm)에서 틀린 것 모두 경고; 측정: 9개 실행에서 틀린 것 6개. 경고됨: −22 %, −14 %, −27 %. **경고 없음:** −9.3 %(M 4.5, 33 mm), −7.3 %(M 3.8, 0.08 m, 28 mm), −5.6 %(M 3.6, 21 mm). 미리 큐에 들어간 10번째(세지 않음): −7.5 %, 경고 없음; 판정: **등록, 미충족**
+  - **원인:** "5–10 % 틀린 거친 면을 놓쳐 대체했습니다"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 2D 압축성 유동: 이상기체의 Euler·Navier–Stokes 방정식: 확립되지 않음: "−9.3 %(M 4.5, 33 mm)"
+- **항목** ([축대칭 유동](../packages/galerkin/compressible_flow.md#축대칭-유동)): Id: A2; 기준: 맞는 실행 10개 이상(평면 5개 이상)에서 경고 없음; 측정: 맞는 실행 3개, 모두 조용함: 노즐 예제(유량 −0.86 %), 배압 3.5 bar 평면 노즐(−0.89 %), M 4·13 mm 무딘 면(−0.36 %). 나머지는 1 % 밖: 원뿔 예제는 끝 옆에서 −6.8 %, 무딘 면 −1.2 ~ −2.1 %, 평면 계단 둘은 계단이 유입을 막음(W-INFLOW-SHOCKED). 평면 쐐기 둘은 측정 스크립트 오류를 고친 뒤 다시 잼(풀이는 그대로): 가장 나쁜 벽 칸 +2.3 %, −13.4 %; 판정: **등록, 미충족**(맞는 실행 부족)
+  - **원인:** "나머지는 1 % 밖"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 2D 압축성 유동: 이상기체의 Euler·Navier–Stokes 방정식: 확립되지 않음: "맞는 실행 3개, 모두 조용함"
+- **항목** ([축대칭 유동](../packages/galerkin/compressible_flow.md#축대칭-유동)): Id: A3; 기준: 경고된 실행을 권한 크기로 다시: 5 % 안이거나 다시 경고; 측정: M 3.5·9.2 mm −8.0 %, M 2.8·12 mm −10.5 %: 둘 다 W-NOT-STEADY만. 0.09 m 면 10.8 mm −18 %, 다시 경고(5.4 mm 권함; 5.4 mm에서 −16.7 %, 다시 경고, 2.7 mm 권함). 평면 M 4·7 mm −2.3 %; 판정: **등록, 미충족**: 두 재실행이 5 % 넘게 틀리고 W-NOT-STEADY만 가짐
+  - **원인:** "h 10.8 mm와 5.4 mm에서도 거품에 머물렀습니다"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 2D 압축성 유동: 이상기체의 Euler·Navier–Stokes 방정식: 확립되지 않음: "M 3.5·9.2 mm −8.0 %"
+- **항목** ([축대칭 유동](../packages/galerkin/compressible_flow.md#축대칭-유동)): Id: A4; 기준: 둘째 가지: 앞면 요소 4개보다 얇은 충격층을 경고; 새 면 20개(축대칭 12, 평면 8); 측정: 틀린 실행 14개: W-STAGNATION-LOW로 경고 8개(그중 층 가지 3개), 다른 코드만 4개(W-NOT-STEADY, W-EXTRAPOLATED-INFLOW), **아무것도 없음 2개**(M 3.7·0.12 m·22 mm −7.1 %, 층 요소 4.2개; 평면 M 3.6·0.08 m·28 mm −7.5 %, 5.0개). 맞는 실행 하나(+0.6 %)는 층 가지가 경고함. 층 가지로 경고된 4개를 이격/5로 다시: −0.6 %, +4.1 %, −3.8 %(다시 경고), −13 %(다시 경고, 거품); 판정: **등록, 미충족**(말없이 틀린 실행 2개); 재실행은 충족
+  - **원인:** "5–10 % 틀린 거친 면을 놓쳐 대체했습니다"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 2D 압축성 유동: 이상기체의 Euler·Navier–Stokes 방정식: 확립되지 않음: "아무것도 없음 2개"
+- **항목** ([축대칭 유동](../packages/galerkin/compressible_flow.md#축대칭-유동)): Id: A5; 기준: 정체점을 pitot 압력과 비교(±3 %, 정면으로 닿는 가장 느린 칸과 축 칸); 새 무딘 면 20개와 적용 밖 물체 8개; 측정: 틀린 실행 12개 모두 경고. 맞는 실행 1개(조용함), 3개를 요구함. 적용 밖 8개 중 앞 원반 뒤의 면이 경고됨(−70 %; 상류 선이 원반 옆을 지남); 원뿔, 쐐기, 가시, 원뿔-플레어, 아음속 흐름은 조용함; 판정: 틀린 실행은 충족; **등록, 미충족**(거짓 경고; 맞는 실행 부족)
+  - **원인:** "상류 선이 원반 옆을 지남"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 2D 압축성 유동: 이상기체의 Euler·Navier–Stokes 방정식: 확립되지 않음: "맞는 실행 1개(조용함), 3개를 요구함"
+- **항목** ([축대칭 유동](../packages/galerkin/compressible_flow.md#축대칭-유동)): Id: C1; 기준: 확산부에 충격파가 서는 짧은 노즐이 풀림(예제 노즐, 아음속 유출 2.7–3.6 bar, h 22·28 mm); 측정: 8개 중 6개가 E-SOLVE-STOPPED(출구로 기체가 들어온 뒤 흐름이 깨짐). 3.4 bar·22 mm와 3.6 bar·28 mm는 풀림(유량 −0.85 %, −0.86 %); 판정: **등록, 미충족**: 고치지 않음(들어오는 기체의 저장조 상태가 저장된 평면 풀이 19개를 바꾸고 풀리던 6개를 멈추게 함)
+  - **원인:** "고치지 않음(들어오는 기체의 저장조 상태가 저장된 평면 풀이 19개를 바꾸고 풀리던 6개를 멈추게 함)"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 2D 압축성 유동: 이상기체의 Euler·Navier–Stokes 방정식: 확립되지 않음: "8개 중 6개가 E-SOLVE-STOPPED"
+- **항목** ([축대칭 유동](../packages/galerkin/compressible_flow.md#축대칭-유동)): Id: C3; 기준: 출구 뒤 곧은 관 0.9 m(출구 반지름의 6배)로 2.8·3.2·3.6 bar에서 답을 얻음(h 28 mm); 측정: 3.6 bar 정상, 유량 −0.93 %. 2.8·3.2 bar는 멈춤(52, 36 ms); 판정: **등록, 미충족**: 문구가 이를 권하지 않음
+  - **원인:** "출구 뒤 0.9 m 관은 3.6 bar에서만 도움이 됐습니다"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 2D 압축성 유동: 이상기체의 Euler·Navier–Stokes 방정식: 확립되지 않음: "2.8·3.2 bar는 멈춤"
+- **항목** ([축대칭 유동](../packages/galerkin/compressible_flow.md#축대칭-유동)): Id: B2; 기준: 충격파가 옆면에 닿지 않는 맞는 실행 10개 이상에서 경고 없음; 측정: 그런 실행 7개(옆면을 바깥으로 옮긴 원뿔 6개, 원뿔 예제), 모두 조용함; 판정: **등록, 미충족**(10개가 아니라 7개)
+  - **원인:** 문서에 없음
+  - **다음 조치:** 문서에 없음
+  - **영향:** 2D 압축성 유동: 이상기체의 Euler·Navier–Stokes 방정식: 확립되지 않음: "그런 실행 7개"
 - **항목** ([검증](../packages/galerkin/compressible_flow.md#검증)): Id: K1; 사례: Quirk의 홀짝 시험: 200 × 20 분할 정사각형 통로를 내려가는 마하 6 충격, 중심선 절점을 ±1e-6 h 이동; 판정 기준: 대책을 켜면 최대 \|v\| / 충격 속도 ≤ 1e-3; 측정: **대책을 켜면 0.244(순수 HLLC 0.078): 등록, 미충족**
   - **원인:** "정렬된 분할 정사각형 삼각형에서는 움직이는 마하 6 충격 자체가 벽 근처에 가로 속도를 만듭니다"
   - **다음 조치:** 문서에 없음
@@ -4034,6 +4082,10 @@
 
 ### [compressible_flow2d.md](../packages/simcase/compressible_flow2d.md)
 
+- **항목** ([압축성 유동 문서(`flow.compressible2d`)](../packages/simcase/compressible_flow2d.md#압축성-유동-문서flowcompressible2d)): - [`compressible_conical_nozzle.json`](../../../../../examples/simcase/compressible_conical_nozzle.json): 원뿔 수축–확대 노즐(입구 반지름 0.15 m, 목 0.10 m, 출구 0.15 m), 5 bar·300 K 유입, 초음속 출구, **1 bar 정지에서 시작**(전압에 가까운 압력에서 시작하면 노즐은 천천히 시동됨: 엔진 쪽 참조), 요소 30 mm, 14.63 ms(음향 통과 10.3번); 45 s, 자리 잡음. 유량은 36.34 kg/s로 질식 유량 36.65 kg/s보다 0.86 % 작고, 출구 Mach는 2.31 대 2.33입니다. `I-STARTUP-MISUSE` 둘(노즐이 시동되는 동안 초음속 유출로 기체가 들어오고 유입이 잘림, 둘 다 마지막 1/10 전)을 알립니다. 경고가 아닌 정보이며 시동에서는 예상되는 것입니다. 연구는 처음의 더 고운 꼴이 291 s, 2,589 s로 등록 한계 60 s를 넘었음을 기록했고(등록, 미충족), 이 거친 꼴은 그 뒤에 골랐습니다.
+  - **원인:** 문서에 없음
+  - **다음 조치:** 문서에 없음
+  - **영향:** 압축성 유동 문서(`flow.compressible2d`): 확립되지 않음: "등록 한계 60 s를 넘었음"
 - **항목** ([유입·유출 조건의 오용](../packages/simcase/compressible_flow2d.md#유입유출-조건의-오용)): 무작위로 만든 옳은 유동 1,304개(충격파관, 폭발, 쐐기, 계단, 모서리, 피스톤, 밀도가 다른 기체로 들어가는 흐름)에서 규칙이 거부한 것은 없습니다. 출구 가까이에 높은 혹이 있는 아음속 유로 120개에서는 66개를 거부했고 52개를 돌려줬습니다. 돌려준 답에는 전엔탈피가 주어진 값의 2배를 넘는 셀이 없어야 했으나 둘에 있었습니다(등록 후 미충족, 질량의 0.1 %와 0.3 %). 앞선 표본 54개에서는 셋이었고, 그중 하나의 최고 압력은 공급의 4.4배였습니다. 앞서 무너졌다가 가라앉아 뜨거운 셀이 몇 개만 남은 것이라, 규칙이 잡기에는 기체의 양이 적습니다. 다섯 모두 `W-OUTFLOW-BACKFLOW`와 `W-NOT-STEADY`를 받습니다. 두 경고가 함께 나오면 결과를 쓰지 마십시오.
   - **원인:** "앞서 무너졌다가 가라앉아 뜨거운 셀이 몇 개만 남은 것이라, 규칙이 잡기에는 기체의 양이 적습니다."
   - **다음 조치:** 문서에 없음
@@ -5554,10 +5606,6 @@
   - **원인:** "시험의 한계가 다른 BLAS, LAPACK, SuperLU 빌드의 반올림"
   - **다음 조치:** "그런 한계와 첫 줄의 계수 4는 아직 정해지지 않았습니다."
   - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: 1.07e-9"
-- **항목** ([플랫폼의 반올림](platform-tests.md#플랫폼의-반올림)): 시험: `tests/galerkin/test_heat_balance_floor.py::test_f1_the_3d_rod_is_accepted`; 플랫폼: macOS; 등록 기준: the rod's conservation residual above 1e-10 (the case the rule is for); 그곳에서 잰 값: 7.0e-11; Linux: above 1e-10; 판정: 등록, 미충족 (macOS)
-  - **원인:** "시험의 한계가 다른 BLAS, LAPACK, SuperLU 빌드의 반올림"
-  - **다음 조치:** "그런 한계와 첫 줄의 계수 4는 아직 정해지지 않았습니다."
-  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: 7.0e-11"
 - **항목** ([플랫폼의 반올림](platform-tests.md#플랫폼의-반올림)): 시험: `tests/galerkin/test_transient_buoyant_flow.py::test_kelvin_m_a_slow_phase_at_a_few_eps_is_no_rounding_stop`; 플랫폼: macOS; 등록 기준: error <= 5 eps 300 / 3e-12 (0.111); 그곳에서 잰 값: 0.192; Linux: within; 판정: 등록, 미충족 (macOS)
   - **원인:** "시험의 한계가 다른 BLAS, LAPACK, SuperLU 빌드의 반올림"
   - **다음 조치:** "그런 한계와 첫 줄의 계수 4는 아직 정해지지 않았습니다."
@@ -5638,10 +5686,10 @@
   - **원인:** "메시가 다르고, 그에 달린 결과도 시험의 정밀도에서 다릅니다."
   - **다음 조치:** "플랫폼 사이에 메시가 같아지면 다시 잽니다."
   - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: 5.05 %"
-- **항목** ([메시 생성기의 반올림](platform-tests.md#메시-생성기의-반올림)): 시험: `tests/simcase/test_em_electrostatic_actuation2d.py::test_a_soft_block_with_corners_keeps_its_limit_and_warns`; 플랫폼: macOS; 등록 기준: its warning codes; 그곳에서 잰 값: W-ACTUATION-MESH differs; Linux: as registered; 판정: 등록, 미충족 (macOS)
+- **항목** ([메시 생성기의 반올림](platform-tests.md#메시-생성기의-반올림)): 시험: `tests/simcase/test_em_electrostatic_actuation2d.py::test_a_soft_block_with_corners_keeps_its_limit_and_warns`; 플랫폼: macOS; 등록 기준: its warning codes; 그곳에서 잰 값: W-ACTUATION-EARLY-INSTABILITY as well: the loss of stability counted on a state before the voltage maximum; Linux: the loss at the voltage maximum, 1439.75 V, whose lowest stiffness eigenvalue is -3.4e-10 (1.4e-2 one state before); 판정: 등록, 미충족 (macOS)
   - **원인:** "메시가 다르고, 그에 달린 결과도 시험의 정밀도에서 다릅니다."
   - **다음 조치:** "플랫폼 사이에 메시가 같아지면 다시 잽니다."
-  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: W-ACTUATION-MESH differs"
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: W-ACTUATION-EARLY-INSTABILITY as well: the loss of stability counted on a state before the voltage maximum"
 - **항목** ([메시 생성기의 반올림](platform-tests.md#메시-생성기의-반올림)): 시험: `tests/simcase/test_homogenization_mesh_warning.py::test_two_errors_that_cancel_are_told`; 플랫폼: macOS; 등록 기준: the warning names the effective stiffness; 그곳에서 잰 값: names the shear modulus yz; Linux: as registered; 판정: 등록, 미충족 (macOS)
   - **원인:** "메시가 다르고, 그에 달린 결과도 시험의 정밀도에서 다릅니다."
   - **다음 조치:** "플랫폼 사이에 메시가 같아지면 다시 잽니다."
@@ -5690,10 +5738,10 @@
   - **원인:** "제품의 결정이나 다른 작업이 남았습니다"
   - **다음 조치:** "각 항목은 결정이 날 때까지 둡니다."
   - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: not refused"
-- **항목** ([결정 대기](platform-tests.md#결정-대기)): 시험: `tests/simcase/test_richards2d_step_check.py::test_the_warning_comes_first_whatever_the_share`; 플랫폼: macOS; 등록 기준: each large change's shares above the limit; 그곳에서 잰 값: not all; Linux: all; 판정: 등록, 미충족 (macOS)
+- **항목** ([결정 대기](platform-tests.md#결정-대기)): 시험: `tests/simcase/test_richards2d_step_check.py::test_the_warning_comes_first_whatever_the_share`; 플랫폼: macOS; 등록 기준: each large change's shares above the limit; 그곳에서 잰 값: not all: the bottom inflow's estimate passes 0.03 with a share of 7e-9; Linux: all: the bottom inflow's estimate is 0.026 (share 7e-9), at the onset of drainage, which the coarse run's own halving decides; 판정: 등록, 미충족 (macOS)
   - **원인:** "제품의 결정이나 다른 작업이 남았습니다"
   - **다음 조치:** "각 항목은 결정이 날 때까지 둡니다."
-  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: not all"
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: not all: the bottom inflow's estimate passes 0.03 with a share of 7e-9"
 - **항목** ([결정 대기](platform-tests.md#결정-대기)): 시험: `tests/simcase/test_electrochemistry_start_review.py::test_a_restart_that_reaches_a_clearly_negative_concentration_is_refused`; 플랫폼: macOS; 등록 기준: the 10 s step from 0 V is refused; 그곳에서 잰 값: warned (the first attempt converged); Linux: refused; 판정: 등록, 미충족 (macOS)
   - **원인:** "제품의 결정이나 다른 작업이 남았습니다"
   - **다음 조치:** "각 항목은 결정이 날 때까지 둡니다."
@@ -5710,10 +5758,6 @@
   - **원인:** "제품의 결정이나 다른 작업이 남았습니다"
   - **다음 조치:** "각 항목은 결정이 날 때까지 둡니다."
   - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: runs to its end"
-- **항목** ([결정 대기](platform-tests.md#결정-대기)): 시험: `tests/galerkin/test_species_transport_time_probe.py::test_gw_noise_alone_is_not_cut_for`; 플랫폼: Windows; 등록 기준: no step cut for rounding noise; 그곳에서 잰 값: 1 cut; Linux: 0; 판정: 등록, 미충족 (Windows)
-  - **원인:** "제품의 결정이나 다른 작업이 남았습니다"
-  - **다음 조치:** "각 항목은 결정이 날 때까지 둡니다."
-  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: 1 cut"
 - **항목** ([결정 대기](platform-tests.md#결정-대기)): 시험: `tests/simcase/test_studio_cad_memory.py::test_the_watchdog_refuses_a_child_that_allocates_past_its_limit`; 플랫폼: macOS; 등록 기준: peak_mb within the watchdog's threshold + 55 MB; 그곳에서 잰 값: 378.9 to 429 MB against 376; Linux: within; 판정: 등록, 미충족 (macOS)
   - **원인:** "제품의 결정이나 다른 작업이 남았습니다"
   - **다음 조치:** "각 항목은 결정이 날 때까지 둡니다."

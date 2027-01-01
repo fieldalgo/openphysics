@@ -1305,10 +1305,14 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # I-REST-BETWEEN-ONSETS of thermal.buoyant3d (a box of unequal widths at rest below its own mesh's onset): 465
     # and 71 until then.
     # W-CREEPING-INERTIA of flow.stokes2d and flow.stokes3d (the inertia a creeping flow leaves out): 466 and 328 until then.
-    assert len(codes) == 467
+    # W-STAGNATION-LOW of flow.compressible2d (a stagnation region in front of a wall below the total pressure an
+    # inviscid gas fed through the shock keeps): 467 and 329 until then.
+    # W-FSI-TIME-STEP, W-FSI-TIME-STEP-UNCHECKED, I-FSI-TIME-STEP-NOT-CHECKED and I-FSI-TIME-STEP-RINGING of
+    # fsi.transient2d's time-step check: 468, 330 and 72 until then.
+    assert len(codes) == 472
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 66
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 329
-    assert sum(1 for c in codes.values() if c["severity"] == "info") == 72
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 332
+    assert sum(1 for c in codes.values() if c["severity"] == "info") == 74
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
         assert c["en"] and c["ko"]
@@ -1872,7 +1876,9 @@ COMPRESSIBLE_FLOW_DOCUMENT_MENUS = {"flow_direction": ("1",), "maximum_cell_step
 # (output only).
 COMPRESSIBLE_FLOW_OUTPUT_ONLY = {"mach_number": "1", "density_residual": "kg/(m^3 s)",
                                  "boundary_impulse_per_depth": "N s/m", "step_time": "s", "step_signal_speed": "m/s", "boundary_pressure_integral_per_depth": "N/m",
-                                 "boundary_mass_flow_per_depth": "kg/(s m)", "boundary_force_per_depth": "N/m"}
+                                 "boundary_mass_flow_per_depth": "kg/(s m)", "boundary_force_per_depth": "N/m",
+                                 "boundary_impulse": "N s", "boundary_mass_flow": "kg/s", "boundary_force": "N",
+                                 "boundary_pressure_integral": "N"}
 # The registry additions of galerkin.response_spectrum3d (api inputs of a design spectrum and its missing-mass term).
 RESPONSE_SPECTRUM_MENUS = {"period": ("s", "ms"), "spectral_acceleration": ("mm/s^2", "m/s^2"),
                            "spectral_displacement": ("um", "mm", "m", "in"),
@@ -3541,7 +3547,9 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # nine components: 1232 until then.
     assert units.quantity("corner_stress").unit == "Pa" and "document" not in units.quantity("corner_stress").places
     # load_power_per_depth of simcase's fsi.transient2d (the energy check's load power): 1020 and 1360 until then.
-    assert len(units._ENTRIES) == 1021 and len(names) == 1361
+    # the axisymmetric form of galerkin.compressible_flow adds boundary_impulse, boundary_mass_flow, boundary_force and
+    # boundary_pressure_integral (results, over the revolution): 1021 and 1361 until then.
+    assert len(units._ENTRIES) == 1025 and len(names) == 1365
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
