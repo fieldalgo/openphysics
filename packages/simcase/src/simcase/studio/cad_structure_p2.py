@@ -259,11 +259,12 @@ def solve(lifted, el, temperature=None):
 def overlaps(lifted, u, contacts, skip=()):
     """Section 10's largest overlap of each separated pair after the solve, in mm, over every node of its two
     sides, vertex and edge (section 15.3: each side's nodes are its own). ``skip``: the tags of the pairs in contact,
-    which are meshed apart too but are not separated (cad_document_v17.md section 11.8)."""
+    which are meshed apart too but are not separated (cad_document_v17.md section 11.8). A pair with a body the solve
+    leaves out (a study's ``bodies``, cad_document_v16.md section 18) is not measured and not named."""
     mesh, nodes = lifted.mesh, lifted.nodes
     out = {}
     for c in contacts:
-        if c["state"] != "separated" or c["tag"] in skip:
+        if c["state"] != "separated" or c["tag"] in skip or not all(b in mesh.bodies for b in c["bodies"]):
             continue
         tag, (a, b) = c["tag"], c["bodies"]
         ta, tb = mesh.sides.get(a, {}).get(tag), mesh.sides.get(b, {}).get(tag)

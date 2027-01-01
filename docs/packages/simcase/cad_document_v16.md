@@ -2305,7 +2305,7 @@ conductivity.
 
 - **Record.** A structural record's `field` and `surface` hold the listed bodies only: `region_names` the listed
   bodies in the model's order, the nodes their tetrahedra use, and the faces exposed for the elastic solve (section
-  18.2). `values.bodies` has the listed bodies, and `values.unused_conditions`, the last key of `values`, lists by id
+  18.2). `values.bodies` has the listed bodies, `values.overlaps` names only the separated pairs whose two bodies are both listed (the other side of a pair with a left-out body is not in the mesh, so its overlap is not measured), and `values.unused_conditions`, the last key of `values`, lists by id
   the structural conditions that took no part (section 18.4), in the document's order, only with the key and only
   when there are any. A thermo-structural record keeps its structure's values under `values.structure`, so there
   the two are `values.structure.bodies` and `values.structure.unused_conditions`, the last key of
