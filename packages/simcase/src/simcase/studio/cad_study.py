@@ -23,7 +23,7 @@ import numpy as np
 
 from physmat.kernels import told_apart
 
-from . import cad_heat, cad_mesh, cad_replay
+from . import cad_contact_area, cad_heat, cad_mesh, cad_replay
 
 ANALYSIS_ADAPTER_VERSION = 1
 #: cad_document_v11.md section 10: structural records carry analysis_adapter 2
@@ -1484,15 +1484,17 @@ def solve_coupled_joule(mesh, inputs, report, keep=False, meshes=None):
     T = np.asarray(solved.temperature)
     q = base + (np.asarray(electric.joule_power_density, dtype=float) if loop is None else loop.joule)
     hv = _steady_values(mesh, inputs, T, q)
+    look = cad_contact_area.Look(emesh, inputs)
+    look.see(sigma, electric)
     values = dict(electric=ev, heat=hv, coupling=dict(iterations=history["iterations"],
                                                       temperature_change_k=history["temperature_change_k"],
                                                       conductivity_change_rel=history["conductivity_change_rel"]))
     if keep:
         return dict(values=values, temperatures=[T], saved=None, electric=electric, version=versions["heat"],
-                    joule=None if loop is None else loop.joule)
+                    joule=None if loop is None else loop.joule, contact=look.note())
     out = _field_and_surface(mesh, inputs, electric if loop is None else None, [T], None)
-    return dict(result="cad-joule-v3", solver_version=versions["heat"], values=values,
-                **_with_meshes(out, mesh, emesh, meshes, inputs, electric, loop))
+    return cad_contact_area.noted(dict(result="cad-joule-v3", solver_version=versions["heat"], values=values,
+                                       **_with_meshes(out, mesh, emesh, meshes, inputs, electric, loop)), look.note())
 
 
 def solve_transient_coupled_joule(mesh, inputs, report, keep=False, meshes=None):
@@ -1514,12 +1516,18 @@ def solve_transient_coupled_joule(mesh, inputs, report, keep=False, meshes=None)
     for node, kelvin in problem["prescribed"].items():
         initial[node] = kelvin
     c = coupling_of(study)
+    look, last = cad_contact_area.Look(emesh, inputs), {}
+
+    def interval_done(k):
+        look.see(last["sigma"], last["electric"])
+        report("heat", k)
     report("electric")
     try:
         T, joule, electric, history, levels, versions, sigma = solve_transient_joule3d_coupled(
             galerkin, times, initial, potentials, laws, problem, tolerance_k=c["tolerance_k"],
             iterations=c["iterations"], relaxation=c["relaxation"], heat_mesh=mesh.galerkin,
-            report=lambda k: report("heat", k), phase=lambda name: report(name, timing_only=True), transfer=loop)
+            report=interval_done, phase=lambda name: report(name, timing_only=True), transfer=loop,
+            on_electric=lambda sigma, electric: last.update(sigma=sigma, electric=electric))
     except cad_transfer.Refused as refused:
         return refused.answer
     except TableRangeError as exc:
@@ -1537,10 +1545,10 @@ def solve_transient_coupled_joule(mesh, inputs, report, keep=False, meshes=None)
     values = dict(electric=ev, heat=hv, coupling=history)
     if keep:
         return dict(values=values, temperatures=[T[i] for i in saved], saved=saved, electric=electric,
-                    version=versions["heat"], joule=None if loop is None else loop.joule)
+                    version=versions["heat"], joule=None if loop is None else loop.joule, contact=look.note())
     out = _field_and_surface(mesh, inputs, electric if loop is None else None, [T[i] for i in saved], saved)
-    return dict(result="cad-joule-v3", solver_version=versions["heat"], values=values,
-                **_with_meshes(out, mesh, emesh, meshes, inputs, electric, loop))
+    return cad_contact_area.noted(dict(result="cad-joule-v3", solver_version=versions["heat"], values=values,
+                                       **_with_meshes(out, mesh, emesh, meshes, inputs, electric, loop)), look.note())
 
 
 def solve(volume_mesh, inputs, report=None, reuse=None):
@@ -1566,20 +1574,29 @@ class _KeptElectric:
         self.joule_power_density = arrays["joule"]
 
 
+def contact_note(mesh, inputs, electric):
+    """The note of ``cad_contact_area`` for one electric solve whose conductivities are given by body, or None."""
+    look = cad_contact_area.Look(mesh, inputs)
+    look.see(inputs["electric"]["sigma"], electric)
+    return look.note()
+
+
 def electric_unit(mesh, inputs, kept):
-    """``(electric, values)`` of a one-way electric unit (cad_stage7d2.md section 2): the kept entry of its
-    key when its arrays fit ``mesh``, else the solve, kept for later runs. Raises the solve's ValueError."""
+    """``(electric, values, note)`` of a one-way electric unit (cad_stage7d2.md section 2), ``note`` that of ``cad_contact_area``
+    or None: the kept entry of its key when its arrays fit ``mesh``, else the solve, kept for later runs. Raises the solve's
+    ValueError."""
     from . import cad_reuse
     nodes, cells = len(mesh.nodes), len(mesh.cells)
     got = kept.take("electric", lambda a, d: (len(a["potential"]), len(a["current"]), len(a["joule"])) ==
                     (nodes, 3 * cells, cells) and isinstance(d.get("values"), dict))
     if got is not None:
-        return _KeptElectric(got["arrays"]), got["data"]["values"]
+        return _KeptElectric(got["arrays"]), got["data"]["values"], got["data"]["contact"]
     timer = cad_reuse.Timer()
     electric, _, values = solve_electric(mesh, inputs)
+    note = contact_note(mesh, inputs, electric)
     kept.keep("electric", dict(potential=electric.electric_potential, current=electric.current_density,
-                               joule=electric.joule_power_density), dict(values=values), timer.seconds())
-    return electric, values
+                               joule=electric.joule_power_density), dict(values=values, contact=note), timer.seconds())
+    return electric, values, note
 
 
 def carried(source, values, target, location, unit):
@@ -1625,14 +1642,15 @@ def _solve(volume_mesh, inputs, report, kept):
         if transient(inputs["study"]):
             return solve_transient_coupled_joule(mesh, inputs, report)
         return solve_coupled_joule(mesh, inputs, report)
-    out_values, electric, joule, version = {}, None, None, None
+    out_values, electric, joule, version, note = {}, None, None, None, None
     if "electric" in inputs:
         report("electric")
         try:
             if kind == "joule":
-                electric, out_values["electric"] = electric_unit(mesh, inputs, kept)
+                electric, out_values["electric"], note = electric_unit(mesh, inputs, kept)
             else:
                 electric, version, out_values["electric"] = solve_electric(mesh, inputs)
+                note = contact_note(mesh, inputs, electric)
         except ValueError as exc:
             return dict(ok=False, code="CAD_ELECTRIC", refused=f"The electric solve failed: {exc}",
                         params=dict(reason="balance", error_rel=getattr(exc, "balance_error", None)))
@@ -1650,7 +1668,8 @@ def _solve(volume_mesh, inputs, report, kept):
     values = out_values.get("heat") if kind == "transient_heat" else out_values.get("electric") if kind == "electric" \
         else dict(electric=out_values["electric"], heat=out_values["heat"])
     # a joule record's generated_w includes the body's joule_w: the Joule heat is part of its source
-    return dict(solver_version=version, values=values, **_field_and_surface(mesh, inputs, electric, temperatures, saved))
+    return cad_contact_area.noted(dict(solver_version=version, values=values,
+                                       **_field_and_surface(mesh, inputs, electric, temperatures, saved)), note)
 
 
 def _solve_meshes(volumes, inputs, report, kept):
@@ -1667,7 +1686,7 @@ def _solve_meshes(volumes, inputs, report, kept):
     values = {}
     report("electric")
     try:
-        electric, values["electric"] = electric_unit(emesh, inputs, kept)
+        electric, values["electric"], note = electric_unit(emesh, inputs, kept)
     except ValueError as exc:
         return dict(ok=False, code="CAD_ELECTRIC", refused=f"The electric solve failed: {exc}",
                     params=dict(reason="balance", error_rel=getattr(exc, "balance_error", None)))
@@ -1685,8 +1704,8 @@ def _solve_meshes(volumes, inputs, report, kept):
     out = _field_and_surface(hmesh, inputs, None, temperatures, saved)
     out["field"]["joule_w_m3"] = cad_replay._packed(joule, "<f8")
     others = {str(meshes.index("electric")): _field_and_surface(emesh, inputs, electric, None, None)}
-    return dict(solver_version=version, values=values, **out, meshes=others,
-                transfers=meshes.transfers(transient(inputs["study"])))
+    return cad_contact_area.noted(dict(solver_version=version, values=values, **out, meshes=others,
+                                       transfers=meshes.transfers(transient(inputs["study"]))), note)
 
 
 def heat_refusal(exc):
@@ -1817,6 +1836,7 @@ def record(run_id, model, study, built, solved, solid, meshes=None):
         out["flat_maxima"] = solved["flat_maxima"]       # section 22
     if "held_edge_maxima" in solved:
         out["held_edge_maxima"] = solved["held_edge_maxima"]     # section 26
+    cad_contact_area.noted(out, solved.get(cad_contact_area.KEY))    # cad_document_v17.md section 13
     if meshes:
         out["transfers"] = solved.get("transfers", [])
     out.update(values=solved["values"], maps="kept", field=solved["field"], surface=surface)

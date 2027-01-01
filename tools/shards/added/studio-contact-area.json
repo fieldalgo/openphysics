@@ -1,0 +1,12 @@
+{
+  "cad_worker_files": {
+    "files": [
+      "tests/simcase/test_studio_cad_contact_area.py"
+    ]
+  },
+  "durations": {
+    "seconds": {
+      "tests/simcase/test_studio_cad_contact_area.py": 9.5
+    }
+  }
+}

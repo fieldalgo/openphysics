@@ -263,8 +263,8 @@ between them. The answer itself is what it was without the warning.
 - **An edge of one element.** In 3D, a contact along an edge that is one element long has no node of its own to measure the crossing at.
   The smaller of the two currents that flow beside it stands for it, so such a contact can be told although little goes over. A finer mesh
   settles it.
-- **Not checked**: the electric solve of Studio's CAD studies has the same error (the checkerboard's current falls from 63 to 51 and 43 mA at
-  0.5, 0.25 and 0.125 mm).
+- Studio's CAD studies [tell of it too](cad_document_v17.md#13-conductors-that-meet-without-an-area), where a body fills the space beside
+  the contact. Across an empty space their current is 0, as it should be.
 - **Other types.** The electroquasistatic documents, `flow.mhd_duct2d`, `thermal.mhd_duct2d` and the electrochemistry documents warn by the same judgement: see
   [electroquasistatic, liquid-metal and electrochemical currents](contact_without_area_currents.md).
 - `accept` in the entry acknowledges it.

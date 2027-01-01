@@ -242,3 +242,61 @@ analysis are unchanged. The reply of the 64 instances is 0.36 MB, and the worker
 
 **Not shared.** The analysis meshes are not shared: each body is meshed in place, as before, since a shared analysis
 mesh could change an answer.
+
+## 13. Conductors that meet without an area
+
+**Status: implemented; the gates were registered on 2027-01-01, before the code.** No document, command or version changes: a run's record gains an
+optional note, as with `flat_maxima` ([version 16 section 22](cad_document_v16.md#22-a-largest-stress-in-a-near-flat-element)).
+
+Two bodies that meet along an edge or at a point only have no area in common for a current. The mesher splits the nodes there
+([version 6 section 8](cad_document_v6.md)), so across an empty space nothing passes, and the answer is right. Where another body
+is bonded to both, an insulator or a much poorer conductor, the split leaves the node whole, and linear elements carry a current
+across it that depends on the mesh. Two 1 mm squares that meet at a corner, the other two squares an insulator: 56, 50 and 43 mA at
+0.5, 0.25 and 0.125 mm, and nothing in truth.
+
+The judgement is that of `W-CONTACT-WITHOUT-AREA`
+([electric.steady3d](electric_steady3d.md#conductors-that-meet-along-an-edge-or-at-a-point)), unchanged: a factor of 20 and a share of 1 %.
+
+### 13.1 The key
+
+The record gains the optional top-level key `contacts_without_area`, the last of the notes after `versions` and before `transfers`:
+
+`{"bodies": ["body3", "body6"], "at_mm": [1.0, 1.0, 0.125], "share": 0.98}`
+
+| Key | Meaning |
+|---|---|
+| `bodies` | the two conductors, in the order of the values' `bodies`; one where two parts of one conductor meet |
+| `at_mm` | a place on the contact where the most current goes over |
+| `share` | the current over such contacts as a share of the smallest current of an electrode that the two are joined with |
+
+- It is written for `electric` and `joule` studies and for a `thermo_structural` study over a `joule` one. On several meshes it is
+  of the electric part's. Every interval of a run whose conductivity follows the temperature is looked at, and the largest share is told.
+- Without such a contact the record has no key and stays as it is to the byte. No value, field, limit or refusal changes.
+- The summary (version 12 section 10) ends with `contact_without_area_share`. A sweep's points have that line and no place.
+- Like `flat_maxima`, the key is not part of what the record means: comparison, reproduction and the reuse keys ignore it. Readers
+  accept it or its absence, and refuse a malformed one or one in another place. A Studio from before this section does not read a
+  record that has it.
+- Such a current leaves a body where no interface gives it, so the body's `outward_a` and `interfaces` do not add up to 0. Studio's
+  reader refused such a record before, and a project with the run was not saved. With the key it asks only that all the bodies together
+  add up.
+
+### 13.2 What Studio shows
+
+Under the run, above its tables: *body3 and body6 touch only along an edge or at a point, near (1, 1, 0.125) mm, and a current passes
+there. They have no area in common, so the currents and the heat of this run change with the mesh: do not use them. Let the two touch
+over a face and bond them there, or leave a gap between them, and run again.* A sweep says at how many of its values there is one.
+
+**No note is no proof.** The limits are those of the judgement: conductors that meet at a corner beside a body that conducts up to 20
+times less are not told, and their current can be off by tens of percent on a coarse mesh. Compare two meshes there.
+
+### 13.3 Registered gates
+
+| Gate | Registered | Result |
+|---|---|---|
+| S1 the answer | without such a contact the record and the result files are those of main to the byte, times apart; with one, all but the note | met: 150 records that hold an electric solve, from the repository's CAD tests, and 9 models of this section, 6 of them with a contact, are main's to the byte but for the note |
+| S2 misses | the checkerboard at 0.5, 0.25 and 0.125 mm and small random assemblies: every contact that more than 1 % of a terminal's current crosses is told, as the document `electric.steady3d` tells it where bodies fill the space between | met: the checkerboard told at all three sizes. 96 random assemblies run as Studio runs them: none missed; the largest change of a current without a note, when such contacts are parted, is 0.07 %. 90 have the document's answer. In the other 6, which hold an empty space, the document tells and the CAD run, which passes nothing there, does not. Added on the same day, where the split does not reach: a body that comes back to its own corner with an insulator beside it is told (115 mA, 59 with the space empty, where nothing is told); so is a conductor beside two others, bonded to one and set apart from the other; with each filling bonded to one side only 0 A flow and nothing is told |
+| S3 false notes | none for bodies that meet over an area, lie apart, or meet along an edge with no current over it, as across an empty space, where the document tells and the CAD answer is right; none new on the repository's CAD examples and fixtures | met: none on the random assemblies, on an area, an empty space or a filling that conducts a tenth, and none on the 150 records |
+| S4 kept results | the note stays when the electric solve is reused, when a saved record is opened again, and in a coupled run | met: with the electric solve or the whole loop reused, in every coupled run, and after a project was saved and opened again. For that Studio's reader had to take records whose current goes over such a contact |
+| S5 elements | second-order structures, and electric and heat parts on meshes of their own: measured | met where a current is solved: the electric part is always on four-node tetrahedra, as a second-order structure over a `joule` study is refused (`CAD_ELEMENT_ORDER`, version 16). Told with an electric, heat or structure mesh of its own, coupled or not |
+| S6 the page | in a real browser, a model with such a contact shows the note once and one without shows none, on a small screen too | met: in Chromium at 1440 and 390 pixels, `electric`, `joule` and a sweep each show the note once with the contact and none without |
+| S7 time | at most 5 % of the electric solve or 2 s; the default tests grow by at most 10 s | met: 0.16 s beside 1.9 s at 209,000 tetrahedra, 0.49 s beside 9.8 s at 870,000, 0.71 s beside 17 s at 701,000, and 0.86 s there with a cavity in the body. Only the tetrahedra by the sides of the bodies are looked at; on 140 random assemblies that gave the share of the whole mesh to the bit. The tests take 8 to 9 s |
