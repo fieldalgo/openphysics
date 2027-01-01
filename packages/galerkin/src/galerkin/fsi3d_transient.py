@@ -34,6 +34,7 @@ from scipy.sparse.linalg import splu
 
 from . import _elasticity3d
 from . import _fsi_energy as _energy
+from . import _fsi_time_step as _time_step
 from . import _flow_residual
 from . import _fsi3d_common as _shared
 from . import _navier_stokes3d_common as _ns
@@ -53,7 +54,8 @@ from .navier_stokes3d import MAX_UNKNOWNS
 from .quadratic_mesh3d import QuadraticMesh3D
 
 __all__ = ["EnergyBalanceWarning", "FsiConvergenceError", "SolidConvergenceError", "StVenantKirchhoffDynamic3DResult",
-           "TransientFsi3DResult", "solve_st_venant_kirchhoff_dynamic_3d", "solve_transient_fsi_3d"]
+           "TransientFsi3DResult", "check_time_step_3d", "interface_peak_3d", "solid_first_period_3d",
+           "solve_st_venant_kirchhoff_dynamic_3d", "solve_transient_fsi_3d"]
 
 #: a start displacement that the tie changes by more than this (mass norm, relative) warns
 TIE_START_CHANGE = 5e-2
@@ -1131,3 +1133,71 @@ def solve_transient_fsi_3d(mesh, *, mass_density, dynamic_viscosity, prescribed_
                       f"reference volume (below {SQUEEZE_WARNING:g}); the flow there was computed on badly shaped "
                       "cells: refine near the interface", UserWarning, stacklevel=2)
     return result
+
+
+def _held_at_rest(value):
+    """A prescribed displacement's held components at zero (a component given as None stays free)."""
+    if callable(value) or isinstance(value, str):
+        return (0.0, 0.0, 0.0)
+    return tuple(None if c is None else 0.0 for c in value)
+
+
+def solid_first_period_3d(mesh, *, youngs_modulus, poisson_ratio, solid_mass_density, prescribed_displacement,
+                          solid_region="solid"):
+    """The first natural period (s) of the solid region alone, without fluid, on its straight-sided P2 tetrahedra
+    with the tags of ``prescribed_displacement`` held (``galerkin.structural_modes3d``). None when it cannot be found.
+    The fluid's added mass only makes the coupled period longer."""
+    from .structural_modes3d import solve_structural_modes_3d
+    for name, value in (("youngs_modulus", youngs_modulus), ("poisson_ratio", poisson_ratio),
+                        ("solid_mass_density", solid_mass_density),
+                        ("prescribed_displacement", prescribed_displacement)):
+        refuse_text(name, value)
+    try:
+        part, _map = _shared.region_submesh_3d(mesh, solid_region)
+        quadratic = QuadraticMesh3D.from_mesh(part)
+        held = _shared.solid_constraints(quadratic, {tag: _held_at_rest(value)
+                                                     for tag, value in prescribed_displacement.items()})
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            modes = solve_structural_modes_3d(quadratic, youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio,
+                                              mass_density=solid_mass_density,
+                                              prescribed_displacement={key: 0.0 for key in held})
+    except Exception:                                      # noqa: BLE001 — the check then says nothing of ringing
+        return None
+    f = float(modes.frequency[0])
+    return 1.0 / f if f > 0 and np.isfinite(f) else None
+
+
+def interface_peak_3d(result, time_index=None):
+    """The largest displacement magnitude (m) of the solid's interface nodes over the instants 0 … ``time_index`` (all when
+    None) of a :class:`TransientFsi3DResult`."""
+    last = len(result.time) - 1 if time_index is None else int(time_index)
+    return _time_step.peak(result.solid_displacement, result.interface_nodes, last)
+
+
+def _time_step_others_3d(result, upto, start):
+    """The information-only quantities of the time-step check on a 3D run, up to instant ``upto``: the RMS of the
+    largest interface displacement from the time ``start`` on, and the largest magnitude of the fluid's total force on
+    the interface (N)."""
+    sizes = _time_step.magnitudes(result.solid_displacement, result.interface_nodes, upto)
+    force = np.asarray(result.interface_force)[:upto].sum(axis=1)
+    return {"last_window": _time_step.window_rms(np.asarray(result.time)[:upto + 1], sizes, start),
+            "force": float(np.max(np.linalg.norm(force, axis=1))) if len(force) else None}
+
+
+def check_time_step_3d(mesh, result, *, arguments, sudden_inflow=False):
+    """The time-step check of a transient 3D run (``galerkin._fsi_time_step``, the rule of the 2D documents):
+    ``result`` is what ``solve_transient_fsi_3d(mesh, **arguments)`` returned. Solves the case once more at twice the
+    step and returns a ``TimeStepCheck`` whose ``codes`` are the (code, text) to report; the run's arrays are not
+    touched."""
+    period = solid_first_period_3d(mesh, youngs_modulus=arguments["youngs_modulus"],
+                                   poisson_ratio=arguments["poisson_ratio"],
+                                   solid_mass_density=arguments["solid_mass_density"],
+                                   prescribed_displacement=arguments["prescribed_displacement"],
+                                   solid_region=arguments.get("solid_region", "solid"))
+    return _time_step.check_time_step(lambda **kw: solve_transient_fsi_3d(mesh, **kw), arguments,
+                                      lambda upto: interface_peak_3d(result, upto), interface_peak_3d,
+                                      first_period=period, sudden=sudden_inflow,
+                                      fine_others_of=lambda upto, start: _time_step_others_3d(result, upto, start),
+                                      coarse_others_of=lambda coarse, start: _time_step_others_3d(
+                                          coarse, len(coarse.time) - 1, start))

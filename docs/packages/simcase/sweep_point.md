@@ -331,9 +331,8 @@ An exception it raises stops the run, and every worker is ended before it propag
     uncertainty report, the serial run was at one BLAS thread and at the parent's default of 4: no
     difference.
   - **A threaded serial run can differ.** On a larger model, a threaded BLAS can round a solve
-    differently from the one-thread BLAS of a worker. A 20,000-node slab with 4 OpenBLAS threads
-    differed by 1.2e-10 relative; see the
-    [optimization guide](optimization.md#worker-processes). Byte identity is claimed between worker
+    differently from the one-thread BLAS of a worker; an optimizer's own arithmetic does not
+    (see the [optimization guide](optimization.md#worker-processes)). Byte identity is claimed between worker
     counts, and against a serial run at one thread (`OPENBLAS_NUM_THREADS=1`,
     `OMP_NUM_THREADS=1`), not against a threaded one. The `simcase` command starts with
     [one thread](../../guide/execution-paths.md#blas-threads); your own Python program does not. It is not claimed for other BLAS libraries or

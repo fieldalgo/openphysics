@@ -52,6 +52,7 @@ relaxation of the 2D example as a plate.
   0.3 times: that flat faces take a part of a curved body's volume away is not in it. In a review's 40 documents it was sometimes far too large:
   54 % where the error was 0.8 %, 40 % where it was 2.4 %. It took 1.1 times as long as the solve
   itself at 41,000 nodes.
+- **`W-CONTACT-WITHOUT-AREA`**: a contact [along an edge](contact_without_area_currents.md) counts as well as one at a point.
 - **Region names**: on the extrusion route a region has its material's name.
 
 ## Size

@@ -180,6 +180,29 @@ def test_r3_the_report_does_not_depend_on_the_order_the_starts_finish(monkeypatc
     assert order == [3, 2, 1, 0]
 
 
+def test_the_report_does_not_depend_on_the_threads_of_blas_and_the_runs_keep_theirs(monkeypatch):
+    """SLSQP's own small matrices rounded with the number of threads, so a serial search with more than one parted from a worker's in
+    the last digits. The model's own runs still use the threads that are set."""
+    from galerkin.core import blas_threads
+    controls = blas_threads._controls()
+    if controls is None:
+        pytest.skip("this BLAS does not let its threads be set")
+    get, put = controls
+    spec = copy.deepcopy(D3)
+    start = driver._starts(multi(spec), 3)[2][0]                                # start 1 of the multi-start above
+    settings, seen, real, before, found = driver._settings(spec, SLAB), [], driver._run_point, get(), []
+    monkeypatch.setattr(driver, "_run_point", lambda *a: seen.append(get()) or real(*a))
+    try:
+        for threads in (1, 4):
+            put(threads)
+            seen.clear()
+            found.append(json.dumps(driver._search(copy.deepcopy(SLAB), settings, start)["history"]))
+            assert set(seen) == {threads} and get() == threads
+    finally:
+        put(before)
+    assert found[0] == found[1]
+
+
 def test_r3_a_failing_start_ends_alone_and_the_others_finish(monkeypatch):
     spec = multi(length_spec({"lower": "350 K"}, method="SLSQP", max_evaluations=20), count=3, seed=5)
     starts = optimize(copy.deepcopy(spec), model=copy.deepcopy(SLAB)).starts["starts"]

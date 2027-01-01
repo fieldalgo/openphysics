@@ -301,6 +301,9 @@ current can still be wrong.
 with `"accept": {"<code>": "<reason>"}`. The same `accept` takes `W-NEGATIVE-CONCENTRATION`, and each code is
 acknowledged on its own (galerkin's electrochemistry page: which steps are judged, and what it costs).
 
+**Regions that meet at a point only.** Where two regions of the electrolyte, or of the porous solid, that conduct well touch at a point among ones over 20 times
+poorer, the current there depends on the mesh, and the run warns with `W-CONTACT-WITHOUT-AREA`: see [what is looked at](contact_without_area_currents.md).
+
 **A porous solid far from 0 V.** A steady solve starts from zero overpotential: each porous electrode's solid at its
 collector's potential, or at U plus the electrolyte's start where it has none, and, where no electrolyte potential is
 given, the electrolyte at the mean over the held electrodes of collector potential minus U (galerkin's electrochemistry
@@ -451,6 +454,12 @@ warnings only weakly.
   before the steps after a doubtful one were judged, a graded run at ratio 1.3 had steps wrong by 10 to 73 % that
   were not judged. Steps shorter than a quiet first step are still not judged
   ([above](#a-time-step-against-two-half-steps)).
+- **A second solution, by computer:** whether a step reaches a second solution depends on the last bits of its
+  Newton iterations, so the same document can be refused on one computer and answered with a warning on another. The
+  accelerating cell's 10 s step from 0 V is refused with `E-SOLVE-STOPPED` on Linux; on macOS its first attempt
+  converges and the run ends with `W-NEGATIVE-CONCENTRATION`
+  ([macOS and Windows test results](../../validation/platform-tests.md#decisions-pending)). Both mean: take smaller
+  steps.
 - **Constants only:** values are constants. Position callbacks and volume sources are galerkin-only.
 - **No convection** with a given flow.
 - **Studio:** the [2D physics page](workspace.md#electrochemistry-on-the-2d-page) runs both types, with φ, φ₁ and the concentrations, the boundary currents and, in time, a slider and the current history.

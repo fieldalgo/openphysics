@@ -26,6 +26,9 @@ matrices these assembly functions place, for galerkin's own modules.
   (``galerkin.solver``);
 - the check of a uniform time grid that the transient solvers use, ``uniform_step(t)``
   (``galerkin.core.checks``), so that a document is refused before its mesh is built;
+- SciPy's BLAS at one thread for a stretch of small calls, ``one_blas_thread()``, and back at the number of before within it,
+  ``blas_threads_of_before()`` (``galerkin.core.blas_threads``), so that an optimizer's own arithmetic has the same bits with any
+  number of threads;
 - the sparse factor of a symmetric positive definite matrix, ``spd_splu(matrix)``
   (``galerkin.core.solve``), so that a factor's size is estimated with the ordering galerkin factors with;
   ``out_of_memory(failure)``, whether a SuperLU factorization's exception says its memory could not be had
@@ -49,6 +52,8 @@ matrices these assembly functions place, for galerkin's own modules.
   ``edge_dof``; the package-private ``galerkin._p2_geometry``);
 - creeping flow: ``flow_inertia(mesh, velocity, weight=None, axisymmetric=False)``, the inertia that a finished Stokes solve left out
   (the package-private ``galerkin._flow_inertia``);
+- transient FSI: ``fsi_sudden_start(first, peak_value, initial=0.0)``, whether an inflow starts suddenly for the time-step check
+  (the package-private ``galerkin._fsi_time_step``);
 - mechanics: ``lame``, ``constitutive``, ``element_materials``,
   ``element_constitutive``, ``stiffness_and_stress``, ``stress_of``, ``body_load``,
   ``check_solution``, ``displacement``, ``at_fixed`` and ``vector_stiffness`` (the
@@ -116,6 +121,7 @@ matrices these assembly functions place, for galerkin's own modules.
 
 from .assembly import assemble_boundary_mass, assemble_load, assemble_mass, assemble_stiffness
 from .assembly3d import assemble_mass_3d, assemble_stiffness_3d, tet_gradients
+from .core.blas_threads import blas_threads_of_before, one_blas_thread
 from .core.checks import uniform_step
 from .core.solve import out_of_memory, spd_splu
 from ._elimination import node_factor_counts
@@ -135,6 +141,7 @@ from ._interior_interfaces3d import cut as cut_along_interfaces_3d
 from ._heat_kernels import dirichlet_from_faces, scalar_boundary_system, source_load_3d
 from ._connected_large_deflection import connected_large_deflection
 from ._flow_inertia import flow_inertia
+from ._fsi_time_step import sudden_start as fsi_sudden_start
 from ._p2_geometry import LOCAL_EDGES as p2_local_edges, space as p2_space
 from ._thermoviscous2d import Boundary as ThermoviscousBoundary
 from ._frame_second_order import linear_is_enough as linear_frame_is_enough, moments as frame_moments_lack, second_order as second_order_frame
@@ -159,6 +166,8 @@ __all__ = [
     "tet_gradients", "assemble_stiffness_3d", "assemble_mass_3d", "solve_dirichlet",
     # the check of a uniform time grid
     "uniform_step",
+    "one_blas_thread",
+    "blas_threads_of_before",
     # the factor of a symmetric positive definite matrix
     "spd_splu",
     "out_of_memory",
@@ -169,7 +178,7 @@ __all__ = [
     # quadratic triangles: the numbering of the P2 dofs, and the corners of a triangle's three edges
     "p2_space", "p2_local_edges", "cut_along_interfaces_3d",
     # creeping flow: what it leaves out
-    "flow_inertia",
+    "flow_inertia", "fsi_sudden_start",
     # mechanics
     "lame", "constitutive", "element_materials", "element_constitutive", "stiffness_and_stress", "stress_of",
     "body_load", "check_solution", "displacement", "at_fixed", "vector_stiffness",

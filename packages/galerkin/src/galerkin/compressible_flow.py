@@ -40,6 +40,7 @@ import numpy as np
 import scipy.sparse as sp
 from scipy.spatial import cKDTree
 
+from . import _flow_coordinates
 from ._public import ResultSurface, refuse_text
 from .core.backend import is_live
 from .core.triangles import edge_table, triangle_geometry
@@ -51,11 +52,24 @@ __all__ = ["IdealGas", "AIR", "SupersonicInflow", "SupersonicOutflow", "Subsonic
            "Periodic", "CompressibleFlow2DResult", "CompressibleFlowPositivityError", "solve_compressible_flow_2d"]
 
 _PRESSURE_RATIO = 1.5            # carbuncle sensor
+#: the stagnation check: a wall edge meets the stream head on when its normal is within this angle of the inflow
+_HEAD_ON_DEGREES = 10.0
+#: a nose that starts at the axis (or a symmetry corner) is judged when it meets the stream blunter than the
+#: attached-shock limit by this margin (degrees): the shock then stands off, normal on the axis
+_NOSE_MARGIN_DEGREES = 2.0
+#: a SupersonicInflow edge is disturbed at the end when the pressure next to it differs from the prescribed one by
+#: more than this ratio (either way: a shock or an expansion has reached the side)
+_DISTURBED_RATIO = 1.2
 _VENKATAKRISHNAN_K = 5.0
 _CONDITION = 1e12
 _PERIODIC_MATCH = 1e-9
 _LOW_MACH = 0.2       # below this Mach number HLLC without a low-Mach correction has pressure errors of order M
 _AT_REST = 1e-8       # a cell below this Mach number counts as gas at rest (no low-Mach warning)
+#: test hooks (each injection a registered check must catch); never set outside tests
+INJECT = {"axis_source_sign": 1.0, "axis_face_at_vertex": False, "axis_planar_volume": False,
+          "axis_without_two_pi": False, "no_front_stagnation": False,
+          "no_disturbed_inflow": False, "no_nose_limit": False,
+          "no_unresolved_words": False}
 _MISUSE_COUNTS = ("extrapolated_inflow_edge_stages", "clipped_inflow_edge_stages",
                   "ignored_outflow_pressure_edge_stages", "outflow_backflow_edge_stages", "shocked_inflow_edge_stages")
 _ENTERING = 1e-3       # inward velocity, over the sound speed, that counts as gas entering an extrapolation
@@ -404,6 +418,7 @@ def _positivity_error(time, step, stage, centroid, quantity, cause=""):
         f"{quantity} <= 0 in the cell at ({centroid[0]:.6g}, {centroid[1]:.6g}) m after stage {stage} of step "
         f"{step} (t = {time:.6g} s); the solve stops instead of clipping. {advice}")
     error.time, error.step, error.stage, error.centroid, error.quantity = time, step, stage, centroid, quantity
+    error.cause = cause
     return error
 
 
@@ -426,7 +441,16 @@ class CompressibleFlow2DResult(ResultSurface):
     SupersonicInflow edge-stages whose prescribed state enters at a normal Mach number >= 1 while the reconstructed
     state inside does not (a shock reached the inflow; 0 in a correct use), and shocked_inflow_edges_at_end_by_tag:
     {tag: (edges failing that test in the final state, from the cell next to each edge; edges the prescribed state
-    enters supersonically)}; misuse_edge_stages_by_tag: the same five
+    enters supersonically)}; front_stagnation_by_tag: {SlipWall tag: (status, the
+    stagnation pressure over Rayleigh's pitot pressure of the inflow minus 1 at the cell furthest from it, or None,
+    the stagnation cells, their pressures over the pitot pressure, what each cell is, {"elements_across": the judged
+    faces' width in their elements, "element": their element size in m, "unresolved": True when a wall in scope was
+    not judged because the shock before it is not resolved or an oblique shock came first})}, for walls that a single supersonic stream meets
+    head on (status "judged", or why not: a body on the line upstream, a shock before the normal one, several inflow
+    states); disturbed_inflow_by_tag: {SupersonicInflow tag:
+    (disturbed edges at the end, edges, the midpoint of the most upstream disturbed edge or None, the largest
+    pressure ratio)}, an edge being disturbed when the cell next to it has a pressure differing from the prescribed one
+    by a ratio above 1.2 (a shock or an expansion reached it); misuse_edge_stages_by_tag: the same five
     counts per boundary tag, {count name: {tag: edge-stages}} (tags with none left out; the totals are the fields above);
     misuse_edge_stages_by_tag_at_times: the same, cumulative from the start, at each instant of ``time``;
     misuse_last_time_by_tag: {count name: {tag: t}}, the end time (s) of the last step in which each count grew there;
@@ -478,6 +502,8 @@ class CompressibleFlow2DResult(ResultSurface):
     misuse_last_time_by_tag: Mapping = None
     shocked_inflow_edge_stages: int = 0
     shocked_inflow_edges_at_end_by_tag: Mapping = None
+    front_stagnation_by_tag: Mapping = None
+    disturbed_inflow_by_tag: Mapping = None
 
     coordinate_system = "cartesian"
     BASIS = "planar"
@@ -491,14 +517,69 @@ class CompressibleFlow2DResult(ResultSurface):
                               "boundary_pressure_integral_per_depth": "N/m"})
 
 
+@dataclass(frozen=True, eq=False)
+class CompressibleFlowAxisymmetricResult(ResultSurface):
+    """An axisymmetric compressible flow in (r, z) = (x, y), no swirl; totals over the full revolution.
+
+    The fields of CompressibleFlow2DResult, with cell_centroids (T, 2) = (r, z) and velocity (K, T, 2) = (u_r, u_z),
+    except boundary_impulse (B, 2) N s in place of boundary_impulse_per_depth: the momentum passed out through each
+    tag over the run, integrated over the revolution (its r component is zero: the radial momentum flux cancels
+    over a full turn). density_residual (S,) is the volume-weighted RMS of d(rho)/dt. The per-step records are
+    totals over the revolution: boundary_mass_flow (S, B) kg/s, boundary_force (S, B, 2) N (its r component zero)
+    and boundary_pressure_integral (S, B) N, in place of the per-depth records; step_time, step_signal_speed and
+    misuse_last_time_by_tag as in CompressibleFlow2DResult. Arrays are read-only.
+    """
+
+    time: np.ndarray
+    cell_centroids: np.ndarray
+    density: np.ndarray
+    velocity: np.ndarray
+    pressure: np.ndarray
+    temperature: np.ndarray
+    mach_number: np.ndarray
+    density_residual: np.ndarray
+    boundary_impulse: np.ndarray
+    boundary_tags: tuple
+    step_count: int
+    first_order_cell_stages: int
+    first_order_cells: int
+    extrapolated_inflow_edge_stages: int
+    clipped_inflow_edge_stages: int
+    ignored_outflow_pressure_edge_stages: int
+    outflow_backflow_edge_stages: int
+    misuse_edge_stages_by_tag: Mapping
+    misuse_edge_stages_by_tag_at_times: tuple
+    velocity_inflow_backflow_edge_stages: int
+    step_time: np.ndarray = None
+    step_signal_speed: np.ndarray = None
+    boundary_mass_flow: np.ndarray = None
+    boundary_force: np.ndarray = None
+    boundary_pressure_integral: np.ndarray = None
+    misuse_last_time_by_tag: Mapping = None
+    shocked_inflow_edge_stages: int = 0
+    shocked_inflow_edges_at_end_by_tag: Mapping = None
+    front_stagnation_by_tag: Mapping = None
+    disturbed_inflow_by_tag: Mapping = None
+
+    coordinate_system = "axisymmetric"
+    BASIS = "axisymmetric"
+    PER_DEPTH_KIND = "fields"
+    UNITS = MappingProxyType({"time": "s", "cell_centroids": "m", "density": "kg/m^3", "velocity": "m/s",
+                              "pressure": "Pa", "temperature": "K", "mach_number": "1",
+                              "density_residual": "kg/(m^3 s)", "boundary_impulse": "N s",
+                              "step_time": "s", "step_signal_speed": "m/s", "boundary_mass_flow": "kg/s",
+                              "boundary_force": "N", "boundary_pressure_integral": "N"})
+
+
 # ----------------------------------------------------------------------------------------------- geometry
 
 class _Geometry:
     """Cells, faces (interior, periodic and boundary) and the least-squares stencil of a triangle mesh."""
 
-    def __init__(self, mesh, conditions):
+    def __init__(self, mesh, conditions, axisymmetric=False):
         p, t, area, _, _, _ = triangle_geometry(mesh)
         self.nodes, self.tris, self.area = p, t, area
+        self.axisymmetric = axisymmetric
         q = p[t]
         self.centroid = q.mean(axis=1)
         perimeter = np.linalg.norm(q - np.roll(q, -1, axis=1), axis=2).sum(axis=1)
@@ -523,6 +604,16 @@ class _Geometry:
         key = lambda e: np.minimum(e[:, 0], e[:, 1]).astype(np.int64) * len(p) + np.maximum(e[:, 0], e[:, 1])
         bkeys = key(edges[bnd])
         tag_of = np.full(len(bnd), -1)
+        # (r, z) = (x, y): boundary edges on the axis r = 0 carry no flux (their face area r ds is zero) and take no
+        # condition
+        scale = float(np.ptp(p, axis=0).max())
+        on_axis = np.zeros(len(bnd), dtype=bool)
+        if axisymmetric:
+            if np.any(p[:, 0] < -1e-12 * scale):
+                raise ValueError("an axisymmetric mesh lies in r = x >= 0; some nodes have x < 0")
+            if np.any(np.all(np.abs(p[t, 0]) <= 1e-12 * scale, axis=1)):
+                raise ValueError("an axisymmetric mesh has a triangle with all three vertices on the axis r = 0")
+            on_axis = np.all(np.abs(p[edges[bnd], 0]) <= 1e-12 * scale, axis=1)
         tags = list(conditions)
         tagged = mesh.boundary_edges or {}
         for k, tag in enumerate(tags):
@@ -534,9 +625,12 @@ class _Geometry:
                 raise ValueError(f"boundary_conditions: tag {tag!r} holds edges that are not on the mesh boundary")
             if np.any(tag_of[pos] >= 0):
                 raise ValueError(f"boundary_conditions: an edge of tag {tag!r} already has a condition")
+            if np.any(on_axis[pos]):
+                raise ValueError(f"boundary_conditions: tag {tag!r} holds edges on the symmetry axis r = 0, which take "
+                                 "no condition in an axisymmetric solve")
             tag_of[pos] = k
-        if np.any(tag_of < 0):
-            raise ValueError(f"{int(np.sum(tag_of < 0))} boundary edges have no condition; tag every boundary edge "
+        if np.any((tag_of < 0) & ~on_axis):
+            raise ValueError(f"{int(np.sum((tag_of < 0) & ~on_axis))} boundary edges have no condition; tag every boundary edge "
                              "and give each tag a condition")
         # periodic pairs become two-sided faces
         links = []                                                                 # (a, b, s): x_a + s = x_b
@@ -587,7 +681,7 @@ class _Geometry:
         self.f_n, self.f_len = np.concatenate(two_n), np.concatenate(two_len)
         # the right cell's centroid in the left cell's frame: c_R + f_shift (the translation across a periodic pair)
         self.f_shift = np.concatenate(two_shift)
-        keep = ~periodic_edge
+        keep = ~periodic_edge & ~on_axis
         self.b_edge = bnd[keep]
         self.b_cell, self.b_k = cell_l[self.b_edge], local[self.b_edge]
         self.b_n, self.b_len = normal[self.b_edge], length[self.b_edge]
@@ -596,6 +690,15 @@ class _Geometry:
         self.tags = tags
         # per-cell vectors from the centroid to the midpoints of its local edges k (vertices k, k + 1)
         self.r_cell = 0.5 * (q + np.roll(q, -1, axis=1)) - self.centroid[:, None, :]          # (T, 3, 2)
+        # face areas and cell volumes: planar per metre of depth; axisymmetric per radian, r ds at the edge midpoint
+        # and r_centroid A (both exact on straight-sided triangles)
+        if axisymmetric:
+            at = p[a] if INJECT["axis_face_at_vertex"] else mid                 # the injection: r at a vertex
+            f_mid_r = np.concatenate([at[fi, 0]] + [at[ia, 0] for ia, _ib, _s in face_extra])
+            self.f_area, self.b_area = self.f_len * f_mid_r, self.b_len * at[self.b_edge, 0]
+            self.volume = area if INJECT["axis_planar_volume"] else area * self.centroid[:, 0]
+        else:
+            self.f_area, self.b_area, self.volume = self.f_len, self.b_len, area
         ncell, nf, nb = len(t), len(self.f_l), len(self.b_cell)
         # flux sums: dU = -(1/A) (sum over faces of +-F.n |e|)
         rows = np.concatenate([self.f_l, self.f_r])
@@ -942,6 +1045,282 @@ def _shocked_inflow(inside, normals, cond, g):
     return (given >= 1.0) & (inward < 1.0)
 
 
+def _rayleigh_pitot(m, g):
+    """Rayleigh's pitot pressure over the static pressure of a stream at Mach m > 1 (a normal shock, then an
+    isentropic stop)."""
+    a = (0.5 * (g + 1.0) * m * m) ** (g / (g - 1.0))
+    return a * ((g + 1.0) / (2.0 * g * m * m - (g - 1.0))) ** (1.0 / (g - 1.0))
+
+
+def _faces(ends):
+    """Connected runs of edges (E, 2, 2 end points): a list of index arrays, edges sharing an end point joined."""
+    key = {}
+    parent = list(range(len(ends)))
+
+    def root(k):
+        while parent[k] != k:
+            parent[k] = parent[parent[k]]
+            k = parent[k]
+        return k
+    for k, pair in enumerate(ends):
+        for q in pair:
+            q = (round(float(q[0]), 9), round(float(q[1]), 9))
+            if q in key:
+                parent[root(k)] = root(key[q])
+            else:
+                key[q] = k
+    groups = {}
+    for k in range(len(ends)):
+        groups.setdefault(root(k), []).append(k)
+    return [np.asarray(v) for v in groups.values()]
+
+
+def _deflection(m, beta, g):
+    """The flow deflection (rad) behind an oblique shock at angle beta in a stream at Mach m (theta-beta-M)."""
+    return np.arctan(2.0 / np.tan(beta) * (m * m * np.sin(beta) ** 2 - 1.0) / (m * m * (g + np.cos(2.0 * beta)) + 2.0))
+
+
+def _cone_angle(m, beta, g):
+    """The half-angle (rad) of the cone that carries an attached conical shock at angle beta (Taylor-Maccoll, fixed-step
+    RK4 from the shock to the surface, where the normal velocity vanishes)."""
+    mn = m * np.sin(beta)
+    delta = _deflection(m, beta, g)
+    mn2 = np.sqrt((1.0 + 0.5 * (g - 1.0) * mn * mn) / (g * mn * mn - 0.5 * (g - 1.0)))
+    m2 = mn2 / np.sin(beta - delta)
+    v = (2.0 / ((g - 1.0) * m2 * m2) + 1.0) ** -0.5
+    y = np.array([v * np.cos(beta - delta), -v * np.sin(beta - delta)])
+
+    def rhs(t, y):
+        vr, vt = y
+        a2 = 0.5 * (g - 1.0) * (1.0 - vr * vr - vt * vt)
+        return np.array([vt, (vt * vt * vr - a2 * (2.0 * vr + vt / np.tan(t))) / (a2 - vt * vt)])
+    t, step = beta, -1e-3
+    while t + step > 1e-4:
+        k1 = rhs(t, y); k2 = rhs(t + step / 2, y + step / 2 * k1)
+        k3 = rhs(t + step / 2, y + step / 2 * k2); k4 = rhs(t + step, y + step * k3)
+        nxt = y + step / 6 * (k1 + 2 * k2 + 2 * k3 + k4)
+        if nxt[1] >= 0.0:                                      # the surface: interpolate where v_theta = 0
+            return t + step * y[1] / (y[1] - nxt[1])
+        y, t = nxt, t + step
+    return 0.0
+
+
+_LIMITS = {}
+
+
+def _attached_limit(m, g, axisymmetric):
+    """The largest wall angle (rad) to the stream that still carries an attached shock at Mach m: the wedge's
+    (planar) or the cone's (axisymmetric). A blunter nose has a detached shock, normal on the axis."""
+    key = (round(float(m), 9), float(g), bool(axisymmetric))
+    if key not in _LIMITS:
+        mu = np.arcsin(1.0 / m)
+        if not axisymmetric:
+            beta = np.linspace(mu + 1e-6, 0.5 * np.pi - 1e-6, 20001)
+            _LIMITS[key] = float(np.max(_deflection(m, beta, g)))
+        else:
+            grid = np.linspace(mu + 1e-3, 0.5 * np.pi - 1e-3, 41)
+            angles = [_cone_angle(m, b, g) for b in grid]
+            k = int(np.argmax(angles))
+            lo, hi = grid[max(k - 1, 0)], grid[min(k + 1, len(grid) - 1)]
+            for _ in range(30):                                # golden-section on the peak
+                a, b = hi - 0.618 * (hi - lo), lo + 0.618 * (hi - lo)
+                if _cone_angle(m, a, g) > _cone_angle(m, b, g):
+                    hi = b
+                else:
+                    lo = a
+            _LIMITS[key] = float(max(max(angles), _cone_angle(m, 0.5 * (lo + hi), g)))
+    return _LIMITS[key]
+
+
+#: solve-dependent reasons for not judging a wall in scope: the words say the pressure could not be checked
+_UNRESOLVED = ("no shock on the line", "weaker than half", "is not the inflow's")
+
+
+def _front_stagnation(geo, final, groups, g):
+    """``front_stagnation_by_tag`` of the final primitive state (T, 4) (see the result's fields).
+
+    Per SlipWall tag: (1) its faces that a supersonic stream meets head on (runs of edges whose outward normal is
+    within 10 degrees of the inflow's direction), with the slowest cell next to each and every cell touching its corner
+    with the axis (axisymmetric) or a symmetry wall along the stream (planar); (2) a tilted nose, a wall edge that
+    starts at the axis or at such a corner and meets the stream blunter than the attached-shock limit at the inflow's
+    Mach number (the cone's, axisymmetric; the wedge's, planar) plus _NOSE_MARGIN: the shock stands off and the point
+    on the axis is a stagnation point; its cells at the corner are judged. A face or nose is left out, by geometry,
+    when a wall lies upstream of it within its lateral span. Each stagnation cell is compared with Rayleigh's pitot
+    pressure, where the gas reaching it came straight from the inflow: one SupersonicInflow state, no gap (a body) on
+    the line upstream, the inflow's pressure there (within 2 %, past 2 elements ahead of the shock), and a first jump
+    that reaches half the normal-shock pressure within 4 of the face's elements. A wall in scope that fails one of the
+    last two or shows no shock is recorded as unresolved (the shock is not resolved on this mesh, or an oblique shock
+    came first)."""
+    rho, u, v, p = final.T
+    speed = np.sqrt(u * u + v * v)
+    states = [c for _i, c, _t in groups if isinstance(c, SupersonicInflow)]
+    distinct = {(c.mass_density, tuple(c.prescribed_velocity), c.pressure) for c in states}
+    walls = [(idx, tag) for idx, c, tag in groups if isinstance(c, SlipWall)]
+    out = {}
+    if not states or not walls:
+        return out
+    cond = states[0]
+    vel = np.asarray(cond.prescribed_velocity, dtype=float)
+    w = float(np.hypot(*vel))
+    m_in = w / np.sqrt(g * cond.pressure / cond.mass_density) if w > 0 else 0.0
+    if w == 0 or m_in <= 1.0:
+        return out
+    d = vel / w
+    side = np.array([-d[1], d[0]])
+    x = geo.centroid
+    scale = float(np.ptp(geo.nodes, axis=0).max())
+    tol = 1e-6 * scale
+    limit_cache = []
+
+    def limit():
+        """The attached-shock limit plus the margin (rad), computed once and only when a nose asks for it."""
+        if not limit_cache:
+            limit_cache.append(_attached_limit(m_in, g, geo.axisymmetric) + np.radians(_NOSE_MARGIN_DEGREES))
+        return limit_cache[0]
+
+    def ends(idx):
+        n, mid, half = geo.b_n[idx], geo.b_mid[idx], 0.5 * geo.b_len[idx][:, None]
+        t = np.stack([-n[:, 1], n[:, 0]], axis=1)
+        return np.stack([mid - half * t, mid + half * t], axis=1)              # (E, 2, 2)
+    all_idx = np.concatenate([idx for idx, _t in walls])
+    all_ends = ends(all_idx)
+    mids = all_ends.mean(axis=1)
+    # a symmetry wall: planar, along the stream, on the domain's edge (a body's own side along the stream is not one)
+    lo_box, hi_box = geo.nodes.min(axis=0), geo.nodes.max(axis=0)
+    on_box = np.all((np.abs(all_ends - lo_box) <= tol) | (np.abs(all_ends - hi_box) <= tol), axis=1).any(axis=1)
+    along_stream = (np.abs(geo.b_n[all_idx] @ d) < 0.02) & on_box & (not geo.axisymmetric)
+    sym_ends, sym_n = all_ends[along_stream], geo.b_n[all_idx][along_stream]
+    p2 = cond.pressure * (1.0 + 2.0 * g / (g + 1.0) * (m_in * m_in - 1.0))
+    pitot = cond.pressure * _rayleigh_pitot(m_in, g)
+
+    def shadowed(fe):
+        lat, s_up = fe @ side, fe @ d
+        lo, hi, start = lat.min(), lat.max(), s_up.min()
+        return bool(np.any((mids @ d < start - tol) & (mids @ side > lo + tol) & (mids @ side < hi - tol)))
+
+    def corner_of(q, o):
+        """What the corner at end q of a wall edge (other end o) is, or None: the axis, or a concave corner with a
+        symmetry wall along the stream (a body's own side meets its face in a convex corner, where the gas expands)."""
+        if geo.axisymmetric and abs(q[0]) <= tol:
+            return "axis"
+        at_q = np.any(np.all(np.abs(sym_ends - q) <= tol, axis=2), axis=1)
+        if np.any(sym_n[at_q] @ (o - q) < 0.0):
+            return "symmetry wall"
+        return None
+
+    def cells_at(q):
+        node = int(np.argmin(np.hypot(*(geo.nodes - q).T)))
+        return [int(c) for c in np.flatnonzero(np.any(geo.tris == node, axis=1))]
+
+    for idx, tag in walls:
+        facing = geo.b_n[idx] @ d
+        head = facing > np.cos(np.radians(_HEAD_ON_DEGREES))
+        he = ends(idx)
+        picks, kinds, shadows, spans, sizes = [], [], 0, [], []
+
+        def add(c, kind):
+            if c not in picks:
+                picks.append(c); kinds.append(kind)
+        if head.any():
+            hidx = idx[head]
+            hends = he[head]
+            for face in _faces(hends):
+                fe = hends[face]
+                if shadowed(fe):
+                    shadows += 1
+                    continue
+                spans.append(float(np.ptp(fe @ side))); sizes.append(float(geo.b_len[hidx[face]].mean()))
+                cells = geo.b_cell[hidx[face]]
+                add(int(cells[np.argmin(speed[cells])]), "the slowest cell next to the face")
+                for e in fe:
+                    for q, o in ((e[0], e[1]), (e[1], e[0])):
+                        where = corner_of(q, o)
+                        if where is not None:
+                            for c in cells_at(q):
+                                add(c, f"a cell at the corner of the {where} and the face")
+        # tilted noses: blunter than the attached-shock limit, not head on, starting at the axis or a symmetry corner
+        angle = np.arcsin(np.clip(facing, -1.0, 1.0))                             # the wall's angle to the stream
+        # only edges that start at the axis or a symmetry corner can be a nose: ask for the limit only then
+        starts = [k for k in np.flatnonzero(~head & (facing > 0.0))
+                  if any(corner_of(q, o) is not None for q, o in ((he[k][0], he[k][1]), (he[k][1], he[k][0])))]
+        blunt = np.flatnonzero(~head & (angle > limit())) if starts else np.zeros(0, dtype=int)
+        runs = _faces(he[blunt]) if len(blunt) else []
+        for k in ([] if INJECT["no_nose_limit"] else blunt):
+            e = he[k]
+            for q, o in ((e[0], e[1]), (e[1], e[0])):
+                where = corner_of(q, o)
+                if where is None:
+                    continue
+                if shadowed(e[None]):
+                    shadows += 1
+                    continue
+                run = next(blunt[r] for r in runs if k in blunt[r])       # the nose's whole run of blunt edges
+                spans.append(float(np.ptp(he[run].reshape(-1, 2) @ side)))
+                sizes.append(float(geo.b_len[idx[run]].mean()))
+                for c in cells_at(q):
+                    add(c, f"a cell at the nose on the {where} (the wall {np.degrees(angle[k]):.0f} degrees to the "
+                           "stream)")
+        if not picks:
+            if shadows:
+                out[tag] = ("not judged: every face it turns to the stream is shadowed by a wall upstream", None, (),
+                            (), (), {})
+            continue
+        if len(distinct) > 1:
+            out[tag] = ("not judged: more than one supersonic inflow state", None, (), (), (), {})
+            continue
+        size = float(np.mean(sizes))
+        extra = {"elements_across": float(sum(spans) / size) if size > 0 else None, "element": size}
+        why = None
+        for c in picks:
+            rel = x - x[c]
+            along = -(rel @ d)                                 # distance upstream of the cell
+            ray = (along > 0) & (np.abs(rel @ side) < size)
+            order = np.argsort(along[ray])[::-1]               # from the inflow toward the wall
+            s_ray, p_ray = along[ray][order], p[ray][order]
+            if len(s_ray) < 3 or np.max(-np.diff(s_ray)) > 3.0 * size:
+                why = "not judged: a body or a gap on the line upstream of the stagnation point"
+                break
+            risen = np.flatnonzero(p_ray > 1.05 * cond.pressure)
+            if not len(risen):
+                why = "not judged: no shock on the line upstream of the stagnation point"
+                break
+            ahead = p_ray[:risen[0]][s_ray[:risen[0]] > s_ray[risen[0]] + 2.0 * size]   # past the shock's own cells
+            behind = p_ray[risen[0]:][s_ray[risen[0]] - s_ray[risen[0]:] <= 4.0 * size]
+            if np.any(np.abs(ahead / cond.pressure - 1.0) > 0.02):
+                why = "not judged: the gas upstream of the stagnation point is not the inflow's"
+                break
+            if behind.max() < 0.5 * p2:
+                why = ("not judged: the first shock on the line upstream of the stagnation point is weaker than half "
+                       "the normal shock (an oblique shock first, or a shock the mesh does not resolve)")
+                break
+        if why is not None:
+            extra["unresolved"] = (not INJECT["no_unresolved_words"]) and any(r in why for r in _UNRESOLVED)
+            out[tag] = (why, None, tuple(picks), (), tuple(kinds), extra)
+            continue
+        ratios = tuple(float(p[c] / pitot) for c in picks)
+        k = int(np.argmax([abs(r - 1.0) for r in ratios]))
+        status = "judged" if not shadows else f"judged ({shadows} shadowed face(s) left out)"
+        out[tag] = (status, float(ratios[k] - 1.0), tuple(picks), ratios, tuple(kinds), extra)
+    return out
+
+def _disturbed_inflow(geo, final, groups):
+    """``disturbed_inflow_by_tag`` of the final primitive state (T, 4) (see the result's fields)."""
+    out = {}
+    for idx, cond, tag in groups:
+        if not isinstance(cond, SupersonicInflow):
+            continue
+        p = final[geo.b_cell[idx], 3]
+        ratio = np.maximum(p, cond.pressure) / np.minimum(p, cond.pressure)
+        hit = ratio > _DISTURBED_RATIO
+        first = None
+        if hit.any():
+            vel = np.asarray(cond.prescribed_velocity, dtype=float)
+            mid = geo.b_mid[idx][hit]
+            first = tuple(float(c) for c in mid[int(np.argmin(mid @ vel))])
+        out[tag] = (int(hit.sum()), len(idx), first, float(ratio.max()))
+    return out
+
+
 def _no_slip_ghost(rho, u, v, p, wall_velocity):
     """The no-slip wall's ghost (B, 4): the velocity mirrored about the wall's, 2 u_w - u."""
     return np.column_stack([rho, 2 * wall_velocity[0] - u, 2 * wall_velocity[1] - v, p])
@@ -1106,7 +1485,7 @@ class _Scheme:
         cells = len(geo.area)
         self.left, self.right = geo.f_kl * cells + geo.f_l, geo.f_kr * cells + geo.f_r      # rows of the (3 T, 4) states
         self.inside = geo.b_k * cells + geo.b_cell
-        self.normals, self.lengths = np.concatenate([geo.f_n, geo.b_n]), np.concatenate([geo.f_len, geo.b_len])[:, None]
+        self.normals, self.lengths = np.concatenate([geo.f_n, geo.b_n]), np.concatenate([geo.f_area, geo.b_area])[:, None]
         self.first_order_stages = 0
         self.extrapolated_inflow = 0
 
@@ -1220,12 +1599,14 @@ class _Scheme:
             ff, fb = ff - fv * geo.f_len[:, None], fb - fvb * geo.b_len[:, None]
             self.wall_flux = fb[self.walls.edges] / geo.b_len[self.walls.edges, None]
         dU = geo.face_sum @ ff + geo.bnd_sum @ fb
+        if geo.axisymmetric:
+            dU[:, 1] += w[:, 3] * geo.area * INJECT["axis_source_sign"]   # p A_i: the hoop pressure of the r momentum
         self.boundary_momentum = np.stack([fb[idx, 1:3].sum(axis=0) for idx, _c, _t in self.bnd.groups]) \
             if self.bnd.groups else np.zeros((0, 2))
         self.boundary_mass = np.array([fb[idx, 0].sum() for idx, _c, _t in self.bnd.groups], dtype=float)
-        pb = w[geo.b_cell, 3] * geo.b_len                 # the pressure of the cell next to each boundary edge
+        pb = w[geo.b_cell, 3] * geo.b_area                # the pressure of the cell next to each boundary edge
         self.boundary_pressure = np.array([pb[idx].sum() for idx, _c, _t in self.bnd.groups], dtype=float)
-        return dU / geo.area[:, None]
+        return dU / geo.volume[:, None]
 
     def time_step(self, U, courant):
         rho, u, v, p = _primitive(U, self.g)
@@ -1395,7 +1776,8 @@ def _times(end_time, output_times):
 def solve_compressible_flow_2d(mesh, *, gas=None, initial_mass_density, initial_velocity, initial_pressure,
                                boundary_conditions, end_time, output_times=None, courant_number=0.5,
                                riemann_solver="hllc", carbuncle_remedy=True, reconstruction="linear",
-                               limiter="venkatakrishnan", transport_model=None, max_steps=10_000_000):
+                               limiter="venkatakrishnan", transport_model=None, max_steps=10_000_000,
+                               coordinate_system="cartesian"):
     """Integrate the 2D Euler equations of an ideal gas from an initial state to ``end_time`` (s).
 
     mesh: a galerkin.mesh.Mesh with counter-clockwise triangles; every boundary edge must be in exactly one tag of
@@ -1449,7 +1831,11 @@ def solve_compressible_flow_2d(mesh, *, gas=None, initial_mass_density, initial_
     if max_steps < 1:
         raise ValueError("max_steps must be a positive integer")
     times = _times(end_time, output_times)
-    geo = _Geometry(mesh, dict(boundary_conditions))
+    axisymmetric = _flow_coordinates.is_axisymmetric(coordinate_system)
+    if axisymmetric and transport_model is not None:
+        raise ValueError("coordinate_system='axisymmetric' takes the Euler equations only (transport_model=None): the "
+                         "viscous terms are planar")
+    geo = _Geometry(mesh, dict(boundary_conditions), axisymmetric)
     count = len(geo.area)
     rho = _field(initial_mass_density, geo.centroid, (count,), "initial_mass_density")
     if not callable(initial_velocity) and (np.ndim(initial_velocity) == 0 or np.shape(initial_velocity)[-1] != 2):
@@ -1491,7 +1877,7 @@ def solve_compressible_flow_2d(mesh, *, gas=None, initial_mass_density, initial_
     last_growth = {name: {} for name in _MISUSE_COUNTS}   # count -> tag -> end time of the last step it grew
     before = {name: dict(counts) for name, counts in boundary.by_tag.items()}
     t, step, w2 = 0.0, 0, _stage_two_weight()
-    area = geo.area
+    area = geo.volume                                  # the RMS weight: area (planar) or r A (axisymmetric)
 
     def cause():
         """A SupersonicInflow that the last good state U no longer fits: gas inside its edges that is subsonic
@@ -1507,6 +1893,17 @@ def solve_compressible_flow_2d(mesh, *, gas=None, initial_mass_density, initial_
                             "reached the inlet), so the state it fixes no longer fits the flow: use SubsonicInflow "
                             "there, a lower back pressure or a longer domain.")
         return ""
+
+    def backflow():
+        """Gas that entered through a SubsonicOutflow before a positivity stop: the cause to name (a smaller Courant
+        number or a finer mesh does not cure it)."""
+        entered = {tag: n for tag, n in boundary.outflow_backflow_by_tag.items() if n}
+        if not entered:
+            return ""
+        return ("Gas had entered through the SubsonicOutflow " + ", ".join(f"{tag!r} ({n:,} edge-stages)" for tag, n
+                in entered.items()) + " before the stop: an outflow fixes its pressure alone, and the gas that enters "
+                "there takes the state inside, which can feed itself until the pressure is gone (a nozzle with a shock "
+                "in its diverging part); a smaller Courant number or a finer mesh does not cure this.")
     def vacuum(error, stage, at_step):
         centroid = tuple(geo.centroid[error.cell])
         where = (f"next to the cell at ({centroid[0]:.6g}, {centroid[1]:.6g}) m in stage {stage} of step {at_step} "
@@ -1543,7 +1940,8 @@ def solve_compressible_flow_2d(mesh, *, gas=None, initial_mass_density, initial_
             if bad.any():
                 if limits is not None:
                     limits.refuse(U, t, cause)                # it had broken up before: that is the cause to name
-                raise _positivity_error(t, step, stage, tuple(geo.centroid[np.argmax(bad)]), name, cause())
+                raise _positivity_error(t, step, stage, tuple(geo.centroid[np.argmax(bad)]), name,
+                                        cause() or backflow())
 
     limits = _Limits(geo, boundary, gas, U) if transport_model is None else None      # viscosity and walls exchange heat
     if limits is not None and not limits.known:
@@ -1657,17 +2055,36 @@ def solve_compressible_flow_2d(mesh, *, gas=None, initial_mass_density, initial_
         inward_heat_flux=np.stack([h for _a, _s, h in walls]) if walls else np.zeros((len(times), 0)))
     for a in arrays.values():
         a.flags.writeable = False
-    return CompressibleFlow2DResult(**arrays, boundary_tags=tuple(tag for _i, _c, tag in boundary.groups),
-                                    step_count=step, first_order_cell_stages=scheme.first_order_stages,
-                                    first_order_cells=int(geo.singular.sum()),
-                                    extrapolated_inflow_edge_stages=scheme.extrapolated_inflow,
-                                    clipped_inflow_edge_stages=boundary.clipped_inflow,
-                                    ignored_outflow_pressure_edge_stages=sum(boundary.ignored_outflow_pressure.values()),
-                                    outflow_backflow_edge_stages=boundary.outflow_backflow,
-                                    shocked_inflow_edge_stages=boundary.shocked_inflow,
-                                    shocked_inflow_edges_at_end_by_tag=MappingProxyType(dict(sorted(
-                                        shocked_at_end.items()))),
-                                    misuse_edge_stages_by_tag=_frozen_counts(boundary.by_tag),
-                                    misuse_edge_stages_by_tag_at_times=tuple(counts_at),
-                                    misuse_last_time_by_tag=_frozen_counts(last_growth),
-                                    velocity_inflow_backflow_edge_stages=boundary.velocity_backflow)
+    counts = dict(step_count=step, first_order_cell_stages=scheme.first_order_stages,
+                  first_order_cells=int(geo.singular.sum()), extrapolated_inflow_edge_stages=scheme.extrapolated_inflow,
+                  clipped_inflow_edge_stages=boundary.clipped_inflow,
+                  ignored_outflow_pressure_edge_stages=sum(boundary.ignored_outflow_pressure.values()),
+                  outflow_backflow_edge_stages=boundary.outflow_backflow,
+                  shocked_inflow_edge_stages=boundary.shocked_inflow,
+                  shocked_inflow_edges_at_end_by_tag=MappingProxyType(dict(sorted(shocked_at_end.items()))),
+                  front_stagnation_by_tag=MappingProxyType(
+                      {} if INJECT["no_front_stagnation"] else _front_stagnation(geo, final, boundary.groups, g)),
+                  disturbed_inflow_by_tag=MappingProxyType(
+                      {} if INJECT["no_disturbed_inflow"] else _disturbed_inflow(geo, final, boundary.groups)),
+                  misuse_edge_stages_by_tag=_frozen_counts(boundary.by_tag),
+                  misuse_edge_stages_by_tag_at_times=tuple(counts_at),
+                  misuse_last_time_by_tag=_frozen_counts(last_growth),
+                  velocity_inflow_backflow_edge_stages=boundary.velocity_backflow)
+    if axisymmetric:
+        turn = 1.0 if INJECT["axis_without_two_pi"] else 2.0 * np.pi
+        total = turn * np.asarray(impulse)
+        total[:, 0] = 0.0                                   # the r component cancels over the revolution
+        force = turn * np.asarray(arrays["boundary_force_per_depth"])
+        force[:, :, 0] = 0.0
+        totals = dict(boundary_impulse=total, boundary_force=force,
+                      boundary_mass_flow=turn * np.asarray(arrays["boundary_mass_flow_per_depth"]),
+                      boundary_pressure_integral=turn * np.asarray(arrays["boundary_pressure_integral_per_depth"]))
+        for a in totals.values():
+            a.flags.writeable = False
+        for key in ("wall_edge_midpoints", "wall_traction", "wall_shear_stress", "inward_heat_flux",
+                    "boundary_impulse_per_depth", "boundary_force_per_depth", "boundary_mass_flow_per_depth",
+                    "boundary_pressure_integral_per_depth"):
+            arrays.pop(key)
+        return CompressibleFlowAxisymmetricResult(
+            **arrays, **totals, boundary_tags=tuple(tag for _i, _c, tag in boundary.groups), **counts)
+    return CompressibleFlow2DResult(**arrays, boundary_tags=tuple(tag for _i, _c, tag in boundary.groups), **counts)

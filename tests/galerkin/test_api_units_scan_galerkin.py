@@ -2229,6 +2229,23 @@ def _fsi_transient():
         iteration_limit=100, spectral_radius=0.8)
 
 
+def _solid_first_period(transient, call):
+    """The arguments of a transient case that its solid's first period without fluid takes."""
+    _, kwargs = transient()
+    names = ("mesh", "youngs_modulus", "poisson_ratio", "solid_mass_density", "prescribed_displacement")
+    return call, {name: kwargs[name] for name in names}
+
+
+def _solid_first_period_2d():
+    from galerkin.fsi import solid_first_period_2d
+    return _solid_first_period(_fsi_transient, solid_first_period_2d)
+
+
+def _solid_first_period_3d():
+    from galerkin.fsi3d_transient import solid_first_period_3d
+    return _solid_first_period(_fsi3d_transient, solid_first_period_3d)
+
+
 def _fluid_boundary_force_history():
     import numpy as np
     from galerkin.fsi import fluid_boundary_force_history, region_submesh
@@ -4065,6 +4082,9 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.fsi3d_transient:solve_st_venant_kirchhoff_dynamic_3d": _st_venant_kirchhoff_dynamic_3d,
                 # transient 2D FSI (2026-12-22)
                 "galerkin.fsi:solve_transient_fsi_2d": _fsi_transient,
+                # the solid's first period of the time-step check (2027-01-01)
+                "galerkin.fsi:solid_first_period_2d": _solid_first_period_2d,
+                "galerkin.fsi3d_transient:solid_first_period_3d": _solid_first_period_3d,
                 # 3D Navier–Stokes (2026-12-15)
                 "galerkin.navier_stokes3d:solve_navier_stokes_3d": _navier_stokes_3d,
                 # 3D transient Navier–Stokes (2026-12-15)
@@ -4404,6 +4424,7 @@ ADDED = {"p2_space": ("galerkin._p2_geometry", "space"), "p2_local_edges": ("gal
          "cut_along_interfaces_3d": ("galerkin._interior_interfaces3d", "cut"),
          "linear_frame_is_enough": ("galerkin._frame_second_order", "linear_is_enough"),
          "flow_inertia": ("galerkin._flow_inertia", "flow_inertia"),
+         "fsi_sudden_start": ("galerkin._fsi_time_step", "sudden_start"),
          "frame_moments_lack": ("galerkin._frame_second_order", "moments"),
          "conductors_alone": ("galerkin._electrostatics3d_shared", "conductors_alone"),
          "node_factor_counts": ("galerkin._elimination", "node_factor_counts"),
@@ -4417,7 +4438,9 @@ ADDED = {"p2_space": ("galerkin._p2_geometry", "space"), "p2_local_edges": ("gal
          "plate_output_error": ("galerkin._plate_mesh_error", "output_error"),
          "connected_large_deflection": ("galerkin._connected_large_deflection", "connected_large_deflection"),
          "second_order_frame": ("galerkin._frame_second_order", "second_order"),
-         "patch_elements": ("galerkin._contact_patch", "patch_elements")}
+         "patch_elements": ("galerkin._contact_patch", "patch_elements"),
+         "one_blas_thread": ("galerkin.core.blas_threads", "one_blas_thread"),
+         "blas_threads_of_before": ("galerkin.core.blas_threads", "blas_threads_of_before")}
 
 
 HEAT_KERNELS = {"scalar_boundary_system", "source_load_3d", "dirichlet_from_faces"}

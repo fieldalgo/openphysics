@@ -423,7 +423,8 @@
   "W-INFLOW-CLIPPED": {"severity": "warning", "en": "A subsonic inflow's speed was clipped at zero at some edge-stages: the gas inside pushed outward.", "ko": "아음속 유입의 속도가 일부 모서리-단계에서 0으로 잘림: 안의 기체가 바깥으로 밀어냄.", "raised_by": ["simcase.compressible_flow2d"]},
   "W-LOW-MACH": {"severity": "warning", "en": "The flow is at low Mach number (below 0.2), where the pressure error of this scheme, which has no low-Mach correction, grows as the Mach number falls.", "ko": "유동의 마하수가 낮음(0.2 미만). 저마하 보정이 없는 이 기법의 압력 오차는 마하수가 낮을수록 커짐.", "raised_by": ["simcase.compressible_flow2d"]},
   "W-NOT-STEADY": {"severity": "warning", "en": "A steady run has not settled: over its last tenth a boundary's mass flow or force still drifts, the domain still stores mass or the flow oscillates, or inside it the density would still change by more than 3 % while the gas crosses it once.", "ko": "정상 실행이 자리 잡지 않음: 마지막 1/10 동안 어떤 경계의 질량 유량이나 힘이 아직 변하거나, 영역이 아직 질량을 쌓거나, 흐름이 요동하거나, 내부에서 기체가 영역을 한 번 지나는 동안 밀도가 3 % 넘게 변할 속도임.", "raised_by": ["simcase.compressible_flow2d"]},
-  "W-INFLOW-SHOCKED": {"severity": "warning", "en": "A shock reached a supersonic inflow: the gas next to it was not supersonic into the domain, so the fixed inflow state is not the flow upstream (a duct that cannot swallow its inflow, or a back pressure that drives a shock out).", "ko": "충격파가 초음속 유입에 닿음: 그 옆의 기체가 영역 안으로 초음속이 아니므로, 고정한 유입 상태는 상류의 흐름이 아님(유입을 삼키지 못하는 덕트, 또는 충격파를 밀어내는 배압).", "raised_by": ["simcase.compressible_flow2d"]},
+  "W-INFLOW-SHOCKED": {"severity": "warning", "en": "A shock reached a supersonic inflow: the gas next to it was not supersonic into the domain, so the fixed inflow state is not the flow upstream (a duct that cannot swallow its inflow, or a back pressure that drives a shock out); or, at the end, the pressure next to a supersonic inflow differs from the prescribed one by more than a ratio of 1.2 (a shock or an expansion from inside reached it, such as a side along the stream).", "ko": "충격파가 초음속 유입에 닿음: 그 옆의 기체가 영역 안으로 초음속이 아니므로, 고정한 유입 상태는 상류의 흐름이 아님(유입을 삼키지 못하는 덕트, 또는 충격파를 밀어내는 배압). 또는 끝에서 초음속 유입 옆의 압력이 처방 압력과 1.2배 넘게 다름(흐름을 따라 놓인 옆면처럼, 안에서 온 충격파나 팽창이 닿음).", "raised_by": ["simcase.compressible_flow2d"]},
+  "W-STAGNATION-LOW": {"severity": "warning", "en": "The stagnation point of a wall that a supersonic stream meets blunt (head on, or a nose blunter than the attached-shock limit) is more than 3 % above or below Rayleigh's pitot pressure of the inflow (5 % at the corner with the axis or a symmetry wall, 8 % at a tilted nose), or it could not be checked on this mesh: the run may sit in a wrong state that a coarse mesh can hold (a bubble, or a jet along the axis).", "ko": "초음속 흐름이 뭉툭하게(정면으로, 또는 붙은 충격파 한계보다 뭉툭한 코로) 닿는 벽의 정체점이 유입의 Rayleigh pitot 압력보다 3 %(축이나 대칭벽과의 꼭짓점 칸은 5 %, 기운 코는 8 %) 넘게 높거나 낮음, 또는 이 메시에서 확인하지 못함: 거친 메시가 붙잡을 수 있는 틀린 상태(거품, 또는 축을 따른 제트)에 앉아 있을 수 있음.", "raised_by": ["simcase.compressible_flow2d"]},
   "W-SHORT-END-TIME": {"severity": "warning", "en": "A steady run's end time is shorter than one transit of the domain at the inflow speed: the last state may not be steady.", "ko": "정상 실행의 끝 시각이 유입 속도로 영역을 한 번 지나는 시간보다 짧음: 마지막 상태가 정상이 아닐 수 있음.", "raised_by": ["simcase.compressible_flow2d"]},
   "W-WEAK-SHOCK-LIMITER": {"severity": "warning", "en": "The default (Venkatakrishnan) limiter with a weak shock in the initial or boundary data (a pressure ratio below 1.3 between two initial regions, or across the normal shock an inflow drives into the gas next to it): weak shocks over- and undershoot with it.", "ko": "초기·경계 자료에 약한 충격파가 있는데(두 초기 영역 사이의 압력비, 또는 유입이 이웃 기체로 밀어 넣는 수직 충격파의 압력비가 1.3 미만) 기본(Venkatakrishnan) 제한자를 씀: 약한 충격파가 넘치고 모자람.", "raised_by": ["simcase.compressible_flow2d"]},
   "W-RADIATION-THIN": {"severity": "warning", "en": "The P1 approximation is used in an optically thin medium.", "ko": "광학적으로 얇은 매질에 P1 근사를 씀.", "raised_by": ["simcase.participating_radiation2d"]},
@@ -465,6 +466,8 @@
   "W-FSI-SOLID-CELLS": {"severity": "warning", "en": "The solid of a fluid–structure run has too few cells: it can be too stiff.", "ko": "유체–구조 해석의 고체에 칸이 모자람: 실제보다 뻣뻣할 수 있음.", "raised_by": ["simcase.fsi2d"]},
   "W-FSI-FLUID-CELLS": {"severity": "warning", "en": "The fluid of a fluid–structure run has too few cells for its speed: forces and displacements can be off.", "ko": "유체–구조 해석의 유체 메시가 흐름의 빠르기에 비해 거침: 힘과 변위가 틀릴 수 있음.", "raised_by": ["simcase.fsi2d"]},
   "W-FSI-ENERGY": {"severity": "warning", "en": "The coupled energy of a transient fluid–structure run grew beyond what its loads supplied (the solid's and the fluid's energy, with the dissipation and the kinetic energy carried through the boundaries, against the start energy or the loads' work): energy entered that no load gave, and it shows in the displacements and forces. The warning names the likely cause for the options in use and the step it fired at; a driven run can warn in the first steps of its inflow's rise although it is accurate.", "ko": "비정상 유체–구조 실행의 연성 에너지가 하중이 넣은 것보다 커졌다(고체와 유체의 에너지에 소산과 경계로 나른 운동 에너지를 더해 시작 에너지나 하중의 일과 견줌): 어떤 하중도 주지 않은 에너지가 들어왔고 그것이 변위와 힘에 드러난다. 경고는 쓰는 선택에 맞는 가능한 원인과 울린 단계를 밝힌다. 모는 실행은 정확해도 유입이 오르는 첫 단계들에서 경고할 수 있다.", "raised_by": ["simcase.fsi2d"]},
+  "W-FSI-TIME-STEP": {"severity": "warning", "en": "The largest interface displacement of a transient fluid–structure run changes by more than 4 % when the time step is doubled: the result at this step is off by at least that order. Use the smaller step the message gives; this checks only the largest deflection, not forces or late times.", "ko": "시간 간격을 두 배로 하면 과도 유체–구조 실행의 계면 최대 변위가 4 % 넘게 바뀜: 이 간격의 결과는 적어도 그 크기만큼 틀림. 메시지가 주는 더 작은 간격을 쓰기. 최대 처짐만 보며 힘이나 늦은 시각은 보지 않음.", "raised_by": ["simcase.fsi2d"]},
+  "W-FSI-TIME-STEP-UNCHECKED": {"severity": "warning", "en": "The time step of a transient fluid–structure run could not be checked: an inflow or moving wall starts suddenly, or the same case at twice the step failed or grew. The result at this step is not confirmed.", "ko": "과도 유체–구조 실행의 시간 간격을 확인하지 못함: 유입이나 움직이는 벽이 갑자기 시작하거나, 두 배 간격의 같은 사례가 실패하거나 커짐. 이 간격의 결과는 확인되지 않음.", "raised_by": ["simcase.fsi2d"]},
   "W-FSI-INTERFACE-POWER": {"severity": "warning", "en": "The work the fluid and the solid exchange across the interface parts: the coupled energy may not be conserved.", "ko": "유체와 고체가 경계면에서 주고받은 일이 어긋남: 연성 에너지가 보존되지 않을 수 있음.", "raised_by": ["simcase.fsi2d"]},
   "W-RICHARDS-PONDING": {"severity": "warning", "en": "An infiltration raises the pressure head above zero on an upward-facing surface: the soil cannot take the water there and would pond, but ponding is not modelled and the flux is still forced in, so the head there is not physical.", "ko": "침투가 위를 향한 면의 압력 수두를 0 위로 올림: 토양이 그곳의 물을 받지 못해 고일 것이지만 고임은 모델링하지 않고 유속은 그대로 강제로 들어가므로 그곳의 수두는 물리적이지 않음.", "raised_by": ["simcase.richards2d"]},
   "W-RICHARDS-HEAD-NOT-LEVEL": {"severity": "warning", "en": "One pressure head is held along a side that is not level: water standing against it would hold a head that varies with height, so the condition is not a pool or a water table.", "ko": "수평이 아닌 변을 따라 하나의 압력 수두를 유지함: 그 변에 고인 물은 높이에 따라 달라지는 수두를 가지므로 이 조건은 고인 물이나 지하수면이 아님.", "raised_by": ["simcase.richards2d"]},
@@ -652,6 +655,8 @@
   "I-MHD-FIELD-IDLE": {"severity": "info", "en": "A magnetic field normal to the plane closes no electric circuit in the liquid metal: it does not change the flow.", "ko": "평면에 수직인 자기장이 액체금속에서 전기 회로를 이루지 못함: 유동을 바꾸지 않음.", "raised_by": ["simcase.mhd2d"]},
   "I-MHD-FIELD-ALONG-FLOW": {"severity": "info", "en": "The liquid metal flows along the magnetic field: the Hartmann number uses a length along the flow and does not measure a brake.", "ko": "액체금속이 자기장을 따라 흐름: Hartmann 수의 길이가 흐름 방향 길이이므로 제동의 세기를 나타내지 않음.", "raised_by": ["simcase.mhd2d"]},
   "I-SUDDEN-CHANGE": {"severity": "info", "en": "A transient porous-media run is right but for the pore pressure at the first instant after a sudden change, which no shorter step mends.", "ko": "과도 다공성 매질 해석이, 갑작스러운 변화 바로 뒤 첫 시각의 간극 수압 말고는 맞음. 걸음을 줄여도 그 시각의 오차는 없어지지 않음.", "raised_by": ["simcase.porous2d"]},
+  "I-FSI-TIME-STEP-NOT-CHECKED": {"severity": "info", "en": "The time step of a transient fluid–structure run was not checked (turned off, or too few steps to halve).", "ko": "과도 유체–구조 실행의 시간 간격을 확인하지 않음(꺼짐, 또는 반으로 나누기에 걸음이 너무 적음).", "raised_by": ["simcase.fsi2d"]},
+  "I-FSI-TIME-STEP-RINGING": {"severity": "info", "en": "The solid's first period without fluid has fewer than 4 time steps: ringing at that period is not visible to the time-step check. No problem if the load rises much more slowly than that period.", "ko": "유체 없는 고체의 첫 주기에 시간 걸음이 4개보다 적음: 그 주기의 울림은 시간 간격 검사에 보이지 않음. 하중이 그 주기보다 훨씬 천천히 오르면 문제 없음.", "raised_by": ["simcase.fsi2d"]},
   "I-FSI-BALANCED-LOAD": {"severity": "info", "en": "The fluid's forces on the sides of a solid almost cancel: its displacement is a small difference, and can be off on a mesh that gives the drag well.", "ko": "유체가 고체의 양쪽을 미는 힘이 거의 지워짐: 변위가 작은 차이라, 항력이 맞는 메시에서도 틀릴 수 있음.", "raised_by": ["simcase.fsi2d"]},
   "I-RICHARDS-SUBSTEPS": {"severity": "info", "en": "Some steps of a Richards run were solved in substeps; their rates are the dt-weighted means of the substeps.", "ko": "Richards 해석의 일부 단계를 하위 단계로 나누어 풂. 그 단계의 유량은 하위 단계의 dt 가중 평균.", "raised_by": ["simcase.richards2d"]},
   "I-RICHARDS-FRONT-NOT-JUDGED": {"severity": "info", "en": "Water enters unsaturated soil and the wetting front's resolution is not judged: a mesh too coarse across the front can make the infiltrated amount tens of percent too high, and the water balance does not reveal it.", "ko": "불포화 흙으로 물이 들어가지만 습윤 전선의 해상도를 판단하지 않음: 전선을 가로질러 너무 성긴 메시는 침투량을 수십 퍼센트 크게 만들 수 있고, 물 수지는 이를 드러내지 않음.", "raised_by": ["simcase.richards2d"]},
@@ -1330,6 +1335,28 @@
    "places": ["result"],
    "description": {"en": "Area-weighted RMS of the rate of change of the density at the start of a time step (output).", "ko": "시간 걸음 시작에서 밀도 변화율의 면적 가중 RMS(출력)."}
   },
+  "boundary_impulse": {
+   "dimension": {"M": 1, "L": 1, "T": -1},
+   "unit": "N s",
+   "menu": ["N s"],
+   "kind": "ordinary",
+   "rank": ["vector"],
+   "domain": null,
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Momentum a gas passed out through a boundary over a run, over the full revolution of an axisymmetric body (output).", "ko": "실행 동안 기체가 경계로 내보낸 운동량, 축대칭 물체의 한 바퀴 전체(출력)."}
+  },
+  "boundary_force": {
+   "dimension": {"M": 1, "L": 1, "T": -2},
+   "unit": "N",
+   "menu": ["N"],
+   "kind": "ordinary",
+   "rank": ["vector"],
+   "domain": null,
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Momentum flux of a gas out through a boundary (on a slip wall the pressure force on it), over the full revolution of an axisymmetric body (output).", "ko": "경계로 나가는 기체의 운동량 유속(미끄럼 벽에서는 벽이 받는 압력의 힘), 축대칭 물체의 한 바퀴 전체(출력)."}
+  },
   "boundary_impulse_per_depth": {
    "dimension": {"M": 1, "T": -1},
    "unit": "N s/m",
@@ -1363,6 +1390,17 @@
    "places": ["result"],
    "description": {"en": "Largest flow speed plus sound speed over the cells at the start of each time step (output).", "ko": "각 시간 걸음 시작에서 셀들의 유속 더하기 음속 중 가장 큰 값(출력)."}
   },
+  "boundary_pressure_integral": {
+   "dimension": {"M": 1, "L": 1, "T": -2},
+   "unit": "N",
+   "menu": ["N"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Integral of the gas pressure over a boundary, over the full revolution of an axisymmetric body (output).", "ko": "경계 위에서 기체 압력의 적분, 축대칭 물체의 한 바퀴 전체(출력)."}
+  },
   "boundary_pressure_integral_per_depth": {
    "dimension": {"M": 1, "T": -2},
    "unit": "N/m",
@@ -1373,6 +1411,17 @@
    "band": null,
    "places": ["result"],
    "description": {"en": "Integral of the gas pressure over a boundary, per metre of depth (output).", "ko": "경계 위에서 기체 압력의 적분, 깊이 1 m당(출력)."}
+  },
+  "boundary_mass_flow": {
+   "dimension": {"M": 1, "T": -1},
+   "unit": "kg/s",
+   "menu": ["kg/s"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": null,
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Mass flow of a gas out through a boundary, over the full revolution of an axisymmetric body; negative where it enters (output).", "ko": "경계로 나가는 기체의 질량 유량, 축대칭 물체의 한 바퀴 전체; 들어오는 곳에서는 음수(출력)."}
   },
   "boundary_mass_flow_per_depth": {
    "dimension": {"M": 1, "L": -1, "T": -1},

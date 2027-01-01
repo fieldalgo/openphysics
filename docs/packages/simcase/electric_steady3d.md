@@ -265,7 +265,6 @@ between them. The answer itself is what it was without the warning.
   settles it.
 - Studio's CAD studies [tell of it too](cad_document_v17.md#13-conductors-that-meet-without-an-area), where a body fills the space beside
   the contact. Across an empty space their current is 0, as it should be.
-- **Not checked**: the electroquasistatic, MHD and electrochemistry types do not look for such contacts; how far off they are was not
-  measured.
+- **Other types.** The electroquasistatic documents, `flow.mhd_duct2d`, `thermal.mhd_duct2d` and the electrochemistry documents warn by the same judgement: see
+  [electroquasistatic, liquid-metal and electrochemical currents](contact_without_area_currents.md).
 - `accept` in the entry acknowledges it.
-

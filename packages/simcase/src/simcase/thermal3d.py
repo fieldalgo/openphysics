@@ -24,6 +24,7 @@ or {region: value}); every other exterior face is insulated. Each region's
 
 from __future__ import annotations
 
+import dataclasses
 import math
 import re
 import time
@@ -32,6 +33,7 @@ from fractions import Fraction
 
 import numpy as np
 
+from . import _solve_store
 from . import mesh_file
 from ._preconditioner import PRECONDITIONERS, preconditioned, solver_lines, solver_report
 from . import anisotropic3d
@@ -750,7 +752,10 @@ def build(doc):
     if is_extrude_route(doc.component):
         return extrude_mesh(doc), "extrude", None
     from .geometry_engine3d import build_mesh3d
-    built = build_mesh3d(doc.data)
+    # the mesh of one entry of a sweep's document, again where the entry's whole text is the same
+    physics = doc.data.get("physics") or {}
+    built = _solve_store.once(f"mesh of {', '.join(physics)}", doc.canonical_json(), lambda: build_mesh3d(doc.data))
+    built = dataclasses.replace(built, diagnostics=list(built.diagnostics))
     from .mesh3d_estimate import route_of
     return built.mesh, route_of(doc.component), built
 
