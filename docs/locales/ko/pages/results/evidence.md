@@ -46,7 +46,8 @@ simcase evidence model.json                # 아직 돌리지 않은 문서
 `electric.steady3d`, `thermal.steady3d`, `joule.steady3d`, `mechanics.thermoelastic3d`, `mechanics.elasticity3d`, 그리고 첫째, 둘째,
 넷째를 잇는 [3D 성분의 사슬](../packages/simcase/multiphysics_document.md#3d-성분의-같은-사슬)이며,
 [온도를 따르는 전도도](../packages/simcase/multiphysics_document.md#온도를-따르는-전도도)의 되먹임도 압니다.
-[유체가 식히는 부품](../packages/simcase/multiphysics_document.md#유체가-식히는-부품)에서는 연결과 구조를 알고, `thermal.conjugate3d` 자체의
+[유체가 식히는 부품](../packages/simcase/multiphysics_document.md#유체가-식히는-부품)에서는
+([전류로 뜨거워지는 것](../packages/simcase/multiphysics_document.md#전류로-뜨거워지고-유체가-식히는-부품)도) 연결과 전류와 구조를 알고, `thermal.conjugate3d` 자체의
 자료는 아직 없습니다. 한 연결에 대해 적힌 것을 다른 연결에 대해 말하지 않으며, 어느 연결의 것인지 정해지지 않은 글은 그렇다고
 표시해 보입니다. 다른 종류는 모두 "아직 근거 자료
 없음"이라고 말하며, 이는 맞다는 뜻도 틀리다는 뜻도 아닙니다. 경고는 그대로 보입니다. 이 명령은 Studio가 저장한 기록을 읽지 않으며,

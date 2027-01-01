@@ -134,19 +134,20 @@ def _through(nodes, cells, natural, temperature):
     return loss / volume
 
 
-def flag(doc, mesh, arguments, temperature, joule_power_density, prescribed, coupled=False, looped=False):
+def flag(doc, mesh, arguments, temperature, joule_power_density, prescribed, coupled=False, looped=False, beyond=()):
     """Add ``W-SOURCE-RESOLUTION`` to ``doc`` for a Joule solve: the mesh with the tags of its heat, the galerkin ``arguments`` of the
     heat, its nodal ``temperature`` (N,), the ``joule_power_density`` (E,) of its elements and the faces of given temperature.
     ``coupled``: the heat solve of a physics entry whose source per element came through a coupling; the warning is then at
     that entry's ``heat_source_density`` and names the coupled source. ``looped``: the conductivity behind that source follows
-    this temperature (a loop of a multiphysics document); the warning then names the current too."""
+    this temperature (a loop of a multiphysics document); the warning then names the current too. ``beyond``: temperatures of
+    the same solve outside ``mesh``, which is then a part of its mesh; they count for the span."""
     nodes, temperature = np.asarray(mesh.nodes, dtype=float), np.asarray(temperature, dtype=float)
     solid = nodes.shape[1] == 3
     cells = np.asarray(mesh.tets if solid else mesh.triangles, dtype=int)
     source = np.asarray(joule_power_density, dtype=float)
     conductivity = np.array(_by_element(arguments["thermal_conductivity"], mesh, len(cells), None), dtype=float)
     name, entry = next(iter(doc.si["physics"].items()))
-    around = ambients(entry)
+    around = [*ambients(entry), *beyond]
     span = max([float(temperature.max()), *around]) - min([float(temperature.min()), *around])
     corners = nodes[cells]
     longest = np.max([np.sum((corners[:, i] - corners[:, j]) ** 2, axis=1) for i in range(cells.shape[1]) for j in range(i)], axis=0)

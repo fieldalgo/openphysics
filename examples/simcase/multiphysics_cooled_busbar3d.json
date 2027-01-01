@@ -1,0 +1,128 @@
+{
+  "openphysics": "0.3/multiphysics.1",
+  "name": "Busbar: copper that carries a current, cooled by air, held along its length, and its thermal stress",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "busbar": {
+        "dimension": "3d",
+        "length_unit": "mm",
+        "domain": {
+          "xmin": 0,
+          "xmax": 10,
+          "ymin": 0,
+          "ymax": 4,
+          "zmin": 0,
+          "zmax": 3
+        },
+        "background": {
+          "material": null
+        },
+        "features": [
+          {
+            "name": "stack",
+            "type": "layers",
+            "z0": 0,
+            "layers": [
+              {
+                "name": "bar",
+                "thickness": 1,
+                "material": "copper"
+              },
+              {
+                "name": "air",
+                "thickness": 2,
+                "material": "air"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "materials": {
+    "copper": {
+      "electrical_conductivity": "5.8e7 S/m",
+      "thermal_conductivity": "390 W/(m K)",
+      "youngs_modulus": "117 GPa",
+      "poisson_ratio": 0.34,
+      "linear_expansion_coefficient": "17e-6 1/K",
+      "source": "document value (copper near room temperature)"
+    },
+    "air": {
+      "dynamic_viscosity": "1.85e-5 Pa s",
+      "mass_density": "1.18 kg/m^3",
+      "thermal_conductivity": "0.026 W/(m K)",
+      "volumetric_heat_capacity": "1190 J/(m^3 K)",
+      "source": "document value (air near 300 K)"
+    }
+  },
+  "physics": {
+    "current": {
+      "type": "electric.steady3d",
+      "prescribed_electric_potential": {
+        "left": "1.5 mV",
+        "right": "0 V"
+      }
+    },
+    "cooling": {
+      "type": "thermal.conjugate3d",
+      "flow": {
+        "prescribed_velocity": {
+          "stack.air.domain.x0": [
+            "0.5 m/s",
+            "0 m/s",
+            "0 m/s"
+          ]
+        },
+        "traction": {
+          "stack.air.domain.x1": [
+            "0 Pa",
+            "0 Pa",
+            "0 Pa"
+          ]
+        }
+      },
+      "prescribed_temperature": {
+        "stack.air.domain.x0": "300 K"
+      },
+      "accept": {
+        "W-INLET-TEMPERATURE": "the bar is heated right up to the inlet: 4.4 % of the heat at 0.5 m/s and this mesh, 3.3 % at 0.4 mm; the share grows with the speed",
+        "W-PRESSURE-DROP-MESH": "the example shows current, temperature and stress; its pressure drop is not used",
+        "W-TEMPERATURE-OUTSIDE-DATA": "at 0.5 m/s the air dips 2.2 K below the inlet's 300 K beside the bar's front edge; the bar's mean rise of 35.8 K changes by 0.7 K with 0.4 mm elements"
+      }
+    },
+    "structure": {
+      "type": "mechanics.thermoelastic3d",
+      "stress_free_temperature": "300 K",
+      "supports": {
+        "z0": "roller",
+        "left": "roller",
+        "right": "roller",
+        "bottom": "roller"
+      }
+    }
+  },
+  "couplings": {
+    "heating": {
+      "from": "current.joule_power_density",
+      "to": "cooling.heat_source_density",
+      "transfer": "same_mesh"
+    },
+    "expansion": {
+      "from": "cooling.temperature",
+      "to": "structure.temperature",
+      "transfer": "same_mesh"
+    }
+  },
+  "mesh": {
+    "element_size": "0.5 mm"
+  },
+  "study": {
+    "type": "single"
+  },
+  "results": {
+    "save_fields": true,
+    "plots": false
+  }
+}

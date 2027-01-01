@@ -173,7 +173,8 @@ I = 2πσLV₀ / ln(b/a) = 19.5198 A)는 h = 0.2, 0.1, 0.05 m에서 L2 오차 3.
 - 단자 전류나 전류 밀도 입력이 없습니다. 고정 전위가 없는 외부 면은 모두 절연입니다. 고정 전위에는 다른 것과
   닿지 않는 면 묶음이 있어야 합니다.
 - 모든 영역이 전도합니다. `electrical_conductivity`가 없는 재료는 거부합니다(절연체는 작은 양수 값을 받되,
-  [`joule.steady3d`가 검사한](joule_steady3d.md#한계) 전도도 비 안에서).
+  [`joule.steady3d`가 검사한](joule_steady3d.md#한계) 전도도 비 안에서). 열을 `thermal.conjugate3d` 항목에 넘기는 다중물리 문서에서는
+  유체와 그런 재료를 풀이에서 뺍니다([설명](multiphysics_document.md#전류로-뜨거워지고-유체가-식히는-부품)).
 - 풀이 거부는 galerkin의 문장을 galerkin이 준 그대로 인용합니다. 그 문장은 문서의 경로와 재료 대신 솔버의 인자와
   영역을 댈 수 있습니다.
 - 종류의 문장 둘은 이 유형에서도 Joule을 댑니다. 2D 광학 흐름의 단계 함수(예: `simcase.build_mesh`)를 이 유형의
