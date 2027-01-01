@@ -56,7 +56,7 @@ macOS에서 Qhull의 판정은 곱셈-덧셈을 합쳐 일부 공원(共圓) 사
 | `tools/tests/test_engine_guides.py::test_elastic_arm` | macOS | 22.3 MPa within 1 % | 23.08 MPa | within | 등록, 미충족 (macOS) |
 | `tests/sipi/test_conductor.py::test_coupled_resistance_refinement_and_return_currents` | macOS | coarse against fine < 5 % | 5.05 % | 4.09 % | 등록, 미충족 (macOS) |
 | `tests/sipi/test_roughness.py::test_coupled_r_and_internal_l_refinement` | macOS | coarse against fine < 5 % | 5.05 % | below | 등록, 미충족 (macOS) |
-| `tests/simcase/test_em_electrostatic_actuation2d.py::test_a_soft_block_with_corners_keeps_its_limit_and_warns` | macOS | its warning codes | W-ACTUATION-MESH differs | as registered | 등록, 미충족 (macOS) |
+| `tests/simcase/test_em_electrostatic_actuation2d.py::test_a_soft_block_with_corners_keeps_its_limit_and_warns` | macOS | its warning codes | W-ACTUATION-EARLY-INSTABILITY as well: the loss of stability counted on a state before the voltage maximum | the loss at the voltage maximum, 1439.75 V, whose lowest stiffness eigenvalue is -3.4e-10 (1.4e-2 one state before) | 등록, 미충족 (macOS) |
 | `tests/simcase/test_homogenization_mesh_warning.py::test_two_errors_that_cancel_are_told` | macOS | the warning names the effective stiffness | names the shear modulus yz | as registered | 등록, 미충족 (macOS) |
 | `tests/galerkin/test_cyclic_symmetry3d.py::test_a16_how_slender_a_ring_may_be` | Windows | the slender ring warns | refused instead | warns | 등록, 미충족 (Windows) |
 | `tests/galerkin/test_frame3d_nonlinear_control.py::test_an_arch_bifurcation_is_placed_and_classified_on_coarse_steps` | Windows | bifurcation within 1e-5 | 2.3e-5 | within | 등록, 미충족 (Windows) |
@@ -83,7 +83,6 @@ macOS에서 Qhull의 판정은 곱셈-덧셈을 합쳐 일부 공원(共圓) 사
 | `tests/simcase/test_thermoelectric3d_documents.py::test_k4_an_interval_of_thermal_runaway_is_named` | macOS | E-OUTSIDE-VALID | E-LOOP-DIVERGED | E-OUTSIDE-VALID | 등록, 미충족 (macOS) |
 | `tests/simcase/test_studio_finite_plasticity3d.py::test_w1_the_p1_warning_at_the_element_order` | macOS | two warnings | one (rounding decides a halving) | two | 등록, 미충족 (macOS) |
 | `tests/galerkin/test_compressible_flow_boundaries.py::test_a_shock_held_at_the_exit_is_warned_and_a_stop_at_the_inlet_says_why` | Windows | the run stops and names the inlet | runs to its end | stops at 0.858 s | 등록, 미충족 (Windows) |
-| `tests/galerkin/test_species_transport_time_probe.py::test_gw_noise_alone_is_not_cut_for` | Windows | no step cut for rounding noise | 1 cut | 0 | 등록, 미충족 (Windows) |
 | `tests/simcase/test_studio_cad_memory.py::test_the_watchdog_refuses_a_child_that_allocates_past_its_limit` | macOS | peak_mb within the watchdog's threshold + 55 MB | 378.9 to 429 MB against 376 | within | 등록, 미충족 (macOS) |
 | `tests/simcase/test_cad_modes_corpus.py::test_corpus_is_what_its_builder_writes` | Windows | the corpus as stored | a backslash record path | equal | 등록, 미충족 (Windows) |
 | `tools/tests/test_examples_smoke.py::test_example_runs[simcase/busbar_losses.py]` | macOS | busbar_losses.py within 900 s | above 900 s | 232 s | 등록, 미충족 (macOS) |

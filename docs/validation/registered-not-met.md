@@ -487,6 +487,54 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [compressible_flow.md](../packages/galerkin/compressible_flow.md)
 
+- **Item** ([Axisymmetric flow](../packages/galerkin/compressible_flow.md#axisymmetric-flow)): Id: R2; Case: Conical nozzle (inlet radius 0.15 m, throat 0.10 m with a 0.10 m arc, exit 0.15 m), p0 5 bar, T0 300 K, a supersonic exit, started at 0.9 p0 at rest, marched to 6.80 ms; h 10 and 5 mm; Measured: mass flow +22.4 % and +16.3 % of the choked value; exit Mach number 0.54 and 0.49 against 2.33; Verdict: **registered, not met**: the run ends during the start-up (below)
+  - **Cause:** "the run ends during the start-up"
+  - **Next action:** "Start from a low pressure"
+  - **Impact:** 2D compressible flow: the Euler and Navier–Stokes equations of an ideal gas: not established: "mass flow +22.4 % and +16.3 %"
+- **Item** ([Axisymmetric flow](../packages/galerkin/compressible_flow.md#axisymmetric-flow)): Id: R2b; Case: After the start-up (20.4 ms): a nozzle with a throat of 0.09 m and an exit of 0.13 m (not run before), h 10 and 5 mm; Measured: mass flow +0.05 % and −0.38 %; exit Mach number −0.96 % and −0.46 % (2.245 from the area–Mach relation); settled; Verdict: within 2 %: met; the two meshes' exit Mach numbers differ by 0.51 % against 0.5 %: **registered, not met**
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** 2D compressible flow: the Euler and Navier–Stokes equations of an ideal gas: not established: "the two meshes' exit Mach numbers differ by 0.51 %"
+- **Item** ([Axisymmetric flow](../packages/galerkin/compressible_flow.md#axisymmetric-flow)): Id: R3; Case: Taylor–Maccoll cones at Mach 2 and 3, 15° and 20°, R_base/20 and /40; Measured: at /40: shock angle −0.13° to +0.11°, cone pressure −0.45 % to −0.98 %; Verdict: met but for one clause: at Mach 3, 15° the shock-angle error grows from 0.097° to 0.114° with refinement (**registered, not met**)
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** 2D compressible flow: the Euler and Navier–Stokes equations of an ideal gas: not established: "the shock-angle error grows from 0.097° to 0.114°"
+- **Item** ([Axisymmetric flow](../packages/galerkin/compressible_flow.md#axisymmetric-flow)): Id: R4; Case: A sphere at 10 bar in 1 bar, centred on the axis, h 5 mm, against a 1D spherical solution; Measured: density L1 2.27 % (along the axis), 0.85 % (45°), 0.87 % (radius); shock radius within 2 h; spread between the directions 2.40 %; Verdict: per direction met; **the spread registered, not met (2 % limit)**
+  - **Cause:** "the axis analogue of wall heating"
+  - **Next action:** not documented
+  - **Impact:** 2D compressible flow: the Euler and Navier–Stokes equations of an ideal gas: not established: "spread between the directions 2.40 %"
+- **Item** ([Axisymmetric flow](../packages/galerkin/compressible_flow.md#axisymmetric-flow)): Id: A1; Criterion: every wrong blunt run warned, over the first runs that give 6 wrong ones (M 2.4–4.5, face radius 0.08–0.12 m, h 21–42 mm); Measured: 6 wrong in 9 runs. Warned: −22 %, −14 %, −27 %. **Not warned:** −9.3 % (M 4.5, 33 mm), −7.3 % (M 3.8, 0.08 m, 28 mm), −5.6 % (M 3.6, 21 mm). A 10th run, queued early and not counted: −7.5 %, not warned; Verdict: **registered, not met**
+  - **Cause:** "they missed coarse faces"
+  - **Next action:** not documented
+  - **Impact:** 2D compressible flow: the Euler and Navier–Stokes equations of an ideal gas: not established: "−9.3 % (M 4.5, 33 mm)"
+- **Item** ([Axisymmetric flow](../packages/galerkin/compressible_flow.md#axisymmetric-flow)): Id: A2; Criterion: no warning on at least 10 correct runs, 5 of them planar; Measured: 3 correct runs, all quiet: the nozzle example (mass flow −0.86 %), a planar nozzle at a 3.5 bar back pressure (−0.89 %), a blunt face at M 4 and 13 mm (−0.36 %). The rest were not within 1 %: the cone example −6.8 % next to its tip; blunt faces −1.2 to −2.1 %; two planar steps whose inflow the step chokes (W-INFLOW-SHOCKED). Two planar wedges, measured again after a fault in the measuring script was fixed (the solve unchanged): +2.3 % and −13.4 % at their worst wall cell; Verdict: **registered, not met** (too few correct runs)
+  - **Cause:** "The rest were not within 1 %"
+  - **Next action:** not documented
+  - **Impact:** 2D compressible flow: the Euler and Navier–Stokes equations of an ideal gas: not established: "3 correct runs, all quiet"
+- **Item** ([Axisymmetric flow](../packages/galerkin/compressible_flow.md#axisymmetric-flow)): Id: A3; Criterion: each warned run, rerun at the advised size: within 5 % or warned again; Measured: M 3.5 at 9.2 mm −8.0 % and M 2.8 at 12 mm −10.5 %, each warned only with W-NOT-STEADY; the 0.09 m face at 10.8 mm −18 %, warned again (5.4 mm advised; at 5.4 mm −16.7 %, warned again, 2.7 mm advised); planar M 4 at 7 mm −2.3 %; Verdict: **registered, not met**: two reruns are more than 5 % off and carry only W-NOT-STEADY
+  - **Cause:** "the bubble stayed at h 10.8 and 5.4 mm"
+  - **Next action:** not documented
+  - **Impact:** 2D compressible flow: the Euler and Navier–Stokes equations of an ideal gas: not established: "M 3.5 at 9.2 mm −8.0 %"
+- **Item** ([Axisymmetric flow](../packages/galerkin/compressible_flow.md#axisymmetric-flow)): Id: A4; Criterion: a second branch: a shock layer thinner than 4 of the face's elements is warned; 20 new faces (12 axisymmetric, 8 planar); Measured: 14 wrong runs: 8 warned by W-STAGNATION-LOW (3 of them by the layer branch), 4 by other codes only (W-NOT-STEADY, W-EXTRAPOLATED-INFLOW), **2 by nothing** (M 3.7, 0.12 m, 22 mm: −7.1 %, layer 4.2 elements; planar M 3.6, 0.08 m, 28 mm: −7.5 %, 5.0 elements). The one correct run (+0.6 %) was warned by the layer branch. The 4 layer-warned runs rerun at the stand-off over 5: −0.6 %, +4.1 %, −3.8 % (warned again), −13 % (warned again, bubble); Verdict: **registered, not met** (2 silent wrong runs); the reruns met
+  - **Cause:** "they missed coarse faces"
+  - **Next action:** not documented
+  - **Impact:** 2D compressible flow: the Euler and Navier–Stokes equations of an ideal gas: not established: "2 by nothing"
+- **Item** ([Axisymmetric flow](../packages/galerkin/compressible_flow.md#axisymmetric-flow)): Id: A5; Criterion: the stagnation point against the pitot pressure (±3 %, the slowest head-on cell and the axis cell); 20 new blunt faces and 8 out-of-scope bodies; Measured: 12 wrong runs, 12 warned. 1 correct run (quiet), 3 were asked. Of the 8 out-of-scope bodies, a face behind a front disc was warned (−70 %; its upstream line passed beside the disc); cones, wedges, a spike, a cone–flare and a subsonic stream stayed quiet; Verdict: wrong runs met; **registered, not met** (a false warning; too few correct runs)
+  - **Cause:** "its upstream line passed beside the disc"
+  - **Next action:** not documented
+  - **Impact:** 2D compressible flow: the Euler and Navier–Stokes equations of an ideal gas: not established: "1 correct run (quiet), 3 were asked"
+- **Item** ([Axisymmetric flow](../packages/galerkin/compressible_flow.md#axisymmetric-flow)): Id: C1; Criterion: a short nozzle with a shock in its diverging part runs (the example nozzle, a subsonic outflow at 2.7–3.6 bar, h 22 and 28 mm); Measured: 6 of 8 stop with E-SOLVE-STOPPED (the flow breaks up after gas entered through the outlet); 3.4 bar at 22 mm and 3.6 bar at 28 mm run (mass flow −0.85 %, −0.86 %); Verdict: **registered, not met**: not fixed (a reservoir state for the entering gas changed 19 stored planar solves and stopped 6 that had run)
+  - **Cause:** "not fixed (a reservoir state for the entering gas changed 19 stored planar solves and stopped 6 that had run)"
+  - **Next action:** not documented
+  - **Impact:** 2D compressible flow: the Euler and Navier–Stokes equations of an ideal gas: not established: "6 of 8 stop with E-SOLVE-STOPPED"
+- **Item** ([Axisymmetric flow](../packages/galerkin/compressible_flow.md#axisymmetric-flow)): Id: C3; Criterion: a straight pipe of 0.9 m (6 exit radii) after the exit gives an answer at 2.8, 3.2 and 3.6 bar (h 28 mm); Measured: 3.6 bar steady, mass flow −0.93 %; 2.8 and 3.2 bar stop (at 52 and 36 ms); Verdict: **registered, not met**: the words do not advise it
+  - **Cause:** "A 0.9 m pipe after the exit helped at"
+  - **Next action:** not documented
+  - **Impact:** 2D compressible flow: the Euler and Navier–Stokes equations of an ideal gas: not established: "2.8 and 3.2 bar stop"
+- **Item** ([Axisymmetric flow](../packages/galerkin/compressible_flow.md#axisymmetric-flow)): Id: B2; Criterion: no warning on at least 10 correct runs whose side the shock does not reach; Measured: 7 such runs (six cones with the side moved out, the cone example), all quiet; Verdict: **registered, not met** (7 runs, not 10)
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** 2D compressible flow: the Euler and Navier–Stokes equations of an ideal gas: not established: "7 such runs"
 - **Item** ([Validation](../packages/galerkin/compressible_flow.md#validation)): Id: K1; Case: Quirk's odd–even test: Mach-6 shock down a channel of 200 × 20 split squares, centreline nodes moved by ±1e-6 h; Gate: with the remedy, max \|v\| / shock speed ≤ 1e-3; Measured: **0.244 with the remedy (0.078 with pure HLLC): registered, not met**
   - **Cause:** "On structured split-square triangles the moving Mach-6 shock drives a transverse velocity of its own near the walls"
   - **Next action:** not documented
@@ -3977,6 +4025,10 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [compressible_flow2d.md](../packages/simcase/compressible_flow2d.md)
 
+- **Item** ([Compressible flow documents (`flow.compressible2d`)](../packages/simcase/compressible_flow2d.md#compressible-flow-documents-flowcompressible2d)): - [`compressible_conical_nozzle.json`](../../examples/simcase/compressible_conical_nozzle.json): a conical converging–diverging nozzle (inlet radius 0.15 m, throat 0.10 m, exit 0.15 m), 5 bar and 300 K in, a supersonic exit, **started from 1 bar at rest** (from nearly the total pressure a nozzle starts slowly: see the engine page), 30 mm elements, 14.63 ms (10.3 acoustic transits); 45 s, settled. Its mass flow is 36.34 kg/s against the choked 36.65 kg/s (−0.86 %) and its exit Mach number 2.31 against 2.33. It reports two `I-STARTUP-MISUSE` (gas entered through the supersonic outflow and the inflow was clipped while the nozzle started, both before the last tenth): information, not warnings, and expected for a start-up. The study measured the 291 s and 2,589 s of its first, finer forms against a registered limit of 60 s (registered, not met), and this coarser form was chosen after that.
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Compressible flow documents (`flow.compressible2d`): not established: "against a registered limit of 60 s"
 - **Item** ([Misuse of the in- and outflow conditions](../packages/simcase/compressible_flow2d.md#misuse-of-the-in--and-outflow-conditions)): Of 1,304 random right flows (shock tubes, blasts, wedges, steps, corners, pistons, streams into gas of another density) the rule refused none. Of 120 subsonic channels with tall bumps near the outlet it refused 66 and 52 came back. None of those should have held a cell above twice the given total enthalpy, but two did (registered, not met), in 0.1 and 0.3 % of the mass; in an earlier sample of 54 it was three, and the highest pressure of one was 4.4 times the supply. They had broken up earlier and calmed down, and only a few hot cells were left, too little gas for the rule. All five carry `W-OUTFLOW-BACKFLOW` and `W-NOT-STEADY`: with both warnings, do not use the result.
   - **Cause:** "They had broken up earlier and calmed down, and only a few hot cells were left, too little gas for the rule."
   - **Next action:** not documented
@@ -5540,10 +5592,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The mesh differs, and so do results that depend on it at the test's precision."
   - **Next action:** "These are measured again once meshes agree across platforms; until then they stay as they are."
   - **Impact:** macOS and Windows test results: not established: "Measured there: 5.05 %"
-- **Item** ([The mesher's rounding](platform-tests.md#the-meshers-rounding)): Test: `tests/simcase/test_em_electrostatic_actuation2d.py::test_a_soft_block_with_corners_keeps_its_limit_and_warns`; Platform: macOS; Registered criterion: its warning codes; Measured there: W-ACTUATION-MESH differs; Linux: as registered; Verdict: registered, not met (macOS)
+- **Item** ([The mesher's rounding](platform-tests.md#the-meshers-rounding)): Test: `tests/simcase/test_em_electrostatic_actuation2d.py::test_a_soft_block_with_corners_keeps_its_limit_and_warns`; Platform: macOS; Registered criterion: its warning codes; Measured there: W-ACTUATION-EARLY-INSTABILITY as well: the loss of stability counted on a state before the voltage maximum; Linux: the loss at the voltage maximum, 1439.75 V, whose lowest stiffness eigenvalue is -3.4e-10 (1.4e-2 one state before); Verdict: registered, not met (macOS)
   - **Cause:** "The mesh differs, and so do results that depend on it at the test's precision."
   - **Next action:** "These are measured again once meshes agree across platforms; until then they stay as they are."
-  - **Impact:** macOS and Windows test results: not established: "Measured there: W-ACTUATION-MESH differs"
+  - **Impact:** macOS and Windows test results: not established: "Measured there: W-ACTUATION-EARLY-INSTABILITY as well: the loss of stability counted on a state before the voltage maximum"
 - **Item** ([The mesher's rounding](platform-tests.md#the-meshers-rounding)): Test: `tests/simcase/test_homogenization_mesh_warning.py::test_two_errors_that_cancel_are_told`; Platform: macOS; Registered criterion: the warning names the effective stiffness; Measured there: names the shear modulus yz; Linux: as registered; Verdict: registered, not met (macOS)
   - **Cause:** "The mesh differs, and so do results that depend on it at the test's precision."
   - **Next action:** "These are measured again once meshes agree across platforms; until then they stay as they are."
@@ -5612,10 +5664,6 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "A product decision or other work is pending"
   - **Next action:** "Each is kept until the decision is made."
   - **Impact:** macOS and Windows test results: not established: "Measured there: runs to its end"
-- **Item** ([Decisions pending](platform-tests.md#decisions-pending)): Test: `tests/galerkin/test_species_transport_time_probe.py::test_gw_noise_alone_is_not_cut_for`; Platform: Windows; Registered criterion: no step cut for rounding noise; Measured there: 1 cut; Linux: 0; Verdict: registered, not met (Windows)
-  - **Cause:** "A product decision or other work is pending"
-  - **Next action:** "Each is kept until the decision is made."
-  - **Impact:** macOS and Windows test results: not established: "Measured there: 1 cut"
 - **Item** ([Decisions pending](platform-tests.md#decisions-pending)): Test: `tests/simcase/test_studio_cad_memory.py::test_the_watchdog_refuses_a_child_that_allocates_past_its_limit`; Platform: macOS; Registered criterion: peak_mb within the watchdog's threshold + 55 MB; Measured there: 378.9 to 429 MB against 376; Linux: within; Verdict: registered, not met (macOS)
   - **Cause:** "A product decision or other work is pending"
   - **Next action:** "Each is kept until the decision is made."
