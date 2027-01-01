@@ -89,8 +89,8 @@ def test_python_m_sets_one_thread_before_numpy(module):
 @pytest.mark.parametrize("name", READ)
 def test_a_variable_the_user_set_leaves_all_of_them(name, value):
     seen, after = run(start(commands()["simcase"]), **{name: value})
-    # Windows cannot hold an empty variable: there the name is not in the environment at all.
-    expected = ONE if value == "" and os.name == "nt" else {**dict.fromkeys(READ), name: value}
+    # an empty value is a value the user set, on Windows too (a child's environment block holds NAME=)
+    expected = {**dict.fromkeys(READ), name: value}
     assert seen == [expected] and after == expected
 
 
