@@ -87,6 +87,23 @@ bodies with every exterior face tagged, as Mesh3D requires, and takes the engine
 alone (run with the engine it passed the 1,800 s cap of its first run without a line); 5g on plates_3k once more with
 every set solved to the tight tolerance, to see whether the rough solves add sets.
 
+Fourth round, criteria written before its runs (2027-01-01): an outer loop that does not move the set one front at a
+time (``Bound``). With a slack s >= 0 for the gaps, the equality G u + g0 = s is kept by an augmented Lagrangian
+(multipliers lam, weight r W^-1, the factor of Once's K + r G^T W^-1 G kept for every step); for fixed lam the
+displacement is eliminated by that factor and the slacks solve a convex quadratic programme with bounds s >= 0 by
+modified proportioning with reduced gradient projections (MPRGP: conjugate gradient steps on the free slacks, expansion
+steps along the projected gradient, proportioning steps when the chopped gradient dominates); lam is then updated and
+r raised when the gaps fall too slowly (SMALBE). Each step of the programme is one solve with the factor.
+6a  plates_10k, the upper plate held along z by the contact alone (5g's case): it ends, and its pressures are within
+    1e-8 of the largest of the exact answer (the active set's pressures from Once run without a set limit);
+6b  its time at most 3 times that of Once on the tilted press of both plates held on the same mesh (Q1's case);
+6c  its factor solves on plates_10k at most 2 times those on plates_1k (10.5 times the contact vertices);
+6d  the cases that end today give the same sets and pressures within 1e-8 of the largest: 5g on plates_1k and
+    plates_3k, Q1's tilted press on plates_1k, 3h's walls (the touching-only walls at nu = 0 included, which must end
+    with those points touching and not pressing).
+Time box: one implementation and one round of its settings (r, the expansion step, the tolerances); what 6a to 6d reach
+then is reported before anything is built on it.
+
 Usage: python studies/contact_between_parts.py {q1|q2|q3|q4|q5|check} [options]; one JSON line per record.
 Steel, E 200 GPa and nu 0.3, except where a case says otherwise.
 """
