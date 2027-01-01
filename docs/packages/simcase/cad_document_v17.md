@@ -317,11 +317,20 @@ hold a group.
   `CAD_STRUCTURE_ANCHOR`, `reason` `contact_free`, `params` `{"reason", "bodies", "free"}`: the bodies of the group and
   each rigid motion left free, a translation along an axis or a rotation about an axis through a point, as version 11
   section 9 writes `free` (about the group's centroid). A block on a flat plate with only a downward force leaves the
-  translations along x and y and the rotation about z free and is refused; with two `symmetry` planes it is held. A
-  group held by its own supports is checked as today (`reason` `none` or `rigid`).
+  translations along x and y and the rotation about z free and is refused; with two `symmetry` planes it is held. The
+  check looks at the supports and the contacts, not at the load: a group is refused even when the load along every
+  motion it leaves free is exactly zero, as for that block pressed straight down. A group held by its own supports is
+  checked as today (`reason` `none` or `rigid`).
 - **After the solve.** The contacts that press must still hold what the supports leave free. When the load lifts a
   group off instead, no equilibrium exists and the run is refused with `CAD_STRUCTURE`, `reason` `contact_lifts`,
   `params` `{"reason", "bodies", "free"}`: the group's bodies and the motions that the pressing contacts no longer hold.
+  The check before the solve counts every point as pressing, so a group it passes can still be left unheld once only
+  some points press: a contact that can push only one way against a load the other way, or a block tipped over by a
+  load outside what it rests on. The check after the solve is the one that refuses these.
+- **During the solve.** While the engine looks for where the contact presses, a step whose pressing points do not hold
+  a group is not a refusal by itself: the solve goes on, and only its final state decides, `contact_lifts` when that
+  state does not hold the group and `contact_settle` when no state settles. How the engine solves such a step is its
+  own.
 - **Several groups.** The groups are checked in the order of their first body; the first that fails is refused, as
   version 11 section 9 does.
 - **The same answer where it was held.** Where every group is held by its own supports, the displacement and the
@@ -438,6 +447,7 @@ before any code runs; this list says what each case measures.
 | CT12 | the refusals of sections 11.2 and 11.9 | code, path and `params` |
 | CT13 | an imported STEP assembly with a contact pair at order 2 | an independent finite element code on the same mesh |
 | CT14 | CT1 and CT6 with every group also held by its own supports | the same displacement and pressure as a solve that counts only the supports (section 11.6) |
+| CT15 | a block resting on a plate, held against sliding and against turning about the normal by supports that leave it free to tip, a downward force at a distance e from the middle of its base of half-width a, once with e inside the base and once outside | statics: inside, the run solves, part of the contact may lift, and the contact's total force is the load with its centre at e (from `field.contacts`); outside, no equilibrium exists and the run is refused with `contact_lifts` and the tipping rotation |
 
 ### 11.12 Not in this version
 
@@ -465,17 +475,12 @@ current conductance that depends on the pressure; dynamics.
 - **U3 Contact in `modes`**: separated (recommended), or held closed and free to slide, which is the right model only
   under a static load that presses it.
 
-**For the coordinator** (they change no answer the user sees):
+**Decided** (by a maintainer, 2027-01-01): the slave is the first body of the entry; the record keeps its result
+names and adds the keys of section 11.8 only when a contact pair is solved (such a record embeds a version 17 document,
+which only version 17 readers read); the memory count's form and figures come from the engine's measurements; the mesh
+key is that of the pair separated; the names are those of this section; a surface vertex on two contact areas takes
+the larger pressure; the warnings use the codes of `mechanics.contact3d`, and their counts are measured at order 2
+before they are given there.
 
-- **C1** The slave: the first body of the entry (proposed), or a rule from the geometry (the finer side, the smaller
-  area).
-- **C2** The record: the same result names with the keys of section 11.8 only when a contact pair is solved (proposed:
-  such a record embeds a version 17 document, which only version 17 readers read), or new names.
-- **C3** The memory count, its form and its figures (section 11.10), from the engine's measurements.
-- **C4** The mesh key: the same as with the pair separated (proposed).
-- **C5** The names of the summary keys and of the record's fields.
-- **C6** A surface vertex on two contact areas: the larger pressure (proposed), or one value per pair.
-- **C7** The warnings: the codes of `mechanics.contact3d` (proposed), or codes of the CAD records' own; and whether
-  their counts hold at order 2.
-- **C8** The pressure at the vertices at order 2 (section 11.7), where the engine carries it elsewhere: how it is taken
-  to the vertices.
+**Left to the engine's measurements**: how the pressure reaches the vertices at order 2 (section 11.7), and how a step
+whose pressing contacts do not hold a group is solved (section 11.6).
