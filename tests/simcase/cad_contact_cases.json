@@ -56,6 +56,8 @@
   "sweep": "Run the sweep over the study as the run step would, and check each point as expect says.",
   "surfaces": "(a key of a run step) The closed forms of the curved faces the pair touches (cylinder: point_mm, axis, radius_mm; cone: apex_mm, axis opening into the cone, half_angle_deg; sphere: centre_mm, radius_mm): every_contact_run takes their true normal from them; \"normal\": \"triangles\" marks a face that section 11.5 leaves to its triangles' normals (too few points for its fit), whose true normal still bounds the check.",
   "params_reason": "(a key of a refused step) The params' reason, compared alone, where the other params keys are not fixed by the contract.",
+  "params_bodies": "(a key of a refused step) The params' bodies, as a set.",
+  "free_count": "(a key of a refused step) The number of entries of the params' free.",
   "params_name": "(a key of a refused step) A string value of the params is the pair's tag (either order of its bodies) and each body listed is a string value of the params.",
   "add_instance": "As the assembly corpus (cad_assembly_cases.json).",
   "add_constraint": "As the assembly corpus.",
@@ -13914,6 +13916,209 @@
     }
    ],
    "expect_text": "Three steel blocks 10 x 10 x 5 mm stacked (body3, body8, body12), body3's bottom held, 1 MPa on a side of body8; a structural study of body3 and body8 only (bodies), the top block left out, at order 1 and h 2.5 mm, with the pair body8 | body12 set once in contact and once separated. The study leaves body12 out, so its pair with body8 is not solved: each run solves (a record, not a refusal), the record's values.overlaps and values.contacts have no entry for the pair, and Studio's reader of a structural record (isCadStructuralRecord in workspace-cad-heat-record.mjs, run by Node) accepts the record."
+  },
+  {
+   "id": "CT28",
+   "criteria": [
+    5,
+    8
+   ],
+   "status": "registered",
+   "title": "A contact in a study none of whose bodies is supported: contact_free, not a failed worker",
+   "start": "one_wall",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "density": 7850.0
+    },
+    {
+     "op": "set_material",
+     "body": "body8",
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "density": 7850.0
+    },
+    {
+     "op": "set_material",
+     "body": "body12",
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "density": 7850.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed",
+     "faces": [
+      "body3/extrude2/sketch1/start"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "pressure",
+     "faces": [
+      "body12/extrude10/sketch9/end"
+     ],
+     "pa": 1000000.0
+    },
+    {
+     "op": "refused",
+     "label": "o1-contact",
+     "interface": {
+      "op": "set_interface",
+      "bodies": [
+       "body8",
+       "body12"
+      ],
+      "state": "contact"
+     },
+     "study": {
+      "kind": "structural",
+      "element_order": 1,
+      "bodies": [
+       "body8",
+       "body12"
+      ]
+     },
+     "h_mm": 2.5,
+     "code": "CAD_STRUCTURE_ANCHOR",
+     "when": "before_solve",
+     "params_reason": "contact_free",
+     "params_bodies": [
+      "body8",
+      "body12"
+     ],
+     "free_count": 9
+    },
+    {
+     "op": "refused",
+     "label": "o1-separated",
+     "interface": {
+      "op": "set_interface",
+      "bodies": [
+       "body8",
+       "body12"
+      ],
+      "state": "separated"
+     },
+     "study": {
+      "kind": "structural",
+      "element_order": 1,
+      "bodies": [
+       "body8",
+       "body12"
+      ]
+     },
+     "h_mm": 2.5,
+     "code": "CAD_STRUCTURE_ANCHOR",
+     "when": "before_solve",
+     "params_reason": "none"
+    },
+    {
+     "op": "refused",
+     "label": "o1-bonded",
+     "interface": {
+      "op": "set_interface",
+      "bodies": [
+       "body8",
+       "body12"
+      ],
+      "state": "bonded"
+     },
+     "study": {
+      "kind": "structural",
+      "element_order": 1,
+      "bodies": [
+       "body8",
+       "body12"
+      ]
+     },
+     "h_mm": 2.5,
+     "code": "CAD_STRUCTURE_ANCHOR",
+     "when": "before_solve",
+     "params_reason": "none"
+    },
+    {
+     "op": "refused",
+     "label": "o2-contact",
+     "interface": {
+      "op": "set_interface",
+      "bodies": [
+       "body8",
+       "body12"
+      ],
+      "state": "contact"
+     },
+     "study": {
+      "kind": "structural",
+      "element_order": 2,
+      "bodies": [
+       "body8",
+       "body12"
+      ]
+     },
+     "h_mm": 2.5,
+     "code": "CAD_STRUCTURE_ANCHOR",
+     "when": "before_solve",
+     "params_reason": "contact_free",
+     "params_bodies": [
+      "body8",
+      "body12"
+     ],
+     "free_count": 9
+    },
+    {
+     "op": "refused",
+     "label": "o2-separated",
+     "interface": {
+      "op": "set_interface",
+      "bodies": [
+       "body8",
+       "body12"
+      ],
+      "state": "separated"
+     },
+     "study": {
+      "kind": "structural",
+      "element_order": 2,
+      "bodies": [
+       "body8",
+       "body12"
+      ]
+     },
+     "h_mm": 2.5,
+     "code": "CAD_STRUCTURE_ANCHOR",
+     "when": "before_solve",
+     "params_reason": "none"
+    },
+    {
+     "op": "refused",
+     "label": "o2-bonded",
+     "interface": {
+      "op": "set_interface",
+      "bodies": [
+       "body8",
+       "body12"
+      ],
+      "state": "bonded"
+     },
+     "study": {
+      "kind": "structural",
+      "element_order": 2,
+      "bodies": [
+       "body8",
+       "body12"
+      ]
+     },
+     "h_mm": 2.5,
+     "code": "CAD_STRUCTURE_ANCHOR",
+     "when": "before_solve",
+     "params_reason": "none"
+    }
+   ],
+   "expect_text": "CT17's floor (body3) with one wall (body8) and the block beside it (body12); the floor's bottom held and 1 MPa on the block's top, but the structural study solves only the wall and the block (bodies), so the floor and its support are left out and nothing the study solves is supported; the wall and the block in contact, order 1 and 2 at h 2.5 mm. Section 11.6: the groups that touch a contact pair, held by no support and only by their contact, are left rigid motions, so the run is refused before the solve with CAD_STRUCTURE_ANCHOR, reason contact_free, bodies [body8, body12], and free a basis of the motions left free: two groups have 12 rigid motions, and the flat 10 x 10 mm contact on x = 5 mm holds three of them (the relative translation along x and the relative rotations about y and z), so free has 9 entries. The same study with the pair separated, and with it bonded (no entry), touches no contact pair and is refused as version 11 section 9 refuses a group with no support: CAD_STRUCTURE_ANCHOR, reason none."
   }
  ]
 }

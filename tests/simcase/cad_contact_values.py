@@ -1508,6 +1508,35 @@ def build():
             "values.overlaps and values.contacts have no entry for the pair, and Studio's reader of a structural record "
             "(isCadStructuralRecord in workspace-cad-heat-record.mjs, run by Node) accepts the record.")})
 
+
+    # CT28: a contact in a study none of whose bodies is supported (the coordinator, 2027-01-01)
+    loose = [material("body3", "steel"), material("body8", "steel"), material("body12", "steel"),
+             cond("fixed", [face("start")]), cond("pressure", ["body12/extrude10/sketch9/end"], pa=1e6)]
+    refusals28 = []
+    for order in (1, 2):
+        for name, reason in (("contact", "contact_free"), ("separated", "none"), ("bonded", "none")):
+            entry = {"op": "refused", "label": f"o{order}-{name}", "interface": state("body8", "body12", name),
+                     "study": study(order, bodies=["body8", "body12"]), "h_mm": 2.5, "code": "CAD_STRUCTURE_ANCHOR",
+                     "when": "before_solve", "params_reason": reason}
+            if name == "contact":
+                entry.update({"params_bodies": ["body8", "body12"], "free_count": 9})
+            refusals28.append(entry)
+    cases.append({
+        "id": "CT28", "criteria": [5, 8], "status": "registered",
+        "title": "A contact in a study none of whose bodies is supported: contact_free, not a failed worker",
+        "start": "one_wall", "steps": loose + refusals28,
+        "expect_text": (
+            "CT17's floor (body3) with one wall (body8) and the block beside it (body12); the floor's bottom held and "
+            "1 MPa on the block's top, but the structural study solves only the wall and the block (bodies), so the "
+            "floor and its support are left out and nothing the study solves is supported; the wall and the block in "
+            "contact, order 1 and 2 at h 2.5 mm. Section 11.6: the groups that touch a contact pair, held by no support "
+            "and only by their contact, are left rigid motions, so the run is refused before the solve with "
+            "CAD_STRUCTURE_ANCHOR, reason contact_free, bodies [body8, body12], and free a basis of the motions left "
+            "free: two groups have 12 rigid motions, and the flat 10 x 10 mm contact on x = 5 mm holds three of them "
+            "(the relative translation along x and the relative rotations about y and z), so free has 9 entries. The "
+            "same study with the pair separated, and with it bonded (no entry), touches no contact pair and is refused "
+            "as version 11 section 9 refuses a group with no support: CAD_STRUCTURE_ANCHOR, reason none.")})
+
     return cases, lame, beams
 
 
@@ -1604,6 +1633,8 @@ def corpus():
                         "points for its fit), whose true normal still bounds the check.",
             "params_reason": "(a key of a refused step) The params' reason, compared alone, where the other params "
                              "keys are not fixed by the contract.",
+            "params_bodies": "(a key of a refused step) The params' bodies, as a set.",
+            "free_count": "(a key of a refused step) The number of entries of the params' free.",
             "params_name": "(a key of a refused step) A string value of the params is the pair's tag (either order "
                            "of its bodies) and each body listed is a string value of the params.",
             "add_instance": "As the assembly corpus (cad_assembly_cases.json).",
