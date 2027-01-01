@@ -215,10 +215,12 @@ between them. The answer itself is what it was without the warning.
 
 - At every node, and around every edge, the tetrahedra that hold it must be joined by faces that hold it too. A material that
   conducts less than both by more than a factor of 20 does not join them.
-- A contact that carries next to nothing is not told, such as insulators that touch along an edge in a void: the tetrahedra at the
-  contacts, on their weaker sides, must hold more than 0.1 % of the heat. On a bar with pads or a dead strip along its edge the
-  current was 0.3 % off at that share, and 1.5 to 3 % at 0.4 to 1 %. The share is of the whole document: a contact in a small
-  circuit beside a much larger one can go unsaid.
+- Only a contact that a current goes over is told: more than 1 % of the current of a terminal that the conductors are joined with.
+  At a node, what the tetrahedra of one side bring to the current balance is what came over from the other. Insulators that touch
+  along an edge in a void pass 1e-12 of it, and two conductors at the same potentials nothing. On a bar with pads, a dead strip or a
+  block along its edge, the bar's current was 0.2 to 0.3 % off at a share of 0.7 %, and 0.2 to 3 % off at 4 to 7 %.
+- The measure is the smallest such terminal current, so a small circuit beside a large one counts by its own. A terminal with less
+  than a millionth of the largest current is no measure: a contact in such a circuit can go unsaid.
 - The factor comes from a case with an exact answer: two squares of a checkerboard between two electrodes conduct √(σ₁σ₂) times
   the thickness. The current came out too high by these shares (squares of 1 mm):
 

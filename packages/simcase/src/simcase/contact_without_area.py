@@ -16,10 +16,12 @@ CODE = "W-CONTACT-WITHOUT-AREA"
 #: square the current is 5.5 % too high at a factor of 10, 16 % at 20, 27 % at 30, 90 % at 100
 RATIO = 20.0
 
-#: the contacts are told when the tetrahedra at them, on their weaker sides, hold more than this share of the heat. Measured on a bar
-#: with pads, or with a dead strip, along its edge: the current of the bar is then off by 0.3 %, by 1.5 to 3 % at 4e-3 to 1e-2.
-#: Insulators that touch in a void hold 1e-13 of it, and the answer is right
-SHARE = 1e-3
+#: a contact is told when more than this share of the current of the terminals it is joined with goes over it. Measured on a bar
+#: with pads, or with a dead strip or a block, along its edge: at 0.7 % the bar's current is 0.2 to 0.3 % off, at 4 to 7 % by 0.2 to 3 %.
+#: Insulators that touch in a void pass 1e-12 of it, and the answer is right
+SHARE = 0.01
+#: a terminal with less than this share of the largest current is no measure for one: its faces carry the leak of an insulator
+IDLE = 1e-6
 
 _FACES = np.array([[1, 2, 3], [0, 2, 3], [0, 1, 3], [0, 1, 2]])
 _EDGES = np.array([[0, 1], [0, 2], [0, 3], [1, 2], [1, 3], [2, 3]])
@@ -70,35 +72,102 @@ def find(mesh):
     return None
 
 
-def weight(mesh, conductivity, power):
-    """``(share, region, region, point (3,))`` of the contacts that matter most in a solved conduction, or None: ``power`` (T,) W is
-    the heat of each tetrahedron. At a contact the group with the most heat is one side and the others are the other, whose heat
-    stands for the current that goes over; ``share`` is that of all such tetrahedra together in the whole heat."""
-    total, found = float(power.sum()), None
-    if not total > 0:
+def _nodal(mesh, current_density):
+    """(T, 4) A: what each tetrahedron brings to the current balance of each of its corners, sorted by node as ``_contacts`` sorts
+    them. At a node that is not on a terminal all of them add up to 0."""
+    tets = np.sort(np.asarray(mesh.tets, dtype=np.int64), axis=1)
+    p = np.asarray(mesh.nodes, dtype=float)[tets]
+    sides = p[:, 1:] - p[:, :1]
+    volume6 = np.linalg.det(sides)
+    # the gradients of the corners 1 to 3 are the cofactors over 6 V, and that of corner 0 balances them
+    cofactors = np.stack([np.cross(sides[:, 1], sides[:, 2]), np.cross(sides[:, 2], sides[:, 0]), np.cross(sides[:, 0], sides[:, 1])],
+                         axis=1)
+    out = np.einsum("tad,td->ta", cofactors, np.asarray(current_density, dtype=float)) * (np.sign(volume6) / 6.0)[:, None]
+    return np.concatenate([-out.sum(axis=1, keepdims=True), out], axis=1)
+
+
+def _scales(mesh, joined, currents, terminals):
+    """(N,) A: for the nodes of each body of the tetrahedra ``joined``, bodies that share a node being one, the smallest current of
+    a terminal that the body reaches, among those that carry one; the largest of all for a body that reaches none."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    tets, n = np.asarray(mesh.tets)[joined], int(mesh.num_nodes)
+    links = np.concatenate([tets[:, [0, k]] for k in (1, 2, 3)])
+    body = connected_components(coo_matrix((np.ones(len(links), dtype=np.int8), links.T), shape=(n, n)), directed=False)[1]
+    held = np.zeros(n, dtype=bool)
+    held[tets.ravel()] = True
+    largest = max(currents.values())
+    scale = np.full(int(body.max()) + 1, np.inf)
+    for key, nodes in terminals.items():
+        if currents[key] > IDLE * largest:
+            reached = np.unique(body[nodes[held[nodes]]])
+            scale[reached] = np.minimum(scale[reached], currents[key])
+    scale[np.isinf(scale)] = largest
+    return scale[body]
+
+
+def weight(mesh, conductivity, current_density, terminals):
+    """``(share, region, region, point (3,))`` of the contact that matters most in a solved conduction, or None: the share of a
+    terminal's current (``_scales``) that goes over the contacts of one body. ``current_density`` (T, 3) A/m^2, ``terminals``
+    ``{name: (F, 3) faces of a fixed potential}``.
+
+    At a node that the groups of tetrahedra hold apart, what one group brings is the current that went over from the others. A node
+    of a terminal is passed over: its groups take their current from the terminal. Around an edge whose ends are joined some other
+    way the balance does not part the groups, and the least that all but one bring to its ends stands for it."""
+    brought = _nodal(mesh, current_density)
+    held, n = np.sort(np.asarray(mesh.tets, dtype=np.int64), axis=1), int(mesh.num_nodes)
+    balance = np.bincount(held.ravel(), weights=brought.ravel(), minlength=n)
+    nodes_of = {key: np.unique(faces) for key, faces in terminals.items()}
+    currents = {key: abs(float(balance[nodes].sum())) for key, nodes in nodes_of.items()}
+    if not currents or not max(currents.values()) > 0:
         return None
+    fixed = np.zeros(n, dtype=bool)
+    for nodes in nodes_of.values():
+        fixed[nodes] = True
+    found = None
     for level in _levels(mesh, conductivity):
-        weak, worst = np.zeros(len(power), dtype=bool), (-1.0,)
+        over, worst, parted = np.zeros(n), (0.0,), np.zeros(n, dtype=bool)
         for keys, width, label, mine, broken in _contacts(mesh, (level,)):
-            touched = mine[np.isin(keys[mine], keys[mine[broken]])]                       # every holder of a broken node or edge
-            pairs = np.stack([keys[touched], label[touched]], axis=1)
-            group, of = np.unique(pairs, axis=0, return_inverse=True)
-            of = of.ravel()
-            heat = np.bincount(of, weights=power[touched // width])
-            order = np.lexsort((-heat, group[:, 0]))
-            leads = np.ones(len(group), dtype=bool)
-            leads[1:] = group[order[1:], 0] != group[order[:-1], 0]
-            lead = np.empty(len(group), dtype=bool)
-            lead[order] = leads
-            weak[touched[~lead[of]] // width] = True
-            k = int(np.argmax(np.where(lead, -1.0, heat)))                                # the weaker side with the most heat
-            if heat[k] > worst[0]:
-                strong = int(np.flatnonzero(lead & (group[:, 0] == group[k, 0]))[0])
-                one, other = (touched[np.flatnonzero(of == g)[0]] // width for g in (k, strong))
-                worst = (heat[k], group[k, 0], width, one, other)
-        share = float(power[weak].sum()) / total
-        if worst[0] >= 0 and (found is None or share > found[0]):
-            found = (share, *_place(mesh, *worst[1:]))
+            opened = np.unique(keys[mine[broken]])
+            if width == 4:
+                parted[opened] = True
+                opened = opened[~fixed[opened]]
+                ends = [(opened, brought.ravel())]
+            else:
+                one, other = opened // n, opened % n
+                free = ~(parted[one] | parted[other])
+                opened, one, other = opened[free], one[free], other[free]
+                ends = [(opened[~fixed[end]], brought[:, _EDGES[:, k]].ravel()) for k, end in enumerate((one, other))]
+            for which, (chosen, gives) in enumerate(ends):
+                if not len(chosen):
+                    continue
+                touched = np.flatnonzero(np.isin(keys, chosen))                           # all holders, good conductors or not
+                group, of = np.unique(np.stack([keys[touched], label[touched]], axis=1), axis=0, return_inverse=True)
+                of = of.ravel()
+                good = np.bincount(of, weights=level[0][touched // width]) > 0            # groups of those that must be joined
+                amount = np.where(good, np.abs(np.bincount(of, weights=gives[touched])), 0.0)
+                place = np.searchsorted(chosen, group[:, 0])
+                most = np.zeros(len(chosen))
+                np.maximum.at(most, place, amount)
+                crossing = np.bincount(place, weights=amount, minlength=len(chosen)) - most
+                if width == 4:                                                            # more than two groups: half of in and out
+                    crossing = np.minimum(crossing, np.bincount(place, weights=amount, minlength=len(chosen)) / 2)
+                node = chosen if width == 4 else (chosen // n, chosen % n)[which]
+                np.add.at(over, node, crossing)
+                k = int(np.argmax(crossing))
+                if crossing[k] > worst[0]:
+                    mine_ = np.flatnonzero((group[:, 0] == chosen[k]) & good)
+                    mine_ = mine_[np.argsort(-amount[mine_], kind="stable")[:2]]
+                    worst = (float(crossing[k]), int(chosen[k]), width,
+                             *(int(touched[np.flatnonzero((of == g) & level[0][touched // width])[0]] // width) for g in mine_),
+                             int(node[k]))
+        if not worst[0] > 0:
+            continue
+        scale = _scales(mesh, level[0], currents, nodes_of)
+        # the contacts of one terminal's circuit together: bodies with one scale
+        share = max(float(over[scale == value].sum()) / value for value in np.unique(scale[over > 0]))
+        if found is None or share > found[0]:
+            found = (share, *_place(mesh, *worst[1:5]))
     return found
 
 
@@ -118,10 +187,11 @@ def _levels(mesh, conductivity):
     return out
 
 
-def flag(doc, mesh, conductivity, joule_power_density) -> None:
+def flag(doc, mesh, conductivity, current_density, terminals) -> None:
     """Add ``W-CONTACT-WITHOUT-AREA`` to ``doc``, a solved conduction on ``mesh`` with ``conductivity`` (T,) S/m and
-    ``joule_power_density`` (T,) W/m^3, once, where more than ``SHARE`` of its heat goes over such contacts."""
-    found = weight(mesh, conductivity, np.asarray(joule_power_density, dtype=float) * mesh.volumes())
+    ``current_density`` (T, 3) A/m^2 between ``terminals``, once, where more than ``SHARE`` of a terminal's current goes over such
+    contacts."""
+    found = weight(mesh, conductivity, current_density, terminals)
     if found is None or not found[0] > SHARE:
         return
     from physmat.units import Diagnostic

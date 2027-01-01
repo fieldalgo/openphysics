@@ -113,12 +113,62 @@ def test_a_line_over_the_edge_of_an_oxide_runs_under_strict(tmp_path):
         assert main(["run", str(source), "--strict", "-o", str(tmp_path / name)]) == code, name
 
 
+def _materials(document, **conductivities):
+    for name, value in conductivities.items():
+        document["materials"][name] = {**GOOD, "electrical_conductivity": f"{value!r} S/m"}
+    return document
+
+
 def test_a_contact_of_poor_conductors_in_series_is_told():
     """Added after review: two poor squares that meet at a corner carry the whole current between good ends."""
     result = solved(conduction([box("a", (0, 1), (0, 2), (0, 0.5)), box("b", (1, 2), (0, 1), (0, 0.5), "poor"),
                                 box("c", (2, 3), (1, 2), (0, 0.5), "poor"), box("d", (3, 4), (0, 2), (0, 0.5))], (4, 2, 0.5), 0.5, 1.0))
     (note,) = told(result)
     assert "the conductors b and c meet only" in note.message
+
+
+@pytest.mark.parametrize("heater", [1e6, 1e3])
+def test_the_whole_current_over_an_edge_behind_a_heater_is_told(heater):
+    """Added after the second review: the better the two conduct, the less heat is at their contact, while all the current goes over."""
+    document = conduction([box("fill", (0, 6), (0, 2), (0, 1), "fill"), box("heater", (0, 4), (0, 1), (0, 1), "poor"),
+                           box("a", (4, 5), (0, 1), (0, 1)), box("c", (5, 6), (1, 2), (0, 1))], (6, 2, 1), 0.5, heater,
+                          {"heater.x0": "1 V", "c.x1": "0 V"})
+    result = solved(_materials(document, fill=1e-6, good=5.8e7))
+    (note,) = told(result)
+    assert "the conductors a and c meet only" in note.message
+    share = contact_without_area.weight(result.mesh, result.electric.electrical_conductivity, result.electric.current_density,
+                                        result.terminals)[0]
+    assert share == pytest.approx(1.0, abs=1e-6)
+
+
+def test_two_conductors_at_the_same_potentials_are_not_told():
+    """They share an edge along their whole length, and no current goes over it."""
+    lines = conduction([box("low", (0, 4), (0, 1), (0, 1)), box("high", (0, 4), (1, 2), (1, 2))], (4, 2, 2), 0.5)
+    result = solved(lines)
+    assert not told(result) and result.balance()["inward_current"]["x0"] == pytest.approx(0.5, rel=1e-9)
+
+
+def test_a_small_circuit_beside_a_large_one_is_measured_by_its_own_terminal():
+    """A bar with 0.25 A and, at the same ground, two poor bars that meet along an edge with 16 uA."""
+    document = conduction([box("big", (0, 4), (0, 1), (0, 1)), box("one", (0, 2), (2, 3), (0, 1), "poor"),
+                           box("two", (2, 4), (3, 4), (0, 1), "poor")], (4, 4, 1), 0.5, 1e2,
+                          {"big.x0": "1 mV", "one.x0": "1 mV", "x1": "0 V"})
+    (note,) = told(solved(document))
+    assert "the conductors one and two meet only" in note.message
+
+
+def test_what_the_tetrahedra_bring_to_a_node_adds_up():
+    """The balance that the share is read from: 0 at every node but the terminals', whose sums are the currents."""
+    result = solved(checkerboard(100))
+    brought = contact_without_area._nodal(result.mesh, result.electric.current_density)
+    balance = np.bincount(np.sort(result.mesh.tets, axis=1).ravel(), weights=brought.ravel(), minlength=result.mesh.num_nodes)
+    currents = result.balance()["inward_current"]
+    free = np.ones(result.mesh.num_nodes, dtype=bool)
+    for key, faces in result.terminals.items():
+        nodes = np.unique(faces)
+        free[nodes] = False
+        assert abs(balance[nodes].sum()) == pytest.approx(abs(currents[key]), rel=1e-9)
+    assert np.abs(balance[free]).max() <= 1e-9 * max(map(abs, currents.values()))
 
 
 def test_the_joule_document_is_told_too():
