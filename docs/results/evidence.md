@@ -20,14 +20,16 @@ It runs nothing, builds no mesh and writes nothing. The exit code is 0, or 2 whe
 
 ## What it shows
 
-1. **What the type was checked against**: the rows of the validation tables on the page of the type.
-2. **What was registered and missed, or could not be settled**: the entries of the
+A summary of five lines comes first, then:
+
+1. **The warnings of this run**: those still open, and those that the document accepts with the reason it gives. The number
+   and codes of the notes follow. [When a run gives a warning](../guide/warnings.md) says what to do.
+2. **What the solve balanced**: the imbalances and residuals of the run, every digit as `summary.json` has it, and for a
+   multiphysics document what each connection carried.
+3. **What the type was checked against**: the rows of the validation tables on the page of the type.
+4. **What was registered and missed, or could not be settled**: the entries of the
    [register](../validation/registered-not-met.md) that belong to that page, and apart from them those of the solver behind
    it. Rows that the page calls failed in other words are listed apart too.
-3. **The warnings of this run**: those still open, and those that the document accepts with the reason it gives. The number
-   and codes of the notes follow. [When a run gives a warning](../guide/warnings.md) says what to do.
-4. **What the solve balanced**: the imbalances and residuals of the run, every digit as `summary.json` has it, and for a
-   multiphysics document what each connection carried.
 5. **What to read**: the sections on validation and limits, and the pages of the solver.
 
 ## What it does not show

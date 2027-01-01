@@ -37,6 +37,8 @@ BALANCES = {
     "mechanics.thermoelastic3d": (*_HEAT, *_FORCES),
     "mechanics.elasticity3d": _FORCES,
 }
+#: the balance that the summary gives, the first of these that the result has
+MAIN_BALANCE = ("relative_conservation_residual", "electric_power_imbalance", "maximum_residual_force")
 
 
 class EvidenceError(ValueError):
@@ -224,15 +226,21 @@ WORDS = {
         "result": "Evidence for the result in {source}", "document": "Evidence for the document {source} (not run)",
         "version": "The checks are those recorded with simcase {version}, the one installed here. A result does not say which "
                    "version of simcase made it.",
-        "scope": "What this does not say",
-        "not_yours": "Your problem was not checked. The checks below were measured on the cases they describe.",
+        "short": "In short",
+        "short_open": "Warnings of this run not accepted: {n}{codes}", "short_open_document": "Not run yet. Warnings of the "
+                      "check before a run, not accepted: {n}{codes}",
+        "short_checks": "Recorded checks: {checks}. Each is listed in 3, and what missed its criterion in 4.",
+        "short_one": "{name} {n}, {missed} not met or failed", "short_engine": "the solver behind it {n} not met",
+        "short_none": "{name} no evidence data yet",
+        "short_balance": "Balance of the solve: {values}",
+        "not_yours": "Your problem was not checked. The checks were measured on the cases they describe.",
         "not_judged": "Whether your mesh, the ratios of your materials and your shape lie inside what was checked was not "
                       "judged.",
-        "one": "1. What it was checked against",
+        "one": "3. What it was checked against",
         "checks": "{n} recorded checks", "chain": "the connections between them",
         "none": "no evidence data yet. This says nothing for or against the type.",
         "more": "Every check with its case, threshold and measured value: add --checks.",
-        "two": "2. Recorded as not met or not decidable",
+        "two": "4. Recorded as not met or not decidable",
         "two_means": "Not met: what was measured missed the number set for the check. The words are those of the page. Some "
                      "are about options that you may not have used.",
         "own": "{name}, {n} on the page of the type", "chain_own": "the connections, {n} on their page",
@@ -243,11 +251,11 @@ WORDS = {
                      "tetrahedra. --checks shows them: {url}",
         "hexahedra_document": "the solver behind it ({page}): {n} about hexahedral elements are left out, because this "
                               "document asks for tetrahedra. --checks shows them: {url}",
-        "three": "3. Warnings of this run", "three_document": "3. Warnings of the check before a run (it has not been run)",
+        "three": "1. Warnings of this run", "three_document": "1. Warnings of the check before a run (it has not been run)",
         "open": "{n} not accepted", "accepted": "{n} accepted in the document", "reason": "accepted because: {reason}",
         "info": "{n} notes, which are no warnings: {codes}",
         "how": "To accept a warning that you have judged, write accept with your reason in the document: {url}",
-        "four": "4. What the solve balanced", "no_run": "nothing to show: the document has not been run",
+        "four": "2. What the solve balanced", "no_run": "nothing to show: the document has not been run",
         "missing": "not in this result", "not_read": "not read for this type yet; see its summary.json", "loop": "loop {physics}: {iterations} iterations, last residual {last}",
         "no_sum": "no sum to compare for this quantity",
         "meaning": "A small value says that the equations were solved on this mesh. It does not say that the mesh is fine "
@@ -259,14 +267,20 @@ WORDS = {
     "ko": {
         "result": "{source} 결과의 근거", "document": "{source} 문서의 근거(아직 돌리지 않음)",
         "version": "아래 검사는 지금 깔린 simcase {version}에 기록된 것입니다. 결과에는 어느 판의 simcase가 만들었는지 적혀 있지 않습니다.",
-        "scope": "여기서 말하지 않는 것",
-        "not_yours": "당신의 문제는 검사하지 않았습니다. 아래 검사는 거기 적힌 사례에서 잰 것입니다.",
+        "short": "요약",
+        "short_open": "이 실행의 경고 가운데 받아들이지 않은 것: {n}{codes}",
+        "short_open_document": "아직 돌리지 않음. 실행 전 검사의 경고 가운데 받아들이지 않은 것: {n}{codes}",
+        "short_checks": "기록된 검사: {checks}. 검사는 3에, 기준을 못 맞춘 것은 4에 있습니다.",
+        "short_one": "{name} {n}개, 미충족이나 실패 {missed}개", "short_engine": "뒤에서 푸는 엔진의 미충족 {n}개",
+        "short_none": "{name} 아직 근거 자료 없음",
+        "short_balance": "풀이의 보존 잔차: {values}",
+        "not_yours": "당신의 문제는 검사하지 않았습니다. 검사는 거기 적힌 사례에서 잰 것입니다.",
         "not_judged": "당신의 메시, 재료의 비, 형상이 검사한 범위 안인지는 판단하지 않았습니다.",
-        "one": "1. 무엇과 견주어 검사했나",
+        "one": "3. 무엇과 견주어 검사했나",
         "checks": "기록된 검사 {n}개", "chain": "물리 사이의 연결",
         "none": "아직 근거 자료 없음. 이 종류가 맞다는 뜻도 틀리다는 뜻도 아닙니다.",
         "more": "검사마다의 사례, 기준, 측정값을 모두 보려면 --checks를 더하십시오.",
-        "two": "2. 미충족이거나 판정하지 못한 것으로 기록된 것",
+        "two": "4. 미충족이거나 판정하지 못한 것으로 기록된 것",
         "two_means": "미충족: 잰 값이 그 검사에 정한 숫자를 못 맞췄다는 뜻입니다. 글은 쪽에 적힌 그대로입니다. 당신이 쓰지 않은 선택 사항에 대한 것도 있습니다.",
         "own": "{name}, 이 종류의 쪽에 {n}개", "chain_own": "물리 사이의 연결, 그 쪽에 {n}개",
         "failed": "{name}, 문서가 실패라고 적은 것 {n}개",
@@ -275,11 +289,11 @@ WORDS = {
         "hexahedra": "뒤에서 푸는 엔진({page}): 육면체 요소에 대한 {n}개는 이 실행이 사면체로 풀려 줄였습니다. --checks로 봅니다: {url}",
         "hexahedra_document": "뒤에서 푸는 엔진({page}): 육면체 요소에 대한 {n}개는 이 문서가 사면체를 쓰므로 줄였습니다. "
                               "--checks로 봅니다: {url}",
-        "three": "3. 이 실행의 경고", "three_document": "3. 실행 전 검사의 경고(아직 돌리지 않음)",
+        "three": "1. 이 실행의 경고", "three_document": "1. 실행 전 검사의 경고(아직 돌리지 않음)",
         "open": "받아들이지 않은 것 {n}개", "accepted": "문서에서 받아들인 것 {n}개", "reason": "받아들인 까닭: {reason}",
         "info": "경고가 아닌 알림 {n}개: {codes}",
         "how": "살펴본 경고를 받아들이려면 문서에 accept와 까닭을 적습니다: {url}",
-        "four": "4. 풀이의 보존 잔차", "no_run": "보일 것 없음: 아직 돌리지 않은 문서입니다",
+        "four": "2. 풀이의 보존 잔차", "no_run": "보일 것 없음: 아직 돌리지 않은 문서입니다",
         "missing": "이 결과에 없음", "not_read": "이 종류는 아직 읽지 않음. 그 summary.json을 보십시오", "loop": "반복 {physics}: {iterations}번, 마지막 잔차 {last}",
         "no_sum": "이 양에는 견줄 합이 없음",
         "meaning": "값이 작으면 이 메시에서 방정식이 풀렸다는 뜻입니다. 메시가 충분히 곱다는 뜻은 아닙니다. 더 고운 메시와 견주어 보십시오.",
@@ -308,6 +322,29 @@ def _number(saved) -> str:
     return json.dumps(saved)
 
 
+def _summary(found: dict, groups, w) -> list[str]:
+    """The answer in five lines: what it is not, the open warnings, the counts and one balance of each physics."""
+    opened = sorted({d["code"] for d in found["diagnostics"]["open"]})
+    lines = [w["not_yours"], w["not_judged"], w["short_open" if found["kind"] == "result" else "short_open_document"].format(
+        n=len(found["diagnostics"]["open"]), codes=f" ({', '.join(opened)})" if opened else "")]
+    counts = [w["short_one"].format(name=title, n=sum(len(t["rows"]) for t in one["checks"]),
+                                    missed=len(one["not_met"]) + len(one["recorded_as_failed"]))
+              if one["has_evidence"] else w["short_none"].format(name=title) for title, one in groups]
+    behind = sum(len(about["not_met"]) for about in found["engine"] if about["concerns_this_run"])
+    if found["engine"]:
+        counts.append(w["short_engine"].format(n=behind))
+    lines.append(w["short_checks"].format(checks="; ".join(counts)))
+    values = []
+    for one in found["physics"]:
+        saved = {b["name"].removeprefix("balance."): b["saved"] for b in one["balances"] or [] if b["saved"] is not None}
+        key = next((k for k in MAIN_BALANCE if k in saved), None)
+        if key is not None:
+            values.append(f"{one['name']} {key} {_number(saved[key])}")
+    if values:
+        lines.append(w["short_balance"].format(values="; ".join(values)))
+    return lines
+
+
 def render_text(found: dict, *, checks: bool = False) -> str:
     """``evidence``'s answer as text; ``checks`` prints every recorded check, and nothing is left out."""
     w, lines = WORDS[found["language"]], []
@@ -319,7 +356,42 @@ def render_text(found: dict, *, checks: bool = False) -> str:
     say = lines.append
     say(w[found["kind"]].format(source=found["source"]))
     say(w["version"].format(version=found["simcase_version"]))
-    lines += ["", w["scope"], f"  - {w['not_yours']}", f"  - {w['not_judged']}", "", w["one"]]
+    lines += ["", w["short"], *(f"  - {line}" for line in _summary(found, groups, w))]
+    given = found["diagnostics"]
+    lines += ["", w["three" if ran else "three_document"], f"  {w['open'].format(n=len(given['open']))}"]
+    lines += [f"    - {d['code']} ({d['path']}): {d['message']}" for d in given["open"]]
+    if given["open"]:
+        say(f"  {w['how'].format(url=next(p['url'] for p in found['read'] if p['about'] == 'warnings'))}")
+    say(f"  {w['accepted'].format(n=len(given['accepted']))}")
+    for d in given["accepted"]:
+        say(f"    - {d['code']} ({d['path']}): {d['message']}")
+        say(f"      {w['reason'].format(reason=d['acknowledged'])}")
+    if given["info"]:
+        say(f"  {w['info'].format(n=len(given['info']), codes=', '.join(sorted({d['code'] for d in given['info']})))}")
+    lines += ["", w["four"]]
+    if not ran:
+        say(f"  {w['no_run']}")
+    else:
+        for title, one in groups:
+            if one is chain:
+                for c in chain["couplings"]:
+                    value = c["conservation_residual"]
+                    say(f"  {c['name']} ({c['from']} -> {c['to']}) conservation_residual: "
+                        + (w["no_sum"] if value is None else _number(value)))
+                for loop in chain["loops"]:
+                    residuals = loop.get("residuals") or []
+                    say("  " + w["loop"].format(physics=", ".join(loop.get("physics") or []), iterations=loop.get("iterations"),
+                                                last=_number(residuals[-1]) if residuals else w["missing"]))
+                continue
+            if one["balances"] is None:
+                say(f"  {title}: {w['not_read']}")
+                continue
+            say(f"  {title}")
+            lines += [f"    {b['name'].removeprefix('balance.')}: {w['missing'] if b['saved'] is None else _number(b['saved'])}"
+                      for b in one["balances"]]
+        if any(one["has_evidence"] for _, one in groups):
+            say(f"  {w['meaning']}")
+    lines += ["", w["one"]]
     for title, one in groups:
         if not one["has_evidence"]:
             say(f"  {title}: {w['none']}")
@@ -359,40 +431,6 @@ def render_text(found: dict, *, checks: bool = False) -> str:
             _passages(say, about["not_met"])
         else:
             say(f"  {w['hexahedra' if ran else 'hexahedra_document'].format(page=name, n=n, url=about['url'])}")
-    given = found["diagnostics"]
-    lines += ["", w["three" if ran else "three_document"], f"  {w['open'].format(n=len(given['open']))}"]
-    lines += [f"    - {d['code']} ({d['path']}): {d['message']}" for d in given["open"]]
-    if given["open"]:
-        say(f"  {w['how'].format(url=next(p['url'] for p in found['read'] if p['about'] == 'warnings'))}")
-    say(f"  {w['accepted'].format(n=len(given['accepted']))}")
-    for d in given["accepted"]:
-        say(f"    - {d['code']} ({d['path']}): {d['message']}")
-        say(f"      {w['reason'].format(reason=d['acknowledged'])}")
-    if given["info"]:
-        say(f"  {w['info'].format(n=len(given['info']), codes=', '.join(sorted({d['code'] for d in given['info']})))}")
-    lines += ["", w["four"]]
-    if not ran:
-        say(f"  {w['no_run']}")
-    else:
-        for title, one in groups:
-            if one is chain:
-                for c in chain["couplings"]:
-                    value = c["conservation_residual"]
-                    say(f"  {c['name']} ({c['from']} -> {c['to']}) conservation_residual: "
-                        + (w["no_sum"] if value is None else _number(value)))
-                for loop in chain["loops"]:
-                    residuals = loop.get("residuals") or []
-                    say("  " + w["loop"].format(physics=", ".join(loop.get("physics") or []), iterations=loop.get("iterations"),
-                                                last=_number(residuals[-1]) if residuals else w["missing"]))
-                continue
-            if one["balances"] is None:
-                say(f"  {title}: {w['not_read']}")
-                continue
-            say(f"  {title}")
-            lines += [f"    {b['name'].removeprefix('balance.')}: {w['missing'] if b['saved'] is None else _number(b['saved'])}"
-                      for b in one["balances"]]
-        if any(one["has_evidence"] for _, one in groups):
-            say(f"  {w['meaning']}")
     return "\n".join([*lines, "", w["five"], *(f"  {w[p['about']]}: {p['url']}" for p in found["read"])])
 
 
