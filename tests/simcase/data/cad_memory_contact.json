@@ -145,7 +145,7 @@
    "run_s": 61.1
   }
  ],
- "iterative_description": "The same two blocks at element order 2 solved without a factor (section 11.10's second step, the engine's iteration with PyAMG's two-level cycle), the route forced where the factor would have fitted, each set's system freed before the next is built. entries is cad_fill.stiffness_entries of the ten-node mesh split at the pair (each body's own nodes), held_mb the resident memory before the solve, iterations the engine's count of its inner iterations, peak_mb and run_s as above. cad_fill.CONTACT_ITERATIVE_BYTES was set on these.",
+ "iterative_description": "The same two blocks at element order 2 solved without a factor (section 11.10's second step, the engine's iteration with PyAMG's two-level cycle), the route forced where the factor would have fitted, each set's system freed before the next is built. entries is cad_fill.stiffness_entries of the ten-node mesh split at the pair (each body's own nodes), held_mb the resident memory before the solve, iterations the engine's count of its inner iterations, peak_mb and run_s as above. cad_fill.CONTACT_ITERATIVE_BYTES was set on these. The last run is the engine's own solve of two plates (no Studio run; h_mm null, held_mb the process before the solve, run_s the solve's time).",
  "iterative_runs": [
   {
    "model": "two blocks 10 x 10 x 10 mm side by side, the pair in contact over 100 mm²",
@@ -182,6 +182,17 @@
    "held_mb": 206.6,
    "peak_mb": 1457.0,
    "run_s": 159.3
+  },
+  {
+   "model": "the engine alone (galerkin.matched_contact3d, one thread): two plates, the upper held along z by the contact alone",
+   "h_mm": null,
+   "element_order": 2,
+   "tetrahedra": 71106,
+   "unknowns": 314309,
+   "entries": 26148218,
+   "held_mb": 154.0,
+   "peak_mb": 2403.0,
+   "run_s": 447.0
   }
  ]
 }

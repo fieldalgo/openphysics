@@ -206,9 +206,10 @@ def contact_check(nodes, cells, source, prescribed):
 #: run holds as it begins plus this many bytes per scalar entry of the ten-node stiffness (``stiffness_entries``), set
 #: to cover every measured run (the count says where a run without a factor fits): with each set's system freed before
 #: the next is built, the two blocks at 55,911, 102,645 and 181,899 unknowns took 86.8, 85.4 and 87.2 per entry
-#: (tests/simcase/data/cad_memory_contact.json), and the engine's own plates of 71,106 tetrahedra (301,635 unknowns,
-#: 2,291 MB at about 26.1 million entries) about 92 counting their whole peak with what they held; so 90
-CONTACT_ITERATIVE_BYTES = 90.0
+#: (tests/simcase/data/cad_memory_contact.json), and the engine's own plates of 71,106 tetrahedra (26.1 million
+#: entries): both held, 2,291 MB, about 92 counting their whole peak with what they held; the upper held along z by the
+#: contact alone, 90.2 over the 154 MB it held (peak 2,403 MB); so 95
+CONTACT_ITERATIVE_BYTES = 95.0
 
 
 def stiffness_entries(num_nodes, tets):

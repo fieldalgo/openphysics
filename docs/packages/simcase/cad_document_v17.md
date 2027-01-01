@@ -578,11 +578,12 @@ a flat contact in which everything presses is the costliest.
   count is what the run holds plus a figure per scalar entry of the ten-node stiffness; where that fits, the run
   solves so, and where neither fits it is refused with `contact_memory`, its `need_mb` the smaller, the iteration's.
   Without PyAMG, a run whose factor does not fit is refused with `contact_memory` and a message that names PyAMG;
-  first order and the factored route run without it. **The iteration's figure** is 90 bytes per entry: whole runs of
+  first order and the factored route run without it. **The iteration's figure** is 95 bytes per entry: whole runs of
   the two blocks solved so (the route forced where the factor would fit), the engine holding one active set's system
   at a time, measured 86.8, 85.4 and 87.2 over what they held, at 55,911, 102,645 and 181,899 unknowns (4.5 to 15.0
   million entries, `tests/simcase/data/cad_memory_contact.json`), and the engine's own plates at 71,106 tetrahedra
-  (about 26.1 million entries, 2,291 MB) about 92 counting their whole peak with what they held.
+  (about 26.1 million entries) about 92 counting the whole 2,291 MB peak of both held with what they held, and 90.2
+  over what it held for the upper plate held along its normal by the contact alone (peak 2,403 MB).
 
 ### 11.11 Candidate cases
 
