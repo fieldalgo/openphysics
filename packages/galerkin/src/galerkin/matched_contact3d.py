@@ -45,6 +45,7 @@ from scipy.spatial import cKDTree
 from . import _elasticity3d
 from ._contact_patch import warn_patch
 from ._curved_bulk3d import CurvedBulk
+from ._contact_patch import warn_patch
 from ._public import ResultSurface
 from ._quadratic_bulk3d import QuadraticBulk
 from .contact2d import ContactConvergenceError
@@ -698,7 +699,7 @@ def solve_matched_contact_3d(bodies, contact_pairs, *, normals=None):
             contact_area=float(sum(_positive_area(c, a) for c, a in zip(corner, pr["area"]))),
             paired_area=float(pr["area"].sum())))
         # the size of the pressing patch against its elements, by the rules of galerkin.contact3d
-        # (on the corner triangles and tetrahedra at order 2, where the pressure lives on the vertices)
+        # (at second order on the vertices: the corners of the faces and tetrahedra)
         moved = [(systems[b]["x"] + out["displacement"][b], np.asarray(systems[b]["mesh"].tets)[:, :4], tri)
                  for b, tri in ((pr["slave"], pr["faces"][:, :3]), (pr["master"], pr["twin"][pr["rowof"]]))]
         warn_patch(i, systems[pr["slave"]]["x"], pr["faces"][:, :3], pr["nodes"], pressing[rows_i], wi * pi, pi, moved)
