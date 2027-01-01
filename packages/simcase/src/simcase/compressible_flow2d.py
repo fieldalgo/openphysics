@@ -75,14 +75,10 @@ ENTERING = 1e-3              # inward speed over the sound speed that counts as 
 LOW_MACH = 0.2               # the engine's low-Mach bound
 DISTURBED_RATIO = 1.2        # the engine's bound of a disturbed supersonic inflow edge (disturbed_inflow_by_tag)
 WEAK_SHOCK_RATIO = 1.3       # below this pressure ratio a jump is weak for the default limiter
-#: W-STAGNATION-LOW: the stagnation region in front of a wall that faces an inflow holds less than this fraction of
-#: the total pressure an inviscid gas fed through the shock keeps (the engine's front_stagnation_by_tag)
-STAGNATION_FRACTION = 0.95
-#: the advised element size: at most half the current one, and at most this fraction of the measured stand-off
-STANDOFF_CELLS = 5
-#: W-STAGNATION-LOW's second branch: a shock layer in front of a wall thinner than this many of the face's elements
-#: (chosen on seen runs: the four quiet ones 5.6-9.3 % low had 1.35-2.5; at the advised size the layer is 5)
-LAYER_CELLS = 4
+#: W-STAGNATION-LOW: a stagnation cell of a wall that a supersonic stream meets head on is further than this from
+#: Rayleigh's pitot pressure of the inflow, either way (between the 1 % that counts as right and the 5 % that counts as
+#: wrong; the engine's front_stagnation_by_tag)
+STAGNATION_TOLERANCE = 0.03
 HELD_BAND = 1.03             # with the carbuncle remedy, a back pressure up to ~1.03 x the normal-shock pressure
                              # leaves the shock held at the exit (the engine page's Limitations)
 SECONDS_PER_CELL_STEP = 4.8e-6   # the Euler rate of the engine page's R1 at h = 1/400 (84 s, 16,000 triangles)
@@ -1261,34 +1257,22 @@ def run(doc, verbose=True):
 
 
 def _front_stagnation_notes(doc, p, path, solved):
-    """W-STAGNATION-LOW from the engine's front_stagnation_by_tag (a steady study, the state at the end): a stagnation
-    region below the shock's total pressure (a false steady state), or else a shock layer thinner than LAYER_CELLS of
-    the face's own elements."""
-    h = doc.si.get("mesh", {}).get("element_size")
-    for tag, (fraction, cells, standoff, face) in (solved.front_stagnation_by_tag or {}).items():
-        at = _misuse_path(p, path, "", "slip_wall", tag)
-        if fraction >= STAGNATION_FRACTION:
-            if standoff is not None and standoff < LAYER_CELLS * face:
-                _note(doc, "W-STAGNATION-LOW", at,
-                      f"the shock layer in front of the wall {tag!r} that faces the inflow is {standoff / face:.2g} of "
-                      f"its elements thick ({standoff:.3g} m off, elements of {face:.3g} m along the wall): on such "
-                      "meshes the stagnation pressure came out 5-10 % low; give mesh.element_size at most "
-                      f"{standoff / STANDOFF_CELLS:.3g} m and run again", run_time=True)
+    """W-STAGNATION-LOW from the engine's front_stagnation_by_tag (a steady study, the state at the end): a
+    stagnation cell of a wall that the supersonic stream meets head on is more than STAGNATION_TOLERANCE off
+    Rayleigh's pitot pressure of the inflow, above or below."""
+    for tag, (status, worst, cells, ratios) in (solved.front_stagnation_by_tag or {}).items():
+        if status != "judged" or abs(worst) <= STAGNATION_TOLERANCE:
             continue
-        layer = ""
-        if standoff is not None:
-            layer = f" (its shock stands {standoff:.3g} m off, {standoff / face:.2g} of its elements of {face:.3g} m)"
-        advice = ""
-        if h:
-            size = 0.5 * float(h) if standoff is None else min(0.5 * float(h), standoff / STANDOFF_CELLS)
-            advice = f"; give mesh.element_size at most {size:.3g} m and run again"
+        at = _misuse_path(p, path, "", "slip_wall", tag)
+        side = "above" if worst > 0 else "below"
+        listed = ", ".join(f"{100 * (r - 1):+.1f} %" for r in ratios)
         _note(doc, "W-STAGNATION-LOW", at,
-              f"the wall {tag!r} faces the inflow, and the gas that stops in front of it (the {len(cells)} cells next "
-              f"to it below Mach 0.3) keeps at most {fraction:.3g} of the total pressure that an inviscid gas fed "
-              "through the shock keeps: the run sits in a false steady state. This solve can have two steady states "
-              f"here, and a thin shock layer{layer} can hold the wrong one, a bubble in front of the wall whose "
-              f"stagnation pressure is too low; do not read the stagnation pressure or the wall's load{advice} (a finer "
-              "mesh often, not always, gives the right state)", run_time=True)
+              f"the pressure at the stagnation point of the wall {tag!r}, which the supersonic stream meets head on, "
+              f"is {100 * abs(worst):.1f} % {side} the exact value, Rayleigh's pitot pressure of the inflow (the "
+              f"stagnation cells: {listed}): do not use this pressure or the wall's load. On a coarse mesh this solve "
+              "can settle in front of a blunt face in a wrong state (a bubble, or a jet along the axis); a finer mesh "
+              "does not always give a better value, and a run at another size may not reach a steady state",
+              run_time=True)
 
 
 def _disturbed_inflow_notes(doc, p, path, solved, result):
