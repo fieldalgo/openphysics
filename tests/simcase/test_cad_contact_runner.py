@@ -374,6 +374,8 @@ def check_run(model, judge, rec, e, label, results):
             edge = rec.largest_edge(tag) * 1e3
             judge.check(name, abs(got - want["value"]) <= edge, f"{got:.4f} mm against {want['value']} mm "
                         f"(gate one edge, {edge:.3f} mm)")
+        elif key == "contact_faces":
+            check_faces(judge, rec, want, label)
         elif key == "walls_force_n":
             total = np.sum([rec.contacts[t]["force_n"] for t in ("~body8|body12", "~body12|body16")], axis=0)
             _vec(name, judge, total, want["value"], want["tol"])
@@ -385,6 +387,28 @@ def check_run(model, judge, rec, e, label, results):
                                                           for t, c in rec.contacts.items()}))
         else:
             raise AssertionError(key)
+
+
+def check_faces(judge, rec, want, label):
+    """surface.contact_faces against the record's own values (section 11.8)."""
+    faces = rec.record["surface"].get("contact_faces", {})
+    peak = rec.record["surface"].get("contact_ranges", {}).get("contact_pressure_max")
+    for tag, e in want.items():
+        f = faces.get(tag)
+        if f is None:
+            judge.check(f"{label} contact_faces {tag}", False, f"no surface.contact_faces entry (have {list(faces)})")
+            continue
+        pos = T.arr(f["positions"], "<f4", 3).astype(np.float64)
+        tri = T.arr(f["indices"], "<u4", 3).astype(np.int64)
+        p = T.arr(f["pressure"], "<f4").astype(np.float64)
+        q = pos[tri]
+        area = 0.5 * np.linalg.norm(np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0]), axis=1)
+        got = {"pressure_integral_n": float(np.sum(area * p[tri].mean(axis=1))), "area_mm2": float(area.sum()) * 1e6,
+               "max_pressure_pa": float(p.max()) if len(p) else 0.0}
+        record = {"normal_force_n": rec.contacts[tag]["normal_force_n"],
+                  "paired_area_mm2": rec.contacts[tag]["paired_area_mm2"], "contact_pressure_max": peak}
+        for key, w in e.items():
+            judge.value(f"{label} contact_faces {tag} {key}", got[key], record[w["equals"]], w["tol"])
 
 
 def run_step(model, step, judge, results):
