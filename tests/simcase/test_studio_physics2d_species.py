@@ -354,9 +354,10 @@ def test_sp5_the_estimate_is_at_or_above_the_record_within_2_percent(client, nam
 def test_sp5_the_estimate_before_the_run(client):
     got = client.post("/api/physics2d/check", json={"doc": tube()}).json()
     assert got["ok"] and got["estimated_triangles"] == 2000
-    assert got["estimated_seconds"] == pytest.approx(physics2d_species.SECONDS_PER_TRIANGLE * 2000)
+    S = physics2d_species
+    assert got["estimated_seconds"] == pytest.approx(S.SECONDS_FACTOR * 2000 ** S.SECONDS_POWER)
     got = client.post("/api/physics2d/check", json={"doc": channel()}).json()
-    assert got["estimated_seconds"] == pytest.approx(physics2d_species.SECONDS_PER_TRIANGLE_FLOW * 160)
+    assert got["estimated_seconds"] == pytest.approx(S.SECONDS_FACTOR_FLOW * 160 ** S.SECONDS_POWER_FLOW)
     got = client.post("/api/physics2d/check", json={"doc": filling()}).json()
     assert got["estimated_triangles"] == 320 and got["study_intervals"] == 12 and got["estimate_basis"] == "fast_end"
     assert got["estimated_seconds"] == pytest.approx(physics2d_species.SECONDS_PER_TRIANGLE_STEP * 320 * 12)
