@@ -326,8 +326,51 @@ def test_a_thermoelectric_corner_is_told_and_changes_no_answer(terminals, transi
         assert values.tobytes() == result.arrays()[name].tobytes(), name
 
 
-def test_a_body_at_one_temperature_and_one_voltage_is_not_told():
-    assert not told(solved(thermoelectric(checkerboard(1e6, 0.5), S, warm=("300 K", "300 K"), **SHORTED)))
+@pytest.mark.parametrize("warm, volts", [("300 K", "0 V"), ("317.3 K", "0.3 V"), ("317.3 K", "7.7 V")])
+def test_a_body_at_one_temperature_and_one_voltage_is_not_told(warm, volts):
+    """At 317.3 K the solve leaves current densities of 1e-314 A/m^2: taken for currents, they cross the corner with a share of 0.14
+    to 0.27."""
+    terminals = {"prescribed_electric_potential": {"x0": volts, **({"x1": volts} if volts == "7.7 V" else {})}}
+    assert not told(solved(thermoelectric(checkerboard(1e6, 0.5), S, warm=(warm, warm), **terminals)))
+
+
+def test_the_rounding_of_the_fields_is_no_current_and_a_small_current_is_one():
+    """J is a difference of fields: 1e-15 of sigma (V + S T) / h is their last digits, 1e-9 of it a current, kept bit for bit."""
+    from simcase.thermoelectric3d import _above_rounding
+    mesh = solved(checkerboard(1e6, 0.5)).mesh
+    cells, nodes = len(mesh.tets), mesh.num_nodes
+    sigma, unit = np.full(cells, 1e6), 1e6 * (0.3 + 2e-4 * 300) / np.cbrt(mesh.volumes())
+    current = np.outer(unit, [0.6, 0.0, 0.8])
+    fields = sigma, np.full(cells, 2e-4), np.full(nodes, 0.3), np.full(nodes, 300.0)
+    assert not _above_rounding(mesh, 1e-15 * current, *fields).any()
+    assert np.array_equal(_above_rounding(mesh, 1e-9 * current, *fields), 1e-9 * current)
+
+
+def _looks(document, monkeypatch):
+    """What the judgement of ``document`` is asked with, what it finds, the mesh and the result."""
+    asked, weight = [], contact_without_area.Contacts.weight
+
+    def look(self, sigma, current, terminals, **more):
+        asked.append(({key: set(np.ravel(nodes).tolist()) for key, nodes in terminals.items()}, more,
+                      weight(self, sigma, current, terminals, **more), self.mesh))
+        return asked[-1][2]
+    monkeypatch.setattr(contact_without_area.Contacts, "weight", look)
+    result = solved(document)
+    (look,) = asked
+    return *look, result
+
+
+def test_the_faces_of_a_resistor_are_terminals_and_the_nodes_of_a_contact_are_passed_over(monkeypatch):
+    """A current enters the body at both: what one side brings to such a node did not come over a corner."""
+    bar = conduction([box("a", (0, 2), (0, 1), (0, 1)), box("b", (2, 4), (0, 1), (0, 1))], (4, 1, 1), 0.5)
+    document = thermoelectric(bar, S, prescribed_electric_potential={"x0": "0 V"},
+                              external_resistor={"boundaries": ["x0", "x1"], "resistance": "1 mOhm"},
+                              contact={"joint": {"between": ["a", "b"], "electrical_contact_conductance": "1e9 S/m^2",
+                                                 "thermal_contact_conductance": "1e5 W/(m^2 K)"}})
+    terminals, more, _found, mesh, _result = _looks(document, monkeypatch)
+    x = np.asarray(mesh.nodes)[:, 0]
+    assert terminals == {name: set(np.flatnonzero(np.isclose(x, at)).tolist()) for name, at in (("x0", 0), ("x1", 4e-3))}
+    assert set(more["skip"].tolist()) == set(np.flatnonzero(np.isclose(x, 2e-3)).tolist()) and more["rounds"]
 
 
 def test_the_current_of_a_transient_is_the_engines():
@@ -343,15 +386,26 @@ def test_the_current_of_a_transient_is_the_engines():
 
 
 @pytest.mark.parametrize("closed", [False, True], ids=["over an edge", "joined"])
-def test_a_ring_of_two_thermoelectric_materials_without_a_current_at_its_terminal(closed):
-    """A current goes round in the ring and none through the terminal: it is measured by what goes round."""
+def test_a_ring_of_two_thermoelectric_materials_without_a_current_at_its_terminal(closed, monkeypatch):
+    """A current goes round in the ring and none through the terminal: it is measured by what goes round, the sum of |J| V over
+    the length of the body, made here on its own."""
     boxes = [box("fill", (0, 3), (0, 2), (0, 2), "poor"), box("low", (0, 2), (0, 1), (0, 1)), box("bend", (0, 1), (0, 1), (1, 2)),
              box("high", (0, 2), (1, 2), (1, 2), "other"), box("end", (0, 1), (1, 2), (1, 2), "other")]
     boxes += [box("joint", (1, 2), (0, 1), (1, 2), "other")] if closed else []
     document = _materials(conduction(boxes, (3, 2, 2), 0.5, 1e-4), other=1e6)
-    result = solved(thermoelectric(document, {"good": 2e-4, "other": -2e-4, "poor": 0.0},
-                                   prescribed_electric_potential={"x0": "0 V"}))
+    *_asked, found, mesh, result = _looks(thermoelectric(document, {"good": 2e-4, "other": -2e-4, "poor": 0.0},
+                                                   prescribed_electric_potential={"x0": "0 V"}), monkeypatch)
     assert abs(result.solution.inward_current["x0"]) < 1e-9 and len(told(result)) == (not closed)
+    if not closed:
+        current = np.linalg.norm(result.solution.current_density, axis=1)
+        ring = np.array([mesh.region_names[r] != "fill" for r in mesh.regions])
+        round_it = (current * mesh.volumes())[ring].sum() / 2e-3
+        # "low" and "high" share the line y = z = 1 mm beyond x = 1 mm: what the cells of "high" bring to its nodes came over it
+        x, high = np.asarray(mesh.nodes), np.array([mesh.region_names[r] == "high" for r in mesh.regions])
+        line = np.flatnonzero((x[:, 0] > 1.01e-3) & (x[:, 0] < 2.01e-3) & np.isclose(x[:, 1], 1e-3) & np.isclose(x[:, 2], 1e-3))
+        brought = contact_without_area.Contacts(mesh).nodal(result.solution.current_density)[high]
+        over = sum(abs(brought[np.sort(mesh.tets, axis=1)[high] == node].sum()) for node in line)
+        assert len(line) and found[0] == pytest.approx(over / round_it, rel=1e-6) and 0.1 < found[0] < 1
 
 
 # ----------------------------------------------------------------------------- 2D
@@ -420,12 +474,15 @@ def test_the_share_of_1_percent_holds_in_the_plane(block, warned):
     assert len(_codes(result)) == warned and (off > 5e-3 if warned else off < 2e-3)
 
 
-def test_a_given_current_behind_a_heater_is_told_in_the_plane():
+def test_a_given_current_behind_a_heater_is_told_in_the_plane(monkeypatch):
     document = plane([("heater", 0, 0, 4, 1, "third"), ("a", 4, 0, 1, 1, "good"), ("c", 5, 1, 1, 1, "good")], (6, 2), 1e-6,
                      potentials={"right": "0 V"}, inward_current_density={"left": "1e3 A/m^2"})
     document["materials"]["third"] = {"electrical_conductivity": "1e3 S/m"}
-    (note,) = _codes(solved(document))
+    terminals, _more, _found, mesh, result = _looks(document, monkeypatch)
+    (note,) = _codes(result)
     assert "the conductors a and c meet only at a point" in note["message"]
+    x = np.asarray(mesh.nodes)[:, 0]
+    assert terminals["left"] == set(np.flatnonzero(x == 0).tolist())
 
 
 def test_plane_conductors_that_are_well_drawn_or_carry_nothing_are_not_told():
