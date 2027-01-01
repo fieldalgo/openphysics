@@ -82,8 +82,9 @@ for a shared block is reported once.
 
 Physics names are identifiers (letters, digits and `_`). The coupled types are
 `electric.steady2d`, `thermal.steady2d`, `mechanics.thermoelastic2d` and `em.modes2d` on 2D
-regions, and `electric.steady3d`, `thermal.steady3d` and `mechanics.thermoelastic3d` on one
-`3d` component ([the chain on a 3D component](#the-same-chain-on-a-3d-component)).
+regions, and `electric.steady3d`, `thermal.steady3d`, `thermal.conjugate3d` and `mechanics.thermoelastic3d` on one
+`3d` component ([the chain on a 3D component](#the-same-chain-on-a-3d-component),
+[a part that a fluid cools](#a-part-that-a-fluid-cools)).
 Other types give `E-CONTRACT` at `physics.<name>.type`. A document couples physics of 2D
 regions or physics of one 3D component, not both (`E-CONTRACT` at `physics`). The dedicated
 `joule.steady2d`, `joule.temperature2d` and `joule.steady3d` workflows use single-physics
@@ -105,7 +106,8 @@ documents.
   three node values of each triangle (the P1 mean).
 - `transfer` is `"same_mesh"`: the identity on one mesh (`galerkin.coupling.transfer`), with
   exact `MeshSignature` equality of nodes and elements (triangles, or the four-node tetrahedra
-  of a 3D component) and the same region on every element. Projection between different meshes
+  of a 3D component) and the same region on every element. Of a temperature that a fluid's flow
+  gave, both ends take the solid part of their mesh. Projection between different meshes
   is a later, separately approved transfer.
 - An input with `combine: "single"` takes at most one coupling; `"sum"` adds the fields of
   every coupling into it.
@@ -126,6 +128,7 @@ physics and what to change:
 | a self-coupling | `E-CONTRACT` at `couplings.<name>` |
 | a transfer other than `same_mesh` | `E-CONTRACT` at `couplings.<name>.transfer` |
 | a `same_mesh` coupling whose physics would build different meshes | `E-CONTRACT` at `couplings.<name>.transfer`, naming the `mesh` key one physics does not read |
+| the temperature of a `thermal.conjugate3d` entry into a kind that solves every region | `E-CONTRACT` at `couplings.<name>` |
 | a cycle without an accepted loop | `E-COUPLING-CYCLE` at `study.loops`, with the proposed loop entry |
 | an optical material without a thermo-optic model when its `temperature` input is coupled | `E-PROPERTY-MISSING` at `materials.<name>` (or `physics.<name>` for a library material) |
 
@@ -256,6 +259,84 @@ extrude route (768, 6,144 and 49,152 tetrahedra) and on the meshloom route (637,
 
 With both ends at a fixed temperature the node temperatures of this bar on the extrude route are P1's
 interpolant of the parabola, so the temperature order is measured with one end convecting.
+
+## A part that a fluid cools
+
+`thermal.conjugate3d` → `mechanics.thermoelastic3d` carries the temperature of the solids that a flowing fluid cools
+([conjugate heat](conjugate_heat.md)) to their thermal stress, on one `3d` component and one way:
+
+```json
+"couplings": {"expansion": {"from": "cooling.temperature", "to": "structure.temperature", "transfer": "same_mesh"}}
+```
+
+[The cold plate](../../../examples/simcase/multiphysics_cold_plate3d.json) is an aluminium plate 10 × 4 × 1 mm with
+1000 W/m² through its floor and air at 0.2 m/s over it, held along its length:
+
+```sh
+simcase validate examples/simcase/multiphysics_cold_plate3d.json
+simcase run examples/simcase/multiphysics_cold_plate3d.json -o cold-plate
+```
+
+It takes about 20 s. Its plate is 38.2 K above the air's 300 K on the mean, and each end pushes with 248.6 N. By hand,
+Eα·(mean rise)·A = 69 GPa × 23.6e-6 1/K × 38.16 K × 4 mm² = 248.6 N. That holds on every mesh; the mean rise itself is
+37.5 K at 0.4 mm.
+
+- **The structure is the solid regions only.** A region is a fluid when its material gives `dynamic_viscosity`, the rule
+  of the heat entry. Each end cuts the solid part out of the mesh it has (`galerkin.conjugate_heat3d.region_submesh_3d`),
+  and `same_mesh` compares the two parts exactly, nodes, tetrahedra and regions. Nothing is interpolated. The coupling's
+  record names the solids under `regions`.
+- **Materials.** A solid gives E, ν and α as in every thermal-stress document. A fluid needs none of them; its E and ν are
+  noted as unused (`I-UNUSED-PROPERTY`), and its `linear_expansion_coefficient` is refused, as in a conjugate heat
+  document: there is no buoyancy.
+- **Supports** go on outer faces, by the names of the single-physics kind. A name that holds faces of fluid and solid takes
+  the solid's. A name with faces of the fluid only is refused (`E-SELECTION-UNKNOWN`), and so are a face between solid and
+  fluid and the reserved name `interface` (`E-CONTRACT`). Solids that do not touch each other each need supports of their own.
+  In a component that a shape builder meshes (a pipe, for example) a name on fluid faces only is found out on the mesh, after
+  the heat solve.
+- **The fluid's pressure is not carried.** The faces that touch the fluid are traction free, and every document says so
+  (`I-DEFAULT-BOUNDARY` at `physics.<structure>.supports.interface`). To see whether that matters, take the pressures of the
+  heat entry's summary (`mean_pressure`, `pressure_drop`) together with any pressure of the real system above the surroundings,
+  which the flow solve does not know. Do not only compare that pressure with the thermal stress: **a thin plate that the
+  pressure bends carries a stress of the order of (width / thickness)² times the pressure**, 10,000 times for a plate 100 times
+  wider than thick. Where that is not small, solve the pressure load with
+  [`mechanics.elasticity3d`](mechanics_elasticity3d.md).
+- **The vertices carry the temperature.** With the heat entry's default `element_order` 2, the values at the edge midpoints are
+  not handed over: the structure takes four-node tetrahedra. Recorded, without a threshold, in the solids of two cases below on
+  coarse meshes: the mean of the P2 temperature over a tetrahedron differs from the mean of its four vertices by up to 0.92 K
+  and by 0.30 K on the volume mean (block in a duct, 0.8 mm elements on a 0.6 mm block, 6.7 K across the block), and by up
+  to 0.22 K and 0.10 K (plate, 0.5 mm elements, 7.3 K across the plate). Smaller elements reduce it.
+- The heat entry is solved as its own document is, with its warnings. A temperature that `W-TEMPERATURE-OUTSIDE-DATA` or
+  `W-ENERGY-BALANCE` doubts gives a stress to doubt.
+- Only `mechanics.thermoelastic3d` takes this temperature; the heat entry has no input. The 2D conjugate kinds are not coupled,
+  and Studio's multiphysics page refuses the document: run it with `simcase run` or Python.
+
+Checks H1 to H11, fixed before the code
+([`tests/simcase/test_multiphysics_cooled_solid3d.py`](../../../tests/simcase/test_multiphysics_cooled_solid3d.py); measured
+on Linux x86-64, 2027-01-01). E = 110 GPa, ν = 0.34, α = 17e-6 1/K, θ = T − 300 K; a plate 4 × 4 × 1 mm under 1 mm of water
+unless said, at 0.5 mm:
+
+| Check | Case | Threshold | Measured |
+|---|---|---|---|
+| H1 the plate's own document | still water, 400 K under the plate and 300 K over the water; the twin is a `mechanics.thermoelastic3d` document of the plate alone, its top at the temperature of two thermal resistances in series | temperature 1e-8 K; displacement 1e-8 and stress 1e-7 of the largest | 5.7e-14 K; 6.2e-16; 2.1e-15 |
+| H2 a uniform temperature | moving water at 350 K. Three rollers: u = αθx and no stress. Five rollers: σ_xx = σ_yy = −Eαθ/(1 − ν), σ_zz = 0. A second solid away from the water on six: −Eαθ/(1 − 2ν) along every axis. Both routes (the second solid: meshloom) | temperature 1e-8 K; displacement 1e-8 of the largest; stress 1e-7 of Eαθ | 0 K; 1.4e-14; 3.4e-14 (the second solid passes) |
+| H3 a linear temperature, temperature and reaction | H1's temperature on five rollers, σ_xx = σ_yy = −Eαθ(z)/(1 − ν); both routes at 1, 0.5 and 0.25 mm | nodes 1e-8 K; the side reaction 1e-3 at 0.25 mm | 1.0e-12 K; 4.5e-15 |
+| H3 displacement | the same | order ≥ 1.5 on the last pair | extrude 5.8e-3, 2.0e-3, 5.5e-4 (1.83); meshloom 5.0e-3, 1.2e-3, 3.8e-4 (1.63) |
+| H3 stress, meshloom | the same, root mean square over the volume | order ≥ 0.9 on the last pair | 1.01e-2, 6.5e-3, 2.8e-3 (1.21) |
+| H3 stress, extrude | the same | order ≥ 0.9 on the last pair | 1.10e-2, 6.5e-3, 3.5e-3 (**0.88: registered, not met**) |
+| H4 several solids | two layers of two materials under the water (both routes); two plates with the water between them | as H2 | passed |
+| H5 the Python route | a real flow and 1e8 W/m³: the plate (extrude) and a block on the floor of a duct (meshloom), P1 and P2, with 71 and 126 fluid corners split; against `region_submesh_3d` and `solve_thermoelasticity_3d` called by the test | the same SHA-256 of the solid mesh, temperature, displacement and stress | the same in all four |
+| H5 the heat entry | the same runs (P2) against the entry as its own document | the same SHA-256 of temperature, velocity and pressure; the same summary but for name, time and notes | the same |
+| H6 the mean strain | the heated plate on three rollers: whatever the temperature, the volume mean of ε_xx, ε_yy and ε_zz is α·(mean θ), and that of σ_xx, σ_yy and σ_zz is 0 | 1e-7 | 6.0e-15; 5.0e-15 |
+| H7 the mesh, with a real flow | the heated plate, 1 mm wide, on five rollers at 0.5, 0.25 and 0.125 mm: the reaction on the outlet side (no independent value) | successive differences shrink by ≥ 2 | 157.27, 139.25, 131.79 N (ratio 2.42) |
+| H8 the heat balance | the four runs of H5: source, outer faces and heat to the water | 1e-9 | ≤ 9.9e-14 |
+| H9 refusals and notes | 21 documents refused before any mesh, the two 2D kinds, a kind that solves every region, a loose solid, the notes and each warning once | code, path and words | all |
+| H11 damaged on purpose | the temperature in another node order, the fluid kept, a node moved by one unit in the last place, a region renamed, faces of fluid tetrahedra taken into a support | caught | 5/5 |
+
+**Cause of the H3 miss:** the mesh, not the coupling. The plate's own document, with no water, has the same errors, and
+its next pair (0.125 mm, run afterwards) has order 0.95: the order rises to 1 slowly on these linear tetrahedra. The
+temperature of H1 and H3 falls by 2.9 K across the plate, so they test a small gradient on a large rise.
+
+At 0.125 mm the reaction of H7 still changes by 5.7 % from 0.25 mm: judge such a result with a second mesh.
 
 ## Heat → n(T) → optical modes
 
@@ -514,13 +595,12 @@ and [`tests/simcase/test_multiphysics_document.py`](../../../tests/simcase/test_
   once, points in parallel, one mesh for several points, modes matched between points. Studio checks a
   sweep and does not run it.
 - Transfers other than `same_mesh`.
-- On a 3D component: anything but the one-way chain above. Ten-node tetrahedra on a structure entry that
+- On a 3D component: anything but the one-way chain and the cooled part above. Ten-node tetrahedra on a structure entry that
   takes a coupled temperature, hexahedra, a conductivity that follows the temperature, transient types, the bundled `joule.steady3d` as a
   member and members on different meshes are refused. Each member builds its own mesh: a chain
   of three members meshes the geometry three times. Studio's multiphysics page runs the 3D chain, edits its
   three types and shows its results ([the 3D chain in the workspace](workspace.md#the-3d-chain-electric-conduction--heat--thermal-stress));
   a chain above the size that page runs is run with `simcase run`.
 - Other providers' kinds in couplings (the hook is internal).
-- Conjugate heat → thermal stress: a `thermal.conjugate2d`/`3d` entry does not pass its temperature field to a
-  stress entry. What joins today is its interface heat-transfer coefficient (written as `convection` of
-  `mechanics.thermoelastic3d`) and the Python route in [conjugate heat](conjugate_heat.md#going-on-to-thermal-stress).
+- Conjugate heat in 2D → thermal stress: a `thermal.conjugate2d` or `thermal.transient_conjugate2d` entry takes no part in
+  a multiphysics document. In 3D, the fluid's pressure on the solid, and the heat of a current into the conjugate heat entry.

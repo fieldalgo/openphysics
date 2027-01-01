@@ -4846,6 +4846,13 @@
   - **다음 조치:** "이제 0.125 mm"
   - **영향:** 3D 구성 요소의 수분과 팽윤 응력(`moisture.transient3d`, `mechanics.hygrothermal3d`): 확립되지 않음: "이 문서의 예시에서 새 경고 없음"
 
+### [multiphysics_document.md](../packages/simcase/multiphysics_document.md)
+
+- **항목** ([유체가 식히는 부품](../packages/simcase/multiphysics_document.md#유체가-식히는-부품)): 검사: H3 응력, extrude; 사례: 같음; 문턱: 마지막 쌍의 차수 ≥ 0.9; 측정: 1.10e-2, 6.5e-3, 3.5e-3 (**0.88: 등록했으나 미충족**)
+  - **원인:** "결합이 아니라 메시입니다"
+  - **다음 조치:** "다음 쌍(0.125 mm)의 차수는 0.95입니다"
+  - **영향:** 다중물리 문서: 한 형상 위의 여러 물리와 결합: 확립되지 않음: "H3 응력, extrude"
+
 ### [optimization.md](../packages/simcase/optimization.md)
 
 - **항목** ([검증](../packages/simcase/optimization.md#검증)): - **기본 OpenBLAS 스레드 4개에서는** 변수 3개 다중 시작과 끝나는 순서 검사가 **등록했으나 미충족**이다. 직렬 실행의 여러 스레드 BLAS가 몇몇 풀이를 작업자의 한 스레드와 다르게 반올림하기 때문이다. 보고서는 시작 0의 평가 24에서 처음 다르고, 반복점이 움직이면서 뒤의 목적값이 최대 0.35 % 달라진다. 최적점은 2e-16 안에서 같다.
