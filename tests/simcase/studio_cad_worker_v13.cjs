@@ -53,7 +53,7 @@ test('protocol 9 places each instance by its stored placement, qualifies every n
  const r=run(['--plc','--h-mm=2'],pair(undefined,undefined,[k('c5','fixed_temperature',{faces:[F('inst2','side/left')],kelvin:400,unresolved:[]}),
   k('c6','fixed_temperature',{faces:[F('inst3','side/bottom')],kelvin:300,unresolved:[]})]));
  assert.equal(r.ok,true,r.refused);
- assert.equal(r.protocol,10);assert.equal(r.kind,'assembly');
+ assert.equal(r.protocol,11);assert.equal(r.kind,'assembly');
  assert.deepEqual(r.bodies.map(b=>[b.id,b.instance,b.part]),[['inst2:body3','inst2','partdef1'],['inst3:body3','inst3','partdef1']]);
  // protocol 10 (cad_stage7c.md section 1.1): the patch in the assembly's coordinates, outward from inst2
  assert.deepEqual(r.contacts,[{area_mm2:100,bodies:['inst2:body3','inst3:body3'],faces:[[F('inst2','side/right'),F('inst3','side/top')]],
@@ -74,7 +74,10 @@ test('a turn of 180 degrees about an axis leaves no rounding tail, and the displ
  const r=run([],pair(turned([20,10,0],180)));
  assert.equal(r.ok,true,r.refused);
  assert.deepEqual(r.bodies[1].measure.bbox,{min:[10,0,0],max:[20,10,10]});
- const xs=r.bodies[1].mesh.vertices_mm.map(p=>p[0]);
+ // protocol 11 (cad_document_v17.md section 12): the body's display mesh is its part's shared one,
+ // moved by the body's motion as the server moves it
+ const b=r.bodies[1],m=b.motion;assert.equal(b.mesh,undefined);assert.equal(m.length,4);
+ const xs=r.meshes[b.mesh_of].mesh.vertices_mm.map(([x,y,z])=>m[0][0]*x+m[1][0]*y+m[2][0]*z+m[3][0]+0);
  assert.equal(Math.min(...xs),10);assert.equal(Math.max(...xs),20);
 });
 

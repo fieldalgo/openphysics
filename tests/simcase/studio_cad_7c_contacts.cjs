@@ -40,7 +40,7 @@ test('a plane patch: the area, its centroid, the outward normal of the first bod
  // a 20 x 10 x 5 box and a box above it shifted by (10, 5): the patch x 10..20, y 5..10 at z = 5
  const r=run([],doc([rect('sketch1','XY',0,0,20,10,'a'),extrude('extrude2','sketch1','body3',5),
   rect('sketch4','wp9',10,5,20,10,'b'),extrude('extrude5','sketch4','body6',5)],at(5)));
- assert.equal(r.protocol,10);
+ assert.equal(r.protocol,11);
  const [p]=r.contacts[0].patches;assert.equal(r.contacts[0].patches.length,1);
  assert.equal(p.surface,'plane');near(p.area_mm2,50,'area');
  near3(p.centroid_mm,[15,7.5,5],'centroid');near3(p.normal,[0,0,1],'normal');

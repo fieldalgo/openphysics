@@ -1,6 +1,6 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""Studio accepts only protocol 10 replies (8 before stage 7c) whose references follow their face sources."""
+"""Studio accepts only protocol 11 replies (10 before the shared assembly display meshes, 8 before stage 7c) whose references follow their face sources."""
 import copy
 import json
 import subprocess
