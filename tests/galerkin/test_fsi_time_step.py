@@ -124,6 +124,26 @@ def test_the_last_window_and_the_force_are_reported_and_never_decide():
     assert ts.window_rms([0, 1, 2, 3], [5, 5, 3, 4], 2.0) == pytest.approx(np.sqrt(12.5), rel=1e-12)
 
 
+def test_failing_information_numbers_leave_the_verdict():
+    def broken(*args):
+        raise RuntimeError("planted")
+    for fine, coarse in ((broken, lambda r, start: {"last_window": 1.0, "force": 1.0}),
+                         (lambda upto, start: {"last_window": 1.0, "force": 1.0}, broken), (broken, broken)):
+        loud = ts.check_time_step(lambda **kw: 0.951, {"time": np.arange(9) * 0.01}, lambda upto: 1.0, lambda r: r,
+                                  fine_others_of=fine, coarse_others_of=coarse)
+        assert loud.status == "warn" and [c for c, _t in loud.codes] == ["W-FSI-TIME-STEP"] and loud.others == {}
+
+
+def test_a_failing_period_is_none(monkeypatch):
+    import galerkin.fsi as fsi
+
+    def broken(*args, **kwargs):
+        raise RuntimeError("planted")
+    monkeypatch.setattr(fsi, "_Solid", broken)                          # the assembly, not the eigenvalue
+    assert solid_first_period_2d(c.plate_cavity(), youngs_modulus=c.E_S, poisson_ratio=c.NU_S,
+                                 solid_mass_density=c.RHO_S, prescribed_displacement={"clamp": (0.0, 0.0)}) is None
+
+
 def test_rise_times_of_a_table():
     assert ts.rise_times([0, 0.1, 0.4], [0, 1, 1]) == pytest.approx([0.08], rel=1e-12)
     late = ts.rise_times([0, 0.15, 0.175, 0.2, 0.4], [0, 0, 1, 0, 0])      # a late pulse

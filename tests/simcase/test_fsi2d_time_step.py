@@ -58,6 +58,22 @@ def test_the_check_changes_no_array_and_no_other_diagnostic(on_and_off):
     assert on.timings["time_step_check"] > 0
 
 
+@pytest.mark.parametrize("where", ["_inflow_magnitudes", "check_time_step_2d"])
+def test_a_failing_check_keeps_the_solution(on_and_off, monkeypatch, where):
+    import galerkin.fsi as engine
+    from simcase import fsi2d
+
+    def broken(*args, **kwargs):
+        raise RuntimeError("planted")
+    monkeypatch.setattr(fsi2d if where == "_inflow_magnitudes" else engine, where, broken)
+    result = solved(flap())
+    _on, off = on_and_off
+    assert all(np.array_equal(a, b) for a, b in zip(arrays(result), arrays(off)))
+    found = [d for d in result.doc.diagnostics if d.code == "W-CHECK-FAILED"]
+    assert [d.path for d in found] == ["physics.fsi"] and "half the time step" in found[0].message
+    assert result.time_step_check is None
+
+
 def test_off_says_the_step_was_not_checked(on_and_off):
     _on, off = on_and_off
     assert ("I-FSI-TIME-STEP-NOT-CHECKED", "physics.fsi.check_time_step") in codes(off)

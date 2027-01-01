@@ -154,12 +154,13 @@ def report_late(doc, found) -> None:
 SOLVE_FAILED = (ValueError, RuntimeError, MemoryError, ArithmeticError)
 
 
-def not_checked(doc, path, what, exc) -> None:
-    """``W-CHECK-FAILED``: a check that solves again after the run could not finish, ``exc``. The result stands without it."""
+def not_checked(doc, path, what, exc, advice="compare a run on another mesh") -> None:
+    """``W-CHECK-FAILED``: a check that solves again after the run could not finish, ``exc``. The result stands without it;
+    ``advice`` ends the message (what to compare the result with instead)."""
     words = " ".join(str(exc).split())
     report_late(doc, Diagnostic("W-CHECK-FAILED", path, (
         f"{what} was not checked: the second solve this takes failed ({type(exc).__name__}{': ' if words else ''}{words}). "
-        "The result stands, but nothing is known of this error; compare a run on another mesh")))
+        f"The result stands, but nothing is known of this error; {advice}")))
 
 
 #: a refusal message that starts with the path it refuses (``physics.heat1.convection.top: ...``)

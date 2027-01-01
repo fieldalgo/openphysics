@@ -935,7 +935,13 @@ def run(doc, verbose=True):
     timings = {"mesh": meshed.seconds, "solve": time.perf_counter() - start}
     check = None
     if kind == TRANSIENT:
-        timings["time_step_check"], check = _time_step_check(doc, meshed, kwargs, solved, verbose)
+        begun = time.perf_counter()
+        try:
+            timings["time_step_check"], check = _time_step_check(doc, meshed, kwargs, solved, verbose)
+        except Exception as exc:                          # noqa: BLE001 — the finished solution is kept whatever fails
+            from .diagnostics import not_checked
+            timings["time_step_check"] = time.perf_counter() - begun
+            not_checked(doc, path, "the time step", exc, advice="compare a run at half the time step")
     result = Fsi2DRunResult(doc, meshed, kwargs, taken, solved, timings, [], check)
     result.check_interface_power()
     result.flag_prescribed_flow()
