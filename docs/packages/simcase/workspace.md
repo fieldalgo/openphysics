@@ -760,10 +760,14 @@ bonded pair, and the contact's own resistance is not counted, so the whole touch
 would part the bodies. A natural-frequency study: the pair is separated, and each side needs its own support. A
 thermo-structural study: the run is refused, since contact is not solved together with heat and stress in this
 version; set the pair to bonded or separated for that study, or leave one of its bodies out under *Bodies solved*. A
-structural study solves the contact at either element order and needs no note. A sweep says what the study it names does, and a pair with a body the study leaves out is not
+structural study solves the contact at either element order and needs no note, but for a pair whose two bodies
+bonded pairs also join into one group (two blocks each bonded to one plate and touching each other): the run is
+refused, since contact is solved between such groups and not inside one, and the form says so before the run, with
+the bonded pairs that join them; set one of them to contact or separated, or the pair to bonded. A sweep says what the study it names does, and a pair with a body the study leaves out is not
 named.
 
-A structural run with a pair in contact is refused in words that say what to do. Bodies that their supports and the
+A structural run with a pair in contact is refused in words that say what to do. A pair inside one group is refused
+before meshing, with the bonded pairs that join it, as the form says before the run. Bodies that their supports and the
 contacts together leave free to move (a block resting on a plate slides and turns on it) are named with the motions
 left free; add a support along them. A load that pulls a body off what holds it cannot be balanced by a contact,
 which only pushes: change the load or add a support that takes it. The way the load pulls it is named when it is plain:
