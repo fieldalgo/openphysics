@@ -295,6 +295,12 @@ warn in the same way, a loop once.
   (conformal maps) it was within a third of it.
 - **The advised size.** 207 of the documents that warned were solved again with it: the error was then below 5 % in 201.
   It is for the whole mesh. A smaller `element_size` on the shape at the place, or a `mesh.controls` entry, costs less.
+- **Too small at a corner between conductors.** Where two good conductors meet at a corner only and what lies beside them conducts up to 20 times less, as
+  on the checkerboard above, the error falls far slower than elsewhere, and the estimate and the advised size fall short. The review found, on
+  squares of 1 mm with one of them void, 7.3 % estimated for 36 % (a factor of 19, 0.125 mm), 3.7 % for 6.8 % (a factor of 10, 0.025 mm) and no warning
+  at 3.1 and 4.4 % on finer meshes. Compare two meshes there.
+- **Long elements.** On meshes made with elements 30 times longer along the current, the review saw warnings where the error was below 1 %; the meshers of
+  these documents do not make such elements, and a rectangle with elements up to 20 times longer gave none.
 - **More than two terminals.** The estimate is that of the whole power. The current of a small terminal beside a large one can be further off:
   in 31 of 84 such documents one was more than 5 % off, 24 % at most, and nothing was said.
 - **Not seen:** the shape of a circle or a sphere that the mesh draws with straight sides (`W-CURVED-VOLUME`), and a voltage that changes
