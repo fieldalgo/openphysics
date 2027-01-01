@@ -172,6 +172,8 @@ case) and before any registered run, and why: the system is scaled on both sides
 leaves MINRES's steps the same but not scipy's test (unscaled it stopped at a true residual of 1e-2); and the final
 tolerance is 1e-13 in MINRES's own norm, since at 1e-11 the contact-held case's equilibrium was 1.1e-8 and its pressures
 2.9e-8 from the nested answer (1e-12: 1.9e-9; 1e-13: 1.5e-10 and 1.7e-10). The criteria are unchanged.
+Added after the seventh round's runs, and why: 9c was not met (pressures 2.1e-8 from the nested answer), so the
+contact-held plate is run once more with a final tolerance of 1e-14, reported only; it does not count for 9c.
 
 Usage: python studies/contact_between_parts.py {q1|q2|q3|q4|q5|check} [options]; one JSON line per record.
 Steel, E 200 GPa and nu 0.3, except where a case says otherwise.
