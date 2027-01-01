@@ -595,6 +595,7 @@ class _Saddle:
             history(on[active])
             self.clock.sets, self.clock.set_size = iteration, int(active.sum())
             rows = on[active]
+            system = None                                                               # the last set's matrix and cycle go first
             system = self._system(rows)
             b = np.concatenate([right - r * (system[1].T @ (gap0[rows] / w[rows])), gap0[rows]])
             x, pA = self._minres(system, rows, b, np.concatenate([x, p[rows]]), now)
