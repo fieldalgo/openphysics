@@ -23,6 +23,7 @@ T1 and T2 are recorded with the registered theta (boundary_layer) and, post hoc,
 edge of the layer (boundary_layer_to_edge).
 """
 import hashlib
+import warnings
 
 import numpy as np
 import pytest
@@ -45,12 +46,25 @@ def _sequenced(previous):
     return kw
 
 
+WARNED = {}
+
+
 @pytest.fixture(scope="module")
 def plates():
     out, previous = {}, None
     for level in (1, 2, 3):
-        previous = out[level] = solve_rans_spalart_allmaras_2d(rc.plate_mesh(level), **_sequenced(previous))
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            previous = out[level] = solve_rans_spalart_allmaras_2d(rc.plate_mesh(level), **_sequenced(previous))
+        WARNED[level] = [str(w.message) for w in caught]
     return out
+
+
+def test_the_finest_plate_warns_that_its_wall_shear_alternates(plates):
+    """Post hoc (2027-01-01): on M3 the wall shear alternates from edge to edge by about +-3 % over 79 % of the plate
+    (M2 +-0.5 %), so the c_f values of T1 and T4 are single points on that sawtooth; M1 and M2 stay quiet."""
+    says = {level: any("alternates from one wall edge to the next" in m for m in WARNED[level]) for level in plates}
+    assert says == {1: False, 2: False, 3: True}
 
 
 def test_n1_every_turbulent_plate_solve_converges(plates, record_property):

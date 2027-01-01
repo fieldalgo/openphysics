@@ -71,7 +71,8 @@ class RansInflowWarning(UserWarning):
 
 
 class RansResolutionWarning(UserWarning):
-    """The first wall vertex lies above y+ = WALL_Y_PLUS_LIMIT: the wall is resolved, not modelled."""
+    """The first wall vertex lies above y+ = WALL_Y_PLUS_LIMIT (the wall is resolved, not modelled), or the wall shear
+    alternates from one wall edge to the next (see _rans_common.ALTERNATION_T)."""
 
 
 # the largest first-vertex y+ before the solve warns. Measured (post hoc, 2026-12-23) on the flat plate M3 with its
@@ -224,6 +225,8 @@ def solve_rans_spalart_allmaras_2d(mesh, *, mass_density, dynamic_viscosity, wal
     chi = nt / problem.nu
     fv1 = np.where(nt >= 0, chi ** 3 / (chi ** 3 + CV1 ** 3), 0.0)
     pts, shear, cf = _common.wall_shear(problem, u, wall_tags, rho, characteristic_velocity)
+    for text in _common.alternating_wall_shear(problem.mesh, pts, shear, wall_tags):
+        warnings.warn(text, RansResolutionWarning, stacklevel=2)
     y_plus = _common.wall_y_plus(problem, shear, wall_tags)
     largest = max((float(np.max(v)) for v in y_plus.values() if len(v)), default=0.0)
     if largest > WALL_Y_PLUS_LIMIT:

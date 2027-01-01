@@ -667,6 +667,113 @@ def wall_shear(problem, u, wall_tags, rho, characteristic_velocity):
     return pts, shear, cf
 
 
+# The edge-to-edge alternation of the wall shear (registered 2027-01-01). On the level-3 flat plate at nu = 5e-8 the
+# shear from the owning triangle's P2 gradient alternated from one wall edge to the next over 93 % of the plate (by
+# about +-18 % of its local value; +-33 % with the first cell 0.275 times as high), today's and a held-CFL solve alike,
+# with no warning. d_i = |c_i - m_i| / max(|m_i|, FLOOR S), m_i the mean of the two neighbours, S the chain's median
+# |c|: a sawtooth of half-amplitude a gives d = 2a / (1 -+ a), so T = 0.05 is a of about 2.5 %. A run of at least
+# RUN edges with alternating signs of c_i - m_i and d_i >= T, covering at least LENGTH of its chain, warns.
+ALTERNATION_T = 0.05
+ALTERNATION_RUN = 5
+ALTERNATION_LENGTH = 0.05           # the short real sawtooth right behind a leading edge (0.5-0.9 % of the wall) is
+ALTERNATION_FLOOR = 0.5             # not reported; a near-zero stretch around reattachment with 1 % stays quiet
+ALTERNATION_TURN = 30.0             # degrees: a wall that turns more is cut there (the two sides are not neighbours)
+
+
+def wall_chains(mesh, tag):
+    """Lists of positions in mesh.boundary_edges[tag], each in order along a stretch of wall that turns by at most
+    ALTERNATION_TURN degrees between neighbouring edges. A closed wall is one open chain from an arbitrary edge."""
+    nodes = np.asarray(mesh.nodes, dtype=float)
+    edges = np.asarray(mesh.boundary_edges[tag], dtype=int).reshape(-1, 2).tolist()
+    at = {}
+    for i, (a, b) in enumerate(edges):
+        at.setdefault(a, []).append(i)
+        at.setdefault(b, []).append(i)
+    cos_turn = np.cos(np.radians(ALTERNATION_TURN))
+    seen = set()
+
+    def walk(i, v):
+        """The edges after edge i beyond its vertex v, in order, while the wall turns by at most ALTERNATION_TURN."""
+        a, b = edges[i]
+        d = nodes[v] - nodes[b if v == a else a]
+        out = []
+        while True:
+            nxt = [j for j in at[v] if j not in seen]
+            if not nxt:
+                return out
+            a, b = edges[nxt[0]]
+            far = b if a == v else a
+            dn = nodes[far] - nodes[v]
+            if float(d @ dn) < cos_turn * np.linalg.norm(d) * np.linalg.norm(dn):
+                return out
+            seen.add(nxt[0])
+            out.append(nxt[0])
+            v, d = far, dn
+
+    chains = []
+    for first in range(len(edges)):
+        if first in seen:
+            continue
+        seen.add(first)
+        a, b = edges[first]
+        chains.append(walk(first, a)[::-1] + [first] + walk(first, b))
+    return chains
+
+
+def alternation(values, lengths):
+    """(first, last, d) of the longest run of interior positions of one chain's values where c_i - m_i alternates in
+    sign with d_i >= ALTERNATION_T, or None if it is shorter than ALTERNATION_RUN or than ALTERNATION_LENGTH of the
+    chain's length, or if the chain carries no shear (S = 0)."""
+    c = np.asarray(values, dtype=float)
+    S = float(np.median(np.abs(c))) if len(c) else 0.0
+    if len(c) < ALTERNATION_RUN + 2 or S == 0.0:
+        return None
+    m = 0.5 * (c[:-2] + c[2:])
+    s = c[1:-1] - m
+    d = np.abs(s) / np.maximum(np.abs(m), ALTERNATION_FLOOR * S)
+    best, run, start = None, 0, 0
+    for i in range(len(s)):
+        if d[i] < ALTERNATION_T:
+            run = 0
+            continue
+        if run and np.sign(s[i]) == -np.sign(s[i - 1]):
+            run += 1
+        else:
+            run, start = 1, i
+        if best is None or run > best[1] - best[0] + 1:
+            best = (start, i)
+    if best is None or best[1] - best[0] + 1 < ALTERNATION_RUN:
+        return None
+    first, last = best[0] + 1, best[1] + 1
+    if float(np.sum(lengths[first:last + 1])) < ALTERNATION_LENGTH * float(np.sum(lengths)):
+        return None
+    return first, last, d[best[0]:best[1] + 1]
+
+
+def alternating_wall_shear(mesh, points, shear, wall_tags):
+    """The texts of the warnings for the walls whose shear alternates from edge to edge (see ALTERNATION_T)."""
+    nodes = np.asarray(mesh.nodes, dtype=float)
+    texts = []
+    for tag in wall_tags:
+        edges = np.asarray(mesh.boundary_edges[tag], dtype=int).reshape(-1, 2)
+        lengths = np.linalg.norm(nodes[edges[:, 1]] - nodes[edges[:, 0]], axis=1)
+        for chain in wall_chains(mesh, tag):
+            found = alternation(np.asarray(shear[tag])[chain], lengths[chain])
+            if found is None:
+                continue
+            first, last, d = found
+            a, b = np.asarray(points[tag])[chain[first]], np.asarray(points[tag])[chain[last]]
+            share = 100 * float(np.sum(lengths[chain][first:last + 1]) / np.sum(lengths[chain]))
+            texts.append(
+                f"the wall shear on {tag!r} alternates from one wall edge to the next over {last - first + 1} edges between "
+                f"({a[0]:.4g}, {a[1]:.4g}) and ({b[0]:.4g}, {b[1]:.4g}) m ({share:.2g} % of that wall), by up to "
+                f"{50 * float(d.max()):.2g} % (median {50 * float(np.median(d)):.2g} %) of its local value: the value of a "
+                "single edge there (wall_shear_stress, skin_friction_coefficient) is not usable, nor is a mean over "
+                "neighbouring edges (on the flat plate at nu = 5e-8 the 1-2-1 mean was 4 to 18 % off a boundary-layer "
+                "reference). There this happened on the finest mesh and not on the one twice as coarse")
+    return texts
+
+
 def wall_y_plus(problem, shear, wall_tags):
     """{tag: (E_tag,)} y+ of the first wall vertex of every wall edge: the wall distance of the third vertex of the
     edge's triangle times u_tau = sqrt(|tau_w| / rho), over nu."""
