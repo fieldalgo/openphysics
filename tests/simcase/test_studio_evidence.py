@@ -74,13 +74,50 @@ def test_another_type_has_none(client):
     assert "no evidence data yet" in answer["summary"][2]
 
 
-@pytest.mark.parametrize("query", ["", "entry=x", "entry=:joule.steady3d", "entry=a:b&language=fr", "entry=a:b&shape=prism",
-                                   "entry=a:b&entry=a:c", "entry=a:b&coupling=banana", "entry=a:b&coupling=a:c",
-                                   "entry=a:b&coupling=a:a:a", "entry=a:b&" + "&".join(["coupling=a:a"] * 129),
-                                   "&".join(f"entry=p{i}:x" for i in range(33))])
-def test_a_request_it_cannot_read_is_refused_in_words(client, query):
+ENTRIES, PAIR = "give 1 to 32 entries, each as entry=<name>:<type>", "a coupling is a pair of entries, from and to; {} is not"
+REFUSED = {
+    "": ENTRIES, "entry=x": ENTRIES, "entry=:joule.steady3d": ENTRIES, "entry=a:": ENTRIES,
+    "&".join(f"entry=p{i}:x" for i in range(33)): ENTRIES,
+    "entry=a:b&entry=a:c": "two entries have one name; give each physics its own",
+    "entry=a:b&" + "&".join(["coupling=a:a"] * 129): "at most 128 couplings",
+    "entry=a:b&coupling=banana": PAIR.format("['banana']"), "entry=a:b&coupling=a:c": PAIR.format("['a', 'c']"),
+    "entry=a:b&coupling=a:a:a": PAIR.format("['a', 'a', 'a']"),
+    "entry=a:b&language=fr": "language 'fr' is not one of en, ko",
+    "entry=a:b&shape=prism": "shape 'prism' is not tetrahedra or hexahedra",
+}
+
+
+@pytest.mark.parametrize("query", REFUSED)
+def test_a_request_it_cannot_read_is_refused_in_words_before_anything_is_asked(client, monkeypatch, query):
+    from simcase.studio import evidence_api
+
+    def never(*_a, **_k):
+        raise AssertionError("asked for a request that is wrong")
+    monkeypatch.setattr(evidence_api, "evidence_of_types", never)
     reply = client.get(f"/api/evidence?{query}")
-    assert reply.status_code == 400 and isinstance(reply.json()["detail"], str)
+    assert (reply.status_code, reply.json()) == (400, {"detail": REFUSED[query]})
+
+
+@pytest.mark.parametrize("failure", [ValueError, json.JSONDecodeError, KeyError, simcase.DocumentError])
+def test_a_failure_of_a_sound_request_says_nothing_of_itself(client, monkeypatch, caplog, failure):
+    from simcase.studio import bodies, evidence_api
+    secret = "/home/someone/site-packages/simcase/result_evidence.json"
+
+    def fails(*_a, **_k):
+        raise failure(secret, "{", 0) if failure is json.JSONDecodeError else failure(secret)
+    monkeypatch.setattr(evidence_api, "evidence_of_types", fails)
+    with caplog.at_level("WARNING", logger="simcase.studio"):
+        reply = client.get("/api/evidence?entry=a:joule.steady3d")
+    assert (reply.status_code, reply.json()) == (500, {"detail": bodies.UNEXPECTED})
+    assert secret not in reply.text and secret in caplog.text
+
+
+def test_the_route_s_choices_are_the_command_s():
+    from simcase import result_evidence
+    from simcase.studio import evidence_api
+    assert evidence_api.LANGUAGES == result_evidence.LANGUAGES
+    for shape in evidence_api.SHAPES:
+        simcase.evidence_of_types({"a": "joule.steady3d"}, shape=shape)
 
 
 def test_one_public_name_is_added():
