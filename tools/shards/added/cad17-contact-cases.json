@@ -3,5 +3,27 @@
   "files": [
    "tests/simcase/test_cad_contact_runner.py"
   ]
+ },
+ "durations": {
+  "seconds": {
+   "tests/simcase/test_cad_contact_corpus.py": 5.6,
+   "tests/simcase/test_cad_contact_runner.py": 573.5
+  }
+ },
+ "slow_tests": {
+  "other_tests_seconds": {
+   "tests/simcase/test_cad_contact_runner.py": 115.9
+  },
+  "tests": {
+   "tests/simcase/test_cad_contact_runner.py::test_case[CT12]": 94.1,
+   "tests/simcase/test_cad_contact_runner.py::test_case[CT13]": 47.9,
+   "tests/simcase/test_cad_contact_runner.py::test_case[CT4]": 208.6,
+   "tests/simcase/test_cad_contact_runner.py::test_case[CT6]": 107.0
+  }
+ },
+ "memory_files": {
+  "peak_mb": {
+   "tests/simcase/test_cad_contact_runner.py": 3387
+  }
  }
 }
