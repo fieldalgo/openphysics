@@ -17,7 +17,8 @@ unknown to a version 16 reader too (`CAD_SCHEMA`).
 ## 1. Document
 
 The document shape of version 16 with `version` 17. A study may be of the kind `modes` (section 2), and, once the
-draft section 11 is accepted and built, an interface may have the state `contact`. Nothing else changes. Readers accept versions 1 to 17; a version 16 file is checked against the version 16 grammar first, and then
+draft section 11 is accepted and built, an interface may have the state `contact`. Nothing else changes.
+Readers accept versions 1 to 17; a version 16 file is checked against the version 16 grammar first, and then
 only its version becomes 17. A run of an upgraded document gives the record of version 16 bit for bit apart from the
 embedded document's `version`.
 
@@ -214,15 +215,15 @@ response.
 ## 11. Frictionless contact between bodies (draft)
 
 **Status: draft contract, not implemented.** Nothing in this section is read, checked or solved yet, and no case of
-section 11.11 is registered. Sections 11.6 and 11.7 each give two options that the user is choosing between; the
-questions still open are gathered in section 11.14.
+section 11.11 is registered. It says what must hold; how the engine holds it (the space of the pressure, the
+factorization) is left to the engine and is being measured. The questions still open are gathered in section 11.14.
 
 ### 11.1 What it adds
 
 A pair of touching bodies may be in **contact**, a third interface state beside `bonded` and `separated` (version 6
 section 5). Where the two bodies touch at the start, they press on each other and do not pass through each other; they
 part freely where the load pulls them apart, and they slide over each other without friction. A `structural` study
-solves this. Section 11.4 says what the other study kinds do with such a pair.
+solves this at element order 1 and 2. Section 11.4 says what the other study kinds do with such a pair.
 
 ### 11.2 The document
 
@@ -272,78 +273,68 @@ section 18.2 treats a contact with a left-out body: its face is free.
 ### 11.5 The solve
 
 The equation, materials, supports, loads and `acceleration_m_s2` are those of a `structural` study (version 11
-section 9, version 16). The contact adds:
+section 9, version 16), at the study's element order, 1 or 2, and at order 2 with the study's `element_shape`. The
+contact adds what follows. What must hold is stated; how the engine holds it is its own.
 
 - **Small strain and small sliding.** The pairs are found once, on the unloaded shape. Each point of one side stays
   opposite the point of the other side it started at, to first order in the displacement.
 - **No friction.** The pressure acts along the normal only; nothing resists sliding.
 - **The contact area only.** The faces of a pair that touch at the start are paired, and their gap starts at zero: their
-  nodes coincide (section 11.2). Faces that do not touch at the start never touch in this version, however the load
-  moves them (section 11.12).
-- **Slave and master.** The first body of the entry, as written, is the slave; the other is the master. On coincident
-  meshes the two choices give the same answer up to rounding (case CT1).
-- **The pressure.** `p_h = Σ λ_j φ_j` on the slave's contact area, with `φ_j` the linear hat function of the slave's
-  vertex j on its flat vertex triangles and `λ_j` its multiplier in Pa, compressive positive.
-- **The gap.** `g = (u_m − u_s) · n_s`, the master's displacement at the point opposite minus the slave's, along the slave's
-  normal, and its weighted value `g_j = ∫ φ_j g dA` over the slave's contact area.
-- **The conditions.** At every slave vertex j of a contact area: `g_j ≥ 0`, `λ_j ≥ 0` and `λ_j g_j = 0`. The pressure
-  pushes the slave along `−n_s` and the master along `+n_s`, with equal and opposite total forces.
-- **The normal.** `n_s` is the outward unit normal of the slave's flat vertex triangle (its three corner vertices),
-  constant on it, at both element orders. On a curved face the two sides' faces are the same polygonal faces, so the
-  gap still starts at exactly zero; the normal is the chord's and differs from the surface's by about the angle the
-  triangle spans (h/(2R) on a radius R), and the pressure leans by that angle.
-- **One load.** The load is applied at once, as in a `structural` study. The engine's active-set iteration (a
-  semismooth Newton method, `galerkin.contact3d`) starts with every vertex of the contact area active, since their
-  gaps are zero, and stops when the set repeats. It is refused when the set does not settle in 50 iterations or an
-  earlier set comes back.
+  nodes coincide (section 11.2), edge nodes at order 2 included. Faces that do not touch at the start never touch in
+  this version, however the load moves them (section 11.12).
+- **Slave and master.** The first body of the entry, as written, is the slave; the other is the master. The pressure,
+  the gap and the normal are taken on the slave's side. On coincident meshes the two choices give the same answer up to
+  rounding (case CT1).
+- **The gap.** `g = (u_m − u_s) · n_s`: the master's displacement at the point opposite minus the slave's, along the
+  slave's normal, with the displacement of the study's element order on both sides.
+- **The conditions.** On the contact area, the gap is not negative, the pressure `p` is not negative (compressive
+  positive), and where one is positive the other is zero: `g ≥ 0`, `p ≥ 0`, `p g = 0`. They hold in the discrete sense
+  of the engine's method, at the points where it carries the pressure; between those points the gap can be slightly
+  negative, and the record says how much (section 11.8). The pressure pushes the slave along `−n_s` and the master along
+  `+n_s`, with equal and opposite total forces.
+- **The normal.** `n_s` is the outward unit normal of the slave's face triangle through its three corner vertices,
+  constant on it, at both orders and with either `element_shape`. On a curved face the two sides start on the same
+  faces, so the gap still starts at exactly zero; the normal is the chord's and differs from the surface's by about the
+  angle the triangle spans (h/(2R) on a radius R), and the pressure leans by that angle.
+- **One load.** The load is applied at once, as in a `structural` study. The engine finds which parts of the contact
+  press; a run in which it does not settle within its own limit is refused (section 11.9).
 - **Supports on a contact area.** As for a separated pair, a condition cannot be put on a contact area (version 6);
   the covered parts carry no traction but the contact pressure.
 
-The engine is `galerkin.contact3d.solve_frictionless_contact_3d`, reached through simcase's public API like the other
-solves. Today it takes first-order tetrahedra only, holds every body by its own prescribed displacements and takes no
-thermal strain. Sections 11.6 and 11.7 say what each option asks of it.
+The engine is `galerkin.contact3d`, reached through simcase's public API like the other solves. Today it takes
+first-order tetrahedra only, holds every body by its own prescribed displacements and takes no thermal strain; the
+first two change for this section (section 11.13).
 
-### 11.6 Holding the bodies: two options
+### 11.6 Holding the bodies
 
 Without friction, a body resting flat on another slides sideways under the smallest sideways load, and nothing in the
-contact stops it turning about the normal. A `structural` study today refuses a group of bonded bodies that its
-supports leave free (`CAD_STRUCTURE_ANCHOR`, version 11 section 9). Contact adds a way of being held, and the two options
-differ in whether it counts.
+contact stops it turning about the normal. A `structural` study today refuses a group of bonded bodies that its supports
+leave free (`CAD_STRUCTURE_ANCHOR`, version 11 section 9). With contact, **the supports and the contacts together**
+hold a group.
 
-**(a) Each group by its own supports.** Every group of bodies joined by bonded contacts must be held against its six
-rigid motions by its own supports, as today; contact does not count. A group left free is refused with
-`CAD_STRUCTURE_ANCHOR`, `reason` `none` or `rigid`, as today. This is the engine's rule now, so it needs no engine
-work. A part pressed onto another is then loaded through a `displacement` support (the top of a punch moved down by
-0.1 mm), not a force: a block that lies on a plate under a force is refused.
+- **Before the solve.** A group is held when its supports together with the normals of its contact pairs hold its six
+  rigid motions, every point of its contact areas counted as pressing. What they leave free is refused with
+  `CAD_STRUCTURE_ANCHOR`, `reason` `contact_free`, `params` `{"reason", "bodies", "free"}`: the bodies of the group and
+  each rigid motion left free, a translation along an axis or a rotation about an axis through a point, as version 11
+  section 9 writes `free` (about the group's centroid). A block on a flat plate with only a downward force leaves the
+  translations along x and y and the rotation about z free and is refused; with two `symmetry` planes it is held. A
+  group held by its own supports is checked as today (`reason` `none` or `rigid`).
+- **After the solve.** The contacts that press must still hold what the supports leave free. When the load lifts a
+  group off instead, no equilibrium exists and the run is refused with `CAD_STRUCTURE`, `reason` `contact_lifts`,
+  `params` `{"reason", "bodies", "free"}`: the group's bodies and the motions that the pressing contacts no longer hold.
+- **Several groups.** The groups are checked in the order of their first body; the first that fails is refused, as
+  version 11 section 9 does.
+- **The same answer where it was held.** Where every group is held by its own supports, the displacement and the
+  pressure are those of a solve that counts only the supports, up to rounding.
 
-**(b) Supports and contact together.** A group is held when its supports together with the normals of its contact
-pairs hold its six rigid motions. Before the solve, every vertex of the group's contact areas counts as pressing. What
-they leave free is refused with `CAD_STRUCTURE_ANCHOR`, `reason` `contact_free`, `params.free` as version 11 section 9
-(about the group's centroid): a block on a flat plate with only a downward force leaves `tx`, `ty` and the rotation
-about z free and is refused; with two `symmetry` planes it is held. After the solve, the contacts that press must still
-hold what the supports leave free. When the load lifts a group off instead, no equilibrium exists and the run is refused
-with `CAD_STRUCTURE`, `reason` `contact_lifts`, `params` `{"reason", "bodies", "free"}`. The engine refuses such a group
-today, so this option needs engine work: a solve in which the multipliers of the pressing contacts fix the rigid motions
-of a group that the supports do not hold. Where every group is held by its own supports, the answer is that of option
-(a), bit for bit.
+### 11.7 Element order
 
-The recommendation is (b): most real parts are held by what they rest on, and (a) makes the user replace a known load
-by a guessed displacement. The user is being asked.
-
-### 11.7 Element order: two options
-
-**(1) Order 1 only.** The engine as it is. A `structural` study at `element_order` 2 with a contact pair that it solves
-is refused with `CAD_STRUCTURE`, `reason` `contact_order`, `params` `{"reason", "element_order"}`, and Studio's rule
-for a new study (version 16 section 29) starts it at order 1 when the model has a contact pair.
-
-**(2) Orders 1 and 2.** At order 2 the displacement is that of the ten-node elements and the pressure stays on the
-vertices: `φ_j` are the hat functions of the flat vertex triangles, as at order 1, and the gap takes the quadratic
-displacement of both sides at the same points. The normal is that of section 11.5. Where a study's `element_shape`
-curves the elements (version 16 section 17), the edge nodes of the two sides still coincide, so the gap starts at zero;
-the normal stays the flat triangle's. This needs engine work: the pairing and the weighted gaps on six-node faces.
-
-The recommendation is (2), since order 1 is far too stiff in bending (section 3) and the contacts of real parts bend.
-The user is being asked.
+Both orders are solved. At order 2 the displacement is that of the ten-node elements on both sides, and the gap and
+the conditions of section 11.5 use it. Where `element_shape` curves the elements (version 16 section 17), the edge
+nodes of the two sides still coincide, so the gap starts at zero; the normal stays that of section 11.5. Which points
+carry the pressure at order 2 is the engine's choice; the record gives the pressure at the mesh's vertices at both
+orders (section 11.8), so that records of the two orders can be compared. A new study starts at order 2 where that fits,
+by the rule of version 16 section 29, contact or not.
 
 ### 11.8 The record
 
@@ -353,33 +344,34 @@ only when the study solves a contact pair:
 - `values.contacts` (the structure part's `values`), after `overlaps`: per contact tag `"~a|b"` of each contact pair
   that touches, in the order of `overlaps`:
   - `slave`: the slave body's ID;
-  - `force_n`: `[x, y, z]`, the total contact force on the slave body, `−∫ p_h n_s dA`; the master takes its opposite;
-  - `normal_force_n`: `∫ p_h dA`, not negative;
-  - `area_mm2`: the paired slave area where `p_h > 0`, as the engine measures it (it overestimates the true area by
-    about one ring of triangles);
+  - `force_n`: `[x, y, z]`, the total contact force on the slave body, `−∫ p n_s dA`; the master takes its opposite;
+  - `normal_force_n`: `∫ p dA`, not negative;
+  - `area_mm2`: the slave area where the pressure is positive, as the engine measures it, which can overestimate the
+    true area by about one ring of elements;
   - `paired_area_mm2`: the contact area at the start;
-  - `max_pressure_pa`: the largest `λ_j`. Along the edge of a contact this is the force of a thin strip rather than a
-    pressure, and it converges slowly (the engine's page): the force and the area are the measures to trust;
-  - `max_gap_mm`: the largest `g_j / ∫ φ_j` after the solve, how far the pair opened;
-  - `max_overlap_mm`: as `overlaps` measures it, over the pair's coincident vertices: a check that the contact held
-    (zero up to rounding at the vertices; between them it can be slightly negative);
-  - `active_vertices` and `vertices`: the counts of pressing and paired slave vertices;
-  - `iterations`: the active-set iterations.
+  - `max_pressure_pa`: the largest pressure at a vertex of the slave's contact area. Along the edge of a contact it is
+    more the force of a thin strip than a pressure, and it converges slowly: the force and the area are the measures to
+    trust;
+  - `max_gap_mm`: the largest gap after the solve, how far the pair opened;
+  - `max_overlap_mm`: as `overlaps` measures it, over the pair's coincident vertices (edge nodes included at order 2):
+    how far the sides pass through each other, zero up to the discrete sense of section 11.5;
+  - `pressing_vertices` and `vertices`: the slave vertices of the contact area with a positive pressure, and all of
+    them;
+  - `iterations`: the engine's count of the steps in which it found where the contact presses.
 - `overlaps` keeps naming separated pairs only; a contact pair is never in it.
 - `values.warnings`: `{"code", "message"}`, only when there are any, with the codes of `mechanics.contact3d`:
   `W-CONTACT-COARSE`, `W-CONTACT-PRESSURE`, `W-CONTACT-MISSED` (section 11.9).
-- The works: `load_work_j` still equals `stress_work_j`, since `Σ λ_j g_j` is zero by the conditions; that sum is kept
-  as `contact_work_j`, the check of complementarity.
-- `field.contacts`: per contact tag, `{"nodes", "pressure_pa", "gap_m", "active"}`: the slave vertices of its contact
-  area (32-bit integers), their `λ_j` and `g_j / ∫ φ_j` (64-bit floats) and whether each presses (8-bit), packed as the
-  record's other fields.
-- `surface.contact_pressure`: per surface vertex in Pa (32-bit floats), `λ_j` at a slave vertex and that of its
+- The works: `load_work_j` still equals `stress_work_j`, since the contact's work `∫ p g dA` is zero by the conditions;
+  that work is kept as `contact_work_j`, the check of `p g = 0`.
+- `field.contacts`: per contact tag, `{"nodes", "pressure_pa", "gap_m"}`: the slave vertices of its contact area
+  (32-bit integers), the pressure and the gap at each (64-bit floats), packed as the record's other fields.
+- `surface.contact_pressure`: per surface vertex in Pa (32-bit floats), the pressure at a slave vertex and that of its
   coincident slave vertex at a master vertex, so both faces show it; 0 elsewhere. A vertex on the contact areas of two
   pairs takes the larger. With it `contact_pressure_max` (`{"value", "unit": "Pa"}`).
-- **Checks before a record is written.** Every `λ_j ≥ 0`; `|Σ λ_j g_j|` and the largest overlap at the vertices are at
-  rounding against the load's work and the largest displacement, as the engine checks; each pair's two forces are equal
-  and opposite within 10⁻⁹ of the larger; each body balances its loads, reactions and contact forces. A failed check
-  refuses the record with `CAD_STRUCTURE`, `reason` `contact`.
+- **Checks before a record is written.** No pressure is negative; `|contact_work_j|` and the largest overlap are at
+  rounding against the load's work and the largest displacement, as the engine checks them; each pair's two forces are
+  equal and opposite within 10⁻⁹ of the larger; each body balances its loads, reactions and contact forces. A failed
+  check refuses the record with `CAD_STRUCTURE`, `reason` `contact`.
 - **Summary (version 12 section 8).** After `overlaps_mm/<tag>`: `contacts/<tag>/normal_force_n`, `/area_mm2`,
   `/max_pressure_pa` and `/max_gap_mm`.
 
@@ -388,43 +380,42 @@ only when the study solves a contact pair:
 | Code | When |
 |---|---|
 | `CAD_SCHEMA` at `/interfaces/<i>/state` | a value other than `separated` or `contact`; `contact` in version 16 or earlier |
-| `CAD_STRUCTURE_ANCHOR` `reason` `none` or `rigid` | option (a): a group its supports leave free |
-| `CAD_STRUCTURE_ANCHOR` `reason` `contact_free` | option (b): a group its supports and contacts leave free, with `free` |
-| `CAD_STRUCTURE` `reason` `contact_lifts` | option (b): the load lifts a group held only through contact; `params` `{"reason", "bodies", "free"}` |
-| `CAD_STRUCTURE` `reason` `contact_settle` | the active set does not settle in 50 iterations, or an earlier set comes back; `params` `{"reason", "iterations"}` |
-| `CAD_STRUCTURE` `reason` `contact_missed` | a pair carries no force although the load presses its sides through each other between the vertices (the engine's `MissedContactError`); `params` `{"reason", "pair", "overlap_mm"}` |
+| `CAD_STRUCTURE_ANCHOR` `reason` `contact_free` | a group its supports and contacts leave free; `params` `{"reason", "bodies", "free"}` |
+| `CAD_STRUCTURE` `reason` `contact_lifts` | the load lifts a group held only through contact; `params` `{"reason", "bodies", "free"}` |
+| `CAD_STRUCTURE` `reason` `contact_settle` | the engine does not settle where the contact presses within its limit; `params` `{"reason", "iterations"}` |
+| `CAD_STRUCTURE` `reason` `contact_missed` | a pair carries no force although the load presses its sides through each other (the engine's `MissedContactError`); `params` `{"reason", "pair", "overlap_mm"}` |
 | `CAD_STRUCTURE` `reason` `contact_kind` | a `thermo_structural` study with a contact pair it solves (section 11.4) |
-| `CAD_STRUCTURE` `reason` `contact_order` | option (1): order 2 with a contact pair |
-| `CAD_STRUCTURE` `reason` `contact_memory` | section 11.10; `params` `{"reason", "unknowns", "contact_vertices", "need_mb", "limit_mb"}` |
+| `CAD_STRUCTURE` `reason` `contact_memory` | section 11.10; `params` `{"reason", "unknowns", "contact_vertices", "need_mb", "limit_mb", "element_order"}` |
 | `CAD_STRUCTURE` `reason` `contact` | a check of section 11.8 fails |
 
-The order: the checks of a `structural` study (version 11 section 9) up to the supports, then the study kind, the order
-and the holding of sections 11.4, 11.6 and 11.7, then the memory, then the solve.
+The order: the checks of a `structural` study (version 11 section 9) up to the supports, then the study kind and the
+holding of sections 11.4 and 11.6, then the memory, then the solve.
 
 **Warnings.** They are put in `values.warnings`, and Studio shows them with the result. They use the engine's tests, as
 `mechanics.contact3d` words them:
 
-- `W-CONTACT-COARSE`: a patch fewer than 3 slave vertices across, fewer than 3 elements from its middle to its edge, or
-  less than 1 element below the surface to half the contact's width: the force itself can be off. This is where a
-  contact area is small against the element size;
+- `W-CONTACT-COARSE`: a pressing patch fewer than 3 slave vertices across, fewer than 3 elements from its middle to its
+  edge, or less than 1 element below the surface to half the contact's width: the force itself can be off. This is
+  where a contact area is small against the element size;
 - `W-CONTACT-PRESSURE`: 3 to 6 elements to the edge, fewer than 2 below the surface, or a largest pressure more than 12 %
   above the mean around its vertex: the force is within about 5 %, the largest pressure is not right;
-- `W-CONTACT-MISSED`: part of a contact found, or an overlap between the vertices that the load did not make.
+- `W-CONTACT-MISSED`: part of a contact found, or an overlap between the points that carry the pressure that the load
+  did not make.
 
-A contact area in which every slave vertex presses gives none of these.
+A contact area in which every slave vertex presses gives none of these. The counts were measured at order 1; whether
+they hold at order 2 is measured before the warnings are given there (section 11.14).
 
 ### 11.10 Size, memory and time
 
-The engine factors the free stiffness once and adds one dense column and one stiffness solve for each multiplier that
-becomes active. A flat contact in which every vertex presses is the costliest: its columns alone take
-8 × (free unknowns) × (contact vertices) bytes, 1.6 GB at 100,000 unknowns and 2,000 vertices.
+A contact solve needs more than a `structural` solve of the same mesh: what it keeps grows with the contact area, and
+a flat contact in which everything presses is the costliest.
 
 - The limits of elements and unknowns are those of a `structural` study.
-- Before the solve the memory is counted from the mesh: the factor as a `structural` study counts it, plus the columns
-  for every vertex of the contact areas. A count above the run's memory limit is refused with `contact_memory` and
+- Before the solve the memory is counted from the mesh and the contact areas, in a child with its own limit, as version
+  16 section 15.4 does for a static solve. A count above the run's memory limit is refused with `contact_memory` and
   nothing is factored. The watchdog stays.
-- The figures (bytes per entry, time per column) are measured before the limits are set, as section 6 did for modes.
-  None is fixed here.
+- The count's form and its figures are those of the engine's method, measured on it before the limits are set, as
+  section 6 did for modes, so that no run that fits is refused. None is fixed here.
 
 ### 11.11 Candidate cases
 
@@ -433,19 +424,20 @@ before any code runs; this list says what each case measures.
 
 | Case | What | Measured against |
 |---|---|---|
-| CT1 | two blocks, one on the other, their contact face coincident, sides held by `symmetry`, the bottom held, a uniform pressure on the top; at orders 1 and 2 (option 2), slave and master swapped | a uniform `σ_zz = −p`: the displacement, every `λ_j = p`, every vertex active, the two choices of slave alike |
-| CT2 | CT1 pulled apart by a `displacement` of the top block | a force of exactly 0, no active vertex, `max_gap_mm` the imposed displacement, no stress |
+| CT1 | two blocks, one on the other, their contact face coincident, sides held by `symmetry`, the bottom held, a uniform pressure on the top; at orders 1 and 2, slave and master swapped | a uniform `σ_zz = −p`: the displacement, the pressure `p` at every vertex, every vertex pressing, the two choices of slave alike |
+| CT2 | CT1 pulled apart by a `displacement` of the top block | a force of exactly 0, no vertex pressing, `max_gap_mm` the imposed displacement, no stress |
 | CT3 | two blocks of different materials in series, ν = 0, as CT1 | the approach `p (H₁/E₁ + H₂/E₂)` |
-| CT4 | two equal cantilevers stacked in contact, clamped at one end, a force at the top one's tip | beam theory for two beams that slide: the tip deflection `F L³ / (6 E I)` (four times that of the same beams bonded) and the slip at the free end |
+| CT4 | two equal cantilevers stacked in contact, clamped at one end, a force at the top one's tip, at order 2 | beam theory for two beams that slide: the tip deflection `F L³ / (6 E I)` (four times that of the same beams bonded) and the slip at the free end |
 | CT5 | a solid cylinder in a tube, the contact coincident, a pressure on the tube's outside, a quarter with two `symmetry` planes, plane strain by `symmetry` ends | Lamé's compound cylinder: the contact pressure and the radial displacement, on a curved contact at both orders |
-| CT6 | an eccentric load on a block resting on a block, so that part of the contact lifts | an independent finite element code on the same mesh: the force, the area, the active vertices and `max_gap_mm` |
-| CT7 | a block on a plate under a downward force, with and without two `symmetry` planes | option (a): refused without a support of its own; option (b): `contact_free` with `tx`, `ty` and the rotation about z, and solved with the planes |
-| CT8 | option (b): a block held only through contact pulled upward | `contact_lifts` |
+| CT6 | an eccentric load on a block resting on a block, so that part of the contact lifts | an independent finite element code on the same mesh: the force, the area, the pressing vertices and `max_gap_mm` |
+| CT7 | a block on a plate under a downward force, held only through the contact, with and without two `symmetry` planes | `contact_free` with the translations along x and y and the rotation about z, and solved with the planes |
+| CT8 | a block held only through contact pulled upward | `contact_lifts` with the motion that lifts it |
 | CT9 | heat, electric, Joule and modes runs of a document with a contact pair; a `thermo_structural` study; a sweep of CT1's pressure | the records of the pair `separated`, bit for bit but for the embedded document and the state; `contact_kind`; each point as a single run |
 | CT10 | the registered documents without a `contact` entry | their records bit for bit before and after this section |
 | CT11 | an assembly of two instances of one part stacked in contact, qualified IDs, one instance turned | as CT1 |
 | CT12 | the refusals of sections 11.2 and 11.9 | code, path and `params` |
-| CT13 | an imported STEP assembly with a contact pair at the chosen order | an independent finite element code on the same mesh |
+| CT13 | an imported STEP assembly with a contact pair at order 2 | an independent finite element code on the same mesh |
+| CT14 | CT1 and CT6 with every group also held by its own supports | the same displacement and pressure as a solve that counts only the supports (section 11.6) |
 
 ### 11.12 Not in this version
 
@@ -458,8 +450,8 @@ current conductance that depends on the pressure; dynamics.
 | Part | Changes |
 |---|---|
 | Readers and editing | the value `contact` in Studio's reader and editor and in the worker's reader, with shared fixtures |
-| Engine | the work of options (b) and (2), where chosen |
-| Server | the pairing from the mesh's coincident nodes, the solve, the record, the summary, the memory count, the refusals, separated treatment in the other kinds |
+| Engine | second-order elements in the contact solve, and groups held by supports and contacts together (section 11.6) |
+| Server | the pairing from the mesh's coincident nodes, the holding check, the solve, the record, the summary, the memory count, the refusals, separated treatment in the other kinds |
 | Studio | the state in the interface list, the notes before the run, the contact results (forces, area, pressure on the faces) |
 | Acceptance | the cases of section 11.11, with their gates, before the solve lands |
 
@@ -467,12 +459,10 @@ current conductance that depends on the pressure; dynamics.
 
 **For the user** (they change defaults or what a study answers):
 
-- **U1 Holding** (section 11.6): (a) or (b). Recommended (b).
-- **U2 Element order** (section 11.7): (1) or (2). Recommended (2).
-- **U3 Contact in `thermo_structural`**: refused in this version (recommended), or solved once the engine takes thermal
+- **U1 Contact in `thermo_structural`**: refused in this version (recommended), or solved once the engine takes thermal
   strain in its contact solve. Two plates heating into each other are the obvious use.
-- **U4 Heat and current through a contact pair**: none, as separated (recommended), or full, as bonded.
-- **U5 Contact in `modes`**: separated (recommended), or held closed and free to slide, which is the right model only
+- **U2 Heat and current through a contact pair**: none, as separated (recommended), or full, as bonded.
+- **U3 Contact in `modes`**: separated (recommended), or held closed and free to slide, which is the right model only
   under a static load that presses it.
 
 **For the coordinator** (they change no answer the user sees):
@@ -481,9 +471,11 @@ current conductance that depends on the pressure; dynamics.
   area).
 - **C2** The record: the same result names with the keys of section 11.8 only when a contact pair is solved (proposed:
   such a record embeds a version 17 document, which only version 17 readers read), or new names.
-- **C3** The memory count and its figures (section 11.10), to be measured by the server.
+- **C3** The memory count, its form and its figures (section 11.10), from the engine's measurements.
 - **C4** The mesh key: the same as with the pair separated (proposed).
 - **C5** The names of the summary keys and of the record's fields.
 - **C6** A surface vertex on two contact areas: the larger pressure (proposed), or one value per pair.
-- **C7** The warnings: the codes of `mechanics.contact3d` (proposed), or codes of the CAD records' own.
-- **C8** Who does the engine work of options (b) and (2).
+- **C7** The warnings: the codes of `mechanics.contact3d` (proposed), or codes of the CAD records' own; and whether
+  their counts hold at order 2.
+- **C8** The pressure at the vertices at order 2 (section 11.7), where the engine carries it elsewhere: how it is taken
+  to the vertices.
