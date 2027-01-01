@@ -329,7 +329,11 @@ VTU와 XDMF를 쓰는 `simcase.export`가 이 기록을 다른 기록처럼 받�
   자유로 남기는 강체 운동에 대해 하중은 접촉 점의 음수가 아닌 압력들로 평형을 이루어야 하며, 작은 선형 계획이 그런
   압력이 있는지 묻습니다. 없으면 실행은 `CAD_STRUCTURE`, `reason` `contact_lifts`, `params`
   `{"reason", "bodies", "free", "one_way"}`로 거절합니다. `free`에는 하중이 일을 하고 그런 압력이 막지 못하는
-  운동(계획의 증거, 아래처럼 정규화)을 담고, `one_way`는 true입니다. 증거는 하나로 정해지지 않습니다. 어느 지지 성분도
+  운동(계획의 증거)을 담고, `one_way`는 true입니다. 그 항목은 움직이는 묶음을 아래처럼 적지만, 묶음마다의 운동은 늘
+  그 중심에 대한 `{"kind": "other", "rotation", "translation_mm"}`이며, 모든 묶음을 한 인수(어느 묶음이든 가장 큰
+  회전(rad), 도는 묶음이 없으면 가장 큰 옮김(mm))로 나눕니다. 증거를 증거로 만드는 것은 그 방향과 묶음 사이의 비율인데,
+  `translation`과 `rotation`은 방향 없는 축만 적고 저마다 따로 정규화되기 때문입니다. 벽에서 −x로 당겨지는 블록은
+  `translation_mm` `[-1, 0, 0]`을 줍니다. 증거는 하나로 정해지지 않습니다. 어느 지지 성분도
   움직이지 않고, 어느 접촉 점도 닫지 않으며, 하중이 양의 일을 하는 운동이면 어느 것이든 평형이 없음을 보이며, 엔진은
   그중 어느 것을 주어도 됩니다. 사례는 운동 자체가 아니라 이 세 성질을 견줍니다. 반대쪽 하중에
   맞서 한쪽으로만 밀 수 있는 접촉과, 얹힌 곳 밖에 걸린 하중으로 넘어지는 블록은 여기서 거절됩니다.
@@ -422,8 +426,8 @@ VTU와 XDMF를 쓰는 `simcase.export`가 이 기록을 다른 기록처럼 받�
 |---|---|
 | `/interfaces/<i>/state`의 `CAD_SCHEMA` | `separated`나 `contact`가 아닌 값; 버전 16 이하의 `contact` |
 | `CAD_STRUCTURE_ANCHOR` `reason` `contact_free` | 접촉 짝에 닿는 묶음들을 함께 놓았을 때 그 지지와 모든 접촉 점이 강체 운동을 남김(11.6절); `params` `{"reason", "bodies", "free"}`, `free`는 `{"moves"}`의 목록 |
-| `CAD_STRUCTURE` `reason` `contact_lifts` | 풀기 전, 지지가 자유로 남기는 운동에 대해 음수가 아닌 어떤 압력도 하중과 평형을 이루지 못함: 평형 없음(11.6절); `params` `{"reason", "bodies", "free", "one_way"}`, `free`는 하중이 일을 하는 운동 |
-| `CAD_STRUCTURE` `reason` `contact_unfixed` | 푼 뒤 지지, 누르는 점, 닿은 점이 묶음들에 강체 운동을 남김: 자리가 정해지지 않은 평형(11.6절); `params`는 `contact_lifts`와 같음 |
+| `CAD_STRUCTURE` `reason` `contact_lifts` | 풀기 전, 지지가 자유로 남기는 운동에 대해 음수가 아닌 어떤 압력도 하중과 평형을 이루지 못함: 평형 없음(11.6절); `params` `{"reason", "bodies", "free", "one_way"}`, `free`는 하중이 일을 하는 운동, 묶음마다의 운동은 `other`로 방향과 묶음 사이의 비율을 지님(11.6절) |
+| `CAD_STRUCTURE` `reason` `contact_unfixed` | 푼 뒤 지지, 누르는 점, 닿은 점이 묶음들에 강체 운동을 남김: 자리가 정해지지 않은 평형(11.6절); `params` `{"reason", "bodies", "free", "one_way"}`, `free`는 자유로 남은 운동을 담는 가장 작은 공간의 기저이며 `contact_free`의 꼴로 적음: 기저에는 방향이 없으므로 `one_way`가 true여도 기록은 어느 방향이 자유로운지 말하지 않음 |
 | `CAD_STRUCTURE` `reason` `contact_settle` | 엔진이 접촉이 누르는 곳을 자기 한도 안에 정하지 못함; `params` `{"reason", "iterations"}` |
 | `CAD_STRUCTURE` `reason` `contact_kind` | 푸는 접촉 짝이 있는 `thermo_structural` 스터디(11.4절), 그 열 부분을 포함해 어떤 풀이보다도 앞서; `params` `{"reason", "pairs"}`, `pairs`는 풀려던 접촉 태그 |
 | `CAD_STRUCTURE` `reason` `contact_not_built` | 접촉 짝을 요소 차수 2로 푸는 `structural` 스터디, 엔진이 받을 때까지(11.5절); `params` `{"reason", "pairs", "element_order"}` |

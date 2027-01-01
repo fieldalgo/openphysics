@@ -301,6 +301,19 @@ def _rigid_motion(t, r, centre):
     return {"kind": "other", "rotation": [float(x) / norm for x in r], "translation_mm": [float(x) * 1e3 / norm for x in t]}
 
 
+def _sensed_motions(row):
+    """The motion of every body in one row of a "lifts" certificate (cad_document_v17.md section 11.9), each as
+    ``{"kind": "other", "rotation", "translation_mm"}`` about its group's centroid, so that the sense and the ratios
+    between the groups are kept: every group divided by one factor, the largest rotation (rad) of any group, or the
+    largest translation (mm) where none turns. The kinds ``translation`` and ``rotation`` name an axis without a
+    sense."""
+    row = np.asarray(row, dtype=float)
+    turn = np.linalg.norm(row[:, 3:], axis=1)
+    scale = float(turn.max()) if turn.max() > 0 else float(np.linalg.norm(row[:, :3] * 1e3, axis=1).max())
+    return [{"kind": "other", "rotation": [float(x) / scale for x in r[3:]],
+             "translation_mm": [float(x) * 1e3 / scale for x in r[:3]]} for r in row]
+
+
 def contact_surface_normals(kind, points, rough_normals):
     """The outward normals of a contact's analytic CAD surface for ``solve_matched_contact3d``'s ``normals``
     (cad_document_v17.md section 11.5): galerkin's ``matched_contact3d.fitted_normals``. ``kind`` is ``"plane"``,
@@ -382,8 +395,13 @@ def solve_matched_contact3d(mesh, prescribed_displacement, youngs_modulus, poiss
         try:
             result = solve_matched_contact_3d(bodies, contact, normals=normals)
         except ContactHoldingError as exc:
-            free = [{"moves": [{"bodies": body_names(b), "motion": _rigid_motion(row[b, :3], row[b, 3:], exc.centroids[b])}
-                               for b in range(len(bodies)) if np.any(row[b])]} for row in exc.free]
+            def motions(row):
+                if exc.reason == "lifts":
+                    return _sensed_motions(row)
+                return [_rigid_motion(row[b, :3], row[b, 3:], exc.centroids[b]) if np.any(row[b]) else None
+                        for b in range(len(bodies))]
+            free = [{"moves": [{"bodies": body_names(b), "motion": m} for b, m in enumerate(motions(row)) if np.any(row[b])]}
+                    for row in exc.free]
             moving = sorted({names.index(n) for b in exc.bodies for n in body_names(b)})
             raise ContactRefused(str(exc), exc.reason, [names[i] for i in moving], free, exc.one_way) from None
         except ContactConvergenceError as exc:
