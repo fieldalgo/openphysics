@@ -354,7 +354,10 @@ pair's six-node faces paired (edge nodes included) and the pressure on the slave
 states before the solve that the two sides' edge nodes lie at one place, pair by pair, as their vertices do; a body in
 no pair has its supports checked on its vertices. An order 2 record carries what an order 2 `structural` record
 carries (version 16 section 15.5): the ten-node mesh (`quadratic_edges`, and `edge_nodes_m` where curved), the stress
-at the nodes and `solver`, here `{"preconditioner": null, "iterations": 0, "factorized": true}`: one direct factor.
+at the nodes and `solver`, as the engine reports its route:
+`{"preconditioner": null, "iterations": 0, "factorized": true}` for one direct factor, or
+`{"preconditioner": "amg", "iterations": <n>, "factorized": false}` for the solve without a factor of section 11.10,
+n the engine's count of its iterations.
 
 **The normal of a free-form face.** A plane, cylinder, cone, sphere or torus (version 16 section 17) gives its normal
 in closed form, fitted to the face's points. A free-form face (a spline surface, version 16 import) has none here: its
@@ -507,11 +510,12 @@ only when the study solves a contact pair:
 | `CAD_STRUCTURE` `reason` `contact_settle` | the engine does not settle where the contact presses within its limit; `params` `{"reason", "iterations"}` |
 | `CAD_STRUCTURE` `reason` `contact_kind` | a `thermo_structural` study with a contact pair it solves (section 11.4), before any solve, its heat part included; `params` `{"reason", "pairs"}`, `pairs` the contact tags it would solve |
 | `CAD_STRUCTURE` `reason` `contact_memory` | section 11.10; `params` `{"reason", "unknowns", "contact_vertices", "need_mb", "limit_mb", "element_order"}` |
+| `CAD_STRUCTURE` `reason` `contact_time` | the contact solve stopped itself at the run's time left (section 11.10); `params` `{"reason", "duration_s", "sets", "unknowns"}`: the s it ran, the active sets it began and its unknowns |
 | `CAD_STRUCTURE` `reason` `contact` | a check of section 11.8 fails |
 
 The order: the checks of a `structural` study (version 11 section 9) up to the supports, then the study kind (section
 11.4), then before the solve the holding (`contact_free`) and the balance (`contact_lifts`) of section 11.6, then the
-memory, then the solve (`contact_settle`), then after it the fixing (`contact_unfixed`) and the
+memory, then the solve (`contact_settle`, `contact_time`), then after it the fixing (`contact_unfixed`) and the
 record's checks (`contact`). A contact pair gives no refusal and no warning in a
 heat, electric, Joule or `modes` run beyond those of the state it is solved as; Studio's note before the run says how
 it is treated.
@@ -552,7 +556,14 @@ a flat contact in which everything presses is the costliest.
   its own face took 0.40 s per 1000 tetrahedra at 32,425 to 0.75 at 279,296, about T^1.41, and the slope is where that
   trend meets the limit (about 742,000 tetrahedra), above every measured run
   (`tests/simcase/data/cad_time_contact.json`). At order 2 the structure's slope stands until the contact solve's is
-  measured. The warning never refuses.
+  measured. The warning never refuses. A pair held along its normal by the contact alone can take much longer than
+  the line: the engine measured a plate held so at 504,572 tetrahedra in 1,461 s of solve at order 1 (63 active
+  sets), where the line gives 616, while the shape of case CT1 took 57 s at 279,296; the line is set again when that
+  case is measured on the engine's newer solve.
+- **Its time in the run.** The run's time limit is that of a study run. The contact solve is given the time the run
+  has left, and stops itself there between its solves, refused with `contact_time`, so that the refusal says how far it
+  went; a factorization under way runs to its end, so the run's own timer stays and ends a run still over the limit
+  with `CAD_RUN_TIMEOUT`, as today.
 - Before the solve the memory is counted from the mesh and the contact areas, in a child with its own limit, as version
   16 section 15.4 does for a static solve. A count above the run's memory limit is refused with `contact_memory` and
   nothing is factored. The watchdog stays: a run the count lets through that still outgrows the limit ends with
@@ -569,11 +580,16 @@ a flat contact in which everything presses is the costliest.
   factor's own numbers. 11.0 is under every measured run and under the 11.2 that the blocks' trend gives at
   1.1 billion entries (a run of about 12,800 MB), so that no run that fits is refused; the watchdog covers the rest.
   The iteration's vectors are inside what was measured.
-- **At order 2.** The engine factors directly at order 2 too, so the count is the same factor's, on the ten-node mesh
-  with each pair's coincident vertices and edge nodes joined, at the same 11.0 bytes per entry, and `contact_memory`
-  gives `element_order` 2. Two order 2 runs of the two blocks (56,000 and 103,000 unknowns) measured 16.2 and 14.2
-  bytes per entry, over it, so the count stays on the low side there; order 2's own figure is measured when its
-  iterative solve lands, which is to need much less, and is left open here.
+- **At order 2, two steps.** First the factor's count, on the ten-node mesh with each pair's coincident vertices and
+  edge nodes joined, at the same 11.0 bytes per entry (two order 2 runs of the two blocks, 56,000 and 103,000 unknowns,
+  measured 16.2 and 14.2, over it): where it fits, the contact's matrix is factored. Where it does not, the engine
+  solves without a factor, by iteration with the two-level cycle of the order 2 structure (PyAMG), and that solve's
+  count is what the run holds plus a figure per scalar entry of the ten-node stiffness; where that fits, the run
+  solves so, and where neither fits it is refused with `contact_memory`, its `need_mb` the smaller, the iteration's.
+  Without PyAMG, a run whose factor does not fit is refused with `contact_memory` and a message that names PyAMG;
+  first order and the factored route run without it. The iteration's figure, and the time at order 2, are measured
+  on the engine's iteration when it settles, and are left open here; the engine's study measured about 90 bytes per
+  entry.
 
 ### 11.11 Candidate cases
 

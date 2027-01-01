@@ -202,6 +202,35 @@ def contact_check(nodes, cells, source, prescribed):
     return dict(fits=False, factor_mb=compact, method="count_failed", reason=answer.get("error", "unknown"), unknowns=unknowns)
 
 
+#: cad_document_v17.md section 11.10 at order 2 without a factor: the iterative contact solve's peak memory is what the
+#: run holds as it begins plus this many bytes per scalar entry of the ten-node stiffness (``stiffness_entries``).
+#: Provisional: the engine's study measured about 90 (2.2 to 2.4 GB at 26.1 million entries), and the engine's iteration
+#: is about to change (displacement and pressure solved together); the figure is fitted on that solve's runs
+CONTACT_ITERATIVE_BYTES = 90.0
+
+
+def stiffness_entries(num_nodes, tets):
+    """The scalar entries of the assembled elastic stiffness of ``tets`` (T, 4 or 10) on ``num_nodes`` nodes: nine for
+    each ordered pair of nodes that share an element, the diagonal included."""
+    import numpy as np
+    t = np.asarray(tets, dtype=np.int64)
+    k = t.shape[1]
+    rows = np.repeat(t, k, axis=1).ravel()
+    cols = np.tile(t, (1, k)).ravel()
+    return 9 * int(len(np.unique(rows * int(num_nodes) + cols)))
+
+
+def contact_iterative_check(num_nodes, tets, unknowns):
+    """``{fits, factor_mb, method "iterative", unknowns, entries}``: the memory of an order 2 contact solve that is not
+    factored (cad_document_v17.md section 11.10), what the run holds now plus ``CONTACT_ITERATIVE_BYTES`` per entry of
+    the ten-node stiffness ``tets`` on ``num_nodes`` nodes (the split mesh's: each body's own)."""
+    from . import cad_limits, cad_memory
+    entries = stiffness_entries(num_nodes, tets)
+    need = float(cad_memory.resident_mb()) + CONTACT_ITERATIVE_BYTES * entries / 2**20
+    return dict(fits=need <= cad_limits.limit_mb(), factor_mb=need, method="iterative", unknowns=int(unknowns),
+                entries=entries)
+
+
 def heat_check_p2(num_nodes, tets, fixed_nodes):
     """``{fits, factor_mb, method[, reason]}`` for the factorization of an order 2 steady heat system, one unknown per
     node of the ten-node mesh (``num_nodes`` nodes, ``tets`` (T, 10), ``fixed_nodes`` those of fixed temperature), as
