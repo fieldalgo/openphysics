@@ -336,6 +336,13 @@ start의 `start_iterations`; 에너지 `solid_kinetic_energy`, `solid_strain_ene
 찾지 못함), 그리고 긴 실행의 몫: 기준이 한 일 전체와 함께 커지므로, 긴 모는 실행에서 고체에는 큰 증가라도 그 일의 2 %
 아래이면 조용히 지나갑니다. 모는 실행은 첫 5스텝에서는 판정하지 않습니다.
 
+## 시간 간격 검사
+
+`check_time_step_3d(mesh, result, **kwargs)`는 2D 문서의 규칙([2D 엔진 쪽](fsi.md#시간-간격-검사))을
+`solve_transient_fsi_3d(mesh, **kwargs)` 실행에 적용합니다. 고체 경계면 절점의 최대 변위(`interface_peak_3d`)를 두 배
+간격 실행과 견주고, 유체 없는 고체의 첫 주기는 곧은 변 P2 사면체에서 고정 성분을 묶고 `galerkin.structural_modes3d`로
+구합니다(`solid_first_period_3d`; 모드를 못 구하면 None이고 그때 울림 줄은 없음). 최대 처짐만 봅니다. 엔진은 부르지 않습니다.
+
 ## 비용
 
 한 스레드에서 쟀습니다(Linux, OMP_NUM_THREADS=1, 프로세스 하나). 6스텝 마개 기둥(유동 미지수 611개, 스텝당 연성 반복
