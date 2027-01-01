@@ -943,7 +943,7 @@ function weighing(d,study){
  return {a,density:b=>{const x=mats.get(entry.get(b))?.density;return typeof x==='number'?x:null;}};
 }
 /** Version 17 section 11.8: the warnings a contact solve may give. */
-export const CONTACT_WARNINGS=Object.freeze(['W-CONTACT-COARSE','W-CONTACT-PRESSURE','W-CONTACT-MISSED','W-CONTACT-P1-CURVED']);
+export const CONTACT_WARNINGS=Object.freeze(['W-CONTACT-COARSE','W-CONTACT-PRESSURE','W-CONTACT-P1-CURVED']);
 /**
  * Version 17 section 11 (contact): the tags "~a|b" (a before b in the model's order) of the pairs in contact a
  * structural study solves: both bodies among those it solves. A thermo-structural study is refused before it solves one.
@@ -1238,7 +1238,7 @@ export function isCadStructuralRecord(r){
  const surfaceKeys=[...SURFACE_BASE,...(thermal?['temperature','temperature_min','temperature_max']:[]),
   'displacement',...(read?['stress_reading']:[]),'von_mises','principal_max','principal_min','von_mises_min','von_mises_max','principal_min_min','principal_max_max',
   ...(touching.length?['contact_pressure','contact_pressure_max']:[]),
-  // section 11.8: the touching faces of each pair, first body's side; optional while the server does not write them yet
+  // section 11.8: the touching faces of each pair, first body's side; a record from before the key has none
   ...(touching.length&&Object.hasOwn(surf??{},'contact_faces')?['contact_faces']:[])];
  if(!exactly(surf,surfaceKeys)||!triple(surf.origin_m)||surf.unit!=='mm'||!count(n)||!count(t)||n>(split?nodes*solved.length:nodes)
     ||bytesOf(surf.positions)!==n*12||bytesOf(surf.indices)!==t*12||bytesOf(surf.triangle_faces)!==t*4
