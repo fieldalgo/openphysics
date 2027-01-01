@@ -185,7 +185,9 @@ in a document of its own; `electric_potential` and `current_density` are saved a
   insulating. A fixed potential needs a group of faces that touches no other.
 - Every region conducts: a material without `electrical_conductivity` is refused (an insulator
   takes a small positive value, within the conductivity ratios
-  [`joule.steady3d` is checked for](joule_steady3d.md#limits)).
+  [`joule.steady3d` is checked for](joule_steady3d.md#limits)). In a multiphysics document that carries the heat to a
+  `thermal.conjugate3d` entry, the fluids and such a material are left out of the solve instead
+  ([there](multiphysics_document.md#a-part-that-a-current-heats-and-a-fluid-cools)).
 - A refusal of the solve quotes galerkin's sentence as galerkin gives it; it may name the solver's
   arguments and regions rather than the document's paths and materials.
 - Two sentences of the kind name Joule for this type as well. A stage function of the 2D optical workflow

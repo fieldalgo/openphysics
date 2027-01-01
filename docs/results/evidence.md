@@ -47,8 +47,9 @@ A summary of five lines comes first, then:
 
 `electric.steady3d`, `thermal.steady3d`, `joule.steady3d`, `mechanics.thermoelastic3d` and `mechanics.elasticity3d`, and
 [the chain on a 3D component](../packages/simcase/multiphysics_document.md#the-same-chain-on-a-3d-component) that connects
-the first, the second and the fourth, also with [a conductivity that follows the temperature](../packages/simcase/multiphysics_document.md#a-conductivity-that-follows-the-temperature). Of [a part that a fluid cools](../packages/simcase/multiphysics_document.md#a-part-that-a-fluid-cools)
-it knows the connection and the structure, not yet `thermal.conjugate3d` itself. What is recorded about one connection is
+the first, the second and the fourth, also with [a conductivity that follows the temperature](../packages/simcase/multiphysics_document.md#a-conductivity-that-follows-the-temperature). Of [a part that a fluid cools](../packages/simcase/multiphysics_document.md#a-part-that-a-fluid-cools),
+also [heated by a current](../packages/simcase/multiphysics_document.md#a-part-that-a-current-heats-and-a-fluid-cools),
+it knows the connections, the current and the structure, not yet `thermal.conjugate3d` itself. What is recorded about one connection is
 not said of another; a passage that belongs to none in particular is shown and marked so. Every other type is said to have "no evidence data yet", which speaks neither for nor
 against it; its warnings are still shown. The command does not read the records that Studio keeps; Studio
 shows the same about them itself.

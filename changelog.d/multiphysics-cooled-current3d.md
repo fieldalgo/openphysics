@@ -1,0 +1,11 @@
+# Added
+
+## English
+
+- A multiphysics document now carries the heat of a current to a part that a flowing fluid cools: `electric.steady3d` → `thermal.conjugate3d`, and on to `mechanics.thermoelastic3d`, on one `3d` component with `"transfer": "same_mesh"`. The current is solved on the regions whose material gives `electrical_conductivity`. No conductivity is written for the fluid, and a solid without one, such as a thermal pad, is an insulator and is told (`I-NO-CURRENT`). Potential, heat, temperature, displacement and stress are those of the galerkin solvers called in turn, bit for bit. The voltage and the inlet speed can be swept. Registered criteria not met: the heat the air takes away balances to 1.9e-3, 4.2e-3 and 6.9e-3 at three speeds against 1e-3, the outlet at the fastest is 5.4 % off against 5 %, and the mean rise and the push of a conductor with a neck under moving water do not converge as fast as asked; the causes are in the flow's mesh. The temperature does not come back to the conductivity in this chain. The example is `python -m simcase example multiphysics_cooled_busbar3d`; Studio does not run it. See [a part that a current heats and a fluid cools](docs/packages/simcase/multiphysics_document.md#a-part-that-a-current-heats-and-a-fluid-cools).
+- galerkin: `solve_conjugate_heat_3d` takes `heat_source_density` as an array with one value per tetrahedron too. See [conjugate heat in 3D](docs/packages/galerkin/conjugate_heat3d.md).
+
+## 한국어
+
+- 다중물리 문서가 이제 전류의 열을 흐르는 유체가 식히는 부품에 넘깁니다: `electric.steady3d` → `thermal.conjugate3d`, 이어서 `mechanics.thermoelastic3d`, `3d` 성분 하나, `"transfer": "same_mesh"`. 전류는 재료가 `electrical_conductivity`를 주는 영역에서만 풉니다. 유체에는 전도도를 적지 않으며, 전도도가 없는 고체(열 패드 등)는 절연체로 풀고 알립니다(`I-NO-CURRENT`). 전위, 열, 온도, 변위, 응력은 galerkin 솔버를 차례로 부른 것과 비트 단위로 같습니다. 전압과 입구 속도를 훑을 수 있습니다. 등록했으나 충족하지 못한 기준: 공기가 가져가는 열의 수지가 세 속도에서 1.9e-3, 4.2e-3, 6.9e-3(기준 1e-3), 가장 빠른 속도의 출구가 5.4 % 어긋남(기준 5 %), 흐르는 물 아래 목이 있는 도체의 평균 상승과 벽을 미는 힘이 요구한 만큼 빨리 수렴하지 않음. 원인은 유동의 메시입니다. 이 사슬에서 온도는 전도도로 돌아가지 않습니다. 예제는 `python -m simcase example multiphysics_cooled_busbar3d`이며, Studio는 실행하지 않습니다. [전류로 뜨거워지고 유체가 식히는 부품](packages/simcase/multiphysics_document.md#전류로-뜨거워지고-유체가-식히는-부품)을 보십시오.
+- galerkin: `solve_conjugate_heat_3d`의 `heat_source_density`가 사면체마다 값 하나씩인 배열도 받습니다. [3D 공액 열전달](packages/galerkin/conjugate_heat3d.md)을 보십시오.

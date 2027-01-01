@@ -142,6 +142,8 @@ def test_builtin_ports_are_registry_quantities_with_their_si_unit():
         ("mechanics.thermoelastic3d", "temperature", "node", "single"),
         # and back: the temperature electric.steady3d evaluates its conductivity at
         ("joule3d", "temperature", "node", "single"),
+        # the heat of a current in a part that a fluid cools: electric.steady3d -> thermal.conjugate3d
+        ("thermal.conjugate3d", "heat_source_density", "element", "single"),
     }
 
 

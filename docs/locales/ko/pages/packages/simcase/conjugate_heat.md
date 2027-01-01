@@ -275,7 +275,8 @@ q = 2000 W/m²; Couette 유동은 양 끝 표면력 ∓μU/H로 움직입니다)
 
 3D에서는 다중물리 문서가 결합 하나로 고체의 풀린 온도를 `mechanics.thermoelastic3d` 항목에 넘깁니다:
 [유체가 식히는 부품](multiphysics_document.md#유체가-식히는-부품). 구조는 이 메시의 고체 부분이며, 유체의 압력은 구조에 걸리지
-않습니다.
+않습니다. 열원 자신도 `electric.steady3d` 항목이 도체에서 푼 전류의 열일 수 있습니다:
+[전류로 뜨거워지고 유체가 식히는 부품](multiphysics_document.md#전류로-뜨거워지고-유체가-식히는-부품).
 
 다른 길이 둘 있습니다. 요약의 `interface_by_solid`가 열전달 계수와 그 기준 온도를 주므로, 같은 가열 길이와 흐름이면
 [`mechanics.thermoelastic3d`](mechanics_thermoelastic3d.md)의 `convection`으로 쓸 수 있습니다. Python에서는 결합이 하는 것처럼
