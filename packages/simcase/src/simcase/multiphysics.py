@@ -1088,12 +1088,13 @@ def _combine(port: dict, fields: list, mesh):
     return Field(mesh, total, location=fields[0].location, unit=fields[0].unit, name=port["name"])
 
 
-def run(doc, verbose: bool = True, *, on_event=None, on_result=None, outdir=None, _kept=None):
+def run(doc, verbose: bool = True, *, on_event=None, on_result=None, outdir=None, workers=None, _kept=None):
     """Solve a validated multiphysics document in its solve order: a ``MultiphysicsRunResult``.
 
     A sweep (``study.type`` ``"sweep"``) solves one such document per value and gives a
     ``multiphysics_sweep.MultiphysicsSweepResult``; ``outdir`` is read by a sweep only, which then saves each
-    point there as it ends and holds no fields (``multiphysics_sweep.run``). ``_kept`` is the sweep's own.
+    point there as it ends and holds no fields, and ``workers=N`` solves its points in N processes
+    (``multiphysics_sweep.run``). ``_kept`` is the sweep's own.
 
     ``on_event``, when given, is called with one JSON-data dict per step, in order, so that a
     caller can show progress: ``{"event": "physics_started", "physics": name}``,
@@ -1122,9 +1123,12 @@ def run(doc, verbose: bool = True, *, on_event=None, on_result=None, outdir=None
 
     from . import multiphysics_sweep
     if multiphysics_sweep.is_sweep(doc.si["study"]):
-        return multiphysics_sweep.run(doc, verbose, on_event=on_event, on_result=on_result, outdir=outdir)
+        return multiphysics_sweep.run(doc, verbose, on_event=on_event, on_result=on_result, outdir=outdir,
+                                      workers=workers)
     if outdir is not None:
         raise ValueError("outdir is read by a multiphysics sweep only; save a single run with result.save(outdir)")
+    if workers is not None:
+        raise ValueError("workers is read by a multiphysics sweep only; this document has one point")
     edges = _edges(doc)
     names = list(doc.si["physics"])
     order = solve_order(names, edges)
@@ -1298,6 +1302,8 @@ class MultiphysicsRunResult:
     loops: list
     timings: dict = field(default_factory=dict)
     log: list = field(default_factory=list)
+    #: the summary each physics wrote in ``save``, while the run's own files are made from them
+    _saved: dict = field(default_factory=dict, init=False, repr=False, compare=False)
 
     def summary(self) -> dict:
         from . import results_common
@@ -1309,7 +1315,7 @@ class MultiphysicsRunResult:
                "physics": {}, "couplings": copy.deepcopy(self.couplings), "loops": copy.deepcopy(self.loops),
                "timing": {"physics": {n: {"value": t, "unit": "s"} for n, t in self.timings.items()}}}
         for name, r in self.results.items():
-            summary = r.summary()
+            summary = self._saved.get(name) or r.summary()
             identifier = summary.get("result_format") or summary.get("field_layout")
             out["physics"][name] = {"type": doc.si["physics"][name]["type"], "result": identifier, "folder": name}
         results_common.dumps_summary(out)
@@ -1320,7 +1326,7 @@ class MultiphysicsRunResult:
         outdir = Path(outdir)
         outdir.mkdir(parents=True, exist_ok=True)
         for name, r in self.results.items():
-            r.save(outdir / name)
+            self._saved[name] = _save_keeping_summary(r, outdir / name)
             # the view a physics was solved as is not a document the user wrote (and without its
             # coupled inputs it would not give this result): the run's model.json is the document's
             view_model = outdir / name / "model.json"
@@ -1330,6 +1336,22 @@ class MultiphysicsRunResult:
         (outdir / "log.txt").write_text("\n".join(self.log) + "\n", encoding="utf-8")
         (outdir / "summary.json").write_text(results_common.dumps_summary(self.summary()), encoding="utf-8")
         return outdir
+
+
+def _save_keeping_summary(result, folder):
+    """``result.save(folder)``, and the last summary that the save made (None if it made none): a summary of a fine
+    mesh takes seconds."""
+    made, summary = [None], result.summary
+
+    def keeping(*arguments, **options):
+        made[0] = summary(*arguments, **options)
+        return made[0]
+    result.summary = keeping
+    try:
+        result.save(folder)
+    finally:
+        del result.summary
+    return made[0]
 
 
 def _make_kind():

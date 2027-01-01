@@ -43,6 +43,8 @@ ATTEMPTS = 2
 RUNNER = "simcase.optimization:_run_point"
 #: seconds to wait for a terminated worker before it is killed
 _STOP_WAIT = 5.0
+#: seconds between two calls of ``waiting``
+_TELL = 1.0
 
 _START_LOCK = threading.Lock()
 
@@ -181,12 +183,13 @@ class WorkerPool:
     """Worker processes that stay for several ``run`` calls, so each worker starts once.
 
     ``with WorkerPool(workers) as pool: pool.run(points, max_nodes, finish)`` runs each list as
-    ``run_points`` does. Workers start at the first ``run`` (up to ``workers``, and no more than that
-    run's points) and stay until the ``with`` block ends. An exception in a ``run`` (an interrupt, or
-    one raised by ``finish``) ends every worker before it propagates; the next ``run`` starts new
-    ones. Leaving the block ends every worker in any case. Each worker is also a daemon process and
-    ends when its pipe closes, so none outlives this process. ``started`` counts the worker
-    processes started."""
+    ``run_points`` does. ``started(i)``, when given, is called here as point ``i`` goes to a worker
+    (again when a worker ended on it), and ``waiting(indices)`` about every second with the points at
+    work. Workers start at the first ``run`` (up to ``workers``, and no more than that run's points) and
+    stay until the ``with`` block ends. An exception in a ``run`` (an interrupt, or one raised by
+    ``finish``) ends every worker before it propagates; the next ``run`` starts new ones. Leaving the
+    block ends every worker in any case. Each worker is also a daemon process and ends when its pipe
+    closes, so none outlives this process. ``started`` counts the worker processes started."""
 
     def __init__(self, workers: int, runner: str | None = None):
         self.workers = check_workers(workers)
@@ -233,28 +236,32 @@ class WorkerPool:
                 if w not in self._pool:
                     self._pool.append(w)                  # ended with the rest when one cannot start
 
-    def run(self, points: list, max_nodes, finish) -> None:
+    def run(self, points: list, max_nodes, finish, *, started=None, waiting=None) -> None:
         """Run ``points`` (a list), calling ``finish(entry)`` here as each one finishes."""
         if not points:
             return
         try:
-            self._run(points, max_nodes, finish)
+            self._run(points, max_nodes, finish, started or (lambda i: None), waiting)
         except BaseException:
             self.close()                              # busy workers would answer for points no longer asked
             raise
 
-    def _run(self, points: list, max_nodes, finish) -> None:
+    def _run(self, points: list, max_nodes, finish, started, waiting) -> None:
         from multiprocessing.connection import wait
         self._ensure(min(self.workers, len(points)))
         pool = self._pool
         queue = collections.deque(range(len(points)))
         attempts = collections.Counter()
-        done = 0
+        done, told = 0, time.monotonic()
         for w in pool:
-            _give(w, queue, points, max_nodes)
+            _give(w, queue, points, max_nodes, started)
         while done < len(points):
             busy = [w for w in pool if w.index is not None]
-            ready = wait([w.conn for w in busy] + [w.process.sentinel for w in busy])
+            ready = wait([w.conn for w in busy] + [w.process.sentinel for w in busy],
+                         None if waiting is None else _TELL)
+            if waiting is not None and time.monotonic() - told >= _TELL:
+                waiting(sorted(w.index for w in busy))
+                told = time.monotonic()
             for w in busy:
                 got = None
                 if w.conn in ready:
@@ -269,7 +276,7 @@ class WorkerPool:
                     w.index = None
                     done += 1
                     finish({"index": i, "status": status, ("summary" if status == "ok" else "error"): value})
-                    _give(w, queue, points, max_nodes)
+                    _give(w, queue, points, max_nodes, started)
                     continue
                 # the worker ended without a result: its point again, or failed after ATTEMPTS
                 i = w.index
@@ -285,11 +292,11 @@ class WorkerPool:
                 if queue:
                     fresh = _ready(self._launch())
                     pool.append(fresh)
-                    _give(fresh, queue, points, max_nodes)
+                    _give(fresh, queue, points, max_nodes, started)
             # idle workers take points another worker's end put back
             for w in pool:
                 if w.index is None and queue:
-                    _give(w, queue, points, max_nodes)
+                    _give(w, queue, points, max_nodes, started)
 
 
 def _ready(w: _Worker) -> _Worker:
@@ -311,7 +318,7 @@ def _ready(w: _Worker) -> _Worker:
                                  "if __name__ == \"__main__\":, or that import starts the work again")
 
 
-def _give(w: _Worker, queue, points, max_nodes) -> None:
+def _give(w: _Worker, queue, points, max_nodes, started) -> None:
     if not queue:
         w.index = None
         return
@@ -321,6 +328,7 @@ def _give(w: _Worker, queue, points, max_nodes) -> None:
         w.conn.send((i, points[i], max_nodes))
     except (OSError, ValueError):
         pass                                          # the worker has ended; its sentinel says so next
+    started(i)
 
 
 def _shutdown(pool: list) -> None:

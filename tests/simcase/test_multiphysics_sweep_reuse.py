@@ -1,0 +1,381 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+
+"""A multiphysics sweep that solves again only what changed, and its points in worker processes.
+
+Pre-registered checks (docs/packages/simcase/multiphysics_document.md):
+
+- P1: every point equals the single document, bit for bit, without workers and with 1 or more.
+- P3: what the flow reads makes it solved again, one change at a time; what it does not read does not.
+- P4: the warnings of a flow used again are told at every point, and no later point changes the kept answer.
+- P5: a refused point, a worker that ends, a callback that raises, and a sweep whose process is killed.
+
+The busbar here has elements of 1 mm; the measured checks at the registered sizes are in the docs.
+"""
+
+import copy
+import json
+import multiprocessing
+import os
+import signal
+import subprocess
+import sys
+import time
+import warnings
+from functools import wraps
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from simcase import Document, _solve_store, conjugate_heat3d, multiphysics, multiphysics_sweep, points
+from simcase.cli import main
+
+from test_multiphysics_sweep import assert_same, by_hand, read, solved, strip, voltage
+
+LEFT = ["physics", "current", "prescribed_electric_potential", "left"]
+INLET = "stack.air.domain.x0"
+
+
+def busbar(h="1 mm"):
+    tree = read("examples/simcase/multiphysics_cooled_busbar3d.json")
+    tree["mesh"]["element_size"] = h
+    return tree
+
+
+def sweep(tree, keys, unit, values):
+    return {**copy.deepcopy(tree), "study": {"type": "sweep", "parameter": ".".join(keys),
+                                             "values": {"unit": unit, "values": list(values)}}}
+
+
+@pytest.fixture
+def flows(monkeypatch):
+    """The flows that were solved: one entry for each call of the engine."""
+    calls, real = [], conjugate_heat3d._flow_solver
+
+    def counted(model):
+        solver = real(model)
+
+        @wraps(solver)
+        def call(*arguments, **options):
+            calls.append(model)
+            return solver(*arguments, **options)
+        return call
+    monkeypatch.setattr(conjugate_heat3d, "_flow_solver", counted)
+    return calls
+
+
+def _bytes(flow):
+    return [np.asarray(a).tobytes() for a in (flow.velocity, flow.pressure)]
+
+
+def test_p1_p4_a_voltage_solves_the_flow_once_and_changes_no_point(flows, tmp_path, monkeypatch):
+    kept, real = [], _solve_store.once
+
+    def once(stage, reads, compute):
+        answer = real(stage, reads, compute)
+        if stage == "flow":
+            kept.append((answer, _bytes(answer)))
+        return answer
+    monkeypatch.setattr(_solve_store, "once", once)
+    solved(sweep(busbar(), LEFT, "mV", [1, 2]), tmp_path / "sweep")
+    assert len(flows) == 1 and len(kept) == 2
+    assert all(answer is kept[0][0] and _bytes(answer) == kept[0][1] for answer, _ in kept)
+    solved(by_hand(busbar(), LEFT, "2 mV")).save(tmp_path / "alone")
+    assert_same(tmp_path / "alone", tmp_path / "sweep" / "point_0001", models=False)
+
+
+def _flow(tree):
+    return tree["physics"]["cooling"]["flow"]
+
+
+CHANGES = {
+    "inlet velocity": (lambda t: _flow(t)["prescribed_velocity"].update({INLET: ["0.4 m/s", "0 m/s", "0 m/s"]}), True),
+    "outlet traction": (lambda t: _flow(t)["traction"].update({"stack.air.domain.x1": ["0.01 Pa", "0 Pa", "0 Pa"]}), True),
+    "body force": (lambda t: _flow(t).update(body_force_density=["0.1 N/m^3", "0 N/m^3", "0 N/m^3"]), True),
+    "viscosity": (lambda t: t["materials"]["air"].update(dynamic_viscosity="1.9e-5 Pa s"), True),
+    "density": (lambda t: t["materials"]["air"].update(mass_density="1.2 kg/m^3"), True),
+    "flow model": (lambda t: _flow(t).update(model="flow.stokes3d"), True),
+    "mesh size": (lambda t: t["mesh"].update(element_size="1.3 mm"), True),
+    "geometry": (lambda t: t["geometry"]["components"]["busbar"]["domain"].update(ymax=4.1), True),
+    "voltage": (lambda t: t["physics"]["current"]["prescribed_electric_potential"].update(left="1 mV"), False),
+    "inlet temperature": (lambda t: t["physics"]["cooling"]["prescribed_temperature"].update({INLET: "301 K"}), False),
+    "air's conductivity": (lambda t: t["materials"]["air"].update(thermal_conductivity="0.027 W/(m K)"), False),
+    "stress-free temperature": (lambda t: t["physics"]["structure"].update(stress_free_temperature="299 K"), False),
+}
+
+
+@pytest.fixture(scope="module")
+def first():
+    """What a sweep keeps after its first point, the busbar as it is."""
+    store = _solve_store.Store()
+    with _solve_store.using(store):
+        multiphysics.run(Document.from_dict(busbar()), verbose=False)
+    return store
+
+
+@pytest.mark.parametrize("change", CHANGES)
+def test_p3_the_flow_is_solved_again_exactly_when_what_it_reads_changed(change, first, monkeypatch):
+    flows = []
+    edit, again = CHANGES[change]
+    tree = busbar()
+    edit(tree)
+    store = _solve_store.Store()
+    store.kept.update(first.kept)
+
+    class Solved(Exception):
+        pass
+    kept = first.kept["flow"][2]
+
+    def ended(doc, path, function, *arguments):
+        assert function(*arguments) is kept
+        raise Solved
+
+    real = conjugate_heat3d._flow_solver
+
+    def asked(model):
+        @wraps(real(model))
+        def call(mesh, **options):
+            flows.append(options)
+            raise Solved
+        return call
+    # the point is ended at its flow: what a flow that is solved again gives is that of a document solved alone
+    monkeypatch.setattr(conjugate_heat3d.flow3d, "solve_noting_pressure", ended)
+    monkeypatch.setattr(conjugate_heat3d, "_flow_solver", asked)
+    with _solve_store.using(store), pytest.raises(Solved):
+        multiphysics.run(Document.from_dict(tree), verbose=False)
+    assert len(flows) == (1 if again else 0)
+
+
+def test_p3_the_settings_of_the_flow_s_solver_are_part_of_what_it_reads(monkeypatch):
+    calls = []
+
+    def solver(mesh, *, viscosity, tolerance=1e-9):
+        calls.append(tolerance)
+        return object()
+
+    def tighter(mesh, *, viscosity, tolerance=1e-12):
+        return solver(mesh, viscosity=viscosity, tolerance=tolerance)
+    with _solve_store.using(_solve_store.Store()):
+        for function, options in ((solver, {}), (solver, {}), (solver, {"tolerance": 1e-10}), (tighter, {}), (tighter, {})):
+            monkeypatch.setattr(conjugate_heat3d, "_flow_solver", lambda model, f=function: f)
+            conjugate_heat3d.solve_flow("flow.stokes3d", None, {"viscosity": 1.0, **options})
+    assert calls == [1e-9, 1e-10, 1e-12]
+
+
+def test_what_cannot_be_read_is_solved_again_and_a_failure_is_not_kept():
+    calls = []
+    with _solve_store.using(_solve_store.Store()):
+        for reads in (lambda x: x, object(), np.array([object()]), {"a": lambda x: x}):
+            for _ in range(2):
+                _solve_store.once("s", reads, lambda: calls.append(0))
+        assert len(calls) == 8
+
+        def failing():
+            calls.append(1)
+            raise ValueError("no")
+        for _ in range(2):
+            with pytest.raises(ValueError, match="no"):
+                _solve_store.once("s", 1, failing)
+        assert calls[8:] == [1, 1]
+    values = [0, 0.0, -0.0, False, "0", b"0", None, [0], (0,), {0: 0}, np.zeros(1), np.zeros(1, int), np.zeros((1, 1)), [[], 0],
+              [[0]], float("nan")]
+    assert len({_solve_store.digest(v) for v in values}) == len(values)
+
+
+@pytest.mark.parametrize("hooked", [False, True])
+def test_p4_a_warning_is_given_with_every_use(hooked):
+    from simcase.engine_warnings import _HOOK
+    seen = []
+
+    def compute():
+        warnings.warn("coarse", RuntimeWarning, stacklevel=1)
+        return 1
+    with warnings.catch_warnings(record=True) as caught, _solve_store.using(_solve_store.Store()):
+        warnings.simplefilter("always")
+        if hooked:
+            _HOOK.open(lambda message, *rest: seen.append(message))
+        try:
+            for _ in range(3):
+                assert _solve_store.once("s", 1, compute) == 1
+        finally:
+            if hooked:
+                _HOOK.close()
+    assert [str(w) for w in (seen if hooked else [c.message for c in caught])] == ["coarse"] * 3
+
+
+def _quiet(folder):
+    """A sweep's own files without what depends on which process solved a point before."""
+    summary = read(folder / "summary.json")
+    summary.pop("timing")
+    for point in summary["study"]["points"]:
+        point.pop("reused", None)
+    return summary, (folder / "sweep.csv").read_text(encoding="utf-8")
+
+
+def _points(folder):
+    return sorted(p.name for p in folder.iterdir() if p.is_dir())
+
+
+@pytest.fixture(scope="module")
+def alone(tmp_path_factory):
+    out = tmp_path_factory.mktemp("alone") / "o"
+    solved(voltage(strip(), values=(0.05, 0.1, 0.15, 0.2)), out)
+    return out
+
+
+def _assert_same_sweep(one, two, but=()):
+    assert _points(one) == sorted(_points(two) + [f"point_{i:04d}" for i in but])
+    for name in _points(two):
+        assert_same(one / name, two / name)
+    if not but:
+        assert _quiet(one) == _quiet(two)
+
+
+def _in_workers(out, on_event=None, workers=2, tree=None):
+    doc = Document.from_dict(tree or voltage(strip(), values=(0.05, 0.1, 0.15, 0.2)))
+    return multiphysics.run(doc, verbose=False, outdir=out, workers=workers, on_event=on_event)
+
+
+def _ending(monkeypatch, point, times):
+    """Kill the worker that gets ``point``, the first ``times`` times."""
+    give, left = points._give, [times]
+
+    def killing(w, queue, tasks, *rest):
+        give(w, queue, tasks, *rest)
+        if w.index is not None and tasks[w.index]["index"] == point and left[0]:
+            left[0] -= 1
+            w.process.kill()
+    monkeypatch.setattr(points, "_give", killing)
+
+
+def test_p1_workers_write_what_one_process_writes(alone, tmp_path, monkeypatch):
+    events = []
+    _ending(monkeypatch, 2, 1)                         # and a worker that ends once costs nothing but time
+    _in_workers(tmp_path / "o", events.append)
+    _assert_same_sweep(alone, tmp_path / "o")
+    started = [e for e in events if e["event"] == "point_started"]
+    assert sorted(e["point"] for e in started) == [0, 1, 2, 3]
+    assert started[0] == {"event": "point_started", "point": 0, "points": 4, "authored": "0.05 V"}
+    finished = {e["point"]: e for e in events if e["event"] == "point_finished"}
+    assert [finished[i]["entry"] for i in range(4)] == read(tmp_path / "o" / "summary.json")["study"]["points"]
+    assert {e["event"] for e in events} <= {"point_started", "point_finished", "points_running"}
+    log = (tmp_path / "o" / "log.txt").read_text(encoding="utf-8").splitlines()
+    assert [line for line in log if line.startswith("point")] == [
+        f"point {i} of 4: {v}" for i, v in enumerate(("0.05 V", "0.1 V", "0.15 V", "0.2 V"))]
+
+
+def test_p5_a_point_whose_worker_ends_twice_is_refused_and_says_what_to_do(alone, tmp_path, monkeypatch):
+    _ending(monkeypatch, 1, 2)
+    result = _in_workers(tmp_path / "o")
+    assert result.refused == [1]
+    message = result.points[1]["message"]
+    assert "ended without a result 2 times" in message and "memory may have been too small" in message
+    assert "fewer workers" in message
+    _assert_same_sweep(alone, tmp_path / "o", but=[1])
+
+
+def test_p5_an_exception_of_the_callback_ends_the_workers(alone, tmp_path):
+    class Stop(Exception):
+        pass
+    stop = Stop("enough")
+
+    def on_event(event):
+        if event["event"] == "point_finished" and event["point"]:
+            raise stop
+    with pytest.raises(Stop) as raised:
+        _in_workers(tmp_path / "o", on_event)
+    assert raised.value is stop and not multiprocessing.active_children()
+    status = [p["status"] for p in read(tmp_path / "o" / "summary.json")["study"]["points"]]
+    assert sorted(status) == ["cancelled", "cancelled", "done", "done"]
+    assert _points(tmp_path / "o") == [f"point_{i:04d}" for i, s in enumerate(status) if s == "done"]
+    for name in _points(tmp_path / "o"):
+        assert_same(alone / name, tmp_path / "o" / name)
+
+
+@pytest.mark.skipif(not hasattr(signal, "SIGKILL"), reason="the signal is POSIX's")
+def test_p5_no_worker_outlives_a_killed_sweep(tmp_path):
+    model, script = tmp_path / "m.json", tmp_path / "s.py"
+    model.write_text(json.dumps(voltage(strip(0.02), values=[0.01 * k for k in range(1, 60)])), encoding="utf-8")
+    script.write_text(f"""
+import multiprocessing
+from simcase import Document, multiphysics
+def told(event):
+    if event["event"] == "point_started" and event["point"] == 2:
+        print(*(p.pid for p in multiprocessing.active_children()), flush=True)
+if __name__ == "__main__":
+    multiphysics.run(Document.load({str(model)!r}), verbose=False, outdir={str(tmp_path / "o")!r}, workers=2, on_event=told)
+""", encoding="utf-8")
+    with subprocess.Popen([sys.executable, str(script)], stdout=subprocess.PIPE, text=True,
+                          env={**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)}) as sweeping:
+        workers = [int(pid) for pid in sweeping.stdout.readline().split()]
+        sweeping.kill()
+    assert len(workers) == 2
+
+    def alive(pid):
+        try:
+            # one that nobody waits for (a container without an init) stays as a zombie
+            return Path(f"/proc/{pid}/stat").read_text().rpartition(")")[2].split()[0] != "Z"
+        except OSError:
+            pass
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return False
+        return not Path("/proc/self/stat").exists()
+    until = time.monotonic() + 20
+    while any(map(alive, workers)) and time.monotonic() < until:
+        time.sleep(0.05)
+    assert not any(map(alive, workers))
+
+
+def test_the_memory_bounds_the_workers(monkeypatch):
+    from simcase import available_memory
+    events = []
+    sweeping = multiphysics_sweep._Sweep(Document.from_dict(voltage(strip())), False, events.append, None)
+    memory = {"peak": 1000, "now": 400}
+    for available, fit in ((600, 1), (100, 1), (1600, 2), (2599, 2), (9000, 4), (None, 4)):
+        monkeypatch.setattr(available_memory, "available_bytes", lambda a=available: a)
+        assert sweeping.fitting(4, memory) == fit, available
+    assert events[2] == {"event": "workers_reduced", "asked": 4, "workers": 2, "peak_bytes": 1000, "available_bytes": 1600}
+    assert len(events) == 4 and len([line for line in sweeping.result.log if "of 4 workers" in line]) == 4
+    now, peak = available_memory.resident_bytes()
+    if sys.platform.startswith("linux"):
+        assert 0 < now <= peak
+
+
+def test_workers_are_a_saved_sweep_s_only(tmp_path, capsys):
+    doc = Document.from_dict(voltage(strip()))
+    with pytest.raises(ValueError, match="workers needs outdir"):
+        multiphysics.run(doc, verbose=False, workers=2)
+    with pytest.raises(ValueError, match="on_result"):
+        multiphysics.run(doc, verbose=False, workers=2, outdir=tmp_path / "o", on_result=print)
+    with pytest.raises(ValueError, match="positive integer"):
+        multiphysics.run(doc, verbose=False, workers=0, outdir=tmp_path / "o")
+    with pytest.raises(ValueError, match="sweep only"):
+        multiphysics.run(Document.from_dict(strip()), verbose=False, workers=2)
+    single = tmp_path / "single.json"
+    single.write_text(json.dumps(strip()), encoding="utf-8")
+    capsys.readouterr()
+    assert main(["run", str(single), "-o", str(tmp_path / "o"), "--workers", "2"]) == 2
+    assert "sweep" in capsys.readouterr().err
+    assert not (tmp_path / "o").exists()
+
+
+def test_inner_events_name_their_point_and_an_entry_comes_with_its_end():
+    events = []
+    multiphysics.run(Document.from_dict(voltage(strip(), values=(0.1, 0.2))), verbose=False, on_event=events.append)
+    inner = [e for e in events if e["event"].startswith("physics")]
+    assert [e["point"] for e in inner] == [0] * 6 + [1] * 6
+    assert list(inner[0]) == ["event", "physics", "point"]
+    ends = [e for e in events if e["event"] == "point_finished"]
+    assert [e["entry"]["value"] for e in ends] == [0.1, 0.2] and list(ends[0]) == [
+        "event", "point", "points", "status", "seconds", "entry"]
+
+
+def test_the_quantity_a_sweep_can_vary():
+    tree = strip()
+    value, quantity = multiphysics_sweep.swept_quantity(tree, "physics.dc.prescribed_electric_potential.right")
+    assert value == tree["physics"]["dc"]["prescribed_electric_potential"]["right"] and quantity == "prescribed_electric_potential"
+    assert multiphysics_sweep.swept_quantity(tree, "physics.dc.type") is None
+    assert multiphysics_sweep.swept_quantity(tree, "mesh.element_size") is None
