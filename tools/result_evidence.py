@@ -108,8 +108,10 @@ NUMBER_WORDS = {
     (G + "elasticity3d.md", "The iterations drop by 1", "not met"): "one and four threads, at most one",
     (G + "elasticity3d.md", "Linear tetrahedra were n", "not met"): "second-order and 2차",
 }
-#: (page, language) -> the start of a passage that one language's register lists and the other's words do not mark
-SAME_PASSAGE = {(G + "steady_joule_heat3d.md", "en"): "Newton does not change the discretization"}
+#: (page, language) -> the start of a passage that only says again that criteria of another page were missed. One
+#: language's register lists it. It is shown as the remark it is and not counted
+REMARKS = {(G + "steady_joule_heat3d.md", "en"): "Newton does not change the discretization",
+           (G + "steady_joule_heat3d.md", "ko"): "Newton은 이산화를 바꾸지 않습니다"}
 #: a row that the page calls failed without the words of the register of criteria not met
 FAILED = {"en": re.compile(r"\*\*failed\*\*"), "ko": re.compile(r"\*\*실패\*\*")}
 NUMBER = re.compile(r"\d+(?:[.,]\d+)*(?:e[-+]?\d+)?")
@@ -233,15 +235,16 @@ def register_items(language: register.Language, entries: list, name: str, root: 
     for entry in entries:
         if entry.page == path:
             listed.setdefault(entry.text, []).append(entry)
-    also = SAME_PASSAGE.get((name, language.code))
+    remark = REMARKS.get((name, language.code))
     for block in register.scan_page(path, re.compile("")):
         text = register.rebase(block.text, path, language.register)
         entry = listed[text].pop(0) if listed.get(text) else None
         if entry is not None and entry.kind == "convention":
             continue
-        if entry is None and not language.marker.search(block.text) and not (also and block.text.startswith(also)):
+        if entry is None and not language.marker.search(block.text) and not (remark and block.text.startswith(remark)):
             continue
         item = {"section": block.heading, "anchor": block.anchor, "in_register": entry is not None,
+                "remark": bool(remark and block.text.startswith(remark)),
                 "text": rebase(block.text, path, root)}
         if entry is not None:
             item |= {key: rebase(entry.fields.get(field, ""), language.register, root) for key, field in

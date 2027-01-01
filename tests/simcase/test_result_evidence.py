@@ -317,7 +317,7 @@ def test_a_summary_comes_first_then_what_this_run_said(coarse, language):
     assert start <= 3 and len(summary) == 5 and summary[0] == f"  - {words['not_yours']}"
     assert "W-SOURCE-RESOLUTION" in summary[2] and "W-P1-LOCKING" not in "".join(summary)       # open, and accepted
     counts = [(7, 0), (39, 6), (39, 7), (9, 0)]
-    numbers = re.findall(r"\) (\d+), (\d+) not met" if language == "en" else r"\) (\d+)개, 미충족이나 실패 (\d+)개", summary[3])
+    numbers = re.findall(r"\): (\d+), and (\d+) criteria" if language == "en" else r"\): (\d+)개, 미충족이나 실패 (\d+)개", summary[3])
     assert [(int(a), int(b)) for a, b in numbers] == counts[:3] and "9" in summary[3]
     heat = next(one for one in found["physics"] if one["name"] == "heat")
     assert json.dumps(heat["balances"][1]["saved"]["value"]) in summary[4] and "maximum_residual_force" in summary[4]

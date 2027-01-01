@@ -21,7 +21,7 @@ from importlib import resources
 from itertools import groupby
 from pathlib import Path
 
-__all__ = ["EvidenceError", "evidence", "render_text"]
+__all__ = ["EvidenceError", "evidence", "evidence_of_types", "render_text"]
 
 SITE = "https://github.com/fieldalgo/openphysics/blob/main/"
 LANGUAGES = ("en", "ko")
@@ -145,7 +145,7 @@ def _row(cells: dict) -> str:
 
 
 def _failed(tables: list[dict]) -> list[dict]:
-    return [{"url": table["url"], "check": None, "text": _row(row["cells"])}
+    return [{"url": table["url"], "check": None, "remark": False, "text": _row(row["cells"])}
             for table in tables for row in table["rows"] if row["outcome"] == "failed"]
 
 
@@ -155,19 +155,9 @@ def _look(summary: dict, where: str):
     return summary
 
 
-def evidence(source, *, language: str = "en") -> dict:
-    """The evidence for ``source``, a folder that ``simcase run`` wrote or a format 0.3 document file, as JSON data.
-
-    ``language`` ("en" or "ko") is that of the checks and criteria; the run's own warnings are as the run wrote them.
-    Raises ``EvidenceError`` when ``source`` is neither."""
-    from . import __version__
-    if language not in LANGUAGES:
-        raise EvidenceError(f"language {language!r} is not one of {', '.join(LANGUAGES)}")
-    source, data = Path(source), _data()
-    if not source.exists():
-        raise EvidenceError(f"{source} does not exist")
-    given = _result(source) if source.is_dir() else _document(source)
-    physics, engine = [], {}
+def _about(given: dict, language: str):
+    """What is known of the entries' types and their connections: (physics, chain, engine)."""
+    data, physics, engine = _data(), [], {}
     for name, entry in given["entries"].items():
         known = data["types"].get(entry["type"])
         one = {"name": name, "type": entry["type"], "element_shape": entry["shape"] if known else None,
@@ -197,6 +187,57 @@ def evidence(source, *, language: str = "en") -> dict:
                                 **({"conservation_residual": c.get("conservation_residual")} if given["kind"] == "result"
                                    else {})} for name, c in given["couplings"].items()],
                  "loops": given["loops"]}
+    return physics, chain, engine
+
+
+def evidence_of_types(entries: dict, *, coupled: bool = False, shape: str | None = None, language: str = "en") -> dict:
+    """What ``evidence`` says of document types alone, in plain words ready to be shown: for a program that shows a result
+    with its own warnings and balances (Studio).
+
+    ``entries`` is ``{physics name: type}``; ``coupled`` says that connections join them; ``shape`` is ``"tetrahedra"`` or
+    ``"hexahedra"`` when that is certain. The answer is JSON data: ``summary`` lines, one of ``groups`` for each entry and
+    the connections (its checks, criteria not met and rows recorded as failed), ``engine`` and ``read``."""
+    if language not in LANGUAGES:
+        raise EvidenceError(f"language {language!r} is not one of {', '.join(LANGUAGES)}")
+    if shape not in (None, "tetrahedra", "hexahedra"):
+        raise EvidenceError(f"shape {shape!r} is not tetrahedra or hexahedra")
+    given = {"kind": "document", "entries": {name: {"type": kind, "shape": shape, "summary": None}
+                                             for name, kind in entries.items()},
+             "couplings": {"": {}} if coupled else {}, "loops": []}
+    physics, chain, engine = _about(given, language)
+    w = WORDS[language]
+    groups = _groups(physics, chain, w)
+
+    def passages(items):
+        return [{"text": _passage(item, w), "url": item["url"]} for item in items]
+    return {
+        "language": language,
+        "summary": [w["not_yours"], w["not_judged"], _counts(groups, engine.values(), w)],
+        "groups": [{"title": title, "has_evidence": one["has_evidence"],
+                    "count": sum(len(t["rows"]) for t in one["checks"]),
+                    "checks": [{"section": _plain(t["section"]), "url": t["url"],
+                                "rows": [_check_line(row) for row in t["rows"]]} for t in one["checks"]],
+                    "not_met_count": _count(one["not_met"]), "not_met": passages(one["not_met"]),
+                    "recorded_as_failed": passages(one["recorded_as_failed"])} for title, one in groups],
+        "engine": [{"name": Path(about["page"]).stem, "url": about["url"], "not_met_count": _count(about["not_met"]),
+                    "not_met": passages(about["not_met"]) if about["concerns_this_run"] else None}
+                   for about in engine.values() if about["not_met"]],
+        "read": [{"about": w[page["about"]], "url": page["url"]} for page in _pages(physics, chain, engine, language)]}
+
+
+def evidence(source, *, language: str = "en") -> dict:
+    """The evidence for ``source``, a folder that ``simcase run`` wrote or a format 0.3 document file, as JSON data.
+
+    ``language`` ("en" or "ko") is that of the checks and criteria; the run's own warnings are as the run wrote them.
+    Raises ``EvidenceError`` when ``source`` is neither."""
+    from . import __version__
+    if language not in LANGUAGES:
+        raise EvidenceError(f"language {language!r} is not one of {', '.join(LANGUAGES)}")
+    source = Path(source)
+    if not source.exists():
+        raise EvidenceError(f"{source} does not exist")
+    given = _result(source) if source.is_dir() else _document(source)
+    physics, chain, engine = _about(given, language)
     found = list({json.dumps(d, sort_keys=True): d for d in given["diagnostics"]}.values())
     return {"source": str(source), "kind": given["kind"], "language": language, "simcase_version": __version__,
             "physics": physics, "chain": chain, "engine": list(engine.values()),
@@ -229,9 +270,10 @@ WORDS = {
         "short": "In short",
         "short_open": "Warnings of this run not accepted: {n}{codes}", "short_open_document": "Not run yet. Warnings of the "
                       "check before a run, not accepted: {n}{codes}",
-        "short_checks": "Recorded checks: {checks}. Each is listed in 3, and what missed its criterion in 4.",
-        "short_one": "{name} {n}, {missed} not met or failed", "short_engine": "the solver behind it {n} not met",
-        "short_none": "{name} no evidence data yet",
+        "short_checks": "Recorded checks: {checks}.", "where": "Each is listed in 3, and what missed its criterion in 4.",
+        "short_one": "{name}: {n}, and {missed} criteria not met or failed", "short_engine": "the solver behind it: {n} criteria not "
+                     "met",
+        "short_none": "{name}: no evidence data yet",
         "short_balance": "Balance of the solve: {values}",
         "not_yours": "Your problem was not checked. The checks were measured on the cases they describe.",
         "not_judged": "Whether your mesh, the ratios of your materials and your shape lie inside what was checked was not "
@@ -246,6 +288,7 @@ WORDS = {
         "own": "{name}, {n} on the page of the type", "chain_own": "the connections, {n} on their page",
         "failed": "{name}, {n} that the page records as failed",
         "engine": "the solver behind it ({page}), {n}",
+        "remark": "(a remark on criteria listed elsewhere, not counted) ",
         "nothing": "none recorded", "unknown": "not known: no evidence data yet",
         "hexahedra": "the solver behind it ({page}): {n} about hexahedral elements are left out, because this was solved on "
                      "tetrahedra. --checks shows them: {url}",
@@ -270,9 +313,9 @@ WORDS = {
         "short": "요약",
         "short_open": "이 실행의 경고 가운데 받아들이지 않은 것: {n}{codes}",
         "short_open_document": "아직 돌리지 않음. 실행 전 검사의 경고 가운데 받아들이지 않은 것: {n}{codes}",
-        "short_checks": "기록된 검사: {checks}. 검사는 3에, 기준을 못 맞춘 것은 4에 있습니다.",
-        "short_one": "{name} {n}개, 미충족이나 실패 {missed}개", "short_engine": "뒤에서 푸는 엔진의 미충족 {n}개",
-        "short_none": "{name} 아직 근거 자료 없음",
+        "short_checks": "기록된 검사: {checks}.", "where": "검사는 3에, 기준을 못 맞춘 것은 4에 있습니다.",
+        "short_one": "{name}: {n}개, 미충족이나 실패 {missed}개", "short_engine": "뒤에서 푸는 엔진: 미충족 {n}개",
+        "short_none": "{name}: 아직 근거 자료 없음",
         "short_balance": "풀이의 보존 잔차: {values}",
         "not_yours": "당신의 문제는 검사하지 않았습니다. 검사는 거기 적힌 사례에서 잰 것입니다.",
         "not_judged": "당신의 메시, 재료의 비, 형상이 검사한 범위 안인지는 판단하지 않았습니다.",
@@ -285,6 +328,7 @@ WORDS = {
         "own": "{name}, 이 종류의 쪽에 {n}개", "chain_own": "물리 사이의 연결, 그 쪽에 {n}개",
         "failed": "{name}, 문서가 실패라고 적은 것 {n}개",
         "engine": "뒤에서 푸는 엔진({page}), {n}개",
+        "remark": "(다른 데 적힌 기준에 대한 설명이라 세지 않음) ",
         "nothing": "기록된 것 없음", "unknown": "모름: 아직 근거 자료 없음",
         "hexahedra": "뒤에서 푸는 엔진({page}): 육면체 요소에 대한 {n}개는 이 실행이 사면체로 풀려 줄였습니다. --checks로 봅니다: {url}",
         "hexahedra_document": "뒤에서 푸는 엔진({page}): 육면체 요소에 대한 {n}개는 이 문서가 사면체를 쓰므로 줄였습니다. "
@@ -322,18 +366,34 @@ def _number(saved) -> str:
     return json.dumps(saved)
 
 
+def _groups(physics, chain, w) -> list[tuple[str, dict]]:
+    """(title, what is known) of each physics entry, then of the connections."""
+    groups = [(f"{one['name']} ({one['type']})", one) for one in physics]
+    return groups if chain is None else [*groups, (w["chain"], chain)]
+
+
+def _check_line(row: dict) -> str:
+    """A recorded check as one line of plain words, with the name it goes on from when its own is empty."""
+    cells = [(k, v if i else row["check"]) for i, (k, v) in enumerate(row["cells"].items())]
+    return "; ".join(f"{k}: {_plain(v)}" if k else _plain(v) for k, v in cells if v)
+
+
+def _counts(groups, engine, w) -> str:
+    counts = [w["short_one"].format(name=title, n=sum(len(t["rows"]) for t in one["checks"]),
+                                    missed=_count(one["not_met"]) + len(one["recorded_as_failed"]))
+              if one["has_evidence"] else w["short_none"].format(name=title) for title, one in groups]
+    engine = list(engine)
+    if engine:
+        counts.append(w["short_engine"].format(n=sum(_count(a["not_met"]) for a in engine if a["concerns_this_run"])))
+    return w["short_checks"].format(checks="; ".join(counts))
+
+
 def _summary(found: dict, groups, w) -> list[str]:
     """The answer in five lines: what it is not, the open warnings, the counts and one balance of each physics."""
     opened = sorted({d["code"] for d in found["diagnostics"]["open"]})
     lines = [w["not_yours"], w["not_judged"], w["short_open" if found["kind"] == "result" else "short_open_document"].format(
         n=len(found["diagnostics"]["open"]), codes=f" ({', '.join(opened)})" if opened else "")]
-    counts = [w["short_one"].format(name=title, n=sum(len(t["rows"]) for t in one["checks"]),
-                                    missed=len(one["not_met"]) + len(one["recorded_as_failed"]))
-              if one["has_evidence"] else w["short_none"].format(name=title) for title, one in groups]
-    behind = sum(len(about["not_met"]) for about in found["engine"] if about["concerns_this_run"])
-    if found["engine"]:
-        counts.append(w["short_engine"].format(n=behind))
-    lines.append(w["short_checks"].format(checks="; ".join(counts)))
+    lines.append(_counts(groups, found["engine"], w) + " " + w["where"])
     values = []
     for one in found["physics"]:
         saved = {b["name"].removeprefix("balance."): b["saved"] for b in one["balances"] or [] if b["saved"] is not None}
@@ -349,10 +409,8 @@ def render_text(found: dict, *, checks: bool = False) -> str:
     """``evidence``'s answer as text; ``checks`` prints every recorded check, and nothing is left out."""
     w, lines = WORDS[found["language"]], []
     ran = found["kind"] == "result"
-    groups = [(f"{one['name']} ({one['type']})", one) for one in found["physics"]]
     chain = found["chain"]
-    if chain is not None:
-        groups.append((w["chain"], chain))
+    groups = _groups(found["physics"], chain, w)
     say = lines.append
     say(w[found["kind"]].format(source=found["source"]))
     say(w["version"].format(version=found["simcase_version"]))
@@ -403,8 +461,7 @@ def render_text(found: dict, *, checks: bool = False) -> str:
             say(f"    {_plain(same[0]['section'])} ({len(table['rows'])}): {same[0]['url']}")
             if checks:
                 for row in table["rows"]:
-                    cells = [(k, v if i else row["check"]) for i, (k, v) in enumerate(row["cells"].items())]
-                    say("      - " + "; ".join(f"{k}: {_plain(v)}" if k else _plain(v) for k, v in cells if v))
+                    say(f"      - {_check_line(row)}")
             else:
                 say("      " + "; ".join(dict.fromkeys(_plain(row["check"]) for row in table["rows"])))
     if not checks and any(one["has_evidence"] for _, one in groups):
@@ -416,26 +473,36 @@ def render_text(found: dict, *, checks: bool = False) -> str:
         if not one["has_evidence"]:
             say(f"  {title}: {w['unknown']}")
             continue
-        head = w["chain_own"].format(n=len(one["not_met"])) if one is chain else w["own"].format(name=title, n=len(one["not_met"]))
+        head = w["chain_own"].format(n=_count(one["not_met"])) if one is chain else w["own"].format(
+            name=title, n=_count(one["not_met"]))
         say(f"  {head}" + ("" if one["not_met"] else f" ({w['nothing']})"))
-        _passages(say, one["not_met"])
+        _passages(say, one["not_met"], w)
         if one["recorded_as_failed"]:
             say(f"  {w['failed'].format(name=title, n=len(one['recorded_as_failed']))}")
-            _passages(say, one["recorded_as_failed"])
+            _passages(say, one["recorded_as_failed"], w)
     for about in found["engine"]:
-        name, n = Path(about["page"]).stem, len(about["not_met"])
-        if not n:
+        name, n = Path(about["page"]).stem, _count(about["not_met"])
+        if not about["not_met"]:
             continue
         if about["concerns_this_run"] or checks:
             say(f"  {w['engine'].format(page=name, n=n)}")
-            _passages(say, about["not_met"])
+            _passages(say, about["not_met"], w)
         else:
             say(f"  {w['hexahedra' if ran else 'hexahedra_document'].format(page=name, n=n, url=about['url'])}")
     return "\n".join([*lines, "", w["five"], *(f"  {w[p['about']]}: {p['url']}" for p in found["read"])])
 
 
-def _passages(say, items) -> None:
+def _count(items) -> int:
+    return sum(not item["remark"] for item in items)
+
+
+def _passage(item, w) -> str:
+    """An unmet criterion or a failed row as one line of plain words."""
+    return ((w["remark"] if item["remark"] else "") + (f"{_plain(item['check'])} | " if item["check"] else "")
+            + _EMPTY.sub("", _plain(item["text"])))
+
+
+def _passages(say, items, w) -> None:
     for item in items:
-        above = f"{_plain(item['check'])} | " if item["check"] else ""
-        say(f"    - {above}{_EMPTY.sub('', _plain(item['text']))}")
+        say(f"    - {_passage(item, w)}")
         say(f"      {item['url']}")
