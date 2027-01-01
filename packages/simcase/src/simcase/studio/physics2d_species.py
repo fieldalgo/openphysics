@@ -44,7 +44,7 @@ import numpy as np
 import simcase
 from simcase import Document
 
-from .physics2d_runs import b64
+from .physics2d_child import b64
 
 ID = "species2d"
 TITLE = "Species transport (diluted species, mass action)"
@@ -147,7 +147,8 @@ def kept_instants(count) -> list:
 #: species, more with a flow block), the boundary rows once (per pair), the history (per study time and species), each
 #: field's and array's keys and digests, then the shell's run keys and the document
 BYTES_PER_SPECIES_VERTEX = 4
-MESH_BYTES_PER_VERTEX, MESH_BYTES_PER_TRIANGLE, MESH_BYTES_PER_EDGE, MESH_BYTES_PER_BOUNDARY_EDGE = 16, 12, 8, 8
+# a triangle in the record: its three node indices (uint32) and its region (uint32, physics2d_child.regions_of)
+MESH_BYTES_PER_VERTEX, MESH_BYTES_PER_TRIANGLE, MESH_BYTES_PER_EDGE, MESH_BYTES_PER_BOUNDARY_EDGE = 16, 16, 8, 8
 FLOW_BYTES_PER_VERTEX, FLOW_BYTES_PER_P2_NODE = 4, 8
 JSON_BYTES_PER_INSTANT, JSON_BYTES_PER_INSTANT_SPECIES, JSON_BYTES_PER_INSTANT_FLOW = 385, 200, 225
 JSON_BYTES_PER_PAIR, JSON_BYTES_ROWS = 121, 620
@@ -199,7 +200,7 @@ def bound(document, meshed):
     (made by the solve) adds at most a few triangles; the estimate's margin covers them."""
     if not _transient(document):
         return None
-    from .physics2d_runs import RECORD_BYTES
+    from .physics2d_child import RECORD_BYTES
     region = meshed[0]
     instants = len(kept_instants(len(_times(document))))
     species = len(_entry(document)["species"])

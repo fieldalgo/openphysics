@@ -33,7 +33,7 @@ from fastapi.testclient import TestClient
 
 import simcase
 from simcase import Document, run
-from simcase.studio import physics2d_runs, physics2d_species
+from simcase.studio import physics2d_child, physics2d_runs, physics2d_species
 from simcase.studio.physics2d_runs import text_of
 from simcase.studio.server import app
 
@@ -202,8 +202,9 @@ def test_sp1_the_channel_at_1_mm_is_split():
 
 
 def warnings_of(result):
-    return [{"code": d.code, "path": d.path, "message": d.message} for d in result.doc.diagnostics
-            if d.severity == "warning"]
+    """The run's warnings as every 2D record writes them (code, path, message and the document's acknowledgement)."""
+    from simcase.studio import run_warnings
+    return run_warnings.of(result)
 
 
 def check_rows(record, s, result):
@@ -334,7 +335,7 @@ def test_sp5_the_record_bound_is_refused_before_the_solve(monkeypatch):
     meshed = physics2d_species.mesh(doc)
     assert physics2d_species.bound(doc, meshed) is None
     assert physics2d_species.bound(physics2d_species.read(tube()), physics2d_species.mesh(physics2d_species.read(tube()))) is None
-    monkeypatch.setattr(physics2d_runs, "RECORD_BYTES", 50_000)
+    monkeypatch.setattr(physics2d_child, "RECORD_BYTES", 50_000)
     refusal = physics2d_species.bound(doc, meshed)
     assert refusal["code"] == "E-MESH-COUNT" and refusal["path"] == "study.time.values"
     assert "the record of 13 instants of 3 species" in refusal["detail"] and "from Python and the command line" in refusal["detail"]
@@ -347,7 +348,7 @@ def test_sp5_the_estimate_is_at_or_above_the_record_within_2_percent(client, nam
     estimate = physics2d_species.record_size(d, physics2d_species.mesh(d)[0])
     actual = len(text_of(record))
     print(f"SP5 record size {name}: {actual} bytes, estimate {estimate} ({estimate / actual:.4f})")
-    assert actual <= physics2d_runs.RECORD_BYTES
+    assert actual <= physics2d_child.RECORD_BYTES
     assert actual <= estimate <= 1.02 * actual
 
 
