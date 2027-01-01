@@ -339,8 +339,9 @@ def check_run(model, judge, rec, e, label, results):
                 judge.check(name, all(c in codes for c in want["includes"]), f"{codes} includes {want['includes']}")
             else:
                 judge.check(name, not any(c in codes for c in want["excludes"]), f"{codes} excludes {want['excludes']}")
-        elif key == "max_von_mises_pa":
-            judge.value(name, v["max_von_mises_pa"], want["value"], want["tol"])
+        elif key == "max_von_mises_pa":           # the largest over the tetrahedra (field.von_mises_pa)
+            vm = T.arr(rec.record["field"]["von_mises_pa"], "<f8")
+            judge.value(name, float(vm.max()), want["value"], want["tol"])
         elif key == "body_max_displacement_mm":
             for body, w in want.items():
                 got = float(np.linalg.norm(rec.u[rec.body_nodes(body)], axis=1).max()) * 1e3
