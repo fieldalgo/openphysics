@@ -202,9 +202,9 @@ closed forms:
   `optimization.json` is byte-identical for 1, 2 and 4 workers and a serial run at one BLAS thread,
   on five SLSQP cases, a failure at a gradient point and multi-start, under OpenBLAS's SkylakeX and
   Haswell kernels.
-  - **At 4 OpenBLAS threads**, the 3-variable multi-start and the finishing-order check were **registered, not
-    met** until SLSQP's own arithmetic was held at one thread: the reports first differed at start 0, evaluation 24, and a
-    later objective by up to 0.35 %. The cause was SLSQP's small matrices, not the model's solves. They are met now.
+  - **At 4 OpenBLAS threads**, the 3-variable multi-start and the finishing-order check hold too, since SLSQP's own
+    arithmetic is held at one thread. Before that the reports first differed at start 0, evaluation 24, and a later objective by
+    up to 0.35 %. The cause was SLSQP's small matrices, not the model's solves.
   - A 4-start report on a 20,000-node slab, which differed by 1.2e-10 relative, is now byte-identical at 1 and 4 threads. A
     serial run that must match a parallel one on any model runs at one thread (see [Worker processes](#worker-processes)).
 
