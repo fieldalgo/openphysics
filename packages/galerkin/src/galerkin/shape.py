@@ -197,14 +197,20 @@ def _edges(nodes, W, tris):
     return p[:, 1] - p[:, 0], p[:, 2] - p[:, 0], w[:, 1] - w[:, 0], w[:, 2] - w[:, 0]
 
 
+#: roots of a tetrahedron's volume cubic within this share of their size are one cluster (a double or triple root
+#: split by rounding, by about eps^(1/3) of it times its conditioning)
+_CLUSTER = 1e-3
+
+
 def _tet_interval(nodes, W, tets):
     """The admissible interval of a tetrahedral motion: 6 V(t) = det(E + t F) is a cubic in t.
 
     Vectorized over the tetrahedra. Simple real roots are polished by Newton steps; a cluster of
     roots (a double or triple root, e.g. a uniform scaling) splits under rounding into a real root
     and a nearly real complex pair, so the real parts of roots within 1e-5 of the real axis are
-    candidates too. The interval is then exact for simple roots and conservative (inside the true
-    one) near clustered roots; _checked_step also tests the moved volumes directly."""
+    candidates too, moved toward 0 by the cluster's spread. The interval is then exact for simple roots
+    and conservative (inside the true one) near clustered roots; _checked_step also tests the moved
+    volumes directly."""
     p, w = nodes[tets], W[tets]
     e = [p[:, i] - p[:, 0] for i in (1, 2, 3)]
     f = [w[:, i] - w[:, 0] for i in (1, 2, 3)]
@@ -233,6 +239,14 @@ def _tet_interval(nodes, W, tets):
             with np.errstate(divide="ignore", invalid="ignore"):
                 step = np.where(real & (slope != 0), value / slope, 0.0)
             x = x - step
+        # a cluster's root is only known to within its spread: the other roots within CLUSTER of it (a complex pair
+        # split off a triple root included) and the polishing's own move, which converges only linearly there.
+        # Each candidate moves toward 0 by that radius, so the interval stays inside the true one whichever way
+        # the eigenvalue solver splits the cluster (Accelerate's dgeev left 3.4e-6 of the step past a triple root)
+        apart = np.abs(roots[:, :, None] - roots[:, None, :])                     # (K, 3, 3)
+        near = apart <= _CLUSTER * size[:, :, None]
+        radius = np.where(near, apart, 0.0).max(axis=2) + np.abs(x - roots.real)
+        x = x - np.sign(x) * radius
         candidates.append(x[np.abs(roots.imag) <= 1e-5 * size])
     quadratic = ~cubic & (c2 != 0)
     if np.any(quadratic):
