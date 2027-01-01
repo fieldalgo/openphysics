@@ -133,7 +133,8 @@ holds `prescribed_flow`, `mass_balance_residual`, the galerkin `newton_residuals
 - **Past the laminar range (`W-LAMINAR-LIMIT`):** when one fluid fills one straight duct (a plane channel in 2D; in 3D a round or rectangular duct, with
   the [same limits on the shape](flow3d.md#reynolds-number-of-a-straight-duct)), the summary's `duct_flow` gives the largest mean speed over the solved
   times, its `time`, the Reynolds number there and `share_of_time_above_laminar_limit`. The first time, which holds the given
-  `initial_velocity`, does not count. Above 2300 the run warns, and `simcase validate` does for a 2D channel and a lone `layers` slab whose velocity is
+  `initial_velocity`, does not count.
+- **When it warns:** above 2300 the run warns, and `simcase validate` does for a 2D channel and a lone `layers` slab whose velocity is
   prescribed. 2300 is the limit of a steady flow: a start from rest, a short peak or a pulsating flow can stay laminar above it. A step that does not
   converge in such a duct is refused with the largest prescribed Reynolds number in its text.
 - **Point probes:** `results.derived` probes take the fields at a `time_index` (default the last), for example
