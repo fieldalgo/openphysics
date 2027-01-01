@@ -50,7 +50,7 @@ from physmat.kernels import told_apart
 
 from . import mechanics3d as m3, results_common, thermal3d as t3, thermal3d_natural
 from .diagnostics import DocumentError
-from . import flow2d, straight_duct3d
+from . import creeping_inertia, flow2d, straight_duct3d
 from .flow2d import (FLOW_RATE_LIMIT, MIDPOINT_CHANGE_LIMIT, engine_words, leak_text, pressure_uncertain, print_run,
                      solve_noting_pressure, velocity_jump_note, wall_leaks)
 from .registry import PhysicsKind, register
@@ -906,6 +906,8 @@ def _finish(doc, mesh, route, built, t0, verbose):
                              boundary_values(quadratic, document_velocities(doc, tag_of))[2])
     result.flag_prescribed_flow()
     flow2d._flag_laminar_limit(doc, result.duct_flow)
+    if result.inertia_check is not None:
+        creeping_inertia.flag(doc, result.inertia_check, NAVIER_STOKES)
     named = {tag: name for name, tag in tag_of.items()}
     note = velocity_jump_note({named[t]: {named[u]: n for u, n in others.items()} for t, others in taken.items()},
                               _entry(doc)[1]["prescribed_velocity"], f"{_entry(doc)[2]}.prescribed_velocity")
@@ -1009,6 +1011,27 @@ class Flow3DRunResult:
         fluid = fluid_of(self.doc, self.region_materials)
         duct = fluid and straight_duct3d.find(self.mesh, document_velocities(self.doc, self.tag_of))
         return duct and straight_duct3d.flow_values(duct, duct.mean_speed(len(self.mesh.nodes), self.edges, self.velocity), *fluid)
+
+    @functools.cached_property
+    def inertia_check(self):
+        """``creeping_inertia.judge`` of a creeping flow, or ``{"reason": ...}``; None with inertia."""
+        return None if self.physics_type != STOKES else self._left_out()
+
+    @creeping_inertia.kept
+    def _left_out(self):
+        density = creeping_inertia.conditions(_entry(self.doc)[1], set(self.region_materials.values()), self.doc.si.get("materials") or {})
+        faces, opposite = creeping_inertia.outer_faces(self.mesh.tets)
+        still, given = np.zeros(len(faces), dtype=bool), np.zeros(len(faces), dtype=bool)
+        keys = straight_duct3d._rows(faces, len(self.mesh.nodes))
+        order = np.argsort(keys)
+        for tag, value in document_velocities(self.doc, self.tag_of).items():
+            rows = straight_duct3d._rows(self.mesh.tagged_faces[tag], len(self.mesh.nodes))
+            at = order[np.minimum(np.searchsorted(keys[order], rows), len(keys) - 1)]
+            if np.any(keys[at] != rows):
+                raise creeping_inertia.NotJudged("a velocity is prescribed inside the fluid")
+            given[at], still[at] = True, not any(value)
+        return creeping_inertia.judge(self.node_coordinates, self.mesh.tets, self.edges, self.velocity, faces, opposite, still, given, density,
+                                      float(self.solved.viscous_dissipation), self.solved.mesh)
 
     def _body_potential(self, a, b) -> float:
         """Pa: what the body force alone, at rest, makes the pressure at the centre of ``b`` higher than at that of ``a``."""
@@ -1139,6 +1162,8 @@ class Flow3DRunResult:
                              f"velocity normal to it is {flow['velocity_factor']:.6g} times the prescribed one, because "
                              "its edge keeps another boundary's velocity")
         lines += flow2d.duct_line(self.duct_flow, self) + self.pressure_lines()
+        if self.inertia_check is not None:
+            lines.append(creeping_inertia.line(self.inertia_check))
         if self.physics_type == NAVIER_STOKES:
             history = self.solved.newton_residuals
             lines.append(f"nonlinear steps: {int(self.solved.iteration_count)}" + (
@@ -1216,6 +1241,8 @@ class Flow3DRunResult:
             out["iteration_count"] = int(s.iteration_count)
         out.update(solver_summary(p, s, self.memory))
         out.update(flow2d.duct_summary(self.duct_flow))
+        if self.inertia_check is not None:
+            out["inertia_check"] = creeping_inertia.summary_entry(self.inertia_check)
         out["save_fields"] = doc.si["results"]["save_fields"]
         results_common.dumps_summary(out)
         return out

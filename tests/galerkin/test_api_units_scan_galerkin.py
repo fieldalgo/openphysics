@@ -4403,6 +4403,7 @@ NEVER_PUBLIC = {"region_property", "uniform_step", "spd_splu", *MOVED_HELPERS["m
 ADDED = {"p2_space": ("galerkin._p2_geometry", "space"), "p2_local_edges": ("galerkin._p2_geometry", "LOCAL_EDGES"),
          "cut_along_interfaces_3d": ("galerkin._interior_interfaces3d", "cut"),
          "linear_frame_is_enough": ("galerkin._frame_second_order", "linear_is_enough"),
+         "flow_inertia": ("galerkin._flow_inertia", "flow_inertia"),
          "frame_moments_lack": ("galerkin._frame_second_order", "moments"),
          "conductors_alone": ("galerkin._electrostatics3d_shared", "conductors_alone"),
          "node_factor_counts": ("galerkin._elimination", "node_factor_counts"),

@@ -5,7 +5,9 @@
 `flow.stokes3d` solves steady creeping (Stokes) flow of an incompressible viscous fluid in one version 1
 component of dimension `3d`. The solve is galerkin's [`solve_stokes_3d`](../galerkin/stokes3d.md) on
 Taylor–Hood tetrahedra, quadratic (P2) velocity and linear (P1) pressure, by sparse LU. Inertia is absent:
-the model holds for Reynolds numbers well below 1. `flow.navier_stokes3d` adds inertia (below).
+the model holds for Reynolds numbers well below 1. `flow.navier_stokes3d` adds inertia (below). If the material gives a `mass_density`, a run of
+`flow.stokes3d` warns with `W-CREEPING-INERTIA` where the inertia would change the pressure drop or the flow rate; see
+[what creeping flow leaves out](flow2d.md#inertia-that-creeping-flow-leaves-out), also for what is not judged.
 
 Face names: for a `layers` body, `left` and `right` are the sides at x min and max, `bottom` and `top` the sides at y min and max, and `z0` and `z1` the ends at z min and max ([face names of a layers body in 3D](geometry_document.md#face-names-of-a-layers-body-in-3d)).
 

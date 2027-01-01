@@ -5,7 +5,8 @@
 `flow.stokes3d`는 차원 `3d`인 버전 1 구성 요소 하나에서 비압축성 점성 유체의 정상 크리핑(Stokes) 유동을 풉니다.
 풀이는 galerkin의 [`solve_stokes_3d`](../galerkin/stokes3d.md)이며, Taylor–Hood 사면체(2차 P2 속도, 1차 P1 압력)를
 희소 LU로 풉니다. 관성이 없으므로 레이놀즈 수가 1보다 훨씬 작을 때 맞습니다. `flow.navier_stokes3d`는 관성을
-더합니다(아래).
+더합니다(아래). 재료에 `mass_density`가 있으면 `flow.stokes3d`의 실행이 관성이 압력 강하나 유량을 바꿀 곳에서 `W-CREEPING-INERTIA`로 경고합니다.
+판단하지 않는 경우까지 [느린 흐름이 빼는 관성](flow2d.md#느린-흐름이-빼는-관성)에 있습니다.
 
 면 이름: `layers` 물체에서 `left`와 `right`는 x 최소와 최대의 옆면, `bottom`과 `top`은 y 최소와 최대의 옆면, `z0`와 `z1`은 z 최소와 최대의 끝면입니다([3D에서 layers 물체의 면 이름](geometry_document.md#3d에서-layers-물체의-면-이름)).
 

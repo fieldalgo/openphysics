@@ -47,6 +47,8 @@ matrices these assembly functions place, for galerkin's own modules.
 - quadratic triangles: ``p2_space(mesh)``, the numbering of the P2 unknowns that the 2D
   P2 solves return (the vertices, then one per edge: ``edges``, ``cells`` and
   ``edge_dof``; the package-private ``galerkin._p2_geometry``);
+- creeping flow: ``flow_inertia(mesh, velocity, weight=None, axisymmetric=False)``, the inertia that a finished Stokes solve left out
+  (the package-private ``galerkin._flow_inertia``);
 - mechanics: ``lame``, ``constitutive``, ``element_materials``,
   ``element_constitutive``, ``stiffness_and_stress``, ``stress_of``, ``body_load``,
   ``check_solution``, ``displacement``, ``at_fixed`` and ``vector_stiffness`` (the
@@ -132,6 +134,7 @@ from ._interior_interfaces2d import cut as cut_along_interfaces
 from ._interior_interfaces3d import cut as cut_along_interfaces_3d
 from ._heat_kernels import dirichlet_from_faces, scalar_boundary_system, source_load_3d
 from ._connected_large_deflection import connected_large_deflection
+from ._flow_inertia import flow_inertia
 from ._p2_geometry import LOCAL_EDGES as p2_local_edges, space as p2_space
 from ._thermoviscous2d import Boundary as ThermoviscousBoundary
 from ._frame_second_order import linear_is_enough as linear_frame_is_enough, moments as frame_moments_lack, second_order as second_order_frame
@@ -165,6 +168,8 @@ __all__ = [
     "scalar_boundary_system", "source_load_3d", "dirichlet_from_faces", "region_property",
     # quadratic triangles: the numbering of the P2 dofs, and the corners of a triangle's three edges
     "p2_space", "p2_local_edges", "cut_along_interfaces_3d",
+    # creeping flow: what it leaves out
+    "flow_inertia",
     # mechanics
     "lame", "constitutive", "element_materials", "element_constitutive", "stiffness_and_stress", "stress_of",
     "body_load", "check_solution", "displacement", "at_fixed", "vector_stiffness",
