@@ -13,9 +13,9 @@ with the same factor of 20 and the same 1 %. The answers are what they were. Let
 | Type | What the current is, and what a cell conducts |
 |---|---|
 | `em.electroquasistatic2d`, `em.electroquasistatic3d` | the phasor of conduction and displacement at each frequency; the modulus of σ − iωε. A dielectric 20 times as strong as what lies around it counts as a conductor |
-| `em.transient_electroquasistatic2d`, `em.transient_electroquasistatic3d` | conduction and displacement over a step; σ + ε/step. At the first instant the charge, and ε. The instants looked at are the numbers 0, 1, 2, 4, 8, … and the last; one that moves less than 1 % of the charge of the largest of them is left out |
+| `em.transient_electroquasistatic2d`, `em.transient_electroquasistatic3d` | conduction and displacement over a step; σ + ε/step. At the first instant the charge, and ε. The instants looked at are the numbers 0, 1, 2, 4, 8, … and the last; one that moves less than 1 % of the charge of the largest of them is left out. Beside them, for each electrode, the step in which it moves its largest charge |
 | `flow.mhd_duct2d`, `thermal.mhd_duct2d` | the current in the section, u × B included; it can go round without an electrode. Nothing is asked at a thin wall, which carries current along itself |
-| `electrochemistry.secondary2d`, `electrochemistry.tertiary2d` | the current of the electrolyte, the diffusion of its ions included, and apart from it that of the solid of the porous electrodes; in a transient run at the steps 1, 2, 4, 8, … and the last |
+| `electrochemistry.secondary2d`, `electrochemistry.tertiary2d` | the current of the electrolyte, the diffusion of its ions included, and apart from it that of the solid of the porous electrodes; in a transient run at the steps 1, 2, 4, 8, … and the last, and where a terminal moves its largest charge |
 
 ## How far the mesh moves the answer
 
@@ -44,6 +44,10 @@ the run was 9.5 % too high at a ratio of 20, 66 % at 100 and about 140 times as 
 
 - **`flow.mhd2d` is not told.** Its currents pass through the sides of triangles only, so nothing goes over a point, and the answer is
   off the other way: at 0.125 mm it gave 1.83 A where 3.0 A is exact at a ratio of 100, and 2.1e-4 A where 0.03 A is at 1e6.
+- **Through times not every step is looked at.** A current that goes over a contact only in other steps than those above, and is not the
+  largest of an electrode, goes unsaid.
+- **Two porous electrodes at one potential** that meet at a point can be told on a coarse mesh though nothing goes over: what leaves their cells
+  there by the reaction counts as gone over. With two elements along a square the share was 1.4 to 1.5 %, with four 0.3 %.
 - **`W-FIELD-RESOLUTION`** often comes beside it in an electroquasistatic document and advises smaller elements. At such a contact they do not
   help: change the drawing first.
 - **The `admittance_matrix`** is not judged column by column: only the current of the written potentials is.
@@ -53,7 +57,9 @@ the run was 9.5 % too high at a ratio of 20, 66 % at 100 and about 140 times as 
 
 Registered before the sample was drawn: random lattices of 2 × 2 to 3 × 3 rectangles between two electrodes, in every one of these types.
 What goes over each corner was counted from the potentials by a script of its own. 155 documents were solved, and after
-`thermal.mhd_duct2d` was added 7 of that type (post hoc).
+`thermal.mhd_duct2d` was added 7 of that type (post hoc). The review then found a miss: an electrode that is on only between the instants looked
+at, beside a circuit that is always on. The step of each electrode's largest charge is looked at since (post hoc); the histories were judged again, with 27 more in which the electrode
+is on for a part of the time, and none was missed or told falsely.
 
 | Gate | Limit | Measured | |
 |---|---|---|---|
