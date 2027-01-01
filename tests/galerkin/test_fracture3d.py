@@ -471,6 +471,22 @@ def test_a_load_near_the_front_is_refused_without_being_told(load, message, quad
             _front(result, mesh, **told)
 
 
+def test_an_r_in_equal_to_the_first_layer_to_rounding_is_accepted():
+    """r_in = 0.2 on a tube whose first layer is 0.2 up to rounding: Windows's cos put the layer one ulp above it, and
+    the run was refused as "r_in lies inside the first layer ..., which reaches 0.2 m". Built here with a layer of
+    0.2 (1 + 1e-15), the tube is judged as at 0.2 and the test below's own refusal comes (before the change the layer
+    refusal came)."""
+    mesh = QuadraticMesh3D.from_mesh(cylinder(0.2 * (1 + 1e-15), 8, layers=2, growth=1.6))
+    radius = np.hypot(mesh.nodes[:, 0], mesh.nodes[:, 1])
+    held = {(int(n), axis): 0.0 for n in np.unique(mesh.tagged_faces["outer"]) for axis in range(3)}
+    for tag, opening in (("upper", 0.1), ("lower", -0.1)):
+        on = np.unique(mesh.tagged_faces[tag])
+        held.update({(int(n), 1): opening for n in on[(radius[on] > 0.3) & (radius[on] < 0.75)]})
+    result = solve_elasticity_3d(mesh, prescribed_displacement=held, **MATERIAL)
+    with pytest.raises(ValueError, match="holds the body inside"):
+        _front(result, mesh, rings=[(0.2, 0.4)])
+
+
 def test_a_midpoint_reached_from_inside_the_tube_counts():
     """The crack held open at r = 0.3 to 0.75: in the tube (0.2, 0.4) only midpoints of edges that cross r_out are held,
     where q is not 0 yet, and J would be about half the right value."""

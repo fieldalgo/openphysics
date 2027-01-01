@@ -703,9 +703,11 @@ def crack_front_integrals(result, mesh, *, crack_faces, youngs_modulus, poisson_
         spacing = np.array([length[(front.segments == k).any(axis=1)].mean() for k in range(count)])
         for row, (r_in, r_out) in enumerate(radii):
             label = f"integration_annulus_radii ({r_in:g}, {r_out:g})"
-            if not r_in >= _LAYERS * size:
+            # within rounding of the layer: the size is a distance of node coordinates (a tube's cos and sin on
+            # another libm put it one ulp above an r_in equal to it, and the refusal then printed the same 0.2 m)
+            if not r_in >= _LAYERS * size * (1 - 1e-12):
                 raise ValueError(f"{label}: r_in lies inside the first layer of elements at the front, which reaches "
-                                 f"{size:g} m from it")
+                                 f"{size:.12g} m from it")
             if r_out * np.abs(front.curvature).max() >= 0.9:
                 raise ValueError(f"{label}: r_out must stay below 0.9 of the front's smallest radius of curvature")
             for m, (d, _, _) in enumerate(near):
