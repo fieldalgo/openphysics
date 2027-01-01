@@ -3910,6 +3910,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "all three refused with `E-CONTINUATION-STOPPED`"
   - **Next action:** "Post hoc at 5 mm: 0.85 silent and right; 1.15 warned and wrong (1.3 % by the registered reference, 9.4 % by the stepwise one)"
   - **Impact:** Natural convection in 3D documents (`thermal.buoyant3d`): not established: "not decidable"
+- **Item** ([Coarse meshes without false warnings (sixth registration, 2027-01-01)](../packages/simcase/buoyant_flow3d.md#coarse-meshes-without-false-warnings-sixth-registration-2027-01-01)): Criterion: C1 at 1.2 and 1.6 of the true onset; Gate: every rest warned; Measured: 19 of 19 decided; 60 × 20 × 60 at 1.2 on 8 mm refused with `E-CONTINUATION-STOPPED` (not decidable)
+  - **Cause:** "60 × 20 × 60 at 1.2 on 8 mm refused with `E-CONTINUATION-STOPPED` (not decidable)"
+  - **Next action:** not documented
+  - **Impact:** Natural convection in 3D documents (`thermal.buoyant3d`): not established: "not decidable"
 
 ### [cad_analysis_acceptance.md](../packages/simcase/cad_analysis_acceptance.md)
 
