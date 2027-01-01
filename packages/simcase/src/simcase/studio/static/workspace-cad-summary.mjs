@@ -53,6 +53,8 @@ function structurePart(v,doc){
   out.push([`loads_n/${c.id}/x`,x],[`loads_n/${c.id}/y`,y],[`loads_n/${c.id}/z`,z]);
  }
  for(const [tag,x] of Object.entries(v.overlaps))out.push([`overlaps_mm/${tag}`,x.max_overlap_mm]);
+ // version 17 section 11.8: each pair in contact that touches, after the overlaps
+ for(const [tag,x] of Object.entries(v.contacts??{}))for(const k of ['normal_force_n','area_mm2','max_pressure_pa','max_gap_mm'])out.push([`contacts/${tag}/${k}`,x[k]]);
  for(const b of bodies)for(const k of ['max_displacement_mm','max_von_mises_pa','min_principal_pa','max_principal_pa'])out.push([`bodies/${b}/${k}`,v.bodies[b][k]]);
  out.push(['load_work_j',v.load_work_j]);
  return out;
@@ -112,13 +114,14 @@ export function cadRecordSummary(record){
 }
 
 /** The units of the quantity parts of summary names (section 10). */
-const UNITS=[['_hz','Hz'],['_kg','kg'],['_ohm','Ω'],['_mm','mm'],['_pa','Pa'],['_k','K'],['_w','W'],['_a','A'],['_v','V'],['_n','N'],['_j','J']];
+const UNITS=[['_mm2','mm²'],['_hz','Hz'],['_kg','kg'],['_ohm','Ω'],['_mm','mm'],['_pa','Pa'],['_k','K'],['_w','W'],['_a','A'],['_v','V'],['_n','N'],['_j','J']];
 /**
  * The unit of a summary name: that of its quantity part, the third part of `bodies/<body>/<quantity>`
  * and the first part otherwise (`reactions_n/<support>/x` is in N). Null for a name without one.
  */
 export function cadSummaryUnit(name){
- const parts=String(name).split('/'),quantity=parts[0]==='bodies'?parts[2]??'':parts[0];
+ // version 17 section 11.8: contacts/<tag>/<quantity> names its quantity third, as bodies/<body>/<quantity> does
+ const parts=String(name).split('/'),quantity=parts[0]==='bodies'||parts[0]==='contacts'?parts[2]??'':parts[0];
  return UNITS.find(([suffix])=>quantity.endsWith(suffix))?.[1]??null;
 }
 

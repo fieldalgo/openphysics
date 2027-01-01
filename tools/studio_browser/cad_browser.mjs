@@ -5323,6 +5323,53 @@ try {
       kr);
   }
 
+  // ---- KP: the results of a structural run with a pair in contact (version 17 section 11.8), from the record fixture
+  // written to the contract's shapes (the server's contact solve is not built yet): the table of the pair with its
+  // pressing force, the force on the first body, the pressing and touching areas, the largest pressure and gap and the
+  // vertices pressing; the note on the largest pressure; the warning in words; the contact pressure drawn on the faces
+  // from 0 to its largest; in English and Korean ----
+  {
+    const record = JSON.parse(await readFile(new URL('../../tests/simcase/cad17_contact_record.json', import.meta.url), 'utf8'));
+    const kp = {};
+    for (const lang of ['en', 'ko']) {
+      const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
+      tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+      tab.on('pageerror', e => errors.push(String(e)));
+      await tab.goto(base + `/workspace?fresh=1&lang=${lang}`); await tab.waitForTimeout(800);
+      await tab.setInputFiles('#session-file', {name: 'contact.json', mimeType: 'application/json',
+        buffer: Buffer.from(JSON.stringify({format: 'openphysics-studio-session', version: 2, application: 'model3d', document: record.document, runs: [record]}))});
+      await tab.waitForSelector('#cad-results details[data-run]', {timeout: 120000}).catch(() => {}); await tab.waitForTimeout(1500);
+      const r = kp[lang] = await tab.evaluate(async () => {
+        const d = document.querySelector('#cad-results details[data-run]'); if (!d) return null; d.open = true;
+        await new Promise(res => setTimeout(res, 800));
+        const t = d.querySelector('table.cad-contact-table');
+        const out = {caption: t?.querySelector('caption')?.textContent ?? '', head: [...(t?.querySelectorAll('th') ?? [])].map(x => x.textContent),
+          cells: [...(t?.querySelectorAll('td') ?? [])].map(x => x.textContent), note: d.querySelector('.cad-contact-note')?.textContent ?? '',
+          warnings: [...d.querySelectorAll('.cad-contact-warning')].map(p => [p.dataset.code, p.textContent]), maps: []};
+        const sel = d.querySelector('select[id^="cad-structure-map-"]');
+        out.maps = [...(sel?.options ?? [])].map(o => [o.value, o.textContent]);
+        if (sel) { sel.value = 'contact_pressure'; sel.dispatchEvent(new Event('change')); await new Promise(res => setTimeout(res, 2000)); }
+        out.canvas = !!document.querySelector('#canvas canvas.cad-structure-map-canvas');
+        out.legend = document.querySelector('#canvas .cad-structure-legend')?.textContent ?? '';
+        out.head2 = document.querySelector('#canvas .cad-result-head')?.textContent ?? '';
+        out.values = document.querySelector('#canvas .cad-structure-map-values, #canvas [class*="values"]')?.textContent ?? '';
+        return out;
+      });
+      if (lang === 'en') await tab.screenshot({path: join(out, 'kp-contact-results.png')});
+      await tab.close();
+    }
+    const en = kp.en ?? {}, ko = kp.ko ?? {};
+    check('KP contact results from the record fixture: the pair\'s pressing force 3.5 N, the force on body3 (−3.5, 0, 0) N, pressing area 35 mm² of 50 mm², largest pressure 200 kPa, largest gap 3 µm, 9 of 14 vertices pressing; the note on the largest pressure; the coarse warning in words; the contact pressure map from 0; in English and Korean',
+      en.caption === 'Bodies in contact' && JSON.stringify(en.cells) === JSON.stringify(['body3 · body6', '3.5 N', 'body3: (−3.5, 0, 0) N', '35 mm²', '50 mm²', en.cells?.[5], en.cells?.[6], '9 of 14'])
+      && /200 kPa|0\.2 MPa/.test(en.cells?.[5] ?? '') && /3 µm|0\.003 mm/.test(en.cells?.[6] ?? '')
+      && /^The largest pressure is read at one vertex\./.test(en.note) && JSON.stringify(en.warnings?.map(w => w[0])) === '["W-CONTACT-COARSE"]'
+      && /^A pressing area is small against the element size/.test(en.warnings[0][1])
+      && en.maps?.some(([v, t]) => v === 'contact_pressure' && t === 'Contact pressure') && en.canvas && /^Blue 0 Pa — Red 200 kPa$|Blue 0 .*— Red 200 kPa/.test(en.legend)
+      && ko.caption === '접촉한 바디' && ko.cells?.[7] === '14개 중 9개' && /^최대 압력은 한 꼭짓점에서 읽은 값입니다\./.test(ko.note)
+      && ko.maps?.some(([v, t]) => v === 'contact_pressure' && t === '접촉 압력') && ko.canvas,
+      kp);
+  }
+
   // ---- L: Korean from data-cad-ko ----
   await page.evaluate(() => document.querySelector('#v5-check')?.remove());
   await page.selectOption('select:has(option[value="ko"])', 'ko').catch(() => {});
