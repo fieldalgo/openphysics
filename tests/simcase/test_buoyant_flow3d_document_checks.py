@@ -302,14 +302,15 @@ def test_a_rest_state_below_conduction_on_a_coarse_mesh_is_warned():
     assert "W-REST-ABOVE-ONSET" in warned(summary)
 
 
-def test_a_box_of_unequal_widths_on_too_coarse_a_mesh_is_warned_not_measured():
-    """30 x 20 x 10 mm at Ra 3500 on 6.7 mm (3.6 cells along g): below the 4 cells that the onset measured on the mesh
-    needs (a coarse mesh raises its own onset: the cube's by 14 % at 3 cells), so the rest is warned."""
-    dt = 3500 / 834.3
-    _result, summary = solved(box(30, 20, [("air", 10)], {"air": AIR}, 20 / 3,
+@pytest.mark.parametrize("ra, code", [(6500, "W-REST-ABOVE-ONSET"), (3500, "I-REST-BETWEEN-ONSETS")])
+def test_a_box_of_unequal_widths_on_a_coarse_mesh_takes_the_extrapolated_onset(ra, code):
+    """30 x 20 x 10 mm at 10 mm (2.8 cells along g): the mesh's own onset is high, so it is extrapolated with the mesh
+    split into eight (about 5400). Ra 6500 is above it and warned; Ra 3500 is below it and only noted."""
+    dt = ra / 834.3
+    _result, summary = solved(box(30, 20, [("air", 10)], {"air": AIR}, 10.0,
                                   prescribed_temperature=kelvin(bottom=293.15 + dt / 2, top=293.15 - dt / 2)))
-    (text,) = [d["message"] for d in summary["diagnostics"] if d["code"] == "W-REST-ABOVE-ONSET"]
-    assert "fewer than 4" in text and "I-REST-BETWEEN-ONSETS" not in [d["code"] for d in summary["diagnostics"]]
+    found = [(d["code"], d["message"]) for d in summary["diagnostics"] if "REST" in d["code"]]
+    assert [c for c, _m in found] == [code] and "split into eight" in found[0][1], found
 
 
 def test_a_box_heated_from_above_has_no_thermal_layer_warning():
