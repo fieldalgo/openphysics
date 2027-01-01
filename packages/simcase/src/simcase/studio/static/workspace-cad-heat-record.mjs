@@ -1210,7 +1210,10 @@ export function isCadStructuralRecord(r){
  if(touching.length){
   if(bytesOf(surf.contact_pressure)!==n*4||!exactly(surf.contact_pressure_max,['value','unit'])||surf.contact_pressure_max.unit!=='Pa')return false;
   const cp=extremes(surf.contact_pressure);
-  if(!cp.values.every(x=>finite(x)&&x>=0)||!rangeOf(surf.contact_pressure_max,cp.max,Math.max(cp.max,1)))return false;
+  // the largest is that of the pairs (values.contacts max_pressure_pa): a pair's largest can sit on a touching face inside
+  // the model, which the outer surface leaves out, so the surface's own largest is at most it
+  const top=Math.max(0,...Object.values(sv.contacts).map(c=>c.max_pressure_pa));
+  if(!cp.values.every(x=>finite(x)&&x>=0&&x<=top*(1+1e-6)+1e-9)||!rangeOf(surf.contact_pressure_max,top,Math.max(top,1)))return false;
  }
  // coupled thermo-elasticity keeps the surface fields per saved time too, their ranges over all times
  const at=key=>saved?(Array.isArray(surf[key])&&surf[key].length===saved.length?surf[key]:null):[surf[key]];
