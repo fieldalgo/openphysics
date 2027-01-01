@@ -78,7 +78,7 @@ point = sweep_point(tree, "physics.heat1.thermal_conductivity", values[2])
 
 성분은 그것을 담은 값을 종류가 짧은 목록(`["0 Pa", "0 Pa", "-1 MPa"]`)이나 이름 붙은 성분의 객체로 읽을 때 잎입니다.
 `physics.cooling.flow.prescribed_velocity["stack.air.domain.x0"][0]`처럼 다른 잎보다 깊은 곳에 있어도 됩니다. 이런 깊은 키
-아래에서 점이 있는 이름은 따옴표로 씁니다. 벡터 전체, 없는 번호, 주어지지 않은 성분, `[아래, 위]` 범위, `{"unit", "values"}`나
+아래에서 점이 있는 이름은 따옴표로 씁니다. 벡터 전체, 없는 번호, 주어지지 않은 성분, 종류가 `[아래, 위]` 범위로 읽는 값, `{"unit", "values"}`나
 `accept`와 함께 쓴 벡터는 쓸 경로나 형태를 알려 주며 거부합니다(`parameter`에서 `E-CONTRACT`). `optimize`, `uncertainty`, `fit`은
 아직 성분을 받지 않고 그렇게 말합니다.
 
