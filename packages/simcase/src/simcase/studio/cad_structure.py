@@ -436,10 +436,30 @@ def anchor_refusal(doc, solid, bonded, whole=None, bodies=None, contacts=()):
                                           or touches_left_out(whole, face, bodies)):
                     held.add(cad_mesh.tag_bodies(face)[0])
     touching = {b for c in solid.get("contacts", []) if c["tag"] in set(contacts) for b in c["bodies"]}
-    for group in cad_heat.thermal_groups(solid, bonded):
+    groups = cad_heat.thermal_groups(solid, bonded)
+    for group in groups:
         if not held & set(group) and not touching & set(group):
             return _refused("CAD_STRUCTURE_ANCHOR", "Support every group of bodies (fixed, displacement or "
                             "symmetry) before running.", reason="none", bodies=group)
+    # groups joined through pairs in contact hold each other only where one of them is supported
+    # (cad_document_v17.md section 11.6): with no support among them at all, nothing holds them
+    joined = {b: set(g) for g in groups for b in g}
+    for c in solid.get("contacts", []):
+        if c["tag"] in set(contacts):
+            merged = joined[c["bodies"][0]] | joined[c["bodies"][1]]
+            for b in merged:
+                joined[b] = merged
+    order = [b["id"] for b in solid["bodies"]]
+    seen = set()
+    for b in order:
+        cluster = joined.get(b)
+        if cluster is None or b in seen:
+            continue
+        seen |= cluster
+        if touching & cluster and not held & cluster:
+            return _refused("CAD_STRUCTURE_ANCHOR", "Support every group of bodies (fixed, displacement or "
+                            "symmetry) before running: the bodies in contact hold each other only where one of them "
+                            "is supported.", reason="none", bodies=[x for x in order if x in cluster])
     return None
 
 
@@ -1368,8 +1388,8 @@ def listed_record(result, mesh, inputs):
     """What a study listing its bodies adds to its child's answer (cad_document_v16.md section 18.5): the listed
     bodies' tetrahedra (``solved_tetrahedra``, for the record's ``mesh``) and, last in ``values``, the structural
     conditions that took no part (``unused_conditions``), only when there are any: in the structure's values, beside
-    its ``bodies`` (a thermo-structural record's ``values.structure``)."""
-    if mesh.whole is None:
+    its ``bodies`` (a thermo-structural record's ``values.structure``). A refusal (no ``values``) passes unchanged."""
+    if mesh.whole is None or "values" not in result:
         return result
     result["solved_tetrahedra"] = int(len(mesh.cells))
     if inputs.get("unused_conditions"):
