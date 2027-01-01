@@ -125,6 +125,13 @@ starts from the last set's pressures (the correction to them is what it solves).
     pressing when its nearest vertex there pressed): sets, solves and time of each.
 Half a day at most; what is reached then is reported.
 
+Added after the fifth round's first runs, and why: the lumped preconditioner made the solves more, with S or K and with
+or without the identity term, so the spectrum of the pressure operator was computed on plates_1k's final set (it lies in
+the open vertices' rows, I - r W^-1/2 G S^-1 G^T W^-1/2, smallest eigenvalue about 7e-4 / r, and not in the pressing
+ones); a coarse correction from the rigid motions held by contact alone (``precondition(..., "coarse")``) and the weight
+of r were then measured; the study's Once runs plates_10k with a limit of 200 sets; the check on itself of plates_10k's
+answer starts from its set at r times 0.1 (at r times 1, from that set and cold, GMRES did not converge in 600 steps).
+
 Usage: python studies/contact_between_parts.py {q1|q2|q3|q4|q5|check} [options]; one JSON line per record.
 Steel, E 200 GPa and nu 0.3, except where a case says otherwise.
 """
@@ -490,11 +497,33 @@ class Once:
         from galerkin._structural_eigen import _with_transpose
         S = _with_transpose(S)                                                        # an entry that rounds to 0 on one side only
         node = self.free // 3
+        self.S, self.Kf = S, Kf.tocsr()
         start = time.perf_counter()
         self.lu = Fronts(S, model.x[node], np.unique(model.place[node], return_inverse=True)[1].ravel()).factor(S)
         self.factor_s, self.solves, self.factors = time.perf_counter() - start, 0, 1
 
-    def solve(self, f, values, fixed, start="all", limit=60, log=None, tolerance=1e-11, rough=1e-4, floor=0.0):
+    def precondition(self, model, contact, which="K"):
+        """7: the lumped inverse of the pressing rows' operator, I + (1/r) W^-1/2 D K D^T W^-1/2 in the scaled pressures, D the
+        relative normal motion at each vertex along its hat-weighted normal; it is used by ``solve`` when set."""
+        twin = {}
+        for a, b in zip(model.first.ravel().tolist(), model.second.ravel().tolist()):
+            twin[a] = b
+        at = contact.at
+        rows = np.arange(len(at))
+        own = np.asarray(contact.G[rows[:, None], 3 * at[:, None] + np.arange(3)].todense())   # -int psi_i phi_i n
+        normal = -own / np.linalg.norm(own, axis=1, keepdims=True)
+        other = np.array([twin[int(a)] for a in at])
+        r3 = np.repeat(rows, 3)
+        D = (sp.coo_matrix((normal.ravel(), (r3, (3 * other[:, None] + np.arange(3)).ravel())), shape=(len(at), model.size))
+             - sp.coo_matrix((normal.ravel(), (r3, (3 * at[:, None] + np.arange(3)).ravel())), shape=(len(at), model.size))).tocsr()
+        self.D = D[:, self.free].tocsr()
+        self.lumped_matrix = self.Kf if which == "K" else self.S
+        self.which = which
+        if which == "coarse":                                                          # the rigid motions left to contact
+            R = rigid(model, contact, np.setdiff1d(np.arange(model.size), self.free))["basis"]
+            self.U = (contact.G @ R)[self.able] / np.sqrt(contact.weight[self.able])[:, None] if R.shape[1] else None
+
+    def solve(self, f, values, fixed, start="all", limit=60, log=None, tolerance=1e-11, rough=1e-4, floor=0.0, loose=None):
         u = np.zeros(self.K.shape[0])
         u[fixed] = values
         right, gap0 = (f - self.K @ u)[self.free], self.G @ u
@@ -513,8 +542,33 @@ class Once:
                 g = self.Gf[on] @ self.lu.solve(self.Gf[on].T @ (z / size))
                 return np.where(active, r * g, w[on] * z / size - r * g) / size
             b = np.where(active, -r * g_base, r * g_base) / size
-            z, info = spla.gmres(spla.LinearOperator((len(on),) * 2, matvec=act, dtype=float), b, x0=y * size, rtol=now, atol=0.0,
-                                 restart=200, maxiter=3)
+            tol = now if loose is None or now <= tolerance or not log or log[-1] <= 0.01 * len(on) else loose
+            if getattr(self, "D", None) is None:
+                z, info = spla.gmres(spla.LinearOperator((len(on),) * 2, matvec=act, dtype=float), b, x0=y * size, rtol=tol,
+                                     atol=0.0, restart=200, maxiter=3)
+            else:                                                                      # 7: from the right, on the correction
+                Don = self.D[on]
+                if self.which == "coarse":
+                    U = self.U
+                    if U is None:
+                        lumped = lambda v: v                                            # noqa: E731
+                    else:
+                        AU = np.column_stack([act(U[:, j]) for j in range(U.shape[1])])
+                        E = U.T @ AU
+                        lumped = lambda v, U=U, E=E: v + U @ np.linalg.solve(E, U.T @ v)   # noqa: E731
+                else:
+                    def lumped(v, active=active):
+                        va = np.where(active, v, 0.0)
+                        pa = (Don.T @ (va / size))
+                        out = va + (Don @ (self.lumped_matrix @ pa)) / size / r             # I + (1/r) lumped inverse
+                        return np.where(active, out, v)
+                z0 = y * size
+                res = b - act(z0)
+                self.solves -= 1
+                op = spla.LinearOperator((len(on),) * 2, matvec=lambda v: act(lumped(v)), dtype=float)
+                v, info = spla.gmres(op, res, rtol=tol * np.linalg.norm(b) / max(np.linalg.norm(res), 1e-300), atol=0.0,
+                                     restart=200, maxiter=3)
+                z = z0 + lumped(v)
             if info:
                 raise Cycle("GMRES did not reach its tolerance")
             y = z / size
@@ -859,6 +913,35 @@ def bounded(path, held_by_contact=1, weight=10, reference=0, digits=10, polish=1
         except (ValueError, Cycle) as exc:
             row.update(reference_failed=f"{type(exc).__name__}: {exc}"[:200])
     say(**row)
+
+
+def pressure(path, held_by_contact=1, percent=100, variant=0, coarse=""):
+    """7: Once on 5g's plates with r times ``percent`` / 100; variant 0 plain, 1 the lumped inverse (I + K form),
+    2 the coarse correction from the rigid motions held by contact alone, 3 passing sets to 1e-2 while more than 1 % of
+    the vertices change, 4 the first set from the same case on ``coarse`` (another plates file)."""
+    from scipy.spatial import cKDTree
+
+    def run(path, start="all", loose=None, which=None):
+        model, fixed, f, values = _plates(path, int(held_by_contact))
+        contact, K = Contact(model), model.stiffness()
+        one = Once(model, K, contact, fixed, int(percent) / 100)
+        if which:
+            one.precondition(model, contact, which)
+        began, log = time.perf_counter(), []
+        u, p, active, sets = one.solve(f, values, fixed, floor=1e-9, log=log, start=start, loose=loose, limit=200)
+        return model, contact, p, active, dict(sets=sets, solves=one.solves, per_set=round(one.solves / sets, 1),
+                                               s=round(time.perf_counter() - began, 1), changes=log)
+    variant, start, extra = int(variant), "all", {}
+    if variant == 4:
+        cm, cc, _, cact, crow = run(coarse)
+        model = Model(*(np.load(path)[k] for k in ("nodes", "tets", "regions")), 1)
+        start = cact[cKDTree(cm.x[cc.at]).query(model.x[Contact(model).at])[1]]
+        extra = dict(coarse_s=crow["s"])
+    _, _, p, active, row = run(path, start=start, loose=1e-2 if variant == 3 else None,
+                               which={1: "K", 2: "coarse"}.get(variant))
+    np.savez(f"{path[:-4]}_pressure_{held_by_contact}_{percent}_{variant}.npz", p=p, active=active)
+    say(question="7", part=Path(path).stem, held_by_contact=bool(int(held_by_contact)), weight=int(percent) / 100,
+        variant=variant, **row, **extra)
 
 
 # ---- 5f: normals from the CAD mesh -----------------------------------------------------------------------------------
@@ -1662,7 +1745,7 @@ if __name__ == "__main__":
     import os                                                                         # STUDY_PACKAGES: another checkout's packages
     sys.path[:0] = [str(p) for p in sorted((Path(os.environ.get("STUDY_PACKAGES", Path(__file__).resolve().parents[1] / "packages"))).glob("*/src"))]
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("question", choices=["check", "mesh", "pin", "held", "q1", "q2", "q3", "q4", "q5", "iterate", "liftoff", "normals", "bounded"])
+    parser.add_argument("question", choices=["check", "mesh", "pin", "held", "q1", "q2", "q3", "q4", "q5", "iterate", "liftoff", "normals", "bounded", "pressure"])
     parser.add_argument("more", nargs="*", help="mesh OUT; q1 PLATES.npz whole|once|contact3d [1|2]")
     given = parser.parse_args()
     more = given.more[:2] + [int(v) for v in given.more[2:]]
