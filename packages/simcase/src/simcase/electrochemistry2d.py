@@ -35,6 +35,7 @@ from pathlib import Path
 
 import numpy as np
 
+from . import _contact_currents
 from . import em_axisymmetric as common
 from . import results_common
 from .registry import PhysicsKind, register
@@ -865,6 +866,7 @@ def _finish(doc, mesh, region_materials, mesh_seconds, verbose):
     result.flag_step_estimate()
     result.flag_layer()
     result.flag_restart()
+    _contact_currents.flag_electrochemistry(doc, result)
     result.log = [results_common.log_header(doc).rstrip("\n"), *result.result_lines()]
     if verbose:
         print("\n".join(result.log))

@@ -156,6 +156,7 @@ Hartmann 수 1~300)로 판정했습니다. 기준은 칸을 1/4로 줄인 풀이
 | `W-MHD-SIDE-LAYER` | 측벽층을 가로지르는 칸이 둘보다 적고 `velocity_recovery_share`가 0.02를 넘음 |
 | `W-MHD-TURBULENT` | 밀도를 준 관로에서 Reynolds 수가 2,000과 200 Ha 가운데 큰 값을 넘음(둘 다 수력 직경 기준). 층류라고 확신할 수 없음. 절연 관로에서 천이가 일어나는 Re/Ha 200~500은 Smolentsev 외(2015)의 값임. 전도 벽 사이의 유동은 훨씬 일찍 불안정해질 수 있음. `flow.mhd2d`는 이 주의를 내지 않음 |
 | `W-MHD-WALL` | `flow.mhd2d`: 떠 있는 전극을 포함해 전극들을 잇는 얇은 벽의 S가 액체의 전도도 × 영역 크기의 1e8배를 넘어, 반올림이 그 전류를 망침. 위치는 그 벽의 `wall_sheet_conductance` |
+| `W-CONTACT-WITHOUT-AREA` | `flow.mhd_duct2d`: 단면의 두 도체가 점으로만 닿아 거기의 전류가 메시에 따라 달라짐([무엇을 보는가](contact_without_area_currents.md)) |
 | `W-MHD-ENGINE` | 해석기의 그 밖의 경고 |
 | `I-MHD-FIELD-IDLE` | `flow.mhd2d`: 면에 수직인 자기장이 회로를 닫지 못해 아무것도 바꾸지 않음 |
 | `I-MHD-FIELD-ALONG-FLOW` | `flow.mhd2d`: 면 안의 자기장을 가로지르는 속도가 0.1보다 작음. Hartmann 수의 길이를 함께 알림 |
@@ -195,6 +196,7 @@ T로 읽는 결함은 등록한 D7이 아니라 D2가 잡습니다. D7은 함께
 - 관로에는 입구 길이가 없습니다. 상자 모양 관로의 3D 유동은 [`flow.mhd3d`](mhd3d.md)이고, 다른 3D 모양은 Python에서 풉니다([`galerkin.mhd3d`](../galerkin/mhd.md)).
 - `flow.mhd2d`에는 얇은 벽만 있습니다. `solid_regions`는 관로의 키입니다.
 - 벽과 액체 사이의 접촉 저항은 없습니다.
+- `flow.mhd2d`에서 덜 통하는 액체 사이에서 점으로만 만난 두 액체에는 전류가 훨씬 적게 건너가며, 경고가 없습니다. [얼마나 어긋나는가](contact_without_area_currents.md).
 
 ## 출처
 
