@@ -4971,6 +4971,7 @@
 {"forms": ["BD", "AV"], "kind": "quantity", "pattern": "physics.*{thermal.steady2d}.radiation.*.emissivity", "physics_kind": "thermal.steady2d", "quantity": "emissivity", "required": true},
 {"forms": ["QS", "AV"], "kind": "material_property", "pattern": "physics.*{thermal.steady2d}.thermal_conductivity", "physics_kind": "thermal.steady2d", "quantity": "thermal_conductivity"},
 {"kind": "enum", "pattern": "physics.*{thermal.steady2d}.type", "physics_kind": "thermal.steady2d", "required": true, "values": ["thermal.steady2d"]},
+{"kind": "bool", "pattern": "physics.*{thermal.steady3d}.check_resolution", "physics_kind": "thermal.steady3d"},
 {"forms": ["OBJECT"], "kind": "structural", "pattern": "physics.*{thermal.steady3d}.convection", "physics_kind": "thermal.steady3d"},
 {"forms": ["OBJECT"], "kind": "structural", "pattern": "physics.*{thermal.steady3d}.convection.*", "physics_kind": "thermal.steady3d"},
 {"forms": ["QS", "AV"], "kind": "quantity", "pattern": "physics.*{thermal.steady3d}.convection.*.ambient_temperature", "physics_kind": "thermal.steady3d", "quantity": "ambient_temperature", "required": true},

@@ -48,7 +48,8 @@ RESULT_FORMAT_CONVECTION = "thermal.steady3d-result-v3"
 RESULT_FORMAT_NONLINEAR = "thermal.steady3d-result-v4"
 FIELD_LAYOUT_03 = "thermal3d-p1-node-tet-regions-v1"
 ALLOWED_KEYS = frozenset({"type", "prescribed_temperature", "convection", "radiation", "natural_convection",
-                          "enclosure_radiation", "heat_source_density", "preconditioner", "material_axes"})
+                          "enclosure_radiation", "heat_source_density", "preconditioner", "material_axes",
+                          "check_resolution"})
 #: galerkin's limit on the faces enclosure_radiation lists (refused before any view factor)
 MAXIMUM_ENCLOSURE_FACES = 3000
 
@@ -125,6 +126,7 @@ def _slots():
             continue
         keep.append(e)
     keep.append({"pattern": f"physics.*{{{PHYSICS}}}.preconditioner", "kind": "enum", "values": list(PRECONDITIONERS)})
+    keep.append({"pattern": f"physics.*{{{PHYSICS}}}.check_resolution", "kind": "bool"})
     return tuple(keep + anisotropic3d.physics_slots("physics.*{" + PHYSICS + "}"))
 
 
@@ -196,6 +198,9 @@ def _entry(doc):
                 "radiation, natural_convection and heat_source_density, and every other exterior face is "
                 "insulated", f"{path}.{extra[0]}",
                 "E-KEY-UNKNOWN")
+    if "check_resolution" in p and not isinstance(p["check_resolution"], bool):
+        _refuse(f"{path}.check_resolution: expected true or false, got {p['check_resolution']!r}",
+                f"{path}.check_resolution", "E-VALUE-FORM")
     return name, p, path
 
 
@@ -1501,7 +1506,7 @@ def _solve(doc, mesh, route, built, t_mesh, verbose, direct=True, element_source
     if checked and element_source is None:                # a coupled source is its chain's to check
         from . import heat_resolution3d
         heat_resolution3d.flag(doc, solver_mesh, kwargs, solution.temperature, prescribed_faces(doc, mesh, built),
-                               dict(entry.get("prescribed_temperature") or {}))
+                               dict(entry.get("prescribed_temperature") or {}), entry.get("check_resolution", True))
     result = Thermal3DRunResult(doc, mesh, solution, route, kwargs, by_key,
                                 {"mesh": t_mesh, "solve": t_solve}, built)
     from .thermal import hottest_lines, in_celsius, source_lines
