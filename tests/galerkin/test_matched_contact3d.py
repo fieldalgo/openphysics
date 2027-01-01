@@ -681,3 +681,33 @@ def test_contact3d_still_takes_four_node_bodies_only():
               body(q[1], {(int(i), c): 0.0 for i in np.unique(q[1].tagged_faces["z1"]) for c in range(3)})]
     with pytest.raises(ValueError, match="ten-node meshes are solved by galerkin.matched_contact3d"):
         solve_frictionless_contact_3d(bodies, [ContactPair3D((1, "z0"), (0, "z1"))])
+
+def test_a_pressing_patch_is_judged_by_the_rules_of_contact3d():
+    """warn_patch applies galerkin.contact3d's patch rules (patch_warnings, shared with PatchCheck.report) to a finished
+    solve on matching meshes: a patch two vertices across is thin (CoarseContactWarning), one a few elements from its
+    middle to its edge is coarse, one wide enough for the force but not for the pressure gives ContactPressureWarning,
+    and a patch that covers the whole face says nothing."""
+    import warnings
+    from galerkin.contact3d import CoarseContactWarning, ContactPressureWarning
+    from galerkin._contact_patch import warn_patch
+    n = 41
+    xs, ys = np.meshgrid(np.arange(n), np.arange(n), indexing="ij")
+    points = np.column_stack([xs.ravel(), ys.ravel(), np.zeros(n * n)]) * 1e-3
+    at = lambda i, j: i * n + j                                                      # noqa: E731
+    facets = np.array([t for i in range(n - 1) for j in range(n - 1)
+                       for t in ([at(i, j), at(i + 1, j), at(i + 1, j + 1)], [at(i, j), at(i + 1, j + 1), at(i, j + 1)])])
+    nodes = np.arange(n * n)
+    middle = points[at(n // 2, n // 2)]
+
+    def said(radius):
+        active = np.linalg.norm(points - middle, axis=1) <= radius * 1e-3
+        pressure = np.where(active, 1.0, 0.0)
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            warn_patch(0, points, facets, nodes, active, pressure, pressure)
+        return [w.category for w in caught]
+    assert said(0.5) == [CoarseContactWarning]                     # one vertex: fewer than 3 across
+    assert said(2.5) == [CoarseContactWarning]                     # about 2.5 elements from its middle to its edge
+    assert said(4.5) == [ContactPressureWarning]                   # enough for the force, not for the largest pressure
+    assert said(12.5) == []
+    assert said(100.0) == []                                       # the whole face presses

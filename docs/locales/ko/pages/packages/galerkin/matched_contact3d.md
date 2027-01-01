@@ -150,6 +150,14 @@ normal(points[:3], rough[:3])                                                   
 
 ## 경고
 
+`CoarseContactWarning`과 `ContactPressureWarning`(`galerkin.contact3d`의 것): 누르는 조각을 푼 뒤의 누르는 꼭짓점에서
+`galerkin.contact3d`의 규칙으로 봅니다. 가로질러 슬레이브 꼭짓점 3개 미만, 가운데에서 가장자리까지 요소 3개 미만, 또는
+너비의 절반 깊이까지 그 아래 요소 1개 미만이면 힘이 어긋날 수 있습니다(`CoarseContactWarning`). 가장자리까지 요소 3~6개,
+그 아래 2개 미만, 또는 가장 큰 압력이 그 꼭짓점 둘레 평균보다 12 % 넘게 크면 가장 큰 압력이 맞지 않습니다
+(`ContactPressureWarning`). 규칙은 `galerkin._contact_patch`의 함수 `patch_warnings` 하나이며, `galerkin.contact3d`와
+`galerkin.contact2d`도 그것을 씁니다. 면 전체를 덮는 조각은 어느 것도 주지 않습니다. 여기서는 짝이 처음부터 꼭짓점마다
+겹치므로 놓칠 접촉이 없고, 그래서 `MissedContactWarning`이 없습니다.
+
 `CurvedContactWarning`: 법선이 면 삼각형의 법선과 `CURVED`(1e-6 rad)보다 더 다른 쌍은 곡면에 있습니다. 1차 요소로
 풀면 거기서 꼭짓점 압력이 거칩니다. 바깥 압력을 받는 고리 속 심에서 원둘레 32분할로 Lamé 압력과 19에서 21 %
 달랐고, 2차 요소는 곧은 변으로 1.4에서 1.7 % 안이었습니다. 전체 힘과 접촉 면적은 믿을 수 있습니다.
