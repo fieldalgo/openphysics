@@ -221,10 +221,11 @@ def test_the_worst_frequency_and_the_worst_step_are_named():
     assert note.message.endswith("Of the instants looked at it is worst from 0.00026 to 0.01 s")
 
 
-@pytest.mark.parametrize("on", [range(17), range(9, 15)])
-def test_a_voltage_that_is_on_between_the_instants_looked_at(on):
+@pytest.mark.parametrize("on, most", [(range(17), None), (range(9, 15), None), (range(9, 15), 6)])
+def test_a_voltage_that_is_on_between_the_instants_looked_at(on, most):
     """The checkerboard has an electrode of its own beside a bar that is fed all the time. Steps 9 to 14 are none of 0, 1, 2, 4, 8 and 16:
-    the one in which an electrode moves its largest charge is looked at too."""
+    the one in which an electrode moves its largest charge is looked at too, for each electrode, as the bar's and that of the return can be
+    elsewhere: in step ``most`` the bar has ten times the voltage."""
     times = [float(k) for k in range(17)]
     document = transient(conductors(1e7), 1.0)
     document["study"]["time"]["values"] = times
@@ -233,8 +234,9 @@ def test_a_voltage_that_is_on_between_the_instants_looked_at(on):
     component["features"] += [{"name": f"bar{k}", "type": "rect", "x": 3.5, "y": k, "w": 1, "h": 1, "material": "good"} for k in (0, 1)]
     component["boundary_tags"] = [{"tag": tag, "select": {"boundary": {"between": [one, "exterior"]}}}
                                   for tag, one in (("fed", "a"), ("always", "bar0"), ("back", {"any": ["b", "bar1"]}))]
-    document["physics"]["p"]["prescribed_electric_potential"] = {"always": "1 V", "back": "0 V", "fed": {
-        "waveform": "table", "time": {"unit": "s", "values": times}, "values": {"unit": "V", "values": [float(k in on) for k in range(17)]}}}
+    document["physics"]["p"]["prescribed_electric_potential"] = {"back": "0 V", **{
+        tag: {"waveform": "table", "time": {"unit": "s", "values": times}, "values": {"unit": "V", "values": volts}}
+        for tag, volts in (("always", [10.0 if k == most else 1.0 for k in range(17)]), ("fed", [float(k in on) for k in range(17)]))}}
     (note,) = told(solved(document))
     assert "the conductors a and b" in note.message
 

@@ -77,6 +77,6 @@ The time was missed because the lattices are small, most of them of 190 to 1,250
 | Document | Solve | Check | Share |
 |---|---|---|---|
 | one frequency pair, 2D, 19,507 and 86,594 triangles | 0.85 s, 4.46 s | 0.016 s, 0.074 s | 1.9 %, 1.7 % |
-| 200 steps, 2D, 53,891 triangles | 8.7 s | 0.14 s | 1.6 % |
+| in time, 2D, 18,804 triangles at 300 instants; 53,891 at 200 | 4.1 s, 8.7 s | 0.067 s, 0.14 s | 1.6 %, 1.6 % |
 | one frequency pair, 3D, 51,378 and 131,287 tetrahedra | 3.5 s, 12.0 s | 0.21 s, 0.60 s | 5.8 %, 5.0 % |
 | `electrochemistry.secondary2d`, 15,759 and 61,436 triangles | 0.12 s, 0.53 s | 0.011 s, 0.042 s | 8.7 %, 8.0 % |
