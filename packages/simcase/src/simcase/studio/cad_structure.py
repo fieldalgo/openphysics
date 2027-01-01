@@ -1024,9 +1024,10 @@ def contact_memory_refusal(check, vertices, order=1):
     elif check["method"] == "count":
         why = f"would need about {need:,} MB, over the {limit:,} MB memory limit"
     elif check["method"] == "count_capped":
-        why = f"would need more memory than the {limit:,} MB limit allows: counting it alone passed its share of the limit"
+        why = f"would need more memory than the {limit:,} MB limit allows: counting it alone passed the memory the run had left"
     else:
-        why = f"could not be counted within the {limit:,} MB memory limit ({check.get('reason', 'unknown')})"
+        why = (f"could not be counted ({check.get('reason', 'unknown')}), and its bound, about {need:,} MB, is over the "
+               f"{limit:,} MB memory limit")
     return _refused("CAD_STRUCTURE", f"The contact solve of {check['unknowns']:,} unknowns {why}; nothing was factored. Use "
                     "a larger mesh size.", reason="contact_memory", unknowns=int(check["unknowns"]),
                     contact_vertices=int(vertices), need_mb=need, limit_mb=limit, element_order=int(order),
