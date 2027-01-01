@@ -365,6 +365,14 @@ def test_sp5_the_estimate_before_the_run(client):
     assert got["estimated_seconds"] == pytest.approx(S.SECONDS_FACTOR_FLOW * 160 ** S.SECONDS_POWER_FLOW)
     got = client.post("/api/physics2d/check", json={"doc": filling()}).json()
     assert got["estimated_triangles"] == 320 and got["study_intervals"] == 12 and got["estimate_basis"] == "fast_end"
+    # adaptive steps: at least 1 / galerkin's MAX_STEP_SHARE per interval (8), the engine's own bound
+    from galerkin.species_transport import MAX_STEP_SHARE
+    assert got["least_steps"] == 12 * round(1 / MAX_STEP_SHARE) == 96
+    assert got["estimated_seconds"] == pytest.approx(physics2d_species.SECONDS_PER_TRIANGLE_STEP * 320 * 96)
+    fixed = filling()
+    next(iter(fixed["physics"].values()))["time_stepping"] = "fixed"
+    got = client.post("/api/physics2d/check", json={"doc": fixed}).json()
+    assert got["least_steps"] == 12 and got["time_stepping"] == "fixed"
     assert got["estimated_seconds"] == pytest.approx(physics2d_species.SECONDS_PER_TRIANGLE_STEP * 320 * 12)
 
 

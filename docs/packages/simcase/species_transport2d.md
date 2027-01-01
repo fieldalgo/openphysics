@@ -157,6 +157,12 @@ both, as by `run`, and another kind is refused at its type.
 each accepted step with the time reached (s) and the step counts so far; a steady study never calls it. It only
 reads: the arrays and the summary (but for the wall times) are the same with or without it. `run` takes no callback.
 
+`simcase.species_transport2d_least_steps(doc)` gives the fewest time steps that solve takes for the document's study
+in time: with `time_stepping: "adaptive"` (the default) 1 / galerkin's `MAX_STEP_SHARE` per output interval (8: every
+adaptive step is at most that share of its interval), with `"fixed"` one per interval; rejected steps, breakpoints
+and the error control only add steps. A steady study gives 0. It reads galerkin's constant, so the count follows it
+(`test_species_transport2d_exports.py`: a run takes at least that many steps, a fixed run exactly that many).
+
 ## Results
 
 `species.transport2d-result-v1`, field layout `species-transport2d-p1-v1` (with a `flow` block
