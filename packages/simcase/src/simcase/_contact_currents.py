@@ -25,13 +25,20 @@ class _Largest:
     """The instant in which each terminal moves its largest charge, with what it is judged by."""
 
     def __init__(self, contacts, terminals):
-        self.contacts, self.terminals, self.most, self.held = contacts, terminals, dict.fromkeys(terminals, 0.0), {}
+        self.most, self.held, self.touching = dict.fromkeys(terminals, 0.0), {}, {}
+        # the net current of a terminal is a sum over the cells that hold its nodes: size times the gradients of those corners, times J
+        cofactors, factor = contacts._gradients()
+        for name, nodes in terminals.items():
+            of = np.zeros(contacts.n, dtype=bool)
+            of[np.ravel(nodes)] = True
+            on = of[contacts.cells]
+            cells = np.flatnonzero(on.any(axis=1))
+            on, after = on[cells].astype(float), cofactors[cells]
+            self.touching[name] = cells, np.einsum("ta,tad->td", on[:, 1:] - on[:, :1], after) * factor[cells]
 
     def see(self, k, step, conductivity, density) -> float:
         """C, or C/m: the largest charge that a terminal moves in the instant ``k`` of the length ``step``."""
-        brought = self.contacts.nodal(density)
-        balance = np.bincount(self.contacts.cells.ravel(), weights=brought.ravel(), minlength=self.contacts.n)
-        moved = {name: abs(float(balance[np.unique(nodes)].sum())) * step for name, nodes in self.terminals.items()}
+        moved = {name: abs(float(np.vdot(weights, density[cells]))) * step for name, (cells, weights) in self.touching.items()}
         for name, charge in moved.items():
             if charge > self.most[name]:
                 self.most[name], self.held[name] = charge, (k, conductivity, density)
@@ -98,10 +105,11 @@ class Steps:
     def watch(self, k, step, density):
         if self.contacts is None:
             self.contacts = contact.Contacts(self.mesh)
-            self.largest = _Largest(self.contacts, self.terminals)
         conductivity = self.eps if step is None else self.sigma + self.eps / step
         if self.contacts.none(conductivity):
             return
+        if self.largest is None:
+            self.largest = _Largest(self.contacts, self.terminals)
         density = density * self.around
         moved = self.largest.see(k, 1.0 if step is None else step, conductivity, density)
         if not k & (k - 1) or k == self.last:
@@ -174,14 +182,16 @@ def flag_electrochemistry(doc, result) -> None:
 
     def judge(answer, ends):
         """``answer(state)`` gives the conductivity and the current density of each cell, or None."""
-        cases, largest = {}, _Largest(contacts, ends)
+        cases, largest = {}, None
         for k in chosen if time is None else range(1, len(states)):
             if (case := answer(states[k])) is not None and not contacts.none(case[0]):
                 if k in chosen:
                     cases[k] = case
                 if time is not None:
+                    largest = largest or _Largest(contacts, ends)
                     largest.see(k, float(time[k] - time[k - 1]), *case)
-        cases.update(largest.instants())
+        if largest:
+            cases.update(largest.instants())
         _worst(doc, contacts, [(k, kappa, lambda density=density: density) for k, (kappa, density) in sorted(cases.items())], ends, when)
 
     def liquid(state):
