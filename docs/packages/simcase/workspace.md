@@ -764,7 +764,8 @@ contacts together leave free to move (a block resting on a plate slides and turn
 left free; add a support along them. A load that pulls a body off what holds it cannot be balanced by a contact,
 which only pushes: change the load or add a support that takes it. The way the load pulls it is named when it is plain:
 along one axis with its sign (*upward, along +z*), or turning about a line along one axis through the point named; a mixed motion is not named. A body that the load leaves balanced but free to
-move one way, away from a contact, is not placed: add a support along that motion. A solve that does not settle where
+move one way, away from a contact, is not placed: add a support along that motion, whose way is named as above when it is
+plain. A solve that does not settle where
 the bodies press, a contact solve above the memory
 limit and a contact result that fails its checks are refused with what to try (a smaller mesh size at the touching
 faces, a larger one, first order).
