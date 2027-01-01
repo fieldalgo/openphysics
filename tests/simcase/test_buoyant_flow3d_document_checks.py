@@ -302,12 +302,13 @@ def test_a_rest_state_below_conduction_on_a_coarse_mesh_is_warned():
     assert "W-REST-ABOVE-ONSET" in warned(summary)
 
 
-@pytest.mark.parametrize("ra, code", [(6500, "W-REST-ABOVE-ONSET"), (3500, "I-REST-BETWEEN-ONSETS")])
+@pytest.mark.parametrize("ra, code", [(6340, "W-REST-ABOVE-ONSET"), (4490, "I-REST-BETWEEN-ONSETS")])
 def test_a_box_of_unequal_widths_on_a_coarse_mesh_takes_the_extrapolated_onset(ra, code):
-    """30 x 20 x 10 mm at 10 mm (2.8 cells along g): the mesh's own onset is high, so it is extrapolated with the mesh
-    split into eight (about 5400). Ra 6500 is above it and warned; Ra 3500 is below it and only noted."""
+    """20 x 20 x 10 mm at 10 mm (fewer than 4 cells along g): the mesh's own onset (about 8100) is high, so it is
+    extrapolated with the mesh split into eight. Its onset is 5282 by bisection: Ra 6340 (1.2 times) is warned, and
+    without the extrapolation it would only be noted; Ra 4490 (0.85 times) is only noted."""
     dt = ra / 834.3
-    _result, summary = solved(box(30, 20, [("air", 10)], {"air": AIR}, 10.0,
+    _result, summary = solved(box(20, 20, [("air", 10)], {"air": AIR}, 10.0,
                                   prescribed_temperature=kelvin(bottom=293.15 + dt / 2, top=293.15 - dt / 2)))
     found = [(d["code"], d["message"]) for d in summary["diagnostics"] if "REST" in d["code"]]
     assert [c for c, _m in found] == [code] and "split into eight" in found[0][1], found
