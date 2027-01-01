@@ -48,6 +48,18 @@ def test_a_body_cooled_to_its_ambient_runs_through(name):
     assert np.max(np.abs(np.asarray(result.temperature)[-1] - TA)) < 1e-9
 
 
+@pytest.mark.parametrize("short", [1.0, 10.0, 0.1])
+def test_short_steps_after_the_body_has_relaxed_run_through(short):
+    """The storage rate M (T - T_prev) / dt differences two temperatures of nearly equal size, so at the ambient it
+    rounds at eps |M| (|T| + |T_prev|) / dt; the convection floor alone is far below that for short steps. Twenty steps
+    of 1, 10 or 0.1 s after the relaxed run were refused at the first (Linux; macOS refused the 5000 s step 48 of
+    the case above). With the storage rate's rounding in the floor they run through (before the change each raised
+    TransientHeatStepError)."""
+    times = np.concatenate([np.linspace(0.0, 3e5, 61), 3e5 + short * np.arange(1, 21)])
+    result = cooled(time=times)
+    assert np.max(np.abs(np.asarray(result.temperature)[-1] - TA)) < 1e-9
+
+
 def _old_limit(throughput, nodal):
     return 1e-10 * throughput + min(ROUNDING_FACTOR * EPS * nodal, FLOOR_CAP * throughput)
 
