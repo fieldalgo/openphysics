@@ -1,0 +1,850 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""The runner of the CAD contact corpus (cad_contact_cases.json): each case, one ``test_case[<ID>]``, run through
+Studio's study runs (simcase.studio.cad_study.run, contract version 17 section 11) and judged from the server's record
+(section 11.8) against the corpus's closed forms, statics and the independent contact code on the record's own mesh
+(cad_contact_reference.py) only. Nothing of the engine is read for a reference.
+
+Every step ends as passed, failed (with what it measured) or not run (with the reason, such as a study the server
+refuses for now); a case passes only when every step passed. Every value a step judges is printed, so that a case that
+does not pass reports what it measured.
+
+Tests need the CAD worker and the compiled mesher; without them they are skipped, and a skip is not a pass. Cases the
+corpus lists as registered are run only with ``OPENPHYSICS_CONTACT_RUN_REGISTERED=1``.
+"""
+import copy
+import json
+import math
+import os
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+HERE = Path(__file__).parent
+sys.path.insert(0, str(HERE))
+import test_cad_modes_runner as T  # the fixture upgrade, the worker check and the packed arrays
+
+CORPUS = json.loads((HERE / "cad_contact_cases.json").read_text(encoding="utf-8"))
+CASES = {c["id"]: c for c in CORPUS["cases"]}
+RUN = [cid for cid, c in CASES.items()
+       if c["status"] == "wired" or os.environ.get("OPENPHYSICS_CONTACT_RUN_REGISTERED") == "1"]
+STUDY = "study99"
+SWEEP = "study98"
+SUPPORTS = ("fixed", "displacement", "symmetry")
+LOADS = ("force", "pressure")
+PROPERTIES = ("thermal_conductivity", "density", "specific_heat", "electrical_conductivity", "young_modulus",
+              "poisson_ratio", "thermal_expansion")
+#: keys of a record that are not the solve's: the embedded document, the run's identity and its times
+NOT_COMPARED = {"document", "measured", "run", "run_id", "created", "created_at", "started", "finished", "elapsed_s", "times",
+                "timing", "duration_s", "wall_s"}
+native = T.native
+
+
+class NotRun(Exception):
+    """A step that cannot be run on this build, with the reason; reported, never counted as passed."""
+
+
+# ---- the document ------------------------------------------------------------------------------
+
+class Model:
+    def __init__(self, start):
+        self.start(start)
+
+    def start(self, start):
+        if start is None:
+            self.doc = None
+        elif start.startswith("step:"):
+            self.doc = T.current(T.step_document(start[5:]))
+        else:
+            self.doc = T.current(copy.deepcopy(CORPUS["fixtures"][start]))
+        self.interfaces = []
+
+    def set_material(self, step):
+        mid = f"mat9{len(self.doc['materials']) + 1}"
+        given = dict({"thermal_conductivity": 10.0}, **{k: v for k, v in step.items() if k in PROPERTIES})
+        self.doc["materials"].append(dict(id=mid, name=f"Material {mid}", **{k: given[k] for k in PROPERTIES
+                                                                             if k in given}))
+        self.doc["bodies"] = [b for b in self.doc["bodies"] if b["body"] != step["body"]]
+        self.doc["bodies"].append({"body": step["body"], "material": mid})
+
+    def material_of(self, body):
+        (mid,) = [b["material"] for b in self.doc["bodies"] if b["body"] == body]
+        (mat,) = [m for m in self.doc["materials"] if m["id"] == mid]
+        return mat
+
+    def set_condition(self, step):
+        cid = f"bc9{len(self.doc['conditions']) + 1}"
+        values = {k: v for k, v in step.items() if k not in ("op", "kind", "faces")}
+        self.doc["conditions"].append(dict(id=cid, kind=step["kind"], **values, faces=list(step["faces"]),
+                                           unresolved=[]))
+
+    def set_interface(self, step):
+        self.interfaces = [i for i in self.interfaces if sorted(i["bodies"]) != sorted(step["bodies"])]
+        self.interfaces.append({"bodies": list(step["bodies"]), "state": step["state"]})
+
+    def document(self, study, interfaces=None, also=()):
+        """The document with the step's interface entries (or the model's) and ``study`` as ``STUDY``."""
+        doc = copy.deepcopy(self.doc)
+        entries = self.interfaces if interfaces is None else interfaces
+        for i in entries:
+            doc["interfaces"] = [x for x in doc["interfaces"] if sorted(x["bodies"]) != sorted(i["bodies"])]
+            if i["state"] != "bonded":
+                doc["interfaces"].append({"bodies": list(i["bodies"]), "state": i["state"]})
+        doc["studies"] = [dict(id=a.get("id", f"study9{k}"), name=a.get("id", "Study"),
+                               **{x: v for x, v in a.items() if x != "id"}) for k, a in enumerate(copy.deepcopy(list(also)))]
+        if study is None:
+            return doc, None
+        study = copy.deepcopy(study)
+        sid = study.pop("id", STUDY)
+        doc["studies"].append(dict(id=sid, name="Study", **study))
+        return doc, sid
+
+    def reply(self, step, interfaces=None):
+        from simcase.studio import cad_heat, cad_study
+        doc, sid = self.document(step.get("study"), interfaces if interfaces is not None else step_interfaces(step),
+                                 step.get("also_studies", ()))
+        with T.environment(step.get("env", {})):
+            if sid is None:                       # the steady heat run of version 6, the run without a study
+                return cad_heat.run(doc, step["h_mm"], jobs=T.Jobs()), doc, sid
+            return cad_study.run(doc, sid, step["h_mm"], None, jobs=T.Jobs()), doc, sid
+
+
+class AssemblyModel(Model):
+    """A case's version 13 assembly (CT11): its part definitions from the corpus's fixtures, built step by step with
+    the assembly corpus's edits."""
+
+    def __init__(self, parts):
+        self.doc = {"format": "openphysics-cad", "version": 17, "kind": "assembly", "name": "Contact assembly",
+                    "unit": "mm", "next_id": 1000,
+                    "parts": [dict(id=pid, name=pid, **copy.deepcopy(CORPUS["fixtures"][fx])) for pid, fx in parts.items()],
+                    "instances": [], "constraints": [], "materials": [], "bodies": [], "interfaces": [],
+                    "conditions": [], "studies": []}
+        self.interfaces = []
+
+    def add_instance(self, step):
+        entry = {"id": step["instance"], "part": step["part"]}
+        if step.get("placement"):
+            entry["placement"] = copy.deepcopy(step["placement"])
+        self.doc["instances"].append(entry)
+
+    def add_constraint(self, step):
+        self.doc["constraints"].append(copy.deepcopy(step["constraint"]))
+
+    def set_body(self, step):
+        self.set_material(step)
+
+    def material_of(self, body):
+        entries = {b["body"]: b for b in self.doc["bodies"]}
+        if body not in entries:
+            inst, name = body.split(":", 1)
+            (part,) = [i["part"] for i in self.doc["instances"] if i["id"] == inst]
+            body = f"{part}:{name}"
+        (mat,) = [m for m in self.doc["materials"] if m["id"] == entries[body]["material"]]
+        return mat
+
+
+def step_interfaces(step):
+    if "interfaces" in step:
+        return step["interfaces"]
+    if "interface" in step:
+        return [step["interface"]] if step["interface"] else []
+    return None
+
+
+def not_built(reply):
+    """A refusal this build gives for what it does not do yet (the server's temporary contact_not_built)."""
+    params = reply.get("params") or {}
+    if not reply.get("ok") and params.get("reason") == "contact_not_built":
+        raise NotRun(f"the server refuses it for now: {reply.get('code')} {json.dumps(params)}")
+
+
+# ---- the record --------------------------------------------------------------------------------
+
+class Record:
+    def __init__(self, reply, doc):
+        self.record = record = reply["record"]
+        self.doc = doc
+        f = record["field"]
+        self.nodes = T.arr(f["nodes_m"], "<f8", 3)
+        self.tets = T.arr(f["tetrahedra"], "<u4", 4).astype(np.int64)
+        self.regions = T.arr(f["regions"], "<u4").astype(np.int64)
+        self.names = f["region_names"]
+        self.faces = {t: T.arr(v, "<u4", 3).astype(np.int64) for t, v in f["boundary_faces"].items()}
+        self.u = T.arr(f["displacement_m"], "<f8", 3)
+        self.values = record["values"]
+        self.contacts = self.values.get("contacts", {})
+        self.fields = {t: {"nodes": T.arr(c["nodes"], "<u4").astype(np.int64),
+                           "pressure": T.arr(c["pressure_pa"], "<f8"), "gap": T.arr(c["gap_m"], "<f8")}
+                       for t, c in f.get("contacts", {}).items()}
+        self.umax = float(np.linalg.norm(self.u, axis=1).max()) if len(self.u) else 0.0
+
+    def tris(self, faces):
+        return np.concatenate([self.faces[f] for f in faces])
+
+    def body_nodes(self, body):
+        return np.unique(self.tets[self.regions == self.names.index(body)])
+
+    def slave_triangles(self, tag):
+        """The slave's contact triangles of ``tag``: the faces of the slave body's tetrahedra whose three corners are
+        slave vertices of the pair (the record's boundary faces hold only the exposed parts)."""
+        return tet_faces_on(self.tets[self.regions == self.names.index(self.contacts[tag]["slave"])],
+                            set(self.fields[tag]["nodes"].tolist()))
+
+    def vertex_weights(self, tag):
+        """Each slave vertex's third of the area of its slave triangles (the corpus's weight, section 11.8)."""
+        tris, _ = self.slave_triangles(tag)
+        p = self.nodes[tris]
+        area = 0.5 * np.linalg.norm(np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]), axis=1)
+        w = np.zeros(len(self.nodes))
+        for k in range(3):
+            np.add.at(w, tris[:, k], area / 3)
+        return w[self.fields[tag]["nodes"]], tris
+
+    def largest_edge(self, tag):
+        tris, _ = self.slave_triangles(tag)
+        p = self.nodes[tris]
+        return max(float(np.linalg.norm(p[:, i] - p[:, (i + 1) % 3], axis=1).max()) for i in range(3))
+
+
+def tet_faces_on(tets, nodes):
+    """The faces of ``tets`` whose three corners are all in ``nodes``, each wound so that its normal points away
+    from the tetrahedron's fourth node (outward), as (triangles, opposite nodes)."""
+    faces, opposite = [], []
+    for a, b, c, d in ((0, 1, 2, 3), (0, 1, 3, 2), (0, 2, 3, 1), (1, 2, 3, 0)):
+        tri = tets[:, [a, b, c]]
+        keep = np.all(np.isin(tri, list(nodes)), axis=1)
+        faces.append(tri[keep])
+        opposite.append(tets[keep, d])
+    return np.concatenate(faces), np.concatenate(opposite)
+
+
+def outward(nodes, tris, opposite):
+    """Unit normals of ``tris`` pointing away from ``opposite``."""
+    p = nodes[tris]
+    n = np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0])
+    flip = np.einsum("ij,ij->i", n, nodes[opposite] - p[:, 0]) > 0
+    n[flip] *= -1
+    return n / np.linalg.norm(n, axis=1)[:, None]
+
+
+class Judge:
+    """Collects a case's checks: passed, failed, not run."""
+
+    def __init__(self, cid):
+        self.cid, self.rows = cid, []
+
+    def check(self, label, ok, detail):
+        self.rows.append((label, "passed" if ok else "failed", detail))
+        print(f"  [{'passed' if ok else 'FAILED'}] {label}: {detail}")
+
+    def skip(self, label, why):
+        self.rows.append((label, "not run", why))
+        print(f"  [not run] {label}: {why}")
+
+    def value(self, label, got, want, tol, exact=False):
+        if exact or tol is None:
+            self.check(label, got == want, f"{got!r} (want exactly {want!r})")
+            return
+        kind, t = next(iter(tol.items()))
+        if kind == "rel":
+            err = abs(got - want) / abs(want) if want else abs(got)
+            self.check(label, err <= t, f"{got!r} against {want!r}, relative {err:.3e} (gate {t})")
+        elif kind == "abs":
+            err = abs(got - want)
+            self.check(label, err <= t, f"{got!r} against {want!r}, difference {err:.3e} (gate {t})")
+        else:
+            raise AssertionError(tol)
+
+
+# ---- checks of a run ---------------------------------------------------------------------------
+
+def _vec(label, judge, got, want, tol):
+    got, want = np.asarray(got, float), np.asarray(want, float)
+    if "exact" in tol:
+        judge.check(label, bool(np.all(got == want)), f"{got.tolist()} (want exactly {want.tolist()})")
+        return
+    scale = tol.get("abs_of_norm", 0) * float(np.linalg.norm(want)) + tol.get("abs", 0)
+    err = float(np.linalg.norm(got - want))
+    judge.check(label, err <= scale, f"{got.tolist()} against {want.tolist()}, |difference| {err:.3e} (gate {scale:.3e})")
+
+
+def check_contact(judge, rec, tag, e, label):
+    c = rec.contacts.get(tag)
+    if c is None:
+        judge.check(f"{label} {tag}", False, f"no values.contacts entry (have {list(rec.contacts)})")
+        return
+    umax_mm = rec.umax * 1e3
+    for key, want in e.items():
+        name = f"{label} {tag} {key}"
+        if key in ("normal_force_n", "area_mm2", "paired_area_mm2"):
+            if want.get("exact"):
+                judge.value(name, c[key], want["value"], None, exact=True)
+            else:
+                judge.value(name, c[key], want["value"], want["tol"])
+                if want.get("at_most"):
+                    judge.check(name + " at most", c[key] <= want["value"], f"{c[key]!r} <= {want['value']!r}")
+        elif key == "force_n":
+            _vec(name, judge, c[key], want["value"], want.get("tol", {"exact": True}) if not want.get("exact")
+                 else {"exact": True})
+        elif key == "pressing_vertices":
+            target = c["vertices"] if want == "vertices" else want
+            judge.check(name, c[key] == target, f"{c[key]} of {c['vertices']} (want {target})")
+        elif key == "pressure_pa_every_vertex":
+            p = rec.fields[tag]["pressure"]
+            err = float(np.max(np.abs(p / want["value"] - 1))) if len(p) else math.inf
+            judge.check(name, err <= want["tol"]["rel"], f"{len(p)} vertices, min {p.min()!r} max {p.max()!r}, "
+                        f"largest relative difference {err:.3e} (gate {want['tol']['rel']})")
+        elif key in ("max_gap_mm", "max_overlap_mm"):
+            if "max_of_max_displacement" in want:
+                bound = want["max_of_max_displacement"] * umax_mm
+                judge.check(name, c[key] <= bound, f"{c[key]!r} mm <= {bound:.3e} mm")
+            else:
+                judge.value(name, c[key], want["value"], want["tol"])
+        else:
+            raise AssertionError(key)
+
+
+def piecewise(z_mm, zs, vs):
+    return np.interp(z_mm, zs, vs)
+
+
+def check_run(model, judge, rec, e, label, results):
+    umax = rec.umax
+    v = rec.values
+    for key, want in e.items():
+        name = f"{label} {key}"
+        if key == "displacement_z_m":
+            pl = want["piecewise_linear_in_z"]
+            ref = piecewise(rec.nodes[:, 2] * 1e3, pl["z_mm"], pl["value_m"])
+            err = float(np.abs(rec.u[:, 2] - ref).max())
+            bound = want["tol"]["abs_of_max"] * umax
+            judge.check(name, err <= bound, f"largest |u_z - closed form| {err:.3e} m (gate {bound:.3e} m)")
+        elif key == "displacement_xy_m":
+            err = float(np.abs(rec.u[:, :2]).max())
+            bound = want["tol"]["abs_of_max"] * umax
+            judge.check(name, err <= bound, f"largest |u_x|, |u_y| {err:.3e} m (gate {bound:.3e} m)")
+        elif key == "contacts":
+            for tag, ce in want.items():
+                check_contact(judge, rec, tag, ce, label)
+        elif key == "contact_work_j":
+            bound = want["max_of_load_work"] * abs(v["load_work_j"])
+            judge.check(name, abs(v["contact_work_j"]) <= bound, f"{v['contact_work_j']!r} J (gate {bound:.3e} J)")
+        elif key == "warnings":
+            codes = [w["code"] for w in v.get("warnings", [])]
+            if want == "none":
+                judge.check(name, not codes, f"{codes}")
+            elif "includes" in want:
+                judge.check(name, all(c in codes for c in want["includes"]), f"{codes} includes {want['includes']}")
+            else:
+                judge.check(name, not any(c in codes for c in want["excludes"]), f"{codes} excludes {want['excludes']}")
+        elif key == "max_von_mises_pa":
+            judge.value(name, v["max_von_mises_pa"], want["value"], want["tol"])
+        elif key == "body_max_displacement_mm":
+            for body, w in want.items():
+                got = float(np.linalg.norm(rec.u[rec.body_nodes(body)], axis=1).max()) * 1e3
+                judge.value(f"{name} {body}", got, w["value"], w["tol"])
+        elif key == "contact_pressure_pa":
+            (tag,) = [t for t in rec.contacts]
+            c = rec.contacts[tag]
+            got = c["normal_force_n"] / (c["paired_area_mm2"] * 1e-6)
+            judge.value(name, got, want["value"], want["tol"])
+        elif key == "outer_radial_displacement_m":
+            nodes = np.unique(rec.tris(["body6/revolve5/sketch4/side/e-right"]))
+            x, z = rec.nodes[nodes, 0], rec.nodes[nodes, 2]
+            got = float(np.mean((x * rec.u[nodes, 0] + z * rec.u[nodes, 2]) / np.hypot(x, z)))
+            judge.value(name, got, want["value"], want["tol"])
+        elif key == "tip_deflection_m":
+            tris = rec.tris(["body7/extrude6/sketch5/side/r-right"])
+            p = rec.nodes[tris]
+            area = 0.5 * np.linalg.norm(np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]), axis=1)
+            got = -float((rec.u[tris, 2].mean(axis=1) * area).sum() / area.sum())
+            results[label + ".tip"] = got
+            judge.value(name, got, want["value"], want["tol"])
+        elif key == "slip_m":
+            judge.skip(name, "the slip needs the engine's slave-master pairing at x = 100 mm, read when CT4 runs")
+        elif key == "centre_of_pressure_x_mm":
+            (tag,) = [t for t in rec.contacts]
+            w, _ = rec.vertex_weights(tag)
+            p = rec.fields[tag]["pressure"]
+            x = rec.nodes[rec.fields[tag]["nodes"], 0] * 1e3
+            got = float(np.sum(p * w * x) / np.sum(p * w))
+            edge = rec.largest_edge(tag) * 1e3
+            judge.check(name, abs(got - want["value"]) <= edge, f"{got:.4f} mm against {want['value']} mm "
+                        f"(gate one edge, {edge:.3f} mm)")
+        elif key == "walls_force_n":
+            total = np.sum([rec.contacts[t]["force_n"] for t in ("~body8|body12", "~body12|body16")], axis=0)
+            _vec(name, judge, total, want["value"], want["tol"])
+        elif key == "reported":
+            for what in want:
+                print(f"  reported {what}: " + json.dumps({t: {k: c[k] for k in ("normal_force_n", "area_mm2",
+                                                                              "pressing_vertices", "vertices",
+                                                                              "max_gap_mm")}
+                                                          for t, c in rec.contacts.items()}))
+        else:
+            raise AssertionError(key)
+
+
+def run_step(model, step, judge, results):
+    reply, doc, _ = model.reply(step)
+    not_built(reply)
+    if not reply.get("ok"):
+        judge.check(step["label"], False, f"refused {reply.get('code')} {json.dumps(reply.get('params'))}: "
+                    f"{reply.get('refused')}")
+        return
+    rec = Record(reply, doc)
+    print(f"{step['label']}: {rec.record['result']}, {len(rec.nodes)} nodes, {len(rec.tets)} tetrahedra, largest |u| "
+          f"{rec.umax:.6e} m, contacts {json.dumps(rec.contacts)}, warnings {rec.values.get('warnings')}")
+    results[step["label"]] = (rec, copy.deepcopy(model), step)
+    check_run(model, judge, rec, step["expect"], step["label"], results)
+
+
+# ---- the same-mesh reference -------------------------------------------------------------------
+
+def _coords(rec, nodes):
+    return {tuple(np.round(rec.nodes[n] * 1e12).astype(np.int64)) for n in nodes}
+
+
+def _where(keys):
+    def inside(q):
+        pts = np.round(np.asarray(q).reshape(3, -1).T * 1e12).astype(np.int64)
+        return np.array([tuple(p) in keys for p in pts]).reshape(np.asarray(q).shape[1:])
+    return inside
+
+
+def reference_solve(model, rec, order):
+    """The record's mesh solved again by cad_contact_reference.py with the document's supports, loads and contacts."""
+    import cad_contact_reference as R
+    bodies = [b["body"] for b in rec.doc["bodies"] if b["body"] in rec.names]
+    index = {b: k for k, b in enumerate(bodies)}
+    body_of_tet = np.array([index[rec.names[g]] for g in rec.regions])
+    young = [model.material_of(b)["young_modulus"] for b in bodies]
+    nu = [model.material_of(b)["poisson_ratio"] for b in bodies]
+    P = R.Problem(rec.nodes, rec.tets, body_of_tet, young, nu, order)
+    face_body = {}
+    for ref in rec.faces:
+        face_body[ref] = ref.split("/")[0]
+    for c in rec.doc["conditions"]:
+        for ref in c["faces"]:
+            k = index[face_body[ref]]
+            tris = rec.faces[ref]
+            where = _where(_coords(rec, np.unique(tris)))
+            if c["kind"] == "fixed":
+                P.fix(k, where, [0, 1, 2])
+            elif c["kind"] == "symmetry":
+                p = rec.nodes[tris]
+                n = np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]).sum(axis=0)
+                axis = int(np.argmax(np.abs(n)))
+                assert np.abs(n[axis]) > (1 - 1e-9) * np.linalg.norm(n), f"symmetry face {ref} not axis-aligned"
+                P.fix(k, where, [axis])
+            elif c["kind"] == "displacement":
+                for a, key in enumerate(("dx", "dy", "dz")):
+                    if key in c:
+                        P.fix(k, where, [a], c[key] * 1e-3)
+            elif c["kind"] == "force":
+                P.force(k, where, [c["fx"], c["fy"], c["fz"]])
+            elif c["kind"] == "pressure":
+                P.pressure(k, where, c["pa"])
+    for i in rec.doc["interfaces"]:
+        if i["state"] != "contact":
+            continue
+        s, m = i["bodies"]
+        tag = next(t for t in rec.fields if set(t[1:].split("|")) == {s, m})
+        P.contact(index[s], index[m], _where(_coords(rec, rec.fields[tag]["nodes"])))
+    return P, R.solve(P)
+
+
+def same_mesh_reference(model, step, judge, results):
+    from crosscheck import require_tool
+    require_tool("scikit-fem")
+    if step["label"] not in results:
+        raise NotRun(f"its run {step['label']} did not give a record")
+    rec, m, run = results[step["label"]]
+    order = run["study"].get("element_order", 1)
+    try:
+        P, r = reference_solve(m, rec, order)
+    except (KeyError, ValueError, AssertionError, StopIteration) as exc:
+        judge.check(f"{step['label']} reference", False, f"not compared: the record's mesh cannot be read whole "
+                    f"({exc!r})")
+        return
+    (tag,) = list(rec.fields)
+    c = rec.contacts[tag]
+    ref_force = float(r["normal_force"][0])
+    ref_area = float(r["weight"][r["pressure"] > 0].sum()) * 1e6
+    ref_umax = float(np.linalg.norm(r["u"][P.basis.nodal_dofs].T, axis=1).max()) * 1e3
+    print(f"  reference: force {ref_force!r} N, pressing {int(r['active'].sum())} of {len(r['pressure'])}, area "
+          f"{ref_area:.4f} mm2, largest |u| {ref_umax:.6e} mm, largest gap {r['gap'].max() * 1e3:.6e} mm; record: force "
+          f"{c['normal_force_n']!r} N, pressing {c['pressing_vertices']} of {c['vertices']}, area {c['area_mm2']!r} mm2, "
+          f"largest |u| {rec.umax * 1e3:.6e} mm, largest gap {c['max_gap_mm']!r} mm")
+    e = step["expect"]
+    edge = rec.largest_edge(tag) * 1e3
+    for key, want in e.items():
+        name = f"{step['label']} reference {key}"
+        if key == "area_mm2":
+            bound = 10.0 * edge
+            judge.check(name, abs(c["area_mm2"] - ref_area) <= bound, f"record {c['area_mm2']:.4f}, reference "
+                        f"{ref_area:.4f} mm2 (gate one ring, 10 mm x {edge:.3f} mm = {bound:.3f} mm2)")
+        elif key == "pressing_vertices":
+            judge.check(name, *pressing_agree(rec, tag, P, r))
+        elif key == "max_gap_mm":
+            half = dict(run, h_mm=run["h_mm"] / 2)
+            reply, doc, _ = m.reply(half)
+            if not reply.get("ok"):
+                judge.check(name, False, f"the run at h/2 was refused: {reply.get('code')} {reply.get('params')}")
+                continue
+            rec2 = Record(reply, doc)
+            _, r2 = reference_solve(m, rec2, order)
+            g1, g2 = float(r["gap"].max()) * 1e3, float(r2["gap"].max()) * 1e3
+            tol = max(2 * abs(g2 - g1) / g1, 0.05)
+            err = abs(c["max_gap_mm"] / g1 - 1)
+            judge.check(name, err <= tol, f"record {c['max_gap_mm']:.6e} mm, reference {g1:.6e} mm (at h/2 {g2:.6e}, "
+                        f"{len(rec2.tets)} tetrahedra), relative {err:.3e} (gate twice the reference's change, at "
+                        f"least 0.05: {tol:.4f})")
+        elif key == "centre_of_pressure_x_mm":
+            w, _ = rec.vertex_weights(tag)
+            p = rec.fields[tag]["pressure"]
+            x = rec.nodes[rec.fields[tag]["nodes"], 0] * 1e3
+            got = float(np.sum(p * w * x) / np.sum(p * w))
+            judge.check(name, abs(got - want["value"]) <= edge, f"{got:.4f} mm against {want['value']} mm "
+                        f"(one edge {edge:.3f} mm)")
+        elif key == "max_displacement_mm":
+            err = abs(rec.umax * 1e3 / ref_umax - 1)
+            judge.check(name, err <= want["tol"]["rel"], f"record {rec.umax * 1e3:.6e}, reference {ref_umax:.6e} mm, "
+                        f"relative {err:.3e} (gate {want['tol']['rel']})")
+        elif key == "normal_force_n":
+            err = abs(c["normal_force_n"] / ref_force - 1)
+            judge.check(name, err <= want["tol"]["rel"], f"record {c['normal_force_n']!r}, reference {ref_force!r} N, "
+                        f"relative {err:.3e} (gate {want['tol']['rel']})")
+        elif key == "if_mesh_not_whole":
+            pass
+        else:
+            raise AssertionError(key)
+
+
+def pressing_agree(rec, tag, P, r):
+    """The record's pressing vertices differ from the reference's only within one slave triangle of the boundary of
+    the reference's pressing set."""
+    keys = [tuple(np.round(rec.nodes[n] * 1e12).astype(np.int64)) for n in rec.fields[tag]["nodes"]]
+    vx = P.mesh.p[:, r["vertex"]].T
+    ref = {tuple(np.round(q * 1e12).astype(np.int64)): bool(a) for q, a in zip(vx, r["pressure"] > 0)}
+    mine = rec.fields[tag]["pressure"] > 0
+    theirs = np.array([ref.get(k, False) for k in keys])
+    _, tris = rec.vertex_weights(tag)
+    pos = {int(n): i for i, n in enumerate(rec.fields[tag]["nodes"])}
+    boundary = set()
+    for t in tris:
+        idx = [pos[int(n)] for n in t]
+        if len({bool(theirs[i]) for i in idx}) > 1:
+            boundary |= set(idx)
+    differ = np.flatnonzero(mine != theirs)
+    outside = [int(i) for i in differ if i not in boundary]
+    return not outside, f"{len(differ)} vertices differ, {len(outside)} of them away from the reference's boundary"
+
+
+# ---- refusals ----------------------------------------------------------------------------------
+
+def _flat(x):
+    return [y for z in x for y in _flat(z)] if isinstance(x, list) else [x]
+
+
+def _motion(entry_motion, centroid=None):
+    """A rigid motion r(x) (x in mm) of version 11 section 9's kinds; ``other`` is the rotation vector and the
+    translation of the group's centroid (mm)."""
+    if entry_motion["kind"] == "other":
+        w, t = np.asarray(entry_motion["rotation"], float), np.asarray(entry_motion["translation_mm"], float)
+        return lambda x: t + np.cross(w, np.asarray(x) - centroid)
+    e = np.eye(3)["xyz".index(entry_motion["axis"])]
+    if entry_motion["kind"] == "translation":
+        return lambda x: np.broadcast_to(e, np.shape(x))
+    point = np.asarray(entry_motion["point_mm"], float)
+    return lambda x: np.cross(e, np.asarray(x) - point)
+
+
+def check_params(judge, label, got, want, tol_paths):
+    def walk(g, w, path):
+        if isinstance(w, str) and w in ("not gated", "certificate"):
+            return True
+        if isinstance(w, dict):
+            return isinstance(g, dict) and set(g) == set(w) and all(walk(g[k], w[k], f"{path}/{k}") for k in w)
+        if isinstance(w, list):
+            return isinstance(g, list) and len(g) == len(w) and all(walk(a, b, f"{path}/{i}")
+                                                                    for i, (a, b) in enumerate(zip(g, w)))
+        if path.lstrip("/") in tol_paths:
+            return abs(g - w) <= tol_paths[path.lstrip("/")]["abs"]
+        if "/point_mm/" in path:             # a gated point: within 1e-6 mm (the corpus page's tolerances)
+            return isinstance(g, (int, float)) and abs(g - w) <= 1e-6
+        return g == w
+    judge.check(label, walk(got, want, ""), f"got {json.dumps(got)}, want {json.dumps(want)}")
+
+
+def certificate(model, judge, label, step, doc, got):
+    """A contact_lifts motion checked as the balance's certificate (the step's certificate): a mesh of the same
+    model, its pairs separated and every body held on one face that touches no other body (for meshing only; the case's
+    own supports and loads are read from its document and found on that mesh's faces), gives the points it is judged
+    at."""
+    from simcase.studio import cad_replay, cad_study
+    entry = got["free"][0]["moves"]
+    named = [b for g in entry for b in g["bodies"]]
+    want_bodies = step["params"]["bodies"]
+    judge.check(f"{label} certificate moves_only", named == want_bodies and len(got["free"]) == 1,
+                f"entry moves {named}, want only {want_bodies}")
+    mesh_doc = copy.deepcopy(doc)
+    replay = cad_replay.replay(mesh_doc)
+    used = {f for i in replay.get("contacts", []) for f in _flat(i["faces"])}
+    first = {b["id"]: next(f["reference"] for f in b["face_table"] if f["reference"] not in used)
+             for b in replay["bodies"]}
+    mesh_doc["interfaces"] = [dict(i, state="separated") if i["state"] == "contact" else i
+                              for i in mesh_doc["interfaces"]]
+    mesh_doc["conditions"] = [{"id": "bc80", "kind": "fixed", "faces": list(first.values()), "unresolved": []}]
+    mesh_doc["studies"] = [{"id": STUDY, "name": "Mesh", "kind": "structural"}]
+    reply = cad_study.run(mesh_doc, STUDY, step["h_mm"], None, jobs=T.Jobs())
+    assert reply.get("ok"), reply
+    rec = Record(reply, mesh_doc)
+    motions = {}
+    for g in entry:
+        tets = rec.tets[np.isin(rec.regions, [rec.names.index(b) for b in g["bodies"]])]
+        p = rec.nodes[tets] * 1e3
+        vol = np.abs(np.einsum("ij,ij->i", np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]), p[:, 3] - p[:, 0])) / 6
+        centroid = (p.mean(axis=1) * vol[:, None]).sum(axis=0) / vol.sum()
+        for b in g["bodies"]:
+            motions[b] = _motion(g["motion"], centroid)
+
+    def r_at(body, pts):
+        return motions[body](pts * 1e3) if body in motions else np.zeros_like(pts)
+    rmax = max(float(np.linalg.norm(r_at(b, rec.nodes[rec.body_nodes(b)]), axis=1).max()) for b in rec.names)
+    work, scale = 0.0, 0.0
+    for c in doc["conditions"]:
+        for ref in c["faces"]:
+            body = ref.split("/")[0]
+            tris = rec.faces[ref]
+            p = rec.nodes[tris]
+            n2 = np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0])
+            area = 0.5 * np.linalg.norm(n2, axis=1)
+            rmean = r_at(body, p.mean(axis=1))
+            if c["kind"] == "force":
+                F = np.array([c["fx"], c["fy"], c["fz"]])
+                work += float(F @ (rmean * area[:, None]).sum(axis=0) / area.sum())
+                scale += float(np.linalg.norm(F)) * rmax
+            elif c["kind"] == "pressure":
+                work += float(-c["pa"] * np.sum(0.5 * n2 * rmean))
+                scale += c["pa"] * area.sum() * rmax
+    judge.check(f"{label} certificate load_work", work > 1e-9 * scale, f"work {work:.6e} (scale {scale:.3e})")
+    worst = 0.0
+    for info in replay.get("contacts", []):
+        entry_i = next((i for i in doc["interfaces"] if i["state"] == "contact"
+                        and set(i["bodies"]) == set(info["bodies"])), None)
+        if entry_i is None:
+            continue
+        s, m = entry_i["bodies"]
+        ns, nm = rec.body_nodes(s), rec.body_nodes(m)
+        master_at = {tuple(np.round(rec.nodes[n] * 1e12).astype(np.int64)) for n in nm}
+        twins = {int(n) for n in ns if tuple(np.round(rec.nodes[n] * 1e12).astype(np.int64)) in master_at}
+        tris, opp = tet_faces_on(rec.tets[rec.regions == rec.names.index(s)], twins)
+        n = outward(rec.nodes, tris, opp)
+        p = rec.nodes[tris]
+        for k in range(3):
+            close = np.einsum("ij,ij->i", r_at(m, p[:, k]) - r_at(s, p[:, k]), n)
+            worst = min(worst, float(close.min()) if len(close) else 0.0)
+    judge.check(f"{label} certificate closes_no_vertex", worst >= -1e-9 * rmax,
+                f"least (r_m - r_s) . n_s {worst:.3e} (gate {-1e-9 * rmax:.3e})")
+    moved = 0.0
+    for c in doc["conditions"]:
+        if c["kind"] not in SUPPORTS:
+            continue
+        for ref in c["faces"]:
+            body = ref.split("/")[0]
+            tris = rec.faces[ref]
+            pts = rec.nodes[np.unique(tris)]
+            r = r_at(body, pts)
+            if c["kind"] == "fixed":
+                moved = max(moved, float(np.abs(r).max()))
+            elif c["kind"] == "displacement":
+                comps = [a for a, key in enumerate(("dx", "dy", "dz")) if key in c]
+                moved = max(moved, float(np.abs(r[:, comps]).max()) if comps else 0.0)
+            else:
+                p = rec.nodes[tris]
+                n = np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]).sum(axis=0)
+                moved = max(moved, float(np.abs(r @ (n / np.linalg.norm(n))).max()))
+    judge.check(f"{label} certificate moves_no_support", moved <= 1e-9 * rmax,
+                f"largest support motion {moved:.3e} (gate {1e-9 * rmax:.3e})")
+
+
+def refused(model, step, judge, results):
+    m = copy.deepcopy(model)
+    if "document_version" in step:
+        m.doc["version"] = step["document_version"]
+    reply, doc, _ = m.reply(step)
+    label = step.get("label") or step.get("why", "refusal")
+    print(f"{label}: {reply.get('code')} path {reply.get('path')} params {json.dumps(reply.get('params'))}")
+    if reply.get("ok"):
+        judge.check(label, False, f"solved, not refused (want {step['code']})")
+        return
+    not_built(reply)
+    judge.check(f"{label} code", reply.get("code") == step["code"], f"{reply.get('code')} (want {step['code']})")
+    if "path" in step:
+        judge.check(f"{label} path", reply.get("path") == step["path"], f"{reply.get('path')} (want {step['path']})")
+    if "params" in step:
+        want = copy.deepcopy(step["params"])
+        got = copy.deepcopy(reply.get("params") or {})
+        for k, v in list(want.items()):
+            if isinstance(v, str) and v.startswith("> "):
+                judge.check(f"{label} {k}", isinstance(got.get(k), (int, float)) and v[2:] != "", f"{got.get(k)} {v}")
+                want[k] = got.get(k)
+            elif isinstance(v, str) and v in ("as set",):
+                want[k] = got.get(k)
+        check_params(judge, f"{label} params", got, want, step.get("params_tol", {}))
+        if step.get("certificate") and got.get("free"):
+            certificate(m, judge, label, step, doc, got)
+    if "when" in step:
+        print(f"  when: {step['when']} (not observable from the reply)")
+
+
+# ---- comparisons -------------------------------------------------------------------------------
+
+def _strip(x):
+    if isinstance(x, dict):
+        return {k: _strip(v) for k, v in x.items() if k not in NOT_COMPARED}
+    if isinstance(x, list):
+        return [_strip(v) for v in x]
+    return x
+
+
+def _differences(a, b, path="", out=None, limit=8):
+    out = [] if out is None else out
+    if len(out) >= limit:
+        return out
+    if isinstance(a, dict) and isinstance(b, dict):
+        for k in sorted(set(a) | set(b)):
+            if k not in a or k not in b:
+                out.append(f"{path}/{k} only in {'first' if k in a else 'second'}")
+            else:
+                _differences(a[k], b[k], f"{path}/{k}", out, limit)
+    elif isinstance(a, list) and isinstance(b, list) and len(a) == len(b):
+        for i, (x, y) in enumerate(zip(a, b)):
+            _differences(x, y, f"{path}/{i}", out, limit)
+    elif a != b:
+        out.append(f"{path}: {str(a)[:80]} != {str(b)[:80]}")
+    return out
+
+
+def records_equal(model, step, judge, results):
+    replies = []
+    for entry in step["interfaces"]:
+        reply, _, _ = model.reply(step, interfaces=[entry])
+        not_built(reply)
+        if not reply.get("ok"):
+            judge.check(step["label"], False, f"{entry['state']}: refused {reply.get('code')} "
+                        f"{json.dumps(reply.get('params'))}: {reply.get('refused')}")
+            return
+        replies.append(reply["record"])
+    a, b = (_strip(r) for r in replies)
+    diff = _differences(a, b)
+    judge.check(f"{step['label']} bit for bit", not diff, "equal" if not diff else "; ".join(diff))
+    judge.check(f"{step['label']} mesh key", replies[0].get("mesh_key") == replies[1].get("mesh_key"),
+                f"{replies[0].get('mesh_key')} / {replies[1].get('mesh_key')}")
+    named = json.dumps(replies[0].get("values", {})).count('"contact"')
+    print(f"  the contact run's values name 'contact' {named} times")
+
+
+def compare_runs(step, judge, results):
+    (a, _, _), (b, _, _) = (results[x] for x in step["labels"])
+    if a.u.shape != b.u.shape:
+        judge.check(f"compare {step['labels']}", False, "meshes differ")
+        return
+    err = float(np.abs(a.u - b.u).max())
+    bound = step["tol"]["abs_of_max"] * a.umax
+    judge.check(f"compare {step['labels']}", err <= bound, f"largest difference {err:.3e} m (gate {bound:.3e})")
+
+
+def sweep(model, step, judge, results):
+    """The sweep through the server's routes; each point's summary against the single run of its document, bit for
+    bit, and the point of 10 MPa judged as CT1."""
+    from simcase.studio import cad_study, cad_sweep
+    doc, sid = model.document(step["study"], step_interfaces(step))
+    cid = next(c["id"] for c in doc["conditions"] if c["kind"] == "pressure")
+    entry = {"id": SWEEP, "name": "Sweep", "kind": "sweep", "study": sid,
+             "parameter": dict(step["sweep"]["parameter"], condition=cid), "values": list(step["sweep"]["values"])}
+    doc["studies"].append(entry)
+    view = T.job(doc, SWEEP, step["h_mm"])
+    if view.get("status") != "done":
+        judge.check(step["label"], False, json.dumps({k: view.get(k) for k in ("status", "code", "params", "refused")}))
+        return
+    for k, point in enumerate(view["record"]["values"]["points"]):
+        single = cad_sweep.sweep_point(doc, entry, k)
+        reply = cad_study.run(single, sid, step["h_mm"], None, jobs=T.Jobs())
+        if point.get("status") != "done" or not reply.get("ok"):
+            judge.check(f"{step['label']} point {k}", False, f"point {point.get('status')}, single "
+                        f"{reply.get('code')} {reply.get('params')}")
+            continue
+        mine = [(n, float(v).hex() if isinstance(v, float) else v) for n, v in point["summary"]]
+        theirs = [(n, float(v).hex() if isinstance(v, float) else v) for n, v in cad_sweep.record_summary(reply["record"])]
+        judge.check(f"{step['label']} point {k} ({point['value']})", mine == theirs,
+                    "summary bit for bit as the single run" if mine == theirs else f"{mine} != {theirs}")
+        if point["value"] == 1e7:
+            check_run(model, judge, Record(reply, single), step["expect"]["point_1e7"], f"{step['label']} 1e7", results)
+
+
+# ---- the case ----------------------------------------------------------------------------------
+
+def run_case(cid):
+    case = CASES[cid]
+    judge = Judge(cid)
+    if case.get("start") is None and "parts" not in case or str(case.get("start", "")).startswith("step:"):
+        why = {"CT10": "compares other corpora on two builds (records_unchanged, run separately)",
+               "CT13": "an imported STEP file at order 2"}.get(cid, "not handled by this runner yet")
+        judge.skip(cid, why)
+        return judge
+    model = AssemblyModel(case["parts"]) if "parts" in case else Model(case["start"])
+    results = {}
+    for step in case["steps"]:
+        op = step["op"]
+        label = step.get("label", op)
+        try:
+            if op == "set_material":
+                model.set_material(step)
+            elif op == "set_condition":
+                model.set_condition(step)
+            elif op == "set_interface":
+                model.set_interface(step)
+            elif op == "start":
+                model.start(step["fixture"])
+            elif op in ("add_instance", "add_constraint", "set_body"):
+                getattr(model, op)(step)
+            elif op == "run":
+                run_step(model, step, judge, results)
+            elif op == "refused":
+                refused(model, step, judge, results)
+            elif op == "same_mesh_contact_reference":
+                same_mesh_reference(model, step, judge, results)
+            elif op == "records_equal":
+                records_equal(model, step, judge, results)
+            elif op == "compare_runs":
+                if all(x in results for x in step["labels"]):
+                    compare_runs(step, judge, results)
+                else:
+                    raise NotRun(f"a run of {step['labels']} gave no record")
+            elif op == "ratio":
+                keys = [f"{x}.tip" for x in step["of"]]
+                if not all(k in results for k in keys):
+                    raise NotRun("a run it divides gave no record")
+                got = results[keys[0]] / results[keys[1]]
+                judge.value(f"ratio {step['of']}", got, step["value"], step["tol"])
+            elif op == "sweep":
+                sweep(model, step, judge, results)
+            else:
+                raise AssertionError(op)
+        except NotRun as why:
+            judge.skip(label, str(why))
+    return judge
+
+
+@pytest.mark.parametrize("cid", RUN)
+def test_case(native, cid):
+    judge = run_case(cid)
+    failed = [r for r in judge.rows if r[1] == "failed"]
+    skipped = [r for r in judge.rows if r[1] == "not run"]
+    print(f"{cid}: {sum(r[1] == 'passed' for r in judge.rows)} passed, {len(failed)} failed, {len(skipped)} not run")
+    assert not failed, failed
+    if skipped:
+        pytest.skip(f"{len(skipped)} steps not run: " + "; ".join(f"{a}: {c}" for a, _, c in skipped))
