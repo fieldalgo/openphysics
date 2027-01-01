@@ -12,6 +12,7 @@
 // shown and kept as written. The unit spellings accepted are the reader's own (each is checked against
 // Document.validate by the tests).
 import {writtenNumber,listedTimes} from './workspace-number.mjs';
+import {OFFSETS} from './workspace-unit-menus.mjs';
 
 export const ID='species2d';
 export const KIND='species.transport2d';
@@ -90,7 +91,8 @@ export const UNITS=Object.freeze({
  flux:{'mol/(m^2 s)':1,'mol/(cm^2 s)':1e4},transfer:{'m/s':1,'mm/s':1e-3,'cm/s':1e-2},temperature:{K:1,degC:1},
  length:{m:1,mm:1e-3,cm:1e-2},time:{s:1}});
 const QNUM=/^\s*([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)\s*(\S.*)?$/;
-/** "<number> <unit>" of a kind: {text, value}; refused in named words. */
+/** "<number> <unit>" of a kind: {text, value, si}; refused in named words. The sign is judged on the SI value, a
+ * temperature's absolute one (25 degC is 298.15 K), as the reader judges it. */
 export function quantity(raw,kind,what,{sign='any'}={}){
  const m=QNUM.exec(String(raw??'')),units=UNITS[kind],first=Object.keys(units)[0];
  if(!m)fail(`Enter ${what} as a number and a unit such as 1 ${first}.`);
@@ -98,10 +100,12 @@ export function quantity(raw,kind,what,{sign='any'}={}){
  const u=(m[2]??'').trim();
  if(!u)fail(`Give ${what} a unit (${Object.keys(units).join(', ')}).`);
  if(!(u in units))fail(`${u} is not a unit of ${what} (${Object.keys(units).join(', ')}).`);
- const What=what[0].toUpperCase()+what.slice(1);
- if(sign==='positive'&&!(v>0))fail(`${What} must be above 0.`);
- if(sign==='nonnegative'&&!(v>=0))fail(`${What} must be 0 or above.`);
- return {text:`${writtenNumber(m[1])} ${u}`,value:v};
+ const What=what[0].toUpperCase()+what.slice(1),si=v*units[u]+(kind==='temperature'?OFFSETS[u]??0:0);
+ if(kind==='temperature'&&sign==='positive'&&!(si>0))
+  fail(`${What} must be above 0 K${u==='K'?'':`: ${writtenNumber(m[1])} ${u} is ${Number(si.toPrecision(6))} K`}.`);
+ if(sign==='positive'&&!(si>0))fail(`${What} must be above 0.`);
+ if(sign==='nonnegative'&&!(si>=0))fail(`${What} must be 0 or above.`);
+ return {text:`${writtenNumber(m[1])} ${u}`,value:v,si};
 }
 const speciesOf=(e,nm)=>isObject(e.species?.[nm])?e.species[nm]:fail(`No species named ${nm}.`);
 
