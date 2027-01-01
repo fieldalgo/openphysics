@@ -773,3 +773,18 @@ def test_u9_a_plate_no_longer_touches_an_absorber_that_was_removed():
     one = ask("remove", both, "porous.rear", button="rear")["doc"]
     assert sound(one)["perforated_plates"]["plate"]["porous_contact"] is True
     assert "porous_contact" not in sound(ask("remove", one, "porous.middle", button="middle")["doc"])["perforated_plates"]["plate"]
+
+
+def test_u9_a_film_that_an_absorber_was_put_against_can_be_removed():
+    """The gas before the film becomes an absorber: no field holds the film any more, and the run refuses it."""
+    start = EVERYTHING()
+    del sound(start)["perforated_plates"]
+    assert ask("remove", start, "porous.lining", button="lining")["buttons"] == ["lining"]       # a film on the gas has its field
+    full = {"what": "absorber", "region": "rear", "model": "delany_bazley_miki", "airflow_resistivity": "20000 Pa s/m^2"}
+    got = ask("submit", start, "add_layer", fill=full)["doc"]
+    assert "bonded_sheets.face" in str(accepted(got)) and ask("paths", got, paths=["physics.sound.bonded_sheets.face"]) == ["porous.lining"]
+    answer = ask("remove", got, "porous.lining", button="face")
+    assert answer["buttons"] == ["face", "lining"] and "between two absorbers" in answer["says"]
+    assert "bonded_sheets" not in sound(answer["doc"]) and "bonded_sheets" not in str(accepted(answer["doc"]))
+    assert {**sound(got), "bonded_sheets": None} == {**sound(answer["doc"]), "bonded_sheets": None}
+    assert answer["doc"]["geometry"] == got["geometry"]
