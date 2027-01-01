@@ -323,7 +323,7 @@ def _inputs(spec: dict, tree: dict | None) -> list[_Input]:
 def _resolve(tree: dict, path: str, where: str) -> tuple[tuple, str]:
     """(the leaf's identity, its registry quantity) by the sweep's own path rule, so two spellings of
     one leaf are one leaf (a boundary name with dots, the reader's quoted spelling)."""
-    from .sweep import _leaf, _material_slot, _spellings
+    from .sweep import _leaf, _material_slot, _spellings, component_slot
     if not _spellings(tree, path):
         raise UncertaintyError(where, f"{path!r} names nothing in the model")
     try:
@@ -331,6 +331,8 @@ def _resolve(tree: dict, path: str, where: str) -> tuple[tuple, str]:
     except DocumentError as exc:
         raise UncertaintyError(where, str(exc)) from None
     keys = _spellings(tree, path)[0]
+    if component_slot(tree, keys) is not None:
+        raise UncertaintyError(where, f"{path!r} is one component of a vector; only a value of one number is taken here")
     if keys[0] == "geometry":
         quantity = "length"
     elif keys[0] == "materials":

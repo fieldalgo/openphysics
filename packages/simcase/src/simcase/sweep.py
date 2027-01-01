@@ -149,7 +149,9 @@ def _spellings(tree, parameter: str) -> list[list]:
     Dotted: ``physics.<entry>.<key>``, and when ``<key>`` holds an object the whole remainder is one
     name, dots included (a boundary name such as ``via.z1``). The reader's own spelling, as its
     diagnostics and ``resolved_inputs()`` write a path: a name that is not a plain word quoted in
-    brackets (``physics.heat.heat_source_density["Si (top)"]``), an index in brackets."""
+    brackets (``physics.heat.heat_source_density["Si (top)"]``), an index in brackets. Last, a component of the
+    dotted reading: ``physics.<entry>.<key>.<name>[<n>]`` and ``physics.<entry>.<key>.<name>.<x>``, dots in the name
+    included."""
     from .reader import split_path
     found = []
     head = parameter.split(".", 3)
@@ -161,6 +163,12 @@ def _spellings(tree, parameter: str) -> list[list]:
         found.append(split_path(parameter))
     except ValueError:
         pass
+    component = re.fullmatch(r"(.+)\[([0-9]{1,9})\]|(.+)\.([^.]+)", parameter)
+    if component is not None:
+        whole, last = (component[1], int(component[2])) if component[1] else (component[3], component[4])
+        head = whole.split(".", 3)
+        if head[0] == "physics" and len(head) == 4 and isinstance(_lookup(tree, head), (list, dict)):
+            found.append([*head, last])
     return [keys for i, keys in enumerate(found) if keys not in found[:i] and _lookup(tree, keys) is not _MISSING]
 
 
@@ -176,6 +184,7 @@ def _leaf(tree: dict, parameter) -> tuple[dict, str]:
         _refuse("E-CONTRACT", "parameter", "only a geometry parameter or a physics quantity can be swept; "
                                            f"{_shown(parameter)} is neither")
     if not readings:
+        _no_component(tree, parameter)
         _names_nothing(parameter)
     keys = readings[0]
     if block == "geometry":
@@ -183,11 +192,16 @@ def _leaf(tree: dict, parameter) -> tuple[dict, str]:
             _refuse("E-CONTRACT", "parameter", f"{_shown(parameter)} is not a value that can be swept; sweep the "
                                                "parameter that feeds it (geometry.parameters.<name>.value)")
         return _lookup(tree, keys[:3]), "value"
-    if len(keys) > 4 or not all(isinstance(key, str) for key in keys):
+    component = component_slot(tree, keys) is not None
+    if not component and (len(keys) > 4 or not all(isinstance(key, str) for key in keys)):
+        _no_component(tree, parameter)
         _names_nothing(parameter)                     # deeper than a name under a key: not a leaf of this slice
     leaf = _lookup(tree, keys)
-    if len(keys) < 3 or isinstance(leaf, bool) or not (isinstance(leaf, str) or _is_number(leaf)) \
+    if component:
+        pass                                          # one number or quantity text of a vector
+    elif len(keys) < 3 or isinstance(leaf, bool) or not (isinstance(leaf, str) or _is_number(leaf)) \
             or not _single_quantity(tree, keys):
+        _no_component(tree, parameter)
         _not_single(parameter)
     study = tree.get("study")
     if isinstance(study, dict) and isinstance(study.get("parameter"), str) and "values" in study \
@@ -195,6 +209,118 @@ def _leaf(tree: dict, parameter) -> tuple[dict, str]:
         _refuse("E-CONTRACT", "parameter", f"{_shown(parameter)} is already swept by this document's study "
                                            "(study.parameter); a run would use the study's values, not the point's")
     return _lookup(tree, keys[:-1]), keys[-1]
+
+
+# -- one component of a vector ------------------------------------------------------------------
+
+def _quantity_slot(tree: dict, keys: list) -> dict | None:
+    """The quantity slot with which the entry's own kind reads ``physics.<entry>...`` at ``keys``, or None."""
+    from .registry import kind_of_type
+    from .slots import table_for
+    entry = _lookup(tree, keys[:2]) if len(keys) > 2 and keys[0] == "physics" else None
+    kind_name = entry.get("type") if isinstance(entry, dict) else None
+    kind = kind_of_type(kind_name) if isinstance(kind_name, str) else None
+    if kind is None or kind.slots is None:
+        return None
+    found = table_for(kind).match(keys, tree)
+    return found[0] if len(found) == 1 and found[0]["kind"] == "quantity" else None
+
+
+def _vector_slot(tree: dict, keys: list) -> dict | None:
+    """``_quantity_slot`` of a value that can be written with components: a short list (``["1 Pa", "0 Pa"]``) or an
+    object of named ones (``{"x": "0 mm"}``). A range ``[lower, upper]`` has bounds, not components."""
+    slot = _quantity_slot(tree, keys)
+    forms = set(slot.get("forms", ())) if slot is not None and not slot.get("range") else ()
+    return slot if "SL" in forms or "CO" in forms else None
+
+
+def component_slot(tree: dict, keys: list) -> dict | None:
+    """The slot of the vector whose one component ``keys`` names: ``[..., 0]`` of a short list, or ``[..., "x"]`` of an
+    object with that component, where the component is a text or a number; else None."""
+    slot = _vector_slot(tree, keys[:-1])
+    if slot is None:
+        return None
+    holder, leaf = _lookup(tree, keys[:-1]), _lookup(tree, keys)
+    written = isinstance(holder, list) and "SL" in slot["forms"] or (
+        isinstance(holder, dict) and "CO" in slot["forms"] and keys[-1] in slot.get("components", ()))
+    return slot if written and (isinstance(leaf, str) or _is_number(leaf)) else None
+
+
+def _widely(tree: dict, parameter: str) -> list | None:
+    """The keys a path names when each object may take the whole remainder as one name, at any depth: what a path
+    with an unquoted name under a nested key meant. For a refusal's words only."""
+    from .reader import split_path
+    try:
+        keys = split_path(parameter)
+        if _lookup(tree, keys) is not _MISSING:
+            return keys
+    except ValueError:
+        pass
+    keys, rest = [], parameter
+    while rest:
+        node = _lookup(tree, keys)
+        name = rest if isinstance(node, dict) and rest in node else rest.split(".", 1)[0]
+        if not isinstance(node, dict) or name not in node:
+            return None
+        keys, rest = [*keys, name], rest[len(name) + 1:]
+    return keys
+
+
+def _no_component(tree: dict, parameter: str) -> None:
+    """Refuse a path that has to do with a vector in the words of ``component_words``."""
+    words = component_words(tree, parameter)
+    if words is not None:
+        _refuse("E-CONTRACT", "parameter", words)
+
+
+def component_words(tree: dict, parameter: str) -> str | None:
+    """Why ``parameter``, which names a vector or asks for a component, is not one component that can be swept, and
+    the path to write instead; None when it has nothing to do with a vector."""
+    from .reader import display_path
+    shown = _shown(parameter)
+    asked = re.fullmatch(r"(.+)\[([^\[\]\"]*)\]", parameter) or re.fullmatch(r"(.+)()\.([^.\[\]]+)", parameter)
+    keys = _widely(tree, parameter)
+    if keys is None and asked is None:
+        return None
+    whole = keys is not None and _vector_slot(tree, keys) is not None
+    if not whole:                                     # a component of something: look at what it is asked of
+        number = asked[2] if asked is not None and asked.lastindex == 2 else None
+        name = asked[3] if asked is not None and asked.lastindex == 3 else None
+        keys = None if asked is None else _widely(tree, asked[1])
+        if keys is None:
+            return None
+        if keys[-1] == "value" and _vector_slot(tree, keys[:-1]) is not None:
+            keys = keys[:-1]                          # of a vector written with its accept
+        slot = _quantity_slot(tree, keys)
+        if slot is not None and number is not None and isinstance(_lookup(tree, keys), str):
+            return f"{shown}: {display_path(keys)} is one value and has no components; sweep {display_path(keys)}"
+        if slot is not None and slot.get("range"):
+            return f"{shown}: {display_path(keys)} is a range [lower, upper], not a vector with components"
+        if _vector_slot(tree, keys) is None:
+            return None
+    vector, path = _lookup(tree, keys), display_path(keys)
+    if isinstance(vector, dict) and ("accept" in vector or "values" in vector):
+        how = (f"with its accept; write the vector alone there and its accept in {display_path(keys[:2])}.accept"
+               if "accept" in vector else
+               'as {"unit": ..., "values": [...]}; write it as a list of texts, each with its unit, such as '
+               '["1 Pa", "0 Pa"]')
+        return f"{shown}: {path} is written {how}. Then one component can be swept, such as {path}[0]"
+    if isinstance(vector, list):
+        given = [f"{path}[{i}]" for i in range(len(vector))]
+    elif isinstance(vector, dict) and "CO" in _vector_slot(tree, keys)["forms"]:
+        given = [display_path([*keys, k]) for k, v in vector.items() if isinstance(v, str) or _is_number(v)]
+    else:
+        return None
+    if isinstance(vector, list):
+        these = f"its components are numbered from 0: {given[0]} to [{len(given) - 1}]" if given else "it is empty"
+    else:
+        these = f"the components given there are {', '.join(given) or 'none'}"
+    if whole:
+        return f"{shown} is a vector, and a sweep varies one component; {these}"
+    wanted = f"{path}[{number}]" if number is not None else display_path([*keys, name])
+    if wanted in given:                               # the component is there and the path was not read: its name
+        return f"{shown}: a name with dots under a nested key is written in quotes: {wanted}"
+    return f"{shown} names no component of {path}; {these}"
 
 
 _QUANTITY_SLOTS = ("quantity", "material_property")
@@ -396,7 +522,9 @@ def sweep_point(document, parameter, value, *, check: bool = True) -> dict:
     string stays that string and a number that number.
 
     ``parameter`` is ``geometry.parameters.<name>.value``, ``physics.<entry>.<key>`` or
-    ``physics.<entry>.<key>.<name>``, where everything after ``<key>`` is one name, dots included.
+    ``physics.<entry>.<key>.<name>``, where everything after ``<key>`` is one name, dots included. One component of
+    a vector is named by its number from 0 (``physics.s.traction.x1[0]``) or, in an object of named components,
+    by its name (``physics.s.prescribed_displacement.x1.y``).
     ``value`` is a quantity string (``"5 um"``) or a finite number; an expression is refused, because
     a point is one number.
 
