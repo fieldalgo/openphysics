@@ -915,10 +915,34 @@ def _where(keys):
     return inside
 
 
-def reference_solve(model, rec, order, by_bodies=False):
+def _true_normals(surfaces):
+    """The contact normal for the reference at points x (3, q) of slave facets with outward normals n (3, q) and
+    corners c (q, 3, 3): a closed-form surface's true normal at the point (turned to the facet's side) where the facet
+    belongs to the surface (its three corners on it and the surface's normal at its centroid within 45 degrees of its
+    own, as in _on_surfaces), as section 11.5 asks of a fitted face; the facet's own normal on a plane, on a surface
+    marked "normal": "triangles" and elsewhere. The points lie on the straight facet, off a curved surface: the normal
+    there is the surface's at the point (radial for a sphere or cylinder), as the engine's fitted surfaces give it."""
+    def normal(x, own, corners):
+        x, own = np.asarray(x, float).T, np.asarray(own, float).T
+        out, done = own.copy(), np.zeros(len(x), dtype=bool)
+        for s in surfaces:
+            on = (_surface_distance(s, corners.reshape(-1, 3)).reshape(-1, 3) <= ON_SURFACE_M).all(axis=1)
+            centre = _surface_normal(s, corners.mean(axis=1))
+            on &= (np.abs(np.einsum("ij,ij->i", centre, own)) >= math.cos(math.radians(45))) & ~done
+            if s.get("normal") != "triangles":
+                m = _surface_normal(s, x)
+                m *= np.where(np.einsum("ij,ij->i", m, own) < 0, -1.0, 1.0)[:, None]
+                out[on] = m[on]
+            done |= on
+        return out.T
+    return normal
+
+
+def reference_solve(model, rec, order, by_bodies=False, surfaces=None):
     """The record's mesh solved again by cad_contact_reference.py with the document's supports, loads and contacts;
     ``by_bodies``: its solve_by_bodies (each body on its own, GMRES to a relative residual of 1e-10) in place of the
-    direct solve of the whole system."""
+    direct solve of the whole system; ``surfaces``: the run's closed-form surfaces, whose true normals the contact
+    conditions then use (None: each slave triangle's own normal)."""
     import cad_contact_reference as R
     bodies = [b["body"] for b in rec.doc["bodies"] if b["body"] in rec.names]
     index = {b: k for k, b in enumerate(bodies)}
@@ -955,7 +979,8 @@ def reference_solve(model, rec, order, by_bodies=False):
             continue
         s, m = i["bodies"]
         tag = next(t for t in rec.fields if set(t[1:].split("|")) == {s, m})
-        P.contact(index[s], index[m], _where(_coords(rec, rec.fields[tag]["nodes"])))
+        P.contact(index[s], index[m], _where(_coords(rec, rec.fields[tag]["nodes"])),
+                  facet_normal=_true_normals(surfaces) if surfaces else None)
     # body by body only where the whole system did not fit: then a body's factors would not fit beside the rest either,
     # so each body is solved by CG with AMG
     return P, (R.solve_by_bodies(P, inner="amg") if by_bodies else R.solve(P))
@@ -971,7 +996,7 @@ def reference_overlap_mm(P, r):
     for c in P.contacts:
         normal_sum, partner = {}, {}
         for j, (s_nodes, m_nodes) in enumerate(c["nodes"]):
-            weighted = c["area"][j] * c["normals"][j, 0]          # the facet's area vector (its own normal)
+            weighted = c["area"][j] * c["facet_normals"][j]       # the facet's area vector (its own normal)
             for s, m in zip(s_nodes, m_nodes):
                 s, m = int(s), int(m)
                 normal_sum[s] = normal_sum.get(s, 0.0) + weighted
@@ -982,7 +1007,7 @@ def reference_overlap_mm(P, r):
             worst = max(worst, -float(np.dot(d, n)))
     return worst * 1e3
 
-def half_reference(m, run, order, name, judge):
+def half_reference(m, run, order, name, judge, surfaces=None):
     """The reference's largest gap (mm) on the run's model meshed at h/2, and its mesh in words; None if not run."""
     half = dict(run, h_mm=run["h_mm"] / 2)
     reply, doc, _ = m.reply(half)
@@ -994,14 +1019,14 @@ def half_reference(m, run, order, name, judge):
     try:
         if unknowns > DIRECT_UNKNOWNS:
             raise MemoryError(f"{unknowns} unknowns, above the {DIRECT_UNKNOWNS} a direct solve fits")
-        _, r2 = reference_solve(m, rec2, order)
+        _, r2 = reference_solve(m, rec2, order, surfaces=surfaces)
         how = "direct"
     except Exception as exc:                 # SuperLU reports a failed allocation as a plain Exception
         if not isinstance(exc, MemoryError) and "memory" not in str(exc).lower() and "gssv" not in str(exc):
             raise
         print(f"  the direct reference at h/2 ({unknowns} unknowns) does not fit ({exc!r}); solving it body by body")
         try:
-            _, r2 = reference_solve(m, rec2, order, by_bodies=True)
+            _, r2 = reference_solve(m, rec2, order, by_bodies=True, surfaces=surfaces)
             how = f"body by body, {r2['inner']}, GMRES residual {r2['residual']:.2e}"
         except (RuntimeError, MemoryError, SystemError) as exc2:
             judge.skip(name, f"cannot run: the reference of the run at h/2 ({len(rec2.tets)} tetrahedra, about "
@@ -1018,8 +1043,11 @@ def same_mesh_reference(model, step, judge, results):
         raise NotRun(f"its run {step['label']} did not give a record")
     rec, m, run = results[step["label"]]
     order = run["study"].get("element_order", 1)
+    # "contact_normal": "surfaces": the reference's contact conditions along the run's surfaces' true normals, as the
+    # server's (section 11.5); otherwise along each slave triangle's own normal
+    surfaces = run.get("surfaces") if step.get("contact_normal") == "surfaces" else None
     try:
-        P, r = reference_solve(m, rec, order)
+        P, r = reference_solve(m, rec, order, surfaces=surfaces)
     except (KeyError, ValueError, AssertionError, StopIteration) as exc:
         judge.check(f"{step['label']} reference", False, f"not compared: the record's mesh cannot be read whole "
                     f"({exc!r})")
@@ -1057,7 +1085,7 @@ def same_mesh_reference(model, step, judge, results):
                 g2, tets = stored["max_gap_mm"], stored["mesh"]
                 print(f"  the reference at h/2: stored ({stored['how']}; {stored['measured']})")
             else:
-                got = half_reference(m, run, order, name, judge)
+                got = half_reference(m, run, order, name, judge, surfaces)
                 if got is None:
                     continue
                 g2, tets = got
