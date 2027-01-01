@@ -487,7 +487,7 @@ the Haswell and SkylakeX kernels; the plate runs used SkylakeX only.
 
 - **The turbulent results are not validated.** The flat plate converges on all three meshes, but c_f is not
   grid-converged within 2 % and the registered comparisons T1 and T2 fail; MS1 does not converge from ν̃ = 0
-  within the default 400 steps on its finer meshes; no separated flow has been run (see [Validation](#validation)).
+  within the default 400 steps on its finer meshes; no separated flow has been compared with a reference (see [Validation](#validation)).
 - The edge-alternation warning sees only a sign change from one edge to the next: a pattern that repeats every three
   edges, a run of four edges or fewer (such as the short real sawtooth right behind the flat plate's leading edge,
   0.5 to 0.9 % of the wall on the coarser meshes), and walls of fewer than 7 edges are not reported. Neither is a
