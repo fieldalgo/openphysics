@@ -1131,6 +1131,32 @@ def test_a_moving_state_under_a_held_heat_flux_is_not_called_at_rest():
     assert not [w for w in result.warnings if w.startswith("at rest above onset")], result.warnings
 
 
+def test_the_rest_test_reads_the_faces_across_g_not_the_range():
+    """A cube with a heat flux held below and its top held (n = 3): the bottom face found across g is not held, so the
+    band's lower bound is lowered; a field with the bottom face 5 % cooler on average but one corner 20 % hotter has the
+    conduction heat yet a higher conductance over the face means (it moves), while its range would call it at rest."""
+    from galerkin import _buoyant_flow3d_system as bsystem
+    mesh = cases.cube(3)
+    kw = cases.nondimensional(3000.0, hot="z0")
+    g = np.asarray(kw["gravitational_acceleration"], dtype=float)
+    system = bsystem.Coupled(mesh, "fluid", 1.0, cases.PR, cases.BETA, 1.0, 1.0, 0.5, g, kw["prescribed_velocity"], None,
+                             {"z1": 0.0}, None, {"z0": 1.0}, None, "none")
+    parent = system.chosen[np.arange(len(system.fluid.tets))]
+    bottom, top = bf._faces_across(system, parent, g / np.linalg.norm(g))
+    held = np.zeros(system.n_t, dtype=bool)
+    held[system.fixed_tt] = True
+    assert not np.all(held[bottom[0]]) and np.all(held[top[0]])
+    _heat, conduction = bf._conduction_heat(system, np.zeros(system.n_t))
+    assert bf._face_mean(bottom, conduction) - bf._face_mean(top, conduction) == pytest.approx(1.0, rel=1e-9)
+    moved = conduction.copy()
+    moved[np.unique(bottom[0])] -= 0.05
+    moved[bottom[0][0, 0]] += 0.25
+    dofs = np.unique(system.cells[parent])
+    conductance, rest = bf._conductances((bottom, top), moved, conduction, dofs, 1.0, 1.0)
+    assert conductance > (1 + bf.REST_HEAT) * rest
+    assert np.ptp(moved[dofs]) > np.ptp(conduction[dofs])
+
+
 def test_a_box_of_unequal_widths_measures_its_onset_on_its_own_mesh():
     """A closed box 0.5 x 1 x 1 (n = 6, 3 x 6 x 6 cells) lies between the square boxes of its two widths, and the
     onset measured at its rest state (one eigenvalue solve at Ra 5000) is the one the G7 bisection on the sign of the
