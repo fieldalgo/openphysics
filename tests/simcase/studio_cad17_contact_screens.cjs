@@ -101,9 +101,16 @@ test('the refusals of section 11.9 in words, each saying what to do, in English 
  const two=R('CAD_STRUCTURE',{reason:'contact_lifts',bodies:['body3','body7'],one_way:true,free:[{moves:[{bodies:['body3'],motion:{kind:'other',rotation:[0,0,0],translation_mm:[0,0,1]}},{bodies:['body7'],motion:{kind:'other',rotation:[0,0,0],translation_mm:[0,0,0.5]}}]}]});
  assert.equal(two.en,'The load pulls body3 and body7 off what holds them: body3 upward, along +z together with body7 upward, along +z.'+tail,'each group by its bodies');
  r=R('CAD_STRUCTURE',{reason:'contact_unfixed',bodies:['body6'],one_way:true,free:[{moves:[move(['body6'],'translation','x')]}]});
- assert.match(r.en,/^The load is balanced, but body6 can still move one way: moving along x, away from a contact that only holds it on one side, so where it ends up is not decided\. Add a support along this motion\.$/);
+ // one way, an axis without a sense names no motion (the server writes the other form, with its sense)
+ assert.match(r.en,/^The load is balanced, but body6 can still move one way, away from a contact that only holds it on one side, so where it ends up is not decided\. Add a support along this motion\.$/);
  r=R('CAD_STRUCTURE',{reason:'contact_unfixed',bodies:['body6'],one_way:false,free:[{moves:[move(['body6'],'translation','x')]}]});
  assert.doesNotMatch(r.en,/one way/);
+ // one way, the other form keeps the sense away from the contact (CT17's block beside one wall)
+ r=R('CAD_STRUCTURE',{reason:'contact_unfixed',bodies:['body12'],one_way:true,free:[{moves:[{bodies:['body12'],motion:{kind:'other',rotation:[0,0,0],translation_mm:[1,0,0],centroid_mm:[15,5,10]}}]}]});
+ assert.equal(r.en,'The load is balanced, but body12 can still move one way: along +x, away from a contact that only holds it on one side, so where it ends up is not decided. Add a support along this motion.');
+ assert.match(r.ko,/^하중은 평형이지만 body12이\(가\) 아직 한쪽으로 움직일 수 있어\(\+x 방향\) 한쪽만 받치는/);
+ r=R('CAD_STRUCTURE',{reason:'contact_unfixed',bodies:['body12'],one_way:true,free:[{moves:[{bodies:['body12'],motion:{kind:'other',rotation:[0,0.3,1],translation_mm:[1,0,0],centroid_mm:[15,5,10]}}]}]});
+ assert.equal(r.en,'The load is balanced, but body12 can still move one way, away from a contact that only holds it on one side, so where it ends up is not decided. Add a support along this motion.','a mixed motion is not named');
  assert.match(R('CAD_STRUCTURE',{reason:'contact_settle',iterations:50}).en,/^The solve did not settle where the bodies press on each other after 50 tries\. .*smaller mesh size, and run again\.$/);
  // contact_missed left the contract: its reason now reads as the general contact refusal, with no words of its own
  assert.doesNotMatch(R('CAD_STRUCTURE',{reason:'contact_missed',pair:'~body3|body6',overlap_mm:0.0123}).en,/carried no force/);

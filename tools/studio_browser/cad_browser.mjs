@@ -5612,14 +5612,14 @@ try {
       }
     }
     const en = kf.en ?? {}, ko = kf.ko ?? {}, lift = en.lifting?.cells ?? [];
-    check('KF real contact runs on the registered cases\' documents: CT7 contact_free naming body7 and its motions (along x, along y, turning about z), CT8 contact_lifts pulled upward along +z, CT15 contact_lifts tipped about a line along +y through (30, 10, 20) mm, CT17 contact_unfixed one way along x, CT6 solved with 1000 N and part of the contact lifting (fewer vertices pressing than all, a gap); each saying what to do; in English and Korean',
+    check('KF real contact runs on the registered cases\' documents: CT7 contact_free naming body7 and its motions (along x, along y, turning about z), CT8 contact_lifts pulled upward along +z, CT15 contact_lifts tipped about a line along +y through (30, 10, 20) mm, CT17 contact_unfixed one way along +x, CT6 solved with 1000 N and part of the contact lifting (fewer vertices pressing than all, a gap); each saying what to do; in English and Korean',
       /^With its supports and the contacts it touches, body7 can still move: moving along x; moving along y; turning about the z axis through \(5, 5, 10\) mm\. .*Add a support along these motions/.test(en.free?.status ?? '')
       && /^The load pulls body7 off what holds it: upward, along \+z\. A contact can only push, so nothing balances this load\. Change the load, or add a support that takes it\.$/.test(en.lifts?.status ?? '')
       && /^The load pulls body7 off what holds it: turning about a line along \+y through \(30, 10, 20\) mm\. A contact can only push/.test(en.tipping?.status ?? '')
-      && /^The load is balanced, but body12 can still move one way: moving along x, away from a contact that only holds it on one side, so where it ends up is not decided\. Add a support along this motion\.$/.test(en.unfixed?.status ?? '')
+      && /^The load is balanced, but body12 can still move one way: along \+x, away from a contact that only holds it on one side, so where it ends up is not decided\. Add a support along this motion\.$/.test(en.unfixed?.status ?? '')
       && lift[0] === 'body3 · body7' && lift[1] === '1000 N' && (m => m && Number(m[1]) < Number(m[2]))(/^(\d+) of (\d+)$/.exec(lift[7] ?? '')) && lift[6] !== '0 (stays closed)'
       && /지지 조건과 서로의 접촉만으로는 아직 움직일 수 있습니다/.test(ko.free?.status ?? '') && /받치는 곳에서 떼어 놓습니다\(위쪽, \+z 방향\)\. 접촉은 밀기만/.test(ko.lifts?.status ?? '') && /\(\(30, 10, 20\) mm를 지나는 \+y 방향 선을 축으로 회전\)/.test(ko.tipping?.status ?? '')
-      && /한쪽으로 움직일 수 있어/.test(ko.unfixed?.status ?? '') && ko.lifting?.cells?.[1] === '1000 N',
+      && /한쪽으로 움직일 수 있어\(\+x 방향\)/.test(ko.unfixed?.status ?? '') && ko.lifting?.cells?.[1] === '1000 N',
       kf);
   }
 
