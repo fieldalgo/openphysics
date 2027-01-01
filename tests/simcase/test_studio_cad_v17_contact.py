@@ -450,6 +450,11 @@ def test_each_point_takes_the_face_of_the_triangle_it_lies_in():
     assert locate(points).tolist() == [4, 7, 4, 7]
     with pytest.raises(ValueError):
         locate(np.array([[5.0, 5.0, 5.0]]))
+    # a long triangle beside 40 small ones: a point in it near its corner, whose 16 nearest centroids are all small
+    small = [[[x, 1.0, 0], [x + 0.01, 1.0, 0], [x, 1.01, 0]] for x in np.linspace(0, 0.4, 40)]
+    corners = np.array([[[0, 0, 0], [100, 0, 0], [0, 0.9, 0]]] + small, dtype=float)
+    locate = cad_structure._FaceOf(corners, [3] + [5] * 40)
+    assert locate(np.array([[0.2, 0.5, 0.0]])).tolist() == [3]
 
 
 def pin_in_hole(order, two=False):

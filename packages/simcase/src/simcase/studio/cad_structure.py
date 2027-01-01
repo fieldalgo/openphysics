@@ -955,9 +955,9 @@ class _FaceOf:
         self.tree = cKDTree(corners.mean(axis=1))
         self.k = min(16, len(corners))
 
-    def __call__(self, points):
-        _, near = self.tree.query(points, k=self.k)
-        near = near.reshape(len(points), -1)
+    def _best(self, points, near):
+        """For each point, the candidate triangle (of ``near``, (Q, k)) whose projection holds it with the smallest
+        distance to its plane, and whether one does."""
         a, b, c, n = self.a[near], self.b[near], self.c[near], self.n[near]
         p = points[:, None, :]
         height = np.einsum("qki,qki->qk", p - a, n)
@@ -970,9 +970,20 @@ class _FaceOf:
         inside = np.minimum(np.minimum(s, t), 1 - s - t) >= -1e-6
         score = np.where(inside, np.abs(height), np.inf)
         best = score.argmin(axis=1)
-        if not np.all(np.isfinite(score[np.arange(len(points)), best])):
+        return near[np.arange(len(points)), best], np.isfinite(score[np.arange(len(points)), best])
+
+    def __call__(self, points):
+        _, near = self.tree.query(points, k=self.k)
+        found, ok = self._best(points, near.reshape(len(points), -1))
+        if not ok.all():
+            # uneven triangles (a cone's tip, slivers) can hold a point whose centroid is not among the nearest:
+            # those points look through every triangle of the face
+            missing = np.flatnonzero(~ok)
+            every = np.broadcast_to(np.arange(len(self.a)), (len(missing), len(self.a)))
+            found[missing], ok[missing] = self._best(points[missing], every)
+        if not ok.all():
             raise ValueError("a contact point lies on no triangle of its contact face")
-        return self.rows[near[np.arange(len(points)), best]]
+        return self.rows[found]
 
 
 def contact_normals(inputs, mesh, contact):
