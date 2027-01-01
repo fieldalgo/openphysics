@@ -389,10 +389,15 @@ export const LOOP_MEANING='The last change is not the error of the answer. Close
 export const LOOP_COST='Every iteration solves the electric conduction and the heat once more, so a large model takes minutes. Measured on one core of a 4-core Linux machine, one BLAS thread: about 1 s for each iteration at 49,152 tetrahedra and 10 s at 417,792; the bar at 0.2 V took 25 iterations, 5 minutes in all at the larger size. Stop ends the run after the iteration being solved.';
 /** Whether a model of this page iterates between its electric conduction and its heat. */
 export const iterates=doc=>isModel3d(doc)&&Array.isArray(doc?.study?.loops)&&doc.study.loops.length>0;
+/** The warnings on the row of a loop, {} without any: their number together, and the first member that has one. */
+export function loopRowWarnings(row,counts,stopped){
+ const warned=row.state==='done'&&row.group.length>1?row.group.filter(n=>counts.has(n)):[];
+ return warned.length?{warnings:warned.reduce((n,p)=>n+counts.get(p),0),warned:warned[0],stopped}:{};
+}
 /** Where on this page the things are that an engine's words about a loop ask to change, and what only the file can change:
- * {places: [{node, words}], file} or null for a failure outside a loop. */
+ * {places: [{node, words}], file} or null for a failure outside a loop, and for one the engine has no words for. */
 export function loopFixes(error,doc,label=physicsLabel){
- const members=Array.isArray(error?.physics)?error.physics:null;if(!members||!isModel3d(doc))return null;
+ const members=Array.isArray(error?.physics)?error.physics:null;if(!members||!isModel3d(doc)||!(error.code==='E-LOOP-DIVERGED'||error.diagnostics?.length))return null;
  const loops=Array.isArray(doc.study?.loops)?doc.study.loops:[],key=[...members].sort().join(),at=loops.findIndex(l=>Array.isArray(l?.physics)&&[...l.physics].sort().join()===key);if(at<0)return null;
  const dc=members.find(n=>doc.physics?.[n]?.type==='electric.steady3d'),places=[{node:'loop:'+at,words:`Iteration step ${at+1}: relaxation, iteration limit, tolerance`}];
  if(dc)places.push({node:'physics:'+dc,words:`${label(dc)}: initial temperature, potentials`});
@@ -400,10 +405,10 @@ export function loopFixes(error,doc,label=physicsLabel){
 }
 /** The couplings of a chain result: what each handed over, and the engine's check of it. */
 export function couplingsResultHtml(result,{label=physicsLabel,title=name=>name,chart=()=>''}={}){
- const rows=handedOverRows(result,label);
+ const rows=handedOverRows(result,label),inLoop=r=>(result.loops||[]).some(l=>[r.from,r.to].every(port=>l.physics.includes(port.split('.')[0])));
  return `<h2>Coupling check</h2>${pair('Solve order used',result.solve_order.map(g=>g.map(label).join(' ⇄ ')).join(' → '))}`+
   `<div class="table-scroll"><table class="mp-check" data-mp-chain-couplings><thead><tr><th>Coupling</th><th>Handed over</th><th>Sent · read from</th><th>Received · read from</th><th>The engine’s check</th></tr></thead><tbody>${rows.map(r=>`<tr data-coupling="${esc(r.name)}"><td>${esc(title(r.name))}<br><small>${esc(r.name)} · ${esc(r.location)}</small></td><td>${esc(r.what)}</td><td data-sent>${esc(r.sent)}</td><td data-received>${esc(r.received)}</td><td class="${r.passed?'passed':'failed'}" data-check>${esc(r.check)}</td></tr>`).join('')}</tbody></table></div>`+
-  `<p class="muted">The values pass on the same mesh, unchanged: the largest difference between what was sent and what arrived, and for a conserved quantity the conservation residual, are the engine’s records. The totals and ranges are the numbers each physics wrote in its own summary, under the keys named.${rows.some(r=>r.array)?' The temperature that went back into the electric conduction is the one its last solve used: the loop ended when the heat gave it back within the tolerance, so the two ranges can differ by that much.':''}</p>`+loopsResultHtml(result,{label,chart});
+  `<p class="muted">The values pass on the same mesh, unchanged: the largest difference between what was sent and what arrived, and for a conserved quantity the conservation residual, are the engine’s records. The totals and ranges are the numbers each physics wrote in its own summary, under the keys named.${rows.some(r=>r.array&&inLoop(r))?' The temperature that went back into the electric conduction is the one its last solve used: the loop ended when the heat gave it back within the tolerance, so the two ranges can differ by that much.':''}</p>`+loopsResultHtml(result,{label,chart});
 }
 
 // ---- the surface, for the drawing --------------------------------------------------------------------------

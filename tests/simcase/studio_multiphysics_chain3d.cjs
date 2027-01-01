@@ -451,7 +451,7 @@ test('the page says a run\'s warnings on its first screen and does not call a re
  // the row of the physics in the Study sequence, with the count of that physics
  assert.ok(view.includes("rows=rows.map(r=>r.state==='done'&&r.group.length===1&&counts.has(r.group[0])?{...r,warnings:counts.get(r.group[0]),stopped:ran!==lastRun?.result}:r);"));
  assert.ok(view.includes("const rowWarnings=r=>r.warnings?` · <button type=\"button\" class=\"mp-row-warnings\" ${r.stopped?'data-stopped ':''}data-mp-warning-go=\"${esc(r.warned??r.group[0])}\">${esc(warningCount(r.warnings))}</button>`:'';"));
- assert.ok(view.includes("${esc(r.label)} · ${esc(r.text)}${esc(ending(r))}${rowWarnings(r)}</span>`).join('')"));
+ assert.ok(view.includes("${esc(r.label)} · ${esc(r.text)}${esc(endingWords(r,job))}${rowWarnings(r)}</span>`).join('')"));
  // Messages, while the model is the one that ran: each warning of the run once, not one the check lists already;
  // the stopped run's when it is what the dock shows
  assert.ok(view.includes("const stoppedShown=partial&&runFailure?.status==='stopped'&&runFreshness({doc:partial.doc},written())!=='stale';"));

@@ -48,7 +48,7 @@ def heat_first(tree):
 
 
 DOCUMENTS = {"rising": feedback(alpha=ALPHA, **STEP), "falling": feedback(alpha=-ALPHA, **STEP),
-             "box": feedback("meshloom", alpha=ALPHA, **STEP), "two": feedback(structure=False, **STEP),
+             "box": feedback("meshloom", alpha=ALPHA, tolerance="1e-3 K"), "two": feedback(structure=False, tolerance="1e-4 K", iterations=60),
              "heat_first": heat_first(feedback(**STEP))}
 
 
@@ -165,8 +165,8 @@ def test_sf3_a_stop_inside_the_loop_ends_after_the_iteration_and_keeps_nothing(a
     with pytest.raises(api.Refused):
         jobs.result(job)
     shown = page(tree, jobs, job, stop=said)
-    assert shown["stop"] == ("Stopping after this iteration finishes. Iterations that have not settled are not a result: "
-                             "nothing of them is kept.")
+    assert shown["stop"] == ("Stopping after this iteration finishes. If it settles the loop, what is solved is kept; if not, "
+                             "nothing is, because an iteration that has not settled is not a result.")
     assert [(r["state"], r["text"]) for r in shown["rows"]] == [("not-run", "Stopped"), ("not-run", "Not run")]
     _, again = in_thread(api, tree, jobs)                                  # the same server runs it as if none was stopped
     assert chain.without_timing(jobs.result(again)) == chain.without_timing(whole)
@@ -194,6 +194,52 @@ def test_sf3_a_stop_while_the_last_iteration_settles_the_loop(api, monkeypatch, 
     tree = DOCUMENTS["two"]
     jobs, job, _ = watched(api, monkeypatch, tree, lambda e: e["event"] == "loop_finished", lambda jobs, job: jobs.stop(job))
     assert jobs.status(job)["status"] == "done" and "stopped" not in jobs.result(job)
+
+
+@pytest.mark.parametrize("name, tolerance", [("falling", "1e-3 K"), ("two", "5 mK")])
+def test_sf3_a_stop_while_the_iteration_that_settles_is_solved_keeps_it(api, monkeypatch, name, tolerance):
+    """The engine reports an iteration before it tests it: one that settles the loop is not thrown away."""
+    tree = copy.deepcopy(DOCUMENTS[name])
+    tree["study"]["loops"][0]["tolerance"]["value"] = tolerance
+    jobs, whole = in_thread(api, tree)
+    whole = jobs.result(whole)
+    last = whole["loops"][0]["iterations"]
+    def at(number):
+        return lambda e: e["event"] == "loop_iteration" and e["iteration"] == number
+    jobs, job, said = watched(api, monkeypatch, tree, at(last), lambda jobs, job: jobs.stop(job))
+    assert said["iterating"] is True
+    result = jobs.result(job)
+    assert result["loops"] == whole["loops"]
+    if name == "two":
+        assert jobs.status(job)["status"] == "done" and chain.without_timing(result) == chain.without_timing(whole)
+    else:
+        assert result["stopped"] == {"solved": ["dc", "heat"], "not_solved": ["structure"]}
+        assert jobs.status(job)["events"][-1]["event"] == "loop_finished"
+    jobs, job, _ = watched(api, monkeypatch, tree, at(last - 1), lambda jobs, job: jobs.stop(job))
+    assert jobs.status(job)["status"] == "stopped" and "has_partial" not in jobs.status(job)
+
+
+def test_sf3_what_a_stop_is_told_before_the_loop_and_after_the_last_one(api, monkeypatch):
+    from simcase.studio import multiphysics_chain3d as chain3d
+    tree, said, jobs = DOCUMENTS["two"], {}, api.Jobs()
+    def asked(name, real):
+        def call(*args):
+            out = real(*args)
+            said[name] = jobs.stop(next(reversed(jobs.jobs)))
+            return out
+        return call
+    with monkeypatch.context() as patched:                                 # while the mesh is counted
+        patched.setattr(chain3d, "loop_mesh_refusal", asked("before", chain3d.loop_mesh_refusal))
+        _, job = in_thread(api, tree, jobs)
+    assert jobs.status(job)["status"] == "stopped" and "has_partial" not in jobs.status(job)
+    assert page(tree, jobs, job, stop=said["before"])["stop"] == (
+        "Stopping before the first iteration. Nothing is solved yet, so nothing will be kept.")
+    with monkeypatch.context() as patched:                                 # while the reply is made
+        patched.setattr(api, "result_payload", asked("after", api.result_payload))
+        _, job = in_thread(api, tree, jobs)
+    assert jobs.status(job)["status"] == "done"
+    assert page(tree, jobs, job, stop=said["after"])["stop"] == (
+        "Everything is already solved: the run finishes, and its result is kept.")
 
 
 def _set(path, value):
@@ -243,6 +289,20 @@ def test_sf4_a_failed_loop_is_told_in_the_engines_words_and_mended_on_the_page(a
     assert jobs.result(job)["loops"][0]["converged"] is True
 
 
+def test_sf4_a_failure_the_engine_has_no_words_for_points_to_no_setting(api, monkeypatch):
+    def broken(event):
+        raise RuntimeError("a path of the server")
+    tree = DOCUMENTS["two"]
+    real = api.multiphysics.run
+    monkeypatch.setattr(api.multiphysics, "run", lambda doc, verbose=True, *, on_event=None, **hooks: real(
+        doc, verbose, on_event=lambda e: on_event(e) if e["event"] != "loop_iteration" else broken(e), **hooks))
+    jobs, job = in_thread(api, tree)
+    error = jobs.status(job)["error"]
+    assert error["physics"] == ["dc", "heat"] and "a path of the server" not in error["message"]
+    shown = page(tree, jobs, job)["failure"]
+    assert shown["text"] == error["message"] and shown["fixes"] is None
+
+
 def test_sf4_the_words_of_a_failed_2d_loop_are_as_they_were(api):
     """The page's own sentence stays for the 2D model."""
     tree = json.loads((ROOT / "examples" / "simcase" / "multiphysics_heated_slab.json").read_text(encoding="utf-8"))
@@ -267,14 +327,26 @@ def test_sf5_sf7_the_coupling_page_has_the_two_temperatures_and_the_loop(falling
     assert "the one its last solve used: the loop ended when the heat gave it back within the tolerance" in html
     assert f"settled in {loop['iterations']} iterations" in html and "1e-6 K" in html
     assert html.count("data-residual") == loop["iterations"]
-    for r in loop["residuals"]:
-        assert f"<td data-residual>{_js(r['value'])} K</td>" in html
+    for number, r in enumerate(loop["residuals"], start=1):
+        assert f"<td>{number}</td><td data-residual>{_js(r['value'])} K</td>" in html
     assert "The last change is not the error of the answer." in html
     # a chain without a loop has none of it
     plain = chain.bar()
     jobs, job = _run(jobs, plain)
     alone = page(plain, jobs, job, reply=jobs.result(job))
     assert alone["loops"] == "" and "evaluation_temperature" not in alone["check"]["html"] and "last solve" not in alone["check"]["html"]
+
+
+def test_a_temperature_that_goes_one_way_into_the_conduction_has_no_loop_to_speak_of(api):
+    tree = copy.deepcopy(DOCUMENTS["two"])
+    del tree["couplings"]["joule_heat"], tree["study"]
+    tree["physics"]["heat"]["prescribed_temperature"]["z1"] = "350 K"
+    result = engine(tree)
+    jobs, job = in_thread(api, tree)
+    reply = jobs.result(job)
+    assert reply["loops"] == [] and [name for name, _ in chain.check_reply_against(reply, result)] == ["heat", "dc"]
+    html = page(tree, jobs, job, reply=reply)["check"]["html"]
+    assert "the array evaluation_temperature" in html and "last solve" not in html and "the loop ended" not in html
 
 
 def _run(jobs, tree):
@@ -324,6 +396,15 @@ def test_sf9_a_session_file_gives_the_run_back_and_it_computes_again(api, fallin
     other = copy.deepcopy(reply)                                           # a changed record is not the run
     other["loops"][0]["residuals"][2]["value"] *= 1.001
     assert page(tree, jobs, again, reply=jobs.result(again), stored=other)["session"]["mismatch"] is not None
+    for off, same in ((0.9e-9, True), (1.1e-9, False)):                    # the rounding of a temperature, and no more
+        near = copy.deepcopy(reply)
+        near["loops"][0]["residuals"][2]["value"] += off
+        mismatch = page(tree, jobs, again, reply=jobs.result(again), stored=near)["session"]["mismatch"]
+        assert (mismatch is None) is same, off
+    short = copy.deepcopy(reply)                                           # a file without one of the changes is refused
+    del short["loops"][0]["residuals"][2]
+    told = page(tree, jobs, again, reply=short)["session"]["unread"]
+    assert "residuals for" in told and told.endswith(f"{reply['loops'][0]['iterations']} iterations.")
 
 
 def test_sf10_a_mesh_too_large_for_the_page_is_refused_before_the_loop(api, monkeypatch):

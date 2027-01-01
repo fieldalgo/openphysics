@@ -24,6 +24,7 @@ import json
 
 import numpy as np
 
+from physmat import units
 from simcase import DEFAULT_ELEMENT_COUNT_LIMIT, build_thermal3d_mesh, estimate_mesh3d, examples, multiphysics
 from .bodies import USER_FACING
 from .thermal_api import json_value
@@ -110,6 +111,14 @@ def iterates(tree: dict) -> bool:
     """Whether the document has an accepted loop: its members are then solved again at every iteration."""
     study = tree.get("study") if isinstance(tree.get("study"), dict) else {}
     return isinstance(study.get("loops"), list) and bool(study["loops"])
+
+
+def loop_tolerances(doc) -> dict:
+    """{the sorted members of a loop, joined by commas: its tolerance in K}. The engine reports an iteration before it tests it, and a stop
+    must not throw away the iteration that settles. Only the temperature of a chain's loop is relaxed, and the check lets
+    a tolerance stand on no other port; the engine reads it as a difference (``multiphysics``)."""
+    return {",".join(sorted(loop["physics"])): units.convert(loop["tolerance"]["value"], "temperature_difference").value
+            for loop in doc.si["study"].get("loops", [])} if iterates(doc.data) else {}
 
 
 def refusal(tree: dict) -> str | None:

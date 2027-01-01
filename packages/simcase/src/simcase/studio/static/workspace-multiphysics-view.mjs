@@ -28,7 +28,7 @@ import {matchesAgainText} from './workspace-multiphysics.mjs';
 import {updatePanel,waits} from './workspace-keep-field.mjs';
 // the 3D chain (electric conduction, heat, thermal stress on one 3D component): its settings and its results
 import {isChainType,isModel3d,chainLabel,chainCatalog,addChainPhysics,physicsRows,materialRows,geometryRows,geometrySvg3d,meshUnit,lengthUnit,setSide,boundaryWords,locationWords3d,
- isChainResult,physicsResultHtml,couplingsResultHtml,stoppedNote,fieldOf,fieldId,hasValues,legendWords,CHAIN_KEEPS,LIBRARY_MATERIAL_3D,stoppedRunLine,runWarnings,runWarningWords,runWarningsHtml,runWarningMessagesHtml,warningCount,loopsResultHtml,loopFixes,iterates,LOOP_COST} from './workspace-multiphysics-chain3d.mjs';
+ isChainResult,physicsResultHtml,couplingsResultHtml,stoppedNote,fieldOf,fieldId,hasValues,legendWords,CHAIN_KEEPS,LIBRARY_MATERIAL_3D,stoppedRunLine,runWarnings,runWarningWords,runWarningsHtml,runWarningMessagesHtml,warningCount,loopsResultHtml,loopRowWarnings,loopFixes,iterates,LOOP_COST} from './workspace-multiphysics-chain3d.mjs';
 
 const clone=x=>JSON.parse(JSON.stringify(x));
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -45,11 +45,17 @@ function parseQuantity(value){if(typeof value==='number')return {number:value,un
 /** The notice after Stop, from the server's reply ({stopping}); alone: the physics of a
  * without-heater solve, else the coupled run. */
 export function stopReplyText(reply,alone,label=name=>name){
- if(reply?.stopping===true&&reply.iterating===true&&!alone)return 'Stopping after this iteration finishes. Iterations that have not settled are not a result: nothing of them is kept.';
+ if(reply?.stopping===true&&!alone){
+  if(reply.preparing===true)return 'Stopping before the first iteration. Nothing is solved yet, so nothing will be kept.';
+  if(reply.iterating===true)return 'Stopping after this iteration finishes. '+(reply.keeps===true?'If it settles the loop, what is solved is kept; if not, nothing is, because an iteration that has not settled is not a result.':'It is not kept unless it settles the loop and completes the run.');
+  if(reply.whole===true)return 'Everything is already solved: the run finishes, and its result is kept.';
+ }
  if(reply?.stopping===true&&reply.keeps===true&&!alone)return 'Stopping after the physics being solved finishes. The physics solved by then are kept and shown, as a run that is not complete.';
  if(reply?.stopping===true)return alone?`Stopping ${label(alone)} without heater; the coupled run stays under Results.`:'Stopping after the physics being solved finishes; no result will be kept.';
  return alone?`${label(alone)} without heater had already finished; it is kept.`:'The run had already finished; its result is kept.';
 }
+/** What a row of the Study sequence adds while its own job is being stopped ('' for every other job and row). */
+export const endingWords=(row,job)=>job?.stopping===true&&row.state==='solving'?(row.group.length>1?' · stopping after this iteration':' · stopping after this physics'):'';
 export function createMultiphysicsView(ctx){
  const {$,notice}=ctx;
  const keeper=acceptanceKeeper(),written=()=>keeper.written(doc);      // doc has plain values; written() is what leaves the page
@@ -416,7 +422,7 @@ export function createMultiphysicsView(ctx){
  function runAlone(name,source=lastRun){return run(uncoupledDocument(source.doc,name),{alone:name,key:baselineKey(source.doc,name)});}
  // Stop: the server's answer decides. stopping false (the job had already finished) keeps the run
  // and the without-heater solves still to come; only a job being stopped cancels them.
- async function stop(){if(!job)return;const alone=job.alone;try{const reply=await ctx.request('POST',`/api/multiphysics/jobs/${job.id}/stop`);if(reply?.stopping===true){baselineQueue=[];stopAsked=true;}notice(stopReplyText(job?.recompute?{...reply,keeps:false}:reply,alone,physicsLabel));}catch(e){notice('Stop failed: '+e.message);}}
+ async function stop(){if(!job)return;const asked=job,alone=job.alone;try{const reply=await ctx.request('POST',`/api/multiphysics/jobs/${job.id}/stop`);if(reply?.stopping===true){baselineQueue=[];stopAsked=true;asked.stopping=true;}notice(stopReplyText(job?.recompute?{...reply,keeps:false}:reply,alone,physicsLabel));}catch(e){notice('Stop failed: '+e.message);}}
  // ---- fixes ----
  function applyFix(fix){
   if(!fix)return;if(check.pending){notice('The model is being checked; try again when the check finishes.');return;}
@@ -922,7 +928,7 @@ const runTime=run=>new Date(run.completedAt).toLocaleTimeString([],{hour:'2-digi
   if(ran&&isChainResult(ran)){const counts=new Map(runWarnings(ran).map(w=>[w.physics,w.count]));
    rows=rows.map(r=>r.state==='done'&&r.group.length===1&&counts.has(r.group[0])?{...r,warnings:counts.get(r.group[0]),stopped:ran!==lastRun?.result}:r);
    // a loop's row stands for several physics: their warnings together, and the first that has one
-   rows=rows.map(r=>{const warned=r.state==='done'&&r.group.length>1?r.group.filter(n=>counts.has(n)):[];return warned.length?{...r,warnings:warned.reduce((n,p)=>n+counts.get(p),0),warned:warned[0],stopped:ran!==lastRun?.result}:r;});}
+   rows=rows.map(r=>({...r,...loopRowWarnings(r,counts,ran!==lastRun?.result)}));}
   if(job?.alone)rows.push(...progressRows([[job.alone]],job.doc,job.events,'running').map(r=>({...r,label:r.label+' without heater'})));
   return rows;
  }
@@ -930,8 +936,7 @@ const runTime=run=>new Date(run.completedAt).toLocaleTimeString([],{hour:'2-digi
   const host=$('sequence');if(!host)return;const src=job||runFailure||lastRun;
   const rows=sequenceRows();
   const rowWarnings=r=>r.warnings?` · <button type="button" class="mp-row-warnings" ${r.stopped?'data-stopped ':''}data-mp-warning-go="${esc(r.warned??r.group[0])}">${esc(warningCount(r.warnings))}</button>`:'';
-  const ending=r=>stopAsked&&job&&r.state==='solving'?(r.group.length>1?' · stopping after this iteration':' · stopping after this physics'):'';
-  host.innerHTML=rows.map((r,i)=>`<span class="mp-row ${esc(r.state)}"><b>${i+1}</b>${esc(r.label)} · ${esc(r.text)}${esc(ending(r))}${rowWarnings(r)}</span>`).join('')+(job?'<button type="button" id="mp-stop">Stop run</button>':'');
+  host.innerHTML=rows.map((r,i)=>`<span class="mp-row ${esc(r.state)}"><b>${i+1}</b>${esc(r.label)} · ${esc(r.text)}${esc(endingWords(r,job))}${rowWarnings(r)}</span>`).join('')+(job?'<button type="button" id="mp-stop">Stop run</button>':'');
   const stopButton=$('mp-stop');if(stopButton)stopButton.onclick=async()=>{await stop();renderDock();};
   bindWarningLinks(host);
   const box=$('mp-messages');if(!box)return;box.hidden=!active;

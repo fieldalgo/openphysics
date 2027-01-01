@@ -32,7 +32,8 @@ const STATIC=require('node:url').pathToFileURL(process.env.OPENPHYSICS_STUDIO_ST
    const state={document,runs:[run(reply)],baselines:{},selected:'mp-0123456789ab',view:{page:'Results',selection:'results:check',index_map:'index',baseline_option:false}};
    const written=S.writeMultiphysicsSession(state);
    if(!written.ok)out.session={refused:written.refusal||written.bytes};
-   else{const file=JSON.parse(written.text),back=S.readMultiphysicsSession(file);out.session={version:file.version,same:S.digestJson(back.runs[0].result)===S.digestJson(reply)};}
+   else{const file=JSON.parse(written.text);let back=null;try{back=S.readMultiphysicsSession(file);}catch(e){out.session={unread:e.message};}
+    if(back)out.session={version:file.version,same:S.digestJson(back.runs[0].result)===S.digestJson(reply)};}
    if(stored){const old={...run(S.valuesOnly(stored)),maps:'not kept',counts:S.meshCounts(stored)};out.session.mismatch=S.recomputeMapsMismatch(old,reply)??null;}
   }
  }

@@ -4075,7 +4075,8 @@ The page also runs a chain whose electrical conductivity follows the temperature
 `dc.temperature`, and an iteration step of the Study solves the two in turn until the temperature settles. The
 thermal stress is solved once, after it. The electric entry has a temperature input, and the page suggests linking
 it, only where a material has such a conductivity; a chain of constant conductivities shows what it showed. The
-result is the result of `simcase run`, as for the other chains.
+result is the result of `simcase run`, as for the other chains. Without the Joule heat coupling, the temperature goes
+one way into the conduction: the heat is solved first, and there is no iteration.
 
 - **What it costs.** Every iteration solves the electric conduction and the heat once more, so a large model takes
   minutes. The bound in tetrahedra is the same, and a mesh above it is refused before the first iteration. The
@@ -4083,7 +4084,7 @@ result is the result of `simcase run`, as for the other chains.
 - **While it runs**, the Study sequence shows the last iteration and its largest change: "Iteration 5 of up to 60 ·
   max |Δ| 2.16 K".
 - **Stop run** is answered at once, and the run ends when the iteration being solved ends. An iteration that has
-  not settled is not a result, and nothing of it is kept. Stopped while the thermal stress is being solved, the run
+  not settled is not a result, and nothing of it is kept; if that iteration settles the loop, what is solved is kept. Stopped while the thermal stress is being solved, the run
   keeps the electric conduction and the heat, with the record of their loop.
 - **Coupling check** has a row for the temperature that went back. Its two ranges can differ by up to the
   tolerance: what arrived is the array `evaluation_temperature`, the temperature the last electric solve used, and
