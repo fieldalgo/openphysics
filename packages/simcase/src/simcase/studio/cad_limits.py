@@ -574,7 +574,7 @@ TIME_SLOPE_CONTACT = 1.22
 #: the same at order 2, in place of the order 2 structure's: before meshing the route (the factor, or the iteration
 #: without it, section 11.10) is not known, so the slower of the two at each measured size. The two blocks: the factor
 #: 2.20, 2.78 and 4.68 s per 1000 tetrahedra at 12,060, 22,660 and 40,909 (growing as T^1.62, about 6.6 at 71,106), the
-#: iteration 2.83, 3.03 and 3.35; the engine's pair held by the contact alone, 447 s of solve at 71,106 tetrahedra (about
+#: iteration 2.56, 3.29 and 3.84; the engine's pair held by the contact alone, 447 s of solve at 71,106 tetrahedra (about
 #: 6.7 per 1000 with the rest of a run). So 6.7; not measured above 71,106 tetrahedra
 TIME_SLOPE_CONTACT_P2 = 6.7
 #: the first-order line of a structure with a group of bodies held in some direction by the contact alone
