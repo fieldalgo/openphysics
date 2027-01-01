@@ -112,6 +112,36 @@ GMRES로 구하며 한 단계가 그 분해로 한 번 푸는 것입니다. 지�
 | `normal_force` | N | ∫ p dA |
 | `contact_area`, `paired_area` | m² | 선형 압력이 양인 slave 면적; 쌍의 면 면적 |
 
+## CAD 면의 법선
+
+두 함수가 CAD 메시가 가진 것, 곧 접촉면 삼각형의 꼭짓점과 변 가운데의 정확한 곡면 점으로 쌍의 `normals` 항목을 줍니다.
+
+- `fitted_normals(kind, points, rough_normals)`는 `kind`(`SURFACE_KINDS`: plane, cylinder, cone, sphere, torus)의
+  곡면을 `points` (K, 3)(길이 단위는 무엇이든)에 맞추며, 점마다의 대략적인 단위 법선(꼭짓점에서는 삼각형 법선의 평균)에서
+  시작합니다. 호출 가능 객체와, 맞춘 곡면에서 가장 먼 점의 거리를 돌려줍니다. 정확한 점에서는 법선이 반올림까지
+  정확합니다. 종류마다 면의 일부나 전부를 돌리고 옮겨 0.1 rad 틀린 대략적 법선에서 시작해도 1.1e-15 rad 이하였고,
+  CAD 경로로 메시한 원기둥·원뿔·구 면에서 3.2e-15 rad였습니다.
+- `patch_normals(nodes)`는 접촉 삼각형마다 (F, 6, 3) 세 꼭짓점과 변 01, 12, 20의 점을 받아, 각 점에서 그 점을 담은
+  2차 삼각형의 법선을 줍니다. 자유 곡면용입니다. 정확하지 않고 2차 정확도입니다. CAD 메시에서 크기 1 mm에 2.0e-3 rad,
+  0.5 mm에 5.0e-4 rad였습니다.
+
+```python
+import numpy as np
+from galerkin.matched_contact3d import fitted_normals
+
+angle = np.linspace(0.0, 2 * np.pi, 24, endpoint=False)
+points = np.column_stack([np.cos(angle), np.sin(angle), np.linspace(0.0, 1.0, 24)])   # on a cylinder of radius 1
+rough = np.column_stack([np.cos(angle), np.sin(angle), np.zeros(24)])
+normal, distance = fitted_normals("cylinder", points, rough)
+normal(points[:3], rough[:3])                                                          # the outward normals
+```
+
+**한계.** `patch_normals`로 맞춘 자유 곡면처럼 법선이 근사일 뿐인 면은, 그 면이 풀어 두는 운동을 잡힌 것처럼 보이게 할
+수 있습니다. 잡힘 검사가 법선 오차 정도의 특잇값을 보므로 `FREE`보다 훨씬 큽니다. 시험의 둥근 핀에서 법선을 최대
+1e-6, 1e-4, 1e-3 rad 돌려 재 보니 검사는 통과했고, 1e-6에서는 압력의 GMRES가 수렴하지 않았으며
+(`ContactConvergenceError`), 1e-4와 1e-3에서는 핀을 돌리는 하중이 없는데도 0.05, 0.005 rad 돈 채로, 돌리는 하중에서는
+18.7 rad 돈 채로 풀렸습니다. 어느 쪽도 깔끔한 거절이 아닙니다. 접촉만으로 잡힌 자유 곡면의 회전면이 이런 경우입니다.
+
 ## 경고
 
 `CurvedContactWarning`: 법선이 면 삼각형의 법선과 `CURVED`(1e-6 rad)보다 더 다른 쌍은 곡면에 있습니다. 1차 요소로
