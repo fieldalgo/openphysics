@@ -335,8 +335,9 @@ MEMORY12 = {
 }
 OVERLAP_TEXT = (
     "The sides' passing between the vertices, max_overlap_mm, is compared with the independent code's on the same mesh "
-    "(the largest -(u_master - u_slave) . n at the pair's coincident nodes, its vertices and at order 2 its edge nodes, "
-    "n each slave facet's normal), within twice that code's own change from h to h/2 and at least 5 %, as the "
+    "(as section 11.8 defines max_overlap_mm, the overlaps of version 11: the largest max(0, -(u_master - u_slave) . n) at "
+    "the pair's coincident nodes, its vertices and at order 2 its edge nodes, n the area-weighted mean normal of the "
+    "slave's facets of the pair that meet at the node, u the code's own displacement), within twice that code's own change from h to h/2 and at least 5 %, as the "
     "coordinator asked (2027-01-01): a wrong normal can leave the weighted gaps at zero while the sides pass, 0.204 mm "
     "in CT19 on f3822c5da2.")
 # CT19 to CT21: the tolerances against the independent code (cad_contact_reference.solve, the normal of each slave
@@ -344,7 +345,7 @@ OVERLAP_TEXT = (
 # relative change from the run's mesh to the same model meshed at half the size, and at least 5 % (CT6's rule)
 MEASURED22 = {
     "CT19": {
-        "normal_force_tol": 0.05, "force_tol": 0.05, "share_tol": None, "overlap_tol": {1: 0.476, 2: 0.578},
+        "normal_force_tol": 0.05, "force_tol": 0.05, "share_tol": None, "overlap_tol": {1: 1.058, 2: 0.658},
         "text": (
             "A steel cup (body3: the profile (0, 0), (15, 0), (15, 15), (10, 15), (10, 5), (0, 5) mm in (r, y)) with a "
             "blind hole of radius 10 mm and 10 mm deep, and a steel pin (body6: radius 10 mm, 10 mm long) seated in "
@@ -360,11 +361,11 @@ MEASURED22 = {
             "1014.97 and 1006.99 N at order 2 (0.8 %); force (-161.4, 783.0, 162.7) and (-149.6, 784.1, 149.2) N at "
             "order 1 (2.2 %), (-147.2, 783.0, 148.4) and (-142.4, 784.1, 142.2) N at order 2 (1.0 %): twice each is "
             "below 5 %, so 5 %. At order 1 the record carries W-CONTACT-P1-CURVED, at order 2 not. Every contact run's "
-            "checks (every_contact_run) apply. " + OVERLAP_TEXT + " Measured: 8.450e-5 mm at h 2.5 mm and 6.440e-5 mm "
-            "at h 1.25 mm at order 1 (23.8 % apart, so 47.6 %), 1.440e-4 and 1.024e-4 mm at order 2 (28.9 %, so "
-            "57.8 %).")},
+            "checks (every_contact_run) apply. " + OVERLAP_TEXT + " Measured: 2.666e-5 mm at h 2.5 mm and 1.256e-5 mm "
+            "at h 1.25 mm at order 1 (52.9 % apart, so 105.8 %), 6.266e-5 and 4.203e-5 mm at order 2 (32.9 %, so "
+            "65.8 %).")},
     "CT20": {
-        "normal_force_tol": 0.112, "force_tol": 0.05, "share_tol": 0.05, "overlap_tol": {1: 0.618, 2: 0.618},
+        "normal_force_tol": 0.112, "force_tol": 0.05, "share_tol": 0.05, "overlap_tol": {1: 0.991, 2: 0.991},
         "text": (
             "A steel block 40 x 12 x 12 mm (body3) with two blind holes of radius 4 mm, 8 mm deep, at x = 10 and "
             "30 mm, and a steel bar 40 x 12 x 6 mm (body10) 1 mm above the block with two pins of radius 4 mm down into "
@@ -383,10 +384,10 @@ MEASURED22 = {
             "order 2 at h 2 mm; force (0, 0, 480.0) N at both; shares 239.88 and 240.12 N at h 2 mm, 240.05 and 239.95 "
             "N at h 1 mm (0.07 %), 240.00 and 240.00 N at order 2: twice the change is below 5 %, so 5 %. Order 2 "
             "takes order 1's change (its mesh at h 1 mm has about 300,000 unknowns at order 2). " + OVERLAP_TEXT +
-            " Measured: 3.529e-5 mm at h 2 mm and 2.437e-5 mm at h 1 mm at order 1 (30.9 % apart, so 61.8 %, order 2 "
-            "the same), 5.706e-5 mm at order 2 at h 2 mm.")},
+            " Measured: 9.424e-6 mm at h 2 mm and 4.755e-6 mm at h 1 mm at order 1 (49.5 % apart, so 99.1 %, order 2 "
+            "the same), 1.938e-5 mm at order 2 at h 2 mm.")},
     "CT21": {
-        "normal_force_tol": 0.05, "force_tol": 0.05, "share_tol": None, "overlap_tol": {1: 0.694, 2: 0.782},
+        "normal_force_tol": 0.05, "force_tol": 0.05, "share_tol": None, "overlap_tol": {1: 0.695, 2: 0.531},
         "text": (
             "A steel cup (body3: (0, 0), (15, 0), (15, 20), (10, 20), (10, 12), (5, 12), (5, 5), (0, 5) mm in (r, y)) "
             "with a stepped hole, radius 5 mm from y 5 to 12 mm and radius 10 mm from 12 to 20 mm, and a steel stepped "
@@ -397,8 +398,8 @@ MEASURED22 = {
             "CT19. Measured with that code beforehand: normal force 1053.16 N at h 2.5 mm and 1040.45 N at h 1.25 mm "
             "at order 1 (1.2 %), 1051.85 and 1038.80 N at order 2 (1.2 %); force (-174.0, 783.0, 171.4) and "
             "(-163.9, 784.1, 163.6) N at order 1 (1.6 %), (-172.7, 783.0, 170.9) and (-162.7, 784.1, 162.5) N at "
-            "order 2 (1.6 %): 5 %. " + OVERLAP_TEXT + " Measured: 1.078e-4 mm at h 2.5 mm and 7.036e-5 mm at "
-            "h 1.25 mm at order 1 (34.7 %, so 69.4 %), 1.807e-4 and 1.100e-4 mm at order 2 (39.1 %, so 78.2 %).")},
+            "order 2 (1.6 %): 5 %. " + OVERLAP_TEXT + " Measured: 2.200e-5 mm at h 2.5 mm and 1.436e-5 mm at "
+            "h 1.25 mm at order 1 (34.7 %, so 69.5 %), 6.350e-5 and 4.665e-5 mm at order 2 (26.5 %, so 53.1 %).")},
 }
 PATCH = 1e-9          # a state the elements represent exactly: rounding only (CT1, CT2, CT3, CT11, CT14a)
 

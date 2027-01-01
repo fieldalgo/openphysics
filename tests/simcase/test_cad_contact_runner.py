@@ -818,18 +818,25 @@ def reference_solve(model, rec, order, by_bodies=False):
 
 
 def reference_overlap_mm(P, r):
-    """How far the independent code's two sides pass through each other at the pair's coincident nodes (its vertices,
-    and its edge nodes at order 2), as max_overlap_mm measures it: the largest -(u_master - u_slave) . n over the
-    nodes of every slave facet, n that facet's normal, and 0 where none passes (mm)."""
+    """How far the independent code's two sides pass through each other, as max_overlap_mm is defined (section 11.8,
+    the overlaps of version 11): at each of the pair's coincident nodes (its vertices, and its edge nodes at order 2)
+    max(0, -(u_master - u_slave) . n), n the area-weighted mean normal of the slave's facets of the pair that meet at
+    that node; the largest over the nodes (mm). The displacement is the code's own."""
     worst = 0.0
     u = r["u"]
     for c in P.contacts:
+        normal_sum, partner = {}, {}
         for j, (s_nodes, m_nodes) in enumerate(c["nodes"]):
-            for k in range(len(s_nodes)):
-                d = u[int(m_nodes[k]):int(m_nodes[k]) + 3] - u[int(s_nodes[k]):int(s_nodes[k]) + 3]
-                worst = max(worst, -float(np.dot(d, c["normals"][j, k])))
+            weighted = c["area"][j] * c["normals"][j, 0]          # the facet's area vector (its own normal)
+            for s, m in zip(s_nodes, m_nodes):
+                s, m = int(s), int(m)
+                normal_sum[s] = normal_sum.get(s, 0.0) + weighted
+                partner[s] = m
+        for s, total in normal_sum.items():
+            n = total / np.linalg.norm(total)
+            d = u[partner[s]:partner[s] + 3] - u[s:s + 3]
+            worst = max(worst, -float(np.dot(d, n)))
     return worst * 1e3
-
 
 def half_reference(m, run, order, name, judge):
     """The reference's largest gap (mm) on the run's model meshed at h/2, and its mesh in words; None if not run."""
