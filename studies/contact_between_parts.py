@@ -167,6 +167,12 @@ fifth round's, smallest eigenvalue about 7e-4 / r.
 9d  reported: steps per set, set-up, iteration and whole time, peak, against the sixth round's 1,048 s and 2,486 s.
 At most three hours for the round, the code included.
 
+Added after test runs on a small mesh (plates_dev: stacked(8, 8, 4) over 40 x 40 x 4 mm, 1,536 tetrahedra, no registered
+case) and before any registered run, and why: the system is scaled on both sides by (diag(S_A)^-1/2, (r / w)^1/2), which
+leaves MINRES's steps the same but not scipy's test (unscaled it stopped at a true residual of 1e-2); and the final
+tolerance is 1e-13 in MINRES's own norm, since at 1e-11 the contact-held case's equilibrium was 1.1e-8 and its pressures
+2.9e-8 from the nested answer (1e-12: 1.9e-9; 1e-13: 1.5e-10 and 1.7e-10). The criteria are unchanged.
+
 Usage: python studies/contact_between_parts.py {q1|q2|q3|q4|q5|check} [options]; one JSON line per record.
 Steel, E 200 GPa and nu 0.3, except where a case says otherwise.
 """
@@ -1028,6 +1034,147 @@ def second(path, held_by_contact=0, start1=1):
     say(**row, s=round(time.perf_counter() - began, 1))
 
 
+class Saddle:
+    """9: for each set A, u and p_A together from [S_A -G_A^T; -G_A 0] by MINRES with diag(a two-level cycle of S_A,
+    W_A / r) as its preconditioner; S_A = K + r G_A^T W_A^-1 G_A, the cycle built again for each set."""
+
+    def __init__(self, model, K, contact, fixed, weight=1.0):
+        self.model, self.K, self.fixed = model, K.tocsr(), fixed
+        self.free = np.setdiff1d(np.arange(model.size), fixed)
+        self.G, self.w = contact.G.tocsr(), contact.weight
+        self.Gf = self.G[:, self.free].tocsr()
+        self.able = np.asarray(abs(self.Gf).sum(axis=1)).ravel() > 1e-9 * contact.weight
+        Kf = self.K[self.free][:, self.free]
+        on = self.Gf[self.able]
+        per = np.asarray((on.multiply(on)).sum(axis=0)).ravel()
+        touched = per > 1e-18 * per.max()
+        self.r = weight * Kf.diagonal()[touched].mean() / np.median(contact.weight)
+        self.held = np.zeros(model.size, bool)
+        self.held[fixed] = True
+        from galerkin import _amg
+        self.interpolation = _amg.vertex_interpolation(model.ends, model.vertices)
+        self.steps, self.setup_s, self.iterate_s = [], 0.0, 0.0
+
+    def _system(self, rows):
+        from galerkin import _amg
+        start = time.perf_counter()
+        GA = self.G[rows]
+        S_full = (self.K + self.r * (GA.T @ sp.diags(1 / self.w[rows]) @ GA)).tocsr()
+        cycle, _ = _amg.two_level_elastic_preconditioner(S_full, self.held, self.model.x, self.interpolation)
+        S = S_full[self.free][:, self.free].tocsr()
+        del S_full
+        self.setup_s += time.perf_counter() - start
+        return S, GA[:, self.free].tocsr(), cycle
+
+    def _solve(self, rows, right, gap0, x0, rtol):
+        S, GA, cycle = self._system(rows)
+        n, m, r, w = S.shape[0], len(rows), self.r, self.w[rows]
+        # scaled on both sides by D = (diag(S)^-1/2, (r / w)^1/2): the same Krylov steps, but scipy's MINRES reached its
+        # test at a true residual of 1e-2 unscaled (a test run on a small mesh)
+        du, dp = 1 / np.sqrt(S.diagonal()), np.sqrt(r / w)
+        D = np.concatenate([du, dp])
+        rhs = D * np.concatenate([right - r * (GA.T @ (gap0[rows] / w)), gap0[rows]])
+        x0 = x0 / D
+
+        def matvec(v):
+            u, p = du * v[:n], dp * v[n:]
+            return D * np.concatenate([S @ u - GA.T @ p, -(GA @ u)])
+
+        def precondition(v):
+            return np.concatenate([cycle(v[:n] / du) / du, v[n:]])
+        count = [0]
+
+        def step(_):
+            count[0] += 1
+        start = time.perf_counter()
+        A = spla.LinearOperator((n + m,) * 2, matvec=matvec, dtype=float)
+        M = spla.LinearOperator((n + m,) * 2, matvec=precondition, dtype=float)
+        x, info = spla.minres(A, rhs, x0=x0, rtol=rtol, maxiter=5000, M=M, callback=step)
+        self.iterate_s += time.perf_counter() - start
+        self.steps.append(count[0])
+        print(json.dumps(dict(set=len(self.steps), rows=m, steps=count[0], rtol=rtol, info=int(info),
+                              s=round(self.iterate_s, 1))), file=sys.stderr, flush=True)
+        if info:
+            raise Cycle(f"MINRES did not reach {rtol:.0e} in 5000 steps")
+        x = D * x
+        return x[:n], x[n:]
+
+    def solve(self, f, values, fixed, start="all", y0=None, limit=200, log=None, tolerance=1e-11, rough=1e-4, floor=1e-9):
+        u = np.zeros(self.K.shape[0])
+        u[fixed] = values
+        right, gap0 = (f - self.K @ u)[self.free], self.G @ u
+        on, w, r = np.flatnonzero(self.able), self.w, self.r
+        active = self.able[on].copy() if isinstance(start, str) else np.asarray(start, bool)[on]
+        p_all = np.zeros(len(w)) if y0 is None else np.where(np.asarray(y0, float) > 0, y0, 0.0)
+        x = np.zeros(len(self.free))
+        seen, now = [active.copy()], rough
+        for iteration in range(1, limit + 1):
+            rows = on[active]
+            x, pA = self._solve(rows, right, gap0, np.concatenate([x, p_all[rows]]), now)
+            p_all = np.zeros(len(w))
+            p_all[rows] = pA
+            g = (gap0 + self.Gf @ x)[on]
+            y = np.where(active, p_all[on], r * g / w[on])
+            cut = floor * max(np.abs(y).max(), 1e-300)
+            new = np.where(active, y > cut, y < -cut)
+            if log is not None:
+                log.append(int(np.sum(new != active)))
+            if now > tolerance and any(np.array_equal(new, old) for old in seen):
+                seen, now = [active.copy()], tolerance
+                continue
+            if np.array_equal(new, active):
+                u[self.free] = x
+                out = np.zeros(len(w), bool)
+                out[on] = active
+                return u, p_all, out, iteration
+            if any(np.array_equal(new, old) for old in seen):
+                raise Cycle(f"the set of iteration {iteration} was seen before")
+            seen.append(new.copy())
+            active = new
+        raise Cycle(f"no end within {limit} iterations")
+
+
+def saddle(path, held_by_contact=0, final=13):
+    """9: order 2 on 5g's plates by ``Saddle``, started from the first-order answer on the same vertices as in 8."""
+    held_by_contact = int(held_by_contact)
+    weight = 0.1 if held_by_contact else 1.0
+    row = dict(question="9", part=Path(path).stem, held_by_contact=bool(held_by_contact), weight=weight, final=10.0 ** -int(final))
+    began = time.perf_counter()
+    m1, fixed1, f1, values1 = _plates(path, held_by_contact, 1)
+    c1, K1 = Contact(m1), m1.stiffness()
+    one = Once(m1, K1, c1, fixed1, weight)
+    _, p1, a1, sets1 = one.solve(f1, values1, fixed1, floor=1e-9, log=[], limit=200)
+    row.update(first_order_sets=sets1, first_order_s=round(time.perf_counter() - began, 1))
+    first = {int(a): k for k, a in enumerate(c1.at)}
+    del one, K1, m1
+    t = time.perf_counter()
+    model, fixed, f, values = _plates(path, held_by_contact, 2)
+    contact, K = Contact(model), model.stiffness()
+    row.update(unknowns=model.size - len(fixed), vertices=contact.G.shape[0], assemble_s=round(time.perf_counter() - t, 1))
+    index = np.array([first[int(a)] for a in contact.at])
+    system = Saddle(model, K, contact, fixed, weight)
+    log = []
+    try:
+        u, p, active, sets = system.solve(f, values, fixed, start=a1[index], y0=p1[index], log=log, tolerance=10.0 ** -int(final))
+    except (ValueError, Cycle, MemoryError) as exc:
+        say(**row, failed=f"{type(exc).__name__}: {exc}"[:300], steps=system.steps, s=round(time.perf_counter() - began, 1))
+        return
+    freed = np.setdiff1d(np.arange(model.size), fixed)
+    residual = (K @ u - f - contact.G.T @ p)[freed]
+    g = contact.G @ u / contact.weight
+    row.update(sets=sets, changes=log, steps=system.steps, steps_total=int(np.sum(system.steps)), pressed=int(active.sum()),
+               setup_s=round(system.setup_s, 1), iterate_s=round(system.iterate_s, 1),
+               equilibrium=float(np.abs(residual).max() / max(np.abs(f[freed]).max(), np.abs(contact.G.T @ p).max())),
+               min_pressure=float(p.min() / p.max()), min_gap=float(g.min() / np.abs(u).max()),
+               complementarity=float(np.abs(p * g).max() / (p.max() * np.abs(g).max())))
+    saved = Path(f"{path[:-4]}_second_{held_by_contact}_1.npz")
+    if saved.exists():
+        ref = np.load(saved)
+        row.update(same_set=bool(np.array_equal(ref["active"], active)), difference=float(np.abs(ref["p"] - p).max() / ref["p"].max()))
+    np.savez(f"{path[:-4]}_saddle_{held_by_contact}.npz", p=p, active=active)
+    say(**row, s=round(time.perf_counter() - began, 1))
+
+
 # ---- 5f: normals from the CAD mesh -----------------------------------------------------------------------------------
 
 def _fit(kind, points, facets):
@@ -1829,7 +1976,7 @@ if __name__ == "__main__":
     import os                                                                         # STUDY_PACKAGES: another checkout's packages
     sys.path[:0] = [str(p) for p in sorted((Path(os.environ.get("STUDY_PACKAGES", Path(__file__).resolve().parents[1] / "packages"))).glob("*/src"))]
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("question", choices=["check", "mesh", "pin", "held", "q1", "q2", "q3", "q4", "q5", "iterate", "liftoff", "normals", "bounded", "pressure", "second"])
+    parser.add_argument("question", choices=["check", "mesh", "pin", "held", "q1", "q2", "q3", "q4", "q5", "iterate", "liftoff", "normals", "bounded", "pressure", "second", "saddle"])
     parser.add_argument("more", nargs="*", help="mesh OUT; q1 PLATES.npz whole|once|contact3d [1|2]")
     given = parser.parse_args()
     more = given.more[:2] + [int(v) for v in given.more[2:]]
