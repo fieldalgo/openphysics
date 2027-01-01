@@ -55,7 +55,7 @@ __all__ = ["BuoyantFlow3DCheckError", "BuoyantFlow3DConvergenceError", "BuoyantF
 #: converge, its linear solves reaching the iteration cap after 113 min)
 MAX_DIRECT_UNKNOWNS = 68_981
 MAX_ITERATIVE_UNKNOWNS = 154_457
-REST_HEAT = 1e-2                   # at rest above onset: the wall heat at most this above the conduction heat
+REST_HEAT = 1e-2                   # at rest above onset: the conductance at most this above the conduction's
 #: below this many cells along g (the extent over the mean edge length) the onset measured on the mesh is also
 #: measured on the mesh split into eight and the two are extrapolated: the cube's own onset is 1.0523 times the fine
 #: one at n = 4 cells along its height, 1.1355 at 3 and 1.552 at 2
@@ -958,20 +958,28 @@ def _warnings(system, temperature, velocity, heat):
                     conduction_heat, conduction = _conduction_heat(system, temperature)
                 # the wall heat of conduction tells a rest state only where one exists: in a side-heated box the
                 # flow moves, and a corner error can make its wall heat equal the conduction heat
-                # one-sided: where a rest state exists, less heat than conduction is mesh error (a coarse mesh's
-                # spurious flow), not convection
-                conducting = (wall_heat - conduction_heat <= REST_HEAT * max(conduction_heat, np.finfo(float).tiny)
+                # the conductance, the wall heat over the region's temperature range, against that of the conduction
+                # solve: with a heat flux held, the heat is that of conduction whatever the flow does, and the flow
+                # shows in the range instead (with both temperatures held, the ranges are the same). One-sided: where
+                # a rest state exists, less than conduction is a coarse mesh's spurious flow, not convection
+                tiny = np.finfo(float).tiny
+                conductance = wall_heat / max(dT, tiny)
+                rest_conductance = conduction_heat / max(float(np.ptp(conduction[dofs])), tiny)
+                conducting = (conductance - rest_conductance <= REST_HEAT * max(rest_conductance, tiny)
                               and _rest_exists(system, parent, conduction, direction))
                 if peclet < REST_PECLET or conducting:
                     why = (f"its flow is at rest (max|u| L / alpha = {peclet:.2g})" if peclet < REST_PECLET else
-                           f"its wall heat {wall_heat:.4g} W is at most {REST_HEAT:.0%} above the conduction heat "
-                           f"{conduction_heat:.4g} W (max|u| L / alpha = {peclet:.2g})")
+                           f"its conductance (wall heat over temperature range) {conductance:.4g} W/K is at most "
+                           f"{REST_HEAT:.0%} above that of conduction, {rest_conductance:.4g} W/K "
+                           f"(max|u| L / alpha = {peclet:.2g})")
                     heated = (f"fluid region {name!r} is heated from below (its temperature rises along g) with a "
                               f"Rayleigh estimate of {ra:.3g}")
-                    recipe = (f"yet {why}. The rest state solves the equations but is usually unstable here, and "
-                              "Newton found it; to reach the convective state, solve once with a body_force_density "
-                              "of the size of the buoyancy rho beta dT |g|, shaped as one roll, and pass that result "
-                              "as initial=")
+                    roll = ("The rest state solves the equations but is usually unstable here, and Newton found it; "
+                            "to reach the convective state, solve once with a body_force_density of the size of the "
+                            "buoyancy rho beta dT |g|, shaped as one roll, and pass that result as initial=")
+                    recipe = f"yet {why}. {roll}"
+                    refine = (f"yet {why}. First refine the mesh to at least {MESH_ONSET_CELLS} cells along g and solve "
+                              f"again: there the onset measured on the mesh settles it. {roll}")
                     if ra > upper:
                         bound = "" if upper == lower else ", the onset of a square box as wide as its narrower width"
                         out.append(f"at rest above onset: {heated}, above {upper:.4g} ({which}{bound}), {recipe}")
@@ -996,12 +1004,14 @@ def _warnings(system, temperature, velocity, heat):
                                       f"above {MAX_DIRECT_UNKNOWNS:,} unknowns" if system.unknowns > MAX_DIRECT_UNKNOWNS
                                       else "its eigenvalue solve did not give it")
                             out.append(f"at rest above onset: {heated}, {band}; this box's own onset was not "
-                                       f"measured on this mesh ({reason}), so it may lie below {ra:.3g}, {recipe}")
+                                       f"measured on this mesh ({reason}), so it may lie below {ra:.3g}, "
+                                       f"{recipe if fine else refine}")
                         elif s_c < 1:
                             where = ("on this mesh" if fine else f"extrapolated from this mesh ({cells:.2g} cells "
                                      "along g) and the mesh split into eight")
                             out.append(f"at rest above onset: {heated}, above {s_c * ra:.4g}, the onset of this box "
-                                       f"{where} (measured at the rest state; its Rayleigh estimate is {band}), {recipe}")
+                                       f"{where} (measured at the rest state; its Rayleigh estimate is {band}), "
+                                       f"{recipe if fine else refine}")
                         else:
                             if fine:
                                 out.append(f"rest between onsets: {heated}, {band}; on this mesh its onset is "
