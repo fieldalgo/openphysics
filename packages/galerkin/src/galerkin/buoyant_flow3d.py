@@ -1010,8 +1010,7 @@ def _warnings(system, temperature, velocity, heat):
                             where = ("on this mesh" if fine else f"extrapolated from this mesh ({cells:.2g} cells "
                                      "along g) and the mesh split into eight")
                             out.append(f"at rest above onset: {heated}, above {s_c * ra:.4g}, the onset of this box "
-                                       f"{where} (measured at the rest state; its Rayleigh estimate is {band}), "
-                                       f"{recipe if fine else refine}")
+                                       f"{where} (measured at the rest state; its Rayleigh estimate is {band}), {recipe}")
                         else:
                             if fine:
                                 out.append(f"rest between onsets: {heated}, {band}; on this mesh its onset is "
