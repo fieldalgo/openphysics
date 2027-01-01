@@ -1053,7 +1053,8 @@ def _front_stagnation(geo, final, groups, g):
     inflow's direction): the stagnation cells are the slowest cell next to those edges and, axisymmetric, the one next
     to the axis; each is compared with Rayleigh's pitot pressure of the inflow. The comparison is made only where the
     gas reaching that cell came straight from the inflow through one normal shock: one SupersonicInflow state, gas
-    along the line upstream of the cell at the inflow's pressure (within 2 %) up to a first jump that reaches half the
+    along the line upstream of the cell at the inflow's pressure (within 2 %, past 2 elements ahead of the shock, which
+    the scheme spreads) up to a first jump that reaches half the
     normal-shock pressure within 4 of the face's elements (a weaker one is an oblique shock first), no gap (a body)
     on that line. Otherwise the tag records
     why it was not judged."""
@@ -1105,7 +1106,7 @@ def _front_stagnation(geo, final, groups, g):
             if not len(risen):
                 why = "not judged: no shock on the line upstream of the stagnation point"
                 break
-            ahead = p_ray[:risen[0]]
+            ahead = p_ray[:risen[0]][s_ray[:risen[0]] > s_ray[risen[0]] + 2.0 * size]   # past the shock's own cells
             behind = p_ray[risen[0]:][s_ray[risen[0]] - s_ray[risen[0]:] <= 4.0 * size]
             if np.any(np.abs(ahead / cond.pressure - 1.0) > 0.02):
                 why = "not judged: the gas upstream of the stagnation point is not the inflow's"
