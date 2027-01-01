@@ -28,7 +28,7 @@ import {matchesAgainText} from './workspace-multiphysics.mjs';
 import {updatePanel,waits} from './workspace-keep-field.mjs';
 // the 3D chain (electric conduction, heat, thermal stress on one 3D component): its settings and its results
 import {isChainType,isModel3d,chainLabel,chainCatalog,addChainPhysics,physicsRows,materialRows,geometryRows,geometrySvg3d,meshUnit,lengthUnit,setSide,boundaryWords,locationWords3d,
- isChainResult,physicsResultHtml,couplingsResultHtml,stoppedNote,fieldOf,fieldId,hasValues,legendWords,CHAIN_KEEPS,LIBRARY_MATERIAL_3D,stoppedRunLine,runWarnings,runWarningWords,runWarningsHtml,runWarningMessagesHtml,warningCount} from './workspace-multiphysics-chain3d.mjs';
+ isChainResult,physicsResultHtml,couplingsResultHtml,stoppedNote,fieldOf,fieldId,hasValues,legendWords,CHAIN_KEEPS,LIBRARY_MATERIAL_3D,stoppedRunLine,runWarnings,runWarningWords,runWarningsHtml,runWarningMessagesHtml,warningCount,loopsResultHtml,loopRowWarnings,loopFixes,iterates,LOOP_COST} from './workspace-multiphysics-chain3d.mjs';
 
 const clone=x=>JSON.parse(JSON.stringify(x));
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -45,10 +45,17 @@ function parseQuantity(value){if(typeof value==='number')return {number:value,un
 /** The notice after Stop, from the server's reply ({stopping}); alone: the physics of a
  * without-heater solve, else the coupled run. */
 export function stopReplyText(reply,alone,label=name=>name){
+ if(reply?.stopping===true&&!alone){
+  if(reply.preparing===true)return 'Stopping before the first iteration. Nothing is solved yet, so nothing will be kept.';
+  if(reply.iterating===true)return 'Stopping after this iteration finishes. '+(reply.keeps===true?'If it settles the loop, what is solved is kept; if not, nothing is, because an iteration that has not settled is not a result.':'It is not kept unless it settles the loop and completes the run.');
+  if(reply.whole===true)return 'Everything is already solved: the run finishes, and its result is kept.';
+ }
  if(reply?.stopping===true&&reply.keeps===true&&!alone)return 'Stopping after the physics being solved finishes. The physics solved by then are kept and shown, as a run that is not complete.';
  if(reply?.stopping===true)return alone?`Stopping ${label(alone)} without heater; the coupled run stays under Results.`:'Stopping after the physics being solved finishes; no result will be kept.';
  return alone?`${label(alone)} without heater had already finished; it is kept.`:'The run had already finished; its result is kept.';
 }
+/** What a row of the Study sequence adds while its own job is being stopped ('' for every other job and row). */
+export const endingWords=(row,job)=>job?.stopping===true&&row.state==='solving'?(row.group.length>1?' · stopping after this iteration':' · stopping after this physics'):'';
 export function createMultiphysicsView(ctx){
  const {$,notice}=ctx;
  const keeper=acceptanceKeeper(),written=()=>keeper.written(doc);      // doc has plain values; written() is what leaves the page
@@ -415,7 +422,7 @@ export function createMultiphysicsView(ctx){
  function runAlone(name,source=lastRun){return run(uncoupledDocument(source.doc,name),{alone:name,key:baselineKey(source.doc,name)});}
  // Stop: the server's answer decides. stopping false (the job had already finished) keeps the run
  // and the without-heater solves still to come; only a job being stopped cancels them.
- async function stop(){if(!job)return;const alone=job.alone;try{const reply=await ctx.request('POST',`/api/multiphysics/jobs/${job.id}/stop`);if(reply?.stopping===true){baselineQueue=[];stopAsked=true;}notice(stopReplyText(job?.recompute?{...reply,keeps:false}:reply,alone,physicsLabel));}catch(e){notice('Stop failed: '+e.message);}}
+ async function stop(){if(!job)return;const asked=job,alone=job.alone;try{const reply=await ctx.request('POST',`/api/multiphysics/jobs/${job.id}/stop`);if(reply?.stopping===true){baselineQueue=[];stopAsked=true;asked.stopping=true;}notice(stopReplyText(job?.recompute?{...reply,keeps:false}:reply,alone,physicsLabel));}catch(e){notice('Stop failed: '+e.message);}}
  // ---- fixes ----
  function applyFix(fix){
   if(!fix)return;if(check.pending){notice('The model is being checked; try again when the check finishes.');return;}
@@ -559,10 +566,17 @@ export function createMultiphysicsView(ctx){
   let html=pair('Physics',(l.physics||[]).map(physicsLabel).join(' ⇄ '))+pair('Method','Fixed point')+pair('Measured on',portLabel(l.tolerance?.port));
   html+=tol&&tol.unit?qfield([...base,'tolerance','value'],'Stop when the change is at most',tol.unit):`<label>Stop when the change is at most<input type="text" data-mp-text="${esc(JSON.stringify([...base,'tolerance','value']))}" value="${esc(l.tolerance?.value)}"></label>`;
   html+=nfield([...base,'max_iterations'],'Iteration limit','min="2" step="1"')+nfield([...base,'relaxation'],'Relaxation (0, 1]','min="0" max="1"');
-  html+='<p>x ← (1 − w) x + w G(x) on the coupled fields, until the change of the measured field is at most the tolerance.</p>';
+  html+=iterates(doc)?`<p>The temperature is relaxed between two iterations, T ← (1 − w) T + w G(T); the heat of the current is handed on as it is. The step ends when the largest change of the measured field is at most the tolerance.</p><p>${esc(LOOP_COST)}</p>`
+   :'<p>x ← (1 − w) x + w G(x) on the coupled fields, until the change of the measured field is at most the tolerance.</p>';
   const history=lastRun?.result.loops?.find(h=>[...h.physics].sort().join()===[...l.physics].sort().join())?.residuals||(runFailure?.error?.code==='E-LOOP-DIVERGED'?runFailure.error.residuals.map(v=>({value:v,unit:runFailure.error.unit})):null);
   if(history)html+=`<h3>Change per iteration · ${lastRun&&!runFailure?'run '+lastRun.number:'last run'}</h3>`+residualChart(history,tol?.number);
   return html+`<p><button type="button" data-mp-remove-loop="${i}">Remove iteration step</button></p>`;
+ }
+ const loopChart=(points,value)=>residualChart(points,parseQuantity(value)?.number);
+ // under the engine's words about a loop: where this page has what they ask to change
+ function loopFixHtml(){
+  const f=loopFixes(runFailure?.error,runFailure?.doc);if(!f)return '';
+  return `<div class="muted">On this page:</div><div class="mp-message-actions">${f.places.map(p=>`<button type="button" data-mp-show-node="${esc(p.node)}">${esc(p.words)}</button>`).join('')}</div><div class="muted">${esc(f.file)}</div>`;
  }
  function residualChart(points,tolerance){
   const vals=points.map(p=>typeof p==='number'?p:p.value).filter(v=>v>0);if(!vals.length)return '<p class="muted">No change measured yet.</p>';
@@ -579,7 +593,7 @@ export function createMultiphysicsView(ctx){
   else if(kind==='materials'){title='Materials';html=materialUses(doc).map(u=>`<p>${link('material:'+u.ref,u.label)} · ${esc(u.local?'document record':u.ref)}</p>`).join('')+(anyTemperatureCoupled(doc)?'<p>A coupled temperature needs a thermo-optic coefficient and a reference temperature for every optical material.</p>':'');}
   else if(kind==='material'){title=materialLabel(id,materialUses(doc).find(u=>u.ref===id)?.regions||[]);html=materialPanel(id);}
   else if(kind==='mesh'&&isModel3d(doc)){title=isMultiphysics(doc)?'Mesh 1 · shared':'Mesh 1';const limit=caps?.limits?.chain3d_tetrahedra,surface=caps?.limits?.chain3d_surface_triangles;
-   html=qfield(['mesh','element_size'],'Element size',meshUnit(doc),{attrs:'min="0"'})+(limit?pair('Largest 3D chain run here',`${limit.toLocaleString('en-US')} tetrahedra`):'')+(surface?pair('Largest surface drawn here',`${surface.toLocaleString('en-US')} surface triangles`):'')+'<p>Every physics solves on this one mesh of tetrahedra, so coupled values move without interpolation. A smaller element size makes more tetrahedra and a longer run. A model above a size shown is refused: above the number of tetrahedra before anything is solved (a stack of layers by its count, another geometry by its estimate), or when the first physics has built a mesh with more tetrahedra or a larger surface. simcase run takes such a model, up to mesh.element_count_limit (600,000 unless the file sets it).</p>';}
+   html=qfield(['mesh','element_size'],'Element size',meshUnit(doc),{attrs:'min="0"'})+(limit?pair('Largest 3D chain run here',`${limit.toLocaleString('en-US')} tetrahedra`):'')+(surface?pair('Largest surface drawn here',`${surface.toLocaleString('en-US')} surface triangles`):'')+'<p>Every physics solves on this one mesh of tetrahedra, so coupled values move without interpolation. A smaller element size makes more tetrahedra and a longer run. A model above a size shown is refused: above the number of tetrahedra before anything is solved (a stack of layers by its count, another geometry by its estimate), or when the first physics has built a mesh with more tetrahedra or a larger surface. simcase run takes such a model, up to mesh.element_count_limit (600,000 unless the file sets it).</p>'+(iterates(doc)?`<p data-mp-loop-cost>${esc(LOOP_COST)}</p>`:'');}
   else if(kind==='mesh'){title=isMultiphysics(doc)?'Mesh 1 · shared':'Mesh 1';const modes=physicsNames(doc).find(n=>doc.physics[n].type==='em.modes2d'),heat=physicsNames(doc).find(n=>doc.physics[n].type==='thermal.steady2d');
    html=qfield(['mesh','element_size'],'Element size','um',{attrs:'min="0"'})+pair('Refinement',(doc.mesh?.controls||[]).map(c=>`${c.select}: ${c.near??c.element_size} near, ${c.far??''} far within ${c.refinement_distance??''}`).join('; ')||'none');
    if(modes&&heat&&doc.mesh?.grading===undefined)html+=pair('Grading toward the core',`not available: ${physicsLabel(heat)} does not read it`);
@@ -770,7 +784,7 @@ export function createMultiphysicsView(ctx){
  function chainResults(host,r,id,{kept=true,key='',noMaps='',source=doc}={}){
   const maps=[];
   host.insertAdjacentHTML('beforeend',evidenceHtml(source));
-  if(id==='check'){host.insertAdjacentHTML('beforeend',couplingsResultHtml(r,{label:physicsLabel,title:n=>couplingTitle(source,n)}));return maps;}
+  if(id==='check'){host.insertAdjacentHTML('beforeend',couplingsResultHtml(r,{label:physicsLabel,title:n=>couplingTitle(source,n),chart:loopChart}));return maps;}
   const p=r.physics[id],field=fieldOf(p,chainShow[id]);
   host.insertAdjacentHTML('beforeend',physicsResultHtml(r,id,{field:chainShow[id],deformed:chainDeformed,kept,noMaps,length:lengthUnit(source),label:physicsLabel,typeLabel:chainLabel(catalog.types.get(p.type))}));
   const again=control=>{ctx.render();document.querySelector(control)?.focus();};
@@ -798,7 +812,9 @@ export function createMultiphysicsView(ctx){
   host.innerHTML=`<div class="toolbar mp-result-tabs" role="tablist">${tabs.map(p=>`<button role="tab" data-mp-node="${esc(p.id)}" aria-selected="${p.id===resultPage}">${esc(p.label)}</button>`).join('')}</div><p class="muted" data-mp-run-line>${esc(stoppedRunLine(canonicalJson(partial.doc)===canonicalJson(written())))}</p><p class="validation-warning" data-mp-stopped>${esc(stoppedNote(r,physicsLabel))}</p>${runWarningsHtml(r,{label:physicsLabel,title:'The stopped run'}).replaceAll('data-mp-warning-go=','data-stopped data-mp-warning-go=')}<div class="mp-chain-controls"><label>Physics solved<select data-mp-chain-solved>${names.map(n=>`<option value="${esc(n)}" ${n===shown?'selected':''}>${esc(physicsLabel(n))}</option>`).join('')}</select></label></div>`;
   bindWarningLinks(host);
   const pick=host.querySelector('[data-mp-chain-solved]');pick.onchange=()=>{partial.shown=pick.value;ctx.render();document.querySelector('[data-mp-chain-solved]')?.focus();};
-  return chainResults(host,r,shown,{key:'stopped:'+partial.job,source:partial.doc});
+  const maps=chainResults(host,r,shown,{key:'stopped:'+partial.job,source:partial.doc});
+  host.insertAdjacentHTML('beforeend',loopsResultHtml(r,{label:physicsLabel,chart:loopChart}));
+  return maps;
  }
 const runTime=run=>new Date(run.completedAt).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
  const runTitle=run=>`Run ${run.number}${run.label?' · '+run.label:''}`;
@@ -910,21 +926,23 @@ const runTime=run=>new Date(run.completedAt).toLocaleTimeString([],{hour:'2-digi
   // a chain's warnings, on the row of the physics that has them while the row is not out of date
   const ran=coupledJob?null:src===lastRun?lastRun.result:partial&&src===runFailure?partial.result:null;
   if(ran&&isChainResult(ran)){const counts=new Map(runWarnings(ran).map(w=>[w.physics,w.count]));
-   rows=rows.map(r=>r.state==='done'&&r.group.length===1&&counts.has(r.group[0])?{...r,warnings:counts.get(r.group[0]),stopped:ran!==lastRun?.result}:r);}
+   rows=rows.map(r=>r.state==='done'&&r.group.length===1&&counts.has(r.group[0])?{...r,warnings:counts.get(r.group[0]),stopped:ran!==lastRun?.result}:r);
+   // a loop's row stands for several physics: their warnings together, and the first that has one
+   rows=rows.map(r=>({...r,...loopRowWarnings(r,counts,ran!==lastRun?.result)}));}
   if(job?.alone)rows.push(...progressRows([[job.alone]],job.doc,job.events,'running').map(r=>({...r,label:r.label+' without heater'})));
   return rows;
  }
  function renderDock(){
   const host=$('sequence');if(!host)return;const src=job||runFailure||lastRun;
   const rows=sequenceRows();
-  const rowWarnings=r=>r.warnings?` · <button type="button" class="mp-row-warnings" ${r.stopped?'data-stopped ':''}data-mp-warning-go="${esc(r.group[0])}">${esc(warningCount(r.warnings))}</button>`:'';
-  host.innerHTML=rows.map((r,i)=>`<span class="mp-row ${esc(r.state)}"><b>${i+1}</b>${esc(r.label)} · ${esc(r.text)}${rowWarnings(r)}</span>`).join('')+(job?'<button type="button" id="mp-stop">Stop run</button>':'');
-  const stopButton=$('mp-stop');if(stopButton)stopButton.onclick=stop;
+  const rowWarnings=r=>r.warnings?` · <button type="button" class="mp-row-warnings" ${r.stopped?'data-stopped ':''}data-mp-warning-go="${esc(r.warned??r.group[0])}">${esc(warningCount(r.warnings))}</button>`:'';
+  host.innerHTML=rows.map((r,i)=>`<span class="mp-row ${esc(r.state)}"><b>${i+1}</b>${esc(r.label)} · ${esc(r.text)}${esc(endingWords(r,job))}${rowWarnings(r)}</span>`).join('')+(job?'<button type="button" id="mp-stop">Stop run</button>':'');
+  const stopButton=$('mp-stop');if(stopButton)stopButton.onclick=async()=>{await stop();renderDock();};
   bindWarningLinks(host);
   const box=$('mp-messages');if(!box)return;box.hidden=!active;
   const removal=lastRemoval?`<div class="mp-message warning" data-mp-removal><p>Coupling ${esc(lastRemoval.title)} removed.</p><div class="mp-message-actions"><button type="button" data-mp-undo>Undo</button></div></div>`:'';
   const warnings=unsourcedInputs(doc,catalog).map(w=>`<div class="mp-message warning" data-mp-warning="${esc(w.physics)}"><p>${esc(physicsLabel(w.physics))}: ${esc(w.text)}.</p><div class="mp-message-actions"><button type="button" data-mp-show-node="physics:${esc(w.physics)}">Show</button></div></div>`).join('');
-  const list=messages.map((m,i)=>messageHtml(m,i)).join(''),fail=runFailure&&runFailure.status!=='stopped'?`<div class="mp-message error"><p>${esc(failureText(runFailure.error,runFailure.doc))}</p></div>`:'';
+  const list=messages.map((m,i)=>messageHtml(m,i)).join(''),fail=runFailure&&runFailure.status!=='stopped'?`<div class="mp-message error"><p>${esc(failureText(runFailure.error,runFailure.doc))}</p>${loopFixHtml()}</div>`:'';
   const suggest=suggestedCouplings(doc,catalog).map(s=>`<div class="mp-message info"><p>${esc(suggestionText(s))}</p><div class="mp-message-actions"><button type="button" data-mp-add-coupling="${esc(s.from)}|${esc(s.to)}">Add coupling…</button></div></div>`).join('');
   // a 3D model's run the server refused, and the warnings of the chain run shown while the model is the one that
   // ran: with either, the model is not said to have no problems

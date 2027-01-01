@@ -411,6 +411,8 @@ export function progressRows(order,doc,events=[],status='running',error=null){
 }
 export function failureText(error,doc){
  if(!error)return '';
+ // a 3D chain: the engine's own words, which know why its loop did not settle and what to change
+ if(Array.isArray(error.physics)&&isSolid(doc))return `${error.message}`;
  if(error.code==='E-LOOP-DIVERGED'){
   const r=error.residuals||[],last=r.at(-1),group=Array.isArray(error.physics)?error.physics:[],loop=loopIndexOf(doc,group),l=doc.study?.loops?.[loop];
   return `${group.map(physicsLabel).join(' ⇄ ')} did not settle in ${l?.max_iterations??r.length+1} iterations. The largest change in the last iteration was ${last===undefined?'not measured':formatValue(last)+' '+unitText(error.unit)} (target ${l?.tolerance?.value??'the tolerance'}). No results were kept, because the last iteration is not a solution. Lower the relaxation (for example 0.3) or raise the iteration limit, then run again.`;
