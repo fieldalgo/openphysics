@@ -784,6 +784,7 @@ const shownBody = (doc, id) => {
 const shownBodies = (doc, ids) => (ids ?? []).map(b => shownBody(doc, b));
 const andList = xs => xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`;
 const pairText = (doc, p) => (Array.isArray(p) ? p : String(p ?? '').replace(/^~/, '').split('|')).map(b => shownBody(doc, b)).join(' · ');
+const ordinalEn = k => `${k}${k % 100 >= 11 && k % 100 <= 13 ? 'th' : ({1: 'st', 2: 'nd', 3: 'rd'})[k % 10] ?? 'th'}`;
 const contactMotions = (doc, free) => {
   // a single body moving in every entry is named once, before the motions, not in each
   const alone = new Set((free ?? []).flatMap(e => (e?.moves ?? []).flatMap(m => m?.bodies ?? []))).size === 1;
@@ -851,9 +852,26 @@ function contactRefusal(p, doc) {
       return [`A thermo-structural study cannot solve a pair in contact${pairs ? ` (${pairs})` : ''} in this version: contact is not solved together with heat and stress. Set the pair to bonded or separated for this study, or leave one of its bodies out under Bodies solved.`,
         `이 버전에서 열-구조 스터디는 접촉 쌍${pairs ? `(${pairs})` : ''}을 풀 수 없습니다. 접촉을 열, 응력과 함께 풀지 않기 때문입니다. 이 스터디에서는 그 쌍을 접합이나 분리로 두거나 푸는 바디에서 한 바디를 빼세요.`];
     case 'contact_memory': {
+      // version 17 section 11.10: at order 2 the count is the smaller of the factor's and the solve without a factor's,
+      // so neither fits; without PyAMG on the server (params.iterative "unavailable") only the factor was counted
       const has = Number.isFinite(p.need_mb) && Number.isFinite(p.limit_mb);
-      return [`The contact solve would need ${has ? `about ${n(Math.round(p.need_mb))} MB, more than the limit of ${n(Math.round(p.limit_mb))} MB` : 'more memory than the limit'}${Number.isFinite(p.contact_vertices) ? ` (${n(p.contact_vertices)} vertices on the touching faces${Number.isFinite(p.unknowns) ? `, ${n(p.unknowns)} unknowns` : ''})` : ''}. Nothing was solved. Use a larger mesh size${p.element_order === 2 ? ' or first order' : ''}.`,
-        `접촉 풀이에 ${has ? `메모리가 약 ${nk(Math.round(p.need_mb))} MB 필요해 한도 ${nk(Math.round(p.limit_mb))} MB를 넘습니다` : '한도보다 많은 메모리가 필요합니다'}${Number.isFinite(p.contact_vertices) ? `(맞닿은 면의 꼭짓점 ${nk(p.contact_vertices)}개${Number.isFinite(p.unknowns) ? `, 미지수 ${nk(p.unknowns)}개` : ''})` : ''}. 아무것도 풀지 않았습니다. 메시 크기를 키우${p.element_order === 2 ? '거나 1차로 푸' : ''}세요.`];
+      const size = Number.isFinite(p.contact_vertices) ? [` (${n(p.contact_vertices)} vertices on the touching faces${Number.isFinite(p.unknowns) ? `, ${n(p.unknowns)} unknowns` : ''})`,
+        `(맞닿은 면의 꼭짓점 ${nk(p.contact_vertices)}개${Number.isFinite(p.unknowns) ? `, 미지수 ${nk(p.unknowns)}개` : ''})`] : ['', ''];
+      const two = p.element_order === 2, noAmg = two && p.iterative === 'unavailable';
+      if (noAmg)
+        return [`Factoring the contact solve would need ${has ? `about ${n(Math.round(p.need_mb))} MB, more than the limit of ${n(Math.round(p.limit_mb))} MB` : 'more memory than the limit'}${size[0]}, and solving it without a factor needs PyAMG, which is not installed on the server (pip install pyamg). Nothing was solved. Install PyAMG, or use a larger mesh size or first order.`,
+          `접촉 풀이를 인수분해하려면 ${has ? `메모리가 약 ${nk(Math.round(p.need_mb))} MB 필요해 한도 ${nk(Math.round(p.limit_mb))} MB를 넘고` : '한도보다 많은 메모리가 필요하고'}${size[1]}, 인수분해 없이 풀려면 서버에 설치되지 않은 PyAMG가 필요합니다(pip install pyamg). 아무것도 풀지 않았습니다. PyAMG를 설치하거나, 메시 크기를 키우거나 1차로 푸세요.`];
+      return [`The contact solve would need ${has ? `about ${n(Math.round(p.need_mb))} MB${two ? ' even without a factor' : ''}, more than the limit of ${n(Math.round(p.limit_mb))} MB` : 'more memory than the limit'}${size[0]}. Nothing was solved. Use a larger mesh size${two ? ' or first order' : ''}.`,
+        `접촉 풀이에 ${has ? `${two ? '인수분해 없이도 ' : ''}메모리가 약 ${nk(Math.round(p.need_mb))} MB 필요해 한도 ${nk(Math.round(p.limit_mb))} MB를 넘습니다` : '한도보다 많은 메모리가 필요합니다'}${size[1]}. 아무것도 풀지 않았습니다. 메시 크기를 키우${two ? '거나 1차로 푸' : ''}세요.`];
+    }
+    case 'contact_time': {
+      // version 17 section 11.10: the contact solve stopped itself at the run's time left, between its solves
+      const ran = Number.isFinite(p.duration_s) ? [` after ${n(Math.round(p.duration_s))} s`, `${nk(Math.round(p.duration_s))}초 뒤`] : ['', ''];
+      const sets = Number.isSafeInteger(p.sets) && p.sets > 0 ? [`, in its ${ordinalEn(p.sets)} round of finding where the bodies press`, `바디가 누르는 곳을 찾는 ${nk(p.sets)}번째 차례에서`] : ['', ''];
+      const of = Number.isFinite(p.unknowns) ? [` of ${n(p.unknowns)} unknowns`, `(미지수 ${nk(p.unknowns)}개)`] : ['', ''];
+      const where = [ran[1], sets[1]].filter(Boolean).join(', ');
+      return [`The contact solve${of[0]} did not finish within the study's time limit: it stopped itself${ran[0]}${sets[0]}. Nothing was saved. Use a larger mesh size, fewer bodies in contact, or first order.`,
+        `접촉 풀이${of[1]}가 스터디의 시간 한도 안에 끝나지 않았습니다: ${where ? `${where} ` : ''}스스로 멈췄습니다. 아무것도 저장하지 않았습니다. 메시 크기를 키우거나, 접촉하는 바디를 줄이거나, 1차로 푸세요.`];
     }
     case 'contact':
       return [`The contact result failed a check before it was saved (no pressure below zero, equal and opposite forces on the two sides, each body balanced). Nothing was saved. ${RETRY[0]}`,
