@@ -33,6 +33,8 @@ matrices these assembly functions place, for galerkin's own modules.
   (``galerkin.core.solve``), so that a factor's size is estimated with the ordering galerkin factors with;
   ``out_of_memory(failure)``, whether a SuperLU factorization's exception says its memory could not be had
   (``galerkin.core.solve``), so that a caller maps it as galerkin's own solves do;
+  SciPy's SuperLU functions ``splu``, ``spilu``, ``spsolve`` and ``factorized`` through galerkin's one entry
+  (``galerkin.core.solve``), which refuses a structurally singular matrix before SuperLU can end the process on it;
   ``node_factor_counts(graph, points)``, what the Cholesky factor of an elastic matrix will hold, from the pattern of its
   nodes (the package-private ``galerkin._elimination``);
   ``modes_factor_count(graph, points, free=None)``, what ``lowest_modes`` will factor for an elastic solid and on which
@@ -123,7 +125,7 @@ from .assembly import assemble_boundary_mass, assemble_load, assemble_mass, asse
 from .assembly3d import assemble_mass_3d, assemble_stiffness_3d, tet_gradients
 from .core.blas_threads import blas_threads_of_before, one_blas_thread
 from .core.checks import uniform_step
-from .core.solve import out_of_memory, spd_splu
+from .core.solve import factorized, out_of_memory, spd_splu, spilu, splu, spsolve
 from ._elimination import node_factor_counts
 from ._structural_eigen import modes_factor_count
 from .edge import assemble_curlcurl, assemble_edge_grad, assemble_edge_mass, eval_edge_field
