@@ -270,9 +270,8 @@ def contact_pairs(doc, solid):
 
 def contact_refusal(doc, elastic, study):
     """A study that solves a pair in contact and cannot (cad_document_v17.md section 11.4): a thermo_structural study is
-    refused with ``contact_kind``, the engine's contact solve taking no thermal strain. A structural study at element
-    order 2 is refused with ``contact_not_built`` and ``element_order`` for now: the engine's contact solve takes
-    first-order elements only (temporary; section 11.7 solves both orders). A modes study solves the pair as separated
+    refused with ``contact_kind``, the engine's contact solve taking no thermal strain; a structural study solves the
+    pair at either element order (section 11.7). A modes study solves the pair as separated
     and is not refused. ``elastic`` is the solve's bodies (section 18), so a pair with a left-out body is not solved and
     not refused."""
     kind = study["kind"]
@@ -284,10 +283,6 @@ def contact_refusal(doc, elastic, study):
                         "solved with heat and stress in this version. Set the pair to bonded or separated for this "
                         "study, or leave one of its bodies out of the study's bodies.",
                         reason="contact_kind", pairs=pairs)
-    if cad_structure_p2.element_order(study) == 2:
-        return _refused("CAD_STRUCTURE", f"Study {study['id']} solves a pair in contact ({', '.join(pairs)}) at element "
-                        "order 2, which is not built yet. Solve it at order 1 for now.",
-                        reason="contact_not_built", pairs=pairs, element_order=2)
     return None
 
 
@@ -908,6 +903,41 @@ def contact_face(mesh, triangles, got, u):
                 displacement=pack(np.asarray(u)[nodes], "<f4"))
 
 
+def contact_overlap(mesh, lifted, u, contact):
+    """Section 11.8's ``max_overlap_mm`` of one pair in contact: over its coincident vertices at order 1, over every
+    node of its two sides, edge nodes included, at order 2 (``cad_structure_p2.overlaps``, which measures separated
+    pairs)."""
+    sides = (contact["slave"], contact["master"])
+    if lifted is None:
+        return _overlap(mesh, u, contact["tag"], sides)["max_overlap_mm"]
+    entry = dict(tag=contact["tag"], bodies=sides, state="separated")
+    return cad_structure_p2.overlaps(lifted, u, [entry])[contact["tag"]]["max_overlap_mm"]
+
+
+def matched_edge_nodes(mesh, lifted, contacts):
+    """Section 11.7: the edge nodes of a pair's two sides coincide at order 2, curved or not, so that the gap starts
+    at zero; ``RuntimeError`` where a side's six-node faces hold a node the other side's do not (the split and the
+    placing of edge nodes by the numbers before the split make them coincide; this states it)."""
+    for c in contacts:
+        sides = [mesh.sides.get(b, {}).get(c["tag"]) for b in (c["slave"], c["master"])]
+        if any(t is None or not len(t) for t in sides):
+            continue
+        a, b = (lifted.nodes[np.unique(lifted.lift(t))] for t in sides)
+        key = lambda x: {tuple(p) for p in np.round(x * 1e12).astype(np.int64)}          # noqa: E731
+        if len(a) != len(b) or key(a) != key(b):
+            raise RuntimeError(f"the two sides of {c['tag']} do not share their edge nodes' places at order 2")
+
+
+def quadratic_source(mesh, lifted):
+    """Each node of the ten-node mesh numbered as before the split (section 11.10's count): a vertex its
+    ``mesh.source``, an edge node one number per pair of its ends' numbers, so that the coincident edge nodes of a
+    pair's two sides are one node, as its coincident vertices are."""
+    source = np.asarray(mesh.source, dtype=np.int64)
+    ends = np.sort(source[np.asarray(lifted.edges)], axis=1)
+    _, edge_number = np.unique(ends, axis=0, return_inverse=True)
+    return np.concatenate([source, int(source.max()) + 1 + edge_number.reshape(-1)])
+
+
 def _twins(mesh, slave, master):
     """Each slave node of a pair's trace and the master node at its place (the node split keeps two nodes at one
     point), as a dict."""
@@ -933,7 +963,7 @@ def _contact_refusal(exc):
                 params=dict(reason="contact_settle", iterations=getattr(exc, "iterations", None)))
 
 
-def contact_memory_refusal(check, vertices):
+def contact_memory_refusal(check, vertices, order=1):
     """CAD_STRUCTURE ``contact_memory`` (section 11.10): ``params`` ``{reason, unknowns, contact_vertices, need_mb,
     limit_mb, element_order}``, ``need_mb`` the counted memory rounded up."""
     from . import cad_limits
@@ -946,33 +976,50 @@ def contact_memory_refusal(check, vertices):
         why = f"could not be counted within the {limit:,} MB memory limit ({check.get('reason', 'unknown')})"
     return _refused("CAD_STRUCTURE", f"The contact solve of {check['unknowns']:,} unknowns {why}; nothing was factored. Use "
                     "a larger mesh size.", reason="contact_memory", unknowns=int(check["unknowns"]),
-                    contact_vertices=int(vertices), need_mb=need, limit_mb=limit, element_order=1)
+                    contact_vertices=int(vertices), need_mb=need, limit_mb=limit, element_order=int(order))
 
 
-def _solve_contact(mesh, inputs, el, report):
-    """A structural study with pairs in contact at element order 1 (sections 11.5 to 11.8): simcase's
-    ``solve_matched_contact3d`` on the split mesh, the record's values with ``contacts`` after ``overlaps``,
-    ``contact_work_j`` after ``stress_work_j`` and ``warnings`` last, and the contact's fields and surface."""
+def _solve_contact(mesh, inputs, el, report, lifted=None):
+    """A structural study with pairs in contact (sections 11.5 to 11.8): simcase's ``solve_matched_contact3d`` on
+    the split mesh, at order 2 on its ten-node mesh ``lifted`` (``cad_structure_p2.Lifted``, curved or not), the
+    record's values with ``contacts`` after ``overlaps``, ``contact_work_j`` after ``stress_work_j`` and ``warnings``
+    last, and the contact's fields and surface; at order 2 also what an order 2 structural record carries."""
     from simcase import ContactRefused, solve_matched_contact3d
     s = inputs["structure"]
     contacts = s["contacts"]
     pairs = [(f"{c['tag']}@{c['slave']}", f"{c['tag']}@{c['master']}") for c in contacts]
     from . import cad_fill
-    check = cad_fill.contact_check(mesh.nodes, mesh.cells, mesh.source, el.prescribed)
+    if lifted is None:
+        prescribed, owner = el.prescribed, el.owner
+        check = cad_fill.contact_check(mesh.nodes, mesh.cells, mesh.source, prescribed)
+    else:
+        matched_edge_nodes(mesh, lifted, contacts)
+        prescribed, owner = cad_structure_p2.supports(lifted, s)
+        check = cad_fill.contact_check(lifted.nodes, lifted.tets, quadratic_source(mesh, lifted), prescribed)
     if not check["fits"]:
-        return contact_memory_refusal(check, sum(len(np.unique(mesh.galerkin.tagged_faces[a])) for a, _ in pairs))
+        return contact_memory_refusal(check, sum(len(np.unique(mesh.galerkin.tagged_faces[a])) for a, _ in pairs),
+                                      1 if lifted is None else 2)
     report("structure")
     E = {b: s["bodies"][b]["E"] for b in mesh.bodies}
     normals = [contact_normals(inputs, mesh, c) for c in contacts]
     try:
         solution, version, warnings = solve_matched_contact3d(
-            mesh.galerkin, el.prescribed, E, el.nu, pairs, traction=el.traction, normals=normals, **el.body)
+            mesh.galerkin, prescribed, E, el.nu, pairs, traction=el.traction, normals=normals,
+            quadratic=None if lifted is None else lifted.q, **el.body)
     except ContactRefused as exc:
         return _contact_refusal(exc)
     except ValueError as exc:
         return _elastic_refusal(exc)
-    warnings = curved_warnings(contacts, normals, warnings)
-    structure, u, vm, principal = _structure_values(mesh, inputs, el, solution, None, None, None)
+    if lifted is None:
+        warnings = curved_warnings(contacts, normals, warnings)
+        structure, u, vm, principal = _structure_values(mesh, inputs, el, solution, None, None, None)
+    else:
+        _, _, _, shear, lame = cad_structure_p2.moduli(mesh, s)
+        u = np.asarray(solution.displacement, dtype=float)
+        strain_work, _, _ = cad_structure_p2.integrals(lifted, u, shear, lame)
+        lifted.nodal = cad_structure_p2.nodal_stress(lifted, u, shear, lame)
+        structure, u, vm, principal = cad_structure_p2.structure_values(
+            lifted, inputs, el, (solution, version, prescribed, owner, strain_work, 0.0, 0.0), None)
     entries, work, node_pressure = {}, 0.0, np.zeros(len(mesh.nodes))
     for c, (slave, master), got in zip(contacts, pairs, solution.pairs):
         twins = _twins(mesh, mesh.galerkin.tagged_faces[slave], mesh.galerkin.tagged_faces[master])
@@ -987,7 +1034,7 @@ def _solve_contact(mesh, inputs, el, report):
                                  paired_area_mm2=got["paired_area"] * 1e6,
                                  max_pressure_pa=float(p.max()) if len(p) else 0.0,
                                  max_gap_mm=max(0.0, float(gap.max()) * 1e3) if len(gap) else 0.0,
-                                 max_overlap_mm=_overlap(mesh, u, c["tag"], (c["slave"], c["master"]))["max_overlap_mm"],
+                                 max_overlap_mm=contact_overlap(mesh, lifted, u, c),
                                  pressing_vertices=int(np.count_nonzero(got["pressing"])), vertices=int(len(p)),
                                  iterations=solution.iterations)
     # section 11.8's checks before a record is written
@@ -1005,6 +1052,11 @@ def _solve_contact(mesh, inputs, el, report):
         ordered["warnings"] = warnings
     out = study_runs._field_and_surface(mesh, inputs, None, None, None, by_body=True)
     _maps(mesh, inputs, out, [(u, vm, principal)])
+    if lifted is not None:                               # what an order 2 structural record carries (version 16 §15)
+        cad_structure_p2.nodal_maps(lifted, inputs, out)
+        out["field"]["quadratic_edges"] = cad_replay._packed(lifted.edges, "<u4")
+        if lifted.curved:
+            out["field"]["edge_nodes_m"] = cad_replay._packed(lifted.nodes[len(mesh.nodes):], "<f8")
     pack = cad_replay._packed
     out["field"]["contacts"] = {c["tag"]: dict(nodes=pack(got["nodes"], "<u4"), pressure_pa=pack(got["pressure"], "<f8"),
                                                gap_m=pack(got["gap"], "<f8"))
@@ -1016,11 +1068,26 @@ def _solve_contact(mesh, inputs, el, report):
     pressures = [float(got["pressure"].max()) for got in solution.pairs if len(got["pressure"])]
     out["surface"]["contact_ranges"] = dict(contact_pressure_max=max(pressures, default=0.0))
     result = dict(solver_version=version, values=ordered, field=out["field"], surface=out["surface"])
-    stiff = stiff_cells(el, solution, None, None)
-    if stiff is not None:
-        result["stiff_cells"] = stiff
+    if lifted is None:
+        stiff = stiff_cells(el, solution, None, None)
+        if stiff is not None:
+            result["stiff_cells"] = stiff
+        _with_flat_maxima(result, mesh, vm)
+        with_held_edge_maxima(result, mesh, s["supports"], _largest(mesh, vm))
+        return result
+    # order 2, as cad_structure_p2.run writes it: the ten-node mesh and the solver's path (version 16 section 15.5),
+    # here one direct factor and no iteration; the largest stress is a node's, standing where the body's elements
+    # that meet at it do
+    shape = dict(moved=lifted.placed.moved, straight_faces=lifted.placed.straight_faces) if lifted.curved else {}
+    result.update(mesh=dict(element_order=2, quadratic_nodes=lifted.quadratic_nodes, **shape),
+                  solver=dict(preconditioner=None, iterations=0, factorized=True))
     _with_flat_maxima(result, mesh, vm)
-    with_held_edge_maxima(result, mesh, s["supports"], _largest(mesh, vm))
+    places = {}
+    for i, (at, mises, _) in enumerate(lifted.nodal):
+        top = int(mises.argmax())
+        if mises[top] > 0:
+            places[mesh.bodies[i]] = mesh.cells[(mesh.regions == i) & (lifted.tets == at[top]).any(axis=1)]
+    with_held_edge_maxima(result, mesh, s["supports"], places)
     return result
 
 
@@ -1321,8 +1388,10 @@ def solve(volume_mesh, inputs, report, kept=None):
         from . import cad_modes
         return cad_modes.solve(mesh, inputs, report)
     s = inputs["structure"]
-    if s.get("contacts"):                                # cad_document_v17.md section 11: order 1 (the check refuses 2)
-        return listed_record(_solve_contact(mesh, inputs, _Elastic(mesh, s), report), mesh, inputs)
+    if s.get("contacts"):                                # cad_document_v17.md section 11, at either order
+        lifted = cad_structure_p2.Lifted(mesh, placed) if cad_structure_p2.element_order(inputs["study"]) == 2 else None
+        el = _Elastic(mesh, s, lifted.area_vectors if lifted is not None and lifted.curved else None)
+        return listed_record(_solve_contact(mesh, inputs, el, report, lifted), mesh, inputs)
     if cad_structure_p2.element_order(inputs["study"]) == 2:
         # cad_document_v16.md section 15: one mesh (section 15.3 refuses several), its own steady heat if any
         lifted = cad_structure_p2.Lifted(mesh, placed)

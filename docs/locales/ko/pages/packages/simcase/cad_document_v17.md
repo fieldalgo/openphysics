@@ -314,14 +314,18 @@ VTU와 XDMF를 쓰는 `simcase.export`가 이 기록을 다른 기록처럼 받�
   받지 않습니다.
 
 엔진은 `galerkin.matched_contact3d`이며, 다른 풀이처럼 simcase의 공개 `solve_matched_contact3d`로 닿습니다. 나뉜
-메시(11.2절)의 겹치는 꼭짓점을 하나씩 짝짓고, 바디를 지지와 접촉이 함께 잡으며(11.6절), 열 변형률을 받지 않습니다. 지금은
-1차 사면체만 받습니다. 2차는 뒤따르며(11.13절), 그때까지 접촉 짝을 2차로 푸는 `structural` 스터디는
-`contact_not_built`로 거절됩니다(11.9절).
+메시(11.2절)의 겹치는 꼭짓점을 하나씩 짝짓고, 바디를 지지와 접촉이 함께 잡으며(11.6절), 열 변형률을 받지 않습니다. 2차에서는
+바디마다 그 10절점 메시에서 풀며, 스터디에 `element_shape` `"curved"`가 있으면 그 휜 변 절점을 쓰고, 짝의 6절점 면의 모든
+절점(변 절점 포함)을 짝지으며, 압력은 슬레이브의 꼭짓점에 둡니다(11.7절). 서버는 풀기 전에 짝마다 두 쪽의 변 절점이
+꼭짓점처럼 한 자리에 있음을 확인합니다. 어느 짝에도 없는 바디는 그 지지를 꼭짓점에서 검사합니다. 2차 기록은 2차
+`structural` 기록이 지니는 것(버전 16 15.5절)을 지닙니다: 10절점 메시(`quadratic_edges`, 휘면 `edge_nodes_m`), 절점의
+응력, 그리고 `solver`, 여기서는 직접 분해 한 번인 `{"preconditioner": null, "iterations": 0, "factorized": true}`.
 
 **자유 곡면의 법선.** 평면, 원기둥, 원뿔, 구, 원환(버전 16 17절)은 면의 점에 맞춘 닫힌 꼴의 법선을 줍니다. 자유 곡면(스플라인
 곡면, 버전 16 가져오기)은 여기서 그런 것이 없습니다. 그 법선은 면의 모서리 절점을 지나는 조각에서 나와야 하는데, 1차에는
 그 절점이 없습니다. 1차에서는 메시 아래에 CAD 면이 없는 경우처럼 슬레이브 면 삼각형의 바깥 법선을 쓰며,
-`W-CONTACT-P1-CURVED`를 줍니다(11.9절).
+`W-CONTACT-P1-CURVED`를 줍니다(11.9절). 2차에서는 스터디가 요소를 휘면 CAD 면을 따르는 슬레이브의 6절점 면의 법선을
+쓰며, 경고는 없습니다.
 
 ### 11.6 바디 잡기
 
@@ -448,7 +452,6 @@ VTU와 XDMF를 쓰는 `simcase.export`가 이 기록을 다른 기록처럼 받�
 | `CAD_STRUCTURE` `reason` `contact_unfixed` | 푼 뒤 지지, 누르는 점, 닿은 점이 묶음들에 강체 운동을 남김: 자리가 정해지지 않은 평형(11.6절); `params` `{"reason", "bodies", "free", "one_way"}`, `free`는 자유로 남은 운동을 담는 가장 작은 공간의 기저이며 `contact_free`의 꼴로 적음: 기저에는 방향이 없으므로 `one_way`가 true여도 기록은 어느 방향이 자유로운지 말하지 않음 |
 | `CAD_STRUCTURE` `reason` `contact_settle` | 엔진이 접촉이 누르는 곳을 자기 한도 안에 정하지 못함; `params` `{"reason", "iterations"}` |
 | `CAD_STRUCTURE` `reason` `contact_kind` | 푸는 접촉 짝이 있는 `thermo_structural` 스터디(11.4절), 그 열 부분을 포함해 어떤 풀이보다도 앞서; `params` `{"reason", "pairs"}`, `pairs`는 풀려던 접촉 태그 |
-| `CAD_STRUCTURE` `reason` `contact_not_built` | 접촉 짝을 요소 차수 2로 푸는 `structural` 스터디, 엔진이 받을 때까지(11.5절); `params` `{"reason", "pairs", "element_order"}` |
 | `CAD_STRUCTURE` `reason` `contact_memory` | 11.10절; `params` `{"reason", "unknowns", "contact_vertices", "need_mb", "limit_mb", "element_order"}` |
 | `CAD_STRUCTURE` `reason` `contact` | 11.8절의 검사가 실패 |
 
@@ -493,7 +496,10 @@ VTU와 XDMF를 쓰는 `simcase.export`가 이 기록을 다른 기록처럼 받�
   (`tests/simcase/data/cad_memory_contact.json`): 항목마다 블록에서 11.46~16.4바이트, 판에서 18.1~28.9바이트, 항목
   1,070만에서 6억 2,600만까지, 메시가 커질수록 줄어 인수 자체의 수인 8로 다가감. 11.0은 잰 모든 실행보다 작고, 블록의
   추세가 항목 11억(약 12,800 MB인 실행)에서 주는 11.2보다도 작아 맞는 실행을 거절하지 않으며, 나머지는 감시가 맡습니다.
-  반복의 벡터는 잰 것 안에 들어 있습니다. 2차는 그 풀이가 들어올 때 잽니다.
+  반복의 벡터는 잰 것 안에 들어 있습니다.
+- **2차에서.** 엔진은 2차에서도 직접 분해하므로, 셈은 짝마다 겹치는 꼭짓점과 변 절점을 합친 10절점 메시에서 같은 인수의
+  것이며 항목마다 같은 11.0바이트를 쓰고, `contact_memory`는 `element_order` 2를 줍니다. 그 수치는 1차에서만 잰 것입니다.
+  2차의 것은 훨씬 적게 들 반복 풀이가 들어올 때 재며, 여기서는 비워 둡니다.
 
 ### 11.11 사례 후보
 
