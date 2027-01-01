@@ -16,7 +16,7 @@ provenance of 2D and axisymmetric components and meshes version 1 documents
 implements. The stage 5 amendment (2026-11-27) fixes the 3D compile conditions,
 the hand-off to meshloom and the mesher route of a `3d` component (see the
 [stage 5 compile conditions](#stage-5-compile-conditions-amended-2026-11-27));
-the 3D route through meshloom is experimental until meshloom's own acceptance.
+the 3D route through meshloom is experimental.
 [`simcase.geometry_engine3d`](geometry_engine3d.md) takes boxes, slab layers and extrudes of
 rect, trapezoid and polygon profiles through that route (slices 1 and 2), and cylinders and
 spheres in meshloom's builder shapes (slice 3), and general cylinders and spheres among them
@@ -580,7 +580,8 @@ that they leave is the background's region `background`, or empty when the backg
 On the extrude route `I-LAYER-CLIPPED` names each layer that the domain cuts or leaves out, and a layer
 whose region is `background` is refused where the background fills the rest: the two would be one region.
 Existing `em.cavity3d` documents keep their current route and results. The 3D route
-through meshloom is **experimental** until meshloom's own acceptance.
+through meshloom is **experimental**. meshloom's version 1 is accepted as graded on main `42233693`; its later changes are
+not graded ([acceptance record](../meshloom/acceptance.md)).
 
 ## Boolean rule (frozen)
 

@@ -65,8 +65,8 @@ OpenPhysics는 열전도, 전기 전도와 줄 가열, 전자기, 구조, 음향
 - **CAD와 메시 생성.** STEP 가져오기는 0.001 mm까지의 틈만 고치고 그 밖의 잘못된 솔리드는
   거절합니다([STEP 파일](packages/simcase/cad_support.md#step-파일)). 일부 스케치, 로프트,
   스윕 사례는 실패합니다([알려진 실패 사례](packages/simcase/cad_support.md#알려진-안-되는-경우)).
-  내장 사면체 메시 생성기는 [아직 수락 전](../../../../packages/meshloom/README.md)이며, 그 밖의 메시
-  생성은 따로 설치하는 Gmsh를 씁니다.
+  내장 사면체 메시 생성기의 버전 1은 main `42233693`에서 판정한 대로 수용되었습니다. 그 뒤의 변경은 판정하지 않았고, 닫힌 삼각형
+  표면 import는 평가하지 않았습니다([수용 기록](packages/meshloom/acceptance.md)). 그 밖의 메시 생성은 따로 설치하는 Gmsh를 씁니다.
 - **재료 데이터.** physmat에는 출처가 있는 소수의 기록만 있습니다. [광학](packages/physmat/overview.md#내장-재료),
   [293.15 K의 열과 기계 물성](packages/physmat/overview.md#열기계-물성-레코드-출처-있음-29315-k),
   몇 개의 [온도 표](packages/physmat/overview.md#온도-표-출처-있음-선형-외삽-없음),
@@ -97,7 +97,7 @@ OpenPhysics는 열전도, 전기 전도와 줄 가열, 전자기, 구조, 음향
 | [galerkin](packages/galerkin/overview.md) | 유한요소 해석기와 장 후처리 |
 | [galerkin-refsol](packages/galerkin-refsol/overview.md) | 독립 해석해와 출판된 benchmark. Python에서는 `refsol`로 import |
 | [meshine](packages/meshine/overview.md) | 재료 영역의 2D 삼각형 메시와 적층 사면체 메시 |
-| [meshloom](packages/meshloom/overview.md) | 정확 산술 컴파일 커널을 가진 사면체 메셔: 다면체 입력과 builder의 곡면 primitive, 아직 합격 전. 닫힌 삼각형 표면(STL 같은 입력) import는 experimental |
+| [meshloom](packages/meshloom/overview.md) | 정확 산술 컴파일 커널을 가진 사면체 메셔: 다면체 입력과 builder의 곡면 primitive는 main `42233693`에서 판정한 대로 수용됨(그 뒤의 변경은 판정하지 않음). 닫힌 삼각형 표면(STL 같은 입력) import는 experimental |
 | [gmshio](packages/gmshio/overview.md) | 선택적 Gmsh 실행파일 연동, MSH reader와 메시 adapter |
 | [physmat](packages/physmat/overview.md) | 재료 물성, 광학 분산과 Drude–Lorentz fitting |
 | [simcase](packages/simcase/overview.md) | JSON 문서, 헤드리스 실행기와 선택적 로컬 Studio |

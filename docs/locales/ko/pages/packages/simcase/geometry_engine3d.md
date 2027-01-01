@@ -4,7 +4,8 @@
 
 [문서 홈](../../index.md)
 
-**상태: 실험 단계.** meshloom 자체가 수용되기 전까지입니다([meshloom](../meshloom/overview.md)).
+**상태: 실험 단계.** 메셔인 [meshloom](../meshloom/overview.md)의 버전 1은 main `42233693`에서 판정한 대로 수용되었고, 그 뒤의 변경은
+판정하지 않았습니다([수용 기록](../meshloom/acceptance.md)).
 `simcase.geometry_engine3d`는 [형상 문서 계약](geometry_document.md) 5단계의 슬라이스 1입니다. 계약의
 [5단계 컴파일 조건](geometry_document.md#5단계-컴파일-조건2026-11-27-보완)에 따라 `3d` 구성 요소의 `box`
 피처와 판 층으로 3D 영역 구성을 만들고 `meshloom.generate3d`로 메시합니다. 슬라이스 2는 사각형·사다리꼴·다각형
@@ -999,7 +1000,8 @@ pull request는 G1c 시드 range(0, 200, 8) 25개와 구성·거부 테스트를
 
 ## 한계
 
-- 실험 단계: meshloom은 아직 수용되지 않았고, 메시 품질은 meshloom의 것입니다.
+- 실험 단계입니다. 메시 품질은 meshloom의 것이며, meshloom의 버전 1은 main `42233693`에서 판정한 대로 수용되었고 그 뒤의 변경은 판정하지
+  않았습니다([수용 기록](../meshloom/acceptance.md)).
 - 일반 원통과 구가 있을 때 추정은 어떤 모양에서는 높습니다. 아래 수치는 시험 집합에서 잰 만든 수 / 추정입니다
   (2026-11-29–2026-12-01, main f3af49fd에서 빌드한 커널. 대역 집합과 G1c/141, G1c/69는 2026-12-06 main `153f66c`의
   커널로 다시 쟀고 적힌 자릿수까지 같습니다. 아래 독립 확인의 값은 다시 재지 않았습니다). 그 집합에서는 2배보다 더 낮은 적이 없지만, 다른 문서는

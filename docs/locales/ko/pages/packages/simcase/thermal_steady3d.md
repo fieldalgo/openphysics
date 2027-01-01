@@ -737,7 +737,7 @@ galerkin에서 검증하며, 여기의 검사는 문서 경로입니다. [2D 페
 - 지정 온도, 대류, 체적 열원이 있는 정상 열전도입니다. 열유속과 과도는 아직 없고, 결합은 [다중물리 문서](#다중물리-문서에서)의
   한 방향 사슬뿐입니다. Studio의 3D 보기는 이 종류를
   실행하며, `thermal.transient3d`와 `joule.steady3d`는 아직 실행하지 않습니다.
-- meshloom 경로는 meshloom 수용 전까지 실험 단계이며 상자, 판 층, 사각형·사다리꼴·다각형 압출을 받습니다([3D 상자, 판 층, 압출](geometry_engine3d.md)). 압출 경로는 판 층으로 된 단독 스택을 받습니다.
+- meshloom 경로는 실험 단계이며 상자, 판 층, 사각형·사다리꼴·다각형 압출을 받습니다([3D 상자, 판 층, 압출](geometry_engine3d.md)). 압출 경로는 판 층으로 된 단독 스택을 받습니다.
   builder 경로는 meshloom builder 모양 넷을 크기 하나로 받습니다. 결과의 `mesh_route`는 `"builder"`이고, 진단에
   `I-MESH-ESTIMATE`와 표본화한 곡면마다 `I-SURFACE-SAMPLED` 하나가 담깁니다. 프리즘 사이의 일반 원통과
   구(슬라이스 5)는 피처와 배경의 크기로 meshloom 경로를 쓰며 같은 진단을 담습니다.
