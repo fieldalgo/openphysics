@@ -278,6 +278,34 @@ def test_normals_off_the_facets_warn_of_a_curved_face():
         solve_matched_contact_3d(bodies, pairs, normals=[lambda points, facet: facet])
 
 
+def test_a_normals_callable_can_ask_each_points_face():
+    """A callable with ``takes_faces`` is also given each point's slave face, an index into the slave tag's faces: every
+    point lies on the triangle of its index, and a callable without the attribute is called as before."""
+    meshes, bodies, pairs = column(2)
+    slave = meshes[1]
+    tri = slave.nodes[np.asarray(slave.tagged_faces["z0"])[:, :3]]
+    seen = {}
+
+    def normals(points, facet, faces):
+        seen["faces"] = faces
+        a, b, c = tri[faces, 0], tri[faces, 1], tri[faces, 2]
+        n = np.cross(b - a, c - a)
+        v0, v1, v2 = b - a, c - a, points - a
+        d00, d01, d11 = (np.einsum("ij,ij->i", u, w) for u, w in ((v0, v0), (v0, v1), (v1, v1)))
+        d20, d21 = np.einsum("ij,ij->i", v2, v0), np.einsum("ij,ij->i", v2, v1)
+        det = d00 * d11 - d01 * d01
+        s, t = (d11 * d20 - d01 * d21) / det, (d00 * d21 - d01 * d20) / det
+        seen["inside"] = bool(np.all(np.minimum(np.minimum(s, t), 1 - s - t) > 0))
+        seen["on"] = float(np.abs(np.einsum("ij,ij->i", points - a, n / np.linalg.norm(n, axis=1)[:, None])).max())
+        return facet
+    normals.takes_faces = True
+    asked = solve_matched_contact_3d(bodies, pairs, normals=[normals])
+    plain = solve_matched_contact_3d(bodies, pairs)
+    assert seen["inside"] and seen["on"] < 1e-12
+    assert sorted(set(seen["faces"].tolist())) == list(range(len(tri)))
+    np.testing.assert_array_equal(asked.contact[0].contact_pressure, plain.contact[0].contact_pressure)
+
+
 @pytest.mark.parametrize("normal, message", [(lambda p, f: -f, "point out of the slave"),
                                              (lambda p, f: 2 * f, "unit vectors"),
                                              (lambda p, f: f[:1], r"\(Q, 3\)")])

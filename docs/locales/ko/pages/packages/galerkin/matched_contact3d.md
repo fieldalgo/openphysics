@@ -62,7 +62,9 @@ result.contact[0].normal_force          # N
   `ContactTimeLimitError`를 냅니다. 시간 안에 끝난 풀이는 없을 때와 같은 비트입니다.
 - `normals`: `None`이거나 쌍마다 하나씩, `None` 또는 `callable(points (Q, 3), facet_normals (Q, 3)) -> (Q, 3)`입니다.
   접촉 삼각형의 적분점에서 slave 곡면의 바깥 단위 법선(예: CAD 면 자체의 법선)을 줍니다. `None`이면 면 삼각형의 법선을
-  씁니다. 법선은 1e-6 안에서 단위 벡터이고 slave 물체 바깥을 향해야 합니다.
+  씁니다. 법선은 1e-6 안에서 단위 벡터이고 slave 물체 바깥을 향해야 합니다. `takes_faces` 속성이 참인 callable은 `faces=` (Q,)도 받습니다:
+  점마다의 slave 면, 곧 slave 태그의 `tagged_faces` 행의 번호이며, 접촉이 여러 곡면에 걸친 호출자가 점을 다시 찾지 않고
+  점마다 그 면이 놓인 곡면의 법선을 주게 합니다.
 
 ## 방정식
 
