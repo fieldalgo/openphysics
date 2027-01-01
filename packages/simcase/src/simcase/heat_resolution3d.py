@@ -34,7 +34,7 @@ from .heat_resolution import _skipped as _not_linear
 
 LIMIT = 0.035          # of the span: beyond it the run's end is said to move
 AIM = 0.025            # the error the advised element size is for, with the size law of linear elements
-MOST = 200_000         # at most this many tetrahedra: beyond it the check is not made
+MOST = 90_000          # at most this many tetrahedra: beyond it the check is not made (its memory, about 500 MB)
 
 
 def _skipped(arguments, held) -> str | None:
