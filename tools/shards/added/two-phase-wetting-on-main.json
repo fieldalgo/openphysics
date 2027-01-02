@@ -5,6 +5,10 @@
    "tests/galerkin/test_level_set_stage3.py": 38.5,
    "tests/galerkin/test_level_set_time_step.py": 10.2,
    "tests/galerkin/test_level_set_wetting.py": 150.9
+  },
+  "longest_test": {
+   "tests/galerkin/test_level_set_flow.py": 17.3,
+   "tests/galerkin/test_level_set_stage3.py": 4.6
   }
  },
  "slow_tests": {
