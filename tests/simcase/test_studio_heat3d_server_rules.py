@@ -63,7 +63,7 @@ def e1(top="301 K", *, features=None, fixed=None):
             "materials": {"lower": {"thermal_conductivity": "1 W/(m K)"},
                           "core": {"thermal_conductivity": "0.01 W/(m K)"},
                           "upper": {"thermal_conductivity": "1 W/(m K)"}},
-            "physics": {"heat": {"type": "thermal.steady3d",
+            "physics": {"heat": {"type": "thermal.steady3d", "check_resolution": False,
                                  "prescribed_temperature": fixed or {"z0": "300 K", "z1": top}}},
             "mesh": {"element_size": "0.8 mm"}}
 
@@ -80,6 +80,7 @@ def unanchored():
 def card(size):
     doc = json.loads((STATIC / "model3d-layer-stack-3d.json").read_text(encoding="utf-8"))
     doc["mesh"]["element_size"] = size
+    doc["physics"]["heat"]["check_resolution"] = False
     return doc
 
 

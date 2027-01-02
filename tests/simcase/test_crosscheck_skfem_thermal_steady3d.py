@@ -127,6 +127,13 @@ VOIGT = mean_top_rise_1d(FRACTION * K_CU + (1 - FRACTION) * K_OX)
 REUSS = mean_top_rise_1d(1 / (FRACTION / K_CU + (1 - FRACTION) / K_OX))
 
 
+def unchecked(doc):
+    """The document with the heat mesh check off: the values are compared here, not the mesh."""
+    doc = copy.deepcopy(doc)
+    doc["physics"]["heat"]["check_resolution"] = False
+    return doc
+
+
 def card(path, size=None):
     doc = json.loads(path.read_text(encoding="utf-8"))
     if size is not None:
@@ -164,7 +171,7 @@ def _x1(case, doc, coefficients, faces):
     sk = require_tool("scikit-fem")
     clock = Stopwatch()
     with clock("openphysics"):
-        ours = run(Document.from_dict(doc), verbose=False)
+        ours = run(Document.from_dict(unchecked(doc)), verbose=False)
     nodes, tets = np.asarray(ours.mesh.nodes), np.asarray(ours.mesh.tets)
     k, q = coefficients(ours.mesh)
     fixed = {}
@@ -289,7 +296,7 @@ def skfem_reference(sk, level):
 
 
 def ours_card1(size_um=None, doc=None):
-    result = run(Document.from_dict(doc if doc is not None else card(CARD1, f"{size_um} um")), verbose=False)
+    result = run(Document.from_dict(unchecked(doc if doc is not None else card(CARD1, f"{size_um} um"))), verbose=False)
     return card1_values(result)
 
 

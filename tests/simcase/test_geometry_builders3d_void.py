@@ -60,7 +60,7 @@ def doc(features):
                 "dimension": "3d", "length_unit": "mm",
                 "domain": {"xmin": 0, "xmax": 10, "ymin": 0, "ymax": 10, "zmin": 0, "zmax": 5},
                 "background": {"material": "air"}, "features": copy.deepcopy(features)}}},
-            "physics": {"heat": {"type": "thermal.steady3d",
+            "physics": {"heat": {"type": "thermal.steady3d", "check_resolution": False,
                                  "prescribed_temperature": {"z0": "300 K", "z1": "301 K"}}},
             "mesh": {"element_size": "0.8 mm"}}
 
