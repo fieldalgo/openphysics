@@ -142,7 +142,10 @@ for mesh in meshes[1:]:
 - 벽 태그마다 모서리 중점(`wall_points`)에서: `wall_shear_stress`(유체가 벽에 주는 전단, 나열된 모서리 방향)와
   `skin_friction_coefficient`, `wall_y_plus`(첫 벽 꼭짓점의 y⁺: 그 모서리 삼각형의 셋째 꼭짓점의 벽 거리에
   u_τ = (|τ_w|/ρ)^½를 곱하고 ν로 나눈 값);
-- `residual_history`와 `iteration_count`.
+- `residual_history`와 `iteration_count`;
+- `negative_working_variable_count`(ν̃ < 0인 P2 자유도의 수: 모형의 음의 가지로, 그곳의 μ_t = 0)와
+  `working_variable_min_over_nu`(가장 작은 ν̃/ν). 경고가 아니라 보고입니다. 음의 ν̃는 모형이 허용합니다(2027-01-02
+  추가; ν = 2e-9 평판의 M1–M3에서 138, 161, 1,252개, 가장 작은 값 −6079ν, 판을 따라 y = 0.12까지 퍼져 있음).
 
 `evaluate(points)`는 점에서 속도, 압력, ν̃를 보간합니다.
 
