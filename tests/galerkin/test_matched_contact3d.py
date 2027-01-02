@@ -407,11 +407,9 @@ def test_a_normal_of_the_wrong_sign_on_a_pin_or_its_hole_is_refused(slave, sign)
 
 
 def test_a_normal_just_past_a_right_angle_from_its_facet_is_taken():
-    """A normal up to 120 degrees from its facet's (a cosine above FACING, -0.5) is taken: a sliver triangle near a
-    cone's apex lies just past 90 degrees from the surface whose normal is right. Here some points of a column's
-    contact take a normal 93 degrees from their facet's."""
-    import galerkin.matched_contact3d as engine
-    assert engine.FACING == -0.5
+    """A normal past a right angle from its facet is taken where the pair's normals point out on the whole: a sliver
+    triangle near a cone's apex lies just past 90 degrees from the surface whose normal is right. Here some points of a
+    column's contact take a normal 93 degrees from their facet's."""
     _, bodies, pairs = column(2)
     tilt = np.radians(93.0)
 
