@@ -19,6 +19,7 @@ import {axesNote} from './workspace-model3d-directions.mjs';
 import {stressSurface,stressCut,deformation,lengthText,supportLabels,rollerAxis,
  QUANTITIES as STRESS_QUANTITIES} from './workspace-model3d-stress.mjs';
 import {unitsOf} from './workspace-units.mjs';
+import {refuseSwitch} from './workspace-model3d-switches.mjs';
 
 export const ELASTIC='mechanics.elasticity3d';
 export const ELASTIC_RECORD='mechanics-elasticity3d-run-v1';
@@ -89,6 +90,7 @@ export function replacePhysics(doc,entry){
 /** Add Structure: {doc, notice}; a document that is already Structure is returned as it is. */
 export function addStructure(doc){
  if(isStructure(doc))return {doc,notice:null};
+ refuseSwitch(doc,ELASTIC);
  return replacePhysics(doc,keepElementOrder(doc,{type:ELASTIC,supports:{}}));
 }
 /** Remove the structure or natural frequency entry: physics.solid goes, and physics when it is empty. */

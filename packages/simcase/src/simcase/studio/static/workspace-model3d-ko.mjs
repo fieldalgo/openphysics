@@ -10,6 +10,7 @@ import {STRINGS as NONLINEAR} from './workspace-model3d-nonlinear.mjs';
 import {STRINGS as STRUCTURE} from './workspace-model3d-structure.mjs';
 import {STRINGS as CELLS} from './workspace-model3d-cells.mjs';
 import {korean as cadKorean} from './workspace-cad-ko.mjs';
+import {KOREAN as SWITCH_REFUSALS} from './workspace-model3d-switches.mjs';
 
 const pairs=new Map();
 for(const table of [WAVE,NONLINEAR,STRUCTURE,CELLS])
@@ -48,11 +49,14 @@ function controlsKorean(key){
  const lead=cadKorean(head);
  return lead===head?null:lead+tail;
 }
+// texts with names in them (the refusals of a physics switch): a pattern and the Korean of its match
+const patterns=[...SWITCH_REFUSALS];
 
 /** The Korean of a 3D page label, or null when the modules have none. */
 export function model3dKorean(text){
  const key=String(text).trim();
  if(pairs.has(key))return String(text).replace(key,()=>pairs.get(key));
+ for(const [pattern,korean] of patterns){const m=pattern.exec(key);if(m)return String(text).replace(key,()=>korean(...m));}
  const notice=controlsKorean(key);
  return notice===null?null:String(text).replace(key,()=>notice);
 }

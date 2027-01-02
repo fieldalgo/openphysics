@@ -19,6 +19,7 @@ import {writtenNumber} from './workspace-number.mjs';
 import {orthotropicWords} from './workspace-model3d-moisture.mjs';
 import {unitsOf,inSi} from './workspace-units.mjs';
 import {axesNote} from './workspace-model3d-directions.mjs';
+import {refuseSwitch} from './workspace-model3d-switches.mjs';
 export const STRESS='mechanics.thermoelastic3d';
 export const STEADY='thermal.steady3d';
 export const STRESS_RECORD='mechanics-thermoelastic3d-run-v1';
@@ -49,6 +50,7 @@ export function addSolidMechanics(doc){
  if(h.type==='thermal.transient3d')fail(NO_TRANSIENT_STRESS);
  if(h.type==='joule.steady3d')fail(NO_JOULE_STRESS);
  if(h.type!==STEADY)fail(`Solid mechanics takes a steady heat model, not ${h.type}.`);
+ refuseSwitch(doc,STRESS);
  const out=copy(doc),s=out.physics.heat;
  s.type=STRESS;
  if(!isObject(s.supports))s.supports={};

@@ -13,6 +13,7 @@ import {writtenNumber} from './workspace-number.mjs';
 import {keepElementOrder,recordKind} from './workspace-model3d-cells.mjs';
 import {replacePhysics,solidOf,STRINGS} from './workspace-model3d-structure.mjs';
 import {domainDiagonal} from './workspace-model3d-stress.mjs';
+import {refuseSwitch} from './workspace-model3d-switches.mjs';
 
 export const MODES='mechanics.modes3d';
 export const MODES_RECORD='mechanics-modes3d-run-v1';
@@ -35,6 +36,7 @@ export const isModesRecord=r=>recordKind(r?.result)===MODES_RECORD;
 /** Add Natural frequencies: {doc, notice}; a document that is already Natural frequencies is returned. */
 export function addModes(doc){
  if(isModes(doc))return {doc,notice:null};
+ refuseSwitch(doc,MODES);
  const old=solidOf(doc);
  // the supports of a structure carry over (the same boundaries hold the body); loads do not
  return replacePhysics(doc,keepElementOrder(doc,{type:MODES,supports:old?copy(old.supports||{}):{},mode_count:DEFAULT_MODE_COUNT}));
