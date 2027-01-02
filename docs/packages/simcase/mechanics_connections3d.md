@@ -219,7 +219,7 @@ a 0.8 kg motor, without meshing the motor:
 ```json
 "vibration": {
   "type": "mechanics.modes3d", "supports": {"foot.z0": "fixed"}, "mode_count": 4,
-  "accept": {"W-P1-LOCKING": "linear tetrahedra: the first frequency is 13 % above the 410 Hz of ten-node tetrahedra, which element_order 2 gives"},
+  "element_order": 2,
   "connections": {
     "links": {"motor": {"type": "rigid", "boundaries": ["pad.x1"], "position": ["30 mm", "20 mm", "30 mm"]}},
     "springs": {"stay": {"between": ["motor", "ground"], "position": ["60 mm", "20 mm", "30 mm"],
@@ -229,28 +229,26 @@ a 0.8 kg motor, without meshing the motor:
 }
 ```
 
-It gives 464.8, 924.5, 2769 and 3877 Hz. **These are too high: the first is about 410 Hz.** The linear tetrahedra are too stiff
-in the bending of the 6 mm wall, and the run warns with `W-P1-LOCKING`, which the example acknowledges. The wall bends most between the foot and the
-pad, so the example draws that part as a box of its own, `root`, and `mesh.controls` gives it 2 mm elements, the rest of the wall 5 mm and the foot 10 mm.
-A separate calculation with ten-node tetrahedra (scikit-fem, the same link, mass and spring) gives:
-
-| Element size | This document, first four modes (Hz) | Ten-node tetrahedra (Hz) | The first is too high by |
-|---:|---|---|---:|
-| **2, 5 and 10 mm (the example)** | 464.8, 924.5, 2769, 3877 | 410.6, 803.2, 2426, 3711 | 13 % |
-| 5 mm | 593.8, 1097, 3173, 3989 | 415.9, 821.1, 2498, 3727 | 45 % |
-| 2.5 mm | 484.3, 929.5, 2764, 3827 | 410.4, 802.2, 2426, 3702 | 18 % |
-| 2 mm | 457.0, 888.9, 2673, 3796 | 409.8, 800.1, 2417, 3699 | 12 % |
-| 1.5 mm | 441.2, 858.8, 2593, 3761 | not run | 8 % |
-
-The last column compares with 409.8 Hz. The example takes 1.3 s, the 5 mm run 0.7 s and the 1.5 mm run 14 s. Until 2027-01-02 the example had 5 mm everywhere. **Give `"element_order": 2` instead of a finer mesh.**
-On ten-node tetrahedra the same document gives:
+It gives 414.3, 811.9, 2469 and 3720 Hz in 1.8 s, on ten-node tetrahedra of 4 mm in the wall and 10 mm elsewhere. That is within 1.8 % of a separate
+calculation on a fine mesh: 410, 802, 2426 and 3702 Hz (scikit-fem, the same link, mass and spring). Smaller elements come closer:
 
 | Element size | `element_order: 2`, first four modes (Hz) | Largest distance from 410, 802, 2426, 3702 Hz | Time |
 |---:|---|---:|---:|
 | 10 mm | 422.7, 838.1, 2574, 3749 | 6.1 % | 0.8 s |
+| **4 mm in the wall, 10 mm (the example)** | 414.3, 811.9, 2469, 3720 | 1.8 % | 1.8 s |
 | 5 mm | 415.4, 818.0, 2494, 3726 | 2.8 % | 1.6 s |
 | 3 mm | 412.3, 807.5, 2451, 3711 | 1.0 % | 5.6 s |
 | 2.5 mm | 410.5, 801.8, 2427, 3702 | 0.1 % | 11 s |
+
+**Do not leave out `"element_order": 2` for a part that bends.** Without it the document is solved on linear tetrahedra, which are too stiff in the
+bending of the 6 mm wall. The run then warns with `W-P1-LOCKING`:
+
+| Element size | Linear tetrahedra, first four modes (Hz) | The first is too high by | Time |
+|---:|---|---:|---:|
+| 5 mm | 593.8, 1097, 3173, 3989 | 45 % | 0.7 s |
+| 2.5 mm | 484.3, 929.5, 2764, 3827 | 18 % | |
+| 2 mm | 457.0, 888.9, 2673, 3796 | 12 % | |
+| 1.5 mm | 441.2, 858.8, 2593, 3761 | 8 % | 14 s |
 
 | Kind | Connections | `element_order: 2` with them |
 |---|---|---|

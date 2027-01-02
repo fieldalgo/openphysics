@@ -31,24 +31,13 @@
       "material": "steel"
      },
      {
-      "name": "root",
-      "type": "box",
-      "xmin": 0,
-      "xmax": 6,
-      "ymin": 0,
-      "ymax": 40,
-      "zmin": 6,
-      "zmax": 20,
-      "material": "steel"
-     },
-     {
       "name": "wall",
       "type": "box",
       "xmin": 0,
       "xmax": 6,
       "ymin": 0,
       "ymax": 40,
-      "zmin": 20,
+      "zmin": 6,
       "zmax": 50,
       "material": "steel"
      },
@@ -81,9 +70,7 @@
     "foot.z0": "fixed"
    },
    "mode_count": 4,
-   "accept": {
-    "W-P1-LOCKING": "linear tetrahedra: the first frequency is 13 % above the 410 Hz of ten-node tetrahedra, which element_order 2 gives"
-   },
+   "element_order": 2,
    "connections": {
     "links": {
      "motor": {
@@ -148,12 +135,8 @@
   "element_size": "10 mm",
   "controls": [
    {
-    "select": "root",
-    "element_size": "2 mm"
-   },
-   {
     "select": "wall",
-    "element_size": "5 mm"
+    "element_size": "4 mm"
    }
   ]
  }
