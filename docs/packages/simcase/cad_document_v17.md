@@ -360,3 +360,28 @@ lower left block to the right side of the upper right one: 0.08508 A over each o
 | N7 heat | the heat over contacts, steady, transient and at second order, straight and curved: measured, and N1 to N4 for it where it is off | it was off in the same way, 7.1 % on the T at first order and 2.4 % at second. Met now: the same errors as the currents at first order, and 1.6, 0.9 and 0.5 % on the T and 1.8, 1.1 and 0.6 % on the square at second; each body balances to 5e-13 on straight and curved elements |
 | N8 the page | T, square and a run without a current are saved and opened again in a real browser | met in Chromium: T, square, no current and an electrode on two blocks, `electric` and `joule`, saved and opened again; main saves none of them |
 | N9 time | at most 5 % of the solve or 1 s; the default tests grow by at most 10 s | met: 0.03 s beside a solve of 3.4 s at 209,000 tetrahedra, 0.02 s before. The tests take 8 s |
+
+## 15. A current that the mesh does not hold, and an electrode at the edge of a conductor
+
+**Status: gates registered on 2027-01-02, before the code.**
+
+Two things are added. A finished `electric` or `joule` run is judged as the documents are by `W-CURRENT-RESOLUTION`
+([electric.steady3d](electric_steady3d.md#a-mesh-too-coarse-for-the-current)), and Studio shows it beside the results, as the amounts of
+version 16 section 16: worked out from the record's fields and never stored in it. And the judgement of section 13, which passed over the
+nodes of an electrode, looks at them too, here and in the documents: a conductor that has no face on the electrode there, and that nothing
+within a factor of 20 joins to one that has, takes its current through an edge or a point.
+
+The model of the review: blocks 0.25 mm high, body3 x 0 to 2, y 0 to 2 mm at 1e4 S/m, body6 0 to 1, 2 to 3 at 1e7, body9 1 to 2, 2 to 3 an
+insulator, body12 2 to 3, 0 to 2 at 1e5, body15 2 to 3, 2 to 3 at 1e7; 1 mV on the top of body3 and 0 V on the sides x = 3 of body12 and
+body15. With all of them bonded Studio gives 0.793, 0.744 and 0.447 A at 0.5, 0.25 and 0.125 mm, with body12 and body15 apart 0.790, 0.740
+and 0.442 A; a finite-volume solve of the reviewer tends to about 0.04 and 0.03 A.
+
+| Gate | Registered | Result |
+|---|---|---|
+| U1 the review's model | told at all three sizes, bonded and with the two apart | not run yet |
+| U2 misses and false warnings of contacts | random models really solved, in every kind of document that asks and as Studio runs them, against a solve of its own in which a conductor without a face on the electrode is parted from it: none missed above 1 %, none false | not run yet |
+| U3 misses and false notes of the mesh in Studio | random assemblies against the same mesh made finer: 95 % or more of those more than 5 % off are told, 2 % or fewer of those less than 1 % off | not run yet |
+| U4 answers and records | every array and value as before to the byte; a record gains nothing from the judgement of the mesh; records kept before are read | not run yet |
+| U5 what is new | the examples and the documents and models of the tests that get a warning they had not: each listed; no example's answer changes | not run yet |
+| U6 the page | in a real browser, in English and Korean, once to a run, on a small screen too, and again for a project opened from a file | not run yet |
+| U7 time | at most 5 % of the solve; the default tests grow by at most 10 s | not run yet |
