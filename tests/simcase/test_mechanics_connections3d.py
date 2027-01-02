@@ -530,7 +530,7 @@ def test_modes_give_the_bits_of_the_engine(order, tmp_path):
 
 
 def test_frequencies_far_too_high_say_so_once():
-    """The shipped bracket gave 593.8 Hz without a word; ten-node tetrahedra give 410 Hz. A long arm warns by its shape. Both are told
+    """The bracket on linear tetrahedra gave 593.8 Hz without a word; ten-node tetrahedra give 410 Hz. A long arm warns by its shape. Both are told
     that element_order 2 removes it, and there neither warns (Q10)."""
     from simcase import examples
 
@@ -538,8 +538,12 @@ def test_frequencies_far_too_high_say_so_once():
         return [d for d in solve(data).doc.diagnostics if d.code == "W-P1-LOCKING"]
 
     shipped = examples.document("motor_bracket_modes")
+    assert not told(shipped)                                             # on ten-node tetrahedra
+    del shipped["physics"]["vibration"]["element_order"]
+    shipped["mesh"] = {"element_size": "5 mm"}
+    shipped["physics"]["vibration"]["accept"] = {"W-P1-LOCKING": "the mesh of this check"}
     found, = told(shipped)
-    assert found.path == "mesh.element_size" and "stress jumps" in found.message and "410 Hz" in found.acknowledged
+    assert found.path == "mesh.element_size" and "stress jumps" in found.message and found.acknowledged == "the mesh of this check"
     del shipped["physics"]["vibration"]["accept"]
     found, = told(shipped)
     assert found.severity == "warning" and "smaller elements" in found.message
@@ -560,12 +564,7 @@ BRACKET = (410., 802., 2426., 3702.)
 def test_the_bracket_on_ten_node_tetrahedra_has_the_independent_frequencies():
     """Q6."""
     from simcase import examples
-    data = examples.document("motor_bracket_modes")
-    entry = data["physics"]["vibration"]
-    entry.pop("accept", None)
-    entry["element_order"] = 2
-    data["mesh"] = {"element_size": "10 mm", "controls": [{"select": "root", "element_size": "3 mm"}, {"select": "wall", "element_size": "4 mm"}]}
-    found = solve(data).frequency
+    found = solve(examples.document("motor_bracket_modes")).frequency
     print("bracket", found, found/np.array(BRACKET) - 1)
     assert np.max(np.abs(found/np.array(BRACKET) - 1)) <= 0.02
 
