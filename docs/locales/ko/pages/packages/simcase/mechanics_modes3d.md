@@ -60,7 +60,7 @@ result.summary()["modes"]               # [{"index": 1, "frequency": {"value": .
 | `physics.<name>.element_order` | 1(선형 사면체, 기본값) 또는 2(10절점 사면체, 굽힘에서 잠기지 않음; [요소 차수](#요소-차수)) |
 | `physics.<name>.connections` | [링크, 스프링, 점 질량](mechanics_connections3d.md) |
 | `mesh.element_size` | 필수 |
-| `mesh.element_type`, `physics.<name>.element_order` | `"hexahedron"`과 1 또는 2: [육면체](mechanics_elasticity3d.md#육면체) 격자. 휘는 물체에 훨씬 낫습니다. 사면체는 차수 1만 |
+| `mesh.element_type`, `physics.<name>.element_order` | `"hexahedron"`과 1 또는 2: [육면체](mechanics_elasticity3d.md#육면체) 격자. 휘는 물체에 훨씬 낫습니다. [연결](mechanics_connections3d.md)과는 함께 쓸 수 없고, 연결은 사면체의 `element_order` 2를 받습니다 |
 
 밀도가 없는 재료는 거부합니다: "copper gives no mass density; mechanics.modes3d needs mass_density for every
 material"(`E-PROPERTY-MISSING`). 1보다 작거나 100보다 큰 `mode_count`는 그 경로에서 `E-DOMAIN`입니다. 메시의 자유

@@ -11,11 +11,12 @@ linear function of the nodal displacements and is no unknown.
 import numpy as np
 from scipy import sparse
 
-from . import _elasticity3d, _spd_solve, _structural_eigen
+from . import _elasticity3d, _pencil3d, _spd_solve, _structural_eigen
 from ._bond_resultant3d import bond_sides
 from ._matched_faces3d import matched_surface_pairs
 from ._quadratic_bulk3d import QuadraticBulk, tet10_basis
 from ._solid_section_field3d import SectionField, SectionSpace
+from ._tetra_materials import region_property
 from .core.quadrature import triangle_symmetric_rule
 from .mesh3d import Mesh3D
 from .quadratic_mesh3d import QuadraticMesh3D
@@ -300,6 +301,13 @@ class Connected:
         self.lift.eliminate_zeros()
         self.transform = (self.tie @ self.lift).tocsr()
 
+    def _places(self):
+        """Where the independent unknowns stand, for the order of elimination: ``(nodes, unknowns)`` with the unknowns numbered three
+        to a place. Those of a rigid link stand at its centroid, as two places more behind the mesh nodes."""
+        nodes = np.vstack((self.mesh.nodes, *([point.centroid] * 2 for point in self.rigid)))
+        columns = self.lift.tocsc()
+        return nodes, columns.indices[columns.indptr[:-1]]         # the first component of each: its own, or one of its link's
+
     def motion(self, point):
         """Sparse (6, len(e)) map to the internal motion of a point."""
         if point.distributing:
@@ -550,8 +558,11 @@ class Connected:
         """The lowest ``count`` (eigenvalue, nodal shape, residual, rounding estimate) of a supported model with zero supports.
 
         masses: (point name, mass, rotational inertia about the point) of the point masses."""
-        inertia = sparse.block_diag((_elasticity3d.mass_matrix(self.mesh, density),
-                                     sparse.csr_matrix((6 * len(self.rigid),) * 2)), format="csr")
+        if self.bulk is None:
+            solid = _elasticity3d.mass_matrix(self.mesh, region_property(self.mesh, density, "mass_density", positive=True))
+        else:
+            solid = _pencil3d.vector_mass(_pencil3d.scalar_mass(self.mesh, density))
+        inertia = sparse.block_diag((solid, sparse.csr_matrix((6 * len(self.rigid),) * 2)), format="csr")
         for name, mass, rotational in masses:
             point = self.points[self.index[name]]
             motion = sparse.csr_matrix(point.to_internal()) @ self.motion(point)
@@ -575,7 +586,9 @@ class Connected:
         mass = (scale @ mass @ scale).tocsc()
         unit = 1 / mass.diagonal().mean()
         mass = mass * unit
-        values, vectors = _structural_eigen.lowest_modes(stiffness, mass, count)
+        # Linear tetrahedra keep SuperLU's own order, and their answers to the bit.
+        nodes, free = (None, None) if self.bulk is None else self._places()
+        values, vectors = _structural_eigen.lowest_modes(stiffness, mass, count, nodes=nodes, free=free)
         if not np.all(np.isfinite(values) & (values > 0)):
             raise ValueError("expected finite positive eigenvalues for a supported model")
         elastic, inertial = stiffness @ vectors, (mass @ vectors) * values

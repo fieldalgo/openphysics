@@ -3280,6 +3280,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "linear tetrahedra are not yet in their asymptotic range this close to incompressibility"
   - **Next action:** "Use ten-node tetrahedra when ν approaches 0.5."
   - **Impact:** Bolt preload, links and point springs of 3D solids: not established: "the same at ν = 0.45"
+- **Item** ([Validation](../packages/galerkin/structural_connections3d.md#validation)): Q3; Check: the same: error of the worst of three modes at 16 divisions; Result: **registered, not met**: 9.5e-6 to 2.2e-5, gate 1e-5; three of the six cases are above it. At 32 divisions all are at most 1.4e-6
+  - **Cause:** "The gate at 16 divisions was set too low for the third mode."
+  - **Next action:** "Use 32 divisions where 1e-5 is needed."
+  - **Impact:** Bolt preload, links and point springs of 3D solids: not established: "error of the worst of three modes at 16 divisions"
 
 ### [structural_harmonic3d.md](../packages/galerkin/structural_harmonic3d.md)
 
