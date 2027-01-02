@@ -283,3 +283,33 @@ def test_a_torus_sampled_on_its_torus_holds_its_points_on_it(worker):
     found = checked(reply)
     assert [s["kind"] for _, s, _, _ in found] == ["torus", "torus"]
     assert max(d for _, _, _, d in found) <= 1e-9
+
+
+
+@pytest.mark.parametrize("tolerance, sampling", [(0.02, "projection"), (0.03, "lattice")])
+def test_the_server_allows_a_contact_face_the_curve_tolerance_off_the_workers_torus(worker, tolerance, sampling):
+    """Section 11.5 on the band: the server allows each curved contact face's points the curve tolerance in effect off
+    the worker's surface. Its points lie 0.028 mm off the torus whether the face is sampled on its spline (at 0.02
+    mm) or on the torus (at 0.03 mm: its edges are still the spline's), so at 0.02 mm the faces take their facets'
+    normals and at 0.03 mm the torus's."""
+    from simcase.studio import cad_mesh, cad_structure
+    doc = band_case.band(20.014, band_case.enclosure)
+    doc.update(version=17, interfaces=[{"bodies": ["body3", "body51"], "state": "contact"}])
+    prepared, refusal = cad_mesh.prepare(doc, 20.0, tolerance, contact_pairs=True)
+    assert refusal is None, refusal
+    solid = prepared["solid"]
+    assert cad_mesh.resolved_curve_tolerance(prepared["settings"]) == tolerance
+    (c,) = [c for c in solid["contacts"] if c.get("surfaces")]
+    (curved,) = [k for k in solid["plc"]["curved"] if k["tag"] == c["tag"] and k["surface"] == "torus"]
+    assert curved["sampling"] == sampling
+    for side in c["bodies"]:
+        tori = [f for f in cad_structure.contact_surface(solid, c["tag"], side, tolerance * 1e-3)["faces"]
+                if f["surface"] == "torus"]
+        assert len(tori) == 1 and tori[0]["allowance"] == tolerance * 1e-3
+        off = cad_structure.surface_normals(tori[0]["exact"], np.array(tori[0]["points_m"]))[1].max()
+        assert 0.02e-3 < off < 0.03e-3, off
+        fn, reason = cad_structure.face_normals(tori[0])
+        if tolerance < 0.028:
+            assert fn is None and "off the worker's torus" in reason, reason
+        else:
+            assert reason is None, reason
