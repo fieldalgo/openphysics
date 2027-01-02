@@ -4,7 +4,7 @@
 // changes, in words that say what to change first (the material and the property):
 //   - a region material that is a physmat library reference, for a kind whose reader takes no library properties
 //     (libraryProblem);
-//   - a solid material (one that gives youngs_modulus or poisson_ratio) for Acoustic pressure, which meshes fluids only
+//   - a solid material (one that gives youngs_modulus or poisson_ratio) for Acoustic pressure and Acoustic modes, which mesh fluids only
 //     (fluidProblem).
 // Pure functions of the document: the switch functions call refuseSwitch after their own checks, so a switch to the
 // kind the model already has stays a no-op. A moving conductor (em.moving_conductor3d) names its body by region, and
@@ -89,10 +89,10 @@ const SOLID_KEYS=['youngs_modulus','poisson_ratio'];
 const POROUS_KEYS=['porosity','airflow_resistivity','tortuosity','viscous_characteristic_length','thermal_characteristic_length',
  'static_thermal_permeability','frame_mass_density'];
 
-/** The refusal of switching doc to Acoustic pressure for its solid materials, or null: each local material a region
+/** The refusal of switching doc to Acoustic pressure or Acoustic modes for its solid materials, or null: each local material a region
  * names that gives youngs_modulus or poisson_ratio, with the first of them it gives. */
 export function fluidProblem(doc,type){
- if(type!=='acoustics.pressure3d')return null;
+ if(type!=='acoustics.pressure3d'&&type!=='acoustics.modes3d')return null;
  const materials=isObject(doc?.materials)?doc.materials:{},solids=[];
  for(const {ref} of regionMaterials(doc)){
   const record=materials[ref];

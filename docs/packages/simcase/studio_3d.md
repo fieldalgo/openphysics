@@ -507,7 +507,7 @@ this section, the nonlinear kinds, Explicit dynamics and the Other physics menu 
 name a physmat library material (`"physmat:copper_vs_temperature"`): those readers take only local
 properties (`slot_table.json`: every kind but `thermal.steady3d`; `em.driven3d` reads `"physmat:vacuum"`
 only), and the refusal names each library material and where the geometry uses it. **Add Acoustic pressure**
-refuses a model of solids: each material that gives `youngs_modulus` or `poisson_ratio` (but a porous
+and **Add Acoustic modes** refuse a model of solids: each material that gives `youngs_modulus` or `poisson_ratio` (but a porous
 absorber's frame) is named with that property, and a fluid gives `mass_density` and `speed_of_sound`
 instead. A switch on other materials is as before. Checks: `studio_model3d_library_switch.cjs`,
 `studio_model3d_fluid_switch.cjs`.
