@@ -7,6 +7,7 @@ import numpy as np
 from scipy.signal import find_peaks
 
 from galerkin.mesh3d import box_mesh
+from galerkin.quadratic_mesh3d import QuadraticMesh3D
 from galerkin.structural_modes3d import solve_structural_modes_3d
 from galerkin.structural_transient3d import solve_structural_transient_3d
 
@@ -21,11 +22,12 @@ def downward_force(time):
     return np.sin(np.pi * time / PULSE_DURATION)**2 if 0. < time < PULSE_DURATION else 0.
 
 
-def cantilever_pulse(*, refinement=4, steps_per_pulse=32, samples_per_pulse=16, damped=True):
+def cantilever_pulse(*, refinement=1, steps_per_pulse=32, samples_per_pulse=16, damped=True):
     """Return the first modal frequency in Hz, sampled structural history and area-mean downward tip motion in m."""
     if not 0 < samples_per_pulse <= steps_per_pulse or steps_per_pulse % samples_per_pulse:
         raise ValueError("samples_per_pulse must be a positive divisor of steps_per_pulse")
-    mesh = box_mesh(LENGTH, WIDTH, THICKNESS, 8*refinement, refinement, refinement)
+    # Ten-node tetrahedra: linear ones are too stiff in bending.
+    mesh = QuadraticMesh3D.from_mesh(box_mesh(LENGTH, WIDTH, THICKNESS, 8*refinement, refinement, refinement))
     clamp = {(node, axis): 0. for node in mesh.boundary["x0"] for axis in range(3)}
     # The same idealized material and clamp as the cantilever mode and frequency-response examples.
     material = dict(youngs_modulus=70e9, poisson_ratio=0., mass_density=2700., prescribed_displacement=clamp)
@@ -40,8 +42,8 @@ def cantilever_pulse(*, refinement=4, steps_per_pulse=32, samples_per_pulse=16, 
         mesh, time=time, **material, traction={"x1": tip_traction}, sample_indices=step_ids,
         mass_proportional_damping_coefficient=MASS_DAMPING if damped else 0.,
         stiffness_proportional_damping_coefficient=STIFFNESS_DAMPING if damped else 0.)
-    # The structured free-end triangles have equal area, and P1 displacement has the vertex mean on each.
-    downward_tip = -history.displacement[:, mesh.tagged_faces["x1"], 2].mean(axis=(1, 2))
+    # The structured free-end triangles have equal area; the mean of a P2 displacement is that of the edge midpoints.
+    downward_tip = -history.displacement[:, mesh.tagged_faces["x1"][:, 3:], 2].mean(axis=(1, 2))
     return first, history, downward_tip
 
 
@@ -68,17 +70,17 @@ def ringdown_measurements(time, downward_tip, first_frequency):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--refined", action="store_true", help="use 64×8×8 cells and 64 integration steps during the pulse")
+    parser.add_argument("--refined", action="store_true", help="use 16×2×2 cells and 64 integration steps during the pulse")
     parser.add_argument("--undamped", action="store_true", help="set both Rayleigh coefficients to zero")
     args = parser.parse_args()
-    refinement, n = (8, 64) if args.refined else (4, 32)
+    refinement, n = (2, 64) if args.refined else (1, 32)
     first, response, tip = cantilever_pulse(refinement=refinement, steps_per_pulse=n, damped=not args.undamped)
     period, ratio = ringdown_measurements(response.time, tip, first)
     omega = 2 * np.pi * first
     nominal = 0. if args.undamped else .5 * (MASS_DAMPING / omega + STIFFNESS_DAMPING * omega)
     mechanical = response.kinetic_energy + response.strain_energy
     budget = mechanical - mechanical[0] + response.dissipated_energy - response.external_work
-    print(f"120 × 18 × 12 mm cantilever, {6 * 8 * refinement**3} tetrahedra, "
+    print(f"120 × 18 × 12 mm cantilever, {6 * 8 * refinement**3} ten-node tetrahedra, "
           f"dt = {1e6*PULSE_DURATION/n:.4f} µs. Peak downward force 1 N, pulse duration 0.5 ms.")
     print(f"First mode {first:.3f} Hz. Predicted damped period {1e3/(first*np.sqrt(1-nominal**2)):.6f} ms "
           f"and damping ratio {100*nominal:.3f}%.")

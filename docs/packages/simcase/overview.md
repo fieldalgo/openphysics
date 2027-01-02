@@ -1123,6 +1123,7 @@ script / CLI  ->  runs the document      simcase.run
 | Tracing documents | [Contract](tracing3d.md) | [한국어](../../locales/ko/pages/packages/simcase/tracing3d.md) |
 | Large-displacement frame documents | [Contract](frame_large_displacement3d.md) | [한국어](../../locales/ko/pages/packages/simcase/frame_large_displacement3d.md) |
 | Large-deflection shell documents | [Contract](shell_large_displacement3d.md) | [한국어](../../locales/ko/pages/packages/simcase/shell_large_displacement3d.md) |
+| How close the values of the examples are; values that grow with the mesh | [Comparison](example_accuracy.md) | [한국어](../../locales/ko/pages/packages/simcase/example_accuracy.md) |
 | Published problems: heat, flow, soils, species, contact, impact, fields, devices, frames | [Comparison](published_problems.md) | [한국어](../../locales/ko/pages/packages/simcase/published_problems.md) |
 | Steady heat documents | [Contract](thermal_steady2d.md) | [한국어](../../locales/ko/pages/packages/simcase/thermal_steady2d.md) |
 | Steady heat validation | [Report](thermal_simcase_independent_validation.md) | [한국어](../../locales/ko/pages/packages/simcase/thermal_simcase_independent_validation.md) |

@@ -209,7 +209,8 @@ This is `examples/simcase/sliding_block_on_plane.json`: a 6 × 5 × 3 mm block w
 x while a rigid plane under it, raised 3 µm in every row, presses it. `sliding: "large"` routes the document to
 [`solve_large_sliding_contact_3d`](../galerkin/contact3d.md#large-sliding) or, with a friction coefficient, to
 `solve_large_sliding_frictional_contact_3d`: pairing, normals, gaps and mortar integrals are evaluated in the current
-configuration and the rows are solved by semismooth Newton. The strain stays small.
+configuration and the rows are solved by semismooth Newton. The strain stays small. The edge of the block is sharp, so its largest contact
+pressure has no limit: 3.0, 4.0 and 5.4 MPa on elements of 1, 0.67 and 0.5 mm. Read the force, or the pressure under the middle.
 
 | `sliding` | friction | solve |
 |---|---|---|

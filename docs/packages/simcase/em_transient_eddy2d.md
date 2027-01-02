@@ -28,7 +28,8 @@ copper bars in a 40 mm flux-wall box carrying ±1 A at 2 kHz (sines with phases 
 [`transient_eddy_coil_over_plate.json`](../../../examples/simcase/transient_eddy_coil_over_plate.json) is a 20-turn
 coil over a copper plate (axisymmetric), 1 A at 1 kHz.
 [`transient_eddy_capacitor_discharge.json`](../../../examples/simcase/transient_eddy_capacitor_discharge.json)
-discharges a 10 µF capacitor, charged to 100 V, into that coil through 0.1 Ω: [a circuit](#circuit).
+discharges a 10 µF capacitor, charged to 100 V, into that coil through 0.1 Ω: [a circuit](#circuit). The largest loss in the plate, 191 W, needs small
+elements in the plate and the coil (0.35 and 0.7 mm, the air 2 mm): with 1 mm everywhere it is 202 W, with 0.17 and 0.4 mm 187 W.
 
 In 3D: [3D transient eddy currents (`em.transient_eddy3d`)](em_transient_eddy3d.md).
 

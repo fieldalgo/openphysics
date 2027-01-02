@@ -6,7 +6,7 @@
 
 `mechanics.cohesive2d`는 `2d` 구성 요소 하나의 두 영역 사이 계면이 벌어지는 과정을 제어 변위 경로를 따라 풉니다. 평면 응력이나 평면 변형률이며 깊이 1미터당입니다. P1 삼각형에서 [`galerkin.cohesive_zone2d.solve_cohesive_zone_2d`](../galerkin/cohesive_zone2d.md)를 부릅니다. 영역은 선형 탄성이고, 두 영역이 공유하는 모든 메시 변에 되돌아가지 않는 손상을 가진 이중선형 혼합 모드 응집 법칙이 있습니다. Python과 명령줄에서 실행하며 Studio는 열지 않습니다.
 
-예제 [`cohesive_double_cantilever_beam.json`](../../../../../../examples/simcase/cohesive_double_cantilever_beam.json)은 10 mm 균열이 있는 30 × 4 × 10 mm 알루미늄 이중 외팔보입니다. 24걸음에 걸쳐 0.36 mm까지 열고, 0.12 mm까지 닫고, 0.4 mm까지 다시 엽니다(삼각형 1,740개, 약 2 s). 힘은 깊이 1미터당 9,840 N에서 최대이고, 균열은 12.97 mm까지 자랍니다.
+예제 [`cohesive_double_cantilever_beam.json`](../../../../../../examples/simcase/cohesive_double_cantilever_beam.json)은 10 mm 균열이 있는 30 × 4 × 10 mm 알루미늄 이중 외팔보입니다. 24걸음에 걸쳐 0.36 mm까지 열고, 0.12 mm까지 닫고, 0.4 mm까지 다시 엽니다(삼각형 5,342개, 약 3 s). 힘은 깊이 1미터당 9,609 N에서 최대이고, 균열은 12.73 mm까지 자랍니다. 요소를 0.125 mm로 줄이면 9,568 N과 12.70 mm입니다.
 
 ```python
 from simcase import Document, run

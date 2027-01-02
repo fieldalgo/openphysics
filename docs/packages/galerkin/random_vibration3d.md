@@ -82,7 +82,7 @@ Compare `effective_mass.sum()` with `all_mode_effective_mass` to see how much of
 
 R3 also reports, without a gate, what ten modes miss on a 3,072-tetrahedron cantilever below half the tenth frequency. The tip displacement PSD differs by 2.1 % from the full harmonic response, and the ten modes carry 90.4 % of the all-mode effective mass. The R4c and R5 meshes take about 7 s together, so that test is marked `slow`. The R5 solid sits 3.3 % below beam theory. The 3D first frequency is still above the beam value at that mesh, and the solid includes shear deformation.
 
-The [example](../../../examples/galerkin/cantilever_random_vibration_3d.py) shakes the 120 × 18 × 12 mm aluminium beam vertically with a 6.06 g RMS NAVMAT-type profile. It uses 3,072 tetrahedra, six modes and 2 % damping. The first mode at 752 Hz carries 61.1 % of the mass. The mean tip moves 16.2 µm RMS relative to the base, and the six modes carry 81 % of the all-mode effective mass.
+The [example](../../../examples/galerkin/cantilever_random_vibration_3d.py) shakes the 120 × 18 × 12 mm aluminium beam vertically with a 6.06 g RMS NAVMAT-type profile. It uses 384 ten-node tetrahedra, six modes and 2 % damping. The first mode at 688 Hz carries 61.0 % of the mass (686.8 Hz on 1,296 of them; 3,072 linear ones give 752 Hz and a tip motion 16 % smaller). The mean tip moves 19.4 µm RMS relative to the base, and the six modes carry 81 % of the all-mode effective mass.
 
 ## Limitations
 
