@@ -27,6 +27,7 @@ from .core.checks import contains_live
 from . import _laminate_common
 from ._public import ResultSurface, refuse_text
 from .laminate_failure import PlyStrength
+from ._plate_common import MID_RULE
 from .laminated_plate import IsotropicPly, OrthotropicPly
 from .shell import DamagedFacets
 
@@ -351,7 +352,7 @@ def _sized(strength, energy, plies, length, oversized_facets, criterion):
         raise ValueError(text + '. Refine the mesh where damage is expected, or accept lower strengths elsewhere with '
                          'oversized_facets="lower_strength"')
     warnings.warn(text + ". Their strengths were lowered to fit, so damage may start too early there", UserWarning,
-                  stacklevel=3)
+                  stacklevel=4)
     lowered = np.where(band > single * (1.0 + 1e-12), np.sqrt(2.0 * modulus * energy / band), strength)
     if criterion == "maximum_stress":                                 # the stored energy goes with the strength squared
         excess = np.maximum(band / _joint_extent(lowered ** 2 / (2.0 * modulus), energy), 1.0)
@@ -386,6 +387,31 @@ def largest_facet_extent(*, layers, strengths, fracture_energies, criterion="has
                     _Plies(layers, 5.0 / 6.0), criterion)[2].copy()
 
 
+def _first_at_vertices(shell, plies, mechanical, thermal, strength, criterion):
+    """(load factor, vertex) at which the undamaged shell first reaches the ``strength`` (plies, 5) at a vertex, None at no load factor."""
+    triangles, area = shell.geo.tri, shell.geo.area
+    spread, count = np.linalg.inv(MID_RULE[0]), len(shell.geo.nodes3)
+    weight = np.bincount(triangles.ravel(), np.repeat(area, 3), count)
+
+    def vertices(values):
+        """(N, 1, ...) from (T, points, ...): linear on a triangle, averaged by area around each vertex."""
+        v = np.einsum("vq,tq...->tv...", spread, values) * area.reshape(-1, *[1] * (values.ndim - 1))
+        out = np.zeros((count, *values.shape[2:]))
+        np.add.at(out, triangles.ravel(), v.reshape(-1, *values.shape[2:]))
+        return (out / weight.reshape(-1, *[1] * (values.ndim - 2)))[:, None]
+
+    used = weight > 0
+    weight = np.where(used, weight, 1.0)
+    dt, dg = (vertices(np.repeat(t[:, None], 3, axis=1))[:, 0] for t in shell.centroid)
+    q, none = plies.stiffness(np.ones(len(plies.z) - 1), np.ones(len(plies.z) - 1)), np.zeros(count)
+    scaled = np.einsum("pij,npzqj->npzqi", q, plies.strain(*map(vertices, mechanical), none, none))
+    fixed = np.einsum("pij,npzqj->npzqi", q, plies.strain(*map(vertices, thermal), dt, dg))
+    (fiber, _), (matrix, _) = _reserve(fixed, scaled, strength[:, None, :2], strength[:, None, 2:], criterion)
+    factor = np.where(used, np.minimum(fiber, matrix).reshape(count, -1).min(axis=1), np.inf)
+    at = int(factor.argmin())
+    return (float(factor[at]), at) if np.isfinite(factor[at]) else None
+
+
 def solve_crack_band_shell(mesh, *, layers, strengths, fracture_energies, tooth_count, material_axis,
                            criterion="hashin_rotem", oversized_facets="refuse", load_factor_window=0.0,
                            end_load_ratio=0.5, step_limit=10000, shear_correction_factor=None, gauge_pressure=None,
@@ -413,6 +439,23 @@ def solve_crack_band_shell(mesh, *, layers, strengths, fracture_energies, tooth_
 
     Cracks run along or across the fibres of each ply, the plies of a triangle crack independently, and a crack that
     closes again stays soft. Delamination and large displacements are left out."""
+    return crack_band_path(
+        mesh, layers=layers, strengths=strengths, fracture_energies=fracture_energies, tooth_count=tooth_count,
+        material_axis=material_axis, criterion=criterion, oversized_facets=oversized_facets,
+        load_factor_window=load_factor_window, end_load_ratio=end_load_ratio, step_limit=step_limit,
+        shear_correction_factor=shear_correction_factor, gauge_pressure=gauge_pressure, traction=traction,
+        force=force, temperature_change=temperature_change, temperature_gradient=temperature_gradient, held=held,
+        prescribed=prescribed, held_vertices=held_vertices)[0]
+
+
+def crack_band_path(mesh, *, layers, strengths, fracture_energies, tooth_count, material_axis,
+                    criterion="hashin_rotem", oversized_facets="refuse", load_factor_window=0.0,
+                    end_load_ratio=0.5, step_limit=10000, shear_correction_factor=None, gauge_pressure=None,
+                    traction=None, force=None, temperature_change=None, temperature_gradient=None, held=None,
+                    prescribed=None, held_vertices=None) -> tuple:
+    """``(CrackBandFailure, (load factor, vertex) or None)``: ``solve_crack_band_shell``, which says what it takes, and where the
+    undamaged shell reaches a ply's strength first when its stresses are read at the vertices, averaged over the triangles around each. The
+    path reads them over whole triangles, and beside a hole or a grip that is late. Not in ``__all__``."""
     strengths, energies = _material(layers, strengths, fracture_energies, criterion)
     if oversized_facets not in ("refuse", "lower_strength"):
         raise ValueError('oversized_facets must be "refuse" or "lower_strength"')
@@ -466,9 +509,11 @@ def solve_crack_band_shell(mesh, *, layers, strengths, fracture_energies, tooth_
     end, reason, largest = "no_failure", "no ply reaches its strength at any load factor", 0.0
     rows, events, peak, at_peak, first = [], [], -np.inf, None, np.inf
     patience = PATIENCE * int(tooth_count)
-    force_before = state(0.0)[2]
+    force_before, at_vertices = state(0.0)[2], None
     while True:
         mechanical, thermal = shell.strains()
+        if not rows:
+            at_vertices = _first_at_vertices(shell, plies, mechanical, thermal, _table(strengths, _STRENGTHS), criterion)
         q = plies.stiffness(stiffness[..., 0], stiffness[..., 1])
         scaled = np.einsum("tpij,tphqj->tphqi", q, plies.strain(*mechanical, none, none))
         fixed = np.einsum("tpij,tphqj->tphqi", q, plies.strain(*thermal, dt, dg))
@@ -552,11 +597,11 @@ def solve_crack_band_shell(mesh, *, layers, strengths, fracture_energies, tooth_
         x = after
         force_before = level if loaded else state(level)[2]
     if rows:
-        warnings.warn(_EXPERIMENTAL, CrackBandExperimentalWarning, stacklevel=2)
+        warnings.warn(_EXPERIMENTAL, CrackBandExperimentalWarning, stacklevel=3)
         if tooth_count < RELIABLE_TOOTH_COUNT:
             warnings.warn(f"tooth_count = {tooth_count}: with fewer than {RELIABLE_TOOTH_COUNT} teeth the largest load of a "
                           "coupon with a hole came out too low, against 80 teeth by 42 % (2 teeth), 15 % (5), 10 % (10) and 5.5 % "
-                          "(20)", UserWarning, stacklevel=2)
+                          "(20)", UserWarning, stacklevel=3)
     path = np.array(rows, dtype=float).reshape(-1, 7)
     step, facet, ply, kind = (np.concatenate(v) if events else np.empty(0, dtype=int)
                               for v in (zip(*events) if events else ((),) * 4))
@@ -565,4 +610,4 @@ def solve_crack_band_shell(mesh, *, layers, strengths, fracture_energies, tooth_
         path[:, 0], path[:, 1] / (intact if driven else 1.0), *path[:, 2:].T, step, facet, ply,
         np.array(MODES)[kind.astype(int)], 1.0 - stiffness[..., 0], 1.0 - stiffness[..., 1], first,
         at_peak if passed else None, end, reason, lowered, size,
-        intact if driven else None, factor_used)
+        intact if driven else None, factor_used), at_vertices

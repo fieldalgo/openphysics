@@ -20,7 +20,7 @@ import numpy as np
 
 from . import em_axisymmetric as common
 from . import mechanics3d as m3
-from . import mechanics_laminate, mechanics_shell, results_common
+from . import _edge_stress_check, mechanics_laminate, mechanics_shell, results_common
 from .registry import PhysicsKind, register
 from .schema import Document
 
@@ -545,12 +545,13 @@ def solver_arguments(doc, mesh) -> dict:
 
 
 def engine():
-    from galerkin.laminate_crack_band import solve_crack_band_shell
-    return solve_crack_band_shell
+    """``solve_crack_band_shell`` with where a strength is reached first at a vertex: ``(result, (load factor, vertex) or None)``."""
+    from galerkin.kernels import crack_band_path
+    return crack_band_path
 
 
 def solve(doc, mesh):
-    """``(engine result, keyword arguments, texts of every warning the engine gave)``."""
+    """``(what ``engine()`` gives, keyword arguments, texts of every warning the engine gave)``."""
     path = common.entry(doc)[2]
     kwargs = solver_arguments(doc, mesh)
     with warnings.catch_warnings(record=True) as caught:
@@ -562,7 +563,7 @@ def solve(doc, mesh):
     return solved, kwargs, list(dict.fromkeys(f"{w.category.__name__}: {w.message}" for w in caught))
 
 
-def _diagnose(doc, result, texts):
+def _diagnose(doc, result, texts, at_vertices):
     """The diagnostics of a run. All but the last follow from the result; the last passes on whatever the engine said."""
     _name, p, path = common.entry(doc)
     s = result.solved
@@ -607,6 +608,7 @@ def _diagnose(doc, result, texts):
         mechanics_laminate.note(doc, "I-FIRST-DAMAGE-AT-HOLE", hole["path"], f"the first damage is at the edge of {hole['name']!r} and "
               f"depends on the triangle that lies there: {length}. Between two models of one coupon with a hole of 1 mm "
               "radius it differed by -7 to +6 % over five meshes with elements of 0.25 to 0.5 mm. Compare more than one mesh")
+    _edge_stress_check.first_damage(doc, result, at_vertices)
     if s.lowered_facets:
         plies, _index = solved_plies(written_plies(doc))
         least = {}
@@ -626,10 +628,10 @@ def run(doc, verbose=True):
     mesh, _region_materials, mesh_seconds = common.mesh(doc)
     _check_mesh(doc, mesh)
     start = time.perf_counter()
-    solved, kwargs, texts = solve(doc, mesh)
+    (solved, at_vertices), kwargs, texts = solve(doc, mesh)
     result = LaminateDamageResult(doc, mesh, kwargs, solved,
                                   {"mesh": mesh_seconds, "solve": time.perf_counter() - start})
-    _diagnose(doc, result, texts)
+    _diagnose(doc, result, texts, at_vertices)
     result.log = [results_common.log_header(doc).rstrip("\n"), *result.result_lines()]
     if verbose:
         print("\n".join(result.log))

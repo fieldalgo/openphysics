@@ -81,6 +81,8 @@ matrices these assembly functions place, for galerkin's own modules.
 - laminates: ``layer_shear_effect(mesh, result, inputs)``, what the shear correction factor of a finished solve does to
   its answer (of the package-private ``galerkin._layer_shear``); ``face_wrinkling(mesh, result, inputs)``, the load at which
   stiff skins on a soft core buckle in short waves (of the package-private ``galerkin._face_wrinkling``);
+  ``crack_band_path(mesh, ...)``, ``solve_crack_band_shell`` with where the undamaged shell reaches a strength first at a vertex
+  (``galerkin.laminate_crack_band``);
   ``buckles_below(mesh, inputs, load_factor)``, whether one buckles below a load factor, without solving for it, and
   ``estimated_load_factor(mesh, inputs)``, about the lowest one of a shell (of ``galerkin.plate_shell_buckling``);
 - frames: ``frame_moments_lack(result)``, what the axial forces add to the members' largest bending moments;
@@ -166,6 +168,7 @@ from ._face_wrinkling import face_wrinkling
 from ._layer_shear import layer_shear_effect
 from ._thermal_buckling3d import BucklingScreen, BucklingTooLarge, highest_strain, lowest_modulus, thermal_buckling, thin_parts
 from .plate_shell_buckling import buckles_below, estimated_load_factor
+from .laminate_crack_band import crack_band_path
 from ._plate_mesh_error import mesh_error as plate_mesh_error, output_error as plate_output_error
 from ._mechanics_kernels import (at_fixed, body_load, check_solution, constitutive, displacement,
                                  element_constitutive, element_materials, lame, physical_energy,
@@ -208,7 +211,7 @@ __all__ = [
     # contact: the elements across a patch
     "patch_elements",
     # plates and shells: the mesh error estimated from a solve
-    "buckles_below", "estimated_load_factor", "conductors_alone", "face_wrinkling", "layer_shear_effect", "plate_mesh_error", "plate_output_error",
+    "buckles_below", "estimated_load_factor", "conductors_alone", "crack_band_path", "face_wrinkling", "layer_shear_effect", "plate_mesh_error", "plate_output_error",
     # heated solids: the thin parts under compression, and the temperature change at which one buckles
     "BucklingScreen", "BucklingTooLarge", "highest_strain", "lowest_modulus", "thermal_buckling", "thin_parts",
     # solids with links, springs and bolts: the large-deflection check of a linear static solve

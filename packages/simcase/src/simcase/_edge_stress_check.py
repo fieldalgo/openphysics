@@ -35,6 +35,8 @@ OPEN_STEPS, STEPS = 2, 1
 OPEN_LEAST = 1.2
 #: from this part of a side's value on such a corner is named beside it: on a finer grid it may pass it
 RIVAL = 0.5
+#: the turn of an outline (degrees) from which a vertex is a corner; a circle of eight sides turns by 45
+CORNER = 50.0
 #: cells around a point force that are left out
 AROUND_FORCE = 2
 
@@ -72,6 +74,37 @@ def _peak(solved) -> float:
     if hasattr(solved, "frame"):
         return float(np.linalg.norm(np.asarray(solved.displacement), axis=1).max())
     return float(np.abs(np.asarray(solved.deflection)).max())
+
+
+def first_damage(doc, result, at_vertices) -> None:
+    """The same for the first damage of a ``mechanics.laminate_damage2d`` path, whose force is that at which the stress of a whole triangle
+    reaches the strength. ``at_vertices``: ``(load factor, vertex)`` of ``galerkin.kernels.crack_band_path``, or None."""
+    s = result.solved
+    if at_vertices is None or not len(s.event_step) or not float(s.load_factor[0]) > TOLD * at_vertices[0]:
+        return
+    (level, vertex), last = at_vertices, float(s.load_factor[0])
+    start, force = result.thermal_force, float(result.force[0])
+    where = "[" + ", ".join(f"{1e3 * v:.3g}" for v in np.asarray(result.mesh.nodes, dtype=float)[vertex]) + "] mm"
+    text = (f"the first damage, at {force:.4g} N, is that of a whole triangle. At {where} the stress reaches the strength at about "
+            f"{start + (force - start) * level / last:.3g} N, {100.0 * (1.0 - level / last):.0f} % earlier (estimated from the path's first step)")
+    if _turns(result.mesh, vertex) > CORNER:
+        text += (", or earlier still: this is a corner, and at many corners there is no limit to the stress. Do not take a strength from "
+                 "there; round the corner or the end of the grip, or read the largest force")
+    else:
+        text += ". Use the lower force, or smaller elements there (mesh.controls)"
+    report_late(doc, Diagnostic(CODE, "mesh.element_size", text))
+
+
+def _turns(mesh, vertex) -> float:
+    """The angle (degrees) by which the outline turns at a vertex, 0 inside."""
+    triangles, nodes = np.asarray(mesh.triangles), np.asarray(mesh.nodes, dtype=float)
+    around = triangles[(triangles == vertex).any(axis=1)]
+    others, count = np.unique(around[around != vertex], return_counts=True)
+    ends = others[count == 1]                           # an edge of one triangle only is on the outline
+    if len(ends) != 2:
+        return 0.0
+    a, b = nodes[ends] - nodes[vertex]
+    return 180.0 - math.degrees(math.acos(min(max(float(a @ b) / float(np.linalg.norm(a) * np.linalg.norm(b)), -1.0), 1.0)))
 
 
 # ----------------------------------------------------------------------------- what is carried on
