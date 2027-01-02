@@ -252,3 +252,14 @@ def test_bubbles_of_the_outside_phase_on_the_contact_wall_do_not_warn_of_a_break
                                 slip_walls=["left", "right", "bottom", "top"], navier_slip={"bottom": 0.1},
                                 contact_angle={"bottom": np.radians(90.0)}, **NEW)
     assert [str(w.message) for w in caught if str(w.message).startswith("the interface broke up")] == []
+
+
+def test_the_break_baseline_falls_when_the_extra_contact_points_go(monkeypatch):
+    """Review: two bubbles of the outside phase (two contact points no inside region accounts for) that merge and then
+    break up at the wall were hidden by the start's baseline. Here the count of inside regions is set by hand on a
+    75 degree cap with its two contact points: an excess of 2 at the start, 0 after one step, 2 again after two."""
+    counts = iter([0, 1, 0, 0])
+    monkeypatch.setattr(ls, "_wall_regions", lambda *_: next(counts))
+    found = [m for m in _wall_cap(75.0, 75.0, 3) if m.startswith("the interface broke up")]
+    dt = 0.45*np.sqrt((1/16)**3/(2*np.pi))
+    assert found == [ls.CONTACT_BREAK_WARNING.format(tag="bottom", time=2*dt, points=2, regions=0)]
