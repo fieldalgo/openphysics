@@ -69,16 +69,29 @@ def test_a_stop_ends_the_run_while_its_first_mesh_is_made(api, monkeypatch):  # 
     assert {e["event"] for e in jobs.status(other)["events"]} == {"physics_started", "physics_finished"}     # what a session file keeps
 
 
-def test_a_mesh_that_fails_after_the_stop_changes_nothing(api, monkeypatch):  # noqa: F811
+@pytest.mark.parametrize("listed", [True, False])
+def test_a_mesh_that_fails_after_the_stop_changes_nothing(api, monkeypatch, listed):  # noqa: F811
+    """A refusal, and in a run that has left the list by then a failure of another kind."""
     mesher, jobs, threads = Mesher(monkeypatch), api.Jobs(), []
     job = threaded(jobs, threads)(bar())
     assert mesher.inside.wait(10)
     jobs.stop(job)
     status = jobs.status(job)
-    mesher.real = lambda _view: (_ for _ in ()).throw(ValueError("no mesh"))
+    mesher.real = lambda _view: (_ for _ in ()).throw((ValueError if listed else OSError)("no mesh"))
+    if not listed:
+        del jobs.jobs[job]
+    failed = []
+    monkeypatch.setattr(threading, "excepthook", failed.append)
     mesher.go.set()
     threads[0].join(30)
-    assert jobs.status(job) == status and not jobs.given_up
+    assert not failed and not jobs.given_up and (jobs.status(job) == status if listed else job not in jobs.jobs)
+
+
+def test_a_stop_is_heard_before_a_mesh_that_is_made_after_something_began(api):  # noqa: F811
+    jobs = api.Jobs()
+    jobs.jobs["a"] = {"status": "running", "events": [{"event": "loop_started"}], "stop": True}
+    with pytest.raises(api.Stopped):
+        jobs._event("a", {"event": "physics_preparing", "physics": "heat"})
 
 
 def test_the_mesh_that_a_loop_is_counted_on_can_be_stopped_too(api, monkeypatch):  # noqa: F811
