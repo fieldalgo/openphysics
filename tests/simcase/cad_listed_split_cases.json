@@ -4191,6 +4191,15 @@
      },
      "h_mm": 4.0,
      "expect": {
+      "corner_triangle": {
+       "bodies": [
+        "body3",
+        "body8"
+       ],
+       "third": "body12",
+       "axis": 1,
+       "at_mm": 5.0
+      },
       "mean_difference": {
        "bodies": [
         "body3",
@@ -4212,6 +4221,15 @@
      },
      "h_mm": 2.0,
      "expect": {
+      "corner_triangle": {
+       "bodies": [
+        "body3",
+        "body8"
+       ],
+       "third": "body12",
+       "axis": 1,
+       "at_mm": 5.0
+      },
       "mean_difference": {
        "bodies": [
         "body3",
@@ -4233,6 +4251,15 @@
      },
      "h_mm": 2.0,
      "expect": {
+      "corner_triangle": {
+       "bodies": [
+        "body3",
+        "body8"
+       ],
+       "third": "body12",
+       "axis": 1,
+       "at_mm": 5.0
+      },
       "mean_difference": {
        "bodies": [
         "body3",
@@ -4262,6 +4289,15 @@
      },
      "h_mm": 4.0,
      "expect": {
+      "corner_triangle": {
+       "bodies": [
+        "body3",
+        "body8"
+       ],
+       "third": "body12",
+       "axis": 1,
+       "at_mm": 5.0
+      },
       "mean_difference": {
        "bodies": [
         "body3",
@@ -4283,6 +4319,15 @@
      },
      "h_mm": 2.0,
      "expect": {
+      "corner_triangle": {
+       "bodies": [
+        "body3",
+        "body8"
+       ],
+       "third": "body12",
+       "axis": 1,
+       "at_mm": 5.0
+      },
       "mean_difference": {
        "bodies": [
         "body3",
@@ -4304,6 +4349,15 @@
      },
      "h_mm": 2.0,
      "expect": {
+      "corner_triangle": {
+       "bodies": [
+        "body3",
+        "body8"
+       ],
+       "third": "body12",
+       "axis": 1,
+       "at_mm": 5.0
+      },
       "mean_difference": {
        "bodies": [
         "body3",
@@ -4318,7 +4372,7 @@
     }
    ],
    "title": "Two separated blocks wrapped by a third on two sides: steady heat through the third only",
-   "expect_text": "A steel block P (body3, x 0 to 10, y 0 to 5, z 0 to 5 mm) and a steel block Q (body8, y 5 to 10 mm) side by side, separated from each other (the interface listed as (Q, P)), and a steel body E (body12) that wraps both: a slab z 5 to 10 mm over x 0 to 15 mm and a block x 10 to 15 mm under it, bonded to both, so P and Q meet E along the two edges x = 10 mm and z = 5 mm of their shared face. No body list: every body is solved. On main bceb81a425 the split leaves a triangle in the corner of that face whose three nodes are all E's, and the run ends with CAD_HEAT (tetrahedral mesh contract violated): a heat run at h 20, 10, 7, 6, 4, 3, 2 and 1.5 mm (it solves at 5, 2.5 and 1.25 mm), and heat, structural and modes runs alike at h 2 mm. Steady heat, conductivity 10 W/m/K, P's face y = 0 at 400 K and Q's face y = 10 mm at 300 K, the rest insulated: order 1 at h 4 and 2 mm and order 2 at h 2 mm. Separated, heat passes from P to Q through E only: the volume mean temperature of P minus Q's within its gate of the independent solver's 64.2553 K (P and Q's shared face split but on its edges; order 2 at h 0.83 mm); each gate is twice the solver's own change at the run's order from h 2.5 to 1.25 mm (from 5 to 2.5 mm for the run at h 4 mm), at least 1 %: 3.3 % at order 1 (10.4 % at h 4 mm), 1 % at order 2. Bonded, the same runs give the solver's bonded 45.6533 K within 5.8 % (7.6 % at h 4 mm) and 2.3 %: the two answers' gates are far apart."
+   "expect_text": "A steel block P (body3, x 0 to 10, y 0 to 5, z 0 to 5 mm) and a steel block Q (body8, y 5 to 10 mm) side by side, separated from each other (the interface listed as (Q, P)), and a steel body E (body12) that wraps both: a slab z 5 to 10 mm over x 0 to 15 mm and a block x 10 to 15 mm under it, bonded to both, so P and Q meet E along the two edges x = 10 mm and z = 5 mm of their shared face. No body list: every body is solved. On main bceb81a425 the split leaves a triangle in the corner of that face whose three nodes are all E's, and the run ends with CAD_HEAT (tetrahedral mesh contract violated): a heat run at h 20, 10, 7, 6, 4, 3, 2 and 1.5 mm (it solves at 5, 2.5 and 1.25 mm), and heat, structural and modes runs alike at h 2 mm. Whether that triangle forms depends on how the mesh cuts the corner, so every run first checks that its mesh holds it: on each block at least one triangle of the shared face whose three nodes are all nodes of E (main's mesh holds one on each side, 6.6 % of the face's area at h 4 mm and 1.0 % at h 2 mm). Steady heat, conductivity 10 W/m/K, P's face y = 0 at 400 K and Q's face y = 10 mm at 300 K, the rest insulated: order 1 at h 4 and 2 mm and order 2 at h 2 mm. Separated, heat passes from P to Q through E only: the volume mean temperature of P minus Q's within its gate of the independent solver's 64.2553 K (P and Q's shared face split but on its edges; order 2 at h 0.83 mm); each gate is twice the solver's own change at the run's order from h 2.5 to 1.25 mm (from 5 to 2.5 mm for the run at h 4 mm), at least 1 %: 3.3 % at order 1 (10.4 % at h 4 mm), 1 % at order 2. Bonded, the same runs give the solver's bonded 45.6533 K within 5.8 % (7.6 % at h 4 mm) and 2.3 %: the two answers' gates are far apart."
   },
   {
    "id": "LS8",
@@ -4390,6 +4444,15 @@
      },
      "h_mm": 2.0,
      "expect": {
+      "corner_triangle": {
+       "bodies": [
+        "body3",
+        "body8"
+       ],
+       "third": "body12",
+       "axis": 1,
+       "at_mm": 5.0
+      },
       "opening": {
        "bodies": [
         "body3",
@@ -4419,6 +4482,15 @@
      },
      "h_mm": 2.0,
      "expect": {
+      "corner_triangle": {
+       "bodies": [
+        "body3",
+        "body8"
+       ],
+       "third": "body12",
+       "axis": 1,
+       "at_mm": 5.0
+      },
       "opening": {
        "bodies": [
         "body3",
@@ -4456,6 +4528,15 @@
      },
      "h_mm": 2.0,
      "expect": {
+      "corner_triangle": {
+       "bodies": [
+        "body3",
+        "body8"
+       ],
+       "third": "body12",
+       "axis": 1,
+       "at_mm": 5.0
+      },
       "opening": {
        "bodies": [
         "body3",
@@ -4485,6 +4566,15 @@
      },
      "h_mm": 2.0,
      "expect": {
+      "corner_triangle": {
+       "bodies": [
+        "body3",
+        "body8"
+       ],
+       "third": "body12",
+       "axis": 1,
+       "at_mm": 5.0
+      },
       "opening": {
        "bodies": [
         "body3",
@@ -4507,7 +4597,7 @@
     }
    ],
    "title": "Two separated blocks wrapped by a third on two sides: pulled apart, they open",
-   "expect_text": "A steel block P (body3, x 0 to 10, y 0 to 5, z 0 to 5 mm) and a steel block Q (body8, y 5 to 10 mm) side by side, separated from each other (the interface listed as (Q, P)), and a steel body E (body12) that wraps both: a slab z 5 to 10 mm over x 0 to 15 mm and a block x 10 to 15 mm under it, bonded to both, so P and Q meet E along the two edges x = 10 mm and z = 5 mm of their shared face. No body list: every body is solved. On main bceb81a425 the split leaves a triangle in the corner of that face whose three nodes are all E's, and the run ends with CAD_HEAT (tetrahedral mesh contract violated): a heat run at h 20, 10, 7, 6, 4, 3, 2 and 1.5 mm (it solves at 5, 2.5 and 1.25 mm), and heat, structural and modes runs alike at h 2 mm. Linear statics, E's top (z = 10 mm) held, P's face y = 0 and Q's face y = 10 mm pulled outward by 1 MPa (a pressure of -1 MPa), order 1 and 2 at h 2 mm. Separated, the pair opens: the mean y displacement of Q's face y = 5 mm minus P's within its gate of the solver's 1.41246e-7 m, and the model's strain energy of its 4.35219e-6 J; gates as LS7's (the opening's edges are singular, so they are wide at order 1: opening 64.1 % and 16.9 %, energy 52.1 % and 12.4 %). Bonded, the opening is zero (at most 1e-9 of the largest |u|, the two faces being one) and the energy the solver's bonded 1.06594e-6 J within 20.5 % and 2.2 %."
+   "expect_text": "A steel block P (body3, x 0 to 10, y 0 to 5, z 0 to 5 mm) and a steel block Q (body8, y 5 to 10 mm) side by side, separated from each other (the interface listed as (Q, P)), and a steel body E (body12) that wraps both: a slab z 5 to 10 mm over x 0 to 15 mm and a block x 10 to 15 mm under it, bonded to both, so P and Q meet E along the two edges x = 10 mm and z = 5 mm of their shared face. No body list: every body is solved. On main bceb81a425 the split leaves a triangle in the corner of that face whose three nodes are all E's, and the run ends with CAD_HEAT (tetrahedral mesh contract violated): a heat run at h 20, 10, 7, 6, 4, 3, 2 and 1.5 mm (it solves at 5, 2.5 and 1.25 mm), and heat, structural and modes runs alike at h 2 mm. Whether that triangle forms depends on how the mesh cuts the corner, so every run first checks that its mesh holds it: on each block at least one triangle of the shared face whose three nodes are all nodes of E (main's mesh holds one on each side, 6.6 % of the face's area at h 4 mm and 1.0 % at h 2 mm). Linear statics, E's top (z = 10 mm) held, P's face y = 0 and Q's face y = 10 mm pulled outward by 1 MPa (a pressure of -1 MPa), order 1 and 2 at h 2 mm. Separated, the pair opens: the mean y displacement of Q's face y = 5 mm minus P's within its gate of the solver's 1.41246e-7 m, and the model's strain energy of its 4.35219e-6 J; gates as LS7's (the opening's edges are singular, so they are wide at order 1: opening 64.1 % and 16.9 %, energy 52.1 % and 12.4 %). Bonded, the opening is zero (at most 1e-9 of the largest |u|, the two faces being one) and the energy the solver's bonded 1.06594e-6 J within 20.5 % and 2.2 %."
   },
   {
    "id": "LS9",
@@ -4564,6 +4654,15 @@
      },
      "h_mm": 2.0,
      "expect": {
+      "corner_triangle": {
+       "bodies": [
+        "body3",
+        "body8"
+       ],
+       "third": "body12",
+       "axis": 1,
+       "at_mm": 5.0
+      },
       "frequencies": {
        "values": [
         52245.35395170982,
@@ -4589,6 +4688,15 @@
      },
      "h_mm": 2.0,
      "expect": {
+      "corner_triangle": {
+       "bodies": [
+        "body3",
+        "body8"
+       ],
+       "third": "body12",
+       "axis": 1,
+       "at_mm": 5.0
+      },
       "frequencies": {
        "values": [
         52245.35395170982,
@@ -4622,6 +4730,15 @@
      },
      "h_mm": 2.0,
      "expect": {
+      "corner_triangle": {
+       "bodies": [
+        "body3",
+        "body8"
+       ],
+       "third": "body12",
+       "axis": 1,
+       "at_mm": 5.0
+      },
       "frequencies": {
        "values": [
         53895.013519841996,
@@ -4647,6 +4764,15 @@
      },
      "h_mm": 2.0,
      "expect": {
+      "corner_triangle": {
+       "bodies": [
+        "body3",
+        "body8"
+       ],
+       "third": "body12",
+       "axis": 1,
+       "at_mm": 5.0
+      },
       "frequencies": {
        "values": [
         53895.013519841996,
@@ -4664,7 +4790,7 @@
     }
    ],
    "title": "Two separated blocks wrapped by a third on two sides: their natural frequencies",
-   "expect_text": "A steel block P (body3, x 0 to 10, y 0 to 5, z 0 to 5 mm) and a steel block Q (body8, y 5 to 10 mm) side by side, separated from each other (the interface listed as (Q, P)), and a steel body E (body12) that wraps both: a slab z 5 to 10 mm over x 0 to 15 mm and a block x 10 to 15 mm under it, bonded to both, so P and Q meet E along the two edges x = 10 mm and z = 5 mm of their shared face. No body list: every body is solved. On main bceb81a425 the split leaves a triangle in the corner of that face whose three nodes are all E's, and the run ends with CAD_HEAT (tetrahedral mesh contract violated): a heat run at h 20, 10, 7, 6, 4, 3, 2 and 1.5 mm (it solves at 5, 2.5 and 1.25 mm), and heat, structural and modes runs alike at h 2 mm. Natural frequencies, E's top held, six modes, order 1 and 2 at h 2 mm. Separated, each within its gate of the solver's 52245.4, 61962.4, 68519.5, 75219.1, 105231 and 128041 Hz (gates as LS7's, the largest over the six modes: 40.1 % at order 1, 6.5 % at order 2). Bonded, the solver's bonded 53895.0, 62009.4, 70049.9, 128011, 135679 and 138748 Hz within 18.3 % and 1.1 %: at order 2 modes 4 and 5, the pair's, lie far outside the other state's gates."
+   "expect_text": "A steel block P (body3, x 0 to 10, y 0 to 5, z 0 to 5 mm) and a steel block Q (body8, y 5 to 10 mm) side by side, separated from each other (the interface listed as (Q, P)), and a steel body E (body12) that wraps both: a slab z 5 to 10 mm over x 0 to 15 mm and a block x 10 to 15 mm under it, bonded to both, so P and Q meet E along the two edges x = 10 mm and z = 5 mm of their shared face. No body list: every body is solved. On main bceb81a425 the split leaves a triangle in the corner of that face whose three nodes are all E's, and the run ends with CAD_HEAT (tetrahedral mesh contract violated): a heat run at h 20, 10, 7, 6, 4, 3, 2 and 1.5 mm (it solves at 5, 2.5 and 1.25 mm), and heat, structural and modes runs alike at h 2 mm. Whether that triangle forms depends on how the mesh cuts the corner, so every run first checks that its mesh holds it: on each block at least one triangle of the shared face whose three nodes are all nodes of E (main's mesh holds one on each side, 6.6 % of the face's area at h 4 mm and 1.0 % at h 2 mm). Natural frequencies, E's top held, six modes, order 1 and 2 at h 2 mm. Separated, each within its gate of the solver's 52245.4, 61962.4, 68519.5, 75219.1, 105231 and 128041 Hz (gates as LS7's, the largest over the six modes: 40.1 % at order 1, 6.5 % at order 2). Bonded, the solver's bonded 53895.0, 62009.4, 70049.9, 128011, 135679 and 138748 Hz within 18.3 % and 1.1 %: at order 2 modes 4 and 5, the pair's, lie far outside the other state's gates."
   }
  ]
 }

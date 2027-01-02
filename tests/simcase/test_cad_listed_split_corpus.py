@@ -58,6 +58,8 @@ def _bands(case):
         state = "bonded" if s["label"].startswith("bonded-") else "separated"
         run = s["label"].removeprefix("bonded-")
         for key, want in s["expect"].items():
+            if "tol" not in want:          # corner_triangle: a fact of the mesh, not a value
+                continue
             values = want.get("values", want.get("value"))
             values = values if isinstance(values, list) else [values]
             rel = want["tol"].get("rel", 0.0)
@@ -107,3 +109,9 @@ def test_the_wrapped_pair_gates_and_contrast():
             ("statics-o1", "energy_total", 0), ("statics-o2", "energy_total", 0),
             ("modes-o2", "frequencies", 3), ("modes-o2", "frequencies", 4)}
     assert want <= told, want - told
+    # every run of the wrapped pair checks that its mesh holds the corner triangle
+    for case in CORPUS["cases"][6:]:
+        for s in case["steps"]:
+            if s["op"] == "run":
+                assert s["expect"]["corner_triangle"] == {"bodies": ["body3", "body8"], "third": "body12",
+                                                          "axis": 1, "at_mm": 5.0}, s["label"]

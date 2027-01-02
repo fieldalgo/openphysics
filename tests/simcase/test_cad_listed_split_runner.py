@@ -162,6 +162,13 @@ class Record:
             per = -0.05 * values[tets].sum(axis=1) + 0.2 * values[mids].sum(axis=1)
         return float((vol * per).sum() / vol.sum())
 
+    def plane_faces(self, body, axis, at_m):
+        """The faces (K, 3) of a body's tetrahedra lying on the plane x_axis = at_m, one per place."""
+        tets = self.tets[self.regions == self.names.index(body)]
+        faces = np.concatenate([tets[:, [0, 1, 2]], tets[:, [0, 1, 3]], tets[:, [0, 2, 3]], tets[:, [1, 2, 3]]])
+        faces = faces[np.all(np.abs(self.nodes[faces][..., axis] - at_m) <= PLANE_TOL_M, axis=1)]
+        return faces[np.unique(np.sort(faces, axis=1), axis=0, return_index=True)[1]]
+
     def face_mean(self, values, body, axis, at_m):
         """The area mean of a nodal field over the faces of a body's tetrahedra lying on the plane x_axis = at_m,
         exact at order 1 and 2 (a flat six-node triangle's mean is its midsides' mean)."""
@@ -234,6 +241,18 @@ def check(rec, e, results, label):
                 judge(f"mode {k + 1}", abs(a / b - 1) <= gate,
                       f"{a!r} Hz against {b!r} Hz of {' and '.join(want['runs'])} together, relative "
                       f"{abs(a / b - 1):.3e} (gate {gate:.1e})")
+        elif key == "corner_triangle":
+            # the defect's trigger: a triangle of the pair's shared face whose three nodes all lie on the third body
+            third = set(rec.body_nodes(want["third"]).tolist())
+            for body in want["bodies"]:
+                faces = rec.plane_faces(body, want["axis"], want["at_mm"] * 1e-3)
+                p = rec.nodes[faces]
+                area = 0.5 * np.linalg.norm(np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]), axis=1)
+                on = np.array([all(int(n) in third for n in f) for f in faces], dtype=bool)
+                share = float(area[on].sum() / area.sum()) if len(faces) else 0.0
+                judge(f"corner triangle of {body}", bool(on.any()),
+                      f"{int(on.sum())} of its {len(faces)} faces on the plane have all three nodes on "
+                      f"{want['third']} ({share:.1%} of the face's area; at least one wanted)")
         elif key == "mean_difference":
             a, b = want["bodies"]
             ta, tb = rec.volume_mean(rec.t, a), rec.volume_mean(rec.t, b)
