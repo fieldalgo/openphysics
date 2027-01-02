@@ -799,7 +799,7 @@ error of 2.5 %, with the error of linear elements taken to fall as the size. The
   at the region's vertices and mid-edge nodes, a node two regions share counting in both, against the value's rise above
   the lowest given temperature or below the highest, and at least 10 % of the span. Beyond 3.5 % it is one warning:
   a warning of the whole model names those regions after its own end; else the warning names them, the worst first, says
-  that both ends are within 3.5 %, and where the place it advises lies on a boundary, which regions meet there. It names the three worst and counts the rest: on 211 regions (12,696 tetrahedra) the
+  that both ends are within 3.5 %, and where the place it advises lies on a boundary, which regions meet there. After the first it names up to three more and counts the rest: on 211 regions (12,696 tetrahedra) the
   region part took 24 ms of the check's 0.9 s. This
   matters where given temperatures fix both ends (a held face and an ambient, or two held faces): there the ends are
   right on any mesh while a region inside is not. Judged with the criteria registered first (2027-01-02), against
