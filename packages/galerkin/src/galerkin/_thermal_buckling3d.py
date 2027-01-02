@@ -33,6 +33,17 @@ CLAMPED_COEFFICIENT = math.pi**2 / 3
 SOFTER = 10.0
 #: the wave numbers looked at, as multiples of the lowest one of a part
 WAVES = 2.0 ** np.arange(0, 9, 0.5)
+#: the outline of a closed wall is longer outside than inside by 2 pi thicknesses round a tube and 8 round a box: beyond this it
+#: has a fin
+OUTLINES = 10.0
+#: a part is cut across at most this many times; one that would need twice as many counts as a strip
+MOST_CUTS = 1000
+#: the outlines of one cross section have the same length at every cut but for this
+SAME = 1.05
+#: a solid whose materials differ more than this in Young's modulus is not read as one cross section
+ALIKE = 2.0
+#: the strain at which a wall buckles, over (thickness / width)^2: held along both edges by its neighbours, and along one
+CLOSED, OPEN = 3.6, 0.37
 #: the start of a ray on its face: off the centroid, from which a ray in a structured mesh runs along faces and edges
 RAY_START = np.array([0.31, 0.33, 0.36])
 #: the largest system that is factored, in displacement unknowns and in the numbers a factorization by fronts holds at once, and the
@@ -69,14 +80,17 @@ class BucklingTooLarge(ValueError):
 class ThinPart:
     """A thin part under compression, or a layer of one between much softer ones. In metres: ``thickness``, that of a plate of one
     material that bends and stretches as the part does, ``length``, its largest extent, and ``element``, the length of the elements
-    along it. ``strain`` is the mean compressive stress through the thickness over Young's modulus, and ``factor`` the factor on the
-    load at which a strip of these sizes with clamped ends buckles, with the support of softer layers."""
+    along it. ``strain`` is the mean compressive stress through the thickness over Young's modulus, and ``factor`` an estimate of the
+    factor on the load at which the part buckles with clamped ends: as a strip, with the support of softer layers, or, where it has one
+    cross section all along, such as a tube, a box or an angle, as a column of that section or by its walls. ``profile``: whether it
+    is such an estimate."""
 
     thickness: float
     length: float
     element: float
     strain: float
     factor: float
+    profile: bool = False
 
     def excess(self) -> float:
         """How much too high a factor can be for a mode that this part's compression can drive: none has a shorter wave than
@@ -179,6 +193,7 @@ class _Layers:
         between = ~outside & (young[neighbours] * SOFTER < here) if self.mixed else np.zeros_like(outside)
         cells, opposite = np.nonzero(outside | between)
         self.faces = tets[cells[:, None], OPPOSITE[opposite]]
+        self.outside = self.faces[outside[cells, opposite]]
         p = nodes[self.faces]
         normal = np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0])
         size = np.linalg.norm(normal, axis=1)
@@ -247,6 +262,86 @@ def _lowest_modulus(mesh, youngs_modulus, elasticity_tensor):
     return lowest[which.ravel()]
 
 
+def _cut(tets, outside, above):
+    """A plane through the solid: ``(pieces, loops, ends)``, how many pieces of the solid it cuts, for each exterior face it cuts the
+    number of its outline, and the two mesh edges (S, 2, 2) between which the cut of that face runs. ``above``: (N,) whether each
+    node is on the one side."""
+    count = len(above)
+
+    def joined(simplices, pairs):
+        """The simplices that share a cut edge, numbered by group, and the cut edges of each as keys (-1: not cut)."""
+        ends = simplices[:, pairs]
+        keys = np.where(above[ends[:, :, 0]] != above[ends[:, :, 1]], ends.min(axis=2) * count + ends.max(axis=2), -1)
+        row, column = np.nonzero(keys >= 0)
+        edges, which = np.unique(keys[row, column], return_inverse=True)
+        graph = coo_matrix((np.ones(len(row)), (row, len(simplices) + which.ravel())), shape=(len(simplices) + len(edges),) * 2)
+        return np.unique(connected_components(graph, directed=False)[1][:len(simplices)], return_inverse=True)[1].ravel(), keys
+    side = above[tets]
+    crossed = tets[side.any(axis=1) & ~side.all(axis=1)]
+    pieces = joined(crossed, np.array([(0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (2, 3)]))[0].max(initial=-1) + 1
+    side = above[outside]
+    faces = outside[side.any(axis=1) & ~side.all(axis=1)]
+    loops, keys = joined(faces, np.array([(0, 1), (0, 2), (1, 2)]))
+    two = np.sort(keys, axis=1)[:, 1:]                                          # a plane cuts two of the three edges of a face
+    return pieces, loops, np.stack((two // count, two % count), axis=2)
+
+
+def _profile(nodes, tets, outside, mine, thickness, known):
+    """The least strain that buckles a part of one cross section with clamped ends: as a column, 4 pi^2 (r / L)^2 with the radius of
+    gyration r, or its walls as plates as wide as the section, ``CLOSED`` (t / w)^2 in a tube or a box and ``OPEN`` (t / w)^2, for a
+    wall with a free edge, in any other, where the two act together. 0 for a part without one.
+
+    The solid is cut across the part, whose nodes are ``mine``, at every ``thickness`` along it. Every cut must be one piece with the
+    same outlines: one, or two, one within the other, whose lengths differ by no more than those of a closed wall do. Legs side by
+    side, a frame, a window and a tube with a fin thus leave it the strip it would be without the rest, which buckles first. ``known``: a dict that keeps the
+    answers, since the faces within and without a tube are two parts."""
+    centred = nodes[mine] - nodes[mine].mean(axis=0)
+    along = np.linalg.eigh(centred.T @ centred)[1][:, 2]
+    along = along * np.sign(along[np.argmax(np.abs(along))])
+    place = nodes @ along
+    key = (*np.round(along, 2), *np.round(np.array([place[mine].min(), place[mine].max(), thickness]) / thickness, 1))
+    if key not in known:
+        known[key] = _profile_strain(nodes, tets, outside, place, place[mine].min(), place[mine].max(), thickness)
+    return known[key]
+
+
+def _profile_strain(nodes, tets, outside, place, low, high, thickness):
+    """``_profile`` between ``low`` and ``high`` of ``place`` (N,), the nodes' coordinate along the part."""
+    whole = high - low
+    count = max(3, math.ceil(whole / thickness))
+    if count > 2 * MOST_CUTS:
+        return 0.0
+    count = min(count, MOST_CUTS)
+    least, widest, outlines = math.inf, 0.0, []
+    places = np.linspace(low + 1e-3 * whole, high - 1e-3 * whole, count)
+    # the middle first: most parts that are no tube are told by it
+    for at in np.roll(places, -(len(places) // 2)):
+        pieces, loops, ends = _cut(tets, outside, place > at)
+        if pieces != 1 or loops.max(initial=-1) not in (0, 1):
+            return 0.0
+        a, b = nodes[ends[:, :, 0]], nodes[ends[:, :, 1]]
+        share = ((at - place[ends[:, :, 0]]) / (place[ends[:, :, 1]] - place[ends[:, :, 0]]))[:, :, None]
+        points = a + share * (b - a)
+        length = np.linalg.norm(points[:, 1] - points[:, 0], axis=1)
+        middle = points.mean(axis=1)
+        outline = np.sort(np.bincount(loops, length))
+        outlines.append(outline)
+        if len(outline) != len(outlines[0]) or np.any(np.max(outlines, axis=0) > SAME * np.min(outlines, axis=0)):
+            return 0.0
+        if len(outline) == 2 and outline[1] - outline[0] > OUTLINES * thickness:
+            return 0.0
+        middle = middle - np.average(middle, axis=0, weights=length)
+        _, second, largest = np.linalg.eigvalsh((middle * length[:, None]).T @ middle / length.sum())
+        least, widest = min(least, second), max(widest, largest)
+    least -= thickness**2 / 6                                                  # of the section, where the outline's was taken
+    if not least > thickness**2:                                               # flat: a strip
+        return 0.0
+    column, wall = 4 * math.pi**2 * least / whole**2, thickness**2 / (8 * widest)
+    if len(outlines[0]) == 2:
+        return float(min(column, CLOSED * wall))
+    return float(1 / (1 / column + 1 / (OPEN * wall)))                         # it turns as it bends: lower than either
+
+
 def thin_parts(mesh, *, stress, youngs_modulus=None, elasticity_tensor=None) -> list:
     """The thin parts of a ``Mesh3D`` that are under so much compression that they may buckle, the nearest to buckling first; an empty
     list for a solid that cannot, without a solve. ``stress``: (T, 3, 3) Pa.
@@ -264,8 +359,8 @@ def thin_parts(mesh, *, stress, youngs_modulus=None, elasticity_tensor=None) -> 
     if not highest > 0:
         return []
     far = float(np.linalg.norm(np.ptp(nodes, axis=0))) * math.sqrt(highest / LEAST_COEFFICIENT)
-    layers = _Layers(nodes, tets, far, stress, young)
-    found, level, least = [], far, layers.thickness.min(initial=np.inf)
+    layers, softest, stiffest = _Layers(nodes, tets, far, stress, young), float(young.min()), float(young.max())
+    found, profiles, level, least = [], {}, far, layers.thickness.min(initial=np.inf)
     while level >= least:
         mine = np.flatnonzero(layers.thickness <= level)
         ends, area = layers.faces[mine], layers.area[mine]
@@ -288,7 +383,11 @@ def thin_parts(mesh, *, stress, youngs_modulus=None, elasticity_tensor=None) -> 
         if reached.any():
             clamped = demand(CLAMPED_COEFFICIENT)
             table = np.column_stack((mean(layers.thickness[mine]), length, mean(layers.element[mine]), mean(layers.strain[mine]), 1 / clamped))
-            found += [ThinPart(*map(float, row)) for row in table[reached]]
+            for row, number in zip(table[reached], np.flatnonzero(reached)):
+                thickness, extent, element, strain, factor = map(float, row)
+                here = part == number
+                own = 0.0 if softest * ALIKE < stiffest else _profile(nodes, tets, layers.outside, np.unique(ends[here]), float(layers.thickness[mine[here]].min()), profiles)
+                found.append(ThinPart(thickness, extent, element, strain, max(factor, own / strain), own > 0))
         level /= 2
     return sorted(found, key=lambda one: one.factor)
 
