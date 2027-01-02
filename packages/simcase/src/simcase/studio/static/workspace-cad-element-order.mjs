@@ -61,6 +61,14 @@ export const MODES_BENDING_NOTE=Object.freeze({key:'bending',en:'First-order ele
 /** A modes study at second order (version 17 section 3): its edges stay straight, so a round face is the mesh's polygon. */
 export const MODES_STRAIGHT_NOTE=Object.freeze({key:'straight',en:'At second order the edges of a modes study stay straight: a round face is the mesh\'s polygonal face, so a round part\'s frequencies carry the error of that shape. A smaller curve tolerance or mesh size there reduces it.',
  ko:'고유 진동수 스터디는 2차에서도 모서리가 곧습니다. 둥근 면은 메시의 다각형 면이므로, 둥근 부품의 진동수에는 그 모양의 오차가 들어갑니다. 그곳의 곡선 허용 오차나 메시 크기를 줄이면 작아집니다.'});
+/** A buckling study at first order (version 17 section 17.4): refused before meshing (buckling_order), in the refusal's
+ * words, since first-order elements put the buckling loads too high, on the unsafe side. */
+export const BUCKLING_BENDING_NOTE=Object.freeze({key:'bending',warn:true,en:'Buckling is solved with second-order elements only: first-order elements are far too stiff in bending, so their buckling loads are too high, by 4 % to more than four times on slender and thin parts. Set the element order to 2; the run is refused at first order.',
+ ko:'좌굴은 2차 요소로만 풉니다. 1차 요소는 굽힘에서 크게 뻣뻣하므로 좌굴 하중이 높게 나오며, 가늘고 얇은 부품에서는 4 %에서 네 배 넘게까지 높습니다. 요소 차수를 2로 하세요. 1차에서는 실행이 거부됩니다.'});
+/** A buckling study at second order (version 17 section 17.4): straight edges, so a round part's factor is a little low, and a
+ * curved structural study of the same part has a different section. */
+export const BUCKLING_STRAIGHT_NOTE=Object.freeze({key:'straight',en:'At second order the edges of a buckling study stay straight: a round face is the mesh\'s polygon, whose section is a little smaller than the circle\'s, so a round part\'s factor comes out a little low (0.8 % on a thin tube at the usual sizes). A structural study of the same part with curved edges has the round section, so the two compare slightly different parts.',
+ ko:'좌굴 스터디는 2차에서도 모서리가 곧습니다. 둥근 면은 메시의 다각형이고 그 단면은 원보다 조금 작으므로, 둥근 부품의 배수는 조금 낮게 나옵니다(보통 크기에서 얇은 관은 0.8 %). 같은 부품을 모서리를 휜 구조 스터디로 풀면 둥근 단면이므로, 둘은 조금 다른 부품을 비교하게 됩니다.'});
 /** The study option of version 16 section 17.1: `element_shape` "curved", beside an element_order of 2. */
 export const SHAPE_WORDS=Object.freeze(['Curve the edges along round faces','둥근 면을 따라 모서리 휘기']);
 /**
@@ -80,7 +88,7 @@ export const SHAPE_OFFER=Object.freeze({key:'shape-offer',
  * edges and curved faces with conditions is offered the option.
  */
 export function orderNotes(doc,study,reply,stats,shaped=false){
- if(study?.element_order!==2)return study?.kind==='modes'?[{...MODES_BENDING_NOTE}]:['structural','thermo_structural'].includes(study?.kind)?[{...BENDING_NOTE}]:[];
+ if(study?.element_order!==2)return study?.kind==='modes'?[{...MODES_BENDING_NOTE}]:study?.kind==='buckling'?[{...BUCKLING_BENDING_NOTE}]:['structural','thermo_structural'].includes(study?.kind)?[{...BENDING_NOTE}]:[];
  const out=[];
  const u=orderUnknowns(stats,study.kind);
  const measured={en:` The direct solver's time and memory grow much faster than the count: a solve of about ${n(MEASURED.unknowns,'en')} second-order unknowns took ${MEASURED.seconds} s and ${MEASURED.gib} GB. Above ${n(DIRECT_LIMIT,'en')} unknowns only the iterative solver runs, and it can fail to converge.`,
@@ -94,6 +102,8 @@ export function orderNotes(doc,study,reply,stats,shaped=false){
   ko:`2차에서는 사면체의 모든 모서리 가운데에 절점이 더해져, 같은 메시에서 1차의 약 7~8배의 미지수가 됩니다. 메시를 만들면 개수를 보입니다.${measured.ko}`});
  // version 17: a modes study has no curved edges and no stress to read; its round faces stay polygons
  if(study.kind==='modes'){out.push({...MODES_STRAIGHT_NOTE});return out;}
+ // version 17 section 17.4: nor a buckling study
+ if(study.kind==='buckling'){out.push({...BUCKLING_STRAIGHT_NOTE});return out;}
  const curved=study.element_shape==='curved'?[]:curvedConditionFaces(doc,reply);
  if(study.element_shape==='curved')out.push({...SHAPE_NOTE});
  if(curved.length){
