@@ -17375,6 +17375,12 @@
       ],
       "left_out": [
        "body3"
+      ],
+      "joined": [
+       [
+        "body8",
+        "body12"
+       ]
       ]
      }
     },
@@ -17409,11 +17415,17 @@
       ],
       "left_out": [
        "body3"
+      ],
+      "joined": [
+       [
+        "body8",
+        "body12"
+       ]
       ]
      }
     }
    ],
-   "expect_text": "CT17's floor (body3) with one wall (body8) and the block beside it (body12), all steel; the floor's bottom held, and now the wall and the block each held on their own (the wall's outer face at x = 0 and the block's outer face at x = 25 mm fixed), 1 MPa on the block's top; the structural study solves only the wall and the block (bodies), in contact (the wall the slave), order 1 and 2 at h 2.5 mm. The floor is left out, but both listed bodies meet it along the edge they share at x = 5 mm, z = 5 mm; the node split is the whole model's (version 6 section 8), so the two stay joined there and the contact solve would take them as one body. Section 11.4 (22eda1d3d1): refused after meshing with CAD_STRUCTURE, params exactly {reason contact_shared_edge, pair the tag of body8 and body12, bodies [body8, body12] (slave, master), left_out [body3]}, not a failed worker."
+   "expect_text": "CT17's floor (body3) with one wall (body8) and the block beside it (body12), all steel; the floor's bottom held, and now the wall and the block each held on their own (the wall's outer face at x = 0 and the block's outer face at x = 25 mm fixed), 1 MPa on the block's top; the structural study solves only the wall and the block (bodies), in contact (the wall the slave), order 1 and 2 at h 2.5 mm. The floor is left out, but both listed bodies meet it along the edge they share at x = 5 mm, z = 5 mm; the node split is the whole model's (version 6 section 8), so the two stay joined there and the contact solve would take them as one body. Section 11.4 (22eda1d3d1): refused after meshing with CAD_STRUCTURE, params exactly {reason contact_shared_edge, pair the tag of body8 and body12, bodies [body8, body12] (slave, master), left_out [body3], joined [[body8, body12]] (the listed bodies joined through it)}, not a failed worker. Registered first without joined, before section 11.9 had every contact_shared_edge refusal name them."
   },
   {
    "id": "CT30a",
