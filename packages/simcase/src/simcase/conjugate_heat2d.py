@@ -958,6 +958,7 @@ class ConjugateRunResult:
                 out[tag] = {"inflow": v["inflow"], "share": v["inflow"] / (v["inflow"] + v["outflow"])}
         return out
 
+    @flow2d.duct_kept
     def duct_flow(self):
         """``{"shape", "hydraulic_diameter", "mean_speed", "reynolds_number"}`` in SI when the fluid sub-mesh is a
         straight duct of one fluid with a mass density (flow2d.duct_of, its walls the interface and the borders at

@@ -62,7 +62,7 @@ document, whose solve reads no density and gives no `duct_flow`, is warned as we
 
 A wall is a side held at [0, 0] over its whole length. `mean_speed` is the solved flow rate over the flow area, and
 `reynolds_number` is ρ v D_h / μ. **Above `laminar_limit`, 2300, `simcase validate` and the run warn with `W-LAMINAR-LIMIT`**,
-before the solve when a uniform velocity is given at an end: the laminar solution may not be the real pressure loss. Nothing is refused, and the solution is the same with or without the warning.
+before the solve when a uniform velocity is given at an end: the laminar solution may not be the real pressure loss. Nothing is refused, and the solution is the same with or without the warning. If the check itself fails after the solve, the solution is returned all the same, with `W-CHECK-FAILED` at the physics entry in place of the Reynolds number; this holds for every kind that makes the check, and a document written wrongly is still refused before the solve.
 2300 is the upper end of the pipe transition values collected by Dou (2005, arXiv:nlin/0501049, 1760 to 2300 on the
 mean speed and the diameter), not a sharp bound. Patel and Head (1969, *J. Fluid Mech.* 38, 181–201) found transition
 at 2000 in a pipe and at 1350 in a plane channel, the latter on the mean speed and the channel's full width 2h (Dou's

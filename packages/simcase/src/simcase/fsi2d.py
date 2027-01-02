@@ -1132,6 +1132,7 @@ class Fsi2DRunResult:
                        flow2d.leak_text(tag, f"{rate:.6g} m^2/s", share) + self._when(peak[tag]))
 
     @functools.cached_property
+    @flow2d.duct_kept
     def duct_flow(self):
         """``{"shape", "hydraulic_diameter", "mean_speed", "reynolds_number"}`` in SI of a plane channel
         (``channel_openings``), or None: at the end and, when transient, the time of the largest flow rate q, the net
