@@ -363,7 +363,7 @@ flow over the inlet's v A 1.0
 정확한 응력이 모서리까지 거리의 역수로 커지고 한계가 없습니다. 그래서 요약의 최대·최소 압력과 벽 전단 응력은 마지막 요소의 값이고, 메시를 줄일 때마다
 커집니다. `flow_channel_post`의 최대 압력은 요소 0.5, 0.25, 0.125 mm에서 60, 75, 126 Pa입니다. 긴 채널에서는 채널 자체의 압력 손실이 최대 압력의 대부분이라 덜 커집니다(검토에서 길이가 높이의 60배일 때 절반마다 7~10 %). 그 모서리에서 만나는 벽이 받는 힘과 점성 소산도 요소를 절반으로
 줄일 때마다 몇 %씩 커집니다. 유량이나, 모서리에서 떨어진 곳의 압력과 전단 응력을 읽으십시오. 안내는 모서리의 이름을 말하며,
-[`flow.stokes3d`와 `flow.navier_stokes3d`](flow3d.md), [`flow.mhd2d`](mhd2d.md), [`species.transport2d`](species_transport2d.md)의 `flow` 블록에서도 나옵니다.
+[`flow.stokes3d`와 `flow.navier_stokes3d`](flow3d.md), [과도 종류](transient_flow.md)(어느 출력 시각에든 속도가 다를 때), `flow.particles3d`, [`flow.mhd2d`](mhd2d.md), [`species.transport2d`](species_transport2d.md)의 `flow` 블록에서도 나옵니다.
 극값이 메시에 달린 모서리가 둘 더 있지만 거기서는 이 안내가 없습니다. 벽과 열린 끝이 만나는 곳, 그리고 계단의 끝처럼 유동 쪽으로 튀어나온 벽 모서리입니다
 (검토에서 잰 계단 채널의 최소 압력은 0.25 mm에서 0.031 mm로 줄일 때 -0.010에서 -0.161 Pa로 바뀌었습니다).
 

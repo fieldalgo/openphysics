@@ -46,8 +46,8 @@
 | `sliding_block_on_plane` | 블록 모서리의 최대 접촉 압력과 응력 | 3.0, 4.0, 5.4와 1.6, 1.9, 2.1 MPa | 힘, 가운데 밑의 압력 |
 | `explicit_bar_impact`, `explicit_taylor_bar` | 속도와 접촉력의 최대 | 2.2, 2.9, 3.7 m/s; 출력 간격을 반으로 하면 32, 52 kN | 평균한 힘, 접촉 시간, 마지막 모양 |
 
-유동 실행은 이것을 스스로 말합니다(`I-CORNER-MAXIMA`, [까닭](flow2d.md#결과)). 과도 유동과 `tracing_settling_duct`는 말하지 않습니다. 다른 유형에는 이런 알림이
-없습니다. 거친 3D 메시의 정상 열과 전류를 알리는 `W-HEAT-RESOLUTION`과 `W-CURRENT-RESOLUTION`을 내는 예제는 없습니다.
+그런 입구나 덮개가 있는 유동 실행은 이것을 스스로 말합니다(`I-CORNER-MAXIMA`, [까닭](flow2d.md#결과)). 최대 압력이 열린 끝에 있는 `transient_channel_startup`과 `published_duct_startup`은 말하지 않습니다. 선형 탄성 부품의 3D 실행도
+최대 응력이 그런 모서리에 있으면 말합니다(`I-STRESS-UNBOUNDED`, [까닭](mesh_check.md#3d-실행이-스스로-말하는-것)). 접촉, 소성, 판과 셸, 전기장 같은 다른 유형에는 이런 알림이 없습니다. 거친 3D 메시의 정상 열과 전류를 알리는 `W-HEAT-RESOLUTION`과 `W-CURRENT-RESOLUTION`을 내는 예제는 없습니다.
 
 전압, 전류, 온도가 계단처럼 바뀐 직후의 값은 시간 간격에도 끝이 없습니다. `transient_eddy3d_rod_step`, `transient_eddy3d_coaxial_line_sine`,
 `transient_eddy_busbar_pair`, `transient_eddy_coil_over_plate`의 최대 전압과 최대 손실은 간격을 줄일수록 커집니다. 이 넷은 `W-CURRENT-STEP` 경고를 받아들여

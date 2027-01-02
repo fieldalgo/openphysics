@@ -294,6 +294,8 @@ class Body:
 NEAR = 0.9
 #: and so many of them are looked at
 MOST = 12
+#: a stress that differs by less than this share around the largest one is the same everywhere
+EVEN = 1e-3
 _KINDS = {"support": "the border of a support or a joint", "material": "the border between two materials", "corner": "a re-entrant edge",
           "load": "the border of a load"}
 
@@ -353,9 +355,18 @@ def find(given: Body, stress):
         top = top[np.argpartition(-stress[top], MOST - 1)[:MOST]]
     for tet in top[np.argsort(-stress[top], kind="stable")]:
         found = given.edges(int(tet))
-        if found:
+        if found and not _even(given, stress, int(tet)):
             return found[0]
     return None
+
+
+def _even(given: Body, stress, tet) -> bool:
+    """Whether the stress around a tetrahedron is the same everywhere: the edge beside it then carries no growing part."""
+    corners = given.x[given.tets[tet]]
+    size = max(np.linalg.norm(a - b) for a in corners for b in corners)
+    near = np.linalg.norm(given.x - corners.mean(axis=0), axis=1) <= (REACH + 1) * size
+    around = stress[near[given.tets].any(axis=1)]
+    return bool(around.min() >= (1 - EVEN) * around.max())
 
 
 def note(doc, mesh, kwargs, stress, load_mesh=None, joined=(), cuts=()) -> None:

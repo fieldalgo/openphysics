@@ -19,6 +19,8 @@ from physmat.units import DIAGNOSTIC_CODES
 
 WORDS = Path(__file__).resolve().parent / "static" / "workspace-warning-words.mjs"
 KEYS = ("code", "path", "message", "acknowledged")
+#: notes (``info``) that the pages list with the warnings: what a result is read for depends on them
+NOTES = ("I-STRESS-UNBOUNDED",)
 
 
 def of(result, document=None) -> list:
@@ -33,8 +35,8 @@ def of(result, document=None) -> list:
 
 
 def of_diagnostics(diagnostics) -> list:
-    """The warnings of diagnostics as a summary writes them."""
-    return [{k: d.get(k) for k in KEYS} for d in diagnostics if d["severity"] == "warning"]
+    """The warnings of diagnostics as a summary writes them, and the ``NOTES``."""
+    return [{k: d.get(k) for k in KEYS} for d in diagnostics if d["severity"] == "warning" or d["code"] in NOTES]
 
 
 def add(record: dict, found: list) -> dict:
@@ -50,7 +52,7 @@ def add(record: dict, found: list) -> dict:
 def words() -> str:
     """The text of ``workspace-warning-words.mjs``."""
     rows = [f" {json.dumps(code)}:{json.dumps(c['ko'], ensure_ascii=False)},"
-            for code, c in sorted(DIAGNOSTIC_CODES.items()) if c["severity"] == "warning"]
+            for code, c in sorted(DIAGNOSTIC_CODES.items()) if c["severity"] == "warning" or code in NOTES]
     return "\n".join(["// Copyright 2026 Yongha Kim (FieldAlgo)", "// SPDX-License-Identifier: Apache-2.0",
                       "// Generated from physmat's diagnostic codes: python tools/studio_warning_words.py --write",
-                      "// The Korean sentence of each warning code.", "export const KOREAN=Object.freeze({", *rows, "});", ""])
+                      "// The Korean sentence of each warning code, and of the notes listed with them.", "export const KOREAN=Object.freeze({", *rows, "});", ""])

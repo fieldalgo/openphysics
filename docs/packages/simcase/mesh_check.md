@@ -149,6 +149,23 @@ other 3D kind, and Studio's 3D runs.
 **What it cannot see**, besides [the list above](#the-largest-stress-and-heat-flux): a corner point where no listed line ends, and
 locking near ν = 0.5. At ν = 0.499 the change was 6 % while the error was 25 to 28 %.
 
+### What a 3D run says by itself
+
+`I-STRESS-UNBOUNDED`: the largest stress of the run stands at an edge where the exact stress has no upper limit. It comes without `mesh_check`, without a
+second solve, and the answer is the same as before. The message names the edge and its place, and how fast the value grows with each halving of the
+elements. Read the stress at a stated distance from the edge, the displacement or the reaction force instead, or draw the real rounding.
+
+- **When it comes.** The largest von Mises stress, or one within 10 % of it, is in a tetrahedron no farther than its own longest edge from a re-entrant edge, the
+  border of a support, of a joint or of a shear load, or the border between two materials, and the stress grows there by 3 % or more with each halving (L below 0.957), or as a
+  logarithm. Edges elsewhere in the part are not mentioned.
+- **Where it comes from.** Around each mesh edge near that tetrahedron the program reads the angles of the material, the elastic constants and the held components, and
+  solves for L. Orthotropic materials and roller supports are included.
+- **Which types.** `mechanics.elasticity3d` and `mechanics.thermoelastic3d` on tetrahedra and hexahedra, also in a multiphysics document and over time, `mechanics.transient_thermoelastic3d`,
+  `mechanics.hygrothermal3d`, `mechanics.cyclic_elasticity3d`, `mechanics.random_vibration3d` and `mechanics.response_spectrum3d` (there for the largest component). Not contact, plasticity, rubber, plates or shells.
+- **With `"mesh_check": true`** it does not come: the check judges the same edges from two meshes.
+- **What it cannot see.** A peak elsewhere today that moves to such an edge on a finer mesh; a corner point where no such edge ends; a real rounding that the document does not draw.
+  A re-entrant edge of less than 30° is taken as part of a polygon drawn for a curve.
+
 ## Summary
 
 `mesh_check` holds `checked`, `cells`, `second_cells`, `second_grid` (`"twice"` or `"half"`, then with a `reason`), `verdict`,
