@@ -1656,12 +1656,21 @@ tree row), **Duplicate** and **Delete** (*via deleted; Undo restores it.*). A de
 `mesh.controls` entries that select it (by its name or `{"feature": id}`; an entry that selects it with
 others, `{"any": [...]}`, stays for the others), and a component left with only a layers feature loses the others too, as that route takes none; the notice then counts
 them and says why, and one Undo brings back the feature and the entries. A renamed feature's entries follow its new
-name, and so do, in the same edit, the other names of it: the physics keys that name it or a name under it (*via.z1*
-becomes *post.z1* in `prescribed_temperature`, `heat_source_density`, `supports`, `loads` and every other map of
-boundary or region names, in every physics entry), the values that do (a conductor's `region`, a list of faces or
-ports), and the named selections that list it or are `{"of": "via"}`. A name that only shares its start (*via_2*) and
-a selection named like the feature are not the feature's; a feature with an `id` of its own keeps the names under
-it, and one Undo brings back all the old names. An edit that would leave an
+name, and so do, in the same edit, the other names of it, at the places where a reader takes a face or region name
+(the list `NAME_PATHS` of workspace-model3d.mjs, held against `slot_table.json` by a test): the keys of the physics
+maps of boundary or region names (*via.z1* becomes *post.z1* in `prescribed_temperature`, `heat_source_density`,
+`supports`, `traction` and the others, in every physics entry), the values that name faces or regions (a conductor's
+`region`, a bolt's `between`, a list of faces or ports), the named selections and the `boundary_tags` selects that
+list it or are `{"of": "via"}`. The names of the physics' own items (a motion, a conductor, a contact, a bolt, a load
+case) and the physics' own words (`fixed`, `ground`, a spring's `between` of links) stay, whatever the feature is
+called. A name that only shares its start (*via_2*) and a selection named like the feature are not the feature's; a
+plain *via* also stays when it, or the new name, is a region, a layer's region (a layers feature *silicon* over a
+layer of silicon: *silicon* names the layer's region), a selection, a tag or another feature's id, as it then names
+that; the engine refuses a name left so, where following it would change what it names. A feature with an `id` of
+its own keeps the names under it, a feature is not renamed *background*, and one Undo brings back all the old names.
+A renamed layer carries along the names under it (*stack.oxide.via.x0* becomes *stack.ox.via.x0*, in the physics,
+the selections, the boundary tags and `mesh.controls`); its region, its own or its material, is not its name and
+stays. Names elsewhere (`results`, a name the list does not hold) are left as written. An edit that would leave an
 entry selecting nothing, which the engine refuses, takes it along in the same edit, and the notice says so (*via is void now;
 Undo restores both. The mesh control that selected via went too: nothing of via is left.*): a feature made void takes the
 entries that select it; an entry `{"material": "Cu"}` goes with the last feature or layer of Cu (deleted, or its material
