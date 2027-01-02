@@ -324,7 +324,7 @@ Registered before the runs: documents solved with `"minres-amg"` against the dir
 | four cubes in a lid-driven box | 1e5 | 1,766 | 4e-11 |
 | eight cubes in a duct | 1e6 | 3,657 | 3e-10 |
 
-- **Many separate inclusions are the limit.** Each adds a few slow modes. Sixteen cubes of ratio 1e-6 were to meet the bound too. **Registered, not met:** MINRES stopped at 5,000 iterations and refused; no wrong flow came back.
+- **Many separate inclusions are the limit.** Each adds a few slow modes. The eight cubes above already take 3,657 of the 5,000 iterations, so expect a refusal with a few more. Sixteen cubes of ratio 1e-6 were to meet the bound too. **Registered, not met:** MINRES stopped at 5,000 iterations and refused; no wrong flow came back.
   32 cubes of ratio 1e6 were refused as well. Use `solver="direct"` there.
 - An iteration takes the same time as before.
 - Three other weightings were measured and not taken: the pressure mass over the viscosity without lumping, its diagonal, and the velocity block scaled by its diagonal. On the cube of ratio 1e4 they need 440, 430 and 550 iterations against 430.

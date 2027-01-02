@@ -3266,7 +3266,7 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The cause is the fill cap, not the drop tolerance"
   - **Next action:** "Iteration growth with the factor without dropping (registered after the two failures above)."
   - **Impact:** 3D Stokes flow on Taylor–Hood tetrahedra: not established: "Iteration growth: 118, 145, 590 for n = 4, 8, 16 (gate: at most 3 times from n = 4 to 16, **not met**"
-- **Item** ([MINRES across a viscosity contrast](../packages/galerkin/stokes3d.md#minres-across-a-viscosity-contrast)): - **Many separate inclusions are the limit.** Each adds a few slow modes. Sixteen cubes of ratio 1e-6 were to meet the bound too. **Registered, not met:** MINRES stopped at 5,000 iterations and refused; no wrong flow came back. 32 cubes of ratio 1e6 were refused as well. Use `solver="direct"` there.
+- **Item** ([MINRES across a viscosity contrast](../packages/galerkin/stokes3d.md#minres-across-a-viscosity-contrast)): - **Many separate inclusions are the limit.** Each adds a few slow modes. The eight cubes above already take 3,657 of the 5,000 iterations, so expect a refusal with a few more. Sixteen cubes of ratio 1e-6 were to meet the bound too. **Registered, not met:** MINRES stopped at 5,000 iterations and refused; no wrong flow came back. 32 cubes of ratio 1e6 were refused as well. Use `solver="direct"` there.
   - **Cause:** "Each adds a few slow modes."
   - **Next action:** "Use `solver="direct"` there."
   - **Impact:** 3D Stokes flow on Taylor–Hood tetrahedra: not established: "Sixteen cubes of ratio 1e-6 were to meet the bound too."
