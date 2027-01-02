@@ -443,14 +443,15 @@ def solve_matched_contact3d(mesh, prescribed_displacement, youngs_modulus, poiss
             refused = ContactRefused(str(exc), "settle")
             refused.iterations = len(exc.history) if getattr(exc, "history", None) else None
             raise refused from None
-        codes = {CoarseContactWarning: "W-CONTACT-COARSE", ContactPressureWarning: "W-CONTACT-PRESSURE",
-                 CurvedContactWarning: "W-CONTACT-P1-CURVED"}
-        for w in caught:
-            code = next((c for k, c in codes.items() if issubclass(w.category, k)), None)
-            if code is None:
-                warnings.warn_explicit(w.message, w.category, w.filename, w.lineno)     # not ours to word: passed on
-            else:
-                found.append({"code": code, "message": str(w.message)})
+    # outside the recording block: a warning passed on there would be recorded again, and the loop never end
+    codes = {CoarseContactWarning: "W-CONTACT-COARSE", ContactPressureWarning: "W-CONTACT-PRESSURE",
+             CurvedContactWarning: "W-CONTACT-P1-CURVED"}
+    for w in caught:
+        code = next((c for k, c in codes.items() if issubclass(w.category, k)), None)
+        if code is None:
+            warnings.warn_explicit(w.message, w.category, w.filename, w.lineno)     # not ours to word: passed on
+        else:
+            found.append({"code": code, "message": str(w.message)})
     n3 = lambda: np.zeros((total, 3))                                                       # noqa: E731
     out = dict(displacement=n3(), applied_force=n3(), reaction_force=n3(), contact_force=n3(),
                strain=np.zeros((len(tets), 3, 3)), stress=np.zeros((len(tets), 3, 3)))

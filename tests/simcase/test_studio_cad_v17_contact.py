@@ -1184,3 +1184,36 @@ def test_a_contact_solve_and_its_record_share_one_rule_on_curved_elements():
     np.testing.assert_allclose(points, ContactCurvedBulk.bary, rtol=0, atol=1e-15)
     np.testing.assert_allclose(weights, ContactCurvedBulk.weights, rtol=0, atol=1e-15)
     assert len(cad_structure_p2._CURVED_WEIGHTS) == 8
+
+
+def test_another_warning_in_the_contact_solve_comes_out_and_the_run_ends(native, monkeypatch):
+    """A warning that is not one of the contact's three (here a RuntimeWarning from inside the engine, as numpy or
+    scipy may give) is passed on once, outside the recording, and the run ends: passed on inside, it was recorded again
+    and the loop over the recorded warnings never ended."""
+    import json
+    import types
+    import warnings
+    import galerkin.matched_contact3d as engine
+    from simcase.studio import cad_memory
+    real = engine.solve_matched_contact_3d
+
+    def noisy(*args, **kwargs):
+        warnings.warn("an engine's own warning", RuntimeWarning)
+        return real(*args, **kwargs)
+    monkeypatch.setattr(engine, "solve_matched_contact_3d", noisy)
+    popen = cad_memory.popen
+
+    def in_process(args, limit, **kw):
+        if cad_study.__spec__.name not in args:
+            return popen(args, limit, **kw)
+
+        def communicate(data, timeout=None):
+            return json.dumps(cad_study._reply(*json.loads(data))).encode(), b""
+        return types.SimpleNamespace(communicate=communicate, returncode=0, kill=lambda: None)
+    monkeypatch.setattr(cad_memory, "popen", in_process)
+    doc = document([{"bodies": PAIR, "state": "contact"}], studies=[dict(STRUCTURAL, bodies=PAIR)])
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        out = cad_study.run(doc, "study91", H_MM, jobs=Jobs(), reuse=False)
+    assert out.get("ok"), out
+    assert [str(w.message) for w in caught if issubclass(w.category, RuntimeWarning)].count("an engine's own warning") == 1
