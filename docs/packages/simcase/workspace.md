@@ -1653,10 +1653,11 @@ domain.x1 …* or *… touches domain.x1 at one line …*) and its code are unde
 page's own words, *Cylinder via in Component 1 crosses the domain side x = 1 m.*, under **For support**: the
 code, the path (*geometry.components.c.features[0]*) and the sentence. A feature's settings have **Move up**, **Move down** (also Alt+Up and Alt+Down on its
 tree row), **Duplicate** and **Delete** (*via deleted; Undo restores it.*). A deleted feature takes, in the same edit, the
-`mesh.controls` entries that select it (by its name, a name under it such as `stack.oxide`, or `{"feature": id}`), and
-a component left with only a layers feature loses the others too, as that route takes none; the notice then counts
+`mesh.controls` entries that select it (by its name or `{"feature": id}`; an entry that selects it with
+others, `{"any": [...]}`, stays for the others), and a component left with only a layers feature loses the others too, as that route takes none; the notice then counts
 them and says why, and one Undo brings back the feature and the entries. A renamed feature's entries follow its new
-name; its boundary names and selections are left as they were. A layers feature also has
+name; its boundary names and selections are left as they were. An entry that selects a
+material stays when the last part of that material goes, and the engine refuses it by name; Undo brings the part back. A layers feature also has
 **Add layer** and **Remove layer** (1 to 32 layers). There is no drag. **Form result** lists the
 regions and the selections, and the faces are listed under the view. Each selection also has its own
 row under Form result (*lid* · *1 face*). Its page shows the entry, the faces it names (*1 face: face 5;

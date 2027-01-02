@@ -483,11 +483,12 @@ const patterns = [
   [/^Conditions: (.+) at (.+); heat source (.+) in (.+); every other outer face insulated\.$/, (_, face, t, q, region) =>
     `경계 ${face}의 고정 온도 ${t} · ${region}의 열원 ${q} · 나머지 외부 면은 단열`],
   [/^Fixed temperature (.+) on (.+)\.$/, (_, t, face) => `경계 ${face}에 고정 온도 ${t}를 적용했습니다.`],
-  [/^(.+) deleted(?:, and its (?:mesh control|(\d+) mesh controls) with it)?; Undo restores (?:both|them all)\.(?: The other (?:mesh control went|(\d+) mesh controls went) too: a component that holds only a layers feature takes no mesh control\.)?$/,
-   (whole, n, own, rest) => {
+  [/^(.+) deleted(?:, and its (?:mesh control|(\d+) mesh controls) with it)?; Undo restores (?:both|them all)\.(?: The other (?:mesh control went|(\d+) mesh controls went) too: a component that holds only a layers feature takes no mesh control\.)?(?: (One|\d+) mesh controls? stays? for the other parts selected with it\.)?$/,
+   (whole, n, own, rest, cut) => {
      const mine = /, and its mesh control with it/.test(whole) ? 1 : own ? +own : 0;
      const others = / The other mesh control went/.test(whole) ? 1 : rest ? +rest : 0;
-     return `${n}을 삭제했습니다${mine ? `. 그 피처를 고르는 메시 제어 ${mine}개도 함께 삭제했습니다` : ''}${others ? `. 남은 메시 제어 ${others}개도 삭제했습니다: layers 피처 하나만 있는 구성 요소는 메시 제어를 받지 않습니다` : ''}. 실행 취소로 모두 복원할 수 있습니다.`;
+     const stay = cut === 'One' ? 1 : cut ? +cut : 0;
+     return `${n}을 삭제했습니다${mine ? `. 그 피처를 고르는 메시 제어 ${mine}개도 함께 삭제했습니다` : ''}${others ? `. 남은 메시 제어 ${others}개도 삭제했습니다: layers 피처 하나만 있는 구성 요소는 메시 제어를 받지 않습니다` : ''}${stay ? `. 메시 제어 ${stay}개는 함께 고른 다른 부분에 남습니다` : ''}. 실행 취소로 모두 복원할 수 있습니다.`;
    }],
   [/^(.+) deleted; Undo restores it\.$/, (_, n) => `${n}을 삭제했습니다. 실행 취소로 복원할 수 있습니다.`],
   [/^Opened project (.+) \((.+?)\): (.+)\. Results were read from the file, not recomputed; nothing was run\.$/, (_, name, file, models) =>
