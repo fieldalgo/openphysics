@@ -291,6 +291,16 @@ export function editField(doc,field,raw,{domain=null}={}){
   if(lm){const f=comp.features[+lm[1]];if(f.layers.some((l,j)=>j!==+lm[2]&&l.name===text))return {problem:`${text} is already the name of another layer of ${f.name}.`};}
   if(fm&&comp.features.some((f,i)=>i!==+fm[1]&&f.name===text))return {problem:`${text} is already the name of another feature.`};
   if(fm&&text==='background')return {problem:'background is the name of the region outside the features; a feature takes another name.'};
+  // a name the engine gives to something else: a face tag of the domain, void, the domain; and, for a feature that
+  // is not a layers feature, a named selection or a boundary tag of the component (a layers feature may share a
+  // selection's name: the engine takes that, and such a rename was taken before)
+  if(fm&&(TAGS.has(text)||text==='domain'))return {problem:text==='void'?'void is the name of the empty space the features leave; a feature takes another name.'
+   :text==='domain'?'domain is the name of the component\'s domain; a feature takes another name.'
+   :`${text} is the name of a face of the domain; a feature takes another name.`};
+  if(fm&&comp.features[+fm[1]].type!=='layers'){
+   if(Object.hasOwn(comp.selections||{},text))return {problem:`${text} is already the name of a selection; a feature takes another name.`};
+   if((comp.boundary_tags||[]).some(t=>t?.tag===text))return {problem:`${text} is already the name of a boundary tag; a feature takes another name.`};
+  }
   const out=setField(doc,field.key,text);
   if(fm){const f=component(out).features[+fm[1]],from=comp.features[+fm[1]].name;
    if(f.id===from)f.id=text;               // an id written equal to the name (its default) stays so
