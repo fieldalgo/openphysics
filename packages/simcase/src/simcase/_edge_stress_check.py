@@ -1,0 +1,229 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""``W-EDGE-STRESS``: the lowest reserve factor, or the largest stress, of a static plate or shell is read at the middle of the triangles,
+and at a side or a corner it is worse (package-private; ``mechanics_shell`` calls ``after_solve``).
+
+Nothing is solved again and no answer changes. Along each side a parabola through the three rows of cells beside it is carried on to the
+side, once through the triangles that have an edge along it and once through the means of the cells' two triangles. It is the ply stresses
+(or the faces' stresses) that are carried on, and the criterion is then evaluated at the side. At a corner the growth over the last two
+cells is carried on to a finer grid. The sample that set the numbers below, and the one that judged them: docs/packages/simcase/mechanics_laminate.md."""
+from __future__ import annotations
+
+import dataclasses
+import math
+from types import SimpleNamespace
+import warnings
+
+import numpy as np
+from physmat.units import Diagnostic
+
+from .diagnostics import report_late
+from .mechanics_mesh_check import rounding_floor, von_mises
+
+CODE = "W-EDGE-STRESS"
+SIDES = ("left", "right", "bottom", "top")
+#: told from this many times what is reported on
+TOLD = 1.06
+#: a reserve factor that stays above this is not told: nothing is designed on it
+AMPLE = 100.0
+#: the parabola's weights at the side, from rows at 1/3, 4/3, 7/3 (triangles with an edge there) and 1/2, 3/2, 5/2 (cells) of a cell
+NEAR, CELL = np.array([14.0, -7.0, 2.0]) / 9.0, np.array([15.0, -10.0, 3.0]) / 8.0
+#: halvings of the cells for which a corner's growth is carried on, where the two sides hold different displacements and elsewhere
+OPEN_STEPS, STEPS = 2, 1
+#: the least growth at a corner of the first kind
+OPEN_LEAST = 1.2
+#: from this part of a side's value on such a corner is named beside it: on a finer grid it may pass it
+RIVAL = 0.5
+#: cells around a point force that are left out
+AROUND_FORCE = 2
+
+
+def after_solve(doc, path, mesh, solved, inputs, p, failure, alternating, closed) -> None:
+    """Add the warning to ``doc``. ``p``: the physics entry; ``failure``: its ``mechanics_laminate.Failure`` or None;
+    ``alternating``: whether the diagonals of the grid's cells alternate; ``closed``: whether the surface closes along y."""
+    nx, ny = (int(n) for n in doc.si["mesh"]["subdivision_count"])
+    if min(nx, ny) < 3 or ("layers" in inputs and failure is None) or any(d.code == "W-POINT-STRESS" for d in doc.diagnostics):
+        return
+    if failure is not None:
+        found = _of_plies(failure)
+    elif _peak(solved) <= rounding_floor(mesh, inputs):
+        return
+    else:
+        found = _of_faces(solved, float(inputs["thickness"]))
+    if not 0.0 < found.most < math.inf:                 # no load reaches the criterion, or the temperatures alone fail a ply
+        return
+    grid = _Grid(np.asarray(mesh.triangles), nx, ny, alternating, closed, inputs.get("force") or {})
+    side = _at_sides(grid, found)
+    corner, rival = _at_corners(grid, found, None if closed else _open_corners(p))
+    (load, place, grows) = max(side, corner, key=lambda item: item[0])
+    if not load > TOLD * found.most or (failure is not None and load <= 1.0 / AMPLE):
+        return
+    report_late(doc, Diagnostic(CODE, "mesh.subdivision_count", _words(
+        mesh, failure is not None, found.most, load, place, grows, rival[1] if rival[0] > RIVAL * load else None)))
+
+
+def _peak(solved) -> float:
+    """The largest displacement (m) of a shell or deflection of a plate of one material."""
+    if hasattr(solved, "frame"):
+        return float(np.linalg.norm(np.asarray(solved.displacement), axis=1).max())
+    return float(np.abs(np.asarray(solved.deflection)).max())
+
+
+# ----------------------------------------------------------------------------- what is carried on
+
+def _of_plies(failure):
+    """``most`` and ``each`` (T,): one over the reserve factor; ``at(weigh)``: the same of ``weigh`` applied to the ply stresses."""
+    from galerkin.laminate_failure import ply_failure
+    stresses, strengths = failure.stresses, failure.strengths
+
+    def load(factor):
+        with np.errstate(divide="ignore"):
+            return 1.0 / factor
+
+    def at(weigh):
+        cold, hot = weigh(stresses.mechanical_stress), weigh(stresses.thermal_stress)
+        moved = dataclasses.replace(stresses, stress=cold + hot, mechanical_stress=cold, thermal_stress=hot)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")             # the run has told of strengths in the wrong unit
+            factor = ply_failure(moved, strengths, criterion=failure.criterion).mechanical_reserve_factor
+        return load(factor.reshape(len(factor), -1).min(axis=1))
+    each = load(failure.factor)
+    return SimpleNamespace(most=float(each.max()), each=each, at=at)
+
+
+def _of_faces(solved, thickness):
+    """The same for the larger von Mises stress of the two faces, from stresses in one set of axes."""
+    bent = 6.0 * np.asarray(solved.moment_per_width) / thickness**2
+    pulled = np.asarray(getattr(solved, "membrane_force_per_width", np.zeros_like(bent))) / thickness
+    flat = np.stack([pulled + bent, pulled - bent], axis=1)
+    tensor = np.zeros((*flat.shape[:2], 3, 3))
+    tensor[..., 0, 0], tensor[..., 1, 1], tensor[..., 0, 1], tensor[..., 1, 0] = flat[..., 0], flat[..., 1], flat[..., 2], flat[..., 2]
+    if hasattr(solved, "frame"):
+        turn = np.asarray(solved.frame)
+        tensor = np.einsum("tia,tfij,tjb->tfab", turn, tensor, turn, optimize=True)
+
+    def at(weigh):
+        s = weigh(tensor)
+        mean = np.trace(s, axis1=-2, axis2=-1) / 3.0
+        return np.sqrt(1.5 * np.maximum((s * s).sum((-2, -1)) - 3.0 * mean * mean, 0.0)).max(axis=1)
+    each = von_mises(solved, thickness)
+    return SimpleNamespace(most=float(each.max()), each=each, at=at)
+
+
+# ----------------------------------------------------------------------------- where
+
+class _Grid:
+    """The document's grid: two triangles to a cell, cells row by row. In both patterns the first has the cell's lower edge and the
+    second its upper one; the left and the right edge change places where the diagonals alternate."""
+
+    def __init__(self, triangles, nx, ny, alternating, closed, force):
+        self.cells, self.nx, self.ny = triangles.reshape(ny, nx, 2, 3), nx, ny
+        self.sides = SIDES[:2] if closed else SIDES
+        odd = np.add.outer(np.arange(ny), np.arange(nx)) % 2 if alternating else np.zeros((ny, nx), dtype=int)
+        self.place = {"left": 1 - odd, "right": odd, "bottom": np.zeros_like(odd), "top": np.ones_like(odd)}
+        loaded = np.isin(self.cells, list(force)).any(axis=(2, 3))
+        for _ in range(AROUND_FORCE if loaded.any() else 0):
+            wide = np.pad(loaded, 1)
+            loaded = np.any([wide[1 + j:ny + 1 + j, 1 + i:nx + 1 + i] for j in (-1, 0, 1) for i in (-1, 0, 1)], axis=0)
+        self.loaded = loaded
+
+    def corners(self, i, j):
+        """The vertices of a cell: lower left, lower right, upper right, upper left."""
+        first, second = self.cells[j, i]
+        return first[0], first[1], second[1], second[2]
+
+    def rows(self, side, values):
+        """(cells along the side, cells across it, ...) from (ny, nx, ...), the first across it at the side."""
+        v = values if side in ("left", "right") else values.swapaxes(0, 1)
+        return v if side in ("left", "bottom") else v[:, ::-1]
+
+    def beside(self, side):
+        """Weighs (T, ...) values to those at the side, through the triangles with an edge there."""
+        def weigh(values):
+            v = values.reshape(self.ny, self.nx, 2, -1)
+            v = np.take_along_axis(v, self.place[side][:, :, None, None], axis=2)[:, :, 0]
+            return np.einsum("r,nrk->nk", NEAR, self.rows(side, v)[:, :3]).reshape(-1, *values.shape[1:])
+        return weigh
+
+    def through_cells(self, side):
+        def weigh(values):
+            v = values.reshape(self.ny, self.nx, 2, -1)
+            return np.einsum("r,nrk->nk", CELL, self.rows(side, v)[:, :3].mean(axis=2)).reshape(-1, *values.shape[1:])
+        return weigh
+
+
+def _at_sides(grid, found):
+    """(the largest value at a side, its place, False)."""
+    near, through, place = 0.0, 0.0, None
+    for side in grid.sides:
+        kept = ~grid.rows(side, grid.loaded)[:, :3].any(axis=1)
+        if not kept.any():
+            continue
+        one, two = (np.where(kept, found.at(weigh), 0.0) for weigh in (grid.beside(side), grid.through_cells(side)))
+        if float(one.max()) > near or place is None:
+            near, place = float(one.max()), (side, int(one.argmax()))
+        through = max(through, float(two.max()))
+    if place is None:
+        return 0.0, None, False
+    side, n = place
+    i, j = {"left": (0, n), "right": (grid.nx - 1, n), "bottom": (n, 0), "top": (n, grid.ny - 1)}[side]
+    a, b, c, d = grid.corners(i, j)
+    return 0.5 * (near + through), (f"at the side {side}", {"left": (a, d), "right": (b, c), "bottom": (a, b), "top": (d, c)}[side]), False
+
+
+def _open_corners(p):
+    """{(side, side)} the corners of two sides that hold different displacements, where the stress of most sections has no limit."""
+    if "supports" in p:                                 # a plate: a clamped side beside a free one
+        held = {side: p["supports"].get(side) for side in SIDES}
+        return {(a, b) for a in SIDES[:2] for b in SIDES[2:] if {held[a], held[b]} == {"clamped", None}}
+    sides = p.get("held") or {}
+    held = {side: frozenset({"ux", "uy", "uz"} if "clamped" in sides.get(side, ()) else {"ux", "uy", "uz"} & set(sides.get(side, ())))
+            for side in SIDES}
+    return {(a, b) for a in SIDES[:2] for b in SIDES[2:] if held[a] != held[b]}
+
+
+def _at_corners(grid, found, opened):
+    """(the largest value that the growth towards a corner gives, its place, True), and the same of the ``opened`` corners alone."""
+    best = rival = 0.0, None, True
+    if opened is None:
+        return best, rival
+    each = found.each.reshape(grid.ny, grid.nx, 2).max(axis=2)
+    for across, i in (("left", 0), ("right", grid.nx - 1)):
+        for along, j in (("bottom", 0), ("top", grid.ny - 1)):
+            k, m = (1 if i == 0 else i - 1), (1 if j == 0 else j - 1)
+            if grid.loaded[[j, j, m, m], [i, k, i, k]].any():
+                continue
+            here, there = float(each[j, i]), float(max(each[j, k], each[m, i], each[m, k]))
+            power = min(max(math.log(here / there, 3.0), 0.0), 1.0) if here > 0.0 and there > 0.0 else float(here > 0.0)
+            free = (across, along) in opened
+            load = here * 2.0 ** ((OPEN_STEPS if free else STEPS) * power)
+            load = max(load, OPEN_LEAST * max(here, there)) if free else load
+            if load > best[0] or free and load > rival[0]:
+                vertex = grid.corners(i, j)[{(0, 0): 0, (1, 0): 1, (1, 1): 2, (0, 1): 3}[int(i > 0), int(j > 0)]]
+                term = load, (f"at the corner of {across} and {along}", (vertex, vertex)), True
+                best, rival = max(best, term, key=lambda item: item[0]), max(rival, term if free else rival, key=lambda item: item[0])
+    return best, rival
+
+
+# ----------------------------------------------------------------------------- what is said
+
+def _words(mesh, margin, most, load, place, grows, rival):
+    where, ends = place
+    point = np.asarray(mesh.nodes, dtype=float)[list(ends)].mean(axis=0)
+    where += " near [" + ", ".join(f"{0.0 if abs(v) < 1e-12 else v:.3g}" for v in point) + "] m"
+    if margin:
+        now, then = f"{1.0 / most:.4g}", f"{1.0 / load:.3g}"
+        what, change = "the lowest reserve factor", f"{100.0 * (1.0 - most / load):.0f} % lower"
+        use = "Design on the lower number"
+    else:
+        now, then = f"{most:.4g} Pa", f"{load:.3g} Pa"
+        what, change = "the largest von Mises stress", f"{100.0 * (load / most - 1.0):.0f} % higher"
+        use = "Use the higher number"
+    text = f"{what}, {now}, is read at the middle of the triangles. "
+    if not grows:
+        text += (f"{where[0].upper()}{where[1:]} it is about {then}, {change} (estimated from this solve). {use}, or refine the mesh: the "
+                 "difference falls in step with the size of the cells")
+        return text + (f". {rival[0][0].upper()}{rival[0][1:]} the stress grows with every finer mesh and may become worse than that" if rival else "")
+    return text + (f"{where[0].upper()}{where[1:]} it gets worse on finer meshes: about {then}, {change}, when the cells are halved twice "
+                   "(estimated from this solve), and there may be no limit to it. Do not take a strength from that corner: give it "
+                   "its real shape as a body, with mechanics.elasticity3d, or read the stress at a stated distance from it")
