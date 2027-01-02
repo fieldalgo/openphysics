@@ -31,6 +31,7 @@ from collections.abc import Mapping
 
 import numpy as np
 
+from .heat_contact import CODE as CONTACT
 from .heat_resolution import ANSWERED, CODE, SKIPPED
 from .heat_resolution import _skipped as _not_linear
 
@@ -90,7 +91,7 @@ def flag(doc, mesh, arguments, temperature, held_faces, held, enabled=True) -> N
     from physmat.units import Diagnostic
 
     from .diagnostics import SOLVE_FAILED, not_checked, report_late
-    if any(d.code in ANSWERED for d in doc.diagnostics):
+    if any(d.code in (*ANSWERED, CONTACT) for d in doc.diagnostics):   # smaller elements do not mend a contact without an area
         return                                                          # one finding, one warning
     name = next(iter(doc.si["physics"]))
     why = "check_resolution is false" if not enabled else _skipped(arguments, held)
