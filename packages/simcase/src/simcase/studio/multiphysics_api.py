@@ -54,8 +54,8 @@ STUDIO_TYPES = {
 }
 #: compound kinds solve their own coupling; they stay start-page templates (contract D2.2)
 COMPOUND_TYPES = frozenset({"joule.steady2d", "joule.temperature2d", "mechanics.thermoelastic2d"})
-SWEEP_REFUSAL = ("Sweeps of coupled models cannot run in Studio. Studio checks the sweep; run it with simcase run, "
-                 "or choose Single run.")
+SWEEP_REFUSAL = ("Sweeps of coupled models cannot run in this view. Solve them on the sweep page (/sweep) or with "
+                 "simcase run, or choose Single run.")
 SINGLE_SWEEP_REFUSAL = ("This view runs one point. Sweep a model with one physics in its own application, or with "
                         "simcase run.")
 MAX_RUNNING = 2
@@ -166,8 +166,17 @@ def _types(tree: dict) -> list:
 
 
 def studio_refusal(tree: dict) -> str | None:
-    """Why Studio does not run this document (None when it does). A type that is not a name is the
-    reader's to refuse (its diagnostics name it at its path), so it is left out here."""
+    """Why this view does not run this document (None when it does); the sweep page is named for a sweep of joined
+    physics, whatever their kinds. A type that is not a name is the reader's to refuse (its diagnostics name it at its
+    path), so it is left out here."""
+    reason, study = _view_refusal(tree), tree.get("study")
+    if reason is not None and reason != SWEEP_REFUSAL and isinstance(study, dict) and study.get("type") == "sweep" \
+            and tree.get("openphysics") == multiphysics.ENVELOPE:
+        return reason + " Its sweep is solved on the sweep page (/sweep)."
+    return reason
+
+
+def _view_refusal(tree: dict) -> str | None:
     if chain3d.concerns(tree):                    # a model of the 3D chain: its own rule, the ones below untouched
         study = tree.get("study") if isinstance(tree.get("study"), dict) else {}
         return chain3d.refusal(tree) or (SWEEP_REFUSAL if study.get("type") == "sweep" else None)
