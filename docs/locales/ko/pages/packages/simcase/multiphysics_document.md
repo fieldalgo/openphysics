@@ -979,7 +979,7 @@ sweep에 `run(doc)`을 부르면 `multiphysics_sweep.MultiphysicsSweepResult`가
 메시나 유동을 다시 쓴 지점들이 같은 객체를 함께 가지므로 그 배열을 고치지 마십시오. `outdir`과 함께 `workers=2`를 주면 프로세스
 둘로 지점을 풉니다. 프로세스마다 스크립트를 불러오므로 스크립트의 일은 `if __name__ == "__main__":` 아래에 두십시오.
 `resume=True`는 중간에 끝난 sweep의 폴더에서 이어 갑니다. `multiphysics.run(doc, outdir="volts", resume=True)`는 그 안의 `done`과 `refused` 지점을
-그대로 두고 나머지를 풉니다. 그러면 폴더는 시간과 `reused` 목록 말고는 한 번에 푼 sweep의 것과 같고, 지점의 기록은 일꾼을 쓸 때처럼 다를 수
+그대로 두고 나머지를 풉니다. 메모리가 모자라 거절된 지점은 다시 풉니다. 그러면 폴더는 시간과 `reused` 목록 말고는 한 번에 푼 sweep의 것과 같고, 지점의 기록은 일꾼을 쓸 때처럼 다를 수
 있습니다. 폴더의 `model.json`과 다른 문서는 거절하고 아무것도 바꾸지 않습니다. 폴더가 같은 판의 simcase가 쓴 것인지는 부르는 쪽이 알아야 합니다.
 판이 다르면 지점끼리 다를 수 있습니다.
 `multiphysics_sweep.swept_quantity(tree, parameter)`는 sweep이 바꿀 수 있는 `parameter`이면 적힌 값과 그 양의 이름을, 아니면 None을

@@ -87,6 +87,8 @@ GOING_ON = {
     "document": "The files of this sweep are of two documents: solve all points again.",
 }
 UNKNOWN = "There is no such sweep on this computer; it may have been removed."
+#: what the engine says in the message of a point that was refused for lack of memory: such a point is solved again
+MEMORY = "the memory may have been too small"
 ENDED = "The sweep's process ended without a result; the points solved before that are kept."
 #: the shipped documents the page offers, each with a sweep written into it
 EXAMPLES = (
@@ -365,6 +367,7 @@ def child(folder: str, conn, workers=None) -> None:
         handle.seek(0)
         handle.write(b"\1")                          # the lock was taken: from here on a free lock means that the run is over
         handle.flush()
+        conn.send(("began", None))
         doc = Document.loads((folder / "document.json").read_bytes())
         result = multiphysics.run(doc, verbose=False, on_event=tell, outdir=folder / "result", workers=workers,
                                   resume=True)
@@ -386,6 +389,7 @@ class Live:
     def __init__(self, process, conn=None, workers=None):
         self.process, self.started, self.stopping = process, time.monotonic(), False
         self.conn, self.workers, self.at_work, self.reduced = conn, workers, [], None
+        self.began = False                           # whether its process has the lock of the folder
         self.point, self.point_started, self.physics, self.loop = None, None, [], None
 
     def event(self, event: dict) -> None:
@@ -414,6 +418,11 @@ def _named(parent: Path, form: re.Pattern, name: str) -> Path | None:
         return next((p for p in parent.iterdir() if form.fullmatch(p.name) and p.name == name), None)
     except OSError:
         return None
+
+
+def _left(point: dict) -> bool:
+    """Whether a run that goes on solves this point of ``summary.json``, as the engine decides it."""
+    return point["status"] == "cancelled" or (point["status"] == "refused" and MEMORY in point["message"])
 
 
 class SweepRuns:
@@ -503,7 +512,7 @@ class SweepRuns:
             return "running"
         summary = _load(folder / "result" / "summary.json") or {}
         points = (summary.get("study") or {}).get("points") or []
-        if state["status"] == "done" or (points and all(p["status"] != "cancelled" for p in points)):
+        if points and not any(_left(p) for p in points) or state["status"] == "done" and not points:
             return "complete"
         if state.get("version") != __version__:
             return "version"
@@ -520,6 +529,9 @@ class SweepRuns:
         try:
             while True:
                 kind, body = conn.recv()
+                if kind == "began":
+                    live.began = True
+                    continue
                 if kind == "event":
                     with self.lock:
                         live.event(body)
@@ -541,6 +553,9 @@ class SweepRuns:
     def _end(self, run_id, folder, live, ending) -> None:
         """Write how a run ended, once: its state, its time, no half-saved point."""
         if self.live.get(run_id) is not live:
+            return
+        if not live.began and held(folder):          # another server's process took the folder first: everything there is its own
+            del self.live[run_id]
             return
         if live.stopping and ending["status"] != "done":
             ending = {"status": "stopped"}
@@ -634,8 +649,9 @@ class SweepRuns:
         points = (summary.get("study") or {}).get("points") or []
         times = (summary.get("timing") or {}).get("points") or []
         why = self._cannot_go_on(state, folder)
+        left = sum(_left(p) for p in points) if points else len(state["points"])
         return {**{k: state.get(k) for k in ("run", "name", "created", "status", "parameter", "error", "seconds", "reduced")},
-                "go_on": {"ok": why is None, "reason": why},
+                "go_on": {"ok": why is None, "reason": why, "left": 0 if why in ("running", "complete") else left},
                 "values": state["points"], "now": now,
                 "points": [{"status": p["status"], "seconds": t and t["value"]} for p, t in zip(points, times)]}
 
