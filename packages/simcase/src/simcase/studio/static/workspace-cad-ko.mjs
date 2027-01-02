@@ -860,26 +860,6 @@ function contactRefusal(p, doc) {
       const w = sameGroupWords(pair, tags.map(t => pairText(doc, t)), (found ? found.cuts : []).map(e => pairText(doc, e)));
       return [w.en, w.ko];
     }
-    // section 11.4 and 11.9: the two bodies in contact meet a body the study leaves out (params.left_out) at an edge or
-    // a point, each bonded to it, so their meshes stay joined there
-    case 'contact_shared_edge': {
-      const pair = pairText(doc, p.pair ?? p.bodies), out = shownBodies(doc, (p.left_out ?? []).filter(b => typeof b === 'string'));
-      if (!pair || !out.length) return null;
-      // params.joined: the pairs of listed bodies whose meshes stay joined where they meet the left-out bodies; the
-      // pair itself when direct, other pairs that join its two bodies when not (an older record has none: direct)
-      const ends = Array.isArray(p.bodies) ? [...p.bodies].sort().join('|') : null;
-      const joined = (Array.isArray(p.joined) ? p.joined : [p.bodies]).filter(j => Array.isArray(j) && j.length === 2);
-      const direct = joined.length === 1 && [...joined[0]].sort().join('|') === ends;
-      const them = [andList(out), out.join(', ')], many = out.length > 1, list = joined.map(j => pairText(doc, j));
-      // what to do: adding the left-out body alone joins the two through their bonds into one group (contact_same_group);
-      // a bond of one body of each joined pair to it set to contact or separated parts the meshes there
-      if (direct || !list.length)
-        return [`The pair ${pair} is in contact, but its two bodies are bonded to ${them[0]}, which this study leaves out, and their meshes stay joined where they meet ${many ? 'them' : 'it'}, so the contact cannot be solved. Set a bond between one of the two bodies and ${them[0]} to contact or separated. Adding ${them[0]} under Bodies solved is not enough where both bodies are bonded to ${many ? 'them' : 'it'}: the pair would then be inside one group of bonded bodies.`,
-          `접촉 쌍(${pair})의 두 바디는 이 스터디가 빼 놓은 ${them[1]}에 접합되어 있어, ${many ? '그 바디들과' : '그 바디와'} 만나는 곳에서 두 메시가 이어진 채로 남으므로 접촉을 풀 수 없습니다. 두 바디 가운데 하나와 ${them[1]} 사이의 접합을 접촉이나 분리로 두세요. 두 바디가 모두 ${many ? '그 바디들에' : '그 바디에'} 접합되어 있으면 ${them[1]}을(를) 푸는 바디에 더하는 것만으로는 안 됩니다. 그러면 그 쌍이 접합된 바디의 한 그룹 안에 들기 때문입니다.`];
-      const one = list.length === 1;
-      return [`The pair ${pair} is in contact, but the meshes of ${one ? 'the pair' : 'the pairs'} ${list.join(', ')} stay joined where they meet ${them[0]}, which this study leaves out, and that joins the pair's two bodies, so the contact cannot be solved. Set the bond between ${them[0]} and one body of ${one ? 'that pair' : 'each of those pairs'} to contact or separated. Adding ${them[0]} under Bodies solved is not enough where both bodies of ${one ? 'that pair' : 'a pair'} are bonded to ${many ? 'them' : 'it'}: the pair in contact would then be inside one group of bonded bodies.`,
-        `접촉 쌍(${pair})은 이 스터디가 빼 놓은 ${them[1]}과(와) 만나는 곳에서 메시가 이어진 채로 남는 쌍(${list.join(', ')})을 거쳐 두 바디가 이어지므로 접촉을 풀 수 없습니다. ${them[1]}과(와) ${one ? '그 쌍' : '그 쌍마다'}의 한 바디 사이의 접합을 접촉이나 분리로 두세요. ${one ? '그 쌍의' : '어느 쌍의'} 두 바디가 모두 ${many ? '그 바디들에' : '그 바디에'} 접합되어 있으면 ${them[1]}을(를) 푸는 바디에 더하는 것만으로는 안 됩니다. 그러면 그 접촉 쌍이 접합된 바디의 한 그룹 안에 들기 때문입니다.`];
-    }
     // section 11.9: the mesh does not follow the first body's CAD face of the pair (params.face, null when the pair's
     // faces could not be told apart) on params.share of its contact area, where a normal is over 60 degrees off
     case 'contact_mesh': {
