@@ -1229,7 +1229,7 @@ def _solve(doc, mesh, route, built, t_mesh, verbose, temperature=None, force=Non
                 "sources and convection", f"physics.{name}", "E-DOMAIN")
     from . import heat_resolution3d                  # the stress comes from this temperature
     entry, checking = doc.si["physics"][name], time.perf_counter()
-    heat_resolution3d.flag(doc, heat_mesh, heat_kwargs, heat.temperature, t3.prescribed_faces(doc, mesh, built),
+    heat_resolution3d.flag(doc, heat_mesh, heat_kwargs, heat.temperature, lambda: t3.prescribed_faces(doc, mesh, built),
                            dict(entry.get("prescribed_temperature") or {}), entry.get("check_resolution", True))
     t0 += time.perf_counter() - checking             # the solve time leaves the check out, as thermal.steady3d's does
     solid, t_solve = _elastic(doc, mesh, fixed, mech_kwargs, heat.temperature, how, t0)

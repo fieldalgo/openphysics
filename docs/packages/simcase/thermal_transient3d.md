@@ -171,6 +171,17 @@ begins "at the last time only (t = … s; earlier times are not checked)". The r
   material axes, with `check_resolution: false`, and for a source that a multiphysics coupling brings in. Above 90,000
   tetrahedra it leaves `W-CHECK-FAILED`. `mechanics.transient_thermoelastic3d`, which solves the same heat, does not
   make it.
+- Judged on 160 random plates with fins, chips on plates and layer stacks (seed 140, 2027-01-02), against the same
+  document and times on meshes refined twice and four times, at the last time: of 57 runs more than 5 % off, none
+  is silent (all 57 warn), 20 of them still warming. Of 20 runs more than 5 % off whose source was switched off for
+  their last step, none is silent. Result arrays were the same bits in all 200.
+- A warning on a run judged right is registered, not met: 1 of 38.
+- A warning on a run judged within 1 % is registered, not met: 1 of 30.
+- That run is a stack of thin layers heated in a 0.06 mm one. Its closed form puts an interface 6.5 % of the rise
+  below the run, and the check's quadratic solve gives it; the meshes refined twice and four times still had one
+  element through each thin layer and were off the same way (found after the judging).
+- The check took a median 15 % of the run, at most 112 MB.
+- The time limit of 1.5 times the run is registered, not met: 1.82 on a layer stack whose run takes 0.08 s.
 
 ## Radiation
 
