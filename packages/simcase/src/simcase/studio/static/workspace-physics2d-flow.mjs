@@ -9,6 +9,7 @@
 import {writtenNumber,componentsOf,listedTimes} from './workspace-number.mjs';
 import {unchangedForm} from './workspace-form.mjs';
 import {unitsOf} from './workspace-units.mjs';
+import {addWords} from './workspace-cad-ko.mjs';
 export const ID='flow2d';
 export const STOKES='flow.stokes2d',NAVIER_STOKES='flow.navier_stokes2d',TRANSIENT='flow.transient_navier_stokes2d';
 export const TYPES=Object.freeze([STOKES,NAVIER_STOKES,TRANSIENT]);
@@ -32,7 +33,9 @@ export const STRINGS=Object.freeze({
   time_table:'a time table ({n} points), kept as written; edit it in the document',
   no_axisymmetric:'Navier–Stokes flow in time is planar; this document is axisymmetric.',
   step_positive:'The step must be above 0 s.',start_nonnegative:'The start must be 0 s or later.',
-  count_range:'The steps are a whole number from 1 to {max}.'}),
+  count_range:'The steps are a whole number from 1 to {max}.',
+  axis:'Symmetry axis r = 0',axis_text:'no condition (the axis of the revolution)',
+  on_axis:'{name} is the symmetry axis r = 0 of this axisymmetric component, not one of its boundary names: it takes no velocity or traction. Give the condition to another boundary.'}),
  ko:Object.freeze({title:'정상 유동(스토크스, 나비에–스토크스)',kind_stokes:'스토크스 유동',kind_navier_stokes:'나비에–스토크스 유동',
   type:'종류',materials:'재료',boundaries:'경계',body_force:'체적력',element_size:'요소 크기',
   dynamic_viscosity:'점성 계수 μ',mass_density:'밀도 ρ',velocity:'지정 속도',traction:'견인력',
@@ -48,9 +51,15 @@ export const STRINGS=Object.freeze({
   time_table:'시간 표({n}점), 적힌 그대로 둡니다. 문서에서 고치세요',
   no_axisymmetric:'시간에 따른 나비에–스토크스 유동은 평면입니다. 이 문서는 축대칭입니다.',
   step_positive:'간격은 0 s보다 커야 합니다.',start_nonnegative:'시작은 0 s이거나 그 뒤여야 합니다.',
-  count_range:'단계 수는 1부터 {max}까지의 정수입니다.'}),
+  count_range:'단계 수는 1부터 {max}까지의 정수입니다.',
+  axis:'대칭축 r = 0',axis_text:'조건 없음(회전의 축)',
+  on_axis:'{name}은(는) 이 축대칭 성분의 대칭축 r = 0이라 경계 이름이 아닙니다. 속도도 견인력도 받지 않습니다. 조건은 다른 경계에 주세요.'}),
 });
 export const W=STRINGS.en;
+// the words with a name in them, and the axis row's: the language switch is taught their Korean on this page
+const TAUGHT=['on_axis','axis','axis_text'];
+const pick=(keys,o)=>Object.fromEntries(keys.map(k=>[k,o[k]]));
+addWords(pick(TAUGHT,STRINGS.en),pick(TAUGHT,STRINGS.ko),'physics2d');
 const fail=message=>{throw new Error(message);};
 const isObject=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
 const copy=doc=>JSON.parse(JSON.stringify(doc));
@@ -70,6 +79,9 @@ const shownComponent=v=>isTable(v)?say(W.time_table,{n:tablePoints(v)}):String(v
 const componentOf=doc=>{const c=Object.values(doc?.geometry?.components||{});if(c.length!==1)fail('A 2D flow document has one geometry component.');return c[0];};
 export const isAxisymmetric=doc=>componentOf(doc).dimension==='axisymmetric';
 export const componentNames=doc=>isAxisymmetric(doc)?['r','z']:['x','y'];
+/** Whether a boundary name is the symmetry axis of an axisymmetric component: the left side of a domain that starts at
+ * r = 0 (the mesh tags it axis), which is no boundary name of the component and takes no condition. */
+export const isAxis=(doc,name)=>isAxisymmetric(doc)&&(name==='axis'||name==='left'&&Number(componentOf(doc).domain?.xmin)===0);
 
 // the reader's spellings, the first the default
 export const UNITS=Object.freeze({
@@ -117,6 +129,7 @@ export function setBoundary(doc,name,{condition,value}){
  const list=v=>Array.isArray(v)?v:[],held=[...list(e.prescribed_velocity?.[name]),...list(e.traction?.[name])];   // a profile is no table of components
  if(held.some(isTable))fail(say(W.time_table,{n:tablePoints(held.find(isTable))}));
  if(condition==='free'){dropBoundary(e,name);return out;}
+ if(isAxis(out,name))fail(say(W.on_axis,{name}));
  const key=condition==='velocity'?'prescribed_velocity':condition==='traction'?'traction':fail('A boundary has a prescribed velocity, a traction or neither (stress-free).');
  if(condition==='velocity'&&isProfile(e[key]?.[name])&&value.every(c=>String(c??'').trim()===''))return out;   // the form as it was shown
  const v=vector(value,condition==='velocity'?'velocity':'stress',condition==='velocity'?'the velocity':'the traction',e[key]?.[name]);
@@ -213,6 +226,7 @@ export function treeRows(doc,refusal=null,record=null){
  for(const [m,v] of Object.entries(doc.materials||{}))rows.push([`materials.${m}`,`${W.materials}: ${m}`,
   `μ ${v.dynamic_viscosity??'—'}${v.mass_density?`, ρ ${v.mass_density}`:''}`+mark(`materials.${m}`)]);
  for(const b of boundaryNames(doc,record)){const s=conditionOf(doc,b);
+  if(isAxis(doc,b)&&s.condition==='free'){rows.push([`boundaries.${b}`,`${W.axis}: ${b}`,W.axis_text]);continue;}
   rows.push([`boundaries.${b}`,`${W.boundaries}: ${b}`,(s.condition==='free'?W.stress_free:
    `${s.condition==='velocity'?W.velocity:W.traction} ${isProfile(s.value)?valueText(s.value,c):`(${c[0]} ${shownComponent(s.value[0])}, ${c[1]} ${shownComponent(s.value[1])})`}`)+
    mark(`physics.${name}.prescribed_velocity.${b}`)+mark(`physics.${name}.traction.${b}`)]);}
@@ -251,6 +265,7 @@ export function settingsOf(doc,selection,h,record=null){
  else if(group==='boundaries'&&Array.isArray(conditionOf(doc,key).value)&&conditionOf(doc,key).value.some(isTable)){const s=conditionOf(doc,key);
   out.push(`<p data-flow-table="${h.esc(key)}">${h.esc(`${s.condition==='velocity'?W.velocity:W.traction}: ${s.value.map(shownComponent).join('; ')}`)}</p>`+h.refusedAt(`boundaries.${key}`));}
  else if(group==='boundaries'){const s=conditionOf(doc,key),given=isProfile(s.value),v=given?['','']:s.value??['',''];
+  if(isAxis(doc,key))out.push(`<p class="note" data-flow-axis="${h.esc(key)}">${h.esc(`${W.axis}: ${say(W.on_axis,{name:key})}`)}</p>`);
   if(given)out.push(`<p>${h.esc(profileText(s.value))}. ${h.esc(W.profile_note)}</p>`);
   out.push(h.form(`data-flow-boundary="${h.esc(key)}"`,`${W.boundaries}: ${key}`,h.select('condition',W.condition,
    [['velocity',W.velocity],['traction',W.traction],['free',W.stress_free]],s.condition)+h.input('c0',`${c[0]}`,v[0])+h.input('c1',`${c[1]}`,v[1]))+
