@@ -744,6 +744,8 @@ The kind's `temperature` port is this input: every document of the kind still sa
   the layer's faces and were within 0.17 %, while the temperature inside the layer was 25 % of the span low, and with it
   the displacement 23 % and the layer's von Mises stress 42 % low. `W-SOURCE-RESOLUTION` said so: its sentence gave a
   bend of 20.1 % of the span.
+- **Three chips on a plate with no warning were off inside the plate** by 12 to 23 % of the span (2027-01-02, after the
+  judging): their temperatures, judged right at each region's highest and lowest, were off only inside the elements.
 - **35 runs whose displacement or stress was more than 5 % off with no warning of the solid had a temperature judged
   right; they still get no warning**, with the highest von Mises stress of a region off by up to 71 % (then 60 to 65 % in
   five more). The temperature check does not answer for them. This is a limit of this kind.

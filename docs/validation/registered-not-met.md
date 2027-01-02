@@ -5444,6 +5444,21 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "for a changing inflow compare with a run whose steps are half as long."
   - **Impact:** Headless transient heat in a rectangle: not established: "The velocity follows a changing inflow almost at once"
 
+### [thermal_transient3d.md](../packages/simcase/thermal_transient3d.md)
+
+- **Item** ([Mesh check at the last time](../packages/simcase/thermal_transient3d.md#mesh-check-at-the-last-time)): - A warning on a run judged right is registered, not met: 1 of 38.
+  - **Cause:** "found after the judging"
+  - **Next action:** not documented
+  - **Impact:** Transient heat on a 3D component (`thermal.transient3d`): not established: "A warning on a run judged right is registered, not met"
+- **Item** ([Mesh check at the last time](../packages/simcase/thermal_transient3d.md#mesh-check-at-the-last-time)): - A warning on a run judged within 1 % is registered, not met: 1 of 30.
+  - **Cause:** "found after the judging"
+  - **Next action:** not documented
+  - **Impact:** Transient heat on a 3D component (`thermal.transient3d`): not established: "A warning on a run judged within 1 % is registered, not met"
+- **Item** ([Mesh check at the last time](../packages/simcase/thermal_transient3d.md#mesh-check-at-the-last-time)): - The time limit of 1.5 times the run is registered, not met: 1.82 on a layer stack whose run takes 0.08 s.
+  - **Cause:** "on a layer stack whose run takes 0.08 s"
+  - **Next action:** not documented
+  - **Impact:** Transient heat on a 3D component (`thermal.transient3d`): not established: "The time limit of 1.5 times the run is registered, not met"
+
 ### [thermoelectric3d.md](../packages/simcase/thermoelectric3d.md)
 
 - **Item** ([Long steps](../packages/simcase/thermoelectric3d.md#long-steps)): Gate: No warning below 1 %; 1 to 40 steps: 1 of 13 warned: **registered, not met**; 15 to 120 steps: 0 of 28 warned: met
