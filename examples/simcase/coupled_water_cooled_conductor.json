@@ -1,0 +1,139 @@
+{
+  "openphysics": "0.3/multiphysics.1",
+  "name": "A nickel conductor with water in its bore, whose resistance follows its temperature",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "conductor": {
+        "dimension": "3d",
+        "length_unit": "mm",
+        "domain": {
+          "xmin": 0,
+          "xmax": 24,
+          "ymin": -1.5,
+          "ymax": 1.5,
+          "zmin": -1.5,
+          "zmax": 1.5
+        },
+        "background": {
+          "material": "nickel"
+        },
+        "features": [
+          {
+            "name": "bore",
+            "type": "box",
+            "xmin": 0,
+            "xmax": 24,
+            "ymin": -1,
+            "ymax": 1,
+            "zmin": -1,
+            "zmax": 1,
+            "material": "water"
+          }
+        ],
+        "selections": {
+          "inlet": {
+            "boundary": "bore.x0"
+          },
+          "outlet": {
+            "boundary": "bore.x1"
+          }
+        }
+      }
+    }
+  },
+  "materials": {
+    "nickel": {
+      "electrical_conductivity": {
+        "model": "linear_resistivity",
+        "reference_conductivity": "14285714 S/m",
+        "reference_temperature": "300 K",
+        "resistivity_temperature_coefficient": "0.006 1/K",
+        "valid": {
+          "temperature": [
+            "280 K",
+            "500 K"
+          ]
+        }
+      },
+      "thermal_conductivity": "90 W/(m K)"
+    },
+    "water": {
+      "dynamic_viscosity": "5e-4 Pa s",
+      "mass_density": "1000 kg/m^3",
+      "thermal_conductivity": "0.6 W/(m K)",
+      "volumetric_heat_capacity": "4.1e6 J/(m^3 K)"
+    }
+  },
+  "physics": {
+    "current": {
+      "type": "electric.steady3d",
+      "prescribed_electric_potential": {
+        "x0": "26 mV",
+        "x1": "0 V"
+      },
+      "initial_temperature": "300 K"
+    },
+    "cooling": {
+      "type": "thermal.conjugate3d",
+      "flow": {
+        "model": "flow.navier_stokes3d",
+        "prescribed_velocity": {
+          "inlet": [
+            "3.65854 mm/s",
+            "0 m/s",
+            "0 m/s"
+          ]
+        },
+        "traction": {
+          "outlet": [
+            "0 Pa",
+            "0 Pa",
+            "0 Pa"
+          ]
+        }
+      },
+      "prescribed_temperature": {
+        "inlet": "300 K"
+      }
+    }
+  },
+  "couplings": {
+    "heating": {
+      "from": "current.joule_power_density",
+      "to": "cooling.heat_source_density",
+      "transfer": "same_mesh"
+    },
+    "resistance": {
+      "from": "cooling.temperature",
+      "to": "current.temperature",
+      "transfer": "same_mesh"
+    }
+  },
+  "mesh": {
+    "element_size": "0.7 mm"
+  },
+  "study": {
+    "type": "single",
+    "loops": [
+      {
+        "physics": [
+          "current",
+          "cooling"
+        ],
+        "method": "fixed_point",
+        "tolerance": {
+          "port": "cooling.temperature",
+          "norm": "max_abs",
+          "value": "1e-3 K"
+        },
+        "max_iterations": 40,
+        "relaxation": 1
+      }
+    ]
+  },
+  "results": {
+    "save_fields": true,
+    "plots": false
+  }
+}
