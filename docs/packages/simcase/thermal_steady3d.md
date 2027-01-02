@@ -769,8 +769,14 @@ error of 2.5 %, with the error of linear elements taken to fall as the size. The
   reference, the quadratic solve's estimate was 0.69 to 1.6 times the run's error, 0.92 to 0.99 times in the median. At 3.5 % it missed none of the 62 runs more than 5 % off, and it
   warned in 6 of 46 runs whose error could not be told apart from 5 %, against 17 of 46 at 2.5 %.
 - Judged, with the criteria registered first, on 90 new chips on a plate and 30 layered slabs (2027-01-01), against quadratic
-  elements on the mesh and on one refined once more: it missed none of the 46 runs more than 5 % off, and warned on none of
-  the 21 chips within 2 %. The advised size is registered, not met: run again at that size, 14 of 20 warned chips came within
+  elements on the mesh and on one refined once more. Of the 45 runs more than 5 % off on meshes it checks, none went
+  unwarned: this warning sounded on 22 (20 chips, 2 slabs), and `W-SOURCE-RESOLUTION` or `W-CONVECTION-CORNER` had
+  warned first on the other 23. It warned on none of the 21 chips within 2 %; on 12 of them another warning had answered
+  first, and the check's estimate there was at most 1.5 %. The judged code read the quadratic solve at the mesh vertices
+  only; a review then found a peak between two vertices unseen (six layers 43.5 % low with no warning), and the check now
+  reads every node, the mid-edge nodes too. Recounted with that fix (after the judging), the counts above are unchanged;
+  on 40 new documents with two or more thin layers, registered before they were run, none of the 21 runs more than 5 %
+  off went unwarned (this warning on 14, another warning first on 7), and none of the 11 within 2 % was warned. The advised size is registered, not met: run again at that size, 14 of 20 warned chips came within
   5 % (the criterion was 90 %); the other six stayed 5.2 to 9.2 % low, because refining that region alone lowers the error
   more slowly than the size. The advised size is thus an estimate for that region alone, and about 3 runs in 10 stayed
   more than 5 % off at it; all six warned again, so where the warning stays after the rerun, refine once more. On the two warned layered slabs the
@@ -779,6 +785,10 @@ error of 2.5 %, with the error of linear elements taken to fall as the size. The
   checks took longer than both 1.5 times the run and 1 s, at most 1.95 s, as a slab's linear run takes a fraction of a
   second. On chips it was met: 0.26 times the run in the median, 0.73 at most, 412 MB more memory at most.
 - Where `W-SOURCE-RESOLUTION` or `W-CONVECTION-CORNER` has already warned for the document, this check says nothing more.
+- It compares the highest and the lowest temperature of the whole component only. Where a held or an ambient temperature is
+  one of those, the peak of a region inside is not compared: on a plate with small fins, a region's highest or lowest
+  temperature was 7 to 13 % off with no warning in 4 documents while both ends were within 0.5 %. Where a region's own
+  peak matters, compare a run on a mesh refined once more.
 - Not checked, and `I-HEAT-RESOLUTION-SKIPPED` says which physics: a conductivity that depends on the temperature or on the
   direction, radiation, natural convection, radiation exchange, contact conductance, motion, and a held temperature that is not one
   value. Compare a run on a mesh refined once more instead. `check_resolution: false` turns the check off, with the same one line.
