@@ -15,7 +15,8 @@ test('the bodies, the place and what to do',()=>{
  assert.equal(t.en,'BODY3 and BODY6 touch only along an edge or at a point, near (1, 1, 0) mm, and a current passes there. They have no area in common, so the currents and the heat of this run change with the mesh: do not use them. Let the two touch over a face and bond them there, or leave a gap between them, and run again.');
  assert.match(t.ko,/^BODY3, BODY6이\(가\) \(1, 1, 0\) mm 근처에서 변이나 점으로만 닿아 있고/);
  const one=C.contactAreaText(record(['body3']));
- assert.match(one.en,/^Two parts of body3 touch only/);assert.match(one.ko,/^body3의 두 부분이 \(1, 1, 0\) mm 근처에서/);
+ assert.match(one.en,/^body3 touches an electrode, or another part of itself, only along an edge or at a point, near \(1, 1, 0\) mm,/);assert.match(one.en,/Give the electrode a face of body3 there, or keep the two apart, and run again\.$/);
+ assert.match(one.ko,/^body3이\(가\) 전극이나 자신의 다른 부분과 \(1, 1, 0\) mm 근처에서/);assert.match(one.ko,/전극이 거기서 body3의 면을 갖게 하거나 둘 사이를 떼고 다시 실행하세요\.$/);
 });
 
 test('a sweep counts its values; nothing is said without the key',()=>{
