@@ -1099,6 +1099,7 @@ the temperature and the stress of every voltage. Studio does the same on its [sw
   the memory may have been too small and that fewer workers can help.
   The points' arrays and the order in every file do not depend on the number of workers. The `reused` lists and `log.txt` can: which
   physics a process had solved before depends on the points it got. That changes no other file.
+  On macOS the last bits of the arrays can differ: seen there in the temperature of a sweep with a loop, solved with two workers and without.
 - **Threads.** The command line and every worker use one BLAS thread. Python without `workers` uses the threads of its
   environment, and some results, such as optical modes, then differ in their last digits from those of one
   thread. For equal bits set `OPENBLAS_NUM_THREADS=1` before Python starts.
