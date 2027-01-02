@@ -1,0 +1,22 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/simcase/test_laminar_check_guard.py": 105.9
+  }
+ },
+ "slow_tests": {
+  "tests": {
+   "tests/simcase/test_laminar_check_guard.py::test_a_failing_laminar_check_keeps_the_flow_and_says_so[conjugate_block_duct3d]": 29.43,
+   "tests/simcase/test_laminar_check_guard.py::test_a_failing_laminar_check_keeps_the_flow_and_says_so[flow_pipe_pressure_loss]": 25.63,
+   "tests/simcase/test_laminar_check_guard.py::test_a_failing_laminar_check_keeps_the_flow_and_says_so[flow_duct_navier_stokes3d]": 24.41
+  },
+  "other_tests_seconds": {
+   "tests/simcase/test_laminar_check_guard.py": 25.4
+  },
+  "listed_below_the_limit": {
+   "tests/simcase/test_laminar_check_guard.py::test_a_failing_laminar_check_keeps_the_flow_and_says_so[conjugate_block_duct3d]": "with the other quick tests of its change it goes over the 60 s one change may add to a pull request",
+   "tests/simcase/test_laminar_check_guard.py::test_a_failing_laminar_check_keeps_the_flow_and_says_so[flow_pipe_pressure_loss]": "with the other quick tests of its change it goes over the 60 s one change may add to a pull request",
+   "tests/simcase/test_laminar_check_guard.py::test_a_failing_laminar_check_keeps_the_flow_and_says_so[flow_duct_navier_stokes3d]": "with the other quick tests of its change it goes over the 60 s one change may add to a pull request"
+  }
+ }
+}
