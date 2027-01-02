@@ -765,7 +765,8 @@ the bonded pairs of that group. It names those that alone part the two bodies: s
 separated (where a ring of bonded pairs joins them, set enough of them that none still does), or the pair to bonded. A sweep says what the study it names does, and a pair with a body the study leaves out is not
 named.
 
-A structural run with a pair in contact is refused in words that say what to do. A pair inside one group is refused
+A structural run with a pair in contact is refused in words that say what to do. A mesh too coarse to follow a touching face (the mesh's normals more than 60° from the face's on
+over 5 % of its touching area) is refused with that face named: give it a smaller mesh size. A pair inside one group is refused
 before meshing, with the bonded pairs of its group and what to do, as the form says before the run. In a study
 that leaves out a body both of the pair's bodies are bonded to, their meshes stay joined where they meet it, and the
 run is refused after meshing: set the bond between one of the two and that body to contact or separated (adding the
