@@ -4882,8 +4882,8 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** not documented
   - **Next action:** not documented
   - **Impact:** Plates and shells (`mechanics.plate2d`, `mechanics.shell3d`): not established: "one of those was 11 % off"
-- **Item** ([A temperature that buckles](../packages/simcase/mechanics_shell.md#a-temperature-that-buckles)): Check: TB2 cost; Case: the same; Threshold: 3 times the static solve; Measured: 1.3 times in the middle where nothing is said, **more than 3 times in 88, up to 48 times (2.8 s) near buckling: registered, not met**
-  - **Cause:** "near buckling the second mesh has four times the cells"
+- **Item** ([A temperature that buckles](../packages/simcase/mechanics_shell.md#a-temperature-that-buckles)): Check: TB2 cost; Case: the same; Threshold: 3 times the static solve; Measured: 1.5 times in the middle where nothing is said, **more than 3 times in 108, up to 78 times (1.6 s) near buckling, and 6.2 s at the most: registered, not met**
+  - **Cause:** "a second mesh of at least four times the cells is solved"
   - **Next action:** not documented
   - **Impact:** Plates and shells (`mechanics.plate2d`, `mechanics.shell3d`): not established: "TB2 cost"
 - **Item** ([The stress under a point force](../packages/simcase/mechanics_shell.md#the-stress-under-a-point-force)): - **Registered, not met:** the named step within 20 % of the measured one for 80 % of those told. It was 32 of 42: where another place has the largest stress at first, less is added. An earlier rule missed 7 of 45, whose largest stress was elsewhere on the first grid; it was changed after that. Of 40 new shells with a force along the surface the stress grew in 38, and all of them were told, and "about doubles" was right (1.6 to 2.2 times) for 28 of 35, just the 80 % registered (27 of 34 before an error in the cells' size was mended): a part of the force across the surface or a pressure beside it makes it less.

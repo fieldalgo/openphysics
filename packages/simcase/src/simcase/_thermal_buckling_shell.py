@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import numpy as np
 
+from ._shell_mesh_check import _thickness
 from ._small_strain import add
 from .diagnostics import SOLVE_FAILED, not_checked, report_late
 
@@ -17,6 +18,12 @@ TEMPERATURES = ("temperature_change", "temperature_gradient")
 #: a factor between these is found again on a mesh of twice the cells each way: flat plates of 10 cells to a side come out some 6 %
 #: too low, and coarse curved shells too high
 SURE, NEAR = 0.8, 1.4
+#: where a cell is longer than the shorter side over this, the factor of a flat plate can be half of what it is: one below NEAR is
+#: always found again, on cells that are no longer than that
+FEW = 8
+#: cells of a curved shell up to this long, over sqrt(R h), give a factor at most 1.2 times too high; longer ones, r times that, were
+#: found up to 0.7 r^2 times too high (r to 5.5), and the buckling is then found on cells that are short enough
+LONG = 2.5
 #: the factor of the temperature beside other loads is narrowed to this part of itself
 WITHIN = 0.04
 
@@ -39,30 +46,40 @@ def _inputs(kw, plate) -> dict:
     return given
 
 
+def _spread(force):
+    """``force`` of the triangles as the buckling solvers take it: they ask at their points triangle after triangle."""
+    return lambda points: np.repeat(force, len(points) // len(force), axis=0)
+
+
+def _below(mesh, inputs, force, limit):
+    from galerkin.kernels import buckles_below
+    if not np.any(force):
+        return False
+    found = buckles_below(mesh, {**inputs, "membrane_force_per_width": _spread(force)}, limit)
+    if found is None:
+        raise ArithmeticError("rounding hides whether it buckles")
+    return found
+
+
+def _may_buckle(mesh, solved, kw, plate, limit):
+    """Whether all its loads together buckle it below ``limit`` times what they are."""
+    return _below(mesh, _inputs(kw, plate), _global(solved, plate), limit)
+
+
 def factor(mesh, solved, kw, engine, plate):
     """``(factor, alone)``: that of the temperature at which the plate or shell buckles with the other loads as they are, infinite
     when it does not below ``NEAR`` times the temperature, and whether the other loads buckle it alone."""
-    from galerkin.kernels import buckles_below
     from galerkin.plate_shell_buckling import solve_laminated_plate_buckling, solve_laminated_shell_buckling
     whole, inputs = _global(solved, plate), _inputs(kw, plate)
 
-    def spread(force):
-        # constant over each triangle: the solvers ask at their points triangle after triangle
-        return lambda points: np.repeat(force, len(points) // len(force), axis=0)
-
     def below(force, limit):
-        if not np.any(force):
-            return False
-        found = buckles_below(mesh, {**inputs, "membrane_force_per_width": spread(force)}, limit)
-        if found is None:
-            raise ArithmeticError("rounding hides whether it buckles")
-        return found
+        return _below(mesh, inputs, force, limit)
     loads = {key: value for key, value in kw.items() if key not in TEMPERATURES}
     if not any(key in kw and np.any(kw[key]) for key in ("gauge_pressure", "traction")) and not kw.get("force") and not kw.get("prescribed"):
         if not below(whole, NEAR):                                               # one factorization, and most often the answer
             return np.inf, False
         solve = solve_laminated_plate_buckling if plate else solve_laminated_shell_buckling
-        return float(solve(mesh, **inputs, membrane_force_per_width=spread(whole)).load_factor[0]), False
+        return float(solve(mesh, **inputs, membrane_force_per_width=_spread(whole)).load_factor[0]), False
     other = _global(engine(mesh, **loads), plate)
     heat = whole - other
 
@@ -83,20 +100,42 @@ def factor(mesh, solved, kw, engine, plate):
     return high, False
 
 
+def _cells(doc, kw, plate):
+    """For each side the length of a cell over the shorter side, and that of a curved shell over ``LONG`` times sqrt(R h)."""
+    domain, counts = doc.si["geometry"]["domain"], [int(n) for n in doc.si["mesh"]["subdivision_count"]]
+    sides = np.array([float(domain[f"{a}max"]) - float(domain[f"{a}min"]) for a in "xy"])
+    surface = {} if plate else next(iter(doc.si["physics"].values()))["surface"]
+    if surface.get("type", "plane") == "plane":
+        return sides / counts / sides.min(), np.zeros(2)
+    return sides / counts / sides.min(), sides / counts / (LONG * np.sqrt(float(surface["radius"]) * _thickness(kw)))
+
+
 def note(doc, mesh, solved, kw, engine, plate, finer) -> None:
     """Append the warning when the plate or shell of a finished static solve buckles below its temperatures. ``engine``: the static
-    solver; ``finer``: ``(mesh, solved, kw)`` of the document on twice the cells each way, None where that is too many."""
+    solver; ``finer(times)``: ``(mesh, solved, kw)`` of the document on so many times the cells each way, None where those are too
+    many."""
     if not any(kw.get(key) for key in TEMPERATURES):
         return
     path = f"physics.{next(iter(doc.si['physics']))}"
     try:
-        found, alone = factor(mesh, solved, kw, engine, plate)
+        part, long = _cells(doc, kw, plate)
         coarse = False
-        if SURE < found < NEAR:
-            again = finer()
-            coarse = again is None
-            if not coarse:
-                found, alone = factor(*again, engine, plate)
+        if long.max() > 1:
+            if not _may_buckle(mesh, solved, kw, plate, NEAR * long.max()**2):
+                return
+            again = finer(np.maximum(np.ceil(long).astype(int), 1))
+            if again is None:
+                _long(doc, path)
+                return
+            found, alone = factor(*again, engine, plate)
+        else:
+            found, alone = factor(mesh, solved, kw, engine, plate)
+            few = FEW * part.max() > 1
+            if (few or found > SURE) and found < NEAR:
+                again = finer(np.maximum(np.ceil(FEW * part).astype(int), 2)) or finer((2, 2))
+                coarse = again is None
+                if not coarse:
+                    found, alone = factor(*again, engine, plate)
     except SOLVE_FAILED as exc:
         not_checked(doc, path, "Whether the temperature buckles it", exc, "find its buckling with mechanics.shell_large_displacement3d")
         return
@@ -115,6 +154,13 @@ def note(doc, mesh, solved, kw, engine, plate, finer) -> None:
         "stresses differ. Let a side move in its plane, make the stack thicker or the span shorter, or keep the "
         + ("loads" if alone else "temperature change") + ' smaller; "type": "mechanics.shell_large_displacement3d" follows it beyond'
         + (", with the plate as a plane surface" if plate else ""))
+
+
+def _long(doc, path) -> None:
+    from physmat.units import Diagnostic
+    report_late(doc, Diagnostic("W-CHECK-FAILED", path, (
+        "Whether the temperature buckles it was not settled: the cells are too long for this curved shell, whose buckling load they make "
+        "many times too high, and a mesh that is fine enough is too large to check it. Use more cells in mesh.subdivision_count, or leave room")))
 
 
 def _coarse(doc, path, found) -> None:
