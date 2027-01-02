@@ -563,7 +563,7 @@ def test_the_memory_of_this_machine_and_process():
 
 
 def test_the_memory_left_agrees_with_the_system_s_own_tool():
-    """macOS's vm_stat and Windows's performance data, asked at about the same time."""
+    """macOS's vm_stat, Windows's performance data and Linux's /proc/meminfo, asked at about the same time."""
     import re
     import subprocess
     from simcase.available_memory import available_bytes
@@ -577,8 +577,11 @@ def test_the_memory_left_agrees_with_the_system_s_own_tool():
         said = subprocess.run(["powershell", "-NoProfile", "-Command", "(Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory"],
                               capture_output=True, text=True, check=True).stdout
         expected = int(said.strip()) * 1024
-    else:
-        pytest.skip("only macOS and Windows are asked through their own calls; Linux reads /proc/meminfo")
+    else:                                       # Linux: the kernel's number, or less under a control group's limit
+        with open("/proc/meminfo", encoding="ascii") as numbers:
+            expected = next(int(line.split()[1]) * 1024 for line in numbers if line.startswith("MemAvailable:"))
+        assert 0 < available_bytes() < 1.15 * expected
+        return
     assert available_bytes() == pytest.approx(expected, rel=0.15)
 
 
