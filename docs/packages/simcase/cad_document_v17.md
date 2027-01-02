@@ -392,8 +392,12 @@ study with an interface in contact the worker's protocol 12 gives, beside each `
 reference normal (away from the axis of a cylinder or a cone, from the centre of a sphere, from the tube's centre
 circle of a torus) and −1 otherwise (a hole, a groove). The normal is that reference normal times `outward`; its sign
 is never turned towards the triangle. Where the surface has no normal (on an axis, at a cone's apex), or its normal at
-a point does not face the point's triangle (a sliver turned over, which the engine refuses), the point takes its
-triangle's outward normal. A face's values are used where every contact PLC vertex of that face lies within the curve
+a point faces away from the point's triangle (a cosine with the triangle's normal of −0.5 or less, which the engine
+refuses), the point takes its triangle's outward normal. Why −0.5: a normal of the wrong sign on a face the mesh
+follows within 60° lies below it, so it is still caught, while a sliver triangle turned just past 90° from the surface
+(near a cone's apex) keeps the surface's normal, which is right there: on a whole cone of radius 0.5 mm and height
+3 mm at h 1 mm, 17 of 19,800 points lay about 93° from their triangles, and with their triangles' normals the contact
+force missed the load by 1.3·10⁻³ at order 1 where with the surface's it balances it to 10⁻¹³. A face's values are used where every contact PLC vertex of that face lies within the curve
 tolerance in effect, or 10⁻⁶ of the face's size where that is larger, of its surface (the PLC holds its points to the
 curve tolerance: a spline face the kernel holds as a loosely fitted torus has its points, or at least its edges' points,
 on the spline, up to the fit's distance off the torus); otherwise, and for a face the worker
