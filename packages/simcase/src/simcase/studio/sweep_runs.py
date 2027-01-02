@@ -349,6 +349,15 @@ class Live:
             self.physics, self.loop = [], None
 
 
+def _named(parent: Path, form: re.Pattern, name: str) -> Path | None:
+    """The entry of ``parent`` that a request names, or None. The path is the folder's own listing, never the request's
+    text, so no name leads out of ``parent``."""
+    try:
+        return next((p for p in parent.iterdir() if form.fullmatch(p.name) and p.name == name), None)
+    except OSError:
+        return None
+
+
 class SweepRuns:
     """The sweeps of this computer: at most one solved by this server, the newest few kept in their folders."""
 
@@ -358,8 +367,8 @@ class SweepRuns:
         self.context = multiprocessing.get_context("spawn")
 
     def _folder(self, run_id) -> Path:
-        folder = root() / run_id
-        if not RUN_ID.fullmatch(run_id) or not (folder / "run.json").is_file():
+        folder = _named(root(), RUN_ID, run_id)
+        if folder is None or not (folder / "run.json").is_file():
             raise Refused(404, UNKNOWN)
         return folder
 
@@ -526,8 +535,8 @@ class SweepRuns:
                 "diagnostics": summary["diagnostics"], "solve_order": summary["solve_order"]}
 
     def point(self, run_id, k: int) -> Path:
-        folder = self._folder(run_id) / "result" / f"point_{k:04d}"
-        if not POINT.fullmatch(folder.name) or not (folder / "summary.json").is_file():
+        folder = _named(self._folder(run_id) / "result", POINT, f"point_{k:04d}")
+        if folder is None or not (folder / "summary.json").is_file():
             raise Refused(404, "This point has no result.")
         return folder
 
