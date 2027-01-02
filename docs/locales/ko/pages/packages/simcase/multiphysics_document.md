@@ -920,6 +920,9 @@ simcase run examples/simcase/multiphysics_current_pulse3d.json -o current-pulse
 것입니다. 실제로는 없을 때가 많고, `structure_time`을 뺀 실행만이 가려 줍니다. 포물선은 연구 시각에 담긴 것만 봅니다.
 긴 걸음의 오차는 `W-TIME-STEP`이 알리고, 한계의 어림을 넘는 봉우리는 알리지 못합니다. 확실히 하려면 `structure_time`을 빼십시오.
 
+얇은 부품이 어느 연구 시각에 좌굴하면, 그 시각을 남겼든 아니든 `W-THERMAL-BUCKLING`이 시각과 함께 알립니다
+([얇은 부품의 좌굴](mechanics_thermoelastic3d.md#얇은-부품의-좌굴)).
+
 검토에서 첫 판이 말없이 놓치는 경우가 나온 뒤에, 얼마나 자주 그런지 쟀습니다. 재료가 무작위인 세 부품의 모델 48개, 시각 21~61개, `structure_time` 1~5개를 무작위로 200번씩 골랐습니다
 ([모델](../../../../../../tests/simcase/transient_chain3d_cases.py)). 이 9,600번 가운데 1 % 넘게 말없이 놓친 것은 첫 판이 85번, 지금은 0번입니다. 더 큰 응력을 놓쳤을 수 있다고 한
 것은 600번이고, 그 가운데 547번에는 더 큰 것이 없었습니다. 응력은 한계의 어림의 1.3배까지 갔습니다.

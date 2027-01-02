@@ -973,6 +973,9 @@ stress *may* have been missed; often there is none, and only a run without `stru
 study times hold: an error of long steps is told by `W-TIME-STEP`, and a peak above the estimate of the bound is not told.
 To be sure, leave `structure_time` out.
 
+A thin part that buckles at some study time, kept or not, is told of by `W-THERMAL-BUCKLING` with the time
+([Buckling of a thin part](mechanics_thermoelastic3d.md#buckling-of-a-thin-part)).
+
 How often that fails was measured after a review had found silent misses in the first version: 48 models of three parts with random materials, 21 to 61 times and 200 random choices of 1 to 5
 `structure_time` each ([the model](../../../tests/simcase/transient_chain3d_cases.py)). Of these 9,600 searches the first version missed more than 1 % without a word in 85, this one in none. It
 said in 600 that a larger stress may have been missed; in 547 of them there was none. The stress reached at most 1.3 times the estimate of the bound.
