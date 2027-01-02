@@ -1,20 +1,23 @@
 {
  "durations": {
   "seconds": {
-   "tests/simcase/test_laminar_limit_carried_flows.py": 212.3
+   "tests/simcase/test_laminar_limit_carried_flows.py": 271.1
   }
  },
  "slow_tests": {
   "tests": {
-   "tests/simcase/test_laminar_limit_carried_flows.py::test_a_species_navier_stokes_block_says_what_a_flow_document_says[2400]": 79.21,
-   "tests/simcase/test_laminar_limit_carried_flows.py::test_a_species_navier_stokes_block_says_what_a_flow_document_says[1150]": 69.67,
-   "tests/simcase/test_laminar_limit_carried_flows.py::test_a_particle_navier_stokes_flow_beyond_the_limit_is_warned": 11.45
+   "tests/simcase/test_laminar_limit_carried_flows.py::test_a_species_navier_stokes_block_says_what_a_flow_document_says[2400]": 68.57,
+   "tests/simcase/test_laminar_limit_carried_flows.py::test_a_species_navier_stokes_block_says_what_a_flow_document_says[1150]": 63.57,
+   "tests/simcase/test_laminar_limit_carried_flows.py::test_the_advised_navier_stokes_flow_block_is_read_and_converges": 63.42,
+   "tests/simcase/test_laminar_limit_carried_flows.py::test_the_flow_block_of_a_species_channel_is_judged_as_a_creeping_flow_is": 21.17,
+   "tests/simcase/test_laminar_limit_carried_flows.py::test_the_advised_particle_flow_model_is_read_and_converges": 12.51
   },
   "other_tests_seconds": {
-   "tests/simcase/test_laminar_limit_carried_flows.py": 50.6
+   "tests/simcase/test_laminar_limit_carried_flows.py": 40.6
   },
   "listed_below_the_limit": {
-   "tests/simcase/test_laminar_limit_carried_flows.py::test_a_particle_navier_stokes_flow_beyond_the_limit_is_warned": "with the other quick tests of its change it goes over the 60 s one change may add to a pull request"
+   "tests/simcase/test_laminar_limit_carried_flows.py::test_the_flow_block_of_a_species_channel_is_judged_as_a_creeping_flow_is": "with the other quick tests of its change it goes over the 60 s one change may add to a pull request",
+   "tests/simcase/test_laminar_limit_carried_flows.py::test_the_advised_particle_flow_model_is_read_and_converges": "with the other quick tests of its change it goes over the 60 s one change may add to a pull request"
   }
  }
 }

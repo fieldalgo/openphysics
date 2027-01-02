@@ -16,15 +16,17 @@ from ._p2_geometry import LOCAL_EDGES, space
 _CHUNK = 2048
 
 
-def flow_inertia(mesh, velocity, weight=None, axisymmetric=False):
+def flow_inertia(mesh, velocity, weight=None, axisymmetric=False, edges=None):
     """``(power, size)`` at unit density: the integrals over the fluid of ``w u . (u . grad) u`` and ``w |(u . grad) u| |u|``.
 
     ``mesh``: a ``Mesh`` (per metre of depth, or over the full revolution when ``axisymmetric``) or a ``QuadraticMesh3D``; ``velocity``
     (N + E, d) at its P2 nodes, the vertices first. ``weight(cells, points)`` gives w, (t, Q), at the ``points`` (t, Q, d) of the
-    cells with those indices; None is 1."""
+    cells with those indices; None is 1. ``edges`` (E, 2): on triangles, the edges of the solve whose midpoints ``velocity``
+    holds, when the caller has them, so that the P2 numbering is read from them instead of being built again (the same
+    numbering: checked, and built again when it is not)."""
     velocity = np.asarray(velocity, dtype=float)
     power = size = 0.0
-    for cells, gradients, values, deriv, measure, points, dofs in (_triangles(mesh, axisymmetric) if velocity.shape[1] == 2 else _tetrahedra(mesh)):
+    for cells, gradients, values, deriv, measure, points, dofs in (_triangles(mesh, axisymmetric, edges) if velocity.shape[1] == 2 else _tetrahedra(mesh)):
         t, d, (q, count, k) = len(cells), velocity.shape[1], deriv.shape
         local = velocity[dofs]                                                              # (t, A, d)
         u = np.matmul(values, local)                                                       # (t, Q, d)
@@ -39,7 +41,23 @@ def flow_inertia(mesh, velocity, weight=None, axisymmetric=False):
     return power, size
 
 
-def _triangles(mesh, axisymmetric):
+def _cells(mesh, edges):
+    """The P2 dofs (T, 6) of the triangles, the vertices then ``n`` + the index of each local edge in ``edges``, when
+    ``edges`` are the solve's (sorted, once each, as ``space`` makes them); else ``space(mesh).cells``."""
+    tri = np.asarray(mesh.triangles)
+    n = len(mesh.nodes)
+    if edges is not None:
+        edges = np.asarray(edges, dtype=np.int64)
+        local = np.sort(np.stack([tri[:, list(pair)] for pair in LOCAL_EDGES], axis=1), axis=2).reshape(-1, 2)
+        keys, wanted = edges[:, 0] * n + edges[:, 1], local[:, 0] * n + local[:, 1]
+        at = np.searchsorted(keys, wanted)
+        if (len(edges) and np.all(keys[1:] > keys[:-1]) and np.all(at < len(keys))
+                and np.array_equal(keys[np.minimum(at, len(keys) - 1)], wanted)):
+            return np.concatenate([tri, n + at.reshape(-1, 3)], axis=1)
+    return space(mesh).cells
+
+
+def _triangles(mesh, axisymmetric, edges=None):
     """One block: the cells, grad of the barycentric coordinates (T, 3, 2), values (Q, 6) and derivatives (Q, 6, 3) of the basis, the measure at the
     points, a function that gives the points, and the dofs."""
     grad, area, bary, weights, points = _p2.affine_geometry(mesh)
@@ -51,7 +69,7 @@ def _triangles(mesh, axisymmetric):
         deriv[:, a, a] = 4 * bary[:, a] - 1
     for e, (i, j) in enumerate(LOCAL_EDGES):
         deriv[:, 3 + e, i], deriv[:, 3 + e, j] = 4 * bary[:, j], 4 * bary[:, i]
-    yield np.arange(len(area)), grad, _p2.basis(bary), deriv, measure, lambda: points, space(mesh).cells
+    yield np.arange(len(area)), grad, _p2.basis(bary), deriv, measure, lambda: points, _cells(mesh, edges)
 
 
 def _tetrahedra(mesh):
