@@ -56,3 +56,19 @@ test('numbers near 1 and near the yield strength, and the residual bound',async(
  at.values.factors[0].relative_residual=B.BUCKLING_RESIDUAL_LIMIT*1.01;
  assert.equal(B.isCadBucklingRecord(at),false);
 });
+
+test('a load of 0 is no load before a run, as the server counts it',async()=>{
+ const B=await import(root+'workspace-cad-buckling.mjs');
+ const study=DOC.studies[0];
+ const withLoad=c=>({...structuredClone(DOC),conditions:[DOC.conditions[0],{...DOC.conditions[1],...c}]});
+ const noLoad=(doc,s=study)=>B.bucklingNotes(doc,s).some(n=>n.key==='no_load');
+ assert.equal(noLoad(DOC),false,'1 MPa loads it');
+ assert.equal(noLoad(withLoad({pa:0})),true,'a pressure of 0 Pa is none');
+ const force=({fx,fy,fz})=>withLoad({kind:'force',pa:undefined,fx,fy,fz});
+ assert.equal(noLoad(force({fx:0,fy:0,fz:0})),true,'a force of 0 N is none');
+ assert.equal(noLoad(force({fx:0,fy:0,fz:-10})),false,'a force with one component loads it');
+ assert.equal(noLoad(withLoad({pa:0}),{...study,acceleration_m_s2:[0,0,0]}),true,'a zero acceleration is none');
+ assert.equal(noLoad(withLoad({pa:0}),{...study,acceleration_m_s2:[0,0,-9.80665]}),false,'the weight loads it');
+ const note=B.bucklingNotes(withLoad({pa:0}),study).find(n=>n.key==='no_load');
+ assert.match(note.en,/no pressure or force other than 0 on them/);assert.match(note.ko,/0이 아닌 압력이나 힘도/);
+});
