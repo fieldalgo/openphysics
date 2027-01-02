@@ -559,6 +559,51 @@ def test_a_face_may_lie_off_the_workers_surface_by_its_allowance():
     assert cad_structure._angle(fn(np.array(wall), radial), radial).max() <= 1e-15
 
 
+def test_facet_warnings_name_each_pair_and_its_faces_in_pair_order():
+    """Section 11.9: W-CONTACT-FACETS after the engine's warnings, one per pair whose curved faces took their
+    triangles' normals, in pair order, with params {pair, faces}; none for a pair whose faces all had their own."""
+    from simcase.studio import cad_structure
+    engine = [dict(code="W-CONTACT-COARSE", message="contact pair 0 ...")]
+    got = cad_structure.facet_warnings([(), ("b/f1", "b/f2"), ("c/f3",)], ["~a|b", "~b|c", "~c|d"], engine)
+    assert [w["code"] for w in got] == ["W-CONTACT-COARSE", "W-CONTACT-FACETS", "W-CONTACT-FACETS"]
+    assert got[0] == engine[0] and "params" not in got[0]
+    assert [w["params"] for w in got[1:]] == [dict(pair="~b|c", faces=["b/f1", "b/f2"]), dict(pair="~c|d", faces=["c/f3"])]
+    assert got[1]["message"].startswith("contact pair ~b|c: its curved faces b/f1, b/f2 are solved with their triangles'")
+    assert "element_shape" in got[1]["message"]
+    assert cad_structure.facet_warnings([(), ()], ["~a|b", "~b|c"], []) == []
+
+
+@pytest.mark.parametrize("order", [1, 2, "curved"])
+def test_a_free_form_contact_face_warns_of_its_triangles_at_order_2_on_straight_elements(native, order):
+    """Section 11.9: a free-form contact face takes its triangles' normals; at order 2 on straight elements the record
+    carries W-CONTACT-FACETS naming the pair and the face, at order 1 W-CONTACT-P1-CURVED instead, and on curved
+    elements neither (the six-node faces follow the CAD face)."""
+    import cad_contact_shapes as shapes
+    doc, _ = shapes.free_form(order)
+    out = cad_study.run(doc, shapes.STUDY, 3.0, jobs=Jobs(), reuse=False)
+    assert out.get("ok"), out
+    warnings = out["record"]["values"].get("warnings", [])
+    facets = [w for w in warnings if w["code"] == "W-CONTACT-FACETS"]
+    codes = {w["code"] for w in warnings}
+    if order == 2:
+        (w,) = facets
+        assert w["params"]["pair"] == "~body3|body8" and len(w["params"]["faces"]) == 1, w
+        assert "W-CONTACT-P1-CURVED" not in codes
+    else:
+        assert not facets
+        assert ("W-CONTACT-P1-CURVED" in codes) == (order == 1), warnings
+
+
+def test_an_exact_curved_face_gives_no_facet_warning_at_order_2(native):
+    """Section 11.9: a torus that takes the worker's normals gives no W-CONTACT-FACETS on straight second-order
+    elements."""
+    import cad_contact_shapes as shapes
+    doc, _ = shapes.torus_in_groove(2)
+    out = cad_study.run(doc, shapes.STUDY, 2.0, jobs=Jobs(), reuse=False)
+    assert out.get("ok"), out
+    assert "W-CONTACT-FACETS" not in {w["code"] for w in out["record"]["values"].get("warnings", [])}
+
+
 def test_angles_near_zero_are_measured_to_rounding():
     """Section 11.8 compares a plane's normals exactly: the angle between two unit vectors a rounding apart is of the
     order of the rounding (atan2 of the cross and dot products), where arccos of their dot product gives 2e-8 rad."""
