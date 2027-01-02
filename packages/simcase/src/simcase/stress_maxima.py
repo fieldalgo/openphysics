@@ -127,6 +127,12 @@ _FACES = np.array([[1, 2, 3], [0, 2, 3], [0, 1, 3], [0, 1, 2]])
 _EDGES = np.array([[0, 1, 2, 3], [0, 2, 1, 3], [0, 3, 1, 2], [1, 2, 0, 3], [1, 3, 0, 2], [2, 3, 0, 1]])
 
 
+def _cross(a, b) -> np.ndarray:
+    """``numpy.cross`` of two vectors, without its cost for so few numbers."""
+    (x, y, z), (u, v, w) = a.tolist(), b.tolist()
+    return np.array([y * w - z * v, z * u - x * w, x * v - y * u])
+
+
 class Body:
     """What the solve was given. ``stiffness``: the elastic constants of each region; ``strain``: the free strain (3, 3) of a
     uniform temperature, None without heat; ``held``: (N, 3) bool; ``pulls``: [(faces (F, 3), traction)]; ``surfaces``:
@@ -138,6 +144,7 @@ class Body:
         self.regions = np.zeros(len(self.tets), dtype=int) if mesh.regions is None else np.asarray(mesh.regions)
         self.stiffness, self.held, self.pulls, self.surfaces = stiffness, held, pulls, surfaces
         self._known: dict = {}                                                            # (two nodes) -> ``_judge``
+        self._faces: dict = {}                                                            # (three nodes) -> ``_face``
         self.cuts = {tuple(f) for faces in cuts for f in np.sort(np.asarray(faces), axis=1).tolist()}
         self.stress = [np.zeros((3, 3)) if strain is None else np.einsum("ijkl,kl->ij", c, e)
                        for c, e in zip(stiffness, strain or stiffness)]
@@ -188,12 +195,16 @@ class Body:
 
     def _face(self, f):
         """(the components held on a face, its traction, the number of its curved surface or -1)."""
-        held = tuple(np.flatnonzero(self.held[list(f)].all(axis=0)).tolist())
+        if f in self._faces:
+            return self._faces[f]
+        a, b, c = self.held[list(f)].tolist()
+        held = tuple(i for i in range(3) if a[i] and b[i] and c[i])
         pull = np.zeros(3)
         for known, value in self._pulled():
             if f in known:
                 pull = pull + value
-        return held, pull, self._round(f)
+        self._faces[f] = held, pull, self._round(f)
+        return self._faces[f]
 
     def _pulled(self):
         if not hasattr(self, "_pulls"):
@@ -206,7 +217,7 @@ class Body:
         for k, (centre, radius, axis) in enumerate(self.surfaces or ()):
             d = self.x[list(f)] - centre
             if axis is not None:
-                normal = np.cross(d[1] - d[0], d[2] - d[0])
+                normal = _cross(d[1] - d[0], d[2] - d[0])
                 if abs(normal[axis]) > 0.5 * np.linalg.norm(normal):
                     continue                                                              # a flat face inside the rim
                 d[:, axis] = 0.0
@@ -220,8 +231,10 @@ class Body:
         first = self.x[ring[0][1]] - self.x[i]
         first = first - (first @ along) * along
         first /= np.linalg.norm(first)
-        frame = np.array([first, np.cross(along, first), along])
-        angle = {v: math.atan2((self.x[v] - self.x[i]) @ frame[1], (self.x[v] - self.x[i]) @ frame[0]) for _k, a, b in ring for v in (a, b)}
+        frame = np.array([first, _cross(along, first), along])
+        rim = list({v for _k, a, b in ring for v in (a, b)})
+        away = (self.x[rim] - self.x[i]) @ frame[:2].T
+        angle = {v: math.atan2(q, p) for v, (p, q) in zip(rim, away.tolist())}
         start = {}
         for k, a, b in ring:
             turn = (angle[b] - angle[a]) % (2 * math.pi)
@@ -349,6 +362,8 @@ def find(given: Body, stress):
     stress = np.asarray(stress, dtype=float)
     largest = float(stress.max(initial=0.0))
     if not largest > ROUNDING * max(float(np.abs(c).max()) for c in given.stiffness) or not math.isfinite(largest):
+        return None
+    if stress.min() >= (1 - EVEN) * largest:
         return None
     top = np.flatnonzero(stress >= NEAR * largest)
     if len(top) > MOST:

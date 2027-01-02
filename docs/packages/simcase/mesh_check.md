@@ -164,7 +164,24 @@ elements. Read the stress at a stated distance from the edge, the displacement o
   `mechanics.hygrothermal3d`, `mechanics.cyclic_elasticity3d`, `mechanics.random_vibration3d` and `mechanics.response_spectrum3d` (there for the largest component). Not contact, plasticity, rubber, plates or shells.
 - **With `"mesh_check": true`** it does not come: the check judges the same edges from two meshes.
 - **What it cannot see.** A peak elsewhere today that moves to such an edge on a finer mesh; a corner point where no such edge ends; a real rounding that the document does not draw.
-  A re-entrant edge of less than 30° is taken as part of a polygon drawn for a curve.
+  A re-entrant edge of less than 30° is taken as part of a polygon drawn for a curve. Two heated materials of nearly equal stiffness: the stress at their border can grow by about 10 %
+  with each halving although L is above 0.957.
+
+Checks N1 to N7, fixed before the code. Random documents of 26 kinds (forces and heat; held ends, notches, layers, chips, holes, cavities, posts) were solved on their own mesh and on
+that mesh split two to four times. The largest stress counts as growing where the last splitting still adds 3 % and at least three quarters of what the one before added. Each set of 312 was used once; the rule was
+changed after the first two (no note where the stress is even; 1.5 in place of 1 element).
+
+| Check | Case | Threshold | Measured |
+|---|---|---|---|
+| N1 growing stresses that are told | the third set, 143 documents; the sets before: 139 of 145 and 148 of 156 | 95 % | 131, 91.6 % (**registered, not met**); 95.9 and 94.9 % before |
+| N2 false notes where the stress settles | the third set, 169 documents; the sets before: 10 of 167 and 5 of 156 | 5 % | 10, 5.9 % (**registered, not met**); 6.0 and 3.2 % before |
+| N4 the place | the peak of the finest whole mesh within two elements of the line that the note names, third set | 95 % | 108 of 131, 82 % (**registered, not met**); all 131 at an edge of the same kind and exponent, often the opposite one |
+| N5 the examples | the seven elastic ones of the [list of growing values](example_accuracy.md#values-that-grow-with-every-refinement) | all told | all; two more, whose stress also grows |
+| N6 the answers | 25 examples, 160 files, before and after | the same but for the two lines of the note | the same |
+| N7 the cost | five documents of 17,000 to 39,000 tetrahedra | 2 % of the run | 0.02 to 1.7 % |
+
+Of the 12 missed in the third set, about half had their largest stress elsewhere on the document's own mesh, four have an exact limit and were counted as growing because their meshes are too coarse,
+and two or three are heated layers as above. Of the 10 false notes, five stand at an edge whose exact stress has no limit, where the growth on these meshes was 8 to 15 % and falling.
 
 ## Summary
 

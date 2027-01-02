@@ -1,0 +1,10 @@
+{
+ "durations": {
+  "longest_test": {
+   "tests/simcase/test_stress_maxima.py": 6.3
+  },
+  "seconds": {
+   "tests/simcase/test_stress_maxima.py": 40.0
+  }
+ }
+}
