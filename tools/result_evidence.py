@@ -58,7 +58,6 @@ CHAINS = {
         ("electric.steady3d", "thermal.steady3d"), ("thermal.steady3d", "mechanics.thermoelastic3d")]),
     "temperature-feedback": ("A conductivity that follows the temperature", [("thermal.steady3d", "electric.steady3d")]),
     "cooled-part": ("A part that a fluid cools", [("thermal.conjugate3d", "mechanics.thermoelastic3d")]),
-    "cooled-part-2d": ("A cooled part in 2D", [("thermal.conjugate2d", "mechanics.thermoelastic2d")]),
     "cooled-current": ("A part that a current heats and a fluid cools", [("electric.steady3d", "thermal.conjugate3d")]),
     "cooled-feedback": ("A cooled conductor whose conductivity follows the temperature", [("thermal.conjugate3d", "electric.steady3d")]),
 }
@@ -66,6 +65,7 @@ CHAINS = {
 OTHER_SECTIONS = {
     "Validation": "heat into the optical modes on 2D regions, which has no evidence data yet",
     "DC conduction → Joule heating → thermal expansion": "the same connections on 2D regions, which have no evidence data yet",
+    "A cooled part in 2D": "the cooled part on 2D regions, whose types have no evidence data yet",
     "Heat → n(T) → optical modes": "the optical modes on 2D regions, which have no evidence data yet",
     "Sweeps: one value, several points": "how the points of a sweep are run and saved, not what a point's physics gives",
 }

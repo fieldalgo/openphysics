@@ -50,8 +50,7 @@ A summary of five lines comes first, then:
 the first, the second and the fourth, also with [a conductivity that follows the temperature](../packages/simcase/multiphysics_document.md#a-conductivity-that-follows-the-temperature). Of [a part that a fluid cools](../packages/simcase/multiphysics_document.md#a-part-that-a-fluid-cools),
 also [heated by a current](../packages/simcase/multiphysics_document.md#a-part-that-a-current-heats-and-a-fluid-cools) whose conductivity may
 [follow the temperature](../packages/simcase/multiphysics_document.md#a-cooled-conductor-whose-conductivity-follows-the-temperature),
-it knows the connections, the current and the structure, not yet `thermal.conjugate3d` itself. Of
-[a cooled part in 2D](../packages/simcase/multiphysics_document.md#a-cooled-part-in-2d) it knows the connection only. What is recorded about one connection is
+it knows the connections, the current and the structure, not yet `thermal.conjugate3d` itself. What is recorded about one connection is
 not said of another; a passage that belongs to none in particular is shown and marked so. Every other type is said to have "no evidence data yet", which speaks neither for nor
 against it; its warnings are still shown. The command does not read the records that Studio keeps; Studio
 shows the same about them itself.
