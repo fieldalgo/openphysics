@@ -220,7 +220,7 @@ export function createCadHeatControls(){
     const box=element('div','');box.id=`${prefix}-sizes-text`;box.setAttribute('role','status');
     const p=t=>{const x=element('p','');cadText(x,t);return x;};
     if(sizes.refusal)box.append(p(sizes.words));
-    else{for(const e of sizes.sizes)box.append(p(sizeLine(e,doc)));if(sizes.verdict){const v=p(sizes.verdict);v.dataset.verdict=sizes.verdict.key;box.append(v);}}
+    else{for(const e of sizes.sizes)box.append(p(sizeLine(e,doc,study)));if(sizes.verdict){const v=p(sizes.verdict);v.dataset.verdict=sizes.verdict.key;box.append(v);}}
     if(sizes.verdict?.key==='fewer'){
      const use=element('button',word(`Use ${sizes.verdict.h_mm} mm`,`${sizes.verdict.h_mm} mm 쓰기`));use.type='button';use.id=`${prefix}-sizes-use`;
      use.onclick=()=>{const input=document.querySelector('#cad-mesh-form [name=mesh-size-mm]');if(!input)return;

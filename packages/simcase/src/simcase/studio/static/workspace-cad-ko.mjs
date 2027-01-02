@@ -880,7 +880,7 @@ function bucklingRefusal(p) {
   }
 }
 
-function contactRefusal(p, doc) {
+function contactRefusal(p, doc, studyKind = null) {
   const who = andList(shownBodies(doc, p.bodies)), one = (p.bodies ?? []).length === 1;
   const pairs = (p.pairs ?? []).map(t => pairText(doc, t)).join(', ');
   const n = x => Number(x).toLocaleString('en-US'), nk = x => Number(x).toLocaleString('ko-KR');
@@ -919,9 +919,22 @@ function contactRefusal(p, doc) {
       return [`An internal check of the contact solve failed for the pair in contact ${pair}: this is a fault in OpenPhysics, not in the model, and nothing was solved. Please report it with the model file.`,
         `접촉 쌍 ${pair}에서 접촉 풀이의 내부 검사가 실패했습니다. 모델이 아니라 OpenPhysics의 결함이며, 아무것도 풀지 않았습니다. 모델 파일과 함께 알려 주세요.`];
     }
-    case 'contact_kind':
-      return [`A thermo-structural study cannot solve a pair in contact${pairs ? ` (${pairs})` : ''} in this version: contact is not solved together with heat and stress. Set the pair to bonded or separated for this study, or leave one of its bodies out under Bodies solved.`,
-        `이 버전에서 열-구조 스터디는 접촉 쌍${pairs ? `(${pairs})` : ''}을 풀 수 없습니다. 접촉을 열, 응력과 함께 풀지 않기 때문입니다. 이 스터디에서는 그 쌍을 접합이나 분리로 두거나 푸는 바디에서 한 바디를 빼세요.`];
+    case 'contact_kind': {
+      // the kind that refused: the study's when the caller names it, else the one kind of the document that refuses
+      // contact (a thermo-structural or a buckling study, version 17 sections 11.4 and 17.5), neither named when it has both
+      const refusing = [...new Set((doc?.studies ?? []).map(x => x?.kind).filter(k => k === 'thermo_structural' || k === 'buckling'))];
+      // (with no document to go by, the thermo-structural study, the only kind that refused it before buckling)
+      const kind = studyKind ?? (refusing.length === 1 ? refusing[0] : refusing.length ? null : 'thermo_structural');
+      const them = pairs ? [` (${pairs})`, `(${pairs})`] : ['', ''];
+      const todo = ['Set the pair to bonded or separated for this study, or leave one of its bodies out under Bodies solved.', '이 스터디에서는 그 쌍을 접합이나 분리로 두거나 푸는 바디에서 한 바디를 빼세요.'];
+      if (kind === 'buckling')
+        return [`A buckling study cannot solve a pair in contact${them[0]} in this version: buckling with contact is not built, and treating the pair as separated would let a part held only by pressing lose that hold. ${todo[0]}`,
+          `이 버전에서 좌굴 스터디는 접촉 쌍${them[1]}을 풀 수 없습니다. 접촉이 있는 좌굴은 아직 없고, 그 쌍을 분리로 다루면 눌러서만 붙들린 부품이 그 붙듦을 잃기 때문입니다. ${todo[1]}`];
+      if (kind === 'thermo_structural')
+        return [`A thermo-structural study cannot solve a pair in contact${them[0]} in this version: contact is not solved together with heat and stress. ${todo[0]}`,
+          `이 버전에서 열-구조 스터디는 접촉 쌍${them[1]}을 풀 수 없습니다. 접촉을 열, 응력과 함께 풀지 않기 때문입니다. ${todo[1]}`];
+      return [`This study cannot solve a pair in contact${them[0]} in this version. ${todo[0]}`, `이 버전에서 이 스터디는 접촉 쌍${them[1]}을 풀 수 없습니다. ${todo[1]}`];
+    }
     case 'contact_memory': {
       // version 17 section 11.10: at order 2 the count is the smaller of the factor's and the solve without a factor's,
       // so neither fits; without PyAMG on the server (params.iterative "unavailable", need_mb then the factor's) only the
@@ -1615,8 +1628,11 @@ export function listLimitWords(path, count, limit, doc = null) {
   return [en, ko];
 }
 
-export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {kept: keptModel = true, during = null, h_mm = null} = {}) {
+export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {kept: keptModel = true, during = null, h_mm = null, study = null} = {}) {
   const p = params ?? {}, at = cadPathSubject(doc, path);
+  // the kind of the study the refused run or estimate was for (`study`, its object or ID, else the refusal's own study):
+  // a buckling study takes no first order and has its own words for a pair in contact (cad_document_v17.md section 17)
+  const studyKind = (study && typeof study === 'object' ? study : (doc?.studies ?? []).find(x => x?.id === (study ?? p.study)))?.kind ?? null;
   const where = at ? [` (${at.en})`, ` (${at.ko})`] : ['', ''];
   // a worker refusal: where Studio found the worker, or looked (params.worker, from GET /api/model3d/cad/worker)
   const found = p.worker ? (w => [` ${w.en}`, ` ${w.ko}`])(workerWhere(p.worker)) : ['', ''];
@@ -2135,10 +2151,10 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
       // version 16 section 15.6: at element_order 2, the estimated displacement unknowns before meshing
       if (p.reason === 'unknowns')
         return held
-          ? pair(`Second-order elements would need about ${has ? `${n(p.estimate)} unknowns, more than the ${n(p.limit)} the solver takes` : 'more unknowns than the solver takes'}.${held[0]} Remove small features (Clean-up and regions › Remove small features) or use element order 1.`,
-            `2차 요소로는 미지수가 ${has ? `약 ${nk(p.estimate)}개로, 풀이기가 받는 ${nk(p.limit)}개를 넘습니다` : '풀이기가 받는 수를 넘습니다'}.${held[1]} 작은 형상을 지우거나(정리와 영역 › 작은 형상 지우기) 요소 차수를 1로 하세요.`, false)
-          : pair(`Second-order elements would need about ${has ? `${n(p.estimate)} unknowns, more than the ${n(p.limit)} the solver takes` : 'more unknowns than the solver takes'}. Use a larger mesh size or element order 1.`,
-            `2차 요소로는 미지수가 ${has ? `약 ${nk(p.estimate)}개로, 풀이기가 받는 ${nk(p.limit)}개를 넘습니다` : '풀이기가 받는 수를 넘습니다'}. 메시 크기를 키우거나 요소 차수를 1로 하세요.`, false);
+          ? pair(`Second-order elements would need about ${has ? `${n(p.estimate)} unknowns, more than the ${n(p.limit)} the solver takes` : 'more unknowns than the solver takes'}.${held[0]} ${studyKind === 'buckling' ? 'Remove small features (Clean-up and regions › Remove small features).' : 'Remove small features (Clean-up and regions › Remove small features) or use element order 1.'}`,
+            `2차 요소로는 미지수가 ${has ? `약 ${nk(p.estimate)}개로, 풀이기가 받는 ${nk(p.limit)}개를 넘습니다` : '풀이기가 받는 수를 넘습니다'}.${held[1]} ${studyKind === 'buckling' ? '작은 형상을 지우세요(정리와 영역 › 작은 형상 지우기).' : '작은 형상을 지우거나(정리와 영역 › 작은 형상 지우기) 요소 차수를 1로 하세요.'}`, false)
+          : pair(`Second-order elements would need about ${has ? `${n(p.estimate)} unknowns, more than the ${n(p.limit)} the solver takes` : 'more unknowns than the solver takes'}. ${studyKind === 'buckling' ? 'Use a larger mesh size: a buckling study is solved at second order only.' : 'Use a larger mesh size or element order 1.'}`,
+            `2차 요소로는 미지수가 ${has ? `약 ${nk(p.estimate)}개로, 풀이기가 받는 ${nk(p.limit)}개를 넘습니다` : '풀이기가 받는 수를 넘습니다'}. ${studyKind === 'buckling' ? '메시 크기를 키우세요. 좌굴 스터디는 2차로만 풉니다.' : '메시 크기를 키우거나 요소 차수를 1로 하세요.'}`, false);
       // version 12: the calibrated memory estimate, in MB
       // version 16 section 21.4: the memory refusal carries the count's keys, worded by the same rule
       if (p.reason === 'memory') {
@@ -2208,6 +2224,10 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
       const m = materialName(doc, p.material), [pe, pk] = PROPERTIES[p.property] ?? [String(p.property ?? 'a property'), String(p.property ?? '속성')];
       if (p.reason === 'no_temperature') {
         const st = (doc?.studies ?? []).find(x => x.id === p.study), sn = st?.name ? [` (${st.name})`, `(${st.name})`] : ['', ''];
+        // version 17 section 17.3: a buckling study reads no temperature, so the advice is one number, not another kind
+        if (st?.kind === 'buckling')
+          return pair(`The ${pe} of material ${p.material ?? ''}${m[0]} is a table against temperature, and buckling study ${p.study ?? ''}${sn[0]} takes no temperature to read it at. Give the property as one number for this study.`.replace(/ {2,}/g, ' '),
+            `재료 ${p.material ?? ''}${m[1]}의 ${pk}${subject(pk)} 온도에 대한 표인데, 좌굴 스터디 ${p.study ?? ''}${sn[1]}는 표를 읽을 온도를 쓰지 않습니다. 이 스터디에서는 속성을 수 하나로 주세요.`.replace(/ {2,}/g, ' '), false);
         return pair(`The ${pe} of material ${p.material ?? ''}${m[0]} is a table against temperature, and study ${p.study ?? ''}${sn[0]} solves no temperature to read it at. Run it in a ${p.property === 'electrical_conductivity' ? 'Joule' : 'thermo-structural'} study, or give the property as a number.`.replace(/ {2,}/g, ' '),
           `재료 ${p.material ?? ''}${m[1]}의 ${pk}${subject(pk)} 온도에 대한 표인데, 스터디 ${p.study ?? ''}${sn[1]}는 표를 읽을 온도를 풀지 않습니다. ${p.property === 'electrical_conductivity' ? '줄 발열' : '열-구조'} 스터디에서 실행하거나 속성을 수로 주세요.`.replace(/ {2,}/g, ' '), false);
       }
@@ -2289,8 +2309,8 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
       const has = Number.isFinite(p.values) && Number.isFinite(p.limit);
       // version 16 section 15.6: at element_order 2, the unknowns of the mesh made (3 × (nodes + edges))
       if (p.reason === 'unknowns')
-        return pair(`The mesh is made, but second-order elements on it have ${has ? `${n(p.values)} unknowns, more than the ${n(p.limit)} the solver takes` : 'more unknowns than the solver takes'}. Use a larger mesh size or element order 1.`,
-          `메시는 만들었지만 그 위의 2차 요소는 미지수가 ${has ? `${nk(p.values)}개로, 풀이기가 받는 ${nk(p.limit)}개를 넘습니다` : '풀이기가 받는 수를 넘습니다'}. 메시 크기를 키우거나 요소 차수를 1로 하세요.`, false);
+        return pair(`The mesh is made, but second-order elements on it have ${has ? `${n(p.values)} unknowns, more than the ${n(p.limit)} the solver takes` : 'more unknowns than the solver takes'}. ${studyKind === 'buckling' ? 'Use a larger mesh size: a buckling study is solved at second order only.' : 'Use a larger mesh size or element order 1.'}`,
+          `메시는 만들었지만 그 위의 2차 요소는 미지수가 ${has ? `${nk(p.values)}개로, 풀이기가 받는 ${nk(p.limit)}개를 넘습니다` : '풀이기가 받는 수를 넘습니다'}. ${studyKind === 'buckling' ? '메시 크기를 키우세요. 좌굴 스터디는 2차로만 풉니다.' : '메시 크기를 키우거나 요소 차수를 1로 하세요.'}`, false);
       // version 14 (cad_document_v14.md section 9): the solve child reached the memory cap while solving
       // ({limit, mechanism, peak_mb}; mechanism and peak_mb null for the listed OpenBLAS abort), no record saved
       if (p.reason === 'memory' && Object.hasOwn(p, 'mechanism')) {
@@ -2392,7 +2412,7 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
     }
     case 'CAD_STRUCTURE': {
       // version 17 section 11.9: the refusals of a study with a pair in contact, each with what to do
-      const contactWords = contactRefusal(p, doc);
+      const contactWords = contactRefusal(p, doc, studyKind);
       if (contactWords) return pair(contactWords[0], contactWords[1], false);
       // version 17 section 17.8: the refusals of a buckling study, in plain words
       const bucklingWords = bucklingRefusal(p);
