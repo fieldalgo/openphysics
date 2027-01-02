@@ -51,8 +51,8 @@ class Contacts:
     """The contacts of one mesh: of tetrahedra (``mesh.tets``) or triangles (``mesh.triangles``) with their regions. What a level
     of conductivities shows is kept, so that the times of a history ask once, and so are the slopes of the cells and their bodies."""
 
-    def __init__(self, mesh):
-        self.mesh, self.n = mesh, int(mesh.num_nodes)
+    def __init__(self, mesh, ratio=RATIO):
+        self.mesh, self.n, self.ratio = mesh, int(mesh.num_nodes), ratio
         self.cells = np.sort(np.asarray(mesh.tets if hasattr(mesh, "tets") else mesh.triangles, dtype=np.int64), axis=1)
         self.corners = self.cells.shape[1]                                                # 4 of a tetrahedron, 3 of a triangle
         if self.corners == 4:
@@ -195,7 +195,7 @@ class Contacts:
         """For each region's conductivity (its geometric mean, where it follows a temperature), the cells of the regions that
         conduct at least as well, and those of the regions within ``RATIO`` of it, which may join them."""
         if self._level is None or not np.array_equal(self._level[0], conductivity):
-            self._level = np.array(conductivity), _levels(self.mesh, conductivity)
+            self._level = np.array(conductivity), _levels(self.mesh, conductivity, self.ratio)
         return self._level[1]
 
     def _gradients(self):
@@ -364,7 +364,7 @@ def find(mesh):
     return None
 
 
-def _levels(mesh, conductivity):
+def _levels(mesh, conductivity, ratio=RATIO):
     """For each region's conductivity (its geometric mean, where it follows a temperature), the cells of the regions that
     conduct at least as well, and those of the regions within ``RATIO`` of it, which may join them."""
     regions, logs = np.asarray(mesh.regions), np.log(np.asarray(conductivity, dtype=float))
@@ -373,7 +373,7 @@ def _levels(mesh, conductivity):
     seen, out = set(), []
     for level in sorted(set(mean[count > 0].tolist()), reverse=True):
         # two values that rounding alone parts are one
-        joined, joining = ((mean >= limit * (1 - 1e-9)) & (count > 0) for limit in (level, level / RATIO))
+        joined, joining = ((mean >= limit * (1 - 1e-9)) & (count > 0) for limit in (level, level / ratio))
         if (key := (joined.tobytes(), joining.tobytes())) not in seen:
             seen.add(key)
             out.append((joined[regions], joining[regions]))

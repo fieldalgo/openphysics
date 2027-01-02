@@ -22,7 +22,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import _contact_currents
+from . import _contact_currents, _mhd_contact
 from . import em_axisymmetric as common
 from . import flow2d, results_common
 from ._shared_boundaries import refuse_contradictions
@@ -601,6 +601,7 @@ def solve(doc, mesh, region_materials):
         _contact_currents.flag_duct(doc, mesh, kwargs, solved)
     else:
         _flag_flow(doc, path, mesh, solved)
+        _mhd_contact.flag(doc, mesh, kwargs, solved)
     return solved, kwargs, taken, mesh, split
 
 
