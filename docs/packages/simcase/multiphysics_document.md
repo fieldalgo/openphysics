@@ -942,7 +942,7 @@ point. Its `study` has the `parameter`, the `values` in SI and the `points`, in 
 `point_<k>` is always a whole result. What a point is told
 is added to the sweep's `diagnostics` as `point k (value): …`, once per code and path; each
 point's own `summary.json` has all of it. The warnings are not given as Python warnings. The output folder must not exist yet, so no point of an
-earlier sweep can be taken for one of this. A point that could not be saved whole is left as
+earlier sweep can be taken for one of this; only [`resume=True`](#python) goes on in one. A point that could not be saved whole is left as
 `point_<k>.partial`. With workers it is removed, unless the sweep's own process was killed.
 
 Checks S1 to S11, fixed before the sweep was written
@@ -1050,6 +1050,10 @@ result.save("heated_slab_results")
 saves each point as it ends and holds none, as `simcase run` does; the files are the same. Without it, points that use a mesh or a flow again share that
 object, so do not change its arrays. With `outdir`, `workers=2` solves the
 points in two processes; a script then does its work under `if __name__ == "__main__":`, because every process imports it.
+`resume=True` goes on in the folder of a sweep that was ended: `multiphysics.run(doc, outdir="volts", resume=True)` keeps the points that are
+`done` or `refused` there and solves the others. The folder is then that of a sweep in one go but for the times and the `reused` lists; the log
+of a point can differ as it does with workers. Another document than the folder's `model.json` is refused and nothing there is changed.
+Whether the folder is of the same version of simcase is for you to know: points of two versions can differ.
 `multiphysics_sweep.swept_quantity(tree, parameter)` gives the written value and the name of its quantity when a sweep can vary
 `parameter`, else None.
 

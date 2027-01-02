@@ -33,6 +33,10 @@
    </fieldset>
    <p id="preview" class="note" aria-live="polite"></p>
    <p id="values-problem" class="problem" role="alert" hidden></p>
+   <label class="wide"><input type="checkbox" id="keep-fields"> <span data-words="keep_fields">Keep each point's distributions, to look at them here</span></label>
+   <p id="keep-note" class="note"></p>
+   <label><span data-words="workers">Points at once</span> <select id="workers"></select></label>
+   <p id="workers-note" class="note"></p>
    <div class="run-line"><button id="run" type="submit" data-words="run" disabled>Solve all points</button></div>
   </form>
   <details id="told" hidden><summary></summary><ul></ul></details>
@@ -44,7 +48,9 @@
    <div class="run-list"><label><span data-words="runs">Sweeps on this computer</span> <select id="runs"></select></label>
     <button id="remove" type="button" data-words="remove">Remove</button></div>
    <div id="progress-line"><progress id="progress" max="1" value="0"></progress> <span id="status" role="status"></span>
-    <button id="stop" type="button" data-words="stop" hidden>Stop</button></div>
+    <button id="stop" type="button" data-words="stop" hidden>Stop</button>
+    <button id="go-on" type="button" hidden></button></div>
+   <p id="reduced" class="note" hidden></p>
    <p id="run-note" class="note"></p>
    <p id="run-error" class="problem" role="alert" hidden></p>
    <div class="run-list"><label><span data-words="number">Number to show</span> <select id="number"></select></label>
@@ -52,7 +58,21 @@
     <a id="csv" class="button" download hidden data-words="csv">Download table (CSV)</a></div>
    <div id="plot" class="plot"></div>
    <div id="table" class="table-wrap" role="region" tabindex="0" data-label="points_table"></div>
-   <section id="point" aria-labelledby="point-heading" hidden><h3 id="point-heading" tabindex="-1"></h3><div id="point-body"></div></section>
+   <section id="point" aria-labelledby="point-heading" hidden><h3 id="point-heading" tabindex="-1"></h3>
+    <section id="map" aria-labelledby="map-heading" hidden><h4 id="map-heading" data-words="map">Distribution</h4>
+     <p id="map-none" class="note" hidden></p>
+     <div id="map-view">
+      <div class="run-list"><label><span data-words="map_physics">Physics</span> <select id="map-physics"></select></label>
+       <label><span data-words="map_field">Quantity</span> <select id="map-field"></select></label>
+       <label><input type="checkbox" id="map-same" checked> <span data-words="map_same">Same colors at every point</span></label></div>
+      <div class="run-list"><button id="map-back" type="button" data-words="map_back">Previous point</button>
+       <button id="map-next" type="button" data-words="map_next">Next point</button> <span id="map-at" role="status"></span></div>
+      <div id="map-stage" class="stage"></div>
+      <div class="scale"><span id="map-low"></span><span id="map-bar"></span><span id="map-high"></span></div>
+      <p id="map-range" class="note"></p>
+      <p id="map-problem" class="problem" role="alert" hidden></p>
+     </div></section>
+    <div id="point-body"></div></section>
   </div>
  </section>
 </main>

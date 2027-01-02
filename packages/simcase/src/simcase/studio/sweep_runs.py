@@ -16,10 +16,15 @@ Runs are kept on this computer, so they outlive the page and the server:
 - **Where.** ``OPENPHYSICS_STUDIO_SWEEPS``, otherwise ``openphysics/sweeps`` under ``$XDG_CACHE_HOME`` or ``~/.cache``
   (``%LOCALAPPDATA%`` on Windows). A run's folder has ``run.json`` (its state), ``document.json`` (the text that was
   solved), ``held`` and ``result`` (what ``simcase run`` would write).
-- **Stop** ends the process. The engine replaces ``summary.json`` and ``sweep.csv`` whole after every point, and a folder
+- **Several points at once.** ``workers`` is that of ``simcase run --workers``: the engine solves the points in processes of its
+  own and starts only as many as the memory holds. Without it the points are solved one after another.
+- **The distributions** of a solved point are drawn from its files (``sweep_maps``).
+- **Stop** ends the process; with workers it is first asked to end them. The engine replaces ``summary.json`` and ``sweep.csv`` whole after every point, and a folder
   ``point_<k>`` is a whole point, so the points that ended before the stop stay.
 - **A server that is gone.** The child watches its parent and ends with it. It holds a lock on ``held`` while it lives: a
   run that says ``running`` and whose lock is free was interrupted, and its solved points are shown.
+- **Going on.** ``resume`` solves the points that a run left, in the same folder (``multiphysics.run(..., resume=True)``), with the
+  simcase that solved the others: run.json has its version.
 - **How many.** One sweep runs at a time. The newest ``MAX_KEPT`` are kept; a run that another server is solving is
   never removed.
 """
@@ -31,6 +36,7 @@ import multiprocessing
 import os
 import re
 import shutil
+import sys
 import tempfile
 import threading
 import time
@@ -46,9 +52,10 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from starlette.background import BackgroundTask
 
 from physmat import units
-from simcase import Document, DocumentError, examples, multiphysics, reader, sweep_values, swept_quantity
+from simcase import Document, DocumentError, __version__, available_bytes, examples, multiphysics, reader, sweep_values, swept_quantity
 
 from . import limits
+from . import sweep_maps
 from .bodies import USER_FACING, diagnostics as coded, exact_json, unexpected
 from .child_end import stop as end_process
 
@@ -69,6 +76,16 @@ FOLDER = "OPENPHYSICS_STUDIO_SWEEPS"
 RUN_ID = re.compile(r"sw-[0-9]{14}-[0-9a-f]{6}")
 POINT = re.compile(r"point_[0-9]{4,}")
 BUSY = "A sweep is running; wait for it to finish or stop it."
+#: seconds that a run with workers has to end them when it is asked to stop, before its process is ended
+ASKED = 3.0
+#: why the points that a run left are not solved in its folder
+GOING_ON = {
+    "running": "This sweep is running.",
+    "complete": "Every point of this sweep has ended; there is nothing left to solve.",
+    "version": "This sweep was solved by another version of simcase. Its other points could differ from those solved now: solve all "
+               "points again.",
+    "document": "The files of this sweep are of two documents: solve all points again.",
+}
 UNKNOWN = "There is no such sweep on this computer; it may have been removed."
 ENDED = "The sweep's process ended without a result; the points solved before that are kept."
 #: the shipped documents the page offers, each with a sweep written into it
@@ -180,7 +197,7 @@ def check(text) -> dict:
            "diagnostics": [], "points": []}
     if not kind["ok"]:
         return out
-    out["parameters"], out["sweep"] = parameters(tree), written_values(tree)
+    out["parameters"], out["sweep"], out["save_fields"] = parameters(tree), written_values(tree), saves_fields(tree)
     count = len(out["sweep"]["values"]) if out["sweep"] else 0
     if count > MAX_POINTS:
         out["too_many"] = {"points": count, "limit": MAX_POINTS}
@@ -206,6 +223,8 @@ def write(body: dict) -> dict:
     if not joined(tree)["ok"]:
         raise Refused(400, "only a document with physics joined by couplings is swept here")
     parameter, unit = body.get("parameter"), body.get("unit")
+    if "save_fields" in body:
+        return _keeping(tree, body["save_fields"])
     known = {p["path"]: p for p in parameters(tree)}
     if not isinstance(parameter, str) or parameter not in known:
         raise Refused(400, f"{parameter!r} is not one quantity of a physics entry of this document")
@@ -225,6 +244,21 @@ def write(body: dict) -> dict:
     written = {**tree, "study": study}
     text = reader.dumps(written, indent=2, ensure_ascii=False) + "\n"
     return {"text": text, "values": [str(n) for n in numbers], "check": check(text)}
+
+
+def saves_fields(tree: dict) -> bool:
+    """Whether a run of this document saves its arrays: the format's default is that it does."""
+    results = tree.get("results")
+    return not (isinstance(results, dict) and results.get("save_fields") is False)
+
+
+def _keeping(tree: dict, save) -> dict:
+    """``{"text", "check"}``: the document with ``results.save_fields``; only that changes."""
+    results = tree.get("results")
+    if not isinstance(save, bool) or not (results is None or isinstance(results, dict)):
+        raise Refused(400, "save_fields is true or false, and results is a block of the document")
+    text = reader.dumps({**tree, "results": {**(results or {}), "save_fields": save}}, indent=2, ensure_ascii=False) + "\n"
+    return {"text": text, "check": check(text)}
 
 
 def example(name: str) -> dict:
@@ -303,8 +337,13 @@ def _load(path: Path):
 
 # ----------------------------------------------------------------------------- the child
 
-def child(folder: str, conn) -> None:
-    """In a spawn child: the run of ``simcase run`` on the folder's document, its events sent to the server."""
+class _Stop(Exception):
+    """Raised from the engine's progress callback: the user stops a run that has workers."""
+
+
+def child(folder: str, conn, workers=None) -> None:
+    """In a spawn child: the run of ``simcase run`` on the folder's document, its events sent to the server. Where an earlier
+    run left points in ``result``, it goes on with the others."""
     folder = Path(folder)
     handle = open(folder / "held", "r+b")            # noqa: SIM115 - held until the process ends
     parent = multiprocessing.parent_process()
@@ -312,14 +351,24 @@ def child(folder: str, conn) -> None:
     def watch():
         parent.join()                                # the server is gone: nobody reads this run, and nobody can stop it
         os._exit(1)
+
+    def tell(event):
+        conn.send(("event", event))
+        if conn.poll():                              # the server sends one thing: stop
+            raise _Stop
     if parent is not None:
         threading.Thread(target=watch, daemon=True).start()
     try:
         _take(handle)
+        handle.seek(0)
+        handle.write(b"\1")                          # the lock was taken: from here on a free lock means that the run is over
+        handle.flush()
         doc = Document.loads((folder / "document.json").read_bytes())
-        result = multiphysics.run(doc, verbose=False, on_event=lambda event: conn.send(("event", event)),
-                                  outdir=folder / "result")
+        result = multiphysics.run(doc, verbose=False, on_event=tell, outdir=folder / "result", workers=workers,
+                                  resume=True)
         conn.send(("done", {"refused": result.refused}))
+    except _Stop:
+        conn.send(("stopped", None))
     except Exception as exc:                         # noqa: BLE001 - Studio's policy: a refusal keeps its words
         conn.send(("failed", {"detail": str(exc) if isinstance(exc, (*USER_FACING, OSError)) else
                               unexpected(exc, "sweep"), "type": type(exc).__name__}))
@@ -332,14 +381,20 @@ def child(folder: str, conn) -> None:
 class Live:
     """What only this server knows of a run it is solving: the process, and where it is."""
 
-    def __init__(self, process):
+    def __init__(self, process, conn=None, workers=None):
         self.process, self.started, self.stopping = process, time.monotonic(), False
+        self.conn, self.workers, self.at_work, self.reduced = conn, workers, [], None
         self.point, self.point_started, self.physics, self.loop = None, None, [], None
 
     def event(self, event: dict) -> None:
         kind = event.get("event")
         if kind == "point_started":
             self.point, self.point_started, self.physics, self.loop = event["point"], time.monotonic(), [], None
+            self.at_work = sorted({*self.at_work, event["point"]})
+        elif kind == "points_running":
+            self.at_work = list(event["points"])
+        elif kind == "workers_reduced":
+            self.reduced = {k: event[k] for k in ("asked", "workers", "peak_bytes", "available_bytes")}
         elif kind in ("physics_started", "loop_started"):
             named = event["physics"]
             self.physics, self.loop = list(named) if isinstance(named, (list, tuple)) else [named], None
@@ -347,6 +402,7 @@ class Live:
             self.loop = event.get("iteration")
         elif kind == "point_finished":
             self.physics, self.loop = [], None
+            self.at_work = [k for k in self.at_work if k != event["point"]]
 
 
 def _named(parent: Path, form: re.Pattern, name: str) -> Path | None:
@@ -365,6 +421,7 @@ class SweepRuns:
         self.lock = threading.RLock()
         self.live: dict[str, Live] = {}
         self.context = multiprocessing.get_context("spawn")
+        self.maps = sweep_maps.Maps()
 
     def _folder(self, run_id) -> Path:
         folder = _named(root(), RUN_ID, run_id)
@@ -372,7 +429,8 @@ class SweepRuns:
             raise Refused(404, UNKNOWN)
         return folder
 
-    def start(self, text) -> dict:
+    def start(self, text, workers=None) -> dict:
+        workers = checked_workers(workers)
         found = check(text)
         if "too_many" in found:
             raise Refused(400, f"this sweep has {found['too_many']['points']} points; this page solves at most {MAX_POINTS}. "
@@ -394,18 +452,66 @@ class SweepRuns:
                 (folder / "document.json").write_bytes(text.encode("utf-8"))
                 (folder / "held").write_bytes(b"\0")
                 state = {"run": run_id, "name": found["name"], "created": now.isoformat(timespec="seconds"), "status": "running",
-                         "parameter": found["sweep"]["parameter"], "points": found["points"]}
+                         "parameter": found["sweep"]["parameter"], "points": found["points"], "version": __version__}
                 _replace(folder / "run.json", json.dumps(state, ensure_ascii=False))
-                receive, send = self.context.Pipe(duplex=False)
-                process = self.context.Process(target=child, args=(str(folder), send), daemon=True)
-                process.start()
+                self._launch(run_id, folder, workers)
             except BaseException:
                 shutil.rmtree(folder, ignore_errors=True)
                 raise
-            send.close()
-            self.live[run_id] = live = Live(process)
-        threading.Thread(target=self._wait, args=(run_id, folder, live, receive), daemon=True).start()
         return {"run": run_id, "status": "running"}
+
+    def _launch(self, run_id, folder, workers) -> None:
+        """Start the process of a run whose folder is ready, and follow it. The caller holds the lock."""
+        here, there = self.context.Pipe()
+        # not a daemon, which could have no workers of its own: ``shutdown`` ends it when the server exits, and it ends with a
+        # server that is killed
+        process = self.context.Process(target=child, args=(str(folder), there, workers), daemon=False)
+        process.start()
+        there.close()
+        self.live[run_id] = live = Live(process, here, workers)
+        threading.Thread(target=self._wait, args=(run_id, folder, live, here), daemon=True).start()
+
+    def resume(self, run_id, workers=None) -> dict:
+        """Solve the points that a run left, in its own folder."""
+        workers = checked_workers(workers)
+        folder = self._folder(run_id)
+        with self.lock:
+            if self.live:
+                raise Refused(429, BUSY)
+            state = self.state(run_id, folder)
+            why = self._cannot_go_on(state, folder)
+            if why is not None:
+                raise Refused(409, GOING_ON[why], reason=why)
+            if (folder / "result").exists() and not (folder / "result" / "summary.json").is_file():
+                shutil.rmtree(folder / "result")     # it ended before the engine wrote anything
+            before = {k: v for k, v in state.items() if k not in ("error", "reduced")}
+            (folder / "held").write_bytes(b"\0")
+            _replace(folder / "run.json", json.dumps({**before, "status": "running"}, ensure_ascii=False))
+            self.maps.forget(folder)
+            try:
+                self._launch(run_id, folder, workers)
+            except BaseException:
+                _replace(folder / "run.json", json.dumps(state, ensure_ascii=False))
+                raise
+        return {"run": run_id, "status": "running"}
+
+    def _cannot_go_on(self, state: dict, folder: Path) -> str | None:
+        """Why the points that a run left cannot be solved in its folder (a key of ``GOING_ON``), or None."""
+        if state["status"] == "running":
+            return "running"
+        summary = _load(folder / "result" / "summary.json") or {}
+        points = (summary.get("study") or {}).get("points") or []
+        if state["status"] == "done" or (points and all(p["status"] != "cancelled" for p in points)):
+            return "complete"
+        if state.get("version") != __version__:
+            return "version"
+        if points:
+            try:
+                same = (folder / "document.json").read_bytes() == (folder / "result" / "model.json").read_bytes()
+            except OSError:
+                same = False
+            return None if same else "document"
+        return None
 
     def _wait(self, run_id, folder, live, conn) -> None:
         ending = {"status": "failed", "error": {"detail": ENDED}}
@@ -419,7 +525,7 @@ class SweepRuns:
                         end_process(live.process)
                         break
                     continue
-                ending = {"status": "done"} if kind == "done" else {"status": "failed", "error": body}
+                ending = {"status": kind} if kind in ("done", "stopped") else {"status": "failed", "error": body}
                 break
         except (EOFError, OSError):
             pass
@@ -440,8 +546,9 @@ class SweepRuns:
         if state is not None:
             for partial in (folder / "result").glob("point_*.partial"):
                 shutil.rmtree(partial, ignore_errors=True)
-            _replace(folder / "run.json", json.dumps({**state, **ending, "seconds": time.monotonic() - live.started},
-                                                     ensure_ascii=False))
+            seconds = (state.get("seconds") or 0.0) + time.monotonic() - live.started
+            more = {"reduced": live.reduced} if live.reduced else {}
+            _replace(folder / "run.json", json.dumps({**state, **ending, **more, "seconds": seconds}, ensure_ascii=False))
         del self.live[run_id]
 
     def _prune(self, keep: int) -> None:
@@ -456,6 +563,12 @@ class SweepRuns:
                 return {"run": run_id, "status": self.state(run_id, self._folder(run_id))["status"]}
             folder = root() / run_id
             live.stopping = True
+        if live.workers is not None:                 # it ends its workers and what they were writing, then itself
+            try:
+                live.conn.send("stop")
+                live.process.join(ASKED)
+            except (OSError, ValueError):            # it has just ended
+                pass
         ended = end_process(live.process)
         with self.lock:
             if ended:
@@ -467,6 +580,7 @@ class SweepRuns:
         with self.lock:
             if self.state(run_id, folder)["status"] == "running":
                 raise Refused(409, "This sweep is running; stop it first.")
+            self.maps.forget(folder)
             shutil.rmtree(folder, ignore_errors=True)
         return {"run": run_id, "removed": not folder.exists()}
 
@@ -483,12 +597,15 @@ class SweepRuns:
     def state(self, run_id, folder) -> dict:
         """``run.json``, with ``interrupted`` for a run whose process is gone without having said so."""
         state = _load(folder / "run.json") or {"run": run_id, "name": "", "created": "", "status": "failed", "points": []}
-        if state["status"] == "running" and run_id not in self.live and not held(folder):
+        if state["status"] == "running" and run_id not in self.live:
+            # read before the lock is looked at: a process that takes it in between is one that starts, not one that is gone
             try:
-                young = time.time() - (folder / "held").stat().st_mtime < STARTING and not (folder / "result").exists()
+                young = time.time() - (folder / "held").stat().st_mtime < STARTING and (folder / "held").read_bytes() == b"\0"
+            except PermissionError:                  # Windows: who has the lock has the byte
+                young = True
             except OSError:
                 young = False
-            if not young:
+            if not held(folder) and not young:
                 state = {**state, "status": "interrupted"}
         return state
 
@@ -509,11 +626,14 @@ class SweepRuns:
             now = None if live is None else {
                 "point": live.point, "physics": list(live.physics), "iteration": live.loop, "stopping": live.stopping,
                 "seconds": time.monotonic() - live.started,
+                "points": list(live.at_work), "workers": live.workers, "reduced": live.reduced,
                 "point_seconds": None if live.point_started is None else time.monotonic() - live.point_started}
         summary = _load(folder / "result" / "summary.json") or {}
         points = (summary.get("study") or {}).get("points") or []
         times = (summary.get("timing") or {}).get("points") or []
-        return {**{k: state.get(k) for k in ("run", "name", "created", "status", "parameter", "error", "seconds")},
+        why = self._cannot_go_on(state, folder)
+        return {**{k: state.get(k) for k in ("run", "name", "created", "status", "parameter", "error", "seconds", "reduced")},
+                "go_on": {"ok": why is None, "reason": why},
                 "values": state["points"], "now": now,
                 "points": [{"status": p["status"], "seconds": t and t["value"]} for p, t in zip(points, times)]}
 
@@ -525,6 +645,7 @@ class SweepRuns:
                "rows": [], "unit": None, "diagnostics": [], "solve_order": []}
         if summary is None:
             return out
+        out["bytes"] = sum(p.stat().st_size for p in (folder / "result").rglob("*") if p.is_file())
         points = summary["study"]["points"]
         columns = list(dict.fromkeys((n, u) for p in points for n, _, u in p.get("summary", ())))
         for p in points:
@@ -541,6 +662,39 @@ class SweepRuns:
         return folder
 
 
+    def solved(self, run_id) -> list[Path]:
+        """The folders of the solved points, in their order."""
+        folder = self._folder(run_id) / "result"
+        points = ((_load(folder / "summary.json") or {}).get("study") or {}).get("points") or []
+        return [folder / f"point_{k:04d}" for k, p in enumerate(points) if p["status"] == "done"]
+
+
+def cores() -> int:
+    """The cores that this process may use."""
+    try:
+        return len(os.sched_getaffinity(0))
+    except AttributeError:
+        return os.cpu_count() or 1
+
+
+def machine() -> dict:
+    """What the choice of how many points to solve at once depends on, and the space for what they leave."""
+    at = root()
+    while not at.exists():
+        at = at.parent
+    # only Linux says what a process took at its most (simcase.available_memory), by which the engine bounds its workers
+    return {"cores": cores(), "available_bytes": available_bytes(), "bounded": sys.platform.startswith("linux"),
+            "disk_bytes": shutil.disk_usage(at).free}
+
+
+def checked_workers(workers):
+    if workers is None:
+        return None
+    if isinstance(workers, bool) or not isinstance(workers, int) or not 1 <= workers <= cores():
+        raise Refused(400, f"workers is a whole number from 1 to {cores()}, the cores of this computer")
+    return workers
+
+
 def point_view(folder: Path) -> dict:
     """What the page shows of one solved point beside its numbers: what it was told, its log and its pictures."""
     summary = _load(folder / "summary.json") or {}
@@ -549,7 +703,7 @@ def point_view(folder: Path) -> dict:
     except OSError:
         log = ""
     return {"diagnostics": summary.get("diagnostics", []), "solve_order": summary.get("solve_order", []),
-            "loops": summary.get("loops", []), "log": log,
+            "loops": summary.get("loops", []), "log": log, "maps": sweep_maps.listing(folder),
             "pictures": [p.parent.name for p in sorted(folder.glob("*/results.png"))]}
 
 
@@ -629,7 +783,7 @@ async def sweep_check(request: Request):
 @router.post("/api/sweep/write")
 async def sweep_write(request: Request):
     try:
-        body = await _body(request, ("text", "parameter", "unit", "values", "from", "to", "count"))
+        body = await _body(request, ("text", "parameter", "unit", "values", "from", "to", "count", "save_fields"))
     except Refused as exc:
         return exact_json(exc.body(), exc.status)
     return await run_in_threadpool(_reply, write, body, write_exact=True)
@@ -638,10 +792,15 @@ async def sweep_write(request: Request):
 @router.post("/api/sweep/run")
 async def sweep_run(request: Request):
     try:
-        body = await _body(request, ("text",))
+        body = await _body(request, ("text", "workers"))
     except Refused as exc:
         return exact_json(exc.body(), exc.status)
-    return await run_in_threadpool(_reply, runs.start, body.get("text"))
+    return await run_in_threadpool(_reply, runs.start, body.get("text"), body.get("workers"))
+
+
+@router.get("/api/sweep/machine")
+def sweep_machine():
+    return _reply(machine)
 
 
 @router.get("/api/sweep/runs")
@@ -662,6 +821,15 @@ def sweep_result(run_id: str):
 @router.post("/api/sweep/runs/{run_id}/stop")
 def sweep_stop(run_id: str):
     return _reply(runs.stop, run_id)
+
+
+@router.post("/api/sweep/runs/{run_id}/resume")
+async def sweep_resume(run_id: str, request: Request):
+    try:
+        body = await _body(request, ("workers",))
+    except Refused as exc:
+        return exact_json(exc.body(), exc.status)
+    return await run_in_threadpool(_reply, runs.resume, run_id, body.get("workers"))
 
 
 @router.post("/api/sweep/runs/{run_id}/remove")
@@ -695,6 +863,23 @@ def sweep_picture(run_id: str, k: int, physics: str):
     if picture is None:
         return exact_json({"detail": "This physics has no picture."}, 404)
     return FileResponse(picture, media_type="image/png", headers=NO_STORE)
+
+
+def _map(call, *arguments):
+    try:
+        return _reply(call, *arguments)
+    except sweep_maps.NoMap as exc:
+        return exact_json(exc.body, 404)
+
+
+@router.get("/api/sweep/runs/{run_id}/points/{k}/mesh/{physics}")
+def sweep_mesh(run_id: str, k: int, physics: str):
+    return _map(lambda: runs.maps.mesh(runs.point(run_id, k), physics))
+
+
+@router.get("/api/sweep/runs/{run_id}/points/{k}/field/{physics}/{field}")
+def sweep_field(run_id: str, k: int, physics: str, field: str):
+    return _map(lambda: runs.maps.field(runs.solved(run_id), runs.point(run_id, k), physics, field))
 
 
 @router.get("/api/sweep/runs/{run_id}/points/{k}/files")

@@ -1,0 +1,12 @@
+{
+ "durations": {
+  "longest_test": {
+   "tests/simcase/test_multiphysics_sweep_resume.py": 13.0,
+   "tests/simcase/test_studio_sweep_more.py": 25.0
+  },
+  "seconds": {
+   "tests/simcase/test_multiphysics_sweep_resume.py": 40.0,
+   "tests/simcase/test_studio_sweep_more.py": 95.0
+  }
+ }
+}

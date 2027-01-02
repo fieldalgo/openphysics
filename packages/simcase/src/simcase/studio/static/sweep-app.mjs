@@ -5,11 +5,12 @@
 // solved: the state of each, a table, a graph, and what one point gave. The document is kept as its text; the server
 // writes the study into it, so no number of it passes through this page. A reload finds the sweeps of this computer.
 import * as M from './sweep-model.mjs';
+import {meshFor,drawField} from './sweep-map.mjs';
 
 const $=id=>document.getElementById(id),{words,esc}=M;
 const POLL_MS=400,WRITE_MS=300;
 const state={text:null,file:'',check:null,limit:200,runs:[],run:null,result:null,chosen:null,view:null,number:null,
- document:0,writing:0,writeTimer:null,problem:null,unpicked:false,busy:false,following:null,pointAsked:0,said:null};
+ document:0,writing:0,writeTimer:null,problem:null,unpicked:false,busy:false,following:null,pointAsked:0,said:null,machine:null,map:null,mapAsked:0,mapShown:null};
 
 async function ask(url,body){
  let reply;try{reply=await fetch(url,body===undefined?{credentials:'same-origin'}:{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});}
@@ -39,8 +40,19 @@ function renderDocument(){
  if(c&&!c.joined.ok)put($('no-document'),words(c.joined.reason==='modes'?'not_joined_modes':'not_joined'));
  else if(c?.too_many)put($('no-document'),words('many',c.too_many));
  else put($('no-document'),words('no_document'));
- renderTold();renderValues();
+ renderTold();renderValues();renderChoices();
 }
+/** What to keep and how many points at once. */
+function renderChoices(){
+ const m=state.machine,keep=state.check?.save_fields!==false,many=Number($('workers').value)>1;
+ $('keep-fields').checked=keep;put($('keep-note'),words(keep?'keep_on':'keep_off',{free:m?M.formatBytes(m.disk_bytes):''}));
+ const options=Array.from({length:m?Math.min(m.cores,64):1},(_,i)=>`<option value="${i+1}">${i?i+1:esc(words('workers_one'))}</option>`).join(''),at=$('workers').value;
+ html($('workers'),options);if(at)$('workers').value=at;
+ put($('workers-note'),!many?words('workers_single'):m.bounded&&m.available_bytes!==null?words('workers_note',{free:M.formatBytes(m.available_bytes)}):words('workers_unknown'));
+}
+async function askMachine(){try{state.machine=await ask('/api/sweep/machine');renderChoices();}catch{/* the choices stay as they are */}}
+/** One point after another is no number of workers: the run is then the one without them. */
+const workers=()=>{const n=Number($('workers').value);return n>1?{workers:n}:{};};
 /** The parameter menu and the fields, filled from the document (after opening one). */
 function fillForm(){
  const c=state.check,menu=$('parameter');if(!c?.joined.ok)return;
@@ -107,6 +119,13 @@ function changed(wait=WRITE_MS){
 $('parameter').addEventListener('change',()=>{fillUnits();$('from').value='';$('to').value='';$('values').value=picked()?.value.split(' ')[0]??'';changed(0);});
 for(const id of ['values','from','to','count'])$(id).addEventListener('input',()=>changed());
 $('unit').addEventListener('change',()=>changed(0));
+$('workers').addEventListener('change',renderChoices);
+$('keep-fields').addEventListener('change',async()=>{
+ // what was typed and is not in the document yet follows after this
+ const had=state.pending,save=$('keep-fields').checked;clearTimeout(state.writeTimer);const token=++state.writing;state.pending=true;renderValues();
+ try{const answer=await ask('/api/sweep/write',{text:state.text,save_fields:save});if(token!==state.writing)return;state.text=answer.text;state.check=answer.check;refuse(null);}
+ catch(e){if(token!==state.writing)return;refuse(e);}
+ state.pending=false;renderTold();renderValues();renderChoices();renderNote();if(had)changed(0);});
 for(const el of document.querySelectorAll('[name=how]'))el.addEventListener('change',()=>{
  // the values already chosen carry over from one way of writing them to the other
  if(el.value==='list'&&state.check?.sweep)$('values').value=state.check.sweep.values.join(', ');
@@ -122,13 +141,19 @@ function renderRuns(){
 $('sweep-form').addEventListener('submit',async e=>{
  e.preventDefault();if($('run').disabled)return;
  state.busy=true;renderValues();refuse(null);
- try{const started=await ask('/api/sweep/run',{text:state.text});await listRuns();await openRun(started.run);$('stop').focus();}
+ try{const started=await ask('/api/sweep/run',{text:state.text,...workers()});await listRuns();await openRun(started.run);$('stop').focus();}
  catch(error){refuse(error);}
  finally{state.busy=false;renderValues();}
 });
+$('go-on').addEventListener('click',async()=>{
+ const id=state.run;state.busy=true;renderRun();refuse(null);
+ try{await ask(runUrl(id,'/resume'),workers());await listRuns();if(state.run!==id)return;const chosen=state.chosen;await openRun(id);if(state.run===id&&chosen!==null&&state.result.rows[chosen]?.status!=='cancelled')await look(chosen,false);$('stop').focus();}
+ catch(error){refuse(error);}
+ finally{state.busy=false;renderValues();renderRun();}
+});
 /** Shows a run and, while it goes on, follows it. */
 async function openRun(id){
- state.run=id;state.chosen=null;state.view=null;state.number=null;
+ state.run=id;state.chosen=null;state.view=null;state.number=null;state.mapShown=null;
  try{await loadResult(id);}catch(e){if(state.run===id)refuse(e);return;}
  if(state.run!==id)return;
  renderRuns();renderRun();follow(id);
@@ -146,10 +171,10 @@ async function follow(id){
    const ended=now.points.filter(p=>p.status!=='cancelled').length,had=state.result.rows.filter(r=>r.status!=='cancelled').length;
    if(ended!==had||now.status!=='running')await loadResult(id);
    if(state.run!==id)return;
-   Object.assign(state.result,{status:now.status,now:now.now,points:now.points,error:now.error,seconds:now.seconds});
+   Object.assign(state.result,{status:now.status,now:now.now,points:now.points,error:now.error,seconds:now.seconds,go_on:now.go_on,reduced:now.reduced});
    renderRun();
   }
-  await listRuns();renderRun();
+  await listRuns();renderRun();askMachine();
  }catch(e){if(state.run===id)refuse(e);}
  finally{if(state.following===id)state.following=null;}
 }
@@ -161,7 +186,15 @@ $('remove').addEventListener('click',async()=>{if(!state.run||!confirm(words('re
   if(state.runs.length)await openRun(state.runs[0].run);else renderRun();put($('status'),words('removed'));}catch(e){refuse(e);}});
 
 // -- the run shown
-function renderNote(){const r=state.result;put($('run-note'),r&&state.text&&r.document!==state.text?words('other_document'):'');}
+function renderNote(){
+ const r=state.result,left=r?M.leftOf(r):0,why=r?.go_on?.reason;
+ put($('run-note'),!r?'':[r.bytes&&r.status!=='running'?words('size',{size:M.formatBytes(r.bytes)}):'',left&&(why==='version'||why==='document')?words(`go_on_${why}`):'',
+  state.text&&r.document!==state.text?words('other_document'):''].filter(Boolean).join(' '));
+ const on=!!left&&!!r.go_on?.ok;show($('go-on'),on);if(on)put($('go-on'),left===1?words('go_on_one'):words('go_on',{n:left}));
+ $('go-on').disabled=state.busy||state.runs.some(x=>x.here&&x.status==='running');
+ const fewer=r?.now?.reduced??r?.reduced;show($('reduced'),!!fewer);
+ if(fewer)put($('reduced'),words('reduced',{workers:fewer.workers,asked:fewer.asked,peak:M.formatBytes(fewer.peak_bytes),free:M.formatBytes(fewer.available_bytes)}));
+}
 function renderRun(){
  const r=state.result;show($('run-view'),!!r);if(!r)return;
  const running=r.status==='running',p=M.progressOf(r);
@@ -196,9 +229,9 @@ $('plot').addEventListener('click',e=>{const k=e.target.closest('[data-sweep-dot
 $('table').addEventListener('click',e=>{const b=e.target.closest('[data-sweep-look]');if(b)look(Number(b.dataset.sweepLook));});
 
 // -- one point
-async function look(k){
+async function look(k,focus=true){
  state.chosen=k;state.view=null;const token=++state.pointAsked,id=state.run;
- renderGraph();renderTable();renderPoint();$('point-heading').focus();
+ renderGraph();renderTable();renderPoint();if(focus)$('point-heading').focus();
  if(state.result.rows[k]?.status!=='done')return;
  try{const view=await ask(runUrl(id,`/points/${k}`));if(token!==state.pointAsked||state.run!==id)return;state.view=view;renderPoint();}
  catch(e){if(token===state.pointAsked)refuse(e);}
@@ -206,6 +239,7 @@ async function look(k){
 function renderPoint(){
  const r=state.result,k=state.chosen,row=k===null?null:r.rows[k];show($('point'),!!row);if(!row)return;
  put($('point-heading'),words('point',{k:k+1,value:r.values[k]}));
+ renderMap();
  if(row.status==='refused'){
   html($('point-body'),`<h4>${esc(words('why'))}</h4><p class="problem" data-sweep-why>${row.code?`<strong>${esc(row.code)}</strong> `:''}${esc(row.message)}</p>${row.path?`<p>${esc(words('place',{path:row.path}))}</p>`:''}<p class="note">${esc(words('next'))}</p>`);return;}
  const v=state.view,every=r.columns.map((c,i)=>[c,row.numbers[i]]).filter(([,n])=>n!==null&&n!==undefined);
@@ -218,6 +252,49 @@ function renderPoint(){
   (v?.log?`<details data-part="log"><summary>${esc(words('log'))}</summary><pre>${esc(v.log)}</pre></details>`:''));
  for(const d of $('point-body').querySelectorAll('details'))if(open.includes(d.dataset.part))d.open=true;
 }
+
+// -- the distribution of a quantity at the point
+/** The section of the picture. Between two points it stays as it is until the next one's values are there. */
+function renderMap(){
+ const r=state.result,k=state.chosen,solved=k!==null&&r.rows[k]?.status==='done',v=state.view;
+ show($('map'),solved);if(!solved||!v)return;
+ const pick=M.fieldToShow(v.maps,r.solve_order,state.map),none=!pick;
+ show($('map-none'),none);show($('map-view'),!none);
+ if(none){const off=(()=>{try{return JSON.parse(r.document).results?.save_fields===false;}catch{return false;}})();
+  put($('map-none'),off?words('map_not_kept',{keep:words('keep_fields')}):words('map_none'));return;}
+ html($('map-physics'),pick.names.map(n=>`<option>${esc(n)}</option>`).join(''));$('map-physics').value=pick.physics;
+ html($('map-field'),v.maps[pick.physics].map(f=>`<option value="${esc(f.id)}">${esc(M.fieldLabel(f))}</option>`).join(''));$('map-field').value=pick.field.id;
+ put($('map-at'),words('map_at',{k:k+1,n:r.values.length,value:r.values[k]}));
+ $('map-back').disabled=M.solvedBeside(r,k,-1)===null;$('map-next').disabled=M.solvedBeside(r,k,1)===null;
+ drawMap(pick,k);
+}
+async function drawMap(pick,k){
+ const r=state.result,id=state.run,same=$('map-same').checked,solved=M.countOf(r,'done'),key=[id,k,pick.physics,pick.field.id].join('/');
+ const now=`${key}/${same}/${solved}/${M.language()}/${$('map-stage').clientWidth}`;if(state.mapShown===now)return;
+ state.mapShown=now;const token=++state.mapAsked,at=`/points/${k}`;
+ try{
+  const answer=await ask(runUrl(id,`${at}/field/${encodeURIComponent(pick.physics)}/${encodeURIComponent(pick.field.id)}`));
+  const held=await meshFor(answer.mesh,()=>ask(runUrl(id,`${at}/mesh/${encodeURIComponent(pick.physics)}`)));
+  if(token!==state.mapAsked||!held)return;
+  const label=words('map_label',{field:M.fieldLabel(pick.field),k:k+1,value:r.values[k]});let bar;
+  try{bar=await drawField($('map-stage'),held,pick.physics,answer,{same,key,label});}
+  catch(e){if(held.mesh.dimension!==3)throw e;throw Object.assign(new Error(words('map_no_3d')),{body:{detail:words('map_no_3d')}});}
+  if(token!==state.mapAsked)return;
+  const own=answer.field.surface,every=answer.every,unit=pick.field.unit==='1'?'':` ${pick.field.unit}`,text=x=>M.formatNumber(x)+unit;
+  $('map-bar').style.backgroundImage=bar;put($('map-low'),text(same?every.min:own.min));put($('map-high'),text(same?every.max:own.max));
+  put($('map-range'),words('map_range',{low:text(own.min),high:text(own.max),n:every.points,all_low:text(every.min),all_high:text(every.max)})+(held.mesh.dimension===3?` ${words('map_surface')}`:''));
+  show($('map-problem'),false);document.body.dataset.sweepMap=`${key}/${same}`;
+ }catch(e){if(token!==state.mapAsked)return;
+  const b=e.body;show($('map-problem'),true);put($('map-problem'),b?.reason==='too_large'?words('map_large',b):b?.reason==='none'?words('map_none'):b?.detail??e.message);document.body.dataset.sweepMap='none';}
+}
+const mapPick=()=>{state.map={physics:$('map-physics').value,id:$('map-field').value};};
+for(const id of ['map-physics','map-field'])$(id).addEventListener('change',()=>{mapPick();renderMap();});
+$('map-same').addEventListener('change',renderMap);
+for(const [id,step] of [['map-back',-1],['map-next',1]])$(id).addEventListener('click',async()=>{
+ const k=M.solvedBeside(state.result,state.chosen,step);if(k===null)return;mapPick();await look(k,false);
+ // the last point's button is off: the focus goes to the other, not to the top of the page
+ if($(id).disabled)$(step<0?'map-next':'map-back').focus();});
+new ResizeObserver(()=>{if(state.result&&state.view)renderMap();}).observe($('map-stage'));
 
 // -- files and the language
 $('open-document').addEventListener('click',()=>$('document-file').click());
@@ -241,7 +318,7 @@ async function start(){
  try{
   const known=await ask('/api/sweep/examples');state.limit=known.limit;
   for(const e of known.examples){const o=document.createElement('option');o.value=e.id;$('example').append(o);}exampleNames();
-  await listRuns();
+  await Promise.all([listRuns(),askMachine()]);
   // after a reload: the newest sweep, and its document when none was opened meanwhile
   if(state.runs.length){const first=state.runs.find(r=>r.status==='running')??state.runs[0];await openRun(first.run);
    if(state.text===null&&state.result)await openText(state.result.document,M.documentName(state.result.name));}

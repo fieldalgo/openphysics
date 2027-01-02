@@ -216,7 +216,7 @@ def _reached(tree: dict, parameter: str) -> list[str]:
 # -- running --------------------------------------------------------------------------------------
 
 def run(doc, verbose: bool = True, *, on_event=None, on_result=None, outdir=None,
-        workers=None) -> "MultiphysicsSweepResult":
+        workers=None, resume=False) -> "MultiphysicsSweepResult":
     """Solve every point of a validated multiphysics sweep, in the order of ``study.values``.
 
     With ``outdir`` (a folder that does not exist yet) each point is saved as it ends and its fields are let
@@ -228,6 +228,13 @@ def run(doc, verbose: bool = True, *, on_event=None, on_result=None, outdir=None
     The first solved point is alone: its peak memory tells how many of the N the available memory can hold.
     A worker that ends without a result has its point solved once more in a new one, and a worker's ``MemoryError``
     has it solved once more there; then the point is ``refused``. Without workers a ``MemoryError`` ends the sweep.
+
+    ``resume=True`` (with ``outdir``) goes on in the folder of a sweep that was ended: the points that are ``done`` or
+    ``refused`` there stay as they are and are not solved again, and the others are solved. The folder is then the one
+    that an uninterrupted sweep writes, but for the times and the ``reused`` lists. The document must be the one that the
+    folder has as ``model.json`` (ValueError otherwise, and nothing there is changed). That the folder was written by this
+    version of simcase, and that no other process works in it, is the caller's to know. A folder that does not exist is a
+    new sweep. No event is given for a point that is not solved again.
 
     ``on_event`` gets one dict per step:
 
@@ -244,16 +251,23 @@ def run(doc, verbose: bool = True, *, on_event=None, on_result=None, outdir=None
     from .points import check_workers
     from .thermal import require_fresh_output
     workers = check_workers(workers)
+    if resume and outdir is None:
+        raise ValueError("resume needs outdir: the folder of the sweep that was ended")
     if workers is not None and outdir is None:
         raise ValueError("workers needs outdir: a worker saves its points there and hands over no fields")
     if workers is not None and on_result is not None:
         raise ValueError("on_result is not called with workers: the results are in their processes; read them from outdir")
-    sweep = _Sweep(doc, verbose, on_event, None if outdir is None else Path(outdir))
+    sweep, ended = _Sweep(doc, verbose, on_event, None if outdir is None else Path(outdir)), None
     if sweep.outdir is not None:
-        require_fresh_output(sweep.outdir)
-        sweep.outdir.mkdir(parents=True)
-        sweep.write()
+        if resume and os.path.lexists(sweep.outdir):
+            ended = sweep.earlier()
+        else:
+            require_fresh_output(sweep.outdir)
+            sweep.outdir.mkdir(parents=True)
     sweep.say(None, f"multiphysics sweep: {doc.si.get('name', 'untitled')}, {sweep.job['parameter']} at {sweep.count} points")
+    if ended:
+        sweep.go_on(ended)
+    sweep.write()
     try:
         if workers is None:
             sweep.here(on_result)
@@ -322,6 +336,55 @@ class _Sweep:
             {"authored": w if isinstance(w, str) else doc._resolution.inputs[f"study.values[{i}]"]["authored"],
              "value": v, "unit": points["unit"], "status": "cancelled"} for i, (w, v) in enumerate(zip(written, values))])
         self.head, self.lines, self.found, self.passed, self.since = [], {}, {}, 0, {}
+        #: the points to solve
+        self.left = list(range(self.count))
+
+    def earlier(self) -> dict:
+        """The summary of an earlier sweep of this document in ``outdir``, or ValueError. Nothing is changed."""
+        import json
+        from .results_common import dumps
+        out, document = self.outdir, self.doc.source_bytes
+        try:
+            summary = json.loads((out / "summary.json").read_text(encoding="utf-8"))
+            model = (out / "model.json").read_bytes()
+            count = len(summary["study"]["points"])
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            raise ValueError(f"{out} is not the folder of a multiphysics sweep that can go on ({type(exc).__name__}: {exc})") from None
+        if document is None:
+            document = (dumps(self.doc.data, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
+            model = model.replace(b"\r\n", b"\n")       # a text file of Windows
+        if model != document or count != self.count:
+            raise ValueError(f"{out} has the sweep of another document (its model.json differs); choose another folder")
+        return summary
+
+    def go_on(self, summary: dict) -> None:
+        """Take the points that ended from the files of the earlier sweep."""
+        import json
+        out, times = self.outdir, summary["timing"]["points"]
+        for i, entry in enumerate(summary["study"]["points"]):
+            done = entry["status"] == "done" and (out / _folder(i) / "summary.json").is_file()
+            if not done and entry["status"] != "refused":
+                continue
+            self.left.remove(i)
+            self.result.points[i].update({k: v for k, v in entry.items() if k not in ("authored", "value", "unit")})
+            self.result.timings[i] = times[i]["value"]
+            self.say(i, self.point_line(i))
+            if done:
+                told = json.loads((out / _folder(i) / "summary.json").read_text(encoding="utf-8"))["diagnostics"]
+                self.found[i] = [_read_back(d) for d in told]
+            else:                                      # a refused point has no folder: what the sweep passed on of it
+                self.say(i, f"point {i} refused: {entry['message']}")
+                mark = f"point {i} ({self.job['written'][i]}): "
+                self.found[i] = [_read_back({**d, "message": d["message"][len(mark):]}) for d in summary["diagnostics"]
+                                 if d["message"].startswith(mark) and d["severity"] != "error"]
+        for i in self.left:                            # written in part, or whole and not yet in the summary
+            for left in (out / _folder(i), out / (_folder(i) + ".partial")):
+                if left.is_dir():
+                    shutil.rmtree(left)
+        self.tell()
+
+    def point_line(self, i: int) -> str:
+        return f"point {i} of {self.count}: {self.job['written'][i]}"
 
     def emit(self, event: dict) -> None:
         if self.on_event is not None:
@@ -351,7 +414,7 @@ class _Sweep:
             self.since[i] = time.perf_counter()
             self.emit({"event": "point_started", "point": i, "points": self.count,
                        "authored": self.result.points[i]["authored"]})
-            self.say(i, f"point {i} of {self.count}: {self.job['written'][i]}")
+            self.say(i, self.point_line(i))
 
     def finished(self, i: int, update: dict, found: list, seconds: float) -> None:
         entry = self.result.points[i]
@@ -388,7 +451,7 @@ class _Sweep:
                     raised.append(exc)
                     raise
             return callback and call
-        for i in range(self.count):
+        for i in self.left:
             at = time.perf_counter()
             self.started(i)
             inner = self.on_event and (lambda event, i=i: self.on_event({**event, "point": i}))
@@ -401,7 +464,7 @@ class _Sweep:
     def in_workers(self, workers: int) -> None:
         from .points import WorkerPool
         token = uuid.uuid4().hex
-        measured, waiting = {}, list(range(self.count))
+        measured, waiting = {}, list(self.left)
 
         def finish(entry):
             i = indices[entry["index"]]
@@ -449,6 +512,13 @@ class _Sweep:
             self.emit({"event": "workers_reduced", "asked": workers, "workers": fit, "peak_bytes": peak,
                        "available_bytes": available})
         return fit
+
+
+def _read_back(told: dict):
+    """The ``Diagnostic`` that ``as_dict`` wrote."""
+    fix = None if told["fix"] is None else units.Fix(told["fix"])
+    return Diagnostic(told["code"], told["path"], told["message"], fix, tuple(units.Suggestion(**s) for s in told["suggestions"]),
+                      told["acknowledged"])
 
 
 def _memory_words(workers: int) -> str:

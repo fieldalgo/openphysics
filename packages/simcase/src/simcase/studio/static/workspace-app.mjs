@@ -64,7 +64,7 @@ import {importStepFile,exportStepFile} from './workspace-cad-import.mjs';
 import {contactSavePrompt} from './workspace-cad-contacts.mjs';
 import * as cadFeatureOps from './workspace-cad-features.mjs';
 import {addWords,cadRefusal,korean} from './workspace-cad-ko.mjs';
-addWords({sweep:'Solve at several values ↗'},{sweep:'값을 바꿔 여러 번 풀기 ↗'});
+addWords({sweep:'Solve at several values ↗',fit:'Fit document values to measured data ↗'},{sweep:'값을 바꿔 여러 번 풀기 ↗',fit:'문서의 값을 측정 데이터에 맞춤 ↗'});
 import {thermoOf,thermoLine,put} from './workspace-model3d-thermoelectric.mjs';
 import {createCadTasks} from './workspace-cad-task.mjs';
 import {BLANK3D,blankDocument} from './workspace-sketch-solid.mjs';
