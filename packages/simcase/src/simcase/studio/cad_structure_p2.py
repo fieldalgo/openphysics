@@ -59,6 +59,26 @@ _N, _D = _basis(_POINTS)
 _CURVED_N, _CURVED_D = _basis(_CURVED_POINTS)
 
 
+def conical_rule(n):
+    """Barycentric points (n^3, 4) and weights summing to 1 of the conical product rule on the tetrahedron, exact to
+    degree 2 n - 1: galerkin's rule of a contact solve's curved elements (cad_document_v17.md section 11.5)."""
+    from scipy.special import roots_jacobi
+
+    def line(alpha):
+        x, w = roots_jacobi(n, alpha, 0)
+        return (x + 1) / 2, w / 2 ** (alpha + 1)
+    (u, wu), (v, wv), (t, wt) = line(2), line(1), line(0)
+    U, V, T = np.meshgrid(u, v, t, indexing="ij")
+    first, second, third = U.ravel(), (V * (1 - U)).ravel(), (T * (1 - U) * (1 - V)).ravel()
+    weights = np.einsum("i,j,k->ijk", wu, wv, wt).ravel()
+    return np.column_stack([1 - first - second - third, first, second, third]), weights / weights.sum()
+
+
+#: the contact solve's rule on curved elements (27 points, degree 5), the engine's, so that the record's stresses and
+#: works are those of the solve
+CONTACT_CURVED_RULE = conical_rule(3)
+
+
 def _geometry(nodes, tets):
     """Barycentric gradients (T, 4, 3) and volumes (T,) of the straight tetrahedra ``tets[:, :4]``."""
     p = nodes[tets[:, :4]]
@@ -72,7 +92,7 @@ class Lifted:
     """The ten-node mesh of a study's kept mesh (``cad_study.Mesh``) and what the record reads of it. ``placed``
     (``cad_curved.Placed``) gives the edge nodes of a curved study, whose ``mesh`` holds the moved vertices."""
 
-    def __init__(self, mesh, placed=None):
+    def __init__(self, mesh, placed=None, rule=None):
         from simcase import curved_mesh3d, quadratic_mesh3d
         self.mesh, self.placed = mesh, placed
         self.q = quadratic_mesh3d(mesh.galerkin)
@@ -83,8 +103,11 @@ class Lifted:
         self.nodes, self.tets = np.asarray(self.q.nodes), np.asarray(self.q.tets)
         self.edges = np.asarray(self.q.edges)
         self.curved = placed is not None
+        # the curved elements' rule: their own (degree 3), or ``rule`` (points, weights), a contact solve's
+        points, weights = (_CURVED_POINTS, _CURVED_WEIGHTS) if rule is None else rule
+        self._rule = (*_basis(points), np.asarray(weights))
         if self.curved:
-            self.basis, self.vol = _CURVED_N, np.asarray(self.q.volumes())
+            self.basis, self.vol = self._rule[0], np.asarray(self.q.volumes())
             self.body_vol = self.vol
         else:
             self.basis = _N
@@ -102,9 +125,10 @@ class Lifted:
     def points(self, s):
         """Gradients (t, Q, 10, 3) of the shape functions and volumes (t, Q) of the points of the curved
         tetrahedra ``s``."""
-        jacobian = np.einsum("tni,qnk->tqik", self.nodes[self.tets[s]], _CURVED_D[:, :, 1:] - _CURVED_D[:, :, :1])
-        grad = (_CURVED_D[:, :, 1:] - _CURVED_D[:, :, :1]) @ np.linalg.inv(jacobian)
-        return grad, np.linalg.det(jacobian) * _CURVED_WEIGHTS / 6
+        _, deriv, weights = self._rule
+        local = deriv[:, :, 1:] - deriv[:, :, :1]
+        jacobian = np.einsum("tni,qnk->tqik", self.nodes[self.tets[s]], local)
+        return local @ np.linalg.inv(jacobian), np.linalg.det(jacobian) * weights / 6
 
     def area_vectors(self, triangles):
         """``(vectors (F, 3), areas (F,))``: the integrals of the outward normal and of 1 over the faces of the
