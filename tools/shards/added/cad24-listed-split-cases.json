@@ -7,12 +7,12 @@
  "durations": {
   "seconds": {
    "tests/simcase/test_cad_listed_split_corpus.py": 0.3,
-   "tests/simcase/test_cad_listed_split_runner.py": 128.7
+   "tests/simcase/test_cad_listed_split_runner.py": 142.8
   }
  },
  "slow_tests": {
   "other_tests_seconds": {
-   "tests/simcase/test_cad_listed_split_runner.py": 75.9
+   "tests/simcase/test_cad_listed_split_runner.py": 90.0
   },
   "tests": {
    "tests/simcase/test_cad_listed_split_runner.py::test_case[LS6]": 52.8
