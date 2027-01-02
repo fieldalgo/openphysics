@@ -161,8 +161,10 @@ def test_a_refusal_keeps_what_was_warned_before_it(monkeypatch):
         raise DocumentError("too large", path="mesh.element_size", code="E-MESH-COUNT")
     monkeypatch.setattr(mechanics3d, "check_size", checking)
     document = Document.from_dict(flow_then_structure())
+    events = []
     with pytest.warns(UserWarning, match="the size of this test"), pytest.raises(DocumentError, match="too large"):
-        run(document, verbose=False)
+        multiphysics.run(document, verbose=False, on_event=events.append)
+    assert events == [{"event": "physics_started", "physics": "structure"}]                     # which entry it is, as in its turn
     assert any("the size of this test" in d.message for d in document.views["structure"].diagnostics)
 
 
