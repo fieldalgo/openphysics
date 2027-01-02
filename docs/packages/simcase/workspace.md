@@ -1895,8 +1895,9 @@ a feature depends on the mesh route:
   names, at any depth (*inner belongs to Fixed temperature 3 (through lid); add or remove its faces
   there.*); its faces are added there under one fixed temperature per face. A selection that is still
   used (named by another selection, or by a key of the heat entry's boundary-name maps:
-  `prescribed_temperature`, `inward_heat_flux` or `convection`; a region-keyed map such as the heat
-  source's is not a use) is not deleted: its page shows, and its
+  `prescribed_temperature`, `inward_heat_flux` or `convection`, or by a physics entry's `ports`, such as a
+  driven guide's: *port_in is used by physics.guide.ports; remove that use first.*; a region-keyed map such as
+  the heat source's is not a use) is not deleted: its page shows, and its
   Delete in Form result says, *inner is used by selection lid; remove that use first.* The Fixed
   temperature page's Delete removes its key and its selection, but keeps a selection something else
   still names. On the feature's page a plain name (`{"boundary": "stack.top.domain.x1"}`) is
