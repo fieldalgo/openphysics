@@ -645,6 +645,22 @@ def callable_traction_load(nodes, tets, faces, field, *, quadratic):
     return load
 
 
+class NodalLoad:
+    """Forces (N, 3) in N at the vertices of a mesh, given in place of a traction on a face tag: a load that is already
+    integrated with the linear shape functions, as the one of ``galerkin._fluid_load3d``. Linear tetrahedra only; not public."""
+
+    def __init__(self, force):
+        self.force = np.array(force, dtype=float)
+
+    def on(self, mesh, faces):
+        """The forces, after checking that they are finite and act on nodes of ``faces`` only."""
+        off = np.ones(mesh.num_nodes, dtype=bool)
+        off[np.unique(faces)] = False
+        if self.force.shape != (mesh.num_nodes, 3) or not np.all(np.isfinite(self.force)) or np.any(self.force[off]):
+            raise ValueError(f"a nodal load must be finite, of shape ({mesh.num_nodes}, 3), and zero off the faces of its tag")
+        return self.force
+
+
 def applied_load(mesh, volumes, body_force_density, traction, *, complex_amplitude=False):
     force = np.zeros((mesh.num_nodes, 3), dtype=complex if complex_amplitude else float)
     if body_force_density is not None:
@@ -656,6 +672,9 @@ def applied_load(mesh, volumes, body_force_density, traction, *, complex_amplitu
         raise ValueError("traction must map exterior face tags to Cartesian vectors")
     for tag, value in traction.items():
         faces, area = traction_geometry(mesh, tag)
+        if isinstance(value, NodalLoad):
+            force += value.on(mesh, faces)
+            continue
         if callable(value):
             if complex_amplitude:
                 raise ValueError("traction callbacks are not taken by harmonic solves; give constant amplitudes")

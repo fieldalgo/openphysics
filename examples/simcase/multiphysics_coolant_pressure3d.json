@@ -1,0 +1,135 @@
+{
+  "openphysics": "0.3/multiphysics.1",
+  "name": "Coolant pressure: an aluminium cover over warm water at 2 bar above the surroundings",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "channel": {
+        "dimension": "3d",
+        "length_unit": "mm",
+        "domain": {
+          "xmin": 0,
+          "xmax": 1,
+          "ymin": 0,
+          "ymax": 8,
+          "zmin": 0,
+          "zmax": 2
+        },
+        "background": {
+          "material": null
+        },
+        "features": [
+          {
+            "name": "stack",
+            "type": "layers",
+            "z0": 0,
+            "layers": [
+              {
+                "name": "water",
+                "thickness": 1,
+                "material": "water"
+              },
+              {
+                "name": "cover",
+                "thickness": 1,
+                "material": "aluminium"
+              }
+            ]
+          }
+        ],
+        "accept": {
+          "W-TOP-IS-A-SIDE": "the cover is clamped along its sides at y = 0 and y = 8 mm"
+        }
+      }
+    }
+  },
+  "materials": {
+    "aluminium": {
+      "thermal_conductivity": "167 W/(m K)",
+      "youngs_modulus": "69 GPa",
+      "poisson_ratio": 0.33,
+      "linear_expansion_coefficient": "23.6e-6 1/K",
+      "source": "document value (aluminium 6061 near room temperature)"
+    },
+    "water": {
+      "dynamic_viscosity": "4.9e-4 Pa s",
+      "mass_density": "985 kg/m^3",
+      "thermal_conductivity": "0.65 W/(m K)",
+      "volumetric_heat_capacity": "4.12e6 J/(m^3 K)",
+      "source": "document value (water near 330 K)"
+    }
+  },
+  "physics": {
+    "cooling": {
+      "type": "thermal.conjugate3d",
+      "flow": {
+        "prescribed_velocity": {
+          "z0": [
+            "0 m/s",
+            "0 m/s",
+            "0 m/s"
+          ]
+        },
+        "traction": {
+          "stack.water.domain.x0": [
+            "0.1 Pa",
+            "0 Pa",
+            "0 Pa"
+          ],
+          "stack.water.domain.x1": [
+            "0 Pa",
+            "0 Pa",
+            "0 Pa"
+          ]
+        }
+      },
+      "prescribed_temperature": {
+        "stack.water.domain.x0": "330 K"
+      },
+      "inward_heat_flux": {
+        "z1": "1000 W/m^2"
+      },
+      "accept": {
+        "W-ENERGY-BALANCE": "1.6 % of the small heat; the water is all but at one temperature and the example shows the pressure's load",
+        "W-INLET-TEMPERATURE": "the cover is warmed right up to the inlet; its temperature rises by less than 0.1 K",
+        "W-TEMPERATURE-OUTSIDE-DATA": "the water dips 0.01 K below its 330 K"
+      }
+    },
+    "structure": {
+      "type": "mechanics.thermoelastic3d",
+      "stress_free_temperature": "330 K",
+      "system_gauge_pressure": "2 bar",
+      "supports": {
+        "bottom": "fixed",
+        "top": "fixed",
+        "left": "roller",
+        "right": "roller"
+      },
+      "accept": {
+        "W-P1-LOCKING": "the lift of 0.33 um is 19 % below the 0.40 um of beam theory with these four cells through the cover"
+      }
+    }
+  },
+  "couplings": {
+    "expansion": {
+      "from": "cooling.temperature",
+      "to": "structure.temperature",
+      "transfer": "same_mesh"
+    },
+    "push": {
+      "from": "cooling.interface_force",
+      "to": "structure.interface_force",
+      "transfer": "same_mesh"
+    }
+  },
+  "mesh": {
+    "element_size": "0.25 mm"
+  },
+  "study": {
+    "type": "single"
+  },
+  "results": {
+    "save_fields": true,
+    "plots": false
+  }
+}
