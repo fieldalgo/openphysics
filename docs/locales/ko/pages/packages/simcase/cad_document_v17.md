@@ -1084,7 +1084,7 @@ away from it."을 덧붙입니다. 바디마다 제 재료와 견주므로, 강�
 | `CAD_STRUCTURE` `reason` `buckling_no_load` | 푸는 바디를 싣는 `pressure`, `force`, 가속도가 없음, 메시를 만들기 전; 또는 하중이 서로 지워짐(예응력 0), 예응력을 푼 뒤 |
 | `CAD_STRUCTURE` `reason` `buckling_memory` | 17.10절; `params` `{"reason", "unknowns", "factor_mb", "limit_mb"}` |
 | `CAD_STRUCTURE` `reason` `buckling_none` | 예응력이 영률에 이르는 하중 아래에 양의 계수가 없음; `params` `{"reason", "limit"}`. 말: "The loads only pull the part, or press it too little to buckle it before its stress reaches Young's modulus: there is no buckling load. If the loads are meant to press the part, reverse them." |
-| `CAD_STRUCTURE` `reason` `buckling_count` | 양의 계수가 `count`보다 적거나, `count`가 자유 성분보다 많음; `params` `{"reason", "count", "found"}` |
+| `CAD_STRUCTURE` `reason` `buckling_count` | 양의 계수가 `count`보다 적거나, `count`가 자유 성분보다 많음; `params` `{"reason", "count", "found"}`. 드뭅니다. `count`가 40 이하이면 시험한 어느 부품에서도 닿지 않았고, 20 mm 정육면체는 가장 거친 메시에서도 양의 계수가 40개였습니다. 엔진에서 시험하고, 서버가 엔진의 말을 읽는 것은 단위 시험으로 확인합니다 |
 | `CAD_STRUCTURE` `reason` `buckling` | 엔진이 잔차로 거절함, 그 말과 함께; 검사에 어긋나는 기록(17.7절) |
 
 열 변형률은 이 종류에 들어올 길이 없습니다. `heat`, `coupling`, `reference_kelvin`은 읽는 쪽이 거절하고(17.2절),
