@@ -1114,14 +1114,31 @@ def _curve_parameters(spec: dict, curves: list) -> list:
 
 
 def _case_conflicts(spec: dict, curves: list, parameters: list) -> None:
+    """One value of a curve's document is set once: by one key of its ``case`` or by one parameter, however the paths are
+    written."""
+    from .sweep import _spellings
     if "curves" not in spec:
         return
     for c, cv in enumerate(curves):
-        case = spec["curves"][c].get("case") or {}
+        if cv.tree is None:
+            continue
+
+        def leaf(path):
+            return tuple(_spellings(cv.tree, path)[0])
+        case = {}
+        for path in spec["curves"][c].get("case") or {}:
+            first = case.setdefault(leaf(path), path)
+            if first != path:
+                raise FitError(f"{cv.prefix}case.{path}", f"names the same value of the model as {first!r} of this case")
+        fitted = {}
         for j in cv.takes:
-            if cv.paths[j] in case:
-                raise FitError(f"{cv.prefix}case.{cv.paths[j]}", f"sets the value that parameter "
-                                                                f"{parameters[j].name!r} fits")
+            at = leaf(cv.paths[j])
+            if at in case:
+                raise FitError(f"{cv.prefix}case.{case[at]}", f"sets the value that parameter {parameters[j].name!r} fits")
+            if at in fitted:
+                raise FitError(f"{cv.prefix}parameters", f"parameter {parameters[j].name!r} and parameter "
+                                                         f"{parameters[fitted[at]].name!r} name the same value of the model")
+            fitted[at] = j
 
 
 def _curve_jacobian(spec: dict, curves: list) -> dict:

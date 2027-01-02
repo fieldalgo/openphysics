@@ -4,8 +4,9 @@
 
 The register (docs/validation/registered-not-met.md, and its Korean page) lists every item of the
 documentation that records a registered criterion as not met or not decidable. An *item* is the
-paragraph, list item or table row of a source page that holds a marked line: a line outside fenced
-code matching MARKER (English pages) or MARKER_KO (Korean pages). Its text is copied, never retyped:
+paragraph, list item or table row of a source page, outside fenced code, whose words match MARKER
+(English pages) or MARKER_KO (Korean pages), also where a line ends between them; the header of a table
+marks no row. Its text is copied, never retyped:
 a paragraph or list item is its lines joined with single spaces; a table row is ``Header: cell; ...``
 from the table's header and the row's cells. Relative links in it are rebased to the register's directory.
 
@@ -31,6 +32,7 @@ import os
 import re
 import sys
 from dataclasses import dataclass, field
+from itertools import accumulate
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -193,11 +195,13 @@ def scan_page(page: Path, marker: re.Pattern) -> list[Block]:
         while (i < len(lines) and lines[i].strip() and not in_code[i] and not HEADING.match(lines[i])
                and not lines[i].lstrip().startswith("|") and not LIST_START.match(lines[i])):
             i += 1
-        chunk = lines[start:i]
-        marked = [start + k for k, line in enumerate(chunk) if marker.search(line)]
-        if marked:
+        chunk = [collapse(line) for line in lines[start:i]]
+        found = marker.search(" ".join(chunk))                       # the words can go over the end of a line
+        if found:
+            ends = accumulate(len(line) + 1 for line in chunk)       # where each line ends in the joined text
+            first = next(k for k, end in enumerate(ends) if found.start() < end)
             h, a, s = section_of(start)
-            blocks.append(Block(page, start + 1, marked[0] + 1, collapse(" ".join(chunk)), h, a, s, title))
+            blocks.append(Block(page, start + 1, start + first + 1, " ".join(chunk), h, a, s, title))
     return blocks
 
 

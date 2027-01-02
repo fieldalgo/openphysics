@@ -282,8 +282,8 @@ def _rest(one):
 
 def register_items(language: register.Language, entries: list, name: str, root: Path, heads: list) -> list[dict]:
     """The passages of a page that record a criterion as not met or not decidable, in the page's order, with what the
-    register says of each. The register's own check reads line by line, so words split over two lines are not in it: those
-    are taken from the page, with ``in_register`` false, and nothing is hidden."""
+    register says of each. One that the register does not list, a passage of REMARKS, is taken from the page with
+    ``in_register`` false."""
     path, found = page_path(name, language.code, root).resolve(), []
     listed = {}
     for entry in entries:
@@ -434,7 +434,8 @@ def check(root: Path = ROOT, data: Path = DATA) -> list[str]:
         new = stored(build(root))
     except Problem as exc:
         return [str(exc), f"Then: {again}"]
-    found = [f"{data.name}/{path.name}: no page has this file" for path in sorted(data.glob("*")) if path.name not in new]
+    found = [f"{data.name}/{path.name}: no page has this file" + ("" if path.suffix == ".json" else "; delete it yourself, the "
+             "tool removes only its own .json files") for path in sorted(data.glob("*")) if path.name not in new]
     pages = {file_of(page): page for page in json.loads(new[INDEX])["pages"]}
     for name, text in new.items():
         try:

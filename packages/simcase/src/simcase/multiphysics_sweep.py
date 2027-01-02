@@ -40,6 +40,7 @@ from typing import Any
 from physmat import units
 from physmat.units import Diagnostic
 
+import simcase._sweep_folder as _sweep_folder
 import simcase.open_files as open_files     # not "from . import": that loads the whole package first, and a worker starts here
 from .diagnostics import DocumentError
 
@@ -261,7 +262,7 @@ def _reached(tree: dict, parameter: str) -> list[str]:
 # -- running --------------------------------------------------------------------------------------
 
 def run(doc, verbose: bool = True, *, on_event=None, on_result=None, outdir=None,
-        workers=None, resume=False) -> "MultiphysicsSweepResult":
+        workers=None, resume=False, _begun=None) -> "MultiphysicsSweepResult":
     """Solve every point of a validated multiphysics sweep, in the order of ``study.values``.
 
     With ``outdir`` (a folder that does not exist yet) each point is saved as it ends and its fields are let
@@ -310,6 +311,8 @@ def run(doc, verbose: bool = True, *, on_event=None, on_result=None, outdir=None
         else:
             require_fresh_output(sweep.outdir)
             sweep.outdir.mkdir(parents=True)
+            if _begun is not None:                     # the command line's, before anything else is written there
+                _begun(sweep.outdir)
     sweep.say(None, f"multiphysics sweep: {doc.si.get('name', 'untitled')}, {sweep.job['parameter']} at {sweep.count} points")
     if ended:
         sweep.go_on(ended)
@@ -325,6 +328,14 @@ def run(doc, verbose: bool = True, *, on_event=None, on_result=None, outdir=None
         raise
     sweep.result.saved_to = sweep.outdir
     return sweep.result
+
+
+def left_in(doc, outdir) -> tuple[list[int], dict]:
+    """``(the points still to be solved, its summary.json)`` of the folder of an earlier sweep of this document; ValueError
+    when it is not that. Nothing is changed."""
+    sweep = _Sweep(doc, False, None, Path(outdir))
+    summary = sweep.earlier()
+    return [i for i, entry in enumerate(summary["study"]["points"]) if sweep.open(i, entry)], summary
 
 
 class _State:
@@ -405,14 +416,20 @@ class _Sweep:
             raise ValueError(f"{out} has the sweep of another document (its model.json differs); choose another folder")
         return summary
 
+    def open(self, i: int, entry: dict) -> bool:
+        """Whether point ``i`` of an earlier sweep, with this entry, is still to be solved."""
+        if entry["status"] == "done":
+            return not (self.outdir / _folder(i) / "summary.json").is_file()
+        return entry["status"] != "refused" or MEMORY in entry["message"]      # it can have enough memory now
+
     def go_on(self, summary: dict) -> None:
         """Take the points that ended from the files of the earlier sweep."""
         import json
         out, times = self.outdir, summary["timing"]["points"]
         for i, entry in enumerate(summary["study"]["points"]):
-            done = entry["status"] == "done" and (out / _folder(i) / "summary.json").is_file()
-            if not done and (entry["status"] != "refused" or MEMORY in entry["message"]):
-                continue                               # a point that had too little memory can have enough now
+            if self.open(i, entry):
+                continue
+            done = entry["status"] == "done"
             self.left.remove(i)
             self.result.points[i].update({k: v for k, v in entry.items() if k not in ("authored", "value", "unit")})
             self.result.timings[i] = times[i]["value"]
@@ -611,7 +628,7 @@ def _point_in_worker(task: dict, max_nodes=None) -> dict:
     if not _WORKER:
         threading.Thread(target=_end_with_parent, daemon=True).start()
     if _WORKER.get("token") != task["token"]:
-        _WORKER.update(token=task["token"], state=_State(job["still"]))
+        _WORKER.update(token=task["token"], state=_State(job["still"]), held=_sweep_folder.join(job["outdir"]))
     partial = Path(job["outdir"]) / (_folder(i) + ".partial")
     for _ in range(ATTEMPTS):
         if partial.exists():                           # of a worker, or an attempt, that ended on this point

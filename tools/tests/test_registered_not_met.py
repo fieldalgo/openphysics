@@ -144,3 +144,22 @@ def test_korean_markers_and_the_failure_message():
 def test_main_reports_and_exits(capsys):
     assert c.main(["--check"]) == 0
     assert capsys.readouterr().out.strip().endswith("register items checked")
+
+
+@pytest.mark.parametrize("code, lead, first, second", [
+    ("en", "The A5 order was", "not", "met at 0.1 mm."), ("en", "The A5 order is registered,", "not", "decidable."),
+    ("ko", "A5 차수의 기준은", "**충족하지", "못했습니다**."), ("ko", "A5 차수는", "판정", "불가입니다.")])
+@pytest.mark.parametrize("form", ["{} {}\n{}", "- {} {}\n  {}", "One line before.\n{} {}\n{}\nOne line after.", "{}\n{}\n{}"])
+def test_words_that_go_over_the_end_of_a_line_are_found(tmp_path, code, lead, first, second, form):
+    page = tmp_path / "page.md"
+    page.write_text("# Heat\n\n## Checks\n\n" + form.format(lead, first, second) + "\n\nNo mark here.\n", encoding="utf-8")
+    (block,) = c.scan_page(page, c.LANGUAGES[code].marker)
+    assert f"{lead} {first} {second}" in block.text and block.anchor == "checks"
+    assert first in page.read_text(encoding="utf-8").split("\n")[block.marked_line - 1]          # where the words begin
+
+
+def test_words_of_two_paragraphs_or_of_a_table_s_header_are_not_joined(tmp_path):
+    page = tmp_path / "page.md"
+    page.write_text("# Heat\n\nThe order was not\n\nmet with care.\n\n- it is not\n- met\n\n| Kernel | Not met (of 10) |\n|---|---|\n| A | 0 |\n",
+                    encoding="utf-8")
+    assert c.scan_page(page, c.MARKER) == []

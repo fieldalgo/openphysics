@@ -1,7 +1,7 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
 
-"""Command line:  simcase run model.json [-o outdir]  |  simcase validate model.json  |  simcase example NAME [-o model.json]
+"""Command line:  simcase run model.json [-o outdir] [--workers N] [--resume]  |  simcase validate model.json  |  simcase example NAME [-o model.json]
 |  simcase derive <result dir> <requests.json>
 |  simcase material <result dir> [--into model.json --name NAME -o new.json]
 |  simcase evidence <result dir | model.json> [--checks] [--language en|ko] [--json]
@@ -82,6 +82,8 @@ def main(argv=None) -> int:
     r.add_argument("-o", "--out", default=None, help="output folder (default: <model>_results)")
     r.add_argument("-q", "--quiet", action="store_true")
     r.add_argument("--strict", action="store_true", help="refuse a format 0.3 document with unacknowledged warnings")
+    r.add_argument("--resume", action="store_true",
+                   help="go on with a multiphysics sweep that was ended: solve the points that its output folder does not have")
     r.add_argument("--workers", type=int, default=None, metavar="N",
                    help="solve the points of a multiphysics sweep in N processes (default: one after another)")
     v = sub.add_parser("validate", help="check a document and print its summary")
@@ -271,9 +273,12 @@ def _run(args, doc) -> int:
     from .registry import kind_of
     from .thermal import require_fresh_output
     data = doc.si if doc.si is not None else doc.data
+    sweep = doc.views is not None and data["study"].get("type") == "sweep"
+    if args.resume and not sweep:
+        print("error: --resume is for a multiphysics document with a sweep (study.type \"sweep\")", file=sys.stderr)
+        return 2
     if args.workers is not None:
         from .points import check_workers
-        sweep = doc.views is not None and data["study"].get("type") == "sweep"
         try:
             check_workers(args.workers)
         except ValueError as exc:
@@ -290,7 +295,8 @@ def _run(args, doc) -> int:
         return 1
     from .electric_joule import document_iteration_method, failure_evidence
     from galerkin.temperature_joule_heating import JouleConvergenceError
-    if kind_of(doc.data).fresh_output:
+    resuming = args.resume and os.path.lexists(out)
+    if kind_of(doc.data).fresh_output and not resuming:
         try:
             require_fresh_output(out)
         except OSError as exc:
@@ -299,8 +305,9 @@ def _run(args, doc) -> int:
     checked = {(d.code, d.path, str(d.message)) for d in doc.diagnostics} if doc.si is not None else set()
     try:
         if doc.views is not None and data["study"].get("type") == "sweep":      # saved point by point as it runs
-            from .multiphysics import run as run_coupled
-            result = run_coupled(doc, verbose=not args.quiet, outdir=out, workers=args.workers)
+            result = _run_sweep(args, doc, out, resuming)
+            if result is None:
+                return _nothing_left(args, doc, out)
         else:
             result = run(doc, verbose=not args.quiet)
     except DocumentError as exc:
@@ -388,6 +395,50 @@ def _run(args, doc) -> int:
         for line in format_lines(result.derived):
             print(f"  {line}")
     return code
+
+
+def _run_sweep(args, doc, out, resuming):
+    """The result of a multiphysics sweep saved point by point in ``out``, or None when that folder has no point left to
+    solve. ``resuming``: the folder is there, and has to be this document's, solved by this version of simcase."""
+    from . import __version__
+    from ._sweep_folder import NAME, Claim
+    from .multiphysics import run as run_coupled
+    from .multiphysics_sweep import MEMORY, left_in
+    claim, left = Claim(), True
+    try:
+        if resuming:
+            version = claim.take(out)
+            points, summary = left_in(doc, out)
+            count = len(summary["study"]["points"])
+            if not points:
+                left = False
+                return None
+            if version is None:
+                raise ValueError(f"{out} does not say by which version of simcase its points were solved (it has no whole {NAME}), and those "
+                                 "of another version could differ; solve all points in another folder")
+            if version != __version__:
+                raise ValueError(f"{out} was solved by simcase {version}, and this is {__version__}: its points could differ from those "
+                                 "solved now; solve all points in another folder, or go on with that version")
+            if not args.quiet:
+                print(f"{out} has {count - len(points)} of {count} points; solving the other {len(points)}")
+        result = run_coupled(doc, verbose=not args.quiet, outdir=out, workers=args.workers, resume=resuming, _begun=claim.begin)
+        left = any(MEMORY in p.get("message", "") for p in result.points)
+        return result
+    finally:
+        claim.end(left)
+
+
+def _nothing_left(args, doc, out) -> int:
+    """Say so, with the exit code of the run that solved the folder."""
+    from .multiphysics_sweep import left_in
+    summary = left_in(doc, out)[1]
+    entries = summary["study"]["points"]
+    refused = [i for i, entry in enumerate(entries) if entry["status"] == "refused"]
+    for i in refused:
+        print(f"error: point {i} ({entries[i]['authored']}) refused: {entries[i]['message']}", file=sys.stderr)
+    print(f"{out} has every point of this sweep: nothing is left to solve")
+    warned = any(d["severity"] == "warning" and d.get("acknowledged") is None for d in summary["diagnostics"])
+    return 2 if refused else 3 if warned and args.strict else 0
 
 
 def _open_strictly(found) -> list[str]:
