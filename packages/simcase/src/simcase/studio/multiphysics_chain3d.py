@@ -122,10 +122,14 @@ def loop_tolerances(doc) -> dict:
 
 
 def refusal(tree: dict) -> str | None:
-    """Why Studio does not run this chain model (None when it does): a physics of another type among them. Whether the couplings are right, and everything else, is the engine's check to say."""
+    """Why Studio does not run this chain model (None when it does): a physics of another type among them, or a structure of
+    ten-node tetrahedra. Whether the couplings are right, and everything else, is the engine's check to say."""
     others = sorted({t for t in _types(tree) if isinstance(t, str) and t not in TYPES})
     if not others:
-        return None
+        physics = tree.get("physics") if isinstance(tree.get("physics"), dict) else {}
+        second = [name for name, entry in physics.items() if isinstance(entry, dict) and entry.get("element_order") == 2]
+        return (f"Studio's multiphysics page draws four-node tetrahedra, and physics.{second[0]}.element_order is 2. Run the "
+                "model with simcase run, or remove element_order to run it here.") if second else None
     return ("Studio runs a 3D multiphysics model whose physics are electric.steady3d, thermal.steady3d and "
             f"mechanics.thermoelastic3d; this model also has {', '.join(others)}. Give every physics one of the "
             "three types, or remove the others, to run it here.")

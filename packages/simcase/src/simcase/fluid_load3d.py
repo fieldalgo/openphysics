@@ -44,7 +44,7 @@ class NodeVectors:
 
     location = "node"
 
-    def __init__(self, mesh, values, *, unit, name, passage=None, pressure_part=None):
+    def __init__(self, mesh, values, *, unit, name, passage=None, pressure_part=None, ten_node=None):
         from galerkin.coupling import MeshSignature
         data = np.array(values, dtype=float)
         if data.shape != (len(mesh.nodes), 3) or not np.all(np.isfinite(data)):
@@ -52,12 +52,16 @@ class NodeVectors:
         data.setflags(write=False)
         self.signature, self.values, self.unit, self.name = MeshSignature(mesh), data, unit, name
         self.passage, self.pressure_part = passage, pressure_part
+        #: the same load for ten-node tetrahedra: the values at the nodes (N, 3), the ends (E, 2) of the edges that carry some
+        #: and those at their midpoints (E, 3); None without
+        self.ten_node = ten_node
 
     def transferred(self, mesh, *, regions=True, message="field mesh does not match"):
         """The same values on ``mesh``, which must be this field's mesh (``galerkin.coupling.transfer``)."""
         if not self.signature.matches(mesh, regions=regions):
             raise ValueError(message)
-        return NodeVectors(mesh, self.values, unit=self.unit, name=self.name, passage=self.passage, pressure_part=self.pressure_part)
+        return NodeVectors(mesh, self.values, unit=self.unit, name=self.name, passage=self.passage,
+                           pressure_part=self.pressure_part, ten_node=self.ten_node)
 
 
 # ----------------------------------------------------------------------------- the document
@@ -124,9 +128,10 @@ def field(result, part, kept, interface):
     to_part[kept] = np.arange(len(kept))
     to_part = to_part[np.unique(np.asarray(whole.tets)[fluid])]              # of each vertex of the fluid mesh
     at = to_part[found.vertices]
-    force, pressure = np.zeros((len(part.nodes), 3)), np.zeros((len(part.nodes), 3))
-    force[at], pressure[at] = found.force, found.pressure_force
+    force, pressure, corner = (np.zeros((len(part.nodes), 3)) for _ in range(3))
+    force[at], pressure[at], corner[at] = found.force, found.pressure_force, found.corner_force
     return NodeVectors(part, force, unit="N", name=PORT, pressure_part=pressure,
+                       ten_node=(corner, to_part[found.ends], found.midpoint_force),
                        passage=_passage(prepared.fluid_mesh, interface, set(prepared.flow_kwargs["traction"] or {})
                                         | set(prepared.requested_flow), to_part))
 
@@ -224,8 +229,9 @@ class Load:
                 "largest_passage_width_change": change}
 
 
-def load(part, field_, level, interface) -> Load:
-    """``Load`` on the solid part ``part``: the coupled force and ``level`` Pa pressing on every interface face."""
+def load(part, field_, level, interface, quadratic=None) -> Load:
+    """``Load`` on the solid part ``part``: the coupled force and ``level`` Pa pressing on every interface face; with
+    ``quadratic``, the ten-node mesh of ``part``, as the load of its faces."""
     from galerkin.kernels import NodalLoad
     nodes, faces = np.asarray(part.nodes, dtype=float), np.asarray(part.tagged_faces[interface], dtype=np.int64)
     at = nodes[faces]
@@ -233,7 +239,16 @@ def load(part, field_, level, interface) -> Load:
     press = np.zeros_like(nodes)
     np.add.at(press, faces, np.repeat(-level * outward[:, None] / 3, 3, axis=1))
     force = np.asarray(field_.values)
-    return Load({interface: NodalLoad(force + press)}, force.sum(axis=0), field_.pressure_part.sum(axis=0), float(level),
+    nodal = force + press
+    if quadratic is not None:
+        from .coupled_structure_p2 import at_edges
+        corner, ends, midpoint = field_.ten_node
+        nodal = np.zeros((quadratic.num_nodes, 3))
+        nodal[:len(nodes)] = corner
+        np.add.at(nodal, at_edges(quadratic, ends), midpoint)
+        # a constant pressure on a six-node face: a third of its force at each midpoint, none at the corners
+        np.add.at(nodal, np.asarray(quadratic.tagged_faces[interface])[:, 3:], np.repeat(-level * outward[:, None] / 3, 3, axis=1))
+    return Load({interface: NodalLoad(nodal)}, force.sum(axis=0), field_.pressure_part.sum(axis=0), float(level),
                 press.sum(axis=0), field_.passage)
 
 

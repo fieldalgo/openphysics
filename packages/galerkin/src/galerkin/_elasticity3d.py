@@ -647,7 +647,8 @@ def callable_traction_load(nodes, tets, faces, field, *, quadratic):
 
 class NodalLoad:
     """Forces (N, 3) in N at the vertices of a mesh, given in place of a traction on a face tag: a load that is already
-    integrated with the linear shape functions, as the one of ``galerkin._fluid_load3d``. Linear tetrahedra only; not public."""
+    integrated with the shape functions of the mesh's faces, as the one of ``galerkin._fluid_load3d``. Four-node or straight
+    ten-node tetrahedra (then at every ten-node dof); not public."""
 
     def __init__(self, force):
         self.force = np.array(force, dtype=float)

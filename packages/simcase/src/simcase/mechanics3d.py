@@ -47,6 +47,7 @@ FIELD_LAYOUT_P2 = "thermoelastic3d-p2-node-tet-regions-v1"
 #: an entry of a multiphysics document whose temperature a coupling gives: no heat solve, so none of its arrays and keys
 RESULT_FORMAT_COUPLED = "mechanics.thermoelastic3d-coupled-result-v1"
 FIELD_LAYOUT_COUPLED = "thermoelastic3d-coupled-p1-node-tet-regions-v1"
+FIELD_LAYOUT_COUPLED_P2 = "thermoelastic3d-coupled-p2-node-tet-regions-v1"
 #: the keys of the heat solve, which an entry with a coupled temperature does not take
 HEAT_KEYS = ("prescribed_temperature", "inward_heat_flux", "convection", "heat_source_density")
 SUPPORT_KINDS = ("fixed", "roller")
@@ -373,9 +374,6 @@ def validate_mechanics3d(doc) -> None:
         if mesh3d_hexahedra.wanted(doc.si):
             _refuse("mesh.element_type: a coupled temperature is carried on four-node tetrahedra; remove "
                     'mesh.element_type "hexahedron"', "mesh.element_type")
-        if p.get("element_order") == 2:
-            _refuse(f"{path}.element_order: a coupled temperature is carried on four-node tetrahedra; element_order 2 "
-                    "is not taken with it", f"{path}.element_order")
     mesh3d_hexahedra.validate(doc, PHYSICS)
     plan = t3._plan(doc)
     comp = doc.component
@@ -1197,6 +1195,9 @@ def _solve(doc, mesh, route, built, t_mesh, verbose, temperature=None, force=Non
     name, _p = doc.sole_physics()
     how = preconditioned(doc)
     if temperature is not None:
+        if element_order(doc) == 2:
+            from . import coupled_structure_p2
+            return coupled_structure_p2.solve(doc, mesh, route, built, t_mesh, verbose, temperature, how, force)
         return _solve_given(doc, mesh, route, built, t_mesh, verbose, np.asarray(temperature, dtype=float), how, force)
     if element_order(doc) == 2:
         return _solve_p2(doc, mesh, route, built, t_mesh, verbose)
@@ -1329,6 +1330,40 @@ def _elastic(doc, mesh, fixed, mech_kwargs, temperature, how, t0, instead="eleme
     return solid, t_solve
 
 
+def _elastic_p2(doc, mesh, quadratic, fixed, mech_kwargs, temperature, at_vertices, how):
+    """The elastic solution on the ten-node mesh ``quadratic`` of ``mesh`` at the ``temperature`` of every ten-node dof, with the
+    refusals and the notes of a run at element_order 2; ``at_vertices`` are the temperatures of the mesh's own nodes."""
+    from galerkin.thermoelasticity3d import solve_thermoelasticity_3d
+    name = doc.sole_physics()[0]
+    nonfinite = (f"physics.{name}: the thermal strain or the elastic solve is not finite; check "
+                 "linear_expansion_coefficient, youngs_modulus and the temperatures")
+    with np.errstate(over="ignore", invalid="ignore"):
+        strain = load_scale(mesh, at_vertices, mech_kwargs)
+    if not np.isfinite(strain):
+        _refuse(nonfinite, f"physics.{name}", "E-DOMAIN")
+    try:
+        solid = solve_thermoelasticity_3d(quadratic, temperature=temperature,
+                                          direct_fallback=3 * quadratic.num_nodes <= MAXIMUM_FACTORED_UNKNOWNS_P2,
+                                          **mech_kwargs, **how)
+    except ValueError as exc:
+        if "direct_fallback is off" in str(exc):
+            _refuse_unsolved_p2(quadratic, exc, doc)
+        if "nonfinite" in str(exc) or "floating-point range" in str(exc):
+            _refuse(nonfinite, f"physics.{name}", "E-DOMAIN")
+        raise DocumentError(f"physics.{name}: the elastic solve failed: {exc}", path=f"physics.{name}",
+                            code="E-CONTRACT") from exc
+    with np.errstate(over="ignore", invalid="ignore"):
+        finite = (np.isfinite(np.asarray(solid.displacement)).all() and np.isfinite(np.asarray(solid.stress)).all()
+                  and np.isfinite(np.asarray(solid.strain)).all() and np.isfinite(von_mises(np.asarray(solid.stress))).all()
+                  and np.isfinite(np.asarray(solid.reaction_force)).all())
+    if not finite:
+        _refuse(nonfinite, f"physics.{name}", "E-DOMAIN")
+    scale = load_scale(mesh, at_vertices, mech_kwargs)
+    _check_solved(name, solid, fixed, max(scale, _load_scale(mesh, solid)) if "traction" in mech_kwargs else scale)
+    _small_strain.note_cells(doc, mesh.nodes, mesh.tets, solid.displacement)
+    return solid
+
+
 @mesh3d_locking.reported
 def _solve_p2(doc, mesh, route, built, t_mesh, verbose):
     """``_solve`` at element_order 2: one ``QuadraticMesh3D`` of the mesh for the heat and the solid; the fixed
@@ -1336,7 +1371,6 @@ def _solve_p2(doc, mesh, route, built, t_mesh, verbose):
     every dof."""
     from galerkin import QuadraticMesh3D
     from galerkin.thermal3d import solve_steady_heat_3d
-    from galerkin.thermoelasticity3d import solve_thermoelasticity_3d
     name, _p = doc.sole_physics()
     how = preconditioned(doc)
     doc.diagnostics.extend(t3.mesh_diagnostics(doc, mesh, route, built))
@@ -1371,32 +1405,8 @@ def _solve_p2(doc, mesh, route, built, t_mesh, verbose):
     if coldest < 0:
         _refuse(f"physics.{name}: the steady temperature falls to {coldest:.6g} K, below 0 K; check the heat flux, "
                 "sources and convection", f"physics.{name}", "E-DOMAIN")
-    nonfinite = (f"physics.{name}: the thermal strain or the elastic solve is not finite; check "
-                 "linear_expansion_coefficient, youngs_modulus and the temperatures")
-    with np.errstate(over="ignore", invalid="ignore"):
-        strain = load_scale(mesh, heat.temperature, mech_kwargs)
-    if not np.isfinite(strain):
-        _refuse(nonfinite, f"physics.{name}", "E-DOMAIN")
-    try:
-        solid = solve_thermoelasticity_3d(quadratic, temperature=temperature,
-                                          direct_fallback=3 * quadratic.num_nodes <= MAXIMUM_FACTORED_UNKNOWNS_P2,
-                                          **mech_kwargs, **how)
-    except ValueError as exc:
-        if "direct_fallback is off" in str(exc):
-            _refuse_unsolved_p2(quadratic, exc, doc)
-        if "nonfinite" in str(exc) or "floating-point range" in str(exc):
-            _refuse(nonfinite, f"physics.{name}", "E-DOMAIN")
-        raise DocumentError(f"physics.{name}: the elastic solve failed: {exc}", path=f"physics.{name}",
-                            code="E-CONTRACT") from exc
-    with np.errstate(over="ignore", invalid="ignore"):
-        finite = (np.isfinite(np.asarray(solid.displacement)).all() and np.isfinite(np.asarray(solid.stress)).all()
-                  and np.isfinite(np.asarray(solid.strain)).all() and np.isfinite(von_mises(np.asarray(solid.stress))).all()
-                  and np.isfinite(np.asarray(solid.reaction_force)).all())
-    if not finite:
-        _refuse(nonfinite, f"physics.{name}", "E-DOMAIN")
+    solid = _elastic_p2(doc, mesh, quadratic, fixed, mech_kwargs, temperature, heat.temperature, how)
     t_solve = time.perf_counter() - t0
-    _check_solved(name, solid, fixed, load_scale(mesh, heat.temperature, mech_kwargs))
-    _small_strain.note_cells(doc, mesh.nodes, mesh.tets, solid.displacement)
     result = Mechanics3DP2RunResult(doc, mesh, heat, solid, route, heat_kwargs, by_key, supports,
                                     {"mesh": t_mesh, "solve": t_solve}, built, axes, quadratic)
     i = result.maximum_displacement_node
@@ -1907,7 +1917,8 @@ def summary_mechanics3d(doc) -> str:
               ["  solid regions only: the fluid is left out and its pressure does not load the solid"]
               if left_out_materials(doc) else []),
             *anisotropic3d.text_lines(doc),
-            f"  result: {RESULT_FORMAT_COUPLED}; layout: {FIELD_LAYOUT_COUPLED}"])
+            *(["  element_order 2 (ten-node tetrahedra)"] if p.get("element_order") == 2 else []),
+            f"  result: {RESULT_FORMAT_COUPLED}; layout: {FIELD_LAYOUT_COUPLED_P2 if p.get('element_order') == 2 else FIELD_LAYOUT_COUPLED}"])
     out = [f'{doc.si["name"]} (openphysics 0.3)',
            f"  physics {name}: steady heat, then thermal stress, on a 3d component",
            f"  component {comp.name}: {len(comp.features)} feature(s), mesh route {route}; element_size "
@@ -1986,8 +1997,10 @@ def _coupling_solve(state, inputs, verbose):
     if field is None and coupled_temperature(doc):
         _refuse(f"physics.{doc.sole_physics()[0]}: the coupled temperature input is required",
                 f"physics.{doc.sole_physics()[0]}")
+    if field is not None and element_order(doc) != 2:       # at order 2 the field may carry the edge midpoints too
+        field = field.values
     return _solve(doc, state.mesh, state.route, state.built, state.mesh_time, verbose,
-                  temperature=None if field is None else field.values, force=inputs.get(fluid_load3d.PORT)), {}
+                  temperature=field, force=inputs.get(fluid_load3d.PORT)), {}
 
 
 def _coupling():
