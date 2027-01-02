@@ -1,0 +1,12 @@
+{
+"en":{
+"not_met":[
+{"section":"In documents","anchor":"in-documents","text":"Criterion: within 2 % and told: at most 5 %; 3D: 3 of 45: **registered, not met**; 2D: 0 of 176","cause":"\"told for their `uneven_ratio`\"","next_action":"\"Next: nothing is planned\"","impact":"Too stiff linear cells (stress recovery): not established: \"within 2 % and told: at most 5 %\""}
+]
+},
+"ko":{
+"not_met":[
+{"section":"문서에서","anchor":"문서에서","text":"기준: 2 % 안으로 맞는데 말함: 5 % 이하; 3D: 45개 중 3개: **등록, 미충족**; 2D: 176개 중 0개","cause":"\"`uneven_ratio` 때문에 알렸습니다\"","next_action":"\"다음: 계획 없음\"","impact":"지나치게 뻣뻣한 1차 요소 (응력 회복): 확립되지 않음: \"2 % 안으로 맞는데 말함: 5 % 이하\""}
+]
+}
+}

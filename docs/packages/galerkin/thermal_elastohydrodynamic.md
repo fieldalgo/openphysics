@@ -19,7 +19,7 @@ r.contact.smallest_gap, r.maximum_temperature_rise, r.friction_coefficient["lowe
 
 This contact warms by 6.6 K. Its smallest film is 0.170 µm, against 0.176 µm without heat, and its friction coefficient 0.035 against 0.058.
 
-**The friction of a sliding contact is still too large.** The oil here is Newtonian. A real oil also thins under shear and yields, and both lower the friction and the heat. Every sliding contact warns of it. Take the friction and the temperature as upper estimates.
+**The friction of a sliding contact is an estimate, and no safe side.** The oil here is Newtonian. A real oil also thins under shear and yields, and both lower the friction and the heat. Every sliding contact warns of it. Beside measured disks the largest friction was 0.34 to 2.0 times the measured one, and at small slip and 1.4 GPa up to 5.5 times ([below](#a-thinning-oil-tried-and-left-out)).
 
 ## Equations
 
@@ -80,7 +80,7 @@ solved with it. The two parts are repeated in turn, each turn mixed with the ear
 ## Limits
 
 - One line contact, steady, with plenty of oil and smooth walls. No point contact with heat yet.
-- No shear thinning and no limiting shear stress.
+- No shear thinning and no limiting shear stress. A thinning law was tried against measured friction and [left out](#a-thinning-oil-tried-and-left-out).
 - The cylinders are half-spaces to the heat, and the oil's conductivity and heat capacity are constant. Heat does not run along the film in the oil.
 - The document [`mechanics.elastohydrodynamic_contact`](../simcase/elastohydrodynamic_contact.md#heat) uses this solver.
 
@@ -133,6 +133,28 @@ more film than this solver at every speed, and its loss keeps growing where the 
 - **T5e, hottest layer:** the walls agree within 1 K. The miss was predicted: 1 K is tight between two calculations.
 - **T6:** in fast rolling much of the heat is made far upstream, 31 % of it more than ten half widths away at 20, where the columns are wide apart. From four half widths upstream to the outlet the balance closes within 0.6 % there. The solver's own sums, over its own cells, close to 1e-15.
 - **T7:** the spike of a Barus oil is a few columns wide, and the check takes differences across it. At 13.466 8 of 490 columns are above the bound. A finer grid at the spike is what this needs; the film does not depend on it.
+
+### A thinning oil: tried and left out
+
+On 2026-12-25 a law for an oil that thins under shear was built into a copy of this solver and judged once against measured friction. It missed every friction gate, so **the solver offers no such option**. The rule was written before the runs: with the curve's gate missed, the option stays only if every check of the solver is met, and one was not.
+
+The law is `eta = mu (1 + (tau/G)^2)^((1 - 1/n)/2)` with `G` = 3.8 MPa and `n` = 0.54, measured in viscometers near 25 °C on a liquid of the same grade as the test oils (Bair, Vergne and Querry, arXiv 0704.1798, PAO-40, which is SHF403). Nothing was fitted to friction. The friction is that of two steel disks at 65 and 90 °C, 1.0 to 1.5 GPa (Dow, Kannel and Stockwell, NASA CR-159428). The 12 points of F4 were chosen and kept by a reviewer until the results were stored; the data of F1 to F3 had been seen before. "Rms" is that of ln(calculated/measured).
+
+| Gate | Without thinning | Bound | With thinning |
+|---|---|---|---|
+| F4, 12 unseen points: how many within 0.5 to 1.5 of the measured friction; rms | 11; 0.39 | 9; 0.39 | **registered, not met**: 8; 0.63 |
+| F1, a second oil, 11 points: the same | 9; 0.41 | 9; 0.41 | **registered, not met**: 7; 0.73 |
+| F2, friction against slip, 10 points: the same | 7; 0.71 | 8; 0.35 | **registered, not met**: 9; 0.41 |
+| F3, friction at 0.5 % slip over that at 5 %, 1.4 GPa, measured 0.47 | 2.03 | 0.25 to 0.75 | **registered, not met**: 0.97 |
+| S2, flow between plates against quadrature, the limit of 16, 32 and 64 layers, 8 cases | | 1e-6 | **registered, not met**: 1.4e-6 in one case, `n` = 0.3 |
+
+- **What thinning mends:** the shape of the curve, in part. At 1.4 GPa and 0.5 % slip the friction without thinning is 5.5 times the measured one, with it 1.8 times.
+- **What it breaks:** the height. On the unseen points the friction falls from 0.86 to 0.58 of the measured one on average.
+- **Another measurement speaks against the law for this oil.** In a capillary at 38 °C and 1 to 4.8 MPa (Jakobsen, thesis, Georgia Tech 1973) heat alone matches the stress better, with an rms of 0.13 to 0.19, than heat and thinning, 0.17 to 0.23. The flow at the ends of that short tube is not settled, so this is a report and no gate.
+- **S2:** the miss lies in the extrapolation of the check. With 32, 64 and 128 layers the same case gives 9e-8.
+- The gates judge the law together with Roelands' pressure law, on smooth disks; the disks of F4 were ground, which raises the measured friction. Falling-sphere data of a like oil (Nakamura et al., Tribology Online 11, 2016, 444), read from a figure, put Roelands' law within about a third up to 0.9 GPa at 70 to 150 °C.
+
+**What this says about the solver as it is.** On the 12 unseen points the friction of the Newtonian oil was 0.34 to 1.33 times the measured one. It is no upper estimate there, and at small slip and high pressure it is several times too high.
 
 **What the evidence is worth.** The films agree with two independent calculations where the heat costs up to 20 % of the film, except at the two highest rolling speeds. The temperatures in strong sliding disagree with the published reference and agree within 7 % with the reviewer's solver, which has the same model of the oil and the walls.
 Measured disks at 9 to 28 m/s were compared through the simcase document: with heat the smallest film is 1.2 to 1.5 times the measured one, without heat 1.3 to 3.5 times, and one of the six points is outside its registered bound ([measured disks](../simcase/elastohydrodynamic_contact.md#measured-disks)).

@@ -5,10 +5,11 @@
     python tools/result_evidence.py --write     # after editing one of the pages below, or the register
     python tools/result_evidence.py --check     # exit 1 and list every disagreement
 
-``packages/simcase/src/simcase/result_evidence.json`` is what ``simcase evidence`` shows about a document type: the
+The files of ``packages/simcase/src/simcase/evidence_data`` are what ``simcase evidence`` shows about a document type: the
 validation tables of its page, row by row as written, and the items of the register of criteria not met
 (docs/validation/registered-not-met.md) that belong to the page and to the engine pages behind it, in English and Korean.
-The pages are the source. The file is never edited by hand, and after a merge conflict it is written again, not resolved.
+Each page has a file of its own, and ``index.json`` has the rest and the names of the files.
+The pages are the source. The files are never edited by hand, and after a merge conflict they are written again, not resolved.
 
 Every table of a page is sorted by its header. One that starts with Check, Gate or Case and has a column of CRITERIA is a
 validation table; any other header must be in OTHER_TABLES, so that a new table cannot be left out silently. In the same
@@ -32,7 +33,8 @@ import check_registered_not_met as register  # noqa: E402
 from check_markdown_links import FENCE, HEADING, slug  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
-DATA = ROOT / "packages/simcase/src/simcase/result_evidence.json"
+DATA = ROOT / "packages/simcase/src/simcase/evidence_data"
+INDEX = "index.json"
 COMMAND = "python tools/result_evidence.py --write"
 PREFIX = {"en": "docs/", "ko": "docs/locales/ko/pages/"}
 
@@ -364,13 +366,18 @@ def build(root: Path = ROOT) -> dict:
             "shape": SHAPE, "pages": pages}
 
 
-#: what an unmet criterion says in most items, per language: the file leaves it out and ``simcase.result_evidence``
-#: puts it back when it reads the file, so that a reader sees every field (a test compares the two)
+#: what an unmet criterion says in most items, per language: the files leave it out and ``simcase.result_evidence``
+#: puts it back when it reads them, so that a reader sees every field (a test compares the two)
 USUAL = {"en": "not documented", "ko": "문서에 없음"}
 
 
-def stored(data: dict) -> str:
-    """The text of the file: ``data`` without the fields of an unmet criterion that have their usual value."""
+def file_of(page: str) -> str:
+    """The name of a page's file: ``packages/galerkin/thermal3d.md`` is in ``galerkin-thermal3d.json``."""
+    return page.removeprefix("packages/").removesuffix(".md").replace("/", "-") + ".json"
+
+
+def stored(data: dict) -> dict[str, str]:
+    """``{file name: its text}``: ``data`` without the fields of an unmet criterion that have their usual value."""
     def short(item: dict, language: str) -> dict:
         usual = {"in_register": True, "remark": False}
         if item["in_register"]:                                  # an item that no register lists has none of the three
@@ -378,7 +385,19 @@ def stored(data: dict) -> str:
         return {key: value for key, value in item.items() if key not in usual or value != usual[key]}
     pages = {name: {language: {**one, "not_met": [short(item, language) for item in one["not_met"]]}
                     for language, one in page.items()} for name, page in data["pages"].items()}
-    return dumps({**data, "pages": pages}) + "\n"
+    return {INDEX: dumps({**data, "pages": {name: file_of(name) for name in pages}}) + "\n",
+            **{file_of(name): dumps(page) + "\n" for name, page in pages.items()}}
+
+
+def write(data: dict, folder: Path) -> None:
+    """Write the files of ``data`` into ``folder``, and remove the file of a page that is no longer read."""
+    folder.mkdir(exist_ok=True)
+    files = stored(data)
+    for path in folder.glob("*.json"):
+        if path.name not in files:
+            path.unlink()
+    for name, text in files.items():
+        (folder / name).write_text(text, encoding="utf-8", newline="\n")
 
 
 def dumps(value) -> str:
@@ -410,19 +429,24 @@ def differences(old, new, where="") -> list[str]:
 
 
 def check(root: Path = ROOT, data: Path = DATA) -> list[str]:
-    again = f"Run {COMMAND} and commit the file; do not edit it by hand."
+    again = f"Run {COMMAND} and commit the files of {data.name}; do not edit them by hand."
     try:
         new = stored(build(root))
     except Problem as exc:
         return [str(exc), f"Then: {again}"]
-    try:
-        text = data.read_text(encoding="utf-8")
-        old = json.loads(text)
-    except (OSError, ValueError) as exc:
-        return [f"{data.name} cannot be read ({exc}). {again}"]
-    found = differences(old, json.loads(new))
-    if not found and text != new:
-        found = [f"{data.name} is not written as the tool writes it"]
+    found = [f"{data.name}/{path.name}: no page has this file" for path in sorted(data.glob("*")) if path.name not in new]
+    pages = {file_of(page): page for page in json.loads(new[INDEX])["pages"]}
+    for name, text in new.items():
+        try:
+            here = (data / name).read_bytes().decode("utf-8")
+            old = json.loads(here)
+        except (OSError, ValueError) as exc:
+            found.append(f"{data.name}/{name} cannot be read ({exc})")
+            continue
+        differ = differences(old, json.loads(text), pages.get(name, name))
+        if not differ and here.replace("\r\n", "\n") != text:
+            differ = [f"{data.name}/{name} is not written as the tool writes it"]
+        found += differ
     return [*found, f"{data.name} and the documentation disagree. {again}"] if found else []
 
 
@@ -434,11 +458,12 @@ def main(argv=None) -> int:
     args = parser.parse_args(argv)
     if args.write:
         try:
-            DATA.write_text(stored(build()), encoding="utf-8", newline="\n")
+            write(build(), DATA)
         except Problem as exc:
             print(exc)
             return 1
-        print(f"wrote {DATA.relative_to(ROOT).as_posix()} ({DATA.stat().st_size:,} bytes)")
+        sizes = [path.stat().st_size for path in DATA.glob("*.json")]
+        print(f"wrote {len(sizes)} files of {DATA.relative_to(ROOT).as_posix()} ({sum(sizes):,} bytes, the largest {max(sizes):,})")
         return 0
     problems = check()
     print("\n".join(problems) if problems else "the evidence data and the documentation agree")

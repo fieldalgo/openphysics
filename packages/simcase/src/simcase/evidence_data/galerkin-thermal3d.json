@@ -1,0 +1,14 @@
+{
+"en":{
+"not_met":[
+{"section":"API and SI units","anchor":"api-and-si-units","text":"- Registered, not met: the correction changes the flux alone. With the iteration, 5 of 783 answers changed their temperatures too.","cause":"\"In those 5 the iteration did not accept the correction and the direct solve followed\"","impact":"Steady heat conduction on tetrahedral meshes: not established: \"the correction changes the flux alone\""},
+{"section":"Iteration for the ten-node solve","anchor":"iteration-for-the-ten-node-solve","text":"`tests/galerkin/test_thermal3d_p2_g3prime.py` holds the registered balance gate G3': the iterated result's `relative_conservation_residual` is at most max(1e-11, 2 B_ex), B_ex being that of the same call with every system answered by the exact solution of the assembled system (the balance error's floor is the rounding of the free residual rates). CI runs Q1 (the harmonic field) and Q2 (two solids, conductivity ratio 1e8) at n = 14 with both preconditioners; every registered row (Q1 n = 14 to 26, Q2 ratio 1e4 and 1e8 at n = 14 and 18, Q3 a middle layer of ratio 1e8 at n = 16) runs with `OPENPHYSICS_P2_G3PRIME_ALL=1` (about 8 GB for the Q1 n = 26 reference). The registration's fault injection (refusals off, accepted iterates scaled by 1 + 1e-6) is asserted only where it is caught, Q1 n = 14. Registered, not met: G3' injection Q2r8-14 not caught (the injected run's balance 5.15e-15 is not above the threshold 1e-11; the exact solution's is 7.46e-15); it is not asserted.","impact":"Steady heat conduction on tetrahedral meshes: not established: \"G3' injection Q2r8-14 not caught\""}
+]
+},
+"ko":{
+"not_met":[
+{"section":"API와 SI 단위","anchor":"api와-si-단위","text":"- 등록, 미충족: 보정은 열유속만 바꾼다. 반복 풀이에서는 답 783개 가운데 5개의 온도도 바뀌었습니다.","cause":"\"그 5개는 반복이 보정을 받아들이지 않아 직접 풀이로 넘어갔고\"","impact":"사면체 메시의 정상 열전도: 확립되지 않음: \"보정은 열유속만 바꾼다\""},
+{"section":"10절점 풀이의 반복","anchor":"10절점-풀이의-반복","text":"`tests/galerkin/test_thermal3d_p2_g3prime.py`에 등록한 열수지 관문 G3′이 있습니다. 반복 결과의 `relative_conservation_residual`이 max(1e-11, 2 B_ex) 이하여야 하며, B_ex는 같은 호출에서 모든 계를 조립한 계의 정확한 해로 답했을 때의 값입니다(열수지 오차의 바닥은 자유 잔차 열류의 반올림). CI는 Q1(조화 함수 장)과 Q2(두 고체, 전도도 비 1e8)를 n = 14에서 두 전처리로 돌리고, 등록한 모든 행(Q1 n = 14~26, Q2 비 1e4·1e8의 n = 14·18, Q3 비 1e8 가운데 층 n = 16)은 `OPENPHYSICS_P2_G3PRIME_ALL=1`로 돕니다(Q1 n = 26 기준값에 약 8 GB). 등록한 결함 주입(거부 끔, 받아들인 반복값에 1 + 1e-6 곱함)은 잡히는 곳, Q1 n = 14에서만 단언합니다. 등록 미달(registered, not met): G3′ injection Q2r8-14 not caught(주입한 실행의 열수지 5.15e-15가 문턱 1e-11을 넘지 않음; 정확한 해의 값은 7.46e-15). 단언하지 않습니다.","impact":"사면체 메시의 정상 열전도: 확립되지 않음: \"G3′ injection Q2r8-14 not caught\""}
+]
+}
+}

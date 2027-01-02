@@ -145,7 +145,7 @@ def test_one_mesh_an_entry_and_every_warning_once(monkeypatch):
         warnings.simplefilter("always")
         result = multiphysics.run(Document.from_dict(two_bars()), verbose=False, on_event=lambda e: events.append((e["event"], e["physics"])))
         chained = run(Document.from_dict(chain3d.chain()), verbose=False)
-    assert events == [(what, name) for name in ("dc", "heat") for what in ("physics_started", "physics_finished")]
+    assert events == [("physics_preparing", "dc"), ("physics_preparing", "heat")] + [(what, name) for name in ("dc", "heat") for what in ("physics_started", "physics_finished")]
     assert meshed == ["dc", "heat", "dc", "heat", "structure"]
     told = [d for d in chained.doc.diagnostics if "of this test" in d.message]
     assert sorted((d.path, d.message) for d in told) == [
@@ -164,7 +164,7 @@ def test_a_refusal_keeps_what_was_warned_before_it(monkeypatch):
     events = []
     with pytest.warns(UserWarning, match="the size of this test"), pytest.raises(DocumentError, match="too large"):
         multiphysics.run(document, verbose=False, on_event=events.append)
-    assert events == [{"event": "physics_started", "physics": "structure"}]                     # which entry it is, as in its turn
+    assert events == [{"event": f"physics_{what}", "physics": "structure"} for what in ("preparing", "started")]                     # which entry it is, as in its turn
     assert any("the size of this test" in d.message for d in document.views["structure"].diagnostics)
 
 

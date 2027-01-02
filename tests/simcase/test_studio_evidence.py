@@ -101,7 +101,7 @@ def test_a_request_it_cannot_read_is_refused_in_words_before_anything_is_asked(c
 @pytest.mark.parametrize("failure", [ValueError, json.JSONDecodeError, KeyError, simcase.DocumentError])
 def test_a_failure_of_a_sound_request_says_nothing_of_itself(client, monkeypatch, caplog, failure):
     from simcase.studio import bodies, evidence_api
-    secret = "/home/someone/site-packages/simcase/result_evidence.json"
+    secret = "/home/someone/site-packages/simcase/evidence_data/index.json"
 
     def fails(*_a, **_k):
         raise failure(secret, "{", 0) if failure is json.JSONDecodeError else failure(secret)

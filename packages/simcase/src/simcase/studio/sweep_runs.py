@@ -430,9 +430,11 @@ class Live:
         self.conn, self.workers, self.at_work, self.reduced = conn, workers, [], None
         self.began = False                           # whether its process has the lock of the folder
         self.point, self.point_started, self.physics, self.loop = None, None, [], None
+        self.preparing = None                        # the physics whose mesh is being made
 
     def event(self, event: dict) -> None:
         kind = event.get("event")
+        self.preparing = event["physics"] if kind == "physics_preparing" else None
         if kind == "point_started":
             self.point, self.point_started, self.physics, self.loop = event["point"], time.monotonic(), [], None
             self.at_work = sorted({*self.at_work, event["point"]})
@@ -714,6 +716,7 @@ class SweepRuns:
             state, live = self.state(run_id, folder), self.live.get(run_id)
             now = None if live is None else {
                 "point": live.point, "physics": list(live.physics), "iteration": live.loop, "stopping": live.stopping,
+                "preparing": live.preparing,
                 "seconds": time.monotonic() - live.started,
                 "points": list(live.at_work), "workers": live.workers, "reduced": live.reduced,
                 "point_seconds": None if live.point_started is None else time.monotonic() - live.point_started}

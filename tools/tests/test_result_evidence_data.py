@@ -16,7 +16,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 import result_evidence as tool  # noqa: E402
 from simcase import result_evidence  # noqa: E402
 
-DATA = result_evidence._data()                        # as a reader gets it: the file leaves out usual values
+DATA = result_evidence._data()                        # as a reader gets it: the files leave out usual values
 DOCS = {"en": ROOT / "docs", "ko": ROOT / "docs/locales/ko/pages"}
 #: page -> (its rows of validation tables, its items of the English register), counted by hand on main 4ba78f1 (2027-01-01)
 COUNTED = {"electric_steady3d": (7, 0), "thermal_steady3d": (39, 4), "joule_steady3d": (18, 3),
@@ -91,13 +91,13 @@ def test_every_item_of_the_register_is_there_and_nothing_else_as_one(language):
 
 def test_the_data_is_up_to_date_and_small():
     assert not (found := tool.check()), "\n".join(found)
-    assert tool.DATA.stat().st_size < 200_000
+    assert max(path.stat().st_size for path in tool.DATA.iterdir()) < 200_000
 
 
-def test_a_reader_gets_every_field_that_the_file_leaves_out():
+def test_a_reader_gets_every_field_that_the_files_leave_out():
     assert json.dumps(DATA) == json.dumps(tool.build())          # the order of the fields too: ``simcase evidence --json`` shows it
-    items = [item for page in json.loads(tool.DATA.read_text(encoding="utf-8"))["pages"].values() for one in page.values()
-             for item in one["not_met"]]
+    items = [item for name in json.loads((tool.DATA / tool.INDEX).read_text(encoding="utf-8"))["pages"].values()
+             for one in json.loads((tool.DATA / name).read_text(encoding="utf-8")).values() for item in one["not_met"]]
     assert any("in_register" not in item for item in items) and any(item.get("in_register") is False for item in items)
     assert not [item for item in items if "not documented" in item.values() or "문서에 없음" in item.values()]
 
@@ -116,12 +116,12 @@ def copy(tmp_path):
         entries = re.split(r"(?m)^(?=- \*\*|#+ |<!--)", path.read_text(encoding="utf-8"))
         path.write_text("".join(e for e in entries if not e.startswith("- **") or any(f"../{n}#" in e for n in names)),
                         encoding="utf-8")
-    shutil.copy(tool.DATA, tmp_path / "data.json")
+    shutil.copytree(tool.DATA, tmp_path / "data")
     return tmp_path
 
 
 def test_the_copied_pages_agree_before_a_change(copy):
-    assert tool.check(copy, copy / "data.json") == []
+    assert tool.check(copy, copy / "data") == []
 
 
 def _change(root, name, old, new, languages=("en", "ko")):
@@ -155,6 +155,12 @@ def _register_item(root):
         path.write_text("\n".join(lines[:k] + lines[k + 4:]), encoding="utf-8")
 
 
+def _edit(path, old, new):
+    text = path.read_text(encoding="utf-8")
+    assert old in text
+    path.write_text(text.replace(old, new), encoding="utf-8", newline="\n")
+
+
 CHANGES = {
     "a digit of a measured value": lambda r: _change(r, THERMAL, "1.68e-2, 7.51e-3, 2.71e-3", "1.68e-2, 7.51e-3, 2.81e-3"),
     "a digit of a threshold": lambda r: _after_row(r, THERMAL, "| G0 |", lambda row: row.replace("2e-3", "3e-3")),
@@ -168,31 +174,36 @@ CHANGES = {
         _change(r, THERMAL, "**not met for q3**: 0.51", "0.51", ("en",)), _change(r, THERMAL, "**q3 미달**: 0.51", "0.51", ("ko",))),
     "an item of the register removed": _register_item,
     "a number of the Korean page only": lambda r: _change(r, THERMAL, "1.68e-2, 7.51e-3", "1.68e-2, 7.61e-3", ("ko",)),
-    "the file edited by hand": lambda r: (r / "data.json").write_text(
-        (r / "data.json").read_text(encoding="utf-8").replace("1.68e-2", "1.58e-2"), encoding="utf-8"),
+    "a file edited by hand": lambda r: _edit(r / "data/simcase-thermal_steady3d.json", "1.68e-2", "1.58e-2"),
+    "the index edited by hand": lambda r: _edit(r / "data/index.json", "galerkin/thermal3d.md\"]", "galerkin/hexahedra.md\"]"),
+    "a file written in another way": lambda r: _edit(r / "data/simcase-thermal_steady3d.json", '{\n"en":', '{ "en":'),
+    "a file missing": lambda r: (r / "data/simcase-thermal_steady3d.json").unlink(),
+    "a file of no page": lambda r: shutil.copy(r / "data/index.json", r / "data/simcase-thermal_steady2d.json"),
 }
-NAMED = {"a table with an unknown header": "Trial | Limit", "a number of the Korean page only": "7.61e-3",
+NAMED = {"the index edited by hand": "index.json/types/thermal.steady3d/engine", "a file missing": "thermal_steady3d.json cannot be read",
+         "a file written in another way": "thermal_steady3d.json is not written", "a file of no page": "thermal_steady2d.json: no page",
+         "a table with an unknown header": "Trial | Limit", "a number of the Korean page only": "7.61e-3",
          "an item of the register removed": "joule_steady3d.md", "a row removed": "joule_steady3d.md"}
 
 
 @pytest.mark.parametrize("what", CHANGES)
 def test_a_change_of_one_side_fails_with_the_command_that_settles_it(copy, what):
     CHANGES[what](copy)
-    found = "\n".join(tool.check(copy, copy / "data.json"))
+    found = "\n".join(tool.check(copy, copy / "data"))
     assert NAMED.get(what, "thermal_steady3d.md") in found, found
     assert "python tools/result_evidence.py --write" in found
     if what not in ("a table with an unknown header", "a number of the Korean page only"):      # those need an edit first
-        (copy / "data.json").write_text(tool.stored(tool.build(copy)), encoding="utf-8")
-        assert tool.check(copy, copy / "data.json") == []
+        tool.write(tool.build(copy), copy / "data")
+        assert tool.check(copy, copy / "data") == []
 
 
 def test_a_new_engine_page_and_a_new_heading_of_the_chain_page_are_not_left_out(copy):
     _change(copy, THERMAL, "## Limits\n", "## Limits\n\nSee [modes](../galerkin/structural_modes3d.md).\n", ("en",))
-    assert "structural_modes3d.md" in tool.check(copy, copy / "data.json")[0]
+    assert "structural_modes3d.md" in tool.check(copy, copy / "data")[0]
     shutil.copy(ROOT / "docs" / THERMAL, copy / "docs" / THERMAL)
-    assert "CHAINS" not in "".join(tool.check(copy, copy / "data.json"))
+    assert "CHAINS" not in "".join(tool.check(copy, copy / "data"))
     _change(copy, "packages/simcase/multiphysics_document.md", "\n## Validation\n", "\n## More checks\n", ("en",))
-    assert tool.check(copy, copy / "data.json")
+    assert tool.check(copy, copy / "data")
 
 
 SECTION = """
@@ -256,7 +267,7 @@ def test_a_listed_section_needs_only_the_command_and_its_criteria_go_with_it(cop
 def test_an_unlisted_section_stops_the_tool_and_a_passage_elsewhere_is_of_unknown_connection(copy):
     before = tool.build(copy)
     _section(copy, RESULTS, "Something new")
-    found = "\n".join(tool.check(copy, copy / "data.json"))
+    found = "\n".join(tool.check(copy, copy / "data"))
     assert "'Something new'" in found and "CHAINS" in found and tool.COMMAND in found
     for language, sentence in (("en", "It is not met."), ("ko", "미충족입니다.")):
         shutil.copy(ROOT / DATA["prefix"][language] / tool.MULTIPHYSICS, copy / DATA["prefix"][language] / tool.MULTIPHYSICS)

@@ -1097,8 +1097,9 @@ solve would refuse, and each is solved on that mesh when its turn comes:
 - a history above its bound in a [transient study](#a-current-switched-on-and-off).
 
 Every point of a sweep does so for itself, and a sweep does not change the mesh, so what one point refuses for its mesh all do.
-No event is given while
-the meshes are made, so a stop that is asked for then, as in Studio, acts when they are ready.
+Before
+each mesh the run says whose it is, on the command line and with a `physics_preparing` [event](#python); Studio's page for 3D chains can be stopped
+[while they are made](workspace.md#the-3d-chain-electric-conduction--heat--thermal-stress).
 `simcase validate` makes no mesh and cannot tell of these. What only a solve shows still comes in its turn, such as a system above
 the factoring limit that the iteration does not solve.
 
@@ -1409,7 +1410,7 @@ Whether the folder is of the same version of simcase is for you to know: points 
 `parameter`, else None.
 
 `multiphysics.run(doc, on_event=callback)` calls `callback` with one JSON-data dict per step,
-in order, for a progress display: `physics_started` and `physics_finished` (with `seconds`)
+in order, for a progress display: `physics_preparing` before the mesh of an entry is made ahead of the solves, `physics_started` and `physics_finished` (with `seconds`)
 for each physics, and for an accepted loop `loop_started`, one `loop_iteration` per measured
 residual (`iteration`, `residual`, `unit`) and `loop_finished` (`iterations`). A sweep adds `point` to these and puts `point_started`
 (`point`, `points`, `authored`) and `point_finished` (also `status`, `seconds` and `entry`, the point's entry in

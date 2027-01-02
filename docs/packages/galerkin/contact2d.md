@@ -1094,7 +1094,10 @@ registered on 2026-12-24 before the change:
 A path that settles with the first estimate keeps its answer to the bit, needless
 halvings included; with friction those change the slip a little (2e-6 in one test).
 
-**A stiff body under a small press.** In that same second solve the forces and the contact
+#### A stiff body under a small press
+
+The body's rigid motion has been in the round-off estimate since the change above, and it is not what
+refuses the answers below: that is the floor of the contact conditions. In that same second solve the forces and the contact
 conditions are each held to their own floor. The floor of the conditions, the last digit
 of the coordinates times the largest modulus over the shortest edge, passes 1e-9 for a
 stiff body under a small pressure; the conditions must then hold to 1e-12, where a common

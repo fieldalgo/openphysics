@@ -784,7 +784,7 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The sentence contradicts itself"
   - **Next action:** "The rule was then changed to the reference configuration."
   - **Impact:** Frictionless contact of planar elastic bodies: not established: "F2's registered verdict stays not met"
-- **Item** ([A body that travels](../packages/galerkin/contact2d.md#a-body-that-travels)): - 97 answer (54 before): registered, not met, since the limit was 95 %. All 80 without friction answer. Of the 40 with friction 23 stop: 21 have settled, with the contact conditions held only to 1e-10 to 2e-7 by the last digit of the coordinates, and 2 have not converged.
+- **Item** ([A stiff body under a small press](../packages/galerkin/contact2d.md#a-stiff-body-under-a-small-press)): - 97 answer (54 before): registered, not met, since the limit was 95 %. All 80 without friction answer. Of the 40 with friction 23 stop: 21 have settled, with the contact conditions held only to 1e-10 to 2e-7 by the last digit of the coordinates, and 2 have not converged.
   - **Cause:** "with the contact conditions held only to 1e-10 to 2e-7 by the last digit of the coordinates"
   - **Next action:** not documented
   - **Impact:** Frictionless contact of planar elastic bodies: not established: "Of the 40 with friction 23 stop"
@@ -3429,6 +3429,26 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "the spike of a Barus oil is a few columns wide, and the check takes differences across it"
   - **Next action:** "A finer grid at the spike is what this needs"
   - **Impact:** Elastohydrodynamic lubrication: the line contact with heat: not established: "energy at the pressure spike, the contacts of G"
+- **Item** ([A thinning oil: tried and left out](../packages/galerkin/thermal_elastohydrodynamic.md#a-thinning-oil-tried-and-left-out)): Gate: F4, 12 unseen points: how many within 0.5 to 1.5 of the measured friction; rms; Without thinning: 11; 0.39; Bound: 9; 0.39; With thinning: **registered, not met**: 8; 0.63
+  - **Cause:** "The gates judge the law together with Roelands' pressure law, on smooth disks"
+  - **Next action:** "the solver offers no such option"
+  - **Impact:** Elastohydrodynamic lubrication: the line contact with heat: not established: "F4, 12 unseen points"
+- **Item** ([A thinning oil: tried and left out](../packages/galerkin/thermal_elastohydrodynamic.md#a-thinning-oil-tried-and-left-out)): Gate: F1, a second oil, 11 points: the same; Without thinning: 9; 0.41; Bound: 9; 0.41; With thinning: **registered, not met**: 7; 0.73
+  - **Cause:** "The gates judge the law together with Roelands' pressure law, on smooth disks"
+  - **Next action:** "the solver offers no such option"
+  - **Impact:** Elastohydrodynamic lubrication: the line contact with heat: not established: "F1, a second oil, 11 points"
+- **Item** ([A thinning oil: tried and left out](../packages/galerkin/thermal_elastohydrodynamic.md#a-thinning-oil-tried-and-left-out)): Gate: F2, friction against slip, 10 points: the same; Without thinning: 7; 0.71; Bound: 8; 0.35; With thinning: **registered, not met**: 9; 0.41
+  - **Cause:** "The gates judge the law together with Roelands' pressure law, on smooth disks"
+  - **Next action:** "the solver offers no such option"
+  - **Impact:** Elastohydrodynamic lubrication: the line contact with heat: not established: "F2, friction against slip, 10 points"
+- **Item** ([A thinning oil: tried and left out](../packages/galerkin/thermal_elastohydrodynamic.md#a-thinning-oil-tried-and-left-out)): Gate: F3, friction at 0.5 % slip over that at 5 %, 1.4 GPa, measured 0.47; Without thinning: 2.03; Bound: 0.25 to 0.75; With thinning: **registered, not met**: 0.97
+  - **Cause:** "The gates judge the law together with Roelands' pressure law, on smooth disks"
+  - **Next action:** "the solver offers no such option"
+  - **Impact:** Elastohydrodynamic lubrication: the line contact with heat: not established: "F3, friction at 0.5 % slip over that at 5 %"
+- **Item** ([A thinning oil: tried and left out](../packages/galerkin/thermal_elastohydrodynamic.md#a-thinning-oil-tried-and-left-out)): Gate: S2, flow between plates against quadrature, the limit of 16, 32 and 64 layers, 8 cases; Without thinning: ; Bound: 1e-6; With thinning: **registered, not met**: 1.4e-6 in one case, `n` = 0.3
+  - **Cause:** "the miss lies in the extrapolation of the check"
+  - **Next action:** "the solver offers no such option"
+  - **Impact:** Elastohydrodynamic lubrication: the line contact with heat: not established: "S2, flow between plates against quadrature"
 
 ### [thermal_mechanical_workflow.md](../packages/galerkin/thermal_mechanical_workflow.md)
 

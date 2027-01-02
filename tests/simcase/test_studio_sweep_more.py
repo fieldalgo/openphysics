@@ -217,7 +217,8 @@ def test_sm4_a_sweep_whose_server_was_killed_goes_on(client, tmp_path):  # noqa:
     finally:
         server.kill()
         server.stdout.close()
-    assert status(client, run)["status"] == "interrupted"
+    # a process is a zombie once its first thread has ended; the folder's lock goes when the last one has: until then "running"
+    assert until(client, run, lambda s: s["status"] != "running", seconds=20)["status"] == "interrupted"
     (result(run) / "point_0003.partial").mkdir()
     client.post(f"/api/sweep/runs/{run}/resume", json={})
     assert finished(client, run)["status"] == "done"
