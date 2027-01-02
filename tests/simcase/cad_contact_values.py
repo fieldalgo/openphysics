@@ -1462,7 +1462,7 @@ def build():
                           "expect": statics("~body3|body6", "body6", 1, "fixed")},
                          reference25(label, order, g25["sphere_seat"], true_normal=True)]
     cases.append({
-        "id": "CT25", "criteria": [2, 4], "status": "registered",
+        "id": "CT25", "criteria": [2, 4], "status": "wired",
         "title": "Shallow curved contacts under a pressure that varies along them: two arcs and a spherical cap",
         "start": "arc_r50", "steps": arc_steps + sphere_steps, "expect_text": g25["text"]})
 
@@ -1490,7 +1490,7 @@ def build():
                                                               "tol": {"rel": g26["sphere_tol"]}}}
                                          if shape == "curved" else {})}})
     cases.append({
-        "id": "CT26", "criteria": [2, 7], "status": "registered",
+        "id": "CT26", "criteria": [2, 7], "status": "wired",
         "title": "Curved elements at order 2: a pin in a blind hole and a spherical seat, either body the slave",
         "start": "pin_in_hole", "steps": pin_steps + runs26 + seat26, "expect_text": g26["text"]})
 
@@ -1502,7 +1502,7 @@ def build():
                "expect": {"pairs_absent": ["body8", "body12"], "studio_reads": "isCadStructuralRecord"}}
               for name in ("contact", "separated")]
     cases.append({
-        "id": "CT27", "criteria": [6], "status": "registered",
+        "id": "CT27", "criteria": [6], "status": "wired",
         "title": "A pair with one of its bodies left out of the study: the run, overlaps and Studio's reading",
         "start": "three_blocks", "steps": three + runs27,
         "expect_text": (
@@ -1527,7 +1527,7 @@ def build():
                 entry.update({"params_bodies": ["body8", "body12"]})
             refusals28.append(entry)
     cases.append({
-        "id": "CT28", "criteria": [5, 8], "status": "registered",
+        "id": "CT28", "criteria": [5, 8], "status": "wired",
         "title": "A contact in a study none of whose bodies is supported: refused as unsupported, not a failed worker",
         "start": "one_wall", "steps": loose + refusals28,
         "expect_text": (
@@ -1552,7 +1552,7 @@ def build():
                                                     "bodies": ["body8", "body12"], "left_out": ["body3"]}}
                   for order in (1, 2)]
     cases.append({
-        "id": "CT29", "criteria": [5, 8], "status": "registered",
+        "id": "CT29", "criteria": [5, 8], "status": "wired",
         "title": "A contact of two listed bodies joined by a left-out body at a shared edge: refused with a reason",
         "start": "one_wall", "steps": held29 + refusals29,
         "expect_text": (
