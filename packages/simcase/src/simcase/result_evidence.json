@@ -48,6 +48,12 @@
     ["electric.steady3d", "thermal.conjugate3d"]
    ],
    "anchor": {"en": "a-part-that-a-current-heats-and-a-fluid-cools", "ko": "전류로-뜨거워지고-유체가-식히는-부품"}
+  },
+  "cooled-feedback": {
+   "pairs": [
+    ["thermal.conjugate3d", "electric.steady3d"]
+   ],
+   "anchor": {"en": "a-cooled-conductor-whose-conductivity-follows-the-temperature", "ko": "전도도가-온도를-따르는-식힌-도체"}
   }
  },
  "shape": {"packages/galerkin/hexahedra.md": "hexahedra"},
@@ -804,6 +810,36 @@
        ["", "J10 documents without this link", "eight examples of conjugate heat, conduction, Joule heat and the 3D chains, against the version before", "the same SHA-256 of every array and of the summaries without the times", "the same"],
        ["", "J11 damaged on purpose", "the heat in another order, in the water, a conductor left out, a node moved by one unit in the last place, a terminal that takes faces of the water", "caught", "5/5"]
       ]
+     },
+     {
+      "section": "A cooled conductor whose conductivity follows the temperature",
+      "anchor": "a-cooled-conductor-whose-conductivity-follows-the-temperature",
+      "columns": ["Check", "Case", "Threshold", "Measured"],
+      "chain": "cooled-feedback",
+      "rows": [
+       ["", "K1 no dependence", "α = 0 in the loop against the one-way chain, a plate under moving water", "1e-12 of the largest temperature, potential, current density, power density, displacement and stress", "passed"],
+       ["", "K2 a bar, errors", "2 × 2 × 20 mm between walls at 300 K beside a still gas that takes no heat, σ₀ = 1e5 S/m, k = 10 W/(m K), 0.2 V, α = ±0.004 1/K: the closed form of [the bar above](docs/packages/simcase/multiphysics_document.md#checks); highest rise and current at 2, 1 and 0.5 mm", "5e-3 at 0.5 mm", "1.0e-5 and 3.6e-5; 3.4e-5 and 4.7e-5"],
+       ["", "K2 a bar, current", "the same bar: how the error of the current falls from 1 to 0.5 mm", "order ≥ 1.5", "1.63; 1.69"],
+       ["not met", "K2 a bar, highest rise", "the same bar: how the error of the highest rise falls from 1 to 0.5 mm", "order ≥ 1.5", "1.01; 1.27 (**registered, not met**)"],
+       ["", "K3 σ varies through the thickness", "a plate of 1 mm, k = 1 W/(m K), under still water, α = 0.004, and with a pad, α = −0.002: a 1D solve by shooting; highest rise and current at 1, 0.5 and 0.25 mm", "1e-3 at 0.25 mm; order ≥ 1.5", "6.5e-4, 5.5e-4 (2.02, 2.01); 9.4e-4, 9.0e-4 (1.99, 1.99)"],
+       ["", "K4 the balance of the current", "every run here: V·I, the heat carried and the heat generated; the balance of each solid", "1e-9", "passed"],
+       ["not met", "K4 the heat the air takes away", "the busbar at 1.5 mV and 0.5 mm with 0.2, 0.5 and 1 m/s: generated heat − net enthalpy outflow − heat through outer faces", "1e-3 of the heat", "1.9e-3, 4.2e-3, 6.9e-3 (**registered, not met**)"],
+       ["", "K5 moving water, the power", "a plate 4 × 4 × 1 mm, 12 mV, under water at 10 mm/s, against a finite-volume program written for this check alone, for flow, heat and current (1/12 mm): the power over that of a constant conductivity, at 0.25 mm", "1e-2", "0.9237 against 0.9298 (6.6e-3)"],
+       ["not met", "K5 moving water, the mean rise", "the same plate at 0.5, 0.35 and 0.25 mm against 18.87 K of the finite volumes", "5e-2 at 0.25 mm", "22.89, 21.36, 20.67 K, 9.6e-2 (**registered, not met**)"],
+       ["", "K6 the end of the steady states", "the bar with α = −0.004, whose steady states end at V\\* = √(4k/(σ₀\\|α\\|)) = 0.316 V", "an answer at 0.97 V\\* and none at 1.03 V\\*; the mesh's own end within 2 %", "passed at 2, 1 and 0.5 mm; the ends are 0.3 to 0.6 % below V\\*"],
+       ["not met", "K6 the end, mesh by mesh", "the same bar at 2, 1 and 0.5 mm", "each end nearer to V\\* than the one before", "between 0.9953 and 0.9963, 0.9944 and 0.9963, 0.9953 and 0.9972 of V\\*: not shown (**registered, not met**)"],
+       ["not met", "K6 the warning", "the same bar at 0.9 V\\* and at 0.998 of the mesh's own end, at 2 and 1 mm", "none; `W-THERMAL-RUNAWAY`", "none; none (**registered, not met**): it comes at 0.994 V\\*, 0.2 % below the mesh's own end"],
+       ["", "K6 a metal", "α = +0.004 at five times the voltage", "the closed form within 2 %, no warning", "1.4e-4, none"],
+       ["", "K7 how the loop is set", "relaxation 0.3, 0.5 and 1, tolerance 1e-4 to 1e-8 K, start at 300 and 340 K; the entries in the other order", "within 2 tolerances; the same bits", "0.16 of a tolerance; the same"],
+       ["", "K8 the flow", "solves in one run; velocity and pressure against the one-way chain", "one; the same SHA-256", "one; the same"],
+       ["", "K9 documents without the link", "eight examples and the loop of `thermal.steady3d`, against the version before", "the same SHA-256 of every array and of the summaries without the times", "the same"],
+       ["", "K10 the Python route", "the last pass of the plate (extrude) and of a block in a duct (meshloom), P1 and P2, through to the stress, against the galerkin solvers called in turn by the test", "the same SHA-256", "the same in all four"],
+       ["", "K11 refusals and notes", "eight documents before any mesh, a loop cut short, an inlet outside the model's range, each warning once", "code, path and words", "all"],
+       ["", "K12 a sweep and a table", "two voltages against documents written by hand; copper by physmat's table against V²A/(Lρ)", "byte for byte but the times; 1e-2", "the same; passed"],
+       ["", "K13 damaged on purpose", "the temperature of all solids, a node moved by one unit in the last place, other nodes, σ left at the start, the heat of the pass before", "caught", "5/5"],
+       ["", "K14 a neck, power (slow)", "the neck of J5 at 5 mV, α = 0.004, at 0.8, 0.4 and 0.2 mm (no independent value)", "successive differences shrink by ≥ 2", "57.04, 56.05, 55.63 mW (ratio 2.37)"],
+       ["not met", "K14 a neck, mean rise (slow)", "the neck of J5 at 5 mV, α = 0.004, at 0.8, 0.4 and 0.2 mm (no independent value)", "successive differences shrink by ≥ 2", "1.631, 1.594, 1.510 K (ratio 0.43: **registered, not met**)"]
+      ]
      }
     ],
     "not_met": [
@@ -812,7 +848,13 @@
      {"section": "A part that a current heats and a fluid cools", "anchor": "a-part-that-a-current-heats-and-a-fluid-cools", "in_register": true, "remark": false, "text": "Check: J4 the heat the air takes away; Case: the busbar at its 0.5 mm with 0.2, 0.5 and 1 m/s: generated heat − net enthalpy outflow − heat through outer faces; Threshold: 1e-3 of the heat; Measured: 1.9e-3, 4.2e-3, 6.9e-3 (**registered, not met**)", "cause": "\"the mesh of the flow, not the coupling\"", "next_action": "not documented", "impact": "Multiphysics documents: several physics on one geometry, and couplings: not established: \"J4 the heat the air takes away\"", "chain": "cooled-current"},
      {"section": "A part that a current heats and a fluid cools", "anchor": "a-part-that-a-current-heats-and-a-fluid-cools", "in_register": true, "remark": false, "text": "Check: J4 the outlet, 1 m/s; Case: the busbar at its 0.5 mm: mixing-cup rise over P/(ρcQ), Q the inlet speed times the section; Threshold: 5 %; Measured: +5.4 % (**registered, not met**)", "cause": "\"the mesh of the flow, not the coupling\"", "next_action": "not documented", "impact": "Multiphysics documents: several physics on one geometry, and couplings: not established: \"J4 the outlet, 1 m/s\"", "chain": "cooled-current"},
      {"section": "A part that a current heats and a fluid cools", "anchor": "a-part-that-a-current-heats-and-a-fluid-cools", "in_register": true, "remark": false, "text": "Check: J5 a neck, mean rise (slow); Case: two blocks joined by a neck half as wide, 6 × 4 × 1 mm, under water at 10 mm/s; 0.8, 0.4 and 0.2 mm (no independent value); Threshold: successive differences shrink by ≥ 2; Measured: 1.495, 1.457, 1.366 K (ratio 0.41: **registered, not met**)", "cause": "\"the heat into the moving water, not the current\"", "next_action": "\"judge such a result with a second mesh\"", "impact": "Multiphysics documents: several physics on one geometry, and couplings: not established: \"J5 a neck, mean rise (slow)\"", "chain": "cooled-current"},
-     {"section": "A part that a current heats and a fluid cools", "anchor": "a-part-that-a-current-heats-and-a-fluid-cools", "in_register": true, "remark": false, "text": "Check: J5 a neck, push on the wall (slow); Case: two blocks joined by a neck half as wide, 6 × 4 × 1 mm, under water at 10 mm/s; 0.8, 0.4 and 0.2 mm (no independent value); Threshold: successive differences shrink by ≥ 2; Measured: 7.453, 7.080, 6.560 N (ratio 0.72: **registered, not met**)", "cause": "\"the heat into the moving water, not the current\"", "next_action": "\"judge such a result with a second mesh\"", "impact": "Multiphysics documents: several physics on one geometry, and couplings: not established: \"J5 a neck, push on the wall (slow)\"", "chain": "cooled-current"}
+     {"section": "A part that a current heats and a fluid cools", "anchor": "a-part-that-a-current-heats-and-a-fluid-cools", "in_register": true, "remark": false, "text": "Check: J5 a neck, push on the wall (slow); Case: two blocks joined by a neck half as wide, 6 × 4 × 1 mm, under water at 10 mm/s; 0.8, 0.4 and 0.2 mm (no independent value); Threshold: successive differences shrink by ≥ 2; Measured: 7.453, 7.080, 6.560 N (ratio 0.72: **registered, not met**)", "cause": "\"the heat into the moving water, not the current\"", "next_action": "\"judge such a result with a second mesh\"", "impact": "Multiphysics documents: several physics on one geometry, and couplings: not established: \"J5 a neck, push on the wall (slow)\"", "chain": "cooled-current"},
+     {"section": "A cooled conductor whose conductivity follows the temperature", "anchor": "a-cooled-conductor-whose-conductivity-follows-the-temperature", "in_register": true, "remark": false, "text": "Check: K2 a bar, highest rise; Case: the same bar: how the error of the highest rise falls from 1 to 0.5 mm; Threshold: order ≥ 1.5; Measured: 1.01; 1.27 (**registered, not met**)", "cause": "\"the coarse meshes are better than their size\"", "next_action": "not documented", "impact": "Multiphysics documents: several physics on one geometry, and couplings: not established: \"K2 a bar, highest rise\"", "chain": "cooled-feedback"},
+     {"section": "A cooled conductor whose conductivity follows the temperature", "anchor": "a-cooled-conductor-whose-conductivity-follows-the-temperature", "in_register": true, "remark": false, "text": "Check: K4 the heat the air takes away; Case: the busbar at 1.5 mV and 0.5 mm with 0.2, 0.5 and 1 m/s: generated heat − net enthalpy outflow − heat through outer faces; Threshold: 1e-3 of the heat; Measured: 1.9e-3, 4.2e-3, 6.9e-3 (**registered, not met**)", "cause": "\"the mesh of the flow, not the loop\"", "next_action": "\"Refine the mesh beside the wall, and compare two meshes.\"", "impact": "Multiphysics documents: several physics on one geometry, and couplings: not established: \"K4 the heat the air takes away\"", "chain": "cooled-feedback"},
+     {"section": "A cooled conductor whose conductivity follows the temperature", "anchor": "a-cooled-conductor-whose-conductivity-follows-the-temperature", "in_register": true, "remark": false, "text": "Check: K5 moving water, the mean rise; Case: the same plate at 0.5, 0.35 and 0.25 mm against 18.87 K of the finite volumes; Threshold: 5e-2 at 0.25 mm; Measured: 22.89, 21.36, 20.67 K, 9.6e-2 (**registered, not met**)", "cause": "\"the mesh of the flow, not the loop\"", "next_action": "\"Refine the mesh beside the wall, and compare two meshes.\"", "impact": "Multiphysics documents: several physics on one geometry, and couplings: not established: \"K5 moving water, the mean rise\"", "chain": "cooled-feedback"},
+     {"section": "A cooled conductor whose conductivity follows the temperature", "anchor": "a-cooled-conductor-whose-conductivity-follows-the-temperature", "in_register": true, "remark": false, "text": "Check: K6 the end, mesh by mesh; Case: the same bar at 2, 1 and 0.5 mm; Threshold: each end nearer to V\\* than the one before; Measured: between 0.9953 and 0.9963, 0.9944 and 0.9963, 0.9953 and 0.9972 of V\\*: not shown (**registered, not met**)", "cause": "\"at V\\* this conductivity has no limit in the middle of the bar, and elements lose such a peak first\"", "next_action": "not documented", "impact": "Multiphysics documents: several physics on one geometry, and couplings: not established: \"K6 the end, mesh by mesh\"", "chain": "cooled-feedback"},
+     {"section": "A cooled conductor whose conductivity follows the temperature", "anchor": "a-cooled-conductor-whose-conductivity-follows-the-temperature", "in_register": true, "remark": false, "text": "Check: K6 the warning; Case: the same bar at 0.9 V\\* and at 0.998 of the mesh's own end, at 2 and 1 mm; Threshold: none; `W-THERMAL-RUNAWAY`; Measured: none; none (**registered, not met**): it comes at 0.994 V\\*, 0.2 % below the mesh's own end", "cause": "\"was fixed from the closed form, in which it is 0.5 % below the end\"", "next_action": "\"Do not take a run without this warning as far from the end.\"", "impact": "Multiphysics documents: several physics on one geometry, and couplings: not established: \"K6 the warning\"", "chain": "cooled-feedback"},
+     {"section": "A cooled conductor whose conductivity follows the temperature", "anchor": "a-cooled-conductor-whose-conductivity-follows-the-temperature", "in_register": true, "remark": false, "text": "Check: K14 a neck, mean rise (slow); Case: the neck of J5 at 5 mV, α = 0.004, at 0.8, 0.4 and 0.2 mm (no independent value); Threshold: successive differences shrink by ≥ 2; Measured: 1.631, 1.594, 1.510 K (ratio 0.43: **registered, not met**)", "cause": "\"the mesh of the flow, not the loop\"", "next_action": "\"Refine the mesh beside the wall, and compare two meshes.\"", "impact": "Multiphysics documents: several physics on one geometry, and couplings: not established: \"K14 a neck, mean rise (slow)\"", "chain": "cooled-feedback"}
     ]
    },
    "ko": {
@@ -906,6 +948,36 @@
        ["", "J10 이 연결이 없는 문서", "공액 열, 전기전도, 줄 발열, 3D 사슬의 예제 여덟, 앞 버전과", "모든 배열과 시간을 뺀 summary의 SHA-256이 같음", "같음"],
        ["", "J11 일부러 망가뜨림", "다른 순서의 열, 물에 놓은 열, 빠뜨린 도체, 마지막 자리 하나만큼 옮긴 절점, 물의 면까지 잡는 단자", "잡힘", "5/5"]
       ]
+     },
+     {
+      "section": "전도도가 온도를 따르는 식힌 도체",
+      "anchor": "전도도가-온도를-따르는-식힌-도체",
+      "columns": ["검사", "사례", "문턱", "측정"],
+      "chain": "cooled-feedback",
+      "rows": [
+       ["", "K1 온도를 따르지 않을 때", "흐르는 물 아래의 판, α = 0인 반복과 한 방향 사슬", "온도, 전위, 전류 밀도, 일률 밀도, 변위, 응력이 저마다 가장 큰 값의 1e-12", "통과"],
+       ["", "K2 막대, 오차", "300 K 벽 사이의 2 × 2 × 20 mm, 옆의 멈춘 기체는 열을 받지 않음, σ₀ = 1e5 S/m, k = 10 W/(m K), 0.2 V, α = ±0.004 1/K: [위 막대](docs/locales/ko/pages/packages/simcase/multiphysics_document.md#검사)의 닫힌 식; 2, 1, 0.5 mm의 최고 상승과 전류", "0.5 mm에서 5e-3", "1.0e-5와 3.6e-5; 3.4e-5와 4.7e-5"],
+       ["", "K2 막대, 전류", "같은 막대: 1에서 0.5 mm로 갈 때 전류의 오차가 주는 정도", "차수 ≥ 1.5", "1.63; 1.69"],
+       ["not met", "K2 막대, 최고 상승", "같은 막대: 1에서 0.5 mm로 갈 때 최고 상승의 오차가 주는 정도", "차수 ≥ 1.5", "1.01; 1.27 (**등록했으나 미충족**)"],
+       ["", "K3 두께로 변하는 σ", "멈춘 물 아래의 1 mm 판, k = 1 W/(m K), α = 0.004, 그리고 패드를 낀 것, α = −0.002: 쏘기법으로 푼 1D 풀이; 1, 0.5, 0.25 mm의 최고 상승과 전류", "0.25 mm에서 1e-3; 차수 ≥ 1.5", "6.5e-4, 5.5e-4 (2.02, 2.01); 9.4e-4, 9.0e-4 (1.99, 1.99)"],
+       ["", "K4 전류의 수지", "여기의 모든 실행: V·I, 넘긴 열, 생긴 열; 고체마다의 수지", "1e-9", "통과"],
+       ["not met", "K4 공기가 가져가는 열", "1.5 mV, 0.5 mm의 버스바, 0.2, 0.5, 1 m/s: 생긴 열 − 알짜 엔탈피 유출 − 바깥 면으로 나간 열", "열의 1e-3", "1.9e-3, 4.2e-3, 6.9e-3 (**등록했으나 미충족**)"],
+       ["", "K5 흐르는 물, 일률", "4 × 4 × 1 mm 판, 12 mV, 10 mm/s의 물: 이 검사만을 위해 유동, 열, 전류를 따로 짠 유한체적 프로그램(1/12 mm); 전도도가 상수일 때에 대한 일률의 비, 0.25 mm", "1e-2", "0.9237, 유한체적은 0.9298 (6.6e-3)"],
+       ["not met", "K5 흐르는 물, 평균 상승", "같은 판, 0.5, 0.35, 0.25 mm; 유한체적은 18.87 K", "0.25 mm에서 5e-2", "22.89, 21.36, 20.67 K, 9.6e-2 (**등록했으나 미충족**)"],
+       ["", "K6 정상 상태의 끝", "α = −0.004인 막대, 정상 상태는 V\\* = √(4k/(σ₀\\|α\\|)) = 0.316 V에서 끝남", "0.97 V\\*에서 답이 있고 1.03 V\\*에서 없음; 메시 자신의 끝이 2 % 안", "2, 1, 0.5 mm에서 통과; 끝은 V\\*의 0.3~0.6 % 아래"],
+       ["not met", "K6 메시마다의 끝", "같은 막대, 2, 1, 0.5 mm", "끝이 앞의 것보다 V\\*에 가까움", "V\\*의 0.9953~0.9963, 0.9944~0.9963, 0.9953~0.9972: 보이지 못함 (**등록했으나 미충족**)"],
+       ["not met", "K6 경고", "같은 막대, 0.9 V\\*와 메시 자신의 끝의 0.998, 2와 1 mm", "없음; `W-THERMAL-RUNAWAY`", "없음; 없음 (**등록했으나 미충족**): 0.994 V\\*, 곧 메시 자신의 끝보다 0.2 % 아래에서야 나옴"],
+       ["", "K6 금속", "α = +0.004, 전압 다섯 배", "닫힌 식과 2 % 안, 경고 없음", "1.4e-4, 없음"],
+       ["", "K7 반복의 설정", "relaxation 0.3, 0.5, 1, tolerance 1e-4~1e-8 K, 시작 300과 340 K; 항목의 순서를 바꿈", "tolerance의 2배 안; 비트까지 같음", "tolerance의 0.16배; 같음"],
+       ["", "K8 유동", "한 실행에서 푼 횟수; 속도와 압력을 한 방향 사슬과", "한 번; SHA-256이 같음", "한 번; 같음"],
+       ["", "K9 이 연결이 없는 문서", "예제 여덟과 `thermal.steady3d`의 반복, 앞 버전과", "모든 배열과 시간을 뺀 summary의 SHA-256이 같음", "같음"],
+       ["", "K10 Python 경로", "판(extrude)과 덕트의 블록(meshloom)의 마지막 한 바퀴, P1과 P2, 응력까지; 시험이 차례로 부른 galerkin 솔버", "SHA-256이 같음", "넷 모두 같음"],
+       ["", "K11 거부와 알림", "메시 전의 문서 여덟, 일찍 끊은 반복, 모델의 범위 밖에 있는 입구, 경고마다 한 번", "코드, 경로, 말", "전부"],
+       ["", "K12 sweep과 표", "두 전압과 손으로 적은 문서; physmat 표의 구리와 V²A/(Lρ)", "시간 말고 바이트까지; 1e-2", "같음; 통과"],
+       ["", "K13 일부러 망가뜨림", "모든 고체의 온도, 마지막 자리 하나만큼 옮긴 절점, 다른 절점의 온도, 시작값에 머문 σ, 앞 바퀴의 열", "잡힘", "5/5"],
+       ["", "K14 목, 일률(slow)", "J5의 목, 5 mV, α = 0.004, 0.8, 0.4, 0.2 mm(독립 값 없음)", "이어진 차가 2배 이상 줄어듦", "57.04, 56.05, 55.63 mW (비 2.37)"],
+       ["not met", "K14 목, 평균 상승(slow)", "J5의 목, 5 mV, α = 0.004, 0.8, 0.4, 0.2 mm(독립 값 없음)", "이어진 차가 2배 이상 줄어듦", "1.631, 1.594, 1.510 K (비 0.43: **등록했으나 미충족**)"]
+      ]
      }
     ],
     "not_met": [
@@ -914,7 +986,13 @@
      {"section": "전류로 뜨거워지고 유체가 식히는 부품", "anchor": "전류로-뜨거워지고-유체가-식히는-부품", "in_register": true, "remark": false, "text": "검사: J4 공기가 가져가는 열; 사례: 0.5 mm의 버스바, 0.2, 0.5, 1 m/s: 생긴 열 − 알짜 엔탈피 유출 − 바깥 면으로 나간 열; 문턱: 열의 1e-3; 측정: 1.9e-3, 4.2e-3, 6.9e-3 (**등록했으나 미충족**)", "cause": "\"결합이 아니라 유동의 메시입니다\"", "next_action": "문서에 없음", "impact": "다중물리 문서: 한 형상 위의 여러 물리와 결합: 확립되지 않음: \"J4 공기가 가져가는 열\"", "chain": "cooled-current"},
      {"section": "전류로 뜨거워지고 유체가 식히는 부품", "anchor": "전류로-뜨거워지고-유체가-식히는-부품", "in_register": true, "remark": false, "text": "검사: J4 출구, 1 m/s; 사례: 0.5 mm의 버스바: 섞은 온도의 상승을 P/(ρcQ)로 나눔, Q는 입구 속도 × 단면; 문턱: 5 %; 측정: +5.4 % (**등록했으나 미충족**)", "cause": "\"결합이 아니라 유동의 메시입니다\"", "next_action": "문서에 없음", "impact": "다중물리 문서: 한 형상 위의 여러 물리와 결합: 확립되지 않음: \"J4 출구, 1 m/s\"", "chain": "cooled-current"},
      {"section": "전류로 뜨거워지고 유체가 식히는 부품", "anchor": "전류로-뜨거워지고-유체가-식히는-부품", "in_register": true, "remark": false, "text": "검사: J5 목, 평균 상승(slow); 사례: 폭이 절반인 목으로 이은 두 블록, 6 × 4 × 1 mm, 10 mm/s의 물; 0.8, 0.4, 0.2 mm(독립 값 없음); 문턱: 이어진 차가 2배 이상 줄어듦; 측정: 1.495, 1.457, 1.366 K (비 0.41: **등록했으나 미충족**)", "cause": "\"전류가 아니라 흐르는 물로 가는 열입니다\"", "next_action": "\"이런 결과는 둘째 메시로 판단하십시오\"", "impact": "다중물리 문서: 한 형상 위의 여러 물리와 결합: 확립되지 않음: \"J5 목, 평균 상승(slow)\"", "chain": "cooled-current"},
-     {"section": "전류로 뜨거워지고 유체가 식히는 부품", "anchor": "전류로-뜨거워지고-유체가-식히는-부품", "in_register": true, "remark": false, "text": "검사: J5 목, 벽을 미는 힘(slow); 사례: 폭이 절반인 목으로 이은 두 블록, 6 × 4 × 1 mm, 10 mm/s의 물; 0.8, 0.4, 0.2 mm(독립 값 없음); 문턱: 이어진 차가 2배 이상 줄어듦; 측정: 7.453, 7.080, 6.560 N (비 0.72: **등록했으나 미충족**)", "cause": "\"전류가 아니라 흐르는 물로 가는 열입니다\"", "next_action": "\"이런 결과는 둘째 메시로 판단하십시오\"", "impact": "다중물리 문서: 한 형상 위의 여러 물리와 결합: 확립되지 않음: \"J5 목, 벽을 미는 힘(slow)\"", "chain": "cooled-current"}
+     {"section": "전류로 뜨거워지고 유체가 식히는 부품", "anchor": "전류로-뜨거워지고-유체가-식히는-부품", "in_register": true, "remark": false, "text": "검사: J5 목, 벽을 미는 힘(slow); 사례: 폭이 절반인 목으로 이은 두 블록, 6 × 4 × 1 mm, 10 mm/s의 물; 0.8, 0.4, 0.2 mm(독립 값 없음); 문턱: 이어진 차가 2배 이상 줄어듦; 측정: 7.453, 7.080, 6.560 N (비 0.72: **등록했으나 미충족**)", "cause": "\"전류가 아니라 흐르는 물로 가는 열입니다\"", "next_action": "\"이런 결과는 둘째 메시로 판단하십시오\"", "impact": "다중물리 문서: 한 형상 위의 여러 물리와 결합: 확립되지 않음: \"J5 목, 벽을 미는 힘(slow)\"", "chain": "cooled-current"},
+     {"section": "전도도가 온도를 따르는 식힌 도체", "anchor": "전도도가-온도를-따르는-식힌-도체", "in_register": true, "remark": false, "text": "검사: K2 막대, 최고 상승; 사례: 같은 막대: 1에서 0.5 mm로 갈 때 최고 상승의 오차가 주는 정도; 문턱: 차수 ≥ 1.5; 측정: 1.01; 1.27 (**등록했으나 미충족**)", "cause": "\"성긴 메시가 크기에 비해 잘 맞습니다.\"", "next_action": "문서에 없음", "impact": "다중물리 문서: 한 형상 위의 여러 물리와 결합: 확립되지 않음: \"K2 막대, 최고 상승\"", "chain": "cooled-feedback"},
+     {"section": "전도도가 온도를 따르는 식힌 도체", "anchor": "전도도가-온도를-따르는-식힌-도체", "in_register": true, "remark": false, "text": "검사: K4 공기가 가져가는 열; 사례: 1.5 mV, 0.5 mm의 버스바, 0.2, 0.5, 1 m/s: 생긴 열 − 알짜 엔탈피 유출 − 바깥 면으로 나간 열; 문턱: 열의 1e-3; 측정: 1.9e-3, 4.2e-3, 6.9e-3 (**등록했으나 미충족**)", "cause": "\"반복이 아니라 유동의 메시입니다.\"", "next_action": "\"벽 옆의 메시를 줄이고 메시 두 개를 견주십시오.\"", "impact": "다중물리 문서: 한 형상 위의 여러 물리와 결합: 확립되지 않음: \"K4 공기가 가져가는 열\"", "chain": "cooled-feedback"},
+     {"section": "전도도가 온도를 따르는 식힌 도체", "anchor": "전도도가-온도를-따르는-식힌-도체", "in_register": true, "remark": false, "text": "검사: K5 흐르는 물, 평균 상승; 사례: 같은 판, 0.5, 0.35, 0.25 mm; 유한체적은 18.87 K; 문턱: 0.25 mm에서 5e-2; 측정: 22.89, 21.36, 20.67 K, 9.6e-2 (**등록했으나 미충족**)", "cause": "\"반복이 아니라 유동의 메시입니다.\"", "next_action": "\"벽 옆의 메시를 줄이고 메시 두 개를 견주십시오.\"", "impact": "다중물리 문서: 한 형상 위의 여러 물리와 결합: 확립되지 않음: \"K5 흐르는 물, 평균 상승\"", "chain": "cooled-feedback"},
+     {"section": "전도도가 온도를 따르는 식힌 도체", "anchor": "전도도가-온도를-따르는-식힌-도체", "in_register": true, "remark": false, "text": "검사: K6 메시마다의 끝; 사례: 같은 막대, 2, 1, 0.5 mm; 문턱: 끝이 앞의 것보다 V\\*에 가까움; 측정: V\\*의 0.9953~0.9963, 0.9944~0.9963, 0.9953~0.9972: 보이지 못함 (**등록했으나 미충족**)", "cause": "\"V\\*에서 이 전도도는 막대 가운데에서 끝없이 커지고, 요소는 그런 봉우리를 먼저 놓칩니다.\"", "next_action": "문서에 없음", "impact": "다중물리 문서: 한 형상 위의 여러 물리와 결합: 확립되지 않음: \"K6 메시마다의 끝\"", "chain": "cooled-feedback"},
+     {"section": "전도도가 온도를 따르는 식힌 도체", "anchor": "전도도가-온도를-따르는-식힌-도체", "in_register": true, "remark": false, "text": "검사: K6 경고; 사례: 같은 막대, 0.9 V\\*와 메시 자신의 끝의 0.998, 2와 1 mm; 문턱: 없음; `W-THERMAL-RUNAWAY`; 측정: 없음; 없음 (**등록했으나 미충족**): 0.994 V\\*, 곧 메시 자신의 끝보다 0.2 % 아래에서야 나옴", "cause": "\"되돌아온 몫 0.9라는 한계는 닫힌 식에서 정했고, 거기서는 끝의 0.5 % 아래입니다.\"", "next_action": "\"이 경고가 없다고 끝에서 멀다고 여기지 마십시오.\"", "impact": "다중물리 문서: 한 형상 위의 여러 물리와 결합: 확립되지 않음: \"K6 경고\"", "chain": "cooled-feedback"},
+     {"section": "전도도가 온도를 따르는 식힌 도체", "anchor": "전도도가-온도를-따르는-식힌-도체", "in_register": true, "remark": false, "text": "검사: K14 목, 평균 상승(slow); 사례: J5의 목, 5 mV, α = 0.004, 0.8, 0.4, 0.2 mm(독립 값 없음); 문턱: 이어진 차가 2배 이상 줄어듦; 측정: 1.631, 1.594, 1.510 K (비 0.43: **등록했으나 미충족**)", "cause": "\"반복이 아니라 유동의 메시입니다.\"", "next_action": "\"벽 옆의 메시를 줄이고 메시 두 개를 견주십시오.\"", "impact": "다중물리 문서: 한 형상 위의 여러 물리와 결합: 확립되지 않음: \"K14 목, 평균 상승(slow)\"", "chain": "cooled-feedback"}
     ]
    }
   },

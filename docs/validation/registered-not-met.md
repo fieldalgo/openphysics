@@ -5011,6 +5011,30 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "the heat into the moving water, not the current"
   - **Next action:** "judge such a result with a second mesh"
   - **Impact:** Multiphysics documents: several physics on one geometry, and couplings: not established: "J5 a neck, push on the wall (slow)"
+- **Item** ([A cooled conductor whose conductivity follows the temperature](../packages/simcase/multiphysics_document.md#a-cooled-conductor-whose-conductivity-follows-the-temperature)): Check: K2 a bar, highest rise; Case: the same bar: how the error of the highest rise falls from 1 to 0.5 mm; Threshold: order ≥ 1.5; Measured: 1.01; 1.27 (**registered, not met**)
+  - **Cause:** "the coarse meshes are better than their size"
+  - **Next action:** not documented
+  - **Impact:** Multiphysics documents: several physics on one geometry, and couplings: not established: "K2 a bar, highest rise"
+- **Item** ([A cooled conductor whose conductivity follows the temperature](../packages/simcase/multiphysics_document.md#a-cooled-conductor-whose-conductivity-follows-the-temperature)): Check: K4 the heat the air takes away; Case: the busbar at 1.5 mV and 0.5 mm with 0.2, 0.5 and 1 m/s: generated heat − net enthalpy outflow − heat through outer faces; Threshold: 1e-3 of the heat; Measured: 1.9e-3, 4.2e-3, 6.9e-3 (**registered, not met**)
+  - **Cause:** "the mesh of the flow, not the loop"
+  - **Next action:** "Refine the mesh beside the wall, and compare two meshes."
+  - **Impact:** Multiphysics documents: several physics on one geometry, and couplings: not established: "K4 the heat the air takes away"
+- **Item** ([A cooled conductor whose conductivity follows the temperature](../packages/simcase/multiphysics_document.md#a-cooled-conductor-whose-conductivity-follows-the-temperature)): Check: K5 moving water, the mean rise; Case: the same plate at 0.5, 0.35 and 0.25 mm against 18.87 K of the finite volumes; Threshold: 5e-2 at 0.25 mm; Measured: 22.89, 21.36, 20.67 K, 9.6e-2 (**registered, not met**)
+  - **Cause:** "the mesh of the flow, not the loop"
+  - **Next action:** "Refine the mesh beside the wall, and compare two meshes."
+  - **Impact:** Multiphysics documents: several physics on one geometry, and couplings: not established: "K5 moving water, the mean rise"
+- **Item** ([A cooled conductor whose conductivity follows the temperature](../packages/simcase/multiphysics_document.md#a-cooled-conductor-whose-conductivity-follows-the-temperature)): Check: K6 the end, mesh by mesh; Case: the same bar at 2, 1 and 0.5 mm; Threshold: each end nearer to V\* than the one before; Measured: between 0.9953 and 0.9963, 0.9944 and 0.9963, 0.9953 and 0.9972 of V\*: not shown (**registered, not met**)
+  - **Cause:** "at V\* this conductivity has no limit in the middle of the bar, and elements lose such a peak first"
+  - **Next action:** not documented
+  - **Impact:** Multiphysics documents: several physics on one geometry, and couplings: not established: "K6 the end, mesh by mesh"
+- **Item** ([A cooled conductor whose conductivity follows the temperature](../packages/simcase/multiphysics_document.md#a-cooled-conductor-whose-conductivity-follows-the-temperature)): Check: K6 the warning; Case: the same bar at 0.9 V\* and at 0.998 of the mesh's own end, at 2 and 1 mm; Threshold: none; `W-THERMAL-RUNAWAY`; Measured: none; none (**registered, not met**): it comes at 0.994 V\*, 0.2 % below the mesh's own end
+  - **Cause:** "was fixed from the closed form, in which it is 0.5 % below the end"
+  - **Next action:** "Do not take a run without this warning as far from the end."
+  - **Impact:** Multiphysics documents: several physics on one geometry, and couplings: not established: "K6 the warning"
+- **Item** ([A cooled conductor whose conductivity follows the temperature](../packages/simcase/multiphysics_document.md#a-cooled-conductor-whose-conductivity-follows-the-temperature)): Check: K14 a neck, mean rise (slow); Case: the neck of J5 at 5 mV, α = 0.004, at 0.8, 0.4 and 0.2 mm (no independent value); Threshold: successive differences shrink by ≥ 2; Measured: 1.631, 1.594, 1.510 K (ratio 0.43: **registered, not met**)
+  - **Cause:** "the mesh of the flow, not the loop"
+  - **Next action:** "Refine the mesh beside the wall, and compare two meshes."
+  - **Impact:** Multiphysics documents: several physics on one geometry, and couplings: not established: "K14 a neck, mean rise (slow)"
 
 ### [piezoelectric_static3d.md](../packages/simcase/piezoelectric_static3d.md)
 
