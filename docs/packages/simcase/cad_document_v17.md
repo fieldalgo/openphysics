@@ -306,7 +306,10 @@ there. They have no area in common, so the currents and the heat of this run cha
 over a face and bond them there, or leave a gap between them, and run again.* A sweep says at how many of its values there is one.
 
 **No note is no proof.** The limits are those of the judgement: conductors that meet at a corner beside a body that conducts up to 20
-times less are not told, and their current can be off by tens of percent on a coarse mesh. Compare two meshes there.
+times less are not told, and their current can be off by tens of percent on a coarse mesh. Compare two meshes there. An electrode
+that reaches such an edge is another: its nodes are passed over, and it gives the conductor beside it a current through the edge. In
+a model of the independent review most of the electrode's current went so. It fell from 0.79 to 0.74 and 0.44 A at 0.5, 0.25 and
+0.125 mm, and only the last was told. Keep electrodes away from an edge that another conductor touches.
 
 ### 13.3 Registered gates
 
