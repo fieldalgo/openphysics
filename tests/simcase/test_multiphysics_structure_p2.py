@@ -288,6 +288,16 @@ def supports_at_vertices(patch):
 
 
 def mean_temperature(patch):
+    """One temperature, the mean, at every vertex and midpoint."""
+    original = coupled_structure_p2.temperatures
+
+    def damaged(field, mesh):
+        found, carried = original(field, mesh)
+        return np.full_like(found, np.mean(found)), carried
+    patch.setattr(coupled_structure_p2, "temperatures", damaged)
+
+
+def midpoint_temperatures_dropped(patch):
     original = coupled_structure_p2.temperatures
     patch.setattr(coupled_structure_p2, "temperatures", lambda field, mesh: (original(
         cooled_field(field), mesh)[0], True))
@@ -312,6 +322,7 @@ def the_force_of_a_real_flow():
     (supports_at_vertices, test_t7_a_constant_pressure_is_the_traction),
     (midpoint_forces_dropped, the_force_of_a_real_flow),
     (mean_temperature, the_python_route_of_a_new_run),
+    (midpoint_temperatures_dropped, the_python_route_of_a_new_run),
 ])
 def test_t12_damaged_on_purpose(damage, check, monkeypatch):
     damage(monkeypatch)
