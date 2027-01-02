@@ -31,7 +31,7 @@ test('(a) a feature made void takes the entries that select it; the others stay'
  assert.equal(comp(r.doc).features[index(d,'via')].material,null);
  assert.deepEqual(r.doc.mesh.controls,[{select:'pad',element_size:'5 um'},{select:{any:['pad']},element_size:'3 um'}]);
  assert.equal(r.notice,'via is void now; Undo restores them all. The mesh control that selected via went too: nothing of via is left. One mesh control stays for the other parts selected with via.');
- assert.equal(L.koreanOf(r.notice),'via을 빈 공간(void)으로 바꿨습니다. 실행 취소로 모두 복원할 수 있습니다. via을 고르는 메시 제어 1개도 삭제했습니다: via은 더 남아 있지 않습니다. 메시 제어 1개는 함께 고른 다른 부분에 남습니다.');
+ assert.equal(L.koreanOf(r.notice),'via을(를) 빈 공간(void)으로 바꿨습니다. 실행 취소로 모두 복원할 수 있습니다. via을(를) 고르는 메시 제어 1개도 삭제했습니다: via은(는) 더 남아 있지 않습니다. 메시 제어 1개는 함께 고른 다른 부분에 남습니다.');
  undoes(d,r.doc);
  const only=card(),v=material(only,`features[${index(only,'via')}].material`,'');
  assert.equal('controls' in v.doc.mesh,false);                              // an empty list takes the key
@@ -47,12 +47,12 @@ test('(b) {"material": M} goes with the last M, stays while any M is left, and d
  const del=M.featureDeletion(d,i);
  assert.equal('controls' in del.doc.mesh,false);
  assert.equal(M.deletedText(d,i),'via deleted; Undo restores both. The mesh control that selected Cu went too: nothing of Cu is left.');
- assert.equal(L.koreanOf(M.deletedText(d,i)),'via을 삭제했습니다. 실행 취소로 모두 복원할 수 있습니다. Cu을 고르는 메시 제어 1개도 삭제했습니다: Cu은 더 남아 있지 않습니다.');
+ assert.equal(L.koreanOf(M.deletedText(d,i)),'via을(를) 삭제했습니다. 실행 취소로 모두 복원할 수 있습니다. Cu을(를) 고르는 메시 제어 1개도 삭제했습니다: Cu은(는) 더 남아 있지 않습니다.');
  undoes(d,del.doc);
  const changed=material(d,`features[${i}].material`,'Si');
  assert.equal('controls' in changed.doc.mesh,false);
  assert.equal(changed.notice,'via is Si now; Undo restores both. The mesh control that selected Cu went too: nothing of Cu is left.');
- assert.equal(L.koreanOf(changed.notice),'via의 재료를 Si(으)로 바꿨습니다. 실행 취소로 모두 복원할 수 있습니다. Cu을 고르는 메시 제어 1개도 삭제했습니다: Cu은 더 남아 있지 않습니다.');
+ assert.equal(L.koreanOf(changed.notice),'via의 재료를 Si(으)로 바꿨습니다. 실행 취소로 모두 복원할 수 있습니다. Cu을(를) 고르는 메시 제어 1개도 삭제했습니다: Cu은(는) 더 남아 있지 않습니다.');
  undoes(d,changed.doc);
  assert.equal('controls' in material(d,`features[${i}].material`,'').doc.mesh,false);   // void: no Cu left either
  // a layer of Cu counts as Cu left
@@ -76,13 +76,13 @@ test('(c) a layers region named by its material goes when no region of that name
  const changed=material(d,`features[${stack}].layers[1].material`,'Si');
  assert.deepEqual(changed.doc.mesh.controls,[{select:{any:['via']},element_size:'3 um'}]);
  assert.equal(changed.notice,'stack.oxide is Si now; Undo restores them all. The mesh control that selected SiO2 went too: nothing of SiO2 is left. One mesh control stays for the other parts selected with SiO2.');
- assert.equal(L.koreanOf(changed.notice),'stack.oxide의 재료를 Si(으)로 바꿨습니다. 실행 취소로 모두 복원할 수 있습니다. SiO2을 고르는 메시 제어 1개도 삭제했습니다: SiO2은 더 남아 있지 않습니다. 메시 제어 1개는 함께 고른 다른 부분에 남습니다.');
+ assert.equal(L.koreanOf(changed.notice),'stack.oxide의 재료를 Si(으)로 바꿨습니다. 실행 취소로 모두 복원할 수 있습니다. SiO2을(를) 고르는 메시 제어 1개도 삭제했습니다: SiO2은(는) 더 남아 있지 않습니다. 메시 제어 1개는 함께 고른 다른 부분에 남습니다.');
  undoes(d,changed.doc);
  const removed=M.layerRemoval(d,stack,1);
  assert.deepEqual(removed.doc.mesh.controls,[{select:{any:['via']},element_size:'3 um'}]);
  assert.deepEqual(M.removeLayer(d,stack,1),removed.doc);
  assert.equal(M.removedLayerText(d,stack,1),'stack.oxide removed; Undo restores them all. The mesh control that selected SiO2 went too: nothing of SiO2 is left. One mesh control stays for the other parts selected with SiO2.');
- assert.equal(L.koreanOf(M.removedLayerText(d,stack,1)),'stack.oxide을 제거했습니다. 실행 취소로 모두 복원할 수 있습니다. SiO2을 고르는 메시 제어 1개도 삭제했습니다: SiO2은 더 남아 있지 않습니다. 메시 제어 1개는 함께 고른 다른 부분에 남습니다.');
+ assert.equal(L.koreanOf(M.removedLayerText(d,stack,1)),'stack.oxide을(를) 제거했습니다. 실행 취소로 모두 복원할 수 있습니다. SiO2을(를) 고르는 메시 제어 1개도 삭제했습니다: SiO2은(는) 더 남아 있지 않습니다. 메시 제어 1개는 함께 고른 다른 부분에 남습니다.');
  undoes(d,removed.doc);
  const gone=M.featureDeletion(d,stack);
  assert.deepEqual(gone.doc.mesh.controls,[{select:{any:['via']},element_size:'3 um'}]);
@@ -101,7 +101,7 @@ test('(d) a deleted selection takes the entries that select it, and the notice n
  const out=M.deleteSelection(d,'cu');
  assert.equal('selections' in comp(out),false);assert.equal('controls' in out.mesh,false);
  assert.equal(M.deletedSelectionText(d,'cu'),'cu deleted, and the mesh size 4 um that selected it; Undo restores both.');
- assert.equal(L.koreanOf(M.deletedSelectionText(d,'cu')),'cu을 삭제했습니다. 그것을 고르는 메시 크기 4 um도 함께 삭제했습니다. 실행 취소로 모두 복원할 수 있습니다.');
+ assert.equal(L.koreanOf(M.deletedSelectionText(d,'cu')),'cu을(를) 삭제했습니다. 그것을 고르는 메시 크기 4 um도 함께 삭제했습니다. 실행 취소로 모두 복원할 수 있습니다.');
  undoes(d,out);
  const many=card();comp(many).selections={cu:{region:{material:'Cu'}},top:{region:{material:'Si (top)'}},spare:{region:{material:'Si'}}};
  many.mesh.controls=[{select:'cu',element_size:'4 um'},{select:'cu',element_size:'2 um'},{select:{any:['cu','top']},element_size:'8 um'},{select:'via',element_size:'5 um'}];
@@ -109,7 +109,7 @@ test('(d) a deleted selection takes the entries that select it, and the notice n
  assert.deepEqual(left.doc.mesh.controls,[{select:{any:['top']},element_size:'8 um'},{select:'via',element_size:'5 um'}]);
  assert.deepEqual(Object.keys(comp(left.doc).selections),['top','spare']);
  assert.equal(M.deletedSelectionText(many,'cu'),'cu deleted, and the mesh sizes 4 um and 2 um that selected it; Undo restores them all. One mesh control stays for the other parts selected with it.');
- assert.equal(L.koreanOf(M.deletedSelectionText(many,'cu')),'cu을 삭제했습니다. 그것을 고르는 메시 크기 4 um, 2 um도 함께 삭제했습니다. 실행 취소로 모두 복원할 수 있습니다. 메시 제어 1개는 함께 고른 다른 부분에 남습니다.');
+ assert.equal(L.koreanOf(M.deletedSelectionText(many,'cu')),'cu을(를) 삭제했습니다. 그것을 고르는 메시 크기 4 um, 2 um도 함께 삭제했습니다. 실행 취소로 모두 복원할 수 있습니다. 메시 제어 1개는 함께 고른 다른 부분에 남습니다.');
  // a selection no entry selects: deleted alone, with no notice
  assert.equal(M.deletedSelectionText(many,'spare'),null);
  assert.deepEqual(M.deleteSelection(many,'spare').mesh,many.mesh);
