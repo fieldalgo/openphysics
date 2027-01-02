@@ -380,7 +380,8 @@ and 0.442 A; a finite-volume solve of the reviewer tends to about 0.04 and 0.03 
 It is told as section 13 tells of two bodies, with the same key and one body in it, since no record gains a new key: *body15 touches an
 electrode, or another part of itself, only along an edge or at a point, near (2, 2, 0.25) mm, and a current passes there. They have no area in
 common, so the currents and the heat of this run change with the mesh: do not use them. Give the electrode a face of body15 there, or keep the
-two apart, and run again.* `share` is then what the body draws so, as a share of the electrode's current.
+two apart, and run again.* `share` is then what the body draws so, as a share of the electrode's current. What
+several bodies draw so is added up, so it can be above 1.
 
 ### 15.2 The mesh of a current
 
@@ -412,4 +413,4 @@ A run's answer has `current_mesh` beside its record when the estimate is above 2
 | U4 answers and records | every array and value as before to the byte; a record gains nothing from the judgement of the mesh; records kept before are read | met: 129 random runs and documents, answers and records main's to the byte but for the note of section 13; `current_mesh` is in no record and no saved project. The readers did not change, so a project with the new notes opens in every Studio that reads section 13 |
 | U5 what is new | the examples and the documents and models of the tests that get a warning they had not: each listed; no example's answer changes | met: none. The 30 examples that solve for a current and the test files that do (700 tests whose currents were judged) get no contact warning that they had not, and none of the 110 `electric` and `joule` runs judged in the existing tests of CAD studies gets the note of the mesh; only the models made for this section are told |
 | U6 the page | in a real browser, in English and Korean, once to a run, on a small screen too, and again for a project opened from a file | met in Chromium: both notes in English and Korean, one to a run, at 1440 and 390 pixels, for `electric` and `joule`, and the same after the project was saved and opened again |
-| U7 time | at most 5 % of the solve; the default tests grow by at most 10 s | met: both together 3.2 to 4.2 % of the electric solve at 66,000 to 206,000 tetrahedra. Two sorts into one made the judgement faster than it was where no electrode is so. The tests take 12 s in all, 9 s of them in Studio's |
+| U7 time | at most 5 % of the solve; the default tests grow by at most 10 s | met: both together 3.2 to 4.2 % of the electric solve at 66,000 to 206,000 tetrahedra. Two sorts into one made the judgement faster than it was where no electrode is so. The new tests take 8 s; they took 12 s at first and were cut after the review |
