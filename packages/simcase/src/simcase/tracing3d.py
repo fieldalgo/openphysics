@@ -43,7 +43,7 @@ from physmat.kernels import told_apart
 
 from . import em_axisymmetric as common
 from . import em_electrostatics3d as electrostatics
-from . import flow3d
+from . import creeping_inertia, flow2d, flow3d, straight_duct3d
 from . import mechanics3d as m3
 from . import results_common
 from . import thermal3d as t3
@@ -606,8 +606,9 @@ def _solve_flow(doc, view, mesh, route, built):
     solve_mesh, quadratic, _materials, kwargs, taken, split, tag_of = flow3d.prepare(view, mesh, route, built)
     solved = flow3d.solve_reported(view, quadratic, kwargs, tag_of)
     for d in view.diagnostics:
-        if d.code == "W-CELLS-ACROSS":
+        if d.code in FLOW_CODES:
             _note(doc, d.code, d.path, d.message)
+    duct, inertia = _flow_limits(doc, view, solve_mesh, _materials, tag_of, solved)
     vo = results_common.value_object
     velocity, pressure = np.asarray(solved.velocity), np.asarray(solved.pressure)
     rate = {b: float(solved.volumetric_flow_rate[t]) for b, t in tag_of.items() if t in solved.volumetric_flow_rate}
@@ -622,7 +623,44 @@ def _solve_flow(doc, view, mesh, route, built):
         {"type": common.entry(view)[1]["type"], "corner_points_taken_from": taken, "split_corner_tetrahedra": split,
          "minimum_pressure": vo(float(pressure.min()), "pressure"),
          "maximum_pressure": vo(float(pressure.max()), "pressure"),
-         "volumetric_flow_rate": {b: vo(v, "volumetric_flow_rate") for b, v in rate.items()}})
+         "volumetric_flow_rate": {b: vo(v, "volumetric_flow_rate") for b, v in rate.items()},
+         **({} if duct is None else {"duct_flow": {"judged": False, "reason": duct["reason"]}} if "reason" in duct
+            else flow2d.duct_summary(duct)),
+         **({} if inertia is None else {"inertia_check": creeping_inertia.summary_entry(inertia)})})
+
+
+#: the codes of the inner flow document's own checks that the particle document reports (the laminar limit and the
+#: creeping-flow inertia are judged here, in this kind's keys: ``_flow_limits``)
+FLOW_CODES = ("W-CELLS-ACROSS",)
+
+
+def _flow_limits(doc, view, mesh, region_materials, tag_of, solved):
+    """``(duct, inertia)`` of the solved flow, each None when not judged (``{"reason": ...}`` when the fluid gives no
+    density), with ``W-LAMINAR-LIMIT`` and ``W-CREEPING-INERTIA`` at the physics entry: ``flow.navier_stokes3d``'s and
+    ``flow.stokes3d``'s checks, with the density of this document's fluid (the inner document reads none for Stokes)."""
+    from physmat.units import Diagnostic
+    _name, p, path = common.entry(doc)
+    velocities = flow3d.document_velocities(view, tag_of)
+    fluid = flow3d.fluid_of(doc, region_materials)
+    try:
+        duct = (flow3d.solved_duct_flow(fluid, mesh, velocities, solved.edges, solved.velocity) if fluid is not None
+                else straight_duct3d.find(mesh, velocities) and {"reason": "the material gives no mass_density"})
+    except Exception as exc:                          # noqa: BLE001 - the solve is done; only this check is lost
+        duct = {"reason": f"the check failed, {type(exc).__name__}: {exc}"}
+    duct = duct or None
+    if duct is not None and "reason" not in duct and duct["reynolds_number"] > flow2d.LAMINAR_LIMIT:
+        _note(doc, "W-LAMINAR-LIMIT", path, (
+            f"the Reynolds number of this {duct['shape']} is {duct['reynolds_number']:.4g} (mean speed "
+            f"{duct['mean_speed']:.4g} m/s, hydraulic diameter {duct['hydraulic_diameter']:.4g} m), above "
+            f"{flow2d.LAMINAR_LIMIT:g}, where the real flow is usually turbulent, and there is no turbulence model "
+            "here: the laminar flow solved here, and the paths of the particles it carries, may not be the real ones"))
+    inertia = None
+    if p["flow_model"] == "stokes":
+        inertia = creeping_inertia.kept(lambda _self: flow3d.creeping_check(
+            p, region_materials, doc.si.get("materials") or {}, mesh, velocities, solved))(None)
+        creeping_inertia.flag(doc, inertia, '"flow_model": "navier_stokes"', path,
+                              "; the particles follow that flow")
+    return duct, inertia
 
 
 # ----------------------------------------------------------------------------- running
