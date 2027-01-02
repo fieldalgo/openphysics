@@ -768,6 +768,25 @@ def solved_duct_flow(fluid, mesh, velocities, edges, velocity):
     return duct and straight_duct3d.flow_values(duct, duct.mean_speed(len(mesh.nodes), edges, velocity), *fluid)
 
 
+def creeping_check(entry, region_materials, materials, mesh, velocities, solved):
+    """``creeping_inertia.judge`` of a solved creeping flow on ``mesh`` (face tags the keys of ``velocities``, ``{tag: (3,)}``);
+    ``entry`` gives the body force and ``materials`` the density. ``NotJudged`` says why not."""
+    density = creeping_inertia.conditions(entry, set(region_materials.values()), materials)
+    faces, opposite = creeping_inertia.outer_faces(mesh.tets)
+    still, given = np.zeros(len(faces), dtype=bool), np.zeros(len(faces), dtype=bool)
+    keys = straight_duct3d._rows(faces, len(mesh.nodes))
+    order = np.argsort(keys)
+    for tag, value in velocities.items():
+        rows = straight_duct3d._rows(mesh.tagged_faces[tag], len(mesh.nodes))
+        at = order[np.minimum(np.searchsorted(keys[order], rows), len(keys) - 1)]
+        if np.any(keys[at] != rows):
+            raise creeping_inertia.NotJudged("a velocity is prescribed inside the fluid")
+        given[at], still[at] = True, not any(value)
+    return creeping_inertia.judge(np.asarray(mesh.nodes, dtype=float), mesh.tets, np.asarray(solved.edges),
+                                  np.asarray(solved.velocity), faces, opposite, still, given, density,
+                                  float(solved.viscous_dissipation), solved.mesh)
+
+
 def prescribed_duct_flow(mesh, velocities, fluid):
     """``straight_duct3d.flow_values`` of the prescribed velocities ``{tag: (3,)}`` on a fluid's mesh, or None."""
     duct = fluid and straight_duct3d.find(mesh, velocities)
@@ -1024,19 +1043,8 @@ class Flow3DRunResult:
 
     @creeping_inertia.kept
     def _left_out(self):
-        density = creeping_inertia.conditions(_entry(self.doc)[1], set(self.region_materials.values()), self.doc.si.get("materials") or {})
-        faces, opposite = creeping_inertia.outer_faces(self.mesh.tets)
-        still, given = np.zeros(len(faces), dtype=bool), np.zeros(len(faces), dtype=bool)
-        keys = straight_duct3d._rows(faces, len(self.mesh.nodes))
-        order = np.argsort(keys)
-        for tag, value in document_velocities(self.doc, self.tag_of).items():
-            rows = straight_duct3d._rows(self.mesh.tagged_faces[tag], len(self.mesh.nodes))
-            at = order[np.minimum(np.searchsorted(keys[order], rows), len(keys) - 1)]
-            if np.any(keys[at] != rows):
-                raise creeping_inertia.NotJudged("a velocity is prescribed inside the fluid")
-            given[at], still[at] = True, not any(value)
-        return creeping_inertia.judge(self.node_coordinates, self.mesh.tets, self.edges, self.velocity, faces, opposite, still, given, density,
-                                      float(self.solved.viscous_dissipation), self.solved.mesh)
+        return creeping_check(_entry(self.doc)[1], self.region_materials, self.doc.si.get("materials") or {}, self.mesh,
+                              document_velocities(self.doc, self.tag_of), self.solved)
 
     def _body_potential(self, a, b) -> float:
         """Pa: what the body force alone, at rest, makes the pressure at the centre of ``b`` higher than at that of ``a``."""

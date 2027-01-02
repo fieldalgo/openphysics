@@ -43,7 +43,7 @@ from physmat.kernels import told_apart
 
 from . import em_axisymmetric as common
 from . import em_electrostatics3d as electrostatics
-from . import flow2d, flow3d
+from . import creeping_inertia, flow2d, flow3d
 from . import mechanics3d as m3
 from . import results_common
 from . import thermal3d as t3
@@ -608,7 +608,7 @@ def _solve_flow(doc, view, mesh, route, built):
     for d in view.diagnostics:
         if d.code in FLOW_CODES:
             _note(doc, d.code, d.path, d.message)
-    duct = _flow_limits(doc, view, solve_mesh, _materials, tag_of, solved)
+    duct, inertia = _flow_limits(doc, view, solve_mesh, _materials, tag_of, solved)
     vo = results_common.value_object
     velocity, pressure = np.asarray(solved.velocity), np.asarray(solved.pressure)
     rate = {b: float(solved.volumetric_flow_rate[t]) for b, t in tag_of.items() if t in solved.volumetric_flow_rate}
@@ -625,7 +625,8 @@ def _solve_flow(doc, view, mesh, route, built):
          "maximum_pressure": vo(float(pressure.max()), "pressure"),
          "volumetric_flow_rate": {b: vo(v, "volumetric_flow_rate") for b, v in rate.items()},
          **({} if duct is None else {"duct_flow": {"judged": False, "reason": duct["reason"]}} if "reason" in duct
-            else flow2d.duct_summary(duct))})
+            else flow2d.duct_summary(duct)),
+         **({} if inertia is None else {"inertia_check": creeping_inertia.summary_entry(inertia)})})
 
 
 #: the codes of the inner flow document's own checks that the particle document reports (the laminar limit is judged
@@ -634,10 +635,10 @@ FLOW_CODES = ("W-CELLS-ACROSS",)
 
 
 def _flow_limits(doc, view, mesh, region_materials, tag_of, solved):
-    """The duct flow of the solved flow, None when not judged (``{"reason": ...}`` when the check failed), with
-    ``W-LAMINAR-LIMIT`` at the physics entry: ``flow.navier_stokes3d``'s check, with the density of this document's fluid
-    (the inner document reads none for Stokes). The creeping-flow inertia of a Stokes flow is not judged yet: that
-    check would add 3 % to the shipped duct's run, above the 1 % it may cost."""
+    """``(duct, inertia)`` of the solved flow, each None when not judged (the duct ``{"reason": ...}`` when its check
+    failed), with ``W-LAMINAR-LIMIT`` and ``W-CREEPING-INERTIA`` at the physics entry: ``flow.navier_stokes3d``'s and
+    ``flow.stokes3d``'s checks, with the density of this document's fluid (the inner document reads none for Stokes).
+    The inertia check costs 3 % of the shipped duct's run, above the 1 % registered for it, and is made all the same."""
     _name, p, path = common.entry(doc)
     velocities = flow3d.document_velocities(view, tag_of)
     fluid = flow3d.fluid_of(doc, region_materials)
@@ -653,7 +654,12 @@ def _flow_limits(doc, view, mesh, region_materials, tag_of, solved):
             f"{duct['mean_speed']:.4g} m/s, hydraulic diameter {duct['hydraulic_diameter']:.4g} m), above "
             f"{flow2d.LAMINAR_LIMIT:g}, where the real flow is usually turbulent, and there is no turbulence model "
             "here: the laminar flow solved here, and the paths of the particles it carries, may not be the real ones"))
-    return duct
+    inertia = None
+    if p["flow_model"] == "stokes":
+        inertia = creeping_inertia.kept(lambda _self: flow3d.creeping_check(
+            p, region_materials, doc.si.get("materials") or {}, mesh, velocities, solved))(None)
+        creeping_inertia.flag(doc, inertia, '"flow_model": "navier_stokes"', path, "; the particles follow that flow")
+    return duct, inertia
 
 
 # ----------------------------------------------------------------------------- running
