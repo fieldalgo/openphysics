@@ -31,6 +31,7 @@ from types import MappingProxyType
 
 import numpy as np
 import scipy.sparse as sp
+from scipy.sparse.csgraph import connected_components
 from .core.solve import splu
 
 from . import _flow_residual
@@ -109,10 +110,9 @@ WALL_WITHOUT_ANGLE_WARNING = ("the zero contour meets the slip wall(s) {tags}, w
 
 #: contact_angle outside the range where the review found drops whose angle changes to hold their shape (once per
 #: wall, at the start):
-CONTACT_ANGLE_RANGE_WARNING = ("contact_angle[{tag!r}] = {degrees:.4g} degrees is outside 60-110 degrees: a drop whose "
-                               "angle must change is not confirmed there (in the review, drops moving to 45, 120 and "
-                               "135 degrees broke up at the wall, with more contact points than drops); a cap started "
-                               "at this angle holds its shape")
+CONTACT_ANGLE_RANGE_WARNING = ("contact_angle[{tag!r}] = {degrees:.4g} degrees is outside 60-110 degrees, where it is "
+                               "not confirmed: in the review, drops moving to 45, 120 and 135 degrees broke up at the "
+                               "wall, and so did caps started at their own angle of 120, 130 and 150 degrees")
 #: the number of contact points on a contact-angle wall falling from one step to the next: drops merged (once per
 #: wall):
 CONTACT_MERGE_WARNING = ("the contact points on the wall {tag!r} went from {before} to {after} at t = {time:.6g} s: drops "
@@ -121,10 +121,12 @@ CONTACT_MERGE_WARNING = ("the contact points on the wall {tag!r} went from {befo
 #: the P2 zero curve within 2 h of a contact-angle wall sagging more than CONTACT_SAG_LIMIT h from its chords (once per
 #: wall, at the first such step):
 CONTACT_SAG_WARNING = ("the zero curve near the contact-angle wall {tag!r} sags {sag:.2g} h from its chords at "
-                       "t = {time:.6g} s (runs that held their shape stayed below 0.01 h): the interface is breaking "
-                       "up at the wall; look in contact_lines for more contact points than drops, and refine the mesh "
-                       "or start the drop nearer its angle")
-CONTACT_SAG_LIMIT = 0.02
+                       "t = {time:.6g} s (runs that held their shape stayed below 0.02 h): the interface may be "
+                       "breaking up at the wall; look in contact_lines for more contact points than drops")
+CONTACT_SAG_LIMIT = 0.1
+#: more contact points on a contact-angle wall than twice the inside regions touching it (once per wall, at that step):
+CONTACT_BREAK_WARNING = ("the interface broke up at the contact-angle wall {tag!r} at t = {time:.6g} s: {points} contact "
+                         "points for {regions} inside region(s) touching it; do not use the results after this time")
 _CONFIRMED_ANGLES = (np.radians(60.0), np.radians(110.0))
 
 # the 4 sub-triangles of a P2 triangle, as local dofs (vertices 0-2, then edges (0 1), (1 2), (2 0))
@@ -773,6 +775,20 @@ def _wall_sag(space, phi, wall):
     if not near.any():
         return 0.0
     return _largest_sag(space, phi, seg_parent[near], ends[near])/space.h
+
+
+def _wall_regions(space, phi, wall):
+    """The number of inside regions (connected sets of dofs with phi < 0, through the edges of the P2 sub-triangles)
+    with a dof on the wall."""
+    inside = phi < 0
+    tri = space.sub_dofs
+    pairs = np.concatenate([tri[:, [0, 1]], tri[:, [1, 2]], tri[:, [2, 0]]])
+    pairs = pairs[inside[pairs[:, 0]] & inside[pairs[:, 1]]]
+    n = len(phi)
+    graph = sp.coo_matrix((np.ones(len(pairs)), (pairs[:, 0], pairs[:, 1])), shape=(n, n))
+    _count, label = connected_components(graph, directed=False)
+    wall_dofs = np.unique(wall["dofs"])
+    return len(np.unique(label[wall_dofs[inside[wall_dofs]]]))
 
 
 def _warn_band_radius(space, phi):
@@ -1527,6 +1543,17 @@ def solve_two_phase_flow(mesh, *, time, initial_level_set, mass_density, dynamic
     sagging = list(space.contact_walls) if angles else []
 
     merging = {wall["tag"]: None for wall in space.contact_walls} if angles else {}
+    breaking = list(space.contact_walls) if angles else []
+
+    def warn_break(phi_, time_):
+        found = contact_points(space, phi_)
+        for wall in list(breaking):
+            points = len(found.get(wall["tag"], ()))
+            regions = _wall_regions(space, phi_, wall)
+            if points > 2*regions:
+                breaking.remove(wall)
+                warnings.warn(CONTACT_BREAK_WARNING.format(tag=wall["tag"], time=float(time_), points=points,
+                                                           regions=regions), RuntimeWarning, stacklevel=3)
 
     def warn_merge(phi_, time_):
         for tag, before in list(merging.items()):
@@ -1709,6 +1736,8 @@ def solve_two_phase_flow(mesh, *, time, initial_level_set, mass_density, dynamic
             warn_sag(phi, t[step])
         if merging:
             warn_merge(phi, t[step])
+        if breaking:
+            warn_break(phi, t[step])
     if uncertain is not None:
         _pressure_error.warn("solve_two_phase_flow", uncertain[1], where=f" (worst at time[{uncertain[0]}])", stacklevel=2)
     vel = np.array(velocities[1:] if continued else velocities)
