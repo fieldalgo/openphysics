@@ -474,7 +474,7 @@ VTU와 XDMF를 쓰는 `simcase.export`가 이 기록을 다른 기록처럼 받�
   - 풀기 전에, 엔진이 묻는 대로 점마다의 법선: 점 하나에 준 법선이 그곳의 엔진 면 법선(1차는 삼각형의 것, 2차는 휜
     6절점 면 자신의 것)에서 60°를 넘어 벗어나면 그 삼각형은 제 CAD 면을 따라가지 못하는 것입니다. 각은
     `atan2(|a × b|, a · b)`로 재어 0 가까이에서 반올림까지 정확함; 그런 삼각형이 한 CAD 면의 접촉 넓이의 5 %를 넘게
-    차지하면 실행을 거절하며, 글은 그 면의 메시 크기를 줄이라고 합니다. 원뿔 꼭지의 바늘 삼각형 몇은 넘어가고(반각
+    차지하면 실행을 `contact_mesh`로 거절하며(11.9절), 그 면의 메시 크기를 줄이라고 합니다. 원뿔 꼭지의 바늘 삼각형 몇은 넘어가고(반각
     16.7°의 온전한 원뿔, h 1.5 mm에서 77°까지 벗어난 삼각형이 면의 0.05 %), 한 면 위에 걸린 틀린 곡면의 법선은 넘어가지
     못합니다. 평면의 점은 엔진의 면 법선을 쓰므로 평면은 반올림까지 견줍니다. 이것이 잡는 것: 다른 면의 법선(구멍 바닥에
     걸린 원기둥의 법선, 90°), 핀의 벽과 바닥에 함께 맞춘 원기둥 하나의 법선(바닥에서 67°까지), 제 면에 견주어 너무 성긴
@@ -504,6 +504,7 @@ VTU와 XDMF를 쓰는 `simcase.export`가 이 기록을 다른 기록처럼 받�
 | `CAD_STRUCTURE` `reason` `contact_settle` | 엔진이 접촉이 누르는 곳을 자기 한도 안에 정하지 못함; `params` `{"reason", "iterations"}` |
 | `CAD_STRUCTURE` `reason` `contact_kind` | 푸는 접촉 짝이 있는 `thermo_structural` 스터디(11.4절), 그 열 부분을 포함해 어떤 풀이보다도 앞서; `params` `{"reason", "pairs"}`, `pairs`는 풀려던 접촉 태그 |
 | `CAD_STRUCTURE` `reason` `contact_same_group` | 메시 전에, 두 바디가 붙은 짝으로도 이어진(붙은 바디의 한 덩어리, 버전 11 9절) 접촉 짝, 이를테면 한 판에 저마다 붙고 서로 접촉하는 두 블록; 엔진은 덩어리를 한 바디로 풀어 그것을 제 자신과 접촉시킬 수 없고, 이 버전은 그것을 풀지 않음; `params` `{"reason", "pair", "bodies", "bonded"}`: 접촉 태그, 그 슬레이브와 마스터, 그 덩어리 안의 붙은 짝들(응답의 차례). 스터디가 빼는 바디(그 `bodies`)와 그 붙은 짝은 세지 않음. 할 일: 두 바디를 혼자서 떼어 놓는 붙은 짝 하나를 `contact`나 `separated`로(메시지가 그 짝을 말함); 그런 짝이 없으면(둘이 여러 길로 이어진 고리) 둘이 더는 이어지지 않을 만큼 그 붙은 짝들을 |
+| `CAD_STRUCTURE` `reason` `contact_mesh` | 풀기 전에, 메시가 접촉 짝의 CAD 면을 따라가지 못함: 법선이 엔진의 면 법선에서 60°를 넘어 벗어난 점을 지닌 삼각형이 그 면의 접촉 넓이의 5 %를 넘게 차지함(11.8절); `params` `{"reason", "pair", "face", "angle_deg", "share"}`: 접촉 태그, 슬레이브의 CAD 면, 그 면에서 그런 각의 가장 큰 값(도), 그 접촉 넓이의 몫(0에서 1). 할 일: 그 면의 메시 크기를 줄이기 |
 | `CAD_STRUCTURE` `reason` `contact_shared_edge` | 메시 뒤에, `bodies`를 지정하는 스터디에서: 서로 붙지 않은 지정된 바디들이 저마다 스터디가 빼는 바디와 만나는 곳에서 메시 절점을 함께 써서, 두 바디가 메시의 한 덩어리(엔진의 한 바디)에 드는 접촉 짝(11.4절); `params` `{"reason", "pair", "bodies", "joined", "left_out"}`: 접촉 태그, 그 슬레이브와 마스터, 뺀 바디와 만나는 곳에서만 절점을 함께 쓰는 지정된 바디의 짝들(모델의 차례; 짝의 두 바디가 그러면 `[[slave, master]]`, 다른 짝은 저마다 모델의 차례), 그 절점의 뺀 바디들(모델의 차례). 할 일: 뺀 바디를 스터디의 `bodies`에 넣고, 그것과 `joined`의 짝마다 한 바디 사이의 붙음을 `contact`나 `separated`로(그 바디만 넣으면 `contact_same_group`으로 이어짐) |
 | `CAD_STRUCTURE` `reason` `contact_memory` | 11.10절; `params` `{"reason", "unknowns", "contact_vertices", "need_mb", "limit_mb", "element_order"}`, 2차에서는 분해의 셈을 올림한 `"direct_mb"`도, 그리고 PyAMG가 없어 반복을 세지 않았을 때만 `"iterative": "unavailable"`도 |
 | `CAD_STRUCTURE` `reason` `contact_time` | 접촉 풀이가 실행에 남은 시간에서 스스로 멈춤(11.10절); `params` `{"reason", "duration_s", "sets", "unknowns"}`: 돈 초, 시작한 활성 집합 수, 미지수 |
