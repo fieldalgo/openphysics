@@ -43,7 +43,7 @@ from physmat.kernels import told_apart
 
 from . import em_axisymmetric as common
 from . import em_electrostatics3d as electrostatics
-from . import flow2d, flow3d, straight_duct3d
+from . import flow2d, flow3d
 from . import mechanics3d as m3
 from . import results_common
 from . import thermal3d as t3
@@ -634,7 +634,7 @@ FLOW_CODES = ("W-CELLS-ACROSS",)
 
 
 def _flow_limits(doc, view, mesh, region_materials, tag_of, solved):
-    """The duct flow of the solved flow, None when not judged (``{"reason": ...}`` when the fluid gives no density), with
+    """The duct flow of the solved flow, None when not judged (``{"reason": ...}`` when the check failed), with
     ``W-LAMINAR-LIMIT`` at the physics entry: ``flow.navier_stokes3d``'s check, with the density of this document's fluid
     (the inner document reads none for Stokes). The creeping-flow inertia of a Stokes flow is not judged yet: that
     check would add 3 % to the shipped duct's run, above the 1 % it may cost."""
@@ -642,8 +642,7 @@ def _flow_limits(doc, view, mesh, region_materials, tag_of, solved):
     velocities = flow3d.document_velocities(view, tag_of)
     fluid = flow3d.fluid_of(doc, region_materials)
     try:
-        duct = (flow3d.solved_duct_flow(fluid, mesh, velocities, solved.edges, solved.velocity) if fluid is not None
-                else straight_duct3d.find(mesh, velocities) and {"reason": "the material gives no mass_density"})
+        duct = flow3d.solved_duct_flow(fluid, mesh, velocities, solved.edges, solved.velocity)     # one fluid: the reader
     except Exception as exc:                          # noqa: BLE001 - the flow is solved; only this check is lost, and it says so
         flow2d.laminar_check_failed(doc, path, exc)
         duct = {"reason": f"the check failed, {type(exc).__name__}: {exc}"}

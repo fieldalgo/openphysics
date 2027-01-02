@@ -738,7 +738,7 @@ class FlowSolve:
 
 
 def _one_fluid(doc, region_materials):
-    """``(mass density, dynamic viscosity)`` of the one fluid of the flow block, or ``NotJudged``'s reason as a str."""
+    """``(mass density, dynamic viscosity)`` of the one fluid of the flow block, or why it cannot be judged, as a str."""
     materials = doc.si.get("materials") or {}
     records = {m: materials.get(m) or {} for m in set(region_materials.values())}
     if any(r.get("mass_density") is None for r in records.values()):
