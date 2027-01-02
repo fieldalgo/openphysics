@@ -35,7 +35,7 @@ def test_corpus_shape():
     assert [c["id"] for c in CORPUS["cases"]] == ([f"CT{i}" for i in range(1, 9)] + ["CT9a", "CT9b"]
                                                   + [f"CT{i}" for i in range(10, 30)]
                                                   + ["CT30a", "CT30b", "CT31", "CT31b", "CT32", "CT33", "CT34",
-                                                     "CT35", "CT36"])
+                                                     "CT35", "CT36", "CT37"])
     assert "00c4f3f793" in CORPUS["registered_against"]
     for c in CORPUS["cases"]:
         # every case passed on the server; CT10 is a script (studies/), not a runner case
