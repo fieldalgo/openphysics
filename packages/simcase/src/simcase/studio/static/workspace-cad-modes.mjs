@@ -9,6 +9,8 @@
 
 import {CAD_STRUCTURAL_KINDS} from './workspace-cad-schema.mjs';
 import {liveBodies} from './workspace-cad-physics.mjs';
+import {withoutSeparated} from './workspace-cad-heat-record.mjs';
+import {separatedCoarseWords} from './workspace-cad-contact.mjs';
 
 export const MODES_KIND='modes';
 /** The document version that takes the kind (section 1). */
@@ -163,7 +165,8 @@ export function isCadModesRecord(r){
  if(!isObject(r)||r.result!==MODES_RESULT||typeof r.run!=='string'||!r.run)return false;
  const d=r.document,study=(d?.studies??[]).find(x=>x?.id===r.study);
  if(!isObject(d)||d.version!==MODES_SINCE||study?.kind!==MODES_KIND||!Number.isInteger(study.count))return false;
- const v=r.values,modes=v?.modes;
+ // W-SEPARATED-COARSE (section 16) comes last, after the engine's warnings, and is held to its own rule
+ const v=withoutSeparated(r.values,d),modes=v?.modes;
  if(!isObject(v)||!Array.isArray(modes)||modes.length!==study.count||!(finite(v.mass_kg)&&v.mass_kg>0))return false;
  let last=0;
  for(const m of modes){
@@ -239,9 +242,10 @@ export function modesCsv(record){
 
 /** The words under the table, [{key, en, ko, warn?}]: the record's engine warnings, the loads that took no part, the
  * bodies a study that lists them solved, modes of nearly the same frequency, and what the shares mean. */
-export function modesResultNotes(record){
+export function modesResultNotes(record,name=b=>String(b)){
  const v=record?.values??{},out=[],study=(record?.document?.studies??[]).find(x=>x.id===record?.study);
- for(const w of v.warnings??[])out.push({key:`warning:${w.code}`,warn:true,en:`The solver warns (${w.code}): ${w.message}`,ko:`풀이기 경고(${w.code}): ${w.message}`});
+ for(const w of v.warnings??[])if(w.code!=='W-SEPARATED-COARSE')out.push({key:`warning:${w.code}`,warn:true,en:`The solver warns (${w.code}): ${w.message}`,ko:`풀이기 경고(${w.code}): ${w.message}`});
+ for(const w of separatedCoarseWords(record,name))out.push({key:`separated:${w.pair}`,warn:true,en:w.en,ko:w.ko});
  if(study?.element_order!==2)out.push({key:'first_order',warn:true,en:'Solved at first order: first-order elements are much too stiff in bending, so the frequencies of bending modes are too high. Solve at second order to check them.',
   ko:'1차로 풀었습니다. 1차 요소는 굽힘에서 크게 뻣뻣하므로 굽힘 모드의 진동수가 높게 나옵니다. 2차로 풀어 확인하세요.'});
  if(v.unused_loads?.length)out.push({key:'unused_loads',en:`Took no part: ${v.unused_loads.join(', ')}. Pressure and force do not change natural frequencies in this study.`,

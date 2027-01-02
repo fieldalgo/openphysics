@@ -9,6 +9,7 @@ import {keptMapViewer,dropMapViewer} from './workspace-cad-map-viewers.mjs';
 import {colourBar,resultHead} from './workspace-cad-result-view.mjs';
 import {claimCentre,ownsCentre,releaseCentre} from './workspace-cad-centre.mjs';
 import {cadText} from './workspace-cad-ko.mjs';
+import {cadBodyName} from './workspace-cad-boundaries.mjs';
 import {recordOrderText} from './workspace-cad-element-order.mjs';
 import {fitMapCanvas} from './workspace-cad-structure-results.mjs';
 import {downloadText,exportName} from './workspace-cad-sweep-results.mjs';
@@ -49,7 +50,7 @@ export function mountModesResults(host,record,state,{word,render=()=>{},title=''
  table.append(el('tr',{className:'cad-modes-sum'},el('th',{scope:'row',colSpan:2},word('Sum of the modes found','찾은 모드의 합')),...t.sums.map(mass),el('td',{})));
  box.append(el('div',{className:'table-scroll',tabIndex:0,role:'region','aria-label':word('Modes table','모드 표')},table));
  {const p=el('p',{className:'cad-modes-shares'});cadText(p,{en:'Effective masses as shares of the mass; the kilograms show on hover and are in the CSV.',ko:'유효 질량은 질량에 대한 몫으로 보이며, kg은 마우스를 올리면 보이고 CSV에 있습니다.'});box.append(p);}
- for(const n of modesResultNotes(record)){const p=el('p',{className:`cad-modes-note${n.warn?' validation-warning':''}`,dataset:{note:n.key}});cadText(p,n);box.append(p);}
+ for(const n of modesResultNotes(record,b=>cadBodyName(record.document,b))){const p=el('p',{className:`cad-modes-note${n.warn?' validation-warning':''}`,dataset:{note:n.key}});cadText(p,n);box.append(p);}
  // the table as CSV, written here
  const exportNote=el('span',{className:'cad-export-note',role:'status'});
  const csv=el('button',{type:'button',className:'cad-modes-csv'},word('Modes table (CSV)','모드 표 (CSV)'));
