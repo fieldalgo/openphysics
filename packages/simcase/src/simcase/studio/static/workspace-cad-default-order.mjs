@@ -13,7 +13,8 @@ import {cadLabel} from './workspace-cad-history.mjs';
  * on a part document of version 16, nothing otherwise (thermo-structural, an assembly, an earlier version). */
 export function bornOrder(doc,kind){
  // version 17 section 3: a modes study starts at second order by the same rule
- return (kind==='structural'||kind==='modes')&&doc?.version>=16&&doc?.kind!=='assembly'?{element_order:2}:{};
+ // and a buckling study (version 17 section 17.4); it is never set to first order by the first estimate
+ return (kind==='structural'||kind==='modes'||kind==='buckling')&&doc?.version>=16&&doc?.kind!=='assembly'?{element_order:2}:{};
 }
 
 const n=x=>Number(x).toLocaleString('en-US',{maximumFractionDigits:0}),nk=x=>Number(x).toLocaleString('ko-KR',{maximumFractionDigits:0});
@@ -80,6 +81,6 @@ export function firstOrderLabel(study,reason){
 export function kindChangeOrder(doc,kind,pending){
  if(!pending)return null;
  if(kind==='thermo_structural')return {element_order:1};
- if(kind==='structural'||kind==='modes')return bornOrder(doc,kind).element_order===2?{element_order:2}:{element_order:1};
+ if(kind==='structural'||kind==='modes'||kind==='buckling')return bornOrder(doc,kind).element_order===2?{element_order:2}:{element_order:1};
  return null;
 }

@@ -839,6 +839,47 @@ const liftMotions = (doc, free) => {
   return [words.map(([w, n]) => alone ? w[0] : `${andList(n)} ${w[0]}`).join(' together with '), words.map(([w, n]) => alone ? w[1] : `${n.join(', ')} ${w[1]}`).join(' 및 ')];
 };
 /** The words of a CAD_STRUCTURE refusal about contact (version 17 section 11.9), [en, ko], or null for another reason. */
+/**
+ * The words of a buckling study's refusal (cad_document_v17.md section 17.8), [en, ko], or null for another reason. Each
+ * says what happened in plain words and what to do; the factor is the number the study's loads are multiplied by.
+ */
+function bucklingRefusal(p) {
+  const n = x => Number(x).toLocaleString('en-US', { maximumSignificantDigits: 3 }), nk = x => Number(x).toLocaleString('ko-KR', { maximumSignificantDigits: 3 });
+  switch (p.reason) {
+    case 'buckling_order':
+      return ['Buckling is solved with second-order elements only: first-order elements are far too stiff in bending, so their buckling loads are too high, by 4 % to more than four times on slender and thin parts. Set the element order to 2.',
+        '좌굴은 2차 요소로만 풉니다. 1차 요소는 굽힘에서 크게 뻣뻣하므로 좌굴 하중이 높게 나오며, 가늘고 얇은 부품에서는 4 %에서 네 배 넘게까지 높습니다. 요소 차수를 2로 하세요.'];
+    case 'buckling_displacement': {
+      const ids = Array.isArray(p.conditions) && p.conditions.length ? p.conditions.join(', ') : null;
+      return [`A buckling study multiplies every load by its factor, and a displacement held at a value other than 0 would be multiplied too${ids ? ` (${ids})` : ''}. Hold it at 0, or use a force or a pressure.`,
+        `좌굴 스터디는 모든 하중에 배수를 곱하므로, 0이 아닌 값으로 붙잡은 변위도 함께 곱해집니다${ids ? `(${ids})` : ''}. 0으로 붙잡거나 힘이나 압력을 쓰세요.`];
+    }
+    case 'buckling_no_load':
+      return ['Nothing loads the part in this buckling study: it has no load, or its loads cancel out, so nothing presses it and it cannot buckle. Buckling is found as a factor on the loads: add the load the part carries.',
+        '이 좌굴 스터디에서는 부품에 하중이 걸리지 않습니다. 하중이 없거나 서로 상쇄되어 부품을 누르는 것이 없으므로 좌굴할 수 없습니다. 좌굴은 하중에 곱하는 배수로 찾습니다. 부품이 받는 하중을 더하세요.'];
+    case 'buckling_none':
+      // section 17.8: one wording for both causes (loads that pull, or a part too stocky)
+      return ["The loads only pull the part, or press it too little to buckle it before its stress reaches Young's modulus: there is no buckling load. If the loads are meant to press the part, reverse them.",
+        '하중이 부품을 당기기만 하거나, 응력이 영률에 이르기 전에 좌굴시킬 만큼 누르지 못합니다. 좌굴 하중이 없습니다. 하중이 부품을 누르도록 한 것이라면 하중을 뒤집으세요.'];
+    case 'buckling_count': {
+      const has = Number.isFinite(p.count) && Number.isFinite(p.found);
+      return [has ? `Only ${p.found} of the ${p.count} load factors asked for were found. Ask for ${Math.max(1, p.found)} or fewer.` : 'Fewer load factors were found than the study asks for. Ask for fewer.',
+        has ? `찾으려던 하중 배수 ${p.count}개 가운데 ${p.found}개만 찾았습니다. ${Math.max(1, p.found)}개 이하로 하세요.` : '스터디가 찾으려는 것보다 적은 하중 배수를 찾았습니다. 개수를 줄이세요.'];
+    }
+    case 'buckling':
+      return ['The buckling solve failed its accuracy check, and nothing was saved. Try a different mesh size.',
+        '좌굴 풀이가 정확도 검사를 통과하지 못해 아무것도 저장하지 않았습니다. 메시 크기를 바꿔 보세요.'];
+    case 'buckling_memory': {
+      const has = Number.isFinite(p.factor_mb) && Number.isFinite(p.limit_mb), u = Number.isFinite(p.unknowns);
+      const en = has ? `The buckling solve${u ? ` of ${Number(p.unknowns).toLocaleString('en-US')} unknowns` : ''} would need about ${Math.round(p.factor_mb).toLocaleString('en-US')} MB, over the ${Math.round(p.limit_mb).toLocaleString('en-US')} MB limit.` : 'The buckling solve would need more memory than the limit.';
+      const ko = has ? `좌굴 풀이${u ? `(미지수 ${Number(p.unknowns).toLocaleString('ko-KR')}개)` : ''}에 메모리가 약 ${Math.round(p.factor_mb).toLocaleString('ko-KR')} MB 들어 한도 ${Math.round(p.limit_mb).toLocaleString('ko-KR')} MB를 넘습니다.` : '좌굴 풀이에 한도보다 많은 메모리가 듭니다.';
+      return [`${en} Use a larger mesh size, or leave bodies out under Bodies solved.`, `${ko} 메시 크기를 키우거나 푸는 바디에서 바디를 빼세요.`];
+    }
+    default:
+      return null;
+  }
+}
+
 function contactRefusal(p, doc) {
   const who = andList(shownBodies(doc, p.bodies)), one = (p.bodies ?? []).length === 1;
   const pairs = (p.pairs ?? []).map(t => pairText(doc, t)).join(', ');
@@ -2349,6 +2390,9 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
       // version 17 section 11.9: the refusals of a study with a pair in contact, each with what to do
       const contactWords = contactRefusal(p, doc);
       if (contactWords) return pair(contactWords[0], contactWords[1], false);
+      // version 17 section 17.8: the refusals of a buckling study, in plain words
+      const bucklingWords = bucklingRefusal(p);
+      if (bucklingWords) return pair(bucklingWords[0], bucklingWords[1], false);
       if (p.reason === 'balance') {
         const x = p.error_rel * 100;
         const pct = Number.isFinite(x) ? `${x < 0.01 ? x.toExponential(1).replace('e+', 'e') : Number(x.toPrecision(2))} %` : null;

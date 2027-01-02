@@ -442,7 +442,8 @@ export function addStudy(doc,{id:given,...fields}){
  * also clears `element_shape` unless `changes` gives it a value (one left beside an order other than 2 is
  * refused by the reader), and a kind change keeps both, and `bodies`, on the structural kinds, and keeps
  * `element_order` and `bodies` but drops `element_shape` and `acceleration_m_s2` between `structural` and `modes`
- * (version 17 section 2: a `modes` study needs its `count`, which a change to it must give); a coupling given here is written without its fields set to
+ * (version 17 section 2: a `modes` study needs its `count`, which a change to it must give), and keeps `element_order`,
+ * `bodies` and `acceleration_m_s2` but drops `element_shape` between `structural` and `buckling` (version 17 section 17.2); a coupling given here is written without its fields set to
  * their defaults, and not at all when none is left; mesh settings left empty are not written. Changing
  * the kind keeps `id` and `name` and drops the fields the new kind does not take (and the coupling fields
  * it does not take; `mesh` stays unless the new kind is a sweep); setting `heat` drops `heat_mesh` unless
@@ -457,7 +458,8 @@ export function editStudy(doc,id,changes){
  const kind=fields.kind;
  if(Object.hasOwn(CAD_STUDY_KEYS,kind)&&kind!==old.kind){
   // version 17 section 2: a modes study takes the order, bodies and mesh of a structural one, not its shape or acceleration
-  const takes=[...CAD_STUDY_KEYS[kind],...(CAD_STUDY_OPTIONAL[kind]??[]),...(CAD_ELEMENT_ORDER_KINDS.includes(kind)?['element_order','element_shape','bodies','acceleration_m_s2']:kind==='modes'?['element_order','bodies']:[]),
+  // version 17 section 17.2: a buckling study takes them and the acceleration, whose weight is part of its prestress
+  const takes=[...CAD_STUDY_KEYS[kind],...(CAD_STUDY_OPTIONAL[kind]??[]),...(CAD_ELEMENT_ORDER_KINDS.includes(kind)?['element_order','element_shape','bodies','acceleration_m_s2']:kind==='modes'?['element_order','bodies']:kind==='buckling'?['element_order','bodies','acceleration_m_s2']:[]),
    ...CAD_STUDY_MESH_KEYS[kind],...(CAD_COUPLING_KEYS[kind]?['coupling']:[])];
   fields=Object.fromEntries(Object.entries(fields).filter(([k])=>takes.includes(k)));
   if(isPlain(fields.coupling)&&!Object.hasOwn(changes,'coupling')){
