@@ -193,11 +193,11 @@ def test_sm4_a_stopped_sweep_goes_on_to_what_one_run_gives(client, tmp_path, wor
     until(client, run, lambda s: any(p["status"] == "done" for p in s["points"]))
     client.post(f"/api/sweep/runs/{run}/stop")
     now = status(client, run)
-    assert now["status"] == "stopped" and now["go_on"] == {"ok": True, "reason": None}
+    assert now["status"] == "stopped" and now["go_on"] == {"ok": True, "reason": None, "left": [p["status"] for p in now["points"]].count("cancelled")}
     had = {p: p.stat().st_mtime_ns for p in result(run).glob("point_*/**/*") if p.is_file()}
     assert client.post(f"/api/sweep/runs/{run}/resume", json={"workers": workers}).json() == {"run": run, "status": "running"}
     end = finished(client, run)
-    assert end["status"] == "done" and end["go_on"] == {"ok": False, "reason": "complete"} and end["seconds"] > now["seconds"]
+    assert end["status"] == "done" and end["go_on"] == {"ok": False, "reason": "complete", "left": 0} and end["seconds"] > now["seconds"]
     assert had and had == {p: p.stat().st_mtime_ns for p in had}
     same(result(run), line(tmp_path, text), log=workers is None)
     again = client.post(f"/api/sweep/runs/{run}/resume", json={})
@@ -237,6 +237,40 @@ def test_sm4_a_run_that_ended_before_the_engine_wrote_anything_goes_on(client, t
     same(result(run), line(tmp_path, text))
 
 
+def test_sm4_a_point_that_had_too_little_memory_is_offered_again(client):  # noqa: F811
+    from simcase import multiphysics_sweep
+    for workers in (1, 2):
+        assert sweep_runs.MEMORY in multiphysics_sweep._memory_words(workers)          # the engine's words
+    run = started(client, strip([0.1, 0.2]))
+    finished(client, run)
+    summary = json.loads((result(run) / "summary.json").read_text("utf-8"))
+    point = summary["study"]["points"][1]
+    for message, left in ((f"x; {multiphysics_sweep._memory_words(2)}", 1), ("the iteration does not converge", 0)):
+        summary["study"]["points"][1] = {k: point[k] for k in ("authored", "value", "unit")} | {
+            "status": "refused", "code": None, "path": None, "message": message}
+        (result(run) / "summary.json").write_text(json.dumps(summary), encoding="utf-8")
+        assert status(client, run)["go_on"] == {"ok": bool(left), "reason": None if left else "complete", "left": left}
+
+
+@pytest.mark.parametrize("how", ["stop", "fail"])
+def test_a_run_that_did_not_get_its_folder_touches_nothing_there(client, tmp_path, monkeypatch, how):  # noqa: F811
+    """Two servers go on with one sweep at the same moment: the second finds the lock taken by the first one's process."""
+    run = started(client, strip([0.05, 0.1, 0.15], "0.02 mm"))
+    until(client, run, lambda s: any(p["status"] == "done" for p in s["points"]))
+    client.post(f"/api/sweep/runs/{run}/stop")
+    folder = result(run).parent
+    (result(run) / "point_0002.partial").mkdir()         # what the other is writing
+    with open(folder / "held", "r+b") as other:
+        assert sweep_runs._lock(other)
+        live = sweep_runs.Live(subprocess.Popen([sys.executable, "-c", ""]))
+        live.stopping = how == "stop"
+        sweep_runs.runs.live[run] = live
+        before = {p: p.read_bytes() for p in folder.rglob("*") if p.is_file() and p.name != "held"}
+        sweep_runs.runs._end(run, folder, live, {"status": "failed", "error": {"detail": "another process"}})
+        assert run not in sweep_runs.runs.live and (result(run) / "point_0002.partial").is_dir()
+        assert before == {p: p.read_bytes() for p in folder.rglob("*") if p.is_file() and p.name != "held"}
+
+
 def test_sm5_what_cannot_go_on_is_refused_and_left(client):  # noqa: F811
     run = started(client, strip([0.05, 0.1, 0.15], "0.02 mm"))
     until(client, run, lambda s: any(p["status"] == "done" for p in s["points"]))
@@ -247,7 +281,7 @@ def test_sm5_what_cannot_go_on_is_refused_and_left(client):  # noqa: F811
         kept = {**state, "version": version}
         (result(run).parent / "run.json").write_text(json.dumps(kept), encoding="utf-8")
         before = {p: p.read_bytes() for p in result(run).parent.rglob("*") if p.is_file()}
-        assert status(client, run)["go_on"] == {"ok": False, "reason": "version"}
+        assert {k: status(client, run)["go_on"][k] for k in ("ok", "reason")} == {"ok": False, "reason": "version"}
         refused = client.post(f"/api/sweep/runs/{run}/resume", json={})
         assert refused.status_code == 409 and refused.json()["reason"] == "version" and "another version" in refused.json()["detail"]
         assert before == {p: p.read_bytes() for p in result(run).parent.rglob("*") if p.is_file()}
