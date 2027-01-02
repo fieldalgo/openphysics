@@ -30,6 +30,10 @@ __all__ = ["BucklingScreen", "BucklingTooLarge", "ThermalBuckling", "ThinPart", 
 #: with clamped ends pi^2 / 3, where the length is the strip's; the margin is for a compression that is uneven
 LEAST_COEFFICIENT = 0.5
 CLAMPED_COEFFICIENT = math.pi**2 / 3
+#: of a free expansion, what a part shortens by at most, over that of the whole body: its two ends each move with a neighbour
+MOVED = 2.0
+#: a step between two thin parts is a face that turns by less than this, here as the cosine of 30 degrees
+TURN = math.cos(math.pi / 6)
 #: a neighbour this many times softer does not bend with a layer: the layer's thickness ends there
 SOFTER = 10.0
 #: the wave numbers looked at, as multiples of the lowest one of a part
@@ -363,12 +367,37 @@ def highest_strain(stress, young) -> float:
     return float(np.max(np.maximum(np.maximum(xy + xz - xx, xy + yz - yy), xz + yz - zz) / young, initial=0.0))
 
 
+def _steps(nodes, layers, others, level):
+    """(S, 2) pairs of nodes that the faces ``others``, those of no thin part, join where they are the face of a step between two
+    thicknesses: faces that lie in one surface make one, and it is no wider than ``level``."""
+    if not len(others):
+        return np.empty((0, 2), dtype=np.int64)
+    faces, count = layers.faces[others], len(nodes)
+    p = nodes[faces]
+    normal = np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0])
+    normal /= np.linalg.norm(normal, axis=1)[:, None]
+    edges = np.sort(faces[:, [(0, 1), (1, 2), (0, 2)]].reshape(-1, 2), axis=1)
+    key = edges[:, 0] * count + edges[:, 1]
+    order = np.argsort(key, kind="stable")
+    same = np.flatnonzero(key[order[1:]] == key[order[:-1]])
+    a, b = order[same] // 3, order[same + 1] // 3
+    flat = np.abs(np.einsum("fi,fi->f", normal[a], normal[b])) > TURN
+    graph = coo_matrix((np.ones(int(flat.sum())), (a[flat], b[flat])), shape=(len(faces),) * 2)
+    patch = connected_components(graph, directed=False)[1]
+    low, high = np.full((patch.max() + 1, 3), np.inf), np.full((patch.max() + 1, 3), -np.inf)
+    for corner in range(3):
+        np.minimum.at(low, patch, p[:, corner])
+        np.maximum.at(high, patch, p[:, corner])
+    narrow = (np.bincount(patch, layers.area[others]) <= level * np.linalg.norm(high - low, axis=1))[patch]
+    return faces[narrow][:, [(0, 1), (0, 2)]].reshape(-1, 2)
+
+
 class BucklingScreen:
     """Where a ``Mesh3D`` may buckle, for one stress after another and without a solve.
 
     From every exterior face the thickness is measured straight through the solid, so that a thin plate between thick blocks is
     found, and from every face of a material towards one at least ``SOFTER`` times softer, so that a foil on a pad is. Faces up to a
-    thickness that hang together make a part, for each halving of the thickness. ``highest``: the largest compressive strain of
+    thickness that hang together make a part, for each halving of the thickness, and so do those with a step between them. ``highest``: the largest compressive strain of
     the stresses to come (``highest_strain``); a part too thick to buckle at it is not looked for."""
 
     def __init__(self, mesh, highest, *, youngs_modulus=None, elasticity_tensor=None):
@@ -379,31 +408,60 @@ class BucklingScreen:
             return
         far = float(np.linalg.norm(np.ptp(self.nodes, axis=0))) * math.sqrt(highest / LEAST_COEFFICIENT)
         layers = self.layers = _Layers(self.nodes, self.tets, far, self.young)
+        self.size = float(np.linalg.norm(np.ptp(self.nodes, axis=0)))
         level, least = far, layers.thickness.min(initial=np.inf)
         while level >= least:
             mine = np.flatnonzero(layers.thickness <= level)
-            ends, area = layers.faces[mine], layers.area[mine]
+            ends = layers.faces[mine]
             graph = coo_matrix((np.ones(2 * len(mine)), (np.repeat(ends[:, 0], 2), ends[:, 1:].ravel())), shape=(len(self.nodes),) * 2)
-            part = np.unique(connected_components(graph, directed=False)[1][ends[:, 0]], return_inverse=True)[1].ravel()
-            count = part.max() + 1
-            low, high = np.full((count, 3), np.inf), np.full((count, 3), -np.inf)
-            for corner in range(3):
-                np.minimum.at(low, part, self.nodes[ends[:, corner]])
-                np.maximum.at(high, part, self.nodes[ends[:, corner]])
-            length = np.linalg.norm(high - low, axis=1)
-            share = area / np.bincount(part, area)[part]
-            # a face's share of the demand of its part, for each unit of its strain
-            least_of, clamped_of = (share / layers.critical(mine, math.sqrt(12 * coefficient) / length[part])
-                                    for coefficient in (LEAST_COEFFICIENT, CLAMPED_COEFFICIENT))
-            self.levels.append((mine, part, length, share, least_of, clamped_of))
+            label = connected_components(graph, directed=False)[1]
+            length = self._level(mine, label[ends[:, 0]])
+            # a neck between two bars bends like a hinge, and the three buckle as one: thin parts on the two sides of a step
+            steps = _steps(self.nodes, layers, np.flatnonzero(~(layers.thickness <= level)), level)
+            if steps.size:
+                row = np.concatenate((ends[:, 0], ends[:, 0], steps[:, 0]))
+                graph = coo_matrix((np.ones(len(row)), (row, np.concatenate((ends[:, 1], ends[:, 2], steps[:, 1])))), shape=graph.shape)
+                whole = connected_components(graph, directed=False)[1][ends[:, 0]]
+                longest = np.zeros(len(self.nodes))
+                np.maximum.at(longest, whole, length)
+                self._level(mine, whole, longest)
             level /= 2
 
-    def bound(self, stress=None, strain=None) -> float:
+    def _level(self, mine, label, longest=None):
+        """Add the parts of the faces ``mine``, those of one ``label`` being one, and give each face the length of its part.
+        ``longest``: for each label a length; only parts longer than it are added."""
+        layers, ends = self.layers, self.layers.faces[mine]
+        part = np.unique(label, return_inverse=True)[1].ravel()
+        low, high = np.full((part.max() + 1, 3), np.inf), np.full((part.max() + 1, 3), -np.inf)
+        for corner in range(3):
+            np.minimum.at(low, part, self.nodes[ends[:, corner]])
+            np.maximum.at(high, part, self.nodes[ends[:, corner]])
+        length = np.linalg.norm(high - low, axis=1)
+        each = length[part]
+        if longest is not None:
+            more = each > SAME * longest[label]
+            if not more.any():
+                return each
+            kept, part = np.unique(part[more], return_inverse=True)
+            mine, part, length = mine[more], part.ravel(), length[kept]
+        area = layers.area[mine]
+        share = area / np.bincount(part, area)[part]
+        # a face's share of the demand of its part, for each unit of its strain
+        least_of, clamped_of = (share / layers.critical(mine, math.sqrt(12 * coefficient) / length[part])
+                                for coefficient in (LEAST_COEFFICIENT, CLAMPED_COEFFICIENT))
+        self.levels.append((mine, part, length, share, least_of, clamped_of))
+        return each
+
+    def bound(self, stress=None, expansion=None) -> float:
         """At least the inverse of the factor on ``stress`` (T, 3, 3) Pa at which the solid buckles, as far as the margin of
-        ``LEAST_COEFFICIENT`` goes: below 1 it does not. ``strain``: for any stress whose compressive strain is at most this."""
+        ``LEAST_COEFFICIENT`` goes: below 1 it does not. ``expansion``: for the stress of any temperature whose free expansion is at
+        most this strain. What long neighbours expand by may all go into a short part between them."""
         if not self.levels:
             return 0.0
-        strains = np.full(len(self.layers.area), strain) if stress is None else self.layers.strains(np.asarray(stress, dtype=float))
+        if stress is None:
+            return max(float((np.bincount(part, least) * MOVED * expansion * self.size / length).max())
+                       for _, part, length, _, least, _ in self.levels)
+        strains = self.layers.strains(np.asarray(stress, dtype=float))
         return max(float(np.bincount(part, least * strains[mine]).max()) for mine, part, _, _, least, _ in self.levels)
 
     def parts(self, stress) -> list:

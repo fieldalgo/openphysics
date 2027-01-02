@@ -8,6 +8,7 @@ import re
 import numpy as np
 import pytest
 
+from necked_bar import necked_bar
 from simcase import Document, _thermal_buckling, run
 
 EXAMPLES = Path(__file__).resolve().parents[2] / "examples" / "simcase"
@@ -327,12 +328,12 @@ def test_a_pulse_buckles_at_its_end_whatever_times_are_kept():
 class _Strip:
     """What ``note_history`` takes of a strip between walls whose temperature is given at every time."""
 
-    def __init__(self, rises, kept=None, thickness=.0005):
+    def __init__(self, rises, kept=None, thickness=.0005, mesh=None):
         from galerkin import box_mesh
         from galerkin.thermoelasticity3d import solve_thermoelasticity_3d
-        mesh = box_mesh(.04, .008, thickness, 20, 4, 1)
+        mesh = box_mesh(.04, .008, thickness, 20, 4, 1) if mesh is None else mesh
         self.mesh = type(mesh)(mesh.nodes, mesh.tets, regions=np.zeros(mesh.num_tets, dtype=int), region_names=["a"])
-        held = {(int(n), c): 0.0 for n in np.flatnonzero((mesh.nodes[:, 0] < 1e-9) | (mesh.nodes[:, 0] > .04 - 1e-9)) for c in range(3)}
+        held = {(int(n), c): 0.0 for n in np.flatnonzero((mesh.nodes[:, 0] < 1e-9) | (mesh.nodes[:, 0] > mesh.nodes[:, 0].max() - 1e-9)) for c in range(3)}
         self.mech = {"youngs_modulus": {"a": 117e9}, "poisson_ratio": {"a": .34}, "stress_free_temperature": 300.0,
                      "linear_expansion_coefficient": {"a": 17e-6}, "prescribed_displacement": held}
         self.temperatures = [300 + np.broadcast_to(np.asarray(rise, dtype=float), mesh.num_nodes) for rise in rises]
@@ -361,12 +362,27 @@ def test_a_rise_between_the_kept_times_is_found():
     assert not line.told and not line.unknown and not line.asked
 
 
+@pytest.mark.parametrize("bar, neck, section, limit", [
+    (.1, (.003, .001, .0002), (.01, .006), 7.6), (.05, (.003, .001, .0001), (.003, .001), 4.1), (.2, (.003, .001, .0002), (.003, .001), .43)])
+def test_a_neck_takes_up_what_its_neighbours_expand_by(bar, neck, section, limit):
+    """The bars are warm between the kept times only, and press the neck up to some 70 times as hard as its own warmth would."""
+    mesh, bars = necked_bar(bar, neck, section)
+    for share in (1.25, 4):
+        found = _Strip([0*bars, .5*share*limit*bars, share*limit*bars, 0*bars], kept=[0, 3], mesh=mesh)
+        assert len(found.told) == 1 and "at t = 2 s" in found.told[0].message and found.asked == [2]
+    calm = _Strip([0*bars, .4*limit*bars, .8*limit*bars, 0*bars], kept=[0, 3], mesh=mesh)
+    assert not calm.told and not calm.unknown
+
+
 def test_the_hottest_of_several_buckled_times_is_named():
     """It buckles at 30 K. The kept time is at 40 K already, and the one that the temperature shows between is at 50 K."""
     found = _Strip([0, 40, 50, 40, 0], kept=[0, 1, 3, 4])
-    assert len(found.told) == 1 and "at t = 2 s" in found.told[0].message and found.asked == [2]
-    near = _Strip([0, 40, 41, 40, 0], kept=[0, 1, 3, 4])                 # within 5 %, so not checked itself
-    assert len(near.told) == 1 and "at t = 1 s" in near.told[0].message
+    assert len(found.told) == 1 and "at t = 2 s" in found.told[0].message
+    from galerkin import box_mesh
+    x = box_mesh(.04, .008, .0005, 20, 4, 1).nodes[:, 0]/.04
+    ends, middle = np.exp(-(x/.15)**2) + np.exp(-((x - 1)/.15)**2), np.exp(-((x - .5)/.15)**2)
+    other = _Strip([130*ends, 182*middle])                               # the first has the larger bound, the second buckles at less
+    assert len(other.told) == 1 and "at t = 1 s" in other.told[0].message
 
 
 def test_a_heating_hidden_by_a_larger_cooling():
@@ -394,6 +410,7 @@ def test_a_history_that_cannot_be_checked_says_so(monkeypatch):
     assert "the likeliest at t = 1 s" in note.message and "checked at 0 time(s)" in note.message and "3 more" in note.message
     monkeypatch.undo()
     monkeypatch.setattr(_thermal_buckling, "SOLVES", 0)
+    monkeypatch.setattr(_thermal_buckling, "CHECKS", 0)
     [note] = _Strip([0, 2, 60, 2, 0], kept=[0, 4]).unknown
     assert "the likeliest at t = 2 s" in note.message
     monkeypatch.undo()

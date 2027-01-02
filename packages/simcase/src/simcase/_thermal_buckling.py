@@ -20,6 +20,10 @@ CHECKS, SOLVES = 6, 50
 FAILURES = 2
 #: once a time is found at which the part buckles, a time that may be this much nearer to it is looked at too, and so many at most
 NEARER, FURTHER = 1.05, 2
+#: the structure is solved at more times until no more than this can be missing of the inverse of the factor at any other
+LEFT = 0.05
+#: temperatures that differ by less than this part are the same
+ROUNDING = 1e-9
 
 
 def note(doc, mesh, stress, mech_kwargs, temperature) -> None:
@@ -83,65 +87,55 @@ def note_history(doc, mesh, entry, times, temperatures, stresses, mech, stress_a
     """``note`` for a history: ``temperatures[k]``, K at the vertices, of every time ``times[k]``, and ``stresses``, {k: (T, 3, 3) Pa}
     of those at which the structure was solved. ``stress_at(k)`` solves it at another.
 
-    The inverse of the factor is, for the stresses of a linear solid, convex and grows with the load: at a time whose stress is c
-    times that of a time already checked plus a rest, it is at most c times that one's plus that of the rest, which the screen bounds
-    without a solve. At a time without a stress it is at most what lies on the straight line between its neighbours, plus the screen's
-    bound for the temperature's departure from that line. So the time with the largest bound is checked first, and the others need no
-    solve of their own once their bound is below 1. At most ``CHECKS`` times are checked; where that is not enough, or a check fails,
+    The stress is linear in the temperature. So that of a time without a solve is the sum of the solved ones with the weights that
+    give its temperature, but for what is left of the temperature then; the structure is solved at the time where most is left until
+    that hardly matters anywhere. The inverse of the factor is convex and grows with the load: at a time whose stress is c times that
+    of a time already checked plus a rest, it is at most c times that one's plus that of the rest, which the screen bounds without a
+    solve. So the time with the largest bound is checked first, and the others need no check of their own once their bound is below
+    1. At most ``CHECKS`` times are checked and ``SOLVES`` more solved; where that is not enough, or a check fails,
     ``W-CHECK-FAILED`` says so for a part near buckling."""
     from galerkin.kernels import BucklingScreen, BucklingTooLarge, highest_strain, lowest_modulus, thermal_buckling
     free = float(mech["stress_free_temperature"])
     young = lowest_modulus(mesh, **_modulus(mech))
-    at = sorted(stresses)
-    rests = {k: _rest(mesh, temperatures, times, at, k, free) for k in range(len(times)) if k not in stresses}
+    history = _History(mesh, temperatures, stresses)
     expands = _expansion(mesh, mech)
-    highest = max(max(highest_strain(np.asarray(stresses[k], dtype=float), young) for k in at),
-                  max((expands * max(rest, whole) for rest, whole, _ in rests.values()), default=0.0))
+    warmest = max(float(np.abs(np.asarray(temperature, dtype=float)[:int(mesh.num_nodes)] - free).max()) for temperature in temperatures)
+
+    def strongest():
+        return max(highest_strain(stress, young) for stress in history.solved.values())
+    highest = max(strongest(), 2 * expands * warmest * (len(stresses) < len(times)))
     screen = BucklingScreen(mesh, highest, **_modulus(mech))
     if not screen.levels:
         return
-    stresses = {k: np.asarray(stress, dtype=float) for k, stress in stresses.items()}
-    volume = np.sqrt(mesh.volumes())
-    flat = {k: (volume[:, None, None] * stress).ravel() for k, stress in stresses.items()}
-    bounds, checked, failed, solved = {k: screen.bound(stresses[k]) for k in at}, {}, {}, 0
+    for _solve in range(SOLVES - CHECKS):
+        k, left = history.farthest()
+        if screen.bound(expansion=expands * left) <= LEFT:
+            break
+        history.add(k, stress_at(k))
+    if strongest() > highest:
+        screen = BucklingScreen(mesh, strongest(), **_modulus(mech))
+    unknown = [screen.bound(expansion=expands * left) for left in history.left]
+    bounds, checked, failed = [screen.bound(history.stress(k)) + unknown[k] for k in range(len(times))], {}, {}
+    scaled = {}
     buckled = {}                                                                 # {time: what was found}, where it buckles
-
-    def between(k):
-        rest, whole, (a, b, w) = rests[k]
-        return min((1 - w) * bounds[a] + w * bounds[b] + screen.bound(strain=expands * rest), screen.bound(strain=expands * whole))
 
     def tighten(k):
         """The bound of time ``k`` from the checked ones."""
         kept = list(checked)
-        base = np.stack([flat[j] for j in kept])
-        share = nnls(base @ base.T, base @ flat[k])[0] if np.any(base) else np.zeros(len(kept))
-        rest = stresses[k] - sum(c * stresses[j] for c, j in zip(share, kept))
-        bounds[k] = min(bounds[k], float(share @ [checked[j] for j in kept]) + screen.bound(rest))
+        base = np.stack([scaled[j] for j in kept])
+        share = nnls(base @ base.T, base @ history.scaled(k))[0] if np.any(base) else np.zeros(len(kept))
+        rest = history.stress(k, dict(zip(kept, share)))
+        bounds[k] = min(bounds[k], float(share @ [checked[j] + unknown[j] for j in kept]) + screen.bound(rest) + unknown[k])
     while True:
-        known = {k: bounds[k] for k in stresses if k not in checked and k not in failed}
-        every = {**known, **{k: between(k) for k in rests if k not in stresses}}
+        every = {k: bounds[k] for k in range(len(times)) if k not in checked and k not in failed}
         worst = max(every, key=every.get, default=None)
         enough = max((NEARER / found.factor for found in buckled.values()), default=1.0)
         if worst is None or every[worst] < enough or len(buckled) > FURTHER:
             every = {}
             break
-        if max(known.values(), default=0.0) >= 1 and not checked:                # what the first check says of one time bounds all
-            worst = max(known, key=known.get)
-        if worst not in stresses:                                                # the structure first: most often this settles it
-            if solved == SOLVES:
-                break
-            solved += 1
-            stresses[worst] = np.asarray(stress_at(worst), dtype=float)
-            flat[worst] = (volume[:, None, None] * stresses[worst]).ravel()
-            bounds[worst] = screen.bound(stresses[worst])
-            at = sorted(stresses)
-            rests = {k: _rest(mesh, temperatures, times, at, k, free) for k in range(len(times)) if k not in stresses}
-            if checked:
-                tighten(worst)
-            continue
         if len(checked) + len(failed) == CHECKS:
             break
-        parts = screen.parts(stresses[worst])
+        parts = screen.parts(history.stress(worst) if unknown[worst] <= LEFT else stress_at(worst))
         try:
             found = thermal_buckling(mesh, parts, temperature=np.asarray(temperatures[worst], dtype=float), **_given(mesh, mech))
         except SOLVE_FAILED as exc:
@@ -152,7 +146,8 @@ def note_history(doc, mesh, entry, times, temperatures, stresses, mech, stress_a
         if found.factor < 1:
             buckled[worst] = found
         checked[worst] = bounds[worst] = 1 / (found.factor if found.factor < 1 else max(found.least, 1.0))
-        for k in stresses:
+        scaled[worst] = history.scaled(worst)
+        for k in range(len(times)):
             if k not in checked:
                 tighten(k)
     if buckled:
@@ -164,22 +159,57 @@ def note_history(doc, mesh, entry, times, temperatures, stresses, mech, stress_a
             _not_checked(doc, entry, parts[0], exc, isinstance(exc, BucklingTooLarge) and not exc.coarse, f" at t = {times[k]:g} s")
             return
     left = sorted((k for k in every if every[k] >= 1), key=every.get, reverse=True)
-    near = [(parts[0], k) for k in left if k in stresses for parts in (screen.parts(stresses[k]),) if parts and parts[0].factor < NEAR]
+    near = [(parts[0], k) for k in left for parts in (screen.parts(history.stress(k)),) if parts and parts[0].factor < NEAR]
     if near:
         _times_left(doc, entry, times, [near[0][1], *(k for k in left if k != near[0][1])], len(checked), near[0][0])
-    elif any(k not in stresses for k in left):
-        _times_left(doc, entry, times, [k for k in left if k not in stresses], len(checked), None)
+    elif any(unknown[k] > LEFT for k in left):
+        _times_left(doc, entry, times, [k for k in left if unknown[k] > LEFT], len(checked), None)
 
 
-def _rest(mesh, temperatures, times, at, k, free):
-    """``(rest, whole, (a, b, w))`` of a time ``k`` between the solved ``a`` and ``b``: the largest difference, K, of its temperature from
-    the straight line between them and from the stress-free one, and the weight of ``b``."""
-    i = int(np.searchsorted(at, k))
-    a, b = at[max(i - 1, 0)], at[min(i, len(at) - 1)]
-    w = 0.0 if a == b else (times[k] - times[a]) / (times[b] - times[a])
-    here = np.asarray(temperatures[k], dtype=float)[:int(mesh.num_nodes)]
-    line = (1 - w) * np.asarray(temperatures[a], dtype=float) + w * np.asarray(temperatures[b], dtype=float)
-    return float(np.abs(here - line).max()), float(np.abs(here - free).max()), (a, b, w)
+class _History:
+    """The stresses of a history of ``temperatures`` from those at the times ``stresses``: each time's temperature as a sum of the
+    solved ones with weights that add up to 1, for the loads that do not change, and ``left[k]``, the largest rest of it in K."""
+
+    def __init__(self, mesh, temperatures, stresses):
+        self.warm = np.array([np.asarray(t, dtype=float)[:int(mesh.num_nodes)] for t in temperatures])
+        self.solved = {k: np.asarray(stress, dtype=float) for k, stress in stresses.items()}
+        self.volume = np.sqrt(mesh.volumes())[:, None, None]
+        if len(self.solved) == len(self.warm):
+            self.weights, self.left = np.eye(len(self.warm)), np.zeros(len(self.warm))
+        else:
+            self._weigh()
+
+    def _weigh(self):
+        at = sorted(self.solved)
+        first = self.warm[at[0]]
+        weights = np.zeros((len(self.warm), 0))
+        if len(at) > 1:
+            weights = np.linalg.lstsq((self.warm[at[1:]] - first).T, (self.warm - first).T, rcond=ROUNDING)[0].T
+        self.weights = np.column_stack((1 - weights.sum(axis=1), weights))
+        self.weights[at] = np.eye(len(at))
+        self.left = np.abs(self.warm - self.weights @ self.warm[at]).max(axis=1)
+
+    def farthest(self):
+        """The time without a solve whose temperature is farthest from the sums of the solved ones, and by how much, K."""
+        k = int(np.argmax(self.left))
+        return k, float(self.left[k])
+
+    def add(self, k, stress):
+        self.solved[k] = np.asarray(stress, dtype=float)
+        self._weigh()
+
+    def stress(self, k, less=None):
+        """(T, 3, 3) at time ``k``; ``less``: {time: weight} of those to take away."""
+        weights = self.weights[k] - sum(w * self.weights[j] for j, w in (less or {}).items())
+        total = np.zeros_like(next(iter(self.solved.values())))
+        for j, weight in zip(sorted(self.solved), weights):
+            if weight:
+                total += weight * self.solved[j]
+        return total
+
+    def scaled(self, k):
+        """The stress at time ``k`` as a vector whose products with those of other times are volume integrals."""
+        return (self.volume * self.stress(k)).ravel()
 
 
 def _expansion(mesh, mech) -> float:

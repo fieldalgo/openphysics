@@ -835,10 +835,10 @@ def _solve(doc):
     return mesh, _engine(function)(mesh, **kw)
 
 
-def _on_twice_the_cells(doc):
-    """``(mesh, engine result, keyword arguments)`` of the document on twice the cells each way; None above ``MOST_FINER``."""
+def _on_more_cells(doc, times):
+    """``(mesh, engine result, keyword arguments)`` of the document on ``times`` the cells each way; None above ``MOST_FINER``."""
     other = doc.copy()
-    counts = [2 * int(n) for n in doc.si["mesh"]["subdivision_count"]]
+    counts = [int(k) * int(n) for n, k in zip(doc.si["mesh"]["subdivision_count"], times)]
     if 2 * counts[0] * counts[1] > MOST_FINER:
         return None
     other.si["mesh"]["subdivision_count"] = counts
@@ -908,7 +908,7 @@ def run_shell(doc, verbose=True):
     else:
         _small_strain.note_plate(doc, mesh, solved, _membrane_stiffness(kw))
     t_solve = time.perf_counter() - t0
-    _thermal_buckling_shell.note(doc, mesh, solved, kw, _engine(function), kind == PLATE, lambda: _on_twice_the_cells(doc))
+    _thermal_buckling_shell.note(doc, mesh, solved, kw, _engine(function), kind == PLATE, lambda times: _on_more_cells(doc, times))
     _layer_shear_check.after_solve(doc, solved, mesh, kw, _engine(function), path)
     if kind == PLATE:
         _note_thick(doc, p, path, kw)
