@@ -442,7 +442,9 @@ behaviour above.
     - An angle outside 60–110° warns at the start with `CONTACT_ANGLE_RANGE_WARNING`.
     - More contact points on a wall than twice the inside regions touching it warns once, at that step, with
       `CONTACT_BREAK_WARNING`: do not use the results after it. A drop that comes down onto the wall adds a region and
-      two points, and merging lowers both, so neither warns.
+      two points, and merging lowers both, so neither warns. Contact points that no region accounts for at the start
+      (bubbles of the outside phase on the wall) are the wall's baseline; a new bubble that reaches the wall later
+      can still warn.
       - Checked on new runs at n = 32, registered before them: it warned at the break step in all six that broke
         (90° → 45° at step 19, 90° → 120° at 11, 120° → 135° at 35, 90° → 128° at 9, caps at rest of 130° at 9 and
         150° at 39). It stayed quiet in all eight that did not break, two separate drops among them. Only four of
