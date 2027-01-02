@@ -617,9 +617,14 @@ values of `plane`, plane stress first:
 - **Cause of the T3 miss:** the mesh. The order rises on the next pairs, to 0.96 and 0.99 in plane stress, and 0.90 and 0.99 in plane strain.
 - **Cause of the T4 miss:** the registered 2 % was too tight for linear triangles. The stress is one value in a triangle, while the whole stress here comes from a
   change of 2.5 K across 16 of them. The means over eighths of the thickness (post hoc) are 0.9 % off at 0.0625 mm.
-- **Cause of the T9 and T10 misses:** in these cases the heated plate reaches the edge where the water enters at 300 K. The temperature has a corner there, and no mesh that was
-  tried has settled: the plate's mean rise goes 62.7, 60.4, 58.5 and 56.8 K from 0.25 to 0.031 mm. **Start the heated part behind the inlet, or compare
-  two meshes.**
+- **Cause of the T9 and T10 misses:** in these cases the heated plate reaches the edge where the water enters at 300 K. **Start the heated part behind the inlet.** At such an edge the
+  water is held at 300 K and the plate is not, and the temperature there goes as r^λ with λ = (2/π)·atan √(k_fluid/k_solid), 0.11 for water on this metal. The mean
+  rise then comes closer by only a factor of 0.86 with each halving of the elements. With the foam λ is 2/3, and the meshes settle.
+- **How far off such a document is:** far more than two meshes show. In T9 the plate's mean rise is 62.7, 60.4, 58.5 and 56.8 K from 0.25 to 0.031 mm, steps of 3 to 4 %, and its limit is
+  about 46.6 K (these values extrapolated, 46.5 K, and a solve of the review by another method with cells graded to the edge): 35 % too high at 0.25 mm and still 22 % at 0.031 mm, and the
+  stress with it. The 4.2 % of T9 is the difference between the 2D and the 3D mesh, not their error. The heat entry warns of such an inlet in T10
+  (`W-INLET-TEMPERATURE`), and a second mesh is no reason to accept that. **In T9, whose water enters through a `traction`, it says nothing at 0.25 mm**, and
+  `W-INLET-CONDUCTION` comes from 0.125 mm on.
 
 Documents without this link keep every byte: eleven shipped examples of conjugate heat, flow, species transport, the 2D and 3D chains and heat to optical modes,
 44 files before and after.
