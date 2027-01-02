@@ -1352,7 +1352,9 @@ if(isPrestressedRecord(r))return noted+loadedModesRunPage(i,r);
   // E1, M1: Structure and Natural frequencies, their supports, loads, mode and mode shape quantity
   const solidEdit=(fn,next)=>{try{commit(fn());if(next)selection=next;ctx.render();}catch(err){lastNotice={text:err.message,undo:false,refusal:true};renderDock();}};
   host.querySelectorAll('[data-m3-solid]').forEach(b=>b.onclick=()=>{
-   const what=b.dataset.m3Solid,out=changedPhysics(doc,what==='structure'?addStructure(doc):what==='modes'?addModes(doc):what==='prestressed'?addPrestressed(doc):what==='remove-prestressed'?removePrestressed(doc):removeSolid(doc),regionsNow());
+   const what=b.dataset.m3Solid;let out;
+   try{out=changedPhysics(doc,what==='structure'?addStructure(doc):what==='modes'?addModes(doc):what==='prestressed'?addPrestressed(doc):what==='remove-prestressed'?removePrestressed(doc):removeSolid(doc),regionsNow());}
+   catch(err){lastNotice={text:err.message,undo:false,refusal:true};renderDock();return;}      // a switch the model's materials refuse
    if(out.doc===doc)return;commit(out.doc);selection=what.startsWith('remove')?'heat':what==='prestressed'?'pre':'solid';lastNotice=out.notice?{text:out.notice,undo:true}:null;ctx.render();});
   const solidSupport=host.querySelector('[data-m3-add-solid-support]');
   if(solidSupport)solidSupport.onsubmit=e=>{e.preventDefault();const name=solidSupport.elements.name.value.trim();
@@ -1374,7 +1376,9 @@ if(isPrestressedRecord(r))return noted+loadedModesRunPage(i,r);
   host.querySelector('[data-m3-mode-field]')?.addEventListener('change',e=>{heat.modeField=e.target.value;heat.cut=null;heat.viewer?.setCut(null);ctx.render();document.getElementById('m3-quantity')?.focus();});
   // X1: explicit dynamics: add and remove, the forms, delete, the times, the slider, the field and the scale
   host.querySelectorAll('[data-m3-ex]').forEach(b=>b.onclick=()=>{
-   const out=b.dataset.m3Ex==='add'?addExplicit(doc,editableRegions(check)):removeExplicit(doc);
+   let out;
+   try{out=b.dataset.m3Ex==='add'?addExplicit(doc,editableRegions(check)):removeExplicit(doc);}
+   catch(err){lastNotice={text:err.message,undo:false,refusal:true};renderDock();return;}      // a switch the model's materials refuse
    if(out.doc===doc)return;commit(out.doc);selection=b.dataset.m3Ex==='add'?'ex':'heat';lastNotice=out.notice?{text:out.notice,undo:true}:null;ctx.render();});
   host.querySelectorAll('[data-m3-ex-form]').forEach(f=>f.onsubmit=e=>{e.preventDefault();
    const values=Object.fromEntries([...f.elements].filter(x=>x.name).map(x=>[x.name,x.value]));
@@ -1402,8 +1406,10 @@ if(isPrestressedRecord(r))return noted+loadedModesRunPage(i,r);
   host.querySelector('[data-m3-pre-field]')?.addEventListener('change',e=>showField(e.target.value,'m3-quantity'));
   // N1: Contact, Plasticity and Large deformation, their keys, the quantity and the load step shown
   host.querySelectorAll('[data-m3-nl]').forEach(b=>b.onclick=()=>{
-   const what=b.dataset.m3Nl,out=changedPhysics(doc,what==='contact'?addContact(doc):what==='plasticity'?addPlasticity(doc):what==='hyper'?addLargeDeformation(doc):
-    what==='finite'?addFinitePlasticity(doc):removeNonlinear(doc),regionsNow());
+   const what=b.dataset.m3Nl;let out;
+   try{out=changedPhysics(doc,what==='contact'?addContact(doc):what==='plasticity'?addPlasticity(doc):what==='hyper'?addLargeDeformation(doc):
+    what==='finite'?addFinitePlasticity(doc):removeNonlinear(doc),regionsNow());}
+   catch(err){lastNotice={text:err.message,undo:false,refusal:true};renderDock();return;}      // a switch the model's materials refuse
    if(out.doc===doc)return;commit(out.doc);selection=what==='remove'?'heat':'solid';lastNotice=out.notice?{text:out.notice,undo:true}:null;ctx.render();});
   const nlEdit=(fn,next)=>{try{commit(fn());if(next)selection=next;ctx.render();}catch(err){lastNotice={text:err.message,undo:false,refusal:true};renderDock();}};
   const nlSupport=host.querySelector('[data-m3-nl-support]');
