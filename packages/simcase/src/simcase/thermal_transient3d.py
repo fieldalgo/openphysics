@@ -331,7 +331,9 @@ def solve_transient_thermal3d(doc, mesh, verbose=True):
     return _solve(doc, mesh, route, built, 0.0, verbose)
 
 
-def _solve(doc, mesh, route, built, t_mesh, verbose):
+def _solve(doc, mesh, route, built, t_mesh, verbose, given=None, switches=None):
+    """``given``: further arguments of galerkin's solve, the heat of a current that a multiphysics document couples in;
+    ``switches``: the times at which that heat is switched (the document's own window when None)."""
     from galerkin.transient_heat3d import solve_transient_heat_3d
     name, _p = doc.sole_physics()
     doc.diagnostics.extend(thermal3d.mesh_diagnostics(doc, mesh, route, built))
@@ -348,7 +350,9 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
         raise refusal
     times = [float(t) for t in kwargs.get("time", ())]
     try:
-        solution = solve_transient_heat_3d(solver_mesh, **kwargs)
+        solution = solve_transient_heat_3d(solver_mesh, **{**kwargs, **(given or {})})
+    except DocumentError:                              # of the coupled current
+        raise
     except HeatNewtonError as exc:
         from .thermal_conductivity_table import is_table, range_refusal
         from .thermal_nonlinear import newton_refusal
@@ -390,11 +394,12 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
     result = Transient3DRunResult(doc, mesh, solution, route, kwargs, by_key, faces_of,
                                   {"mesh": t_mesh, "solve": t_solve}, built)
     T = solution.temperature
-    add_range_note((doc,), next(iter(doc.si["physics"].values())), solution.time, T, solver_mesh.nodes, solver_mesh.tets,
+    entry = next(iter(doc.si["physics"].values()))
+    add_range_note((doc,), {**entry, "heat_source_density": 1.0} if given else entry, solution.time, T, solver_mesh.nodes, solver_mesh.tets,
                    diffusivities(doc.si["materials"], thermal3d._region_materials(doc, solver_mesh), solver_mesh))
     add_time_note((doc,), next(iter(doc.si["physics"].values())), solution.time, T, solver_mesh.nodes,
                   diffusivities(doc.si["materials"], thermal3d._region_materials(doc, solver_mesh), solver_mesh),
-                  list(kwargs.get("prescribed_temperature") or {}))
+                  list(kwargs.get("prescribed_temperature") or {}), switches=switches)
     printed = [doc.summary(),
                f"transient heat: {len(solution.time)} times, {mesh.num_nodes} nodes; temperature "
                f"{T.min():.6g} K to {T.max():.6g} K; stored heat {solution.stored_heat[0]:.6g} J to "
@@ -748,13 +753,30 @@ def summary_transient3d(doc) -> str:
     return "\n".join(out)
 
 
+def _coupling_solve(state, inputs, verbose):
+    raise RuntimeError("thermal.transient3d is solved by the transient study of a multiphysics document")
+
+
+def _coupling_check(view, name, coupled, materials):
+    """``thermal.steady3d``'s checks: one heat source, and no conductivity given as a table of the temperature."""
+    for found in thermal3d._coupling_check(view, name, coupled, materials):
+        yield found
+
+
+def _coupling():
+    """``thermal.transient3d`` in a multiphysics document, where a transient study solves it (``multiphysics_transient``)."""
+    from .multiphysics import CouplingHook
+    return CouplingHook(prepare=thermal3d._coupling_prepare, solve=_coupling_solve, check=_coupling_check,
+                        outputs=frozenset({"temperature"}), as_sent=frozenset({"heat_source_density"}))
+
+
 #: the kind this module registers; the built-in provider openphysics-fem reads it here
 KIND = register(PhysicsKind(
     name=PHYSICS, types=frozenset({PHYSICS}), precedence=36,
     validate=validate_transient3d, run=run_transient3d, summary=summary_transient3d,
     result_types=(Transient3DRunResult,), fresh_output=True,
     stage_refusal="{stage} is an EM 2D stage; use run(document) for thermal.transient3d",
-    slots=_slots(), forms_03=frozenset({"v1"}), refuse_03=_refuse_03, geometry_3d=True))
+    slots=_slots(), forms_03=frozenset({"v1"}), refuse_03=_refuse_03, geometry_3d=True, coupling=_coupling()))
 
 
 # ----------------------------------------------------------------------------- a mesh-level solve
