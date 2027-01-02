@@ -37,6 +37,7 @@ import copy
 import json
 import re
 import time
+import warnings
 from decimal import Decimal
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -118,6 +119,9 @@ class CouplingHook:
     types: frozenset | None = None
     #: input ports that take the field of a coupling inside an accepted loop as it is sent, never relaxed
     as_sent: frozenset = frozenset()
+    #: ``before(state)``: raises what the solve of ``state`` would refuse for its mesh alone, such as its size or a body that
+    #: nothing holds, and changes nothing. Every entry is asked before the first solve
+    before: Any = None
     #: ``start(state) -> {input port: Field}``: called before a loop; what it holds for these inputs before its first
     #: iteration. The members that give one are solved first in each iteration
     start: Any = None
@@ -1164,6 +1168,7 @@ def run(doc, verbose: bool = True, *, on_event=None, on_result=None, outdir=None
     say("solve order: " + " -> ".join("[" + ", ".join(g) + "]" if len(g) > 1 else g[0] for g in order))
     outputs, results, records, histories, timings = {}, {}, {}, [], {}
     used_again: set = set()
+    ahead = _look_ahead(doc, order, _kept)
     for group in order:
         held = None if _kept is None else _kept["groups"].get(tuple(group))
         if held is not None and not _still(doc, group, held, edges, used_again):
@@ -1184,7 +1189,7 @@ def run(doc, verbose: bool = True, *, on_event=None, on_result=None, outdir=None
         if len(group) > 1:
             loop = loops[tuple(sorted(group))]
             emit({"event": "loop_started", "physics": list(group)})
-            history = _run_loop(doc, group, loop, edges, outputs, results, records, timings, say, verbose, emit)
+            history = _run_loop(doc, group, loop, edges, outputs, results, records, timings, say, verbose, emit, ahead)
             histories.append(history)
             for member in group:
                 very_hot.note_member(doc, member, results[member])
@@ -1197,11 +1202,11 @@ def run(doc, verbose: bool = True, *, on_event=None, on_result=None, outdir=None
         emit({"event": "physics_started", "physics": name})
         t0 = time.perf_counter()
         with collecting(doc.views[name], name):
-            state = kind.coupling.prepare(doc, name)
+            state, spent = _prepared(doc, name, kind, ahead)
             inputs = _inputs(name, kind, state, edges, outputs, records)
             say(f"physics {name} ({kind.name})" + (": inputs " + ", ".join(sorted(inputs)) if inputs else ""))
             result, produced = kind.coupling.solve(state, inputs, verbose)
-        timings[name] = time.perf_counter() - t0
+        timings[name] = time.perf_counter() - t0 + spent
         very_hot.note_member(doc, name, result)
         hand(name, result)
         emit({"event": "physics_finished", "physics": name, "seconds": timings[name]})
@@ -1214,6 +1219,52 @@ def run(doc, verbose: bool = True, *, on_event=None, on_result=None, outdir=None
         for found in (doc.views[name], getattr(results[name], "doc", None)):
             _merge_diagnostics(doc.diagnostics, getattr(found, "diagnostics", ()))
     return MultiphysicsRunResult(doc, order, results, records, histories, timings, log)
+
+
+def _look_ahead(doc, order, kept) -> dict:
+    """``{name: (state, its warnings, seconds)}``: the entries whose kind has a ``before`` are prepared and asked before anything
+    is solved, so that a refusal that the mesh alone decides does not come after minutes of solving. Left out is what an
+    earlier point of a sweep has solved on this mesh."""
+    from .engine_warnings import _HOOK
+    from .registry import kind_of_type
+    ahead = {}
+    for group in order:
+        held = None if kept is None else kept["groups"].get(tuple(group))
+        if held is not None and all(_reads(doc, n) == held["reads"][n] for n in group):
+            continue
+        for name in group:
+            hook = kind_of_type(doc.si["physics"][name]["type"]).coupling
+            if hook.before is None:
+                continue
+            told, refused, t0 = [], None, time.perf_counter()
+            _HOOK.open(lambda *warning, told=told: told.append(warning[:4]))
+            try:
+                state = hook.prepare(doc, name)
+                hook.before(state)
+            except Exception as exc:                   # noqa: BLE001
+                refused = exc
+            finally:
+                _HOOK.close()
+            if refused is not None:
+                with collecting(doc.views[name], name):
+                    _tell_again(told)
+                raise refused
+            ahead[name] = state, told, time.perf_counter() - t0
+    return ahead
+
+
+def _tell_again(told) -> None:
+    for message, category, filename, lineno in told:
+        warnings.warn_explicit(message, category, filename, lineno)
+
+
+def _prepared(doc, name, kind, ahead) -> tuple:
+    """``(state, seconds that it took before)`` of an entry, as ``_look_ahead`` prepared it or now."""
+    if name not in ahead:
+        return kind.coupling.prepare(doc, name), 0.0
+    state, told, spent = ahead.pop(name)
+    _tell_again(told)
+    return state, spent
 
 
 def _reads(doc, name) -> tuple:
@@ -1264,7 +1315,7 @@ def _inputs(name, kind, state, edges, outputs, records, relaxed=None) -> dict:
     return {port: _combine(ports[port], fields, state.mesh) for port, fields in incoming.items()}
 
 
-def _run_loop(doc, group, loop, edges, outputs, results, records, timings, say, verbose, emit) -> dict:
+def _run_loop(doc, group, loop, edges, outputs, results, records, timings, say, verbose, emit, ahead) -> dict:
     """An accepted loop: the under-relaxed fixed point x <- (1 - w) x + w G(x) on the fields of the
     couplings inside ``group``. Each iteration solves the members in their order; a coupling's
     field enters the next iteration relaxed. The residual is the largest change (``max_abs``) of
@@ -1287,7 +1338,8 @@ def _run_loop(doc, group, loop, edges, outputs, results, records, timings, say, 
     tolerance = units.convert(spec["value"], _DIFFERENCE.get(port_info["quantity"], port_info["quantity"])).value
     kinds = {n: kind_of_type(doc.si["physics"][n]["type"]) for n in group}
     t0 = time.perf_counter()
-    states = {n: kinds[n].coupling.prepare(doc, n) for n in group}
+    made = {n: _prepared(doc, n, kinds[n], ahead) for n in group}
+    states, t0 = {n: state for n, (state, _) in made.items()}, t0 - sum(spent for _, spent in made.values())
     relaxed = {e.name: None for e in inside}
     starts = {n: kinds[n].coupling.start(states[n]) for n in group if kinds[n].coupling.start is not None}
     for e in inside:
