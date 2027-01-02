@@ -658,8 +658,9 @@ def _time_error(result, solve):
     return float(difference) * 2 ** order / (2 ** order - 1), "from a run with every step halved"
 
 
-def _flag_field(doc, result, estimate):
-    """``W-FIELD-RESOLUTION`` for the ``estimate`` of ``_electroquasistatic_errors``; keeps the largest in ``result``."""
+def _flag_field(doc, result, estimate, also=lambda: ""):
+    """``W-FIELD-RESOLUTION`` for the ``estimate`` of ``_electroquasistatic_errors``; keeps the largest in ``result``.
+    ``also()``: words to add to the warning and to ``field_error_of`` when the warning is given (empty for most kinds)."""
     try:
         found = estimate(result)
     except SOLVE_FAILED as exc:                                 # refused, singular, no memory: the result stands, its check does not
@@ -674,14 +675,17 @@ def _flag_field(doc, result, estimate):
         nodes = len(result.node_coordinates) * times ** result.node_coordinates.shape[1]
         own, path = _own_sizes(doc, region if share > 0.5 else None)
         # a shape keeps its own size whatever mesh.element_size is: each has to shrink
-        also = "" if not own else ", and in the same proportion " + ", ".join(
+        sizes = "" if not own else ", and in the same proportion " + ", ".join(
             f"{name} {_rounded_down(h / times)} m" for name, h in own[:MOST_SIZES]) + (
             f" and {len(own) - MOST_SIZES} more" if len(own) > MOST_SIZES else "")
         where = f" Region {region!r} makes {share:.0%} of the largest error." if own else ""
+        more = also()
+        if more:
+            result.field_error_of = f"{result.field_error_of}; {more}"
         harmonic.warn(doc, "W-FIELD-RESOLUTION", path, (
             f"the field changes much from element to element: because of the mesh {' and '.join(over)}. An element_size of about "
-            f"{_rounded_down(size / times)} m{also} (some {float(f'{nodes:.1g}'):,.0f} nodes) should bring this to about "
-            f"{100 * FIELD_AIM:g} %; see that this warning goes.{where}"))
+            f"{_rounded_down(size / times)} m{sizes} (some {float(f'{nodes:.1g}'):,.0f} nodes) should bring this to about "
+            f"{100 * FIELD_AIM:g} %; see that this warning goes.{where}" + (f" {more}" if more else "")))
 
 
 def _own_sizes(doc, region):

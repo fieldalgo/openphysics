@@ -383,6 +383,10 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
 #: The check of the mesh needs each conductor alone at 1 V. After an iteration that is iterated to this relative residual, for all
 #: conductors at most this part of the iterations of the solve; it is counted, not timed, so that a run gives the same on every machine.
 LOOSE, SHARE = 1e-2, 1 / 3
+#: At a flat electrode's rim the estimate reads low. Measured on 77 documents of one or two flat pads and close pairs against
+#: an independent spectral reference (2027-01-02): the true error over the estimate, by elements across the electrode
+#: (``flat_rims``), as (the 95th percentile, the largest, what gave the largest).
+RIM_LOW = {"at least two": (2.4, 2.6, "a capacitance"), "fewer than two": (3.2, 32.7, "the charge of a less driven electrode")}
 
 
 def _flag_mesh(doc, result, factor):
@@ -391,7 +395,7 @@ def _flag_mesh(doc, result, factor):
     smallest charges, whose relative errors are the largest, come first."""
     from . import em_harmonic as harmonic
     from galerkin.kernels import conductors_alone
-    from ._electroquasistatic_errors import SMALL, electrostatic_mesh_errors
+    from ._electroquasistatic_errors import SMALL, electrostatic_mesh_errors, flat_rims
     from .em_electroquasistatic2d import _flag_field
     charge = {n: abs(float(q)) for n, q in result.solved.charge.items()}
     judged = SMALL * max(charge.values())                         # a smaller charge is not judged in any case
@@ -403,7 +407,19 @@ def _flag_mesh(doc, result, factor):
         alone, _used = conductors_alone(factor, held, rtol=LOOSE, iterations=0 if info is None else int(SHARE * info["iterations"]))
         left.extend(n for n in held if n not in alone and charge[n] > judged)
         return electrostatic_mesh_errors(found, alone)
-    _flag_field(doc, result, estimate)
+
+    def rims():
+        """The words on a flat electrode's rim, or none."""
+        found = flat_rims(result.mesh, {n: np.asarray(ids) for n, (ids, _v) in result.solver_arguments["conductors"].items()},
+                          elements=False)
+        if not found:
+            return ""
+        name, (_elements, across) = min(found.items(), key=lambda item: item[1][1])
+        typical, largest, what = RIM_LOW["at least two" if across >= 2 else "fewer than two"]
+        return (f"At the rim of a flat electrode on an insulated face ({name!r}, {across:.2f} elements across), the true "
+                f"error was up to {typical:g} times this estimate in 95 % of the documents measured, and up to {largest:g} "
+                f"times in one ({what}).")
+    _flag_field(doc, result, estimate, rims)
     if left:
         names, (name, _p, path) = ", ".join(map(repr, left)), common.entry(doc)
         result.field_error_of = f"{result.field_error_of}; not judged, to save time: the charge of {names}"

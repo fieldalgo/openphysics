@@ -4324,6 +4324,14 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "ESM-5 fails because the passes over the elements take time beside the iterations, which alone are counted."
   - **Next action:** not documented
   - **Impact:** 3D electrostatics documents (`em.electrostatics3d`): not established: "after an iteration the check takes at most 0.5 times the solve"
+- **Item** ([The rim of a flat electrode (2027-01-02)](../packages/simcase/em_electrostatics3d.md#the-rim-of-a-flat-electrode-2027-01-02)): - **Two corrections were registered and stopped by their own rules** (**registered, not met**), so neither ships:
+  - **Cause:** "only 70.7 % of 41 strips fell within 1.25 times it"
+  - **Next action:** not documented
+  - **Impact:** 3D electrostatics documents (`em.electrostatics3d`): not established: "Two corrections were registered and stopped by their own rules"
+- **Item** ([The rim of a flat electrode (2027-01-02)](../packages/simcase/em_electrostatics3d.md#the-rim-of-a-flat-electrode-2027-01-02)): - **The check of the rim** changes no number: potentials, charges, matrix, energy and the estimate were the same to the last bit as before on all 101 documents run (these, 12 void boxes standing from the floor, two electrodes covering the whole floor, two against a side wall, six spheres and cylinders, and both examples). The words appear on all 77 warned flat documents and on none of the others. Finding the rim took a median of 3 ms (largest 24 ms): 16 % of the check's own time in the median and 59 % at most, because the check itself is short on these small meshes (median 19 ms). The registered 5 % was **registered, not met**. It runs only when the warning is given.
+  - **Cause:** "because the check itself is short on these small meshes"
+  - **Next action:** not documented
+  - **Impact:** 3D electrostatics documents (`em.electrostatics3d`): not established: "The check of the rim"
 
 ### [em_induction_heating_axisymmetric.md](../packages/simcase/em_induction_heating_axisymmetric.md)
 

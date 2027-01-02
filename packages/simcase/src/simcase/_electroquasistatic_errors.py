@@ -247,6 +247,76 @@ def transient_mesh_errors(result) -> dict:
     return found
 
 
+#: a conductor face and an insulated face whose outward normals at a node are within this angle meet in nearly one plane
+RIM_ANGLE = np.pi / 4
+
+
+def flat_rims(mesh, conductors, elements=True) -> dict:
+    """``{conductor: (rim elements (M,) bool, elements across n)}`` of each conductor that meets an insulated exterior face
+    in nearly one plane.
+
+    There the potential goes as the square root of the distance to the rim, and the estimate, which takes the field as smooth
+    from element to element, reads low. A conductor standing on an insulated face meets it at 90 degrees, where the field is
+    not singular: it has no rim here. n, the elements across, is over the conductor's pieces in that plane the smallest of twice
+    the largest distance of a node from the piece's own rim (its inscribed width) and the distance to another conductor's rim,
+    over the median length of the piece's edges at the rim. ``elements=False`` leaves the rim elements out (None)."""
+    x, tets = np.asarray(mesh.nodes, dtype=float), np.asarray(mesh.tets)
+    owner = np.full(len(x), -1)
+    names = list(conductors)
+    for k, name in enumerate(names):
+        owner[np.asarray(conductors[name])] = k
+    tagged = getattr(mesh, "tagged_faces", None)
+    # the tagged faces are the exterior faces, each once and wound outward (the mesh's contract); else they are found
+    faces = np.concatenate([np.asarray(f) for f in tagged.values()]) if tagged else np.asarray(mesh.outward_boundary_faces())
+    normal = np.cross(x[faces[:, 1]] - x[faces[:, 0]], x[faces[:, 2]] - x[faces[:, 0]])
+    held = owner[faces]
+    metal = (held[:, 0] >= 0) & (held[:, 0] == held[:, 1]) & (held[:, 0] == held[:, 2])
+    insulated = (held < 0).any(axis=1)
+    sums = []
+    for chosen in (metal, insulated):
+        total = np.zeros_like(x)
+        np.add.at(total, faces[chosen], normal[chosen][:, None, :])
+        sums.append(total)
+    a, b = sums
+    size = np.linalg.norm(a, axis=1) * np.linalg.norm(b, axis=1)
+    rim = (size > 0) & (np.einsum("nd,nd->n", a, b) >= np.cos(RIM_ANGLE) * size)
+    out = {}
+    from scipy.spatial import cKDTree
+    for k, name in enumerate(names):
+        mine = rim & (owner == k)
+        if not mine.any():
+            continue
+        plane = b[mine].sum(axis=0)
+        plane /= np.linalg.norm(plane)
+        # the conductor's faces that lie in the rim's plane, in pieces joined through shared edges
+        flat = np.flatnonzero(metal & (held[:, 0] == k) & (normal @ plane >= np.cos(RIM_ANGLE) * np.linalg.norm(normal, axis=1)))
+        sides = np.sort(faces[flat][:, [[0, 1], [1, 2], [0, 2]]], axis=2).reshape(-1, 2)
+        side, which = np.unique(sides, axis=0, return_inverse=True)
+        import scipy.sparse as sp
+        from scipy.sparse.csgraph import connected_components
+        face_of = np.repeat(np.arange(len(flat)), 3)
+        touch = sp.csr_matrix((np.ones(len(which)), (face_of, which.ravel())), (len(flat), len(side)))
+        _parts, piece = connected_components(touch @ touch.T, directed=False)
+        others = np.flatnonzero(rim & (owner >= 0) & (owner != k))
+        gap = cKDTree(x[others]).query(x[np.flatnonzero(mine)])[0].min() if len(others) else np.inf
+        worst = np.inf
+        for part in range(_parts):
+            at = piece == part
+            used = np.bincount(which.ravel()[np.repeat(at, 3)], minlength=len(side))
+            edge = side[used == 1]                              # the piece's own rim: edges of one of its faces
+            nodes = np.unique(faces[flat[at]])
+            if not mine[nodes].any():
+                continue
+            width = 2.0 * cKDTree(x[np.unique(edge)]).query(x[nodes])[0].max()
+            near = side[used > 0]
+            near = near[mine[near].any(axis=1)]
+            h = float(np.median(np.linalg.norm(x[near[:, 0]] - x[near[:, 1]], axis=1)))
+            worst = min(worst, min(width, gap) / h)
+        if np.isfinite(worst):
+            out[name] = (mine[tets].any(axis=1) if elements else None, float(worst))
+    return out
+
+
 def electrostatic_mesh_errors(result, alone) -> dict:
     """``{"charge" | "capacitance" | "energy": (the largest estimated relative error, what it is of, the region that adds most to it,
     that region's share)}`` of an ``em.electrostatics3d`` result.

@@ -1,0 +1,7 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/simcase/test_electrostatics3d_mesh_error.py": 19.0
+  }
+ }
+}

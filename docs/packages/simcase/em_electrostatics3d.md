@@ -102,6 +102,11 @@ conductor at 1 V.
   (0.28 to 0.91 times it, below). Errors of up to 3.5 % went untold there, and an independent review of 204 such documents, in
   which the estimate was 0.43 times the largest error or more, leaves room for 4.7 %. After the named element size about 3 % can be left. Give their
   edge smaller elements, or compare two meshes. The electroquasistatic documents use the same estimate; there this was not measured.
+  Where a conductor meets an insulated face in nearly one plane (their normals within 45°), the warning and
+  `estimated_mesh_error_of` now add how much larger the true error was in the documents measured: up to 2.4 times in 95 % of
+  them and 2.6 in one with at least two elements across the electrode, and 3.2 and 32.7 times with fewer
+  ([below](#the-rim-of-a-flat-electrode-2027-01-02)). Nothing else changes: the estimate and when the warning fires are as
+  before. So a document with a flat electrode can be more than 2 % off without the warning, up to about 2 % × 3.2.
 - It is an estimate, not a bound, and it does not see that flat faces change a curved body's volume: in that review 3.9 % on spheres went untold, and nothing over 5 %. Entries below 0.5 % of the largest of
   their kind are not judged, nor is the field at a point.
 - **What it costs:** each conductor alone at 1 V, taken from the columns of a requested matrix, or solved with the factor at hand. The check took 0.04 to 0.6 times as long as a direct solve.
@@ -180,6 +185,44 @@ The time after an iteration was registered apart, before the check was made fast
 | ESM-8: the same document gives the same estimate, bit for bit | met: three runs each |
 
 ESM-5 fails because the passes over the elements take time beside the iterations, which alone are counted. The third of the solve's iterations was chosen after these times were seen: with half of them the check with seven electrodes and no matrix took 0.56 to 0.61 times the solve.
+
+### The rim of a flat electrode (2027-01-02)
+
+Registered before the runs. On main, against the independent spectral reference (a Chebyshev basis over the edge
+singularity and Fourier modes, extrapolated in the mode count) and, for strips across the whole width, an exact conformal
+map.
+
+- **The estimate is low at the rim.** On 52 strips it was 0.19 to 0.66 of the exact error (median 0.54). Those strips had
+  1.3 to 10.9 elements across; nothing is known above about 11.
+- **Two corrections were registered and stopped by their own rules** (**registered, not met**), so neither ships:
+  - one factor on the estimate's part in the rim's elements: fitted on 12 strips, it ran from 1.77 to 5.84, more than
+    the registered spread of 2;
+  - a factor by elements across the electrode, 1.40 + 3.26/n: only 70.7 % of 41 strips fell within 1.25 times it, against
+    the registered 90 %, and fewer on finer meshes.
+- **How much larger the true error is**, measured on 77 documents (46 with one or two flat pads under one or two layers,
+  31 with two pads 0.02 to 0.05 mm apart; a mix chosen by the study, not drawn from use; three more were refused by the
+  element limit). Per document, the largest error over the estimate, over its quantities more than 1 % off:
+
+| Elements across the electrode | Documents | 95th percentile | Largest | Median |
+|---|---|---|---|---|
+| at least two | 32 | 2.38 | 2.58 (a capacitance) | 1.77 |
+| fewer than two | 45 | 3.19 | 32.64 (the charge of a less driven electrode) | 2.00 |
+
+  A 95th percentile over so few documents rests on the largest three or four, so the largest is given beside it. The
+  32.64 is a cancellation: the charge of the less driven pad of a close pair, the difference of two larger terms, 3.5 %
+  off and estimated at 0.11 %. By kind, the largest was 32.64 for charges, 3.22 for diagonal entries, 2.87 for mutual
+  entries and 3.22 for the energy.
+- Every one of the 77 was warned, and none more than 5 % off went unwarned. Their errors were 4.1 % to 647 %, so this
+  sample does not test documents between 2 % and 5 %.
+- **The check of the rim** changes no number: potentials, charges, matrix, energy and the estimate were the same to the last
+  bit as before on all 101 documents run (these, 12 void boxes standing from the floor, two electrodes covering the whole
+  floor, two against a side wall, six spheres and cylinders, and both examples). The words appear on all 77 warned flat
+  documents and on none of the others. Finding the rim took a median of 3 ms (largest 24 ms): 16 % of the check's own
+  time in the median and 59 % at most, because the check itself is short on these small meshes (median 19 ms). The
+  registered 5 % was **registered, not met**. It runs only when the warning is given.
+- **Not covered:** rims on curved insulated faces (measured on plane faces only); thin plates standing free in a dielectric
+  or at the interface of two; a rim where the dielectric changes; discs, which a document cannot yet place flush in an
+  insulated face.
 
 The positive sign of the ES3-3 error is not a theorem: the discretization raises C, while the faceted
 spheres pull C both ways (a smaller inner sphere lowers it, a smaller outer one raises it). The criterion

@@ -184,3 +184,41 @@ def test_conductors_alone_from_what_a_solve_left(solver):
         check(0, set(), False)
     capacitance_matrix_3d(mesh, conductors=UserDict((n, held[n]) for n in ("low", "pin")), ground=held["high"], shared_factor=factor, **given)
     check(0, set(held), False)                                   # both columns of the matrix, and the rest
+
+
+def test_the_rim_of_a_flat_electrode_is_found_and_a_face_at_90_degrees_is_not():
+    """``flat_rims``: the pad on the floor meets the insulated floor in one plane; the held top meets the insulated sides at
+    90 degrees and has no rim. The pad is two cells across on 6 cells (a third of the side)."""
+    look, _alone = solved(6)
+    found = errors.flat_rims(look.mesh, {n: ids for n, (ids, _v) in look.solver_arguments["conductors"].items()})
+    assert set(found) == {"pad"}
+    elements, across = found["pad"]
+    assert elements.any() and 1.0 <= across <= 3.0
+
+
+def pad(size, **entry):
+    """A flat pad flush with the insulated floor of a dielectric box under a grounded top (mm)."""
+    return {"openphysics": "0.3", "name": "pad", "materials": {"d": {"relative_permittivity": 2}},
+            "geometry": {"version": 1, "components": {"c": {
+                "dimension": "3d", "length_unit": "mm", "background": {"material": None},
+                "domain": {"xmin": 0, "xmax": 1, "ymin": 0, "ymax": 1, "zmin": -0.1, "zmax": 0.3},
+                "features": [{"name": "slab", "type": "box", "xmin": 0, "xmax": 1, "ymin": 0, "ymax": 1, "zmin": 0, "zmax": 0.3,
+                              "material": "d"},
+                             {"name": "pad", "type": "box", "xmin": 0.3, "xmax": 0.7, "ymin": 0.3, "ymax": 0.7, "zmin": -0.1,
+                              "zmax": 0, "material": None}]}}},
+            "physics": {"p": {"type": "em.electrostatics3d", "prescribed_electric_potential": {"pad": "1 V", "z1": "0 V"}, **entry}},
+            "mesh": {"element_size": f"{size} mm"}}
+
+
+def test_a_warning_at_a_flat_rim_says_how_much_larger_the_error_can_be():
+    meshloom = pytest.importorskip("meshloom")
+    if not meshloom.kernel_available():
+        pytest.skip("meshloom's compiled kernel is not built in this environment")
+    summary = run(Document.from_dict(pad(0.2)), verbose=False).summary()
+    note, = [d for d in summary["diagnostics"] if d["code"] == CODE]
+    assert "At the rim of a flat electrode on an insulated face ('pad'" in note["message"]
+    assert any(f"up to {low[0]:g} times this estimate" in note["message"] and f"up to {low[1]:g} times in one ({low[2]})" in note["message"]
+               for low in kind.RIM_LOW.values())
+    assert "At the rim of a flat electrode" in summary["estimated_mesh_error_of"]
+    ball_note, = [d for d in run(Document.from_dict(ball(0.8)), verbose=False).summary()["diagnostics"] if d["code"] == CODE]
+    assert "flat electrode" not in ball_note["message"] and ball_note["message"].endswith("see that this warning goes.")
