@@ -125,28 +125,35 @@ def test_a_run_without_a_current_is_read_and_a_false_one_is_not(native, monkeypa
     values = record["values"]
     size = 1e6 * 1e-3 * (0.5e-9) ** (1 / 3)                                                         # sigma V L
     assert abs(values["conditions"]["bc91"]["a"]) < 1e-15 * size
-    off = json.loads(json.dumps(record))
-    face = next(f for f in off["values"]["outward_a"] if f.endswith("-low"))
-    off["values"]["outward_a"][face] += 1e-9 * size
-    off["values"]["balance_a"] += 1e-9 * size
-    assert read([record, off]) == [True, False]
+    face = next(f for f in values["outward_a"] if f.endswith("-low"))
+
+    def off(share):
+        """The record with a current out of one more face, and its balance with it: only the body does not add up."""
+        other = json.loads(json.dumps(record))
+        other["values"]["outward_a"][face] += share * size
+        other["values"]["balance_a"] += share * size
+        return other
+    assert read([record, off(1e-14), off(1e-12), off(1e-9)]) == [True, True, False, False]
 
 
-def around(edges, n=4):
-    """Contacts that meet at the line x = y = 0, z from 0 to 1: one half plane of side 1 to each angle of ``edges``, as triangles
-    of ``n`` by ``n`` squares on common nodes, and the thirds of their areas."""
+def around(edges, n=4, wide=None):
+    """Contacts that meet at the line x = y = 0, z from 0 to 1: one half plane to each angle of ``edges``, of width 1 or
+    ``wide[tag]``, as triangles of ``n`` by ``n`` rectangles on common nodes, and the thirds of their areas. Also the nodes."""
+    wide = {tag: (wide or {}).get(tag, 1.0) for tag in edges}
     nodes, number, faces = [], {}, {}
 
     def node(angle, i, k):
         key = (angle if i else None, i, k)
         if key not in number:
             number[key] = len(nodes)
-            nodes.append((i / n * math.cos(angle), i / n * math.sin(angle), k / n))
+            r = i / n * next(wide[t] for t in edges if edges[t] == angle)
+            nodes.append((r * math.cos(angle), r * math.sin(angle), k / n))
         return number[key]
     for tag, angle in edges.items():
         faces[tag] = np.array([t for i in range(n) for k in range(n) for c in [[node(angle, i + a, k + b) for a, b in ((0, 0), (1, 0), (1, 1), (0, 1))]]
                                for t in ([c[0], c[1], c[2]], [c[0], c[2], c[3]])])
-    return len(nodes), {tag: (f, np.full(f.shape, 0.5 / n**2 / 3), np.full(f.shape, 0.5 / n**2 / 6)) for tag, f in faces.items()}
+    return len(nodes), {tag: (f, np.full(f.shape, wide[tag] * 0.5 / n**2 / 3), np.full(f.shape, wide[tag] * 0.5 / n**2 / 6))
+                        for tag, f in faces.items()}, np.array(nodes)
 
 
 @pytest.mark.parametrize("edges", [
@@ -155,7 +162,7 @@ def around(edges, n=4):
     {"~a|b": 0.0, "~a|c": 2.0}], ids=["three", "four", "no ring"])
 def test_a_uniform_flux_is_met_exactly_and_any_other_balances(edges):
     """What leaves the bodies at the line is given by their sum over their contacts only; the flux density beside it says the rest."""
-    size, parts = around(edges)
+    size, parts, _ = around(edges)
     flux = np.array([0.7, -1.3])
     out = {b: np.zeros(size) for tag in edges for b in tag[1:].split("|")}
     exact = {}
@@ -178,3 +185,54 @@ def test_a_uniform_flux_is_met_exactly_and_any_other_balances(edges):
     rates = cad_heat.meeting_rates(parts, out, free)
     for b, total in out.items():
         assert sum(r * (b == t[1:].split("|")[0]) - r * (b == t[1:].split("|")[1]) for t, r in rates.items()) == pytest.approx(total.sum(), abs=1e-12)
+
+
+RING = {"~a|b": 0.0, "~a|c": 2.0, "~b|c": 4.0}
+
+
+def test_the_open_rate_of_a_ring_goes_by_the_areas_and_the_flux_beside_the_edge():
+    """Nothing flows beside the edge: what the bodies get at it goes by the areas, as through conductors, so that the rates over
+    the areas add up to nothing around the ring. And a flux that grows from the edge out is read beside it, not over the contact."""
+    wide = {"~a|b": 1.0, "~a|c": 2.0, "~b|c": 0.5}
+    size, parts, nodes = around(RING, wide=wide)
+    line = np.flatnonzero(np.hypot(nodes[:, 0], nodes[:, 1]) == 0)
+    out = {b: np.zeros(size) for b in "abc"}
+    for b, x in zip("abc", (3.0, -1.0, -2.0)):
+        out[b][line] = x
+    rates = cad_heat.meeting_rates(parts, out, np.zeros(size, dtype=bool))
+    assert rates["~a|b"] + rates["~a|c"] == pytest.approx(15) and rates["~b|c"] - rates["~a|b"] == pytest.approx(-5)
+    assert rates["~a|b"] / 1.0 + rates["~b|c"] / 0.5 - rates["~a|c"] / 2.0 == pytest.approx(0, abs=1e-12)
+    # from a to b with the density 1 + 9 r, nothing over the other two; the edge's own nodes give their sums only
+    size, parts, nodes = around(RING)
+    faces, load, _ = parts["~a|b"]
+    r = np.hypot(nodes[:, 0], nodes[:, 1])
+    flow = np.bincount(faces.ravel(), weights=(load * (1 + 9 * r[faces])).ravel(), minlength=size)
+    rates = cad_heat.meeting_rates(parts, {"a": flow, "b": -flow, "c": np.zeros(size)}, np.zeros(size, dtype=bool))
+    beside = flow[line].sum() * (1 + 9 / 4)                     # the density of the nodes next to the edge, r = 1/4
+    # that target is off from the sums by beside - flow at a and b, and a third of it goes around through c
+    assert rates["~a|c"] == pytest.approx(-(beside - flow[line].sum()) / 3, rel=1e-9)
+
+
+def test_a_uniform_flux_over_six_node_faces_is_met_exactly():
+    """At second order the corners of a face take none of a uniform flux and its edge nodes a third each."""
+    from simcase.studio import cad_structure_p2
+    size, parts, nodes = around(RING)
+    middles, nodes, sides, residuals = {}, list(nodes), {b: {} for b in "abc"}, {}
+
+    def middle(i, j):
+        if (key := (min(i, j), max(i, j))) not in middles:
+            middles[key] = len(nodes)
+            nodes.append((nodes[i] + nodes[j]) / 2)
+        return middles[key]
+    for tag, (faces, _load, _mass) in parts.items():
+        sides[tag[1]][tag] = np.array([[*f, middle(f[0], f[1]), middle(f[1], f[2]), middle(f[2], f[0])] for f in faces.tolist()])
+        sides[tag[3]][tag] = sides[tag[1]][tag]
+    exact = {"~a|b": 0.7, "~a|c": -1.1, "~b|c": 0.4}
+    residuals = {b: np.zeros(len(nodes)) for b in "abc"}
+    for tag, density in exact.items():
+        six = sides[tag[1]][tag]
+        flow = np.bincount(six[:, 3:].ravel(), minlength=len(nodes)) * density / 32 / 3
+        residuals[tag[1]] -= flow
+        residuals[tag[3]] += flow
+    into, contacts = cad_structure_p2.held_rates(np.array(nodes), sides, list("abc"), residuals, set(), set(exact))
+    assert into == {} and contacts == pytest.approx(exact, abs=1e-13)
