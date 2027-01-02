@@ -669,7 +669,10 @@ def solver_inputs(model, study, solid, bonded, heat, axes, settings=None):
         if weighed is not None or study["kind"] == "modes":
             props[b["id"]]["rho"] = float(m["density"])               # section 19.2, v17 section 3: a solved body's density
         if study["kind"] == "buckling":
-            props[b["id"]]["yield"] = m.get("yield_strength")          # v17 section 17.6: None where not given
+            # v17 section 17.6: None where not given; a plain number, as the route may read JSON numbers as Decimal and
+            # the inputs enter the reuse key's JSON
+            given = m.get("yield_strength")
+            props[b["id"]]["yield"] = None if given is None else float(given)
     axis_of = {f: a for f, a in axes.items()}
     supports, loads = [], []
     for c in _structural(model):

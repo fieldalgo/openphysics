@@ -246,9 +246,12 @@ def client():
     return TestClient(app)
 
 
-def test_the_job_route_answers_the_record_of_a_run(client, records):
+@pytest.mark.parametrize("which", ["plain", "yielding"])
+def test_the_job_route_answers_the_record_of_a_run(client, records, which):
+    """The route reads the document's numbers as it reads them (a yield strength included) and keys the run for reuse."""
     import time
-    reply = client.post(URL, json={"doc": document(), "study": "study7", "h_mm": 5.0}).json()
+    doc = document() if which == "plain" else document(yield_pa=50e6)
+    reply = client.post(URL, json={"doc": doc, "study": "study7", "h_mm": 5.0}).json()
     assert reply["ok"], reply
     end = time.monotonic() + 300
     while time.monotonic() < end:
@@ -258,8 +261,8 @@ def test_the_job_route_answers_the_record_of_a_run(client, records):
         time.sleep(0.05)
     assert final["status"] == "done", final
     assert final["record"]["result"] == "cad-buckling-v1"
-    assert final["record"]["values"] == records["plain"]["values"]
-    assert final["record"]["field"]["buckling_shapes"] == records["plain"]["field"]["buckling_shapes"]
+    assert final["record"]["values"] == records[which]["values"]
+    assert final["record"]["field"]["buckling_shapes"] == records[which]["field"]["buckling_shapes"]
 
 
 @pytest.mark.parametrize("words, reason, params", [
@@ -275,3 +278,41 @@ def test_the_engine_s_refusals_are_read_by_their_words(words, reason, params):
     from simcase.studio import cad_buckling
     refusal = cad_buckling._engine_refusal(ValueError(words), 4, 1000)
     assert refusal["code"] == "CAD_STRUCTURE" and refusal["params"] == {"reason": reason, **params}, refusal
+
+
+def _finish(client, reply, seconds=600):
+    import time
+    assert reply["ok"], reply
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        final = client.get(f"{URL}/{reply['run']}").json()
+        if final["status"] in ("done", "refused", "cancelled"):
+            return final
+        time.sleep(0.05)
+    raise AssertionError(final)
+
+
+@pytest.mark.parametrize("yield_pa", [4.1e6, 5e7], ids=["4.1e6", "5e7"])
+def test_the_route_reads_a_yield_strength_and_keys_the_run(client, yield_pa):
+    """The route reads JSON numbers as decimals; the yield strength reaches the inputs, and the run's reuse key, as a
+    plain number (a decimal there failed the key's JSON)."""
+    final = _finish(client, client.post(URL, json={"doc": document(yield_pa=yield_pa), "study": "study7",
+                                                   "h_mm": 5.0}).json())
+    assert final["status"] == "done", final
+    values = final["record"]["values"]
+    assert values["bodies"]["body3"]["yield_strength_pa"] == yield_pa
+    (warning,) = [w for w in values["warnings"] if w["code"] == "W-BUCKLING-ABOVE-YIELD"]
+    assert warning["params"]["bodies"][0]["yield_strength_pa"] == yield_pa
+
+
+def test_a_sweep_of_a_buckling_study_with_a_yield_strength_runs_through_the_route(client):
+    doc = document(yield_pa=4.1e6)
+    doc["studies"].append({"id": "study98", "name": "Stiffness", "kind": "sweep", "study": "study7",
+                           "parameter": {"kind": "material", "material": "mat10", "key": "young_modulus"},
+                           "values": [1.9e11, 2.1e11]})
+    final = _finish(client, client.post(URL, json={"doc": doc, "study": "study98", "h_mm": 5.0}).json())
+    assert final["status"] == "done", final
+    points = final["record"]["values"]["points"]
+    assert [p["status"] for p in points] == ["done", "done"], points
+    first = [dict(p["summary"])["factor_1"] for p in points]
+    assert first[1] / first[0] == pytest.approx(2.1 / 1.9, rel=1e-9)          # the factor is linear in E
