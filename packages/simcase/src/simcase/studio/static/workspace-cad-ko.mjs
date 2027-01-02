@@ -887,6 +887,13 @@ function contactRefusal(p, doc) {
       return [`The pair ${pair} is in contact, but the meshes of ${one ? 'the pair' : 'the pairs'} ${list.join(', ')} stay joined where they meet ${them[0]}, which this study leaves out, and that joins the pair's two bodies, so the contact cannot be solved. Set the bond between ${them[0]} and one body of ${one ? 'that pair' : 'each of those pairs'} to contact or separated. Adding ${them[0]} under Bodies solved is not enough where both bodies of ${one ? 'that pair' : 'a pair'} are bonded to ${many ? 'them' : 'it'}: the pair in contact would then be inside one group of bonded bodies.`,
         `접촉 쌍(${pair})은 이 스터디가 빼 놓은 ${them[1]}과(와) 만나는 곳에서 메시가 이어진 채로 남는 쌍(${list.join(', ')})을 거쳐 두 바디가 이어지므로 접촉을 풀 수 없습니다. ${them[1]}과(와) ${one ? '그 쌍' : '그 쌍마다'}의 한 바디 사이의 접합을 접촉이나 분리로 두세요. ${one ? '그 쌍의' : '어느 쌍의'} 두 바디가 모두 ${many ? '그 바디들에' : '그 바디에'} 접합되어 있으면 ${them[1]}을(를) 푸는 바디에 더하는 것만으로는 안 됩니다. 그러면 그 접촉 쌍이 접합된 바디의 한 그룹 안에 들기 때문입니다.`];
     }
+    // a check of the program's own, not of the model, failed for a pair in contact (such as a worker face turned inward)
+    case 'internal': {
+      const pair = typeof p.pair === 'string' && /^~[^|]+\|[^|]+$/.test(p.pair) ? pairText(doc, p.pair) : null;
+      if (!pair) return null;
+      return [`An internal check of the contact solve failed for the pair in contact ${pair}: this is a fault in OpenPhysics, not in the model, and nothing was solved. Please report it with the model file.`,
+        `접촉 쌍 ${pair}에서 접촉 풀이의 내부 검사가 실패했습니다. 모델이 아니라 OpenPhysics의 결함이며, 아무것도 풀지 않았습니다. 모델 파일과 함께 알려 주세요.`];
+    }
     case 'contact_kind':
       return [`A thermo-structural study cannot solve a pair in contact${pairs ? ` (${pairs})` : ''} in this version: contact is not solved together with heat and stress. Set the pair to bonded or separated for this study, or leave one of its bodies out under Bodies solved.`,
         `이 버전에서 열-구조 스터디는 접촉 쌍${pairs ? `(${pairs})` : ''}을 풀 수 없습니다. 접촉을 열, 응력과 함께 풀지 않기 때문입니다. 이 스터디에서는 그 쌍을 접합이나 분리로 두거나 푸는 바디에서 한 바디를 빼세요.`];
