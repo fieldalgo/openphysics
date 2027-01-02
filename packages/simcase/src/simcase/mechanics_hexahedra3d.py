@@ -14,7 +14,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from . import _small_strain, mechanics3d as m3, mesh3d_hexahedra as grid3, thermal3d as t3, thermal3d_natural as natural_faces
+from . import _small_strain, _thermal_buckling, mechanics3d as m3, mesh3d_hexahedra as grid3, thermal3d as t3, thermal3d_natural as natural_faces
 from .diagnostics import DocumentError
 
 #: displacement unknowns (3 x nodes) by element_order: at most this many in a static solve, and at most this many
@@ -476,6 +476,7 @@ def _heat(doc, grid, mesh, order):
 
 
 def solve_thermoelastic(doc, verbose):
+    from galerkin import Mesh3D
     from galerkin.hexahedra import solve_steady_heat_hex_3d, solve_thermoelasticity_hex_3d
     name, _p = doc.sole_physics()
     path = f"physics.{name}"
@@ -510,6 +511,8 @@ def solve_thermoelastic(doc, verbose):
     _finite(name, solid, nonfinite)
     m3._check_solved(name, solid, fixed, scale)
     _small_strain.note_hexahedra(doc, mesh, solid.displacement)         # the stretching of a heated body is not estimated
+    _thermal_buckling.note(doc, Mesh3D(cut.nodes, cut.tets, regions=cut.regions, region_names=cut.region_names),
+                           np.repeat(np.asarray(solid.stress), 6, axis=0), mech, temperature)
     result = HexThermoelastic3DRunResult(doc, _Mesh(grid, mesh, order), heat, solid, grid3.ROUTE, heat_kwargs, None, by_key,
                                          {"mesh": meshed - start, "solve": time.perf_counter() - meshed}, None, axes)
     result.support_faces, result.heat_faces = faces, heat_faces
