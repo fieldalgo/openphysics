@@ -835,7 +835,9 @@ What [a conductivity that follows the temperature](#a-conductivity-that-follows-
 `initial_temperature`, `evaluation_temperature`, the loop and its tolerance holds here too. What differs:
 
 - **The flow is solved once.** The fluid's properties do not depend on the temperature, so only the current and the heat are
-  solved again. In the busbar the flow takes 16 s and each further pass 2.5 s.
+  solved again. Nor does the heat matrix change, so it is factored once: the loop holds the factor, if it is of at most 2 GiB, and lets go
+  of it when it ends. The answer is the same byte for byte. In the busbar with elements of 0.35 mm (52,613 unknowns in the heat) the whole
+  run takes 186 s, and each further pass 3.8 s in place of 7.6 s with a factorization in every pass.
 - **Only the conductors' temperature goes back**, cut exactly out of that of all solids; a pad beside them gives none. The coupling's
   record names the conductors under `regions`. The conductivity of a tetrahedron is taken at the mean of its four vertices, also of a
   ten-node temperature.

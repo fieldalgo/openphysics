@@ -1331,6 +1331,7 @@ def _run_loop(doc, group, loop, edges, outputs, results, records, timings, say, 
     (``galerkin.coupling.fixed_point.relaxed_sweeps``, moved there unchanged); each member's solve, each
     coupling's transfer and record, the events, the log lines and the failure are this runner's."""
     from galerkin.coupling.fixed_point import relaxed_sweeps
+    from . import _solve_store
     from .diagnostics import render_text
     from .registry import kind_of_type
     inside = [e for e in edges if e.source in group and e.target in group]
@@ -1376,8 +1377,9 @@ def _run_loop(doc, group, loop, edges, outputs, results, records, timings, say, 
     # a coupling's change is the residual when it carries the tolerance port
     links = [(e.name, e.source, f"{e.source}.{e.output}" == port_name, carried(e), lambda e=e: states[e.target].mesh)
              for e in inside]
-    converged, iteration, history = relaxed_sweeps(members, solve, links, relaxed, relaxation=w, tolerance=tolerance,
-                                                   iterations=loop["max_iterations"], report=report)
+    with _solve_store.keeping_factors():              # a matrix that the fields in the loop do not change is factored once
+        converged, iteration, history = relaxed_sweeps(members, solve, links, relaxed, relaxation=w, tolerance=tolerance,
+                                                       iterations=loop["max_iterations"], report=report)
     if converged:
         for n in group:
             timings[n] = (time.perf_counter() - t0) / len(group)
