@@ -2337,8 +2337,13 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
         return pair(`The supports of ${who} still leave ${one ? 'it' : 'them'} free to move${fe ? `: ${fe}` : ''}. Add a support that holds ${(p.free ?? []).length === 1 ? 'this motion' : 'these motions'}, such as a fixed face or another symmetry plane.`,
           `${kwho}의 지지 조건이 아직 움직임을 막지 못합니다${fk ? `(${fk})` : ''}. 고정 면이나 다른 대칭면처럼 이 움직임을 막는 지지 조건을 더하세요.`, false);
       }
-      return pair(`${who} ${one ? 'has' : 'have'} no support (a fixed support, a prescribed displacement or a symmetry face) on an exposed face, so ${one ? 'it is' : 'they are'} free to move. Add one; bodies that touch without being bonded each need their own.`,
-        `${kwho}의 드러난 면에 지지 조건(고정 지지, 변위 지정, 대칭)이 없어 자유롭게 움직입니다. 하나를 더하세요. 붙지 않고 맞닿은 바디는 각자 지지 조건이 필요합니다.`, false);
+      // version 17 section 11.6: bodies in contact hold each other once one of them is supported; separated ones do not
+      const inContact = new Set(bodies), touching = (doc?.interfaces ?? []).some(i => i?.state === 'contact' && (i.bodies ?? []).every(b => inContact.has(b)));
+      const tail = touching ? ['Add one to at least one of them: bodies in contact can hold each other through the contact once one of them is supported, but separated bodies each need their own.',
+        '그 가운데 적어도 하나에 지지 조건을 더하세요. 접촉한 바디는 하나가 지지되면 접촉으로 서로를 받칠 수 있지만, 분리된 바디는 각자 지지 조건이 필요합니다.']
+        : ['Add one; bodies that touch without being bonded each need their own.', '하나를 더하세요. 붙지 않고 맞닿은 바디는 각자 지지 조건이 필요합니다.'];
+      return pair(`${who} ${one ? 'has' : 'have'} no support (a fixed support, a prescribed displacement or a symmetry face) on an exposed face, so ${one ? 'it is' : 'they are'} free to move. ${tail[0]}`,
+        `${kwho}의 드러난 면에 지지 조건(고정 지지, 변위 지정, 대칭)이 없어 자유롭게 움직입니다. ${tail[1]}`, false);
     }
     case 'CAD_STRUCTURE': {
       // version 17 section 11.9: the refusals of a study with a pair in contact, each with what to do
