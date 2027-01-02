@@ -67,7 +67,9 @@ result.contact[0].normal_force          # N
 - `normals`: `None` or one entry per pair, `None` or `callable(points (Q, 3), facet_normals (Q, 3)) -> (Q, 3)`. It
   gives the outward unit normal of the slave's surface, for instance a CAD face's own, at the quadrature points of the
   contact triangles. `None` takes the facet's normal. Each normal must be a unit vector within 1e-6 and point out of the
-  slave body. A callable with a true `takes_faces` attribute is also given `faces=` (Q,): each
+  slave body: its cosine with the facet's normal above `FACING` (−0.5). A normal of the wrong sign on a face the mesh
+  follows within 60° lies below it and is refused; a sliver triangle turned just past 90° from the surface, as near a
+  cone's apex, keeps the surface's normal, which is right there. A callable with a true `takes_faces` attribute is also given `faces=` (Q,): each
   point's slave face, an index into the slave tag's `tagged_faces` rows, so that a caller whose contact spans several
   surfaces gives each point the normal of the surface its face lies on, without finding the point again.
 
