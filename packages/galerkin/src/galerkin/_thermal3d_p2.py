@@ -168,6 +168,29 @@ def unit_load(mesh) -> np.ndarray:
     return mesh.volumes()[:, None] * _LOAD_WEIGHTS
 
 
+#: int phi_i lambda_v over a straight tetrahedron, over its volume: the load of a source linear inside it, rows the ten
+#: dofs (vertices, then LOCAL_EDGES), columns its value at each vertex. A vertex dof takes 0 of its own vertex and -1/60 of
+#: each other; an edge dof 1/15 of each of its ends and 1/30 of each other vertex. Each row sums to _LOAD_WEIGHTS.
+_LINEAR_LOAD = np.array([[0.0 if i == v else -1 / 60 for v in range(4)] for i in range(4)]
+                        + [[1 / 15 if v in edge else 1 / 30 for v in range(4)] for edge in LOCAL_EDGES])
+
+
+def linear_load(space_, tets, values) -> np.ndarray:
+    """(size,) the load of a source linear inside each straight tetrahedron: ``values`` (T, 4) W/m^3 at the vertices of
+    ``tets`` (the caller's mesh.tets), in that order, matched to the space's own vertex order by node."""
+    values = np.asarray(values, dtype=float)
+    tets, own = np.asarray(tets), np.asarray(space_.tets)[:, :4]
+    if values.shape != own.shape or tets.shape != own.shape or not np.all(np.isfinite(values)):
+        raise ValueError("linear_heat_source_density must hold four finite values per tetrahedron (T, 4) W/m^3")
+    match = own[:, :, None] == tets[:, None, :]
+    if not np.all(match.sum(axis=2) == 1):
+        raise ValueError("linear_heat_source_density: a tetrahedron's vertices are not those of mesh.tets")
+    at = np.take_along_axis(values, np.argmax(match, axis=2), axis=1)             # in the space's vertex order
+    load = np.zeros(space_.num_nodes)
+    np.add.at(load, space_.tets, space_.linear_mesh.volumes()[:, None] * (at @ _LINEAR_LOAD.T))
+    return load
+
+
 def lump(quad, values) -> np.ndarray:
     """(N,) node values of a dof vector of rates: each edge dof's value split half to each endpoint.
     The total is kept. The sum over a set of nodes equals the sum over those nodes and the edges
@@ -370,7 +393,7 @@ class Tet10Heat:
 
 def solve_steady_heat(mesh, *, thermal_conductivity, prescribed_temperature, heat_source_density=None,
                       inward_heat_flux=None, convection=None, preconditioner=None,
-                      before_factorization=None) -> Tet10Heat:
+                      before_factorization=None, linear_heat_source_density=None) -> Tet10Heat:
     """Solve -div(k grad T) = Q with prescribed temperatures, inward flux and convection on the
     10-node space of ``mesh``.
 
@@ -397,7 +420,10 @@ def solve_steady_heat(mesh, *, thermal_conductivity, prescribed_temperature, hea
     ``before_factorization``: None, or a callable ``before_factorization(free)`` called with the number of free dofs
     just before that direct solve, after an iteration whose result was not accepted or was refused by a check. What it
     raises ends the solve unchanged (nothing is factored); a return lets the factorization go on. It is not called where
-    no iteration was asked for or the system is solved directly at its size."""
+    no iteration was asked for or the system is solved directly at its size.
+
+    ``linear_heat_source_density``: None, or (T, 4) W/m^3 at the four vertices of each tetrahedron of ``mesh.tets``, in
+    that order, linear inside it and added to ``heat_source_density``; on straight tetrahedra only (``linear_load``)."""
     if before_factorization is not None and not callable(before_factorization):
         raise TypeError("before_factorization must be None or a callable")
     if not (preconditioner is None or (isinstance(preconditioner, str) and preconditioner in ("diagonal", "amg"))):
@@ -445,6 +471,10 @@ def solve_steady_heat(mesh, *, thermal_conductivity, prescribed_temperature, hea
     conduction = assemble(space_, _curved_heat3d.element_stiffness(space_, k) if curved else element_stiffness(linear, k))
     load = np.zeros(size)
     np.add.at(load, space_.tets, source[:, None] * (space_.shape_volumes() if curved else unit_load(linear)))
+    if linear_heat_source_density is not None:
+        if curved:
+            raise ValueError("linear_heat_source_density is taken on straight tetrahedra only")
+        load = load + linear_load(space_, mesh.tets, linear_heat_source_density)
     # Regions of equal conductivity take their own references, as in the linear solver
     # (_thermal3d.regional_references): a dof takes the largest conductivity of its tetrahedra, and
     # the terms between regions enter by _cross_region_rates and convection_straddle.
