@@ -7,7 +7,18 @@
  "durations": {
   "seconds": {
    "tests/simcase/test_cad_buckling_corpus.py": 5.0,
-   "tests/simcase/test_cad_buckling_runner.py": 0.5
+   "tests/simcase/test_cad_buckling_runner.py": 338.4
+  }
+ },
+ "slow_tests": {
+  "other_tests_seconds": {
+   "tests/simcase/test_cad_buckling_runner.py": 69.4
+  },
+  "tests": {
+   "tests/simcase/test_cad_buckling_runner.py::test_case[BU1]": 52.9,
+   "tests/simcase/test_cad_buckling_runner.py::test_case[BU3]": 141.9,
+   "tests/simcase/test_cad_buckling_runner.py::test_case[BU4]": 43.4,
+   "tests/simcase/test_cad_buckling_runner.py::test_case[BU7]": 30.8
   }
  }
 }

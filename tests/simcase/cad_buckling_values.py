@@ -179,7 +179,7 @@ def build():
                               "prestress_as": {"run": f"structural-{tag}", "tol_of_scale": 1e-9},
                               **stress_checks()}},
                   same_mesh(tag, [[1, 2], [3, 4]])]
-    cases.append({"id": "BU1", "status": "registered", "steps": steps,
+    cases.append({"id": "BU1", "status": "wired", "steps": steps,
                   "title": "A slender column fixed at its foot: Euler with shear, its two directions equal"})
 
     # BU2: the wide thin plate as a column, its side faces held normal to themselves: plane strain, E / (1 - nu^2)
@@ -192,7 +192,7 @@ def build():
                    "expect": {"closed_form": {"factors": [1], "value": CF["wide_plate"], "floor": FLOOR, "cap": CAP},
                               **stress_checks()}},
                   same_mesh(tag, [[1], [2]], count=2)]
-    cases.append({"id": "BU2", "status": "registered", "steps": steps,
+    cases.append({"id": "BU2", "status": "wired", "steps": steps,
                   "title": "A wide thin plate standing as a column, its sides held normal to themselves: plane strain"})
 
     # BU3: the tube, its section measured on its own straight-edged mesh
@@ -207,7 +207,7 @@ def build():
                                                        "cap": CAP},
                               "equal_pair": {"factors": [1, 2], "floor": PAIR, "cap": PAIR_CAP}, **stress_checks()}},
                   same_mesh(tag, [[1, 2], [3, 4]])]
-    cases.append({"id": "BU3", "status": "registered", "steps": steps,
+    cases.append({"id": "BU3", "status": "wired", "steps": steps,
                   "title": "A tube fixed at its foot: Euler with shear on the section its straight-edged mesh has"})
 
     # BU4: two materials bonded in series
@@ -219,7 +219,7 @@ def build():
                    "expect": {"closed_form": {"factors": [1, 2], "value": CF["stacked"], "floor": FLOOR, "cap": CAP},
                               "equal_pair": {"factors": [1, 2], "floor": PAIR, "cap": PAIR_CAP}, **stress_checks()}},
                   same_mesh(tag, [[1, 2], [3, 4]])]
-    cases.append({"id": "BU4", "status": "registered", "steps": steps,
+    cases.append({"id": "BU4", "status": "wired", "steps": steps,
                   "title": "Steel and aluminium halves bonded in series as one column: the stepped column"})
 
     # BU5: the column standing under its weight alone, and under its weight and a top load (one factor for all)
@@ -234,7 +234,7 @@ def build():
                "expect": {"closed_form": {"factors": [1, 2], "value": CF["weight_top"], "floor": FLOOR, "cap": CAP},
                           "equal_pair": {"factors": [1, 2], "floor": PAIR, "cap": PAIR_CAP}, **stress_checks()}},
               same_mesh("weight-top", [[1, 2], [3, 4]])]
-    cases.append({"id": "BU5", "status": "registered", "steps": steps,
+    cases.append({"id": "BU5", "status": "wired", "steps": steps,
                   "title": "The column under its weight alone (Greenhill) and under its weight and a top load"})
 
     # BU6: separated bodies, and listed bodies: each body's factors are its own, the pair's the union
@@ -247,7 +247,7 @@ def build():
     steps += [{"op": "run", "label": "pair", "study": study(8), "h_mm": 5.0,
                "expect": {"union_of": {"runs": ["alone-body3", "alone-body8"], "tol_rel": SAME}, **stress_checks()}},
               same_mesh("pair", [[1, 2], [3, 4], [5, 6], [7, 8]], count=8)]
-    cases.append({"id": "BU6", "status": "registered", "steps": steps,
+    cases.append({"id": "BU6", "status": "wired", "steps": steps,
                   "title": "Two separated columns, and each listed alone: the pair's factors are both columns' own"})
 
     # BU7: a thin plate, against the independent solve on its own mesh only (no closed form fits its supports)
@@ -257,7 +257,7 @@ def build():
         tag = f"h{h:g}"
         steps += [{"op": "run", "label": tag, "study": study(4), "h_mm": h, "expect": stress_checks()},
                   same_mesh(tag, [[1], [2], [3], [4]])]
-    cases.append({"id": "BU7", "status": "registered", "steps": steps,
+    cases.append({"id": "BU7", "status": "wired", "steps": steps,
                   "title": "A thin plate pressed along its length: the independent solve on its own mesh"})
 
     # BU8: the yield warning judged per material; BU9: a first factor under 1
@@ -270,14 +270,14 @@ def build():
                   {"op": "run", "label": name, "study": study(2), "h_mm": 5.0,
                    "expect": {"yield_warning": {"bodies": [] if name == "quiet" else ["body3"]},
                               **stress_checks()}}]
-    cases.append({"id": "BU8", "status": "registered", "steps": steps,
+    cases.append({"id": "BU8", "status": "wired", "steps": steps,
                   "title": "Steel and a polymer bonded side by side: each body judged against its own yield strength"})
     steps = column_setup(top="end")
     steps[-1] = cond("pressure", [face("end")], pa=200e6)
     steps += [{"op": "run", "label": "below", "study": study(2), "h_mm": 5.0,
                "expect": {"below_load": {"factor_below": 1.0}, **stress_checks()}},
               same_mesh("below", [[1, 2]], count=2)]
-    cases.append({"id": "BU9", "status": "registered", "steps": steps,
+    cases.append({"id": "BU9", "status": "wired", "steps": steps,
                   "title": "The column under 200 MPa: a first factor under 1 is a warning, and the answer stands"})
 
     # BU10: refusals, each in its place in section 17.8's order
@@ -304,7 +304,7 @@ def build():
               cond("fixed", [face("start")]), cond("pressure", [face("end", *q)], pa=1e6),
               {"op": "run", "label": "contact", "study": study(4), "h_mm": 5.0,
                "refused": {"code": "CAD_STRUCTURE", "params_subset": {"reason": "contact_kind"}}}]
-    cases.append({"id": "BU10", "status": "registered", "steps": steps,
+    cases.append({"id": "BU10", "status": "wired", "steps": steps,
                   "title": "Refused with a reason: order 1 or no order, loads that only pull, no load, a displacement "
                            "other than 0, a contact pair"})
 
@@ -321,7 +321,7 @@ def build():
     del s["count"]
     steps.append({"op": "run", "label": "count-absent", "study": s, "h_mm": 5.0,
                   "refused": {"code": "CAD_SCHEMA", "path_end": "count"}})
-    cases.append({"id": "BU11", "status": "registered", "steps": steps,
+    cases.append({"id": "BU11", "status": "wired", "steps": steps,
                   "title": "The reader: keys this kind does not take, and count absent or out of range"})
     for c in cases:
         c["expect_text"] = TEXT[c["id"]]
