@@ -463,7 +463,7 @@ diagnostics=())`를 받습니다. 모든 종류의 거부처럼 메시지 하나
 
 ```bash
 python -m simcase validate model.json [--json] [--strict]
-python -m simcase run model.json [-o out] [-q] [--strict]
+python -m simcase run model.json [-o out] [-q] [--strict] [--workers N] [--resume]      # the last two: a multiphysics sweep
 python -m simcase explain model.json [--json]
 python -m simcase fix model.json [--in-place]
 python -m simcase optimize spec.json [-o out] [--json] [--workers N] [--strict]

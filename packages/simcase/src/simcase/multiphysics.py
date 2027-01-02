@@ -1117,7 +1117,8 @@ def _combine(port: dict, fields: list, mesh):
     return Field(mesh, total, location=fields[0].location, unit=fields[0].unit, name=port["name"])
 
 
-def run(doc, verbose: bool = True, *, on_event=None, on_result=None, outdir=None, workers=None, resume=False, _kept=None):
+def run(doc, verbose: bool = True, *, on_event=None, on_result=None, outdir=None, workers=None, resume=False, _begun=None,
+        _kept=None):
     """Solve a validated multiphysics document in its solve order: a ``MultiphysicsRunResult``.
 
     A sweep (``study.type`` ``"sweep"``) solves one such document per value and gives a
@@ -1154,7 +1155,7 @@ def run(doc, verbose: bool = True, *, on_event=None, on_result=None, outdir=None
     from . import multiphysics_sweep, very_hot
     if multiphysics_sweep.is_sweep(doc.si["study"]):
         return multiphysics_sweep.run(doc, verbose, on_event=on_event, on_result=on_result, outdir=outdir,
-                                      workers=workers, resume=resume)
+                                      workers=workers, resume=resume, _begun=_begun)
     if outdir is not None:
         raise ValueError("outdir is read by a multiphysics sweep only; save a single run with result.save(outdir)")
     if workers is not None:

@@ -245,6 +245,23 @@ def test_a_geometry_parameter_is_refused_with_its_code_and_path():
     assert "remeshes" in str(error) and "physics and material values" in str(error)
 
 
+@pytest.mark.parametrize("curve, parameters, path, words", [
+    ({"case": {'materials["wall"].thermal_conductivity': "3 W/(m K)"}}, [{}],
+     'curves[0].case.materials["wall"].thermal_conductivity', "sets the value that parameter 'k0' fits"),
+    ({"case": {"physics.heat.prescribed_temperature.left": "300 K", 'physics.heat.prescribed_temperature["left"]': "310 K"}}, [{}],
+     'curves[0].case.physics.heat.prescribed_temperature["left"]', "names the same value of the model as"),
+    ({}, [{}, {"path": 'materials["wall"].thermal_conductivity'}], "curves[0].parameters",
+     "parameter 'k1' and parameter 'k0' name the same value of the model"),
+    ({"parameters": {"k0": "materials.wall.thermal_conductivity", "k1": 'materials["wall"].thermal_conductivity'}}, [{}, {}],
+     "curves[0].parameters", "parameter 'k1' and parameter 'k0' name the same value of the model"),
+])
+def test_one_value_of_a_curve_is_set_once_however_it_is_written(curve, parameters, path, words):
+    entries = [{"name": f"k{i}", "path": "materials.wall.thermal_conductivity", "lower": "0.5 W/(m K)",
+                "upper": "10 W/(m K)", **p} for i, p in enumerate(parameters)]
+    error = refused({"curves": [{"name": "a", "data": noisy_rows(SLAB, 0), **curve}], "parameters": entries}, copy.deepcopy(SLAB))
+    assert error.spec_path == path and words in str(error)
+
+
 def test_a_nested_leaf_the_sweep_refuses_is_refused_in_its_words():
     tree = copy.deepcopy(SLAB)
     tree["physics"]["heat"]["convection"] = {"top": {"heat_transfer_coefficient": "10 W/(m^2 K)",

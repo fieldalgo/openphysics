@@ -504,7 +504,8 @@ result = fit({
   same bytes) in two curves; a curve equal to another (the same model and the same rows: a copy); a weight that is 0,
   negative, not finite or not a number; a curve without rows or with every row left out; a parameter no curve takes;
   a curve naming an unknown parameter; σ on some curves only; a curve `sigma` beside row σ; documents and callables
-  mixed; a `case` on a callable or on a value a parameter of the curve fits; no `start` when the documents hold
+  mixed; a `case` on a callable or on a value a parameter of the curve fits; one value of a curve's model named twice, by two
+  parameters or two keys of its `case`, however the paths are written; no `start` when the documents hold
   different values.
 - **A warning, not a refusal:** a row that two curves of the same model hold with the same result, value, unit and
   σ is kept (repeated measurements can agree) and reported as `W-FIT-REPEATED-ROWS` in `warnings` and the report. The spec's `"accept": {"W-FIT-REPEATED-ROWS": "<reason>"}` (or the row's own curve's `accept`) acknowledges it, in the same form as `W-FIT-CORRELATED`'s: the warning then carries the reason (`acknowledged`, and "(acknowledged: …)" in the report), and strict does not refuse it. The reason has 1 to 200 characters.
