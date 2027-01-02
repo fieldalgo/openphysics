@@ -317,17 +317,6 @@ def _sensed_motions(row):
              "translation_mm": [float(x) * 1e3 / scale for x in r[:3]]} for r in row]
 
 
-def contact_surface_normals(kind, points, rough_normals):
-    """The outward normals of a contact's analytic CAD surface for ``solve_matched_contact3d``'s ``normals``
-    (cad_document_v17.md section 11.5): galerkin's ``matched_contact3d.fitted_normals``. ``kind`` is ``"plane"``,
-    ``"cylinder"``, ``"cone"``, ``"sphere"`` or ``"torus"``; ``points`` (K, 3) lie on the surface, in metres (the unit
-    the normals are then asked at); ``rough_normals`` (K, 3) are rough unit normals there, only to start the fit. Returns
-    ``(normals, distance)``: ``normals`` callable(points, facet_normals), turned to each facet's side, and ``distance`` the
-    largest distance of a given point from the fitted surface, in metres."""
-    from galerkin.matched_contact3d import fitted_normals
-    return fitted_normals(kind, points, rough_normals)
-
-
 def solve_matched_contact3d(mesh, prescribed_displacement, youngs_modulus, poisson_ratio, pairs, traction=None,
                             body_force_density=None, normals=None, quadratic=None, before_factorization=None,
                             duration=None):
