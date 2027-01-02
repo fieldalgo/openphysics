@@ -1065,8 +1065,10 @@ def _accepts_mesh_limits(data):
 
 
 def _coupling_prepare(doc, name):
+    from .mechanics_regions import left_out_materials, solid_part
     from .thermal_regions import prepare_coupled_region
-    return prepare_coupled_region(doc.views[name])
+    state = prepare_coupled_region(doc.views[name])
+    return solid_part(state) if left_out_materials(state.view) else state
 
 
 def _coupling_solve(state, inputs, verbose):
@@ -1087,7 +1089,7 @@ def _coupling():
     from .multiphysics import CouplingHook
     return CouplingHook(prepare=_coupling_prepare, solve=_coupling_solve, check=_coupling_check,
                         ignored_mesh_keys=frozenset({'grading'}), outputs=frozenset(),
-                        types=frozenset({THERMOELASTIC}))
+                        types=frozenset({THERMOELASTIC}), solid_part=True)
 
 
 #: the kind this module registers; the built-in provider openphysics-fem reads it here

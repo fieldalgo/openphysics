@@ -386,16 +386,18 @@ def region_geometry_03(doc, h, label='heat'):
     return names
 
 
-def region_materials_table_03(doc, h, required, label, properties='thermal properties'):
+def region_materials_table_03(doc, h, required, label, properties='thermal properties', left_out=frozenset()):
     """Every material a region uses is defined in ``materials`` and gives the ``required``
     properties (``E-PROPERTY-MISSING``); the reader has checked the values and flags the
     properties no physics of the run reads (``I-UNUSED-PROPERTY``). Returns the used material
-    names, in use order (``properties`` names them in the refusal of an undefined material)."""
+    names, in use order (``properties`` names them in the refusal of an undefined material); those of ``left_out``,
+    whose regions the physics does not solve, give nothing."""
     base = component_03(doc)[0]
     materials = doc.si.get('materials') or {}
     used = [(f'{base}.background.material', h.background['material'])]
     used += [(f'geometry.shapes[{i}].material' if not h.is_version_1 else f'region {r["name"]!r}', r['material'])
              for i, r in enumerate(h.regions()) if r['material'] is not None]
+    used = [(where, mname) for where, mname in used if mname not in left_out]
     for where, mname in used:
         if mname.startswith('physmat:'):
             from .materials import _same_material, library_property_note

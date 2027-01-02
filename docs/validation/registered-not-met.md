@@ -5006,6 +5006,22 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "the mesh, not the force"
   - **Next action:** "order 1.61 on the next pair (0.025 mm, run afterwards: 0.964 of beam theory)"
   - **Impact:** Multiphysics documents: several physics on one geometry, and couplings: not established: "P4 a thin strip, its order"
+- **Item** ([A cooled part in 2D](../packages/simcase/multiphysics_document.md#a-cooled-part-in-2d)): Check: T3 stress; Case: the same, root mean square over the area; Threshold: order ≥ 0.9 on the last pair; Measured: 3.33e-3, 1.70e-3, 9.2e-4 (**0.88: registered, not met**); 4.54e-3, 2.15e-3, 1.16e-3 (**0.89**)
+  - **Cause:** "the mesh. The order rises on the next pairs"
+  - **Next action:** not documented
+  - **Impact:** Multiphysics documents: several physics on one geometry, and couplings: not established: "T3 stress"
+- **Item** ([A cooled part in 2D](../packages/simcase/multiphysics_document.md#a-cooled-part-in-2d)): Check: T4 a bent strip, its error; Case: the same at 0.0625 mm; Threshold: 2 %; Measured: **9.0 %; 8.6 %: registered, not met**
+  - **Cause:** "the registered 2 % was too tight for linear triangles"
+  - **Next action:** not documented
+  - **Impact:** Multiphysics documents: several physics on one geometry, and couplings: not established: "T4 a bent strip, its error"
+- **Item** ([A cooled part in 2D](../packages/simcase/multiphysics_document.md#a-cooled-part-in-2d)): Check: T9 the same part in 3D; Case: water drawn along by a moving lid over a heated block that fills the floor (this flow is exact in both), against the 3D chain of the same shape 0.25 mm deep: rollers on both faces for plane strain, one face free for plane stress; 0.25 and 0.125 mm; Threshold: mean rise and side reaction within 1 % at 0.125 mm in plane strain, 2 % in plane stress, and closer than at 0.25 mm; Measured: **4.2 %, in both: registered, not met**; closer than at 0.25 mm (5.1 %)
+  - **Cause:** "the heated plate reaches the edge where the water enters at 300 K"
+  - **Next action:** "Start the heated part behind the inlet"
+  - **Impact:** Multiphysics documents: several physics on one geometry, and couplings: not established: "T9 the same part in 3D"
+- **Item** ([A cooled part in 2D](../packages/simcase/multiphysics_document.md#a-cooled-part-in-2d)): Check: T10 the mesh, with a real flow; Case: the heated plate held along x at 0.25, 0.125 and 0.0625 mm, plane stress: the reaction on the outlet side; Threshold: successive differences shrink by ≥ 2; Measured: −93.98, −88.59, −85.74 kN/m (**1.88: registered, not met**)
+  - **Cause:** "the heated plate reaches the edge where the water enters at 300 K"
+  - **Next action:** "Start the heated part behind the inlet"
+  - **Impact:** Multiphysics documents: several physics on one geometry, and couplings: not established: "T10 the mesh, with a real flow"
 - **Item** ([A part that a current heats and a fluid cools](../packages/simcase/multiphysics_document.md#a-part-that-a-current-heats-and-a-fluid-cools)): Check: J4 the heat the air takes away; Case: the busbar at its 0.5 mm with 0.2, 0.5 and 1 m/s: generated heat − net enthalpy outflow − heat through outer faces; Threshold: 1e-3 of the heat; Measured: 1.9e-3, 4.2e-3, 6.9e-3 (**registered, not met**)
   - **Cause:** "the mesh of the flow, not the coupling"
   - **Next action:** not documented

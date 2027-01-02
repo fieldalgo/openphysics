@@ -300,7 +300,11 @@ stress = solve_thermoelasticity_3d(solid, temperature=np.asarray(r.heat.temperat
                                    youngs_modulus=110e9, poisson_ratio=0.34, prescribed_displacement=supports)
 ```
 
-이어지지 않는 것: `thermal.conjugate2d`와 `thermal.transient_conjugate2d`는 다중물리 문서에 들어가지 않습니다.
+2D에서는 `thermal.conjugate2d`가 고체의 온도를 같은 방식으로 `mechanics.thermoelastic2d`에 줍니다. 힘과 전류는 없습니다.
+[2D의 식힌 부품](multiphysics_document.md#2d의-식힌-부품)을 보십시오. Python에서는 `galerkin.conjugate_heat.region_submesh`와
+`galerkin.thermoelasticity.solve_thermoelasticity`입니다.
+
+이어지지 않는 것: `thermal.transient_conjugate2d`는 다중물리 문서에 들어가지 않습니다.
 
 ## 한계
 

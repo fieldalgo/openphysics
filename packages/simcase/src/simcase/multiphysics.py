@@ -831,7 +831,7 @@ def _check_solid_parts(tree, checks: _Checks) -> None:
                 and (out["direction"], inp["direction"], out["quantity"]) == ("output", "input", inp["quantity"]):
             checks.add("E-CONTRACT", ["couplings", cname], f"{c['from']} is the temperature of the solid regions only, and "
                        f"{target} ({physics[target]['type']}) is solved on every region; it goes to "
-                       "mechanics.thermoelastic3d, which solves the solids alone" + (
+                       f"mechanics.thermoelastic{'3d' if sk.geometry_3d else '2d'}, which solves the solids alone" + (
                            f", and back to an electric conduction whose own heat goes to {source} (joule_power_density to "
                            "heat_source_density), which is solved on its conductors" if tk.coupling.part_property else ""))
 
