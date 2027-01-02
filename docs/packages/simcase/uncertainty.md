@@ -51,7 +51,7 @@ The command exits with:
   models. Everything except the evaluation is the same code for both.
 - **`inputs`.** Each input has a `name`, a `path` and a `distribution`.
   - The path is a leaf `sweep_point` takes: `geometry.parameters.<name>.value`, one quantity of a
-    physics entry, or a scalar property of a local material record (`materials.<m>.<key>`).
+    physics entry, one component of a vector there (`physics.solid.traction.right[0]`), or a scalar property of a local material record (`materials.<m>.<key>`).
   - A library material (`physmat:…`), a table, a model and an annotated value are refused by name.
   - Inputs are independent: a `correlation` is refused.
   - Two inputs that name one value of the model are refused by both names. The path is resolved by

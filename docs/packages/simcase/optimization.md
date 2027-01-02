@@ -52,7 +52,9 @@ The [MCP server](mcp_server.md) offers the same as the tool `simcase_optimize`.
 - **A variable's `path`** is what [`sweep_point`](sweep_point.md) takes: a version 1 geometry
   parameter (`geometry.parameters.<name>.value`) or one quantity of a physics entry
   (`physics.heat1.thermal_conductivity`), under a boundary's name too, dots included
-  (`physics.heat1.prescribed_temperature.via.z1`). A dimension of a flat geometry block
+  (`physics.heat1.prescribed_temperature.via.z1`), one component of a vector (`physics.solid.traction.right[0]`), or a value of a
+  convection or a radiation at a face (`physics.heat1.convection.right.heat_transfer_coefficient`). A value without a unit, such as an
+  `emissivity`, is not taken: the bounds are quantity texts. A dimension of a flat geometry block
   (`geometry.domain.xmax`) and a material value (`materials.<name>.<property>`) are refused by
   name. Give the dimension a version 1 parameter, or write the value in the physics entry.
 - **Bounds and `start`** are quantity texts in one unit, of the leaf's quantity (`"1 mm"`,

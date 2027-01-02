@@ -1,0 +1,7 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/simcase/test_sweep_more_values.py": 50.0
+  }
+ }
+}

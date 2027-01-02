@@ -442,14 +442,17 @@ def test_a_boundary_name_with_a_dot_is_one_name():
         "physics"]["heat"]["prescribed_temperature"]["via.z1"] == "320 K"
 
 
-def test_a_nested_object_leaf_is_not_sweepable_yet():
+def test_a_value_of_a_convection_is_swept_and_the_object_is_not():
     tree = simcase.examples.EXAMPLES["thermal_boundary"]
     tree = tree() if callable(tree) else tree
     tree = copy.deepcopy(tree.data if isinstance(tree, Document) else tree)
     assert tree["physics"]["heat1"]["convection"]["right"]["heat_transfer_coefficient"] == "4 W/(m^2 K)"
     nested = "physics.heat1.convection.right.heat_transfer_coefficient"
-    assert refusal(lambda: sweep_point(tree, nested, "5 W/(m^2 K)")) == (
-        "E-CONTRACT", "parameter", f"'{nested}' names no value of this document" + NAMES)
+    point = sweep_point(tree, nested, "5 W/(m^2 K)")
+    assert differences(tree, point) == [("physics", "heat1", "convection", "right", "heat_transfer_coefficient")]
+    other = "physics.heat1.convection.right.emissivity"
+    assert refusal(lambda: sweep_point(tree, other, "5 W/(m^2 K)")) == (
+        "E-CONTRACT", "parameter", f"'{other}' names no value of this document" + NAMES)
     assert refusal(lambda: sweep_point(tree, "physics.heat1.convection.right", "5 W/(m^2 K)")) == (
         "E-CONTRACT", "parameter", "'physics.heat1.convection.right' is not a single quantity")
     # the same entry's single quantities are swept

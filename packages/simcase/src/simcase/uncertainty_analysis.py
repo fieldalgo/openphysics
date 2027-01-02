@@ -323,10 +323,8 @@ def _inputs(spec: dict, tree: dict | None) -> list[_Input]:
 def _resolve(tree: dict, path: str, where: str) -> tuple[tuple, str]:
     """(the leaf's identity, its registry quantity) by the sweep's own path rule, so two spellings of
     one leaf are one leaf (a boundary name with dots, the reader's quoted spelling)."""
-    from .sweep import _leaf, _material_slot, _spellings, about_a_vector
-    if about_a_vector(tree, path):
-        raise UncertaintyError(where, f"{path!r} is a vector or one component of it; only a value of one number is taken here")
-    if not _spellings(tree, path):
+    from .sweep import _leaf, _material_slot, _spellings, about_a_vector, leaf_slot
+    if not _spellings(tree, path) and not about_a_vector(tree, path):      # of a vector, _leaf gives the path to write
         raise UncertaintyError(where, f"{path!r} names nothing in the model")
     try:
         holder, key = _leaf(tree, path)
@@ -338,6 +336,8 @@ def _resolve(tree: dict, path: str, where: str) -> tuple[tuple, str]:
     elif keys[0] == "materials":
         slot = _material_slot(tree, keys)
         quantity = slot.get("quantity") if slot else None
+    elif leaf_slot(tree, keys) is not None:
+        quantity = leaf_slot(tree, keys)["quantity"]
     else:
         from .registry import kind_of_type
         from .slots import table_for

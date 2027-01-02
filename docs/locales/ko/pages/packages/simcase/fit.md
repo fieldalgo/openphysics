@@ -54,8 +54,9 @@ result.save("out")                   # fit.json과, 맞춘 문서 model.json
 
 - **매개변수의 `path`**는 [`sweep_point`](sweep_point.md)가 받는 물리 값이나 재료 값입니다. 물리 항목의
   물리량 하나(`physics.heat.inward_heat_flux.right`)나 로컬 재료 레코드의 스칼라 물성
-  (`materials.wall.thermal_conductivity`)입니다. 스윕이 거부하는 중첩 잎
-  (`physics.heat.convection.top.heat_transfer_coefficient`)은 스윕의 말로 거부합니다.
+  (`materials.wall.thermal_conductivity`)입니다. 벡터의 한 성분
+  (`physics.solid.traction.right[0]`)과 한 면의 대류나 복사의 값(`physics.heat.convection.top.heat_transfer_coefficient`)도
+  받습니다. 스윕이 거부하는 것은 스윕의 말로 거부합니다.
 - **형상 매개변수는 거부합니다**(`parameters[i].path`에서 `FitError`, 코드 `E-CONTRACT`). 형상 값을
   바꾸면 모델을 다시 메시하므로 이웃한 값 사이에서 잔차가 튀고, 유한차분 야코비안이 의미가 없습니다.
 - **범위와 `start`**는 잎의 물리량의 한 단위로 쓴 물리량 텍스트이고, `optimize`와 같습니다. `start`의

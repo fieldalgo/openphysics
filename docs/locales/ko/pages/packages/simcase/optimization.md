@@ -49,7 +49,9 @@ python -m simcase optimize spec.json --strict     # 모델이나 실행에 인�
 
 - **변수의 `path`**는 [`sweep_point`](sweep_point.md)가 받는 것이다. 버전 1 형상 매개변수
   (`geometry.parameters.<이름>.value`)나 physics 항목의 양 하나(`physics.heat1.thermal_conductivity`)다.
-  경계 이름 아래의 양도 점까지 그대로 적는다(`physics.heat1.prescribed_temperature.via.z1`).
+  경계 이름 아래의 양도 점까지 그대로 적는다(`physics.heat1.prescribed_temperature.via.z1`). 벡터의 한 성분(`physics.solid.traction.right[0]`)과
+  한 면의 대류나 복사의 값(`physics.heat1.convection.right.heat_transfer_coefficient`)도 받는다. 범위가 양 문자열이므로 `emissivity`처럼 단위가 없는 값은
+  받지 않는다.
   평면 형상 블록의 치수(`geometry.domain.xmax`)와 재료 값(`materials.<이름>.<속성>`)은 이름을 밝혀
   거부한다. 치수에는 버전 1 매개변수를 주거나, 값을 physics 항목에 쓴다.
 - **범위와 `start`**는 한 단위로 쓴, 잎의 양에 맞는 양 문자열이다(`"1 mm"`, `"0.05 m"`). 두 범위 모두
