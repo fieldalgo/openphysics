@@ -434,7 +434,8 @@ def check(root: Path = ROOT, data: Path = DATA) -> list[str]:
         new = stored(build(root))
     except Problem as exc:
         return [str(exc), f"Then: {again}"]
-    found = [f"{data.name}/{path.name}: no page has this file" for path in sorted(data.glob("*")) if path.name not in new]
+    found = [f"{data.name}/{path.name}: no page has this file" + ("" if path.suffix == ".json" else "; delete it yourself, the "
+             "tool removes only its own .json files") for path in sorted(data.glob("*")) if path.name not in new]
     pages = {file_of(page): page for page in json.loads(new[INDEX])["pages"]}
     for name, text in new.items():
         try:

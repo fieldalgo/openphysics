@@ -197,6 +197,12 @@ def test_a_change_of_one_side_fails_with_the_command_that_settles_it(copy, what)
         assert tool.check(copy, copy / "data") == []
 
 
+def test_a_file_that_the_tool_does_not_remove_is_to_be_deleted_by_hand(copy):
+    (copy / "data/notes.txt").write_text("mine", encoding="utf-8")
+    tool.write(tool.build(copy), copy / "data")
+    assert "notes.txt: no page has this file; delete it yourself" in tool.check(copy, copy / "data")[0]
+
+
 def test_a_new_engine_page_and_a_new_heading_of_the_chain_page_are_not_left_out(copy):
     _change(copy, THERMAL, "## Limits\n", "## Limits\n\nSee [modes](../galerkin/structural_modes3d.md).\n", ("en",))
     assert "structural_modes3d.md" in tool.check(copy, copy / "data")[0]
