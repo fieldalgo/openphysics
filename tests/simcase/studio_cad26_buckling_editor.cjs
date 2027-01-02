@@ -1,6 +1,6 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
-// cad_document_v17.md section 16 (draft): the study kind `buckling` in Studio's reader and editor, its notes before a
+// cad_document_v17.md section 17: the study kind `buckling` in Studio's reader and editor, its notes before a
 // run and the words of its refusals. The band of cad24_separated_coarse_records.json is the model.
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict');
@@ -64,23 +64,27 @@ test('before a run: what buckling is, the one factor on every load, and what the
  assert.deepEqual(c.map(n=>[n.key,n.warn]),[['contact_kind',true]]);
  assert.match(c[0].en,/^This buckling study solves the pair in contact \(body3 · body6\), and the run is refused/);
  assert.deepEqual(C.contactNotes({...s,bodies:['body3','body9']},[['body3','body6']]),[],'a study that leaves out one of the pair runs');
+ const moved={...structuredClone(BAND)};moved.conditions.push({id:'bc95',kind:'displacement',dz:0.1,faces:BAND.conditions.find(c=>c.kind==='fixed').faces,unresolved:[]});
+ const m=B.bucklingNotes(moved,s).find(n=>n.key==='displacement');
+ assert.deepEqual([m.warn,m.conditions],[true,['bc95']],'a displacement held at 0.1 mm is refused; bc83 held at 0 is not');
  const E=await import(root+'workspace-cad-element-order.mjs');
  const first=E.orderNotes(BAND,{...s,element_order:undefined},null,null);
  assert.deepEqual(first.map(n=>[n.key,n.warn]),[['bending',true]]);
- assert.match(first[0].en,/load factors come out too high, on the unsafe side/);
+ assert.match(first[0].en,/^Buckling is solved with second-order elements only: .* Set the element order to 2; the run is refused at first order\.$/);
  assert.equal(E.orderNotes(BAND,s,null,null).at(-1).key,'straight');
 });
 
-test('the refusals of section 16.7 in plain words, English and Korean',async()=>{
+test('the refusals of section 17.8 in plain words, English and Korean',async()=>{
  const W=await import(root+'workspace-cad-ko.mjs');
  const R=params=>W.cadRefusal({code:'CAD_STRUCTURE',params,path:''},null);
  assert.match(R({reason:'buckling_no_load'}).en,/^Nothing loads the part in this buckling study: .*add the load the part carries\.$/);
- const none=R({reason:'buckling_none',limit:2e5});
- assert.match(none.en,/^The part does not buckle under these loads: no load factor was found up to 200,000 times the loads, where the stress would reach Young's modulus\. Either the loads pull the part/);
- assert.match(none.ko,/^이 하중에서는 부품이 좌굴하지 않습니다\. 하중의 200,000배\(응력이 영률에 이르는 곳\)까지 하중 배수를 찾지 못했습니다\./);
+ assert.equal(R({reason:'buckling_none',limit:2e5}).en,"The loads only pull the part, or press it too little to buckle it before its stress reaches Young's modulus: there is no buckling load. If the loads are meant to press the part, reverse them.");
+ assert.equal(R({reason:'buckling_order',element_order:1}).en,'Buckling is solved with second-order elements only: first-order elements are far too stiff in bending, so their buckling loads are too high, by 4 % to more than four times on slender and thin parts. Set the element order to 2.');
+ assert.equal(R({reason:'buckling_displacement',conditions:['bc95','bc96']}).en,'A buckling study multiplies every load by its factor, and a displacement held at a value other than 0 would be multiplied too (bc95, bc96). Hold it at 0, or use a force or a pressure.');
+ assert.equal(R({reason:'buckling_memory',unknowns:500000,factor_mb:9000.4,limit_mb:8192}).en,'The buckling solve of 500,000 unknowns would need about 9,000 MB, over the 8,192 MB limit. Use a larger mesh size, or leave bodies out under Bodies solved.');
  assert.equal(R({reason:'buckling_count',count:4,found:2}).en,'Only 2 of the 4 load factors asked for were found. Ask for 2 or fewer.');
  assert.match(R({reason:'buckling'}).en,/accuracy check/);
  assert.match(R({reason:'buckling_memory'}).ko,/메모리/);
- for(const reason of ['buckling_no_load','buckling_none','buckling_count','buckling','buckling_memory'])
+ for(const reason of ['buckling_order','buckling_displacement','buckling_no_load','buckling_none','buckling_count','buckling','buckling_memory'])
   assert.doesNotMatch(JSON.stringify(R({reason})),/eigen|pencil|K_σ|residual|고유값/i,reason);
 });
