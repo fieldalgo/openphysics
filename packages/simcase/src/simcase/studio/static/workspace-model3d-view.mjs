@@ -1240,7 +1240,10 @@ if(isPrestressedRecord(r))return noted+loadedModesRunPage(i,r);
    else remove(i);
   });
   host.querySelector('[data-m3-layer]')?.addEventListener('click',()=>{const i=+/^feature:(\d+)$/.exec(selection)[1];try{commit(addLayer(doc,i));}catch(e){ctx.notice(e.message);}});
-  host.querySelectorAll('[data-m3-unlayer]').forEach(b=>b.onclick=()=>{const i=+/^feature:(\d+)$/.exec(selection)[1];try{const j=+b.dataset.m3Unlayer,text=removedLayerText(doc,i,j);commit(removeLayer(doc,i,j));if(text){lastNotice={text,undo:true};ctx.render();}}catch(e){ctx.notice(e.message);}});
+  host.querySelectorAll('[data-m3-unlayer]').forEach(b=>b.onclick=()=>{const i=+/^feature:(\d+)$/.exec(selection)[1];
+   try{const j=+b.dataset.m3Unlayer,moved=movingEdit(doc,removeLayer(doc,i,j));      // a moving conductor's layer stays: the page edits no motion
+    if(moved.problem){lastNotice={text:moved.problem,undo:false,refusal:true};renderDock();return;}
+    const text=removedLayerText(doc,i,j);commit(moved.doc);if(text){lastNotice={text,undo:true};ctx.render();}}catch(e){ctx.notice(e.message);}});
   if(/^feature:\d+$/.test(selection))bindExtrude(host,+selection.slice(8),fn=>{try{commit(fn(doc));}catch(e){ctx.notice(e.message);}});
   host.querySelectorAll('[data-m3-add]').forEach(b=>b.onclick=()=>{commit(addFeature(doc,b.dataset.m3Add,{domain:check?.domain??null}));selection=`feature:${doc.geometry.components[componentName(doc)].features.length-1}`;ctx.render();});
   host.querySelectorAll('[data-m3-param]').forEach(input=>input.addEventListener('change',()=>{try{commit(setParameter(doc,input.dataset.m3Param,input.value));}catch(e){ctx.notice(e.message);}}));
