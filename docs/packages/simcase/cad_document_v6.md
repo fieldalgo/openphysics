@@ -448,7 +448,8 @@ body b is read from a's side: at each node of the contact area, the rate out of 
 share of a there less a's element residual (a's share: the whole residual, a's own residual or nothing,
 as above), so a node that held faces reach gives the contact nothing, and a free node gives it −r_a, as
 before the amendment. The same rate read from b's side differs only by the solver's residual at free
-nodes. Each body then balances exactly: the sum of its faces' `outward_w` and of its contact rates out of
+nodes. Where three or more bodies meet at an edge, its nodes follow
+[version 17 section 14](cad_document_v17.md#14-what-passes-between-bodies-that-meet-three-or-more-at-an-edge). Each body then balances exactly: the sum of its faces' `outward_w` and of its contact rates out of
 it equals its `generated_w` within the solver's precision, and a contact's two sides are opposite. Where
 no held face reaches a contact area, every rate is the same as before the amendment, to the bit.
 Before the amendment each body's own residual gave its fixed faces too, so a fixed face that met a

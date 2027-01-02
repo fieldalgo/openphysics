@@ -284,7 +284,7 @@ def held_rates(nodes, sides, bodies, residuals, held, bonded):
     consistent boundary flux where they share nodes (``heat_rates_by_name``), so a condition's rate, the sum of
     its faces', is the sum of R over its nodes. A contact's rate out of a sums share_a - r_a over its nodes:
     nothing at a held node, -r_a at a free one, as before the amendment, bit for bit where no held face reaches
-    the contact."""
+    the contact. Contacts that meet others at an edge are read by ``meeting_rates`` (cad_document_v17.md section 14)."""
     from simcase import heat_rates_by_name
     R = np.zeros(len(nodes))
     for b in bodies:
@@ -296,7 +296,10 @@ def held_rates(nodes, sides, bodies, residuals, held, bonded):
             if t in held:
                 reach[b][np.unique(tri)] = True
     count = sum(m.astype(int) for m in reach.values()) if reach else np.zeros(len(nodes), dtype=int)
-    into, contacts = {}, {}
+    into, contacts, out = {}, {}, {}
+    faces_of = {t: tri for b in bodies if b in residuals for t, tri in sides.get(b, {}).items()
+                if t in bonded and cad_mesh.tag_bodies(t)[0] == b}
+    meeting = meeting_contacts(faces_of, len(nodes))
     for b in bodies:
         if b not in residuals:
             continue
@@ -304,11 +307,77 @@ def held_rates(nodes, sides, bodies, residuals, held, bonded):
         faces = {t: tri for t, tri in sides.get(b, {}).items() if t in held}
         if faces:
             into.update(heat_rates_by_name(nodes, faces, {t: np.unique(tri) for t, tri in faces.items()}, share))
-        keys = {t: tri for t, tri in sides.get(b, {}).items() if t in bonded and cad_mesh.tag_bodies(t)[0] == b}
+        out[b] = share - residuals[b]
+        keys = {t: tri for t, tri in faces_of.items() if cad_mesh.tag_bodies(t)[0] == b and t not in meeting}
         if keys:
             rates = heat_rates_by_name(nodes, keys, {t: np.unique(tri) for t, tri in keys.items()}, residuals[b] - share)
             contacts.update((t, -float(x)) for t, x in rates.items())
+    if meeting:
+        parts = {}
+        for t in meeting:
+            tri = np.asarray(faces_of[t])
+            p = np.asarray(nodes)[tri]
+            third = np.linalg.norm(np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]), axis=1)[:, None] / 6.0 * np.ones(3)
+            parts[t] = tri, third, third
+        contacts.update(meeting_rates(parts, out, count > 0))
     return into, contacts
+
+
+def meeting_contacts(faces, size):
+    """The tags of ``faces`` ({contact tag: its faces}) that share a node with another: three bodies or more meet there."""
+    count = np.zeros(size, dtype=int)
+    for f in faces.values():
+        count[np.unique(f)] += 1
+    return [t for t, f in faces.items() if (count[f] > 1).any()]
+
+
+def meeting_rates(parts, out, held):
+    """``{tag: rate}`` out of body a over each contact ``~a|b`` of ``parts``, contacts that meet others at an edge
+    (cad_document_v17.md section 14). ``parts[tag]`` is ``(faces, load, mass)``: each face's nodes, the integral of their shape
+    functions over the face and that of their squares. ``out[b]`` (N,) is what leaves body b over its contacts at each node,
+    and ``held`` (N,) the nodes of held faces.
+
+    At a node of one contact the rate is what leaves a there. At a node of several, what leaves every body there is known and
+    must be the sum over its contacts. Where the bodies meet in a ring, as three around an edge do, that leaves one rate open.
+    It is taken as near as the sums allow, by the contacts' areas at the node, to the flux density that each contact has at the
+    nodes next to it, which a uniform flux meets exactly."""
+    size = len(held)
+    tags = list(parts)
+    member = np.zeros((len(tags), size), dtype=bool)
+    for k, t in enumerate(tags):
+        member[k, parts[t][0]] = True
+    several = member.sum(axis=0) > 1
+    rates, near, width = {}, np.zeros((len(tags), size)), np.zeros((len(tags), size))
+    for k, t in enumerate(tags):
+        faces, load, mass = parts[t]
+        a = out[cad_mesh.tag_bodies(t)[0]]
+        alone = member[k] & ~several
+        rates[t] = [float(a[alone].sum())]
+        weight = np.bincount(faces.ravel(), weights=load.ravel(), minlength=size)
+        width[k] = np.bincount(faces.ravel(), weights=mass.ravel(), minlength=size)
+        # the density next to each node of several contacts: over the free nodes of this one alone in the faces around it
+        sound = alone & ~held
+        pairs = np.unique(np.stack([np.repeat(faces, faces.shape[1], axis=1).ravel(), np.tile(faces, (1, faces.shape[1])).ravel()]), axis=1)
+        pairs = pairs[:, several[pairs[0]] & sound[pairs[1]]]
+        flow = np.bincount(pairs[0], weights=a[pairs[1]], minlength=size)
+        over = np.bincount(pairs[0], weights=weight[pairs[1]], minlength=size)
+        mean = a[sound].sum() / weight[sound].sum() if weight[sound].sum() > 0 else 0.0
+        near[k] = weight * np.divide(flow, over, out=np.full(size, mean), where=over > 0)
+    at = np.flatnonzero(several)
+    kinds, which = np.unique(member[:, at], axis=1, return_inverse=True)
+    for i, kind in enumerate(kinds.T):
+        here, mine = at[which.ravel() == i], np.flatnonzero(kind)
+        ends = [cad_mesh.tag_bodies(tags[k]) for k in mine]
+        bodies = list(dict.fromkeys(b for pair in ends for b in pair))
+        signs = np.array([[(b == pair[0]) - (b == pair[1]) for pair in ends] for b in bodies], dtype=float)
+        x, w = near[np.ix_(mine, here)].T, width[np.ix_(mine, here)].T
+        w = w / w.max(axis=1, keepdims=True)
+        left = np.stack([out[b][here] for b in bodies], axis=1) - x @ signs.T
+        push = np.linalg.pinv(np.einsum("bk,nk,ck->nbc", signs, w, signs), hermitian=True) @ left[..., None]
+        x = x + w * (push[..., 0] @ signs)
+        for k, total in zip(mine, x.sum(axis=0)):
+            rates[tags[k]].append(float(total))
+    return {t: math.fsum(x) for t, x in rates.items()}
 
 
 def _solve(volume_mesh, inputs):

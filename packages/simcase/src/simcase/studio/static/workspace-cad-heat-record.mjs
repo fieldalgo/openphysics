@@ -427,8 +427,9 @@ export function meshedFaces(boundary,outward){
 /** A rate that is exactly 0: one value, or every value of a record of several times. An electric record's
  * current out of a face with no triangle (`outward_a`) is read by the same rule as its heat rate. */
 const zeroRate=w=>Array.isArray(w)?w.every(x=>x===0):w===0;
-/** Two sums that should be equal up to rounding: within 1e-9 of the magnitude of their terms. */
-const agrees=(a,b,scale)=>Math.abs(a-b)<=1e-9*scale+Number.MIN_VALUE;
+/** Two sums that should be equal up to rounding: within 1e-9 of the magnitude of their terms, or within `floor`, the rounding of
+ * the fields that the terms are differences of. */
+const agrees=(a,b,scale,floor=Number.MIN_VALUE)=>Math.abs(a-b)<=Math.max(1e-9*scale,floor);
 const sum=list=>list.reduce((a,b)=>a+b,0);
 /** The versions of a -v3 record: those of the mesh key, the solver and the heat adapter (section 9). */
 export const CAD_HEAT_V3_VERSIONS=Object.freeze(['cad_kernel','cad_protocol','plc','adapter','meshloom','meshloom_kernel','galerkin','heat_adapter']);
@@ -755,6 +756,15 @@ function heatValues(v,d,bodies,time,joule,reference,thermoelastic=false,joulePer
   return dt>0&&agrees(v.balance_w[k],stored+sum(outs)-made-sum(te),Math.abs(stored)+sum(outs.map(Math.abs))+made_w+Math.abs(made)+sum(te.map(Math.abs)));
  });
 }
+/**
+ * The current, in A, below which the currents of an electric run are rounding (version 17 section 14): 1e-13 of the largest
+ * conductivity times the largest |voltage| times the cube root of the conductors' volume. A run leaves up to 3e-15 of that product.
+ */
+function currentRounding(v,d,conducting,electric){
+ const mats=new Map(d.materials.map(m=>[m.id,m])),entry=new Map(effectiveBodyEntries(d).map(b=>[b.body,b]));
+ const sigma=conducting.flatMap(b=>{const s=mats.get(entry.get(b)?.material)?.electrical_conductivity;return isObject(s)?s.values:[s];});
+ return 1e-13*Math.max(...sigma)*Math.max(0,...electric.map(c=>Math.abs(c.volts)))*Math.cbrt(sum(conducting.map(b=>v.bodies[b].volume_mm3))*1e-9);
+}
 /** The electric values of a study run (section 10), on the conducting bodies. */
 function electricValues(v,d,conducting,reference,over=false){
  const electric=d.conditions.filter(c=>conditionCategory(c.kind)==='electric'),mine=new Set(conducting);
@@ -770,19 +780,20 @@ function electricValues(v,d,conducting,reference,over=false){
   const x=v.bodies[b];
   return exactly(x,['joule_w','volume_mm3','minimum_v','maximum_v'])&&finite(x.joule_w)&&x.joule_w>=0&&positive(x.volume_mm3)
    &&finite(x.minimum_v)&&finite(x.maximum_v)&&x.minimum_v<=x.maximum_v;}))return false;
+ const rounding=currentRounding(v,d,conducting,electric),volts=Math.max(0,...electric.map(c=>Math.abs(c.volts)));
  // each conducting body balances: its outward currents plus its contact currents (a contact's `a` runs
  // from the tag's first body to its second) sum to zero
  // with `over` (version 17 section 13: the record notes a contact without an area) a current also goes from body to body
  // where no interface gives it, and only all the bodies together balance
- const balanced=over?agrees(sum(Object.values(out)),0,sum(Object.values(out).map(Math.abs))):conducting.every(b=>{
+ const balanced=over?agrees(sum(Object.values(out)),0,sum(Object.values(out).map(Math.abs)),rounding):conducting.every(b=>{
   const terms=Object.entries(out).filter(([k])=>k.split('/')[0]===b).map(([,a])=>a);
   for(const [tag,x] of Object.entries(v.interfaces)){const [p,q]=tag.slice(1).split('|');if(p===b)terms.push(x.a);if(q===b)terms.push(-x.a);}
-  return agrees(sum(terms),0,sum(terms.map(Math.abs)));
+  return agrees(sum(terms),0,sum(terms.map(Math.abs)),rounding);
  });
  if(!balanced)return false;
  const outs=Object.values(out),power=electric.map(c=>v.conditions[c.id].a*c.volts),heat=sum(conducting.map(b=>v.bodies[b].joule_w));
- return finite(v.balance_a)&&agrees(v.balance_a,sum(outs),sum(outs.map(Math.abs)))&&finite(v.power_w)
-  &&agrees(v.power_w,sum(power),sum(power.map(Math.abs)))&&agrees(v.power_w,heat,Math.abs(v.power_w)+heat);
+ return finite(v.balance_a)&&agrees(v.balance_a,sum(outs),sum(outs.map(Math.abs)),rounding)&&finite(v.power_w)
+  &&agrees(v.power_w,sum(power),sum(power.map(Math.abs)),rounding*volts)&&agrees(v.power_w,heat,Math.abs(v.power_w)+heat,rounding*volts);
 }
 /**
  * A record of a version 10 study (cad_document_v10.md section 10): `cad-transient-heat-v1`,
