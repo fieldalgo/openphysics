@@ -27,7 +27,8 @@ import time
 
 import numpy as np
 
-from . import _layer_shear_check, _plate_mesh_check, _shell_mesh_check, mechanics_laminate, mechanics_mesh_check, rectangle_mesh_check, views
+from . import _edge_stress_check, _layer_shear_check, _plate_mesh_check, _shell_mesh_check
+from . import mechanics_laminate, mechanics_mesh_check, rectangle_mesh_check, views
 from .diagnostics import Diagnostic, DocumentError, report_late
 from .registry import PhysicsKind, register
 
@@ -909,6 +910,7 @@ def run_shell(doc, verbose=True):
     if kind == SHELL:
         note_thick_shell(doc, p, path, mesh, kw)
     _note_point_stress(doc, path, mesh, solved, kw, failure)
+    _edge_stress_check.after_solve(doc, path, mesh, solved, kw, p, failure, kind == SHELL or alternating(doc), kind == SHELL and _closed(doc, p))
     check = _mesh_check(doc, mesh, solved, kw)
     result = ShellRunResult(doc, mesh, solved, function, kw, {"mesh": t_mesh, "solve": t_solve}, failure, check)
     if kind == SHELL and check is None:
