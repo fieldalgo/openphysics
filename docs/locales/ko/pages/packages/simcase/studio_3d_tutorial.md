@@ -34,7 +34,7 @@ tools/studio_browser/model3d_tutorial_browser.mjs가 단계를 수행하고, 인
 
 실행 페이지가 값을 보입니다. *Temperature, max (whole model)*는 모델 전체에서 가장 뜨거운 점이며, 여기서는 산화막과 윗 실리콘이 나누는 노드입니다. *z0*을 지나는 열 흐름률은 *-0.317556 W*, *z1*은 *-3.68244 W*이고, 표 아래 줄이 그 부호를 알립니다: *Heat rate: positive into the model, negative out of it (a fixed temperature that removes heat shows a negative rate).* 두 값 모두 음수이므로 열은 두 고정 면으로 나가며, 합하면 열원이 넣는 4 W입니다. 메시 줄은 *Mesh: 1,551 nodes, 6,774 tetrahedra (meshloom). These are the current inputs.*입니다.
 
-기본 메시는 10 µm 산화막을 거칠게 지나갑니다. 수렴한 독립 기준과 비교하면 카드의 기본 메시는 Tmax 상승을 8 %쯤 낮게 줍니다([3D 정상 열, 한계](thermal_steady3d.md)). Tmax는 첫 추정으로 읽고, 믿기 전에 Mesh 1을 세밀하게 하십시오. 2단계의 고정 온도를 주기 전, 출하한 그대로 돌리면 카드는 `W-HEAT-RESOLUTION`을 냅니다([메시 검사](thermal_steady3d.md#메시-검사)). 그 검사는 같은 메시의 2차 요소와 견주는데 그것도 그곳에서 조금 낮아, 수렴한 기준이 8 %인 곳을 약 6 %로 읽습니다. 비아에 4–8 µm 메시 제어를 두면 약 2 % 안으로 들어옵니다. 이 튜토리얼의 실행에는 대신 먼저 답하는 `W-SOURCE-RESOLUTION`이 붙습니다.
+기본 메시는 10 µm 산화막을 거칠게 지나갑니다. 수렴한 독립 기준과 비교하면 카드의 기본 메시는 Tmax 상승을 8 %쯤 낮게 줍니다([3D 정상 열, 한계](thermal_steady3d.md)). Tmax는 첫 추정으로 읽고, 믿기 전에 Mesh 1을 세밀하게 하십시오. 2단계의 고정 온도를 주기 전, 출하한 그대로 돌리면 카드는 `W-HEAT-RESOLUTION`을 냅니다([메시 검사](thermal_steady3d.md#메시-검사)). 그 검사는 같은 메시의 2차 요소와 견주는데 그것도 그곳에서 조금 낮아, 수렴한 기준이 8 %인 곳을 약 6 %로 읽습니다. 그 기준에 견주면 비아에 4 µm 메시 제어를 둘 때 약 2 %, 8 µm일 때 약 4 % 안으로 들어오고, 둘 다 경고가 사라집니다. 이 튜토리얼의 실행에는 대신 먼저 답하는 `W-SOURCE-RESOLUTION`이 붙습니다.
 
 ## 3. t_ox를 바꾸고 다시 실행해 비교하기
 
