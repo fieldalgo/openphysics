@@ -6,7 +6,11 @@
 
 [`examples/simcase`](../../../../../../examples/simcase)의 문서는 빨리 풀리도록 고른 메시로 돕니다. 2027-01-02에 요소를 절반(3D는 3분의 2)으로 줄이고, 시간 간격을
 반으로 줄이고, 2차 요소를 쓸 수 있는 유형은 2차 요소로도 다시 풀어, 실행이 화면에 쓰는 값과 가장 크고 작은 값을 견주었습니다. **대부분의 예제는 5 % 안에서
-맞습니다.** 이 쪽은 그렇지 않은 것을 모두 적습니다. 값에 끝이 없거나, 맞는 메시가 시간을 두 배 넘게 쓰는 것들입니다.
+맞습니다.** 이 쪽은 더 벗어난 것으로 찾은 값을 적습니다. 값에 끝이 없거나, 맞는 메시가 시간을 두 배 넘게 쓰는 것들입니다.
+
+이 찾기에는 한계가 있습니다. 삼각형 가운데에서 읽는 응력처럼 요소 크기에 비례해서만 가까워지는 값은, 아직 8 % 틀릴 때에도 4 %만 움직입니다. 그런 값은 셋째 메시로도
+풀었습니다. 결과 파일의 장은 견주지 않았고, 화면과 요약에 나오는 값만 보았습니다. 이를테면 `transient_plate`와 `harmonic_plate`의 파일에 있는 최대 응력은 붙잡은 변에서
+1.5배로 커집니다. 여기 없는 값도 틀릴 수 있으니, 어떤 값에 기대기 전에 두 메시로 푸십시오.
 
 다음은 고운 모델의 메모리나 시간이 시험한 기계(15 GB, 25분)를 넘어 풀지 않았습니다:
 `moving_conductor3d_falling_magnet`, `moving_conductor3d_rotating_sphere`, `moving_conductor3d_plate_under_coil`, `published_taylor_cylinder`,
@@ -31,11 +35,14 @@
 | `coupled_heated_tube` | 붙잡은 끝의 최대 응력 | 41, 49, 52 MPa | 끝에서 떨어진 곳의 응력, [맞춤으로 읽은 값](coupled_problems.md) |
 | `cyclic_fan_blade_force` | 날개 뿌리의 최대 응력 | 30, 42, 43, 52 MPa | 변위(아래), 날개 중간의 응력 |
 | `bolted_plates` | 최대 응력; 이음의 최대 수직 응력 | 726, 819, 789 MPa; 머리 밑 −9, −27, −45 MPa | 볼트의 힘과 이음의 힘 |
+| `multiphysics_cold_plate3d`, `multiphysics_cooled_busbar3d`, `multiphysics_cooled_busbar_feedback3d` | 입구에 닿은 자리까지 뜨거운 금속의 온도 상승 | 38.2, 37.1; 35.8, 34.7; 76.5, 74.6 K | 판 앞에 빈 통로를 두면 상승에 끝값이 있고, 계산해 본 것에서는 첫 값과 3 % 안입니다 |
 | `hygrothermal_strip3d` | 계면 가장자리의 최대 응력 | 42, 52 MPa | 휨 |
 | `random_vibration_cantilever` | 붙잡은 모서리의 최대 RMS 응력 | 2.06, 2.27 MPa | RMS 변위와 가속도 |
 | `response_spectrum_cantilever` | 붙잡은 모서리의 가로 방향 최대 응력 | 크기 5분의 4에서 yy 0.64, 0.70; xy 0.31, 0.40 MPa | 변위, 밑면 전단력 |
 | `published_absorbing_channel` | 최대 압력 | 0.45, 0.63 Pa | 농도, 유량 |
-| `plasticity_load_cases` | 붙잡은 모서리의 최대 등가 소성 변형률 | 0.0039, 0.0045, 0.0050 | 변위, 힘 |
+| `plasticity_load_cases` | 붙잡은 모서리의 최대 등가 소성 변형률 | 0.0039, 0.0045, 0.0053 | 변위, 힘 |
+| `two_blocks_sliding` | 위 블록 모서리 밑, 아래 블록의 최대 응력 | 9.9, 12.3, 14.7 MPa | 힘(아래) |
+| `verification_plate_lens` | 판 모서리의 최대 전기장 | 0.44, 0.45, 0.61 MV/m | 발표된 값과 견준 초점과 경로 |
 | `sliding_block_on_plane` | 블록 모서리의 최대 접촉 압력과 응력 | 3.0, 4.0, 5.4와 1.6, 1.9, 2.1 MPa | 힘, 가운데 밑의 압력 |
 | `explicit_bar_impact`, `explicit_taylor_bar` | 속도와 접촉력의 최대 | 2.2, 2.9, 3.7 m/s; 출력 간격을 반으로 하면 32, 52 kN | 평균한 힘, 접촉 시간, 마지막 모양 |
 
@@ -64,6 +71,18 @@
 | `finite_plasticity_cavity_block` | 빈 곳 둘레의 최대 등가 소성 변형률 | 0.075 | 크기 3분의 2에서 0.082 | 더 가까워지는 메시가 몇 배 걸립니다. 변위는 맞습니다 |
 | `compressible_conical_nozzle` | 최소 압력과 밀도 | 37.9 kPa; 0.92 kg/m³ | 크기 절반에서 34.6 kPa; 0.86 kg/m³ | 고운 메시가 몇 배 걸립니다. 최대 압력과 마하수는 맞습니다 |
 | `richards_dam_rain` | 비탈이 받아들인 비 | 2.11 L/m | 시간 간격 절반에서 1.99 L/m | 실행이 간격과 메시를 판정하지 않았다고 말합니다. 유출은 0.2 % 달라집니다 |
+| `plate_mindlin_square` | 최대 폰 미제스 응력 | 25.1 MPa | 약 27.4 MPa: 칸을 2, 4배로 하면 26.2, 26.8 MPa | 붙잡은 변 옆 삼각형의 가운데에서 읽습니다 |
+| `shell_scordelis_lo_roof` | 최대 폰 미제스 응력 | 344 kPa | 약 365 kPa: 칸을 1.5, 2.5배로 하면 351, 357 kPa | 같음 |
+| `shell_cross_ply_panel` | 지지의 모멘트 | 4.02 N m | 약 3.8 N m: 칸을 1.5, 2.5배로 하면 3.94, 3.87 N m | 처짐은 맞습니다 |
+| `em_electrostatics3d_spherical_capacitor` | 최대 전기장 | 365 V/m | 400 V/m, 닫힌 식; 크기 3분의 2와 절반에서 377, 382 V/m | 사면체 안의 전기장은 한 값이고, 가장 큰 것은 안쪽 공의 표면에 있습니다. 정전 용량은 맞습니다 |
+| `two_blocks_sliding` | 접촉력 | 1196 N | 1112 N보다 작음: 크기 3분의 2와 절반에서 1136, 1112 N | 고운 메시가 몇 배 걸립니다 |
+| `thin_film_journal_bearing` | `right`로 나가는 유량 | 0.67 cm³/s | 0.60 cm³/s보다 작음: 크기 2분의 1, 4분의 1에서 0.65, 0.60, 더 작아지는 중 | 하중과 압력은 맞습니다 |
+| `published_journal_bearing` | 양 끝으로 나가는 유량 | 2.50 cm³/s | 약 2.65 cm³/s: 크기 2분의 1, 4분의 1에서 2.57, 2.61 | 압력, 힘, 마찰은 이 메시에서 맞습니다 |
+| `cohesive3d_end_loaded_split` | 한쪽 옆면에서 균열이 자란 길이 | 3.68 mm | 고운 메시들에서 3.50~3.58 mm | 요소 하나씩 움직입니다 |
+| `buoyant_cube3d` | Nusselt 수 | 1.96 | 약 2.1: 고운 메시에서 2.04, 2.05 | 유형의 문서가 6 mm는 거칠다고 말하고, 실행이 경고합니다 |
+| `conjugate_block_duct3d` | 블록의 평균 온도 상승; 열전달 계수 | 16.1 K; 2440 W/(m² K) | 16.9 K보다 큼; 2330보다 작음: 크기 3분의 2와 절반에서 16.6, 16.9 K와 2370, 2330, 아직 움직이는 중 | 고운 메시가 몇 배 걸립니다. 문서가 메시에 관한 경고를 받아들입니다 |
+| `published_felix_brick` | 코일의 최대 전압 | 0.430 V | 약 0.46 V: 크기 3분의 2와 절반에서 0.442, 0.448 V | 견주는 값인 전류의 최대는 맞습니다. 실행이 코일의 메시를 경고합니다 |
+| `thermoviscous_resonator` | 일곱째 진동수에서 열전도로 잃는 에너지 | 25 µW/m | 크기 4분의 1에서 23 µW/m | 벽의 얇은 층 때문입니다. 전체 손실은 5 % 안에서 맞습니다 |
 | `contact_sphere_on_block` | 힘; 최대 접촉 압력 | Hertz보다 10 % 큼; Hertz의 1.8배 | [Hertz 식](mechanics_contact3d.md) | 접촉 끝까지 요소가 2.8개입니다. 문서가 이 크기를 적고 경고를 받아들입니다 |
 | `multiphysics_coolant_pressure3d` | 덮개가 들리는 높이 | 0.328 µm | 보 이론 0.40 µm; 크기 3분의 2에서 0.366 µm | 덮개 두께에 1차 사면체 넷입니다. 문서가 이 크기를 적고 경고를 받아들입니다 |
 | `buoyant_double_glazing3d` | 최대 속력 | 31.2 mm/s | 크기 3분의 2에서 33.1 mm/s, 더 커지는 중 | 벽의 층이 거칠다고 실행이 경고합니다(`W-THERMAL-LAYER`) |
@@ -94,7 +113,7 @@
 | `motor_bracket_modes` | 첫 진동수 | 593.8 Hz | 464.8 Hz | 410 Hz | 0.69, 1.3 s |
 | `piezoelectric_bimorph` | 최대 변위 | 4.54 µm | 6.87 µm | 6.9 µm: 0.5 mm 10절점 사면체 | 0.6, 0.9 s |
 | `transient_eddy_capacitor_discharge` | 최대 손실 | 202 W | 191 W | 187 W: 판 0.17 mm, 코일과 공기 0.4 mm | 3.7, 2.4 s |
-| `prestressed_harmonic_tension_bar` | 공진 양옆 두 진동수의 진폭 | 1300, 1350 Hz에서 69.3, 56.4 µm(2.5 mm 요소에서 76.5, 52.3 µm) | 1250, 1400 Hz에서 22.7, 20.1 µm | 23.7, 19.4 µm: 3.3, 2.5 mm 요소를 크기 0까지 연장 | 2.7, 2.7 s |
+| `prestressed_harmonic_tension_bar` | 공진 양옆 두 진동수의 진폭 | 1300, 1350 Hz에서 69.3, 56.4 µm(2.5 mm 요소에서 76.5, 52.3 µm) | 1250, 1400 Hz에서 22.7, 20.1 µm | 23.4, 19.6 µm: 2.5 mm 요소, 독립으로 푼 값도 같음 | 2.7, 2.7 s |
 | `cohesive_double_cantilever_beam` | 균열이 자란 길이 | 2.97 mm | 2.73 mm | 2.70 mm: 0.125 mm 요소 | 1.7, 2.9 s |
 | `cantilever_frequency_response_3d.py` | 정적 진폭; 첫 모드 | 2.86 µm; 719.9 Hz | 3.19 µm; 681.1 Hz | 3.19 µm; 681.0 Hz: 10절점 사면체 1,296개 | 4.8, 1.0 s |
 | `cantilever_random_vibration_3d.py` | 끝단 움직임; 첫 모드 | 16.2 µm; 752 Hz | 19.4 µm; 688 Hz | 686.8 Hz: 10절점 사면체 1,296개 | 0.6, 0.6 s |
