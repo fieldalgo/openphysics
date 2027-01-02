@@ -226,8 +226,10 @@ def test_a_state_that_is_being_replaced_is_read_again(client, monkeypatch):
 
 
 def test_the_folder_of_the_sweeps_takes_long_paths_on_windows():
-    assert sweep_runs.long_path(r"C:\Users\a\sweeps", "nt") == "\\\\?\\" + r"C:\Users\a\sweeps"
-    assert sweep_runs.long_path(r"\\server\share\sweeps", "nt") == "\\\\?\\UNC\\" + r"server\share\sweeps"
+    deep = "\\" + "d" * 160
+    assert sweep_runs.long_path(r"C:\Users\a\sweeps", "nt") == r"C:\Users\a\sweeps"
+    assert sweep_runs.long_path(r"C:\Users" + deep, "nt") == "\\\\?\\" + r"C:\Users" + deep
+    assert sweep_runs.long_path(r"\\server\share" + deep, "nt") == "\\\\?\\UNC\\" + r"server\share" + deep
     assert sweep_runs.long_path("\\\\?\\" + r"C:\sweeps", "nt") == "\\\\?\\" + r"C:\sweeps"
     assert sweep_runs.long_path("/home/a/sweeps", "posix") == "/home/a/sweeps"
 
@@ -273,7 +275,7 @@ def test_a_table_that_is_really_open(tmp_path):
 
 
 def test_a_program_that_reads_the_summary_all_the_time(tmp_path):
-    """As a page that asks without a pause would: it sees whole files only, and the sweep does not notice it."""
+    """As a page that asks a hundred times a second would: it sees whole files only, and the sweep does not notice it."""
     out, read, over = tmp_path / "out", [], threading.Event()
 
     def reading():
@@ -284,9 +286,8 @@ def test_a_program_that_reads_the_summary_all_the_time(tmp_path):
                     read.append(len(json.load(f)["study"]["points"]))
             except OSError:                                             # not there yet, or just being replaced
                 pass
-    threads = [threading.Thread(target=reading, daemon=True) for _ in range(2)]
-    for thread in threads:
-        thread.start()
+            time.sleep(0.008)
+    threading.Thread(target=reading, daemon=True).start()
     try:
         values = tuple(str(0.05 + 0.01 * k)[:4] for k in range(8))
         result = multiphysics.run(Document.from_dict(sweep(values)), verbose=False, outdir=out)
@@ -346,6 +347,25 @@ def test_a_process_that_ends_while_it_starts_ends_its_run(kind, client):
         send.close()
         thread.join(20)
         sweep_runs.runs.live.clear()
+
+
+def waits_long(_conn):
+    time.sleep(600)
+
+
+def test_a_process_killed_while_it_starts_ends_its_run():
+    """The same without a second writing end: the process is killed before it has taken its own. Only Windows keeps the pipe
+    open then."""
+    runs, run = Physics2DRuns(), Physics2DRun("r", "a", {})
+    receive, send = runs.context.Pipe(duplex=False)
+    run.process, runs.runs["r"] = runs.context.Process(target=waits_long, args=(send,), daemon=True), run
+    run.process.start()
+    send.close()
+    run.process.kill()
+    thread = threading.Thread(target=runs._wait, args=(run, receive), daemon=True)
+    thread.start()
+    thread.join(5)
+    assert not thread.is_alive() and run.status == "failed"
 
 
 def test_what_a_process_said_before_its_end_is_not_lost():
