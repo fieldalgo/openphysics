@@ -21488,6 +21488,202 @@
    "expect_text": "A steel plate S (body3, 20 x 10 x 5 mm), two blocks on it side by side, P (body8, x 0 to 10 mm) and Q (body12, x 10 to 20 mm), 10 x 10 x 5 mm each, and a bridge E (body16, x 5 to 15 mm, 3 mm high) on top across both; S's bottom held, 1 MPa on P's side at x = 0. P and S in contact (P the slave), Q and S bonded, P and Q separated, E bonded to both; the structural study solves S, P and Q (bodies), leaving E out. The listed mesh parts the nodes that only E joined (version 16 section 18.2 as the listed re-split writes it), so P is its own body, and nothing holds it but its frictionless contact with S: refused before the solve as section 11.6 refuses a body the contacts leave free, CAD_STRUCTURE_ANCHOR, params exactly {reason contact_free, bodies [body8], free: P's translation along x, along y, and its rotation about z through (5, 5, 7.5) mm (its centroid; the point within 1e-6 mm)}, at order 1 and 2. The geometry decides it: P stands on a plane and is pushed along it. Registered first as refused after meshing with CAD_STRUCTURE, reason contact_shared_edge, params {reason, pair ~body3|body8, bodies [body8, body3], left_out [body16], joined [[body8, body12]]}, the server's answer before the re-split, when E still tied P to Q and so to S."
   },
   {
+   "id": "CT33b",
+   "criteria": [
+    2,
+    5
+   ],
+   "status": "registered",
+   "title": "CT33's blocks with P held on its sides: the contact the bridge once tied solves, its force the load",
+   "start": "bridged_blocks",
+   "steps": [
+    {
+     "op": "set_material",
+     "body": "body3",
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "density": 7850.0
+    },
+    {
+     "op": "set_material",
+     "body": "body8",
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "density": 7850.0
+    },
+    {
+     "op": "set_material",
+     "body": "body12",
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "density": 7850.0
+    },
+    {
+     "op": "set_material",
+     "body": "body16",
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "density": 7850.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed",
+     "faces": [
+      "body3/extrude2/sketch1/start"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body8/extrude6/sketch5/side/b-left",
+      "body8/extrude6/sketch5/side/b-bottom"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "pressure",
+     "faces": [
+      "body8/extrude6/sketch5/end"
+     ],
+     "pa": 1000000.0
+    },
+    {
+     "op": "run",
+     "label": "o1",
+     "interfaces": [
+      {
+       "op": "set_interface",
+       "bodies": [
+        "body8",
+        "body3"
+       ],
+       "state": "contact"
+      },
+      {
+       "op": "set_interface",
+       "bodies": [
+        "body12",
+        "body3"
+       ],
+       "state": "bonded"
+      },
+      {
+       "op": "set_interface",
+       "bodies": [
+        "body8",
+        "body12"
+       ],
+       "state": "separated"
+      }
+     ],
+     "study": {
+      "kind": "structural",
+      "element_order": 1,
+      "bodies": [
+       "body3",
+       "body8",
+       "body12"
+      ]
+     },
+     "h_mm": 2.5,
+     "expect": {
+      "contact_force_balances_load": {
+       "tag": "~body3|body8",
+       "body": "body8",
+       "axis": 2,
+       "tol": {
+        "rel": 1e-09
+       }
+      },
+      "normal_force_balances_load": {
+       "tag": "~body3|body8",
+       "body": "body8",
+       "axis": 2,
+       "factor": 1.0,
+       "tol": {
+        "rel": 1e-09
+       }
+      },
+      "reaction_balances_load": {
+       "support": "fixed",
+       "axis": 2,
+       "tol": {
+        "rel": 1e-09
+       }
+      }
+     }
+    },
+    {
+     "op": "run",
+     "label": "o2",
+     "interfaces": [
+      {
+       "op": "set_interface",
+       "bodies": [
+        "body8",
+        "body3"
+       ],
+       "state": "contact"
+      },
+      {
+       "op": "set_interface",
+       "bodies": [
+        "body12",
+        "body3"
+       ],
+       "state": "bonded"
+      },
+      {
+       "op": "set_interface",
+       "bodies": [
+        "body8",
+        "body12"
+       ],
+       "state": "separated"
+      }
+     ],
+     "study": {
+      "kind": "structural",
+      "element_order": 2,
+      "bodies": [
+       "body3",
+       "body8",
+       "body12"
+      ]
+     },
+     "h_mm": 2.5,
+     "expect": {
+      "contact_force_balances_load": {
+       "tag": "~body3|body8",
+       "body": "body8",
+       "axis": 2,
+       "tol": {
+        "rel": 1e-09
+       }
+      },
+      "normal_force_balances_load": {
+       "tag": "~body3|body8",
+       "body": "body8",
+       "axis": 2,
+       "factor": 1.0,
+       "tol": {
+        "rel": 1e-09
+       }
+      },
+      "reaction_balances_load": {
+       "support": "fixed",
+       "axis": 2,
+       "tol": {
+        "rel": 1e-09
+       }
+      }
+     }
+    }
+   ],
+   "expect_text": "CT33's plate S, blocks P and Q and bridge E, with the same interfaces (P and S in contact, P the slave; Q and S bonded; P and Q separated; E bonded to both and left out of the study of S, P and Q), S's bottom held; now P's faces at x = 0 and y = 0 held by symmetry, which stop it sliding along x and y and turning about z but take no force along z, and 1 MPa on P's top (100 N; E, left out, covers part of it, and the load acts on all of it). Order 1 and 2 at h 2.5 mm. It must solve: the listed mesh parts the nodes only E joined, so P and S are two bodies and the contact between them is solved. Statics, within 1e-9: nothing but the contact holds P along z, so the contact's force on P along z equals P's load; the contact is flat with its normal along z, so normal_force_n equals it too; and S's held bottom reacts the total load."
+  },
+  {
    "id": "CT34",
    "criteria": [
     2,
