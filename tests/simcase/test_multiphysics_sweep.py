@@ -316,8 +316,8 @@ def test_s7_a_warning_of_a_physics_used_again_is_told_at_every_point(monkeypatch
         return result, produced
     object.__setattr__(kind.coupling, "solve", warning)
     monkeypatch.setitem(registry._KINDS, kind.name, kind)
-    tree = relay_document({"a": ("test.relay", 1, 300), "b": ("test.relay", 1, 1)}, {"ab": ("a.y", "b.x")})
-    found = solved(swept(tree, "physics.b.offset", "K", [1, 2]))
+    tree = relay_document({"a": ("test.relay", 1, 300), "b": ("test.relay", 1, 301)}, {"ab": ("a.y", "b.x")})
+    found = solved(swept(tree, "physics.b.offset", "K", [301, 302]))
     assert found.points[1]["reused"] == ["a"]
     told = [[(d.code, d.path, d.message) for d in found.results[i].doc.diagnostics if d.severity == "warning"] for i in (0, 1)]
     assert told[0] == told[1] == [("W-ENGINE", "physics.a", "UserWarning: the relay a is coarse")]

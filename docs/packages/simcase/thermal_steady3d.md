@@ -818,7 +818,7 @@ error of 2.5 %, with the error of linear elements taken to fall as the size. The
 - Not checked, and `I-HEAT-RESOLUTION-SKIPPED` says which physics: a conductivity that depends on the temperature or on the
   direction, radiation, natural convection, radiation exchange, contact conductance, motion, and a held temperature that is not one
   value. Compare a run on a mesh refined once more instead. `check_resolution: false` turns the check off, with the same one line.
-  The 3D heat inside a multiphysics chain is not checked: to check it, run the heat alone once as a `thermal.steady3d` document.
+  The steady heat of a [multiphysics document](#in-a-multiphysics-document) is checked in the same way, in a loop once.
 - On a mesh of more than 90,000 tetrahedra the check is not made and `W-CHECK-FAILED` says so; the result stands. The quadratic
   solve takes 5.2 to 5.6 MB more memory per thousand tetrahedra, some 500 MB at 90,000 and 1.1 GB at 200,000, which is why the
   limit is 90,000. `check_resolution: false` replaces that warning with one `I-HEAT-RESOLUTION-SKIPPED` line.
@@ -880,13 +880,12 @@ gives its node `temperature` to a `mechanics.thermoelastic3d` entry. The coupled
 warns with `W-SOURCE-RESOLUTION` at `physics.<name>.heat_source_density`, by the check `joule.steady3d` makes
 of its own heat; `accept` acknowledges it. That check knows convection and a heat flux: the edges on a face
 with `radiation`, `natural_convection` or `enclosure_radiation` are left out of it, as the edges on a face of
-fixed temperature are, and it is not made where `thermal_conductivity` has a value for each direction. The
+fixed temperature are, and it is not made where `thermal_conductivity` has a value for each direction. Where it says nothing,
+the [mesh check](#mesh-check) solves the coupled heat once more on quadratic elements (`W-HEAT-RESOLUTION` at `physics.<name>`). The
 summary line of the entry says `heat_source_density from a coupling`. On four-node tetrahedra only.
 
 ## Limits
 
-- The 3D heat inside a multiphysics chain gets no [mesh check](#mesh-check). Run the heat alone once as a `thermal.steady3d`
-  document with the same mesh to check it.
 - In 150 random documents (2027-01-01), before the [mesh check](#mesh-check), 1 of 57 layered stacks was more than 5 % off with no
   warning (a stack cooled on a side, 8.7 %). Of 89 chips on a plate, 5 were 9 to 22 % low with no warning. In each, the chip conducts
   20 to 4,900 times better than the plate, or a poor layer lies between them, and the plate is one or two elements thick. Above
