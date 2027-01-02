@@ -1497,7 +1497,7 @@ def build():
                cond("displacement", seated("body6", ["start"]), dx=0, dz=0),
                cond("pressure", [face("side/q-e1", *cone_faces)], pa=1e7),
                {"op": "run", "label": "o1", "interface": contact("body6", "body3"), "study": study(1), "h_mm": 5.0,
-                "surfaces": [dict(cone([0, 2, 0], [0, 1, 0], math.degrees(math.atan(2.0))), normal="triangles")],
+                "surfaces": [cone([0, 2, 0], [0, 1, 0], math.degrees(math.atan(2.0)))],
                 "expect": {**statics("~body3|body6", "body6", 1, "fixed"),
                            "warnings": {"includes": ["W-CONTACT-P1-CURVED"]}}},
                {"op": "start", "fixture": "cone_ring"}, material("body3", "steel"), material("body6", "steel"),
@@ -1505,7 +1505,7 @@ def build():
                cond("pressure", ["body3/revolve2/sketch1/side/bottom"], pa=1e6),
                {"op": "run", "label": "review", "interface": contact("body3", "body6"), "study": study(1),
                 "h_mm": 5.0,
-                "surfaces": [dict(cone([0, 20, 0], [0, -1, 0], math.degrees(math.atan(0.5))), normal="triangles")],
+                "surfaces": [cone([0, 20, 0], [0, -1, 0], math.degrees(math.atan(0.5)))],
                 "expect": {"reaction_balances_load": {"support": "fixed", "axis": 1, "tol": {"rel": PATCH}},
                            "warnings": {"includes": ["W-CONTACT-P1-CURVED"]}}}]
     cases.append({
@@ -1513,25 +1513,27 @@ def build():
         "title": "A small cone seated in a cone at order 1 and h 5 mm: it solves, with W-CONTACT-P1-CURVED",
         "start": "small_cone", "steps": steps23,
         "expect_text": (
-            "A cone (body6: the triangle (0, 2), (4, 4), (0, 4) mm in (r, y)) seated in a conical seat (body3: "
-            "(0, 0), (6, 0), (6, 4), (4, 4), (0, 2)), both revolved 10 degrees about y: the conical faces touch, 2 mm "
-            "high, in contact (the cone the slave); the seat's bottom held, the cone's cut plane on z = 0 held by "
-            "dx = dz = 0 (the other cut plane is not normal to an axis, so no symmetry can be put on it; this leaves "
-            "the cone free only along y, where the contact holds it), 10 MPa on the cone's top; order 1 at h 5 mm, larger than the part, so the conical face has only "
-            "its corners as mesh points and its surface cannot be fitted to them. It must still solve (not end in "
-            "CAD_HEAT or any other refusal): the true normal comes from the face's surface (section 11.5), and the "
-            "record carries W-CONTACT-P1-CURVED. Statics: dx = dz = 0 takes no force along y, so the contact's "
-            "force on the cone along y equals the load on it, and the seat's bottom reaction along y equals the total "
-            "load, each within 1e-9. The cone's closed form (apex (0, 2, 0) mm, axis +y, half angle "
-            "atan 2) bounds every_contact_run's force check; at h 5 mm the face has too few points for its fit, so section "
-            "11.5 gives it its triangles' normals, and the check with the true normal takes those (normal: triangles). And the document in which the review saw the run end in CAD_HEAT ('too few "
-            "points for a cone'): core_in_tube's sketches as (0, 0), (10, 0), (9, 2), (0, 2) (body3) and (10, 0), "
-            "(20, 0), (20, 2), (9, 2) (body6), revolved 10 degrees, their slanted faces (a cone) in contact (body3 the "
-            "slave), body6's outer face and body3's top held, 1 MPa on body3's bottom, order 1 at h 5 mm. On the server "
-            "f3822c5da2 it ends in CAD_HEAT at r2 = 9 and 9.5 mm and solves at r2 = 8 mm (h 5 to 50 mm), so 9 mm is "
-            "registered. It must solve, with W-CONTACT-P1-CURVED, the held faces' reaction along y equal to the load "
-            "within 1e-9, and every_contact_run's checks (the cone's apex (0, 20, 0) mm, axis -y, half angle "
-            "atan 0.5).")})
+            "A cone (body6: the triangle (0, 2), (4, 4), (0, 4) mm in (r, y)) seated in a conical seat (body3: (0, "
+            "0), (6, 0), (6, 4), (4, 4), (0, 2)), both revolved 10 degrees about y: the conical faces touch, 2 mm "
+            "high, in contact (the cone the slave); the seat's bottom held, the cone's cut plane on z = 0 held by dx "
+            "= dz = 0 (the other cut plane is not normal to an axis, so no symmetry can be put on it; this leaves the "
+            "cone free only along y, where the contact holds it), 10 MPa on the cone's top; order 1 at h 5 mm, larger "
+            "than the part, so the conical face has only its corners as mesh points and its surface cannot be fitted "
+            "to them. It must still solve (not end in CAD_HEAT or any other refusal): the true normal comes from the "
+            "face's surface (section 11.5), and the record carries W-CONTACT-P1-CURVED. Statics: dx = dz = 0 takes no "
+            "force along y, so the contact's force on the cone along y equals the load on it, and the seat's bottom "
+            "reaction along y equals the total load, each within 1e-9. The cone's closed form (apex (0, 2, 0) mm, "
+            "axis +y, half angle atan 2) bounds every_contact_run's force check, and its check with the true normal "
+            "takes the cone's true normal, which the server takes from the worker's exact surface whatever the mesh "
+            "(section 11.5). Registered first with the triangles' normals in that check (normal: triangles), when "
+            "section 11.5 gave a face with too few points for its fit its triangles' normals. And the document in "
+            "which the review saw the run end in CAD_HEAT ('too few points for a cone'): core_in_tube's sketches as "
+            "(0, 0), (10, 0), (9, 2), (0, 2) (body3) and (10, 0), (20, 0), (20, 2), (9, 2) (body6), revolved 10 "
+            "degrees, their slanted faces (a cone) in contact (body3 the slave), body6's outer face and body3's top "
+            "held, 1 MPa on body3's bottom, order 1 at h 5 mm. On the server f3822c5da2 it ends in CAD_HEAT at r2 = 9 "
+            "and 9.5 mm and solves at r2 = 8 mm (h 5 to 50 mm), so 9 mm is registered. It must solve, with "
+            "W-CONTACT-P1-CURVED, the held faces' reaction along y equal to the load within 1e-9, and "
+            "every_contact_run's checks (the cone's apex (0, 20, 0) mm, axis -y, half angle atan 0.5).")})
 
     # CT24: a contact entry between two bodies that do not touch
     cases.append({
