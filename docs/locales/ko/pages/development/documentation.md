@@ -68,7 +68,7 @@ python tools/check_registered_not_met.py --check
 ## 결과의 근거 자료
 
 [`simcase evidence`](../results/evidence.md)는 3D 전기·열·구조 쪽의 검증 표와 그에 대한 정리표의 항목을 보여 줍니다. 이 내용은
-`packages/simcase/src/simcase/result_evidence.json`에 옮겨져 있습니다. 그 쪽(도구의 `TYPES`와 `CHAIN`에 목록이 있음)이나 정리표를
+`packages/simcase/src/simcase/evidence_data`에 쪽마다 파일 하나로 옮겨져 있습니다. 그 쪽(도구의 `TYPES`와 `CHAIN`에 목록이 있음)이나 정리표를
 고치면 다음을 실행하고
 
 ```sh

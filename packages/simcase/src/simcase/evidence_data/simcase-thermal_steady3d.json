@@ -1,0 +1,252 @@
+{
+"en":{
+"validation":"validation",
+"limits":"limits",
+"tables":[
+{
+"section":"Validation",
+"anchor":"validation",
+"columns":["Check","Case","Threshold","Measured"],
+"rows":[
+["","P1 through the kind","the document above (E1) at h = 0.8 and 0.4 mm, against `refsol.thermal3d.layered_slab`","max nodal \\|T_h − T\\| ≤ 1e-10; top heat rate (reaction on `z1`) relative error ≤ 1e-9","1.4e-12 and 3.4e-12; 2.5e-11 and 4.8e-12 (7,680 and 49,152 tetrahedra; T is near 300 K)"],
+["","Bit identity, extrude route","E1 against `meshine.extrude` + `solve_steady_heat_3d` called directly","the same SHA-256 of nodes, tetrahedra, temperature and reaction heat rate","the same"],
+["","Bit identity, meshloom route","E1 with a copper box in the core layer against `build_mesh3d` + `solve_steady_heat_3d`","the same SHA-256","the same"]
+]
+},
+{
+"section":"Validation",
+"anchor":"validation",
+"columns":["Check","Case","Threshold","Measured (Linux, 2026-11-27)"],
+"rows":[
+["","P2 (main)","E2: C4 in m, slab [−1,1]² × [0,1] with k = 1 W/(m K), via r = 0.3 with k = 100 W/(m K), T = 300 K on `z0` and 301 K on `z1`; Q = ΔT/L (k_v πr² + k_s(A − πr²)) = 31.99 W; h 0.2, 0.1, 0.05","e_Q(0.05) ≤ 1e-2; slope against the ring chord s = 2πr/m (m from `I-SURFACE-SAMPLED`) ≥ 1.5","e_Q 1.68e-2, 7.51e-3, 2.71e-3 (m = 16, 24, 40); slope 1.99"],
+["","P3 (main)","E3: C11 with a hole r = 0.5, k = 1 on (0.5, 0.75), k = 4 on (0.75, 1), T = 301 K inside and 300 K outside; Q = 16π/3 W; h 0.2, 0.1, 0.05","e_Q(0.05) ≤ 5e-3; slope against h ≥ 1.6","e_Q 3.25e-2, 1.05e-2, 2.07e-3; slope 1.99"],
+["","P3(a)","E3: Q_h against V24's C_h = uᵀKu on the same mesh (Σ k_T \\|∇u_T\\|² V_T, u = T − 300 K)","≤ 1e-9 relative (PR at 0.2, 0.1; main at all three)","3.8e-14, 5.0e-15"],
+["","The kind","E2 and E3 through `thermal.steady3d` against the direct path","Q_h and nodal T within 1e-12 relative","identical (0)"],
+["","Refusal","a fixed temperature on `via.side` (E2) or `sb.surface` (E3)","`Fixed temperature needs an outer face; <name> is inside.` (`E-CONTRACT`)","as stated"]
+]
+},
+{
+"section":"Validation",
+"anchor":"validation",
+"columns":["Check","Case","Threshold","Measured (Linux, 2026-11-29)"],
+"rows":[
+["","P6 (main)","coax E6: cylinders a = 0.5 (void), b = 0.75, c = 1 over z ∈ [0, 1] m, k = 1 on (a, b) and 4 on (b, c), T = 301 K on `ca.side` and 300 K on `cc.side`, caps insulated; Q = 2πLΔT / (ln(b/a)/k1 + ln(c/b)/k2) = 13.1617 W; h 0.2, 0.1, 0.05","e_Q(0.05) ≤ 1e-2; slope against the inner ring chord s = 2πa/m ≥ 1.5","e_Q 6.55e-3, 2.80e-3, 8.12e-4 (m = 16, 32, 64); slope 1.51"],
+["","The kind","E6 at h 0.2 through `thermal.steady3d` against the direct path","the same nodes; nodal T within 1e-12 relative","identical"]
+]
+},
+{
+"section":"Independent reference: scikit-fem on the Studio 3D cards",
+"anchor":"independent-reference-scikit-fem-on-the-studio-3d-cards",
+"columns":["Check","Case","Threshold","Measured (Linux, 2026-11-29)"],
+"rows":[
+["","X1","scikit-fem P1 on our own mesh, with k, Q and fixed nodes classified independently: card 1 at 40 µm, card 2 at 0.1 m","nodal T and each fixed-temperature heat rate ≤ 1e-9 relative","card 1: 1.5e-14, 0; card 2: 4.0e-15, 1.6e-12 (`z0`), 2.4e-12 (`z1`)"],
+["","G0","the reference's own convergence: L1 (18,515 P2 dofs) to L2 (139,725)","≤ 2e-3 for q1–q4","1.8e-3, 1.9e-3, 1.5e-3, 1.8e-3 (L2: 896.68, 881.74, 651.03, 868.43 K)"],
+["","G3","card 1 outward heat rate through `z0` against the 4 W source, at 40, 20, 10 µm","≤ 1e-9 relative","3.4e-14, 2.0e-14, 1.5e-13"],
+["","G4","card 1 q2 between the 1D Voigt (area-mean oxide k) and Reuss (harmonic-mean) bounds, ours at all three sizes and L2","595.92 K ≤ q2 ≤ 1117.42 K","holds"],
+["not met","G1","card 1 e(10 µm)","≤ 1e-2 for q1–q4","**not met**: 3.9e-2, 4.0e-2, 1.7e-2, 3.9e-2"],
+["not met","G2","card 1 e(10 µm) / e(40 µm)","≤ 0.5 for q1–q4","**not met for q3**: 0.51, 0.50, 0.73, 0.50"]
+]
+},
+{
+"section":"Source keys by region string",
+"anchor":"source-keys-by-region-string",
+"columns":["Check","Case","Threshold","Measured (Linux, 2026-11-29)"],
+"rows":[
+["","R1","card 1 with its top layer given `region` `Si_top` (material Si), keyed `Si_top`, against the shipped card (material `Si (top)`), 40 µm","the same nodes; nodal T within 1e-12 relative","holds"],
+["","R2","a box keyed by its feature id against the same box keyed by its region name","identical T","identical"],
+["","R3","a named selection `{\"region\": {\"any\": [...]}}` and the `layers` id against the region names they cover","identical T","identical"],
+["failed","R4 (first registration)","a box merged into a layer's region, keyed by its feature id: the source on exactly the box","source total within 1e-12 of Q × V","**failed**: 5.03e-2; the mesh does not conform to a feature inside a merged region ([geometry limits](docs/packages/simcase/geometry_engine3d.md#limits))"],
+["","R4′ (after-result)","(1) that key is refused before any solve, on steady and transient; (2) the accepted keys of R1–R3, card 1's `layers` id and a selection `{\"material\": \"Cu\"}` heat exactly whole mesh regions","(1) code, path and words; (2) set equality; source total within 1e-12 of Q × the mesh volume and of Q × the exact volume","(1) as stated; (2) holds, at most 2.2e-16 and 2.8e-15"],
+["","R5","an unknown key, an ambiguous key, two keys on one region, a fully covered feature, on steady and transient","code, path and exact words","as stated"],
+["","R6","R1's document through thermal.transient3d to 10 s against this kind","TH4's max \\|T(10 s) − T_steady\\| ≤ 1e-6 K","3.3e-12 K"]
+]
+},
+{
+"section":"Source keys by region string",
+"anchor":"source-keys-by-region-string",
+"columns":["Check","Threshold","Measured"],
+"rows":[
+["","D1","e(1.5 µm) ≤ 1e-2 for q1–q4 (guard, chosen after the prototype)","at most 7.1e-3 (7.8e-3 against L3)"],
+["","D2","e strictly decreasing (the evidence); e(1 µm) / e(2 µm) ≤ 0.6 (guard, chosen after the prototype)","decreasing for q1–q4; 0.49, 0.50, 0.55, 0.50"],
+["","D3","outward heat rate through `z0` against 4 W ≤ 1e-9; q2 between the Voigt and Reuss bounds; X1 on the 2 µm mesh ≤ 1e-9","2.4e-14, 1.5e-13, 1.3e-13; holds; 1.4e-14 (nodal T), 1.1e-14 (`z0`)"],
+["","R0 (a study, not a test)","the reference one level finer, L3 (1,085,177 P2 dofs): (L3 − L2) / L3 ≤ 1e-3","6.5e-4, 6.7e-4, 5.3e-4, 6.5e-4 ([study](studies/thermal_steady3d_card1_reference_l3.py), run once: several GiB and minutes)"]
+]
+},
+{
+"section":"Convection (2026-12-07)",
+"anchor":"convection-2026-12-07",
+"columns":["Check","Case","Threshold","Measured"],
+"rows":[
+["","C1","one layer k = 2 W/(m K), element size 0.25 mm: T = T0 + (T∞ − T0) h z / (k + h L)","nodes ≤ 1e-10 (T∞ − T0); convective rate against h A (T_s − T∞) and against the `z0` reaction, relative 1e-10","1.1e-15; about 1e-15"],
+["","C2","0.2 mm k = 2 under 0.8 mm k = 150, piecewise linear; element size 0.25 mm (0.1 mm first planned, changed after running, post hoc: 786,432 tetrahedra, over the 600,000 limit)","nodes ≤ 1e-10 (T∞ − T0)","passes"],
+["","C3","convection on both faces (h = 1000 at 300 K, 5000 at 350 K), no fixed temperature: series resistances","nodes ≤ 1e-10 of the ambient difference","passes"],
+["not met","C4","source q = 1e9 W/m³ with C1's faces, T = T0 + a z − q z² / (2k); element sizes 0.25, 0.125, 0.0625 mm on a 1 × 1 mm footprint (10 × 10 mm registered, changed after running, post hoc: about 2.6 million tetrahedra at 0.0625 mm)","balance ≤ 1e-10; nodal error: when the finest exceeds 1e-10 of the rise, orders ≥ 1.8 and the finest ≤ 1e-3 of the rise","balance ≤ 3.6e-15; nodal error / rise 2.49e-2, 7.04e-3, 1.92e-3; orders 1.82, 1.87. **registered, not met: 1.92e-3 > 1e-3 of the rise**; not asserted ([limits](docs/packages/simcase/thermal_steady3d.md#limits))"],
+["","C5","C1 along x on the meshloom route (one box, `x0` fixed, convection on `x1`)","nodes ≤ 1e-10 (T∞ − T0)","passes"]
+]
+},
+{
+"section":"Conductivity along the material axes (2026-12-23)",
+"anchor":"conductivity-along-the-material-axes-2026-12-23",
+"columns":["Case","Criterion","Measured"],
+"rows":[
+["","a document against galerkin called on its mesh: steady and transient on two mesh routes, thermal stress with both element orders, turned and not","identical bits","identical"],
+["","a 1 mm cube of k = (4, 1, 0.25) W/(m K), 1e9 W/m³, six faces at 300 K, against its triple series; an eighth with 16 cells a side, L2","≤ 1 %","0.94 %"],
+["","the same cube with axes turned by 90° and the values reordered","≤ 1e-11","0"],
+["","transient heat with k = D C and capacity C against a moisture document of diffusion D (one solver: this checks the reading)","≤ 1e-11","1.5e-16"],
+["","scikit-fem on the same mesh: two turned regions, steady with convection, transient, and thermal stress with both element orders (no evidence of convergence)","≤ 1e-9","3.9e-14"],
+["","the [homogenized](docs/packages/simcase/homogenization.md) conductivity of a two-layer cell, written as three values, against the drawn layers and the laminate formulas, along and across layers stacked along x and along z","≤ 1e-9","1.8e-14"],
+["","swapped axes; ignored axes; a thermal stress whose heat step ignores the directions; a smallest conductivity read from tensor entries","each caught","caught"]
+]
+},
+{
+"section":"Bodies that meet along an edge or at a point",
+"anchor":"bodies-that-meet-along-an-edge-or-at-a-point",
+"columns":["Check","Case","Threshold","Measured"],
+"rows":[
+["","H1 the case that was found","the two blocks at 1, 0.5 and 0.25 mm, the hot one cooled by radiation, natural convection or convection; alone and with the stress","warned each time, at the edge","9 of 9, and with the stress"],
+["","H2 random boxes, steady","2 to 4 boxes on a grid, random sources and sinks: 181 with a body's mean more than 5 % of the span off; 24 within 0.5 %","all warned; none warned","181; 0"],
+["","H2 no answer without the contact","37 more of these documents","told","34; the other 3 have one temperature all through, and no heat"],
+["","H3 random boxes, transient","the same through 8 steps: 49 more than 5 % off at some time; 12 within 0.5 % at all","all warned; none warned","49; 0"],
+["","H4 shipped examples","the 7 documents that solve 3D heat this way","no warning","none"],
+["","H6 the answers","the arrays and summaries of the 7 examples, and the arrays of a warned run","the same bits","the same"],
+["","H7 cost without a contact","319,881 tetrahedra, steady; 5 steps","5 % more time and memory","0.6 % and 0; 0.5 % and 0"],
+["","H9 a poor conductor beside it","a checkerboard, 10 and 100 times poorer","no; yes","no; yes"]
+]
+}
+],
+"not_met":[
+{"section":"Independent reference: scikit-fem on the Studio 3D cards","anchor":"independent-reference-scikit-fem-on-the-studio-3d-cards","text":"Check: G1; Case: card 1 e(10 µm); Threshold: ≤ 1e-2 for q1–q4; Measured (Linux, 2026-11-29): **not met**: 3.9e-2, 4.0e-2, 1.7e-2, 3.9e-2","cause":"\"The cause is the P1 resolution of the 10 µm oxide, which carries about 470 K of the rise.\"","next_action":"\"X2′ was registered after that result and before measuring.\"","impact":"Steady heat on a 3D component (`thermal.steady3d`): not established: \"G1; Case: card 1 e(10 µm); Threshold: ≤ 1e-2 for q1–q4\""},
+{"section":"Independent reference: scikit-fem on the Studio 3D cards","anchor":"independent-reference-scikit-fem-on-the-studio-3d-cards","text":"Check: G2; Case: card 1 e(10 µm) / e(40 µm); Threshold: ≤ 0.5 for q1–q4; Measured (Linux, 2026-11-29): **not met for q3**: 0.51, 0.50, 0.73, 0.50","cause":"\"The cause is the P1 resolution of the 10 µm oxide, which carries about 470 K of the rise.\"","next_action":"\"X2′ was registered after that result and before measuring.\"","impact":"Steady heat on a 3D component (`thermal.steady3d`): not established: \"G2; Case: card 1 e(10 µm) / e(40 µm); Threshold: ≤ 0.5 for q1–q4\""},
+{"section":"Independent reference: scikit-fem on the Studio 3D cards","anchor":"independent-reference-scikit-fem-on-the-studio-3d-cards","text":"**X2′, the oxide refined (not met).** X2′ was registered after that result and before measuring. It runs the card with `mesh.controls` `element_size` h_ox on the region `SiO2` and the feature `via`, background 40 µm, at three sizes (1.25 µm is over the estimate limit), against the same L2 reference. The gates were e(1.7 µm) ≤ 1e-2 and e(1.7 µm) ≤ 0.5 e(3.4 µm). Both failed for q1, q2 and q4; q3 passed both. X1, G3 and G4 held on all three meshes. The test was removed afterwards (2026-11-29). Measured on Linux, one core. The estimate column gives the estimate when the meshes were built and the estimate of the current estimator, which counts the graded layer beside the refined oxide (the 3.4 µm document's 134,278 below):","cause":"\"The rest is in the Si next to the via, which the controls leave at 40 µm and where heat converges into the via and spreads out of it.\"","impact":"Steady heat on a 3D component (`thermal.steady3d`): not established: \"The gates were e(1.7 µm) ≤ 1e-2 and e(1.7 µm) ≤ 0.5 e(3.4 µm). Both failed for q1, q2 and q4\""},
+{"section":"Convection (2026-12-07)","anchor":"convection-2026-12-07","text":"Check: C4; Case: source q = 1e9 W/m³ with C1's faces, T = T0 + a z − q z² / (2k); element sizes 0.25, 0.125, 0.0625 mm on a 1 × 1 mm footprint (10 × 10 mm registered, changed after running, post hoc: about 2.6 million tetrahedra at 0.0625 mm); Threshold: balance ≤ 1e-10; nodal error: when the finest exceeds 1e-10 of the rise, orders ≥ 1.8 and the finest ≤ 1e-3 of the rise; Measured: balance ≤ 3.6e-15; nodal error / rise 2.49e-2, 7.04e-3, 1.92e-3; orders 1.82, 1.87. **registered, not met: 1.92e-3 > 1e-3 of the rise**; not asserted ([limits](docs/packages/simcase/thermal_steady3d.md#limits))","impact":"Steady heat on a 3D component (`thermal.steady3d`): not established: \"**registered, not met: 1.92e-3 > 1e-3 of the rise**\""},
+{"section":"Mesh check","anchor":"mesh-check","text":"- Judged, with the criteria registered first, on 90 new chips on a plate and 30 layered slabs (2027-01-01), against quadratic elements on the mesh and on one refined once more. Of the 45 runs more than 5 % off on meshes it checks, none went unwarned: this warning sounded on 22 (20 chips, 2 slabs), and `W-SOURCE-RESOLUTION` or `W-CONVECTION-CORNER` had warned first on the other 23. It warned on none of the 21 chips within 2 %; on 12 of them another warning had answered first, and the check's estimate there was at most 1.5 %. The judged code read the quadratic solve at the mesh vertices only; a review then found a peak between two vertices unseen (six layers 43.5 % low with no warning), and the check now reads every node, the mid-edge nodes too. Recounted with that fix (after the judging), the counts above are unchanged; on 40 new documents with two or more thin layers, registered before they were run, none of the 21 runs more than 5 % off went unwarned (this warning on 14, another warning first on 7), and none of the 11 within 2 % was warned. Those two sorts of the slabs and of the thin layers took the right answer from quadratic elements at h and h/2, while the check compares with quadratic elements at h: a miss was excluded there by construction (the chips' graded reference was not). Sorted again against quadratic elements at h/3, the band from h/2 (after the judging, 2027-01-02), the slabs keep no silent run of 3 more than 5 % off (28 of 30 sorted; 2 are too large for h/3), and the thin layers have 1 silent run of 24: its lowest temperature is 12 % of the span too high (15 % against h/5) where the check read 2.4 % of the other sign, as quadratic elements on that mesh are off the same way. Neither has a false alarm. Where quadratic elements on the mesh are wrong as well, this check does not see it. The advised size is registered, not met: run again at that size, 14 of 20 warned chips came within 5 % (the criterion was 90 %); the other six stayed 5.2 to 9.2 % low, because refining that region alone lowers the error more slowly than the size. The advised size is thus an estimate for that region alone, and about 3 runs in 10 stayed more than 5 % off at it; all six warned again, so where the warning stays after the rerun, refine once more. The place it names is where the quadratic solve moves most, not always where the error comes from: on Studio's via card at 40 µm alone (before its via mesh control) it named `Si (top)` at 9.6 µm, which removes the warning (3.1 % left) with 32,205 tetrahedra, while 4 to 8 µm on the via did it with 7,669 to 9,816. On the two warned layered slabs the advice named `mesh.controls`, which a lone `layers` feature refuses; it now names `mesh.element_size`, and the two reruns, made after the judging, came within 0.9 and 1.9 %. The cost on layered slabs is registered, not met: 4 of 26 checks took longer than both 1.5 times the run and 1 s, at most 1.95 s, as a slab's linear run takes a fraction of a second. On chips it was met: 0.26 times the run in the median, 0.73 at most, 412 MB more memory at most.","cause":"\"the other six stayed 5.2 to 9.2 % low, because refining that region alone lowers the error\"","next_action":"\"so where the warning stays after the rerun, refine once more.\"","impact":"Steady heat on a 3D component (`thermal.steady3d`): not established: \"The advised size is registered, not met\""},
+{"section":"Mesh check","anchor":"mesh-check","text":"- The time the region part adds is registered, not met: two separate runs under load put it at a median of 0.6 and 3.1 % of the check and up to 67 and 91 %. Timed alone afterwards, it is 0.5 to 0.9 %.","cause":"\"two separate runs under load put it at a median of 0.6 and 3.1 %\"","impact":"Steady heat on a 3D component (`thermal.steady3d`): not established: \"The time the region part adds is registered, not met\""},
+{"section":"Limits","anchor":"limits","in_register":false,"text":"- **Convection with a volume source (C4 above):** the P1 temperature next to a convective face carries an O(h²) error that a 1D model would not have: 2.49e-2, 7.04e-3 and 1.92e-3 of the rise at 0.25, 0.125 and 0.0625 mm (orders 1.82, 1.87), against the registered 1e-3 at the finest. Registered, not met: 1.92e-3 > 1e-3 of the rise; it is recorded here and not asserted. The same mesh with both faces fixed is exact to 1e-14, and the same size of error appears with an exact heat flux instead of convection and on galerkin's `box_mesh`. So it is the error of P1 tetrahedra for a quadratic field next to a natural face, not of the convection term. The heat balance holds to 3.6e-15."}
+]
+},
+"ko":{
+"validation":"검증",
+"limits":"한계",
+"tables":[
+{
+"section":"검증",
+"anchor":"검증",
+"columns":["검사","사례","기준","측정"],
+"rows":[
+["","종류를 거친 P1","위 문서(E1), h = 0.8, 0.4 mm, `refsol.thermal3d.layered_slab`과 비교","노드 최대 \\|T_h − T\\| ≤ 1e-10; 윗면 열률(`z1`의 반력) 상대 오차 ≤ 1e-9","1.4e-12와 3.4e-12; 2.5e-11과 4.8e-12(사면체 7,680개와 49,152개, T는 300 K 근처)"],
+["","비트 일치, 압출 경로","E1을 `meshine.extrude` + `solve_steady_heat_3d` 직접 호출과 비교","노드, 사면체, 온도, 반력 열률의 SHA-256이 같음","같음"],
+["","비트 일치, meshloom 경로","코어 층에 구리 상자를 넣은 E1을 `build_mesh3d` + `solve_steady_heat_3d`와 비교","SHA-256이 같음","같음"]
+]
+},
+{
+"section":"검증",
+"anchor":"검증",
+"columns":["검사","사례","기준","측정(Linux, 2026-11-27)"],
+"rows":[
+["","P2(main)","E2: m 단위 C4, k = 1 W/(m K)인 판 [−1,1]² × [0,1], k = 100 W/(m K)인 r = 0.3 비아, `z0`에서 T = 300 K, `z1`에서 301 K; Q = ΔT/L (k_v πr² + k_s(A − πr²)) = 31.99 W; h 0.2, 0.1, 0.05","e_Q(0.05) ≤ 1e-2; 고리 현 s = 2πr/m(`I-SURFACE-SAMPLED`의 m)에 대한 기울기 ≥ 1.5","e_Q 1.68e-2, 7.51e-3, 2.71e-3(m = 16, 24, 40); 기울기 1.99"],
+["","P3(main)","E3: r = 0.5 구멍, (0.5, 0.75)에서 k = 1, (0.75, 1)에서 k = 4인 C11, 안쪽 T = 301 K, 바깥 300 K; Q = 16π/3 W; h 0.2, 0.1, 0.05","e_Q(0.05) ≤ 5e-3; h에 대한 기울기 ≥ 1.6","e_Q 3.25e-2, 1.05e-2, 2.07e-3; 기울기 1.99"],
+["","P3(a)","E3: 같은 메시에서 Q_h와 V24의 C_h = uᵀKu(Σ k_T \\|∇u_T\\|² V_T, u = T − 300 K)","상대 1e-9 이하(PR은 0.2, 0.1, main은 셋 모두)","3.8e-14, 5.0e-15"],
+["","이 종류","`thermal.steady3d`를 거친 E2, E3를 직접 경로와 비교","Q_h와 노드 T가 상대 1e-12 안","같음(0)"],
+["","거부","`via.side`(E2)나 `sb.surface`(E3)에 거는 고정 온도","`Fixed temperature needs an outer face; <name> is inside.`(`E-CONTRACT`)","그대로"]
+]
+},
+{
+"section":"검증",
+"anchor":"검증",
+"columns":["검사","사례","기준","측정(Linux, 2026-11-29)"],
+"rows":[
+["","P6 (main)","동축 E6: z ∈ [0, 1] m에서 원통 a = 0.5(빈 곳), b = 0.75, c = 1, (a, b)에 k = 1, (b, c)에 4, `ca.side`에 T = 301 K, `cc.side`에 300 K, 뚜껑 단열; Q = 2πLΔT / (ln(b/a)/k1 + ln(c/b)/k2) = 13.1617 W; h 0.2, 0.1, 0.05","e_Q(0.05) ≤ 1e-2; 안쪽 고리 현 s = 2πa/m에 대한 기울기 ≥ 1.5","e_Q 6.55e-3, 2.80e-3, 8.12e-4(m = 16, 32, 64); 기울기 1.51"],
+["","종류","h 0.2의 E6을 `thermal.steady3d`로 풀어 직접 경로와 비교","같은 노드; 노드 T가 상대 1e-12 안","같음"]
+]
+},
+{
+"section":"독립 참조: Studio 3D 카드의 scikit-fem 비교",
+"anchor":"독립-참조-studio-3d-카드의-scikit-fem-비교",
+"columns":["검사","사례","기준","측정(Linux, 2026-11-29)"],
+"rows":[
+["","X1","우리 메시 위 scikit-fem P1, k·Q·고정 노드는 독립 분류: 카드 1은 40 µm, 카드 2는 0.1 m","노드 T와 고정 온도 이름마다 열전달률이 상대 1e-9 이하","카드 1: 1.5e-14, 0; 카드 2: 4.0e-15, 1.6e-12(`z0`), 2.4e-12(`z1`)"],
+["","G0","참조 자체의 수렴: L1(P2 자유도 18,515)에서 L2(139,725)로","q1–q4 모두 2e-3 이하","1.8e-3, 1.9e-3, 1.5e-3, 1.8e-3(L2: 896.68, 881.74, 651.03, 868.43 K)"],
+["","G3","카드 1에서 `z0`로 나가는 열전달률과 열원 4 W, 40, 20, 10 µm","상대 1e-9 이하","3.4e-14, 2.0e-14, 1.5e-13"],
+["","G4","카드 1 q2가 1D Voigt(면적 평균 산화막 k)와 Reuss(조화 평균) 한계 사이, 세 크기의 우리 풀이와 L2","595.92 K ≤ q2 ≤ 1117.42 K","성립"],
+["not met","G1","카드 1 e(10 µm)","q1–q4 모두 1e-2 이하","**미달**: 3.9e-2, 4.0e-2, 1.7e-2, 3.9e-2"],
+["not met","G2","카드 1 e(10 µm) / e(40 µm)","q1–q4 모두 0.5 이하","**q3 미달**: 0.51, 0.50, 0.73, 0.50"]
+]
+},
+{
+"section":"영역 문자열로 쓰는 열원 키",
+"anchor":"영역-문자열로-쓰는-열원-키",
+"columns":["검사","사례","기준","측정(Linux, 2026-11-29)"],
+"rows":[
+["","R1","위 층에 `region` `Si_top`(재료 Si)을 주고 `Si_top`으로 쓴 카드 1을 배포된 카드(재료 `Si (top)`)와 비교, 40 µm","같은 노드, 노드 T가 상대 1e-12 안","성립"],
+["","R2","피처 id로 쓴 상자를 영역 이름으로 쓴 같은 상자와 비교","같은 T","같음"],
+["","R3","이름 붙인 선택 `{\"region\": {\"any\": [...]}}`과 `layers` id를 그것이 덮는 영역 이름과 비교","같은 T","같음"],
+["failed","R4(첫 등록)","층의 영역에 합친 상자를 피처 id로 씀: 정확히 그 상자에만 열원","열원 합이 Q × V의 1e-12 안","**실패**: 5.03e-2. 합친 영역 안의 피처에 메시가 맞지 않습니다([형상 한계](docs/locales/ko/pages/packages/simcase/geometry_engine3d.md#한계))"],
+["","R4′(결과 뒤)","(1) 그 키를 정상·과도에서 풀기 전에 거부, (2) R1–R3, 카드 1의 `layers` id, 선택 `{\"material\": \"Cu\"}`의 받은 키가 메시 영역 전체만 데움","(1) 코드, 경로, 말, (2) 집합 일치, 열원 합이 Q × 메시 부피와 Q × 정확한 부피의 1e-12 안","(1) 그대로, (2) 성립, 최대 2.2e-16과 2.8e-15"],
+["","R5","알 수 없는 키, 모호한 키, 한 영역의 두 키, 완전히 덮인 피처, 정상·과도","코드, 경로, 정확한 말","그대로"],
+["","R6","R1의 문서를 thermal.transient3d로 10 s까지 풀어 이 종류와 비교","TH4의 최대 \\|T(10 s) − T_steady\\| ≤ 1e-6 K","3.3e-12 K"]
+]
+},
+{
+"section":"영역 문자열로 쓰는 열원 키",
+"anchor":"영역-문자열로-쓰는-열원-키",
+"columns":["검사","기준","측정"],
+"rows":[
+["","D1","q1–q4에서 e(1.5 µm) ≤ 1e-2(보호선, 프로토타입 뒤에 고름)","최대 7.1e-3(L3 기준 7.8e-3)"],
+["","D2","e가 엄격히 감소(증거); e(1 µm) / e(2 µm) ≤ 0.6(보호선, 프로토타입 뒤에 고름)","q1–q4에서 감소; 0.49, 0.50, 0.55, 0.50"],
+["","D3","`z0`으로 나가는 열량이 4 W와 1e-9 이내; q2가 Voigt와 Reuss 한계 사이; 2 µm 메시에서 X1 ≤ 1e-9","2.4e-14, 1.5e-13, 1.3e-13; 성립; 1.4e-14(절점 T), 1.1e-14(`z0`)"],
+["","R0(시험이 아닌 스터디)","한 단계 더 고운 참조 L3(P2 자유도 1,085,177): (L3 − L2) / L3 ≤ 1e-3","6.5e-4, 6.7e-4, 5.3e-4, 6.5e-4([스터디](studies/thermal_steady3d_card1_reference_l3.py), 한 번 실행: 수 GiB와 수 분)"]
+]
+},
+{
+"section":"대류(2026-12-07)",
+"anchor":"대류2026-12-07",
+"columns":["검사","사례","기준","측정"],
+"rows":[
+["","C1","한 층 k = 2 W/(m K), 요소 크기 0.25 mm: T = T0 + (T∞ − T0) h z / (k + h L)","절점 ≤ 1e-10 (T∞ − T0). 대류 열률을 h A (T_s − T∞) 및 `z0` 반력과 상대 1e-10","1.1e-15, 약 1e-15"],
+["","C2","0.2 mm k = 2 위에 0.8 mm k = 150, 구간별 선형. 요소 크기 0.25 mm(처음 계획은 0.1 mm, 돌려 본 뒤 바꿈(사후, post hoc): 사면체 786,432개로 600,000 한도 초과)","절점 ≤ 1e-10 (T∞ − T0)","통과"],
+["","C3","두 면 대류(300 K에 h = 1000, 350 K에 5000), 고정 온도 없음: 직렬 저항","절점 ≤ 주변 온도 차의 1e-10","통과"],
+["not met","C4","C1의 면에 원천 q = 1e9 W/m³, T = T0 + a z − q z² / (2k). 1 × 1 mm 바닥에서 요소 크기 0.25, 0.125, 0.0625 mm(등록은 10 × 10 mm, 돌려 본 뒤 바꿈(사후, post hoc): 0.0625 mm에서 사면체 약 260만 개)","균형 ≤ 1e-10. 절점 오차: 가장 고운 메시가 상승의 1e-10보다 크면 차수 ≥ 1.8, 가장 고운 오차 ≤ 상승의 1e-3","균형 ≤ 3.6e-15. 절점 오차/상승 2.49e-2, 7.04e-3, 1.92e-3, 차수 1.82, 1.87. **등록했으나 미달(registered, not met): 1.92e-3 > 상승의 1e-3**, 단언하지 않음([한계](docs/locales/ko/pages/packages/simcase/thermal_steady3d.md#한계))"],
+["","C5","meshloom 경로에서 x 방향 C1(상자 하나, `x0` 고정, `x1` 대류)","절점 ≤ 1e-10 (T∞ − T0)","통과"]
+]
+},
+{
+"section":"재료 축을 따른 열전도율(2026-12-23)",
+"anchor":"재료-축을-따른-열전도율2026-12-23",
+"columns":["경우","기준","측정"],
+"rows":[
+["","문서와 그 메시에서 직접 부른 galerkin: 두 메시 경로의 정상과 과도, 두 요소 차수의 열응력, 축을 돌린 것과 돌리지 않은 것","비트 동일","동일"],
+["","k = (4, 1, 0.25) W/(m K), 1e9 W/m³, 여섯 면이 300 K인 1 mm 정육면체와 삼중 급수. 1/8 모델, 한 변 16칸, L2","≤ 1 %","0.94 %"],
+["","같은 정육면체의 축을 90° 돌리고 값의 순서를 바꾼 것","≤ 1e-11","0"],
+["","k = D C, 열용량 C인 과도 열과 확산 계수 D인 수분 문서(같은 풀이기이므로 읽기만 확인)","≤ 1e-11","1.5e-16"],
+["","같은 메시의 scikit-fem: 축을 돌린 영역 둘, 대류가 있는 정상, 과도, 두 요소 차수의 열응력(수렴의 근거는 아님)","≤ 1e-9","3.9e-14"],
+["","두 층 셀의 [균질화](docs/locales/ko/pages/packages/simcase/homogenization.md) 열전도율을 값 셋으로 적은 문서와, 층을 모두 그린 문서 및 적층판 공식. x로 쌓은 층과 z로 쌓은 층, 층을 따르는 흐름과 가로지르는 흐름","≤ 1e-9","1.8e-14"],
+["","바뀐 축, 무시한 축, 열 단계가 방향을 무시한 열응력, 텐서 성분에서 읽은 최소 열전도율","각각 검출","검출"]
+]
+},
+{
+"section":"모서리나 꼭짓점으로만 닿은 물체",
+"anchor":"모서리나-꼭짓점으로만-닿은-물체",
+"columns":["검사","사례","문턱","측정"],
+"rows":[
+["","H1 처음 찾은 사례","두 덩어리, 1, 0.5, 0.25 mm, 더운 쪽을 복사, 자연대류, 대류로 식힘; 홀로, 그리고 응력과 함께","매번 경고, 모서리의 자리","9 가운데 9, 응력과 함께도"],
+["","H2 무작위 상자, 정상","격자 위의 상자 2~4개, 무작위 열원과 식힘: 물체의 평균이 온도 폭의 5 % 넘게 틀린 것 181개; 0.5 % 안인 것 24개","모두 경고; 경고 없음","181; 0"],
+["","H2 접촉이 없으면 답이 없는 것","그 밖의 문서 37개","알림","34; 나머지 3개는 온도가 모두 같아 열이 없음"],
+["","H3 무작위 상자, 과도","같은 것, 8걸음: 어느 시각에 5 % 넘게 틀린 것 49개; 늘 0.5 % 안인 것 12개","모두 경고; 경고 없음","49; 0"],
+["","H4 배포 예제","3D 열을 이렇게 푸는 문서 7개","경고 없음","없음"],
+["","H6 답","예제 7개의 배열과 summary, 경고가 난 실행의 배열","비트까지 같음","같음"],
+["","H7 접촉이 없을 때의 비용","사면체 319,881개, 정상; 5걸음","시간과 메모리 5 %","0.6 %와 0; 0.5 %와 0"],
+["","H9 옆의 나쁜 전도체","바둑판, 10배와 100배 나쁨","없음; 경고","없음; 경고"]
+]
+}
+],
+"not_met":[
+{"section":"독립 참조: Studio 3D 카드의 scikit-fem 비교","anchor":"독립-참조-studio-3d-카드의-scikit-fem-비교","text":"검사: G1; 사례: 카드 1 e(10 µm); 기준: q1–q4 모두 1e-2 이하; 측정(Linux, 2026-11-29): **미달**: 3.9e-2, 4.0e-2, 1.7e-2, 3.9e-2","cause":"\"원인은 온도 상승의 약 470 K를 맡는 10 µm 산화막을 P1이 충분히 풀지 못하는 데 있습니다.\"","next_action":"\"X2′는 그 결과 뒤, 측정 전에 등록했습니다.\"","impact":"3D 구성 요소의 정상 열(`thermal.steady3d`): 확립되지 않음: \"G1; 사례: 카드 1 e(10 µm); 기준: q1–q4 모두 1e-2 이하; 측정(Linux, 2026-11-29): **미달**: 3.9e-2, 4.0e-2, 1.7e-2, 3.9e-2\""},
+{"section":"독립 참조: Studio 3D 카드의 scikit-fem 비교","anchor":"독립-참조-studio-3d-카드의-scikit-fem-비교","text":"검사: G2; 사례: 카드 1 e(10 µm) / e(40 µm); 기준: q1–q4 모두 0.5 이하; 측정(Linux, 2026-11-29): **q3 미달**: 0.51, 0.50, 0.73, 0.50","cause":"\"원인은 온도 상승의 약 470 K를 맡는 10 µm 산화막을 P1이 충분히 풀지 못하는 데 있습니다.\"","next_action":"\"X2′는 그 결과 뒤, 측정 전에 등록했습니다.\"","impact":"3D 구성 요소의 정상 열(`thermal.steady3d`): 확립되지 않음: \"G2; 사례: 카드 1 e(10 µm) / e(40 µm); 기준: q1–q4 모두 0.5 이하\""},
+{"section":"독립 참조: Studio 3D 카드의 scikit-fem 비교","anchor":"독립-참조-studio-3d-카드의-scikit-fem-비교","text":"**X2′, 산화막 세분화(미달).** X2′는 그 결과 뒤, 측정 전에 등록했습니다. 영역 `SiO2`와 형상 `via`에 `mesh.controls` `element_size` h_ox를 두고 배경 40 µm인 카드를 세 크기에서 풀어 (1.25 µm는 추정 한도를 넘음) 같은 L2 참조와 비교합니다. 기준은 e(1.7 µm) ≤ 1e-2와 e(1.7 µm) ≤ 0.5 e(3.4 µm)였습니다. q1, q2, q4에서 둘 다 실패했고, q3는 둘 다 통과했습니다. X1, G3, G4는 세 메시 모두에서 성립했습니다. 시험은 그 뒤 뺐습니다(2026-11-29). Linux 코어 하나에서 잰 값입니다. 추정 열은 메시를 만들 때의 추정값과, 세분화한 산화막 옆의 등급 층을 세는 지금 추정기의 값(아래 3.4 µm 문서의 134,278)을 함께 적습니다.","cause":"\"나머지는 비아 옆 Si에 있습니다.\"","impact":"3D 구성 요소의 정상 열(`thermal.steady3d`): 확립되지 않음: \"기준은 e(1.7 µm) ≤ 1e-2와 e(1.7 µm) ≤ 0.5 e(3.4 µm)였습니다. q1, q2, q4에서 둘 다 실패했고\""},
+{"section":"대류(2026-12-07)","anchor":"대류2026-12-07","text":"검사: C4; 사례: C1의 면에 원천 q = 1e9 W/m³, T = T0 + a z − q z² / (2k). 1 × 1 mm 바닥에서 요소 크기 0.25, 0.125, 0.0625 mm(등록은 10 × 10 mm, 돌려 본 뒤 바꿈(사후, post hoc): 0.0625 mm에서 사면체 약 260만 개); 기준: 균형 ≤ 1e-10. 절점 오차: 가장 고운 메시가 상승의 1e-10보다 크면 차수 ≥ 1.8, 가장 고운 오차 ≤ 상승의 1e-3; 측정: 균형 ≤ 3.6e-15. 절점 오차/상승 2.49e-2, 7.04e-3, 1.92e-3, 차수 1.82, 1.87. **등록했으나 미달(registered, not met): 1.92e-3 > 상승의 1e-3**, 단언하지 않음([한계](docs/locales/ko/pages/packages/simcase/thermal_steady3d.md#한계))","impact":"3D 구성 요소의 정상 열(`thermal.steady3d`): 확립되지 않음: \"**등록했으나 미달(registered, not met): 1.92e-3 > 상승의 1e-3**\""},
+{"section":"메시 검사","anchor":"메시-검사","text":"- 기준을 먼저 등록하고 새 판 위 칩 90건과 층 판 30건(2027-01-01)에서 판정했습니다. 참값은 그 메시와 한 번 더 잘게 나눈 메시의 이차 요소입니다. 검사하는 메시에서 5 % 넘게 틀린 45건 가운데 경고 없이 지나간 것은 없습니다. 이 경고가 울린 것은 22건(칩 20, 층 판 2)이고 나머지 23건은 `W-SOURCE-RESOLUTION`이나 `W-CONVECTION-CORNER`가 먼저 경고했습니다. 2 % 안의 칩 21건에는 하나도 경고하지 않았는데, 그중 12건은 다른 경고가 먼저 답했고 그곳의 검사 어림은 최대 1.5 %였습니다. 판정한 코드는 이차 풀이를 메시 꼭짓점에서만 읽었습니다. 뒤의 검토에서 두 꼭짓점 사이의 봉우리를 못 보는 것이 드러나(층 여섯 겹이 경고 없이 43.5 % 낮음) 이제 변 가운데 절점까지 모든 절점을 읽습니다. 그 고침으로 (판정 뒤에) 다시 세어도 위의 수는 그대로입니다. 얇은 층이 둘 이상인 새 문서 40건(돌리기 전에 등록)에서는 5 % 넘게 틀린 21건 중 경고 없이 지나간 것이 없고(이 경고 14건, 다른 경고가 먼저 7건), 2 % 안의 11건에는 경고하지 않았습니다. 층 판과 얇은 층의 이 두 가르기는 참값을 h와 h/2의 이차 요소에서 얻었는데, 검사는 h의 이차 요소와 견주므로 거기서는 놓침이 구조상 나올 수 없었습니다(칩의 등급 메시 참값은 그렇지 않음). h/3의 이차 요소를 참값으로, h/2와의 차를 띠로 다시 가르면(판정 뒤, 2027-01-02) 층 판은 5 % 넘게 틀린 3건 가운데 조용한 것이 여전히 없고(30건 중 28건을 가름, 2건은 h/3에 너무 큼), 얇은 층은 24건 가운데 1건이 조용합니다. 그 문서의 가장 낮은 온도는 폭의 12 %(h/5에 견주면 15 %) 높은데 검사는 반대 부호로 2.4 %로 읽었습니다. 그 메시의 이차 요소도 같은 쪽으로 틀리기 때문입니다. 헛경고는 둘 다 없습니다. 메시의 이차 요소도 함께 틀리는 곳은 이 검사가 보지 못합니다. 권한 크기는 등록했으나 미충족입니다. 그 크기로 다시 돌리면 경고한 칩 20건 중 14건만 5 % 안에 들었습니다(기준 90 %). 나머지 여섯 건은 5.2–9.2 % 낮게 남았는데, 그 영역만 줄이면 오차가 크기만큼 빨리 줄지 않기 때문입니다. 그래서 권한 크기는 그 영역만 줄인 어림이며, 10건 중 3건꼴로 그 크기에서도 5 % 넘게 남았습니다. 여섯 건 모두 다시 경고했으니 다시 돌린 뒤에도 경고가 남으면 한 번 더 줄이세요. 권하는 자리는 이차 풀이가 가장 많이 움직인 곳이지 오차가 생기는 곳이 아닐 수 있습니다. 40 µm만 준 Studio의 비아 카드(비아 메시 제어 전)에서는 `Si (top)`을 9.6 µm로 권했고 그러면 경고가 사라지지만(3.1 % 남음) 사면체가 32,205개였으며, 비아를 4–8 µm로 줄이면 7,669–9,816개였습니다. 경고한 층 판 두 건에서는 권함이 `mesh.controls`를 말했는데 `layers` 피처 하나뿐인 구성 요소는 이를 거부합니다. 지금은 `mesh.element_size`를 말하며, 판정 뒤에 다시 돌린 두 건은 0.9 %, 1.9 % 안에 들었습니다. 층 판의 비용도 등록했으나 미충족입니다. 26건 중 4건이 실행의 1.5배와 1 s를 모두 넘었고 가장 길게 1.95 s였습니다. 층 판의 선형 실행이 몇 분의 일 초에 그치기 때문입니다. 칩에서는 충족했습니다: 가운데값 실행의 0.26배, 최대 0.73배, 메모리는 최대 412 MB 더.","cause":"\"그 영역만 줄이면 오차가 크기만큼 빨리 줄지 않기 때문입니다\"","next_action":"\"다시 돌린 뒤에도 경고가 남으면 한 번 더 줄이세요.\"","impact":"3D 구성 요소의 정상 열(`thermal.steady3d`): 확립되지 않음: \"권한 크기는 등록했으나\""},
+{"section":"메시 검사","anchor":"메시-검사","text":"- 영역 부분이 더하는 시간은 등록했으나 미충족입니다. 부하 아래 따로 돈 두 실행의 비교로는 검사의 가운데값 0.6 %, 3.1 %, 최대 67 %, 91 %였습니다. 나중에 따로 재면 0.5–0.9 %입니다.","cause":"\"부하 아래 따로 돈 두 실행의 비교로는\"","impact":"3D 구성 요소의 정상 열(`thermal.steady3d`): 확립되지 않음: \"영역 부분이 더하는 시간은 등록했으나 미충족입니다\""},
+{"section":"한계","anchor":"한계","text":"- **체적 원천이 있는 대류(위 C4):** 대류 면 가까이의 P1 온도에는 1D 모형에 없는 O(h²) 오차가 있습니다. 0.25, 0.125, 0.0625 mm에서 상승의 2.49e-2, 7.04e-3, 1.92e-3(차수 1.82, 1.87)이고, 가장 고운 메시의 등록 기준은 1e-3이었습니다. 등록했으나 미달입니다(1.92e-3 > 상승의 1e-3). 여기 기록하고 단언하지 않습니다. 같은 메시에서 두 면을 고정하면 1e-14까지 정확합니다. 대류 대신 정확한 열유속을 줘도, galerkin의 `box_mesh`에서도 같은 크기의 오차가 납니다. 그래서 대류 항이 아니라 자연 조건 면 가까이에서 2차 장을 나타내는 P1 사면체의 오차입니다. 열 균형은 3.6e-15까지 맞습니다.","cause":"\"그래서 대류 항이 아니라 자연 조건 면 가까이에서 2차 장을 나타내는 P1 사면체의 오차입니다.\"","impact":"3D 구성 요소의 정상 열(`thermal.steady3d`): 확립되지 않음: \"등록했으나 미달입니다(1.92e-3 > 상승의 1e-3)\""}
+]
+}
+}
