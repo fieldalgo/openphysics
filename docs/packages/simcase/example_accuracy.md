@@ -63,7 +63,7 @@ totals do not. So do the flow rates of the first steps of `porous_terzaghi_colum
 
 | Example | Value | The example | True value, and where it comes from | Why it stays |
 |---|---|---|---|---|
-| `motor_bracket_modes` | first four frequencies | 464.8, 924.5, 2769, 3877 Hz | 410, 802, 2426, 3702 Hz: [ten-node tetrahedra](mechanics_connections3d.md#a-motor-on-a-bracket) | links and springs take linear tetrahedra only. The run warns |
+| `motor_bracket_modes` | first four frequencies | 464.8, 924.5, 2769, 3877 Hz | 410, 802, 2426, 3702 Hz: [ten-node tetrahedra](mechanics_connections3d.md#a-motor-on-a-bracket) | the example shows linear tetrahedra; the run warns, and `element_order` 2 removes the error |
 | `plate_laminate_reserve` | lowest reserve factor | 1.757 | about 1.51: 1.631 and 1.570 on 48 and 96 cells a side, continued to size 0 | it is read at the middle of triangles beside the clamped edge, and comes closer only in step with their size |
 | `shell_laminate_cylinder` | lowest reserve factor | 10.77 | about 8.9: 10.10, 9.81 and 9.59 on 1.5, 2 and 2.5 times the cells | the same |
 | `shell_ply_discount_panel` | first ply; ultimate load factor | 1.644; 5.93 | below 1.32; below 4.74 (24 cells a side) | the same. The document accepts the warnings with the amount |

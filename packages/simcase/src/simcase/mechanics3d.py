@@ -2056,8 +2056,8 @@ def _unlocked(doc):
     """What a document on linear tetrahedra is better solved with, as ``_stiff_cells.note`` names it; None: smaller elements only."""
     p = doc.sole_physics()[1]
     if connected.uses(p):
-        if p["type"] == MODES:                          # galerkin's solve_connected_modes_3d takes linear tetrahedra only
-            return None
+        if p["type"] == MODES:
+            return "element_order 2"
         return "ten-node tetrahedra in Python (galerkin's solve_connected_elasticity_3d on a QuadraticMesh3D)"
     if mesh_file.is_file(doc.component):
         return "ten-node tetrahedra in Python (galerkin's solve_elasticity_3d on a QuadraticMesh3D)"
@@ -2385,13 +2385,14 @@ def _check_held(doc, mesh, fixed, route):
         check_rigid_motions(doc, mesh, fixed, route)
 
 
-def _connect(doc, mesh, built, axes, traction=None, load_mesh=None):
-    """The ``mechanics_connections3d.Model`` of a document with bolts or connections, else None. The joints are checked."""
+def _connect(doc, mesh, built, axes, traction=None, load_mesh=None, quadratic=None):
+    """The ``mechanics_connections3d.Model`` of a document with bolts or connections, else None. The joints are checked.
+    ``quadratic``: ``quadratic_space`` of the mesh."""
     connected.check_joints(doc.sole_physics()[1], mesh, f"physics.{doc.sole_physics()[0]}")
     if not connected.uses(doc.sole_physics()[1]):
         return None
     return connected.model(doc, mesh, built, axes, traction, mesh if load_mesh is None else load_mesh,
-                           _modes_bound(), check_size)
+                           _modes_bound(), check_size, quadratic)
 
 
 @mesh3d_locking.reported
@@ -2803,7 +2804,7 @@ def check_modes3d(document, mesh) -> None:
     quadratic = quadratic_space(doc, mesh)
     fixed, _by_key, axes = _held_components(doc, mesh, route, built, quadratic)
     _check_mode_count(doc, mesh, fixed, quadratic)
-    _connect(doc, mesh, built, axes)
+    _connect(doc, mesh, built, axes, quadratic=quadratic)
 
 
 @mesh3d_locking.reported
@@ -2815,8 +2816,8 @@ def _solve_modes(doc, mesh, route, built, t_mesh, verbose):
     quadratic = quadratic_space(doc, mesh)
     fixed, supports, axes = _held_components(doc, mesh, route, built, quadratic)
     _check_mode_count(doc, mesh, fixed, quadratic)
-    model = _connect(doc, mesh, built, axes)
-    if quadratic is not None:                    # linear tetrahedra are judged by the solve
+    model = _connect(doc, mesh, built, axes, quadratic=quadratic)
+    if quadratic is not None and model is None:  # linear tetrahedra are judged by the solve
         mesh3d_locking.warn(doc, quadratic, fixed, THIN_PLATE)
     kwargs = modes_inputs(doc, mesh, fixed)
     t_mesh += time.perf_counter() - t0
@@ -2828,7 +2829,7 @@ def _solve_modes(doc, mesh, route, built, t_mesh, verbose):
                 modes = solve_structural_modes_3d(mesh if quadratic is None else quadratic, **kwargs)
         else:
             from galerkin.structural_connections3d import solve_connected_modes_3d
-            with mesh3d_locking.from_solver(doc, _unlocked(doc)), _stiff_cells.engine_locking(doc, "mesh.element_size"):
+            with mesh3d_locking.from_solver(doc, _unlocked(doc) if quadratic is None else None), _stiff_cells.engine_locking(doc, "mesh.element_size"):
                 modes = solve_connected_modes_3d(model.mesh, **kwargs, **model.kwargs)
     except ValueError as exc:
         if model is not None:

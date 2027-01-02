@@ -371,18 +371,17 @@ def jump_energy(mesh, displacement, youngs_modulus, poisson_ratio, *, connected=
 def warn_locking(mesh, displacement, youngs_modulus, poisson_ratio, stacklevel=3, *, loads=False, limit=None, connected=None):
     """Warn when modes (count, nodes, 3) on linear tetrahedra, or with ``loads`` static responses, are much too stiff. Quadratic meshes pass.
     ``limit``: the part above which responses warn, ``STATIC_LOCKING`` when None. ``connected``: that of
-    ``jump_energy``; the advice is then a finer mesh, because these modes take linear tetrahedra only."""
+    ``jump_energy``; the advice is then a QuadraticMesh3D in the same solver."""
     if not isinstance(mesh, Mesh3D) or not len(displacement):
         return
     what = "motions under a load may be several times too small" if loads else "frequencies may be several times too high"
     part, pressure = (float(row.max()) for row in jump_energy(mesh, displacement, youngs_modulus, poisson_ratio, connected=connected))
     advice = ("Use a QuadraticMesh3D (solve_prestressed_modes_3d without a load takes one) or more cells across the thickness" if connected is None else
-              "Use smaller elements, at least 8 across the thickness of a part that bends: modes with connections take linear tetrahedra only")
+              "Use a QuadraticMesh3D, or smaller elements, at least 8 across the thickness of a part that bends")
     if pressure > PRESSURE_LOCKING and pressure > part + 0.1:
         warnings.warn(f"linear tetrahedra are too stiff for this nearly incompressible body: the pressure jumps between elements, so {what}, by an "
                       "amount that cannot be told here, and more cells " + (
-                          "help little. Use a QuadraticMesh3D (solve_prestressed_modes_3d without a load takes one)" if connected is None else
-                          "lower it only slowly. Modes with connections take linear tetrahedra only, so do not rely on these frequencies") +
+                          "help little. Use a QuadraticMesh3D" + (" (solve_prestressed_modes_3d without a load takes one)" if connected is None else "")) +
                       "; the rounding estimate does not contain this error", LockingWarning, stacklevel=stacklevel)
     elif loads and part > (STATIC_LOCKING if limit is None else limit):
         warnings.warn(f"linear tetrahedra are about {part:.0%} too stiff for this body: a load moves it too little by at least roughly that "
