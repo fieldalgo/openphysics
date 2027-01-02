@@ -53,7 +53,7 @@ test('protocol 9 places each instance by its stored placement, qualifies every n
  const r=run(['--plc','--h-mm=2'],pair(undefined,undefined,[k('c5','fixed_temperature',{faces:[F('inst2','side/left')],kelvin:400,unresolved:[]}),
   k('c6','fixed_temperature',{faces:[F('inst3','side/bottom')],kelvin:300,unresolved:[]})]));
  assert.equal(r.ok,true,r.refused);
- assert.equal(r.protocol,11);assert.equal(r.kind,'assembly');
+ assert.equal(r.protocol,12);assert.equal(r.kind,'assembly');
  assert.deepEqual(r.bodies.map(b=>[b.id,b.instance,b.part]),[['inst2:body3','inst2','partdef1'],['inst3:body3','inst3','partdef1']]);
  // protocol 10 (cad_stage7c.md section 1.1): the patch in the assembly's coordinates, outward from inst2
  assert.deepEqual(r.contacts,[{area_mm2:100,bodies:['inst2:body3','inst3:body3'],faces:[[F('inst2','side/right'),F('inst3','side/top')]],

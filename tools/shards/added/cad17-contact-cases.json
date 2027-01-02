@@ -1,0 +1,32 @@
+{
+ "cad_worker_files": {
+  "files": [
+   "tests/simcase/test_cad_contact_runner.py"
+  ]
+ },
+ "durations": {
+  "seconds": {
+   "tests/simcase/test_cad_contact_corpus.py": 5.6,
+   "tests/simcase/test_cad_contact_runner.py": 1130.7
+  }
+ },
+ "slow_tests": {
+  "other_tests_seconds": {
+   "tests/simcase/test_cad_contact_runner.py": 332.0
+  },
+  "tests": {
+   "tests/simcase/test_cad_contact_runner.py::test_case[CT12]": 94.6,
+   "tests/simcase/test_cad_contact_runner.py::test_case[CT13]": 59.8,
+   "tests/simcase/test_cad_contact_runner.py::test_case[CT20]": 70.7,
+   "tests/simcase/test_cad_contact_runner.py::test_case[CT25]": 89.3,
+   "tests/simcase/test_cad_contact_runner.py::test_case[CT31b]": 170.4,
+   "tests/simcase/test_cad_contact_runner.py::test_case[CT4]": 209.7,
+   "tests/simcase/test_cad_contact_runner.py::test_case[CT6]": 104.2
+  }
+ },
+ "memory_files": {
+  "peak_mb": {
+   "tests/simcase/test_cad_contact_runner.py": 3432
+  }
+ }
+}

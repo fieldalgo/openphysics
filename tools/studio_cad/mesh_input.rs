@@ -110,6 +110,16 @@ fn entry_name(key: &str, asked: String, faces: bool, kind: &str) -> Option<Strin
     Some(format!("{}.{kind}.json", step::sha256_hex(all.to_string().as_bytes())))
 }
 
+/// The request part of a `--plc` entry's name: the request as Rust prints it, and for a document with pairs in contact
+/// (protocol 12, whose replies carry those pairs' surfaces) the pairs in name order after it. A document without one
+/// names its entry as before, and two documents that differ in a pair's state keep apart.
+fn asked(request: &plc::Request, pairs: Option<&std::collections::BTreeSet<(String, String)>>) -> String {
+    match pairs {
+        Some(pairs) if !pairs.is_empty() => format!("{request:?} contact {pairs:?}"),
+        _ => format!("{request:?}"),
+    }
+}
+
 fn faces_asked() -> bool {
     super::placement::FACE_GEOMETRY.load(std::sync::atomic::Ordering::Relaxed)
 }
@@ -131,7 +141,8 @@ impl MeshInput {
     /// without a cache, or for a worker built without the hash of its sources.
     pub fn of(keys: Option<&Keys>, request: Option<&plc::Request>) -> Option<MeshInput> {
         let (keys, request) = (keys?, request?);
-        let name = entry_name(&keys.geometry, format!("{request:?}"), faces_asked(), "plc")?;
+        let pairs = super::placement::CONTACT_PAIRS.get();
+        let name = entry_name(&keys.geometry, asked(request, pairs), faces_asked(), "plc")?;
         Some(MeshInput { dir: step::cache()?, name })
     }
 
@@ -217,6 +228,23 @@ pub fn put_conditions(mut reply: Value, fixed: &[FixedTemperature], others: &[St
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_document_without_a_pair_in_contact_names_its_entry_as_before_and_the_pairs_keep_the_others_apart() {
+        let request = &plc::Request::parse(["--plc".to_string(), "--h-mm=2.0".to_string()]).unwrap().unwrap()[0];
+        let before = format!("{request:?}");
+        assert_eq!(asked(request, None), before);
+        assert_eq!(asked(request, Some(&Default::default())), before);
+        let pairs = |list: &[(&str, &str)]| -> std::collections::BTreeSet<(String, String)> {
+            list.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect()
+        };
+        let one = asked(request, Some(&pairs(&[("body3", "body8")])));
+        assert_ne!(one, before);
+        assert_ne!(one, asked(request, Some(&pairs(&[("body3", "body9")]))));
+        // the pairs in name order: the order of the interfaces does not count
+        let two = pairs(&[("body3", "body8"), ("body13", "body3")]);
+        assert_eq!(asked(request, Some(&two)), asked(request, Some(&pairs(&[("body13", "body3"), ("body3", "body8")]))));
+    }
 
     fn document() -> Value {
         json!({"format": "openphysics-cad", "version": 16, "name": "p", "unit": "mm", "next_id": 9,

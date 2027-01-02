@@ -38,6 +38,7 @@ Windows run, with their numbers.
 - [CAD linear structures and thermal stress acceptance (pre-registration)](../packages/simcase/cad_structure_acceptance.md)
 - [CAD coupled physics acceptance (pre-registration)](../packages/simcase/cad_coupling_acceptance.md)
 - [CAD natural frequency acceptance (pre-registration)](../packages/simcase/cad_modes_acceptance.md)
+- [CAD contact acceptance (pre-registration)](../packages/simcase/cad_contact_acceptance.md)
 - [CAD parameter sweeps, comparison and export acceptance (pre-registration)](../packages/simcase/cad_sweep_acceptance.md)
 - [CAD assembly acceptance (pre-registration)](../packages/simcase/cad_assembly_acceptance.md)
 - [CAD studies on different meshes and field transfer acceptance (pre-registration)](../packages/simcase/cad_transfer_acceptance.md)

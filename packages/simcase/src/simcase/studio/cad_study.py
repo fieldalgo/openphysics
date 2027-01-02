@@ -11,6 +11,7 @@ it synchronously (the job route of ``cad_runs`` does it in steps, with progress 
 The engines are reached through simcase's public API only: ``mesh3d_from_mesher``,
 ``solve_electric3d``, ``solve_steady_heat3d``, ``solve_transient_heat3d`` and ``heat_rates_by_name``.
 """
+import base64
 import copy
 import json
 import math
@@ -438,6 +439,28 @@ def solve_profile(checked):
     return cad_limits.solve_kinds(study, heat), cad_limits.steps_of(study, heat)
 
 
+def solves_contact(checked):
+    """Whether a checked run's structure solves pairs in contact (cad_document_v17.md section 11.5): a structural
+    study with a contact pair whose two bodies it solves."""
+    study = checked.get("study")
+    if not study or study.get("kind") != "structural":
+        return False
+    from .cad_structure import contact_pairs, listed_solid
+    return bool(contact_pairs(checked["model"], listed_solid(checked["prepared"]["solid"], study.get("bodies"))))
+
+
+def contact_line(checked):
+    """The contact argument of ``cad_limits.time_s`` for a checked run (cad_document_v17.md section 11.10): False
+    without a pair in contact, "held" where a group of bodies in one is held in some direction by the contact alone
+    (``cad_structure.held_by_contact``), else True."""
+    if not solves_contact(checked):
+        return False
+    from .cad_structure import contact_pairs, held_by_contact, listed_solid
+    elastic = listed_solid(checked["prepared"]["solid"], checked["study"].get("bodies"))
+    return "held" if held_by_contact(checked["model"], elastic, checked["bonded"],
+                                     contact_pairs(checked["model"], elastic)) else True
+
+
 def solves_once(checked):
     """Whether a checked study run solves each of its parts once, on one mesh: the runs whose expected time, and a first-order
     structure's memory, are taken with a factor of 1.2 (``cad_limits.TIME_FACTOR``, ``FIRST_ORDER_MEMORY_FACTOR``). A coupled
@@ -606,7 +629,7 @@ def _estimate_one(doc, study_id, h_mm, curve_tolerance_mm, element_order=1):
     if refusal:
         return refusal
     tetrahedra, nodes = cad_limits.before_meshing(expected)
-    solve_s = cad_limits.expected_time_s(kinds, expected, steps, once)
+    solve_s = cad_limits.expected_time_s(kinds, expected, steps, once, contact=contact_line(checked))
     counts, loop, kept_loop = coupled_iterations(checked) if study_id is not None else None, None, False
     # memory_advice_mb (v14 section 9): advice beside the version 12 memory_mb, which alone refuses
     # cad_document_v16.md section 21.2: the count the figures scale (rounded up) and the factor, after the figures
@@ -982,7 +1005,7 @@ def inputs_of(checked):
     if study["kind"] in STRUCTURAL_KINDS:
         from . import cad_structure
         inputs = cad_structure.solver_inputs(checked["model"], study, checked["prepared"]["solid"], checked["bonded"],
-                                             checked["heat"], checked["axes"])
+                                             checked["heat"], checked["axes"], checked["prepared"].get("settings"))
         if checked.get("unused_conditions"):
             inputs["unused_conditions"] = list(checked["unused_conditions"])   # cad_document_v16.md section 18.5
         return inputs
@@ -1045,6 +1068,8 @@ class Mesh:
         renumber[[index[b] for b in keep]] = np.arange(len(keep))
         out.regions, out.bodies = renumber[self.regions[cells_kept]], keep
         out.source, out.whole, out.bonded = self.source[used], used, self.bonded
+        out.contact_pairs = self.contact_pairs                 # the rows of a kept tag are all kept, in order
+        out.parent = self                                      # the whole split mesh, for contact_shared_refusal
         out.whole_cells = np.flatnonzero(cells_kept)           # each kept tetrahedron's number in the whole mesh
         pair = lambda tag: tuple(tag[1:].split("|", 1)) if tag.startswith("~") else None
         inside = lambda tag: pair(tag) is not None and all(b in keep for b in pair(tag))
@@ -1788,6 +1813,17 @@ def _record_surface(s, solid, key):
                        temperature_max=dict(value=s["temperature_range"][1], unit="K"))
     for key, value in s.get("stress_ranges", {}).items():
         surface[key] = dict(value=value, unit="Pa")
+    if "contact_pressure" in s:                          # cad_document_v17.md section 11.8
+        surface["contact_pressure"] = s["contact_pressure"]
+        for key, value in s["contact_ranges"].items():
+            surface[key] = dict(value=value, unit="Pa")
+        nodes = np.frombuffer(base64.b64decode(s["nodes"]), dtype="<f8").reshape(-1, 3)
+        origin = np.asarray(surface["origin_m"], dtype=np.float64)
+        unpack = lambda e: np.frombuffer(base64.b64decode(e), dtype="<u4")       # noqa: E731
+        surface["contact_faces"] = {tag: dict(positions=cad_replay._packed((nodes[unpack(f["nodes"])] - origin)
+                                                                           .astype(np.float32), "<f4"),
+                                              indices=f["indices"], pressure=f["pressure"], displacement=f["displacement"])
+                                    for tag, f in s["contact_faces"].items()}
     return surface
 
 

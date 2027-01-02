@@ -213,6 +213,7 @@ warning W-P1-LOCKING at mesh.subdivision_count
 | 코드 | 뜻 | 할 일 | 자세히 |
 |---|---|---|---|
 | `W-SMALL-STRAIN` | 작은 변형률 이론의 해가 그 이론이 성립하지 않을 만큼 크게 돌거나 변형되거나 좌굴에 가까움. | 대변형 종류를 쓰세요. 예: `mechanics.hyperelasticity3d`, `mechanics.frame_large_displacement3d` | [frame3d › 실행이 자기 답에 대해 알리는 것](../packages/simcase/frame3d.md#실행이-자기-답에-대해-알리는-것) |
+| `W-THERMAL-BUCKLING` | 얇은 부품이 그 온도에 이르기 전에 좌굴하는데 선형 풀이는 이를 보이지 못함: 실제 처짐은 훨씬 큼. | 부품의 한 끝을 미끄러지게 하거나, 더 두껍게 또는 짧게 하거나, 온도 변화를 메시지의 값보다 작게 하세요 | [mechanics_thermoelastic3d › 얇은 부품의 좌굴](../packages/simcase/mechanics_thermoelastic3d.md#얇은-부품의-좌굴) |
 | `W-CHANNEL-DEFORMED` | 부품이 변형해 유체가 지나는 통로의 폭이 3 % 넘게 바뀌는데, 유동은 변형하지 않은 통로에서 풀었음. | 변형한 형상에서 유동을 다시 풀거나 부품을 더 단단하게 하세요 | [multiphysics_document › 유체가 부품을 미는 힘](../packages/simcase/multiphysics_document.md#유체가-부품을-미는-힘) |
 | `W-PEAK-BETWEEN-TIMES` | 과도 연구의 가장 큰 열응력이 결과에 구조를 풀어 담지 않은 시각이나 연구 시각 사이에 있거나 있을 수 있음: 담은 시각의 최댓값이 1 % 넘게 작거나 작을 수 있음. 어느 쪽인지는 메시지에 있음. | 메시지의 시각을 `study.structure_time`이나 `study.time`에 더하거나, `study.structure_time`을 지우세요 | [multiphysics_document › 켜고 끄는 전류](../packages/simcase/multiphysics_document.md#켜고-끄는-전류) |
 | `W-DEFLECTION-LARGE` | 변위가 두께보다 커서 솔버가 가정한 작은 변위를 벗어남. | 처짐이 두께만큼 커진 뒤의 하중 계수는 쓰지 마세요 | [mechanics_laminate › 결과](../packages/simcase/mechanics_laminate.md#결과) |
@@ -273,6 +274,7 @@ warning W-P1-LOCKING at mesh.subdivision_count
 | `W-CONTACT-MISSED` | 접촉 짝의 두 면이 종속 절점 사이에서 겹치는데 접촉력이 없거나 모자람. 또는 두 면이 마주 보지 않음. | 두 접촉 경계의 요소를 줄이고, 두 면이 마주 보는지 확인하세요 | [mechanics_contact3d › 실행](../packages/simcase/mechanics_contact3d.md#실행) |
 | `W-CONTACT-COARSE` | 접촉 자리에 요소가 모자라 힘도 틀릴 수 있음, 또는 오목한 면의 평평한 조각이 만들었을 수 있는 힘. | 두 접촉 경계의 요소를 줄여 접촉 자리에 절점이 3개 이상 들어가게 하세요 | [mechanics_contact3d › 실행](../packages/simcase/mechanics_contact3d.md#실행) |
 | `W-CONTACT-PRESSURE` | 메시가 접촉력에는 충분하지만 최대 접촉 압력에는 모자람. | 힘은 써도 됩니다. 최대 압력을 얻으려면 두 경계의 요소를 줄이세요 | [mechanics_contact3d › 접촉 영역의 요소 수](../packages/simcase/mechanics_contact3d.md#접촉-영역의-요소-수) |
+| `W-CONTACT-FACETS` | 접촉 짝의 휜 면이 2차 곧은 요소에서 삼각형의 방향을 씀: 가장 큰 접촉 압력이 크게 다를 수 있음(잰 곳에서 5~34 %); 휜 요소가 그것을 줌. | 가장 큰 압력이 필요하면 스터디에 `"element_shape": "curved"`를 쓰세요. 힘은 몇 % 안입니다 | [cad_document_v17 › 11.9 거절과 경고](../packages/simcase/cad_document_v17.md#119-거절과-경고) |
 | `W-CONTACT-RESOLUTION` | 최대 힘에서 형성된 절점이 20개보다 적은 곡면 접촉부(엔진의 검사): 연속체보다 훨씬 뻣뻣함; 닿는 곳의 면을 세분할 것. | 닿는 곳의 면을 잘게 나눠 힘을 받는 절점이 20개 이상 되게 하세요 | [mechanics_explicit3d › 실행 뒤](../packages/simcase/mechanics_explicit3d.md#실행-뒤) |
 | `W-CONTACT-SPHERE-SIZE` | 반지름이 접촉면 변의 중앙값의 두 배보다 작은 강체 구: 면 절점 사이에 앉을 수 있고, 그렇게 성긴 면에서 그 힘은 너무 큼. | 그 경계에 메시지가 준 요소 크기를 쓰세요 | [mechanics_explicit3d › 실행 뒤](../packages/simcase/mechanics_explicit3d.md#실행-뒤) |
 | `W-CONTACT-FACING` | 시작에서 어느 면도 강체 면 쪽으로 60도 안에 돌아 있지 않은 접촉 경계: 그 모서리만 닿을 수 있고, 물체의 나머지는 보이지 않게 면을 지나감. | 표면과 만나는 면의 이름을 쓰세요 | [mechanics_explicit3d › 실행 뒤](../packages/simcase/mechanics_explicit3d.md#실행-뒤) |

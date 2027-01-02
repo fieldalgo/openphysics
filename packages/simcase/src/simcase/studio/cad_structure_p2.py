@@ -59,6 +59,26 @@ _N, _D = _basis(_POINTS)
 _CURVED_N, _CURVED_D = _basis(_CURVED_POINTS)
 
 
+def conical_rule(n):
+    """Barycentric points (n^3, 4) and weights summing to 1 of the conical product rule on the tetrahedron, exact to
+    degree 2 n - 1: galerkin's rule of a contact solve's curved elements (cad_document_v17.md section 11.5)."""
+    from scipy.special import roots_jacobi
+
+    def line(alpha):
+        x, w = roots_jacobi(n, alpha, 0)
+        return (x + 1) / 2, w / 2 ** (alpha + 1)
+    (u, wu), (v, wv), (t, wt) = line(2), line(1), line(0)
+    U, V, T = np.meshgrid(u, v, t, indexing="ij")
+    first, second, third = U.ravel(), (V * (1 - U)).ravel(), (T * (1 - U) * (1 - V)).ravel()
+    weights = np.einsum("i,j,k->ijk", wu, wv, wt).ravel()
+    return np.column_stack([1 - first - second - third, first, second, third]), weights / weights.sum()
+
+
+#: the contact solve's rule on curved elements (27 points, degree 5), the engine's, so that the record's stresses and
+#: works are those of the solve
+CONTACT_CURVED_RULE = conical_rule(3)
+
+
 def _geometry(nodes, tets):
     """Barycentric gradients (T, 4, 3) and volumes (T,) of the straight tetrahedra ``tets[:, :4]``."""
     p = nodes[tets[:, :4]]
@@ -72,7 +92,7 @@ class Lifted:
     """The ten-node mesh of a study's kept mesh (``cad_study.Mesh``) and what the record reads of it. ``placed``
     (``cad_curved.Placed``) gives the edge nodes of a curved study, whose ``mesh`` holds the moved vertices."""
 
-    def __init__(self, mesh, placed=None):
+    def __init__(self, mesh, placed=None, rule=None):
         from simcase import curved_mesh3d, quadratic_mesh3d
         self.mesh, self.placed = mesh, placed
         self.q = quadratic_mesh3d(mesh.galerkin)
@@ -83,8 +103,11 @@ class Lifted:
         self.nodes, self.tets = np.asarray(self.q.nodes), np.asarray(self.q.tets)
         self.edges = np.asarray(self.q.edges)
         self.curved = placed is not None
+        # the curved elements' rule: their own (degree 3), or ``rule`` (points, weights), a contact solve's
+        points, weights = (_CURVED_POINTS, _CURVED_WEIGHTS) if rule is None else rule
+        self._rule = (*_basis(points), np.asarray(weights))
         if self.curved:
-            self.basis, self.vol = _CURVED_N, np.asarray(self.q.volumes())
+            self.basis, self.vol = self._rule[0], np.asarray(self.q.volumes())
             self.body_vol = self.vol
         else:
             self.basis = _N
@@ -102,9 +125,10 @@ class Lifted:
     def points(self, s):
         """Gradients (t, Q, 10, 3) of the shape functions and volumes (t, Q) of the points of the curved
         tetrahedra ``s``."""
-        jacobian = np.einsum("tni,qnk->tqik", self.nodes[self.tets[s]], _CURVED_D[:, :, 1:] - _CURVED_D[:, :, :1])
-        grad = (_CURVED_D[:, :, 1:] - _CURVED_D[:, :, :1]) @ np.linalg.inv(jacobian)
-        return grad, np.linalg.det(jacobian) * _CURVED_WEIGHTS / 6
+        _, deriv, weights = self._rule
+        local = deriv[:, :, 1:] - deriv[:, :, :1]
+        jacobian = np.einsum("tni,qnk->tqik", self.nodes[self.tets[s]], local)
+        return local @ np.linalg.inv(jacobian), np.linalg.det(jacobian) * weights / 6
 
     def area_vectors(self, triangles):
         """``(vectors (F, 3), areas (F,))``: the integrals of the outward normal and of 1 over the faces of the
@@ -256,13 +280,15 @@ def solve(lifted, el, temperature=None):
     return solution, version, prescribed, owner, work, thermal_force, thermal_work
 
 
-def overlaps(lifted, u, contacts):
+def overlaps(lifted, u, contacts, skip=()):
     """Section 10's largest overlap of each separated pair after the solve, in mm, over every node of its two
-    sides, vertex and edge (section 15.3: each side's nodes are its own)."""
+    sides, vertex and edge (section 15.3: each side's nodes are its own). ``skip``: the tags of the pairs in contact,
+    which are meshed apart too but are not separated (cad_document_v17.md section 11.8). A pair with a body the solve
+    leaves out (a study's ``bodies``, cad_document_v16.md section 18) is not measured and not named."""
     mesh, nodes = lifted.mesh, lifted.nodes
     out = {}
     for c in contacts:
-        if c["state"] != "separated":
+        if c["state"] != "separated" or c["tag"] in skip or not all(b in mesh.bodies for b in c["bodies"]):
             continue
         tag, (a, b) = c["tag"], c["bodies"]
         ta, tb = mesh.sides.get(a, {}).get(tag), mesh.sides.get(b, {}).get(tag)
@@ -395,7 +421,8 @@ def structure_values(lifted, inputs, el, solved, load_time):
                                                  *([weight[i]] if weight is not None else [])]) for i in range(3)])
     if inputs["kind"] == "thermo_structural":
         structure.update(load_time_s=load_time, thermal_force_n=thermal_force, thermal_work_j=thermal_work)
-    structure.update(overlaps=overlaps(lifted, u, inputs["heat"]["contacts"]), bodies=per_body,
+    in_contact = {c["tag"] for c in s.get("contacts") or ()}
+    structure.update(overlaps=overlaps(lifted, u, inputs["heat"]["contacts"], in_contact), bodies=per_body,
                      load_work_j=math.fsum(((applied + reaction) * u).ravel()), stress_work_j=math.fsum(work))
     return structure, u, vm, principal
 
@@ -522,10 +549,18 @@ def retry_after_memory_stop(answer, inputs):
     """Whether ``answer`` (a solve child's answer) is a memory stop (CAD_RESULT_LIMIT ``memory``) of an order 2
     structural run whose factorization was not already forbidden: such a run is solved once more with the
     iteration alone (section 15.4). A factorization the guard (cad_fill) let start can still outgrow the limit on
-    a shape that was never measured."""
-    return (isinstance(answer, dict) and answer.get("code") == "CAD_RESULT_LIMIT"
+    a shape that was never measured. A study that solves a pair in contact is solved once more without a factor too
+    (cad_document_v17.md section 11.10: the iteration with PyAMG's two-level cycle, counted first), never factored
+    again, and only where PyAMG loads; at order 1, or without PyAMG, the contact solve has no route without a factor,
+    so its stop stands."""
+    if not (isinstance(answer, dict) and answer.get("code") == "CAD_RESULT_LIMIT"
             and (answer.get("params") or {}).get("reason") == "memory" and not inputs.get(RETRY_KEY)
-            and inputs.get("kind") in ("structural", "thermo_structural") and element_order(inputs["study"]) == 2)
+            and inputs.get("kind") in ("structural", "thermo_structural") and element_order(inputs["study"]) == 2):
+        return False
+    if (inputs.get("structure") or {}).get("contacts"):
+        from simcase import amg_available
+        return bool(amg_available())
+    return True
 
 
 def memory_stop(refusal):
