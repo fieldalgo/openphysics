@@ -366,6 +366,34 @@ def test_ds5_a_refused_point_says_why_and_the_next_is_solved(client):
     assert rows[1]["message"] and rows[1]["numbers"] == [None] * len(rows[1]["numbers"]) and rows[0]["numbers"] != rows[2]["numbers"]
 
 
+def test_every_point_shows_what_its_solve_was_told(client):
+    """A notched bar too coarse for its current, and two bars that touch along an edge: each point has the warning."""
+    meshloom = pytest.importorskip("meshloom")
+    if not meshloom.kernel_available():
+        pytest.skip("meshloom's compiled kernel is not built in this environment")
+
+    def box(name, material, x, y, z):
+        return {"name": name, "type": "box", "material": material, **{f"{a}{e}": v for a, s in zip("xyz", (x, y, z)) for e, v in zip(("min", "max"), s)}}
+    for code, size, element, features in (
+            ("W-CURRENT-RESOLUTION", (6, 1, 2), "1 mm", [box("bar", "good", (0, 6), (0, 1), (0, 2)), box("cut", None, (2.5, 3.5), (0, 1), (0.4, 2))]),
+            ("W-CONTACT-WITHOUT-AREA", (2, 2, 0.25), "0.5 mm", [box("a", "good", (0, 1), (0, 1), (0, 0.25)), box("b", "good", (1, 2), (1, 2), (0, 0.25))])):
+        text = json.dumps({
+            "openphysics": "0.3/multiphysics.1", "name": code, "geometry": {"version": 1, "components": {"c": {
+                "length_unit": "mm", "dimension": "3d", "background": {"material": None}, "features": features,
+                "domain": {f"{a}{e}": v for a, s in zip("xyz", size) for e, v in (("min", 0), ("max", s))}}}},
+            "materials": {"good": {"electrical_conductivity": "1e6 S/m", "thermal_conductivity": "50 W/(m K)"}},
+            "mesh": {"element_size": element},
+            "physics": {"current": {"type": "electric.steady3d", "prescribed_electric_potential": {"x0": "10 mV", "x1": "0 V"}},
+                        "heat": {"type": "thermal.steady3d", "prescribed_temperature": {"x0": "300 K", "x1": "300 K"}}},
+            "couplings": {"heating": {"from": "current.joule_power_density", "to": "heat.heat_source_density", "transfer": "same_mesh"}},
+            "study": {"type": "sweep", "parameter": "physics.current.prescribed_electric_potential.x0", "values": {"unit": "mV", "values": [5, 10]}}})
+        run = started(client, text)
+        assert finished(client, run)["status"] == "done"
+        for k in range(2):
+            told = [d for d in client.get(f"/api/sweep/runs/{run}/points/{k}").json()["diagnostics"] if d["code"] == code]
+            assert len(told) == 1 and told[0]["severity"] == "warning" and told[0]["message"], (code, k)
+
+
 def test_ds5_a_value_the_reader_refuses_is_named_before_anything_is_solved(client):
     checked = client.post("/api/sweep/check", json={"text": swept(
         "multiphysics_heated_slab", "physics.heat1.prescribed_temperature.top", "K", [310, -5, 320])}).json()

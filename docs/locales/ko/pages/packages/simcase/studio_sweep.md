@@ -8,7 +8,7 @@
 [sweep](multiphysics_document.md#sweep-값-하나-여러-지점)과 같은 호출로 풀고 같은 파일을 남기며, 페이지가 따로 계산하는 것은 없습니다.
 
 ```sh
-python -m simcase.studio            # 그다음 http://127.0.0.1:8765/sweep 을 엽니다
+python -m simcase.studio            # 그다음 http://127.0.0.1:8765/sweep 을 열거나, 작업 화면의 "작업 공간 도구"에서 링크를 누릅니다
 ```
 
 ## 쓰는 법

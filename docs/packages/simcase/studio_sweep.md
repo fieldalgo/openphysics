@@ -9,7 +9,7 @@ values of one quantity: a voltage, a speed, a temperature. It is the [sweep](mul
 of `simcase run`, with the same call and the same files, and it computes nothing of its own.
 
 ```sh
-python -m simcase.studio            # then open http://127.0.0.1:8765/sweep
+python -m simcase.studio            # then open http://127.0.0.1:8765/sweep, or press the link under "Workspace tools" in the workspace
 ```
 
 ## Using the page
