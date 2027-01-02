@@ -5,7 +5,7 @@ import {koreanLabel} from './workspace-cad-history.mjs';
 import {workerWhere} from './workspace-cad-worker-info.mjs';
 import {CAD_UNITS,CAD_SURFACES_VERSION} from './workspace-cad-schema.mjs';
 import {faceRole, PATTERN_LIMIT} from './workspace-cad-v8.mjs';
-import {sameGroupWords} from './workspace-cad-contact.mjs';
+import {sameGroup, sameGroupWords} from './workspace-cad-contact.mjs';
 /** The estimate's tetrahedra over what the target sizes alone give at and above which small features set the mesh
  * (stage 8: CAD_MESH_LIMIT then points to clean-up rather than to a larger mesh size). */
 export const FEATURE_BOUND = 2;
@@ -851,11 +851,47 @@ function contactRefusal(p, doc) {
         `바디가 서로 누르는 곳을 ${Number.isFinite(p.iterations) ? `${nk(p.iterations)}번 시도해도 ` : ''}정하지 못했습니다. 가능하면 바디마다 자기 지지 조건으로 잡아 두거나, 맞닿은 면의 메시 크기를 줄여 다시 실행하세요.`];
     // section 11.9: a pair in contact whose two bodies bonded pairs also join (params.bonded, the tags of those pairs)
     case 'contact_same_group': {
-      const joined = (p.bonded ?? []).map(t => pairText(doc, t)).filter(Boolean);
+      // the bonded pairs of the group (params.bonded) and, among them, those that alone part the two bodies
+      const tags = (p.bonded ?? []).filter(t => typeof t === 'string'), split = t => t.replace(/^~/, '').split('|');
+      const bodies = Array.isArray(p.bodies) && p.bodies.length === 2 ? p.bodies : typeof p.pair === 'string' ? split(p.pair) : null;
       const pair = pairText(doc, p.pair ?? p.bodies);
-      if (!pair || !joined.length) return null;
-      const w = sameGroupWords(pair, joined);
+      if (!pair || !tags.length || !bodies) return null;
+      const found = sameGroup(bodies, tags.map(split));
+      const w = sameGroupWords(pair, tags.map(t => pairText(doc, t)), (found ? found.cuts : []).map(e => pairText(doc, e)));
       return [w.en, w.ko];
+    }
+    // section 11.4 and 11.9: the two bodies in contact meet a body the study leaves out (params.left_out) at an edge or
+    // a point, each bonded to it, so their meshes stay joined there
+    case 'contact_shared_edge': {
+      const pair = pairText(doc, p.pair ?? p.bodies), out = shownBodies(doc, (p.left_out ?? []).filter(b => typeof b === 'string'));
+      if (!pair || !out.length) return null;
+      // params.joined: the pairs of listed bodies whose meshes stay joined where they meet the left-out bodies; the
+      // pair itself when direct, other pairs that join its two bodies when not (an older record has none: direct)
+      const ends = Array.isArray(p.bodies) ? [...p.bodies].sort().join('|') : null;
+      const joined = (Array.isArray(p.joined) ? p.joined : [p.bodies]).filter(j => Array.isArray(j) && j.length === 2);
+      const direct = joined.length === 1 && [...joined[0]].sort().join('|') === ends;
+      const them = [andList(out), out.join(', ')], many = out.length > 1, list = joined.map(j => pairText(doc, j));
+      // what to do: adding the left-out body alone joins the two through their bonds into one group (contact_same_group);
+      // a bond of one body of each joined pair to it set to contact or separated parts the meshes there
+      if (direct || !list.length)
+        return [`The pair ${pair} is in contact, but its two bodies are bonded to ${them[0]}, which this study leaves out, and their meshes stay joined where they meet ${many ? 'them' : 'it'}, so the contact cannot be solved. Set a bond between one of the two bodies and ${them[0]} to contact or separated. Adding ${them[0]} under Bodies solved is not enough where both bodies are bonded to ${many ? 'them' : 'it'}: the pair would then be inside one group of bonded bodies.`,
+          `접촉 쌍(${pair})의 두 바디는 이 스터디가 빼 놓은 ${them[1]}에 접합되어 있어, ${many ? '그 바디들과' : '그 바디와'} 만나는 곳에서 두 메시가 이어진 채로 남으므로 접촉을 풀 수 없습니다. 두 바디 가운데 하나와 ${them[1]} 사이의 접합을 접촉이나 분리로 두세요. 두 바디가 모두 ${many ? '그 바디들에' : '그 바디에'} 접합되어 있으면 ${them[1]}을(를) 푸는 바디에 더하는 것만으로는 안 됩니다. 그러면 그 쌍이 접합된 바디의 한 그룹 안에 들기 때문입니다.`];
+      const one = list.length === 1;
+      return [`The pair ${pair} is in contact, but the meshes of ${one ? 'the pair' : 'the pairs'} ${list.join(', ')} stay joined where they meet ${them[0]}, which this study leaves out, and that joins the pair's two bodies, so the contact cannot be solved. Set the bond between ${them[0]} and one body of ${one ? 'that pair' : 'each of those pairs'} to contact or separated. Adding ${them[0]} under Bodies solved is not enough where both bodies of ${one ? 'that pair' : 'a pair'} are bonded to ${many ? 'them' : 'it'}: the pair in contact would then be inside one group of bonded bodies.`,
+        `접촉 쌍(${pair})은 이 스터디가 빼 놓은 ${them[1]}과(와) 만나는 곳에서 메시가 이어진 채로 남는 쌍(${list.join(', ')})을 거쳐 두 바디가 이어지므로 접촉을 풀 수 없습니다. ${them[1]}과(와) ${one ? '그 쌍' : '그 쌍마다'}의 한 바디 사이의 접합을 접촉이나 분리로 두세요. ${one ? '그 쌍의' : '어느 쌍의'} 두 바디가 모두 ${many ? '그 바디들에' : '그 바디에'} 접합되어 있으면 ${them[1]}을(를) 푸는 바디에 더하는 것만으로는 안 됩니다. 그러면 그 접촉 쌍이 접합된 바디의 한 그룹 안에 들기 때문입니다.`];
+    }
+    // section 11.9: the mesh does not follow the first body's CAD face of the pair (params.face, null when the pair's
+    // faces could not be told apart) on params.share of its contact area, where a normal is over 60 degrees off
+    case 'contact_mesh': {
+      const pair = pairText(doc, p.pair ?? p.bodies);
+      if (!pair) return null;
+      const face = typeof p.face === 'string' && p.face ? p.face : null;
+      const pct = Number.isFinite(p.share) && p.share > 0 ? Number((p.share * 100).toPrecision(2)) : null; // over 5 % by the rule: 6.25 reads 6.3, not 6
+      const deg = Number.isFinite(p.angle_deg) ? Number(p.angle_deg.toPrecision(3)) : null;
+      const where = [face ? `face ${face} of the pair ${pair}` : `the touching faces of the pair ${pair}`, face ? `접촉 쌍(${pair})의 면 ${face}을(를)` : `접촉 쌍(${pair})의 맞닿은 면을`];
+      const part = pct === null ? ['', ''] : [`: on ${pct} % of ${face ? "that face's" : 'their'} touching area`, `. ${face ? '그 면' : '그 면들'}의 맞닿은 면적 가운데 ${pct} %에서`];
+      return [`The contact cannot be solved on this mesh: it is too coarse to follow ${where[0]}${part[0]}${part[0] ? '' : '; there'} the mesh's normals are more than 60° from the face's${deg !== null ? ` (up to ${deg}°)` : ''}. Give ${face ? 'that face' : 'those faces'} a smaller mesh size.`,
+        `이 메시로는 접촉을 풀 수 없습니다. 메시가 너무 거칠어 ${where[1]} 따라가지 못합니다${part[1] || '. 그곳에서'} 메시의 법선이 면의 법선에서 60°보다 더 벗어납니다${deg !== null ? `(최대 ${deg}°)` : ''}. ${face ? '그 면' : '그 면들'}의 메시 크기를 줄이세요.`];
     }
     case 'contact_kind':
       return [`A thermo-structural study cannot solve a pair in contact${pairs ? ` (${pairs})` : ''} in this version: contact is not solved together with heat and stress. Set the pair to bonded or separated for this study, or leave one of its bodies out under Bodies solved.`,
@@ -2316,8 +2352,13 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
         return pair(`The supports of ${who} still leave ${one ? 'it' : 'them'} free to move${fe ? `: ${fe}` : ''}. Add a support that holds ${(p.free ?? []).length === 1 ? 'this motion' : 'these motions'}, such as a fixed face or another symmetry plane.`,
           `${kwho}의 지지 조건이 아직 움직임을 막지 못합니다${fk ? `(${fk})` : ''}. 고정 면이나 다른 대칭면처럼 이 움직임을 막는 지지 조건을 더하세요.`, false);
       }
-      return pair(`${who} ${one ? 'has' : 'have'} no support (a fixed support, a prescribed displacement or a symmetry face) on an exposed face, so ${one ? 'it is' : 'they are'} free to move. Add one; bodies that touch without being bonded each need their own.`,
-        `${kwho}의 드러난 면에 지지 조건(고정 지지, 변위 지정, 대칭)이 없어 자유롭게 움직입니다. 하나를 더하세요. 붙지 않고 맞닿은 바디는 각자 지지 조건이 필요합니다.`, false);
+      // version 17 section 11.6: bodies in contact hold each other once one of them is supported; separated ones do not
+      const inContact = new Set(bodies), touching = (doc?.interfaces ?? []).some(i => i?.state === 'contact' && (i.bodies ?? []).every(b => inContact.has(b)));
+      const tail = touching ? ['Add one to at least one of them: bodies in contact can hold each other through the contact once one of them is supported, but separated bodies each need their own.',
+        '그 가운데 적어도 하나에 지지 조건을 더하세요. 접촉한 바디는 하나가 지지되면 접촉으로 서로를 받칠 수 있지만, 분리된 바디는 각자 지지 조건이 필요합니다.']
+        : ['Add one; bodies that touch without being bonded each need their own.', '하나를 더하세요. 붙지 않고 맞닿은 바디는 각자 지지 조건이 필요합니다.'];
+      return pair(`${who} ${one ? 'has' : 'have'} no support (a fixed support, a prescribed displacement or a symmetry face) on an exposed face, so ${one ? 'it is' : 'they are'} free to move. ${tail[0]}`,
+        `${kwho}의 드러난 면에 지지 조건(고정 지지, 변위 지정, 대칭)이 없어 자유롭게 움직입니다. ${tail[1]}`, false);
     }
     case 'CAD_STRUCTURE': {
       // version 17 section 11.9: the refusals of a study with a pair in contact, each with what to do
@@ -2374,6 +2415,21 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
         `면 ${list(faces)}에 서로 다른 고정 온도가 있고 모서리나 점에서 만납니다. 같은 온도를 주거나 한쪽을 다른 종류로 바꾸세요.`, false);
     }
     case 'CAD_HEAT':
+      // a solve child that ended without answering (cad_memory.worker_refusal): the error its stderr gave, and a
+      // galerkin that does not match this simcase named as such; the English as the server writes it
+      if (p.reason === 'worker_failed' && typeof p.error === 'string') {
+        const g = p.galerkin;
+        if (g && typeof g === 'object') {
+          const same = g.installed != null && g.required === `galerkin==${g.installed}`;
+          const en = same ? `the installed galerkin ${g.installed} is an older build than this simcase needs`
+            : `the installed galerkin ${g.installed ?? '(unknown version)'} does not match this simcase, which needs ${g.required ?? 'its own galerkin'}`;
+          const ko = same ? `설치된 galerkin ${g.installed}은(는) 이 simcase가 필요로 하는 것보다 오래된 빌드입니다`
+            : `설치된 galerkin ${g.installed ?? '(버전 모름)'}이(가) 이 simcase에 맞지 않습니다(${g.required ?? '함께 나온 galerkin'} 필요)`;
+          return pair(`The study worker did not finish: ${en}; reinstall them together (${p.error}).`,
+            `스터디 작업이 끝나지 않았습니다: ${ko}. 둘을 함께 다시 설치하세요(${p.error}).`, false);
+        }
+        return pair(`The study worker did not finish: ${p.error}.`, `스터디 작업이 끝나지 않았습니다: ${p.error}.`, false);
+      }
       if (p.reason === 'balance') {
         // error_rel: |Σ nodal heat| / Σ |nodal heat|, refused above 1e-10, so usually tiny: shown in
         // percent, in scientific notation below 0.01 %

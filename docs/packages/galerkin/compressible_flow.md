@@ -64,6 +64,16 @@ nothing beyond NumPy and SciPy.
   other, since strong waves and a fast stream into a lighter gas do raise it. The pressure itself is not a criterion: stagnation,
   reflected shocks and blasts exceed the supply rightly. Not judged: viscous runs, and runs with a `SubsonicVelocityInflow` or
   `SubsonicMassFluxInflow`, whose entropy follows the pressure inside. Smaller errors pass: this finds a flow that has broken up, not one that is inaccurate.
+  A run whose state broke up at some step and no longer does at the end is judged at the end: if gas flows in on
+  the whole through a `SubsonicOutflow` over the last tenth of the run, it is refused the same way, since such an
+  outflow fixes only the pressure and the gas that enters is not determined (a Mach 2 duct held at 20 times its
+  inflow pressure, where the gas behind the shock moves inward: the answers changed with the time step, and one
+  step was refused). The inflow is the mean of the steps' mass flows weighted by their lengths, and it counts where
+  it exceeds 1e-3 of ρc times the outflow's length (ρc of the cells next to it at the end; the same 1e-3 of the
+  sound speed that counts an entering edge), so a trace entering one outflow while others carry the flow out is not
+  one. Otherwise it returns with a `RuntimeWarning` that names the time and the rule (`W-FLOW-BROKE-UP` in a
+  document): solve again with smaller steps and compare. Viscous runs and runs with a `SubsonicVelocityInflow` or
+  `SubsonicMassFluxInflow` are not judged, so they have neither this refusal nor this warning.
 - **Steady flows** are reached by time marching to an end time you choose. `density_residual` (the area-weighted RMS
   of `d rho/dt` at the start of every step) shows how far the density is from steady; it says little about a
   viscous layer still developing at nearly constant density (Couette at 5 % of its viscous time: 2e-6, while the
@@ -194,7 +204,17 @@ supersonic exit. Start a nozzle from a state that the back pressure decides, and
 started supersonic at a back pressure that should hold a shock inside used to keep its supersonic exit.
 
 **Gas entering through a `SubsonicOutflow`** (its inside state moving inward by more than 1e-3 of the sound speed)
-is counted in `outflow_backflow_edge_stages`, and a `RuntimeWarning` names the tag. **A `SupersonicInflow` given a subsonic state** raises a
+is counted in `outflow_backflow_edge_stages`, and a `RuntimeWarning` names the tag: the temperature and speed of
+that gas are not determined. Move the outflow further away or make it an inflow; or give a pressure at which the gas
+leaves. Where a supersonic flow reaches the outflow, a pressure at or below its normal-shock pressure has no effect
+there (4.5 times the inflow pressure for a Mach 2 duct); a higher one drives a shock upstream, and the gas behind
+that shock still leaves only below the pressure that brings it to rest (8.73 times for the duct). If gas still flows
+in on the whole over the last tenth of the run (the measure above), the warning adds that the answer is not
+determined, and `outflow_net_inflow_by_tag` gives the inflow per tag: a Mach 2 duct at 12 times its inflow pressure
+is not found broken, but its largest pressure at t = 0.5 is 13.5 on 40 cells and 63.9 on 80 where 12 is right. The
+warning alone does not tell a correct run from a wrong one (O3): the duct at 8 times its inflow pressure gives the
+exact shock and is warned, because some gas enters while the shock settles; it lacks that sentence, which the ducts
+at 9, 10 and 12 carry. **A `SupersonicInflow` given a subsonic state** raises a
 `RuntimeWarning` with the tag: every variable is fixed there, which is too much for a subsonic inlet (use
 `SubsonicInflow`). A supersonic free stream along the boundary (a far-field side) is not warned.
 
@@ -463,6 +483,9 @@ most gates are slow tests.
 | S1 | Refusals and positivity | refused before stepping; a non-positive state raises `CompressibleFlowPositivityError` with its place | every case: met |
 | D1 | Repeated runs | bit-identical | met |
 | T1 | Cost, one thread | R1 at 1/400 ≤ 120 s; each test file's default (non-slow) selection ≤ 120 s | R1 at 1/400: 84 s and 86 s alone (121 s with two other runs, 165 s with five); each file's default selection ≤ 30 s (re-measured 2026-12-23: six of the twelve files have non-slow tests, the longest `injections` at 29.7 s, 58.5 s in all): met |
+| O1 | A Mach 2 duct (ρ 1.4, p 1, sound speed 1) held at 6 and 8 times its inflow pressure by a `SubsonicOutflow` (below the outflow limit 8.734), 40 × 4 and 80 × 8, to t = 0.6 | the shock (where p crosses (1 + p_b)/2 on the middle row) within 0.025 of the Rankine–Hugoniot position on the fine mesh and no further off than on the coarse; the state behind within 1 % on the fine mesh; net outflow at the end; gas entering only before t = 0.05; not found broken | shock 0.05 and 0.10 cells off (6), 0.08 and 0.15 cells (8); the state behind within 0.55 % and 0.09 % (6), 0.2 % and 0.07 % (8); net outflow +0.195 and +0.182 (exact 0.193), +0.052 and +0.053 (exact 0.054); gas entered in 3 steps before 0.0061 s (8, coarse): met |
+| O2 | The duct at 20 (above the limit: the gas behind the shock moves inward at 1.26 times the inflow's sound speed) | refused | found broken at t = 0.263 s by the entropy rule, 22.7 kg/(s m) entering at the end: refused, met |
+| O3 | The backflow warning on the ducts of O1 at 8 and 8.5, and on a backward-facing step whose vortex reaches the outflow (the outflow 1.0 step lengths behind it) | quiet on the ducts below the limit and given on the step: a share of entering gas that separates them | the duct at 8 warned: 238 edge-stages, all while the shock settles (40 × 4), an entering share of 0.0183 of the outflow (80 × 8); at 8.5 a share of 0.187 (gas entering until 0.079 s); the step 0.0038, its answer 10.8 % apart between a short and a long duct. **Registered, not met**: no share separates them; the warning is kept for any entering gas, and its words say that the answer depends on that gas |
 | (a)–(f) | Injected defects | (a)–(e) detected | (a) HLLC star speed sign: refused (R1 does not finish); (b) limiter ignored: R2 L1 5.2e-2 > 5e-2; (c) SubsonicInflow normal flipped: F1 8.5e-2; (d) RK3 weight: V1 diverges; (e) γ for γ − 1: refused at the first step: all detected. (f) remedy off: K1 0.078 > 1e-3, reported (the remedy's own value also exceeds the bound) |
 
 **K1, not met.** On structured split-square triangles the moving Mach-6 shock drives a transverse velocity of its

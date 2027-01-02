@@ -460,7 +460,7 @@ four graded meshes of 1.80 to 2.01 cells, two of them not seen before, at 0.85 a
 
 | Criterion | Gate | Measured |
 |---|---|---|
-| P1 at 1.02 | warned, on the extrapolated path | 4 of 4 (extrapolated onsets 1,732 to 1,818, against the true 1,703) |
+| P1 at 1.02 | warned, on the extrapolated path | 4 of 4; the extrapolated onset is 1.009 to 1.012 of the true 1,703 (the decision is on the gravity fraction s; the printed 1,732 to 1,818 are s times the run's Rayleigh estimate, which the coarse mesh's spurious flow raises 0.6 to 5.5 %) |
 | P2 at 0.85 | no `W-REST-ABOVE-ONSET` | none in 4; each is noted (`I-REST-BETWEEN-ONSETS`) |
 | P3 not at rest | listed, not counted | none |
 
@@ -495,7 +495,8 @@ four graded meshes of 1.80 to 2.01 cells, two of them not seen before, at 0.85 a
   (h = 10 W/(m² K)) or heated by 20 W/m², although the mesh check measures only 1.7 % and 0.26 % there (below its
   2.3 %).
 - The onset read from a coarse mesh is extrapolated only from 1.8 volume-weighted cells along g. Between 1.8 and 2
-  cells the extrapolation is not calibrated (the cube's calibration starts at 2). A regular box mesh with 2 cells
+  cells the extrapolation is not calibrated (the cube's calibration starts at 2); on four graded meshes of 1.8 to
+  2 cells it read about 1 % high, so a rest within about 1 % above its onset can still be noted. A regular box mesh with 2 cells
   along g reads 1.59 to 1.97 (1.67 to 1.97 after the fluid's corners are split), so most such meshes are now warned as
   not measured where they were extrapolated before.
 - The count assumes cells of about equal size in all directions. With cells much taller along g than across, the

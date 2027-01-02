@@ -127,6 +127,7 @@ wedge.summary()["step_ratio"]             # 잰 걸음 수 / 예측 걸음 수
 | `W-EXTRAPOLATED-INFLOW` | 검증: 초기 상태가 `supersonic_outflow` 면으로 1e-3 c에서 c 사이로 들어옴. 실행: `extrapolated_inflow_edge_stages` > 0 | 같음 |
 | `W-OUTFLOW-PRESSURE-IGNORED` | 검증: 초기 상태가 `subsonic_outflow` 면을 초음속으로 떠나고 압력이 수직 충격파 압력보다 높지 않음, 또는 카벙클 처방을 켠 채 그 1.03배 안(아래의 붙잡히는 구간). 실행: `ignored_outflow_pressure_edge_stages` > 0 | `physics.<n>.subsonic_outflow.<b>.pressure` |
 | `W-OUTFLOW-BACKFLOW` | 검증: 초기 상태가 `subsonic_outflow` 면으로 들어옴. 실행: `outflow_backflow_edge_stages` > 0 | `physics.<n>.subsonic_outflow.<b>` |
+| `W-FLOW-BROKE-UP` | 실행: 엔진이 어떤 걸음에서 유동이 무너진 것(엔트로피나 전엔탈피가 초기 상태와 유입이 주는 범위 밖)을 찾았고 끝까지 그 범위 안으로 돌아왔으며, 마지막 1/10 동안 아음속 유출로 순 유입이 없음(그런 실행은 E-SOLVE-STOPPED로 거절); 문구가 시각과 규칙을 적음: 더 작은 `scheme.courant_number`로 다시 풀어 비교하세요 | `physics.<n>` |
 | `W-OUTFLOW-SHOCK-HELD` | 실행: 유출 압력이 미는 충격파가 메시에 붙잡혔을 수 있다고 엔진이 끝에 경고함(네 셀 안의 기체가 아직 그쪽으로 초음속이고, 압력이 그 기체에 미는 충격파가 끝까지 두 셀보다 더 상류로 움직였어야 함); `accept`로 인정하면 `run --strict`는 0으로 끝남 | `physics.<n>.subsonic_outflow.<b>.pressure` |
 | `W-INFLOW-CLIPPED` | 실행: `clipped_inflow_edge_stages` > 0 | `physics.<n>.subsonic_inflow.<b>` |
 | `W-INFLOW-SHOCKED` | 실행: `shocked_inflow_edge_stages` > 0, 충격파가 `supersonic_inflow`에 닿음(아래). 문구는 변의 초음속 진입 모서리 중 끝에서 조건을 못 지키는 수와, 판정 구간의 변 질량 유량을 지정 상태의 유량과 비교해 줍니다 | `physics.<n>.supersonic_inflow.<b>` |

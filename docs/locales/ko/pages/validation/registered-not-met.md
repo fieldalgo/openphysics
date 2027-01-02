@@ -537,6 +537,10 @@
   - **원인:** "분할 정사각형에서는 경계 삼각형의 평균이 모서리 맞은편 삼각형보다 벽을 따라 h/3 떨어진 곳에 있어서, 외삽한 유령 상태가 안쪽 법선 방향으로 균일한 흐름에서도 정확하지 않습니다"
   - **다음 조치:** "기체가 들어오는 곳에는 상태를 주세요 (`SupersonicInflow`)."
   - **영향:** 2D 압축성 유동: 이상기체의 Euler·Navier–Stokes 방정식: 확립되지 않음: "n = 200에서 L1 rel(ρ) 차이 ≤ 3.0e-2"
+- **항목** ([검증](../packages/galerkin/compressible_flow.md#검증)): Id: O3; 사례: O1의 8과 8.5의 관, 그리고 소용돌이가 유출에 닿는 뒤보는 계단(유출이 계단 길이 1.0 뒤)의 역류 경고; 판정 기준: 한계 아래의 관에서는 조용하고 계단에서는 경고: 둘을 가르는 유입 몫; 측정: 8의 관 경고: 238 edge-stage, 모두 충격파가 자리 잡는 동안(40 × 4), 유출의 0.0183인 유입 몫(80 × 8); 8.5에서 몫 0.187(0.079 s까지 들어옴); 계단 0.0038, 짧은 관과 긴 관의 답이 10.8 % 다름. **등록, 미충족**: 어떤 몫도 둘을 가르지 못함. 경고는 들어오는 기체가 있으면 그대로 두고, 그 문구가 답이 그 기체에 달렸다고 말함
+  - **원인:** "어떤 몫도 둘을 가르지 못함"
+  - **다음 조치:** "경고는 들어오는 기체가 있으면 그대로 두고, 그 문구가 답이 그 기체에 달렸다고 말함"
+  - **영향:** 2D 압축성 유동: 이상기체의 Euler·Navier–Stokes 방정식: 확립되지 않음: "한계 아래의 관에서는 조용하고 계단에서는 경고: 둘을 가르는 유입 몫"
 - **항목** ([검증](../packages/galerkin/compressible_flow.md#검증)): **K1, 미충족.** 정렬된 분할 정사각형 삼각형에서는 움직이는 마하 6 충격 자체가 벽 근처에 가로 속도를 만듭니다(대각선이 만나는 위쪽 벽을 따라 충격 면이 앞서 나감). 그래서 등록한 측정은 잡으려던 홀짝 불안정을 따로 떼어 내지 못합니다. nx = 100의 1차 HLLE도 0.075–0.09입니다. *사후*: ±1e-6 h 흔들기가 없는 같은 실행과의 차이는 대책을 켜면 충격 속도의 2.8e-7, 끄면 9.2e-8 이하라 흔들기가 자라지 않습니다. 테스트는 이것(≤ 1e-5)을 회귀 방지로 확인합니다. 혼합 플럭스는 벽 효과를 줄이지 않고 키웁니다(0.244 대 0.078).
   - **원인:** "정렬된 분할 정사각형 삼각형에서는 움직이는 마하 6 충격 자체가 벽 근처에 가로 속도를 만듭니다"
   - **다음 조치:** 문서에 없음
@@ -3621,6 +3625,17 @@
   - **다음 조치:** "3D에는 `iteration_limit`을 600 정도로 주고, 수렴은 `compliance`로도 판단하세요."
   - **영향:** 3D 위상 최적화: 최소 순응도: 확립되지 않음: "300번에서 Q6c 미충족"
 
+### [transient_buoyant_flow.md](../packages/galerkin/transient_buoyant_flow.md)
+
+- **항목** ([검증](../packages/galerkin/transient_buoyant_flow.md#검증)): 확인: T9; 문제: 8:1 공동(아래), 등급 32 × 128, τ_ref/200, Table III No. 31에 대해; 기준: 주기 ≤ 1e-3; 평균 Nu ≤ 1e-3; 평균 u1 ≤ 5e-3; 평균 θ1 ≤ 2e-3; u1, θ1, Nu의 최고–최저 진폭 ≤ 3e-2; 잰 주기 전에 그 수준이 정상 주기에 이름; 측정: 주기 5.6e-4, Nu 2.5e-6, u1 1.2e-3, θ1 3.1e-5; 진폭 9.2e-3, 8.8e-3, 8.1e-3; 그 수준은 정상 주기에 이르지 못한 채 20주기 상한에 닿음(길이 9.7e-5 대 1e-5, 진폭 8.0e-4 대 1e-4): 등록했으나 충족하지 못함
+  - **원인:** "어느 수준도 20주기 상한 안에 등록한 정상 주기 판정을 통과하지 못했습니다"
+  - **다음 조치:** "그 판정을 통과하려면 등록한 것보다 긴 상한이 필요합니다."
+  - **영향:** 2D 과도 부력 유동: 시간에 따른 층류 자연 대류(Boussinesq): 확립되지 않음: "등록했으나 충족하지 못"
+- **항목** ([8:1 공동(T9–T12): 연구](../packages/galerkin/transient_buoyant_flow.md#81-공동t9t12-연구)): - **T9는 등록했으나 충족하지 못했습니다.**
+  - **원인:** "어느 수준도 20주기 상한 안에 등록한 정상 주기 판정을 통과하지 못했습니다"
+  - **다음 조치:** "그 판정을 통과하려면 등록한 것보다 긴 상한이 필요합니다."
+  - **영향:** 2D 과도 부력 유동: 시간에 따른 층류 자연 대류(Boussinesq): 확립되지 않음: "등록했으나 충족하지 못"
+
 ### [transient_conjugate_heat.md](../packages/galerkin/transient_conjugate_heat.md)
 
 - **항목** ([시간에 따른 자료](../packages/galerkin/transient_conjugate_heat.md#시간에-따른-자료)): Id: P4; 경우: 같음; 기준: 열이 정확한 값에서 기법의 허용오차 안, `relative_tolerance`로 읽음; 측정: `1e-6`: **등록, 미충족**(기본 상한에서 −5.0e-5, 5 s에서 −6.2e-5, 1 s에서 −2.0e-6); 두 허용오차가 `1e-3`이면 기본 상한에서 −3.4e-4, 50 s에서 −1.2e-3
@@ -5594,10 +5609,10 @@
   - **원인:** "시험의 한계가 다른 BLAS, LAPACK, SuperLU 빌드의 반올림"
   - **다음 조치:** "그런 한계와 첫 줄의 계수 4는 아직 정해지지 않았습니다."
   - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: 0.192"
-- **항목** ([플랫폼의 반올림](platform-tests.md#플랫폼의-반올림)): 시험: `tests/galerkin/test_axisymmetric_tm0_lowfreq.py::test_l1_static_field_on_the_axis_patch`; 플랫폼: macOS; 등록 기준: field within 2 (kl)^2 + 1e-8 of (0, -1); 그곳에서 잰 값: 2.03e-8; Linux: 3.6e-15; 판정: 등록, 미충족 (macOS)
+- **항목** ([플랫폼의 반올림](platform-tests.md#플랫폼의-반올림)): 시험: `tests/galerkin/test_axisymmetric_tm0_lowfreq.py::test_l1_static_field_on_the_axis_patch`; 플랫폼: macOS; 등록 기준: field within 2 (kl)^2 + 1e-8 of (0, -1); 그곳에서 잰 값: 2.03e-8: the held values differ from their gradient lift by a few ulp, which the curl part scales by 1/omega^2; Linux: 3.6e-15: there they agree; 1 ulp of difference gives 6.7e-9 at 1 Hz and 9.4e-5 at 0.01 Hz; 판정: 등록, 미충족 (macOS)
   - **원인:** "시험의 한계가 다른 BLAS, LAPACK, SuperLU 빌드의 반올림"
   - **다음 조치:** "그런 한계와 첫 줄의 계수 4는 아직 정해지지 않았습니다."
-  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: 2.03e-8"
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: 2.03e-8: the held values differ from their gradient lift by a few ulp, which the curl part scales by 1/omega^2"
 - **항목** ([플랫폼의 반올림](platform-tests.md#플랫폼의-반올림)): 시험: `tests/galerkin/test_amg_cycle.py::test_a_scalar_cycle_smooths_its_one_by_one_blocks_bit_for_bit`; 플랫폼: macOS; 등록 기준: the sweep equals PyAMG's bit for bit; 그곳에서 잰 값: last bits differ; Linux: equal; 판정: 등록, 미충족 (macOS)
   - **원인:** "시험의 한계가 다른 BLAS, LAPACK, SuperLU 빌드의 반올림"
   - **다음 조치:** "그런 한계와 첫 줄의 계수 4는 아직 정해지지 않았습니다."

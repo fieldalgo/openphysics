@@ -229,7 +229,10 @@ implementation (2026-12-23, with an amendment the same day). The square cases us
 | T6 | beta = 0 with a time-dependent body force, solid layer, 8 × 8, 10 steps: against `solve_transient_navier_stokes` on the fluid sub-mesh | u, p within 1e-8 relative | u 1.7e-15, p 5.2e-16 |
 | T7 | 20 steps of T3a's case (dt T/16) against 10 steps and 10 more from that result | every field and series within 1e-12 relative | 0 (bit for bit) |
 | T8 | scikit-fem 12.0.2, same discretization, written and stored before this engine computed it: the cavity Ra 1e4, 16 × 16, from rest, dt 0.01, 20 steps | u, p (mean-free), T at steps 10 and 20 within 1e-9 of the range | ≤ 1.9e-14 at step 10, ≤ 8.8e-13 at step 20 |
-| T9–T12 | the 8:1 cavity (below) | see below | not run (see the study) |
+| T9 | the 8:1 cavity (below), graded 32 × 128, τ_ref/200, against Table III No. 31 | period ≤ 1e-3; mean Nu ≤ 1e-3; mean u1 ≤ 5e-3; mean θ1 ≤ 2e-3; peak-to-valley u1, θ1, Nu ≤ 3e-2; the level stationary before its measured periods | period 5.6e-4, Nu 2.5e-6, u1 1.2e-3, θ1 3.1e-5; amplitudes 9.2e-3, 8.8e-3, 8.1e-3; the level reached its 20-period cap without being stationary (lengths 9.7e-5 against 1e-5, amplitudes 8.0e-4 against 1e-4): registered, not met |
+| T10 | 8:1, graded 24 × 96, τ_ref/50, /100, /200 | order of the period differences ≥ 1.8 | 2.05 (periods 3.43140, 3.41774, 3.41445): met |
+| T11 | 8:1, every level and the T10 runs | skewness max ≤ 1e-6; Nu_hot = Nu_cold within 1e-6 | ≤ 9.0e-14; ≤ 7.5e-14: met |
+| T12 | 8:1, graded 24 × 96, 32 × 128, 48 × 192 | reported | see the study |
 | T13 | cost | the additions to the default suite ≤ 60 s in total, each default test ≤ 30 s, longer ones `slow` | 41–50 s of pytest wall time for the default tests of this page and T8 together, over two runs on a shared machine with T7 and injection (h) slow (with them 52–61 s under the same load, so they moved: post hoc; earlier, 47 s over two runs on a shared machine, the same tests before the Kelvin-level, heat-balance, jump and input checks took 31 s there at the same time, 33 s on a quiet machine; 54–62 s with T1a in the default suite); slow: T7 and injection (h) 12 s, the jump's order 8 s, T1a and T4 on it 27 s, T1b 2.8 (Ra 1e3), 2.6 (1e5), 10.3 (1e6) and 3.7 min (SUPG), T1c 18 s, T3a 40–52 s, injection (k) 18 s. Since a review (2026-12-23): with the simcase page's default tests the piece took 97 s here (107 s on the reviewer's machine) against a budget of about 45 s, so these moved to `slow` too (post hoc): T2 1.6 s, T3b(ii) 7.1 and 7.5 s, injections (c) 3.4 s and (f) 1.6 s, the Kelvin-level (a) 1.8 s, (b) 2.4 s, (d) 2.3 s, (e) 1.4 s and (l) 3.7 s, and the page's example 2.6 s; the default tests of this page and the simcase page now take 39 s together, single-thread (20 s and 21 s alone); T8 (6.3 s), the independent scikit-fem comparison, stays in the default set, which brings them to about 45 s |
 
 T3a takes about 40 s (four runs, 240 steps), more than the 30 s a default test may take (T13), so it is `slow`
@@ -278,9 +281,52 @@ The driver is `tests/galerkin/transient_buoyant_study.py`; it runs only with `OP
 from the last two levels, writes a restart file (an `.npz` with the last two levels, the step index, the time and the
 series, written to a temporary name and renamed) at least every 25 minutes, and resumes from it on start.
 
-**Status: the study has not been run.** T9–T12 are registered and not yet measured. The driver was run for a few
-steps on graded 24 × 96 (six steps, stopped, resumed from its restart file to nine steps: the skewness stayed
-at rounding, 1e-16, and the balance at ≤ 1.5e-15). One step on each mesh, one thread:
+**Results (2027-01-01).** The study ran on the commit pinned for it: the spin-up, the graded levels 24, 32 and 48
+at τ_ref/200, and the τ_ref/50 and τ_ref/100 runs. Values over the last three periods, with the relative error
+against Table III No. 31 in brackets:
+
+| | graded 24 × 96 | graded 32 × 128 (judged) | graded 48 × 192 (not judged) | reference |
+|---|---|---|---|---|
+| period | 3.41445 (8.6e-4) | 3.41341 (5.6e-4) | 3.41285 (3.9e-4) | 3.4115 |
+| mean u1 | 0.0561791 (3.1e-3) | 0.0562909 (1.2e-3) | 0.0563653 (1.6e-4) | 0.056356 |
+| mean θ1 | 0.265459 (7.9e-5) | 0.265472 (3.1e-5) | 0.265477 (1.3e-5) | 0.26548 |
+| mean Nu | 4.57940 (1.4e-5) | 4.57945 (2.5e-6) | 4.57946 (6.4e-7) | 4.57946 |
+| u1 peak-to-valley | 0.0532564 (2.9e-2) | 0.0543228 (9.2e-3) | 0.0546470 (3.3e-3) | 0.054828 |
+| θ1 peak-to-valley | 0.0415981 (2.7e-2) | 0.0423625 (8.8e-3) | 0.0425946 (3.4e-3) | 0.04274 |
+| Nu peak-to-valley | 0.00692395 (2.5e-2) | 0.00704229 (8.1e-3) | 0.00707940 (2.9e-3) | 0.0071 |
+| mean v1 | 0.462249 | 0.461994 | 0.461921 | — |
+| mean û | 0.239474 | 0.239498 | 0.239505 | — |
+| mean ΔP14 | −0.00167671 | −0.00180021 | −0.00184553 | 0.00185 |
+| ΔP14 peak-to-valley | 0.0199860 | 0.0202767 | 0.0203067 | 0.02038 |
+| drift over the last three periods: lengths; amplitudes (limits 1e-5; 1e-4) | 4.5e-5; 1.8e-3 | 9.7e-5; 8.0e-4 | 5.4e-5; 4.0e-4 | |
+| time per step, three processes together (one Newton solve per step) | 0.95 s | 2.0 s | 6.9–8.8 s | |
+
+- **T9 is registered, not met.**
+  - On the judging mesh every T9 value is within its threshold.
+  - But no level passed the registered stationarity test within the 20-period cap. The period lengths still change by
+    0.5–1e-4 over three periods, and the amplitudes still grow by 2–4e-4 per period
+    (levels 32 and 48; 6–9e-4 on level 24). That is the slow approach of the
+    amplitude expected for this weakly growing oscillation.
+  - Passing the test would need a longer cap than the registered one.
+  - The τ_ref/50 and τ_ref/100 runs of T10 reached their caps without passing it either: lengths 1.1e-4 and 1.4e-5,
+    amplitudes 8.6e-4 and 1.7e-3 over three periods.
+- **Level 48 used the graded mesh.** It ran on the graded 48 × 192, not on the uniform mesh named above, because the
+  driver's `level` phase grades the mesh unless `--uniform` is given. It is not judged in either case.
+- **ΔP14 and the omitted values.** The magnitude of ΔP14 approaches the reference: the relative errors are 9.4e-2,
+  2.7e-2 and 2.4e-3. Its sign is the opposite. A reversed difference convention would explain that, but this was not
+  checked. The driver does not compute ψ1, ω1 or ω̂, so they are not reported.
+- **T4 and injection (l).**
+  - T4(a) holds on every 8:1 run: the per-step balance is ≤ 2.0e-14.
+  - The `report` phase prints `nan` for it, because the stored balance series starts with an empty entry before the
+    first step.
+  - T4(b) and (c) are not computed on these runs, and injection (l) was not run.
+- **Cost (T13).**
+  - At most three single-thread processes ran together.
+  - Along the chain the logged step times sum to about 24 h, within 72 h: spin-up 8.5 h, then the levels 2.4, 3.1 and
+    9.8 h. The 2.4 h of level 24 include repeated steps; the run itself was 4,750 steps.
+  - Peak memory was not measured.
+
+One step on each mesh, one thread, measured before the study:
 
 | Mesh | Unknowns | first step from rest | a BDF2 step | Newton solves per step |
 |---|---|---|---|---|
@@ -290,7 +336,6 @@ at rounding, 1e-16, and the balance at ≤ 1.5e-15). One step on each mesh, one 
 
 (set-up of the system included; peak resident memory 2.0 GB over the three).
 
-The driver computes ψ1, ω1 and ω̂ of T12 not yet: they are not reported.
 
 ## Limits
 

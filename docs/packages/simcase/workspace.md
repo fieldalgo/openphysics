@@ -761,11 +761,18 @@ version; set the pair to bonded or separated for that study, or leave one of its
 structural study solves the contact at either element order and needs no note, but for a pair whose two bodies
 bonded pairs also join into one group (two blocks each bonded to one plate and touching each other): the run is
 refused, since contact is solved between such groups and not inside one, and the form says so before the run, with
-the bonded pairs that join them; set one of them to contact or separated, or the pair to bonded. A sweep says what the study it names does, and a pair with a body the study leaves out is not
+the bonded pairs of that group. It names those that alone part the two bodies: set one of them to contact or
+separated (where a ring of bonded pairs joins them, set enough of them that none still does), or the pair to bonded. A sweep says what the study it names does, and a pair with a body the study leaves out is not
 named.
 
-A structural run with a pair in contact is refused in words that say what to do. A pair inside one group is refused
-before meshing, with the bonded pairs that join it, as the form says before the run. Bodies that their supports and the
+A structural run with a pair in contact is refused in words that say what to do. A mesh too coarse to follow a touching face (the mesh's normals more than 60° from the face's on
+over 5 % of its touching area) is refused with that face named: give it a smaller mesh size. A pair inside one group is refused
+before meshing, with the bonded pairs of its group and what to do, as the form says before the run. In a study
+that leaves out a body both of the pair's bodies are bonded to, their meshes stay joined where they meet it, and the
+run is refused after meshing: set the bond between one of the two and that body to contact or separated (adding the
+body under *Bodies solved* is not enough while both stay bonded to it, since the pair would then be inside one group).
+Where the meshes of other pairs stay joined there and join the pair's bodies through them, the refusal names those
+pairs: set the bond between the left-out body and one body of each to contact or separated. Bodies that their supports and the
 contacts together leave free to move (a block resting on a plate slides and turns on it) are named with the motions
 left free; add a support along them. A load that pulls a body off what holds it cannot be balanced by a contact,
 which only pushes: change the load or add a support that takes it. The way the load pulls it is named when it is plain:
@@ -1553,8 +1560,8 @@ then reading it gives back the document and every record exactly.
 **Refusals.** Studio words each new refusal from its code and parameters in English and Korean.
 
 - **Supports.** A group of bodies without a support on an exposed face is named and told to add a fixed
-  support, a prescribed displacement or a symmetry face; bodies that touch without being bonded each
-  need their own. When the supports still leave a rigid motion free, Studio lists each free motion:
+  support, a prescribed displacement or a symmetry face; separated bodies each need their own, while
+  bodies in contact (version 17) can hold each other through the contact once one of them is supported. When the supports still leave a rigid motion free, Studio lists each free motion:
   moving along an axis, turning about an axis (through the point in mm when the run gives it), or a
   combined turning and moving.
 - **Symmetry faces.** A symmetry face that is not flat, or not normal to the x, y or z axis, is named
