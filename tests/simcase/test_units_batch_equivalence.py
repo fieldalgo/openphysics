@@ -979,7 +979,8 @@ if (HARNESS / "compare.py").is_file():
     #: 333 until the coolant pressure of a multiphysics document
     #: 334 until the five coupled problems
     #: 339 until the cooled chip of a multiphysics document in 2D
-    PHASE3_CORPUS_SIZE = 340
+    #: 340 until the current pulse of a transient multiphysics study
+    PHASE3_CORPUS_SIZE = 341
 
     def test_the_phase3_corpus_size_matches_its_documents():
         """P3-1's corpus count, checked on every run without solving (P3-1 itself runs only on manual

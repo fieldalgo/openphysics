@@ -291,7 +291,8 @@ _BUILTIN_MANIFEST = {
                          "ports": [_out("temperature", "temperature", "K", "node"),
                                    _in("heat_source_density", "joule_power_density", "W/m^3", "element")]},
     "thermal.transient3d": {"field": "heat", "engine": "galerkin", "process": "in_process",
-                            "ports": [_out("temperature", "temperature", "K", "node")]},
+                            "ports": [_out("temperature", "temperature", "K", "node"),
+                                      _in("heat_source_density", "joule_power_density", "W/m^3", "element")]},
     # no temperature output: electric.steady3d, a type of this kind, solves no heat and saves no temperature. It is the
     # one type of the kind that takes part in couplings, and the temperature is what its conductivity is evaluated at
     "joule3d": {"field": "electric", "engine": "galerkin", "process": "in_process",
