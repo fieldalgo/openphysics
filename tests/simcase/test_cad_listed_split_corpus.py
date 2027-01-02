@@ -20,7 +20,7 @@ def test_the_file_is_what_the_builder_writes():
 
 
 def test_cases_and_steps():
-    assert [c["id"] for c in CORPUS["cases"]] == ["LS1", "LS2", "LS3", "LS4", "LS5"]
+    assert [c["id"] for c in CORPUS["cases"]] == ["LS1", "LS2", "LS3", "LS4", "LS5", "LS6"]
     for c in CORPUS["cases"]:
         assert c["status"] == "registered" and c["expect_text"], c["id"]
         labels = [s["label"] for s in c["steps"] if s["op"] == "run"]
