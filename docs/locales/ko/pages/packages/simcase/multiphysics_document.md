@@ -1035,8 +1035,9 @@ k는 그대로입니다. 굴절률 변화가 정확히 0인 삼각형은 재료�
 - 전류가 데우는 `thermal.conjugate3d`의 유동이나 온도가 한도를 넘을 때
 - [과도 스터디](#켜고-끄는-전류)의 이력이 한도를 넘을 때
 
-sweep은 지점마다 따로 봅니다. sweep은 메시를 바꾸지 않으므로 한 지점이 메시 때문에 거부되면 모두 거부됩니다. 메시를 만드는
-동안에는 이벤트가 없으므로, 그때 Studio 등에서 누른 멈춤은 메시가 다 만들어진 뒤에 듣습니다. `simcase validate`는 메시를
+sweep은 지점마다 따로 봅니다. sweep은 메시를 바꾸지 않으므로 한 지점이 메시 때문에 거부되면 모두 거부됩니다. 메시를
+만들기 앞서 누구의 메시인지 명령줄과 `physics_preparing` [사건](#python)으로 알리며, Studio의 3D 사슬 쪽에서는 [메시를 만드는 동안에도](workspace.md#3d-사슬-전기전도--열--열응력)
+멈출 수 있습니다. `simcase validate`는 메시를
 만들지 않아 이런 것을 알리지 못합니다. 풀어야만 아는 것, 예를 들어 분해 한도를 넘는 계를 반복법이 풀지 못하는 것은 지금처럼 그 차례에 나옵니다.
 
 순환은 받아들인 반복이 있어야만 실행합니다. 그 묶음과 정확히 같은 `study.loops` 항목입니다.
@@ -1305,7 +1306,7 @@ sweep에 `run(doc)`을 부르면 `multiphysics_sweep.MultiphysicsSweepResult`가
 돌려줍니다.
 
 `multiphysics.run(doc, on_event=callback)`은 진행 표시를 위해 단계마다 JSON 데이터 dict 하나로
-`callback`을 순서대로 부릅니다. 물리마다 `physics_started`와 `physics_finished`(`seconds` 포함),
+`callback`을 순서대로 부릅니다. 풀기 전에 항목의 메시를 만들 때마다 `physics_preparing`, 물리마다 `physics_started`와 `physics_finished`(`seconds` 포함),
 받아들인 반복에서는 `loop_started`, 잰 잔차마다 `loop_iteration`(`iteration`, `residual`, `unit`),
 `loop_finished`(`iterations`)입니다. sweep은 이 사건들에 `point`를 더하고, 지점마다 앞뒤에
 `point_started`(`point`, `points`, `authored`)와 `point_finished`(`status`, `seconds`, 그리고 이때 이미 `summary.json`에 적힌 그 지점의 항목

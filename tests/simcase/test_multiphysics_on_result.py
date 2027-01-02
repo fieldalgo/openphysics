@@ -60,7 +60,7 @@ def test_or1_without_the_hook_the_run_is_what_it_was():
                               on_result=lambda name, result: handed.append(name))
     strip = lambda events: [{k: v for k, v in e.items() if k != "seconds"} for e in events]
     assert strip(plain_events) == strip(hooked_events)
-    assert [e["event"] for e in plain_events] == ["physics_started", "physics_finished"] * 3
+    assert [e["event"] for e in plain_events] == ["physics_preparing"] * 3 + ["physics_started", "physics_finished"] * 3
     assert all(isinstance(e["seconds"], float) for e in plain_events if e["event"] == "physics_finished")
     assert list(plain.results) == list(hooked.results) == ["dc", "heat", "structure"] == handed
     for name in plain.results:
@@ -79,6 +79,7 @@ def test_or2_each_result_is_handed_over_before_its_finished_event():
                               on_event=lambda e: trace.append((e["event"], e["physics"])),
                               on_result=lambda name, res: trace.append(("result", name, res)))
     assert [(t[0], t[1]) for t in trace] == [
+        ("physics_preparing", "dc"), ("physics_preparing", "heat"), ("physics_preparing", "structure"),
         ("physics_started", "dc"), ("result", "dc"), ("physics_finished", "dc"),
         ("physics_started", "heat"), ("result", "heat"), ("physics_finished", "heat"),
         ("physics_started", "structure"), ("result", "structure"), ("physics_finished", "structure")]

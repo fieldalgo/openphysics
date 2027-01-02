@@ -14,7 +14,7 @@ export const STRINGS=Object.freeze({
   checking:'Checking…',run:'Solve all points',busy:'A sweep is running. Stop it or wait to start another.',
   results:'Results',no_run:'Nothing has been solved yet.',runs:'Sweeps on this computer',remove:'Remove',stop:'Stop',stopping:'Stopping…',
   number:'Number to show',every:'Show every number',csv:'Download table (CSV)',
-  reading:'Reading the document…',solving:'Point {k} of {n} ({value}): solving {physics}{step}',solving_start:'Point {k} of {n} ({value})',iteration:', step {i} of its loop',
+  reading:'Reading the document…',solving:'Point {k} of {n} ({value}): solving {physics}{step}',solving_start:'Point {k} of {n} ({value})',preparing:'Point {k} of {n} ({value}): making the mesh of {physics}',iteration:', step {i} of its loop',
   'run:running':'running','run:done':'finished','run:stopped':'stopped','run:failed':'ended with an error','run:interrupted':'ended with the server',
   finished:'Finished: {done} of {n} points solved in {time}.',finished_refused:'Finished: {done} of {n} points solved in {time}; {refused} could not be solved.',
   stopped:'Stopped. {done} of {n} points were solved and are kept; the others were not solved.',
@@ -44,7 +44,7 @@ export const STRINGS=Object.freeze({
   checking:'확인하는 중…',run:'모든 점 풀기',busy:'지금 푸는 중인 것이 있습니다. 멈추거나 끝난 뒤에 새로 시작하십시오.',
   results:'결과',no_run:'아직 푼 것이 없습니다.',runs:'이 컴퓨터에 남은 것',remove:'지우기',stop:'멈춤',stopping:'멈추는 중…',
   number:'보일 숫자',every:'모든 숫자 보이기',csv:'표 내려받기(CSV)',
-  reading:'문서를 읽는 중…',solving:'점 {n}개 중 {k}번째({value}): {physics} 푸는 중{step}',solving_start:'점 {n}개 중 {k}번째({value})',iteration:', 되풀이 {i}번째',
+  reading:'문서를 읽는 중…',solving:'점 {n}개 중 {k}번째({value}): {physics} 푸는 중{step}',solving_start:'점 {n}개 중 {k}번째({value})',preparing:'점 {n}개 중 {k}번째({value}): {physics}의 메시 만드는 중',iteration:', 되풀이 {i}번째',
   'run:running':'푸는 중','run:done':'끝남','run:stopped':'멈춤','run:failed':'오류로 끝남','run:interrupted':'서버와 함께 끝남',
   finished:'끝났습니다. 점 {n}개 중 {done}개를 {time}에 풀었습니다.',finished_refused:'끝났습니다. 점 {n}개 중 {done}개를 {time}에 풀었고, {refused}개는 풀지 못했습니다.',
   stopped:'멈췄습니다. 점 {n}개 중 푼 {done}개는 남아 있고, 나머지는 풀지 않았습니다.',
@@ -126,6 +126,7 @@ export function runLine(run){
   if(run.now.point===null)return words('reading');
   if((run.now.points?.length??0)>1)return words('solving_several',{done:done+refused,n,points:run.now.points.map(k=>k+1).join(', ')});
   const k=run.now.point,at={k:k+1,n,value:run.values[k]};
+  if(run.now.preparing)return words('preparing',{...at,physics:run.now.preparing});
   return run.now.physics.length?words('solving',{...at,physics:run.now.physics.join(', '),step:run.now.iteration?words('iteration',{i:run.now.iteration}):''}):words('solving_start',at);
  }
  const time=formatTime(run.seconds);

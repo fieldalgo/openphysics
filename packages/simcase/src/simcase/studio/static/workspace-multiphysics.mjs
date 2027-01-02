@@ -409,6 +409,8 @@ export function progressRows(order,doc,events=[],status='running',error=null){
  }
  return rows;
 }
+/** The rows while the mesh of the physics `name` is being made, before anything is solved (null: none is). */
+export const preparingRows=(rows,name)=>name?rows.map(r=>r.state==='waiting'&&r.group.includes(name)?{...r,text:r.group.length>1?`Making the mesh of ${physicsLabel(name)}…`:'Making its mesh…'}:r):rows;
 export function failureText(error,doc){
  if(!error)return '';
  // a 3D chain: the engine's own words, which know why its loop did not settle and what to change

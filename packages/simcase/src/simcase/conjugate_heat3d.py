@@ -1084,6 +1084,7 @@ def _coupling():
     return CouplingHook(prepare=_coupling_prepare, solve=_coupling_solve, check=_coupling_check,
                         outputs=frozenset({"temperature", fluid_load3d.PORT}), solid_part=True, as_sent=frozenset({SOURCE}),
                         start=_coupling_start, settled=_coupling_settled, on_regions=on_regions,
+                        prepares=lambda view: SOURCE in view._resolution.coupled_inputs,
                         before=lambda _state: None)        # ``prepare`` refuses it: the heat source is given on its mesh
 
 
