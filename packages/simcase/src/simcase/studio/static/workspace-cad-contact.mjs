@@ -113,6 +113,10 @@ export function contactNotes(study,pairs,name=b=>String(b),bonded=[]){
  if(kind==='modes')return note('contact_modes',false,
   `Natural frequencies treat ${them.en} as separated: the two sides vibrate freely, also through each other, and each side needs its own support. A contact that nothing presses opens in any vibration, so it has no frequencies of its own.`,
   `고유 진동수는 ${them.ko}을 분리로 다룹니다. 두 쪽은 서로를 지나서까지 자유롭게 진동하며, 각 쪽에 지지가 따로 있어야 합니다. 아무것도 누르지 않는 접촉은 어떤 진동에도 열리므로 그 자체의 진동수가 없습니다.`);
+ // version 17 section 16.4: a buckling study refuses a pair in contact it solves, as a thermo-structural one
+ if(kind==='buckling')return note('contact_kind',true,
+  `This buckling study solves ${them.en}, and the run is refused: buckling with contact is not in this version. Treating the pair as separated would be wrong here, as a part held only by pressing on another would lose that hold. Set the pair to bonded or separated for this study, or leave one of its bodies out under Bodies solved.`,
+  `이 좌굴 스터디는 ${them.ko}을 풀므로 실행이 거부됩니다. 접촉이 있는 좌굴은 이 버전에 없습니다. 그 쌍을 분리로 다루면 다른 바디를 눌러서만 붙들린 부품이 그 붙듦을 잃으므로 여기서는 맞지 않습니다. 이 스터디에서는 그 쌍을 접합이나 분리로 두거나, 푸는 바디에서 한 바디를 빼세요.`);
  if(kind==='thermo_structural')return note('contact_kind',true,
   `This thermo-structural study solves ${them.en}, and the run is refused: contact is not solved together with heat and stress in this version, and treating the pair as separated would let the heated bodies pass through each other. Set the pair to bonded or separated for this study, or leave one of its bodies out under Bodies solved.`,
   `이 열-구조 스터디는 ${them.ko}을 풀므로 실행이 거부됩니다. 이 버전에서는 접촉을 열, 응력과 함께 풀지 않으며, 그 쌍을 분리로 다루면 데워진 바디가 서로를 지나갈 수 있기 때문입니다. 이 스터디에서는 그 쌍을 접합이나 분리로 두거나, 푸는 바디에서 한 바디를 빼세요.`);

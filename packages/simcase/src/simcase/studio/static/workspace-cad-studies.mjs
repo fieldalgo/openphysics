@@ -14,6 +14,7 @@ import {cadResolvedMeshSettings,liveBodies} from './workspace-cad-physics.mjs';
 import {mountSweepEditor,newSweepFields,sweepText} from './workspace-cad-parameter-sweeps.mjs';
 import {MODES_KIND,MODES_SINCE,NEW_MODES,modesCountProblem,modesNotes,modesText} from './workspace-cad-modes.mjs';
 import {contactNotes} from './workspace-cad-contact.mjs';
+import {BUCKLING_KIND,BUCKLING_SINCE,NEW_BUCKLING,bucklingCountProblem,bucklingNotes,bucklingText} from './workspace-cad-buckling.mjs';
 
 export const STUDY_KINDS=Object.freeze({transient_heat:['Transient heat','과도 열'],electric:['Electric conduction','전기 전도'],joule:['Joule heating','줄 발열'],
  // version 11 (cad_document_v11.md section 5)
@@ -21,15 +22,24 @@ export const STUDY_KINDS=Object.freeze({transient_heat:['Transient heat','과도
  // version 12 (cad_document_v12.md section 5)
  sweep:['Parameter sweep','매개변수 훑기'],
  // version 17 (cad_document_v17.md section 2)
- modes:['Natural frequencies','고유 진동수']});
+ modes:['Natural frequencies','고유 진동수'],
+ // version 17 (cad_document_v17.md section 16)
+ buckling:['Buckling','좌굴']});
 /** The study kinds a document of `version` takes: structural and thermo-structural from version 11, sweep from 12, natural
  * frequencies from 17. */
 export const studyKinds=version=>Object.entries(STUDY_KINDS).filter(([k])=>(version>=11||!['structural','thermo_structural'].includes(k))&&(version>=12||k!=='sweep')
- &&(version>=MODES_SINCE||k!==MODES_KIND));
+ &&(version>=MODES_SINCE||k!==MODES_KIND)&&(version>=BUCKLING_SINCE||k!==BUCKLING_KIND));
 // version 17 section 2: a modes study takes the element order and the bodies of a structural one (version 16 sections
 // 15.1 and 18.1), not its curved edges or acceleration
-const takesOrder=k=>CAD_ELEMENT_ORDER_KINDS.includes(k)||k===MODES_KIND;
-const takesLoads=k=>CAD_ELEMENT_ORDER_KINDS.includes(k)&&k!==MODES_KIND;
+// and a buckling study (version 17 section 16.2) takes them and the acceleration, whose weight is part of its prestress
+const takesOrder=k=>CAD_ELEMENT_ORDER_KINDS.includes(k)||k===MODES_KIND||k===BUCKLING_KIND;
+const takesShape=k=>CAD_ELEMENT_ORDER_KINDS.includes(k);
+const takesWeight=k=>CAD_ELEMENT_ORDER_KINDS.includes(k)||k===BUCKLING_KIND;
+// the kinds that find a count of their lowest values, and the count a new one starts with
+const counted=k=>k===MODES_KIND||k===BUCKLING_KIND;
+const newCount=k=>k===BUCKLING_KIND?NEW_BUCKLING.count:NEW_MODES.count;
+// the key a kind's count is kept under while the study is of another kind
+const keptCount=k=>k===BUCKLING_KIND?'buckling_count':'count';
 /**
  * The note for an air enclosure in a structural study, {en, ko, bodies}, or null: an enclosure (version 16 section 6.1)
  * whose body has no Young's modulus (air, as a heat region) and leaves out the bodies it encloses. A structural study
@@ -82,7 +92,7 @@ export function studyLook(doc,study){
  * study of another kind, an older document, no vector or a zero one. */
 export function studyArrow(doc,study){
  const a=study?.acceleration_m_s2;
- return doc?.version>=CAD_ACCELERATION_SINCE&&takesLoads(study?.kind)&&Array.isArray(a)&&a.length===3
+ return doc?.version>=CAD_ACCELERATION_SINCE&&takesWeight(study?.kind)&&Array.isArray(a)&&a.length===3
   &&a.every(Number.isFinite)&&a.some(x=>x!==0)?[...a]:null;
 }
 /** The words under a study's body list, [{en, ko}]: the conditions it passes over and a condition it would refuse. */
@@ -175,7 +185,7 @@ export const NEW_TRANSIENT=Object.freeze({initial_kelvin:293.15,time:Object.free
 // the field a new thermo-structural study starts with: stress-free at 293.15 K, loaded by the steady heat
 export const NEW_THERMO=Object.freeze({reference_kelvin:293.15});
 /** The fields a new study of `kind` starts with. */
-export const newStudyFields=kind=>kind==='transient_heat'?NEW_TRANSIENT:kind==='thermo_structural'?NEW_THERMO:kind===MODES_KIND?NEW_MODES:{};
+export const newStudyFields=kind=>kind==='transient_heat'?NEW_TRANSIENT:kind==='thermo_structural'?NEW_THERMO:kind===MODES_KIND?NEW_MODES:kind===BUCKLING_KIND?NEW_BUCKLING:{};
 
 /** Whether a study is transient: a transient heat study, or a Joule study with a time grid. */
 export const isTransientStudy=s=>s?.kind==='transient_heat'||(s?.kind==='joule'&&!!s.time);
@@ -210,6 +220,8 @@ export function studyText(s,studies=[],doc=null){
  if(s.kind==='sweep')return sweepText(s,doc??{studies});
  // version 17: how many of the lowest frequencies a modes study finds
  if(s.kind===MODES_KIND)return modesText(s);
+ // version 17 section 16: how many of the lowest load factors a buckling study finds
+ if(s.kind===BUCKLING_KIND)return bucklingText(s);
  // version 11: a thermo-structural study's stress-free temperature and the heat that loads it
  if(s.kind==='thermo_structural'){
   const h=s.heat?studies.find(x=>x.id===s.heat):null,hn=s.heat?(h?.name??s.heat):null;
@@ -245,7 +257,7 @@ export function runSizeText(size,doc=null){
 
 /** The fields a study of `kind` takes after id, name and kind (section 5). */
 export const kindFields=(kind,transient=true)=>kind==='transient_heat'||(kind==='joule'&&transient)?['initial_kelvin','time']
- :kind==='thermo_structural'?['reference_kelvin','heat']:kind===MODES_KIND?['count']:[];
+ :kind==='thermo_structural'?['reference_kelvin','heat']:counted(kind)?['count']:[];
 const DEFAULTS={initial_kelvin:293.15,time:{end_s:60,steps:60},reference_kelvin:293.15,count:NEW_MODES.count};
 
 /**
@@ -282,11 +294,19 @@ export function changeKind(study,kind,kept={},{transient=true}={}){
  const want=kindFields(kind,transient),next={...kept},set={kind};
  for(const key of ['initial_kelvin','time','reference_kelvin','heat','count']){
   // heat is optional: without a kept one the study is loaded by the steady heat
+  // a count is a count of frequencies or of load factors: the panel keeps each under its own key, and a kind without
+  // one kept starts at its own
+  if(key==='count'){
+   if(study.count!==undefined&&study.kind!==kind)next[keptCount(study.kind)]=study.count;
+   if(want.includes(key)){set.count=study.kind===kind&&study.count!==undefined?study.count:kept[keptCount(kind)]??newCount(kind);delete next[keptCount(kind)];}
+   else if(study.count!==undefined)set.count=undefined;
+   continue;
+  }
   if(want.includes(key)){const v=study[key]??kept[key]??DEFAULTS[key];if(v!==undefined)set[key]=v;}
   // the version 10 fields are always cleared; the version 11 ones only when the study holds them
   else{if(study[key]!==undefined)next[key]=study[key];if(study[key]!==undefined||key==='initial_kelvin'||key==='time')set[key]=undefined;}
  }
- for(const key of want)delete next[key];
+ for(const key of want)if(key!=='count')delete next[key];
  return {set,kept:next};
 }
 
@@ -299,6 +319,7 @@ export function studyProblem(study,index){
  if(typeof study.name!=='string'||!study.name.trim()||[...study.name].length>80)return {code:'CAD_SCHEMA',path:at('name'),params:{}};
  if(study.kind==='thermo_structural'&&!range(study.reference_kelvin,TIME_LIMITS.reference_kelvin))return {code:'CAD_RANGE',path:at('reference_kelvin'),params:{}};
  if(study.kind===MODES_KIND)return modesCountProblem(study,index);
+ if(study.kind===BUCKLING_KIND)return bucklingCountProblem(study,index);
  if(!isTransientStudy(study))return null;
  if(!range(study.initial_kelvin,TIME_LIMITS.initial_kelvin))return {code:'CAD_RANGE',path:at('initial_kelvin'),params:{}};
  const t=study.time;
@@ -509,10 +530,16 @@ export const writtenTime=({end_s,steps,save_every})=>save_every!==undefined&&sav
   const heatBox=el('div',{className:'cad-study-heat'},L(word('Stress-free temperature (K)','무응력 온도 (K)'),reference),' ',
    L(word('Temperature from','온도 출처'),heat),' ',el('span',{},word('(a transient study at its end time)','(과도 스터디는 끝 시각의 온도)')));
   // version 17 section 2: how many of the lowest frequencies a modes study finds
-  const count=el('input',{type:'number',step:'1',min:'1',max:'40',id:'cad-study-count',value:String(s.count??kept.count??NEW_MODES.count)});
-  const countBox=el('div',{className:'cad-study-count'},L(word('Number of modes (1 to 40)','모드 개수 (1~40)'),count));
+  // and how many of the lowest load factors a buckling study finds (section 16.2)
+  const count=el('input',{type:'number',step:'1',min:'1',max:'40',id:'cad-study-count',value:String(s.count??kept[keptCount(s.kind)]??newCount(s.kind))});
+  const countWords=el('span',{});
+  // until someone types a count, a study changed to a counted kind shows that kind's own starting count
+  let countTyped=false;count.addEventListener('input',()=>{countTyped=true;});
+  const countBox=el('div',{className:'cad-study-count'},el('label',{},countWords,' ',count));
   // version 17 section 3: what the modes study leaves out or needs, before a run
   const modesNote=el('div',{id:'cad-study-modes-notes'});
+  // version 17 section 16: what buckling is, what its factor multiplies, and what the study needs, before a run
+  const bucklingNote=el('div',{id:'cad-study-buckling-notes'});
   // version 17 section 11.4: how this study kind treats each pair in contact it solves, before a run
   const contactNote=el('div',{id:'cad-study-contact-notes'});
   // version 11 section 9: separated bodies that touch may overlap under load (no contact in this version)
@@ -599,41 +626,44 @@ export const writtenTime=({end_s,steps,save_every})=>save_every!==undefined&&sav
    const d={id:s.id,name:name.value,kind:k};
    if(transient)Object.assign(d,{initial_kelvin:initial.valueAsNumber,time:{end_s:end.valueAsNumber,steps:steps.valueAsNumber,save_every:every.valueAsNumber}});
    if(k==='thermo_structural'){d.reference_kelvin=reference.valueAsNumber;if(heat.value)d.heat=heat.value;}
-   if(k===MODES_KIND)d.count=count.value===''?NaN:count.valueAsNumber;
+   if(counted(k))d.count=count.value===''?NaN:count.valueAsNumber;
    for(const key of meshKeysOf(k,{version:doc.version,heat:d.heat})){const m=meshFields(key);if(m)d[key]=m;}
    if(doc.version>=14){const cp=couplingOf(k,couplingFields());if(cp)d.coupling=cp;}
-   if(doc.version>=16&&takesOrder(k)&&order.value==='2'){d.element_order=2;if(shapes&&takesLoads(k)&&curvedBox.checked)d.element_shape='curved';}
+   if(doc.version>=16&&takesOrder(k)&&order.value==='2'){d.element_order=2;if(shapes&&takesShape(k)&&curvedBox.checked)d.element_shape='curved';}
    if(doc.version>=16&&takesOrder(k)&&bodyChecks.some(x=>!x.checked))d.bodies=bodyChecks.filter(x=>x.checked).map(x=>x.dataset.body);
-   if(doc.version>=CAD_ACCELERATION_SINCE&&takesLoads(k)){const a=accelerationOf(accelFields());if(a)d.acceleration_m_s2=a;}
+   if(doc.version>=CAD_ACCELERATION_SINCE&&takesWeight(k)){const a=accelerationOf(accelFields());if(a)d.acceleration_m_s2=a;}
    return d;
   };
   const sync=()=>{
    const k=kindSel.value;timedLabel.hidden=k!=='joule';
+   if(!countTyped&&!counted(s.kind)&&counted(k))count.value=String(kept[keptCount(k)]??newCount(k));
    const d=draft();timeBox.hidden=!isTransientStudy(d);heatBox.hidden=k!=='thermo_structural';
    overlap.hidden=!separated.length||!['structural','thermo_structural'].includes(k);
-   countBox.hidden=k!==MODES_KIND;
-   modesNote.replaceChildren();
+   countBox.hidden=!counted(k);
+   cadText(countWords,k===BUCKLING_KIND?{en:'Number of load factors (1 to 40)',ko:'하중 배수 개수 (1~40)'}:{en:'Number of modes (1 to 40)',ko:'모드 개수 (1~40)'});
+   modesNote.replaceChildren();bucklingNote.replaceChildren();
    contactNote.replaceChildren();
    for(const t of contactNotes(d,contact,b=>cadBodyName(doc,b),bonded)){
     const p=el('p',{className:t.warn?'validation-warning':'',dataset:{note:t.key}});cadText(p,t);contactNote.append(p);}
-   if(k===MODES_KIND)for(const t of modesNotes(doc,d,{separated,bonded})){
+   const counts=k===MODES_KIND?modesNotes(doc,d,{separated,bonded}):k===BUCKLING_KIND?bucklingNotes(doc,d,{separated,bonded}):[];
+   for(const t of counts){
     const p=el('p',{className:t.warn?'validation-warning':'',dataset:{note:t.key}}),words=el('span',{});cadText(words,t);p.append(words);
     // the material of each body without a property the solve needs: that field in Materials, focused
     for(const b of t.bodies??[])if(b.material){const go=el('button',{type:'button',dataset:{material:b.material}},word(`Open ${b.name??b.material}`,`${b.name??b.material} 열기`));
      go.onclick=()=>{const f=document.querySelector(`#cad-materials li[data-material="${CSS.escape(b.material)}"] input[data-property="${b.property}"]`);if(f){f.scrollIntoView({block:'center'});f.focus();}};
      p.append(' ',go);}
-    modesNote.append(p);
+    (k===BUCKLING_KIND?bucklingNote:modesNote).append(p);
    }
    couplingBox.hidden=doc.version<14||!COUPLING_KINDS[k];thermoLabel.hidden=k!=='thermo_structural';
    couplingNote.replaceChildren();for(const t of couplingNotices(doc,d)){const p=el('p',{});cadText(p,t);couplingNote.append(p);}
    orderBox.hidden=doc.version<16||!takesOrder(k);
-   curvedLabel.hidden=!shapes||d.element_order!==2||!takesLoads(k);
+   curvedLabel.hidden=!shapes||d.element_order!==2||!takesShape(k);
    orderNote.replaceChildren();
    bodiesBox.hidden=doc.version<16||!takesOrder(k)||!bodyChecks.length;
    const ticked=bodyChecks.filter(x=>x.checked);for(const x of bodyChecks)x.disabled=ticked.length===1&&x.checked;
    bodyNote.replaceChildren();
    if(!bodiesBox.hidden)for(const t of studyBodiesNotes(studyBodiesView(doc,d))){const p=el('p',{className:t.key==='mixed'?'validation-warning':'',dataset:{note:t.key}});cadText(p,t);bodyNote.append(p);}
-   accelBox.hidden=doc.version<CAD_ACCELERATION_SINCE||!takesLoads(k);
+   accelBox.hidden=doc.version<CAD_ACCELERATION_SINCE||!takesWeight(k);
    // sections 18 and 19: while this study's form is open the model view washes out the bodies it leaves out, ticked off or
    // not yet applied, and draws its acceleration as an arrow; every body ticked and no vector change nothing
    onLook({...studyLook(doc,d),arrow:studyArrow(doc,d),study:d.name?`${d.id} (${d.name})`:d.id});
@@ -649,7 +679,7 @@ export const writtenTime=({end_s,steps,save_every})=>save_every!==undefined&&sav
      p.append(' ',go);}
     accelNote.append(p);
    }
-   if(!orderBox.hidden)for(const t of orderNotes(doc,d,reply,meshStats,shapes)){const p=el('p',{dataset:{note:t.key}});cadText(p,t);orderNote.append(p);}
+   if(!orderBox.hidden)for(const t of orderNotes(doc,d,reply,meshStats,shapes)){const p=el('p',{className:t.warn?'validation-warning':'',dataset:{note:t.key}});cadText(p,t);orderNote.append(p);}
    const takes=meshKeysOf(k,{version:doc.version,heat:d.heat});
    for(const [key,b] of Object.entries(meshBoxes))b.hidden=!takes.includes(key);
    meshHelp.hidden=!takes.length;
@@ -687,7 +717,7 @@ export const writtenTime=({end_s,steps,save_every})=>save_every!==undefined&&sav
     // null clears heat: the steady heat then loads the study
     if((d.heat??null)!==((Object.hasOwn(set,'heat')?set.heat:s.heat)??null)){set.heat=d.heat??null;keys.push('heat');}
    }
-   if(d.kind===MODES_KIND&&d.count!==(Object.hasOwn(set,'count')?set.count:s.count)){set.count=d.count;keys.push('count');}
+   if(counted(d.kind)&&d.count!==(Object.hasOwn(set,'count')?set.count:s.count)){set.count=d.count;keys.push('count');}
    // version 15: each mesh setting as written; null clears it (a kind change or `heat` drops the ones the
    // study no longer takes in editStudy)
    if(doc.version>=15)for(const key of meshKeysOf(d.kind,{version:doc.version,heat:d.heat})){
@@ -708,14 +738,14 @@ export const writtenTime=({end_s,steps,save_every})=>save_every!==undefined&&sav
    }else if(pending&&keys.includes('element order'))state.pendingOrder.delete(s.id);
    // version 16 section 17.1: "curved" or null to clear it, which an element_order of 1 needs too (the reader takes
    // the key only beside an element_order of 2)
-   if(shapes&&takesLoads(d.kind)&&(d.element_shape??null)!==(s.element_shape??null)){
+   if(shapes&&takesShape(d.kind)&&(d.element_shape??null)!==(s.element_shape??null)){
     set.element_shape=d.element_shape??null;keys.push('element shape');}
    // version 16 section 18.1: the bodies as ticked; null leaves the key out (every body), as a kind change
    // to a non-structural kind does in editStudy
    if(doc.version>=16&&takesOrder(d.kind)&&JSON.stringify(d.bodies??null)!==JSON.stringify(s.bodies??null)){
     set.bodies=d.bodies??null;keys.push('bodies');}
    // version 16 section 19.1: the vector as the group gives it; null leaves the key out (off, or a zero vector)
-   if(doc.version>=CAD_ACCELERATION_SINCE&&takesLoads(d.kind)&&JSON.stringify(d.acceleration_m_s2??null)!==JSON.stringify(s.acceleration_m_s2??null)){
+   if(doc.version>=CAD_ACCELERATION_SINCE&&takesWeight(d.kind)&&JSON.stringify(d.acceleration_m_s2??null)!==JSON.stringify(s.acceleration_m_s2??null)){
     set.acceleration_m_s2=d.acceleration_m_s2??null;keys.push('acceleration');}
    if(!keys.length)return;
    // the entries are marked with the study this Apply makes before the edit goes to apply, which draws the panel
@@ -727,7 +757,7 @@ export const writtenTime=({end_s,steps,save_every})=>save_every!==undefined&&sav
   };
   const del=el('button',{type:'button',id:'cad-study-delete'},word('Delete study','스터디 삭제'));
   del.onclick=()=>run(()=>ops.deleteStudy(doc,s.id),label(`Delete study ${s.name}`,`스터디 ${s.name} 삭제`));
-  form.append(L(word('Name','이름'),name),' ',L(word('Kind','종류'),kindSel),' ',timedLabel,timeBox,heatBox,countBox,meshBoxes.mesh,meshBoxes.electric_mesh,meshBoxes.heat_mesh,meshHelp,meshLine,orderBox,bodiesBox,modesNote,contactNote,accelBox,couplingBox,overlap,size,el('p',{},go,' ',del));
+  form.append(L(word('Name','이름'),name),' ',L(word('Kind','종류'),kindSel),' ',timedLabel,timeBox,heatBox,countBox,bucklingNote,meshBoxes.mesh,meshBoxes.electric_mesh,meshBoxes.heat_mesh,meshHelp,meshLine,orderBox,bodiesBox,modesNote,contactNote,accelBox,couplingBox,overlap,size,el('p',{},go,' ',del));
   // the entries not yet applied outlive a redraw of the panel: put back while the study is as it was, else said to be
   // dropped (an undo or another edit changed it); a note says the form holds entries Apply has not used yet
   const unapplied=el('p',{id:'cad-study-unapplied',className:'validation-warning',hidden:true});
