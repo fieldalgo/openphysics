@@ -1559,8 +1559,8 @@ then reading it gives back the document and every record exactly.
 **Refusals.** Studio words each new refusal from its code and parameters in English and Korean.
 
 - **Supports.** A group of bodies without a support on an exposed face is named and told to add a fixed
-  support, a prescribed displacement or a symmetry face; bodies that touch without being bonded each
-  need their own. When the supports still leave a rigid motion free, Studio lists each free motion:
+  support, a prescribed displacement or a symmetry face; separated bodies each need their own, while
+  bodies in contact (version 17) can hold each other through the contact once one of them is supported. When the supports still leave a rigid motion free, Studio lists each free motion:
   moving along an axis, turning about an axis (through the point in mm when the run gives it), or a
   combined turning and moving.
 - **Symmetry faces.** A symmetry face that is not flat, or not normal to the x, y or z axis, is named
