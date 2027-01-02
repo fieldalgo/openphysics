@@ -141,3 +141,60 @@ def test_the_new_warning_of_a_particle_document_is_accepted_and_strict_reads_it(
     data["physics"]["beads"]["accept"] = {"W-LAMINAR-LIMIT": "a test of the acknowledgement"}
     doc, _summary, found = _run(data)
     assert found["W-LAMINAR-LIMIT"].acknowledged == "a test of the acknowledgement"
+
+
+# ---- a check that fails says so and keeps the answer ------------------------------------------------------------------
+
+def _broken(error):
+    def fail(*_args, **_kwargs):
+        raise error
+    return fail
+
+
+@pytest.mark.parametrize("error", [MemoryError(), RuntimeError("a test of a failing check")], ids=["memory", "runtime"])
+def test_a_failing_laminar_check_of_a_species_block_keeps_the_answer_and_says_so(monkeypatch, error):
+    """The check runs after the flow is solved: if it fails, the concentrations are those of a run without it, and one
+    W-CHECK-FAILED at the flow block says the Reynolds number is not known."""
+    import numpy as np
+
+    from simcase import flow2d
+    data = json.loads((EXAMPLES / "species_channel_stokes_reactor.json").read_text())
+    plain = Document.from_dict(copy.deepcopy(data))
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        expected = {k: np.array(v) for k, v in run(plain, verbose=False).solved.concentration.items()}
+    monkeypatch.setattr(flow2d, "duct_of", _broken(error))
+    doc = Document.from_dict(copy.deepcopy(data))
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        result = run(doc, verbose=False)
+    failed = [d for d in doc.diagnostics if d.code == "W-CHECK-FAILED"]
+    (name,) = data["physics"]
+    assert len(failed) == 1 and failed[0].path == f"physics.{name}.flow"
+    assert "The laminar limit of this flow was not checked" in failed[0].message
+    assert type(error).__name__ in failed[0].message
+    got = result.solved.concentration
+    assert set(got) == set(expected) and all(np.array_equal(np.asarray(got[k]), expected[k]) for k in expected)
+
+
+@pytest.mark.parametrize("error", [MemoryError(), RuntimeError("a test of a failing check")], ids=["memory", "runtime"])
+def test_a_failing_laminar_check_of_a_particle_flow_keeps_the_paths_and_says_so(monkeypatch, error):
+    import numpy as np
+
+    from simcase import straight_duct3d
+    data = _document(DUCT, 1)
+    plain = Document.from_dict(copy.deepcopy(data))
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        expected = np.asarray(run(plain, verbose=False).traced.position)
+    monkeypatch.setattr(straight_duct3d, "find", _broken(error))
+    doc = Document.from_dict(copy.deepcopy(data))
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        result = run(doc, verbose=False)
+    doc, summary = getattr(result, "doc", doc), result.summary()
+    assert np.array_equal(np.asarray(result.traced.position), expected)
+    failed = [d for d in doc.diagnostics if d.code == "W-CHECK-FAILED"]
+    assert len(failed) == 1 and failed[0].path == "physics.beads"
+    assert "The laminar limit of this flow was not checked" in failed[0].message
+    assert _find(summary, "duct_flow")["judged"] is False

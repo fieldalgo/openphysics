@@ -473,7 +473,7 @@ warning W-P1-LOCKING at mesh.subdivision_count
 | `W-PHASE-FIELD-STORAGE` | 저장 필드가 maximum_saved_bytes의 4분의 1을 넘을 것으로 추정되는 상장 실행. | `load_factors`를 줄이거나 `save_history`를 `"damage"`나 `"none"`으로 하세요 | [mechanics_phase_field_fracture3d › 풀이 전의 크기와 비용](../packages/simcase/mechanics_phase_field_fracture3d.md#풀이-전의-크기와-비용) |
 | `W-PHASE-FIELD-COST` | 사면체가 50,000개를 넘거나 균열 개시 단계가 1시간을 넘을 것으로 추정되는 상장 실행. | 먼저 메시를 거칠게 하고 하중 계수를 줄여 풀어 보세요. 균열을 따라서만 요소를 작게 두세요 | [mechanics_phase_field_fracture3d › 풀이 전의 크기와 비용](../packages/simcase/mechanics_phase_field_fracture3d.md#풀이-전의-크기와-비용) |
 | `W-PHASE-FIELD-ENGINE` | 상장 엔진이 이 실행에 대해 경고함. 그 내용은 메시지에 있음. | 메시지의 글을 읽으세요 | [mechanics_phase_field_fracture3d › 실행](../packages/simcase/mechanics_phase_field_fracture3d.md#실행) |
-| `W-CHECK-FAILED` | 실행 뒤에 다시 풀어 보는 검사가 실패함. 결과는 그대로이며 그 검사는 되지 않음. | 검사하지 못한 결과입니다. 더 촘촘한 메시로 다시 풀어 비교하세요 | [document_format › 교차 검사와 extent 줄](../packages/simcase/document_format.md#교차-검사와-extent-줄) |
+| `W-CHECK-FAILED` | 실행 뒤의 검사(다시 풀어 보는 검사, 또는 풀린 흐름을 읽는 검사)가 실패함. 결과는 그대로이며 그 검사는 되지 않음. | 검사하지 못한 결과입니다. 더 촘촘한 메시로 다시 풀어 비교하세요 | [document_format › 교차 검사와 extent 줄](../packages/simcase/document_format.md#교차-검사와-extent-줄) |
 
 ### 아직 나지 않는 코드
 

@@ -169,7 +169,7 @@ field, a solved electric field, a body force of the fluid.
 mean speed) is in the summary's `duct_flow`, and above 2300 `W-LAMINAR-LIMIT` says at the physics entry that the real
 flow is usually turbulent and the particle paths may then not be the ones traced: as
 [`flow.navier_stokes3d`](flow3d.md#reynolds-number-of-a-straight-duct) judges it, with the same number. Other shapes are
-not judged ([what the laminar limit does not judge](flow2d.md#what-the-laminar-limit-does-not-judge)).
+not judged ([what the laminar limit does not judge](flow2d.md#what-the-laminar-limit-does-not-judge)). If the check itself fails, `W-CHECK-FAILED` at the physics entry says so and the paths stand.
 **A `"stokes"` flow is not judged for its inertia**: the creeping-flow check of `flow.stokes3d` documents
 (`W-CREEPING-INERTIA`) would add 3 % to the shipped duct's run and is not made here yet. In the shipped settling duct the
 `"stokes"` and `"navier_stokes"` flows move the beads apart by at most 0.022 mm at its duct Reynolds number of 2, 0.045 mm

@@ -785,7 +785,11 @@ def flag_flow_limits(doc, flow, region_materials):
     shipped channel's run, above the 1 % it may cost.)"""
     from . import flow2d
     _name, p, path = common.entry(doc)
-    flow.duct = flow_duct(doc, flow, region_materials)
+    try:
+        flow.duct = flow_duct(doc, flow, region_materials)
+    except Exception as exc:                          # noqa: BLE001 - the flow is solved; only this check is lost, and it says so
+        flow2d.laminar_check_failed(doc, f"{path}.flow", exc)
+        flow.duct = {"reason": f"the check failed, {type(exc).__name__}: {exc}"}
     duct = flow.duct
     if duct is not None and "reason" not in duct and duct["reynolds_number"] > flow2d.LAMINAR_LIMIT:
         _note(doc, "W-LAMINAR-LIMIT", f"{path}.flow", (
