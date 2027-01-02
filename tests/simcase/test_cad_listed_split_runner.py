@@ -75,7 +75,8 @@ class Model:
         mid = f"mat9{len(self.doc['materials']) + 1}"
         keys = ("thermal_conductivity", "density", "young_modulus", "poisson_ratio")
         given = dict({"thermal_conductivity": 10.0}, **{k: step[k] for k in keys[1:]})
-        self.doc["materials"].append(dict(id=mid, name=f"Material {mid}", **{k: given[k] for k in keys}))
+        extra = {k: step[k] for k in ("thermal_expansion",) if k in step}
+        self.doc["materials"].append(dict(id=mid, name=f"Material {mid}", **{k: given[k] for k in keys}, **extra))
         self.doc["bodies"] = [b for b in self.doc["bodies"] if b["body"] != step["body"]]
         self.doc["bodies"].append({"body": step["body"], "material": mid})
 
@@ -253,6 +254,41 @@ def check(rec, e, results, label):
                 judge(f"corner triangle of {body}", bool(on.any()),
                       f"{int(on.sum())} of its {len(faces)} faces on the plane have all three nodes on "
                       f"{want['third']} ({share:.1%} of the face's area; at least one wanted)")
+        elif key == "separated_coarse":
+            # the share of the pair's face on triangles the heat's mesh (the whole model's, from the run named) leaves
+            # whole, measured here: the warning must be given exactly when it is above the threshold, with that share
+            mesh = results[want["mesh_of"]]
+            a, b = want["pair"]
+            faces = mesh.plane_faces(a, want["axis"], want["at_mm"] * 1e-3)
+            theirs = set(mesh.body_nodes(b).tolist())
+            p = mesh.nodes[faces]
+            area = 0.5 * np.linalg.norm(np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]), axis=1)
+            whole = np.array([all(int(n) in theirs for n in f) for f in faces], dtype=bool)
+            share = float(area[whole].sum() / area.sum())
+            given = [w for w in rec.values.get("warnings", []) + rec.values.get("heat", {}).get("warnings", [])
+                     if w["code"] == "W-SEPARATED-COARSE" and w.get("params", {}).get("pair") == want["tag"]]
+            judge("share regime", (share > want["above"]) == want["share_above"],
+                  f"{int(whole.sum())} of {len(faces)} faces of {a} on the pair's plane whole, {share:.4%} of its area "
+                  f"(wanted {'above' if want['share_above'] else 'at most'} {want['above']:.0%}; mesh of "
+                  f"{want['mesh_of']})")
+            ok = (len(given) == 1) == (share > want["above"])
+            if given and ok:
+                got = float(given[0]["params"]["share"])
+                ok = abs(got - share) <= 1e-9
+                text = f"given once for {want['tag']}, params.share {got!r} against {share!r} measured (gate 1e-9)"
+            else:
+                text = (f"{len(given)} W-SEPARATED-COARSE for {want['tag']} given, the share {share:.4%} "
+                        f"{'above' if share > want['above'] else 'at most'} {want['above']:.0%}: wanted "
+                        f"{'one' if share > want['above'] else 'none'}")
+            judge("W-SEPARATED-COARSE", ok, text)
+        elif key == "heat_as_run":
+            mine = rec.values["heat"]["conditions_w"] if "heat" in rec.values else rec.values["conditions_w"]
+            other = results[want["run"]].values
+            theirs = other["heat"]["conditions_w"] if "heat" in other else other["conditions_w"]
+            for cid, w in theirs.items():
+                off = abs(mine[cid] - w)
+                judge(f"heat rate {cid} as {want['run']}", off <= want["tol_rel"] * abs(w),
+                      f"{mine[cid]!r} W against {w!r} W (gate {want['tol_rel']} of it)")
         elif key == "mean_difference":
             a, b = want["bodies"]
             ta, tb = rec.volume_mean(rec.t, a), rec.volume_mean(rec.t, b)
@@ -381,6 +417,8 @@ def run_case(cid):
             results[step["label"]] = rec
             if rec.f:
                 shown = f"f {rec.f} Hz"
+            elif "structure" in rec.values:
+                shown = f"heat {json.dumps(rec.values['heat']['conditions_w'])} W"
             elif rec.t is not None:
                 ranges = {b: [v["minimum_k"], v["maximum_k"]] for b, v in rec.values["bodies"].items()}
                 shown = f"temperature range {json.dumps(ranges)} K"

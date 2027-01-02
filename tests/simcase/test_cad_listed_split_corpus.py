@@ -22,9 +22,11 @@ def test_the_file_is_what_the_builder_writes():
 
 
 def test_cases_and_steps():
-    assert [c["id"] for c in CORPUS["cases"]] == [f"LS{i}" for i in range(1, 10)]
+    assert [c["id"] for c in CORPUS["cases"]] == [f"LS{i}" for i in range(1, 11)]
     for c in CORPUS["cases"]:
-        assert c["status"] == "wired" and c["expect_text"], c["id"]
+        # LS1 to LS9 passed on the fixes; LS10 was registered before the fix of what it adds
+        want = "registered" if c["id"] == "LS10" else "wired"
+        assert c["status"] == want and c["expect_text"], c["id"]
         labels = [s["label"] for s in c["steps"] if s["op"] == "run"]
         assert len(labels) == len(set(labels)), c["id"]
         for s in c["steps"]:
@@ -97,7 +99,7 @@ def test_the_wrapped_pair_gates_and_contrast():
     # separated and bonded are told apart: the two states' gates do not overlap for the temperature difference,
     # the opening and the energy at both orders, and for modes 4 and 5 (the pair's) at order 2
     told = set()
-    for case in CORPUS["cases"][6:]:
+    for case in CORPUS["cases"][6:9]:
         for (run, key, i), states in _bands(case).items():
             sep, bon = states["separated"], states["bonded"]
             if sep[1] < bon[0] or bon[1] < sep[0]:
@@ -108,7 +110,7 @@ def test_the_wrapped_pair_gates_and_contrast():
             ("modes-o2", "frequencies", 3), ("modes-o2", "frequencies", 4)}
     assert want <= told, want - told
     # every run of the wrapped pair checks that its mesh holds the corner triangle
-    for case in CORPUS["cases"][6:]:
+    for case in CORPUS["cases"][6:9]:
         for s in case["steps"]:
             if s["op"] == "run":
                 assert s["expect"]["corner_triangle"] == {"bodies": ["body3", "body8"], "third": "body12",

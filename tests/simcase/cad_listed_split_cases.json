@@ -2274,6 +2274,472 @@
     }
    ],
    "conditions": []
+  },
+  "strip_pair": {
+   "format": "openphysics-cad",
+   "version": 5,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 16,
+   "workplanes": [],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        0.2,
+        -0.1
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        10.35,
+        0.45
+       ]
+      },
+      {
+       "id": "c",
+       "xy": [
+        9.7,
+        5.15
+       ]
+      },
+      {
+       "id": "d",
+       "xy": [
+        -0.25,
+        4.6
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "bottom",
+       "start": "a",
+       "end": "b"
+      },
+      {
+       "id": "right",
+       "start": "b",
+       "end": "c"
+      },
+      {
+       "id": "top",
+       "start": "c",
+       "end": "d"
+      },
+      {
+       "id": "left",
+       "start": "d",
+       "end": "a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "origin",
+       "kind": "origin",
+       "point": "a"
+      },
+      {
+       "id": "align-bottom",
+       "kind": "horizontal",
+       "line": "bottom"
+      },
+      {
+       "id": "align-right",
+       "kind": "vertical",
+       "line": "right"
+      },
+      {
+       "id": "align-top",
+       "kind": "horizontal",
+       "line": "top"
+      },
+      {
+       "id": "align-left",
+       "kind": "vertical",
+       "line": "left"
+      },
+      {
+       "id": "width",
+       "kind": "length",
+       "line": "bottom",
+       "value": 10
+      },
+      {
+       "id": "height",
+       "kind": "length",
+       "line": "right",
+       "value": 5
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "depth": 5,
+     "flip": false
+    },
+    {
+     "op": "sketch",
+     "id": "sketch5",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "b-a",
+       "xy": [
+        0.2,
+        4.9
+       ]
+      },
+      {
+       "id": "b-b",
+       "xy": [
+        10.35,
+        5.45
+       ]
+      },
+      {
+       "id": "b-c",
+       "xy": [
+        9.7,
+        10.15
+       ]
+      },
+      {
+       "id": "b-d",
+       "xy": [
+        -0.25,
+        9.6
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "b-bottom",
+       "start": "b-a",
+       "end": "b-b"
+      },
+      {
+       "id": "b-right",
+       "start": "b-b",
+       "end": "b-c"
+      },
+      {
+       "id": "b-top",
+       "start": "b-c",
+       "end": "b-d"
+      },
+      {
+       "id": "b-left",
+       "start": "b-d",
+       "end": "b-a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "b-x0",
+       "kind": "coordinate",
+       "point": "b-a",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "b-y0",
+       "kind": "coordinate",
+       "point": "b-a",
+       "axis": "y",
+       "value": 5
+      },
+      {
+       "id": "b-align-bottom",
+       "kind": "horizontal",
+       "line": "b-bottom"
+      },
+      {
+       "id": "b-align-right",
+       "kind": "vertical",
+       "line": "b-right"
+      },
+      {
+       "id": "b-align-top",
+       "kind": "horizontal",
+       "line": "b-top"
+      },
+      {
+       "id": "b-align-left",
+       "kind": "vertical",
+       "line": "b-left"
+      },
+      {
+       "id": "b-width",
+       "kind": "length",
+       "line": "b-bottom",
+       "value": 10
+      },
+      {
+       "id": "b-height",
+       "kind": "length",
+       "line": "b-right",
+       "value": 5
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude6",
+     "sketch": "sketch5",
+     "body": "body8",
+     "operation": "new",
+     "depth": 5,
+     "flip": false
+    },
+    {
+     "op": "sketch",
+     "id": "sketch9",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "c-a",
+       "xy": [
+        -4.8,
+        -0.1
+       ]
+      },
+      {
+       "id": "c-b",
+       "xy": [
+        0.35,
+        0.45
+       ]
+      },
+      {
+       "id": "c-c",
+       "xy": [
+        -0.3,
+        10.15
+       ]
+      },
+      {
+       "id": "c-d",
+       "xy": [
+        -5.25,
+        9.6
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "c-bottom",
+       "start": "c-a",
+       "end": "c-b"
+      },
+      {
+       "id": "c-right",
+       "start": "c-b",
+       "end": "c-c"
+      },
+      {
+       "id": "c-top",
+       "start": "c-c",
+       "end": "c-d"
+      },
+      {
+       "id": "c-left",
+       "start": "c-d",
+       "end": "c-a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "c-x0",
+       "kind": "coordinate",
+       "point": "c-a",
+       "axis": "x",
+       "value": -5
+      },
+      {
+       "id": "c-y0",
+       "kind": "coordinate",
+       "point": "c-a",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "c-align-bottom",
+       "kind": "horizontal",
+       "line": "c-bottom"
+      },
+      {
+       "id": "c-align-right",
+       "kind": "vertical",
+       "line": "c-right"
+      },
+      {
+       "id": "c-align-top",
+       "kind": "horizontal",
+       "line": "c-top"
+      },
+      {
+       "id": "c-align-left",
+       "kind": "vertical",
+       "line": "c-left"
+      },
+      {
+       "id": "c-width",
+       "kind": "length",
+       "line": "c-bottom",
+       "value": 5
+      },
+      {
+       "id": "c-height",
+       "kind": "length",
+       "line": "c-right",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude10",
+     "sketch": "sketch9",
+     "body": "body12",
+     "operation": "new",
+     "depth": 5,
+     "flip": false
+    },
+    {
+     "op": "sketch",
+     "id": "sketch13",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "d-a",
+       "xy": [
+        10.2,
+        -0.1
+       ]
+      },
+      {
+       "id": "d-b",
+       "xy": [
+        15.35,
+        0.45
+       ]
+      },
+      {
+       "id": "d-c",
+       "xy": [
+        14.7,
+        10.15
+       ]
+      },
+      {
+       "id": "d-d",
+       "xy": [
+        9.75,
+        9.6
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "d-bottom",
+       "start": "d-a",
+       "end": "d-b"
+      },
+      {
+       "id": "d-right",
+       "start": "d-b",
+       "end": "d-c"
+      },
+      {
+       "id": "d-top",
+       "start": "d-c",
+       "end": "d-d"
+      },
+      {
+       "id": "d-left",
+       "start": "d-d",
+       "end": "d-a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "d-x0",
+       "kind": "coordinate",
+       "point": "d-a",
+       "axis": "x",
+       "value": 10
+      },
+      {
+       "id": "d-y0",
+       "kind": "coordinate",
+       "point": "d-a",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "d-align-bottom",
+       "kind": "horizontal",
+       "line": "d-bottom"
+      },
+      {
+       "id": "d-align-right",
+       "kind": "vertical",
+       "line": "d-right"
+      },
+      {
+       "id": "d-align-top",
+       "kind": "horizontal",
+       "line": "d-top"
+      },
+      {
+       "id": "d-align-left",
+       "kind": "vertical",
+       "line": "d-left"
+      },
+      {
+       "id": "d-width",
+       "kind": "length",
+       "line": "d-bottom",
+       "value": 5
+      },
+      {
+       "id": "d-height",
+       "kind": "length",
+       "line": "d-right",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude14",
+     "sketch": "sketch13",
+     "body": "body16",
+     "operation": "new",
+     "depth": 5,
+     "flip": false
+    }
+   ],
+   "conditions": []
   }
  },
  "cases": [
@@ -4791,6 +5257,254 @@
    ],
    "title": "Two separated blocks wrapped by a third on two sides: their natural frequencies",
    "expect_text": "A steel block P (body3, x 0 to 10, y 0 to 5, z 0 to 5 mm) and a steel block Q (body8, y 5 to 10 mm) side by side, separated from each other (the interface listed as (Q, P)), and a steel body E (body12) that wraps both: a slab z 5 to 10 mm over x 0 to 15 mm and a block x 10 to 15 mm under it, bonded to both, so P and Q meet E along the two edges x = 10 mm and z = 5 mm of their shared face. No body list: every body is solved. On main bceb81a425 the split leaves a triangle in the corner of that face whose three nodes are all E's, and the run ends with CAD_HEAT (tetrahedral mesh contract violated): a heat run at h 20, 10, 7, 6, 4, 3, 2 and 1.5 mm (it solves at 5, 2.5 and 1.25 mm), and heat, structural and modes runs alike at h 2 mm. Whether that triangle forms depends on how the mesh cuts the corner, so every run first checks that its mesh holds it: on each block at least one triangle of the shared face whose three nodes are all nodes of E (main's mesh holds one on each side, 6.6 % of the face's area at h 4 mm and 1.0 % at h 2 mm). Natural frequencies, E's top held, six modes, order 1 and 2 at h 2 mm. Separated, each within its gate of the solver's 52245.4, 61962.4, 68519.5, 75219.1, 105231 and 128041 Hz (gates as LS7's, the largest over the six modes: 40.1 % at order 1, 6.5 % at order 2). Bonded, the solver's bonded 53895.0, 62009.4, 70049.9, 128011, 135679 and 138748 Hz within 18.3 % and 1.1 %: at order 2 modes 4 and 5, the pair's, lie far outside the other state's gates."
+  },
+  {
+   "id": "LS10",
+   "status": "registered",
+   "registered_against": "claude/cad25-listed-split-cases 8f7fcdec8d",
+   "steps": [
+    {
+     "op": "start",
+     "fixture": "strip_pair"
+    },
+    {
+     "op": "set_material",
+     "body": "body3",
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "density": 7850.0,
+     "thermal_expansion": 1.2e-05
+    },
+    {
+     "op": "set_material",
+     "body": "body8",
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "density": 7850.0,
+     "thermal_expansion": 1.2e-05
+    },
+    {
+     "op": "set_material",
+     "body": "body12",
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "density": 7850.0,
+     "thermal_expansion": 1.2e-05
+    },
+    {
+     "op": "set_material",
+     "body": "body16",
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "density": 7850.0,
+     "thermal_expansion": 1.2e-05
+    },
+    {
+     "op": "set_interface",
+     "bodies": [
+      "body3",
+      "body8"
+     ],
+     "state": "separated"
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "faces": [
+      "body3/extrude2/sketch1/side/bottom"
+     ],
+     "kelvin": 400.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "faces": [
+      "body8/extrude6/sketch5/side/b-top"
+     ],
+     "kelvin": 300.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed",
+     "faces": [
+      "body3/extrude2/sketch1/start"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed",
+     "faces": [
+      "body8/extrude6/sketch5/start"
+     ]
+    },
+    {
+     "op": "run",
+     "label": "heat-o1-h12",
+     "study": {
+      "kind": "steady_heat",
+      "element_order": 1
+     },
+     "h_mm": 12.0,
+     "expect": {
+      "separated_coarse": {
+       "pair": [
+        "body3",
+        "body8"
+       ],
+       "tag": "~body3|body8",
+       "mesh_of": "heat-o1-h12",
+       "axis": 1,
+       "at_mm": 5.0,
+       "above": 0.1,
+       "share_above": true
+      }
+     }
+    },
+    {
+     "op": "run",
+     "label": "thermo-o1-h12",
+     "study": {
+      "kind": "thermo_structural",
+      "reference_kelvin": 300.0,
+      "element_order": 1,
+      "bodies": [
+       "body3",
+       "body8"
+      ]
+     },
+     "h_mm": 12.0,
+     "expect": {
+      "separated_coarse": {
+       "pair": [
+        "body3",
+        "body8"
+       ],
+       "tag": "~body3|body8",
+       "mesh_of": "heat-o1-h12",
+       "axis": 1,
+       "at_mm": 5.0,
+       "above": 0.1,
+       "share_above": true
+      },
+      "heat_as_run": {
+       "run": "heat-o1-h12",
+       "tol_rel": 1e-10
+      }
+     }
+    },
+    {
+     "op": "run",
+     "label": "heat-o2-h12",
+     "study": {
+      "kind": "steady_heat",
+      "element_order": 2
+     },
+     "h_mm": 12.0,
+     "expect": {
+      "separated_coarse": {
+       "pair": [
+        "body3",
+        "body8"
+       ],
+       "tag": "~body3|body8",
+       "mesh_of": "heat-o2-h12",
+       "axis": 1,
+       "at_mm": 5.0,
+       "above": 0.1,
+       "share_above": true
+      }
+     }
+    },
+    {
+     "op": "run",
+     "label": "thermo-o2-h12",
+     "study": {
+      "kind": "thermo_structural",
+      "reference_kelvin": 300.0,
+      "element_order": 2,
+      "bodies": [
+       "body3",
+       "body8"
+      ]
+     },
+     "h_mm": 12.0,
+     "expect": {
+      "separated_coarse": {
+       "pair": [
+        "body3",
+        "body8"
+       ],
+       "tag": "~body3|body8",
+       "mesh_of": "heat-o2-h12",
+       "axis": 1,
+       "at_mm": 5.0,
+       "above": 0.1,
+       "share_above": true
+      },
+      "heat_as_run": {
+       "run": "heat-o2-h12",
+       "tol_rel": 1e-10
+      }
+     }
+    },
+    {
+     "op": "run",
+     "label": "heat-o1-h1.25",
+     "study": {
+      "kind": "steady_heat",
+      "element_order": 1
+     },
+     "h_mm": 1.25,
+     "expect": {
+      "separated_coarse": {
+       "pair": [
+        "body3",
+        "body8"
+       ],
+       "tag": "~body3|body8",
+       "mesh_of": "heat-o1-h1.25",
+       "axis": 1,
+       "at_mm": 5.0,
+       "above": 0.1,
+       "share_above": false
+      }
+     }
+    },
+    {
+     "op": "run",
+     "label": "thermo-o1-h1.25",
+     "study": {
+      "kind": "thermo_structural",
+      "reference_kelvin": 300.0,
+      "element_order": 1,
+      "bodies": [
+       "body3",
+       "body8"
+      ]
+     },
+     "h_mm": 1.25,
+     "expect": {
+      "separated_coarse": {
+       "pair": [
+        "body3",
+        "body8"
+       ],
+       "tag": "~body3|body8",
+       "mesh_of": "heat-o1-h1.25",
+       "axis": 1,
+       "at_mm": 5.0,
+       "above": 0.1,
+       "share_above": false
+      },
+      "heat_as_run": {
+       "run": "heat-o1-h1.25",
+       "tol_rel": 1e-10
+      }
+     }
+    }
+   ],
+   "title": "A listed thermo-structural study whose heat the coarse mesh joins across a separated pair: the warning its heat run gives",
+   "expect_text": "Steel blocks P (body3, x 0 to 10, y 0 to 5 mm) and Q (body8, y 5 to 10 mm), z 0 to 5 mm, separated from each other, with a steel block at each end of their shared face bonded to both, R (body12, x -5 to 0 mm) and T (body16, x 10 to 15 mm), each y 0 to 10 mm: the face's edges x = 0 and 10 mm lie on R and T. P's face y = 0 at 400 K, Q's face y = 10 mm at 300 K, P's and Q's bottoms (z = 0) held; a thermo_structural study of P and Q only (bodies), reference 300 K, whose heat is solved on the whole model's mesh; order 1 and 2 at h 12 mm and order 1 at h 1.25 mm, each beside a steady heat run of the whole model at the same size (the same mesh). The share of the pair's face on triangles the heat's mesh leaves whole (all three nodes held to both blocks through R or T) is measured on the heat run's own mesh: on P's faces on y = 5 mm, those whose three nodes are also Q's, by area. At h 12 mm it must be above 10 % (the face's only nodes are its corners, on R and T) and at h 1.25 mm at most 10 %. Each run, the heat run's and the listed one's, must give W-SEPARATED-COARSE for ~body3|body8 exactly when that share is above 10 % (version 17 section 16), once, with params.share the measured share within 1e-9; and the listed study's heat must be the heat run's, each condition's heat rate within 1e-10. On claude/cad25-listed-split-cases 8f7fcdec8d the listed study gives no warning at h 12 mm, where its heat (8.75 W, against 5.10 W at h 1.25 mm) crosses the pair as if it were bonded; the heat run, and the study listing no bodies, give it."
   }
  ]
 }
