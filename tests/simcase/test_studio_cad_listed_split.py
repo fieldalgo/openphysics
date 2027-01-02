@@ -60,6 +60,27 @@ def test_a_node_joined_only_through_a_left_out_tetrahedron_is_parted():
     assert of_body == {1: {0: 6, 1: 7}}
 
 
+def test_a_face_of_a_pair_not_bonded_joins_nothing_though_both_sides_share_its_nodes():
+    """A ring of tetrahedra round the edge 0-1: body 0, the left-out body 2 (two tetrahedra), body 1, and back to body
+    0 across the face 0-1-2, which both sides of a pair in contact or separated share whole (a mesh too coarse to part
+    the pair there, every node held through the left-out body). Given the pair in ``apart``, that face joins nothing:
+    bodies 0 and 1 meet at nodes 0 and 1 only through the left-out body and are parted; read as a face they share, the
+    two would look joined and keep one node."""
+    cells = np.array([_tet(0, 1, 2, 3), _tet(0, 1, 3, 4), _tet(0, 1, 4, 5), _tet(0, 1, 5, 2)])
+    regions = np.array([0, 2, 2, 1])
+    kept = np.array([True, False, False, True])
+    used = np.unique(cells[kept])
+    number = np.full(6, -1)
+    number[used] = np.arange(len(used))
+    bonded = {frozenset((0, 2)), frozenset((1, 2))}
+    assert cad_study.parted_nodes(cells, regions, kept, number, bonded) is None
+    new, extra, of_body = cad_study.parted_nodes(cells, regions, kept, number, bonded, {frozenset((0, 1))})
+    np.testing.assert_array_equal(new[0], number[[0, 1, 2, 3]])
+    np.testing.assert_array_equal(extra, [0, 1])
+    np.testing.assert_array_equal(new[1], [5, 6, number[5], number[2]])
+    assert of_body == {1: {0: 5, 1: 6}}
+
+
 def test_bodies_meeting_only_at_an_edge_keep_their_node_and_a_plain_mesh_is_unchanged():
     """Two bonded bodies sharing only the edge 0-1 (no face round it joins them, in the whole model either) keep their
     nodes, whatever else is left out; so does a body whose tetrahedra meet through faces, and a mesh where nothing
