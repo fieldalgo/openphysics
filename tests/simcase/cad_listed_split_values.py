@@ -619,7 +619,7 @@ def strip_case():
                              "bodies": ["body3", "body8"]},
                    "h_mm": h, "expect": {"separated_coarse": coarse,
                                          "heat_as_run": {"run": f"heat-{tag}", "tol_rel": ROUNDING_REL}}}]
-    return {"id": "LS10", "status": "registered", "registered_against": "claude/cad25-listed-split-cases 8f7fcdec8d",
+    return {"id": "LS10", "status": "wired", "registered_against": "claude/cad25-listed-split-cases 8f7fcdec8d",
             "steps": steps, "title": "A listed thermo-structural study whose heat the coarse mesh joins across a "
                                      "separated pair: the warning its heat run gives"}
 

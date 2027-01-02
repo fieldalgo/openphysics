@@ -5260,7 +5260,7 @@
   },
   {
    "id": "LS10",
-   "status": "registered",
+   "status": "wired",
    "registered_against": "claude/cad25-listed-split-cases 8f7fcdec8d",
    "steps": [
     {
