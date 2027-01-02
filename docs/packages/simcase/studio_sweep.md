@@ -30,7 +30,8 @@ python -m simcase.studio            # then open http://127.0.0.1:8765/sweep, or 
      you chose. On Windows and macOS that memory cannot be measured and the number is as you chose it, so begin with 2.
 4. **Solve all points.** The line above the table says which point and which physics is being solved. **Stop** ends the
    solve at once; the points already solved stay, and those being solved are dropped. **Solve the remaining
-   points** then goes on with the others, in the same sweep, also after Studio was closed during it. What was solved is not solved again, and the files are
+   points** then goes on with the others, in the same sweep, also after Studio was closed during it. What was solved is not solved again, a point that could not be
+   solved for lack of memory is (choose fewer points at once), and the files are
    those of a sweep in one go. A sweep that another version of simcase solved does not go on: its points could differ.
 5. **Results.** The table has the state, the time and one number of every point, and the graph draws that number against the value.
    Choose the number above the graph: the page offers those that change from point to point, and **Show every number**

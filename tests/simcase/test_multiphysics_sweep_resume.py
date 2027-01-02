@@ -6,6 +6,7 @@ lists, wherever the sweep was ended; a point that ended is not solved again; a f
 left as it is. ``simcase run`` writes the folder that is compared with."""
 import json
 import re
+import shutil
 from pathlib import Path
 
 import numpy as np
@@ -130,6 +131,20 @@ def test_a_refused_point_stays_refused_with_what_it_was_told(tmp_path):
     ended(out, given, 2)
     started, result = resumed(out, given)
     assert started == [2] and result.refused == [0]
+    same(out, line(tmp_path, given))
+
+
+def test_a_point_that_had_too_little_memory_is_solved_again(tmp_path):
+    given, out = strip([0.05, 0.1, 0.15, 0.2]), tmp_path / "out"
+    ended(out, given, 2)
+    summary = json.loads((out / "summary.json").read_text("utf-8"))
+    first = summary["study"]["points"][0]
+    summary["study"]["points"][0] = {k: first[k] for k in ("authored", "value", "unit")} | {
+        "status": "refused", "code": None, "path": None, "message": f"the worker ended; {multiphysics_sweep._memory_words(3)}"}
+    (out / "summary.json").write_text(json.dumps(summary), encoding="utf-8")
+    shutil.rmtree(out / "point_0000")
+    started, result = resumed(out, given)
+    assert started == [0, 2, 3] and result.refused == []
     same(out, line(tmp_path, given))
 
 

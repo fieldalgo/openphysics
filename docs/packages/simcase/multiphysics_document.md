@@ -1051,7 +1051,7 @@ saves each point as it ends and holds none, as `simcase run` does; the files are
 object, so do not change its arrays. With `outdir`, `workers=2` solves the
 points in two processes; a script then does its work under `if __name__ == "__main__":`, because every process imports it.
 `resume=True` goes on in the folder of a sweep that was ended: `multiphysics.run(doc, outdir="volts", resume=True)` keeps the points that are
-`done` or `refused` there and solves the others. The folder is then that of a sweep in one go but for the times and the `reused` lists; the log
+`done` or `refused` there and solves the others, and again those refused for lack of memory. The folder is then that of a sweep in one go but for the times and the `reused` lists; the log
 of a point can differ as it does with workers. Another document than the folder's `model.json` is refused and nothing there is changed.
 Whether the folder is of the same version of simcase is for you to know: points of two versions can differ.
 `multiphysics_sweep.swept_quantity(tree, parameter)` gives the written value and the name of its quantity when a sweep can vary
