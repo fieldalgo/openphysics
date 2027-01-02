@@ -8,6 +8,7 @@
   - A step above `sqrt(rho_mean h^3/(2 pi sigma))` is refused by name; `capillary_time_step="warn"` runs it.
   - `navier_slip`, `wall_velocity`, `contact_angle` and `surface_tension_temperature_derivative` with `reference_temperature` and `temperature` add wetting and thermocapillary flow, with `redistance_fallbacks` and `contact_lines` in the result.
   - A slip wall without `contact_angle` that the contour meets, at the start or later, warns once with the time of first contact, because its angle is not prescribed.
+  - With `contact_angle` no angle is guaranteed: the interface can break up at the wall, most often when the drop starts far from the angle. The run warns at the step where that shows, for an angle outside 60–110°, when the curve sags at the wall, and when drops merge there.
   - Registered, not met:
     - the stage-3 curvature band check (B8);
     - the redistance-every-step variant of the oscillating drop (D1);
@@ -23,6 +24,7 @@
   - `sqrt(rho_mean h^3/(2 pi sigma))`를 넘는 걸음은 이름 있는 오류로 거부하며, `capillary_time_step="warn"`이면 돌립니다.
   - `navier_slip`, `wall_velocity`, `contact_angle`, 그리고 `reference_temperature`·`temperature`와 함께 쓰는 `surface_tension_temperature_derivative`가 젖음과 열모세관 유동을 더하고, 결과에 `redistance_fallbacks`와 `contact_lines`가 생깁니다.
   - `contact_angle` 없는 미끄럼 벽에 경계선이 닿으면(처음이든 실행 중이든) 각이 정해지지 않으므로 첫 접촉 시각과 함께 한 번 경고합니다.
+  - `contact_angle`을 주어도 보장되는 각은 없습니다. 경계면이 벽에서 부서질 수 있고, 방울이 그 각에서 먼 각으로 출발할 때 가장 잦습니다. 부서짐이 드러난 걸음에, 60–110° 밖의 각에, 벽에서 곡선이 처질 때, 벽에서 방울이 합쳐질 때 경고합니다.
   - 등록됨, 미충족:
     - 3단계 곡률 띠 검사(B8);
     - 진동하는 방울의 걸음마다 재거리화 변형(D1);
