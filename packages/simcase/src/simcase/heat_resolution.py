@@ -27,6 +27,8 @@ from collections.abc import Mapping
 
 import numpy as np
 
+from .diagnostics import guarded_check
+
 CODE = "W-HEAT-RESOLUTION"
 SKIPPED = "I-HEAT-RESOLUTION-SKIPPED"
 LIMIT = 0.025          # of the peak rise: beyond it the run's peak is said to move
@@ -134,6 +136,7 @@ def _region_at(mesh, point):
     return str(names[int(np.asarray(regions)[int(np.argmax(weights.min(axis=1)))])])
 
 
+@guarded_check("The element size")
 def flag(doc, mesh, arguments, temperature, solve) -> None:
     """Add ``W-HEAT-RESOLUTION`` (or ``I-HEAT-RESOLUTION-SKIPPED``) to ``doc``, a document of one physics entry:
     ``mesh`` and the galerkin ``arguments`` of its linear steady heat solve, its nodal ``temperature`` and ``solve``,

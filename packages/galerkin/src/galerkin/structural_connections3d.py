@@ -14,10 +14,10 @@ import numpy as np
 
 from . import _connections3d, _elasticity3d, _structural_eigen
 from ._public import ResultSurface, refuse_text
-from ._tetra_materials import region_property
 from .core.checks import finite_scalar, positive_integer, real_array
 from .elasticity3d import Elasticity3DResult
 from .mesh3d import Mesh3D
+from .quadratic_mesh3d import QuadraticMesh3D
 from .slender_solid3d import warn_joined_solids
 from .structural_modes3d import StructuralModes3DResult
 
@@ -330,17 +330,18 @@ def solve_connected_elasticity_3d(mesh, *, youngs_modulus, poisson_ratio, prescr
 def solve_connected_modes_3d(mesh, *, youngs_modulus, poisson_ratio, mass_density, prescribed_displacement=None,
                              links=None, prescribed_points=None, springs=None, point_masses=None,
                              bonded_interfaces=None, mode_count=1):
-    """Lowest undamped natural frequencies of a Mesh3D with links, springs and point masses.
+    """Lowest undamped natural frequencies of a Mesh3D or QuadraticMesh3D with links, springs and point masses.
 
     ``point_masses`` maps link names to ``PointMass``. The other connections are those of
     ``solve_connected_elasticity_3d``; supports and ``prescribed_points`` must be zero and hold every rigid motion,
     with springs counted as holding. A tightened and locked bolt is a bonded pair here: list the two sides of its
     section in ``bonded_interfaces``. Preload does not change the frequencies. Returns a ``StructuralModes3DResult``;
     its mass normalization includes the point masses. Linear tetrahedra are far too stiff in bending: a
-    ``LinearTetrahedraLockingWarning`` (from the shape) or a ``LockingWarning`` (from the modes) tells when.
+    ``LinearTetrahedraLockingWarning`` (from the shape) or a ``LockingWarning`` (from the modes) tells when, and a
+    QuadraticMesh3D removes it.
     """
-    if not isinstance(mesh, Mesh3D):
-        raise TypeError("connected modes take a galerkin.Mesh3D (linear tetrahedra)")
+    if not isinstance(mesh, (Mesh3D, QuadraticMesh3D)):
+        raise TypeError("connected modes take a galerkin.Mesh3D or QuadraticMesh3D")
     refuse_text("mass_density", mass_density)
     refuse_text("mode_count", mode_count)
     count = positive_integer(mode_count, "mode_count")
@@ -355,9 +356,8 @@ def solve_connected_modes_3d(mesh, *, youngs_modulus, poisson_ratio, mass_densit
         if name not in system.index:
             raise ValueError(f"point_masses names {name!r}, which is not a link")
     told = warn_joined_solids(mesh, system)
-    density = region_property(mesh, mass_density, "mass_density", positive=True)
     values, shapes, residual, estimate = system.modes(
-        density, [(name, body.mass, body.rotational_inertia) for name, body in masses.items()], count)
+        mass_density, [(name, body.mass, body.rotational_inertia) for name, body in masses.items()], count)
     _structural_eigen.warn_rounding(estimate)
     if not told:                                                      # one warning for one cause
         _structural_eigen.warn_locking(mesh, shapes, youngs_modulus, poisson_ratio, connected=(system, values))

@@ -63,7 +63,6 @@ totals do not. So do the flow rates of the first steps of `porous_terzaghi_colum
 
 | Example | Value | The example | True value, and where it comes from | Why it stays |
 |---|---|---|---|---|
-| `motor_bracket_modes` | first four frequencies | 464.8, 924.5, 2769, 3877 Hz | 410, 802, 2426, 3702 Hz: [ten-node tetrahedra](mechanics_connections3d.md#a-motor-on-a-bracket) | links and springs take linear tetrahedra only. The run warns |
 | `plate_laminate_reserve` | lowest reserve factor | 1.757 | about 1.51: 1.631 and 1.570 on 48 and 96 cells a side, continued to size 0 | it is read at the middle of triangles beside the clamped edge, and comes closer only in step with their size |
 | `shell_laminate_cylinder` | lowest reserve factor | 10.77 | about 8.9: 10.10, 9.81 and 9.59 on 1.5, 2 and 2.5 times the cells | the same |
 | `shell_ply_discount_panel` | first ply; ultimate load factor | 1.644; 5.93 | below 1.32; below 4.74 (24 cells a side) | the same. The document accepts the warnings with the amount |
@@ -115,7 +114,7 @@ about 1945 Hz on fine meshes. `bonded_heater_3d.py` and `elastic_interface_heate
 
 | Example | Value | Before | Now | True value | Time before, now |
 |---|---|---|---|---|---|
-| `motor_bracket_modes` | first frequency | 593.8 Hz | 464.8 Hz | 410 Hz | 0.69, 1.3 s |
+| `motor_bracket_modes` | first frequency | 593.8 Hz, then 464.8 Hz | 414.3 Hz | 410 Hz: [a fine mesh](mechanics_connections3d.md#a-motor-on-a-bracket) | 0.7, 1.8 s |
 | `piezoelectric_bimorph` | largest displacement | 4.54 µm | 6.87 µm | 6.9 µm: 0.5 mm ten-node tetrahedra | 0.6, 0.9 s |
 | `transient_eddy_capacitor_discharge` | largest loss | 202 W | 191 W | 187 W: 0.17 mm in the plate, 0.4 mm in the coil and the air | 3.7, 2.4 s |
 | `prestressed_harmonic_tension_bar` | amplitude at the two frequencies beside the resonance | 69.3 and 56.4 µm at 1300 and 1350 Hz (76.5 and 52.3 µm on 2.5 mm elements) | 22.7 and 20.1 µm at 1250 and 1400 Hz | 23.4 and 19.6 µm: 2.5 mm elements, and the same from an independent solution | 2.7, 2.7 s |

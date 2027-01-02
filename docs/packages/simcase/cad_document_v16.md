@@ -2233,6 +2233,21 @@ Refusals, in the reader, with S the path `/studies/<i>`:
   that differ only in `bodies` share the mesh and the heat and solve the elastic part each.
 - **The elastic solve uses the listed bodies' tetrahedra only.** A node that no listed tetrahedron uses carries no
   unknown; at element order 2 the edge nodes likewise (section 15.2).
+- **Listed bodies share a node only where listed tetrahedra join them.** The node split is the whole model's (version
+  6 section 8), so two bodies each bonded to a third share the nodes of the edge or point where they meet it, though
+  not bonded to each other. For the elastic solve such a node is parted when the third body is left out: around each
+  node, the listed tetrahedra are grouped by the faces they share (faces inside one body or of a bonded pair, the only
+  faces the split leaves shared), and groups that the whole model joins only through faces of left-out tetrahedra
+  each take a node of their own. A body's own tetrahedra around a node stay one node. Bodies whose tetrahedra around a
+  node no faces join, such as two bonded bodies meeting only at an edge, do not share it: the whole model's split
+  already gives each its own node there, since it joins tetrahedra only across faces, and the listed mesh keeps that.
+  Where both meet at one node (groups to part there, and another listed group meeting them at that node without
+  faces), that other group shares the node of each group to part whose body is bonded to its own (a bonded pair of
+  the document's), and a node of its own where none is; bonded to both, it keeps the three joined.
+  The copies are numbered after the listed mesh's other nodes; where no node is parted, the listed mesh, its numbering
+  and the record are those before this rule. All structural kinds take it (`structural` at either order, curved or
+  not, `modes`, and the structure of `thermo_structural` and of the couplings); the heat and the electric parts stay
+  on the whole mesh.
 - **Exposed faces.** For the elastic solve, a face of a listed body counts as exposed wherever no other listed body
   lies behind it: its exposed part (version 13 section 7) gains the parts it shares with unlisted bodies. Supports,
   symmetry, pressure and force may be placed there. A face shared by two listed bodies is a contact as before,
@@ -2305,7 +2320,7 @@ conductivity.
 
 - **Record.** A structural record's `field` and `surface` hold the listed bodies only: `region_names` the listed
   bodies in the model's order, the nodes their tetrahedra use, and the faces exposed for the elastic solve (section
-  18.2). `values.bodies` has the listed bodies, and `values.unused_conditions`, the last key of `values`, lists by id
+  18.2). `values.bodies` has the listed bodies, `values.overlaps` names only the separated pairs whose two bodies are both listed (the other side of a pair with a left-out body is not in the mesh, so its overlap is not measured), and `values.unused_conditions`, the last key of `values`, lists by id
   the structural conditions that took no part (section 18.4), in the document's order, only with the key and only
   when there are any. A thermo-structural record keeps its structure's values under `values.structure`, so there
   the two are `values.structure.bodies` and `values.structure.unused_conditions`, the last key of

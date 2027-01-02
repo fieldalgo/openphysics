@@ -659,14 +659,15 @@ def duct_summary(duct):
 
 
 def duct_kept(compute):
-    """``compute(result)``, the duct flow of a finished run of a 3D or a transient kind: whatever goes wrong in it must not cost
-    the result. It is then None, and ``duct_line`` says so in the log."""
+    """``compute(result)``, the duct flow of a finished run: whatever goes wrong in it must not cost the result. It is then
+    None, ``duct_line`` says so in the log, and ``W-CHECK-FAILED`` at the physics entry (``laminar_check_failed``)."""
     @functools.wraps(compute)
     def found(self):
         try:
             return compute(self)
-        except Exception as exc:                     # noqa: BLE001 - the solve is done; only this check is lost, and the log tells
+        except Exception as exc:                     # noqa: BLE001 - the solve is done; only this check is lost, and it says so
             self.duct_check_failed = f"{type(exc).__name__}: {exc}"
+            laminar_check_failed(self.doc, f"physics.{next(iter(self.doc.si['physics']))}", exc)
             return None
     return found
 
@@ -1030,6 +1031,7 @@ class FlowRunResult:
         if found not in list(self.doc.diagnostics):                          # the same document run again
             self.doc.diagnostics.append(found)
 
+    @duct_kept
     def duct_flow(self):
         """``{"shape", "hydraulic_diameter", "mean_speed", "pressure_loss", "reynolds_number"}`` in SI of a Navier–Stokes flow of one
         fluid in a straight duct (``duct_of``), or None. The mean speed is that of the solved flow, the flow rate

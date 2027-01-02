@@ -174,8 +174,10 @@ def gone(pid) -> bool:
         os.kill(pid, 0)
     except OSError:
         return True
-    stat = Path(f"/proc/{pid}/stat")                     # a zombie has ended; nobody has collected it
-    return stat.exists() and stat.read_text().rpartition(")")[2].split()[0] == "Z"
+    try:                                                 # a zombie has ended; nobody has collected it
+        return Path(f"/proc/{pid}/stat").read_text().rpartition(")")[2].split()[0] == "Z"
+    except OSError:                                      # it was collected since the line above, or there is no /proc
+        return Path("/proc").exists()
 
 
 def test_ds2_a_stop_keeps_the_solved_points(client):
@@ -223,7 +225,9 @@ def test_ds4_a_killed_server_leaves_its_points_and_no_process(client, tmp_path):
     finally:
         server.kill()
         server.stdout.close()
-    now = status(client, run)
+    # a process of several threads is shown as ended (a zombie) before its last thread has closed its files, and the lock
+    # of the folder goes with them: some ms, in which the run is still told as running
+    now = until(client, run, lambda s: s["status"] != "running", seconds=20)
     solved = [p["status"] for p in now["points"]].count("done")
     assert now["status"] == "interrupted" and 1 <= solved < 4
     assert client.get(f"/api/sweep/runs/{run}/points/0").json()["solve_order"]
@@ -272,7 +276,8 @@ def test_a_sweep_of_another_server_is_never_removed_and_ends_with_its_server(cli
         server.stdout.close()
     old = time.time() - 2 * sweep_runs.STARTING          # it had no result yet: for a minute it may be one that starts
     os.utime(Path(os.environ[sweep_runs.FOLDER]) / run / "held", (old, old))
-    assert status(client, run)["status"] == "interrupted"
+    # its lock may go some ms after it is shown as ended (see the test above)
+    assert until(client, run, lambda s: s["status"] != "running", seconds=20)["status"] == "interrupted"
     sweep_runs.runs._prune(0)
     assert client.get(f"/api/sweep/runs/{run}").status_code == 404
 

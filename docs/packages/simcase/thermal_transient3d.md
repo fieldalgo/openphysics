@@ -58,6 +58,7 @@ result.save("out/")                                   # summary.json, fields.npz
 | `physics.<name>.inward_heat_flux` | `{boundary name: flux}`, W/m², positive into the body, constant |
 | `physics.<name>.convection` | `{boundary name: {"heat_transfer_coefficient": h, "ambient_temperature": T_a}}`, h ≥ 0, constant |
 | `physics.<name>.radiation` | `{boundary name: {"emissivity": ε, "ambient_temperature": T_∞}}`, ε a bare number in [0, 1], T_∞ > 0 K, constant: the faces lose ε σ (T⁴ − T_∞⁴) per area ([radiation](#radiation)) |
+| `physics.<name>.check_resolution` | `true` (default) or `false`: whether the [mesh check at the last time](#mesh-check-at-the-last-time) is made; `false` leaves one `I-HEAT-RESOLUTION-SKIPPED` line |
 | `study` | `{"type": "transient", "time": {"unit": "s", "values": [...]}}`: at least two and at most 200 nonnegative times, strictly increasing ([2D form](thermal_transient2d.md)) |
 | `mesh.element_size` | required; also the other mesh keys of [`thermal.steady3d`](thermal_steady3d.md#keys) |
 
@@ -150,6 +151,43 @@ before it, on the heater bar at h = 0.004 m (N = 14,739 nodes, steps of 1/16 s, 
 (52.6 B in the second series); between S = 101 and 200 it is 65 B. This is an observation, not a
 bound. The sparse factorization comes on top; only `mesh.element_count_limit` bounds it, on every
 mesh route, not the time limit.
+
+## Mesh check at the last time
+
+After the run, the heat of its **last step** is solved again on the same mesh with quadratic elements, and
+`W-HEAT-RESOLUTION` of [`thermal.steady3d`](thermal_steady3d.md#mesh-check) compares the two, with the same limits and
+sentence: the highest and lowest temperature of the whole component and of each region. The run is backward Euler, so
+its last step solves M (T_N − T_{N−1}) / Δt + K T_N = f_N. The check solves K₂ T = f_N + s with quadratic elements, where
+s = −ρc (T_N − T_{N−1}) / Δt is the heat the run stored over that step, linear inside each tetrahedron as the run has it.
+The initial temperature counts among the given ones, so a part still warming is judged against its rise. The sentence
+begins "at the last time only (t = … s; earlier times are not checked)". The result is unchanged, bit for bit.
+
+- It judges the mesh, never the time step: s is the run's own discrete rate, and W-TIME-STEP speaks of the step. The
+  mesh error gathered before the last step is inside s and is not seen. The rate comes from the coarse run itself, so
+  the check sees less than the whole error of the last state: what it misses lies towards silence. With a large step
+  s is small, and the check is the steady check of the last state.
+- `W-SOURCE-RESOLUTION` is not made for this kind: it does not read a source per tetrahedron or per vertex.
+- It is not made, and `I-HEAT-RESOLUTION-SKIPPED` says why, for a conductivity table, radiation or conductivity along
+  material axes, with `check_resolution: false`, and for a source that a multiphysics coupling brings in. Above 90,000
+  tetrahedra it leaves `W-CHECK-FAILED`. `mechanics.transient_thermoelastic3d`, which solves the same heat, does not
+  make it.
+- Judged on 160 random plates with fins, chips on plates and layer stacks (seed 140, 2027-01-02), against the same
+  document and times on meshes refined twice and four times, at the last time: 0 of the 57 wrong runs of the judged
+  sample (more than 5 % off) are silent, 20 of them still warming. An independent review's 45 documents, after the
+  judging, held 2 silent of 18 wrong: a plate with fins 6.4 % high and a chip 5.1 % off. Of 20 runs more than 5 % off whose source was switched off for
+  their last step, none is silent. Result arrays were the same bits in all 200.
+- A warning on a run judged right is registered, not met: 1 of 38.
+- A warning on a run judged within 1 % is registered, not met: 1 of 30.
+- That run is a stack of thin layers heated in a 0.06 mm one. Its closed form puts an interface 6.5 % of the rise
+  below the run, and the check's quadratic solve gives it; the meshes refined twice and four times still had one
+  element through each thin layer and were off the same way (found after the judging).
+- The cost is judged on the code as it lands, measured alone after a review found the last-step solve factored at every
+  size: a median 15 % of the run, at most 112 MB, on that sample of at most about 3,000 tetrahedra. The first
+  measurement, on the factored solve, gave a median of 15 % and a maximum of 1.82.
+- The time limit of 1.5 times the run is registered, not met: 1.57 on a layer stack whose run takes 0.09 s.
+- On a large mesh with few steps the check can take about five times the run: on layer stacks of 50,076 and 67,368
+  tetrahedra with 4 steps it took 4.6 and 6.7 s beside runs of 1.07 and 1.45 s, with a peak memory of 402 and 492 MB
+  against 204 and 231 MB. It adds at most 31 s to the default tests.
 
 ## Radiation
 
@@ -391,6 +429,10 @@ level, not an accuracy guarantee.
 
 ## Limitations
 
+- **The samples with layers used a reference refined by element size**, which can leave one element through a thin
+  layer. Re-read afterwards against a one-dimensional solution, 4 of the 85 one-dimensional stacks of the earlier
+  samples changed class, none to a silent wrong run. The 32 of the transient sample gave 10 wrong, all warned, and 20
+  right, none warned. 39 stacks held or cooled on a side are not one-dimensional and were not re-read.
 - Bodies that meet along an edge or at a point only let heat through that depends on the mesh; `W-CONTACT-WITHOUT-AREA`
   [tells of it](thermal_steady3d.md#bodies-that-meet-along-an-edge-or-at-a-point), once for the run.
 - A refusal of the solve quotes galerkin's sentence as galerkin gives it. That sentence may name

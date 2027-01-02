@@ -47,7 +47,11 @@ def stack(kind="thermal.steady3d") -> dict:
     doc = json.loads((STATIC / "model3d-layer-stack-3d.json").read_text(encoding="utf-8"))
     if kind == "thermal.transient3d":
         entry = doc["physics"]["heat"]
-        entry.update(type=kind, initial_temperature="300 K")
+        # check_resolution off: these tests follow the reader's and the engine's warnings, not the mesh. On this card at
+        # 0.2 ms the mesh check reads the via's lowest temperature 4.96 % of its rise low; against meshes refined twice
+        # and four times (via control too) it is 338.28 K against 338.76 and 339.01 K, about 2.5 % extrapolated: a run
+        # between 2 and 5 % off, where no criterion judges the warning
+        entry.update(type=kind, initial_temperature="300 K", check_resolution=False)
         doc["study"] = {"type": "transient", "time": {"unit": "s", "values": [5e-6 * i for i in range(41)]}}
         for m in doc["materials"].values():
             m["volumetric_heat_capacity"] = "1.6e6 J/(m^3 K)"
@@ -168,11 +172,12 @@ def solved_in_a_child() -> dict:
     from test_flow3d import ordered_duct
     from test_moisture3d_documents import DIFFUSION, STRESS, package
     heat = stack("thermal.transient3d")
+    del heat["physics"]["heat"]["check_resolution"]          # here the mesh check's warning must survive the child too
     inlet = ("W-PRESCRIBED-FLOW", "physics.f.prescribed_velocity.z0")
     coarse = ("W-CELLS-ACROSS", "mesh.element_size")
     spare = ("W-MAGNITUDE", "materials.spare.mass_density")
     uptake = ("W-EXPOSURE-MESH", "mesh.element_size")
-    return {"thermal.transient3d": (heavy(heat), [spare]),
+    return {"thermal.transient3d": (heavy(heat), [spare, ("W-HEAT-RESOLUTION", "physics.heat")]),
             STOKES: (heavy(ordered_duct("walls first", "2 mm")), [spare, coarse, inlet]),
             NAVIER_STOKES: (heavy(ordered_duct("walls first", "2 mm", NAVIER_STOKES)), [spare, coarse, inlet]),
             "moisture.transient3d": (heavy(package(DIFFUSION)), [spare, uptake]),

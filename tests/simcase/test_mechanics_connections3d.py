@@ -22,10 +22,11 @@ meshloom = pytest.importorskip("meshloom")
 if not meshloom.kernel_available():
     pytest.skip("meshloom's compiled kernel is not built in this environment", allow_module_level=True)
 
+from galerkin import QuadraticMesh3D  # noqa: E402
 from galerkin.structural_connections3d import (DistributingLink, PointMass, PointSpring, PretensionSection,  # noqa: E402
                                                RigidLink, solve_connected_elasticity_3d, solve_connected_modes_3d)
-from simcase import (Document, DocumentError, build_thermal3d_mesh, check_elasticity3d, run, solve_elasticity3d,  # noqa: E402
-                     solve_modes3d)
+from simcase import (Document, DocumentError, build_thermal3d_mesh, check_elasticity3d, mesh3d_from_arrays, mesh3d_to_arrays,  # noqa: E402
+                     run, solve_elasticity3d, solve_modes3d)
 from simcase.split_regions import split_regions  # noqa: E402
 
 E, RHO = 200e9, 7800.0
@@ -489,7 +490,9 @@ def bracket(size="5 mm", **entry):
     return document(features, (0, 40, 0, 10, 0, 10), entry, 0.3, size, mass_density="7800 kg/m^3")
 
 
-def test_modes_give_the_bits_of_the_engine():
+@pytest.mark.parametrize("order", [1, 2])
+def test_modes_give_the_bits_of_the_engine(order, tmp_path):
+    """C1, and Q7 at element_order 2: through run, on the mesh read back, and through the command line and its files."""
     inertia = [[2e-5, 1e-6, 0], [1e-6, 3e-5, 0], [0, 0, 3e-5]]
     data = bracket(connections={
         "links": {"motor": {"type": "rigid", "boundaries": ["x1"], "position": ["55 mm", "5 mm", "5 mm"]},
@@ -497,42 +500,102 @@ def test_modes_give_the_bits_of_the_engine():
         "springs": {"foot": {"between": ["mount", "ground"], "translational_spring_stiffness": ["0 N/m", "0 N/m", "1e6 N/m"]},
                     "strut": {"between": ["motor", "mount"], "translational_spring_stiffness": ["1e6 N/m", "0 N/m", "0 N/m"]}},
         "point_masses": {"motor": {"mass": "0.2 kg", "rotational_inertia": {"unit": "kg m^2", "values": inertia}}}})
+    if order == 2:
+        data["physics"]["load"]["element_order"] = 2
     document_ = Document.from_dict(data)
     built = build_thermal3d_mesh(document_)
-    mesh = built.mesh
+    mesh = built.mesh if order == 1 else QuadraticMesh3D(built.mesh)
     direct = solve_connected_modes_3d(
         mesh, youngs_modulus={"arm": E}, poisson_ratio={"arm": 0.3}, mass_density={"arm": RHO},
-        prescribed_displacement=held(mesh, "x0"), mode_count=3,
+        prescribed_displacement={(int(n), c): 0.0 for n in mesh.boundary["x0"] for c in range(3)}, mode_count=3,
         links={"motor": RigidLink("x1", position=(0.055, 0.005, 0.005)),
                "mount": DistributingLink("z0", position=(0.02, 0.005, -0.005))},
         springs={"foot": PointSpring("mount", translational_spring_stiffness=(0, 0, 1e6)),
                  "strut": PointSpring("motor", "mount", translational_spring_stiffness=(1e6, 0, 0))},
         point_masses={"motor": PointMass(mass=0.2, rotational_inertia=inertia)})
-    for result in (solve(data), solve_modes3d(document_, built, verbose=False)):
+    read_back = mesh3d_from_arrays(mesh3d_to_arrays(built, document_), document_)
+    for result in (solve(data), solve_modes3d(document_, built, verbose=False), solve_modes3d(document_, read_back, verbose=False)):
         same(result.frequency, direct.frequency)
         same(result.mass_normalized_displacement, direct.mass_normalized_displacement)
+        assert result.field_layout == f"modes3d-p{order}-node-regions-v1" and len(result.node_coordinates) == mesh.num_nodes
+    path = tmp_path / "motor.json"
+    path.write_text(json.dumps(data), encoding="utf-8")
+    done = subprocess.run([sys.executable, "-m", "simcase", "run", str(path), "--out", str(tmp_path / "out")], capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
+    with np.load(tmp_path / "out" / "fields.npz") as saved:
+        same(saved["frequency"], direct.frequency)
+        same(saved["mass_normalized_displacement"], direct.mass_normalized_displacement)
     summary = result.summary()["connections"]
     assert summary["point_masses"]["motor"]["mass"] == {"value": 0.2, "unit": "kg"}
 
 
 def test_frequencies_far_too_high_say_so_once():
-    """The shipped bracket gave 593.8 Hz without a word; ten-node tetrahedra give 410 Hz. A long arm warns by its shape. Neither is told to
-    use ten-node tetrahedra, which these documents and galerkin's solver refuse."""
+    """The bracket on linear tetrahedra gave 593.8 Hz without a word; ten-node tetrahedra give 410 Hz. A long arm warns by its shape. Both are told
+    that element_order 2 removes it, and there neither warns (Q10)."""
     from simcase import examples
 
     def told(data):
         return [d for d in solve(data).doc.diagnostics if d.code == "W-P1-LOCKING"]
 
     shipped = examples.document("motor_bracket_modes")
+    assert not told(shipped)                                             # on ten-node tetrahedra
+    del shipped["physics"]["vibration"]["element_order"]
+    shipped["mesh"] = {"element_size": "5 mm"}
+    shipped["physics"]["vibration"]["accept"] = {"W-P1-LOCKING": "the mesh of this check"}
     found, = told(shipped)
-    assert found.path == "mesh.element_size" and "stress jumps" in found.message and "410 Hz" in found.acknowledged
+    assert found.path == "mesh.element_size" and "stress jumps" in found.message and found.acknowledged == "the mesh of this check"
     del shipped["physics"]["vibration"]["accept"]
     found, = told(shipped)
     assert found.severity == "warning" and "smaller elements" in found.message
     tip = {"links": {"tip": {"type": "rigid", "boundaries": ["x1"], "position": ["40 mm", "5 mm", "5 mm"]}}}
     slender, = told(bracket(connections=tip))
     assert slender.path == "mesh.element_size" and "mesh.element_size of at most" in slender.message
-    assert not any("ten-node" in d.message or "Quadratic" in d.message for d in (found, slender))
+    assert "Set element_order to 2, or smaller elements" in found.message and "or element_order 2" in slender.message
+    assert not any("Quadratic" in d.message for d in (found, slender))
+    quadratic = bracket(connections=tip, element_order=2)
+    shipped["physics"]["vibration"]["element_order"] = 2
+    assert not told(shipped) and not told(quadratic)
+
+
+#: scikit-fem on ten-node tetrahedra, 2 mm, the same link, mass and spring; twenty-seven-node cells of another program give 411, 803, 2431, 3703 Hz
+BRACKET = (410., 802., 2426., 3702.)
+
+
+def test_the_bracket_on_ten_node_tetrahedra_has_the_independent_frequencies():
+    """Q6."""
+    from simcase import examples
+    found = solve(examples.document("motor_bracket_modes")).frequency
+    print("bracket", found, found/np.array(BRACKET) - 1)
+    assert np.max(np.abs(found/np.array(BRACKET) - 1)) <= 0.02
+
+
+def test_a_thin_plate_with_a_link_warns_as_one_without():
+    """Q10: long ten-node tetrahedra through a plate held on its sides."""
+    def said(**more):
+        features = [{"name": "sheet", "type": "layers", "z0": 0, "layers": [{"name": "sheet", "thickness": 1, "material": "steel"}]}]
+        entry = {"type": "mechanics.modes3d", "supports": dict.fromkeys(("left", "right", "bottom", "top"), "fixed"), "mode_count": 1, "element_order": 2, **more}
+        data = document(features, (0, 100, 0, 100, 0, 1), entry, 0.3, "20 mm", mass_density="7800 kg/m^3")
+        return [d for d in solve(data).doc.diagnostics if d.code.startswith("W-P")]
+    plain, = said()
+    linked, = said(connections={"links": {"p": {"type": "distributing", "boundaries": ["z1"], "position": ["50 mm", "50 mm", "10 mm"]}},
+                                "point_masses": {"p": {"mass": "0.01 kg"}}})
+    assert plain.code == linked.code == "W-P2-THIN-PLATE" and plain.path == linked.path == "mesh.element_size"
+
+
+@pytest.mark.parametrize("load", ["springs", "point_masses"])
+def test_the_spread_of_a_distributing_link_counts_every_ten_node_dof(load, monkeypatch):
+    """Q11: refused before the solve, by the nodes that the spring or the mass couples."""
+    import galerkin.structural_connections3d as engine
+    monkeypatch.setattr(engine, "solve_connected_modes_3d", None)
+    connections = {"links": {"p": {"type": "distributing", "boundaries": ["z1"], "position": ["20 mm", "5 mm", "12 mm"]}},
+                   "springs": {"s": {"between": ["p", "ground"], "translational_spring_stiffness": ["1 N/mm"]*3}},
+                   "point_masses": {"p": {"mass": "0.1 kg"}}}
+    connections = {"links": connections["links"], load: connections[load]}
+    with pytest.raises(DocumentError) as refused:
+        solve(bracket("1.6 mm", connections=connections, element_order=2))
+    assert refused.value.code == "E-MESH-COUNT" and refused.value.path == "physics.load.connections.links.p.boundaries"
+    with pytest.raises(TypeError):                                       # the vertices alone are few enough: linear elements reach the solver
+        solve(bracket("1.6 mm", connections=connections))
 
 
 def in_metres(value, key=None):

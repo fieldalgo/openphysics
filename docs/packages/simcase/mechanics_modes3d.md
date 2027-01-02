@@ -63,7 +63,7 @@ result.summary()["modes"]               # [{"index": 1, "frequency": {"value": .
 | `physics.<name>.element_order` | 1 (linear tetrahedra, the default) or 2 (ten-node tetrahedra, which do not lock in bending; [element order](#element-order)) |
 | `physics.<name>.connections` | [links, springs and point masses](mechanics_connections3d.md) |
 | `mesh.element_size` | required |
-| `mesh.element_type`, `physics.<name>.element_order` | `"hexahedron"` with 1 or 2: a grid of [hexahedra](mechanics_elasticity3d.md#hexahedra), far better for anything that bends. Tetrahedra take order 1 only |
+| `mesh.element_type`, `physics.<name>.element_order` | `"hexahedron"` with 1 or 2: a grid of [hexahedra](mechanics_elasticity3d.md#hexahedra), far better for anything that bends. Not with [connections](mechanics_connections3d.md), which take `element_order` 2 on tetrahedra |
 
 A material without a density is refused: "copper gives no mass density; mechanics.modes3d needs
 mass_density for every material" (`E-PROPERTY-MISSING`). A `mode_count` below 1 or above 100 is

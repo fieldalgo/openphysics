@@ -387,7 +387,7 @@ pub struct BodyEntry {
     pub heat_source_density: Option<f64>,
     pub mesh_size: Option<f64>,
 }
-/// A separated pair of bodies (version 6 section 5).
+/// A separated pair of bodies (version 6 section 5), or from version 17 a pair in contact (version 17 section 11).
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 #[allow(dead_code)]
@@ -2553,6 +2553,9 @@ const ELEMENT_ORDER_SINCE: u64 = 16;
 /// The first document version that knows the study kind `modes`, the natural frequencies of a part or assembly
 /// (version 17 section 2). One constant, so that moving the kind to a later version is one change.
 const MODES_SINCE: u64 = 17;
+/// The first document version whose interfaces take the state `contact`, frictionless contact (version 17 section
+/// 11). One constant, so that moving the state to a later version is one change.
+const CONTACT_SINCE: u64 = 17;
 /// The fewest and most frequencies a `modes` study finds (version 17 section 2).
 const MODES_COUNT: [f64; 2] = [1., 40.];
 /// The first document version whose structural and thermo_structural studies take `element_shape`, and the
@@ -3378,11 +3381,16 @@ fn check_physics(map: &Map<String, Value>, grammar: u64) -> Result<()> {
         let q = format!("/interfaces/{i}");
         let x = object(x, &q, &["bodies", "state"], &[])?;
         pair(&x["bodies"], &format!("{q}/bodies"))?;
-        if x["state"] != "separated" {
+        let contact = grammar >= CONTACT_SINCE;
+        if x["state"] != "separated" && !(contact && x["state"] == "contact") {
             return Err(Error::new(
                 "CAD_SCHEMA",
                 format!("{q}/state"),
-                "An interface entry records a separated pair.",
+                if contact {
+                    "An interface entry records a separated pair or a pair in contact."
+                } else {
+                    "An interface entry records a separated pair."
+                },
             ));
         }
     }

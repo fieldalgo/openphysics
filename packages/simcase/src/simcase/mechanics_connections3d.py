@@ -157,7 +157,7 @@ def validate(doc, plan, comp, p, path, check_name) -> None:
     if mesh3d_hexahedra.wanted(doc.si) and (uses(p) or p.get("joints")):
         given = t3.plain(key for key in ("bolts", "joints", "connections") if p.get(key))
         _refuse(f"a document with {given} is solved on tetrahedra; leave out mesh.element_type", "mesh.element_type")
-    if p.get("element_order") == 2 and uses(p):
+    if p.get("element_order") == 2 and uses(p) and p["type"] != "mechanics.modes3d":
         given = t3.plain(key for key in KEYS if p.get(key))
         _refuse(f"{path}.element_order: a document with {given} is solved on linear tetrahedra; leave out element_order",
                 f"{path}.element_order")
@@ -334,10 +334,12 @@ def _split(p, mesh, path):
     return split, bolts, normals
 
 
-def model(doc, mesh, built, axes, traction, load_mesh, size_limit, check_size) -> Model:
+def model(doc, mesh, built, axes, traction, load_mesh, size_limit, check_size, quadratic=None) -> Model:
     """The connections of ``doc`` on ``mesh``, every refusal that needs the mesh made. ``axes`` is {support: held
     components}; ``traction`` and ``load_mesh`` are ``mechanics3d._load_inputs``' result (None and ``mesh`` without
-    loads); ``check_size(mesh, limit)`` refuses a mesh the engine cannot take."""
+    loads); ``check_size(mesh, limit)`` refuses a mesh the engine cannot take. ``quadratic``: the ten-node mesh of ``mesh``
+    at element_order 2, its size checked; the engine then solves on that of the returned model (no bolts there), whose
+    ``fixed`` and ``by_key`` stay those of the vertices."""
     from galerkin.structural_connections3d import DistributingLink, PointMass, PointSpring, RigidLink
     name, p = next(iter(doc.si["physics"].items()))
     path = f"physics.{name}"
@@ -348,7 +350,8 @@ def model(doc, mesh, built, axes, traction, load_mesh, size_limit, check_size) -
     if split is not None:
         tagged.update({tag: split.mesh.tagged_faces[tag] for pair in bolts.values() for tag in pair})
         solve_mesh = split.mesh
-    check_size(solve_mesh, size_limit)
+    if quadratic is None:
+        check_size(solve_mesh, size_limit)
 
     # one owner per node: a bolt section or a rigid link
     owner = {}
@@ -392,9 +395,10 @@ def model(doc, mesh, built, axes, traction, load_mesh, size_limit, check_size) -
         elif any(owner.get(n, "").startswith("bolt") for n in nodes.tolist()):
             label = next(owner[n] for n in nodes.tolist() if owner.get(n, "").startswith("bolt"))
             _refuse(f"shares nodes with the section of {label}; choose a face away from it", f"{where}.boundaries")
-        elif key in sprung and len(nodes) > MAXIMUM_SPREAD_NODES:
-            _refuse(f"the faces hold {len(nodes):,} nodes; a distributing link with a spring takes at most "
-                    f"{MAXIMUM_SPREAD_NODES:,}, because the spring couples each of them with every other. Use a rigid link, "
+        elif (key in sprung or quadratic is not None and key in (given.get("point_masses") or {})) and (spread := len(nodes) if quadratic is None else len(np.unique(quadratic.lift_faces(faces_of[key])))
+                                ) > MAXIMUM_SPREAD_NODES:
+            _refuse(f"the faces hold {spread:,} nodes; a distributing link with a spring{' or a point mass' if quadratic is not None else ''} takes at most "
+                    f"{MAXIMUM_SPREAD_NODES:,}, because {'it' if quadratic is not None else 'the spring'} couples each of them with every other. Use a rigid link, "
                     "a smaller face or a larger mesh.element_size", f"{where}.boundaries", "E-MESH-COUNT")
         touched += nodes.tolist()
         held.update({(key, component): 0.0 for component in link.get("held") or ()})
@@ -421,6 +425,9 @@ def model(doc, mesh, built, axes, traction, load_mesh, size_limit, check_size) -
         solve_mesh = copy.copy(solve_mesh)
         solve_mesh.tagged_faces = tagged
         solve_mesh.boundary = {tag: np.unique(faces) for tag, faces in tagged.items()}
+    if quadratic is not None:
+        from galerkin import QuadraticMesh3D
+        solve_mesh = quadratic if solve_mesh is mesh else QuadraticMesh3D(solve_mesh)
     kwargs = {"links": links or None, "prescribed_points": held or None, "springs": records or None}
     if masses:
         kwargs["point_masses"] = masses

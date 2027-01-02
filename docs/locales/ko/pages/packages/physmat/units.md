@@ -293,7 +293,7 @@ error E-UNIT-NOT-ACCEPTED at physics.solid.conditions.bore.gauge_pressure
 문서 종류와 함께 더한 것들입니다. 이 모듈은 그중 16개를 냅니다(`E-VALUE-FORM`과 `E-GAIN`은 `convert_array`와
 `convert_complex`에서). 영역 문서의 `I-CIRCLE-SIDES`(가장 적은 변으로 메시한 원)와 `simcase validate`의
 `I-CHECKED-AT-RUN`(메시가 있어야 하는 `thermal.phase_change2d` 확인으로, 문서를 실행할 때 함),
-`thermal.steady3d`의 `W-ENCLOSURE-BALANCE`, 와전류 문서의 `W-SKIN-DEPTH`와 `W-CONDUCTOR-LOSS-MESH`, `em.driven3d`와 `acoustics.pressure3d`의 `W-ABSORBING-GUIDE`, 선형 역학 형식의 `W-SMALL-STRAIN`, `mechanics.plasticity3d`의 `W-LOAD-STEPS`, `mechanics.hyperelasticity3d`의 `W-UNSTABLE-EQUILIBRIUM`, `mechanics.transient3d`의 `W-FEW-TIME-STEPS`, `mechanics.harmonic3d`의 `W-RESONANCE-SKIPPED`와 `I-RESONANCE-SKIPPED`, 두 형식의 `W-ROUNDING-UNCERTAIN`(반올림을 보정하고 남은 것), 3D 흐름 문서의 `W-CELLS-ACROSS`(메시가 막거나 거의 풀지 못하는 통로), 다중물리 sweep의 `I-MODES-NOT-MATCHED`도 등록부에
+`thermal.steady3d`의 `W-ENCLOSURE-BALANCE`, 와전류 문서의 `W-SKIN-DEPTH`와 `W-CONDUCTOR-LOSS-MESH`, `em.driven3d`와 `acoustics.pressure3d`의 `W-ABSORBING-GUIDE`, 선형 역학 형식의 `W-SMALL-STRAIN`, `mechanics.thermoelastic3d`의 `W-THERMAL-BUCKLING`, `mechanics.plasticity3d`의 `W-LOAD-STEPS`, `mechanics.hyperelasticity3d`의 `W-UNSTABLE-EQUILIBRIUM`, `mechanics.transient3d`의 `W-FEW-TIME-STEPS`, `mechanics.harmonic3d`의 `W-RESONANCE-SKIPPED`와 `I-RESONANCE-SKIPPED`, 두 형식의 `W-ROUNDING-UNCERTAIN`(반올림을 보정하고 남은 것), 3D 흐름 문서의 `W-CELLS-ACROSS`(메시가 막거나 거의 풀지 못하는 통로), 다중물리 sweep의 `I-MODES-NOT-MATCHED`도 등록부에
 있습니다.
 
 `I-FSI-THIN-SOLID`, `fsi.steady2d`의 `I-FSI-BALANCED-LOAD`, 고체 열 해석 문서의 `I-VERY-HOT`, `flow.richards2d`의 `W-RICHARDS-PONDING`·`W-RICHARDS-HEAD-NOT-LEVEL`·`I-RICHARDS-SUBSTEPS`, `flow.compressible2d`의 오용·저마하·끝 시각·약한 충격파 코드 11개(`E-INFLOW-DIRECTION`부터

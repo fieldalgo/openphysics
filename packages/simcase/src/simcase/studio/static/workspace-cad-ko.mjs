@@ -5,6 +5,7 @@ import {koreanLabel} from './workspace-cad-history.mjs';
 import {workerWhere} from './workspace-cad-worker-info.mjs';
 import {CAD_UNITS,CAD_SURFACES_VERSION} from './workspace-cad-schema.mjs';
 import {faceRole, PATTERN_LIMIT} from './workspace-cad-v8.mjs';
+import {sameGroup, sameGroupWords} from './workspace-cad-contact.mjs';
 /** The estimate's tetrahedra over what the target sizes alone give at and above which small features set the mesh
  * (stage 8: CAD_MESH_LIMIT then points to clean-up rather than to a larger mesh size). */
 export const FEATURE_BOUND = 2;
@@ -780,6 +781,133 @@ function freeMotion(m = {}) {
   }
   return ['a combined turning and moving', '회전과 이동이 섞인 움직임'];
 }
+// version 17 section 11 (contact): a body as the page names it (an assembly's instance name before its ID, as
+// cadBodyName does), a contact tag "~a|b" or a pair [a, b] as "a · b", and the free motions of a contact refusal,
+// {moves: [{bodies, motion}]} per entry, each group with its bodies and its own motion as version 11 words it
+const shownBody = (doc, id) => {
+  const q = /^([^:/]+):/.exec(String(id));
+  const name = q && doc?.kind === 'assembly' ? (doc.instances ?? []).find(i => i.id === q[1])?.name : null;
+  return name ? `${name} (${id})` : String(id);
+};
+const shownBodies = (doc, ids) => (ids ?? []).map(b => shownBody(doc, b));
+const andList = xs => xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`;
+const pairText = (doc, p) => (Array.isArray(p) ? p : String(p ?? '').replace(/^~/, '').split('|')).map(b => shownBody(doc, b)).join(' · ');
+const ordinalEn = k => `${k}${k % 100 >= 11 && k % 100 <= 13 ? 'th' : ({1: 'st', 2: 'nd', 3: 'rd'})[k % 10] ?? 'th'}`;
+const contactMotions = (doc, free) => {
+  // a single body moving in every entry is named once, before the motions, not in each
+  const alone = new Set((free ?? []).flatMap(e => (e?.moves ?? []).flatMap(m => m?.bodies ?? []))).size === 1;
+  const entries = (free ?? []).map(e => (e?.moves ?? []).map(m => {
+    const [en, ko] = freeMotion(m?.motion), names = shownBodies(doc, m?.bodies);
+    return alone ? [en, ko] : [`${andList(names)} ${en}`, `${names.join(', ')} ${ko}`];
+  }));
+  return [entries.map(e => e.map(x => x[0]).join(' together with ')).join('; '), entries.map(e => e.map(x => x[1]).join(' 및 ')).join('; ')];
+};
+// version 17 section 11.6: the motion of a contact_lifts refusal keeps its sense, {kind: 'other', rotation, translation_mm}
+// per group about its centroid (centroid_mm). Worded only when plain: a translation along one axis with its sign, or a
+// turning about a line along one axis, through the point c + ω × v / |ω|² on it nearest the centroid c (v the
+// centroid's translation); anything mixed is not worded ([]).
+const SMALL = 1e-6;
+const signedAxis = v => {
+  const big = Math.max(...v.map(Math.abs)), i = v.findIndex(x => Math.abs(x) === big);
+  return big > 0 && v.every((x, k) => k === i || Math.abs(x) <= SMALL * big) ? `${v[i] > 0 ? '+' : '−'}${'xyz'[i]}` : null;
+};
+function liftMotion(m = {}) {
+  const w = m.rotation, t = m.translation_mm, three = a => Array.isArray(a) && a.length === 3 && a.every(Number.isFinite);
+  if (m.kind !== 'other' || !three(w) || !three(t)) return null;
+  const wn = Math.hypot(...w), tn = Math.hypot(...t);
+  if (wn <= SMALL * Math.max(tn, 1)) {
+    const a = signedAxis(t); if (!a) return null;
+    const up = {'+z': ['upward, ', '위쪽, '], '−z': ['downward, ', '아래쪽, ']}[a] ?? ['', ''];
+    return [`${up[0]}along ${a}`, `${up[1]}${a} 방향`];
+  }
+  // a turning about a line: no translation along the axis
+  const a = signedAxis(w); if (!a || Math.abs(w[0] * t[0] + w[1] * t[1] + w[2] * t[2]) > SMALL * wn * Math.max(tn, 1)) return null;
+  const c = m.centroid_mm, cross = [w[1] * t[2] - w[2] * t[1], w[2] * t[0] - w[0] * t[2], w[0] * t[1] - w[1] * t[0]];
+  // a coordinate at rounding against the model reads as 0
+  const point = three(c) ? c.map((x, k) => x + cross[k] / (wn * wn)) : null, size = point ? Math.max(...point.map(Math.abs), 1) : 1;
+  const at = point ? `(${point.map(x => mm(Math.abs(x) <= 1e-9 * size ? 0 : x)).join(', ')}) mm` : null;
+  return [`turning about a line along ${a}${at ? ` through ${at}` : ''}`, `${at ? `${at}를 지나는 ` : ''}${a} 방향 선을 축으로 회전`];
+}
+const liftMotions = (doc, free) => {
+  const alone = new Set((free ?? []).flatMap(e => (e?.moves ?? []).flatMap(m => m?.bodies ?? []))).size === 1;
+  const moves = (free ?? []).flatMap(e => e?.moves ?? []), words = moves.map(m => [liftMotion(m?.motion), shownBodies(doc, m?.bodies)]);
+  if (!words.length || words.some(([w]) => !w)) return ['', ''];
+  return [words.map(([w, n]) => alone ? w[0] : `${andList(n)} ${w[0]}`).join(' together with '), words.map(([w, n]) => alone ? w[1] : `${n.join(', ')} ${w[1]}`).join(' 및 ')];
+};
+/** The words of a CAD_STRUCTURE refusal about contact (version 17 section 11.9), [en, ko], or null for another reason. */
+function contactRefusal(p, doc) {
+  const who = andList(shownBodies(doc, p.bodies)), one = (p.bodies ?? []).length === 1;
+  const pairs = (p.pairs ?? []).map(t => pairText(doc, t)).join(', ');
+  const n = x => Number(x).toLocaleString('en-US'), nk = x => Number(x).toLocaleString('ko-KR');
+  const [me, mk] = contactMotions(doc, p.free);
+  switch (p.reason) {
+    // the motion the load does work along (params.free, with its sense), named when it is plain
+    case 'contact_lifts': {
+      const [le, lk] = liftMotions(doc, p.free);
+      return [`The load pulls ${who || 'the bodies'} off what ${one ? 'holds it' : 'holds them'}${le ? `: ${le}` : ''}. A contact can only push, so nothing balances this load. Change the load, or add a support that takes it.`,
+        `하중이 ${who || '바디'}을(를) 받치는 곳에서 떼어 놓습니다${lk ? `(${lk})` : ''}. 접촉은 밀기만 하므로 이 하중을 받아 주는 것이 없습니다. 하중을 바꾸거나, 그것을 받는 지지 조건을 더하세요.`];
+    }
+    case 'contact_unfixed': {
+      // one way, the motion keeps its sense (the other form, away from the contact) and is named when it is plain
+      const [ue, uk] = p.one_way ? liftMotions(doc, p.free) : [me, mk];
+      return [`The load is balanced, but ${who || 'the bodies'} can still move${p.one_way ? ' one way' : ''}${ue ? `: ${ue}` : ''}${p.one_way ? `, away from a contact that only holds ${one ? 'it' : 'them'} on one side` : ''}, so where ${one ? 'it ends' : 'they end'} up is not decided. Add a support along this motion.`,
+        `하중은 평형이지만 ${who || '바디'}이(가) 아직 ${p.one_way ? '한쪽으로 ' : ''}움직일 수 있어${uk ? `(${uk})` : ''}${p.one_way ? ' 한쪽만 받치는 접촉에서 멀어질 수 있으므로' : ''} 어디에 자리 잡을지 정해지지 않습니다. 이 움직임을 막는 지지 조건을 더하세요.`];
+    }
+    case 'contact_settle':
+      return [`The solve did not settle where the bodies press on each other${Number.isFinite(p.iterations) ? ` after ${n(p.iterations)} tries` : ''}. Hold each body with supports of its own where you can, or give the touching faces a smaller mesh size, and run again.`,
+        `바디가 서로 누르는 곳을 ${Number.isFinite(p.iterations) ? `${nk(p.iterations)}번 시도해도 ` : ''}정하지 못했습니다. 가능하면 바디마다 자기 지지 조건으로 잡아 두거나, 맞닿은 면의 메시 크기를 줄여 다시 실행하세요.`];
+    // section 11.9: a pair in contact whose two bodies bonded pairs also join (params.bonded, the tags of those pairs)
+    case 'contact_same_group': {
+      // the bonded pairs of the group (params.bonded) and, among them, those that alone part the two bodies
+      const tags = (p.bonded ?? []).filter(t => typeof t === 'string'), split = t => t.replace(/^~/, '').split('|');
+      const bodies = Array.isArray(p.bodies) && p.bodies.length === 2 ? p.bodies : typeof p.pair === 'string' ? split(p.pair) : null;
+      const pair = pairText(doc, p.pair ?? p.bodies);
+      if (!pair || !tags.length || !bodies) return null;
+      const found = sameGroup(bodies, tags.map(split));
+      const w = sameGroupWords(pair, tags.map(t => pairText(doc, t)), (found ? found.cuts : []).map(e => pairText(doc, e)));
+      return [w.en, w.ko];
+    }
+    // a check of the program's own, not of the model, failed for a pair in contact (such as a worker face turned inward)
+    case 'internal': {
+      const pair = typeof p.pair === 'string' && /^~[^|]+\|[^|]+$/.test(p.pair) ? pairText(doc, p.pair) : null;
+      if (!pair) return null;
+      return [`An internal check of the contact solve failed for the pair in contact ${pair}: this is a fault in OpenPhysics, not in the model, and nothing was solved. Please report it with the model file.`,
+        `접촉 쌍 ${pair}에서 접촉 풀이의 내부 검사가 실패했습니다. 모델이 아니라 OpenPhysics의 결함이며, 아무것도 풀지 않았습니다. 모델 파일과 함께 알려 주세요.`];
+    }
+    case 'contact_kind':
+      return [`A thermo-structural study cannot solve a pair in contact${pairs ? ` (${pairs})` : ''} in this version: contact is not solved together with heat and stress. Set the pair to bonded or separated for this study, or leave one of its bodies out under Bodies solved.`,
+        `이 버전에서 열-구조 스터디는 접촉 쌍${pairs ? `(${pairs})` : ''}을 풀 수 없습니다. 접촉을 열, 응력과 함께 풀지 않기 때문입니다. 이 스터디에서는 그 쌍을 접합이나 분리로 두거나 푸는 바디에서 한 바디를 빼세요.`];
+    case 'contact_memory': {
+      // version 17 section 11.10: at order 2 the count is the smaller of the factor's and the solve without a factor's,
+      // so neither fits; without PyAMG on the server (params.iterative "unavailable", need_mb then the factor's) only the
+      // factor was counted
+      const has = Number.isFinite(p.need_mb) && Number.isFinite(p.limit_mb);
+      const size = Number.isFinite(p.contact_vertices) ? [` (${n(p.contact_vertices)} vertices on the touching faces${Number.isFinite(p.unknowns) ? `, ${n(p.unknowns)} unknowns` : ''})`,
+        `(맞닿은 면의 꼭짓점 ${nk(p.contact_vertices)}개${Number.isFinite(p.unknowns) ? `, 미지수 ${nk(p.unknowns)}개` : ''})`] : ['', ''];
+      const two = p.element_order === 2, noAmg = two && p.iterative === 'unavailable';
+      if (noAmg)
+        return [`Factoring the contact solve would need ${has ? `about ${n(Math.round(p.need_mb))} MB, more than the limit of ${n(Math.round(p.limit_mb))} MB` : 'more memory than the limit'}${size[0]}, and solving it without a factor needs PyAMG, which is not installed on the server (pip install pyamg). Nothing was solved. Install PyAMG, or use a larger mesh size or first order.`,
+          `접촉 풀이를 인수분해하려면 ${has ? `메모리가 약 ${nk(Math.round(p.need_mb))} MB 필요해 한도 ${nk(Math.round(p.limit_mb))} MB를 넘고` : '한도보다 많은 메모리가 필요하고'}${size[1]}, 인수분해 없이 풀려면 서버에 설치되지 않은 PyAMG가 필요합니다(pip install pyamg). 아무것도 풀지 않았습니다. PyAMG를 설치하거나, 메시 크기를 키우거나 1차로 푸세요.`];
+      // at order 2 params.direct_mb is the factor's count (the server's, rounded up), beside the iteration's need_mb
+      const factored = two && Number.isFinite(p.direct_mb) ? [` (about ${n(Math.round(p.direct_mb))} MB factored)`, `(인수분해하면 약 ${nk(Math.round(p.direct_mb))} MB)`] : ['', ''];
+      return [`The contact solve would need ${has ? `about ${n(Math.round(p.need_mb))} MB${two ? ' even without a factor' : ''}${factored[0]}, more than the limit of ${n(Math.round(p.limit_mb))} MB` : 'more memory than the limit'}${size[0]}. Nothing was solved. Use a larger mesh size${two ? ' or first order' : ''}.`,
+        `접촉 풀이에 ${has ? `${two ? '인수분해 없이도 ' : ''}메모리가 약 ${nk(Math.round(p.need_mb))} MB${factored[1]} 필요해 한도 ${nk(Math.round(p.limit_mb))} MB를 넘습니다` : '한도보다 많은 메모리가 필요합니다'}${size[1]}. 아무것도 풀지 않았습니다. 메시 크기를 키우${two ? '거나 1차로 푸' : ''}세요.`];
+    }
+    case 'contact_time': {
+      // version 17 section 11.10: the contact solve stopped itself at the run's time left, between its solves
+      const ran = Number.isFinite(p.duration_s) ? [` after ${n(Math.round(p.duration_s))} s`, `${nk(Math.round(p.duration_s))}초 뒤`] : ['', ''];
+      const sets = Number.isSafeInteger(p.sets) && p.sets > 0 ? [`, in its ${ordinalEn(p.sets)} round of finding where the bodies press`, `바디가 누르는 곳을 찾는 ${nk(p.sets)}번째 차례에서`] : ['', ''];
+      const of = Number.isFinite(p.unknowns) ? [` of ${n(p.unknowns)} unknowns`, `(미지수 ${nk(p.unknowns)}개)`] : ['', ''];
+      const where = [ran[1], sets[1]].filter(Boolean).join(', ');
+      return [`The contact solve${of[0]} did not finish within the study's time limit: it stopped itself${ran[0]}${sets[0]}. Nothing was saved. Use a larger mesh size, fewer bodies in contact, or first order.`,
+        `접촉 풀이${of[1]}가 스터디의 시간 한도 안에 끝나지 않았습니다: ${where ? `${where} ` : ''}스스로 멈췄습니다. 아무것도 저장하지 않았습니다. 메시 크기를 키우거나, 접촉하는 바디를 줄이거나, 1차로 푸세요.`];
+    }
+    case 'contact':
+      return [`The contact result failed a check before it was saved (no pressure below zero, equal and opposite forces on the two sides, each body balanced). Nothing was saved. ${RETRY[0]}`,
+        `접촉 결과가 저장 전 검사(음수 압력 없음, 두 쪽의 힘이 같고 반대, 바디마다 평형)를 통과하지 못했습니다. 아무것도 저장하지 않았습니다. ${RETRY[1]}`];
+    default: return null;
+  }
+}
 const freeWords = free => {
   const words = (free ?? []).map(freeMotion);
   return [words.map(w => w[0]).join('; '), words.map(w => w[1]).join(', ')];
@@ -1346,6 +1474,13 @@ export function cadSummaryName(name) {
   if (parts.length === 1 && parts[0] === 'contact_without_area_share')
     return {en: "Share of an electrode's current where conductors touch without an area", ko: '넓이 없이 닿은 곳을 건너는 전극 전류의 몫'};
   if (parts.length === 1 && parts[0] === 'mass_kg') return {en: 'Mass of the solved bodies', ko: '푸는 바디의 질량'};
+  // version 17 section 11.8: a pair in contact's normal force, pressing area, largest pressure and largest gap
+  const contact = {normal_force_n: ['contact normal force', '접촉 수직력'], area_mm2: ['pressing area', '누르는 면적'],
+    max_pressure_pa: ['largest contact pressure', '최대 접촉 압력'], max_gap_mm: ['largest gap', '최대 틈']}[parts[2]];
+  if (parts.length === 3 && parts[0] === 'contacts' && contact) {
+    const pairWords = parts[1].replace(/^~/, '').split('|').join(' · ');
+    return {en: `${pairWords}: ${contact[0]}`, ko: `${pairWords}: ${contact[1]}`};
+  }
   if (parts.length === 3 && parts[0] === 'bodies' && parts[2] === 'max_von_mises_without_flat_pa')
     return {en: `${parts[1]}: largest von Mises without nearly flat elements`, ko: `${parts[1]}: ${what[1]}`};
   return null;
@@ -2187,15 +2322,29 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
     case 'CAD_STRUCTURE_ANCHOR': {
       const bodies = p.bodies ?? [], one = bodies.length === 1;
       const who = bodies.length ? list(bodies) : 'A group of bodies', kwho = bodies.length ? list(bodies) : '바디 묶음';
+      // version 17 section 11.6: the supports and the contacts together leave the bodies a rigid motion
+      if (p.reason === 'contact_free') {
+        const [me, mk] = contactMotions(doc, p.free), names = shownBodies(doc, bodies), who2 = andList(names) || who, kwho2 = names.join(', ') || kwho;
+        return pair(`With ${one ? 'its supports and the contacts it touches' : 'their supports and the contacts between them'}, ${who2} can still move${me ? `: ${me}` : ''}. A contact only pushes: it does not hold bodies against sliding along it, turning on it or moving away from it. Add a support along ${(p.free ?? []).length === 1 ? 'this motion' : 'these motions'} (a fixed face, a prescribed displacement or a symmetry plane).`,
+          `${kwho2}은(는) 지지 조건과 서로의 접촉만으로는 아직 움직일 수 있습니다${mk ? `: ${mk}` : ''}. 접촉은 밀기만 하므로, 접촉면을 따라 미끄러지거나 그 위에서 돌거나 떨어지는 움직임은 막지 못합니다. 이 움직임을 막는 지지 조건(고정 면, 변위 지정, 대칭면)을 더하세요.`, false);
+      }
       if (p.reason === 'rigid') {
         const [fe, fk] = freeWords(p.free);
         return pair(`The supports of ${who} still leave ${one ? 'it' : 'them'} free to move${fe ? `: ${fe}` : ''}. Add a support that holds ${(p.free ?? []).length === 1 ? 'this motion' : 'these motions'}, such as a fixed face or another symmetry plane.`,
           `${kwho}의 지지 조건이 아직 움직임을 막지 못합니다${fk ? `(${fk})` : ''}. 고정 면이나 다른 대칭면처럼 이 움직임을 막는 지지 조건을 더하세요.`, false);
       }
-      return pair(`${who} ${one ? 'has' : 'have'} no support (a fixed support, a prescribed displacement or a symmetry face) on an exposed face, so ${one ? 'it is' : 'they are'} free to move. Add one; bodies that touch without being bonded each need their own.`,
-        `${kwho}의 드러난 면에 지지 조건(고정 지지, 변위 지정, 대칭)이 없어 자유롭게 움직입니다. 하나를 더하세요. 붙지 않고 맞닿은 바디는 각자 지지 조건이 필요합니다.`, false);
+      // version 17 section 11.6: bodies in contact hold each other once one of them is supported; separated ones do not
+      const inContact = new Set(bodies), touching = (doc?.interfaces ?? []).some(i => i?.state === 'contact' && (i.bodies ?? []).every(b => inContact.has(b)));
+      const tail = touching ? ['Add one to at least one of them: bodies in contact can hold each other through the contact once one of them is supported, but separated bodies each need their own.',
+        '그 가운데 적어도 하나에 지지 조건을 더하세요. 접촉한 바디는 하나가 지지되면 접촉으로 서로를 받칠 수 있지만, 분리된 바디는 각자 지지 조건이 필요합니다.']
+        : ['Add one; bodies that touch without being bonded each need their own.', '하나를 더하세요. 붙지 않고 맞닿은 바디는 각자 지지 조건이 필요합니다.'];
+      return pair(`${who} ${one ? 'has' : 'have'} no support (a fixed support, a prescribed displacement or a symmetry face) on an exposed face, so ${one ? 'it is' : 'they are'} free to move. ${tail[0]}`,
+        `${kwho}의 드러난 면에 지지 조건(고정 지지, 변위 지정, 대칭)이 없어 자유롭게 움직입니다. ${tail[1]}`, false);
     }
     case 'CAD_STRUCTURE': {
+      // version 17 section 11.9: the refusals of a study with a pair in contact, each with what to do
+      const contactWords = contactRefusal(p, doc);
+      if (contactWords) return pair(contactWords[0], contactWords[1], false);
       if (p.reason === 'balance') {
         const x = p.error_rel * 100;
         const pct = Number.isFinite(x) ? `${x < 0.01 ? x.toExponential(1).replace('e+', 'e') : Number(x.toPrecision(2))} %` : null;
@@ -2247,6 +2396,21 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
         `면 ${list(faces)}에 서로 다른 고정 온도가 있고 모서리나 점에서 만납니다. 같은 온도를 주거나 한쪽을 다른 종류로 바꾸세요.`, false);
     }
     case 'CAD_HEAT':
+      // a solve child that ended without answering (cad_memory.worker_refusal): the error its stderr gave, and a
+      // galerkin that does not match this simcase named as such; the English as the server writes it
+      if (p.reason === 'worker_failed' && typeof p.error === 'string') {
+        const g = p.galerkin;
+        if (g && typeof g === 'object') {
+          const same = g.installed != null && g.required === `galerkin==${g.installed}`;
+          const en = same ? `the installed galerkin ${g.installed} is an older build than this simcase needs`
+            : `the installed galerkin ${g.installed ?? '(unknown version)'} does not match this simcase, which needs ${g.required ?? 'its own galerkin'}`;
+          const ko = same ? `설치된 galerkin ${g.installed}은(는) 이 simcase가 필요로 하는 것보다 오래된 빌드입니다`
+            : `설치된 galerkin ${g.installed ?? '(버전 모름)'}이(가) 이 simcase에 맞지 않습니다(${g.required ?? '함께 나온 galerkin'} 필요)`;
+          return pair(`The study worker did not finish: ${en}; reinstall them together (${p.error}).`,
+            `스터디 작업이 끝나지 않았습니다: ${ko}. 둘을 함께 다시 설치하세요(${p.error}).`, false);
+        }
+        return pair(`The study worker did not finish: ${p.error}.`, `스터디 작업이 끝나지 않았습니다: ${p.error}.`, false);
+      }
       if (p.reason === 'balance') {
         // error_rel: |Σ nodal heat| / Σ |nodal heat|, refused above 1e-10, so usually tiny: shown in
         // percent, in scientific notation below 0.01 %

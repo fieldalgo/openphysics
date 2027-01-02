@@ -120,6 +120,30 @@ def _step_error():
     return TransientHeatStepError, dict(time_index=1, time=0.5)
 
 
+def _matched_contact():
+    import numpy as np
+    from galerkin.contact3d import ContactPair3D, ElasticBody3D
+    from galerkin.matched_contact3d import solve_matched_contact_3d
+    from galerkin.mesh3d import box_mesh
+    bodies = []
+    for k in range(2):
+        m = box_mesh(1.0, 1.0, 1.0, 2, 2, 2)
+        m = type(m)(m.nodes + np.array([0.0, 0.0, float(k)]), m.tets, tagged_faces=m.tagged_faces)
+        held = {(int(i), 0): 0.0 for i in np.unique(m.tagged_faces["x0"])}
+        held.update({(int(i), 1): 0.0 for i in np.unique(m.tagged_faces["y0"])})
+        if k == 0:
+            held.update({(int(i), 2): 0.0 for i in np.unique(m.tagged_faces["z0"])})
+        bodies.append(ElasticBody3D(m, youngs_modulus=2e11, poisson_ratio=0.3, prescribed_displacement=held,
+                                    traction={"z1": (0.0, 0.0, -1e6)} if k == 1 else None))
+    return solve_matched_contact_3d, dict(bodies=bodies, contact_pairs=[ContactPair3D((1, "z0"), (0, "z1"))], duration=1e6)
+
+
+def _contact_time_limit_error():
+    from galerkin.matched_contact3d import ContactTimeLimitError
+    return ContactTimeLimitError, dict(message="stopped", duration=1.0, sets=1, inner_solves=2, inner_iterations=0,
+                                       set_size=3)
+
+
 def _electric_inputs():
     from galerkin.mesh import rectangle_mesh
     mesh = rectangle_mesh(1.0, 1.0, 2, 2)
@@ -3727,6 +3751,8 @@ def _phase_change_heat_3d():
         time=np.array([0.0, 1.0]), initial_temperature=np.full(8, 270.0), prescribed_temperature={0: 270.0},
         heat_source_density=5.0, inward_heat_flux={"x1": 3.0}, convection={"z1": (2.0, 280.0)})
 STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
+                "galerkin.matched_contact3d:solve_matched_contact_3d": _matched_contact,
+                "galerkin.matched_contact3d:ContactTimeLimitError": _contact_time_limit_error,
                 # phase change by the enthalpy method (2026-12-16)
                 "galerkin.phase_change:solve_phase_change_heat": _phase_change_heat,
                 # phase change over several material regions (2026-12-22)
@@ -4420,10 +4446,12 @@ MOVED_HELPERS["core.checks"] = ["uniform_step"]                  # never moved: 
 MOVED_HELPERS["core.solve"] = ["spd_splu"]                       # likewise
 NEVER_PUBLIC = {"region_property", "uniform_step", "spd_splu", *MOVED_HELPERS["mode_coordinates"]}
 # names that galerkin.kernels added later and no public module ever held: kernel name -> (module, name there)
-ADDED = {"p2_space": ("galerkin._p2_geometry", "space"), "p2_local_edges": ("galerkin._p2_geometry", "LOCAL_EDGES"),
+ADDED = {**{name: ("galerkin._thermal_buckling3d", name) for name in ("BucklingTooLarge", "thermal_buckling", "thin_parts")},
+         "p2_space": ("galerkin._p2_geometry", "space"), "p2_local_edges": ("galerkin._p2_geometry", "LOCAL_EDGES"),
          "cut_along_interfaces_3d": ("galerkin._interior_interfaces3d", "cut"),
          "linear_frame_is_enough": ("galerkin._frame_second_order", "linear_is_enough"),
          "flow_inertia": ("galerkin._flow_inertia", "flow_inertia"),
+         "last_step_heat_3d": ("galerkin._last_step_heat3d", "last_step_heat_3d"),
          "fsi_sudden_start": ("galerkin._fsi_time_step", "sudden_start"),
          "NodalLoad": ("galerkin._elasticity3d", "NodalLoad"),
          "WallForce": ("galerkin._fluid_load3d", "WallForce"),

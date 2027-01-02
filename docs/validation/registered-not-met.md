@@ -3280,6 +3280,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "linear tetrahedra are not yet in their asymptotic range this close to incompressibility"
   - **Next action:** "Use ten-node tetrahedra when ν approaches 0.5."
   - **Impact:** Bolt preload, links and point springs of 3D solids: not established: "the same at ν = 0.45"
+- **Item** ([Validation](../packages/galerkin/structural_connections3d.md#validation)): Q3; Check: the same: error of the worst of three modes at 16 divisions; Result: **registered, not met**: 9.5e-6 to 2.2e-5, gate 1e-5; three of the six cases are above it. At 32 divisions all are at most 1.4e-6
+  - **Cause:** "The gate at 16 divisions was set too low for the third mode."
+  - **Next action:** "Use 32 divisions where 1e-5 is needed."
+  - **Impact:** Bolt preload, links and point springs of 3D solids: not established: "error of the worst of three modes at 16 divisions"
 
 ### [structural_harmonic3d.md](../packages/galerkin/structural_harmonic3d.md)
 
@@ -4889,6 +4893,10 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [mechanics_thermoelastic3d.md](../packages/simcase/mechanics_thermoelastic3d.md)
 
+- **Item** ([Temperature check](../packages/simcase/mechanics_thermoelastic3d.md#temperature-check)): - The time limit of 1.5 times the run is registered, not met: 1 run of 200, measured under load, took 2.2 times.
+  - **Cause:** "measured under load"
+  - **Next action:** not documented
+  - **Impact:** Steady heat, then thermal stress, on a 3D component (`mechanics.thermoelastic3d`): not established: "The time limit of 1.5 times the run is registered, not met"
 - **Item** ([Ten-node tetrahedra (element_order 2)](../packages/simcase/mechanics_thermoelastic3d.md#ten-node-tetrahedra-element_order-2)): Check: ; Gate: slope e_σ ≥ 1.7; Measured: L1 2.08 (extrude), **1.54 (meshloom, not met)**; L3 2.08, 2.35
   - **Cause:** "The meshloom route does not halve its tetrahedra between the sizes (1,646 to 10,872 dofs at P2 for L1 over the five), so its slopes rest on an irregular ladder"
   - **Next action:** "TQ9 to TQ11 repeat the checks without that mismatch and do not replace the rows above."
@@ -4913,6 +4921,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "it is the largest nodal error on irregular meshes, and why it falls short was not isolated"
   - **Next action:** not documented
   - **Impact:** Steady heat, then thermal stress, on a 3D component (`mechanics.thermoelastic3d`): not established: "P1 e_σ ≥ 0.8, e_u ≥ 1.7"
+- **Item** ([Buckling of a thin part](../packages/simcase/mechanics_thermoelastic3d.md#buckling-of-a-thin-part)): Check: TW3 cost where nothing is thin; Case: blocks and a strip 3 mm thick; Threshold: no second solve; 2 % of the run; Measured: no second solve; 0.2 to 0.4 % at `element_order` 2, **2.0 to 7.3 % (4 to 200 ms) with linear tetrahedra: registered, not met**
+  - **Cause:** "follows a ray inwards from every outer face, which takes milliseconds"
+  - **Next action:** not documented
+  - **Impact:** Steady heat, then thermal stress, on a 3D component (`mechanics.thermoelastic3d`): not established: "TW3 cost where nothing is thin"
 
 ### [mechanics_transient_thermoelastic3d.md](../packages/simcase/mechanics_transient_thermoelastic3d.md)
 
@@ -4927,6 +4939,18 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [mesh_check.md](../packages/simcase/mesh_check.md)
 
+- **Item** ([What a 3D run says by itself](../packages/simcase/mesh_check.md#what-a-3d-run-says-by-itself)): Check: N1 growing stresses that are told; Case: the third set, 143 documents; the sets before: 139 of 145 and 148 of 156; Threshold: 95 %; Measured: 131, 91.6 % (**registered, not met**); 95.9 and 94.9 % before
+  - **Cause:** "about half had their largest stress elsewhere on the document's own mesh, four have an exact limit and were counted as growing because their meshes are too coarse, and two or three are heated layers"
+  - **Next action:** not documented
+  - **Impact:** Is the mesh fine enough? Heat and elasticity documents (`results.mesh_check`): not established: "growing stresses that are told"
+- **Item** ([What a 3D run says by itself](../packages/simcase/mesh_check.md#what-a-3d-run-says-by-itself)): Check: N2 false notes where the stress settles; Case: the third set, 169 documents; the sets before: 10 of 167 and 5 of 156; Threshold: 5 %; Measured: 10, 5.9 % (**registered, not met**); 6.0 and 3.2 % before
+  - **Cause:** "five stand at an edge whose exact stress has no limit, where the growth on these meshes was 8 to 15 % and falling"
+  - **Next action:** not documented
+  - **Impact:** Is the mesh fine enough? Heat and elasticity documents (`results.mesh_check`): not established: "false notes where the stress settles"
+- **Item** ([What a 3D run says by itself](../packages/simcase/mesh_check.md#what-a-3d-run-says-by-itself)): Check: N4 the place; Case: the peak of the finest whole mesh within two elements of the line that the note names, third set; Threshold: 95 %; Measured: 108 of 131, 82 % (**registered, not met**); all 131 at an edge of the same kind and exponent, often the opposite one
+  - **Cause:** "all 131 at an edge of the same kind and exponent, often the opposite one"
+  - **Next action:** not documented
+  - **Impact:** Is the mesh fine enough? Heat and elasticity documents (`results.mesh_check`): not established: "within two elements of the line that the note names"
 - **Item** ([Validation](../packages/simcase/mesh_check.md#validation)): ; Gate: fillets of 1 and 3 mm: `elsewhere`; Result: as arcs 2 of 2. **As 24 straight sides, as registered, not met**: `at_point`, since the amendment lists every such corner
   - **Cause:** "since the amendment lists every such corner"
   - **Next action:** not documented
@@ -5431,6 +5455,21 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The velocity follows a changing inflow almost at once, so the error does not add up over the steps as the estimate assumes."
   - **Next action:** "for a changing inflow compare with a run whose steps are half as long."
   - **Impact:** Headless transient heat in a rectangle: not established: "The velocity follows a changing inflow almost at once"
+
+### [thermal_transient3d.md](../packages/simcase/thermal_transient3d.md)
+
+- **Item** ([Mesh check at the last time](../packages/simcase/thermal_transient3d.md#mesh-check-at-the-last-time)): - A warning on a run judged right is registered, not met: 1 of 38.
+  - **Cause:** "found after the judging"
+  - **Next action:** not documented
+  - **Impact:** Transient heat on a 3D component (`thermal.transient3d`): not established: "A warning on a run judged right is registered, not met"
+- **Item** ([Mesh check at the last time](../packages/simcase/thermal_transient3d.md#mesh-check-at-the-last-time)): - A warning on a run judged within 1 % is registered, not met: 1 of 30.
+  - **Cause:** "found after the judging"
+  - **Next action:** not documented
+  - **Impact:** Transient heat on a 3D component (`thermal.transient3d`): not established: "A warning on a run judged within 1 % is registered, not met"
+- **Item** ([Mesh check at the last time](../packages/simcase/thermal_transient3d.md#mesh-check-at-the-last-time)): - The time limit of 1.5 times the run is registered, not met: 1.57 on a layer stack whose run takes 0.09 s.
+  - **Cause:** "on a layer stack whose run takes 0.09 s"
+  - **Next action:** not documented
+  - **Impact:** Transient heat on a 3D component (`thermal.transient3d`): not established: "The time limit of 1.5 times the run is registered, not met"
 
 ### [thermoelectric3d.md](../packages/simcase/thermoelectric3d.md)
 

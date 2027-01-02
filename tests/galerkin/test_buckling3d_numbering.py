@@ -63,7 +63,7 @@ def test_the_discrete_factor_of_the_pulled_bar_lies_beyond_linear_elasticity():
     factor = 1 / buckling3d._inverse(minus, stiffness, 1, 1e6)[0][0]            # what the dense pencil gives
     assert abs(factor / 909218.949683 - 1) <= 1e-9 and factor * PULL > 13 * E
     minus, stiffness = pencil(PULL, nu=0.0)                                     # without the contraction there is none
-    assert buckling3d._definite(stiffness - 1e8 * minus) is not None
+    assert buckling3d.definite_factor(stiffness - 1e8 * minus) is not None
 
 
 def test_an_inverse_iteration_that_stalls_is_widened(monkeypatch):

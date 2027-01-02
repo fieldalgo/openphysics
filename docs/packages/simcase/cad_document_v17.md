@@ -6,16 +6,21 @@
 
 **Status: contract, implemented.** Studio and the CAD worker read and check version 17 and upgrade earlier versions to
 it. This page says what version 17 adds: a study of the natural frequencies and mode shapes of a CAD part or assembly.
-All 12 cases of section 8 are wired and run ([acceptance](cad_modes_acceptance.md)). A later change that corrects this
+All 12 cases of section 8 are wired and run ([acceptance](cad_modes_acceptance.md)). Section 11, frictionless contact
+between bodies, is implemented: Studio, the CAD worker and the server read, check and solve it, and 18 of its 19 cases
+are wired ([contact acceptance](cad_contact_acceptance.md); CT10 compares other corpora's records and is run by a
+script). A later change that corrects this
 page updates it, its Korean page and the tests together.
 
 **Why a new version.** The study kind `modes` is unknown to a version 16 reader (`CAD_SCHEMA`). A version 17 file is
-refused by version 16 readers with `CAD_VERSION_NEWER`.
+refused by version 16 readers with `CAD_VERSION_NEWER`. The interface state `contact` of section 11 is
+unknown to a version 16 reader too (`CAD_SCHEMA`).
 
 ## 1. Document
 
-The document shape of version 16 with `version` 17. A study may be of the kind `modes` (section 2). Nothing else
-changes. Readers accept versions 1 to 17; a version 16 file is checked against the version 16 grammar first, and then
+The document shape of version 16 with `version` 17. A study may be of the kind `modes` (section 2), and an
+interface may have the state `contact` (section 11). Nothing else changes.
+Readers accept versions 1 to 17; a version 16 file is checked against the version 16 grammar first, and then
 only its version becomes 17. A run of an upgraded document gives the record of version 16 bit for bit apart from the
 embedded document's `version`.
 
@@ -228,6 +233,539 @@ Fixed before any code runs. References are closed forms or an independent solve;
 A free body; curved second-order elements; frequencies of a loaded part (prestress), which the engine has; a frequency
 response.
 
+## 11. Frictionless contact between bodies
+
+**Status: contract, implemented.** This section is read, checked and solved; its cases are registered and wired in the
+[contact acceptance](cad_contact_acceptance.md). It says what must hold; how the engine holds it (its factorization) is left to the
+engine. Where the engine's measurements settled a choice (the normal, the pressure at order 2), this section states it. What was decided and what is left to measure are in
+section 11.14.
+
+### 11.1 What it adds
+
+A pair of touching bodies may be in **contact**, a third interface state beside `bonded` and `separated` (version 6
+section 5). Where the two bodies touch at the start, they press on each other and do not pass through each other; they
+part freely where the load pulls them apart, and they slide over each other without friction. A `structural` study
+solves this at element order 1 and 2. Section 11.4 says what the other study kinds do with such a pair.
+
+### 11.2 The document
+
+```json
+"interfaces": [{"bodies": ["body3", "body8"], "state": "contact"}]
+```
+
+- `state` takes `separated` or, from version 17, `contact`. Any other value is refused with `CAD_SCHEMA` at
+  `/interfaces/<i>/state`, and so is `contact` in a document of version 16 or earlier, since it is not a value of that
+  grammar. Studio, the worker and Python give the same code and path.
+- Everything else about an entry is as version 6 section 5 and, in an assembly, version 13 (instance-qualified body IDs):
+  two distinct bodies, a pair at most once in either order, the order kept as written, and an entry for two bodies that
+  do not touch kept without effect. A bonded pair is still the absence of an entry. The list limit stays 128 entries per
+  document. Any body may be named, a region body of version 16 section 6 included.
+- **Editing.** The operation that sets a pair's state (version 6 section 7) accepts `contact` in a version 17 document.
+  Studio offers it only for pairs the worker reports as touching, as it does for `separated`. Feature edits keep and
+  remove entries as version 6 says, whatever their state. Nothing sets `contact` by itself; the default stays `bonded`.
+- **Meshing.** A run meshes a contact pair in the state its study solves it as (section 11.4): in a `structural` or
+  `modes` study as a separated pair, with coincident nodes on the two sides of its contact area that are not shared
+  (version 6 section 8); in the steady heat run, `transient_heat`, `electric` and `joule` as a bonded pair, with one node
+  on its contact area. At both element orders, the run's mesh, its key and its node split are those of the same document
+  with the pair in that state. So a heat run of a document with a contact pair gives the mesh of that document with the
+  pair bonded, and a structural run that of the pair separated. The mesh key does not cover interface states (version 6
+  section 8: the node split is made after the mesh its key names), so both runs have the key of the unsplit mesh, as a
+  bonded and a separated pair have today. Why: each solve then runs on exactly the mesh it runs on today, so its answer
+  is that of a known document bit for bit, and no solve needs a tie between nodes that the mesh split. The only study
+  that solves heat and structure on one mesh is `thermo_structural`, and it is refused when it solves a contact pair, so
+  no mesh has to be both.
+
+### 11.3 What does not change
+
+A document without a `contact` entry gives every record bit for bit as before this section, at every version and in
+every study kind. A `contact` entry changes only what section 11.4 says about the pairs it names.
+
+### 11.4 Each study kind
+
+The rule of each kind, with its reason (decided by a maintainer, 2027-01-01).
+
+| Kind | A contact pair is | Why |
+|---|---|---|
+| `structural` | solved as contact (section 11.5) | what the state is for |
+| the steady heat run (version 6) and `transient_heat` | bonded: heat passes as through a bonded pair | pressed metal conducts, and a pair whose state was changed to contact for the structure should not stop conducting heat. The resistance of a contact, which depends on its pressure (version 14, Q2c), is not counted: the whole area conducts, also where a load would part the bodies |
+| `electric` and `joule` | bonded: current passes as through a bonded pair | the same reason; the contact resistance is not counted |
+| `modes` | separated: each side needs its own support (section 3) | a contact without pressure opens in half a cycle of any vibration, so it has no linear modes. Holding it closed while letting it slide is the linear model of a contact pressed by a static load, which needs that load's solve first (prestress, section 10) |
+| `thermo_structural` | refused, `CAD_STRUCTURE` `reason` `contact_kind` | the engine's contact solve takes no thermal strain, and treating the pair as separated would let heated bodies pass through each other, which is what contact is meant to stop |
+| `sweep` | as in the study it names | each point is a single run of that study, bit for bit |
+
+Where a pair is treated as bonded or separated, the run's record is that of the same document with the pair in that
+state, bit for bit apart from the embedded document, which keeps `contact`. Where a record names the state of a contact
+tag (version 6's heat record, the `interfaces` of its values), it names the state solved, `bonded` or `separated`: the
+record says how the run solved the pair, and its document says what the user set. Before the run Studio says how the
+study treats each contact pair: in a heat, electric or Joule study that heat and current pass as through a bonded pair
+and that the contact's resistance is not counted; in a `modes` study that the pair is separated and each side needs its
+own support.
+
+**Heat that passes and a refusal in one document.** A document may hold a `transient_heat` study and a
+`thermo_structural` study over it. The heat study runs on its own with the contact pair bonded; the
+`thermo_structural` study is refused with `contact_kind` before any solve, its heat part included, unless its `bodies`
+leave out a body of every contact pair, in which case it solves no contact pair and runs as today. When it runs, its
+heat part, which solves on every body (version 16 section 18.1), passes heat through each contact pair as through a
+bonded pair, as the heat study does; only its structure part leaves the body out. Its record is that of the same
+document with the pair bonded, bit for bit apart from the embedded document.
+
+A study whose `bodies` (version 16 section 18.1) leave out one body of a contact pair treats the pair as version 16
+section 18.2 treats a contact with a left-out body: its face is free. Listed bodies that are each bonded to a body
+the study leaves out share no node where they meet it, unless they are bonded to each other (version 16 section
+18.2): listed bodies bonded to each other stay joined, as one group. A pair in contact between listed bodies, or
+between groups of listed bodies bonded together, is solved as any other.
+
+### 11.5 The solve
+
+The equation, materials, supports, loads and `acceleration_m_s2` are those of a `structural` study (version 11
+section 9, version 16), at the study's element order, 1 or 2, and at order 2 with the study's `element_shape`. The
+contact adds what follows. What must hold is stated; how the engine holds it is its own.
+
+- **Small strain and small sliding.** The pairs are found once, on the unloaded shape. Each point of one side stays
+  opposite the point of the other side it started at, to first order in the displacement.
+- **No friction.** The pressure acts along the normal only; nothing resists sliding.
+- **The contact area only.** The faces of a pair that touch at the start are paired, and their gap starts at zero: their
+  nodes coincide (section 11.2), edge nodes at order 2 included. Faces that do not touch at the start never touch in
+  this version, however the load moves them (section 11.12).
+- **Slave and master.** The first body of the entry, as written, is the slave; the other is the master. The pressure,
+  the gap and the normal are taken on the slave's side. On coincident meshes the two choices give the same answer up to
+  rounding (case CT1).
+- **The gap.** `g = (u_m − u_s) · n_s`: the master's displacement at the point opposite minus the slave's, along the
+  slave's normal, with the displacement of the study's element order on both sides.
+- **The conditions.** On the contact area, the gap is not negative, the pressure `p` is not negative (compressive
+  positive), and where one is positive the other is zero: `g ≥ 0`, `p ≥ 0`, `p g = 0`. The pressure is carried at the
+  vertices of the slave's contact area and is linear between them, at both orders, and the conditions hold there, in
+  their weighted form; between the vertices the gap can be slightly negative, and the record says how much (section
+  11.8). The pressure pushes the slave along `−n_s` and the master along
+  `+n_s`, with equal and opposite total forces.
+- **The normal.** `n_s` is the true outward unit normal of the slave's CAD face at each point where the gap is
+  weighed, the surface's own normal, not that of a mesh triangle; both sides use it. It is the same at both orders and
+  with either `element_shape`. A mesh with no CAD face under it (none in this version's runs) takes the outward normal
+  of the slave's face triangle. Why: on an uneven mesh of a round pin in its hole, the normal of the triangles, or their
+  mean at a vertex, makes the pin's turning about its axis look held (the smallest singular value of the holding check
+  0.0025 to 0.046 of the largest, at 16 to 64 segments round the circle), where the true normal finds it free (below
+  10⁻¹⁶); the pressures are about as accurate either way. The gap is measured from the displacement, so it still starts
+  at exactly zero on a curved face.
+- **One load.** The load is applied at once, as in a `structural` study. The engine finds which parts of the contact
+  press; a run in which it does not settle within its own limit is refused (section 11.9).
+- **Supports on a contact area.** As for a separated pair, a condition cannot be put on a contact area (version 6);
+  the covered parts carry no traction but the contact pressure.
+
+The engine is `galerkin.matched_contact3d`, reached through simcase's public `solve_matched_contact3d` like the
+other solves. It pairs the coincident vertices of the split mesh (section 11.2) one to one, holds the bodies by their
+supports and contacts together (section 11.6) and takes no thermal strain. At order 2 each body is solved on its
+ten-node mesh, with the curved edge nodes of `element_shape` `"curved"` where the study has them, every node of the
+pair's six-node faces paired (edge nodes included) and the pressure on the slave's vertices (section 11.7). The server
+states before the solve that the two sides' edge nodes lie at one place, pair by pair, as their vertices do; a body in
+no pair has its supports checked on its vertices. An order 2 record carries what an order 2 `structural` record
+carries (version 16 section 15.5): the ten-node mesh (`quadratic_edges`, and `edge_nodes_m` where curved), the stress
+at the nodes and `solver`, as the engine reports its route:
+`{"preconditioner": null, "iterations": 0, "factorized": true}` for one direct factor, or
+`{"preconditioner": "amg", "iterations": <n>, "factorized": false}` for the solve without a factor of section 11.10,
+n the engine's count of its iterations.
+
+**The normal of a free-form face.** A plane, cylinder, cone, sphere or torus (version 16 section 17) gives its normal
+in closed form, from the worker's values of that surface (below). A free-form face (a spline surface, version 16 import) has none here: its
+normal would come from a patch through the face's edge nodes, which order 1 does not have. At order 1 it takes the
+outward normal of the slave's face triangle, as a mesh with no CAD face under it does, with `W-CONTACT-P1-CURVED`
+(section 11.9). At order 2 it takes the normal of the slave's six-node face, which follows the CAD face where the study
+curves its elements, with no warning; on straight elements that face is flat and the record carries
+`W-CONTACT-FACETS`.
+
+**One normal per CAD face.** A contact area can span several faces of the slave (a pin on a hole's wall and floor, a
+stepped pin, a rounded edge, two parts touching in two holes), and each face has its own normal. The server takes the
+worker's pairs of faces for every structural study with an interface in contact (version 16 section 18.2.1): each
+contact triangle carries the pair of faces it lies on, and each point where the gap is weighed takes the normal of
+the CAD face of the slave face the engine made the point on (the engine names each point's face), never of the
+nearest face, and the point is not found again from its coordinates: on a curved six-node face its rim lies off the
+corner triangles. Each curved face takes its normal in closed form from the worker's values of its surface: for a
+study with an interface in contact the worker's protocol 12 gives, beside each `contacts` entry's `faces`, a list
+`surfaces` as long (only for a pair whose state is `contact`), each item the pair's two surfaces:
+`{"kind": "cylinder", "origin_mm", "axis", "radius_mm", "outward"}`,
+`{"kind": "cone", "apex_mm", "axis", "half_angle_rad", "outward"}`,
+`{"kind": "sphere", "center_mm", "radius_mm", "outward"}`,
+`{"kind": "torus", "center_mm", "axis", "major_mm", "minor_mm", "outward"}`, or the kind alone for `plane`,
+`bspline` and `other`, in the placed model's coordinates, the kernel's values unrounded. `outward` is +1 where the body's outward normal points along the surface's
+reference normal (away from the axis of a cylinder or a cone, from the centre of a sphere, from the tube's centre
+circle of a torus) and −1 otherwise (a hole, a groove). The normal is that reference normal times `outward`; its sign
+is never turned towards the triangle, and every point takes it, however far its triangle turns from the surface;
+only where the surface has no normal (on an axis, at a cone's apex) does the point take its triangle's outward normal.
+The sign is checked once for each face: the surface's normals at the face's contact facets, weighed by their areas,
+must point out of the slave (a positive sum of the normal times each facet's outward area vector). Where they do not,
+the worker's `outward` is wrong for that face; it is not turned, and the run is refused with `CAD_STRUCTURE` `reason`
+`internal`, `params` `{"reason", "pair"}`. Surface values without `outward` give the face its triangles' normals, as
+values absent do. The engine checks the same once for each pair. Why no check at each point: slivers at a cone's apex
+lie past a right angle from the surface whose normal is right there, and any threshold at a point took some of them to
+their triangles' normals and the answer with them. On a whole cone of radius 0.3 mm and 2 mm long with a 2 mm collar,
+in a seat 4 mm wider, at h 1 mm, the normal force times the sine of the half angle missed the load by 0.64 % at order 1
+and 0.67 % at order 2 with a threshold of a cosine of −0.5 (120°); the registered slender cone in the same seat by
+3.8·10⁻⁴; with the surface's normal at every point both balance it to 10⁻¹⁵, under a load and under a pushed top. A face's values are used where every contact PLC vertex of that face lies within the curve
+tolerance in effect, or 10⁻⁶ of the face's size where that is larger, of its surface (the PLC holds its points to the
+curve tolerance: a spline face the kernel holds as a loosely fitted torus has its points, or at least its edges' points,
+on the spline, up to the fit's distance off the torus); otherwise, and for a face the worker
+gives no values, the face takes its triangles' outward normals, as a free-form face does, with
+`W-CONTACT-P1-CURVED` at order 1 and `W-CONTACT-FACETS` at order 2 on straight elements. The run is not refused
+for it. This catches another face's surface given to a face
+whatever the mesh's size. Why: one cylinder fitted to all the points of a pin in a blind hole (quarter model, h 2 mm)
+missed them by 9.2 mm and tilted the floor's normal by up to 86°; the run passed at order 1 with 22 GPa and a 0.028 mm
+overlap where about 20 MPa and none are right. Surfaces fitted to the points were dropped for the worker's values: a
+torus through two circles of points is not fixed by them, and a fit that tilted such a torus's normals by 35° passed
+every check with a side force 20 % high. Why the curve tolerance: on such a band (a torus 0.028 mm off its spline,
+minor radius 20 mm) the written torus's normals lay at most 1.3·10⁻³ rad from the spline's, its triangles' up to
+3.7·10⁻² rad, so the written values are kept while the points are as close as the PLC promises.
+
+### 11.6 Holding the bodies
+
+Without friction, a body resting flat on another slides sideways under the smallest sideways load, and nothing in the
+contact stops it turning about the normal. A `structural` study today refuses a group of bonded bodies that its supports
+leave free (`CAD_STRUCTURE_ANCHOR`, version 11 section 9). With contact, **the supports and the contacts together**
+hold a group.
+
+- **All groups at once.** Groups that touch through contact pairs can hold each other, or only seem to: two blocks
+  that touch, each held only at its sides, are each held along the normal by the other, yet move along it together;
+  three blocks stacked on a held floor are held, the upper ones through the ones below. So the check is one check over
+  the rigid motions of every group together, not one per group: a set of rigid motions, six for each group, is left free
+  when it moves no supported component of any group and no contact point of any pair along its normal relative to the
+  other side, `(r_b(x) − r_a(x)) · n_s = 0` with `r_a` and `r_b` the rigid motions of the two sides' groups at the point
+  x. What is left free is the space of such sets. A chain of any length of groups held only through contact, and any
+  ring or branching of them, is covered by the same rule, since the check takes every group and every contact point at
+  once.
+- **Before the solve: held.** Every point of every contact area counts as pressing. First, a group that touches no
+  contact pair is checked alone as today (`reason` `none` or `rigid`, version 11 section 9). Groups joined through pairs
+  in contact hold each other only where one of them is supported: where none of them has a support, they are refused
+  before meshing with `reason` `none` as a separated or bonded layout is, `bodies` all of their bodies in the reply's
+  order. Then the check above runs
+  over the groups that touch a contact pair; a space left free is refused with `CAD_STRUCTURE_ANCHOR`, `reason`
+  `contact_free`, `params` `{"reason", "bodies", "free"}` (below). A block on a flat plate with only a downward force
+  leaves the translations along x and y and the rotation about z free and is refused; with two `symmetry` planes it is
+  held. The check looks at the supports and the contacts, not at the load: a group is refused even when the load along
+  every motion it leaves free is exactly zero, as for that block pressed straight down.
+- **Before the solve: balanced.** A load that lifts bodies off leaves the solve no final state to look at, so it is found
+  before the solve. Over the rigid motions that the supports leave free, the load must be balanced by pressures that
+  are not negative at the contact points: a small linear programme asks whether such pressures exist. When none do, the
+  run is refused with `CAD_STRUCTURE`, `reason` `contact_lifts`, `params` `{"reason", "bodies", "free", "one_way"}`:
+  `free` holds the motion along which the load does work and which no such pressures stop (the programme's
+  certificate), and `one_way` is true. Its entry lists the groups that move as below, but each group's motion is
+  always `{"kind": "other", "rotation", "translation_mm", "centroid_mm"}`, about the group's centroid that
+  `centroid_mm` gives (`[x, y, z]`), all groups divided by one factor (the
+  largest rotation of any group, in rad, or where none turns the largest translation, in mm): the certificate's sense
+  and the ratios between its groups are what prove it, and `translation` and `rotation` name an axis without a sense,
+  each normalized alone. A block pulled away from its wall along −x gives `translation_mm` `[-1, 0, 0]`. The certificate is not unique: any motion that moves no
+  supported component, closes no contact point and along which the load does positive work proves that no balance
+  exists, and the engine may give any of them; a case compares these three properties, not the motion itself. A contact that can
+  push only one way against a load the other way, and a block tipped over by a load outside what it rests on, are
+  refused here.
+- **After the solve: fixed.** The groups are held when the only set of rigid motions that moves no supported component,
+  moves no pressing point along its normal relative to the other side, and closes no point that touches without
+  pressing is no motion at all: at a pressing point `(r_b(x) − r_a(x)) · n_s = 0`, at a touching point
+  `(r_b(x) − r_a(x)) · n_s ≥ 0`, and a point that has opened holds nothing. A block that fits between two walls on a held
+  floor, pressed down only, may end with no pressure on either wall, yet it is held: moving it toward one wall closes
+  that wall's gap. A pin that fits a hole is held the same way. A block beside one wall only, with no sideways load, is
+  not: it can move away from the wall. The load, balanced by then, does no work along such a motion: an equilibrium
+  exists, but where the bodies sit along it is not decided. The run is refused with `CAD_STRUCTURE`, `reason`
+  `contact_unfixed`, `params` `{"reason", "bodies", "free", "one_way"}`. Add a support along that motion.
+- **Touching and pressing.** A point touches when its gap is at most 10⁻⁹ of the largest displacement, and presses when
+  its pressure is above 10⁻⁹ of the largest pressure. The engine measured the gaps of touching points at most
+  1.7 × 10⁻¹⁶ of the largest displacement and the smallest gap of an open point 2.7 × 10⁻⁴ of it. Without these floors
+  every case with a point that touches without pressing went round without settling; with them they settled in 2 or 3
+  steps.
+- **During the solve.** While the engine looks for where the contact presses, a step whose pressing points do not hold
+  the groups is not a refusal by itself and needs no handling of its own: the solve goes on, and only its final state
+  decides, `contact_unfixed` when that state leaves motions free and `contact_settle` when no state settles.
+- **Two reasons, two fixes.** `contact_lifts` (no equilibrium: change the load, or add a support that takes it) and
+  `contact_unfixed` (an equilibrium whose position is not decided: add a support along the free motion) are kept apart
+  because they are fixed in different ways.
+- **What the refusal says.** `free` is a basis of the space left free, in the form of version 11 section 9 taken over all
+  the groups checked: their motions in the order of the groups' first bodies, six for each (tx, ty, tz, rx, ry, rz about
+  the group's centroid), reduced to row echelon form in that order and normalized. Each entry of `free` is one motion of
+  that basis, `{"moves": [{"bodies", "motion"}]}`: for each group that moves in it, in the order of the groups, its
+  bodies and its own motion in the kinds of version 11 (`translation`, `rotation` with its `point_mm`, or `other`);
+  a group that does not move in it is not listed. The two blocks above give one entry, both blocks moving along z;
+  a block on a plate gives three entries, each naming the block. `bodies` lists every body that moves in any entry, in
+  body order. So the first entry names the first group, by body order, that can move.
+  After the solve the motions left free need not be a space: where a touching point lets a motion go one way only, they
+  are a cone. `free` is then a basis, in the same form, of the smallest space that holds every motion left free, and
+  `params` adds `"one_way": true` when some of them are free in one sense only; it is `false` otherwise. Where it is
+  true, `free` is instead that one-way motion alone, in the sense in which it is free, in `contact_lifts`'s form (section
+  11.9). The block beside one wall gives one entry, the translation away from the wall, with `one_way` true.
+- **The same answer where it was held.** Where every group is held by its own supports, the displacement and the
+  pressure are those of a solve that counts only the supports, up to rounding.
+
+### 11.7 Element order
+
+Both orders are solved. At order 2 the displacement is that of the ten-node elements on both sides, and the gap and
+the conditions of section 11.5 use it. Where `element_shape` curves the elements (version 16 section 17), the edge
+nodes of the two sides still coincide, so the gap starts at zero; the normal stays that of section 11.5. The curved
+elements of a contact run are integrated with a rule of 27 points exact to degree 5 (a conical product rule), in the
+solve and in the record's stresses and works alike, where curved elements take 8 points exact to degree 3 in the other
+studies: det J times a product of gradients is more than a cubic on a curved element. Why: on a quarter pin in its
+hole with a 1 mm fillet at its foot, coarse curved elements, the side force was 1.7 × 10⁻⁴ below an independent code's
+converged value with 8 points and 2 × 10⁻⁶ with 27, and the largest model of the contact sweep took 36.8 s against
+36.6 s. Without contact the same three models moved by at most 2 × 10⁻⁵, so the other studies keep their rule. At order 2 the
+pressure stays on the vertices, linear between them, as at order 1 (section 11.5), so the record's pressures are at the
+same vertices at both orders and records of the two orders can be compared (section 11.8). The engine measured this
+pairing exact on a patch (6 × 10⁻¹³) and, under a smooth manufactured pressure, converging at orders 3.04 (displacement
+in L2), 1.96 (energy) and 2.05 (pressure in L2). A new study starts at order 2 where that fits,
+by the rule of version 16 section 29, contact or not.
+
+### 11.8 The record
+
+The record of a `structural` study, as its study gives it (`cad-structural-v1` to `v3`), with these additions, present
+only when the study solves a contact pair:
+
+- `values.contacts` (the structure part's `values`), after `overlaps`: per contact tag `"~a|b"` of each contact pair
+  that touches, in the order of `overlaps`:
+  - `slave`: the slave body's ID;
+  - `force_n`: `[x, y, z]`, the total contact force on the slave body, `−∫ p n_s dA`; the master takes its opposite;
+  - `normal_force_n`: `∫ p dA`, not negative;
+  - `area_mm2`: the slave area where the pressure is positive, as the engine measures it, which can overestimate the
+    true area by about one ring of elements;
+  - `paired_area_mm2`: the contact area at the start;
+  - `max_pressure_pa`: the largest pressure at a vertex of the slave's contact area. Along the edge of a contact it is
+    more the force of a thin strip than a pressure, and it converges slowly: the force and the area are the measures to
+    trust;
+  - `max_gap_mm`: the largest gap after the solve, how far the pair opened;
+  - `max_overlap_mm`: as `overlaps` measures it (version 11): at each coincident point of the pair,
+    `max(0, −(u_master − u_slave) · n)`, `n` the area-weighted mean of the outward normals of the slave's triangles of
+    the pair that meet there, edge nodes included at order 2; the largest. How far the sides pass through each other
+    between the weighted conditions of section 11.5: on a curved face or at order 2 it is of the discretization's size,
+    not zero, and it is recorded, not refused;
+  - `pressing_vertices` and `vertices`: the slave vertices of the contact area with a positive pressure, and all of
+    them;
+  - `iterations`: the engine's count of the steps in which it found where the contact presses.
+- `overlaps` keeps naming separated pairs only; a contact pair is never in it, nor a pair with a body the study leaves
+  out (version 16 section 18.5), whose other side is not in the mesh.
+- `values.warnings`: `{"code", "message"}`, only when there are any, with the codes of `mechanics.contact3d`:
+  `W-CONTACT-COARSE`, `W-CONTACT-PRESSURE` and `W-CONTACT-P1-CURVED`, and `{"code", "message", "params"}` for
+  `W-CONTACT-FACETS` (section 11.9).
+- The works: `load_work_j` still equals `stress_work_j`, since the contact's work `∫ p g dA` is zero by the conditions;
+  that work is kept as `contact_work_j`, the check of `p g = 0`.
+- `field.contacts`: per contact tag, `{"nodes", "pressure_pa", "gap_m"}`: the slave vertices of its contact area
+  (32-bit integers), the pressure and the gap at each (64-bit floats), packed as the record's other fields.
+- `surface.contact_pressure`: per surface vertex in Pa (32-bit floats), the pressure at a slave vertex and that of its
+  coincident slave vertex at a master vertex; 0 elsewhere. The surface holds the exposed faces only, and a contact area
+  lies between two bodies, so it shows this pressure only where a contact area meets the exposed faces, along its rim.
+  A vertex on the contact areas of two pairs takes the larger. With it `contact_pressure_max`
+  (`{"value", "unit": "Pa"}`), the largest pressure of every contact area, rim or not.
+- `surface.contact_faces`: the contact areas themselves, for a map of the pressure. Per contact tag of `values.contacts`,
+  in its order, `{"positions", "indices", "pressure", "displacement"}`: the slave's face of the contact area as
+  first-order triangles on its own vertices, `positions` (32-bit floats, three per vertex, in metres from the surface's
+  `origin_m`, as the surface's `positions`) and `indices` (32-bit integers, three per triangle, into those vertices),
+  and at each vertex the contact `pressure` in Pa and the `displacement` `[x, y, z]` in metres (32-bit floats). A vertex
+  the engine gives no pressure at has 0. At order 2 the triangles are the ten-node faces' corner triangles, so both
+  orders are drawn alike.
+- **Checks before a record is written.** Each against the engine's own conditions or the record's own numbers; a
+  failed check refuses the record with `CAD_STRUCTURE`, `reason` `contact`:
+  - every pressure is finite and none is negative;
+  - `|contact_work_j|` is at most 10⁻⁹ of the load's work (or, where the load does none, of the work the stiffness
+    gives at the largest displacement);
+  - the conditions of section 11.5, as the engine checks them: each vertex's weighted gap is at least −10⁻⁹ of the
+    largest displacement;
+  - each group of bonded bodies balances its loads, reactions and contact forces within 10⁻⁹ of the run's forces;
+  - each pair's `force_n` equals `−∫ p n dA` of its own vertex pressures over the slave's contact faces as the solve
+    used them, the pressure linear between the vertices and `n dA` each face's own: the flat triangles at order 1, the
+    six-node faces at order 2 (curved where the study curves them), within the sum over the faces of
+    `2 sin(δ_T/2) ∫_T p dA`, `δ_T` the largest angle on face T between a normal the solve used and the engine's face
+    normal at its point, and within 10⁻⁹ of the pair's normal force on a flat pair: the two differ by
+    `∫ p |n − n_face| dA`, at most that sum. A sliver far off its face thus widens the allowance by its own small force
+    only;
+  - each pair's two forces are equal and opposite: the contact forces the nodes of each group of bonded bodies
+    receive equal the forces of its pairs (each pair's force on the slave, and its opposite on the master), within 10⁻⁹
+    of the sum of those pairs' forces, reactions kept out;
+  `max_overlap_mm` never refuses (above).
+- **Summary (version 12 section 8).** After `overlaps_mm/<tag>`: `contacts/<tag>/normal_force_n`, `/area_mm2`,
+  `/max_pressure_pa` and `/max_gap_mm`.
+
+### 11.9 Refusals and warnings
+
+| Code | When |
+|---|---|
+| `CAD_SCHEMA` at `/interfaces/<i>/state` | a value other than `separated` or `contact`; `contact` in version 16 or earlier |
+| `CAD_STRUCTURE_ANCHOR` `reason` `contact_free` | the groups that touch a contact pair, taken together, are left a rigid motion by their supports and all their contact points (section 11.6); `params` `{"reason", "bodies", "free"}`, `free` a list of `{"moves"}`. In these contact refusals an `other` motion also carries `centroid_mm`, the centroid of its group that its rotation and translation are about, so that the record alone places a group of several bodies; version 11's records are unchanged |
+| `CAD_STRUCTURE` `reason` `contact_lifts` | before the solve, no pressures that are not negative balance the load over the motions the supports leave free: no equilibrium (section 11.6); `params` `{"reason", "bodies", "free", "one_way"}`, `free` the motion along which the load does work, each group's motion `other` with its `centroid_mm`, with its sense and the ratios between groups kept (section 11.6) |
+| `CAD_STRUCTURE` `reason` `contact_unfixed` | after the solve, the supports, the pressing points and the touching points leave the groups a rigid motion: an equilibrium whose position is not decided (section 11.6); `params` `{"reason", "bodies", "free", "one_way"}`, `free` a basis of the smallest space that holds the motions left free, in the kinds of `contact_free`; where `one_way` is true, `free` is instead the one-way motion alone, in the sense in which it is free, written as `contact_lifts` writes its certificate (each group's motion `other` with its `centroid_mm`), so that the record says which way the bodies can go |
+| `CAD_STRUCTURE` `reason` `contact_settle` | the engine does not settle where the contact presses within its limit; `params` `{"reason", "iterations"}` |
+| `CAD_STRUCTURE` `reason` `contact_kind` | a `thermo_structural` study with a contact pair it solves (section 11.4), before any solve, its heat part included; `params` `{"reason", "pairs"}`, `pairs` the contact tags it would solve |
+| `CAD_STRUCTURE` `reason` `contact_same_group` | before meshing, a pair in contact whose two bodies are also joined through bonded pairs (one group of bonded bodies, version 11 section 9), such as two blocks each bonded to one plate and in contact with each other; the engine solves a group as one body and cannot put it in contact with itself, and this version does not solve it; `params` `{"reason", "pair", "bodies", "bonded"}`: the contact tag, its slave and master, and the bonded pairs inside that group in the reply's order. A body the study leaves out (its `bodies`), and its bonded pairs, do not count. To do: set to `contact` or `separated` one of the bonded pairs that alone parts the two bodies, which the message names; where none does (they are joined more than one way, a ring), enough of those bonded pairs that they are no longer joined |
+| `CAD_STRUCTURE` `reason` `contact_memory` | section 11.10; `params` `{"reason", "unknowns", "contact_vertices", "need_mb", "limit_mb", "element_order"}`, and at order 2 also `"direct_mb"`, the factor's count rounded up, and, only where PyAMG is missing so that the iteration was not counted, `"iterative": "unavailable"` |
+| `CAD_STRUCTURE` `reason` `contact_time` | the contact solve stopped itself at the run's time left (section 11.10); `params` `{"reason", "duration_s", "sets", "unknowns"}`: the s it ran, the active sets it began and its unknowns |
+| `CAD_STRUCTURE` `reason` `contact` | a check of section 11.8 fails |
+
+The order: the checks of a `structural` study (version 11 section 9) up to the supports, then the study kind (section
+11.4), then before the solve the holding (`contact_free`) and the balance (`contact_lifts`) of section 11.6, then the
+memory, then the solve (`contact_settle`, `contact_time`), then after it the fixing (`contact_unfixed`) and the
+record's checks (`contact`). A contact pair gives no refusal and no warning in a
+heat, electric, Joule or `modes` run beyond those of the state it is solved as; Studio's note before the run says how
+it is treated.
+
+**Warnings.** They are put in `values.warnings`, and Studio shows them with the result. They use the engine's tests, as
+`mechanics.contact3d` words them:
+
+- `W-CONTACT-COARSE`: a pressing patch fewer than 3 slave vertices across, fewer than 3 elements from its middle to its
+  edge, or less than 1 element below the surface to half the contact's width: the force itself can be off. This is
+  where a contact area is small against the element size;
+- `W-CONTACT-PRESSURE`: 3 to 6 elements to the edge, fewer than 2 below the surface, or a largest pressure more than 12 %
+  above the mean around its vertex: the force is within about 5 %, the largest pressure is not right;
+- `W-CONTACT-P1-CURVED`: a contact area on a curved CAD face solved at order 1. Its vertex pressures are rough there: on
+  a core in a ring under outside pressure they were up to 19 to 21 % off Lamé's pressure with 32 segments round the
+  circle and 5 to 8 % with 128, where order 2 was within 1.4 to 1.7 % with straight edges and 0.3 to 0.4 % with curved
+  ones at 32. The message says that the total force and the contact area can be trusted, and that order 2 gives the
+  pressure. It is given whatever the mesh, since the segments a user would need are not known before the run;
+- `W-CONTACT-FACETS`, from the server, with `params` `{"pair", "faces"}` (the pair's tag and the slave's CAD faces, in
+  the contact's order): curved faces of a pair, free-form ones included, that took their triangles' normals at order 2
+  on straight elements (section 11.5: a free-form face, no surface values, or points off the worker's surface by more
+  than the curve tolerance), one warning per pair, after the others, in pair order. The message says that these faces
+  are solved with their triangles' directions, that the largest contact pressure can be far off, and that curved
+  elements give it. Why: measured on the same models with the worker's normals and with the triangles' forced, against
+  curved elements, the largest pressure went from 1.3 to 34 % off on a torus in its groove (h 2 mm), from 4.0 to 20 %
+  on a ball in its seat (h 3 mm) and from 1.2 to 5.2 % on a pin with a 0.2 mm fillet (h 5 mm); on curved elements the
+  two normals differed by less than 1 % on all seven shapes tried, so there is no warning there, and order 1 keeps
+  `W-CONTACT-P1-CURVED`.
+
+There is no warning or refusal for a missed contact. The pairs are the coincident vertices of the split mesh from the
+start (section 11.2), so every point of a contact area is paired before the solve and none can be missed; an overlap
+between the paired vertices, where the pressure is linear and the conditions hold only in their weighted form, is what
+`max_overlap_mm` measures (section 11.8). The engine of `mechanics.contact3d`, which finds its pairs by a search on
+non-matching meshes, is the one that needs them.
+
+A contact area in which every slave vertex presses gives none of these but `W-CONTACT-P1-CURVED` and
+`W-CONTACT-FACETS`, which a curved face solved at order 1, or with its triangles' normals on straight second-order
+elements, gives however much of it presses (case CT5). The counts were measured at order 1; whether
+they hold at order 2 is measured before the warnings are given there (section 11.14).
+
+### 11.10 Size, memory and time
+
+A contact solve needs more than a `structural` solve of the same mesh: what it keeps grows with the contact area, and
+a flat contact in which everything presses is the costliest.
+
+- The limits of elements and unknowns are those of a `structural` study, and so is the time limit of a run.
+- **Its time before the run.** The estimate (version 12 section 8) takes a first-order structure that solves a pair in
+  contact at 1.22 s per 1000 tetrahedra in place of the structure's 0.379, so that its time, and the warning over the
+  time limit (version 14 section 9), count the contact. Its time grows faster than the mesh: two blocks held each at
+  its own face took 0.40 s per 1000 tetrahedra at 32,425 to 0.75 at 279,296, about T^1.41, and the slope is where that
+  trend meets the limit (about 742,000 tetrahedra), above every measured run
+  (`tests/simcase/data/cad_time_contact.json`). At order 2 it takes 6.7 s per 1000 tetrahedra, with PyAMG or
+  without: before meshing the route (the factor, or the iteration without it) is not known, so the slope is over the
+  slower of the two at each measured size. On the two blocks the factor took 2.20 to 4.68 s per 1000 tetrahedra from
+  12,060 to 40,909, growing as about T^1.62 (about 6.6 at 71,106), and the iteration 2.56 to 3.84; the engine's pair
+  held by the contact alone took 447 s of solve at 71,106 tetrahedra. It is not measured above 71,106. The warning
+  never refuses.
+- **Held by the contact alone.** A first-order structure in which some group of bodies in a pair in contact has no
+  face its own supports hold in all three components (a `fixed` face, or a `displacement` giving all of `dx`, `dy`
+  and `dz`) is held in some direction by the contact alone, which the document tells before meshing; it takes 3.3 s
+  per 1000 tetrahedra in place of 1.22. Its solve takes more active sets and grows faster: the engine measured a plate
+  held so along its normal in 22, 99 and 1,461 s of solve at 71,106, 185,849 and 504,572 tetrahedra (63 active sets
+  at the largest), about T^2.7, and with the rest of a run at the structure's slope the largest needs 3.27
+  (`tests/simcase/data/cad_time_contact.json`). Where that trend meets the time limit (about 393,000 tetrahedra) the
+  line is over the limit. A group held by `symmetry` faces alone counts as held by the contact, which can only
+  overstate its time.
+- **Its time in the run.** The run's time limit is that of a study run. The contact solve is given the time the run
+  has left, and stops itself there between its solves, refused with `contact_time`, so that the refusal says how far it
+  went; a factorization under way runs to its end, so the run's own timer stays and ends a run still over the limit
+  with `CAD_RUN_TIMEOUT`, as today.
+- Before the solve the memory is counted from the mesh and the contact areas, in a child with its own limit, as version
+  16 section 15.4 does for a static solve. A count above the run's memory limit is refused with `contact_memory` and
+  nothing is factored. The watchdog stays: a run the count lets through that still outgrows the limit ends with
+  `CAD_RESULT_LIMIT` `memory`. At order 2, where PyAMG loads, such a run is solved once more without a factor (the
+  second step below, counted first), as an order 2 solve without contact is solved again with the iteration alone
+  (version 16 section 15.4), and never factored again; the record's `solver` then carries `memory_stop`. At order 1,
+  or without PyAMG, the contact solve has no route without a factor, so its stop stands.
+- **The count** (order 1). The engine factors one matrix that couples the two sides of each pair as a shared node
+  would, so the count is that of section 6's modes count (`simcase.modes_factor_counts`) on the mesh with the two
+  sides of each contact pair joined into one node, under the supports: what the run holds as it begins plus 11.0
+  bytes per counted entry. A run of at most 10,000 unknowns is not counted. The refusal's `need_mb` is the count
+  rounded up. The count runs at first within a share of the limit; stopped there, it is counted again with all the
+  memory the run has left, and stopped there too it is over the limit (its `need_mb` then the compact bound, or the
+  limit plus one where that bound is smaller). A count that fails for another reason refuses only where the compact
+  bound is over the limit; otherwise the run starts and the watchdog stays. So every refusal's `need_mb` is over its
+  `limit_mb`, at either order.
+- **Its figures.** Measured on whole runs of two blocks and of two plates side by side, the pair in contact over its
+  whole face (`tests/simcase/data/cad_memory_contact.json`): 11.46 to 16.4 bytes per entry on the blocks and 18.1 to
+  28.9 on the plates, from 10.7 million to 626 million entries, falling as the mesh grows, toward the 8 of the
+  factor's own numbers. 11.0 is under every measured run and under the 11.2 that the blocks' trend gives at
+  1.1 billion entries (a run of about 12,800 MB), so that no run that fits is refused; the watchdog covers the rest.
+  The iteration's vectors are inside what was measured.
+- **At order 2, two steps.** First the factor's count, on the ten-node mesh with each pair's coincident vertices and
+  edge nodes joined, at the same 11.0 bytes per entry (two order 2 runs of the two blocks, 56,000 and 103,000 unknowns,
+  measured 16.2 and 14.2, over it): where it fits, the contact's matrix is factored. Where it does not, the engine
+  solves without a factor, by iteration with the two-level cycle of the order 2 structure (PyAMG), and that solve's
+  count is what the run holds plus a figure per scalar entry of the ten-node stiffness; where that fits, the run
+  solves so, and where neither fits it is refused with `contact_memory`, its `need_mb` the smaller, the iteration's.
+  Without PyAMG, a run whose factor does not fit is refused with `contact_memory` and a message that names PyAMG;
+  first order and the factored route run without it. **The iteration's figure** is 95 bytes per entry: whole runs of
+  the two blocks solved so (the route forced where the factor would fit), the engine holding one active set's system
+  at a time, measured 86.8, 85.4 and 87.2 over what they held, at 55,911, 102,645 and 181,899 unknowns (4.5 to 15.0
+  million entries, `tests/simcase/data/cad_memory_contact.json`), and the engine's own plates at 71,106 tetrahedra
+  (about 26.1 million entries) about 92 counting the whole 2,291 MB peak of both held with what they held, and 90.2
+  over what it held for the upper plate held along its normal by the contact alone (peak 2,403 MB).
+
+### 11.11 Candidate cases
+
+References are closed forms or an independent solve. The gates are left open here and are set by the acceptance part
+before any code runs; this list says what each case measures.
+
+| Case | What | Measured against |
+|---|---|---|
+| CT1 | two blocks, one on the other, their contact face coincident, sides held by `symmetry`, the bottom held, a uniform pressure on the top; at orders 1 and 2, slave and master swapped | a uniform `σ_zz = −p`: the displacement, the pressure `p` at every vertex, every vertex pressing, the two choices of slave alike |
+| CT2 | CT1 pulled apart by a `displacement` of the top block | a force of exactly 0, no vertex pressing, `max_gap_mm` the imposed displacement, no stress |
+| CT3 | two blocks of different materials in series, ν = 0, as CT1 | the approach `p (H₁/E₁ + H₂/E₂)` |
+| CT4 | two equal cantilevers stacked in contact, clamped at one end, a force at the top one's tip, at order 2 | beam theory for two beams that slide: the tip deflection `F L³ / (6 E I)` (four times that of the same beams bonded) and the slip at the free end |
+| CT5 | a solid cylinder in a tube, the contact coincident, a pressure on the tube's outside, a quarter with two `symmetry` planes, plane strain by `symmetry` ends; on an uneven mesh, the cylinder with nothing that stops it turning about its axis | Lamé's compound cylinder: the contact pressure and the radial displacement at both orders, with the true normal of the CAD face, and `W-CONTACT-P1-CURVED` at order 1; the turning: `contact_free` with the rotation about the axis |
+| CT6 | an eccentric load on a block resting on a block, so that part of the contact lifts | an independent finite element code on the same mesh: the force, the area, the pressing vertices and `max_gap_mm` |
+| CT7 | a block on a plate under a downward force, held only through the contact, with and without two `symmetry` planes | `contact_free` with the translations along x and y and the rotation about z, and solved with the planes |
+| CT8 | a block held only through contact pulled upward | `contact_lifts` with the motion that lifts it |
+| CT9a | steady heat, `transient_heat`, `electric` and `joule` runs of a document with a contact pair that carries heat or current across it | the records of the same document with the pair `bonded`, bit for bit but for the embedded document, the mesh key included, and the state named `bonded` |
+| CT9b | a `modes` run of a document with a contact pair, each side with its own support; a `thermo_structural` study over a heat study of it, with and without `bodies` that leave out one side; a sweep of CT1's pressure | the `modes` record of the pair `separated`, bit for bit but for the embedded document; the heat study runs and the `thermo_structural` study is refused with `contact_kind`, and runs as today when its `bodies` leave out one side; each point as a single run |
+| CT10 | the registered documents without a `contact` entry | their records bit for bit before and after this section |
+| CT11 | an assembly of two instances of one part stacked in contact, qualified IDs, one instance turned | as CT1 |
+| CT12 | the refusals of sections 11.2 and 11.9 | code, path and `params` |
+| CT13 | an imported STEP assembly with a contact pair at order 2 | an independent finite element code on the same mesh |
+| CT14 | CT1 and CT6 with every group also held by its own supports | the same displacement and pressure as a solve that counts only the supports (section 11.6) |
+| CT15 | a block resting on a plate, held against sliding and against turning about the normal by supports that leave it free to tip, a downward force at a distance e from the middle of its base of half-width a, once with e inside the base and once outside | statics: inside, the run solves, part of the contact may lift, and the contact's total force is the load with its centre at e (from `field.contacts`); outside, no equilibrium exists and the run is refused with `contact_lifts` and the tipping rotation |
+| CT16 | two blocks that touch, each held only by `symmetry` planes at its sides, no support along z; and three blocks stacked on a held floor, each held at its sides, a pressure on the top | the two: `contact_free` with one entry, both blocks moving along z; the three: solved, each contact's total force equal to the load on the top |
+| CT17 | a block that fits between two held walls across x on a held floor, held along y by `symmetry` planes, pressed down only; the same block beside one wall only, with no sideways load, and with a sideways load away from the wall and toward it | between two walls: solved, the floor's total force equal to the load, the walls' forces zero or pressing; one wall: `contact_unfixed` with the translation across the wall and `one_way` true; a load away from it: `contact_lifts`; a load toward it: solved, the wall's force equal to that load |
+
+### 11.12 Not in this version
+
+Friction; large sliding; faces that do not touch at the start, and so a gap that closes under load; an interference
+fit; contact of a body with itself; bolt preload; contact in `modes` (prestress) and in `thermo_structural`; a heat or
+current conductance that depends on the pressure; dynamics.
+
+### 11.13 Who changes what
+
+| Part | Changes |
+|---|---|
+| Readers and editing | the value `contact` in Studio's reader and editor and in the worker's reader, with shared fixtures |
+| Engine | second-order elements in the contact solve, and groups held by supports and contacts together (section 11.6) |
+| Server | the meshing of a contact pair by study kind, the pairing from the mesh's coincident nodes, the holding check, the solve, the record, the summary, the memory count, the refusals, bonded and separated treatment in the other kinds |
+| Studio | the state in the interface list, the notes before the run (how each kind treats the pair, that a contact's resistance is not counted), the contact results (forces, area, pressure on the faces) |
+| Acceptance | the cases of section 11.11, with their gates, before the solve lands |
+
+### 11.14 Decided and open
+
+**Decided** (by a maintainer, 2027-01-01):
+
+- contact in `thermo_structural` is refused in this version (section 11.4);
+- heat and current pass through a contact pair as through a bonded pair, without a contact resistance (section 11.4);
+- a contact pair in `modes` is separated, and Studio says so before the run (section 11.4);
+- supports and contacts together hold a group (section 11.6), and both element orders are solved (section 11.7);
+- the slave is the first body of the entry; the record keeps its result names and adds the keys of section 11.8 only
+  when a contact pair is solved (such a record embeds a version 17 document, which only version 17 readers read); the
+  memory count's form and figures come from the engine's measurements; a run's mesh key is that of the document with
+  the pair in the state the run solves it as (section 11.2); the names are those of this section; a surface vertex on
+  two contact areas takes the larger pressure; the warnings use the codes of `mechanics.contact3d`, and their counts are
+  measured at order 2 before they are given there.
+
+**Settled by the engine's measurements**: the true normal of the CAD face (section 11.5); at order 2 the quadratic
+displacement with the pressure on the vertices (section 11.7); a step whose pressing contacts do not hold a group needs
+no handling of its own (section 11.6); the warning `W-CONTACT-P1-CURVED` (section 11.9).
+
+**Also settled by them**: the balance before the solve as a linear programme, and the floors of touching and pressing
+(section 11.6).
+
+**Settled by the server's measurements**: the memory count at both orders, and the time line of a first-order and of
+an order 2 structure in contact (section 11.10).
+
 ## 12. The worker's reply: an assembly's display meshes shared (protocol 11)
 
 This section changes no document: it changes the reply of the worker to a plain replay of an assembly, which Studio
@@ -414,3 +952,33 @@ A run's answer has `current_mesh` beside its record when the estimate is above 2
 | U5 what is new | the examples and the documents and models of the tests that get a warning they had not: each listed; no example's answer changes | met: none. The 30 examples that solve for a current and the test files that do (700 tests whose currents were judged) get no contact warning that they had not, and none of the 110 `electric` and `joule` runs judged in the existing tests of CAD studies gets the note of the mesh; only the models made for this section are told |
 | U6 the page | in a real browser, in English and Korean, once to a run, on a small screen too, and again for a project opened from a file | met in Chromium: both notes in English and Korean, one to a run, at 1440 and 390 pixels, for `electric` and `joule`, and the same after the project was saved and opened again |
 | U7 time | at most 5 % of the solve; the default tests grow by at most 10 s | met: both together 3.2 to 4.2 % of the electric solve at 66,000 to 206,000 tetrahedra. Two sorts into one made the judgement faster than it was where no electrode is so. The new tests take 8 s; they took 12 s at first and were cut after the review |
+
+## 16. A separated pair the mesh does not part
+
+A pair in contact or separated is split along its faces: each side takes nodes of its own there. A node held to both
+bodies elsewhere, through a body bonded to both, cannot be split, so both sides keep it. Where all three nodes of one
+of the pair's triangles are held so, both sides share that triangle whole: it is an inner face of the mesh. This
+happens on a coarse mesh (two blocks between two neighbours bonded to both, at h 12 mm, every node of their 10 × 5 mm
+face on a neighbour, whichever way the mesh's diagonals run), and at a corner where a neighbour bonded to both meets
+the pair's face along two of its edges, wherever the mesh's diagonal there cuts off the corner (h 5, 4, 3, 2, 1.5 and
+1 mm on one such corner, not 2.5). Such a triangle is not one of the pair's outer faces, in every study kind; the run no longer stops with
+`CAD_HEAT` ("tetrahedral mesh contract violated").
+
+- **What the solve is.** At order 1 it is the solve of the pair parted there: the triangle's three nodes are the same
+  nodes on either side, held by the neighbour. At order 2 the middle node of the triangle's inner edge is also shared.
+  The share of the pair's area on such triangles falls with the mesh size (the corner case above: 6.0 % at h 4 mm,
+  1.4 % at 2, 0.23 % at 1, 0.068 % at 0.5), and answers at both orders meet as h falls (the same case under a load
+  across the pair: the largest displacement 0.440, 0.544 and 0.599 µm at order 1 and 0.610, 0.634 and 0.645 µm at
+  order 2 for h 2, 1 and 0.5 mm; a temperature 345.21, 345.81 and 346.14 K against 346.11, 346.28 and 346.38 K).
+- **`W-SEPARATED-COARSE`.** Where that share of a separated pair's area is above 10 % on the mesh solved, the record's
+  `values.warnings` carries `{"code": "W-SEPARATED-COARSE", "message", "params": {"pair", "share"}}` (the pair's tag
+  and the share, 0 to 1), one per pair, after the run's other warnings. Each mesh a part of the run is solved on counts:
+  in a listed study the listed mesh, and in a listed `thermo_structural` study also the whole mesh its heat is solved on
+  (version 16 section 18.3); a pair on both takes one entry, with the larger share. The message says that the mesh is too coarse to
+  show the two bodies apart on that share and to use a smaller mesh size. A pair solved in contact takes no warning: a
+  listed study's node split parts it (version 16 section 18.2), and otherwise `contact_same_group` refuses it first; were
+  one left unparted, the run is refused with `CAD_STRUCTURE` `reason` `internal`, `params` `{"reason", "pair"}`.
+- **The record.** `values.warnings` is new in the records of heat, electric, Joule, thermo-structural and structural
+  runs without contact, which had none, and there only when a warning is given; the runs that ran before are unchanged
+  to the byte, since the warning comes only in runs that stopped. A modes or contact record appends it to its own.
+

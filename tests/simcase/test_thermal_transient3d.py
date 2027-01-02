@@ -621,8 +621,10 @@ def _steady_of(data):
 
 def test_a_thin_layer_on_the_extrude_route_is_reported_as_the_steady_route_reports_it():
     """E1 at 0.8 mm: the 0.5 mm core gets about 1 element through it. The run's diagnostics are the
-    reader's, then the one I-THIN-LAYER of thermal.steady3d on the same geometry, then the W-TIME-STEP of its four
-    long steps (14 % of the temperature range off against 47 times as many)."""
+    reader's, then the one I-THIN-LAYER of thermal.steady3d on the same geometry, then the W-HEAT-RESOLUTION of the
+    last step (true: at 4 s the core's highest temperature is 300.026 K against 300.140 K at a quarter of the element
+    size, 81 % of its rise low; the check reads 46.9 %), then the W-TIME-STEP of its four long steps (14 % of the
+    temperature range off against 47 times as many)."""
     data = e1()
     thin = [(d.code, d.path, d.message) for d in run(Document.from_dict(_steady_of(data)), verbose=False).doc.diagnostics
             if d.code == "I-THIN-LAYER"]
@@ -633,7 +635,8 @@ def test_a_thin_layer_on_the_extrude_route_is_reported_as_the_steady_route_repor
         "to add elements through it"]
     read = [(d.code, d.path, d.message) for d in Document.from_dict(data).diagnostics]
     got = [(d.code, d.path, d.message) for d in run(Document.from_dict(data), verbose=False).doc.diagnostics]
-    assert got[:-1] == read + thin and got[-1][:2] == ("W-TIME-STEP", "study.time")
+    assert got[:-2] == read + thin and got[-1][:2] == ("W-TIME-STEP", "study.time")
+    assert got[-2][:2] == ("W-HEAT-RESOLUTION", "physics.heat") and "at the last time only (t = 4 s;" in got[-2][2]
 
 
 # ----------------------------------------------------------------------------- the relative residual
