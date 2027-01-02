@@ -362,7 +362,7 @@ lower left block to the right side of the upper right one: 0.08508 A over each o
 
 ## 15. A current that the mesh does not hold, and an electrode at the edge of a conductor
 
-**Status: gates registered on 2027-01-02, before the code.**
+**Status: implemented; the gates were registered on 2027-01-02, before the code.**
 
 Two things are added. A finished `electric` or `joule` run is judged as the documents are by `W-CURRENT-RESOLUTION`
 ([electric.steady3d](electric_steady3d.md#a-mesh-too-coarse-for-the-current)), and Studio shows it beside the results, as the amounts of
@@ -406,10 +406,10 @@ A run's answer has `current_mesh` beside its record when the estimate is above 2
 
 | Gate | Registered | Result |
 |---|---|---|
-| U1 the review's model | told at all three sizes, bonded and with the two apart | not run yet |
-| U2 misses and false warnings of contacts | random models really solved, in every kind of document that asks and as Studio runs them, against a solve of its own in which a conductor without a face on the electrode is parted from it: none missed above 1 %, none false | not run yet |
-| U3 misses and false notes of the mesh in Studio | random assemblies against the same mesh made finer: 95 % or more of those more than 5 % off are told, 2 % or fewer of those less than 1 % off | not run yet |
-| U4 answers and records | every array and value as before to the byte; a record gains nothing from the judgement of the mesh; records kept before are read | not run yet |
-| U5 what is new | the examples and the documents and models of the tests that get a warning they had not: each listed; no example's answer changes | not run yet |
-| U6 the page | in a real browser, in English and Korean, once to a run, on a small screen too, and again for a project opened from a file | not run yet |
-| U7 time | at most 5 % of the solve; the default tests grow by at most 10 s | not run yet |
+| U1 the review's model | told at all three sizes, bonded and with the two apart | met: told of body15 at (2, 2, 0.25) mm in all six, 0.88 to 0.94 of the electrode's current going over the edge; at 0.0625 mm too. The note of the mesh, which then stays silent, would have said 61 to 63, 33 and 35 % |
+| U2 misses and false warnings of contacts | random models really solved, in every kind of document that asks and as Studio runs them, against a solve of its own in which a conductor without a face on the electrode is parted from it: none missed above 1 %, none false | met: 2,820 documents of 16 kinds and 660 assemblies as Studio runs them, none missed and none false. In 1,314 documents and 82 assemblies a conductor met an electrode so. In 31 of the 1,748 told documents and 1 of the 139 told assemblies the electrode's current changed by less than 0.1 % when the contacts were parted, though more than 1 % of it went over one of them |
+| U3 misses and false notes of the mesh in Studio | random assemblies against the same mesh made finer: 95 % or more of those more than 5 % off are told, 2 % or fewer of those less than 1 % off | met: of 660 assemblies, those without a note of section 13 against the same mesh split twice and extrapolated: 232 of 232 more than 5 % off told, 0 of 164 less than 1 % off; 67 of the 115 between |
+| U4 answers and records | every array and value as before to the byte; a record gains nothing from the judgement of the mesh; records kept before are read | met: 129 random runs and documents, answers and records main's to the byte but for the note of section 13; `current_mesh` is in no record and no saved project. The readers did not change, so a project with the new notes opens in every Studio that reads section 13 |
+| U5 what is new | the examples and the documents and models of the tests that get a warning they had not: each listed; no example's answer changes | met: none. The 30 examples that solve for a current and the test files that do (700 tests whose currents were judged) get no contact warning that they had not, and none of the 110 `electric` and `joule` runs judged in the existing tests of CAD studies gets the note of the mesh; only the models made for this section are told |
+| U6 the page | in a real browser, in English and Korean, once to a run, on a small screen too, and again for a project opened from a file | met in Chromium: both notes in English and Korean, one to a run, at 1440 and 390 pixels, for `electric` and `joule`, and the same after the project was saved and opened again |
+| U7 time | at most 5 % of the solve; the default tests grow by at most 10 s | met: both together 3.2 to 4.2 % of the electric solve at 66,000 to 206,000 tetrahedra. Two sorts into one made the judgement faster than it was where no electrode is so. The tests take 12 s in all, 9 s of them in Studio's |

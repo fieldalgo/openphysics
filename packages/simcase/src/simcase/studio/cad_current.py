@@ -22,8 +22,10 @@ def _array(packed, kind, columns=None):
 
 def _conductivity(document, mesh, potential, current):
     """(cells,) S/m: the material's number, or, where it is a table of temperatures, what the saved current and potential make of it."""
+    from . import cad_assembly
     given = {m["id"]: m.get("electrical_conductivity") for m in document["materials"]}
-    given = {b["body"]: given.get(b.get("material")) for b in document["bodies"]}
+    bodies = cad_assembly.effective_bodies(document) if cad_assembly.is_assembly(document) else document["bodies"]
+    given = {b["body"]: given.get(b.get("material")) for b in bodies}
     sigma = np.array([np.nan if isinstance(given[b], dict) else float(given[b]) for b in mesh.region_names])[mesh.regions]
     tables = np.isnan(sigma)
     if tables.any():
