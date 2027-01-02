@@ -452,7 +452,7 @@ console.log(JSON.stringify(out));
     ("a 2D heat entry in the 3D chain", lambda t: t["physics"]["heat"].update(type="thermal.steady2d"),
      "E-CONTRACT", "physics", "couples physics of one 3d component or physics of 2d regions, not both"),
     ("a transient heat entry", lambda t: t["physics"]["heat"].update(type="thermal.transient3d"),
-     "E-CONTRACT", "physics.heat.type", 'is not coupled in this release; run it as its own "0.3" document'),
+     "E-CONTRACT", "physics.heat.type", 'needs the times of a transient study'),
     ("another 3D type", lambda t: t["physics"]["dc"].update(type="joule.steady3d"),
      "E-CONTRACT", "physics.dc.type", 'is not coupled in this release; run it as its own "0.3" document'),
     ("a conductivity that depends on temperature",

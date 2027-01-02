@@ -382,7 +382,7 @@ WORDS = {
         "info": "{n} notes, which are no warnings: {codes}",
         "how": "To accept a warning that you have judged, write accept with your reason in the document: {url}",
         "four": "2. What the solve balanced", "no_run": "nothing to show: the document has not been run",
-        "missing": "not in this result", "not_read": "not read for this type yet; see its summary.json", "loop": "loop {physics}: {iterations} iterations, last residual {last}",
+        "missing": "not in this result", "most": "at most {value} over {n} times", "not_read": "not read for this type yet; see its summary.json", "loop": "loop {physics}: {iterations} iterations, last residual {last}",
         "loop_meaning": "The last residual of a loop is how much its field still changed in one iteration, not how far it is from "
                         "the answer.",
         "no_sum": "no sum to compare for this quantity",
@@ -430,7 +430,7 @@ WORDS = {
         "info": "경고가 아닌 알림 {n}개: {codes}",
         "how": "살펴본 경고를 받아들이려면 문서에 accept와 까닭을 적습니다: {url}",
         "four": "2. 풀이의 보존 잔차", "no_run": "보일 것 없음: 아직 돌리지 않은 문서입니다",
-        "missing": "이 결과에 없음", "not_read": "이 종류는 아직 읽지 않음. 그 summary.json을 보십시오", "loop": "반복 {physics}: {iterations}번, 마지막 잔차 {last}",
+        "missing": "이 결과에 없음", "most": "시각 {n}개에서 많아야 {value}", "not_read": "이 종류는 아직 읽지 않음. 그 summary.json을 보십시오", "loop": "반복 {physics}: {iterations}번, 마지막 잔차 {last}",
         "loop_meaning": "반복의 마지막 잔차는 한 번 더 돌 때 값이 바뀐 크기이지, 답까지 남은 거리가 아닙니다.",
         "no_sum": "이 양에는 견줄 합이 없음",
         "meaning": "값이 작으면 이 메시에서 방정식이 풀렸다는 뜻입니다. 메시가 충분히 곱다는 뜻은 아닙니다. 더 고운 메시와 견주어 보십시오.",
@@ -457,6 +457,16 @@ def _number(saved) -> str:
         value, unit = saved.get("value", saved.get("values")), saved.get("unit")
         return json.dumps(value) + (f" {unit}" if unit and unit != "1" else "")
     return json.dumps(saved)
+
+
+def _largest(saved, w) -> str:
+    """``_number``, and of a balance saved at the times of a transient study the largest size, with how many times there are."""
+    values = saved.get("values") if isinstance(saved, dict) else saved
+    if not isinstance(values, list) or isinstance(saved, dict) and len(values) <= 3:            # one number, or one vector
+        return _number(saved)
+    largest = (max(values, key=lambda r: abs(r["value"])) if isinstance(saved, list) else
+               {"value": max(map(abs, values)), "unit": saved.get("unit")})
+    return w["most"].format(value=_number(largest), n=len(values))
 
 
 def _groups(physics, chain, w) -> list[tuple[str, dict]]:
@@ -502,7 +512,7 @@ def _summary(found: dict, groups, w) -> list[str]:
         saved = {b["name"].removeprefix("balance."): b["saved"] for b in one["balances"] or [] if b["saved"] is not None}
         key = next((k for k in MAIN_BALANCE if k in saved), None)
         if key is not None:
-            values.append(f"{one['name']} {key} {_number(saved[key])}")
+            values.append(f"{one['name']} {key} {_largest(saved[key], w)}")
     if values:
         lines.append(w["short_balance"].format(values="; ".join(values)))
     return lines
@@ -546,13 +556,14 @@ def render_text(found: dict, *, checks: bool = False) -> str:
                 for loop in chain["loops"]:
                     residuals = loop.get("residuals") or []
                     say("  " + w["loop"].format(physics=", ".join(loop.get("physics") or []), iterations=loop.get("iterations"),
-                                                last=_number(residuals[-1]) if residuals else w["missing"]))
+                                                last=w["missing"] if not residuals else _largest(residuals, w)
+                                                if "iterations_per_interval" in loop else _number(residuals[-1])))
                 continue
             if one["balances"] is None:
                 say(f"  {title}: {w['not_read']}")
                 continue
             say(f"  {title}")
-            lines += [f"    {b['name'].removeprefix('balance.')}: {w['missing'] if b['saved'] is None else _number(b['saved'])}"
+            lines += [f"    {b['name'].removeprefix('balance.')}: {w['missing'] if b['saved'] is None else _largest(b['saved'], w)}"
                       for b in one["balances"]]
         if any(one["has_evidence"] for _, one in groups):
             say(f"  {w['meaning']}")
