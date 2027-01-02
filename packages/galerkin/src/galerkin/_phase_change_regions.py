@@ -21,7 +21,7 @@ from types import MappingProxyType
 
 import numpy as np
 from scipy.sparse import coo_array, diags_array
-from scipy.sparse.linalg import splu
+from .core.solve import splu
 
 from ._heat_balance import balance_accepted, level_shift
 from ._public import refuse_text

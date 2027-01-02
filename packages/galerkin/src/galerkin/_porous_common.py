@@ -429,7 +429,7 @@ def constrained_solve(A, rhs, fixed, cache, key, what, apply=None, pressure=None
     the stored A), and the returned residual is the same product: with the level-free diffusion product the
     absolute pressure level does not enter. ``pressure``: (first pressure row, mask of the pressures to judge, their
     coordinates); a pressure that the refinement leaves off by more than ``PRESSURE_ERROR`` is refused."""
-    from scipy.sparse.linalg import splu
+    from .core.solve import splu
     import scipy.sparse as sp
     n = A.shape[0]
     rhs = rhs if isinstance(rhs, tuple) else (rhs, np.zeros_like(rhs))

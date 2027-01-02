@@ -8,7 +8,8 @@ eigenpairs of a symmetric pencil with a count that no mode below the highest ret
 import numpy as np
 from scipy import linalg, sparse
 from scipy.sparse.csgraph import reverse_cuthill_mckee
-from scipy.sparse.linalg import LinearOperator, eigsh, splu
+from scipy.sparse.linalg import LinearOperator, eigsh
+from .core.solve import splu
 
 from . import _elasticity3d, buckling3d
 from ._quadratic_bulk3d import tet10_basis

@@ -57,7 +57,8 @@ import scipy.sparse as sp
 from scipy.fft import dct
 from scipy.linalg import eigh
 from scipy.sparse.csgraph import connected_components
-from scipy.sparse.linalg import ArpackError, eigsh, splu
+from scipy.sparse.linalg import ArpackError, eigsh
+from .core.solve import splu
 from scipy.spatial import cKDTree
 
 from ._acoustics3d_common import P2_UNIT_MASS as _P2_UNIT_MASS, boundary_matrices as _boundary

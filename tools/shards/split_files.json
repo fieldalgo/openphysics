@@ -198,6 +198,17 @@
     "cache test_fit_correlated.py:slab_temperatures"
    ]
   },
+  "tests/simcase/test_multiphysics_cooled_conductor_feedback.py": {
+   "split": true,
+   "why": "the slow tests (K3, K6 and K14) solve documents of their own; the cached ones (_moving) are read by quick tests that are not listed and stay together, and the caches of the two files it imports helpers from are not read here",
+   "shares": [
+    "cache test_multiphysics_cooled_conductor_feedback.py:_moving",
+    "cache test_multiphysics_current_cooled3d.py:_real",
+    "cache test_multiphysics_current_cooled3d.py:made",
+    "cache test_multiphysics_cooled_solid3d.py:_still",
+    "cache test_multiphysics_cooled_solid3d.py:_real"
+   ]
+  },
   "tests/simcase/test_open_boundary_filter.py": {
    "split": true,
    "why": "the cache only spares repeats within a process: a part that needs a value computes it itself, as every test did before the cache",

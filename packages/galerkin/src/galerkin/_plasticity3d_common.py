@@ -11,7 +11,7 @@ from dataclasses import dataclass
 
 import numpy as np
 from scipy import sparse
-from scipy.sparse.linalg import splu
+from .core.solve import splu
 
 from . import _elasticity3d, _newton_stop, _tetra_materials
 from ._quadratic_bulk3d import tet10_basis

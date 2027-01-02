@@ -44,7 +44,7 @@ import numpy as np
 import scipy.sparse as sp
 from scipy.constants import epsilon_0
 from scipy.optimize import brentq
-from scipy.sparse.linalg import splu
+from .core.solve import splu
 
 from . import _actuation_vibration as _vibration
 from . import _p2_geometry as _p2

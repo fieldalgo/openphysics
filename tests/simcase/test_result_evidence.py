@@ -517,7 +517,7 @@ def test_a_type_without_data_beside_one_with_data_and_its_warnings(results, tmp_
                                    "fix": None, "suggestions": [], "acknowledged": None})
     (folder / "summary.json").write_text(json.dumps(summary), encoding="utf-8")
     text = render_text(evidence(folder))
-    assert "heat (thermal.other3d): no evidence data yet" in text and "dc (electric.steady3d): 7 recorded checks" in text
+    assert "heat (thermal.other3d): no evidence data yet" in text and "dc (electric.steady3d): 10 recorded checks" in text
     assert "the connections between them: no evidence data yet" in text and "W-ENGINE (physics.heat): odd" in text
 
 

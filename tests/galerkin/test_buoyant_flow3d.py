@@ -1141,6 +1141,92 @@ def test_a_cube_heated_by_a_held_flux_is_judged_below_the_held_onset():
     assert found and "is not held at a temperature" in found[0], result.warnings
 
 
+@pytest.mark.parametrize("ra, start, words", [(2450.0, "rest between onsets", "over 1.11"),
+                                               (2750.0, "at rest above onset", "was not measured")])
+def test_a_coarse_mesh_whose_split_is_too_large_bounds_its_onset(monkeypatch, ra, start, words):
+    """The nondimensional cube heated by a flux below (n = 4, 3.27 cells across by the volume-weighted mean edge): its
+    own onset is 2873 and the split mesh is refused here (the direct limit lowered), so the onset lies between
+    2873 / 1.112 (the cube's factor at 3.27 cells) and 2873. Ra 2450 is below: noted; 2750 is between: warned as not
+    measured."""
+    monkeypatch.setattr(bf, "MAX_DIRECT_UNKNOWNS", 5000)
+    kw = cases.nondimensional(ra, hot="z0")
+    kw["prescribed_temperature"] = {"z1": 0.0}
+    result = solve_buoyant_flow_3d(cases.cube(4), **kw, inward_heat_flux={"z0": 1.0})
+    found = [w for w in result.warnings if w.startswith(("at rest above onset", "rest between onsets"))]
+    assert len(found) == 1 and found[0].startswith(start) and words in found[0], found
+
+
+def _corner_refined_box(a, fine_layers, fraction, coarse_xy, coarse_z):
+    """The box a x a x 1 with `fine_layers` cells in the first `fraction` of each axis and `coarse_xy`, `coarse_z` cells
+    beyond, corners split."""
+    from galerkin.mesh3d import Mesh3D, box_mesh
+    def axis(length, coarse):
+        return np.concatenate([np.linspace(0.0, fraction * length, fine_layers + 1),
+                               np.linspace(fraction * length, length, coarse + 1)[1:]])
+    gx, gz = axis(a, coarse_xy), axis(1.0, coarse_z)
+    m = box_mesh(a, a, 1.0, len(gx) - 1, len(gx) - 1, len(gz) - 1)
+    n = np.asarray(m.nodes)
+    nodes = np.column_stack([np.interp(n[:, 0], np.linspace(0.0, a, len(gx)), gx),
+                             np.interp(n[:, 1], np.linspace(0.0, a, len(gx)), gx),
+                             np.interp(n[:, 2], np.linspace(0.0, 1.0, len(gz)), gz)])
+    return cases.split_fluid_corners(cases.with_regions(Mesh3D(nodes, m.tets, tagged_faces=dict(m.tagged_faces)),
+                                                        None), [0], None)
+
+
+def _corner_refined_cube(fine_layers):
+    """The unit cube with `fine_layers` cells in the first tenth of each axis and one cell beyond, corners split."""
+    return _corner_refined_box(1.0, fine_layers, 0.1, 1, 1)
+
+
+def test_the_cells_of_a_mesh_are_counted_by_volume():
+    """On the cube with 6 layers in the first tenth of each axis and 1 cell beyond, the plain mean edge reads about 4
+    cells, the refined corner filling the average; weighted by volume it reads under 1, the coarse bulk."""
+    mesh = _corner_refined_cube(6)
+    tets = np.arange(len(mesh.tets))
+    pairs = np.asarray(mesh.tets)[:, [[0, 1], [0, 2], [0, 3], [1, 2], [1, 3], [2, 3]]].reshape(-1, 2)
+    edges = np.unique(np.sort(pairs, axis=1), axis=0)
+    plain = float(np.linalg.norm(np.asarray(mesh.nodes)[edges[:, 0]] - np.asarray(mesh.nodes)[edges[:, 1]], axis=1).mean())
+    assert 1 / plain > 3.5 and 1 / bf._mean_edge(mesh, tets) < 1
+
+
+def _flux_below(ra):
+    kw = cases.nondimensional(ra, hot="z0")
+    kw["prescribed_temperature"] = {"z1": 0.0}
+    return kw
+
+
+def test_below_1_8_cells_along_g_no_onset_is_read():
+    """The cube heated by a flux below at n = 2 (1.76 cells along g, weighted by volume), at Ra 2400: inside the band,
+    and the split mesh would extrapolate an onset above it (a note); below 1.8 cells neither onset is read, so the rest
+    is warned, right or wrong, and the message says why."""
+    result = solve_buoyant_flow_3d(cases.cube(2), **_flux_below(2400.0), inward_heat_flux={"z0": 1.0})
+    found = [w for w in result.warnings if w.startswith(("at rest above onset", "rest between onsets"))]
+    assert len(found) == 1 and found[0].startswith("at rest above onset") and "can be read" in found[0], found
+
+
+@pytest.mark.slow
+def test_a_mesh_too_coarse_for_its_onset_to_be_read_is_warned():
+    """2 x 2 x 1 heated by a flux below (own onset 1703), 4 layers in the first 15 % of each axis and 2 x 2 x 1 cells
+    beyond: 1.06 cells along g, weighted by volume. Its coarse and split onsets (2465, 2172) extrapolated to 2143 and
+    noted this rest at 1.02 of the onset; below 1.8 cells neither is read and the rest is warned."""
+    mesh = _corner_refined_box(2.0, 4, 0.15, 2, 1)
+    result = solve_buoyant_flow_3d(mesh, **_flux_below(1737.0), inward_heat_flux={"z0": 1.0})
+    found = [w for w in result.warnings if w.startswith(("at rest above onset", "rest between onsets"))]
+    assert len(found) == 1 and found[0].startswith("at rest above onset") and "can be read" in found[0], found
+
+
+@pytest.mark.slow
+def test_a_mesh_refined_at_a_corner_is_counted_by_its_coarse_bulk():
+    """2 x 2 x 1 heated by a flux below (own onset 1703), 5 layers in the first tenth of each axis and 2 x 2 x 1 cells
+    beyond, at Ra 1737 (1.02 of the onset): the plain mean edge reads 2.7 cells and the bound from the mesh's own onset
+    (1.31 times the true one) noted the rest as below its onset; weighted by volume the bulk is too coarse and the
+    rest is warned."""
+    mesh = _corner_refined_box(2.0, 5, 0.1, 2, 1)
+    result = solve_buoyant_flow_3d(mesh, **_flux_below(1737.0), inward_heat_flux={"z0": 1.0})
+    found = [w for w in result.warnings if w.startswith(("at rest above onset", "rest between onsets"))]
+    assert len(found) == 1 and found[0].startswith("at rest above onset"), found
+
+
 def test_the_rest_test_reads_the_faces_across_g_not_the_range():
     """A cube with a heat flux held below and its top held (n = 3): the bottom face found across g is not held, so the
     band's lower bound is lowered; a field with the bottom face 5 % cooler on average but one corner 20 % hotter has the

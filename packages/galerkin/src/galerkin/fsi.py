@@ -34,7 +34,7 @@ import warnings
 
 import numpy as np
 import scipy.sparse as sp
-from scipy.sparse.linalg import splu
+from .core.solve import arpack_inverse, splu
 
 from . import _fsi_energy as _energy
 from . import _fsi_time_step as _time_step
@@ -806,8 +806,10 @@ def _solid_first_period_2d(mesh, youngs_modulus, poisson_ratio, solid_mass_densi
         return None
     free = np.ones(size, dtype=bool)
     free[np.concatenate([held, held + solid.n2])] = False
-    value = arpack_search(eigsh, stiffness[free][:, free].tocsc(), k=1, M=mass[free][:, free].tocsc(), sigma=0.0,
-                          which="LM", return_eigenvectors=False)[0]
+    stiffness, mass = stiffness[free][:, free].tocsc(), mass[free][:, free].tocsc()
+    value = arpack_search(eigsh, stiffness, k=1, M=mass, sigma=0.0, which="LM",
+                          OPinv=arpack_inverse(stiffness, M=mass, sigma=0.0, hermitian=True),
+                          return_eigenvectors=False)[0]
     return float(2 * np.pi / np.sqrt(value)) if value > 0 and np.isfinite(value) else None
 
 

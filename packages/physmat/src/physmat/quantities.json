@@ -419,6 +419,7 @@
   "W-EXTRAPOLATED-INFLOW": {"severity": "warning", "en": "Gas enters through a supersonic outflow (an extrapolated boundary), which is not exact on triangles.", "ko": "초음속 유출(외삽 경계)로 기체가 들어옴. 삼각형에서는 정확하지 않음.", "raised_by": ["simcase.compressible_flow2d"]},
   "W-OUTFLOW-PRESSURE-IGNORED": {"severity": "warning", "en": "A subsonic outflow is left supersonically and its pressure is not above the normal-shock pressure, so the pressure has no effect there; or, with the carbuncle remedy on, it is within about 1.03 times that pressure, where the shock is held at the exit.", "ko": "아음속 유출을 초음속으로 떠나고 그 압력이 수직 충격파 압력보다 높지 않아, 그곳에서 압력이 효과가 없음. 또는 카벙클 처방을 켠 채 그 압력의 약 1.03배 안에 있어, 충격파가 출구에 붙잡힘.", "raised_by": ["simcase.compressible_flow2d"]},
   "W-OUTFLOW-BACKFLOW": {"severity": "warning", "en": "Gas enters through a subsonic outflow.", "ko": "아음속 유출로 기체가 들어옴.", "raised_by": ["simcase.compressible_flow2d"]},
+  "W-FLOW-BROKE-UP": {"severity": "warning", "en": "A compressible run was found broken up at some step (its entropy or total enthalpy outside what the initial state and the inflows give) and came back inside those bounds by the end; no gas flows in on the whole through a subsonic outflow at the end (a run with such gas is refused).", "ko": "압축성 실행이 어떤 걸음에서 무너진 것으로 판정되었고(엔트로피나 전엔탈피가 초기 상태와 유입이 주는 범위 밖) 끝까지 그 범위 안으로 돌아옴. 끝에 아음속 유출로 순 유입은 없음(그런 기체가 있는 실행은 거절됨).", "raised_by": ["simcase.compressible_flow2d"]},
   "W-OUTFLOW-SHOCK-HELD": {"severity": "warning", "en": "A shock driven by a subsonic outflow's pressure may be held at the exit by the mesh.", "ko": "아음속 유출 압력이 미는 충격파가 메시 때문에 출구에 붙잡혔을 수 있음.", "raised_by": ["simcase.compressible_flow2d"]},
   "W-INFLOW-CLIPPED": {"severity": "warning", "en": "A subsonic inflow's speed was clipped at zero at some edge-stages: the gas inside pushed outward.", "ko": "아음속 유입의 속도가 일부 모서리-단계에서 0으로 잘림: 안의 기체가 바깥으로 밀어냄.", "raised_by": ["simcase.compressible_flow2d"]},
   "W-LOW-MACH": {"severity": "warning", "en": "The flow is at low Mach number (below 0.2), where the pressure error of this scheme, which has no low-Mach correction, grows as the Mach number falls.", "ko": "유동의 마하수가 낮음(0.2 미만). 저마하 보정이 없는 이 기법의 압력 오차는 마하수가 낮을수록 커짐.", "raised_by": ["simcase.compressible_flow2d"]},
@@ -450,6 +451,7 @@
   "W-CONDUCTIVITY-RESOLUTION": {"severity": "warning", "en": "A conductivity that depends on temperature changes too much within single elements, which take the conductivity of their mean temperature: the heat rate or the current can be off by several percent or far more.", "ko": "요소는 평균 온도의 전도도를 쓰는데 온도에 따른 전도도가 요소 하나 안에서 너무 많이 바뀜: 열량이나 전류가 몇 % 이상, 때로는 훨씬 크게 틀릴 수 있음."},
   "W-THERMAL-RUNAWAY": {"severity": "warning", "en": "The voltage or current of a Joule or thermoelectric document may have no steady state, or lies close to the largest that has one: beyond it the heat of the current outgrows the cooling. A mesh of linear elements can return an answer there that the body does not have; the message says how far that is known.", "ko": "Joule이나 열전 문서의 전압이나 전류에 정상 상태가 없을 수 있거나, 정상 상태가 있는 가장 큰 값에 가까움: 그 위에서는 전류의 열이 냉각을 앞지름. 선형 요소의 메시는 물체에 없는 답을 줄 수 있음. 어디까지 아는지는 메시지에 있음."},
   "W-CONTACT-WITHOUT-AREA": {"severity": "warning", "en": "Two conductors, or two parts of one, meet only along an edge or at a point: the contact has no area, and the current that the elements let through there depends on the mesh.", "ko": "두 도체 또는 한 도체의 두 부분이 변이나 점으로만 닿음: 접촉에 넓이가 없어 요소가 거기로 흘려 보내는 전류가 메시에 따라 달라짐."},
+  "W-CURRENT-RESOLUTION": {"severity": "warning", "en": "By estimate the resistance of a steady current is more than about 2 % off: the current turns or crowds at a corner, a narrow neck or the end of a terminal faster than the elements there can follow.", "ko": "정상 전류의 저항이 어림으로 약 2 % 넘게 틀림: 모서리, 좁은 목, 단자 끝에서 전류가 요소가 따라가지 못할 만큼 급하게 꺾이거나 몰림."},
   "W-SOURCE-RESOLUTION": {"severity": "warning", "en": "The heat generated in the body bends the temperature by more than 1.5 % of its span within one element, which a linear element cannot hold: the temperatures are off by about as much.", "ko": "물체에서 생긴 열이 요소 하나 안에서 온도를 온도 폭의 1.5 % 넘게 휘게 하는데 선형 요소는 이를 담지 못함: 온도가 그만큼 틀림."},
   "W-SATURATION": {"severity": "warning", "en": "A material with a constant relative permeability of 100 or more holds more than 2 T, where almost every ferromagnetic material is saturated: its real field, inductance and force can be far smaller.", "ko": "상대 투자율을 100 이상의 상수로 준 재료의 자속 밀도가 2 T를 넘음. 거의 모든 강자성 재료가 포화하는 값이라, 실제 자기장·인덕턴스·힘은 훨씬 작을 수 있음."},
   "W-TIME-STEP": {"severity": "warning", "en": "The steps of a transient are too long: the time error estimated by the kind of analysis exceeds its limit; the message gives a shorter step or advises adaptive ones.", "ko": "과도 해석의 시간 단계가 너무 김: 해석 형식마다 어림한 시간 오차가 그 한계를 넘음. 메시지가 더 짧은 단계를 알리거나 적응 걸음을 권함."},
@@ -1173,6 +1175,29 @@
    "band": null,
    "places": ["api"],
    "description": {"en": "Surface tension coefficient of an interface between two fluids.", "ko": "두 유체 사이 경계면의 표면장력 계수."}
+  },
+  "surface_tension_temperature_derivative": {
+   "dimension": {"M": 1, "T": -2, "Theta": -1},
+   "unit": "N/(m K)",
+   "menu": ["mN/(m K)", "N/(m K)"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": null,
+   "band": null,
+   "places": ["api"],
+   "description": {"en": "Rate of change of the surface tension with temperature, d sigma/dT (negative for most liquids).", "ko": "온도에 따른 표면장력의 변화율 d sigma/dT(대부분의 액체에서 음수)."}
+  },
+  "contact_angle": {"dimension": {}, "unit": "rad", "menu": ["deg", "rad"], "kind": "ordinary", "rank": ["scalar"], "domain": {"min_exclusive": "0", "max_exclusive": "180 deg"}, "band": null, "places": ["api"], "description": {"en": "Static contact angle of an interface on a wall, measured through the inside phase.", "ko": "벽에 닿은 경계면의 정적 접촉각. 안쪽 상을 지나 잰다."}},
+  "navier_slip": {
+   "dimension": {"L": 1},
+   "unit": "m",
+   "menu": ["nm", "um", "mm", "m"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["api"],
+   "description": {"en": "Navier slip length of a wall: the wall shear stress is (viscosity/slip length) times the tangential slip velocity.", "ko": "벽의 Navier 미끄럼 길이: 벽 전단 응력은 (점성/미끄럼 길이) 곱하기 접선 미끄럼 속도."}
   },
   "heat_capacity_ratio": {
    "dimension": {},

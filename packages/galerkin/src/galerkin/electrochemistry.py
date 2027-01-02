@@ -56,7 +56,7 @@ import math
 import numpy as np
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
-from scipy.sparse.linalg import splu
+from .core.solve import splu
 
 from .mesh import Mesh
 from ._shared_edges import edge_keys, refuse_dropped, refuse_shared_edges

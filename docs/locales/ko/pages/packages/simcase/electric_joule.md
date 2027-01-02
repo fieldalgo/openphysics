@@ -509,6 +509,12 @@ J\*² ρ₀ a = h P/A + k (π/L)²이며, P/A는 식는 둘레를 단면적으�
 `physics.<name>.prescribed_electric_potential`에서 `W-CONTACT-WITHOUT-AREA`로 경고합니다([언제, 무엇으로 판정했나](electric_steady3d.md#변이나-점으로만-닿은-도체)).
 둘이 겹치거나 변을 나누게 그리거나, 사이에 틈이나 절연체를 두십시오. `accept`로 확인한 것으로 표시합니다. 결과는 바꾸지 않습니다.
 
+## 전류에 비해 거친 메시
+
+전류가 모서리, 목, 단자 끝에서 요소가 따라가지 못할 만큼 급하게 꺾이거나 몰리면 `electric.steady2d`와 `joule.steady2d`가
+`mesh.element_size`(직사각형은 `mesh.subdivision_count`)에서 `W-CURRENT-RESOLUTION`으로 저항의 어림한 오차, 자리, 쓸 크기를 알립니다([무엇으로 판정하고 얼마나
+맞나](electric_steady3d.md#전류에-비해-거친-메시)). `joule.temperature2d`는 이 검사를 하지 않습니다. `accept`로 확인한 것으로 표시합니다. 결과는 바꾸지 않습니다.
+
 ## 검증·한계
 
 직접 Python 호출과 결과를 비교하고 별도 1D 저항·발열 slab 해석식으로 단위 변환,

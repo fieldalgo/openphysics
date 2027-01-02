@@ -1335,6 +1335,9 @@ export function cadSummaryName(name) {
   // version 17 section 4: a modes run's frequencies by their place in the list, and its mass
   const mode = /^mode_(\d+)_hz$/.exec(parts[0]);
   if (parts.length === 1 && mode) return {en: `Frequency of mode ${mode[1]}`, ko: `모드 ${mode[1]}의 진동수`};
+  // version 17 section 13
+  if (parts.length === 1 && parts[0] === 'contact_without_area_share')
+    return {en: "Share of an electrode's current where conductors touch without an area", ko: '넓이 없이 닿은 곳을 건너는 전극 전류의 몫'};
   if (parts.length === 1 && parts[0] === 'mass_kg') return {en: 'Mass of the solved bodies', ko: '푸는 바디의 질량'};
   if (parts.length === 3 && parts[0] === 'bodies' && parts[2] === 'max_von_mises_without_flat_pa')
     return {en: `${parts[1]}: largest von Mises without nearly flat elements`, ko: `${parts[1]}: ${what[1]}`};

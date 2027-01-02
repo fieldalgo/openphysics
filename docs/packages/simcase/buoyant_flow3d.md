@@ -170,7 +170,7 @@ measured and how to measure it (solve again at half the element size and compare
 | `I-ITERATIVE-SOLVE` | the coupled system is above the direct limit, so it is solved with `"gmres"`; at `mesh.element_size`, with the unknowns and the limit |
 | `W-NON-BOUSSINESQ` | beta · max\|T − T_ref\| over the fluid exceeds 0.1 (the engine's warning); at `reference_temperature` |
 | `W-TURBULENCE-LIKELY` | a fluid region's Rayleigh estimate exceeds 1e8 (the engine's warning); at `gravitational_acceleration` |
-| `W-REST-ABOVE-ONSET` | a fluid region heated from below is at rest although its Rayleigh estimate is above onset: a closed box's where the region is an axis-aligned box with gravity along an axis and walls all round, at its width over its height A (A = 0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4: 201,250, 17,181, 5,637, 3,393, 2,674, 2,077, 1,847, 1,761; measured with this engine by bisection on the sign of the smallest real eigenvalue at the conduction state, corrected by the cube's mesh factor; read log–log between them, the end values outside; on six other square shapes the reading was 1.0 to 6.6 % above their own measured onsets; a box of unequal widths lies between the table at its narrower width, U, and at its wider, L (on six such boxes their own onsets all lay between): above U it is warned, and between L and U the engine measures the onset on the solved mesh at the rest state (one eigenvalue solve, the smallest gravity fraction s at which the Jacobian at rest is singular) and warns above it; the onset is not measured above 68,981 unknowns or with more than one fluid region, and the rest is then warned; on a mesh with fewer than 4 cells along g (the height over the mean edge length) it is also measured on the mesh split into eight and the two are extrapolated with order 3.5 (the cube's own onset is 1.14 times the fine one at 3 cells and 1.55 at 2, and the extrapolation gives it within 0.4 %); where a face of the fluid across g is not held at a temperature (a flux, a convection, or a solid between it and a held face), the band's lower bound is 0.70 of the held one, and 0.40 where neither is (the layer's 1296 and 720 against 1708), and the onset measured on the mesh, with its own boundary rows, decides above it), else the unbounded layer's 1708: Newton found the usually unstable rest state. The engine raises it when the flow is at rest (max\|u\| L / alpha below 1), or when its conductance (the wall heat over the area-mean temperature difference of its two faces across g; it is then at rest or nearly so) is at most 1 % above that of conduction and a rest state exists there (one-sided: where a rest state exists, less than conduction is a coarse mesh's spurious flow; the conductance, not the heat, because with a heat flux held the wall heat is that of conduction whatever the flow does) (the conduction field's buoyancy curl-free: the volume mean of \|grad T × g\| below 1e-6 of that of \|grad T · g\|); in a side-heated or corner-cooled box no rest state exists and it is not raised. A document has no initial state, so no document key reaches the convective state; the message names the Python route: `galerkin.buoyant_flow3d.solve_buoyant_flow_3d` with a body force of one roll, then `initial=`. Where the flow moves, the message does not call the result the rest state |
+| `W-REST-ABOVE-ONSET` | a fluid region heated from below is at rest although its Rayleigh estimate is above onset: a closed box's where the region is an axis-aligned box with gravity along an axis and walls all round, at its width over its height A (A = 0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4: 201,250, 17,181, 5,637, 3,393, 2,674, 2,077, 1,847, 1,761; measured with this engine by bisection on the sign of the smallest real eigenvalue at the conduction state, corrected by the cube's mesh factor; read log–log between them, the end values outside; on six other square shapes the reading was 1.0 to 6.6 % above their own measured onsets; a box of unequal widths lies between the table at its narrower width, U, and at its wider, L (on six such boxes their own onsets all lay between): above U it is warned, and between L and U the engine measures the onset on the solved mesh at the rest state (one eigenvalue solve, the smallest gravity fraction s at which the Jacobian at rest is singular) and warns above it; the onset is not measured above 68,981 unknowns or with more than one fluid region, and the rest is then warned; on a mesh with fewer than 4 cells along g (the height over the volume-weighted mean edge length, so that a mesh refined in one place is counted by its coarse bulk) it is also measured on the mesh split into eight and the two are extrapolated with order 3.5, from 1.8 cells along g (below that neither onset is read and the rest is warned) (the cube's own onset is 1.14 times the fine one at 3 cells and 1.55 at 2, and the extrapolation gives it within 0.4 %); where the split mesh is too large to solve, the mesh's own onset bounds it: a coarse mesh raises its onset by at most the cube's factor at the cells across the region's smallest extent (1.55 at 2 cells, 1.14 at 3, 1.05 at 4), so a rest below that onset over the factor is noted as `I-REST-BETWEEN-ONSETS`, a rest above the mesh's own onset is warned, and one in between is warned as not measured; where a face of the fluid across g is not held at a temperature (a flux, a convection, or a solid between it and a held face), the band's lower bound is 0.68 of the held one (the lowest ratio measured, not a bound), and 0.40 where neither is (the layer's 1296 and 720 against 1708), and the onset measured on the mesh, with its own boundary rows, decides above it), else the unbounded layer's 1708: Newton found the usually unstable rest state. The engine raises it when the flow is at rest (max\|u\| L / alpha below 1), or when its conductance (the wall heat over the area-mean temperature difference of its two faces across g; it is then at rest or nearly so) is at most 1 % above that of conduction and a rest state exists there (one-sided: where a rest state exists, less than conduction is a coarse mesh's spurious flow; the conductance, not the heat, because with a heat flux held the wall heat is that of conduction whatever the flow does) (the conduction field's buoyancy curl-free: the volume mean of \|grad T × g\| below 1e-6 of that of \|grad T · g\|); in a side-heated or corner-cooled box no rest state exists and it is not raised. A document has no initial state, so no document key reaches the convective state; the message names the Python route: `galerkin.buoyant_flow3d.solve_buoyant_flow_3d` with a body force of one roll, then `initial=`. Where the flow moves, the message does not call the result the rest state |
 | `W-ROUNDING-RESOLUTION` | the temperature differences are below the rounding of temperatures at their absolute level: the velocity can be wrong by at least about eps T0 / dT, with or without convection; when Newton stopped above the rounding of its terms, the message says where it stopped and states STOP_ERROR × eps T0 / dT instead; at `prescribed_temperature` |
 | `W-HYDROSTATIC-LOAD` | the engine's "hydrostatic load:": a load that the pressure balances (a uniform body force such as rho g in `flow.body_force_density`) fills the momentum rows' scale, more than 1e4 times the flow's own terms, so Newton's tolerance allows a velocity error of up to about 1e-10 times that ratio; at `flow`. The 2D kind has no such code |
 | `W-OPEN-BOUNDARY` | the engine's warning that fluid faces with neither a velocity nor a traction are open, with their count; at `flow`. A document does not reach it, because such a border is refused by name before the solve; the code keeps the engine's words if it ever comes |
@@ -392,6 +392,78 @@ measured with its own heating. Their onsets relative to the held box lay between
 With a flux below the 30 × 20 × 30 box, its own onset is 0.685 of the held one, below the factor 0.70: a rest
 within 2 % above its onset is not warned.
 
+### Coarse meshes whose split is too large (eighth registration, 2027-01-01)
+
+On about 3 cells per height, the mesh split into eight can be above the direct limit, and a right rest at 0.85 of
+the onset was then warned. The mesh's own onset now bounds the true one: a coarse mesh raises it at most by the
+cube's factor at the cells across the region's smallest extent. Judged on 21d7a8c2bb on five new boxes, 13 mm tall
+at 4.3 mm, against onsets measured with their own heating:
+
+| Box (mm) | Heating |
+|---|---|
+| 26 × 13 × 26 | flux below |
+| 40 × 13 × 20 | flux below |
+| 39 × 13 × 13 | both faces held |
+| 30 × 13 × 20 | both faces held |
+| 26 × 13 × 26 | convection on both faces |
+
+| Criterion | Gate | Measured |
+|---|---|---|
+| K1 at 1.02 and 1.2 of the own onset | warned | 9 of 9 decided; 30 × 13 × 20 at 1.2 refused with `E-CONTINUATION-STOPPED` |
+| K2 at 0.7 and 0.85 | no `W-REST-ABOVE-ONSET` | none in 10 (five `I-REST-BETWEEN-ONSETS`, five silent below the band) |
+| K3 the coarse mesh's own onset over the true one | at most the cube's factor | 1.031–1.047 against 1.085–1.114 |
+| K4 earlier sets | as before, except where a change applies | 164 of 165; the 20 mm cube over a plate 20 times its resistance at 0.85 is now inside the band (factor 0.68) and noted |
+
+The lower bound for one face across g not held is now 0.68 of the held one (measured down to 0.685).
+
+### Cells counted by volume (ninth registration, 2027-01-01)
+
+After the eighth registration, an outside reading found that the plain mean edge is fooled by a mesh refined in one place. A cube
+with 6 layers in the first tenth of each axis and 1 cell beyond reads as 4 cells, though its own onset is 2.9 times
+the true one. So the 4-cell gate took that onset as it was, and a wrong rest was only noted. Both the gate and the
+coarse-mesh factor now count cells by the volume-weighted mean edge, where that mesh reads under 1 cell. Judged on
+e83d85988f:
+
+| Criterion | Gate | Measured |
+|---|---|---|
+| M1 at 1.02 and 1.2 of the own onset: the five 13 mm boxes at 4.3 mm and three meshes refined at a corner | every rest warned | 9 of 9 decided on the boxes (4 of them on the bounded path; 5 rests at 1.02); the refined meshes: 5 of 5 rests warned, one run moved (Pe 3.4); these are square boxes held at both faces and are warned from the table, so they are no evidence for the new count: the case that reaches it is the engine test's 2 x 2 x 1 box with a flux below |
+| M2 at 0.7 and 0.85 | no `W-REST-ABOVE-ONSET` | none in 10 |
+| M3 the coarse mesh's own onset over the true one | at most the cube's factor at the volume-weighted cells | 1.031–1.047 against 1.117–1.148; the refined meshes count under 2 cells and take no factor |
+| M4 earlier sets | as before | 184 of 184, codes and arrays |
+
+The refined cases and their solved test are at the engine: a box at the corner of a document is a region of its own.
+A document does get a fluid mesh finer in one place where a finer solid lies beside the fluid. A 26 x 13 x 26 mm air
+box at 4.3 mm over a 2 mm metal plate meshed at 1 mm (`mesh.controls` on the plate only) gives one air region of 7,703
+tetrahedra with edges from 0.32 to 7.99 mm: 8.1 cells along g by the plain mean edge, 3.2 by volume. The plain count
+passed the 4-cell gate there; a document test counts this mesh without a solve.
+
+### A lower limit on the extrapolation (tenth registration, 2027-01-01)
+
+The ninth registration's refined meshes were square boxes held at both faces, so the table decided them. Two refined
+meshes inside the band were added after it. One, a 2 x 2 x 1 box with a flux below and 4 layers in its first 15 %
+(1.06 cells along g, counted by volume), was at rest at 1.02 of its own onset and was only noted
+(`I-REST-BETWEEN-ONSETS`). Its own onset, 2,465, and that of the mesh split into eight, 2,172, extrapolate to 2,143;
+the true one is 1,703. That was registered, not met. The extrapolation is now used only from 1.8 cells along g
+(uniform meshes of nominally 2 cells read 1.99 to 2.06); below that no onset is read and the rest is warned as not
+measured. Judged on 0504d42349:
+
+| Criterion | Gate | Measured |
+|---|---|---|
+| N1 the failing mesh, and a held 0.5 x 2.5 x 1 box with 7 layers in its first tenth (1.45 cells), at 1.02 | warned | both warned as not measured; with the plain edge back, the first is noted by the extrapolation and the second on the fine path |
+| N2 a mesh not seen before: the flux box with 3 layers in its first 20 % and 2 x 2 x 2 cells beyond (1.37 cells), at 1.02 and 1.2 | a rest warned; a run not at rest is listed and not counted | 1.02: warned (Pe 1.4); 1.2: refused (no convergence at full gravity), not counted |
+| the same meshes at 1.2 | | the failing mesh moves (Pe 10), not counted; the 7-layer box is warned (Pe 3.4) |
+| N3 the 99 runs of earlier registrations | codes and arrays as before | 98 of 98 solved runs identical; the one refused before is refused again |
+| N4 tests | the solved test on the ninth registration's 5-layer mesh warns and fails with the plain edge; a default test fails without the limit | met |
+
+The limit's own answer on meshes that reach the extrapolation was then registered on its own: the same flux box on
+four graded meshes of 1.80 to 2.01 cells, two of them not seen before, at 0.85 and 1.02 of its onset (0504d42349):
+
+| Criterion | Gate | Measured |
+|---|---|---|
+| P1 at 1.02 | warned, on the extrapolated path | 4 of 4; the extrapolated onset is 1.009 to 1.012 of the true 1,703 (the decision is on the gravity fraction s; the printed 1,732 to 1,818 are s times the run's Rayleigh estimate, which the coarse mesh's spurious flow raises 0.6 to 5.5 %) |
+| P2 at 0.85 | no `W-REST-ABOVE-ONSET` | none in 4; each is noted (`I-REST-BETWEEN-ONSETS`) |
+| P3 not at rest | listed, not counted | none |
+
 ## Limits
 
 - The engine's: steady and laminar, Boussinesq with constant properties at the reference temperature,
@@ -422,4 +494,19 @@ within 2 % above its onset is not warned.
   cube held 30 K warmer at its top keeps the warning at 6.7 mm when one side is also cooled by convection
   (h = 10 W/(m² K)) or heated by 20 W/m², although the mesh check measures only 1.7 % and 0.26 % there (below its
   2.3 %).
+- The onset read from a coarse mesh is extrapolated only from 1.8 volume-weighted cells along g. Between 1.8 and 2
+  cells the extrapolation is not calibrated (the cube's calibration starts at 2); on four graded meshes of 1.8 to
+  2 cells it read about 1 % high, so a rest within about 1 % above its onset can still be noted. A regular box mesh with 2 cells
+  along g reads 1.59 to 1.97 (1.67 to 1.97 after the fluid's corners are split), so most such meshes are now warned as
+  not measured where they were extrapolated before.
+- The count assumes cells of about equal size in all directions. With cells much taller along g than across, the
+  short edges across shorten the mean, and a rest slightly above the onset can be noted instead of warned. A 2 x 2 x 1
+  box with a flux below on 20 x 20 x 2 bricks (cells five times as tall as wide) counts 3.0 cells, and its rest at
+  1.03 of the onset is noted with the bound 1,797, 1.055 of the onset.
+  The extrude route divides a slab into sub-layers no thicker than `element_size`, so it makes such cells only where
+  its footprint is meshed finer than that.
+- On a mesh refined in one place with a coarse bulk, a rest can carry a spurious flow that lifts its conductance by
+  more than 1 %. It is then not called at rest, and no onset word is given; only `W-CELLS-ACROSS` and
+  `W-THERMAL-LAYER` speak (a 2 x 2 x 1 box with a flux below, 5 layers in the first tenth, at 1.1 and more of its
+  onset).
 - Headless: Python and the CLI only.

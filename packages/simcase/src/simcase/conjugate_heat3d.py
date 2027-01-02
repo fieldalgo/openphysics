@@ -447,9 +447,14 @@ def check_conjugate_heat3d(document, mesh) -> None:
 
 
 def _solve(doc, prep, verbose):
+    result = _solve_heat(doc, prep, *_solve_flow(doc, prep))
+    _tell(result, verbose)
+    return result
+
+
+def _solve_flow(doc, prep):
+    """``(flow, seconds)``: it does not depend on the temperature."""
     _name, _p, path = flow3d._entry(doc)
-    from galerkin.conjugate_heat3d import ConjugateHeat3DResolutionWarning, solve_conjugate_heat_3d
-    from .conjugate_common import solve_heat
     from galerkin.navier_stokes import NavierStokesConvergenceError
     start = time.perf_counter()
     try:
@@ -463,23 +468,35 @@ def _solve(doc, prep, verbose):
             lambda: flow3d.prescribed_duct_flow(prep.fluid_mesh, prep.velocities, fluid)))
     except ValueError as exc:
         raise DocumentError(f"{path}: {exc}", path=path, code="E-CONTRACT") from exc
-    flow_seconds = time.perf_counter() - start
+    return flow, time.perf_counter() - start
+
+
+def _solve_heat(doc, prep, flow, flow_seconds):
+    """The result of the heat solve in ``flow``, without its warnings and its log (``_tell``)."""
+    _name, _p, path = flow3d._entry(doc)
+    from galerkin.conjugate_heat3d import ConjugateHeat3DResolutionWarning, solve_conjugate_heat_3d
+    from .conjugate_common import solve_heat
+    start = time.perf_counter()
     try:
         heat, outside = solve_heat(solve_conjugate_heat_3d, ConjugateHeat3DResolutionWarning, prep.mesh,
                                    prescribed_velocity=flow,
                                    **{**prep.heat_kwargs, "prescribed_temperature": prep.held_temperatures})
     except ValueError as exc:
         raise DocumentError(f"{path}: {exc}", path=path, code="E-CONTRACT") from exc
-    result = Conjugate3DRunResult(doc, prep, flow, heat, {"mesh": prep.mesh_seconds, "flow": flow_seconds,
-                                                          "solve": time.perf_counter() - start}, [],
-                                  temperature_outside_data=outside)
+    return Conjugate3DRunResult(doc, prep, flow, heat, {"mesh": prep.mesh_seconds, "flow": flow_seconds,
+                                                        "solve": flow_seconds + time.perf_counter() - start}, [],
+                                temperature_outside_data=outside)
+
+
+def _tell(result, verbose):
+    """The warnings and the log of a finished run."""
+    doc = result.doc
     result.add_warnings()
     from .thermal import log_lines_03
     printed = [doc.summary(), *result.result_lines()]
     result.log = log_lines_03(doc, printed)
     if verbose:
         flow3d.print_run(doc, printed)
-    return result
 
 
 # ----------------------------------------------------------------------------- post-processing
@@ -942,6 +959,8 @@ class _Heated:
     def __init__(self, doc, conductors):
         from galerkin.conjugate_heat3d import region_submesh_3d
         self.doc = doc
+        self.looped = False                 # whether an accepted loop solves the entry (``_coupling_start``)
+        self.flow = None                    # and the flow of its first iteration, which every other one takes
         self.prepared = _prepared(doc)
         whole, table = self.prepared.mesh, self.prepared.region_materials
         kept = [r for r in whole.region_names if table[r] in conductors]
@@ -968,24 +987,47 @@ def _coupling_solve(state, inputs, verbose):
     """The view's solve, as a single run does it, with the source of each conducting tetrahedron when one comes in and none
     elsewhere. The ``temperature`` output is the node temperature (K) on the solid part of the mesh: the vertices only, also
     of a P2 temperature."""
-    from galerkin.conjugate_heat3d import region_submesh_3d
     from galerkin.coupling import Field
     if SOURCE in inputs:
         density = np.zeros(len(state.prepared.mesh.tets))
         density[state.chosen] = np.asarray(inputs[SOURCE].values, dtype=float)
         state.prepared.heat_kwargs[SOURCE] = density
-        result = _solve(state.doc, state.prepared, verbose)
+        if state.looped:                    # told once, when the loop has converged (``_coupling_settled``)
+            if state.flow is None:
+                state.flow = _solve_flow(state.doc, state.prepared)
+            result = _solve_heat(state.doc, state.prepared, *state.flow)
+        else:
+            result = _solve(state.doc, state.prepared, verbose)
     else:
         result = run(state.view, verbose)
+    part, chosen, kept = _solids(result)
+    if SOURCE in inputs and result.heat.element_order == 1 and not state.looped:
+        _flag_source(result, part, chosen, kept)
+    return result, {"temperature": Field(part, np.asarray(result.heat.temperature, dtype=float)[kept], location="node",
+                                         unit="K", name="temperature")}
+
+
+def _solids(result):
+    """``(part, chosen, kept)`` of a result: the solid part of its mesh, its tetrahedra (a mask) and its nodes there."""
+    from galerkin.conjugate_heat3d import region_submesh_3d
     mesh, fluids = result.mesh, result.prepared.fluid_regions
     solids = [r for r in mesh.region_names if r not in fluids]
     part = region_submesh_3d(mesh, solids, INTERFACE)
     chosen = np.isin(np.asarray(mesh.regions), [list(mesh.region_names).index(r) for r in solids])
-    kept = np.unique(np.asarray(mesh.tets)[chosen])                     # the part keeps the nodes in this order
-    if SOURCE in inputs and result.heat.element_order == 1:
-        _flag_source(result, part, chosen, kept)
-    return result, {"temperature": Field(part, np.asarray(result.heat.temperature, dtype=float)[kept], location="node",
-                                         unit="K", name="temperature")}
+    return part, chosen, np.unique(np.asarray(mesh.tets)[chosen])       # the part keeps the nodes in this order
+
+
+def _coupling_start(state):
+    """No start of its own: in a loop the heat takes the source of the current solved before it."""
+    state.looped = True
+    return {}
+
+
+def _coupling_settled(result, _feeding, _history, _tolerance, _relaxation):
+    """What a run of its own tells, of the last heat solve of a converged loop."""
+    _tell(result, False)
+    if result.heat.element_order == 1:
+        _flag_source(result, *_solids(result))
 
 
 def _flag_source(result, part, chosen, kept) -> None:
@@ -1017,10 +1059,12 @@ def _coupling_check(view, name, coupled, materials):
 
 def _coupling():
     """``thermal.conjugate3d`` in a multiphysics document: it gives the temperature of its solids and takes
-    the heat of a current in them."""
+    the heat of a current in them. With both, a loop (``cooled_conductor``): the flow is solved once in it."""
+    from .cooled_conductor import on_regions
     from .multiphysics import CouplingHook
     return CouplingHook(prepare=_coupling_prepare, solve=_coupling_solve, check=_coupling_check,
-                        outputs=frozenset({"temperature"}), solid_part=True)
+                        outputs=frozenset({"temperature"}), solid_part=True, as_sent=frozenset({SOURCE}),
+                        start=_coupling_start, settled=_coupling_settled, on_regions=on_regions)
 
 
 KIND = register(PhysicsKind(

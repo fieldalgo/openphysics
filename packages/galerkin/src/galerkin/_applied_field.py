@@ -13,7 +13,7 @@ both linear in the coordinates and so exact in every element used here. Everythi
 convention exp(+i omega t). See docs/packages/galerkin/eddy_current.md for the formulation.
 """
 import numpy as np
-from scipy.sparse.linalg import splu
+from .core.solve import splu
 
 from .core.backend import is_live
 from .core.triangles import edge_table

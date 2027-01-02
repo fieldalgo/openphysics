@@ -13,7 +13,7 @@ value) for the whole mesh; thermal contact and the coupled (Joule) step are not 
 """
 import numpy as np
 import scipy.sparse as sp
-from scipy.sparse.linalg import splu
+from .core.solve import splu
 
 from . import _heat_newton
 from ._heat_newton import HeatNewtonError, MaterialStateError

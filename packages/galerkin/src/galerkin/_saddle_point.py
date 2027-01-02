@@ -15,7 +15,7 @@ import logging
 
 import numpy as np
 import scipy.sparse as sp
-from scipy.sparse.linalg import splu
+from .core.solve import splu
 
 from .core.dissection import OrderedFactor, layers_across, nested_dissection
 
@@ -368,8 +368,14 @@ class Factored:
         largest = rows[:, :n].max(axis=1).toarray().ravel()
         terms = rows @ np.abs(x) + np.abs(b[:n])
         rounding = np.divide(terms, largest, out=np.zeros(n), where=largest > 0)
-        self.accurate = self.at_rest = speed <= _REST * np.finfo(float).eps * float(np.max(rounding))
+        self.accurate = self.at_rest = resting(speed, rounding)
         return not self.at_rest
+
+
+def resting(speed, rounding):
+    """Whether a flow without prescribed motion whose largest speed is ``speed`` is at rest: within ``_REST`` roundings
+    of its rows' terms over their largest velocity coefficient (``rounding``, per row)."""
+    return speed <= _REST * np.finfo(float).eps * float(np.max(rounding, initial=0.0))
 
 
 def solve(A, B, mean, momentum, continuity, aspect=1.0, ordering=None, refinement_steps=2, held=None, keep=None,

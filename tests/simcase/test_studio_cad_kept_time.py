@@ -97,6 +97,29 @@ def test_a_table_of_the_expansion_keeps_version_14s_rule(native):
     assert out["time_s"] == tenths(2.2 + 6 * (once - 2.2)), out
 
 
+def test_a_cube_in_air_with_a_table_of_the_expansion_is_warned_of_the_limit(native):
+    """A 30 mm steel cube on the floor of a 100 mm box of air, the study lists the cube, ten steps at h 2.2 mm. The heat is
+    factored at every solve on a mesh that fills a volume, 21 s each, so the run is stopped at the limit of 900 s."""
+    import cad_enclosure_docs as D
+    from simcase.studio import cad_replay
+    upgraded = cad_replay.upgrade(D.part_on_floor(100.0, 30.0))
+    assert upgraded["ok"], upgraded
+    steel = te.material(density=7850.0, specific_heat=460.0, thermal_conductivity=50.0, young_modulus=2e11, poisson_ratio=0.3,
+                        thermal_expansion={"kelvin": [200.0, 293.15, 1500.0], "values": [1.1e-5, 1.2e-5, 1.6e-5]})
+    air = dict(id="mat91", name="Air", thermal_conductivity=0.026, density=1.2, specific_heat=1005.0)
+    floor = ["body8/e7/s6/start"]
+    doc = dict(upgraded["document"], materials=[steel, air],
+               bodies=[dict(body="body8", material="mat90", heat_source_density=1e5), dict(body="body3", material="mat91")],
+               conditions=[dict(id="bc1", kind="fixed", faces=floor, unresolved=[]),
+                           dict(id="bc2", kind="fixed_temperature", kelvin=293.15, faces=floor, unresolved=[])],
+               studies=[dict(te.HEAT, initial_kelvin=293.15, time=dict(end_s=100.0, steps=10, save_every=1)),
+                        dict(id="study99", name="Structure", kind="thermo_structural", reference_kelvin=293.15, heat="study98",
+                             bodies=["body8"], coupling=dict(thermoelastic=True))])
+    out = cad_study.estimate(doc, "study99", 2.2)
+    assert out["ok"] and 470_000 < out["counted"] < 490_000, out
+    assert out["warning"]["key"] == "time_over_limit" and out["time_s"] > 900, out
+
+
 def test_a_compact_body_of_400_000_tetrahedra_is_timed_as_iterating(native):
     """The block at h 0.25: its factorization is not expected to fit at 8,192 MB, so version 14's rule, the longer."""
     out = cad_study.estimate(plate(), "study99", 0.25)

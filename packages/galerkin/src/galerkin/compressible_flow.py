@@ -361,6 +361,7 @@ class _Limits:
         self.entropy, self.enthalpy = min(entropy), max(enthalpy)
         self.mild = max(pressures) < _MILD * min(pressures)
         self.since = {}
+        self.first = None                                             # (t, quantity) of the first broken state seen
 
     def broken(self, U, t):
         """{quantity: (cells beyond the limit, how far each cell is beyond it)} of the state at ``t``; remembers since when."""
@@ -378,6 +379,8 @@ class _Limits:
                 if cells.any() and mass[cells].sum() > part * mass.sum():
                     found[name] = cells, beyond
                     self.since.setdefault(name, t)
+                    if self.first is None:
+                        self.first = (float(t), name)
                     break
             else:
                 self.since.pop(name, None)
@@ -422,6 +425,68 @@ def _positivity_error(time, step, stage, centroid, quantity, cause=""):
     return error
 
 
+def _net_inflow(groups, step_times, mass_flows, start, end, scale):
+    """``{tag: inflow}`` of each SubsonicOutflow through which gas flows in on the whole over the last tenth of the
+    run, (end - (end - start)/10, end]: the mean of each step's mass flow weighted by the step's length (steps are
+    not equal, and a mean over steps weights the short ones as the long), where it enters by more than
+    ``scale[tag]`` (the same 1e-3 of the sound speed that counts an entering edge, as a mass flow: 1e-3 times the sum
+    of rho c times the edge's area over the tag's edges)."""
+    t = np.asarray(step_times, dtype=float)
+    if not len(t):
+        return {}
+    dt = np.diff(np.concatenate([[start], t]))
+    inside = t > end - 0.1 * (end - start)
+    weight = dt[inside]
+    if weight.sum() <= 0:
+        return {}
+    flows = np.asarray(mass_flows, dtype=float).reshape(len(t), len(groups))[inside]
+    entering = {}
+    for k, (_idx, cond, tag) in enumerate(groups):
+        if isinstance(cond, SubsonicOutflow):
+            mean = float(weight @ flows[:, k] / weight.sum())
+            if -mean > scale[tag]:
+                entering[tag] = -mean
+    return entering
+
+
+def _outflow_scale(geo, U, g, groups):
+    """``{tag: 1e-3 sum(rho c area)}`` over each SubsonicOutflow's edges, in the cells next to them at the end."""
+    rho, _u, _v, p = _primitive(U, g)
+    impedance = np.sqrt(g * p * rho)
+    return {tag: _ENTERING * float(np.sum(impedance[geo.b_cell[idx]] * geo.b_area[idx]))
+            for idx, cond, tag in groups if isinstance(cond, SubsonicOutflow)}
+
+
+#: what to do when gas enters through a SubsonicOutflow, most reliable first
+_OUTFLOW_ADVICE = ("move the outflow further away, or make that boundary an inflow; or give a pressure at which the "
+                   "gas leaves (where a supersonic flow reaches it, a pressure above the normal-shock pressure drives "
+                   "a shock upstream, and the gas behind that shock still leaves only below the pressure that brings "
+                   "it to rest; below the normal-shock pressure the pressure has no effect)")
+
+
+def _judge_broken_run(first, entering, end, unit="kg/(s m)", cause=lambda: ""):
+    """A run whose state was found broken up at some step (``first``: its time and quantity) and is not at the end.
+    With gas flowing in on the whole through a SubsonicOutflow over the last tenth of the run (``entering``, from
+    ``_net_inflow``), it is no answer: that outflow fixes only the pressure, so what enters is not determined, and a
+    smaller step gives another answer or a refusal (a Mach 2 duct held at 20 times its inflow pressure: an exit
+    pressure within 4 to 9 % of the given one at three steps, a refusal at a fourth). Otherwise the run returns with
+    a warning that names the time and the rule."""
+    when, quantity = first
+    if entering:
+        tags = ", ".join(f"{tag!r} ({inflow:.3g} {unit} in)" for tag, inflow in entering.items())
+        error = CompressibleFlowCollapseError(
+            f"the computed flow broke up at t = {when:.6g} s (its {quantity} left what the initial state and the inflows "
+            f"give) and over the last tenth of the run gas flows in through the SubsonicOutflow {tags}: such an outflow "
+            "fixes only the pressure, so the gas that enters is not determined and a smaller step gives another answer "
+            "or a refusal; this one is no answer." + (f" {cause()}" if cause() else
+                                                      f" {_OUTFLOW_ADVICE[0].upper()}{_OUTFLOW_ADVICE[1:]}"))
+        error.time, error.since, error.centroid, error.quantity = end, when, None, quantity
+        error.cause = cause()
+        raise error
+    warnings.warn(f"the computed flow was found broken up at t = {when:.6g} s by the {quantity} rule and is not at the "
+                  "end; solve again with smaller steps (courant_number) and compare", RuntimeWarning, stacklevel=3)
+
+
 @dataclass(frozen=True, eq=False)
 class CompressibleFlow2DResult(ResultSurface):
     """A 2D compressible flow, per metre of depth.
@@ -450,7 +515,10 @@ class CompressibleFlow2DResult(ResultSurface):
     states); disturbed_inflow_by_tag: {SupersonicInflow tag:
     (disturbed edges at the end, edges, the midpoint of the most upstream disturbed edge or None, the largest
     pressure ratio)}, an edge being disturbed when the cell next to it has a pressure differing from the prescribed one
-    by a ratio above 1.2 (a shock or an expansion reached it); misuse_edge_stages_by_tag: the same five
+    by a ratio above 1.2 (a shock or an expansion reached it); outflow_net_inflow_by_tag: {SubsonicOutflow tag:
+    kg/(s m)} of the outflows through which gas flows in on the whole over the last tenth of the run (the mean
+    weighted by the steps' lengths, by more than 1e-3 of rho c times the tag's length in the cells next to it at the
+    end): such an answer is not determined; misuse_edge_stages_by_tag: the same five
     counts per boundary tag, {count name: {tag: edge-stages}} (tags with none left out; the totals are the fields above);
     misuse_edge_stages_by_tag_at_times: the same, cumulative from the start, at each instant of ``time``;
     misuse_last_time_by_tag: {count name: {tag: t}}, the end time (s) of the last step in which each count grew there;
@@ -504,6 +572,7 @@ class CompressibleFlow2DResult(ResultSurface):
     shocked_inflow_edges_at_end_by_tag: Mapping = None
     front_stagnation_by_tag: Mapping = None
     disturbed_inflow_by_tag: Mapping = None
+    outflow_net_inflow_by_tag: Mapping = None
 
     coordinate_system = "cartesian"
     BASIS = "planar"
@@ -527,7 +596,8 @@ class CompressibleFlowAxisymmetricResult(ResultSurface):
     over a full turn). density_residual (S,) is the volume-weighted RMS of d(rho)/dt. The per-step records are
     totals over the revolution: boundary_mass_flow (S, B) kg/s, boundary_force (S, B, 2) N (its r component zero)
     and boundary_pressure_integral (S, B) N, in place of the per-depth records; step_time, step_signal_speed and
-    misuse_last_time_by_tag as in CompressibleFlow2DResult. Arrays are read-only.
+    misuse_last_time_by_tag as in CompressibleFlow2DResult; outflow_net_inflow_by_tag in kg/s over the revolution.
+    Arrays are read-only.
     """
 
     time: np.ndarray
@@ -560,6 +630,7 @@ class CompressibleFlowAxisymmetricResult(ResultSurface):
     shocked_inflow_edges_at_end_by_tag: Mapping = None
     front_stagnation_by_tag: Mapping = None
     disturbed_inflow_by_tag: Mapping = None
+    outflow_net_inflow_by_tag: Mapping = None
 
     coordinate_system = "axisymmetric"
     BASIS = "axisymmetric"
@@ -1985,6 +2056,13 @@ def solve_compressible_flow_2d(mesh, *, gas=None, initial_mass_density, initial_
         counts_at.append(_frozen_counts(boundary.by_tag))
         if transport_model is not None:
             walls.append(wall_values(U, step))
+    turn = (1.0 if INJECT["axis_without_two_pi"] else 2.0 * np.pi) if axisymmetric else 1.0
+    flow_unit = "kg/s" if axisymmetric else "kg/(s m)"
+    net_inflow = {tag: turn * q for tag, q in _net_inflow(boundary.groups, step_times, mass_flows, float(times[0]),
+                                                           float(times[-1]),
+                                                           _outflow_scale(geo, U, g, boundary.groups)).items()}
+    if limits is not None and limits.first is not None:
+        _judge_broken_run(limits.first, net_inflow, float(times[-1]), flow_unit, cause)
     for tag, ignored in boundary.ignored_outflow_pressure.items():
         if ignored:
             warnings.warn(f"SubsonicOutflow {tag!r}: the outflow was supersonic and the given pressure was not above "
@@ -1993,9 +2071,14 @@ def solve_compressible_flow_2d(mesh, *, gas=None, initial_mass_density, initial_
                           RuntimeWarning, stacklevel=2)
     for tag, entering in boundary.outflow_backflow_by_tag.items():
         if entering:
-            warnings.warn(f"SubsonicOutflow {tag!r}: gas entered through the outflow at {entering} edge-stages (an "
-                          "outflow fixes only the pressure there; move the boundary further away or use an inflow "
-                          "condition)", RuntimeWarning, stacklevel=2)
+            still = (f" Over the last tenth of the run gas still flows in on the whole ({net_inflow[tag]:.3g} "
+                     f"{flow_unit}): this answer is not determined" if tag in net_inflow else
+                     " Gas that enters only while the flow starts, or in a small share of the outflow, can come "
+                     "with a correct answer")
+            warnings.warn(f"SubsonicOutflow {tag!r}: gas entered through the outflow at {entering} edge-stages. "
+                          "This outflow fixes only the pressure, so the temperature and speed of the gas that enters "
+                          f"are not determined, and the result depends on them; {_OUTFLOW_ADVICE}.{still}",
+                          RuntimeWarning, stacklevel=2)
     final = np.stack(_primitive(U, g), axis=1)
     shocked_at_end = {}
     for idx, cond, tag in boundary.groups:
@@ -2069,9 +2152,9 @@ def solve_compressible_flow_2d(mesh, *, gas=None, initial_mass_density, initial_
                   misuse_edge_stages_by_tag=_frozen_counts(boundary.by_tag),
                   misuse_edge_stages_by_tag_at_times=tuple(counts_at),
                   misuse_last_time_by_tag=_frozen_counts(last_growth),
-                  velocity_inflow_backflow_edge_stages=boundary.velocity_backflow)
+                  velocity_inflow_backflow_edge_stages=boundary.velocity_backflow,
+                  outflow_net_inflow_by_tag=MappingProxyType(dict(sorted(net_inflow.items()))))
     if axisymmetric:
-        turn = 1.0 if INJECT["axis_without_two_pi"] else 2.0 * np.pi
         total = turn * np.asarray(impulse)
         total[:, 0] = 0.0                                   # the r component cancels over the revolution
         force = turn * np.asarray(arrays["boundary_force_per_depth"])

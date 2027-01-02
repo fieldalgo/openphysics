@@ -23,7 +23,8 @@ from types import MappingProxyType
 
 import numpy as np
 from scipy.sparse import csr_array
-from scipy.sparse.linalg import LinearOperator, eigsh, gmres, splu
+from scipy.sparse.linalg import LinearOperator, eigsh, gmres
+from .core.solve import splu
 
 from ._mhd_duct_common import sample_field
 from ._public import ResultSurface, refuse_text

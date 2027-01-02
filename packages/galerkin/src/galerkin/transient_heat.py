@@ -33,7 +33,7 @@ from collections.abc import Mapping
 
 import numpy as np
 from scipy.sparse import issparse
-from scipy.sparse.linalg import splu
+from .core.solve import splu
 
 from .mesh import Mesh
 from ._heat_balance import BALANCE_TOLERANCE, balance_accepted

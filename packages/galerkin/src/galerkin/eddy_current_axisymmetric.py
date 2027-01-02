@@ -27,7 +27,7 @@ from types import MappingProxyType
 
 import numpy as np
 from scipy.constants import mu_0
-from scipy.sparse.linalg import splu
+from .core.solve import splu
 
 from . import _applied_field as _applied
 from . import _axisymmetric_flux as _flux

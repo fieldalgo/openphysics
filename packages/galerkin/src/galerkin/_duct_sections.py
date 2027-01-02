@@ -17,6 +17,7 @@ from scipy.sparse.linalg import eigsh
 from ._acoustics3d_common import P1_FACE_MASS, P2_FACE_MASS_REF
 from ._wave_cells import REFLECTION
 from .core.eigen import arpack_rng, arpack_search
+from .core.solve import arpack_inverse
 
 #: the relative difference of an impedance from rho c up to which a face counts as such an end
 ANECHOIC = 0.05
@@ -70,8 +71,10 @@ def travelling_modes(stiffness, mass, wavenumber, expected):
     size = stiffness.shape[0]
     if size > _DENSE:
         count, shift = int(expected) + 6, -(0.1*wavenumber)**2 - 1e-6*abs(stiffness.diagonal()).max()/abs(mass.diagonal()).max()
+        stiffness, mass = stiffness.tocsc(), mass.tocsc()
+        inverse = arpack_inverse(stiffness, M=mass, sigma=shift, hermitian=True)        # the one eigsh would make
         while count < size - 1:
-            value, shape = arpack_search(eigsh, stiffness.tocsc(), k=count, M=mass.tocsc(), sigma=shift, which="LM",
+            value, shape = arpack_search(eigsh, stiffness, k=count, M=mass, sigma=shift, which="LM", OPinv=inverse,
                                          v0=np.random.default_rng(0).standard_normal(size), **arpack_rng("eigsh"))
             if value.max() >= wavenumber**2:
                 order = np.argsort(value)

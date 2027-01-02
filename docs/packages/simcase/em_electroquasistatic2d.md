@@ -149,6 +149,8 @@ at constant potentials it is the sum of V × the change of `charge` over the con
 - Neither warning looks at **what is small**: a charge, a current, a region's loss or an entry below 0.5 % of the largest of its
   kind. Nor do they judge the field at a point. `W-FIELD-RESOLUTION` does not see an interface's charge split by sign: in 14 of a review's 300
   documents such a charge, 0.1 to 6 % of the conductors', was 6 to 33 % off because of the mesh.
+- **`W-CONTACT-WITHOUT-AREA`** (`prescribed_electric_potential`): two conductors, or two strong dielectrics, meet at a point only, and what passes there depends
+  on the mesh. Smaller elements do not help, even where `W-FIELD-RESOLUTION` advises them: [change the drawing](contact_without_area_currents.md).
 - **`W-QUASISTATIC`** (`frequency`): what this model leaves out matters for a region, for any of the reasons below.
 - **`W-POTENTIAL-JUMP`**: two conductors at different potentials, at any instant or phase, meet without a gap. Near the
   corner their charge grows by the same amount at every halving of the elements, so it is a value of the mesh: leave a gap. At

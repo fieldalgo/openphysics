@@ -70,6 +70,7 @@ from ._mechanics_kernels import (PLANES, body_load as _body_load, constitutive a
                                  element_materials as _element_materials, stress_of as _stress_of,
                                  vector_stiffness as _vector_stiffness)
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
+from .core.solve import splu
 
 __all__ = ["ElasticBody2D", "RigidSurface2D", "ContactPair2D", "ContactSurface2DResult",
            "FrictionlessContact2DResult", "ContactConvergenceError", "solve_frictionless_contact_2d",
@@ -539,7 +540,7 @@ def solve_frictionless_contact_2d(bodies, contact_pairs, *, plane):
 
     Kff = K[free][:, free].tocsc()
     try:
-        lu = spla.splu(Kff)
+        lu = splu(Kff)
     except RuntimeError as exc:
         raise ValueError("singular stiffness: a body is not held against rigid motion by its "
                          "prescribed_displacement (contact-only support is not supported)") from exc
@@ -922,7 +923,7 @@ def solve_frictional_contact_2d(steps, *, plane, friction_coefficient, multiplie
     c = _row_constants(_active_set_constant(systems, first["pairs"]), keep)
     Kff = K[free][:, free].tocsc()
     try:
-        lu = spla.splu(Kff)
+        lu = splu(Kff)
     except RuntimeError as exc:
         raise ValueError("singular stiffness: a body is not held against rigid motion by its "
                          "prescribed_displacement (contact-only support is not supported)") from exc
@@ -1307,7 +1308,7 @@ def solve_large_sliding_contact_2d(steps, *, plane):
     free = np.setdiff1d(np.arange(size), fixed)
     c_pair = _active_set_constant(systems, first["pairs"])
     try:
-        lu = spla.splu(K[free][:, free].tocsc())
+        lu = splu(K[free][:, free].tocsc())
     except RuntimeError as exc:
         raise ValueError("singular stiffness: a body is not held against rigid motion by its "
                          "prescribed_displacement (contact-only support is not supported)") from exc
@@ -1586,7 +1587,7 @@ def solve_large_sliding_frictional_contact_2d(steps, *, plane, friction_coeffici
     free = np.setdiff1d(np.arange(size), fixed)
     c_pair = _active_set_constant(systems, first["pairs"])
     try:
-        lu = spla.splu(K[free][:, free].tocsc())
+        lu = splu(K[free][:, free].tocsc())
     except RuntimeError as exc:
         raise ValueError("singular stiffness: a body is not held against rigid motion by its "
                          "prescribed_displacement (contact-only support is not supported)") from exc
@@ -1802,7 +1803,7 @@ def _equilibrated_solve(A, b):
     dc = 1.0 / np.maximum(abs(As).max(axis=0).toarray().ravel(), np.finfo(float).tiny)
     As = (As @ sp.diags_array(dc)).tocsc()
     try:
-        lu = spla.splu(As)
+        lu = splu(As)
     except RuntimeError:
         return np.full(A.shape[0], np.nan), 0.0
     del As
@@ -1846,7 +1847,7 @@ def _unstable(H, B):
     rows = sp.diags_array(1.0 / np.maximum(norm, np.finfo(float).tiny)) @ rows
     S = (scale @ ((H + H.T) / 2) @ scale + GAP_WEIGHT * (rows.T @ rows)).tocsc()
     try:
-        lu = spla.splu(S, permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0, options={"SymmetricMode": True})
+        lu = splu(S, permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0, options={"SymmetricMode": True})
     except RuntimeError:
         return True
     return not np.array_equal(lu.perm_r, lu.perm_c) or bool(np.any(lu.U.diagonal() <= 0))
@@ -1988,7 +1989,7 @@ class _FiniteStrain2D:
         _, K, _ = self.internal(u_prev, True)
         free = self.free
         try:
-            lu = spla.splu(K[free][:, free].tocsc())
+            lu = splu(K[free][:, free].tocsc())
         except RuntimeError:
             raise _Failed("singular tangent at the start of the step", []) from None
         corr = lu.solve(df[free] - K[free][:, fixed] @ (dv - t[fixed]))

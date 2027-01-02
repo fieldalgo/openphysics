@@ -946,6 +946,11 @@ def solver_report(p, electric, heat):
     return {"requested": p["preconditioner"], "electric": dict(electric.solver_path), "heat": dict(heat.solver_path)}
 
 
+def held_nodes(terminals):
+    """The nodes of the faces of ``{terminal: faces}``."""
+    return np.unique(np.concatenate([np.ravel(faces) for faces in terminals.values()]))
+
+
 def _solve(doc, mesh, route, built, t_mesh, verbose):
     from galerkin.electric3d import solve_steady_electric_3d
     from galerkin.thermal3d import solve_steady_heat_3d
@@ -972,8 +977,9 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
         except ValueError as exc:
             raise solver_refusal(doc, exc) from exc
     t_solve = time.perf_counter() - t0
-    from . import conductivity_resolution, contact_without_area, convection_corner, edge_curvature, joule_runaway
-    contact_without_area.flag(doc, mesh, electric.electrical_conductivity, electric.current_density, terminals)
+    from . import conductivity_resolution, contact_without_area, convection_corner, current_resolution, edge_curvature, joule_runaway
+    contacts = contact_without_area.flag(doc, mesh, electric.electrical_conductivity, electric.current_density, terminals)
+    current_resolution.flag(doc, mesh, electric, held_nodes(terminals), sides=contacts)
     convection_corner.flag(doc, hmesh, hkw, heat.temperature)
     cold = t3.prescribed_faces(doc, mesh, built)
     edge_curvature.flag(doc, hmesh, hkw, heat.temperature, electric.joule_power_density, list(cold.values()))
@@ -1347,8 +1353,9 @@ def _solve_electric(doc, mesh, route, built, t_mesh, verbose, temperature=None, 
                "inward_current " + ", ".join(f"{k} {v:.6g} A" for k, v in balance["inward_current"].items()),
                f"joule_power {electric.joule_power:.6g} W; inward_electric_power {electric.inward_electric_power:.6g} W"]
     if not looped:                         # a loop is told once, when it has converged (``_coupling_settled``)
-        from . import contact_without_area
-        contact_without_area.flag(doc, mesh, electric.electrical_conductivity, electric.current_density, terminals)
+        from . import contact_without_area, current_resolution
+        contacts = contact_without_area.flag(doc, mesh, electric.electrical_conductivity, electric.current_density, terminals)
+        current_resolution.flag(doc, mesh, electric, held_nodes(terminals), sides=contacts)
     if temperature is not None:
         from . import conductivity_resolution
         printed.append(f"electrical_conductivity at the coupled temperature, {temperature.min():.6g} K to "
@@ -1541,6 +1548,13 @@ def _insulators(tree, view) -> list:
                        "electrical_conductivity") for m in sorted((left & used) - fluids_of(tree))]
 
 
+def _conducting_regions(view) -> dict:
+    """``{region: material}`` of the regions that an entry of a multiphysics document is solved on."""
+    from .mechanics3d import left_out_materials
+    left = left_out_materials(view)
+    return {region: m for region, m in t3._plan(view, ELECTRIC).regions.items() if m not in left}
+
+
 def _coupling_check_document(tree, views, name):
     """The insulators of an entry solved on its conductors, and the checks of a coupled temperature that need the whole
     document: some conductivity follows it, a loop has the temperature it starts from (without a loop the heat is solved
@@ -1554,13 +1568,13 @@ def _coupling_check_document(tree, views, name):
         return _insulators(tree, views[name].document())
     (cname, source), = links
     view = views[name].document()
-    models = _models(view.si["materials"], t3._plan(view, ELECTRIC).regions)
+    models = _models(view.si["materials"], _conducting_regions(view))
     if not models:
         return [Diagnostic("E-CONTRACT", f"couplings.{cname}.to", f"couplings.{cname}.to: every electrical_conductivity "
                            f"{name} reads is constant, so the temperature changes nothing there; give a material a "
                            "conductivity that depends on the temperature (the linear_resistivity model or a "
                            f"\"physmat:<record>\" table), or remove the coupling and {name}.{START_KEY}")]
-    found, where = [], f"physics.{name}.{START_KEY}"
+    found, where = _insulators(tree, view), f"physics.{name}.{START_KEY}"
     looped, written = in_a_cycle(tree, name), START_KEY in view.si["physics"][name]
     if looped and not written:
         found.append(Diagnostic("E-KEY-MISSING", where, f"{where}: required in a loop (the temperature the first electric "
@@ -1576,6 +1590,10 @@ def _coupling_check_document(tree, views, name):
         if group != "prescribed_temperature" and isinstance(table, dict):
             given += [(f"physics.{source}.{group}.{k}.ambient_temperature", c["ambient_temperature"])
                       for k, c in table.items() if isinstance(c, dict) and c.get("ambient_temperature") is not None]
+    if _conductors_only(view):              # a conjugate heat entry: its inlets and ambients are not a conductor's
+        from .cooled_conductor import fixed_on_conductors
+        given = fixed_on_conductors(view, t3._plan(view, ELECTRIC),
+                                    [one for one in given if f"physics.{source}.prescribed_temperature." in one[0]])
     try:
         for mname, spec in models.items():
             _check_range(mname, spec, given)
@@ -1605,18 +1623,23 @@ EARLY, EARLY_SHARE = 3.0, 1e-3
 
 
 def _coupling_settled(result, feeding, history, tolerance, relaxation):
-    """``W-CONTACT-WITHOUT-AREA`` of the last solve of a loop, and ``W-THERMAL-RUNAWAY`` of a converged loop: by the check ``joule.steady3d`` makes of its own answer, and where that says
+    """``W-CONTACT-WITHOUT-AREA`` and ``W-CURRENT-RESOLUTION`` of the last solve of a loop, and ``W-THERMAL-RUNAWAY`` of a converged loop: by the check ``joule.steady3d`` makes of its own answer, and where that says
     nothing, for a loop that met its tolerance with a long way still to go (``_still_to_go``). The first check knows a thermal conductivity of one value, fixed temperatures, convection
     and a heat flux; with another heat condition it is not made."""
-    from . import contact_without_area, joule_runaway
-    contact_without_area.flag(result.doc, result.mesh, result.electric.electrical_conductivity,
-                              result.electric.current_density, result.terminals)
+    from . import contact_without_area, current_resolution, joule_runaway
+    contacts = contact_without_area.flag(result.doc, result.mesh, result.electric.electrical_conductivity,
+                                         result.electric.current_density, result.terminals)
+    current_resolution.flag(result.doc, result.mesh, result.electric, held_nodes(result.terminals), sides=contacts)
     heat = feeding.get(COUPLED_TEMPERATURE)
-    if result.evaluation_temperature is None or not isinstance(heat, t3.Thermal3DRunResult):
+    if result.evaluation_temperature is None or heat is None:
         return
     (name, p), = heat.doc.si["physics"].items()
-    conductivity = heat.inputs["thermal_conductivity"]
-    if not any(np.ndim(k) for k in (conductivity.values() if hasattr(conductivity, "values") else [conductivity])) and \
+    conductivity = heat.inputs["thermal_conductivity"] if isinstance(heat, t3.Thermal3DRunResult) else None
+    if conductivity is None:                # a conjugate heat entry, with the heat that its flow carries
+        if may_rise(result.electric_inputs["electrical_conductivity"]):
+            from .cooled_conductor import tell_the_end
+            tell_the_end(result, heat, history, relaxation)
+    elif not any(np.ndim(k) for k in (conductivity.values() if hasattr(conductivity, "values") else [conductivity])) and \
             not any(p.get(key) for key in t3.NATURAL_KEYS if key != "convection"):
         groups = {key: LABELS[key] for key in ("inward_heat_flux", "convection") if p.get(key)}
         mesh = thermal3d_natural.natural(heat.doc, heat.mesh, heat.built, groups=groups)[0] if groups else heat.mesh
@@ -1660,7 +1683,7 @@ def _coupling_advice(state, history, tolerance, limit, relaxation) -> str:
     import math
     materials = state.view.si["materials"]
     rising = may_rise({m: _conductivity(materials[m]["electrical_conductivity"])
-                       for m in t3._plan(state.view, ELECTRIC).regions.values()})
+                       for m in _conducting_regions(state.view).values()})
     beyond = ("this voltage may have no steady state on this mesh (thermal runaway): the heat of the current outgrows the "
               "cooling. Lower the potentials or cool the body better; close to the end of the steady states, compare smaller "
               "elements")

@@ -409,7 +409,16 @@ pub fn replay(doc: Document, requests: Option<Vec<plc::Request>>, kept: Vec<Opti
     // with the surface geometry in the part definition's coordinates and placed (section 9).
     let mut out = Vec::with_capacity(placed.len());
     let mut tables: Vec<Vec<(usize, Option<String>, f64)>> = Vec::with_capacity(placed.len());
-    for p in &placed {
+    // Each body's measure and void count, the slow kernel calls of its entry, asked of every body at once on up to as
+    // many threads as the machine has cores (plc::each_at_once); each answers the same on any thread, and they are read
+    // in the bodies' order, so the reply is the one the calls made one after another give, a refusal included.
+    let asked = plc::each_at_once(placed.len(), |k| {
+        let p = &placed[k];
+        let own = replayed[p.part].part.bodies[p.body].0.as_str();
+        let measure = features::measured(&p.solid.body, replayed[p.part].part.imports.contains_key(own).then_some(own));
+        (measure, crate::region::void_count(&p.solid.body))
+    });
+    for (p, (measure, voids)) in placed.iter().zip(asked) {
         let table = &replayed[p.part].part.tables[p.body];
         let geom = &replayed[p.part].geometry[p.body];
         let mut rows = Vec::with_capacity(table.len());
@@ -430,8 +439,7 @@ pub fn replay(doc: Document, requests: Option<Vec<plc::Request>>, kept: Vec<Opti
             rows.push(row);
             index.push((f.index, r, f.area_mm2));
         }
-        let own = replayed[p.part].part.bodies[p.body].0.as_str();
-        let measure = features::measured(&p.solid.body, replayed[p.part].part.imports.contains_key(own).then_some(own))?;
+        let measure = measure?;
         let mut entry = json!({"id": p.id, "instance": p.instance, "part": replayed[p.part].id, "measure": measure, "face_table": rows});
         if let Some(import) = replayed[p.part].part.imports.get(&replayed[p.part].part.bodies[p.body].0) {
             entry["import"] = import.clone();
@@ -442,7 +450,7 @@ pub fn replay(doc: Document, requests: Option<Vec<plc::Request>>, kept: Vec<Opti
         if let Some(tests) = replayed[p.part].part.accepted.get(&replayed[p.part].part.bodies[p.body].0) {
             entry["accepted"] = tests.clone();
         }
-        entry["voids"] = json!(crate::region::void_count(&p.solid.body));
+        entry["voids"] = json!(voids);
         if let Some(done) = replayed[p.part].part.defeatures.get(&replayed[p.part].part.bodies[p.body].0) {
             entry["defeatures"] = json!(done);
         }

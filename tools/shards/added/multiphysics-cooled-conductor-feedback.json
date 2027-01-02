@@ -1,0 +1,24 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/simcase/test_multiphysics_cooled_conductor_feedback.py": 25.0
+  }
+ },
+ "slow_tests": {
+  "other_tests_seconds": {
+   "tests/simcase/test_multiphysics_cooled_conductor_feedback.py": 211.5
+  },
+  "slow_only_in_the_fast_tier": [
+   "tests/simcase/test_multiphysics_cooled_conductor_feedback.py::test_k14_a_neck_in_the_conductor_under_a_real_flow",
+   "tests/simcase/test_multiphysics_cooled_conductor_feedback.py::test_k3_a_plate_whose_conductivity_varies_through_it_converges[False-0.004]",
+   "tests/simcase/test_multiphysics_cooled_conductor_feedback.py::test_k3_a_plate_whose_conductivity_varies_through_it_converges[True--0.002]",
+   "tests/simcase/test_multiphysics_cooled_conductor_feedback.py::test_k6_the_end_is_that_of_the_closed_form"
+  ],
+  "tests": {
+   "tests/simcase/test_multiphysics_cooled_conductor_feedback.py::test_k14_a_neck_in_the_conductor_under_a_real_flow": 129.6,
+   "tests/simcase/test_multiphysics_cooled_conductor_feedback.py::test_k3_a_plate_whose_conductivity_varies_through_it_converges[False-0.004]": 90.3,
+   "tests/simcase/test_multiphysics_cooled_conductor_feedback.py::test_k3_a_plate_whose_conductivity_varies_through_it_converges[True--0.002]": 121.3,
+   "tests/simcase/test_multiphysics_cooled_conductor_feedback.py::test_k6_the_end_is_that_of_the_closed_form": 315.2
+  }
+ }
+}

@@ -40,7 +40,8 @@ from scipy import sparse
 from scipy.fft import irfft2, next_fast_len, rfft2
 from scipy.interpolate import PchipInterpolator, RegularGridInterpolator
 from scipy.optimize import brentq
-from scipy.sparse.linalg import LinearOperator, gmres, splu
+from scipy.sparse.linalg import LinearOperator, gmres
+from .core.solve import splu
 from scipy.special import ellipe, ellipk
 
 from . import _thermal_film

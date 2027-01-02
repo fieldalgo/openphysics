@@ -206,6 +206,8 @@ def record_summary(record):
         parts = [(f"mode_{i + 1}_hz", m["frequency_hz"]) for i, m in enumerate(v["modes"])] + [("mass_kg", v["mass_kg"])]
     else:
         raise ValueError(f"no summary for a {result!r} record")
+    if "contacts_without_area" in record:                # cad_document_v17.md section 13
+        parts = [*parts, ("contact_without_area_share", record["contacts_without_area"]["share"])]
     # cad_document_v16.md section 15.5: the study's element_order first, when the document gives it
     study = next((s for s in doc.get("studies", []) if isinstance(s, dict) and s.get("id") == record.get("study")), None)
     if study is not None and "element_order" in study:

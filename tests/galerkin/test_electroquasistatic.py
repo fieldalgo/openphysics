@@ -129,6 +129,23 @@ def test_c2b_interface_and_delivered_charge_converge_in_time(scheme, order):
         assert np.all(errors[-1] <= 1e-5)
 
 
+@pytest.mark.parametrize("dimension", [2, 3])
+@pytest.mark.parametrize("scheme", ["sdirk2", "backward_euler"])
+def test_what_passes_in_a_step_is_the_charge_that_the_terminal_delivers(dimension, scheme):
+    time, told = TAU * np.array([0.0, 0.1, 0.3, 0.7, 1.5, 3.0]), []
+    _, plain, _ = two_layers(dimension, time, time_integration=scheme)
+    _, r, _ = two_layers(dimension, time, time_integration=scheme, on_step=lambda *one: told.append(one))
+    assert np.array_equal(r.electric_potential, plain.electric_potential)
+    assert [k for k, _, _ in told] == list(range(len(time))) and told[0][1] is None
+    delivered = np.diff(charges(r)["a"], prepend=0.0)
+    for (_k, step, density), charge in zip(told, delivered):
+        passed = density * (1.0 if step is None else step)          # C/m^2 through a plate of area 1, the same in both layers
+        within("step", np.max(np.abs(passed[:, 0] - charge)) / abs(delivered[0]), 1e-12)
+        within("step across", np.max(np.abs(passed[:, 1:])) / abs(delivered[0]), 1e-12)
+    with pytest.raises(TypeError, match="on_step"):
+        two_layers(dimension, time, on_step=3)
+
+
 def test_c2c_second_order_with_a_varying_voltage_and_a_growing_step():
     w, (s1, s2), e = 2 * np.pi / TAU, TWO["electrical_conductivity"], epsilon_0
     # V = sin(w t) on a linear circuit: the phasor answer plus the relaxation that starts it at U(0) = 0

@@ -28,7 +28,8 @@ import warnings
 
 import numpy as np
 from scipy.sparse import coo_array, diags_array
-from scipy.sparse.linalg import LinearOperator, gmres, splu
+from scipy.sparse.linalg import LinearOperator, gmres
+from .core.solve import splu
 
 from . import _spd_solve
 from . import phase_change as _phase_change

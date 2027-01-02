@@ -67,6 +67,7 @@ from .core.eigen import DEGENERATE_GAP, DegenerateModeWarning, arpack_rng, arpac
 from .core.sparse import CooMatrix
 from .core.pivots import pivot_index
 from ._public import refuse_text
+from .core.solve import splu
 
 __all__ = ["CavityResult", "solve_cavity_box", "solve_cavity", "DegenerateModeWarning"]
 
@@ -175,7 +176,7 @@ def _gradient_space(space, free, mass, unit_nodes, components):
     """
     incidence = gradient_incidence(space, free, unit_nodes, components)
     mass_gradient = mass @ incidence
-    factor = spla.splu((incidence.T @ mass_gradient).tocsc()) if incidence.shape[1] else None
+    factor = splu((incidence.T @ mass_gradient).tocsc()) if incidence.shape[1] else None
     return incidence, mass_gradient, factor
 
 
@@ -368,7 +369,7 @@ def _solve_cavity_numpy(space, pec, unit_nodes, components, interior_count, coun
                 raise RuntimeError("computed gradient kernel dimension does not match the PEC box")
         else:
             candidates = min(max(2 * count, count + 8), physical_count, len(free) - 1)
-            shifted_lu = spla.splu(stiffness - sigma * mass)
+            shifted_lu = splu(stiffness - sigma * mass)
 
             def inverse(rhs):
                 # P = I - C (C.T M C)^-1 C.T M. OPinv=P A^-1 P.T is

@@ -211,6 +211,27 @@ function withoutHeldEdgeMaxima(r){
  return rest;
 }
 /**
+ * Whether `c` is a record's `contacts_without_area` (version 17 section 13) beside the electric values' bodies `bodies`:
+ * {bodies, at_mm, share}, one conductor or two in the values' order, a place, and a share above the 1 % that is told.
+ */
+export function isContactsWithoutArea(c,bodies){
+ return exactly(c,['bodies','at_mm','share'])&&isObject(bodies)&&Array.isArray(c.bodies)&&[1,2].includes(c.bodies.length)
+  &&JSON.stringify(c.bodies)===JSON.stringify(Object.keys(bodies).filter(b=>c.bodies.includes(b)))
+  &&triple(c.at_mm)&&Number.isFinite(c.share)&&c.share>0.01;
+}
+/** A run record without its optional `contacts_without_area` (version 17 section 13), which says that its currents depend on the
+ * mesh: as `withoutFlatMaxima`, the last of the notes, and only where a current was solved. */
+function withoutContactsWithoutArea(r){
+ if(!isObject(r)||!Object.hasOwn(r,'contacts_without_area'))return r;
+ const keys=Object.keys(r),study=r.document?.studies?.find(x=>x.id===r.study);
+ const electric=study?.kind==='electric'?r.values:r.values?.electric;
+ const before=['held_edge_maxima','flat_maxima','stiff_cells','versions'].find(k=>Object.hasOwn(r,k));
+ if(keys[keys.indexOf('contacts_without_area')-1]!==before
+    ||!['electric','joule','thermo_structural'].includes(study?.kind)||!isContactsWithoutArea(r.contacts_without_area,electric?.bodies))return null;
+ const {contacts_without_area,...rest}=r;
+ return rest;
+}
+/**
  * Whether `s` is a record's `stiff_cells` (version 16 section 20): the stiffest connected part of a first-order
  * structure, {bodies, ratio, of, poisson_ratio}, its ratio below 0.9, or below 0.95 from a Poisson's ratio of 0.45 on.
  */
@@ -226,7 +247,7 @@ export function isStiffCells(s){
  * after `versions` (or `unconfirmed_contacts`), names a body the structure has not, or is not of a first-order structure.
  */
 function withoutStiffCells(r){
- r=withoutFlatMaxima(withoutHeldEdgeMaxima(r));
+ r=withoutFlatMaxima(withoutHeldEdgeMaxima(withoutContactsWithoutArea(r)));
  if(!isObject(r)||!Object.hasOwn(r,'stiff_cells'))return r;
  const keys=Object.keys(r),v=r.values?.structure??r.values,study=r.document?.studies?.find(x=>x.id===r.study);
  if(!isStiffCells(r.stiff_cells)||keys[keys.indexOf('stiff_cells')-1]!=='versions'
@@ -735,7 +756,7 @@ function heatValues(v,d,bodies,time,joule,reference,thermoelastic=false,joulePer
  });
 }
 /** The electric values of a study run (section 10), on the conducting bodies. */
-function electricValues(v,d,conducting,reference){
+function electricValues(v,d,conducting,reference,over=false){
  const electric=d.conditions.filter(c=>conditionCategory(c.kind)==='electric'),mine=new Set(conducting);
  if(!exactly(v,['outward_a','conditions','interfaces','bodies','balance_a','power_w']))return false;
  const out=v.outward_a;
@@ -751,7 +772,9 @@ function electricValues(v,d,conducting,reference){
    &&finite(x.minimum_v)&&finite(x.maximum_v)&&x.minimum_v<=x.maximum_v;}))return false;
  // each conducting body balances: its outward currents plus its contact currents (a contact's `a` runs
  // from the tag's first body to its second) sum to zero
- const balanced=conducting.every(b=>{
+ // with `over` (version 17 section 13: the record notes a contact without an area) a current also goes from body to body
+ // where no interface gives it, and only all the bodies together balance
+ const balanced=over?agrees(sum(Object.values(out)),0,sum(Object.values(out).map(Math.abs))):conducting.every(b=>{
   const terms=Object.entries(out).filter(([k])=>k.split('/')[0]===b).map(([,a])=>a);
   for(const [tag,x] of Object.entries(v.interfaces)){const [p,q]=tag.slice(1).split('|');if(p===b)terms.push(x.a);if(q===b)terms.push(-x.a);}
   return agrees(sum(terms),0,sum(terms.map(Math.abs)));
@@ -773,6 +796,7 @@ function electricValues(v,d,conducting,reference){
  * current density (0 in insulating tetrahedra), and the surface the same at its vertices.
  */
 export function isCadStudyRecord(r){
+ const over=isObject(r)&&Object.hasOwn(r,'contacts_without_area');
  r=unmeasured(r);
  if(!isObject(r)||!isCadStudyType(r.result))return false;
  if(!exactly(r,[...TOP_STUDY,...V15_TOP.filter(k=>Object.hasOwn(r,k)),...(r.maps==='not kept'?[]:['field','surface'])])
@@ -810,7 +834,7 @@ export function isCadStudyRecord(r){
   if(!exactly(v,coupled?['electric','heat','coupling']:['electric','heat']))return false;ev=v.electric;hv=v.heat;
   if(coupled&&!couplingValues(v.coupling,study.coupling,time,['conductivity_change_rel']))return false;
  }
- if(ev&&!electricValues(ev,d,conducting,reference))return false;
+ if(ev&&!electricValues(ev,d,conducting,reference,over))return false;
  const joule=ev?Object.fromEntries(conducting.map(b=>[b,ev.bodies[b].joule_w])):{};
  if(hv&&!heatValues(hv,d,bodies,time,joule,reference,false,coupled&&!!time))return false;
  if(r.maps==='not kept')return true;
@@ -1028,6 +1052,7 @@ function solverPath(x){
 }
 
 export function isCadStructuralRecord(r){
+ const over=isObject(r)&&Object.hasOwn(r,'contacts_without_area');
  r=unmeasured(r);
  if(!isObject(r)||!isCadStructureType(r.result))return false;
  const d=r.document;
@@ -1094,7 +1119,7 @@ export function isCadStructuralRecord(r){
  const looped=coupledJoule||thermoelastic;
  if(thermal){
   if(!exactly(v,[...(joule?['electric']:[]),'heat',...(looped?['coupling']:[]),'structure']))return false;
-  if(joule&&!electricValues(v.electric,d,conducting,reference))return false;
+  if(joule&&!electricValues(v.electric,d,conducting,reference,over))return false;
   const watts=joule?Object.fromEntries(conducting.map(b=>[b,v.electric.bodies[b].joule_w])):{};
   hv=v.heat;sv=v.structure;
   if(!heatValues(hv,d,bodies,time,watts,reference,thermoelastic,coupledJoule&&!!time))return false;

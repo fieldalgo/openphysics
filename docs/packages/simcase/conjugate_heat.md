@@ -312,7 +312,8 @@ In 3D, a multiphysics document carries the solved temperature of the solids to a
 coupling: [a part that a fluid cools](multiphysics_document.md#a-part-that-a-fluid-cools). The structure is the solid part of
 this mesh; the fluid's pressure does not load it. The heat source may itself come from a current that an `electric.steady3d`
 entry solves in the conductors: [a part that a current heats and a fluid
-cools](multiphysics_document.md#a-part-that-a-current-heats-and-a-fluid-cools).
+cools](multiphysics_document.md#a-part-that-a-current-heats-and-a-fluid-cools). The conductors' temperature can go back to the
+[conductivity of that current](multiphysics_document.md#a-cooled-conductor-whose-conductivity-follows-the-temperature).
 
 Two other ways: the summary's `interface_by_solid` gives a heat-transfer coefficient and its reference
 temperature, which can be written as `convection` of [`mechanics.thermoelastic3d`](mechanics_thermoelastic3d.md)

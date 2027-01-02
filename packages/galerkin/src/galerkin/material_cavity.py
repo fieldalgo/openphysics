@@ -66,6 +66,7 @@ from .core.eigen import arpack_rng, arpack_search
 from .core.pivots import pivot_index
 from ._conventions import to_kernel, to_public
 from ._public import refuse_text
+from .core.solve import splu
 
 __all__ = ["WALLS", "CavityMaterialRegion", "MaterialCavityResult", "solve_material_cavity_box",
            "solve_material_cavity"]
@@ -396,7 +397,7 @@ def _nearest_eigenpairs(stiffness, mass, projector, sigma, count, dense, interio
         else:
             candidates = min(count + 2, physical_count, stiffness.shape[0] - 2)
             subspace = max(4 * candidates, 20)
-        shifted_lu = spla.splu((stiffness - sigma * mass).tocsc(), **_SHIFTED_LU)
+        shifted_lu = splu((stiffness - sigma * mass).tocsc(), **_SHIFTED_LU)
 
         def apply(x):
             # P^T M = M P, so T = P A^-1 P^T M annihilates gradients (nu = 0) and keeps
@@ -442,7 +443,7 @@ def _residual_inverse_iteration(eigenvalue, vector, stiffness, mass, wall_mass, 
     x <- x - P T(l0)^-1 P^T T(l) x within the gradient-free subspace.
     """
     gradient, mass_gradient, gradient_lu = projector
-    factor = spla.splu((operator_at(np.sqrt(eigenvalue)) - eigenvalue * mass).tocsc(), **_SHIFTED_LU)
+    factor = splu((operator_at(np.sqrt(eigenvalue)) - eigenvalue * mass).tocsc(), **_SHIFTED_LU)
     x = np.asarray(vector, dtype=complex).copy()
     value = complex(eigenvalue)
     for step in range(1, _FIXED_POINT_ITERATIONS + 1):
@@ -725,7 +726,7 @@ def _solve_material_cavity_numpy(space, eps, mu, pec, walls, conductivity, lossy
         gradient = gradient_incidence(space, free, unit_nodes, components)
         # Complex-symmetric projector P = I - C (C^T M C)^-1 C^T M (no conjugation).
         mass_gradient = (mass @ gradient).tocsc()
-        gradient_lu = (spla.splu((gradient.T @ mass_gradient).tocsc(), permc_spec=_ORDERING)
+        gradient_lu = (splu((gradient.T @ mass_gradient).tocsc(), permc_spec=_ORDERING)
                        if gradient.shape[1] else None)
         projector = (gradient, mass_gradient, gradient_lu)
         def solve(matrix, shift, wanted, start=None):

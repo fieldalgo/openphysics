@@ -26,7 +26,7 @@ from collections.abc import Mapping
 
 import numpy as np
 from scipy.sparse import coo_array, diags_array
-from scipy.sparse.linalg import splu
+from .core.solve import splu
 
 from .mesh import Mesh
 from ._heat_balance import balance_accepted, level_shift
