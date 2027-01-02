@@ -116,8 +116,8 @@ CONTACT_ANGLE_RANGE_WARNING = ("contact_angle[{tag!r}] = {degrees:.4g} degrees i
 #: the number of contact points on a contact-angle wall falling from one step to the next: drops merged (once per
 #: wall):
 CONTACT_MERGE_WARNING = ("the contact points on the wall {tag!r} went from {before} to {after} at t = {time:.6g} s: drops "
-                         "merged on the wall; from here the result is not confirmed (in the review, two 60 degree "
-                         "caps that merged broke up at the wall)")
+                         "merged on the wall, or a broken interface joined again; from here the result is not "
+                         "confirmed (in the review, two 60 degree caps that merged broke up at the wall)")
 #: the P2 zero curve within 2 h of a contact-angle wall sagging more than CONTACT_SAG_LIMIT h from its chords (once per
 #: wall, at the first such step):
 CONTACT_SAG_WARNING = ("the zero curve near the contact-angle wall {tag!r} sags {sag:.2g} h from its chords at "
