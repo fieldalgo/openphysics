@@ -16,7 +16,7 @@ import pytest
 from galerkin.contact3d import ContactPair3D, ElasticBody3D, solve_frictionless_contact_3d
 import galerkin.matched_contact3d as matched
 from galerkin.matched_contact3d import (ContactConvergenceError, ContactHoldingError, CurvedContactWarning,
-                                        MatchedContact3DResult, fitted_normals, patch_normals, solve_matched_contact_3d)
+                                        MatchedContact3DResult, patch_normals, solve_matched_contact_3d)
 from galerkin.mesh3d import Mesh3D, box_mesh
 
 E, NU, P = 2e11, 0.3, 1e6
@@ -531,22 +531,6 @@ def _angle(a, b):
     return np.arctan2(np.linalg.norm(np.cross(a, b), axis=1), np.abs(np.einsum("ij,ij->i", a, b))).max()
 
 
-@pytest.mark.parametrize("kind", ["plane", "cylinder", "cone", "sphere", "torus"])
-@pytest.mark.parametrize("turn", [1.0, 2 * np.pi])
-def test_fitted_normals_are_exact_on_part_or_all_of_a_face(kind, turn):
-    """Exact points of a face, part of a turn or all of it, turned and moved; rough normals 0.1 rad off."""
-    rng = np.random.default_rng(1)
-    q, _ = np.linalg.qr(np.random.default_rng(3).normal(size=(3, 3)))
-    move = lambda x: x @ q.T + (0.3, -1.2, 2.0)                                           # noqa: E731
-    x, n = _patch(kind, rng.uniform(0, turn, 200), rng.uniform(-0.5, 0.5, 200))
-    rough = n + 0.1 * rng.normal(size=n.shape)
-    normal, distance = fitted_normals(kind, move(x), (rough / np.linalg.norm(rough, axis=1)[:, None]) @ q.T)
-    assert distance <= 1e-12
-    y, m = _patch(kind, rng.uniform(0, turn, 50), rng.uniform(-0.5, 0.5, 50))
-    assert _angle(normal(move(y), -(m @ q.T)), m @ q.T) <= 1e-12
-    assert np.all(np.einsum("ij,ij->i", normal(move(y), -(m @ q.T)), m @ q.T) < 0)      # turned to the facets' side
-
-
 def test_patch_normals_are_second_order_on_a_sphere():
     """Quadratic triangles through exact points of a sphere: the normal's error falls as the square of the size."""
     errors = []
@@ -569,18 +553,17 @@ def test_patch_normals_are_second_order_on_a_sphere():
     assert errors[0] < 1e-2 and 3.0 < errors[0] / errors[1] < 5.0
 
 
-def test_a_round_pin_with_fitted_normals_turns_freely():
-    """The pin of the tests above with the cylinder fitted to its contact face's vertices: its turning is found free."""
+def test_a_round_pin_with_its_cylinders_normals_turns_freely():
+    """The pin of the tests above given its cylinder's exact normals (radial from the z axis): its turning is found
+    free."""
     core, _, bodies, pairs = pin_in_ring(False)
-    faces = core.tagged_faces["core"]
-    p = core.nodes[faces]
-    facet = np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0])
-    facet /= np.linalg.norm(facet, axis=1)[:, None]
-    vertices = np.unique(faces)
-    rough = np.zeros((core.num_nodes, 3))
-    np.add.at(rough, faces.ravel(), np.repeat(facet, 3, axis=0))
-    normal, distance = fitted_normals("cylinder", core.nodes[vertices], rough[vertices] / np.linalg.norm(rough[vertices], axis=1)[:, None])
-    assert distance <= 1e-12
+    vertices = core.nodes[np.unique(core.tagged_faces["core"])]
+    radius = np.hypot(vertices[:, 0], vertices[:, 1])
+    assert np.ptp(radius) <= 1e-12 * radius.max()                                        # the face is on that cylinder
+
+    def normal(points, facet_normals):
+        across = np.asarray(points, dtype=float) * (1.0, 1.0, 0.0)
+        return across / np.linalg.norm(across, axis=1)[:, None]
     with pytest.raises(ContactHoldingError) as info, pytest.warns(CurvedContactWarning):
         solve_matched_contact_3d(bodies, pairs, normals=[normal])
     np.testing.assert_allclose(info.value.free[0], [[0, 0, 0, 0, 0, 1], [0] * 6], atol=1e-9)
