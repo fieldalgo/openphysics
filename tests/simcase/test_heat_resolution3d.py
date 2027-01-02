@@ -64,6 +64,25 @@ SIX = {
     "mesh": {"element_size": "2.5053 mm"}, "study": {"type": "single"},
     "results": {"save_fields": True, "plots": False}}
 
+# a plate heated inside, held at 300 K below and at 339.7 K on the fin's top: both ends of the model are the held
+# temperatures, exact on any mesh, while the plate's highest temperature is some 24 % of its rise too low
+FINS = {
+    "openphysics": "0.3", "name": "fins",
+    "geometry": {"version": 1, "components": {"p": {
+        "dimension": "3d", "length_unit": "mm",
+        "domain": {"xmin": 0, "xmax": 24.0566, "ymin": 0, "ymax": 9.9877, "zmin": 0, "zmax": 5.3621},
+        "background": {"material": None},
+        "features": [
+            {"name": "plate", "type": "box", "xmin": 0.0, "xmax": 24.0566, "ymin": 0.0, "ymax": 9.9877, "zmin": 0.0,
+             "zmax": 1.0299, "material": "plate"},
+            {"name": "fin0", "type": "box", "xmin": 17.0372, "xmax": 18.6079, "ymin": 5.8598, "ymax": 7.7504,
+             "zmin": 1.0299, "zmax": 5.3621, "material": "fin0"}]}}},
+    "materials": {"plate": {"thermal_conductivity": "1.75361 W/(m K)"}, "fin0": {"thermal_conductivity": "22.7691 W/(m K)"}},
+    "physics": {"heat": {"type": "thermal.steady3d", "heat_source_density": {"plate": "733691 W/m^3"},
+                         "prescribed_temperature": {"z0": "300 K", "fin0.z1": "339.7 K"}}},
+    "mesh": {"element_size": "1.71833 mm"}, "study": {"type": "single"},
+    "results": {"save_fields": True, "plots": False}}
+
 def _run(data):
     return simcase.run(simcase.Document.from_dict(copy.deepcopy(data)), verbose=False)
 
@@ -121,8 +140,50 @@ def test_a_lone_layers_feature_is_advised_the_size_it_takes():
     assert "lowest temperature is 16.9 % of the span too high" in words
     assert "mesh.controls" not in words and "give mesh.element_size" in words
     finer = copy.deepcopy(LAYERS)
-    finer["mesh"]["element_size"] = "1 mm"
+    finer["mesh"]["element_size"] = "0.7 mm"           # at 1 mm a layer's lowest temperature is still 4.6 % low
     assert "W-HEAT-RESOLUTION" not in _codes(_run(finer))
+
+
+def test_a_region_off_while_both_ends_are_held_warns():
+    found = _found(_run(FINS))
+    assert len(found) == 1
+    words = found[0].message
+    assert "in plate the highest temperature is 19.8 % of its rise too low" in words
+    assert "while both ends of the whole model are within 3.5 %" in words
+    assert "in fin0 the lowest temperature is 15.8 % of its rise too low" in words
+
+
+def test_a_whole_model_warning_names_its_regions_too(chip):
+    words = _found(chip)[0].message
+    assert "the highest temperature is 14.3 % of the span too low" in words
+    assert "(and in chip the lowest temperature is 14.4 % of its rise too low" in words
+
+
+def test_the_region_part_changes_no_result(monkeypatch):
+    checked = _run(FINS)
+    monkeypatch.setattr(heat_resolution3d, "regions_beyond", lambda *a, **k: [])
+    plain = _run(FINS)
+    assert "W-HEAT-RESOLUTION" not in _codes(plain)
+    assert np.array_equal(checked.solution.temperature, plain.solution.temperature)
+
+
+def test_one_region_is_not_compared():
+    from types import SimpleNamespace
+    mesh = SimpleNamespace(region_names=["only"], regions=np.zeros(1, dtype=int))
+    cells = np.array([[0, 1, 2, 3]])
+    assert heat_resolution3d.regions_beyond(np.array([300.0, 301, 302, 303]), np.array([300.0, 310, 320, 330]),
+                                            cells, cells, mesh, (300.0, 330.0), 30.0) == []
+
+
+def test_a_node_two_regions_share_counts_in_both():
+    from types import SimpleNamespace
+    # two tetrahedra sharing the face 1-2-3; node 3 is the peak of both regions on the fine solve
+    mesh = SimpleNamespace(region_names=["a", "b"], regions=np.array([0, 1]))
+    cells = np.array([[0, 1, 2, 3], [4, 1, 2, 3]])
+    run = np.array([300.0, 300.0, 300.0, 330.0, 300.0])
+    fine = np.array([300.0, 300.0, 300.0, 340.0, 300.0])
+    found = heat_resolution3d.regions_beyond(run, fine, cells, cells, mesh, (300.0, 300.0), 40.0)
+    assert sorted((b[1], b[2]) for b in found) == [("a", "highest"), ("b", "highest")]
 
 
 def test_the_check_leaves_the_result_as_it_was(chip, monkeypatch):

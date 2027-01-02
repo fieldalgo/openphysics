@@ -165,6 +165,7 @@ def flag(doc, mesh, arguments, temperature, held_faces, held, enabled=True) -> N
     else:
         give = ": give mesh.element_size that size"
     give += ", then run again"
+    place = f"({where}) m"
     said = lambda b: f"in {b[1]} the {b[2]} temperature is {100 * b[0]:.3g} % of its rise too {'high' if b[3] > 0 else 'low'}"
     if whole:
         what = (f"the {('highest', 'lowest')[which]} temperature is {100 * abs(error):.3g} % of the span "
@@ -173,11 +174,16 @@ def flag(doc, mesh, arguments, temperature, held_faces, held, enabled=True) -> N
         others = [b for b in beyond if not (b[2] == ("highest", "lowest")[which] and b[5] == end)]   # that end already said
     else:
         what = f"{said(beyond[0])} on this mesh, while both ends of the whole model are within {100 * LIMIT:.3g} %"
+        if region and region != beyond[0][1]:
+            place += f", where {beyond[0][1]} meets {region}"                  # the place lies on their boundary
         others = beyond[1:]
-    more = f" (and {'; '.join(said(b) for b in others[:MORE])}{'; and more' if len(others) > MORE else ''})" if others else ""
+    rest = others[MORE:]
+    counted = (f"; {len(rest)} more value{'s' if len(rest) > 1 else ''} in {len({b[1] for b in rest})} "
+               f"region{'s' if len({b[1] for b in rest}) > 1 else ''} beyond {100 * LIMIT:.3g} % too") if rest else ""
+    more = f" (and {'; '.join(said(b) for b in others[:MORE])}{counted})" if others else ""
     report_late(doc, Diagnostic(CODE, f"physics.{name}", (
         f"quadratic elements on this mesh move the temperature by {100 * float(moved.max()) / span:.3g} % of the span "
-        f"at ({where}) m, and {what}{more}: the elements there are too large for the heat that passes. "
+        f"at {place}, and {what}{more}: the elements there are too large for the heat that passes. "
         f"Use elements of about {size:.2g} m there{give} and see whether this check still warns. The size is an "
         "estimate for that place alone: on about 3 of 10 chips judged, the run at it stayed more than 5 % off, and "
         "this check warned again; then make it smaller once more")))
