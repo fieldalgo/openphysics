@@ -7,6 +7,7 @@
 Two conductors that meet along an edge or at a point only have no area for a current to pass, and what the elements let through there depends on the
 mesh. The documents below then warn with `W-CONTACT-WITHOUT-AREA`, by [the judgement of the conduction documents](electric_steady3d.md#conductors-that-meet-along-an-edge-or-at-a-point),
 with the same factor of 20 and the same 1 %. The answers are what they were. Let the two overlap or share a side or a face, or leave a gap between them. `accept` in the entry acknowledges the warning.
+A conductor that touches a terminal along an edge or at a point only is told in the same way.
 
 ## What is looked at
 
