@@ -472,3 +472,79 @@ def test_a_permeable_moving_body_near_the_walls_warns():
     assert r.motion_info["wall_image"] > 0.03
     r = solve_eddy_current_3d(mesh, **kw)
     assert r.motion_info["wall_image"] == 0.0
+
+
+# ---------------------------------------------------------------------------------------------- the factor of the steady system
+
+def _moved(fail=None, small=False):
+    """(the result, the orders of its factors) of a plate under a coil at 30 m/s, a mesh that counts as large; ``fail`` spoils
+    the dissected factor."""
+    from galerkin import eddy_current3d as engine
+    from scipy.sparse.linalg import splu
+    seen = []
+
+    class Wrong:
+        def __init__(self, lu):
+            self.lu, self.U, self.nnz = lu, lu.U, lu.nnz
+
+        def solve(self, b, trans="N"):
+            return self.lu.solve(b, trans=trans)*(1 + 1e-6)
+
+    def factor(matrix, **options):
+        seen.append(options["permc_spec"])
+        if seen[-1] == "NATURAL" and fail == "zero pivot":
+            raise RuntimeError("Factor is exactly singular")
+        lu = splu(matrix, **options)
+        return Wrong(lu) if seen[-1] == "NATURAL" and fail == "residual" else lu
+    mesh, sigma, coil = plate_and_coil()
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(engine.spla, "splu", factor)
+        if not small:
+            patch.setattr(engine, "DISSECTION_LAYERS", 1)
+            patch.setattr(engine, "DISSECTION_COUPLINGS", 1)
+        if fail == "before":
+            patch.setattr(engine, "_dissects", lambda matrix, points: False)
+        r = solve_eddy_current_3d(mesh, angular_frequency=0.0, electrical_conductivity=sigma, flux_walls=WALLS, stranded_coils=[coil],
+                                  motion=[Translation("body", (30.0, 0.0, 0.0))], accept_peclet=True)
+    return r, seen
+
+
+def test_a_large_moving_system_is_dissected_and_agrees_with_the_order_of_before():
+    before, old = _moved(fail="before")
+    after, new = _moved()
+    assert (old, new) == (["COLAMD"], ["NATURAL"])
+    for name in ("vector_potential", "magnetic_flux_density", "electric_field", "body_loss", "lorentz_force"):
+        one, other = np.asarray(getattr(before, name)), np.asarray(getattr(after, name))
+        assert np.max(np.abs(one - other)) <= 1e-10*np.max(np.abs(one)), name
+    for fail in ("zero pivot", "residual"):                          # then the order of before, and its bits
+        back, seen = _moved(fail=fail)
+        assert seen == ["NATURAL", "COLAMD"]
+        assert back.vector_potential.tobytes() == before.vector_potential.tobytes()
+
+
+def test_a_small_moving_system_keeps_its_order():
+    assert _moved(small=True)[1] == ["COLAMD"]
+
+
+def test_the_nodes_of_a_conductor_are_not_joined_to_each_other():
+    """Their parts are found without a matrix of every pair of nodes, 12 bytes each: 290 MB here, 3.2 GB in an example."""
+    import tracemalloc
+    from galerkin import eddy_current3d as engine
+    mesh = box_with(lambda c: c[:, 2] > 1/8, n=16)
+
+    class Made(Exception):
+        pass
+
+    def stop(matrix, points):
+        raise Made
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(engine, "_moving_factor", stop)
+        tracemalloc.start()
+        try:
+            with pytest.raises(Made):
+                solve_eddy_current_3d(mesh, angular_frequency=0.0, electrical_conductivity=_sigma(mesh, 1.0), flux_walls=WALLS,
+                                      wall_vector_potential=lambda P: np.column_stack([-P[:, 1], P[:, 0], 0*P[:, 0]]) + 0j,
+                                      motion=[Translation("body", (0.3, 0.1, 0.0))])
+            assert tracemalloc.get_traced_memory()[1] < 150e6
+        finally:
+            tracemalloc.stop()
