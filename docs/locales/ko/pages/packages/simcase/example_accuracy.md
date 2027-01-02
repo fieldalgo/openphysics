@@ -33,6 +33,8 @@
 | `bolted_plates` | 최대 응력; 이음의 최대 수직 응력 | 726, 819, 789 MPa; 머리 밑 −9, −27, −45 MPa | 볼트의 힘과 이음의 힘 |
 | `hygrothermal_strip3d` | 계면 가장자리의 최대 응력 | 42, 52 MPa | 휨 |
 | `random_vibration_cantilever` | 붙잡은 모서리의 최대 RMS 응력 | 2.06, 2.27 MPa | RMS 변위와 가속도 |
+| `response_spectrum_cantilever` | 붙잡은 모서리의 가로 방향 최대 응력 | 크기 5분의 4에서 yy 0.64, 0.70; xy 0.31, 0.40 MPa | 변위, 밑면 전단력 |
+| `published_absorbing_channel` | 최대 압력 | 0.45, 0.63 Pa | 농도, 유량 |
 | `plasticity_load_cases` | 붙잡은 모서리의 최대 등가 소성 변형률 | 0.0039, 0.0045, 0.0050 | 변위, 힘 |
 | `sliding_block_on_plane` | 블록 모서리의 최대 접촉 압력과 응력 | 3.0, 4.0, 5.4와 1.6, 1.9, 2.1 MPa | 힘, 가운데 밑의 압력 |
 | `explicit_bar_impact`, `explicit_taylor_bar` | 속도와 접촉력의 최대 | 2.2, 2.9, 3.7 m/s; 출력 간격을 반으로 하면 32, 52 kN | 평균한 힘, 접촉 시간, 마지막 모양 |
@@ -43,6 +45,7 @@
 전압, 전류, 온도가 계단처럼 바뀐 직후의 값은 시간 간격에도 끝이 없습니다. `transient_eddy3d_rod_step`, `transient_eddy3d_coaxial_line_sine`,
 `transient_eddy_busbar_pair`, `transient_eddy_coil_over_plate`의 최대 전압과 최대 손실은 간격을 줄일수록 커집니다. 이 넷은 `W-CURRENT-STEP` 경고를 받아들여
 둔 문서입니다. `joule_strip_warmup3d`, `moisture_compound3d`, `hygrothermal_strip3d`의 첫 단계에 들어오는 열이나 수분도 같습니다. 합계는 그렇지 않습니다.
+`porous_terzaghi_column`, `published_strip_load_consolidation`, `published_water_table_recharge`, `richards_*` 문서의 처음 몇 단계 유량도 같습니다.
 
 ## 수렴하지만 예제의 메시에서는 벗어난 값
 
@@ -61,6 +64,14 @@
 | `finite_plasticity_cavity_block` | 빈 곳 둘레의 최대 등가 소성 변형률 | 0.075 | 크기 3분의 2에서 0.082 | 더 가까워지는 메시가 몇 배 걸립니다. 변위는 맞습니다 |
 | `compressible_conical_nozzle` | 최소 압력과 밀도 | 37.9 kPa; 0.92 kg/m³ | 크기 절반에서 34.6 kPa; 0.86 kg/m³ | 고운 메시가 몇 배 걸립니다. 최대 압력과 마하수는 맞습니다 |
 | `richards_dam_rain` | 비탈이 받아들인 비 | 2.11 L/m | 시간 간격 절반에서 1.99 L/m | 실행이 간격과 메시를 판정하지 않았다고 말합니다. 유출은 0.2 % 달라집니다 |
+| `contact_sphere_on_block` | 힘; 최대 접촉 압력 | Hertz보다 10 % 큼; Hertz의 1.8배 | [Hertz 식](mechanics_contact3d.md) | 접촉 끝까지 요소가 2.8개입니다. 문서가 이 크기를 적고 경고를 받아들입니다 |
+| `multiphysics_coolant_pressure3d` | 덮개가 들리는 높이 | 0.328 µm | 보 이론 0.40 µm; 크기 3분의 2에서 0.366 µm | 덮개 두께에 1차 사면체 넷입니다. 문서가 이 크기를 적고 경고를 받아들입니다 |
+| `buoyant_double_glazing3d` | 최대 속력 | 31.2 mm/s | 크기 3분의 2에서 33.1 mm/s, 더 커지는 중 | 벽의 층이 거칠다고 실행이 경고합니다(`W-THERMAL-LAYER`) |
+| `thermoviscous_microphone_gap` | `right`의 압력과 임피던스 | 0.24 Pa; 9.5 Pa s/m | 크기 절반에서 0.05 Pa; 2.0 Pa s/m, 더 작아지는 중 | 둘 다 틈 안의 값에 견주어 작은 나머지입니다 |
+| `em_driven3d_matched_layer` | 층이 되돌려 보내는 양의 추정 | 0.00035 | 크기 3분의 2에서 0.00015 | 오차의 추정값입니다. 산란 계수 자체는 맞습니다 |
+| `published_tesla_cell` | 공진 옆 S의 허수부 | 1300.84 MHz에서 0.040 | 크기 절반에서 0.094, \|S\| = 1 | 공진이 조금 옮겨 갑니다. 문서가 `W-WAVELENGTH-MESH`를 받아들입니다 |
+| `explicit_sphere_indentation` | 접촉의 에너지; 마찰로 잃은 에너지 | 0.32; 0.0016 mJ | 크기 3분의 2에서 0.27; 0.0001 mJ | 실행 전체 17 mJ의 2 % 아래입니다. 힘은 5 % 달라집니다 |
+| `laminate_damage_strip` | 변형 에너지; 손상으로 잃은 에너지 | 0.052; 0.118 mJ | 크기 절반에서 0.093; 0.094 mJ | 띠가 어디서 갈라지는지가 메시에 따라 달라집니다. 문서가 그 경고를 받아들입니다 |
 | `laminate_damage_open_hole` | 첫 손상; 그때까지의 최대 힘 | 247; 580 N | 크기 절반에서 201; 453 N | 문서가 그 경고를 받아들입니다 |
 
 물체 표면 가까이에서는 `surface_crack_plate`, `verification_surface_crack_half_circle`, `verification_surface_crack_semi_ellipse`의 전단 성분 K_II와 K_III도 메시에
