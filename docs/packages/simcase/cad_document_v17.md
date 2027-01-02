@@ -1006,9 +1006,14 @@ when it is absent, not whole or out of order, and at the kind on a document of v
    `(K + λ K_σ(σ₀)) φ = 0` are found (`galerkin.buckling3d.solve_linear_buckling_3d`, reached through simcase's public
    API like the other solves). K_σ is integrated exactly for the prestress of either order (one point on four-node
    tetrahedra, the 14-point degree-5 rule on ten-node ones).
-3. **What a factor multiplies.** Every `pressure` and `force`, the acceleration, and a `displacement` support's value
-   other than 0 (it loads the part in the prestress and holds its component at zero in the buckling problem). **Open**
-   (section 16.10): whether a displacement other than 0 is a load that grows with λ, or is refused in this kind.
+3. **One factor for every load.** A factor multiplies every load of the study together: every `pressure` and `force`,
+   the weight of `acceleration_m_s2`, and a `displacement` support's value other than 0 (it loads the part in the
+   prestress and holds its component at zero in the buckling problem); a temperature rise too, if a thermal prestress is
+   added later. There is no load that stays while another grows (section 16.10, question 10). **Open** (section 16.10):
+   whether a displacement other than 0 is a load that grows with λ, or is refused in this kind.
+
+   The sentence for the page: "The factor multiplies every load of the study together, its weight included: the part
+   buckles when all of them reach that many times their values." 
 4. **Materials.** `young_modulus` and `poisson_ratio`, as a `structural` study; `density` only with an acceleration. A
    `young_modulus` table is refused as for `modes` (`CAD_MATERIAL_RANGE`, `reason` `no_temperature`).
 5. **Rigid motion.** As a `structural` study: every group of bonded bodies is held (`CAD_STRUCTURE_ANCHOR`).
@@ -1022,16 +1027,16 @@ when it is absent, not whole or out of order, and at the kind on a document of v
 |---|---|---|
 | bonded bodies | share their nodes, as in a `structural` study | |
 | separated bodies | transfer nothing, in the prestress and in the buckling problem; each side needs its own support | as in `structural` and `modes` |
-| a `contact` pair (section 11) | **open**: refused in this version (recommended), or solved as below | the prestress needs the contact solve, and the buckling problem needs a rule for what holds across a pressing contact |
+| a `contact` pair (section 11) | refused: `CAD_STRUCTURE` `reason` `contact_kind`, as `thermo_structural` refuses it (section 11.4), before any solve; a study whose `bodies` leave out a body of every contact pair runs, as there | the prestress needs the contact solve, and the buckling problem needs a rule for what holds across a pressing contact; neither is built |
 | a thermal strain | **open**: not in this version (recommended) | the engine takes a nodal temperature; the CAD route would need a `heat` key or a named heat study, as `thermo_structural` has |
 
-A contact pair, if it is solved later: the prestress is the contact solve of section 11.5; in the buckling problem the
+The later option, not in this version and not measured: the prestress is the contact solve of section 11.5; in the buckling problem the
 pressing vertices are tied along the normal only (frictionless, the tangents free) and the open ones free, linearized
 about the contact state. Lift-off during buckling is not modelled, and the record would say so. Treating the pair as
 separated, as `modes` does, is wrong here: a part held against a surface only by contact would then be free in the
 buckling problem, and a compressed column standing on a block would lose its base. Nothing of this is built or measured;
 it needs its own closed-form case (a column pressed on a rigid block against the same column fixed at its base) before
-it is.
+it is. Section 11.4's table gains the row `buckling`: refused, `contact_kind`.
 
 ### 16.5 Element order and shape
 
@@ -1050,8 +1055,21 @@ stiff. **Open** (section 16.10): whether a `buckling` study at order 1 is refuse
 
 **Order 2 has straight edges.** The engine's buckling does not take curved ten-node elements (`CurvedMesh3D`), so a curved
 face is the mesh's polygon at either order, as for `modes` (section 3). A round part's factor then carries the error of
-that shape: the tube is −0.80 %, −0.56 % and −0.21 % at sizes 5, 2 and 1 mm at order 2, always below (a polygon's section
-is smaller than the circle's). `element_shape: "curved"` is not a key of this kind until the engine takes curved
+that shape. Against the closed form of the round tube (Euler with Timoshenko's shear correction), the straight-sided
+tube at order 2 is:
+
+| Size asked (mm) | Tetrahedra | Segments round the outer circle | Factor against the round tube's closed form | Polygon's section alone, I/A against the circle's |
+|---|---|---|---|---|
+| 10, 5 or 3 (the same mesh) | 11,742 | 23 | −0.80 % | −1.29 % |
+| 2 | 21,576 | | −0.56 % | |
+| 1.5 | 37,422 | 42 | −0.36 % | −0.43 % |
+| 1 | 84,234 | 63 | −0.21 % | −0.18 % |
+
+At the usual sizes (3 to 10 mm for this tube the mesher makes the same mesh, its size set by the wall and the curve) the
+factor is 0.8 % low, always below the round tube's. Most of it is the polygon's smaller section; the rest is the elements'
+own error, which the column shows to be +0.2 %. A `structural` study of the same part with `element_shape: "curved"` has
+the round section, so a user who compares a curved structural result with a buckling result compares two different
+sections. The record's words say that the edges are straight. `element_shape: "curved"` is not a key of this kind until the engine takes curved
 elements; that is engine work (section 16.12).
 
 ### 16.6 The record
@@ -1085,6 +1103,7 @@ residual at most 10⁻⁶; the factors finite, positive and rising.
 | `CAD_STRUCTURE` `reason` `buckling_count` | fewer positive factors than `count`, or `count` above the free components; `params` `{"reason", "count", "found"}` |
 | `CAD_STRUCTURE` `reason` `buckling` | the engine's refusal of a residual, with its words |
 | `CAD_STRUCTURE` `reason` `buckling_memory` | section 16.9 |
+| `CAD_STRUCTURE` `reason` `contact_kind` | a contact pair the study solves (section 16.4), before any solve; `params` as section 11.9 |
 
 Warnings, under simcase's codes: `W-P1-LOCKING` (order 1 too stiff); **open**: a warning when the lowest factor is below 1
 (the part buckles under the loads given) and when the stress at the first factor is above the material's yield
@@ -1195,9 +1214,9 @@ Each with a recommendation and the numbers behind it. None is decided.
 3. **The factors of the reversed load.** Recommended: not in this version. A part in tension is refused (`buckling_none`)
    with words that say so: "the loads pull the part apart, so it does not buckle under them; reverse the loads to find the
    load that buckles it". Searching the negative factors too is engine work and doubles the search.
-4. **Which pairs.** Recommended: bonded and separated as in `structural`; `contact` refused in this version with
-   `CAD_STRUCTURE` `reason` `contact_kind`, as `thermo_structural` refuses it, until the contact prestress and the normal tie
-   of section 16.4 are built and checked against a closed form.
+4. **Which pairs.** Recommended, and written so in section 16.4: bonded and separated as in `structural`; `contact`
+   refused in this version with `CAD_STRUCTURE` `reason` `contact_kind`, as `thermo_structural` refuses it, until the
+   contact prestress and the normal tie of section 16.4 are built and checked against a closed form.
 5. **A lowest factor under 1.** Recommended: no refusal; a warning `W-BUCKLING-BELOW-LOAD`, "the part buckles at λ of the
    loads given", and Studio marks the factor. The answer is still the answer.
 6. **A stress above yield at the first factor.** The document has no yield stress today. Recommended: the record always
@@ -1215,6 +1234,16 @@ Each with a recommendation and the numbers behind it. None is decided.
    factor multiply it, as the engine can (section 16.3).
 9. **A stocky part that yields long before it buckles** (the cube above). Recommended: decision 6 answers it; no new
    refusal, since the engine's limit at Young's modulus already refuses the meaningless extreme.
+10. **A dead load that stays and a live load that grows.** Self-weight with an applied load is the common case, and one
+    factor on both overstates or understates the load the part takes, depending on which dominates. The problem is
+    `(K + K_σ(σ_dead) + λ K_σ(σ_live)) φ = 0`: the same search with K replaced by `K + K_σ(σ_dead)`. The work: the document
+    says which conditions stay (a key on the study naming them, or the weight alone as the dead load); the prestress is
+    solved twice, once per set, on the same factorization; the engine takes a second geometric stiffness and checks that
+    `K + K_σ(σ_dead)` is positive definite (the dead load alone must not buckle the part, a refusal of its own with the
+    factor of the dead load); the search and its refusals are unchanged. In galerkin it is a new argument and a second
+    prestress; in the server a key and its checks. My view: a few days of engine and server work, no new method; not in
+    this version, and worth doing next because of the weight. Recommended: this version has one factor for everything,
+    says so in the page's sentence above, and lists the two-set form as the next step.
 
 ### 16.11 Candidate cases
 
@@ -1243,5 +1272,6 @@ To be fixed before any code runs, as section 8; references are closed forms or a
 | Studio | the panel, the table of factors, the shapes, the prestress |
 | Acceptance | the cases of section 16.11 |
 
-Not in this version: curved second-order elements; contact pairs; a thermal prestress; loads that do not all grow
-together (a dead load and a live load); the factors of the reversed load; buckling after yield; imperfections.
+Not in this version: curved second-order elements; contact pairs (refused, section 16.4); a thermal prestress; loads
+that do not all grow together (a dead load and a live load, section 16.10 question 10); the factors of the reversed load;
+buckling after yield; imperfections.
