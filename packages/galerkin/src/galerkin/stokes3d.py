@@ -176,8 +176,12 @@ def _iterate(problem, mesh, blocks, rhs, free, enclosed, tolerance, velocity_blo
     stiffness = iterative.scalar_stiffness(mesh, problem.gradients, problem.volumes, problem.viscosity, deriv)
     lumped = np.bincount(mesh.linear_mesh.tets.ravel(), weights=np.repeat(problem.volumes/(4*problem.viscosity), 4),
                          minlength=problem.nv)
-    x, iterations, residual, _ = iterative.solve(system, b, free, problem.n2, stiffness, lumped, tolerance,
-                                                    velocity_block)
+    contrast = bool(np.min(problem.viscosity) != np.max(problem.viscosity))
+    x, iterations, residual, info = iterative.solve(system, b, free, problem.n2, stiffness, lumped, tolerance,
+                                                    velocity_block, keep_going=contrast)
+    if contrast and info and residual <= 10*tolerance:
+        raise ValueError(f"MINRES stopped after {iterations} iterations: the residual weighted by the viscosities is still above "
+                         f"relative_tolerance ({tolerance:.1e}), so the flow of the less viscous fluid may be wrong")
     if not np.all(np.isfinite(x)) or residual > 10*tolerance:
         raise ValueError(f"MINRES stopped after {iterations} iterations at a relative residual of {residual:.3e}, "
                          f"above 10 relative_tolerance ({10*tolerance:.1e})")

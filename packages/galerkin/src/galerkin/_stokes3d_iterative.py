@@ -24,6 +24,11 @@ P = diag(P_v, P_p), symmetric positive definite:
 With every velocity component prescribed on the whole boundary the pressure constant lies in the kernel of K; the
 right side is consistent (the caller refuses a non-zero net flux), MINRES runs on the singular system, and the
 caller shifts the pressure to zero mean.
+
+With one viscosity the iteration is SciPy's ``minres``, restarted until the true residual is small enough. Across a viscosity
+contrast that fails: SciPy stops on an estimate that puts velocity and pressure in one norm, long before the tolerance, and hundreds of
+restarts throw away what the iteration had learnt of its few slow modes. ``keep_going=True`` takes ``_KrylovRun`` instead, the
+same method stopped on its own preconditioned residual and on the true one.
 """
 import numpy as np
 import scipy.sparse as sp
@@ -38,6 +43,12 @@ MAX_ITERATIONS = 5000
 #: velocity-block factor ((nnz S, AMG levels) with velocity_block="amg"), the true relative residual and MINRES info
 #: (read by tests)
 LAST = {}
+#: ``keep_going``: iterations between two computations of the true residual, once the preconditioned one is small enough, and how much
+#: further the preconditioned one may fall before a new run is started because the true one does not follow
+CHECK_EVERY = 10
+ROUNDING_MARGIN = 1e-3
+#: how much larger than the tolerance the preconditioned residual may be when it is computed anew from the iterate
+TRUST = 2.0
 #: test hooks for the registered injection checks: an identity preconditioner, a pressure-block scale
 INJECT = {"identity": False, "pressure_scale": 1.0}
 
@@ -111,9 +122,89 @@ def scalar_stiffness(mesh, gradients, volumes, viscosity, deriv):
     return sp.csr_matrix((local.ravel(), (rows, cols)), shape=(mesh.num_nodes,)*2)
 
 
-def solve(system, rhs, free, n_nodes, stiffness, lumped_pressure, relative_tolerance, velocity_block="ilu"):
-    """MINRES on ``system`` (free velocity components first, then pressures). Returns (x, iterations, residual).
-    velocity_block: "ilu" (the L D L^T factor) or "amg" (one V-cycle per component)."""
+class _KrylovRun:
+    """Preconditioned MINRES for a symmetric K and a symmetric positive definite P^-1 (``apply``), one step at a time: the Lanczos
+    recurrence of Paige and Saunders in the P^-1 inner product. ``x`` is the iterate, ``norm`` the P^-1 norm of its residual as
+    the recurrence has it."""
+
+    def __init__(self, system, apply, rhs, x):
+        self.system, self.apply = system, apply
+        self.x = np.zeros_like(rhs) if x is None else x
+        self.v, self.v_old = (rhs.copy() if x is None else rhs - system @ x), np.zeros_like(rhs)
+        self.z = apply(self.v)
+        self.beta, self.beta_old = self._norm(self.z, self.v), 1.0
+        self.norm = self.eta = self.beta
+        self.w, self.w_old = np.zeros_like(rhs), np.zeros_like(rhs)
+        self.cosine = self.cosine_old = 1.0
+        self.sine = self.sine_old = 0.0
+
+    @staticmethod
+    def _norm(z, v):
+        square = float(z @ v)
+        if square < 0:
+            raise ValueError("the preconditioner of the Stokes system is not positive definite")
+        return np.sqrt(square)
+
+    def step(self):
+        """One iteration. False when the Krylov space is exhausted (the iterate is then the solution)."""
+        if self.beta == 0:
+            return False
+        z = self.z/self.beta
+        product = self.system @ z
+        alpha = float(product @ z)
+        v = product - (alpha/self.beta)*self.v - (self.beta/self.beta_old)*self.v_old
+        z_next = self.apply(v)
+        beta = self._norm(z_next, v)
+        rho = self.cosine*alpha - self.cosine_old*self.sine*self.beta
+        pivot = np.hypot(rho, beta)
+        if pivot == 0:
+            return False
+        second = self.sine*alpha + self.cosine_old*self.cosine*self.beta
+        third = self.sine_old*self.beta
+        w = (z - third*self.w_old - second*self.w)/pivot
+        self.cosine_old, self.cosine = self.cosine, rho/pivot
+        self.sine_old, self.sine = self.sine, beta/pivot
+        self.x = self.x + self.cosine*self.eta*w
+        self.eta *= -self.sine
+        self.norm = abs(self.eta)
+        self.w_old, self.w = self.w, w
+        self.v_old, self.v, self.z = self.v, v, z_next
+        self.beta_old, self.beta = self.beta, beta
+        return True
+
+
+def _uninterrupted(system, rhs, apply, relative_tolerance, target, scale):
+    """(x, iterations of each run, true relative residual, info): ``_KrylovRun`` until two residuals, both computed anew from the
+    iterate, are small enough: ||b - K x|| at most ``target`` of ``scale``, and its P^-1 norm at most TRUST ``relative_tolerance`` of
+    the right side's. While only the first is missing the same run goes on. A new one starts from the last iterate when the
+    recurrence has drifted from the residual: its norm is small enough and the second is not, or it has passed ROUNDING_MARGIN
+    of the tolerance and the first still is not. ``info`` is 0 when both are met, 1 when MAX_ITERATIONS are spent or a new run no longer
+    halves what is missing."""
+    x, calls, first, missing = None, [], None, np.inf
+    while True:
+        run = _KrylovRun(system, apply, rhs, x)
+        first = run.norm if first is None else first
+        enough, floor, count, going = relative_tolerance*first, ROUNDING_MARGIN*min(relative_tolerance*first, run.norm), 0, True
+        while True:
+            last = not going or run.norm <= floor or sum(calls) + count >= MAX_ITERATIONS or not np.isfinite(run.norm)
+            if last or (run.norm <= enough and count % CHECK_EVERY == 0):
+                r = rhs - system @ run.x
+                residual = float(np.linalg.norm(r)/scale)
+                weighted = np.sqrt(abs(float(r @ apply(r))))/(TRUST*enough) if enough > 0 else 0.0
+                if last or residual <= target or weighted > 1:
+                    break
+            going = run.step()
+            count += going
+        calls.append(count)
+        x, before, missing = run.x, missing, max(residual/target, weighted)
+        if missing <= 1 or sum(calls) >= MAX_ITERATIONS or not missing <= 0.5*before:
+            return x, calls, residual, int(not missing <= 1)
+
+
+def solve(system, rhs, free, n_nodes, stiffness, lumped_pressure, relative_tolerance, velocity_block="ilu", keep_going=False):
+    """MINRES on ``system`` (free velocity components first, then pressures). Returns (x, iterations, residual, info).
+    velocity_block: "ilu" (the L D L^T factor) or "amg" (one V-cycle per component). keep_going: for regions of different
+    viscosity, no restart before the tolerance is reached (see the module)."""
     block = {"ilu": _SymmetricILU, "amg": _AMGBlock}[velocity_block]
     component = free % 3
     node = free//3
@@ -153,6 +244,11 @@ def solve(system, rhs, free, n_nodes, stiffness, lumped_pressure, relative_toler
     target = 10*relative_tolerance
     x, rtol, info, calls = None, relative_tolerance, 0, []
     fill = [factor.fill for factor in factors.values()]
+    if keep_going:
+        x, calls, residual, info = _uninterrupted(system, rhs, apply, relative_tolerance, target, scale)
+        LAST.clear()
+        LAST.update(iterations=sum(calls), calls=calls, factors=fill, residual=residual, info=info)
+        return x, sum(calls), residual, info
     while True:
         start = count[0]
         x, info = minres(system, rhs, x0=x, rtol=rtol, maxiter=max(MAX_ITERATIONS - count[0], 1),
