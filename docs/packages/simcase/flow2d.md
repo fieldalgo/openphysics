@@ -132,8 +132,12 @@ It can also speak where two errors of opposite sign happen to cancel.
 - a flow without exactly one entrance and one outlet, each one flat face: a driven lid, a moving wall, several outlets, a side left open;
 - a velocity prescribed on a part of an opening only; a body force.
 
-Peak speeds are not judged: no number that was tried told their error. `thermal.conjugate2d`, `thermal.conjugate3d`, `species.transport2d` and the tracing documents, which can also use a creeping flow, have no such
-check.
+A check that fails on an error of its own (not one of these reasons) is not judged either, and `W-CHECK-FAILED` says so;
+the result stands.
+
+Peak speeds are not judged: no number that was tried told their error. The `flow` block of
+[`species.transport2d`](species_transport2d.md) and the `"stokes"` flow of [`flow.particles3d`](tracing3d.md) are judged
+the same way; `thermal.conjugate2d` and `thermal.conjugate3d`, which can also use a creeping flow, have no such check.
 
 ## Shared corners: the order of `prescribed_velocity` decides
 

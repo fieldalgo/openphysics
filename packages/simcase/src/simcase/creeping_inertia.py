@@ -211,8 +211,9 @@ def kept(compute):
             return compute(self)
         except NotJudged as why:
             return {"reason": str(why)}
-        except Exception as exc:                     # noqa: BLE001 - the solve is done; only this check is lost, and the log tells
-            return {"reason": f"the check failed, {type(exc).__name__}: {exc}"}
+        except Exception as exc:                     # noqa: BLE001 - the solve is done; only this check is lost, and it says so
+            return {"reason": f"the check failed, {type(exc).__name__}: {exc}", "failed": f"{type(exc).__name__}"
+                    f"{': ' if str(exc).strip() else ''}{' '.join(str(exc).split())}"}
     return found
 
 
@@ -233,6 +234,12 @@ def flag(doc, found, kind, path=None, note="") -> None:
     instead, in the document's own keys; ``note`` ends the words (what the number does not judge in that kind)."""
     from physmat.units import Diagnostic
     path = path or f"physics.{next(iter(doc.si['physics']))}"
+    if found.get("failed"):                          # a lost check says so, once; "not judged" (NotJudged) stays quiet
+        from .diagnostics import report_late
+        report_late(doc, Diagnostic("W-CHECK-FAILED", path, (
+            f"The inertia that creeping flow leaves out was not checked: the check failed ({found['failed']}). The "
+            f"result stands, but whether it matters is not known; compare a run with {kind}")))
+        return
     if not found.get("exceeded") or any(d.code == "W-CREEPING-INERTIA" and d.path == path for d in doc.diagnostics):
         return
     doc.diagnostics.append(Diagnostic("W-CREEPING-INERTIA", path, (
