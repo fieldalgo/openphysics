@@ -91,6 +91,8 @@ CURVED = 1e-6
 #: contact alone, pressed off its middle, took 15 sets at 1,347 vertices, 19 at 4,115 and 61 at 14,117, with the right
 #: answer: a large contact that alone holds a body can take tens of sets, and a slow answer is kept over none
 SET_LIMIT = 200
+#: the sets tried after the least-energy set (``_Once._least``) before the solve is refused
+FINISH_SETS = 20
 #: the collapsed Gauss rule on each contact triangle, exact to degree 2 n - 2
 RULE_POINTS = 5
 #: the conical product rule on each curved ten-node element of a contact solve, n^3 points exact to degree 2 n - 1
@@ -713,6 +715,37 @@ class _Clock:
                 inner_solves=self.solves, inner_iterations=done, set_size=self.set_size)
 
 
+def _nonnegative(M, q, tol):
+    """lam >= 0 of the least 1/2 lam^T M lam + q^T lam, M symmetric positive semidefinite (Lawson and Hanson's
+    active-set method for nonnegative least squares, on the quadratic): the set of positive lam grows by the entry of
+    the most negative gradient M lam + q below -``tol``; where the set's own solution has an entry <= 0, lam moves
+    towards it as far as stays >= 0 and the entries reaching 0 leave. The value falls at every change, so it ends; a
+    set whose matrix is singular is solved in the least squares. Returns (lam, the set)."""
+    n = len(q)
+    lam, inside = np.zeros(n), np.zeros(n, bool)
+    for _ in range(3 * n + 10):
+        gradient = M @ lam + q
+        low = ~inside & (gradient < -tol)
+        if not low.any():
+            return lam, inside
+        inside[int(np.argmin(np.where(low, gradient, np.inf)))] = True
+        while True:
+            z = np.zeros(n)
+            z[inside] = np.linalg.lstsq(M[np.ix_(inside, inside)], -q[inside], rcond=None)[0]
+            if (z[inside] > 0).all():
+                lam = z
+                break
+            bad = inside & (z <= 0)
+            share = lam[bad] / (lam[bad] - z[bad])
+            towards = z - lam                                   # a step to the bound of an active set, not a relaxation
+            lam = lam + share.min() * towards
+            out = np.flatnonzero(bad)[np.argmin(share)]
+            inside &= lam > 0
+            inside[out] = False
+            lam[~inside] = 0.0
+    raise ContactConvergenceError("the least-energy pressures after a cycle did not settle", None)
+
+
 class _Once:
     """One Cholesky factor of K + r G^T W^-1 G for every active set; the pressures by GMRES."""
 
@@ -739,6 +772,33 @@ class _Once:
         self.clock.solves += 1
         return self.lu.solve(b)
 
+    def _least(self, Gon, w, r, g_base):
+        """The active set and y where the sets did not settle: they came back (a cycle), a set's pressures did not
+        converge or ``SET_LIMIT`` sets passed (cad_document_v17.md section 11.5). Until then nothing changes, so a run
+        that settles is solved as before. The pressures lam >= 0 of the least
+        energy, from the contact rows' own matrix A = G S^-1 G^T (one solve per row with the factor): with
+        y = lam + r g / w and g = g_base + A y, the gaps are g = C (g_base + A lam), C = (I - A r / w)^-1, so that
+        M = C A (= G K^-1 G^T, symmetric) and q = C g_base; ``_nonnegative`` solves it. Needs K regular on the free
+        components (bodies held by their supports): None where it is not, and the solve is refused as before. The set
+        it gives is then solved and judged as any other, to the same tolerance."""
+        n = Gon.shape[0]
+        A = np.zeros((n, n))
+        for start in range(0, n, 128):
+            cols = Gon[start:start + 128].T.toarray()
+            self.clock.check()
+            self.clock.solves += cols.shape[1]
+            A[:, start:start + 128] = Gon @ self.lu.solve(cols)
+        A = 0.5 * (A + A.T)
+        B = np.eye(n) - A * (r / w)[None, :]
+        if np.linalg.cond(B) > 1e12:                                                    # K singular there: not held alone
+            return None
+        C = np.linalg.inv(B)
+        M, q = C @ A, C @ g_base
+        M = 0.5 * (M + M.T)
+        lam, inside = _nonnegative(M, q, 1e-12 * max(np.abs(q).max(), 1e-300))
+        g = M @ lam + q
+        return inside, lam + r * g / w
+
     def solve(self, f, u, history, limit):
         right, gap0 = (f - self.K @ u)[self.free], self.G @ u
         on, w, r = np.flatnonzero(self.able), self.w, self.r
@@ -748,8 +808,18 @@ class _Once:
         active = np.ones(len(on), bool)
         size = np.sqrt(w[on])                                                           # symmetric scaling of y and the gaps
         y = np.zeros(len(on))
-        seen, now = [active.copy()], ROUGH
-        for iteration in range(1, limit + 1):
+        seen, now, finished, iteration = [active.copy()], ROUGH, False, 0
+        while True:
+            iteration += 1
+            least = None
+            if iteration > limit and not finished:                                      # the sets did not settle:
+                least = self._least(Gon, w[on], r, g_base)                              # the set of the least energy
+            if least is not None:
+                finished, (active, y) = True, least
+                seen, now = [active.copy()], TOLERANCE
+            if iteration > limit + (FINISH_SETS if finished else 0):
+                raise ContactConvergenceError(f"the active set did not settle within {limit} iterations"
+                                              f"{', nor after the least-energy set' if finished else ''}", None)
             history(on[active])
             self.clock.sets, self.clock.set_size = iteration, int(active.sum())
 
@@ -760,7 +830,12 @@ class _Once:
             z, info = spla.gmres(spla.LinearOperator((len(on),) * 2, matvec=act, dtype=float), b, x0=y * size, rtol=now,
                                  atol=0.0, restart=200, maxiter=3)
             if info:
-                raise ContactConvergenceError("the pressures of an active set did not converge (GMRES)", None)
+                least = None if finished else self._least(Gon, w[on], r, g_base)        # the set of the least energy
+                if least is None:
+                    raise ContactConvergenceError("the pressures of an active set did not converge (GMRES)", None)
+                finished, (active, y) = True, least
+                seen, now = [active.copy()], TOLERANCE
+                continue
             y = z / size
             cut = PRESS * max(np.abs(y).max(), 1e-300)
             new = np.where(active, y > cut, y < -cut)                                   # off the set y is r g / w: the gap's sign
@@ -775,10 +850,14 @@ class _Once:
                 p[on] = np.where(active, y, 0.0)
                 return out, p, iteration
             if any(np.array_equal(new, old) for old in seen):
-                raise ContactConvergenceError(f"the active set of iteration {iteration} was seen before", None)
+                least = None if finished else self._least(Gon, w[on], r, g_base)        # a cycle: the set of the least energy
+                if least is None:
+                    raise ContactConvergenceError(f"the active set of iteration {iteration} was seen before", None)
+                finished, (active, y) = True, least
+                seen = [active.copy()]
+                continue
             seen.append(new.copy())
             active = new
-        raise ContactConvergenceError(f"the active set did not settle within {limit} iterations", None)
 
 
 def solve_matched_contact_3d(bodies, contact_pairs, *, normals=None, before_factorization=None, duration=None):

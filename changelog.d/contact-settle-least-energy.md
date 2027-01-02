@@ -1,0 +1,9 @@
+# Fixed
+
+## English
+
+- simcase: **A contact whose states go round settles where the bodies are held by their supports.** Where the contact solve would be refused `contact_settle` (its states coming back, a state's pressures not converging, or its limit passed), it takes once the state of the least energy and judges it as any other, to the same tolerance; a tube pressed into a ring from inside, both held at one end, now solves at order 1 from h 1.5 mm down, and runs that solved before are unchanged to the bit. A `contact_settle` refusal now gives in `iterations` the number of states the solve tried, not null. See [the CAD document v17 page](docs/packages/simcase/cad_document_v17.md).
+
+## 한국어
+
+- simcase: **상태가 도는 접촉이, 바디가 자기 지지로 잡혀 있으면 맺힙니다.** 접촉 풀이가 `contact_settle`로 거절될 곳에서(상태가 돌아오거나, 한 상태의 압력이 수렴하지 않거나, 한도를 넘을 때) 가장 작은 에너지의 상태를 한 번 잡아 다른 상태처럼 같은 허용으로 판단합니다. 안에서 고리로 눌리며 한 끝에서 함께 잡힌 관이 이제 1차에서 h 1.5 mm 아래로도 풀리고, 전에 풀리던 실행은 비트까지 그대로입니다. `contact_settle` 거절은 이제 `iterations`에 null 대신 풀이가 해 본 상태의 수를 줍니다. [CAD 문서 v17 쪽](packages/simcase/cad_document_v17.md)을 보십시오.

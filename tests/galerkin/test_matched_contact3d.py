@@ -449,6 +449,49 @@ def test_a_round_pin_held_against_turning_is_solved_and_warned_of_rough_pressure
     assert c.contact_area < c.paired_area
 
 
+def _held_pair():
+    lower = block((0, 0, 0), (1, 1, 0.5), (4, 3, 2))
+    upper = block((0, 0, 0.5), (1, 1, 0.5), (4, 3, 2))
+    top = nodes_of(upper, "z1")
+    down = {(int(i), c): (-2e-6 * upper.nodes[i, 0] if c == 2 else 0.0) for i in top for c in range(3)}
+    return [body(lower, hold(lower, "z0", 0, 1, 2)), body(upper, down)], [ContactPair3D((1, "z0"), (0, "z1"))]
+
+
+def test_a_solve_whose_sets_do_not_settle_takes_the_set_of_the_least_energy(monkeypatch):
+    """Bodies held by their supports, partly pressing: stopped by the set limit after one set, the solve takes the set
+    of the least energy (the pressures >= 0 of the contact rows' own problem), solves it and judges it as any other;
+    the displacement and pressures are those of the settled solve within 1e-9, and the sets tried are the one before
+    the limit and the one accepted."""
+    bodies, pairs = _held_pair()
+    settled = solve_matched_contact_3d(bodies, pairs)
+    assert settled.iterations > 2
+    monkeypatch.setattr(matched, "SET_LIMIT", 1)
+    finished = solve_matched_contact_3d(bodies, pairs)
+    assert finished.iterations == 2
+    np.testing.assert_array_equal(finished.contact[0].pressing, settled.contact[0].pressing)
+    scale = settled.contact[0].contact_pressure.max()
+    np.testing.assert_allclose(finished.contact[0].contact_pressure, settled.contact[0].contact_pressure,
+                               atol=1e-9 * scale)
+    for a, b in zip(finished.displacement, settled.displacement):
+        np.testing.assert_allclose(a, b, atol=1e-9 * np.abs(b).max())
+
+
+@pytest.mark.parametrize("case", ["held", "tipping", "corner"])
+def test_a_solve_that_settles_never_takes_the_least_energy_set(monkeypatch, case):
+    """The least-energy set is taken only where the solve would have been refused, so a solve that settles is the one
+    it was, bit for bit: here it is never asked for."""
+    def refuse(*args, **kwargs):
+        raise AssertionError("the least-energy set was asked for")
+    monkeypatch.setattr(matched._Once, "_least", refuse)
+    if case == "held":
+        bodies, pairs = _held_pair()
+    elif case == "tipping":
+        _, bodies, pairs = tipping((0.5, 0.75))
+    else:
+        _, bodies, pairs = corner()
+    assert solve_matched_contact_3d(bodies, pairs).iterations >= 1
+
+
 def test_a_set_that_does_not_settle_within_the_limit_is_refused_with_its_history(monkeypatch):
     _, bodies, pairs = tipping((0.5, 0.75))
     settled = solve_matched_contact_3d(bodies, pairs)

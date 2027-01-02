@@ -471,6 +471,14 @@ hold a group.
 - **During the solve.** While the engine looks for where the contact presses, a step whose pressing points do not hold
   the groups is not a refusal by itself and needs no handling of its own: the solve goes on, and only its final state
   decides, `contact_unfixed` when that state leaves motions free and `contact_settle` when no state settles.
+- **When the states do not settle.** Where the engine would refuse, its states having come back to one tried before,
+  a state's pressures not having converged, or its limit of states having passed, and the bodies are held by their
+  supports, it takes once the state of the least energy (the pressures at least 0 of the contact's own problem,
+  convex, whose displacement is the one answer), solves it and judges it as any other, to the same tolerance; only if
+  that too fails is the run refused `contact_settle`. A run that settled before is solved as it was, to the bit. This is
+  where a pair's vertices next to a support on both sides have pressures the solve hardly decides: a tube pressed into
+  a ring from inside, both held at one end, went round at order 1 from h 1.5 mm down. The contact force there is
+  decided all the same: four ways to the state gave its normal force within 2 × 10⁻¹¹ of each other at h 1.5 mm.
 - **Two reasons, two fixes.** `contact_lifts` (no equilibrium: change the load, or add a support that takes it) and
   `contact_unfixed` (an equilibrium whose position is not decided: add a support along the free motion) are kept apart
   because they are fixed in different ways.
