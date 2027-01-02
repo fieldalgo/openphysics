@@ -1524,6 +1524,12 @@ def _coupling_solve(state, inputs, verbose):
                                                  location="element", unit="W/m^3", name="joule_power_density")}
 
 
+def _coupling_before(state):
+    doc = state.document()
+    preconditioned(doc)
+    electric_inputs(doc, state.mesh, state.built)
+
+
 def _coupling_start(state):
     """What a loop starts from: ``initial_temperature`` at every node."""
     from galerkin.coupling import Field
@@ -1722,7 +1728,7 @@ def _coupling():
     return CouplingHook(prepare=_coupling_prepare, solve=_coupling_solve, outputs=frozenset({"joule_power_density"}),
                         types=frozenset({ELECTRIC}), start=_coupling_start, settled=_coupling_settled,
                         check_document=_coupling_check_document, advice=_coupling_advice,
-                        part_property="electrical_conductivity")
+                        part_property="electrical_conductivity", before=_coupling_before)
 
 
 # ----------------------------------------------------------------------------- joule.transient3d
