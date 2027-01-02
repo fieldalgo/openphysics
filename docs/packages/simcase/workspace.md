@@ -1656,12 +1656,18 @@ tree row), **Duplicate** and **Delete** (*via deleted; Undo restores it.*). A de
 `mesh.controls` entries that select it (by its name or `{"feature": id}`; an entry that selects it with
 others, `{"any": [...]}`, stays for the others), and a component left with only a layers feature loses the others too, as that route takes none; the notice then counts
 them and says why, and one Undo brings back the feature and the entries. A renamed feature's entries follow its new
-name; its boundary names and selections are left as they were. An entry that selects a
-material stays when the last part of that material goes, and the engine refuses it by name; Undo brings the part back. A layers feature also has
+name; its boundary names and selections are left as they were. An edit that would leave an
+entry selecting nothing, which the engine refuses, takes it along in the same edit, and the notice says so (*via is void now;
+Undo restores both. The mesh control that selected via went too: nothing of via is left.*): a feature made void takes the
+entries that select it; an entry `{"material": "Cu"}` goes with the last feature or layer of Cu (deleted, or its material
+changed, which the entry does not follow) and stays while any Cu is left; an entry that names a layers region by its
+material (`"SiO2"`) goes when no region of that name is left (the layer's material changed, the layer removed or its
+layers feature deleted). In `{"any": [...]}` only the part gone goes, and one Undo brings all back. A layers feature also has
 **Add layer** and **Remove layer** (1 to 32 layers). There is no drag. **Form result** lists the
 regions and the selections, and the faces are listed under the view. Each selection also has its own
 row under Form result (*lid* · *1 face*). Its page shows the entry, the faces it names (*1 face: face 5;
-lit in the view.*) and **Delete**. Opening a selection row or a **Fixed temperature** row lights that
+lit in the view.*) and **Delete**; a deleted selection takes the `mesh.controls` entries that select it,
+and the notice names each size (*cu deleted, and the mesh size 4 um that selected it; Undo restores both.*). Opening a selection row or a **Fixed temperature** row lights that
 row's faces in the Geometry, Mesh and Result views, and ends a face pick, so the pick colour is not left
 on another face. Other rows keep the pick: Heat transfer's **Use picked face** reads it. A Mesh view
 of an earlier geometry (*Mesh of an earlier geometry; mesh again to update it*) and the Result view of a
