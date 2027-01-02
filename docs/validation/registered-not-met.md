@@ -4067,6 +4067,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** CAD document version 16: imports, clean-up for analysis and regions: not established: "between h 2.5 and 1.25 mm the largest nodal error fell at order 1.24"
 
+### [cad_document_v17.md](../packages/simcase/cad_document_v17.md)
+
+- **Item** ([14. What passes between bodies that meet three or more at an edge](../packages/simcase/cad_document_v17.md#14-what-passes-between-bodies-that-meet-three-or-more-at-an-edge)): Gate: N1 every body balances; Registered: T, square and random assemblies, `electric` and `joule`, one way and coupled: what goes through a body's faces and contacts adds up to 0 within 1e-9 of its terms. Studio's reader keeps that limit for every body; Result: met on the T and the square, to 1e-14 for currents and 1e-11 for heat, one way, coupled, transient and on meshes of their own. Of 193 random assemblies 191 are read. **Registered, not met** on the other two: two conductors touch there along an edge only, and a current passes that is under 1 % or beside an electrode, so that no note of section 13 and no contact tells of it
+  - **Cause:** "two conductors touch there along an edge only, and a current passes that is under 1 % or beside an electrode, so that no note of section 13 and no contact tells of it"
+  - **Next action:** not documented
+  - **Impact:** CAD document version 17: natural frequencies: not established: "Of 193 random assemblies 191 are read"
+
 ### [cavity3d.md](../packages/simcase/cavity3d.md)
 
 - **Item** ([Is the mesh fine enough?](../packages/simcase/cavity3d.md#is-the-mesh-fine-enough)): Judged on 381 new random boxes (271 with conducting walls; ε_r 1 to 12; mode numbers 1 and 2; 1 to 11 cells an axis): 190 warned boxes solved again with the counts to try; Threshold: no warning, within 5 %; Measured: **not met**: 7 still warn, 6 are 7.5 to 28 % off
