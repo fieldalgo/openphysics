@@ -75,7 +75,7 @@ __all__ = ["Document", "DocumentError", "FORMAT", "examples", "__version__",
            "too_stiff_bodies",
            "uncertainty", "uncertainty_plan", "UncertaintyResult", "UncertaintyError",
            "fit", "FitResult", "FitError", "fit_check", "fit_parameter", "fit_difference_points", "fit_read",
-           "run_points", "RunPointsError", "available_bytes",
+           "run_points", "RunPointsError", "available_bytes", "resident_bytes", "open_files",
            "homogenized_material", "HomogenizedMaterial", "HomogenizedMaterialError", "add_material", "material_of_files",
            "evidence_of_types",
            "limit_blas_threads", "preview_mesh2d", "prescribed_velocity_vectors", "solve_with_warnings", "check_homogenization3d", "solve_homogenization3d",
@@ -236,7 +236,7 @@ def _import_runner() -> None:
     from .conductor_edges import digest_part as mesh3d_open_faces
     from .mesh3d_arrays import mesh3d_from_arrays, mesh3d_to_arrays
     from ._csv_names import check as check_csv_name
-    from . import export, multiphysics, providers, quantities, reader, registry, slots
+    from . import export, multiphysics, open_files, providers, quantities, reader, registry, slots
     from .registry import result_types
     from .sweep import sweep_point, sweep_values
     from .multiphysics_sweep import swept_quantity
@@ -244,7 +244,7 @@ def _import_runner() -> None:
     from .uncertainty_analysis import UncertaintyError, UncertaintyResult, uncertainty, uncertainty_plan
     from .parameter_fit import FitError, FitResult, fit, fit_check, fit_difference_points, fit_parameter, fit_read
     from .points import RunPointsError, run_points
-    from .available_memory import available_bytes
+    from .available_memory import available_bytes, resident_bytes
     from .result_evidence import evidence_of_types
     from .effective_material import (HomogenizedMaterial, HomogenizedMaterialError, add_material,
                                      homogenized_material, material_of_files)

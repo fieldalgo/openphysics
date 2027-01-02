@@ -52,9 +52,8 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from starlette.background import BackgroundTask
 
 from physmat import units
-from simcase import (Document, DocumentError, __version__, available_bytes, examples, multiphysics, open_files, reader, sweep_values,
-                     swept_quantity)
-from simcase.available_memory import resident_bytes
+from simcase import (Document, DocumentError, __version__, available_bytes, examples, multiphysics, open_files, reader,
+                     resident_bytes, sweep_values, swept_quantity)
 
 from . import limits
 from . import sweep_maps
