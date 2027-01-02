@@ -4465,6 +4465,7 @@ ADDED = {**{name: ("galerkin._thermal_buckling3d", name) for name in (
          "buckles_below": ("galerkin.plate_shell_buckling", "buckles_below"),
          "estimated_load_factor": ("galerkin.plate_shell_buckling", "estimated_load_factor"),
          "face_wrinkling": ("galerkin._face_wrinkling", "face_wrinkling"),
+         "crack_band_path": ("galerkin.laminate_crack_band", "crack_band_path"),
          "layer_shear_effect": ("galerkin._layer_shear", "layer_shear_effect"),
          "plate_mesh_error": ("galerkin._plate_mesh_error", "mesh_error"),
          "plate_output_error": ("galerkin._plate_mesh_error", "output_error"),

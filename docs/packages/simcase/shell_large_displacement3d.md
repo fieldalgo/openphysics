@@ -99,7 +99,13 @@ key with the whole panel.
 | `membrane_force_per_width`, `moment_per_width`, `shear_force_per_width` | (S, T, 3 or 2) | in each triangle's turned frame |
 | `negative_eigenvalue_count` | (S,) | 0 in a stable state |
 | `critical_point_after_step`, `critical_point_kind` | (C,) | the state before each point; `"limit"`, `"bifurcation"`, `"both"` or, at given load factors, `"limit or bifurcation"` |
-| `largest_strain`, `largest_facet_rotation` | (S,) | how far the theory is stretched |
+| `largest_strain`, `largest_facet_rotation` | (S,) | how far the theory is stretched. The strain is read at the middle of the triangles: [too low beside a held side](#what-the-largest-strain-leaves-out) |
+
+#### What the largest strain leaves out
+
+The largest strain is that of a triangle's middle, a third of a cell from a held side, where it is larger. On 70 random panels of up to 16 cells a side, against grids drawn close at the sides, the true one was at the
+median 1.5 times `largest_strain`, and 1.1 to 2.5 times for eight in ten; at many corners it has no limit. So `W-SMALL-STRAIN`, told above 2 %, can come late. The type gives no stress: one worked out from
+`moment_per_width` and `membrane_force_per_width` is too low beside a held side in the same way. For small deflections `mechanics.shell3d` [names the stress at the side](mechanics_shell.md#the-stress-at-a-side-or-a-corner).
 
 The summary says:
 

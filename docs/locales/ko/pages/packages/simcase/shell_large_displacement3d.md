@@ -96,7 +96,13 @@ amplitude · sin(m π (x − xmin)/Lx) · sin(n π (y − ymin)/Ly).
 | `membrane_force_per_width`, `moment_per_width`, `shear_force_per_width` | (S, T, 3 또는 2) | 삼각형마다 함께 돈 좌표계에서 |
 | `negative_eigenvalue_count` | (S,) | 안정한 상태에서 0 |
 | `critical_point_after_step`, `critical_point_kind` | (C,) | 각 점 앞의 상태; `"limit"`, `"bifurcation"`, `"both"`, 주어진 하중 계수에서는 `"limit or bifurcation"` |
-| `largest_strain`, `largest_facet_rotation` | (S,) | 이론을 얼마나 멀리 쓰고 있는지 |
+| `largest_strain`, `largest_facet_rotation` | (S,) | 이론을 얼마나 멀리 쓰고 있는지. 변형률은 삼각형의 가운데에서 읽으므로 [붙잡은 변 옆에서는 작게 나옵니다](#가장-큰-변형률이-빠뜨리는-것) |
+
+#### 가장 큰 변형률이 빠뜨리는 것
+
+가장 큰 변형률은 삼각형 가운데의 값입니다. 붙잡은 변에서 칸의 3분의 1만큼 떨어진 곳이며, 변에서는 더 큽니다. 한 변이 16칸까지인 무작위 패널 70개를 변 쪽으로 촘촘한 격자와 견주니, 참값은 `largest_strain`의 1.5배(중앙값)이고
+열 가운데 여덟은 1.1–2.5배였습니다. 모서리에서는 끝이 없을 때가 많습니다. 그래서 2 %를 넘으면 나는 `W-SMALL-STRAIN`이 늦게 날 수 있습니다. 이 종류는 응력을 주지 않습니다. `moment_per_width`와 `membrane_force_per_width`로 구한
+응력도 붙잡은 변 옆에서 같은 까닭으로 작게 나옵니다. 처짐이 작으면 `mechanics.shell3d`가 [변의 응력을 말합니다](mechanics_shell.md#변과-모서리의-응력).
 
 요약이 말하는 것:
 
