@@ -58,6 +58,7 @@ CHAINS = {
         ("electric.steady3d", "thermal.steady3d"), ("thermal.steady3d", "mechanics.thermoelastic3d")]),
     "temperature-feedback": ("A conductivity that follows the temperature", [("thermal.steady3d", "electric.steady3d")]),
     "cooled-part": ("A part that a fluid cools", [("thermal.conjugate3d", "mechanics.thermoelastic3d")]),
+    "cooled-part-2d": ("A cooled part in 2D", [("thermal.conjugate2d", "mechanics.thermoelastic2d")]),
     "cooled-current": ("A part that a current heats and a fluid cools", [("electric.steady3d", "thermal.conjugate3d")]),
     "cooled-feedback": ("A cooled conductor whose conductivity follows the temperature", [("thermal.conjugate3d", "electric.steady3d")]),
 }

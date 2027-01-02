@@ -520,11 +520,11 @@ def test_h9_refusals_before_any_mesh(case, monkeypatch):
     assert words in found[0][2]
 
 
-@pytest.mark.parametrize("kind", ["thermal.conjugate2d", "thermal.transient_conjugate2d"])
-def test_h9_the_2d_kinds_are_not_coupled(kind):
+@pytest.mark.parametrize("kind, path", [("thermal.conjugate2d", "physics"), ("thermal.transient_conjugate2d", "physics.cooling.type")])
+def test_h9_the_2d_kinds_are_not_coupled_to_a_3d_structure(kind, path):
     d = _edit()
     d["physics"]["cooling"]["type"] = kind
-    assert ("E-CONTRACT", "physics.cooling.type") in [(c, p) for c, p, _m in _errors(d)]
+    assert ("E-CONTRACT", path) in [(c, p) for c, p, _m in _errors(d)]
 
 
 def test_h9_a_kind_that_solves_every_region_does_not_take_the_solids_temperature():
