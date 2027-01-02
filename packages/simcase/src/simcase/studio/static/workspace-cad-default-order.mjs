@@ -13,7 +13,7 @@ import {cadLabel} from './workspace-cad-history.mjs';
  * on a part document of version 16, nothing otherwise (thermo-structural, an assembly, an earlier version). */
 export function bornOrder(doc,kind){
  // version 17 section 3: a modes study starts at second order by the same rule
- // and a buckling study (version 17 section 16.10, decision 1); it is never set to first order by the first estimate
+ // and a buckling study (version 17 section 17.4); it is never set to first order by the first estimate
  return (kind==='structural'||kind==='modes'||kind==='buckling')&&doc?.version>=16&&doc?.kind!=='assembly'?{element_order:2}:{};
 }
 

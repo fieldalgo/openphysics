@@ -1,6 +1,6 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
-// Linear buckling of a CAD part or assembly (cad_document_v17.md section 16): the `buckling` study's words and its notes
+// Linear buckling of a CAD part or assembly (cad_document_v17.md section 17): the `buckling` study's words and its notes
 // before a run. A buckling study finds the lowest load factors: the numbers the study's loads, all of them together,
 // are multiplied by when the part stops being stable and bends away.
 
@@ -8,19 +8,19 @@ import {liveBodies} from './workspace-cad-physics.mjs';
 import {bondedGroups} from './workspace-cad-modes.mjs';
 
 export const BUCKLING_KIND='buckling';
-/** The document version that takes the kind (section 16.2). */
+/** The document version that takes the kind (section 17.2). */
 export const BUCKLING_SINCE=17;
 export const BUCKLING_RESULT='cad-buckling-v1';
-/** The number of load factors a study finds: a whole number from 1 to 40 (section 16.2). */
+/** The number of load factors a study finds: a whole number from 1 to 40 (section 17.2). */
 export const BUCKLING_COUNT=Object.freeze({min:1,max:40});
-// the count a new study starts with (section 16.10, decision 2: a symmetric part gives its factors in equal pairs)
+// the count a new study starts with (section 17.2: a symmetric part gives its factors in equal pairs)
 export const NEW_BUCKLING=Object.freeze({count:4});
 
 /** What buckling is, in one sentence for someone who has not met the word. */
 export const BUCKLING_WHAT=Object.freeze({key:'what',
  en:'Buckling: a thin or long part pressed along its length can suddenly bend or wrinkle sideways under a load its material could still carry. This study finds how many times the study\'s loads the part can take before that happens.',
  ko:'좌굴: 길이 방향으로 눌린 얇거나 긴 부품은 재료가 아직 견딜 수 있는 하중에서도 갑자기 옆으로 휘거나 주름질 수 있습니다. 이 스터디는 그런 일이 일어나기 전까지 부품이 스터디 하중의 몇 배를 견디는지 찾습니다.'});
-/** The sentence of section 16.3 item 3: one factor multiplies every load. */
+/** The sentence of section 17.1: one factor multiplies every load. */
 export const BUCKLING_FACTOR=Object.freeze({key:'factor',
  en:'The factor multiplies every load of the study together, its weight included: the part buckles when all of them reach that many times their values.',
  ko:'배수는 스터디의 모든 하중에 무게까지 함께 곱해집니다. 모든 하중이 그 배수만큼 커졌을 때 부품이 좌굴합니다.'});
@@ -32,7 +32,7 @@ export function bucklingText(s){
   ko:`${s.name} · 좌굴 · ${one?'가장 낮은 하중 배수':`가장 낮은 하중 배수 ${n}개`}${s.element_order===2?' · 2차':''}`};
 }
 
-/** Studio's check of a buckling study's count before an edit (section 16.2), as the reader words it, or null. */
+/** Studio's check of a buckling study's count before an edit (section 17.2), as the reader words it, or null. */
 export function bucklingCountProblem(study,index){
  const at=`/studies/${index}/count`;
  if(!Number.isInteger(study.count))return {code:'CAD_SCHEMA',path:at,params:{}};
@@ -52,16 +52,31 @@ export function bucklingBodies(doc,study){
  let live=[];try{live=liveBodies(doc);}catch{live=Array.isArray(study?.bodies)?[...study.bodies]:[];}
  return Array.isArray(study?.bodies)?live.filter(b=>study.bodies.includes(b)):live;
 }
-/** The properties a buckling study needs of each solved body's material (section 16.3 item 4): Young's modulus and
+/** The properties a buckling study needs of each solved body's material (section 17.3 item 3): Young's modulus and
  * Poisson's ratio, [[key, en, ko]]. Density, needed only with an acceleration, is the acceleration's own note. */
 export const BUCKLING_NEEDS=Object.freeze([['young_modulus',"Young's modulus",'영률'],['poisson_ratio',"Poisson's ratio",'푸아송 비']]);
 
+/** By material, the properties the buckling studies need and the first study (its name) that needs each, as a Map of Maps:
+ * Young's modulus and Poisson's ratio of every material of a body a buckling study solves (section 17.3 item 3). */
+export function bucklingMaterialNeeds(doc){
+ const out=new Map(),entry=new Map((doc?.bodies??[]).map(b=>[b.body,b.material]));
+ for(const s of doc?.studies??[]){
+  if(s.kind!==BUCKLING_KIND)continue;
+  for(const body of bucklingBodies(doc,s)){const m=entry.get(body);if(!m)continue;
+   if(!out.has(m))out.set(m,new Map());
+   for(const [key] of BUCKLING_NEEDS)if(!out.get(m).has(key))out.get(m).set(key,s.name);}
+ }
+ return out;
+}
+
 /**
- * The notes of a buckling study before a run (section 16), [{key, en, ko, warn?, ...}], in this order:
+ * The notes of a buckling study before a run (section 17), [{key, en, ko, warn?, ...}], in this order:
  * `what`: what buckling is; `factor`: one factor multiplies every load, the weight included;
  * `properties` (warn): solved bodies whose material lacks a property the run needs, which it refuses;
  * `table` (warn): a Young's modulus given as a temperature table, which this study refuses;
  * `support` (warn): each group of bonded solved bodies with no support: the run is refused;
+ * `displacement` (warn): displacement supports on a solved body held at a value other than 0, which the run refuses
+ *   (buckling_displacement: the factor would multiply them too), with their `conditions`;
  * `no_load` (warn): no pressure, force or acceleration on the solved bodies: nothing loads the part, the run is refused;
  * `symmetry`: a symmetry plane leaves only the shapes symmetric about it;
  * `separated`: a separated pair transfers nothing, and each side needs its own support.
@@ -94,6 +109,9 @@ export function bucklingNotes(doc,study,{separated=[],bonded=[]}={}){
  if(free.length){const list=free.map(g=>g.length>1?`${joinIds(g)} (bonded together)`:g[0]).join('; '),lk=free.map(g=>g.length>1?`${joinIds(g)}(서로 접합)`:g[0]).join('; ');
   out.push({key:'support',warn:true,groups:free,en:`Every body needs a support (fixed, symmetry or displacement), alone or through bodies bonded to it: ${list} ${free.length===1&&free[0].length===1?'has':'have'} none, so the run is refused.`,
    ko:`모든 바디는 직접 또는 접합된 바디를 거쳐 지지(고정, 대칭, 변위)를 가져야 합니다. ${lk}에는 지지가 없어 실행이 거부됩니다.`});}
+ const moved=conds.filter(c=>c.kind==='displacement'&&['dx','dy','dz'].some(k=>Number.isFinite(c[k])&&c[k]!==0)).map(c=>c.id);
+ if(moved.length)out.push({key:'displacement',warn:true,conditions:moved,en:`A buckling study multiplies every load by its factor, and a displacement held at a value other than 0 would be multiplied too (${joinIds(moved)}): the run is refused. Hold it at 0, or use a force or a pressure.`,
+  ko:`좌굴 스터디는 모든 하중에 배수를 곱하므로, 0이 아닌 값으로 붙잡은 변위도 함께 곱해집니다(${joinIds(moved)}). 실행이 거부됩니다. 0으로 붙잡거나 힘이나 압력을 쓰세요.`});
  if(!conds.some(c=>LOADS.includes(c.kind))&&!accelerated(study))
   out.push({key:'no_load',warn:true,en:'Nothing loads the bodies this study solves: it has no pressure or force on them and no acceleration. Buckling is found as a factor on the loads, so the run is refused without one. Add the load the part carries.',
    ko:'이 스터디가 푸는 바디에 하중이 없습니다. 압력이나 힘도, 가속도도 없습니다. 좌굴은 하중에 곱하는 배수로 찾으므로, 하중이 없으면 실행이 거부됩니다. 부품이 받는 하중을 더하세요.'});

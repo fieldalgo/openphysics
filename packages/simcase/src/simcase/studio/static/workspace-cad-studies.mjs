@@ -23,7 +23,7 @@ export const STUDY_KINDS=Object.freeze({transient_heat:['Transient heat','과도
  sweep:['Parameter sweep','매개변수 훑기'],
  // version 17 (cad_document_v17.md section 2)
  modes:['Natural frequencies','고유 진동수'],
- // version 17 (cad_document_v17.md section 16)
+ // version 17 (cad_document_v17.md section 17)
  buckling:['Buckling','좌굴']});
 /** The study kinds a document of `version` takes: structural and thermo-structural from version 11, sweep from 12, natural
  * frequencies from 17. */
@@ -31,7 +31,7 @@ export const studyKinds=version=>Object.entries(STUDY_KINDS).filter(([k])=>(vers
  &&(version>=MODES_SINCE||k!==MODES_KIND)&&(version>=BUCKLING_SINCE||k!==BUCKLING_KIND));
 // version 17 section 2: a modes study takes the element order and the bodies of a structural one (version 16 sections
 // 15.1 and 18.1), not its curved edges or acceleration
-// and a buckling study (version 17 section 16.2) takes them and the acceleration, whose weight is part of its prestress
+// and a buckling study (version 17 section 17.2) takes them and the acceleration, whose weight is part of its prestress
 const takesOrder=k=>CAD_ELEMENT_ORDER_KINDS.includes(k)||k===MODES_KIND||k===BUCKLING_KIND;
 const takesShape=k=>CAD_ELEMENT_ORDER_KINDS.includes(k);
 const takesWeight=k=>CAD_ELEMENT_ORDER_KINDS.includes(k)||k===BUCKLING_KIND;
@@ -220,7 +220,7 @@ export function studyText(s,studies=[],doc=null){
  if(s.kind==='sweep')return sweepText(s,doc??{studies});
  // version 17: how many of the lowest frequencies a modes study finds
  if(s.kind===MODES_KIND)return modesText(s);
- // version 17 section 16: how many of the lowest load factors a buckling study finds
+ // version 17 section 17: how many of the lowest load factors a buckling study finds
  if(s.kind===BUCKLING_KIND)return bucklingText(s);
  // version 11: a thermo-structural study's stress-free temperature and the heat that loads it
  if(s.kind==='thermo_structural'){
@@ -530,7 +530,7 @@ export const writtenTime=({end_s,steps,save_every})=>save_every!==undefined&&sav
   const heatBox=el('div',{className:'cad-study-heat'},L(word('Stress-free temperature (K)','무응력 온도 (K)'),reference),' ',
    L(word('Temperature from','온도 출처'),heat),' ',el('span',{},word('(a transient study at its end time)','(과도 스터디는 끝 시각의 온도)')));
   // version 17 section 2: how many of the lowest frequencies a modes study finds
-  // and how many of the lowest load factors a buckling study finds (section 16.2)
+  // and how many of the lowest load factors a buckling study finds (section 17.2)
   const count=el('input',{type:'number',step:'1',min:'1',max:'40',id:'cad-study-count',value:String(s.count??kept[keptCount(s.kind)]??newCount(s.kind))});
   const countWords=el('span',{});
   // until someone types a count, a study changed to a counted kind shows that kind's own starting count
@@ -538,7 +538,7 @@ export const writtenTime=({end_s,steps,save_every})=>save_every!==undefined&&sav
   const countBox=el('div',{className:'cad-study-count'},el('label',{},countWords,' ',count));
   // version 17 section 3: what the modes study leaves out or needs, before a run
   const modesNote=el('div',{id:'cad-study-modes-notes'});
-  // version 17 section 16: what buckling is, what its factor multiplies, and what the study needs, before a run
+  // version 17 section 17: what buckling is, what its factor multiplies, and what the study needs, before a run
   const bucklingNote=el('div',{id:'cad-study-buckling-notes'});
   // version 17 section 11.4: how this study kind treats each pair in contact it solves, before a run
   const contactNote=el('div',{id:'cad-study-contact-notes'});

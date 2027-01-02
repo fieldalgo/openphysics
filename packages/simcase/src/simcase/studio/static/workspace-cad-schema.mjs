@@ -274,7 +274,7 @@ export const CAD_CONTACT_SINCE=17;
 export const cadInterfaceStates=grammar=>grammar>=CAD_CONTACT_SINCE?['separated','contact']:['separated'];
 /** The fewest and most frequencies a `modes` study finds (version 17 section 2). */
 export const CAD_MODES_COUNT=Object.freeze([1,40]);
-/** The fewest and most load factors a `buckling` study finds (version 17 section 16.2). */
+/** The fewest and most load factors a `buckling` study finds (version 17 section 17.2). */
 export const CAD_BUCKLING_COUNT=Object.freeze([1,40]);
 /** The first document version whose studies take `element_order` (version 16 section 15.1). It is one
  * constant so that moving the key to a later version, should version 16 be released without it, is one
@@ -818,7 +818,7 @@ function checkStudy(x,q,grammar,assembly=false){
  // a modes study takes `element_order` and `bodies` like the kinds of version 16, not `element_shape` or
  // `acceleration_m_s2` (version 17 section 2)
  const modes=x.kind==='modes'&&grammar>=CAD_MODES_SINCE;
- // a buckling study takes them too and `acceleration_m_s2`, whose weight is part of its prestress (version 17 section 16.2)
+ // a buckling study takes them too and `acceleration_m_s2`, whose weight is part of its prestress (version 17 section 17.2)
  const buckling=x.kind==='buckling'&&grammar>=CAD_BUCKLING_SINCE;
  const ordered=grammar>=CAD_ELEMENT_ORDER_SINCE&&CAD_ELEMENT_ORDER_KINDS.includes(x.kind)||modes||buckling;
  const shaped=ordered&&grammar>=CAD_ELEMENT_SHAPE_SINCE&&CAD_ELEMENT_ORDER_KINDS.includes(x.kind);
@@ -867,7 +867,7 @@ function checkStudy(x,q,grammar,assembly=false){
  * A `modes` study's `count` (version 17 section 2), at S/count: right after the study's `id`, `name` and `kind` and
  * before its `element_order`, `bodies` and `mesh`, a whole number (CAD_SCHEMA, as `element_order` is judged), 1 to 40
  * (CAD_RANGE). Its presence is checked with the study's keys. A `buckling` study's `count` is the same, before its
- * `acceleration_m_s2` too (version 17 section 16.2).
+ * `acceleration_m_s2` too (version 17 section 17.2).
  */
 function checkModesCount(x,q){
  const buckling=x.kind==='buckling',after=['element_order','bodies',...(buckling?['acceleration_m_s2']:[]),'mesh'];
