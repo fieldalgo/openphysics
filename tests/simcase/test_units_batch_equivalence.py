@@ -977,7 +977,8 @@ if (HARNESS / "compare.py").is_file():
     #: 330 until the two axisymmetric compressible ones
     #: 332 until the busbar whose conductivity follows its temperature
     #: 333 until the coolant pressure of a multiphysics document
-    PHASE3_CORPUS_SIZE = 334
+    #: 334 until the five coupled problems
+    PHASE3_CORPUS_SIZE = 339
 
     def test_the_phase3_corpus_size_matches_its_documents():
         """P3-1's corpus count, checked on every run without solving (P3-1 itself runs only on manual
