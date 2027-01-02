@@ -173,6 +173,8 @@ def run(doc, verbose=True):
     doc = harmonic.with_skin_depth_warnings(doc, mesh, kwargs, highest)
     result = EddyAxisymmetricRunResult(doc, mesh, region_materials, kwargs, matrix,
                                        {"mesh": mesh_seconds, "solve": time.perf_counter() - start}, [])
+    from . import magnetic_box
+    result.domain_check = magnetic_box.check(doc, magnetic_box.measure_eddy, mesh, kwargs, matrix.inductance)
     result.log = [results_common.log_header(doc).rstrip("\n"), *result.result_lines()]
     if verbose:
         print("\n".join(result.log))
@@ -195,6 +197,8 @@ class EddyAxisymmetricRunResult:
     matrix: object
     timings: dict
     log: list
+    #: the summary's ``domain_check``: whether the domain is large enough for open space (``simcase.magnetic_box``)
+    domain_check: dict | None = None
 
     @property
     def coils(self) -> list:
@@ -268,7 +272,8 @@ class EddyAxisymmetricRunResult:
                "resistance": matrices(self.resistance, "resistance"),
                "inductance": matrices(self.inductance, "inductance"),
                "matrix_layout": "[frequency][i][j]: the voltage of coil i of coils for 1 A in coil j",
-               "winding_resistance": "not modelled", **results_common.field_maps(self.field_specs())}
+               "winding_resistance": "not modelled", **results_common.field_maps(self.field_specs()),
+               "domain_check": self.domain_check}
         results_common.dumps_summary(out)
         return out
 

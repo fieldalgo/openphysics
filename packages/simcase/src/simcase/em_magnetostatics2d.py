@@ -283,6 +283,9 @@ def run(doc, verbose=True):
     from . import static_mesh2d
     from .em_electroquasistatic2d import _flag_field
     _flag_field(doc, result, static_mesh2d.magnetostatic)
+    from . import magnetic_box
+    result.domain_check = magnetic_box.check(doc, magnetic_box.measure_magnetostatics, mesh, kwargs,
+                                             result.magnetic_energy, result.flux_linkage)
     result.log = [results_common.log_header(doc).rstrip("\n"), *result.result_lines()]
     if verbose:
         print("\n".join(result.log))
@@ -317,6 +320,8 @@ class Magnetostatics2DRunResult:
     #: the largest error the mesh is estimated to leave, relative, and what it is of
     field_error: float | None = None
     field_error_of: str | None = None
+    #: the summary's ``domain_check``: whether the domain is large enough for open space (``simcase.magnetic_box``)
+    domain_check: dict | None = None
 
     @property
     def axisymmetric(self) -> bool:
@@ -443,6 +448,7 @@ class Magnetostatics2DRunResult:
                 out["secant_inductance"] = {c: vo(float(v) * depth, "secant_inductance")
                                             for c, v in self.secant_inductance.items()}
         out.update(estimated_mesh_error=self.field_error, estimated_mesh_error_of=self.field_error_of)
+        out["domain_check"] = self.domain_check
         out["save_fields"] = doc.si["results"]["save_fields"]
         results_common.dumps_summary(out)
         return out
