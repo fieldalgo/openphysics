@@ -211,7 +211,8 @@ __all__ = [
     # contact: the elements across a patch
     "patch_elements",
     # plates and shells: the mesh error estimated from a solve
-    "buckles_below", "estimated_load_factor", "conductors_alone", "crack_band_path", "face_wrinkling", "layer_shear_effect", "plate_mesh_error", "plate_output_error",
+    "buckles_below", "estimated_load_factor", "conductors_alone", "crack_band_path", "face_wrinkling", "layer_shear_effect",
+    "plate_mesh_error", "plate_output_error",
     # heated solids: the thin parts under compression, and the temperature change at which one buckles
     "BucklingScreen", "BucklingTooLarge", "highest_strain", "lowest_modulus", "thermal_buckling", "thin_parts",
     # solids with links, springs and bolts: the large-deflection check of a linear static solve

@@ -596,7 +596,8 @@ def test_an_even_stress_is_read_right_and_not_told(solved):
 
 def test_the_end_of_a_grip_is_told_as_a_corner():
     """A cross-ply pulled between two full grips breaks first at a corner of them, the earlier the smaller the elements."""
-    tree = changed(STRIP, {"materials.laminate.laminate": {"symmetry": "symmetric", "plies": [ply(45), ply(-45)]}, COUPON+"domain": {"xmin": 0, "xmax": 5, "ymin": 0, "ymax": 8},
+    tree = changed(STRIP, {"materials.laminate.laminate": {"symmetry": "symmetric", "plies": [ply(45), ply(-45)]},
+                           COUPON+"domain": {"xmin": 0, "xmax": 5, "ymin": 0, "ymax": 8},
                            PULL+"held": {"bottom": ["x", "y"]}, PULL+"step_limit": 2, PULL+"oversized_facets": "lower_strength"})
     coarse, fine = (run(changed(tree, {"mesh.element_size": size})) for size in ("0.5 mm", "0.15 mm"))
     (said,) = edge_words(coarse)
