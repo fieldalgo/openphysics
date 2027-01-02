@@ -8,7 +8,7 @@ import numpy as np
 from scipy import sparse
 
 from . import _anisotropic3d
-from ._elasticity3d import body_force_rows, callable_traction_load, elastic_moduli, element_geometry, load_vector
+from ._elasticity3d import NodalLoad, body_force_rows, callable_traction_load, elastic_moduli, element_geometry, load_vector
 from .quadratic_mesh3d import QuadraticMesh3D, TET10_EDGES
 
 
@@ -101,6 +101,9 @@ def applied_load(mesh, volumes, body_force_density, traction, *, complex_amplitu
             if tag not in mesh.tagged_faces or not len(mesh.tagged_faces[tag]):
                 raise ValueError(f"traction requires a nonempty exterior face tag, got {tag!r}")
             faces = mesh.tagged_faces[tag]
+            if isinstance(value, NodalLoad):
+                applied += value.on(mesh, faces)
+                continue
             if callable(value):
                 if complex_amplitude:
                     raise ValueError("traction callbacks are not taken by harmonic solves; give constant amplitudes")

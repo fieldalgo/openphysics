@@ -633,9 +633,10 @@ elastic solve, its checks and its notes are those of a document of its own. With
 
 - `prescribed_temperature`, `inward_heat_flux`, `convection` and `heat_source_density` are refused
   (`E-CONTRACT`, `give heat inputs on the coupled thermal.steady3d entry`, or `thermal.conjugate3d`);
-- `element_order` 2 and `mesh.element_type` `"hexahedron"` are refused: the temperature is carried on four-node
-  tetrahedra. `W-P1-LOCKING` therefore advises smaller elements only, where a document of its own is advised
-  `element_order` 2 first;
+- `mesh.element_type` `"hexahedron"` is refused: the temperature is carried on four-node tetrahedra. `element_order` 2
+  solves the structure on the same mesh [with ten nodes to a tetrahedron](multiphysics_document.md#the-structure-on-ten-node-tetrahedra),
+  in the layout `thermoelastic3d-coupled-p2-node-tet-regions-v1`. `W-P1-LOCKING` names smaller elements only, where a document
+  of its own is advised `element_order` 2 first;
 - a material's `orthotropic` record is read by this entry alone: the electric and heat entries of the chain do
   not see it;
 - the result is `mechanics.thermoelastic3d-coupled-result-v1`, layout

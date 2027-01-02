@@ -345,6 +345,19 @@ class _Stop(Exception):
     """Raised from the engine's progress callback: the user stops a run that has workers."""
 
 
+def _bytes(folder: Path) -> int:
+    """What the files of ``folder`` take. While a run goes on its points are renamed when they are whole: a file or a
+    folder that has gone since it was listed is not counted, and the next answer counts it at its new name."""
+    total = 0
+    for at, _, names in os.walk(folder):                      # a folder that has gone is passed over
+        for name in names:
+            try:
+                total += os.stat(os.path.join(at, name)).st_size
+            except OSError:                                   # gone; Windows can refuse one that is going
+                pass
+    return total
+
+
 def child(folder: str, conn, workers=None) -> None:
     """In a spawn child: the run of ``simcase run`` on the folder's document, its events sent to the server. Where an earlier
     run left points in ``result``, it goes on with the others."""
@@ -663,7 +676,7 @@ class SweepRuns:
                "rows": [], "unit": None, "diagnostics": [], "solve_order": []}
         if summary is None:
             return out
-        out["bytes"] = sum(p.stat().st_size for p in (folder / "result").rglob("*") if p.is_file())
+        out["bytes"] = _bytes(folder / "result")
         points = summary["study"]["points"]
         columns = list(dict.fromkeys((n, u) for p in points for n, _, u in p.get("summary", ())))
         for p in points:

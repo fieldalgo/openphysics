@@ -67,14 +67,14 @@ envelope would be `"0.3/multiphysics.2"`, and the envelope on a later base forma
 Top-level keys: `openphysics name display_units geometry materials physics mesh study
 results couplings`. The geometry is a version 1 block ([geometry documents](geometry_document.md));
 the physics share its regions and its one mesh. `results` takes `save_fields` (default true)
-and `plots` (default false); `study.type` is `"single"` (the default) or `"sweep"`.
+and `plots` (default false); `study.type` is `"single"` (the default), `"sweep"` or [`"transient"`](#a-current-switched-on-and-off).
 
 ## Each physics entry is validated by its own kind
 
 Each `physics.<name>` entry is read by the kind that claims its type, exactly as that kind
 reads a single-physics document. The reader builds the entry's *view*: a `"0.3"` document with
 the shared `geometry`, `mesh` and `results`, that one entry, a single `study` (each point of a
-[sweep](#sweeps-one-value-several-points) is a document of its own), and the material records cut down to what that kind reads. A
+[sweep](#sweeps-one-value-several-points) is a document of its own; the heat of a [transient study](#a-current-switched-on-and-off) has its times), and the material records cut down to what that kind reads. A
 property another physics reads is left out of a view (it is that physics' to check); a
 property no physics reads stays, so its value is checked and reported unused
 (`I-UNUSED-PROPERTY`). Diagnostics keep their document paths, and a diagnostic two views give
@@ -87,11 +87,12 @@ electrical conductivity and a plastic's thermal conductivity warns as its `joule
 [Tests](../../../tests/simcase/test_multiphysics_material_pair.py).
 
 Physics names are identifiers (letters, digits and `_`). The coupled types are
-`electric.steady2d`, `thermal.steady2d`, `mechanics.thermoelastic2d` and `em.modes2d` on 2D
-regions, and `electric.steady3d`, `thermal.steady3d`, `thermal.conjugate3d` and `mechanics.thermoelastic3d` on one
+`electric.steady2d`, `thermal.steady2d`, `thermal.conjugate2d`, `mechanics.thermoelastic2d` and `em.modes2d` on 2D
+regions, and `electric.steady3d`, `thermal.steady3d`, `thermal.transient3d`, `thermal.conjugate3d` and `mechanics.thermoelastic3d` on one
 `3d` component ([the chain on a 3D component](#the-same-chain-on-a-3d-component),
 [a part that a fluid cools](#a-part-that-a-fluid-cools),
-[heated by a current](#a-part-that-a-current-heats-and-a-fluid-cools)).
+[heated by a current](#a-part-that-a-current-heats-and-a-fluid-cools),
+[a current switched on and off](#a-current-switched-on-and-off)).
 Other types give `E-CONTRACT` at `physics.<name>.type`. A document couples physics of 2D
 regions or physics of one 3D component, not both (`E-CONTRACT` at `physics`). The dedicated
 `joule.steady2d`, `joule.temperature2d` and `joule.steady3d` workflows use single-physics
@@ -135,7 +136,7 @@ physics and what to change:
 | a self-coupling | `E-CONTRACT` at `couplings.<name>` |
 | a transfer other than `same_mesh` | `E-CONTRACT` at `couplings.<name>.transfer` |
 | a `same_mesh` coupling whose physics would build different meshes | `E-CONTRACT` at `couplings.<name>.transfer`, naming the `mesh` key one physics does not read |
-| the temperature of a `thermal.conjugate3d` entry into a kind that solves every region | `E-CONTRACT` at `couplings.<name>` |
+| the temperature of a `thermal.conjugate2d` or `thermal.conjugate3d` entry into a kind that solves every region | `E-CONTRACT` at `couplings.<name>` |
 | the `interface_force` of a `thermal.conjugate3d` entry without the temperature of the same entry | `E-CONTRACT` at `couplings.<name>` |
 | an `electric.steady3d` entry whose heat goes to a `thermal.conjugate3d` entry and also to another entry, or that takes a temperature back | `E-CONTRACT` at `couplings.<name>` |
 | a cycle without an accepted loop | `E-COUPLING-CYCLE` at `study.loops`, with the proposed loop entry |
@@ -227,8 +228,8 @@ every tetrahedron; nothing is interpolated.
   `thermoelastic3d-coupled-p1-node-tet-regions-v1`: the arrays of the kind's own result that no
   heat solve makes, with the temperature it was given. Without a coupling into it, the entry
   solves its own heat and gives the kind's usual result. A material's `orthotropic` record is read by
-  the structure entry alone. `W-P1-LOCKING` advises smaller elements only: `element_order` 2, which a
-  document of its own is advised first, is refused with a coupled temperature.
+  the structure entry alone. `element_order` 2 solves it [on ten-node tetrahedra](#the-structure-on-ten-node-tetrahedra);
+  `W-P1-LOCKING`, which advises that to a document of its own, names only smaller elements here.
 - Without a link back from the heat, the heat of the current is one way and the conductivities are constants. The
   electrical conductivity may follow the temperature when the temperature is linked back
   ([below](#a-conductivity-that-follows-the-temperature)). A model or a temperature table of `thermal_conductivity` is
@@ -447,7 +448,7 @@ Eα·(mean rise)·A = 69 GPa × 23.6e-6 1/K × 38.16 K × 4 mm² = 248.6 N. That
   wider than thick. Where that is not small, couple the force too, or solve the pressure load with
   [`mechanics.elasticity3d`](mechanics_elasticity3d.md).
 - **The vertices carry the temperature.** With the heat entry's default `element_order` 2, the values at the edge midpoints are
-  not handed over: the structure takes four-node tetrahedra. Recorded, without a threshold, in the solids of two cases below on
+  not used by a structure of four-node tetrahedra; one [of ten-node tetrahedra](#the-structure-on-ten-node-tetrahedra) takes them. Recorded, without a threshold, in the solids of two cases below on
   coarse meshes: the mean of the P2 temperature over a tetrahedron differs from the mean of its four vertices by up to 0.92 K
   and by 0.30 K on the volume mean (block in a duct, 0.8 mm elements on a 0.6 mm block, 6.7 K across the block), and by up
   to 0.22 K and 0.10 K (plate, 0.5 mm elements, 7.3 K across the plate). Smaller elements reduce it.
@@ -456,8 +457,8 @@ Eα·(mean rise)·A = 69 GPa × 23.6e-6 1/K × 38.16 K × 4 mm² = 248.6 N. That
 - Only `mechanics.thermoelastic3d` takes this temperature. The heat entry itself takes [the heat of a
   current](#a-part-that-a-current-heats-and-a-fluid-cools), and gives the temperature of the conductors back to
   [that current](#a-cooled-conductor-whose-conductivity-follows-the-temperature). An `electric.steady3d` whose heat goes elsewhere is
-  solved on every region, so the link is refused (`E-CONTRACT` at `couplings.<name>`). The 2D conjugate kinds are not coupled,
-  and Studio's multiphysics page refuses the document: run it with `simcase run` or Python.
+  solved on every region, so the link is refused (`E-CONTRACT` at `couplings.<name>`). In 2D
+  [`thermal.conjugate2d` gives its temperature](#a-cooled-part-in-2d) to `mechanics.thermoelastic2d`, and Studio's multiphysics page refuses the document: run it with `simcase run` or Python.
 
 Checks H1 to H11, fixed before the code
 ([`tests/simcase/test_multiphysics_cooled_solid3d.py`](../../../tests/simcase/test_multiphysics_cooled_solid3d.py); measured
@@ -527,9 +528,9 @@ shear gives 0.40 µm: four linear tetrahedra through the cover are 19 % too stif
   the fluid is taken to stand still. Where the walls would meet, it says that the passage closes. The warning does not correct
   anything, and it can come late: with two linear elements through a wall, a bending and its change of the width come out 44 % too
   small (P4).
-- **Bending needs cells.** The structure takes four-node tetrahedra, which are too stiff in bending: in check P4 a strip with 2, 4
+- **Bending needs cells.** The structure takes four-node tetrahedra unless told otherwise, which are too stiff in bending: in check P4 a strip with 2, 4
   and 8 cells through its thickness deflects by 56, 82 and 93 % of beam theory. `W-P1-LOCKING` estimates the error. For a thin wall
-  solve the pressure with second-order elements in [`mechanics.elasticity3d`](mechanics_elasticity3d.md) as well.
+  give the structure [`element_order` 2](#the-structure-on-ten-node-tetrahedra).
 - The structure's summary has `fluid_load`: the force (the sum over every solid, so that opposite walls cancel), its parts from
   the flow's pressure, friction and `system_gauge_pressure`, and the largest change of a passage's width.
 
@@ -558,6 +559,131 @@ Checks P1 to P12, fixed before the code
 load, gives the same deflections to the four digits above, and order 1.61 on the next pair (0.025 mm, run afterwards: 0.964 of beam
 theory): linear tetrahedra reach their order in bending late. Hexahedra of 27 nodes give 0.977, so beam theory is 2.3 % above
 the solid's own deflection, and the extrapolation of these meshes, which passes its threshold, is 3.7 % above it.
+
+### The structure on ten-node tetrahedra
+
+The structure of a coupled chain takes four-node tetrahedra unless its entry says otherwise:
+
+```json
+"structure": {"type": "mechanics.thermoelastic3d", "element_order": 2}
+```
+
+The same mesh then has a node on every edge, and the displacement is quadratic in each tetrahedron. That is what a wall that bends
+needs: one such element through its thickness does better than eight linear ones. It works with every coupling into the entry on
+this page, the temperature of `thermal.steady3d` and of `thermal.conjugate3d` and the force of a fluid. With `element_order` 2 the
+cover of the water channel above lifts by 0.40 µm in place of 0.33 µm, as beam theory says, in the same 20 s.
+
+- **The temperature** of a `thermal.conjugate3d` entry, quadratic by default, comes with its values at the edge midpoints. That of
+  a `thermal.steady3d` entry or of `element_order` 1 is linear between the vertices. The summary says which
+  (`temperature_between_vertices`). A linear temperature keeps the order of the stress but not its accuracy: in check T4 the error is
+  seven times as large at the same size.
+- **The force of a fluid** is given at the corners and the midpoints of the faces, as the flow's own quadratic velocity has it.
+- **Cost.** A ten-node mesh has six to eight times the unknowns of its vertices. The limit is 820,000 displacement unknowns, as in
+  the kind's own documents ([size](mechanics_thermoelastic3d.md#limitations)); a larger mesh is refused (`E-MESH-COUNT`) when the
+  structure's turn comes, after the heat and the flow have been solved. Time and peak memory of whole runs of the strip of T5 (one thread):
+
+| Mesh | Structure | Unknowns | Whole run | Of it the structure | Peak memory | Deflection, of 27-node hexahedra |
+|---|---|---|---|---|---|---|
+| 0.2 mm | linear | 1,062 | 0.8 s | 0.1 s | 348 MiB | 57.5 % |
+| 0.2 mm | ten-node | 5,985 | 1.0 s | 0.2 s | 348 MiB | 99.0 % |
+| 0.1 mm | linear | 5,460 | 2.7 s | 0.3 s | 551 MiB | 83.6 % |
+| 0.1 mm | ten-node | 35,451 | 4.4 s | 2.0 s | 554 MiB | 99.8 % |
+| 0.05 mm | linear | 35,235 | 28 s | 2.4 s | 1,832 MiB | 94.9 % |
+
+- The result has the layout `thermoelastic3d-coupled-p2-node-tet-regions-v1`: its node arrays hold every ten-node dof, the mesh's
+  nodes first, and `tetrahedra` has ten columns. The summary adds `element_order` and `mesh.quadratic_nodes`.
+- Edges are straight, hexahedra are refused (`E-CONTRACT` at `mesh.element_type`), and Studio's multiphysics page refuses the
+  document: run it with `simcase run` or Python. `W-P1-LOCKING` of a linear structure does not name this option yet.
+
+Checks T1 to T13, fixed before the code
+([`tests/simcase/test_multiphysics_structure_p2.py`](../../../tests/simcase/test_multiphysics_structure_p2.py), T8 in
+[`tests/galerkin/test_fluid_load3d.py`](../../../tests/galerkin/test_fluid_load3d.py); measured on Linux x86-64, 2027-01-02):
+
+| Check | Case | Threshold | Measured |
+|---|---|---|---|
+| T1 the default | eight shipped examples with such a structure or its heat entry, before and after the change: 66 files; `element_order` 1 against none | the same bytes but for times and versions | the same |
+| T2 the Python route | a plate with a source under moving water at 3 bar, against `solve_thermoelasticity_3d` called by the test on the `QuadraticMesh3D` | displacement, strain, stress and reactions bit for bit | the same |
+| T3 a linear temperature | H1's plate on five rollers, which quadratic displacements hold; both routes | displacement 1e-8, stress 1e-7 | passed |
+| T4 a parabolic temperature | a plate with a uniform source on five rollers, at 1, 0.5 and 0.25 mm: the root mean square error of the stress | order ≥ 1.8 on the last pair | 3.4e-2, 8.0e-3, 1.9e-3 (2.06) |
+| T4 the temperature at the vertices alone | the same plate in the engine, 1, 2 and 4 elements through it | an error ≤ 2 times that with the midpoints, or the midpoints are carried | 6.2, 4.9 and 4.4 times: carried |
+| T5 the strip of P4 | length / thickness 10, 2 bar, at 0.2 and 0.1 mm, against 27-node hexahedra | 2 %; 0.5 % | 1.0 %; 0.2 % |
+| T6 a thinner strip | length / thickness 40, one element through it, against beam theory with shear | 2 % | 1.2 % (the linear one is 65 % too small) |
+| T7 a constant pressure | still water at 2 bar against the same as a traction in the engine | 1e-9 | passed |
+| T8 a force that varies | the weight of water and plane Poiseuille flow: the force at each corner and midpoint against the load of the same traction | 1e-9 | passed |
+| T9 the force and the reactions | T2's run: the sum and the moment of the force at both orders, and the reactions | 1e-8 | passed |
+| T10 the size | a mesh over the limit; the peak memory of a cube of 646,425 unknowns heated by a current | refused before the structure's solve; within what the kind's own documents need, 2,037 MiB at 515,775 and 3,194 MiB at 821,868 unknowns | passed; 2,211 MiB (the structure took 527 s on one thread) |
+| T11 refusals and words | hexahedra, other orders, the summary, the log and the layout | code, path and words | all |
+| T12 damaged on purpose | vertex forces on ten-node faces, the pressure shared as on a linear face, midpoint forces dropped, supports at vertices only, the mean temperature everywhere, the temperature without its midpoints | caught | 6/6 |
+
+## A cooled part in 2D
+
+`thermal.conjugate2d` → `mechanics.thermoelastic2d` does in 2D, on one planar `2d` component, what [the 3D link](#a-part-that-a-fluid-cools) does: the
+temperature of the solids that a flowing fluid cools goes to their thermal stress. The coupling is written the same way.
+
+[The chip in a channel](../../../examples/simcase/multiphysics_cooled_chip2d.json) is a silicon chip 3 × 1 mm with 1e7 W/m³ on the floor of a
+3 mm channel, in water at 5 mm/s. Its underside is held on a rigid floor:
+
+```sh
+simcase run examples/simcase/multiphysics_cooled_chip2d.json -o cooled-chip
+```
+
+It takes about 2 s. The chip is 4.59 K above the water's 300 K on the mean, and its mean stress through the plane is −2.14 MPa. If the floor let it
+slide, that would be −Eαθ = −160 GPa × 2.6e-6 1/K × 4.59 K = −1.91 MPa. The two ends of the held underside are corners where the stress has no limit: the
+largest one grows from 3.4 to 5.3 and 7.8 MPa at 0.25, 0.125 and 0.0625 mm, so read the stress away from them.
+
+- **The structure is the solid regions only**, cut exactly as in 3D (`galerkin.conjugate_heat.region_submesh`), and the materials, the notes and
+  the vertex temperatures of a P2 heat entry are as there.
+- **`plane`** is the structure's own key and has no default here either: `"stress"` for a thin sheet free to grow through its thickness, `"strain"` for a long
+  part held along it. It changes the stress of the same temperature by up to 1/(1 − ν). The heat and the flow are those of a section without ends, per metre of depth.
+- **Supports and loads** (`prescribed_displacement`, `traction`, `gauge_pressure`) go on outer sides, tags or selections. A name that holds sides of fluid and solid
+  takes the solid's. One with sides of the fluid only is refused (`E-SELECTION-UNKNOWN`), and so are an edge between solid and fluid and the reserved name
+  `interface` (`E-CONTRACT`). A solid that the fluid surrounds is refused before meshing; solids that do not touch each need supports of their own.
+- **The fluid's pressure and friction are not carried in 2D**: there is no `interface_force`, and the document says so (`I-DEFAULT-BOUNDARY` at
+  `physics.<structure>.traction.interface`). Where they matter, use [the 3D link](#the-force-of-the-fluid-on-the-part).
+- **In a [sweep](#sweeps-one-value-several-points)** the flow is solved again only where something that it reads has changed.
+- `thermal.transient_conjugate2d` is not coupled, and Studio's multiphysics page refuses the document.
+
+Checks T1 to T13, fixed before the code ([`tests/simcase/test_multiphysics_cooled_solid2d.py`](../../../tests/simcase/test_multiphysics_cooled_solid2d.py); measured on
+Linux x86-64, 2027-01-02). E = 110 GPa, ν = 0.34, α = 17e-6 1/K, θ = T − 300 K; a plate 4 × 1 mm under 1 mm of water unless said, at 0.5 mm; both
+values of `plane`, plane stress first:
+
+| Check | Case | Threshold | Measured |
+|---|---|---|---|
+| T1 the plate's own document | still water, 400 K under the plate and 300 K over the water; the twin is a `mechanics.thermoelastic2d` document of the plate alone, its top at the temperature of two thermal resistances in series | temperature 1e-8 K; displacement 1e-8 and stress 1e-7 of the largest | 5.7e-14 K; 2e-15; 2e-15 |
+| T2 a uniform temperature | moving water at 350 K. Free: u = αθx (plane stress), (1 + ν)αθx (plane strain) and no stress in the plane, σ_zz = −Eαθ in plane strain. Held along x: σ_xx = −Eαθ; −Eαθ/(1 − ν) with σ_zz the same. A second solid away from the water held along x and y: −Eαθ/(1 − ν); −Eαθ/(1 − 2ν) | temperature 1e-8 K; displacement 1e-8 of the largest; stress 1e-7 of Eαθ | 0 K; 8e-15; 8e-15 |
+| T3 a linear temperature, temperature and reaction | T1's temperature, held along x: σ_xx = −Eαθ(y), over (1 − ν) in plane strain; 1, 0.5 and 0.25 mm | nodes 1e-8 K; side reaction 1e-3 at 0.25 mm | 1.2e-13 K; 1.1e-15 |
+| T3 displacement | the same against v = (1 + ν)α·∫θ dy, over (1 − ν) in plane strain; largest nodal error | order ≥ 1.5 on the last pair | 8.0e-4, 2.3e-4, 7.1e-5 (1.72); 9.0e-4, 2.6e-4, 7.6e-5 (1.77) |
+| T3 stress | the same, root mean square over the area | order ≥ 0.9 on the last pair | 3.33e-3, 1.70e-3, 9.2e-4 (**0.88: registered, not met**); 4.54e-3, 2.15e-3, 1.16e-3 (**0.89**) |
+| T4 a bent strip, its order | a free strip 10 × 1 mm with a uniform heat source, insulated below, still water above: the temperature is a parabola across it, and away from the ends σ_xx = Eα(mean θ + bending part − θ), over (1 − ν) in plane strain; the middle 2 mm at 0.25, 0.125 and 0.0625 mm, root mean square against the largest | order ≥ 0.9 on the last pair | 0.92; 0.93 |
+| T4 a bent strip, its error | the same at 0.0625 mm | 2 % | **9.0 %; 8.6 %: registered, not met** |
+| T5 several solids | two layers of two materials under the water, held along x; two plates with the water between them | as T2 | 4e-15; 4e-15 (two plates: plane stress) |
+| T6 the Python route | a real flow and 1e8 W/m³: the plate and a block on the floor of a duct (one fluid corner split), P1 in plane stress and P2 in plane strain; against `region_submesh` and `solve_thermoelasticity` called by the test | the same SHA-256 of the solid mesh, temperature, displacement and stress | the same in all four |
+| T7 the heat entry | the same runs against the entry as its own document | the same SHA-256 of temperature, velocity and pressure; the same summary but for name, time and notes | the same |
+| T8 the mean strain | the heated plate, free: the area mean of ε_xx and ε_yy is α·(mean θ), times (1 + ν) in plane strain, and that of σ_xx and σ_yy is 0 | 1e-7 | 9.3e-15; 1.3e-14 |
+| T9 the same part in 3D | water drawn along by a moving lid over a heated block that fills the floor (this flow is exact in both), against the 3D chain of the same shape 0.25 mm deep: rollers on both faces for plane strain, one face free for plane stress; 0.25 and 0.125 mm | mean rise and side reaction within 1 % at 0.125 mm in plane strain, 2 % in plane stress, and closer than at 0.25 mm | **4.2 %, in both: registered, not met**; closer than at 0.25 mm (5.1 %) |
+| T9, without heat at the inlet's edge (post hoc) | the same with the first 1 mm of the plate in foam, which conducts 1/100 as well and has no source | as T9 | 0.04 % in both (0.12 % at 0.25 mm) |
+| T10 the mesh, with a real flow | the heated plate held along x at 0.25, 0.125 and 0.0625 mm, plane stress: the reaction on the outlet side | successive differences shrink by ≥ 2 | −93.98, −88.59, −85.74 kN/m (**1.88: registered, not met**) |
+| T10, without heat at the inlet's edge (post hoc) | the same with the foam of T9 | as T10 | −69.38, −69.25, −69.22 kN/m (3.8) |
+| T11 the heat balance | the runs of T6: source, outer sides and heat to the water | 1e-9 | ≤ 6.3e-14 |
+| T12 a sweep | the heat source, the stress-free temperature and a displacement swept over three values each: the flow is solved once, and every point has the bytes of the single document; an inlet velocity swept: solved at every point | as stated | as stated |
+| T13 refusals, notes and damage | 18 documents refused before any mesh, the transient kind, a kind that solves every region, a loose solid, a surrounded one, the notes, each warning once; the five faults of H11 | code, path and words; caught | all; 5/5 |
+
+- **T1:** the mesher gives the plate another mesh alone than beside the water, which was not seen when the check was written. The plate's own document is
+  solved on the mesh of the plate here.
+- **Cause of the T3 miss:** the mesh. The order rises on the next pairs, to 0.96 and 0.99 in plane stress, and 0.90 and 0.99 in plane strain.
+- **Cause of the T4 miss:** the registered 2 % was too tight for linear triangles. The stress is one value in a triangle, while the whole stress here comes from a
+  change of 2.5 K across 16 of them. The means over eighths of the thickness (post hoc) are 0.9 % off at 0.0625 mm.
+- **Cause of the T9 and T10 misses:** in these cases the heated plate reaches the edge where the water enters at 300 K. **Start the heated part behind the inlet.** At such an edge the
+  water is held at 300 K and the plate is not, and the temperature there goes as r^λ with λ = (2/π)·atan √(k_fluid/k_solid), 0.11 for water on this metal. The mean
+  rise then comes closer by only a factor of 0.86 with each halving of the elements. With the foam λ is 2/3, and the meshes settle.
+- **How far off such a document is:** far more than two meshes show. In T9 the plate's mean rise is 62.7, 60.4, 58.5 and 56.8 K from 0.25 to 0.031 mm, steps of 3 to 4 %, and its limit is
+  about 46.6 K (these values extrapolated with that factor, and, measured by the review, a solve by another method with cells graded to the edge): 35 % too high at 0.25 mm and still 22 % at 0.031 mm, and the
+  stress with it. The 4.2 % of T9 is the difference between the 2D and the 3D mesh, not their error. The heat entry warns of such an inlet in T10
+  (`W-INLET-TEMPERATURE`), and a second mesh is no reason to accept that. **In T9, whose water enters through a `traction`, it says nothing at 0.25 mm**, and
+  `W-INLET-CONDUCTION` comes from 0.125 mm on.
+
+Documents without this link keep every byte: eleven shipped examples of conjugate heat, flow, species transport, the 2D and 3D chains and heat to optical modes,
+44 files before and after.
 
 ## A part that a current heats and a fluid cools
 
@@ -755,6 +881,142 @@ Do not take a run without this warning as far from the end. The error of the mes
 still water with 1 mm elements at 0.995, 0.998 and 0.9995 of its last voltage had a highest rise 1.1, 1.6 and 2.6 % too low and no warning.
 
 Limits: steady only, one mesh; the loop is judged on the temperature. Studio opens and checks the document and does not run it.
+
+## A current switched on and off
+
+A transient study follows the 3D chain in time: a current that is switched on and off, the temperature it makes and the thermal
+stress at the times you choose. The heat entry is then `thermal.transient3d` in place of `thermal.steady3d`.
+
+```json
+"physics": {
+  "current": {"type": "electric.steady3d", "prescribed_electric_potential": {"left": "60 mV", "right": "0 V"},
+              "electric_potential_window": ["0 s", "2 s"]},
+  "heat": {"type": "thermal.transient3d", "initial_temperature": "300 K",
+           "prescribed_temperature": {"left": "300 K", "right": "300 K"}},
+  "structure": {"type": "mechanics.thermoelastic3d", "stress_free_temperature": "300 K",
+                "supports": {"left": "roller", "right": "roller", "bottom": "roller", "z0": "roller"}}},
+"couplings": {
+  "heating": {"from": "current.joule_power_density", "to": "heat.heat_source_density", "transfer": "same_mesh"},
+  "resistance": {"from": "heat.temperature", "to": "current.temperature", "transfer": "same_mesh"},
+  "expansion": {"from": "heat.temperature", "to": "structure.temperature", "transfer": "same_mesh"}},
+"study": {"type": "transient",
+          "time": {"unit": "s", "values": [0, 0.5, 1, 1.5, 2, 2.5, 3]},
+          "structure_time": {"unit": "s", "values": [1, 2, 3]},
+          "loops": [{"physics": ["current", "heat"], "method": "fixed_point",
+                     "tolerance": {"port": "heat.temperature", "norm": "max_abs", "value": "1e-4 K"},
+                     "max_iterations": 20, "relaxation": 1}]}
+```
+
+[A copper strap between two walls](../../../examples/simcase/multiphysics_current_pulse3d.json) takes 60 mV for 2 s:
+
+```sh
+simcase run examples/simcase/multiphysics_current_pulse3d.json -o current-pulse
+```
+
+It runs in about 3 s. The strap's middle reaches 328.3 K when the voltage goes off, the current falls from 1156 A to 1076 A as the copper warms, and the strap pushes on
+the walls with 781 N. By hand: the strap is 19.7 K warmer on the mean, and E α 19.7 K times its section of 20 mm² is 781 N.
+
+What is solved when:
+
+- **The current is steady in every interval** of `study.time`, with the voltage on or off. `electric_potential_window` `[on, off]` has the
+  meaning it has in [`joule.transient3d`](joule_transient3d.md): an interval is on when its midpoint lies inside, and both ends are study times. Without it the
+  voltage is always on. It is read in a transient study only.
+- **The heat is that of [`thermal.transient3d`](thermal_transient3d.md)**, backward Euler from one study time to the next, with its
+  warnings of a step that is too long or too short.
+- **The structure is quasi-static**: one elastic solve at the temperature of each time of `study.structure_time`, every study time when the key
+  is absent. Inertia is left out. Its times are study times.
+- **A conductivity that follows the temperature** ([the model or the table](#a-conductivity-that-follows-the-temperature)) needs the link back and an
+  entry of `study.loops`. Each interval is then iterated until the temperature at its end changes by less than the tolerance, and the
+  conductivity is that at its end. An interval that does not converge ends the run (`E-LOOP-DIVERGED`) and is named, as is one in which the temperature
+  leaves the range. The start is the heat entry's `initial_temperature`; one in the electric entry is not read.
+
+### The largest stress, and the times that miss it
+
+The structure's summary has the largest displacement and von Mises stress at each of its times, the force on each support, and under `peak_von_mises_stress`
+the largest stress of all with its time and place. Its fields are kept at the times of `structure_time` only. If the largest
+stress may come at another time, the run looks for it, and says so when it finds one or cannot exclude one:
+
+- **At a study time without the structure.** The thermal stress is linear in the temperature, so at such a time it is at most that on the straight
+  line between the neighbouring solved times plus the stress of the temperature's departure from that line. E α / (1 − 2ν) times the largest
+  departure of each part stands for the second, an estimate that a sharp corner or a stiff part beside a hot one can exceed. While such a bound is above the largest stress found, the structure is solved at the time of the largest bound, at no more than three times, and beside the
+  largest of all at its two neighbours. What these give is under `peak_search.checked`. The times whose bound is then still more than 1 % above the largest stress found
+  are under `peak_search.not_excluded`, and `finished` is false.
+- **Between study times.** A parabola through the largest stress of each tetrahedron and its two neighbouring study times gives an estimate,
+  `peak_search.between_study_times`. At the time the voltage is switched the stress has a corner, and no estimate is made.
+
+Where either is more than 1 % above the largest stress of the result, `W-PEAK-BETWEEN-TIMES` names the time to add. It also comes when the search did not finish, with the words that a larger
+stress *may* have been missed; often there is none, and only a run without `structure_time` can tell. The parabola sees only what the
+study times hold: an error of long steps is told by `W-TIME-STEP`, and a peak above the estimate of the bound is not told.
+To be sure, leave `structure_time` out.
+
+How often that fails was measured after a review had found silent misses in the first version: 48 models of three parts with random materials, 21 to 61 times and 200 random choices of 1 to 5
+`structure_time` each ([the model](../../../tests/simcase/transient_chain3d_cases.py)). Of these 9,600 searches the first version missed more than 1 % without a word in 85, this one in none. It
+said in 600 that a larger stress may have been missed; in 547 of them there was none. The stress reached at most 1.3 times the estimate of the bound.
+
+### Results of a transient study
+
+`summary.json` of the run adds `study` with `time` and `structure_time`. A loop's record has `iterations_per_interval`, the largest of them as
+`iterations`, and as `residuals` the last change of each interval. A coupling's record holds the largest `max_abs_difference` and
+`conservation_residual` of all its `transfers`. The folders:
+
+- the electric entry, `electric.steady3d-history-v1`: potential, current density, conductivity and heat of every interval, the current and the
+  power of each, `electric_on`, and the energy over the study;
+- the heat entry: a `thermal.transient3d` result as it is;
+- the structure, `mechanics.thermoelastic3d-history-v1`: temperature, displacement, strain, stress and reaction at each of its times.
+
+The sizes are bounded before anything is solved, as those of the single documents: 2e6 (intervals × nodes) for the current and 5e7 stored values for the
+structure. Fewer times in `structure_time` keep a fine mesh below the second. In Python, `result.results["structure"]` has
+`time`, `displacement`, `stress` and `von_mises_stress` with the time first.
+
+### Refused in a transient study
+
+| Problem | Code and path |
+|---|---|
+| `time` or `structure_time` in a single study or a sweep, `parameter` or `values` in a transient one | `E-CONTRACT` at `study.<key>` |
+| a transient study without `time` | `E-KEY-MISSING` at `study.time` |
+| `thermal.transient3d` without a transient study, or any other type beside it in one (`thermal.steady3d`, a fluid) | `E-CONTRACT` at `physics.<name>.type` |
+| a transient study without `thermal.transient3d` | `E-CONTRACT` at `study.type` |
+| a time of `structure_time`, or an end of the window, that is not a study time | `E-CONTRACT` at that key |
+| a structure with `element_order` 2 | `E-CONTRACT` at `physics.<name>.element_order` |
+| radiation on a heat entry in a loop | `E-CONTRACT` at `physics.<name>.radiation` |
+| an authored `heat_source_density` beside the coupled one | `E-CONTRACT` at `physics.<name>.heat_source_density` |
+| a history above the bounds | `E-MESH-ESTIMATE` at `study.time`, `E-MESH-COUNT` at `mesh.element_size` |
+
+### Checks of the transient study
+
+T1 to T14 were fixed before the code
+([`tests/simcase/test_multiphysics_transient_chain3d.py`](../../../tests/simcase/test_multiphysics_transient_chain3d.py); measured on Linux x86-64,
+2027-01-02). The bar is 20 mm long with σ₀ = 1e5 S/m, k = 10 W/(m K), 0.2 V and C = 3e6 J/(m³ K); τ is the time in which its heat leaves.
+
+| Check | Case | Threshold | Measured |
+|---|---|---|---|
+| T1 current and heat, σ constant | the same problem as a `joule.transient3d` document: temperature, potential and power | 1e-10 | 0; 0; 0 |
+| T1 current and heat, σ(T) | the same problem as a `joule.transient3d` document: temperature; power | 1e-6 K; 1e-7 | 2.4e-11 K; 2.6e-12 |
+| T2 heat and stress | the same heat written as `heat_source_density` with a window in a `mechanics.transient_thermoelastic3d` document: displacement, stress, force | 1e-9 | 2.8e-15; 6.6e-15; 5.8e-15 |
+| T3 a plate, held at z0, off at 0.3 τ | series solution, 0.25 mm, steps of τ/160: temperature; displacement; stress; force | 2e-2; 2e-2; 5e-2; 2e-2 | 3.1e-3; 5.7e-3; 1.6e-2; 2.8e-3 |
+| T4 an insulated bar, order | θ + αθ²/2 = σ₀E²t/C and the stress −Eβθ/(1 − 2ν) with 49, 99 and 199 steps | order ≥ 0.9 | 0.995; 0.997 |
+| T4 an insulated bar, error | the same, at 199 steps | 1e-3 | 9.7e-4 |
+| T5 a bar between walls, σ(T), on and off | a 1D program written for this check: highest rise; current; push on the wall, at 0.625 mm and 192 steps | 1e-2 | 2.8e-3; 2.6e-4; 3.6e-3 |
+| T5 the same, as mesh and step shrink | the same at 2.5, 1.25 and 0.625 mm with 48, 96 and 192 steps | each error falls | 5.5e-3, 4.6e-3, 2.8e-3; 1.6e-3, 6.1e-4, 2.6e-4; 2.2e-2, 8.5e-3, 3.6e-3 |
+| T6 energy | ∫V·I dt, the Joule heat, and the heat stored and let out | 1e-9 | 2.6e-15; 1.8e-15 |
+| T7 a long time | the steady chain with its loop, α = ±0.004 1/K: temperature, current, stress | 1e-6 | 3.2e-12 |
+| T8 the solvers called in turn | each interval's current and each time's stress by galerkin, called by the test | the same SHA-256 | the same |
+| T9 a missed largest stress | 25 study times, the structure at 4 that leave out the switch-off: the warning, and the value against a run with all | a warning; 1e-9 | a warning, 61.4 % more; 0 |
+| T9 no false warning | the structure at every time; at 3 times with the switch-off | none | none; none |
+| T10 a peak between study times | a plate that the heat reaches after the switch-off: estimate at 10, 20 and 40 steps against 160 | 2e-2 or a warning | −3.1e-2 with `W-TIME-STEP`; −1.5e-2; −6.7e-3 |
+| T11 documents without a transient study | ten examples and the loop of `thermal.steady3d`, against the version before | the same SHA-256 of every array and of the summaries without the times | the same |
+| T12 refusals and notes | the table above, a loop cut short, a temperature out of range, each told once | code, path and words | all |
+| T13 damaged on purpose | the voltage off one interval late, the temperature of the time before for the stress, σ left at the start, the kept current of the first pass, a temperature moved by one unit in the last place, no search for a larger stress | caught | 6/6 |
+| T14 cost, σ constant | 56,832 tetrahedra, 41 times: time and peak memory over the sum of a `joule.transient3d` and a `mechanics.transient_thermoelastic3d` run | 1.2; 1.5 | 0.73 (58.5 s, 80.3 s); 0.47 (701 MiB, 1486 MiB) |
+| T14 cost, σ(T) | 56,832 tetrahedra, 41 times: time and peak memory over the sum of a `joule.transient3d` and a `mechanics.transient_thermoelastic3d` run | 1.2; 1.5 | 1.06 (141.2 s, 132.8 s); 0.56 (841 MiB, 1496 MiB) |
+| T14 cost, σ constant | 122,880 tetrahedra, 20 times: time and peak memory over the sum of a `joule.transient3d` and a `mechanics.transient_thermoelastic3d` run | 1.2; 1.5 | 0.96 (102.5 s, 106.6 s); 0.54 (939 MiB, 1743 MiB) |
+| T14 cost, σ(T) | 122,880 tetrahedra, 20 times: time and peak memory over the sum of a `joule.transient3d` and a `mechanics.transient_thermoelastic3d` run | 1.2; 1.5 | 1.02 (181.8 s, 178.5 s); 0.65 (1138 MiB, 1759 MiB) |
+
+T14 was registered for about 100,000 tetrahedra at 41 times. The bound on the stored stress allows about 57,000 at 41 times and 20 times at 122,880, so both were measured,
+on four cores. `mechanics.transient_thermoelastic3d` has the heat of a constant conductivity in both comparisons.
+
+Limits of this study: one window of one voltage, steps as written (no adaptive steps), the one-way link from the temperature to the stress, one mesh of four-node tetrahedra. Studio opens and
+checks the document and does not run it. No fluid and no inertia take part.
 
 ## Heat → n(T) → optical modes
 
@@ -1104,6 +1366,8 @@ providers cannot take part in couplings yet. Their manifests may already declare
 
 ## Validation
 
+[Five coupled problems with published answers](coupled_problems.md) are documents that you can run and change.
+
 Pre-registered before implementation, on the geometry of the example (a 0.22 µm core of n₀
 3.48 and dn/dT 1.8e-4 1/K across the whole 1.0 µm width of a 2.4 µm window of cladding n₀
 1.444 and dn/dT 1.0e-5 1/K, T_ref 300 K, λ 1.55 µm, scalar formulation, PMC left and right,
@@ -1128,11 +1392,12 @@ and [`tests/simcase/test_multiphysics_document.py`](../../../tests/simcase/test_
   once, one mesh for several points, modes matched between points.
 - Transfers other than `same_mesh`.
 - On a 3D component: anything but the chain above, one way or with an electrical conductivity that follows the temperature, and the cooled part, heated by a current or not. Ten-node tetrahedra on a structure entry that
-  takes a coupled temperature, hexahedra, a thermal conductivity that follows the temperature, transient types, the bundled `joule.steady3d` as a
+  takes a coupled temperature, hexahedra, a thermal conductivity that follows the temperature, transient types but `thermal.transient3d` in a [transient study](#a-current-switched-on-and-off), the bundled `joule.steady3d` as a
   member and members on different meshes are refused. Each member builds its own mesh: a chain
   of three members meshes the geometry three times. Studio's multiphysics page runs the 3D chain, one way or with the loop, edits its
   three types and shows its results ([the 3D chain in the workspace](workspace.md#the-3d-chain-electric-conduction--heat--thermal-stress));
   a chain above the size that page runs is run with `simcase run`.
+- In a [transient study](#a-current-switched-on-and-off): a fluid, inertia, several pulses or a voltage that follows a table, steps chosen by the run, a sweep of its values.
 - Other providers' kinds in couplings (the hook is internal).
-- Conjugate heat in 2D → thermal stress: a `thermal.conjugate2d` or `thermal.transient_conjugate2d` entry takes no part in
-  a multiphysics document. In 3D, the fluid's pressure on the solid, and fluid properties that follow the temperature.
+- Conjugate heat in 2D in time: a `thermal.transient_conjugate2d` entry takes no part in a multiphysics document. In 2D, the force of the
+  fluid on the part, and the heat of a current in it. In 3D, the fluid's pressure on the solid, and fluid properties that follow the temperature.

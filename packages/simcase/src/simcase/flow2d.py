@@ -361,6 +361,7 @@ def boundary_values(mesh, prescribed, axisymmetric=False):
 
 
 def _callback(value, override):
+    """The velocity ``value``, or ``override[point]`` at the points that have one. ``reads``: what it returns depends on."""
     def velocity(x, y):
         x, y = np.asarray(x, dtype=float), np.asarray(y, dtype=float)
         shape = np.broadcast(x, y).shape
@@ -371,6 +372,7 @@ def _callback(value, override):
             if hit is not None:
                 out[index] = hit
         return out
+    velocity.reads = (value, override)
     return velocity
 
 

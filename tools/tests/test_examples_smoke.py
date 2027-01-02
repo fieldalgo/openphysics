@@ -48,6 +48,8 @@ ARGS = {
     # one with a bound in the unit of the value and one with a share: tests/simcase/test_published_problems.py calls the
     # script's functions for every document
     "simcase/published_problems.py": ["felix_brick", "hinged_column"],
+    # a share and a bound in psi; tests/simcase/test_coupled_problems.py has the others
+    "simcase/coupled_problems.py": ["pressure_tube"],
 }
 # The verification collection: the coarsest mesh only. Its short ladders run once, in
 # tests/galerkin/test_verification_*.py.
