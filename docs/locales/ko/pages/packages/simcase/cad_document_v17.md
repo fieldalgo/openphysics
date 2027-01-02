@@ -990,18 +990,33 @@ the element order to 2." 새 스터디는 차수 2로 시작합니다(Studio가 
 (`CAD_SCHEMA`). 온도 표는 표를 받지 않는 속성처럼 거절합니다(`CAD_SCHEMA`: 수가 아님). `buckling` 스터디만 읽고,
 다른 종류는 있든 없든 같은 기록을 냅니다. 쓰지 않은 재료 속성을 적는 종류는 없으므로 어느 종류도 이것을 적지
 않습니다. 편집은 다른 탄성 속성처럼 이것을 정하거나 지우고(버전 11 7절), 훑기(버전 12)는 이것을 훑지 않습니다.
+이 절 전에 만든 작업기(같은 프로토콜 12)는 이것이 있는 문서를 늘 하던 거절, `/materials/<i>/yield_strength`의
+`CAD_SCHEMA`로 거절하며, 그 답은 바뀌지 않습니다.
 
 **계수에서의 응력.** 계수마다, 푸는 바디마다, 예응력의 바디 사면체에서 가장 큰 폰 미세스 응력(버전 16 15.5절의
 `max_von_mises_pa`, 사면체마다 부피 평균)에 그 계수를 곱한 것입니다. 그 하중에서 바디가 받을 응력입니다. 늘
 기록합니다(17.7절).
 
+**가장 큰 응력에는 끝값이 없을 수 있습니다.** 계수에서의 응력은 바디에서 가장 큰 응력입니다. 모든 방향으로 잡은 면,
+날카로운 안쪽 모서리, 납작한 요소에서는 가장 큰 응력이 메시가 고와질수록 계속 커질 수 있습니다(버전 16 22절·26절).
+그래서 부품 전체는 항복과 거리가 먼데도 한 곳에서 항복 강도를 넘을 수 있습니다. 아래 규칙은 정한 대로 두며, 기록은
+가장 큰 응력이 어디 있는지 적고 그곳에 대해 구조 기록이 적는 것을 함께 담습니다. 밑면 전체를 잡은 기둥(17.9절)에서는
+첫 계수가 0.06 % 움직이는 동안 5 mm의 104.6 MPa에서 2.5 mm의 108.4 MPa, 1.25 mm의 139.4 MPa로 올랐습니다.
+
 **`W-BUCKLING-ABOVE-YIELD`.** 바디의 재료에 `yield_strength`가 있고 첫 계수에서의 바디 응력이 그보다 크면, 기록의
 `values.warnings`에 `{"code": "W-BUCKLING-ABOVE-YIELD", "message", "params": {"bodies": [{"body", "material",
-"stress_pa", "yield_strength_pa"}, ...]}}`가 한 번, 그런 바디를 모델의 순서로 모두 담아 들어갑니다. 말은 "At the first
-buckling load, body <b> is stressed above its material's yield strength (<s> MPa against <y> MPa): it yields before it
-buckles, and the buckling factor is not its strength."입니다. 바디마다 제 재료와 견주므로, 강철 바디와 거기 bonded된 무른
+"stress_pa", "yield_strength_pa", "at_mm", "held_by"?}, ...]}}`가 한 번, 그런 바디를 모델의 순서로 모두 담아
+들어갑니다. `at_mm`은 바디에서 가장 큰 응력의 자리 `[x, y, z]`(mm)로, 예응력의 `max_von_mises_nodal_at_mm`(버전 16
+15.5절)입니다. 가장 큰 절점 응력이며, `stress_pa`를 읽는 가장 큰 요소 응력에서 요소 하나쯤 안에 있습니다. `held_by`는
+예응력의 `held_edge_maxima`(버전 16 26절)가 그 바디를 적을 때만 쓰며, 그 `conditions`, 곧 가장 큰 응력이 선 가장자리의
+면을 잡는 지지입니다. 말은 "At the first buckling load, body <b> is stressed above its material's yield strength: its
+largest stress, which may sit at a sharp corner or a clamped edge, is <s> MPa against <y> MPa, near (<x>, <y>, <z>) mm.
+It yields before it buckles, and the buckling factor is not its strength."입니다. `held_by`가 있으면 "That place is at
+the edge of the face that <conditions> hold, where the stress may have no final value; look at the stress a little
+away from it."을 덧붙입니다. 바디마다 제 재료와 견주므로, 강철 바디와 거기 bonded된 무른
 알루미늄 바디는 각자 제 항복 강도로 판단됩니다. 재료에 `yield_strength`가 없는 바디는 판단하지 않습니다. 측정
-(17.9절): 기둥은 약 103 MPa에서 좌굴하여 강철의 항복 응력보다 낮습니다. 관은 약 550 MPa에서 좌굴하여 구조용 강의
+(17.9절): 기둥은 약 103 MPa의 압력에서 좌굴하며, 그때 가장 큰 응력은 메시 크기에 따라 105~139 MPa로 강철의 항복
+응력보다 낮습니다. 관은 약 550 MPa에서 좌굴하여 구조용 강의
 235~355 MPa보다 높고, 거기서는 선형 좌굴이 하중을 크게 잡습니다. 20 mm 육면체는 23.6 GPa로, 뜻이 없습니다.
 
 **`W-BUCKLING-BELOW-LOAD`.** 첫 계수가 1보다 작으면 부품은 주어진 하중보다 작은 하중에서 좌굴합니다. `{"code":
@@ -1010,23 +1025,35 @@ buckles, and the buckling factor is not its strength."입니다. 바디마다 �
 
 ### 17.7 기록
 
-`{"result": "cad-buckling-v1", "run", "document", "study", "settings", "mesh_key", "mesh", "versions", "values", "field",
-"surface"}`이며, 버전 11 10절에 다음을 더합니다.
+`{"result": "cad-buckling-v1", "run", "document", "study", "settings", "mesh_key", "mesh", "versions", "values", "maps",
+"field", "surface"}`이며, `modes` 기록을 쓰듯 씁니다. 버전 11 10절에 `maps` `"kept"`를 두고, `solver`는 없으며(엔진이
+인수분해하므로 적을 반복이 없습니다), 다음을 더합니다. 예응력의 선택 적음 `flat_maxima`(버전 16 22절)와
+`held_edge_maxima`(26절)는 구조 기록처럼 `versions` 뒤에, 있을 때만 오며, 거기처럼 기록의 뜻에 들지 않습니다.
+
+- `values`는 `factors`, `bodies`, `prestress`, `unused_conditions`, `warnings`(있을 때만)를 이 순서로 담습니다;
 
 - `values.factors`: 계수마다 한 항목, 오름차순: `load_factor`; `relative_residual`(엔진이 낸 쌍의 잔차, 10⁻⁶ 이하);
   `stress_at_factor_pa`, 그 계수에서 푸는 바디들의 바디별 응력 가운데 가장 큰 것(17.6절);
 - `values.bodies`: 푸는 바디마다 `volume_mm3`, `material`, `max_von_mises_pa`(문서의 하중에서의 예응력),
   `stress_at_factor_1_pa`(그것에 첫 계수를 곱한 값), `yield_strength_pa`(그 재료의 것, 없으면 `null`);
-- `values.prestress`: 같은 스터디의 `structural` 기록의 `values`(버전 11 10절, 버전 16 15.5절·19.5절). 반력, 하중, 힘
-  평형, 바디별 값과 일을 풀이기 정밀도(각 값의 척도의 10⁻⁹)까지 같게 담습니다. 풀이는 같고, 그 경로는 다를 수
-  있습니다;
+- `values.prestress`: 같은 스터디의 2차 `structural` 기록의 `values`(버전 11 10절, 버전 16 15.5절·19.5절)를
+  풀이기 정밀도(각 값의 척도의 10⁻⁹)까지 같게 담습니다. 풀이는 같고, 그 경로는 다를 수 있습니다. 지금은
+  `reactions_n`, `loads_n`, `weight_n`(가속도가 있을 때), `force_balance_n`, `overlaps`, `bodies`, `load_work_j`,
+  `stress_work_j`이고, 바디마다 `volume_mm3`, `weight_n`(가속도가 있을 때), `max_displacement_mm`, `max_von_mises_pa`,
+  `max_von_mises_nodal_pa`, `max_von_mises_nodal_at_mm`, `min_principal_pa`, `max_principal_pa`,
+  `min_principal_nodal_pa`, `max_principal_nodal_pa`, `strain_energy_j`입니다. 구조 기록이 얻는 것은 이것도 얻습니다;
 - `values.unused_conditions`: 버전 16 18.5절처럼;
 - `values.warnings`: `W-BUCKLING-BELOW-LOAD`, `W-BUCKLING-ABOVE-YIELD`, 그리고 같은 스터디의 구조 기록이 내는 경고를,
   있을 때만 이 순서로;
 - `field.buckling_shapes`: 절점마다 수 셋인 배열 `count`개, 각각 가장 큰 변위 크기가 1이 되게 맞춤, 4절의
   `field.mode_shapes`처럼 묶음(64비트 실수). `surface.buckling_shapes`도 같음(32비트 실수). 모양에는 제 크기가 없습니다;
-- `field`와 `surface`는 구조 기록이 그 풀이를 담듯 예응력도 담습니다. 문서의 하중에서 `displacement_m`,
-  `von_mises_pa`, `principal_stress_pa`와 그 표면 값입니다.
+- `field`와 `surface`는 구조 기록이 그 풀이를 담듯 문서의 하중에서의 예응력도 담습니다. 키는 이 순서입니다.
+  `field`는 `nodes_m`, `tetrahedra`, `regions`, `region_names`, `boundary_faces`, `displacement_m`, `von_mises_pa`,
+  `principal_stress_pa`, `nodal_stress`, `buckling_shapes`, `quadratic_edges`; `surface`는 `origin_m`, `unit`, `faces`,
+  `regions`, `counts`, `positions`, `indices`, `triangle_faces`, `displacement`, `stress_reading`, `von_mises`,
+  `principal_max`, `principal_min`, `von_mises_min`, `von_mises_max`, `principal_min_min`, `principal_max_max`,
+  `buckling_shapes`. 모양은 `modes` 기록에서 `mode_shapes`가 서는 자리(`quadratic_edges` 앞, 표면에서는 끝)에 서고,
+  나머지는 구조 기록의 것 그대로입니다.
 
 **모양의 부호와 같은 계수.** `modes`처럼(4절) 가장 큰 성분이 양수가 되게 하고, 같은 것들 가운데서는 절점 순서로 첫
 것입니다. 계수가 같으면(정사각형 기둥의 두 방향, 10⁻⁶까지 같게 측정) 그 모양들을 어떻게 섞어도 똑같이 좋은 집합입니다.
@@ -1115,6 +1142,17 @@ Timoshenko 전단 보정을 한 고정-자유 오일러 기둥, 판은 가장 �
   강철 항복 응력의 20~100배입니다. 엔진은 예응력이 영률에 이르는 하중보다 큰 계수만 거절하고, 그 아래에서는 항복을 한참
   넘은 계수도 다른 계수처럼 돌려줍니다. 이런 부품은 좌굴하지 않고 먼저 항복합니다. 기록은 계수에서의 응력을 담고,
   `yield_strength`가 있으면 경고합니다(17.6절).
+- **첫 계수에서의 응력은 메시를 따라 움직이고, 계수는 그렇지 않습니다.** 밑면 전체를 잡은 2차 기둥(17.6절):
+
+  | 크기(mm) | 미지수 | 첫 계수 | 1 MPa에서 가장 큰 응력(MPa) | 첫 계수에서의 응력(MPa) |
+  |---|---|---|---|---|
+  | 5 | 12,072 | 102.901 | 1.017 | 104.6 |
+  | 2.5 | 56,517 | 102.860 | 1.054 | 108.4 |
+  | 1.25 | 304,563 | 102.840 | 1.356 | 139.4 |
+
+  5 mm에서 1.25 mm로 가는 동안 계수는 0.06 % 내려가고 응력은 33 % 올랐습니다. 가장 큰 응력이 밑면의 잡힌 가장자리에
+  서 있어 끝값이 없기 때문입니다. 평균 응력, 곧 압력은 1 MPa입니다. `yield_strength`가 120 MPa라면 1.25 mm에서는
+  넘고 2.5 mm에서는 넘지 않습니다.
 - **인장, 뒤집은 하중.** 누르는 대신 당긴 기둥은 양의 계수가 없고, 두 차수 모두에서 엔진의 말("no positive load factor up
   to 2e+05, the load at which the prestress reaches Young's modulus: …")로 거절됩니다. 엔진의 말은 하중이 당긴다고 하지
   않지만, 실행의 `buckling_none` 말은 그렇게 말합니다(17.8절). 거절은 미지수 12,072개와 56,517개에서 3.6 s와 32 s가
@@ -1150,6 +1188,10 @@ Timoshenko 전단 보정을 한 고정-자유 오일러 기둥, 판은 가장 �
 
 좌굴의 계수는 6절의 계수를 엔진 실행 40건과 Studio 전체 실행으로 맞춘 것처럼 좌굴 자신의 실행으로 맞추며, 서버를 만들
 때 여기 적습니다. `modes`의 수치는 바꾸지 않고 좌굴에 쓰지도 않습니다.
+
+추정 경로는 `buckling` 스터디에 `modes` 스터디에 답하는 키로 답하되, 좌굴 자신의 모형(`cad_limits`에서 `modes_p2`
+곁의 `buckling_p2`)으로 답합니다. 거절하는 메모리, 권고, 시간이며, 경고와 거절도 같습니다. Studio는 이를 `modes`의
+것처럼 보여 줍니다.
 
 ### 17.11 결정
 
