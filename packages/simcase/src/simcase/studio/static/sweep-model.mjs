@@ -134,7 +134,7 @@ export function runLine(run){
 }
 export const progressOf=run=>({max:run.values.length,value:countOf(run,'done')+countOf(run,'refused')});
 /** The points that a run which ended has left to solve. */
-export const leftOf=run=>run.status==='running'?0:countOf(run,'cancelled');
+export const leftOf=run=>run.status==='running'?0:run.go_on?.left??countOf(run,'cancelled');
 /** What the values of the menu are grouped under: their physics, or their material. */
 export const groupLabel=p=>p.part==='materials'?words('material',{name:p.of}):p.of;
 /** Bytes in the unit that suits them, as a disk or a memory is bought: 1 MB is a million. */

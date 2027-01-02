@@ -230,7 +230,8 @@ def run(doc, verbose: bool = True, *, on_event=None, on_result=None, outdir=None
     has it solved once more there; then the point is ``refused``. Without workers a ``MemoryError`` ends the sweep.
 
     ``resume=True`` (with ``outdir``) goes on in the folder of a sweep that was ended: the points that are ``done`` or
-    ``refused`` there stay as they are and are not solved again, and the others are solved. The folder is then the one
+    ``refused`` there stay as they are and are not solved again, and the others are solved, those among them that were refused
+    for lack of memory. The folder is then the one
     that an uninterrupted sweep writes, but for the times and the ``reused`` lists. The document must be the one that the
     folder has as ``model.json`` (ValueError otherwise, and nothing there is changed). That the folder was written by this
     version of simcase, and that no other process works in it, is the caller's to know. A folder that does not exist is a
@@ -363,8 +364,8 @@ class _Sweep:
         out, times = self.outdir, summary["timing"]["points"]
         for i, entry in enumerate(summary["study"]["points"]):
             done = entry["status"] == "done" and (out / _folder(i) / "summary.json").is_file()
-            if not done and entry["status"] != "refused":
-                continue
+            if not done and (entry["status"] != "refused" or MEMORY in entry["message"]):
+                continue                               # a point that had too little memory can have enough now
             self.left.remove(i)
             self.result.points[i].update({k: v for k, v in entry.items() if k not in ("authored", "value", "unit")})
             self.result.timings[i] = times[i]["value"]
@@ -521,12 +522,16 @@ def _read_back(told: dict):
                       told["acknowledged"])
 
 
+#: in the message of a point that was refused for lack of memory
+MEMORY = "the memory may have been too small"
+
+
 def _memory_words(workers: int) -> str:
     """Why a point may have failed beside ``workers - 1`` others, and what to do."""
     if workers == 1:
-        return ("the memory may have been too small for this point, which ran alone: solve it with larger elements or on a "
+        return (f"{MEMORY} for this point, which ran alone: solve it with larger elements or on a "
                 "computer with more memory")
-    return (f"the memory may have been too small for {workers} workers at once: sweep this value again with fewer workers, or "
+    return (f"{MEMORY} for {workers} workers at once: sweep this value again with fewer workers, or "
             "without workers")
 
 
