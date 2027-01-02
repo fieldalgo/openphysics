@@ -404,10 +404,12 @@ def test_the_checks_refuse_the_wrong_answers_a_review_gave():
 
 
 def test_the_pin_solved_with_the_normals_before_the_fix_is_refused(native, monkeypatch):
-    """Section 11.8 catches a wrong normal that the weighted gap cannot: the pin of
-    test_a_pin_touching_a_cylinder_and_a_plane_takes_each_faces_normal given one cylinder fitted to its whole contact
-    on every face (the floor's normals tilted up to 86 degrees, as before the fix) is refused with reason contact
-    before the solve, its normals leaving their faces by far more than the faces bend."""
+    """Sections 11.5 and 11.8 catch the wrong normals of the pin of
+    test_a_pin_touching_a_cylinder_and_a_plane_takes_each_faces_normal before the fix, which the weighted gap cannot:
+    one cylinder fitted to its whole contact, the floor's points with the wall's, misses its points by more than
+    FIT_TOLERANCE, so no face takes it (it tilted the floor's normals up to 67 degrees at the engine's points, under
+    MESH_FOLLOWS); and the wall's own cylinder given to every face, the floor's normals 90 degrees off the floor, is
+    refused with reason contact before the solve: the mesh does not follow the face."""
     import json
     import numpy as np
     from simcase.studio import cad_memory, cad_structure
@@ -431,7 +433,7 @@ def test_the_pin_solved_with_the_normals_before_the_fix_is_refused(native, monke
     original_normals = cad_structure.contact_normals
 
     def everywhere(inputs, mesh, contact):
-        # the old route: one cylinder fitted to every point of the contact, the floor's with the wall's, given to
+        # the old route's wrong normals: the combined fit (which face_fit refuses), and the wall's cylinder given to
         # every face
         from simcase import contact_surface_normals
         tri = mesh.sides[contact["slave"]][contact["tag"]]
@@ -442,12 +444,15 @@ def test_the_pin_solved_with_the_normals_before_the_fix_is_refused(native, monke
         rough = np.zeros_like(points)
         np.add.at(rough, where.ravel(), np.repeat(facet, 3, axis=0))
         rough /= np.linalg.norm(rough, axis=1, keepdims=True)
-        fn, _ = contact_surface_normals("cylinder", points, rough)
+        combined = cad_structure.face_fit(dict(surface="cylinder", points_m=points.tolist(), rough=rough.tolist()))
+        assert combined[0] is None and "misses its points" in combined[1], combined
+        on_wall = np.abs(rough[:, 2]) < 1e-6                      # the wall's own points: normals across the axis
+        fn, _ = contact_surface_normals("cylinder", points[on_wall], rough[on_wall])
         monkeypatch.setattr(cad_structure, "face_fit", lambda entry: (fn, None))
         return original_normals(inputs, mesh, contact)
     monkeypatch.setattr(cad_structure, "contact_normals", everywhere)
     wrong = cad_study.solve(payload[0], payload[1])
-    assert "leaves its face" in (wrong.get("refused") or ""), wrong.get("refused")
+    assert "does not follow the CAD face" in (wrong.get("refused") or ""), wrong.get("refused")
     assert wrong.get("code") == "CAD_STRUCTURE" and (wrong.get("params") or {}).get("reason") == "contact", \
         {k: wrong.get(k) for k in ("code", "params", "refused")} | {"contacts": (wrong.get("values") or {}).get("contacts")}
 
@@ -514,10 +519,54 @@ def test_a_face_whose_fit_cannot_be_used_takes_its_facets_normals():
     assert fn is not None and reason is None
 
 
+def test_angles_near_zero_are_measured_to_rounding():
+    """Section 11.8 compares a plane's normals exactly: the angle between two unit vectors a rounding apart is of the
+    order of the rounding (atan2 of the cross and dot products), where arccos of their dot product gives 2e-8 rad."""
+    import numpy as np
+    from simcase.studio import cad_structure
+    rng = np.random.default_rng(3)
+    a = rng.normal(size=(1000, 3))
+    a /= np.linalg.norm(a, axis=1, keepdims=True)
+    b = a * (1 + 1e-16 * rng.normal(size=(1000, 1)))
+    assert cad_structure._angle(a, b).max() < 1e-15
+    assert np.arccos(np.clip(np.einsum("ij,ij->i", a, a / np.linalg.norm(a, axis=1, keepdims=True)), -1, 1)).max() \
+        >= 0.0                                                          # the old measure, for the record
+    turn = np.radians([1e-6, 30.0, 90.0, 179.0])
+    c = np.column_stack([np.cos(turn), np.sin(turn), 0 * turn])
+    np.testing.assert_allclose(cad_structure._angle(np.tile([1.0, 0, 0], (4, 1)), c), turn, rtol=1e-12)
+
+
+def test_a_fit_that_its_points_do_not_fix_takes_its_facets_normals():
+    """Section 11.5: a fitted face whose normals turn by more than FIT_TURN when its points move by FIT_TOLERANCE of
+    its size is not fitted. A cylinder sampled over a quarter turn is fixed by its points (its normals turn by about
+    1e-6 rad); sampled over 0.01 degrees of arc its axis is not, and the face takes its facets' normals. A cone's apex,
+    where the surface has no normal, is not measured."""
+    import numpy as np
+    from simcase.studio import cad_structure
+
+    def cylinder(span):
+        t = np.linspace(0, span, 9)
+        points = [[0.01 * np.cos(a), 0.01 * np.sin(a), z] for a in t for z in (0.0, 0.005, 0.01)]
+        rough = [[np.cos(a), np.sin(a), 0.0] for a in t for _ in range(3)]
+        return dict(surface="cylinder", points_m=points, rough=rough)
+    fn, reason = cad_structure.face_fit(cylinder(np.pi / 2))
+    assert fn is not None and reason is None
+    fn, reason = cad_structure.face_fit(cylinder(np.radians(0.01)))
+    assert fn is None and ("do not fix" in reason or "misses" in reason), reason
+    half = np.radians(20.0)
+    t = np.linspace(0, np.pi / 2, 7)
+    points = [[0.0, 0.0, 0.0]] + [[s * np.tan(half) * np.cos(a), s * np.tan(half) * np.sin(a), s]
+                                  for a in t for s in (0.004, 0.008, 0.012)]
+    rough = [[0.0, 0.0, -1.0]] + [[np.cos(half) * np.cos(a), np.cos(half) * np.sin(a), -np.sin(half)]
+                                  for a in t for _ in range(3)]
+    fn, reason = cad_structure.face_fit(dict(surface="cone", points_m=points, rough=rough))
+    assert fn is not None and reason is None
+
+
 def test_each_point_takes_the_normal_of_the_face_the_engine_names():
     """Sections 11.5 and 11.8: a wall (a quarter cylinder, fitted) and a floor (a plane) in one pair; each point takes
     the normal of the CAD face of the triangle the engine names, whatever its coordinates, and a normal that leaves its
-    face by more than the face bends is refused before the solve."""
+    triangle by more than 75 degrees (MESH_FOLLOWS) is refused before the solve."""
     import types
     import numpy as np
     from simcase.studio import cad_structure

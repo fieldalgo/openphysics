@@ -1,0 +1,147 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""A sweep against refusing correct contact runs (cad_document_v17.md section 11.8): the contact shapes of
+cad_contact_shapes.py, each at three mesh sizes and at order 1, order 2 and order 2 with curved elements.
+
+Each combination runs the study as Studio does, its solve child in this process, up to the engine's asking the last
+pair for its normals: every normal the section 11.8 checks judge before the solve has then been judged, and the run is
+stopped there (``Asked``), before any factorization. A combination passes when nothing refused it. Once per shape the
+run is solved to its end and must pass every check of section 11.8 after the solve too. The tests need the CAD worker
+and the compiled mesher; without them they are skipped, not passed."""
+import json
+import types
+
+import pytest
+import cad_worker
+
+import cad_contact_shapes as shapes
+
+from simcase.studio import cad_study
+
+#: three mesh sizes per shape, mm, coarse to fine
+SIZES = {"tilted_plane": (10.0, 5.0, 3.0), "rotated_instances": (10.0, 5.0, 2.5), "shallow_arc": (5.0, 3.0, 2.0),
+         "narrow_band_pin": (10.0, 5.0, 2.5), "cone_tip": (6.0, 1.5, 0.6), "small_fillet": (10.0, 5.0, 2.5),
+         "ball_seat": (5.0, 3.0, 1.5), "torus": (4.0, 2.0, 1.0), "free_form": (6.0, 3.0, 1.5),
+         "round_rim_disc": (10.0, 5.0, 2.5), "round_rim_washer": (5.0, 3.0, 2.0)}
+ORDERS = (1, 2, "curved")
+
+
+class Jobs:
+    def claim_slot(self, owner):
+        return True
+
+    def release_slot(self, owner):
+        pass
+
+
+class Asked(BaseException):
+    """Raised once the engine has asked every pair's normals: not an Exception, so that no handler of the run takes
+    it for a failure."""
+
+
+@pytest.fixture(scope="module")
+def native():
+    if not cad_worker.worker_path() or not pytest.importorskip("meshloom").kernel_available():
+        pytest.skip("Pinned CAD worker and compiled mesher required")
+
+
+@pytest.fixture
+def in_process(monkeypatch):
+    """The study's solve child run in this process, so that the stand-ins set here reach the contact solve; every other
+    child (the memory count's referee) as before."""
+    from simcase.studio import cad_memory
+    real = cad_memory.popen
+
+    def popen(args, limit, **kw):
+        if cad_study.__spec__.name not in args:
+            return real(args, limit, **kw)
+
+        def communicate(data, timeout=None):
+            return json.dumps(cad_study._reply(*json.loads(data))).encode(), b""
+        return types.SimpleNamespace(communicate=communicate, returncode=0, kill=lambda: None)
+    monkeypatch.setattr(cad_memory, "popen", popen)
+
+
+def normals_only(monkeypatch, doc, h):
+    """The run of ``doc`` at ``h`` up to the engine's asking the last pair for its normals: ``("asked", fits)``, with
+    the reason each fitted face took its facets' normals (None where its fit is used), or the run's refusal."""
+    import galerkin.matched_contact3d as engine
+    from simcase.studio import cad_structure
+    real, fit = engine.solve_matched_contact_3d, cad_structure.face_fit
+    fits = []
+
+    def face_fit(entry):
+        got = fit(entry)
+        if entry.get("surface", "plane") != "plane":
+            fits.append((entry["surface"], got[1]))
+        return got
+
+    def solve(bodies, pairs, *, normals=None, **kwargs):
+        normals = list(normals)
+        last = normals[-1]
+
+        def asked(*args, **kw):
+            last(*args, **kw)
+            raise Asked
+        asked.takes_faces = getattr(last, "takes_faces", False)
+        normals[-1] = asked
+        return real(bodies, pairs, normals=normals, **kwargs)
+    monkeypatch.setattr(engine, "solve_matched_contact_3d", solve)
+    monkeypatch.setattr(cad_structure, "face_fit", face_fit)
+    try:
+        out = cad_study.run(doc, shapes.STUDY, h, jobs=Jobs(), reuse=False)
+    except Asked:
+        return "asked", fits
+    finally:
+        monkeypatch.setattr(engine, "solve_matched_contact_3d", real)
+        monkeypatch.setattr(cad_structure, "face_fit", fit)
+    return dict(code=out.get("code"), params=out.get("params"), refused=out.get("refused")), fits
+
+
+@pytest.mark.parametrize("shape", sorted(SIZES))
+def test_no_correct_contact_run_is_refused_before_its_solve(native, in_process, monkeypatch, shape):
+    """Every shape, size and order reaches its solve: no check of section 11.8 before the solve refuses it. A fitted
+    face keeps its fit (its points fix its normal, section 11.5) on every analytic shape; the free-form face has none."""
+    failed = []
+    for order in ORDERS:
+        doc, _ = shapes.SHAPES[shape](order)
+        for h in SIZES[shape]:
+            got, fits = normals_only(monkeypatch, doc, h)
+            if got != "asked":
+                failed.append((order, h, got))
+            elif shape != "free_form" and any(reason is not None for _, reason in fits):
+                failed.append((order, h, fits))
+    assert not failed, failed
+
+
+SOLVED = {"tilted_plane": (5.0, 2), "rotated_instances": (5.0, 1), "shallow_arc": (2.0, "curved"),
+          "narrow_band_pin": (5.0, 1), "cone_tip": (1.5, 1), "small_fillet": (5.0, 2), "ball_seat": (3.0, "curved"),
+          "torus": (2.0, 1), "free_form": (3.0, 2), "round_rim_disc": (5.0, "curved"), "round_rim_washer": (2.0, "curved")}
+
+
+@pytest.mark.parametrize("shape", sorted(SOLVED))
+def test_each_shape_solves_and_passes_the_checks_after_its_solve(native, shape):
+    """One size and order per shape solved to its end: it passes every check of section 11.8 (the tilted plane's
+    normal force is its load over the cosine of its angle)."""
+    h, order = SOLVED[shape]
+    doc, load = shapes.SHAPES[shape](order)
+    out = cad_study.run(doc, shapes.STUDY, h, jobs=Jobs(), reuse=False)
+    assert out.get("ok"), {k: out.get(k) for k in ("code", "params", "refused")}
+    (contact,) = out["record"]["values"]["contacts"].values()
+    if load is not None:
+        assert contact["force_n"][1] == pytest.approx(load, rel=1e-9)
+
+
+@pytest.mark.parametrize("theta", [5.0, 20.0, 45.0, 60.0])
+@pytest.mark.parametrize("order", [1, 2])
+def test_blocks_meeting_on_a_tilted_plane_carry_the_load_over_the_cosine(native, order, theta):
+    """Section 11.8 compares a plane's normals exactly, to rounding: two blocks meeting on a plane tilted by theta, 200
+    N down on the upper one held along x, solved at h 3 mm; the pair carries the 200 N, its normal force 200 /
+    cos(theta) (frictionless statics)."""
+    import math
+    doc, load = shapes.tilted_plane(order, theta)
+    out = cad_study.run(doc, shapes.STUDY, 3.0, jobs=Jobs(), reuse=False)
+    assert out.get("ok"), {k: out.get(k) for k in ("code", "params", "refused")}
+    (contact,) = out["record"]["values"]["contacts"].values()
+    assert contact["force_n"][1] == pytest.approx(load, rel=1e-9)
+    assert contact["normal_force_n"] == pytest.approx(load / math.cos(math.radians(theta)), rel=1e-9)
