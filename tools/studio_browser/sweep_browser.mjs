@@ -8,6 +8,7 @@
 //   node tools/studio_browser/sweep_browser.mjs http://127.0.0.1:8773 [out-dir]
 // The check that kills a server starts one of its own, on a free port and with a folder of its own for the runs.
 // Checks (written before the code, 2027-01-01):
+//  choice    an example chosen after another stays when the answer to the first comes last.
 //  keyboard  DS-7: with the keyboard alone an example is chosen, its values typed, all points solved, one shown, the table
 //            downloaded (the bytes of sweep.csv), another sweep started and stopped; a button that has the focus keeps it as
 //            the table grows.
@@ -109,6 +110,18 @@ const wordsOf = page => page.evaluate(() => {
 });
 const inKorean = texts => texts.filter(t => /[A-Za-z]{2,}/.test(t) && !/[가-힣]/.test(t) && !/^[-+\d.e]+ ?[A-Za-zµ/^0-9 ()]*$/.test(t));
 const inEnglish = texts => texts.filter(t => /[가-힣]/.test(t) && t !== '한국어');
+
+await check('choice', async (page, d) => {
+  const held = []; let asked = null; const wait = new Promise(r => { asked = r; });
+  await page.route('**/api/sweep/examples/slab', async route => { held.push(route); asked(); });   // its answer comes last
+  await page.selectOption('#example', 'slab'); await wait;
+  await page.selectOption('#example', 'strip'); await page.waitForFunction(() => document.getElementById('document-name').textContent === 'multiphysics_joule_thermoelastic_strip.json', null, {timeout: 15000});
+  const late = page.waitForResponse(r => r.url().endsWith('/examples/slab'));
+  for (const route of held) await route.continue();
+  await (await late).finished(); await page.waitForTimeout(700);
+  d.shown = await page.evaluate(() => [document.getElementById('example').value, document.getElementById('document-name').textContent]);
+  return d.shown[0] === 'strip' && d.shown[1] === 'multiphysics_joule_thermoelastic_strip.json';
+});
 
 await check('keyboard', async (page, d) => {
   const old = (await state(page))?.run ?? null;              // a run of before: this computer keeps them
