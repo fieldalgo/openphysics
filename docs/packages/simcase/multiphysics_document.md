@@ -1201,6 +1201,13 @@ the temperature and the stress of every voltage. Studio does the same on its [sw
   The points' arrays and the order in every file do not depend on the number of workers. The `reused` lists and `log.txt` can: which
   physics a process had solved before depends on the points it got. That changes no other file.
   On macOS the last bits of the arrays can differ: seen there in the temperature of a sweep with a loop, solved with two workers and without.
+- **A sweep that was ended.** `simcase run model.json -o volts --resume` goes on in the folder `volts` of a run that was interrupted, killed or
+  ended by an error: it keeps the points that are there and solves the others, and those refused for lack of memory. It takes `--workers` too, whatever the
+  first run had. The folder is then that of a run in one go but for the times, the `reused` lists and the log of the first point after the break, which
+  solves what the others use again. While points are left the folder has `unfinished.json`, which names the version of simcase that solves it. The command
+  refuses, with the reason and without a change to the folder: a document that is not the folder's `model.json` byte for byte; another version of simcase;
+  a folder without that file, such as one that Python or Studio wrote, or an older version; and one that a process is still solving. Where nothing is left
+  it says so. A folder that does not exist is a new run.
 - **Threads.** The command line and every worker use one BLAS thread. Python without `workers` uses the threads of its
   environment, and some results, such as optical modes, then differ in their last digits from those of one
   thread. For equal bits set `OPENBLAS_NUM_THREADS=1` before Python starts.
@@ -1257,7 +1264,7 @@ point. Its `study` has the `parameter`, the `values` in SI and the `points`, in 
 `point_<k>` is always a whole result. What a point is told
 is added to the sweep's `diagnostics` as `point k (value): …`, once per code and path; each
 point's own `summary.json` has all of it. The warnings are not given as Python warnings. The output folder must not exist yet, so no point of an
-earlier sweep can be taken for one of this; only [`resume=True`](#python) goes on in one. A point that could not be saved whole is left as
+earlier sweep can be taken for one of this; only `--resume` and [`resume=True`](#python) go on in one. A point that could not be saved whole is left as
 `point_<k>.partial`. With workers it is removed, unless the sweep's own process was killed.
 
 Checks S1 to S11, fixed before the sweep was written
@@ -1324,18 +1331,19 @@ Checks of a swept material value and of a swept convection or radiation, fixed b
 | M8 a swept material value with two workers | without workers | byte for byte | the same |
 | M9 the sweeps that were taken before | S1 to S11, C1 to C11, P1 to P8 | their tests, unchanged | passed; one row that said that a material value is refused was changed |
 
-Checks of `simcase run --resume`, fixed before it was written (`tests/simcase/test_run_resume.py`). "In one go" is `simcase run` of the same document
+Checks of `simcase run --resume`, fixed before it was written
+([`tests/simcase/test_run_resume.py`](../../../tests/simcase/test_run_resume.py); measured on Linux x86-64, 2027-01-02). "In one go" is `simcase run` of the same document
 in a new folder:
 
 | Check | Reference | Threshold | Measured |
 |---|---|---|---|
-| R1 a run that was killed or interrupted in the middle, without workers and with two, then `--resume` | the folder in one go | every array byte for byte, every other file the same but for the times, the `reused` lists and the log of the first point after the break | not measured yet |
-| R2 the points that had ended | their files before | not one written again | not measured yet |
-| R3 the folder of another document, of another version of simcase, of a version it does not name, one that a process is solving, one of no sweep; a document without a sweep | refused with the reason, exit code 1 (2 for the document) | no file changed | not measured yet |
-| R4 a folder with nothing left | says so; the exit code of the run in one go | no file changed | not measured yet |
-| R5 a folder that does not exist | the run without `--resume` | the same | not measured yet |
-| R6 `simcase run` without `--resume` | the version before | the same files when it ends by itself with no point left, the same refusals | not measured yet |
-| R7 a point refused for lack of memory | the folder in one go | solved again; as R1 | not measured yet |
+| R1 a run that was killed or interrupted in the middle, without workers and with two, then `--resume` | the folder in one go | every array byte for byte, every other file the same but for the times, the `reused` lists and the log of the first point after the break | the same |
+| R2 the points that had ended | their files before | not one written again | as stated |
+| R3 the folder of another document, of another version of simcase, of a version it does not name, one that a process is solving, one of no sweep; a document without a sweep | refused with the reason, exit code 1 (2 for the document) | no file changed | as stated |
+| R4 a folder with nothing left | says so; the exit code of the run in one go | no file changed | as stated |
+| R5 a folder that does not exist | the run without `--resume` | the same | the same |
+| R6 `simcase run` without `--resume` | the version before | the same files when it ends by itself with no point left, the same refusals | the same; one that ended with points left has `unfinished.json` too |
+| R7 a point refused for lack of memory | the folder in one go | solved again; as R1 | as stated |
 
 ## Results: `multiphysics-run-v1`
 

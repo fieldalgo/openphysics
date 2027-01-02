@@ -499,7 +499,7 @@ their messages as raised. Warnings and infos are in `.diagnostics`, not in `str(
 
 ```bash
 python -m simcase validate model.json [--json] [--strict]
-python -m simcase run model.json [-o out] [-q] [--strict]
+python -m simcase run model.json [-o out] [-q] [--strict] [--workers N] [--resume]      # the last two: a multiphysics sweep
 python -m simcase explain model.json [--json]
 python -m simcase fix model.json [--in-place]
 python -m simcase optimize spec.json [-o out] [--json] [--workers N] [--strict]
