@@ -743,6 +743,20 @@ Friction; large sliding; faces that do not touch at the start, and so a gap that
 fit; contact of a body with itself; bolt preload; contact in `modes` (prestress) and in `thermo_structural`; a heat or
 current conductance that depends on the pressure; dynamics.
 
+Known limits of what is solved:
+
+- **Without a factor.** A large run solved without a factor (MINRES, section 11.10) whose contact states do not settle
+  is still refused `contact_settle`: the state of the least energy (section 11.6) is taken only where the contact's
+  matrix is factored.
+- **A small face pressed nearly whole.** Where nearly all of a small face presses, such as the tip of a cone in its
+  seat, the force follows the statics of the load applied, but the approach and the largest pressure can be far off on
+  a coarse mesh, and no warning is given: the patch rules read the patch as covering the face. Measured at order 2 on
+  a cone of radius 0.1 mm and 1 mm long whose lowest 0.3 mm sit in a seat, loaded on its collar's top: in a seat of
+  outer radius 4.1 mm at h 1 mm, with 4 of the face's 7 vertices pressing, the cone's top moved 142 µm per newton; in
+  a seat of outer radius 0.4 mm it moved 1.61, 1.24 and 1.11 µm per newton at h 1, 0.1 and 0.05 mm, with a largest
+  pressure of 1.17, 0.96 and 1.31 GPa per newton, none of them warned. At h 0.035 mm (8 elements along the seated
+  length) the run did not finish in its time.
+
 ### 11.13 Who changes what
 
 | Part | Changes |
