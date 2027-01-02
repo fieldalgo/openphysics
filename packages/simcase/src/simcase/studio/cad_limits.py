@@ -549,8 +549,8 @@ def before_meshing_refusal(estimate, kinds, steps=0, once=False, volume=None, gr
         if unknowns > MAXIMUM_UNKNOWNS_P2:
             whole = math.ceil(unknowns)
             return _refused("CAD_MESH_LIMIT", f"Second-order elements would need about {whole:,} unknowns, over "
-                            f"the {MAXIMUM_UNKNOWNS_P2:,} the solver takes; use a larger mesh size or element "
-                            "order 1.", reason="unknowns", estimate=whole, limit=MAXIMUM_UNKNOWNS_P2, element_order=2,
+                            f"the {MAXIMUM_UNKNOWNS_P2:,} the solver takes; use a larger mesh size"
+                            f"{'' if kinds == ['buckling_p2'] else ' or element order 1'}.", reason="unknowns", estimate=whole, limit=MAXIMUM_UNKNOWNS_P2, element_order=2,
                             tetrahedra=math.ceil(estimate),
                             **({} if volume is None else {"volume_tetrahedra": math.ceil(volume)}),
                             **({} if graded_share is None else {"graded_share": graded_share}))
@@ -573,8 +573,8 @@ def after_meshing_refusal(kinds, tetrahedra, nodes, steps=0, edges=None):
         unknowns = 3 * (int(nodes) + int(edges))
         if unknowns > MAXIMUM_UNKNOWNS_P2:
             return _refused("CAD_RESULT_LIMIT", f"Second-order elements on this mesh have {unknowns:,} unknowns, "
-                            f"over the {MAXIMUM_UNKNOWNS_P2:,} the solver takes; use a larger mesh size or element "
-                            "order 1.", reason="unknowns", values=unknowns, limit=MAXIMUM_UNKNOWNS_P2,
+                            f"over the {MAXIMUM_UNKNOWNS_P2:,} the solver takes; use a larger mesh size"
+                            f"{'' if kinds == ['buckling_p2'] else ' or element order 1'}.", reason="unknowns", values=unknowns, limit=MAXIMUM_UNKNOWNS_P2,
                             element_order=2)
     unknowns = 3 * (int(nodes) + int(edges)) if second_order(kinds) and edges is not None else None
     expected, limit = memory_mb(kinds, tetrahedra, nodes, steps, unknowns), limit_mb()
