@@ -1,0 +1,8 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/galerkin/test_thermal_buckling3d.py": 15.0,
+   "tests/simcase/test_thermal_buckling_warning.py": 15.0
+  }
+ }
+}

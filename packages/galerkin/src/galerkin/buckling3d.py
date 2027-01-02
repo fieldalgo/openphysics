@@ -73,7 +73,7 @@ FIRST_ITERATIONS = 20
 LM_LIMIT = 256
 #: (points, weights) of the positive degree-5 rule used for K_sigma on ten-node tetrahedra
 RULE14 = _rule14()
-_N14, _D14 = tet10_basis(RULE14[0])
+N14, D14 = tet10_basis(RULE14[0])
 
 
 @dataclass(frozen=True, eq=False)
@@ -107,7 +107,7 @@ def prestress_state(mesh, *, youngs_modulus, poisson_ratio, prestress_displaceme
     if isinstance(mesh, Mesh3D):
         return np.asarray(static.stress, dtype=float)[:, None], static        # one point: the element stress
     bulk = QuadraticBulk(mesh, youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio)
-    grad = np.einsum("qak,tkj->tqaj", _D14, bulk.gradients)             # (T, Q, 10, 3)
+    grad = np.einsum("qak,tkj->tqaj", D14, bulk.gradients)             # (T, Q, 10, 3)
     u = np.asarray(static.displacement, dtype=float)[mesh.tets]          # (T, 10, 3)
     du = np.einsum("tqaj,tai->tqij", grad, u)                            # d u_i / d x_j
     strain = (du + du.swapaxes(-1, -2)) / 2
@@ -117,7 +117,7 @@ def prestress_state(mesh, *, youngs_modulus, poisson_ratio, prestress_displaceme
                                 positive=False)
         delta = np.asarray(temperature, dtype=float) - float(stress_free_temperature)
         local = bulk.thermal_strain(delta, alpha)                        # (T, 10)
-        strain = strain - np.einsum("qa,ta->tq", _N14, local)[:, :, None, None] * np.eye(3)
+        strain = strain - np.einsum("qa,ta->tq", N14, local)[:, :, None, None] * np.eye(3)
     trace = np.trace(strain, axis1=-2, axis2=-1)
     sigma = (bulk.lame[:, None, None, None] * trace[:, :, None, None] * np.eye(3)
              + 2 * bulk.shear[:, None, None, None] * strain)
@@ -131,7 +131,7 @@ def geometric_stiffness(mesh, sigma):
         grad, weights, tets = gradients[:, None], volumes[:, None], mesh.tets      # one point
     else:
         gradients, volumes = _elasticity3d.element_geometry(mesh.linear_mesh)
-        grad = np.einsum("qak,tkj->tqaj", _D14, gradients)
+        grad = np.einsum("qak,tkj->tqaj", D14, gradients)
         weights, tets = volumes[:, None] * RULE14[1][None, :], mesh.tets
     scalar = np.einsum("tq,tqai,tqij,tqbj->tab", weights, grad, sigma, grad)   # (T, n, n)
     n = tets.shape[1]
@@ -169,7 +169,7 @@ def _stress_limit(mesh, sigma, youngs_modulus, poisson_ratio):
     return 1 / level, where
 
 
-def _definite(matrix):
+def definite_factor(matrix):
     """The LU of a sparse symmetric matrix with diagonal pivots if it is positive definite, else None (Sylvester: the
     pivots have the signs of the eigenvalues; for a definite matrix the factorization needs no pivoting)."""
     try:
@@ -185,12 +185,12 @@ def _inverse(minus_ksigma, stiffness, count, limit):
     above, shift, factor = limit, limit, None
     while factor is None:
         above, shift = shift, shift / 16
-        factor = _definite(stiffness - shift * minus_ksigma)
+        factor = definite_factor(stiffness - shift * minus_ksigma)
         if shift < 1e-16 * limit:
             raise ValueError("the supported stiffness is not positive definite; check the supports and the mesh")
     while above > 2 * shift:
         middle = float(np.sqrt(above * shift))
-        closer = _definite(stiffness - middle * minus_ksigma)
+        closer = definite_factor(stiffness - middle * minus_ksigma)
         above, shift, factor = (middle, shift, factor) if closer is None else (above, middle, closer)
     size = stiffness.shape[0]
     inverse = LinearOperator(stiffness.shape, matvec=lambda x: -shift * factor.solve(x), dtype=float)
@@ -240,7 +240,7 @@ def largest_theta(minus_ksigma, stiffness, count, limit=None, dissected=None):
         except ArpackError as exc:
             if not stalled(exc):
                 raise
-            if limit is not None and not checked and _definite(stiffness - limit * minus_ksigma) is not None:
+            if limit is not None and not checked and definite_factor(stiffness - limit * minus_ksigma) is not None:
                 raise NoPositive from None
             checked = True
             continue

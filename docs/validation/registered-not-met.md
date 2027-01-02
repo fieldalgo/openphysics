@@ -4913,6 +4913,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "it is the largest nodal error on irregular meshes, and why it falls short was not isolated"
   - **Next action:** not documented
   - **Impact:** Steady heat, then thermal stress, on a 3D component (`mechanics.thermoelastic3d`): not established: "P1 e_σ ≥ 0.8, e_u ≥ 1.7"
+- **Item** ([Buckling of a thin part](../packages/simcase/mechanics_thermoelastic3d.md#buckling-of-a-thin-part)): Check: TW3 cost where nothing is thin; Case: blocks of 2,304 to 165,888 tetrahedra and a strip 3 mm thick; Threshold: no second solve; 2 % of the run; Measured: no second solve; 0.2 to 0.4 % at `element_order` 2, **1.8 to 6.5 % (3 to 200 ms) with linear tetrahedra: registered, not met**
+  - **Cause:** "follows a ray inwards from every outer face, which takes milliseconds"
+  - **Next action:** not documented
+  - **Impact:** Steady heat, then thermal stress, on a 3D component (`mechanics.thermoelastic3d`): not established: "TW3 cost where nothing is thin"
 
 ### [mechanics_transient_thermoelastic3d.md](../packages/simcase/mechanics_transient_thermoelastic3d.md)
 

@@ -34,7 +34,7 @@ import warnings
 import numpy as np
 
 from physmat.kernels import told_apart
-from . import (_response_points, _small_strain, _stiff_cells, anisotropic3d, fatigue_life, fluid_load3d,
+from . import (_response_points, _small_strain, _stiff_cells, _thermal_buckling, anisotropic3d, fatigue_life, fluid_load3d,
                mechanics_connections3d as connected, mesh3d_hexahedra, mesh3d_locking, mesh_file, thermal3d as t3, thermal3d_natural)
 from .diagnostics import DocumentError
 from .registry import PhysicsKind, register
@@ -1326,6 +1326,7 @@ def _elastic(doc, mesh, fixed, mech_kwargs, temperature, how, t0, instead="eleme
     _stiff_cells.note(doc, mesh, solid, mech_kwargs, "mesh.element_size", instead,
                       scale=0.0 if loaded else _stiff_cells.thermal_stress(mech_kwargs, temperature))
     _small_strain.note_cells(doc, mesh.nodes, mesh.tets, solid.displacement)
+    _thermal_buckling.note(doc, mesh, solid.stress, mech_kwargs, temperature)
     return solid, t_solve
 
 
@@ -1397,6 +1398,7 @@ def _solve_p2(doc, mesh, route, built, t_mesh, verbose):
     t_solve = time.perf_counter() - t0
     _check_solved(name, solid, fixed, load_scale(mesh, heat.temperature, mech_kwargs))
     _small_strain.note_cells(doc, mesh.nodes, mesh.tets, solid.displacement)
+    _thermal_buckling.note(doc, mesh, solid.stress, mech_kwargs, temperature)
     result = Mechanics3DP2RunResult(doc, mesh, heat, solid, route, heat_kwargs, by_key, supports,
                                     {"mesh": t_mesh, "solve": t_solve}, built, axes, quadratic)
     i = result.maximum_displacement_node
