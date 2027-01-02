@@ -57,8 +57,10 @@ With `"minres"` or
   - MINRES stops on the preconditioned residual, so the result is checked on the true residual: it is accepted when
     `||b - K x||_2 <= 10 relative_tolerance ||b||_2`. Otherwise MINRES restarts from its last iterate with a
     smaller tolerance, `rtol <- max(rtol (10 relative_tolerance / r) / 10, eps)`, until 5,000 iterations in total.
+  - **Regions of different viscosity are solved without restarts** ([why, and how far it reaches](#minres-across-a-viscosity-contrast)). There a result must also
+    have a small residual in the norm of the preconditioner, which weighs each fluid with its own viscosity.
   - An enclosed flow runs on the singular system (no multiplier) and the pressure is shifted to zero mean.
-- **`solver="minres-amg"`** is the same MINRES, restart rule and acceptance with a cheaper velocity block: `P_v` is one
+- **`solver="minres-amg"`** is the same MINRES, restarts and acceptance with a cheaper velocity block: `P_v` is one
   smoothed-aggregation V-cycle of PyAMG per velocity component (symmetric block Gauss–Seidel smoothing, the constant
   near-null vector, every option explicit, no random draw), built on the same restricted scalar stiffness. It needs
   the optional PyAMG extra (`pip install "galerkin[amg]"`), otherwise `AMGUnavailableError`. It reaches 1,071,949
@@ -77,7 +79,8 @@ Refusals:
   uncertain by more than `1e-4` of the largest speed. The solve does not depend on the units. A thin part joined to a thick one
   and a very large viscosity contrast can still be refused
   ([Units and thin domains](stokes.md#units-and-thin-domains); measured in 2D);
-- a MINRES run whose true residual is still above `10 relative_tolerance` after 5,000 iterations, or a
+- a MINRES run whose true residual is still above `10 relative_tolerance` after 5,000 iterations (across a viscosity contrast also one that
+  restarts no longer improve), or a
   `relative_tolerance` outside (0, 1);
 - a disconnected mesh, non-exterior or empty tags, a tag with every component `None`;
 - a non-positive viscosity, and text for a quantity (TypeError).
@@ -293,6 +296,40 @@ thread with identical results, and reproduced independently.
 - **Test runtime.** The default run takes about 1 minute, and the MINRES tests about 1.5 minutes more. The MINRES slow
   tests take about 17 minutes on one thread, and the factor-without-dropping check about 7 minutes. The n = 16 levels are in the slow job: about 10
   minutes and 9 GB each.
+
+### MINRES across a viscosity contrast
+
+Until 2027-01-02 `"minres"` and `"minres-amg"` stopped at 5,000 iterations on a small inclusion 1e4 times more viscous than the fluid around it, and two layers of ratio 1e6 came back
+2.1e-4 off. Neither was the preconditioner's fault:
+
+- **Restarts.** SciPy's `minres` stops on an estimate that puts velocity and pressure in one norm. Across a contrast that is long before the tolerance, and it was restarted 310 times.
+  Each restart forgets the few slow modes that a contrast makes. Without restarts the same preconditioner needs 440 iterations.
+- **The wrong residual.** `||b - K x||` is made by the viscous fluid. An error of the thin one does not show in it. The residual in the norm of the preconditioner shows it.
+
+Where the viscosities differ, MINRES now goes on until both residuals are small, and computes both anew from the result before it accepts it. With one viscosity nothing changed, to the bit.
+**Earlier results with two or more viscosities change within the tolerance**: in the cases compared by up to 8e-6 of the largest velocity and 1.1e-5 of the largest pressure, and by 2.1e-4 in the layers of ratio 1e6, which were wrong.
+
+Registered before the runs: documents solved with `"minres-amg"` against the direct solve; velocity, pressure, flow rates, wall shear stress and dissipation each within 1e-4 of their largest value.
+
+| Case | Ratio | Iterations | Largest difference |
+|---|---|---|---|
+| a cube in a duct | 2 | 230 | 7e-10 |
+| | 1e4 | 440 | 4e-10 |
+| a block off the axis | 3e5 | 855 | 4e-11 |
+| the same, less viscous | 1e-6 | 1,020 | 1.4e-7 |
+| the same, `relative_tolerance` 1e-8 | 1e-2 | 270 | 1.2e-7 |
+| two layers | 1e2 (tolerance 1e-8), 1e4, 1e6 | 170, 220, 210 | 9e-7, 9e-8, 6e-7 |
+| three layers | 1 : 1e6 : 1e3 | 520 | 3e-8 |
+| a post from wall to wall | 1e6 | 350 | 3e-10 |
+| four cubes in a lid-driven box | 1e5 | 1,766 | 4e-11 |
+| eight cubes in a duct | 1e6 | 3,657 | 3e-10 |
+
+- **Many separate inclusions are the limit.** Each adds a few slow modes. Sixteen cubes of ratio 1e-6 were to meet the bound too. **Registered, not met:** MINRES stopped at 5,000 iterations and refused; no wrong flow came back.
+  32 cubes of ratio 1e6 were refused as well. Use `solver="direct"` there.
+- An iteration takes the same time as before.
+- Three other weightings were measured and not taken: the pressure mass over the viscosity without lumping, its diagonal, and the velocity block scaled by its diagonal. On the cube of ratio 1e4 they need 440, 430 and 550 iterations against 430.
+
+Tests: `tests/galerkin/test_stokes3d_contrast.py`, `tests/simcase/test_flow3d_iterative.py`.
 
 ### Iterative solver (MINRES with an AMG velocity block)
 

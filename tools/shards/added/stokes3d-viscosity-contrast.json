@@ -1,0 +1,7 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/galerkin/test_stokes3d_contrast.py": 28
+  }
+ }
+}

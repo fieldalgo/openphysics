@@ -330,7 +330,7 @@ warning W-P1-LOCKING at mesh.subdivision_count
 | `W-CREEPING-INERTIA` | 느린 흐름이 뺀 관성이 압력 강하를, 압력을 준 경우에는 유량을 바꿀 만큼 큼. | 같은 `mass_density`로 `flow.navier_stokes2d`나 `flow.navier_stokes3d`를 쓰세요 | [flow2d › 느린 흐름이 빼는 관성](../packages/simcase/flow2d.md#느린-흐름이-빼는-관성) |
 | `W-LAMINAR-LIMIT` | 관이나 채널의 레이놀즈 수가 층류 범위를 넘어, 층류 답이 실제 압력 손실이 아닐 수 있음. | 여기서 실제 흐름은 대개 난류입니다. 압력 손실은 난류 모델이나 실측 자료로 구하세요. 2D 유동 종류가 내고, 유체가 곧은 채널 하나이면 2D 켤레 열전달 종류(정상과 과도; [켤레 열전달](../packages/simcase/conjugate_heat.md#한계) 참고)도 냅니다 | [flow2d › 관과 채널의 레이놀즈 수](../packages/simcase/flow2d.md#관과-채널의-레이놀즈-수) |
 | `W-PRESSURE-UNCERTAIN` | 유동의 압력이나 그 압력에서 얻은 힘이 반올림 때문에 믿을 만하지 않음. 몹시 얇은 채널이나 크게 다른 점도가 있을 때 생김. | 압력은 메시지가 말하는 크기까지만 믿으세요. 얇은 부분을 두껍게 하거나 점도 차를 줄이세요 | [flow3d › 결과](../packages/simcase/flow3d.md#결과) |
-| `W-ITERATIVE-VISCOSITY-CONTRAST` | 영역의 점도 차이가 커서 반복 유동 풀이의 속도 오차가 직접 풀이 대비 1e-4를 넘게 측정됨. | `solver`를 `"direct"`로 하세요 | [flow3d › 경고](../packages/simcase/flow3d.md#경고) |
+| `W-ITERATIVE-VISCOSITY-CONTRAST` | 영역의 점도가 1e6배 이상 다름: 반복 유동 풀이가 수렴하지 못하고 멈출 수 있음. | `solver`를 `"direct"`로 하세요 | [flow3d › 경고](../packages/simcase/flow3d.md#경고) |
 | `W-ITERATIVE-STRETCHED-CELLS` | 메시에 반복 유동 풀이를 검증한 범위보다 늘어난 셀이 있음: 수렴하지 못하고 멈출 수 있음. | `solver`를 `"direct"`로 하거나, 변의 길이가 고른 셀을 쓰세요 | [flow3d › 경고](../packages/simcase/flow3d.md#경고) |
 | `W-DIRECT-SOLVE-COST` | 이 크기의 직접 풀이는 오래 걸리거나 메모리가 많이 들 것으로 추정됨: 반복 풀이로 끝낼 수 있음. | 메모리나 시간이 모자라면 반복 `solver`나 더 거친 메시를 쓰세요 | [flow3d › 경고](../packages/simcase/flow3d.md#경고) |
 | `W-THIN-FILM` | 얇은 막 해석이 모델이나 메시의 한계를 벗어남. 어느 것인지는 메시지에 있음. | 메시지가 말하는 수를 요약의 `validity`에서 그 한계와 비교하세요 | [document_format › 교차 검사와 extent 줄](../packages/simcase/document_format.md#교차-검사와-extent-줄) |

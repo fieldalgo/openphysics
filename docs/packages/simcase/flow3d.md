@@ -176,9 +176,9 @@ iterative solvers are validated up to Re 100.
   measure and the limit are galerkin's (`galerkin.navier_stokes3d.cell_stretch`, `STRETCH_LIMIT`). The iterative
   solvers are not validated on such cells and may stop without converging; use `"direct"`.
 - **`W-ITERATIVE-VISCOSITY-CONTRAST`:** with an iterative solver, regions whose viscosities differ by 1e6 or more get
-  this warning at `physics.<name>.solver`. There the velocity error was measured above 1e-4 of the direct solve's
-  even at the default tolerance (V1a: 2.1e-4 at 1e6); use `"direct"`. The threshold was registered at 1e7 and moved
-  to 1e6 after that measurement (post hoc, 2026-12-23).
+  this warning at `physics.<name>.solver`. `"minres-amg"` is right there, but many separate regions can stop it at its iteration limit, and it then refuses
+  ([what was measured](../galerkin/stokes3d.md#minres-across-a-viscosity-contrast)); `"gmres"` stops without converging. Use `"direct"`. The threshold was registered at 1e7 and moved to 1e6 when V1a came back
+  2.1e-4 off (post hoc, 2026-12-23); since 2027-01-02 V1a is met.
 
 ### Times and memory
 
@@ -211,10 +211,10 @@ The criteria were registered before the code, in `tests/simcase/test_flow3d_iter
 | W: the stretched-cell warning on a layer ten times thinner than the element size, silent on the duct and with direct | as stated | pass |
 | G: each iterative path twice in a process and in a fresh process | identical bytes | pass |
 | D0: documents without `solver` | identical bytes to before | pass |
-| V1a (R7): two equal layers of a 3 × 2 × 1 mm box (19,881 unknowns; first run on 24,273 unknowns: 1.3e-5, 1.8e-6, 1.7e-4), viscosity ratio r, `"minres-amg"` at the largest tolerance the rule allows, against direct | each ≤ 1e-4 | r = 1e2: 1.0e-5; r = 1e4: 3.1e-6; r = 1e6: 2.1e-4, **registered, not met** |
+| V1a (R7): two equal layers of a 3 × 2 × 1 mm box (19,881 unknowns), viscosity ratio r, `"minres-amg"` at the largest tolerance the rule allows, against direct | each ≤ 1e-4 | r = 1e2: 9.2e-7; r = 1e4: 9.2e-8; r = 1e6: 5.5e-7 (until 2027-01-02 1.0e-5, 3.1e-6 and 2.1e-4, the last above the bound) |
 | V1b (R7): a tolerance above the rule | `E-DOMAIN` at `relative_tolerance`, no solve | pass |
 | V2 (R7, threshold post hoc 1e6): the contrast warning at r = 1e6, both solvers; silent at r = 1e5 | as stated | pass |
-| V3 (R7): a 0.25 mm cube 1e4 times more viscous in the duct, `"minres-amg"` at the default tolerance (slow) | each ≤ 1e-4 | refused: MINRES stops at 5,000 iterations (residual 1.8e-8 against 1e-9), `E-DOMAIN` at the solver; no wrong field returned. **Registered, not met** |
+| V3 (R7): a 0.25 mm cube 1e4 times more viscous in the duct, `"minres-amg"` at the default tolerance | each ≤ 1e-4 | 4.1e-10 in 440 iterations (until 2027-01-02 refused after 5,000) |
 | V4 (R7): `"gmres"` on the layers at r = 1e2, 1e4, 1e6 (slow) | reported | r = 1e2: 3.7e-8; r = 1e4 and 1e6: refused, GMRES stalls at 1,000 iterations; no wrong field returned |
 
 ## Mesh once, solve on it (Python)
@@ -347,7 +347,7 @@ an oblique force and is not met: across a stress-free end the pressure is unifor
   element size that is small enough.
 - With `"direct"`, memory grows quickly with size (the duct at h = 0.125 mm, 165,700 unknowns, needed more than
   11 GiB). The iterative solvers are not validated above Re 100, nor on cells stretched beyond 4:1. Across
-  viscosity contrasts they lose accuracy or stop: MINRES is 2.1e-4 off at a ratio of 1e6, and both stop on a small
-  very viscous inclusion or at ratios from 1e4 (GMRES).
+  viscosity contrasts `"minres-amg"` refuses when many separate regions need more than 5,000 iterations, and `"gmres"` stops on
+  ratios from 1e4.
 - No slip (free) velocity components, no outflow stabilization (a stress-free outlet with backflow is solved
   as written), no continuation in Reynolds number.

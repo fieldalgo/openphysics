@@ -100,7 +100,8 @@ MAXIMUM_RELATIVE_TOLERANCE = 1e-6
 #: R7 V1: with viscosity ratio r a document may set relative_tolerance at most max(TOLERANCE_FLOOR, 1e-6 / r)
 TOLERANCE_FLOOR = 1e-10
 #: R7 V2: from this viscosity ratio an iterative solve gets W-ITERATIVE-VISCOSITY-CONTRAST. Post hoc (2026-12-23): 1e6,
-#: not the registered 1e7, because V1a measured MINRES 2.1e-4 off the direct solve at r = 1e6 (bound 1e-4)
+#: not the registered 1e7, because V1a measured MINRES 2.1e-4 off the direct solve at r = 1e6 (bound 1e-4). MINRES is right there since
+#: 2027-01-02; the threshold stays, because many separate regions can still stop it at its iteration limit
 VISCOSITY_CONTRAST_WARNING = 1e6
 SCHUR_COMPLEMENTS = ("lsc", "pressure_mass")
 #: a name through which less than this share of the largest flow rate passes has no pressure loss of its own (a wall that leaks a little)
@@ -276,9 +277,10 @@ def check_viscosity_contrast(doc, kind, viscosity):
                     '"solver": "direct"', f"{path}.relative_tolerance", "E-DOMAIN")
     if ratio >= VISCOSITY_CONTRAST_WARNING:
         found = Diagnostic("W-ITERATIVE-VISCOSITY-CONTRAST", f"{path}.solver",
-                           f"the regions' viscosities differ by a factor {ratio:.3g} (from {VISCOSITY_CONTRAST_WARNING:g} "
-                           f"on), where the {solver} solver's velocity error was measured above 1e-4 of the direct solve's "
-                           'even at its default tolerance; use "solver": "direct"')
+                           f"the regions' viscosities differ by a factor {ratio:.3g}. From {VISCOSITY_CONTRAST_WARNING:g} on "
+                           + ("many separate regions can stop the minres-amg solver at its iteration limit (it then refuses); "
+                              'use "solver": "direct" there' if solver == "minres-amg" else
+                              f'the {solver} solver stops without converging, as measured on two layers; use "solver": "direct"'))
         if not any(d.code == found.code and d.path == found.path for d in doc.diagnostics):
             doc.diagnostics.append(found)
     return ratio
@@ -828,7 +830,10 @@ def solve_reported(doc, quadratic, kwargs, tag_of, region_materials=None):
         raise DocumentError(f"{path}.solver: {exc}", path=f"{path}.solver", code="E-DEPENDENCY-MISSING") from exc
     except ValueError as exc:
         if str(exc).startswith("MINRES stopped"):
-            raise DocumentError(f'{path}.solver: {exc}. Use "solver": "direct", or a mesh without stretched cells',
+            mixed = len({float(v) for v in kwargs["dynamic_viscosity"].values()}) > 1
+            hint = ("; many separate regions of another viscosity need many iterations" if mixed else
+                    ", or a mesh without stretched cells")
+            raise DocumentError(f'{path}.solver: {exc}. Use "solver": "direct"{hint}',
                                 path=f"{path}.solver", code="E-DOMAIN") from exc
         raise DocumentError(f"{path}: {exc}", path=path, code="E-CONTRACT") from exc
 

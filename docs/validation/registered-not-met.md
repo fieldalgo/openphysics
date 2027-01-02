@@ -3266,6 +3266,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The cause is the fill cap, not the drop tolerance"
   - **Next action:** "Iteration growth with the factor without dropping (registered after the two failures above)."
   - **Impact:** 3D Stokes flow on Taylor–Hood tetrahedra: not established: "Iteration growth: 118, 145, 590 for n = 4, 8, 16 (gate: at most 3 times from n = 4 to 16, **not met**"
+- **Item** ([MINRES across a viscosity contrast](../packages/galerkin/stokes3d.md#minres-across-a-viscosity-contrast)): - **Many separate inclusions are the limit.** Each adds a few slow modes. Sixteen cubes of ratio 1e-6 were to meet the bound too. **Registered, not met:** MINRES stopped at 5,000 iterations and refused; no wrong flow came back. 32 cubes of ratio 1e6 were refused as well. Use `solver="direct"` there.
+  - **Cause:** "Each adds a few slow modes."
+  - **Next action:** "Use `solver="direct"` there."
+  - **Impact:** 3D Stokes flow on Taylor–Hood tetrahedra: not established: "Sixteen cubes of ratio 1e-6 were to meet the bound too."
 
 ### [stress_recovery.md](../packages/galerkin/stress_recovery.md)
 
@@ -4553,14 +4557,6 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "A meshloom mesh costs less at the same number of unknowns"
   - **Next action:** not documented
   - **Impact:** Steady 3D flow documents (`flow.stokes3d`, `flow.navier_stokes3d`): not established: "The registered bounds, 0.5 to 4 and 0.7 to 2.2, were not met"
-- **Item** ([Verification of the solver choice (2026-12-23)](../packages/simcase/flow3d.md#verification-of-the-solver-choice-2026-12-23)): Gate: V1a (R7): two equal layers of a 3 × 2 × 1 mm box (19,881 unknowns; first run on 24,273 unknowns: 1.3e-5, 1.8e-6, 1.7e-4), viscosity ratio r, `"minres-amg"` at the largest tolerance the rule allows, against direct; Bound: each ≤ 1e-4; Measured: r = 1e2: 1.0e-5; r = 1e4: 3.1e-6; r = 1e6: 2.1e-4, **registered, not met**
-  - **Cause:** not documented
-  - **Next action:** not documented
-  - **Impact:** Steady 3D flow documents (`flow.stokes3d`, `flow.navier_stokes3d`): not established: "r = 1e6: 2.1e-4"
-- **Item** ([Verification of the solver choice (2026-12-23)](../packages/simcase/flow3d.md#verification-of-the-solver-choice-2026-12-23)): Gate: V3 (R7): a 0.25 mm cube 1e4 times more viscous in the duct, `"minres-amg"` at the default tolerance (slow); Bound: each ≤ 1e-4; Measured: refused: MINRES stops at 5,000 iterations (residual 1.8e-8 against 1e-9), `E-DOMAIN` at the solver; no wrong field returned. **Registered, not met**
-  - **Cause:** "MINRES stops at 5,000 iterations (residual 1.8e-8 against 1e-9)"
-  - **Next action:** not documented
-  - **Impact:** Steady 3D flow documents (`flow.stokes3d`, `flow.navier_stokes3d`): not established: "a 0.25 mm cube 1e4 times more viscous in the duct"
 - **Item** ([Pressure loss](../packages/simcase/flow3d.md#pressure-loss)): With a given stress at both ends the loss is not quite the difference of the two, because the flow changes its profile there. In a duct of 200 × 50 µm under 100 Pa it was 98.4 Pa at a length of 400 µm and 99.4 Pa at 1000 µm. The registered 1 % was not met at 400 µm. It is not the mesh: with elements of half the size it is 98.6 Pa, while the loss between two sections away from the ends, at 100 and 300 µm, agrees with the series for a rectangular duct within 0.2 % and then 0.01 %. **In a short duct look at the loss between sections.** A plane gives the mean over its cut through the body, in Python:
   - **Cause:** "because the flow changes its profile there"
   - **Next action:** "In a short duct look at the loss between sections."

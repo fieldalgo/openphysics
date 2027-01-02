@@ -206,12 +206,10 @@ def test_v1a_minres_at_the_largest_allowed_tolerance_matches_direct(ratio):
     met = all(value <= 1e-4 for value in found.values())
     print(f"V1a r = {ratio:g}, tolerance {tolerance:g}, {len(it.mesh.tets)} tetrahedra: {found}; "
           f"linear iterations {it.solved.linear_iterations}; verdict {'met' if met else 'registered, not met'}")
-    # post hoc (2026-12-23): the warning starts at 1e6, the ratio where this test measured the bound exceeded
+    # post hoc (2026-12-23): the warning starts at 1e6, the ratio where this test measured the bound exceeded (2.1e-4) until
+    # MINRES judged the residual weighted by the viscosities too (2027-01-02); the rule and the bound are unchanged
     assert bool(contrast_warnings(it)) == (ratio >= 1e6)
-    if ratio < 1e6:
-        assert met, found
-    # r = 1e6 is registered, not met (velocity 1.7e-4 against 1e-4 at the default tolerance, measured 2026-12-23):
-    # reported, not asserted; the rule and the bound are unchanged
+    assert met, found
 
 
 def test_v1b_a_tolerance_above_the_rule_is_refused(monkeypatch):
@@ -257,23 +255,24 @@ def inclusion(solver=None):
     return data
 
 
-@pytest.mark.slow
 def test_v3_a_viscous_inclusion_at_the_default_tolerance_matches_direct():
-    """Registered, not met (2026-12-23): MINRES stops at its 5000-iteration limit (relative residual 1.8e-8 against
-    1e-9) and the run is refused. What must hold either way: no wrong field is returned silently, so the run either
-    agrees with direct within the bound or is refused with E-DOMAIN at the solver."""
-    from simcase import DocumentError
-    ref = solved(inclusion())
-    try:
-        it = solved(inclusion("minres-amg"))
-    except DocumentError as exc:
-        print("V3: registered, not met; refused:", exc.code, exc.path, str(exc)[:160])
-        assert (exc.code, exc.path) == ("E-DOMAIN", "physics.flow.solver") and '"direct"' in str(exc)
-        return
+    """Not met when registered (2026-12-23): restarted hundreds of times, MINRES stopped at its 5000-iteration limit and the run
+    was refused. Met since it goes on without restarts (2027-01-02)."""
+    ref, it = solved(inclusion()), solved(inclusion("minres-amg"))
     found = steady_differences(it, ref)
     print("V3:", found, "linear iterations", it.solved.linear_iterations)
     for name, value in found.items():
         assert value <= 1e-4, (name, value)
+
+
+def test_an_iterative_solve_that_stops_across_a_contrast_is_refused_in_words(monkeypatch):
+    from galerkin import _stokes3d_iterative
+    from simcase import DocumentError
+    monkeypatch.setattr(_stokes3d_iterative, "MAX_ITERATIONS", 30)
+    with pytest.raises(DocumentError) as info:
+        solved(layers(1e4, solver="minres-amg", size_mm=0.5))
+    assert (info.value.code, info.value.path) == ("E-DOMAIN", "physics.flow.solver")
+    assert '"direct"; many separate regions' in str(info.value) and "stretched" not in str(info.value)
 
 
 @pytest.mark.slow
