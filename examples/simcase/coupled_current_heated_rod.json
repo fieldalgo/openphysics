@@ -1,0 +1,231 @@
+{
+  "openphysics": "0.3/multiphysics.1",
+  "name": "A round conductor heated by its current, and its thermal stress",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "rod": {
+        "dimension": "3d",
+        "length_unit": "mm",
+        "domain": {
+          "xmin": 0,
+          "xmax": 5,
+          "ymin": 0,
+          "ymax": 5,
+          "zmin": 0,
+          "zmax": 2.5
+        },
+        "background": {
+          "material": null
+        },
+        "features": [
+          {
+            "name": "rod",
+            "type": "extrude",
+            "axis": "z",
+            "profile": {
+              "type": "polygon",
+              "points": [
+                [
+                  0,
+                  0
+                ],
+                [
+                  5.0,
+                  0.0
+                ],
+                [
+                  4.989295,
+                  0.327016
+                ],
+                [
+                  4.957224,
+                  0.652631
+                ],
+                [
+                  4.903926,
+                  0.975452
+                ],
+                [
+                  4.829629,
+                  1.294095
+                ],
+                [
+                  4.734651,
+                  1.607197
+                ],
+                [
+                  4.619398,
+                  1.913417
+                ],
+                [
+                  4.484364,
+                  2.211443
+                ],
+                [
+                  4.330127,
+                  2.5
+                ],
+                [
+                  4.157348,
+                  2.777851
+                ],
+                [
+                  3.966767,
+                  3.043807
+                ],
+                [
+                  3.759199,
+                  3.296729
+                ],
+                [
+                  3.535534,
+                  3.535534
+                ],
+                [
+                  3.296729,
+                  3.759199
+                ],
+                [
+                  3.043807,
+                  3.966767
+                ],
+                [
+                  2.777851,
+                  4.157348
+                ],
+                [
+                  2.5,
+                  4.330127
+                ],
+                [
+                  2.211443,
+                  4.484364
+                ],
+                [
+                  1.913417,
+                  4.619398
+                ],
+                [
+                  1.607197,
+                  4.734651
+                ],
+                [
+                  1.294095,
+                  4.829629
+                ],
+                [
+                  0.975452,
+                  4.903926
+                ],
+                [
+                  0.652631,
+                  4.957224
+                ],
+                [
+                  0.327016,
+                  4.989295
+                ],
+                [
+                  0.0,
+                  5.0
+                ]
+              ]
+            },
+            "zmin": 0,
+            "zmax": 2.5,
+            "material": "alloy"
+          }
+        ],
+        "selections": {
+          "surface": {
+            "boundary": {
+              "any": [
+                "rod.e2",
+                "rod.e3",
+                "rod.e4",
+                "rod.e5",
+                "rod.e6",
+                "rod.e7",
+                "rod.e8",
+                "rod.e9",
+                "rod.e10",
+                "rod.e11",
+                "rod.e12",
+                "rod.e13",
+                "rod.e14",
+                "rod.e15",
+                "rod.e16",
+                "rod.e17",
+                "rod.e18",
+                "rod.e19",
+                "rod.e20",
+                "rod.e21",
+                "rod.e22",
+                "rod.e23",
+                "rod.e24",
+                "rod.e25"
+              ]
+            }
+          }
+        }
+      }
+    }
+  },
+  "materials": {
+    "alloy": {
+      "electrical_conductivity": "1e6 S/m",
+      "thermal_conductivity": "15 W/(m K)",
+      "youngs_modulus": "200 GPa",
+      "poisson_ratio": 0.3,
+      "linear_expansion_coefficient": "13e-6 1/K"
+    }
+  },
+  "physics": {
+    "current": {
+      "type": "electric.steady3d",
+      "prescribed_electric_potential": {
+        "z0": "0.025 V",
+        "z1": "0 V"
+      }
+    },
+    "heat": {
+      "type": "thermal.steady3d",
+      "prescribed_temperature": {
+        "surface": "300 K"
+      }
+    },
+    "structure": {
+      "type": "mechanics.thermoelastic3d",
+      "stress_free_temperature": "300 K",
+      "supports": {
+        "x0": "roller",
+        "y0": "roller",
+        "z0": "roller",
+        "z1": "roller"
+      }
+    }
+  },
+  "couplings": {
+    "heating": {
+      "from": "current.joule_power_density",
+      "to": "heat.heat_source_density",
+      "transfer": "same_mesh"
+    },
+    "expansion": {
+      "from": "heat.temperature",
+      "to": "structure.temperature",
+      "transfer": "same_mesh"
+    }
+  },
+  "mesh": {
+    "element_size": "0.6 mm"
+  },
+  "study": {
+    "type": "single"
+  },
+  "results": {
+    "save_fields": true,
+    "plots": false
+  }
+}
