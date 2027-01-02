@@ -11,9 +11,9 @@ value has no limit, or a mesh that gets it right takes more than twice the time.
 
 Not solved finer, because the finer model needs more memory or time than the test machine had (15 GB, 25 minutes):
 `moving_conductor3d_falling_magnet`, `moving_conductor3d_rotating_sphere`, `moving_conductor3d_plate_under_coil`, `published_taylor_cylinder`,
-`published_square_cylinder_shedding`, `verification_peeled_beam` and `fsi_flap_startup` (that one only with half the time step). The
-`published_*` and `verification_*` ones among them are compared with published values: [heat to frames](published_problems.md),
-[the other documents](verification_documents.md).
+`published_square_cylinder_shedding` and `verification_peeled_beam`. Above the size limit of their type on finer elements: `sliding_cylinder_on_block`,
+`published_pressed_cylinders` and `published_roller_on_block`. The `published_*` and `verification_*` ones are compared with published values:
+[heat to frames](published_problems.md), [the other documents](verification_documents.md).
 
 ## Values that grow with every refinement
 
@@ -39,7 +39,7 @@ it says how small the elements are, not how strong the part is. Read the value o
 | `explicit_bar_impact`, `explicit_taylor_bar` | peaks of the velocity and of the contact force | 2.2, 2.9, 3.7 m/s; 32, 52 kN with half the output step | the averaged force, the duration, the final shape |
 
 The flow runs say so themselves (`I-CORNER-MAXIMA`, [why](flow2d.md#results)), except the transient ones and `tracing_settling_duct`. The
-other types give no note.
+other types give no note. No example gives `W-HEAT-RESOLUTION` or `W-CURRENT-RESOLUTION`, the warnings about steady heat and current on coarse 3D meshes.
 
 The first instants after a step of a voltage, a current or a temperature have no limit in the time step either: the largest voltage
 and the largest loss of `transient_eddy3d_rod_step`, `transient_eddy3d_coaxial_line_sine`, `transient_eddy_busbar_pair` and
@@ -59,6 +59,11 @@ totals do not.
 | `cyclic_fan_modes` | `coriolis_shift` of the third modes | up to 2.23 rad/s | 1.66 rad/s: half the element size | the 10 mm mesh is chosen for a short run; the frequencies themselves are within 3.1 % |
 | `topology_cantilever2d` | largest displacement of the design | 0.709 mm | 0.664 mm on half the size, another design | the design is not finished after 60 updates (`W-ITERATION-LIMIT`); the compliance changes by 1.7 % |
 | `joule_strip_warmup3d` | heat still stored at 60 s | 2.89 J | about 2.3 J: 2.59 and 2.49 J with a half and a third of the time step | the strip has almost cooled down. The difference is 0.2 % of the 278 J that went in |
+| `multiphysics_cooled_busbar3d` | pressure drop | 0.557 Pa | 0.594 Pa on two thirds of the size | the document accepts the warning about it; the temperature rise of the copper changes by 3 % |
+| `fsi_flap_startup` | shear force on the floor at the last time | 0.115 N/m | 0.125 N/m on half the size | the tip moves the same way within 5 % |
+| `finite_plasticity_cavity_block` | largest equivalent plastic strain, at the cavity | 0.075 | 0.082 on two thirds of the size | a mesh that gets closer takes several times as long; the displacement is right |
+| `compressible_conical_nozzle` | lowest pressure and density | 37.9 kPa; 0.92 kg/m³ | 34.6 kPa; 0.86 kg/m³ on half the size | the finer mesh takes several times as long; the highest pressure and Mach number are right |
+| `richards_dam_rain` | rain taken in by the slope | 2.11 L/m | 1.99 L/m with half the time step | the run says that it does not judge its steps and mesh; the outflow changes by 0.2 % |
 | `laminate_damage_open_hole` | first damage; largest force so far | 247; 580 N | 201; 453 N on half the size | the document accepts the warnings about it |
 
 Near the surface of the body the shear parts K_II and K_III of `surface_crack_plate`, `verification_surface_crack_half_circle` and
