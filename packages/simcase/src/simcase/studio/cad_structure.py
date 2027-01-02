@@ -1856,7 +1856,8 @@ def solve(volume_mesh, inputs, report, kept=None):
         return cad_modes.solve(mesh, inputs, report)
     s = inputs["structure"]
     if s.get("contacts"):                                # cad_document_v17.md section 11, at either order
-        lifted = cad_structure_p2.Lifted(mesh, placed) if cad_structure_p2.element_order(inputs["study"]) == 2 else None
+        lifted = (cad_structure_p2.Lifted(mesh, placed, cad_structure_p2.CONTACT_CURVED_RULE)
+                  if cad_structure_p2.element_order(inputs["study"]) == 2 else None)
         el = _Elastic(mesh, s, lifted.area_vectors if lifted is not None and lifted.curved else None)
         return listed_record(_solve_contact(mesh, inputs, el, report, lifted), mesh, inputs)
     if cad_structure_p2.element_order(inputs["study"]) == 2:
