@@ -67,7 +67,8 @@ def _not_checked(doc, entry, thin, exc, large) -> None:
     words = " ".join(str(exc).split())
     report_late(doc, Diagnostic("W-CHECK-FAILED", entry, (
         f"Whether this body buckles from its temperature was not checked ({words or type(exc).__name__}). A part about "
-        f"{1e3 * thin.thickness:.3g} mm thick and {1e3 * thin.length:.3g} mm long is under compression, and a strip of these sizes "
-        f"with clamped ends buckles at about {thin.factor:.2g} times this temperature change. The result stands, but it does not show "
+        f"{1e3 * thin.thickness:.3g} mm thick and {1e3 * thin.length:.3g} mm long is under compression, and a flat strip of these "
+        f"sizes with clamped ends buckles at about {thin.factor:.2g} times this temperature change; a tube, a box or another profile with "
+        "such a wall can hold far more. The result stands, but it does not show "
         f"buckling; run once more with a {'larger' if large else 'smaller'} mesh.element_size: elements of at most a twentieth of the "
         "part's length and 20 times its thickness are enough for this check")))
