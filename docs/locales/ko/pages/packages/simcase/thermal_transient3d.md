@@ -56,6 +56,7 @@ result.save("out/")                                   # summary.json, fields.npz
 | `physics.<name>.inward_heat_flux` | `{경계 이름: 열유속}`, W/m², 물체로 들어가면 양수, 상수 |
 | `physics.<name>.convection` | `{경계 이름: {"heat_transfer_coefficient": h, "ambient_temperature": T_a}}`, h ≥ 0, 상수 |
 | `physics.<name>.radiation` | `{경계 이름: {"emissivity": ε, "ambient_temperature": T_∞}}`, ε는 [0, 1]의 단위 없는 수, T_∞ > 0 K, 상수. 면이 면적당 ε σ (T⁴ − T_∞⁴)를 잃습니다([복사](#복사)) |
+| `physics.<name>.check_resolution` | `true`(기본) 또는 `false`: [마지막 시각의 메시 검사](#마지막-시각의-메시-검사)를 할지; `false`는 `I-HEAT-RESOLUTION-SKIPPED` 한 줄을 남깁니다 |
 | `study` | `{"type": "transient", "time": {"unit": "s", "values": [...]}}`. 음이 아닌 시각을 2개 이상 200개 이하로, 엄격히 증가하게 적습니다([2D 형식](thermal_transient2d.md)) |
 | `mesh.element_size` | 필수. [`thermal.steady3d`](thermal_steady3d.md#키)의 다른 메시 키도 받습니다 |
 
@@ -135,6 +136,23 @@ Linux x86-64(Python 3.12.3, 2026-12-01)에서 실행마다 새 프로세스로, 
 157.3, 166.4, 205.0, 295.8 MiB입니다(두 번째: 155.5, 166.9, 205.4, 296.1 MiB). 네 점의 최소 제곱 기울기는
 온도 값 하나에 52 B(두 번째 52.6 B), S = 101에서 200 사이는 65 B입니다. 관찰값이지 한도가 아닙니다. 희소 분해는 그 위에 더해지며, 시각 한도가 아니라
 모든 메시 경로에서 `mesh.element_count_limit`만이 묶습니다.
+
+## 마지막 시각의 메시 검사
+
+실행이 끝나면 **마지막 단계**의 열을 같은 메시에서 2차 요소로 다시 풀고, [`thermal.steady3d`](thermal_steady3d.md#메시-검사)의
+`W-HEAT-RESOLUTION`이 같은 한계와 문장으로 둘을 견줍니다. 견주는 것은 구성 요소 전체와 영역마다 가장 높고 낮은 온도입니다.
+실행은 후진 오일러이므로 마지막 단계는 M (T_N − T_{N−1}) / Δt + K T_N = f_N을 풉니다. 검사는 2차 요소로 K₂ T = f_N + s를
+푸는데, s = −ρc (T_N − T_{N−1}) / Δt는 실행이 그 단계 동안 저장한 열이며 실행에서처럼 사면체 안에서 선형입니다. 초기 온도도
+주어진 온도에 들어가므로, 아직 데워지는 부품은 그 상승에 견주어 판정됩니다. 문장은 "at the last time only (t = … s; earlier
+times are not checked)"로 시작합니다. 결과는 비트까지 그대로입니다.
+
+- 메시를 판정하며 시간 간격은 판정하지 않습니다. s는 실행 자신의 이산 변화율이고, 간격은 W-TIME-STEP이 말합니다. 마지막 단계
+  전에 쌓인 메시 오차는 s 안에 있어 보이지 않습니다. 변화율이 거친 실행 자신에서 오므로 검사는 마지막 상태의 오차 전부보다
+  적게 봅니다. 놓치는 쪽은 침묵 쪽입니다. 간격이 크면 s가 작고, 검사는 마지막 상태의 정상 검사가 됩니다.
+- 이 종류에는 `W-SOURCE-RESOLUTION`을 하지 않습니다. 사면체마다나 꼭짓점마다 주는 열원을 읽지 못하기 때문입니다.
+- 전도도 표, 복사, 재료 축을 따른 전도도, `check_resolution: false`, 다중물리 결합이 넣는 열원에는 하지 않고
+  `I-HEAT-RESOLUTION-SKIPPED`가 까닭을 말합니다. 사면체가 90,000개를 넘으면 `W-CHECK-FAILED`를 남깁니다. 같은 열을 푸는
+  `mechanics.transient_thermoelastic3d`는 이 검사를 하지 않습니다.
 
 ## 복사
 
