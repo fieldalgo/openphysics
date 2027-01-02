@@ -10,6 +10,7 @@ and the warning exactly when it opens; C9 millimetres against metres (1e-9). The
 the two kinds.
 """
 import copy
+import gc
 import json
 import re
 import subprocess
@@ -400,6 +401,57 @@ def test_the_loads_and_the_tightening_are_judged_apart():
     data = thin("3 mm")
     data["physics"]["load"]["accept"] = {"W-P1-LOCKING": "a first look"}
     assert [d.acknowledged for d in solve(data).doc.diagnostics if d.code == "W-P1-LOCKING"] == ["a first look"]
+
+
+def pulled_bar(size, **loads):
+    """A bar 60 mm long and 10 mm thick, held at one end. ``end`` is pulled a little off the middle: the bar also bends across the pull."""
+    links = {"end": {"type": "distributing", "boundaries": ["x1"], "position": ["60 mm", "10 mm", "5.3 mm"], "force": ["1 kN", "0 N", "0 N"]},
+             "side": {"type": "distributing", "boundaries": ["y1"], "position": ["30 mm", "20 mm", "5 mm"]}}
+    for name, load in loads.items():
+        links[name].update(load)
+    entry = {"type": "mechanics.elasticity3d", "supports": {"x0": "fixed"}, "connections": {"links": links}}
+    return document([box("bar", (0, 60), (0, 20), (0, 10))], (0, 60, 0, 20, 0, 10), entry, 0.3, size)
+
+
+def test_a_loaded_point_that_moves_wrongly_across_its_force_is_told():
+    """The energy, and the motion along the pull, are right within 2 %; the point is 25 % off against ten-node tetrahedra on the same mesh."""
+    result = solve(pulled_bar("5 mm"))
+    (said,) = [d.message for d in result.doc.diagnostics if d.code == "W-P1-LOCKING"]
+    share = float(re.search(r"loads: the displacement they give the point end is off by about (\d+) % or more, most of it across its force", said)[1])
+    mesh = QuadraticMesh3D(result.mesh)
+    held = {(int(n), c): 0.0 for n in np.unique(mesh.tagged_faces["x0"]) for c in range(3)}
+    true = solve_connected_elasticity_3d(
+        mesh, youngs_modulus=200e9, poisson_ratio=0.3, prescribed_displacement=held, force={"end": (1000.0, 0.0, 0.0)},
+        links={"end": DistributingLink("x1", position=(0.06, 0.01, 0.0053))}).points["end"].displacement
+    moved = result.solid.points["end"].displacement
+    wrong = np.linalg.norm(moved - true)/np.linalg.norm(true)
+    assert moved[0] == pytest.approx(true[0], rel=0.03) and wrong > 0.2 and 0.5*wrong < share/100 < 1.1*wrong
+
+
+def test_the_most_wrong_loaded_point_is_named_and_a_right_one_is_not():
+    """Only loaded points are judged: ``side`` carries nothing or 1 N. A bar pulled in its middle and a short block are
+    right and say nothing."""
+    def said(data):
+        return " ".join(d.message for d in solve(data).doc.diagnostics if d.code == "W-P1-LOCKING")
+    assert "the point end" in said(pulled_bar("5 mm", side={"force": ["0 N", "1 N", "0 N"]}))
+    assert said(pulled_bar("2 mm", end={"position": ["60 mm", "10 mm", "5 mm"]})) == ""
+    links = {"top": {"type": "distributing", "boundaries": ["z1"], "position": ["10 mm", "10 mm", "9 mm"], "force": ["1 kN", "200 N", "-1 kN"]}}
+    entry = {"type": "mechanics.elasticity3d", "supports": {"z0": "fixed"}, "connections": {"links": links}}
+    assert said(document([box("block", (0, 20), (0, 20), (0, 8))], (0, 20, 0, 20, 0, 8), entry, 0.3, "1 mm")) == ""
+
+
+def test_the_check_skips_ten_node_tetrahedra_and_keeps_no_factor():
+    from galerkin._connections3d import Connected
+    from galerkin.kernels import solve_connected_keeping
+    from simcase.mechanics_connections3d import judge_stiffness
+    result = solve(pulled_bar("5 mm"))
+    alive = [one for one in gc.get_objects() if isinstance(one, Connected)]
+    assert not alive and result.model.missing.point[1] == "end"
+    mesh = QuadraticMesh3D(result.mesh)
+    solid, system = solve_connected_keeping(
+        mesh, youngs_modulus=200e9, poisson_ratio=0.3, force={"end": (1000.0, 0.0, 0.0)}, links={"end": DistributingLink("x1", position=(0.06, 0.01, 0.0053))},
+        prescribed_displacement={(int(n), c): 0.0 for n in np.unique(mesh.tagged_faces["x0"]) for c in range(3)})
+    assert judge_stiffness(result.doc.si["physics"]["load"], system, None, solid) is None
 
 
 def test_springs_that_hold_the_energy_are_counted():

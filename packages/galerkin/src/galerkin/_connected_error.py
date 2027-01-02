@@ -15,6 +15,7 @@ import numpy as np
 from scipy.sparse import coo_array, csr_array
 from scipy.sparse.csgraph import connected_components
 
+from .mesh3d import Mesh3D
 from .stress_recovery import ROUNDING
 
 #: the six components of a symmetric tensor and how often each stands in it
@@ -25,7 +26,14 @@ SQUARE = np.array([[0, 5, 4], [5, 1, 3], [4, 3, 2]])
 class StressJumps:
     """The jumps of stresses on the linear tetrahedra of a solved ``_connections3d.Connected``, which is held until this is dropped."""
 
+    @staticmethod
+    def judges(system):
+        """Whether the system is one of linear tetrahedra: the stress of others is not constant in a cell, and its jumps mean nothing here."""
+        return isinstance(system.mesh, Mesh3D)
+
     def __init__(self, system):
+        if not self.judges(system):
+            raise TypeError("the stress jumps judge linear tetrahedra (Mesh3D) only")
         self.system, mesh = system, system.mesh
         self.cells, self.volume = np.asarray(mesh.tets, dtype=np.int64), system.volumes
         count, nodes = len(self.cells), mesh.num_nodes

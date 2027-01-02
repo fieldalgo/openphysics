@@ -2462,7 +2462,7 @@ def _solve_elastic(doc, mesh, route, built, t_mesh, verbose, direct=None):
                   and np.isfinite(np.asarray(solid.applied_force)).all())
     if not finite:
         _refuse(nonfinite, f"physics.{name}", "E-DOMAIN")
-    t_solve = time.perf_counter() - t0
+    t_solve = time.perf_counter() - t0 - (model.missing.seconds if model is not None and model.missing else 0.0)
     asked = solid.large_deflection if model is None else None           # the solve with bolts or links knows no such estimate
     if asked is not None and asked.second_solve:
         t_solve -= asked.wall_time                         # reported by itself
@@ -2472,7 +2472,7 @@ def _solve_elastic(doc, mesh, route, built, t_mesh, verbose, direct=None):
                           "second-order tetrahedra in Python (galerkin's QuadraticMesh3D)" if "elasticity_tensor" in kwargs else
                           _unlocked(doc))
     else:
-        connected.note_stiffness(doc, model, tightened, solid, _unlocked(doc))
+        connected.note_stiffness(doc, model, _unlocked(doc))
     if not seen:
         _small_strain.note_cells(doc, solve_mesh.nodes, solve_mesh.tets, solid.displacement)
     elif seen[0] is not None:

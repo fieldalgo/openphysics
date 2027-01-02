@@ -17,6 +17,7 @@ mechanics_connections3d.md holds the contract.
 from __future__ import annotations
 
 import copy
+import time
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -269,7 +270,7 @@ class Model:
     kwargs: dict = field(default_factory=dict)         # links, prescribed_points, springs, point_masses
     loads: dict = field(default_factory=dict)          # force, moment
     touched: np.ndarray = None                         # the nodes on which a connection acts
-    solved: object = None                              # the engine's system of the loaded solve, until ``note_stiffness`` has used it
+    missing: object = None                             # ``Missing`` of the solve
 
     def sections(self, p, adjustments=None):
         """The pretension sections: as the document gives them, or locked at ``adjustments`` ({name: m})."""
@@ -510,7 +511,8 @@ def engine_refusal(exc, path, p, nonfinite) -> DocumentError:
 
 def solve_static(doc, model, inputs, nonfinite):
     """``(tightened, loaded)``: the solve without loads that tightens the bolts (None when no bolt gives an axial force)
-    and the one with the loads. Without loads a tightened document is solved once and both are that solution."""
+    and the one with the loads. Without loads a tightened document is solved once and both are that solution. ``model.missing`` gets
+    what the mesh makes of them, while the factor is there: nothing keeps it."""
     from galerkin.kernels import solve_connected_keeping
     from galerkin.structural_connections3d import solve_connected_elasticity_3d
     name, p = next(iter(doc.si["physics"].items()))
@@ -520,19 +522,21 @@ def solve_static(doc, model, inputs, nonfinite):
     loaded = any(np.any(np.asarray(v, dtype=float)) for given in (loads["traction"], loads["force"], loads["moment"])
                  for v in (given or {}).values()) or np.any(np.asarray(loads["body_force_density"] or 0.0, dtype=float))
     tighten = any(bolt.get("axial_force") is not None for bolt in (p.get("bolts") or {}).values())
+    first = system = None
     try:
-        first = None
-        if tighten:
-            if not loaded:
-                first, model.solved = solve_connected_keeping(model.mesh, pretension_sections=model.sections(p), **common)
-                return first, first
+        if tighten and loaded:
             first = solve_connected_elasticity_3d(model.mesh, pretension_sections=model.sections(p), **common)
         locked = None if first is None else {key: state.adjustment for key, state in first.pretension_sections.items()}
-        solid, model.solved = solve_connected_keeping(
-            model.mesh, pretension_sections=model.sections(p, locked) or None, **common, **loads)
-        return first, solid
+        solid, system = solve_connected_keeping(model.mesh, pretension_sections=model.sections(p, locked) or None,
+                                                **common, **(loads if loaded or not tighten else {}))
+        if tighten and not loaded:
+            first = solid
+        model.missing = judge_stiffness(p, system, first, solid)
     except ValueError as exc:
         raise engine_refusal(exc, f"physics.{name}", p, nonfinite) from exc
+    finally:
+        system = None                                          # a caller that holds the refusal holds this frame
+    return first, solid
 
 
 # ----------------------------------------------------------------------------- results
@@ -869,28 +873,54 @@ def _worst_point(jumps, parts, solid, before=None):
     return max(found, default=None)
 
 
-def note_stiffness(doc, model, tightened, solid, instead) -> None:
-    """``W-P1-LOCKING`` when linear tetrahedra are too stiff for the tightening of the bolts or for the loads. Each is judged
-    by its own stress: a bolt's stress is far larger than the loads' and would hide them. Where the loads' energy is right, the
-    displacement of each loaded point is judged by itself: across its force it can be far off, and that motion holds no energy.
+@dataclass(frozen=True)
+class Missing:
+    """How much of the true motion a solve on linear tetrahedra lacks, estimated: the shares of the tightening and of the loads (None where
+    there is none), and the most wrong loaded point, ``_worst_point``, where the loads' share is small. ``seconds``: what it took."""
+
+    tightening: float | None
+    loads: float | None
+    point: tuple | None
+    seconds: float
+
+
+def judge_stiffness(p, system, tightened, solid) -> Missing | None:
+    """The ``Missing`` of a solve, with the engine's ``system`` that gave ``solid``; None for other elements than linear tetrahedra, whose
+    stress jumps say nothing, and for a solution that is not finite. The tightening and the loads are judged each by its own stress: a
+    bolt's stress is far larger than the loads' and would hide them. Where the loads' energy is right, the displacement of each loaded
+    point is judged by itself: across its force it can be far off, and that motion holds no energy."""
+    from galerkin.kernels import StressJumps
+    start = time.perf_counter()
+    if not StressJumps.judges(system) or not all(
+            np.isfinite(getattr(one, name)).all() for one in (solid, tightened) if one is not None for name in ("stress", "displacement")):
+        return None
+    jumps, tightening, loads, point = StressJumps(system), None, None, None
+    if tightened is not None:
+        tightening = _missing(p, jumps, tightened)[0]
+    if tightened is not solid:
+        loads, parts = _missing(p, jumps, solid, tightened)
+        if 1 - loads >= LEAST_MOTION:
+            point = _worst_point(jumps, parts, solid, tightened)
+    return Missing(tightening, loads, point, time.perf_counter() - start)
+
+
+def note_stiffness(doc, model, instead) -> None:
+    """``W-P1-LOCKING`` when linear tetrahedra are too stiff for the tightening of the bolts or for the loads (``model.missing``).
     ``instead``: what solves the document without the error."""
     from . import _small_strain
-    from galerkin.kernels import StressJumps
-    p, said = next(iter(doc.si["physics"].values())), []
-    jumps, model.solved = StressJumps(model.solved), None                   # the factor of the solve goes with them
-    if tightened is not None:
-        share = _missing(p, jumps, tightened)[0]
-        if 1 - share < LEAST_ADJUSTMENT:
-            said.append(f"tightening: the adjustment of the bolts comes out about {100 * share:.0f} % too small")
-    if tightened is not solid:
-        share, parts = _missing(p, jumps, solid, tightened)
-        if 1 - share < LEAST_MOTION:
-            others = [key for key in ("bolts", "springs") if p.get(key) or (p.get("connections") or {}).get(key)]
-            said.append(f"loads: what they move comes out about {100 * share:.0f} % too small" + (
-                f", and the share of a load that {' and '.join(others)} take is off" if others else ""))
-        elif (worst := _worst_point(jumps, parts, solid, tightened)) is not None and worst[0] > MOST_POINT_ERROR:
-            said.append(f"loads: the displacement they give the point {worst[1]} is off by about {100 * worst[0]:.0f} % or more" + (
-                ", most of it across its force" if worst[2] else ""))
+    p, missing, said = next(iter(doc.si["physics"].values())), model.missing, []
+    if missing is None:
+        return
+    if missing.tightening is not None and 1 - missing.tightening < LEAST_ADJUSTMENT:
+        said.append(f"tightening: the adjustment of the bolts comes out about {100 * missing.tightening:.0f} % too small")
+    if missing.loads is not None and 1 - missing.loads < LEAST_MOTION:
+        others = [key for key in ("bolts", "springs") if p.get(key) or (p.get("connections") or {}).get(key)]
+        said.append(f"loads: what they move comes out about {100 * missing.loads:.0f} % too small" + (
+            f", and the share of a load that {' and '.join(others)} take is off" if others else ""))
+    elif missing.point is not None and missing.point[0] > MOST_POINT_ERROR:
+        share, name, across = missing.point
+        said.append(f"loads: the displacement they give the point {name} is off by about {100 * share:.0f} % or more" + (
+            ", most of it across its force" if across else ""))
     if said:
         where = mesh_file.WHERE if mesh_file.is_file(doc.component) else "mesh.element_size"
         _small_strain.add(doc, LOCKING, where, (
