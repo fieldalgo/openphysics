@@ -1920,6 +1920,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "the miss is the first-order mesh convergence of the smoothed interface"
   - **Next action:** "the gate would need about n = 40"
   - **Impact:** 2D level sets and two-phase flow with surface tension: not established: "L2 ≤ 3.5%"
+- **Item** ([Wetting and thermocapillary (Marangoni) flow](../packages/galerkin/level_set.md#wetting-and-thermocapillary-marangoni-flow)): Id: W-a spreading (WA2, WA3); Case: a semicircle moving to 60° and 120°; Gate: b and H within 2% of the cap at R/h = 20; Measured: not run. **The review's drops that change angle break up at the wall: registered, not met**
+  - **Cause:** "The 120° → 135° drop breaks without the ray as well"
+  - **Next action:** not documented
+  - **Impact:** 2D level sets and two-phase flow with surface tension: not established: "b and H within 2% of the cap at R/h = 20"
 
 ### [lithium_ion.md](../packages/galerkin/lithium_ion.md)
 

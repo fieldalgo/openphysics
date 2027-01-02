@@ -176,3 +176,37 @@ def test_wt6_a_drop_that_falls_onto_a_slip_wall_warns_at_its_first_contact():
 
 def _flow_for(mesh):
     return ls._TwoPhase(mesh, None, ["left", "right", "bottom", "top"])
+
+
+def _wall_cap(theta0, theta_e, steps, **kw):
+    """The review's case: crossed_mesh(32, 16, 2, 1), a circular cap of area 0.045 pi on the bottom wall started at
+    theta0, contact_angle theta_e, navier_slip 0.1, dt = 0.45 sqrt(h^3 / 2 pi); the warnings' messages."""
+    mesh = c.crossed_mesh(32, 16, 2.0, 1.0)
+    t0 = np.radians(theta0)
+    radius = np.sqrt(0.045*np.pi/(t0 - np.sin(t0)*np.cos(t0)))
+    dt = 0.45*np.sqrt((1/16)**3/(2*np.pi))
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        ls.solve_two_phase_flow(mesh, time=dt*np.arange(steps + 1),
+                                initial_level_set=lambda x, y: np.hypot(x - 1, y + radius*np.cos(t0)) - radius,
+                                mass_density=(1.0, 1.0), dynamic_viscosity=(0.1, 0.1), surface_tension=1.0,
+                                slip_walls=["left", "right", "bottom", "top"], navier_slip={"bottom": 0.1},
+                                contact_angle={"bottom": np.radians(theta_e)}, **NEW, **kw)
+    return [str(w.message) for w in caught if "contact_angle[" in str(w.message) or "sags" in str(w.message)]
+
+
+def test_contact_angle_outside_the_confirmed_range_warns():
+    """Review: drops moving to 45, 120 and 135 degrees broke up at the wall without a warning; 60-110 degrees held."""
+    assert _wall_cap(90.0, 45.0, 1) == [ls.CONTACT_ANGLE_RANGE_WARNING.format(tag="bottom", degrees=45.0)]
+    assert _wall_cap(75.0, 75.0, 1) == []
+
+
+def test_a_sagging_curve_at_the_contact_wall_warns_once(monkeypatch):
+    """The sag warning's path: 90 -> 120 degrees breaks up at step 11 (a third contact point); its near-wall sag passes
+    0.02 h at step 5 (lab). The limit is lowered here to reach it in 20 steps; a cap held at 75 degrees stays quiet at
+    the product's limit (its sag stays below 0.004 h)."""
+    monkeypatch.setattr(ls, "CONTACT_SAG_LIMIT", 0.02)
+    found = [m for m in _wall_cap(90.0, 120.0, 20) if "sags" in m]
+    assert len(found) == 1 and "'bottom'" in found[0] and "t = 0.0140253 s" in found[0]
+    monkeypatch.setattr(ls, "CONTACT_SAG_LIMIT", 0.1)
+    assert _wall_cap(75.0, 75.0, 20) == []
