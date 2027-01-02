@@ -157,3 +157,20 @@ export const MAX_PRESSURE_NOTE={en:'The largest pressure is read at one vertex. 
 export const stayedClosed=(gap_mm,largest_mm)=>Number.isFinite(gap_mm)&&gap_mm<=1e-9*Math.max(0,Number(largest_mm)||0);
 /** The words of a pair that stayed closed, in the gap's cell. */
 export const CLOSED_WORDS={en:'0 (stays closed)',ko:'0 (닫힌 채)'};
+
+/**
+ * The words of each W-SEPARATED-COARSE of a run (cad_document_v17.md section 16), [{pair, share, en, ko}], in the
+ * record's order: on that share of a separated pair's touching area the mesh is too coarse to show the two bodies apart,
+ * and what to do. `name(body)` names a body as the page does. [] for a run without one.
+ */
+export function separatedCoarseWords(record,name=b=>String(b)){
+ const list=Array.isArray(record?.values?.warnings)?record.values.warnings:[];
+ return list.filter(w=>w?.code==='W-SEPARATED-COARSE'&&typeof w.params?.pair==='string'&&Number.isFinite(w.params?.share)).map(w=>{
+  const pair=w.params.pair.replace(/^~/,'').split('|').map(name).join(' · ');
+  // three significant digits: a share just over the 10 % limit (0.1034) is said as 10.3 %, not 10 %
+  const pct=Number((w.params.share*100).toPrecision(3));
+  return {pair:w.params.pair,share:w.params.share,
+   en:`The separated pair ${pair}: on ${pct} % of its touching area the mesh is too coarse to show the two bodies apart, so there they are not apart in this run. Give the touching faces a smaller mesh size and run again.`,
+   ko:`분리 쌍 ${pair}: 맞닿은 면적 가운데 ${pct} %에서 메시가 너무 거칠어 두 바디를 떼어 놓지 못하므로, 이 실행에서 그곳의 두 바디는 떨어져 있지 않습니다. 맞닿은 면의 메시 크기를 줄여 다시 실행하세요.`};
+ });
+}
