@@ -737,7 +737,8 @@ def _tube_centre(s, x):
     c = np.asarray(s["centre_mm"], float) * 1e-3
     d = x - c
     r = d - np.outer(d @ a, a)
-    return c + s["major_mm"] * 1e-3 * r / np.linalg.norm(r, axis=1)[:, None]
+    with np.errstate(invalid="ignore", divide="ignore"):       # a point on the axis has no nearest point (nan)
+        return c + s["major_mm"] * 1e-3 * r / np.linalg.norm(r, axis=1)[:, None]
 
 
 def _surface_distance(s, x):
@@ -1015,7 +1016,7 @@ def _true_normals(surfaces):
     return normal
 
 
-def reference_solve(model, rec, order, by_bodies=False, surfaces=None):
+def reference_solve(model, rec, order, by_bodies=False, surfaces=None, curved=False):
     """The record's mesh solved again by cad_contact_reference.py with the document's supports, loads and contacts;
     ``by_bodies``: its solve_by_bodies (each body on its own, GMRES to a relative residual of 1e-10) in place of the
     direct solve of the whole system; ``surfaces``: the run's closed-form surfaces, whose true normals the contact
@@ -1026,7 +1027,11 @@ def reference_solve(model, rec, order, by_bodies=False, surfaces=None):
     body_of_tet = np.array([index[rec.names[g]] for g in rec.regions])
     young = [model.material_of(b)["young_modulus"] for b in bodies]
     nu = [model.material_of(b)["poisson_ratio"] for b in bodies]
-    P = R.Problem(rec.nodes, rec.tets, body_of_tet, young, nu, order)
+    edges = None
+    if curved and rec.edge_nodes is not None:
+        n = len(rec.nodes)
+        edges = {k: rec.edge_nodes[v - n] for k, v in rec.edge_of.items()}
+    P = R.Problem(rec.nodes, rec.tets, body_of_tet, young, nu, order, edge_nodes=edges)
     face_body = {}
     for ref in rec.faces:
         face_body[ref] = ref.split("/")[0]
@@ -1124,7 +1129,7 @@ def same_mesh_reference(model, step, judge, results):
     # server's (section 11.5); otherwise along each slave triangle's own normal
     surfaces = run.get("surfaces") if step.get("contact_normal") == "surfaces" else None
     try:
-        P, r = reference_solve(m, rec, order, surfaces=surfaces)
+        P, r = reference_solve(m, rec, order, surfaces=surfaces, curved=bool(step.get("curved")))
     except (KeyError, ValueError, AssertionError, StopIteration) as exc:
         judge.check(f"{step['label']} reference", False, f"not compared: the record's mesh cannot be read whole "
                     f"({exc!r})")
@@ -1221,6 +1226,22 @@ def same_mesh_reference(model, step, judge, results):
             err = abs(c["normal_force_n"] / ref_force - 1)
             judge.check(name, err <= want["tol"]["rel"], f"record {c['normal_force_n']!r}, reference {ref_force!r} N, "
                         f"relative {err:.3e} (gate {want['tol']['rel']})")
+        elif key == "lateral_force_n":
+            # the reference's force on the slave from its own rows (B^T p on the slave's nodes), against force_n,
+            # across the axis (the load's direction, where statics fixes both)
+            B, _, _, _ = P.contact_rows()
+            g = B.T @ r["pressure"]
+            slave = {int(x) for pair in P.contacts[0]["nodes"] for x in pair[0]}
+            f_ref = np.array([sum(g[x + k] for x in slave) for k in range(3)])
+            f_rec = np.asarray(c["force_n"], float)
+            a = want["axis"]
+            side_ref, side_rec = f_ref.copy(), f_rec.copy()
+            side_ref[a] = side_rec[a] = 0.0
+            off = float(np.linalg.norm(side_rec - side_ref)) / float(np.linalg.norm(side_ref))
+            text = (f"record {f_rec.tolist()} N, reference {f_ref.tolist()} N: the force across axis {a} "
+                    f"{float(np.linalg.norm(side_rec))!r} against {float(np.linalg.norm(side_ref))!r} N, apart by "
+                    f"{off:.3e} of it (gate {want['tol']['rel']})")
+            judge.check(name, off <= want["tol"]["rel"], text)
         elif key == "if_mesh_not_whole":
             pass
         else:
