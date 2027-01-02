@@ -120,6 +120,8 @@ class ElectricHistory3DRunResult:
                 balance["resistance"] = ta([b["resistance"] for b in balances], "resistance")
         balance["inward_electric_power"] = ta(given.tolist(), "inward_electric_power")
         balance["joule_power"] = ta(power.tolist(), "joule_power")
+        balance["current_imbalance"] = ta(np.sum(list(current.values()), axis=0).tolist(), "current_imbalance")
+        balance["electric_power_imbalance"] = ta((given - power).tolist(), "electric_power_imbalance")
         if self.iteration_count is not None:
             balance["iteration_count"] = [int(n) for n in self.iteration_count]
         result["balance"] = balance

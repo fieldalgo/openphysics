@@ -63,13 +63,13 @@ envelope는 바탕 형식과 자기 버전을 밝힙니다. 다중물리 envelop
 최상위 키: `openphysics name display_units geometry materials physics mesh study results
 couplings`. 형상은 버전 1 블록입니다([형상 문서](geometry_document.md)). 물리들은 그 영역과 메시
 하나를 함께 씁니다. `results`는 `save_fields`(기본값 true)와 `plots`(기본값 false)를 받고,
-`study.type`은 `"single"`(기본값)이나 `"sweep"`입니다.
+`study.type`은 `"single"`(기본값), `"sweep"`, [`"transient"`](#켜고-끄는-전류) 가운데 하나입니다.
 
 ## 물리 항목마다 그 종류가 검증합니다
 
 `physics.<이름>` 항목은 그 유형을 맡은 종류가 단일 물리 문서를 읽을 때와 똑같이 읽습니다. 읽기는
 항목마다 *뷰*를 만듭니다. 뷰는 공유하는 `geometry`, `mesh`, `results`와 그 항목 하나, 단일 `study`([sweep](#sweep-값-하나-여러-지점)은
-지점마다 따로 한 문서임), 그 종류가 읽는 것만 남긴 재료 기록으로 이루어진 `"0.3"` 문서입니다.
+지점마다 따로 한 문서이고, [과도 연구](#켜고-끄는-전류)의 열은 그 시각들을 가짐), 그 종류가 읽는 것만 남긴 재료 기록으로 이루어진 `"0.3"` 문서입니다.
 다른 물리가 읽는 물성은 뷰에서 뺍니다(그 물리가 검사합니다). 어떤 물리도 읽지 않는 물성은
 남겨서 값을 검사하고 쓰이지 않는다고 알립니다(`I-UNUSED-PROPERTY`). 진단은 문서 경로를 그대로
 쓰고, 두 뷰가 공유 블록에 대해 같은 진단을 내면 한 번만 알립니다.
@@ -81,10 +81,11 @@ couplings`. 형상은 버전 1 블록입니다([형상 문서](geometry_document
 
 물리 이름은 식별자(문자, 숫자, `_`)입니다. 결합을 지원하는 유형은 2D 영역에서
 `electric.steady2d`, `thermal.steady2d`, `thermal.conjugate2d`, `mechanics.thermoelastic2d`, `em.modes2d`, 그리고 `3d` 성분
-하나에서 `electric.steady3d`, `thermal.steady3d`, `thermal.conjugate3d`, `mechanics.thermoelastic3d`입니다
+하나에서 `electric.steady3d`, `thermal.steady3d`, `thermal.transient3d`, `thermal.conjugate3d`, `mechanics.thermoelastic3d`입니다
 ([3D 성분의 같은 사슬](#3d-성분의-같은-사슬),
 [유체가 식히는 부품](#유체가-식히는-부품),
-[전류로 뜨거워지는 부품](#전류로-뜨거워지고-유체가-식히는-부품)). 다른 유형은 `physics.<이름>.type`에서 `E-CONTRACT`를
+[전류로 뜨거워지는 부품](#전류로-뜨거워지고-유체가-식히는-부품),
+[켜고 끄는 전류](#켜고-끄는-전류)). 다른 유형은 `physics.<이름>.type`에서 `E-CONTRACT`를
 냅니다. 한 문서는 2D 영역의 물리끼리, 또는 3D 성분 하나의 물리끼리 결합하며 둘을 섞지 않습니다
 (`physics`에서 `E-CONTRACT`). 전용 `joule.steady2d`, `joule.temperature2d`, `joule.steady3d`는 단일 물리
 문서를 사용합니다.
@@ -779,6 +780,126 @@ Linux x86-64, 2027-01-01에 측정). σ(T) = σ₀/(1 + αθ), θ = T − 300 K�
 
 한계: 정상 상태만, 한 메시에서만 풉니다. 반복은 온도로 판정합니다. Studio는 이 문서를 열고 검사하지만 실행하지 않습니다.
 
+## 켜고 끄는 전류
+
+과도 연구는 3D 사슬을 시간에 따라 풉니다. 켜고 끄는 전류, 그 전류가 만드는 온도, 고른 시각의 열응력입니다. 이때 열 항목은
+`thermal.steady3d`가 아니라 `thermal.transient3d`입니다.
+
+```json
+"physics": {
+  "current": {"type": "electric.steady3d", "prescribed_electric_potential": {"left": "60 mV", "right": "0 V"},
+              "electric_potential_window": ["0 s", "2 s"]},
+  "heat": {"type": "thermal.transient3d", "initial_temperature": "300 K",
+           "prescribed_temperature": {"left": "300 K", "right": "300 K"}},
+  "structure": {"type": "mechanics.thermoelastic3d", "stress_free_temperature": "300 K",
+                "supports": {"left": "roller", "right": "roller", "bottom": "roller", "z0": "roller"}}},
+"couplings": {
+  "heating": {"from": "current.joule_power_density", "to": "heat.heat_source_density", "transfer": "same_mesh"},
+  "resistance": {"from": "heat.temperature", "to": "current.temperature", "transfer": "same_mesh"},
+  "expansion": {"from": "heat.temperature", "to": "structure.temperature", "transfer": "same_mesh"}},
+"study": {"type": "transient",
+          "time": {"unit": "s", "values": [0, 0.5, 1, 1.5, 2, 2.5, 3]},
+          "structure_time": {"unit": "s", "values": [1, 2, 3]},
+          "loops": [{"physics": ["current", "heat"], "method": "fixed_point",
+                     "tolerance": {"port": "heat.temperature", "norm": "max_abs", "value": "1e-4 K"},
+                     "max_iterations": 20, "relaxation": 1}]}
+```
+
+[두 벽 사이의 구리 띠](../../../../../../examples/simcase/multiphysics_current_pulse3d.json)에 60 mV를 2초 동안 겁니다.
+
+```sh
+simcase run examples/simcase/multiphysics_current_pulse3d.json -o current-pulse
+```
+
+약 3초 걸립니다. 전압이 꺼질 때 띠의 가운데는 328.3 K입니다. 구리가 데워지면서 전류는 1156 A에서 1076 A로 줄고, 띠는 벽을 781 N으로 밉니다.
+손으로 계산하면, 띠는 평균 19.2 K 더 뜨겁고, E α 19.2 K에 단면 20 mm²를 곱하면 760 N입니다.
+
+무엇을 언제 푸는가:
+
+- **전류는** `study.time`의 **구간마다 정상**이며 전압은 켜지거나 꺼져 있습니다. `electric_potential_window` `[켬, 끔]`의 뜻은
+  [`joule.transient3d`](joule_transient3d.md)와 같습니다. 가운데 시각이 창 안에 있는 구간이 켜지며, 두 끝은 연구 시각입니다. 없으면 전압은 늘 켜져 있습니다.
+  과도 연구에서만 읽습니다.
+- **열은 [`thermal.transient3d`](thermal_transient3d.md)의 것**입니다. 연구 시각에서 다음 시각으로 후진 오일러로 가며, 너무 길거나 짧은 걸음의
+  경고도 그대로입니다.
+- **구조는 준정적**입니다. `study.structure_time`의 시각마다 그 온도에서 탄성 풀이를 한 번 합니다. 키가 없으면 모든 연구 시각입니다.
+  관성은 넣지 않습니다. 그 시각은 연구 시각이어야 합니다.
+- **온도를 따르는 전도도**([모델이나 표](#온도를-따르는-전도도))에는 되돌아오는 연결과 `study.loops`의 항목이 필요합니다. 그러면 구간마다,
+  구간 끝의 온도가 tolerance보다 적게 바뀔 때까지 되풀이합니다. 전도도는 구간 끝의 온도에서 계산합니다. 수렴하지 않는 구간은 실행을 끝내고(`E-LOOP-DIVERGED`) 그
+  구간을 알립니다. 온도가 범위를 벗어난 구간도 그렇습니다. 시작은 열 항목의 `initial_temperature`이며, 전기 항목에 적은 것은 읽지 않습니다.
+
+### 가장 큰 응력과 그것을 놓치는 시각
+
+구조의 summary에는 시각마다 가장 큰 변위와 von Mises 응력, 받침마다의 힘이 있고, `peak_von_mises_stress`에는 그 가운데 가장 큰 응력과 그 시각과
+자리가 있습니다. 장은 `structure_time`의 시각에만 남깁니다. 가장 큰 응력이 다른 시각에 오면 실행이 그것을 찾아냅니다.
+
+- **구조를 풀지 않은 연구 시각.** 열응력은 온도에 선형입니다. 그래서 그런 시각의 응력은, 이웃한 푼 시각을 이은 직선의 값에, 온도가 그
+  직선에서 벗어난 만큼의 응력을 더한 것보다 클 수 없습니다. 뒤의 것은 가장 크게 벗어난 온도의 E α / (1 − 2ν)배로 어림하며, 날카로운 모서리에서는 이보다 클 수 있습니다. 이 한계가 찾은 가장 큰 응력보다 크면 한계가 가장 큰 시각에서 구조를 풉니다. 많아야 세
+  시각입니다. 얻은 값은 `peak_search.checked`에 있습니다.
+- **연구 시각 사이.** 사면체마다 가장 큰 응력의 시각과 이웃한 두 연구 시각의 값으로 포물선을 그려 어림합니다(`peak_search.between_study_times`).
+  전압을 켜고 끄는 시각에서는 응력이 꺾이므로 어림하지 않습니다.
+
+어느 쪽이든 결과의 가장 큰 응력보다 1 % 넘게 크면 `W-PEAK-BETWEEN-TIMES`가 더할 시각을 알립니다. 포물선은 연구 시각에 담긴 것만 봅니다.
+긴 걸음의 오차는 `W-TIME-STEP`이 알리고, 세 번의 풀이가 닿지 못한 두 번째 봉우리는 알리지 못합니다. 확실히 하려면 `structure_time`을 빼십시오.
+
+### 과도 연구의 결과
+
+실행의 `summary.json`에 `time`과 `structure_time`을 담은 `study`가 더해집니다. 반복의 기록에는 `iterations_per_interval`이 있고, 그 가운데 가장 큰 것이
+`iterations`, 구간마다의 마지막 변화가 `residuals`입니다. 결합의 기록은 모든 전달(`transfers`) 가운데 가장 큰 `max_abs_difference`와
+`conservation_residual`입니다. 폴더는 다음과 같습니다.
+
+- 전기 항목, `electric.steady3d-history-v1`: 구간마다의 전위, 전류 밀도, 전도도, 열, 그리고 전류와 일률, `electric_on`, 연구 전체의 에너지.
+- 열 항목: `thermal.transient3d`의 결과 그대로.
+- 구조, `mechanics.thermoelastic3d-history-v1`: 시각마다의 온도, 변위, 변형률, 응력, 반력.
+
+크기는 단일 문서와 같은 한계로, 무엇이든 풀기 전에 막습니다. 전류는 2e6(구간 × 절점), 구조는 저장하는 값 5e7개입니다. `structure_time`의 시각을
+줄이면 고운 메시도 둘째 한계 아래에 듭니다. Python에서 `result.results["structure"]`에는 시간이 맨 앞인 `time`, `displacement`, `stress`,
+`von_mises_stress`가 있습니다.
+
+### 과도 연구에서 거부하는 것
+
+| 문제 | 코드와 경로 |
+|---|---|
+| single이나 sweep 연구의 `time`이나 `structure_time`, 과도 연구의 `parameter`나 `values` | `study.<키>`에서 `E-CONTRACT` |
+| `time`이 없는 과도 연구 | `study.time`에서 `E-KEY-MISSING` |
+| 과도 연구가 아닌 문서의 `thermal.transient3d`, 또는 과도 연구에서 그 옆의 다른 유형(`thermal.steady3d`, 유체) | `physics.<이름>.type`에서 `E-CONTRACT` |
+| `thermal.transient3d`가 없는 과도 연구 | `study.type`에서 `E-CONTRACT` |
+| 연구 시각이 아닌 `structure_time`의 시각이나 창의 끝 | 그 키에서 `E-CONTRACT` |
+| `element_order` 2인 구조 | `physics.<이름>.element_order`에서 `E-CONTRACT` |
+| 반복 안의 열 항목의 복사 | `physics.<이름>.radiation`에서 `E-CONTRACT` |
+| 결합된 열원 옆에 적은 `heat_source_density` | `physics.<이름>.heat_source_density`에서 `E-CONTRACT` |
+| 한계를 넘는 이력 | `study.time`에서 `E-MESH-ESTIMATE`, `mesh.element_size`에서 `E-MESH-COUNT` |
+
+### 과도 연구의 검사
+
+T1~T14는 코드보다 먼저 정했습니다
+([`tests/simcase/test_multiphysics_transient_chain3d.py`](../../../../../../tests/simcase/test_multiphysics_transient_chain3d.py); Linux x86-64,
+2027-01-02에 측정). 막대는 길이 20 mm, σ₀ = 1e5 S/m, k = 10 W/(m K), 0.2 V, C = 3e6 J/(m³ K)이고, τ는 그 열이 빠져나가는 시간입니다.
+
+| 검사 | 사례 | 문턱 | 측정 |
+|---|---|---|---|
+| T1 전류와 열, 상수 σ | 같은 문제의 `joule.transient3d` 문서: 온도, 전위, 일률 | 1e-10 | 0; 0; 0 |
+| T1 전류와 열, σ(T) | 같은 문제의 `joule.transient3d` 문서: 온도; 일률 | 1e-6 K; 1e-7 | 2.4e-11 K; 2.6e-12 |
+| T2 열과 응력 | 같은 열을 창이 있는 `heat_source_density`로 적은 `mechanics.transient_thermoelastic3d` 문서: 변위, 응력, 힘 | 1e-9 | 2.8e-15; 6.6e-15; 5.8e-15 |
+| T3 z0만 고정한 판, 0.3 τ에 끔 | 급수 해, 0.25 mm, 걸음 τ/160: 온도; 변위; 응력; 힘 | 2e-2; 2e-2; 5e-2; 2e-2 | 3.1e-3; 5.7e-3; 1.6e-2; 2.8e-3 |
+| T4 열이 갇힌 막대, 차수 | θ + αθ²/2 = σ₀E²t/C와 응력 −Eβθ/(1 − 2ν), 49, 99, 199걸음 | 차수 ≥ 0.9 | 0.995; 0.997 |
+| T4 열이 갇힌 막대, 오차 | 같은 것, 199걸음 | 1e-3 | 9.7e-4 |
+| T5 벽 사이의 막대, σ(T), 켰다 끔 | 이 검사만을 위해 짠 1D 프로그램: 최고 상승; 전류; 벽을 미는 힘, 0.625 mm와 192걸음 | 1e-2 | 2.8e-3; 2.6e-4; 3.6e-3 |
+| T5 메시와 걸음을 함께 줄일 때 | 같은 것, 2.5, 1.25, 0.625 mm와 48, 96, 192걸음 | 오차마다 줆 | 5.5e-3, 4.6e-3, 2.8e-3; 1.6e-3, 6.1e-4, 2.6e-4; 2.2e-2, 8.5e-3, 3.6e-3 |
+| T6 에너지 | ∫V·I dt, 줄 열, 쌓이고 나간 열 | 1e-9 | 2.6e-15; 1.8e-15 |
+| T7 긴 시간 뒤 | 반복이 있는 정상 사슬, α = ±0.004 1/K: 온도, 전류, 응력 | 1e-6 | 3.2e-12 |
+| T8 차례로 부른 솔버 | 구간마다의 전류와 시각마다의 응력, 시험이 직접 부른 galerkin | SHA-256이 같음 | 같음 |
+| T9 놓친 가장 큰 응력 | 연구 시각 25개, 구조는 끄는 시각을 뺀 4개: 경고, 그리고 모두 푼 실행과의 값 | 경고; 1e-9 | 경고, 61.4 % 큼; 0 |
+| T9 거짓 경고 없음 | 모든 시각의 구조; 끄는 시각을 넣은 3개 | 없음 | 없음; 없음 |
+| T10 연구 시각 사이의 봉우리 | 끈 뒤에 열이 닿는 판: 10, 20, 40걸음의 어림과 160걸음 | 2e-2, 아니면 경고 | `W-TIME-STEP`과 함께 −3.1e-2; −1.5e-2; −6.7e-3 |
+| T11 과도 연구가 없는 문서 | 예제 열과 `thermal.steady3d`의 반복, 앞 버전과 | 모든 배열과 시간을 뺀 summary의 SHA-256이 같음 | 같음 |
+| T12 거부와 알림 | 위의 표, 일찍 끊은 반복, 범위 밖의 온도, 저마다 한 번 | 코드, 경로, 말 | 전부 |
+| T13 일부러 망가뜨림 | 한 구간 늦게 꺼진 전압, 응력에 준 앞 시각의 온도, 시작값에 머문 σ, 첫 바퀴의 전류를 남긴 것, 마지막 자리 하나만큼 옮긴 온도, 더 큰 응력을 찾지 않은 것 | 잡힘 | 6/6 |
+@T14KO@
+
+@T14NOTEKO@
+이 연구의 한계: 전압 하나에 창 하나, 적은 그대로의 걸음(걸음을 스스로 줄이지 않음), 온도에서 응력으로 한 방향, 4절점 사면체의 메시 하나. Studio는 이 문서를 열고
+검사하지만 실행하지 않습니다. 유체와 관성은 없습니다.
+
 ## 열 → n(T) → 광 모드
 
 `em.modes2d` 입력 `temperature`(K, 요소, `single`)는 `thermal.steady2d` 항목의 절점 온도(출력
@@ -1124,11 +1245,12 @@ n₀ 1.444, dn/dT 1.0e-5 1/K인 클래딩으로 된 2.4 µm 창의 폭 1.0 µm �
 - [sweep](#sweep-값-하나-여러-지점)에서: 형상과 메시의 값, 재료의 표와 모델, 벡터 전체나 그 방향, 여러 값을 한꺼번에 바꾸기, 지점의 병렬 실행, 여러 지점이 함께
   쓰는 메시, 지점 사이의 모드 짝짓기.
 - `same_mesh`가 아닌 전달.
-- 3D 성분에서는 위의 사슬(한 방향, 또는 전기 전도도가 온도를 따르는 것)과 식힌 부품(전류로 뜨거워지는 것 포함) 말고는 모두. 결합된 온도를 받는 구조 항목의 10절점 사면체, 육면체, 온도를 따르는 열전도도, 과도 유형,
+- 3D 성분에서는 위의 사슬(한 방향, 또는 전기 전도도가 온도를 따르는 것)과 식힌 부품(전류로 뜨거워지는 것 포함) 말고는 모두. 결합된 온도를 받는 구조 항목의 10절점 사면체, 육면체, 온도를 따르는 열전도도, 과도 유형([과도 연구](#켜고-끄는-전류)의 `thermal.transient3d`는 됨),
   구성원으로서의 묶음 `joule.steady3d`, 서로 다른 메시의 구성원은 거부합니다. 구성원마다 자기 메시를
   만들므로 구성원 셋의 사슬은 형상을 세 번 메시합니다. Studio의 다중물리 쪽은 3D 사슬을 한 방향이든 반복이 있든 실행하고, 세
   유형을 편집하며, 결과를 보여 줍니다([작업 공간의 3D 사슬](workspace.md#3d-사슬-전기전도--열--열응력)).
   그 쪽이 실행하는 크기를 넘는 사슬은 `simcase run`으로 실행합니다.
+- [과도 연구](#켜고-끄는-전류)에서: 유체, 관성, 여러 번 켜고 끄기나 표를 따르는 전압, 실행이 고르는 걸음, 값의 sweep.
 - 결합에 참여하는 다른 공급자의 종류(훅은 내부용입니다).
 - 시간에 따른 2D 공액 열: `thermal.transient_conjugate2d` 항목은 다중물리 문서에 들어가지 않습니다. 2D에서는 부품에 걸리는 유체의 힘과 부품 안
   전류의 열도 없습니다.
