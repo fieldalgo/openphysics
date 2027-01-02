@@ -88,9 +88,9 @@ def test_a_celsius_value_in_kelvin_is_told_once_at_its_path(case):
 def test_a_right_chain_and_a_cryogenic_one_are_silent_and_accept_is_read():
     cryogenic = put(bar(), (STRESS_FREE, "77 K"), (WALLS, {"left": "77 K", "right": "77 K"}))
     assert not found(Document.from_dict(bar()), CELSIUS) and not found(Document.from_dict(cryogenic), CELSIUS)
-    accepted = put(bar(), (STRESS_FREE, {"value": "27 K", "accept": {CELSIUS: "assembled cold"}}))
-    (told,) = found(Document.from_dict(accepted), CELSIUS)
-    assert told.acknowledged == "assembled cold"
+    cold = {"value": "77 K", "accept": {CELSIUS: "liquid nitrogen"}}
+    told = found(Document.from_dict(put(bar(), (STRESS_FREE, "293 K"), (WALLS, {"left": cold, "right": cold}))), CELSIUS)
+    assert [d.acknowledged for d in told] == ["liquid nitrogen"] * 2
 
 
 # ------------------------------------------------------------------------------------------------- above 4000 K
@@ -204,6 +204,7 @@ def test_a_loop_is_told_once_and_its_answer_is_the_same_without_the_check(monkey
     with_it = solve(tree)
     (told,) = found(with_it.doc, HEAT)
     assert len(asked) == 1 and with_it.loops[0]["iterations"] > 1 and float(shares(told)[1]) > 10
+    assert sum(line.count(HEAT) for line in with_it.results["heat"].log) == 1
     np.testing.assert_array_equal(asked[0], with_it.results["heat"].temperature)
     monkeypatch.setattr(heat_resolution3d, "flag", lambda *args: None)
     without = solve(tree)

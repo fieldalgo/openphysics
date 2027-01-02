@@ -81,7 +81,8 @@ couplings`. 형상은 버전 1 블록입니다([형상 문서](geometry_document
 
 뷰 하나로는 그 온도가 다른 항목의 온도와 어울리지 않는 것도 보지 못합니다. 그래서 문서 전체의 온도를 한 번 더 견줍니다
 (`W-CELSIUS-AS-KELVIN`, [단일 물리 문서의 규칙](document_format.md#교차-검사와-extent-줄)). 300 K인 벽 옆의 무응력 온도
-`27 K`는 그 경로에서 한 번 알립니다. 값 옆에 적은 `accept`도 읽습니다.
+`27 K`는 그 경로에서 한 번 알립니다. 정말 차가운 부품, 이를테면 무응력 온도 293 K 옆의 `77 K` 벽에도 알리니, 값 옆의
+`accept`로 확인하세요(`{"value": "77 K", "accept": {"W-CELSIUS-AS-KELVIN": "액체 질소"}}`).
 
 고체가 4000 K를 넘은 열 항목에는 단독 열 문서처럼 `I-VERY-HOT`을 남기고, 전류로 데우는 항목의 키
 (`physics.dc.prescribed_electric_potential`)를 함께 적습니다. 열 항목에서 한 번만 나오고 구조 항목에서 되풀이하지 않으며, 반복,

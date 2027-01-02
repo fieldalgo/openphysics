@@ -88,7 +88,9 @@ electrical conductivity and a plastic's thermal conductivity warns as its `joule
 
 Nor can a view see that one of its temperatures does not fit those of the others. So the temperatures of the whole document
 are compared once more (`W-CELSIUS-AS-KELVIN`, by the [rule of a single-physics document](document_format.md#cross-checks-and-the-extent-line)):
-a stress-free temperature of `27 K` beside walls at 300 K warns at its path, once. An `accept` beside the value is read.
+a stress-free temperature of `27 K` beside walls at 300 K warns at its path, once. A part that is truly
+cold, such as walls at `77 K` beside a stress-free temperature of 293 K, warns too: acknowledge it with an `accept` beside the value
+(`{"value": "77 K", "accept": {"W-CELSIUS-AS-KELVIN": "liquid nitrogen"}}`).
 
 A heat entry whose solids pass 4000 K leaves the note `I-VERY-HOT`, as the heat document of its own does, with the key of the entry
 whose current heats it (`physics.dc.prescribed_electric_potential`). It comes once, at the heat entry and not again at the structure,

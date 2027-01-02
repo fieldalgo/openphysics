@@ -1618,7 +1618,11 @@ def _coupling_settled(result, _feeding, _history, _tolerance, _relaxation):
     if groups:
         from . import thermal3d_natural
         solver_mesh, _claims = thermal3d_natural.natural(doc, result.mesh, result.built, groups=groups)
+    before = len(doc.diagnostics)
     _check_resolution(doc, result.mesh, solver_mesh, result.built, result.inputs, result.temperature)
+    if len(doc.diagnostics) > before:                    # the log of the solve was written before the loop ended
+        from .diagnostics import render_text
+        result.log.append(render_text(doc.diagnostics[before:]))
 
 
 def _coupling_check(view, name, coupled, materials):
