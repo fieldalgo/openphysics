@@ -987,9 +987,10 @@ the pair's face along two of its edges, wherever the mesh's diagonal there cuts 
 
 ## 17. Linear buckling
 
-**Status: contract, not yet built.** The decisions of section 17.11 were taken by the user (2027-01-02). Until the
-readers and the server are built, a version 17 reader refuses the kind `buckling` with `CAD_SCHEMA` as it refuses any
-unknown kind. The measurements this section cites are those of `studies/cad_buckling.py` (plain parts meshed by the CAD
+**Status: built in the readers and the server; Studio's panel and the acceptance cases of section 17.12 follow.** The
+decisions of section 17.11 were taken by the user (2027-01-02). The worker's and Studio's readers read the kind and
+`yield_strength`; the server checks, solves and records a study as this section says, with its memory and time figures
+of section 17.10. The measurements this section cites are those of `studies/cad_buckling.py` (plain parts meshed by the CAD
 worker and mesher, one process and one thread per solve), recorded in `studies/cad_buckling_results.jsonl`.
 
 ### 17.1 What it adds
@@ -1177,8 +1178,9 @@ when present, and like there are not part of what the record means.
   `min_principal_pa`, `max_principal_pa`, `min_principal_nodal_pa`, `max_principal_nodal_pa`, `strain_energy_j`.
   Whatever the structural record gains, this gains;
 - `values.unused_conditions`: as version 16 section 18.5;
-- `values.warnings`: `W-BUCKLING-BELOW-LOAD`, `W-BUCKLING-ABOVE-YIELD` and those the structural record of the same study
-  gives, only when there are any, in that order;
+- `values.warnings`: `W-BUCKLING-BELOW-LOAD`, `W-BUCKLING-ABOVE-YIELD`, the engine's warnings on locking (worded and coded
+  as for `modes`, section 4) and those the structural record of the same study gives, only when there are any, in that
+  order;
 - `field.buckling_shapes`: `count` arrays of three numbers per node, each scaled so that its largest displacement
   magnitude is 1, packed as `field.mode_shapes` of section 4 (64-bit floats); `surface.buckling_shapes` likewise (32-bit
   floats). A shape has no size of its own;
@@ -1189,6 +1191,10 @@ when present, and like there are not part of what the record means.
   `von_mises`, `principal_max`, `principal_min`, `von_mises_min`, `von_mises_max`, `principal_min_min`,
   `principal_max_max`, `buckling_shapes`. The shapes stand where `mode_shapes` stands in a `modes` record (before
   `quadratic_edges`, and last on the surface); the rest is the structural record's, as it is.
+
+**Export.** A record exports as a structural record of order 2 does (the prestress's displacement and stresses), and
+each shape as the point vector `buckling_<n>`, from 1, dimensionless, with the factors as the field data `load_factor`
+and a `reading` convention for `buckling_<n>`, as section 7 exports `mode_<n>` and `frequency_hz`.
 
 **A shape's sign, and equal factors.** As for `modes` (section 4): the largest component positive, the first in node
 order among equals. Where factors are equal (a square column's two directions, measured equal to 10⁻⁶), any mix of their
@@ -1327,8 +1333,14 @@ What refuses, and how it is counted, is section 6's machinery for `modes`, with 
   bytes per counted entry, refused with `buckling_memory` above the run's memory limit. The watchdog of the run stays;
 - the record holds `count` shapes, so section 6's limit on a record's fields applies as it is.
 
-Buckling's coefficients are fitted on its own runs, as section 6's were on 40 engine runs and whole Studio runs, and are
-written here when the server is built. The figures of `modes` are not changed and not used for buckling.
+Buckling's coefficients are fitted on its own runs by section 6's rules. The figures of `modes` are not changed and not
+used for buckling. Fitted on the 16 second-order engine runs of more than 5,000 tetrahedra above (6,626 to 152,651
+tetrahedra, one thread, the prestress solved in the engine): the memory line that refuses is 145 MB plus 57.205 MB for
+every 1,000 tetrahedra (the smallest, the column at 2.5 mm), taken before meshing at 0.73 times the expected tetrahedra
+as for `modes` (a figure of the mesher, not of the solve) and after meshing at the mesh's own; the advice 145 MB plus
+81.028 MB (every run at or below 0.95 of it); the time 2.2 s plus 2.198 s for every 1,000 of 1.2 times the expected
+tetrahedra (the largest, the plate at 0.7 mm). The count before the factorization takes section 6's bytes per counted
+entry, the same factor of K. Whole Studio runs check these figures.
 
 The estimate route answers a `buckling` study with the keys it answers a `modes` study with, under its own model
 (`buckling_p2` beside `modes_p2` in `cad_limits`): the memory that refuses, the advice and the time, with the same

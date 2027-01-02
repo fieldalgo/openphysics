@@ -115,7 +115,7 @@ def _units(inputs):
             return [("coupled", True), ("structure", False)], ("electric", "heat")
         upstream = [("electric", True)] if "electric" in inputs else []
         return upstream + [("heat", True), ("structure", False)], ()
-    if kind in ("structural", "modes"):
+    if kind in ("structural", "modes", "buckling"):
         return [("structure", False)], ()
     if kind == "joule":
         if cad_study.coupled_joule(inputs):

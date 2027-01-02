@@ -32,7 +32,8 @@ STRUCTURAL_ADAPTER_VERSION = 2
 #: the same section: 3 where the surface has one vertex per body at a node of several bodies' exposed faces
 SPLIT_SURFACE_ADAPTER_VERSION = 3
 RESULTS = {"transient_heat": "cad-transient-heat-v2", "electric": "cad-electric-v2", "joule": "cad-joule-v2",
-           "structural": "cad-structural-v2", "thermo_structural": "cad-structural-v2", "modes": "cad-modes-v1"}
+           "structural": "cad-structural-v2", "thermo_structural": "cad-structural-v2", "modes": "cad-modes-v1",
+           "buckling": "cad-buckling-v1"}
 THERMAL = cad_mesh.THERMAL
 ELECTRIC = ("potential", "current")
 STRUCTURAL = ("fixed", "displacement", "symmetry", "pressure", "force")
@@ -58,7 +59,7 @@ def reads(kind):
     """The condition categories a study kind reads (section 6)."""
     return {"transient_heat": ("thermal",), "electric": ("electric",), "joule": ("thermal", "electric"),
             "steady_heat": ("thermal",), "structural": ("structural",),
-            "thermo_structural": ("thermal", "structural"), "modes": ("structural",)}[kind]
+            "thermo_structural": ("thermal", "structural"), "modes": ("structural",), "buckling": ("structural",)}[kind]
 
 
 def category(c):
@@ -342,8 +343,8 @@ def check(doc, study_id, h_mm=None, curve_tolerance_mm=None):
     return checked
 
 
-#: cad_document_v17.md section 3: a modes study is checked, meshed and listed as a structural one
-STRUCTURAL_KINDS = ("structural", "thermo_structural", "modes")
+#: cad_document_v17.md sections 3 and 17.3: a modes or buckling study is checked, meshed and listed as a structural one
+STRUCTURAL_KINDS = ("structural", "thermo_structural", "modes", "buckling")
 
 
 #: the study kinds whose solve on listed bodies is built in full (cad_document_v16.md section 18: the solve, the
@@ -943,11 +944,11 @@ def limit_refusal(study, nodes):
 
 
 def modes_record_refusal(checked, split):
-    """cad_document_v17.md section 6: CAD_RESULT_LIMIT ``record`` after meshing, a modes study whose ``count`` x 3 x (nodes
-    of the solved bodies, at order 2 the vertices and edge nodes) shape values pass ``RECORD_VALUES``; ``params`` as
-    version 10 section 10's. None for another kind."""
+    """cad_document_v17.md sections 6 and 17.10: CAD_RESULT_LIMIT ``record`` after meshing, a modes or buckling study whose
+    ``count`` x 3 x (nodes of the solved bodies, at order 2 the vertices and edge nodes) shape values pass
+    ``RECORD_VALUES``; ``params`` as version 10 section 10's. None for another kind."""
     study = checked["study"]
-    if study["kind"] != "modes":
+    if study["kind"] not in ("modes", "buckling"):
         return None
     cells = split["tetrahedra"]
     listed = listed_of(checked)
@@ -960,8 +961,9 @@ def modes_record_refusal(checked, split):
     values = int(study["count"]) * 3 * nodes
     if values <= RECORD_VALUES:
         return None
-    return _refused("CAD_RESULT_LIMIT", f"{study['count']} modes × 3 × {nodes:,} nodes is over the {RECORD_VALUES:,} "
-                    "shape values a record keeps; find fewer modes or use a coarser mesh.",
+    what = "modes" if study["kind"] == "modes" else "buckling shapes"
+    return _refused("CAD_RESULT_LIMIT", f"{study['count']} {what} × 3 × {nodes:,} nodes is over the {RECORD_VALUES:,} "
+                    f"shape values a record keeps; find fewer {what} or use a coarser mesh.",
                     reason="record", values=values, limit=RECORD_VALUES)
 
 
@@ -2017,6 +2019,8 @@ def _record_surface(s, solid, key):
                                                                            .astype(np.float32), "<f4"),
                                               indices=f["indices"], pressure=f["pressure"], displacement=f["displacement"])
                                     for tag, f in s["contact_faces"].items()}
+    if "buckling_shapes" in s:                           # cad_document_v17.md section 17.7: last on the surface
+        surface["buckling_shapes"] = s["buckling_shapes"]
     return surface
 
 

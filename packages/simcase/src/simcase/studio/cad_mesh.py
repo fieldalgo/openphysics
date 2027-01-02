@@ -1573,8 +1573,9 @@ def counted_volume(prepared):
     return _counted(_counts_key(prepared))["volume"]
 
 
-#: the solve kinds (cad_limits.solve_kinds) of a structure: a structural solve and, cad_document_v17.md section 6, the modes
-STRUCTURE_KINDS = ("structural", "modes")
+#: the solve kinds (cad_limits.solve_kinds) of a structure: a structural solve and, cad_document_v17.md sections 6 and
+#: 17.10, the modes and the buckling
+STRUCTURE_KINDS = ("structural", "modes", "buckling")
 
 
 def split_kinds(kinds):

@@ -1013,13 +1013,19 @@ class Refused(ValueError):
 
 CAD_RECORDS = ("cad-steady-heat-v4", "cad-transient-heat-v2", "cad-electric-v2", "cad-joule-v2",
                "cad-structural-v2", "cad-joule-v3", "cad-structural-v3", "cad-steady-heat-v3", "cad-transient-heat-v1",
-               "cad-electric-v1", "cad-joule-v1", "cad-structural-v1", "cad-modes-v1")
+               "cad-electric-v1", "cad-joule-v1", "cad-structural-v1", "cad-modes-v1", "cad-buckling-v1")
 #: a frequency record's mode shapes (cad_document_v17.md section 7): one point vector ``mode_<n>`` per mode, from 1, in
 #: the record's scale (largest displacement magnitude 1, dimensionless), and the frequencies as the field data
 #: ``frequency_hz``
 _CAD_MODE = "mode_"
 _CAD_MODE_READING = ("mode_<n>: the shape of the n-th mode by rising frequency, scaled so that its largest displacement "
                      "magnitude is 1 and its largest component is positive; the size of the motion is not a result")
+#: a buckling record's shapes (cad_document_v17.md section 17.7): one point vector ``buckling_<n>`` per factor, from 1, in
+#: the record's scale, and the factors as the field data ``load_factor``; its prestress exports as a structural record's
+_CAD_BUCKLING = "buckling_"
+_CAD_BUCKLING_READING = ("buckling_<n>: the shape of the n-th buckling factor by rising factor, scaled so that its largest "
+                         "displacement magnitude is 1 and its largest component is positive; the size of the shape is not "
+                         "a result")
 #: a record's field array -> (exported name, point or cell data); the names are physmat's quantities
 _CAD_POINT = {"temperature_k": "temperature", "potential_v": "electric_potential", "displacement_m": "displacement"}
 _CAD_CELL = {"current_density_a_m2": "current_density", "von_mises_pa": "von_mises_stress"}
@@ -1142,12 +1148,17 @@ def _cad_arrays(field, count, frame=None):
             cell_data[name] = [principal[:, k].copy()]
     for n, shape in enumerate(field.get("mode_shapes", ()), 1):
         point_data[f"{_CAD_MODE}{n}"] = _unpacked(shape, "<f8", 3).copy()
+    for n, shape in enumerate(field.get("buckling_shapes", ()), 1):
+        point_data[f"{_CAD_BUCKLING}{n}"] = _unpacked(shape, "<f8", 3).copy()
     return point_data, cell_data
 
 
 def _cad_extra(record):
     """The field data of a CAD export beyond ``units`` and ``conventions``: a frequency record's ``frequency_hz``, the
-    frequency of each ``mode_<n>`` in order; None for any other record."""
+    frequency of each ``mode_<n>`` in order, and a buckling record's ``load_factor``, the factor of each ``buckling_<n>``;
+    None for any other record."""
+    if record.get("result") == "cad-buckling-v1":
+        return {"load_factor": [float(f["load_factor"]) for f in record["values"]["factors"]]}
     if record.get("result") != "cad-modes-v1":
         return None
     return {"frequency_hz": [float(mode["frequency_hz"]) for mode in record["values"]["modes"]]}
@@ -1157,15 +1168,20 @@ def _cad_metadata(names):
     """``units`` and ``conventions`` of a CAD export: the registry's, the principal stresses taking the
     unit of ``stress`` and an ``order`` convention."""
     modes = [n for n in names if n.startswith(_CAD_MODE)]
-    registry = [n for n in names if n not in (_CAD_REGIONS, _CAD_NODAL) and n not in _CAD_PRINCIPAL and n not in modes]
+    buckling = [n for n in names if n.startswith(_CAD_BUCKLING)]
+    registry = [n for n in names if n not in (_CAD_REGIONS, _CAD_NODAL) and n not in _CAD_PRINCIPAL and n not in modes
+                and n not in buckling]
     principal = [n for n in names if n in _CAD_PRINCIPAL]
     units, conventions = _unit_metadata(registry + (["stress"] if principal else []))
     if modes:
         units.update({n: "1" for n in modes})
         conventions["reading"] = {**conventions.get("reading", {}), _CAD_MODE + "<n>": _CAD_MODE_READING}
+    if buckling:
+        units.update({n: "1" for n in buckling})
+        conventions["reading"] = {**conventions.get("reading", {}), _CAD_BUCKLING + "<n>": _CAD_BUCKLING_READING}
     if _CAD_NODAL in names:
         units[_CAD_NODAL] = units["von_mises_stress"]
-        conventions["reading"] = {_CAD_NODAL: _CAD_NODAL_READING}
+        conventions["reading"] = {_CAD_NODAL: _CAD_NODAL_READING, **conventions.get("reading", {})}
     if principal:
         stress = units.pop("stress")
         conventions["sign"].pop("stress", None)
