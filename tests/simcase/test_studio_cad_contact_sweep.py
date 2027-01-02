@@ -59,7 +59,7 @@ def native():
 def in_process(monkeypatch):
     """The study's solve child run in this process, so that the stand-ins set here reach the contact solve; every other
     child (the memory count's referee) as before."""
-    from simcase.studio import cad_memory
+    from simcase.studio import cad_memory, cad_structure_p2
     real = cad_memory.popen
 
     def popen(args, limit, **kw):
@@ -70,6 +70,7 @@ def in_process(monkeypatch):
             return json.dumps(cad_study._reply(*json.loads(data))).encode(), b""
         return types.SimpleNamespace(communicate=communicate, returncode=0, kill=lambda: None)
     monkeypatch.setattr(cad_memory, "popen", popen)
+    monkeypatch.setattr(cad_structure_p2, "_solve_deadline", None)    # the child's deadline ends with the test
 
 
 def _size(h):

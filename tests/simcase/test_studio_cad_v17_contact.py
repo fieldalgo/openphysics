@@ -897,7 +897,7 @@ def test_a_block_beside_one_wall_is_unfixed_with_the_sense_it_can_go(native):
 def in_process_study(monkeypatch):
     """The study's solve child run in this process, so that a stand-in set here reaches the contact solve."""
     import types
-    from simcase.studio import cad_memory
+    from simcase.studio import cad_memory, cad_structure_p2
 
     def popen(args, limit, **kw):
         def communicate(data, timeout=None):
@@ -905,6 +905,7 @@ def in_process_study(monkeypatch):
             return json.dumps(reply).encode(), b""
         return types.SimpleNamespace(communicate=communicate, returncode=0, kill=lambda: None)
     monkeypatch.setattr(cad_memory, "popen", popen)
+    monkeypatch.setattr(cad_structure_p2, "_solve_deadline", None)    # the child's deadline ends with the test
 
 
 def with_engine_options(monkeypatch, **forced):
@@ -1199,7 +1200,7 @@ def test_another_warning_in_the_contact_solve_comes_out_and_the_run_ends(native,
     import types
     import warnings
     import galerkin.matched_contact3d as engine
-    from simcase.studio import cad_memory
+    from simcase.studio import cad_memory, cad_structure_p2
     real = engine.solve_matched_contact_3d
 
     def noisy(*args, **kwargs):
@@ -1216,6 +1217,7 @@ def test_another_warning_in_the_contact_solve_comes_out_and_the_run_ends(native,
             return json.dumps(cad_study._reply(*json.loads(data))).encode(), b""
         return types.SimpleNamespace(communicate=communicate, returncode=0, kill=lambda: None)
     monkeypatch.setattr(cad_memory, "popen", in_process)
+    monkeypatch.setattr(cad_structure_p2, "_solve_deadline", None)    # the child's deadline ends with the test
     doc = document([{"bodies": PAIR, "state": "contact"}], studies=[dict(STRUCTURAL, bodies=PAIR)])
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
@@ -1242,7 +1244,7 @@ def test_a_worker_surface_pointing_into_its_body_is_refused_as_an_internal_error
     import json
     import types
     import cad_contact_shapes as shapes
-    from simcase.studio import cad_memory, cad_structure
+    from simcase.studio import cad_memory, cad_structure, cad_structure_p2
     real = cad_structure.contact_surface
 
     def turned(*args, **kwargs):
@@ -1262,6 +1264,7 @@ def test_a_worker_surface_pointing_into_its_body_is_refused_as_an_internal_error
             return json.dumps(cad_study._reply(*json.loads(data))).encode(), b""
         return types.SimpleNamespace(communicate=communicate, returncode=0, kill=lambda: None)
     monkeypatch.setattr(cad_memory, "popen", in_process)
+    monkeypatch.setattr(cad_structure_p2, "_solve_deadline", None)    # the child's deadline ends with the test
     doc, _ = shapes.pin(2)
     out = cad_study.run(doc, shapes.STUDY, 5.0, jobs=Jobs(), reuse=False)
     assert out.get("code") == "CAD_STRUCTURE", out
@@ -1276,7 +1279,7 @@ def test_a_wrong_surface_is_refused_naming_the_pair_it_is_in(native, monkeypatch
     import json
     import types
     import cad_enclosure_docs as D
-    from simcase.studio import cad_memory, cad_structure
+    from simcase.studio import cad_memory, cad_structure, cad_structure_p2
     cmds = [D.circle("s1", "XY", 0, 0, 5, "a"), D.ext("e2", "s1", "body3", "new", 3),
             D.circle("s3", "XY", 0, 0, 2, "b"), D.ext("e4", "s3", "body3", "cut", 3),
             D.circle("s5", "wp1", 0, 0, 5, "c"), D.ext("e6", "s5", "body5", "new", 3),
@@ -1318,6 +1321,7 @@ def test_a_wrong_surface_is_refused_naming_the_pair_it_is_in(native, monkeypatch
             return json.dumps(cad_study._reply(*json.loads(data))).encode(), b""
         return types.SimpleNamespace(communicate=communicate, returncode=0, kill=lambda: None)
     monkeypatch.setattr(cad_memory, "popen", in_process)
+    monkeypatch.setattr(cad_structure_p2, "_solve_deadline", None)    # the child's deadline ends with the test
     out = cad_study.run(doc, "study99", 2.0, jobs=Jobs(), reuse=False)
     assert out.get("code") == "CAD_STRUCTURE", out
     assert out["params"] == dict(reason="internal", pair="~body5|body8"), out["params"]
