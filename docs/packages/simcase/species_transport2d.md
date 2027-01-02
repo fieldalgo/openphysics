@@ -189,6 +189,29 @@ velocity's sign is reversed), in place of the advice to refine or stabilize.
 up for it (one element across a channel loses a third). Use a smaller `mesh.element_size`. The summary's
 `flow.prescribed_flow` gives the `requested` and the `actual` outward flow rate, as in [`flow.stokes2d`](flow2d.md).
 
+**`W-LAMINAR-LIMIT`.** The `flow` block's flow is laminar. In a straight plane channel of one fluid with a
+`mass_density` its Reynolds number ρ v D_h / μ (the solved mean speed, D_h = 2H) is in the summary's `flow.duct_flow`,
+and above 2300 the warning says, at `physics.<name>.flow`, that the real flow is usually turbulent and the species it
+carries may then not be the ones solved: as [`flow.navier_stokes2d`](flow2d.md#reynolds-number-of-a-pipe-or-channel)
+judges it, with the same number. A channel whose fluid gives no density says `"judged": false` and why in `duct_flow`.
+Other shapes are not judged ([what the laminar limit does not judge](flow2d.md#what-the-laminar-limit-does-not-judge)).
+
+**A `flow.stokes2d` block below 2300 is not judged for its inertia.** `flow.stokes2d` leaves out inertia, and in
+this kind nothing says when that matters: the creeping-flow check that `flow.stokes2d` documents make
+([`W-CREEPING-INERTIA`](flow2d.md#inertia-that-creeping-flow-leaves-out)) would add 4 % to the shipped channel's run
+and is not made here yet. In the shipped absorbing channel the Stokes and Navier–Stokes blocks differ as follows
+(Reynolds number of the channel, then the wall uptake and what leaves through the outlet):
+
+| Re | Wall uptake | Outlet outflow |
+|---|---|---|
+| 86 | 0.08 % | 1.7 % |
+| 200 | 0.18 % | 4.0 % |
+| 600 | 0.47 % | 11 % |
+| 2000 | 1.1 % | 32 % |
+
+The wall uptake stays within about 1 %, but the outflow does not (1.7 % off already at Re 86): take
+`"model": "flow.navier_stokes2d"` (the default) when an outflow matters.
+
 **`W-NEGATIVE-CONCENTRATION`.** When the solved concentration of a species falls below zero by more than the
 engine's tolerance (`1e-3` of the largest |c|), in a steady result or at any output time, the document gets this
 warning at `physics.<name>.species.<species>`, with the lowest value and that species' own largest |c|. It is in
@@ -297,6 +320,18 @@ Prescribed concentrations that meet at a corner (criteria registered before the 
 | A 2 mm channel, inlet 1 and walls 0 mol/m^3, the boundaries in three orders: constant velocity and `flow` block at 0.5, 0.25 and 0.125 mm; transient at 0.5 mm | the inlet's advective inflow within 1e-10 of c u H; the same concentrations bit for bit in every order | to rounding; equal: met. Before the change an inlet written first lost 20.8 % (0.5 mm) to 5.2 % (0.125 mm) with the `flow` block |
 | The walls written first, and the shipped examples | concentrations bitwise as before the change; the sum of the diffusive inflows within 1e-12 | equal; 3e-17: met |
 | Two inlets at a corner | the loss within 1e-10 of \|Δc\| u h/2, in either order; a warning above 1 % | met |
+
+The laminar limit of the `flow` block (registered before the code, 2027-01-02;
+`tests/simcase/test_laminar_limit_carried_flows.py`):
+
+| Id | Case | Gate | Measured |
+|---|---|---|---|
+| L1 | The absorbing channel with its viscosity divided by 1, 43, 50, 1150, 2400 and 5000 (Re 2 to 10,000), Stokes and Navier–Stokes blocks, against the same flow as a `flow.stokes2d` / `flow.navier_stokes2d` document | the same code and the same Reynolds number; none silent above 2300 | the same, bit for bit; `W-LAMINAR-LIMIT` at Re 4800 and 10,000 and not at 2300.0: met |
+| L1 | The shipped examples and the existing tests | no new warning; result arrays bit-identical | 0 new warnings in the species tests; arrays identical in both shipped examples with a `flow` block: met |
+| L1 | A block whose fluid gives no density (the shipped reactor) | no warning, and the summary says why | met |
+| L1 | Added time | below 1 % of the run | 76 ms of the absorbing channel's 10.3 s (0.74 %): met |
+| L1i | The creeping-flow inertia of a `flow.stokes2d` block, judged as `flow.stokes2d` judges it | added time below 1 % of the run | 415 ms of 10.3 s (4.0 %): **registered, not met**; not shipped (the numbers and codes did equal `flow.stokes2d`'s) |
+
 ### The mesh warnings (2026-12-24)
 
 Registered before the code, with one amendment; random documents (1 to 3 species; no, first-, second-order, chained and surface
@@ -321,5 +356,8 @@ The amendment, after the first sample: the advised size also respects D/u, and a
   ([engine limits](../galerkin/species_transport.md#limits)).
 - A constant velocity, or a steady flow solved once by the `flow` block (one way: no concentration-dependent
   density or viscosity, no transient flow). The multiphysics velocity port is not planned now.
+- The `flow` block is laminar and judged only in a straight channel above Re 2300. A `flow.stokes2d` block between
+  Re 86 and 2300 is silent: in the absorbing channel its wall uptake differs from Navier–Stokes by up to 1.1 %, but its
+  outlet outflow by up to 32 % (above).
 - One component, planar 2D. Python, the command line and Studio's 2D physics page
   ([Studio](workspace.md#species-transport-on-the-2d-page)); Studio's other routes refuse it.
