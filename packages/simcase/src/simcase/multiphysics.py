@@ -1276,6 +1276,7 @@ def _run_loop(doc, group, loop, edges, outputs, results, records, timings, say, 
     (``galerkin.coupling.fixed_point.relaxed_sweeps``, moved there unchanged); each member's solve, each
     coupling's transfer and record, the events, the log lines and the failure are this runner's."""
     from galerkin.coupling.fixed_point import relaxed_sweeps
+    from .diagnostics import render_text
     from .registry import kind_of_type
     inside = [e for e in edges if e.source in group and e.target in group]
     w = float(loop["relaxation"])
@@ -1325,8 +1326,11 @@ def _run_loop(doc, group, loop, edges, outputs, results, records, timings, say, 
         for n in group:
             timings[n] = (time.perf_counter() - t0) / len(group)
             if kinds[n].coupling.settled is not None:
+                known = len(results[n].doc.diagnostics)
                 kinds[n].coupling.settled(results[n], {e.input: results[e.source] for e in edges if e.target == n},
                                           history, tolerance, w)
+                if results[n].doc.diagnostics[known:]:        # the solve wrote its log before the loop ended
+                    results[n].log.append(render_text(results[n].doc.diagnostics[known:]))
         return {"physics": list(group), "method": "fixed_point", "tolerance": copy.deepcopy(spec),
                 "relaxation": w, "iterations": iteration, "converged": True,
                 "residuals": [{"value": r, "unit": port_info["unit"]} for r in history]}
