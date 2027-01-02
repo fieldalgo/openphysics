@@ -2057,7 +2057,7 @@ def build():
                                                  "band_pressure_pa": M38["band_pressure_pa"], "floor": 0.01},
                                 "if_mesh_not_whole": "not_compared"}}]
     cases.append({
-        "id": "CT38", "criteria": [2, 7], "status": "registered",
+        "id": "CT38", "criteria": [2, 7], "status": "wired",
         "title": "A tube in a ring under pressure in its bore: it settles, with the axisymmetric contact force",
         "start": "tube_ring", "steps": steps38, "expect_text": M38["text"]})
 

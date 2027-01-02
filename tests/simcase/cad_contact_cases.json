@@ -23625,7 +23625,7 @@
     2,
     7
    ],
-   "status": "registered",
+   "status": "wired",
    "title": "A tube in a ring under pressure in its bore: it settles, with the axisymmetric contact force",
    "start": "tube_ring",
    "steps": [
