@@ -1562,6 +1562,7 @@ def _coupling_check_document(tree, views, name):
     model's range."""
     from physmat.units import Diagnostic
     from .multiphysics import in_a_cycle
+    from .multiphysics_transient import is_transient
     links = [(cname, c["from"].partition(".")[0]) for cname, c in (tree.get("couplings") or {}).items()
              if c["to"] == f"{name}.{COUPLED_TEMPERATURE}"]
     if not links:
@@ -1576,7 +1577,11 @@ def _coupling_check_document(tree, views, name):
                            f"\"physmat:<record>\" table), or remove the coupling and {name}.{START_KEY}")]
     found, where = _insulators(tree, view), f"physics.{name}.{START_KEY}"
     looped, written = in_a_cycle(tree, name), START_KEY in view.si["physics"][name]
-    if looped and not written:
+    transient = is_transient(tree.get("study"))         # each interval starts from the temperature of the heat entry
+    if transient and written:
+        found.append(Diagnostic("I-UNUSED-PROPERTY", where, f"a transient study starts from physics.{source}.{START_KEY}, so nothing "
+                                                            f"reads the {START_KEY} of {name}; it is checked and not used"))
+    elif looped and not written and not transient:
         found.append(Diagnostic("E-KEY-MISSING", where, f"{where}: required in a loop (the temperature the first electric "
                                                         "solve takes its conductivity at, such as \"300 K\")"))
     elif written and not looped:
@@ -1584,6 +1589,8 @@ def _coupling_check_document(tree, views, name):
                                                             f"its temperature, so nothing reads {START_KEY}; it is "
                                                             "checked and not used"))
     entry, given = views[source].document().si["physics"][source], []
+    if transient:
+        given.append((f"physics.{source}.{START_KEY}", entry[START_KEY]))
     given += [(f"physics.{source}.prescribed_temperature.{k}", v)
               for k, v in (entry.get("prescribed_temperature") or {}).items()]
     for group, table in entry.items():
@@ -1768,9 +1775,10 @@ TRANSIENT_FIELDS = {
 }
 
 
-def check_history_size(doc, mesh):
-    """Refuse, before solving, a run whose history (intervals x nodes) exceeds MAXIMUM_VALUES."""
-    s, n = len(doc.si["study"]["time"]) - 1, int(mesh.num_nodes)
+def check_history_size(doc, mesh, intervals=None):
+    """Refuse, before solving, a run whose history (intervals x nodes) exceeds MAXIMUM_VALUES. ``intervals``: how many, when the
+    study of ``doc`` does not hold the times."""
+    s, n = len(doc.si["study"]["time"]) - 1 if intervals is None else intervals, int(mesh.num_nodes)
     if s * n > MAXIMUM_VALUES:
         def e(v, spec):
             return format(v, spec).replace("e+0", "e").replace("e+", "e")
