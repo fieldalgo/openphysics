@@ -2337,8 +2337,8 @@ conductivity.
   `1.2 × (0.10 V + 0.46 (L − V)) / 1000` s (`cad_limits.left_out_mesh_s`), with L the expected tetrahedra of the bodies left out
   and V their volume term: near surfaces the mesher refines longer. A cube that fills little of its box of air took
   47 s where the time said 7 before, and 77 now. On 13 first-order runs in a box of air (`tests/simcase/data/cad_left_out_mesh_time.json`) the
-  time is 1.04 to 1.95 times the measured one; without the addition it was 0.14 to 0.96. Five of them were run after the numbers were set. No run is newly warned of the time limit:
-  at the 750,000 tetrahedra a mesh may have, the time is at most 510 s. Second-order studies add nothing, since
+  time is 1.05 to 1.97 times the measured one; without the addition it was 0.14 to 0.96. Five of them were run after the numbers were set. No run is newly warned of the time limit:
+  at the 750,000 tetrahedra a mesh may have, the time is at most 510 s, and a sweep is warned point by point. Second-order studies add nothing, since
   their own time comes close to the limit and some would be newly warned of; a second-order modes study of the same cube
   took 67 s of an expected 35.
 
@@ -2721,7 +2721,7 @@ parts, at first order, every structure and heat run took less than this time, at
 every thermo-structural study, at most 0.33 of this time; at second order 12
 public parts took at most 1.16 times that line. The other kinds were timed on two to five parts each and stayed within this time: at most 0.84 of it
 for transient heat of 100 steps, 0.73 for second order with curved edges, 0.54 for transient Joule heating, 0.53 for
-second-order thermo-structural, straight or curved, and 0.50 for electric. A study that lists its bodies and solves once was not timed. Where such a
+second-order thermo-structural, straight or curved, and 0.50 for electric. A study that lists its bodies and solves once was timed at first order without a heat part (section 18.5), not otherwise. Where such a
 study has a first-order structure, alone or after its heat, that structure's memory is taken at
 `FIRST_ORDER_MEMORY_FACTOR`, 1.2, in `memory_mb` and in the refusal before meshing (version 12 section 8), and the answer
 adds `memory_margin` after `time_margin`. The advice beside it (`memory_advice_mb` and its two paths, version 14 section 9)
