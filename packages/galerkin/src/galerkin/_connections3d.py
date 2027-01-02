@@ -411,16 +411,91 @@ class Connected:
                              f"motion{'' if free == 1 else 's'} of the solids, links and pretension sections; add "
                              "supports, springs or links")
 
-    def ties(self, most=None):
+    def ties(self, most=None, springs=None):
         """(n, 2) node pairs that join solids stiffly: bonds, pretension sections and the nodes of each rigid link that holds
-        at most ``most`` solids (default: any number), those that bonds and sections join counting as one."""
+        at most ``most`` solids (default: any number), those that bonds and sections join counting as one. With
+        ``springs`` (a number), also the solids whose joint of springs has a ``spring_joints`` ratio of at least it.
+        For the reading of ``slender_solids`` only: the solve does not use them."""
         pairs = [np.column_stack((a.ravel(), b.ravel())) for a, b in self.bonded]
         pairs += [np.column_stack((section.a, section.b)) for section in self.sections]
+        if springs is not None:
+            pairs += [np.array([[one, two]]) for one, two, ratio in self.spring_joints() if ratio >= springs]
         if most is None or (most > 0 and self.rigid):
             part = None if most is None else self._solids(np.concatenate(pairs) if pairs else None)
             pairs += [np.column_stack((np.full(len(point.nodes), point.nodes[0]), point.nodes)) for point in self.rigid
                       if part is None or len(np.unique(part[point.nodes])) <= most]
         return np.concatenate(pairs) if pairs else np.zeros((0, 2), dtype=int)
+
+    def spring_joints(self):
+        """``[(node, node, ratio)]``, one a pair of solids that springs between two links join (the solids of bonds and
+        sections counting as one): a node of each, and how stiff the joint is against the more compliant of them in
+        bending, for the reading of ``slender_solids``.
+
+        The springs of the pair are summed into one 6 x 6 stiffness at the mean of their positions, each carried there
+        rigidly (so that pinned springs apart resist rotation). The pair's axis is the global axis along which the centres of
+        the two solids' boxes lie furthest apart. For each of the two other axes j, with m the third one: the stiffness
+        along j over E A / t and the stiffness about m over E A t / 12: those of a piece of the solid one thickness long,
+        where t and b are the solid's extents along j and m, A = b t and E the volume mean of its Young's modulus. Twist
+        about the pair's axis and stiffness along it count only through their arms. The smaller of the two; the ratio is the
+        largest over the two directions and the two solids, so the more compliant solid decides. Empty for a material given
+        as a tensor."""
+        if getattr(self, "_spring_joints", None) is not None:
+            return self._spring_joints
+        self._spring_joints, self._spring_ratio = [], {}
+        found = self._spring_joints
+        shear, lame = (self.shear, self.lame) if self.bulk is None else (self.bulk.shear, self.bulk.lame)
+        two = [(name, spring, self.points[self.index[spring.first]], self.points[self.index[spring.second]])
+               for name, spring in self.spring_records if spring.second is not None]
+        if shear is None or not two:
+            return found
+        mesh = self.mesh
+        geometry = mesh.linear_mesh if isinstance(mesh, QuadraticMesh3D) else mesh
+        pairs = [np.column_stack((a.ravel(), b.ravel())) for a, b in self.bonded]
+        pairs += [np.column_stack((section.a, section.b)) for section in self.sections]
+        part = self._solids(np.concatenate(pairs) if pairs else None)
+        tets, nodes = np.asarray(mesh.tets), np.asarray(mesh.nodes)
+        shear, lame = np.broadcast_to(shear, len(tets)), np.broadcast_to(lame, len(tets))
+        young = shear * (3 * lame + 2 * shear) / (lame + shear)
+        volumes = np.asarray(geometry.volumes(), dtype=float)
+        cell_part = part[tets[:, 0]]
+        count = part.max() + 1
+        modulus = np.bincount(cell_part, young * volumes, count) / np.maximum(np.bincount(cell_part, volumes, count), 1e-300)
+        low, high = np.full((count, 3), np.inf), np.full((count, 3), -np.inf)
+        np.minimum.at(low, part, nodes)
+        np.maximum.at(high, part, nodes)
+        joints = {}
+        for name, spring, first, second in two:
+            ends = (int(part[first.nodes[0]]), int(part[second.nodes[0]]))
+            if ends[0] != ends[1]:
+                joints.setdefault(tuple(sorted(ends)), []).append((name, first.nodes[0], second.nodes[0], spring))
+        for (a, b), springs in joints.items():
+            positions = np.array([self.spring_position(spring) for *_, spring in springs], dtype=float)
+            centre = positions.mean(axis=0)
+            total = np.zeros((6, 6))
+            for (*_, spring), position in zip(springs, positions):
+                axes = np.asarray(spring.axes, dtype=float)
+                local = np.zeros((6, 6))
+                local[:3, :3] = axes.T @ np.diag(spring.translational_spring_stiffness) @ axes
+                local[3:, 3:] = axes.T @ np.diag(spring.rotational_spring_stiffness) @ axes
+                arm = position - centre
+                carry = np.eye(6)
+                carry[:3, 3:] = -np.array([[0, -arm[2], arm[1]], [arm[2], 0, -arm[0]], [-arm[1], arm[0], 0]])
+                total += carry.T @ local @ carry
+            along = int(np.argmax(np.abs((low[b] + high[b]) - (low[a] + high[a]))))
+            best = 0.
+            for j in (k for k in range(3) if k != along):
+                m = 3 - along - j
+                for solid in (a, b):                              # the more compliant solid gives the larger ratio
+                    t, width, e = high[solid, j] - low[solid, j], high[solid, m] - low[solid, m], modulus[solid]
+                    best = max(best, min(total[j, j] / (e * width), total[3 + m, 3 + m] / (e * width * t ** 2 / 12)))
+            found.append((int(springs[0][1]), int(springs[0][2]), float(best)))
+            self._spring_ratio.update({name: float(best) for name, *_ in springs})
+        return found
+
+    def _spring_ratios(self):
+        """The ``spring_joints`` ratio of each spring between two solids, by name."""
+        self.spring_joints()
+        return self._spring_ratio
 
     def _solids(self, ties=None):
         """The solid of each node: tetrahedra joined by shared nodes and by the node pairs ``ties``."""
@@ -431,12 +506,14 @@ class Connected:
         return sparse.csgraph.connected_components(
             sparse.coo_matrix((np.ones(len(ends), dtype=bool), ends.T), shape=(count, count)), directed=False)[1]
 
-    def holders(self, ties=None):
+    def holders(self, ties=None, springs=None):
         """``{(node, component): 0.}`` of the nodes that hold each solid, as supports for the rule of ``slender_solids``.
 
         Supports and held link points hold a solid; along an axis where none does, its springs to ground; where it has none
         either, what joins it to a solid that is held: a rigid link on both, a spring, a bond or a section. With ``ties``
-        the solids those pairs join are one solid."""
+        the solids those pairs join are one solid. With ``springs`` (a number), a spring between two solids holds only
+        when their joint's ``spring_joints`` ratio is at least it: a solid that hangs on a softer one moves with it."""
+        limit, ratio = springs, {} if springs is None else self._spring_ratios()
         count, part = self.mesh.num_nodes, self._solids(ties)
         held, springs = np.zeros((2, count, 3), dtype=bool)
         supports = np.fromiter(self.supports.values(), dtype=int)
@@ -449,7 +526,9 @@ class Connected:
         joints = [(point.nodes, point.nodes, everywhere) for point in self.rigid]
         joints += [(np.unique(a), np.unique(b), everywhere) for a, b in self.bonded]
         joints += [(section.a, section.b, everywhere) for section in self.sections]
-        for _, spring in self.spring_records:
+        for name, spring in self.spring_records:
+            if limit is not None and spring.second is not None and ratio.get(name, np.inf) < limit:
+                continue
             along = spring.translational_spring_stiffness @ spring.axes ** 2
             along = along > 1e-12 * np.max(along)
             first = self.points[self.index[spring.first]].nodes
