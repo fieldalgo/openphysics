@@ -1026,7 +1026,7 @@ def corner_run(volts, cell="1e-07 m", **kwargs):
 def test_k2_no_multiplication_and_ionisation_off_are_silent_and_the_injection_is_not():
     """K2: the corner at -5 V (multiplication estimate below 1.1) and the same document without impact ionisation are
     silent. Injection: without the ionising condition the corner at -5 V would be reported."""
-    low = corner_run([-5.0])
+    low = corner_run([-5.0], size=2e-6)
     assert low.sweep.results[0].solver["multiplication_estimate"] < 1.1
     assert kind.corner_finding(low.doc, low.sweep, low.solver_arguments, low.mesh) is None
     assert not [d for d in low.doc.diagnostics if "SHARP-CORNER" in d.code]
@@ -1036,7 +1036,7 @@ def test_k2_no_multiplication_and_ionisation_off_are_silent_and_the_injection_is
         assert kind.corner_finding(low.doc, low.sweep, low.solver_arguments, low.mesh) is not None
     finally:
         kind.CORNER_MULTIPLICATION, kind.CORNER_ALPHA_SHARE = real
-    tree = corner_document([-5.0], cell="1e-07 m")
+    tree = corner_document([-5.0], cell="1e-07 m", size=2e-6)
     tree["physics"]["dev"]["impact_ionisation"] = []
     for key in CHYNOWETH:
         del tree["materials"]["si"][key]
@@ -1053,7 +1053,7 @@ def test_k1_k3_the_coarse_corner_warns_once_strict_and_accept(tmp_path, capsys, 
     from simcase.cli import main
     from simcase.diagnostics import unacknowledged_warnings
     coarse = {"W-AVALANCHE-MESH": "coarse on purpose", "W-DEBYE-MESH": "coarse on purpose"}
-    tree = corner_document([-15.0, -18.0], cell="1e-07 m")
+    tree = corner_document([-14.0, -15.0], cell="1e-07 m", size=2e-6)
     tree["physics"]["dev"]["accept"] = coarse
     (tmp_path / "plain.json").write_text(json.dumps(tree), encoding="utf-8")
     assert main(["run", "--strict", str(tmp_path / "plain.json"), "--out", str(tmp_path / "plain")]) == 3
@@ -1061,7 +1061,7 @@ def test_k1_k3_the_coarse_corner_warns_once_strict_and_accept(tmp_path, capsys, 
     summary = json.loads((tmp_path / "plain" / "summary.json").read_text(encoding="utf-8"))
     found = [d for d in summary["diagnostics"] if d["code"] == "W-AVALANCHE-SHARP-CORNER"]
     assert len(found) == 1 and "bias point 1 of 2" in found[0]["message"]
-    assert "Debye length of its lighter side is 2.36e-08 m (net doping 3e+22 m^-3 of region 'background'" in \
+    assert "Debye length of its lighter side is 2.36e-08 m (net doping 3e+22 m^-3, at least 2 ni, of region 'background'" in \
         found[0]["message"]
     tree["physics"]["dev"]["accept"] = {**coarse, "W-AVALANCHE-SHARP-CORNER": "a sharp corner on purpose"}
     r = run(Document.from_dict(tree), verbose=False)
@@ -1118,3 +1118,94 @@ def test_a_check_that_fails_gives_w_corner_unchecked_and_keeps_the_run(monkeypat
     assert len(found) == 1 and "ValueError: injected" in found[0].message
     assert found[0].path == "physics.dev.impact_ionisation"
     assert np.array_equal(r.sweep.results[0].electric_potential, plain.sweep.results[0].electric_potential)
+
+
+def undoped_collar_document(volts, heavy_sign, cell="1e-07 m"):
+    """D1: a heavy rect (1e24; n+ for heavy_sign > 0, else p+) of 1 um in the corner of a 2 um square, a 0.3 um
+    undoped collar round it, the opposite type (3e22) beyond; the lighter side of its corner is undoped."""
+    heavy = doping(1e24, 0) if heavy_sign > 0 else doping(0, 1e24)
+    light = doping(0, 3e22) if heavy_sign > 0 else doping_n(3e22)
+    tree = corner_document(volts, cell=cell, collar=cell, size=2e-6,
+                           extra_doping={"pplus": heavy, "background": light, "collar_right": doping(0, 0),
+                                         "collar_top": doping(0, 0)})
+    tree["physics"]["dev"]["accept"] = {"W-AVALANCHE-MESH": "coarse on purpose", "W-DEBYE-MESH": "coarse on purpose",
+                                        "W-AVALANCHE-CONTACT": "a small square on purpose"}
+    return tree
+
+
+@pytest.mark.slow
+def test_d1_an_undoped_lighter_side_finishes_the_run_alike_for_either_sign():
+    """D1 (the port divided by the undoped side's zero density and lost the run; its mirror image had no corner):
+    both signs finish with I- at the heavy corner, naming the density 2 ni and saying the cells were not judged."""
+    found = {}
+    for sign, volts in ((+1, [15.0]), (-1, [-15.0])):
+        r = run(Document.from_dict(undoped_collar_document(volts, sign)), verbose=False)
+        assert r.sweep.results[0].solver["multiplication_estimate"] >= kind.CORNER_MULTIPLICATION
+        words = [d.message for d in r.doc.diagnostics if "SHARP-CORNER" in d.code]
+        found[sign] = [d.code for d in r.doc.diagnostics if "CORNER" in d.code]
+        assert len(words) == 1 and "net doping 2e+16 m^-3, at least 2 ni" in words[0]
+        assert "not judged: its lighter side is undoped" in words[0]
+    assert found[+1] == found[-1] == ["I-AVALANCHE-SHARP-CORNER"]
+
+
+def two_corner_document(volts, cell="1e-07 m", fine="2e-08 m"):
+    """D2: a p+ rect (1e24) from x = 1 to 3 um, y 0 to 1 um, in n (3e22), a 4 x 2 um domain: corners at (1, 1) and
+    (3, 1), with ``fine`` cells in a 0.6 um box round (1, 1) only. Anode under the rect, cathode on top."""
+    um = 1e-6
+    si = material(electron_lifetime="1e-07 s", hole_lifetime="1e-07 s", **CHYNOWETH)
+    features = [{"name": "pplus", "type": "rect", "x": um, "y": 0, "w": 2 * um, "h": um, "material": "si"}]
+    table = {"background": doping_n(3e22), "pplus": doping(0, 1e24)}
+    for name, x0, y0, inside in (("box_lb", 0.7, 0.7, False), ("box_rb", 1.0, 0.7, True), ("box_lt", 0.7, 1.0, False),
+                                 ("box_rt", 1.0, 1.0, False)):
+        features.append({"name": name, "type": "rect", "x": x0 * um, "y": y0 * um, "w": 0.3 * um, "h": 0.3 * um,
+                         "material": "si", "element_size": fine})
+        table[name] = doping(0, 1e24) if inside else doping_n(3e22)
+    features.append({"name": "pad", "type": "segment", "points": [[1.5 * um, 0], [2.5 * um, 0]]})
+    physics = {"recombination": ["srh"], "bias_step": "1 V", "doping": table,
+               "impact_ionisation": [f["name"] for f in features if f["type"] == "rect"] + ["background"],
+               "accept": {"W-AVALANCHE-MESH": "coarse on purpose", "W-DEBYE-MESH": "coarse on purpose"},
+               "contacts": {"anode": {"type": "ohmic", "boundary": "pad_tag", "voltage": {"unit": "V",
+                                                                                          "values": list(volts)}},
+                            "cathode": {"type": "ohmic", "boundary": "top", "voltage": "0 V"}}}
+    return document({"xmin": 0, "xmax": 4 * um, "ymin": 0, "ymax": 2 * um}, features, {"si": si}, physics, cell,
+                    tags=[{"tag": "pad_tag", "select": {"boundary": {"feature": "pad"}}}])
+
+
+@pytest.mark.slow
+def test_d2_a_refined_corner_does_not_hide_a_coarse_one():
+    """D2 (the port took the one corner of the largest share, so the refined (1, 1) gave I- and hid (3, 1)): W-
+    names the coarse corner (3, 1). Injection: with the coarse corner's share rule taken away (its cells never
+    beyond the Debye length), the refined corner's I- comes back."""
+    r = run(Document.from_dict(two_corner_document([-15.0])), verbose=False)
+    found = kind.corner_finding(r.doc, r.sweep, r.solver_arguments, r.mesh)
+    assert found["code"] == "W-AVALANCHE-SHARP-CORNER" and found["corner"] == pytest.approx((3e-6, 1e-6))
+    assert [d.code for d in r.doc.diagnostics if "CORNER" in d.code] == ["W-AVALANCHE-SHARP-CORNER"]
+    real = kind.cells_beyond_debye
+    kind.cells_beyond_debye = lambda cell, debye: False
+    try:
+        assert kind.corner_finding(r.doc, r.sweep, r.solver_arguments, r.mesh)["code"] == "I-AVALANCHE-SHARP-CORNER"
+    finally:
+        kind.cells_beyond_debye = real
+
+
+@pytest.mark.slow
+def test_k1b_fine_cells_round_the_corner_give_i_only():
+    """K1b's cheapest case: 20 nm cells round the corner (below its lighter side's Debye length, 23.6 nm) give I-
+    alone; with the comparison reversed, W-."""
+    um = 1e-6
+    box = [{"name": name, "type": "rect", "x": x0 * um, "y": y0 * um, "w": 0.3 * um, "h": 0.3 * um, "material": "si",
+            "element_size": "2e-08 m"} for name, x0, y0 in (("box_lb", 0.7, 0.7), ("box_rb", 1.0, 0.7),
+                                                            ("box_lt", 0.7, 1.0), ("box_rt", 1.0, 1.0))]
+    tree = corner_document([-15.0], cell="1e-07 m", size=2e-6, extra_features=box,
+                           extra_doping={"box_lb": doping(0, 1e24), "box_rb": doping_n(3e22),
+                                         "box_lt": doping_n(3e22), "box_rt": doping_n(3e22)})
+    r = run(Document.from_dict(tree), verbose=False)
+    codes = [d.code for d in r.doc.diagnostics if "CORNER" in d.code]
+    found = kind.corner_finding(r.doc, r.sweep, r.solver_arguments, r.mesh)
+    assert codes == ["I-AVALANCHE-SHARP-CORNER"] and found["cell"] < found["debye"]
+    real = kind.cells_beyond_debye
+    kind.cells_beyond_debye = lambda cell, debye: cell < debye
+    try:
+        assert kind.corner_finding(r.doc, r.sweep, r.solver_arguments, r.mesh)["code"] == "W-AVALANCHE-SHARP-CORNER"
+    finally:
+        kind.cells_beyond_debye = real
