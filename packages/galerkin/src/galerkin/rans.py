@@ -91,11 +91,11 @@ def _y_plus_measured(largest):
     if largest < 20.9:
         return ("on the flat plate c_f was within 1.4 % of a reference up to y+ 11.3 and 6.5 % high at y+ 21; nothing "
                 "was measured between them")
-    if largest < 36:
+    if largest < 35.5:                                     # a largest y+ that reads 36 was measured
         return ("on the flat plate c_f was 6.5 % high at y+ 21, and at y+ 36 to 71 it more than doubled each time the "
                 "mesh was halved; nothing was measured between y+ 21 and 36")
-    return ("on the flat plate at y+ 36 to 71, c_f more than doubled each time the mesh was halved: such a wall shear "
-            "is not usable as an answer")
+    return ("on the flat plate at y+ 36 to 71, c_f more than doubled each time the mesh was halved: in a turbulent "
+            "boundary layer such a wall shear is not usable as an answer")
 
 
 @dataclass(frozen=True, eq=False)
