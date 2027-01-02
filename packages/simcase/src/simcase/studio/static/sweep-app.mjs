@@ -56,7 +56,7 @@ const workers=()=>{const n=Number($('workers').value);return n>1?{workers:n}:{};
 /** The parameter menu and the fields, filled from the document (after opening one). */
 function fillForm(){
  const c=state.check,menu=$('parameter');if(!c?.joined.ok)return;
- const groups=new Map();for(const p of c.parameters)groups.set(p.physics,[...(groups.get(p.physics)??[]),p]);
+ const groups=new Map();for(const p of c.parameters){const name=M.groupLabel(p);groups.set(name,[...(groups.get(name)??[]),p]);}
  menu.innerHTML=`<option value="">${esc(words('pick'))}</option>`+[...groups].map(([name,ps])=>`<optgroup label="${esc(name)}">${ps.map(p=>`<option value="${esc(p.path)}">${esc(`${p.name} = ${p.value}`)}</option>`).join('')}</optgroup>`).join('');
  menu.value=c.sweep&&c.parameters.some(p=>p.path===c.sweep.parameter)?c.sweep.parameter:'';
  document.querySelector('[name=how][value=list]').checked=true;
@@ -306,7 +306,7 @@ $('save-document').addEventListener('click',()=>{
  const url=URL.createObjectURL(new Blob([state.text],{type:'application/json'})),a=document.createElement('a');
  a.href=url;a.download=M.documentName(state.check?.name,state.file);document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);});
 $('language').addEventListener('change',()=>{M.setLanguage($('language').value);try{localStorage.setItem('openphysics-sweep-language',M.language());}catch{/* no storage: this page only */}
- applyWords();const at=$('parameter').value;const first=$('parameter').options[0];if(first&&!first.value)first.textContent=words('pick');$('parameter').value=at;
+ applyWords();const at=$('parameter').value;for(const g of $('parameter').querySelectorAll('optgroup')){const p=state.check?.parameters.find(x=>x.path===g.firstElementChild?.value);if(p)g.label=M.groupLabel(p);}const first=$('parameter').options[0];if(first&&!first.value)first.textContent=words('pick');$('parameter').value=at;
  exampleNames();renderDocument();renderRuns();renderRun();});
 const TITLES={bar:{en:'A bar heated by its current: voltage',ko:'전류로 뜨거워지는 막대: 전압'},slab:{en:'A heated light guide: temperature',ko:'데운 광도파로: 온도'},
  strip:{en:'A heated strip that pushes on its walls: voltage',ko:'뜨거워져 벽을 미는 띠: 전압'},plate:{en:'A plate cooled by air: speed (minutes)',ko:'공기로 식히는 판: 속도(몇 분 걸림)'}};
