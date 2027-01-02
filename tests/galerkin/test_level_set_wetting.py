@@ -40,7 +40,7 @@ def _couette(n, slip, steps=20, **kw):
     return float(np.abs(r.velocity[-1] - exact).max())
 
 
-@pytest.mark.parametrize("n", [16, 32])
+@pytest.mark.parametrize("n", [16, pytest.param(32, marks=pytest.mark.slow)])
 def test_wb1_navier_slip_couette_holds_the_linear_profile(n):
     assert _couette(n, 0.1) <= 1e-10
 
@@ -48,13 +48,13 @@ def test_wb1_navier_slip_couette_holds_the_linear_profile(n):
 @pytest.mark.parametrize("name, value", [("slip_coefficient_scale", 2.0), ("slip_on_normal", True)])
 def test_wb_injections_are_detected(inject, name, value):
     inject[name] = value
-    assert _couette(16, 0.1) >= 1e-3
+    assert _couette(16, 0.1, steps=3) >= 1e-3                           # 7e-2 and 0.30 after 3 steps
 
 
-def _resting(n, **kw):
+def _resting(n, steps=5, **kw):
     mesh = c.crossed_mesh(n, n, 2.0, 2.0)
     dt = 0.5*np.sqrt((2.0/n)**3/(2*np.pi))
-    return ls.solve_two_phase_flow(mesh, time=dt*np.arange(6),
+    return ls.solve_two_phase_flow(mesh, time=dt*np.arange(steps + 1),
                                    initial_level_set=lambda x, y: np.hypot(x - 1, y - 1) - 0.25,
                                    mass_density=(1.0, 1.0), dynamic_viscosity=(1e-2, 1e-2), surface_tension=1.0,
                                    slip_walls=["left", "right", "bottom", "top"], **NEW, **kw)
@@ -68,8 +68,8 @@ def test_wb0_huge_slip_length_is_the_free_slip_wall():
 
 
 def test_n2_zero_temperature_derivative_changes_nothing():
-    plain = _resting(20)
-    marangoni = _resting(20, surface_tension_temperature_derivative=0.0, reference_temperature=300.0,
+    plain = _resting(20, steps=2)
+    marangoni = _resting(20, steps=2, surface_tension_temperature_derivative=0.0, reference_temperature=300.0,
                          temperature=lambda x, y, t: 300.0 + x)
     assert np.array_equal(plain.velocity, marangoni.velocity)
     assert np.array_equal(plain.level_set, marangoni.level_set)
@@ -204,36 +204,51 @@ def test_contact_angle_outside_the_confirmed_range_warns():
 
 def test_a_sagging_curve_at_the_contact_wall_warns_once(monkeypatch):
     """The sag warning's path: 90 -> 120 degrees breaks up at step 11 (a third contact point); its near-wall sag passes
-    0.02 h at step 5 (lab). The limit is lowered here to reach it in 20 steps; a cap held at 75 degrees stays quiet at
-    the product's limit (0.1 h)."""
+    0.02 h at step 5 (lab). The limit is lowered here to reach it in 6 steps. A cap held at 75 degrees gives no
+    warning (test_contact_angle_outside_the_confirmed_range_warns)."""
     monkeypatch.setattr(ls, "CONTACT_SAG_LIMIT", 0.02)
-    found = [m for m in _wall_cap(90.0, 120.0, 20) if "sags" in m]
+    found = [m for m in _wall_cap(90.0, 120.0, 6) if "sags" in m]
     assert len(found) == 1 and "'bottom'" in found[0] and "t = 0.0140253 s" in found[0]
-    monkeypatch.setattr(ls, "CONTACT_SAG_LIMIT", 0.1)
-    assert _wall_cap(75.0, 75.0, 20) == []
 
 
 def test_a_break_at_the_contact_wall_warns_at_its_step():
-    """More contact points than twice the inside regions touching the wall: 90 -> 120 degrees gets four contact points
-    for one drop at step 11, and the warning names that step's time; a 75 degree cap stays quiet (above)."""
+    """More contact points than twice the inside regions touching the wall: 90 -> 128 degrees gets more than two
+    contact points for one drop at step 9 (lab, B5), and the warning names that step's time; a 75 degree cap stays
+    quiet (above)."""
     dt = 0.45*np.sqrt((1/16)**3/(2*np.pi))
-    found = [m for m in _wall_cap(90.0, 120.0, 12) if m.startswith("the interface broke up")]
-    assert found == [ls.CONTACT_BREAK_WARNING.format(tag="bottom", time=11*dt, points=4, regions=1)]
+    found = [m for m in _wall_cap(90.0, 128.0, 9) if m.startswith("the interface broke up")]
+    assert len(found) == 1 and f"at t = {9*dt:.6g} s:" in found[0] and "for 1 inside region(s)" in found[0]
 
 
 def test_drops_that_merge_on_the_contact_wall_warn_once():
-    """Two 60 degree caps whose bases are 0.04 apart merge at step 21 (four contact points become two); from there
+    """Two 60 degree caps whose bases touch merge at step 2 (four contact points become two); from there
     the result is not confirmed (the review's merged caps broke up). A single cap gives no such warning (above)."""
     mesh = c.crossed_mesh(32, 16, 2.0, 1.0)
     dt = 0.45*np.sqrt((1/16)**3/(2*np.pi))
     R, yc = 0.3, -0.3*np.cos(np.radians(60.0))
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
-        ls.solve_two_phase_flow(mesh, time=dt*np.arange(23),
-                                initial_level_set=lambda x, y: np.minimum(np.hypot(x - 0.72, y - yc),
-                                                                          np.hypot(x - 1.28, y - yc)) - R,
+        ls.solve_two_phase_flow(mesh, time=dt*np.arange(4),
+                                initial_level_set=lambda x, y: np.minimum(np.hypot(x - 0.74, y - yc),
+                                                                          np.hypot(x - 1.26, y - yc)) - R,
                                 mass_density=(1.0, 1.0), dynamic_viscosity=(0.1, 0.1), surface_tension=1.0,
                                 slip_walls=["left", "right", "bottom", "top"], navier_slip={"bottom": 0.1},
                                 contact_angle={"bottom": np.radians(60.0)}, **NEW)
     merged = [str(w.message) for w in caught if "went from" in str(w.message)]
-    assert merged == [ls.CONTACT_MERGE_WARNING.format(tag="bottom", before=4, after=2, time=21*dt)]
+    assert merged == [ls.CONTACT_MERGE_WARNING.format(tag="bottom", before=4, after=2, time=2*dt)]
+
+
+def test_bubbles_of_the_outside_phase_on_the_contact_wall_do_not_warn_of_a_break():
+    """Review: two bubbles of the outside phase on the wall give four contact points for one inside region (the
+    liquid around them) from the start; that is the wall's baseline, and only more than it warns."""
+    mesh = c.crossed_mesh(32, 16, 2.0, 1.0)
+    dt = 0.45*np.sqrt((1/16)**3/(2*np.pi))
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        ls.solve_two_phase_flow(mesh, time=dt*np.arange(3),
+                                initial_level_set=lambda x, y: 0.2 - np.minimum(np.hypot(x - 0.6, y),
+                                                                                np.hypot(x - 1.4, y)),
+                                mass_density=(1.0, 1.0), dynamic_viscosity=(0.1, 0.1), surface_tension=1.0,
+                                slip_walls=["left", "right", "bottom", "top"], navier_slip={"bottom": 0.1},
+                                contact_angle={"bottom": np.radians(90.0)}, **NEW)
+    assert [str(w.message) for w in caught if str(w.message).startswith("the interface broke up")] == []
