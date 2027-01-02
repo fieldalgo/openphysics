@@ -11,6 +11,7 @@ from galerkin.anisotropic_material import isotropic_elasticity_tensor
 from galerkin.buckling3d import solve_linear_buckling_3d
 from galerkin.kernels import BucklingTooLarge, thin_parts
 from galerkin.thermoelasticity3d import solve_thermoelasticity_3d
+from necked_bar import necked_bar
 
 COPPER = {"youngs_modulus": 117e9, "poisson_ratio": .34}
 ALPHA = 17e-6
@@ -411,6 +412,16 @@ def test_layers_are_not_one_section():
     """A foil in soft coats has a deep cross section and is held by nothing."""
     mesh, given = layered((.001, .0003, .001), (3e6, 117e9, 3e6), 30.0)
     assert not any(part.profile for part in parts_of(mesh, given))
+
+
+@pytest.mark.parametrize("bar, neck", [(.2, (.003, .001, .0002)), (.1, (.006, .002, .0002)), (.05, (.003, .001, .0002))])
+def test_bars_that_a_neck_joins_buckle_as_one(bar, neck):
+    """The neck bends like a hinge: each bar alone, and the neck alone, hold up to 1.8 times the temperature at which they buckle."""
+    mesh, bars = necked_bar(bar, neck, (.003, .001))
+    fixed = held(mesh, lambda x: (x[:, 0] < 1e-9) | (x[:, 0] > x[:, 0].max() - 1e-9))
+    warm = heated(mesh, fixed, 10.0*bars)
+    factor = thermal.thermal_buckling(mesh, (), **warm).factor
+    assert parts_of(mesh, heated(mesh, fixed, 11.0*factor*bars))
 
 
 def test_an_arch_is_a_strip():
