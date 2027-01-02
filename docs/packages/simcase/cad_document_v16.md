@@ -2238,8 +2238,9 @@ Refusals, in the reader, with S the path `/studies/<i>`:
   not bonded to each other. For the elastic solve such a node is parted when the third body is left out: around each
   node, the listed tetrahedra are grouped by the faces they share (faces inside one body or of a bonded pair, the only
   faces the split leaves shared), and groups that the whole model joins only through faces of left-out tetrahedra
-  each take a node of their own. A body's own tetrahedra around a node stay one node. Bodies that share a node with
-  no faces around it joining them, such as two bonded bodies meeting only at an edge, keep it, as in the whole model.
+  each take a node of their own. A body's own tetrahedra around a node stay one node. Bodies whose tetrahedra around a
+  node no faces join, such as two bonded bodies meeting only at an edge, do not share it: the whole model's split
+  already gives each its own node there, since it joins tetrahedra only across faces, and the listed mesh keeps that.
   Where both meet at one node (groups to part there, and another listed group meeting them at that node without
   faces), that other group shares the node of each group to part whose body is bonded to its own (a bonded pair of
   the document's), and a node of its own where none is; bonded to both, it keeps the three joined.
