@@ -39,8 +39,8 @@ coarse mesh (element size 0.5 mm). Its inlet velocity rises linearly from 0 to 1
 time table, and it runs 10 steps to 0.5 s in about 8 s.
 
 The largest and smallest pressures that these runs print stand in the corners where the wall meets the inlet or the open end. They
-have no limit and grow with the mesh (0.90, 1.28 and 1.69 Pa in the channel on elements of 1, 1/2 and 1/4 of the size), and these types give no
-[`I-CORNER-MAXIMA`](flow2d.md#results). Read velocities, flow rates and the drag of the walls.
+have no limit and grow with the mesh (0.90, 1.28 and 1.69 Pa in the channel on elements of 1, 1/2 and 1/4 of the size). Where prescribed velocities that differ at an
+output time meet, as at the inlet of the duct, the run says so with [`I-CORNER-MAXIMA`](flow2d.md#results). At an open end, as in the channel, it does not. Read velocities, flow rates and the drag of the walls.
 
 ## Input
 

@@ -405,7 +405,7 @@ and wall shear are then those of the last element, and grow with every refinemen
 126 Pa with elements of 0.5, 0.25 and 0.125 mm. In a long channel its own pressure loss is most of the largest pressure, and the growth is less: 7 to 10 %
 per halving at a length of 60 heights, in a review. The forces on the walls that meet there and the dissipation grow too, by a few per cent per
 halving. Read flow rates, or the pressure and the shear away from these corners. The note names the corners; it is also given by
-[`flow.stokes3d` and `flow.navier_stokes3d`](flow3d.md), [`flow.mhd2d`](mhd2d.md) and the `flow` block of [`species.transport2d`](species_transport2d.md).
+[`flow.stokes3d` and `flow.navier_stokes3d`](flow3d.md), the [transient kinds](transient_flow.md) (where the velocities differ at any output time), `flow.particles3d`, [`flow.mhd2d`](mhd2d.md) and the `flow` block of [`species.transport2d`](species_transport2d.md).
 Two other corners have an extreme value that depends on the mesh, without this note: where a wall meets an open end, and a wall corner that
 points into the flow, such as the edge of a step (in a review, the smallest pressure of a step channel went from -0.010 to -0.161 Pa between 0.25 and 0.031 mm).
 

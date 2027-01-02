@@ -914,6 +914,13 @@ def _accepted(doc, mesh, name):
     return document, mesh, route, built
 
 
+def corner_maxima(doc, taken, tag_of):
+    """``flow2d.velocity_jump_note`` of a document with ``prescribed_velocity``; ``tag_of``: {name: mesh tag}."""
+    named = {tag: name for name, tag in tag_of.items()}
+    return velocity_jump_note({named[t]: {named[u]: n for u, n in others.items()} for t, others in taken.items()},
+                              _entry(doc)[1]["prescribed_velocity"], f"{_entry(doc)[2]}.prescribed_velocity")
+
+
 def _finish(doc, mesh, route, built, t0, verbose):
     """Tag, split, bound, solve and the result, on a built mesh (``t0`` the mesh's start time, None for none)."""
     name, p, path = _entry(doc)
@@ -933,9 +940,7 @@ def _finish(doc, mesh, route, built, t0, verbose):
     flow2d._flag_laminar_limit(doc, result.duct_flow)
     if result.inertia_check is not None:
         creeping_inertia.flag(doc, result.inertia_check, NAVIER_STOKES)
-    named = {tag: name for name, tag in tag_of.items()}
-    note = velocity_jump_note({named[t]: {named[u]: n for u, n in others.items()} for t, others in taken.items()},
-                              _entry(doc)[1]["prescribed_velocity"], f"{_entry(doc)[2]}.prescribed_velocity")
+    note = corner_maxima(doc, taken, tag_of)
     if note is not None and note not in list(doc.diagnostics):
         doc.diagnostics.append(note)
     from .thermal import log_lines_03

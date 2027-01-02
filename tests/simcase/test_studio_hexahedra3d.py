@@ -292,7 +292,7 @@ def test_s10_the_record_holds_the_run(client, runs, order):
         if kind == ELASTIC:
             u = floats(record["surface"]["displacement"]).reshape(-1, 3)
             assert np.array_equal(u, np.asarray(held.result.displacement)[used].astype(np.float32))
-            assert [w["code"] for w in record["warnings"]] == ["W-CELL-MEAN-STRESS"]
+            assert [w["code"] for w in record["warnings"]] == ["W-CELL-MEAN-STRESS", "I-STRESS-UNBOUNDED"]
         else:
             shapes = floats(record["surface"]["mode_shapes"]).reshape(2, -1, 3)
             assert np.array_equal(shapes, np.asarray(held.result.mass_normalized_displacement)[:, used].astype(np.float32))

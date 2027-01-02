@@ -6,6 +6,7 @@ import copy
 import json
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 from simcase import Document, run
@@ -78,3 +79,40 @@ def test_the_largest_pressure_grows_with_every_refinement():
     """What the note says. One over the distance to the corner: the largest value about doubles with half the size."""
     largest = [solved("flow_channel_post", size)[0].summary()["maximum_pressure"]["value"] for size in ("0.5 mm", "0.25 mm", "0.125 mm")]
     assert largest[1] > 1.15 * largest[0] and largest[2] > 1.5 * largest[1]
+
+
+@pytest.mark.parametrize("name, path", [("transient_duct_startup3d", "physics.flow.prescribed_velocity"),
+                                        ("tracing_settling_duct", "physics.beads.prescribed_velocity")])
+def test_transient_flow_and_particles_say_it_too(name, path):
+    """The duct's inlet starts at rest like the walls and differs from them later only."""
+    _result, (note,) = solved(name)
+    assert note.severity == "info" and note.path == path and "'left' and 'z0'" in note.message
+
+    def all_at_rest(document):
+        next(iter(document["physics"].values()))["prescribed_velocity"]["z0"] = ["0 m/s"] * 3
+    assert solved(name, change=all_at_rest)[1] == []
+
+
+def _startup(document):
+    """The channel with an inlet on its left side, for four steps."""
+    entry = next(iter(document["physics"].values()))
+    entry.pop("body_force_density", None)
+    entry["prescribed_velocity"]["left"] = ["1 mm/s", "0 m/s"]
+    (entry.get("traction") or {}).pop("left", None)
+    document["study"]["time"] = {"unit": "s", "values": [0, 0.025, 0.05, 0.075, 0.1]}
+
+
+def test_a_transient_channel_says_it_and_a_developed_inlet_does_not():
+    largest = []
+    for size in ("0.25 m", "0.125 m", "0.0625 m"):
+        result, found = solved("transient_channel_startup", size, _startup)
+        assert len(found) == 1 and "'left'" in found[0].message
+        largest.append(float(np.max(result.arrays()["pressure"][-1])))
+    assert largest[1] > 1.15 * largest[0] and largest[2] > 1.15 * largest[1]                   # what it says
+
+    def developed(document):
+        _startup(document)
+        velocity = next(iter(document["physics"].values()))["prescribed_velocity"]
+        velocity["left"] = {"profile": "fully_developed", "mean_velocity": velocity["left"]}
+    assert solved("transient_channel_startup", change=developed)[1] == []
+    assert solved("transient_channel_startup", change=lambda d: d["study"].update(time={"unit": "s", "values": [0, 0.025]}))[1] == []

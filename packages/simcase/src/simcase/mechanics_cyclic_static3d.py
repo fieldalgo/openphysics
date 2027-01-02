@@ -20,6 +20,7 @@ from . import _small_strain, cyclic_sector, mesh_file
 from . import mechanics3d as m3
 from . import mechanics_cyclic3d as mc
 from . import mechanics_dynamics3d as md
+from . import stress_maxima
 from . import thermal3d as t3
 from .diagnostics import DocumentError
 from .registry import PhysicsKind, register
@@ -242,6 +243,8 @@ def _solve(doc, mesh, t_mesh, verbose):
         raise DocumentError(f"{where}: {text}", path=where, code="E-CONTRACT") from exc
     result = CyclicElasticity3DRunResult(doc, mesh, solid, supports, {"mesh": t_mesh, "solve": time.perf_counter() - t0}, quadratic)
     _small_strain.note_cells(doc, mesh.nodes, mesh.tets, solid.displacement[result.largest_displacement()[0], :mesh.num_nodes])
+    stress_maxima.note(doc, mesh, kwargs, result.von_mises_stress[result.largest_stress()[0]], solve_mesh,
+                       cuts=[mesh.tagged_faces[c] for c in cyclic_sector.CUT])
     return md._finish(doc, result, result.report(), verbose)
 
 

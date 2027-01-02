@@ -49,8 +49,8 @@ it says how small the elements are, not how strong the part is. Read the value o
 | `sliding_block_on_plane` | largest contact pressure and stress, at the edge of the block | 3.0, 4.0, 5.4 and 1.6, 1.9, 2.1 MPa | the force, the pressure under the middle |
 | `explicit_bar_impact`, `explicit_taylor_bar` | peaks of the velocity and of the contact force | 2.2, 2.9, 3.7 m/s; 32, 52 kN with half the output step | the averaged force, the duration, the final shape |
 
-The flow runs say so themselves (`I-CORNER-MAXIMA`, [why](flow2d.md#results)), except the transient ones and `tracing_settling_duct`. The
-other types give no note. No example gives `W-HEAT-RESOLUTION` or `W-CURRENT-RESOLUTION`, the warnings about steady heat and current on coarse 3D meshes.
+The flow runs with such an inlet or lid say so themselves (`I-CORNER-MAXIMA`, [why](flow2d.md#results)); `transient_channel_startup` and `published_duct_startup`, whose largest pressure stands at an open end, do not. So do the 3D runs
+of linear elastic parts whose largest stress stands at such an edge (`I-STRESS-UNBOUNDED`, [why](mesh_check.md#what-a-3d-run-says-by-itself)). The other types give no note: contact, plasticity, plates and shells, electric fields. No example gives `W-HEAT-RESOLUTION` or `W-CURRENT-RESOLUTION`, the warnings about steady heat and current on coarse 3D meshes.
 
 The first instants after a step of a voltage, a current or a temperature have no limit in the time step either: the largest voltage
 and the largest loss of `transient_eddy3d_rod_step`, `transient_eddy3d_coaxial_line_sine`, `transient_eddy_busbar_pair` and

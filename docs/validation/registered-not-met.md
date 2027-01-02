@@ -4967,6 +4967,18 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [mesh_check.md](../packages/simcase/mesh_check.md)
 
+- **Item** ([What a 3D run says by itself](../packages/simcase/mesh_check.md#what-a-3d-run-says-by-itself)): Check: N1 growing stresses that are told; Case: the third set, 143 documents; the sets before: 139 of 145 and 148 of 156; Threshold: 95 %; Measured: 131, 91.6 % (**registered, not met**); 95.9 and 94.9 % before
+  - **Cause:** "about half had their largest stress elsewhere on the document's own mesh, four have an exact limit and were counted as growing because their meshes are too coarse, and two or three are heated layers"
+  - **Next action:** not documented
+  - **Impact:** Is the mesh fine enough? Heat and elasticity documents (`results.mesh_check`): not established: "growing stresses that are told"
+- **Item** ([What a 3D run says by itself](../packages/simcase/mesh_check.md#what-a-3d-run-says-by-itself)): Check: N2 false notes where the stress settles; Case: the third set, 169 documents; the sets before: 10 of 167 and 5 of 156; Threshold: 5 %; Measured: 10, 5.9 % (**registered, not met**); 6.0 and 3.2 % before
+  - **Cause:** "five stand at an edge whose exact stress has no limit, where the growth on these meshes was 8 to 15 % and falling"
+  - **Next action:** not documented
+  - **Impact:** Is the mesh fine enough? Heat and elasticity documents (`results.mesh_check`): not established: "false notes where the stress settles"
+- **Item** ([What a 3D run says by itself](../packages/simcase/mesh_check.md#what-a-3d-run-says-by-itself)): Check: N4 the place; Case: the peak of the finest whole mesh within two elements of the line that the note names, third set; Threshold: 95 %; Measured: 108 of 131, 82 % (**registered, not met**); all 131 at an edge of the same kind and exponent, often the opposite one
+  - **Cause:** "all 131 at an edge of the same kind and exponent, often the opposite one"
+  - **Next action:** not documented
+  - **Impact:** Is the mesh fine enough? Heat and elasticity documents (`results.mesh_check`): not established: "within two elements of the line that the note names"
 - **Item** ([Validation](../packages/simcase/mesh_check.md#validation)): ; Gate: fillets of 1 and 3 mm: `elsewhere`; Result: as arcs 2 of 2. **As 24 straight sides, as registered, not met**: `at_point`, since the amendment lists every such corner
   - **Cause:** "since the amendment lists every such corner"
   - **Next action:** not documented

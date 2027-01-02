@@ -141,6 +141,14 @@ def test_a_bar_too_coarse_in_bending_is_not_sent_to_hexahedra(tmp_path):
     assert "QuadraticMesh3D" in told["message"] and "mesh.element_type" not in told["message"]
 
 
+def test_the_largest_stress_at_a_held_end_is_told_in_the_file_s_unit(tmp_path):
+    result = run(loaded(tmp_path, abaqus(tmp_path, bar((400.0, 20.0, 5.0), (40, 4, 2)))), verbose=False)
+    codes = [d.code for d in result.doc.diagnostics]
+    (told,) = [d.message for d in result.doc.diagnostics if d.code == "I-STRESS-UNBOUNDED"]
+    place, unit = told.split("near (")[1].split(")")[0], told.split(") ")[1][:2]
+    assert "a support" in told and unit == "mm" and abs(float(place.split(",")[0])) < 1e-9 and "W-CHECK-FAILED" not in codes
+
+
 @pytest.mark.parametrize("name", ["gmsh_22.msh", "gmsh_41.msh"])
 def test_files_that_gmsh_wrote(name, tmp_path):
     shutil.copy(FILES / name, tmp_path)

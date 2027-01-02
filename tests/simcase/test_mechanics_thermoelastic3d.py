@@ -1204,7 +1204,7 @@ def test_the_extrude_route_reports_a_thin_layer_as_thermal_steady3d_does():
     heat = run(Document.from_dict(_thin("thermal.steady3d")), verbose=False).doc.diagnostics
     codes = sorted({d.code for d in mine})
     print("thin layer codes", codes)
-    assert codes == ["I-DEFAULT-BOUNDARY", "I-THIN-LAYER"]
+    assert codes == ["I-DEFAULT-BOUNDARY", "I-STRESS-UNBOUNDED", "I-THIN-LAYER"]
     thin = [(d.code, d.path, d.message) for d in mine if d.code == "I-THIN-LAYER"]
     assert thin == [(d.code, d.path, d.message) for d in heat if d.code == "I-THIN-LAYER"] and thin
 

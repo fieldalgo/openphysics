@@ -22,7 +22,7 @@ import time
 
 import numpy as np
 
-from . import (anisotropic3d, mechanics3d as m3, mesh3d_locking, thermal3d as t3, thermal3d_natural,
+from . import (anisotropic3d, mechanics3d as m3, mesh3d_locking, stress_maxima, thermal3d as t3, thermal3d_natural,
                thermal_transient3d as tt3)
 from .diagnostics import DocumentError
 from .registry import PhysicsKind, register
@@ -555,6 +555,11 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
     if solids is not None:
         vm = result.von_mises_stress
         k, t = np.unravel_index(int(np.argmax(vm)), vm.shape)
+        swelling = {r: 0.0 if r in (stress_kwargs["impermeable_regions"] or ()) else
+                    stress_kwargs[SWELLING][r] * stress_kwargs["saturated_moisture_concentration"][r] for r in mesh.region_names}
+        stress_maxima.note(doc, mesh, {"linear_expansion_coefficient": swelling, **{
+            key: stress_kwargs[key] for key in ("youngs_modulus", "poisson_ratio", "elasticity_tensor", "prescribed_displacement")
+            if key in stress_kwargs}}, vm[k])
         printed.append(f"largest von Mises stress {float(vm[k, t]):.6g} Pa at t = {float(diffusion.time[k]):.6g} s, "
                        f"tetrahedron {int(t)}")
     from .thermal import log_lines_03

@@ -35,7 +35,7 @@ import numpy as np
 
 from physmat.kernels import told_apart
 from . import (_response_points, _small_strain, _stiff_cells, _thermal_buckling, anisotropic3d, fatigue_life, fluid_load3d,
-               mechanics_connections3d as connected, mesh3d_hexahedra, mesh3d_locking, mesh_file, thermal3d as t3, thermal3d_natural)
+               mechanics_connections3d as connected, mesh3d_hexahedra, mesh3d_locking, mesh_file, stress_maxima, thermal3d as t3, thermal3d_natural)
 from .diagnostics import DocumentError
 from .registry import PhysicsKind, register
 
@@ -1335,6 +1335,7 @@ def _elastic(doc, mesh, fixed, mech_kwargs, temperature, how, t0, instead="eleme
                       scale=0.0 if loaded else _stiff_cells.thermal_stress(mech_kwargs, temperature))
     _small_strain.note_cells(doc, mesh.nodes, mesh.tets, solid.displacement)
     _thermal_buckling.note(doc, mesh, solid.stress, mech_kwargs, temperature)
+    stress_maxima.note(doc, mesh, mech_kwargs, von_mises(solid.stress))
     return solid, t_solve
 
 
@@ -1370,6 +1371,7 @@ def _elastic_p2(doc, mesh, quadratic, fixed, mech_kwargs, temperature, at_vertic
     _check_solved(name, solid, fixed, max(scale, _load_scale(mesh, solid)) if "traction" in mech_kwargs else scale)
     _small_strain.note_cells(doc, mesh.nodes, mesh.tets, solid.displacement)
     _thermal_buckling.note(doc, mesh, solid.stress, mech_kwargs, temperature)
+    stress_maxima.note(doc, mesh, mech_kwargs, von_mises(solid.stress))
     return solid
 
 
@@ -2487,6 +2489,8 @@ def _solve_elastic(doc, mesh, route, built, t_mesh, verbose, direct=None):
                                    axes, model, tightened, joints)
     connected.warn(doc, f"physics.{name}", joints, clamped, {} if model is None else connected.pushing(p, solid),
                    loaded=tightened is not solid, scale=0.0 if model is None else connected.force_scale(p, solid))
+    stress_maxima.note(doc, solve_mesh, {**kwargs, "traction": traction}, result.von_mises_stress, load_mesh,
+                       joined=() if model is None else model.touched)
     i = result.maximum_displacement_node
     printed = [doc.summary(),
                f"maximum_displacement {result.maximum_displacement:.12g} m at node {i}; "

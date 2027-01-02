@@ -608,6 +608,9 @@ def _solve_flow(doc, view, mesh, route, built):
     for d in view.diagnostics:
         if d.code in FLOW_CODES:
             _note(doc, d.code, d.path, d.message)
+    jump = flow3d.corner_maxima(view, taken, tag_of)
+    if jump is not None:
+        _note(doc, jump.code, f"{common.entry(doc)[2]}.prescribed_velocity", jump.message)
     duct, inertia = _flow_limits(doc, view, solve_mesh, _materials, tag_of, solved)
     vo = results_common.value_object
     velocity, pressure = np.asarray(solved.velocity), np.asarray(solved.pressure)

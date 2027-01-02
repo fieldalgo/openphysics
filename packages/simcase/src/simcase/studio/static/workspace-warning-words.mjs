@@ -1,8 +1,9 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
 // Generated from physmat's diagnostic codes: python tools/studio_warning_words.py --write
-// The Korean sentence of each warning code.
+// The Korean sentence of each warning code, and of the notes listed with them.
 export const KOREAN=Object.freeze({
+ "I-STRESS-UNBOUNDED":"3D 부품의 최대 응력이 안쪽 모서리, 지지나 하중의 가장자리, 또는 두 재료의 경계에 있음. 그곳의 정확한 응력에는 한계가 없어 메시를 줄일수록 커짐.",
  "W-ABSORBING-GUIDE":"흡수면이 도파관의 끝에 있어 어떤 메시에서도 모드의 일부를 반사함: 도파관은 포트로 끝낼 것.",
  "W-ABSORPTION-PLANE-WAVE":"평면파가 아닐 수 있는 곳에서 흡음 계수를 구함.",
  "W-ACTUATION-ABOVE-LIMIT":"요청한 전압에 곡선 위의 안정한 상태가 없음. 변위를 내지 않음.",

@@ -406,8 +406,17 @@ def velocity_jump_note(taken, velocities, where, mesh=None):
     The Stokes flow at a corner where the wall velocity jumps has a stress that grows as one over the distance to the corner
     (G. I. Taylor's scraper), and inertia changes nothing close to it. So the largest pressure and wall shear have no limit
     under refinement; the wall forces and the dissipation, integrals of 1/r, grow with the logarithm of the element size."""
-    pairs = [(a, b) for a, others in (taken or {}).items() for b in others
-             if a in velocities and b in velocities and _jumps(mesh, a, b, velocities)]
+    return corner_note(jump_pairs(taken, velocities, mesh), where)
+
+
+def jump_pairs(taken, velocities, mesh=None) -> list:
+    """The pairs of names of ``velocity_jump_note``."""
+    return [(a, b) for a, others in (taken or {}).items() for b in others
+            if a in velocities and b in velocities and _jumps(mesh, a, b, velocities)]
+
+
+def corner_note(pairs, where):
+    """``I-CORNER-MAXIMA`` of the ``jump_pairs``, None without one."""
     if not pairs:
         return None
     from physmat.units import Diagnostic

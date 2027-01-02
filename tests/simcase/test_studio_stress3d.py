@@ -213,7 +213,7 @@ def test_the_record_keeps_the_approved_values_and_surface_fields_only(client):
                            "warnings"}
     # card 1's mesh is coarse: at 40 um its highest temperature is 303.51 K, 29 % of the rise low against quadratic
     # elements at 0.5 um (304.96 K), which the heat source check sees
-    assert [w["code"] for w in record["warnings"]] == ["W-SOURCE-RESOLUTION", "W-P1-LOCKING"]
+    assert [w["code"] for w in record["warnings"]] == ["W-SOURCE-RESOLUTION", "W-P1-LOCKING", "I-STRESS-UNBOUNDED"]
     assert set(record["values"]) == F3_VALUES | STRESS_VALUES
     assert set(record["surface"]) == RECORD_SURFACE
     n = record["surface"]["counts"]
