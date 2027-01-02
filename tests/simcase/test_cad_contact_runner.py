@@ -524,7 +524,8 @@ def check_run(model, judge, rec, e, label, results):
                 judge.check(f"{name} {part}", not names, f"values.{part} keys {list(rec.values.get(part) or {})}")
         elif key == "studio_reads":
             judge.check(name, *studio_reads(rec.record, want))
-        elif key in ("contact_force_balances_load", "reaction_balances_load", "contact_moment_balances_load"):
+        elif key in ("contact_force_balances_load", "reaction_balances_load", "contact_moment_balances_load",
+                     "normal_force_balances_load"):
             statics_check(judge, rec, key, want, name)
         elif key == "reported":
             for what in want:
@@ -716,7 +717,19 @@ def _surface_normal(s, x):
         r = d - np.outer(d @ a, a)
         g = r / np.linalg.norm(r, axis=1)[:, None] - math.tan(math.radians(s["half_angle_deg"])) * a
         return g / np.linalg.norm(g, axis=1)[:, None]
+    if s["kind"] == "torus":
+        d = x - _tube_centre(s, x)
+        return d / np.linalg.norm(d, axis=1)[:, None]
     raise AssertionError(s["kind"])
+
+
+def _tube_centre(s, x):
+    """The nearest point of a torus's centre circle (radius major_mm about its axis through centre_mm) to each x."""
+    a = np.asarray(s["axis"], float) / np.linalg.norm(s["axis"])
+    c = np.asarray(s["centre_mm"], float) * 1e-3
+    d = x - c
+    r = d - np.outer(d @ a, a)
+    return c + s["major_mm"] * 1e-3 * r / np.linalg.norm(r, axis=1)[:, None]
 
 
 def _surface_distance(s, x):
@@ -733,6 +746,8 @@ def _surface_distance(s, x):
         radial = np.linalg.norm(d - np.outer(along, a), axis=1)
         return np.abs(radial - math.tan(math.radians(s["half_angle_deg"])) * along) * math.cos(
             math.radians(s["half_angle_deg"]))
+    if s["kind"] == "torus":
+        return np.abs(np.linalg.norm(x - _tube_centre(s, x), axis=1) - s["minor_mm"] * 1e-3)
     raise AssertionError(s["kind"])
 
 
@@ -754,7 +769,10 @@ def _on_surfaces(nodes, tris, n, surfaces):
         on &= np.abs(np.einsum("ij,ij->i", centre, n)) >= math.cos(math.radians(45))
         on &= which < 0
         for t in np.flatnonzero(on):
-            m = _surface_normal(s, nodes[tris[t]])
+            # at a cone's tip (on its axis) the normal is not defined: the angle is taken at the other corners
+            with np.errstate(invalid="ignore", divide="ignore"):
+                m = _surface_normal(s, nodes[tris[t]])
+            m = m[np.isfinite(m).all(axis=1)]
             delta[t] = float(np.arccos(np.clip(np.abs(m @ n[t]), -1.0, 1.0)).max())
             which[t] = k
     return which, delta
@@ -870,6 +888,18 @@ def statics_check(judge, rec, key, want, name):
     c = rec.contacts[tag]
     sign = 1.0 if c["slave"] == want["body"] else -1.0
     mine = [x for x in _on_body(rec, want["body"]) if x in loads]
+    if key == "normal_force_balances_load":
+        # on a plane or a cone about the axis the true normal's component along the axis is one number, so the
+        # normal force times it is the load: N cos(theta) = P on a plane tilted by theta, N sin(alpha) on a cone
+        load = np.sum([loads[x] for x in mine], axis=0)
+        a = want["axis"]
+        got = float(c["normal_force_n"]) * want["factor"]
+        off = abs(got - abs(load[a]))
+        judge.check(name, off <= want["tol"]["rel"] * abs(load[a]),
+                    f"normal_force_n {c['normal_force_n']!r} N times {want['factor']!r} = {got!r} N against the load "
+                    f"on {want['body']} {load[a]!r} N along axis {a}, off by {off:.3e} N (gate {want['tol']['rel']} "
+                    f"of the load)")
+        return
     if key == "contact_force_balances_load":
         load = np.sum([loads[x] for x in mine], axis=0)
         a = want["axis"]
