@@ -3,7 +3,9 @@
 // The 3D page's refusals of a physics switch that would leave a model the run reader refuses, before the document
 // changes, in words that say what to change first (the material and the property):
 //   - a region material that is a physmat library reference, for a kind whose reader takes no library properties
-//     (libraryProblem).
+//     (libraryProblem);
+//   - a solid material (one that gives youngs_modulus or poisson_ratio) for Acoustic pressure, which meshes fluids only
+//     (fluidProblem).
 // Pure functions of the document: the switch functions call refuseSwitch after their own checks, so a switch to the
 // kind the model already has stays a no-op. KOREAN holds the Korean of each refusal (workspace-model3d-ko.mjs).
 
@@ -78,8 +80,31 @@ export function libraryProblem(doc,type){
  return `${kindName(type)} ${takes}: replace ${listed(items)} with a material of this model first.`;
 }
 
+// the acoustic reader (simcase.acoustics3d._check_materials): a material that gives a solid key is a solid, but for a
+// porous absorber's frame (a record with a porous key)
+const SOLID_KEYS=['youngs_modulus','poisson_ratio'];
+const POROUS_KEYS=['porosity','airflow_resistivity','tortuosity','viscous_characteristic_length','thermal_characteristic_length',
+ 'static_thermal_permeability','frame_mass_density'];
+
+/** The refusal of switching doc to Acoustic pressure for its solid materials, or null: each local material a region
+ * names that gives youngs_modulus or poisson_ratio, with the first of them it gives. */
+export function fluidProblem(doc,type){
+ if(type!=='acoustics.pressure3d')return null;
+ const materials=isObject(doc?.materials)?doc.materials:{},solids=[];
+ for(const {ref} of regionMaterials(doc)){
+  const record=materials[ref];
+  if(!isObject(record)||solids.some(s=>s.name===ref))continue;
+  if(POROUS_KEYS.some(k=>k in record))continue;
+  const key=SOLID_KEYS.find(k=>k in record);if(key)solids.push({name:ref,key});
+ }
+ if(!solids.length)return null;
+ const one=solids.length===1;
+ return `${kindName(type)} meshes fluids only, and ${listed(solids.map(s=>`${s.name} gives ${s.key}`))}, ${one?'a solid':'solids'}: `+
+  `give ${one?'its regions':'their regions'} a fluid material, with mass_density and speed_of_sound and without youngs_modulus or poisson_ratio, first.`;
+}
+
 /** The refusal of switching doc to `type`, or null. */
-export const switchProblem=(doc,type)=>libraryProblem(doc,type);
+export const switchProblem=(doc,type)=>libraryProblem(doc,type)??fluidProblem(doc,type);
 /** Throw the refusal of switching doc to `type`, if there is one (the switch functions call it before they edit). */
 export function refuseSwitch(doc,type){const problem=switchProblem(doc,type);if(problem)fail(problem);}
 
@@ -88,6 +113,7 @@ export function refuseSwitch(doc,type){const problem=switchProblem(doc,type);if(
 const whereKo=w=>{let m;if(w==='the background')return '배경';if((m=/^layer (.+) of (.+)$/.exec(w)))return `${m[2]}의 층 ${m[1]}`;
  if((m=/^feature (.+)$/.exec(w)))return `형상 ${m[1]}`;return w;};
 const itemsOf=text=>[...text.matchAll(/"([^"]+)" \(([^)]*)\)/g)].map(m=>`"${m[1]}"(${m[2].split(', ').map(whereKo).join(', ')})`);
+const splitListed=text=>{const parts=text.split(', '),last=parts.pop();return [...parts,...last.split(' and ')];};
 const kindKo=en=>KIND_KO.get(en)??en;
 
 /** [pattern, Korean of the match] for each refusal of this module. */
@@ -95,4 +121,7 @@ export const KOREAN=Object.freeze([
  [/^(.+) takes only local material properties, not library ones: replace (.+) with a material of this model first\.$/,
   (_,kind,items)=>`${kindKo(kind)}은(는) 로컬 재료 물성만 받고 라이브러리 물성은 받지 않습니다. 먼저 ${itemsOf(items).join(', ')}을(를) 이 모델의 재료로 바꾸세요.`],
  [/^(.+) takes only local material properties and, of the library, "physmat:vacuum": replace (.+) with a material of this model first\.$/,
-  (_,kind,items)=>`${kindKo(kind)}은(는) 로컬 재료 물성과 라이브러리의 "physmat:vacuum"만 받습니다. 먼저 ${itemsOf(items).join(', ')}을(를) 이 모델의 재료로 바꾸세요.`]]);
+  (_,kind,items)=>`${kindKo(kind)}은(는) 로컬 재료 물성과 라이브러리의 "physmat:vacuum"만 받습니다. 먼저 ${itemsOf(items).join(', ')}을(를) 이 모델의 재료로 바꾸세요.`],
+ [/^(.+) meshes fluids only, and (.+), (?:a solid|solids): give (?:its|their) regions a fluid material, with mass_density and speed_of_sound and without youngs_modulus or poisson_ratio, first\.$/,
+  (_,kind,list)=>`${kindKo(kind)}은(는) 유체만 격자로 만드는데 ${splitListed(list).map(s=>s.replace(/^(.+) gives ([a-z_]+)$/,'$1($2)')).join(', ')}은(는) 고체입니다. `+
+   '먼저 그 영역에 mass_density와 speed_of_sound를 주고 youngs_modulus와 poisson_ratio는 주지 않는 유체 재료를 지정하세요.']]);
