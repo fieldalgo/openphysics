@@ -1324,6 +1324,19 @@ Checks of a swept material value and of a swept convection or radiation, fixed b
 | M8 a swept material value with two workers | without workers | byte for byte | the same |
 | M9 the sweeps that were taken before | S1 to S11, C1 to C11, P1 to P8 | their tests, unchanged | passed; one row that said that a material value is refused was changed |
 
+Checks of `simcase run --resume`, fixed before it was written (`tests/simcase/test_run_resume.py`). "In one go" is `simcase run` of the same document
+in a new folder:
+
+| Check | Reference | Threshold | Measured |
+|---|---|---|---|
+| R1 a run that was killed or interrupted in the middle, without workers and with two, then `--resume` | the folder in one go | every array byte for byte, every other file the same but for the times, the `reused` lists and the log of the first point after the break | not measured yet |
+| R2 the points that had ended | their files before | not one written again | not measured yet |
+| R3 the folder of another document, of another version of simcase, of a version it does not name, one that a process is solving, one of no sweep; a document without a sweep | refused with the reason, exit code 1 (2 for the document) | no file changed | not measured yet |
+| R4 a folder with nothing left | says so; the exit code of the run in one go | no file changed | not measured yet |
+| R5 a folder that does not exist | the run without `--resume` | the same | not measured yet |
+| R6 `simcase run` without `--resume` | the version before | the same files when it ends by itself with no point left, the same refusals | not measured yet |
+| R7 a point refused for lack of memory | the folder in one go | solved again; as R1 | not measured yet |
+
 ## Results: `multiphysics-run-v1`
 
 A sweep's folder has one folder of this kind per point
