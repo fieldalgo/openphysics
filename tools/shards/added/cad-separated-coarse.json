@@ -6,7 +6,7 @@
  },
  "durations": {
   "seconds": {
-   "tests/simcase/test_studio_cad_separated_coarse.py": 17.0
+   "tests/simcase/test_studio_cad_separated_coarse.py": 20.0
   }
  }
 }
