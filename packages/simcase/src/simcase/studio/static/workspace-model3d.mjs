@@ -551,7 +551,7 @@ export const NAME_PATHS=Object.freeze([
  'wall_sheet_conductance.*','wall_actions.*','boundary.electrical_conductivity.*',
  // maps keyed by region names
  'heat_source_density.*','static_load.heat_source_density.*','material_axes.*','initial_temperature.*',
- 'initial_velocity.*','initial_displacement.*','wheel_body_force_density.*','narrow_ducts.*','porous_regions.*',
+ 'initial_velocity.*','initial_displacement.*','narrow_ducts.*','porous_regions.*',
  // string values that are boundary or region names
  'conductors.*.region','conductors.*.terminals[]','motion.*.region','flux_walls[]','magnetic_walls[]','ports[]',
  'absorbing[]','absorption.at','acoustic_screens.*.between[]','bonded_sheets.*.between[]','perforated_plates.*.between[]',
@@ -566,7 +566,7 @@ const pathSegments=p=>p.match(/\[\]|[^.[\]]+/g);
 // orientation, a region's own settings): one value at two names means the same in each region, so a region name
 // that two regions shared can be split into both names with no change of the answer.
 const REGION_MAPS=Object.freeze(['heat_source_density','static_load.heat_source_density','material_axes',
- 'initial_temperature','initial_velocity','initial_displacement','wheel_body_force_density','narrow_ducts','porous_regions']);
+ 'initial_temperature','initial_velocity','initial_displacement','narrow_ducts','porous_regions']);
 // The REGION_MAPS whose values belong to the region's material (a porous frame, a narrow duct's gas, the axes of an
 // anisotropic record): a layer that changes its material does not take them to its new region name.
 const MATERIAL_MAPS=Object.freeze(['material_axes','narrow_ducts','porous_regions']);
