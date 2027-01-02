@@ -420,7 +420,10 @@ TEXT["LS7"] = (
         "the two edges x = 10 mm and z = 5 mm of their shared face. No body list: every body is solved. On main "
         "bceb81a425 the split leaves a triangle in the corner of that face whose three nodes are all E's, and the run "
         "ends with CAD_HEAT (tetrahedral mesh contract violated): a heat run at h 20, 10, 7, 6, 4, 3, 2 and 1.5 mm "
-        "(it solves at 5, 2.5 and 1.25 mm), and heat, structural and modes runs alike at h 2 mm. "
+        "(it solves at 5, 2.5 and 1.25 mm), and heat, structural and modes runs alike at h 2 mm. Whether that "
+        "triangle forms depends on how the mesh cuts the corner, so every run first checks that its mesh holds it: on "
+        "each block at least one triangle of the shared face whose three nodes are all nodes of E (main's mesh holds "
+        "one on each side, 6.6 % of the face's area at h 4 mm and 1.0 % at h 2 mm). "
     "Steady heat, conductivity 10 W/m/K, P's face y = 0 at 400 K and Q's face y = 10 mm at 300 K, the rest "
     "insulated: order 1 at h 4 and 2 mm and order 2 at h 2 mm. Separated, heat passes from P to Q through E only: the "
     "volume mean temperature of P minus Q's within its gate of the independent solver's 64.2553 K (P and Q's shared "
@@ -435,7 +438,10 @@ TEXT["LS8"] = (
         "the two edges x = 10 mm and z = 5 mm of their shared face. No body list: every body is solved. On main "
         "bceb81a425 the split leaves a triangle in the corner of that face whose three nodes are all E's, and the run "
         "ends with CAD_HEAT (tetrahedral mesh contract violated): a heat run at h 20, 10, 7, 6, 4, 3, 2 and 1.5 mm "
-        "(it solves at 5, 2.5 and 1.25 mm), and heat, structural and modes runs alike at h 2 mm. "
+        "(it solves at 5, 2.5 and 1.25 mm), and heat, structural and modes runs alike at h 2 mm. Whether that "
+        "triangle forms depends on how the mesh cuts the corner, so every run first checks that its mesh holds it: on "
+        "each block at least one triangle of the shared face whose three nodes are all nodes of E (main's mesh holds "
+        "one on each side, 6.6 % of the face's area at h 4 mm and 1.0 % at h 2 mm). "
     "Linear statics, E's top (z = 10 mm) held, P's face y = 0 and Q's face y = 10 mm pulled outward by 1 MPa (a "
     "pressure of -1 MPa), order 1 and 2 at h 2 mm. Separated, the pair opens: the mean y displacement of Q's face y = "
     "5 mm minus P's within its gate of the solver's 1.41246e-7 m, and the model's strain energy of its 4.35219e-6 J; "
@@ -449,7 +455,10 @@ TEXT["LS9"] = (
         "the two edges x = 10 mm and z = 5 mm of their shared face. No body list: every body is solved. On main "
         "bceb81a425 the split leaves a triangle in the corner of that face whose three nodes are all E's, and the run "
         "ends with CAD_HEAT (tetrahedral mesh contract violated): a heat run at h 20, 10, 7, 6, 4, 3, 2 and 1.5 mm "
-        "(it solves at 5, 2.5 and 1.25 mm), and heat, structural and modes runs alike at h 2 mm. "
+        "(it solves at 5, 2.5 and 1.25 mm), and heat, structural and modes runs alike at h 2 mm. Whether that "
+        "triangle forms depends on how the mesh cuts the corner, so every run first checks that its mesh holds it: on "
+        "each block at least one triangle of the shared face whose three nodes are all nodes of E (main's mesh holds "
+        "one on each side, 6.6 % of the face's area at h 4 mm and 1.0 % at h 2 mm). "
     "Natural frequencies, E's top held, six modes, order 1 and 2 at h 2 mm. Separated, each within its gate of the "
     "solver's 52245.4, 61962.4, 68519.5, 75219.1, 105231 and 128041 Hz (gates as LS7's, the largest over the six "
     "modes: 40.1 % at order 1, 6.5 % at order 2). Bonded, the solver's bonded 53895.0, 62009.4, 70049.9, 128011, "
@@ -583,17 +592,20 @@ def wrap_cases():
     def gate(state, quantity, order, h):
         return {"rel": wrap_gate(state, quantity, order, (1, 2) if h == 4.0 else (2, 4))}
 
+    # every run's mesh must hold the defect's trigger, a triangle of the pair's face with all three nodes on E
+    corner = {"corner_triangle": {"bodies": pair, "third": "body12", "axis": 1, "at_mm": 5.0}}
+
     def expect(state, kind, order, h):
         if kind == "heat":
-            return {"mean_difference": {"bodies": pair, "value": wrap_value(state, "difference_k"),
-                                        "tol": gate(state, "difference_k", order, h)}}
+            return {**corner, "mean_difference": {"bodies": pair, "value": wrap_value(state, "difference_k"),
+                                                  "tol": gate(state, "difference_k", order, h)}}
         if kind == "statics":
             opening = ({"value": wrap_value(state, "opening_m"), "tol": gate(state, "opening_m", order, h)}
                        if state == "separated" else {"value": 0.0, "tol": {"of_umax": ROUNDING}})
-            return {"opening": {"bodies": pair, "axis": 1, "at_mm": 5.0, **opening},
+            return {**corner, "opening": {"bodies": pair, "axis": 1, "at_mm": 5.0, **opening},
                     "energy_total": {"value": wrap_value(state, "energy_j"), "tol": gate(state, "energy_j", order, h)}}
-        return {"frequencies": {"values": wrap_value(state, "frequencies_hz"),
-                                "tol": gate(state, "frequencies_hz", order, h)}}
+        return {**corner, "frequencies": {"values": wrap_value(state, "frequencies_hz"),
+                                          "tol": gate(state, "frequencies_hz", order, h)}}
 
     def study(kind, order):
         return {"heat": {"kind": "steady_heat", "element_order": order}, "statics": structural(order),
