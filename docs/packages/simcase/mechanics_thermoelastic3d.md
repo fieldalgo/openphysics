@@ -456,10 +456,11 @@ The checks change no array of the result, bit for bit, and the solve time leaves
 - Judged on 200 random plates with fins, chips on plates and layer stacks (seed 130, 2027-01-02), against the same document
   on meshes refined twice and four times: of 73 runs whose temperature was more than 5 % off, 72 now warn (41 by
   `W-HEAT-RESOLUTION`, 31 by `W-SOURCE-RESOLUTION`); one is missed, a chip whose lowest temperature is 8.3 % of its rise
-  low. None of 45 runs within 2 % gets `W-HEAT-RESOLUTION`; `W-SOURCE-RESOLUTION`, which had no criterion, came on 2 of the 45. Result arrays were the same bits
+  low. None of 45 runs judged within 2 % gets `W-HEAT-RESOLUTION`. `W-SOURCE-RESOLUTION`, which had no criterion, came on 2 of
+  the 45; in one, the temperature inside a layer was 25 % of the span low ([limitations](#limitations)). Result arrays were the same bits
   in all 200.
 - Of the runs whose displacement or stress was more than 5 % off with no warning of the solid, 15 of 69 had a wrong
-  temperature and now warn; 35 had a right one.
+  temperature and now warn; 35 had one judged right, and still get no warning ([limitations](#limitations)).
 - The check took a median 13 % of the run, at most 120 MB.
 - The time limit of 1.5 times the run is registered, not met: 1 run of 200, measured under load, took 2.2 times.
 - Timed alone afterwards, that run took 0.22 to 0.39 times.
@@ -737,9 +738,15 @@ The kind's `temperature` port is this input: every document of the kind still sa
 
 ## Limitations
 
-- **A run judged right can still carry `W-SOURCE-RESOLUTION`.** The judging compares each region's highest and lowest
-  temperature only. In one layer stack held below and heated in a thick layer that conducts badly (2027-01-02), every such
-  value was within 0.17 %, while the warning's sentence gave a bend of 20.1 % of the span.
+- **The judging looks at each region's highest and lowest temperature only.** It does not see an error inside a layer
+  whose extremes lie on its faces, so runs counted as right can be off there. In one layer stack held below and heated in
+  a thick layer that conducts badly, with one element through it (2027-01-02), the highest and lowest temperatures lay on
+  the layer's faces and were within 0.17 %, while the temperature inside the layer was 25 % of the span low, and with it
+  the displacement 23 % and the layer's von Mises stress 42 % low. `W-SOURCE-RESOLUTION` said so: its sentence gave a
+  bend of 20.1 % of the span.
+- **35 runs whose displacement or stress was more than 5 % off with no warning of the solid had a temperature judged
+  right; they still get no warning**, with the highest von Mises stress of a region off by up to 71 % (then 60 to 65 % in
+  five more). The temperature check does not answer for them. This is a limit of this kind.
 - P1 (linear) tetrahedra are stiff in bending and lock in thin layers, which the run reports as
   `W-P1-LOCKING` when it [sees it in the stress](../galerkin/stress_recovery.md#in-documents). TS5 still misses the
   strip curvature by 3 % with three to four elements through each layer. Check bending-dominated
