@@ -204,6 +204,37 @@ Warnings besides `RansExperimentalWarning`:
 
 ## Validation
 
+### Backward-facing step against CFL3D (2027-01-02)
+
+NASA's Turbulence Modeling Resource case 2DBFS ([backstep_val](https://turbmodels.larc.nasa.gov/backstep_val.html),
+Driver–Seegmiller, Re_H = 36,000), with TMR's own grids and inflow, is compared with TMR's CFL3D answer of the same
+SA model, not with the experiment. Registered before any solve: B1, the change of the reattachment length x_r from
+grid G4 to G3 within 3 %; B2, x_r within 3 % of CFL3D's 6.066; B3, c_f within 10 % of CFL3D at six stations.
+
+**B1, B2 and B3: registered, not measured (memory, 15 GB).** G3 (about a million P2 unknowns) does not fit in the
+15 GB of the machine used: run alone, it was stopped by the out-of-memory killer at 13.9 GB in its third Newton step,
+after steps that peaked at 10.9 to 11.6 GB. The next coarser grid, G5, did not converge. So there is no grid change,
+and no criterion is claimed from G4 alone.
+
+Reported only, on G4 (54 steps, 51 min, 2.4 GB; Re_H 36,204, 0.57 % above 36,000):
+
+| quantity | G4 | CFL3D | G4 / CFL3D − 1 (raw) |
+|---|---|---|---|
+| x_r (1-2-1 mean of c_f; raw 6.046) | 6.049 | 6.066 | −0.3 % |
+| 1e3 c_f (1-2-1 mean of three edges) at x/H = −3.956 | 2.972 | 2.979 | −0.2 % (+0.6 %) |
+| −0.804 | 3.194 | 3.221 | −0.8 % (−3.1 %) |
+| 2.804 | −1.687 | −1.680 | +0.4 % (+0.7 %) |
+| 3.804 | −1.361 | −1.354 | +0.5 % (+0.7 %) |
+| 9.196 | 0.793 | 0.785 | +1.0 % (+0.5 %) |
+| 20.196 | 1.614 | 1.619 | −0.3 % (−0.1 %) |
+| momentum thickness θ at x/H = −4 (u / u(y = 5)) | 0.183 H | 0.153 H | +20 % |
+
+The inflow layer differs from CFL3D's: θ at x/H = −4 is 20 % thicker (the experiment's 0.139 H is 9.8 % below
+CFL3D's). The excess is made near the start of the wall: there c_f is below CFL3D's (0.53 of it at x/H = −109, 0.89
+at −100, within 1 % from −90 on), and θ at −109 is already 0.032 H. G4 also warns that the upstream wall shear
+alternates from edge to edge (14 edges between x/H = −105 and −41, up to 19 %), and that the step face's first vertex
+lies at y⁺ up to 24.9. The centre-line velocity varies by ±1.5 % from one x to the next.
+
 ### Unit invariance (2026-12-22)
 
 Earlier development versions weighted the penalty of u and v by ν_eff alone, so in the momentum equation it was
@@ -337,6 +368,9 @@ unchanged.
 (reattachment length within 5 % of the SA reference 6.02 of Rumsey and Thomas, NASA 2008, and four further checks)
 conditional on N1 and T4 being met on the flat plate. T4 is not met, so the step was not run: registered, not met
 (gate).
+
+A later, separate registration compares the step with CFL3D instead: see
+[Backward-facing step against CFL3D](#backward-facing-step-against-cfl3d-2027-01-02).
 
 Fault injections on the final sources: the metric built from edge vectors instead of barycentric gradients (N2, V1b);
 the c_b2 term dropped (V1a, V1b); the typed MS1 with σ = 5 (the check of the typed MS1 against the published drag).
@@ -496,7 +530,16 @@ the Haswell and SkylakeX kernels; the plate runs used SkylakeX only.
 
 - **The turbulent results are not validated.** The flat plate converges on all three meshes, but c_f is not
   grid-converged within 2 % and the registered comparisons T1 and T2 fail; MS1 does not converge from ν̃ = 0
-  within the default 400 steps on its finer meshes; no separated flow has been compared with a reference (see [Validation](#validation)).
+  within the default 400 steps on its finer meshes. The separated backward-facing step was compared with CFL3D on one
+  grid only: x_r within 0.3 % and c_f at six stations within 1 % (the single-edge value within 3.1 %), with an inflow layer 20 % thicker; the registered
+  grid-change and reference checks are not measured, because the finer grid does not fit in 15 GB (see
+  [Validation](#backward-facing-step-against-cfl3d-2027-01-02)).
+- **Low viscosity on the flat plate.** On its validation meshes M1–M3 (made for ν = 2e-7) the flat plate converges
+  at ν = 5e-9 and 3e-9 on M1 and M2 and at 2e-9 on M1, M2 and M3 (M3 in 319 steps, each mesh started from the
+  previous one's answer); 5e-9 and 3e-9 on M3 were not run. At 1e-9 M1 does not converge from a uniform start, and
+  converges in 16 steps from the 2e-9 answer. These answers are not usable for the wall shear: the first vertex lies
+  at y⁺ 36 to 71 and c_f more than doubles with each halving of the mesh (see the y⁺ warning under
+  [Results](#results)); at 2e-9 ν̃ is negative at 138, 161 and 1,252 unknowns on M1–M3, down to −6079ν.
 - The edge-alternation warning sees only a sign change from one edge to the next: a pattern that repeats every three
   edges, a run of four edges or fewer (such as the short real sawtooth right behind the flat plate's leading edge,
   0.5 to 0.9 % of the wall on the coarser meshes), and walls of fewer than 7 edges are not reported. Neither is a
