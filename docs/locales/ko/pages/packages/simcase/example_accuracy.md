@@ -10,8 +10,8 @@
 
 다음은 고운 모델의 메모리나 시간이 시험한 기계(15 GB, 25분)를 넘어 풀지 않았습니다:
 `moving_conductor3d_falling_magnet`, `moving_conductor3d_rotating_sphere`, `moving_conductor3d_plate_under_coil`, `published_taylor_cylinder`,
-`published_square_cylinder_shedding`, `verification_peeled_beam`, `fsi_flap_startup`(이것은 시간 간격만 반으로). 이 가운데 `published_*`와
-`verification_*`는 발표된 값과 견주어 두었습니다: [열에서 골조까지](published_problems.md), [나머지 문서](verification_documents.md).
+`published_square_cylinder_shedding`, `verification_peeled_beam`. 더 고운 요소가 그 유형의 크기 한도를 넘는 것: `sliding_cylinder_on_block`,
+`published_pressed_cylinders`, `published_roller_on_block`. `published_*`와 `verification_*`는 발표된 값과 견주어 두었습니다: [열에서 골조까지](published_problems.md), [나머지 문서](verification_documents.md).
 
 ## 메시를 줄일수록 커지는 값
 
@@ -37,7 +37,7 @@
 | `explicit_bar_impact`, `explicit_taylor_bar` | 속도와 접촉력의 최대 | 2.2, 2.9, 3.7 m/s; 출력 간격을 반으로 하면 32, 52 kN | 평균한 힘, 접촉 시간, 마지막 모양 |
 
 유동 실행은 이것을 스스로 말합니다(`I-CORNER-MAXIMA`, [까닭](flow2d.md#결과)). 과도 유동과 `tracing_settling_duct`는 말하지 않습니다. 다른 유형에는 이런 알림이
-없습니다.
+없습니다. 거친 3D 메시의 정상 열과 전류를 알리는 `W-HEAT-RESOLUTION`과 `W-CURRENT-RESOLUTION`을 내는 예제는 없습니다.
 
 전압, 전류, 온도가 계단처럼 바뀐 직후의 값은 시간 간격에도 끝이 없습니다. `transient_eddy3d_rod_step`, `transient_eddy3d_coaxial_line_sine`,
 `transient_eddy_busbar_pair`, `transient_eddy_coil_over_plate`의 최대 전압과 최대 손실은 간격을 줄일수록 커집니다. 이 넷은 `W-CURRENT-STEP` 경고를 받아들여
@@ -55,6 +55,11 @@
 | `cyclic_fan_modes` | 셋째 모드의 `coriolis_shift` | 2.23 rad/s까지 | 1.66 rad/s: 요소 크기 절반 | 짧게 돌도록 고른 10 mm 메시입니다. 진동수는 3.1 % 안에서 맞습니다 |
 | `topology_cantilever2d` | 설계의 최대 변위 | 0.709 mm | 요소 크기 절반에서 0.664 mm, 다른 설계 | 60번 고친 뒤에도 설계가 끝나지 않았습니다(`W-ITERATION-LIMIT`). 컴플라이언스는 1.7 % 달라집니다 |
 | `joule_strip_warmup3d` | 60 s에 남은 열 | 2.89 J | 약 2.3 J: 시간 간격을 2분의 1, 3분의 1로 하면 2.59, 2.49 J | 띠가 거의 식은 때입니다. 차이는 들어간 278 J의 0.2 %입니다 |
+| `multiphysics_cooled_busbar3d` | 압력 손실 | 0.557 Pa | 크기 3분의 2에서 0.594 Pa | 문서가 그 경고를 받아들입니다. 구리의 온도 상승은 3 % 달라집니다 |
+| `fsi_flap_startup` | 마지막 시각에 바닥이 받는 마찰력 | 0.115 N/m | 크기 절반에서 0.125 N/m | 끝단의 움직임은 5 % 안에서 같습니다 |
+| `finite_plasticity_cavity_block` | 빈 곳 둘레의 최대 등가 소성 변형률 | 0.075 | 크기 3분의 2에서 0.082 | 더 가까워지는 메시가 몇 배 걸립니다. 변위는 맞습니다 |
+| `compressible_conical_nozzle` | 최소 압력과 밀도 | 37.9 kPa; 0.92 kg/m³ | 크기 절반에서 34.6 kPa; 0.86 kg/m³ | 고운 메시가 몇 배 걸립니다. 최대 압력과 마하수는 맞습니다 |
+| `richards_dam_rain` | 비탈이 받아들인 비 | 2.11 L/m | 시간 간격 절반에서 1.99 L/m | 실행이 간격과 메시를 판정하지 않았다고 말합니다. 유출은 0.2 % 달라집니다 |
 | `laminate_damage_open_hole` | 첫 손상; 그때까지의 최대 힘 | 247; 580 N | 크기 절반에서 201; 453 N | 문서가 그 경고를 받아들입니다 |
 
 물체 표면 가까이에서는 `surface_crack_plate`, `verification_surface_crack_half_circle`, `verification_surface_crack_semi_ellipse`의 전단 성분 K_II와 K_III도 메시에
