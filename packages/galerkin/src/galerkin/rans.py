@@ -78,8 +78,24 @@ class RansResolutionWarning(UserWarning):
 # the largest first-vertex y+ before the solve warns. Measured (post hoc, 2026-12-23) on the flat plate M3 with its
 # first wall spacing stretched 2.7 to 10.8 times (largest first-vertex y+ 3.0 to 11.3) c_f(0.97) is within 1.4 % of
 # an independent marching solution of the same model, and 6.5 % above it at 21.6 times (y+ 20.9); 5 leaves a factor
-# of two
+# of two. At nu = 2e-9 on the same plate meshes (largest first-vertex y+ 71, 48, 36 on M1-M3) c_f(0.97) was 2.12e-4,
+# 5.90e-4, 1.28e-3: more than doubled with each halving of the mesh (post hoc, 2027-01-02). Nothing was measured
+# between y+ 11.3 and 20.9 nor between 20.9 and 36; the warning's text says what was measured nearest to its y+.
 WALL_Y_PLUS_LIMIT = 5.0
+
+
+def _y_plus_measured(largest):
+    """What was measured on the flat plate nearest to a largest first-vertex y+ above WALL_Y_PLUS_LIMIT."""
+    if largest <= 11.3:
+        return "on the flat plate with the first vertex up to y+ 11.3, c_f was within 1.4 % of a reference"
+    if largest < 20.9:
+        return ("on the flat plate c_f was within 1.4 % of a reference up to y+ 11.3 and 6.5 % high at y+ 21; nothing "
+                "was measured between them")
+    if largest < 36:
+        return ("on the flat plate c_f was 6.5 % high at y+ 21, and at y+ 36 to 71 it more than doubled each time the "
+                "mesh was halved; nothing was measured between y+ 21 and 36")
+    return ("on the flat plate at y+ 36 to 71, c_f more than doubled each time the mesh was halved: such a wall shear "
+            "is not usable as an answer")
 
 
 @dataclass(frozen=True, eq=False)
@@ -231,8 +247,8 @@ def solve_rans_spalart_allmaras_2d(mesh, *, mass_density, dynamic_viscosity, wal
     largest = max((float(np.max(v)) for v in y_plus.values() if len(v)), default=0.0)
     if largest > WALL_Y_PLUS_LIMIT:
         warnings.warn(f"the first wall vertex lies at y+ up to {largest:.3g}, above {WALL_Y_PLUS_LIMIT:g}: the wall is "
-                      "resolved, not modelled, and the wall shear loses accuracy (on the flat plate c_f is 6.5 % high "
-                      "at y+ 21); refine the mesh at the wall (wall_y_plus gives y+ per wall edge)",
+                      f"resolved, not modelled, and the wall shear loses accuracy ({_y_plus_measured(largest)}); refine "
+                      "the mesh at the wall (wall_y_plus gives y+ per wall edge)",
                       RansResolutionWarning, stacklevel=2)
     return RansSpalartAllmarasResult(
         mesh=mesh, edges=readonly_copy(problem.space.edges), velocity=readonly_copy(velocity),

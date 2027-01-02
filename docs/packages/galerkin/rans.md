@@ -173,7 +173,11 @@ Warnings besides `RansExperimentalWarning`:
 - `RansResolutionWarning`: the largest `wall_y_plus` exceeds `WALL_Y_PLUS_LIMIT` = 5. The wall is resolved, not
   modelled. On the flat plate M3 with its first spacing stretched 2.7 to 10.8 times (largest first-vertex y⁺
   3.0 to 11.3), c_f(0.97) is within 1.4 % of the marching solution, and 6.5 % high at y⁺ 20.9 (post hoc); 5 leaves a
-  factor of two.
+  factor of two. At ν = 2e-9 on the same plate meshes (largest first-vertex y⁺ 71, 48 and 36 on M1–M3) c_f(0.97)
+  was 2.12e-4, 5.90e-4 and 1.28e-3: it more than doubled with each halving of the mesh. The message says what was
+  measured nearest to the y⁺ it found, and that nothing was measured between y⁺ 11.3 and 20.9 or between 20.9 and
+  36; from y⁺ 36 it says such a wall shear is not usable as an answer (text changed 2027-01-02; when it warns is
+  unchanged).
 - `RansResolutionWarning` also when the wall shear alternates from one wall edge to the next (registered
   2027-01-01). On the finest flat-plate mesh at ν = 5e-8 the shear, taken from the P2 velocity gradient of each wall
   edge's triangle, alternated over 93 % of the plate by about ±18 % of its local value (±33 % with the first cell
