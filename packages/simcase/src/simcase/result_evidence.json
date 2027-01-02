@@ -812,6 +812,27 @@
       ]
      },
      {
+      "section": "The structure on ten-node tetrahedra",
+      "anchor": "the-structure-on-ten-node-tetrahedra",
+      "columns": ["Check", "Case", "Threshold", "Measured"],
+      "chain": "cooled-part",
+      "rows": [
+       ["", "T1 the default", "eight shipped examples with such a structure or its heat entry, before and after the change: 66 files; `element_order` 1 against none", "the same bytes but for times and versions", "the same"],
+       ["", "T2 the Python route", "a plate with a source under moving water at 3 bar, against `solve_thermoelasticity_3d` called by the test on the `QuadraticMesh3D`", "displacement, strain, stress and reactions bit for bit", "the same"],
+       ["", "T3 a linear temperature", "H1's plate on five rollers, which quadratic displacements hold; both routes", "displacement 1e-8, stress 1e-7", "passed"],
+       ["", "T4 a parabolic temperature", "a plate with a uniform source on five rollers, at 1, 0.5 and 0.25 mm: the root mean square error of the stress", "order ≥ 1.8 on the last pair", "3.4e-2, 8.0e-3, 1.9e-3 (2.06)"],
+       ["", "T4 the temperature at the vertices alone", "the same plate in the engine, 1, 2 and 4 elements through it", "an error ≤ 2 times that with the midpoints, or the midpoints are carried", "6.2, 4.9 and 4.4 times: carried"],
+       ["", "T5 the strip of P4", "length / thickness 10, 2 bar, at 0.2 and 0.1 mm, against 27-node hexahedra", "2 %; 0.5 %", "1.0 %; 0.2 %"],
+       ["", "T6 a thinner strip", "length / thickness 40, one element through it, against beam theory with shear", "2 %", "1.2 % (the linear one is 65 % too small)"],
+       ["", "T7 a constant pressure", "still water at 2 bar against the same as a traction in the engine", "1e-9", "passed"],
+       ["", "T8 a force that varies", "the weight of water and plane Poiseuille flow: the force at each corner and midpoint against the load of the same traction", "1e-9", "passed"],
+       ["", "T9 the force and the reactions", "T2's run: the sum and the moment of the force at both orders, and the reactions", "1e-8", "passed"],
+       ["", "T10 the size", "a mesh over the limit; the peak memory of a cube of 646,425 unknowns heated by a current", "refused before the structure's solve; within what the kind's own documents need, 2,037 MiB at 515,775 and 3,194 MiB at 821,868 unknowns", "passed; 2,211 MiB (the structure took 527 s on one thread)"],
+       ["", "T11 refusals and words", "hexahedra, other orders, the summary, the log and the layout", "code, path and words", "all"],
+       ["", "T12 damaged on purpose", "vertex forces on ten-node faces, the pressure shared as on a linear face, midpoint forces dropped, supports at vertices only, the temperature without its midpoints", "caught", "5/5"]
+      ]
+     },
+     {
       "section": "A part that a current heats and a fluid cools",
       "anchor": "a-part-that-a-current-heats-and-a-fluid-cools",
       "columns": ["Check", "Case", "Threshold", "Measured"],
@@ -970,6 +991,27 @@
        ["", "P10 거부와 알림", "거부하는 결합과 압력 일곱, 단일 물리 문서, 압력을 안 줬다는 알림", "코드, 경로, 말", "전부"],
        ["", "P11 경고", "2.9 %와 3.1 % 바뀌는 통로", "없음; 있음", "등록대로"],
        ["", "P12 일부러 망가뜨림", "부호를 뒤집음, 마찰을 뺌, 입구의 몫을 남김, 중점의 힘을 버림, 압력을 두 번 줌", "잡힘", "5/5"]
+      ]
+     },
+     {
+      "section": "10절점 사면체로 푸는 구조",
+      "anchor": "10절점-사면체로-푸는-구조",
+      "columns": ["검사", "사례", "문턱", "측정"],
+      "chain": "cooled-part",
+      "rows": [
+       ["", "T1 기본", "이런 구조나 그 열 항목이 있는 배포 예제 여덟을 바꾸기 전과 뒤에: 파일 66개; `element_order` 1과 없음", "시간과 버전을 빼고 바이트까지 같음", "같음"],
+       ["", "T2 Python 경로", "3 bar의 흐르는 물 아래 열원이 있는 판과, 시험이 `QuadraticMesh3D`에서 부른 `solve_thermoelasticity_3d`", "변위, 변형률, 응력, 반력이 비트까지 같음", "같음"],
+       ["", "T3 선형 온도", "롤러 다섯의 H1 판, 2차 변위가 담는 답; 두 경로", "변위 1e-8, 응력 1e-7", "통과"],
+       ["", "T4 포물선 온도", "롤러 다섯, 균일 열원의 판, 1, 0.5, 0.25 mm: 응력의 제곱평균제곱근 오차", "마지막 쌍의 차수 ≥ 1.8", "3.4e-2, 8.0e-3, 1.9e-3 (2.06)"],
+       ["", "T4 꼭짓점 온도만", "엔진에서 같은 판, 두께에 요소 1, 2, 4개", "중점까지 준 오차의 2배 이하, 아니면 중점을 넘김", "6.2, 4.9, 4.4배: 넘김"],
+       ["", "T5 P4의 띠", "길이 / 두께 10, 2 bar, 0.2, 0.1 mm, 27절점 육면체와 견줌", "2 %; 0.5 %", "1.0 %; 0.2 %"],
+       ["", "T6 더 얇은 띠", "길이 / 두께 40, 두께에 요소 하나, 전단을 더한 보 이론과 견줌", "2 %", "1.2 %(선형은 65 % 작음)"],
+       ["", "T7 일정 압력", "멈춘 물 2 bar와, 엔진에 표면력으로 준 같은 압력", "1e-9", "통과"],
+       ["", "T8 변하는 힘", "물의 무게와 평면 Poiseuille 유동: 꼭짓점과 중점마다의 힘과 같은 표면력의 하중", "1e-9", "통과"],
+       ["", "T9 힘과 반력", "T2의 실행: 두 차수에서 힘의 합과 모멘트, 반력", "1e-8", "통과"],
+       ["", "T10 크기", "한도를 넘는 메시; 전류로 뜨거워지는 미지수 646,425개 정육면체의 최대 메모리", "구조를 풀기 전에 거부; 이 종류의 단독 문서가 쓰는 값(미지수 515,775개에 2,037 MiB, 821,868개에 3,194 MiB) 안", "통과; 2,211 MiB(구조에 스레드 하나로 527초)"],
+       ["", "T11 거부와 말", "육면체, 다른 차수, 요약, 로그, 배치", "코드, 경로, 말", "전부"],
+       ["", "T12 일부러 망가뜨림", "꼭짓점 힘을 10절점 면에 얹음, 압력을 선형 면처럼 나눔, 중점 힘을 버림, 지지를 꼭짓점에만 둠, 중점 없는 온도", "잡힘", "5/5"]
       ]
      },
      {

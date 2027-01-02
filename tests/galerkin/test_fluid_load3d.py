@@ -132,6 +132,31 @@ def test_p2_water_at_rest_presses_by_its_depth(wall, normal, area, mean_depth):
     assert np.allclose(mine.reaction_force.sum(axis=0), -nodal.sum(axis=0), rtol=0, atol=1e-8 * total)
 
 
+@pytest.mark.parametrize("case", ["the weight of water", "flow between plates"])
+def test_t8_the_force_at_ten_node_faces_is_the_load_of_the_same_traction(case):
+    """Each node's share, corners and midpoints, against galerkin's rule for a traction that varies over ten-node faces."""
+    from galerkin._quadratic_bulk3d import applied_load
+    if case == "the weight of water":
+        given, mesh = still()
+        mesh, wall = split_corners(mesh, given["prescribed_velocity"]), "x1"
+        flow = solve_stokes_3d(mesh, **given)
+
+        def traction(x, n):                                       # on the solid behind the wall, by the normal out of the water
+            return RHO * G * (H - x[:, 2:3]) * n
+    else:
+        (flow, given, gradient, outlet), wall = plates(solve_navier_stokes_3d), "z0"
+
+        def traction(x, n):
+            return (outlet + gradient * (L - x[:, :1])) * n + np.array([4 * MU * SPEED / H, 0.0, 0.0])
+    found, mesh = wall_force_3d(flow, wall, **given), flow.mesh
+    want = applied_load(mesh, np.abs(mesh.linear_mesh.volumes()), None, {wall: traction})
+    mine = np.zeros_like(want)
+    mine[found.vertices] = found.corner_force
+    index = {tuple(sorted(e)): mesh.linear_mesh.num_nodes + k for k, e in enumerate(np.asarray(mesh.edges).tolist())}
+    mine[[index[tuple(sorted(e))] for e in found.ends.tolist()]] = found.midpoint_force
+    assert np.abs(mine - want).max() <= 1e-9 * np.abs(want).max()
+
+
 def test_a_nodal_load_acts_on_its_faces_only():
     mesh = box_mesh(1.0, 1.0, 1.0, 1, 1, 1)
     held = {(int(n), c): 0.0 for n in mesh.boundary["z0"] for c in range(3)}

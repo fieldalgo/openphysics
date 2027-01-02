@@ -437,9 +437,6 @@ REFUSALS = [
      "E-CONTRACT", "physics",
      "a multiphysics document couples physics of one 3d component or physics of 2d regions, not both: dc, structure "
      "(electric.steady3d, mechanics.thermoelastic3d) take a 3d component and heat (thermal.steady2d) do not"),
-    ("ten-node tetrahedra", lambda d: d["physics"]["structure"].update(element_order=2),
-     "E-CONTRACT", "physics.structure.element_order",
-     "a coupled temperature is carried on four-node tetrahedra; element_order 2 is not taken with it"),
     ("hexahedra", lambda d: d["mesh"].update(element_type="hexahedron"),
      "E-CONTRACT", "mesh.element_type", "a coupled temperature is carried on four-node tetrahedra"),
     ("a conductivity model", lambda d: d["materials"]["bar"].update(electrical_conductivity=MODEL),

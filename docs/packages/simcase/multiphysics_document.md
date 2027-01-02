@@ -227,8 +227,8 @@ every tetrahedron; nothing is interpolated.
   `thermoelastic3d-coupled-p1-node-tet-regions-v1`: the arrays of the kind's own result that no
   heat solve makes, with the temperature it was given. Without a coupling into it, the entry
   solves its own heat and gives the kind's usual result. A material's `orthotropic` record is read by
-  the structure entry alone. `W-P1-LOCKING` advises smaller elements only: `element_order` 2, which a
-  document of its own is advised first, is refused with a coupled temperature.
+  the structure entry alone. `element_order` 2 solves it [on ten-node tetrahedra](#the-structure-on-ten-node-tetrahedra);
+  `W-P1-LOCKING`, which advises that to a document of its own, names only smaller elements here.
 - Without a link back from the heat, the heat of the current is one way and the conductivities are constants. The
   electrical conductivity may follow the temperature when the temperature is linked back
   ([below](#a-conductivity-that-follows-the-temperature)). A model or a temperature table of `thermal_conductivity` is
@@ -447,7 +447,7 @@ Eα·(mean rise)·A = 69 GPa × 23.6e-6 1/K × 38.16 K × 4 mm² = 248.6 N. That
   wider than thick. Where that is not small, couple the force too, or solve the pressure load with
   [`mechanics.elasticity3d`](mechanics_elasticity3d.md).
 - **The vertices carry the temperature.** With the heat entry's default `element_order` 2, the values at the edge midpoints are
-  not handed over: the structure takes four-node tetrahedra. Recorded, without a threshold, in the solids of two cases below on
+  not used by a structure of four-node tetrahedra; one [of ten-node tetrahedra](#the-structure-on-ten-node-tetrahedra) takes them. Recorded, without a threshold, in the solids of two cases below on
   coarse meshes: the mean of the P2 temperature over a tetrahedron differs from the mean of its four vertices by up to 0.92 K
   and by 0.30 K on the volume mean (block in a duct, 0.8 mm elements on a 0.6 mm block, 6.7 K across the block), and by up
   to 0.22 K and 0.10 K (plate, 0.5 mm elements, 7.3 K across the plate). Smaller elements reduce it.
@@ -527,9 +527,9 @@ shear gives 0.40 µm: four linear tetrahedra through the cover are 19 % too stif
   the fluid is taken to stand still. Where the walls would meet, it says that the passage closes. The warning does not correct
   anything, and it can come late: with two linear elements through a wall, a bending and its change of the width come out 44 % too
   small (P4).
-- **Bending needs cells.** The structure takes four-node tetrahedra, which are too stiff in bending: in check P4 a strip with 2, 4
+- **Bending needs cells.** The structure takes four-node tetrahedra unless told otherwise, which are too stiff in bending: in check P4 a strip with 2, 4
   and 8 cells through its thickness deflects by 56, 82 and 93 % of beam theory. `W-P1-LOCKING` estimates the error. For a thin wall
-  solve the pressure with second-order elements in [`mechanics.elasticity3d`](mechanics_elasticity3d.md) as well.
+  give the structure [`element_order` 2](#the-structure-on-ten-node-tetrahedra).
 - The structure's summary has `fluid_load`: the force (the sum over every solid, so that opposite walls cancel), its parts from
   the flow's pressure, friction and `system_gauge_pressure`, and the largest change of a passage's width.
 
@@ -558,6 +558,61 @@ Checks P1 to P12, fixed before the code
 load, gives the same deflections to the four digits above, and order 1.61 on the next pair (0.025 mm, run afterwards: 0.964 of beam
 theory): linear tetrahedra reach their order in bending late. Hexahedra of 27 nodes give 0.977, so beam theory is 2.3 % above
 the solid's own deflection, and the extrapolation of these meshes, which passes its threshold, is 3.7 % above it.
+
+### The structure on ten-node tetrahedra
+
+The structure of a coupled chain takes four-node tetrahedra unless its entry says otherwise:
+
+```json
+"structure": {"type": "mechanics.thermoelastic3d", "element_order": 2}
+```
+
+The same mesh then has a node on every edge, and the displacement is quadratic in each tetrahedron. That is what a wall that bends
+needs: one such element through its thickness does better than eight linear ones. It works with every coupling into the entry on
+this page, the temperature of `thermal.steady3d` and of `thermal.conjugate3d` and the force of a fluid. With `element_order` 2 the
+cover of the water channel above lifts by 0.40 µm in place of 0.33 µm, as beam theory says, in the same 20 s.
+
+- **The temperature** of a `thermal.conjugate3d` entry, quadratic by default, comes with its values at the edge midpoints. That of
+  a `thermal.steady3d` entry or of `element_order` 1 is linear between the vertices. The summary says which
+  (`temperature_between_vertices`). A linear temperature keeps the order of the stress but not its accuracy: in check T4 the error is
+  seven times as large at the same size.
+- **The force of a fluid** is given at the corners and the midpoints of the faces, as the flow's own quadratic velocity has it.
+- **Cost.** A ten-node mesh has six to eight times the unknowns of its vertices. The limit is 820,000 displacement unknowns, as in
+  the kind's own documents ([size](mechanics_thermoelastic3d.md#limitations)); a larger mesh is refused (`E-MESH-COUNT`) when the
+  structure's turn comes, after the heat and the flow have been solved. Time and peak memory of whole runs of the strip of T5 (one thread):
+
+| Mesh | Structure | Unknowns | Whole run | Of it the structure | Peak memory | Deflection, of 27-node hexahedra |
+|---|---|---|---|---|---|---|
+| 0.2 mm | linear | 1,062 | 0.8 s | 0.1 s | 348 MiB | 57.5 % |
+| 0.2 mm | ten-node | 5,985 | 1.0 s | 0.2 s | 348 MiB | 99.0 % |
+| 0.1 mm | linear | 5,460 | 2.7 s | 0.3 s | 551 MiB | 83.6 % |
+| 0.1 mm | ten-node | 35,451 | 4.4 s | 2.0 s | 554 MiB | 99.8 % |
+| 0.05 mm | linear | 35,235 | 28 s | 2.4 s | 1,832 MiB | 94.9 % |
+
+- The result has the layout `thermoelastic3d-coupled-p2-node-tet-regions-v1`: its node arrays hold every ten-node dof, the mesh's
+  nodes first, and `tetrahedra` has ten columns. The summary adds `element_order` and `mesh.quadratic_nodes`.
+- Edges are straight, hexahedra are refused (`E-CONTRACT` at `mesh.element_type`), and Studio's multiphysics page refuses the
+  document: run it with `simcase run` or Python. `W-P1-LOCKING` of a linear structure does not name this option yet.
+
+Checks T1 to T13, fixed before the code
+([`tests/simcase/test_multiphysics_structure_p2.py`](../../../tests/simcase/test_multiphysics_structure_p2.py), T8 in
+[`tests/galerkin/test_fluid_load3d.py`](../../../tests/galerkin/test_fluid_load3d.py); measured on Linux x86-64, 2027-01-02):
+
+| Check | Case | Threshold | Measured |
+|---|---|---|---|
+| T1 the default | eight shipped examples with such a structure or its heat entry, before and after the change: 66 files; `element_order` 1 against none | the same bytes but for times and versions | the same |
+| T2 the Python route | a plate with a source under moving water at 3 bar, against `solve_thermoelasticity_3d` called by the test on the `QuadraticMesh3D` | displacement, strain, stress and reactions bit for bit | the same |
+| T3 a linear temperature | H1's plate on five rollers, which quadratic displacements hold; both routes | displacement 1e-8, stress 1e-7 | passed |
+| T4 a parabolic temperature | a plate with a uniform source on five rollers, at 1, 0.5 and 0.25 mm: the root mean square error of the stress | order ≥ 1.8 on the last pair | 3.4e-2, 8.0e-3, 1.9e-3 (2.06) |
+| T4 the temperature at the vertices alone | the same plate in the engine, 1, 2 and 4 elements through it | an error ≤ 2 times that with the midpoints, or the midpoints are carried | 6.2, 4.9 and 4.4 times: carried |
+| T5 the strip of P4 | length / thickness 10, 2 bar, at 0.2 and 0.1 mm, against 27-node hexahedra | 2 %; 0.5 % | 1.0 %; 0.2 % |
+| T6 a thinner strip | length / thickness 40, one element through it, against beam theory with shear | 2 % | 1.2 % (the linear one is 65 % too small) |
+| T7 a constant pressure | still water at 2 bar against the same as a traction in the engine | 1e-9 | passed |
+| T8 a force that varies | the weight of water and plane Poiseuille flow: the force at each corner and midpoint against the load of the same traction | 1e-9 | passed |
+| T9 the force and the reactions | T2's run: the sum and the moment of the force at both orders, and the reactions | 1e-8 | passed |
+| T10 the size | a mesh over the limit; the peak memory of a cube of 646,425 unknowns heated by a current | refused before the structure's solve; within what the kind's own documents need, 2,037 MiB at 515,775 and 3,194 MiB at 821,868 unknowns | passed; 2,211 MiB (the structure took 527 s on one thread) |
+| T11 refusals and words | hexahedra, other orders, the summary, the log and the layout | code, path and words | all |
+| T12 damaged on purpose | vertex forces on ten-node faces, the pressure shared as on a linear face, midpoint forces dropped, supports at vertices only, the temperature without its midpoints | caught | 5/5 |
 
 ## A part that a current heats and a fluid cools
 
