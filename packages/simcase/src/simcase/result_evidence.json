@@ -829,7 +829,7 @@
        ["", "T9 the force and the reactions", "T2's run: the sum and the moment of the force at both orders, and the reactions", "1e-8", "passed"],
        ["", "T10 the size", "a mesh over the limit; the peak memory of a cube of 646,425 unknowns heated by a current", "refused before the structure's solve; within what the kind's own documents need, 2,037 MiB at 515,775 and 3,194 MiB at 821,868 unknowns", "passed; 2,211 MiB (the structure took 527 s on one thread)"],
        ["", "T11 refusals and words", "hexahedra, other orders, the summary, the log and the layout", "code, path and words", "all"],
-       ["", "T12 damaged on purpose", "vertex forces on ten-node faces, the pressure shared as on a linear face, midpoint forces dropped, supports at vertices only, the temperature without its midpoints", "caught", "5/5"]
+       ["", "T12 damaged on purpose", "vertex forces on ten-node faces, the pressure shared as on a linear face, midpoint forces dropped, supports at vertices only, the mean temperature everywhere, the temperature without its midpoints", "caught", "6/6"]
       ]
      },
      {
@@ -1011,7 +1011,7 @@
        ["", "T9 힘과 반력", "T2의 실행: 두 차수에서 힘의 합과 모멘트, 반력", "1e-8", "통과"],
        ["", "T10 크기", "한도를 넘는 메시; 전류로 뜨거워지는 미지수 646,425개 정육면체의 최대 메모리", "구조를 풀기 전에 거부; 이 종류의 단독 문서가 쓰는 값(미지수 515,775개에 2,037 MiB, 821,868개에 3,194 MiB) 안", "통과; 2,211 MiB(구조에 스레드 하나로 527초)"],
        ["", "T11 거부와 말", "육면체, 다른 차수, 요약, 로그, 배치", "코드, 경로, 말", "전부"],
-       ["", "T12 일부러 망가뜨림", "꼭짓점 힘을 10절점 면에 얹음, 압력을 선형 면처럼 나눔, 중점 힘을 버림, 지지를 꼭짓점에만 둠, 중점 없는 온도", "잡힘", "5/5"]
+       ["", "T12 일부러 망가뜨림", "꼭짓점 힘을 10절점 면에 얹음, 압력을 선형 면처럼 나눔, 중점 힘을 버림, 지지를 꼭짓점에만 둠, 온도를 모두 평균으로 둠, 중점 없는 온도", "잡힘", "6/6"]
       ]
      },
      {

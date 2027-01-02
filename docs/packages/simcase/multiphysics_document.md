@@ -612,7 +612,7 @@ Checks T1 to T13, fixed before the code
 | T9 the force and the reactions | T2's run: the sum and the moment of the force at both orders, and the reactions | 1e-8 | passed |
 | T10 the size | a mesh over the limit; the peak memory of a cube of 646,425 unknowns heated by a current | refused before the structure's solve; within what the kind's own documents need, 2,037 MiB at 515,775 and 3,194 MiB at 821,868 unknowns | passed; 2,211 MiB (the structure took 527 s on one thread) |
 | T11 refusals and words | hexahedra, other orders, the summary, the log and the layout | code, path and words | all |
-| T12 damaged on purpose | vertex forces on ten-node faces, the pressure shared as on a linear face, midpoint forces dropped, supports at vertices only, the temperature without its midpoints | caught | 5/5 |
+| T12 damaged on purpose | vertex forces on ten-node faces, the pressure shared as on a linear face, midpoint forces dropped, supports at vertices only, the mean temperature everywhere, the temperature without its midpoints | caught | 6/6 |
 
 ## A part that a current heats and a fluid cools
 
