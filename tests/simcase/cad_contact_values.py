@@ -1798,7 +1798,7 @@ def build():
                                  "reaction_balances_load": {"support": "fixed", "axis": 1, "tol": {"rel": PATCH}}}}
                      for order in (1, 2)]
     cases.append({
-        "id": "CT31b", "criteria": [2, 4], "status": "registered",
+        "id": "CT31b", "criteria": [2, 4], "status": "wired",
         "title": "A whole cone and a pin in a drill-point hole, revolved through 360 degrees: N = P / sin",
         "start": "whole_cone", "steps": steps31b,
         "expect_text": (
