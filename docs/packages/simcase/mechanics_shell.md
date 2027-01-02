@@ -321,7 +321,8 @@ reported values do not change, and nothing is solved again: three rows of cells 
   unsafe side and 20 % on the safe one. Take no strength from such a corner.
 - **How well it does**, on documents not used to choose the rule, against grids drawn close at the sides (value within a quarter of a cell of a corner left out): with layers, 376 of the 385 random plates and shells whose
   factor was more than 10 % too high were told; of one material, all 207 whose stress was as much too low. Away from the corners the named number was within 10 % in 88 % with layers and 94 % of
-  one material. Where it was not, it was on the unsafe side: the truth was worse still.
+  one material. Where it was not, the truth was worse still in these documents; in an independent review it was worse in 4 of 12
+  and better in the others.
 - **Registered, not met:** every layered document more than 10 % off is told, and at most 5 % of those within 3 %. 9 of 385 were missed, by 11 to 106 %: 6 at corners whose growth does not show on the document's
   grid and 3 at sides, one of them of a cylinder panel with 8 cells across. 5 of 45 that were right were told, and 4 of 21 of one material.
 - **Silent** where the reserve factor stays above 100, where the temperatures alone fail a ply, with fewer than three cells along a side, for layers without `failure`, within two cells of a point force, and when
