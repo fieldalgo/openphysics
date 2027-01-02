@@ -430,6 +430,8 @@ heated by its current only. Undo restores them.*라는 알림과 함께 사라�
 `em.driven3d`는 `"physmat:vacuum"`만 읽음). 거부는 라이브러리 재료마다 형상의 어디에서 쓰는지 함께 밝힙니다. **음압
 추가**와 **음향 모드 추가**는 고체 모델을 거부합니다. `youngs_modulus`나 `poisson_ratio`를 주는 재료(다공성 흡음재의 골격은 빼고)를 그 물성과
 함께 밝히고, 유체는 대신 `mass_density`와 `speed_of_sound`를 준다고 말합니다. 다른 재료에서는 전환이 전과 같습니다.
+한계: 검사는 특징, 층, 배경이 가리키는 재료를 모두 읽으므로, 뒤 특징이 완전히 덮어 셀을 하나도 메시하지 않는 고체 특징도
+전환을 막습니다. 그 특징에 유체 재료를 주거나 지우세요.
 검사: `studio_model3d_library_switch.cjs`, `studio_model3d_fluid_switch.cjs`.
 
 - **트리.** *구조 (3D)* 또는 *고유진동수 (3D)*, 그리고 *탄성 재료*(재료의 E와 ν, 진동수는 ρ도),
