@@ -171,6 +171,11 @@
 //    time_index out; -1 was refused, and the refusal saved as the file); a thermo-structural run, whose field
 //    keeps one map, offers "Results (VTU)" and downloads one VTU. A refusal, which the server answers with
 //    HTTP 200 and JSON, is worded beside the buttons and saves no file (it used to be saved as the file).
+// BK a buckling study run for real (version 17 section 17) on a steel column 80 × 6 × 4 mm: the first two factors
+//    against Euler's cantilever, the shapes drawn (and still drawn at their size after a sweep), the VTU with every
+//    shape, the Materials marks with Young's modulus missing, a yield strength of 8.2 MPa typed in Materials and its
+//    warning, a load 1,000 times larger and its warning, a load of 0 said before the run and refused (in Korean), and a
+//    sweep of the length whose first factor goes as 1 / L². Screenshots bk-buckling-*.png.
 // Writes report.json and screenshots; exits non-zero when a check fails.
 import {createRequire} from 'node:module';
 import {execFileSync} from 'node:child_process';
@@ -5621,6 +5626,151 @@ try {
       && /지지 조건과 서로의 접촉만으로는 아직 움직일 수 있습니다/.test(ko.free?.status ?? '') && /받치는 곳에서 떼어 놓습니다\(위쪽, \+z 방향\)\. 접촉은 밀기만/.test(ko.lifts?.status ?? '') && /\(\(30, 10, 20\) mm를 지나는 \+y 방향 선을 축으로 회전\)/.test(ko.tipping?.status ?? '')
       && /한쪽으로 움직일 수 있어\(\+x 방향\)/.test(ko.unfixed?.status ?? '') && ko.lifting?.cells?.[1] === '1000 N',
       kf);
+  }
+
+  // ---- BK: buckling run for real (version 17 section 17): a steel column 80 × 6 × 4 mm held at x = 0 and pressed on its
+  // free end by 1 MPa (24 N). Euler's cantilever, P = π² E I / (4 L²), gives 2,467 N about the 4 mm side, a load factor of
+  // 102.8, and (6 / 4)² times it about the 6 mm side; the solid at the study's default size is within 1 % of both (103.4 and
+  // 231, the coarse mesh a little stiff). Its estimate, its run
+  // through Run study, the table and the shape drawn from the server's record, the VTU export, the Materials marks with
+  // Young's modulus missing, a yield strength of 8.2 MPa typed in Materials (the stress at the first factor, about
+  // 103 MPa, is above it: the warning names the body), a load 1,000 times larger (the part buckles below the loads given),
+  // a load of 0 (no load: said before the run, then the server's refusal), and a sweep of the length (60 and 80 mm:
+  // the factor goes as 1 / L²) ----
+  {
+    const k = (id, kind, f) => ({id, kind, ...f});
+    const column = (pa, over = {}) => ({format: 'openphysics-cad', version: 17, name: 'Column', unit: 'mm', next_id: 100, files: [], workplanes: [],
+      commands: [{op: 'sketch', id: 'sketch1', plane: 'XY',
+        points: [{id: 'pa', xy: [0, 0]}, {id: 'pb', xy: [80, 0]}, {id: 'pc', xy: [80, 6]}, {id: 'pd', xy: [0, 6]}],
+        lines: [{id: 'bottom', start: 'pa', end: 'pb'}, {id: 'right', start: 'pb', end: 'pc'}, {id: 'top', start: 'pc', end: 'pd'}, {id: 'left', start: 'pd', end: 'pa'}],
+        arcs: [], circles: [],
+        constraints: [k('cx', 'coordinate', {point: 'pa', axis: 'x', value: 0}), k('cy', 'coordinate', {point: 'pa', axis: 'y', value: 0}),
+          k('h1', 'horizontal', {line: 'bottom'}), k('v1', 'vertical', {line: 'right'}), k('h2', 'horizontal', {line: 'top'}), k('v2', 'vertical', {line: 'left'}),
+          k('cw', 'length', {line: 'bottom', value: 80}), k('ch', 'length', {line: 'right', value: 6})]},
+        {op: 'extrude', id: 'extrude2', sketch: 'sketch1', body: 'body3', operation: 'new', depth: 4, flip: false}],
+      materials: [{id: 'mat90', name: 'Steel', thermal_conductivity: 50, density: 7850, young_modulus: 2e11, poisson_ratio: 0.3}],
+      bodies: [{body: 'body3', material: 'mat90'}], interfaces: [],
+      conditions: [{id: 'bc91', kind: 'fixed', faces: ['body3/extrude2/sketch1/side/left'], unresolved: []},
+        {id: 'bc92', kind: 'pressure', pa, faces: ['body3/extrude2/sketch1/side/right'], unresolved: []}],
+      studies: [{id: 'study95', name: 'Column', kind: 'buckling', count: 3, element_order: 2},
+        {id: 'study96', name: 'Length', kind: 'sweep', study: 'study95', parameter: {kind: 'dimension', sketch: 'sketch1', constraint: 'cw'}, values: [60, 80]}],
+      ...over});
+    const bk = {};
+    const open = async (doc, name, lang = 'en') => {
+      const tab = await browser.newPage({viewport: {width: 1440, height: 900}, acceptDownloads: true});
+      tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+      tab.on('pageerror', e => errors.push(String(e)));
+      await tab.goto(base + `/workspace?fresh=1&lang=${lang}`); await tab.waitForTimeout(800);
+      await tab.setInputFiles('#session-file', {name, mimeType: 'application/json',
+        buffer: Buffer.from(JSON.stringify({format: 'openphysics-studio-session', version: 1, application: 'model3d', document: doc}))});
+      bk[name] = {opened: await tab.waitForSelector('#cad-study-run-button', {timeout: 60000}).then(() => true).catch(() => false)};
+      await tab.click('#cad-study-list button[data-study="study95"]').catch(() => {}); await tab.waitForTimeout(500);
+      return tab;
+    };
+    const count = (tab, s) => tab.evaluate(s => document.querySelectorAll(s).length, s);
+    // Run study, then wait for a new result of the selector or for the run to end (the Cancel button gone)
+    const runAndWait = async (tab, selector) => {
+      const n = await count(tab, selector), seen = new Set();
+      await tab.click('#cad-study-run-button');
+      await tab.waitForSelector('#cad-study-cancel', {timeout: 10000}).catch(() => {});
+      for (let i = 0; i < 1200; i++) {
+        await tab.waitForTimeout(250);
+        const st = await tab.evaluate(() => document.querySelector('#cad-study-run-status')?.textContent ?? ''); if (st) seen.add(st);
+        if ((await count(tab, selector)) > n || !(await count(tab, '#cad-study-cancel'))) break;
+      }
+      await tab.waitForTimeout(1500);
+      return [...seen];
+    };
+    const notesBefore = tab => tab.evaluate(() => [...document.querySelectorAll('#cad-study-buckling-notes p')].map(p => [p.dataset.note, p.textContent]));
+    const table = tab => tab.evaluate(() => { const d = [...document.querySelectorAll('#cad-results .cad-buckling-results')].at(-1);
+      return d ? {rows: [...d.querySelectorAll('.cad-buckling-table tr')].map(tr => [...tr.cells].map(c => c.textContent.trim())),
+        notes: [...d.querySelectorAll('.cad-buckling-note')].map(p => [p.dataset.note, p.textContent]),
+        canvas: !!document.querySelector('#canvas canvas.cad-buckling-map-canvas'), head: document.querySelector('#canvas .cad-result-head')?.textContent ?? '',
+        exports: [...d.closest('details')?.querySelectorAll('.cad-export-go') ?? []].map(b => b.dataset.export)} : null; });
+    const num = cell => Number(String(cell ?? '').replace(/,/g, '').match(/[\d.]+/)?.[0] ?? NaN);
+    const download = async (tab, click) => { const [d] = await Promise.all([tab.waitForEvent('download', {timeout: 60000}), click()]);
+      return {name: d.suggestedFilename(), text: (await readFile(await d.path())).toString('utf8')}; };
+    // the column: estimate, run, table, shape 2, VTU, the sweep of the length
+    {
+      const tab = await open(column(1e6), 'column.json'), r = bk['column.json'];
+      r.before = await notesBefore(tab);
+      await tab.click('#cad-study-estimate').catch(() => {});
+      await tab.waitForFunction(() => (document.querySelector('#cad-study-estimate-text')?.textContent ?? '') !== '', null, {timeout: 60000}).catch(() => {});
+      r.estimate = await tab.evaluate(() => document.querySelector('#cad-study-estimate-text')?.textContent ?? '');
+      r.progress = await runAndWait(tab, '#cad-results .cad-buckling-results');
+      r.run = await table(tab);
+      await tab.screenshot({path: join(out, 'bk-buckling-run.png')});
+      await tab.evaluate(() => [...document.querySelectorAll('#cad-results .cad-buckling-results')].at(-1)?.querySelector('.cad-buckling-table button[data-factor="2"]')?.click());
+      await tab.waitForTimeout(1500);
+      r.second = await tab.evaluate(() => ({head: document.querySelector('#canvas .cad-result-head')?.textContent ?? '', canvas: !!document.querySelector('#canvas canvas.cad-buckling-map-canvas')}));
+      r.vtu = await download(tab, () => tab.locator('details[data-run]').last().locator('button.cad-export-go[data-export="vtu"]').click()).catch(e => ({error: String(e)}));
+      r.vtu = {name: r.vtu.name, error: r.vtu.error, arrays: [...(r.vtu.text ?? '').matchAll(/Name="([^"]+)"/g)].map(m => m[1]), vtk: /^<\?xml|^<VTKFile/.test(r.vtu.text ?? '')};
+      await tab.click('#cad-study-list button[data-study="study96"]').catch(() => {}); await tab.waitForTimeout(500);
+      r.sweepProgress = await runAndWait(tab, '#cad-results .cad-sweep-results');
+      r.sweep = await tab.evaluate(() => { const d = [...document.querySelectorAll('#cad-results .cad-sweep-results')].at(-1);
+        return d ? {head: d.querySelector('.cad-sweep-head')?.textContent ?? '', cells: [...d.querySelectorAll('td')].map(x => x.textContent),
+          statuses: [...d.querySelectorAll('tr[data-status]')].map(x => x.dataset.status), shown: d.querySelector('select')?.value ?? null,
+          note: d.textContent.match(/[^.]*buckl[^.]*\./i)?.[0] ?? ''} : null; });
+      // the shape still drawn at its size while the sweep's results came in (the canvas once fell to 1 × 1 px)
+      r.afterSweep = await tab.evaluate(() => { const c = document.querySelector('#canvas canvas.cad-buckling-map-canvas'); return c ? [c.clientWidth, c.clientHeight] : null; });
+      await tab.evaluate(() => [...document.querySelectorAll('#cad-results .cad-sweep-results')].at(-1)?.scrollIntoView({block: 'start'}));
+      await tab.screenshot({path: join(out, 'bk-buckling-sweep.png')});
+      await tab.close();
+    }
+    // Young's modulus missing: Materials marks the field by the study's name; then a yield strength typed as 8.2 MPa
+    {
+      const noE = column(1e6); delete noE.materials[0].young_modulus;
+      const tab = await open(noE, 'no-e.json'), r = bk['no-e.json'];
+      const fields = () => tab.evaluate(() => [...document.querySelectorAll('#cad-materials input[data-property]')].map(i => [i.dataset.property, i.placeholder, i.getAttribute('aria-invalid')]));
+      r.before = await notesBefore(tab); r.fields = await fields();
+      await tab.screenshot({path: join(out, 'bk-buckling-needed.png')});
+      await tab.fill('#cad-materials input[data-property="young_modulus"]', '200000000000');
+      await tab.fill('#cad-materials input[data-property="yield_strength"]', '8200000');
+      await tab.click('#cad-materials button[data-action="apply-material"]'); await tab.waitForTimeout(1500);
+      r.after = await fields(); r.notesAfter = await notesBefore(tab);
+      await tab.click('#cad-study-list button[data-study="study95"]').catch(() => {}); await tab.waitForTimeout(500);
+      r.progress = await runAndWait(tab, '#cad-results .cad-buckling-results');
+      r.run = await table(tab);
+      await tab.evaluate(() => [...document.querySelectorAll('#cad-results .cad-buckling-note')].find(p => p.dataset.note === 'above_yield')?.scrollIntoView({block: 'center'}));
+      await tab.screenshot({path: join(out, 'bk-buckling-yield.png')});
+      await tab.close();
+    }
+    // a load 1,000 times larger: the first factor is below 1, and the warning says the part buckles under the loads given
+    {
+      const tab = await open(column(1e9), 'below.json'), r = bk['below.json'];
+      r.progress = await runAndWait(tab, '#cad-results .cad-buckling-results');
+      r.run = await table(tab);
+      await tab.screenshot({path: join(out, 'bk-buckling-below.png')});
+      await tab.close();
+    }
+    // a load of 0, in Korean: no load, said before the run; Run study is refused by the server in the same words' sense
+    {
+      const tab = await open(column(0), 'zero.json', 'ko'), r = bk['zero.json'];
+      r.before = await notesBefore(tab);
+      r.progress = await runAndWait(tab, '#cad-results .cad-buckling-results');
+      r.added = await count(tab, '#cad-results .cad-buckling-results');
+      r.messages = await tab.evaluate(() => document.querySelector('#mp-messages')?.textContent ?? '');
+      r.status = await tab.evaluate(() => document.querySelector('#cad-study-run-status')?.textContent ?? '');
+      await tab.screenshot({path: join(out, 'bk-buckling-no-load-ko.png')});
+      await tab.close();
+    }
+    const c = bk['column.json'] ?? {}, y = bk['no-e.json'] ?? {}, b = bk['below.json'] ?? {}, z = bk['zero.json'] ?? {};
+    const euler = 9.8696044 * 2e11 * (6 * 4 ** 3 / 12 * 1e-12) / (4 * 0.08 ** 2) / 24;
+    // the table says three digits; the sweep's cells say six, and its 80 mm point is the column's run
+    const f1 = num(c.run?.rows?.[1]?.[1]), f2 = num(c.run?.rows?.[2]?.[1]), s60 = num(c.sweep?.cells?.[2]), s80 = num(c.sweep?.cells?.[8]);
+    bk.expected = {f1: euler, f2: euler * 2.25};
+    check('BK buckling run for real: estimate, Run study, three factors from the record with the first within 2 % of Euler\'s cantilever (102.8) and the second about (6 / 4)² times it; the shape drawn and shape 2 chosen, still drawn at its size after the sweep; the VTU holds every shape; Materials marks Young\'s modulus as needed by the study; a yield strength of 8.2 MPa typed in Materials warns that the column yields before it buckles; a load 1,000 times larger warns that it buckles below the loads; a load of 0 is said before the run and refused, in Korean; a sweep of the length gives its first factor as 1 / L²',
+      c.opened && c.estimate !== '' && !!c.run && c.run.rows.length === 4 && Math.abs(f1 / euler - 1) < 0.02 && Math.abs(f2 / f1 / 2.25 - 1) < 0.05
+      && c.run.canvas && /Buckling shape 1 · 103×/.test(c.run.head) && c.afterSweep?.[0] > 300 && c.afterSweep[1] > 200 && c.second?.canvas && c.second.head !== c.run.head
+      && !c.vtu?.error && c.vtu.vtk && ['buckling_1', 'buckling_2', 'buckling_3'].every(a => c.vtu.arrays.includes(a))
+      && !!c.sweep && c.sweep.statuses.length === 2 && c.sweep.statuses.every(s => s === 'done') && c.sweep.shown === 'factor_1'
+      && Math.abs(s80 / euler - 1) < 0.02 && Math.abs(s60 / s80 / (80 / 60) ** 2 - 1) < 0.01 && Math.abs(s80 / f1 - 1) < 0.005
+      && y.opened && y.fields?.some(([p, t, inv]) => p === 'young_modulus' && /needed by/.test(t) && inv === 'true') && y.before?.some(([key]) => key === 'properties')
+      && !y.after?.some(([p, , inv]) => p === 'young_modulus' && inv === 'true') && !y.notesAfter?.some(([key]) => key === 'properties')
+      && !!y.run && y.run.notes.some(([key, t]) => key === 'above_yield' && /body3/.test(t) && /8\.2 MPa/.test(t))
+      && !!b.run && num(b.run.rows?.[1]?.[1]) < 1 && b.run.notes.some(([key, t]) => key === 'below_load' && /0\.103/.test(t))
+      && z.opened && z.before?.some(([key, t]) => key === 'no_load' && /0이 아닌 압력이나 힘도/.test(t)) && z.added === 0 && /하중이 걸리지 않습니다/.test(z.status),
+      bk);
   }
 
   // ---- L: Korean from data-cad-ko ----
