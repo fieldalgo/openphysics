@@ -184,7 +184,10 @@ elements from its middle to its edge, or less than 1 element below it to half it
 (`CoarseContactWarning`); 3 to 6 elements to its edge, fewer than 2 below it, or a largest pressure more than 12 %
 above the mean around its vertex, and its largest pressure is not right (`ContactPressureWarning`). The rules are one
 function, `patch_warnings` in `galerkin._contact_patch`, that `galerkin.contact3d` and `galerkin.contact2d` use too. A
-patch that covers the whole face gives neither. No contact can be missed here, since the pairs coincide vertex for
+patch that covers the whole face gives neither. The rim of the pair's faces is the patch's edge: a vertex there that does
+not press is never bridged as a gap inside the patch, as `galerkin.contact3d` bridges gaps of one vertex, whose slave
+surface reaches past the contact. On a coarse face of a few triangles pressed on part of it, all its open vertices lie on
+the rim; bridged, the patch had no edge and gave neither warning. No contact can be missed here, since the pairs coincide vertex for
 vertex from the start, so there is no `MissedContactWarning`.
 
 `CurvedContactWarning`: a pair whose normals differ from its facets' by more than `CURVED` (1e-6 rad) lies on a curved

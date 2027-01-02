@@ -609,7 +609,9 @@ it is treated.
 
 - `W-CONTACT-COARSE`: a pressing patch fewer than 3 slave vertices across, fewer than 3 elements from its middle to its
   edge, or less than 1 element below the surface to half the contact's width: the force itself can be off. This is
-  where a contact area is small against the element size;
+  where a contact area is small against the element size. The vertices of a pair's faces on their rim that do not press
+  are the patch's edge, not a gap inside it: the tip of a cone in its seat at order 2, on a face of seven vertices of
+  which four pressed, was taken for a patch without an edge and not warned;
 - `W-CONTACT-PRESSURE`: 3 to 6 elements to the edge, fewer than 2 below the surface, or a largest pressure more than 12 %
   above the mean around its vertex: the force is within about 5 %, the largest pressure is not right;
 - `W-CONTACT-P1-CURVED`: a contact area on a curved CAD face solved at order 1. Its vertex pressures are rough there: on

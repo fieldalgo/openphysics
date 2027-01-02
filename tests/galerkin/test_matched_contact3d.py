@@ -766,6 +766,66 @@ def test_a_pressing_patch_is_judged_by_the_rules_of_contact3d():
     assert said(100.0) == []                                       # the whole face presses
 
 
+def _fan():
+    """A hexagon of six triangles about a middle vertex 0 (1 mm across a side), as the face of a coarse cone's tip
+    meets its seat: vertices 1 to 6 on its rim."""
+    angle = np.arange(6) * np.pi / 3
+    points = np.vstack([[0.0, 0.0, 0.0], np.column_stack([np.cos(angle), np.sin(angle), np.zeros(6)])]) * 1e-3
+    facets = np.array([[0, 1 + k, 1 + (k + 1) % 6] for k in range(6)])
+    return points, facets
+
+
+def test_open_vertices_on_the_rim_of_the_face_are_the_edge_of_the_patch():
+    """The middle and three neighbouring rim vertices press, the other three rim vertices are open. Without the rim,
+    patch_elements bridges the open ones as a gap inside the patch (galerkin.contact3d's rule, which it keeps): the
+    patch has no edge and warn_patch says nothing. Given the rim, as the matched solve gives it, they are the edge:
+    fewer than 3 elements from the middle to it, CoarseContactWarning."""
+    import warnings
+    from galerkin.contact3d import CoarseContactWarning
+    from galerkin._contact_patch import patch_elements, warn_patch
+    points, facets = _fan()
+    nodes = np.arange(7)
+    active = np.isin(nodes, [0, 1, 2, 3])
+    pressure = np.where(active, 1.0, 0.0)
+    assert patch_elements(points, facets, nodes, active, pressure, pressure)[0] == np.inf
+    carrying = patch_elements(points, facets, nodes, active, pressure, pressure, rim=np.arange(1, 7))[0]
+    assert 0 < carrying < 3.0, carrying                           # sqrt(3) mm over a facet size of 0.93 mm: 1.86
+
+    def said(**rim):
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            warn_patch(0, points, facets, nodes, active, pressure, pressure, **rim)
+        return [w.category for w in caught]
+    assert said() == []
+    assert said(rim=np.arange(1, 7)) == [CoarseContactWarning]
+
+
+def test_the_rim_changes_nothing_where_the_patch_is_closed_or_lies_inside_the_face():
+    """The patches of test_a_pressing_patch_is_judged_by_the_rules_of_contact3d get the same warnings with the face's
+    rim given: inside the face the rim plays no part, and a face pressed to its rim has no open vertex there."""
+    import warnings
+    from galerkin._contact_patch import warn_patch
+    n = 41
+    xs, ys = np.meshgrid(np.arange(n), np.arange(n), indexing="ij")
+    points = np.column_stack([xs.ravel(), ys.ravel(), np.zeros(n * n)]) * 1e-3
+    at = lambda i, j: i * n + j                                                      # noqa: E731
+    facets = np.array([t for i in range(n - 1) for j in range(n - 1)
+                       for t in ([at(i, j), at(i + 1, j), at(i + 1, j + 1)], [at(i, j), at(i + 1, j + 1), at(i, j + 1)])])
+    nodes = np.arange(n * n)
+    rim = np.flatnonzero((xs.ravel() % (n - 1) == 0) | (ys.ravel() % (n - 1) == 0))
+    middle = points[at(n // 2, n // 2)]
+    for radius in (0.5, 2.5, 4.5, 12.5, 100.0):
+        active = np.linalg.norm(points - middle, axis=1) <= radius * 1e-3
+        pressure = np.where(active, 1.0, 0.0)
+        said = []
+        for extra in ({}, {"rim": rim}):
+            with warnings.catch_warnings(record=True) as caught:
+                warnings.simplefilter("always")
+                warn_patch(0, points, facets, nodes, active, pressure, pressure, **extra)
+            said.append([(w.category, str(w.message)) for w in caught])
+        assert said[0] == said[1], (radius, said)
+
+
 def test_the_weight_for_bodies_held_by_contact_changes_time_not_the_answer(monkeypatch):
     """The smaller weight of the gaps is taken when a rigid motion is held by contact alone; with the ordinary one the
     answer is the same within the pressures' tolerance, and held bodies never take it."""

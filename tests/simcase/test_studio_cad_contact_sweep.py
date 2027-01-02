@@ -211,3 +211,18 @@ def test_a_tube_pressed_into_a_ring_held_at_the_same_end_settles(native, h):
     assert out.get("ok"), {k: out.get(k) for k in ("code", "params", "refused")}
     c = out["record"]["values"]["contacts"]["~body3|body8"]
     assert c["normal_force_n"] > 0 and c["iterations"] <= 20, c
+
+
+def test_a_coarse_cone_tip_pressing_on_part_of_its_face_is_warned(native):
+    """Section 11.9: the tip of a cone of radius 0.1 mm and 1 mm long, in a seat that holds only its lowest 0.3 mm, at
+    order 2 and h 1 mm: the pair's face has seven vertices, and four of them press. The three open ones lie on the
+    face's rim; bridged as a gap inside the patch, they made the patch look closed, with no edge and no warning, while
+    its side force was a fifth of its axial one. Open vertices on the rim are the patch's edge: the patch is fewer than
+    3 elements from its middle to its edge, W-CONTACT-COARSE."""
+    doc, _ = shapes.slender_cone(2, r=0.1, height=1.0, neck=0.5, wider=4.0, load_n=0.1, seat_top=0.3)
+    out = cad_study.run(doc, shapes.STUDY, 1.0, jobs=Jobs(), reuse=False)
+    assert out.get("ok"), {k: out.get(k) for k in ("code", "params", "refused")}
+    values = out["record"]["values"]
+    c = values["contacts"]["~body3|body8"]
+    assert 0 < c["pressing_vertices"] < c["vertices"], c
+    assert "W-CONTACT-COARSE" in [w["code"] for w in values.get("warnings", [])], values.get("warnings")

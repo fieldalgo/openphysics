@@ -171,11 +171,11 @@ def patch_warnings(at, thin, elements, elastic=False):
     return []
 
 
-def warn_patch(pair, points, facets, nodes, active, force, pressure, bodies=(), stacklevel=3):
+def warn_patch(pair, points, facets, nodes, active, force, pressure, bodies=(), stacklevel=3, rim=None):
     """Warns as ``PatchCheck.report`` does on a pressing patch (``patch_warnings``), for a solve whose pairs are found
     before it and cannot be missed (meshes that match vertex for vertex): pair, the pair's index; points, facets,
-    nodes, active, force (N, >= 0, one per node), pressure and bodies as in ``patch_elements``; the slave's edges are
-    those of its facets."""
+    nodes, active, force (N, >= 0, one per node), pressure, bodies and rim as in ``patch_elements``; the slave's edges
+    are those of its facets."""
     nodes, active = np.asarray(nodes, dtype=int), np.asarray(active, dtype=bool)
     facets = np.asarray(facets, dtype=int)
     if not active.any():
@@ -184,7 +184,8 @@ def warn_patch(pair, points, facets, nodes, active, force, pressure, bodies=(), 
     edges = np.unique(np.sort(np.concatenate([facets[:, [i, (i + 1) % facets.shape[1]]]
                                               for i in range(facets.shape[1])]), axis=1), axis=0)
     thin = _thin_patch(nodes, active, force, edges)
-    elements = None if thin is not None else patch_elements(points, facets, nodes, active, force, pressure, bodies)
+    elements = None if thin is not None else patch_elements(points, facets, nodes, active, force, pressure, bodies,
+                                                            rim=rim)
     for category, message in patch_warnings(f"contact pair {pair}", thin, elements, len(bodies) > 1):
         warnings.warn(message, category, stacklevel=stacklevel)
 
@@ -221,7 +222,7 @@ def _facet_size(points, facets):
     return np.sqrt(np.linalg.norm(np.cross(side[:, 0], side[:, 1]), axis=1))
 
 
-def patch_elements(points, facets, nodes, active, force, pressure, bodies=()):
+def patch_elements(points, facets, nodes, active, force, pressure, bodies=(), rim=None):
     """``(carrying, highest, above, layers)`` of one pair, or None without contact. carrying, highest: the elements from the middle of the
     contact patch to its edge, that is the largest distance of its nodes from the nearest open one over the element size (of the slave
     surface, or of an elastic master's when that is larger), for
@@ -231,7 +232,10 @@ def patch_elements(points, facets, nodes, active, force, pressure, bodies=()):
     multiplier; active, force, pressure: one value per node of them. Gaps of one node
     inside a patch are bridged, as in ``_thin_patch``. layers: the fewest elements of the ``bodies`` below the middle of the first
     patch, to a depth equal to its half-width; infinite without bodies. bodies: ``(points, cells, facets)`` of the slave body and,
-    if it is elastic, of the master body: current positions, triangles or tetrahedra, contact facets."""
+    if it is elastic, of the master body: current positions, triangles or tetrahedra, contact facets. rim: the nodes on
+    the rim of the pair's faces, or None: an open node there is the patch's edge and never bridged as a gap inside it
+    (a coarse face of a few facets can otherwise have all its open nodes bridged, and the patch no edge). Pairs found
+    during the solve (contact2d, contact3d) give none: their slave surface reaches past the contact."""
     points, facets, nodes = np.asarray(points, dtype=float), np.asarray(facets, dtype=int), np.asarray(nodes, dtype=int)
     active, dim = np.asarray(active, dtype=bool), facets.shape[1]
     if not active.any():
@@ -251,6 +255,8 @@ def patch_elements(points, facets, nodes, active, force, pressure, bodies=()):
             (np.ones(int(joined.sum())), (a[joined], b[joined])), shape=(len(points),)*2), directed=False)
     count, label = parts(~patch)                            # a gap goes only if it lies inside the patch: at the patch's edge
     closed = ~reached(~reached(patch))                      # the same bridging would count open nodes in
+    if rim is not None:
+        closed[np.asarray(rim, dtype=int)] = False           # an open node on the faces' rim is the patch's edge
     patch |= ~patch & (np.bincount(label, ~closed, count) == 0)[label]
     size = _facet_size(points, facets)
     count, label = parts(patch)

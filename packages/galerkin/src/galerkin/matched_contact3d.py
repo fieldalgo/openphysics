@@ -975,7 +975,11 @@ def solve_matched_contact_3d(bodies, contact_pairs, *, normals=None, before_fact
         # (at second order on the vertices: the corners of the faces and tetrahedra)
         moved = [(systems[b]["x"] + out["displacement"][b], np.asarray(systems[b]["mesh"].tets)[:, :4], tri)
                  for b, tri in ((pr["slave"], pr["faces"][:, :3]), (pr["master"], pr["twin"][pr["rowof"]]))]
-        warn_patch(i, systems[pr["slave"]]["x"], pr["faces"][:, :3], pr["nodes"], pressing[rows_i], wi * pi, pi, moved)
+        corners = pr["faces"][:, :3]
+        sides, uses = np.unique(np.sort(corners[:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2), axis=1), axis=0,
+                                return_counts=True)
+        warn_patch(i, systems[pr["slave"]]["x"], corners, pr["nodes"], pressing[rows_i], wi * pi, pi, moved,
+                   rim=np.unique(sides[uses == 1]))               # the open vertices there are the patch's edge
     return MatchedContact3DResult(**{k: tuple(v) for k, v in out.items()}, contact=tuple(surfaces),
                                   iterations=int(iterations),
                                   complementarity_residual=float(np.abs(p * g).max()) if len(p) else 0.0,
