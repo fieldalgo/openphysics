@@ -17,6 +17,8 @@ The second solve is made only where there is such a contact. ``Watch.steady`` an
 write no number of it."""
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import numpy as np
 
 from .contact_without_area import _FACES, CODE, Contacts, _joined, _sums
@@ -45,20 +47,52 @@ def _even(temperature) -> bool:
     return not np.ptp(temperature) > 1e-9 * np.max(np.abs(temperature))
 
 
+def _any(mesh, held, conductivity) -> bool:
+    """Whether ``mesh`` may have a contact without an area, for a part of the memory that ``Contacts`` of all of it takes: a node with
+    one only lies on the outside or between two regions, and the cells that hold such nodes are all that is looked at."""
+    tets, regions = np.asarray(mesh.tets), np.asarray(mesh.regions)
+    there, first = np.zeros(mesh.num_nodes, dtype=bool), np.full(mesh.num_nodes, -1, dtype=np.int32)
+    for faces in mesh.tagged_faces.values():
+        there[np.asarray(faces, dtype=np.int64).ravel()] = True
+    for corner in tets.T:
+        first[corner] = regions
+    for corner in tets.T:                                  # a node of two regions differs from the last one written there
+        there[corner[first[corner] != regions]] = True
+    rows = np.flatnonzero(there[tets].any(axis=1))
+    part = SimpleNamespace(tets=tets[rows], regions=regions[rows], region_names=mesh.region_names, num_nodes=mesh.num_nodes)
+    contacts = Contacts(part)
+    if held:
+        contacts.terminal_sides = _sides(contacts, held)
+    for level in contacts.levels(conductivity[rows]):
+        if len(contacts._bare(level, held)[2]):
+            return True
+        for keys, width, _label, mine, broken, _rows in contacts.at(*level):
+            key = keys[mine[broken]]                       # elsewhere the cells left out part what belongs together
+            if np.any(there[key] if width == 4 else there[key // contacts.n] & there[key % contacts.n]):
+                return True
+    return False
+
+
+def _sides(contacts, held):
+    """The sides of the fixed temperatures ``held`` ``{name: (F, 3) faces}`` for ``Contacts.terminal_sides``; None above the 2e6 nodes
+    at which a side's number no longer fits."""
+    return np.concatenate([contacts.side_keys(v) for v in held.values()]) if contacts.n < 2_000_000 else None
+
+
 class Watch:
     """The contacts without an area of a heat solve of galerkin on ``mesh`` (four-node tetrahedra): ``arguments`` are the solver's, ``held``
     ``{name: (F, 3) faces}`` its fixed temperatures and ``conductivity`` (T,) or (T, 3, 3) that of its cells. ``bool`` of it is False when
     the mesh has none: then nothing else is computed."""
 
     def __init__(self, mesh, held, conductivity, arguments):
-        self.mesh, self.arguments, self.contacts = mesh, arguments, Contacts(mesh)
-        self.held = {k: np.unique(v) for k, v in held.items() if len(v)}
-        if self.held and mesh.num_nodes < 2_000_000:       # above it a side's number does not fit
-            self.contacts.terminal_sides = np.concatenate([self.contacts.side_keys(v) for v in held.values() if len(v)])
-        self.found = not self.contacts.none(_scalar(conductivity), self.held)
+        held, conductivity = {k: np.asarray(v, dtype=np.int64) for k, v in held.items() if len(v)}, _scalar(conductivity)
+        self.mesh, self.arguments, self.found = mesh, arguments, _any(mesh, held, conductivity)
         if not self.found:
             return
-        c = self.contacts
+        self.contacts = c = Contacts(mesh)
+        self.held = {k: np.unique(v) for k, v in held.items()}
+        if held:
+            c.terminal_sides = _sides(c, held)
         self.volumes = np.abs(np.asarray(mesh.volumes(), dtype=float))
         self.fixed = np.zeros(c.n, dtype=bool)
         for nodes in self.held.values():
