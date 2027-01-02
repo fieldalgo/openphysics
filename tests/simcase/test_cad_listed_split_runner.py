@@ -30,6 +30,8 @@ RUN = sorted((cid for cid, c in CASES.items()
              key=lambda cid: int(cid[2:]))
 STUDY = "study99"
 ROUNDING_REL = 1e-10        # what separates BLAS kernels on these runs (the warning-joint comparisons: 3.3e-13)
+PLANE_TOL_M = 1e-9          # a vertex on a plane of the model, in metres
+EDGE_PAIRS = ((0, 1), (1, 2), (0, 2), (0, 3), (1, 3), (2, 3))
 
 
 class Jobs:
@@ -89,8 +91,12 @@ class Model:
             self.doc["interfaces"].append({"bodies": list(step["bodies"]), "state": step["state"]})
 
     def reply(self, study, h_mm):
-        from simcase.studio import cad_study
+        from simcase.studio import cad_heat, cad_study
         doc = copy.deepcopy(self.doc)
+        if study["kind"] == "steady_heat":     # the steady heat route of version 6 (no study), at the study's order
+            doc["studies"] = []
+            order = study.get("element_order", 1)
+            return cad_heat.run(doc, h_mm, jobs=Jobs(), **({"element_order": order} if order != 1 else {})), doc
         doc["studies"] = [dict(id=STUDY, name="Study", **copy.deepcopy(study))]
         return cad_study.run(doc, STUDY, h_mm, None, jobs=Jobs()), doc
 
@@ -120,6 +126,7 @@ class Record:
         self.modes = self.values.get("modes")
         self.f = [m["frequency_hz"] for m in self.modes] if self.modes else None
         self.u = arr(f["displacement_m"], "<f8", 3) if "displacement_m" in f else None
+        self.t = arr(f["temperature_k"], "<f8") if "temperature_k" in f else None
         self.von_mises = arr(f["von_mises_pa"], "<f8") if "von_mises_pa" in f else None
         self.edges = arr(f["quadratic_edges"], "<u4", 2).astype(np.int64) if "quadratic_edges" in f else None
 
@@ -133,6 +140,45 @@ class Record:
 
     def body_nodes(self, body):
         return np.unique(self.tets[self.regions == self.names.index(body)])
+
+    def _edge_nodes(self):
+        """{(a, b) vertex pair, a < b: its edge node} at order 2."""
+        e = np.sort(self.edges, axis=1)
+        return {(int(a), int(b)): len(self.nodes) + i for i, (a, b) in enumerate(e.tolist())}
+
+    def volume_mean(self, values, body):
+        """The volume mean of a nodal field over a body's tetrahedra, exact at order 1 and 2 (straight elements):
+        a linear tetrahedron's mean is its corners' mean; a ten-node one's is -1/20 of each corner and 1/5 of each
+        edge node."""
+        tets = self.tets[self.regions == self.names.index(body)]
+        p = self.nodes[tets]
+        vol = np.abs(np.linalg.det(p[:, 1:] - p[:, :1])) / 6
+        if self.edges is None:
+            per = values[tets].mean(axis=1)
+        else:
+            lookup = self._edge_nodes()
+            mids = np.array([[lookup[(min(t[i], t[j]), max(t[i], t[j]))] for i, j in EDGE_PAIRS]
+                             for t in tets.tolist()])
+            per = -0.05 * values[tets].sum(axis=1) + 0.2 * values[mids].sum(axis=1)
+        return float((vol * per).sum() / vol.sum())
+
+    def face_mean(self, values, body, axis, at_m):
+        """The area mean of a nodal field over the faces of a body's tetrahedra lying on the plane x_axis = at_m,
+        exact at order 1 and 2 (a flat six-node triangle's mean is its midsides' mean)."""
+        tets = self.tets[self.regions == self.names.index(body)]
+        faces = np.concatenate([tets[:, [0, 1, 2]], tets[:, [0, 1, 3]], tets[:, [0, 2, 3]], tets[:, [1, 2, 3]]])
+        faces = faces[np.all(np.abs(self.nodes[faces][..., axis] - at_m) <= PLANE_TOL_M, axis=1)]
+        faces = faces[np.unique(np.sort(faces, axis=1), axis=0, return_index=True)[1]]
+        p = self.nodes[faces]
+        area = 0.5 * np.linalg.norm(np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]), axis=1)
+        if self.edges is None:
+            per = values[faces].mean(axis=1)
+        else:
+            lookup = self._edge_nodes()
+            mids = np.array([[lookup[(min(f[i], f[j]), max(f[i], f[j]))] for i, j in ((0, 1), (1, 2), (0, 2))]
+                             for f in faces.tolist()])
+            per = values[mids].mean(axis=1)
+        return float((area * per).sum() / area.sum()), len(faces)
 
 
 def check(rec, e, results, label):
@@ -188,6 +234,41 @@ def check(rec, e, results, label):
                 judge(f"mode {k + 1}", abs(a / b - 1) <= gate,
                       f"{a!r} Hz against {b!r} Hz of {' and '.join(want['runs'])} together, relative "
                       f"{abs(a / b - 1):.3e} (gate {gate:.1e})")
+        elif key == "mean_difference":
+            a, b = want["bodies"]
+            ta, tb = rec.volume_mean(rec.t, a), rec.volume_mean(rec.t, b)
+            d = ta - tb
+            err = abs(d / want["value"] - 1)
+            judge(f"mean temperature of {a} minus {b}", err <= want["tol"]["rel"],
+                  f"{ta!r} K - {tb!r} K = {d!r} K against {want['value']!r} K, relative {err:.3e} (gate "
+                  f"{want['tol']['rel']})")
+        elif key == "opening":
+            a, b = want["bodies"]
+            at = want["at_mm"] * 1e-3
+            ma, na = rec.face_mean(rec.u[:, want["axis"]], a, want["axis"], at)
+            mb, nb = rec.face_mean(rec.u[:, want["axis"]], b, want["axis"], at)
+            d = mb - ma
+            faces = f"{na} and {nb} faces"
+            if "rel" in want["tol"]:
+                err = abs(d / want["value"] - 1)
+                judge(f"opening of {a} and {b}", err <= want["tol"]["rel"],
+                      f"{b}'s mean {mb!r} m - {a}'s {ma!r} m = {d!r} m ({faces}) against {want['value']!r} m, "
+                      f"relative {err:.3e} (gate {want['tol']['rel']})")
+            else:
+                gate = want["tol"]["of_umax"] * rec.umax()
+                judge(f"opening of {a} and {b}", abs(d) <= gate and na == nb,
+                      f"{b}'s mean {mb!r} m - {a}'s {ma!r} m = {d!r} m ({faces}), gate {gate:.3e} m "
+                      f"({want['tol']['of_umax']} of the largest |u|)")
+        elif key == "energy_total":
+            a, value = rec.energy(), want["value"]
+            err = abs(a / value - 1)
+            judge("strain energy of the model against the reference", err <= want["tol"]["rel"],
+                  f"{a!r} J against {value!r} J, relative {err:.3e} (gate {want['tol']['rel']})")
+        elif key == "frequencies":
+            for k, value in enumerate(want["values"]):
+                err = abs(rec.f[k] / value - 1)
+                judge(f"mode {k + 1} against the reference", err <= want["tol"]["rel"],
+                      f"{rec.f[k]!r} Hz against {value!r} Hz, relative {err:.3e} (gate {want['tol']['rel']})")
         elif key == "as_main":
             # main's values at rounding on any machine; bit for bit (the digest) where asked, on the machine and
             # BLAS kernel the digests were taken on
@@ -281,6 +362,9 @@ def run_case(cid):
             results[step["label"]] = rec
             if rec.f:
                 shown = f"f {rec.f} Hz"
+            elif rec.t is not None:
+                ranges = {b: [v["minimum_k"], v["maximum_k"]] for b, v in rec.values["bodies"].items()}
+                shown = f"temperature range {json.dumps(ranges)} K"
             else:
                 energies = {b: v["strain_energy_j"] for b, v in rec.values["bodies"].items()}
                 shown = f"strain energy {json.dumps(energies)} J, largest |u| {rec.umax()!r} m"
