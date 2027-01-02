@@ -40,7 +40,7 @@ from typing import Any
 from physmat import units
 from physmat.units import Diagnostic
 
-from . import open_files
+import simcase.open_files as open_files     # not "from . import": that loads the whole package first, and a worker starts here
 from .diagnostics import DocumentError
 
 __all__ = ["MAX_POINTS", "MultiphysicsSweepResult", "check", "is_sweep", "run", "swept_quantity"]

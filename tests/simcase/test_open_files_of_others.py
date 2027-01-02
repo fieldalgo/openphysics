@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import subprocess
 import sys
 import threading
 import time
@@ -579,3 +580,10 @@ def test_the_memory_left_agrees_with_the_system_s_own_tool():
     else:
         pytest.skip("only macOS and Windows are asked through their own calls; Linux reads /proc/meminfo")
     assert available_bytes() == pytest.approx(expected, rel=0.15)
+
+
+def test_the_sweep_loads_first_in_a_new_process():
+    """A worker starts by loading this module. ``from . import open_files`` there loaded the whole package, which asked
+    for the half-loaded module again: no worker started."""
+    done = subprocess.run([sys.executable, "-c", "import simcase.multiphysics_sweep"], capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
