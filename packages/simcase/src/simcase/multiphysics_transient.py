@@ -72,6 +72,12 @@ def check_blocks(tree, checks) -> None:
             checks.add("E-CONTRACT", ["physics", name, "type"], f'{HEAT} needs the times of a transient study: write '
                        '"study": {"type": "transient", "time": {"unit": "s", "values": [...]}}, or use thermal.steady3d')
         return
+    if not heats:
+        steady = [name for name, kind in types.items() if kind == "thermal.steady3d"]
+        checks.add("E-CONTRACT", ["study", "type"], f"a transient study couples {ELECTRIC}, {HEAT} and {STRUCTURE} on one 3d "
+                   f"component, and this document has no {HEAT}" + (
+                       f": write that type for {steady[0]}, whose heat changes in time" if steady else ""))
+        return
     for key in ("parameter", "values", "tracking"):
         if key in study:
             checks.add("E-CONTRACT", ["study", key], f"study.{key} belongs to a sweep; a transient study solves one history")
@@ -81,9 +87,8 @@ def check_blocks(tree, checks) -> None:
     for name, kind in types.items():
         if kind not in (ELECTRIC, HEAT, STRUCTURE):
             checks.add("E-CONTRACT", ["physics", name, "type"], f"a transient study couples {ELECTRIC}, {HEAT} and {STRUCTURE} "
-                       f"on one 3d component; {kind} takes no part in it" + (
-                           f". Write {HEAT}: its heat changes in time" if kind == "thermal.steady3d" else ""))
-    if len(heats) != 1 and not checks.diagnostics.errors:
+                       f"on one 3d component; {kind} takes no part in it")
+    if len(heats) > 1 and not checks.diagnostics.errors:
         checks.add("E-CONTRACT", ["physics"], f"a transient study has one {HEAT} entry, which the others are coupled with; "
                                               f"this document has {len(heats)}")
 

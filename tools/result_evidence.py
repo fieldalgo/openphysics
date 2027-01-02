@@ -60,6 +60,9 @@ CHAINS = {
     "cooled-part": ("A part that a fluid cools", [("thermal.conjugate3d", "mechanics.thermoelastic3d")]),
     "cooled-current": ("A part that a current heats and a fluid cools", [("electric.steady3d", "thermal.conjugate3d")]),
     "cooled-feedback": ("A cooled conductor whose conductivity follows the temperature", [("thermal.conjugate3d", "electric.steady3d")]),
+    "switched-current": ("A current switched on and off", [
+        ("electric.steady3d", "thermal.transient3d"), ("thermal.transient3d", "mechanics.thermoelastic3d"),
+        ("thermal.transient3d", "electric.steady3d")]),
 }
 #: headings of that page whose tables and unmet criteria are about none of these connections, with what they are about
 OTHER_SECTIONS = {
