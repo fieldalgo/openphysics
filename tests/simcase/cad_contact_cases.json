@@ -12785,7 +12785,7 @@
     2,
     4
    ],
-   "status": "registered",
+   "status": "wired",
    "title": "Shallow curved contacts under a pressure that varies along them: two arcs and a spherical cap",
    "start": "arc_r50",
    "steps": [
@@ -13413,7 +13413,7 @@
     2,
     7
    ],
-   "status": "registered",
+   "status": "wired",
    "title": "Curved elements at order 2: a pin in a blind hole and a spherical seat, either body the slave",
    "start": "pin_in_hole",
    "steps": [
@@ -13820,7 +13820,7 @@
    "criteria": [
     6
    ],
-   "status": "registered",
+   "status": "wired",
    "title": "A pair with one of its bodies left out of the study: the run, overlaps and Studio's reading",
    "start": "three_blocks",
    "steps": [
@@ -13925,7 +13925,7 @@
     5,
     8
    ],
-   "status": "registered",
+   "status": "wired",
    "title": "A contact in a study none of whose bodies is supported: refused as unsupported, not a failed worker",
    "start": "one_wall",
    "steps": [
@@ -14126,7 +14126,7 @@
     5,
     8
    ],
-   "status": "registered",
+   "status": "wired",
    "title": "A contact of two listed bodies joined by a left-out body at a shared edge: refused with a reason",
    "start": "one_wall",
    "steps": [

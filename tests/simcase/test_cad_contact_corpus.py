@@ -36,10 +36,8 @@ def test_corpus_shape():
                                                   + [f"CT{i}" for i in range(10, 30)])
     assert "00c4f3f793" in CORPUS["registered_against"]
     for c in CORPUS["cases"]:
-        # CT1 to CT24 passed on the server; CT10 is a script (studies/), not a runner case; CT25 to CT29 were
-        # registered before the fixes of what they add
-        new = c["id"] in {f"CT{i}" for i in range(25, 30)}
-        want = "registered" if c["id"] == "CT10" or new else "wired"
+        # every case passed on the server; CT10 is a script (studies/), not a runner case
+        want = "registered" if c["id"] == "CT10" else "wired"
         assert c["status"] == want and "runner" not in c, c["id"]
         assert set(c["criteria"]) <= {int(k) for k in CORPUS["criteria"]}, c["id"]
         assert {s["op"] for s in c["steps"]} <= set(CORPUS["steps"]), c["id"]
