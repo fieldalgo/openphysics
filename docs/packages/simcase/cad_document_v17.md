@@ -1224,7 +1224,7 @@ In the order they are checked, after the reader's:
 | `CAD_STRUCTURE` `reason` `buckling_displacement` | a `displacement` support of a solved body with a value other than 0, before meshing; `params` `{"reason", "conditions"}`, their IDs in the document's order. Words: "A buckling study multiplies every load by its factor, and a displacement held at a value other than 0 would be multiplied too. Hold it at 0, or use a force or a pressure." |
 | the refusals of a `structural` study at order 2 | its materials, supports, rigid motion, limits and memory (version 16) |
 | `CAD_STRUCTURE` `reason` `buckling_no_load` | no `pressure`, `force` or acceleration loads a solved body, before meshing; or the loads cancel (a prestress of zero), after the prestress |
-| `CAD_STRUCTURE` `reason` `buckling_memory` | section 17.10; `params` `{"reason", "unknowns", "factor_mb", "limit_mb"}` |
+| `CAD_STRUCTURE` `reason` `buckling_memory` | section 17.10, after meshing and before the prestress is solved (so before the structural solve's own refusals and loads that cancel); `params` `{"reason", "unknowns", "factor_mb", "limit_mb"}` |
 | `CAD_STRUCTURE` `reason` `buckling_none` | no positive factor below the load at which the prestress reaches Young's modulus; `params` `{"reason", "limit"}`. Words: "The loads only pull the part, or press it too little to buckle it before its stress reaches Young's modulus: there is no buckling load. If the loads are meant to press the part, reverse them." |
 | `CAD_STRUCTURE` `reason` `buckling_count` | fewer positive factors than `count`, or `count` above the free components; `params` `{"reason", "count", "found"}`. Rare: with `count` at most 40 it was not reached on any part tried, a 20 mm cube having 40 positive factors on the coarsest meshes; it is tested at the engine, and the server's reading of the engine's words by a unit test |
 | `CAD_STRUCTURE` `reason` `buckling` | the engine's refusal of a residual, with its words; a record that fails its checks (section 17.7) |
@@ -1335,8 +1335,12 @@ What refuses, and how it is counted, is section 6's machinery for `modes`, with 
 - before meshing, the expected tetrahedra set a memory figure that refuses (`CAD_MESH_LIMIT` `reason` `memory`) and an
   advice and a time that refuse nothing, as section 6 says, with buckling's own coefficients;
 - after meshing, the same line at the mesh's own tetrahedra (`CAD_RESULT_LIMIT` `reason` `memory`), then, before the
-  factorization, the count of the factor's entries (`simcase.modes_factor_counts`, the same factor) with buckling's own
-  bytes per counted entry, refused with `buckling_memory` above the run's memory limit. The watchdog of the run stays;
+  prestress is solved, the count of the factor's entries (`simcase.modes_factor_counts`, the same factor) with
+  buckling's own bytes per counted entry over what the run holds then, refused with `buckling_memory` above the run's
+  memory limit, so that a part that cannot fit is refused at once and not after its prestress. The count's child may
+  use what the run may still use (the limit less what it holds), not section 6's share of the limit: it ends before
+  anything is factored, and the share stopped the count of parts that fit under small limits. The watchdog of the run
+  stays;
 - the record holds `count` shapes, so section 6's limit on a record's fields applies as it is.
 
 Buckling's coefficients are fitted on its own runs by section 6's rules. The figures of `modes` are not changed and not
@@ -1345,8 +1349,13 @@ tetrahedra, one thread, the prestress solved in the engine): the memory line tha
 every 1,000 tetrahedra (the smallest, the column at 2.5 mm), taken before meshing at 0.73 times the expected tetrahedra
 as for `modes` (a figure of the mesher, not of the solve) and after meshing at the mesh's own; the advice 145 MB plus
 81.028 MB (every run at or below 0.95 of it); the time 2.2 s plus 2.198 s for every 1,000 of 1.2 times the expected
-tetrahedra (the largest, the plate at 0.7 mm). The count before the factorization takes section 6's bytes per counted
-entry, the same factor of K. Whole Studio runs check these figures.
+tetrahedra (the largest, the plate at 0.7 mm). The count takes 10.6 bytes per counted entry over what the run holds
+before the prestress: the smallest of nine whole runs of 28,137 to 537,585 unknowns (cubes of 20 mm at 2 and 1.5 mm,
+columns 20 × 10 mm at 2.5, 1.5 and 1.25 mm, 200 and 300 mm long, a 40 × 20 mm and a 10 × 5 mm section, a 40 × 2 mm
+plate; 10.69, the 40 × 20 mm section at 2 mm, 957,907,953 entries, peak 10,166 MB), rounded down, so that no part that
+fits is refused. Their peaks, 534 to 10,166 MB, are at or above the count's figure; the 20 mm cube at 2 mm (534 MB) and
+at 1.5 mm (1,156 MB) run under limits of 560 and 1,200 MB, and the column at 1.25 mm (9,553 MB) under the default
+limit, where the count after the prestress with section 6's 13.4 bytes refused all three.
 
 The estimate route answers a `buckling` study with the keys it answers a `modes` study with, under its own model
 (`buckling_p2` beside `modes_p2` in `cad_limits`): the memory that refuses, the advice and the time, with the same

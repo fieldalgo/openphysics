@@ -212,18 +212,21 @@ def solve(mesh, inputs, report, kept):
     structural = dict(inputs, kind="structural", study=dict(study, kind="structural"))
     structural.pop("unused_conditions", None)
     lifted = cad_structure_p2.Lifted(mesh)
+    # section 17.10: the buckling solve's memory is counted before the prestress is solved, so that a part that cannot
+    # fit is refused at once, from what the run holds then and buckling's own bytes per counted entry
+    held, _ = cad_structure_p2.supports(lifted, s)
+    free = 3 * len(lifted.nodes) - len(held)
+    if count > free:
+        return structure_refusal("buckling_count", f"{count} buckling factors are asked for, more than the {free:,} free "
+                                 "displacement components of the mesh.", count=count, found=free)
+    check = cad_fill.modes_check(lifted.nodes, lifted.tets, held, 2, cad_fill.BUCKLING_LOW_BYTES, headroom=True)
+    if not check["fits"]:
+        return memory_refusal(free, check)
     el = _Elastic(mesh, s)
     pre = cad_structure_p2.run(mesh, structural, el, report, kept, lifted)
     if "values" not in pre:
         return pre                                   # the structural refusals (section 17.8)
     u, prescribed = lifted.solved_displacement, lifted.solved_prescribed
-    free = 3 * len(lifted.nodes) - len(prescribed)
-    if count > free:
-        return structure_refusal("buckling_count", f"{count} buckling factors are asked for, more than the {free:,} free "
-                                 "displacement components of the mesh.", count=count, found=free)
-    check = cad_fill.modes_check(lifted.nodes, lifted.tets, prescribed, 2)
-    if not check["fits"]:
-        return memory_refusal(free, check)
     E = {b: float(s["bodies"][b]["E"]) for b in mesh.bodies}
     nu = {b: float(s["bodies"][b]["nu"]) for b in mesh.bodies}
     try:

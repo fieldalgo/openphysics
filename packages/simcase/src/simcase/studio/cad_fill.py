@@ -116,6 +116,12 @@ def before_factorization(lifted):
 #: this low side, so that no part that fits is refused; the run's watchdog stays for the rest: every part the
 #: measurements saw stopped at 12,800 MB counted under that limit (the data file's "over").
 MODES_LOW_BYTES = 13.4
+#: cad_document_v17.md section 17.10: a buckling solve's peak over what its run holds before the prestress is solved, at
+#: least this many bytes per entry counted by ``simcase.modes_factor_counts`` (the same factor of K), the smallest over
+#: nine whole runs of 28,137 to 537,585 unknowns (cubes, columns, a plate; 10.69, a 40 x 20 x 200 mm column at 2 mm),
+#: rounded down, so that no part that fits is refused. The count is made before the prestress, so a part that cannot fit
+#: is refused at once
+BUCKLING_LOW_BYTES = 10.6
 #: below this many unknowns a modes solve is not counted: every measured one held less than a few hundred MB
 MODES_UNCOUNTED = 10_000
 
@@ -130,13 +136,16 @@ def modes_mb(counts, held_mb=None, bytes_per_entry=None):
     return held + per * float(counts["entries"]) / 2**20
 
 
-def modes_check(nodes, tets, prescribed, order):
+def modes_check(nodes, tets, prescribed, order, bytes_per_entry=None, headroom=False):
     """``{fits, factor_mb, method[, counts, reason]}`` before a modes solve factors (cad_document_v17.md section 6): the
     count of ``simcase.modes_factor_counts`` made in the referee's child, limited to ``REFEREE_SHARE`` of the run's limit,
     on the components the supports leave free, and what the run holds now (``cad_memory.resident_mb``).
     ``method`` ``"count"``, ``"small"`` (at most ``MODES_UNCOUNTED`` unknowns, not counted), ``"count_capped"`` (the count
     reached its own limit: over the run's) or ``"count_failed"``; the last two do not fit, with ``factor_mb`` the compact
-    bound of version 16 section 15.4 (``cad_limits.factor_mb_p2``), as an order 2 structure's refusal gives it."""
+    bound of version 16 section 15.4 (``cad_limits.factor_mb_p2``), as an order 2 structure's refusal gives it.
+    ``bytes_per_entry`` (None: ``MODES_LOW_BYTES``) is the kind's own, a buckling study's ``BUCKLING_LOW_BYTES``. With
+    ``headroom`` (a buckling study, cad_document_v17.md section 17.10) the referee may use what the run may still use, the
+    limit less what it holds, in place of ``REFEREE_SHARE`` of the limit: it ends before anything is factored."""
     from . import cad_limits, cad_memory
     unknowns, limit = 3 * len(nodes) - len(prescribed), cad_limits.limit_mb()
     if unknowns <= MODES_UNCOUNTED:
@@ -144,9 +153,13 @@ def modes_check(nodes, tets, prescribed, order):
     held = held_nodes(prescribed)
     whole = set(held)
     partly = sorted(3 * int(n) + int(c) for n, c in prescribed if int(n) not in whole)
-    answer = run_referee(len(nodes), tets, held, int(REFEREE_SHARE * limit), nodes=nodes, modes=True, components=partly)
+    holding = cad_memory.resident_mb()
+    share = int(REFEREE_SHARE * limit)
+    if headroom and holding is not None:
+        share = max(share, int(limit - holding))
+    answer = run_referee(len(nodes), tets, held, share, nodes=nodes, modes=True, components=partly)
     if "entries" in answer:
-        need = modes_mb(answer, cad_memory.resident_mb())
+        need = modes_mb(answer, holding, bytes_per_entry)
         return dict(fits=need <= limit, factor_mb=need, method="count", counts=answer)
     compact = cad_limits.factor_mb_p2(unknowns)
     if "capped" in answer:

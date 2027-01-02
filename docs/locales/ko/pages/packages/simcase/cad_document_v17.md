@@ -1086,7 +1086,7 @@ away from it."을 덧붙입니다. 바디마다 제 재료와 견주므로, 강�
 | `CAD_STRUCTURE` `reason` `buckling_displacement` | 푸는 바디에 0이 아닌 값의 `displacement` 지지, 메시를 만들기 전; `params` `{"reason", "conditions"}`, 그 ID를 문서의 순서로. 말: "A buckling study multiplies every load by its factor, and a displacement held at a value other than 0 would be multiplied too. Hold it at 0, or use a force or a pressure." |
 | 차수 2 `structural` 스터디의 거절 | 그 재료, 지지, 강체 운동, 한계, 메모리(버전 16) |
 | `CAD_STRUCTURE` `reason` `buckling_no_load` | 푸는 바디를 싣는 `pressure`, `force`, 가속도가 없음, 메시를 만들기 전; 또는 하중이 서로 지워짐(예응력 0), 예응력을 푼 뒤 |
-| `CAD_STRUCTURE` `reason` `buckling_memory` | 17.10절; `params` `{"reason", "unknowns", "factor_mb", "limit_mb"}` |
+| `CAD_STRUCTURE` `reason` `buckling_memory` | 17.10절, 메시를 만든 뒤 예응력을 풀기 전(그래서 구조 풀이 자신의 거절과 상쇄되는 하중보다 먼저); `params` `{"reason", "unknowns", "factor_mb", "limit_mb"}` |
 | `CAD_STRUCTURE` `reason` `buckling_none` | 예응력이 영률에 이르는 하중 아래에 양의 계수가 없음; `params` `{"reason", "limit"}`. 말: "The loads only pull the part, or press it too little to buckle it before its stress reaches Young's modulus: there is no buckling load. If the loads are meant to press the part, reverse them." |
 | `CAD_STRUCTURE` `reason` `buckling_count` | 양의 계수가 `count`보다 적거나, `count`가 자유 성분보다 많음; `params` `{"reason", "count", "found"}`. 드뭅니다. `count`가 40 이하이면 시험한 어느 부품에서도 닿지 않았고, 20 mm 정육면체는 가장 거친 메시에서도 양의 계수가 40개였습니다. 엔진에서 시험하고, 서버가 엔진의 말을 읽는 것은 단위 시험으로 확인합니다 |
 | `CAD_STRUCTURE` `reason` `buckling` | 엔진이 잔차로 거절함, 그 말과 함께; 검사에 어긋나는 기록(17.7절) |
@@ -1190,9 +1190,12 @@ Timoshenko 전단 보정을 한 고정-자유 오일러 기둥, 판은 가장 �
 - 차수 2 `structural` 스터디의 요소 수와 미지수의 한계;
 - 메시를 만들기 전, 예상 사면체 수로 거절하는 메모리 수치(`CAD_MESH_LIMIT` `reason` `memory`)와 아무것도 거절하지 않는
   조언과 시간을 6절처럼 정하되 좌굴 자신의 계수로;
-- 메시를 만든 뒤, 같은 식을 메시의 사면체 수로(`CAD_RESULT_LIMIT` `reason` `memory`), 그다음 분해 전에 분해 인자의
-  항목 수(`simcase.modes_factor_counts`, 같은 분해)를 좌굴 자신의 항목당 바이트로 세어, 실행의 메모리 한계를 넘으면
-  `buckling_memory`로 거절. 실행의 감시자는 그대로 있습니다;
+- 메시를 만든 뒤, 같은 식을 메시의 사면체 수로(`CAD_RESULT_LIMIT` `reason` `memory`), 그다음 예응력을 풀기 전에
+  분해 인자의 항목 수(`simcase.modes_factor_counts`, 같은 분해)를 그때 실행이 쥔 메모리 위에 좌굴 자신의 항목당
+  바이트로 세어, 실행의 메모리 한계를 넘으면 `buckling_memory`로 거절. 그래서 들어가지 못하는 부품은 예응력 뒤가 아니라
+  곧바로 거절됩니다. 셈의 자식 프로세스는 6절의 한계 몫이 아니라 실행이 아직 쓸 수 있는 만큼(한계에서 쥔 것을 뺀 것)을
+  씁니다. 무엇을 분해하기 전에 끝나며, 그 몫은 작은 한계에서 들어가는 부품의 셈을 멈추게 했습니다. 실행의 감시자는
+  그대로 있습니다;
 - 기록은 모양 `count`개를 담으므로 기록 필드에 대한 6절의 한계가 그대로 적용됩니다.
 
 좌굴의 계수는 6절의 규칙으로 좌굴 자신의 실행에 맞춥니다. `modes`의 수치는 바꾸지 않고 좌굴에 쓰지도 않습니다. 위의 5,000개가 넘는 사면체의 2차 엔진 실행
@@ -1200,8 +1203,12 @@ Timoshenko 전단 보정을 한 고정-자유 오일러 기둥, 판은 가장 �
 1,000개마다 57.205 MB에 145 MB를 더한 것(가장 작은 값, 2.5 mm 기둥)이며, 메시 전에는 `modes`처럼 예상 사면체의 0.73배
 (풀이가 아니라 메시 생성기의 수치)에서, 메시 뒤에는 메시의 사면체 수에서 잽니다. 권고는 145 MB에 81.028 MB(모든
 실행이 그 0.95배 이하), 시간은 예상 사면체의 1.2배의 1,000개마다 2.198초에 2.2초를 더한 것(가장 큰 값, 0.7 mm
-판)입니다. 인수분해 전의 셈은 같은 K의 인수이므로 6절의 셈한 항목당 바이트를 씁니다. Studio 전체 실행으로 이
-수치를 확인합니다.
+판)입니다. 셈은 예응력 전에 실행이 쥔 메모리 위에 셈한 항목당 10.6바이트를 씁니다. 28,137~537,585 미지수의 전체 실행
+아홉 건(20 mm 정육면체 2·1.5 mm, 20 × 10 mm 기둥 2.5·1.5·1.25 mm, 길이 200·300 mm, 40 × 20 mm와 10 × 5 mm 단면,
+40 × 2 mm 판) 가운데 가장 작은 값(10.69, 2 mm의 40 × 20 mm 단면, 항목 957,907,953개, 최고 10,166 MB)을 내림한 것이라,
+들어가는 부품은 거절되지 않습니다. 최고 메모리 534~10,166 MB는 모두 셈의 값 이상입니다. 2 mm(534 MB)와 1.5 mm(1,156 MB)의
+20 mm 정육면체는 560 MB와 1,200 MB 한계에서, 1.25 mm 기둥(9,553 MB)은 기본 한계에서 돌며, 예응력 뒤에 6절의 13.4바이트로
+세던 때에는 셋 모두 거절되었습니다.
 
 추정 경로는 `buckling` 스터디에 `modes` 스터디에 답하는 키로 답하되, 좌굴 자신의 모형(`cad_limits`에서 `modes_p2`
 곁의 `buckling_p2`)으로 답합니다. 거절하는 메모리, 권고, 시간이며, 경고와 거절도 같습니다. Studio는 이를 `modes`의
