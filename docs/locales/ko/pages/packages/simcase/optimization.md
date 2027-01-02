@@ -53,7 +53,8 @@ python -m simcase optimize spec.json --strict     # 모델이나 실행에 인�
   한 면의 대류나 복사의 값(`physics.heat1.convection.right.heat_transfer_coefficient`)도 받는다. 범위가 양 문자열이므로 `emissivity`처럼 단위가 없는 값은
   받지 않는다.
   평면 형상 블록의 치수(`geometry.domain.xmax`)와 재료 값(`materials.<이름>.<속성>`)은 이름을 밝혀
-  거부한다. 치수에는 버전 1 매개변수를 주거나, 값을 physics 항목에 쓴다.
+  거부한다. 치수에는 버전 1 매개변수를 주거나, 값을 physics 항목에 쓴다. 모델의 같은 값을 가리키는 두 변수는
+  경로를 어떻게 적었든 실행 전에 거부한다.
 - **범위와 `start`**는 한 단위로 쓴, 잎의 양에 맞는 양 문자열이다(`"1 mm"`, `"0.05 m"`). 두 범위 모두
   필요하고 유한해야 한다. `start`의 기본값은 문서 자신의 값이고, 범위 안에 있어야 한다. 설계점은
   범위의 단위로, reader가 정확한 값으로 다시 읽는 가장 짧은 문자열로 쓴다.

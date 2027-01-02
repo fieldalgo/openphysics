@@ -183,11 +183,11 @@ def _convert(text, quantity: str, path: str) -> units.Conversion:
 
 
 def _variables(spec: dict, tree: dict) -> list[_Variable]:
-    from .sweep import _leaf, _spellings, about_a_vector, leaf_slot, sweep_point
+    from .sweep import _leaf, _spellings, about_a_vector, sweep_point
     entries = _require(spec.get("variables"), list, "variables", "a non-empty list of variables")
     if not entries:
         raise OptimizationError("variables", "must name at least one variable")
-    out, names, deep = [], set(), {}
+    out, names, leaves = [], set(), {}
     for i, entry in enumerate(entries):
         where = f"variables[{i}]"
         _require(entry, dict, where, "an object")
@@ -218,12 +218,11 @@ def _variables(spec: dict, tree: dict) -> list[_Variable]:
             sweep_point(tree, path, current, check=False)
         except DocumentError as exc:
             raise OptimizationError(f"{where}.path", str(exc)) from None
-        keys = _spellings(tree, path)[0]
-        if leaf_slot(tree, keys) is not None:         # a component, or a value of a convection or a radiation
-            if tuple(keys) in deep:
-                raise OptimizationError(f"{where}.path", f"variable {name!r} and variable {deep[tuple(keys)]!r} name the "
-                                                         "same value of the model")
-            deep[tuple(keys)] = name
+        leaf = tuple(_spellings(tree, path)[0])       # one value, however its path is written
+        if leaf in leaves:
+            raise OptimizationError(f"{where}.path", f"variable {name!r} and variable {leaves[leaf]!r} name the same value "
+                                                     "of the model")
+        leaves[leaf] = name
         quantity = _quantity_of(tree, path)
         lower = _convert(entry["lower"], quantity, f"{where}.lower")
         upper = _convert(entry["upper"], quantity, f"{where}.upper")
