@@ -23,3 +23,23 @@ test('round 10: a group heading is a tree item at level 1 that opens and closes,
  assert.match(t.groupHeading('A & <B>'),/data-tree-group="A &amp; &lt;B&gt;"[^>]*><span aria-hidden="true">▾<\/span>A &amp; &lt;B&gt;<\/button>$/);
  const state=t.treeState();assert.ok(state.collapsed instanceof Set);assert.equal(state.collapsed.size,0);
 });
+test('a redraw puts the keyboard focus back on the same item in each tree; an item that is gone takes none',async()=>{
+ const t=await tree;
+ const was=globalThis.document;
+ // a tree of the given items, each a stand-in for its <button role="treeitem">
+ const host=items=>({contains:el=>items.includes(el),querySelectorAll:()=>items,items});
+ const item=dataset=>({dataset,hidden:false,getAttribute:name=>name==='role'?'treeitem':null,focus(){globalThis.document.activeElement=this;}});
+ try{
+  for(const key of ['node','mpNode','m3Node','treeGroup']){
+   const draw=()=>host([item({treeGroup:'Component 1'}),item({[key]:'parameters'}),item({[key]:'mesh'}),item({[key]:'results'})]);
+   const state=t.treeState(),before=draw(),after=draw();
+   globalThis.document={activeElement:before.items[3]};
+   const had=t.treeFocus(before,state);globalThis.document.activeElement=null;
+   t.restoreTreeFocus(after,state,had);
+   assert.equal(globalThis.document.activeElement,after.items[3],key);
+   globalThis.document.activeElement=null;
+   t.restoreTreeFocus(host(after.items.slice(0,3)),state,had);
+   assert.equal(globalThis.document.activeElement,null,key);
+  }
+ }finally{globalThis.document=was;}
+});

@@ -24,9 +24,10 @@ export function groupHeading(name,expanded=true,label=name){
  * under another node) and whether it is the selected one. */
 export const itemAttributes=(level,selected)=>`role="treeitem" aria-level="${level}" aria-selected="${selected?'true':'false'}" tabindex="-1"`;
 
-// A key that names one item across redraws.
-const keyOf=el=>el?.dataset.node!=null?'node:'+el.dataset.node:el?.dataset.mpNode!=null?'mp:'+el.dataset.mpNode:el?.dataset.treeGroup!=null?'group:'+el.dataset.treeGroup:null;
-const find=(tree,key)=>[...tree.querySelectorAll('[role=treeitem]')].find(el=>keyOf(el)===key)||null;
+// A key that names one item across redraws: a node of any of the three trees (data-node, data-mp-node, data-m3-node),
+// or a group heading.
+const keyOf=el=>el?.dataset.node!=null?'node:'+el.dataset.node:el?.dataset.mpNode!=null?'mp:'+el.dataset.mpNode:el?.dataset.m3Node!=null?'m3:'+el.dataset.m3Node:el?.dataset.treeGroup!=null?'group:'+el.dataset.treeGroup:null;
+const find=(tree,key)=>key==null?null:[...tree.querySelectorAll('[role=treeitem]')].find(el=>keyOf(el)===key)||null;
 
 /** The optical tree's Results group (round 14), as the multiphysics tree has one: a heading
  * "Results · run N" (N the run shown) over "Runs · N of M" (runsLabel), which opens Results, and,
