@@ -13,7 +13,7 @@ python examples/simcase/coupled_problems.py necked_conductor              # 풀�
 python examples/simcase/coupled_problems.py necked_conductor --fine       # 이 쪽의 고운 메시로 같은 일
 ```
 
-이름을 주지 않으면 다섯을 모두 돌리며 1분쯤 걸립니다. 문서는 성긴 메시로 들어 있고, `--fine`은 메시만 바꿉니다. 그때 물이 흐르는 두 문서는 저마다 9분쯤 걸립니다.
+문서에는 `pip install "openphysics[cad]"`로 설치하는 3D 메셔 `meshloom`이 필요합니다. 이름을 주지 않으면 다섯을 모두 돌리며 1분쯤 걸립니다. 문서는 성긴 메시로 들어 있고, `--fine`은 메시만 바꿉니다. 그때 물이 흐르는 두 문서는 저마다 9분쯤 걸립니다.
 
 | 문서(`coupled_….json`) | 연결 | 문제 |
 |---|---|---|

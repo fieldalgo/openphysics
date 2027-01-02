@@ -30,6 +30,9 @@ python -m simcase uncertainty spec.json -o uq             # 불확도와 민감�
 실행기는 문서마다 물리 항목 하나를 받습니다. `python -m simcase example <이름>`은 제공 예제를 출력하고, `-o model.json`을 붙이면 UTF-8 파일로 씁니다(Windows PowerShell 5.1의 `>`는 UTF-16으로 써서 거부됩니다). `python -m simcase example --list`는 모든 예제를 보여 줍니다.
 †로 표시한 예제에는 `pip install "openphysics[cad]"`로 설치하는 3D 메셔 `meshloom`이 필요합니다([필요한 형상](../../capabilities.md#meshloom이-필요한-3d-형상)).
 
+물리가 여럿인 예제는 [다중물리 문서](multiphysics_document.md)입니다. 대부분은 더 필요한 것이 없지만, [답이 공개된 연결 문제](coupled_problems.md) 다섯 개에는 메셔가 필요합니다:
+`coupled_necked_conductor` †, `coupled_current_heated_rod` †, `coupled_heated_tube` †, `coupled_pressure_tube` †, `coupled_water_cooled_conductor` †.
+
 | 물리 유형 | 해석 내용 | 예제 | 계약 |
 |---|---|---|---|
 | `em.modes2d` | 수동 흡수를 포함한 2D 도파 모드, 스칼라 또는 전체 벡터. 단일 지점과 모드 추적 파장 sweep | `soi_strip`, `slab_te_check`, `fiber`, `hadley_rib`, `hadley_rib_vector`, `vector_slab`, `vector_fiber`, `vector_slab_sweep`, `vector_fiber_subspace_sweep`, `geometry_v1_imprint_rib`, `geometry_v1_soi_strip`, `pml_bent_slab`, `pml_leaky_slab` | 이 페이지, [부분공간 추적](vector_subspace_tracking.md) |
