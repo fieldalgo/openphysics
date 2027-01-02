@@ -653,7 +653,8 @@ thicker or shorter, or keep the temperature change smaller. The result itself is
   at 20,000 ten-node unknowns, 7 s at 90,000 and some 20 s at its limit of 250,000.
 - **When it cannot tell.** Above that limit, when elements would have to be cut into more than 60,000 unknowns, or when the solve
   fails, the run ends as usual. If a strip with clamped ends and the thickness, length and compression of the part would buckle
-  below twice the temperature change, `W-CHECK-FAILED` says that buckling was not checked and gives this estimate. Elements
+  below twice the temperature change, `W-CHECK-FAILED` says that buckling was not checked and gives this estimate. It is that of a
+  flat strip: a tube, a box or another profile with such a wall can hold far more, and one that is safe may get this line. Elements
   of at most a twentieth of the part's length and 20 times its thickness are enough for the check. Farther from buckling nothing is said.
 - **What it does not say.** The factor is that of a perfect part. A real one is a little crooked and starts to bend out before it,
   so leave room even where there is no warning. The bent shape and the stresses beyond buckling are not solved;
