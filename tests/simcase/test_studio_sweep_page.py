@@ -223,7 +223,9 @@ def test_ds4_a_killed_server_leaves_its_points_and_no_process(client, tmp_path):
     finally:
         server.kill()
         server.stdout.close()
-    now = status(client, run)
+    # a process of several threads is shown as ended (a zombie) before its last thread has closed its files, and the lock
+    # of the folder goes with them: some ms, in which the run is still told as running
+    now = until(client, run, lambda s: s["status"] != "running", seconds=20)
     solved = [p["status"] for p in now["points"]].count("done")
     assert now["status"] == "interrupted" and 1 <= solved < 4
     assert client.get(f"/api/sweep/runs/{run}/points/0").json()["solve_order"]
