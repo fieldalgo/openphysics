@@ -1383,6 +1383,10 @@ def _solve_contact(mesh, inputs, el, report, lifted=None):
     s = inputs["structure"]
     contacts = s["contacts"]
     pairs = [(f"{c['tag']}@{c['slave']}", f"{c['tag']}@{c['master']}") for c in contacts]
+    joined = [c["tag"] for c in contacts if getattr(mesh, "glued", {}).get(c["tag"])]
+    if joined:        # section 16: never expected (the listed split parts them, or contact_same_group refuses first)
+        return _refused("CAD_STRUCTURE", f"Internal error: the mesh does not part the pair in contact {joined[0]} on "
+                        "some of its triangles.", reason="internal", pair=joined[0])
     from . import cad_fill
     if lifted is None:
         prescribed, owner = el.prescribed, el.owner
