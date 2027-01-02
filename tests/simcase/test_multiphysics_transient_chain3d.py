@@ -349,11 +349,13 @@ def test_the_folders_the_events_and_the_summary(tmp_path):
     assert handed == ["dc", "heat", "structure"]
     assert [e["interval"] for e in events if e["event"] == "interval_finished"] == [1, 2]
     assert [(e["event"], e["physics"]) for e in events if e["event"] != "interval_finished"] == [
-        ("loop_started", ["dc", "heat"]), ("loop_finished", ["dc", "heat"]), ("physics_started", "structure"),
+        ("loop_started", ["dc", "heat"]), ("physics_preparing", "structure"), ("physics_preparing", "dc"), ("physics_preparing", "heat"),
+        ("loop_finished", ["dc", "heat"]), ("physics_started", "structure"),
         ("physics_finished", "structure")]
     events.clear()
     solve(small(), on_event=events.append)
-    assert [(e["event"], e["physics"]) for e in events] == [(f"physics_{what}", name) for name in ("dc", "heat", "structure")
+    assert [e["physics"] for e in events if e["event"] == "physics_preparing"] == ["structure", "dc", "heat"]
+    assert [(e["event"], e["physics"]) for e in events if e["event"] != "physics_preparing"] == [(f"physics_{what}", name) for name in ("dc", "heat", "structure")
                                                             for what in ("started", "finished")]
     top = json.loads((tmp_path / "summary.json").read_text())
     assert top["study"]["structure_time"] == {"unit": "s", "values": [1.0, 2.0]} and len(top["loops"][0]["iterations_per_interval"]) == 2

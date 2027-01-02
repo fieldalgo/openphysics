@@ -4250,7 +4250,9 @@ is drawn the same way; a box with a background material and no feature is the bo
 coupling that links it (**Add coupling…**), so a chain is built without writing the file by hand. A value the
 check refuses is shown at its entry, as in the 2D model.
 
-**Run and Stop.** The Study sequence shows each physics as it is solved. **Stop run** ends the run after the
+**Run and Stop.** The meshes of all the physics are made first, and the Study sequence says whose is being made. One mesh near the
+size limit took 32 s. A stop asked then ends the run at once and keeps nothing, since nothing is solved; the mesh being made is
+finished in the background and dropped, and counts as a run until then. After that the sequence shows each physics as it is solved. **Stop run** ends the run after the
 physics being solved. The physics solved before the stop are kept and shown under **Results › Stopped run · not
 complete**. That is not a run of the list and is not saved, and the next run takes its place. A stop asked while
 the last physics is being solved leaves a complete run. A stop of the 2D model keeps nothing, as before.

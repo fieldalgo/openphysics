@@ -233,7 +233,7 @@ def test_sf3_what_a_stop_is_told_before_the_loop_and_after_the_last_one(api, mon
         _, job = in_thread(api, tree, jobs)
     assert jobs.status(job)["status"] == "stopped" and "has_partial" not in jobs.status(job)
     assert page(tree, jobs, job, stop=said["before"])["stop"] == (
-        "Stopping before the first iteration. Nothing is solved yet, so nothing will be kept.")
+        "Stopped while the meshes were being made. Nothing was solved, so nothing is kept.")
     with monkeypatch.context() as patched:                                 # while the reply is made
         patched.setattr(api, "result_payload", asked("after", api.result_payload))
         _, job = in_thread(api, tree, jobs)
