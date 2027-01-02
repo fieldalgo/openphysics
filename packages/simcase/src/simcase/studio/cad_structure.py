@@ -938,7 +938,8 @@ def contact_surface(solid, tag, slave=None, tolerance_m=None):
     face (``"bspline"``, ``"other"``) takes its facets' normals. ``slave`` is the pair's slave body (the tag's first
     body where not given).
     Without the contact pairs a contact of one pair of faces is that pair; one of several has no surface (``faces``
-    empty, ``curved`` whether any of its faces is curved) and takes its facets' normals."""
+    empty, ``curved`` whether any of its faces is curved, ``curved_faces`` those faces) and takes its facets'
+    normals."""
     contact = next((c for c in solid.get("contacts", []) if c["tag"] == tag), None)
     plc = solid["plc"]
     if contact is None or not contact.get("faces"):
@@ -947,8 +948,9 @@ def contact_surface(solid, tag, slave=None, tolerance_m=None):
     table = cad_mesh.faces_of_solid(solid)
     pairs = plc.get("facet_pairs")
     if pairs is None and len(contact["faces"]) > 1:
-        return dict(faces=[], curved=any((table.get(pair[side]) or {}).get("surface", "plane") != "plane"
-                                         for pair in contact["faces"]))
+        curved = [pair[side] for pair in contact["faces"]
+                  if (table.get(pair[side]) or {}).get("surface", "plane") != "plane"]
+        return dict(faces=[], curved=bool(curved), curved_faces=curved)
     surfaces = contact.get("surfaces") or [None] * len(contact["faces"])
     mesh_plc = cad_mesh.Plc(solid)
     out = []
@@ -1072,19 +1074,22 @@ def contact_normals(inputs, mesh, contact):
     """``(normals, rough, seen)`` for one pair in contact (sections 11.5 and 11.8). ``normals`` is the engine's
     callable(points, facet_normals, faces): each point, on the slave face the engine names (``takes_faces``), takes
     the normal of the CAD face that face lies on, in closed form from the worker's surface (``face_normals``), a face
-    without one its facet's. ``rough``: whether a curved face took its facets' normals (``curved_warnings``). ``seen``
+    without one its facet's. ``rough``: the curved faces that took their facets' normals, in the contact's order
+    (``curved_warnings``, ``facet_warnings``; empty where none did). ``seen``
     gathers, once asked, ``delta`` the largest angle between a given normal and the engine's face normal at its point
     and ``angles`` that largest angle on each slave triangle (the force check's allowance, ``contact_checks``)."""
     faces = contact.get("faces", [])
     fits = [face_normals(f) for f in faces]
-    rough = any(reason is not None for _, reason in fits) or bool(contact.get("curved"))
+    rough = [f["face"] for f, (_, reason) in zip(faces, fits) if reason is not None]
+    if contact.get("curved"):
+        rough += [f for f in contact.get("curved_faces", []) if f not in rough]
     tag, slave = contact["tag"], contact["slave"]
     tri = np.asarray(mesh.sides[slave][tag], dtype=np.int64)[:, :3]
     rows = mesh.contact_pairs.get(tag) if len(faces) > 1 else np.zeros(len(tri), dtype=np.int64)
     if rows is None or len(rows) != len(tri):
         rows = np.full(len(tri), -1, dtype=np.int64)
         fits = []
-        rough = rough or any(f.get("surface", "plane") != "plane" for f in faces)
+        rough += [f["face"] for f in faces if f.get("surface", "plane") != "plane" and f["face"] not in rough]
     seen = dict(delta=0.0, angles=np.zeros(len(tri)))
 
     def normals(points, facet_normals, faces):
@@ -1100,7 +1105,7 @@ def contact_normals(inputs, mesh, contact):
         seen["delta"] = float(seen["angles"].max(initial=0.0))
         return out
     normals.takes_faces = True
-    return normals, rough, seen
+    return normals, tuple(rough), seen
 
 
 def curved_warnings(rough, warnings):
@@ -1118,6 +1123,21 @@ def curved_warnings(rough, warnings):
     curved = [w for w in out if w["code"] == "W-CONTACT-P1-CURVED"]
     order = lambda w: int(w["message"].split()[2]) if w["message"].startswith("contact pair ") else -1   # noqa: E731
     return [w for w in out if w["code"] != "W-CONTACT-P1-CURVED"] + sorted(curved, key=order)
+
+
+def facet_warnings(rough, tags, warnings):
+    """The warnings with section 11.9's ``W-CONTACT-FACETS``, after them, for each pair (``tags``, in pair order) whose
+    curved faces ``rough`` names took their triangles' normals, at order 2 on straight elements: ``params`` ``{pair,
+    faces}``."""
+    out = list(warnings)
+    for tag, faces in zip(tags, rough):
+        if faces:
+            out.append(dict(code="W-CONTACT-FACETS", message=(
+                f"contact pair {tag}: its curved faces {', '.join(faces)} are solved with their triangles' directions "
+                "on straight second-order elements, so the largest contact pressure can be far off (5 to 34 % where "
+                "measured) and the force a little; curved elements (element_shape \"curved\") give both"),
+                params=dict(pair=tag, faces=list(faces))))
+    return out
 
 
 def _triangle_rule():
@@ -1397,6 +1417,9 @@ def _solve_contact(mesh, inputs, el, report, lifted=None):
         return _elastic_refusal(exc)
     if lifted is None:
         warnings = curved_warnings(rough, warnings)
+    elif not lifted.curved:
+        warnings = facet_warnings(rough, [c["tag"] for c in contacts], warnings)
+    if lifted is None:
         structure, u, vm, principal = _structure_values(mesh, inputs, el, solution, None, None, None)
     else:
         _, _, _, shear, lame = cad_structure_p2.moduli(mesh, s)
