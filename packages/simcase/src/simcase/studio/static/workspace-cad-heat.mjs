@@ -19,6 +19,7 @@ import {colourBar,resultHead,staleResultText} from './workspace-cad-result-view.
 import {claimCentre,ownsCentre,releaseCentre} from './workspace-cad-centre.mjs';
 import {isStructuralRecord,structureMaps} from './workspace-cad-structure-results.mjs';
 import {isCadModesRecord} from './workspace-cad-modes.mjs';
+import {isCadBucklingRecord} from './workspace-cad-buckling.mjs';
 import {contactNotes} from './workspace-cad-contact.mjs';
 import {orderChoice,firstOrderReasonText,PENDING_ORDER_TEXT} from './workspace-cad-default-order.mjs';
 
@@ -100,6 +101,8 @@ export function createCadHeatControls(){
      if(isStructuralRecord(st.record)&&structureMaps(st.record).length)claimCentre({kind:'structure',key:st.record.run??'run',map:structureMaps(st.record)[0].key});
      // version 17 section 7: a finished natural-frequencies run draws its first mode, still, in the Graphics view
      else if(isCadModesRecord(st.record)&&Array.isArray(st.record.surface?.mode_shapes)&&st.record.values.modes.length)claimCentre({kind:'modes',key:st.record.run??'run',map:'mode_1'});
+     // version 17 section 17.7: a finished buckling run draws its first shape, still
+     else if(isCadBucklingRecord(st.record)&&Array.isArray(st.record.surface?.buckling_shapes))claimCentre({kind:'buckling',key:st.record.run??'run',map:'buckling_1'});
      // stage 8 (the structural walk): the run's own line and Messages say that it finished, and where it is
      const n=records.length,name=study?.name??study?.id??'';
      // the number is the model's: one sequence for steady heat and study runs, as Results and Compare name them
@@ -341,7 +344,7 @@ export function createCadHeatControls(){
    if(isStudyRecord(r)){
     // version 10: a study run; its tables, slider and maps are in the Results panel
     const st=(r.document?.studies??[]).find(x=>x.id===r.study),kinds={'cad-transient-heat':['transient heat','과도 열'],'cad-electric':['electric conduction','전기 전도'],'cad-joule':['Joule heating','줄 발열'],
-     'cad-structural':st?.kind==='thermo_structural'?['thermo-structural','열-구조']:['structural','구조'],'cad-sweep':['parameter sweep','매개변수 훑기'],'cad-modes':['natural frequencies','고유 진동수']}[cadResultName(r.result).replace(/-v\d+$/,'')];
+     'cad-structural':st?.kind==='thermo_structural'?['thermo-structural','열-구조']:['structural','구조'],'cad-sweep':['parameter sweep','매개변수 훑기'],'cad-modes':['natural frequencies','고유 진동수'],'cad-buckling':['buckling','좌굴']}[cadResultName(r.result).replace(/-v\d+$/,'')];
     article.dataset.study=r.study??'';
     // version 16 section 28.4: a sweep of steady heat runs solved at second order says so, as a steady heat run does
     const second=cadResultName(r.result).startsWith('cad-sweep')&&sweepOfSteadyHeat(st)&&sweepRecordOrder(r)===2;

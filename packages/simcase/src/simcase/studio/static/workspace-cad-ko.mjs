@@ -1515,6 +1515,10 @@ export function cadSummaryName(name) {
   // version 17 section 4: a modes run's frequencies by their place in the list, and its mass
   const mode = /^mode_(\d+)_hz$/.exec(parts[0]);
   if (parts.length === 1 && mode) return {en: `Frequency of mode ${mode[1]}`, ko: `모드 ${mode[1]}의 진동수`};
+  // version 17 section 17.7: a buckling run's load factors by their place in the list, and the stress at the first
+  const factor = /^factor_(\d+)$/.exec(parts[0]);
+  if (parts.length === 1 && factor) return {en: `Buckling load factor ${factor[1]}`, ko: `좌굴 하중 배수 ${factor[1]}`};
+  if (parts.length === 1 && parts[0] === 'stress_at_factor_1_pa') return {en: 'Largest stress at the first buckling load', ko: '첫 좌굴 하중에서 가장 큰 응력'};
   // version 17 section 13
   if (parts.length === 1 && parts[0] === 'contact_without_area_share')
     return {en: "Share of an electrode's current where conductors touch without an area", ko: '넓이 없이 닿은 곳을 건너는 전극 전류의 몫'};

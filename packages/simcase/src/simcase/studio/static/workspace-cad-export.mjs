@@ -28,9 +28,12 @@ export function exportChoices(record){
  if(hasTimeSeries(record))out.push({key:'time_series',en:'Time series (CSV)',ko:'시간 변화 (CSV)',where:'browser'});
  // version 17 section 7: a modes record's VTU holds every mode, a vector mode_<n> per node, written by the server (XDMF
  // is simcase.export's, in Python)
- const modes=record?.result==='cad-modes-v1';
+ const modes=record?.result==='cad-modes-v1',buckling=record?.result==='cad-buckling-v1';
  if(maps&&modes)out.push({key:'msh',en:'Mesh (Gmsh MSH)',ko:'메시 (Gmsh MSH)',where:'server'},
   {key:'vtu',en:'Modes (VTU, every mode)',ko:'모드 (VTU, 모든 모드)',where:'server'});
+ // version 17 section 17.7: a buckling record's VTU holds every shape, buckling_<n>, and its load factors
+ else if(maps&&buckling)out.push({key:'msh',en:'Mesh (Gmsh MSH)',ko:'메시 (Gmsh MSH)',where:'server'},
+  {key:'vtu',en:'Buckling shapes and the stress under the loads (VTU)',ko:'좌굴 모양과 하중에서의 응력 (VTU)',where:'server'});
  else if(maps)out.push({key:'msh',en:'Mesh (Gmsh MSH)',ko:'메시 (Gmsh MSH)',where:'server'},
   {key:'vtu',en:hasSavedMaps(record)?'Results (VTU per saved time, ZIP)':'Results (VTU)',ko:hasSavedMaps(record)?'결과 (저장 시각마다 VTU, ZIP)':'결과 (VTU)',where:'server'});
  out.push({key:'bundle',en:'Reproduction bundle (ZIP)',ko:'재현 꾸러미 (ZIP)',where:'server'});
