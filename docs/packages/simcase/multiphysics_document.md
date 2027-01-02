@@ -1079,6 +1079,8 @@ providers cannot take part in couplings yet. Their manifests may already declare
 
 ## Validation
 
+[Five coupled problems with published answers](coupled_problems.md) are documents that you can run and change.
+
 Pre-registered before implementation, on the geometry of the example (a 0.22 µm core of n₀
 3.48 and dn/dT 1.8e-4 1/K across the whole 1.0 µm width of a 2.4 µm window of cladding n₀
 1.444 and dn/dT 1.0e-5 1/K, T_ref 300 K, λ 1.55 µm, scalar formulation, PMC left and right,

@@ -4126,6 +4126,17 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Contacts without an area in other currents: not established: "Time of the check as a share of the solve"
 
+### [coupled_problems.md](../packages/simcase/coupled_problems.md)
+
+- **Item** ([Not met](../packages/simcase/coupled_problems.md#not-met)): Criterion, fixed before the run: CB5: Nusselt number of the water-cooled conductor within 3 % of 3.608; Measured: 3.403, −5.7 %; Verdict: **registered, not met**; *Post hoc*: 3.416 from our own finite volumes for this conductor; the document is 0.4 % below
+  - **Cause:** "The document is not the textbook's problem."
+  - **Next action:** "No change of the software follows, and the verdict stays."
+  - **Impact:** Coupled problems with published answers: current, heat, flow and stress: not established: "CB5: Nusselt number of the water-cooled conductor within 3 % of 3.608"
+- **Item** ([Not met](../packages/simcase/coupled_problems.md#not-met)): Criterion, fixed before the run: Convergence: the change from mesh to mesh falls at every refinement; Measured: it does not for the axis of the rod, the Nusselt number and the inner stress of the heated tube, the inner and outer stress of the pressure tube, and both values of the conductor; Verdict: **registered, not met**; *Post hoc*: on the finest mesh each of these is at least as near to the published value as on the coarsest
+  - **Cause:** "Each mesh is made anew, and the nodes on a round surface lie elsewhere each time."
+  - **Next action:** "Compare three meshes before you trust a digit, not two."
+  - **Impact:** Coupled problems with published answers: current, heat, flow and stress: not established: "the change from mesh to mesh falls at every refinement"
+
 ### [crack_life.md](../packages/simcase/crack_life.md)
 
 - **Item** ([Surface cracks: validation](../packages/simcase/crack_life.md#surface-cracks-validation)): Check: S3; Case: the same with Heun's method alone, as registered; Threshold: the same; Measured: **registered, not met**: c 1.0 and 2.3 %, life 0.85 and 2.0 %

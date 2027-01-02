@@ -1005,6 +1005,8 @@ sweep에 `run(doc)`을 부르면 `multiphysics_sweep.MultiphysicsSweepResult`가
 
 ## 검증
 
+[답이 공개된 연결 문제 다섯 개](coupled_problems.md)는 돌리고 고쳐 쓸 수 있는 문서입니다.
+
 구현 전에 미리 등록했습니다. 예제의 형상에서 검사합니다(n₀ 3.48, dn/dT 1.8e-4 1/K인 0.22 µm 코어가
 n₀ 1.444, dn/dT 1.0e-5 1/K인 클래딩으로 된 2.4 µm 창의 폭 1.0 µm 전체를 가로지름, T_ref 300 K,
 λ 1.55 µm, 스칼라 정식화, 왼쪽·오른쪽 PMC, 위·아래 PEC). 옆면이 PMC이면 모드가 x에 의존하지 않으므로
