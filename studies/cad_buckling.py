@@ -8,6 +8,8 @@ What this measures (no criterion is set here; the numbers feed the draft of a ``
   galerkin.buckling3d.solve_linear_buckling_3d (order 2 straight-sided, as the engine takes it), against a closed form
   where there is one (the slender column and the tube, fixed at the base and pressed on the top, Euler's column with
   Timoshenko's shear correction) and against the finest second-order mesh otherwise (the plate with a hole, the bracket);
+- the stress at the first factor, the largest element-mean von Mises stress of the prestress times the factor,
+  and how it moves with the mesh size;
 - time and peak memory of one solve (one process per solve, one thread) against the unknowns;
 - what the engine does with a stocky part that does not buckle before its prestress reaches Young's modulus, and
   how close the first factors lie.
@@ -132,6 +134,16 @@ def one(name, h, order, count=4, sign=1):
         r = solve_linear_buckling_3d(m, youngs_modulus=E, poisson_ratio=NU, prescribed_displacement=fixed,
                                      traction={"top": tuple(-float(sign) * P * np.eye(3)[axis])}, mode_count=int(count))
         row.update(load_factor=[float(v) for v in r.load_factor], residual=float(np.max(r.relative_residual)))
+        # the stress at the first factor (section 17.6): the largest element-mean von Mises stress of the prestress
+        # times the factor; the prestress solved again, as the record will read it from the structural values
+        from galerkin.buckling3d import prestress_state
+        _, static = prestress_state(m, youngs_modulus=E, poisson_ratio=NU, prestress_displacement=fixed,
+                                    traction={"top": tuple(-float(sign) * P * np.eye(3)[axis])}, body_force_density=None,
+                                    temperature=None, stress_free_temperature=None, linear_expansion_coefficient=None)
+        s = np.asarray(static.stress, dtype=float)
+        dev = s - np.trace(s, axis1=1, axis2=2)[:, None, None] * np.eye(3) / 3
+        von_mises = np.sqrt(1.5 * np.einsum("tij,tij->t", dev, dev))
+        row.update(max_von_mises_pa=float(von_mises.max()), stress_at_factor_1_pa=float(von_mises.max()) * row["load_factor"][0])
     except (ValueError, MemoryError) as exc:
         row.update(refused=f"{type(exc).__name__}: {exc}"[:400])
     row.update(solve_s=round(time.perf_counter() - start, 1),
