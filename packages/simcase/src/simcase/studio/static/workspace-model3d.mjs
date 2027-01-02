@@ -517,6 +517,9 @@ function renameControls(doc,from,to){
 }
 // Keys whose values are not names of the geometry (a kind, a material, a unit, accepted warning codes).
 const NOT_NAMES=new Set(['type','material','materials','unit','accept']);
+// Maps keyed by the names of the physics' own items (a motion, a coil, a conductor, a contact), not of the geometry:
+// their keys stay, though the regions they hold follow (motion "ball" keeps its name when feature ball is renamed).
+const ITEM_MAPS=new Set(['motion','coils','conductors','contacts']);
 // The default face tags of a component's domain.
 const TAGS=new Set(['x0','x1','y0','y1','z0','z1','left','right','bottom','top']);
 /** In place: the names of feature f (as it was) in doc's named selections and physics entries follow its new name `to`:
@@ -545,14 +548,14 @@ function renameReferences(doc,f,to){
   return n;
  };
  // keys: whether the keys of the objects below are names (a physics entry's maps), not a selector's own words
- const walk=(x,keys,top=false)=>{
+ const walk=(x,keys,top=false,parent=null)=>{
   if(typeof x==='string')return rename(x);
   if(Array.isArray(x))return x.map(v=>walk(v,keys));
   if(!x||typeof x!=='object')return x;
-  const out={};
+  const out={},items=ITEM_MAPS.has(parent);
   for(const [k,v] of Object.entries(x)){
-   const key=keys&&!top?rename(k):k,named=keys&&!top&&geometric(k);
-   out[key]=NOT_NAMES.has(k)||named&&typeof v==='string'?v:walk(v,keys);
+   const key=keys&&!top&&!items?rename(k):k,named=keys&&!top&&!items&&geometric(k);
+   out[key]=NOT_NAMES.has(k)||named&&typeof v==='string'?v:walk(v,keys,false,k);
   }
   return out;
  };
