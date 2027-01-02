@@ -847,7 +847,8 @@ answer itself is what it was without the warning.
 - **Beside a poor conductor** the contact cannot be opened. There the run warns where more than 1 % of the heat that one of the parts
   exchanges with the outside goes over it. Contacts beside something that conducts 5 to 20 times less are not told and can be wrong, as
   [the table for a current](electric_steady3d.md#conductors-that-meet-along-an-edge-or-at-a-point) shows.
-- It takes one more solve where there is such a contact. Without one it took 0.15 s in a run of 26 s (319,881 tetrahedra) and no more memory. `W-HEAT-RESOLUTION` is then not given: smaller elements do not mend it.
+- It takes one more solve where there is such a contact. In a transient run every step is judged as well: with 44,132 tetrahedra and 199 steps the check took
+  18 s of 25.7 s, and a loop keeps the heat of every step for it, steps × tetrahedra numbers. Without such a contact it took 0.15 s in a run of 26 s (319,881 tetrahedra) and no more memory. `W-HEAT-RESOLUTION` is then not given: smaller elements do not mend it.
 - `thermal.transient3d`, `mechanics.transient_thermoelastic3d` and the heat entries of a [multiphysics document](multiphysics_document.md), with a
   current before them, in a loop (once, at its end) or in a transient study, warn alike. **Not checked:** the heat of `joule.steady3d`,
   `joule.transient3d` and `mechanics.thermoelastic3d` on its own, `thermal.conjugate3d`, and every 2D heat.
