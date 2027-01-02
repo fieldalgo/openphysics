@@ -404,12 +404,11 @@ def test_the_checks_refuse_the_wrong_answers_a_review_gave():
 
 
 def test_the_pin_solved_with_the_normals_before_the_fix_is_refused(native, monkeypatch):
-    """Sections 11.5 and 11.8 catch the wrong normals of the pin of
-    test_a_pin_touching_a_cylinder_and_a_plane_takes_each_faces_normal before the fix, which the weighted gap cannot:
-    one cylinder fitted to its whole contact, the floor's points with the wall's, misses its points by more than
-    FIT_TOLERANCE, so no face takes it (it tilted the floor's normals up to 67 degrees at the engine's points, under
-    MESH_FOLLOWS); and the wall's own cylinder given to every face, the floor's normals 90 degrees off the floor, is
-    refused with reason contact before the solve: the mesh does not follow the face."""
+    """Section 11.8 catches a wrong normal that the weighted gap cannot: the pin of
+    test_a_pin_touching_a_cylinder_and_a_plane_takes_each_faces_normal given one cylinder fitted to its whole contact
+    on every face (the floor's normals tilted up to 86 degrees, as before the fix) is refused with reason contact_mesh
+    (section 11.9), naming the pair, the face, the largest angle and the share, before the solve: its normals leave the floor's triangles by up to 67 degrees, beyond MESH_FOLLOWS (60) on 6.25 %
+    of the contact's area, over MESH_FOLLOWS_SHARE (5 %)."""
     import json
     import numpy as np
     from simcase.studio import cad_memory, cad_structure
@@ -433,7 +432,7 @@ def test_the_pin_solved_with_the_normals_before_the_fix_is_refused(native, monke
     original_normals = cad_structure.contact_normals
 
     def everywhere(inputs, mesh, contact):
-        # the old route's wrong normals: the combined fit (which face_fit refuses), and the wall's cylinder given to
+        # the old route: one cylinder fitted to every point of the contact, the floor's with the wall's, given to
         # every face
         from simcase import contact_surface_normals
         tri = mesh.sides[contact["slave"]][contact["tag"]]
@@ -444,18 +443,17 @@ def test_the_pin_solved_with_the_normals_before_the_fix_is_refused(native, monke
         rough = np.zeros_like(points)
         np.add.at(rough, where.ravel(), np.repeat(facet, 3, axis=0))
         rough /= np.linalg.norm(rough, axis=1, keepdims=True)
-        combined = cad_structure.face_fit(dict(surface="cylinder", points_m=points.tolist(), rough=rough.tolist()))
-        assert combined[0] is None and "misses its points" in combined[1], combined
-        on_wall = np.abs(rough[:, 2]) < 1e-6                      # the wall's own points: normals across the axis
-        fn, _ = contact_surface_normals("cylinder", points[on_wall], rough[on_wall])
+        fn, _ = contact_surface_normals("cylinder", points, rough)
         monkeypatch.setattr(cad_structure, "face_fit", lambda entry: (fn, None))
         return original_normals(inputs, mesh, contact)
     monkeypatch.setattr(cad_structure, "contact_normals", everywhere)
     wrong = cad_study.solve(payload[0], payload[1])
-    assert "does not follow the CAD face" in (wrong.get("refused") or ""), wrong.get("refused")
-    assert wrong.get("code") == "CAD_STRUCTURE" and (wrong.get("params") or {}).get("reason") == "contact", \
+    assert "does not follow face" in (wrong.get("refused") or ""), wrong.get("refused")
+    params = wrong.get("params") or {}
+    assert list(params) == ["reason", "pair", "face", "angle_deg", "share"], params
+    assert params["pair"] == "~body3|body8" and 60 < params["angle_deg"] < 90 and 0.05 < params["share"] <= 1, params
+    assert wrong.get("code") == "CAD_STRUCTURE" and params.get("reason") == "contact_mesh", \
         {k: wrong.get(k) for k in ("code", "params", "refused")} | {"contacts": (wrong.get("values") or {}).get("contacts")}
-
 
 def test_a_structural_study_listing_both_bodies_solves_the_contact(native):
     both = cad_study.run(document([{"bodies": PAIR, "state": "contact"}], studies=[dict(STRUCTURAL, bodies=PAIR)]),
@@ -566,7 +564,8 @@ def test_a_fit_that_its_points_do_not_fix_takes_its_facets_normals():
 def test_each_point_takes_the_normal_of_the_face_the_engine_names():
     """Sections 11.5 and 11.8: a wall (a quarter cylinder, fitted) and a floor (a plane) in one pair; each point takes
     the normal of the CAD face of the triangle the engine names, whatever its coordinates, and a normal that leaves its
-    triangle by more than 75 degrees (MESH_FOLLOWS) is refused before the solve."""
+    triangle by more than MESH_FOLLOWS over more than MESH_FOLLOWS_SHARE of its face's area is refused before the
+    solve."""
     import types
     import numpy as np
     from simcase.studio import cad_structure
@@ -600,8 +599,10 @@ def test_each_point_takes_the_normal_of_the_face_the_engine_names():
     # a floor triangle given the wall's fit (one surface for both faces) is refused
     wrong = dict(contact, faces=[contact["faces"][0], dict(contact["faces"][0], face="f")])
     normals, _, _ = cad_structure.contact_normals(None, mesh, wrong)
-    with pytest.raises(cad_structure.NormalRefused):
+    with pytest.raises(cad_structure.NormalRefused) as refused:
         normals(mid, facet, np.arange(len(tri)))
+    assert refused.value.params["face"] == "f" and refused.value.params["share"] == 1.0
+    assert refused.value.params["angle_deg"] == pytest.approx(90.0)
 
 
 def pin_in_hole(order, two=False):

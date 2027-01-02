@@ -6,10 +6,10 @@
  },
  "durations": {
   "longest_test": {
-   "tests/simcase/test_studio_cad_contact_sweep.py": 25.1
+   "tests/simcase/test_studio_cad_contact_sweep.py": 15.4
   },
   "seconds": {
-   "tests/simcase/test_studio_cad_contact_sweep.py": 263.6
+   "tests/simcase/test_studio_cad_contact_sweep.py": 372.4
   }
  }
 }
