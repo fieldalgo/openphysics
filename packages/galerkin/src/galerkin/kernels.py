@@ -57,6 +57,9 @@ matrices these assembly functions place, for galerkin's own modules.
   ``edge_dof``; the package-private ``galerkin._p2_geometry``);
 - creeping flow: ``flow_inertia(mesh, velocity, weight=None, axisymmetric=False)``, the inertia that a finished Stokes solve left out
   (the package-private ``galerkin._flow_inertia``);
+- the last step of a transient heat run: ``last_step_heat_3d(mesh, ..., linear_heat_source_density)``, its steady ten-node
+  solve with the heat stored over the step as a source linear inside each tetrahedron (the package-private
+  ``galerkin._last_step_heat3d``);
 - transient FSI: ``fsi_sudden_start(first, peak_value, initial=0.0)``, whether an inflow starts suddenly for the time-step check
   (the package-private ``galerkin._fsi_time_step``);
 - the load of a flow on a part: ``wall_force_3d(flow, tag, ...)``, the force of a solved 3D flow on one of its walls at the wall's
@@ -151,6 +154,7 @@ from ._heat_kernels import dirichlet_from_faces, scalar_boundary_system, source_
 from ._connected_large_deflection import connected_large_deflection
 from ._elasticity3d import NodalLoad
 from ._flow_inertia import flow_inertia
+from ._last_step_heat3d import last_step_heat_3d
 from ._fluid_load3d import WallForce, wall_force_3d
 from ._fsi_time_step import sudden_start as fsi_sudden_start
 from ._p2_geometry import LOCAL_EDGES as p2_local_edges, space as p2_space
@@ -192,7 +196,7 @@ __all__ = [
     # quadratic triangles: the numbering of the P2 dofs, and the corners of a triangle's three edges
     "p2_space", "p2_local_edges", "cut_along_interfaces_3d",
     # creeping flow: what it leaves out
-    "flow_inertia", "fsi_sudden_start",
+    "flow_inertia", "fsi_sudden_start", "last_step_heat_3d",
     # the load of a flow on a part
     "WallForce", "wall_force_3d", "NodalLoad",
     # mechanics
