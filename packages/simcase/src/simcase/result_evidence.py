@@ -25,6 +25,8 @@ __all__ = ["EvidenceError", "evidence", "evidence_of_types", "render_text"]
 
 SITE = "https://github.com/fieldalgo/openphysics/blob/main/"
 LANGUAGES = ("en", "ko")
+#: a cause, next action or impact that the file leaves out (``USUAL`` of tools/result_evidence.py)
+_USUAL = {"en": "not documented", "ko": "문서에 없음"}
 MULTIPHYSICS = "multiphysics-run-v1"
 _FORCES = ("force_imbalance", "maximum_residual_force")
 _HEAT = ("heat_rate_imbalance", "relative_conservation_residual")
@@ -47,7 +49,22 @@ class EvidenceError(ValueError):
 
 @lru_cache(maxsize=1)
 def _data() -> dict:
-    return json.loads(resources.files("simcase").joinpath("result_evidence.json").read_text(encoding="utf-8"))
+    """The data, with the fields of an unmet criterion that the file leaves out because they have their usual value."""
+    data = json.loads(resources.files("simcase").joinpath("result_evidence.json").read_text(encoding="utf-8"))
+    for page in data["pages"].values():
+        for language, one in page.items():
+            one["not_met"] = [_whole(item, _USUAL[language]) for item in one["not_met"]]
+    return data
+
+
+def _whole(item: dict, usual: str) -> dict:
+    """An item of the file with every field, in the order that ``evidence`` has always given them."""
+    listed = item.get("in_register", True)
+    whole = {"section": item["section"], "anchor": item["anchor"], "in_register": listed, "remark": item.get("remark", False),
+             "text": item["text"]}
+    if listed:
+        whole |= {key: item.get(key, usual) for key in ("cause", "next_action", "impact")}
+    return whole | {key: value for key, value in item.items() if key not in whole}
 
 
 def _read_json(path: Path, what: str):
