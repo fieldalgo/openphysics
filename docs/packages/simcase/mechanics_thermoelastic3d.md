@@ -638,7 +638,8 @@ temperature change at which the part starts to bend out, where it bends most, an
 thicker or shorter, or keep the temperature change smaller. The result itself is the linear one, warned or not.
 
 - **How it is found.** The run measures the thickness of the solid under every outer face and looks at the compression there. Beside a
-  material more than ten times softer a layer counts by itself, so that a copper foil in silicone or on a pad is found. Only
+  material more than ten times softer a layer counts by itself, so that a copper foil in silicone or on a pad is found. Thin parts with
+  a step between them count as one as well, since a neck between two bars bends like a hinge. Only
   when a thin part is under enough compression does it solve again: the first buckling factor of the same mesh with ten-node
   tetrahedra, whatever `element_order` and `mesh.element_type` the run has. Four-node tetrahedra are no use here: on 4 to 0.5 mm
   elements they buckle the strip above at 827 to 120 K, ten-node ones at 31.6 to 30.7 K. Where the elements are too long for the
@@ -660,9 +661,10 @@ thicker or shorter, or keep the temperature change smaller. The result itself is
 - **Over time.** [`mechanics.transient_thermoelastic3d`](mechanics_transient_thermoelastic3d.md) and a transient multiphysics study name
   the time at which the part buckles. Not every time is checked: the stress of a time that is c times that of a checked one plus a rest
   buckles the part only if those two together can, and the rest is judged by its compression alone. The time that is nearest to buckling
-  by this bound is checked first, and mostly settles all others. Of study times without the structure's solve, those whose temperature
-  leaves the straight line between their neighbours far enough to matter are solved for it. Where it buckles at several times,
-  the worst of them is named, to within about 5 %. At most 6 times are checked and 50 more solved; where that is not enough,
+  by this bound is checked first, and mostly settles all others. The stress is linear in the temperature, so that of a study time without
+  the structure's solve is a sum of the solved ones. Where their temperatures do not add up to its own, the structure is solved at a
+  few more times, until what is left cannot matter: a short neck between two long bars takes up all that the bars expand by. Where it
+  buckles at several times, the worst of them is named, to within about 5 %. At most 6 times are checked and 50 more solved; where that is not enough,
   `W-CHECK-FAILED` names the likeliest time left.
 - **What it does not say.** The factor is that of a perfect part. A real one is a little crooked and starts to bend out before it,
   so leave room even where there is no warning. The bent shape and the stresses beyond buckling are not solved;

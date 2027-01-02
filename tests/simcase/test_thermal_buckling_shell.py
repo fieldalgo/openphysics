@@ -27,6 +27,29 @@ def plate(change, width=100, thickness=1, cells=(10, 10), sides=SIDES, **physics
                                   "membrane_supports": dict.fromkeys(sides, "fixed"), "temperature_change": f"{change} K", **physics}}}
 
 
+@pytest.mark.parametrize("cells", [(4, 2), (6, 3), (3, 3)])
+def test_few_cells_do_not_make_a_plate_buckle_early(cells):
+    """On them the factor is down to half of what it is. 100 x 20 x 0.5 mm, 82.4 K."""
+    assert not told(plate(.9*82.4, 20, .5, cells)) and share(*told(plate(1.1*82.4, 20, .5, cells))) == pytest.approx(1/1.1, rel=.05)
+
+
+@pytest.mark.parametrize("radius, thickness, critical", [(200, .1, 16.9), (100, .1, 32.9), (50.1, .1, 64.2), (100, .03, 9.5)])
+def test_long_cells_do_not_hold_a_thin_cylinder(radius, thickness, critical, monkeypatch):
+    """On 4 cells to a side it holds 4 to 24 times what it does on 48, whose temperature is ``critical``."""
+    from simcase import mechanics_shell
+    for cells in ((4, 4), (12, 4)) if radius == 200 else ((4, 4),):
+        def data(change):
+            tree = curved(change)
+            tree["materials"]["sheet"]["laminate"]["plies"][0]["thickness"] = f"{thickness} mm"
+            tree["mesh"]["subdivision_count"], tree["physics"]["plate"]["surface"]["radius"] = list(cells), f"{radius} mm"
+            return tree
+        assert share(*told(data(1.4*critical))) == pytest.approx(1/1.4, rel=.1)
+        assert not told(data(.8*critical)) and not told(data(.8*critical), "W-CHECK-FAILED")
+    monkeypatch.setattr(mechanics_shell, "MOST_FINER", 10)
+    [note] = told(data(1.4*critical), "W-CHECK-FAILED")
+    assert "too long for this curved shell" in note.message and not told(data(.01*critical), "W-CHECK-FAILED")
+
+
 def curved(change, **physics):
     """The same sheet as a part of a cylinder of 200 mm radius."""
     data = plate(change)

@@ -307,7 +307,12 @@ held on all sides buckles at 19 K.
 - The run takes the membrane force of its own solve and finds the first [buckling load](../galerkin/plate_shell_buckling.md) of the
   same stack on the same supports. Only the part of the temperature grows; a pressure, a force and given displacements stay as they are,
   and the message says so when they buckle it alone. A pressure keeps its direction.
-- A factor between 0.8 and 1.4 is found again on twice the cells each way. Above 40,000 triangles that is left out, and the message says so.
+- A factor between 0.8 and 1.4 is found again on twice the cells each way, and one below 1.4 on cells longer than an eighth of the
+  shorter side, where a flat plate can come out at half its factor, on cells no longer than that. Above 40,000 triangles that is left
+  out, and the message says so.
+- On long cells a thin curved shell holds far too much: 24 times on 4 cells to a side of a 100 × 100 mm cylinder of 100 mm radius and
+  0.03 mm thickness. Where cells are longer than 2.5 √(R h), the buckling is found on cells that are not; where that takes too many
+  triangles, `W-CHECK-FAILED` says that it was not settled.
 - Without `temperature_change` and `temperature_gradient` nothing is looked at. With them it takes one more factorization, and about ten
   where other loads act and it buckles.
 - It is the buckling of a perfect flat or curved piece by linear theory. A stack that is not symmetric bends from the start.
@@ -319,10 +324,10 @@ flat, cylindrical and spherical, some with a pressure or a gradient, against thr
 
 | Check | Case | Threshold | Measured |
 |---|---|---|---|
-| TB1 random laminates | 207 | none that buckles below 0.9 of its temperature missed; none above 1.1 said to buckle | 0; 0 |
-| TB2 cost | the same | 3 times the static solve | 1.3 times in the middle where nothing is said, **more than 3 times in 88, up to 48 times (2.8 s) near buckling: registered, not met** |
+| TB1 random laminates | 187 | none that buckles below 0.9 of its temperature missed; none above 1.1 said to buckle | 0; 0 |
+| TB2 cost | the same | 3 times the static solve | 1.5 times in the middle where nothing is said, **more than 3 times in 108, up to 78 times (1.6 s) near buckling, and 6.2 s at the most: registered, not met** |
 
-**Cause of the TB2 miss:** near buckling the second mesh has four times the cells, and its factor is found as well.
+**Cause of the TB2 miss:** near buckling, and where the cells are long, a second mesh of at least four times the cells is solved, and its factor is found as well.
 
 ### The stress under a point force
 
