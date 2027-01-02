@@ -1348,8 +1348,16 @@ used for buckling. Fitted on the 16 second-order engine runs of more than 5,000 
 tetrahedra, one thread, the prestress solved in the engine): the memory line that refuses is 145 MB plus 57.205 MB for
 every 1,000 tetrahedra (the smallest, the column at 2.5 mm), taken before meshing at 0.73 times the expected tetrahedra
 as for `modes` (a figure of the mesher, not of the solve) and after meshing at the mesh's own; the advice 145 MB plus
-81.028 MB (every run at or below 0.95 of it); the time 2.2 s plus 2.198 s for every 1,000 of 1.2 times the expected
-tetrahedra (the largest, the plate at 0.7 mm). The count takes 10.6 bytes per counted entry over what the run holds
+81.028 MB (every run at or below 0.95 of it). The time is that of the order 2 structural study of the same part, the
+prestress (version 16 section 15.6's line, with the structure's own preconditioner), plus 2.456 s for every 1,000 of 1.2
+times the expected tetrahedra, the search: the largest search time per 1,000 tetrahedra of the nine whole runs below,
+timed apart from their prestress (the 40 × 20 mm section at 2 mm, 262.8 s on 107,011 tetrahedra; not measured above
+115,461). The search took 0.86 to 2.46 s per 1,000 tetrahedra, more on thick parts and larger meshes, about in proportion
+to the factor's counted entries (0.23 to 0.45 s per million). The volume's share of the count (0.48 to 0.86) does not
+tell the thick section (0.86) from the slender column (0.83), so the line has no thick term. The prestress follows the
+structural line, which a slender part can pass: the column at 1.25 mm took 657 s against its 532 s in one run, and its
+whole run another time 674.5 s, prestress and search together, against the 874.1 s this estimate gives; both are under
+the run's 900 s limit. The count takes 10.6 bytes per counted entry over what the run holds
 before the prestress: the smallest of nine whole runs of 28,137 to 537,585 unknowns (cubes of 20 mm at 2 and 1.5 mm,
 columns 20 × 10 mm at 2.5, 1.5 and 1.25 mm, 200 and 300 mm long, a 40 × 20 mm and a 10 × 5 mm section, a 40 × 2 mm
 plate; 10.69, the 40 × 20 mm section at 2 mm, 957,907,953 entries, peak 10,166 MB), rounded down, so that no part that

@@ -233,6 +233,32 @@ def test_the_estimate_answers_as_for_modes_with_buckling_s_own_figures():
     assert mine["memory_advice_mb"] != modes["memory_advice_mb"]
 
 
+
+@pytest.mark.parametrize("used", ["amg", "diagonal"])
+def test_buckling_s_time_is_the_order_2_structure_s_and_its_search(monkeypatch, used):
+    """Section 17.10: the time of a buckling study is the order 2 structure's line (its prestress, with the structure's
+    own preconditioner) and the search's, both at 1.2 times the expected tetrahedra."""
+    from simcase.studio import cad_limits, cad_structure_p2
+    monkeypatch.setattr(cad_structure_p2, "preconditioner", lambda: used)
+    mine = cad_study.estimate(document(), "study7", 5.0)
+    counted = mine["counted"]
+    structure = cad_limits.expected_time_s(["structural_p2"], counted, once=True)
+    search = cad_limits.BUCKLING_SEARCH_SLOPE * cad_limits.TIME_FACTOR * counted / 1000.0
+    assert mine["time_s"] == math.ceil((structure + search) * 10 - 1e-9) / 10
+    assert mine["time_margin"] == cad_limits.TIME_FACTOR
+
+
+def test_the_search_s_slope_is_above_every_measured_search():
+    """Section 17.10: the search's slope is the largest search s per 1000 tetrahedra of the nine measured runs, rounded
+    up at the third decimal, so that every run's search is at or below its line."""
+    from simcase.studio import cad_limits
+    runs = json.loads((Path(__file__).parent / "data" / "cad_buckling_phases.json").read_text())["runs"]
+    assert len(runs) == 9 and min(r["tetrahedra"] for r in runs) > 5000
+    largest = max(r["search_s"] / r["tetrahedra"] * 1000.0 for r in runs)
+    assert cad_limits.BUCKLING_SEARCH_SLOPE == math.ceil(largest * 1000) / 1000
+    assert all(r["search_s"] <= cad_limits.BUCKLING_SEARCH_SLOPE * r["tetrahedra"] / 1000.0 for r in runs)
+
+
 URL = "/api/model3d/cad/runs"
 
 
