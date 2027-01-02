@@ -23,6 +23,8 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from .diagnostics import guarded_check
+
 #: the estimated excess, as a share of the convective heat rate, above which it is reported
 EXCESS_LIMIT = 0.05
 #: the smallest share of the present element length that is recommended
@@ -325,6 +327,7 @@ def _rounded_down(value):
 
 
 @np.errstate(all="ignore")
+@guarded_check("The convection at the corners")
 def flag(doc, mesh, arguments, temperature, axisymmetric=False, midpoint=None, lower_bound=""):
     """Add ``W-CONVECTION-CORNER`` to ``doc`` for a solve's galerkin ``arguments`` (``thermal_conductivity``,
     ``prescribed_temperature`` by node or boundary, ``convection``) and its nodal ``temperature``, (N,) or (times, N): of
