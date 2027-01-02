@@ -27,6 +27,7 @@ STRUCTURE = json.loads((HERE / "cad_structure_cases.json").read_text(encoding="u
 
 STEEL = {"young_modulus": 200e9, "poisson_ratio": 0.3, "density": 7850.0}
 ROUNDING = 1e-9        # a state the elements represent exactly: rounding only
+ROUNDING_REL = 1e-10   # what separates BLAS kernels
 
 
 def _rect_points(pre, x0, y0, w, h):
@@ -149,6 +150,11 @@ def fixtures():
                                            ("body16", top, 0, 10, (10, 10, 5)), ("body20", top, 10, 10, (10, 10, 5))]),
         "point_layout": boxes((20, 20, 5), [("body8", top, 10, 10, (10, 10, 5)), ("body12", "XY", 20, 0, (10, 10, 5))]),
         "l_wrap": l_wrap(),
+        # P (body3, x 0 to 10, y 0 to 5 mm) and Q (body8, y 5 to 10 mm) side by side, z 0 to 5 mm, with a block at
+        # each end of their shared face bonded to both, R (body12, x -5 to 0 mm) and T (body16, x 10 to 15 mm), each
+        # y 0 to 10 mm: the face's edges x = 0 and 10 mm lie on R and T
+        "strip_pair": boxes((10, 5, 5), [("body8", "XY", 0, 5, (10, 5, 5)), ("body12", "XY", -5, 0, (5, 10, 5)),
+                                         ("body16", "XY", 10, 0, (5, 10, 5))]),
     }
 
 
@@ -465,6 +471,23 @@ TEXT["LS9"] = (
     "135679 and 138748 Hz within 18.3 % and 1.1 %: at order 2 modes 4 and 5, the pair's, lie far outside the other "
     "state's gates.")
 
+TEXT["LS10"] = (
+    "Steel blocks P (body3, x 0 to 10, y 0 to 5 mm) and Q (body8, y 5 to 10 mm), z 0 to 5 mm, separated from each "
+    "other, with a steel block at each end of their shared face bonded to both, R (body12, x -5 to 0 mm) and T "
+    "(body16, x 10 to 15 mm), each y 0 to 10 mm: the face's edges x = 0 and 10 mm lie on R and T. P's face y = 0 at "
+    "400 K, Q's face y = 10 mm at 300 K, P's and Q's bottoms (z = 0) held; a thermo_structural study of P and Q only "
+    "(bodies), reference 300 K, whose heat is solved on the whole model's mesh; order 1 and 2 at h 12 mm and order 1 "
+    "at h 1.25 mm, each beside a steady heat run of the whole model at the same size (the same mesh). The share of "
+    "the pair's face on triangles the heat's mesh leaves whole (all three nodes held to both blocks through R or T) is "
+    "measured on the heat run's own mesh: on P's faces on y = 5 mm, those whose three nodes are also Q's, by area. At "
+    "h 12 mm it must be above 10 % (the face's only nodes are its corners, on R and T) and at h 1.25 mm at most 10 %. "
+    "Each run, the heat run's and the listed one's, must give W-SEPARATED-COARSE for ~body3|body8 exactly when that "
+    "share is above 10 % (version 17 section 16), once, with params.share the measured share within 1e-9; and the "
+    "listed study's heat must be the heat run's, each condition's heat rate within 1e-10. On "
+    "claude/cad25-listed-split-cases 8f7fcdec8d the listed study gives no warning at h 12 mm, where its heat (8.75 W, "
+    "against 5.10 W at h 1.25 mm) crosses the pair as if it were bonded; the heat run, and the study listing no "
+    "bodies, give it.")
+
 
 def build():
     cases = []
@@ -569,9 +592,36 @@ def build():
                   "title": "The listed bodies against each listed alone on the same model: equal at rounding"})
 
     cases += wrap_cases()
+    cases.append(strip_case())
     for c in cases:
         c["expect_text"] = TEXT[c["id"]]
     return cases
+
+
+def strip_case():
+    """LS10: a listed thermo_structural study whose heat, solved on the whole model's mesh, leaves a separated pair
+    whole on a coarse mesh: the warning its heat run gives."""
+    q = ("body8", "extrude6", "sketch5")
+    steps = [{"op": "start", "fixture": "strip_pair"},
+             *[dict(material(b), thermal_expansion=1.2e-5) for b in ("body3", "body8", "body12", "body16")],
+             separated("body3", "body8"),
+             cond("fixed_temperature", [face("side/bottom")], kelvin=400.0),
+             cond("fixed_temperature", [face("side/b-top", *q)], kelvin=300.0),
+             cond("fixed", [face("start")]), cond("fixed", [face("start", *q)])]
+    for order, h in ((1, 12.0), (2, 12.0), (1, 1.25)):
+        tag = f"o{order}-h{h:g}"
+        coarse = {"pair": ["body3", "body8"], "tag": "~body3|body8", "mesh_of": f"heat-{tag}", "axis": 1,
+                  "at_mm": 5.0, "above": 0.1, "share_above": h == 12.0}
+        steps += [{"op": "run", "label": f"heat-{tag}", "study": {"kind": "steady_heat", "element_order": order},
+                   "h_mm": h, "expect": {"separated_coarse": coarse}},
+                  {"op": "run", "label": f"thermo-{tag}",
+                   "study": {"kind": "thermo_structural", "reference_kelvin": 300.0, "element_order": order,
+                             "bodies": ["body3", "body8"]},
+                   "h_mm": h, "expect": {"separated_coarse": coarse,
+                                         "heat_as_run": {"run": f"heat-{tag}", "tol_rel": ROUNDING_REL}}}]
+    return {"id": "LS10", "status": "registered", "registered_against": "claude/cad25-listed-split-cases 8f7fcdec8d",
+            "steps": steps, "title": "A listed thermo-structural study whose heat the coarse mesh joins across a "
+                                     "separated pair: the warning its heat run gives"}
 
 
 def wrap_cases():
