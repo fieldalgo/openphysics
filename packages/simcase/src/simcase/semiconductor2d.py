@@ -990,9 +990,11 @@ CORNER_ALPHA_SHARE = 0.5
 
 
 def junction_corners(g: Grid, net, insulator_codes) -> list:
-    """The grid nodes where the junction turns a corner: interior nodes whose four cells are semiconductor and whose
-    net-doping signs make a 1-against-3 or a diagonal 2-against-2 pattern (two cells beside two, a straight edge, is
-    no corner). ``net[j, i]`` is the net doping of cell (j, i). Returns ``[(j, i)]`` (node row and column)."""
+    """The grid nodes where the junction turns a corner: interior nodes whose four cells are semiconductor and where
+    the cells of one net-doping sign (donors above acceptors, or acceptors above donors; undoped cells have neither)
+    make a 1-against-3 or a diagonal 2-against-2 pattern (two cells beside two, a straight edge, is no corner). The
+    rule is the same for either sign, so a corner and its mirror image (n and p exchanged) are both corners.
+    ``net[j, i]`` is the net doping of cell (j, i). Returns ``[(j, i)]`` (node row and column)."""
     ny, nx = g.cells.shape
     out = []
     for j in range(1, ny):
@@ -1000,10 +1002,11 @@ def junction_corners(g: Grid, net, insulator_codes) -> list:
             around = [(j - 1, i - 1), (j - 1, i), (j, i), (j, i - 1)]          # counter-clockwise
             if any(int(g.cells[c]) in insulator_codes for c in around):
                 continue
-            signs = [net[c] > 0 for c in around]
-            positive = sum(signs)
-            if positive in (1, 3) or (positive == 2 and signs[0] == signs[2]):
-                out.append((j, i))
+            for signs in ([net[c] > 0 for c in around], [net[c] < 0 for c in around]):
+                count = sum(signs)
+                if count in (1, 3) or (count == 2 and signs[0] == signs[2]):
+                    out.append((j, i))
+                    break
     return out
 
 
@@ -1054,13 +1057,28 @@ def cells_beyond_debye(cell, debye) -> bool:
     return cell > debye
 
 
-def corner_finding(doc, sweep, kwargs, mesh):
-    """The corner check's finding (registered): the first bias point whose multiplication estimate is at least
-    CORNER_MULTIPLICATION and where a junction corner's elements hold at least CORNER_ALPHA_SHARE of the device's
-    largest alpha, with that corner (the one of the largest share). None when there is none. Returns a dict: code
-    (W- if ``cells_beyond_debye``, else I-), point (index), corner (x, y), share, estimate, cell, debye, net doping and
-    region of the lighter side."""
+def _corner_debye(doc, g: Grid, kwargs, net, j, i):
+    """The Debye length of a corner's lighter side (the cell of the smallest net doping round node (j, i)), with the
+    density at least 2 ni as the mesh check's (an undoped cell has the intrinsic Debye length). Returns
+    (debye, density, region)."""
     from scipy.constants import Boltzmann, e, epsilon_0
+    around = [(j - 1, i - 1), (j - 1, i), (j, i), (j, i - 1)]
+    lighter = min(around, key=lambda c: abs(net[c]))
+    region = g.names[int(g.cells[lighter])]
+    density = max(abs(float(net[lighter])), 2.0 * float(kwargs["intrinsic_carrier_concentration"][region]))
+    eps = float(kwargs["relative_permittivity"][region]) * epsilon_0
+    vt = Boltzmann * float(kwargs["temperature"]) / e
+    return float(np.sqrt(eps * vt / (e * density))), density, region
+
+
+def corner_finding(doc, sweep, kwargs, mesh):
+    """The corner check's finding (registered): a junction corner counts at a bias point whose multiplication
+    estimate is at least CORNER_MULTIPLICATION when its elements hold at least CORNER_ALPHA_SHARE of the device's
+    largest alpha there. W- (``cells_beyond_debye``) when any counted corner, at any point, has cells larger than the
+    Debye length of its lighter side: the first such point, and its corner of the largest share. Otherwise I-: the
+    first point that counts a corner, and its corner of the largest share. None when no corner counts. Returns a
+    dict: code, point (index), corner (x, y), share, estimate, cell, debye, net doping (at least 2 ni) and region of
+    the lighter side."""
     table = kwargs.get("impact_ionisation")
     if not table:
         return None
@@ -1074,6 +1092,11 @@ def corner_finding(doc, sweep, kwargs, mesh):
     nxp = len(g.x)
     tri = np.asarray(mesh.triangles)
     touching = {c: np.flatnonzero((tri == c[0] * nxp + c[1]).any(axis=1)) for c in corners}
+    debye, cell = {}, {}
+    for j, i in corners:
+        debye[(j, i)] = _corner_debye(doc, g, kwargs, net, j, i)
+        cell[(j, i)] = float(max(g.x[i] - g.x[i - 1], g.x[i + 1] - g.x[i], g.y[j] - g.y[j - 1], g.y[j + 1] - g.y[j]))
+    first = coarse = None
     for k, point in enumerate(sweep.results):
         estimate = point.solver.get("multiplication_estimate", np.nan)
         if not estimate >= CORNER_MULTIPLICATION:
@@ -1086,19 +1109,19 @@ def corner_finding(doc, sweep, kwargs, mesh):
         live = [c for c in corners if share[c] >= CORNER_ALPHA_SHARE]
         if not live:
             continue
-        j, i = max(live, key=lambda c: share[c])
-        around = [(j - 1, i - 1), (j - 1, i), (j, i), (j, i - 1)]
-        lighter = min(around, key=lambda c: abs(net[c]))
-        n_light = abs(float(net[lighter]))
-        region = g.names[int(g.cells[lighter])]
-        eps = float(kwargs["relative_permittivity"][region]) * epsilon_0
-        vt = Boltzmann * float(kwargs["temperature"]) / e
-        debye = float(np.sqrt(eps * vt / (e * n_light)))
-        cell = float(max(g.x[i] - g.x[i - 1], g.x[i + 1] - g.x[i], g.y[j] - g.y[j - 1], g.y[j + 1] - g.y[j]))
-        code = "W-AVALANCHE-SHARP-CORNER" if cells_beyond_debye(cell, debye) else "I-AVALANCHE-SHARP-CORNER"
-        return {"code": code, "point": k, "corner": (float(g.x[i]), float(g.y[j])), "share": share[(j, i)],
-                "estimate": float(estimate), "cell": cell, "debye": debye, "net_doping": n_light, "region": region}
-    return None
+        if first is None:
+            first = (k, max(live, key=lambda c: share[c]), share, estimate)
+        beyond = [c for c in live if cells_beyond_debye(cell[c], debye[c][0])]
+        if beyond:
+            coarse = (k, max(beyond, key=lambda c: share[c]), share, estimate)
+            break
+    if first is None:
+        return None
+    k, (j, i), share, estimate = coarse or first
+    length, density, region = debye[(j, i)]
+    code = "W-AVALANCHE-SHARP-CORNER" if coarse else "I-AVALANCHE-SHARP-CORNER"
+    return {"code": code, "point": k, "corner": (float(g.x[i]), float(g.y[j])), "share": share[(j, i)],
+            "estimate": float(estimate), "cell": cell[(j, i)], "debye": length, "net_doping": density, "region": region}
 
 
 def _avalanche_corner(doc, contacts, sweep, kwargs, mesh) -> None:
