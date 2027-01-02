@@ -481,6 +481,9 @@ def run(mesh, inputs, el, report, kept, lifted, whole=None):
     except ValueError as exc:
         return unsolved_refusal(exc, lifted.unknowns, getattr(lifted, "factor_check", None)) or _elastic_refusal(exc)
     structure, u, vm, principal = structure_values(lifted, inputs, el, solved, None)
+    # what a buckling study reads of its prestress (cad_document_v17.md section 17.3): the displacement at every node
+    # and the held components
+    lifted.solved_displacement, lifted.solved_prescribed = u, solved[2]
     values = structure if inputs["kind"] == "structural" else dict(**values, structure=structure)
     out = study_runs._field_and_surface(mesh, inputs, None, None if temperature is None else [temperature], None,
                                         by_body=True)

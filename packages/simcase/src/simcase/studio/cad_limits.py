@@ -38,6 +38,15 @@ BASE_MB = 145.0
 MODES_MEMORY = {"modes": (145.0, 1.803), "modes_p2": (145.0, 57.14)}
 MODES_ADVICE = {"modes": (145.0, 10.095), "modes_p2": (145.0, 109.88)}
 MODES_TIME_SLOPES = {"modes": 0.281, "modes_p2": 1.885}
+#: cad_document_v17.md section 17.10: a buckling study's own figures by section 6's rules, kept apart from the modes ones
+#: (neither is used for the other): fitted on the 16 second-order engine runs of more than 5000 tetrahedra in
+#: studies/cad_buckling_results.jsonl (one thread, the prestress solved in the engine), 6,626 to 152,651 tetrahedra. The
+#: memory line the smallest (MB - base) per 1000 tetrahedra rounded down (57.205, the column at 2.5 mm), the advice every
+#: run at or below 0.95 of it (81.028, the column at 1.25 mm), the time the largest (s - TIME_BASE_S) per 1000 tetrahedra
+#: rounded up (2.198, the plate at 0.7 mm)
+BUCKLING_MEMORY = {"buckling_p2": (145.0, 57.205)}
+BUCKLING_ADVICE = {"buckling_p2": (145.0, 81.028)}
+BUCKLING_TIME_SLOPES = {"buckling_p2": 2.198}
 #: MB per 1000 tetrahedra, by kind of solve: the largest (measured MB - 115) per 1000 tetrahedra over the
 #: runs of more than 5000 tetrahedra, rounded up at the third decimal, so that every measured run is at or below
 #: its line (fitted with the first base, 115 MB; a larger base keeps every run below)
@@ -205,6 +214,8 @@ def solve_kinds(study, heat=None, element_order=1):
         return ["structural"]
     if kind == "modes":                                  # cad_document_v17.md section 6: its own model, by order
         return ["modes_p2"] if int(study.get("element_order", 1)) == 2 else ["modes"]
+    if kind == "buckling":                               # cad_document_v17.md section 17.10: order 2 only (17.4)
+        return ["buckling_p2"]
     if kind == "thermo_structural":
         return [*solve_kinds(heat), "structural"]
     raise ValueError(f"no memory model for a {kind} study")
@@ -252,8 +263,8 @@ def memory_mb(kinds, tetrahedra, nodes, steps=0, unknowns=None, path=None):
     iteration is accepted); the refusals never pass it, and the factorization's term never refuses."""
     peak = 0.0
     for kind in kinds:
-        if kind in MODES_MEMORY:                          # cad_document_v17.md section 6
-            base, slope = MODES_MEMORY[kind]
+        if kind in MODES_MEMORY or kind in BUCKLING_MEMORY:     # cad_document_v17.md sections 6 and 17.10
+            base, slope = {**MODES_MEMORY, **BUCKLING_MEMORY}[kind]
             peak = max(peak, base + slope * tetrahedra / 1000.0)
             continue
         value = (BASE_MB_P2 + SLOPES_P2[kind] * tetrahedra / 1000.0 if kind in SLOPES_P2
@@ -329,8 +340,8 @@ def path_mb(kind, tetrahedra, nodes, path=None):
     depending on the support reach, which is not known before meshing. ``path`` ``"iterative"`` or
     ``"direct"`` takes that path's term alone for such a solve. The electric term is the factorization's also where
     galerkin iterates first (a large body that takes long to factorize): the factorization follows an iteration that is not accepted."""
-    if kind in MODES_ADVICE:                              # cad_document_v17.md section 6: the high side
-        base, slope = MODES_ADVICE[kind]
+    if kind in MODES_ADVICE or kind in BUCKLING_ADVICE:     # cad_document_v17.md sections 6 and 17.10: the high side
+        base, slope = {**MODES_ADVICE, **BUCKLING_ADVICE}[kind]
         return base + slope * float(tetrahedra) / 1000.0
     if kind == "electric":
         return direct_mb(kind, tetrahedra, nodes)
@@ -511,7 +522,7 @@ def expected_memory_mb(kinds, tetrahedra, nodes, steps=0, once=False):
     the structure is taken at no more tetrahedra than that limit can hold (section 15.6)."""
     if "structural_p2" in kinds:
         tetrahedra = min(tetrahedra, MAXIMUM_UNKNOWNS_P2 / LEAST_UNKNOWNS_PER_TETRAHEDRON)
-    if kinds in (["modes"], ["modes_p2"]):                # cad_document_v17.md section 6: the low side's count
+    if kinds in (["modes"], ["modes_p2"], ["buckling_p2"]):    # cad_document_v17.md sections 6, 17.10: the low side's count
         share = MODES_ESTIMATE_FACTOR / ESTIMATE_FACTOR
         return memory_mb(kinds, share * tetrahedra, share * nodes, steps)
     return max(memory_mb(*share, steps) for share in solve_shares(kinds, tetrahedra, nodes, once))
@@ -722,7 +733,7 @@ def time_s(kinds, tetrahedra, steps=0, contact=False):
     ``TIME_SLOPE_CONTACT`` (cad_document_v17.md section 11.10), or ``TIME_SLOPE_CONTACT_HELD`` where ``contact`` is
     "held" (a group held in some direction by the contact alone), one at order 2 ``TIME_SLOPE_CONTACT_P2``, with AMG or
     without."""
-    slopes = {**TIME_SLOPES, **TIME_SLOPES_P2, **MODES_TIME_SLOPES}
+    slopes = {**TIME_SLOPES, **TIME_SLOPES_P2, **MODES_TIME_SLOPES, **BUCKLING_TIME_SLOPES}
     if "structural_p2" in kinds or "heat_run_order2" in kinds:
         from .cad_structure_p2 import preconditioner
         if preconditioner() == "amg":

@@ -207,6 +207,10 @@ def record_summary(record):
     elif result == "cad-modes-v1":
         # cad_document_v17.md section 4: each frequency by its place in the list, then the solved bodies' mass
         parts = [(f"mode_{i + 1}_hz", m["frequency_hz"]) for i, m in enumerate(v["modes"])] + [("mass_kg", v["mass_kg"])]
+    elif result == "cad-buckling-v1":
+        # cad_document_v17.md section 17.7: each factor by its place in the list, then the stress at the first
+        parts = [(f"factor_{i + 1}", f["load_factor"]) for i, f in enumerate(v["factors"])] + \
+            [("stress_at_factor_1_pa", v["factors"][0]["stress_at_factor_pa"])]
     else:
         raise ValueError(f"no summary for a {result!r} record")
     if "contacts_without_area" in record:                # cad_document_v17.md section 13

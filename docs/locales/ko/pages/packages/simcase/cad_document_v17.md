@@ -867,8 +867,9 @@ contract violated»)로 멈추지 않습니다.
 
 ## 17. 선형 좌굴
 
-**상태: 계약, 아직 구현되지 않음.** 17.11절의 결정은 사용자가 내렸습니다(2027-01-02). 읽는 쪽과 서버가 구현되기
-전까지 버전 17을 읽는 쪽은 모르는 종류를 거절하듯 `buckling` 종류를 `CAD_SCHEMA`로 거절합니다. 이 절이 드는 측정은
+**상태: 읽는 쪽과 서버에 구현됨. Studio의 패널과 17.12절의 인수 사례가 뒤따릅니다.** 17.11절의 결정은 사용자가
+내렸습니다(2027-01-02). 작업기와 Studio의 읽는 쪽이 이 종류와 `yield_strength`를 읽고, 서버는 이 절대로 스터디를
+검사하고 풀고 기록하며, 메모리와 시간은 17.10절의 수치를 씁니다. 이 절이 드는 측정은
 `studies/cad_buckling.py`의 것입니다(CAD 작업기와 메시 생성기로 만든 단순한 부품, 풀이마다 프로세스 하나와 스레드 하나).
 기록은 `studies/cad_buckling_results.jsonl`에 있습니다.
 
@@ -1043,8 +1044,8 @@ away from it."을 덧붙입니다. 바디마다 제 재료와 견주므로, 강�
   `max_von_mises_nodal_pa`, `max_von_mises_nodal_at_mm`, `min_principal_pa`, `max_principal_pa`,
   `min_principal_nodal_pa`, `max_principal_nodal_pa`, `strain_energy_j`입니다. 구조 기록이 얻는 것은 이것도 얻습니다;
 - `values.unused_conditions`: 버전 16 18.5절처럼;
-- `values.warnings`: `W-BUCKLING-BELOW-LOAD`, `W-BUCKLING-ABOVE-YIELD`, 그리고 같은 스터디의 구조 기록이 내는 경고를,
-  있을 때만 이 순서로;
+- `values.warnings`: `W-BUCKLING-BELOW-LOAD`, `W-BUCKLING-ABOVE-YIELD`, 엔진의 잠김 경고(`modes`처럼 4절의 말과 코드로),
+  그리고 같은 스터디의 구조 기록이 내는 경고를, 있을 때만 이 순서로;
 - `field.buckling_shapes`: 절점마다 수 셋인 배열 `count`개, 각각 가장 큰 변위 크기가 1이 되게 맞춤, 4절의
   `field.mode_shapes`처럼 묶음(64비트 실수). `surface.buckling_shapes`도 같음(32비트 실수). 모양에는 제 크기가 없습니다;
 - `field`와 `surface`는 구조 기록이 그 풀이를 담듯 문서의 하중에서의 예응력도 담습니다. 키는 이 순서입니다.
@@ -1054,6 +1055,10 @@ away from it."을 덧붙입니다. 바디마다 제 재료와 견주므로, 강�
   `principal_max`, `principal_min`, `von_mises_min`, `von_mises_max`, `principal_min_min`, `principal_max_max`,
   `buckling_shapes`. 모양은 `modes` 기록에서 `mode_shapes`가 서는 자리(`quadratic_edges` 앞, 표면에서는 끝)에 서고,
   나머지는 구조 기록의 것 그대로입니다.
+
+**내보내기.** 기록은 2차 구조 기록처럼(예응력의 변위와 응력) 내보내고, 모양마다 점 벡터 `buckling_<n>`(1부터,
+무차원)으로 내보내며, 계수는 필드 자료 `load_factor`로, `buckling_<n>`에는 `reading` 규약을 붙입니다. 7절이
+`mode_<n>`과 `frequency_hz`를 내보내는 것과 같습니다.
 
 **모양의 부호와 같은 계수.** `modes`처럼(4절) 가장 큰 성분이 양수가 되게 하고, 같은 것들 가운데서는 절점 순서로 첫
 것입니다. 계수가 같으면(정사각형 기둥의 두 방향, 10⁻⁶까지 같게 측정) 그 모양들을 어떻게 섞어도 똑같이 좋은 집합입니다.
@@ -1186,8 +1191,13 @@ Timoshenko 전단 보정을 한 고정-자유 오일러 기둥, 판은 가장 �
   `buckling_memory`로 거절. 실행의 감시자는 그대로 있습니다;
 - 기록은 모양 `count`개를 담으므로 기록 필드에 대한 6절의 한계가 그대로 적용됩니다.
 
-좌굴의 계수는 6절의 계수를 엔진 실행 40건과 Studio 전체 실행으로 맞춘 것처럼 좌굴 자신의 실행으로 맞추며, 서버를 만들
-때 여기 적습니다. `modes`의 수치는 바꾸지 않고 좌굴에 쓰지도 않습니다.
+좌굴의 계수는 6절의 규칙으로 좌굴 자신의 실행에 맞춥니다. `modes`의 수치는 바꾸지 않고 좌굴에 쓰지도 않습니다. 위의 5,000개가 넘는 사면체의 2차 엔진 실행
+16건(사면체 6,626~152,651개, 스레드 하나, 예응력은 엔진 안에서 풂)으로 맞췄습니다. 거절하는 메모리 선은 사면체
+1,000개마다 57.205 MB에 145 MB를 더한 것(가장 작은 값, 2.5 mm 기둥)이며, 메시 전에는 `modes`처럼 예상 사면체의 0.73배
+(풀이가 아니라 메시 생성기의 수치)에서, 메시 뒤에는 메시의 사면체 수에서 잽니다. 권고는 145 MB에 81.028 MB(모든
+실행이 그 0.95배 이하), 시간은 예상 사면체의 1.2배의 1,000개마다 2.198초에 2.2초를 더한 것(가장 큰 값, 0.7 mm
+판)입니다. 인수분해 전의 셈은 같은 K의 인수이므로 6절의 셈한 항목당 바이트를 씁니다. Studio 전체 실행으로 이
+수치를 확인합니다.
 
 추정 경로는 `buckling` 스터디에 `modes` 스터디에 답하는 키로 답하되, 좌굴 자신의 모형(`cad_limits`에서 `modes_p2`
 곁의 `buckling_p2`)으로 답합니다. 거절하는 메모리, 권고, 시간이며, 경고와 거절도 같습니다. Studio는 이를 `modes`의

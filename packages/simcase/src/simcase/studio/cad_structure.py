@@ -23,7 +23,7 @@ from physmat.kernels import told_apart
 from . import cad_contact_area, cad_heat, cad_mesh, cad_replay, cad_structure_p2
 from . import cad_study as study_runs
 
-KINDS = ("structural", "thermo_structural", "modes")
+KINDS = ("structural", "thermo_structural", "modes", "buckling")
 STRUCTURAL = ("fixed", "displacement", "symmetry", "pressure", "force")
 SUPPORTS = ("fixed", "displacement", "symmetry")
 ELASTIC = ("young_modulus", "poisson_ratio")
@@ -62,7 +62,7 @@ def heat_view(study, heat):
 
 
 def reads(study, heat):
-    if study["kind"] in ("structural", "modes"):
+    if study["kind"] in ("structural", "modes", "buckling"):
         return ("structural",)
     return (*study_runs.reads(heat_view(study, heat)["kind"]), "structural")
 
@@ -275,9 +275,14 @@ def contact_refusal(doc, elastic, study):
     and is not refused. ``elastic`` is the solve's bodies (section 18), so a pair with a left-out body is not solved and
     not refused."""
     kind = study["kind"]
-    pairs = contact_pairs(doc, elastic) if kind in ("structural", "thermo_structural") else []
+    pairs = contact_pairs(doc, elastic) if kind in ("structural", "thermo_structural", "buckling") else []
     if not pairs:
         return None
+    if kind == "buckling":                               # cad_document_v17.md section 17.5
+        return _refused("CAD_STRUCTURE", f"Study {study['id']} solves a pair in contact ({', '.join(pairs)}); a buckling "
+                        "study does not solve contact in this version. Set the pair to bonded or separated for this "
+                        "study, or leave one of its bodies out of the study's bodies.",
+                        reason="contact_kind", pairs=pairs)
     if kind == "thermo_structural":
         return _refused("CAD_STRUCTURE", f"Study {study['id']} solves a pair in contact ({', '.join(pairs)}); contact is not "
                         "solved with heat and stress in this version. Set the pair to bonded or separated for this "
@@ -564,6 +569,12 @@ def check(doc, study, h_mm=None, curve_tolerance_mm=None, several_meshes=False):
     (the named heat study or None), or a refusal. ``several_meshes``: the run's parts resolve to more than one
     mesh (cad_document_v15.md section 8), which an order 2 study refuses (cad_document_v16.md section 15.3)."""
     thermal = study["kind"] == "thermo_structural"
+    buckling = study["kind"] == "buckling"
+    if buckling:                                         # cad_document_v17.md section 17.8: first, before meshing
+        from . import cad_buckling
+        refusal = cad_buckling.order_refusal(study)
+        if refusal:
+            return dict(refusal=refusal)
     heat, refusal = heat_study(doc, study)
     if refusal:
         return dict(refusal=refusal)
@@ -604,7 +615,12 @@ def check(doc, study, h_mm=None, curve_tolerance_mm=None, several_meshes=False):
     held = {f: a[0] for f, a in axes.items() if a[2] <= SYMMETRY_TOLERANCE * size}
     unit_m = cad_mesh.UNIT_MM[doc.get("unit", "mm")] / 1000.0
     elastic = listed_solid(solid, study.get("bodies"))      # the bodies of the elastic solve (section 18)
-    for c in (lambda: uncounted_refusal(model, solid, study),
+    # cad_document_v17.md section 17.8: a buckling study's contact and displacement refusals come before the structural
+    # ones, its missing load after them
+    first = (lambda: contact_refusal(model, elastic, study),
+             lambda: cad_buckling.displacement_refusal(model, study)) if buckling else ()
+    last = (lambda: cad_buckling.no_load_refusal(model, study),) if buckling else ()
+    for c in (*first, lambda: uncounted_refusal(model, solid, study),
               lambda: interface_refusal(model, solid, study.get("bodies")),
               lambda: support_conflict(model, plc, set(bonded), unit_m, held),
               lambda: cad_heat.material_refusal(model, solid),
@@ -618,7 +634,7 @@ def check(doc, study, h_mm=None, curve_tolerance_mm=None, several_meshes=False):
               lambda: contact_group_refusal(model, elastic, bonded, study),
               lambda: anchor_refusal(model, elastic, bonded, solid, study.get("bodies"),
                                      contact_pairs(model, elastic) if study["kind"] == "structural" else ()),
-              lambda: symmetry_refusal(model, solid, axes)):
+              lambda: symmetry_refusal(model, solid, axes), *last):
         refusal = c()
         if refusal:
             return dict(refusal=refusal)
@@ -652,6 +668,8 @@ def solver_inputs(model, study, solid, bonded, heat, axes, settings=None):
                               alpha=number(m["thermal_expansion"]) if study["kind"] == "thermo_structural" else 0.0)
         if weighed is not None or study["kind"] == "modes":
             props[b["id"]]["rho"] = float(m["density"])               # section 19.2, v17 section 3: a solved body's density
+        if study["kind"] == "buckling":
+            props[b["id"]]["yield"] = m.get("yield_strength")          # v17 section 17.6: None where not given
     axis_of = {f: a for f, a in axes.items()}
     supports, loads = [], []
     for c in _structural(model):
@@ -1827,6 +1845,9 @@ def solve(volume_mesh, inputs, report, kept=None):
     if inputs["kind"] == "modes":                        # cad_document_v17.md section 3
         from . import cad_modes
         return cad_modes.solve(mesh, inputs, report)
+    if inputs["kind"] == "buckling":                     # cad_document_v17.md section 17.3
+        from . import cad_buckling
+        return cad_buckling.solve(mesh, inputs, report, kept)
     s = inputs["structure"]
     if s.get("contacts"):                                # cad_document_v17.md section 11, at either order
         lifted = (cad_structure_p2.Lifted(mesh, placed, cad_structure_p2.CONTACT_CURVED_RULE)

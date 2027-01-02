@@ -22,7 +22,7 @@ from . import cad_sweep
 RECORDS = ("cad-steady-heat-v4", "cad-transient-heat-v2", "cad-electric-v2", "cad-joule-v2", "cad-structural-v2",
            "cad-joule-v3", "cad-structural-v3",
            "cad-steady-heat-v3", "cad-transient-heat-v1", "cad-electric-v1", "cad-joule-v1", "cad-structural-v1",
-           "cad-modes-v1")
+           "cad-modes-v1", "cad-buckling-v1")
 SWEEPS = ("cad-sweep-v2", "cad-sweep-v1")
 TABLES = ("summary", "sweep", "time_series")
 #: the reproduction bundle's manifest (section 10)
