@@ -58,6 +58,7 @@ SWEEP_REFUSAL = ("Sweeps of coupled models cannot run in this view. Solve them o
                  "simcase run, or choose Single run.")
 SINGLE_SWEEP_REFUSAL = ("This view runs one point. Sweep a model with one physics in its own application, or with "
                         "simcase run.")
+NOTHING_KEPT = "Run stopped. No result was kept."
 MAX_RUNNING = 2
 MAX_FINISHED = 8
 
@@ -223,6 +224,8 @@ class Jobs:
     def __init__(self):
         self.lock = threading.Lock()
         self.jobs: dict[str, dict] = {}
+        #: the jobs that a stop has ended while their thread is still inside the mesher
+        self.given_up: set[str] = set()
 
     def start(self, tree: dict, found, start_thread) -> dict:
         if found:
@@ -237,17 +240,13 @@ class Jobs:
             raise Refused(400, chain3d.refused_words(tree, exc) if chain else str(exc))
         if chain:                                 # too large for this page: said before anything is solved
             with self.lock:                       # the count can take a mesh: not for a run that cannot start
-                if sum(j["status"] == "running" for j in self.jobs.values()) >= MAX_RUNNING:
-                    raise Refused(429, f"Studio is already running {MAX_RUNNING} multiphysics models; wait for one "
-                                       "to finish.")
+                self._refuse_busy()
             large = chain3d.size_refusal(tree)
             if large:
                 raise Refused(400, large)
         job_id = "mp-" + uuid.uuid4().hex[:12]
         with self.lock:
-            if sum(j["status"] == "running" for j in self.jobs.values()) >= MAX_RUNNING:
-                raise Refused(429, f"Studio is already running {MAX_RUNNING} multiphysics models; wait for one to "
-                                   "finish.")
+            self._refuse_busy()
             finished = [k for k, j in self.jobs.items() if j["status"] != "running"]
             for key in finished[:-MAX_FINISHED] if len(finished) > MAX_FINISHED else []:
                 del self.jobs[key]
@@ -264,9 +263,29 @@ class Jobs:
             raise
         return {"job": job_id, "solve_order": derived_order(tree)}
 
+    def _refuse_busy(self):
+        """Refuse another run while as many threads work: a stopped one counts until it is out of the mesher."""
+        if sum(j["status"] == "running" for j in self.jobs.values()) + len(self.given_up) >= MAX_RUNNING:
+            raise Refused(429, "Studio is still finishing the mesh of a run that was stopped; try again in a moment."
+                          if self.given_up else
+                          f"Studio is already running {MAX_RUNNING} multiphysics models; wait for one to finish.")
+
+    def _end(self, job_id, **values):
+        """Write how a run ended, unless a stop has ended it already."""
+        with self.lock:
+            if job_id not in self.given_up:
+                self.jobs[job_id].update(solving=None, **values)
+                self.jobs[job_id].pop("preparing", None)
+
     def _event(self, job_id, event):
         with self.lock:
+            if job_id in self.given_up:
+                raise Stopped()
             job = self.jobs[job_id]
+            if event["event"] == "physics_preparing":     # shown while it lasts; not one of the events a session file keeps
+                job["preparing"] = event["physics"]
+                return
+            job.pop("preparing", None)
             job["events"].append(event)
             if event["event"] == "physics_started":
                 job["solving"] = event["physics"]
@@ -289,6 +308,13 @@ class Jobs:
             raise Stopped()
 
     def work(self, job_id: str, doc: Document):
+        try:
+            self._work(job_id, doc)
+        finally:
+            with self.lock:
+                self.given_up.discard(job_id)
+
+    def _work(self, job_id: str, doc: Document):
         emit = lambda event: self._event(job_id, event)
         with self.lock:
             chain = bool(self.jobs[job_id].get("chain"))
@@ -303,6 +329,7 @@ class Jobs:
         try:
             if chain:
                 if chain3d.iterates(doc.data):        # nothing is handed over before a loop ends: its mesh is counted now
+                    emit({"event": "physics_preparing", "physics": self.jobs[job_id]["order"][0][0]})
                     large = chain3d.loop_mesh_refusal(doc)
                     if large:
                         raise chain3d.TooLarge(large)
@@ -322,17 +349,15 @@ class Jobs:
                 job = self.jobs[job_id]
                 if job["stop"] and not chain:         # a chain that reached its end is whole: nothing to stop
                     raise Stopped()
-                job.update(status="done", result=payload, solving=None)
+                if job_id not in self.given_up:
+                    job.update(status="done", result=payload, solving=None)
         except Stopped:
             if chain and kept:
                 self._keep(job_id, doc, kept)
                 return
-            with self.lock:
-                self.jobs[job_id].update(status="stopped", solving=None,
-                                         error={"message": "Run stopped. No result was kept."})
+            self._end(job_id, status="stopped", error={"message": NOTHING_KEPT})
         except chain3d.TooLarge as exc:               # refused once its mesh was known: nothing of it is kept
-            with self.lock:
-                self.jobs[job_id].update(status="error", solving=None, error={"physics": None, "message": str(exc)})
+            self._end(job_id, status="error", error={"physics": None, "message": str(exc)})
         except Exception as exc:
             with self.lock:
                 solving = self.jobs[job_id]["solving"]
@@ -346,8 +371,7 @@ class Jobs:
                              diagnostics=_diagnostics(getattr(exc, "diagnostics", None) or []))
             else:
                 error.update(message=unexpected(exc, "multiphysics job"))
-            with self.lock:
-                self.jobs[job_id].update(status="error", solving=None, error=error)
+            self._end(job_id, status="error", error=error)
 
     def _keep(self, job_id: str, doc: Document, kept: dict):
         """A stopped chain: the physics solved before the stop stay, as a run that is not complete."""
@@ -359,8 +383,7 @@ class Jobs:
             words = chain3d.stopped_words(partial["stopped"]["solved"], partial["stopped"]["not_solved"])
         except Exception as exc:                      # the run was stopped either way; say what happened to the rest
             partial, words = None, "Run stopped. " + unexpected(exc, "multiphysics job")
-        with self.lock:
-            self.jobs[job_id].update(status="stopped", solving=None, partial=partial, error={"message": words})
+        self._end(job_id, status="stopped", partial=partial, error={"message": words})
 
     def get(self, job_id: str) -> dict:
         with self.lock:
@@ -375,6 +398,8 @@ class Jobs:
             reply = {"job": job_id, "status": job["status"], "solving": job["solving"],
                      "events": job["events"][after:], "event_count": len(job["events"]),
                      "error": job["error"], "has_result": job["result"] is not None}
+            if job.get("preparing") is not None:
+                reply["preparing"] = job["preparing"]        # the physics whose mesh is being made
             if job.get("partial") is not None:
                 reply["has_partial"] = True          # a stopped chain: its result route gives what was solved
             return reply
@@ -382,13 +407,20 @@ class Jobs:
     def stop(self, job_id: str) -> dict:
         job = self.get(job_id)
         with self.lock:
+            early = job["status"] == "running" and job.get("chain") and not job["events"]
             if job["status"] == "running":
                 job["stop"] = True
+            if early:
+                # its meshes are being made, tens of seconds each inside the mesher, and nothing is solved: it ends now. Its
+                # thread drops the mesh it is at and makes no other (``_event``)
+                job.update(status="stopped", error={"message": NOTHING_KEPT})
+                job.pop("preparing", None)
+                self.given_up.add(job_id)
             reply = {"job": job_id, "status": job["status"], "stopping": job["stop"]}
             if job.get("chain"):
                 reply["keeps"] = True                # the physics solved before the stop are kept
-                if job.get("loops") and not job["events"]:
-                    reply["preparing"] = True        # its mesh is being counted
+                if early:
+                    reply["preparing"] = True        # nothing was solved
                 elif job.get("loops") and isinstance(job["solving"], list):
                     # a loop is going: an iteration is a result only when it settles the loop. Once it has, and it was the
                     # last, the run ends with its result

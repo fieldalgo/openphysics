@@ -314,7 +314,7 @@ def _loop_record(loop, group, found):
 def run(doc, verbose=True, *, on_event=None, on_result=None):
     """Solve a validated transient document: a ``multiphysics.MultiphysicsRunResult`` whose results are histories."""
     from .engine_warnings import collecting
-    from .multiphysics import MultiphysicsRunResult, _edges, _merge_diagnostics, solve_order
+    from .multiphysics import MultiphysicsRunResult, _edges, _merge_diagnostics, solve_order, tell_preparing
     from . import transient_chain_results as results_, very_hot
     log, results, timings = [], {}, {}
     emit = on_event if on_event is not None else (lambda event: None)
@@ -351,13 +351,16 @@ def run(doc, verbose=True, *, on_event=None, on_result=None):
     at = [int(np.flatnonzero(times == t)[0]) for t in chosen]
     structures = {}                                      # what refuses a structure is found before anything is solved
     for name in (n for g in order for n in g if physics[n]["type"] == STRUCTURE):
+        tell_preparing(name, emit, verbose)
         with collecting(doc.views[name], name):
             structures[name] = results_.Structure(doc, name, len(at))
     t0 = time.perf_counter()
     current = None
     if dc is not None:
+        tell_preparing(dc, emit, verbose)
         with collecting(doc.views[dc], dc):
             current = _Current(doc, dc)
+    tell_preparing(heat, emit, verbose)
     with collecting(doc.views[heat], heat):
         state, heat_doc = _heat_entry(doc, heat)
         from . import thermal_transient3d as tt3

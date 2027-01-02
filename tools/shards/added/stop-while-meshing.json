@@ -1,0 +1,7 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/simcase/test_studio_stop_while_meshing.py": 3
+  }
+ }
+}

@@ -122,6 +122,8 @@ class CouplingHook:
     #: ``before(state)``: raises what the solve of ``state`` would refuse for its mesh alone, such as its size or a body that
     #: nothing holds, and changes nothing. Every entry is asked before the first solve
     before: Any = None
+    #: ``prepares(view)``: whether ``prepare`` makes the mesh; None for a kind whose ``prepare`` always does
+    prepares: Any = None
     #: ``start(state) -> {input port: Field}``: called before a loop; what it holds for these inputs before its first
     #: iteration. The members that give one are solved first in each iteration
     start: Any = None
@@ -1124,7 +1126,8 @@ def run(doc, verbose: bool = True, *, on_event=None, on_result=None, outdir=None
     the points that a sweep which was ended left in ``outdir`` (``multiphysics_sweep.run``). ``_kept`` is the sweep's own.
 
     ``on_event``, when given, is called with one JSON-data dict per step, in order, so that a
-    caller can show progress: ``{"event": "physics_started", "physics": name}``,
+    caller can show progress: ``{"event": "physics_preparing", "physics": name}`` right before the mesh of an entry is made
+    and looked at, which comes before anything is solved (``_look_ahead``), ``{"event": "physics_started", "physics": name}``,
     ``{"event": "physics_finished", "physics": name, "seconds": t}``, and for an accepted loop
     ``{"event": "loop_started", "physics": [...]}``, one ``{"event": "loop_iteration",
     "physics": [...], "iteration": k, "residual": r, "unit": u}`` per iteration that measures a
@@ -1168,7 +1171,7 @@ def run(doc, verbose: bool = True, *, on_event=None, on_result=None, outdir=None
     say("solve order: " + " -> ".join("[" + ", ".join(g) + "]" if len(g) > 1 else g[0] for g in order))
     outputs, results, records, histories, timings = {}, {}, {}, [], {}
     used_again: set = set()
-    ahead = _look_ahead(doc, order, _kept, emit)
+    ahead = _look_ahead(doc, order, _kept, emit, verbose)
     for group in order:
         held = None if _kept is None else _kept["groups"].get(tuple(group))
         if held is not None and not _still(doc, group, held, edges, used_again):
@@ -1221,7 +1224,7 @@ def run(doc, verbose: bool = True, *, on_event=None, on_result=None, outdir=None
     return MultiphysicsRunResult(doc, order, results, records, histories, timings, log)
 
 
-def _look_ahead(doc, order, kept, emit) -> dict:
+def _look_ahead(doc, order, kept, emit, verbose=False) -> dict:
     """``{name: (state, its warnings, seconds)}``: the entries whose kind has a ``before`` are prepared and asked before anything
     is solved, so that a refusal that the mesh alone decides does not come after minutes of solving. The refusal is
     told as one in the entry's turn is, after the event that the entry began; what fails without being a refusal is left to that
@@ -1235,8 +1238,9 @@ def _look_ahead(doc, order, kept, emit) -> dict:
             continue
         for name in group:
             hook = kind_of_type(doc.si["physics"][name]["type"]).coupling
-            if hook.before is None:
+            if hook.before is None or hook.prepares is not None and not hook.prepares(doc.views[name]):
                 continue
+            tell_preparing(name, emit, verbose)
             told, refused, t0 = [], None, time.perf_counter()
             _HOOK.open(lambda *warning, told=told: told.append(warning[:4]))
             try:
@@ -1255,6 +1259,13 @@ def _look_ahead(doc, order, kept, emit) -> dict:
                 raise refused
             ahead[name] = state, told, time.perf_counter() - t0
     return ahead
+
+
+def tell_preparing(name, emit, verbose) -> None:
+    """Say that the mesh of an entry is being made: a large one takes tens of seconds. It is no line of the log, which is saved."""
+    if verbose:
+        print(f"physics {name}: making its mesh", flush=True)
+    emit({"event": "physics_preparing", "physics": name})
 
 
 def _tell_again(told) -> None:

@@ -14,7 +14,7 @@ import {treeOpen,groupHeading,itemAttributes,treeState,bindTree,treeFocus,restor
 import {ENVELOPE,SIDES,PHYSMAT_THERMO_OPTIC,kindCatalog,physicsLabel,physicsNames,couplingNames,couplingTitle,splitSpec,portLabel,quantityWords,unitText,locationWords,
  normalizeEnvelope,isMultiphysics,addPhysics,removePhysics,sourceChoicesFor,targetChoices,transferNote,addCoupling,removeCoupling,suggestedCouplings,suggestionText,
  acceptLoop,removeLoop,loopText,loopIndexOf,materialUses,materialLabel,modesTemperatureCoupled,anyTemperatureCoupled,physmatFor,fillThermoOptic,usePhysmat,fillText,geometryOf,lengthsNote,
- mapDiagnostics,problemCounts,runBlockText,idleRows,quietWords,connectionLayout,renderMultiphysicsGraph,wireEnds,progressRows,failureText,formatValue,mapColour,mapValues,mapLegend,mapAriaLabel,couplingCheckRows,effectiveIndexRows,resultPages,uncoupledDocument,
+ mapDiagnostics,problemCounts,runBlockText,idleRows,quietWords,connectionLayout,renderMultiphysicsGraph,wireEnds,progressRows,preparingRows,failureText,formatValue,mapColour,mapValues,mapLegend,mapAriaLabel,couplingCheckRows,effectiveIndexRows,resultPages,uncoupledDocument,
  runFreshness,freshnessAgain,editNotice,staleRows,originRows,sequenceHeading,readyStatus,RANKING_CAVEAT,modeCountText,baselineReturnText,baselineKey,baselinePhysics,baselineOptionState,shiftText,baselineText,unsourcedInputs,canonicalJson} from './workspace-multiphysics.mjs';
 import {curvePath,loopPath} from './workspace-graph.mjs';
 import {persistenceTitle,persistenceHint,sessionFileName} from './workspace-persistence.mjs';
@@ -46,7 +46,7 @@ function parseQuantity(value){if(typeof value==='number')return {number:value,un
  * without-heater solve, else the coupled run. */
 export function stopReplyText(reply,alone,label=name=>name){
  if(reply?.stopping===true&&!alone){
-  if(reply.preparing===true)return 'Stopping before the first iteration. Nothing is solved yet, so nothing will be kept.';
+  if(reply.preparing===true)return 'Stopped while the meshes were being made. Nothing was solved, so nothing is kept.';
   if(reply.iterating===true)return 'Stopping after this iteration finishes. '+(reply.keeps===true?'If it settles the loop, what is solved is kept; if not, nothing is, because an iteration that has not settled is not a result.':'It is not kept unless it settles the loop and completes the run.');
   if(reply.whole===true)return 'Everything is already solved: the run finishes, and its result is kept.';
  }
@@ -265,7 +265,7 @@ export function createMultiphysicsView(ctx){
  async function poll(){
   if(!job)return;
   try{const s=await ctx.request('GET',`/api/multiphysics/jobs/${job.id}?after=${job.events.length}`);
-   const moved=s.events.length>0;job.events.push(...s.events);job.status=s.status;job.error=s.error;job.misses=0;
+   const moved=s.events.length>0;job.events.push(...s.events);job.status=s.status;job.error=s.error;job.preparing=s.preparing??null;job.misses=0;
    if(s.status==='running'){if(moved&&ctx.ui.page==='Connections')renderAround();else renderDock();pollTimer=setTimeout(poll,300);return;}
    if(s.status==='done'){const result=await ctx.request('GET',`/api/multiphysics/jobs/${job.id}/result`);finish(result);return;}
    if(job.recompute){const r=job.recompute;job=null;refreshRun();renderAround();notice(s.status==='stopped'?recomputeStoppedText(r):cannotRecomputeMapsText(r,failureText(s.error,r.doc)));return;}
@@ -919,6 +919,7 @@ const runTime=run=>new Date(run.completedAt).toLocaleTimeString([],{hour:'2-digi
   const coupledJob=job&&!job.alone?job:null,src=coupledJob||runFailure||lastRun,order=src?.order||check.solve_order||[];
   if(!src)return idleRows(order,check.run_refusal);
   let rows=progressRows(order,src.doc,src.events||[],coupledJob?'running':runFailure?runFailure.status:'done',runFailure?.error);
+  if(coupledJob)rows=preparingRows(rows,job.preparing);
   if(src===lastRun)rows=originRows(rows,lastRun.origin);
   if(!coupledJob&&src===lastRun&&runFreshness(lastRun,written())==='stale')rows=staleRows(rows,lastRun.doc,written());
   // a stopped chain's rows are its own: out of date once the model is no longer the one it solved
