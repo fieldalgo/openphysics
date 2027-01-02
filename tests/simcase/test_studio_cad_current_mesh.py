@@ -98,6 +98,9 @@ def test_every_run_of_a_current_is_judged(native, monkeypatch):  # noqa: F811
     assert timed == plain
     table = cad_current.of_record(record_of(elbow(monkeypatch, sigma=TABLE, study=joule)))
     assert table["error"] == pytest.approx(plain["error"], rel=1e-3) and table["at_mm"] == plain["at_mm"]
+    at = float(np.interp(300.0, TABLE["kelvin"], TABLE["values"]))                          # beside another conductor the value counts
+    mixed, number = (model([(0, 3, 0, 1), (2, 3, 1, 3)], monkeypatch, [s, 1e5], [(0, "left")], [(1, "left")], joule) for s in (TABLE, at))
+    assert cad_current.of_record(record_of(mixed))["error"] == pytest.approx(cad_current.of_record(record_of(number))["error"], rel=1e-3)
     own = record_of(elbow(monkeypatch, study=dict(joule, electric_mesh=dict(h_mm=0.3))))
     assert len(own["meshes"]) == 2
     finer = cad_current.of_record(own)
