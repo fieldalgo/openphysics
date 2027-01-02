@@ -77,7 +77,7 @@ def record(client, base, doc) -> dict:
     return client.get(f"/api/{base}/runs/{run}/record").json()
 
 
-CASES = {"shell": ("shell", lambda: example("plate_mindlin_square"), "youngs_modulus", "1e20 Pa"),
+CASES = {"shell": ("shell", lambda: example("plate_shelf_two_supports"), "youngs_modulus", "1e20 Pa"),
          "steady 3D heat": ("model3d", stack, "thermal_conductivity", "1e9 W/(m K)"),
          "transient 3D heat": ("model3d", lambda: stack("thermal.transient3d"), "thermal_conductivity", "1e9 W/(m K)")}
 
@@ -97,7 +97,7 @@ def test_a_reader_s_warning_is_in_the_record(client, case):
 
 
 def test_an_accepted_warning_says_so(client):
-    doc = example("plate_mindlin_square")
+    doc = example("plate_shelf_two_supports")
     assert put(doc, "youngs_modulus", {"value": "1e20 Pa", "accept": {"W-MAGNITUDE": "a stiff test plate"}})
     assert [w["acknowledged"] for w in record(client, "shell", doc)["warnings"]] == ["a stiff test plate"]
 
@@ -109,7 +109,7 @@ def test_a_warning_the_solve_adds_is_in_the_record(client, monkeypatch):
         result.doc.diagnostics.append(LATE)
         return record_of(run_id, tree, result)
     monkeypatch.setattr(shell_runs, "record_of", late)
-    found = record(client, "shell", example("plate_mindlin_square"))["warnings"]
+    found = record(client, "shell", example("plate_shelf_two_supports"))["warnings"]
     assert [(w["path"], w["message"]) for w in found] == [("study", "found after the solve")]
 
 

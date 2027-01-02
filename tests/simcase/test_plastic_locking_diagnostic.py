@@ -170,6 +170,6 @@ def test_strict_counts_the_warnings_that_come_after_the_solve(tmp_path, capsys):
     file.write_text(json.dumps(roof), encoding="utf-8")
     assert main(["run", str(file), "--strict", "--out", str(tmp_path / "out")]) == 3
     assert "W-SMALL-STRAIN" in capsys.readouterr().err
-    roof["physics"]["roof"]["accept"] = reason
+    roof["physics"]["roof"]["accept"] = {**reason, "W-EDGE-STRESS": "the stress is not used here"}
     file.write_text(json.dumps(roof), encoding="utf-8")
     assert main(["run", str(file), "--strict", "--out", str(tmp_path / "out2")]) == 0
