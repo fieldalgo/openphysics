@@ -500,6 +500,26 @@ def test_a_face_whose_surface_values_do_not_hold_its_vertices_takes_its_facets_n
     assert cad_structure._angle(fn(np.array(wall), radial), radial).max() <= 1e-15
 
 
+def test_a_face_may_lie_off_the_workers_surface_by_its_allowance():
+    """Section 11.5: a face's PLC points may lie off the worker's values by the curve tolerance in effect, its
+    `allowance` (a loosely fitted torus's face lies on its spline): within it the face takes the worker's normals,
+    beyond it (or without one, ON_SURFACE of its size) its facets'."""
+    import numpy as np
+    from simcase.studio import cad_structure
+    cylinder = dict(kind="cylinder", origin=[0.0, 0.0, 0.0], axis=[0.0, 0.0, 1.0], radius=0.01, outward=1)
+    t = np.linspace(0, np.pi / 2, 9)
+    wall = [[0.01001 * np.cos(a), 0.01001 * np.sin(a), z] for a in t for z in (0.01, 0.015, 0.02)]   # 1e-5 m off
+    entry = dict(surface="cylinder", exact=cylinder, points_m=wall)
+    for allowance in (None, 5e-6):
+        fn, reason = cad_structure.face_normals(dict(entry, allowance=allowance))
+        assert fn is None and "off the worker's cylinder" in reason, reason
+    fn, reason = cad_structure.face_normals(dict(entry, allowance=2e-5))
+    assert reason is None
+    radial = np.array(wall) * (1, 1, 0)
+    radial /= np.linalg.norm(radial, axis=1, keepdims=True)
+    assert cad_structure._angle(fn(np.array(wall), radial), radial).max() <= 1e-15
+
+
 def test_angles_near_zero_are_measured_to_rounding():
     """Section 11.8 compares a plane's normals exactly: the angle between two unit vectors a rounding apart is of the
     order of the rounding (atan2 of the cross and dot products), where arccos of their dot product gives 2e-8 rad."""
