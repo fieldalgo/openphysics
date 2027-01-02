@@ -721,14 +721,14 @@ def _estimate_listed(checked, kinds, steps):
     expected, refusal = cad_mesh.limits_before_meshing(prepared, (kinds, steps, once), listed)
     if refusal:
         return refusal
-    share, _ = cad_mesh.listed_share(prepared, listed)
+    share, volume = cad_mesh.listed_share(prepared, listed)
     heat, structure = cad_mesh.split_kinds(kinds)
     tetrahedra, nodes = cad_limits.before_meshing(expected)
     solved = cad_limits.before_meshing(share)
     parts = ([(heat, tetrahedra, nodes)] if heat else []) + [(structure, *solved)]
     counts, kept_loop = coupled_iterations(checked), False          # section 18.4: a coupled loop repeats both parts' solve terms
     memory = max(cad_limits.expected_memory_mb(k, t, n, steps, once) for k, t, n in parts)
-    loop = _loop(checked, kinds, expected, share, lambda: cad_mesh.listed_share(prepared, listed)[1])
+    loop = _loop(checked, kinds, expected, share, lambda: volume)
     if loop is not None:
         advice, paths = _loop_memory(checked, loop, memory)
     else:
@@ -743,8 +743,8 @@ def _estimate_listed(checked, kinds, steps):
                - (len(parts) - 1) * cad_limits.TIME_BASE_S)
     if counts is None:
         if structure[0] in cad_limits.MODES_TIME_BEYOND:
-            solve_s = cad_limits.modes_time_s(structure[0], share, cad_mesh.listed_share(prepared, listed)[1])
-        out["time_s"] = _tenths(solve_s)
+            solve_s = cad_limits.modes_time_s(structure[0], share, volume)
+        out["time_s"] = _tenths(solve_s + cad_limits.left_out_mesh_s(kinds, expected - share, cad_mesh.counted_volume(prepared) - volume))
     else:
         # as on one mesh (one base), the structure's terms on the listed bodies' share
         typical, worst = counts
