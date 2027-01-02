@@ -584,6 +584,23 @@ def test_a_wall_that_follows_its_table_is_not_an_error_of_the_steps():
     assert "usually too large where what drives the run changes" in found.message
 
 
+def test_the_end_of_a_ramp_of_the_wall_is_no_error_of_the_steps():
+    """A lid that speeds up to 1 mm/s until 0.626 s and then keeps it, in four steps of 0.4 s: the velocity is within 1 % of a run
+    on 64 steps, but the bend of the table at 0.626 s bent the rate and the estimate said 12 %. The differences across an
+    isolated point of a table are held back, so the run is not warned; the same history without them still would be."""
+    from simcase.time_step_error import time_step_note
+    result = run(Document.from_dict(lid([0.4 * k for k in range(5)], ([0, 0.626, 1.6], [0, 1, 1]))), verbose=False)
+    assert "W-TIME-STEP" not in {d.code for d in result.doc.diagnostics}
+    velocity = result.velocity
+    held = result._prescribed_nodes(["bottom", "left", "right", "top"])
+    nodes = result.node_coordinates
+    args = dict(span=float(np.sqrt((velocity ** 2).sum(axis=-1)).max()), scheme="bdf2",
+                memory=4 * float(np.sum(np.ptp(nodes, axis=0) ** 2)) / (np.pi ** 2 * 1e-6),
+                exact=np.broadcast_to(held[:, None], velocity[0].shape))
+    assert time_step_note(result.time, velocity, **args) is not None
+    assert time_step_note(result.time, velocity, **args, bends=[0, 0.626, 1.6]) is None
+
+
 def test_a_pulse_between_two_study_times_is_said_before_the_solve():
     """A pulse of 40 ms between instants 100 ms apart leaves the fluid at rest without a trace; with its corners among the study
     times it is followed. The missed part of an impulse is exact for straight lines."""

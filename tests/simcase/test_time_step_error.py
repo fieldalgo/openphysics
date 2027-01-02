@@ -245,3 +245,23 @@ def test_the_advice_can_be_followed_within_the_study_times_of_a_document():
             times.append(times[-1]+steps[-1]*1.05**(len(times)-1))
         assert len(times) <= 200 < 1000/steps[-1]                         # the most a joule.transient3d document takes
     assert note == [] and len(steps) == 2 and steps[1] < steps[0]
+
+
+def test_only_isolated_bends_inside_the_run_are_held_back():
+    from simcase.time_step_error import isolated_bends
+    t = np.linspace(0.0, 1.0, 11)
+    # the ends and the points outside do not count; 0.5 is 3 steps from 0.2 and from 0.8; 0.82 is too close to 0.8
+    assert isolated_bends(t, [0.0, 0.2, 0.5, 1.0, 1.5]) == [0.2, 0.5]
+    assert isolated_bends(t, [0.2, 0.5, 0.8, 0.82]) == [0.2, 0.5]
+
+
+def test_bends_leave_a_history_without_them_alone_and_are_for_bdf2():
+    t = np.linspace(0.0, 1.0, 9)
+    y = np.minimum(t, 0.4)[:, None] * np.array([1.0, 2.0])
+    plain = time_error(t, y, scheme="bdf2", memory=1.0)
+    assert np.array_equal(plain, time_error(t, y, scheme="bdf2", memory=1.0, bends=()))
+    held = time_error(t, y, scheme="bdf2", memory=1.0, bends=[0.0, 0.4, 1.0])
+    # the ramp's end at 0.4 is the only change of the rate: held back, nothing is left of it
+    assert np.abs(plain).max() > 0 and np.abs(held).max() == 0.0
+    with pytest.raises(ValueError, match="bends are for bdf2"):
+        time_error(t, y, bends=[0.4])

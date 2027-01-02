@@ -1014,10 +1014,13 @@ class TransientFlowRunResult:
         slowest = min(float(m["dynamic_viscosity"]) / float(m["mass_density"]) for m in fluids)
         p = _entry(self.doc)[1]
         held = self._prescribed_nodes(p["prescribed_velocity"])
-        changing = bool(_tables(p, self.dimension))
+        tables = _tables(p, self.dimension)
+        changing = bool(tables)
+        # a table's points bend the drive: the differences of the rate across an isolated one are held back
+        bends = sorted({float(x) for times, _values in tables.values() for x in times})
         note = time_step_note(self.time, velocity, span=float(np.sqrt((velocity ** 2).sum(axis=-1)).max()), what="velocity", unit="m/s",
                               scheme="bdf2", memory=4 * float(np.sum(np.ptp(nodes, axis=0) ** 2)) / (np.pi ** 2 * slowest),
-                              exact=np.broadcast_to(held[:, None], velocity[0].shape), changing=changing)
+                              exact=np.broadcast_to(held[:, None], velocity[0].shape), changing=changing, bends=bends)
         if note is not None:
             self.doc.diagnostics.append(note)
 

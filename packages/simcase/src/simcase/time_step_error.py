@@ -19,16 +19,33 @@ ONE_STEP = 0.28
 SCHEMES = ("backward_euler", "bdf2")
 
 
-def time_error(time, values, *, scheme="backward_euler", memory=None, exact=None, switches=()):
+def isolated_bends(time, bends, gap=3):
+    """The ``bends`` strictly inside the run that lie at least ``gap`` of its longest steps from every other bend inside it."""
+    t = np.asarray(time, dtype=float)
+    if t.ndim != 1 or len(t) < 2:
+        return []
+    tol = 1e-9 * (t[-1] - t[0])
+    inside = sorted({float(b) for b in bends if t[0] + tol < float(b) < t[-1] - tol})
+    step = float(np.max(np.diff(t)))
+    return [b for b in inside if all(abs(b - c) >= gap * step * (1 - 1e-9) for c in inside if c != b)]
+
+
+def time_error(time, values, *, scheme="backward_euler", memory=None, exact=None, switches=(), bends=()):
     """The estimated (S, ...) error, computed minus true, of ``values`` (S, ...) at the ``time`` (S,) of every step.
 
     ``time`` holds every step taken, the start first (where it is 0). ``memory``, s: the slowest decay time of the solved system, if known; without it
     the estimate of a long driven history can be several times too large. ``exact`` marks the entries (of the shape of
     ``values[0]``) that are given and not solved. ``switches``: the times, each the end of a step, at which the drive jumps (backward
-    Euler only); the sums start again there, and the error so far stays, or decays with ``memory``. With a single step the size is an upper bound and its sign that of the lag."""
+    Euler only); the sums start again there, and the error so far stays, or decays with ``memory``. ``bends``: the times at which
+    the drive's slope changes, such as a time table's points (BDF2 only); at one that is isolated (``isolated_bends``) the
+    differences of the rate that straddle it are held back, set to zero: there the bend of the drive, not the step, changes
+    the rate. With a single step the size is an upper bound and its sign that of the lag."""
     if scheme not in SCHEMES:
         raise ValueError(f"scheme must be one of {SCHEMES}, not {scheme!r}")
     t, y = np.asarray(time, dtype=float), np.asarray(values, dtype=float)
+    if bends and scheme != "bdf2":
+        raise ValueError("bends are for bdf2")
+    held = _held(t, isolated_bends(t, bends)) if bends else None
     if len(cuts := _cuts(t, switches)) > 2:
         if scheme != "backward_euler":
             raise ValueError("switches are for backward_euler: BDF2 does not start again at them")
@@ -47,6 +64,8 @@ def time_error(time, values, *, scheme="backward_euler", memory=None, exact=None
     else:
         rate = np.diff(flat, axis=0) / h[:, None]
         second = _derivative(rate, 0.5 * (h[1:] + h[:-1]))
+        if held is not None:
+            second = np.where(held[1:len(second) + 1, None], 0.0, second)
         longest = np.maximum.accumulate(h)
 
         def summed(power, factor):
@@ -60,7 +79,12 @@ def time_error(time, values, *, scheme="backward_euler", memory=None, exact=None
             carried = 1.5 * (1.0 - 3.0 ** -np.arange(1.0, len(h) + 1))
             error = (0.5 * h[0] ** 2 * carried)[:, None] * second
             if len(h) > 2:
-                error += summed(3, 3.0)[:, None] / 3.0 * _derivative(np.diff(second[:-1], axis=0) / h[1:-1, None], None, last=2)
+                third = _derivative(np.diff(second[:-1], axis=0) / h[1:-1, None], None, last=2)
+                if held is not None:
+                    n = len(h)
+                    straddle = np.array([held[min(j + 1, n)] or held[min(j + 2, n)] for j in range(len(third))])
+                    third = np.where(straddle[:, None], 0.0, third)
+                error += summed(3, 3.0)[:, None] / 3.0 * third
         if len(h) > 2:
             # no decay or forced response errs by more than a quarter of the step times the rates' range, rest included
             bound = 0.25 * longest[:, None] * (np.maximum(rate.max(axis=0), 0.0) - np.minimum(rate.min(axis=0), 0.0))
@@ -70,6 +94,18 @@ def time_error(time, values, *, scheme="backward_euler", memory=None, exact=None
     if exact is not None:
         error[:, np.asarray(exact, dtype=bool)] = 0.0
     return error
+
+
+def _held(t, bends):
+    """(S,) bool: the rate bends at these times because of the drive: the two ends of the step that holds a bend, or the
+    times on either side of a bend that falls on a time."""
+    n = len(t) - 1
+    held = np.zeros(n + 1, dtype=bool)
+    tol = 1e-9 * (t[-1] - t[0])
+    for b in bends:
+        i = int(np.searchsorted(t, b - tol))
+        held[max(i - 1, 0):min(i + 1, n) + 1] = True
+    return held
 
 
 def _cuts(t, switches):
@@ -98,12 +134,13 @@ def _derivative(rate, spacing, last=1):
 
 
 def time_step_note(time, values, *, span, path="study.time", what="value", unit="", scheme="backward_euler", memory=None,
-                   exact=None, limit=ERROR_LIMIT, changing=False, switches=()):
+                   exact=None, limit=ERROR_LIMIT, changing=False, switches=(), bends=()):
     """The ``Diagnostic`` for a history whose largest estimate exceeds ``limit`` times ``span``, or None. ``changing``: what
     drives the history changes during it, so that the message says that the estimate is
     usually too large. A ``bdf2`` history is one of equal steps, and is told no other."""
     from physmat.units import Diagnostic
-    error = np.abs(time_error(time, values, scheme=scheme, memory=memory, exact=exact, switches=switches)).reshape(len(time), -1)
+    error = np.abs(time_error(time, values, scheme=scheme, memory=memory, exact=exact, switches=switches,
+                              bends=bends)).reshape(len(time), -1)
     k = int(np.argmax(error.max(axis=1)))
     worst = float(error[k].max())
     if not worst > limit * span:
