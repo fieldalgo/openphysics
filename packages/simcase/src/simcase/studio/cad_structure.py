@@ -919,6 +919,10 @@ EXACT_SURFACES = ("cylinder", "cone", "sphere", "torus")
 #: a CAD face's surface values are used where its contact PLC vertices lie within this fraction of the face's size of
 #: that surface: they lie on the CAD surface, to rounding, and a vertex further off lies on another surface
 ON_SURFACE = 1e-6
+#: section 11.5: a surface normal whose cosine with its triangle's is at most this takes the triangle's normal; the
+#: engine refuses such a normal (galerkin.matched_contact3d.FACING). A normal of the wrong sign on a face the mesh
+#: follows within 60 degrees lies below it; a sliver just past 90 degrees (near a cone's apex) keeps its true normal
+FACING = -0.5
 
 
 def contact_surface(solid, tag, slave=None, tolerance_m=None):
@@ -1026,8 +1030,8 @@ def surface_normals(surface, points):
 def face_normals(entry):
     """``(normals, reason)`` of one CAD face of a contact (``contact_surface``'s entry): ``normals`` the
     callable(points, facet_normals) of the worker's surface in closed form, each point's facet normal where the
-    surface has none there or its normal does not face the facet's side; or None where the face takes its facets'
-    normals, with ``reason`` None for a plane, else why: a free-form face, no surface values from the worker, or contact
+    surface has none there or its normal faces away from the facet's side (a cosine at most ``FACING``); or None
+    where the face takes its facets' normals, with ``reason`` None for a plane, else why: a free-form face, no surface values from the worker, or contact
     vertices of the face off that surface by more than ``ON_SURFACE`` of the face's size and by more than its
     ``allowance`` (the values are another face's, or the face lies farther from them than the PLC's tolerance)."""
     kind = entry.get("surface", "plane")
@@ -1049,10 +1053,10 @@ def face_normals(entry):
     def normals(points, facet_normals):
         facet = np.asarray(facet_normals, dtype=float)
         n, _ = surface_normals(surface, points)
-        # where the surface has no normal (an axis, a cone's apex), or its normal does not face the triangle's side
-        # (a sliver turned over, which the engine refuses), the point takes its triangle's normal; the sign is never
+        # where the surface has no normal (an axis, a cone's apex), or its normal faces away from the triangle's side
+        # (a cosine at most FACING, which the engine refuses), the point takes its triangle's normal; the sign is never
         # turned
-        away = ~np.any(n != 0.0, axis=1) | (np.einsum("ij,ij->i", n, facet) <= 0.0)
+        away = ~np.any(n != 0.0, axis=1) | (np.einsum("ij,ij->i", n, facet) <= FACING)
         n[away] = facet[away]
         return n
     return normals, None

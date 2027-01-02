@@ -395,6 +395,39 @@ def pin_in_ring(turn_held):
     return core, ring, bodies, [ContactPair3D((0, "core"), (1, "inside"))]
 
 
+@pytest.mark.parametrize("slave, sign", [("core", -1.0), ("inside", 1.0)])
+def test_a_normal_of_the_wrong_sign_on_a_pin_or_its_hole_is_refused(slave, sign):
+    """A cylinder's normal of the wrong sign, on the pin (inward) or on its hole (away from the axis), has a cosine
+    with the facets' near -1, below FACING: refused, as on a plane."""
+    _, _, bodies, pairs = pin_in_ring(True)
+    if slave == "inside":
+        pairs = [ContactPair3D((1, "inside"), (0, "core"))]
+    with pytest.raises(ValueError, match="point out of the slave"):
+        solve_matched_contact_3d(bodies, pairs, normals=[lambda p, f: sign * radial(p, f)])
+
+
+def test_a_normal_just_past_a_right_angle_from_its_facet_is_taken():
+    """A normal up to 120 degrees from its facet's (a cosine above FACING, -0.5) is taken: a sliver triangle near a
+    cone's apex lies just past 90 degrees from the surface whose normal is right. Here some points of a column's
+    contact take a normal 93 degrees from their facet's."""
+    import galerkin.matched_contact3d as engine
+    assert engine.FACING == -0.5
+    _, bodies, pairs = column(2)
+    tilt = np.radians(93.0)
+
+    def normals(points, facet):
+        n = np.array(facet, dtype=float)
+        some = np.arange(len(n)) % 7 == 0
+        side = np.cross(n[some], [1.0, 0.0, 0.0])
+        side /= np.linalg.norm(side, axis=1)[:, None]
+        n[some] = np.cos(tilt) * n[some] + np.sin(tilt) * side
+        seen.append(float(np.einsum("ij,ij->i", n, facet).min()))
+        return n
+    seen = []
+    solve_matched_contact_3d(bodies, pairs, normals=[normals])
+    assert -0.06 < seen[0] < 0
+
+
 def test_a_round_pin_turning_in_its_hole_is_free_with_the_true_normal():
     core, _, bodies, pairs = pin_in_ring(False)
     with pytest.raises(ContactHoldingError) as info:
