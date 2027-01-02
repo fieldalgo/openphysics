@@ -536,11 +536,13 @@ RIGHT = "physics.dc.prescribed_electric_potential.right"
     ("physics.dc.no_such_key", {"unit": "V", "values": [1]}, ("E-CONTRACT", "study.parameter")),
     ("physics.dc.prescribed_electric_potential", {"unit": "V", "values": [1]}, ("E-CONTRACT", "study.parameter")),
     ("physics.structure.plane", ["stress", "strain"], ("E-CONTRACT", "study.parameter")),
-    ("materials.strip.electrical_conductivity", {"unit": "S/m", "values": [1]}, ("E-CONTRACT", "study.parameter")),
+    ("materials.strip", {"unit": "S/m", "values": [1]}, ("E-CONTRACT", "study.parameter")),
+    ("materials.strip.no_such_key", {"unit": "S/m", "values": [1]}, ("E-CONTRACT", "study.parameter")),
     ("geometry.parameters.w.value", {"unit": "mm", "values": [1]}, ("E-CONTRACT", "study.parameter")),
     ("mesh.element_size", {"unit": "mm", "values": [1]}, ("E-CONTRACT", "study.parameter")),
     # a value the physics refuses names its point, before anything is solved
     ("physics.heat.prescribed_temperature.left", {"unit": "K", "values": [300, -5]}, ("E-DOMAIN", "study.values[1]")),
+    ("materials.strip.electrical_conductivity", {"unit": "S/m", "values": [1000, -1]}, ("E-DOMAIN", "study.values[1]")),
 ])
 def test_refusals_before_anything_is_solved(parameter, values, expected):
     tree = {**strip(), "study": {"type": "sweep", "parameter": parameter, "values": values}}

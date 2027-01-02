@@ -385,7 +385,7 @@ pulled at its right end by t: its free end moves by u = tL(1 + ν)(1 − 2ν)/(E
 | V4 `fit`: t from u | the closed form | 1e-6 | 3e-15 |
 | V5 a whole vector, a number that it does not have, a vector with its accept | refused at the variable's `path` with the path to write | as stated | as stated |
 | V6 one component under two spellings | refused as the same value | as stated | as stated |
-| V7 the variables that were taken before | the drivers' tests | unchanged, but for the one that said that no component is taken | passed; two tests that said that a value of a convection is not taken were changed too |
+| V7 the variables that were taken before | the drivers' tests | unchanged, but for the one that said that no component is taken | passed; three tests that said that a value of a convection is not taken were changed too |
 
 ## Limits
 
