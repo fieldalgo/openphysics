@@ -370,6 +370,21 @@ Four workers on the 48,290-node model therefore take about 1 GiB. A worker's pea
 
 Starting a worker costs about 0.7 s, so a few short points are faster without workers.
 
+## A component as a variable: registered checks
+
+Fixed before `optimize`, `uncertainty` and `fit` took a component (`tests/simcase/test_sweep_more_values.py`). The strip is held at its left end and
+pulled at its right end by t: its free end moves by u = tL(1 + ν)(1 − 2ν)/(E(1 − ν)).
+
+| Check | Reference | Threshold | Measured |
+|---|---|---|---|
+| V1 the document that each driver runs at a value of the component | the document with the component written by hand | the same tree | not measured yet |
+| V2 `optimize`: t for a given u | the closed form | 1e-3 | not measured yet |
+| V3 `uncertainty`: a normal t | every sample's u over its t is the same; std(u)/mean(u) = std(t)/mean(t) of the samples | 1e-8 | not measured yet |
+| V4 `fit`: t from u | the closed form | 1e-6 | not measured yet |
+| V5 a whole vector, a number that it does not have, a vector with its accept | refused at the variable's `path` with the path to write | as stated | not measured yet |
+| V6 one component under two spellings | refused as the same value | as stated | not measured yet |
+| V7 the variables that were taken before | the drivers' tests | unchanged, but for the one that said that no component is taken | not measured yet |
+
 ## Limits
 
 - **One leaf.** A point changes one value. Sweeping two quantities together, or a
