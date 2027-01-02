@@ -53,7 +53,7 @@ def e1(h_mm=0.8, *, via=False, physics=None, component=None):
                           "core": {"thermal_conductivity": "0.01 W/(m K)"},
                           "upper": {"thermal_conductivity": "1 W/(m K)"},
                           "cu": {"thermal_conductivity": "400 W/(m K)"}},
-            "physics": {"heat": physics or {"type": "thermal.steady3d",
+            "physics": {"heat": physics or {"type": "thermal.steady3d", "check_resolution": False,
                                             "prescribed_temperature": {"z0": "300 K", "z1": "301 K"}}},
             "mesh": {"element_size": f"{h_mm} mm"}}
 

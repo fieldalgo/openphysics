@@ -277,8 +277,8 @@ q = 2000 W/m²; Couette 유동은 양 끝 표면력 ∓μU/H로 움직입니다)
 ## 열응력으로 이어 가기
 
 3D에서는 다중물리 문서가 결합 하나로 고체의 풀린 온도를 `mechanics.thermoelastic3d` 항목에 넘깁니다:
-[유체가 식히는 부품](multiphysics_document.md#유체가-식히는-부품). 구조는 이 메시의 고체 부분이며, 유체의 압력은 구조에 걸리지
-않습니다. 열원 자신도 `electric.steady3d` 항목이 도체에서 푼 전류의 열일 수 있습니다:
+[유체가 식히는 부품](multiphysics_document.md#유체가-식히는-부품). 구조는 이 메시의 고체 부분입니다. 둘째
+결합은 [유체의 힘](multiphysics_document.md#유체가-부품을-미는-힘), 곧 압력과 마찰을 넘깁니다. 열원 자신도 `electric.steady3d` 항목이 도체에서 푼 전류의 열일 수 있습니다:
 [전류로 뜨거워지고 유체가 식히는 부품](multiphysics_document.md#전류로-뜨거워지고-유체가-식히는-부품). 도체의 온도는 그 전류의
 [전도도](multiphysics_document.md#전도도가-온도를-따르는-식힌-도체)로 되돌릴 수 있습니다.
 

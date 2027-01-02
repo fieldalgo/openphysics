@@ -138,7 +138,7 @@ warning W-P1-LOCKING at mesh.subdivision_count
 | `W-CURRENT-RESOLUTION` | 정상 전류의 저항이 어림으로 약 2 % 넘게 틀림: 모서리, 좁은 목, 단자 끝에서 전류가 요소가 따라가지 못할 만큼 급하게 꺾이거나 몰림. | 메시지가 말하는 자리의 요소를 거기 적힌 만큼 줄이세요 | [electric_steady3d › 전류에 비해 거친 메시](../packages/simcase/electric_steady3d.md#전류에-비해-거친-메시) |
 | `W-THERMAL-RUNAWAY` | Joule이나 열전 문서의 전압이나 전류에 정상 상태가 없을 수 있거나, 정상 상태가 있는 가장 큰 값에 가까움: 그 위에서는 전류의 열이 냉각을 앞지름. 선형 요소의 메시는 물체에 없는 답을 줄 수 있음. 어디까지 아는지는 메시지에 있음. | 전압이나 전류를 낮추거나 냉각을 좋게 하세요. 끝이 얼마나 가까운지 보려면 더 고운 메시와 조금 낮은 전압으로 다시 실행하세요 | [electric_joule › 정상 상태가 없는 경우 (열폭주)](../packages/simcase/electric_joule.md#정상-상태가-없는-경우-열폭주) |
 | `W-SOURCE-RESOLUTION` | 물체에서 생긴 열이 요소 하나 안에서 온도를 온도 폭의 1.5 % 넘게 휘게 하는데 선형 요소는 이를 담지 못함: 온도가 그만큼 틀림. | 발열층에 메시지가 준 요소 크기를 쓰세요 | [thermal_regions2d › 얇은 층에서 생기는 열](../packages/simcase/thermal_regions2d.md#얇은-층에서-생기는-열) |
-| `W-HEAT-RESOLUTION` | 삼각형마다 넷으로 나눈 메시에서 2D 정상 열 풀이가 움직임: 가장 높거나 낮은 온도가 온도 폭의 2.5 % 넘게 틀림. 열이 잘 안 통하는 얇은 층으로 열유속이 들어가는 곳에서 흔함. | 메시지의 요소 크기를 그 자리 영역에 주세요 | [thermal_regions2d › 더 잘게 나눈 메시가 움직이는 풀이](../packages/simcase/thermal_regions2d.md#더-잘게-나눈-메시가-움직이는-풀이) |
+| `W-HEAT-RESOLUTION` | 더 고운 풀이에서 정상 열 풀이가 움직임(2D는 삼각형마다 넷으로 나눈 메시, 3D는 같은 메시의 2차 요소): 가장 높거나 낮은 온도가 온도 폭의 2.5 %(3D는 3.5 %) 넘게 틀림. 열이 잘 안 통하는 얇은 층이나 판 위의 칩에서 흔함. | 메시지의 요소 크기를 그 자리 영역에 주세요(3D는 `mesh.controls`로, `layers` 피처 하나뿐이면 `mesh.element_size`로) | [thermal_regions2d › 더 잘게 나눈 메시가 움직이는 풀이](../packages/simcase/thermal_regions2d.md#더-잘게-나눈-메시가-움직이는-풀이) |
 | `W-CELLS-ACROSS` | 3D 흐름의 메시가 통로를 막거나, 가로지르는 셀이나 자유 속도 절점이 너무 적음: 그 유량이나 압력 강하가 크게 틀릴 수 있음. | `mesh.element_size`를 줄여 통로를 가로질러 3개 이상 넣으세요 | [flow3d › 한계](../packages/simcase/flow3d.md#한계) |
 | `W-WAVELENGTH-MESH` | 요소가 파나 모드의 파장에 비해 너무 김: 결과가 5 % 넘게 틀릴 수 있음. | 메시지가 권하는 요소 크기나 차수를 쓰고 비교하세요 | [em_driven3d › 메시가 충분히 고운가?](../packages/simcase/em_driven3d.md#메시가-충분히-고운가) |
 | `W-BOUNDARY-LAYER-MESH` | 메시가 음향 경계층이나 파장을 분해하지 못함. | 벽에 메시지가 준 요소 크기를 쓰세요. 얇은 쪽 층의 절반쯤입니다 | [acoustics_thermoviscous2d › 어떤 벽 모델을 쓸까](../packages/simcase/acoustics_thermoviscous2d.md#어떤-벽-모델을-쓸까) |
@@ -213,6 +213,7 @@ warning W-P1-LOCKING at mesh.subdivision_count
 | 코드 | 뜻 | 할 일 | 자세히 |
 |---|---|---|---|
 | `W-SMALL-STRAIN` | 작은 변형률 이론의 해가 그 이론이 성립하지 않을 만큼 크게 돌거나 변형되거나 좌굴에 가까움. | 대변형 종류를 쓰세요. 예: `mechanics.hyperelasticity3d`, `mechanics.frame_large_displacement3d` | [frame3d › 실행이 자기 답에 대해 알리는 것](../packages/simcase/frame3d.md#실행이-자기-답에-대해-알리는-것) |
+| `W-CHANNEL-DEFORMED` | 부품이 변형해 유체가 지나는 통로의 폭이 3 % 넘게 바뀌는데, 유동은 변형하지 않은 통로에서 풀었음. | 변형한 형상에서 유동을 다시 풀거나 부품을 더 단단하게 하세요 | [multiphysics_document › 유체가 부품을 미는 힘](../packages/simcase/multiphysics_document.md#유체가-부품을-미는-힘) |
 | `W-DEFLECTION-LARGE` | 변위가 두께보다 커서 솔버가 가정한 작은 변위를 벗어남. | 처짐이 두께만큼 커진 뒤의 하중 계수는 쓰지 마세요 | [mechanics_laminate › 결과](../packages/simcase/mechanics_laminate.md#결과) |
 | `W-YIELD-EXCEEDED` | 탄성 골조의 섬유 응력이 재료의 항복 응력을 넘음. 그 상태 너머의 경로는 그 재료에서 물리적이지 않음. | 메시지가 말하는 상태보다 앞의 상태만 쓰세요 | [frame_large_displacement3d › 하는 것과 하지 않는 것](../packages/simcase/frame_large_displacement3d.md#하는-것과-하지-않는-것) |
 | `W-FORCE-BALANCE` | 지지의 힘과 하중이 반올림 오차보다 크게 어긋남: 이 실행의 힘을 쓰지 말 것. | 이 실행의 힘을 쓰지 마세요. 판이나 쉘이 폭에 비해 지나치게 얇은지 확인하세요 | [mechanics_shell › 결과](../packages/simcase/mechanics_shell.md#결과) |

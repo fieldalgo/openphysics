@@ -646,7 +646,9 @@ elastic solve, its checks and its notes are those of a document of its own. With
 
 The temperature may also come from a `thermal.conjugate3d` entry, whose flow cools the part
 ([a part that a fluid cools](multiphysics_document.md#a-part-that-a-fluid-cools)). The entry then solves the solid regions
-only, its supports hold outer faces of solids, and the faces that touch the fluid are traction free.
+only, its supports hold outer faces of solids, and the faces that touch the fluid are traction free unless a second coupling
+brings [the force of the fluid](multiphysics_document.md#the-force-of-the-fluid-on-the-part). Only then does the entry take
+`system_gauge_pressure`, how far the pressure of the real system is above the surroundings.
 
 An entry of a multiphysics document that no coupling feeds solves its own heat and gives this page's result.
 The kind's `temperature` port is this input: every document of the kind still saves `temperature`.

@@ -202,6 +202,7 @@ listing = [p.as_dict() for p in providers.providers()]   # JSON 데이터
 | `thermal.conjugate3d` | `heat_source_density` (joule_power_density, W/m^3, element, `single`) | `electric.steady3d`의 도체 사면체별 줄 발열을 받음. 다른 영역은 0 |
 | `electric.steady3d`(종류 `joule3d`) | `temperature` (temperature, K, node, `single`) | 전기 전도도를 계산할 온도를 받음. 이 종류의 다른 유형은 결합을 받지 않음 |
 | `mechanics.thermoelastic3d` | `temperature` (temperature, K, node, `single`) | 절점 온도를 열변형에 쓰고 열은 풀지 않으며 그 온도를 저장 |
+| `mechanics.thermoelastic3d` | `interface_force` (force, N, node, `single`) | `thermal.conjugate3d`가 그 온도와 함께 주는 유체의 힘을 받음. 절점마다 성분 셋 |
 
 ## 공급자 만들기
 

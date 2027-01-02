@@ -4067,6 +4067,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** CAD document version 16: imports, clean-up for analysis and regions: not established: "between h 2.5 and 1.25 mm the largest nodal error fell at order 1.24"
 
+### [cad_document_v17.md](../packages/simcase/cad_document_v17.md)
+
+- **Item** ([14. What passes between bodies that meet three or more at an edge](../packages/simcase/cad_document_v17.md#14-what-passes-between-bodies-that-meet-three-or-more-at-an-edge)): Gate: N1 every body balances; Registered: T, square and random assemblies, `electric` and `joule`, one way and coupled: what goes through a body's faces and contacts adds up to 0 within 1e-9 of its terms. Studio's reader keeps that limit for every body; Result: met on the T and the square, to 1e-14 for currents and 1e-11 for heat, one way, coupled, transient and on meshes of their own. Of 193 random assemblies 191 are read. **Registered, not met** on the other two: two conductors touch there along an edge only, and a current passes that is under 1 % or beside an electrode, so that no note of section 13 and no contact tells of it
+  - **Cause:** "two conductors touch there along an edge only, and a current passes that is under 1 % or beside an electrode, so that no note of section 13 and no contact tells of it"
+  - **Next action:** not documented
+  - **Impact:** CAD document version 17: natural frequencies: not established: "Of 193 random assemblies 191 are read"
+
 ### [cavity3d.md](../packages/simcase/cavity3d.md)
 
 - **Item** ([Is the mesh fine enough?](../packages/simcase/cavity3d.md#is-the-mesh-fine-enough)): Judged on 381 new random boxes (271 with conducting walls; ε_r 1 to 12; mode numbers 1 and 2; 1 to 11 cells an axis): 190 warned boxes solved again with the counts to try; Threshold: no warning, within 5 %; Measured: **not met**: 7 still warn, 6 are 7.5 to 28 % off
@@ -4995,6 +5002,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "the mesh, not the coupling"
   - **Next action:** "its next pair (0.125 mm, run afterwards) has order 0.95"
   - **Impact:** Multiphysics documents: several physics on one geometry, and couplings: not established: "H3 stress, extrude"
+- **Item** ([The force of the fluid on the part](../packages/simcase/multiphysics_document.md#the-force-of-the-fluid-on-the-part)): Check: P4 a thin strip, its order; Case: clamped ends, length / thickness 10, 2 bar, at 0.2, 0.1 and 0.05 mm (0.562, 0.817 and 0.928 of beam theory); Threshold: order ≥ 1.5 on the last pair; Measured: **1.20: registered, not met**
+  - **Cause:** "the mesh, not the force"
+  - **Next action:** "order 1.61 on the next pair (0.025 mm, run afterwards: 0.964 of beam theory)"
+  - **Impact:** Multiphysics documents: several physics on one geometry, and couplings: not established: "P4 a thin strip, its order"
 - **Item** ([A part that a current heats and a fluid cools](../packages/simcase/multiphysics_document.md#a-part-that-a-current-heats-and-a-fluid-cools)): Check: J4 the heat the air takes away; Case: the busbar at its 0.5 mm with 0.2, 0.5 and 1 m/s: generated heat − net enthalpy outflow − heat through outer faces; Threshold: 1e-3 of the heat; Measured: 1.9e-3, 4.2e-3, 6.9e-3 (**registered, not met**)
   - **Cause:** "the mesh of the flow, not the coupling"
   - **Next action:** not documented
@@ -5370,6 +5381,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** not documented
   - **Next action:** not documented
   - **Impact:** Steady heat on a 3D component (`thermal.steady3d`): not established: "**registered, not met: 1.92e-3 > 1e-3 of the rise**"
+- **Item** ([Mesh check](../packages/simcase/thermal_steady3d.md#mesh-check)): - Judged, with the criteria registered first, on 90 new chips on a plate and 30 layered slabs (2027-01-01), against quadratic elements on the mesh and on one refined once more. Of the 45 runs more than 5 % off on meshes it checks, none went unwarned: this warning sounded on 22 (20 chips, 2 slabs), and `W-SOURCE-RESOLUTION` or `W-CONVECTION-CORNER` had warned first on the other 23. It warned on none of the 21 chips within 2 %; on 12 of them another warning had answered first, and the check's estimate there was at most 1.5 %. The judged code read the quadratic solve at the mesh vertices only; a review then found a peak between two vertices unseen (six layers 43.5 % low with no warning), and the check now reads every node, the mid-edge nodes too. Recounted with that fix (after the judging), the counts above are unchanged; on 40 new documents with two or more thin layers, registered before they were run, none of the 21 runs more than 5 % off went unwarned (this warning on 14, another warning first on 7), and none of the 11 within 2 % was warned. The advised size is registered, not met: run again at that size, 14 of 20 warned chips came within 5 % (the criterion was 90 %); the other six stayed 5.2 to 9.2 % low, because refining that region alone lowers the error more slowly than the size. The advised size is thus an estimate for that region alone, and about 3 runs in 10 stayed more than 5 % off at it; all six warned again, so where the warning stays after the rerun, refine once more. The place it names is where the quadratic solve moves most, not always where the error comes from: on Studio's via card it names `Si (top)` at 9.6 µm, which removes the warning (3.1 % left) with 32,205 tetrahedra, while 4 to 8 µm on the via does it with 7,669 to 9,816. On the two warned layered slabs the advice named `mesh.controls`, which a lone `layers` feature refuses; it now names `mesh.element_size`, and the two reruns, made after the judging, came within 0.9 and 1.9 %. The cost on layered slabs is registered, not met: 4 of 26 checks took longer than both 1.5 times the run and 1 s, at most 1.95 s, as a slab's linear run takes a fraction of a second. On chips it was met: 0.26 times the run in the median, 0.73 at most, 412 MB more memory at most.
+  - **Cause:** "the other six stayed 5.2 to 9.2 % low, because refining that region alone lowers the error"
+  - **Next action:** "so where the warning stays after the rerun, refine once more."
+  - **Impact:** Steady heat on a 3D component (`thermal.steady3d`): not established: "The advised size is registered, not met"
 
 ### [thermal_transient2d.md](../packages/simcase/thermal_transient2d.md)
 

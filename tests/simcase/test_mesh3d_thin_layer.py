@@ -76,13 +76,15 @@ E1 = {"openphysics": "0.3", "name": "three-layer slab",
       "materials": {"lower": {"thermal_conductivity": "1 W/(m K)"},
                     "core": {"thermal_conductivity": "0.01 W/(m K)"},
                     "upper": {"thermal_conductivity": "1 W/(m K)"}},
-      "physics": {"heat": {"type": "thermal.steady3d", "prescribed_temperature": {"z0": "300 K", "z1": "301 K"}}},
+      "physics": {"heat": {"type": "thermal.steady3d", "prescribed_temperature": {"z0": "300 K", "z1": "301 K"},
+                           "check_resolution": False}},
       "mesh": {"element_size": "0.4 mm"}}
 
 
 def card1(size):
     d = json.loads(CARD1.read_text(encoding="utf-8"))
     d["mesh"]["element_size"] = f"{size} um"
+    d["physics"]["heat"]["check_resolution"] = False                     # the thin-layer notice is checked here
     return d
 
 

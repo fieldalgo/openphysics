@@ -1,0 +1,22 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/galerkin/test_fluid_load3d.py": 32.0,
+   "tests/simcase/test_multiphysics_fluid_force3d.py": 67.0
+  }
+ },
+ "slow_tests": {
+  "tests": {
+   "tests/galerkin/test_fluid_load3d.py::test_p5b_the_force_on_the_block_is_the_balance_of_the_other_faces": 25.0,
+   "tests/simcase/test_multiphysics_fluid_force3d.py::test_p4_a_strip_bends_as_beam_theory_says": 42.0
+  },
+  "listed_below_the_limit": {
+   "tests/galerkin/test_fluid_load3d.py::test_p5b_the_force_on_the_block_is_the_balance_of_the_other_faces": "a convergence study on three meshes; the exact checks of the same force run in every pull request",
+   "tests/simcase/test_multiphysics_fluid_force3d.py::test_p4_a_strip_bends_as_beam_theory_says": "a convergence study on three meshes; the exact check of the same load (P1) runs in every pull request"
+  },
+  "other_tests_seconds": {
+   "tests/galerkin/test_fluid_load3d.py": 7.0,
+   "tests/simcase/test_multiphysics_fluid_force3d.py": 25.0
+  }
+ }
+}

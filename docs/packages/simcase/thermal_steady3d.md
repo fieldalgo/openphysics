@@ -326,6 +326,7 @@ body's box with the right names, a part of the box) and the ones taken.
 | `physics.<name>.enclosure_radiation` | `{boundary name: {"emissivity": <number in [0, 1]>, "ambient_temperature": "<K>"}}`, the names as for `radiation`: the listed faces exchange radiation with each other and the surroundings ([radiation exchange between surfaces](thermal_enclosure_radiation.md)); at most 3000 listed faces. Absent or `{}`: none |
 | `physics.<name>.accept` | `{code: reason}`: acknowledges the `W-SOURCE-RESOLUTION` and `W-CONDUCTIVITY-RESOLUTION` warnings of the run, so that `run --strict` passes them |
 | `physics.<name>.preconditioner` | `"diagonal"` (default) or `"amg"`: what preconditions the iteration of a large model. [Below](#large-models-and-the-amg-preconditioner) |
+| `physics.<name>.check_resolution` | `true` (default) or `false`: whether the [mesh check](#mesh-check) is made; `false` leaves one `I-HEAT-RESOLUTION-SKIPPED` line |
 | `materials.<m>.thermal_conductivity` | the conductivity of every region whose material is `m`: one value, three [along the material axes](#conductivity-along-the-material-axes), or a [temperature table](thermal_conductivity_table.md) (k(T), solved by Newton) |
 | `physics.<name>.material_axes` | `{region: {"axis_1": [x, y, z], "axis_2": [x, y, z]}}` of regions with three conductivities; absent: the global axes |
 | `mesh.element_size` | required; `mesh.element_count_limit` on every route (default 600,000 tetrahedra; on the extrude route checked against the exact count after the footprint mesh and before extruding); on the meshloom route also `mesh.controls`, as [build_mesh3d](geometry_engine3d.md#use) takes them. A component that holds only a `layers` feature (the extrude route) takes no `mesh.controls` entry: each is refused by name (`E-CONTRACT` at `mesh.controls[i]`: "a 3d component that holds only a layers feature takes no mesh.controls entry; set mesh.element_size or the layers feature's element_size, or add a feature"; a distance grading in its own words with the same remedy) by `estimate_mesh3d`, `build_thermal3d_mesh` and the run |
@@ -751,6 +752,58 @@ moisture gives that jump to the solver beside the inputs the document makes. The
 opposite faces of `whole` do not match and it is refused; the share of each layer is the same. Both were changed after the
 registration.
 
+## Mesh check
+
+**`W-HEAT-RESOLUTION`** checks the solve itself, as in [2D](thermal_regions2d.md). After the linear solve, the same problem is
+solved again on the same mesh with quadratic (ten-node) elements, which are taken as the nearer answer. The highest and the
+lowest temperature of the two solves give the error of the run at either end, as a share of the span: the rise above the lowest
+temperature the document gives (a held temperature or an ambient), or the drop below the highest, whichever is larger. A heated
+and a cooled body are judged alike. Beyond 3.5 % the warning is at `physics.<name>`. It gives the place the quadratic solve moves
+most, by how much, the error, and an element size for that place, with the region it lies in: add
+`{"select": "<region>", "element_size": "<size>"}` to `mesh.controls`, or give the whole mesh that size. A component that holds
+only a `layers` feature takes no `mesh.controls` entry, so there it names `mesh.element_size`, and the layers feature's
+`element_size` where it sets one. The size is for an
+error of 2.5 %, with the error of linear elements taken to fall as the size. The result is returned as it is.
+
+- The limit is 3.5 % here and 2.5 % in 2D. In 180 chips on a plate (2027-01-01), where the run was more than 5 % off a converged
+  reference, the quadratic solve's estimate was 0.69 to 1.6 times the run's error, 0.92 to 0.99 times in the median. At 3.5 % it missed none of the 62 runs more than 5 % off, and it
+  warned in 6 of 46 runs whose error could not be told apart from 5 %, against 17 of 46 at 2.5 %.
+- Judged, with the criteria registered first, on 90 new chips on a plate and 30 layered slabs (2027-01-01), against quadratic
+  elements on the mesh and on one refined once more. Of the 45 runs more than 5 % off on meshes it checks, none went
+  unwarned: this warning sounded on 22 (20 chips, 2 slabs), and `W-SOURCE-RESOLUTION` or `W-CONVECTION-CORNER` had
+  warned first on the other 23. It warned on none of the 21 chips within 2 %; on 12 of them another warning had answered
+  first, and the check's estimate there was at most 1.5 %. The judged code read the quadratic solve at the mesh vertices
+  only; a review then found a peak between two vertices unseen (six layers 43.5 % low with no warning), and the check now
+  reads every node, the mid-edge nodes too. Recounted with that fix (after the judging), the counts above are unchanged;
+  on 40 new documents with two or more thin layers, registered before they were run, none of the 21 runs more than 5 %
+  off went unwarned (this warning on 14, another warning first on 7), and none of the 11 within 2 % was warned. The advised size is registered, not met: run again at that size, 14 of 20 warned chips came within
+  5 % (the criterion was 90 %); the other six stayed 5.2 to 9.2 % low, because refining that region alone lowers the error
+  more slowly than the size. The advised size is thus an estimate for that region alone, and about 3 runs in 10 stayed
+  more than 5 % off at it; all six warned again, so where the warning stays after the rerun, refine once more. The place it names is where the
+  quadratic solve moves most, not always where the error comes from: on Studio's via card it names `Si (top)` at
+  9.6 µm, which removes the warning (3.1 % left) with 32,205 tetrahedra, while 4 to 8 µm on the via does it with 7,669
+  to 9,816. On the two warned layered slabs the
+  advice named `mesh.controls`, which a lone `layers` feature refuses; it now names `mesh.element_size`, and the two
+  reruns, made after the judging, came within 0.9 and 1.9 %. The cost on layered slabs is registered, not met: 4 of 26
+  checks took longer than both 1.5 times the run and 1 s, at most 1.95 s, as a slab's linear run takes a fraction of a
+  second. On chips it was met: 0.26 times the run in the median, 0.73 at most, 412 MB more memory at most.
+- Where `W-SOURCE-RESOLUTION` or `W-CONVECTION-CORNER` has already warned for the document, this check says nothing more.
+- It compares the highest and the lowest temperature of the whole component only. Where a held or an ambient temperature is
+  one of those, the peak of a region inside is not compared: on a plate with small fins, a region's highest or lowest
+  temperature was 7 to 13 % off with no warning in 4 documents while both ends were within 0.5 %. Where a region's own
+  peak matters, compare a run on a mesh refined once more.
+- Not checked, and `I-HEAT-RESOLUTION-SKIPPED` says which physics: a conductivity that depends on the temperature or on the
+  direction, radiation, natural convection, radiation exchange, contact conductance, motion, and a held temperature that is not one
+  value. Compare a run on a mesh refined once more instead. `check_resolution: false` turns the check off, with the same one line.
+  The 3D heat inside a multiphysics chain is not checked: to check it, run the heat alone once as a `thermal.steady3d` document.
+- On a mesh of more than 90,000 tetrahedra the check is not made and `W-CHECK-FAILED` says so; the result stands. The quadratic
+  solve takes 5.2 to 5.6 MB more memory per thousand tetrahedra, some 500 MB at 90,000 and 1.1 GB at 200,000, which is why the
+  limit is 90,000. `check_resolution: false` replaces that warning with one `I-HEAT-RESOLUTION-SKIPPED` line.
+- A quadratic solve that fails (memory included) leaves `W-CHECK-FAILED`; the result stands.
+- `physics.<name>.accept`: `{"W-HEAT-RESOLUTION": "<reason>"}` acknowledges the warning.
+- The check costs one quadratic solve on the same mesh: about a quarter of the run's time in the median over 180 chips, at most 1.1 times it.
+  Its memory is the limit, as above.
+
 ## In a multiphysics document
 
 In [the chain on a 3D component](multiphysics_document.md#the-same-chain-on-a-3d-component) the entry takes a
@@ -767,12 +820,12 @@ summary line of the entry says `heat_source_density from a coupling`. On four-no
 
 ## Limits
 
-- No check yet tells a mesh too coarse for heat that spreads from a small source into a plate. In 150 random documents
-  (2027-01-01), 1 of 57 layered stacks was more than 5 % off with no warning (a stack cooled on a side, 8.7 %). Of 89 chips on a plate
-  (the plate cooled or held at 300 K underneath), 5 were 9 to 22 % low with no warning, against the same documents at a sixth of the element size. In each, the chip conducts 20 to 4,900 times
-  better than the plate, or a poor layer lies between them, and the plate is one or two elements thick. The peak moves by half as
-  much with each halving of the size there: refine the plate under the chip and compare two runs. The count is in the research
-  repository; a check is being prepared.
+- The 3D heat inside a multiphysics chain gets no [mesh check](#mesh-check). Run the heat alone once as a `thermal.steady3d`
+  document with the same mesh to check it.
+- In 150 random documents (2027-01-01), before the [mesh check](#mesh-check), 1 of 57 layered stacks was more than 5 % off with no
+  warning (a stack cooled on a side, 8.7 %). Of 89 chips on a plate, 5 were 9 to 22 % low with no warning. In each, the chip conducts
+  20 to 4,900 times better than the plate, or a poor layer lies between them, and the plate is one or two elements thick. Above
+  90,000 tetrahedra the check is not made: there, refine the plate under the chip and compare two runs.
 - A mesh given to `solve_thermal3d` is compared with the document only as
   [What is compared with the document](#what-is-compared-with-the-document) says: the body, its
   regions and the names of its faces, and neither the element size nor the nodes inside a region.
