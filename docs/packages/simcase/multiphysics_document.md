@@ -193,6 +193,9 @@ Conductors that touch at a point only warn at the electric entry, `W-CONTACT-WIT
 [an electric document of its own](electric_joule.md#conductors-that-meet-at-a-point). So does a current that turns faster than the elements can
 follow, `W-CURRENT-RESOLUTION` ([when](electric_steady3d.md#a-mesh-too-coarse-for-the-current)), in 2D and 3D.
 
+In 3D a heat entry warns with `W-CONTACT-WITHOUT-AREA` too, where bodies pass heat along an edge or at a point only
+([when](thermal_steady3d.md#bodies-that-meet-along-an-edge-or-at-a-point)).
+
 A mesh too coarse for the heat of the current warns at the heat entry, as
 [`joule.steady2d`](thermal_regions2d.md#heat-generated-in-a-thin-layer) warns for its own heat:
 `W-SOURCE-RESOLUTION` at `physics.<heat>.heat_source_density` (`the coupled heat source in region …

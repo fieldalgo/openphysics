@@ -194,6 +194,30 @@ def test_a_poor_conductor_beside_the_contact():
     assert "of the heat that one of them exchanges goes over it" in found[0].message
 
 
+def test_a_contact_buried_in_a_poor_conductor():
+    """No node of the contact lies on the outside of the whole."""
+    good = [("a", "copper", (1, 4, 1, 3, 1, 4)), ("b", "copper", (4, 7, 1, 3, 4, 7))]
+    rest = [("p", "poor", (4, 7, 1, 3, 1, 4)), ("q", "poor", (1, 4, 1, 3, 4, 7)), ("front", "poor", (1, 7, 0, 1, 1, 7)),
+            ("back", "poor", (1, 7, 3, 4, 1, 7)), ("west", "poor", (0, 1, 0, 4, 1, 7)), ("east", "poor", (7, 8, 0, 4, 1, 7))]
+    heat = {"heat_source_density": {"a": "1e7 W/m^3"}, "prescribed_temperature": {"east.x1": "300 K"}}
+    _result, (found,) = solve(document(good + rest, heat))
+    assert "a and b meet only along an edge" in found.message
+
+
+def test_heat_that_each_body_keeps_to_itself_does_not_go_over(monkeypatch):
+    """Two equal blocks, each heated and cooled by itself: at the nodes they share each brings its own source and its own loss,
+    and next to nothing goes over."""
+    other = ("cold", "copper", (4, 8, 0, 4, 2, 4))
+    film = {"heat_transfer_coefficient": "1e5 W/(m^2 K)", "ambient_temperature": "300 K"}
+    heat = {"heat_source_density": "1e8 W/m^3", "convection": {"hot.z1": film, "cold.z0": film}}
+    seen = []
+    judge = heat_contact.Watch.judge
+    monkeypatch.setattr(heat_contact.Watch, "judge", lambda *a: seen.append(judge(*a)) or seen[-1])
+    for times in (None, [0, 0.01, 0.1]):
+        assert solve(document([HOT, other], heat, times=times))[1] == []
+    assert all(found is None or found[0] < 0.01 for found in seen), seen
+
+
 def test_bodies_that_share_a_face_are_looked_at_once(monkeypatch):
     """No contact: nothing is judged and nothing is solved again."""
     monkeypatch.setattr(heat_contact.Watch, "judge", lambda *a, **k: pytest.fail("judged"))

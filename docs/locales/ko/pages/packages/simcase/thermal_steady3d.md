@@ -283,7 +283,7 @@ and these regions.
 | `physics.<name>.natural_convection` | `{경계 이름: {"heat_transfer_coefficient": "<W/(m² K)>", "ambient_temperature": "<K>", "reference_temperature_difference": "<K>", "exponent": <[0, 1]의 수>}}`. 이름은 `convection`과 같이 풉니다. 면적당 h (T − T∞)의 열이 나가며 h = h_ref (\|T − T∞\| / ΔT_ref)^n입니다. `reference_temperature_difference`(ΔT_ref)의 기본값은 `"1 K"`, `exponent`(n)는 0.25(층류)입니다. 없거나 `{}`이면 자연대류 없음. [자세히](thermal_steady_boundary2d.md#복사와-자연대류) |
 | `physics.<name>.heat_source_density` | 값 하나, 또는 `{키: 값}`. 키는 [선택자 규칙](geometry_document.md#선택자-규칙동결)의 영역 문자열입니다. 이름 붙인 영역 선택(meshloom 경로), 영역 이름, 또는 피처 id(그 피처가 가진 영역, `layers` id는 모든 층)입니다. 키는 언제나 영역 전체를 가리킵니다. 층 하나만 데우려면 그 층에 `region`을 줍니다(`{"name": "top", "material": "Si", "region": "Si_top"}`). 없으면 열원 없음 |
 | `physics.<name>.enclosure_radiation` | `{경계 이름: {"emissivity": <[0, 1]의 수>, "ambient_temperature": "<K>"}}`, 이름은 `radiation`과 같음: 나열한 면이 서로, 그리고 주변과 복사를 주고받음([면 사이 복사 교환](thermal_enclosure_radiation.md)); 나열 면 3000개 이하. 없거나 `{}`: 없음 |
-| `physics.<name>.accept` | `{코드: 까닭}`: 실행의 `W-SOURCE-RESOLUTION`과 `W-CONDUCTIVITY-RESOLUTION` 경고를 확인한 것으로 보아 `run --strict`가 통과함 |
+| `physics.<name>.accept` | `{코드: 까닭}`: 실행의 `W-SOURCE-RESOLUTION`, `W-CONDUCTIVITY-RESOLUTION`, [`W-CONTACT-WITHOUT-AREA`](#모서리나-꼭짓점으로만-닿은-물체) 경고를 확인한 것으로 보아 `run --strict`가 통과함 |
 | `physics.<name>.preconditioner` | `"diagonal"`(기본) 또는 `"amg"`: 큰 모델의 반복에 쓰는 전처리. [아래](#큰-모델과-amg-전처리) |
 | `physics.<name>.check_resolution` | `true`(기본) 또는 `false`: [메시 검사](#메시-검사)를 할지. `false`면 `I-HEAT-RESOLUTION-SKIPPED` 한 줄만 남습니다 |
 | `materials.<m>.thermal_conductivity` | 재료가 `m`인 모든 영역의 열전도율: 값 하나, [재료 축을 따른 값 셋](#재료-축을-따른-열전도율) 또는 [온도 표](thermal_conductivity_table.md)(k(T), Newton으로 풂) |
@@ -724,6 +724,41 @@ galerkin에서 검증하며, 여기의 검사는 문서 경로입니다. [2D 페
 - 2차 풀이가 실패하면(메모리 포함) `W-CHECK-FAILED`를 남기고 결과는 그대로입니다.
 - `physics.<name>.accept`: `{"W-HEAT-RESOLUTION": "<까닭>"}`으로 경고를 받아들입니다.
 - 검사의 비용은 같은 메시에서 2차 풀이 한 번입니다. 칩 180건에서 가운데값으로 실행 시간의 약 1/4, 최대 1.1배였습니다. 한계는 위와 같이 메모리입니다.
+
+## 모서리나 꼭짓점으로만 닿은 물체
+
+모서리나 꼭짓점으로만 닿은 두 물체에는 열이 지날 넓이가 없습니다. 선형 요소는 거기서 절점을 함께 쓰므로 그래도 열을 흘려 보내며, 그 양은
+메시에 따라 다릅니다. 1e7 W/m³로 데운 4 × 4 × 2 mm 구리 덩어리가 제 옆면 하나의 복사로만 식고 찬 덩어리에 모서리 하나로 닿으면, 답은 1.6 K 상승이었습니다.
+그 열이 없으면 671 K입니다. 이때 실행은 `physics.<name>`에서 `W-CONTACT-WITHOUT-AREA`로, 두 영역과 자리, 그리고 접촉을 끊었을 때의 온도를
+알립니다. 그런 답의 온도는 쓰지 마십시오. 거기서 물체가 겹치거나 면을 나누게 그리거나, 사이에 틈을 두십시오. 답 자체는 경고가 없을 때와 같습니다.
+
+- **무엇이 접촉인가**는 [전류에서](electric_steady3d.md#변이나-점으로만-닿은-도체)와 같이 정합니다. 절점과 모서리마다 그 둘레의 사면체가 면으로
+  이어져 있어야 하고, 20배 넘게 덜 통하는 재료는 이어 주지 않습니다. 고정 온도 면에 모서리나 꼭짓점으로만 닿은 물체도 셉니다.
+- **답을 바꾸는가**는 같은 메시에서 접촉을 끊고(물체마다 제 절점을 가짐) 같은 문제를 한 번 더 풀어 봅니다. 물체의 평균 온도나 가장 높거나
+  낮은 온도가 온도 폭의 2 % 넘게 움직이면 경고합니다. [과도](thermal_transient3d.md) 실행에서는 모든 시각에서 봅니다.
+- **달리 붙드는 것이 없는 물체.** 제 고정 온도도 대류도 복사도 없는 물체가 있으면, 접촉을 끊은 정상 문제에는 답이 없습니다. 실행이 그렇게
+  말하며 경고합니다.
+- **나쁜 전도체 옆**의 접촉은 끊을 수 없습니다. 거기서는 한 부분이 밖과 주고받는 열의 1 % 넘게 접촉으로 지나면 경고합니다. 5~20배 덜 통하는 것
+  옆의 접촉은 알리지 않으며 틀릴 수 있습니다([전류의 표](electric_steady3d.md#변이나-점으로만-닿은-도체)).
+- 그런 접촉이 있을 때만 한 번 더 풉니다. 없을 때는 26 s 걸린 실행(사면체 319,881개)에서 0.15 s였고 메모리는 늘지 않았습니다. 경고가 나면 `W-HEAT-RESOLUTION`은 나오지 않습니다. 요소를 줄여도 나아지지 않기 때문입니다.
+- `thermal.transient3d`, `mechanics.transient_thermoelastic3d`, 그리고 [다중물리 문서](multiphysics_document.md)의 열 항목도, 앞에 전류가 있든 반복 안이든(끝에서 한 번)
+  과도 연구든 똑같이 경고합니다. **검사하지 않는 것:** `joule.steady3d`, `joule.transient3d`와 홀로 푸는 `mechanics.thermoelastic3d`의 열, `thermal.conjugate3d`, 모든 2D 열.
+- `physics.<name>.accept`: `{"W-CONTACT-WITHOUT-AREA": "<까닭>"}`으로 경고를 받아들입니다.
+
+코드보다 먼저 정한 검사 H1~H11입니다([`tests/simcase/test_heat_contact.py`](../../../../../../tests/simcase/test_heat_contact.py); Linux x86-64,
+2027-01-02에 측정). H2와 H3의 참값은 시험이 따로 만든, 접촉을 끊은 메시입니다. H5, H8, H10, H11도 충족합니다: 사슬마다 경고 하나, 모서리로 닿은 고정 면의 이름,
+글과 `accept`, 일부러 넣은 손상 6개 가운데 6개를 찾음.
+
+| 검사 | 사례 | 문턱 | 측정 |
+|---|---|---|---|
+| H1 처음 찾은 사례 | 두 덩어리, 1, 0.5, 0.25 mm, 더운 쪽을 복사, 자연대류, 대류로 식힘; 홀로, 그리고 응력과 함께 | 매번 경고, 모서리의 자리 | 9 가운데 9, 응력과 함께도 |
+| H2 무작위 상자, 정상 | 격자 위의 상자 2~4개, 무작위 열원과 식힘: 물체의 평균이 온도 폭의 5 % 넘게 틀린 것 181개; 0.5 % 안인 것 24개 | 모두 경고; 경고 없음 | 181; 0 |
+| H2 접촉이 없으면 답이 없는 것 | 그 밖의 문서 37개 | 알림 | 34; 나머지 3개는 온도가 모두 같아 열이 없음 |
+| H3 무작위 상자, 과도 | 같은 것, 8걸음: 어느 시각에 5 % 넘게 틀린 것 49개; 늘 0.5 % 안인 것 12개 | 모두 경고; 경고 없음 | 49; 0 |
+| H4 배포 예제 | 3D 열을 이렇게 푸는 문서 7개 | 경고 없음 | 없음 |
+| H6 답 | 예제 7개의 배열과 summary, 경고가 난 실행의 배열 | 비트까지 같음 | 같음 |
+| H7 접촉이 없을 때의 비용 | 사면체 319,881개, 정상; 5걸음 | 시간과 메모리 5 % | 0.6 %와 0; 0.5 %와 0 |
+| H9 옆의 나쁜 전도체 | 바둑판, 10배와 100배 나쁨 | 없음; 경고 | 없음; 경고 |
 
 ## 다중물리 문서에서
 

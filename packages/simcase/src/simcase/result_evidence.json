@@ -229,6 +229,21 @@
 ["","the [homogenized](docs/packages/simcase/homogenization.md) conductivity of a two-layer cell, written as three values, against the drawn layers and the laminate formulas, along and across layers stacked along x and along z","≤ 1e-9","1.8e-14"],
 ["","swapped axes; ignored axes; a thermal stress whose heat step ignores the directions; a smallest conductivity read from tensor entries","each caught","caught"]
 ]
+},
+{
+"section":"Bodies that meet along an edge or at a point",
+"anchor":"bodies-that-meet-along-an-edge-or-at-a-point",
+"columns":["Check","Case","Threshold","Measured"],
+"rows":[
+["","H1 the case that was found","the two blocks at 1, 0.5 and 0.25 mm, the hot one cooled by radiation, natural convection or convection; alone and with the stress","warned each time, at the edge","9 of 9, and with the stress"],
+["","H2 random boxes, steady","2 to 4 boxes on a grid, random sources and sinks: 181 with a body's mean more than 5 % of the span off; 24 within 0.5 %","all warned; none warned","181; 0"],
+["","H2 no answer without the contact","37 more of these documents","told","34; the other 3 have one temperature all through, and no heat"],
+["","H3 random boxes, transient","the same through 8 steps: 49 more than 5 % off at some time; 12 within 0.5 % at all","all warned; none warned","49; 0"],
+["","H4 shipped examples","the 7 documents that solve 3D heat this way","no warning","none"],
+["","H6 the answers","the arrays and summaries of the 7 examples, and the arrays of a warned run","the same bits","the same"],
+["","H7 cost without a contact","319,881 tetrahedra, steady; 5 steps","5 % more time and memory","0.6 % and 0; 0.5 % and 0"],
+["","H9 a poor conductor beside it","a checkerboard, 10 and 100 times poorer","no; yes","no; yes"]
+]
 }
 ],
 "not_met":[
@@ -337,6 +352,21 @@
 ["","같은 메시의 scikit-fem: 축을 돌린 영역 둘, 대류가 있는 정상, 과도, 두 요소 차수의 열응력(수렴의 근거는 아님)","≤ 1e-9","3.9e-14"],
 ["","두 층 셀의 [균질화](docs/locales/ko/pages/packages/simcase/homogenization.md) 열전도율을 값 셋으로 적은 문서와, 층을 모두 그린 문서 및 적층판 공식. x로 쌓은 층과 z로 쌓은 층, 층을 따르는 흐름과 가로지르는 흐름","≤ 1e-9","1.8e-14"],
 ["","바뀐 축, 무시한 축, 열 단계가 방향을 무시한 열응력, 텐서 성분에서 읽은 최소 열전도율","각각 검출","검출"]
+]
+},
+{
+"section":"모서리나 꼭짓점으로만 닿은 물체",
+"anchor":"모서리나-꼭짓점으로만-닿은-물체",
+"columns":["검사","사례","문턱","측정"],
+"rows":[
+["","H1 처음 찾은 사례","두 덩어리, 1, 0.5, 0.25 mm, 더운 쪽을 복사, 자연대류, 대류로 식힘; 홀로, 그리고 응력과 함께","매번 경고, 모서리의 자리","9 가운데 9, 응력과 함께도"],
+["","H2 무작위 상자, 정상","격자 위의 상자 2~4개, 무작위 열원과 식힘: 물체의 평균이 온도 폭의 5 % 넘게 틀린 것 181개; 0.5 % 안인 것 24개","모두 경고; 경고 없음","181; 0"],
+["","H2 접촉이 없으면 답이 없는 것","그 밖의 문서 37개","알림","34; 나머지 3개는 온도가 모두 같아 열이 없음"],
+["","H3 무작위 상자, 과도","같은 것, 8걸음: 어느 시각에 5 % 넘게 틀린 것 49개; 늘 0.5 % 안인 것 12개","모두 경고; 경고 없음","49; 0"],
+["","H4 배포 예제","3D 열을 이렇게 푸는 문서 7개","경고 없음","없음"],
+["","H6 답","예제 7개의 배열과 summary, 경고가 난 실행의 배열","비트까지 같음","같음"],
+["","H7 접촉이 없을 때의 비용","사면체 319,881개, 정상; 5걸음","시간과 메모리 5 %","0.6 %와 0; 0.5 %와 0"],
+["","H9 옆의 나쁜 전도체","바둑판, 10배와 100배 나쁨","없음; 경고","없음; 경고"]
 ]
 }
 ],

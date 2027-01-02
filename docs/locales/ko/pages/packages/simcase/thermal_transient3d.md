@@ -52,7 +52,7 @@ result.save("out/")                                   # summary.json, fields.npz
 | `physics.<name>.prescribed_temperature` | `{경계 이름: 온도}`. 시간에 따라 바뀌지 않으며 `initial_temperature`와 같아야 합니다. 기본값 `{}` |
 | `physics.<name>.heat_source_density` | W/m³. 키는 [thermal.steady3d](thermal_steady3d.md#키)와 같습니다 |
 | `physics.<name>.heat_source_window` | `["t_on", "t_off"]`, 예: `["1 s", "3 s"]`, t_on < t_off. 두 끝은 모두 study 시각이어야 합니다. 창 안의 구간에서만 열원이 켜집니다. 없으면 항상 켜져 있습니다 |
-| `physics.<name>.accept` | `{코드: 까닭}`: 실행의 `W-TIME-STEP`과 `W-TRANSIENT-OVERSHOOT` 경고를 확인한 것으로 보아 `run --strict`가 통과함 |
+| `physics.<name>.accept` | `{코드: 까닭}`: 실행의 `W-TIME-STEP`, `W-TRANSIENT-OVERSHOOT`, `W-CONTACT-WITHOUT-AREA` 경고를 확인한 것으로 보아 `run --strict`가 통과함 |
 | `physics.<name>.inward_heat_flux` | `{경계 이름: 열유속}`, W/m², 물체로 들어가면 양수, 상수 |
 | `physics.<name>.convection` | `{경계 이름: {"heat_transfer_coefficient": h, "ambient_temperature": T_a}}`, h ≥ 0, 상수 |
 | `physics.<name>.radiation` | `{경계 이름: {"emissivity": ε, "ambient_temperature": T_∞}}`, ε는 [0, 1]의 단위 없는 수, T_∞ > 0 K, 상수. 면이 면적당 ε σ (T⁴ − T_∞⁴)를 잃습니다([복사](#복사)) |
@@ -356,6 +356,8 @@ Python 3.12.3, 2026-12-01) 가장 큰 값은 기본 커널과 numpy 기준선에
 
 ## 제한 사항
 
+- 모서리나 꼭짓점으로만 닿은 물체가 흘려 보내는 열은 메시에 따라 다르며, `W-CONTACT-WITHOUT-AREA`가 실행에 한 번
+  [알립니다](thermal_steady3d.md#모서리나-꼭짓점으로만-닿은-물체).
 - 풀이 거부는 galerkin의 문장을 galerkin이 준 그대로 인용합니다. 그 문장은 문서의 경로와 재료 대신 솔버의 인자와
   영역을 댈 수 있습니다(예: 구성 요소 배경의 재료에 대해 `electrical_conductivity['background']`).
 - **균형 검사는 구간마다 온도 수준을 지키며, 모든 변화를 지키지는 않습니다.** 구간의 에너지 불균형이 실행의
