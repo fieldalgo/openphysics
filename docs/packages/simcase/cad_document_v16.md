@@ -2332,6 +2332,15 @@ conductivity.
   bodies' tetrahedra and the nodes they use. A coupled study (section 18.4) repeats its solves over the loop's
   iterations as on one mesh, the structure's terms on the listed bodies' share, and gives `coupling` as version 14
   section 9 does.
+- **The meshing of the bodies left out.** The run meshes the whole model. Where the study has a heat part, the heat is solved
+  on every body and its time has their meshing in it. A first-order `structural` or `modes` study without one adds to `time_s`
+  `1.2 × (0.10 V + 0.46 (L − V)) / 1000` s (`cad_limits.left_out_mesh_s`), with L the expected tetrahedra of the bodies left out
+  and V their volume term: near surfaces the mesher refines longer. A cube that fills little of its box of air took
+  47 s where the time said 7 before, and 77 now. On 13 first-order runs in a box of air (`tests/simcase/data/cad_left_out_mesh_time.json`) the
+  time is 1.04 to 1.95 times the measured one; without the addition it was 0.14 to 0.96. Five of them were run after the numbers were set. No run is newly warned of the time limit:
+  at the 750,000 tetrahedra a mesh may have, the time is at most 510 s. Second-order studies add nothing, since
+  their own time comes close to the limit and some would be newly warned of; a second-order modes study of the same cube
+  took 67 s of an expected 35.
 
 ### 18.6 Registered cases (proposed)
 

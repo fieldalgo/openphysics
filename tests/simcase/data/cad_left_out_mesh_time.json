@@ -1,0 +1,29 @@
+{
+ "description": "First-order structural and natural-frequency (six modes) studies by Studio's own run that list a steel part in a box of air; air_mm the box's margin around it. cube 30 mm, bar 400 x 40 x 40 mm, the others public STEP parts. count the expected tetrahedra of the whole model before meshing, listed those of the part, listed_volume and left_out_volume the volume term of each side; seconds the run's wall time, mesh_s and structure_s of its parts. fitted: whether cad_limits.LEFT_OUT_VOLUME_S and LEFT_OUT_SURFACE_S were set on it; the others were run after. Three more were stopped by the mesher's own time limit (NIST FTC-07 twice, STC-07). second_order: the same at element order 2, where nothing is added.",
+ "measured": {
+  "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+  "cores": 4,
+  "runs": "one at a time",
+  "date": "2027-01-01 and 2027-01-02"
+ },
+ "runs": [
+  {"model": "cube", "kind": "modes", "element_order": 1, "air_mm": 35.0, "h_mm": 2.2016, "count": 478867.0, "listed": 14667.4, "listed_volume": 11977.0, "left_out_volume": 431616.0, "tetrahedra": 467721, "seconds": 47.0, "mesh_s": 44.231, "structure_s": 1.748, "fitted": true},
+  {"model": "cube", "kind": "modes", "element_order": 1, "air_mm": 35.0, "h_mm": 1.9346, "count": 699478.6, "listed": 21136.8, "listed_volume": 17652.5, "left_out_volume": 636142.7, "tetrahedra": 678068, "seconds": 65.7, "mesh_s": 62.548, "structure_s": 2.193, "fitted": true},
+  {"model": "cube", "kind": "modes", "element_order": 1, "air_mm": 4.0, "h_mm": 0.7499, "count": 699705.3, "listed": 326351.1, "listed_volume": 303157.8, "left_out_volume": 312948.7, "tetrahedra": 678224, "seconds": 159.0, "mesh_s": 69.789, "structure_s": 87.928, "fitted": true},
+  {"model": "nist_ftc_11_asme1_ap242-e2.stp", "kind": "structural", "element_order": 1, "air_mm": 20.0, "h_mm": 2.0085, "count": 349981.3, "listed": 33072.6, "listed_volume": 3000.2, "left_out_volume": 263528.8, "tetrahedra": 465134, "seconds": 55.6, "mesh_s": 50.603, "structure_s": 3.985, "fitted": true},
+  {"model": "nist_ftc_08_asme1_rc.stp", "kind": "structural", "element_order": 1, "air_mm": 60.0, "h_mm": 16.5224, "count": 299987.6, "listed": 135001.3, "listed_volume": 528.6, "left_out_volume": 25591.5, "tetrahedra": 576547, "seconds": 89.0, "mesh_s": 76.245, "structure_s": 11.249, "fitted": true},
+  {"model": "827-9999-904 rev c.stp", "kind": "modes", "element_order": 1, "air_mm": 40.0, "h_mm": 3.3867, "count": 399938.8, "listed": 24524.7, "listed_volume": 2787.2, "left_out_volume": 328265.2, "tetrahedra": 397963, "seconds": 41.8, "mesh_s": 38.539, "structure_s": 2.215, "fitted": true},
+  {"model": "nist_ctc_03_asme1_rc.stp", "kind": "modes", "element_order": 1, "air_mm": 80.0, "h_mm": 54.4636, "count": 299921.0, "listed": 148023.0, "listed_volume": 9.7, "left_out_volume": 2815.7, "tetrahedra": 500563, "seconds": 128.5, "mesh_s": 76.099, "structure_s": 50.888, "fitted": true},
+  {"model": "cube", "kind": "structural", "element_order": 1, "air_mm": 35.0, "h_mm": 1.9346, "count": 699478.6, "listed": 21136.8, "listed_volume": 17652.5, "left_out_volume": 636142.7, "tetrahedra": 678068, "seconds": 67.8, "mesh_s": 65.464, "structure_s": 1.014, "fitted": true},
+  {"model": "nist_ctc_03_asme1_rc.stp", "kind": "structural", "element_order": 1, "air_mm": 50.0, "h_mm": 47.3761, "count": 349934.3, "listed": 173069.3, "listed_volume": 14.8, "left_out_volume": 2744.1, "tetrahedra": 546146, "seconds": 120.0, "mesh_s": 83.728, "structure_s": 34.818, "fitted": false},
+  {"model": "nist_ctc_05_asme1_rd.stp", "kind": "modes", "element_order": 1, "air_mm": 100.0, "h_mm": 35.4681, "count": 299969.1, "listed": 128347.8, "listed_volume": 1346.9, "left_out_volume": 38608.0, "tetrahedra": 415050, "seconds": 75.4, "mesh_s": 52.372, "structure_s": 21.351, "fitted": false},
+  {"model": "nist_stc_10_asme1_ap242-e2.stp", "kind": "structural", "element_order": 1, "air_mm": 60.0, "h_mm": 12.9286, "count": 249980.4, "listed": 114621.5, "listed_volume": 412.5, "left_out_volume": 17519.6, "tetrahedra": 367358, "seconds": 61.8, "mesh_s": 50.585, "structure_s": 9.593, "fitted": false},
+  {"model": "bar", "kind": "structural", "element_order": 1, "air_mm": 60.0, "h_mm": 4.8659, "count": 599876.1, "listed": 33152.4, "listed_volume": 26298.1, "left_out_volume": 520701.9, "tetrahedra": 585417, "seconds": 55.8, "mesh_s": 53.199, "structure_s": 1.445, "fitted": false},
+  {"model": "nist_ftc_09_asme1_rd.stp", "kind": "modes", "element_order": 1, "air_mm": 30.0, "h_mm": 4.3343, "count": 399758.9, "listed": 36309.0, "listed_volume": 7932.6, "left_out_volume": 303654.5, "tetrahedra": 426660, "seconds": 48.9, "mesh_s": 43.738, "structure_s": 4.119, "fitted": false}
+ ],
+ "second_order": [
+  {"model": "cube", "kind": "modes", "element_order": 2, "air_mm": 35.0, "h_mm": 2.2016, "count": 478867.0, "listed": 14667.4, "listed_volume": 11977.0, "left_out_volume": 431616.0, "tetrahedra": 467721, "seconds": 67.0, "mesh_s": 41.448, "structure_s": 24.57, "fitted": true},
+  {"model": "cube", "kind": "modes", "element_order": 2, "air_mm": 4.0, "h_mm": 1.2878, "count": 149981.9, "listed": 67715.9, "listed_volume": 59852.0, "left_out_volume": 61785.0, "tetrahedra": 149851, "seconds": 298.8, "mesh_s": 22.017, "structure_s": 275.136, "fitted": true},
+  {"model": "nist_ftc_09_asme1_rd.stp", "kind": "modes", "element_order": 2, "air_mm": 50.0, "h_mm": 6.269, "count": 299831.7, "listed": 32421.1, "listed_volume": 2621.7, "left_out_volume": 215582.9, "tetrahedra": 340824, "seconds": 114.2, "mesh_s": 45.774, "structure_s": 67.143, "fitted": true}
+ ]
+}

@@ -53,6 +53,8 @@ def test_without_the_key_the_study_is_checked_as_before(native, kind):
 # linear in space, which elements of order 1 and 2 hold to rounding, at every node of the part.
 
 import base64
+import json
+from pathlib import Path
 
 import numpy as np
 
@@ -415,6 +417,56 @@ def test_the_estimate_counts_the_mesh_whole_and_the_elastic_solve_on_the_listed_
     assert listed.get("memory_margin") == (1.2 if order == 1 else None) and listed["time_margin"] == 1.2
     if order == 2:
         assert listed["unknowns"] == math.ceil(cad_limits.unknowns_before_meshing(share))
+
+
+@pytest.mark.parametrize("order, kind", [(1, "structural"), (1, "modes"), (2, "structural"), (2, "modes")])
+def test_the_time_of_a_first_order_listed_study_has_the_meshing_of_the_bodies_left_out(native, order, kind):
+    """Section 18.5: the part's own time, and at order 1 that of meshing the left-out bodies by their two terms. A list of
+    every body leaves none out."""
+    doc = _air_part(order)
+    study = dict(id="study99", name="Structure", kind=kind, **(dict(count=6) if kind == "modes" else {}), element_order=order,
+                 bodies=["body3"])
+    doc = dict(doc, studies=[study], **(dict(version=17) if kind == "modes" else {}))
+    out = cad_study.estimate(doc, "study99", 2.0)
+    assert out["ok"], out
+    checked = cad_study.check(doc, "study99", 2.0, None)
+    prepared = dict(checked["prepared"], doc=checked["model"])
+    whole, _ = cad_mesh.limits_before_meshing(prepared)
+    share, volume = cad_mesh.listed_share(prepared, ["body3"])
+    (solve,), _ = cad_study.solve_profile(checked)
+    part = (cad_limits.modes_time_s(solve, share, volume) if kind == "modes"
+            else cad_limits.expected_time_s([solve], share, once=True))
+    left, left_volume = whole - share, cad_mesh.counted_volume(prepared) - volume
+    assert 0 < left_volume < left
+    meshing = 1.2 * (0.10 * left_volume + 0.46 * (left - left_volume)) / 1000.0 if order == 1 else 0.0
+    assert out["time_s"] == math.ceil((part + meshing) * 10 - 1e-9) / 10, (out, part, meshing)
+    assert cad_limits.left_out_mesh_s(["transient_heat", "structural"], left, left_volume) == 0.0
+    assert cad_limits.left_out_mesh_s(["structural"], 0.0, 0.0) == 0.0
+
+
+def _left_out_time(run):
+    """The expected time of a run of cad_left_out_mesh_time.json, and without the meshing of the bodies left out."""
+    kind = run["kind"]
+    part = (cad_limits.modes_time_s(kind, run["listed"], run["listed_volume"]) if kind == "modes"
+            else cad_limits.expected_time_s([kind], run["listed"], once=True))
+    return part + cad_limits.left_out_mesh_s([kind], run["count"] - run["listed"], run["left_out_volume"]), part
+
+
+def test_every_measured_first_order_study_in_air_took_less_than_its_time():
+    data = json.loads((Path(__file__).parent / "data" / "cad_left_out_mesh_time.json").read_text(encoding="utf-8"))
+    runs = [(r["model"], r["kind"], r["seconds"], *_left_out_time(r)) for r in data["runs"]]
+    assert len(runs) == 13 and [r for r in runs if not r[2] < r[3] < 2 * r[2]] == []
+    assert all(r[4] < r[2] for r in runs)                    # every one of them was foreseen short of its time
+    assert sum(not r["fitted"] for r in data["runs"]) == 5
+
+
+def test_the_meshing_of_the_bodies_left_out_brings_no_warning_of_the_time_limit():
+    """At the most tetrahedra a mesh may have, whatever part is listed and however compact it is."""
+    top = cad_mesh.element_limits(["structural"])[1]
+    assert top == cad_mesh.element_limits(["modes"])[1] == 750_000
+    most = max(_left_out_time(dict(kind=kind, count=top, listed=listed, listed_volume=v * listed, left_out_volume=0.0))[0]
+               for kind in ("structural", "modes") for listed in range(1_000, top + 1, 1_000) for v in (0.0, 1.0))
+    assert most < 520 < cad_study.TIME_LIMIT_S
 
 
 def test_a_memory_limit_between_the_part_and_the_whole_refuses_only_the_unlisted_study(native, built, monkeypatch):
