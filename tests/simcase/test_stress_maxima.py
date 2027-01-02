@@ -156,6 +156,15 @@ def test_the_answer_is_the_same_to_the_bit(monkeypatch):
     assert json.dumps(one, default=str) == json.dumps(two, default=str)
 
 
+def test_a_failure_of_the_search_keeps_the_answer(monkeypatch):
+    def lost(*args):
+        raise RuntimeError("lost")
+    monkeypatch.setattr(stress_maxima, "find", lost)
+    result = solved(bar(1.5))
+    (told,) = [d.message for d in result.doc.diagnostics if d.code == "W-CHECK-FAILED"]
+    assert result.maximum_displacement > 0 and "Whether the largest stress has an upper limit was not checked" in told and not notes(result)
+
+
 def test_the_mesh_check_says_it_instead():
     d = bar(1.5)
     d["results"] = {"mesh_check": True}

@@ -160,6 +160,8 @@ series integrated term by term), and x0 carries F = −∫σ_xx dA. The errors e
 - Linear tetrahedra only; bending-dominated parts lock as in [the static kind](mechanics_thermoelastic3d.md#limitations).
 - The [fatigue life](fatigue_life.md) of the stored thermal cycle is on request (`results.fatigue`).
 - No loads besides the thermal strain; supports hold zero displacement only.
+- The deflection of a thin part that buckles is not solved; `W-THERMAL-BUCKLING` names the time at which it does
+  ([Buckling of a thin part](mechanics_thermoelastic3d.md#buckling-of-a-thin-part)).
 - The quasi-static solid neglects inertia: valid while the heat time scale is long against the structure's lowest
   period.
 - The stored history grows with times × mesh; the bound above refuses what would exceed about 400 MB of arrays.

@@ -40,7 +40,8 @@ here). The other two examples run without a study: `plate_laminate_reserve.json`
 100 K and then loaded, and `shell_laminate_cylinder.json`, a pressurised [0/90]s cylinder panel. The strengths in the
 examples are illustrative. OpenPhysics ships no strengths: give those measured for your material. **A reserve factor at a clamped edge comes out too high**,
 because it is read at the middle of the triangles: 1.757 in the plate example, 1.631 and 1.570 on 2 and 4 times the cells, about 1.51 at size 0; 10.77 in the
-cylinder example, 9.59 on 2.5 times the cells. Solve on two meshes and continue the line to size 0.
+cylinder example, 9.59 on 2.5 times the cells. Solve on two meshes and continue the line to size 0. [`W-EDGE-STRESS`](mechanics_shell.md#the-stress-at-a-side-or-a-corner) says it and
+estimates the factor at the edge: 1.51 and 9.02 in these two.
 
 ```python
 from simcase import Document, run

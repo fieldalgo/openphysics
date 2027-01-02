@@ -11,6 +11,7 @@ from galerkin.anisotropic_material import isotropic_elasticity_tensor
 from galerkin.buckling3d import solve_linear_buckling_3d
 from galerkin.kernels import BucklingTooLarge, thin_parts
 from galerkin.thermoelasticity3d import solve_thermoelasticity_3d
+from necked_bar import necked_bar
 
 COPPER = {"youngs_modulus": 117e9, "poisson_ratio": .34}
 ALPHA = 17e-6
@@ -258,7 +259,7 @@ def test_directional_material():
     alpha = np.array([ALPHA]*3 + [0.0]*3)
     found = thermal_buckling(mesh, **{**given, "linear_expansion_coefficient": alpha}, elasticity_tensor=tensor)
     assert found.factor == pytest.approx(thermal_buckling(mesh, **heated(mesh, fixed, 60.0)).factor, rel=1e-3)
-    assert thermal._lowest_modulus(mesh, None, tensor)[0] == pytest.approx(117e9)
+    assert thermal.lowest_modulus(mesh, None, tensor)[0] == pytest.approx(117e9)
 
 
 def test_a_directional_stiffness_is_factored_by_fronts(monkeypatch):
@@ -323,6 +324,137 @@ def test_a_narrow_strip_that_runs_into_a_wide_plate():
     stress[mesh.nodes[mesh.tets].mean(axis=1)[:, 0] > .1, 0, 0] = -1e-4*117e9
     found = thin_parts(mesh, stress=stress, youngs_modulus=117e9)
     assert found and .0005 < found[0].thickness < .001
+
+
+def frame(length, side, wall, keep, long=60):
+    """Part of a square tube along x, and a compression of 0.1 % in it: ``keep(x, y, z)`` of the middles of its cells, in parts of
+    its length and of its side. Its walls are one cell thick and its sides ten cells wide."""
+    block = box_mesh(1, 1, 1, long, 10, 10)
+    lines = np.concatenate([[0], np.linspace(wall, side - wall, 9), [side]])
+    at = np.rint(block.nodes*[long, 10, 10]).astype(int)
+    nodes = np.column_stack((at[:, 0]*length/long, lines[at[:, 1]], lines[at[:, 2]]))
+    middle = nodes[block.tets].mean(axis=1)
+    on_wall = np.abs(middle[:, 1:] - side/2).max(axis=1) > side/2 - wall
+    used, cells = np.unique(block.tets[on_wall & keep(middle[:, 0]/length, *(middle[:, 1:]/side).T)], return_inverse=True)
+    mesh = Mesh3D(nodes[used], cells.reshape(-1, 4))
+    stress = np.zeros((mesh.num_tets, 3, 3))
+    stress[:, 0, 0] = -1e-3*117e9
+    return thin_parts(mesh, stress=stress, youngs_modulus=117e9)[0].factor
+
+
+@pytest.mark.parametrize("length, side, wall, column", [(.3, .01, .001, True), (.3, .04, .0004, False)])
+def test_the_estimate_of_a_tube_is_that_of_its_section(length, side, wall, column):
+    """A strip 1 mm thick and 300 mm long buckles at 0.04 times this compression, a square tube of that wall at 5 times: as a column
+    of its second moment. A wide one buckles in its walls first, as plates 4 pi^2 / 12 (1 - nu^2) (t / b)^2."""
+    inner, outer = side - 2*wall, side
+    expected = (4*math.pi**2*(outer**4 - inner**4)/12/(outer**2 - inner**2)/length**2 if column
+                else 4*math.pi**2/12/(1 - .34**2)*(wall/side)**2)/1e-3
+    assert .5*expected < frame(length, side, wall, lambda x, y, z: x > -1) < 1.1*expected
+
+
+@pytest.mark.parametrize("keep", [
+    lambda x, y, z: (z > .9) | (z < .1) | (x < .02) | (x > .98),                          # two strips between end walls
+    lambda x, y, z: (z > .9) | (z < .1) | (y > .9) & ((x < .02) | (x > .98)),              # joined on one side only
+    lambda x, y, z: (z > .9) | (z < .1) | (np.abs(x*4 % 1 - .5) < .04) | (x < .02) | (x > .98),      # rungs between them
+    lambda x, y, z: ~((z > .9) & (np.abs(x - .5) < .01) & (np.abs(y - .5) < .3)),           # a hole one cell long in one wall
+    lambda x, y, z: (np.abs(x - .5) > .1) | (np.abs(y - .5) > .3) & (np.abs(z - .5) > .3),     # four corners left at windows
+    lambda x, y, z: (z > .9) | (z < .1) | (y > .9) | (y < .1) & (np.abs(x - .8) > .05)])     # a side wall with a gap
+def test_what_changes_along_it_is_judged_as_strips(keep):
+    """What the legs, the rungs and the edges of a window do by themselves comes first."""
+    assert frame(.1, .005, .0005, keep) < 1
+
+
+def test_three_strips_and_a_tube_with_a_fin_are_judged_as_strips():
+    block = box_mesh(.1, .01, .01, 50, 10, 20)
+    x, _, z = (block.nodes[block.tets].mean(axis=1)/[.1, .01, .01]).T
+    used, cells = np.unique(block.tets[(np.abs(z - .5) > .4) | (np.abs(z - .5) < .05) | (x < .02) | (x > .98)], return_inverse=True)
+    mesh = Mesh3D(block.nodes[used], cells.reshape(-1, 4))
+    stress = np.zeros((mesh.num_tets, 3, 3))
+    stress[:, 0, 0] = -1e-3*117e9
+    assert thin_parts(mesh, stress=stress, youngs_modulus=117e9)[0].factor < 1
+    block = box_mesh(.1, .02, .005, 50, 40, 10)                                 # a closed box of 5 mm and a fin of 15 mm
+    _, y, z = (block.nodes[block.tets].mean(axis=1)*1e3).T
+    for fin in (False, True):
+        used, cells = np.unique(block.tets[(y < 5) & ((y < .5) | (y > 4.5) | (z < .5) | (z > 4.5)) | fin & (z < .5)], return_inverse=True)
+        mesh = Mesh3D(block.nodes[used], cells.reshape(-1, 4))
+        stress = np.zeros((mesh.num_tets, 3, 3))
+        stress[:, 0, 0] = -1e-3*117e9
+        factor = thin_parts(mesh, stress=stress, youngs_modulus=117e9)[0].factor
+        assert factor < 1 if fin else factor > 5
+
+
+@pytest.mark.parametrize("kind, width, depth, wall, length, strain", [
+    ("channel", 20, 20, .5, 100, .604e-3), ("channel", 20, 20, .5, 300, .545e-3), ("channel", 20, 20, 1, 100, 2.38e-3),
+    ("channel", 20, 20, 1, 300, 2.18e-3), ("angle", 20, 20, .5, 100, .332e-3), ("angle", 20, 20, .5, 300, .247e-3),
+    ("angle", 20, 20, 1, 100, 1.31e-3), ("angle", 20, 20, 1, 300, .997e-3), ("tee", 20, 20, .5, 100, .464e-3),
+    ("tee", 20, 20, .5, 300, .383e-3), ("tee", 20, 20, 1, 100, 1.83e-3), ("tee", 20, 20, 1, 300, 1.48e-3),
+    ("channel", 20, 10, .5, 100, 2.00e-3), ("channel", 20, 10, .5, 300, 1.93e-3), ("channel", 10, 20, .5, 100, .673e-3),
+    ("channel", 10, 20, .5, 300, .612e-3), ("angle", 20, 10, .5, 100, .404e-3), ("angle", 20, 10, .5, 300, .308e-3)])
+def test_open_sections_are_not_held_for_stronger_than_they_are(kind, width, depth, wall, length, strain):
+    """``strain``: at which the section buckles between clamped ends, by ``thermal_buckling`` on a finer mesh (mm). An estimate as
+    for a wall held along both edges was 2 to 7 times that, so that nothing was said where the check is too large."""
+    lines = [np.unique(np.concatenate([np.linspace(0, size, 7), *edges])) for size, edges in
+             ((width, ([wall, width - wall], [(width - wall)/2, (width + wall)/2] if kind == "tee" else [])), (depth, ([wall],)))]
+    block = box_mesh(1, 1, 1, 30, len(lines[0]) - 1, len(lines[1]) - 1)
+    at = np.rint(block.nodes*[30, len(lines[0]) - 1, len(lines[1]) - 1]).astype(int)
+    nodes = np.column_stack((at[:, 0]*length/30, lines[0][at[:, 1]], lines[1][at[:, 2]]))
+    _, y, z = nodes[block.tets].mean(axis=1).T
+    web = {"channel": (y < wall) | (y > width - wall), "angle": y < wall, "tee": np.abs(y - width/2) < wall/2}[kind]
+    used, cells = np.unique(block.tets[web | (z < wall)], return_inverse=True)
+    mesh = Mesh3D(nodes[used]*1e-3, cells.reshape(-1, 4))
+    stress = np.zeros((mesh.num_tets, 3, 3))
+    stress[:, 0, 0] = -2e-3*117e9
+    first = thin_parts(mesh, stress=stress, youngs_modulus=117e9)[0]
+    assert first.profile and .05 < first.factor*2e-3/strain < 1
+
+
+def test_layers_are_not_one_section():
+    """A foil in soft coats has a deep cross section and is held by nothing."""
+    mesh, given = layered((.001, .0003, .001), (3e6, 117e9, 3e6), 30.0)
+    assert not any(part.profile for part in parts_of(mesh, given))
+
+
+@pytest.mark.parametrize("bar, neck", [(.2, (.003, .001, .0002)), (.1, (.006, .002, .0002)), (.05, (.003, .001, .0002))])
+def test_bars_that_a_neck_joins_buckle_as_one(bar, neck):
+    """The neck bends like a hinge: each bar alone, and the neck alone, hold up to 1.8 times the temperature at which they buckle."""
+    mesh, bars = necked_bar(bar, neck, (.003, .001))
+    fixed = held(mesh, lambda x: (x[:, 0] < 1e-9) | (x[:, 0] > x[:, 0].max() - 1e-9))
+    warm = heated(mesh, fixed, 10.0*bars)
+    factor = thermal.thermal_buckling(mesh, (), **warm).factor
+    assert parts_of(mesh, heated(mesh, fixed, 11.0*factor*bars))
+
+
+def test_an_expansion_bounds_what_a_neck_takes_up():
+    """Without a solve: bars of 100 mm that warm by what buckles the neck between them, on the neck's own warmth alone 0.8 or less."""
+    mesh, bars = necked_bar(.1, (.003, .001, .0002), (.03, .02))
+    fixed = held(mesh, lambda x: (x[:, 0] < 1e-9) | (x[:, 0] > x[:, 0].max() - 1e-9))
+    expansion = 10*17e-6*thermal.thermal_buckling(mesh, (), **heated(mesh, fixed, 10.0*bars)).factor
+    screen = thermal.BucklingScreen(mesh, 2*expansion, youngs_modulus={"a": 117e9})
+    assert screen.bound(expansion=expansion) > 1
+    for _, part, length, _, least, _ in screen.levels:
+        if length.max() < .004:
+            assert (np.bincount(part, least)*thermal.MOVED*expansion).max() < .8
+
+
+def test_strips_on_two_sides_of_a_block_are_two_parts():
+    """The block's faces are in small triangles, each narrower than the strips are thick."""
+    box = box_mesh(.06, .01, .02, 30, 5, 20)
+    middle = box.nodes[box.tets].mean(axis=1)
+    kept = (np.abs(middle[:, 0] - .03) < .01) | (middle[:, 2] < .002)
+    used, tets = np.unique(box.tets[kept], return_inverse=True)
+    screen = thermal.BucklingScreen(Mesh3D(box.nodes[used], tets.reshape(-1, 4)), .05, youngs_modulus=1e11)
+    thin = [length for mine, _, length, *_ in screen.levels if screen.layers.thickness[mine].max() < .0021]
+    assert thin and all(np.all(length < .025) for length in thin)
+
+
+def test_an_arch_is_a_strip():
+    """Its faces rise by 40 thicknesses along the part, and its cross section is flat all the same."""
+    mesh, _ = strip(.1, .01, .0005, (40, 4, 1))
+    stress = np.zeros((mesh.num_tets, 3, 3))
+    stress[:, 0, 0] = -1e-3*117e9
+    bent = Mesh3D(mesh.nodes + np.outer(.02*np.sin(math.pi*mesh.nodes[:, 0]/.1), [0, 0, 1]), mesh.tets)
+    flat, arch = (thin_parts(one, stress=stress, youngs_modulus=117e9)[0].factor for one in (mesh, bent))
+    assert arch < 2*flat
 
 
 def test_cut_elements_fill_the_mesh():

@@ -1319,10 +1319,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-THERMAL-BUCKLING of mechanics.thermoelastic3d (a thin part that buckles below its temperature): 477 and 337 until then.
     # W-SEPARATED-COARSE of the CAD studies (a separated pair the mesh does not part on more than 10 % of its area):
     # 478 and 338 until then.
-    # I-STRESS-UNBOUNDED of the 3D elastic documents (the largest stress at an edge without an upper limit): 479 and 74 until then.
-    assert len(codes) == 480
+    # W-EDGE-STRESS of static plates and shells (a stress or reserve factor read beside a side): 479 and 339 until then.
+    # I-STRESS-UNBOUNDED of the 3D elastic documents (the largest stress at an edge without an upper limit): 480 and 74 until then.
+    assert len(codes) == 481
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 66
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 339
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 340
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 75
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])

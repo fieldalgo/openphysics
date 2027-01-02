@@ -14,10 +14,13 @@ meshes (``listed_lines``). docs/packages/simcase/mesh_check.md holds the contrac
 from __future__ import annotations
 
 from dataclasses import dataclass
+from fractions import Fraction
 from functools import lru_cache
 import math
 
 import numpy as np
+
+from .diagnostics import guarded_check
 
 CODE = "I-STRESS-UNBOUNDED"
 #: the largest stress is at an edge within this many of its tetrahedron's longest edges
@@ -384,6 +387,17 @@ def _even(given: Body, stress, tet) -> bool:
     return bool(around.min() >= (1 - EVEN) * around.max())
 
 
+def _unit(doc) -> tuple:
+    """(the document's length unit in m, its name)."""
+    from . import mesh_file
+    if mesh_file.is_file(doc.component):
+        from physmat import units
+        name = mesh_file.of(doc).about["length_unit"]
+        return float(Fraction(units.length_to_pm(1, name).picometres, 10 ** 12)), name
+    return 1e-12 * float(doc.component.pm_per_unit), doc.component.length_unit
+
+
+@guarded_check("Whether the largest stress has an upper limit")
 def note(doc, mesh, kwargs, stress, load_mesh=None, joined=(), cuts=()) -> None:
     """``I-STRESS-UNBOUNDED`` of a run whose largest stress is that of ``stress``, one value for each tetrahedron of ``mesh``;
     nothing in a document with ``results.mesh_check``, which judges the same from two meshes."""
@@ -393,12 +407,11 @@ def note(doc, mesh, kwargs, stress, load_mesh=None, joined=(), cuts=()) -> None:
     if edge is None:
         return
     from physmat.units import Diagnostic
-    component = doc.component
-    unit = 1e-12 * float(component.pm_per_unit)
+    unit, name = _unit(doc)
     place = ", ".join(f"{v / unit:.4g}" for v in edge.ends.mean(axis=0))
     grows = ("slowly, as the logarithm of the element size" if edge.exponent is None else
              f"by about {100 * (2 ** (1 - edge.exponent) - 1):.2g} % with each halving of the elements there")
     doc.diagnostics.append(Diagnostic(CODE, f"physics.{next(iter(doc.si['physics']))}", (
-        f"the largest stress stands at {_KINDS[edge.kind]}, near ({place}) {component.length_unit}, where the exact stress has no "
+        f"the largest stress stands at {_KINDS[edge.kind]}, near ({place}) {name}, where the exact stress has no "
         f"upper limit: it grows {grows}. It tells how small the elements are, not how strong the part is. Read the stress at a "
         "stated distance from that edge, the displacement or the reaction force, or give the edge its real rounding")))

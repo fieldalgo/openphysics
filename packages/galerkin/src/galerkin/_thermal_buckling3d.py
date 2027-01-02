@@ -23,16 +23,32 @@ from .core.solve import out_of_memory, splu
 from .mesh3d import Mesh3D, sorted_triple
 from .quadratic_mesh3d import TET10_EDGES, QuadraticMesh3D
 
-__all__ = ["BucklingTooLarge", "ThermalBuckling", "ThinPart", "thermal_buckling", "thin_parts"]
+__all__ = ["BucklingScreen", "BucklingTooLarge", "ThermalBuckling", "ThinPart", "highest_strain", "lowest_modulus",
+           "thermal_buckling", "thin_parts"]
 
 #: a strain of LEAST_COEFFICIENT (thickness / length)^2 buckles no part. A strip with pinned ends takes pi^2 / 12 = 0.82 and one
 #: with clamped ends pi^2 / 3, where the length is the strip's; the margin is for a compression that is uneven
 LEAST_COEFFICIENT = 0.5
 CLAMPED_COEFFICIENT = math.pi**2 / 3
+#: of a free expansion, what a part shortens by at most, over that of the whole body: its two ends each move with a neighbour
+MOVED = 2.0
+#: a step between two thin parts is a face that turns by less than this, here as the cosine of 30 degrees
+TURN = math.cos(math.pi / 6)
 #: a neighbour this many times softer does not bend with a layer: the layer's thickness ends there
 SOFTER = 10.0
 #: the wave numbers looked at, as multiples of the lowest one of a part
 WAVES = 2.0 ** np.arange(0, 9, 0.5)
+#: the outline of a closed wall is longer outside than inside by 2 pi thicknesses round a tube and 8 round a box: beyond this it
+#: has a fin
+OUTLINES = 10.0
+#: a part is cut across at most this many times; one that would need twice as many counts as a strip
+MOST_CUTS = 1000
+#: the outlines of one cross section have the same length at every cut but for this
+SAME = 1.05
+#: a solid whose materials differ more than this in Young's modulus is not read as one cross section
+ALIKE = 2.0
+#: the strain at which a wall buckles, over (thickness / width)^2: held along both edges by its neighbours, and along one
+CLOSED, OPEN = 3.6, 0.37
 #: the start of a ray on its face: off the centroid, from which a ray in a structured mesh runs along faces and edges
 RAY_START = np.array([0.31, 0.33, 0.36])
 #: the largest system that is factored, in displacement unknowns and in the numbers a factorization by fronts holds at once, and the
@@ -69,14 +85,17 @@ class BucklingTooLarge(ValueError):
 class ThinPart:
     """A thin part under compression, or a layer of one between much softer ones. In metres: ``thickness``, that of a plate of one
     material that bends and stretches as the part does, ``length``, its largest extent, and ``element``, the length of the elements
-    along it. ``strain`` is the mean compressive stress through the thickness over Young's modulus, and ``factor`` the factor on the
-    load at which a strip of these sizes with clamped ends buckles, with the support of softer layers."""
+    along it. ``strain`` is the mean compressive stress through the thickness over Young's modulus, and ``factor`` an estimate of the
+    factor on the load at which the part buckles with clamped ends: as a strip, with the support of softer layers, or, where it has one
+    cross section all along, such as a tube, a box or an angle, as a column of that section or by its walls. ``profile``: whether it
+    is such an estimate."""
 
     thickness: float
     length: float
     element: float
     strain: float
     factor: float
+    profile: bool = False
 
     def excess(self) -> float:
         """How much too high a factor can be for a mode that this part's compression can drive: none has a shorter wave than
@@ -92,15 +111,18 @@ def _excess(wave, flat):
 
 @dataclass(frozen=True)
 class ThermalBuckling:
-    """``factor``: of the temperature change from the stress-free temperature, at which the solid buckles with every other load as it
-    is; infinite when it does not below ``HIGHEST``. ``at_most``: the mesh is so coarse that the real factor may be far lower.
-    ``loads_alone``: the other loads buckle it without any temperature change; ``factor`` is then 0. ``where``: the point (3,) in metres that moves most."""
+    """``factor``: of the temperature change from the stress-free temperature, at which the solid buckles with every other load as
+    it is; infinite when it does not below ``HIGHEST``. ``at_most``: the mesh is so coarse that the real factor may be far lower.
+    ``loads_alone``: the other loads buckle it without any temperature change; ``factor`` is then 0. ``where``: the point (3,) in
+    metres that moves most. ``least``: the factor is at least this, by the bound on the error of the elements; given when it is
+    not below 1."""
 
     factor: float
     loads_alone: bool
     at_most: bool
     where: np.ndarray | None
     unknowns: int
+    least: float = 0.0
 
 
 # ------------------------------------------------------------------------------------------------ thin parts under compression
@@ -167,11 +189,11 @@ def _walk(nodes, tets, neighbours, cells, entry, start, direction, far, goes_on)
 
 class _Layers:
     """The layers of a solid seen from ``slots``, its exterior faces and the faces of each material towards a much softer one,
-    straight inwards: the arrays ``thickness`` (bending, see ``ThinPart``; infinite where the solid is not thin), ``strain``,
+    straight inwards: the arrays ``thickness`` (bending, see ``ThinPart``; infinite where the solid is not thin),
     ``stretch`` (N/m, Young's modulus through the thickness), ``area``, ``element``, and of the softer layers on the two sides
-    ``modulus`` and ``depth`` (2, F)."""
+    ``modulus`` and ``depth`` (2, F); ``strains`` of a stress."""
 
-    def __init__(self, nodes, tets, far, stress, young):
+    def __init__(self, nodes, tets, far, young):
         neighbours = _neighbours(tets, len(nodes))
         here = np.repeat(young[:, None], 4, axis=1)
         self.mixed = young.max() > SOFTER * young.min()
@@ -179,6 +201,7 @@ class _Layers:
         between = ~outside & (young[neighbours] * SOFTER < here) if self.mixed else np.zeros_like(outside)
         cells, opposite = np.nonzero(outside | between)
         self.faces = tets[cells[:, None], OPPOSITE[opposite]]
+        self.outside = self.faces[outside[cells, opposite]]
         p = nodes[self.faces]
         normal = np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0])
         size = np.linalg.norm(normal, axis=1)
@@ -192,19 +215,18 @@ class _Layers:
                                      lambda ray, cell: young[cell] * SOFTER >= own[ray])
         found = np.isfinite(length) & (length > 0)
         count = len(cells)
-        self.thickness, self.strain, self.stretch = np.full(count, np.inf), np.zeros(count), np.zeros(count)
+        self.thickness, self.stretch, self.passes = np.full(count, np.inf), np.zeros(count), []
         self.modulus, self.depth = np.zeros((2, count)), np.zeros((2, count))
         if not found.any():
             return
-        force, moments = np.zeros((count, 3, 3)), np.zeros((count, 3))
+        moments = np.zeros((count, 3))
         for ray, cell, low, high in passes:
             on = found[ray]
             ray, cell, low, high = ray[on], cell[on], low[on], high[on]
-            force[ray] += (high - low)[:, None, None] * stress[cell]
+            self.passes.append((ray, cell, high - low))
             moments[ray] += young[cell][:, None] * np.stack((high - low, (high**2 - low**2) / 2, (high**3 - low**3) / 3), axis=1)
         whole, first, second = moments[found].T
         self.thickness[found] = np.sqrt(np.maximum(12 * (second - first**2 / whole) / whole, 0))
-        self.strain[found] = np.maximum(-np.linalg.eigvalsh(force[found])[:, 0], 0) / whole
         self.stretch[found] = whole
         if not between.any():
             return
@@ -222,6 +244,17 @@ class _Layers:
         other = np.where(found, row[ends], -1)
         self.modulus[1], self.depth[1] = (np.where(other >= 0, one[0, other], 0.0) for one in (self.modulus, self.depth))
 
+    def strains(self, stress):
+        """(F,) the largest compressive principal value of the mean of ``stress`` (T, 3, 3) through each layer, over the mean of
+        Young's modulus: a part that only bends has none."""
+        force = np.zeros((len(self.thickness), 3, 3))
+        for ray, cell, length in self.passes:
+            force[ray] += length[:, None, None] * stress[cell]
+        found = np.isfinite(self.thickness)
+        strain = np.zeros(len(found))
+        strain[found] = np.maximum(-np.linalg.eigvalsh(force[found])[:, 0], 0) / self.stretch[found]
+        return strain
+
     def critical(self, mine, wave):
         """The least compressive strain that buckles each of the faces ``mine`` with a wave number of at least ``wave``: the
         bending of the layer, and half of what the softer layers beside it hold against a wave on their surface (an elastic layer
@@ -237,7 +270,7 @@ class _Layers:
         return best
 
 
-def _lowest_modulus(mesh, youngs_modulus, elasticity_tensor):
+def lowest_modulus(mesh, youngs_modulus=None, elasticity_tensor=None):
     """(T,) Young's modulus, the lowest along x, y and z of a directional material."""
     if elasticity_tensor is None:
         return np.broadcast_to(region_property(mesh, youngs_modulus, "youngs_modulus", positive=True), mesh.num_tets)
@@ -247,50 +280,215 @@ def _lowest_modulus(mesh, youngs_modulus, elasticity_tensor):
     return lowest[which.ravel()]
 
 
-def thin_parts(mesh, *, stress, youngs_modulus=None, elasticity_tensor=None) -> list:
-    """The thin parts of a ``Mesh3D`` that are under so much compression that they may buckle, the nearest to buckling first; an empty
-    list for a solid that cannot, without a solve. ``stress``: (T, 3, 3) Pa.
+def _cut(tets, outside, above):
+    """A plane through the solid: ``(pieces, loops, ends)``, how many pieces of the solid it cuts, for each exterior face it cuts the
+    number of its outline, and the two mesh edges (S, 2, 2) between which the cut of that face runs. ``above``: (N,) whether each
+    node is on the one side."""
+    count = len(above)
+
+    def joined(simplices, pairs):
+        """The simplices that share a cut edge, numbered by group, and the cut edges of each as keys (-1: not cut)."""
+        ends = simplices[:, pairs]
+        keys = np.where(above[ends[:, :, 0]] != above[ends[:, :, 1]], ends.min(axis=2) * count + ends.max(axis=2), -1)
+        row, column = np.nonzero(keys >= 0)
+        edges, which = np.unique(keys[row, column], return_inverse=True)
+        graph = coo_matrix((np.ones(len(row)), (row, len(simplices) + which.ravel())), shape=(len(simplices) + len(edges),) * 2)
+        return np.unique(connected_components(graph, directed=False)[1][:len(simplices)], return_inverse=True)[1].ravel(), keys
+    side = above[tets]
+    crossed = tets[side.any(axis=1) & ~side.all(axis=1)]
+    pieces = joined(crossed, np.array([(0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (2, 3)]))[0].max(initial=-1) + 1
+    side = above[outside]
+    faces = outside[side.any(axis=1) & ~side.all(axis=1)]
+    loops, keys = joined(faces, np.array([(0, 1), (0, 2), (1, 2)]))
+    two = np.sort(keys, axis=1)[:, 1:]                                          # a plane cuts two of the three edges of a face
+    return pieces, loops, np.stack((two // count, two % count), axis=2)
+
+
+def _profile(nodes, tets, outside, mine, thickness, known):
+    """The least strain that buckles a part of one cross section with clamped ends: as a column, 4 pi^2 (r / L)^2 with the radius
+    of gyration r, or its walls as plates as wide as the section, ``CLOSED`` (t / w)^2 in a tube or a box and ``OPEN`` (t / w)^2,
+    for a wall with a free edge, in any other, where the two act together. 0 for a part without one.
+
+    The solid is cut across the part, whose nodes are ``mine``, at every ``thickness`` along it. Every cut must be one piece with
+    the same outlines: one, or two, one within the other, whose lengths differ by no more than those of a closed wall do. Legs
+    side by side, a frame, a window and a tube with a fin thus leave it the strip it would be without the rest, which buckles
+    first. ``known``: a dict that keeps the answers, since the faces within and without a tube are two parts."""
+    centred = nodes[mine] - nodes[mine].mean(axis=0)
+    along = np.linalg.eigh(centred.T @ centred)[1][:, 2]
+    along = along * np.sign(along[np.argmax(np.abs(along))])
+    place = nodes @ along
+    key = (*np.round(along, 2), *np.round(np.array([place[mine].min(), place[mine].max(), thickness]) / thickness, 1))
+    if key not in known:
+        known[key] = _profile_strain(nodes, tets, outside, place, place[mine].min(), place[mine].max(), thickness)
+    return known[key]
+
+
+def _profile_strain(nodes, tets, outside, place, low, high, thickness):
+    """``_profile`` between ``low`` and ``high`` of ``place`` (N,), the nodes' coordinate along the part."""
+    whole = high - low
+    count = max(3, math.ceil(whole / thickness))
+    if count > 2 * MOST_CUTS:
+        return 0.0
+    count = min(count, MOST_CUTS)
+    least, widest, outlines = math.inf, 0.0, []
+    places = np.linspace(low + 1e-3 * whole, high - 1e-3 * whole, count)
+    # the middle first: most parts that are no tube are told by it
+    for at in np.roll(places, -(len(places) // 2)):
+        pieces, loops, ends = _cut(tets, outside, place > at)
+        if pieces != 1 or loops.max(initial=-1) not in (0, 1):
+            return 0.0
+        a, b = nodes[ends[:, :, 0]], nodes[ends[:, :, 1]]
+        share = ((at - place[ends[:, :, 0]]) / (place[ends[:, :, 1]] - place[ends[:, :, 0]]))[:, :, None]
+        points = a + share * (b - a)
+        length = np.linalg.norm(points[:, 1] - points[:, 0], axis=1)
+        middle = points.mean(axis=1)
+        outline = np.sort(np.bincount(loops, length))
+        outlines.append(outline)
+        if len(outline) != len(outlines[0]) or np.any(np.max(outlines, axis=0) > SAME * np.min(outlines, axis=0)):
+            return 0.0
+        if len(outline) == 2 and outline[1] - outline[0] > OUTLINES * thickness:
+            return 0.0
+        middle = middle - np.average(middle, axis=0, weights=length)
+        _, second, largest = np.linalg.eigvalsh((middle * length[:, None]).T @ middle / length.sum())
+        least, widest = min(least, second), max(widest, largest)
+    if not least > thickness**2:                                               # flat: a strip
+        return 0.0
+    column, wall = 4 * math.pi**2 * least / whole**2, thickness**2 / (8 * widest)
+    if len(outlines[0]) == 2:
+        return float(min(column, CLOSED * wall))
+    return float(1 / (1 / column + 1 / (OPEN * wall)))                         # it turns as it bends: lower than either
+
+
+def highest_strain(stress, young) -> float:
+    """At least the largest compressive principal stress of any cell over its modulus: a row's sum (Gershgorin), which needs no
+    eigenvalues."""
+    xx, yy, zz = (stress[:, k, k] for k in range(3))
+    xy, xz, yz = (np.abs(stress[:, a, b]) for a, b in ((0, 1), (0, 2), (1, 2)))
+    return float(np.max(np.maximum(np.maximum(xy + xz - xx, xy + yz - yy), xz + yz - zz) / young, initial=0.0))
+
+
+def _steps(nodes, layers, others, level):
+    """(S, 2) pairs of nodes that the faces ``others``, those of no thin part, join where they are the face of a step between two
+    thicknesses: faces that lie in one surface make one, and it is no wider than ``level``."""
+    if not len(others):
+        return np.empty((0, 2), dtype=np.int64)
+    faces, count = layers.faces[others], len(nodes)
+    p = nodes[faces]
+    normal = np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0])
+    normal /= np.linalg.norm(normal, axis=1)[:, None]
+    edges = np.sort(faces[:, [(0, 1), (1, 2), (0, 2)]].reshape(-1, 2), axis=1)
+    key = edges[:, 0] * count + edges[:, 1]
+    order = np.argsort(key, kind="stable")
+    same = np.flatnonzero(key[order[1:]] == key[order[:-1]])
+    a, b = order[same] // 3, order[same + 1] // 3
+    flat = np.abs(np.einsum("fi,fi->f", normal[a], normal[b])) > TURN
+    graph = coo_matrix((np.ones(int(flat.sum())), (a[flat], b[flat])), shape=(len(faces),) * 2)
+    patch = connected_components(graph, directed=False)[1]
+    low, high = np.full((patch.max() + 1, 3), np.inf), np.full((patch.max() + 1, 3), -np.inf)
+    for corner in range(3):
+        np.minimum.at(low, patch, p[:, corner])
+        np.maximum.at(high, patch, p[:, corner])
+    narrow = (np.bincount(patch, layers.area[others]) <= level * np.linalg.norm(high - low, axis=1))[patch]
+    return faces[narrow][:, [(0, 1), (0, 2)]].reshape(-1, 2)
+
+
+class BucklingScreen:
+    """Where a ``Mesh3D`` may buckle, for one stress after another and without a solve.
 
     From every exterior face the thickness is measured straight through the solid, so that a thin plate between thick blocks is
     found, and from every face of a material towards one at least ``SOFTER`` times softer, so that a foil on a pad is. Faces up to a
-    thickness that hang together make a part, for each halving of the thickness. A part is returned when its compressive strain is, as
-    a mean over its area, at least what buckles it with a margin (``LEAST_COEFFICIENT``)."""
-    nodes, tets = np.asarray(mesh.nodes, dtype=float), np.asarray(mesh.tets, dtype=np.int64)
-    stress, young = np.asarray(stress, dtype=float), np.asarray(_lowest_modulus(mesh, youngs_modulus, elasticity_tensor))
-    # a compressive principal stress is at most what a row sums to (Gershgorin), which needs no eigenvalues
-    xx, yy, zz = (stress[:, k, k] for k in range(3))
-    xy, xz, yz = (np.abs(stress[:, a, b]) for a, b in ((0, 1), (0, 2), (1, 2)))
-    highest = float(np.max(np.maximum(np.maximum(xy + xz - xx, xy + yz - yy), xz + yz - zz) / young, initial=0.0))
-    if not highest > 0:
-        return []
-    far = float(np.linalg.norm(np.ptp(nodes, axis=0))) * math.sqrt(highest / LEAST_COEFFICIENT)
-    layers = _Layers(nodes, tets, far, stress, young)
-    found, level, least = [], far, layers.thickness.min(initial=np.inf)
-    while level >= least:
-        mine = np.flatnonzero(layers.thickness <= level)
-        ends, area = layers.faces[mine], layers.area[mine]
-        graph = coo_matrix((np.ones(2 * len(mine)), (np.repeat(ends[:, 0], 2), ends[:, 1:].ravel())), shape=(len(nodes),) * 2)
-        part = np.unique(connected_components(graph, directed=False)[1][ends[:, 0]], return_inverse=True)[1].ravel()
-        count = part.max() + 1
-        low, high = np.full((count, 3), np.inf), np.full((count, 3), -np.inf)
+    thickness that hang together make a part, for each halving of the thickness, and so do those with a step between them. ``highest``: the largest compressive strain of
+    the stresses to come (``highest_strain``); a part too thick to buckle at it is not looked for."""
+
+    def __init__(self, mesh, highest, *, youngs_modulus=None, elasticity_tensor=None):
+        self.nodes, self.tets = np.asarray(mesh.nodes, dtype=float), np.asarray(mesh.tets, dtype=np.int64)
+        self.young = np.asarray(lowest_modulus(mesh, youngs_modulus, elasticity_tensor))
+        self.levels, self.profiles = [], {}
+        if not highest > 0:
+            return
+        far = float(np.linalg.norm(np.ptp(self.nodes, axis=0))) * math.sqrt(highest / LEAST_COEFFICIENT)
+        layers = self.layers = _Layers(self.nodes, self.tets, far, self.young)
+        self.size = float(np.linalg.norm(np.ptp(self.nodes, axis=0)))
+        level, least = far, layers.thickness.min(initial=np.inf)
+        while level >= least:
+            mine = np.flatnonzero(layers.thickness <= level)
+            ends = layers.faces[mine]
+            graph = coo_matrix((np.ones(2 * len(mine)), (np.repeat(ends[:, 0], 2), ends[:, 1:].ravel())), shape=(len(self.nodes),) * 2)
+            label = connected_components(graph, directed=False)[1]
+            length = self._level(mine, label[ends[:, 0]])
+            # a neck between two bars bends like a hinge, and the three buckle as one: thin parts on the two sides of a step
+            steps = _steps(self.nodes, layers, np.flatnonzero(~(layers.thickness <= level)), level)
+            if steps.size:
+                row = np.concatenate((ends[:, 0], ends[:, 0], steps[:, 0]))
+                graph = coo_matrix((np.ones(len(row)), (row, np.concatenate((ends[:, 1], ends[:, 2], steps[:, 1])))), shape=graph.shape)
+                whole = connected_components(graph, directed=False)[1][ends[:, 0]]
+                longest = np.zeros(len(self.nodes))
+                np.maximum.at(longest, whole, length)
+                self._level(mine, whole, longest)
+            level /= 2
+
+    def _level(self, mine, label, longest=None):
+        """Add the parts of the faces ``mine``, those of one ``label`` being one, and give each face the length of its part.
+        ``longest``: for each label a length; only parts longer than it are added."""
+        layers, ends = self.layers, self.layers.faces[mine]
+        part = np.unique(label, return_inverse=True)[1].ravel()
+        low, high = np.full((part.max() + 1, 3), np.inf), np.full((part.max() + 1, 3), -np.inf)
         for corner in range(3):
-            np.minimum.at(low, part, nodes[ends[:, corner]])
-            np.maximum.at(high, part, nodes[ends[:, corner]])
+            np.minimum.at(low, part, self.nodes[ends[:, corner]])
+            np.maximum.at(high, part, self.nodes[ends[:, corner]])
         length = np.linalg.norm(high - low, axis=1)
-        whole = np.bincount(part, area)
+        each = length[part]
+        if longest is not None:
+            more = each > SAME * longest[label]
+            if not more.any():
+                return each
+            kept, part = np.unique(part[more], return_inverse=True)
+            mine, part, length = mine[more], part.ravel(), length[kept]
+        area = layers.area[mine]
+        share = area / np.bincount(part, area)[part]
+        # a face's share of the demand of its part, for each unit of its strain
+        least_of, clamped_of = (share / layers.critical(mine, math.sqrt(12 * coefficient) / length[part])
+                                for coefficient in (LEAST_COEFFICIENT, CLAMPED_COEFFICIENT))
+        self.levels.append((mine, part, length, share, least_of, clamped_of))
+        return each
 
-        def mean(value):
-            return np.bincount(part, area * value) / whole
+    def bound(self, stress=None, expansion=None) -> float:
+        """At least the inverse of the factor on ``stress`` (T, 3, 3) Pa at which the solid buckles, as far as the margin of
+        ``LEAST_COEFFICIENT`` goes: below 1 it does not. ``expansion``: for the stress of any temperature whose free expansion is at
+        most this strain. What long neighbours expand by may all go into a short part between them."""
+        if not self.levels:
+            return 0.0
+        if stress is None:
+            return max(float((np.bincount(part, least) * MOVED * expansion * self.size / length).max())
+                       for _, part, length, _, least, _ in self.levels)
+        strains = self.layers.strains(np.asarray(stress, dtype=float))
+        return max(float(np.bincount(part, least * strains[mine]).max()) for mine, part, _, _, least, _ in self.levels)
 
-        def demand(coefficient):
-            return mean(layers.strain[mine] / layers.critical(mine, math.sqrt(12 * coefficient) / length[part]))
-        reached = demand(LEAST_COEFFICIENT) >= 1
-        if reached.any():
-            clamped = demand(CLAMPED_COEFFICIENT)
-            table = np.column_stack((mean(layers.thickness[mine]), length, mean(layers.element[mine]), mean(layers.strain[mine]), 1 / clamped))
-            found += [ThinPart(*map(float, row)) for row in table[reached]]
-        level /= 2
-    return sorted(found, key=lambda one: one.factor)
+    def parts(self, stress) -> list:
+        """The thin parts that are under so much compression that they may buckle, the nearest to buckling first: those whose
+        compressive strain is, as a mean over the area, at least what buckles them with a margin (``LEAST_COEFFICIENT``)."""
+        if not self.levels:
+            return []
+        layers, strains, found = self.layers, self.layers.strains(np.asarray(stress, dtype=float)), []
+        alike = ALIKE * float(self.young.min()) >= float(self.young.max())
+        for mine, part, length, share, least, clamped in self.levels:
+            strain = strains[mine]
+            thickness, element, mean, demand = (np.bincount(part, value) for value in (
+                share * layers.thickness[mine], share * layers.element[mine], share * strain, clamped * strain))
+            for k in np.flatnonzero(np.bincount(part, least * strain) >= 1):
+                here = mine[part == k]
+                own = _profile(self.nodes, self.tets, layers.outside, np.unique(layers.faces[here]), float(layers.thickness[here].min()),
+                               self.profiles) if alike else 0.0
+                found.append(ThinPart(float(thickness[k]), float(length[k]), float(element[k]), float(mean[k]),
+                                      max(1 / float(demand[k]), own / float(mean[k])), own > 0))
+        return sorted(found, key=lambda one: one.factor)
+
+
+def thin_parts(mesh, *, stress, youngs_modulus=None, elasticity_tensor=None) -> list:
+    """``BucklingScreen.parts`` of one ``stress`` (T, 3, 3) Pa: an empty list for a solid that cannot buckle under it."""
+    stress = np.asarray(stress, dtype=float)
+    highest = highest_strain(stress, np.asarray(lowest_modulus(mesh, youngs_modulus, elasticity_tensor)))
+    return BucklingScreen(mesh, highest, youngs_modulus=youngs_modulus, elasticity_tensor=elasticity_tensor).parts(stress)
 
 
 # ------------------------------------------------------------------------------------------------ the factor
@@ -443,14 +641,14 @@ def _once(linear, quadratic, value, temperature, load, material, expansion, most
 
 def thermal_buckling(mesh, parts, *, temperature, stress_free_temperature, linear_expansion_coefficient, prescribed_displacement,
                      youngs_modulus=None, poisson_ratio=None, elasticity_tensor=None, force=None) -> ThermalBuckling:
-    """The factor of ``temperature - stress_free_temperature`` at which a supported solid first buckles by linear theory, while its
-    other loads stay as they are: K + K_sigma(other loads) + factor K_sigma(temperature) is then singular.
+    """The factor of ``temperature - stress_free_temperature`` at which a supported solid first buckles by linear theory, while
+    its other loads stay as they are: K + K_sigma(other loads) + factor K_sigma(temperature) is then singular.
 
     ``mesh`` is a ``Mesh3D`` in metres, ``temperature`` (N,) K at its vertices and ``prescribed_displacement`` the solvers'
-    {(vertex, component): m}. ``parts``: what ``thin_parts`` found in it, by which the mesh is judged. ``force``: (M, 3) N at the vertices, or at the nodes of ``QuadraticMesh3D(mesh)``. Ten-node elements
-    give a factor that is too high on a coarse mesh, so where the mesh is too coarse, for the mode or for
-    saying that none is below 1, it is found again with every tetrahedron cut into eight. ``BucklingTooLarge`` beyond ``MOST_UNKNOWNS`` or ``MOST_NUMBERS``, or
-    ``MOST_REFINED`` for cut elements."""
+    {(vertex, component): m}. ``parts``: what ``thin_parts`` found in it, by which the mesh is judged. ``force``: (M, 3) N at the
+    vertices, or at the nodes of ``QuadraticMesh3D(mesh)``. Ten-node elements give a factor that is too high on a coarse mesh, so
+    where the mesh is too coarse, for the mode or for saying that none is below 1, it is found again with every tetrahedron cut
+    into eight. ``BucklingTooLarge`` beyond ``MOST_UNKNOWNS`` or ``MOST_NUMBERS``, or ``MOST_REFINED`` for cut elements."""
     change = np.asarray(temperature, dtype=float) - float(stress_free_temperature)
     load = np.zeros((1, 3)) if force is None else np.asarray(force, dtype=float)
     material = ({"youngs_modulus": youngs_modulus, "poisson_ratio": poisson_ratio} if elasticity_tensor is None
@@ -481,7 +679,7 @@ def thermal_buckling(mesh, parts, *, temperature, stress_free_temperature, linea
         else:
             lowest = found.factor - 2 * (before - found.factor) if resolution < CLOSE else 0.0
             if excess <= SURE or min(found.factor, HIGHEST) >= 1 + excess or 1 <= lowest < HIGHEST:
-                return found
+                return replace(found, least=max(min(found.factor, HIGHEST) / (1 + excess), min(lowest, HIGHEST)))
         before, flat = found.factor, flat / 2
         excess, error = LEFT_BY_A_CUT * excess, LEFT_BY_A_CUT * max(_excess(resolution, 2 * flat), error)
         mesh = _refined(quadratic)

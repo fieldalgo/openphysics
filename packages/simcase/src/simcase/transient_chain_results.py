@@ -439,7 +439,7 @@ def stress_history(structure, times, at, temperature_at, temperatures, switches)
 
 
 def _stress_history(structure, times, at, temperature_at, temperatures, switches):
-    from . import _small_strain, _stiff_cells
+    from . import _small_strain, _stiff_cells, _thermal_buckling
     from .thermal import log_lines_03
     doc, mesh, name, mech = structure.doc, structure.mesh, structure.name, structure.mech
     started = clock.perf_counter()
@@ -459,6 +459,8 @@ def _stress_history(structure, times, at, temperature_at, temperatures, switches
     _small_strain.note_cells(doc, mesh.nodes, mesh.tets, widest.displacement)
     stress_maxima.note(doc, mesh, mech, made.von_mises_stress[k])
     search.tell(doc, name, value)
+    _thermal_buckling.note_history(doc, mesh, f"physics.{name}", times, temperatures, {i: s.stress for i, s in zip(at, solids)}, mech,
+                                   lambda i: solve(temperature_at(i)).stress)
     checked = ("" if not search.checked else f"; also solved at {', '.join(f'{times[i]:g}' for i in sorted(search.checked))} s to look "
                f"for a larger one: {max(v for v, _ in search.checked.values()):.6g} Pa at most")
     between = "" if search.apex is None else f"; between study times at most about {search.apex[0]:.6g} Pa, at {search.apex[1]:.6g} s"

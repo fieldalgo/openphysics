@@ -4882,10 +4882,18 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** not documented
   - **Next action:** not documented
   - **Impact:** Plates and shells (`mechanics.plate2d`, `mechanics.shell3d`): not established: "one of those was 11 % off"
+- **Item** ([A temperature that buckles](../packages/simcase/mechanics_shell.md#a-temperature-that-buckles)): Check: TB2 cost; Case: the same; Threshold: 3 times the static solve; Measured: 1.5 times in the middle where nothing is said, **more than 3 times in 108, up to 78 times (1.6 s) near buckling, and 6.2 s at the most: registered, not met**
+  - **Cause:** "a second mesh of at least four times the cells is solved"
+  - **Next action:** not documented
+  - **Impact:** Plates and shells (`mechanics.plate2d`, `mechanics.shell3d`): not established: "TB2 cost"
 - **Item** ([The stress under a point force](../packages/simcase/mechanics_shell.md#the-stress-under-a-point-force)): - **Registered, not met:** the named step within 20 % of the measured one for 80 % of those told. It was 32 of 42: where another place has the largest stress at first, less is added. An earlier rule missed 7 of 45, whose largest stress was elsewhere on the first grid; it was changed after that. Of 40 new shells with a force along the surface the stress grew in 38, and all of them were told, and "about doubles" was right (1.6 to 2.2 times) for 28 of 35, just the 80 % registered (27 of 34 before an error in the cells' size was mended): a part of the force across the surface or a pressure beside it makes it less.
   - **Cause:** "where another place has the largest stress at first, less is added"
   - **Next action:** not documented
   - **Impact:** Plates and shells (`mechanics.plate2d`, `mechanics.shell3d`): not established: "It was 32 of 42"
+- **Item** ([The stress at a side or a corner](../packages/simcase/mechanics_shell.md#the-stress-at-a-side-or-a-corner)): - **Registered, not met:** every layered document more than 10 % off is told, and at most 5 % of those within 3 %. 9 of 385 were missed, by 11 to 106 %: 6 at corners whose growth does not show on the document's grid and 3 at sides, one of them of a cylinder panel with 8 cells across. 5 of 45 that were right were told, and 4 of 21 of one material.
+  - **Cause:** "6 at corners whose growth does not show on the document's grid and 3 at sides, one of them of a cylinder panel with 8 cells across"
+  - **Next action:** not documented
+  - **Impact:** Plates and shells (`mechanics.plate2d`, `mechanics.shell3d`): not established: "9 of 385 were missed, by 11 to 106 %"
 - **Item** ([Validation](../packages/simcase/mechanics_shell.md#validation)): D3; Check: T1 and T2 of [the table](../packages/simcase/mechanics_shell.md#the-plates-grid), alternating; Criterion: 5e-3 at 64 cells, order ≥ 1.8; Measured: 3.3e-4 and 2.0e-3; T1 1.94 to 2.00; T2 1.89 and 1.95 from 16 cells on. **Registered, not met: order 1.75 for T2 from 8 to 16 cells.** The coarsest grid is not in the asymptotic range yet: the order rises with each refinement, and the default grid does the same (1.80, 1.91, 1.95)
   - **Cause:** "The coarsest grid is not in the asymptotic range yet"
   - **Next action:** not documented
