@@ -255,7 +255,7 @@ def test_forces_that_do_not_settle_are_refused_with_both_reasons(monkeypatch):
 
 def test_a_static_refusal_does_not_speak_of_a_resonance():
     """At 0 Hz neither damping nor another frequency helps; beside a resonance both do."""
-    bar = QuadraticBar(4000)
+    bar = QuadraticBar(8000)
     with pytest.raises(ValueError, match="^numerically singular structural stiffness at 0 Hz. The body is too slender") as static:
         solve_structural_harmonic_3d(bar.mesh, frequency=[0.0], **bar.inputs)
     assert "resonance" not in str(static.value) and "damping" not in str(static.value)

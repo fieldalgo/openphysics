@@ -32,6 +32,10 @@ _NOTABLE, _LOADED = 0.1, 1e-3
 #: and of the largest strain among similar elements
 _UNCORRECTED = np.array([1e-8, 1e-6])
 _CORRECTIONS = 8
+#: where the assembled matrix is singular to working precision, a solution is accepted when rounding can still move at most this of
+#: it, and of the solutions for this many random loads, which move every mode, the unloaded ones too
+_RESOLVED = np.array([1e-6, 1e-4])
+_RANDOM_LOADS = 2
 _ADVICE = ("The frequency is close to a resonance with little damping, or the body is too slender for double precision: move the "
            "frequency, give the damping, or use a frame, plate or shell model")
 
@@ -66,7 +70,8 @@ DISSECTION_COUPLINGS = 8000
 
 
 def _factor_free(stiffness, mass, k_weight, m_weight, hz, ordering, dissected=lambda factor, matrix: None):
-    """The solve of the free block by its factor."""
+    """``(solve, doubt)`` of the free block by its factor; doubt: the words of a refusal when the undamped assembled matrix is
+    singular to working precision, which the stiffness of the elements need not be, else ''."""
     dynamic = k_weight * stiffness + m_weight * mass
     # Scale with the *uncancelled* stiffness and inertia. At a one-DOF
     # resonance a rounded K - omega² M may be nonzero and have condition
@@ -85,12 +90,13 @@ def _factor_free(stiffness, mass, k_weight, m_weight, hz, ordering, dissected=la
     except RuntimeError as exc:
         raise ValueError(f"singular {what}") from exc
 
+    doubt = ""
     # With real weights, check uniqueness independently of loading, including
     # unloaded resonant modes. The diagonal scaling also handles mixed materials.
     if (k_weight.imag == 0 and m_weight.imag == 0
             and _inverse_one_norm(factor) * (64 * np.finfo(float).eps) >= 1):
-        raise ValueError(f"numerically singular {what}" + ("" if hz else f". {_elasticity3d.ROUNDING_ADVICE}"))
-    return lambda force: scale * factor.solve(scale * force)
+        doubt = f"numerically singular {what}" + ("" if hz else f". {_elasticity3d.ROUNDING_ADVICE}")
+    return lambda force: scale * factor.solve(scale * force), doubt
 
 
 class _ElementForces:
@@ -122,11 +128,13 @@ class _ElementForces:
         return np.finfo(float).eps * turning * _elasticity3d.correction_sizes(
             self.nodal(moved), field, np.max(np.abs(u)), self.corners, self.similar, self.solid.slopes)
 
-    def corrected(self, u, solve, mass, k_weight, m_weight, force, hz, balanced):
+    def corrected(self, u, solve, mass, k_weight, m_weight, force, hz, balanced, steady=False):
         """``u`` corrected until it settles, and the size of what is left; refused when it does not settle.
 
         ``u`` itself and () when it is ``balanced`` and the first correction is small. The balance alone says little near
-        an undamped resonance: there it hides an error larger by the frequency over its distance to the resonance."""
+        an undamped resonance: there it hides an error larger by the frequency over its distance to the resonance.
+        steady: what is left is the largest of the corrections from the third on, not the last. Beside a resonance they stay at the
+        level of their rounding, and one of them alone can be small by chance."""
         def operator(values):
             return solve((k_weight * self(values) + m_weight * (mass @ values))[self.free])
 
@@ -140,15 +148,35 @@ class _ElementForces:
         step = missing(u)
         if balanced and np.all(sizes(step) <= _UNCORRECTED):
             return u, ()
-        for _ in range(_CORRECTIONS):
+        largest = 0.0
+        for count in range(_CORRECTIONS):
             step = correction(operator, step)
             u = u - step
             left = sizes(step)
+            if steady and count >= 2:
+                left = largest = np.maximum(largest, left)
             if not np.any(left > _elasticity3d.ROUNDING_SETTLED):
                 break
             step = missing(u)
         left = left + self.rounding(u, solve(k_weight * self(u)[self.free]))
         return u, _elasticity3d.accepted_rounding(left, f"structural harmonic response at {hz:g} Hz", advice=_ADVICE if hz else _elasticity3d.ROUNDING_ADVICE)
+
+    def resolved(self, u, solve, mass, k_weight, m_weight, force, hz):
+        """``corrected`` where the assembled matrix is singular to working precision; ``ValueError`` unless the elements' own
+        stiffness is not. The load says nothing of a mode that it does not move, and beside the resonance of that mode the answer
+        is arbitrary: random loads must be answered as well as the load itself."""
+        draw = np.random.default_rng(0)
+        left = []
+        if np.any(u):
+            u, size = self.corrected(u, solve, mass, k_weight, m_weight, force, hz, False, steady=True)
+            left.append(size)
+        for _ in range(_RANDOM_LOADS):
+            load = mass @ draw.standard_normal(self.free.size)
+            left.append(self.corrected(solve(load[self.free]), solve, mass, k_weight, m_weight, load, hz, False, steady=True)[1])
+        left = np.max(left, axis=0)
+        if not np.all(left <= _RESOLVED):
+            raise ValueError("unresolved")
+        return u, tuple(float(v) for v in left) if np.any(u) else ()
 
 
 def _relative_residual(elastic, inertial, force, free, hz):
@@ -219,15 +247,20 @@ def solve_structural_harmonic_3d(mesh, *, youngs_modulus, poisson_ratio, mass_de
         if not np.isfinite(k_weight) or not np.isfinite(m_weight):
             raise ValueError(f"frequency or damping exceeds floating-point range at {hz:g} Hz")
         if free.size:
-            solve = _factor_free(k_free, m_free, k_weight, m_weight, hz, ordering, dissected)
+            solve, doubt = _factor_free(k_free, m_free, k_weight, m_weight, hz, ordering, dissected)
             u = solve(f_free)
             displacement[j].ravel()[free] = u
         else:
-            u = np.empty(0, dtype=complex)
+            u, doubt = np.empty(0, dtype=complex), ""
         limit = 1e-6
         spring, inertial = stiffness @ u, m_weight * (mass @ u)
         relative[j] = _relative_residual(k_weight * spring, inertial, force, free, hz)
-        if np.any(u):
+        if doubt:
+            try:
+                u, left[j] = by_elements.resolved(u, solve, mass, k_weight, m_weight, force, hz)
+            except ValueError:
+                raise ValueError(doubt) from None
+        elif np.any(u):
             # The rounding of the assembled stiffness alone leaves more than this in a slender body, and less than this near
             # an undamped resonance, where the displacement is wrong all the same: judge the solution, and correct it, by
             # the forces of the element stresses.
