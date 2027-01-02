@@ -144,6 +144,47 @@ def one(name, h, order, count=4, sign=1):
     print(json.dumps(row), flush=True)
 
 
+def deadlive(h="5", order="2", g_weight="2000", *pressures):
+    """The single factor on everything against a dead load that stays: the column at order 2 under its weight (density
+    7850 kg/m^3 times ``g_weight`` m/s^2 along -z, exaggerated so that it matters) and a top pressure p. Single: the lowest
+    lambda of (K + lambda (K_s(weight) + K_s(p))) phi = 0; dead and live: of (K + K_s(weight) + lambda K_s(p)) phi = 0, the
+    live load's factor with the weight held at its value; weight alone: of (K + lambda K_s(weight)) phi = 0."""
+    from galerkin import buckling3d as b
+    from galerkin.mesh3d import Mesh3D
+    from galerkin.quadratic_mesh3d import QuadraticMesh3D
+    nodes, tets = mesh("column", float(h))
+    faces = _boundary(tets)
+    z = nodes[faces][:, :, 2]
+    lo, hi = nodes[:, 2].min(), nodes[:, 2].max()
+    at_base, at_top = np.all(np.abs(z - lo) < 1e-9, axis=1), np.all(np.abs(z - hi) < 1e-9, axis=1)
+    m = Mesh3D(nodes, tets, tagged_faces={"base": faces[at_base], "top": faces[at_top], "rest": faces[~at_base & ~at_top]})
+    if int(order) == 2:
+        m = QuadraticMesh3D(m)
+    held = {(int(n), c): 0.0 for n in np.unique(np.asarray(m.tagged_faces["base"])) for c in range(3)}
+    fixed = np.array(sorted(3 * n + c for n, c in held))
+    free = np.setdiff1d(np.arange(3 * m.num_nodes), fixed)
+    common = dict(youngs_modulus=E, poisson_ratio=NU, prestress_displacement=held, temperature=None,
+                  stress_free_temperature=None, linear_expansion_coefficient=None)
+    K = b.elastic_stiffness(m, E, NU)[free][:, free]
+    weight = (0.0, 0.0, -7850.0 * float(g_weight))
+    sw, _ = b.prestress_state(m, traction=None, body_force_density=weight, **common)
+    Kw = b.geometric_stiffness(m, sw)[free][:, free]
+
+    def lowest(minus, stiff):
+        theta, _ = b.largest_theta(minus, stiff, 1)
+        return 1 / theta[0]
+    row = dict(question="deadlive", h_mm=float(h), order=int(order), g_weight=float(g_weight), weight_alone=lowest(-Kw, K))
+    for p in pressures:
+        sp_, _ = b.prestress_state(m, traction={"top": (0.0, 0.0, -float(p))}, body_force_density=None, **common)
+        Kp = b.geometric_stiffness(m, sp_)[free][:, free]
+        single = lowest(-(Kw + Kp), K)
+        try:
+            live = lowest(-Kp, (K + Kw).tocsr())
+        except Exception as exc:                                              # the weight alone buckles it
+            live = f"{type(exc).__name__}: {exc}"[:120]
+        print(json.dumps(dict(row, pressure_pa=float(p), single=single, dead_and_live=live)), flush=True)
+
+
 def sweep(out, name, order, *sizes, sign=1):
     for h in sizes:
         try:
@@ -164,4 +205,4 @@ if __name__ == "__main__":
     sys.path[:0] = [str(p) for p in sorted((ROOT / "packages").glob("*/src"))]
     os.environ.setdefault("OMP_NUM_THREADS", "1")
     command, *rest = sys.argv[1:]
-    {"one": one, "sweep": sweep, "tension": lambda out, name, order, *sizes: sweep(out, name, order, *sizes, sign=-1)}[command](*rest)
+    {"one": one, "sweep": sweep, "deadlive": deadlive, "tension": lambda out, name, order, *sizes: sweep(out, name, order, *sizes, sign=-1)}[command](*rest)
