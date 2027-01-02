@@ -5723,6 +5723,7 @@ try {
       const tab = await open(noE, 'no-e.json'), r = bk['no-e.json'];
       const fields = () => tab.evaluate(() => [...document.querySelectorAll('#cad-materials input[data-property]')].map(i => [i.dataset.property, i.placeholder, i.getAttribute('aria-invalid')]));
       r.before = await notesBefore(tab); r.fields = await fields();
+      await tab.evaluate(() => document.querySelector('#cad-materials input[data-property="young_modulus"]')?.scrollIntoView({block: 'center'}));
       await tab.screenshot({path: join(out, 'bk-buckling-needed.png')});
       await tab.fill('#cad-materials input[data-property="young_modulus"]', '200000000000');
       await tab.fill('#cad-materials input[data-property="yield_strength"]', '8200000');
@@ -5751,6 +5752,7 @@ try {
       r.added = await count(tab, '#cad-results .cad-buckling-results');
       r.messages = await tab.evaluate(() => document.querySelector('#mp-messages')?.textContent ?? '');
       r.status = await tab.evaluate(() => document.querySelector('#cad-study-run-status')?.textContent ?? '');
+      await tab.evaluate(() => document.querySelector('#cad-study-buckling-notes p[data-note="no_load"]')?.scrollIntoView({block: 'center'}));
       await tab.screenshot({path: join(out, 'bk-buckling-no-load-ko.png')});
       await tab.close();
     }
