@@ -188,7 +188,9 @@ def test_g6_g16_documents(name):
     codes = [w["code"] for w in result.summary()["diagnostics"] if w["code"].startswith("W-")]
     lost = ["W-CURVED-VOLUME"] if name in ROUND else []
     stiff = ["W-P1-LOCKING"] if name in STIFF else []                                    # bending on linear tetrahedra
-    assert codes == lost + stiff + {"unbounded": ["W-PEAK-UNBOUNDED"], "at_point": [], "elsewhere": ["W-MESH-CHANGE"]}[q["rule"]]
+    # the heated block's peak is 5.6 % of the rise low at 1.2 mm against 0.3 mm: the heat mesh check says so
+    coarse = ["W-HEAT-RESOLUTION"] if name == "half a face held" else []
+    assert codes == lost + stiff + coarse + {"unbounded": ["W-PEAK-UNBOUNDED"], "at_point": [], "elsewhere": ["W-MESH-CHANGE"]}[q["rule"]]
     assert ("a finer mesh there helps" in e["statement"]) == (q["rule"] == "elsewhere")
     assert e["verdict"] == "not_judged" and "In 3D this change is not judged" in e["statement"]
 
