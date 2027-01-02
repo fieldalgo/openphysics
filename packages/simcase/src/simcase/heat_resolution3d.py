@@ -86,11 +86,14 @@ def error_of(temperature, fine, given) -> tuple[float, int, float] | None:
     return ends_moved[which], which, span
 
 
-def flag(doc, mesh, arguments, temperature, held_faces, held, enabled=True) -> None:
+def flag(doc, mesh, arguments, temperature, held_faces, held, enabled=True, last_time=None) -> None:
     """Add ``W-HEAT-RESOLUTION`` (or ``I-HEAT-RESOLUTION-SKIPPED``, ``W-CHECK-FAILED``) to ``doc``, a ``thermal.steady3d``
     document: ``mesh`` and the galerkin ``arguments`` of its linear solve, its nodal ``temperature``, ``held_faces``
     ``{key: (F, 3) faces}`` and ``held`` ``{key: K}`` of its ``prescribed_temperature``; ``enabled`` False
-    (``check_resolution: false``) says in one line that the check is off."""
+    (``check_resolution: false``) says in one line that the check is off. ``last_time``: ``(t, initial temperature, s)`` of
+    a ``thermal.transient3d`` run, whose last step is checked: ``arguments`` hold the source of that step, and s (T, 4)
+    W/m^3 the heat stored over it at the vertices of each tetrahedron (``galerkin.kernels.last_step_heat_3d``); the
+    sentence says that only the last time is checked, and the initial temperature counts among the given ones."""
     from physmat.units import Diagnostic
 
     from .diagnostics import SOLVE_FAILED, not_checked, report_late
@@ -120,10 +123,14 @@ def flag(doc, mesh, arguments, temperature, held_faces, held, enabled=True) -> N
     given = {key: arguments[key] for key in keep if arguments.get(key) is not None}
     if isinstance(given.get("thermal_conductivity"), Mapping):
         given["thermal_conductivity"] = dict(given["thermal_conductivity"])
+    fixed = {f"held {k}": float(v) for k, v in held.items()}
     try:
-        quadratic = solve_steady_heat_3d(quadratic_mesh, element_order=2,
-                                         prescribed_temperature={f"held {k}": float(v) for k, v in held.items()},
-                                         **given)
+        if last_time is None:
+            quadratic = solve_steady_heat_3d(quadratic_mesh, element_order=2, prescribed_temperature=fixed, **given)
+        else:                                  # the heat stored over the last step, linear inside each tetrahedron
+            from galerkin.kernels import last_step_heat_3d
+            quadratic = last_step_heat_3d(quadratic_mesh, prescribed_temperature=fixed,
+                                          linear_heat_source_density=last_time[2], **given)
     except SOLVE_FAILED as exc:
         not_checked(doc, f"physics.{name}", "The element size", exc)
         return
@@ -135,6 +142,8 @@ def flag(doc, mesh, arguments, temperature, held_faces, held, enabled=True) -> N
         return
     temperature = np.asarray(temperature, dtype=float)
     low_high = _given(arguments, held, temperature)
+    if last_time is not None:
+        low_high = (min(low_high[0], float(last_time[1])), max(low_high[1], float(last_time[1])))
     found = error_of(temperature, fine, low_high)
     if found is None:
         return                                                          # one temperature all through
@@ -186,7 +195,8 @@ def flag(doc, mesh, arguments, temperature, held_faces, held, enabled=True) -> N
                f"region{'s' if len({b[1] for b in rest}) > 1 else ''} beyond {100 * LIMIT:.3g} % too") if rest else ""
     more = f" (and {'; '.join(said(b) for b in others[:MORE])}{counted})" if others else ""
     report_late(doc, Diagnostic(CODE, f"physics.{name}", (
-        f"quadratic elements on this mesh move the temperature by {100 * float(moved.max()) / span:.3g} % of the span "
+        ("" if last_time is None else f"at the last time only (t = {float(last_time[0]):.4g} s; earlier times are not checked), ")
+        + f"quadratic elements on this mesh move the temperature by {100 * float(moved.max()) / span:.3g} % of the span "
         f"at {place}, and {what}{more}: the elements there are too large for the heat that passes. "
         f"Use elements of about {size:.2g} m there{give} and see whether this check still warns. The size is an "
         "estimate for that place alone: on about 3 of 10 chips judged, the run at it stayed more than 5 % off, and "

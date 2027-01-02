@@ -5026,6 +5026,7 @@
 {"forms": ["QS", "AV"], "kind": "material_property", "pattern": "physics.*{thermal.transient2d}.thermal_conductivity", "physics_kind": "thermal.transient2d", "quantity": "thermal_conductivity"},
 {"kind": "enum", "pattern": "physics.*{thermal.transient2d}.type", "physics_kind": "thermal.transient2d", "required": true, "values": ["thermal.transient2d"]},
 {"forms": ["QS", "AV"], "kind": "material_property", "pattern": "physics.*{thermal.transient2d}.volumetric_heat_capacity", "physics_kind": "thermal.transient2d", "quantity": "volumetric_heat_capacity"},
+{"kind": "bool", "pattern": "physics.*{thermal.transient3d}.check_resolution", "physics_kind": "thermal.transient3d"},
 {"forms": ["OBJECT"], "kind": "structural", "pattern": "physics.*{thermal.transient3d}.convection", "physics_kind": "thermal.transient3d"},
 {"forms": ["OBJECT"], "kind": "structural", "pattern": "physics.*{thermal.transient3d}.convection.*", "physics_kind": "thermal.transient3d"},
 {"forms": ["QS", "AV"], "kind": "quantity", "pattern": "physics.*{thermal.transient3d}.convection.*.ambient_temperature", "physics_kind": "thermal.transient3d", "quantity": "ambient_temperature", "required": true},
