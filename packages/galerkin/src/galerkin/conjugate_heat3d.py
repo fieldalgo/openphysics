@@ -23,6 +23,7 @@ from types import MappingProxyType
 import numpy as np
 import scipy.sparse as sp
 from scipy.sparse.csgraph import connected_components
+from .core.kept_factor import kept_factor
 from .core.solve import splu
 from scipy.spatial import cKDTree
 
@@ -543,9 +544,12 @@ def solve_conjugate_heat_3d(mesh, *, thermal_conductivity, volumetric_heat_capac
         try:
             rows = A[free]
             matrix = rows[:, free].tocsc()                                            # its pattern is symmetric
-            lu = Elimination((linear if order == 1 else quad).nodes[free], _COUPLINGS, refine=True)(splu, matrix)
-            if lu is None:
-                lu = splu(matrix, permc_spec="COLAMD")
+            points = (linear if order == 1 else quad).nodes[free]
+
+            def factor():
+                lu = Elimination(points, _COUPLINGS, refine=True)(splu, matrix)
+                return splu(matrix, permc_spec="COLAMD") if lu is None else lu
+            lu = kept_factor("conjugate heat", matrix, points, factor)
             increment[free] = lu.solve(rhs[free] - rows[:, fixed] @ increment[fixed])
         except RuntimeError as exc:
             raise ValueError("singular conjugate heat system") from exc

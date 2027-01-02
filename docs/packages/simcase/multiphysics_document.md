@@ -882,7 +882,10 @@ the temperature and the stress of every voltage. Studio does the same on its [sw
   [part that a fluid cools](#a-part-that-a-fluid-cools) are used again when everything they are made from is the same, byte for
   byte, as at the last point: for the mesh the whole text of that physics' entry, geometry, materials and mesh; for the flow its mesh,
   model, viscosity, density, boundary velocities, tractions, body force and the solver's settings. So a voltage or an inlet temperature
-  solves the flow once, and an inlet speed solves it at every point. The swept path itself decides nothing, and what cannot be compared is
+  solves the flow once, and an inlet speed solves it at every point. The factor of that part's heat matrix is used again too, where the matrix, which holds
+  the conductivities, the heat capacity, the velocity and the heat transfer coefficients, is the same byte for byte: a voltage or an inlet temperature changes its
+  right-hand side only. One factor is held, of at most 2 GiB, and it is let go before a flow is solved again. With elements of 0.3 mm in the busbar (81,963 unknowns
+  in the heat) a further point took 17 to 18 s in place of 28 s, its saving included. The swept path itself decides nothing, and what cannot be compared is
   solved again. The warnings of a flow used again are told at every point; its time in the point's `timing` is then near zero.
 - **Several points at once.** `simcase run model.json --workers 2` solves the points in two processes of one BLAS thread each.
   Without it they run one after another, which needs less memory and for a flow that is used again can be as fast, because each process solves
