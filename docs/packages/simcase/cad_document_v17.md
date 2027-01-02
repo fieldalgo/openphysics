@@ -313,7 +313,9 @@ A study whose `bodies` (version 16 section 18.1) leave out one body of a contact
 section 18.2 treats a contact with a left-out body: its face is free. A pair whose two bodies are both listed but are
 each bonded to a body the study leaves out, and meet it at a shared edge or point, is refused after meshing with
 `contact_shared_edge` (section 11.9): the node split is the whole model's (version 6 section 8), so their meshes stay
-joined there and the contact solve would take the two as one body. To do: add that body to the study's `bodies`.
+joined there and the contact solve would take the two as one body. To do: add that body to the study's `bodies` and set
+the bond between one of the two bodies and it to `contact` or `separated`: adding it alone puts the pair inside one
+group of bonded bodies where both are bonded to it (`contact_same_group`).
 
 ### 11.5 The solve
 
@@ -555,7 +557,7 @@ only when the study solves a contact pair:
 | `CAD_STRUCTURE` `reason` `contact_settle` | the engine does not settle where the contact presses within its limit; `params` `{"reason", "iterations"}` |
 | `CAD_STRUCTURE` `reason` `contact_kind` | a `thermo_structural` study with a contact pair it solves (section 11.4), before any solve, its heat part included; `params` `{"reason", "pairs"}`, `pairs` the contact tags it would solve |
 | `CAD_STRUCTURE` `reason` `contact_same_group` | before meshing, a pair in contact whose two bodies are also joined through bonded pairs (one group of bonded bodies, version 11 section 9), such as two blocks each bonded to one plate and in contact with each other; the engine solves a group as one body and cannot put it in contact with itself, and this version does not solve it; `params` `{"reason", "pair", "bodies", "bonded"}`: the contact tag, its slave and master, and the bonded pairs inside that group in the reply's order. A body the study leaves out (its `bodies`), and its bonded pairs, do not count. To do: set to `contact` or `separated` one of the bonded pairs that alone parts the two bodies, which the message names; where none does (they are joined more than one way, a ring), enough of those bonded pairs that they are no longer joined |
-| `CAD_STRUCTURE` `reason` `contact_shared_edge` | after meshing, in a study listing its `bodies`: a pair in contact whose two bodies share mesh nodes where each meets a body the study leaves out (section 11.4); `params` `{"reason", "pair", "bodies", "left_out"}`: the contact tag, its slave and master, and the left-out bodies at those nodes in the model's order. To do: add those bodies to the study's `bodies` |
+| `CAD_STRUCTURE` `reason` `contact_shared_edge` | after meshing, in a study listing its `bodies`: a pair in contact whose two bodies share mesh nodes where each meets a body the study leaves out (section 11.4); `params` `{"reason", "pair", "bodies", "left_out"}`: the contact tag, its slave and master, and the left-out bodies at those nodes in the model's order. To do: add the left-out body to the study's `bodies` and set the bond between one of the two bodies and it to `contact` or `separated` (adding it alone leads to `contact_same_group` where both are bonded to it) |
 | `CAD_STRUCTURE` `reason` `contact_memory` | section 11.10; `params` `{"reason", "unknowns", "contact_vertices", "need_mb", "limit_mb", "element_order"}`, and at order 2 also `"direct_mb"`, the factor's count rounded up, and, only where PyAMG is missing so that the iteration was not counted, `"iterative": "unavailable"` |
 | `CAD_STRUCTURE` `reason` `contact_time` | the contact solve stopped itself at the run's time left (section 11.10); `params` `{"reason", "duration_s", "sets", "unknowns"}`: the s it ran, the active sets it began and its unknowns |
 | `CAD_STRUCTURE` `reason` `contact` | a check of section 11.8 fails |

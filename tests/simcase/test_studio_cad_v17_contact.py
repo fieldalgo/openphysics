@@ -995,3 +995,5 @@ def test_a_contact_joined_through_a_left_out_body_is_refused_with_a_reason(nativ
     assert out.get("code") == "CAD_STRUCTURE", out
     assert out["params"] == {"reason": "contact_shared_edge", "pair": "~body6|body9", "bodies": ["body6", "body9"],
                              "left_out": ["body3"]}
+    # adding the plate would put the pair inside one bonded group (contact_same_group): the advice is to part a bond
+    assert "Add body3 to the study's bodies and set the bond between one of the two bodies and body3" in out["refused"]
