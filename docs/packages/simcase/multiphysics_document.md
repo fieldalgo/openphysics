@@ -859,7 +859,7 @@ simcase run examples/simcase/multiphysics_current_pulse3d.json -o current-pulse
 ```
 
 It runs in about 3 s. The strap's middle reaches 328.3 K when the voltage goes off, the current falls from 1156 A to 1076 A as the copper warms, and the strap pushes on
-the walls with 781 N. By hand: the strap is 19.2 K warmer on the mean, and E α 19.2 K times its section of 20 mm² is 760 N.
+the walls with 781 N. By hand: the strap is 19.7 K warmer on the mean, and E α 19.7 K times its section of 20 mm² is 781 N.
 
 What is solved when:
 
@@ -946,9 +946,14 @@ T1 to T14 were fixed before the code
 | T11 documents without a transient study | ten examples and the loop of `thermal.steady3d`, against the version before | the same SHA-256 of every array and of the summaries without the times | the same |
 | T12 refusals and notes | the table above, a loop cut short, a temperature out of range, each told once | code, path and words | all |
 | T13 damaged on purpose | the voltage off one interval late, the temperature of the time before for the stress, σ left at the start, the kept current of the first pass, a temperature moved by one unit in the last place, no search for a larger stress | caught | 6/6 |
-@T14EN@
+| T14 cost, σ constant | 56,832 tetrahedra, 41 times: time and peak memory over the sum of a `joule.transient3d` and a `mechanics.transient_thermoelastic3d` run | 1.2; 1.5 | 0.73 (58.5 s, 80.3 s); 0.47 (701 MiB, 1486 MiB) |
+| T14 cost, σ(T) | 56,832 tetrahedra, 41 times: time and peak memory over the sum of a `joule.transient3d` and a `mechanics.transient_thermoelastic3d` run | 1.2; 1.5 | 1.06 (141.2 s, 132.8 s); 0.56 (841 MiB, 1496 MiB) |
+| T14 cost, σ constant | 122,880 tetrahedra, 20 times: time and peak memory over the sum of a `joule.transient3d` and a `mechanics.transient_thermoelastic3d` run | 1.2; 1.5 | 0.96 (102.5 s, 106.6 s); 0.54 (939 MiB, 1743 MiB) |
+| T14 cost, σ(T) | 122,880 tetrahedra, 20 times: time and peak memory over the sum of a `joule.transient3d` and a `mechanics.transient_thermoelastic3d` run | 1.2; 1.5 | 1.02 (181.8 s, 178.5 s); 0.65 (1138 MiB, 1759 MiB) |
 
-@T14NOTEEN@
+T14 was registered for about 100,000 tetrahedra at 41 times. The bound on the stored stress allows about 57,000 at 41 times and 20 times at 122,880, so both were measured,
+on four cores. `mechanics.transient_thermoelastic3d` has the heat of a constant conductivity in both comparisons.
+
 Limits of this study: one window of one voltage, steps as written (no adaptive steps), the one-way link from the temperature to the stress, one mesh of four-node tetrahedra. Studio opens and
 checks the document and does not run it. No fluid and no inertia take part.
 
