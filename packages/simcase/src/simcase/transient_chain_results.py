@@ -370,20 +370,21 @@ class _Search:
                 f"{name}: the largest von Mises stress at the times of the structure is {kept:.4g} Pa, but at {self.times[k]:g} s, a "
                 f"study time where its fields are not kept, it is {value:.4g} Pa, {100 * (value / kept - 1) if kept else 100:.3g} % "
                 f"more. Add {self.times[k]:g} s to study.structure_time, or remove the key: the structure is then solved at every "
-                "study time")))
-        if self.apex is not None and self.apex[0] > (1 + TOLD) * max(value, kept):
-            report_late(doc, Diagnostic(CODE, "study.time", (
-                f"{name}: the largest von Mises stress found at a study time is {value:.4g} Pa at {self.times[k]:g} s, but a parabola "
-                f"through that time and its two neighbours reaches {self.apex[0]:.4g} Pa at {self.apex[1]:.4g} s, "
-                f"{100 * (self.apex[0] / value - 1):.3g} % more: the peak lies between study times. Add study times around "
-                f"{self.apex[1]:.4g} s")))
-        if self.open:
+                "study time" + (f". A still larger one is not excluded at {len(self.open)} study time(s), listed under peak_search"
+                                if self.open else ""))))
+        elif self.open:
             j = max(self.open, key=self.open.get)
             report_late(doc, Diagnostic(CODE, path, (
                 f"{name}: a larger stress may have been missed. The largest von Mises stress found is {value:.4g} Pa at {self.times[k]:g} s, "
                 f"but the structure was not solved at {len(self.open)} study time{'s' if len(self.open) > 1 else ''} where the "
                 f"temperature leaves room for a larger one, by an upper estimate up to {self.open[j]:.4g} Pa at {self.times[j]:g} s. Remove "
                 f"study.structure_time to solve the structure at every study time, or add {self.times[j]:g} s to it")))
+        if self.apex is not None and self.apex[0] > (1 + TOLD) * max(value, kept):
+            report_late(doc, Diagnostic(CODE, "study.time", (
+                f"{name}: the largest von Mises stress found at a study time is {value:.4g} Pa at {self.times[k]:g} s, but a parabola "
+                f"through that time and its two neighbours reaches {self.apex[0]:.4g} Pa at {self.apex[1]:.4g} s, "
+                f"{100 * (self.apex[0] / value - 1):.3g} % more: the peak lies between study times. Add study times around "
+                f"{self.apex[1]:.4g} s")))
 
 
 class _Departure:
