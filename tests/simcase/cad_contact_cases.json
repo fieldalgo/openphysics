@@ -21421,7 +21421,7 @@
     2,
     7
    ],
-   "status": "registered",
+   "status": "wired",
    "title": "A pin seated with a rounded edge at order 2, curved, a coarse mesh: the side force of the true torus",
    "start": "fillet_pin_r3",
    "steps": [
@@ -21690,7 +21690,7 @@
     2,
     4
    ],
-   "status": "registered",
+   "status": "wired",
    "title": "A pin of radius 3 mm with a 0.04 mm fillet at h 2 mm: a fillet far under the mesh size still solves",
    "start": "small_fillet_pin",
    "steps": [
@@ -21876,7 +21876,7 @@
     2,
     4
    ],
-   "status": "registered",
+   "status": "wired",
    "title": "A slender whole cone, radius 0.5 mm and 3 mm long, at h 1 mm: N = P / sin",
    "start": "slender_cone",
    "steps": [
