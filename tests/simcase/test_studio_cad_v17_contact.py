@@ -566,7 +566,8 @@ def test_a_fit_that_its_points_do_not_fix_takes_its_facets_normals():
 def test_each_point_takes_the_normal_of_the_face_the_engine_names():
     """Sections 11.5 and 11.8: a wall (a quarter cylinder, fitted) and a floor (a plane) in one pair; each point takes
     the normal of the CAD face of the triangle the engine names, whatever its coordinates, and a normal that leaves its
-    triangle by more than 75 degrees (MESH_FOLLOWS) is refused before the solve."""
+    triangle by more than MESH_FOLLOWS over more than MESH_FOLLOWS_SHARE of its face's area is refused before the
+    solve."""
     import types
     import numpy as np
     from simcase.studio import cad_structure
