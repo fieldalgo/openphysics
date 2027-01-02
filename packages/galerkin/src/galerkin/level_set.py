@@ -1361,6 +1361,23 @@ def _marangoni_options(derivative, reference, temperature):
     return d, t_ref, temperature
 
 
+def _temperature_at(temperature, points, time, step):
+    """The temperature callback's values at the quadrature points (T, Q, 2), checked: an array of the points' shape with
+    finite values, or a ValueError naming the callback (a number or a wrong shape gave an IndexError, a NaN a
+    singular-matrix error)."""
+    try:
+        values = np.asarray(temperature(points[..., 0], points[..., 1], time), dtype=float)
+    except (TypeError, ValueError) as error:
+        raise ValueError(f"time step {step}: temperature(x, y, t) must return real numbers in K: {error}") from error
+    if values.shape != points.shape[:-1]:
+        raise ValueError(f"time step {step}: temperature(x, y, t) returned shape {values.shape}; it must return an "
+                         f"array shaped like x, {points.shape[:-1]} (for a uniform value, np.full_like(x, T))")
+    if not np.all(np.isfinite(values)):
+        raise ValueError(f"time step {step}: temperature(x, y, t) returned a value that is not finite at "
+                         f"{int(np.count_nonzero(~np.isfinite(values)))} point(s)")
+    return values
+
+
 def solve_two_phase_flow(mesh, *, time, initial_level_set, mass_density, dynamic_viscosity, surface_tension,
                          gravitational_acceleration=None, prescribed_velocity=None, slip_walls=None,
                          initial_velocity=None, reinitialization_interval=1,
@@ -1547,7 +1564,7 @@ def solve_two_phase_flow(mesh, *, time, initial_level_set, mass_density, dynamic
         if marangoni:
             d_sigma, t_ref, temp = marangoni
             pts = space.points
-            T_q = np.asarray(temp(pts[..., 0], pts[..., 1], float(t[step])), dtype=float)
+            T_q = _temperature_at(temp, pts, float(t[step]), step)
             sigma_q = sigma + d_sigma*(T_q - t_ref)
             if np.any(sigma_q[delta > 0] <= 0):
                 raise ValueError(f"time step {step}: the surface tension sigma(T) is <= 0 in the interface band")
