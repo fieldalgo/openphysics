@@ -311,8 +311,9 @@ document with the pair bonded, bit for bit apart from the embedded document.
 
 A study whose `bodies` (version 16 section 18.1) leave out one body of a contact pair treats the pair as version 16
 section 18.2 treats a contact with a left-out body: its face is free. Listed bodies that are each bonded to a body
-the study leaves out share no node where they meet it (version 16 section 18.2): a pair in contact between them, or
-between bodies joined so, is solved as any other.
+the study leaves out share no node where they meet it, unless they are bonded to each other (version 16 section
+18.2): listed bodies bonded to each other stay joined, as one group. A pair in contact between listed bodies, or
+between groups of listed bodies bonded together, is solved as any other.
 
 ### 11.5 The solve
 
