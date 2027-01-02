@@ -88,3 +88,11 @@ test('the refusals of section 17.8 in plain words, English and Korean',async()=>
  for(const reason of ['buckling_order','buckling_displacement','buckling_no_load','buckling_none','buckling_count','buckling','buckling_memory'])
   assert.doesNotMatch(JSON.stringify(R({reason})),/eigen|pencil|K_σ|residual|고유값/i,reason);
 });
+
+test('Materials: the properties a buckling study needs, by material and study name',async()=>{
+ const B=await import(root+'workspace-cad-buckling.mjs');
+ const doc=withStudy(study({count:4,element_order:2,bodies:['body3']}));
+ const m=doc.bodies.find(b=>b.body==='body3').material;
+ assert.deepEqual([...B.bucklingMaterialNeeds(doc).get(m)],[['young_modulus','Column'],['poisson_ratio','Column']]);
+ assert.equal(B.bucklingMaterialNeeds(withStudy({id:'s',name:'S',kind:'structural'})).size,0);
+});
