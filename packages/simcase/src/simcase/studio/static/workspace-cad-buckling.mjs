@@ -142,6 +142,9 @@ export const BUCKLING_SURFACE_KEYS=Object.freeze(['origin_m','unit','faces','reg
  'principal_max_max','buckling_shapes']);
 const VALUES=Object.freeze(['factors','bodies','prestress','unused_conditions','warnings']);
 export const BELOW_LOAD='W-BUCKLING-BELOW-LOAD',ABOVE_YIELD='W-BUCKLING-ABOVE-YIELD';
+/** The largest relative residual of a factor the record holds (section 17.7: at most 10⁻⁶, the engine's acceptance). One
+ * named place, as the contract may change it for thin parts. */
+export const BUCKLING_RESIDUAL_LIMIT=1e-6;
 export const isBucklingRecord=r=>r?.result===BUCKLING_RESULT;
 
 /** Whether an entry of W-BUCKLING-ABOVE-YIELD's `bodies` reads (section 17.6): a solved body once, its material, its
@@ -156,7 +159,7 @@ function yieldEntry(x,bodies){
 /**
  * Whether a record reads as a buckling run (section 17.7): `cad-buckling-v1` of a version 17 document whose study is a
  * buckling study at element order 2 with `count` factors; `values.factors` one entry per factor, rising and positive,
- * each residual at most 10⁻⁶ and its stress finite; `values.bodies` per solved body; the prestress's values; the two
+ * each residual at most BUCKLING_RESIDUAL_LIMIT and its stress finite; `values.bodies` per solved body; the prestress's values; the two
  * warnings of section 17.6 with their params, and the structural record's after them; with maps, the field and surface
  * keys of section 17.7 in their order, each shape an array of three numbers per node (every ten-node node) and per
  * surface vertex.
@@ -172,7 +175,7 @@ export function isCadBucklingRecord(r){
  let last=0;
  for(const x of f){
   if(!exactly(x,['load_factor','relative_residual','stress_at_factor_pa']))return false;
-  if(!(finite(x.load_factor)&&x.load_factor>0&&x.load_factor>=last)||!(finite(x.relative_residual)&&x.relative_residual>=0&&x.relative_residual<=1e-6)
+  if(!(finite(x.load_factor)&&x.load_factor>0&&x.load_factor>=last)||!(finite(x.relative_residual)&&x.relative_residual>=0&&x.relative_residual<=BUCKLING_RESIDUAL_LIMIT)
      ||!(finite(x.stress_at_factor_pa)&&x.stress_at_factor_pa>=0))return false;
   last=x.load_factor;
  }
@@ -212,13 +215,24 @@ export function isCadBucklingRecord(r){
 // ---- the words of a record (section 17.6) ------------------------------------------------------------------------
 
 const sig=(x,lang='en',d=3)=>Number(Number(x).toPrecision(d)).toLocaleString(lang==='ko'?'ko-KR':'en-US',{maximumFractionDigits:12});
-/** A stress in the unit that reads best, three significant digits: "105 MPa". */
-export function stressWords(pa,lang='en'){
+/** A stress in the unit that reads best, three significant digits (or `digits`): "105 MPa". */
+export function stressWords(pa,lang='en',digits=3){
  const a=Math.abs(pa),[s,u]=a>=1e9?[1e-9,'GPa']:a>=1e6?[1e-6,'MPa']:a>=1e3?[1e-3,'kPa']:[1,'Pa'];
- return `${sig(pa*s,lang)} ${u}`;
+ return `${sig(pa*s,lang,digits)} ${u}`;
 }
-/** A load factor with three significant digits. */
-export const factorNumber=(x,lang='en')=>sig(x,lang);
+/** A stress and the yield strength it is compared with, with as many digits (3 to 8) as it takes for a stress above the
+ * yield not to read as equal to it: [stress, yield]. */
+export function stressAgainstYield(pa,yieldPa,lang='en'){
+ let d=3;while(d<8&&stressWords(pa,'en',d)===stressWords(yieldPa,'en',d))d++;
+ return [stressWords(pa,lang,d),stressWords(yieldPa,lang,d)];
+}
+/** A load factor with three significant digits, more (up to 8) where three would round it to 1 (or a factor below 1 up
+ * to 1), so that a factor near the loads given never reads as 1, nor one under them as at them, beside the warning. */
+export function factorNumber(x,lang='en'){
+ let d=3;const r=k=>Number(Number(x).toPrecision(k));
+ while(d<8&&((x<1&&r(d)>=1)||(x!==1&&r(d)===1)))d++;
+ return sig(x,lang,d);
+}
 /** What a load factor means, in plain words {en, ko}: "Buckles at 103 times the loads given." Below 1: "Buckles under
  * the loads given, at 0.103 times them." */
 export function factorMeaning(x){
@@ -264,8 +278,9 @@ export function bucklingResultNotes(record,name=b=>String(b)){
  for(const e of above?.params?.bodies??[]){
   const held=e.held_by?.length?{en:` That place is at the edge of the face that ${e.held_by.join(', ')} ${e.held_by.length===1?'holds':'hold'}, where the stress may have no final value: look at the stress a little away from it.`,
    ko:` 그곳은 ${e.held_by.join(', ')}이(가) 붙잡는 면의 가장자리이며, 그곳의 응력은 최종값이 없을 수 있습니다. 조금 떨어진 곳의 응력을 보세요.`}:{en:'',ko:''};
-  out.push({key:'above_yield',warn:true,body:e.body,en:`At the first buckling load ${name(e.body)} is stressed above its material's yield strength: its largest stress, which may sit at a sharp corner or a clamped edge, is ${stressWords(e.stress_pa)} against ${stressWords(e.yield_strength_pa)}, near ${mm(e.at_mm,'en')}. It yields before it buckles, and the buckling factor is not its strength.${held.en}`,
-   ko:`첫 좌굴 하중에서 ${name(e.body)}의 응력이 재료의 항복 강도를 넘습니다. 날카로운 모서리나 고정된 가장자리에 있을 수 있는 가장 큰 응력이 ${stressWords(e.stress_pa,'ko')}로 ${stressWords(e.yield_strength_pa,'ko')}보다 크며, ${mm(e.at_mm,'ko')} 근처입니다. 좌굴하기 전에 항복하므로 좌굴 배수는 부품의 강도가 아닙니다.${held.ko}`});
+  const [se,ye]=stressAgainstYield(e.stress_pa,e.yield_strength_pa,'en'),[sk,yk]=stressAgainstYield(e.stress_pa,e.yield_strength_pa,'ko');
+  out.push({key:'above_yield',warn:true,body:e.body,en:`At the first buckling load ${name(e.body)} is stressed above its material's yield strength: its largest stress, which may sit at a sharp corner or a clamped edge, is ${se} against ${ye}, near ${mm(e.at_mm,'en')}. It yields before it buckles, and the buckling factor is not its strength.${held.en}`,
+   ko:`첫 좌굴 하중에서 ${name(e.body)}의 응력이 재료의 항복 강도를 넘습니다. 날카로운 모서리나 고정된 가장자리에 있을 수 있는 가장 큰 응력이 ${sk}로 ${yk}보다 크며, ${mm(e.at_mm,'ko')} 근처입니다. 좌굴하기 전에 항복하므로 좌굴 배수는 부품의 강도가 아닙니다.${held.ko}`});
  }
  // section 17.6: the stress beside each factor is the largest of the part, and can depend much on the mesh where it stands
  const places=stressPlaces(record),judged=new Set((above?.params?.bodies??[]).map(e=>e.body));

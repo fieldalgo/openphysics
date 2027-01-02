@@ -71,7 +71,8 @@ export function startCadRun({post,get,doc,study=null,settings,unconfirmed=null,r
  const emit=s=>{last=s;onUpdate(s);return s;};
  const refusal=answer=>{
   const r={code:answer.code??null,params:answer.params??{},path:answer.path??null};
-  const words=cadRefusal(r,doc)??{en:answer.refused??'The run failed.',ko:answer.refused??'실행이 실패했습니다.'};
+  // the study goes with the words: a buckling study's refusals advise by its kind (cad_document_v17.md section 17)
+  const words=cadRefusal(r,doc,{study})??{en:answer.refused??'The run failed.',ko:answer.refused??'실행이 실패했습니다.'};
   return emit({status:RUN_NOTICES.includes(r.code)?'notice':'refused',refusal:r,words});
  };
  const done=(async()=>{
@@ -326,8 +327,8 @@ export function sizesVerdict(list){
   ko:`${mm(b.h_mm)} mm에서는 사면체가 약 ${nk(t2)}개로, ${mm(a.h_mm)} mm의 ${nk(t1)}개보다 ${fewer} % 적습니다.`};
 }
 /** One size's line, {en, ko}: its tetrahedra and time, or its refusal in words. */
-export function sizeLine(entry,doc=null){
- if(entry.refusal){const w=cadRefusal(entry.refusal,doc)??{en:entry.refusal.code,ko:entry.refusal.code};return {en:`${mm(entry.h_mm)} mm: ${w.en}`,ko:`${mm(entry.h_mm)} mm: ${w.ko}`};}
+export function sizeLine(entry,doc=null,study=null){
+ if(entry.refusal){const w=cadRefusal(entry.refusal,doc,{study})??{en:entry.refusal.code,ko:entry.refusal.code};return {en:`${mm(entry.h_mm)} mm: ${w.en}`,ko:`${mm(entry.h_mm)} mm: ${w.ko}`};}
  const a=entry.answer;
  return {en:`${mm(entry.h_mm)} mm: about ${n(a.tetrahedra)} tetrahedra and ${n(a.time_s)} s.`,ko:`${mm(entry.h_mm)} mm: 사면체 약 ${nk(a.tetrahedra)}개, ${nk(a.time_s)}초.`};
 }
@@ -339,12 +340,12 @@ export async function estimateCadSizes({post,doc,study=null,settings,sizes}){
  const {h_mm:_,...rest}=settings??{};
  try{
   const a=await post(CAD_ESTIMATE_SIZES,{doc,...(study?{study:study.id??study}:{}),...rest,h_list:sizes});
-  if(a?.code){const r={code:a.code,params:a.params??{},path:a.path??null};return {refusal:r,words:cadRefusal(r,doc)??{en:a.refused??a.code,ko:a.refused??a.code}};}
+  if(a?.code){const r={code:a.code,params:a.params??{},path:a.path??null};return {refusal:r,words:cadRefusal(r,doc,{study})??{en:a.refused??a.code,ko:a.refused??a.code}};}
   const list=(a?.sizes??[]).map(x=>x.ok?{h_mm:x.h_mm,answer:x}:{h_mm:x.h_mm,refusal:{code:x.code,params:x.params??{},path:x.path??null}});
   return {sizes:list,verdict:sizesVerdict(list)};
  }catch(e){
   const r={code:e.code??e.body?.code,params:e.params??e.body?.params??{},path:e.path??e.body?.path??null};
-  return {refusal:r,words:cadRefusal(r,doc)??{en:String(e.message??e),ko:String(e.message??e)}};
+  return {refusal:r,words:cadRefusal(r,doc,{study})??{en:String(e.message??e),ko:String(e.message??e)}};
  }
 }
 export async function estimateCadRun({post,doc,study=null,settings}){
@@ -361,13 +362,13 @@ async function estimateOnce({post,doc,study,settings,st}){
  try{
   const a=await post(CAD_ESTIMATE,{doc,...(study?{study:study.id??study}:{}),...settings});
   // the refusal the run would give before meshing comes as an answer with a code, as the runs route answers
-  if(a?.code){const r={code:a.code,params:a.params??{},path:a.path??null};return {refusal:r,words:cadRefusal(r,doc)??{en:a.refused??a.code,ko:a.refused??a.code}};}
+  if(a?.code){const r={code:a.code,params:a.params??{},path:a.path??null};return {refusal:r,words:cadRefusal(r,doc,{study:st??study})??{en:a.refused??a.code,ko:a.refused??a.code}};}
   const transient=st?.kind==='transient_heat'||!!st?.time||!!(doc?.studies??[]).find(x=>x.id===st?.heat)?.time;
   const warning=estimateWarning(a,{values:st?.kind==='sweep'&&Array.isArray(st.values)?st.values:null,transient});
   return {answer:a,words:estimateText(a,{transient}),...(warning?{warning}:{})};
  }catch(e){
   const r={code:e.code??e.body?.code,params:e.params??e.body?.params??{},path:e.path??e.body?.path??null};
-  return {refusal:r,words:cadRefusal(r,doc)??{en:String(e.message??e),ko:String(e.message??e)}};
+  return {refusal:r,words:cadRefusal(r,doc,{study:st??study})??{en:String(e.message??e),ko:String(e.message??e)}};
  }
 }
 /** Whether `study` of `doc` is a structural or thermo-structural study at element_order 2 (version 16 section 15.1). */
