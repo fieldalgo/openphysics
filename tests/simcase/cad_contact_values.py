@@ -239,6 +239,94 @@ def _arc_sketch(sid, pre, pts, arc):
     return doc
 
 
+def _arcs_sketch(sid, pre, pts, arcs):
+    """A polygon sketch as _poly with some of its sides arcs: ``arcs`` = [(i, centre, start, end), ...]: the side from
+    point i to point i + 1 is the arc about ``centre`` from point ``start`` to point ``end`` counter-clockwise, its
+    centre fixed by its x alone (its two ends fix the rest)."""
+    doc = _poly(sid, pre, pts)
+    gone = {f"{pre}e{i}" for i, *_ in arcs}
+    doc["lines"] = [ln for ln in doc["lines"] if ln["id"] not in gone]
+    doc["arcs"] = []
+    for i, centre, start, end in arcs:
+        doc["points"].append({"id": f"{pre}o{i}", "xy": [centre[0] + 0.1, centre[1] - 0.1]})
+        doc["constraints"].append({"id": f"{pre}ox{i}", "kind": "coordinate", "point": f"{pre}o{i}", "axis": "x",
+                                   "value": centre[0]})
+        doc["arcs"].append({"id": f"{pre}e{i}", "center": f"{pre}o{i}", "start": f"{pre}p{start}",
+                            "end": f"{pre}p{end}"})
+    return doc
+
+
+def extruded_pair(lower, upper, depth, lower_flip=False, arcs=((), ())):
+    """Two bodies from polygon sketches on XY extruded along z by ``depth`` mm: body3 (``lower``, sketch1, lines e0,
+    e1, ...; extruded toward -z if ``lower_flip``) and body6 (``upper``, sketch4, lines q-e0, ...); ``arcs`` the arc
+    sides of each, as _arcs_sketch takes them."""
+    def sk(sid, pre, pts, a):
+        return _arcs_sketch(sid, pre, pts, list(a)) if a else _poly(sid, pre, pts)
+    return {"format": "openphysics-cad", "version": 5, "name": "Extruded pair", "unit": "mm", "next_id": 7,
+            "workplanes": [],
+            "commands": [sk("sketch1", "", lower, arcs[0]),
+                         {"op": "extrude", "id": "extrude2", "sketch": "sketch1", "body": "body3", "operation": "new",
+                          "depth": depth[0], "flip": lower_flip},
+                         sk("sketch4", "q-", upper, arcs[1]),
+                         {"op": "extrude", "id": "extrude5", "sketch": "sketch4", "body": "body6", "operation": "new",
+                          "depth": depth[1], "flip": False}],
+            "conditions": []}
+
+
+def tilted_pair(angle_deg, width=10.0, depth=5.0, base=5.0):
+    """Two blocks meeting on a plane tilted by ``angle_deg`` about z (in x, rising with x): body3 below the line
+    y = base + x tan(angle) for x in 0 to ``width``, body6 above it to 5 mm over its highest point, both ``depth`` deep
+    along z. Lines: body3 e0 bottom, e1 right (x = width), e2 the slope, e3 left; body6 q-e0 the slope, q-e1 right,
+    q-e2 top, q-e3 left."""
+    rise = base + width * math.tan(math.radians(angle_deg))
+    top = rise + 5.0
+    return extruded_pair([(0, 0), (width, 0), (width, rise), (0, base)],
+                         [(0, base), (width, rise), (width, top), (0, top)], (depth, depth))
+
+
+def vee_pair(angle_deg, half=10.0, depth=5.0, base=5.0):
+    """A wedge (body6) in a V-groove (body3), its two faces at ``angle_deg`` from the horizontal, symmetric about
+    x = ``half``: body3 e0 bottom, e1 right, e2 and e3 the groove, e4 left; body6 q-e0 and q-e1 the wedge's faces,
+    q-e2 right, q-e3 top (horizontal, 2 ``half`` wide), q-e4 left."""
+    rise = base + half * math.tan(math.radians(angle_deg))
+    top = rise + 5.0
+    return extruded_pair([(0, 0), (2 * half, 0), (2 * half, rise), (half, base), (0, rise)],
+                         [(0, rise), (half, base), (2 * half, rise), (2 * half, top), (0, top)], (depth, depth))
+
+
+def filleted_pin():
+    """A pin of radius 10 mm in a blind hole 10 mm deep (y 5 to 15), the hole's bottom corner and the pin's rounded
+    by 0.2 mm so that the two coincide on a torus strip: body3 (r 0 to 15, y 0 to 15, with the hole; e4 the fillet)
+    and body6 (r 0 to 10, y 5 to 20; q-e1 the fillet), revolved 90 degrees about y."""
+    cup = [(0, 0), (15, 0), (15, 15), (10, 15), (10, 5.2), (9.8, 5), (0, 5)]
+    pin = [(0, 5), (9.8, 5), (10, 5.2), (10, 20), (0, 20)]
+    doc = revolved(cup, pin)
+    doc["commands"][0] = _arcs_sketch("sketch1", "", cup, [(4, (9.8, 5.2), 5, 4)])
+    doc["commands"][2] = _arcs_sketch("sketch4", "q-", pin, [(1, (9.8, 5.2), 1, 2)])
+    return doc
+
+
+def quarter_column():
+    """A plate (body3, x and y 0 to 15 mm, z -5 to 0) with a quarter of a column of radius 10 mm standing on it
+    (body6, z 0 to 10): body6 q-e0 on y = 0, q-e1 the round side, q-e2 on x = 0."""
+    return extruded_pair([(0, 0), (15, 0), (15, 15), (0, 15)], [(0, 0), (10, 0), (0, 10)], (5, 10), lower_flip=True,
+                         arcs=((), [(1, (0, 0), 1, 2)]))
+
+
+def quarter_washer():
+    """A plate (body3, x and y 0 to 12 mm, z -5 to 0) with a quarter of a washer, radii 3 and 10 mm, 2 mm thick on it
+    (body6): q-e0 on y = 0, q-e1 the outer round side, q-e2 on x = 0, q-e3 the inner one."""
+    return extruded_pair([(0, 0), (12, 0), (12, 12), (0, 12)], [(3, 0), (10, 0), (0, 10), (0, 3)], (5, 2),
+                         lower_flip=True, arcs=((), [(1, (0, 0), 1, 2), (3, (0, 0), 0, 3)]))
+
+
+def bridged_blocks():
+    """A plate S (body3, 20 x 10 x 5 mm), two blocks on it side by side, P (body8, x 0 to 10) and Q (body12, x 10 to
+    20), each 10 x 10 x 5 mm, and a bridge E (body16, x 5 to 15, 10 x 10 x 3 mm) on top across both."""
+    return boxes((20, 10, 5), [("body8", face("end"), 0, 0, (10, 10, 5)), ("body12", face("end"), 10, 0, (10, 10, 5)),
+                               ("body16", "body8/extrude6/sketch5/end", 5, 0, (10, 10, 3))])
+
+
 def sphere_seat():
     """A spherical cap (body6: the part of the sphere of radius 10 mm about (0, 10) mm in (r, y) below y = 3.572 mm,
     its rim at 50 degrees from the pole) seated in a block (body3: r 0 to 12, y -3 to 3.572, with the cap's cavity),
@@ -498,6 +586,10 @@ def cone(apex_mm, axis, half_angle_deg):
 
 def sphere(centre_mm, radius_mm):
     return {"kind": "sphere", "centre_mm": centre_mm, "radius_mm": radius_mm}
+
+
+def torus(centre_mm, axis, major_mm, minor_mm):
+    return {"kind": "torus", "centre_mm": centre_mm, "axis": axis, "major_mm": major_mm, "minor_mm": minor_mm}
 
 
 PATCH = 1e-9          # a state the elements represent exactly: rounding only (CT1, CT2, CT3, CT11, CT14a)
@@ -1566,6 +1658,172 @@ def build():
             "params exactly {reason contact_shared_edge, pair the tag of body8 and body12, bodies [body8, body12] (slave, master), "
             "left_out [body3]}, not a failed worker.")})
 
+    # CT30 to CT33: the third review (the coordinator, 2027-01-02), registered before the fix: runs it refuses that
+    # should solve, and a refusal it misses
+    def ex(body, name):
+        return f"body3/extrude2/sketch1/{name}" if body == "body3" else f"body6/extrude5/sketch4/{name}"
+
+    def rv(body, name):
+        return f"body3/revolve2/sketch1/{name}" if body == "body3" else f"body6/revolve5/sketch4/{name}"
+
+    def statics30(tag, body, axis, factor=None):
+        out = {"contact_force_balances_load": {"tag": tag, "body": body, "axis": axis, "tol": {"rel": PATCH}}}
+        if factor is not None:
+            out["normal_force_balances_load"] = {"tag": tag, "body": body, "axis": axis, "factor": factor,
+                                                 "tol": {"rel": PATCH}}
+        return out
+
+    steel2 = [material("body3", "steel"), material("body6", "steel")]
+    steps30 = []
+    for angle in (20, 45):
+        c30 = math.cos(math.radians(angle))
+        steps30 += [{"op": "start", "fixture": f"tilted_{angle}"}, *steel2,
+                    cond("fixed", [ex("body3", "side/e0")]),
+                    cond("symmetry", [ex("body3", f) for f in ("side/e1", "side/e3", "start", "end")]
+                         + [ex("body6", f) for f in ("side/q-e1", "side/q-e3", "start", "end")]),
+                    cond("pressure", [ex("body6", "side/q-e2")], pa=1e6)]
+        steps30 += [{"op": "run", "label": f"tilt{angle}-o{order}", "interface": contact("body6", "body3"),
+                     "study": study(order), "h_mm": 2.5,
+                     "expect": {"contacts": {"~body3|body6": {"normal_force_n": {"value": 50.0 / c30,
+                                                                                 "tol": {"rel": PATCH}}}},
+                                **statics30("~body3|body6", "body6", 1, c30),
+                                "reaction_balances_load": {"support": "fixed", "axis": 1, "tol": {"rel": PATCH}}}}
+                    for order in (1, 2)]
+    c20 = math.cos(math.radians(20))
+    steps30 += [{"op": "start", "fixture": "vee_20"}, *steel2, cond("fixed", [ex("body3", "side/e0")]),
+                cond("symmetry", [ex(b, f) for b in ("body3", "body6") for f in ("start", "end")]),
+                cond("pressure", [ex("body6", "side/q-e3")], pa=1e6)]
+    steps30 += [{"op": "run", "label": f"vee-o{order}", "interface": contact("body6", "body3"), "study": study(order),
+                 "h_mm": 2.5, "expect": {"contacts": {"~body3|body6": {"normal_force_n": {"value": 100.0 / c20,
+                                                                                          "tol": {"rel": PATCH}}}},
+                                         **statics30("~body3|body6", "body6", 1, c20)}} for order in (1, 2)]
+    cases.append({
+        "id": "CT30a", "criteria": [2, 4], "status": "registered",
+        "title": "Two blocks meeting on a plane tilted by 20 and 45 degrees, and a wedge in a V-groove: N = P / cos",
+        "start": "tilted_20", "steps": steps30,
+        "expect_text": (
+            "Two steel blocks 10 mm wide (x) and 5 mm deep (z) meeting on a plane tilted about z by 20 and then 45 "
+            "degrees (body3 below y = 5 mm + x tan(angle), body6 above it to 5 mm over its highest point); body3's "
+            "bottom held, both blocks' sides at x = 0 and 10 mm and their faces at z = 0 and 5 mm held by symmetry, "
+            "1 MPa on body6's top (50 N), body6 the slave; order 1 and 2 at h 2.5 mm. The symmetry supports take no "
+            "force along y, so the contact carries the load along y: P = 50 N, and on a plane the force is N times the "
+            "normal, so N cos(angle) = P: normal_force_n 53.2089 N at 20 degrees and 70.7107 N at 45 degrees, within "
+            "1e-9, with the contact's force on body6 along y equal to its load and the held bottom's reaction equal to "
+            "the total load (1e-9). And a wedge (body6) in a V-groove (body3), both faces at 20 degrees and 10 mm wide "
+            "each, 5 mm deep, held only by the groove, symmetry at z = 0 and 5 mm and body3's bottom: 1 MPa on the "
+            "wedge's 20 x 5 mm top (100 N); nothing but the contact takes force along x or y, so both faces press "
+            "alike and normal_force_n is 100 / cos 20 = 106.4178 N (1e-9), order 1 and 2 at h 2.5 mm.")})
+
+    vee_steps = [{"op": "add_instance", "instance": "inst1", "part": "partdef1",
+                  "placement": {"translation": [0, 0, 0], "rotation": {"axis": [0, 0, 1], "angle": 30}}},
+                 {"op": "add_constraint", "constraint": {"id": "ac5", "kind": "fixed", "instance": "inst1"}},
+                 {"op": "set_body", "body": "partdef1:body3", "thermal_conductivity": 10.0, **MATERIALS["steel"]},
+                 {"op": "set_body", "body": "partdef1:body6", "thermal_conductivity": 10.0, **MATERIALS["steel"]},
+                 cond("fixed", ["inst1:" + ex("body3", "side/e0")]),
+                 cond("symmetry", ["inst1:" + ex(b, f) for b in ("body3", "body6") for f in ("start", "end")]),
+                 cond("pressure", ["inst1:" + ex("body6", "side/q-e3")], pa=1e6),
+                 {"op": "set_interface", "bodies": ["inst1:body6", "inst1:body3"], "state": "contact"}]
+    vee_steps += [{"op": "run", "label": f"o{order}", "study": study(order), "h_mm": 2.5,
+                   "expect": {"contacts": {"~inst1:body3|inst1:body6": {
+                       "normal_force_n": {"value": 100.0 / c20, "tol": {"rel": PATCH}}}}}} for order in (1, 2)]
+    cases.append({
+        "id": "CT30b", "criteria": [1, 2], "status": "registered",
+        "title": "CT30a's wedge in its V-groove as one instance of an assembly turned 30 degrees: the same force",
+        "parts": {"partdef1": "vee_20_part"}, "steps": vee_steps,
+        "expect_text": (
+            "CT30a's wedge and V-groove as the part of an assembly, placed once (inst1) turned 30 degrees about z: the "
+            "groove's bottom, the wedge's top and both faces tilted in the model, the faces at z = 0 and 5 mm still "
+            "normal to z and held by symmetry (a symmetry face must be normal to an axis, version 11, which is why the "
+            "wedge and not CT30a's tilted blocks, held on their sides, is turned). The turn moves nothing the statics "
+            "decides: normal_force_n 100 / cos 20 = 106.4178 N as the unturned wedge in CT30a, within 1e-9, order 1 "
+            "and 2 at h 2.5 mm, with the tag of the qualified IDs.")})
+
+    alpha = math.atan(3.0 / 10.0)
+    sym31 = cond("symmetry", [rv(b, f) for b in ("body3", "body6") for f in ("start", "end")])
+    steps31 = []
+    for fixture, top, h, surfaces, factor in (
+            ("shallow_pin", "side/q-e2", 5.0, [cylinder([0, 0, 0], [0, 1, 0], 20)], None),
+            ("full_cone", "side/q-e1", 1.5, [cone([0, 0, 0], [0, 1, 0], math.degrees(alpha))], math.sin(alpha)),
+            ("filleted_pin", "side/q-e3", 2.5, [cylinder([0, 0, 0], [0, 1, 0], 10),
+                                                torus([0, 5.2, 0], [0, 1, 0], 9.8, 0.2)], None)):
+        steps31 += [{"op": "start", "fixture": fixture}, *steel2, sym31, cond("fixed", [rv("body3", "side/e0")]),
+                    cond("pressure", [rv("body6", top)], pa=1e7)]
+        steps31 += [{"op": "run", "label": f"{fixture}-o{order}", "interface": contact("body6", "body3"),
+                     "study": study(order), "h_mm": h, "surfaces": surfaces,
+                     "expect": {**statics30("~body3|body6", "body6", 1, factor),
+                                "reaction_balances_load": {"support": "fixed", "axis": 1, "tol": {"rel": PATCH}}}}
+                    for order in (1, 2)]
+    cases.append({
+        "id": "CT31", "criteria": [2, 4], "status": "registered",
+        "title": "Narrow strips and a tip: a pin in a 2 mm deep hole, a whole cone, a pin with a 0.2 mm fillet",
+        "start": "shallow_pin", "steps": steps31,
+        "expect_text": (
+            "Quarters (revolved 90 degrees about y, both cut planes of each body held by symmetry, the lower body's "
+            "bottom held, 10 MPa on the upper body's top, the upper body the slave), order 1 and 2. A pin of radius 20 "
+            "mm in a blind hole 2 mm deep (body3: r 0 to 25, y 0 to 7 mm; body6: r 0 to 20, y 5 to 10 mm) at h 5 mm: "
+            "the wall a strip narrower than an element. A whole cone, radius 3 mm and 10 mm high, its tip down in a "
+            "conical seat (body3: r 0 to 6, y -2 to 10 mm; body6 the cone, tip at the origin) at h 1.5 mm: the contact "
+            "runs to the tip, on the axis. A pin of radius 10 mm in a blind hole 10 mm deep whose bottom corner and "
+            "the pin's are rounded by 0.2 mm, so the two coincide on a torus strip (body3: r 0 to 15, y 0 to 15 mm; "
+            "body6: r 0 to 10, y 5 to 20 mm) at h 2.5 mm. Each must solve. Statics, within 1e-9: the symmetry planes "
+            "take no force along y, so the contact's force on the upper body along y equals its load and the held "
+            "bottom's reaction the total load; on the cone the true normal's component along y is sin(alpha) "
+            "everywhere (alpha = atan(3/10) = 16.699 degrees, the half angle), so normal_force_n sin(alpha) equals the "
+            "load, N = P / sin(alpha). Each run lists its surfaces (the torus too), so every_contact_run checks the "
+            "force with the true normal.")})
+
+    steps32 = []
+    for fixture, h in (("quarter_column", 5.0), ("quarter_washer", 2.0)):
+        steps32 += [{"op": "start", "fixture": fixture}, *steel2, cond("fixed", [ex("body3", "end")]),
+                    cond("symmetry", [ex("body3", "side/e0"), ex("body3", "side/e3"), ex("body6", "side/q-e0"),
+                                      ex("body6", "side/q-e2")]),
+                    cond("pressure", [ex("body6", "end")], pa=1e6)]
+        steps32 += [{"op": "run", "label": f"{fixture}-{shape}", "interface": contact("body6", "body3"),
+                     "study": study(2, **({"element_shape": "curved"} if shape == "curved" else {})), "h_mm": h,
+                     "expect": {**statics30("~body3|body6", "body6", 2, 1.0),
+                                "reaction_balances_load": {"support": "fixed", "axis": 2, "tol": {"rel": PATCH}}}}
+                    for shape in ("straight", "curved")]
+    cases.append({
+        "id": "CT32", "criteria": [2, 7], "status": "registered",
+        "title": "A flat contact with a round edge at order 2, straight and curved: a quarter column and washer",
+        "start": "quarter_column", "steps": steps32,
+        "expect_text": (
+            "A steel plate (body3, z -5 to 0 mm) with, standing on its top, a quarter of a column of radius 10 mm "
+            "(body6, 10 mm high) at h 5 mm, and then a quarter of a washer, radii 3 and 10 mm, 2 mm thick, at h 2 mm; "
+            "the planes x = 0 and y = 0 of both bodies held by symmetry, the plate's bottom held, 1 MPa on the upper "
+            "body's top, the upper body the slave; order 2 with element_shape curved and without it (straight). A "
+            "quarter washer, not a half: a half held by one symmetry plane would be free along x and about z "
+            "(contact_free). The contact is flat, its edge round. Each must solve. Statics, within 1e-9: the "
+            "symmetry planes take no force along z, so the contact's force on the upper body along z equals its load, "
+            "the normal force equals it too (the normal is z everywhere), and the held bottom's reaction is the total "
+            "load.")})
+
+    refusals33 = [{"op": "refused", "label": f"o{order}",
+                   "interfaces": [state("body8", "body3", "contact"), state("body12", "body3", "bonded"),
+                                  state("body8", "body12", "separated")],
+                   "study": study(order, bodies=["body3", "body8", "body12"]), "h_mm": 2.5, "code": "CAD_STRUCTURE",
+                   "when": "after_mesh",
+                   "params": {"reason": "contact_shared_edge", "pair": "~body3|body8", "bodies": ["body8", "body3"],
+                              "left_out": ["body16"], "joined": [["body8", "body12"]]}} for order in (1, 2)]
+    cases.append({
+        "id": "CT33", "criteria": [5, 8], "status": "registered",
+        "title": "A contact whose two bodies a left-out body joins across a third: refused with contact_shared_edge",
+        "start": "bridged_blocks",
+        "steps": [*[material(b, "steel") for b in ("body3", "body8", "body12", "body16")],
+                  cond("fixed", [face("start")]), cond("pressure", ["body8/extrude6/sketch5/side/b-left"], pa=1e6),
+                  *refusals33],
+        "expect_text": (
+            "A steel plate S (body3, 20 x 10 x 5 mm), two blocks on it side by side, P (body8, x 0 to 10 mm) and Q "
+            "(body12, x 10 to 20 mm), 10 x 10 x 5 mm each, and a bridge E (body16, x 5 to 15 mm, 3 mm high) on top "
+            "across both; S's bottom held, 1 MPa on P's side at x = 0. P and S in contact (P the slave), Q and S "
+            "bonded, P and Q separated, E bonded to both; the structural study solves S, P and Q (bodies), leaving "
+            "E out. P and Q each meet E along the edge they share at x = 10 mm, z = 10 mm, so their meshes stay joined "
+            "there (the node split is the whole model's), and Q is bonded to S: P and S are one mesh and the contact "
+            "between them cannot be solved. Section 11.4: refused after meshing with CAD_STRUCTURE, params exactly "
+            "{reason contact_shared_edge, pair the tag of body3 and body8, bodies [body8, body3] (slave, master), "
+            "left_out [body16], joined [[body8, body12]] (the listed bodies joined through it, in the model's "
+            "order)}, at order 1 and 2, not a failed worker.")})
+
     return cases, lame, beams
 
 
@@ -1594,6 +1852,17 @@ def fixtures():
         "arc_r50": arc_pair(50.0, 10.0),
         "arc_r200": arc_pair(200.0, 20.0),
         "sphere_seat": sphere_seat(),
+        "tilted_20": tilted_pair(20.0),
+        "tilted_45": tilted_pair(45.0),
+        "vee_20": vee_pair(20.0),
+        "vee_20_part": part(vee_pair(20.0)),
+        "shallow_pin": revolved([(0, 0), (25, 0), (25, 7), (20, 7), (20, 5), (0, 5)],
+                                [(0, 5), (20, 5), (20, 10), (0, 10)]),
+        "full_cone": revolved([(0, -2), (6, -2), (6, 10), (3, 10), (0, 0)], [(0, 0), (3, 10), (0, 10)]),
+        "filleted_pin": filleted_pin(),
+        "quarter_column": quarter_column(),
+        "quarter_washer": quarter_washer(),
+        "bridged_blocks": bridged_blocks(),
         "three_blocks": boxes((10, 10, 5), [("body8", face("end"), 0, 0, (10, 10, 5)),
                                             ("body12", "body8/extrude6/sketch5/end", 0, 0, (10, 10, 5))]),
     }
