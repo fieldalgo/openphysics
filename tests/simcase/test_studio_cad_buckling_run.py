@@ -407,3 +407,43 @@ def test_a_part_that_cannot_fit_is_refused_before_the_prestress(monkeypatch):
     solved = run(_cube(2.0), h=2.0)
     assert solved["code"] == "CAD_STRUCTURE" and solved["params"]["reason"] == "buckling_memory", solved
     assert set(solved["params"]) == {"reason", "unknowns", "factor_mb", "limit_mb"}
+
+
+@pytest.mark.parametrize("first", [0.99996, 0.9999999, 1 - 1e-12])
+def test_a_factor_just_below_1_is_not_printed_as_1(first):
+    """Section 17.6: W-BUCKLING-BELOW-LOAD's words give a factor below 1 as a number below 1."""
+    import re
+    from simcase.studio import cad_buckling
+    (warning,) = cad_buckling.warnings_of(first, {}, {}, None)
+    printed = re.findall(r"factor is ([0-9.e+-]+):", warning["message"])
+    assert printed and float(printed[0]) < 1.0, warning["message"]
+    assert warning["params"]["factor"] == first
+
+
+@pytest.mark.parametrize("stress", [250.04e6, 250.0001e6, 250e6 * (1 + 1e-12)])
+def test_a_stress_just_above_yield_is_printed_above_it(stress):
+    """Section 17.6: W-BUCKLING-ABOVE-YIELD's words give the stress above the yield strength, not the same number."""
+    import re
+    from simcase.studio import cad_buckling
+    bodies = {"b1": dict(material="steel", stress_at_factor_1_pa=stress, yield_strength_pa=250e6)}
+    prestress = {"b1": dict(max_von_mises_nodal_at_mm=[1.0, 2.0, 3.0])}
+    (warning,) = cad_buckling.warnings_of(2.0, bodies, prestress, None)
+    printed = re.findall(r"is ([0-9,.]+) MPa against ([0-9,.]+) MPa", warning["message"])
+    assert printed, warning["message"]
+    shown, limit = (float(x.replace(",", "")) for x in printed[0])
+    assert shown > limit == 250.0, warning["message"]
+
+
+@pytest.mark.parametrize("held", [False, True])
+def test_a_stress_at_a_held_edge_may_yield_and_elsewhere_yields(held):
+    """Section 17.6: where the largest stress stands at a held edge (held_by), the words say the body may yield before it
+    buckles; elsewhere that it yields."""
+    from simcase.studio import cad_buckling
+    bodies = {"b1": dict(material="steel", stress_at_factor_1_pa=300e6, yield_strength_pa=250e6)}
+    prestress = {"b1": dict(max_von_mises_nodal_at_mm=[1.0, 2.0, 3.0])}
+    edge = {"bodies": {"b1": {"conditions": ["fix1"]}}} if held else None
+    (warning,) = cad_buckling.warnings_of(2.0, bodies, prestress, edge)
+    may = "It may yield before it buckles, and the buckling factor is not its strength."
+    sure = "It yields before it buckles, and the buckling factor is not its strength."
+    assert (may in warning["message"]) == held and (sure in warning["message"]) != held, warning["message"]
+    assert (warning["params"]["bodies"][0].get("held_by") == ["fix1"]) == held

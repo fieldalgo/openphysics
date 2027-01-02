@@ -109,8 +109,22 @@ def body_entries(prestress_bodies, inputs, first):
     return out
 
 
-def _mpa(x):
-    return f"{x / 1e6:,.1f}"
+def _below_1(factor):
+    """``factor`` (below 1) with 4 significant digits, or as many more as it takes to print it below 1."""
+    for digits in range(4, 18):
+        text = f"{factor:.{digits}g}"
+        if float(text) < 1.0:
+            return text
+    return repr(float(factor))
+
+
+def _above(stress, limit):
+    """``(stress, limit)`` in MPa, one decimal, or as many more as it takes to print ``stress`` (above ``limit``) above it."""
+    for digits in range(1, 17):
+        shown, bound = f"{stress / 1e6:,.{digits}f}", f"{limit / 1e6:,.{digits}f}"
+        if float(shown.replace(",", "")) > float(bound.replace(",", "")):
+            return shown, bound
+    return repr(stress / 1e6), repr(limit / 1e6)
 
 
 def warnings_of(first, bodies, prestress_bodies, held_edge):
@@ -119,8 +133,8 @@ def warnings_of(first, bodies, prestress_bodies, held_edge):
     out = []
     if first < 1.0:
         out.append(dict(code="W-BUCKLING-BELOW-LOAD", message=(
-            f"The first buckling factor is {first:.4g}: the part buckles at {first:.4g} times the loads given, below the "
-            "loads themselves."), params=dict(factor=float(first))))
+            f"The first buckling factor is {_below_1(first)}: the part buckles at {_below_1(first)} times the loads given, "
+            "below the loads themselves."), params=dict(factor=float(first))))
     above = []
     held = (held_edge or {}).get("bodies", {})
     for b, e in bodies.items():
@@ -136,10 +150,11 @@ def warnings_of(first, bodies, prestress_bodies, held_edge):
         words = []
         for e in above:
             x, y_, z = (f"{v:.4g}" for v in e["at_mm"])
+            stress, limit = _above(e["stress_pa"], e["yield_strength_pa"])
             line = (f"At the first buckling load, body {e['body']} is stressed above its material's yield strength: its "
-                    f"largest stress, which may sit at a sharp corner or a clamped edge, is {_mpa(e['stress_pa'])} MPa "
-                    f"against {_mpa(e['yield_strength_pa'])} MPa, near ({x}, {y_}, {z}) mm. It yields before it buckles, "
-                    "and the buckling factor is not its strength.")
+                    f"largest stress, which may sit at a sharp corner or a clamped edge, is {stress} MPa "
+                    f"against {limit} MPa, near ({x}, {y_}, {z}) mm. It {'may yield' if 'held_by' in e else 'yields'} "
+                    "before it buckles, and the buckling factor is not its strength.")
             if "held_by" in e:
                 line += (f" That place is at the edge of the face that {', '.join(e['held_by'])} hold, where the stress "
                          "may have no final value; look at the stress a little away from it.")

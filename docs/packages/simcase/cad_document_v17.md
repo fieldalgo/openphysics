@@ -1148,7 +1148,8 @@ edge the largest stands. The message: "At the first buckling load, body <b> is s
 strength: its largest stress, which may sit at a sharp corner or a clamped edge, is <s> MPa against <y> MPa, near
 (<x>, <y>, <z>) mm. It yields before it buckles, and the buckling factor is not its strength." Where `held_by` is
 written, the message adds: "That place is at the edge of the face that <conditions> hold, where the stress may have no
-final value; look at the stress a little away from it." Each body is compared with its own
+final value; look at the stress a little away from it.", and its sentence before says "It may yield before it buckles"
+in place of "It yields before it buckles": the stress there may have no final value. Each body is compared with its own
 material, so a stiff steel body and a soft aluminium body bonded to it are each judged by their own yield. A body whose
 material has no `yield_strength` is not judged. Measured (section 17.9): the column buckles at a pressure of about 103 MPa, where its largest stress is 105 to
 139 MPa by the mesh size, below a
@@ -1158,7 +1159,8 @@ the load; the 20 mm cube at 23.6 GPa, which has no meaning.
 **`W-BUCKLING-BELOW-LOAD`.** Where the first factor is below 1, the part buckles under less than the loads given:
 `{"code": "W-BUCKLING-BELOW-LOAD", "message", "params": {"factor"}}`, with the message "The first buckling factor is
 <λ>: the part buckles at <λ> times the loads given, below the loads themselves." It is a warning, not a refusal; the
-answer is still the answer.
+answer is still the answer. The words give <λ> to four significant digits, or more where that would print it as 1; and
+<s> and <y> above to a tenth of a MPa, or more where <s> would print as <y>. `params` hold the numbers unrounded.
 
 ### 17.7 The record
 
@@ -1228,6 +1230,9 @@ In the order they are checked, after the reader's:
 | `CAD_STRUCTURE` `reason` `buckling_none` | no positive factor below the load at which the prestress reaches Young's modulus; `params` `{"reason", "limit"}`. Words: "The loads only pull the part, or press it too little to buckle it before its stress reaches Young's modulus: there is no buckling load. If the loads are meant to press the part, reverse them." |
 | `CAD_STRUCTURE` `reason` `buckling_count` | fewer positive factors than `count`, or `count` above the free components; `params` `{"reason", "count", "found"}`. Rare: with `count` at most 40 it was not reached on any part tried, a 20 mm cube having 40 positive factors on the coarsest meshes; it is tested at the engine, and the server's reading of the engine's words by a unit test |
 | `CAD_STRUCTURE` `reason` `buckling` | the engine's refusal of a residual, with its words; a record that fails its checks (section 17.7) |
+
+Only the first factor is held to the load at which the prestress reaches Young's modulus (`buckling_none`). A later
+factor beyond that load is returned as the engine finds it, without a refusal, and has no meaning as a buckling load.
 
 A thermal strain has no way into this kind: `heat`, `coupling` and `reference_kelvin` are refused by the reader
 (section 17.2) and `thermal_expansion` is not read (section 17.3).

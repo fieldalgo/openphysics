@@ -1018,7 +1018,8 @@ n R² sin(2π/n) / 2, 2차 모멘트는 n R⁴ sin(2π/n) (2 + cos(2π/n)) / 24�
 largest stress, which may sit at a sharp corner or a clamped edge, is <s> MPa against <y> MPa, near (<x>, <y>, <z>) mm.
 It yields before it buckles, and the buckling factor is not its strength."입니다. `held_by`가 있으면 "That place is at
 the edge of the face that <conditions> hold, where the stress may have no final value; look at the stress a little
-away from it."을 덧붙입니다. 바디마다 제 재료와 견주므로, 강철 바디와 거기 bonded된 무른
+away from it."을 덧붙이고, 그 앞 문장은 "It yields before it buckles" 대신 "It may yield before it buckles"라고
+말합니다. 그 자리의 응력은 마지막 값이 없을 수 있기 때문입니다. 바디마다 제 재료와 견주므로, 강철 바디와 거기 bonded된 무른
 알루미늄 바디는 각자 제 항복 강도로 판단됩니다. 재료에 `yield_strength`가 없는 바디는 판단하지 않습니다. 측정
 (17.9절): 기둥은 약 103 MPa의 압력에서 좌굴하며, 그때 가장 큰 응력은 메시 크기에 따라 105~139 MPa로 강철의 항복
 응력보다 낮습니다. 관은 약 550 MPa에서 좌굴하여 구조용 강의
@@ -1027,6 +1028,8 @@ away from it."을 덧붙입니다. 바디마다 제 재료와 견주므로, 강�
 **`W-BUCKLING-BELOW-LOAD`.** 첫 계수가 1보다 작으면 부품은 주어진 하중보다 작은 하중에서 좌굴합니다. `{"code":
 "W-BUCKLING-BELOW-LOAD", "message", "params": {"factor"}}`이고, 말은 "The first buckling factor is <λ>: the part buckles at
 <λ> times the loads given, below the loads themselves."입니다. 거절이 아니라 경고이며, 답은 여전히 답입니다.
+말은 <λ>를 유효숫자 네 자리로 적되, 그러면 1로 찍힐 때는 더 많은 자리로 적습니다. 위의 <s>와 <y>도 0.1 MPa까지 적되,
+<s>가 <y>와 같게 찍힐 때는 더 많은 자리로 적습니다. `params`는 반올림하지 않은 수를 담습니다.
 
 ### 17.7 기록
 
@@ -1090,6 +1093,9 @@ away from it."을 덧붙입니다. 바디마다 제 재료와 견주므로, 강�
 | `CAD_STRUCTURE` `reason` `buckling_none` | 예응력이 영률에 이르는 하중 아래에 양의 계수가 없음; `params` `{"reason", "limit"}`. 말: "The loads only pull the part, or press it too little to buckle it before its stress reaches Young's modulus: there is no buckling load. If the loads are meant to press the part, reverse them." |
 | `CAD_STRUCTURE` `reason` `buckling_count` | 양의 계수가 `count`보다 적거나, `count`가 자유 성분보다 많음; `params` `{"reason", "count", "found"}`. 드뭅니다. `count`가 40 이하이면 시험한 어느 부품에서도 닿지 않았고, 20 mm 정육면체는 가장 거친 메시에서도 양의 계수가 40개였습니다. 엔진에서 시험하고, 서버가 엔진의 말을 읽는 것은 단위 시험으로 확인합니다 |
 | `CAD_STRUCTURE` `reason` `buckling` | 엔진이 잔차로 거절함, 그 말과 함께; 검사에 어긋나는 기록(17.7절) |
+
+예응력이 영률에 이르는 하중에 견주는 것은 첫 계수뿐입니다(`buckling_none`). 그 하중을 넘는 뒤의 계수는 엔진이 찾은
+그대로 거절 없이 돌려주며, 좌굴 하중으로서 뜻이 없습니다.
 
 열 변형률은 이 종류에 들어올 길이 없습니다. `heat`, `coupling`, `reference_kelvin`은 읽는 쪽이 거절하고(17.2절),
 `thermal_expansion`은 읽지 않습니다(17.3절).
