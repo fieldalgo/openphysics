@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """The falling magnet (em.moving_conductor3d), from its stored record: the criteria that were met, recomputed.
 
-The record holds the kind's drag at L1 (one solve takes 9-13 minutes and 8.7 GB), so no test solves it. Registered
+The record holds the kind's drag at L1 (one solve took 9-13 minutes and 8.7 GB when it was made; about a minute and 2.8 GB since), so no test solves it. Registered
 and not met, and therefore not asserted here: M1 (the field in the pipe wall), M3 (the predicted speed against the
 measured one: -21.4 % at n = 1) and M8 (the drag against a closed form: +3.4, +5.3, +7.0 %). M2 (mesh convergence) was
 not decidable: the finest mesh did not fit in memory.
