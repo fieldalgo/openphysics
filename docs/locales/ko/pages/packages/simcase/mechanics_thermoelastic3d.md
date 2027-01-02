@@ -90,6 +90,7 @@ via.z0 is inside".
 | `physics.<name>.supports` | 필수: `{경계: "fixed" \| "roller"}` |
 | `physics.<name>.element_order` | `1`(선형 사면체, 없을 때의 기본) 또는 `2`(10절점 사면체): [요소 차수](#요소-차수) |
 | `physics.<name>.preconditioner` | `"diagonal"`(없으면 이 값) 또는 `"amg"`. 두 큰 풀이의 반복에 쓰입니다: [큰 모델](mechanics_elasticity3d.md#큰-모델과-amg-전처리) |
+| `physics.<name>.check_resolution` | `true`(기본) 또는 `false`: [온도 검사](#온도-검사)를 할지; `false`는 `I-HEAT-RESOLUTION-SKIPPED` 한 줄을 남깁니다 |
 | `physics.<name>.accept` | `{"W-P1-LOCKING": "이유"}`: [지나치게 뻣뻣한 1차 요소](../galerkin/stress_recovery.md#문서에서)의 경고를 인정함. [작은 변형률 이론](mechanics_elasticity3d.md#작은-변형률-이론)의 `W-SMALL-STRAIN`도 같음. [얇은 판에 너무 긴 10절점 사면체](mechanics_elasticity3d.md#굽힘에-요소가-모자랄-때의-경고)의 `W-P2-THIN-PLATE`도 같음. [좌굴하는 얇은 부품](#얇은-부품의-좌굴)의 `W-THERMAL-BUCKLING`도 같음 |
 | `mesh.element_size` | 필수, `thermal.steady3d`와 같음 |
 | `mesh.element_type` | `"hexahedron"`: 두 단계를 [육면체](mechanics_elasticity3d.md#육면체) 격자에서 풉니다. `element_order` 1이나 2(8절점이나 27절점)가 이때는 필수입니다 |
@@ -399,6 +400,26 @@ temperatures"). 모두 `physics.<name>`에서 `E-DOMAIN`입니다. 열 풀이나
 `physics.<name>`에서 `E-CONTRACT`와 풀이기 자신의 문장으로 `run`에 닿습니다: "physics.stress: the steady heat
 solve failed: heat solve failed the normalized heat balance tolerance"(카드에서 열전도율 1e300 W/(m K)), 또는
 "… the elastic solve failed: …".
+
+## 온도 검사
+
+`element_order` 1에서 정상 열 풀이는 [`thermal.steady3d`](thermal_steady3d.md#메시-검사)의 검사를 같은 한계와 문장으로 받습니다.
+열원이 요소 하나 안에서 온도를 휘게 하는 곳의 `W-SOURCE-RESOLUTION`, `W-CONVECTION-CORNER`, 그리고 같은 메시에서 2차 요소로 열을
+다시 풀어 부품 전체와 영역마다 가장 높고 낮은 온도를 견주는 `W-HEAT-RESOLUTION`입니다. 실행의 변위와 응력은 이 온도에서 나옵니다.
+경고가 나면 변위와 응력도 틀리며, 얼마나 틀리는지는 경고가 말하지 않습니다. 경고가 말한 곳을 세분해 다시 실행하십시오.
+검사는 결과 배열을 비트까지 하나도 바꾸지 않고, 풀이 시간에 들지 않습니다.
+
+- `check_resolution: false`는 `W-HEAT-RESOLUTION`을 끄고 `I-HEAT-RESOLUTION-SKIPPED` 한 줄을 남깁니다. 사면체가 90,000개를 넘으면
+  `W-CHECK-FAILED`를 남기고, 재료 축을 따른 전도도는 견주지 않습니다. `thermal.steady3d`와 같습니다.
+- `element_order: 2`(열 풀이가 이미 2차), 육면체, 결합이 온도를 주는 경우(그 온도를 푼 항목에 검사가 있음)에는 하지 않습니다.
+- 무작위 문서 200건(핀 달린 판, 판 위 칩, 층 쌓기; 시드 130, 2027-01-02)을 두 번과 네 번 세분한 메시의 같은 문서에 견주어
+  판정했습니다. 온도가 5 % 넘게 틀린 73건 중 72건이 이제 경고합니다(`W-HEAT-RESOLUTION` 41건, `W-SOURCE-RESOLUTION` 31건).
+  놓친 1건은 가장 낮은 온도가 상승의 8.3 % 낮은 칩입니다. 2 % 안인 45건 중 `W-HEAT-RESOLUTION`을 받은 것은 없고
+  `W-SOURCE-RESOLUTION`을 받은 것은 2건입니다. 200건 모두 결과 배열의 비트가 같았습니다.
+- 고체 경고 없이 변위나 응력이 5 % 넘게 틀린 69건 중 15건은 온도가 틀렸고 이제 경고합니다. 35건은 온도가 맞았습니다.
+- 검사는 실행의 중앙값 13 %, 메모리는 많아야 120 MB였습니다.
+- 실행의 1.5배라는 시간 한계는 등록했으나 미충족입니다. 부하 아래 잰 200건 중 1건이 2.2배였습니다.
+- 그 실행을 뒤에 따로 재면 0.22–0.39배였습니다.
 
 ## 결과
 
