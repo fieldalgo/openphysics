@@ -51,7 +51,7 @@ from simcase import Document, DocumentError, frame_member_axes, frame_model
 
 from . import frame_large, run_warnings
 from .bodies import RequestRefused, exact_json, read_envelope
-from .child_end import stop
+from .child_end import receive, stop
 
 router = APIRouter()
 _log = logging.getLogger("simcase.studio")
@@ -438,7 +438,7 @@ class FrameRuns:
         try:
             while True:
                 try:
-                    kind, body = conn.recv()
+                    kind, body = receive(conn, run.process)
                 except (EOFError, OSError):
                     with self.lock:
                         if run.status == "running":

@@ -40,6 +40,7 @@ from typing import Any
 from physmat import units
 from physmat.units import Diagnostic
 
+from . import open_files
 from .diagnostics import DocumentError
 
 __all__ = ["MAX_POINTS", "MultiphysicsSweepResult", "check", "is_sweep", "run", "swept_quantity"]
@@ -318,6 +319,7 @@ def run(doc, verbose: bool = True, *, on_event=None, on_result=None, outdir=None
             sweep.here(on_result)
         else:
             sweep.in_workers(workers)
+        sweep.written()
     except BaseException:
         sweep.ended()
         raise
@@ -381,6 +383,7 @@ class _Sweep:
             {"authored": w if isinstance(w, str) else doc._resolution.inputs[f"study.values[{i}]"]["authored"],
              "value": v, "unit": points["unit"], "status": "cancelled"} for i, (w, v) in enumerate(zip(written, values))])
         self.head, self.lines, self.found, self.passed, self.since = [], {}, {}, 0, {}
+        self.behind = ()                               # the files that were open in another program at the last write
         #: the points to solve
         self.left = list(range(self.count))
 
@@ -423,9 +426,10 @@ class _Sweep:
                 self.found[i] = [_read_back({**d, "message": d["message"][len(mark):]}) for d in summary["diagnostics"]
                                  if d["message"].startswith(mark) and d["severity"] != "error"]
         for i in self.left:                            # written in part, or whole and not yet in the summary
-            for left in (out / _folder(i), out / (_folder(i) + ".partial")):
-                if left.is_dir():
-                    shutil.rmtree(left)
+            left, aside = out / _folder(i), out / (_folder(i) + ".partial")
+            if not open_files.remove_tree(left, aside) or aside.exists():
+                raise OSError(f"{left} could not be removed, to solve this point again: a file there is open in another program, or "
+                              "not writable. Close it there and go on again")
         self.tell()
 
     def point_line(self, i: int) -> str:
@@ -443,8 +447,17 @@ class _Sweep:
             print(text)
 
     def write(self) -> None:
+        """The files of the sweep as it is now. One that another program has open keeps its old content until the next
+        write, and is waited for once only: a spreadsheet can have it open as long as the sweep runs."""
         if self.outdir is not None:
-            self.result._write(self.outdir)
+            self.behind = self.result._write(self.outdir, self.behind)
+
+    def written(self) -> None:
+        """At the end: the files that another program has kept open until now, which the sweep did not wait for."""
+        if self.behind:
+            self.behind = self.result._write(self.outdir)
+            if self.behind:
+                raise OSError(_behind_words(self.behind, self.outdir))
 
     def tell(self, last: bool = False) -> None:
         """Pass on what the points were told, up to the first one that has not ended (``last``: of all)."""
@@ -465,7 +478,7 @@ class _Sweep:
         entry = self.result.points[i]
         if update["status"] == "done" and self.outdir is not None:
             # only now, so that a folder point_<i> is a whole result of a point that the summary calls done
-            (self.outdir / (_folder(i) + ".partial")).rename(self.outdir / _folder(i))
+            open_files.rename(self.outdir / (_folder(i) + ".partial"), self.outdir / _folder(i))
         entry.update(update)
         if update["status"] == "refused":
             self.say(i, f"point {i} refused: {update['message']}")
@@ -539,7 +552,7 @@ class _Sweep:
                         pool.workers = self.fitting(min(workers, len(waiting)), measured)
         finally:                                       # the workers have ended: what one was writing is no point
             for partial in self.outdir.glob("point_*.partial"):
-                shutil.rmtree(partial, ignore_errors=True)
+                open_files.clear(partial)
 
     def fitting(self, workers: int, measured: dict) -> int:
         """How many workers the memory holds, each with the peak that a solved point had."""
@@ -570,6 +583,12 @@ def _read_back(told: dict):
 MEMORY = "the memory may have been too small"
 
 
+def _behind_words(names, outdir) -> str:
+    """What is said of the files that another program did not let go."""
+    return (f"{', '.join(names)} in {outdir} could not be replaced: open in another program, or not writable. Every point "
+            f"that is done is saved; the newest content is in {', '.join(n + '.new' for n in names)} beside it")
+
+
 def _memory_words(workers: int) -> str:
     """Why a point may have failed beside ``workers - 1`` others, and what to do."""
     if workers == 1:
@@ -596,7 +615,7 @@ def _point_in_worker(task: dict, max_nodes=None) -> dict:
     partial = Path(job["outdir"]) / (_folder(i) + ".partial")
     for _ in range(ATTEMPTS):
         if partial.exists():                           # of a worker, or an attempt, that ended on this point
-            shutil.rmtree(partial)
+            open_files.patiently(shutil.rmtree, partial)
         try:
             update, found, _solved = _solve_point(job, i, _WORKER["state"])
             del _solved
@@ -732,16 +751,25 @@ class MultiphysicsSweepResult:
         outdir.mkdir(parents=True)
         for i, solved in self.results.items():
             save(solved, solved.doc, outdir / _folder(i))
-        self._write(outdir)
+        behind = self._write(outdir)
+        if behind:
+            raise OSError(_behind_words(behind, outdir))
         return outdir
 
-    def _write(self, outdir: Path) -> None:
+    def _write(self, outdir: Path, open_before=()) -> tuple:
+        """Write the sweep's own files; the names of those that another program has open, whose new content stays beside
+        them as ``<name>.new``. One that was ``open_before`` is not waited for."""
         from . import results_common
+        behind = []
         if not (outdir / "model.json").exists():       # whole or not there: a sweep that goes on is known by it
             results_common.write_model_json(self.doc, outdir / "model.json.new")
-            os.replace(outdir / "model.json.new", outdir / "model.json")
+            open_files.replace(outdir / "model.json.new", outdir / "model.json")
         for name, text in (("log.txt", "\n".join(self.log) + "\n"), ("sweep.csv", self.table()),
                            ("summary.json", results_common.dumps_summary(self.summary()))):
             new = outdir / (name + ".new")             # a reader never sees half a file
             new.write_text(text, encoding="utf-8")
-            os.replace(new, outdir / name)
+            try:
+                open_files.replace(new, outdir / name, () if name in open_before else open_files.WAITS)
+            except PermissionError:
+                behind.append(name)
+        return tuple(behind)

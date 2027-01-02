@@ -10,6 +10,7 @@ estimate can be low); a container's limit counts.
 """
 import copy
 import functools
+import sys
 
 import numpy as np
 import pytest
@@ -209,7 +210,9 @@ def test_the_available_memory_is_the_smaller_of_machine_and_container(name, file
 
 
 def test_memory_that_cannot_be_read_is_unknown(tmp_path):
-    assert available_bytes("linux", tmp_path) is None and available_bytes("darwin") is None
+    assert available_bytes("linux", tmp_path) is None and available_bytes("another system") is None
+    if sys.platform != "darwin":                       # its call is macOS's own: elsewhere there is none, and no error
+        assert available_bytes("darwin") is None
 
 
 def test_the_input_document_is_not_changed():
