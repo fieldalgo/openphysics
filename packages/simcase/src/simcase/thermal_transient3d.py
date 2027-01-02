@@ -25,7 +25,7 @@ import time
 import numpy as np
 
 from . import anisotropic3d, thermal3d, thermal3d_natural
-from .diagnostics import DocumentError
+from .diagnostics import DocumentError, guarded_check
 from .heat_range import add_range_note, add_time_note, diffusivities
 from .registry import PhysicsKind, register
 
@@ -369,6 +369,7 @@ def last_step_source(mesh, kwargs, solution):
     return float(times[-1]), generated, stored
 
 
+@guarded_check("The element size")
 def flag_last_step(doc, mesh, built, solver_mesh, kwargs, solution) -> None:
     """``W-HEAT-RESOLUTION`` of ``thermal.steady3d`` on the last step of the run, the heat stored over that step taken off
     the source (linear inside each tetrahedron). It judges the mesh, not the step: the rate is the run's own.
@@ -382,7 +383,7 @@ def flag_last_step(doc, mesh, built, solver_mesh, kwargs, solution) -> None:
                  if kwargs.get(key) is not None}
     arguments["heat_source_density"] = generated
     temperature = np.asarray(solution.temperature, dtype=float)[-1]
-    heat_resolution3d.flag(doc, solver_mesh, arguments, temperature, thermal3d.prescribed_faces(doc, mesh, built),
+    heat_resolution3d.flag(doc, solver_mesh, arguments, temperature, lambda: thermal3d.prescribed_faces(doc, mesh, built),
                            dict(entry.get("prescribed_temperature") or {}), entry.get("check_resolution", True),
                            last_time=(t_last, float(entry["initial_temperature"]), stored))
 

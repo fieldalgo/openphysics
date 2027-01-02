@@ -35,6 +35,7 @@ from collections.abc import Mapping
 import numpy as np
 
 from .heat_contact import CODE as CONTACT
+from .diagnostics import guarded_check
 from .heat_resolution import ANSWERED, CODE, SKIPPED
 from .heat_resolution import _skipped as _not_linear
 
@@ -86,10 +87,11 @@ def error_of(temperature, fine, given) -> tuple[float, int, float] | None:
     return ends_moved[which], which, span
 
 
+@guarded_check("The element size")
 def flag(doc, mesh, arguments, temperature, held_faces, held, enabled=True, last_time=None) -> None:
     """Add ``W-HEAT-RESOLUTION`` (or ``I-HEAT-RESOLUTION-SKIPPED``, ``W-CHECK-FAILED``) to ``doc``, a ``thermal.steady3d``
     document: ``mesh`` and the galerkin ``arguments`` of its linear solve, its nodal ``temperature``, ``held_faces``
-    ``{key: (F, 3) faces}`` and ``held`` ``{key: K}`` of its ``prescribed_temperature``; ``enabled`` False
+    ``{key: (F, 3) faces}`` (or a callable that gives them) and ``held`` ``{key: K}`` of its ``prescribed_temperature``; ``enabled`` False
     (``check_resolution: false``) says in one line that the check is off. ``last_time``: ``(t, initial temperature, s)`` of
     a ``thermal.transient3d`` run, whose last step is checked: ``arguments`` hold the source of that step, and s (T, 4)
     W/m^3 the heat stored over it at the vertices of each tetrahedron (``galerkin.kernels.last_step_heat_3d``); the
@@ -97,6 +99,8 @@ def flag(doc, mesh, arguments, temperature, held_faces, held, enabled=True, last
     from physmat.units import Diagnostic
 
     from .diagnostics import SOLVE_FAILED, not_checked, report_late
+    if callable(held_faces):                               # computed here, inside the guard
+        held_faces = held_faces()
     if any(d.code in (*ANSWERED, CONTACT) for d in doc.diagnostics):   # smaller elements do not mend a contact without an area
         return                                                          # one finding, one warning
     name = next(iter(doc.si["physics"]))

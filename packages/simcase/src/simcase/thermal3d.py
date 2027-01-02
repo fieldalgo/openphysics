@@ -1544,7 +1544,7 @@ def _check_resolution(doc, mesh, solver_mesh, built, kwargs, temperature) -> Non
     from . import heat_resolution3d
     name, _authored = doc.sole_physics()
     entry = doc.si["physics"][name]
-    heat_resolution3d.flag(doc, solver_mesh, kwargs, temperature, prescribed_faces(doc, mesh, built),
+    heat_resolution3d.flag(doc, solver_mesh, kwargs, temperature, lambda: prescribed_faces(doc, mesh, built),
                            dict(entry.get("prescribed_temperature") or {}), entry.get("check_resolution", True))
 
 

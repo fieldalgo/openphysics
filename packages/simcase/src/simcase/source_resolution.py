@@ -11,6 +11,8 @@ from collections.abc import Mapping
 
 import numpy as np
 
+from .diagnostics import guarded_check
+
 CODE = "W-SOURCE-RESOLUTION"
 #: the bend of an element over the temperature span above which it is reported: the bend was 0.31 of the error or more
 BEND_LIMIT = 0.015
@@ -84,6 +86,7 @@ def ambients(entry):
     return found
 
 
+@guarded_check("The heat generated in one element")
 def flag(doc, mesh, arguments, temperature):
     """Add the warning to ``doc`` for a solve's galerkin ``arguments`` and its nodal ``temperature`` (N,)."""
     source = arguments.get("heat_source_density")
