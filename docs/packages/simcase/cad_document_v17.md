@@ -382,8 +382,13 @@ nearest face, and the point is not found again from its coordinates: on a curved
 corner triangles. Each curved face is fitted on its own PLC vertices,
 which lie on it. A face whose fit cannot be used takes its triangles' outward normals instead, as a free-form face
 does, with `W-CONTACT-P1-CURVED` at order 1: a face with too few points for its surface (a small cone, sphere or torus
-on a coarse mesh), or one whose fitted surface misses its points by more than 10⁻⁶ of the face's size (the points then
-lie on another surface; a true fit holds them to rounding). The run is not refused for it. Why: one cylinder fitted to
+on a coarse mesh), one whose fitted surface misses its points by more than 10⁻⁶ of the face's size (the points then
+lie on another surface; a true fit holds them to rounding), or one whose points do not fix its normal: moved by 10⁻⁶ of
+the face's size along their normals, in a few fixed patterns of signs, and fitted again, its normals at the points turn
+by more than 10⁻² rad (a first-order measure; a point where the surface has no normal of its own, a cone's apex, is not
+measured). Fits of CAD faces turn by far less: 2 × 10⁻⁵ rad on a 2 mm band of a cylinder of radius 20 mm, 10⁻⁵ on an
+arc of radius 5 m and width 10 mm, 1.7 × 10⁻⁴ on a fillet of radius 0.2 mm, 6 × 10⁻⁴ on a quarter cone at h 0.6 mm.
+The run is not refused for it. Why: one cylinder fitted to
 all the points of a pin in a blind hole (quarter model, h 2 mm) missed them by 9.2 mm and tilted the floor's normal by
 up to 86°; the run passed at order 1 with 22 GPa and a 0.028 mm overlap where about 20 MPa and none are right.
 
@@ -529,14 +534,21 @@ only when the study solves a contact pair:
     largest displacement;
   - each group of bonded bodies balances its loads, reactions and contact forces within 10⁻⁹ of the run's forces;
   - each point's normal, before the solve, as the engine asks it: the normal given at each point leaves the engine's
-    face normal there (the triangle's at order 1, the curved six-node face's own at order 2) by no more than that
-    face bends at its triangle, `θ`: the largest angle between the triangle and a neighbour sharing an edge on the
-    same CAD face, and, where the face is fitted, between the fitted normals at the triangle's corners (what the
-    surface turns across it, which a triangle without a neighbour on its face has). The weighted gap is measured along
-    the normal the solve used, so a wrong normal passes it; it does not pass this;
-  - each pair's `force_n` equals `−∫ p n dA` of its own vertex pressures over the slave's contact triangles, `n` each
-    triangle's outward normal, within `2 sin(δ/2)` of the pair's normal force `∫ p dA`, `δ` the largest angle
-    between a normal the solve used and its point's triangle, and within 10⁻⁹ on a flat pair: the two differ by
+    face normal there (the triangle's at order 1, the curved six-node face's own at order 2) by no more than 75°, the
+    angles measured as `atan2(|a × b|, a · b)`, exact to rounding near 0; beyond it the mesh does not follow the CAD face
+    there, and the message asks for a smaller mesh size on that face. A plane's points take the engine's face normal,
+    so a plane is compared to rounding. What this catches: a normal of another face, such as a cylinder's on a hole's
+    floor (90°), and a mesh far too coarse for its face. What it does not: a wrong normal nearer its face than 75°. That
+    comes only from a fit given to the wrong face or a wrong fit, which section 11.5 rules out before: each point
+    takes the fit of the face the engine names, and a fit that misses its points or that its points do not fix is not
+    used. One cylinder fitted to a pin's wall and floor together, for instance, tilted the floor's normals by 67° at the
+    engine's points and solved; it misses its points by millimetres, so no face takes it. The weighted gap is measured
+    along the normal the solve used, so a wrong normal passes it;
+  - each pair's `force_n` equals `−∫ p n dA` of its own vertex pressures over the slave's contact faces as the solve
+    used them, the pressure linear between the vertices and `n dA` each face's own: the flat triangles at order 1, the
+    six-node faces at order 2 (curved where the study curves them), within `2 sin(δ/2)` of the pair's normal force
+    `∫ p dA`, `δ` the largest angle between a normal the solve used and the engine's face normal at its point, and
+    within 10⁻⁹ on a flat pair: the two differ by
     `∫ p |n − n_face| dA`, at most `2 sin(δ/2) ∫ p dA`. An even pressure alone would keep them within
     `2 (1 − cos(θ/2))`; a pressure that varies along a curved face does not;
   - each pair's two forces are equal and opposite: the contact forces the nodes of each group of bonded bodies
