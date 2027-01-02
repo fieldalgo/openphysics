@@ -135,7 +135,7 @@ def test_ph1_the_example_is_the_direct_engine_call(order, tmp_path):
     direct = solve_prestressed_harmonic_3d(
         mesh, youngs_modulus=200e9, poisson_ratio=0.3, mass_density=7850.0,
         prescribed_displacement=dict(sorted({**low, **high}.items())), prestress_displacement=low,
-        frequency=[0, 600, 1200, 1300, 1350, 1500], static_load={"traction": {"z1": [0.0, 0.0, 100e6]}},
+        frequency=[0, 600, 1200, 1250, 1400, 1500], static_load={"traction": {"z1": [0.0, 0.0, 100e6]}},
         body_force_density=[1e6, 0.0, 0.0], mass_proportional_damping_coefficient=80.0)
     assert_same(result, direct)
     built = build_thermal3d_mesh(data)
@@ -153,7 +153,7 @@ def test_ph1_the_example_is_the_direct_engine_call(order, tmp_path):
     assert summary["harmonic_load"] == {"body_force_density": [1e6, 0, 0]}
     assert summary["time_convention"] == "exp(-i omega t)" and "not added" in summary["amplitude_note"]
     rows = summary["frequencies"]
-    assert [row["frequency"]["value"] for row in rows] == [0, 600, 1200, 1300, 1350, 1500]
+    assert [row["frequency"]["value"] for row in rows] == [0, 600, 1200, 1250, 1400, 1500]
     assert [row["maximum_displacement_amplitude"]["value"] for row in rows] == size(result).tolist()
     for j, row in enumerate(rows):
         for key, nodes in (("z0", low), ("z1", high)):
@@ -318,7 +318,7 @@ def test_ph9_the_units_of_the_document_do_not_change_the_result():
     entry = data["physics"]["bar"]
     entry["static_load"]["traction"]["z1"] = ["0 MPa", "0 GPa", "1e8 Pa"]
     entry["harmonic_load"]["body_force_density"] = ["1e-3 N/mm^3", "0 N/m^3", "0 kN/m^3"]
-    entry["frequency"] = {"unit": "kHz", "values": [0, 0.6, 1.2, 1.3, 1.35, 1.5]}
+    entry["frequency"] = {"unit": "kHz", "values": [0, 0.6, 1.2, 1.25, 1.4, 1.5]}
     got, want = (np.asarray(solved(d).displacement) for d in (data, example()))
     error = np.abs(got - want).max() / np.abs(want).max()
     print(f"PH9: {error:.2e}")
@@ -523,7 +523,7 @@ def test_the_command_line_runs_the_example(tmp_path, capsys):
     assert main(["validate", str(EXAMPLE)]) == 0
     assert main(["run", str(EXAMPLE), "-o", str(tmp_path / "out")]) == 0
     said = capsys.readouterr().out
-    assert "static loads: traction" in said and "harmonic loads: body_force_density" in said and "1300 Hz: max |u|" in said
+    assert "static loads: traction" in said and "harmonic loads: body_force_density" in said and "1250 Hz: max |u|" in said
     assert (tmp_path / "out" / "fields.npz").exists()
 
 
@@ -537,6 +537,7 @@ def test_a_slender_body_on_linear_tetrahedra_is_reported(tmp_path, monkeypatch):
     """Until 2026-12-23 the example at element_order 1 gave a twentieth of the response at 1300 Hz without a word."""
     from simcase import mesh3d_locking
     data = example()
+    data["physics"]["bar"]["frequency"]["values"] = [0, 600, 1200, 1300, 1350, 1500]          # those of the example until 2027-01-02
     fine = solved(data)
     data["physics"]["bar"]["element_order"] = 1
     coarse = solved(data)
