@@ -431,7 +431,8 @@ def flat(doc, mesh, arguments, solution, *, source=None, capacity=None) -> bool:
     """Judge a solve of galerkin's plane or axisymmetric heat on triangles and add the warning to ``doc``; whether it was told.
     ``arguments``: those of its solve; ``source`` the heat where the arguments do not hold it; ``capacity`` J/(m^3 K) of a history,
     every step of which is looked at. Nothing is asked where a contact of a current is told already: it is the same drawing."""
-    if any(d.code == CODE for d in doc.diagnostics) or len(mesh.region_names) < 2 or int(arguments.get("element_order", 1)) != 1 or _even(solution.temperature):
+    if (any(d.code == CODE for d in doc.diagnostics) or len(mesh.region_names or ()) < 2 or int(arguments.get("element_order", 1)) != 1
+            or _even(solution.temperature)):
         return False
     (entry,) = doc.si["physics"].values()
     held = {tag: mesh.boundary_edges[tag] for tag in entry.get("prescribed_temperature") or {} if tag in mesh.boundary_edges}
@@ -469,16 +470,25 @@ def flat(doc, mesh, arguments, solution, *, source=None, capacity=None) -> bool:
 def among_solids(doc, mesh, arguments, solution, fluids) -> bool:
     """Judge the solids of a conjugate heat ``solution`` of galerkin in 3D, which meet beside the fluid, and add the warning to
     ``doc``; whether it was told. ``fluids``: the regions of the fluid, which joins solids that conduct up to ``FLUID`` times more.
-    What it carries is no part of the share: only what the solids bring to a contact is read."""
+    What it carries is no part of the share: only what the solids bring to a contact is read. A wall that ends at the rim of an inlet
+    of given temperature, as every tube does, is no contact: only a fixed temperature on a solid is one that a solid can meet."""
     if _even(solution.temperature):
         return False
     held = {tag: mesh.tagged_faces[tag] for tag in arguments["prescribed_temperature"] if tag in mesh.tagged_faces}
     conducts = _each(mesh, arguments["thermal_conductivity"])
     wet = np.isin(np.asarray(mesh.regions), [mesh.region_names.index(name) for name in fluids])
     conducts = np.where(wet, conducts * FLUID / RATIO, conducts)           # read only to find what joins two solids
-    beside = Beside(mesh, held, conducts)
+    there = np.zeros(mesh.num_nodes, dtype=bool)
+    for faces in held.values():
+        there[np.asarray(faces)] = True
+    tets = np.asarray(mesh.tets)[~wet]
+    solid = {tuple(face) for face in np.sort(tets[there[tets].sum(axis=1) > 2][:, _FACES], axis=2).reshape(-1, 3).tolist()}
+    on_solid = {tag: np.array([face for face in np.asarray(faces).tolist() if tuple(sorted(face)) in solid], dtype=np.int64)
+                for tag, faces in held.items()}
+    beside = Beside(mesh, on_solid, conducts)
     if not beside:
         return False
+    beside.fixed |= there
 
     def nodal(name):
         """(N,) W at the vertices: half of what the middle of an edge has belongs to each of its ends."""

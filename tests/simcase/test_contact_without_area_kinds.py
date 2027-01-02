@@ -202,6 +202,18 @@ def test_solids_that_conduct_little_more_than_the_fluid():
     assert solve(duct(conducts=2.0))[1] == []
 
 
+def test_a_wall_that_ends_at_the_rim_of_an_inlet():
+    tree = duct(meet=False)
+    component = tree["geometry"]["components"]["c"]
+    low = component["features"][0]
+    component["features"] = [{"name": "water", "type": "box", "material": "water", **component["domain"]}, {**low, "xmin": 0, "xmax": 8, "zmax": 0.5}]
+    component["selections"] = {"inlet": {"boundary": "water.x0"}, "outlet": {"boundary": "water.x1"}}
+    entry = tree["physics"]["p"]
+    del entry["flow"]["prescribed_velocity"]["walls"]
+    entry["heat_source_density"] = {"low": "1e7 W/m^3"}
+    assert solve(tree)[1] == []
+
+
 @pytest.mark.parametrize("ratio, is_told", [(3.0, False), (20.0, True), (100.0, True)])
 def test_the_current_of_two_liquids_lies_between_the_two_it_names(ratio, is_told):
     """The conductance of a checkerboard is the geometric mean of the two: an exact answer."""

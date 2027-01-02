@@ -29,7 +29,8 @@ def _linear(mesh, conductivity, drive, held, tied):
     """``(current density, nodal currents into the plane)`` of div sigma (-grad phi + drive) = 0 with linear elements on triangles; ``held``
     ``{node: V}``, ``tied`` [nodes] of electrodes at one unknown potential each."""
     from scipy.sparse import csr_matrix
-    from scipy.sparse.linalg import spsolve
+
+    from galerkin.kernels import spsolve
     cells, x = np.asarray(mesh.triangles), np.asarray(mesh.nodes, dtype=float)
     p = x[cells]
     after, before = p[:, [1, 2, 0]], p[:, [2, 0, 1]]
@@ -79,7 +80,7 @@ def flag(doc, mesh, arguments, solved) -> bool:
     current in the plane: in a uniform field normal to it u x B is a gradient, which the potential takes up. Thin walls that
     conduct are not followed."""
     given = arguments.get("prescribed_electric_potential") or {}
-    if not given or any(s > 0 for s in (arguments.get("wall_sheet_conductance") or {}).values()) or len(mesh.region_names) < 2:
+    if not given or any(s > 0 for s in (arguments.get("wall_sheet_conductance") or {}).values()) or len(mesh.region_names or ()) < 2:
         return False
     sigma = arguments["electrical_conductivity"]
     sigma = (np.array([float(sigma[r]) for r in mesh.region_names])[np.asarray(mesh.regions)] if isinstance(sigma, dict)
