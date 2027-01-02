@@ -779,7 +779,10 @@ error of 2.5 %, with the error of linear elements taken to fall as the size. The
   off went unwarned (this warning on 14, another warning first on 7), and none of the 11 within 2 % was warned. The advised size is registered, not met: run again at that size, 14 of 20 warned chips came within
   5 % (the criterion was 90 %); the other six stayed 5.2 to 9.2 % low, because refining that region alone lowers the error
   more slowly than the size. The advised size is thus an estimate for that region alone, and about 3 runs in 10 stayed
-  more than 5 % off at it; all six warned again, so where the warning stays after the rerun, refine once more. On the two warned layered slabs the
+  more than 5 % off at it; all six warned again, so where the warning stays after the rerun, refine once more. The place it names is where the
+  quadratic solve moves most, not always where the error comes from: on Studio's via card it names `Si (top)` at
+  9.6 µm, which removes the warning (3.1 % left) with 32,205 tetrahedra, while 4 to 8 µm on the via does it with 7,669
+  to 9,816. On the two warned layered slabs the
   advice named `mesh.controls`, which a lone `layers` feature refuses; it now names `mesh.element_size`, and the two
   reruns, made after the judging, came within 0.9 and 1.9 %. The cost on layered slabs is registered, not met: 4 of 26
   checks took longer than both 1.5 times the run and 1 s, at most 1.95 s, as a slab's linear run takes a fraction of a
