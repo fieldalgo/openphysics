@@ -1545,7 +1545,10 @@ linear elasticity, and the same loaded by the temperature of a heat solve (therm
 
 **Materials and structural conditions.** For a version 11 model each material row also takes a
 Young's modulus (Pa), a Poisson's ratio and a thermal expansion coefficient (1/K), optional like the
-version 10 properties and applied with them as one Undo step. The conditions on selected faces offer
+version 10 properties and applied with them as one Undo step. A version 17 model adds an optional **yield strength**
+(Pa), which only a buckling study reads: it compares each body's stress at the first buckling load with its own
+material's yield strength. An empty field a buckling study needs (Young's modulus, Poisson's ratio) says *needed by*
+the study, as for a natural-frequency study. The conditions on selected faces offer
 the structural kinds: a fixed support, a prescribed displacement, symmetry, a pressure (Pa, positive
 into the solid) and a total force (N, spread over the faces). A prescribed displacement takes its x, y
 and z components in the model's unit; an empty component is free, and when all three are 0 Studio
