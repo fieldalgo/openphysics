@@ -64,6 +64,7 @@ FIT_BODY_ROUTES = frozenset({"/api/fit/run", "/api/fit/check"})
 #: the sweep routes that read a body (``sweep_runs``)
 SWEEP_BODY_ROUTES = frozenset({"/api/sweep/check", "/api/sweep/write", "/api/sweep/run"})
 _MODEL3D_RUN_BODY = re.compile(r"/api/model3d/runs/[^/]+/(?:cut|probe)")
+_SWEEP_RESUME_BODY = re.compile(r"/api/sweep/runs/[^/]+/resume")
 _DIGITS = re.compile(r"[0-9]{1,20}")  # ASCII only: str.isdigit() accepts "²", which int() refuses
 
 
@@ -75,7 +76,7 @@ def _cap(path: str) -> int | None:
             or path in SHELL_BODY_ROUTES
             or path in PHYSICS2D_BODY_ROUTES or path in TRACING_BODY_ROUTES or path in FIT_BODY_ROUTES
             or path in SWEEP_BODY_ROUTES
-            or _MODEL3D_RUN_BODY.fullmatch(path) is not None):
+            or _SWEEP_RESUME_BODY.fullmatch(path) is not None or _MODEL3D_RUN_BODY.fullmatch(path) is not None):
         return OPTICAL_BODY_BYTES
     return None
 

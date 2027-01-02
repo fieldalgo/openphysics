@@ -20,6 +20,12 @@
 //            and the graph are looked at; every answer about the state within 1 s.
 //  narrow    DS-7: at 390 x 844 nothing is wider than the page, before a run, during it, with a point open and a refusal.
 //  words     DS-8: in Korean no text of the page is left in English, in every state above; back in English, none in Korean.
+//  maps      SM-1, SM-2, SM-8: a quantity of a 3D and of a plane model at each point: the ends of the colors are those of all
+//            solved points, and stay, with the quantity and the direction of view, from point to point (within 1 s); a point's
+//            own; with the keyboard alone; a browser without 3D drawing says so and shows the rest.
+//  goon      SM-4, SM-5: with the keyboard: a stopped sweep goes on with its other points; one of another version does not.
+//  several   SM-3, SM-6, SM-7: two points at once, without the distributions: what the page says meanwhile and afterwards.
+//  links     SM-10: the workspace's tools open this page and the fit, in English and in Korean.
 //  file      DS-9: a document opened and saved without an edit has the same bytes; a range keeps both ends.
 // Every check also fails on a console error, a page error or a violation of the page's content policy. It writes
 // report.json and screenshots to out-dir and exits non-zero if a check fails.
@@ -88,6 +94,8 @@ async function tabTo(page, selector) {
   for (let i = 0; i < 80; i++) { if (await page.evaluate(s => document.activeElement?.matches(s), selector)) return; await page.keyboard.press('Tab'); }
   throw new Error(`the keyboard does not reach ${selector}`);
 }
+/** Until the picture of point k is drawn. */
+const mapped = (page, k) => page.waitForFunction(k => document.body.dataset.sweepMap?.split('/')[1] === String(k), k, {timeout: 15000});
 const overflow = page => page.evaluate(() => {
   const w = document.documentElement.clientWidth, wide = [...document.querySelectorAll('body *')].filter(e => !e.closest('.table-wrap *, pre, svg') && e.getBoundingClientRect().right > w + 1).map(e => e.id || e.className || e.tagName);
   return document.documentElement.scrollWidth > w ? ['page', ...wide] : wide;
@@ -156,15 +164,17 @@ await check('thirty', async (page, d) => {
   while ((await state(page)).status === 'running') { const b = page.locator('[data-sweep-look]'); const n = await b.count(); if (n) { await b.nth(n - 1).click({timeout: 2000}).catch(() => {}); looks++; } await page.waitForTimeout(250); }
   await ended(page); for (const k of [0, 15, 29]) { await page.click(`[data-sweep-look="${k}"]`); await page.waitForTimeout(150); }
   await page.check('#every'); for (let i = 0; i < 10; i++) { await page.selectOption('#number', {index: i * 5}); await page.waitForTimeout(50); }
+  d.maps = []; for (let k = 28; k > 22; k--) { const t = Date.now(); await page.click('#map-back'); await mapped(page, k); d.maps.push(Date.now() - t); }
   d.looks = looks; d.end = await state(page); d.longest = Math.round(Math.max(0, ...await page.evaluate(() => window.__tasks))); d.slowest = Math.round(Math.max(...await page.evaluate(() => window.__answers)));
   d.dots = await page.locator('[data-sweep-dot]').count();
-  return d.end.done === 30 && d.longest <= 200 && d.slowest <= 1000 && d.dots === 30;
+  return d.end.done === 30 && d.longest <= 200 && d.slowest <= 1000 && d.dots === 30 && Math.max(...d.maps) <= 1000;
 });
 await check('narrow', async (page, d) => {
   const seen = d.seen = {}; await page.selectOption('#language', 'en'); seen.start = await overflow(page);
   await open(page, strip(range(6, 0.03), '0.03 mm')); await page.check('[name=how][value=range]'); seen.range = await overflow(page);
   await page.check('[name=how][value=list]'); await solve(page); await solved(page); seen.running = await overflow(page); await ended(page);
   await page.click('[data-sweep-look="2"]'); await page.waitForSelector('#point-body pre', {state: 'attached'}); for (const s of await page.locator('#point summary').all()) await s.click(); seen.point = await overflow(page);
+  await mapped(page, 2); seen.map = await overflow(page);
   await open(page, PLATE, 'plate.json'); seen.plate = await overflow(page); await page.fill('#values', 'x'); seen.problem = await overflow(page);
   return Object.values(seen).every(s => !s.length);
 }, {width: 390, height: 844});
@@ -173,9 +183,59 @@ await check('words', async (page, d) => {
   await look('runs'); await open(page, JSON.stringify(example('vector_slab_sweep')), 'modes.json'); await look('modes');
   await open(page, JSON.stringify(example('gallery_heated_plate')), 'single.json'); await look('single');
   await open(page, strip(range(6, 0.03), '0.02 mm')); await page.check('[name=how][value=range]'); await look('range'); await page.fill('#count', '1'); await look('problem');
-  await page.check('[name=how][value=list]'); await solve(page); await solved(page); await look('running'); await page.click('#stop'); await ended(page); await page.click('[data-sweep-look="0"]'); await page.waitForSelector('#point-body pre', {state: 'attached'}); await look('stopped');
+  await page.check('[name=how][value=list]'); await solve(page); await solved(page); await look('running'); await page.click('#stop'); await ended(page); await page.click('[data-sweep-look="0"]'); await page.waitForSelector('#point-body pre', {state: 'attached'}); await look('stopped'); await mapped(page, 0); await look('map');
+  await page.uncheck('#keep-fields'); await page.selectOption('#workers', '2').catch(() => {}); await look('choices'); await solve(page); await solved(page); await look('several'); await ended(page); await page.click('[data-sweep-look="0"]'); await page.waitForSelector('#map-none:not([hidden])'); await look('not kept');
   await page.selectOption('#language', 'ko'); await page.reload(); await ready(page, false); d.kept = await page.evaluate(() => document.documentElement.lang);
   await page.selectOption('#language', 'en'); return !Object.keys(left).length && d.kept === 'ko';
+});
+const BAR = values => { const t = example('multiphysics_joule_thermoelastic_bar3d'); t.study = {type: 'sweep', parameter: 'physics.dc.prescribed_electric_potential.left', values: {unit: 'V', values}}; return JSON.stringify(t); };
+const scale = page => page.evaluate(() => { const c = document.querySelector('#map-stage canvas'); return {low: Number(c.dataset.low), high: Number(c.dataset.high), field: c.dataset.field, camera: c.dataset.camera ?? ''}; });
+const stored = async (page, k, physics, field) => (await fetch(`${base}/api/sweep/runs/${(await state(page)).run}/points/${k}/field/${physics}/${field}`)).json();
+const close = (a, b) => Math.abs(a - b) <= 1e-12 * Math.max(Math.abs(a), Math.abs(b), 1e-300);
+await check('maps', async (page, d) => {
+  await open(page, BAR([0.05, 0.1, 0.2]), 'bar.json'); await solve(page); await ended(page); await page.click('[data-sweep-look="0"]'); await mapped(page, 0);
+  const all = await stored(page, 0, 'structure', 'von_mises_stress'); d.ends = all.every;
+  await page.focus('#map-stage canvas'); await page.keyboard.press('ArrowLeft'); await page.keyboard.press('ArrowLeft'); await page.waitForTimeout(100); const first = d.first = await scale(page), turned = await page.locator('#map-stage canvas').screenshot();
+  await tabTo(page, '#map-physics'); await page.focus('#map-next'); d.ms = [];
+  for (const k of [1, 2]) { const t = Date.now(); await page.keyboard.press('Enter'); await mapped(page, k); d.ms.push(Date.now() - t); const s = await scale(page); d[`at${k}`] = s; if (s.low !== first.low || s.high !== first.high || s.field !== first.field || s.camera !== first.camera) d.moved = k; }
+  d.focus = await page.evaluate(() => document.activeElement.id);                                   // the last point: on the button that still works
+  for (const k of [1, 0]) { await page.keyboard.press('Enter'); await mapped(page, k); }
+  await page.evaluate(() => document.activeElement.blur()); d.back = Buffer.compare(turned, await page.locator('#map-stage canvas').screenshot()) === 0;   // the same view and the same colors again
+  await page.uncheck('#map-same'); await page.waitForFunction(() => document.body.dataset.sweepMap.endsWith('/false')); d.own = await scale(page);
+  await page.check('#map-same'); await page.selectOption('#map-physics', 'heat'); await page.selectOption('#map-field', 'heat_flux.magnitude'); await page.waitForFunction(() => document.querySelector('#map-stage canvas').dataset.field === 'heat_flux.magnitude'); await page.click('#map-next'); await mapped(page, 1); d.kept = (await scale(page)).field;
+  await page.screenshot({path: join(out, 'maps-3d.png'), fullPage: true});
+  await open(page, strip([0.1, 0.2], '0.1 mm'), 'strip.json'); await solve(page); await ended(page); await page.click('[data-sweep-look="1"]'); await mapped(page, 1);
+  await page.selectOption('#map-physics', 'heat'); await page.selectOption('#map-field', 'temperature'); await page.waitForFunction(() => document.querySelector('#map-stage canvas[data-plane]')?.dataset.field === 'temperature');
+  const plane = await stored(page, 1, 'heat', 'temperature'); d.plane = await scale(page);
+  const colors = () => page.evaluate(() => { const c = document.querySelector('#map-stage canvas'), g = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, seen = new Set(); for (let i = 0; i < g.length; i += 4) seen.add(g[i] << 16 | g[i + 1] << 8 | g[i + 2]); return seen.size; });
+  d.colors = await colors(); await page.click('#map-back'); await mapped(page, 0); d.fewer = await colors();     // a quarter of the rise: fewer of the same colors
+  await page.addInitScript(() => { const real = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (kind, ...more) { return String(kind).startsWith('webgl') ? null : real.call(this, kind, ...more); }; });
+  await open(page, BAR([0.1]), 'bar.json'); await solve(page); await ended(page); page.quiet = true; await page.reload(); await ready(page, false); await page.click('[data-sweep-look="0"]'); await page.waitForSelector('#map-problem:not([hidden])'); d.flat = await page.textContent('#map-problem'); d.numbers = await page.locator('#point-body details').count();
+  return close(first.low, all.every.min) && close(first.high, all.every.max) && all.every.points === 3 && !d.moved && Math.max(...d.ms) <= 1000 && d.focus === 'map-back' && d.back && close(d.own.low, all.field.surface.min) && close(d.own.high, all.field.surface.max) && d.kept === 'heat_flux.magnitude'
+    && close(d.plane.low, plane.every.min) && close(d.plane.high, plane.every.max) && d.colors > 40 && d.fewer < d.colors && /cannot draw in 3D/.test(d.flat) && d.numbers === 2;
+});
+await check('goon', async (page, d) => {
+  await open(page, strip(range(6, 0.03), '0.02 mm')); await solve(page); await solved(page, 2); await page.click('#stop'); await ended(page); const before = await state(page);
+  d.says = await page.textContent('#go-on'); await tabTo(page, '#go-on'); await page.keyboard.press('Enter');
+  await page.waitForFunction(() => window.sweepPage.state.result.status === 'running' && document.activeElement.id === 'stop', null, {timeout: 10000}); await ended(page); const after = await state(page);
+  d.same = after.run === before.run; d.done = after.done; d.line = await page.textContent('#status'); d.gone = await page.locator('#go-on').isHidden();
+  await page.route(/\/api\/sweep\/runs\/[^/]+(\/result)?$/, async route => { const r = await route.fetch(), j = await r.json(); j.status = 'stopped'; j.go_on = {ok: false, reason: 'version'}; for (const p of [...j.points, ...(j.rows ?? [])].filter((_, i, a) => i % (a.length / (j.rows ? 2 : 1)) === 5)) p.status = 'cancelled'; await route.fulfill({json: j}); });
+  await page.reload(); await ready(page, false); d.version = await page.textContent('#run-note'); d.none = await page.locator('#go-on').isHidden();
+  return d.says === `Solve the remaining ${6 - before.done} points` && d.same && d.done === 6 && /^Finished: 6 of 6/.test(d.line) && d.gone && /another version of Studio/.test(d.version) && d.none;
+});
+await check('several', async (page, d) => {
+  const {cores} = await (await fetch(`${base}/api/sweep/machine`)).json(); d.cores = cores; if (cores < 2) return true;
+  await open(page, strip(range(6, 0.03), '0.02 mm')); await page.selectOption('#workers', '2'); d.note = await page.textContent('#workers-note'); await page.uncheck('#keep-fields'); await page.waitForFunction(() => window.sweepPage.state.check.save_fields === false && !document.getElementById('run').disabled);
+  const saved = JSON.parse((await download(page, () => page.click('#save-document'))).toString('utf8')); d.results = saved.results;
+  await solve(page); await page.waitForFunction(() => window.sweepPage.state.result.now?.points?.length === 2, null, {timeout: 30000}); d.line = await page.textContent('#status'); d.both = await page.locator('#table .state-solving').count();
+  await ended(page); d.end = await page.textContent('#status'); await page.click('[data-sweep-look="1"]'); await page.waitForSelector('#map-none:not([hidden])'); d.why = await page.textContent('#map-none');
+  return /of memory are free now|cannot tell/.test(d.note) && d.results.save_fields === false && /^\d of 6 points have ended; solving points \d, \d$/.test(d.line) && d.both === 2 && /^Finished: 6 of 6/.test(d.end) && /did not keep its distributions/.test(d.why);
+});
+await check('links', async (page, d) => {
+  await page.goto(`${base}/workspace`); await page.waitForFunction(() => document.querySelector('#cad-language option[value=ko]'), null, {timeout: 20000}); await page.evaluate(() => { document.getElementById('workspace-tools').open = true; });
+  d.opened = []; const text = p => page.textContent(`#workspace-tools a[href="${p}"]`); d.en = [await text('/sweep'), await text('/fit')]; await page.selectOption('#cad-language', 'ko'); await page.waitForTimeout(300); d.ko = [await text('/sweep'), await text('/fit')];
+  for (const p of ['/sweep', '/fit']) { const [next] = await Promise.all([page.context().waitForEvent('page'), page.click(`#workspace-tools a[href="${p}"]`)]); await next.waitForLoadState(); d.opened.push(new URL(next.url()).pathname); await next.close(); }
+  await page.selectOption('#cad-language', 'en'); return d.opened.join() === '/sweep,/fit' && d.ko.every(t => /[가-힣]/.test(t)) && d.en.every(t => !/[가-힣]/.test(t));
 });
 await check('file', async (page, d) => {
   const text = `${JSON.stringify(example('multiphysics_joule_thermoelastic_strip'), null, 3).replace('"300 K"', '"3.00e2 K"')}\r\n`;
