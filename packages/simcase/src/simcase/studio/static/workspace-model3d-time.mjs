@@ -120,14 +120,14 @@ export function lineGraph(series,{title,yUnit,times,width=320,height=160,marker=
  let y0=Math.min(...all.map(p=>p[1])),y1=Math.max(...all.map(p=>p[1]));if(y1===y0){y0-=1;y1+=1;}
  const L=48,R=8,T=18,B=28,X=v=>L+(x1>x0?(v-x0)/(x1-x0):0.5)*(width-L-R),Y=v=>height-B-(v-y0)/(y1-y0)*(height-T-B);
  const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
- const words=`${title}: ${sig(y0)} to ${sig(y1)} ${yUnit} over ${x?`${x.name} `:''}${showX(x0)} to ${showX(x1)}`;
+ const words=`${title}: ${sig(y0)} to ${sig(y1)}${yUnit?` ${yUnit}`:''} over ${x?`${x.name} `:''}${showX(x0)} to ${showX(x1)}`;
  // each run of finite points is one polyline; a series without gaps is one, as before
  const runs=pts=>{const out=[[]];for(const p of pts){if(finite(p))out.at(-1).push(p);else if(out.at(-1).length)out.push([]);}return out.filter(r=>r.length);};
  const lines=Object.entries(series).map(([name,pts],k)=>runs(pts).map(run=>`<polyline class="m3-graph-line m3-graph-line-${k%6}" fill="none" points="${run.map(([a,b])=>`${X(a).toFixed(1)},${Y(b).toFixed(1)}`).join(' ')}"><title>${esc(name)}</title></polyline>`).join('')+
-  (dots?pts.filter(finite).map(([a,b])=>`<circle class="m3-graph-dot m3-graph-line-${k%6}" cx="${X(a).toFixed(1)}" cy="${Y(b).toFixed(1)}" r="2.5"><title>${esc(`${name}: ${sig(b)} ${yUnit} at ${showX(a)}`)}</title></circle>`).join(''):'')).join('');
+  (dots?pts.filter(finite).map(([a,b])=>`<circle class="m3-graph-dot m3-graph-line-${k%6}" cx="${X(a).toFixed(1)}" cy="${Y(b).toFixed(1)}" r="2.5"><title>${esc(`${name}: ${sig(b)}${yUnit?` ${yUnit}`:''} at ${showX(a)}`)}</title></circle>`).join(''):'')).join('');
  const mark=marker===null?'':`<line class="m3-graph-mark" x1="${X(marker).toFixed(1)}" x2="${X(marker).toFixed(1)}" y1="${T}" y2="${height-B}"/>`;
  return `<svg class="m3-graph" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" role="img" aria-label="${esc(words)}">`+
-  `<text x="${L}" y="12">${esc(title)} (${esc(yUnit)})</text>`+
+  `<text x="${L}" y="12">${esc(title)}${yUnit?` (${esc(yUnit)})`:''}</text>`+
   `<text x="2" y="${T+8}">${esc(sig(y1,4))}</text><text x="2" y="${height-B}">${esc(sig(y0,4))}</text>`+
   `<text x="${L}" y="${height-6}">${esc(sig(x0/u.scale,4))}</text><text x="${width-R-40}" y="${height-6}">${esc(sig(x1/u.scale,4))} ${esc(u.name)}</text>`+
   `<line class="m3-graph-axis" x1="${L}" x2="${L}" y1="${T}" y2="${height-B}"/><line class="m3-graph-axis" x1="${L}" x2="${width-R}" y1="${height-B}" y2="${height-B}"/>`+
