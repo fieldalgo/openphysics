@@ -17,6 +17,9 @@ converged reference in half of such runs and within 5.3 % in nine in ten.
 ``LIMIT`` is 3.5 % here and 2.5 % in 2D: in 3D, 2.5 % also warned in a third of the runs whose error could not be told
 apart from 5 %, where 3.5 % warned in one in eight and missed none of the runs more than 5 % off.
 
+The heat entry of a multiphysics document is checked alike, with the heat per element that a coupling brought; in a loop
+once, on the last solve (``thermal3d._coupling_settled``).
+
 The check reads the solve and writes no number of it. Where ``W-SOURCE-RESOLUTION`` or ``W-CONVECTION-CORNER`` has
 already warned it says nothing more. It is not made, and ``SKIPPED`` says why, for a solve that is not linear in the
 temperature or that quadratic elements do not take (a conductivity model or table, a conductivity that depends on the

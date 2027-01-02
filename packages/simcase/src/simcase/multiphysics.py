@@ -279,6 +279,7 @@ def resolve_envelope(tree: dict, result) -> Any:
         return result
     _merge(result, tree, views)
     _check_material_pairs(result)
+    _check_celsius(result)
     _check_materials(tree, result, checks)
     graph = _check_couplings(tree, views, checks)
     if graph is not None:
@@ -303,6 +304,13 @@ def _check_material_pairs(result) -> None:
     from .diagnostics import acknowledge
     _merge_diagnostics(result.diagnostics, [acknowledge(d, reason) if reason else d
                                             for d, reason in material_pairs.check(result)])
+
+
+def _check_celsius(result) -> None:
+    """``W-CELSIUS-AS-KELVIN`` on the temperatures of the whole document: a stress-free temperature of 27 K stands alone in
+    the view of its structure, while the walls of the heat entry are at 300 K. What a view said is not said twice."""
+    from . import checks
+    _merge_diagnostics(result.diagnostics, checks.celsius_as_kelvin(result))
 
 
 def _merge_diagnostics(into: DiagnosticList, found) -> None:
@@ -462,7 +470,7 @@ def _merge(result, tree, views) -> None:
             if d["path"] not in seen and not d["path"].startswith(("results", "study", "name")):
                 result.defaults_applied.append(d)
                 seen.add(d["path"])
-        for attr in ("exact", "pm", "authored", "conversions", "inputs", "refs", "accepts", "estimates"):
+        for attr in ("exact", "pm", "authored", "conversions", "temperature_lists", "inputs", "refs", "accepts", "estimates"):
             getattr(result, attr).update(getattr(r, attr))
         for fix in r.spelling_fixes:
             if fix not in result.spelling_fixes:
@@ -1136,7 +1144,7 @@ def run(doc, verbose: bool = True, *, on_event=None, on_result=None, outdir=None
         if verbose:
             print(msg)
 
-    from . import multiphysics_sweep
+    from . import multiphysics_sweep, very_hot
     if multiphysics_sweep.is_sweep(doc.si["study"]):
         return multiphysics_sweep.run(doc, verbose, on_event=on_event, on_result=on_result, outdir=outdir,
                                       workers=workers, resume=resume)
@@ -1179,6 +1187,7 @@ def run(doc, verbose: bool = True, *, on_event=None, on_result=None, outdir=None
             history = _run_loop(doc, group, loop, edges, outputs, results, records, timings, say, verbose, emit)
             histories.append(history)
             for member in group:
+                very_hot.note_member(doc, member, results[member])
                 hand(member, results[member])
             emit({"event": "loop_finished", "physics": list(group), "iterations": history["iterations"]})
             _hold(doc, group, _kept, results, outputs, records, [history])
@@ -1193,6 +1202,7 @@ def run(doc, verbose: bool = True, *, on_event=None, on_result=None, outdir=None
             say(f"physics {name} ({kind.name})" + (": inputs " + ", ".join(sorted(inputs)) if inputs else ""))
             result, produced = kind.coupling.solve(state, inputs, verbose)
         timings[name] = time.perf_counter() - t0
+        very_hot.note_member(doc, name, result)
         hand(name, result)
         emit({"event": "physics_finished", "physics": name, "seconds": timings[name]})
         results[name] = result

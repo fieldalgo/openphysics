@@ -79,6 +79,15 @@ couplings`. 형상은 버전 1 블록입니다([형상 문서](geometry_document
 문서와 같습니다. 금속의 전기전도도와 플라스틱의 열전도도로 된 사슬은 그 `joule.steady2d` 문서처럼 경고합니다.
 [시험](../../../../../../tests/simcase/test_multiphysics_material_pair.py).
 
+뷰 하나로는 그 온도가 다른 항목의 온도와 어울리지 않는 것도 보지 못합니다. 그래서 문서 전체의 온도를 한 번 더 견줍니다
+(`W-CELSIUS-AS-KELVIN`, [단일 물리 문서의 규칙](document_format.md#교차-검사와-extent-줄)). 300 K인 벽 옆의 무응력 온도
+`27 K`는 그 경로에서 한 번 알립니다. 값 옆에 적은 `accept`도 읽습니다.
+
+고체가 4000 K를 넘은 열 항목에는 단독 열 문서처럼 `I-VERY-HOT`을 남기고, 전류로 데우는 항목의 키
+(`physics.dc.prescribed_electric_potential`)를 함께 적습니다. 열 항목에서 한 번만 나오고 구조 항목에서 되풀이하지 않으며, 반복,
+과도 연구, sweep에서도 같습니다. `thermal.conjugate2d`와 `thermal.conjugate3d`는 단독일 때처럼 여기서도 알리지 않으니, 식히는
+부품의 온도는 직접 확인하세요. [시험](../../../../../../tests/simcase/test_multiphysics_missing_warnings.py).
+
 물리 이름은 식별자(문자, 숫자, `_`)입니다. 결합을 지원하는 유형은 2D 영역에서
 `electric.steady2d`, `thermal.steady2d`, `thermal.conjugate2d`, `mechanics.thermoelastic2d`, `em.modes2d`, 그리고 `3d` 성분
 하나에서 `electric.steady3d`, `thermal.steady3d`, `thermal.transient3d`, `thermal.conjugate3d`, `mechanics.thermoelastic3d`입니다
@@ -220,6 +229,12 @@ bends the temperature by …`)이며, 숫자와 권하는 요소 크기는 같�
   이 검사는 `joule.steady3d`에 있는 것, 곧 대류와 열유속만 압니다. `radiation`, `natural_convection`,
   `enclosure_radiation`이 걸린 면의 모서리는 검사에서 빼고, `thermal_conductivity`가 방향마다 값을 가지면
   검사하지 않습니다.
+- 그 검사가 아무 말도 하지 않으면 `thermal.steady3d` 문서처럼 열 항목을 2차 요소로 한 번 더 풉니다. 물체나 어느 영역의 가장 높거나 낮은 온도가
+  3.5 % 넘게 틀리면 `physics.<heat>`에서 `W-HEAT-RESOLUTION`으로 알립니다. 잘 안 통하는 판 위의 작은 칩이 그렇습니다.
+  같은 열을 적어 준 문서와 같은 숫자를 냅니다. [한도](thermal_steady3d.md#메시-검사)도 같습니다. 복사, 자연 대류, 방향마다 다른
+  전도도가 있으면 검사하지 않고(`I-HEAT-RESOLUTION-SKIPPED`), 사면체 90,000개를 넘어도 검사하지 않습니다(`W-CHECK-FAILED`). 열 항목의
+  `check_resolution: false`로 끕니다. 반복은 마지막 풀이에서 한 번 검사합니다. [과도 연구](#켜고-끄는-전류)의 열과 유체가 식히는
+  부품의 열은 단독일 때처럼 검사하지 않습니다.
 
 ```sh
 simcase validate examples/simcase/multiphysics_joule_thermoelastic_bar3d.json
@@ -291,8 +306,8 @@ Linux x86-64에서 2026-12-30에 잼; 측정 열은 관찰값이고 게이트는
   반복의 tolerance만큼 다릅니다.
 - **경고**는 항목마다 자기 종류의 것과, 같은 문제의 `joule.steady3d` 문서가 전류와 열을 함께 보고 내는 것입니다. 모두 마지막
   풀이의 것입니다: `W-SOURCE-RESOLUTION`,
-  `W-CONDUCTIVITY-RESOLUTION`, `W-THERMAL-RUNAWAY`(`physics.<dc>.prescribed_electric_potential`). 마지막 것은 반복이
-  수렴했을 때 한 번 검사합니다. `radiation`, `natural_convection`, `enclosure_radiation`이 있거나 열전도도가 방향마다 다르면
+  `W-CONDUCTIVITY-RESOLUTION`, `W-THERMAL-RUNAWAY`(`physics.<dc>.prescribed_electric_potential`). 열 항목은 `W-HEAT-RESOLUTION`을 한 번
+  더합니다. 열폭주는 반복이 수렴했을 때 한 번 검사합니다. `radiation`, `natural_convection`, `enclosure_radiation`이 있거나 열전도도가 방향마다 다르면
   검사하지 않습니다.
 
 ### 정상 상태가 없을 때(열폭주)
