@@ -737,7 +737,9 @@ class MultiphysicsSweepResult:
 
     def _write(self, outdir: Path) -> None:
         from . import results_common
-        results_common.write_model_json(self.doc, outdir / "model.json")
+        if not (outdir / "model.json").exists():       # whole or not there: a sweep that goes on is known by it
+            results_common.write_model_json(self.doc, outdir / "model.json.new")
+            os.replace(outdir / "model.json.new", outdir / "model.json")
         for name, text in (("log.txt", "\n".join(self.log) + "\n"), ("sweep.csv", self.table()),
                            ("summary.json", results_common.dumps_summary(self.summary()))):
             new = outdir / (name + ".new")             # a reader never sees half a file
