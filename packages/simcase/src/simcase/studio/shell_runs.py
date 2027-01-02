@@ -38,6 +38,7 @@ from simcase import Document, DocumentError, estimate_plate_shell_solve as solve
 
 from . import run_warnings, shell_path
 from .bodies import RequestRefused, exact_json, read_envelope
+from .child_end import receive
 from .child_end import stop as end_process
 
 router = APIRouter()
@@ -256,12 +257,13 @@ class ShellRuns:
         body, limit = None, run.started + self.hard_seconds
         try:
             while True:
-                if not run.pipe.poll(max(0.0, limit - time.monotonic())):
+                try:
+                    kind, body = receive(run.pipe, run.process, max(0.0, limit - time.monotonic()))
+                except TimeoutError:
                     end_process(run.process)
                     end = "failed", {"detail": shell_path.TOO_LONG.format(seconds=self.hard_seconds, asked=self.seconds),
                                      "code": None, "path": "mesh.subdivision_count"}
                     break
-                kind, body = run.pipe.recv()
                 if kind != "progress":
                     end = kind, body
                     break

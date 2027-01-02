@@ -684,6 +684,8 @@ values of `plane`, plane stress first:
   stress with it. The 4.2 % of T9 is the difference between the 2D and the 3D mesh, not their error. The heat entry warns of such an inlet in T10
   (`W-INLET-TEMPERATURE`), and a second mesh is no reason to accept that. **In T9, whose water enters through a `traction`, it says nothing at 0.25 mm**, and
   `W-INLET-CONDUCTION` comes from 0.125 mm on.
+- **Which value to want:** the 46.6 K is the limit of the problem as written, not the rise of a real part, whose water does not meet the heated plate at a fixed
+  300 K. The part of T9 in 3D with 3 mm of empty channel before the plate rises by 63.5 and 63.6 K at 0.25 and 0.125 mm, and it settles. A finer mesh of the document as written moves away from that.
 
 Documents without this link keep every byte: eleven shipped examples of conjugate heat, flow, species transport, the 2D and 3D chains and heat to optical modes,
 44 files before and after.
@@ -1152,11 +1154,12 @@ the temperature and the stress of every voltage. Studio does the same on its [sw
 - **Several points at once.** `simcase run model.json --workers 2` solves the points in two processes of one BLAS thread each.
   Without it they run one after another, which needs less memory and for a flow that is used again can be as fast, because each process solves
   the flow for itself. The first point runs alone: its peak memory tells how many workers the available memory holds, and
-  a smaller number is said in `log.txt` (where the memory cannot be read, as on macOS and Windows, the number is as asked). A process that ends
+  a smaller number is said in `log.txt` (where the memory cannot be read the number is as asked). A process that ends
   without an answer, or has no memory for its point (`MemoryError`), has it solved once more; if that fails too, the point is `refused` with the words that
   the memory may have been too small and that fewer workers can help.
   The points' arrays and the order in every file do not depend on the number of workers. The `reused` lists and `log.txt` can: which
   physics a process had solved before depends on the points it got. That changes no other file.
+  On macOS the last bits of the arrays can differ: seen there in the temperature of a sweep with a loop, solved with two workers and without.
 - **Threads.** The command line and every worker use one BLAS thread. Python without `workers` uses the threads of its
   environment, and some results, such as optical modes, then differ in their last digits from those of one
   thread. For equal bits set `OPENBLAS_NUM_THREADS=1` before Python starts.

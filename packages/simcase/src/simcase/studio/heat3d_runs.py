@@ -499,7 +499,11 @@ class Heat3DRuns:
                 return
         child = getattr(a, "child", heat3d_transient.child)
         held_from = _child_kind(run.doc).held_from
-        if not self.meshes.claim_slot(run.id):
+        with self.lock:                             # a run that was cancelled takes no slot any more
+            if run.cancel:
+                return
+            claimed = self.meshes.claim_slot(run.id)
+        if not claimed:
             self._finish(run, error={"message": BUSY, "code": None})
             return
         workdir, process, receive, outcome, finish = None, None, None, ("ended", None), None
@@ -700,7 +704,9 @@ class Heat3DRuns:
         reply = {"run": run.id, "status": "cancelled", "cancelled": True, "message": CANCELLED, "step": step}
         if step == "mesh" and run.mesh_job:
             reply["mesh"] = self.meshes.cancel_job(run.mesh_job)
-        if run.solve_process is not None:                   # a transient run's solve child: end it now
+        if run.solve_process is None:                       # no child yet, and none is started any more
+            self.meshes.release_slot(run.id)
+        else:                                               # a transient run's solve child: end it now
             exited = mesh3d_jobs._stop(run.solve_process)
             mesh3d_jobs.remove_tree(run.solve_dir)
             if exited:        # free the one child slot now: the receiving thread may not see the pipe's end for a while

@@ -334,6 +334,11 @@ def _run(args, doc) -> int:
     except (ValueError, RuntimeError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
+    except OSError as exc:
+        if data.get("study", {}).get("type") != "sweep":
+            raise
+        print(f"error: {exc}", file=sys.stderr)      # a sweep saves as it runs: a file that is open elsewhere, a full disk
+        return 1
     from .engine_warnings import save
     try:
         save(result, doc, out)                       # a result can still compute what it writes

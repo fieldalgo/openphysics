@@ -13,6 +13,7 @@
 // The words are in STRINGS (English and Korean, equal keys); the page is drawn in the workspace's language.
 import {MENUS} from './workspace-unit-menus.mjs';
 import {replacePhysics,solidOf} from './workspace-model3d-structure.mjs';
+import {refuseSwitch} from './workspace-model3d-switches.mjs';
 import {rollerAxis,lengthText,deformation,stressSurface,stressCut,QUANTITIES as STRESS_QUANTITIES} from './workspace-model3d-stress.mjs';
 import {DEFAULT_MODE_COUNT,MAXIMUM_MODES,QUANTITIES as MODE_QUANTITIES,frequencyText,modesSurface,modesCut,modeScale,scaleText,
  modeCountOf,frequenciesCsv,modeShapeCsv} from './workspace-model3d-modes.mjs';
@@ -106,6 +107,7 @@ const LOADS=['traction','gauge_pressure','body_force_density'];
 /** Add the kind: {doc, notice}. The supports and loads of a structure carry over; ten-node elements. */
 export function addPrestressed(doc){
  if(prestressedOf(doc))return {doc,notice:null};
+ refuseSwitch(doc,PRESTRESSED);
  const old=solidOf(doc),entry={type:PRESTRESSED,supports:old?copy(old.supports||{}):{}};
  for(const k of LOADS)if(old?.[k]!==undefined)entry[k]=copy(old[k]);
  return replacePhysics(doc,{...entry,mode_count:DEFAULT_MODE_COUNT,element_order:2});

@@ -59,7 +59,7 @@ from fastapi.responses import JSONResponse
 from simcase import DocumentError
 
 from .bodies import RequestRefused, exact_json, read_envelope
-from .child_end import stop
+from .child_end import receive, stop
 from . import physics2d_child
 from .physics2d_child import PROGRESS_SECONDS, b64, child, progress_sender, regions_of  # noqa: F401  (read by the other run modules and tests)
 
@@ -184,7 +184,7 @@ class Physics2DRuns:
         try:
             while True:
                 try:
-                    kind, body = conn.recv()
+                    kind, body = receive(conn, run.process)
                 except (EOFError, OSError):
                     with self.lock:
                         if run.status == "running":

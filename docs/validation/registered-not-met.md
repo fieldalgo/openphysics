@@ -5412,6 +5412,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "the other six stayed 5.2 to 9.2 % low, because refining that region alone lowers the error"
   - **Next action:** "so where the warning stays after the rerun, refine once more."
   - **Impact:** Steady heat on a 3D component (`thermal.steady3d`): not established: "The advised size is registered, not met"
+- **Item** ([Mesh check](../packages/simcase/thermal_steady3d.md#mesh-check)): - The time the region part adds is registered, not met: two separate runs under load put it at a median of 0.6 and 3.1 % of the check and up to 67 and 91 %. Timed alone afterwards, it is 0.5 to 0.9 %.
+  - **Cause:** "two separate runs under load put it at a median of 0.6 and 3.1 %"
+  - **Next action:** not documented
+  - **Impact:** Steady heat on a 3D component (`thermal.steady3d`): not established: "The time the region part adds is registered, not met"
 
 ### [thermal_transient2d.md](../packages/simcase/thermal_transient2d.md)
 

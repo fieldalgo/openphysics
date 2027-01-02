@@ -449,6 +449,40 @@ def _net_inflow(groups, step_times, mass_flows, start, end, scale):
     return entering
 
 
+def _outflow_entry_mach(geo, U, g, groups):
+    """``{tag: Mach}``: the fastest inward normal Mach number -u_n/c of the gas in the cells next to each
+    SubsonicOutflow (cell values, not the limited edge values)."""
+    found = {}
+    for idx, cond, tag in groups:
+        if isinstance(cond, SubsonicOutflow):
+            rho, u, v, p = _primitive(U[geo.b_cell[idx]], g)
+            un = u * geo.b_n[idx, 0] + v * geo.b_n[idx, 1]
+            found[tag] = float(np.max(-un / np.sqrt(g * p / rho)))
+    return found
+
+
+def _supersonic_entry(step_times, entry, start, end, entering):
+    """``{tag: (share, fastest Mach)}`` of each outflow in ``entering`` (from ``_net_inflow``) whose gas next to it
+    entered at Mach 1 or faster for at least half of the last tenth of the run, the share of time weighted by the
+    steps' lengths as in ``_net_inflow``. Entering faster than sound, all four characteristics enter and the outflow
+    gives one of them (its pressure): the answer is then not determined by the boundary."""
+    t = np.asarray(step_times, dtype=float)
+    if not len(t) or not entering:
+        return {}
+    dt = np.diff(np.concatenate([[start], t]))
+    inside = t > end - 0.1 * (end - start)
+    weight = dt[inside]
+    if weight.sum() <= 0:
+        return {}
+    found = {}
+    for tag in entering:
+        mach = np.array([e.get(tag, 0.0) for e in entry], dtype=float)[inside]
+        share = float(weight @ (mach >= 1.0) / weight.sum())
+        if share >= 0.5:
+            found[tag] = (share, float(mach.max()))
+    return found
+
+
 def _outflow_scale(geo, U, g, groups):
     """``{tag: 1e-3 sum(rho c area)}`` over each SubsonicOutflow's edges, in the cells next to them at the end."""
     rho, _u, _v, p = _primitive(U, g)
@@ -1947,6 +1981,8 @@ def solve_compressible_flow_2d(mesh, *, gas=None, initial_mass_density, initial_
     # fluxes and boundary pressure integrals, max |u| + c
     last_growth = {name: {} for name in _MISUSE_COUNTS}   # count -> tag -> end time of the last step it grew
     before = {name: dict(counts) for name, counts in boundary.by_tag.items()}
+    outflows = any(isinstance(cond, SubsonicOutflow) for _idx, cond, _tag in boundary.groups)
+    entry, fastest_entry = [], {}   # per step: {SubsonicOutflow tag: fastest inward Mach}; tag -> (Mach >= 1, t)
     t, step, w2 = 0.0, 0, _stage_two_weight()
     area = geo.volume                                  # the RMS weight: area (planar) or r A (axisymmetric)
 
@@ -2042,6 +2078,11 @@ def solve_compressible_flow_2d(mesh, *, gas=None, initial_mass_density, initial_
             forces.append(m1 / 6.0 + m2 / 6.0 + 2.0 / 3.0 * scheme.boundary_momentum)
             mass_flows.append(q1 / 6.0 + q2 / 6.0 + 2.0 / 3.0 * scheme.boundary_mass)
             pressures.append(s1 / 6.0 + s2 / 6.0 + 2.0 / 3.0 * scheme.boundary_pressure)
+            if outflows:
+                entry.append(_outflow_entry_mach(geo, U, g, boundary.groups))
+                for tag, mach in entry[-1].items():
+                    if mach >= 1.0 and mach > fastest_entry.get(tag, (0.0, 0.0))[0]:
+                        fastest_entry[tag] = (mach, t)
             for name, counts in boundary.by_tag.items():
                 for tag, n in counts.items():
                     if n != before[name].get(tag, 0):
@@ -2063,6 +2104,18 @@ def solve_compressible_flow_2d(mesh, *, gas=None, initial_mass_density, initial_
                                                            _outflow_scale(geo, U, g, boundary.groups)).items()}
     if limits is not None and limits.first is not None:
         _judge_broken_run(limits.first, net_inflow, float(times[-1]), flow_unit, cause)
+    supersonic = _supersonic_entry(step_times, entry, float(times[0]), float(times[-1]), net_inflow)
+    if supersonic:
+        tags = ", ".join(f"{tag!r} (at Mach {mach:.3g}, Mach 1 or faster for {share:.0%} of that time, "
+                         f"{net_inflow[tag]:.3g} {flow_unit} in)" for tag, (share, mach) in supersonic.items())
+        error = CompressibleFlowCollapseError(
+            f"the boundary does not determine the answer: over the last tenth of the run gas flows in through the "
+            f"SubsonicOutflow {tags} faster than sound; entering so, all of its characteristics come from outside and "
+            f"the outflow gives only its pressure, so this is no answer. {_OUTFLOW_ADVICE[0].upper()}"
+            f"{_OUTFLOW_ADVICE[1:]}")
+        error.time, error.since, error.centroid, error.quantity = float(times[-1]), None, None, "outflow entry Mach"
+        error.cause = ""
+        raise error
     for tag, ignored in boundary.ignored_outflow_pressure.items():
         if ignored:
             warnings.warn(f"SubsonicOutflow {tag!r}: the outflow was supersonic and the given pressure was not above "
@@ -2075,6 +2128,10 @@ def solve_compressible_flow_2d(mesh, *, gas=None, initial_mass_density, initial_
                      f"{flow_unit}): this answer is not determined" if tag in net_inflow else
                      " Gas that enters only while the flow starts, or in a small share of the outflow, can come "
                      "with a correct answer")
+            if tag in fastest_entry:
+                mach, when = fastest_entry[tag]
+                still += (f". The gas next to it once entered at Mach {mach:.3g} (t = {when:.6g} s), faster than "
+                          "sound, where the outflow does not determine it")
             warnings.warn(f"SubsonicOutflow {tag!r}: gas entered through the outflow at {entering} edge-stages. "
                           "This outflow fixes only the pressure, so the temperature and speed of the gas that enters "
                           f"are not determined, and the result depends on them; {_OUTFLOW_ADVICE}.{still}",

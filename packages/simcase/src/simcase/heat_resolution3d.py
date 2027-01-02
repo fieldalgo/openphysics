@@ -131,22 +131,30 @@ def flag(doc, mesh, arguments, temperature, held_faces, held, enabled=True) -> N
                     ArithmeticError("the quadratic solve gave a temperature that is not finite"))
         return
     temperature = np.asarray(temperature, dtype=float)
-    found = error_of(temperature, fine, _given(arguments, held, temperature))
+    low_high = _given(arguments, held, temperature)
+    found = error_of(temperature, fine, low_high)
     if found is None:
         return                                                          # one temperature all through
     error, which, span = found
-    if not abs(error) > LIMIT:
-        return
     nodes, cells = np.asarray(mesh.nodes, dtype=float), np.asarray(mesh.tets, dtype=int)
+    full_cells = np.asarray(getattr(getattr(quadratic, "quadratic_mesh", None), "tets", cells), dtype=int)
+    beyond = regions_beyond(temperature, fine, cells, full_cells, mesh, low_high, span)
+    if not abs(error) > LIMIT and not beyond:
+        return
     edges = np.asarray(quadratic.quadratic_mesh.edges, dtype=int).reshape(-1, 2) if len(fine) > len(nodes) else np.zeros((0, 2), int)
     linear = np.concatenate([temperature, 0.5 * (temperature[edges[:, 0]] + temperature[edges[:, 1]])])
     moved = np.abs(fine - linear)                                       # the run is linear along each edge
-    top = int(np.argmax(moved))
+    whole = abs(error) > LIMIT
+    if whole:
+        top = int(np.argmax(moved))
+    else:                                                               # the worst region: where it moves most inside it
+        inside = np.unique(full_cells[np.asarray(mesh.regions) == beyond[0][4]])
+        top = int(inside[np.argmax(moved[inside])])
     point = nodes[top] if top < len(nodes) else 0.5 * (nodes[edges[top - len(nodes), 0]] + nodes[edges[top - len(nodes), 1]])
     node = top if top < len(nodes) else int(edges[top - len(nodes), 0])
     around = cells[np.any(cells == node, axis=1)]
     longest = max(float(np.linalg.norm(nodes[i] - nodes[j])) for cell in around for i in cell for j in cell)
-    size = longest * AIM / abs(error)
+    size = longest * AIM / (abs(error) if whole else beyond[0][0])
     where = ", ".join(f"{x:.4g}" for x in point)
     region = _region_at(mesh, node)
     from .thermal3d import is_extrude_route
@@ -158,10 +166,56 @@ def flag(doc, mesh, arguments, temperature, held_faces, held, enabled=True) -> N
     else:
         give = ": give mesh.element_size that size"
     give += ", then run again"
+    place = f"({where}) m"
+    said = lambda b: f"in {b[1]} the {b[2]} temperature is {100 * b[0]:.3g} % of its rise too {'high' if b[3] > 0 else 'low'}"
+    if whole:
+        what = (f"the {('highest', 'lowest')[which]} temperature is {100 * abs(error):.3g} % of the span "
+                f"too {'high' if error > 0 else 'low'} on this mesh")
+        end = float(temperature.max() if which == 0 else temperature.min())
+        others = [b for b in beyond if not (b[2] == ("highest", "lowest")[which] and b[5] == end)]   # that end already said
+    else:
+        what = f"{said(beyond[0])} on this mesh, while both ends of the whole model are within {100 * LIMIT:.3g} %"
+        if region and region != beyond[0][1]:
+            place += f", where {beyond[0][1]} meets {region}"                  # the place lies on their boundary
+        others = beyond[1:]
+    rest = others[MORE:]
+    counted = (f"; {len(rest)} more value{'s' if len(rest) > 1 else ''} in {len({b[1] for b in rest})} "
+               f"region{'s' if len({b[1] for b in rest}) > 1 else ''} beyond {100 * LIMIT:.3g} % too") if rest else ""
+    more = f" (and {'; '.join(said(b) for b in others[:MORE])}{counted})" if others else ""
     report_late(doc, Diagnostic(CODE, f"physics.{name}", (
         f"quadratic elements on this mesh move the temperature by {100 * float(moved.max()) / span:.3g} % of the span "
-        f"at ({where}) m, and the {('highest', 'lowest')[which]} temperature is {100 * abs(error):.3g} % of the span "
-        f"too {'high' if error > 0 else 'low'} on this mesh: the elements there are too large for the heat that passes. "
+        f"at {place}, and {what}{more}: the elements there are too large for the heat that passes. "
         f"Use elements of about {size:.2g} m there{give} and see whether this check still warns. The size is an "
         "estimate for that place alone: on about 3 of 10 chips judged, the run at it stayed more than 5 % off, and "
         "this check warned again; then make it smaller once more")))
+
+
+#: the most other regions a warning names after its first
+MORE = 3
+
+
+def regions_beyond(temperature, fine, cells, full_cells, mesh, given, span) -> list:
+    """The regions whose highest or lowest temperature on the run is beyond LIMIT of its rise against the quadratic
+    solve at the region's nodes (vertices and mid-edge nodes of its tetrahedra; a node two regions share counts in
+    both), worst first: ``[(|error|, region, 'highest' or 'lowest', error, index, the run's value)]``. A value's rise is its height
+    above the lowest given temperature, or its depth below the highest, whichever is larger, and at least a tenth
+    of the ``span``, so that a region at nearly a given temperature does not divide by almost nothing. One region
+    is the whole model, which the ends already answer for."""
+    names = list(getattr(mesh, "region_names", []) or [])
+    if len(names) < 2:
+        return []
+    regions = np.asarray(mesh.regions)
+    low, high = given
+    out = []
+    for index, region in enumerate(names):
+        chosen = regions == index
+        if not chosen.any():
+            continue
+        vertices, every = np.unique(cells[chosen]), np.unique(full_cells[chosen])
+        for word, run, quad in (("highest", temperature[vertices].max(), fine[every].max()),
+                                ("lowest", temperature[vertices].min(), fine[every].min())):
+            rise = max(float(quad) - low, high - float(quad), 0.1 * span)
+            err = (float(run) - float(quad)) / rise
+            if abs(err) > LIMIT:
+                out.append((abs(err), str(region), word, err, index, float(run)))
+    return sorted(out, key=lambda b: -b[0])

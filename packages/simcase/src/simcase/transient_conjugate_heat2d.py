@@ -663,9 +663,7 @@ class TransientConjugateRunResult:
                 notes.append(Diagnostic("W-INLET-TEMPERATURE", f"{path}.prescribed_temperature.{tag}",
                                         f"the fluid enters through {tag!r} partly at the temperature of the solid beside it: "
                                         f"at {t:.6g} s the heat it brings is off that of its prescribed_temperature by "
-                                        f"{100 * share:.2g} % of {against(label)}. The share falls with the "
-                                        "elements there; use a smaller element_size at the inlet and compare the "
-                                        "temperatures, or start the duct before the solid"))
+                                        f"{100 * share:.2g} % of {against(label)}. {steady.INLET_ADVICE}"))
         notes += self.laminar_notes(path)
         from .time_step_error import ERROR_LIMIT
         share = self.time_error()

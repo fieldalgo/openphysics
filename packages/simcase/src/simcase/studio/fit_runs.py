@@ -68,6 +68,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from simcase import DocumentError
 
 from .bodies import RequestRefused, exact_json, read_envelope
+from .child_end import receive
 from .child_end import stop as end_process
 
 router = APIRouter()
@@ -616,7 +617,7 @@ class FitRuns:
         try:
             while True:
                 try:
-                    kind, body = conn.recv()
+                    kind, body = receive(conn, run.process)
                 except (EOFError, OSError):
                     with self.lock:
                         if run.status == "running":

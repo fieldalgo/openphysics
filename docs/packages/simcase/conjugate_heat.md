@@ -105,7 +105,9 @@ it did, and that line alone took 80 % of the heat out of a heated copper plate, 
 temperature written for the solid's end holds these points. In the elements beside the solid the fluid then enters
 partly at the solid's temperature, and beside a heated solid the results are too warm on a coarse mesh.
 `W-INLET-TEMPERATURE` says so when the heat brought by the inlet's elements, summed without sign, is off by more than
-1 % of the run's largest heat rate. To avoid the corner, start the duct before the solid. For 2 mm of water at 20 mm/s over
+1 % of the run's largest heat rate. **Start the duct before the solid.** Smaller elements do not replace that: they bring the
+outlet to the heat balance, but a heated solid that conducts much better than the fluid gets colder with every finer mesh,
+and its temperature does not settle ([how far off](multiphysics_document.md#a-cooled-part-in-2d)). For 2 mm of water at 20 mm/s over
 a 1 mm copper plate heated by 2e4 W/m², where the outlet's rise is 1.196 K by the heat balance:
 
 | Element (2D) | Outlet rise | Largest rise |

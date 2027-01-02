@@ -63,6 +63,7 @@ import {CELL_STIFFNESS,CELL_CONDUCTIVITY,CELL_STIFFNESS_RECORD,CELL_CONDUCTIVITY
 import {ROTATING,ROTATING_RECORD,ROTATING_QUANTITIES,isRotating,isRotatingRecord,rotatingName,rotatingRunWords,rotatingRows,markedRotatingRows,rotatingMenu,MODE_WORD,
  rotatingSurface,rotatingValueRows,rotatingProbeText,rotatingCompareRows,PACKED_ROTATING} from './workspace-model3d-rotating.mjs';
 import {unitsOf,inSi} from './workspace-units.mjs';
+import {refuseSwitch} from './workspace-model3d-switches.mjs';
 
 export const DRIVEN='em.driven3d';
 export const INDUCTION='em.induction_heating3d';
@@ -308,6 +309,7 @@ const MOISTURE_SHARED=Object.freeze(['initial_relative_humidity','prescribed_rel
 export function addWave(doc,type){
  if(!(type in DEFAULTS))fail(`Not a kind this page adds: ${type}.`);   // conjugate heat and the moisture kinds are opened from files   // the moisture kinds and a spinning component are opened from files
  if(entryOf(doc)?.type===type)return {doc,notice:null};
+ refuseSwitch(doc,type);
  const out=copy(doc),old=entryOf(doc);
  if(isMoistureKind(type)&&isMoistureKind(old?.type)){
   const entry={type},lost=k=>k!=='type'&&entry[k]===undefined;

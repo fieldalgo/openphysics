@@ -211,10 +211,26 @@ there (4.5 times the inflow pressure for a Mach 2 duct); a higher one drives a s
 that shock still leaves only below the pressure that brings it to rest (8.73 times for the duct). If gas still flows
 in on the whole over the last tenth of the run (the measure above), the warning adds that the answer is not
 determined, and `outflow_net_inflow_by_tag` gives the inflow per tag: a Mach 2 duct at 12 times its inflow pressure
-is not found broken, but its largest pressure at t = 0.5 is 13.5 on 40 cells and 63.9 on 80 where 12 is right. The
+is not found broken, but its largest pressure at t = 0.5 is 13.5 on 40 cells where 12 is right; on 80 cells the gas
+next to its outflow then enters at Mach 3.7 (largest pressure 63.9), and that run is now refused (below). The
 warning alone does not tell a correct run from a wrong one (O3): the duct at 8 times its inflow pressure gives the
 exact shock and is warned, because some gas enters while the shock settles; it lacks that sentence, which the ducts
-at 9, 10 and 12 carry. **A `SupersonicInflow` given a subsonic state** raises a
+at 9, 10 and 12 carry.
+
+**Gas entering a `SubsonicOutflow` faster than sound** is refused. If gas still flows in on the whole over the last
+tenth of the run, and the gas in a cell next to that outflow enters at Mach 1 or faster (the inward normal speed
+over the cell's sound speed) for at least half of that tenth, the run raises `CompressibleFlowCollapseError`. The
+half is counted in time, each step weighted by its length. The error names that outflow, its fastest entry and the
+share of time. Entering so, all four characteristics of the gas come from outside, while the outflow gives one
+value, its pressure: the boundary does not determine the answer. A run in which the gas entered that fast only for
+a while is returned, and its backflow warning names the fastest entry and its time. In ducts of Mach 2.2 and 2.5
+held above their outflow limits (60 × 4 and 120 × 8 cells, 60 runs), this refused 18 of the 23 answers that were
+more than 5 % from the exact shock, and none of the 30 within 1 % (25 of which let gas in at up to Mach 0.56).
+**The refusal stops the end of such runs, not their cause.** The computation leaves the exact answer while the gas
+still enters below the sound speed: a Mach 2.2 duct at 12 times its inflow pressure is within 0.5 % of the exact
+shock at t = 1.34 on 60 × 4 cells, but on 120 × 8 it is 3.7 % off at t = 0.71 and breaks up at 0.88. The five wrong
+answers that were not refused carried the warning that the answer is not determined. A run that is quiet on one
+mesh is not shown correct on a finer one or at a later end. **A `SupersonicInflow` given a subsonic state** raises a
 `RuntimeWarning` with the tag: every variable is fixed there, which is too much for a subsonic inlet (use
 `SubsonicInflow`). A supersonic free stream along the boundary (a far-field side) is not warned.
 

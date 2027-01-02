@@ -17,6 +17,7 @@ import {writtenNumber,listedTimes} from './workspace-number.mjs';
 export const STEADY='thermal.steady3d';
 import {isMoistureKind,storedTimesWords} from './workspace-model3d-moisture.mjs';
 import {unitsOf,inSi} from './workspace-units.mjs';
+import {refuseSwitch} from './workspace-model3d-switches.mjs';
 export const TRANSIENT='thermal.transient3d';
 export const MAX_TIMES=200;
 /** Studio's ranges, equal to heat3d_transient.CAPACITY_RANGE and INITIAL_RANGE (a check keeps them so) */
@@ -104,6 +105,7 @@ export function switchStudy(doc,to){
   if(h.type===TRANSIENT)return {doc,notice:null};
   if(h.type==='joule.steady3d')fail('Time-dependent Joule heating comes later; remove Electric currents first.');   // J1
   if(h.type==='mechanics.thermoelastic3d')fail('Solid mechanics needs a steady study; thermal stress from transient heat is not in this release.');   // S1
+  refuseSwitch(doc,TRANSIENT);
   h.type=TRANSIENT;
   const fixed=[...new Set(Object.values(h.prescribed_temperature||{}).map(String))];
   if(h.initial_temperature===undefined)h.initial_temperature=fixed.length===1?fixed[0]:'300 K';
