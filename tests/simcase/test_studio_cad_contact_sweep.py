@@ -21,10 +21,18 @@ from simcase.studio import cad_study
 #: three mesh sizes per shape, mm, coarse to fine
 SIZES = {"tilted_plane": (10.0, 5.0, 3.0), "rotated_instances": (10.0, 5.0, 2.5), "shallow_arc": (5.0, 3.0, 2.0),
          "narrow_band_pin": (10.0, 5.0, 2.5), "cone_tip": (6.0, 1.5, 0.6),
-         "whole_cone_tip": (6.0, 3.0, 1.5), "whole_drill_tip": (6.0, 3.0, 1.5), "whole_narrow_band_pin": (10.0, 5.0, 2.5), "small_fillet": (10.0, 5.0, 2.5),
+         "whole_cone_tip": (6.0, 3.0, 1.5), "whole_drill_tip": (6.0, 3.0, 1.5), "whole_narrow_band_pin": (10.0, 5.0, 2.5),
+         "tiny_fillet_R3": (4.0, 3.0, 2.0), "tiny_fillet_R5": (4.0, 3.0, 2.0), "tiny_fillet_R6": (4.0, 3.0, 2.0),
+         "large_fillet_coarse": ((8.0, 3.0), (4.0, 1.0), 2.0), "wide_pin_R200": (40.0, 20.0, 10.0), "small_fillet": (10.0, 5.0, 2.5),
          "ball_seat": (5.0, 3.0, 1.5), "torus": (4.0, 2.0, 1.0), "free_form": (6.0, 3.0, 1.5),
          "round_rim_disc": (10.0, 5.0, 2.5), "round_rim_washer": (5.0, 3.0, 2.0)}
 ORDERS = (1, 2, "curved")
+#: sizes where curved elements are refused before the contact (CAD_ELEMENT_SHAPE: an element would fold at this size
+#: and curve tolerance, version 16 section 17, a limit of the curved elements, not of the contact), left out at that
+#: order only; the quarter pin R5 with its 0.02 mm fillet is refused so at every size tried (h 2 to 4 mm, the
+#: default curve tolerance and 0.02 mm: the symmetry faces' rims), so it runs at orders 1 and 2
+NOT_CURVED = {("large_fillet_coarse", (8.0, 3.0))}
+STRAIGHT_ONLY = {"tiny_fillet_R5"}
 
 
 class Jobs:
@@ -63,6 +71,11 @@ def in_process(monkeypatch):
     monkeypatch.setattr(cad_memory, "popen", popen)
 
 
+def _size(h):
+    """``(h, curve tolerance)`` of a SIZES entry: a number, or a pair with the curve tolerance in mm."""
+    return tuple(h) if isinstance(h, tuple) else (h, None)
+
+
 def normals_only(monkeypatch, doc, h):
     """The run of ``doc`` at ``h`` up to the engine's asking the last pair for its normals: ``("asked", fits)``, with
     the reason each fitted face took its facets' normals (None where its fit is used), or the run's refusal."""
@@ -90,7 +103,7 @@ def normals_only(monkeypatch, doc, h):
     monkeypatch.setattr(engine, "solve_matched_contact_3d", solve)
     monkeypatch.setattr(cad_structure, "face_normals", face_normals)
     try:
-        out = cad_study.run(doc, shapes.STUDY, h, jobs=Jobs(), reuse=False)
+        out = cad_study.run(doc, shapes.STUDY, *_size(h), jobs=Jobs(), reuse=False)
     except Asked:
         return "asked", fits
     finally:
@@ -99,14 +112,16 @@ def normals_only(monkeypatch, doc, h):
     return dict(code=out.get("code"), params=out.get("params"), refused=out.get("refused")), fits
 
 
-@pytest.mark.parametrize("order", ORDERS)
-@pytest.mark.parametrize("shape", sorted(SIZES))
+@pytest.mark.parametrize("shape, order", [(shape, order) for shape in sorted(SIZES) for order in ORDERS
+                                          if not (order == "curved" and shape in STRAIGHT_ONLY)])
 def test_no_correct_contact_run_is_refused_before_its_solve(native, in_process, monkeypatch, shape, order):
     """Every shape, size and order reaches its solve: no check of section 11.8 before the solve refuses it. A fitted
     face keeps its fit (its points fix its normal, section 11.5) on every analytic shape; the free-form face has none."""
     failed = []
     doc, _ = shapes.SHAPES[shape](order)
     for h in SIZES[shape]:
+        if order == "curved" and (shape, h) in NOT_CURVED:
+            continue
         got, fits = normals_only(monkeypatch, doc, h)
         if got != "asked":
             failed.append((h, got))
@@ -117,7 +132,9 @@ def test_no_correct_contact_run_is_refused_before_its_solve(native, in_process, 
 
 SOLVED = {"tilted_plane": (5.0, 2), "rotated_instances": (5.0, 1), "shallow_arc": (2.0, "curved"),
           "narrow_band_pin": (5.0, 1), "cone_tip": (1.5, 1),
-          "whole_cone_tip": (3.0, 1), "whole_drill_tip": (3.0, 2), "whole_narrow_band_pin": (5.0, "curved"), "small_fillet": (5.0, 2), "ball_seat": (3.0, "curved"),
+          "whole_cone_tip": (3.0, 1), "whole_drill_tip": (3.0, 2), "whole_narrow_band_pin": (5.0, "curved"),
+          "tiny_fillet_R3": (2.0, 2), "tiny_fillet_R5": (2.0, 1), "tiny_fillet_R6": (2.0, 1),
+          "large_fillet_coarse": ((8.0, 3.0), 2), "wide_pin_R200": (20.0, 1), "small_fillet": (5.0, 2), "ball_seat": (3.0, "curved"),
           "torus": (2.0, 1), "free_form": (3.0, 2), "round_rim_disc": (5.0, "curved"), "round_rim_washer": (2.0, "curved")}
 
 
@@ -127,11 +144,15 @@ def test_each_shape_solves_and_passes_the_checks_after_its_solve(native, shape):
     normal force is its load over the cosine of its angle)."""
     h, order = SOLVED[shape]
     doc, load = shapes.SHAPES[shape](order)
-    out = cad_study.run(doc, shapes.STUDY, h, jobs=Jobs(), reuse=False)
+    out = cad_study.run(doc, shapes.STUDY, *_size(h), jobs=Jobs(), reuse=False)
     assert out.get("ok"), {k: out.get(k) for k in ("code", "params", "refused")}
-    (contact,) = out["record"]["values"]["contacts"].values()
+    values = out["record"]["values"]
+    (contact,) = values["contacts"].values()
     if load is not None:
         assert contact["force_n"][1] == pytest.approx(load, rel=1e-9)
+    if "pin" in shape or "fillet" in shape:          # statics: the block is loaded through the contact alone along z
+        (fixed,) = [c["id"] for c in doc["conditions"] if c["kind"] == "fixed"]
+        assert abs(contact["force_n"][2]) == pytest.approx(abs(values["reactions_n"][fixed][2]), rel=1e-9)
 
 
 @pytest.mark.parametrize("theta", [5.0, 20.0, 45.0, 60.0])
