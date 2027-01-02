@@ -147,6 +147,8 @@ mesh.element_size."
 
 ## 한계
 
+- 좌굴하는 얇은 부품의 처짐은 풀지 않습니다. `W-THERMAL-BUCKLING`이 좌굴하는 시각을 적습니다
+  ([얇은 부품의 좌굴](mechanics_thermoelastic3d.md#얇은-부품의-좌굴)).
 - 단방향 결합입니다. 열탄성 열(Studio CAD 경로의 결합 루프에는 있음), 온도 의존 상수, 대변형이 없습니다.
 - 선형 사면체만 씁니다. 굽힘이 지배하는 부품은 [정적 종류](mechanics_thermoelastic3d.md#한계)처럼 잠깁니다.
 - 저장한 열 사이클의 [피로 수명](fatigue_life.md)은 요청하면 구합니다(`results.fatigue`).

@@ -258,7 +258,7 @@ def test_directional_material():
     alpha = np.array([ALPHA]*3 + [0.0]*3)
     found = thermal_buckling(mesh, **{**given, "linear_expansion_coefficient": alpha}, elasticity_tensor=tensor)
     assert found.factor == pytest.approx(thermal_buckling(mesh, **heated(mesh, fixed, 60.0)).factor, rel=1e-3)
-    assert thermal._lowest_modulus(mesh, None, tensor)[0] == pytest.approx(117e9)
+    assert thermal.lowest_modulus(mesh, None, tensor)[0] == pytest.approx(117e9)
 
 
 def test_a_directional_stiffness_is_factored_by_fronts(monkeypatch):

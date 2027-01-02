@@ -20,7 +20,7 @@ import time
 
 import numpy as np
 
-from . import mesh3d_locking, fatigue_life, fatigue_time_error, mechanics3d as m3, thermal3d as t3, thermal_transient3d as tt3
+from . import _thermal_buckling, mesh3d_locking, fatigue_life, fatigue_time_error, mechanics3d as m3, thermal3d as t3, thermal_transient3d as tt3
 from .diagnostics import DocumentError
 from .registry import PhysicsKind, register
 
@@ -262,6 +262,7 @@ def _solve(doc, heat_doc, mesh, route, built, t_mesh, verbose):
     operator, solve = quasi_static(name, mesh, mech, fixed)
     solids = [solve(temperature) for temperature in temperatures]
     t_solid = time.perf_counter() - t0
+    _thermal_buckling.note_history(doc, mesh, f"physics.{name}", heat.time, temperatures, {k: s.stress for k, s in enumerate(solids)}, mech)
     result = TransientThermoelastic3DRunResult(doc, heat, solids, supports, axes, t_solid)
     result.fatigue = fatigue_life.fatigue_life(doc, mesh, t3._region_materials(doc, mesh), result.stress)
     if result.fatigue is not None:

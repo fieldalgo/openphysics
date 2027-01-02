@@ -164,7 +164,7 @@ from ._contact_patch import patch_elements
 from ._electrostatics3d_shared import conductors_alone
 from ._face_wrinkling import face_wrinkling
 from ._layer_shear import layer_shear_effect
-from ._thermal_buckling3d import BucklingTooLarge, thermal_buckling, thin_parts
+from ._thermal_buckling3d import BucklingScreen, BucklingTooLarge, highest_strain, lowest_modulus, thermal_buckling, thin_parts
 from .plate_shell_buckling import buckles_below, estimated_load_factor
 from ._plate_mesh_error import mesh_error as plate_mesh_error, output_error as plate_output_error
 from ._mechanics_kernels import (at_fixed, body_load, check_solution, constitutive, displacement,
@@ -210,7 +210,7 @@ __all__ = [
     # plates and shells: the mesh error estimated from a solve
     "buckles_below", "estimated_load_factor", "conductors_alone", "face_wrinkling", "layer_shear_effect", "plate_mesh_error", "plate_output_error",
     # heated solids: the thin parts under compression, and the temperature change at which one buckles
-    "BucklingTooLarge", "thermal_buckling", "thin_parts",
+    "BucklingScreen", "BucklingTooLarge", "highest_strain", "lowest_modulus", "thermal_buckling", "thin_parts",
     # solids with links, springs and bolts: the large-deflection check of a linear static solve
     "connected_large_deflection",
     # moving-mesh solves
