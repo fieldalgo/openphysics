@@ -33,10 +33,10 @@ from __future__ import annotations
 import atexit
 import json
 import multiprocessing
+import ntpath
 import os
 import re
 import shutil
-import sys
 import tempfile
 import threading
 import time
@@ -52,11 +52,14 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from starlette.background import BackgroundTask
 
 from physmat import units
-from simcase import Document, DocumentError, __version__, available_bytes, examples, multiphysics, reader, sweep_values, swept_quantity
+from simcase import (Document, DocumentError, __version__, available_bytes, examples, multiphysics, open_files, reader, sweep_values,
+                     swept_quantity)
+from simcase.available_memory import resident_bytes
 
 from . import limits
 from . import sweep_maps
 from .bodies import USER_FACING, diagnostics as coded, exact_json, unexpected
+from .child_end import receive
 from .child_end import stop as end_process
 
 router = APIRouter()
@@ -74,6 +77,10 @@ STARTING = 60.0
 LOOKING = 10.0
 FOLDER = "OPENPHYSICS_STUDIO_SWEEPS"
 RUN_ID = re.compile(r"sw-[0-9]{14}-[0-9a-f]{6}")
+#: a folder whose path has more characters than this leaves too few of Windows's 260 for a run's files
+LONG = 150
+#: before the name of a run that is being removed: no run any more, and removed again later when a file was in use
+REMOVED = "removed-"
 POINT = re.compile(r"point_[0-9]{4,}")
 BUSY = "A sweep is running; wait for it to finish or stop it."
 #: seconds that a run with workers has to end them when it is asked to stop, before its process is ended
@@ -89,6 +96,8 @@ GOING_ON = {
 UNKNOWN = "There is no such sweep on this computer; it may have been removed."
 #: what the engine says in the message of a point that was refused for lack of memory: such a point is solved again
 MEMORY = "the memory may have been too small"
+IN_USE = "A file of this sweep is open in another program; close it there and remove the sweep again. Nothing was removed."
+IN_USE_ON = "A file of this sweep is open in another program; close it there and go on again. Nothing was changed."
 ENDED = "The sweep's process ended without a result; the points solved before that are kept."
 #: the shipped documents the page offers, each with a sweep written into it
 EXAMPLES = (
@@ -279,10 +288,18 @@ def example(name: str) -> dict:
 def root() -> Path:
     named = os.environ.get(FOLDER)
     if named:
-        return Path(named)
+        return Path(long_path(named))
     base = (os.environ.get("XDG_CACHE_HOME") or (os.environ.get("LOCALAPPDATA") if os.name == "nt" else None)
             or os.path.join(os.path.expanduser("~"), ".cache"))
-    return Path(base) / "openphysics" / "sweeps"
+    return Path(long_path(os.path.join(base, "openphysics", "sweeps")))
+
+
+def long_path(path: str, system: str = os.name) -> str:
+    """``path``, and where it is long on Windows the form of it that has no limit of 260 characters, which a point's files
+    would pass."""
+    if system != "nt" or path.startswith("\\\\?\\") or len(path := ntpath.abspath(path)) <= LONG:
+        return path
+    return "\\\\?\\UNC\\" + path[2:] if path.startswith("\\\\") else "\\\\?\\" + path
 
 
 def _lock(handle) -> bool:
@@ -300,6 +317,17 @@ def _lock(handle) -> bool:
     return True
 
 
+def _unlock(handle) -> None:
+    """Let the lock go at once: Windows may take its time to do so after the file is closed."""
+    if os.name == "nt":
+        import msvcrt
+        handle.seek(0)
+        msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+    else:
+        import fcntl
+        fcntl.flock(handle, fcntl.LOCK_UN)
+
+
 def _take(handle) -> None:
     """Take the lock for the life of this process. ``held`` of another server has it for a moment while it looks."""
     end = time.monotonic() + LOOKING
@@ -313,28 +341,27 @@ def held(folder: Path) -> bool:
     """Whether a process is solving the run of this folder."""
     try:
         with open(folder / "held", "r+b") as handle:
-            return not _lock(handle)                 # a lock taken here is let go as the file closes
+            if not _lock(handle):
+                return True
+            _unlock(handle)
+            return False
     except FileNotFoundError:
         return False
+    except PermissionError:                          # Windows, while another program has it or its folder goes
+        return True
 
 
 def _replace(path: Path, text: str) -> None:
     new = path.with_name(path.name + ".new")
     new.write_text(text, encoding="utf-8")
-    for patience in (0.05, 0.2, 1.0, None):          # Windows refuses while a reader has the file open
-        try:
-            os.replace(new, path)
-            return
-        except PermissionError:
-            if patience is None:
-                raise
-            time.sleep(patience)
+    open_files.replace(new, path)
 
 
 def _load(path: Path):
-    """A JSON file of a run, or None when it is not there (yet) or not whole."""
+    """A JSON file of a run, or None when it is not there (yet) or not whole. In the moment it is replaced Windows may not
+    open it: it is read again then."""
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
+        return json.loads(open_files.patiently(lambda: path.read_text(encoding="utf-8")))
     except (OSError, ValueError):
         return None
 
@@ -494,9 +521,11 @@ class SweepRuns:
             if why is not None:
                 raise Refused(409, GOING_ON[why], reason=why)
             if (folder / "result").exists() and not (folder / "result" / "summary.json").is_file():
-                shutil.rmtree(folder / "result")     # it ended before the engine wrote anything
+                # it ended before the engine wrote anything
+                if not open_files.remove_tree(folder / "result", folder / (REMOVED + "result")):
+                    raise Refused(409, IN_USE_ON)
             before = {k: v for k, v in state.items() if k not in ("error", "reduced")}
-            (folder / "held").write_bytes(b"\0")
+            open_files.patiently((folder / "held").write_bytes, b"\0")
             _replace(folder / "run.json", json.dumps({**before, "status": "running"}, ensure_ascii=False))
             self.maps.forget(folder)
             try:
@@ -528,7 +557,7 @@ class SweepRuns:
         ending = {"status": "failed", "error": {"detail": ENDED}}
         try:
             while True:
-                kind, body = conn.recv()
+                kind, body = receive(conn, live.process)
                 if kind == "began":
                     live.began = True
                     continue
@@ -562,7 +591,7 @@ class SweepRuns:
         state = _load(folder / "run.json")
         if state is not None:
             for partial in (folder / "result").glob("point_*.partial"):
-                shutil.rmtree(partial, ignore_errors=True)
+                open_files.clear(partial)            # its workers may still be letting go of it
             seconds = (state.get("seconds") or 0.0) + time.monotonic() - live.started
             more = {"reduced": live.reduced} if live.reduced else {}
             _replace(folder / "run.json", json.dumps({**state, **ending, **more, "seconds": seconds}, ensure_ascii=False))
@@ -571,7 +600,13 @@ class SweepRuns:
     def _prune(self, keep: int) -> None:
         finished = [s["run"] for s in self.listed() if s["status"] != "running"]
         for run_id in finished[keep:]:
-            shutil.rmtree(root() / run_id, ignore_errors=True)
+            self._remove(root() / run_id)
+        for left in root().glob(REMOVED + "*"):      # a file of it was in use when it was removed
+            shutil.rmtree(left, ignore_errors=True)
+
+    @staticmethod
+    def _remove(folder: Path) -> bool:
+        return open_files.remove_tree(folder, folder.with_name(REMOVED + folder.name))
 
     def stop(self, run_id) -> dict:
         with self.lock:
@@ -598,7 +633,8 @@ class SweepRuns:
             if self.state(run_id, folder)["status"] == "running":
                 raise Refused(409, "This sweep is running; stop it first.")
             self.maps.forget(folder)
-            shutil.rmtree(folder, ignore_errors=True)
+            if not self._remove(folder):
+                raise Refused(409, IN_USE)
         return {"run": run_id, "removed": not folder.exists()}
 
     def shutdown(self) -> None:
@@ -700,8 +736,8 @@ def machine() -> dict:
     at = root()
     while not at.exists():
         at = at.parent
-    # only Linux says what a process took at its most (simcase.available_memory), by which the engine bounds its workers
-    return {"cores": cores(), "available_bytes": available_bytes(), "bounded": sys.platform.startswith("linux"),
+    # the engine bounds its workers where it can read what a process took at its most
+    return {"cores": cores(), "available_bytes": available_bytes(), "bounded": resident_bytes()[1] is not None,
             "disk_bytes": shutil.disk_usage(at).free}
 
 

@@ -149,11 +149,11 @@ solenoid in a 10 mm cube, on one thread:
   say so.
 
 **Before a direct solve** its peak memory is estimated from the edges of the mesh and the flatness of its bounding box,
-and compared with the memory available: the machine's, or what a container's limit leaves. More than 1.5 times that
+and compared with the memory available: the machine's (on macOS its free and inactive pages), or what a container's limit leaves. More than 1.5 times that
 is refused, naming `solver` where the document can use it, because the system would end the process without an error.
 Between 0.6 and 1.5 times the solve runs, after a note on the standard error stream. An `hx-pcg` document whose direct
 solve would be refused does not fall back; it is refused if its iteration is not accepted. Where the available
-memory cannot be read, as on macOS, nothing is refused or noted. The memory of an `hx-pcg` solve itself is not checked: it
+memory cannot be read nothing is refused or noted. The memory of an `hx-pcg` solve itself is not checked: it
 is smaller, 1.6 GiB at 500,194 unknowns, but one that does not fit is ended by the system without a note.
 
 The estimate, against 0.7 to 1.5 times the measured peak on documents it was not fitted to: registered, not met. A

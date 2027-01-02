@@ -160,6 +160,16 @@ def test_ds1_the_files_are_those_of_simcase_run(client, tmp_path, name):
 # ---- DS-2, DS-4, DS-5, DS-11
 
 def gone(pid) -> bool:
+    if os.name == "nt":                                  # there os.kill(pid, 0) asks nothing: it sends Ctrl-C
+        import ctypes
+        kernel = ctypes.WinDLL("kernel32")
+        kernel.OpenProcess.restype = ctypes.c_void_p
+        process = kernel.OpenProcess(0x00100000, False, pid)                     # SYNCHRONIZE
+        if not process:
+            return True
+        ended = kernel.WaitForSingleObject(ctypes.c_void_p(process), 0) == 0
+        kernel.CloseHandle(ctypes.c_void_p(process))
+        return ended
     try:
         os.kill(pid, 0)
     except OSError:

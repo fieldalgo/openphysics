@@ -1094,7 +1094,7 @@ the temperature and the stress of every voltage. Studio does the same on its [sw
 - **Several points at once.** `simcase run model.json --workers 2` solves the points in two processes of one BLAS thread each.
   Without it they run one after another, which needs less memory and for a flow that is used again can be as fast, because each process solves
   the flow for itself. The first point runs alone: its peak memory tells how many workers the available memory holds, and
-  a smaller number is said in `log.txt` (where the memory cannot be read, as on macOS and Windows, the number is as asked). A process that ends
+  a smaller number is said in `log.txt` (where the memory cannot be read the number is as asked). A process that ends
   without an answer, or has no memory for its point (`MemoryError`), has it solved once more; if that fails too, the point is `refused` with the words that
   the memory may have been too small and that fewer workers can help.
   The points' arrays and the order in every file do not depend on the number of workers. The `reused` lists and `log.txt` can: which

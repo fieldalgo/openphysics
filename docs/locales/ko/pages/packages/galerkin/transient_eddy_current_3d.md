@@ -406,7 +406,8 @@ Linux에서 Haswell과 SkylakeX OpenBLAS 커널(스레드 하나)로 쟀고, 보
 - **대체.** 걸음 풀이가 받아들여지지 않으면(상한, 붕괴, 사영 실패, 받아들인 보정 없음):
   - `fallback="auto"`(기본)는 직접 풀이의 추정 최대 메모리가 쓸 수 있는 메모리를 넘지 않는 한 실행 전체를 직접 풉니다.
     추정은 코트리 미지수 N개에 약 2.88e-6 N^1.20 GiB로, 상자 메시에 맞춘 값입니다. 다른 형상은 채움이 다릅니다. 쓸 수
-    있는 메모리는 `MemAvailable`과 cgroup 한도 아래 남은 양 중 작은 쪽입니다. 추정이 이를 넘으면 추정, 메모리, 실패한
+    있는 메모리는 Linux에서 `MemAvailable`과 cgroup 한도 아래 남은 양 중 작은 쪽, macOS에서 비어 있는 페이지와 비활성 페이지,
+    Windows에서 그 시스템이 알리는 값입니다. 추정이 이를 넘으면 추정, 메모리, 실패한
     걸음을 밝히는 `TransientEddyCurrent3DConvergenceError`를 냅니다. 두 메모리 값을 모두 읽을 수 없으면 직접 풉니다.
   - `"direct"`는 언제나 직접 풉니다.
   - `"raise"`는 언제나 `TransientEddyCurrent3DConvergenceError`를 냅니다.
