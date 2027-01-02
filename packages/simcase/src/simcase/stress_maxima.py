@@ -21,7 +21,7 @@ import numpy as np
 
 CODE = "I-STRESS-UNBOUNDED"
 #: the largest stress is at an edge within this many of its tetrahedron's longest edges
-REACH = 1.0
+REACH = 1.5
 #: an exponent from here on is left out: such a stress grows by less than 3 % with each halving of the elements
 HIGHEST = 0.957
 #: degrees: a mesh edge between faces that turn by less than this is inside one face of the part; more where nothing tells the curved ones
