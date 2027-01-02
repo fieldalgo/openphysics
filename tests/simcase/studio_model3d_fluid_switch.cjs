@@ -44,6 +44,13 @@ test('b: the switch on fluids, a porous frame and the other kinds stay allowed',
  assert.deepEqual(driven.physics.acoustics.outward_normal_velocity,{z0:'1 mm/s'});
  const porous=air();porous.materials.air={...porous.materials.air,airflow_resistivity:'10000 Pa s/m^2',youngs_modulus:'1 MPa'};
  assert.equal(G.fluidProblem(porous,W.PRESSURE),null);
- for(const [kind,change] of [[W.AMODES,d=>W.addWave(d,W.AMODES)],[E.ELASTIC,E.addStructure],[W.DRIVEN,d=>W.addWave(d,W.DRIVEN)]])
+ for(const [kind,change] of [[E.ELASTIC,E.addStructure],[W.DRIVEN,d=>W.addWave(d,W.DRIVEN)]])
   assert.doesNotThrow(()=>change(stress()),kind);
+ assert.equal(W.addWave(air(),W.AMODES).doc.physics.acoustics.type,W.AMODES);            // acoustic modes on a fluid
+});
+
+test('c: Acoustic modes on a model of solids is refused as Acoustic pressure is (the server: meshes fluids only)',()=>{
+ const doc=stress(),kept=JSON.stringify(doc);
+ assert.throws(()=>W.addWave(doc,W.AMODES),/^Error: Acoustic modes \(3D\) meshes fluids only, and Si gives youngs_modulus/);
+ assert.equal(JSON.stringify(doc),kept);
 });

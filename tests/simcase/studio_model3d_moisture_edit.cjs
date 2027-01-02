@@ -125,7 +125,9 @@ test('the kinds are added, exchanged and left without values the next kind refus
  assert.deepEqual(less.doc.physics.soak,{type:Q.MOISTURE,initial_relative_humidity:'10 %',prescribed_relative_humidity:{z1:'85 %',x1:0.05}});
  assert.match(less.notice,/Undo restores/);assert.equal(more.notice,null);assert.deepEqual(more.doc.physics.soak,{...less.doc.physics.soak,type:Q.HYGROTHERMAL});
  assert.equal(E.leaveMoisture(doc,less).doc,less.doc);                                     // still a moisture kind: nothing else goes
- for(const next of [V.removeWave,d=>V.addWave(d,V.AMODES),T.addStructure,N.addContact]){
+ // acoustic modes on these solids is refused before the document changes (it meshes fluids only), so it leaves nothing
+ assert.throws(()=>V.addWave(doc,V.AMODES),/Acoustic modes \(3D\) meshes fluids only/);
+ for(const next of [V.removeWave,T.addStructure,N.addContact]){
   const {doc:out,notice}=E.leaveMoisture(doc,next(doc));
   assert.equal(out.study,undefined);assert.deepEqual(out.materials,{die:{youngs_modulus:'169 GPa',poisson_ratio:0.28},cfrp:{orthotropic:{youngs_modulus:['140 GPa','10 GPa','10 GPa']}},
    emc:{youngs_modulus:'24 GPa',poisson_ratio:0.3,note:'kept'}});assert.match(notice,/Moisture material values and the stored times removed/);

@@ -428,7 +428,7 @@ heated by its current only. Undo restores them.*라는 알림과 함께 사라�
 전환, 비선형 종류, 양해법 동역학과 다른 물리 메뉴는 영역이 physmat 라이브러리 재료(`"physmat:copper_vs_temperature"`)를
 가리키는 모델을 거부합니다. 그 판독기는 로컬 물성만 받습니다(`slot_table.json`: `thermal.steady3d` 말고는 모두;
 `em.driven3d`는 `"physmat:vacuum"`만 읽음). 거부는 라이브러리 재료마다 형상의 어디에서 쓰는지 함께 밝힙니다. **음압
-추가**는 고체 모델을 거부합니다. `youngs_modulus`나 `poisson_ratio`를 주는 재료(다공성 흡음재의 골격은 빼고)를 그 물성과
+추가**와 **음향 모드 추가**는 고체 모델을 거부합니다. `youngs_modulus`나 `poisson_ratio`를 주는 재료(다공성 흡음재의 골격은 빼고)를 그 물성과
 함께 밝히고, 유체는 대신 `mass_density`와 `speed_of_sound`를 준다고 말합니다. 다른 재료에서는 전환이 전과 같습니다.
 검사: `studio_model3d_library_switch.cjs`, `studio_model3d_fluid_switch.cjs`.
 
