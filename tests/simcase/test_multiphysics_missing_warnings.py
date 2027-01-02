@@ -190,7 +190,7 @@ def test_the_heat_of_a_current_is_checked_as_written_heat():
     np.testing.assert_allclose(chain.results["heat"].temperature, twin.temperature, rtol=1e-7)
 
 
-def test_a_loop_is_told_once_and_its_answer_is_the_same_without_the_check(monkeypatch):
+def test_a_loop_is_told_once_and_its_answer_is_the_same_without_the_check(monkeypatch, tmp_path):
     tree = chip()
     tree["materials"]["copper"]["electrical_conductivity"] = {
         "model": "linear_resistivity", "reference_conductivity": "5.8e7 S/m", "reference_temperature": "300 K",
@@ -205,6 +205,8 @@ def test_a_loop_is_told_once_and_its_answer_is_the_same_without_the_check(monkey
     (told,) = found(with_it.doc, HEAT)
     assert len(asked) == 1 and with_it.loops[0]["iterations"] > 1 and float(shares(told)[1]) > 10
     np.testing.assert_array_equal(asked[0], with_it.results["heat"].temperature)
+    with_it.save(tmp_path)
+    assert (tmp_path / "heat" / "log.txt").read_text(encoding="utf-8").count(HEAT) == 1
     monkeypatch.setattr(heat_resolution3d, "flag", lambda *args: None)
     without = solve(tree)
     for name in ("dc", "heat"):
