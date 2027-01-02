@@ -3,12 +3,12 @@
 // A moving conductor (em.moving_conductor3d) names its body by region, and the 3D page edits no key of that kind:
 //  a  renaming the moving feature renames the motion's region with it (the server accepts the sphere renamed orb; the
 //     rename alone it refused: "no region of that name; the regions are background, orb");
-//  b  deleting the moving feature, making it void, or giving it (or the plate's layer) a material that does not
+//  b  deleting the moving feature (or removing the plate's layer), making it void, or giving it (or the plate's layer) a material that does not
 //     conduct is refused before the document changes, in words that name the motion, the material and the property,
 //     in English and Korean (the server refused each: E-SELECTION-UNKNOWN, or "region ball does not conduct");
 //  c  the same edits that leave a model the server accepts stay allowed: another conductor for the ball, a layer
 //     renamed beside the plate's material region, a model without moving conductors;
-//  d  the page routes a feature's deletion and a field edit through the guard before it commits.
+//  d  the page routes a feature's deletion, a layer's removal and a field edit through the guard before it commits.
 const {test,before}=require('node:test');const assert=require('node:assert/strict');
 const fs=require('node:fs');const path=require('node:path');
 const STATIC='../../packages/simcase/src/simcase/studio/static/';
@@ -46,6 +46,10 @@ test('b: deleting the body, making it void or giving it a material that does not
  assert.equal(JSON.stringify(doc),kept);
  const p=plate(),layer=field(p,0,f=>f.key==='features[0].layers[1].material');
  assert.match(G.movingEdit(p,M.editField(p,layer,'air').doc).problem,/^aluminium is the moving conductor of motion plate \(Moving conductors \(3D\)\)/);
+ const removed=G.movingEdit(p,M.removeLayer(p,0,1));                                   // the plate's layer: its body goes
+ assert.equal(removed.problem,"aluminium is the moving conductor of motion plate (Moving conductors (3D)), and this page does not edit the motion: change motion plate's region in the file first.");
+ assert.equal(removed.doc,undefined);
+ const below=M.removeLayer(p,0,0);assert.equal(G.movingEdit(p,below).doc,below);          // an air layer goes as before
  for(const text of [gone.problem,air.problem]){
   const ko=L.koreanOf(text);assert.notEqual(ko,text);assert.match(ko,HANGUL);assert.match(ko,/motion ball/);
  }
@@ -65,5 +69,6 @@ test('c: the same edits that leave an accepted model stay allowed',()=>{
 test('d: the page routes a deletion and a field edit through the guard before it commits',()=>{
  const view=fs.readFileSync(path.join(STATIC_DIR,'workspace-model3d-view.mjs'),'utf8');
  assert.match(view,/const moved=movingEdit\(doc,deleteFeature\(doc,i\)\);[^\n]*\n\s*if\(moved\.problem\)\{lastNotice=\{text:moved\.problem,undo:false,refusal:true\};renderDock\(\);return;\}\n[^\n]*commit\(moved\.doc\)/);
+ assert.match(view,/try\{const moved=movingEdit\(doc,removeLayer\(doc,i,\+b\.dataset\.m3Unlayer\)\);[^\n]*\n\s*if\(moved\.problem\)\{lastNotice=\{text:moved\.problem,undo:false,refusal:true\};renderDock\(\);return;\}commit\(moved\.doc\);/);
  assert.match(view,/const out=editField\(doc,field,input\.value,[^\n]*\n[^\n]*\n\s*const moved=movingEdit\(doc,out\.doc\);[^\n]*\n\s*if\(moved\.problem\)[^\n]*\n\s*drafts\.delete\(field\.key\);commit\(moved\.doc\);/);
 });
