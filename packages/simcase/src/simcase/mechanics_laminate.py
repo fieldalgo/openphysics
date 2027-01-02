@@ -228,9 +228,10 @@ def validate(doc, p, path, kind, plies):
 
 class Failure:
     """The failure output of a run: galerkin's ``PlyFailure`` at the document's loads (``points``) and, for the study,
-    its ``ProgressiveShellFailure`` (``path``)."""
+    its ``ProgressiveShellFailure`` (``path``). ``stresses`` and ``strengths``: what ``points`` was made of."""
 
-    def __init__(self, plies, criterion, points, path, loaded, moved=False):
+    def __init__(self, plies, criterion, points, path, loaded, moved=False, stresses=None, strengths=None):
+        self.stresses, self.strengths = stresses, strengths
         self.plies, self.criterion, self.points, self.path, self.loaded = plies, criterion, points, path, loaded
         self.moved = moved                                # edges with values other than zero
         factor = points.mechanical_reserve_factor.reshape(len(points.mode), -1)
@@ -350,7 +351,8 @@ def evaluate(doc, p, path, kind, mesh, solve, solved, inputs, plies):
     study, result = doc.si["study"], None
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
-        points = ply_failure(_ply_stresses(solve, mesh, solved, inputs), ks, criterion=criterion)
+        stresses = _ply_stresses(solve, mesh, solved, inputs)
+        points = ply_failure(stresses, ks, criterion=criterion)
         if study["type"] == STUDY:
             try:
                 result = solve_progressive_shell(
@@ -375,7 +377,7 @@ def evaluate(doc, p, path, kind, mesh, solve, solved, inputs, plies):
     loaded = any(np.any(np.asarray(v, dtype=float)) for key in ("gauge_pressure", "traction", "force") if key in inputs
                  for v in (inputs[key].values() if key == "force" else (inputs[key],)))
     driven = any(v for values in inputs.get("prescribed", {}).values() for v in values.values())
-    out = Failure(plies, criterion, points, result, loaded, driven)
+    out = Failure(plies, criterion, points, result, loaded, driven, stresses, ks)
     if result is not None and result.steps:
         note(doc, "W-ULTIMATE-LOAD-MESH", "mesh.subdivision_count", MESH_WARNING.format(count=len(mesh.triangles)))
         thickness = sum(float(ply["thickness"]) for _, ply in plies)

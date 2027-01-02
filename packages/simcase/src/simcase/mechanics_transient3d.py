@@ -59,8 +59,8 @@ def _slots():
     out = []
     for e in tt3._slots():
         e = copy.deepcopy(e)
-        if e["pattern"] == "materials.*":
-            continue
+        if e["pattern"] == "materials.*" or e["pattern"].endswith(".check_resolution"):
+            continue                                       # the last-step mesh check is thermal.transient3d's alone
         e["pattern"] = e["pattern"].replace("{" + tt3.PHYSICS + "}", "{" + PHYSICS + "}")
         if e["pattern"] == f"{p}.type":
             e["values"] = [PHYSICS]
@@ -247,7 +247,7 @@ def _solve(doc, heat_doc, mesh, route, built, t_mesh, verbose):
     mech = m3.mechanics_inputs(doc, mesh, fixed)
     t_mesh += time.perf_counter() - t0
     try:
-        heat = tt3._solve(heat_doc, mesh, route, built, t_mesh, False)
+        heat = tt3._solve(heat_doc, mesh, route, built, t_mesh, False, mesh_check=False)   # not judged with it yet
     except DocumentError as exc:
         raise _renamed(exc) from None
     for d in heat_doc.diagnostics:

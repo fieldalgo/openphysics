@@ -298,10 +298,12 @@ new ResizeObserver(()=>{if(state.result&&state.view)renderMap();}).observe($('ma
 
 // -- files and the language
 $('open-document').addEventListener('click',()=>$('document-file').click());
-$('document-file').addEventListener('change',async()=>{const file=$('document-file').files[0];if(!file)return;
- const text=await file.text();$('document-file').value='';$('example').value='';await openText(text,file.name);});
-$('example').addEventListener('change',async()=>{const id=$('example').value;if(!id)return;
- try{const e=await ask(`/api/sweep/examples/${encodeURIComponent(id)}`);await openText(e.text,`${e.name}.json`);}catch(e){refuse(e);}});
+// The last choice counts: the answer to an earlier one may come after it (the keyboard passes examples on its way).
+let choice=0;
+$('document-file').addEventListener('change',async()=>{const file=$('document-file').files[0];if(!file)return;const mine=++choice;
+ const text=await file.text();if(mine!==choice)return;$('document-file').value='';$('example').value='';await openText(text,file.name);});
+$('example').addEventListener('change',async()=>{const id=$('example').value;if(!id)return;const mine=++choice;
+ try{const e=await ask(`/api/sweep/examples/${encodeURIComponent(id)}`);if(mine===choice)await openText(e.text,`${e.name}.json`);}catch(e){if(mine===choice)refuse(e);}});
 $('save-document').addEventListener('click',()=>{
  const url=URL.createObjectURL(new Blob([state.text],{type:'application/json'})),a=document.createElement('a');
  a.href=url;a.download=M.documentName(state.check?.name,state.file);document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);});
@@ -321,7 +323,7 @@ async function start(){
   await Promise.all([listRuns(),askMachine()]);
   // after a reload: the newest sweep, and its document when none was opened meanwhile
   if(state.runs.length){const first=state.runs.find(r=>r.status==='running')??state.runs[0];await openRun(first.run);
-   if(state.text===null&&state.result)await openText(state.result.document,M.documentName(state.result.name));}
+   if(state.text===null&&!choice&&state.result)await openText(state.result.document,M.documentName(state.result.name));}
  }catch(e){refuse(e);}
  document.body.dataset.sweepReady='true';
 }

@@ -219,7 +219,7 @@ a 0.8 kg motor, without meshing the motor:
 ```json
 "vibration": {
   "type": "mechanics.modes3d", "supports": {"foot.z0": "fixed"}, "mode_count": 4,
-  "accept": {"W-P1-LOCKING": "connections take linear tetrahedra only: the first frequency is 13 % above the 410 Hz of ten-node tetrahedra"},
+  "element_order": 2,
   "connections": {
     "links": {"motor": {"type": "rigid", "boundaries": ["pad.x1"], "position": ["30 mm", "20 mm", "30 mm"]}},
     "springs": {"stay": {"between": ["motor", "ground"], "position": ["60 mm", "20 mm", "30 mm"],
@@ -229,21 +229,35 @@ a 0.8 kg motor, without meshing the motor:
 }
 ```
 
-It gives 464.8, 924.5, 2769 and 3877 Hz. **These are too high: the first is about 410 Hz.** The linear tetrahedra are too stiff
-in the bending of the 6 mm wall, and the run warns with `W-P1-LOCKING`, which the example acknowledges. The wall bends most between the foot and the
-pad, so the example draws that part as a box of its own, `root`, and `mesh.controls` gives it 2 mm elements, the rest of the wall 5 mm and the foot 10 mm.
-A separate calculation with ten-node tetrahedra (scikit-fem, the same link, mass and spring) gives:
+It gives 414.3, 811.9, 2469 and 3720 Hz in 1.8 s, on ten-node tetrahedra of 4 mm in the wall and 10 mm elsewhere. That is within 1.8 % of a separate
+calculation on a fine mesh: 410, 802, 2426 and 3702 Hz (scikit-fem, the same link, mass and spring). Smaller elements come closer:
 
-| Element size | This document, first four modes (Hz) | Ten-node tetrahedra (Hz) | The first is too high by |
-|---:|---|---|---:|
-| **2, 5 and 10 mm (the example)** | 464.8, 924.5, 2769, 3877 | 410.6, 803.2, 2426, 3711 | 13 % |
-| 5 mm | 593.8, 1097, 3173, 3989 | 415.9, 821.1, 2498, 3727 | 45 % |
-| 2.5 mm | 484.3, 929.5, 2764, 3827 | 410.4, 802.2, 2426, 3702 | 18 % |
-| 2 mm | 457.0, 888.9, 2673, 3796 | 409.8, 800.1, 2417, 3699 | 12 % |
-| 1.5 mm | 441.2, 858.8, 2593, 3761 | not run | 8 % |
+| Element size | `element_order: 2`, first four modes (Hz) | Largest distance from 410, 802, 2426, 3702 Hz | Time |
+|---:|---|---:|---:|
+| 10 mm | 422.7, 838.1, 2574, 3749 | 6.1 % | 0.8 s |
+| **4 mm in the wall, 10 mm (the example)** | 414.3, 811.9, 2469, 3720 | 1.8 % | 1.8 s |
+| 5 mm | 415.4, 818.0, 2494, 3726 | 2.8 % | 1.6 s |
+| 3 mm | 412.3, 807.5, 2451, 3711 | 1.0 % | 5.6 s |
+| 2.5 mm | 410.5, 801.8, 2427, 3702 | 0.1 % | 11 s |
 
-The last column compares with 409.8 Hz. The example takes 1.3 s, the 5 mm run 0.7 s and the 1.5 mm run 14 s. Until 2027-01-02 the example had 5 mm everywhere. Refine such a document until its frequencies stop
-changing; `element_order: 2` is refused together with `connections`.
+**Do not leave out `"element_order": 2` for a part that bends.** Without it the document is solved on linear tetrahedra, which are too stiff in the
+bending of the 6 mm wall. The run then warns with `W-P1-LOCKING`:
+
+| Element size | Linear tetrahedra, first four modes (Hz) | The first is too high by | Time |
+|---:|---|---:|---:|
+| 5 mm | 593.8, 1097, 3173, 3989 | 45 % | 0.7 s |
+| 2.5 mm | 484.3, 929.5, 2764, 3827 | 18 % | |
+| 2 mm | 457.0, 888.9, 2673, 3796 | 12 % | |
+| 1.5 mm | 441.2, 858.8, 2593, 3761 | 8 % | 14 s |
+
+| Kind | Connections | `element_order: 2` with them |
+|---|---|---|
+| `mechanics.modes3d` | links, springs, point masses | yes |
+| `mechanics.elasticity3d` | bolts, joints, links, springs | no: the document refuses it (`E-CONTRACT`). In Python, `galerkin.structural_connections3d.solve_connected_elasticity_3d` takes a `QuadraticMesh3D` |
+| every other kind | none: the key is refused | |
+
+At order 2 a rigid link and a support hold every vertex and edge node of their faces. A distributing link that carries a spring or a point mass takes at most
+1,000 of these nodes (`E-MESH-COUNT`), a quarter as many triangles as at order 1.
 
 ## Results
 
@@ -326,7 +340,8 @@ nothing, from the stress jumps of its modes: when they hold more than 15 % of th
 about 8 % too high. A body that moves on soft springs without bending does not trigger the second. On 36 documents made to test it
 (brackets, blocks, posts, tubes, bodies on springs) against ten-node tetrahedra on the same mesh, all 22 with a frequency more than 10 % too high
 warned; 20 of them had not before. Frequencies up to 8 % too high went without a warning, and the stated error can be too small: 14 % for 32 % in a portal frame.
-Two bars on springs that do not bend were warned of by their shape, as before.
+Two bars on springs that do not bend were warned of by their shape, as before. The message advises `element_order` 2, and there the
+warning does not come.
 
 - **Registered, not met.** The second judgement was to add at most 10 % to the time of galerkin's solve. It adds 11 % at 5 mm and 15 % at 2 mm on the
   example, about 3 % of the whole 2 mm run.
@@ -367,6 +382,11 @@ Criteria were registered before the code. `tests/simcase/test_mechanics_connecti
 | C6 | axial frequency of a rod with a tip mass and a spring to ground, three meshes, closed form | order ≥ 1.8, last error ≤ 2e-3 | orders 2.22 and 1.95, last 1.2e-5 |
 | C7 | every refusal above | code and path | met |
 | C8 | a joint's force against the balance of its part and against galerkin's bonded pair; the warning with and without tension | 1e-8; exact | met |
+| Q6 | the bracket at `element_order: 2` against the independent 410, 802, 2426, 3702 Hz (registered 2027-01-02, before the code) | 2 % each | 1.0, 1.2, 1.8, 0.5 % on the elements of 4 and 10 mm of the example; 0.1 % at 2.5 mm |
+| Q7 | C1 at `element_order: 2`, also on the mesh read back | bit for bit | met |
+| Q8 | frequencies and shapes on linear tetrahedra, before and after: three documents, four engine models | bit for bit | met |
+| Q10 | no `W-P1-LOCKING` at order 2; `W-P2-THIN-PLATE` as without connections | exact | met |
+| Q11 | the bound on a distributing link counts ten-node dofs and refuses before the solve | code and path | met |
 | C9 | one document in millimetres and in metres | 1e-9 | met |
 
 **V1, a published joint.** [Sandia report SAND2008-0371](https://www.osti.gov/servlets/purl/929124), Appendix C (example 8-5 of

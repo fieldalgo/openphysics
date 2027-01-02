@@ -3280,6 +3280,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "linear tetrahedra are not yet in their asymptotic range this close to incompressibility"
   - **Next action:** "Use ten-node tetrahedra when ν approaches 0.5."
   - **Impact:** Bolt preload, links and point springs of 3D solids: not established: "the same at ν = 0.45"
+- **Item** ([Validation](../packages/galerkin/structural_connections3d.md#validation)): Q3; Check: the same: error of the worst of three modes at 16 divisions; Result: **registered, not met**: 9.5e-6 to 2.2e-5, gate 1e-5; three of the six cases are above it. At 32 divisions all are at most 1.4e-6
+  - **Cause:** "The gate at 16 divisions was set too low for the third mode."
+  - **Next action:** "Use 32 divisions where 1e-5 is needed."
+  - **Impact:** Bolt preload, links and point springs of 3D solids: not established: "error of the worst of three modes at 16 divisions"
 
 ### [structural_harmonic3d.md](../packages/galerkin/structural_harmonic3d.md)
 
@@ -4886,6 +4890,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "where another place has the largest stress at first, less is added"
   - **Next action:** not documented
   - **Impact:** Plates and shells (`mechanics.plate2d`, `mechanics.shell3d`): not established: "It was 32 of 42"
+- **Item** ([The stress at a side or a corner](../packages/simcase/mechanics_shell.md#the-stress-at-a-side-or-a-corner)): - **Registered, not met:** every layered document more than 10 % off is told, and at most 5 % of those within 3 %. 9 of 385 were missed, by 11 to 106 %: 6 at corners whose growth does not show on the document's grid and 3 at sides, one of them of a cylinder panel with 8 cells across. 5 of 45 that were right were told, and 4 of 21 of one material.
+  - **Cause:** "6 at corners whose growth does not show on the document's grid and 3 at sides, one of them of a cylinder panel with 8 cells across"
+  - **Next action:** not documented
+  - **Impact:** Plates and shells (`mechanics.plate2d`, `mechanics.shell3d`): not established: "9 of 385 were missed, by 11 to 106 %"
 - **Item** ([Validation](../packages/simcase/mechanics_shell.md#validation)): D3; Check: T1 and T2 of [the table](../packages/simcase/mechanics_shell.md#the-plates-grid), alternating; Criterion: 5e-3 at 64 cells, order ≥ 1.8; Measured: 3.3e-4 and 2.0e-3; T1 1.94 to 2.00; T2 1.89 and 1.95 from 16 cells on. **Registered, not met: order 1.75 for T2 from 8 to 16 cells.** The coarsest grid is not in the asymptotic range yet: the order rises with each refinement, and the default grid does the same (1.80, 1.91, 1.95)
   - **Cause:** "The coarsest grid is not in the asymptotic range yet"
   - **Next action:** not documented
@@ -4893,6 +4901,10 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [mechanics_thermoelastic3d.md](../packages/simcase/mechanics_thermoelastic3d.md)
 
+- **Item** ([Temperature check](../packages/simcase/mechanics_thermoelastic3d.md#temperature-check)): - The time limit of 1.5 times the run is registered, not met: 1 run of 200, measured under load, took 2.2 times.
+  - **Cause:** "measured under load"
+  - **Next action:** not documented
+  - **Impact:** Steady heat, then thermal stress, on a 3D component (`mechanics.thermoelastic3d`): not established: "The time limit of 1.5 times the run is registered, not met"
 - **Item** ([Ten-node tetrahedra (element_order 2)](../packages/simcase/mechanics_thermoelastic3d.md#ten-node-tetrahedra-element_order-2)): Check: ; Gate: slope e_σ ≥ 1.7; Measured: L1 2.08 (extrude), **1.54 (meshloom, not met)**; L3 2.08, 2.35
   - **Cause:** "The meshloom route does not halve its tetrahedra between the sizes (1,646 to 10,872 dofs at P2 for L1 over the five), so its slopes rest on an irregular ladder"
   - **Next action:** "TQ9 to TQ11 repeat the checks without that mismatch and do not replace the rows above."
@@ -5439,6 +5451,21 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The velocity follows a changing inflow almost at once, so the error does not add up over the steps as the estimate assumes."
   - **Next action:** "for a changing inflow compare with a run whose steps are half as long."
   - **Impact:** Headless transient heat in a rectangle: not established: "The velocity follows a changing inflow almost at once"
+
+### [thermal_transient3d.md](../packages/simcase/thermal_transient3d.md)
+
+- **Item** ([Mesh check at the last time](../packages/simcase/thermal_transient3d.md#mesh-check-at-the-last-time)): - A warning on a run judged right is registered, not met: 1 of 38.
+  - **Cause:** "found after the judging"
+  - **Next action:** not documented
+  - **Impact:** Transient heat on a 3D component (`thermal.transient3d`): not established: "A warning on a run judged right is registered, not met"
+- **Item** ([Mesh check at the last time](../packages/simcase/thermal_transient3d.md#mesh-check-at-the-last-time)): - A warning on a run judged within 1 % is registered, not met: 1 of 30.
+  - **Cause:** "found after the judging"
+  - **Next action:** not documented
+  - **Impact:** Transient heat on a 3D component (`thermal.transient3d`): not established: "A warning on a run judged within 1 % is registered, not met"
+- **Item** ([Mesh check at the last time](../packages/simcase/thermal_transient3d.md#mesh-check-at-the-last-time)): - The time limit of 1.5 times the run is registered, not met: 1.57 on a layer stack whose run takes 0.09 s.
+  - **Cause:** "on a layer stack whose run takes 0.09 s"
+  - **Next action:** not documented
+  - **Impact:** Transient heat on a 3D component (`thermal.transient3d`): not established: "The time limit of 1.5 times the run is registered, not met"
 
 ### [thermoelectric3d.md](../packages/simcase/thermoelectric3d.md)
 

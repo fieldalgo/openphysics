@@ -601,8 +601,8 @@ cover of the water channel above lifts by 0.40 µm in place of 0.33 µm, as beam
   seven times as large at the same size.
 - **The force of a fluid** is given at the corners and the midpoints of the faces, as the flow's own quadratic velocity has it.
 - **Cost.** A ten-node mesh has six to eight times the unknowns of its vertices. The limit is 820,000 displacement unknowns, as in
-  the kind's own documents ([size](mechanics_thermoelastic3d.md#limitations)); a larger mesh is refused (`E-MESH-COUNT`) when the
-  structure's turn comes, after the heat and the flow have been solved. Time and peak memory of whole runs of the strip of T5 (one thread):
+  the kind's own documents ([size](mechanics_thermoelastic3d.md#limitations)); a larger mesh is refused (`E-MESH-COUNT`) as soon as it is
+  made, [before the heat and the flow are solved](#solve-order-and-loops). Time and peak memory of whole runs of the strip of T5 (one thread):
 
 | Mesh | Structure | Unknowns | Whole run | Of it the structure | Peak memory | Deflection, of 27-node hexahedra |
 |---|---|---|---|---|---|---|
@@ -835,7 +835,9 @@ What [a conductivity that follows the temperature](#a-conductivity-that-follows-
 `initial_temperature`, `evaluation_temperature`, the loop and its tolerance holds here too. What differs:
 
 - **The flow is solved once.** The fluid's properties do not depend on the temperature, so only the current and the heat are
-  solved again. In the busbar the flow takes 16 s and each further pass 2.5 s.
+  solved again. Nor does the heat matrix change, so it is factored once: the loop holds the factor, if it is of at most 2 GiB, and lets go
+  of it when it ends. The answer is the same byte for byte. In the busbar with elements of 0.35 mm (52,613 unknowns in the heat) the whole
+  run takes 186 s, and each further pass 3.8 s in place of 7.6 s with a factorization in every pass.
 - **Only the conductors' temperature goes back**, cut exactly out of that of all solids; a pad beside them gives none. The coupling's
   record names the conductors under `regions`. The conductivity of a tetrahedron is taken at the mean of its four vertices, also of a
   ten-node temperature.
@@ -1085,6 +1087,20 @@ The solve order is derived, not stored. The runner orders the physics by the cou
 its strongly connected groups, then topological order; among groups that are ready, the one
 whose first physics comes first in the `physics` block goes first, and the members of a group
 keep that order. A group of two or more physics is a cycle.
+
+**What the mesh alone decides is refused before anything is solved.** The entries are meshed first and asked what their
+solve would refuse, and each is solved on that mesh when its turn comes:
+
+- a structure with more displacement unknowns than its limit, or whose supports leave it free to move, in 3D and in 2D;
+- a body of `thermal.steady3d` that nothing holds at a temperature, and a conductor without a potential;
+- a flow or a temperature of `thermal.conjugate3d` above its limit, where a current heats it;
+- a history above its bound in a [transient study](#a-current-switched-on-and-off).
+
+Every point of a sweep does so for itself, and a sweep does not change the mesh, so what one point refuses for its mesh all do.
+No event is given while
+the meshes are made, so a stop that is asked for then, as in Studio, acts when they are ready.
+`simcase validate` makes no mesh and cannot tell of these. What only a solve shows still comes in its turn, such as a system above
+the factoring limit that the iteration does not solve.
 
 A cycle runs only with an accepted loop: an entry of `study.loops` for exactly that group.
 

@@ -174,8 +174,10 @@ def gone(pid) -> bool:
         os.kill(pid, 0)
     except OSError:
         return True
-    stat = Path(f"/proc/{pid}/stat")                     # a zombie has ended; nobody has collected it
-    return stat.exists() and stat.read_text().rpartition(")")[2].split()[0] == "Z"
+    try:                                                 # a zombie has ended; nobody has collected it
+        return Path(f"/proc/{pid}/stat").read_text().rpartition(")")[2].split()[0] == "Z"
+    except OSError:                                      # it was collected since the line above, or there is no /proc
+        return Path("/proc").exists()
 
 
 def test_ds2_a_stop_keeps_the_solved_points(client):

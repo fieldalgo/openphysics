@@ -360,6 +360,9 @@ def run(doc, verbose=True, *, on_event=None, on_result=None):
             current = _Current(doc, dc)
     with collecting(doc.views[heat], heat):
         state, heat_doc = _heat_entry(doc, heat)
+        from . import thermal_transient3d as tt3
+        tt3.check_size(heat_doc, state.mesh)               # its refusals come before the current is solved for it
+        tt3.solver_inputs(state.document(), state.mesh, state.built)
         heated, electric, found = _solve_heat(doc, heat, state, heat_doc, current, edges, loop, records, say, emit)
     if loop is not None:
         loops.append(_loop_record(loop, group, found))

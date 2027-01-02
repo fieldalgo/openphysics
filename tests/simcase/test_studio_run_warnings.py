@@ -47,7 +47,11 @@ def stack(kind="thermal.steady3d") -> dict:
     doc = json.loads((STATIC / "model3d-layer-stack-3d.json").read_text(encoding="utf-8"))
     if kind == "thermal.transient3d":
         entry = doc["physics"]["heat"]
-        entry.update(type=kind, initial_temperature="300 K")
+        # check_resolution off: these tests follow the reader's and the engine's warnings, not the mesh. On this card at
+        # 0.2 ms the mesh check reads the via's lowest temperature 4.96 % of its rise low; against meshes refined twice
+        # and four times (via control too) it is 338.28 K against 338.76 and 339.01 K, about 2.5 % extrapolated: a run
+        # between 2 and 5 % off, where no criterion judges the warning
+        entry.update(type=kind, initial_temperature="300 K", check_resolution=False)
         doc["study"] = {"type": "transient", "time": {"unit": "s", "values": [5e-6 * i for i in range(41)]}}
         for m in doc["materials"].values():
             m["volumetric_heat_capacity"] = "1.6e6 J/(m^3 K)"
@@ -77,7 +81,7 @@ def record(client, base, doc) -> dict:
     return client.get(f"/api/{base}/runs/{run}/record").json()
 
 
-CASES = {"shell": ("shell", lambda: example("plate_mindlin_square"), "youngs_modulus", "1e20 Pa"),
+CASES = {"shell": ("shell", lambda: example("plate_shelf_two_supports"), "youngs_modulus", "1e20 Pa"),
          "steady 3D heat": ("model3d", stack, "thermal_conductivity", "1e9 W/(m K)"),
          "transient 3D heat": ("model3d", lambda: stack("thermal.transient3d"), "thermal_conductivity", "1e9 W/(m K)")}
 
@@ -97,7 +101,7 @@ def test_a_reader_s_warning_is_in_the_record(client, case):
 
 
 def test_an_accepted_warning_says_so(client):
-    doc = example("plate_mindlin_square")
+    doc = example("plate_shelf_two_supports")
     assert put(doc, "youngs_modulus", {"value": "1e20 Pa", "accept": {"W-MAGNITUDE": "a stiff test plate"}})
     assert [w["acknowledged"] for w in record(client, "shell", doc)["warnings"]] == ["a stiff test plate"]
 
@@ -109,7 +113,7 @@ def test_a_warning_the_solve_adds_is_in_the_record(client, monkeypatch):
         result.doc.diagnostics.append(LATE)
         return record_of(run_id, tree, result)
     monkeypatch.setattr(shell_runs, "record_of", late)
-    found = record(client, "shell", example("plate_mindlin_square"))["warnings"]
+    found = record(client, "shell", example("plate_shelf_two_supports"))["warnings"]
     assert [(w["path"], w["message"]) for w in found] == [("study", "found after the solve")]
 
 
@@ -168,11 +172,12 @@ def solved_in_a_child() -> dict:
     from test_flow3d import ordered_duct
     from test_moisture3d_documents import DIFFUSION, STRESS, package
     heat = stack("thermal.transient3d")
+    del heat["physics"]["heat"]["check_resolution"]          # here the mesh check's warning must survive the child too
     inlet = ("W-PRESCRIBED-FLOW", "physics.f.prescribed_velocity.z0")
     coarse = ("W-CELLS-ACROSS", "mesh.element_size")
     spare = ("W-MAGNITUDE", "materials.spare.mass_density")
     uptake = ("W-EXPOSURE-MESH", "mesh.element_size")
-    return {"thermal.transient3d": (heavy(heat), [spare]),
+    return {"thermal.transient3d": (heavy(heat), [spare, ("W-HEAT-RESOLUTION", "physics.heat")]),
             STOKES: (heavy(ordered_duct("walls first", "2 mm")), [spare, coarse, inlet]),
             NAVIER_STOKES: (heavy(ordered_duct("walls first", "2 mm", NAVIER_STOKES)), [spare, coarse, inlet]),
             "moisture.transient3d": (heavy(package(DIFFUSION)), [spare, uptake]),

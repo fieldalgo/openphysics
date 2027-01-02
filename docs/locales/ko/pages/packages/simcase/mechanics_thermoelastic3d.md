@@ -90,6 +90,7 @@ via.z0 is inside".
 | `physics.<name>.supports` | 필수: `{경계: "fixed" \| "roller"}` |
 | `physics.<name>.element_order` | `1`(선형 사면체, 없을 때의 기본) 또는 `2`(10절점 사면체): [요소 차수](#요소-차수) |
 | `physics.<name>.preconditioner` | `"diagonal"`(없으면 이 값) 또는 `"amg"`. 두 큰 풀이의 반복에 쓰입니다: [큰 모델](mechanics_elasticity3d.md#큰-모델과-amg-전처리) |
+| `physics.<name>.check_resolution` | `true`(기본) 또는 `false`: [온도 검사](#온도-검사)를 할지; `false`는 `I-HEAT-RESOLUTION-SKIPPED` 한 줄을 남깁니다 |
 | `physics.<name>.accept` | `{"W-P1-LOCKING": "이유"}`: [지나치게 뻣뻣한 1차 요소](../galerkin/stress_recovery.md#문서에서)의 경고를 인정함. [작은 변형률 이론](mechanics_elasticity3d.md#작은-변형률-이론)의 `W-SMALL-STRAIN`도 같음. [얇은 판에 너무 긴 10절점 사면체](mechanics_elasticity3d.md#굽힘에-요소가-모자랄-때의-경고)의 `W-P2-THIN-PLATE`도 같음. [좌굴하는 얇은 부품](#얇은-부품의-좌굴)의 `W-THERMAL-BUCKLING`도 같음 |
 | `mesh.element_size` | 필수, `thermal.steady3d`와 같음 |
 | `mesh.element_type` | `"hexahedron"`: 두 단계를 [육면체](mechanics_elasticity3d.md#육면체) 격자에서 풉니다. `element_order` 1이나 2(8절점이나 27절점)가 이때는 필수입니다 |
@@ -400,6 +401,26 @@ temperatures"). 모두 `physics.<name>`에서 `E-DOMAIN`입니다. 열 풀이나
 solve failed: heat solve failed the normalized heat balance tolerance"(카드에서 열전도율 1e300 W/(m K)), 또는
 "… the elastic solve failed: …".
 
+## 온도 검사
+
+`element_order` 1에서 정상 열 풀이는 [`thermal.steady3d`](thermal_steady3d.md#메시-검사)의 검사를 같은 한계와 문장으로 받습니다.
+열원이 요소 하나 안에서 온도를 휘게 하는 곳의 `W-SOURCE-RESOLUTION`, `W-CONVECTION-CORNER`, 그리고 같은 메시에서 2차 요소로 열을
+다시 풀어 부품 전체와 영역마다 가장 높고 낮은 온도를 견주는 `W-HEAT-RESOLUTION`입니다. 실행의 변위와 응력은 이 온도에서 나옵니다.
+경고가 나면 변위와 응력도 틀리며, 얼마나 틀리는지는 경고가 말하지 않습니다. 경고가 말한 곳을 세분해 다시 실행하십시오.
+검사는 결과 배열을 비트까지 하나도 바꾸지 않고, 풀이 시간에 들지 않습니다.
+
+- `check_resolution: false`는 `W-HEAT-RESOLUTION`을 끄고 `I-HEAT-RESOLUTION-SKIPPED` 한 줄을 남깁니다. 사면체가 90,000개를 넘으면
+  `W-CHECK-FAILED`를 남기고, 재료 축을 따른 전도도는 견주지 않습니다. `thermal.steady3d`와 같습니다.
+- `element_order: 2`(열 풀이가 이미 2차), 육면체, 결합이 온도를 주는 경우(그 온도를 푼 항목에 검사가 있음)에는 하지 않습니다.
+- 무작위 문서 200건(핀 달린 판, 판 위 칩, 층 쌓기; 시드 130, 2027-01-02)을 두 번과 네 번 세분한 메시의 같은 문서에 견주어
+  판정했습니다. 온도가 5 % 넘게 틀린 73건 중 72건이 이제 경고합니다(`W-HEAT-RESOLUTION` 41건, `W-SOURCE-RESOLUTION` 31건).
+  놓친 1건은 가장 낮은 온도가 상승의 8.3 % 낮은 칩입니다. 2 % 안으로 판정된 45건 중 `W-HEAT-RESOLUTION`을 받은 것은 없고,
+  기준이 없던 `W-SOURCE-RESOLUTION`은 그 45건 중 2건에서 났고, 그중 1건은 층 안의 온도가 폭의 25 % 낮았습니다([한계](#한계)). 200건 모두 결과 배열의 비트가 같았습니다.
+- 고체 경고 없이 변위나 응력이 5 % 넘게 틀린 69건 중 15건은 온도가 틀렸고 이제 경고합니다. 35건은 온도가 맞다고 판정되었고 여전히 경고를 받지 않습니다([한계](#한계)).
+- 검사는 실행의 중앙값 13 %, 메모리는 많아야 120 MB였습니다.
+- 실행의 1.5배라는 시간 한계는 등록했으나 미충족입니다. 부하 아래 잰 200건 중 1건이 2.2배였습니다.
+- 그 실행을 뒤에 따로 재면 0.22–0.39배였습니다.
+
 ## 결과
 
 결과 형식은 `mechanics.thermoelastic3d-result-v3`(공유 지지 쌍을 나누기 전은 v2: [지지별 반력](#지지별-반력), 공유 열 모서리를 나누기 전은 v1: [3D 정상 열](thermal_steady3d.md#고정-온도-이름별-열률)), layout은 `thermoelastic3d-p1-node-tet-regions-v1`입니다.
@@ -665,6 +686,14 @@ XS4의 첫 실행 전에 열전달률 기준의 정규화 값을 바로잡았습
 
 ## 한계
 
+- **판정은 영역마다 가장 높고 낮은 온도만 봅니다.** 가장 높고 낮은 온도가 층의 면에 놓이면 층 안의 오차를 보지 못하므로, 맞다고
+  센 실행도 그 안에서 틀릴 수 있습니다. 아래를 잡고 잘 안 통하는 두꺼운 층을 데우며 그 두께에 요소가 하나인 층 쌓기 하나
+  (2027-01-02)에서 가장 높고 낮은 온도는 층의 면에 놓여 0.17 % 안이었지만, 층 안의 온도는 폭의 25 % 낮았고 그에 따라 변위는 23 %,
+  그 층의 von Mises 응력은 42 % 낮았습니다. `W-SOURCE-RESOLUTION`이 이를 말했습니다. 그 문장은 폭의 20.1 % 휨을 말했습니다.
+- **경고 없는 판 위 칩 셋은 판 안에서 폭의 12–23 % 틀렸습니다**(2027-01-02, 판정 뒤). 영역마다 가장 높고 낮은 온도로는 맞다고
+  판정된 그 온도들이 요소 안에서만 틀렸습니다.
+- **고체 경고 없이 변위나 응력이 5 % 넘게 틀린 실행 중 온도가 맞다고 판정된 35건은 여전히 경고를 받지 않습니다.** 영역의 가장
+  높은 von Mises 응력이 많게는 71 % 틀렸고, 다섯 건은 60–65 %였습니다. 온도 검사는 이들을 맡지 않습니다. 이 종류의 한계입니다.
 - P1(선형) 사면체는 굽힘에 뻣뻣하고 얇은 층에서 잠깁니다. 실행은 [응력에서 이를 알아보면](../galerkin/stress_recovery.md#문서에서)
   `W-P1-LOCKING`을 냅니다. TS5에서는 층마다 요소가 서너 개 있어도 띠 곡률이
   3 % 어긋납니다. 굽힘이 지배하는 결과는 메시를 세분하거나 `element_order: 2`로 확인하십시오. `2`는 가장 성긴 메시에서 곡률을 1.23 %

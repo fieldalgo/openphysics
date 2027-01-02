@@ -822,7 +822,9 @@ error of 2.5 %, with the error of linear elements taken to fall as the size. The
 - On a mesh of more than 90,000 tetrahedra the check is not made and `W-CHECK-FAILED` says so; the result stands. The quadratic
   solve takes 5.2 to 5.6 MB more memory per thousand tetrahedra, some 500 MB at 90,000 and 1.1 GB at 200,000, which is why the
   limit is 90,000. `check_resolution: false` replaces that warning with one `I-HEAT-RESOLUTION-SKIPPED` line.
-- A quadratic solve that fails (memory included) leaves `W-CHECK-FAILED`; the result stands.
+- A quadratic solve that fails (memory included) leaves `W-CHECK-FAILED`; the result stands. So does any other error
+  of this check, of `W-SOURCE-RESOLUTION` or of `W-CONVECTION-CORNER` after the solve (one `W-CHECK-FAILED` with its
+  reason, the answer bit for bit as without it), in every kind that makes them; a refusal is still a refusal.
 - `physics.<name>.accept`: `{"W-HEAT-RESOLUTION": "<reason>"}` acknowledges the warning.
 - The check costs one quadratic solve on the same mesh: about a quarter of the run's time in the median over 180 chips, at most 1.1 times it.
   Its memory is the limit, as above.
@@ -886,6 +888,18 @@ summary line of the entry says `heat_source_density from a coupling`. On four-no
 
 ## Limits
 
+- **The samples with layers used a reference refined by element size**, which can leave one element through a thin
+  layer. Re-read afterwards against a one-dimensional solution, 4 of the 85 one-dimensional stacks of the earlier
+  samples changed class, none to a silent wrong run. The 32 of the transient sample gave 10 wrong, all warned, and 20
+  right, none warned. 39 stacks held or cooled on a side are not one-dimensional and were not re-read.
+- **The judging looks at each region's highest and lowest temperature only.** It does not see an error inside a layer
+  whose extremes lie on its faces, so runs counted as right can be off there. In one layer stack held below and heated in
+  a thick layer that conducts badly, with one element through it (as `mechanics.thermoelastic3d`, 2027-01-02), the highest and lowest temperatures lay on
+  the layer's faces and were within 0.17 %, while the temperature inside the layer was 25 % of the span low, and with it
+  the displacement 23 % and the layer's von Mises stress 42 % low. `W-SOURCE-RESOLUTION` said so: its sentence gave a
+  bend of 20.1 % of the span.
+- **Three chips on a plate with no warning were off inside the plate** by 12 to 23 % of the span (as `mechanics.thermoelastic3d`, 2027-01-02,
+  after the judging): their temperatures, judged right at each region's highest and lowest, were off only inside the elements.
 - In 150 random documents (2027-01-01), before the [mesh check](#mesh-check), 1 of 57 layered stacks was more than 5 % off with no
   warning (a stack cooled on a side, 8.7 %). Of 89 chips on a plate, 5 were 9 to 22 % low with no warning. In each, the chip conducts
   20 to 4,900 times better than the plate, or a poor layer lies between them, and the plate is one or two elements thick. Above

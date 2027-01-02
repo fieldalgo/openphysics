@@ -4452,6 +4452,7 @@ ADDED = {**{name: ("galerkin._thermal_buckling3d", name) for name in (
          "cut_along_interfaces_3d": ("galerkin._interior_interfaces3d", "cut"),
          "linear_frame_is_enough": ("galerkin._frame_second_order", "linear_is_enough"),
          "flow_inertia": ("galerkin._flow_inertia", "flow_inertia"),
+         "last_step_heat_3d": ("galerkin._last_step_heat3d", "last_step_heat_3d"),
          "fsi_sudden_start": ("galerkin._fsi_time_step", "sudden_start"),
          "NodalLoad": ("galerkin._elasticity3d", "NodalLoad"),
          "WallForce": ("galerkin._fluid_load3d", "WallForce"),

@@ -310,14 +310,10 @@ bonded pair, as the heat study does; only its structure part leaves the body out
 document with the pair bonded, bit for bit apart from the embedded document.
 
 A study whose `bodies` (version 16 section 18.1) leave out one body of a contact pair treats the pair as version 16
-section 18.2 treats a contact with a left-out body: its face is free. Listed bodies that are not bonded to each other
-but are each bonded to a body the study leaves out, and meet it at a shared edge or point, stay joined there after
-meshing: the node split is the whole model's (version 6 section 8). Where that joins the two bodies of a pair in contact
-into one part of the mesh, directly or through other listed bodies (a block joined so to a block bonded to the pair's
-other body), the contact solve would take the two as one body, and the run is refused after meshing with
-`contact_shared_edge` (section 11.9). To do: add that body to the study's `bodies` and set the bond between it and one
-body of each joined pair to `contact` or `separated`: adding it alone puts the pair inside one group of bonded bodies
-(`contact_same_group`).
+section 18.2 treats a contact with a left-out body: its face is free. Listed bodies that are each bonded to a body
+the study leaves out share no node where they meet it, unless they are bonded to each other (version 16 section
+18.2): listed bodies bonded to each other stay joined, as one group. A pair in contact between listed bodies, or
+between groups of listed bodies bonded together, is solved as any other.
 
 ### 11.5 The solve
 
@@ -591,7 +587,6 @@ only when the study solves a contact pair:
 | `CAD_STRUCTURE` `reason` `contact_settle` | the engine does not settle where the contact presses within its limit; `params` `{"reason", "iterations"}` |
 | `CAD_STRUCTURE` `reason` `contact_kind` | a `thermo_structural` study with a contact pair it solves (section 11.4), before any solve, its heat part included; `params` `{"reason", "pairs"}`, `pairs` the contact tags it would solve |
 | `CAD_STRUCTURE` `reason` `contact_same_group` | before meshing, a pair in contact whose two bodies are also joined through bonded pairs (one group of bonded bodies, version 11 section 9), such as two blocks each bonded to one plate and in contact with each other; the engine solves a group as one body and cannot put it in contact with itself, and this version does not solve it; `params` `{"reason", "pair", "bodies", "bonded"}`: the contact tag, its slave and master, and the bonded pairs inside that group in the reply's order. A body the study leaves out (its `bodies`), and its bonded pairs, do not count. To do: set to `contact` or `separated` one of the bonded pairs that alone parts the two bodies, which the message names; where none does (they are joined more than one way, a ring), enough of those bonded pairs that they are no longer joined |
-| `CAD_STRUCTURE` `reason` `contact_shared_edge` | after meshing, in a study listing its `bodies`: a pair in contact whose two bodies are in one part of the mesh, the engine's one body, because listed bodies not bonded to each other share mesh nodes where each meets a body the study leaves out (section 11.4); `params` `{"reason", "pair", "bodies", "joined", "left_out"}`: the contact tag, its slave and master, the pairs of listed bodies that share nodes only where they meet left-out bodies, in the model's order (`[[slave, master]]` where the pair's own bodies do; each other pair in the model's order), and the left-out bodies at those nodes in the model's order. To do: add the left-out bodies to the study's `bodies` and set the bond between them and one body of each pair in `joined` to `contact` or `separated` (adding them alone leads to `contact_same_group`) |
 | `CAD_STRUCTURE` `reason` `contact_memory` | section 11.10; `params` `{"reason", "unknowns", "contact_vertices", "need_mb", "limit_mb", "element_order"}`, and at order 2 also `"direct_mb"`, the factor's count rounded up, and, only where PyAMG is missing so that the iteration was not counted, `"iterative": "unavailable"` |
 | `CAD_STRUCTURE` `reason` `contact_time` | the contact solve stopped itself at the run's time left (section 11.10); `params` `{"reason", "duration_s", "sets", "unknowns"}`: the s it ran, the active sets it began and its unknowns |
 | `CAD_STRUCTURE` `reason` `contact` | a check of section 11.8 fails |
@@ -957,3 +952,33 @@ A run's answer has `current_mesh` beside its record when the estimate is above 2
 | U5 what is new | the examples and the documents and models of the tests that get a warning they had not: each listed; no example's answer changes | met: none. The 30 examples that solve for a current and the test files that do (700 tests whose currents were judged) get no contact warning that they had not, and none of the 110 `electric` and `joule` runs judged in the existing tests of CAD studies gets the note of the mesh; only the models made for this section are told |
 | U6 the page | in a real browser, in English and Korean, once to a run, on a small screen too, and again for a project opened from a file | met in Chromium: both notes in English and Korean, one to a run, at 1440 and 390 pixels, for `electric` and `joule`, and the same after the project was saved and opened again |
 | U7 time | at most 5 % of the solve; the default tests grow by at most 10 s | met: both together 3.2 to 4.2 % of the electric solve at 66,000 to 206,000 tetrahedra. Two sorts into one made the judgement faster than it was where no electrode is so. The new tests take 8 s; they took 12 s at first and were cut after the review |
+
+## 16. A separated pair the mesh does not part
+
+A pair in contact or separated is split along its faces: each side takes nodes of its own there. A node held to both
+bodies elsewhere, through a body bonded to both, cannot be split, so both sides keep it. Where all three nodes of one
+of the pair's triangles are held so, both sides share that triangle whole: it is an inner face of the mesh. This
+happens on a coarse mesh (two blocks between two neighbours bonded to both, at h 12 mm, every node of their 10 × 5 mm
+face on a neighbour, whichever way the mesh's diagonals run), and at a corner where a neighbour bonded to both meets
+the pair's face along two of its edges, wherever the mesh's diagonal there cuts off the corner (h 5, 4, 3, 2, 1.5 and
+1 mm on one such corner, not 2.5). Such a triangle is not one of the pair's outer faces, in every study kind; the run no longer stops with
+`CAD_HEAT` ("tetrahedral mesh contract violated").
+
+- **What the solve is.** At order 1 it is the solve of the pair parted there: the triangle's three nodes are the same
+  nodes on either side, held by the neighbour. At order 2 the middle node of the triangle's inner edge is also shared.
+  The share of the pair's area on such triangles falls with the mesh size (the corner case above: 6.0 % at h 4 mm,
+  1.4 % at 2, 0.23 % at 1, 0.068 % at 0.5), and answers at both orders meet as h falls (the same case under a load
+  across the pair: the largest displacement 0.440, 0.544 and 0.599 µm at order 1 and 0.610, 0.634 and 0.645 µm at
+  order 2 for h 2, 1 and 0.5 mm; a temperature 345.21, 345.81 and 346.14 K against 346.11, 346.28 and 346.38 K).
+- **`W-SEPARATED-COARSE`.** Where that share of a separated pair's area is above 10 % on the mesh solved, the record's
+  `values.warnings` carries `{"code": "W-SEPARATED-COARSE", "message", "params": {"pair", "share"}}` (the pair's tag
+  and the share, 0 to 1), one per pair, after the run's other warnings. Each mesh a part of the run is solved on counts:
+  in a listed study the listed mesh, and in a listed `thermo_structural` study also the whole mesh its heat is solved on
+  (version 16 section 18.3); a pair on both takes one entry, with the larger share. The message says that the mesh is too coarse to
+  show the two bodies apart on that share and to use a smaller mesh size. A pair solved in contact takes no warning: a
+  listed study's node split parts it (version 16 section 18.2), and otherwise `contact_same_group` refuses it first; were
+  one left unparted, the run is refused with `CAD_STRUCTURE` `reason` `internal`, `params` `{"reason", "pair"}`.
+- **The record.** `values.warnings` is new in the records of heat, electric, Joule, thermo-structural and structural
+  runs without contact, which had none, and there only when a warning is given; the runs that ran before are unchanged
+  to the byte, since the warning comes only in runs that stopped. A modes or contact record appends it to its own.
+

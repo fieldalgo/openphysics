@@ -409,6 +409,39 @@ export function isCadHeatRecord(r){
 const isObject=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 /** Whether an object has exactly these keys, in any order. */
 const exactly=(o,keys)=>isObject(o)&&Object.keys(o).length===keys.length&&keys.every(k=>Object.hasOwn(o,k));
+/** The warning code of a separated pair the mesh does not part (cad_document_v17.md section 16). */
+export const SEPARATED_COARSE='W-SEPARATED-COARSE';
+/**
+ * A run's `values` without its trailing W-SEPARATED-COARSE warnings (cad_document_v17.md section 16), so that the
+ * record reads as it did before them; null when they are malformed. Each is {code, message, params {pair, share}}: a
+ * separated pair of the document (its tag "~a|b"), once, and its share of the pair's area, above 0.1 and at most 1.
+ * They come after the run's other warnings; a list that holds only them is the last key of `values`.
+ */
+export function withoutSeparated(v,d){
+ if(!isObject(v)||!Object.hasOwn(v,'warnings'))return v;
+ const w=v.warnings;
+ if(!Array.isArray(w))return null;
+ let k=w.length;
+ while(k>0&&w[k-1]?.code===SEPARATED_COARSE)k--;
+ const tail=w.slice(k);
+ // the warning comes after every other one, or not at all
+ if(w.slice(0,k).some(x=>x?.code===SEPARATED_COARSE))return null;
+ if(!tail.length)return v;
+ const separated=(d?.interfaces??[]).filter(i=>i?.state==='separated').map(i=>[...i.bodies].sort().join('|'));
+ const pairs=new Set();
+ for(const x of tail){
+  const p=x.params;
+  if(!exactly(x,['code','message','params'])||typeof x.message!=='string'||!exactly(p,['pair','share']))return null;
+  if(typeof p.pair!=='string'||!/^~[^|]+\|[^|]+$/.test(p.pair)||pairs.has(p.pair)
+     ||!separated.includes(p.pair.slice(1).split('|').sort().join('|')))return null;
+  if(!Number.isFinite(p.share)||!(p.share>0.1)||p.share>1)return null;
+  pairs.add(p.pair);
+ }
+ const out={...v};
+ if(k)out.warnings=w.slice(0,k);
+ else{if(Object.keys(v).at(-1)!=='warnings')return null;delete out.warnings;}
+ return out;
+}
 const finite=Number.isFinite;
 /** The bytes of a base64 text, or -1 when it is not one. */
 function bytesOf(s){
@@ -470,7 +503,8 @@ function isV3(r){
     :Object.hasOwn(m,'quadratic_nodes'))return false;
  const edges=order2?m.quadratic_nodes:0;
  // values: exactly the five fields, each entry exactly its fields
- const v=r.values;
+ const v=withoutSeparated(r.values,d);
+ if(v===null)return false;
  if(!exactly(v,['outward_w','conditions_w','interfaces','bodies','balance_w'])||!finite(v.balance_w))return false;
  const reference=faceReference(d);
  const out=v.outward_w;
@@ -677,7 +711,9 @@ function otherMesh(m,{heat,electric,saved,either,receives,bodies,conducting,face
  const keys=['nodes_m','tetrahedra','regions','region_names','boundary_faces',...(heat?['temperature_k']:[]),
   ...(heat&&perTime?['saved_s']:[]),...(electric?['potential_v','current_density_a_m2','conducting_regions']:[]),
   ...receives.filter(k=>!(heat&&k==='temperature_k'))];
- if(!exactly(f,keys)||nodes!==m.nodes||bytesOf(f.tetrahedra)!==tets*16||bytesOf(f.regions)!==tets*4
+ // nodes_m is after the node split at the mesh's separated pairs, as the own field's; m.nodes counts the
+ // mesh as built, before the split doubles the nodes of a separated pair's face, so the field has at least as many
+ if(!exactly(f,keys)||!Number.isSafeInteger(nodes)||nodes<m.nodes||bytesOf(f.tetrahedra)!==tets*16||bytesOf(f.regions)!==tets*4
     ||JSON.stringify(f.region_names)!==JSON.stringify(bodies)||!exactly(f.boundary_faces,faces))return false;
  const temps=perTime?(Array.isArray(f.temperature_k)&&f.temperature_k.length===saved.length?f.temperature_k:null):[f.temperature_k];
  if((heat||receives.includes('temperature_k'))&&!(temps&&temps.every(x=>bytesOf(x)===nodes*8)))return false;
@@ -840,7 +876,8 @@ export function isCadStudyRecord(r){
   study.kind==='joule'?[['electric','heat'],...(coupled?[['heat','electric']]:[])]:[],!!time||coupled,bodies);
  if(meshes===false)return false;
  const reference=faceReference(d);
- const v=r.values;
+ const v=withoutSeparated(r.values,d);
+ if(v===null)return false;
  let ev=null,hv=null;
  if(study.kind==='electric')ev=v;
  else if(study.kind==='transient_heat')hv=v;
@@ -1188,7 +1225,8 @@ export function isCadStructuralRecord(r){
   ...(joule?[['electric','heat']]:[]),...(coupledJoule?[['heat','electric']]:[])],!!time||coupledJoule||thermoelastic,bodies);
  if(meshes===false)return false;
  const reference=faceReference(d);
- const v=r.values;
+ const v=withoutSeparated(r.values,d);
+ if(v===null)return false;
  let sv=v,hv=null;
  const looped=coupledJoule||thermoelastic;
  if(thermal){

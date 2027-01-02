@@ -53,6 +53,7 @@ _NO_SLIP = 1e-12                 # interface speed, relative to the largest spee
 _SERIES = 1e-3                   # below this cell Peclet number, coth(Pe) - 1/Pe by its series
 _COUPLINGS = 10_000                # in a section of the mesh, from which on nested dissection beats COLAMD (measured)
 _CHUNK = 4096                    # tetrahedra per block of the element assembly
+_BLOCK = 256                     # of them at once in the products at the points, which take 100 kB and more for each
 
 
 class ConjugateHeat3DResolutionWarning(_resolution.ResolutionWarning):
@@ -410,34 +411,40 @@ def solve_conjugate_heat_3d(mesh, *, thermal_conductivity, volumetric_heat_capac
 
     rows_K, rows_A, load, supg_load = [], [], np.zeros(n_dof), np.zeros(n_dof)
     divergence_parts, source_range = [], []
-    for lo in range(0, len(k), _CHUNK):
-        sl = slice(lo, min(lo + _CHUNK, len(k)))
-        g = gradients[sl]
-        w = 6 * volumes[sl, None] * weights[None, :]                                # (t, Q)
-        points = np.einsum("qa,tad->tqd", bary, corners[sl])
-        q_source = _source_block(linear, heat_source_density, points, sl)
-        source_range += [float(np.min(q_source)), float(np.max(q_source))]
+
+    def element_blocks(sl):
+        """Of the tetrahedra ``sl``: diffusion, advection with its stabilization, the weights of the stabilized source, div u."""
+        g, wk = gradients[sl], 6 * volumes[sl, None] * weights[None, :]              # (t, Q)
         u_q = p2_values @ u_local[sl]
         p2_grad = (p2_deriv.reshape(-1, 4) @ g).reshape(len(g), -1, 10, 3)           # (t, Q, 10, 3)
-        if order == 1:
-            phi = bary
-            dphi = np.broadcast_to(g[:, None], (g.shape[0], len(bary), 4, 3))
-        else:
-            phi, dphi = p2_values, p2_grad
+        dphi = np.broadcast_to(g[:, None], (g.shape[0], len(bary), 4, 3)) if order == 1 else p2_grad
         stream = np.einsum("tqd,tqjd->tqj", u_q, dphi)
         # sums over the points (and directions) as products of (t, nb, points) and (t, points, nb)
         slopes = np.moveaxis(dphi, 2, 1).reshape(len(g), dphi.shape[2], -1)
-        diffusion = (slopes * np.repeat(k[sl, None] * w, 3, axis=1)[:, None, :]) @ np.swapaxes(slopes, 1, 2)
-        advection = (phi.T * (rho_c[sl, None] * w)[:, None, :]) @ stream
+        diffusion = (slopes * np.repeat(k[sl, None] * wk, 3, axis=1)[:, None, :]) @ np.swapaxes(slopes, 1, 2)
+        advection = (phi.T * (rho_c[sl, None] * wk)[:, None, :]) @ stream
         operator = rho_c[sl, None, None] * stream - (k[sl, None] * lap[sl])[:, None, :]
-        against = np.swapaxes(stream, 1, 2) * (tau[sl, None] * w)[:, None, :]
-        supg = against @ operator
-        c = cells[sl]
+        against = np.swapaxes(stream, 1, 2) * (tau[sl, None] * wk)[:, None, :]
+        return diffusion, advection + against @ operator, against, np.einsum("tqnd,tnd->tq", p2_grad, u_local[sl])
+
+    phi = bary if order == 1 else p2_values
+    for lo in range(0, len(k), _CHUNK):
+        sl = slice(lo, min(lo + _CHUNK, len(k)))
+        w = 6 * volumes[sl, None] * weights[None, :]
+        q_source = _source_block(linear, heat_source_density, np.einsum("qa,tad->tqd", bary, corners[sl]), sl)
+        source_range += [float(np.min(q_source)), float(np.max(q_source))]
+        c, t, parts = cells[sl], sl.stop - lo, []
+        for at in range(0, t, _BLOCK):                                               # a product of one tetrahedron does not depend on the others
+            part = slice(at, min(at + _BLOCK, t))
+            diffusion, advection, against, div_u = element_blocks(slice(lo + part.start, lo + part.stop))
+            parts.append((diffusion, advection, against @ q_source[part, :, None], div_u))
+        diffusion, advection, stabilized, div_u = (np.concatenate(found) for found in zip(*parts))
         rows_K.append((c, diffusion))
-        rows_A.append((c, advection + supg))
+        rows_A.append((c, advection))
+        # the sums into the loads run over a whole chunk: their order, and so their last bits, depend on it
         load += np.bincount(c.ravel(), weights=((w * q_source) @ phi).ravel(), minlength=n_dof)
-        supg_load += np.bincount(c.ravel(), weights=(against @ q_source[:, :, None]).ravel(), minlength=n_dof)
-        divergence_parts.append((sl, w, np.einsum("tqnd,tnd->tq", p2_grad, u_local[sl]), phi))
+        supg_load += np.bincount(c.ravel(), weights=stabilized.ravel(), minlength=n_dof)
+        divergence_parts.append((sl, w, div_u, phi))
 
     def matrix(blocks):
         rows = np.concatenate([np.repeat(c, nb, axis=1).ravel() for c, _ in blocks])
