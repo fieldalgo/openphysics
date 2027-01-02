@@ -19,9 +19,11 @@ const EXCLUDED={
  // listed apart, as conductors.*.region or bolts.*.between[])
  'acoustic_screens.*':'item','bolts.*':'item','bonded_sheets.*':'item','circuit.elements.*':'item','coils.*':'item',
  'conductors.*':'item','connections.links.*':'item','connections.point_masses.*':'item','connections.springs.*':'item',
- 'contact.*':'item','wheel_body_force_density.*':'item','inputs.*':'item','interfaces.*':'item','joints.*':'item','load_cases.*':'item','motion.*':'item',
+ 'contact.*':'item','inputs.*':'item','interfaces.*':'item','joints.*':'item','load_cases.*':'item','motion.*':'item',
  'observation_points.*':'item','outputs.*':'item','perforated_plates.*':'item','releases.*':'item',
  'response_points.*':'item',
+ // keyed by the sector of a cyclic model ("all", "0", ...; mechanics_cyclic_static3d), not by a region
+ 'wheel_body_force_density.*':'sector',
  // keyed by a contact pair's name (the rigid surface it translates)
  'load_path.translation.*':'item',
  // the sectors of a cyclic wheel traction ("0", "1", ...) under its boundary key
