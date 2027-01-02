@@ -605,8 +605,8 @@ def test_a_torus_through_two_lines_of_points_takes_its_own_normals():
 
 def test_each_point_takes_the_normal_of_the_face_the_engine_names():
     """Sections 11.5 and 11.8: a wall (a quarter cylinder, the worker's values) and a floor (a plane) in one pair; each
-    point takes the normal of the CAD face of the triangle the engine names, whatever its coordinates; a floor
-    triangle given the wall's surface, whose normal there does not face the triangle's side, takes its facet's."""
+    point takes the normal of the CAD face of the triangle the engine names, whatever its coordinates; a wall given
+    its surface with the wrong sign, whose normal faces away from its triangles, takes its facets'."""
     import types
     import numpy as np
     from simcase.studio import cad_structure
@@ -636,12 +636,13 @@ def test_each_point_takes_the_normal_of_the_face_the_engine_names():
     np.testing.assert_allclose(got[:len(wall)], radial / np.linalg.norm(radial, axis=1, keepdims=True), atol=1e-9)
     np.testing.assert_allclose(got[len(wall):], facet[len(wall):], atol=1e-15)
     assert seen["delta"] > 0 and seen["angles"][len(wall):].max() == 0.0
-    # a floor triangle given the wall's surface (one surface for both faces): the cylinder's normal there lies in the
-    # floor's plane, facing neither side, so the point takes its triangle's normal
-    wrong = dict(contact, faces=[contact["faces"][0], dict(contact["faces"][0], face="f")])
+    # the wall given its cylinder with the wrong sign: the normal there faces away from its triangles (a cosine near
+    # -1, below FACING), so each wall point takes its triangle's normal and the floor keeps its own
+    turned = dict(cylinder, outward=-1)
+    wrong = dict(contact, faces=[dict(contact["faces"][0], exact=turned), contact["faces"][1]])
     normals, _, _ = cad_structure.contact_normals(None, mesh, wrong)
     got = normals(mid, facet, np.arange(len(tri)))
-    np.testing.assert_allclose(got[len(wall):], facet[len(wall):], atol=1e-15)
+    np.testing.assert_allclose(got, facet, atol=1e-15)
 
 
 def pin_in_hole(order, two=False):
