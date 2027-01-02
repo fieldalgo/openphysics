@@ -192,7 +192,7 @@ def _wall_cap(theta0, theta_e, steps, **kw):
                                 mass_density=(1.0, 1.0), dynamic_viscosity=(0.1, 0.1), surface_tension=1.0,
                                 slip_walls=["left", "right", "bottom", "top"], navier_slip={"bottom": 0.1},
                                 contact_angle={"bottom": np.radians(theta_e)}, **NEW, **kw)
-    return [str(w.message) for w in caught if "contact_angle[" in str(w.message) or "sags" in str(w.message)]
+    return [str(w.message) for w in caught if any(k in str(w.message) for k in ("contact_angle[", "sags", "went from"))]
 
 
 def test_contact_angle_outside_the_confirmed_range_warns():
@@ -201,12 +201,27 @@ def test_contact_angle_outside_the_confirmed_range_warns():
     assert _wall_cap(75.0, 75.0, 1) == []
 
 
-def test_a_sagging_curve_at_the_contact_wall_warns_once(monkeypatch):
-    """The sag warning's path: 90 -> 120 degrees breaks up at step 11 (a third contact point); its near-wall sag passes
-    0.02 h at step 5 (lab). The limit is lowered here to reach it in 20 steps; a cap held at 75 degrees stays quiet at
-    the product's limit (its sag stays below 0.004 h)."""
-    monkeypatch.setattr(ls, "CONTACT_SAG_LIMIT", 0.02)
+def test_a_sagging_curve_at_the_contact_wall_warns_before_the_break():
+    """The sag warning at the product's limit (0.02 h, lab registration S1/S2): 90 -> 120 degrees sags past it at step
+    6 and breaks up at step 16 (a third contact point); a cap held at 75 degrees stays quiet."""
     found = [m for m in _wall_cap(90.0, 120.0, 20) if "sags" in m]
-    assert len(found) == 1 and "'bottom'" in found[0] and "t = 0.0140253 s" in found[0]
-    monkeypatch.setattr(ls, "CONTACT_SAG_LIMIT", 0.1)
+    assert len(found) == 1 and "'bottom'" in found[0] and "t = 0.0168304 s" in found[0]
     assert _wall_cap(75.0, 75.0, 20) == []
+
+
+def test_drops_that_merge_on_the_contact_wall_warn_once():
+    """Two 60 degree caps whose bases are 0.04 apart merge at step 20 (four contact points become two); from there
+    the result is not confirmed (the review's merged caps broke up). A single cap gives no such warning (above)."""
+    mesh = c.crossed_mesh(32, 16, 2.0, 1.0)
+    dt = 0.45*np.sqrt((1/16)**3/(2*np.pi))
+    R, yc = 0.3, -0.3*np.cos(np.radians(60.0))
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        ls.solve_two_phase_flow(mesh, time=dt*np.arange(22),
+                                initial_level_set=lambda x, y: np.minimum(np.hypot(x - 0.72, y - yc),
+                                                                          np.hypot(x - 1.28, y - yc)) - R,
+                                mass_density=(1.0, 1.0), dynamic_viscosity=(0.1, 0.1), surface_tension=1.0,
+                                slip_walls=["left", "right", "bottom", "top"], navier_slip={"bottom": 0.1},
+                                contact_angle={"bottom": np.radians(60.0)}, **NEW)
+    merged = [str(w.message) for w in caught if "went from" in str(w.message)]
+    assert merged == [ls.CONTACT_MERGE_WARNING.format(tag="bottom", before=4, after=2, time=20*dt)]
