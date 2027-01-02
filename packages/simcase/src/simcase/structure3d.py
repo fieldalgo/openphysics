@@ -520,6 +520,48 @@ def solve_structural_modes3d(mesh, prescribed_displacement, youngs_modulus, pois
     return solution, solver_version, said
 
 
+def solve_structural_buckling3d(mesh, prescribed_displacement, youngs_modulus, poisson_ratio, static_displacement, count):
+    """The ``count`` lowest positive load factors and buckling shapes of ``mesh`` under the prestress of
+    ``static_displacement`` (N, 3) in metres, the static solution of the loads that the caller has solved on this mesh
+    with these supports (galerkin's ``buckling3d.solve_linear_buckling_3d`` with its ``static_displacement``): a
+    ``mesh3d_from_mesher`` mesh or its straight-sided ten-node ``quadratic_mesh3d``. ``prescribed_displacement`` maps
+    ``(node, component)`` to a value; every component it names is held at zero in the buckling problem. Young's modulus
+    (Pa) and Poisson's ratio are numbers or ``{region name: value}``. The supports are checked first, as
+    ``solve_structural_modes3d`` checks them.
+
+    Returns ``(solution, solver_version, warnings)``: galerkin's result (``load_factor`` ascending,
+    ``buckling_displacement`` (count, N, 3), ``relative_residual``), galerkin's version and ``[{"code", "message"}]`` of
+    the solve's warnings on locking, as ``solve_structural_modes3d`` words them. galerkin's refusals (no positive factor
+    below the load at which the prestress reaches Young's modulus, fewer positive factors than ``count``, residuals, a
+    zero prestress) are its ``ValueError``; a factorization that ran out of memory is a ``MemoryError``."""
+    import warnings
+    from galerkin import __version__ as solver_version
+    from galerkin.buckling3d import solve_linear_buckling_3d
+    from galerkin.kernels import out_of_memory
+    held = {(int(n), int(c)): 0.0 for n, c in prescribed_displacement}
+    linear = getattr(mesh, "linear_mesh", None)
+    _check_supports(mesh if linear is None else linear, {k: v for k, v in held.items() if k[0] < len(
+        (mesh if linear is None else linear).nodes)})
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        try:
+            solution = solve_linear_buckling_3d(mesh, youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio,
+                                                prescribed_displacement=held, static_displacement=static_displacement,
+                                                mode_count=int(count))
+        except SystemError as exc:
+            if not out_of_memory(exc):
+                raise
+            raise MemoryError(f"the factorization ran out of memory: {exc}") from exc
+    said = []
+    for w in caught:
+        code = _modes_warnings().get(type(w.message).__name__)
+        if code is None:
+            warnings.warn_explicit(w.message, w.category, w.filename, w.lineno)     # not ours to word: passed on
+        elif dict(code=code, message=str(w.message)) not in said:
+            said.append(dict(code=code, message=str(w.message)))
+    return solution, solver_version, said
+
+
 class LinearElastic3D:
     """One elastic problem of ``solve_linear_elastic3d`` (mesh, supports, moduli and traction) solved at several
     temperatures: ``solve(temperature, stress_free_temperature, linear_expansion_coefficient, thermal_strain=None)``
