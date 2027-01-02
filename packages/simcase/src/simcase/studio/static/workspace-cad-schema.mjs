@@ -234,6 +234,11 @@ export const CAD_HEAT_SOURCES=Object.freeze(['transient_heat','joule']);
 export const CAD_MATERIAL_PROPERTIES=Object.freeze(['density','specific_heat','electrical_conductivity']);
 /** The elastic material properties of version 11 (section 4), after those of version 10. */
 export const CAD_ELASTIC_PROPERTIES=Object.freeze(['young_modulus','poisson_ratio','thermal_expansion']);
+/** The first document version whose materials take `yield_strength` (Pa), read by a buckling study only (version
+ * 17 section 17.6); it comes after the elastic properties. */
+export const CAD_YIELD_SINCE=17;
+/** Every optional material property a reader knows, in the writers' order. */
+export const CAD_ALL_MATERIAL_PROPERTIES=Object.freeze([...CAD_MATERIAL_PROPERTIES,...CAD_ELASTIC_PROPERTIES,'yield_strength']);
 /** The optional material properties of a grammar, in the writers' order. */
 /** The properties that take a temperature table from version 14 on (version 14 section 4), and the table's
  * limits. */
@@ -293,7 +298,8 @@ const AFTER_ELEMENT_ORDER=AFTER_ACCELERATION;
 export const CAD_MESH_SETTING_KEYS=Object.freeze(['h_mm','curve_tolerance_mm']);
 /** A material property value of grammar `grammar` that is a temperature table (version 14 section 4). */
 export const cadIsTable=(value,key,grammar=CAD_DOCUMENT_VERSION)=>grammar>=14&&CAD_TABLE_PROPERTIES.includes(key)&&isObject(value);
-const propertiesOf=grammar=>grammar>=11?[...CAD_MATERIAL_PROPERTIES,...CAD_ELASTIC_PROPERTIES]:grammar>=10?CAD_MATERIAL_PROPERTIES:[];
+const propertiesOf=grammar=>grammar>=CAD_YIELD_SINCE?CAD_ALL_MATERIAL_PROPERTIES
+ :grammar>=11?[...CAD_MATERIAL_PROPERTIES,...CAD_ELASTIC_PROPERTIES]:grammar>=10?CAD_MATERIAL_PROPERTIES:[];
 /** The most studies a document holds, the most steps of a study's time grid and the most times it saves
  * (version 10 sections 3, 5). */
 export const CAD_STUDY_LIMIT=16,CAD_STEP_LIMIT=10000,CAD_SAVED_LIMIT=201;
@@ -317,6 +323,8 @@ const BOUNDS={thermal_conductivity:[0,1e5,true],heat_source_density:[0,1e12,fals
  initial_kelvin:[1,2000,false],end_s:[1e-6,1e9,false],
  // version 11 section 3 (the Poisson ratio's upper bound is excluded, below)
  young_modulus:[0,1e13,true],poisson_ratio:[0,0.5,false],thermal_expansion:[-1e-4,1e-3,false],reference_kelvin:[1,2000,false],
+ // version 17 section 17.6
+ yield_strength:[0,1e10,true],
  pa:[-1e10,1e10,false],fx:[-1e9,1e9,false],fy:[-1e9,1e9,false],fz:[-1e9,1e9,false]};
 const inBounds=(key,v)=>{const [lo,hi,open]=BOUNDS[key];return (open?v>lo:v>=lo)&&(key==='poisson_ratio'?v<hi:v<=hi);};
 
@@ -792,7 +800,8 @@ const PROPERTY_RANGES={density:'A density must be above 0 and at most 100000 kg/
  electrical_conductivity:'An electrical conductivity must be above 0 and at most 10^9 S/m.',
  young_modulus:"Young's modulus must be above 0 and at most 10^13 Pa.",
  poisson_ratio:"Poisson's ratio must be at least 0 and below 0.5.",
- thermal_expansion:'A thermal expansion coefficient must be between -10^-4 and 10^-3 1/K.'};
+ thermal_expansion:'A thermal expansion coefficient must be between -10^-4 and 10^-3 1/K.',
+ yield_strength:'A yield strength must be above 0 and at most 10^10 Pa.'};
 
 /** Keys and types of a study (version 10 section 5, version 11 section 5): its kind first, then its
  * keys, then their types. */
@@ -998,7 +1007,8 @@ function sweepTarget(doc,x,q){
  if(r.kind==='material'){
   const i=doc.materials.findIndex(m=>m.id===r.material);
   if(i<0)unknown('material','material');
-  takes(['thermal_conductivity',...propertiesOf(doc.version)].includes(r.key));
+  // yield_strength is not swept (version 17 section 17.6)
+  takes(['thermal_conductivity',...propertiesOf(doc.version)].includes(r.key)&&r.key!=='yield_strength');
   // a property that holds a temperature table is not swept in version 14 (section 7)
   if(isObject(doc.materials[i][r.key]))fail('CAD_SCHEMA',p,`The ${r.key} of ${r.material} is a temperature table, which a sweep does not vary.`);
   return {path:`/materials/${i}/${r.key}`,at:['materials',i],key:r.key,length:false};
@@ -1016,7 +1026,7 @@ function sweepTarget(doc,x,q){
  return {path:`/bodies/${i}/${r.key}`,at:['bodies',i],key:r.key,length:false};
 }
 /** The writers' key order of the objects a sweep writes into: a value that was absent is inserted in it. */
-const WRITE_ORDER={materials:['id','name','thermal_conductivity',...CAD_MATERIAL_PROPERTIES,...CAD_ELASTIC_PROPERTIES],
+const WRITE_ORDER={materials:['id','name','thermal_conductivity',...CAD_ALL_MATERIAL_PROPERTIES],
  bodies:['body',...BODY_FIELDS]};
 function writeValue(doc,target,value){
  let o=doc;for(const k of target.at)o=o[k];
@@ -1377,7 +1387,7 @@ function validateAssembly(doc,grammar){
 function checkAssemblyBodies(doc,scale,facts,partOf){
  doc.materials.forEach((m,i)=>{if(!inBounds('thermal_conductivity',m.thermal_conductivity))
   fail('CAD_RANGE',`/materials/${i}/thermal_conductivity`,'Thermal conductivity must be above 0 and at most 100000 W/(m·K).');
-  for(const key of [...CAD_MATERIAL_PROPERTIES,...CAD_ELASTIC_PROPERTIES])if(Object.hasOwn(m,key)){
+  for(const key of CAD_ALL_MATERIAL_PROPERTIES)if(Object.hasOwn(m,key)){
    if(isObject(m[key]))checkTableRanges(m[key],`/materials/${i}/${key}`,key);
    else if(!inBounds(key,m[key]))fail('CAD_RANGE',`/materials/${i}/${key}`,PROPERTY_RANGES[key]);
   }});
@@ -1417,7 +1427,7 @@ function checkBodies(doc,scale,consumed){
  const made=definitions(doc).bodies,materials=new Set(doc.materials.map(m=>m.id));
  doc.materials.forEach((m,i)=>{if(!inBounds('thermal_conductivity',m.thermal_conductivity))
   fail('CAD_RANGE',`/materials/${i}/thermal_conductivity`,'Thermal conductivity must be above 0 and at most 100000 W/(m·K).');
-  for(const key of [...CAD_MATERIAL_PROPERTIES,...CAD_ELASTIC_PROPERTIES])if(Object.hasOwn(m,key)){
+  for(const key of CAD_ALL_MATERIAL_PROPERTIES)if(Object.hasOwn(m,key)){
    if(isObject(m[key]))checkTableRanges(m[key],`/materials/${i}/${key}`,key);
    else if(!inBounds(key,m[key]))fail('CAD_RANGE',`/materials/${i}/${key}`,PROPERTY_RANGES[key]);
   }});

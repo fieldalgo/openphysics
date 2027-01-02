@@ -9,7 +9,7 @@
 // operation removed or moved besides its own edit is returned with its document by
 // cadOperationNotice. The replay and the history are composed by the caller, as for feature edits.
 import {allocateIds,cadSweepsNaming,conditionCategory,CAD_SWEEP_PARAMETERS,conditionValueFields,readCadDocument,reserveIds,validateCadDocument,CadDocumentError,
- CAD_CONDITION_FIELDS,CAD_CONDITION_OPTIONAL,cadCreatesBody,CAD_ELASTIC_PROPERTIES,CAD_MATERIAL_PROPERTIES,CAD_STUDY_KEYS,
+ CAD_CONDITION_FIELDS,CAD_CONDITION_OPTIONAL,cadCreatesBody,CAD_ALL_MATERIAL_PROPERTIES,CAD_STUDY_KEYS,
  CAD_STUDY_OPTIONAL,cadAssemblyBodies,cadPartBodies,cadPartDocument,CAD_COUPLING_KEYS,CAD_COUPLING_DEFAULTS,cadIsTable,
  CAD_STUDY_MESH_KEYS,CAD_MESH_SETTING_KEYS,CAD_ELEMENT_ORDER_KINDS} from './workspace-cad-schema.mjs';
 
@@ -146,9 +146,9 @@ function changeMaterial(doc,id,key,value){
 export const renameMaterial=(doc,id,name)=>changeMaterial(doc,id,'name',name);
 /** Change the thermal conductivity of a material, in W/(m·K). */
 export const setMaterialConductivity=(doc,id,k)=>changeMaterial(doc,id,'thermal_conductivity',k);
-/** The optional material properties in the writers' order: version 10's, then the elastic ones of
- * version 11 section 4. */
-const PROPERTIES=Object.freeze([...CAD_MATERIAL_PROPERTIES,...CAD_ELASTIC_PROPERTIES]);
+/** The optional material properties in the writers' order: version 10's, the elastic ones of version 11
+ * section 4, then version 17's `yield_strength` (section 17.6). */
+const PROPERTIES=CAD_ALL_MATERIAL_PROPERTIES;
 const isPlain=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 /** A table as writers write it (version 14 section 4): `kelvin`, then `values`, then any other key
  * (which the reader refuses), the lists copied. */
