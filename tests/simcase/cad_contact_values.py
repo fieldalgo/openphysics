@@ -1462,7 +1462,7 @@ def build():
                           "expect": statics("~body3|body6", "body6", 1, "fixed")},
                          reference25(label, order, g25["sphere_seat"], true_normal=True)]
     cases.append({
-        "id": "CT25", "criteria": [2, 4], "status": "registered",
+        "id": "CT25", "criteria": [2, 4], "status": "wired",
         "title": "Shallow curved contacts under a pressure that varies along them: two arcs and a spherical cap",
         "start": "arc_r50", "steps": arc_steps + sphere_steps, "expect_text": g25["text"]})
 
@@ -1490,7 +1490,7 @@ def build():
                                                               "tol": {"rel": g26["sphere_tol"]}}}
                                          if shape == "curved" else {})}})
     cases.append({
-        "id": "CT26", "criteria": [2, 7], "status": "registered",
+        "id": "CT26", "criteria": [2, 7], "status": "wired",
         "title": "Curved elements at order 2: a pin in a blind hole and a spherical seat, either body the slave",
         "start": "pin_in_hole", "steps": pin_steps + runs26 + seat26, "expect_text": g26["text"]})
 
@@ -1502,7 +1502,7 @@ def build():
                "expect": {"pairs_absent": ["body8", "body12"], "studio_reads": "isCadStructuralRecord"}}
               for name in ("contact", "separated")]
     cases.append({
-        "id": "CT27", "criteria": [6], "status": "registered",
+        "id": "CT27", "criteria": [6], "status": "wired",
         "title": "A pair with one of its bodies left out of the study: the run, overlaps and Studio's reading",
         "start": "three_blocks", "steps": three + runs27,
         "expect_text": (
@@ -1527,7 +1527,7 @@ def build():
                 entry.update({"params_bodies": ["body8", "body12"]})
             refusals28.append(entry)
     cases.append({
-        "id": "CT28", "criteria": [5, 8], "status": "registered",
+        "id": "CT28", "criteria": [5, 8], "status": "wired",
         "title": "A contact in a study none of whose bodies is supported: refused as unsupported, not a failed worker",
         "start": "one_wall", "steps": loose + refusals28,
         "expect_text": (
@@ -1540,6 +1540,31 @@ def build():
             "body12, compared as a set). The same study with the pair separated, and with it bonded (no entry), is "
             "refused the same way, reason none. Registered first with contact_free and nine free motions, before "
             "section 11.6 took this decision.")})
+
+    # CT29: two listed bodies in contact joined through a left-out body at a shared edge (the coordinator, 2027-01-02)
+    wall, block = "body8/extrude6/sketch5", "body12/extrude10/sketch9"
+    held29 = [material("body3", "steel"), material("body8", "steel"), material("body12", "steel"),
+              cond("fixed", [face("start")]), cond("fixed", [f"{wall}/side/b-left"]),
+              cond("fixed", [f"{block}/side/c-right"]), cond("pressure", [f"{block}/end"], pa=1e6)]
+    refusals29 = [{"op": "refused", "label": f"o{order}", "interface": state("body8", "body12", "contact"),
+                   "study": study(order, bodies=["body8", "body12"]), "h_mm": 2.5, "code": "CAD_STRUCTURE",
+                   "when": "after_mesh", "params": {"reason": "contact_shared_edge", "pair": "~body8|body12",
+                                                    "bodies": ["body8", "body12"], "left_out": ["body3"]}}
+                  for order in (1, 2)]
+    cases.append({
+        "id": "CT29", "criteria": [5, 8], "status": "wired",
+        "title": "A contact of two listed bodies joined by a left-out body at a shared edge: refused with a reason",
+        "start": "one_wall", "steps": held29 + refusals29,
+        "expect_text": (
+            "CT17's floor (body3) with one wall (body8) and the block beside it (body12), all steel; the floor's "
+            "bottom held, and now the wall and the block each held on their own (the wall's outer face at x = 0 and "
+            "the block's outer face at x = 25 mm fixed), 1 MPa on the block's top; the structural study solves only "
+            "the wall and the block (bodies), in contact (the wall the slave), order 1 and 2 at h 2.5 mm. The floor "
+            "is left out, but both listed bodies meet it along the edge they share at x = 5 mm, z = 5 mm; the node "
+            "split is the whole model's (version 6 section 8), so the two stay joined there and the contact solve "
+            "would take them as one body. Section 11.4 (22eda1d3d1): refused after meshing with CAD_STRUCTURE, "
+            "params exactly {reason contact_shared_edge, pair the tag of body8 and body12, bodies [body8, body12] (slave, master), "
+            "left_out [body3]}, not a failed worker.")})
 
     return cases, lame, beams
 
