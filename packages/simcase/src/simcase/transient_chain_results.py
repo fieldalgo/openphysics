@@ -10,7 +10,7 @@ import numpy as np
 
 from physmat.units import Diagnostic
 
-from . import anisotropic3d, mechanics3d as m3, mechanics_transient3d as mt3, thermal3d as t3
+from . import anisotropic3d, mechanics3d as m3, mechanics_transient3d as mt3, stress_maxima, thermal3d as t3
 from .diagnostics import DocumentError, report_late
 from .joule3d import (CURRENT_SIGN, ELECTRIC, ELECTRIC_HISTORY, TRANSIENT_FIELDS, Joule3DRunResult, _conductivity_value,
                       _electric_balance, _Rows)
@@ -457,6 +457,7 @@ def _stress_history(structure, times, at, temperature_at, temperatures, switches
     _stiff_cells.note(doc, mesh, solids[k], mech, "mesh.element_size", None, scale=_stiff_cells.thermal_stress(mech, carried[k]))
     widest = max(solids, key=lambda s: float(np.abs(s.displacement).max()))
     _small_strain.note_cells(doc, mesh.nodes, mesh.tets, widest.displacement)
+    stress_maxima.note(doc, mesh, mech, made.von_mises_stress[k])
     search.tell(doc, name, value)
     checked = ("" if not search.checked else f"; also solved at {', '.join(f'{times[i]:g}' for i in sorted(search.checked))} s to look "
                f"for a larger one: {max(v for v, _ in search.checked.values()):.6g} Pa at most")

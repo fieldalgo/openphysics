@@ -38,6 +38,7 @@ from physmat.kernels import told_apart
 
 from . import (_response_points, _stiff_cells, anisotropic3d, mechanics3d as m3, mesh3d_locking, mesh_file, prestress_notes,
                thermal3d as t3)
+from . import stress_maxima
 from .diagnostics import DocumentError
 from .registry import PhysicsKind, register
 
@@ -1080,6 +1081,7 @@ def _solve_spectrum(doc, mesh, route, built, t_mesh, verbose):
     _warn_combination(doc, solve_mesh, response, kwargs)
     result = ResponseSpectrum3DRunResult(doc, mesh, response, route, supports, {"mesh": t_mesh, "solve": t_solve},
                                          built, axes, quadratic)
+    stress_maxima.note(doc, mesh, kwargs, result.largest_components())
     rows = [f"  {i + 1}: {f:.10g} Hz, effective mass {100 * r:.3f} %, Sa {sa:.6g} m/s^2"
             for i, (f, r, sa) in enumerate(zip(response.natural_frequency, response.effective_mass_ratio,
                                                response.spectral_acceleration))]
@@ -1125,6 +1127,7 @@ def _solve_random(doc, mesh, route, built, t_mesh, verbose):
               f"displacement or stress by about {_percent(response.missing_mode_change)}. Ask more modes")
     result = RandomVibration3DRunResult(doc, mesh, response, route, supports, {"mesh": t_mesh, "solve": t_solve},
                                         built, axes, quadratic, points)
+    stress_maxima.note(doc, mesh, kwargs, result.largest_components())
     rows = [f"  {i + 1}: {f:.10g} Hz, damping ratio {z:.4g}, effective mass {100 * m / response.total_mass:.3f} %"
             for i, (f, z, m) in enumerate(zip(response.natural_frequency, response.modal_damping_ratio,
                                               response.effective_mass))]
@@ -1196,6 +1199,10 @@ class _ModalResult:
         a = np.asarray(getattr(self, self.stress_name))
         return {AXES[i] + AXES[j]: (float(a[:, i, j].max()), int(a[:, i, j].argmax()))
                 for i, j in ((0, 0), (1, 1), (2, 2), (1, 2), (0, 2), (0, 1))}
+
+    def largest_components(self) -> np.ndarray:
+        """(T,) Pa: the largest component of the stress in each tetrahedron."""
+        return np.asarray(getattr(self, self.stress_name)).reshape(-1, 9).max(axis=1)
 
     def _stress_line(self) -> str:
         return ", ".join(f"{name} {v:.6g} Pa" for name, (v, _t) in self.largest_stress_by_component().items())

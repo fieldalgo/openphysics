@@ -14,7 +14,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from . import _small_strain, mechanics3d as m3, mesh3d_hexahedra as grid3, thermal3d as t3, thermal3d_natural as natural_faces
+from . import _small_strain, mechanics3d as m3, mesh3d_hexahedra as grid3, stress_maxima, thermal3d as t3, thermal3d_natural as natural_faces
 from .diagnostics import DocumentError
 
 #: displacement unknowns (3 x nodes) by element_order: at most this many in a static solve, and at most this many
@@ -368,6 +368,13 @@ def _warn_cell_means(doc, grid, fixed):
     doc.diagnostics.append(diagnostic if reason is None else acknowledge(diagnostic, reason))
 
 
+def _note_unbounded(doc, cut, kwargs, result, faces=None):
+    """``I-STRESS-UNBOUNDED`` from the largest corner stress of each cell, on the grid cut into tetrahedra."""
+    from types import SimpleNamespace
+    worst = np.asarray(result.corner_von_mises_stress).reshape(len(cut.tets) // len(cut.CUT), -1).max(axis=1)
+    stress_maxima.note(doc, cut, kwargs, np.repeat(worst, len(cut.CUT)), None if faces is None else SimpleNamespace(tagged_faces=faces))
+
+
 def _solid_line(result):
     return (f"maximum_displacement {result.maximum_displacement:.12g} m at node {result.maximum_displacement_node}; "
             f"maximum_von_mises_stress {float(result.von_mises_stress.max(initial=0.0)):.12g} Pa (cell means), "
@@ -377,7 +384,7 @@ def _solid_line(result):
 def solve_elastic(doc, verbose):
     from galerkin.hexahedra import solve_elasticity_hex_3d
     name, _p = doc.sole_physics()
-    order, start, grid, mesh, may_factor, fixed, by_key, axes, faces, _route, _cut = _prepare(doc, False)
+    order, start, grid, mesh, may_factor, fixed, by_key, axes, faces, _route, cut = _prepare(doc, False)
     masks, values = _tractions(doc, grid, by_key)
     loaded = grid.mesh(order, {f"load:{key}": mask for key, mask in masks.items()}) if masks else mesh
     kwargs = m3.elastic_inputs(doc, grid.linear, fixed)
@@ -395,6 +402,7 @@ def solve_elastic(doc, verbose):
     checked = _small_strain.note_stretching(doc, mesh, solid.displacement, kwargs, direct_fallback=may_factor)
     result = HexElasticity3DRunResult(doc, _Mesh(grid, mesh, order), solid, grid3.ROUTE, by_key, {**timing, **checked}, None, axes)
     result.support_faces, result.field_layout = faces, grid3.layout("elasticity3d", order)
+    _note_unbounded(doc, cut, {**kwargs, "traction": values}, result, {t: grid3.triangles(loaded.tagged_faces[f"load:{t}"][:, :4]) for t in values})
     return _finish(result, [doc.summary(), _solid_line(result), *_small_strain.note_time(checked)], verbose)
 
 
@@ -515,6 +523,7 @@ def solve_thermoelastic(doc, verbose):
     result.support_faces, result.heat_faces = faces, heat_faces
     result.conductivity = np.array([heat_kwargs["thermal_conductivity"][r] for r in grid.linear.region_names])
     result.field_layout = grid3.layout("thermoelastic3d", order)
+    _note_unbounded(doc, cut, mech, result)
     from .thermal import hottest_lines, in_celsius, source_lines
     return _finish(result, [doc.summary(), f"temperature: {temperature.min():.12g} K to {temperature.max():.12g} K"
                             + in_celsius(doc, temperature), *hottest_lines(doc, result.hottest_by_region()),

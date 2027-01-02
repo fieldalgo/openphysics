@@ -520,6 +520,21 @@ def boundary_velocities(doc, mesh, tag_of=None) -> BoundaryVelocities:
                               {tag_of[b]: parts_of(v, 3) for b, v in given.items()})
 
 
+def flag_corner_maxima(doc, mesh, taken, tag_of=None) -> None:
+    """The steady kinds' ``I-CORNER-MAXIMA`` where two prescribed velocities differ at a shared point at any output time."""
+    given = boundary_velocities(doc, mesh, tag_of)
+    steady = not any(isinstance(v, velocity_profile.Profile) or timed(v) for v in given.prescribed.values())
+    pairs: dict = {}
+    for t in study_times(doc)[:1 if steady else None]:
+        pairs.update(dict.fromkeys(flow2d.jump_pairs(taken, given.values(t), mesh)))
+        if len(pairs) == sum(len(others) for others in taken.values()):
+            break
+    name_of = {} if tag_of is None else {tag: name for name, tag in tag_of.items()}
+    note = flow2d.corner_note([(name_of.get(a, a), name_of.get(b, b)) for a, b in pairs], f"{_entry(doc)[2]}.prescribed_velocity")
+    if note is not None:
+        doc.diagnostics.append(note)
+
+
 def field_bytes(instants, dofs, vertices, d) -> int:
     """The estimated size of the saved fields: 8 bytes x instants x (d dofs + vertices)."""
     return 8 * int(instants) * (d * int(dofs) + int(vertices))
@@ -763,6 +778,7 @@ def _run(doc, verbose, meshed):
                                     memory)
     result.flag_prescribed_flow()
     flow2d.flag_laminar_limit_in_time(doc, result.duct_flow)
+    flag_corner_maxima(doc, solve_on, taken, tag_of)
     result.flag_long_steps()
     printed = [doc.summary(), *result.result_lines()]
     from .thermal import log_lines_03

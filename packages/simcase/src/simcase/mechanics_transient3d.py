@@ -20,7 +20,7 @@ import time
 
 import numpy as np
 
-from . import mesh3d_locking, fatigue_life, fatigue_time_error, mechanics3d as m3, thermal3d as t3, thermal_transient3d as tt3
+from . import mesh3d_locking, fatigue_life, fatigue_time_error, mechanics3d as m3, stress_maxima, thermal3d as t3, thermal_transient3d as tt3
 from .diagnostics import DocumentError
 from .registry import PhysicsKind, register
 
@@ -273,6 +273,7 @@ def _solve(doc, heat_doc, mesh, route, built, t_mesh, verbose):
         result.timings["solve"] += time.perf_counter() - t0
     vm = result.von_mises_stress
     k, t = np.unravel_index(int(np.argmax(vm)), vm.shape)
+    stress_maxima.note(doc, mesh, mech, vm[k])
     printed = [doc.summary(),
                f"transient heat: {len(heat.time)} times, {mesh.num_nodes} nodes; temperature "
                f"{temperatures.min():.6g} K to {temperatures.max():.6g} K",
