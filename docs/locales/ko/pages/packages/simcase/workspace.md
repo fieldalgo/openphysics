@@ -1386,10 +1386,15 @@ leaves one element size (0.1 m) to the side; cx = 0.69 m forms. Or r < 0.2 m: r 
 deleted; Undo restores it.*)가 있습니다. 특징을 지우면 그 특징을 고르는 `mesh.controls` 항목(이름이나 `{"feature": id}`;
 다른 것과 함께 고르는 `{"any": [...]}` 항목은 나머지를 위해 남음)도 같은 편집에서 지우고, layers 특징 하나만 남는 구성 요소는 그 경로가 항목을 받지 않으므로 나머지도 지웁니다.
 알림은 그 수와 까닭을 말하고, 실행 취소 한 번이면 특징과 항목이 모두 돌아옵니다. 특징의 이름을 바꾸면 그 항목이 새 이름을 따르며,
-경계 이름과 선택은 그대로 둡니다. 재료를 고르는 항목은 그 재료의 마지막 부분이 사라져도 남아 엔진이 이름을 대며 거부합니다. 실행
-취소로 그 부분을 되돌릴 수 있습니다. layers 특징에는 **Add layer**와 **Remove layer**(층 1–32개)도 있습니다. 끌어 옮기기는
+경계 이름과 선택은 그대로 둡니다. 편집 뒤 아무것도 고르지 않게 될 항목은 엔진이 거부하므로
+같은 편집에서 함께 지우고, 알림이 그렇다고 말합니다(*via is void now; Undo restores both. The mesh control that selected via went too:
+nothing of via is left.*). 빈 공간(void)이 된 특징은 그 특징을 고르는 항목을 가져가고, `{"material": "Cu"}` 항목은 Cu의 마지막 특징이나
+층과 함께(지우거나 재료를 바꾼 때; 항목은 바뀐 재료를 따르지 않음) 사라지며 Cu가 하나라도 남으면 남습니다. layers 영역을 재료
+이름으로 고르는 항목(`"SiO2"`)은 그 이름의 영역이 남지 않으면(층의 재료를 바꾸거나, 층을 제거하거나, 그 layers 특징을 지운 때)
+사라집니다. `{"any": [...]}` 안에서는 사라진 부분만 빠지고, 실행 취소 한 번이면 모두 돌아옵니다. layers 특징에는 **Add layer**와 **Remove layer**(층 1–32개)도 있습니다. 끌어 옮기기는
 없습니다. **Form result**는 영역과 선택을 나열하고, 면은 보기 아래에 나열됩니다. 선택마다 Form result 아래에 자기 행도
-있습니다(*lid* · *1 face*). 그 페이지는 항목, 그것이 가리키는 면(*1 face: face 5; lit in the view.*), **Delete**를 보여 줍니다.
+있습니다(*lid* · *1 face*). 그 페이지는 항목, 그것이 가리키는 면(*1 face: face 5; lit in the view.*), **Delete**를 보여 줍니다. 선택을 지우면 그 선택을 고르는
+`mesh.controls` 항목도 함께 지우고, 알림이 각 크기를 말합니다(*cu deleted, and the mesh size 4 um that selected it; Undo restores both.*).
 선택 행이나 **Fixed temperature** 행을 열면 그 행의 면이 Geometry, Mesh, Result 보기에서 밝게 표시되고, 면 고르기가 끝나므로 고른
 색이 다른 면에 남지 않습니다. 다른 행은 고른 면을 유지합니다: Heat transfer의 **Use picked face**가 그것을 읽습니다. 이전 형상의
 Mesh 보기(*Mesh of an earlier geometry; mesh again to update it*)와 다른 형상의 실행의 Result 보기는 밝힌 면도 고른 면도 표시하지
