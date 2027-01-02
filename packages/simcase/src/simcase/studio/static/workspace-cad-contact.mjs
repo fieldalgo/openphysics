@@ -141,7 +141,9 @@ export function contactRows(values){
 export function contactWarningWords(code,params=null,name=b=>String(b)){
  const words=contactWarningText(code);
  if(!words||code!=='W-CONTACT-FACETS'||typeof params?.pair!=='string')return words;
- const pair=params.pair.replace(/^~/,'').split('|').map(name).join(' · '),faces=(params.faces??[]).join(', ');
+ // the pair as the table names it, its first body first: the faces are that body's
+ const two=params.pair.replace(/^~/,'').split('|'),first=String(params.faces?.[0]??'').split('/')[0];
+ const pair=(two.includes(first)?[first,two.find(b=>b!==first)??first]:two).map(name).join(' · '),faces=(params.faces??[]).join(', ');
  const one=(params.faces??[]).length===1;
  return {en:`Pair ${pair}${faces?`, ${one?'face':'faces'} ${faces}`:''}: ${words.en}`,ko:`쌍 ${pair}${faces?`, 면 ${faces}`:''}: ${words.ko}`};
 }
