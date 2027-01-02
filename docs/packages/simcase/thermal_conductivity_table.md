@@ -150,7 +150,8 @@ temperature, the solve converges to a wrong heat rate: −64 % in one 2D case. *
 above 0.25. The message names the region and the temperatures of the worst element. Use a smaller `element_size` there and compare the heat
 rates. The result is returned as it is. The transient documents (`thermal.transient2d` region documents and
 `thermal.transient3d`) take the second try in every step that needs it, and the warning on the last stored time: a steep change
-that elements span only during the run is not judged.
+that elements span only during the run is not judged. **In transient documents about one wrong run in five has no warning**: 12 of 58
+runs more than 5 % off (95 % interval 12 to 33 %) in the validation below.
 
 The gates were registered before the code (2026-12-24). Each case is a 10 mm bar between 300 and 400 K whose conductivity changes 10 to 300
 times within 1 to 50 K, against the exact heat rate (Kirchhoff's integral of the table). The limit 0.25 was chosen after 238 such solves and judged on 104 new cases:
@@ -192,7 +193,15 @@ steady state and 144 while the temperature still moves, and 12 more whose table 
 
 - The silent wrong runs are **registered, not met.** The warning reads the last stored time: 5 of 33 wrong runs at steady state and 7 of
   25 still moving were silent. A steep change that the elements span only during the run is not judged. Reading the measure over every
-  stored time silenced 5 of 51 wrong runs of the registered dry run against 6 of 51, and is not done here.
+  stored time silenced 5 of 51 wrong runs of the registered dry run against 6 of 51, and is not done here. Found after the judging
+  (post hoc): the 7 moving ones are as far off with a constant conductivity, so their error is that of the mesh or the time steps, which
+  this warning does not measure. The 5 at steady state are 3D runs driven by a heat flux and judged by the heated face's temperature
+  (measures 0.012 to 0.20, errors −48 % to +24 %). The limit was set on solves with prescribed temperatures, judged by the heat rate;
+  a given flux puts the same error into the temperature, which the measure weighs differently (likely cause, not proved). Neither a
+  lower limit nor the sums over the stored times closes the gap: at limits 0.10 to 0.25, 7 to 12 of the 58 stay silent. A measure of
+  the temperature's error for documents driven by a flux would need a registration of its own.
+- A smaller time step can lose a solve: with every step cut in ten, 3 of the first 10 runs that the second try solved were refused
+  (2D, 0.25 and 0.5 mm). The cause is not known.
 - A document with a heat flux or a source has no bound on its temperature, so a Newton step that leaves a table keeps *extend the table*,
   even where the exact solution stays inside it. A bound for such documents would need a rule of its own and is not done here.
 

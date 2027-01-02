@@ -18,8 +18,10 @@ import numpy as np
 from .source_resolution import smallest
 
 CODE = "W-CONDUCTIVITY-RESOLUTION"
-#: the weighted difference above which it is reported. The two groups overlap: on 238 solves with random tables those more than
-#: 5 % off had at least 0.28, those less than 1 % off up to 0.33. The limit lies below the first, so a few good solves warn.
+#: the weighted difference above which it is reported. The two groups overlap: on 238 solves with random tables and prescribed
+#: temperatures, judged by the heat rate, those more than 5 % off had at least 0.28, those less than 1 % off up to 0.33. The limit
+#: lies below the first, so a few good solves warn. Transient 3D runs driven by a heat flux and judged by the heated face's
+#: temperature were 5 % off or more at 0.012 to 0.20 (5 of 33 at steady state): there it misses.
 DIFFERENCE_LIMIT = 0.25
 #: temperatures at which the mean over an element's range is taken
 SAMPLES = 33
