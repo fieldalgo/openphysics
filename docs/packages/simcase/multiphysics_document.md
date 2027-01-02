@@ -1389,7 +1389,7 @@ and [`tests/simcase/test_multiphysics_document.py`](../../../tests/simcase/test_
 ## Not in this release
 
 - In a [sweep](#sweeps-one-value-several-points): a geometry or mesh value, a material's table or model, a whole vector or its direction, several values at
-  once, points in parallel, one mesh for several points, modes matched between points.
+  once, one mesh for several points, modes matched between points.
 - Transfers other than `same_mesh`.
 - On a 3D component: anything but the chain above, one way or with an electrical conductivity that follows the temperature, and the cooled part, heated by a current or not. Ten-node tetrahedra on a structure entry that
   takes a coupled temperature, hexahedra, a thermal conductivity that follows the temperature, transient types but `thermal.transient3d` in a [transient study](#a-current-switched-on-and-off), the bundled `joule.steady3d` as a

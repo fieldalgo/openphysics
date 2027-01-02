@@ -16,7 +16,7 @@ import pytest
 from scipy.optimize import brentq
 
 from simcase import (Document, DocumentError, FitError, OptimizationError, UncertaintyError, _solve_store, conjugate_heat3d, fit,
-                     multiphysics, multiphysics_sweep, optimize, registry, sweep_point, swept_quantity, uncertainty)
+                     multiphysics, multiphysics_sweep, optimize, registry, run, sweep_point, swept_quantity, uncertainty)
 
 from multiphysics_fixtures import heated_slab
 from test_multiphysics_sweep import ALPHA, AREA, E, K, LENGTH, SIGMA, _wall, assert_same, bar, by_hand, read, solved, strip, swept
@@ -379,6 +379,34 @@ def test_v6_one_component_under_two_spellings_is_one_value():
         with pytest.raises(error, match="the same value of the model") as caught:
             call()
         assert caught.value.spec_path == caught.value.spec_path.split("[")[0] + "[1].path"
+
+
+def test_v6_a_named_component_and_a_convection_are_one_value_however_they_are_written():
+    from simcase.optimization import _variables
+    tree = exposed(strip())
+    for unit, paths in (("um", ("physics.structure.prescribed_displacement.left.x",
+                                'physics.structure.prescribed_displacement["left"]["x"]')),
+                        ("W/(m^2 K)", ("physics.heat.convection.bottom.heat_transfer_coefficient",
+                                       'physics.heat.convection["bottom"].heat_transfer_coefficient'))):
+        for second in paths:
+            entries = [{"name": f"v{i}", "path": p, "lower": f"0 {unit}", "upper": f"90 {unit}"}
+                       for i, p in enumerate((paths[0], second))]
+            with pytest.raises(OptimizationError, match="the same value of the model") as caught:
+                _variables({"variables": entries}, tree)
+            assert caught.value.spec_path == "variables[1].path"
+
+
+def test_two_components_of_one_vector_are_two_inputs():
+    spread = {"type": "uniform", "lower": "1 MPa", "upper": "2 MPa"}
+    result = uncertainty({"inputs": [{"name": "x", "path": PULL, "distribution": spread},
+                                     {"name": "y", "path": PULL[:-3] + "[1]", "distribution": {**spread, "lower": "0 MPa"}}],
+                          "outputs": [{"name": "u", "result": DISPLACEMENT}],
+                          "design": {"method": "latin_hypercube", "samples": 4, "replicates": 2, "seed": 1}}, model=pulled())
+    for sample in result.samples[:3]:
+        hand = pulled(sample["inputs"]["x"]["text"])
+        hand["physics"]["s"]["traction"]["right"][1] = sample["inputs"]["y"]["text"]
+        assert run(Document.from_dict(hand), verbose=False).summary()["balance"]["maximum_displacement"]["value"] == (
+            sample["outputs"]["u"])
 
 
 def test_two_components_of_one_vector_are_two_values(documents):
