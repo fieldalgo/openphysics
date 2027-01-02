@@ -57,6 +57,7 @@ def test_the_water_takes_the_heat_of_a_buoyant_flow():
     assert out["enthalpy_flow"] / out["rho_c_flow"] - 300 == pytest.approx(RISE, rel=0.1)
     assert abs(result.heat_by_tag()["entry"]) < 0.03 * 200                                  # 161 of 200 W/m before
     assert notes["W-INLET-TEMPERATURE"].path == "physics.cooling.prescribed_temperature.entry"
+    assert "Start the duct before the solid" in notes["W-INLET-TEMPERATURE"].message
     assert "W-INLET-CONDUCTION" not in notes
 
 

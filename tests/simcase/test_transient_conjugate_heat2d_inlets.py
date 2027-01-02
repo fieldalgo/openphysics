@@ -141,6 +141,8 @@ def test_an_unsettled_end_tells_each_silent_inlet_on_its_own():
     entry = tree["physics"]["cooling"]
     entry["flow"]["prescribed_velocity"]["b_in"] = ["20 mm/s", "0 m/s"]
     entry["initial_temperature"] = "330 K"
-    told = sorted((d.code, d.path) for d in solved(tree).doc.diagnostics if "INLET" in d.code)
+    notes = [d for d in solved(tree).doc.diagnostics if "INLET" in d.code]
+    told = sorted((d.code, d.path) for d in notes)
+    assert all("Start the duct before the solid" in d.message for d in notes if d.code == "W-INLET-TEMPERATURE")
     assert told == [("I-INLET-UNSETTLED", "physics.cooling.prescribed_temperature.b_in"),
                     ("W-INLET-TEMPERATURE", "physics.cooling.prescribed_temperature.a_in")]
