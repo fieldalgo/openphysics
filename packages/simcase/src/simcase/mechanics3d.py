@@ -146,6 +146,7 @@ def _slots():
            q(fluid_load3d.LEVEL, "gauge_pressure"),
            {"pattern": f"{p}.element_order", "kind": "enum", "values": list(ELEMENT_ORDERS)},
            {"pattern": f"{p}.preconditioner", "kind": "enum", "values": list(PRECONDITIONERS)},
+           {"pattern": f"{p}.check_resolution", "kind": "bool"},
            *anisotropic3d.physics_slots(p),
            refused("prescribed_displacement", component_support_refusal(PHYSICS)),
            refused("traction", not_yet), refused("gauge_pressure", not_yet),
@@ -1216,7 +1217,8 @@ def _solve(doc, mesh, route, built, t_mesh, verbose, temperature=None, force=Non
     except ValueError as exc:               # every solver refusal reaches run coded, its sentence kept
         raise DocumentError(f"physics.{name}: the steady heat solve failed: {exc}", path=f"physics.{name}",
                             code="E-CONTRACT") from exc
-    from . import convection_corner
+    from . import convection_corner, source_resolution
+    source_resolution.flag(doc, heat_mesh, heat_kwargs, heat.temperature)    # the checks of thermal.steady3d, unchanged
     convection_corner.flag(doc, heat_mesh, heat_kwargs, heat.temperature)
     if not np.isfinite(heat.temperature).all():
         _refuse(f"physics.{name}: the steady temperature is not finite; check the heat flux, sources and convection",
@@ -1225,6 +1227,11 @@ def _solve(doc, mesh, route, built, t_mesh, verbose, temperature=None, force=Non
     if coldest < 0:                        # the elastic solve takes absolute temperature
         _refuse(f"physics.{name}: the steady temperature falls to {coldest:.6g} K, below 0 K; check the heat flux, "
                 "sources and convection", f"physics.{name}", "E-DOMAIN")
+    from . import heat_resolution3d                  # the stress comes from this temperature
+    entry, checking = doc.si["physics"][name], time.perf_counter()
+    heat_resolution3d.flag(doc, heat_mesh, heat_kwargs, heat.temperature, t3.prescribed_faces(doc, mesh, built),
+                           dict(entry.get("prescribed_temperature") or {}), entry.get("check_resolution", True))
+    t0 += time.perf_counter() - checking             # the solve time leaves the check out, as thermal.steady3d's does
     solid, t_solve = _elastic(doc, mesh, fixed, mech_kwargs, heat.temperature, how, t0)
     result = Mechanics3DRunResult(doc, mesh, heat, solid, route, heat_kwargs, by_key, supports,
                                   {"mesh": t_mesh, "solve": t_solve}, built, axes)

@@ -584,8 +584,8 @@ def test_a_summary_comes_first_then_what_this_run_said(coarse, language):
     groups = [*found["physics"], found["chain"]]
     assert numbers[0] == [sum(len(t["rows"]) for t in one["checks"]) for one in groups]
     # steady 3D heat has 8: its mesh check's judged paragraph (the advised size and the cost on slabs) and the
-    # region part's added time
-    assert numbers[1] == [*(len(one["not_met"]) + len(one["recorded_as_failed"]) for one in groups), 6] and numbers[1][1:3] == [8, 7]
+    # region part's added time; thermal stress has 8, the eighth the time of its temperature check
+    assert numbers[1] == [*(len(one["not_met"]) + len(one["recorded_as_failed"]) for one in groups), 6] and numbers[1][1:3] == [8, 8]
     heat = next(one for one in found["physics"] if one["name"] == "heat")
     assert json.dumps(heat["balances"][1]["saved"]["value"]) in summary[5] and "maximum_residual_force" in summary[5]
     places = [lines.index(words[key]) for key in ("short", "three", "four", "one", "two", "five")]

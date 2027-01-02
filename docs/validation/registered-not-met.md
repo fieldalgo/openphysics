@@ -4889,6 +4889,10 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [mechanics_thermoelastic3d.md](../packages/simcase/mechanics_thermoelastic3d.md)
 
+- **Item** ([Temperature check](../packages/simcase/mechanics_thermoelastic3d.md#temperature-check)): - The time limit of 1.5 times the run is registered, not met: 1 run of 200, measured under load, took 2.2 times.
+  - **Cause:** "measured under load"
+  - **Next action:** not documented
+  - **Impact:** Steady heat, then thermal stress, on a 3D component (`mechanics.thermoelastic3d`): not established: "The time limit of 1.5 times the run is registered, not met"
 - **Item** ([Ten-node tetrahedra (element_order 2)](../packages/simcase/mechanics_thermoelastic3d.md#ten-node-tetrahedra-element_order-2)): Check: ; Gate: slope e_σ ≥ 1.7; Measured: L1 2.08 (extrude), **1.54 (meshloom, not met)**; L3 2.08, 2.35
   - **Cause:** "The meshloom route does not halve its tetrahedra between the sizes (1,646 to 10,872 dofs at P2 for L1 over the five), so its slopes rest on an irregular ladder"
   - **Next action:** "TQ9 to TQ11 repeat the checks without that mismatch and do not replace the rows above."
