@@ -867,6 +867,17 @@ function contactRefusal(p, doc) {
       const w = sameGroupWords(pair, tags.map(t => pairText(doc, t)), (found ? found.cuts : []).map(e => pairText(doc, e)));
       return [w.en, w.ko];
     }
+    // section 11.4 and 11.9: the two bodies in contact meet a body the study leaves out (params.left_out) at an edge or
+    // a point, each bonded to it, so their meshes stay joined there
+    case 'contact_shared_edge': {
+      const pair = pairText(doc, p.pair ?? p.bodies), out = shownBodies(doc, (p.left_out ?? []).filter(b => typeof b === 'string'));
+      if (!pair || !out.length) return null;
+      const them = [andList(out), out.join(', ')], many = out.length > 1;
+      // what to do: adding the left-out body alone joins the two through their bonds into one group (contact_same_group);
+      // a bond of one of the two to it set to contact or separated parts the meshes there
+      return [`The pair ${pair} is in contact, but its two bodies are bonded to ${them[0]}, which this study leaves out, and their meshes stay joined where they meet ${many ? 'them' : 'it'}, so the contact cannot be solved. Set a bond between one of the two bodies and ${them[0]} to contact or separated. Adding ${them[0]} under Bodies solved is not enough where both bodies are bonded to ${many ? 'them' : 'it'}: the pair would then be inside one group of bonded bodies.`,
+        `접촉 쌍(${pair})의 두 바디는 이 스터디가 빼 놓은 ${them[1]}에 접합되어 있어, ${many ? '그 바디들과' : '그 바디와'} 만나는 곳에서 두 메시가 이어진 채로 남으므로 접촉을 풀 수 없습니다. 두 바디 가운데 하나와 ${them[1]} 사이의 접합을 접촉이나 분리로 두세요. 두 바디가 모두 ${many ? '그 바디들에' : '그 바디에'} 접합되어 있으면 ${them[1]}을(를) 푸는 바디에 더하는 것만으로는 안 됩니다. 그러면 그 쌍이 접합된 바디의 한 그룹 안에 들기 때문입니다.`];
+    }
     case 'contact_kind':
       return [`A thermo-structural study cannot solve a pair in contact${pairs ? ` (${pairs})` : ''} in this version: contact is not solved together with heat and stress. Set the pair to bonded or separated for this study, or leave one of its bodies out under Bodies solved.`,
         `이 버전에서 열-구조 스터디는 접촉 쌍${pairs ? `(${pairs})` : ''}을 풀 수 없습니다. 접촉을 열, 응력과 함께 풀지 않기 때문입니다. 이 스터디에서는 그 쌍을 접합이나 분리로 두거나 푸는 바디에서 한 바디를 빼세요.`];
