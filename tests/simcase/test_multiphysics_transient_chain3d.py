@@ -209,6 +209,24 @@ def test_a_maximum_at_a_time_without_the_structure_is_found_and_told():
     assert np.array_equal(sparse.results["structure"].stress, full.results["structure"].stress[[0, 6, 18, 24]])
 
 
+def test_a_search_that_did_not_finish_says_so():
+    """The model of the review: the largest stress comes at the last time, 3.5 times that of the two times asked for, and the extra
+    solves do not reach it."""
+    t = np.linspace(0, 21.7523, 39)
+    parts = [(2130.0, 1.41, 1.98e6, 1.22e9, 2.12e-5), (18500.0, 0.367, 6.19e6, 1.9e7, 1.38e-6), (7.12e6, 57.6, 1.6e6, 3.93e7, 3.8e-6)]
+    full, sparse = (solve(cases.three_parts(t, (t[6], t[12]), chosen, parts, (6, 2, 2))) for chosen in (t, t[[10, 14]]))
+    highest = full.results["structure"].von_mises_stress.max(axis=1)
+    structure = sparse.results["structure"]
+    assert highest.argmax() == 38 and highest[38] > 3.4 * structure.peak()[0]
+    assert all(highest[k] > 0 for k in structure.search.checked)             # none spent where the body is as it started
+    search = structure.summary()["peak_search"]
+    left = {entry["time"]["value"]: entry["upper_estimate"]["value"] for entry in search["not_excluded"]}
+    assert not search["finished"] and left[t[38]] > highest[38]
+    told = [d.message for d in sparse.doc.diagnostics if d.code == "W-PEAK-BETWEEN-TIMES" and d.path == "study.structure_time"]
+    assert any("a larger stress may have been missed" in message for message in told)
+    assert "W-PEAK-BETWEEN-TIMES" not in codes(full) and full.results["structure"].summary()["peak_search"]["finished"]
+
+
 def test_a_maximum_between_study_times_is_estimated():
     off, end = 4.0, 40.0
     fine = solve(cases.late_peak(np.linspace(0, end, 81), off)).results["structure"]
