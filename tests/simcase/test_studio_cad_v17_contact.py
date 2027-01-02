@@ -964,3 +964,34 @@ def test_the_same_group_advice_names_the_pairs_that_alone_part_the_two_bodies():
     assert not cad_structure._joined_without(chain, "~a|c", "a", "b")
     ring = chain + [t("~a|d"), t("~b|d")]
     assert all(cad_structure._joined_without(ring, x["tag"], "a", "b") for x in ring)
+
+
+@pytest.mark.parametrize("order", [1, 2])
+def test_a_contact_joined_through_a_left_out_body_is_refused_with_a_reason(native, order):
+    """Sections 11.4 and 11.9: two blocks in contact, each bonded to a plate the study leaves out, one block held by its
+    own outer face: their meshes stay joined along the edge they share with the plate (the node split is the whole
+    model's), so the run is refused with contact_shared_edge, naming the pair, its bodies and the plate, rather than
+    failing in the solver."""
+    import cad_enclosure_docs as D
+    cmds = [D.rect("s1", "XY", 0, 0, 20, 10, "a"), D.ext("e2", "s1", "body3", "new", 2),
+            D.rect("s3", "wp1", 0, 0, 10, 10, "b"), D.ext("e4", "s3", "body6", "new", 5),
+            D.rect("s5", "wp1", 10, 0, 20, 10, "c"), D.ext("e6", "s5", "body9", "new", 5)]
+    doc, refusal = cad_heat.upgrade_to_v6(D.doc(cmds, [D.wp(1, 2)]))
+    assert refusal is None, refusal
+    got = cad_replay.replay(dict(doc, version=17))
+    assert got["ok"], got
+    face = lambda body, axis, value: [f["reference"] for b in got["bodies"] if b["id"] == body              # noqa: E731
+                                      for f in b["face_table"] if f["surface"] == "plane"
+                                      and abs(f["centroid_mm"][axis] - value) < 1e-9]
+    mat = dict(id="mat90", name="Steel", thermal_conductivity=50.0, density=7800.0, specific_heat=500.0,
+               young_modulus=2.0e11, poisson_ratio=0.3, thermal_expansion=1.2e-5)
+    doc = dict(doc, version=17, next_id=200, materials=[mat],
+               bodies=[dict(body=b, material="mat90") for b in ("body3", "body6", "body9")],
+               interfaces=[{"bodies": ["body6", "body9"], "state": "contact"}],
+               conditions=[dict(id="bc80", kind="fixed", faces=face("body6", 0, 0.0), unresolved=[]),
+                           dict(id="bc81", kind="pressure", pa=1e6, faces=face("body9", 0, 20.0), unresolved=[])],
+               studies=[dict(id="study99", name="S", kind="structural", element_order=order, bodies=["body6", "body9"])])
+    out = cad_study.run(doc, "study99", 2.5, jobs=Jobs(), reuse=False)
+    assert out.get("code") == "CAD_STRUCTURE", out
+    assert out["params"] == {"reason": "contact_shared_edge", "pair": "~body6|body9", "bodies": ["body6", "body9"],
+                             "left_out": ["body3"]}
