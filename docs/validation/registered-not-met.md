@@ -5277,6 +5277,18 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "Errors of single elements can cancel in the total heat rate, which the measure does not see."
   - **Next action:** "The limit is kept low so that no large error is missed."
   - **Impact:** Temperature-dependent conductivity in heat documents (`temperature_table`): not established: "which the measure does not see"
+- **Item** ([Tables that change steeply](../packages/simcase/thermal_conductivity_table.md#tables-that-change-steeply)): Gate: No refusal says *extend the table* where the exact solution stays inside it; Measured: 53 before, 7 now, all 3D with a heat flux: registered, not met
+  - **Cause:** "A document with a heat flux or a source has no bound on its temperature"
+  - **Next action:** "A bound for such documents would need a rule of its own"
+  - **Impact:** Temperature-dependent conductivity in heat documents (`temperature_table`): not established: "53 before, 7 now"
+- **Item** ([Tables that change steeply](../packages/simcase/thermal_conductivity_table.md#tables-that-change-steeply)): Gate: At most 5 % of wrong runs without the warning; Measured: 12 of 58 (20.7 %; 95 % interval 12.3 to 32.8 %): registered, not met
+  - **Cause:** "The warning reads the last stored time"
+  - **Next action:** "Reading the measure over every stored time silenced 5 of 51 wrong runs of the registered dry run against 6 of 51"
+  - **Impact:** Temperature-dependent conductivity in heat documents (`temperature_table`): not established: "12 of 58"
+- **Item** ([Tables that change steeply](../packages/simcase/thermal_conductivity_table.md#tables-that-change-steeply)): - The silent wrong runs are **registered, not met.** The warning reads the last stored time: 5 of 33 wrong runs at steady state and 7 of 25 still moving were silent. A steep change that the elements span only during the run is not judged. Reading the measure over every stored time silenced 5 of 51 wrong runs of the registered dry run against 6 of 51, and is not done here.
+  - **Cause:** "The warning reads the last stored time"
+  - **Next action:** "Reading the measure over every stored time silenced 5 of 51 wrong runs of the registered dry run against 6 of 51"
+  - **Impact:** Temperature-dependent conductivity in heat documents (`temperature_table`): not established: "A steep change that the elements span only during the run is not judged."
 - **Item** ([Validation (2026-12-15)](../packages/simcase/thermal_conductivity_table.md#validation-2026-12-15)): Check: K3: a 10 mm slab, 300 K and 500 K at the ends, k = 10 (1 + 0.004 (T − 300)) W/(m K), against the Kirchhoff closed form; Result: h/2 error gate met; order gate **registered, not met** (below)
   - **Cause:** "so at these sizes the unstructured meshes are still pre-asymptotic"
   - **Next action:** not documented

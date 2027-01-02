@@ -1,0 +1,8 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/galerkin/test_thermal_steep_conductivity.py": 1.4,
+   "tests/simcase/test_conductivity_resolution_transient.py": 4.6
+  }
+ }
+}

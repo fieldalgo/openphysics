@@ -372,16 +372,17 @@ def run_transient_region_thermal(doc, verbose=True, *, mesh_limits=None):
         solution = solve_transient_heat(mesh, **arguments,
                                         coordinate_system='axisymmetric' if axisymmetric else 'cartesian')
     except HeatNewtonError as exc:
-        from .thermal_conductivity_table import range_refusal
+        from .thermal_conductivity_table import bound_words, range_refusal
         from .thermal_nonlinear import newton_refusal
         from .thermal_conductivity_table import is_table
         materials = doc.si.get('materials') or {}
         tables = any(is_table(r.get('thermal_conductivity')) for r in materials.values() if isinstance(r, dict))
-        raise (range_refusal(exc, region_materials, materials, mesh, times)
+        raise (range_refusal(exc, region_materials, materials, mesh, times, **bound_words(doc, name, PHYSICS))
                or newton_refusal(name, PHYSICS, exc, tables=tables)) from exc
     except (ValueError, RuntimeError) as exc:
-        from .thermal_conductivity_table import range_refusal
-        refusal = range_refusal(exc, region_materials, doc.si.get('materials') or {}, mesh, times)
+        from .thermal_conductivity_table import bound_words, range_refusal
+        refusal = range_refusal(exc, region_materials, doc.si.get('materials') or {}, mesh, times,
+                                **bound_words(doc, name, PHYSICS))
         if refusal is not None:
             raise refusal from exc
         newton = exc.__cause__ if isinstance(exc.__cause__, HeatNewtonError) else None
@@ -402,6 +403,9 @@ def run_transient_region_thermal(doc, verbose=True, *, mesh_limits=None):
                    mesh.nodes, mesh.triangles, diffusivities(doc.si['materials'], region_materials, mesh))
     add_time_note((given, doc), next(iter(doc.si['physics'].values())), solution.time, solution.temperature, mesh.nodes,
                   diffusivities(doc.si['materials'], region_materials, mesh), solution.prescribed_node_ids)
+    from . import conductivity_resolution
+    for target in (given, doc):                     # the steady measure, on the last stored time
+        conductivity_resolution.flag(target, mesh, arguments, np.asarray(solution.temperature)[-1], region_materials)
     log = tuple(log_lines_03(doc, printed))
     cls = AxisymmetricTransientRegionRunResult if axisymmetric else TransientRegionRunResult
     result = cls(doc, solution, {'mesh': mesh_seconds, 'solve': solve_seconds}, log,

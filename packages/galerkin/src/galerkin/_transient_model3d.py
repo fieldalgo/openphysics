@@ -117,7 +117,7 @@ def integrate_model(mesh, law, times, steps, initial, free, fixed, mass, robin, 
             reference, previous, fixed, free, residual_of, solve_increment, scale_of, tangent_of=tangent_of,
             admissible=law.admissible, subject=f"nonlinear transient heat interval {i}",
             inadmissible=f"Newton step keeps a node outside a thermal conductivity model's range on interval {i}",
-            error=HeatNewtonError, max_iterations=_heat_newton.MAX_ITERATIONS)
+            error=HeatNewtonError, max_iterations=_heat_newton.MAX_ITERATIONS, softened=law.softened)
         newton_residuals.append(tuple(history))
         delta = shifted - previous
         stiffness = conduction(shifted) + robin

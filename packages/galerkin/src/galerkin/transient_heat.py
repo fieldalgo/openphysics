@@ -947,7 +947,7 @@ def solve_transient_heat_outward(mesh, *, conductivity, volumetric_heat_capacity
             current, steps_taken = _heat_newton(
                 offsets, start, fixed, free, residual_of, solve_increment, scale_of, tangent_of=tangent_of,
                 admissible=admissible, subject=subject, inadmissible=inadmissible, error=error,
-                max_iterations=_heat_newton_module.MAX_ITERATIONS)
+                max_iterations=_heat_newton_module.MAX_ITERATIONS, softened=law.softened)
             stiff = conduction(current)
         elif rad_active:
             refuse_nonpositive(np.asarray(bc, dtype=float), slice(None), "prescribed_temperature")

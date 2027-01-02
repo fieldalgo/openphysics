@@ -434,17 +434,17 @@ def _solve(doc, mesh, route, built, t_mesh, verbose, given=None, switches=None, 
     except DocumentError:                              # of the coupled current
         raise
     except HeatNewtonError as exc:
-        from .thermal_conductivity_table import is_table, range_refusal
+        from .thermal_conductivity_table import bound_words, is_table, range_refusal
         from .thermal_nonlinear import newton_refusal
         materials = doc.si.get("materials") or {}
         tables = any(is_table(r.get("thermal_conductivity")) for r in materials.values() if isinstance(r, dict))
         regions = thermal3d._region_materials(doc, solver_mesh)
-        raise (range_refusal(exc, regions, materials, solver_mesh, times)
+        raise (range_refusal(exc, regions, materials, solver_mesh, times, **bound_words(doc, name, PHYSICS, bool(given)))
                or newton_refusal(name, PHYSICS, exc, tables=tables)) from exc
     except ValueError as exc:
-        from .thermal_conductivity_table import range_refusal
+        from .thermal_conductivity_table import bound_words, range_refusal
         refusal = range_refusal(exc, thermal3d._region_materials(doc, solver_mesh), doc.si.get("materials") or {},
-                                solver_mesh, times)
+                                solver_mesh, times, **bound_words(doc, name, PHYSICS, bool(given)))
         raise (refusal or thermal3d.solver_refusal(name, PHYSICS, exc)) from exc
     t_solve = time.perf_counter() - t0
     if watch:
@@ -452,8 +452,11 @@ def _solve(doc, mesh, route, built, t_mesh, verbose, given=None, switches=None, 
         capacity = np.array([kwargs["volumetric_heat_capacity"][r] for r in solver_mesh.region_names])[np.asarray(solver_mesh.regions)]
         watch.history(doc, solution, conducts, capacity,
                       (lambda k: sources[k]) if sources else lambda k: per_cell(solver_mesh, written, 0.5 * (times[k] + times[k + 1])))
-    from . import convection_corner
+    from . import conductivity_resolution, convection_corner
     convection_corner.flag(doc, solver_mesh, kwargs, solution.temperature)
+    # the steady measure of a conductivity the elements cannot follow, on the last stored time
+    conductivity_resolution.flag(doc, solver_mesh, kwargs, np.asarray(solution.temperature)[-1],
+                                 thermal3d._region_materials(doc, solver_mesh))
     if mesh_check and not given:
         flag_last_step(doc, mesh, built, solver_mesh, kwargs, solution)
     elif mesh_check:                                       # a coupled source is its chain's to check: said in one line

@@ -79,3 +79,36 @@ def test_the_softened_slope_is_the_derivative_of_the_softened_conductivity():
         by_difference = (law.values(t+step)-law.values(t-step))/(2*step)
         assert law.slopes(t) == pytest.approx(by_difference, rel=1e-6)
     assert np.array_equal(law.values(t), ConductivityLaw(mesh, MILD).values(t))
+
+
+# ----------------------------------------------------------------------------- the transient solves and the words
+
+def transient_slab(model, n, steps=10):
+    """The slab of ``slab``, from 300 K, its hot end held at 400 K from the first step, to steady state."""
+    from galerkin.transient_heat import solve_transient_heat
+    mesh = rectangle_mesh(LENGTH, LENGTH/5, n, max(n//5, 1))
+    x = mesh.nodes[:, 0]
+    hot, cold = np.flatnonzero(x == 0), np.flatnonzero(x == LENGTH)
+    fixed = {**{int(i): (lambda t: HOT if t > 0 else COLD) for i in hot}, **{int(i): COLD for i in cold}}
+    return solve_transient_heat(mesh, thermal_conductivity=model, volumetric_heat_capacity=1e5,
+                                time=np.linspace(0.0, 200.0, steps+1), initial_temperature=np.full(len(mesh.nodes), COLD),
+                                prescribed_temperature=fixed)
+
+
+def transient_bar(model, n=10, steps=10):
+    from galerkin.mesh3d import box_mesh
+    from galerkin.transient_heat3d import solve_transient_heat_3d
+    mesh = box_mesh(LENGTH, LENGTH/5, LENGTH/5, n, 2, 2)
+    x = mesh.nodes[:, 0]
+    fixed = {int(i): COLD for i in np.flatnonzero(x == LENGTH)}
+    return solve_transient_heat_3d(mesh, thermal_conductivity=model, volumetric_heat_capacity=1e5,
+                                   time=np.linspace(0.0, 200.0, steps+1), initial_temperature=np.full(mesh.num_nodes, COLD),
+                                   prescribed_temperature=fixed, inward_heat_flux={"x0": 2e4})
+
+
+@pytest.mark.parametrize("solve", [transient_slab, transient_bar], ids=["2D", "3D"])
+def test_a_transient_step_the_first_try_finishes_never_reaches_the_second(monkeypatch, solve):
+    before = solve(MILD, 20) if solve is transient_slab else solve(MILD)
+    monkeypatch.setattr(heat_newton, "_second_try", lambda *a: pytest.fail("the second try ran"))
+    after = solve(MILD, 20) if solve is transient_slab else solve(MILD)
+    assert np.array_equal(np.asarray(before.temperature), np.asarray(after.temperature))

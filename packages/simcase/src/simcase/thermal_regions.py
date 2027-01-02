@@ -1231,14 +1231,16 @@ def run_region_thermal(doc, verbose=True, *, mesh_limits=None, prepared=None, el
         solution = solve_steady_heat(mesh, **arguments,
                                      coordinate_system='axisymmetric' if axisymmetric else 'cartesian')
     except HeatNewtonError as exc:
-        from .thermal_conductivity_table import is_table, range_refusal
-        refusal = range_refusal(exc, region_materials, doc.si['materials'], mesh)
+        from .thermal_conductivity_table import bound_words, is_table, range_refusal
+        refusal = range_refusal(exc, region_materials, doc.si['materials'], mesh,
+                                **bound_words(doc, name, PHYSICS, element_source is not None))
         tables = any(is_table(r.get('thermal_conductivity')) for r in (doc.si.get('materials') or {}).values()
                      if isinstance(r, dict))
         raise (refusal or newton_refusal(name, PHYSICS, exc, tables=tables)) from exc
     except (ValueError, RuntimeError) as exc:
-        from .thermal_conductivity_table import range_refusal
-        refusal = range_refusal(exc, region_materials, doc.si.get('materials') or {}, mesh)
+        from .thermal_conductivity_table import bound_words, range_refusal
+        refusal = range_refusal(exc, region_materials, doc.si.get('materials') or {}, mesh,
+                                **bound_words(doc, name, PHYSICS, element_source is not None))
         if refusal is not None:
             raise refusal from exc
         raise ValueError(f'physics.{name} ({PHYSICS}): {exc}') from exc

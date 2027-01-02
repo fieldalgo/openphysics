@@ -233,7 +233,86 @@ def _step_refusal(exc, region_materials, materials, mesh, step=""):
                          path=where, code="E-DOMAIN")
 
 
-def range_refusal(exc, region_materials: dict, materials: dict, mesh=None, times=None):
+#: the physics keys that bring heat in or out other than through the given temperatures: with any of them the solution has
+#: no bound from those temperatures (``document_bound``)
+_UNBOUNDED = ("heat_source_density", "inward_heat_flux", "heat_source_window", "volumetric_heat_source")
+
+
+def _temperatures(value):
+    """The kelvin values of a temperature entry (SI): a number, a list, or {region: value}."""
+    if isinstance(value, dict):
+        return [v for item in value.values() for v in _temperatures(item)]
+    if isinstance(value, (list, tuple)):
+        return [float(v) for v in value]
+    return [float(value)]
+
+
+def document_bound(p):
+    """(lowest, highest) K that the exact solution of the SI physics entry ``p`` stays between, by the maximum
+    principle: its prescribed, ambient and initial temperatures, when no source or inward flux brings heat in; None
+    otherwise. A coupled source is its caller's to rule out."""
+    if any(p.get(key) for key in _UNBOUNDED):
+        return None
+    found = []
+    for key, value in (p.get("prescribed_temperature") or {}).items():
+        found += _temperatures(value)
+    for group in ("convection", "radiation", "natural_convection"):
+        for entry in (p.get(group) or {}).values():
+            if isinstance(entry, dict) and "ambient_temperature" in entry:
+                found += _temperatures(entry["ambient_temperature"])
+    if "initial_temperature" in p:
+        found += _temperatures(p["initial_temperature"])
+    return (min(found), max(found)) if found else None
+
+
+def _inside_every_table(bound, materials: dict, region_materials: dict) -> bool:
+    """Whether ``bound`` lies inside the range of every table of the regions, by 1 % of the range."""
+    names = set(region_materials.values())
+    ranges = [table_arrays(materials[m]["thermal_conductivity"])[0] for m in names
+              if is_table((materials.get(m) or {}).get("thermal_conductivity"))]
+    return bool(ranges) and all(t[0] + 0.01 * (t[-1] - t[0]) <= bound[0] and bound[1] <= t[-1] - 0.01 * (t[-1] - t[0])
+                                for t in ranges)
+
+
+# galerkin's words for a second try that fails too (kept equal by a test)
+TOO_STEEP = "the conductivity changes too steeply with the temperature for these elements"
+
+
+def steep_refusal(name, kind, exc, bound):
+    """The refusal of a Newton step that left a table whose range holds the whole solution: the conductivity changes too
+    steeply for the elements, the range is not the cause."""
+    from .diagnostics import DocumentError
+    iterations = max(len(getattr(exc, "history", ()) or ()) - 1, 0)
+    return DocumentError(
+        f"the {kind} solve does not converge with these values ({TOO_STEEP}: the solution lies between the given "
+        f"temperatures, {bound[0]:.6g} to {bound[1]:.6g} K, inside every table, but a Newton step left a table; "
+        f"{iterations} Newton iterations); the table's range is not the cause. Use smaller elements where the "
+        "conductivity changes, or a table that changes less steeply", path=f"physics.{name}", code="E-DOMAIN")
+
+
+def bound_words(doc, name, kind, coupled=False) -> dict:
+    """The ``bound`` and ``steep`` arguments of ``range_refusal`` for a solve of the document's physics entry ``name``;
+    none when a coupled source brings heat in (``coupled``)."""
+    if coupled:
+        return {}
+    p = (doc.si.get("physics") or {}).get(name) or {}
+    bound = document_bound(p)
+    return {} if bound is None else {"bound": bound, "steep": lambda exc, found: steep_refusal(name, kind, exc, found)}
+
+
+def range_refusal(exc, region_materials: dict, materials: dict, mesh=None, times=None, *, bound=None, steep=None):
+    """As ``_range_refusal``; with ``bound`` (``document_bound``) inside every table's range, a Newton step that left a
+    table gives ``steep(exc, bound)`` instead, the words that the conductivity changes too steeply: the exact solution
+    cannot reach the table's end. A prescribed temperature outside a table keeps its words."""
+    refusal = _range_refusal(exc, region_materials, materials, mesh, times)
+    if refusal is None or bound is None or steep is None or "a prescribed_temperature of" in str(refusal):
+        return refusal
+    if not _inside_every_table(bound, materials, region_materials):
+        return refusal
+    return steep(exc, bound)
+
+
+def _range_refusal(exc, region_materials: dict, materials: dict, mesh=None, times=None):
     """The refusal of a k(T) table the solve left (galerkin's ``MaterialStateError``, the cause of its
     ``HeatNewtonError``), or whose range a prescribed temperature lies outside (the engine's ``ValueError``
     before the solve): E-DOMAIN at ``materials.<m>.thermal_conductivity`` with the table's range and the
@@ -247,14 +326,15 @@ def range_refusal(exc, region_materials: dict, materials: dict, mesh=None, times
         link = link.__cause__
     cause = next((e for e in chain if type(e).__name__ == "MaterialStateError"), None)
     # the engine's check before the solve: a prescribed temperature outside a model's range (a ValueError)
-    prescribed = re.search(r"prescribed_temperature ([-+0-9.eE]+) K at node \d+ lies outside the range .* of thermal "
-                           r"conductivity model '([^']+)'", str(exc)) if isinstance(exc, ValueError) else None
+    prescribed = next((m for m in (re.search(r"prescribed_temperature ([-+0-9.eE]+) K at node \d+ lies outside the range "
+                                             r".* of thermal conductivity model '([^']+)'", str(e))
+                                   for e in chain if isinstance(e, ValueError)) if m), None)
     if cause is None and prescribed is None:
         left = next((e for e in chain if str(e).split(" on interval ")[0] == _STEP_LEFT), None)
         if mesh is not None and left is not None:
             return _step_refusal(left, region_materials, materials, mesh, _step(_chain(exc), times))
         return None
-    text = str(cause if cause is not None else exc)
+    text = str(cause if cause is not None else next(e for e in chain if prescribed.group(0) in str(e)))
     found = re.search(r"model '([^']+)'", text)
     region = found.group(1) if found else None
     material = region_materials.get(region)

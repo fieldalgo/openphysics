@@ -138,13 +138,19 @@ temperature outside the table in their own words (`E-OUTSIDE-VALID`). Refused by
 A conductivity that changes tenfold or more within a few kelvin was often refused with *extend the table* although the solution
 lay inside the table. The steady kinds now [try again by way of milder tables](../galerkin/thermal_nonlinear_conductivity.md#solve);
 a solve that worked before is the same bit for bit. Where the second try fails too, the refusal says that *the conductivity changes too
-steeply with the temperature for these elements*. *Extend the table* is said only when the temperatures reach its end.
+steeply with the temperature for these elements*. *Extend the table* is said only when the temperatures reach its end. Where a Newton step
+leaves the table but the exact solution cannot reach its end, the refusal says so at `physics.<name>` instead: with no heat source,
+inward heat flux or coupled source, the temperature stays between the prescribed, ambient and initial temperatures it is given, and when
+those lie inside every table (by 1 % of its range), the refusal names them and asks for smaller elements or a less steep table. A
+prescribed temperature outside a table, or a document with a source or flux, keeps *extend the table*.
 
 An element has one conductivity, that of its mean temperature. Where the table changes much between an element's lowest and highest
 temperature, the solve converges to a wrong heat rate: −64 % in one 2D case. **`W-CONDUCTIVITY-RESOLUTION`** says so at
 `materials.<m>.thermal_conductivity`. It compares each element's conductivity with the mean over its temperatures, weighted by k |∇T|², and warns
 above 0.25. The message names the region and the temperatures of the worst element. Use a smaller `element_size` there and compare the heat
-rates. The result is returned as it is. Transient documents have neither the second try nor the warning.
+rates. The result is returned as it is. The transient documents (`thermal.transient2d` region documents and
+`thermal.transient3d`) take the second try in every step that needs it, and the warning on the last stored time: a steep change
+that elements span only during the run is not judged.
 
 The gates were registered before the code (2026-12-24). Each case is a 10 mm bar between 300 and 400 K whose conductivity changes 10 to 300
 times within 1 to 50 K, against the exact heat rate (Kirchhoff's integral of the table). The limit 0.25 was chosen after 238 such solves and judged on 104 new cases:
@@ -163,9 +169,32 @@ times within 1 to 50 K, against the exact heat rate (Kirchhoff's integral of the
   0.25 mm. The likely cause, not proved, is that an element's single conductivity jumps from one correction to the next.
   A conductivity averaged over each element's temperatures would remove the jump; it changes every result and is not done here.
 - An independent sample found two more misses. In 13 of 145 refusals the message still said *extend the table* although the solution lay inside it.
-  And 11 of 166 heat rates more than 5 % off, at most 9.4 %, had no warning.
+  And 11 of 166 heat rates more than 5 % off, at most 9.4 %, had no warning. With the bound on the temperatures (above), a new steady
+  sample of 160 runs says *extend the table* in 0 of 62 refusals, 1 before; the same 98 solve.
 - The false warning is **registered, not met.** Errors of single elements can cancel in the total heat rate, which the measure does not see.
   The limit is kept low so that no large error is missed.
+
+The transient documents were judged the same way, registered before the judging runs (2027-01-02). The same bar starts at 300 K; in 2D its
+end is held at 400 K from the first step, in 3D a heat flux enters one face. The yardstick is a 1D solve on 1,600 elements at the run's
+own times: the heat rate (2D) or the rise of the heated face (3D), and the stored heat. A run is wrong when either is more than 5 % off,
+right when both are within 1 %. 2D elements of 1, 0.5 and 0.25 mm (and 0.125 mm for milder tables), 3D of 2 and 1 mm; 288 runs, 144 ending at
+steady state and 144 while the temperature still moves, and 12 more whose table the exact solution leaves:
+
+| Gate | Measured |
+|---|---|
+| Documents that solved before keep every bit | 135 of 135: met |
+| Refusals before that now solve: at least 19.8 %, the share of the registered dry run's lower bound | 32 of 153 (20.9 %), none lost: met |
+| No refusal says *extend the table* where the exact solution stays inside it | 53 before, 7 now, all 3D with a heat flux: registered, not met |
+| Tables the exact solution leaves still say *extend the table* | 12 of 12: met |
+| At most 5 % of wrong runs without the warning | 12 of 58 (20.7 %; 95 % interval 12.3 to 32.8 %): registered, not met |
+| At most 10 % of right runs with the warning | 1 of 60 (1.7 %): met |
+| Runs the second try solves stop at the usual residual | largest 8.6e-15: met |
+
+- The silent wrong runs are **registered, not met.** The warning reads the last stored time: 5 of 33 wrong runs at steady state and 7 of
+  25 still moving were silent. A steep change that the elements span only during the run is not judged. Reading the measure over every
+  stored time silenced 5 of 51 wrong runs of the registered dry run against 6 of 51, and is not done here.
+- A document with a heat flux or a source has no bound on its temperature, so a Newton step that leaves a table keeps *extend the table*,
+  even where the exact solution stays inside it. A bound for such documents would need a rule of its own and is not done here.
 
 ## Results
 

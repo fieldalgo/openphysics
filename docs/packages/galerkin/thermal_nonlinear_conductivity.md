@@ -50,11 +50,12 @@ halving), 50 iterations and 30 step halvings are shared with radiation (`galerki
 step is halved while a node of a model's triangles would leave the range (or a radiating node would
 reach 0 K). The solve's own normalized residual and heat-balance checks (1e-10) follow.
 
-**A second try for steep laws** (steady 2D and 3D). A k that changes tenfold or more within a few kelvin sends the Newton step past the
+**A second try for steep laws** (steady and transient, 2D and 3D). A k that changes tenfold or more within a few kelvin sends the Newton step past the
 range or to and fro across the change. Where the loop above fails, the solve starts again with the milder law k(T)^p k_0^(1−p),
 k_0 the value in the middle of the range, and raises p from 0 (linear) to 1 (the law itself), each stage from the solution of the one before. The advance of p
 grows by half after a stage that converges and halves after one that does not, within 200 corrections in all. The last stage has the same
-stopping test. A solve that the first try finishes is returned as it is. The transient solves have no second try.
+stopping test. A solve that the first try finishes is returned as it is. The transient solves take it in each step (2D) or
+interval (3D) whose first try fails, each on its own.
 
 ## Refusals
 
