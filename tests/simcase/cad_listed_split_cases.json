@@ -844,6 +844,609 @@
    ],
    "conditions": []
   },
+  "four_blocks": {
+   "format": "openphysics-cad",
+   "version": 5,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 20,
+   "workplanes": [
+    {
+     "id": "wp4",
+     "on_face": "body3/extrude2/sketch1/end",
+     "offset": 0
+    },
+    {
+     "id": "wp8",
+     "on_face": "body3/extrude2/sketch1/end",
+     "offset": 0
+    },
+    {
+     "id": "wp12",
+     "on_face": "body3/extrude2/sketch1/end",
+     "offset": 0
+    },
+    {
+     "id": "wp16",
+     "on_face": "body3/extrude2/sketch1/end",
+     "offset": 0
+    }
+   ],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        0.4,
+        -0.2
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        20.7,
+        0.9
+       ]
+      },
+      {
+       "id": "c",
+       "xy": [
+        19.4,
+        20.3
+       ]
+      },
+      {
+       "id": "d",
+       "xy": [
+        -0.5,
+        19.2
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "bottom",
+       "start": "a",
+       "end": "b"
+      },
+      {
+       "id": "right",
+       "start": "b",
+       "end": "c"
+      },
+      {
+       "id": "top",
+       "start": "c",
+       "end": "d"
+      },
+      {
+       "id": "left",
+       "start": "d",
+       "end": "a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "origin",
+       "kind": "origin",
+       "point": "a"
+      },
+      {
+       "id": "align-bottom",
+       "kind": "horizontal",
+       "line": "bottom"
+      },
+      {
+       "id": "align-right",
+       "kind": "vertical",
+       "line": "right"
+      },
+      {
+       "id": "align-top",
+       "kind": "horizontal",
+       "line": "top"
+      },
+      {
+       "id": "align-left",
+       "kind": "vertical",
+       "line": "left"
+      },
+      {
+       "id": "width",
+       "kind": "length",
+       "line": "bottom",
+       "value": 20
+      },
+      {
+       "id": "height",
+       "kind": "length",
+       "line": "right",
+       "value": 20
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "depth": 5,
+     "flip": false
+    },
+    {
+     "op": "sketch",
+     "id": "sketch5",
+     "plane": "wp4",
+     "points": [
+      {
+       "id": "b-a",
+       "xy": [
+        0.4,
+        -0.2
+       ]
+      },
+      {
+       "id": "b-b",
+       "xy": [
+        10.7,
+        0.9
+       ]
+      },
+      {
+       "id": "b-c",
+       "xy": [
+        9.4,
+        10.3
+       ]
+      },
+      {
+       "id": "b-d",
+       "xy": [
+        -0.5,
+        9.2
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "b-bottom",
+       "start": "b-a",
+       "end": "b-b"
+      },
+      {
+       "id": "b-right",
+       "start": "b-b",
+       "end": "b-c"
+      },
+      {
+       "id": "b-top",
+       "start": "b-c",
+       "end": "b-d"
+      },
+      {
+       "id": "b-left",
+       "start": "b-d",
+       "end": "b-a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "b-x0",
+       "kind": "coordinate",
+       "point": "b-a",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "b-y0",
+       "kind": "coordinate",
+       "point": "b-a",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "b-align-bottom",
+       "kind": "horizontal",
+       "line": "b-bottom"
+      },
+      {
+       "id": "b-align-right",
+       "kind": "vertical",
+       "line": "b-right"
+      },
+      {
+       "id": "b-align-top",
+       "kind": "horizontal",
+       "line": "b-top"
+      },
+      {
+       "id": "b-align-left",
+       "kind": "vertical",
+       "line": "b-left"
+      },
+      {
+       "id": "b-width",
+       "kind": "length",
+       "line": "b-bottom",
+       "value": 10
+      },
+      {
+       "id": "b-height",
+       "kind": "length",
+       "line": "b-right",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude6",
+     "sketch": "sketch5",
+     "body": "body8",
+     "operation": "new",
+     "depth": 5,
+     "flip": false
+    },
+    {
+     "op": "sketch",
+     "id": "sketch9",
+     "plane": "wp8",
+     "points": [
+      {
+       "id": "c-a",
+       "xy": [
+        10.4,
+        -0.2
+       ]
+      },
+      {
+       "id": "c-b",
+       "xy": [
+        20.7,
+        0.9
+       ]
+      },
+      {
+       "id": "c-c",
+       "xy": [
+        19.4,
+        10.3
+       ]
+      },
+      {
+       "id": "c-d",
+       "xy": [
+        9.5,
+        9.2
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "c-bottom",
+       "start": "c-a",
+       "end": "c-b"
+      },
+      {
+       "id": "c-right",
+       "start": "c-b",
+       "end": "c-c"
+      },
+      {
+       "id": "c-top",
+       "start": "c-c",
+       "end": "c-d"
+      },
+      {
+       "id": "c-left",
+       "start": "c-d",
+       "end": "c-a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "c-x0",
+       "kind": "coordinate",
+       "point": "c-a",
+       "axis": "x",
+       "value": 10
+      },
+      {
+       "id": "c-y0",
+       "kind": "coordinate",
+       "point": "c-a",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "c-align-bottom",
+       "kind": "horizontal",
+       "line": "c-bottom"
+      },
+      {
+       "id": "c-align-right",
+       "kind": "vertical",
+       "line": "c-right"
+      },
+      {
+       "id": "c-align-top",
+       "kind": "horizontal",
+       "line": "c-top"
+      },
+      {
+       "id": "c-align-left",
+       "kind": "vertical",
+       "line": "c-left"
+      },
+      {
+       "id": "c-width",
+       "kind": "length",
+       "line": "c-bottom",
+       "value": 10
+      },
+      {
+       "id": "c-height",
+       "kind": "length",
+       "line": "c-right",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude10",
+     "sketch": "sketch9",
+     "body": "body12",
+     "operation": "new",
+     "depth": 5,
+     "flip": false
+    },
+    {
+     "op": "sketch",
+     "id": "sketch13",
+     "plane": "wp12",
+     "points": [
+      {
+       "id": "d-a",
+       "xy": [
+        0.4,
+        9.8
+       ]
+      },
+      {
+       "id": "d-b",
+       "xy": [
+        10.7,
+        10.9
+       ]
+      },
+      {
+       "id": "d-c",
+       "xy": [
+        9.4,
+        20.3
+       ]
+      },
+      {
+       "id": "d-d",
+       "xy": [
+        -0.5,
+        19.2
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "d-bottom",
+       "start": "d-a",
+       "end": "d-b"
+      },
+      {
+       "id": "d-right",
+       "start": "d-b",
+       "end": "d-c"
+      },
+      {
+       "id": "d-top",
+       "start": "d-c",
+       "end": "d-d"
+      },
+      {
+       "id": "d-left",
+       "start": "d-d",
+       "end": "d-a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "d-x0",
+       "kind": "coordinate",
+       "point": "d-a",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "d-y0",
+       "kind": "coordinate",
+       "point": "d-a",
+       "axis": "y",
+       "value": 10
+      },
+      {
+       "id": "d-align-bottom",
+       "kind": "horizontal",
+       "line": "d-bottom"
+      },
+      {
+       "id": "d-align-right",
+       "kind": "vertical",
+       "line": "d-right"
+      },
+      {
+       "id": "d-align-top",
+       "kind": "horizontal",
+       "line": "d-top"
+      },
+      {
+       "id": "d-align-left",
+       "kind": "vertical",
+       "line": "d-left"
+      },
+      {
+       "id": "d-width",
+       "kind": "length",
+       "line": "d-bottom",
+       "value": 10
+      },
+      {
+       "id": "d-height",
+       "kind": "length",
+       "line": "d-right",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude14",
+     "sketch": "sketch13",
+     "body": "body16",
+     "operation": "new",
+     "depth": 5,
+     "flip": false
+    },
+    {
+     "op": "sketch",
+     "id": "sketch17",
+     "plane": "wp16",
+     "points": [
+      {
+       "id": "e-a",
+       "xy": [
+        10.4,
+        9.8
+       ]
+      },
+      {
+       "id": "e-b",
+       "xy": [
+        20.7,
+        10.9
+       ]
+      },
+      {
+       "id": "e-c",
+       "xy": [
+        19.4,
+        20.3
+       ]
+      },
+      {
+       "id": "e-d",
+       "xy": [
+        9.5,
+        19.2
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "e-bottom",
+       "start": "e-a",
+       "end": "e-b"
+      },
+      {
+       "id": "e-right",
+       "start": "e-b",
+       "end": "e-c"
+      },
+      {
+       "id": "e-top",
+       "start": "e-c",
+       "end": "e-d"
+      },
+      {
+       "id": "e-left",
+       "start": "e-d",
+       "end": "e-a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "e-x0",
+       "kind": "coordinate",
+       "point": "e-a",
+       "axis": "x",
+       "value": 10
+      },
+      {
+       "id": "e-y0",
+       "kind": "coordinate",
+       "point": "e-a",
+       "axis": "y",
+       "value": 10
+      },
+      {
+       "id": "e-align-bottom",
+       "kind": "horizontal",
+       "line": "e-bottom"
+      },
+      {
+       "id": "e-align-right",
+       "kind": "vertical",
+       "line": "e-right"
+      },
+      {
+       "id": "e-align-top",
+       "kind": "horizontal",
+       "line": "e-top"
+      },
+      {
+       "id": "e-align-left",
+       "kind": "vertical",
+       "line": "e-left"
+      },
+      {
+       "id": "e-width",
+       "kind": "length",
+       "line": "e-bottom",
+       "value": 10
+      },
+      {
+       "id": "e-height",
+       "kind": "length",
+       "line": "e-right",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude18",
+     "sketch": "sketch17",
+     "body": "body20",
+     "operation": "new",
+     "depth": 5,
+     "flip": false
+    }
+   ],
+   "conditions": []
+  },
   "point_layout": {
    "format": "openphysics-cad",
    "version": 5,
@@ -2139,6 +2742,919 @@
    ],
    "title": "Two blocks that meet at one point, each bonded to the left-out plate: the unloaded one does not move",
    "expect_text": "A steel plate S (body3, 20 x 20 x 5 mm), P (body8) on its top at x 10 to 20, y 10 to 20 mm, and Q (body12) beside it at x 20 to 30, y 0 to 10 mm, z 0 to 5 mm: P and Q meet at one point, (20, 10, 5) mm, each bonded to S; a structural study of P and Q only; P held at x = 10 mm and loaded by 1 MPa on its top, Q held at x = 30 mm and unloaded: Q does not move (as LS3), order 1, 2 and 2 curved at h 2.5 mm."
+  },
+  {
+   "id": "LS6",
+   "status": "registered",
+   "steps": [
+    {
+     "op": "start",
+     "fixture": "pair_on_plate"
+    },
+    {
+     "op": "set_material",
+     "body": "body3",
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "density": 7850.0
+    },
+    {
+     "op": "set_material",
+     "body": "body8",
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "density": 7850.0
+    },
+    {
+     "op": "set_material",
+     "body": "body12",
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "density": 7850.0
+    },
+    {
+     "op": "set_interface",
+     "bodies": [
+      "body8",
+      "body12"
+     ],
+     "state": "separated"
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed",
+     "faces": [
+      "body8/extrude6/sketch5/side/b-left"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed",
+     "faces": [
+      "body12/extrude10/sketch9/side/c-right"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "pressure",
+     "faces": [
+      "body8/extrude6/sketch5/end"
+     ],
+     "pa": 1000000.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "pressure",
+     "faces": [
+      "body12/extrude10/sketch9/end"
+     ],
+     "pa": 1000000.0
+    },
+    {
+     "op": "run",
+     "label": "pair_on_plate-body8-o1",
+     "study": {
+      "kind": "structural",
+      "element_order": 1,
+      "bodies": [
+       "body8"
+      ]
+     },
+     "h_mm": 2.5
+    },
+    {
+     "op": "run",
+     "label": "pair_on_plate-body12-o1",
+     "study": {
+      "kind": "structural",
+      "element_order": 1,
+      "bodies": [
+       "body12"
+      ]
+     },
+     "h_mm": 2.5
+    },
+    {
+     "op": "run",
+     "label": "pair_on_plate-all-o1",
+     "study": {
+      "kind": "structural",
+      "element_order": 1,
+      "bodies": [
+       "body8",
+       "body12"
+      ]
+     },
+     "h_mm": 2.5,
+     "expect": {
+      "same_as_parts": {
+       "parts": {
+        "body8": "pair_on_plate-body8-o1",
+        "body12": "pair_on_plate-body12-o1"
+       },
+       "tol_rel": 1e-10
+      }
+     }
+    },
+    {
+     "op": "run",
+     "label": "pair_on_plate-body8-o2",
+     "study": {
+      "kind": "structural",
+      "element_order": 2,
+      "bodies": [
+       "body8"
+      ]
+     },
+     "h_mm": 2.5
+    },
+    {
+     "op": "run",
+     "label": "pair_on_plate-body12-o2",
+     "study": {
+      "kind": "structural",
+      "element_order": 2,
+      "bodies": [
+       "body12"
+      ]
+     },
+     "h_mm": 2.5
+    },
+    {
+     "op": "run",
+     "label": "pair_on_plate-all-o2",
+     "study": {
+      "kind": "structural",
+      "element_order": 2,
+      "bodies": [
+       "body8",
+       "body12"
+      ]
+     },
+     "h_mm": 2.5,
+     "expect": {
+      "same_as_parts": {
+       "parts": {
+        "body8": "pair_on_plate-body8-o2",
+        "body12": "pair_on_plate-body12-o2"
+       },
+       "tol_rel": 1e-10
+      }
+     }
+    },
+    {
+     "op": "run",
+     "label": "pair_on_plate-body8-o2c",
+     "study": {
+      "kind": "structural",
+      "element_order": 2,
+      "element_shape": "curved",
+      "bodies": [
+       "body8"
+      ]
+     },
+     "h_mm": 2.5
+    },
+    {
+     "op": "run",
+     "label": "pair_on_plate-body12-o2c",
+     "study": {
+      "kind": "structural",
+      "element_order": 2,
+      "element_shape": "curved",
+      "bodies": [
+       "body12"
+      ]
+     },
+     "h_mm": 2.5
+    },
+    {
+     "op": "run",
+     "label": "pair_on_plate-all-o2c",
+     "study": {
+      "kind": "structural",
+      "element_order": 2,
+      "element_shape": "curved",
+      "bodies": [
+       "body8",
+       "body12"
+      ]
+     },
+     "h_mm": 2.5,
+     "expect": {
+      "same_as_parts": {
+       "parts": {
+        "body8": "pair_on_plate-body8-o2c",
+        "body12": "pair_on_plate-body12-o2c"
+       },
+       "tol_rel": 1e-10
+      }
+     }
+    },
+    {
+     "op": "start",
+     "fixture": "point_layout"
+    },
+    {
+     "op": "set_material",
+     "body": "body3",
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "density": 7850.0
+    },
+    {
+     "op": "set_material",
+     "body": "body8",
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "density": 7850.0
+    },
+    {
+     "op": "set_material",
+     "body": "body12",
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "density": 7850.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed",
+     "faces": [
+      "body8/extrude6/sketch5/side/b-left"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed",
+     "faces": [
+      "body12/extrude10/sketch9/side/c-right"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "pressure",
+     "faces": [
+      "body8/extrude6/sketch5/end"
+     ],
+     "pa": 1000000.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "pressure",
+     "faces": [
+      "body12/extrude10/sketch9/end"
+     ],
+     "pa": 1000000.0
+    },
+    {
+     "op": "run",
+     "label": "point_layout-body8-o1",
+     "study": {
+      "kind": "structural",
+      "element_order": 1,
+      "bodies": [
+       "body8"
+      ]
+     },
+     "h_mm": 2.5
+    },
+    {
+     "op": "run",
+     "label": "point_layout-body12-o1",
+     "study": {
+      "kind": "structural",
+      "element_order": 1,
+      "bodies": [
+       "body12"
+      ]
+     },
+     "h_mm": 2.5
+    },
+    {
+     "op": "run",
+     "label": "point_layout-all-o1",
+     "study": {
+      "kind": "structural",
+      "element_order": 1,
+      "bodies": [
+       "body8",
+       "body12"
+      ]
+     },
+     "h_mm": 2.5,
+     "expect": {
+      "same_as_parts": {
+       "parts": {
+        "body8": "point_layout-body8-o1",
+        "body12": "point_layout-body12-o1"
+       },
+       "tol_rel": 1e-10
+      }
+     }
+    },
+    {
+     "op": "run",
+     "label": "point_layout-body8-o2",
+     "study": {
+      "kind": "structural",
+      "element_order": 2,
+      "bodies": [
+       "body8"
+      ]
+     },
+     "h_mm": 2.5
+    },
+    {
+     "op": "run",
+     "label": "point_layout-body12-o2",
+     "study": {
+      "kind": "structural",
+      "element_order": 2,
+      "bodies": [
+       "body12"
+      ]
+     },
+     "h_mm": 2.5
+    },
+    {
+     "op": "run",
+     "label": "point_layout-all-o2",
+     "study": {
+      "kind": "structural",
+      "element_order": 2,
+      "bodies": [
+       "body8",
+       "body12"
+      ]
+     },
+     "h_mm": 2.5,
+     "expect": {
+      "same_as_parts": {
+       "parts": {
+        "body8": "point_layout-body8-o2",
+        "body12": "point_layout-body12-o2"
+       },
+       "tol_rel": 1e-10
+      }
+     }
+    },
+    {
+     "op": "run",
+     "label": "point_layout-body8-o2c",
+     "study": {
+      "kind": "structural",
+      "element_order": 2,
+      "element_shape": "curved",
+      "bodies": [
+       "body8"
+      ]
+     },
+     "h_mm": 2.5
+    },
+    {
+     "op": "run",
+     "label": "point_layout-body12-o2c",
+     "study": {
+      "kind": "structural",
+      "element_order": 2,
+      "element_shape": "curved",
+      "bodies": [
+       "body12"
+      ]
+     },
+     "h_mm": 2.5
+    },
+    {
+     "op": "run",
+     "label": "point_layout-all-o2c",
+     "study": {
+      "kind": "structural",
+      "element_order": 2,
+      "element_shape": "curved",
+      "bodies": [
+       "body8",
+       "body12"
+      ]
+     },
+     "h_mm": 2.5,
+     "expect": {
+      "same_as_parts": {
+       "parts": {
+        "body8": "point_layout-body8-o2c",
+        "body12": "point_layout-body12-o2c"
+       },
+       "tol_rel": 1e-10
+      }
+     }
+    },
+    {
+     "op": "start",
+     "fixture": "four_blocks"
+    },
+    {
+     "op": "set_material",
+     "body": "body3",
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "density": 7850.0
+    },
+    {
+     "op": "set_material",
+     "body": "body8",
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "density": 7850.0
+    },
+    {
+     "op": "set_material",
+     "body": "body12",
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "density": 7850.0
+    },
+    {
+     "op": "set_material",
+     "body": "body16",
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "density": 7850.0
+    },
+    {
+     "op": "set_material",
+     "body": "body20",
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "density": 7850.0
+    },
+    {
+     "op": "set_interface",
+     "bodies": [
+      "body8",
+      "body12"
+     ],
+     "state": "separated"
+    },
+    {
+     "op": "set_interface",
+     "bodies": [
+      "body16",
+      "body20"
+     ],
+     "state": "separated"
+    },
+    {
+     "op": "set_interface",
+     "bodies": [
+      "body8",
+      "body16"
+     ],
+     "state": "separated"
+    },
+    {
+     "op": "set_interface",
+     "bodies": [
+      "body12",
+      "body20"
+     ],
+     "state": "separated"
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed",
+     "faces": [
+      "body8/extrude6/sketch5/side/b-left"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed",
+     "faces": [
+      "body12/extrude10/sketch9/side/c-right"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed",
+     "faces": [
+      "body16/extrude14/sketch13/side/d-left"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed",
+     "faces": [
+      "body20/extrude18/sketch17/side/e-right"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "pressure",
+     "faces": [
+      "body8/extrude6/sketch5/end"
+     ],
+     "pa": 1000000.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "pressure",
+     "faces": [
+      "body12/extrude10/sketch9/end"
+     ],
+     "pa": 1000000.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "pressure",
+     "faces": [
+      "body16/extrude14/sketch13/end"
+     ],
+     "pa": 1000000.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "pressure",
+     "faces": [
+      "body20/extrude18/sketch17/end"
+     ],
+     "pa": 1000000.0
+    },
+    {
+     "op": "run",
+     "label": "four_blocks-body8-o1",
+     "study": {
+      "kind": "structural",
+      "element_order": 1,
+      "bodies": [
+       "body8"
+      ]
+     },
+     "h_mm": 2.5
+    },
+    {
+     "op": "run",
+     "label": "four_blocks-body12-o1",
+     "study": {
+      "kind": "structural",
+      "element_order": 1,
+      "bodies": [
+       "body12"
+      ]
+     },
+     "h_mm": 2.5
+    },
+    {
+     "op": "run",
+     "label": "four_blocks-body16-o1",
+     "study": {
+      "kind": "structural",
+      "element_order": 1,
+      "bodies": [
+       "body16"
+      ]
+     },
+     "h_mm": 2.5
+    },
+    {
+     "op": "run",
+     "label": "four_blocks-body20-o1",
+     "study": {
+      "kind": "structural",
+      "element_order": 1,
+      "bodies": [
+       "body20"
+      ]
+     },
+     "h_mm": 2.5
+    },
+    {
+     "op": "run",
+     "label": "four_blocks-all-o1",
+     "study": {
+      "kind": "structural",
+      "element_order": 1,
+      "bodies": [
+       "body8",
+       "body12",
+       "body16",
+       "body20"
+      ]
+     },
+     "h_mm": 2.5,
+     "expect": {
+      "same_as_parts": {
+       "parts": {
+        "body8": "four_blocks-body8-o1",
+        "body12": "four_blocks-body12-o1",
+        "body16": "four_blocks-body16-o1",
+        "body20": "four_blocks-body20-o1"
+       },
+       "tol_rel": 1e-10
+      }
+     }
+    },
+    {
+     "op": "run",
+     "label": "four_blocks-body8-o2",
+     "study": {
+      "kind": "structural",
+      "element_order": 2,
+      "bodies": [
+       "body8"
+      ]
+     },
+     "h_mm": 2.5
+    },
+    {
+     "op": "run",
+     "label": "four_blocks-body12-o2",
+     "study": {
+      "kind": "structural",
+      "element_order": 2,
+      "bodies": [
+       "body12"
+      ]
+     },
+     "h_mm": 2.5
+    },
+    {
+     "op": "run",
+     "label": "four_blocks-body16-o2",
+     "study": {
+      "kind": "structural",
+      "element_order": 2,
+      "bodies": [
+       "body16"
+      ]
+     },
+     "h_mm": 2.5
+    },
+    {
+     "op": "run",
+     "label": "four_blocks-body20-o2",
+     "study": {
+      "kind": "structural",
+      "element_order": 2,
+      "bodies": [
+       "body20"
+      ]
+     },
+     "h_mm": 2.5
+    },
+    {
+     "op": "run",
+     "label": "four_blocks-all-o2",
+     "study": {
+      "kind": "structural",
+      "element_order": 2,
+      "bodies": [
+       "body8",
+       "body12",
+       "body16",
+       "body20"
+      ]
+     },
+     "h_mm": 2.5,
+     "expect": {
+      "same_as_parts": {
+       "parts": {
+        "body8": "four_blocks-body8-o2",
+        "body12": "four_blocks-body12-o2",
+        "body16": "four_blocks-body16-o2",
+        "body20": "four_blocks-body20-o2"
+       },
+       "tol_rel": 1e-10
+      }
+     }
+    },
+    {
+     "op": "run",
+     "label": "four_blocks-body8-o2c",
+     "study": {
+      "kind": "structural",
+      "element_order": 2,
+      "element_shape": "curved",
+      "bodies": [
+       "body8"
+      ]
+     },
+     "h_mm": 2.5
+    },
+    {
+     "op": "run",
+     "label": "four_blocks-body12-o2c",
+     "study": {
+      "kind": "structural",
+      "element_order": 2,
+      "element_shape": "curved",
+      "bodies": [
+       "body12"
+      ]
+     },
+     "h_mm": 2.5
+    },
+    {
+     "op": "run",
+     "label": "four_blocks-body16-o2c",
+     "study": {
+      "kind": "structural",
+      "element_order": 2,
+      "element_shape": "curved",
+      "bodies": [
+       "body16"
+      ]
+     },
+     "h_mm": 2.5
+    },
+    {
+     "op": "run",
+     "label": "four_blocks-body20-o2c",
+     "study": {
+      "kind": "structural",
+      "element_order": 2,
+      "element_shape": "curved",
+      "bodies": [
+       "body20"
+      ]
+     },
+     "h_mm": 2.5
+    },
+    {
+     "op": "run",
+     "label": "four_blocks-all-o2c",
+     "study": {
+      "kind": "structural",
+      "element_order": 2,
+      "element_shape": "curved",
+      "bodies": [
+       "body8",
+       "body12",
+       "body16",
+       "body20"
+      ]
+     },
+     "h_mm": 2.5,
+     "expect": {
+      "same_as_parts": {
+       "parts": {
+        "body8": "four_blocks-body8-o2c",
+        "body12": "four_blocks-body12-o2c",
+        "body16": "four_blocks-body16-o2c",
+        "body20": "four_blocks-body20-o2c"
+       },
+       "tol_rel": 1e-10
+      }
+     }
+    },
+    {
+     "op": "start",
+     "fixture": "pair_on_plate"
+    },
+    {
+     "op": "set_material",
+     "body": "body3",
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "density": 7850.0
+    },
+    {
+     "op": "set_material",
+     "body": "body8",
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "density": 7850.0
+    },
+    {
+     "op": "set_material",
+     "body": "body12",
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "density": 7850.0
+    },
+    {
+     "op": "set_interface",
+     "bodies": [
+      "body8",
+      "body12"
+     ],
+     "state": "separated"
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed",
+     "faces": [
+      "body8/extrude6/sketch5/side/b-left"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed",
+     "faces": [
+      "body12/extrude10/sketch9/side/c-right"
+     ]
+    },
+    {
+     "op": "run",
+     "label": "modes-body8-o1",
+     "study": {
+      "kind": "modes",
+      "count": 3,
+      "element_order": 1,
+      "bodies": [
+       "body8"
+      ]
+     },
+     "h_mm": 2.5
+    },
+    {
+     "op": "run",
+     "label": "modes-body12-o1",
+     "study": {
+      "kind": "modes",
+      "count": 3,
+      "element_order": 1,
+      "bodies": [
+       "body12"
+      ]
+     },
+     "h_mm": 2.5
+    },
+    {
+     "op": "run",
+     "label": "modes-all-o1",
+     "study": {
+      "kind": "modes",
+      "count": 6,
+      "element_order": 1,
+      "bodies": [
+       "body8",
+       "body12"
+      ]
+     },
+     "h_mm": 2.5,
+     "expect": {
+      "union_of": {
+       "runs": [
+        "modes-body8-o1",
+        "modes-body12-o1"
+       ],
+       "tol_rel": 1e-10,
+       "rounding_factor": 100
+      }
+     }
+    },
+    {
+     "op": "run",
+     "label": "modes-body8-o2",
+     "study": {
+      "kind": "modes",
+      "count": 3,
+      "element_order": 2,
+      "bodies": [
+       "body8"
+      ]
+     },
+     "h_mm": 2.5
+    },
+    {
+     "op": "run",
+     "label": "modes-body12-o2",
+     "study": {
+      "kind": "modes",
+      "count": 3,
+      "element_order": 2,
+      "bodies": [
+       "body12"
+      ]
+     },
+     "h_mm": 2.5
+    },
+    {
+     "op": "run",
+     "label": "modes-all-o2",
+     "study": {
+      "kind": "modes",
+      "count": 6,
+      "element_order": 2,
+      "bodies": [
+       "body8",
+       "body12"
+      ]
+     },
+     "h_mm": 2.5,
+     "expect": {
+      "union_of": {
+       "runs": [
+        "modes-body8-o2",
+        "modes-body12-o2"
+       ],
+       "tol_rel": 1e-10,
+       "rounding_factor": 100
+      }
+     }
+    }
+   ],
+   "title": "The listed bodies against each listed alone on the same model: equal at rounding",
+   "expect_text": "On the same model, so on the same mesh, a study listing bodies not joined to each other must give, body by body, what the study listing that body alone gives: each body's displacement at every node (vertices and, at order 2, edge nodes, matched by place), its von Mises stress in every tetrahedron, its strain energy and the reaction of each support on it, within 1e-10 of the largest (rounding); neither the mesh size nor the order enters. Each block is held at its outer face and loaded by 1 MPa on its top, each with a condition of its own (a condition on listed and left-out bodies is refused, version 16 section 18.4); order 1, 2 and 2 curved at h 2.5 mm. Three layouts: LS1's pair; LS5's blocks meeting at one point; and four blocks on a 20 x 20 mm plate, neighbours separated, all four meeting along one vertical edge and at one point on the plate, the plate left out. And LS1's pair's natural frequencies at order 1 and 2: the six of the pair are the three of P alone and the three of Q alone together, each within 1e-10, or 100 times the records' relative_rounding where that is larger."
   }
  ]
 }

@@ -120,6 +120,8 @@ class Record:
         self.modes = self.values.get("modes")
         self.f = [m["frequency_hz"] for m in self.modes] if self.modes else None
         self.u = arr(f["displacement_m"], "<f8", 3) if "displacement_m" in f else None
+        self.von_mises = arr(f["von_mises_pa"], "<f8") if "von_mises_pa" in f else None
+        self.edges = arr(f["quadratic_edges"], "<u4", 2).astype(np.int64) if "quadratic_edges" in f else None
 
     def energy(self, body=None):
         bodies = self.values["bodies"]
@@ -173,6 +175,19 @@ def check(rec, e, results, label):
                     judge(f"mode {k + 1}", err <= want["tol"]["rel"],
                           f"{rec.f[k]!r} Hz against mode {i + 1} of {want['run']} {single[i]!r} Hz, relative "
                           f"{err:.3e} (gate {want['tol']['rel']})")
+        elif key == "same_as_parts":
+            for body, run in want["parts"].items():
+                for name, ok, text in same_as_part(rec, results[run], body, want["tol_rel"]):
+                    judge(f"{body} {name} as {run}", ok, text)
+        elif key == "union_of":
+            parts = [results[r] for r in want["runs"]]
+            theirs = sorted(f for p in parts for f in p.f)
+            worst = max(m["relative_rounding"] for r in [rec, *parts] for m in r.modes)
+            gate = max(want["tol_rel"], want["rounding_factor"] * worst)
+            for k, (a, b) in enumerate(zip(rec.f, theirs, strict=True)):
+                judge(f"mode {k + 1}", abs(a / b - 1) <= gate,
+                      f"{a!r} Hz against {b!r} Hz of {' and '.join(want['runs'])} together, relative "
+                      f"{abs(a / b - 1):.3e} (gate {gate:.1e})")
         elif key == "as_main":
             # main's values at rounding on any machine; bit for bit (the digest) where asked, on the machine and
             # BLAS kernel the digests were taken on
@@ -188,6 +203,61 @@ def check(rec, e, results, label):
         else:
             raise AssertionError(key)
     return failed
+
+
+def _keys(rec, nodes):
+    return [tuple(np.round(rec.nodes[n] * 1e9).astype(np.int64)) for n in nodes]
+
+
+def same_as_part(rec, part, body, tol):
+    """Body by body, the listed run against the run listing that body alone: (name, ok, text) per quantity."""
+    out = []
+    mine = rec.tets[rec.regions == rec.names.index(body)]
+    theirs = part.tets[part.regions == part.names.index(body)]
+    out.append(("tetrahedra", len(mine) == len(theirs), f"{len(mine)} against {len(theirs)}"))
+    # displacement at the vertices, matched by place (each record numbers its own nodes)
+    nodes = np.unique(mine)
+    at = dict(zip(_keys(part, np.unique(theirs)), np.unique(theirs)))
+    keys = _keys(rec, nodes)
+    missing = sum(k not in at for k in keys)
+    out.append(("vertices", missing == 0, f"{len(nodes)} vertices, {missing} without a vertex at their place"))
+    if missing:
+        return out
+    ours, other = rec.u[nodes], part.u[[at[k] for k in keys]]
+    # at order 2, the edge nodes, matched by the places of their two vertices
+    if rec.edges is not None:
+        def edge_map(r, tets):
+            vs = set(np.unique(tets).tolist())
+            return {frozenset(_keys(r, e)): len(r.nodes) + i for i, e in enumerate(r.edges.tolist())
+                    if e[0] in vs and e[1] in vs}
+        em, et = edge_map(rec, mine), edge_map(part, theirs)
+        common = [k for k in em if k in et]
+        out.append(("edge nodes", len(common) == len(em) == len(et), f"{len(em)} and {len(et)}, {len(common)} alike"))
+        ours = np.vstack([ours, rec.u[[em[k] for k in common]]])
+        other = np.vstack([other, part.u[[et[k] for k in common]]])
+    scale = float(np.linalg.norm(other, axis=1).max())
+    off = float(np.linalg.norm(ours - other, axis=1).max())
+    out.append(("displacement", off <= tol * scale, f"largest difference {off:.3e} m of {scale:.3e} m (gate {tol})"))
+    # von Mises per tetrahedron, matched by its vertices' places
+    vm_of = {tuple(sorted(_keys(part, t))): v for t, v in zip(part.tets.tolist(), part.von_mises, strict=True)}
+    index = rec.names.index(body)
+    vm_mine = [(tuple(sorted(_keys(rec, t))), v)
+               for t, v, g in zip(rec.tets.tolist(), rec.von_mises, rec.regions, strict=True) if g == index]
+    found = [(v, vm_of[k]) for k, v in vm_mine if k in vm_of]
+    vscale = float(max(abs(b) for _, b in found)) if found else 0.0
+    voff = float(max(abs(a - b) for a, b in found)) if found else float("inf")
+    text = (f"{len(found)} of {len(vm_mine)} tetrahedra matched, largest difference {voff:.3e} Pa of {vscale:.3e} "
+            f"Pa (gate {tol})")
+    out.append(("von Mises", len(found) == len(vm_mine) and voff <= tol * vscale, text))
+    a, b = rec.energy(body), part.energy(body)
+    out.append(("strain energy", abs(a - b) <= tol * abs(b), f"{a!r} J against {b!r} J (gate {tol})"))
+    on_body = [c["id"] for c in rec.doc["conditions"] if all(f.startswith(body + "/") for f in c["faces"])]
+    for cid in on_body:
+        if cid in rec.values.get("reactions_n", {}):
+            ra, rb = np.asarray(rec.values["reactions_n"][cid]), np.asarray(part.values["reactions_n"][cid])
+            d, s_ = float(np.linalg.norm(ra - rb)), float(np.linalg.norm(rb))
+            out.append((f"reaction {cid}", d <= tol * s_, f"{ra.tolist()} N against {rb.tolist()} N (gate {tol})"))
+    return out
 
 
 def run_case(cid):
