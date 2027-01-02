@@ -60,9 +60,24 @@ class Problem:
     selects, paired with the master's coincident nodes; ``normal(x) -> (3, n)`` the slave surface's outward unit
     normal at points x (None: each triangle's own)."""
 
-    def __init__(self, nodes, tets, body, young, poisson, order=1):
+    def __init__(self, nodes, tets, body, young, poisson, order=1, edge_nodes=None):
+        """``edge_nodes``: at order 2, {(a, b): (3,) m} the place of each edge's middle node (a < b, vertex indices),
+        for curved elements (element_shape curved): the mesh is then scikit-fem's isoparametric MeshTet2 with those
+        nodes, and the contact is integrated over the curved six-node facets."""
         from skfem import Basis, ElementTetP1, ElementTetP2, ElementVector, MeshTet
         self.mesh = MeshTet(np.ascontiguousarray(np.asarray(nodes, float).T), np.ascontiguousarray(np.asarray(tets).T))
+        self.edge_pos = None
+        if order == 2 and edge_nodes is not None:
+            from dataclasses import replace
+
+            from skfem import MeshTet2
+            curved = MeshTet2.from_mesh(self.mesh)
+            doflocs = curved.doflocs.copy()
+            nv = self.mesh.p.shape[1]
+            for e, (a, b) in enumerate(curved.edges.T.tolist()):
+                doflocs[:, nv + e] = edge_nodes[(min(a, b), max(a, b))]
+            self.mesh = replace(curved, doflocs=doflocs)
+            self.edge_pos = {k: np.asarray(v, float) for k, v in edge_nodes.items()}
         self.body = np.asarray(body)
         self.young = np.asarray(young, float)[self.body]
         self.poisson = np.asarray(poisson, float)[self.body]
@@ -153,7 +168,7 @@ class Problem:
             a, b, c = corners[:, j]
             pts = [p[:, a], p[:, b], p[:, c]]
             if self.order == 2:
-                pts += [(p[:, a] + p[:, b]) / 2, (p[:, b] + p[:, c]) / 2, (p[:, c] + p[:, a]) / 2]
+                pts += [self._middle(a, b), self._middle(b, c), self._middle(c, a)]
             pts = np.array(pts)
             ds, js = s_tree.query(pts)
             dm, jm = m_tree.query(pts)
@@ -162,10 +177,12 @@ class Problem:
             nodes_of.append((sx[js], mx[jm]))
             points.append(pts)
         points = np.array(points)                                # (F, 3 or 6, 3)
-        part = None
+        part, hat = None, None
         if facet_normal is not None:
             normals = np.repeat(tri_normal[:, None, :], points.shape[1], axis=1)
-            part = self._weighed(points[:, :3], area, tri_normal, facet_normal)
+            part = self._weighed(points[:, :3], area, tri_normal, facet_normal,
+                                 six=points if self.edge_pos is not None else None)
+            hat = self._hat
         elif normal is None:
             normals = np.repeat(tri_normal[:, None, :], points.shape[1], axis=1)
         else:
@@ -173,10 +190,16 @@ class Problem:
             n = np.asarray(normal(flat), float).T
             normals = (n / np.linalg.norm(n, axis=1, keepdims=True)).reshape(points.shape)
         self.contacts.append({"facets": facets, "area": area, "corners": corners, "nodes": nodes_of,
-                              "normals": normals, "facet_normals": tri_normal, "part": part,
+                              "normals": normals, "facet_normals": tri_normal, "part": part, "hat": hat,
                               "slave": slave, "master": master})
 
-    def _weighed(self, corners, area, tri_normal, facet_normal):
+    def _middle(self, a, b):
+        a, b = int(a), int(b)
+        if self.edge_pos is not None:
+            return self.edge_pos[(min(a, b), max(a, b))]
+        return (self.mesh.p[:, a] + self.mesh.p[:, b]) / 2
+
+    def _weighed(self, corners, area, tri_normal, facet_normal, six=None):
         """Per facet (F, 3, nodes, 3): the integral over the straight facet of psi_a N_c n, psi_a the hat of its
         vertex a, N_c the shape function of its node c at the study's order, n the callback's normal at each point of
         a 36-point collapsed Gauss rule (exact to degree 10 where n is constant)."""
@@ -193,11 +216,27 @@ class Problem:
         else:
             shape = bary
         q = len(weight)
-        pts = np.einsum("qc,fci->fqi", bary, corners).reshape(-1, 3)
-        own = np.repeat(tri_normal, q, axis=0)
+        if six is None:
+            pts = np.einsum("qc,fci->fqi", bary, corners).reshape(-1, 3)
+            da = np.outer(area, weight)                                   # (F, q) the area weight of each point
+            own = np.repeat(tri_normal, q, axis=0)
+        else:
+            # curved six-node facets: x(xi) = sum N_c X_c, dA = |x_1 x x_2| dxi over the reference triangle (area 1/2)
+            l0 = bary[:, 0]
+            d1 = np.column_stack([1 - 4 * l0, 4 * l1 - 1, 0 * l0, 4 * (l0 - l1), 4 * l2, -4 * l2])
+            d2 = np.column_stack([1 - 4 * l0, 0 * l0, 4 * l2 - 1, -4 * l1, 4 * l1, 4 * (l0 - l2)])
+            quad = np.column_stack([l0 * (2 * l0 - 1), l1 * (2 * l1 - 1), l2 * (2 * l2 - 1), 4 * l0 * l1, 4 * l1 * l2,
+                                    4 * l2 * l0])
+            pts = np.einsum("qc,fci->fqi", quad, six).reshape(-1, 3)
+            cross = np.cross(np.einsum("qc,fci->fqi", d1, six), np.einsum("qc,fci->fqi", d2, six))
+            cross *= np.sign(np.einsum("fqi,fi->fq", cross, tri_normal))[..., None]
+            jac = np.linalg.norm(cross, axis=-1)
+            da = 0.5 * weight[None, :] * jac
+            own = (cross / jac[..., None]).reshape(-1, 3)
         n = np.asarray(facet_normal(pts.T, own.T, np.repeat(corners, q, axis=0)), float).T
         n = (n / np.linalg.norm(n, axis=1, keepdims=True)).reshape(len(corners), q, 3)
-        return np.einsum("f,q,qa,qc,fqi->faci", area, weight, bary, shape, n)
+        self._hat = np.einsum("fq,qa->fa", da, bary)                      # each corner's hat integral (m2)
+        return np.einsum("fq,qa,qc,fqi->faci", da, bary, shape, n)
 
     def contact_rows(self):
         """The weighted-gap matrix (rows: the slave vertices of every contact, in order), each row's weight (m2, the
@@ -216,7 +255,7 @@ class Problem:
                         vertex.append(int(v))
                         which.append(k)
                     r = row_of[key]
-                    weight[r] += c["area"][j] / 3
+                    weight[r] += c["area"][j] / 3 if c["hat"] is None else c["hat"][j, i_local]
                     for n_local in range(weights.shape[1]):
                         if c["part"] is None:
                             wn = c["area"][j] * weights[i_local, n_local] * c["normals"][j, n_local]
