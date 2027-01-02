@@ -373,7 +373,8 @@ in closed form, from the worker's values of that surface (below). A free-form fa
 normal would come from a patch through the face's edge nodes, which order 1 does not have. At order 1 it takes the
 outward normal of the slave's face triangle, as a mesh with no CAD face under it does, with `W-CONTACT-P1-CURVED`
 (section 11.9). At order 2 it takes the normal of the slave's six-node face, which follows the CAD face where the study
-curves its elements, and no warning.
+curves its elements, with no warning; on straight elements that face is flat and the record carries
+`W-CONTACT-FACETS`.
 
 **One normal per CAD face.** A contact area can span several faces of the slave (a pin on a hole's wall and floor, a
 stepped pin, a rounded edge, two parts touching in two holes), and each face has its own normal. The server takes the
@@ -402,7 +403,8 @@ tolerance in effect, or 10⁻⁶ of the face's size where that is larger, of its
 curve tolerance: a spline face the kernel holds as a loosely fitted torus has its points, or at least its edges' points,
 on the spline, up to the fit's distance off the torus); otherwise, and for a face the worker
 gives no values, the face takes its triangles' outward normals, as a free-form face does, with
-`W-CONTACT-P1-CURVED` at order 1. The run is not refused for it. This catches another face's surface given to a face
+`W-CONTACT-P1-CURVED` at order 1 and `W-CONTACT-FACETS` at order 2 on straight elements. The run is not refused
+for it. This catches another face's surface given to a face
 whatever the mesh's size. Why: one cylinder fitted to all the points of a pin in a blind hole (quarter model, h 2 mm)
 missed them by 9.2 mm and tilted the floor's normal by up to 86°; the run passed at order 1 with 22 GPa and a 0.028 mm
 overlap where about 20 MPa and none are right. Surfaces fitted to the points were dropped for the worker's values: a
@@ -527,7 +529,8 @@ only when the study solves a contact pair:
 - `overlaps` keeps naming separated pairs only; a contact pair is never in it, nor a pair with a body the study leaves
   out (version 16 section 18.5), whose other side is not in the mesh.
 - `values.warnings`: `{"code", "message"}`, only when there are any, with the codes of `mechanics.contact3d`:
-  `W-CONTACT-COARSE`, `W-CONTACT-PRESSURE` and `W-CONTACT-P1-CURVED` (section 11.9).
+  `W-CONTACT-COARSE`, `W-CONTACT-PRESSURE` and `W-CONTACT-P1-CURVED`, and `{"code", "message", "params"}` for
+  `W-CONTACT-FACETS` (section 11.9).
 - The works: `load_work_j` still equals `stress_work_j`, since the contact's work `∫ p g dA` is zero by the conditions;
   that work is kept as `contact_work_j`, the check of `p g = 0`.
 - `field.contacts`: per contact tag, `{"nodes", "pressure_pa", "gap_m"}`: the slave vertices of its contact area
@@ -601,7 +604,17 @@ it is treated.
   a core in a ring under outside pressure they were up to 19 to 21 % off Lamé's pressure with 32 segments round the
   circle and 5 to 8 % with 128, where order 2 was within 1.4 to 1.7 % with straight edges and 0.3 to 0.4 % with curved
   ones at 32. The message says that the total force and the contact area can be trusted, and that order 2 gives the
-  pressure. It is given whatever the mesh, since the segments a user would need are not known before the run.
+  pressure. It is given whatever the mesh, since the segments a user would need are not known before the run;
+- `W-CONTACT-FACETS`, from the server, with `params` `{"pair", "faces"}` (the pair's tag and the slave's CAD faces, in
+  the contact's order): curved faces of a pair, free-form ones included, that took their triangles' normals at order 2
+  on straight elements (section 11.5: a free-form face, no surface values, or points off the worker's surface by more
+  than the curve tolerance), one warning per pair, after the others, in pair order. The message says that these faces
+  are solved with their triangles' directions, that the largest contact pressure can be far off, and that curved
+  elements give it. Why: measured on the same models with the worker's normals and with the triangles' forced, against
+  curved elements, the largest pressure went from 1.3 to 34 % off on a torus in its groove (h 2 mm), from 4.0 to 20 %
+  on a ball in its seat (h 3 mm) and from 1.2 to 5.2 % on a pin with a 0.2 mm fillet (h 5 mm); on curved elements the
+  two normals differed by less than 1 % on all seven shapes tried, so there is no warning there, and order 1 keeps
+  `W-CONTACT-P1-CURVED`.
 
 There is no warning or refusal for a missed contact. The pairs are the coincident vertices of the split mesh from the
 start (section 11.2), so every point of a contact area is paired before the solve and none can be missed; an overlap
@@ -609,8 +622,9 @@ between the paired vertices, where the pressure is linear and the conditions hol
 `max_overlap_mm` measures (section 11.8). The engine of `mechanics.contact3d`, which finds its pairs by a search on
 non-matching meshes, is the one that needs them.
 
-A contact area in which every slave vertex presses gives none of these but `W-CONTACT-P1-CURVED`, which a curved
-face solved at order 1 gives however much of it presses (case CT5). The counts were measured at order 1; whether
+A contact area in which every slave vertex presses gives none of these but `W-CONTACT-P1-CURVED` and
+`W-CONTACT-FACETS`, which a curved face solved at order 1, or with its triangles' normals on straight second-order
+elements, gives however much of it presses (case CT5). The counts were measured at order 1; whether
 they hold at order 2 is measured before the warnings are given there (section 11.14).
 
 ### 11.10 Size, memory and time
