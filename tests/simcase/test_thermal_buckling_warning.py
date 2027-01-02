@@ -255,3 +255,25 @@ def test_a_round_tube_is_not_judged_as_a_strip(monkeypatch, radius, wall, length
                                      supports={"z0": "fixed", "z1": "fixed"})
     found = told(solved(data), "W-CHECK-FAILED")
     assert bool(found) is said and all("as in a tube" in note.message for note in found)
+
+
+@pytest.mark.parametrize("legs", [2, 3])
+def test_strips_between_end_walls_are_not_one_section(monkeypatch, legs):
+    """Copper strips of 100 x 10 x 0.5 mm side by side, joined by walls at their ends only, buckle at 4.9 K each. Where the check is too
+    large it says so at 20 K."""
+    from galerkin import kernels
+    from galerkin.kernels import BucklingTooLarge
+
+    def large(*a, **k):
+        raise BucklingTooLarge("too large", False)
+    monkeypatch.setattr(kernels, "thermal_buckling", large)
+    data = strip(rise=20)
+    wall = {"type": "box", "material": "copper", "ymin": 0, "ymax": 10}
+    data["geometry"]["components"]["strip"].update(
+        domain={"xmin": 0, "xmax": 101, "ymin": 0, "ymax": 10, "zmin": 0, "zmax": 5},
+        features=[{**wall, "name": f"leg{k}", "xmin": 0, "xmax": 101, "zmin": z, "zmax": z + .5}
+                  for k, z in enumerate(np.linspace(0, 4.5, legs))]
+        + [{**wall, "name": name, "xmin": x, "xmax": x + .5, "zmin": 0, "zmax": 5} for name, x in (("first", 0), ("last", 100.5))])
+    data["physics"]["stress"].update(prescribed_temperature={"x0": "320 K", "x1": "320 K"}, supports={"x0": "fixed", "x1": "fixed"})
+    [note] = told(solved(data), "W-CHECK-FAILED")
+    assert float(re.search(r"at about ([\d.]+) times", note.message)[1]) < .5

@@ -325,30 +325,64 @@ def test_a_narrow_strip_that_runs_into_a_wide_plate():
     assert found and .0005 < found[0].thickness < .001
 
 
-def square_tube(length, side, wall):
-    """A square tube along x, and a compression of 0.1 % in it."""
-    block = box_mesh(1, 1, 1, 30, 10, 10)
+def frame(length, side, wall, keep, long=60):
+    """Part of a square tube along x, and a compression of 0.1 % in it: ``keep(x, y, z)`` of the middles of its cells, in parts of
+    its length and of its side. Its walls are one cell thick and its sides ten cells wide."""
+    block = box_mesh(1, 1, 1, long, 10, 10)
     lines = np.concatenate([[0], np.linspace(wall, side - wall, 9), [side]])
-    at = np.rint(block.nodes*[30, 10, 10]).astype(int)
-    nodes = np.column_stack((at[:, 0]*length/30, lines[at[:, 1]], lines[at[:, 2]]))
-    middle = np.abs(nodes[block.tets].mean(axis=1)[:, 1:] - side/2).max(axis=1)
-    used, cells = np.unique(block.tets[middle > side/2 - wall], return_inverse=True)
+    at = np.rint(block.nodes*[long, 10, 10]).astype(int)
+    nodes = np.column_stack((at[:, 0]*length/long, lines[at[:, 1]], lines[at[:, 2]]))
+    middle = nodes[block.tets].mean(axis=1)
+    on_wall = np.abs(middle[:, 1:] - side/2).max(axis=1) > side/2 - wall
+    used, cells = np.unique(block.tets[on_wall & keep(middle[:, 0]/length, *(middle[:, 1:]/side).T)], return_inverse=True)
     mesh = Mesh3D(nodes[used], cells.reshape(-1, 4))
     stress = np.zeros((mesh.num_tets, 3, 3))
     stress[:, 0, 0] = -1e-3*117e9
-    return mesh, stress
+    return thin_parts(mesh, stress=stress, youngs_modulus=117e9)[0].factor
 
 
 @pytest.mark.parametrize("length, side, wall, column", [(.3, .01, .001, True), (.3, .04, .0004, False)])
 def test_the_estimate_of_a_tube_is_that_of_its_section(length, side, wall, column):
     """A strip 1 mm thick and 300 mm long buckles at 0.04 times this compression, a square tube of that wall at 5 times: as a column
     of its second moment. A wide one buckles in its walls first, as plates 4 pi^2 / 12 (1 - nu^2) (t / b)^2."""
-    mesh, stress = square_tube(length, side, wall)
-    first = thin_parts(mesh, stress=stress, youngs_modulus=117e9)[0]
     inner, outer = side - 2*wall, side
     expected = (4*math.pi**2*(outer**4 - inner**4)/12/(outer**2 - inner**2)/length**2 if column
                 else 4*math.pi**2/12/(1 - .34**2)*(wall/side)**2)/1e-3
-    assert .5*expected < first.factor < 1.1*expected
+    assert .5*expected < frame(length, side, wall, lambda x, y, z: x > -1) < 1.1*expected
+
+
+@pytest.mark.parametrize("keep", [
+    lambda x, y, z: (z > .9) | (z < .1) | (x < .02) | (x > .98),                          # two strips between end walls
+    lambda x, y, z: (z > .9) | (z < .1) | (y > .9) & ((x < .02) | (x > .98)),              # joined on one side only
+    lambda x, y, z: (z > .9) | (z < .1) | (np.abs(x*4 % 1 - .5) < .04) | (x < .02) | (x > .98),      # rungs between them
+    lambda x, y, z: (z > .9) | (z < .1) | (y > .9) | (x < .02) | (x > .98),               # a channel
+    lambda x, y, z: ~((z > .9) & (np.abs(x - .5) < .01) & (np.abs(y - .5) < .3)),           # a hole one cell long in one wall
+    lambda x, y, z: (np.abs(x - .5) > .1) | (np.abs(y - .5) > .3) & (np.abs(z - .5) > .3),     # four corners left at windows
+    lambda x, y, z: (z > .9) | (z < .1) | (y > .9) | (y < .1) & (np.abs(x - .8) > .05)])     # a side wall with a gap
+def test_what_is_not_closed_all_along_is_judged_as_strips(keep):
+    """What the legs, the rungs and the edges of a window do by themselves comes first."""
+    assert frame(.1, .005, .0005, keep) < 1
+
+
+def test_three_strips_and_a_tube_with_a_fin_are_judged_as_strips():
+    for keep in (lambda y, z: (np.abs(z - .5) > .4) | (np.abs(z - .5) < .05), lambda y, z: (np.abs(z - .5) > .4) | (y < .2)):
+        block = box_mesh(.1, .01, .01, 50, 10, 20)
+        middle = block.nodes[block.tets].mean(axis=1)
+        x, y, z = middle[:, 0]/.1, middle[:, 1]/.01, middle[:, 2]/.01
+        used, cells = np.unique(block.tets[keep(y, z) | (x < .02) | (x > .98)], return_inverse=True)
+        mesh = Mesh3D(block.nodes[used], cells.reshape(-1, 4))
+        stress = np.zeros((mesh.num_tets, 3, 3))
+        stress[:, 0, 0] = -1e-3*117e9
+        assert thin_parts(mesh, stress=stress, youngs_modulus=117e9)[0].factor < 1
+    block = box_mesh(.1, .02, .005, 50, 40, 10)                                 # a closed box of 5 mm and a fin of 15 mm
+    _, y, z = (block.nodes[block.tets].mean(axis=1)*1e3).T
+    for fin in (False, True):
+        used, cells = np.unique(block.tets[(y < 5) & ((y < .5) | (y > 4.5) | (z < .5) | (z > 4.5)) | fin & (z < .5)], return_inverse=True)
+        mesh = Mesh3D(block.nodes[used], cells.reshape(-1, 4))
+        stress = np.zeros((mesh.num_tets, 3, 3))
+        stress[:, 0, 0] = -1e-3*117e9
+        factor = thin_parts(mesh, stress=stress, youngs_modulus=117e9)[0].factor
+        assert factor < 1 if fin else factor > 5
 
 
 def test_an_arch_is_a_strip():
