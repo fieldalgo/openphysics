@@ -158,6 +158,24 @@ def test_what_was_written_in_part_is_solved_again(tmp_path):
     same(out, line(tmp_path, given))
 
 
+def test_the_document_of_a_folder_is_written_once_and_whole(tmp_path, monkeypatch):
+    """A process can be killed at any moment: a model.json that was there in part would make the sweep that of another document."""
+    from simcase import results_common
+    given, out, write, seen = strip([0.05, 0.1]), tmp_path / "out", results_common.write_model_json, []
+
+    def watched(doc, path):
+        seen.append((Path(path).relative_to(out).as_posix(), (out / "model.json").exists()))
+        write(doc, path)
+    monkeypatch.setattr(results_common, "write_model_json", watched)
+    stamp = []
+    ended(out, given, 1)
+    stamp.append((out / "model.json").stat().st_mtime_ns)
+    resumed(out, given)
+    assert [s for s in seen if not s[0].startswith("point_")] == [("model.json.new", False)]
+    assert (out / "model.json").stat().st_mtime_ns == stamp[0] and (out / "model.json").read_bytes() == given.encode("utf-8")
+    assert not list(out.glob("*.new"))
+
+
 def test_a_sweep_with_nothing_left_solves_nothing(tmp_path):
     given = strip([0.05, 0.1])
     out = line(tmp_path, given)
