@@ -41,9 +41,10 @@ def order_refusal(study):
     order = int(study.get("element_order", 1))
     if order == 2:
         return None
-    return structure_refusal("buckling_order", "A buckling study needs second-order elements: first-order tetrahedra are "
-                             "too stiff in bending and give load factors far too high for slender and thin parts. Set "
-                             "the study's element order to 2.", element_order=order)
+    # section 17.4's words, exactly
+    return structure_refusal("buckling_order", "Buckling is solved with second-order elements only: first-order elements "
+                             "are far too stiff in bending, so their buckling loads are too high, by 4 % to more than four "
+                             "times on slender and thin parts. Set the element order to 2.", element_order=order)
 
 
 def displacement_refusal(model, study):

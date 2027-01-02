@@ -328,3 +328,11 @@ def test_a_young_modulus_table_is_refused_as_section_17_3_says():
 def test_a_load_of_zero_is_no_load_before_meshing():
     refusal = checked_of(document(pressure_pa=0.0))["refusal"]
     assert refusal["params"] == {"reason": "buckling_no_load"}, refusal
+
+
+def test_the_order_refusal_says_section_17_4_s_words():
+    doc = document()
+    doc["studies"][0]["element_order"] = 1
+    assert checked_of(doc)["refusal"]["refused"] == (
+        "Buckling is solved with second-order elements only: first-order elements are far too stiff in bending, so their "
+        "buckling loads are too high, by 4 % to more than four times on slender and thin parts. Set the element order to 2.")
