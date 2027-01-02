@@ -413,32 +413,38 @@ behaviour above.
   - **`wall_velocity`** gives `U_t` (default 0).
   - A slip length below h/10 warns, because the mesh does not resolve it.
 - **`contact_angle`** `{slip-wall tag: θ_e}`, the static contact angle measured through the inside phase.
-  - The projected normal is fixed (`n . n_w = −cos θ_e`) at the wall dofs near the interface whose closest point
-    of the contour is a contact point or on its ray, where that value is exact. Under the arc it is left free.
+  - The projected normal is fixed at the wall dofs near the interface (`n . n_w = −cos θ_e`).
   - `p2_closest` adds, at each contact point, the ray that leaves the domain at θ_e.
   - It is not combined with the Marangoni options.
-  - **Limit: two drops merging on a wall are not confirmed.** Two 60° caps with bases 0.04 apart merge at step 20
-    and break up at the wall at step 41 (18 contact points, area +28% by t = 0.4). When the number of contact points
-    on a wall falls, the run warns once with `CONTACT_MERGE_WARNING`: from there the result is not confirmed.
-  - **Limit: a drop whose angle must change is confirmed only between about 60° and 110°.** Caps started at their own
-    angle hold their shape, and so do drops moving by up to 20° inside that range. Drops that must move further, or
-    outside it, can break up at the wall instead, with more contact points than drops.
-    - Measured on `crossed_mesh(32, 16, 2, 1)`, a cap of area 0.045π, μ 0.1, σ 1, `navier_slip` 0.1, to t = 0.4:
-      68° and 100° at rest, 90° → 70°, and 75° on a finer mesh and with a viscosity ratio of 2 end within 2% of the
-      circular cap and 1.7° of θ_e. 90° → 105° keeps its shape but changes its area by 0.32%.
-    - The same setup breaks from 90° to 45° at step 26, 90° to 50° at step 20, 90° to 120° at step 16, 90° to 128°
-      at step 14, and 120° to 135° at step 42.
+  - **Limit: no angle is guaranteed, not even within 60–110°.** The interface can break up at the wall, with more
+    contact points than drops. In the review, 30 runs with random start and target angles within 60–110° gave 23
+    whole, 6 broken and 1 unfinished. The broken ones mostly started far from the target: 150° → 60°, 90° and 110°;
+    135° → 75°; 45° → 75°; 40° → 60°, 90° and 110°; 124° → 70°; 118° → 83°; 110° → 64°; and 60° → 110° with a slip
+    length of 0.5.
+  - **Limit: two drops merging on a wall are not confirmed.** Two 60° caps with bases 0.04 apart merge at step 21
+    and break up at step 60 (20 contact points, area +30% by t = 0.4). When the number of contact points on a wall
+    falls, the run warns once with `CONTACT_MERGE_WARNING`: from there the result is not confirmed.
+  - **Caps started at their own angle hold their shape only within 60–110°.** In the review (area 0.045π, μ 0.1,
+    σ 1, `navier_slip` 0.1) 30°, 60° and 110° caps held at n = 16, and 120° and 130° at n = 24. Caps of 120°, 130°
+    and 150° broke at n = 16 (steps 67, 9 and 39), 135° and 150° at n = 24 (steps 13 and 23), and a 130° cap of area
+    0.12π at n = 16 (step 19).
+  - **Drops that must change angle** break more often. On `crossed_mesh(32, 16, 2, 1)` (n = 32) with the same fluids,
+    90° → 45° breaks at step 19, 90° → 120° at step 11, and 120° → 135° at step 35.
     - Cause (post hoc, not fixed): the ray at θ_e breaks the 90° → 45° drop, which spreads whole without it. The
-      120° → 135° drop breaks without the ray as well, so the ray is not the only cause. Leaving the wall dofs under
-      the arc free (above) did not stop any break.
+      120° → 135° drop breaks without the ray as well, so the ray is not the only cause.
+    - The wall value of registration amendment 3, item 3 (fixed only where the closest point is a contact point or
+      on the ray) was tried and not taken: it stopped no break, and the broken 45° and 135° runs changed their area
+      by +14% and +13% instead of under 1%.
+  - **Warnings.**
     - An angle outside 60–110° warns at the start with `CONTACT_ANGLE_RANGE_WARNING`.
-    - A curve within 2h of the wall that sags more than 0.02 h from its chords warns with `CONTACT_SAG_WARNING`, once
-      per wall. The runs above that held their shape stayed at or below 0.0088 h. It came before the break in every
-      broken run but one: 90° → 45° at step 11, 90° → 50° at 16, 90° → 120° at 6, 90° → 128° at 3, and the merged
-      caps at 31. For 120° → 135° it came at step 58, 16 steps after the break.
+    - More contact points on a wall than twice the inside regions touching it warns once, at that step, with
+      `CONTACT_BREAK_WARNING`: do not use the results after it. A drop that comes down onto the wall adds a region and
+      two points, and merging lowers both, so neither warns.
+    - A curve within 2h of the wall that sags more than 0.1 h from its chords warns with `CONTACT_SAG_WARNING`, once
+      per wall. The review's whole runs reached 0.019 h. This warning comes late: at step 99 for 90° → 45° (broken at
+      19) and 104 for 120° → 135° (broken at 35), and not within the 20 steps of 90° → 120°. A limit of 0.02 h came
+      before the breaks but leaves no margin over the whole runs.
     - Count the contact points in `contact_lines` against the number of drops.
-  - The review's caps at 30, 60, 120 and 150° above, and its 60°, 75° and 110° caps, ran before the wall rule of
-    this section; on it, 60°, 75° and 110° caps still hold their shape.
 - **Marangoni.** `surface_tension_temperature_derivative` (σ_T), `reference_temperature` and a prescribed
   `temperature(x, y, t)`, read at each step's new time, give `sigma(T) = sigma0 + sigma_T (T − T_ref)`.
   - The band mean of σ goes through the balanced force.
@@ -493,7 +499,9 @@ again:
 | MA2a | Pendse–Esmaeeli cell, equal properties | u∞ = 2u(64) − u(32) within 2.5%; L2 at 64 ≤ 5%, order ≥ 0.8 | −0.27%; 0.70%, order 1.48: met |
 | MA2b | The same, μ1/μ2 = 2, k1/k2 = 0.5 | as MA2a | u∞ −0.19%: met. **L2 at 64 5.62%, order 0.35: registered, not met** |
 | MA2d | MA2b's cell with σ0 = 100 (the interface balance reached), n = 32, t_end = 0.1 s | ratios at y = ∓0.5 within 2% of 1; L2 ≤ 3.5% | 1.0041 and 0.9986: met. **L2 4.24%: registered, not met**. On this engine: 1.0026 and 1.0001, met; **L2 4.41%, not met** |
-| W-a spreading (WA2, WA3) | a semicircle moving to 60° and 120° | b and H within 2% of the cap at R/h = 20 | WA2 at R/h = 10, 60°: not evaluated (over its 3 h budget at step 20 of 630). **Drops that change angle break up at the wall: registered, not met** |
+| W-a spreading (WA2, WA3), WB2 | a semicircle moving to 60° and 120°; the same with Navier slip | b and H within 2% of the cap at R/h = 20 | WA2 at R/h = 10, 60°, on the engine with the wall value below: over its 3 h budget at step 20 of 630, not evaluated. The rest not run. **Drops that change angle break up at the wall: registered, not met** |
+| W-a wall value (amendment 3, item 3) | n · n_w = −cos θ_e only where the closest point is a contact point or on its ray | to be used for every W-a run | tried: stopped no break, and broken runs changed their area by up to +14%. **Not taken: registered, not met** |
+| Sag limit 0.02 h (post hoc) | the sag warning before the break | quiet on whole runs, before every break | before the breaks seen, but the review's whole runs reached 0.019 h. **No margin: registered, not met**; the limit stays 0.1 h |
 | W-a (other), WB2, WB3, MA2c, MB3, MB4, MA3, MA4 | the static contact angle, moving contact lines, the permeable cell, the coupled case, migrating drops | registered | not run |
 
 **MA2b and MA2d, the miss (post hoc).**
