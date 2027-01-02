@@ -1027,6 +1027,8 @@ away from it."을 덧붙입니다. 바디마다 제 재료와 견주므로, 강�
 **`W-BUCKLING-BELOW-LOAD`.** 첫 계수가 1보다 작으면 부품은 주어진 하중보다 작은 하중에서 좌굴합니다. `{"code":
 "W-BUCKLING-BELOW-LOAD", "message", "params": {"factor"}}`이고, 말은 "The first buckling factor is <λ>: the part buckles at
 <λ> times the loads given, below the loads themselves."입니다. 거절이 아니라 경고이며, 답은 여전히 답입니다.
+말은 <λ>를 유효숫자 네 자리로 적되, 그러면 1로 찍힐 때는 더 많은 자리로 적습니다. 위의 <s>와 <y>도 0.1 MPa까지 적되,
+<s>가 <y>와 같게 찍힐 때는 더 많은 자리로 적습니다. `params`는 반올림하지 않은 수를 담습니다.
 
 ### 17.7 기록
 
