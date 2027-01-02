@@ -204,7 +204,7 @@ def test_contact_angle_outside_the_confirmed_range_warns():
 
 def test_a_sagging_curve_at_the_contact_wall_warns_once(monkeypatch):
     """The sag warning's path: 90 -> 120 degrees breaks up at step 11 (a third contact point); its near-wall sag passes
-    0.02 h at step 5 (lab). The limit is lowered here to reach it in 6 steps. A cap held at 75 degrees gives no
+    0.02 h at step 5. The limit is lowered here to reach it in 6 steps. A cap held at 75 degrees gives no
     warning (test_contact_angle_outside_the_confirmed_range_warns)."""
     monkeypatch.setattr(ls, "CONTACT_SAG_LIMIT", 0.02)
     found = [m for m in _wall_cap(90.0, 120.0, 6) if "sags" in m]
@@ -213,7 +213,7 @@ def test_a_sagging_curve_at_the_contact_wall_warns_once(monkeypatch):
 
 def test_a_break_at_the_contact_wall_warns_at_its_step():
     """More contact points than twice the inside regions touching the wall: 90 -> 128 degrees gets more than two
-    contact points for one drop at step 9 (lab, B5), and the warning names that step's time; a 75 degree cap stays
+    contact points for one drop at step 9, and the warning names that step's time; a 75 degree cap stays
     quiet (above)."""
     dt = 0.45*np.sqrt((1/16)**3/(2*np.pi))
     found = [m for m in _wall_cap(90.0, 128.0, 9) if m.startswith("the interface broke up")]
