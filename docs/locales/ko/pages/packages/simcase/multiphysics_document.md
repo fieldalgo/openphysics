@@ -176,6 +176,9 @@ u_y = σ_xx = σ_xy = 0, du_x/dx = α(1 + ν)ΔT/(1 − ν),
 같습니다. 전류가 요소에 비해 급하게 꺾이는 것도 2D와 3D 모두 전기 항목에서 `W-CURRENT-RESOLUTION`으로
 경고합니다([언제](electric_steady3d.md#전류에-비해-거친-메시)).
 
+3D에서는 물체가 모서리나 꼭짓점으로만 열을 넘길 때 열 항목도 `W-CONTACT-WITHOUT-AREA`로 경고합니다
+([언제](thermal_steady3d.md#모서리나-꼭짓점으로만-닿은-물체)).
+
 메시가 전류의 열에 비해 너무 굵으면 열 항목에서 경고합니다.
 [`joule.steady2d`](thermal_regions2d.md#얇은-층에서-생기는-열)가 자기 열에 대해 경고하는 것과 같습니다:
 `physics.<heat>.heat_source_density`의 `W-SOURCE-RESOLUTION`(`the coupled heat source in region …

@@ -1,0 +1,7 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/simcase/test_heat_contact.py": 15.0
+  }
+ }
+}

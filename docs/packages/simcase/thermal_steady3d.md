@@ -324,7 +324,7 @@ body's box with the right names, a part of the box) and the ones taken.
 | `physics.<name>.natural_convection` | `{boundary name: {"heat_transfer_coefficient": "<W/(m² K)>", "ambient_temperature": "<K>", "reference_temperature_difference": "<K>", "exponent": <number in [0, 1]>}}`, the names as for `convection`: heat leaves at h (T − T∞) per area with h = h_ref (\|T − T∞\| / ΔT_ref)^n. `reference_temperature_difference` (ΔT_ref) defaults to `"1 K"`, `exponent` (n) to 0.25 (laminar). Absent or `{}`: no natural convection. [Details](thermal_steady_boundary2d.md#radiation-and-natural-convection) |
 | `physics.<name>.heat_source_density` | one value, or `{key: value}`. A key is a region string of the [selector rules](geometry_document.md#selector-rules-frozen): a named region selection (meshloom route), a region name, or a feature id (the regions it owns; a `layers` id: all its layers). Every key names whole regions. To heat one layer, give it a `region` (`{"name": "top", "material": "Si", "region": "Si_top"}`). Absent: no source |
 | `physics.<name>.enclosure_radiation` | `{boundary name: {"emissivity": <number in [0, 1]>, "ambient_temperature": "<K>"}}`, the names as for `radiation`: the listed faces exchange radiation with each other and the surroundings ([radiation exchange between surfaces](thermal_enclosure_radiation.md)); at most 3000 listed faces. Absent or `{}`: none |
-| `physics.<name>.accept` | `{code: reason}`: acknowledges the `W-SOURCE-RESOLUTION` and `W-CONDUCTIVITY-RESOLUTION` warnings of the run, so that `run --strict` passes them |
+| `physics.<name>.accept` | `{code: reason}`: acknowledges the `W-SOURCE-RESOLUTION`, `W-CONDUCTIVITY-RESOLUTION` and [`W-CONTACT-WITHOUT-AREA`](#bodies-that-meet-along-an-edge-or-at-a-point) warnings of the run, so that `run --strict` passes them |
 | `physics.<name>.preconditioner` | `"diagonal"` (default) or `"amg"`: what preconditions the iteration of a large model. [Below](#large-models-and-the-amg-preconditioner) |
 | `physics.<name>.check_resolution` | `true` (default) or `false`: whether the [mesh check](#mesh-check) is made; `false` leaves one `I-HEAT-RESOLUTION-SKIPPED` line |
 | `materials.<m>.thermal_conductivity` | the conductivity of every region whose material is `m`: one value, three [along the material axes](#conductivity-along-the-material-axes), or a [temperature table](thermal_conductivity_table.md) (k(T), solved by Newton) |
@@ -826,6 +826,47 @@ error of 2.5 %, with the error of linear elements taken to fall as the size. The
 - `physics.<name>.accept`: `{"W-HEAT-RESOLUTION": "<reason>"}` acknowledges the warning.
 - The check costs one quadratic solve on the same mesh: about a quarter of the run's time in the median over 180 chips, at most 1.1 times it.
   Its memory is the limit, as above.
+
+## Bodies that meet along an edge or at a point
+
+Two bodies that touch along an edge or at a point only have no area in common for heat to pass. Linear elements share nodes there and
+let heat through all the same, by an amount that depends on the mesh. A copper block of 4 × 4 × 2 mm heated with 1e7 W/m³, whose only own cooling is the radiation
+of one side, and which touches a cold block along one edge, came out 1.6 K warm; without that heat it is 671 K warm.
+The run then warns with `W-CONTACT-WITHOUT-AREA` at `physics.<name>`, with the two regions, the place and what the temperatures would be
+with the contact open. Do not use the temperatures of such an answer: let the bodies overlap or share a face there, or leave a gap. The
+answer itself is what it was without the warning.
+
+- **What is a contact** is decided as [for a current](electric_steady3d.md#conductors-that-meet-along-an-edge-or-at-a-point): the
+  tetrahedra around every node and edge must be joined by faces, and a material that conducts more than 20 times less does not join
+  them. A body that touches a face of fixed temperature along an edge or at a point counts too.
+- **Whether it matters** is found by solving the same problem once more on the same mesh with the contact open, each body with nodes of
+  its own. The run warns where a body's mean temperature, or the highest or the lowest temperature, then moves by more than 2 % of the span. In
+  a [transient](thermal_transient3d.md) run this is asked at every time.
+- **A body that nothing else holds.** Where a body has no fixed temperature, convection or radiation of its own, a steady problem with
+  the contact open has no answer, and the run warns with those words.
+- **Beside a poor conductor** the contact cannot be opened. There the run warns where more than 1 % of the heat that one of the parts
+  exchanges with the outside goes over it. Contacts beside something that conducts 5 to 20 times less are not told and can be wrong, as
+  [the table for a current](electric_steady3d.md#conductors-that-meet-along-an-edge-or-at-a-point) shows.
+- It takes one more solve where there is such a contact. Without one it took 0.15 s in a run of 26 s (319,881 tetrahedra) and no more memory. `W-HEAT-RESOLUTION` is then not given: smaller elements do not mend it.
+- `thermal.transient3d`, `mechanics.transient_thermoelastic3d` and the heat entries of a [multiphysics document](multiphysics_document.md), with a
+  current before them, in a loop (once, at its end) or in a transient study, warn alike. **Not checked:** the heat of `joule.steady3d`,
+  `joule.transient3d` and `mechanics.thermoelastic3d` on its own, `thermal.conjugate3d`, and every 2D heat.
+- `physics.<name>.accept`: `{"W-CONTACT-WITHOUT-AREA": "<reason>"}` acknowledges it.
+
+Checks H1 to H11, fixed before the code ([`tests/simcase/test_heat_contact.py`](../../../tests/simcase/test_heat_contact.py); measured on Linux x86-64,
+2027-01-02). The truth of H2 and H3 is a mesh with the contacts open that the test builds itself. H5, H8, H10 and H11 are met too: one warning in each
+kind of chain, the name of a fixed face met along its edge, the words and `accept`, and 6 of 6 faults put in on purpose found.
+
+| Check | Case | Threshold | Measured |
+|---|---|---|---|
+| H1 the case that was found | the two blocks at 1, 0.5 and 0.25 mm, the hot one cooled by radiation, natural convection or convection; alone and with the stress | warned each time, at the edge | 9 of 9, and with the stress |
+| H2 random boxes, steady | 2 to 4 boxes on a grid, random sources and sinks: 181 with a body's mean more than 5 % of the span off; 24 within 0.5 % | all warned; none warned | 181; 0 |
+| H2 no answer without the contact | 37 more of these documents | told | 34; the other 3 have one temperature all through, and no heat |
+| H3 random boxes, transient | the same through 8 steps: 49 more than 5 % off at some time; 12 within 0.5 % at all | all warned; none warned | 49; 0 |
+| H4 shipped examples | the 7 documents that solve 3D heat this way | no warning | none |
+| H6 the answers | the arrays and summaries of the 7 examples, and the arrays of a warned run | the same bits | the same |
+| H7 cost without a contact | 319,881 tetrahedra, steady; 5 steps | 5 % more time and memory | 0.6 % and 0; 0.5 % and 0 |
+| H9 a poor conductor beside it | a checkerboard, 10 and 100 times poorer | no; yes | no; yes |
 
 ## In a multiphysics document
 

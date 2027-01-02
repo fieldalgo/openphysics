@@ -331,6 +331,34 @@ def solve_transient_thermal3d(doc, mesh, verbose=True):
     return _solve(doc, mesh, route, built, 0.0, verbose)
 
 
+def conductivity_of(doc, mesh, arguments):
+    """``f(temperature of the cells (T,)) -> (T,) or (T, 3, 3)`` W/(m K): the conductivity of each cell of ``arguments``."""
+    from .thermal_conductivity_table import is_table, table_arrays
+    regions, table = np.asarray(mesh.regions), thermal3d._region_materials(doc, mesh)
+    given = arguments["thermal_conductivity"]
+    written = {r: doc.si["materials"][table[r]]["thermal_conductivity"] for r in mesh.region_names if r in table}
+    tables = {r: table_arrays(k) for r, k in written.items() if is_table(k)}
+    plain = {r: np.asarray(given[r], dtype=float) for r in mesh.region_names if r in written and r not in tables}
+    directional = any(k.ndim for k in plain.values())
+
+    def at(temperature):
+        out = np.zeros((len(regions), 3, 3) if directional else len(regions))
+        for i, r in enumerate(mesh.region_names):
+            cells = regions == i
+            k = np.interp(temperature[cells], *tables[r]) if r in tables else plain.get(r, np.array(0.0))
+            out[cells] = (np.multiply.outer(k, np.eye(3)) if k.ndim < 2 else k) if directional else k
+        return out
+    return at
+
+
+def per_cell(mesh, source, midpoint):
+    """(T,) W/m^3 of the ``heat_source_density`` of galerkin's transient solve in the interval of ``midpoint``."""
+    value = source(midpoint) if callable(source) else source
+    if isinstance(value, dict):
+        value = np.array([float(value.get(r, 0.0)) for r in mesh.region_names])[np.asarray(mesh.regions)]
+    return np.broadcast_to(np.asarray(0.0 if value is None else value, dtype=float), (mesh.num_tets,))
+
+
 def _solve(doc, mesh, route, built, t_mesh, verbose, given=None, switches=None):
     """``given``: further arguments of galerkin's solve, the heat of a current that a multiphysics document couples in;
     ``switches``: the times at which that heat is switched (the document's own window when None)."""
@@ -349,8 +377,22 @@ def _solve(doc, mesh, route, built, t_mesh, verbose, given=None, switches=None):
     if refusal is not None:
         raise refusal
     times = [float(t) for t in kwargs.get("time", ())]
+    given = dict(given or {})
+    from . import heat_contact
+    conducts = conductivity_of(doc, solver_mesh, kwargs)
+    watch, sources = heat_contact.Watch(solver_mesh, thermal3d.prescribed_faces(doc, mesh, built), conducts(
+        np.full(solver_mesh.num_tets, kwargs["initial_temperature"][0])), kwargs), []
+    if watch and "interval_iteration" in given:            # the heat that a loop ends with in each interval
+        iteration = given["interval_iteration"]
+
+        def remembering(index, start, attempt):
+            def noted(density):
+                sources[index:] = [density]
+                return attempt(density)
+            return iteration(index, start, noted)
+        given["interval_iteration"] = remembering
     try:
-        solution = solve_transient_heat_3d(solver_mesh, **{**kwargs, **(given or {})})
+        solution = solve_transient_heat_3d(solver_mesh, **{**kwargs, **given})
     except DocumentError:                              # of the coupled current
         raise
     except HeatNewtonError as exc:
@@ -367,6 +409,11 @@ def _solve(doc, mesh, route, built, t_mesh, verbose, given=None, switches=None):
                                 solver_mesh, times)
         raise (refusal or thermal3d.solver_refusal(name, PHYSICS, exc)) from exc
     t_solve = time.perf_counter() - t0
+    if watch:
+        written = given.get("heat_source_density", kwargs.get("heat_source_density"))
+        capacity = np.array([kwargs["volumetric_heat_capacity"][r] for r in solver_mesh.region_names])[np.asarray(solver_mesh.regions)]
+        watch.history(doc, solution, conducts, capacity,
+                      (lambda k: sources[k]) if sources else lambda k: per_cell(solver_mesh, written, 0.5 * (times[k] + times[k + 1])))
     from . import convection_corner
     convection_corner.flag(doc, solver_mesh, kwargs, solution.temperature)
     from galerkin.transient_heat3d import uniform_shift_terms

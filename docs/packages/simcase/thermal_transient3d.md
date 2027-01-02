@@ -54,7 +54,7 @@ result.save("out/")                                   # summary.json, fields.npz
 | `physics.<name>.prescribed_temperature` | `{boundary name: temperature}`, constant in time; it must equal `initial_temperature`. Default `{}` |
 | `physics.<name>.heat_source_density` | W/m³; the keys of [thermal.steady3d](thermal_steady3d.md#keys) |
 | `physics.<name>.heat_source_window` | `["t_on", "t_off"]`, such as `["1 s", "3 s"]`, with t_on < t_off. Both ends must be study times. The source is on in the intervals inside the window and off elsewhere. Absent: always on |
-| `physics.<name>.accept` | `{code: reason}`: acknowledges the `W-TIME-STEP` and `W-TRANSIENT-OVERSHOOT` warnings of the run, so that `run --strict` passes them |
+| `physics.<name>.accept` | `{code: reason}`: acknowledges the `W-TIME-STEP`, `W-TRANSIENT-OVERSHOOT` and `W-CONTACT-WITHOUT-AREA` warnings of the run, so that `run --strict` passes them |
 | `physics.<name>.inward_heat_flux` | `{boundary name: flux}`, W/m², positive into the body, constant |
 | `physics.<name>.convection` | `{boundary name: {"heat_transfer_coefficient": h, "ambient_temperature": T_a}}`, h ≥ 0, constant |
 | `physics.<name>.radiation` | `{boundary name: {"emissivity": ε, "ambient_temperature": T_∞}}`, ε a bare number in [0, 1], T_∞ > 0 K, constant: the faces lose ε σ (T⁴ − T_∞⁴) per area ([radiation](#radiation)) |
@@ -391,6 +391,8 @@ level, not an accuracy guarantee.
 
 ## Limitations
 
+- Bodies that meet along an edge or at a point only let heat through that depends on the mesh; `W-CONTACT-WITHOUT-AREA`
+  [tells of it](thermal_steady3d.md#bodies-that-meet-along-an-edge-or-at-a-point), once for the run.
 - A refusal of the solve quotes galerkin's sentence as galerkin gives it. That sentence may name
   the solver's arguments and regions rather than the document's paths and materials (for example
   `electrical_conductivity['background']` for the material of the component's background).

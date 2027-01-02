@@ -1501,7 +1501,12 @@ def _solve(doc, mesh, route, built, t_mesh, verbose, direct=True, element_source
                                 solver_mesh)
         raise (refusal or solver_refusal(name, PHYSICS, exc)) from exc
     t_solve = time.perf_counter() - t0
-    from . import conductivity_resolution, source_resolution
+    from . import conductivity_resolution, heat_contact, source_resolution
+
+    def contact(into):
+        heat_contact.Watch(solver_mesh, prescribed_faces(doc, mesh, built), solution.thermal_conductivity, kwargs).steady(into, solution, how)
+    if not looped:                         # a loop is told once, when it has converged (``_coupling_settled``)
+        contact(doc)
     source_resolution.flag(doc, solver_mesh, kwargs, solution.temperature)
     if element_source is not None:
         _flag_coupled_source(doc, mesh, solver_mesh, built, kwargs, solution.temperature, looped)
@@ -1514,6 +1519,7 @@ def _solve(doc, mesh, route, built, t_mesh, verbose, direct=True, element_source
                                dict(entry.get("prescribed_temperature") or {}), entry.get("check_resolution", True))
     result = Thermal3DRunResult(doc, mesh, solution, route, kwargs, by_key,
                                 {"mesh": t_mesh, "solve": t_solve}, built)
+    result.look_at_contacts = contact if looped else None
     from .thermal import hottest_lines, in_celsius, source_lines
     printed = [doc.summary(),
                f"temperature: {solution.temperature.min():.6g} K to {solution.temperature.max():.6g} K"
@@ -1602,6 +1608,11 @@ def _coupling_solve(state, inputs, verbose):
                                          unit="K", name="temperature")}
 
 
+def _coupling_settled(result, feeding, history, tolerance, relaxation):
+    """The heat of the last iteration over contacts without an area, told once for the loop."""
+    result.look_at_contacts(result.doc)
+
+
 def _coupling_check(view, name, coupled, materials):
     from physmat.units import Diagnostic
 
@@ -1622,7 +1633,8 @@ def _coupling():
                         outputs=frozenset({"temperature"}),
                         # the heat of a current is not relaxed in a loop: the temperature is, so that the heat solve
                         # is always given the heat of the last electric solve
-                        as_sent=frozenset({"heat_source_density"}), start=_coupling_start)
+                        as_sent=frozenset({"heat_source_density"}), start=_coupling_start,
+                        settled=_coupling_settled)
 
 
 def _finish(doc, result, printed, verbose, again):
@@ -1652,6 +1664,8 @@ class Thermal3DRunResult:
     heat_rate_rule = HEAT_RATE_RULE
     #: the ``rectangle_mesh_check.FieldCheck`` of ``results.mesh_check``
     mesh_check = None
+    #: ``f(document)``: the check of ``heat_contact``, left for the end of a loop
+    look_at_contacts = None
 
     def __init__(self, doc, mesh, solution, route, inputs, by_key, timings, built=None):
         self.doc = doc

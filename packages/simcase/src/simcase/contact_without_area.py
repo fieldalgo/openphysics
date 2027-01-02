@@ -73,6 +73,14 @@ class Contacts:
         self.first, self.second = order[same], order[same + 1]                            # side numbers, ``corners`` to a cell
         self._kept, self._sorted, self._bodies, self._slopes, self._level = {}, {}, {}, None, None
         self._ends = {}
+        #: the sides of the terminals of a mesh of tetrahedra, as ``side_keys``, where they are known; otherwise a side whose corners all lie
+        #: on terminals is taken for one, which in a body one cell thick can be a side between two of them
+        self.terminal_sides = None
+
+    def side_keys(self, faces):
+        """(F,) one number for each of ``faces`` (F, 3), whatever the order of its nodes."""
+        faces = np.sort(np.asarray(faces, dtype=np.int64).reshape(-1, 3), axis=1)
+        return (faces[:, 2] * self.n + faces[:, 1]) * self.n + faces[:, 0]
 
     def at(self, joined=None, joining=None):
         """``[(keys, width, label, mine, broken, rows)]`` of what the cells ``joined`` leave open, which the cells ``joining`` may
@@ -154,7 +162,7 @@ class Contacts:
                 alone[(at * corners + f % corners)[at >= 0]] = False
             sides = np.flatnonzero(alone)
             held = self.cells[rows[sides // corners]][np.arange(len(sides))[:, None], on_side[sides % corners]]
-            sides = sides[taken[held].all(axis=1)]
+            sides = sides[taken[held].all(axis=1) if self.terminal_sides is None else np.isin(self.side_keys(held), self.terminal_sides)]
             self._ends[here] = rows, one, two, left, right, (sides // corners)[:, None] * corners + on_side[sides % corners]
         rows, one, two, left, right, faces = self._ends[here]
         near = joining[rows]
@@ -251,6 +259,53 @@ class Contacts:
         scale[lone] = largest if carried is None else np.maximum(rounds[lone], IDLE * largest)
         return scale[body]
 
+    def crossings(self, level, brought, terminals, skip, fixed):
+        """``(node, crossing, describe, holders)`` of the contacts without an area at one of the ``levels``: the nodes, what goes over at
+        each, ``describe(k) -> ((key, width, cell, cell), terminal or None)`` of one of them as ``place`` takes it, and ``holders``
+        ``(place in node, cell)``, a cell of every group that meets there. ``brought`` (cells, corners): what each cell brings to the
+        balance of its corners (``nodal``), ``fixed`` (N,) the nodes where something else enters it. See ``weight``."""
+        n, corners, parted = self.n, self.corners, np.zeros(self.n, dtype=bool)
+        places, group, cell, node, name = self._bare(level, terminals, skip)
+        if len(cell):
+            yield (node, np.abs(_sums(group, brought.ravel()[places], len(cell))),
+                   lambda k: ((int(node[k]), corners, int(cell[k]), int(cell[k])), name[k]), (np.arange(len(cell)), cell))
+        for keys, width, label, mine, broken, rows in self.at(*level):
+            opened = np.unique(keys[mine[broken]])
+            if width == corners:
+                parted[opened] = True
+                opened = opened[~fixed[opened]]
+                ends = [(opened, brought[rows].ravel())]
+            else:
+                one, other = opened // n, opened % n
+                free = ~(parted[one] | parted[other])
+                opened, one, other = opened[free], one[free], other[free]
+                ends = [(opened[~fixed[end]], brought[:, _EDGES[:, k]].ravel()) for k, end in enumerate((one, other))]
+            for which, (chosen, gives) in enumerate(ends):
+                if not len(chosen):
+                    continue
+                touched = np.flatnonzero(np.isin(keys, chosen))                       # all holders, good conductors or not
+                must = level[0][rows[touched // width]]
+                group, of = np.unique(np.stack([keys[touched], label[touched]], axis=1), axis=0, return_inverse=True)
+                of = of.ravel()
+                good = np.bincount(of, weights=must) > 0                              # groups of those that must be joined
+                amount = np.where(good, np.abs(_sums(of, gives[touched], 0)), 0.0)
+                place = np.searchsorted(chosen, group[:, 0])
+                most = np.zeros(len(chosen))
+                np.maximum.at(most, place, amount)
+                crossing = np.bincount(place, weights=amount, minlength=len(chosen)) - most
+                if width == corners:                                                  # more than two groups: half of in and out
+                    crossing = np.minimum(crossing, np.bincount(place, weights=amount, minlength=len(chosen)) / 2)
+
+                def describe(k, chosen=chosen, group=group, good=good, amount=amount, of=of, must=must, touched=touched):
+                    sides = np.flatnonzero((group[:, 0] == chosen[k]) & good)
+                    sides = sides[np.argsort(-amount[sides], kind="stable")[:2]]
+                    return (int(chosen[k]), width,
+                            *(int(rows[touched[np.flatnonzero((of == g) & must)[0]] // width]) for g in sides)), None
+                held = np.flatnonzero(must)
+                held = held[np.unique(of[held], return_index=True)[1]]
+                yield (chosen if width == corners else (chosen // n, chosen % n)[which], crossing, describe,
+                       (place[of[held]], rows[touched[held] // width]))
+
     def weight(self, conductivity, current_density, terminals, *, skip=None, rounds=False):
         """``(share, region, region, point, None)`` of the contact that matters most in a solved conduction, or None: the share of a
         terminal's current (``_scales``) that goes over the contacts of one body. Where a conductor meets a terminal, and not another
@@ -279,48 +334,13 @@ class Contacts:
             fixed[nodes] = True
         found = None
         for level in levels:
-            over, worst, parted, end = np.zeros(n), (0.0,), np.zeros(n, dtype=bool), None
-            places, group, cell, node, name = self._bare(level, terminals, skip)
-            if len(cell):
-                crossing = np.abs(_sums(group, brought.ravel()[places], len(cell)))
+            over, worst, end = np.zeros(n), (0.0,), None
+            for node, crossing, describe, _holders in self.crossings(level, brought, terminals, skip, fixed):
                 np.add.at(over, node, crossing)
                 k = int(np.argmax(crossing))
-                worst, end = (float(crossing[k]), int(node[k]), corners, int(cell[k]), int(cell[k])), name[k]
-            for keys, width, label, mine, broken, rows in self.at(*level):
-                opened = np.unique(keys[mine[broken]])
-                if width == corners:
-                    parted[opened] = True
-                    opened = opened[~fixed[opened]]
-                    ends = [(opened, brought[rows].ravel())]
-                else:
-                    one, other = opened // n, opened % n
-                    free = ~(parted[one] | parted[other])
-                    opened, one, other = opened[free], one[free], other[free]
-                    ends = [(opened[~fixed[end]], brought[:, _EDGES[:, k]].ravel()) for k, end in enumerate((one, other))]
-                for which, (chosen, gives) in enumerate(ends):
-                    if not len(chosen):
-                        continue
-                    touched = np.flatnonzero(np.isin(keys, chosen))                       # all holders, good conductors or not
-                    must = level[0][rows[touched // width]]
-                    group, of = np.unique(np.stack([keys[touched], label[touched]], axis=1), axis=0, return_inverse=True)
-                    of = of.ravel()
-                    good = np.bincount(of, weights=must) > 0                              # groups of those that must be joined
-                    amount = np.where(good, np.abs(_sums(of, gives[touched], 0)), 0.0)
-                    place = np.searchsorted(chosen, group[:, 0])
-                    most = np.zeros(len(chosen))
-                    np.maximum.at(most, place, amount)
-                    crossing = np.bincount(place, weights=amount, minlength=len(chosen)) - most
-                    if width == corners:                                                  # more than two groups: half of in and out
-                        crossing = np.minimum(crossing, np.bincount(place, weights=amount, minlength=len(chosen)) / 2)
-                    node = chosen if width == corners else (chosen // n, chosen % n)[which]
-                    np.add.at(over, node, crossing)
-                    k = int(np.argmax(crossing))
-                    if crossing[k] > worst[0]:
-                        sides = np.flatnonzero((group[:, 0] == chosen[k]) & good)
-                        sides = sides[np.argsort(-amount[sides], kind="stable")[:2]]
-                        worst = (float(crossing[k]), int(chosen[k]), width,
-                                 *(int(rows[touched[np.flatnonzero((of == g) & must)[0]] // width]) for g in sides))
-                        end = None
+                if crossing[k] > worst[0]:
+                    (key, *cells), end = describe(k)
+                    worst = float(crossing[k]), key, *cells
             if not worst[0] > 0:
                 continue
             scale = self._scales(level[0], currents, nodes_of, carried)
