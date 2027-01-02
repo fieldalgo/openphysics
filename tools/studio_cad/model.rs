@@ -146,7 +146,7 @@ impl Model {
     fn reply(&self, pair_areas: bool) -> Result<Value, Error> {
         let ids: Vec<&str> = self.ids.iter().map(String::as_str).collect();
         let mut reply = self.reply.clone();
-        reply["contacts"] = plc::contacts_json(&self.meeting, &ids, &|k, f| self.names[k][f].clone(), pair_areas);
+        reply["contacts"] = plc::contacts_json(&self.meeting, &ids, &|k, f| self.names[k][f].clone(), pair_areas, &self.bodies, &placement::in_contact);
         // --face-geometry (cad_document_v16.md section 10): each row of a plane, cylinder, cone or sphere
         if placement::FACE_GEOMETRY.load(std::sync::atomic::Ordering::Relaxed) {
             for (k, (body, entry)) in self.bodies.iter().zip(reply["bodies"].as_array_mut().into_iter().flatten()).enumerate() {

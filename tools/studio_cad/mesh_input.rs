@@ -138,6 +138,10 @@ impl MeshInput {
     /// The reply kept for this request with the document's conditions, or `None`: no entry, one that does not
     /// check out, or a condition on a face the model does not have, which the replay then refuses.
     pub fn take(&self, fixed: &[FixedTemperature], others: &[String]) -> Option<Value> {
+        // a pair in contact writes its faces' surfaces into the reply (protocol 12), which the key does not follow
+        if super::placement::any_in_contact() {
+            return None;
+        }
         let bytes = step::cache_get(&self.dir, &self.name)?;
         put_conditions(read(&bytes)?, fixed, others)
     }
@@ -146,7 +150,7 @@ impl MeshInput {
     /// (`step::commit_cache`): only a model that has a meshing input, only when nothing was cut short for
     /// time, and only if `take` would give it back to the byte.
     pub fn keep(&self, reply: &Value, fixed: &[FixedTemperature], others: &[String]) {
-        if reply["ok"] != json!(true) || reply.get("plc").is_none() || step::is_unsure() {
+        if reply["ok"] != json!(true) || reply.get("plc").is_none() || step::is_unsure() || super::placement::any_in_contact() {
             return;
         }
         let entry = sealed(MAGIC, cleared(reply.clone()).to_string().as_bytes());

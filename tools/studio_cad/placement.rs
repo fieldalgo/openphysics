@@ -189,6 +189,22 @@ fn geometry(body: &kernel::Body) -> Result<Vec<Option<Geometry>>, Error> {
 /// `--face-geometry` (cad_document_v16.md section 10): face-table rows carry their surface's geometry.
 pub static FACE_GEOMETRY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
+/// The pairs of bodies whose interface state is `contact` (cad_document_v17.md section 11), by their IDs in name order,
+/// set once from the request's document: their contacts carry their faces' surfaces (protocol 12, plc::contacts_json).
+/// The document, not the kept model, holds them, as a change of an interface state changes no geometry.
+pub static CONTACT_PAIRS: std::sync::OnceLock<std::collections::BTreeSet<(String, String)>> = std::sync::OnceLock::new();
+
+/// Whether the pair of bodies `a` and `b` is in contact ([`CONTACT_PAIRS`]).
+pub fn in_contact(a: &str, b: &str) -> bool {
+    let key = if a <= b { (a.to_string(), b.to_string()) } else { (b.to_string(), a.to_string()) };
+    CONTACT_PAIRS.get().is_some_and(|pairs| pairs.contains(&key))
+}
+
+/// Whether the request's document has a pair in contact.
+pub fn any_in_contact() -> bool {
+    CONTACT_PAIRS.get().is_some_and(|pairs| !pairs.is_empty())
+}
+
 /// What `--face-geometry` adds to version 13's geometry of face `face`: a cylinder's radius, a cone's half
 /// angle, a sphere's centre and radius (the centre moved by `motion`).
 fn added(body: &kernel::Body, face: usize, motion: Option<&Motion>) -> Option<Value> {

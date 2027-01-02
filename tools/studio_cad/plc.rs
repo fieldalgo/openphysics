@@ -1476,6 +1476,60 @@ pub fn each_at_once<T: Send>(n: usize, f: impl Fn(usize) -> T + Sync) -> Vec<T> 
     slots.into_iter().map(|m| m.into_inner().unwrap_or_else(std::sync::PoisonError::into_inner).expect("every slot filled")).collect()
 }
 
+/// Worker protocol 12 (cad_document_v17.md section 11): the exact surface of face `face` of `body` for a pair in
+/// contact, its values as the kernel holds them (in the body's own place, which for an assembly is its instance's), with
+/// `outward` +1 where the body's outward normal at `at`, a point on the face, points along the surface's own normal (away
+/// from the axis of a cylinder or cone, from the centre of a sphere, from the tube's centre circle of a torus) and -1
+/// where it points the other way (a hole). A plane or a free-form face gives its kind alone, as the face table names it.
+pub fn contact_surface(body: &kernel::Body, face: usize, at: Option<Vec3>) -> Value {
+    use kernel::{FaceSurface as S, FaceSurfaceKind as K};
+    let v = |p: Vec3| json!([p.x, p.y, p.z]);
+    let sub = |a: Vec3, b: Vec3| add(a, scale(b, -1.));
+    let radial = |w: Vec3, a: Vec3| sub(w, scale(a, dot(w, a)));
+    // the sign of the body's outward normal against the surface's own normal there, or null where either is not found
+    let outward = |own: &dyn Fn(Vec3) -> Vec3| -> Value {
+        let Some(q) = at else { return Value::Null };
+        match body.face_normal_at(face, q) {
+            Ok(Some(n)) => {
+                let d = dot(n, own(q));
+                if d > 0. { json!(1) } else if d < 0. { json!(-1) } else { Value::Null }
+            }
+            _ => Value::Null,
+        }
+    };
+    match kernel::face_surface_kind(body, face) {
+        K::Analytic(S::Cylinder { origin, axis, radius }) => {
+            let a = axis.vec();
+            json!({"kind": "cylinder", "origin_mm": v(origin), "axis": v(a), "radius_mm": radius,
+                "outward": outward(&|q| radial(sub(q, origin), a))})
+        }
+        K::Analytic(S::Cone { apex, axis, half_angle }) => {
+            // the axis points into the cone: the surface's own normal leans away from the axis and back along it
+            let a = axis.vec();
+            json!({"kind": "cone", "apex_mm": v(apex), "axis": v(a), "half_angle_rad": half_angle,
+                "outward": outward(&|q| {
+                    let r = radial(sub(q, apex), a);
+                    let l = dot(r, r).sqrt();
+                    if l > 0. { add(scale(r, half_angle.cos() / l), scale(a, -half_angle.sin())) } else { scale(a, -1.) }
+                })})
+        }
+        K::Analytic(S::Sphere { center, radius }) => {
+            json!({"kind": "sphere", "center_mm": v(center), "radius_mm": radius, "outward": outward(&|q| sub(q, center))})
+        }
+        K::Analytic(S::Torus { center, axis, major, minor }) => {
+            let a = axis.vec();
+            json!({"kind": "torus", "center_mm": v(center), "axis": v(a), "major_mm": major, "minor_mm": minor,
+                "outward": outward(&|q| {
+                    let r = radial(sub(q, center), a);
+                    let l = dot(r, r).sqrt();
+                    let ring = if l > 0. { add(center, scale(r, major / l)) } else { center };
+                    sub(q, ring)
+                })})
+        }
+        _ => json!({"kind": super::faces::surface(body, face)}),
+    }
+}
+
 /// The tag of a contact area: `~<a>|<b>`.
 pub fn tag(a: &str, b: &str) -> String {
     format!("~{a}|{b}")
@@ -1487,8 +1541,31 @@ pub fn tag(a: &str, b: &str) -> String {
 /// (null where a curved patch's mean normal cancels) and surface kind.
 ///
 /// With `areas` (`--contact-pairs`, version 16 section 18.2.1) each contact also gives `pair_areas_mm2`: for each pair of
-/// `faces` the sum of its pieces' areas.
-pub fn contacts_json(meeting: &Meeting, ids: &[&str], name: &dyn Fn(usize, usize) -> String, areas: bool) -> Value {
+/// `faces` the sum of its pieces' areas. Protocol 12 (cad_document_v17.md section 11): a pair whose interface state is
+/// `contact` (`in_contact`, by the bodies' IDs) also gives `surfaces`, for each pair of `faces` the exact surfaces of its
+/// two faces ([`contact_surface`]); every other pair's entry is as before.
+pub fn contacts_json(
+    meeting: &Meeting,
+    ids: &[&str],
+    name: &dyn Fn(usize, usize) -> String,
+    areas: bool,
+    bodies: &[kernel::Body],
+    in_contact: &dyn Fn(&str, &str) -> bool,
+) -> Value {
+    // protocol 12: a point on each face of a pair in contact, for its surface's `outward`, found once per body
+    let mut wanted: Vec<std::collections::BTreeSet<usize>> = vec![Default::default(); bodies.len()];
+    for c in meeting.contacts.iter().filter(|c| in_contact(ids[c.a], ids[c.b])) {
+        for (fa, fb) in c.pairs() {
+            wanted[c.a].insert(fa);
+            wanted[c.b].insert(fb);
+        }
+    }
+    let points: Vec<Vec<Option<Vec3>>> = wanted
+        .iter()
+        .enumerate()
+        .map(|(k, faces)| if faces.is_empty() { Vec::new() } else { face_points_where(&bodies[k], &|f| faces.contains(&f)).unwrap_or_default() })
+        .collect();
+    let surface = |k: usize, f: usize| contact_surface(&bodies[k], f, points[k].get(f).copied().flatten());
     Value::Array(
         meeting
             .contacts
@@ -1508,6 +1585,9 @@ pub fn contacts_json(meeting: &Meeting, ids: &[&str], name: &dyn Fn(usize, usize
                     .collect();
                 let mut entry = json!({"bodies":[ids[c.a], ids[c.b]],"tag":tag(ids[c.a], ids[c.b]),"area_mm2":c.area,"faces":faces,
                     "patches":patches});
+                if in_contact(ids[c.a], ids[c.b]) {
+                    entry["surfaces"] = json!(pairs.iter().map(|&(fa, fb)| json!([surface(c.a, fa), surface(c.b, fb)])).collect::<Vec<_>>());
+                }
                 if areas {
                     let on = |&pair: &(usize, usize)| c.pieces_a.iter().filter(|p| (p.face, p.other) == pair).map(|p| p.area).sum::<f64>();
                     entry["pair_areas_mm2"] = json!(pairs.iter().map(on).collect::<Vec<f64>>());
