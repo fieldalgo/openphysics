@@ -214,7 +214,7 @@ warning W-P1-LOCKING at mesh.subdivision_count
 |---|---|---|---|
 | `W-SMALL-STRAIN` | 작은 변형률 이론의 해가 그 이론이 성립하지 않을 만큼 크게 돌거나 변형되거나 좌굴에 가까움. | 대변형 종류를 쓰세요. 예: `mechanics.hyperelasticity3d`, `mechanics.frame_large_displacement3d` | [frame3d › 실행이 자기 답에 대해 알리는 것](../packages/simcase/frame3d.md#실행이-자기-답에-대해-알리는-것) |
 | `W-CHANNEL-DEFORMED` | 부품이 변형해 유체가 지나는 통로의 폭이 3 % 넘게 바뀌는데, 유동은 변형하지 않은 통로에서 풀었음. | 변형한 형상에서 유동을 다시 풀거나 부품을 더 단단하게 하세요 | [multiphysics_document › 유체가 부품을 미는 힘](../packages/simcase/multiphysics_document.md#유체가-부품을-미는-힘) |
-| `W-PEAK-BETWEEN-TIMES` | 과도 연구의 가장 큰 열응력이 결과에 구조를 풀어 담지 않은 시각이나 연구 시각 사이에 있음: 담은 시각의 최댓값이 1 % 넘게 작음. | 메시지의 시각을 `study.structure_time`이나 `study.time`에 더하세요 | [multiphysics_document › 켜고 끄는 전류](../packages/simcase/multiphysics_document.md#켜고-끄는-전류) |
+| `W-PEAK-BETWEEN-TIMES` | 과도 연구의 가장 큰 열응력이 결과에 구조를 풀어 담지 않은 시각이나 연구 시각 사이에 있거나 있을 수 있음: 담은 시각의 최댓값이 1 % 넘게 작거나 작을 수 있음. 어느 쪽인지는 메시지에 있음. | 메시지의 시각을 `study.structure_time`이나 `study.time`에 더하거나, `study.structure_time`을 지우세요 | [multiphysics_document › 켜고 끄는 전류](../packages/simcase/multiphysics_document.md#켜고-끄는-전류) |
 | `W-DEFLECTION-LARGE` | 변위가 두께보다 커서 솔버가 가정한 작은 변위를 벗어남. | 처짐이 두께만큼 커진 뒤의 하중 계수는 쓰지 마세요 | [mechanics_laminate › 결과](../packages/simcase/mechanics_laminate.md#결과) |
 | `W-YIELD-EXCEEDED` | 탄성 골조의 섬유 응력이 재료의 항복 응력을 넘음. 그 상태 너머의 경로는 그 재료에서 물리적이지 않음. | 메시지가 말하는 상태보다 앞의 상태만 쓰세요 | [frame_large_displacement3d › 하는 것과 하지 않는 것](../packages/simcase/frame_large_displacement3d.md#하는-것과-하지-않는-것) |
 | `W-FORCE-BALANCE` | 지지의 힘과 하중이 반올림 오차보다 크게 어긋남: 이 실행의 힘을 쓰지 말 것. | 이 실행의 힘을 쓰지 마세요. 판이나 쉘이 폭에 비해 지나치게 얇은지 확인하세요 | [mechanics_shell › 결과](../packages/simcase/mechanics_shell.md#결과) |
