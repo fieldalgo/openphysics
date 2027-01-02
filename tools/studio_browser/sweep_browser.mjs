@@ -160,8 +160,8 @@ await check('thirty', async (page, d) => {
   await open(page, strip(range(30, 0.005), '0.1 mm'));
   await page.evaluate(() => { window.__tasks = []; new PerformanceObserver(l => window.__tasks.push(...l.getEntries().map(e => e.duration))).observe({entryTypes: ['longtask']});
     window.__answers = []; const real = window.fetch; window.fetch = async (...a) => { const t = performance.now(), r = await real(...a); if (/runs\/[^/]+(\/result)?$/.test(String(a[0]))) window.__answers.push(performance.now() - t); return r; }; });
-  await solve(page); let looks = 0;
-  while ((await state(page)).status === 'running') { const b = page.locator('[data-sweep-look]'); const n = await b.count(); if (n) { await b.nth(n - 1).click({timeout: 2000}).catch(() => {}); looks++; } await page.waitForTimeout(250); }
+  await solve(page); let looks = 0; const until = Date.now() + 120000;      // a page that stopped following says 'running' for ever
+  while ((await state(page)).status === 'running' && Date.now() < until) { const b = page.locator('[data-sweep-look]'); const n = await b.count(); if (n) { await b.nth(n - 1).click({timeout: 2000}).catch(() => {}); looks++; } await page.waitForTimeout(250); }
   await ended(page); for (const k of [0, 15, 29]) { await page.click(`[data-sweep-look="${k}"]`); await page.waitForTimeout(150); }
   await page.check('#every'); for (let i = 0; i < 10; i++) { await page.selectOption('#number', {index: i * 5}); await page.waitForTimeout(50); }
   d.maps = []; for (let k = 28; k > 22; k--) { const t = Date.now(); await page.click('#map-back'); await mapped(page, k); d.maps.push(Date.now() - t); }

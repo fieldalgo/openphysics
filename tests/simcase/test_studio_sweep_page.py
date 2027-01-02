@@ -341,6 +341,38 @@ def test_the_end_of_a_run_takes_its_half_saved_point_away(client):
     assert [p.name for p in (folder / "result").iterdir()] == ["point_0000"] and status(client, name)["status"] == "stopped"
 
 
+def test_the_points_are_answered_while_one_is_being_renamed(client):
+    """A whole point is renamed while the page asks for the run."""
+    name = "sw-20270101000000-0d0d0d"
+    folder = kept_folder(name)
+    (folder / "document.json").write_text("{}", encoding="utf-8")
+    saved, whole, summary = (folder / "result" / n for n in ("point_0000.partial", "point_0000", "summary.json"))
+    saved.mkdir(parents=True)
+    for i in range(40):
+        (saved / f"{i}.npz").write_bytes(b"12345")
+    summary.write_text(json.dumps({"study": {"points": [], "values": {"unit": "V"}}, "diagnostics": [], "solve_order": []}),
+                       encoding="utf-8")
+    over = threading.Event()
+
+    def rename():
+        while not over.is_set():
+            for now, then in ((saved, whole), (whole, saved)):
+                try:
+                    now.rename(then)
+                except OSError:                               # Windows, while the answer looks into it
+                    pass
+
+    renames = threading.Thread(target=rename, daemon=True)
+    renames.start()
+    try:
+        answers = {client.get(f"/api/sweep/runs/{name}/result").status_code for _ in range(200)}
+    finally:
+        over.set()
+        renames.join()
+    assert answers == {200}
+    assert client.get(f"/api/sweep/runs/{name}/result").json()["bytes"] == 40 * 5 + summary.stat().st_size
+
+
 def test_a_folder_that_is_no_run_is_neither_read_nor_removed(client):
     folder = kept_folder("notes", status="done")
     for reply in (client.get("/api/sweep/runs/notes"), client.get("/api/sweep/runs/notes/result"), client.get("/api/sweep/runs/notes/csv"),
