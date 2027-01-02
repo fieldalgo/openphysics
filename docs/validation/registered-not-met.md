@@ -1912,6 +1912,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** not documented
   - **Next action:** not documented
   - **Impact:** 2D level sets and two-phase flow with surface tension: not established: "the decay-rate error shrinks with n"
+- **Item** ([Wetting and thermocapillary (Marangoni) flow](../packages/galerkin/level_set.md#wetting-and-thermocapillary-marangoni-flow)): - Checked on new runs at n = 32, registered before them: it warned at the break step in all six that broke (90° → 45° at step 19, 90° → 120° at 11, 120° → 135° at 35, 90° → 128° at 9, caps at rest of 130° at 9 and 150° at 39). It stayed quiet in all eight that did not break, two separate drops among them. Only four of those eight kept their area within 1e-3, against six registered: **the quiet side is registered, not met** (the others changed their area by 0.105–0.28% while keeping their shape within 1.2%).
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** 2D level sets and two-phase flow with surface tension: not established: "the quiet side is registered, not met"
 - **Item** ([Wetting and thermocapillary (Marangoni) flow](../packages/galerkin/level_set.md#wetting-and-thermocapillary-marangoni-flow)): Id: MA2b; Case: The same, μ1/μ2 = 2, k1/k2 = 0.5; Gate: as MA2a; Measured: u∞ −0.19%: met. **L2 at 64 5.62%, order 0.35: registered, not met**
   - **Cause:** "Its reference assumes a flat interface that no fluid crosses."
   - **Next action:** not documented
@@ -1920,10 +1924,18 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "the miss is the first-order mesh convergence of the smoothed interface"
   - **Next action:** "the gate would need about n = 40"
   - **Impact:** 2D level sets and two-phase flow with surface tension: not established: "L2 ≤ 3.5%"
-- **Item** ([Wetting and thermocapillary (Marangoni) flow](../packages/galerkin/level_set.md#wetting-and-thermocapillary-marangoni-flow)): Id: W-a spreading (WA2, WA3); Case: a semicircle moving to 60° and 120°; Gate: b and H within 2% of the cap at R/h = 20; Measured: WA2 at R/h = 10, 60°: not evaluated (over its 3 h budget at step 20 of 630). **Drops that change angle break up at the wall: registered, not met**
-  - **Cause:** "drop breaks without the ray as well, so the ray is not the only cause"
+- **Item** ([Wetting and thermocapillary (Marangoni) flow](../packages/galerkin/level_set.md#wetting-and-thermocapillary-marangoni-flow)): Id: W-a spreading (WA2, WA3), WB2; Case: a semicircle moving to 60° and 120°; the same with Navier slip; Gate: b and H within 2% of the cap at R/h = 20; Measured: WA2 at R/h = 10, 60°, on the engine with the wall value below: over its 3 h budget at step 20 of 630, not evaluated. The rest not run. **Drops that change angle break up at the wall: registered, not met**
+  - **Cause:** "drop breaks without the ray as well"
   - **Next action:** not documented
   - **Impact:** 2D level sets and two-phase flow with surface tension: not established: "b and H within 2% of the cap at R/h = 20"
+- **Item** ([Wetting and thermocapillary (Marangoni) flow](../packages/galerkin/level_set.md#wetting-and-thermocapillary-marangoni-flow)): Id: W-a wall value (amendment 3, item 3); Case: n · n_w = −cos θ_e only where the closest point is a contact point or on its ray; Gate: to be used for every W-a run; Measured: tried: stopped no break, and broken runs changed their area by up to +14%. **Not taken: registered, not met**
+  - **Cause:** "it stopped no break"
+  - **Next action:** not documented
+  - **Impact:** 2D level sets and two-phase flow with surface tension: not established: "to be used for every W-a run"
+- **Item** ([Wetting and thermocapillary (Marangoni) flow](../packages/galerkin/level_set.md#wetting-and-thermocapillary-marangoni-flow)): Id: Sag limit 0.02 h (post hoc); Case: the sag warning before the break; Gate: quiet on whole runs, before every break; Measured: before the breaks seen, but the review's whole runs reached 0.019 h. **No margin: registered, not met**; the limit stays 0.1 h
+  - **Cause:** "leaves no margin over the whole runs"
+  - **Next action:** not documented
+  - **Impact:** 2D level sets and two-phase flow with surface tension: not established: "quiet on whole runs, before every break"
 
 ### [lithium_ion.md](../packages/galerkin/lithium_ion.md)
 

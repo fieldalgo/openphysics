@@ -441,6 +441,11 @@ behaviour above.
     - More contact points on a wall than twice the inside regions touching it warns once, at that step, with
       `CONTACT_BREAK_WARNING`: do not use the results after it. A drop that comes down onto the wall adds a region and
       two points, and merging lowers both, so neither warns.
+      - Checked on new runs at n = 32, registered before them: it warned at the break step in all six that broke
+        (90° → 45° at step 19, 90° → 120° at 11, 120° → 135° at 35, 90° → 128° at 9, caps at rest of 130° at 9 and
+        150° at 39). It stayed quiet in all eight that did not break, two separate drops among them. Only four of
+        those eight kept their area within 1e-3, against six registered: **the quiet side is registered, not met**
+        (the others changed their area by 0.105–0.28% while keeping their shape within 1.2%).
     - A curve within 2h of the wall that sags more than 0.1 h from its chords warns with `CONTACT_SAG_WARNING`, once
       per wall. The review's whole runs reached 0.019 h. This warning comes late: at step 99 for 90° → 45° (broken at
       19) and 104 for 120° → 135° (broken at 35), and not within the 20 steps of 90° → 120°. A limit of 0.02 h came
