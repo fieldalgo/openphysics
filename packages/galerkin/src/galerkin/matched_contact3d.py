@@ -46,6 +46,7 @@ from scipy.spatial import cKDTree
 
 from . import _elasticity3d
 from ._curved_bulk3d import CurvedBulk
+from .core.quadrature import tetrahedron_conical_rule
 from ._contact_patch import warn_patch
 from ._public import ResultSurface, refuse_text
 from ._quadratic_bulk3d import QuadraticBulk
@@ -96,6 +97,11 @@ FACING = -0.5
 SET_LIMIT = 200
 #: the collapsed Gauss rule on each contact triangle, exact to degree 2 n - 2
 RULE_POINTS = 5
+#: the conical product rule on each curved ten-node element of a contact solve, n^3 points exact to degree 2 n - 1
+#: (27, degree 5), where the curved elements' own rule is exact to degree 3. On a pin with a 1 mm fillet in its hole,
+#: coarse curved elements, the side force moved from 1.7e-4 below an independent converged value to 2e-6 (degree 7,
+#: 64 points: 4e-7); the largest model of the contact sweep took 36.8 s against 36.6 s
+VOLUME_RULE_N = 3
 
 
 class ContactHoldingError(ValueError):
@@ -238,6 +244,13 @@ def _triangle_shapes(bary, width):
     return value, d1, d2
 
 
+class ContactCurvedBulk(CurvedBulk):
+    """``CurvedBulk`` with the contact solve's volume rule (``VOLUME_RULE_N``), for its stiffness, loads, stresses and
+    forces alike: a contact presses on curved faces, where det J times a gradient product is more than a cubic."""
+
+    bary, weights = tetrahedron_conical_rule(VOLUME_RULE_N)
+
+
 def _body(index, body, in_pair):
     """A body's system. Its mesh sets the order: a Mesh3D is solved with four-node tetrahedra, a QuadraticMesh3D or a
     CurvedMesh3D with ten-node ones (their supports are checked on the vertices, as galerkin.elasticity3d does)."""
@@ -249,7 +262,7 @@ def _body(index, body, in_pair):
     gradients, volumes = _elasticity3d.element_geometry(linear)
     bulk = shear = lame = None
     if quadratic:
-        Bulk = CurvedBulk if isinstance(mesh, CurvedMesh3D) else QuadraticBulk
+        Bulk = ContactCurvedBulk if isinstance(mesh, CurvedMesh3D) else QuadraticBulk
         bulk = Bulk(mesh, youngs_modulus=body.youngs_modulus, poisson_ratio=body.poisson_ratio,
                     body_force_density=body.body_force_density, traction=body.traction)
         k, load = bulk.stiffness.tocsr(), np.asarray(bulk.applied, float)

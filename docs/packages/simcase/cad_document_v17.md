@@ -494,7 +494,13 @@ hold a group.
 
 Both orders are solved. At order 2 the displacement is that of the ten-node elements on both sides, and the gap and
 the conditions of section 11.5 use it. Where `element_shape` curves the elements (version 16 section 17), the edge
-nodes of the two sides still coincide, so the gap starts at zero; the normal stays that of section 11.5. At order 2 the
+nodes of the two sides still coincide, so the gap starts at zero; the normal stays that of section 11.5. The curved
+elements of a contact run are integrated with a rule of 27 points exact to degree 5 (a conical product rule), in the
+solve and in the record's stresses and works alike, where curved elements take 8 points exact to degree 3 in the other
+studies: det J times a product of gradients is more than a cubic on a curved element. Why: on a quarter pin in its
+hole with a 1 mm fillet at its foot, coarse curved elements, the side force was 1.7 × 10⁻⁴ below an independent code's
+converged value with 8 points and 2 × 10⁻⁶ with 27, and the largest model of the contact sweep took 36.8 s against
+36.6 s. Without contact the same three models moved by at most 2 × 10⁻⁵, so the other studies keep their rule. At order 2 the
 pressure stays on the vertices, linear between them, as at order 1 (section 11.5), so the record's pressures are at the
 same vertices at both orders and records of the two orders can be compared (section 11.8). The engine measured this
 pairing exact on a patch (6 × 10⁻¹³) and, under a smooth manufactured pressure, converging at orders 3.04 (displacement
