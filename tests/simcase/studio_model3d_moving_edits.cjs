@@ -69,6 +69,6 @@ test('c: the same edits that leave an accepted model stay allowed',()=>{
 test('d: the page routes a deletion and a field edit through the guard before it commits',()=>{
  const view=fs.readFileSync(path.join(STATIC_DIR,'workspace-model3d-view.mjs'),'utf8');
  assert.match(view,/const moved=movingEdit\(doc,deleteFeature\(doc,i\)\);[^\n]*\n\s*if\(moved\.problem\)\{lastNotice=\{text:moved\.problem,undo:false,refusal:true\};renderDock\(\);return;\}\n[^\n]*commit\(moved\.doc\)/);
- assert.match(view,/try\{const moved=movingEdit\(doc,removeLayer\(doc,i,\+b\.dataset\.m3Unlayer\)\);[^\n]*\n\s*if\(moved\.problem\)\{lastNotice=\{text:moved\.problem,undo:false,refusal:true\};renderDock\(\);return;\}commit\(moved\.doc\);/);
+ assert.match(view,/try\{const j=\+b\.dataset\.m3Unlayer,moved=movingEdit\(doc,removeLayer\(doc,i,j\)\);[^\n]*\n\s*if\(moved\.problem\)\{lastNotice=\{text:moved\.problem,undo:false,refusal:true\};renderDock\(\);return;\}\n[^\n]*commit\(moved\.doc\);/);
  assert.match(view,/const out=editField\(doc,field,input\.value,[^\n]*\n[^\n]*\n\s*const moved=movingEdit\(doc,out\.doc\);[^\n]*\n\s*if\(moved\.problem\)[^\n]*\n\s*drafts\.delete\(field\.key\);commit\(moved\.doc\);/);
 });

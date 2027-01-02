@@ -113,3 +113,14 @@ test('(6) one Undo restores the document to the character; a document without re
  comp(expected).features[index(plain,'via')].name='post';expected.mesh.controls[0].select='post';
  assert.equal(JSON.stringify(out),JSON.stringify(expected));
 });
+
+test('(7) the names of a motion, a coil, a conductor and a contact stay; the regions they hold follow',()=>{
+ const d=card();
+ d.physics.spin={type:'em.moving_conductor3d',motion:{via:{region:'via',rotation:{axis_direction:[0,0,1]}}},
+  coils:{via:{region:'via'}},conductors:{via:{region:'via'}},contacts:{via:{region:'via'}}};
+ const out=rename(d,'via','post').doc,e=out.physics.spin;
+ for(const map of ['motion','coils','conductors','contacts']){
+  assert.deepEqual(Object.keys(e[map]),['via'],map);                    // the item keeps its own name
+  assert.equal(e[map].via.region,'post',map);                            // its region follows the feature
+ }
+});
