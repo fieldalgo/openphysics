@@ -1116,19 +1116,36 @@ the buckling problem, and a column standing on a block would lose its base.
 version it is an unknown key (`CAD_SCHEMA`). A temperature table is refused (`CAD_SCHEMA`: not a number), as for a
 property that takes none. Only a `buckling` study reads it; every other kind gives the same record with or without it.
 No kind lists unused material properties, so none lists it. Editing sets or clears it as it does the other elastic
-properties (version 11 section 7), and a sweep (version 12) does not sweep it.
+properties (version 11 section 7), and a sweep (version 12) does not sweep it. A worker built before this section (the same
+protocol 12) refuses a document that has it with its usual refusal, `CAD_SCHEMA` at `/materials/<i>/yield_strength`;
+its replies are unchanged.
 
 **The stress at a factor.** For each factor and each solved body, the largest von Mises stress of the prestress over the
 body's tetrahedra (`max_von_mises_pa` of version 16 section 15.5, the volume mean in each tetrahedron) times the factor:
 the stress the body would carry at that load. It is always recorded (section 17.7).
 
+**A largest stress may have no final value.** The stress at a factor is the body's largest. On a face held in every
+direction, at a sharp inner corner or in a flat element, the largest stress can go on growing as the mesh gets finer
+(version 16 sections 22 and 26), so it can pass the yield strength at one place while the part as a whole is far from
+yielding. The rule below is kept as decided; the record says where the largest stands and carries what the structural
+record notes about that place. On the column (section 17.9), held on its whole base face, it rose from 104.6 MPa at
+5 mm to 108.4 MPa at 2.5 mm and 139.4 MPa at 1.25 mm while the first factor moved by 0.06 %.
+
 **`W-BUCKLING-ABOVE-YIELD`.** Where a body's material has a `yield_strength` and the body's stress at the first factor
 is above it, the record's `values.warnings` carries `{"code": "W-BUCKLING-ABOVE-YIELD", "message", "params":
-{"bodies": [{"body", "material", "stress_pa", "yield_strength_pa"}, ...]}}`, every such body in the model's order, once.
-The message: "At the first buckling load, body <b> is stressed above its material's yield strength (<s> MPa against
-<y> MPa): it yields before it buckles, and the buckling factor is not its strength." Each body is compared with its own
+{"bodies": [{"body", "material", "stress_pa", "yield_strength_pa", "at_mm", "held_by"?}, ...]}}`, every such body in
+the model's order, once. `at_mm` is the place `[x, y, z]` in mm of the body's largest stress: the prestress's
+`max_von_mises_nodal_at_mm` (version 16 section 15.5), the largest nodal stress, within about an element of the
+largest element stress that `stress_pa` is read from. `held_by` is written only where the prestress's
+`held_edge_maxima` (version 16 section 26) names the body: its `conditions`, the supports holding the face at whose
+edge the largest stands. The message: "At the first buckling load, body <b> is stressed above its material's yield
+strength: its largest stress, which may sit at a sharp corner or a clamped edge, is <s> MPa against <y> MPa, near
+(<x>, <y>, <z>) mm. It yields before it buckles, and the buckling factor is not its strength." Where `held_by` is
+written, the message adds: "That place is at the edge of the face that <conditions> hold, where the stress may have no
+final value; look at the stress a little away from it." Each body is compared with its own
 material, so a stiff steel body and a soft aluminium body bonded to it are each judged by their own yield. A body whose
-material has no `yield_strength` is not judged. Measured (section 17.9): the column buckles at about 103 MPa, below a
+material has no `yield_strength` is not judged. Measured (section 17.9): the column buckles at a pressure of about 103 MPa, where its largest stress is 105 to
+139 MPa by the mesh size, below a
 steel's yield; the tube at about 550 MPa, above a structural steel's 235 to 355 MPa, where linear buckling overstates
 the load; the 20 mm cube at 23.6 GPa, which has no meaning.
 
@@ -1139,25 +1156,39 @@ answer is still the answer.
 
 ### 17.7 The record
 
-`{"result": "cad-buckling-v1", "run", "document", "study", "settings", "mesh_key", "mesh", "versions", "values", "field",
-"surface"}`, as version 11 section 10 with these parts:
+`{"result": "cad-buckling-v1", "run", "document", "study", "settings", "mesh_key", "mesh", "versions", "values", "maps",
+"field", "surface"}`, as a `modes` record is written: version 11 section 10 with `maps` `"kept"`, no `solver` (the engine
+factors; there is no iteration to describe), and these parts. The optional notes of the prestress, `flat_maxima`
+(version 16 section 22) and `held_edge_maxima` (section 26), follow `versions` as in a structural record, each only
+when present, and like there are not part of what the record means.
 
+- `values` holds, in this order, `factors`, `bodies`, `prestress`, `unused_conditions` and `warnings` (the last only
+  when there are any);
 - `values.factors`: one entry per factor, rising: `load_factor`; `relative_residual` (the engine's residual of the pair,
   at most 10⁻⁶); `stress_at_factor_pa`, the largest over the solved bodies of each body's stress at that factor
   (section 17.6);
 - `values.bodies`: per solved body, `volume_mm3`, `material`, `max_von_mises_pa` (of the prestress at the document's
   loads), `stress_at_factor_1_pa` (that times the first factor) and `yield_strength_pa` (its material's, or `null`);
-- `values.prestress`: the `values` of the `structural` record of the same study (version 11 section 10, version 16
-  sections 15.5 and 19.5): reactions, loads, force balance, per-body values and work, to the solver's precision (10⁻⁹ of
-  each value's scale; the solve is the same, its path may differ);
+- `values.prestress`: the `values` of the `structural` record of the same study at order 2 (version 11 section 10,
+  version 16 sections 15.5 and 19.5), to the solver's precision (10⁻⁹ of each value's scale; the solve is the same, its
+  path may differ). Today that is `reactions_n`, `loads_n`, `weight_n` (with an acceleration), `force_balance_n`,
+  `overlaps`, `bodies` and `load_work_j`, `stress_work_j`; each body `volume_mm3`, `weight_n` (with an acceleration),
+  `max_displacement_mm`, `max_von_mises_pa`, `max_von_mises_nodal_pa`, `max_von_mises_nodal_at_mm`,
+  `min_principal_pa`, `max_principal_pa`, `min_principal_nodal_pa`, `max_principal_nodal_pa`, `strain_energy_j`.
+  Whatever the structural record gains, this gains;
 - `values.unused_conditions`: as version 16 section 18.5;
 - `values.warnings`: `W-BUCKLING-BELOW-LOAD`, `W-BUCKLING-ABOVE-YIELD` and those the structural record of the same study
   gives, only when there are any, in that order;
 - `field.buckling_shapes`: `count` arrays of three numbers per node, each scaled so that its largest displacement
   magnitude is 1, packed as `field.mode_shapes` of section 4 (64-bit floats); `surface.buckling_shapes` likewise (32-bit
   floats). A shape has no size of its own;
-- `field` and `surface` also keep the prestress as the structural record keeps its solve: `displacement_m`,
-  `von_mises_pa`, `principal_stress_pa` and their surface values, at the document's loads.
+- `field` and `surface` also keep the prestress as the structural record keeps its solve, at the document's loads. The
+  keys, in order: `field` `nodes_m`, `tetrahedra`, `regions`, `region_names`, `boundary_faces`, `displacement_m`,
+  `von_mises_pa`, `principal_stress_pa`, `nodal_stress`, `buckling_shapes`, `quadratic_edges`; `surface` `origin_m`,
+  `unit`, `faces`, `regions`, `counts`, `positions`, `indices`, `triangle_faces`, `displacement`, `stress_reading`,
+  `von_mises`, `principal_max`, `principal_min`, `von_mises_min`, `von_mises_max`, `principal_min_min`,
+  `principal_max_max`, `buckling_shapes`. The shapes stand where `mode_shapes` stands in a `modes` record (before
+  `quadratic_edges`, and last on the surface); the rest is the structural record's, as it is.
 
 **A shape's sign, and equal factors.** As for `modes` (section 4): the largest component positive, the first in node
 order among equals. Where factors are equal (a square column's two directions, measured equal to 10⁻⁶), any mix of their
@@ -1251,6 +1282,18 @@ What the numbers say:
   the load at which the prestress reaches Young's modulus; below it, a factor far past yield is returned like any other.
   Such a part does not buckle: it yields first. The record gives the stress at the factor, and with a `yield_strength`
   warns (section 17.6).
+- **The stress at the first factor moves with the mesh; the factor does not.** The column at order 2, held on its whole
+  base face (section 17.6):
+
+  | Size (mm) | Unknowns | First factor | Largest stress at 1 MPa (MPa) | Stress at the first factor (MPa) |
+  |---|---|---|---|---|
+  | 5 | 12,072 | 102.901 | 1.017 | 104.6 |
+  | 2.5 | 56,517 | 102.860 | 1.054 | 108.4 |
+  | 1.25 | 304,563 | 102.840 | 1.356 | 139.4 |
+
+  From 5 to 1.25 mm the factor fell by 0.06 % and the stress rose by 33 %: the largest stress stands at the clamped edge
+  of the base, where it has no final value. The mean stress, the pressure, is 1 MPa. A `yield_strength` of 120 MPa
+  would be passed at 1.25 mm and not at 2.5 mm.
 - **Tension, the reversed load.** The column pulled instead of pressed has no positive factor and is refused with the engine's words
   ("no positive load factor up to 2e+05, the load at which the prestress reaches Young's modulus: …") at both orders. The
   engine's words do not say that the load pulls; the run's words for `buckling_none` do (section 17.8). The refusal took 3.6 s
@@ -1286,6 +1329,10 @@ What refuses, and how it is counted, is section 6's machinery for `modes`, with 
 
 Buckling's coefficients are fitted on its own runs, as section 6's were on 40 engine runs and whole Studio runs, and are
 written here when the server is built. The figures of `modes` are not changed and not used for buckling.
+
+The estimate route answers a `buckling` study with the keys it answers a `modes` study with, under its own model
+(`buckling_p2` beside `modes_p2` in `cad_limits`): the memory that refuses, the advice and the time, with the same
+warnings and refusals. Studio shows them as it shows those of `modes`.
 
 ### 17.11 Decided
 
