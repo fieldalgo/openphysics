@@ -28,6 +28,7 @@
 | `em_electrostatics_board_trace`, `published_microstrip` | 배선 꼭짓점의 최대 전기장 | 5.6, 8.7, 12.0 kV/m; 0.98, 1.49, 2.00 kV/m | 전하(정전 용량), 에너지 |
 | `elastic_arm3d` | 붙잡은 끝의 최대 응력 | 51, 63 MPa | 처짐, 길이 절반의 응력 |
 | `circuit_board_cooling` | 기판과 프로세서의 최대 응력 | 12.4, 14.2, 15.9; 35.8, 41.1, 45.0 MPa | 온도, 휨, 가장자리에서 떨어진 곳의 응력 |
+| `coupled_heated_tube` | 붙잡은 끝의 최대 응력 | 41, 49, 52 MPa | 끝에서 떨어진 곳의 응력, [맞춤으로 읽은 값](coupled_problems.md) |
 | `cyclic_fan_blade_force` | 날개 뿌리의 최대 응력 | 30, 42, 43, 52 MPa | 변위(아래), 날개 중간의 응력 |
 | `bolted_plates` | 최대 응력; 이음의 최대 수직 응력 | 726, 819, 789 MPa; 머리 밑 −9, −27, −45 MPa | 볼트의 힘과 이음의 힘 |
 | `hygrothermal_strip3d` | 계면 가장자리의 최대 응력 | 42, 52 MPa | 휨 |
