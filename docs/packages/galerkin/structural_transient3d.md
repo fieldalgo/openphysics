@@ -174,22 +174,21 @@ With Galerkin installed from a wheel, download the linked single Python file
 from the matching version and run `python structural_transient_3d.py --refined`
 in its directory. It imports the packaged solver and requires no other example files.
 
-| Measured quantity | 24,576 linear tetrahedra | Independent quadratic-element reference |
+| Measured quantity | 384 ten-node tetrahedra (`--refined`) | Independent quadratic-element reference |
 | --- | ---: | ---: |
-| First bending frequency | 703.35 Hz | 680.99 Hz |
-| Period from tip motion after release | 1.4222 ms | 1.4687 ms |
-| Peak downward tip motion | 2.870 µm, stored samples | 2.989 µm, continuous peak |
-| First-mode damping estimate from tip decay | 1.948% | 1.899% |
-| Mechanical energy remaining at 8 ms | 0.402 µJ | 0.436 µJ |
-| Energy dissipated by 8 ms | 1.092 µJ | 1.077 µJ |
+| First bending frequency | 681.10 Hz | 680.99 Hz |
+| Period from tip motion after release | 1.4686 ms | 1.4687 ms |
+| Peak downward tip motion | 2.985 µm, stored samples | 2.989 µm, continuous peak |
+| First-mode damping estimate from tip decay | 1.899% | 1.899% |
+| Mechanical energy remaining at 8 ms | 0.436 µJ | 0.436 µJ |
+| Energy dissipated by 8 ms | 1.077 µJ | 1.077 µJ |
 
-The linear-element calculation takes 64 time steps over the pulse. Interpolating
-its stored peak gives 2.873 µm, 3.85% below the reference. The quadratic model
+The calculation takes 64 time steps over the pulse. Without `--refined` it uses 48 ten-node
+tetrahedra and 32 steps and gives 682.10 Hz and 2.981 µm. The reference model
 uses 29,835 mechanical degrees of freedom and a 48-mode solution driven by the
 continuous pulse. Refining its mesh changed the first frequency by 0.0013%.
-On the same linear mesh, a separate modal time solution differed by 0.034%
-in peak motion and 0.010% in period. By 8 ms the two meshes predict +0.479 and +1.615 µm downward tip motion
-because their periods differ. The tip peaks can also include beating between modes. In an undamped
+Until 2027-01-02 the example used linear tetrahedra, which are too stiff in bending: 24,576 of them gave 703.35 Hz and 2.870 µm,
+and at 8 ms a tip motion of +0.479 µm instead of +1.615 µm, because the error of the period adds up. The tip peaks can also include beating between modes. In an undamped
 run the post-release total energy also checks energy conservation.
 
 A separate comparison uses independently assembled scikit-fem operators and

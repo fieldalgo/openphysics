@@ -219,7 +219,7 @@ a 0.8 kg motor, without meshing the motor:
 ```json
 "vibration": {
   "type": "mechanics.modes3d", "supports": {"foot.z0": "fixed"}, "mode_count": 4,
-  "accept": {"W-P1-LOCKING": "a coarse mesh that runs in a second: the first frequency is 45 % above the 410 Hz of ten-node tetrahedra"},
+  "accept": {"W-P1-LOCKING": "connections take linear tetrahedra only: the first frequency is 13 % above the 410 Hz of ten-node tetrahedra"},
   "connections": {
     "links": {"motor": {"type": "rigid", "boundaries": ["pad.x1"], "position": ["30 mm", "20 mm", "30 mm"]}},
     "springs": {"stay": {"between": ["motor", "ground"], "position": ["60 mm", "20 mm", "30 mm"],
@@ -229,18 +229,20 @@ a 0.8 kg motor, without meshing the motor:
 }
 ```
 
-It gives 593.8, 1097, 3173 and 3989 Hz on 5 mm elements. **These are too high: the first is about 410 Hz.** The linear tetrahedra are too stiff
-in the bending of the 6 mm wall, and the run warns with `W-P1-LOCKING`, which the example acknowledges. A separate calculation with ten-node
-tetrahedra (scikit-fem, the same link, mass and spring) gives:
+It gives 464.8, 924.5, 2769 and 3877 Hz. **These are too high: the first is about 410 Hz.** The linear tetrahedra are too stiff
+in the bending of the 6 mm wall, and the run warns with `W-P1-LOCKING`, which the example acknowledges. The wall bends most between the foot and the
+pad, so the example draws that part as a box of its own, `root`, and `mesh.controls` gives it 2 mm elements, the rest of the wall 5 mm and the foot 10 mm.
+A separate calculation with ten-node tetrahedra (scikit-fem, the same link, mass and spring) gives:
 
 | Element size | This document, first four modes (Hz) | Ten-node tetrahedra (Hz) | The first is too high by |
 |---:|---|---|---:|
-| 5 mm (the example) | 593.8, 1097, 3173, 3989 | 415.9, 821.1, 2498, 3727 | 45 % |
+| **2, 5 and 10 mm (the example)** | 464.8, 924.5, 2769, 3877 | 410.6, 803.2, 2426, 3711 | 13 % |
+| 5 mm | 593.8, 1097, 3173, 3989 | 415.9, 821.1, 2498, 3727 | 45 % |
 | 2.5 mm | 484.3, 929.5, 2764, 3827 | 410.4, 802.2, 2426, 3702 | 18 % |
 | 2 mm | 457.0, 888.9, 2673, 3796 | 409.8, 800.1, 2417, 3699 | 12 % |
 | 1.5 mm | 441.2, 858.8, 2593, 3761 | not run | 8 % |
 
-The last column compares with 409.8 Hz. The 5 mm run takes 1 s and the 1.5 mm run 14 s. Refine such a document until its frequencies stop
+The last column compares with 409.8 Hz. The example takes 1.3 s, the 5 mm run 0.7 s and the 1.5 mm run 14 s. Until 2027-01-02 the example had 5 mm everywhere. Refine such a document until its frequencies stop
 changing; `element_order: 2` is refused together with `connections`.
 
 ## Results

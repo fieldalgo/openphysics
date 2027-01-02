@@ -31,7 +31,7 @@
     "prestress_supports": {"z0": "fixed"},
     "static_load": {"traction": {"z1": ["0 Pa", "0 Pa", "100 MPa"]}},
     "harmonic_load": {"body_force_density": ["1000 kN/m^3", "0 N/m^3", "0 N/m^3"]},
-    "frequency": {"unit": "Hz", "values": [0, 600, 1200, 1300, 1350, 1500]},
+    "frequency": {"unit": "Hz", "values": [0, 600, 1200, 1250, 1400, 1500]},
     "mass_proportional_damping_coefficient": "80 1/s",
     "element_order": 2}},
   "mesh": {"element_size": "5 mm"}
@@ -45,13 +45,14 @@ python -m simcase run examples/simcase/prestressed_harmonic_tension_bar.json -o 
 ```python
 from simcase import Document, run
 result = run(Document.load("examples/simcase/prestressed_harmonic_tension_bar.json"))
-result.maximum_displacement_amplitude   # (6,) m: 2.40e-6, 3.03e-6, 1.37e-5, 6.93e-5, 5.64e-5, 8.52e-6
+result.maximum_displacement_amplitude   # (6,) m: 2.40e-6, 3.03e-6, 1.37e-5, 2.27e-5, 2.01e-5, 8.52e-6
 result.displacement                     # (6, N, 3), 복소수, m: 진동만의 값
 result.static_displacement              # (N, 3), m: 100 MPa에서의 정적 해
 ```
 
-당기는 힘이 첫 공진을 1284.5 Hz에서 1322.5 Hz로 옮깁니다. 당기지 않으면 같은 하중이 1300 Hz에서 9.80e-5 m, 1350 Hz에서
-2.46e-5 m를 냅니다.
+당기는 힘이 첫 공진을 1284.5 Hz에서 1322.5 Hz로 옮깁니다. 당기지 않으면 같은 하중이 1250 Hz에서 4.79e-5 m, 1400 Hz에서
+1.37e-5 m를 냅니다. 두 진동수는 공진에서 5 % 떨어져 있습니다. 공진에서 1.7 % 떨어진 1300 Hz의 진폭은 이 메시에서 6.93e-5 m, 2.5 mm 요소에서
+7.65e-5 m입니다. 공진이 0.2 %만 옮겨 가도 진폭이 10 % 달라지기 때문입니다.
 
 ## 하중 두 벌
 
@@ -88,7 +89,7 @@ result.static_displacement              # (N, 3), m: 100 MPa에서의 정적 해
 풀이가 진동에는 없는 것을 잡는다는 뜻입니다. `--strict`에서는 인정하지 않은 경고의 종료 코드가 3입니다.
 
 **가늘거나 얇은 물체를 선형 사면체로 풀면** 너무 뻣뻣해져 공진이 자리를 옮깁니다. 위 예제의 `element_order`를 1로 바꾸면
-1300 Hz의 진폭이 6.93e-5 m가 아니라 3.38e-6 m로 나옵니다. 풀기 전에 `W-P1-LOCKING`을 내며, `element_order: 2`에서는 얇은 판에
+1250 Hz의 진폭이 2.27e-5 m가 아니라 3.06e-6 m로 나옵니다. 풀기 전에 `W-P1-LOCKING`을 내며, `element_order: 2`에서는 얇은 판에
 비해 긴 요소에 `W-P2-THIN-PLATE`를 냅니다.
 
 푼 뒤에 거부하는 것(`E-DOMAIN`)은 둘입니다. 좌굴 하중 이상의 정적 하중은 `physics.<name>.static_load`에서, 감쇠가 없고

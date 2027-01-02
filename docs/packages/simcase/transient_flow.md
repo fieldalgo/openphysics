@@ -38,6 +38,10 @@ rest and the body force drives it towards plane Poiseuille flow. It takes about 
 coarse mesh (element size 0.5 mm). Its inlet velocity rises linearly from 0 to 10 mm/s over 0.2 s, through a
 time table, and it runs 10 steps to 0.5 s in about 8 s.
 
+The largest and smallest pressures that these runs print stand in the corners where the wall meets the inlet or the open end. They
+have no limit and grow with the mesh (0.90, 1.28 and 1.69 Pa in the channel on elements of 1, 1/2 and 1/4 of the size), and these types give no
+[`I-CORNER-MAXIMA`](flow2d.md#results). Read velocities, flow rates and the drag of the walls.
+
 ## Input
 
 - **Geometry, mesh and materials:** as in the steady Navier–Stokes kinds, for a `2d` or a `3d` component. Every

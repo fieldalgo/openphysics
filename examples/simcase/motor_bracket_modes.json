@@ -31,13 +31,24 @@
       "material": "steel"
      },
      {
-      "name": "wall",
+      "name": "root",
       "type": "box",
       "xmin": 0,
       "xmax": 6,
       "ymin": 0,
       "ymax": 40,
       "zmin": 6,
+      "zmax": 20,
+      "material": "steel"
+     },
+     {
+      "name": "wall",
+      "type": "box",
+      "xmin": 0,
+      "xmax": 6,
+      "ymin": 0,
+      "ymax": 40,
+      "zmin": 20,
       "zmax": 50,
       "material": "steel"
      },
@@ -71,7 +82,7 @@
    },
    "mode_count": 4,
    "accept": {
-    "W-P1-LOCKING": "a coarse mesh that runs in a second: the first frequency is 45 % above the 410 Hz of ten-node tetrahedra"
+    "W-P1-LOCKING": "connections take linear tetrahedra only: the first frequency is 13 % above the 410 Hz of ten-node tetrahedra"
    },
    "connections": {
     "links": {
@@ -134,6 +145,16 @@
   }
  },
  "mesh": {
-  "element_size": "5 mm"
+  "element_size": "10 mm",
+  "controls": [
+   {
+    "select": "root",
+    "element_size": "2 mm"
+   },
+   {
+    "select": "wall",
+    "element_size": "5 mm"
+   }
+  ]
  }
 }

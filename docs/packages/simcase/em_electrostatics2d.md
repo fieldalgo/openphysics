@@ -62,7 +62,8 @@ Z₀ = 1 / (c √(C C₀)), effective permittivity = C / C₀, signal speed = c 
 | 3 mm | 121.5 pF/m | 36.9 pF/m | 49.8 Ω | 3.29 | 50.8 Ω |
 | 4 mm | 147.1 pF/m | 43.6 pF/m | 41.7 Ω | 3.38 | 42.5 Ω |
 
-With elements of half the size the 3 mm trace gives 49.9 Ω. The [`sipi` package](../sipi/overview.md) does this and the losses in one call of Python.
+With elements of half the size the 3 mm trace gives 49.9 Ω. The largest field of the run is no such value: it stands at the sharp corners of the trace,
+where the field has no limit, and is 5.6, 8.7 and 12.0 kV/m on elements of 1, 1/2 and 1/4 of the size. The [`sipi` package](../sipi/overview.md) does this and the losses in one call of Python.
 
 - **Draw a conductor as a void**, `"material": null`, and name its border in `selections`: `{"signal": {"boundary": "trace"}}`.
 - **Two traces need two names.** `outer` is the border of all voids together, at one potential; the run says so when it holds more than one.
