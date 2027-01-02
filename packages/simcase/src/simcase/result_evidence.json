@@ -54,6 +54,14 @@
     ["thermal.conjugate3d", "electric.steady3d"]
    ],
    "anchor": {"en": "a-cooled-conductor-whose-conductivity-follows-the-temperature", "ko": "전도도가-온도를-따르는-식힌-도체"}
+  },
+  "switched-current": {
+   "pairs": [
+    ["electric.steady3d", "thermal.transient3d"],
+    ["thermal.transient3d", "mechanics.thermoelastic3d"],
+    ["thermal.transient3d", "electric.steady3d"]
+   ],
+   "anchor": {"en": "a-current-switched-on-and-off", "ko": "켜고-끄는-전류"}
   }
  },
  "shape": {"packages/galerkin/hexahedra.md": "hexahedra"},
@@ -864,6 +872,35 @@
        ["", "K14 a neck, power (slow)", "the neck of J5 at 5 mV, α = 0.004, at 0.8, 0.4 and 0.2 mm (no independent value)", "successive differences shrink by ≥ 2", "57.04, 56.05, 55.63 mW (ratio 2.37)"],
        ["not met", "K14 a neck, mean rise (slow)", "the neck of J5 at 5 mV, α = 0.004, at 0.8, 0.4 and 0.2 mm (no independent value)", "successive differences shrink by ≥ 2", "1.631, 1.594, 1.510 K (ratio 0.43: **registered, not met**)"]
       ]
+     },
+     {
+      "section": "Checks of the transient study",
+      "anchor": "checks-of-the-transient-study",
+      "columns": ["Check", "Case", "Threshold", "Measured"],
+      "chain": "switched-current",
+      "rows": [
+       ["", "T1 current and heat, σ constant", "the same problem as a `joule.transient3d` document: temperature, potential and power", "1e-10", "0; 0; 0"],
+       ["", "T1 current and heat, σ(T)", "the same problem as a `joule.transient3d` document: temperature; power", "1e-6 K; 1e-7", "2.4e-11 K; 2.6e-12"],
+       ["", "T2 heat and stress", "the same heat written as `heat_source_density` with a window in a `mechanics.transient_thermoelastic3d` document: displacement, stress, force", "1e-9", "2.8e-15; 6.6e-15; 5.8e-15"],
+       ["", "T3 a plate, held at z0, off at 0.3 τ", "series solution, 0.25 mm, steps of τ/160: temperature; displacement; stress; force", "2e-2; 2e-2; 5e-2; 2e-2", "3.1e-3; 5.7e-3; 1.6e-2; 2.8e-3"],
+       ["", "T4 an insulated bar, order", "θ + αθ²/2 = σ₀E²t/C and the stress −Eβθ/(1 − 2ν) with 49, 99 and 199 steps", "order ≥ 0.9", "0.995; 0.997"],
+       ["", "T4 an insulated bar, error", "the same, at 199 steps", "1e-3", "9.7e-4"],
+       ["", "T5 a bar between walls, σ(T), on and off", "a 1D program written for this check: highest rise; current; push on the wall, at 0.625 mm and 192 steps", "1e-2", "2.8e-3; 2.6e-4; 3.6e-3"],
+       ["", "T5 the same, as mesh and step shrink", "the same at 2.5, 1.25 and 0.625 mm with 48, 96 and 192 steps", "each error falls", "5.5e-3, 4.6e-3, 2.8e-3; 1.6e-3, 6.1e-4, 2.6e-4; 2.2e-2, 8.5e-3, 3.6e-3"],
+       ["", "T6 energy", "∫V·I dt, the Joule heat, and the heat stored and let out", "1e-9", "2.6e-15; 1.8e-15"],
+       ["", "T7 a long time", "the steady chain with its loop, α = ±0.004 1/K: temperature, current, stress", "1e-6", "3.2e-12"],
+       ["", "T8 the solvers called in turn", "each interval's current and each time's stress by galerkin, called by the test", "the same SHA-256", "the same"],
+       ["", "T9 a missed largest stress", "25 study times, the structure at 4 that leave out the switch-off: the warning, and the value against a run with all", "a warning; 1e-9", "a warning, 61.4 % more; 0"],
+       ["", "T9 no false warning", "the structure at every time; at 3 times with the switch-off", "none", "none; none"],
+       ["", "T10 a peak between study times", "a plate that the heat reaches after the switch-off: estimate at 10, 20 and 40 steps against 160", "2e-2 or a warning", "−3.1e-2 with `W-TIME-STEP`; −1.5e-2; −6.7e-3"],
+       ["", "T11 documents without a transient study", "ten examples and the loop of `thermal.steady3d`, against the version before", "the same SHA-256 of every array and of the summaries without the times", "the same"],
+       ["", "T12 refusals and notes", "the table above, a loop cut short, a temperature out of range, each told once", "code, path and words", "all"],
+       ["", "T13 damaged on purpose", "the voltage off one interval late, the temperature of the time before for the stress, σ left at the start, the kept current of the first pass, a temperature moved by one unit in the last place, no search for a larger stress", "caught", "6/6"],
+       ["", "T14 cost, σ constant", "56,832 tetrahedra, 41 times: time and peak memory over the sum of a `joule.transient3d` and a `mechanics.transient_thermoelastic3d` run", "1.2; 1.5", "0.73 (58.5 s, 80.3 s); 0.47 (701 MiB, 1486 MiB)"],
+       ["", "T14 cost, σ(T)", "56,832 tetrahedra, 41 times: time and peak memory over the sum of a `joule.transient3d` and a `mechanics.transient_thermoelastic3d` run", "1.2; 1.5", "1.06 (141.2 s, 132.8 s); 0.56 (841 MiB, 1496 MiB)"],
+       ["", "T14 cost, σ constant", "122,880 tetrahedra, 20 times: time and peak memory over the sum of a `joule.transient3d` and a `mechanics.transient_thermoelastic3d` run", "1.2; 1.5", "0.96 (102.5 s, 106.6 s); 0.54 (939 MiB, 1743 MiB)"],
+       ["", "T14 cost, σ(T)", "122,880 tetrahedra, 20 times: time and peak memory over the sum of a `joule.transient3d` and a `mechanics.transient_thermoelastic3d` run", "1.2; 1.5", "1.02 (181.8 s, 178.5 s); 0.65 (1138 MiB, 1759 MiB)"]
+      ]
      }
     ],
     "not_met": [
@@ -1024,6 +1061,35 @@
        ["", "K13 일부러 망가뜨림", "모든 고체의 온도, 마지막 자리 하나만큼 옮긴 절점, 다른 절점의 온도, 시작값에 머문 σ, 앞 바퀴의 열", "잡힘", "5/5"],
        ["", "K14 목, 일률(slow)", "J5의 목, 5 mV, α = 0.004, 0.8, 0.4, 0.2 mm(독립 값 없음)", "이어진 차가 2배 이상 줄어듦", "57.04, 56.05, 55.63 mW (비 2.37)"],
        ["not met", "K14 목, 평균 상승(slow)", "J5의 목, 5 mV, α = 0.004, 0.8, 0.4, 0.2 mm(독립 값 없음)", "이어진 차가 2배 이상 줄어듦", "1.631, 1.594, 1.510 K (비 0.43: **등록했으나 미충족**)"]
+      ]
+     },
+     {
+      "section": "과도 연구의 검사",
+      "anchor": "과도-연구의-검사",
+      "columns": ["검사", "사례", "문턱", "측정"],
+      "chain": "switched-current",
+      "rows": [
+       ["", "T1 전류와 열, 상수 σ", "같은 문제의 `joule.transient3d` 문서: 온도, 전위, 일률", "1e-10", "0; 0; 0"],
+       ["", "T1 전류와 열, σ(T)", "같은 문제의 `joule.transient3d` 문서: 온도; 일률", "1e-6 K; 1e-7", "2.4e-11 K; 2.6e-12"],
+       ["", "T2 열과 응력", "같은 열을 창이 있는 `heat_source_density`로 적은 `mechanics.transient_thermoelastic3d` 문서: 변위, 응력, 힘", "1e-9", "2.8e-15; 6.6e-15; 5.8e-15"],
+       ["", "T3 z0만 고정한 판, 0.3 τ에 끔", "급수 해, 0.25 mm, 걸음 τ/160: 온도; 변위; 응력; 힘", "2e-2; 2e-2; 5e-2; 2e-2", "3.1e-3; 5.7e-3; 1.6e-2; 2.8e-3"],
+       ["", "T4 열이 갇힌 막대, 차수", "θ + αθ²/2 = σ₀E²t/C와 응력 −Eβθ/(1 − 2ν), 49, 99, 199걸음", "차수 ≥ 0.9", "0.995; 0.997"],
+       ["", "T4 열이 갇힌 막대, 오차", "같은 것, 199걸음", "1e-3", "9.7e-4"],
+       ["", "T5 벽 사이의 막대, σ(T), 켰다 끔", "이 검사만을 위해 짠 1D 프로그램: 최고 상승; 전류; 벽을 미는 힘, 0.625 mm와 192걸음", "1e-2", "2.8e-3; 2.6e-4; 3.6e-3"],
+       ["", "T5 메시와 걸음을 함께 줄일 때", "같은 것, 2.5, 1.25, 0.625 mm와 48, 96, 192걸음", "오차마다 줆", "5.5e-3, 4.6e-3, 2.8e-3; 1.6e-3, 6.1e-4, 2.6e-4; 2.2e-2, 8.5e-3, 3.6e-3"],
+       ["", "T6 에너지", "∫V·I dt, 줄 열, 쌓이고 나간 열", "1e-9", "2.6e-15; 1.8e-15"],
+       ["", "T7 긴 시간 뒤", "반복이 있는 정상 사슬, α = ±0.004 1/K: 온도, 전류, 응력", "1e-6", "3.2e-12"],
+       ["", "T8 차례로 부른 솔버", "구간마다의 전류와 시각마다의 응력, 시험이 직접 부른 galerkin", "SHA-256이 같음", "같음"],
+       ["", "T9 놓친 가장 큰 응력", "연구 시각 25개, 구조는 끄는 시각을 뺀 4개: 경고, 그리고 모두 푼 실행과의 값", "경고; 1e-9", "경고, 61.4 % 큼; 0"],
+       ["", "T9 거짓 경고 없음", "모든 시각의 구조; 끄는 시각을 넣은 3개", "없음", "없음; 없음"],
+       ["", "T10 연구 시각 사이의 봉우리", "끈 뒤에 열이 닿는 판: 10, 20, 40걸음의 어림과 160걸음", "2e-2, 아니면 경고", "`W-TIME-STEP`과 함께 −3.1e-2; −1.5e-2; −6.7e-3"],
+       ["", "T11 과도 연구가 없는 문서", "예제 열과 `thermal.steady3d`의 반복, 앞 버전과", "모든 배열과 시간을 뺀 summary의 SHA-256이 같음", "같음"],
+       ["", "T12 거부와 알림", "위의 표, 일찍 끊은 반복, 범위 밖의 온도, 저마다 한 번", "코드, 경로, 말", "전부"],
+       ["", "T13 일부러 망가뜨림", "한 구간 늦게 꺼진 전압, 응력에 준 앞 시각의 온도, 시작값에 머문 σ, 첫 바퀴의 전류를 남긴 것, 마지막 자리 하나만큼 옮긴 온도, 더 큰 응력을 찾지 않은 것", "잡힘", "6/6"],
+       ["", "T14 비용, 상수 σ", "사면체 56,832개, 시각 41개: `joule.transient3d`와 `mechanics.transient_thermoelastic3d` 실행의 합에 대한 시간과 최대 메모리의 비", "1.2; 1.5", "0.73 (58.5 s, 80.3 s); 0.47 (701 MiB, 1486 MiB)"],
+       ["", "T14 비용, σ(T)", "사면체 56,832개, 시각 41개: `joule.transient3d`와 `mechanics.transient_thermoelastic3d` 실행의 합에 대한 시간과 최대 메모리의 비", "1.2; 1.5", "1.06 (141.2 s, 132.8 s); 0.56 (841 MiB, 1496 MiB)"],
+       ["", "T14 비용, 상수 σ", "사면체 122,880개, 시각 20개: `joule.transient3d`와 `mechanics.transient_thermoelastic3d` 실행의 합에 대한 시간과 최대 메모리의 비", "1.2; 1.5", "0.96 (102.5 s, 106.6 s); 0.54 (939 MiB, 1743 MiB)"],
+       ["", "T14 비용, σ(T)", "사면체 122,880개, 시각 20개: `joule.transient3d`와 `mechanics.transient_thermoelastic3d` 실행의 합에 대한 시간과 최대 메모리의 비", "1.2; 1.5", "1.02 (181.8 s, 178.5 s); 0.65 (1138 MiB, 1759 MiB)"]
       ]
      }
     ],
