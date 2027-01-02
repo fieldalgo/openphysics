@@ -274,7 +274,8 @@ def test_a_sweep_of_another_server_is_never_removed_and_ends_with_its_server(cli
         server.stdout.close()
     old = time.time() - 2 * sweep_runs.STARTING          # it had no result yet: for a minute it may be one that starts
     os.utime(Path(os.environ[sweep_runs.FOLDER]) / run / "held", (old, old))
-    assert status(client, run)["status"] == "interrupted"
+    # its lock may go some ms after it is shown as ended (see the test above)
+    assert until(client, run, lambda s: s["status"] != "running", seconds=20)["status"] == "interrupted"
     sweep_runs.runs._prune(0)
     assert client.get(f"/api/sweep/runs/{run}").status_code == 404
 
