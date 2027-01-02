@@ -222,8 +222,14 @@ def test_a_search_that_did_not_finish_says_so():
     search = structure.summary()["peak_search"]
     left = {entry["time"]["value"]: entry["upper_estimate"]["value"] for entry in search["not_excluded"]}
     assert not search["finished"] and left[t[38]] > highest[38]
-    told = [d.message for d in sparse.doc.diagnostics if d.code == "W-PEAK-BETWEEN-TIMES" and d.path == "study.structure_time"]
-    assert any("a larger stress may have been missed" in message for message in told)
+    (told,) = [d.message for d in sparse.doc.diagnostics if d.code == "W-PEAK-BETWEEN-TIMES" and d.path == "study.structure_time"]
+    assert "80.4 % more" in told and "A still larger one is not excluded at 24 study time(s)" in told
+    # and where the extra solves found nothing larger
+    from simcase.transient_chain_results import _Search
+    rows = structure.search
+    alone = _Search(t, [0, 1], rows.temperatures, [np.array([5.0]), np.array([5.0])], lambda k: np.array([1.0]), lambda T, line=None: 9.0, ())
+    alone.tell(sparse.doc, "structure", 5.0)
+    assert "a larger stress may have been missed" in sparse.doc.diagnostics[-1].message
     assert "W-PEAK-BETWEEN-TIMES" not in codes(full) and full.results["structure"].summary()["peak_search"]["finished"]
 
 
