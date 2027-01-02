@@ -24,9 +24,7 @@ def test_the_file_is_what_the_builder_writes():
 def test_cases_and_steps():
     assert [c["id"] for c in CORPUS["cases"]] == [f"LS{i}" for i in range(1, 10)]
     for c in CORPUS["cases"]:
-        # LS1 to LS6 passed on the listed re-split; LS7 to LS9 were registered before the fix of what they add
-        want = "registered" if c["id"] in ("LS7", "LS8", "LS9") else "wired"
-        assert c["status"] == want and c["expect_text"], c["id"]
+        assert c["status"] == "wired" and c["expect_text"], c["id"]
         labels = [s["label"] for s in c["steps"] if s["op"] == "run"]
         assert len(labels) == len(set(labels)), c["id"]
         for s in c["steps"]:

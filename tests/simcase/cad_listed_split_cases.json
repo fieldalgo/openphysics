@@ -4130,7 +4130,7 @@
   },
   {
    "id": "LS7",
-   "status": "registered",
+   "status": "wired",
    "registered_against": "main bceb81a425",
    "steps": [
     {
@@ -4376,7 +4376,7 @@
   },
   {
    "id": "LS8",
-   "status": "registered",
+   "status": "wired",
    "registered_against": "main bceb81a425",
    "steps": [
     {
@@ -4601,7 +4601,7 @@
   },
   {
    "id": "LS9",
-   "status": "registered",
+   "status": "wired",
    "registered_against": "main bceb81a425",
    "steps": [
     {

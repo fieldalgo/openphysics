@@ -619,7 +619,7 @@ def wrap_cases():
                 steps.append(bonded)
             steps += [{"op": "run", "label": label(state, kind, order, h), "study": study(kind, order), "h_mm": h,
                        "expect": expect(state, kind, order, h)} for order, h in runs[kind]]
-        out.append({"id": cid, "status": "registered", "registered_against": "main bceb81a425", "steps": steps,
+        out.append({"id": cid, "status": "wired", "registered_against": "main bceb81a425", "steps": steps,
                     "title": {"heat": "Two separated blocks wrapped by a third on two sides: steady heat through "
                                       "the third only",
                               "statics": "Two separated blocks wrapped by a third on two sides: pulled apart, they "
