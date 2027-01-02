@@ -535,24 +535,26 @@ only when the study solves a contact pair:
   - the conditions of section 11.5, as the engine checks them: each vertex's weighted gap is at least −10⁻⁹ of the
     largest displacement;
   - each group of bonded bodies balances its loads, reactions and contact forces within 10⁻⁹ of the run's forces;
-  - each point's normal, before the solve, as the engine asks it: the normal given at each point leaves the engine's
-    face normal there (the triangle's at order 1, the curved six-node face's own at order 2) by no more than 75°, the
-    angles measured as `atan2(|a × b|, a · b)`, exact to rounding near 0; beyond it the mesh does not follow the CAD face
-    there, and the message asks for a smaller mesh size on that face. A plane's points take the engine's face normal,
-    so a plane is compared to rounding. What this catches: a normal of another face, such as a cylinder's on a hole's
-    floor (90°), and a mesh far too coarse for its face. What it does not: a wrong normal nearer its face than 75°. That
-    comes only from a fit given to the wrong face or a wrong fit, which section 11.5 rules out before: each point
-    takes the fit of the face the engine names, and a fit that misses its points or that its points do not fix is not
-    used. One cylinder fitted to a pin's wall and floor together, for instance, tilted the floor's normals by 67° at the
-    engine's points and solved; it misses its points by millimetres, so no face takes it. The weighted gap is measured
-    along the normal the solve used, so a wrong normal passes it;
+  - each point's normal, before the solve, as the engine asks it: a triangle does not follow its CAD face where the
+    normal given at one of its points leaves the engine's face normal there (the triangle's at order 1, the curved
+    six-node face's own at order 2) by more than 60°, the angles measured as `atan2(|a × b|, a · b)`, exact to
+    rounding near 0; where such triangles hold more than 5 % of a CAD face's contact area the run is refused, and the
+    message asks for a smaller mesh size on that face. A few slivers at a cone's apex pass (a whole cone of half angle
+    16.7° at h 1.5 mm has triangles up to 77° off on 0.05 % of its face); a wrong surface's normal over a face does
+    not. A plane's points take the engine's face normal, so a plane is compared to rounding. What this catches: a
+    normal of another face, such as a cylinder's on a hole's floor (90°), the normals of one cylinder fitted to a pin's
+    wall and floor together (up to 67° on the floor), and a mesh far too coarse for its face. What it does not: a wrong
+    normal nearer its face than 60°, or beyond it on less than 5 % of the face. Such a normal comes only from a fit
+    given to the wrong face or a wrong fit, which section 11.5 rules out before: each point takes the fit of the face
+    the engine names, and a fit that misses its points or that its points do not fix is not used. The weighted gap is
+    measured along the normal the solve used, so a wrong normal passes it;
   - each pair's `force_n` equals `−∫ p n dA` of its own vertex pressures over the slave's contact faces as the solve
     used them, the pressure linear between the vertices and `n dA` each face's own: the flat triangles at order 1, the
-    six-node faces at order 2 (curved where the study curves them), within `2 sin(δ/2)` of the pair's normal force
-    `∫ p dA`, `δ` the largest angle between a normal the solve used and the engine's face normal at its point, and
-    within 10⁻⁹ on a flat pair: the two differ by
-    `∫ p |n − n_face| dA`, at most `2 sin(δ/2) ∫ p dA`. An even pressure alone would keep them within
-    `2 (1 − cos(θ/2))`; a pressure that varies along a curved face does not;
+    six-node faces at order 2 (curved where the study curves them), within the sum over the faces of
+    `2 sin(δ_T/2) ∫_T p dA`, `δ_T` the largest angle on face T between a normal the solve used and the engine's face
+    normal at its point, and within 10⁻⁹ of the pair's normal force on a flat pair: the two differ by
+    `∫ p |n − n_face| dA`, at most that sum. A sliver far off its face thus widens the allowance by its own small force
+    only;
   - each pair's two forces are equal and opposite: the contact forces the nodes of each group of bonded bodies
     receive equal the forces of its pairs (each pair's force on the slave, and its opposite on the master), within 10⁻⁹
     of the sum of those pairs' forces, reactions kept out;

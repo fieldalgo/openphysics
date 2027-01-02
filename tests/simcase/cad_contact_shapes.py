@@ -102,12 +102,12 @@ def rotated_instances(order, axis=(1.0, 2.0, 3.0), angle=37.0):
     return doc, None
 
 
-def pin(order, R=10.0, depth=10.0, fillet=0.0):
-    """A pin of radius R in a blind hole of the same depth, quarter by symmetry, the hole's floor at depth; with
-    ``fillet`` the pin's lower edge and the hole's floor edge rounded alike. 10 MPa on the pin's top, which the contact
-    carries."""
+def pin(order, R=10.0, depth=10.0, fillet=0.0, quarter=True):
+    """A pin of radius R in a blind hole of the same depth, quarter by symmetry (or whole, in the middle of its
+    block), the hole's floor at depth; with ``fillet`` the pin's lower edge and the hole's floor edge rounded alike.
+    10 MPa on the quarter pin's top, which the contact carries; the whole pin's top pushed down 1 um instead."""
     L, H, C = R + 10, depth + 10, 3 * R + 30
-    commands = [D.rect("s1", "XY", 0, 0, L, L, "a"), D.ext("e2", "s1", "body3", "new", H),
+    commands = [D.rect("s1", "XY", 0 if quarter else -L, 0 if quarter else -L, L, L, "a"), D.ext("e2", "s1", "body3", "new", H),
                 D.circle("s3", "wp1", 0, 0, R, "h"), D.ext("e4", "s3", "body3", "cut", depth),
                 D.circle("s5", "wp1", 0, 0, R, "p"), D.ext("e6", "s5", "body8", "new", depth)]
     if fillet:
@@ -118,34 +118,43 @@ def pin(order, R=10.0, depth=10.0, fillet=0.0):
             commands.append({"op": "fillet", "id": f"fillet{k}", "body": body, "radius": fillet,
                              "edges": [{"id": f"e{k + 1}", "faces": [floor, find(body, "cylinder")[0]]}]})
     n = 10
-    for box in ((-C, -C, C, 0), (-C, -C, 0, C)):
+    for box in ((-C, -C, C, 0), (-C, -C, 0, C)) if quarter else ():
         commands += [D.rect(f"s{n}", "XY", *box, f"q{n}"), D.ext(f"e{n + 1}", f"s{n}", "body8", "cut", 3 * H)]
         n += 2
     doc, table = _replayed(commands, [D.wp(1, H - depth)])
     find = _finder(table)
-    conditions = [dict(kind="displacement", dx=0, faces=find("body3", axis=0, value=0.0) + find("body8", axis=0, value=0.0)),
-                  dict(kind="displacement", dy=0, faces=find("body3", axis=1, value=0.0) + find("body8", axis=1, value=0.0)),
-                  dict(kind="fixed", faces=find("body3", axis=2, value=0.0)),
-                  dict(kind="pressure", pa=1e7, faces=find("body8", axis=2, value=H))]
+    conditions = [dict(kind="fixed", faces=find("body3", axis=2, value=0.0))]
+    if quarter:
+        conditions.append(dict(kind="pressure", pa=1e7, faces=find("body8", axis=2, value=H)))
+        conditions += [
+            dict(kind="displacement", dx=0, faces=find("body3", axis=0, value=0.0) + find("body8", axis=0, value=0.0)),
+            dict(kind="displacement", dy=0, faces=find("body3", axis=1, value=0.0) + find("body8", axis=1, value=0.0))]
+    else:               # the whole pin pushed 1 um down at its top and held across its axis there, so that it cannot turn
+        conditions.append(dict(kind="displacement", dx=0, dy=0, dz=-0.001, faces=find("body8", axis=2, value=H)))
     return _with(doc, conditions, order), None
 
 
-def cone(order, r=3.0, height=10.0):
-    """A whole cone of base radius r seated point first in a conical seat, a quarter (revolved 90 degrees); 1 MPa on
-    its base: its normal force is the load over the sine of its half angle."""
+def cone(order, r=3.0, height=10.0, quarter=True):
+    """A whole cone of base radius r seated point first in a conical seat, a quarter (revolved 90 degrees) or whole;
+    1 MPa on the quarter's base (its normal force is the load over the sine of its half angle), the whole one's base
+    pushed down 1 um instead."""
     top = height + 2
     commands = [D.rect("s1", "XY", 0, 0, 2 * r, top, "a"), D.rev("v2", "s1", "body3"),
                 polygon("s3", [(0, 2), (r, top), (0, top)], "t"), D.rev("v4", "s3", "body3", "cut"),
                 polygon("s5", [(0, 2), (r, top), (0, top)], "u"), D.rev("v6", "s5", "body8")]
     for c in commands:
-        if c["op"] == "revolve":
+        if c["op"] == "revolve" and quarter:
             c["angle"] = 90
     doc, table = _replayed(commands)
     find = _finder(table)
-    conditions = [dict(kind="fixed", faces=find("body3", axis=1, value=0.0)),
-                  dict(kind="pressure", pa=1e6, faces=find("body8", axis=1, value=top)),
-                  dict(kind="displacement", dx=0, faces=find("body3", axis=0, value=0.0) + find("body8", axis=0, value=0.0)),
-                  dict(kind="displacement", dz=0, faces=find("body3", axis=2, value=0.0) + find("body8", axis=2, value=0.0))]
+    conditions = [dict(kind="fixed", faces=find("body3", axis=1, value=0.0))]
+    if quarter:
+        conditions.append(dict(kind="pressure", pa=1e6, faces=find("body8", axis=1, value=top)))
+        conditions += [
+            dict(kind="displacement", dx=0, faces=find("body3", axis=0, value=0.0) + find("body8", axis=0, value=0.0)),
+            dict(kind="displacement", dz=0, faces=find("body3", axis=2, value=0.0) + find("body8", axis=2, value=0.0))]
+    else:              # the whole cone pushed 1 um down at its base and held across its axis there, so that it cannot turn
+        conditions.append(dict(kind="displacement", dx=0, dy=-0.001, dz=0, faces=find("body8", axis=1, value=top)))
     return _with(doc, conditions, order), None
 
 
@@ -251,6 +260,9 @@ def shallow_arc(order, R=200.0, W=20.0):
 
 SHAPES = {"tilted_plane": tilted_plane, "rotated_instances": rotated_instances, "shallow_arc": shallow_arc,
           "narrow_band_pin": lambda order: pin(order, R=20.0, depth=2.0), "cone_tip": cone,
+          "whole_cone_tip": lambda order: cone(order, quarter=False),
+          "whole_drill_tip": lambda order: cone(order, r=5.0, height=5.0 / math.tan(math.radians(59.0)), quarter=False),
+          "whole_narrow_band_pin": lambda order: pin(order, R=20.0, depth=2.0, quarter=False),
           "small_fillet": lambda order: pin(order, R=10.0, depth=10.0, fillet=0.2), "ball_seat": ball_seat,
           "torus": torus_in_groove, "free_form": free_form, "round_rim_disc": quarter_disc_on_plate,
           "round_rim_washer": half_washer}
