@@ -309,6 +309,7 @@ stress = solve_thermoelasticity_3d(solid, temperature=np.asarray(r.heat.temperat
 
 ## 한계
 
+- **모서리나 꼭짓점으로만 닿은 고체**가 넘기는 열은 메시에 따라 다릅니다. `thermal.conjugate3d`는 `W-CONTACT-WITHOUT-AREA`로 [알리고](thermal_steady3d.md#모서리나-꼭짓점으로만-닿은-물체), 2D 문서는 알리지 않습니다.
 - 일정한 물성, 층류, 부력 없음, 정상, 한 방향: 유동은 온도를 보지 않습니다.
 - 2D 예제의 칩 상승은 메시를 절반으로 줄일 때마다 0.15 % 바뀌며 등록한 비를 보이지 않습니다(K5).
 - 3D 예제는 등록한 단계에서 수렴하지 않고(K5) 0.4 mm에서 에너지 수지가 5.25e-3입니다(K4). 1.6 mm 요소는 2 mm 덕트의

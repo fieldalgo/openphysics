@@ -449,6 +449,7 @@ compares the highest and lowest temperature of the whole part and of each region
 from that temperature: where it warns, they are off as well, by an amount it does not give. Refine where it says and run again.
 The checks change no array of the result, bit for bit, and the solve time leaves them out.
 
+- **Bodies that meet along an edge or at a point only** let heat through that depends on the mesh; `W-CONTACT-WITHOUT-AREA` [tells of it](thermal_steady3d.md#bodies-that-meet-along-an-edge-or-at-a-point).
 - `check_resolution: false` turns `W-HEAT-RESOLUTION` off with one `I-HEAT-RESOLUTION-SKIPPED` line. Above 90,000 tetrahedra
   it leaves `W-CHECK-FAILED`, and a conductivity along material axes is not compared, as in `thermal.steady3d`.
 - Not made at `element_order: 2` (its heat solve is quadratic already), on hexahedra, or where a coupling gives the

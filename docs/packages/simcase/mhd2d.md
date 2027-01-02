@@ -171,7 +171,7 @@ equal.** A longer wall across the field needs proportionally more. For more, use
 | `W-MHD-SIDE-LAYER` | fewer than 2 cells across a side layer, and `velocity_recovery_share` above 0.02 |
 | `W-MHD-TURBULENT` | in a duct with a density, the Reynolds number is above the larger of 2,000 and 200 Ha, both on the hydraulic diameter: laminar flow is not certain. The range Re/Ha from 200 to 500 for transition in insulating ducts is from Smolentsev et al. (2015). Between conducting walls the flow may become unstable far earlier. `flow.mhd2d` gives no such caution |
 | `W-MHD-WALL` | `flow.mhd2d`: a thin wall that joins electrodes, one of them floating, conducts so well (S above 1e8 of the liquid's conductivity times the size of the domain) that rounding spoils its current; at that wall's `wall_sheet_conductance` |
-| `W-CONTACT-WITHOUT-AREA` | `flow.mhd_duct2d`: two conductors of the section meet at a point only, and the current there depends on the mesh ([what is looked at](contact_without_area_currents.md)) |
+| `W-CONTACT-WITHOUT-AREA` | two conductors of a section, or two liquids of `flow.mhd2d`, meet at a point only, and the current there depends on the mesh ([what is looked at](contact_without_area_currents.md)) |
 | `W-MHD-ENGINE` | any other warning of the solver |
 | `I-MHD-FIELD-IDLE` | `flow.mhd2d`: a field normal to the plane that closes no circuit, so that it changes nothing |
 | `I-MHD-FIELD-ALONG-FLOW` | `flow.mhd2d`: less than 0.1 of the velocity is across a field in the plane; the message gives the length of the Hartmann number |
@@ -214,7 +214,7 @@ wrong.
 - A duct has no entry length. A box-shaped duct in 3D is [`flow.mhd3d`](mhd3d.md); other 3D shapes are for Python ([`galerkin.mhd3d`](../galerkin/mhd.md)).
 - `flow.mhd2d` has thin walls only; `solid_regions` belongs to the duct.
 - No contact resistance between a wall and the liquid.
-- In `flow.mhd2d`, two liquids that meet at a point only among poorer ones get far too little current over it, and no warning: [how far off](contact_without_area_currents.md).
+- In `flow.mhd2d`, two liquids that meet at a point only among poorer ones get far too little current over it. Between electrodes of given potential the run [warns](contact_without_area_currents.md#currents-that-pass-through-sides-only).
 
 ## Source
 

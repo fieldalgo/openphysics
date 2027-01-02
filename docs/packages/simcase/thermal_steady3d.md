@@ -852,8 +852,14 @@ answer itself is what it was without the warning.
 - It takes one more solve where there is such a contact. In a transient run every step is judged as well: with 44,132 tetrahedra and 199 steps the check took
   18 s of 25.7 s, and a loop keeps the heat of every step for it, steps × tetrahedra numbers. Without such a contact it took 0.15 s in a run of 26 s (319,881 tetrahedra) and no more memory. `W-HEAT-RESOLUTION` is then not given: smaller elements do not mend it.
 - `thermal.transient3d`, `mechanics.transient_thermoelastic3d` and the heat entries of a [multiphysics document](multiphysics_document.md), with a
-  current before them, in a loop (once, at its end) or in a transient study, warn alike. **Not checked:** the heat of `joule.steady3d`,
-  `joule.transient3d` and `mechanics.thermoelastic3d` on its own, `thermal.conjugate3d`, and every 2D heat.
+  current before them, in a loop (once, at its end) or in a transient study, warn alike, and so does the heat of `joule.steady3d`, `joule.transient3d`
+  (where the contact of its current is not told already) and `mechanics.thermoelastic3d` on tetrahedra. With `element_order` 2 the temperatures
+  that the warning names are those of linear elements.
+- **In the plane and in a fluid** something always fills the space beside the contact, so the share of 1 % decides: in
+  `thermal.steady2d`, `thermal.transient2d` (at every step), `mechanics.thermoelastic2d`, `joule.steady2d` and `joule.temperature2d`, and among the solids of
+  `thermal.conjugate3d`, where a solid counts from 5 times the conductivity of the fluid. A copper square of 4 mm with 1e7 W/m³ that meets a cold one
+  at a point in a material that conducts 100 to 1e5 times less came out 1.7 to 2.6 K warm, by the mesh.
+- **Not checked:** the hexahedra of a stress document, the heat of a thermal prestress, `thermal.conjugate2d` and its transient, heat with a phase change, and induction heating.
 - `physics.<name>.accept`: `{"W-CONTACT-WITHOUT-AREA": "<reason>"}` acknowledges it.
 
 Checks H1 to H11, fixed before the code ([`tests/simcase/test_heat_contact.py`](../../../tests/simcase/test_heat_contact.py); measured on Linux x86-64,

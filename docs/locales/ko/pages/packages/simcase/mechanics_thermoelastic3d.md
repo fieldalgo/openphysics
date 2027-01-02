@@ -409,6 +409,7 @@ solve failed: heat solve failed the normalized heat balance tolerance"(카드에
 경고가 나면 변위와 응력도 틀리며, 얼마나 틀리는지는 경고가 말하지 않습니다. 경고가 말한 곳을 세분해 다시 실행하십시오.
 검사는 결과 배열을 비트까지 하나도 바꾸지 않고, 풀이 시간에 들지 않습니다.
 
+- **모서리나 꼭짓점으로만 닿은 물체**가 넘기는 열은 메시에 따라 다르며, `W-CONTACT-WITHOUT-AREA`가 [알립니다](thermal_steady3d.md#모서리나-꼭짓점으로만-닿은-물체).
 - `check_resolution: false`는 `W-HEAT-RESOLUTION`을 끄고 `I-HEAT-RESOLUTION-SKIPPED` 한 줄을 남깁니다. 사면체가 90,000개를 넘으면
   `W-CHECK-FAILED`를 남기고, 재료 축을 따른 전도도는 견주지 않습니다. `thermal.steady3d`와 같습니다.
 - `element_order: 2`(열 풀이가 이미 2차), 육면체, 결합이 온도를 주는 경우(그 온도를 푼 항목에 검사가 있음)에는 하지 않습니다.

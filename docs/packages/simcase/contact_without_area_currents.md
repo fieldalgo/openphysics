@@ -16,6 +16,7 @@ A conductor that touches a terminal along an edge or at a point only is told in 
 | `em.electroquasistatic2d`, `em.electroquasistatic3d` | the phasor of conduction and displacement at each frequency; the modulus of σ − iωε. A dielectric 20 times as strong as what lies around it counts as a conductor |
 | `em.transient_electroquasistatic2d`, `em.transient_electroquasistatic3d` | conduction and displacement over a step; σ + ε/step. At the first instant the charge, and ε. The instants looked at are the numbers 0, 1, 2, 4, 8, … and the last; one that moves less than 1 % of the charge of the largest of them is left out. Beside them, for each electrode, the step in which it moves its largest charge |
 | `flow.mhd_duct2d`, `thermal.mhd_duct2d` | the current in the section, u × B included; it can go round without an electrode. Nothing is asked at a thin wall, which carries current along itself |
+| `flow.mhd2d` | the current between electrodes of a given potential, [by another rule](#currents-that-pass-through-sides-only) |
 | `electrochemistry.secondary2d`, `electrochemistry.tertiary2d` | the current of the electrolyte, the diffusion of its ions included, and apart from it that of the solid of the porous electrodes; in a transient run at the steps 1, 2, 4, 8, … and the last, and where a terminal moves its largest charge |
 
 ## How far the mesh moves the answer
@@ -36,15 +37,25 @@ for the others:
 | `electrochemistry.secondary2d` | – | 9.9 to 10 % | 12 % (15 % beside voids) |
 | `electrochemistry.tertiary2d` | – | 12 % | 6.6 to 14 % |
 | solid of two porous electrodes, 18 pairs of conductivities and reactions | 0.3 to 30 % in all | | |
-| `flow.mhd2d`, two liquids: **not told** | – | 7.4 to 7.5 % | 10 % |
+| `flow.mhd2d`, two liquids | – | 7.4 to 7.5 % | 10 % |
 
 The difference between two meshes hides most of the error: in 2D the exact current is known, √(κ₁κ₂) times the depth, and at 0.0625 mm the one of
 the run was 9.5 % too high at a ratio of 20, 66 % at 100 and about 140 times as large at 1e6.
 
+## Currents that pass through sides only
+
+The currents of `flow.mhd2d` pass through the sides of triangles, so nothing goes over a point and the answer is off the other way: at 0.125 mm it
+gave 1.83 A where 3.0 A is exact at a ratio of 100, and 2.1e-4 A where 0.03 A is at 1e6. Where two liquids meet at a point among others that
+conduct more than 5 times less, the run solves the potential once more with linear elements at the same velocity. Their current is too large, and on a checkerboard the exact
+one lies about 0.3 of the way from the run's to it. The run warns where that estimate is more than 6 % from the current of an electrode, and names both currents.
+The answer is not changed.
+
+The factor, the 0.3 and the 6 % were chosen on 56 random lattices of 2 × 2 to 3 × 3 rectangles. Judged on 63 others, against a mesh many times finer: 33 currents
+were more than 10 % off and all were told; 25 were within 2 % and none was told; 5 lay between. An earlier set of documents without electrodes was told falsely; they are not asked since.
+
 ## Limits
 
-- **`flow.mhd2d` is not told.** Its currents pass through the sides of triangles only, so nothing goes over a point, and the answer is
-  off the other way: at 0.125 mm it gave 1.83 A where 3.0 A is exact at a ratio of 100, and 2.1e-4 A where 0.03 A is at 1e6.
+- **`flow.mhd2d` is not asked** without an electrode of given potential (in a uniform field no current then flows in the plane), nor beside a thin wall that conducts.
 - **Through times not every step is looked at.** A current that goes over a contact only in other steps than those above, and is not the
   largest of an electrode, goes unsaid.
 - **Two porous electrodes at one potential** that meet at a point can be told on a coarse mesh though nothing goes over: what leaves their cells

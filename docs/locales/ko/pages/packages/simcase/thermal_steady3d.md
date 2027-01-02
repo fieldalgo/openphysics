@@ -759,7 +759,12 @@ galerkin에서 검증하며, 여기의 검사는 문서 경로입니다. [2D 페
 - 그런 접촉이 있을 때만 한 번 더 풉니다. 과도 실행에서는 걸음마다 판정도 합니다. 사면체 44,132개와 199걸음에서 전체 25.7 s 가운데 18 s가 이 검사였고,
   반복에서는 걸음마다의 열(걸음 × 사면체 개수)을 그동안 들고 있습니다. 그런 접촉이 없을 때는 26 s 걸린 실행(사면체 319,881개)에서 0.15 s였고 메모리는 늘지 않았습니다. 경고가 나면 `W-HEAT-RESOLUTION`은 나오지 않습니다. 요소를 줄여도 나아지지 않기 때문입니다.
 - `thermal.transient3d`, `mechanics.transient_thermoelastic3d`, 그리고 [다중물리 문서](multiphysics_document.md)의 열 항목도, 앞에 전류가 있든 반복 안이든(끝에서 한 번)
-  과도 연구든 똑같이 경고합니다. **검사하지 않는 것:** `joule.steady3d`, `joule.transient3d`와 홀로 푸는 `mechanics.thermoelastic3d`의 열, `thermal.conjugate3d`, 모든 2D 열.
+  과도 연구든 똑같이 경고합니다. `joule.steady3d`, `joule.transient3d`(전류의 접촉을 이미 알리지 않았을 때)와 사면체로 푸는 `mechanics.thermoelastic3d`의
+  열도 같습니다. `element_order`가 2이면 경고에 적힌 온도는 선형 요소의 것입니다.
+- **평면과 유체 안**에서는 접촉 옆을 늘 무언가가 채우므로 1 %의 몫으로 정합니다. `thermal.steady2d`, `thermal.transient2d`(모든 걸음),
+  `mechanics.thermoelastic2d`, `joule.steady2d`, `joule.temperature2d`, 그리고 `thermal.conjugate3d`의 고체 사이입니다. 거기서는 유체보다 5배 넘게 통하는
+  고체부터 셉니다. 1e7 W/m³로 데운 4 mm 구리 사각형이 100~1e5배 덜 통하는 재료 속에서 찬 사각형과 점으로만 닿으면, 메시에 따라 1.7~2.6 K 상승이 나왔습니다.
+- **검사하지 않는 것:** 응력 문서의 육면체, 열 예응력의 열, `thermal.conjugate2d`와 그 과도, 상변화가 있는 열, 유도 가열.
 - `physics.<name>.accept`: `{"W-CONTACT-WITHOUT-AREA": "<까닭>"}`으로 경고를 받아들입니다.
 
 코드보다 먼저 정한 검사 H1~H11입니다([`tests/simcase/test_heat_contact.py`](../../../../../../tests/simcase/test_heat_contact.py); Linux x86-64,

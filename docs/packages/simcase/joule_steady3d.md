@@ -331,7 +331,7 @@ terminal touches runs in both, with the current of one of 1e12 S/m (refused unti
   ([when and how well](electric_joule.md#meshes-too-coarse-for-the-heat-of-the-current)), and with `W-CURRENT-RESOLUTION` where
   [the current turns too fast for them](electric_steady3d.md#a-mesh-too-coarse-for-the-current).
 - **Conductors that meet along an edge or at a point only** let a current through that depends on the mesh;
-  `W-CONTACT-WITHOUT-AREA` [tells of it](electric_steady3d.md#conductors-that-meet-along-an-edge-or-at-a-point).
+  `W-CONTACT-WITHOUT-AREA` [tells of it](electric_steady3d.md#conductors-that-meet-along-an-edge-or-at-a-point), and [of heat](thermal_steady3d.md#bodies-that-meet-along-an-edge-or-at-a-point) that passes so.
 - **No steady state**: a voltage beyond thermal runaway can still return an answer on a coarse mesh; `W-THERMAL-RUNAWAY`
   [tells of it](electric_joule.md#no-steady-state-thermal-runaway).
 - **An insulator next to a conductor**: conductivity ratios up to 1e14 are checked to run with

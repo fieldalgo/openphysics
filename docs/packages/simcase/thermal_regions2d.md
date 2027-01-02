@@ -314,7 +314,7 @@ held temperature or an ambient), or the drop below the highest, whichever is lar
 Beyond 2.5 % the warning is at `physics.<name>`. It gives the place the finer solve moves most, by how much, the estimated error,
 and an element size for that place, with the name of the region it lies in. Give that size to that region as its `element_size`: the whole mesh at that size can be far more triangles than the check or the run takes. The result is returned as it is.
 
-- Where `W-SOURCE-RESOLUTION` or `W-CONVECTION-CORNER` has already warned for the document, this check says nothing more.
+- Where `W-SOURCE-RESOLUTION`, `W-CONVECTION-CORNER` or `W-CONTACT-WITHOUT-AREA` has already warned for the document, this check says nothing more.
 - Not checked, and `I-HEAT-RESOLUTION-SKIPPED` says why: a conductivity that depends on the temperature, radiation, natural
   convection, radiation exchange, motion, quadratic elements and curved sides, and a mesh of more than 50,000 triangles.
 - Region, rectangle and axisymmetric documents and the heat entry of a 2D chain are checked; transient documents are not. 3D steady documents have their own check, against quadratic elements ([thermal.steady3d](thermal_steady3d.md#mesh-check)).
@@ -948,6 +948,7 @@ work, not time: the time per pair depends on the machine.
 
 ## Limits
 
+- **Bodies that meet at a point only** let heat through that depends on the mesh; in steady and transient documents `W-CONTACT-WITHOUT-AREA` [tells of it](thermal_steady3d.md#bodies-that-meet-along-an-edge-or-at-a-point).
 - Studio validates, runs and shows steady and transient region documents
   within its region limits (shapes, circles, polygon points, boundary
   crossings and loop vertices, then node and cell counts); see

@@ -345,6 +345,7 @@ What does not join: `thermal.transient_conjugate2d` takes no part in a multiphys
 
 ## Limitations
 
+- **Solids that meet along an edge or at a point only** pass heat that depends on the mesh. `thermal.conjugate3d` [tells of it](thermal_steady3d.md#bodies-that-meet-along-an-edge-or-at-a-point), `W-CONTACT-WITHOUT-AREA`; the 2D documents do not.
 - Constant properties, laminar flow, no buoyancy, steady, one way: the flow does not see the temperature.
 - The chip's rise of the 2D example changes by 0.15 % per halving of the mesh, without the registered ratio (K5).
 - The 3D example does not converge in its registered ladder (K5) and its energy balance at 0.4 mm is 5.25e-3

@@ -248,7 +248,7 @@ run.
   in `study.time`. The window switches every fixed potential together.
 - σ(T) is the `linear_resistivity` model only; the coupling is Picard (no Newton).
 - **Conductors that meet along an edge or at a point only** let a current through that depends on the mesh; `W-CONTACT-WITHOUT-AREA`
-  [tells of it](electric_steady3d.md#conductors-that-meet-along-an-edge-or-at-a-point), once for the whole run.
+  [tells of it](electric_steady3d.md#conductors-that-meet-along-an-edge-or-at-a-point), once for the whole run, and [of heat](thermal_steady3d.md#bodies-that-meet-along-an-edge-or-at-a-point) that passes so.
 - **An insulator next to a conductor:** the limits of `joule.steady3d` apply: ratios to 1e14 are
   checked to run with the series current, and the two-layer bar runs beyond (to 1e17 with the
   oxide next to the datum terminal, to 1e23 away from it). Where it runs, its energy residual is at
