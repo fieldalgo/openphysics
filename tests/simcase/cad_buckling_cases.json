@@ -1488,7 +1488,7 @@
  "cases": [
   {
    "id": "BU1",
-   "status": "registered",
+   "status": "wired",
    "steps": [
     {
      "op": "start",
@@ -1658,7 +1658,7 @@
   },
   {
    "id": "BU2",
-   "status": "registered",
+   "status": "wired",
    "steps": [
     {
      "op": "start",
@@ -1794,7 +1794,7 @@
   },
   {
    "id": "BU3",
-   "status": "registered",
+   "status": "wired",
    "steps": [
     {
      "op": "start",
@@ -1946,7 +1946,7 @@
   },
   {
    "id": "BU4",
-   "status": "registered",
+   "status": "wired",
    "steps": [
     {
      "op": "start",
@@ -2097,7 +2097,7 @@
   },
   {
    "id": "BU5",
-   "status": "registered",
+   "status": "wired",
    "steps": [
     {
      "op": "start",
@@ -2251,7 +2251,7 @@
   },
   {
    "id": "BU6",
-   "status": "registered",
+   "status": "wired",
    "steps": [
     {
      "op": "start",
@@ -2394,7 +2394,7 @@
   },
   {
    "id": "BU7",
-   "status": "registered",
+   "status": "wired",
    "steps": [
     {
      "op": "start",
@@ -2512,7 +2512,7 @@
   },
   {
    "id": "BU8",
-   "status": "registered",
+   "status": "wired",
    "steps": [
     {
      "op": "start",
@@ -2618,7 +2618,7 @@
   },
   {
    "id": "BU9",
-   "status": "registered",
+   "status": "wired",
    "steps": [
     {
      "op": "start",
@@ -2689,7 +2689,7 @@
   },
   {
    "id": "BU10",
-   "status": "registered",
+   "status": "wired",
    "steps": [
     {
      "op": "start",
@@ -2937,7 +2937,7 @@
   },
   {
    "id": "BU11",
-   "status": "registered",
+   "status": "wired",
    "steps": [
     {
      "op": "start",

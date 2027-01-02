@@ -13,15 +13,15 @@ at each factor against each body's own yield strength, and the refusals.
 
 The corpus was registered on 2027-01-02, before any code of the solve, and expected values are not weakened later. It
 is [`tests/simcase/cad_buckling_cases.json`](../../../tests/simcase/cad_buckling_cases.json) with 11 cases, written by
-[`cad_buckling_values.py`](../../../tests/simcase/cad_buckling_values.py). All 11 are **registered**; a case becomes
-**wired** once the runner runs it through Studio's study runs and it passes.
+[`cad_buckling_values.py`](../../../tests/simcase/cad_buckling_values.py). All 11 are **wired**: they passed on the
+solve (claude/cad26-buckling `90d5be7b3e`) on 2027-01-02, see [the run on the solve](#the-run-on-the-solve).
 [`test_cad_buckling_corpus.py`](../../../tests/simcase/test_cad_buckling_corpus.py) checks that the file is what its
 builder writes, that every gate is the rule below, that the one-dimensional column reproduces Euler's and Greenhill's
 loads, and that every closed form fits its part (the independent solve on a structured mesh stands within half the cap
 of it). The runner [`test_cad_buckling_runner.py`](../../../tests/simcase/test_cad_buckling_runner.py) has one
 `test_case[<ID>]` per case and prints every value it judges. Like the other CAD runners it is skipped without the pinned
 CAD worker and the compiled mesher, and a skip is not a pass; registered cases run only with
-`OPENPHYSICS_BUCKLING_RUN_REGISTERED=1`.
+`OPENPHYSICS_BUCKLING_RUN_REGISTERED=1` (none is registered now).
 
 ## References
 
@@ -103,6 +103,17 @@ compared the listed runs at 1e-8, now 1e-6, as separate eigensolves. BU8 first s
 pressed, with strengths from a closed-form estimate of the mean stresses. The aluminium's largest stress at the first
 factor (74.7 MPa at h 5 mm, 85.2 at 2.5 mm, at the bonded foot) stood within 1.6 times the steel's (119.4 and
 123.6 MPa), so no one strength sat far from both.
+
+## The run on the solve
+
+On claude/cad26-buckling `90d5be7b3e` with the worker built from it, 2027-01-02: the runner and the corpus test gave 23
+passed in 343.9 s, peak 3.6 GB, every check of BU1 to BU11 passed. Against the independent solve on the record's own
+mesh, the 54 factors compared stood within 4.1e-9 of it (gate 1e-6) and the 33 shape spaces within 9.2e-8 rad (gate
+1e-4); against the closed forms each factor stood where the independent solve did, to the digits printed (for example
+BU1 +0.248 % and +0.207 %, BU3 +0.171 % and -0.037 %); `values.prestress` was the structural record's values exactly.
+BU6's pair gave the listed runs' factors within 4.4e-11 of each other. BU8 warned for body3 only, with steel at 50 MPa,
+and not at all with 400 and 20 MPa. Every refusal came with the code and params expected. BU3 took 141.9 s, BU1
+52.9 s, BU4 43.4 s; the others 31 s or less.
 
 ## Cases
 

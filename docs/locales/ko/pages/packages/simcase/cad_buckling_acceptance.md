@@ -12,14 +12,14 @@
 
 코퍼스는 2027-01-02, 풀이 코드보다 먼저 등록했다. 기대값은 나중에 약하게 바꾸지 않는다. 코퍼스는
 [`tests/simcase/cad_buckling_cases.json`](../../../../../../tests/simcase/cad_buckling_cases.json)의 사례 11개이고,
-[`cad_buckling_values.py`](../../../../../../tests/simcase/cad_buckling_values.py)가 쓴다. 11개 모두 **등록** 상태이다.
-실행기가 Studio의 스터디 실행으로 돌려 통과하면 **연결**이 된다.
+[`cad_buckling_values.py`](../../../../../../tests/simcase/cad_buckling_values.py)가 쓴다. 11개 모두 **연결**이다. 2027-01-02에
+풀이(claude/cad26-buckling `90d5be7b3e`)에서 통과했다([풀이에서 돌린 결과](#풀이에서-돌린-결과) 참고).
 [`test_cad_buckling_corpus.py`](../../../../../../tests/simcase/test_cad_buckling_corpus.py)가 보는 것은 네 가지이다.
 파일이 빌더가 쓰는 그대로인지, 모든 관문이 아래 규칙대로인지, 1차원 기둥이 오일러와 그린힐의 하중을 재현하는지, 닫힌 식마다
 제 부품에 맞는지이다. 닫힌 식이 맞는다는 것은 구조 격자 위 독립 풀이가 닫힌 식의 상한 절반 안에 선다는 뜻이다. 실행기
 [`test_cad_buckling_runner.py`](../../../../../../tests/simcase/test_cad_buckling_runner.py)는 사례마다 `test_case[<ID>]`를 하나씩
 두고, 판정하는 값을 모두 출력한다. 다른 CAD 실행기처럼 고정한 CAD 워커와 컴파일한 메셔가 없으면 건너뛰며, 건너뜀은 통과가
-아니다. 등록 사례는 `OPENPHYSICS_BUCKLING_RUN_REGISTERED=1`일 때만 돈다.
+아니다. 등록 사례는 `OPENPHYSICS_BUCKLING_RUN_REGISTERED=1`일 때만 돈다(지금 등록 사례는 없다).
 
 ## 기준
 
@@ -96,6 +96,15 @@ claude/cad26-listed-split-ls10 `60914573a6`(좌굴 풀이 없음)에서 좌굴 �
 문제이므로 1e-6으로 바꾸었다. 둘째, BU8은 처음에 강철 옆에 알루미늄을 두고 둘 다 누르며 평균 응력의 닫힌 식 추정으로 강도를
 정했다. 그런데 첫 배수에서 알루미늄의 가장 큰 응력(붙은 발에서 h 5 mm일 때 74.7 MPa, 2.5 mm일 때 85.2)이 강철의 것(119.4,
 123.6 MPa)의 1.6배 안에 섰다. 그래서 둘 모두에서 멀리 떨어진 강도 하나를 고를 수 없었다.
+
+## 풀이에서 돌린 결과
+
+2027-01-02, claude/cad26-buckling `90d5be7b3e`와 거기서 만든 워커로 실행기와 코퍼스 시험을 돌렸다. 23 통과, 343.9 s,
+최대 메모리 3.6 GB이고 BU1–BU11의 판정이 모두 통과했다. 기록의 메시 위 독립 풀이와 견준 배수 54개는 4.1e-9 안(관문
+1e-6), 모양 공간 33개는 9.2e-8 rad 안(관문 1e-4)이었다. 닫힌 식과 견주면 배수마다 출력한 자리까지 독립 풀이와 같은 곳에
+섰다(예: BU1 +0.248 %와 +0.207 %, BU3 +0.171 %와 -0.037 %). `values.prestress`는 구조 기록의 값과 정확히 같았다. BU6의
+짝은 나열 실행의 배수를 서로 4.4e-11 안에서 주었다. BU8은 강철 50 MPa에서 body3만 경고했고, 400과 20 MPa에서는 경고하지
+않았다. 거절은 모두 기대한 코드와 params로 왔다. BU3은 141.9 s, BU1은 52.9 s, BU4는 43.4 s가 걸렸고 나머지는 31 s 이하이다.
 
 ## 사례
 
