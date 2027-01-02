@@ -298,6 +298,32 @@ sphere. Above h/R = 0.1 `W-SHELL-THICK` says so for static and buckling document
 - **Registered, not met:** within 10 % after the factor, which was then named for outer pressure too (one of those was 11 % off; that factor was taken out after an independent review); nobody told whose displacement and stress are both within 5 % (1 of 34 was).
 - The sphere was compared with Lamé's solution only, and the buckling load's bound follows from the area; neither was measured in 3D.
 
+### A temperature that buckles
+
+A plate or shell whose sides cannot move in buckles when it is warmed enough, and the linear solve does not show it: a flat plate stays
+flat. `W-THERMAL-BUCKLING` says so at `physics.<name>`, with the temperature at which it starts. A copper plate of 100 × 100 × 1 mm
+held on all sides buckles at 19 K.
+
+- The run takes the membrane force of its own solve and finds the first [buckling load](../galerkin/plate_shell_buckling.md) of the
+  same stack on the same supports. Only the part of the temperature grows; a pressure, a force and given displacements stay as they are,
+  and the message says so when they buckle it alone. A pressure keeps its direction.
+- A factor between 0.8 and 1.4 is found again on twice the cells each way. Above 40,000 triangles that is left out, and the message says so.
+- Without `temperature_change` and `temperature_gradient` nothing is looked at. With them it takes one more factorization, and about ten
+  where other loads act and it buckles.
+- It is the buckling of a perfect flat or curved piece by linear theory. A stack that is not symmetric bends from the start.
+  [`mechanics.shell_large_displacement3d`](shell_large_displacement3d.md) follows the plate or shell beyond it.
+
+Judged on clamped plates and strips against 5.33 π² (t/b)² / (12 (1 + ν) α) and π²/3 (t/L)² / α (within 5 %) and on random laminates,
+flat, cylindrical and spherical, some with a pressure or a gradient, against three times the cells each way
+([`tests/simcase/test_thermal_buckling_shell.py`](../../../tests/simcase/test_thermal_buckling_shell.py)):
+
+| Check | Case | Threshold | Measured |
+|---|---|---|---|
+| TB1 random laminates | 207 | none that buckles below 0.9 of its temperature missed; none above 1.1 said to buckle | 0; 0 |
+| TB2 cost | the same | 3 times the static solve | 1.3 times in the middle where nothing is said, **more than 3 times in 88, up to 48 times (2.8 s) near buckling: registered, not met** |
+
+**Cause of the TB2 miss:** near buckling the second mesh has four times the cells, and its factor is found as well.
+
 ### The stress under a point force
 
 A force at a point has no largest stress: near it the moment grows without limit, and every halving of the cells adds 3 (1 + ν) ln 2 / (2π) × P/h² to the stress on the faces.

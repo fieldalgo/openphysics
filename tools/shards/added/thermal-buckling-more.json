@@ -1,0 +1,7 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/simcase/test_thermal_buckling_shell.py": 16.0
+  }
+ }
+}
