@@ -459,10 +459,10 @@ def _number(saved) -> str:
     return json.dumps(saved)
 
 
-def _largest(saved, w) -> str:
+def _largest(saved, w, name="") -> str:
     """``_number``, and of a balance saved at the times of a transient study the largest size, with how many times there are."""
     values = saved.get("values") if isinstance(saved, dict) else saved
-    if not isinstance(values, list) or isinstance(saved, dict) and len(values) <= 3:            # one number, or one vector
+    if not isinstance(values, list) or name == "force_imbalance":            # one number, or one vector
         return _number(saved)
     largest = (max(values, key=lambda r: abs(r["value"])) if isinstance(saved, list) else
                {"value": max(map(abs, values)), "unit": saved.get("unit")})
@@ -512,7 +512,7 @@ def _summary(found: dict, groups, w) -> list[str]:
         saved = {b["name"].removeprefix("balance."): b["saved"] for b in one["balances"] or [] if b["saved"] is not None}
         key = next((k for k in MAIN_BALANCE if k in saved), None)
         if key is not None:
-            values.append(f"{one['name']} {key} {_largest(saved[key], w)}")
+            values.append(f"{one['name']} {key} {_largest(saved[key], w, key)}")
     if values:
         lines.append(w["short_balance"].format(values="; ".join(values)))
     return lines
@@ -563,7 +563,7 @@ def render_text(found: dict, *, checks: bool = False) -> str:
                 say(f"  {title}: {w['not_read']}")
                 continue
             say(f"  {title}")
-            lines += [f"    {b['name'].removeprefix('balance.')}: {w['missing'] if b['saved'] is None else _largest(b['saved'], w)}"
+            lines += [f"    {b['name'].removeprefix('balance.')}: {w['missing'] if b['saved'] is None else _largest(b['saved'], w, b['name'])}"
                       for b in one["balances"]]
         if any(one["has_evidence"] for _, one in groups):
             say(f"  {w['meaning']}")
