@@ -120,6 +120,16 @@ def test_what_two_plates_bring_does_not_cancel():
     assert "W-INLET-TEMPERATURE" in summary["warnings"]
 
 
+@pytest.mark.parametrize("dimension", [2, 3])
+def test_the_advice_is_a_duct_before_the_solid(dimension):
+    """And not smaller elements: a plate that conducts much better than the fluid gets colder with each finer mesh."""
+    inlet = "entry" if dimension == 2 else SIDE
+    result, _summary, _held = solved(channel(dimension, inlet, {inlet: "300 K"}, "1 mm"))
+    told = [d.message for d in result.doc.diagnostics if d.code == "W-INLET-TEMPERATURE"]
+    assert len(told) == 1 and "Start the duct before the solid" in told[0] and "they do not replace that" in told[0]
+    assert "compare the temperatures" not in told[0]
+
+
 def test_an_outlet_on_the_side_of_the_inlet_is_no_backflow():
     """A U bend: "left" holds the named inlet and the outlet, and fluid enters through the inlet only."""
     tree = channel(2, "entry", {"entry": "300 K"}, "0.5 mm")
