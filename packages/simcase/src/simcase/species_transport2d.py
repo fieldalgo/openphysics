@@ -728,13 +728,19 @@ class FlowSolve:
     seconds: float
     #: ``flow2d.boundary_values``'s flow of each name whose prescribed velocity has a net flow
     requested_flow: dict = field(default_factory=dict)
-    #: ``flow_duct`` of the finished flow (``flag_flow_limits``)
+    #: ``flow_duct`` and ``flow_inertia`` of the finished flow (``flag_flow_limits``)
     duct: object = None
+    inertia: object = None
 
     def prescribed_flow(self) -> dict:
         """``flow2d``'s ``prescribed_flow``: the outward flow rates in m^2/s, requested and solved."""
         actual = self.solved.volumetric_flow_rate_per_depth
         return {tag: {**entry, "actual": float(actual[tag])} for tag, entry in self.requested_flow.items()}
+
+
+#: what the creeping-flow number of a ``flow`` block judges here: the flow's pressure drop (or flow rate), not the species
+_INERTIA_SCOPE = ("; this number judges the flow's pressure drop or flow rate only. What leaves through an outlet can change "
+                  "far more than what the walls take up")
 
 
 def _one_fluid(doc, region_materials):
@@ -779,17 +785,48 @@ def flow_duct(doc, flow, region_materials):
             "reynolds_number": density * speed * diameter / viscosity}
 
 
+def flow_inertia(doc, flow, region_materials):
+    """``creeping_inertia.judge`` of a ``flow.stokes2d`` block (``{"reason": ...}`` when not judged), None with inertia:
+    flow2d's check of a creeping flow, on the block's mesh, velocities and solved field."""
+    from . import creeping_inertia, flow2d
+    if flow.model != "flow.stokes2d":
+        return None
+
+    @creeping_inertia.kept
+    def judged(_self):
+        _name, p, path = common.entry(doc)
+        density = creeping_inertia.conditions(p["flow"], set(region_materials.values()), doc.si.get("materials") or {})
+        mesh = flow.mesh
+        faces, opposite = creeping_inertia.outer_faces(mesh.triangles)
+        row = {tuple(e): k for k, e in enumerate(np.sort(faces, axis=1).tolist())}
+        still, given = np.zeros(len(faces), dtype=bool), np.zeros(len(faces), dtype=bool)
+        velocities = flow2d.velocities_on(mesh, p["flow"]["prescribed_velocity"], f"{path}.flow.prescribed_velocity")
+        for tag, value in velocities.items():
+            for edge in np.sort(np.asarray(mesh.boundary_edges[tag], dtype=int).reshape(-1, 2), axis=1).tolist():
+                k = row.get(tuple(edge))
+                if k is None:
+                    raise creeping_inertia.NotJudged("a velocity is prescribed inside the fluid")
+                if not given[k]:                                             # the name written first holds the edge
+                    given[k], still[k] = True, all(value[c] == 0.0 for c in (0, 1))
+        s = flow.solved
+        return creeping_inertia.judge(np.asarray(mesh.nodes, dtype=float), mesh.triangles, s.edges, s.velocity, faces,
+                                      opposite, still, given, density, float(s.viscous_dissipation_per_depth), mesh, False)
+    return judged(None)
+
+
 def flag_flow_limits(doc, flow, region_materials):
-    """``W-LAMINAR-LIMIT`` of the ``flow`` block at ``physics.<name>.flow``, once; nothing is refused. Kept on ``flow``
-    for the summary. (The creeping-flow inertia of a Stokes block is not judged yet: that check would add 4 % to the
-    shipped channel's run, above the 1 % it may cost.)"""
-    from . import flow2d
+    """``W-LAMINAR-LIMIT`` and ``W-CREEPING-INERTIA`` of the ``flow`` block at ``physics.<name>.flow``, each once;
+    nothing is refused. Kept on ``flow`` for the summary. The inertia check costs 4 % of the shipped channel's run, above
+    the 1 % registered for it: it is made all the same, since without it a Stokes block between Reynolds 86 and 2300
+    returns outflows up to 32 % off with no word."""
+    from . import creeping_inertia, flow2d
     _name, p, path = common.entry(doc)
     try:
         flow.duct = flow_duct(doc, flow, region_materials)
     except Exception as exc:                          # noqa: BLE001 - the flow is solved; only this check is lost, and it says so
         flow2d.laminar_check_failed(doc, f"{path}.flow", exc)
         flow.duct = {"reason": f"the check failed, {type(exc).__name__}: {exc}"}
+    flow.inertia = flow_inertia(doc, flow, region_materials)             # never raises: its failure is its reason
     duct = flow.duct
     if duct is not None and "reason" not in duct and duct["reynolds_number"] > flow2d.LAMINAR_LIMIT:
         _note(doc, "W-LAMINAR-LIMIT", f"{path}.flow", (
@@ -798,6 +835,10 @@ def flag_flow_limits(doc, flow, region_materials):
             f"{flow2d.LAMINAR_LIMIT:g}, where the real flow is usually turbulent, and there is no turbulence model "
             "here: the laminar flow solved here, and the species it carries, may not be the real ones (a turbulent "
             "flow mixes faster across the channel)"))
+    if flow.inertia is not None:
+        creeping_inertia.flag(doc, flow.inertia, '"model": "flow.navier_stokes2d" in the flow block', f"{path}.flow",
+                              _INERTIA_SCOPE)
+
 
 
 def flow_arguments(doc, mesh, region_materials):
@@ -1253,6 +1294,9 @@ class SpeciesRunResult:
         if fl.duct is not None:
             out.update({"duct_flow": {"judged": False, "reason": fl.duct["reason"]}} if "reason" in fl.duct
                        else flow2d.duct_summary(fl.duct))
+        if fl.inertia is not None:
+            from . import creeping_inertia
+            out["inertia_check"] = creeping_inertia.summary_entry(fl.inertia)
         if fl.model == "flow.navier_stokes2d":
             out["newton_residuals"] = [float(v) for v in solved.newton_residuals]
             out["iteration_count"] = int(solved.iteration_count)
