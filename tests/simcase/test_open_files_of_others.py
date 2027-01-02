@@ -544,9 +544,20 @@ def test_a_cancel_frees_the_slot_at_every_moment(when, monkeypatch):
 
 # ---- M1, M2: what the system says of the memory
 
+#: what the process holds before and after a block of 200 MiB, and the most it held
+GROWS = """
+import numpy as np
+from simcase.available_memory import resident_bytes
+now, _ = resident_bytes()
+block = np.ones(200 * 2 ** 20 // 8)
+after, top = resident_bytes()
+assert block[-1] == 1
+print(now, after, top)
+"""
+
+
 def test_the_memory_of_this_machine_and_process():
     """On Linux, macOS and Windows alike. Elsewhere, and where the system refuses, nothing is known and nothing is decided."""
-    import numpy as np
     from simcase import available_memory as m
     if not (sys.platform.startswith("linux") or sys.platform in ("darwin", "win32")):
         pytest.skip("this system is not asked")
@@ -554,9 +565,11 @@ def test_the_memory_of_this_machine_and_process():
     assert 0 < left <= whole and whole > 2 ** 30
     now, peak = m.resident_bytes()
     assert 0 < now <= peak < whole
-    block = np.ones(200 * 2 ** 20 // 8)
-    after, top = m.resident_bytes()
-    assert 150e6 < after - now < 300e6 and top >= after > now and block[-1] == 1
+    # in a process of its own: here, what earlier tests left behind may be given back between the two readings
+    said = subprocess.run([sys.executable, "-c", GROWS], capture_output=True, text=True, timeout=120)
+    assert said.returncode == 0, said.stderr
+    now, after, top = map(int, said.stdout.split())
+    assert 150e6 < after - now < 300e6 and top >= after > now
     assert sweep_runs.machine()["bounded"] is True                # Studio's page then says what is free, not "start with 2"
     from galerkin._memory import available_memory
     assert 0.7 * m.available_bytes() < available_memory() < 1.4 * m.available_bytes()
