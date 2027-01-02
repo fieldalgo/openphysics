@@ -22,7 +22,7 @@ from simcase import reader
 from . import cad_reply, cad_worker_memory
 
 REVISION = "021f71592a29056834e713a49926b41980b15825"
-PROTOCOL = 11  # cad_document_v17.md section 12 (10: cad_stage7c.md section 1.1; 8: cad_document_v9.md section 8)
+PROTOCOL = 12  # cad_document_v17.md section 11 (11: section 12; 10: cad_stage7c.md section 1.1; 8: cad_document_v9.md section 8)
 #: the reply protocol of an assembly document: 9 from cad_document_v13.md section 9, the same as a part
 #: document's from cad_stage7c.md section 1.1 (the patch of each contact) and cad_document_v17.md section 12
 ASSEMBLY_PROTOCOL = PROTOCOL
