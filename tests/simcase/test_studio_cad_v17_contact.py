@@ -500,6 +500,45 @@ def test_a_face_whose_surface_values_do_not_hold_its_vertices_takes_its_facets_n
     assert cad_structure._angle(fn(np.array(wall), radial), radial).max() <= 1e-15
 
 
+def test_a_normal_of_the_wrong_sign_takes_the_triangles_normals_on_a_pin_its_hole_and_their_fillets(native):
+    """Section 11.5: a normal of the wrong sign (here the worker's `outward` turned) on a face the mesh follows has a
+    cosine with its triangles' below FACING (-0.5) at every point, so every point takes its triangle's normal (the
+    engine refuses such a normal); with the right sign no point does. A quarter pin with a 0.2 mm fillet at its foot in
+    its blind hole, from both sides: the pin's cylinder and fillet, the hole's cylinder and fillet."""
+    import numpy as np
+    import cad_contact_shapes as shapes
+    from simcase.studio import cad_mesh, cad_structure
+    assert cad_structure.FACING == -0.5
+    doc, _ = shapes.pin(1, fillet=0.2)
+    prepared, refusal = cad_mesh.prepare(doc, 2.0, None, contact_pairs=True)
+    assert refusal is None, refusal
+    solid = prepared["solid"]
+    (c,) = [c for c in solid["contacts"] if c.get("surfaces")]
+    plc = cad_mesh.Plc(solid)
+    pairs = solid["plc"]["facet_pairs"]
+    seen = []
+    for side, body in enumerate(c["bodies"]):
+        faces = cad_structure.contact_surface(solid, c["tag"], body)["faces"]
+        for k, face in enumerate(faces):
+            if face["surface"] == "plane":
+                continue
+            tri = np.concatenate([plc.triangles[i] for i in plc.tag_facets[c["tag"]] if pairs[i] == k]).reshape(-1, 3)
+            corners = plc.points[tri] * 1e-3
+            facet = np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0])
+            facet *= (1 if side == 0 else -1) / np.linalg.norm(facet, axis=1)[:, None]
+            points = corners.mean(axis=1)
+            right, reason = cad_structure.face_normals(face)
+            assert reason is None, reason
+            exact, _ = cad_structure.surface_normals(face["exact"], points)
+            np.testing.assert_array_equal(right(points, facet), exact)               # no point falls back
+            turned = dict(face, exact=dict(face["exact"], outward=-face["exact"]["outward"]))
+            wrong, _ = cad_structure.face_normals(turned)
+            assert np.einsum("ij,ij->i", -exact, facet).max() < cad_structure.FACING
+            np.testing.assert_array_equal(wrong(points, facet), facet)               # every point falls back
+            seen.append((body, face["surface"]))
+    assert sorted(seen) == sorted((b, s) for b in c["bodies"] for s in ("cylinder", "torus")), seen
+
+
 def test_a_face_may_lie_off_the_workers_surface_by_its_allowance():
     """Section 11.5: a face's PLC points may lie off the worker's values by the curve tolerance in effect, its
     `allowance` (a loosely fitted torus's face lies on its spline): within it the face takes the worker's normals,
