@@ -316,3 +316,10 @@ def test_a_sweep_of_a_buckling_study_with_a_yield_strength_runs_through_the_rout
     assert [p["status"] for p in points] == ["done", "done"], points
     first = [dict(p["summary"])["factor_1"] for p in points]
     assert first[1] / first[0] == pytest.approx(2.1 / 1.9, rel=1e-9)          # the factor is linear in E
+
+
+def test_a_young_modulus_table_is_refused_as_section_17_3_says():
+    doc = document()
+    doc["materials"][0]["young_modulus"] = {"kelvin": [293.15, 500.0], "values": [2e11, 1.8e11]}
+    refusal = checked_of(doc)["refusal"]
+    assert (refusal["code"], refusal["params"]["reason"]) == ("CAD_MATERIAL_RANGE", "no_temperature"), refusal
