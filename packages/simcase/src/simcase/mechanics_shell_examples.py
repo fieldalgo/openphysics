@@ -117,6 +117,8 @@ SHELL_PLY_DISCOUNT_PANEL = {'openphysics': '0.3',
                            'W-DEFLECTION-LARGE': 'at collapse the sheet moves by 3.4 thicknesses; the example '
                                                  'shows the ply-discount path, not the pressure a real sheet carries',
                            'W-PLATE-MESH': 'the same coarse mesh: 32 x 32 cells make the sheet 20 % stiffer before '
-                                           'its first ply fails'}}},
+                                           'its first ply fails',
+                           'W-EDGE-STRESS': 'the same coarse mesh: beside the clamped sides the first ply fails at '
+                                            'about 1.2 times the load instead of 1.64, 29 % lower'}}},
  'study': {'type': 'ply_discount', 'matrix_stiffness_retention': 0.3, 'fiber_stiffness_retention': 0.001,
            'load_factor_window': 0.02}}

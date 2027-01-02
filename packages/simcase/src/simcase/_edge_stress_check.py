@@ -6,7 +6,8 @@ and at a side or a corner it is worse (package-private; ``mechanics_shell`` call
 Nothing is solved again and no answer changes. Along each side a parabola through the three rows of cells beside it is carried on to the
 side, once through the triangles that have an edge along it and once through the means of the cells' two triangles. It is the ply stresses
 (or the faces' stresses) that are carried on, and the criterion is then evaluated at the side. At a corner the growth over the last two
-cells is carried on to a finer grid. The sample that set the numbers below, and the one that judged them: docs/packages/simcase/mechanics_laminate.md."""
+cells is carried on to a finer grid. How the numbers
+below were set and judged: docs/packages/simcase/mechanics_shell.md."""
 from __future__ import annotations
 
 import dataclasses
@@ -22,7 +23,7 @@ from .mechanics_mesh_check import rounding_floor, von_mises
 
 CODE = "W-EDGE-STRESS"
 SIDES = ("left", "right", "bottom", "top")
-#: told from this many times what is reported on
+#: told from this many times the reported value (stress, or one over the reserve factor) on
 TOLD = 1.06
 #: a reserve factor that stays above this is not told: nothing is designed on it
 AMPLE = 100.0
@@ -42,7 +43,9 @@ def after_solve(doc, path, mesh, solved, inputs, p, failure, alternating, closed
     """Add the warning to ``doc``. ``p``: the physics entry; ``failure``: its ``mechanics_laminate.Failure`` or None;
     ``alternating``: whether the diagonals of the grid's cells alternate; ``closed``: whether the surface closes along y."""
     nx, ny = (int(n) for n in doc.si["mesh"]["subdivision_count"])
-    if min(nx, ny) < 3 or ("layers" in inputs and failure is None) or any(d.code == "W-POINT-STRESS" for d in doc.diagnostics):
+    if min(nx, ny) < 3:                                 # no three rows of cells
+        return
+    if ("layers" in inputs and failure is None) or any(d.code == "W-POINT-STRESS" for d in doc.diagnostics):
         return
     if failure is not None:
         found = _of_plies(failure)
@@ -52,7 +55,9 @@ def after_solve(doc, path, mesh, solved, inputs, p, failure, alternating, closed
         found = _of_faces(solved, float(inputs["thickness"]))
     if not 0.0 < found.most < math.inf:                 # no load reaches the criterion, or the temperatures alone fail a ply
         return
-    grid = _Grid(np.asarray(mesh.triangles), nx, ny, alternating, closed, inputs.get("force") or {})
+    there = [side for side in SIDES if len(mesh.boundary_edges.get(side, ()))]
+    grid = _Grid(np.asarray(mesh.triangles), nx, ny, alternating, [side for side in there if not closed or side in SIDES[:2]],
+                 inputs.get("force") or {})
     side = _at_sides(grid, found)
     corner, rival = _at_corners(grid, found, None if closed else _open_corners(p))
     (load, place, grows) = max(side, corner, key=lambda item: item[0])
@@ -114,11 +119,20 @@ def _of_faces(solved, thickness):
 
 class _Grid:
     """The document's grid: two triangles to a cell, cells row by row. In both patterns the first has the cell's lower edge and the
-    second its upper one; the left and the right edge change places where the diagonals alternate."""
+    second its upper one; the left and the right edge change places where the diagonals alternate. At the pole of a sphere, a left or
+    right that is no side, a cell is one triangle, which stands for both."""
 
-    def __init__(self, triangles, nx, ny, alternating, closed, force):
-        self.cells, self.nx, self.ny = triangles.reshape(ny, nx, 2, 3), nx, ny
-        self.sides = SIDES[:2] if closed else SIDES
+    def __init__(self, triangles, nx, ny, alternating, sides, force):
+        self.nx, self.ny, self.sides = nx, ny, tuple(sides)
+        poles = [side not in sides for side in SIDES[:2]] if len(triangles) < 2 * nx * ny else [False, False]
+        row = np.arange(2 * nx)
+        if poles[0]:
+            row = np.maximum(row - 1, 0)
+        if poles[1]:
+            row = np.minimum(row, row.max() - 1)
+        #: (ny, nx, 2) the triangles of each cell
+        self.order = (np.arange(ny)[:, None] * (row.max() + 1) + row).reshape(ny, nx, 2)
+        self.cells = triangles[self.order]
         odd = np.add.outer(np.arange(ny), np.arange(nx)) % 2 if alternating else np.zeros((ny, nx), dtype=int)
         self.place = {"left": 1 - odd, "right": odd, "bottom": np.zeros_like(odd), "top": np.ones_like(odd)}
         loaded = np.isin(self.cells, list(force)).any(axis=(2, 3))
@@ -140,14 +154,14 @@ class _Grid:
     def beside(self, side):
         """Weighs (T, ...) values to those at the side, through the triangles with an edge there."""
         def weigh(values):
-            v = values.reshape(self.ny, self.nx, 2, -1)
+            v = values.reshape(len(values), -1)[self.order]
             v = np.take_along_axis(v, self.place[side][:, :, None, None], axis=2)[:, :, 0]
             return np.einsum("r,nrk->nk", NEAR, self.rows(side, v)[:, :3]).reshape(-1, *values.shape[1:])
         return weigh
 
     def through_cells(self, side):
         def weigh(values):
-            v = values.reshape(self.ny, self.nx, 2, -1)
+            v = values.reshape(len(values), -1)[self.order]
             return np.einsum("r,nrk->nk", CELL, self.rows(side, v)[:, :3].mean(axis=2)).reshape(-1, *values.shape[1:])
         return weigh
 
@@ -187,7 +201,7 @@ def _at_corners(grid, found, opened):
     best = rival = 0.0, None, True
     if opened is None:
         return best, rival
-    each = found.each.reshape(grid.ny, grid.nx, 2).max(axis=2)
+    each = found.each[grid.order].max(axis=2)
     for across, i in (("left", 0), ("right", grid.nx - 1)):
         for along, j in (("bottom", 0), ("top", grid.ny - 1)):
             k, m = (1 if i == 0 else i - 1), (1 if j == 0 else j - 1)
@@ -223,7 +237,8 @@ def _words(mesh, margin, most, load, place, grows, rival):
     if not grows:
         text += (f"{where[0].upper()}{where[1:]} it is about {then}, {change} (estimated from this solve). {use}, or refine the mesh: the "
                  "difference falls in step with the size of the cells")
-        return text + (f". {rival[0][0].upper()}{rival[0][1:]} the stress grows with every finer mesh and may become worse than that" if rival else "")
-    return text + (f"{where[0].upper()}{where[1:]} it gets worse on finer meshes: about {then}, {change}, when the cells are halved twice "
-                   "(estimated from this solve), and there may be no limit to it. Do not take a strength from that corner: give it "
-                   "its real shape as a body, with mechanics.elasticity3d, or read the stress at a stated distance from it")
+        return text + (f". {rival[0][0].upper()}{rival[0][1:]} the stress can grow with every finer mesh and become worse than that"
+                       if rival else "")
+    return text + (f"{where[0].upper()}{where[1:]} it can get worse on finer meshes: roughly {then}, {change}, when the cells are halved "
+                   "twice (estimated from this solve), and at many such corners there is no limit to it. Do not take a strength from that "
+                   "corner: give it its real shape as a body, with mechanics.elasticity3d, or read the stress at a stated distance from it")
