@@ -1886,7 +1886,7 @@ def build():
                            "reaction_balances_load": {"support": "fixed", "axis": 2, "tol": {"rel": PATCH}}}}
                for order in (1, 2)]
     cases.append({
-        "id": "CT33b", "criteria": [2, 5], "status": "registered",
+        "id": "CT33b", "criteria": [2, 5], "status": "wired",
         "title": "CT33's blocks with P held on its sides: the contact the bridge once tied solves, its force the load",
         "start": "bridged_blocks",
         "steps": [*bridge, cond("symmetry", [f"{p33}/side/b-left", f"{p33}/side/b-bottom"]),

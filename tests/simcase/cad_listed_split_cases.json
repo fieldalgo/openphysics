@@ -1807,7 +1807,7 @@
  "cases": [
   {
    "id": "LS1",
-   "status": "registered",
+   "status": "wired",
    "steps": [
     {
      "op": "start",
@@ -2059,7 +2059,7 @@
   },
   {
    "id": "LS2",
-   "status": "registered",
+   "status": "wired",
    "steps": [
     {
      "op": "start",
@@ -2218,7 +2218,7 @@
   },
   {
    "id": "LS3",
-   "status": "registered",
+   "status": "wired",
    "steps": [
     {
      "op": "start",
@@ -2342,7 +2342,7 @@
   },
   {
    "id": "LS4",
-   "status": "registered",
+   "status": "wired",
    "steps": [
     {
      "op": "start",
@@ -2629,7 +2629,7 @@
   },
   {
    "id": "LS5",
-   "status": "registered",
+   "status": "wired",
    "steps": [
     {
      "op": "start",
@@ -2745,7 +2745,7 @@
   },
   {
    "id": "LS6",
-   "status": "registered",
+   "status": "wired",
    "steps": [
     {
      "op": "start",
