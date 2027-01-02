@@ -270,6 +270,9 @@ class StressHistory3DRunResult:
         found = self.search
         result["peak_search"] = {
             "study_times_without_the_structure": len(self.study_times) - len(self.time),
+            "finished": not found.open,
+            "not_excluded": [{"time": vo(float(self.study_times[i]), "time"), "upper_estimate": vo(v, "maximum_von_mises_stress")}
+                             for i, v in found.open.items()],
             "checked": [{"time": vo(float(self.study_times[i]), "time"), "maximum_von_mises_stress": vo(v, "maximum_von_mises_stress"),
                          **place(at)} for i, (v, at) in sorted(found.checked.items())],
             "between_study_times": None if found.apex is None else {
@@ -296,21 +299,24 @@ class _Search:
 
     The thermal stress is linear in the temperature, and the von Mises stress a norm of it. So at a study time without the
     structure it is at most that on the straight line between the solved times beside it, plus the stress of the temperature's
-    departure from that line, for which ``|C alpha| max |departure|`` stands. The times of the largest such bound are solved, one
-    after another and at most ``CHECKS``, while one exceeds the largest stress found. Then the largest one's two neighbours
-    (solved too if need be) give a parabola of every tetrahedron's stress, whose apex is the estimate between study times; a peak
-    at a time where the heat is switched is a corner and takes none."""
+    departure from that line; and at most the stress of the departure from the stress-free temperature. ``Departure`` stands for
+    those two stresses. The times of the largest such bound are solved, one after another and at most ``CHECKS``, while one exceeds the
+    largest stress found. Then the largest one's two neighbours (solved too if need be) give a parabola of every tetrahedron's
+    stress, whose apex is the estimate between study times; a peak at a time where the heat is switched is a corner and takes
+    none. ``open``: the times whose bound is still more than ``TOLD`` above the largest stress found, with that bound."""
 
-    def __init__(self, times, at, temperatures, solved, solve, per_kelvin, switches):
+    def __init__(self, times, at, temperatures, solved, solve, departure, switches):
         self.times, self.temperatures, self.solve = np.asarray(times, dtype=float), temperatures, solve
+        self.departure = departure
         self.stresses = dict(zip(at, solved))
         self.kept, self.checked, self.apex = set(at), {}, None
         for _ in range(CHECKS):
-            bounds = self._bounds(per_kelvin)
+            bounds = self._bounds()
             if not bounds or max(bounds.values()) <= self._largest()[0]:
                 break
             self._add(max(bounds, key=bounds.get))
         self._between(switches)
+        self.open = {k: v for k, v in sorted(self._bounds().items()) if v > (1 + TOLD) * self._largest()[0]}
 
     def _largest(self):
         k = max(self.stresses, key=lambda k: (float(self.stresses[k].max()), -k))
@@ -320,7 +326,7 @@ class _Search:
         self.stresses[k] = self.solve(k)
         self.checked[k] = float(self.stresses[k].max()), int(np.argmax(self.stresses[k]))
 
-    def _bounds(self, per_kelvin) -> dict:
+    def _bounds(self) -> dict:
         known, T, t = sorted(self.stresses), self.temperatures, self.times
         largest = {k: float(self.stresses[k].max()) for k in known}
         out = {}
@@ -329,7 +335,7 @@ class _Search:
             a, b = known[max(i - 1, 0)], known[min(i, len(known) - 1)]
             w = 0.0 if a == b else (t[k] - t[a]) / (t[b] - t[a])
             line, height = (1 - w) * T[a] + w * T[b], (1 - w) * largest[a] + w * largest[b]
-            out[k] = height + per_kelvin * float(np.abs(T[k] - line).max())
+            out[k] = min(height + self.departure(T[k], line), self.departure(T[k]))
         return out
 
     def _between(self, switches):
@@ -356,7 +362,7 @@ class _Search:
 
     def tell(self, doc, name, kept):
         """``W-PEAK-BETWEEN-TIMES`` where a stress found at another time is above the largest of the result's times by more than
-        ``TOLD``."""
+        ``TOLD``, or may be: the search ended with times whose bound is still that much above the largest stress found."""
         value, k, _t = self._largest()
         path = "study.structure_time"
         if value > (1 + TOLD) * kept:
@@ -371,19 +377,40 @@ class _Search:
                 f"through that time and its two neighbours reaches {self.apex[0]:.4g} Pa at {self.apex[1]:.4g} s, "
                 f"{100 * (self.apex[0] / value - 1):.3g} % more: the peak lies between study times. Add study times around "
                 f"{self.apex[1]:.4g} s")))
+        if self.open:
+            j = max(self.open, key=self.open.get)
+            report_late(doc, Diagnostic(CODE, path, (
+                f"{name}: a larger stress may have been missed. The largest von Mises stress found is {value:.4g} Pa at {self.times[k]:g} s, "
+                f"but the structure was not solved at {len(self.open)} study time{'s' if len(self.open) > 1 else ''} where the "
+                f"temperature leaves room for a larger one, by an upper estimate up to {self.open[j]:.4g} Pa at {self.times[j]:g} s. Remove "
+                f"study.structure_time to solve the structure at every study time, or add {self.times[j]:g} s to it")))
 
 
-def _per_kelvin(mech) -> float:
-    """The largest component of the stress of a fully held solid one kelvin warmer, Pa/K: |C alpha|, E alpha / (1 - 2 nu)."""
-    out = 0.0
-    for region, alpha in mech["linear_expansion_coefficient"].items():
-        if "elasticity_tensor" in mech:
-            strain = np.asarray(alpha, dtype=float)
-            strain = strain if strain.ndim else np.array([float(alpha)] * 3 + [0.0] * 3)
-            out = max(out, float(np.abs(np.asarray(mech["elasticity_tensor"][region], dtype=float) @ strain).max()))
-        else:
-            out = max(out, abs(mech["youngs_modulus"][region] * alpha / (1 - 2 * mech["poisson_ratio"][region])))
-    return out
+class _Departure:
+    """``self(T, line)``: an estimate, Pa, of the largest von Mises stress that the difference of two node temperatures makes, for
+    ``line`` None the difference from the stress-free temperature. A fully held solid one kelvin warmer has |C alpha|, for an isotropic
+    one E alpha / (1 - 2 nu). The estimate is the smaller of that of the stiffest region times the largest difference anywhere, and
+    the sum over the regions of each one's own times its own largest difference: a hot soft part so counts by its own stiffness."""
+
+    def __init__(self, mesh, mech):
+        regions, tets = np.asarray(mesh.regions), np.asarray(mesh.tets)
+        self.free = float(mech["stress_free_temperature"])
+        self.parts = [(self._per_kelvin(mech, name), np.unique(tets[regions == i]))
+                      for i, name in enumerate(mesh.region_names) if np.any(regions == i)]
+
+    @staticmethod
+    def _per_kelvin(mech, region) -> float:
+        alpha = mech["linear_expansion_coefficient"][region]
+        if "elasticity_tensor" not in mech:
+            return abs(mech["youngs_modulus"][region] * alpha / (1 - 2 * mech["poisson_ratio"][region]))
+        strain = np.asarray(alpha, dtype=float)
+        strain = strain if strain.ndim else np.array([float(alpha)] * 3 + [0.0] * 3)
+        return float(np.abs(np.asarray(mech["elasticity_tensor"][region], dtype=float) @ strain).max())
+
+    def __call__(self, temperature, line=None):
+        apart = np.abs(temperature - (self.free if line is None else line))
+        own = [(stiff, float(apart[nodes].max())) for stiff, nodes in self.parts]
+        return min(max(stiff for stiff, _ in own) * max(kelvin for _, kelvin in own), sum(stiff * kelvin for stiff, kelvin in own))
 
 
 class Structure:
@@ -423,7 +450,7 @@ def _stress_history(structure, times, at, temperature_at, temperatures, switches
     carried = [temperature_at(k) for k in at]
     solids = [solve(T) for T in carried]
     search = _Search(times, at, temperatures, [m3.von_mises(s.stress) for s in solids],
-                     lambda k: m3.von_mises(solve(temperature_at(k)).stress), _per_kelvin(mech), switches)
+                     lambda k: m3.von_mises(solve(temperature_at(k)).stress), _Departure(mesh, mech), switches)
     made = StressHistory3DRunResult(doc, structure.state, times, at, carried, solids, structure.supports, structure.axes, search, clock.perf_counter() - started)
     value, k, t = made.peak()
     _stiff_cells.note(doc, mesh, solids[k], mech, "mesh.element_size", None, scale=_stiff_cells.thermal_stress(mech, carried[k]))
@@ -433,6 +460,7 @@ def _stress_history(structure, times, at, temperature_at, temperatures, switches
     checked = ("" if not search.checked else f"; also solved at {', '.join(f'{times[i]:g}' for i in sorted(search.checked))} s to look "
                f"for a larger one: {max(v for v, _ in search.checked.values()):.6g} Pa at most")
     between = "" if search.apex is None else f"; between study times at most about {search.apex[0]:.6g} Pa, at {search.apex[1]:.6g} s"
+    between += (f"; the search did not finish: a larger one is not excluded at {len(search.open)} study time(s)" if search.open else "")
     printed = [doc.summary(),
                f"structure at {len(at)} of {len(times)} study times; temperature {coldest:.6g} K to {float(temperatures.max()):.6g} K",
                f"largest von Mises stress {value:.6g} Pa at t = {made.time[k]:.6g} s, tetrahedron {t}{checked}{between}",
