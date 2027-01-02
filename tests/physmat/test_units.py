@@ -1316,9 +1316,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-PEAK-BETWEEN-TIMES of a transient multiphysics study (a stress peak outside the saved times): 475 and 335 until then.
     # W-CONTACT-FACETS of a CAD structural study (curved contact faces solved with their triangles' directions on
     # straight second-order elements): 476 and 336 until then.
-    assert len(codes) == 477
+    # W-SEPARATED-COARSE of the CAD studies (a separated pair the mesh does not part on more than 10 % of its area):
+    # 477 and 337 until then.
+    assert len(codes) == 478
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 66
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 337
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 338
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 74
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])

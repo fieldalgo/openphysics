@@ -431,6 +431,7 @@ def _meeting_flows(parts, out, held, at, known=None):
 
 def _solve(volume_mesh, inputs):
     from simcase import mesh3d_from_mesher, solve_steady_heat3d
+    from . import cad_study
 
     built = cad_mesh.unpack_mesh(volume_mesh)
     split = cad_mesh.split_nodes(built, set(inputs["bonded"]))
@@ -440,6 +441,8 @@ def _solve(volume_mesh, inputs):
     # A separated contact is two insulated traces after the split; galerkin names every exterior face.
     traces = {f"{t}@{b}": tri for b in bodies for t, tri in split["sides"].get(b, {}).items()
               if t in contact_tags and t not in inputs["bonded"]}
+    traces, glued = cad_study._apart_of(traces, nodes)        # cad_document_v17.md section 16: triangles not parted
+    cad_study.glued_seen().append((False, glued))
     mesh = mesh3d_from_mesher(dict(nodes=nodes, tetrahedra=cells, regions=regions, region_names=bodies,
                                    boundary_faces={**exposed, **traces}))
     prescribed = {}
@@ -743,9 +746,11 @@ def _reply(volume_mesh, inputs, element_order=1, clock=None):
 
 
 def _answer(volume_mesh, inputs, element_order=1):
-    from . import cad_structure_p2
+    from . import cad_structure_p2, cad_study
+    cad_study.glued_seen().clear()
     try:
-        return _solve_p2(volume_mesh, inputs) if element_order == 2 else _solve(volume_mesh, inputs)
+        answer = _solve_p2(volume_mesh, inputs) if element_order == 2 else _solve(volume_mesh, inputs)
+        return answer if "refused" in answer else cad_study.with_separated_warnings(answer)
     except cad_structure_p2.HeatUnsolved as exc:
         return exc.refusal                  # cad_document_v16.md section 28.3: nothing factored
     except ValueError as exc:

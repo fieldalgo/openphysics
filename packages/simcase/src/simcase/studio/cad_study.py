@@ -1047,6 +1047,8 @@ class Mesh:
 
     def _finish(self, traces):
         from simcase import mesh3d_from_mesher
+        traces, self.glued = _apart_of(traces, self.nodes)
+        glued_seen().append((self.whole is not None, self.glued))
         self.galerkin = mesh3d_from_mesher(dict(nodes=self.nodes, tetrahedra=self.cells, regions=self.regions,
                                                 region_names=self.bodies, boundary_faces={**self.exposed, **traces}))
         self.grads, self.vol = _gradients(self.nodes[self.cells])
@@ -1122,6 +1124,73 @@ class Mesh:
         traces.update(out.free)
         out._finish(traces)
         return out
+
+
+#: cad_document_v17.md section 16: a separated pair with more than this share of its area on triangles the mesh does
+#: not part gives W-SEPARATED-COARSE
+SEPARATED_COARSE = 0.10
+#: the glued shares of the meshes this process built in its current solve, ``(listed, {tag: share})`` in order; read
+#: and written through ``glued_seen``, since the solve child runs this module as ``__main__`` as well
+_GLUED = []
+
+
+def glued_seen():
+    """The one ``_GLUED`` list of the process: this module's as ``simcase.studio.cad_study``."""
+    import importlib
+    return importlib.import_module("simcase.studio.cad_study")._GLUED
+
+
+def _apart_of(traces, nodes):
+    """``(traces, glued)``: the faces of the pairs in contact or separated (``{"<tag>@<body>": triangles}``) without
+    the triangles both sides of a pair share all three nodes of, which a mesh too coarse to part the pair there gives
+    (every node of the triangle joined to the other side elsewhere, through a bonded body): those are inner faces of
+    the mesh, not outer ones. At order 1 the solve is the same as with the pair parted there, whose nodes would all be
+    the same; at order 2 the middle node of such a triangle's inner edge is shared. ``glued``: ``{tag: the share of
+    the pair's area on those triangles}`` for the tags that have any, measured on the first side named."""
+    seen = {}
+    for name, tri in traces.items():
+        tag = name.rsplit("@", 1)[0]
+        for t in np.sort(np.asarray(tri, dtype=np.int64).reshape(-1, 3), axis=1).tolist():
+            seen.setdefault((tag, tuple(t)), set()).add(name)
+    both = {key for key, names in seen.items() if len(names) > 1}
+    if not both:
+        return traces, {}
+    out, glued = {}, {}
+    for name, tri in traces.items():
+        tag = name.rsplit("@", 1)[0]
+        tri = np.asarray(tri, dtype=np.int64).reshape(-1, 3)
+        keep = np.array([(tag, tuple(t)) not in both for t in np.sort(tri, axis=1).tolist()], dtype=bool)
+        out[name] = tri[keep]
+        if not keep.all() and tag not in glued:
+            corners = np.asarray(nodes, dtype=float)[tri]
+            area = 0.5 * np.linalg.norm(np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0]), axis=1)
+            glued[tag] = float(area[~keep].sum() / area.sum())
+    return out, glued
+
+
+def separated_warnings(contact_tags=()):
+    """W-SEPARATED-COARSE (cad_document_v17.md section 16) for each pair whose glued share (``_apart_of``) on the
+    solved meshes exceeds ``SEPARATED_COARSE``: the listed meshes' where the run built one, else every mesh's, the
+    largest share of a tag; pairs solved in contact (``contact_tags``) are left to the contact solve."""
+    seen = glued_seen()
+    listed = [g for is_listed, g in seen if is_listed]
+    shares = {}
+    for glued in listed or [g for _, g in seen]:
+        for tag, share in glued.items():
+            shares[tag] = max(share, shares.get(tag, 0.0))
+    return [dict(code="W-SEPARATED-COARSE", message=(
+        f"separated pair {tag}: {share:.0%} of its area lies on triangles the mesh does not part (each of their nodes "
+        "is held to both bodies through a bonded body), so there the two bodies are not apart; use a smaller mesh "
+        "size"), params=dict(pair=tag, share=round(share, 6)))
+        for tag, share in shares.items() if share > SEPARATED_COARSE and tag not in set(contact_tags)]
+
+
+def with_separated_warnings(answer, contact_tags=()):
+    """``answer`` with ``separated_warnings`` after any warnings of its values (only when there are any)."""
+    warnings = separated_warnings(contact_tags)
+    if warnings and isinstance(answer.get("values"), dict):
+        answer["values"]["warnings"] = list(answer["values"].get("warnings", [])) + warnings
+    return answer
 
 
 def parted_nodes(cells, regions, kept, number, bonded=frozenset(), apart=frozenset()):
@@ -1706,8 +1775,11 @@ def solve(volume_mesh, inputs, report=None, reuse=None):
     ``reuse``, what the run took and computed, for the parent to keep."""
     from . import cad_reuse
     kept = cad_reuse.Kept(reuse)
+    glued_seen().clear()
     answer = _solve(volume_mesh, inputs, report or (lambda phase, interval=0, timing_only=False: None), kept)
     if "refused" not in answer:
+        answer = with_separated_warnings(answer, [c["tag"] for c in inputs.get("structure", {}).get("contacts", [])
+                                                  if inputs["kind"] != "modes"])
         answer["reuse"] = kept.answer()
     return answer
 
