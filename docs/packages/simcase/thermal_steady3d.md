@@ -888,6 +888,10 @@ summary line of the entry says `heat_source_density from a coupling`. On four-no
 
 ## Limits
 
+- **The samples with layers used a reference refined by element size**, which can leave one element through a thin
+  layer. Re-read afterwards against a one-dimensional solution, 4 of the 85 one-dimensional stacks of the earlier
+  samples changed class, none to a silent wrong run. The 32 of the transient sample gave 10 wrong, all warned, and 20
+  right, none warned. 39 stacks held or cooled on a side are not one-dimensional and were not re-read.
 - **The judging looks at each region's highest and lowest temperature only.** It does not see an error inside a layer
   whose extremes lie on its faces, so runs counted as right can be off there. In one layer stack held below and heated in
   a thick layer that conducts badly, with one element through it (as `mechanics.thermoelastic3d`, 2027-01-02), the highest and lowest temperatures lay on

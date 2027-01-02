@@ -454,8 +454,15 @@ def _solve(doc, mesh, route, built, t_mesh, verbose, given=None, switches=None, 
                       (lambda k: sources[k]) if sources else lambda k: per_cell(solver_mesh, written, 0.5 * (times[k] + times[k + 1])))
     from . import convection_corner
     convection_corner.flag(doc, solver_mesh, kwargs, solution.temperature)
-    if mesh_check and not given:                           # a coupled source is its chain's to check
+    if mesh_check and not given:
         flag_last_step(doc, mesh, built, solver_mesh, kwargs, solution)
+    elif mesh_check:                                       # a coupled source is its chain's to check: said in one line
+        from physmat.units import Diagnostic
+        from .diagnostics import report_late
+        from .heat_resolution import SKIPPED
+        report_late(doc, Diagnostic(SKIPPED, f"physics.{doc.sole_physics()[0]}", (
+            "the mesh was not checked against quadratic elements: its heat source is brought in by a multiphysics "
+            "coupling. Compare a run on a mesh refined once more, with half the element size")))
     from galerkin.transient_heat3d import uniform_shift_terms
     from .transient_checks import check_transient_result
     shift = {k: kwargs[k] for k in ("thermal_conductivity", "volumetric_heat_capacity", "prescribed_temperature",
