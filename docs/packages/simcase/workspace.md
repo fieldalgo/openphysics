@@ -1676,7 +1676,8 @@ given to the new name too, with the same value, so each region keeps what it had
 string (a conductor's or a motion's region) cannot name both and is named in the notice instead. A layer whose region
 is its material, moved to another material while another region keeps the old name, is split the same way when the new
 name is a region of its own, and otherwise (another region's name, or void) the notice says the values no longer reach
-the layer.
+the layer. The values that belong to the old material (`material_axes`, `narrow_ducts`, `porous_regions`) are not given
+to the layer's new material: the notice says they no longer reach the layer.
 A renamed layer carries along the names under it (*stack.oxide.via.x0* becomes *stack.ox.via.x0*, in the physics,
 the selections, the boundary tags and `mesh.controls`); its region, its own or its material, is not its name and
 stays. Names elsewhere (`results`, a name the list does not hold) are left as written. An edit that would leave an
