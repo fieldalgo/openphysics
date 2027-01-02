@@ -30,6 +30,7 @@ it says how small the elements are, not how strong the part is. Read the value o
 | `em_electrostatics_board_trace`, `published_microstrip` | largest field, at the corners of the trace | 5.6, 8.7, 12.0 kV/m; 0.98, 1.49, 2.00 kV/m | the charges (capacitance), the energy |
 | `elastic_arm3d` | largest stress, at the held end | 51, 63 MPa | the deflection, the stress at half length |
 | `circuit_board_cooling` | largest stress of the board and the processor | 12.4, 14.2, 15.9; 35.8, 41.1, 45.0 MPa | the temperatures, the warping, the stress away from the edges |
+| `coupled_heated_tube` | largest stress, at the held end | 41, 49, 52 MPa | the stress away from the ends, [read by a fit](coupled_problems.md) |
 | `cyclic_fan_blade_force` | largest stress, at the foot of the blade | 30, 42, 43, 52 MPa | the displacement (below), the stress along the blade |
 | `bolted_plates` | largest stress; largest normal stress of a joint | 726, 819, 789 MPa; under the head −9, −27, −45 MPa | the bolt force and the forces of the joints |
 | `hygrothermal_strip3d` | largest stress, at the edge of the interface | 42, 52 MPa | the bending |
