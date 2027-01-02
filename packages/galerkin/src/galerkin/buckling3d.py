@@ -363,6 +363,7 @@ def solve_linear_buckling_3d(mesh, *, youngs_modulus, poisson_ratio, prescribed_
     count = positive_integer(mode_count, "mode_count")
     given = static_displacement is not None
     if given:
+        refuse_text("static_displacement", static_displacement)
         if any(x is not None for x in (traction, body_force_density, temperature, stress_free_temperature,
                                        linear_expansion_coefficient, prestress_displacement)):
             raise ValueError("static_displacement is the prestress's static solution: give it or the loads and supports of "
