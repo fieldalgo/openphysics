@@ -423,7 +423,8 @@ behaviour above.
     length of 0.5.
   - **Limit: two drops merging on a wall are not confirmed.** Two 60° caps with bases 0.04 apart merge at step 21
     and break up at step 60 (20 contact points, area +30% by t = 0.4). When the number of contact points on a wall
-    falls, the run warns once with `CONTACT_MERGE_WARNING`: from there the result is not confirmed.
+    falls, the run warns once with `CONTACT_MERGE_WARNING`: from there the result is not confirmed. It also fires when a
+    broken interface joins again.
   - **Caps started at their own angle hold their shape only within 60–110°.** In the review (area 0.045π, μ 0.1,
     σ 1, `navier_slip` 0.1) 30°, 60° and 110° caps held at n = 16, and 120° and 130° at n = 24. Caps of 120°, 130°
     and 150° broke at n = 16 (steps 67, 9 and 39), 135° and 150° at n = 24 (steps 13 and 23), and a 130° cap of area
