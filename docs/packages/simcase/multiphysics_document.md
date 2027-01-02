@@ -994,6 +994,21 @@ Linux x86-64 with 4 cores, 2027-01-01). The busbar is [the one a current heats](
 With two workers the sweep of P6 took 54.0 s and its processes together up to 1,609 MB; with three, 49.6 s and 2,121 MB (one process: 67.6 s and 845 MB).
 Each worker solves the flow once for itself, so more workers gain little here.
 
+Checks of a swept material value and of a swept convection or radiation, fixed before they were written
+(`tests/simcase/test_sweep_more_values.py`). The bar and the strip are those above; "by hand" is the single document with that value written by hand:
+
+| Check | Reference | Threshold | Measured |
+|---|---|---|---|
+| M1 the strip: k, σ, E, α, ν; the bar: k; the slab with modes: k of its core; the busbar at 1 mm: k of the copper, viscosity of the air; the heat transfer coefficient, emissivity and both ambient temperatures at a face of the strip and of the bar | the document by hand | every array byte for byte, every summary and `model.json` but the times | not measured yet |
+| M2 the bar at 1.25 mm over two values of k, σ, E, α | rise × k, rise / σ, the force on the walls / E and / α are the same at both values; the largest rise is σV²/(8k) | 1e-8; 1e-2 | not measured yet |
+| M3 the bar with its right end at h to T∞, or at ε to T_a, both swept | θ(L) = (qL²/2 + hL(T∞ − 300 K))/(k + hL) with q = σ(V/L)²; the root of kθ/L = qL/2 − εσ_SB(T⁴ − T_a⁴) | 1e-2 of the rise | not measured yet |
+| M4 which physics is solved again: k → heat and stress; σ → all; E, α, ν → stress only; h, T∞, ε, T_a → heat and stress | solves counted | exactly these | not measured yet |
+| M5 the flow over the busbar: k, σ and E of the copper and k of the air; viscosity and density of the air | flow solves counted; the document by hand | not solved again for the first four, solved again for the last two; byte for byte | not measured yet |
+| M6 a physics that the program would wrongly take as not reached | its view's text is compared at every point | solved again, the points as by hand | not measured yet |
+| M7 a table, a model, a library reference, a list, a whole record, a property that no physics of the document reads, another key under `convection` | `E-CONTRACT` at `study.parameter`, in words that say why | as stated | not measured yet |
+| M8 a swept material value with two workers | without workers | byte for byte | not measured yet |
+| M9 the sweeps that were taken before | S1 to S11, C1 to C11, P1 to P8 | their tests, unchanged | not measured yet |
+
 ## Results: `multiphysics-run-v1`
 
 A sweep's folder has one folder of this kind per point
