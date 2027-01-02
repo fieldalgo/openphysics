@@ -1541,6 +1541,31 @@ def build():
             "refused the same way, reason none. Registered first with contact_free and nine free motions, before "
             "section 11.6 took this decision.")})
 
+    # CT29: two listed bodies in contact joined through a left-out body at a shared edge (the coordinator, 2027-01-02)
+    wall, block = "body8/extrude6/sketch5", "body12/extrude10/sketch9"
+    held29 = [material("body3", "steel"), material("body8", "steel"), material("body12", "steel"),
+              cond("fixed", [face("start")]), cond("fixed", [f"{wall}/side/b-left"]),
+              cond("fixed", [f"{block}/side/c-right"]), cond("pressure", [f"{block}/end"], pa=1e6)]
+    refusals29 = [{"op": "refused", "label": f"o{order}", "interface": state("body8", "body12", "contact"),
+                   "study": study(order, bodies=["body8", "body12"]), "h_mm": 2.5, "code": "CAD_STRUCTURE",
+                   "when": "after_mesh", "params": {"reason": "contact_shared_edge", "pair": "~body8|body12",
+                                                    "bodies": ["body8", "body12"], "left_out": ["body3"]}}
+                  for order in (1, 2)]
+    cases.append({
+        "id": "CT29", "criteria": [5, 8], "status": "registered",
+        "title": "A contact of two listed bodies joined by a left-out body at a shared edge: refused with a reason",
+        "start": "one_wall", "steps": held29 + refusals29,
+        "expect_text": (
+            "CT17's floor (body3) with one wall (body8) and the block beside it (body12), all steel; the floor's "
+            "bottom held, and now the wall and the block each held on their own (the wall's outer face at x = 0 and "
+            "the block's outer face at x = 25 mm fixed), 1 MPa on the block's top; the structural study solves only "
+            "the wall and the block (bodies), in contact (the wall the slave), order 1 and 2 at h 2.5 mm. The floor "
+            "is left out, but both listed bodies meet it along the edge they share at x = 5 mm, z = 5 mm; the node "
+            "split is the whole model's (version 6 section 8), so the two stay joined there and the contact solve "
+            "would take them as one body. Section 11.4 (22eda1d3d1): refused after meshing with CAD_STRUCTURE, "
+            "params exactly {reason contact_shared_edge, pair the tag of body8 and body12, bodies [body8, body12] (slave, master), "
+            "left_out [body3]}, not a failed worker.")})
+
     return cases, lame, beams
 
 
