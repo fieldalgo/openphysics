@@ -22,6 +22,7 @@ import time
 import zipfile
 from decimal import Decimal
 from pathlib import Path
+from urllib.parse import quote
 
 import numpy as np
 import pytest
@@ -341,6 +342,25 @@ def test_a_folder_that_is_no_run_is_neither_read_nor_removed(client):
                   client.post("/api/sweep/runs/notes/remove"), client.post("/api/sweep/runs/notes/stop")):
         assert reply.status_code == 404
     assert folder.is_dir() and client.get("/api/sweep/runs").json()["runs"] == []
+
+
+def test_no_name_leads_out_of_the_folder_of_the_sweeps(client, tmp_path):
+    """A complete run beside that folder is found by none of the names that would lead to it."""
+    name = "sw-20270101000000-0c0c0c"
+    inside, outside = kept_folder(name, status="done"), tmp_path / name
+    (inside / "result" / "point_0000").mkdir(parents=True)
+    (inside / "result" / "point_0000" / "summary.json").write_text("{}", encoding="utf-8")
+    shutil.copytree(inside, outside)
+    runs = sweep_runs.runs
+    assert runs._folder(name) == inside and runs.point(name, 0) == inside / "result" / "point_0000"
+    for named in (f"../{name}", str(outside), f"{name}/../../{name}", f"./{name}", f"{name}/", f"{name}\n", f"..\\{name}", "..", ".", ""):
+        with pytest.raises(sweep_runs.Refused):
+            runs._folder(named)
+        reply = client.get(f"/api/sweep/runs/{quote(named, safe='')}/csv")
+        assert reply.status_code == 404, named
+    for k in (-1, 1, 10**6):
+        with pytest.raises(sweep_runs.Refused):
+            runs.point(name, k)
 
 
 @pytest.mark.parametrize("physics", [[1], 1, "a", None, [[1]], {"a": 1}, {"a": [1]}, {"a": {"type": 5}}, {"a": {"type": [1]}}])
