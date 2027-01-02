@@ -107,10 +107,11 @@ def _excess(wave, flat):
 
 @dataclass(frozen=True)
 class ThermalBuckling:
-    """``factor``: of the temperature change from the stress-free temperature, at which the solid buckles with every other load as it
-    is; infinite when it does not below ``HIGHEST``. ``at_most``: the mesh is so coarse that the real factor may be far lower.
-    ``loads_alone``: the other loads buckle it without any temperature change; ``factor`` is then 0. ``where``: the point (3,) in metres that moves most.
-    ``least``: the factor is at least this, by the bound on the error of the elements; given when it is not below 1."""
+    """``factor``: of the temperature change from the stress-free temperature, at which the solid buckles with every other load as
+    it is; infinite when it does not below ``HIGHEST``. ``at_most``: the mesh is so coarse that the real factor may be far lower.
+    ``loads_alone``: the other loads buckle it without any temperature change; ``factor`` is then 0. ``where``: the point (3,) in
+    metres that moves most. ``least``: the factor is at least this, by the bound on the error of the elements; given when it is
+    not below 1."""
 
     factor: float
     loads_alone: bool
@@ -300,14 +301,14 @@ def _cut(tets, outside, above):
 
 
 def _profile(nodes, tets, outside, mine, thickness, known):
-    """The least strain that buckles a part of one cross section with clamped ends: as a column, 4 pi^2 (r / L)^2 with the radius of
-    gyration r, or its walls as plates as wide as the section, ``CLOSED`` (t / w)^2 in a tube or a box and ``OPEN`` (t / w)^2, for a
-    wall with a free edge, in any other, where the two act together. 0 for a part without one.
+    """The least strain that buckles a part of one cross section with clamped ends: as a column, 4 pi^2 (r / L)^2 with the radius
+    of gyration r, or its walls as plates as wide as the section, ``CLOSED`` (t / w)^2 in a tube or a box and ``OPEN`` (t / w)^2,
+    for a wall with a free edge, in any other, where the two act together. 0 for a part without one.
 
-    The solid is cut across the part, whose nodes are ``mine``, at every ``thickness`` along it. Every cut must be one piece with the
-    same outlines: one, or two, one within the other, whose lengths differ by no more than those of a closed wall do. Legs side by
-    side, a frame, a window and a tube with a fin thus leave it the strip it would be without the rest, which buckles first. ``known``: a dict that keeps the
-    answers, since the faces within and without a tube are two parts."""
+    The solid is cut across the part, whose nodes are ``mine``, at every ``thickness`` along it. Every cut must be one piece with
+    the same outlines: one, or two, one within the other, whose lengths differ by no more than those of a closed wall do. Legs
+    side by side, a frame, a window and a tube with a fin thus leave it the strip it would be without the rest, which buckles
+    first. ``known``: a dict that keeps the answers, since the faces within and without a tube are two parts."""
     centred = nodes[mine] - nodes[mine].mean(axis=0)
     along = np.linalg.eigh(centred.T @ centred)[1][:, 2]
     along = along * np.sign(along[np.argmax(np.abs(along))])
@@ -346,7 +347,6 @@ def _profile_strain(nodes, tets, outside, place, low, high, thickness):
         middle = middle - np.average(middle, axis=0, weights=length)
         _, second, largest = np.linalg.eigvalsh((middle * length[:, None]).T @ middle / length.sum())
         least, widest = min(least, second), max(widest, largest)
-    least -= thickness**2 / 6                                                  # of the section, where the outline's was taken
     if not least > thickness**2:                                               # flat: a strip
         return 0.0
     column, wall = 4 * math.pi**2 * least / whole**2, thickness**2 / (8 * widest)
@@ -583,14 +583,14 @@ def _once(linear, quadratic, value, temperature, load, material, expansion, most
 
 def thermal_buckling(mesh, parts, *, temperature, stress_free_temperature, linear_expansion_coefficient, prescribed_displacement,
                      youngs_modulus=None, poisson_ratio=None, elasticity_tensor=None, force=None) -> ThermalBuckling:
-    """The factor of ``temperature - stress_free_temperature`` at which a supported solid first buckles by linear theory, while its
-    other loads stay as they are: K + K_sigma(other loads) + factor K_sigma(temperature) is then singular.
+    """The factor of ``temperature - stress_free_temperature`` at which a supported solid first buckles by linear theory, while
+    its other loads stay as they are: K + K_sigma(other loads) + factor K_sigma(temperature) is then singular.
 
     ``mesh`` is a ``Mesh3D`` in metres, ``temperature`` (N,) K at its vertices and ``prescribed_displacement`` the solvers'
-    {(vertex, component): m}. ``parts``: what ``thin_parts`` found in it, by which the mesh is judged. ``force``: (M, 3) N at the vertices, or at the nodes of ``QuadraticMesh3D(mesh)``. Ten-node elements
-    give a factor that is too high on a coarse mesh, so where the mesh is too coarse, for the mode or for
-    saying that none is below 1, it is found again with every tetrahedron cut into eight. ``BucklingTooLarge`` beyond ``MOST_UNKNOWNS`` or ``MOST_NUMBERS``, or
-    ``MOST_REFINED`` for cut elements."""
+    {(vertex, component): m}. ``parts``: what ``thin_parts`` found in it, by which the mesh is judged. ``force``: (M, 3) N at the
+    vertices, or at the nodes of ``QuadraticMesh3D(mesh)``. Ten-node elements give a factor that is too high on a coarse mesh, so
+    where the mesh is too coarse, for the mode or for saying that none is below 1, it is found again with every tetrahedron cut
+    into eight. ``BucklingTooLarge`` beyond ``MOST_UNKNOWNS`` or ``MOST_NUMBERS``, or ``MOST_REFINED`` for cut elements."""
     change = np.asarray(temperature, dtype=float) - float(stress_free_temperature)
     load = np.zeros((1, 3)) if force is None else np.asarray(force, dtype=float)
     material = ({"youngs_modulus": youngs_modulus, "poisson_ratio": poisson_ratio} if elasticity_tensor is None
