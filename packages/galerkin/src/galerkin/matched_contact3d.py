@@ -86,10 +86,6 @@ REFINE, REFINE_LIMIT = 1e-6, 30
 ROUGH, TOLERANCE = 1e-4, 1e-11
 #: a caller's normal more than this (rad) from the facet's somewhere on a pair: the face is curved
 CURVED = 1e-6
-#: a caller's normal whose cosine with its facet's is at most this is refused as not pointing out of the slave body.
-#: A normal of the wrong sign on a face the mesh follows within 60 degrees has a cosine below -0.5, so it is caught;
-#: a sliver triangle turned just past 90 degrees from the surface (near a cone's apex) keeps the surface's true normal
-FACING = -0.5
 #: the most active sets tried; a set seen before ends the solve sooner (a cycle). Measured on CAD meshes of two plates:
 #: bodies held by their supports settle in 6 or 7 sets up to 14,117 contact vertices; a plate held along z by the
 #: contact alone, pressed off its middle, took 15 sets at 1,347 vertices, 19 at 4,115 and 61 at 14,117, with the right
@@ -378,9 +374,11 @@ def _pair(index, pair, systems, offsets, size, normals):
             raise ValueError(f"contact pair {index}: its normals must be unit vectors")
         given = given.reshape(points.shape)
         facing = np.einsum("qfi,qfi->qf", given, n)
-        if np.any(facing <= FACING):
+        # the sign once for the pair: the normals weighed by the area must point out of the slave body; a point may lie
+        # past a right angle from its facet (a sliver near a cone's apex), where the caller's normal is still right
+        if not float(np.einsum("qf,qf->", w, facing)) > 0.0:
             raise ValueError(f"contact pair {index}: its normals must point out of the slave body, as its faces' winding "
-                             f"does (a cosine with the facet's normal above {FACING})")
+                             "does (weighed by the faces' areas)")
         curved = bool(slave["order"] == 1 and np.arccos(np.clip(facing, -1, 1)).max() > CURVED)
         n = given
     corners = faces[:, :3]

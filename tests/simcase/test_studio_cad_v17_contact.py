@@ -500,15 +500,16 @@ def test_a_face_whose_surface_values_do_not_hold_its_vertices_takes_its_facets_n
     assert cad_structure._angle(fn(np.array(wall), radial), radial).max() <= 1e-15
 
 
-def test_a_normal_of_the_wrong_sign_takes_the_triangles_normals_on_a_pin_its_hole_and_their_fillets(native):
-    """Section 11.5: a normal of the wrong sign (here the worker's `outward` turned) on a face the mesh follows has a
-    cosine with its triangles' below FACING (-0.5) at every point, so every point takes its triangle's normal (the
-    engine refuses such a normal); with the right sign no point does. A quarter pin with a 0.2 mm fillet at its foot in
-    its blind hole, from both sides: the pin's cylinder and fillet, the hole's cylinder and fillet."""
+def test_a_normal_of_the_wrong_sign_is_refused_on_a_pin_its_hole_and_their_fillets(native):
+    """Section 11.5: a face's sign is checked once, by its facets' areas: a normal of the wrong sign (here the worker's
+    `outward` turned) points into the body over the whole face and is refused (FaceSideError, the run's internal
+    error), never turned; with the right sign every point takes the surface's normal. A quarter pin with a 0.2 mm
+    fillet at its foot in its blind hole, from both sides: the pin's cylinder and fillet, the hole's cylinder and
+    fillet."""
     import numpy as np
+    import pytest
     import cad_contact_shapes as shapes
     from simcase.studio import cad_mesh, cad_structure
-    assert cad_structure.FACING == -0.5
     doc, _ = shapes.pin(1, fillet=0.2)
     prepared, refusal = cad_mesh.prepare(doc, 2.0, None, contact_pairs=True)
     assert refusal is None, refusal
@@ -532,9 +533,8 @@ def test_a_normal_of_the_wrong_sign_takes_the_triangles_normals_on_a_pin_its_hol
             exact, _ = cad_structure.surface_normals(face["exact"], points)
             np.testing.assert_array_equal(right(points, facet), exact)               # no point falls back
             turned = dict(face, exact=dict(face["exact"], outward=-face["exact"]["outward"]))
-            wrong, _ = cad_structure.face_normals(turned)
-            assert np.einsum("ij,ij->i", -exact, facet).max() < cad_structure.FACING
-            np.testing.assert_array_equal(wrong(points, facet), facet)               # every point falls back
+            with pytest.raises(cad_structure.FaceSideError):
+                cad_structure.face_normals(turned)
             seen.append((body, face["surface"]))
     assert sorted(seen) == sorted((b, s) for b in c["bodies"] for s in ("cylinder", "torus")), seen
 
@@ -651,7 +651,7 @@ def test_a_torus_through_two_lines_of_points_takes_its_own_normals():
 def test_each_point_takes_the_normal_of_the_face_the_engine_names():
     """Sections 11.5 and 11.8: a wall (a quarter cylinder, the worker's values) and a floor (a plane) in one pair; each
     point takes the normal of the CAD face of the triangle the engine names, whatever its coordinates; a wall given
-    its surface with the wrong sign, whose normal faces away from its triangles, takes its facets'."""
+    its surface with the wrong sign, which points into the body over its facets, is refused."""
     import types
     import numpy as np
     from simcase.studio import cad_structure
@@ -681,13 +681,18 @@ def test_each_point_takes_the_normal_of_the_face_the_engine_names():
     np.testing.assert_allclose(got[:len(wall)], radial / np.linalg.norm(radial, axis=1, keepdims=True), atol=1e-9)
     np.testing.assert_allclose(got[len(wall):], facet[len(wall):], atol=1e-15)
     assert seen["delta"] > 0 and seen["angles"][len(wall):].max() == 0.0
-    # the wall given its cylinder with the wrong sign: the normal there faces away from its triangles (a cosine near
-    # -1, below FACING), so each wall point takes its triangle's normal and the floor keeps its own
+    # the wall given its cylinder with the wrong sign: weighed by its facets' areas it points into the body, and the
+    # face is refused (the run's internal error), never turned to its triangles
+    import pytest
+    x_wall = x[:len(wall)]
+    area = 0.5 * np.cross(x_wall[:, 1] - x_wall[:, 0], x_wall[:, 2] - x_wall[:, 0])
+    facets = dict(centroids=x_wall.mean(axis=1).tolist(), areas=area.tolist())
     turned = dict(cylinder, outward=-1)
-    wrong = dict(contact, faces=[dict(contact["faces"][0], exact=turned), contact["faces"][1]])
-    normals, _, _ = cad_structure.contact_normals(None, mesh, wrong)
-    got = normals(mid, facet, np.arange(len(tri)))
-    np.testing.assert_allclose(got, facet, atol=1e-15)
+    wrong = dict(contact, faces=[dict(contact["faces"][0], exact=turned, facets_m=facets), contact["faces"][1]])
+    with pytest.raises(cad_structure.FaceSideError):
+        cad_structure.contact_normals(None, mesh, wrong)
+    right = dict(contact, faces=[dict(contact["faces"][0], facets_m=facets), contact["faces"][1]])
+    cad_structure.contact_normals(None, mesh, right)
 
 
 def pin_in_hole(order, two=False):
@@ -1217,3 +1222,102 @@ def test_another_warning_in_the_contact_solve_comes_out_and_the_run_ends(native,
         out = cad_study.run(doc, "study91", H_MM, jobs=Jobs(), reuse=False)
     assert out.get("ok"), out
     assert [str(w.message) for w in caught if issubclass(w.category, RuntimeWarning)].count("an engine's own warning") == 1
+
+
+def test_a_face_whose_surface_values_have_no_outward_takes_its_triangles_normals():
+    """Section 11.5: surface values without ``outward`` give the face its triangles' normals, with the reason (and so
+    the warnings of sections 11.9 and 16's kind), where before the run stopped with a TypeError."""
+    import numpy as np
+    from simcase.studio import cad_structure
+    cylinder = dict(kind="cylinder", origin=[0.0, 0.0, 0.0], axis=[0.0, 0.0, 1.0], radius=0.01, outward=None)
+    t = np.linspace(0, np.pi / 2, 9)
+    wall = [[0.01 * np.cos(a), 0.01 * np.sin(a), z] for a in t for z in (0.01, 0.02)]
+    assert cad_structure.face_normals(dict(surface="cylinder", exact=cylinder, points_m=wall)) == (None, "no outward")
+
+
+def test_a_worker_surface_pointing_into_its_body_is_refused_as_an_internal_error(native, monkeypatch):
+    """Section 11.5: the sign of a face's normals is checked once, by its facets' areas, never turned: the pin's
+    cylinder given with its ``outward`` turned points into the pin over the whole face, and the run is refused with
+    CAD_STRUCTURE reason internal naming the pair, rather than solved along the wrong normals."""
+    import json
+    import types
+    import cad_contact_shapes as shapes
+    from simcase.studio import cad_memory, cad_structure
+    real = cad_structure.contact_surface
+
+    def turned(*args, **kwargs):
+        out = real(*args, **kwargs)
+        for face in out.get("faces", []):
+            if face.get("exact"):
+                face["exact"] = dict(face["exact"], outward=-face["exact"]["outward"])
+        return out
+    monkeypatch.setattr(cad_structure, "contact_surface", turned)
+    popen = cad_memory.popen
+
+    def in_process(args, limit, **kw):
+        if cad_study.__spec__.name not in args:
+            return popen(args, limit, **kw)
+
+        def communicate(data, timeout=None):
+            return json.dumps(cad_study._reply(*json.loads(data))).encode(), b""
+        return types.SimpleNamespace(communicate=communicate, returncode=0, kill=lambda: None)
+    monkeypatch.setattr(cad_memory, "popen", in_process)
+    doc, _ = shapes.pin(2)
+    out = cad_study.run(doc, shapes.STUDY, 5.0, jobs=Jobs(), reuse=False)
+    assert out.get("code") == "CAD_STRUCTURE", out
+    assert out["params"] == dict(reason="internal", pair="~body3|body8"), out["params"]
+    assert "points into its body" in out["refused"]
+
+
+def test_a_wrong_surface_is_refused_naming_the_pair_it_is_in(native, monkeypatch):
+    """Section 11.5: a pin (body8, radius 2 mm, 12 mm long) through two rings apart (body3 and body5), the pin the
+    slave of both pairs, so its cylinder is one slave face in two contacts; with the worker's outward turned in the
+    second pair only, the internal refusal names that pair, ~body5|body8, not the first that holds the same face."""
+    import json
+    import types
+    import cad_enclosure_docs as D
+    from simcase.studio import cad_memory, cad_structure
+    cmds = [D.circle("s1", "XY", 0, 0, 5, "a"), D.ext("e2", "s1", "body3", "new", 3),
+            D.circle("s3", "XY", 0, 0, 2, "b"), D.ext("e4", "s3", "body3", "cut", 3),
+            D.circle("s5", "wp1", 0, 0, 5, "c"), D.ext("e6", "s5", "body5", "new", 3),
+            D.circle("s7", "wp1", 0, 0, 2, "d"), D.ext("e8", "s7", "body5", "cut", 3),
+            D.circle("s9", "XY", 0, 0, 2, "p"), D.ext("e10", "s9", "body8", "new", 12)]
+    doc, refusal = cad_heat.upgrade_to_v6(D.doc(cmds, [D.wp(1, 6)]))
+    assert refusal is None, refusal
+    got = cad_replay.replay(dict(doc, version=17))
+    assert got["ok"], got
+    face = lambda body, value: [f["reference"] for b in got["bodies"] if b["id"] == body      # noqa: E731
+                                for f in b["face_table"] if f["surface"] == "plane"
+                                and abs(f["centroid_mm"][2] - value) < 1e-9]
+    mat = dict(id="mat90", name="Steel", thermal_conductivity=50.0, density=7800.0, specific_heat=500.0,
+               young_modulus=2.0e11, poisson_ratio=0.3, thermal_expansion=1.2e-5)
+    doc = dict(doc, version=17, next_id=200, materials=[mat],
+               bodies=[dict(body=b, material="mat90") for b in ("body3", "body5", "body8")],
+               interfaces=[{"bodies": ["body8", "body3"], "state": "contact"},
+                           {"bodies": ["body8", "body5"], "state": "contact"}],
+               conditions=[dict(id="bc80", kind="fixed", faces=face("body3", 0.0) + face("body5", 6.0), unresolved=[]),
+                           dict(id="bc81", kind="pressure", pa=1e6, faces=face("body8", 12.0), unresolved=[])],
+               studies=[dict(id="study99", name="S", kind="structural")])
+    real = cad_structure.contact_surface
+
+    def turned(solid, tag, *args, **kwargs):
+        out = real(solid, tag, *args, **kwargs)
+        if tag == "~body5|body8":
+            for f in out.get("faces", []):
+                if f.get("exact"):
+                    f["exact"] = dict(f["exact"], outward=-f["exact"]["outward"])
+        return out
+    monkeypatch.setattr(cad_structure, "contact_surface", turned)
+    popen = cad_memory.popen
+
+    def in_process(args, limit, **kw):
+        if cad_study.__spec__.name not in args:
+            return popen(args, limit, **kw)
+
+        def communicate(data, timeout=None):
+            return json.dumps(cad_study._reply(*json.loads(data))).encode(), b""
+        return types.SimpleNamespace(communicate=communicate, returncode=0, kill=lambda: None)
+    monkeypatch.setattr(cad_memory, "popen", in_process)
+    out = cad_study.run(doc, "study99", 2.0, jobs=Jobs(), reuse=False)
+    assert out.get("code") == "CAD_STRUCTURE", out
+    assert out["params"] == dict(reason="internal", pair="~body5|body8"), out["params"]

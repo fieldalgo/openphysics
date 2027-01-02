@@ -407,11 +407,9 @@ def test_a_normal_of_the_wrong_sign_on_a_pin_or_its_hole_is_refused(slave, sign)
 
 
 def test_a_normal_just_past_a_right_angle_from_its_facet_is_taken():
-    """A normal up to 120 degrees from its facet's (a cosine above FACING, -0.5) is taken: a sliver triangle near a
-    cone's apex lies just past 90 degrees from the surface whose normal is right. Here some points of a column's
-    contact take a normal 93 degrees from their facet's."""
-    import galerkin.matched_contact3d as engine
-    assert engine.FACING == -0.5
+    """A normal past a right angle from its facet is taken where the pair's normals point out on the whole: a sliver
+    triangle near a cone's apex lies just past 90 degrees from the surface whose normal is right. Here some points of a
+    column's contact take a normal 93 degrees from their facet's."""
     _, bodies, pairs = column(2)
     tilt = np.radians(93.0)
 
@@ -892,3 +890,22 @@ def test_the_conical_rule_is_exact_to_its_degree_with_positive_weights_inside():
     assert VOLUME_RULE_N == 3
     np.testing.assert_array_equal(ContactCurvedBulk.bary, tetrahedron_conical_rule(3)[0])
     assert len(CurvedBulk.weights) == 8                                                  # curved elements alone: unchanged
+
+
+def test_normals_pointing_out_on_the_whole_are_taken_though_some_points_turn_far():
+    """The engine checks the sign once for a pair, by the area: normals whose area-weighted cosine with the faces'
+    normals is positive are taken even where some points lie far past a right angle from their facet (here 140 degrees
+    at every seventh point, as slivers at a cone's apex can), and the same normals turned over are refused."""
+    _, bodies, pairs = column(2)
+    tilt = np.radians(140.0)
+
+    def turned(points, facet):
+        n = np.array(facet, dtype=float)
+        some = np.arange(len(n)) % 7 == 0
+        side = np.cross(n[some], [1.0, 0.0, 0.0])
+        side /= np.linalg.norm(side, axis=1)[:, None]
+        n[some] = np.cos(tilt) * n[some] + np.sin(tilt) * side
+        return n
+    solve_matched_contact_3d(bodies, pairs, normals=[turned])
+    with pytest.raises(ValueError, match="point out of the slave"):
+        solve_matched_contact_3d(bodies, pairs, normals=[lambda p, f: -turned(p, f)])
