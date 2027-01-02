@@ -644,7 +644,8 @@ def _flow_limits(doc, view, mesh, region_materials, tag_of, solved):
     try:
         duct = (flow3d.solved_duct_flow(fluid, mesh, velocities, solved.edges, solved.velocity) if fluid is not None
                 else straight_duct3d.find(mesh, velocities) and {"reason": "the material gives no mass_density"})
-    except Exception as exc:                          # noqa: BLE001 - the solve is done; only this check is lost
+    except Exception as exc:                          # noqa: BLE001 - the flow is solved; only this check is lost, and it says so
+        flow2d.laminar_check_failed(doc, path, exc)
         duct = {"reason": f"the check failed, {type(exc).__name__}: {exc}"}
     duct = duct or None
     if duct is not None and "reason" not in duct and duct["reynolds_number"] > flow2d.LAMINAR_LIMIT:

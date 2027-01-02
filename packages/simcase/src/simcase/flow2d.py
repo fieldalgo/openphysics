@@ -560,6 +560,17 @@ def end_speeds(nodes, edges, velocity, end, area):
     return np.abs((np.abs(a - b)[:, along] * (u[:, 0] + 4.0 * u[:, 1] + u[:, 2]) / 6.0).sum(axis=1)) / area
 
 
+def laminar_check_failed(doc, path, exc) -> None:
+    """``W-CHECK-FAILED`` at ``path``: the laminar limit of a flow another kind solved could not be judged (``exc``);
+    the result stands without it."""
+    from .diagnostics import Diagnostic, report_late
+    words = " ".join(str(exc).split())
+    report_late(doc, Diagnostic("W-CHECK-FAILED", path, (
+        f"The laminar limit of this flow was not checked: the check failed ({type(exc).__name__}"
+        f"{': ' if words else ''}{words}). The result stands, but its Reynolds number is not known; compare "
+        f"rho v D_h / mu of the channel or duct with {LAMINAR_LIMIT:g} by hand")))
+
+
 def _turbulent(duct) -> bool:
     return duct is not None and duct["reynolds_number"] > LAMINAR_LIMIT
 
