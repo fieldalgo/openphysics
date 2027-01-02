@@ -1429,7 +1429,9 @@ def contact_shared_refusal(mesh, contacts):
         names = ", ".join(left) or "a left-out body"
         return _refused("CAD_STRUCTURE", f"Bodies {c['slave']} and {c['master']} are set in contact ({c['tag']}) but "
                         f"their meshes are joined where they meet {names}, which the study leaves out, so the contact "
-                        f"cannot be solved. Add {names} to the study's bodies.", reason="contact_shared_edge", pair=c["tag"],
+                        f"cannot be solved. Set a bond between one of the two bodies and {names} to contact or separated; adding "
+                        f"{names} to the study's bodies is not enough where both are bonded to it, since the pair would "
+                        "then be inside one group of bonded bodies.", reason="contact_shared_edge", pair=c["tag"],
                         bodies=[c["slave"], c["master"]], left_out=left)
     return None
 
