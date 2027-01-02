@@ -277,3 +277,123 @@ def test_strips_between_end_walls_are_not_one_section(monkeypatch, legs):
     data["physics"]["stress"].update(prescribed_temperature={"x0": "320 K", "x1": "320 K"}, supports={"x0": "fixed", "x1": "fixed"})
     [note] = told(solved(data), "W-CHECK-FAILED")
     assert float(re.search(r"at about ([\d.]+) times", note.message)[1]) < .5
+
+
+def history(**physics):
+    """The copper strip between walls, which air cools from 360 K to 300 K, where it is free of stress."""
+    data = strip(**physics)
+    data["physics"]["stress"].update(type="mechanics.transient_thermoelastic3d", initial_temperature="360 K",
+                                     convection={"z1": {"heat_transfer_coefficient": "500 W/(m^2 K)", "ambient_temperature": "300 K"}})
+    del data["physics"]["stress"]["prescribed_temperature"]
+    data["materials"]["copper"]["volumetric_heat_capacity"] = "3.45e6 J/(m^3 K)"
+    data["study"] = {"type": "transient", "time": {"unit": "s", "values": [0, .5, 1, 1.5, 2, 3, 4, 6, 8]}}
+    return data
+
+
+def pulse(kept=None, thickness=.5):
+    """The shipped strap under a current pulse of 2 s, thin and held at its ends; ``kept``: the times of its structure, s."""
+    data = json.loads((EXAMPLES / "multiphysics_current_pulse3d.json").read_text(encoding="utf-8"))
+    [strap] = data["geometry"]["components"].values()
+    strap["domain"]["zmax"] = strap["features"][0]["layers"][0]["thickness"] = thickness
+    data["physics"]["structure"]["supports"] = {"left": "fixed", "right": "fixed"}
+    if kept:
+        data["study"]["structure_time"] = {"unit": "s", "values": kept}
+    return data
+
+
+def test_a_history_names_its_time(monkeypatch):
+    """A strip that cools is hottest at the start. One check settles the other times, also where nothing buckles."""
+    from galerkin import kernels
+    solves, whole = [], kernels.thermal_buckling
+    monkeypatch.setattr(kernels, "thermal_buckling", lambda *a, **k: solves.append(1) or whole(*a, **k))
+    [note] = told(solved(history()))
+    assert note.path == "physics.stress" and note.message.startswith("at t = 0 s this body") and "here it is 60 K" in note.message
+    assert start(note) == pytest.approx(30.2, rel=.05) and len(solves) == 1
+    safe = solved(history(thickness=1))
+    assert len(solves) == 2 and not told(safe) and not told(safe, "W-CHECK-FAILED")
+    solved(history(thickness=4))
+    assert len(solves) == 2
+
+
+def test_a_pulse_buckles_at_its_end_whatever_times_are_kept():
+    """The strap is hottest when the current stops, at 2 s."""
+    [every] = told(solved(pulse()))
+    assert every.path == "physics.structure" and "at t = 2 s" in every.message
+    [some] = told(solved(pulse([0, .5, 4])))
+    assert start(some) == pytest.approx(start(every), rel=.1) and float(re.search(r"at t = ([\d.]+) s", some.message)[1]) > .5
+    assert not told(solved(pulse([0, .5, 4], thickness=2)))
+
+
+class _Strip:
+    """What ``note_history`` takes of a strip between walls whose temperature is given at every time."""
+
+    def __init__(self, rises, kept=None, thickness=.0005):
+        from galerkin import box_mesh
+        from galerkin.thermoelasticity3d import solve_thermoelasticity_3d
+        mesh = box_mesh(.04, .008, thickness, 20, 4, 1)
+        self.mesh = type(mesh)(mesh.nodes, mesh.tets, regions=np.zeros(mesh.num_tets, dtype=int), region_names=["a"])
+        held = {(int(n), c): 0.0 for n in np.flatnonzero((mesh.nodes[:, 0] < 1e-9) | (mesh.nodes[:, 0] > .04 - 1e-9)) for c in range(3)}
+        self.mech = {"youngs_modulus": {"a": 117e9}, "poisson_ratio": {"a": .34}, "stress_free_temperature": 300.0,
+                     "linear_expansion_coefficient": {"a": 17e-6}, "prescribed_displacement": held}
+        self.temperatures = [300 + np.broadcast_to(np.asarray(rise, dtype=float), mesh.num_nodes) for rise in rises]
+        self.asked = []
+
+        def stress(k):
+            return solve_thermoelasticity_3d(self.mesh, temperature=self.temperatures[k], **self.mech).stress
+
+        def asked(k):
+            self.asked.append(k)
+            return stress(k)
+        doc = Document.from_dict(strip())
+        _thermal_buckling.note_history(doc, self.mesh, "physics.stress", np.arange(len(rises), dtype=float), self.temperatures,
+                                       {k: stress(k) for k in (range(len(rises)) if kept is None else kept)}, self.mech, asked)
+        self.told = [d for d in doc.diagnostics if d.code == CODE]
+        self.unknown = [d for d in doc.diagnostics if d.code == "W-CHECK-FAILED"]
+
+
+def test_a_rise_between_the_kept_times_is_found():
+    """At the kept times the strip is cold. At the third it is 60 K warmer, which only the temperature tells."""
+    found = _Strip([0, 2, 60, 2, 0], kept=[0, 4])
+    assert len(found.told) == 1 and "at t = 2 s" in found.told[0].message and found.asked == [2]
+    calm = _Strip([0, .2, .3, .2, 0], kept=[0, 4])
+    assert not calm.told and not calm.unknown and not calm.asked
+    line = _Strip([20, 15, 10, 5, 0], kept=[0, 4])                       # on the straight line between the kept times
+    assert not line.told and not line.unknown and not line.asked
+
+
+def test_a_heating_hidden_by_a_larger_cooling():
+    """The largest change of temperature is the cooling, which holds the strip tight."""
+    found = _Strip([-200, -50, 40, -100])
+    assert len(found.told) == 1 and "at t = 2 s" in found.told[0].message and "K above" in found.told[0].message
+    assert not _Strip([-200, -50, -100]).told
+
+
+def test_times_of_different_shape_are_checked_themselves(monkeypatch):
+    """A strip heated at one end and then at the other: the second is no multiple of the first, and is checked as well."""
+    from galerkin import box_mesh, kernels
+    solves, whole = [], kernels.thermal_buckling
+    monkeypatch.setattr(kernels, "thermal_buckling", lambda *a, **k: solves.append(1) or whole(*a, **k))
+    x = box_mesh(.04, .008, .0005, 20, 4, 1).nodes[:, 0]/.04
+    one, other = 45*np.exp(-((x - .2)/.15)**2), 45*np.exp(-((x - .8)/.15)**2)
+    calm = _Strip([one, other, .5*one + .5*other])
+    assert not calm.told and not calm.unknown and len(solves) == 2
+
+
+def test_a_history_that_cannot_be_checked_says_so(monkeypatch):
+    from galerkin import kernels
+    monkeypatch.setattr(_thermal_buckling, "CHECKS", 0)
+    [note] = _Strip([20, 50, 10]).unknown
+    assert "the likeliest at t = 1 s" in note.message and "checked at 0 time(s)" in note.message and "3 more" in note.message
+    monkeypatch.undo()
+    monkeypatch.setattr(_thermal_buckling, "SOLVES", 0)
+    [note] = _Strip([0, 2, 60, 2, 0], kept=[0, 4]).unknown
+    assert "the likeliest at t = 2 s" in note.message
+    monkeypatch.undo()
+    asked = []
+
+    def fails(*a, **k):
+        asked.append(1)
+        raise RuntimeError("no")
+    monkeypatch.setattr(kernels, "thermal_buckling", fails)
+    [note] = _Strip([50, 45, 60, 55]).unknown
+    assert "at t = 2 s was not checked (no)" in note.message and len(asked) == _thermal_buckling.FAILURES
