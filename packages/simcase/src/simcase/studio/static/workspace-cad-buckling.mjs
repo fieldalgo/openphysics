@@ -42,9 +42,10 @@ export function bucklingCountProblem(study,index){
 
 const faceBody=f=>typeof f==='string'?f.split('/')[0]:null;
 const SUPPORTS=Object.freeze(['fixed','symmetry','displacement']);
-const LOADS=Object.freeze(['pressure','force']);
 const isTable=v=>v!==null&&typeof v==='object';
 const joinIds=xs=>xs.join(', ');
+// a load with a value other than 0 (a pressure's pa, a force's components), as the server's buckling_no_load counts one
+const loading=c=>c?.kind==='pressure'?Number(c.pa??0)!==0:c?.kind==='force'?['fx','fy','fz'].some(k=>Number(c[k]??0)!==0):false;
 const accelerated=s=>Array.isArray(s?.acceleration_m_s2)&&s.acceleration_m_s2.some(v=>v!==0);
 
 /** The bodies a buckling study solves (version 16 section 18.1: every body when it lists none), in the model's order. */
@@ -112,9 +113,9 @@ export function bucklingNotes(doc,study,{separated=[],bonded=[]}={}){
  const moved=conds.filter(c=>c.kind==='displacement'&&['dx','dy','dz'].some(k=>Number.isFinite(c[k])&&c[k]!==0)).map(c=>c.id);
  if(moved.length)out.push({key:'displacement',warn:true,conditions:moved,en:`A buckling study multiplies every load by its factor, and a displacement held at a value other than 0 would be multiplied too (${joinIds(moved)}): the run is refused. Hold it at 0, or use a force or a pressure.`,
   ko:`좌굴 스터디는 모든 하중에 배수를 곱하므로, 0이 아닌 값으로 붙잡은 변위도 함께 곱해집니다(${joinIds(moved)}). 실행이 거부됩니다. 0으로 붙잡거나 힘이나 압력을 쓰세요.`});
- if(!conds.some(c=>LOADS.includes(c.kind))&&!accelerated(study))
-  out.push({key:'no_load',warn:true,en:'Nothing loads the bodies this study solves: it has no pressure or force on them and no acceleration. Buckling is found as a factor on the loads, so the run is refused without one. Add the load the part carries.',
-   ko:'이 스터디가 푸는 바디에 하중이 없습니다. 압력이나 힘도, 가속도도 없습니다. 좌굴은 하중에 곱하는 배수로 찾으므로, 하중이 없으면 실행이 거부됩니다. 부품이 받는 하중을 더하세요.'});
+ if(!conds.some(loading)&&!accelerated(study))
+  out.push({key:'no_load',warn:true,en:'Nothing loads the bodies this study solves: it has no pressure or force other than 0 on them and no acceleration. Buckling is found as a factor on the loads, so the run is refused without one. Add the load the part carries.',
+   ko:'이 스터디가 푸는 바디에 하중이 없습니다. 0이 아닌 압력이나 힘도, 가속도도 없습니다. 좌굴은 하중에 곱하는 배수로 찾으므로, 하중이 없으면 실행이 거부됩니다. 부품이 받는 하중을 더하세요.'});
  const sym=conds.filter(c=>c.kind==='symmetry').map(c=>c.id);
  if(sym.length)out.push({key:'symmetry',conditions:sym,en:`A symmetry plane (${joinIds(sym)}) leaves only the buckling shapes that are symmetric about it: the whole part may buckle in another shape at a lower factor, which is then not found.`,
   ko:`대칭면(${joinIds(sym)})은 그 면에 대칭인 좌굴 모양만 남깁니다. 부품 전체는 다른 모양으로 더 낮은 배수에서 좌굴할 수 있으며, 그 배수는 찾지 못합니다.`});
