@@ -24,7 +24,7 @@ import {mountCoupledResults} from './workspace-cad-coupled-results.mjs';
 import {mountTransfers} from './workspace-cad-transfers.mjs';
 import {isTable,mountTableEditor,TABLE_UNITS} from './workspace-cad-tables.mjs';
 import {unconfirmedRunText} from './workspace-cad-contacts.mjs';
-import {interfaceStateOptions,interfaceLabelWords,notTouchingWords} from './workspace-cad-contact.mjs';
+import {interfaceStateOptions,interfaceLabelWords,notTouchingWords,separatedCoarseWords} from './workspace-cad-contact.mjs';
 import {acceptedWarning} from './workspace-cad-accept.mjs';
 import {cadBodyName,cadFaceLabel} from './workspace-cad-boundaries.mjs';
 import {mountLibraryPicker,libraryProperties} from './workspace-cad-library.mjs';
@@ -675,6 +675,9 @@ function resultsSection(doc,{word,records,settings,state={},runPoint=null,runFre
    table(word('Bodies','바디'),[word('Body','바디'),word('Generated','발생 열'),word('Volume','부피'),word('Temperature','온도')],
     rows.bodies.map(r=>[idText(cadBodyName(current.record.document??doc,r.body)),w(r.generated_w),`${Number(r.volume_mm3.toPrecision(6))} mm³`,`${Number(r.minimum_k.toPrecision(6))}–${Number(r.maximum_k.toPrecision(6))} K`])),
    el('p',{id:'cad-results-balance'},word('Balance','수지')+` ${Number((rows.balance_w??0).toPrecision(3))} W`));
+  // version 17 section 16: a separated pair the mesh does not part on more than 10 % of its touching area
+  for(const w of separatedCoarseWords(current.record,b=>cadBodyName(current.record.document??doc,b))){
+   const p=el('p',{className:'cad-run-separated-coarse validation-warning',role:'note',dataset:{pair:w.pair}});cadText(p,w);box.append(p);}
   // version 16 section 16: the conditions whose meshed amount differs from the asked one by more than 1 %
   mountAmounts(box,current.record,{word,ask:amounts});
   // stage 7c section 1.6: a run started with unconfirmed contact pairs says so
@@ -721,6 +724,9 @@ function resultsSection(doc,{word,records,settings,state={},runPoint=null,runFre
    // version 17 section 13: a current that passes where two conductors have no area in common
    const area=contactAreaText(r,b=>cadBodyName(r.document,b));
    if(area){const p=el('p',{className:'cad-run-contact-area validation-warning',role:'note'});cadText(p,area);d.append(p);}
+   // version 17 section 16: a separated pair the mesh does not part on more than 10 % of its touching area
+   for(const w of separatedCoarseWords(r,b=>cadBodyName(r.document,b))){
+    const p=el('p',{className:'cad-run-separated-coarse validation-warning',role:'note',dataset:{pair:w.pair}});cadText(p,w);d.append(p);}
    // version 17 section 15: a mesh too coarse for the current; of a run opened from a file it comes with the amounts
    if(['cad-electric','cad-joule'].includes(cadResultFamily(r.result)))mountCurrentMesh(d,r,{word,name:b=>cadBodyName(r.document,b)});
    // version 16 section 16: what its conditions asked for and what the mesh gave them, where they differ
