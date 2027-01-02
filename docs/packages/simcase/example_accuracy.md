@@ -35,6 +35,8 @@ it says how small the elements are, not how strong the part is. Read the value o
 | `bolted_plates` | largest stress; largest normal stress of a joint | 726, 819, 789 MPa; under the head −9, −27, −45 MPa | the bolt force and the forces of the joints |
 | `hygrothermal_strip3d` | largest stress, at the edge of the interface | 42, 52 MPa | the bending |
 | `random_vibration_cantilever` | largest RMS stress, at the clamped edge | 2.06, 2.27 MPa | the RMS displacement and acceleration |
+| `response_spectrum_cantilever` | largest stress across the beam, at the clamped edge | yy 0.64, 0.70; xy 0.31, 0.40 MPa on four fifths of the size | the displacement, the base shear |
+| `published_absorbing_channel` | largest pressure | 0.45, 0.63 Pa | the concentrations, the flow rate |
 | `plasticity_load_cases` | largest equivalent plastic strain, at the clamped edge | 0.0039, 0.0045, 0.0050 | the displacement, the force |
 | `sliding_block_on_plane` | largest contact pressure and stress, at the edge of the block | 3.0, 4.0, 5.4 and 1.6, 1.9, 2.1 MPa | the force, the pressure under the middle |
 | `explicit_bar_impact`, `explicit_taylor_bar` | peaks of the velocity and of the contact force | 2.2, 2.9, 3.7 m/s; 32, 52 kN with half the output step | the averaged force, the duration, the final shape |
@@ -46,7 +48,8 @@ The first instants after a step of a voltage, a current or a temperature have no
 and the largest loss of `transient_eddy3d_rod_step`, `transient_eddy3d_coaxial_line_sine`, `transient_eddy_busbar_pair` and
 `transient_eddy_coil_over_plate` grow as the step gets smaller. Those four acknowledge the warning `W-CURRENT-STEP`. The heat or moisture
 that enters in the first step of `joule_strip_warmup3d`, `moisture_compound3d` and `hygrothermal_strip3d` behaves in the same way; the
-totals do not.
+totals do not. So do the flow rates of the first steps of `porous_terzaghi_column`, `published_strip_load_consolidation`,
+`published_water_table_recharge` and the `richards_*` documents.
 
 ## Values that settle, but are off on the example's mesh
 
@@ -65,6 +68,14 @@ totals do not.
 | `finite_plasticity_cavity_block` | largest equivalent plastic strain, at the cavity | 0.075 | 0.082 on two thirds of the size | a mesh that gets closer takes several times as long; the displacement is right |
 | `compressible_conical_nozzle` | lowest pressure and density | 37.9 kPa; 0.92 kg/m³ | 34.6 kPa; 0.86 kg/m³ on half the size | the finer mesh takes several times as long; the highest pressure and Mach number are right |
 | `richards_dam_rain` | rain taken in by the slope | 2.11 L/m | 1.99 L/m with half the time step | the run says that it does not judge its steps and mesh; the outflow changes by 0.2 % |
+| `contact_sphere_on_block` | force; largest contact pressure | 10 % above Hertz; 1.8 times Hertz's | [Hertz's formula](mechanics_contact3d.md) | 2.8 elements to the edge of the contact. The document accepts the warning with these amounts |
+| `multiphysics_coolant_pressure3d` | lift of the cover | 0.328 µm | 0.40 µm by beam theory; 0.366 µm on two thirds of the size | linear tetrahedra, four through the cover. The document accepts the warning with the amount |
+| `buoyant_double_glazing3d` | largest speed | 31.2 mm/s | 33.1 mm/s on two thirds of the size, still rising | the run warns that the layers at the walls are coarse (`W-THERMAL-LAYER`) |
+| `thermoviscous_microphone_gap` | pressure and impedance at `right` | 0.24 Pa; 9.5 Pa s/m | 0.05 Pa; 2.0 Pa s/m on half the size, still falling | both are small remainders beside the values in the gap |
+| `em_driven3d_matched_layer` | estimate of what the layer sends back | 0.00035 | 0.00015 on two thirds of the size | an estimate of an error; the scattering parameters themselves are right |
+| `published_tesla_cell` | imaginary part of S beside the resonance | 0.040 at 1300.84 MHz | 0.094 on half the size, with \|S\| = 1 | the resonance moves a little. The document accepts `W-WAVELENGTH-MESH` |
+| `explicit_sphere_indentation` | energy in the contact; lost to friction | 0.32; 0.0016 mJ | 0.27; 0.0001 mJ on two thirds of the size | at most 2 % of the 17 mJ in the run; the force changes by 5 % |
+| `laminate_damage_strip` | strain energy; energy lost to damage | 0.052; 0.118 mJ | 0.093; 0.094 mJ on half the size | where the strip cracks depends on the mesh. The document accepts the warnings about it |
 | `laminate_damage_open_hole` | first damage; largest force so far | 247; 580 N | 201; 453 N on half the size | the document accepts the warnings about it |
 
 Near the surface of the body the shear parts K_II and K_III of `surface_crack_plate`, `verification_surface_crack_half_circle` and
