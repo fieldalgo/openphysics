@@ -6,7 +6,11 @@
 // (2) named selections that list it or are {"of": name}; (3) a name that only shares its start, a selection named
 // like the feature, the physics entry's own keys and the keys of other features are left as they were; (4) a feature
 // with an id of its own keeps the names under it, and an id equal to the name follows it; (5) a name already taken
-// stays refused; (6) one Undo restores the document to the character.
+// stays refused; (6) one Undo restores the document to the character; (7) the names of a physics item (a motion, a
+// conductor, a contact, a bolt, an input) stay while the names they hold follow; (8) a plain name that is also a region
+// (a layer's material), a selection or a tag, or whose new name is, stays; (9) boundary tags follow, and a feature named
+// like a word of the physics leaves the physics as it was; (10) a renamed layer carries the names under it along;
+// (11) a feature is not renamed background. The places renamed are NAME_PATHS (studio_model3d_rename_slots.cjs).
 const test=require('node:test');const assert=require('node:assert/strict');
 const fs=require('node:fs');const path=require('node:path');
 const STATIC='../../packages/simcase/src/simcase/studio/static/';
@@ -27,7 +31,7 @@ function busy(){
   heat_source_density:{'Si (top)':'1e12 W/m^3',via:'1e9 W/m^3',via_2:'2e9 W/m^3'},
   convection:{'via.x0':{heat_transfer_coefficient:'10 W/(m^2 K)',ambient_temperature:'300 K'}}});
  d.physics.solid={type:'mechanics.elasticity3d',supports:{'via.z0':'fixed','stack.sub.bottom':'fixed'},
-  loads:{'via.z1':{traction:['0 Pa','0 Pa','-1 Pa']}},joints:{via:{between:['via','via_2']}}};
+  traction:{'via.z1':['0 Pa','0 Pa','-1 Pa']},joints:{via:{between:['via','via_2']}}};
  d.physics.line={type:'em.eddy_current3d',conductors:{inner:{region:'via',terminals:['via.z0','via.z1'],current:'1 A'}},
   flux_walls:['z0','via_2.x0','via.y0']};
  return d;
@@ -40,8 +44,8 @@ test('(1) physics keys and values that name the feature or a name under it follo
  assert.deepEqual(p.heat.heat_source_density,{'Si (top)':'1e12 W/m^3',post:'1e9 W/m^3',via_2:'2e9 W/m^3'});
  assert.deepEqual(Object.keys(p.heat.convection),['post.x0']);
  assert.deepEqual(p.solid.supports,{'post.z0':'fixed','stack.sub.bottom':'fixed'});
- assert.deepEqual(Object.keys(p.solid.loads),['post.z1']);
- assert.deepEqual(p.solid.joints,{post:{between:['post','via_2']}});
+ assert.deepEqual(Object.keys(p.solid.traction),['post.z1']);
+ assert.deepEqual(p.solid.joints,{via:{between:['post','via_2']}});                  // a joint's own name stays
  assert.deepEqual(p.line.conductors.inner,{region:'post',terminals:['post.z0','post.z1'],current:'1 A'});
  assert.deepEqual(p.line.flux_walls,['z0','via_2.x0','post.y0']);
  assert.equal(p.heat.type,'thermal.steady3d');
@@ -114,13 +118,57 @@ test('(6) one Undo restores the document to the character; a document without re
  assert.equal(JSON.stringify(out),JSON.stringify(expected));
 });
 
-test('(7) the names of a motion, a coil, a conductor and a contact stay; the regions they hold follow',()=>{
+test('(7) the names of a motion, a conductor, a contact, a bolt and a state-space input stay; the names they hold follow',()=>{
  const d=card();
- d.physics.spin={type:'em.moving_conductor3d',motion:{via:{region:'via',rotation:{axis_direction:[0,0,1]}}},
-  coils:{via:{region:'via'}},conductors:{via:{region:'via'}},contacts:{via:{region:'via'}}};
- const out=rename(d,'via','post').doc,e=out.physics.spin;
- for(const map of ['motion','coils','conductors','contacts']){
-  assert.deepEqual(Object.keys(e[map]),['via'],map);                    // the item keeps its own name
-  assert.equal(e[map].via.region,'post',map);                            // its region follows the feature
+ d.physics.spin={type:'em.moving_conductor3d',motion:{via:{region:'via',rotation:{axis_direction:[0,0,1]}}}};
+ d.physics.line={type:'em.eddy_current3d',conductors:{via:{region:'via',terminals:['via.z0']}}};
+ d.physics.hit={type:'mechanics.explicit_dynamics3d',contact:{via:{boundary:'via.z1'}}};
+ d.physics.bolt={type:'mechanics.elasticity3d',bolts:{via:{between:['via.z0','via.z1']}}};
+ d.physics.lti={type:'thermal.state_space3d',inputs:{via:{region:'via'}}};
+ const p=rename(d,'via','post').doc.physics;
+ assert.deepEqual(p.spin.motion,{via:{region:'post',rotation:{axis_direction:[0,0,1]}}});
+ assert.deepEqual(p.line.conductors,{via:{region:'post',terminals:['post.z0']}});
+ assert.deepEqual(p.hit.contact,{via:{boundary:'post.z1'}});
+ assert.deepEqual(p.bolt.bolts,{via:{between:['post.z0','post.z1']}});
+ assert.deepEqual(p.lti.inputs,{via:{region:'post'}});
+});
+
+test('(8) a plain name that is also a region, a selection or a tag stays, before and after the rename',()=>{
+ // a layers feature named like its own layer's material: "silicon" is the region first (thermal_chip_stack3d)
+ const chip=JSON.parse(fs.readFileSync(path.join(__dirname,'..','..','examples','simcase','thermal_chip_stack3d.json'),'utf8'));
+ const c=d=>d.geometry.components.package,re=(d,to)=>M.editField(d,{key:'features[0].name',kind:'name'},to).doc;
+ const once=re(chip,'silicon'),twice=re(once,'chip_stack');
+ assert.deepEqual(once.physics,chip.physics);assert.deepEqual(twice.physics,chip.physics);
+ assert.equal(c(twice).features[0].name,'chip_stack');
+ assert.equal(JSON.stringify(twice),JSON.stringify(re(chip,'chip_stack')));      // A -> v -> new is A -> new
+ // a new name that is a region or a tag: the plain "via" stays (it would name that), the names under it follow
+ for(const to of ['SiO2','z1']){const out=rename(busy(),'via',to).doc.physics.heat;
+  assert.equal(out.heat_source_density.via,'1e9 W/m^3',to);assert.equal(out.prescribed_temperature[`${to}.z1`],'310 K',to);}
+});
+
+test('(9) boundary tags follow the feature; the words of a physics entry stay whatever the feature is called',()=>{
+ const d=busy();comp(d).boundary_tags=[{tag:'hot',select:{boundary:{any:['via.z1',{feature:'via'},{material:'Cu'}]}}}];
+ assert.deepEqual(comp(rename(d,'via','post').doc).boundary_tags,[{tag:'hot',select:{boundary:{any:['post.z1',{feature:'post'},{material:'Cu'}]}}}]);
+ // a feature named like a setting or a key of the physics (fixed, traction, between, region, gap, ground, current)
+ for(const word of ['fixed','traction','between','region','gap','ground','current']){
+  const w=busy();comp(w).features.push({name:word,type:'box',xmin:150,xmax:160,ymin:150,ymax:160,zmin:500,zmax:510,material:'Cu'});
+  w.physics.spring={type:'mechanics.modes3d',connections:{springs:{s:{between:['motor','ground']}}}};
+  assert.deepEqual(rename(w,word,'renamed').doc.physics,w.physics,word);
  }
+});
+
+test('(10) a renamed layer carries the names under it along; its region and the other layers stay',()=>{
+ const d=busy();d.mesh.controls.push({select:'stack.oxide',element_size:'8 um'});
+ const out=M.editField(d,{key:'features[0].layers[1].name',kind:'name'},'ox').doc;
+ assert.deepEqual(comp(out).selections.side,{boundary:'stack.ox.via.x0'});
+ assert.deepEqual(comp(out).selections.ft.boundary.any,['z0','stack.sub.domain.x0','via.z1','via_2.z1']);
+ assert.deepEqual(out.mesh.controls.at(-1),{select:'stack.ox',element_size:'8 um'});
+ const sub=M.editField(d,{key:'features[0].layers[0].name',kind:'name'},'base').doc;
+ assert.deepEqual(sub.physics.solid.supports,{'via.z0':'fixed','stack.base.bottom':'fixed'});
+ assert.deepEqual(sub.physics.heat.heat_source_density,d.physics.heat.heat_source_density);   // "Si (top)" is a region
+});
+
+test('(11) a feature is not renamed background, the region outside the features',()=>{
+ assert.deepEqual(rename(busy(),'via','background'),
+  {problem:'background is the name of the region outside the features; a feature takes another name.'});
 });

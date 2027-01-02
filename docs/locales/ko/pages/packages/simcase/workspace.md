@@ -1386,10 +1386,18 @@ leaves one element size (0.1 m) to the side; cx = 0.69 m forms. Or r < 0.2 m: r 
 deleted; Undo restores it.*)가 있습니다. 특징을 지우면 그 특징을 고르는 `mesh.controls` 항목(이름이나 `{"feature": id}`;
 다른 것과 함께 고르는 `{"any": [...]}` 항목은 나머지를 위해 남음)도 같은 편집에서 지우고, layers 특징 하나만 남는 구성 요소는 그 경로가 항목을 받지 않으므로 나머지도 지웁니다.
 알림은 그 수와 까닭을 말하고, 실행 취소 한 번이면 특징과 항목이 모두 돌아옵니다. 특징의 이름을 바꾸면 그 항목이 새 이름을 따르며,
-같은 편집에서 그 특징의 다른 이름도 따라 바뀝니다: 그 특징이나 그 아래 이름을 가리키는 물리 키(*via.z1*은
-`prescribed_temperature`, `heat_source_density`, `supports`, `loads`와 경계나 영역 이름을 키로 하는 다른 모든 지도에서, 모든 물리 항목에서 *post.z1*이 됨),
-그런 값(도체의 `region`, 면이나 포트 목록), 그 특징을 나열하거나 `{"of": "via"}`인 이름 붙은 선택. 앞부분만 같은 이름(*via_2*)과
-특징과 같은 이름의 선택은 그 특징의 것이 아니고, 자기 `id`가 있는 특징은 그 아래 이름을 그대로 두며, 실행 취소 한 번이면 옛 이름이 모두 돌아옵니다. 편집 뒤 아무것도 고르지 않게 될 항목은 엔진이 거부하므로
+같은 편집에서 그 특징의 다른 이름도 리더가 면이나 영역 이름으로 읽는 자리에서 따라 바뀝니다(workspace-model3d.mjs의 목록
+`NAME_PATHS`, 테스트가 `slot_table.json`과 맞춰 봄): 경계나 영역 이름을 키로 하는 물리 지도의 키(*via.z1*은 모든 물리 항목의
+`prescribed_temperature`, `heat_source_density`, `supports`, `traction` 등에서 *post.z1*이 됨), 면이나 영역을 가리키는 값(도체의
+`region`, 볼트의 `between`, 면이나 포트 목록), 그 특징을 나열하거나 `{"of": "via"}`인 이름 붙은 선택과 `boundary_tags`의 select.
+물리 자신의 항목 이름(운동, 도체, 접촉, 볼트, 하중 경우)과 물리 자신의 낱말(`fixed`, `ground`, 링크를 잇는 스프링의 `between`)은
+특징 이름이 무엇이든 그대로 둡니다. 앞부분만 같은 이름(*via_2*)과 특징과 같은 이름의 선택은 그 특징의 것이 아닙니다. 맨 이름
+*via*도 그 이름이나 새 이름이 영역, 층의 영역(silicon 층 위의 layers 특징 *silicon*: *silicon*은 층의 영역을 가리킴), 선택, 태그,
+다른 특징의 id이면 그것을 가리키므로 그대로 둡니다. 그렇게 남은 이름은 엔진이 거부하지만, 따라 바꾸면 가리키는 것이 달라집니다.
+자기 `id`가 있는 특징은 그 아래 이름을 그대로 두고, 특징 이름을 *background*로 바꿀 수는 없으며, 실행 취소 한 번이면 옛 이름이
+모두 돌아옵니다. 층의 이름을 바꾸면 그 아래 이름도 따라 바뀝니다(물리, 선택, 경계 태그, `mesh.controls`에서
+*stack.oxide.via.x0*이 *stack.ox.via.x0*이 됨). 층의 영역(자기 영역, 없으면 재료)은 층 이름이 아니므로 그대로 둡니다. 그 밖의 자리
+(`results`, 목록에 없는 이름)는 쓴 대로 둡니다. 편집 뒤 아무것도 고르지 않게 될 항목은 엔진이 거부하므로
 같은 편집에서 함께 지우고, 알림이 그렇다고 말합니다(*via is void now; Undo restores both. The mesh control that selected via went too:
 nothing of via is left.*). 빈 공간(void)이 된 특징은 그 특징을 고르는 항목을 가져가고, `{"material": "Cu"}` 항목은 Cu의 마지막 특징이나
 층과 함께(지우거나 재료를 바꾼 때; 항목은 바뀐 재료를 따르지 않음) 사라지며 Cu가 하나라도 남으면 남습니다. layers 영역을 재료
