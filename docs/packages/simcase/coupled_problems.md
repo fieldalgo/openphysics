@@ -75,8 +75,10 @@ the conductor, over about 7 mm here, and evens out its temperature; for a wall o
 A separate finite-volume solution, written for this page without the software, gives 3.416 for this conductor and a current of 67.1 to 67.3 A, depending on its grid. For a long duct whose wall conducts badly it gives 3.620.
 No change of the software follows, and the verdict stays.
 
-**The changes that do not fall.** Each mesh is made anew, and the nodes on a round surface lie elsewhere each time. Where a value changes by less than about one per cent, this scatter can be as large as the
-change. That is our reading of the numbers; we did not test it apart. Compare three meshes before you trust a digit, not two. No change of the software follows, and the verdict stays.
+**The changes that do not fall.** Each mesh is made anew, and its nodes lie elsewhere each time. A review measured this scatter by changing the element size by a few per cent: the axis of the rod then moves by 0.83 % at 1.2 mm and
+0.42 % at 0.6 mm, and the inner stress of the pressure tube by 0.06 % at 16 mm, as much as the changes in question. For the outer stress of the pressure tube the scatter is only 0.10 % and does not explain changes of 0.38 and 0.55 %;
+that cause is not known. The scatter of the heated tube and of the conductor was not measured.
+Compare three meshes before you trust a digit, not two. No change of the software follows, and the verdict stays.
 
 ## Notes
 

@@ -4133,7 +4133,7 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "No change of the software follows, and the verdict stays."
   - **Impact:** Coupled problems with published answers: current, heat, flow and stress: not established: "CB5: Nusselt number of the water-cooled conductor within 3 % of 3.608"
 - **Item** ([Not met](../packages/simcase/coupled_problems.md#not-met)): Criterion, fixed before the run: Convergence: the change from mesh to mesh falls at every refinement; Measured: it does not for the axis of the rod, the Nusselt number and the inner stress of the heated tube, the inner and outer stress of the pressure tube, and both values of the conductor; Verdict: **registered, not met**; *Post hoc*: on the finest mesh each of these is at least as near to the published value as on the coarsest
-  - **Cause:** "Each mesh is made anew, and the nodes on a round surface lie elsewhere each time."
+  - **Cause:** "Each mesh is made anew, and its nodes lie elsewhere each time."
   - **Next action:** "Compare three meshes before you trust a digit, not two."
   - **Impact:** Coupled problems with published answers: current, heat, flow and stress: not established: "the change from mesh to mesh falls at every refinement"
 
