@@ -1,5 +1,8 @@
 {
  "durations": {
+  "longest_test": {
+   "tests/simcase/test_multiphysics_structure_p2.py": 4.5
+  },
   "seconds": {
    "tests/simcase/test_multiphysics_structure_p2.py": 32.0
   }
