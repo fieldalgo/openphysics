@@ -359,6 +359,8 @@ pub struct Material {
     pub young_modulus: Option<Property>,
     pub poisson_ratio: Option<f64>,
     pub thermal_expansion: Option<Property>,
+    /// Version 17 section 17.6 (read by buckling only).
+    pub yield_strength: Option<f64>,
 }
 /// A property that version 14 section 4 lets take a temperature table: a number, or
 /// `{"kelvin": [...], "values": [...]}` (checked by the raw pass before this is read).
@@ -2332,6 +2334,8 @@ const TOP10: [&str; 13] = [
 const MATERIAL_PROPERTIES: [&str; 3] = ["density", "specific_heat", "electrical_conductivity"];
 /// The elastic material properties of version 11 (section 4), after those of version 10.
 const ELASTIC_PROPERTIES: [&str; 3] = ["young_modulus", "poisson_ratio", "thermal_expansion"];
+/// The version of the material property `yield_strength` (version 17 section 17.6).
+const YIELD_SINCE: u64 = 17;
 /// The optional material properties of a grammar, in the order writers use.
 fn properties_of(grammar: u64) -> Vec<&'static str> {
     let mut out = Vec::new();
@@ -2341,16 +2345,20 @@ fn properties_of(grammar: u64) -> Vec<&'static str> {
     if grammar >= 11 {
         out.extend_from_slice(&ELASTIC_PROPERTIES);
     }
+    if grammar >= YIELD_SINCE {
+        out.push("yield_strength");
+    }
     out
 }
-/// The CAD_RANGE messages of the version 10 and 11 properties.
-const PROPERTY_RANGES: [(&str, &str); 6] = [
+/// The CAD_RANGE messages of the version 10, 11 and 17 properties.
+const PROPERTY_RANGES: [(&str, &str); 7] = [
     ("density", "A density must be above 0 and at most 100000 kg/m³."),
     ("specific_heat", "A specific heat must be above 0 and at most 100000 J/(kg·K)."),
     ("electrical_conductivity", "An electrical conductivity must be above 0 and at most 10^9 S/m."),
     ("young_modulus", "Young's modulus must be above 0 and at most 10^13 Pa."),
     ("poisson_ratio", "Poisson's ratio must be at least 0 and below 0.5."),
     ("thermal_expansion", "A thermal expansion coefficient must be between -10^-4 and 10^-3 1/K."),
+    ("yield_strength", "A yield strength must be above 0 and at most 10^10 Pa."),
 ];
 /// The properties that take a temperature table from version 14 on (version 14 section 4).
 const TABLE_PROPERTIES: [&str; 3] = ["electrical_conductivity", "young_modulus", "thermal_expansion"];
@@ -3085,7 +3093,8 @@ fn sweep_target(doc: &Map<String, Value>, x: &Value, q: &str) -> Result<(String,
         "material" => {
             let i = find("materials", "id", &s("material")).ok_or_else(|| unknown("material", "material"))?;
             let mut known = vec!["thermal_conductivity"];
-            known.extend(properties_of(VERSION));
+            // yield_strength is not swept (version 17 section 17.6)
+            known.extend(properties_of(VERSION).into_iter().filter(|k| *k != "yield_strength"));
             takes(known.contains(&key.as_str()))?;
             // a property that holds a temperature table is not swept in version 14 (section 7)
             if doc["materials"][i][key.as_str()].is_object() {
@@ -3234,6 +3243,8 @@ fn in_bounds(key: &str, v: f64) -> bool {
         "young_modulus" => v > 0. && v <= 1e13,
         "poisson_ratio" => (0.0..0.5).contains(&v),
         "thermal_expansion" => (-1e-4..=1e-3).contains(&v),
+        // version 17 section 17.6
+        "yield_strength" => v > 0. && v <= 1e10,
         "reference_kelvin" => (1.0..=2000.0).contains(&v),
         "pa" => (-1e10..=1e10).contains(&v),
         "fx" | "fy" | "fz" => (-1e9..=1e9).contains(&v),

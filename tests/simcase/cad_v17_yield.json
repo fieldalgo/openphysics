@@ -1,0 +1,460 @@
+{
+ "about": "CAD document version 17 section 17.6 (docs/packages/simcase/cad_document_v17.md): the optional material property `yield_strength` (Pa, above 0 and at most 10^10, a number, after `thermal_expansion`, from version 17; a sweep does not vary it). Each case's document is `base` with the case's `materials` and `studies`, and its `version` where given. `expect` null: both readers, Studio's (workspace-cad-schema.mjs) and the CAD worker's (--upgrade), read it as written; else the refusal's code and path, the same from both. The expected answers were written from the contract before either reader was run.",
+ "base": {
+  "format": "openphysics-cad",
+  "version": 17,
+  "name": "Second-order plate",
+  "unit": "mm",
+  "next_id": 20,
+  "files": [],
+  "workplanes": [],
+  "commands": [
+   {
+    "op": "sketch",
+    "id": "sketch1",
+    "plane": "XY",
+    "points": [
+     {
+      "id": "a",
+      "xy": [
+       0.4,
+       -0.2
+      ]
+     },
+     {
+      "id": "b",
+      "xy": [
+       20.7,
+       0.9
+      ]
+     },
+     {
+      "id": "c",
+      "xy": [
+       19.4,
+       10.3
+      ]
+     },
+     {
+      "id": "d",
+      "xy": [
+       -0.5,
+       9.2
+      ]
+     }
+    ],
+    "lines": [
+     {
+      "id": "bottom",
+      "start": "a",
+      "end": "b"
+     },
+     {
+      "id": "right",
+      "start": "b",
+      "end": "c"
+     },
+     {
+      "id": "top",
+      "start": "c",
+      "end": "d"
+     },
+     {
+      "id": "left",
+      "start": "d",
+      "end": "a"
+     }
+    ],
+    "arcs": [],
+    "circles": [],
+    "constraints": [
+     {
+      "id": "origin",
+      "kind": "origin",
+      "point": "a"
+     },
+     {
+      "id": "align-bottom",
+      "kind": "horizontal",
+      "line": "bottom"
+     },
+     {
+      "id": "align-right",
+      "kind": "vertical",
+      "line": "right"
+     },
+     {
+      "id": "align-top",
+      "kind": "horizontal",
+      "line": "top"
+     },
+     {
+      "id": "align-left",
+      "kind": "vertical",
+      "line": "left"
+     },
+     {
+      "id": "width",
+      "kind": "length",
+      "line": "bottom",
+      "value": 20
+     },
+     {
+      "id": "height",
+      "kind": "length",
+      "line": "right",
+      "value": 10
+     }
+    ]
+   },
+   {
+    "op": "extrude",
+    "id": "extrude2",
+    "sketch": "sketch1",
+    "body": "body3",
+    "operation": "new",
+    "depth": 5,
+    "flip": false
+   }
+  ],
+  "materials": [
+   {
+    "id": "mat10",
+    "name": "Steel",
+    "thermal_conductivity": 45.0,
+    "density": 7850.0,
+    "specific_heat": 470.0,
+    "young_modulus": 200000000000.0,
+    "poisson_ratio": 0.3,
+    "thermal_expansion": 1.2e-05
+   }
+  ],
+  "bodies": [
+   {
+    "body": "body3",
+    "material": "mat10"
+   }
+  ],
+  "interfaces": [],
+  "conditions": [
+   {
+    "id": "bc11",
+    "kind": "fixed",
+    "faces": [
+     "body3/extrude2/sketch1/start"
+    ],
+    "unresolved": []
+   },
+   {
+    "id": "bc12",
+    "kind": "pressure",
+    "pa": 1000000.0,
+    "faces": [
+     "body3/extrude2/sketch1/end"
+    ],
+    "unresolved": []
+   },
+   {
+    "id": "bc13",
+    "kind": "fixed_temperature",
+    "kelvin": 350.0,
+    "faces": [
+     "body3/extrude2/sketch1/start"
+    ],
+    "unresolved": []
+   },
+   {
+    "id": "bc14",
+    "kind": "fixed_temperature",
+    "kelvin": 300.0,
+    "faces": [
+     "body3/extrude2/sketch1/end"
+    ],
+    "unresolved": []
+   }
+  ],
+  "studies": []
+ },
+ "reader": [
+  {
+   "name": "a yield strength after the elastic properties",
+   "materials": [
+    {
+     "id": "mat10",
+     "name": "Steel",
+     "thermal_conductivity": 45.0,
+     "density": 7850.0,
+     "specific_heat": 470.0,
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "thermal_expansion": 1.2e-05,
+     "yield_strength": 355000000.0
+    }
+   ],
+   "studies": [],
+   "expect": null
+  },
+  {
+   "name": "a yield strength at its upper bound",
+   "materials": [
+    {
+     "id": "mat10",
+     "name": "Steel",
+     "thermal_conductivity": 45.0,
+     "density": 7850.0,
+     "specific_heat": 470.0,
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "thermal_expansion": 1.2e-05,
+     "yield_strength": 10000000000.0
+    }
+   ],
+   "studies": [],
+   "expect": null
+  },
+  {
+   "name": "one material with a yield strength and one without",
+   "materials": [
+    {
+     "id": "mat10",
+     "name": "Steel",
+     "thermal_conductivity": 45.0,
+     "density": 7850.0,
+     "specific_heat": 470.0,
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "thermal_expansion": 1.2e-05,
+     "yield_strength": 250000000.0
+    },
+    {
+     "id": "mat11",
+     "name": "Plain steel",
+     "thermal_conductivity": 45.0,
+     "density": 7850.0,
+     "specific_heat": 470.0,
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "thermal_expansion": 1.2e-05
+    }
+   ],
+   "studies": [],
+   "expect": null
+  },
+  {
+   "name": "no yield strength",
+   "materials": [
+    {
+     "id": "mat10",
+     "name": "Steel",
+     "thermal_conductivity": 45.0,
+     "density": 7850.0,
+     "specific_heat": 470.0,
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "thermal_expansion": 1.2e-05
+    }
+   ],
+   "studies": [],
+   "expect": null
+  },
+  {
+   "name": "a yield strength in a version 16 document",
+   "version": 16,
+   "materials": [
+    {
+     "id": "mat10",
+     "name": "Steel",
+     "thermal_conductivity": 45.0,
+     "density": 7850.0,
+     "specific_heat": 470.0,
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "thermal_expansion": 1.2e-05,
+     "yield_strength": 355000000.0
+    }
+   ],
+   "studies": [],
+   "expect": {
+    "code": "CAD_SCHEMA",
+    "path": "/materials/0/yield_strength"
+   }
+  },
+  {
+   "name": "a yield strength of 0",
+   "materials": [
+    {
+     "id": "mat10",
+     "name": "Steel",
+     "thermal_conductivity": 45.0,
+     "density": 7850.0,
+     "specific_heat": 470.0,
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "thermal_expansion": 1.2e-05,
+     "yield_strength": 0
+    }
+   ],
+   "studies": [],
+   "expect": {
+    "code": "CAD_RANGE",
+    "path": "/materials/0/yield_strength"
+   }
+  },
+  {
+   "name": "a negative yield strength",
+   "materials": [
+    {
+     "id": "mat10",
+     "name": "Steel",
+     "thermal_conductivity": 45.0,
+     "density": 7850.0,
+     "specific_heat": 470.0,
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "thermal_expansion": 1.2e-05,
+     "yield_strength": -1000000.0
+    }
+   ],
+   "studies": [],
+   "expect": {
+    "code": "CAD_RANGE",
+    "path": "/materials/0/yield_strength"
+   }
+  },
+  {
+   "name": "a yield strength above 10^10 Pa",
+   "materials": [
+    {
+     "id": "mat10",
+     "name": "Steel",
+     "thermal_conductivity": 45.0,
+     "density": 7850.0,
+     "specific_heat": 470.0,
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "thermal_expansion": 1.2e-05,
+     "yield_strength": 10000001000.0
+    }
+   ],
+   "studies": [],
+   "expect": {
+    "code": "CAD_RANGE",
+    "path": "/materials/0/yield_strength"
+   }
+  },
+  {
+   "name": "a yield strength as a temperature table",
+   "materials": [
+    {
+     "id": "mat10",
+     "name": "Steel",
+     "thermal_conductivity": 45.0,
+     "density": 7850.0,
+     "specific_heat": 470.0,
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "thermal_expansion": 1.2e-05,
+     "yield_strength": {
+      "kelvin": [
+       293.15,
+       500.0
+      ],
+      "values": [
+       355000000.0,
+       300000000.0
+      ]
+     }
+    }
+   ],
+   "studies": [],
+   "expect": {
+    "code": "CAD_SCHEMA",
+    "path": "/materials/0/yield_strength"
+   }
+  },
+  {
+   "name": "a yield strength as text",
+   "materials": [
+    {
+     "id": "mat10",
+     "name": "Steel",
+     "thermal_conductivity": 45.0,
+     "density": 7850.0,
+     "specific_heat": 470.0,
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "thermal_expansion": 1.2e-05,
+     "yield_strength": "355 MPa"
+    }
+   ],
+   "studies": [],
+   "expect": {
+    "code": "CAD_SCHEMA",
+    "path": "/materials/0/yield_strength"
+   }
+  },
+  {
+   "name": "a yield strength as a boolean",
+   "materials": [
+    {
+     "id": "mat10",
+     "name": "Steel",
+     "thermal_conductivity": 45.0,
+     "density": 7850.0,
+     "specific_heat": 470.0,
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "thermal_expansion": 1.2e-05,
+     "yield_strength": true
+    }
+   ],
+   "studies": [],
+   "expect": {
+    "code": "CAD_SCHEMA",
+    "path": "/materials/0/yield_strength"
+   }
+  },
+  {
+   "name": "a sweep of the yield strength",
+   "materials": [
+    {
+     "id": "mat10",
+     "name": "Steel",
+     "thermal_conductivity": 45.0,
+     "density": 7850.0,
+     "specific_heat": 470.0,
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "thermal_expansion": 1.2e-05,
+     "yield_strength": 355000000.0
+    }
+   ],
+   "studies": [
+    {
+     "id": "study7",
+     "name": "Load",
+     "kind": "structural"
+    },
+    {
+     "id": "study8",
+     "name": "Yield sweep",
+     "kind": "sweep",
+     "study": "study7",
+     "parameter": {
+      "kind": "material",
+      "material": "mat10",
+      "key": "yield_strength"
+     },
+     "values": [
+      250000000.0,
+      355000000.0
+     ]
+    }
+   ],
+   "expect": {
+    "code": "CAD_SCHEMA",
+    "path": "/studies/1/parameter/key"
+   }
+  }
+ ]
+}

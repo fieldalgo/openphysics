@@ -747,11 +747,15 @@ const FIELDS = {
   fz: ['z force', 'z 방향 힘', '−10⁹ to 10⁹ N', '−10⁹~10⁹ N'],
   // version 17 (cad_document_v17.md section 2)
   count: ['number of modes', '모드 개수', 'a whole number from 1 to 40', '1~40의 정수'],
+  // version 17 (cad_document_v17.md section 17.6)
+  yield_strength: ['yield strength', '항복 강도', '(0, 10¹⁰] Pa', '0 초과 10¹⁰ 이하 Pa'],
 };
 // version 10 (cad_document_v10.md section 4): the words of a material property
 const PROPERTIES = {density: ['density', '밀도'], specific_heat: ['specific heat', '비열'], electrical_conductivity: ['electrical conductivity', '전기 전도율'],
   // version 11 (cad_document_v11.md section 4)
-  young_modulus: ["Young's modulus", '영률'], poisson_ratio: ["Poisson's ratio", '푸아송 비'], thermal_expansion: ['thermal expansion coefficient', '열팽창 계수']};
+  young_modulus: ["Young's modulus", '영률'], poisson_ratio: ["Poisson's ratio", '푸아송 비'], thermal_expansion: ['thermal expansion coefficient', '열팽창 계수'],
+  // version 17 (cad_document_v17.md section 17.6)
+  yield_strength: ['yield strength', '항복 강도']};
 // version 14 (cad_document_v14.md sections 3 to 5): the properties that take a temperature table, with the
 // range of their values, and the fields of a study's coupling with theirs
 export const TABLE_PROPERTIES = ['electrical_conductivity', 'young_modulus', 'thermal_expansion'];
