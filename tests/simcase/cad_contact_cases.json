@@ -17873,7 +17873,7 @@
     8
    ],
    "status": "wired",
-   "title": "A contact of two listed bodies joined by a left-out body at a shared edge: refused with a reason",
+   "title": "A contact of two listed bodies that a left-out body meets at their shared edge: it solves",
    "start": "one_wall",
    "steps": [
     {
@@ -17927,7 +17927,7 @@
      "pa": 1000000.0
     },
     {
-     "op": "refused",
+     "op": "run",
      "label": "o1",
      "interface": {
       "op": "set_interface",
@@ -17946,28 +17946,18 @@
       ]
      },
      "h_mm": 2.5,
-     "code": "CAD_STRUCTURE",
-     "when": "after_mesh",
-     "params": {
-      "reason": "contact_shared_edge",
-      "pair": "~body8|body12",
-      "bodies": [
-       "body8",
-       "body12"
-      ],
-      "left_out": [
-       "body3"
-      ],
-      "joined": [
-       [
-        "body8",
-        "body12"
-       ]
-      ]
+     "expect": {
+      "reaction_balances_load": {
+       "support": "fixed",
+       "axis": 2,
+       "tol": {
+        "rel": 1e-09
+       }
+      }
      }
     },
     {
-     "op": "refused",
+     "op": "run",
      "label": "o2",
      "interface": {
       "op": "set_interface",
@@ -17986,28 +17976,18 @@
       ]
      },
      "h_mm": 2.5,
-     "code": "CAD_STRUCTURE",
-     "when": "after_mesh",
-     "params": {
-      "reason": "contact_shared_edge",
-      "pair": "~body8|body12",
-      "bodies": [
-       "body8",
-       "body12"
-      ],
-      "left_out": [
-       "body3"
-      ],
-      "joined": [
-       [
-        "body8",
-        "body12"
-       ]
-      ]
+     "expect": {
+      "reaction_balances_load": {
+       "support": "fixed",
+       "axis": 2,
+       "tol": {
+        "rel": 1e-09
+       }
+      }
      }
     }
    ],
-   "expect_text": "CT17's floor (body3) with one wall (body8) and the block beside it (body12), all steel; the floor's bottom held, and now the wall and the block each held on their own (the wall's outer face at x = 0 and the block's outer face at x = 25 mm fixed), 1 MPa on the block's top; the structural study solves only the wall and the block (bodies), in contact (the wall the slave), order 1 and 2 at h 2.5 mm. The floor is left out, but both listed bodies meet it along the edge they share at x = 5 mm, z = 5 mm; the node split is the whole model's (version 6 section 8), so the two stay joined there and the contact solve would take them as one body. Section 11.4 (22eda1d3d1): refused after meshing with CAD_STRUCTURE, params exactly {reason contact_shared_edge, pair the tag of body8 and body12, bodies [body8, body12] (slave, master), left_out [body3], joined [[body8, body12]] (the listed bodies joined through it)}, not a failed worker. Registered first without joined, before section 11.9 had every contact_shared_edge refusal name them."
+   "expect_text": "CT17's floor (body3) with one wall (body8) and the block beside it (body12), all steel; the floor's bottom held, the wall and the block each held on their own (the wall's outer face at x = 0 and the block's outer face at x = 25 mm fixed), 1 MPa on the block's top; the structural study solves only the wall and the block (bodies), in contact (the wall the slave), order 1 and 2 at h 2.5 mm. The floor is left out; both listed bodies meet it along the edge they share at x = 5 mm, z = 5 mm. The listed mesh parts the nodes that only the left-out floor joined (version 16 section 18.2 as the listed re-split writes it), so the pair is two bodies and solves, with every_contact_run's checks. Statics, within 1e-9: the supports are the only other forces, so the fixed faces' reactions along z sum to the total load. Each body is held on its own, so the contact's force is not decided by statics and is not gated. Registered first as refused after meshing with CAD_STRUCTURE, reason contact_shared_edge, params {reason, pair ~body8|body12, bodies [body8, body12], left_out [body3], joined [[body8, body12]]}, the server's answer before the re-split."
   },
   {
    "id": "CT30a",
@@ -19756,7 +19736,7 @@
     8
    ],
    "status": "wired",
-   "title": "A contact whose two bodies a left-out body joins across a third: refused with contact_shared_edge",
+   "title": "A contact whose two bodies a left-out body joined across a third: P is free on its frictionless face",
    "start": "bridged_blocks",
    "steps": [
     {
@@ -19841,24 +19821,70 @@
       ]
      },
      "h_mm": 2.5,
-     "code": "CAD_STRUCTURE",
-     "when": "after_mesh",
+     "code": "CAD_STRUCTURE_ANCHOR",
+     "when": "before_solve",
      "params": {
-      "reason": "contact_shared_edge",
-      "pair": "~body3|body8",
+      "reason": "contact_free",
       "bodies": [
-       "body8",
-       "body3"
+       "body8"
       ],
-      "left_out": [
-       "body16"
-      ],
-      "joined": [
-       [
-        "body8",
-        "body12"
-       ]
+      "free": [
+       {
+        "moves": [
+         {
+          "bodies": [
+           "body8"
+          ],
+          "motion": {
+           "kind": "translation",
+           "axis": "x"
+          }
+         }
+        ]
+       },
+       {
+        "moves": [
+         {
+          "bodies": [
+           "body8"
+          ],
+          "motion": {
+           "kind": "translation",
+           "axis": "y"
+          }
+         }
+        ]
+       },
+       {
+        "moves": [
+         {
+          "bodies": [
+           "body8"
+          ],
+          "motion": {
+           "kind": "rotation",
+           "axis": "z",
+           "point_mm": [
+            5.0,
+            5.0,
+            7.5
+           ]
+          }
+         }
+        ]
+       }
       ]
+     },
+     "params_tol": {
+      "free/2/moves/0/motion/point_mm/0": {
+       "abs": 1e-06
+      },
+      "free/2/moves/0/motion/point_mm/1": {
+       "abs": 1e-06
+      },
+      "free/2/moves/0/motion/point_mm/2": {
+       "abs": 1e-06
+      }
      }
     },
     {
@@ -19900,28 +19926,74 @@
       ]
      },
      "h_mm": 2.5,
-     "code": "CAD_STRUCTURE",
-     "when": "after_mesh",
+     "code": "CAD_STRUCTURE_ANCHOR",
+     "when": "before_solve",
      "params": {
-      "reason": "contact_shared_edge",
-      "pair": "~body3|body8",
+      "reason": "contact_free",
       "bodies": [
-       "body8",
-       "body3"
+       "body8"
       ],
-      "left_out": [
-       "body16"
-      ],
-      "joined": [
-       [
-        "body8",
-        "body12"
-       ]
+      "free": [
+       {
+        "moves": [
+         {
+          "bodies": [
+           "body8"
+          ],
+          "motion": {
+           "kind": "translation",
+           "axis": "x"
+          }
+         }
+        ]
+       },
+       {
+        "moves": [
+         {
+          "bodies": [
+           "body8"
+          ],
+          "motion": {
+           "kind": "translation",
+           "axis": "y"
+          }
+         }
+        ]
+       },
+       {
+        "moves": [
+         {
+          "bodies": [
+           "body8"
+          ],
+          "motion": {
+           "kind": "rotation",
+           "axis": "z",
+           "point_mm": [
+            5.0,
+            5.0,
+            7.5
+           ]
+          }
+         }
+        ]
+       }
       ]
+     },
+     "params_tol": {
+      "free/2/moves/0/motion/point_mm/0": {
+       "abs": 1e-06
+      },
+      "free/2/moves/0/motion/point_mm/1": {
+       "abs": 1e-06
+      },
+      "free/2/moves/0/motion/point_mm/2": {
+       "abs": 1e-06
+      }
      }
     }
    ],
-   "expect_text": "A steel plate S (body3, 20 x 10 x 5 mm), two blocks on it side by side, P (body8, x 0 to 10 mm) and Q (body12, x 10 to 20 mm), 10 x 10 x 5 mm each, and a bridge E (body16, x 5 to 15 mm, 3 mm high) on top across both; S's bottom held, 1 MPa on P's side at x = 0. P and S in contact (P the slave), Q and S bonded, P and Q separated, E bonded to both; the structural study solves S, P and Q (bodies), leaving E out. P and Q each meet E along the edge they share at x = 10 mm, z = 10 mm, so their meshes stay joined there (the node split is the whole model's), and Q is bonded to S: P and S are one mesh and the contact between them cannot be solved. Section 11.4: refused after meshing with CAD_STRUCTURE, params exactly {reason contact_shared_edge, pair the tag of body3 and body8, bodies [body8, body3] (slave, master), left_out [body16], joined [[body8, body12]] (the listed bodies joined through it, in the model's order)}, at order 1 and 2, not a failed worker."
+   "expect_text": "A steel plate S (body3, 20 x 10 x 5 mm), two blocks on it side by side, P (body8, x 0 to 10 mm) and Q (body12, x 10 to 20 mm), 10 x 10 x 5 mm each, and a bridge E (body16, x 5 to 15 mm, 3 mm high) on top across both; S's bottom held, 1 MPa on P's side at x = 0. P and S in contact (P the slave), Q and S bonded, P and Q separated, E bonded to both; the structural study solves S, P and Q (bodies), leaving E out. The listed mesh parts the nodes that only E joined (version 16 section 18.2 as the listed re-split writes it), so P is its own body, and nothing holds it but its frictionless contact with S: refused before the solve as section 11.6 refuses a body the contacts leave free, CAD_STRUCTURE_ANCHOR, params exactly {reason contact_free, bodies [body8], free: P's translation along x, along y, and its rotation about z through (5, 5, 7.5) mm (its centroid; the point within 1e-6 mm)}, at order 1 and 2. The geometry decides it: P stands on a plane and is pushed along it. Registered first as refused after meshing with CAD_STRUCTURE, reason contact_shared_edge, params {reason, pair ~body3|body8, bodies [body8, body3], left_out [body16], joined [[body8, body12]]}, the server's answer before the re-split, when E still tied P to Q and so to S."
   }
  ]
 }

@@ -171,7 +171,7 @@ def test_holding_refusals_have_the_final_form():
             assert p["one_way"] is True, cid
     assert found == {("CT5", "contact_free"), ("CT7", "contact_free"), ("CT8", "contact_lifts"),
                      ("CT15", "contact_lifts"), ("CT16", "contact_free"), ("CT17", "contact_unfixed"),
-                     ("CT17", "contact_lifts")}
+                     ("CT17", "contact_lifts"), ("CT33", "contact_free")}
     (two,) = [s for cid, s in _holding_refusals() if cid == "CT16"]
     assert two["params"]["free"] == [{"moves": [
         {"bodies": ["body3"], "motion": {"kind": "translation", "axis": "z"}},
@@ -216,8 +216,7 @@ def test_refusals_name_the_contracts_codes():
                      ("CAD_STRUCTURE", "contact_unfixed", None), ("CAD_SCHEMA", None, "/interfaces/0/state"),
                      ("CAD_STRUCTURE", "contact_kind", None), ("CAD_STRUCTURE", "contact_memory", None),
                      ("CAD_STRUCTURE", "contact_time", None), ("CAD_STRUCTURE", "contact_same_group", None),
-                     ("CAD_STRUCTURE_ANCHOR", "none", None),
-                     ("CAD_STRUCTURE", "contact_shared_edge", None)}
+                     ("CAD_STRUCTURE_ANCHOR", "none", None)}
 
 
 def test_fixtures_have_the_stated_measures():
