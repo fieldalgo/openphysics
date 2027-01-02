@@ -306,7 +306,8 @@ body's own element residual where electrode faces of several bodies meet), `outw
 face integrates the consistent flux of its body's share, a `potential` condition's current is the sum of
 its faces' (electrodes are disjoint, so no node is split between two conditions), other faces give 0,
 and a bonded contact's current from a to b is, node by node, a's held faces' share less a's element
-residual. Each conducting body balances exactly, `power_w = Σ a·v` equals the Joule
+residual, and at an edge where three or more bodies meet as
+[version 17 section 14](cad_document_v17.md#14-what-passes-between-bodies-that-meet-three-or-more-at-an-edge) says. Each conducting body balances exactly, `power_w = Σ a·v` equals the Joule
 heat, and `balance_a` is zero, all to the solver's precision. The Joule heat density `q_J`, each body's
 `joule_w`, `generated_w`, potentials and temperatures come from the fields and do not change. Before the
 amendment an electrode that met a bonded contact at an edge gave the contact part of its current: on
