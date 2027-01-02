@@ -1,0 +1,20 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/simcase/test_laminar_limit_carried_flows.py": 212.3
+  }
+ },
+ "slow_tests": {
+  "tests": {
+   "tests/simcase/test_laminar_limit_carried_flows.py::test_a_species_navier_stokes_block_says_what_a_flow_document_says[2400]": 79.21,
+   "tests/simcase/test_laminar_limit_carried_flows.py::test_a_species_navier_stokes_block_says_what_a_flow_document_says[1150]": 69.67,
+   "tests/simcase/test_laminar_limit_carried_flows.py::test_a_particle_navier_stokes_flow_beyond_the_limit_is_warned": 11.45
+  },
+  "other_tests_seconds": {
+   "tests/simcase/test_laminar_limit_carried_flows.py": 50.6
+  },
+  "listed_below_the_limit": {
+   "tests/simcase/test_laminar_limit_carried_flows.py::test_a_particle_navier_stokes_flow_beyond_the_limit_is_warned": "with the other quick tests of its change it goes over the 60 s one change may add to a pull request"
+  }
+ }
+}
