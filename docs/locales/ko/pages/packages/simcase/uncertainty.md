@@ -49,7 +49,7 @@ python -m simcase uncertainty spec.json -o uq --resume     # 중단된 실행을
   같은 코드입니다.
 - **`inputs`.** 입력마다 `name`, `path`, `distribution`이 있습니다.
   - 경로는 `sweep_point`가 받는 잎입니다: `geometry.parameters.<name>.value`, 물리 항목의 물리량
-    하나, 또는 로컬 재료 레코드의 스칼라 물성(`materials.<m>.<key>`).
+    하나, 거기 적힌 벡터의 한 성분(`physics.solid.traction.right[0]`), 또는 로컬 재료 레코드의 스칼라 물성(`materials.<m>.<key>`).
   - 라이브러리 재료(`physmat:…`), 표, 모델, 주석이 붙은 값은 이름을 밝혀 거부합니다.
   - 입력은 서로 독립입니다. `correlation`은 거부합니다.
   - 모델의 같은 값을 가리키는 두 입력은 두 이름을 밝혀 거부합니다. 경로는 스윕의 규칙으로 풀므로

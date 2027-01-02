@@ -63,6 +63,7 @@ physics entry, or one scalar property of a material record written in the docume
 | `geometry.parameters.<name>.value` | the value of an existing geometry parameter |
 | `physics.<entry>.<key>` | a quantity written directly in a physics entry, such as `physics.heat1.thermal_conductivity` |
 | `physics.<entry>.<key>.<name>` | a quantity under a name, such as `physics.heat.prescribed_temperature.z0` |
+| `physics.<entry>.convection.<face>.<value>`, `physics.<entry>.radiation.<face>.<value>` | the `heat_transfer_coefficient` or `emissivity` at a face, and its `ambient_temperature`, such as `physics.heat1.convection.right.heat_transfer_coefficient` |
 | `materials.<material>.<property>` | a property of a material record in the document, such as `materials.steel.thermal_conductivity` |
 | `<path of a vector>[<n>]`, `<path of a vector>.<x>` | one component of a vector of a physics entry, by its number from 0 in a list (`physics.solid.traction.right[2]`) or by its name in an object (`physics.solid.prescribed_displacement.left.x`) |
 
@@ -90,7 +91,7 @@ object of named components. It may lie deeper than the other leaves, as in
 `physics.cooling.flow.prescribed_velocity["stack.air.domain.x0"][0]`; a name with dots under such a nested key is written in
 quotes. A vector as a whole, a number it does not have, a component that is not given, a value that the kind reads as a `[lower, upper]` range, and a vector written
 as `{"unit", "values"}` or with its `accept` are refused (`E-CONTRACT` at `parameter`) with the path or the form to write.
-`optimize`, `uncertainty` and `fit` take no component yet and say so.
+`optimize`, `uncertainty` and `fit` take a component as a variable; the same component named twice is refused.
 
 A material leaf is a property of a record written in the document's `materials`
 block. It must be a quantity text or a number, and the slot table of one of the
@@ -372,26 +373,27 @@ Starting a worker costs about 0.7 s, so a few short points are faster without wo
 
 ## A component as a variable: registered checks
 
-Fixed before `optimize`, `uncertainty` and `fit` took a component (`tests/simcase/test_sweep_more_values.py`). The strip is held at its left end and
+Fixed before `optimize`, `uncertainty` and `fit` took a component
+([`tests/simcase/test_sweep_more_values.py`](../../../tests/simcase/test_sweep_more_values.py); measured on Linux x86-64, 2027-01-02). The strip is held at its left end and
 pulled at its right end by t: its free end moves by u = tL(1 + ν)(1 − 2ν)/(E(1 − ν)).
 
 | Check | Reference | Threshold | Measured |
 |---|---|---|---|
-| V1 the document that each driver runs at a value of the component | the document with the component written by hand | the same tree | not measured yet |
-| V2 `optimize`: t for a given u | the closed form | 1e-3 | not measured yet |
-| V3 `uncertainty`: a normal t | every sample's u over its t is the same; std(u)/mean(u) = std(t)/mean(t) of the samples | 1e-8 | not measured yet |
-| V4 `fit`: t from u | the closed form | 1e-6 | not measured yet |
-| V5 a whole vector, a number that it does not have, a vector with its accept | refused at the variable's `path` with the path to write | as stated | not measured yet |
-| V6 one component under two spellings | refused as the same value | as stated | not measured yet |
-| V7 the variables that were taken before | the drivers' tests | unchanged, but for the one that said that no component is taken | not measured yet |
+| V1 the document that each driver runs at a value of the component | the document with the component written by hand | the same tree | the same |
+| V2 `optimize`: t for a given u | the closed form | 1e-3 | the same number, 5 MPa |
+| V3 `uncertainty`: a normal t | every sample's u over its t is the same; std(u)/mean(u) = std(t)/mean(t) of the samples | 1e-8 | 3e-15; 1e-15 |
+| V4 `fit`: t from u | the closed form | 1e-6 | 3e-15 |
+| V5 a whole vector, a number that it does not have, a vector with its accept | refused at the variable's `path` with the path to write | as stated | as stated |
+| V6 one component under two spellings | refused as the same value | as stated | as stated |
+| V7 the variables that were taken before | the drivers' tests | unchanged, but for the one that said that no component is taken | passed; two tests that said that a value of a convection is not taken were changed too |
 
 ## Limits
 
 - **One leaf.** A point changes one value. Sweeping two quantities together, or a
   quantity that several leaves hold, takes a geometry parameter that feeds them.
-- **No nested-object leaves.** A quantity inside an object under a name, such as
-  `physics.heat1.convection.right.heat_transfer_coefficient`, cannot be swept yet:
-  the object "is not a single quantity" and the nested path "names no value".
+- **Few values in an object under a name.** Of those only the values of a convection and a radiation
+  above and the components of a vector are leaves. The object itself "is not a single quantity", and a path to another
+  value in such an object "names no value".
 - **Geometry through parameters only.** A feature coordinate, a domain bound and a
   mesh size are not sweep paths.
 - **Material properties: scalars of local records only.** A property of a library

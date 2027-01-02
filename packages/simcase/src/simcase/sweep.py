@@ -151,7 +151,7 @@ def _spellings(tree, parameter: str) -> list[list]:
     diagnostics and ``resolved_inputs()`` write a path: a name that is not a plain word quoted in
     brackets (``physics.heat.heat_source_density["Si (top)"]``), an index in brackets. Last, a component of the
     dotted reading: ``physics.<entry>.<key>.<name>[<n>]`` and ``physics.<entry>.<key>.<name>.<x>``, dots in the name
-    included."""
+    included; ``<x>`` is also a value of a convection or a radiation at the face ``<name>``."""
     from .reader import split_path
     found = []
     head = parameter.split(".", 3)
@@ -192,13 +192,13 @@ def _leaf(tree: dict, parameter) -> tuple[dict, str]:
             _refuse("E-CONTRACT", "parameter", f"{_shown(parameter)} is not a value that can be swept; sweep the "
                                                "parameter that feeds it (geometry.parameters.<name>.value)")
         return _lookup(tree, keys[:3]), "value"
-    component = component_slot(tree, keys) is not None
+    component = leaf_slot(tree, keys) is not None
     if not component and (len(keys) > 4 or not all(isinstance(key, str) for key in keys)):
         _no_component(tree, parameter)
         _names_nothing(parameter)                     # deeper than a name under a key: not a leaf of this slice
     leaf = _lookup(tree, keys)
     if component:
-        pass                                          # one number or quantity text of a vector
+        pass                                          # one number or quantity text of a vector, or of an exchange
     elif len(keys) < 3 or isinstance(leaf, bool) or not (isinstance(leaf, str) or _is_number(leaf)) \
             or not _single_quantity(tree, keys):
         _no_component(tree, parameter)
@@ -209,6 +209,27 @@ def _leaf(tree: dict, parameter) -> tuple[dict, str]:
         _refuse("E-CONTRACT", "parameter", f"{_shown(parameter)} is already swept by this document's study "
                                            "(study.parameter); a run would use the study's values, not the point's")
     return _lookup(tree, keys[:-1]), keys[-1]
+
+
+# -- a value of a convection or a radiation --------------------------------------------------------
+
+#: the blocks of an entry that hold one object of values per face, and the values of it that can be swept
+EXCHANGE = {"convection": ("heat_transfer_coefficient", "ambient_temperature"),
+            "radiation": ("emissivity", "ambient_temperature")}
+
+
+def exchange_slot(tree: dict, keys: list) -> dict | None:
+    """The slot of ``physics.<entry>.convection.<face>.heat_transfer_coefficient`` and the other values of ``EXCHANGE``,
+    written as one text or number, where the entry's own kind reads it; else None."""
+    if len(keys) != 5 or not all(isinstance(key, str) for key in keys) or keys[4] not in EXCHANGE.get(keys[2], ()):
+        return None
+    leaf = _lookup(tree, keys)
+    return _quantity_slot(tree, keys) if isinstance(leaf, str) or _is_number(leaf) else None
+
+
+def leaf_slot(tree: dict, keys: list) -> dict | None:
+    """The slot of a leaf that lies deeper than a name under a key: a component of a vector or a value of ``EXCHANGE``."""
+    return component_slot(tree, keys) or exchange_slot(tree, keys)
 
 
 # -- one component of a vector ------------------------------------------------------------------
@@ -535,7 +556,8 @@ def sweep_point(document, parameter, value, *, check: bool = True) -> dict:
     ``parameter`` is ``geometry.parameters.<name>.value``, ``physics.<entry>.<key>`` or
     ``physics.<entry>.<key>.<name>``, where everything after ``<key>`` is one name, dots included. One component of
     a vector is named by its number from 0 (``physics.s.traction.x1[0]``) or, in an object of named components,
-    by its name (``physics.s.prescribed_displacement.x1.y``).
+    by its name (``physics.s.prescribed_displacement.x1.y``). The values of a convection and a radiation are named under
+    their face (``physics.heat.convection.top.heat_transfer_coefficient``).
     ``value`` is a quantity string (``"5 um"``) or a finite number; an expression is refused, because
     a point is one number.
 
