@@ -282,8 +282,8 @@ def _rest(one):
 
 def register_items(language: register.Language, entries: list, name: str, root: Path, heads: list) -> list[dict]:
     """The passages of a page that record a criterion as not met or not decidable, in the page's order, with what the
-    register says of each. The register's own check reads line by line, so words split over two lines are not in it: those
-    are taken from the page, with ``in_register`` false, and nothing is hidden."""
+    register says of each. One that the register does not list, a passage of REMARKS, is taken from the page with
+    ``in_register`` false."""
     path, found = page_path(name, language.code, root).resolve(), []
     listed = {}
     for entry in entries:

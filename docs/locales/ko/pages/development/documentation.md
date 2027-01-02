@@ -50,7 +50,7 @@ python -m pytest -q tools/tests/test_markdown_links.py tools/tests/test_readme_l
 ## 등록 후 미충족 기준
 
 기준을 미충족이나 판정 불가로 기록하는 문단, 목록 항목, 표의 행(영어 문서는 "not met", "not decidable",
-"undecidable", "unmet", 한국어 문서는 그 밖에 미충족, 판정 불가, 미달, 충족하지 못을 담은 것)은 그 언어의
+"undecidable", "unmet", 한국어 문서는 그 밖에 미충족, 판정 불가, 미달, 충족하지 못을 담은 것. 이 말이 두 줄에 걸쳐 있어도 같습니다)은 그 언어의
 [정리표](../validation/registered-not-met.md)에 있어야 하고, 정리표에는 그 밖의 것이 없어야 합니다. 필수 CI가
 이를 검사하며, 실패하면 문서와 행을 알려 줍니다. 그러면 다음을 실행합니다.
 
