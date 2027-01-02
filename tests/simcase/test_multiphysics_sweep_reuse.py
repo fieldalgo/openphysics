@@ -43,6 +43,13 @@ def busbar(h="1 mm"):
     return tree
 
 
+def fed_back(h="1 mm"):
+    """The busbar whose conductivity follows its temperature, in an accepted loop."""
+    tree = read("examples/simcase/multiphysics_cooled_busbar_feedback3d.json")
+    tree["mesh"]["element_size"] = h
+    return tree
+
+
 def sweep(tree, keys, unit, values):
     return {**copy.deepcopy(tree), "study": {"type": "sweep", "parameter": ".".join(keys),
                                              "values": {"unit": unit, "values": list(values)}}}
@@ -101,6 +108,9 @@ CHANGES = {
     "voltage": (lambda t: t["physics"]["current"]["prescribed_electric_potential"].update(left="1 mV"), False),
     "inlet temperature": (lambda t: t["physics"]["cooling"]["prescribed_temperature"].update({INLET: "301 K"}), False),
     "air's conductivity": (lambda t: t["materials"]["air"].update(thermal_conductivity="0.027 W/(m K)"), False),
+    # the same flow in a loop, and the loop set otherwise
+    "a loop": (lambda t: t.update(fed_back()), False),
+    "loop settings": (lambda t: (t.update(fed_back()), t["study"]["loops"][0].update(relaxation=0.8, max_iterations=40)), False),
     "stress-free temperature": (lambda t: t["physics"]["structure"].update(stress_free_temperature="299 K"), False),
 }
 
@@ -276,6 +286,21 @@ def _assert_same_sweep(one, two, but=()):
 def _in_workers(out, on_event=None, workers=2, tree=None):
     doc = Document.from_dict(tree or voltage(strip(), values=(0.05, 0.1, 0.15, 0.2)))
     return multiphysics.run(doc, verbose=False, outdir=out, workers=workers, on_event=on_event)
+
+
+def test_p1_a_loop_in_a_sweep_solves_the_flow_once_and_workers_change_no_point(flows, tmp_path):
+    """That a point of such a sweep is the document written by hand is K12's, in test_multiphysics_cooled_conductor_feedback."""
+    tree = fed_back("1.3 mm")
+    loops = tree["study"]["loops"]
+    loops[0]["tolerance"]["value"] = "0.1 K"           # the flow's reuse does not depend on how far the loop goes
+    tree = sweep(tree, LEFT, "mV", [1.5, 2.5])
+    tree["study"]["loops"] = loops
+    solved(tree, tmp_path / "one")
+    assert len(flows) == 1
+    for i in range(2):                                 # the loops ran: each passes through the heat solve several times
+        assert read(tmp_path / "one" / f"point_{i:04d}" / "summary.json")["loops"][0]["iterations"] > 2
+    _in_workers(tmp_path / "two", tree=tree)
+    _assert_same_sweep(tmp_path / "one", tmp_path / "two")
 
 
 def _ending(monkeypatch, point, times):
