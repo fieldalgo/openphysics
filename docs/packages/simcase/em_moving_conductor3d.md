@@ -210,8 +210,8 @@ together) falls through a copper pipe (inner radius 7.85 mm, wall 1.9 mm, 1.7 m 
   a uniformly magnetized cylinder with the measured face field (393, 501 and 516 mT). The box is ±16 mm across and
   ±45 mm along, all faces natural, with `mesh.cylinder_rings: aligned`, 1.6 mm cells in the pipe and 0.8 mm in the
   winding: 171,407 tetrahedra and 203,295 edges for n = 1.
-- **The cost.** One solve took 9 to 13 minutes and 8.7 GB (Linux, one thread). That is above Studio's 170,000-edge
-  bound, so it runs from Python or the command line only. A mesh with the pipe at 1.13 mm did not fit in 15 GB.
+- **The cost.** One solve takes about 50 s and 2.8 GB (Linux, one thread); until 2027-01-02 it took 7 to 13 minutes and 8.7 to 10.9 GB. Its mesh is above Studio's 170,000-edge
+  bound, so it runs from Python or the command line only. A mesh with the pipe at 1.13 mm did not fit in 15 GB then, and has not been run since.
 - **The fall in time.** The kind solves steady motion only.
   [`moving_conductor3d_falling_magnet_fall.py`](../../../examples/simcase/moving_conductor3d_falling_magnet_fall.py)
   integrates n m z'' = n m g − F(z') from rest to the pipe's end, with F the kind's drag at 0.25, 0.5, 1 and 2 times
@@ -262,7 +262,7 @@ The predicted fall times (reported, not judged) are 29.25, 31.03 and 25.05 s aga
 (`tests/simcase/moving_conductor3d_falling_magnet_record.json`). M7 has a control: an exact solution with the drag
 1e-5 off must break its gate. The tests also check the fall times with the fall script, that the page's M6 ratio is
 the record's, and that the example validates and meshes to the recorded 203,295 edges. Together they take about
-17 s. They solve nothing: run the example from the command line for that (9 minutes, 8.7 GB).
+17 s. They solve nothing: run the example from the command line for that (about 50 s, 2.8 GB).
 
 ## Limitations
 

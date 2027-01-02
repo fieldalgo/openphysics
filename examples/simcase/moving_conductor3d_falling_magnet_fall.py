@@ -12,8 +12,8 @@ through 0 below the slowest and extrapolated linearly above the fastest.
 
     python examples/simcase/moving_conductor3d_falling_magnet_fall.py            # the stored drags
     python examples/simcase/moving_conductor3d_falling_magnet_fall.py --solve    # solve the n = 1 example at the four
-                                                                                 # speeds first (about 9 min each,
-                                                                                 # 8.7 GB, one thread)
+                                                                                 # speeds first (about 50 s each,
+                                                                                 # 2.8 GB, one thread)
 """
 import argparse
 import json
