@@ -361,6 +361,14 @@ def test_a_rise_between_the_kept_times_is_found():
     assert not line.told and not line.unknown and not line.asked
 
 
+def test_the_hottest_of_several_buckled_times_is_named():
+    """It buckles at 30 K. The kept time is at 40 K already, and the one that the temperature shows between is at 50 K."""
+    found = _Strip([0, 40, 50, 40, 0], kept=[0, 1, 3, 4])
+    assert len(found.told) == 1 and "at t = 2 s" in found.told[0].message and found.asked == [2]
+    near = _Strip([0, 40, 41, 40, 0], kept=[0, 1, 3, 4])                 # within 5 %, so not checked itself
+    assert len(near.told) == 1 and "at t = 1 s" in near.told[0].message
+
+
 def test_a_heating_hidden_by_a_larger_cooling():
     """The largest change of temperature is the cooling, which holds the strip tight."""
     found = _Strip([-200, -50, 40, -100])

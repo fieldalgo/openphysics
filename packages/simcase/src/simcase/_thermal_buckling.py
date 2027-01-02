@@ -18,6 +18,8 @@ NEAR = 2.0
 CHECKS, SOLVES = 6, 50
 #: so many checks that fail end the search
 FAILURES = 2
+#: once a time is found at which the part buckles, a time that may be this much nearer to it is looked at too, and so many at most
+NEARER, FURTHER = 1.05, 2
 
 
 def note(doc, mesh, stress, mech_kwargs, temperature) -> None:
@@ -102,6 +104,7 @@ def note_history(doc, mesh, entry, times, temperatures, stresses, mech, stress_a
     volume = np.sqrt(mesh.volumes())
     flat = {k: (volume[:, None, None] * stress).ravel() for k, stress in stresses.items()}
     bounds, checked, failed, solved = {k: screen.bound(stresses[k]) for k in at}, {}, {}, 0
+    buckled = {}                                                                 # {time: what was found}, where it buckles
 
     def between(k):
         rest, whole, (a, b, w) = rests[k]
@@ -118,7 +121,8 @@ def note_history(doc, mesh, entry, times, temperatures, stresses, mech, stress_a
         known = {k: bounds[k] for k in stresses if k not in checked and k not in failed}
         every = {**known, **{k: between(k) for k in rests if k not in stresses}}
         worst = max(every, key=every.get, default=None)
-        if worst is None or every[worst] < 1:
+        enough = max((NEARER / found.factor for found in buckled.values()), default=1.0)
+        if worst is None or every[worst] < enough or len(buckled) > FURTHER:
             every = {}
             break
         if max(known.values(), default=0.0) >= 1 and not checked:                # what the first check says of one time bounds all
@@ -146,12 +150,15 @@ def note_history(doc, mesh, entry, times, temperatures, stresses, mech, stress_a
                 break
             continue                                                             # another time may still show that it buckles
         if found.factor < 1:
-            _tell(doc, entry, found, np.asarray(temperatures[worst], dtype=float), mech, False, f" at t = {times[worst]:g} s")
-            return
-        checked[worst] = bounds[worst] = 1 / max(found.least, 1.0)
+            buckled[worst] = found
+        checked[worst] = bounds[worst] = 1 / (found.factor if found.factor < 1 else max(found.least, 1.0))
         for k in stresses:
             if k not in checked:
                 tighten(k)
+    if buckled:
+        k = min(buckled, key=lambda k: buckled[k].factor)
+        _tell(doc, entry, buckled[k], np.asarray(temperatures[k], dtype=float), mech, False, f" at t = {times[k]:g} s")
+        return
     for k, (parts, exc) in failed.items():                                       # the likeliest first, as they were taken
         if parts and parts[0].factor < NEAR:
             _not_checked(doc, entry, parts[0], exc, isinstance(exc, BucklingTooLarge) and not exc.coarse, f" at t = {times[k]:g} s")
