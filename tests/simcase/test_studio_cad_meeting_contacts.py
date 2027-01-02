@@ -85,6 +85,26 @@ def test_the_currents_between_bodies_around_an_edge(native, monkeypatch, name): 
     assert read([coarse, fine, loop]) == [True] * 3
 
 
+@pytest.mark.parametrize("name", PLACES)
+def test_an_electrode_on_two_bodies_beside_a_third(native, monkeypatch, name):  # noqa: F811
+    """1 mV on the tops of two blocks, 0 V under another: the nodes at the top of the edge are the electrode's, and the block without
+    it there takes its current through them too. Left out, it was 1.2 % of the current of the T, and 2.5 % of the square's."""
+    doc = joined(PLACES[name], dict(kind="joule"), monkeypatch)
+    face = lambda n, side: f"body{3 * n}/extrude{3 * n - 1}/sketch{3 * n - 2}/{side}"
+    top, under = [face(1, "end"), face(2, "end")], [face(3, "start")]
+    doc["conditions"] = [dict(id="bc91", kind="potential", volts=1e-3, faces=top, unresolved=[]),
+                         dict(id="bc92", kind="potential", volts=0.0, faces=under, unresolved=[]),
+                         dict(id="bc93", kind="fixed_temperature", kelvin=310.0, faces=top, unresolved=[]),
+                         dict(id="bc94", kind="fixed_temperature", kelvin=300.0, faces=under, unresolved=[])]
+    record = record_of(doc)
+    electric, heat = record["values"]["electric"], record["values"]["heat"]
+    joule = math.fsum(b["joule_w"] for b in electric["bodies"].values())
+    assert imbalance(electric, "a") <= 1e-12 and imbalance(heat, "w") <= 1e-9
+    assert electric["power_w"] == pytest.approx(joule, rel=1e-12) and abs(electric["balance_a"]) <= 1e-12 * joule / 1e-3
+    assert abs(heat["balance_w"]) <= 1e-9 * sum(map(abs, heat["conditions_w"].values()))
+    assert electric["conditions"]["bc91"]["a"] == pytest.approx(-electric["conditions"]["bc92"]["a"], rel=1e-12) and read([record]) == [True]
+
+
 @pytest.mark.parametrize("order", [1, 2])
 def test_the_heat_between_bodies_around_an_edge(native, monkeypatch, order):  # noqa: F811
     """1 K where the voltage was, at 1000 W/(m K): the same numbers in W. At second order the error at 0.5 mm is under 2 %."""

@@ -322,7 +322,7 @@ times less are not told, and their current can be off by tens of percent on a co
 
 ## 14. What passes between bodies that meet three or more at an edge
 
-**Status: gates registered on 2027-01-02, before the code.** No document, command, key or version changes.
+**Status: implemented; the gates were registered on 2027-01-02, before the code.** No document, command, key or version changes.
 
 Where three or more bonded bodies meet at an edge, a node there has several contacts. The rule of version 6 section 9 reads a contact
 `a|b` from a's side alone and splits a's share at such a node among a's contacts, without asking what b says. So the contact
@@ -331,6 +331,16 @@ rates of a body need not add up to what goes through its outer faces. In a T of 
 balances within 1e-9, refuses such a record, and a project with the run is not saved. A run without a current was refused too: its
 1e-16 A of rounding do not balance.
 
+**What changed.** At such a node what leaves every body over its contacts is known, and the rates are taken so that each body's
+add up. Around an edge where the bodies meet in a ring that leaves one rate open; it is taken as near as the sums allow to the flux
+density each contact has beside the edge. Only contacts that meet others at an edge change.
+
+Where held faces of several bodies reach such a node and a body without one meets them there, that body's share was in no rate at all: the
+currents did not add up, and `power_w` was not the Joule heat. With 1 mV on the tops of two blocks of the T and 0 V under the
+third, the electrode gave 3.395 A and the other took 3.437 A at 0.5 mm. That share now enters through the held faces there (3.437 A). In
+these models alone `conditions`, `outward_a`, `balance_a` and `power_w`, and the same rates of heat, change: on the T by 1.2, 1.9,
+0.7 and 0.2 % at 0.5, 0.25, 0.125 and 0.0625 mm, on the square by 2.5 % at 0.5 mm. A run of an older record gives the new values.
+
 The reference for the T and for four blocks in a square is a finite-volume solve in the plane that shares no code with Studio, at 1/40
 to 1/640 mm and extrapolated. T, 1 mV on its left side and 0 V on the lower right block, 250 S to a square: 0.11669 A from the left
 body to the lower right, 0.08822 A to the upper right and 0.08822 A from there to the lower right. Square, from the left side of the
@@ -338,12 +348,12 @@ lower left block to the right side of the upper right one: 0.08508 A over each o
 
 | Gate | Registered | Result |
 |---|---|---|
-| N1 every body balances | T, square and random assemblies, `electric` and `joule`, one way and coupled: what goes through a body's faces and contacts adds up to 0 within 1e-9 of its terms. Studio's reader keeps that limit for every body | not run yet |
-| N2 two bodies | a contact that meets no other contact at an edge keeps its rate to the byte | not run yet |
-| N3 all else | potentials, temperatures, currents of faces and conditions, powers and balances are those of main to the byte | not run yet |
-| N4 the rates are right | the contact currents of the T and the square against the reference at 0.5, 0.25 and 0.125 mm: the largest error falls at each step and is at most 3 % at 0.125 mm | not run yet |
-| N5 saved records | the records kept in the repository are read as before | not run yet |
-| N6 no current | a run whose current is rounding is read; the floor is set by the conductivity, the voltage and the size, and an imbalance of 1e-9 of that size is refused | not run yet |
-| N7 heat | the heat over contacts, steady, transient and at second order, straight and curved: measured, and N1 to N4 for it where it is off | not run yet |
-| N8 the page | T, square and a run without a current are saved and opened again in a real browser | not run yet |
-| N9 time | at most 5 % of the solve or 1 s; the default tests grow by at most 10 s | not run yet |
+| N1 every body balances | T, square and random assemblies, `electric` and `joule`, one way and coupled: what goes through a body's faces and contacts adds up to 0 within 1e-9 of its terms. Studio's reader keeps that limit for every body | met on the T and the square, to 1e-14 for currents and 1e-11 for heat, one way, coupled, transient and on meshes of their own. Of 193 random assemblies 191 are read. **Registered, not met** on the other two: two conductors touch there along an edge only, and a current passes that is under 1 % or beside an electrode, so that no note of section 13 and no contact tells of it |
+| N2 two bodies | a contact that meets no other contact at an edge keeps its rate to the byte | met: of 124 contacts in 340 records of the repository's CAD tests the 68 that changed all meet others at an edge, in the checkerboards of section 13 |
+| N3 all else | potentials, temperatures, currents of faces and conditions, powers and balances are those of main to the byte | met on those 340 records. Changed after registration, by the user's decision of 2027-01-02, for the models named under **What changed** only |
+| N4 the rates are right | the contact currents of the T and the square against the reference at 0.5, 0.25 and 0.125 mm: the largest error falls at each step and is at most 3 % at 0.125 mm | met: T 5.1, 3.4 and 2.0 %, square 6.4, 4.1 and 2.3 %; the rates from one side were off by 21, 14 and 7.2 % and by 9.1, 5.5 and 3.0 %. The electrode on two blocks of the T: 3.437, 3.010, 2.476 and 2.155 A at 0.5 to 0.0625 mm, toward 1.926 A of a finite-volume solve in space |
+| N5 saved records | the records kept in the repository are read as before | met: the readers only take more than before, and the 964 checks of Studio's CAD modules pass on the kept records |
+| N6 no current | a run whose current is rounding is read; the floor is set by the conductivity, the voltage and the size, and an imbalance of 1e-9 of that size is refused | met: the floor is 1e-13 of the largest conductivity times the largest voltage times the cube root of the conductors' volume. Runs left up to 3e-15 of it, and 1e-9 of it is refused |
+| N7 heat | the heat over contacts, steady, transient and at second order, straight and curved: measured, and N1 to N4 for it where it is off | it was off in the same way, 7.1 % on the T at first order and 2.4 % at second. Met now: the same errors as the currents at first order, and 1.6, 0.9 and 0.5 % on the T and 1.8, 1.1 and 0.6 % on the square at second; each body balances to 5e-13 on straight and curved elements |
+| N8 the page | T, square and a run without a current are saved and opened again in a real browser | met in Chromium: T, square, no current and an electrode on two blocks, `electric` and `joule`, saved and opened again; main saves none of them |
+| N9 time | at most 5 % of the solve or 1 s; the default tests grow by at most 10 s | met: 0.03 s beside a solve of 3.4 s at 209,000 tetrahedra, 0.02 s before. The tests take 8 s |
