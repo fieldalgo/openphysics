@@ -223,11 +223,23 @@ def test_a_run_ends_while_its_state_is_open(opened, client):
     assert told()["status"] == "done" and written() == "done" and not sweep_runs.runs.ended
     # one that goes on meanwhile, and one that is removed, have no older end
     opened.paths.add(folder / "run.json")
-    sweep_runs.runs.ended[folder.name] = {**json.loads((folder / "run.json").read_text("utf-8")), "status": "stopped"}
+    state = json.loads((folder / "run.json").read_text("utf-8"))
+    sweep_runs.runs.ended[folder.name] = state, {**state, "status": "stopped"}
     reply = client.post(f"/api/sweep/runs/{folder.name}/remove")
     assert reply.status_code == 409 and told()["status"] == "stopped"
     opened.paths.clear()
     assert client.post(f"/api/sweep/runs/{folder.name}/remove").json()["removed"] is True and not sweep_runs.runs.ended
+
+
+def test_an_end_that_is_written_later_does_not_replace_a_newer_one(client):
+    """Another server went on with the sweep and ended it before this one could write how its own run had ended."""
+    folder = kept("sw-20270102000000-0e1e1e", status="running")
+    state = json.loads((folder / "run.json").read_text("utf-8"))
+    sweep_runs.runs.ended[folder.name] = state, {**state, "status": "stopped"}
+    newer = json.dumps({**state, "status": "done", "seconds": 2.0})
+    (folder / "run.json").write_text(newer, encoding="utf-8")
+    assert client.get("/api/sweep/runs").json()["runs"][0]["status"] == "done"
+    assert (folder / "run.json").read_text("utf-8") == newer and not sweep_runs.runs.ended
 
 
 def test_studio_does_not_go_on_over_a_file_that_is_open(opened, client, monkeypatch):

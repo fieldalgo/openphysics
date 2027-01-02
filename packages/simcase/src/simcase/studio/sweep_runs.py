@@ -473,8 +473,9 @@ class SweepRuns:
         self.live: dict[str, Live] = {}
         self.context = multiprocessing.get_context("spawn")
         self.maps = sweep_maps.Maps()
-        #: how runs ended whose ``run.json`` was open in another program then; ``state`` writes it later
-        self.ended: dict[str, dict] = {}
+        #: of runs whose ``run.json`` was open in another program when they ended: what it has, and how they ended, which
+        #: ``state`` writes later
+        self.ended: dict[str, tuple[dict, dict]] = {}
 
     def _folder(self, run_id) -> Path:
         folder = _named(root(), RUN_ID, run_id)
@@ -617,7 +618,7 @@ class SweepRuns:
             try:
                 _replace(folder / "run.json", json.dumps(ended, ensure_ascii=False))
             except OSError:                          # the run is over all the same, and the next one can start
-                self.ended[run_id] = ended
+                self.ended[run_id] = state, ended
         del self.live[run_id]
 
     def _prune(self, keep: int) -> None:
@@ -674,8 +675,11 @@ class SweepRuns:
     def state(self, run_id, folder) -> dict:
         """``run.json``, with ``interrupted`` for a run whose process is gone without having said so."""
         with self.lock:
-            ended = self.ended.get(run_id)
-            if ended is not None and not held(folder):           # held: another server goes on with it
+            seen, ended = self.ended.get(run_id, (None, None))
+            if ended is not None and _load(folder / "run.json") not in (seen, None):
+                del self.ended[run_id]               # another server has gone on with it: what it wrote is newer
+                ended = None
+            if ended is not None and not held(folder):           # held: another server goes on with it now
                 try:
                     _replace(folder / "run.json", json.dumps(ended, ensure_ascii=False), ())
                     del self.ended[run_id]
