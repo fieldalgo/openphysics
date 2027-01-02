@@ -219,9 +219,9 @@ await check('goon', async (page, d) => {
   d.says = await page.textContent('#go-on'); await tabTo(page, '#go-on'); await page.keyboard.press('Enter');
   await page.waitForFunction(() => window.sweepPage.state.result.status === 'running' && document.activeElement.id === 'stop', null, {timeout: 10000}); await ended(page); const after = await state(page);
   d.same = after.run === before.run; d.done = after.done; d.line = await page.textContent('#status'); d.gone = await page.locator('#go-on').isHidden();
-  await page.route(/\/api\/sweep\/runs\/[^/]+(\/result)?$/, async route => { const r = await route.fetch(), j = await r.json(); j.status = 'stopped'; j.go_on = {ok: false, reason: 'version'}; for (const p of [...j.points, ...(j.rows ?? [])].filter((_, i, a) => i % (a.length / (j.rows ? 2 : 1)) === 5)) p.status = 'cancelled'; await route.fulfill({json: j}); });
-  await page.reload(); await ready(page, false); d.version = await page.textContent('#run-note'); d.none = await page.locator('#go-on').isHidden();
-  return d.says === `Solve the remaining ${6 - before.done} points` && d.same && d.done === 6 && /^Finished: 6 of 6/.test(d.line) && d.gone && /another version of Studio/.test(d.version) && d.none;
+  await page.route(/\/api\/sweep\/runs\/[^/]+(\/result)?$/, async route => { const r = await route.fetch(), j = await r.json(); j.status = 'stopped'; j.go_on = {ok: false, reason: 'version'}; j.reduced = {asked: 4, workers: 2, peak_bytes: 5e9, available_bytes: 11e9}; for (const p of [...j.points, ...(j.rows ?? [])].filter((_, i, a) => i % (a.length / (j.rows ? 2 : 1)) === 5)) p.status = 'cancelled'; await route.fulfill({json: j}); });
+  await page.reload(); await ready(page, false); d.version = await page.textContent('#run-note'); d.none = await page.locator('#go-on').isHidden(); d.reduced = await page.textContent('#reduced');
+  return d.says === `Solve the remaining ${6 - before.done} points` && d.same && d.done === 6 && /^Finished: 6 of 6/.test(d.line) && d.gone && /another version of Studio/.test(d.version) && d.none && d.reduced === '2 points at once instead of 4: one takes up to 5 GB, and 11 GB were free.';
 });
 await check('several', async (page, d) => {
   const {cores} = await (await fetch(`${base}/api/sweep/machine`)).json(); d.cores = cores; if (cores < 2) return true;
