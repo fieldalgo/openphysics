@@ -60,7 +60,7 @@ class Problem:
     selects, paired with the master's coincident nodes; ``normal(x) -> (3, n)`` the slave surface's outward unit
     normal at points x (None: each triangle's own)."""
 
-    def __init__(self, nodes, tets, body, young, poisson, order=1, edge_nodes=None):
+    def __init__(self, nodes, tets, body, young, poisson, order=1, edge_nodes=None, intorder=None, contact_points=6):
         """``edge_nodes``: at order 2, {(a, b): (3,) m} the place of each edge's middle node (a < b, vertex indices),
         for curved elements (element_shape curved): the mesh is then scikit-fem's isoparametric MeshTet2 with those
         nodes, and the contact is integrated over the curved six-node facets."""
@@ -82,7 +82,12 @@ class Problem:
         self.young = np.asarray(young, float)[self.body]
         self.poisson = np.asarray(poisson, float)[self.body]
         element = ElementVector(ElementTetP2() if order == 2 else ElementTetP1())
-        self.basis = Basis(self.mesh, element, intorder=2 * order)
+        # intorder: the volume and load rules' degree (2 order by default, exact on straight elements; 8 on curved ones,
+        # whose integrands are not polynomials: on CT34 the side force moves 2e-5 from 4 to 8); contact_points:
+        # the Gauss points per direction of the collapsed rule on each contact facet (6: 36 points)
+        self.intorder = intorder or (8 if order == 2 and edge_nodes is not None else 2 * order)
+        self.contact_points = contact_points
+        self.basis = Basis(self.mesh, element, intorder=self.intorder)
         self.order = order
         self.fixed = {}                 # dof -> value
         self.load = np.zeros(self.basis.N)
@@ -125,7 +130,7 @@ class Problem:
     def _traction(self, facets, vector_of):
         from skfem import FacetBasis, LinearForm
         from skfem.helpers import dot
-        fb = FacetBasis(self.mesh, self.basis.elem, facets=facets, intorder=2 * self.order)
+        fb = FacetBasis(self.mesh, self.basis.elem, facets=facets, intorder=self.intorder)
 
         @LinearForm
         def form(v, w):
@@ -203,7 +208,7 @@ class Problem:
         """Per facet (F, 3, nodes, 3): the integral over the straight facet of psi_a N_c n, psi_a the hat of its
         vertex a, N_c the shape function of its node c at the study's order, n the callback's normal at each point of
         a 36-point collapsed Gauss rule (exact to degree 10 where n is constant)."""
-        x, w = np.polynomial.legendre.leggauss(6)
+        x, w = np.polynomial.legendre.leggauss(self.contact_points)
         x, w = (x + 1) / 2, w / 2
         a, b = np.meshgrid(x, x, indexing="ij")
         l1, l2 = a.ravel(), (b * (1 - a)).ravel()
