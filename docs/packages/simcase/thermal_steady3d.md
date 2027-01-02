@@ -885,7 +885,7 @@ The other kinds were judged on documents that were not used to choose the rules 
 | the heat of `joule.steady3d`, `joule.transient3d`, `mechanics.thermoelastic3d` of order 1 and 2 | 50 documents of random boxes each, against the verdict of the plain heat document with the same heat | the same in all 200 |
 | the five 2D documents, plane and, for the two thermal ones, about an axis | 561 random lattices; the share that goes over each corner counted from the temperatures alone | more than 1 % in 309, all told; no contact in 247, none told |
 | `thermal.steady2d`, 77 more against a finite-volume solve that joins cells by their sides only | 38 with a contact and a temperature more than 5 % of the span off | all told |
-| `thermal.conjugate3d` | 48 random pairs of solids in a duct | 28 pass more than 1 % over an edge or a point, all told; 20 share a face, are apart or end at an inlet, none told |
+| `thermal.conjugate3d` | 66 random solids in a duct | 28 pass more than 1 % over an edge or a point, all told; 20 share a face with another or the inlet, or are apart, and 18 end at the rim of the inlet: none told |
 
 The order 2 row and the `thermal.conjugate3d` row are of a second set. On the first, order 2 differed in 3 of 50, as it compared quadratic temperatures with linear ones; one pair of
 solids that conduct 6 times as well as the fluid was missed at a factor of 20; and the walls of 6 shipped examples were told where they end at the rim of an inlet. The three were mended and judged again.

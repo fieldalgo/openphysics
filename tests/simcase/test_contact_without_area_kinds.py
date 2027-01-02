@@ -164,6 +164,13 @@ def test_what_shares_a_side_or_a_face_is_not_told(kind):
     assert solve(KINDS[kind](**more))[1] == []
 
 
+@pytest.mark.parametrize("kind", ["joule.steady3d", "joule.transient3d"])
+def test_the_contact_is_opened_with_the_heat_of_the_current(kind):
+    _result, (found,) = solve(KINDS[kind]())
+    opened, run = (float(v) for v in re.search(r"highest temperature (\S+) K and not (\S+) K", found.message).groups())
+    assert opened > run + 1.0                                            # without that heat the block would be at 300 K
+
+
 def test_accept_acknowledges_it():
     for kind in ("thermal.steady2d", "joule.steady3d", "flow.mhd2d"):
         tree = KINDS[kind]()
@@ -205,12 +212,12 @@ def test_solids_that_conduct_little_more_than_the_fluid():
 def test_a_wall_that_ends_at_the_rim_of_an_inlet():
     tree = duct(meet=False)
     component = tree["geometry"]["components"]["c"]
-    low = component["features"][0]
-    component["features"] = [{"name": "water", "type": "box", "material": "water", **component["domain"]}, {**low, "xmin": 0, "xmax": 8, "zmax": 0.5}]
+    component["background"] = {"material": "metal"}                      # a floor of 0.5 mm all along, beside the inlet and not on it
+    component["features"] = [{"name": "water", "type": "box", "material": "water", **component["domain"], "zmin": 0.5}]
     component["selections"] = {"inlet": {"boundary": "water.x0"}, "outlet": {"boundary": "water.x1"}}
     entry = tree["physics"]["p"]
     del entry["flow"]["prescribed_velocity"]["walls"]
-    entry["heat_source_density"] = {"low": "1e7 W/m^3"}
+    entry["heat_source_density"] = {"background": "1e7 W/m^3"}
     assert solve(tree)[1] == []
 
 
@@ -222,7 +229,7 @@ def test_the_current_of_two_liquids_lies_between_the_two_it_names(ratio, is_told
     assert bool(found) == is_told
     if is_told:
         low, high = (float(v) for v in re.search(r"it is (\S+) A/m here and (\S+) A/m", found[0].message).groups())
-        assert abs(low) < 0.95 * exact < 1.05 * exact < abs(high)
+        assert low * high > 0 and abs(low) < 0.95 * exact < 1.05 * exact < abs(high)
 
 
 def test_a_current_that_no_electrode_drives_is_not_asked(monkeypatch):
