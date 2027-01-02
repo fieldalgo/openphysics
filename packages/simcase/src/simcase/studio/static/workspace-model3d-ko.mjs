@@ -46,6 +46,8 @@ const TAILS=[
   (_,list,to)=>` ${names(list)}에는 이미 ${to}의 값이 있어 그대로 두었습니다: ${to}은(는) 이전 이름의 값을 받지 않습니다.`],
  [tail('@ still names? @, which no longer holds @: change (?:it|them) if @ belongs there\\.'),
   (_,list,from,to)=>` ${names(list)}은(는) 아직 ${from}을(를) 가리키며, ${from}에는 더 이상 ${to}이(가) 없습니다: ${to}이(가) 거기 속하면 바꾸십시오.`],
+ [tail("@ of @ belongs? to @'s material and no longer reach(?:es)? the layer @, which is @ now\\."),
+  (_,list,from,_m,layer,text)=>` ${names(list)}의 ${from} 값은 ${from}의 재료에 속하므로, 이제 ${text}인 층 ${layer}에는 닿지 않습니다.`],
  [tail('@ of @ no longer reach(?:es)? the layer @: a void layer takes none\\.'),
   (_,list,from,layer)=>` ${names(list)}의 ${from} 값은 이제 층 ${layer}에 닿지 않습니다: 빈 층은 받지 않습니다.`],
  [tail("@ of @ no longer reach(?:es)? the layer @: @ is another region's name, and giving it those values would change that region\\."),

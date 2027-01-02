@@ -9,7 +9,11 @@
 // (3) the layer's material changed to another region's name, or void: no split (it would change that region),
 //     and the notice says the values no longer reach the layer;
 // (4) a value the new name already has stays, and a region string (a conductor's region) is told, not split;
-// (5) a name that no other region shares renames as before, with no notice; one Undo restores the document.
+// (5) a name that no other region shares renames as before, with no notice; one Undo restores the document;
+// (6) a layer's material change splits only the values that do not belong to the material: material_axes,
+//     narrow_ducts and porous_regions stay with the old material and the notice says so (copied to another material
+//     the server refused them: porous_regions.gas2 E-CONTRACT, narrow_ducts E-PROPERTY-MISSING, material_axes of an
+//     isotropic material E-CONTRACT); a box renamed keeps its material, so there they are split.
 const test=require('node:test');const assert=require('node:assert/strict');
 const fs=require('node:fs');const path=require('node:path');
 const STATIC='../../packages/simcase/src/simcase/studio/static/';
@@ -67,4 +71,16 @@ test('(5) a name no other region shares renames as before; one Undo restores the
  assert.deepEqual(r.doc.physics.heat.heat_source_density,{pad:'1e12 W/m^3'});assert.equal(r.notice,undefined);
  const e=shared(),before=JSON.stringify(e),h=new H.Model3dHistory(e);
  h.record(rename(e,'pad').doc);h.undo();assert.equal(h.text,before);assert.equal(JSON.stringify(e),before);
+});
+
+test("(6) a material change leaves the material's own values with the old material; a rename splits them",()=>{
+ const d=shared(),e=d.physics.heat;
+ e.material_axes={SiO2:{one:[1,0,0],two:[0,1,0]}};e.narrow_ducts={SiO2:{cross_section:'slit',size:'10 um'}};e.porous_regions={SiO2:{gas:'air'}};
+ const r=oxide(d,'Cu'),o=r.doc.physics.heat;
+ assert.deepEqual(o.heat_source_density,{SiO2:'1e12 W/m^3',Cu:'1e12 W/m^3'});
+ for(const k of ['material_axes','narrow_ducts','porous_regions'])assert.deepEqual(Object.keys(o[k]),['SiO2'],k);
+ assert.match(r.notice,/ material_axes, narrow_ducts and porous_regions of SiO2 belong to SiO2's material and no longer reach the layer oxide, which is Cu now\.$/);
+ assert.match(L.model3dKorean(r.notice),/material_axes, narrow_ducts, porous_regions의 SiO2 값은 SiO2의 재료에 속하므로, 이제 Cu인 층 oxide에는 닿지 않습니다\.$/);
+ const n=rename(d,'pad').doc.physics.heat;                                 // the box keeps SiO2 as its material
+ for(const k of ['material_axes','narrow_ducts','porous_regions'])assert.deepEqual(Object.keys(n[k]),['SiO2','pad'],k);
 });
