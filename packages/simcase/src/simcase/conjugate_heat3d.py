@@ -496,6 +496,8 @@ def _solve_heat(doc, prep, flow, flow_seconds):
 def _tell(result, verbose):
     """The warnings and the log of a finished run."""
     doc = result.doc
+    from . import heat_contact
+    heat_contact.among_solids(doc, result.prepared.mesh, result.prepared.heat_kwargs, result.heat)
     result.add_warnings()
     from .thermal import log_lines_03
     printed = [doc.summary(), *result.result_lines()]

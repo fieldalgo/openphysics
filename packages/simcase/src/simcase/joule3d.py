@@ -982,6 +982,10 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
     current_resolution.flag(doc, mesh, electric, held_nodes(terminals), sides=contacts)
     convection_corner.flag(doc, hmesh, hkw, heat.temperature)
     cold = t3.prescribed_faces(doc, mesh, built)
+    if not any(d.code == contact_without_area.CODE for d in doc.diagnostics):        # of the current: it is the same drawing
+        from . import heat_contact
+        heat_contact.Watch(hmesh, cold, heat.thermal_conductivity, {**hkw, "heat_source_density": np.asarray(
+            electric.joule_power_density)}).steady(doc, heat, how)
     edge_curvature.flag(doc, hmesh, hkw, heat.temperature, electric.joule_power_density, list(cold.values()))
     conductivity_resolution.flag_electrical(doc, mesh, ekw["electrical_conductivity"], electric.electric_field, heat.temperature,
                                             t3._region_materials(doc, mesh))
@@ -1864,6 +1868,17 @@ def _solve_transient(doc, mesh, route, built, t_mesh, verbose):
     contact_without_area.flag_history(doc, mesh, (
         (start, end, lambda e=e: e.electrical_conductivity, lambda e=e: e.current_density)
         for start, end, e in zip(times[:-1], times[1:], solution.electric)), terminals)
+    if not any(d.code == contact_without_area.CODE for d in doc.diagnostics):        # of the current: it is the same drawing
+        from . import heat_contact
+        from .thermal_transient3d import conductivity_of
+        conducts = conductivity_of(doc, solve_mesh, kwargs)
+        watch = heat_contact.Watch(solve_mesh, t3.prescribed_faces(doc, mesh, built), conducts(solution.heat.temperature[-1][
+            np.asarray(solve_mesh.tets)].mean(axis=1)), {key: kwargs[key] for key in (
+                "time", "initial_temperature", "thermal_conductivity", "volumetric_heat_capacity", "inward_heat_flux",
+                "convection") if key in kwargs} | {"prescribed_temperature": kwargs["prescribed_temperature"] or {}})
+        if watch:
+            capacity = np.array([kwargs["volumetric_heat_capacity"][r] for r in solve_mesh.region_names])[np.asarray(solve_mesh.regions)]
+            watch.history(doc, solution.heat, conducts, capacity, lambda k: np.asarray(solution.electric[k].joule_power_density))
     from .thermal_transient3d import relative_conservation_residual
     check_heat_history(doc, times, solution.heat.temperature,
                        relative_conservation_residual(*nodal_rates(solution.heat)), solve_mesh.nodes)

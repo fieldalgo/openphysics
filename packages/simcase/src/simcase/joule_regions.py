@@ -112,6 +112,8 @@ def run_region_joule(doc, verbose=True, *, mesh_limits=None):
     from . import current_resolution, edge_curvature
     current_resolution.flag(doc, mesh, electric, list(fixed),
                             [(mesh.boundary_edges[tag], -value) for tag, value in electric_kwargs['outward_current'].items()], contacts)
+    from . import heat_contact
+    heat_contact.flat(doc, mesh, views.galerkin_heat_arguments(heat_kwargs), heat, source=electric.joule_power_density)
     edge_curvature.flag(doc, mesh, views.galerkin_heat_arguments(heat_kwargs), heat.temperature, electric.joule_power_density,
                         [edge_curvature.sides(mesh, tag) for tag in doc.si['physics'][name].get('prescribed_temperature') or ()])
     arrays = result_arrays(mesh, electric, fixed, regions=mesh.regions, heat=heat, heat_fixed=held)

@@ -234,6 +234,8 @@ def run_region_joule_temperature(doc, verbose=True, *, mesh_limits=None):
     from . import conductivity_resolution, edge_curvature, joule_runaway
     given = doc.si['physics'][name]
     flag_contacts(doc, mesh, electric, fixed_by, given.get('inward_current_density'))
+    from . import heat_contact
+    heat_contact.flat(doc, mesh, kwargs, heat, source=electric.joule_power_density)
     edge_curvature.flag(doc, mesh, kwargs, heat.temperature, electric.joule_power_density,
                         [edge_curvature.sides(mesh, tag) for tag in given.get('prescribed_temperature') or ()])
     conductivity_resolution.flag_electrical(doc, mesh, kwargs['electrical_conductivity'], electric.electric_field, heat.temperature,

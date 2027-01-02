@@ -144,7 +144,8 @@ def flag(doc, mesh, arguments, temperature, solve) -> None:
     from physmat.units import Diagnostic
 
     from .diagnostics import report_late
-    if any(d.code in ANSWERED for d in doc.diagnostics):
+    from .heat_contact import CODE as CONTACT
+    if any(d.code in (*ANSWERED, CONTACT) for d in doc.diagnostics):   # smaller elements do not mend a contact without an area
         return                                                          # one finding, one warning
     name = next(iter(doc.si["physics"]))
     triangles = len(mesh.triangles)

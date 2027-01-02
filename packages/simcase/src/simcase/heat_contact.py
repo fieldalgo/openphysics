@@ -21,7 +21,7 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from .contact_without_area import _FACES, CODE, Contacts, _joined, _sums
+from .contact_without_area import _FACES, _SIDES, CODE, Contacts, _joined, _sums
 
 __all__ = ["CODE", "Watch"]
 
@@ -37,9 +37,9 @@ _OUTWARD = ("outward_prescribed_heat_rate", "outward_convective_heat_rate", "out
 
 
 def _scalar(conductivity):
-    """(T,) W/(m K) of conductivities (T,) or (T, 3, 3): of a tensor the geometric mean of its three."""
+    """(T,) W/(m K) of conductivities (T,), or (T, d, d): of a tensor the geometric mean of its principal ones."""
     k = np.asarray(conductivity, dtype=float)
-    return k if k.ndim == 1 else np.cbrt(np.linalg.det(k))
+    return k if k.ndim == 1 else np.cbrt(np.linalg.det(k)) if k.shape[-1] == 3 else np.sqrt(np.linalg.det(k))
 
 
 def _even(temperature) -> bool:
@@ -193,6 +193,16 @@ class Watch:
                           for sign in (1, -1))
             exchanged = np.maximum(came, went)
             most = float(exchanged.max())
+            if not lone and not (exchanged[list(worst)] > IDLE * most).all():
+                # a part without a source or a sink of its own: what goes in and out of it through the poor conductor around it
+                count_n = count * c.n
+                through = _sums((part[:, None] * c.n + c.cells).ravel(), brought.ravel(), count_n)[joined_of := np.unique(
+                    (part[joined][:, None] * c.n + c.cells[joined]).ravel())]
+                of, at = joined_of // c.n, joined_of % c.n
+                through[meeting[at]] = 0.0
+                passed = np.maximum(*(np.bincount(of, weights=np.maximum(sign * through, 0.0), minlength=count) for sign in (1, -1)))
+                exchanged = np.where(exchanged > IDLE * most, exchanged, passed)
+                most = max(most, float(exchanged.max()))
             for p, (_amount, (key, width, *cells), name) in worst.items():
                 idle = not exchanged[p] > IDLE * most
                 if lone != idle:
@@ -279,8 +289,9 @@ class Watch:
             return tell(doc, found, (region, float(mean[k, p]), float(mean_open[k, p]), float(answer.max()), float(other.max())))
         return tell(doc, judge(shut))                      # what could not be opened is left
 
-    def steady(self, doc, solution, how=None):
-        """Judge a steady ``solution`` and add the warning to ``doc``; whether it was told. ``how``: further arguments of its solve."""
+    def steady(self, doc, solution, how=None, answer=None):
+        """Judge a steady ``solution`` and add the warning to ``doc``; whether it was told. ``how``: further arguments of its solve;
+        ``answer`` (N,) K what the run gives at the nodes, where that is of quadratic elements and ``solution`` is not."""
         from galerkin.thermal3d import solve_steady_heat_3d
         if not self.found or _even(solution.temperature):
             return False
@@ -291,7 +302,7 @@ class Watch:
         def judge(shut=None):
             return self.judge(solution.thermal_conductivity, solution.heat_flux, taken,
                               np.asarray(solution.reaction_heat_rate, dtype=float), shut)
-        return self._tell(doc, judge, temperature[None], solve_steady_heat_3d, {**self.arguments, **(how or {})})
+        return self._tell(doc, judge, (temperature if answer is None else np.asarray(answer, dtype=float))[None], solve_steady_heat_3d, {**self.arguments, **(how or {})})
 
     def _rate(self, solution, k=...):
         """(N,) W that came in through the faces, in the interval ``k`` of a transient solve."""
@@ -325,6 +336,160 @@ class Watch:
             **self.arguments, "heat_source_density": lambda middle: source(int(np.argmin(np.abs(middles - middle))))})
 
 
+# -- where no contact can be opened: plane meshes, whose space a poor conductor always fills, and solids in a fluid ------
+
+class Beside(Watch):
+    """The contacts of a heat solve beside something that conducts more than 20 times less, which are judged by the share of the heat
+    that goes over them: on triangles, whose regions fill the plane, and between the solids of a fluid. ``conductivity``, ``held`` and
+    ``bool`` are those of ``Watch``, ``held`` with edges (E, 2) in a plane mesh; ``swept`` (T,) m is the way around the axis."""
+
+    def __init__(self, mesh, held, conductivity, swept=None):
+        self.mesh, conductivity = mesh, _scalar(conductivity)
+        solid = hasattr(mesh, "tets")
+        held = {k: np.asarray(v, dtype=np.int64).reshape(-1, 3 if solid else 2) for k, v in held.items() if len(v)}
+        self.held = {k: np.unique(v) for k, v in held.items()}
+        if solid and not _any(mesh, held, conductivity):
+            self.found = False
+            return
+        self.contacts = c = Contacts(mesh)
+        if held:
+            c.terminal_sides = _sides(c, held)
+        self.found = solid or not c.none(conductivity, self.held)
+        if not self.found:
+            return
+        self.swept = np.ones(len(c.cells)) if swept is None else np.asarray(swept, dtype=float)
+        size = np.abs(np.linalg.norm(c._gradients()[1], axis=1))              # 1/6 or 1/2, for the shape only
+        p = np.asarray(mesh.nodes, dtype=float)[c.cells]
+        self.volumes = np.abs(np.linalg.det(p[:, 1:] - p[:, :1])) * size * self.swept
+        self.fixed = np.zeros(c.n, dtype=bool)
+        for nodes in self.held.values():
+            self.fixed[nodes] = True
+        # the outside of each cell at each of its corners: what comes in through a face is split by it
+        alone = np.ones(c.cells.size, dtype=bool)
+        alone[c.first] = alone[c.second] = False
+        sides = np.flatnonzero(alone)
+        on_side = _FACES if solid else _SIDES
+        at = p[sides // c.corners][np.arange(len(sides))[:, None], on_side[sides % c.corners]]
+        area = (0.5 * np.linalg.norm(np.cross(at[:, 1] - at[:, 0], at[:, 2] - at[:, 0]), axis=1) if solid
+                else np.linalg.norm(at[:, 1] - at[:, 0], axis=1))
+        self.outside = np.zeros(c.cells.shape)
+        np.add.at(self.outside, ((sides // c.corners)[:, None], on_side[sides % c.corners]), area[:, None])
+
+    def _split(self, rate, weight):
+        """(T, corners) W: the nodal ``rate`` (N,) split by ``weight`` (T, corners) of the cells that hold the node."""
+        at = self.contacts.cells
+        whole = _sums(at.ravel(), weight.ravel(), self.contacts.n)
+        return weight * np.divide(rate, whole, out=np.zeros(self.contacts.n), where=whole > 0)[at]
+
+    def at(self, conductivity, flux, *, generated, source, outward, reaction, stored=None, capacity=None):
+        """``judge`` of one state: the cells' ``conductivity`` and ``flux``, the nodal rates (N,) of the solve, ``generated`` with the
+        ``source`` (T,) W/m^3 that made it, ``outward`` through the outside, the ``reaction`` of the fixed temperatures, and ``stored`` with
+        the ``capacity`` (T,) J/(m^3 K)."""
+        flat = np.ones((1, self.contacts.corners))
+        taken = (self._split(generated, (np.abs(source) * self.volumes)[:, None] * flat) - self._split(outward, self.outside))
+        if stored is not None:
+            taken -= self._split(stored, (capacity * self.volumes)[:, None] * flat)
+        return self.judge(conductivity, np.asarray(flux, dtype=float) * self.swept[:, None], taken, reaction)
+
+
+def _rate(solution, name, k=None):
+    """(N,) the nodal rate ``name`` of a plane solution, W or W/m, in the step ``k`` of a history, or None."""
+    fields = type(solution).__dataclass_fields__
+    value = next((getattr(solution, key) for key in (name, f"{name}_per_depth") if key in fields), None)
+    return None if value is None else np.asarray(value, dtype=float) if k is None else np.asarray(value, dtype=float)[k]
+
+
+def _each(mesh, value):
+    """(M,) the value of each cell: of one number, of a region's, of a cell's, or of an ``ElementHeatSource``."""
+    value = getattr(value, "values", value) if not isinstance(value, dict) else value
+    if value is None:
+        return np.zeros(len(mesh.regions))
+    if isinstance(value, dict):
+        value = np.array([float(value.get(r, 0.0)) for r in mesh.region_names])[np.asarray(mesh.regions)]
+    return np.broadcast_to(np.asarray(value, dtype=float), (len(mesh.regions),))
+
+
+def _conducts(mesh, given, temperature):
+    """(M,) or (M, 2, 2) W/(m K) of each triangle for galerkin's ``thermal_conductivity``, a law of the temperature at its mean there."""
+    mean = np.asarray(temperature, dtype=float)[np.asarray(mesh.triangles)].mean(axis=1)
+    regions = np.asarray(mesh.regions)
+    table = given if isinstance(given, dict) else dict.fromkeys(mesh.region_names, given)
+    values = [np.asarray(table[r].evaluate(mean) if hasattr(table[r], "evaluate") else table[r], dtype=float) for r in mesh.region_names]
+    if not any(v.ndim == 2 for v in values):
+        return np.choose(regions, [np.broadcast_to(v, mean.shape) for v in values]) if len(values) < 32 else np.array(
+            [np.broadcast_to(values[r], mean.shape)[i] for i, r in enumerate(regions.tolist())])
+    full = [v if v.ndim == 2 else np.multiply.outer(np.broadcast_to(v, mean.shape), np.eye(2)) for v in values]
+    return np.stack([np.broadcast_to(v, (len(mean), 2, 2)) for v in full])[regions, np.arange(len(mean))]
+
+
+_FLAT = ("outward_prescribed_heat_rate", "outward_convective_heat_rate", "outward_radiative_heat_rate",
+         "outward_natural_convective_heat_rate", "outward_enclosure_radiative_heat_rate")
+
+
+def flat(doc, mesh, arguments, solution, *, source=None, capacity=None) -> bool:
+    """Judge a solve of galerkin's plane or axisymmetric heat on triangles and add the warning to ``doc``; whether it was told.
+    ``arguments``: those of its solve; ``source`` the heat where the arguments do not hold it; ``capacity`` J/(m^3 K) of a history,
+    every step of which is looked at. Nothing is asked where a contact of a current is told already: it is the same drawing."""
+    if any(d.code == CODE for d in doc.diagnostics) or len(mesh.region_names) < 2 or int(arguments.get("element_order", 1)) != 1 or _even(solution.temperature):
+        return False
+    (entry,) = doc.si["physics"].values()
+    held = {tag: mesh.boundary_edges[tag] for tag in entry.get("prescribed_temperature") or {} if tag in mesh.boundary_edges}
+    T = np.atleast_2d(np.asarray(solution.temperature, dtype=float))
+    given = arguments["thermal_conductivity"]
+    swept = None
+    if getattr(solution, "coordinate_system", "cartesian") == "axisymmetric":
+        swept = 2.0 * np.pi * np.asarray(mesh.nodes, dtype=float)[np.asarray(mesh.triangles), 0].mean(axis=1)
+    beside = Beside(mesh, held, _conducts(mesh, given, T[-1]), swept)
+    if not beside:
+        return False
+    nothing, found = np.zeros(mesh.num_nodes), None
+    source = arguments.get("heat_source_density") if source is None else source
+    times = np.asarray(arguments["time"], dtype=float) if capacity is not None else None
+    cofactors, factor = beside.contacts._gradients()
+    size = beside.volumes / beside.swept
+    for k in range(1 if times is None else len(times) - 1):
+        now = T[0 if times is None else k + 1]
+        at = None if times is None else k
+        corner = now[beside.contacts.cells]
+        slope = np.einsum("tad,ta->td", cofactors, corner[:, 1:] - corner[:, :1]) * factor / size[:, None]
+        conducts = _conducts(mesh, given, now)
+        flux = -(conducts[:, None] * slope if conducts.ndim == 1 else np.einsum("tij,tj->ti", conducts, slope))
+        rates = [r for r in (_rate(solution, name, at) for name in _FLAT) if r is not None]
+        generated = _rate(solution, "generated_heat_rate", None if at is None else k + 1)
+        heat = source(0.5 * (times[k] + times[k + 1])) if callable(source) else source
+        share = beside.at(conducts, flux, generated=generated, source=_each(mesh, heat), outward=sum(rates, nothing),
+                          reaction=_rate(solution, "reaction_heat_rate", at),
+                          **({} if at is None else {"stored": _rate(solution, "heat_storage_rate", k), "capacity": _each(mesh, capacity)}))
+        if share is not None and (found is None or share[0] > found[0]):
+            found = share
+    return tell(doc, found)
+
+
+def among_solids(doc, mesh, arguments, solution) -> bool:
+    """Judge the solids of a conjugate heat ``solution`` of galerkin in 3D, which meet beside the fluid, and add the warning to
+    ``doc``; whether it was told. What the fluid carries is no part of it: only what the solids bring to a contact is read."""
+    if _even(solution.temperature):
+        return False
+    held = {tag: mesh.tagged_faces[tag] for tag in arguments["prescribed_temperature"] if tag in mesh.tagged_faces}
+    conducts = _each(mesh, arguments["thermal_conductivity"])
+    beside = Beside(mesh, held, conducts)
+    if not beside:
+        return False
+
+    def nodal(name):
+        """(N,) W at the vertices: half of what the middle of an edge has belongs to each of its ends."""
+        rate = getattr(solution, name)
+        if rate is None:
+            return np.zeros(mesh.num_nodes)
+        out = np.array(rate, dtype=float)[:mesh.num_nodes]
+        if solution.edges is not None:
+            np.add.at(out, np.asarray(solution.edges), 0.5 * np.asarray(rate, dtype=float)[mesh.num_nodes:, None])
+        return out
+    return tell(doc, beside.at(conducts, solution.heat_flux, generated=nodal("generated_heat_rate"),
+                               source=_each(mesh, arguments["heat_source_density"]), reaction=nodal("reaction_heat_rate"),
+                               outward=nodal("outward_prescribed_heat_rate") + nodal("outward_convective_heat_rate")))
+
+
 def tell(doc, found, moved=None) -> bool:
     """Add the warning for ``found`` of ``Watch.judge`` to ``doc``; whether it was. ``moved``: ``(region, K, K, K, K)``, a body, its mean
     temperature in the answer and with the contact open, and the highest temperature in both. Without it the share has to be above
@@ -337,10 +502,11 @@ def tell(doc, found, moved=None) -> bool:
     share, one, other, at, name, body = found
     (entry, _p), = doc.si["physics"].items()
     who = f"two parts of {one}" if one == other else f"{one} and {other}"
-    what = "Draw them so that they overlap or share a face there, or leave a gap between them"
+    how, side = ("only along an edge or at a point", "face") if len(at) == 3 else ("at a point only", "side")
+    what = f"Draw them so that they overlap or share a {side} there, or leave a gap between them"
     if name is not None:
         who = f"{one} and the fixed temperature {name}"
-        what = "Let the fixed temperature take a face of it there, or end before it"
+        what = f"Let the fixed temperature take a {side} of it there, or end before it"
     if moved is not None:
         region, mean, opened, highest, highest_open = moved
         why = (f"with the contact open, on the same mesh, {region} would be at {opened:.5g} K on the mean and not {mean:.5g} K, and the "
@@ -352,7 +518,7 @@ def tell(doc, found, moved=None) -> bool:
     else:
         why = f"{'about all' if share > 0.95 else f'about {100 * share:.2g} %'} of the heat that one of them exchanges goes over it"
     report_late(doc, Diagnostic(CODE, f"physics.{entry}", (
-        f"{who} meet only along an edge or at a point near ({', '.join(f'{float(v):.4g}' for v in at)}) m. Such a contact has no area "
+        f"{who} meet {how} near ({', '.join(f'{float(v):.4g}' for v in at)}) m. Such a contact has no area "
         f"for heat to pass, but the elements let it through, by an amount that depends on the mesh: {why}. Do not use the temperatures "
         f"of this answer. {what}")))
     return True

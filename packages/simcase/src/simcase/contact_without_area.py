@@ -73,14 +73,17 @@ class Contacts:
         self.first, self.second = order[same], order[same + 1]                            # side numbers, ``corners`` to a cell
         self._kept, self._sorted, self._bodies, self._slopes, self._level = {}, {}, {}, None, None
         self._ends = {}
-        #: the sides of the terminals of a mesh of tetrahedra, as ``side_keys``, where they are known; otherwise a side whose corners all lie
+        #: the sides of the terminals, as ``side_keys``, where they are known; otherwise a side whose corners all lie
         #: on terminals is taken for one, which in a body one cell thick can be a side between two of them
         self.terminal_sides = None
 
     def side_keys(self, faces):
-        """(F,) one number for each of ``faces`` (F, 3), whatever the order of its nodes."""
-        faces = np.sort(np.asarray(faces, dtype=np.int64).reshape(-1, 3), axis=1)
-        return (faces[:, 2] * self.n + faces[:, 1]) * self.n + faces[:, 0]
+        """(F,) one number for each of ``faces`` (F, 3), or edges (F, 2) of a plane mesh, whatever the order of its nodes."""
+        faces = np.sort(np.asarray(faces, dtype=np.int64).reshape(-1, self.corners - 1), axis=1)
+        out = faces[:, -1]
+        for k in range(self.corners - 3, -1, -1):
+            out = out * self.n + faces[:, k]
+        return out
 
     def at(self, joined=None, joining=None):
         """``[(keys, width, label, mine, broken, rows)]`` of what the cells ``joined`` leave open, which the cells ``joining`` may

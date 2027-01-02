@@ -393,6 +393,8 @@ def run_transient_region_thermal(doc, verbose=True, *, mesh_limits=None):
             raise newton_refusal(name, PHYSICS, newton, tables=tables) from exc
         raise ValueError(f'physics.{name} ({PHYSICS}): {exc}') from exc
     solve_seconds = time.perf_counter()-started
+    from . import heat_contact
+    heat_contact.flat(doc, mesh, arguments, solution, capacity=arguments['volumetric_heat_capacity'])
     covered = covered_shapes(h, mesh)
     printed = (doc.summary(), f'mesh: {mesh.num_nodes} nodes, {len(mesh.triangles)} triangles, '
                f'regions {mesh.region_names}',

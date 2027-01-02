@@ -1247,7 +1247,8 @@ def run_region_thermal(doc, verbose=True, *, mesh_limits=None, prepared=None, el
     convection_corner.flag(doc, mesh, arguments, solution.temperature, axisymmetric)
     if doc.canonical_json(separators=(',', ':')) != calculation_json:
         raise ValueError('thermal calculation inputs changed during the solve')
-    from . import conductivity_resolution, source_resolution
+    from . import conductivity_resolution, heat_contact, source_resolution
+    heat_contact.flat(doc, mesh, arguments, solution)
     source_resolution.flag(doc, mesh, arguments, solution.temperature)
     if element_source is not None and not axisymmetric:
         _flag_coupled_source(doc, mesh, arguments, solution.temperature, element_source)

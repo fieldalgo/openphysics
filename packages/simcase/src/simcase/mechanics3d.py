@@ -1217,7 +1217,8 @@ def _solve(doc, mesh, route, built, t_mesh, verbose, temperature=None, force=Non
     except ValueError as exc:               # every solver refusal reaches run coded, its sentence kept
         raise DocumentError(f"physics.{name}: the steady heat solve failed: {exc}", path=f"physics.{name}",
                             code="E-CONTRACT") from exc
-    from . import convection_corner, source_resolution
+    from . import convection_corner, heat_contact, source_resolution
+    heat_contact.Watch(heat_mesh, t3.prescribed_faces(doc, mesh, built), heat.thermal_conductivity, heat_kwargs).steady(doc, heat, how)
     source_resolution.flag(doc, heat_mesh, heat_kwargs, heat.temperature)    # the checks of thermal.steady3d, unchanged
     convection_corner.flag(doc, heat_mesh, heat_kwargs, heat.temperature)
     if not np.isfinite(heat.temperature).all():
@@ -1392,7 +1393,7 @@ def _solve_p2(doc, mesh, route, built, t_mesh, verbose):
     mesh3d_locking.warn(doc, quadratic, fixed, THIN_PLATE)
     heat_mesh, heat_kwargs, by_key = heat_inputs(doc, mesh, built)
     check_anchors(doc, heat_mesh, route, heat_kwargs)
-    heat_kwargs = heat_inputs_p2(doc, mesh, built, quadratic, heat_kwargs)
+    linear_kwargs, heat_kwargs = heat_kwargs, heat_inputs_p2(doc, mesh, built, quadratic, heat_kwargs)
     mech_kwargs = mechanics_inputs(doc, mesh, fixed)
     t_mesh += time.perf_counter() - t0
     t0 = time.perf_counter()
@@ -1404,7 +1405,10 @@ def _solve_p2(doc, mesh, route, built, t_mesh, verbose):
     if not np.array_equal(heat.quadratic_mesh.nodes, quadratic.nodes):
         raise RuntimeError("the heat solve's ten-node space differs from the solid's")
     temperature = np.asarray(heat.full_temperature)
-    from . import convection_corner
+    from . import convection_corner, heat_contact
+    watch = heat_contact.Watch(heat_mesh, t3.prescribed_faces(doc, mesh, built), heat.thermal_conductivity, linear_kwargs)
+    if watch:                                          # a contact is opened with linear elements, and judged by them
+        watch.steady(doc, solve_steady_heat_3d(heat_mesh, **linear_kwargs, **how), how, answer=heat.temperature)
     convection_corner.flag(doc, heat_mesh, heat_kwargs, temperature, midpoint=convection_corner.midpoints(
         quadratic.edges, mesh.num_nodes, temperature))
     if not np.isfinite(temperature).all():
