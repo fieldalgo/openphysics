@@ -4970,6 +4970,10 @@
   - **원인:** "불규칙한 메시의 최대 절점 오차이며, 모자라는 까닭은 가려내지 못했습니다."
   - **다음 조치:** 문서에 없음
   - **영향:** 3D 구성 요소의 정상 열 후 열응력(`mechanics.thermoelastic3d`): 확립되지 않음: "P1 e_σ ≥ 0.8, e_u ≥ 1.7"
+- **항목** ([얇은 부품의 좌굴](../packages/simcase/mechanics_thermoelastic3d.md#얇은-부품의-좌굴)): 검사: TW3 얇은 곳이 없을 때의 비용; 사례: 블록과 3 mm 두께의 띠; 문턱: 다시 풀지 않음; 실행의 2 %; 측정: 다시 풀지 않음; `element_order` 2에서 0.2–0.4 %, **선형 사면체에서 2.0–7.3 %(4–200 ms): 등록했으나 미충족**
+  - **원인:** "바깥 면마다 안으로 광선을 따라가는 데 몇 밀리초가 걸리는데"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 3D 구성 요소의 정상 열 후 열응력(`mechanics.thermoelastic3d`): 확립되지 않음: "TW3 얇은 곳이 없을 때의 비용"
 
 ### [mechanics_transient_thermoelastic3d.md](../packages/simcase/mechanics_transient_thermoelastic3d.md)
 

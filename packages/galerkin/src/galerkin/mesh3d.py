@@ -75,7 +75,7 @@ _CHUNK = 1 << 16
 _BUCKET_FACES = 1 << 24
 
 
-def _sorted_triple(a, b, c):
+def sorted_triple(a, b, c):
     """Smallest, middle and largest of three int64 arrays, elementwise."""
     lo = np.minimum(np.minimum(a, b), c)
     hi = np.maximum(np.maximum(a, b), c)
@@ -106,7 +106,7 @@ def _single_slots(tets, num_nodes, table, chunk=None, bucket_faces=None):
             t = np.asarray(tets[start:start + chunk], dtype=np.int64)
             index = np.arange(start, start + len(t), dtype=np.int64)
             for k in range(len(table)):
-                lo, mid, hi = _sorted_triple(t[:, table[k, 0]], t[:, table[k, 1]], t[:, table[k, 2]])
+                lo, mid, hi = sorted_triple(t[:, table[k, 0]], t[:, table[k, 1]], t[:, table[k, 2]])
                 inside = (lo >= low) & (lo < high)
                 keys.append(((lo[inside] - low) * n + mid[inside]) * n + hi[inside])
                 slots.append(4 * index[inside] + k)

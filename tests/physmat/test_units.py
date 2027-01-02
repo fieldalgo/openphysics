@@ -1314,9 +1314,10 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # 333 until then.
     # W-CHANNEL-DEFORMED of a multiphysics document (a part that deforms the passage of its fluid): 474 and 334 until then.
     # W-PEAK-BETWEEN-TIMES of a transient multiphysics study (a stress peak outside the saved times): 475 and 335 until then.
-    assert len(codes) == 476
+    # W-THERMAL-BUCKLING of mechanics.thermoelastic3d (a thin part that buckles below its temperature): 476 and 336 until then.
+    assert len(codes) == 477
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 66
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 336
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 337
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 74
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])

@@ -496,6 +496,8 @@ simcase run examples/simcase/multiphysics_coolant_pressure3d.json -o coolant-pre
   [`element_order` 2](#10절점-사면체로-푸는-구조)를 주십시오.
 - 구조의 요약에 `fluid_load`가 있습니다: 힘(모든 고체의 합이라 마주 보는 벽끼리는 지워짐), 유동의 압력, 마찰,
   `system_gauge_pressure`가 차지하는 몫, 통로 폭의 가장 큰 변화입니다.
+- **얇은 벽은 좌굴할 수 있습니다.** 움직이지 않는 지지 사이에서 더워질 때입니다. `W-THERMAL-BUCKLING`이 유체의 힘을 그대로 둔 채
+  좌굴하는 온도 변화를 알립니다([얇은 부품의 좌굴](mechanics_thermoelastic3d.md#얇은-부품의-좌굴)).
 
 코드보다 먼저 정한 검사 P1~P12입니다
 ([`tests/simcase/test_multiphysics_fluid_force3d.py`](../../../../../../tests/simcase/test_multiphysics_fluid_force3d.py),
