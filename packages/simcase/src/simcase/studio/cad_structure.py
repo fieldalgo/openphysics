@@ -1034,7 +1034,12 @@ def _angle(a, b):
 
 class NormalRefused(ValueError):
     """Contact triangles whose normals leave them by more than ``MESH_FOLLOWS`` over more than ``MESH_FOLLOWS_SHARE``
-    of a CAD face's contact area (section 11.8), found before the solve, when the engine asks the normals."""
+    of a CAD face's contact area (section 11.8), found before the solve, when the engine asks the normals: ``params``
+    the refusal's ``{"pair", "face", "angle_deg", "share"}`` (``contact_mesh``, section 11.9)."""
+
+    def __init__(self, message, params):
+        super().__init__(message)
+        self.params = params
 
 
 #: the largest angle, in rad, between a contact point's normal and the engine's face normal there that counts as the
@@ -1072,7 +1077,10 @@ def contact_normals(inputs, mesh, contact):
         rough = rough or any(f.get("surface", "plane") != "plane" for f in faces)
     x = np.asarray(mesh.nodes, dtype=float)[tri]
     area = 0.5 * np.linalg.norm(np.cross(x[:, 1] - x[:, 0], x[:, 2] - x[:, 0]), axis=1)
-    groups = [rows == r for r in np.unique(rows)]
+    kept = np.unique(rows)
+    groups = [rows == r for r in kept]
+    names = [faces[r]["face"] if 0 <= r < len(faces) else (faces[0]["face"] if len(faces) == 1 else None)
+             for r in kept]
     seen = dict(delta=0.0, share=0.0, beyond=0.0, angles=np.zeros(len(tri)))
 
     def normals(points, facet_normals, faces):
@@ -1092,11 +1100,13 @@ def contact_normals(inputs, mesh, contact):
         shares = [float(area[g & beyond].sum() / max(area[g].sum(), 1e-300)) for g in groups]
         seen["beyond"] = max(shares, default=0.0)
         if seen["beyond"] > MESH_FOLLOWS_SHARE:
-            worst = int(np.argmax(off))
-            raise NormalRefused(f"the mesh does not follow the CAD face at {tag}: on {100 * seen['beyond']:.3g}% of its "
-                                f"contact area the normal is more than {math.degrees(MESH_FOLLOWS):.3g} degrees from "
-                                f"the triangles' (up to {math.degrees(off[worst]):.3g}); give that face a smaller "
-                                "mesh size")
+            k = int(np.argmax(shares))
+            angle = math.degrees(float(seen["angles"][groups[k]].max()))
+            face = names[k]
+            raise NormalRefused(f"the mesh does not follow face {face or tag} of {tag}: on {100 * shares[k]:.3g}% of "
+                                f"its contact area the normal is more than {math.degrees(MESH_FOLLOWS):.3g} degrees "
+                                f"from the triangles' (up to {angle:.3g}); give that face a smaller mesh size",
+                                dict(pair=tag, face=face, angle_deg=angle, share=shares[k]))
         return out
     normals.takes_faces = True
     return normals, rough, seen
@@ -1395,9 +1405,9 @@ def _solve_contact(mesh, inputs, el, report, lifted=None):
     except ContactRefused as exc:
         return _contact_refusal(exc, check["unknowns"])
     except NormalRefused as exc:
-        # section 11.8, before the solve: a normal that leaves the face its point is on
-        return dict(ok=False, code="CAD_STRUCTURE", refused=f"The contact solve failed its checks: {exc}.",
-                    params=dict(reason="contact"))
+        # sections 11.8 and 11.9, before the solve: the mesh does not follow a CAD face of the contact
+        return dict(ok=False, code="CAD_STRUCTURE", refused=f"The contact cannot be solved on this mesh: {exc}.",
+                    params=dict(reason="contact_mesh", **exc.params))
     except ValueError as exc:
         return _elastic_refusal(exc)
     if lifted is None:

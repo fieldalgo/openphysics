@@ -406,8 +406,8 @@ def test_the_checks_refuse_the_wrong_answers_a_review_gave():
 def test_the_pin_solved_with_the_normals_before_the_fix_is_refused(native, monkeypatch):
     """Section 11.8 catches a wrong normal that the weighted gap cannot: the pin of
     test_a_pin_touching_a_cylinder_and_a_plane_takes_each_faces_normal given one cylinder fitted to its whole contact
-    on every face (the floor's normals tilted up to 86 degrees, as before the fix) is refused with reason contact
-    before the solve: its normals leave the floor's triangles by up to 67 degrees, beyond MESH_FOLLOWS (60) on 6.25 %
+    on every face (the floor's normals tilted up to 86 degrees, as before the fix) is refused with reason contact_mesh
+    (section 11.9), naming the pair, the face, the largest angle and the share, before the solve: its normals leave the floor's triangles by up to 67 degrees, beyond MESH_FOLLOWS (60) on 6.25 %
     of the contact's area, over MESH_FOLLOWS_SHARE (5 %)."""
     import json
     import numpy as np
@@ -448,8 +448,11 @@ def test_the_pin_solved_with_the_normals_before_the_fix_is_refused(native, monke
         return original_normals(inputs, mesh, contact)
     monkeypatch.setattr(cad_structure, "contact_normals", everywhere)
     wrong = cad_study.solve(payload[0], payload[1])
-    assert "does not follow the CAD face" in (wrong.get("refused") or ""), wrong.get("refused")
-    assert wrong.get("code") == "CAD_STRUCTURE" and (wrong.get("params") or {}).get("reason") == "contact", \
+    assert "does not follow face" in (wrong.get("refused") or ""), wrong.get("refused")
+    params = wrong.get("params") or {}
+    assert list(params) == ["reason", "pair", "face", "angle_deg", "share"], params
+    assert params["pair"] == "~body3|body8" and 60 < params["angle_deg"] < 90 and 0.05 < params["share"] <= 1, params
+    assert wrong.get("code") == "CAD_STRUCTURE" and params.get("reason") == "contact_mesh", \
         {k: wrong.get(k) for k in ("code", "params", "refused")} | {"contacts": (wrong.get("values") or {}).get("contacts")}
 
 def test_a_structural_study_listing_both_bodies_solves_the_contact(native):
@@ -596,8 +599,10 @@ def test_each_point_takes_the_normal_of_the_face_the_engine_names():
     # a floor triangle given the wall's fit (one surface for both faces) is refused
     wrong = dict(contact, faces=[contact["faces"][0], dict(contact["faces"][0], face="f")])
     normals, _, _ = cad_structure.contact_normals(None, mesh, wrong)
-    with pytest.raises(cad_structure.NormalRefused):
+    with pytest.raises(cad_structure.NormalRefused) as refused:
         normals(mid, facet, np.arange(len(tri)))
+    assert refused.value.params["face"] == "f" and refused.value.params["share"] == 1.0
+    assert refused.value.params["angle_deg"] == pytest.approx(90.0)
 
 
 def pin_in_hole(order, two=False):
