@@ -1954,6 +1954,39 @@ def build():
             "(alpha = atan(0.5 / 3) = 9.462 degrees), so normal_force_n sin(alpha) equals the load, N = P / "
             "sin(alpha). Each run lists its cone and cylinder.")})
 
+    # CT37: needle triangles at a whole cone's tip (the fifth review, the coordinator, 2027-01-02), registered before
+    # the fix: a known load of 1.8 N on the collar's top, N sin(alpha) = P
+    steps37 = []
+    for fixture, radius, height in (("needle_cone", 0.3, 2.0), ("slender_cone_wide", 0.5, 3.0)):
+        half = math.atan(radius / height)
+        steps37 += [{"op": "start", "fixture": fixture}, *steel2, cond("fixed", [rv("body3", "side/e0")]),
+                    cond("displacement", [rv("body6", "side/q-e1")], dx=0.0, dz=0.0),
+                    cond("force", [rv("body6", "side/q-e2")], fx=0, fy=-1.8, fz=0)]
+        steps37 += [{"op": "run", "label": f"{fixture}-o{order}", "interface": contact("body6", "body3"),
+                     "study": study(order), "h_mm": 1.0,
+                     "surfaces": [cone([0, 0, 0], [0, 1, 0], math.degrees(half)),
+                                  cylinder([0, 0, 0], [0, 1, 0], radius)],
+                     "expect": {"contacts": {"~body3|body6": {"normal_force_n": {"value": 1.8 / math.sin(half),
+                                                                                 "tol": {"rel": PATCH}}}},
+                                **statics30("~body3|body6", "body6", 1, math.sin(half)),
+                                "reaction_balances_load": {"support": "fixed", "axis": 1, "tol": {"rel": PATCH}}}}
+                    for order in (1, 2)]
+    cases.append({
+        "id": "CT37", "criteria": [2, 4], "status": "wired",
+        "title": "Needle triangles at a whole cone's tip: N = P / sin with a known load of 1.8 N",
+        "start": "needle_cone", "steps": steps37, "expect_text": (
+            "Whole cones revolved through 360 degrees, tip down in a conical seat 4 mm wider than the cone (its outer "
+            "radius the cone's radius plus 4 mm), the seat's bottom held, the collar's side held by dx = dz = 0, a "
+            "force of 1.8 N down on the collar's top, the cone the slave; order 1 and 2 at h 1 mm with the default "
+            "curve tolerance, so the triangles at the tip are needles. A cone of radius 0.3 mm and 2 mm long with a "
+            "collar of radius 0.3 mm from y = 2 to 4 mm (body3: r 0 to 4.3 mm, y -1 to 2 mm), alpha = atan(0.3 / 2) "
+            "= 8.531 degrees; and CT36's cone, radius 0.5 mm and 3 mm long with its collar from y = 3 to 3.5 mm, in "
+            "a seat r 0 to 4.5 mm, y -1 to 3 mm, alpha = 9.462 degrees. It must solve. Statics, within 1e-9: the "
+            "contact's force on the cone along y equals the load, the held bottom's reaction the total load, and "
+            "normal_force_n is 1.8 N / sin(alpha) (12.135 N and 10.955 N), the true normal's component along y being "
+            "sin(alpha) on the whole cone. Each run lists its cone and cylinder, so every_contact_run checks the "
+            "force with the true normal.")})
+
     return cases, lame, beams
 
 
@@ -1998,6 +2031,11 @@ def fixtures():
         "small_fillet_pin": filleted_pin(0.04, radius=3.0, floor=2.0, depth=4.0, above=2.0, outer=6.0),
         "slender_cone": revolved([(0, -1), (1.5, -1), (1.5, 3), (0.5, 3), (0, 0)], [(0, 0), (0.5, 3), (0.5, 3.5),
                                                                                      (0, 3.5)], angle=360),
+        "needle_cone": revolved([(0, -1), (4.3, -1), (4.3, 2), (0.3, 2), (0, 0)], [(0, 0), (0.3, 2), (0.3, 4),
+                                                                                  (0, 4)], angle=360),
+        "slender_cone_wide": revolved([(0, -1), (4.5, -1), (4.5, 3), (0.5, 3), (0, 0)], [(0, 0), (0.5, 3),
+                                                                                        (0.5, 3.5), (0, 3.5)],
+                                      angle=360),
         "quarter_column": quarter_column(),
         "quarter_washer": quarter_washer(),
         "bridged_blocks": bridged_blocks(),
