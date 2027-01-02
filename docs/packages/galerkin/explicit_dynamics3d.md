@@ -932,7 +932,7 @@ UW, 2026-12-24, version 2 and its review) names that case; it changes no result.
     warn; so does SC8(a).
   - **When the plates meet node on face, the contact holds them.** If a node of one body lies on the other's face
     where they cross (XW1 at offset 0), that node pairs and the edges at it are not checked. The pairs hold: the true
-    overlap stays at 0 to 0.14 mm, any node or point along an edge of one plate inside the other. With contact
+    overlap is 0 to 0.14 mm at the end of the run (a review: at most 0.2 mm at any time), any node or point along an edge of one plate inside the other. With contact
     switched off the same plates overlap by 2.0 mm, so the measure does see a passage.
   - **Corrected 2027-01-02: the old record was a wrong measure.** Until then this page said the plates at offset 0
     sink 1.4 to 1.8 mm into each other without a warning. That number was the lowest node of the upper plate

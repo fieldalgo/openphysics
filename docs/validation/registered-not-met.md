@@ -1358,8 +1358,8 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "Next: a mortar formulation is the remedy the literature gives (Puso and Laursen 2004); it is not planned now."
   - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "6.39 %"
 - **Item** ([Validation of contact between deformable bodies](../packages/galerkin/explicit_dynamics3d.md#validation-of-contact-between-deformable-bodies)): D8; Check: a rigid sphere smaller than the faces (0.1 m cube, 0.05 m cells, R = 0.02 m pressed 0.02 m); Criterion: a: the force within 25 % of the node-resolved mesh (0.05/8 m cells); b: no ContactResolutionWarning; Measured: a: **registered, not met**, 2,693 N against 913 N; b: the setup-time size warning this meant is gone (faces are checked). **Registered, not met** as written: a ContactResolutionWarning does fire, once, on the sphere's tag. It is the run-time patch warning added later (a curved patch below about five nodes across), and it is right here: the force is 2.9 times the resolved one (corrected 2027-01-02; this row said before that the warning was removed)
-  - **Cause:** "a ContactResolutionWarning does fire, once, on the sphere's tag"
-  - **Next action:** not documented
+  - **Cause:** "one face point carries the whole indentation"
+  - **Next action:** "Next: refine the faces to edges of at most half the radius, as Limits says."
   - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "2,693 N against 913 N"
 - **Item** ([Validation of contact between deformable bodies](../packages/galerkin/explicit_dynamics3d.md#validation-of-contact-between-deformable-bodies)): D11; Check: seven injected defects; Criterion: each caught by its criterion; Measured: five caught; **registered, not met** for (d) and (f), below
   - **Cause:** "without the pair term the injected run's step is not cut, and at D7's instant no pair is closed, so D7 sees only the element bound"
