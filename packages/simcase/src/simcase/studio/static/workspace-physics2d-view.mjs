@@ -284,7 +284,8 @@ export function createPhysics2dView(ctx){
   return left;
  }
  function edit(fn,announce=''){
-  try{const next=keeper.edited(fn,doc);adapterFor(next);doc=next;message=[announce,keeper.dropped()].filter(Boolean).join(' ');replaced=null;check();}   // an edit: the model replaced before stays gone
+  // announce: words, or a function that gives them once fn has made the edit (what it removed)
+  try{const next=keeper.edited(fn,doc);adapterFor(next);doc=next;message=[typeof announce==='function'?announce():announce,keeper.dropped()].filter(Boolean).join(' ');replaced=null;check();}   // an edit: the model replaced before stays gone
   catch(e){editFailures++;say(e.message,'error');render();}
  }
  const record=()=>viewed===null?null:records[viewed];
