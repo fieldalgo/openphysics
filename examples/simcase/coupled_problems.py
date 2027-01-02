@@ -61,7 +61,7 @@ def developed(fields, points, speed_axis, weight, wall, conductivity, capacity, 
 def heated_tube(document, results):
     at, w = np.polynomial.legendre.leggauss(6)
     r, turn = (at + 1)/2*1e-3, np.arange(24)*np.pi/12 + 0.1
-    ring = lambda radius: np.column_stack([radius*np.cos(turn), radius*np.sin(turn), np.full(24, 10e-3)])  # noqa: E731
+    ring = lambda radius: np.column_stack([radius*np.cos(turn), radius*np.sin(turn), np.full(24, 10e-3)])
     points, weight = np.vstack([ring(x) for x in r]), np.repeat(w/2*1e-3*r*np.pi/12, 24)
     heat, mixed, wall = developed(results["cooling"].arrays(), points, 2, weight, ring(1e-3), 0.6, 4.1e6, 1.5e-3)
     solid = results["structure"].arrays()
@@ -110,13 +110,13 @@ CASES = {
         "hoop stress on the axis": (-38.690, "MPa", 0.03)}, {"": "0.3 mm"}),
     "heated_tube": (heated_tube, {
         "Nusselt number": (4.364, "", 0.02), "hoop stress inside, per degree": (420.42, "psi/K", 0.04),
-        "hoop stress outside, per degree": (-194.58, "psi/K", 0.04)}, {"": "0.45 mm", "bore": "0.25 mm"}),
+        "hoop stress outside, per degree": (-194.58, "psi/K", 0.04)}, {"": "0.35 mm", "bore": "0.19 mm"}),
     "pressure_tube": (pressure_tube, {
         "displacement of the bore": (0.0078666, "in", 0.01), "hoop stress inside": (50000.0, "psi", 0.03),
         "hoop stress half way": (27778.0, "psi", 0.03), "hoop stress outside": (20000.0, "psi", 0.03),
         "radial stress half way": (-7778.0, "psi", "900")}, {"": "8 mm"}),
     "water_cooled_conductor": (water_cooled_conductor, {
-        "Nusselt number": (3.608, "", 0.03), "current": (68.050, "A", 0.02)}, {"": "0.35 mm"}),
+        "Nusselt number": (3.608, "", 0.03), "current": (68.050, "A", 0.02)}, {"": "0.25 mm"}),
 }
 
 
