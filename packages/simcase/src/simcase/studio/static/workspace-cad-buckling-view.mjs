@@ -15,7 +15,7 @@ import {fitMapCanvas,mountStructureResults} from './workspace-cad-structure-resu
 import {downloadText,exportName} from './workspace-cad-sweep-results.mjs';
 import {SHAPE_FRACTION,modeSurface,modePositions,motionPhase,reducedMotion} from './workspace-cad-modes.mjs';
 import {stopModeMotion} from './workspace-cad-modes-view.mjs';
-import {BUCKLING_FACTOR,BUCKLING_WHAT,bucklingCsv,bucklingResultNotes,bucklingRows,factorMeaning,factorNumber,stressWords} from './workspace-cad-buckling.mjs';
+import {BUCKLING_WHAT,bucklingCsv,bucklingResultNotes,bucklingRows,factorMeaning,factorNumber,stressWords} from './workspace-cad-buckling.mjs';
 
 /** The record as the modes drawing reads it: the buckling shapes where a modes record has its mode shapes. */
 export const shapesAsModes=record=>({...record,surface:{...record.surface,mode_shapes:record.surface?.buckling_shapes}});
@@ -43,7 +43,7 @@ export function stopBucklingMotion(){if(moving){moving.stop();moving=null;}}
  * Mount the result of one buckling record in `host`. state keeps, per run, the shape shown, its drawn size and whether it
  * moves (state.shape, state.size, state.moving) and the prestress's own view state. options: word, render, title, stale.
  */
-export function mountBucklingResults(host,record,state,{word,render=()=>{},title='',stale=null,win=globalThis}){
+export function mountBucklingResults(host,record,state,{word,render=()=>{},title='',stale=null,win=globalThis,curved=null}){
  const el=(tag,props={},...children)=>{const n=document.createElement(tag);for(const [k,v] of Object.entries(props)){if(k==='dataset')Object.assign(n.dataset,v);else if(k in n)n[k]=v;else n.setAttribute(k,v);}n.append(...children);return n;};
  const key=record.run??'run',lang=word('en','ko'),name=b=>cadBodyName(record.document,b);
  state.shape??={};state.size??={};state.moving??={};state.viewers??={};state.prestress??={};
@@ -55,18 +55,19 @@ export function mountBucklingResults(host,record,state,{word,render=()=>{},title
  // the table: the factor and its meaning first; the stress beside it with less weight (section 17.6: it can move much with
  // the mesh where it stands, the factor hardly)
  const table=el('table',{className:'cad-buckling-table'},el('caption',{},word('Load factors, lowest first','하중 배수, 낮은 것부터')));
- table.append(el('tr',{},...[word('Factor','배수'),word('Load factor','하중 배수'),word('What it means','뜻'),word('Largest stress at that load','그 하중에서 가장 큰 응력'),''].map(h=>el('th',{scope:'col'},h))));
+ // the sentence and the Show shape button stand under the factor, in its cell, so that factor, sentence and stress are
+ // seen in a narrow panel without scrolling sideways
+ table.append(el('tr',{},...[word('Factor','배수'),word('Load factor and what it means','하중 배수와 그 뜻'),word('Largest stress at that load','그 하중에서 가장 큰 응력')].map(h=>el('th',{scope:'col'},h))));
  for(const r of rows){
-  const meaning=el('td',{className:r.factor<1?'cad-buckling-below':''});cadText(meaning,factorMeaning(r.factor));
+  const meaning=el('span',{className:`cad-buckling-meaning${r.factor<1?' cad-buckling-below':''}`});cadText(meaning,factorMeaning(r.factor));
   const pick=maps?el('button',{type:'button',dataset:{factor:String(r.n)},'aria-pressed':String(ownsCentre('buckling',key)&&r.n-1===shown)},word('Show shape','모양 보기')):'';
   if(pick)pick.onclick=()=>{state.shape[key]=r.n-1;stopModeMotion();claimCentre({kind:'buckling',key,map:`buckling_${r.n}`});render();};
   table.append(el('tr',{dataset:{factor:String(r.n)},className:r.factor<1?'validation-warning':''},el('td',{},String(r.n)),
-   el('td',{translate:false,className:'cad-buckling-factor'},el('strong',{},factorNumber(r.factor,lang))),meaning,
-   el('td',{translate:false,className:'cad-buckling-stress muted'},stressWords(r.stress_pa,lang)),el('td',{},pick)));
+   el('td',{className:'cad-buckling-factor'},el('strong',{translate:false},factorNumber(r.factor,lang)),meaning,...pick?[el('span',{className:'cad-buckling-pick'},pick)]:[]),
+   el('td',{translate:false,className:'cad-buckling-stress muted'},stressWords(r.stress_pa,lang))));
  }
  box.append(el('div',{className:'table-scroll',tabIndex:0,role:'region','aria-label':word('Load factors table','하중 배수 표')},table));
- {const p=el('p',{className:'cad-buckling-one-factor'});cadText(p,BUCKLING_FACTOR);box.append(p);}
- for(const n of bucklingResultNotes(record,name)){const p=el('p',{className:`cad-buckling-note${n.warn?' validation-warning':''}`,dataset:{note:n.key}});cadText(p,n);box.append(p);}
+ for(const n of bucklingResultNotes(record,name,{curved})){const p=el('p',{className:`cad-buckling-note${n.warn?' validation-warning':''}`,dataset:{note:n.key}});cadText(p,n);box.append(p);}
  const exportNote=el('span',{className:'cad-export-note',role:'status'});
  const csv=el('button',{type:'button',className:'cad-buckling-csv'},word('Load factors (CSV)','하중 배수 (CSV)'));
  csv.onclick=()=>{downloadText(bucklingCsv(record),exportName(record,'csv'));cadText(exportNote,{en:'Saved the load factors.',ko:'하중 배수를 저장했습니다.'});};

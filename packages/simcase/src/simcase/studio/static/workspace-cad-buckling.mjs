@@ -267,10 +267,11 @@ export function equalFactors(record,rel=1e-4){
  * straight edges of section 17.4; the structural record's warnings as the engine words them; conditions that took no part.
  * `name(body)` gives a body's name as the page shows it.
  */
-export function bucklingResultNotes(record,name=b=>String(b)){
+export function bucklingResultNotes(record,name=b=>String(b),{curved=null}={}){
  const v=record?.values??{},out=[],w=v.warnings??[];
- out.push({key:'factor',en:'A load factor is the number the study\'s loads, all of them together and the weight included, are multiplied by when the part buckles. The lowest is the one that matters: the others are other shapes at higher loads.',
-  ko:'하중 배수는 부품이 좌굴할 때 스터디의 하중 전체(무게 포함)에 곱해지는 수입니다. 가장 낮은 것이 중요하며, 나머지는 더 높은 하중에서의 다른 모양입니다.'});
+ // one note of what a factor is (it used to stand beside a second, nearly the same)
+ out.push({key:'factor',en:'A load factor multiplies every load of the study together, its weight included: the part buckles when all of them reach that many times their values. The lowest is the one that matters: the others are other shapes at higher loads.',
+  ko:'하중 배수는 스터디의 모든 하중에 무게까지 함께 곱해집니다. 모든 하중이 그 배수만큼 커졌을 때 부품이 좌굴합니다. 가장 낮은 것이 중요하며, 나머지는 더 높은 하중에서의 다른 모양입니다.'});
  const below=w.find(x=>x.code===BELOW_LOAD);
  if(below){const f=below.params.factor;
   out.push({key:'below_load',warn:true,en:`The part buckles under less than the loads given: the first factor is ${factorNumber(f)}, so it buckles when the loads reach ${factorNumber(f)} times their values. The answer is still the answer: reduce the loads or stiffen the part.`,
@@ -280,8 +281,8 @@ export function bucklingResultNotes(record,name=b=>String(b)){
   const held=e.held_by?.length?{en:` That place is at the edge of the face that ${e.held_by.join(', ')} ${e.held_by.length===1?'holds':'hold'}, where the stress may have no final value: look at the stress a little away from it.`,
    ko:` 그곳은 ${e.held_by.join(', ')}이(가) 붙잡는 면의 가장자리이며, 그곳의 응력은 최종값이 없을 수 있습니다. 조금 떨어진 곳의 응력을 보세요.`}:{en:'',ko:''};
   const [se,ye]=stressAgainstYield(e.stress_pa,e.yield_strength_pa,'en'),[sk,yk]=stressAgainstYield(e.stress_pa,e.yield_strength_pa,'ko');
-  out.push({key:'above_yield',warn:true,body:e.body,en:`At the first buckling load ${name(e.body)} is stressed above its material's yield strength: its largest stress, which may sit at a sharp corner or a clamped edge, is ${se} against ${ye}, near ${mm(e.at_mm,'en')}. It yields before it buckles, and the buckling factor is not its strength.${held.en}`,
-   ko:`첫 좌굴 하중에서 ${name(e.body)}의 응력이 재료의 항복 강도를 넘습니다. 날카로운 모서리나 고정된 가장자리에 있을 수 있는 가장 큰 응력이 ${sk}로 ${yk}보다 크며, ${mm(e.at_mm,'ko')} 근처입니다. 좌굴하기 전에 항복하므로 좌굴 배수는 부품의 강도가 아닙니다.${held.ko}`});
+  out.push({key:'above_yield',warn:true,body:e.body,en:`At the first buckling load ${name(e.body)} is stressed above its material's yield strength: its largest stress, which may sit at a sharp corner or a clamped edge, is ${se} against ${ye}, near ${mm(e.at_mm,'en')}. ${e.held_by?.length?'It may yield before it buckles':'It yields before it buckles'}, and the buckling factor is not its strength.${held.en}`,
+   ko:`첫 좌굴 하중에서 ${name(e.body)}의 응력이 재료의 항복 강도를 넘습니다. 날카로운 모서리나 고정된 가장자리에 있을 수 있는 가장 큰 응력이 ${sk}로 ${yk}보다 크며, ${mm(e.at_mm,'ko')} 근처입니다. ${e.held_by?.length?'좌굴하기 전에 항복할 수 있으므로':'좌굴하기 전에 항복하므로'} 좌굴 배수는 부품의 강도가 아닙니다.${held.ko}`});
  }
  // section 17.6: the stress beside each factor is the largest of the part, and can depend much on the mesh where it stands
  const places=stressPlaces(record),judged=new Set((above?.params?.bodies??[]).map(e=>e.body));
@@ -295,7 +296,8 @@ export function bucklingResultNotes(record,name=b=>String(b)){
  }
  for(const g of equalFactors(record))out.push({key:'equal',factors:g,en:`Factors ${g.join(' and ')} are nearly equal: the part can buckle in either direction at the same load (a symmetric part), and any mix of their shapes is as good.`,
   ko:`배수 ${g.join(', ')}은(는) 거의 같습니다. 부품이 같은 하중에서 어느 쪽으로든 좌굴할 수 있으며(대칭인 부품), 그 모양을 어떻게 섞어도 똑같이 맞습니다.`});
- out.push({key:'straight',en:'The edges stay straight: a round face is the mesh\'s polygon, so a round part\'s factor comes out a little low (0.8 % on a thin tube at the usual sizes).',
+ // shown unless the page knows the solved bodies have no curved face (curved false: the current shape's faces are all planes)
+ if(curved!==false)out.push({key:'straight',en:'The edges stay straight: a round face is the mesh\'s polygon, so a round part\'s factor comes out a little low (0.8 % on a thin tube at the usual sizes).',
   ko:'모서리는 곧습니다. 둥근 면은 메시의 다각형이므로 둥근 부품의 배수가 조금 낮게 나옵니다(보통 크기에서 얇은 관은 0.8 %).'});
  for(const x of w)if(x.code!==BELOW_LOAD&&x.code!==ABOVE_YIELD)out.push({key:`warning:${x.code}`,warn:true,en:`The solver warns (${x.code}): ${x.message}`,ko:`풀이기 경고(${x.code}): ${x.message}`});
  if(v.unused_conditions?.length)out.push({key:'unused',en:`Took no part: ${v.unused_conditions.join(', ')} (on bodies the study leaves out).`,ko:`쓰이지 않음: ${v.unused_conditions.join(', ')}(스터디가 빼낸 바디에 있음).`});

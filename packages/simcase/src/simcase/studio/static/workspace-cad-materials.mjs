@@ -107,6 +107,17 @@ export function pairRows(doc,reply){
 export const unknownCoverBodies=reply=>new Set((reply?.contacts??[]).filter(c=>c.area_mm2===null).flatMap(c=>c.bodies));
 
 export const replyFaces=reply=>(reply?.bodies??[]).flatMap(b=>b.face_table??[]);
+/**
+ * Whether the bodies a run solved have a face that is not a plane, by the reply's face table: true or false when the run
+ * is of the current shape and the reply lists its bodies, null when the page cannot know (an earlier shape, no reply).
+ */
+export function solvedCurved(record,reply,status){
+ if(!reply||!status||(!status.current&&(status.differs??[]).includes('geometry')))return null;
+ const solved=Object.keys(record?.values?.bodies??{}),by=new Map((reply.bodies??[]).map(b=>[b.id,b]));
+ const faces=solved.flatMap(b=>by.get(b)?.face_table??[null]);
+ if(!faces.length||faces.some(f=>typeof f?.surface!=='string'))return null;
+ return faces.some(f=>f.surface!=='plane');
+}
 
 /**
  * How much of a face lies outside contact areas (section 5, protocol 5): 'exposed' (no
@@ -746,7 +757,7 @@ function resultsSection(doc,{word,records,settings,state={},runPoint=null,runFre
    // version 17 section 7: the modes table and the chosen mode's shape, drawn in the centre view
    else if(isModesRecord(r)){state.modesResults??={};mountModesResults(d,r,state.modesResults,{word,render,title:`${word(`Run ${n}`,`결과 ${n}`)} · ${study?.name??r.study??''}`,stale:staleResultText(st)});}
    // version 17 section 17.7: a buckling run's factors, shapes and prestress
-   else if(isBucklingRecord(r)){state.bucklingResults??={};mountBucklingResults(d,r,state.bucklingResults,{word,render,title:`${word(`Run ${n}`,`결과 ${n}`)} · ${study?.name??r.study??''}`,stale:staleResultText(st)});}
+   else if(isBucklingRecord(r)){state.bucklingResults??={};mountBucklingResults(d,r,state.bucklingResults,{word,render,title:`${word(`Run ${n}`,`결과 ${n}`)} · ${study?.name??r.study??''}`,stale:staleResultText(st),curved:solvedCurved(r,reply,st)});}
    else if(isStructuralRecord(r)){state.structureResults??={};mountStructureResults(d,r,state.structureResults,{word,render,title:`${word(`Run ${n}`,`결과 ${n}`)} · ${study?.name??r.study??''}`,stale:staleResultText(st),
     // version 16 section 18.2: the model's contact pairs, while the run's geometry is the current model's
     contacts:st.differs.includes('geometry')?null:reply?.contacts??null,

@@ -828,3 +828,9 @@ svg.m3-triad{position:absolute;left:8px;bottom:8px;width:56px;height:56px;max-wi
  background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:var(--radius);padding:8px 12px;box-shadow:0 2px 8px rgba(0,0,0,.15)}
 .cad-task[hidden]{display:none}
 .cad-task #cad-task-text{color:var(--text)}
+/* the buckling table in a narrow Settings panel: the sentence wraps under its factor, the stress beside it */
+#cad-results .cad-buckling-table th,#cad-results .cad-buckling-table td{vertical-align:top;white-space:normal;text-align:left}
+.cad-buckling-table .cad-buckling-meaning{display:block;white-space:normal;font-size:12px;color:var(--muted);margin-top:2px}
+.cad-buckling-table .cad-buckling-meaning.cad-buckling-below{color:inherit}
+#cad-results .cad-buckling-table .cad-buckling-stress{white-space:nowrap}
+.cad-buckling-table .cad-buckling-pick{display:block;margin-top:4px}
