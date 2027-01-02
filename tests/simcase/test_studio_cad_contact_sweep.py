@@ -20,7 +20,8 @@ from simcase.studio import cad_study
 
 #: three mesh sizes per shape, mm, coarse to fine
 SIZES = {"tilted_plane": (10.0, 5.0, 3.0), "rotated_instances": (10.0, 5.0, 2.5), "shallow_arc": (5.0, 3.0, 2.0),
-         "narrow_band_pin": (10.0, 5.0, 2.5), "cone_tip": (6.0, 1.5, 0.6), "small_fillet": (10.0, 5.0, 2.5),
+         "narrow_band_pin": (10.0, 5.0, 2.5), "cone_tip": (6.0, 1.5, 0.6),
+         "whole_cone_tip": (6.0, 3.0, 1.5), "whole_drill_tip": (6.0, 3.0, 1.5), "whole_narrow_band_pin": (10.0, 5.0, 2.5), "small_fillet": (10.0, 5.0, 2.5),
          "ball_seat": (5.0, 3.0, 1.5), "torus": (4.0, 2.0, 1.0), "free_form": (6.0, 3.0, 1.5),
          "round_rim_disc": (10.0, 5.0, 2.5), "round_rim_washer": (5.0, 3.0, 2.0)}
 ORDERS = (1, 2, "curved")
@@ -98,24 +99,25 @@ def normals_only(monkeypatch, doc, h):
     return dict(code=out.get("code"), params=out.get("params"), refused=out.get("refused")), fits
 
 
+@pytest.mark.parametrize("order", ORDERS)
 @pytest.mark.parametrize("shape", sorted(SIZES))
-def test_no_correct_contact_run_is_refused_before_its_solve(native, in_process, monkeypatch, shape):
+def test_no_correct_contact_run_is_refused_before_its_solve(native, in_process, monkeypatch, shape, order):
     """Every shape, size and order reaches its solve: no check of section 11.8 before the solve refuses it. A fitted
     face keeps its fit (its points fix its normal, section 11.5) on every analytic shape; the free-form face has none."""
     failed = []
-    for order in ORDERS:
-        doc, _ = shapes.SHAPES[shape](order)
-        for h in SIZES[shape]:
-            got, fits = normals_only(monkeypatch, doc, h)
-            if got != "asked":
-                failed.append((order, h, got))
-            elif shape != "free_form" and any(reason is not None for _, reason in fits):
-                failed.append((order, h, fits))
+    doc, _ = shapes.SHAPES[shape](order)
+    for h in SIZES[shape]:
+        got, fits = normals_only(monkeypatch, doc, h)
+        if got != "asked":
+            failed.append((h, got))
+        elif shape != "free_form" and any(reason is not None for _, reason in fits):
+            failed.append((h, fits))
     assert not failed, failed
 
 
 SOLVED = {"tilted_plane": (5.0, 2), "rotated_instances": (5.0, 1), "shallow_arc": (2.0, "curved"),
-          "narrow_band_pin": (5.0, 1), "cone_tip": (1.5, 1), "small_fillet": (5.0, 2), "ball_seat": (3.0, "curved"),
+          "narrow_band_pin": (5.0, 1), "cone_tip": (1.5, 1),
+          "whole_cone_tip": (3.0, 1), "whole_drill_tip": (3.0, 2), "whole_narrow_band_pin": (5.0, "curved"), "small_fillet": (5.0, 2), "ball_seat": (3.0, "curved"),
           "torus": (2.0, 1), "free_form": (3.0, 2), "round_rim_disc": (5.0, "curved"), "round_rim_washer": (2.0, "curved")}
 
 
