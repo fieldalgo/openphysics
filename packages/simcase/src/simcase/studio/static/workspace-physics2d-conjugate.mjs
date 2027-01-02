@@ -35,7 +35,8 @@ export const STRINGS=Object.freeze({
   interface_name:'interface is the fluid–solid wall the kind adds; it has no conditions of its own.',
   order_values:'The element order is 1 or 2.',stabilization_values:'The stabilization is none or supg.',
   model_values:'The flow model is flow.navier_stokes2d or flow.stokes2d.',
-  only_fluid:'{material} is the only fluid the regions use: thermal.conjugate2d needs a fluid region (a material with dynamic viscosity). Give another region\'s material a dynamic viscosity first, or keep the dynamic viscosity of {material}.'}),
+  only_fluid:'{material} is the only fluid the regions use: thermal.conjugate2d needs a fluid region (a material with dynamic viscosity). Give another region\'s material a dynamic viscosity first, or keep the dynamic viscosity of {material}.',
+  only_anchor:'{boundary} holds the only prescribed temperature or positive convection: a steady conjugate heat document needs one somewhere, and where fluid enters, that inlet needs its temperature. Give another boundary a temperature or a convection first, or keep the condition of {boundary}.'}),
  ko:Object.freeze({title:'고체·유체 열전달',kind:'고체·유체 열전달',
   flow_model:'유동 모델',navier_stokes:'나비에–스토크스',stokes:'스토크스',materials:'재료',fluid:'유체',solid:'고체',
   thermal_conductivity:'열전도율 k',dynamic_viscosity:'점성 계수 μ',mass_density:'밀도 ρ',
@@ -51,12 +52,13 @@ export const STRINGS=Object.freeze({
   interface_name:'interface는 이 종류가 더하는 유체–고체 벽이라 조건을 따로 갖지 않습니다.',
   order_values:'요소 차수는 1 또는 2입니다.',stabilization_values:'안정화는 none 또는 supg입니다.',
   model_values:'유동 모델은 flow.navier_stokes2d 또는 flow.stokes2d입니다.',
-  only_fluid:'{material}은(는) 영역이 쓰는 유일한 유체입니다. thermal.conjugate2d에는 유체 영역(점성 계수가 있는 재료)이 필요합니다. 먼저 다른 영역의 재료에 점성 계수를 주거나, {material}의 점성 계수를 그대로 두세요.'}),
+  only_fluid:'{material}은(는) 영역이 쓰는 유일한 유체입니다. thermal.conjugate2d에는 유체 영역(점성 계수가 있는 재료)이 필요합니다. 먼저 다른 영역의 재료에 점성 계수를 주거나, {material}의 점성 계수를 그대로 두세요.',
+  only_anchor:'{boundary}에만 지정 온도나 양의 대류가 있습니다. 정상 공액 열전달 문서에는 어딘가에 그것이 하나 있어야 하고, 유체가 들어오는 곳에서는 그 입구의 온도가 필요합니다. 먼저 다른 경계에 온도나 대류를 주거나, {boundary}의 조건을 그대로 두세요.'}),
 });
 export const W=STRINGS.en;
 const words=(key,vars={})=>String(W[key]??key).replace(/\{(\w+)\}/g,(_,k)=>String(vars[k]??''));
 // the refusals with a name in them: the language switch is taught their Korean on this page
-const TAUGHT=['only_fluid'];
+const TAUGHT=['only_fluid','only_anchor'];
 const pick=(keys,o)=>Object.fromEntries(keys.map(k=>[k,o[k]]));
 addWords(pick(TAUGHT,STRINGS.en),pick(TAUGHT,STRINGS.ko),'physics2d');
 const fail=message=>{throw new Error(message);};
@@ -145,12 +147,24 @@ export function setFlowBoundary(doc,name,{condition,value}){
  (f[key]??={})[name]=v;
  return out;
 }
-/** A boundary's heat condition: {condition: 'temperature'|'flux'|'convection'|'insulated', value, h, ambient}. */
+/** The boundaries that anchor the temperature of a steady document: a prescribed temperature, or a convection whose
+ * coefficient is above 0 (one that cannot be read counts, so as not to refuse what the reader may take); a radiation
+ * or natural convection key the page does not edit counts as well. */
+const OTHER_ANCHORS=['radiation','natural_convection','enclosure_radiation'];
+const anchorsOf=e=>[...Object.keys(isObject(e.prescribed_temperature)?e.prescribed_temperature:{}),
+ ...OTHER_ANCHORS.flatMap(k=>isObject(e[k])?Object.keys(e[k]).map(n=>`${k}.${n}`):[]),
+ ...Object.entries(isObject(e.convection)?e.convection:{}).filter(([,c])=>{const m=QNUM.exec(String(c?.heat_transfer_coefficient??''));return !m||Number(m[1])>0;}).map(([n])=>n)];
+/** A boundary's heat condition: {condition: 'temperature'|'flux'|'convection'|'insulated', value, h, ambient}. The
+ * only temperature anchor (a prescribed temperature or a positive convection) cannot be taken away. */
 export function setHeatBoundary(doc,name,{condition,value=null,h=null,ambient=null}){
  const out=heatBoundary(doc,name,{condition,value,h,ambient}),was=entryOf(doc).e,now=entryOf(out).e;
  // the same condition, written as the document wrote it: the document as it is (its key order too)
  const same=HEAT_KEYS.every(k=>JSON.stringify(was[k]?.[name])===JSON.stringify(now[k]?.[name]));
- return same?copy(doc):out;
+ if(same)return copy(doc);
+ const anchors=anchorsOf(was);
+ if(anchors.length&&anchors.every(n=>n===name)&&!anchorsOf(now).length){
+  fail(words('only_anchor',{boundary:name}));}
+ return out;
 }
 function heatBoundary(doc,name,{condition,value,h,ambient}){
  checkName(name);
