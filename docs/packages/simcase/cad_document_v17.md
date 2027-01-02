@@ -951,3 +951,31 @@ A run's answer has `current_mesh` beside its record when the estimate is above 2
 | U5 what is new | the examples and the documents and models of the tests that get a warning they had not: each listed; no example's answer changes | met: none. The 30 examples that solve for a current and the test files that do (700 tests whose currents were judged) get no contact warning that they had not, and none of the 110 `electric` and `joule` runs judged in the existing tests of CAD studies gets the note of the mesh; only the models made for this section are told |
 | U6 the page | in a real browser, in English and Korean, once to a run, on a small screen too, and again for a project opened from a file | met in Chromium: both notes in English and Korean, one to a run, at 1440 and 390 pixels, for `electric` and `joule`, and the same after the project was saved and opened again |
 | U7 time | at most 5 % of the solve; the default tests grow by at most 10 s | met: both together 3.2 to 4.2 % of the electric solve at 66,000 to 206,000 tetrahedra. Two sorts into one made the judgement faster than it was where no electrode is so. The new tests take 8 s; they took 12 s at first and were cut after the review |
+
+## 16. A separated pair the mesh does not part
+
+A pair in contact or separated is split along its faces: each side takes nodes of its own there. A node held to both
+bodies elsewhere, through a body bonded to both, cannot be split, so both sides keep it. Where all three nodes of one
+of the pair's triangles are held so, both sides share that triangle whole: it is an inner face of the mesh. This
+happens on a coarse mesh (two blocks between two neighbours bonded to both, at h 12 mm, every node of their 10 × 5 mm
+face on a neighbour, whichever way the mesh's diagonals run), and at a corner where a neighbour bonded to both meets
+the pair's face along two of its edges, wherever the mesh's diagonal there cuts off the corner (h 5, 4, 3, 2, 1.5 and
+1 mm on one such corner, not 2.5). Such a triangle is not one of the pair's outer faces, in every study kind; the run no longer stops with
+`CAD_HEAT` ("tetrahedral mesh contract violated").
+
+- **What the solve is.** At order 1 it is the solve of the pair parted there: the triangle's three nodes are the same
+  nodes on either side, held by the neighbour. At order 2 the middle node of the triangle's inner edge is also shared.
+  The share of the pair's area on such triangles falls with the mesh size (the corner case above: 6.0 % at h 4 mm,
+  1.4 % at 2, 0.23 % at 1, 0.068 % at 0.5), and answers at both orders meet as h falls (the same case under a load
+  across the pair: the largest displacement 0.440, 0.544 and 0.599 µm at order 1 and 0.610, 0.634 and 0.645 µm at
+  order 2 for h 2, 1 and 0.5 mm; a temperature 345.21, 345.81 and 346.14 K against 346.11, 346.28 and 346.38 K).
+- **`W-SEPARATED-COARSE`.** Where that share of a separated pair's area is above 10 % on the mesh solved, the record's
+  `values.warnings` carries `{"code": "W-SEPARATED-COARSE", "message", "params": {"pair", "share"}}` (the pair's tag
+  and the share, 0 to 1), one per pair, after the run's other warnings. The message says that the mesh is too coarse to
+  show the two bodies apart on that share and to use a smaller mesh size. A pair solved in contact takes no warning: a
+  listed study's node split parts it (version 16 section 18.2), and otherwise `contact_same_group` refuses it first; were
+  one left unparted, the run is refused with `CAD_STRUCTURE` `reason` `internal`, `params` `{"reason", "pair"}`.
+- **The record.** `values.warnings` is new in the records of heat, electric, Joule, thermo-structural and structural
+  runs without contact, which had none, and there only when a warning is given; the runs that ran before are unchanged
+  to the byte, since the warning comes only in runs that stopped. A modes or contact record appends it to its own.
+
