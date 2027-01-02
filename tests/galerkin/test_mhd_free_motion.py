@@ -11,7 +11,8 @@ import mhd_cases as cases
 import numpy as np
 import pytest
 
-from galerkin import _mhd_common as common
+from galerkin import _mhd_common as common, mhd, mhd3d
+from galerkin.mesh import rectangle_mesh
 from galerkin.mesh3d import box_mesh
 from galerkin.mhd import solve_mhd_flow
 from galerkin.mhd3d import MhdSteadyStatesWarning, solve_mhd_flow_3d
@@ -159,6 +160,91 @@ def test_a_flow_with_inertia_that_a_weak_current_holds_tells_of_its_other_steady
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         box((0.0, 0.0, 0.3), SLIP, **pushed)
+
+
+#: two flows that came back unstable without a word while only other starts were tried
+PUSHED_PLANE = dict(mass_density=8.332e-3, dynamic_viscosity=0.641, electrical_conductivity=1.0,
+                    magnetic_flux_density=(0.0, 0.0, 0.09767), traction={"left": (4.798, -2.721), "top": (-0.7143, -0.5055)},
+                    body_force_density=(1.418, 3.038), prescribed_electric_potential={"left": 0.0, "right": 0.0})
+PUSHED_BOX = dict(mass_density=1.237, dynamic_viscosity=2.129, electrical_conductivity=1.0,
+                  magnetic_flux_density=(0.2011, -0.0092, -0.2008),
+                  prescribed_velocity={"x0": (0.0, None, None), "x1": (0.0, None, None), "y1": (None, 0.0, None)},
+                  traction={"y0": (-0.0387, 1.661, -1.311), "z1": (-105.9, -30.72, 14.0)},
+                  prescribed_electric_potential={f: 0.0 for f in ("x0", "x1", "y0", "y1", "z1")})
+
+
+def parts(monkeypatch, module, solve):
+    """(answer, flow, electric, velocity unknowns) of a solve."""
+    seen = []
+    monkeypatch.setattr(module, "warn_steady_states", lambda flow, electric, solution, *_a, **_k: seen.append(
+        (flow, electric, solution[0])))
+    result = solve()
+    monkeypatch.undo()
+    return (result, *seen[0])
+
+
+def left_after(flow, electric, u, step, count):
+    """Backward Euler steps of ``step`` seconds from u and a millionth of a random velocity: the distance from u after each."""
+    coupled, mass, size = common._Coupled(flow, electric), flow.mass(), np.max(abs(u))
+    nudge = np.zeros(len(u))
+    nudge[flow.free] = np.random.default_rng(0).standard_normal(len(flow.free))*1e-6*size
+    v, out = u+nudge, []
+    for _ in range(count):
+        old = v
+        for _newton in range(4):
+            convection = flow.oseen(v)
+            v = coupled.solve(coupled.linear+convection+flow.newton(v)+mass/step, flow.load+convection@v+mass@old/step)[0]
+        out.append(np.max(abs(v-u))/size)
+    return out
+
+
+@pytest.mark.parametrize("kind", ["plane", "box"])
+def test_an_unstable_steady_state_is_named_and_time_leaves_it(monkeypatch, kind):
+    def solve():
+        return (solve_mhd_flow(rectangle_mesh(1.0, 0.4315, 2, 5, "alternating"), **PUSHED_PLANE) if kind == "plane" else
+                solve_mhd_flow_3d(box_mesh(1.0, 0.4366, 1.238, 2, 2, 2, "alternating"), **PUSHED_BOX))
+    solves, original = [], common._iterate
+    monkeypatch.setattr(common, "_iterate", lambda *a, **k: solves.append(1) or original(*a, **k))
+    with pytest.warns(MhdSteadyStatesWarning, match="is unstable on this mesh: a small disturbance of it grows in time, by a factor of e in") as seen:
+        solve()
+    (told,) = [w.message for w in seen if isinstance(w.message, MhdSteadyStatesWarning)]
+    assert told.unstable and told.other_velocity is None and len(solves) == 1                     # no other state is sought
+    monkeypatch.undo()
+    _result, flow, electric, u = parts(monkeypatch, mhd if kind == "plane" else mhd3d, solve)
+    times = common._Coupled(flow, electric).slowest(u)
+    worst = np.max(-(1/times).real)
+    assert worst == pytest.approx(common._Coupled(flow, electric).grows(u)) and worst > 0
+    away = left_after(flow, electric, u, 0.2/worst, 40)
+    assert away[-1] > 100*away[0]
+
+
+def test_a_stable_steady_state_is_not_left_and_its_warning_says_so(monkeypatch):
+    pushed = dict(prescribed_electric_potential={f: 0.0 for f in ("x0", "x1", "y0", "y1")}, mass_density=0.1,
+                  traction={"x1": (30.0, 9.0, 0.0), "y0": (0.0, 15.0, 6.0)})
+    with pytest.warns(MhdSteadyStatesWarning, match="more than one steady state.*The one returned is stable on this mesh") as seen:
+        box((0.0, 0.0, 0.3), SLIP, **pushed)
+    assert not any(getattr(w.message, "unstable", False) for w in seen)
+    _result, flow, electric, u = parts(monkeypatch, mhd3d, lambda: box((0.0, 0.0, 0.3), SLIP, **pushed))
+    away = left_after(flow, electric, u, 3*np.max(common._Coupled(flow, electric).slowest(u).real), 6)
+    assert away[-1] < 0.05*away[0]
+    # where the eigenvalues are not found, the other starts alone answer
+    monkeypatch.setattr(common, "eigs", lambda *_a, **_k: (_ for _ in ()).throw(MemoryError))
+    with pytest.warns(MhdSteadyStatesWarning, match="more than one steady state") as seen:
+        box((0.0, 0.0, 0.3), SLIP, **pushed)
+    assert "is stable" not in str(seen[-1].message)
+
+
+@pytest.mark.parametrize("density", [0.5, 200.0])
+def test_a_uniform_disturbance_dies_by_the_field_alone(monkeypatch, density):
+    """u = f/(sigma B^2) along x between short-circuited sides: a uniform disturbance has neither viscous stress nor inertia but
+    its own, and dies out in rho/(sigma B^2)."""
+    def solve():
+        return box((0.0, 0.0, 2.0), SLIP, traction=None, body_force_density=(1.0, 0.0, 0.0), mass_density=density,
+                   prescribed_electric_potential=SHORTED)
+    result, flow, electric, u = parts(monkeypatch, mhd3d, solve)
+    assert np.allclose(result.velocity, [0.25, 0.0, 0.0], atol=1e-9)
+    times = common._Coupled(flow, electric).slowest(u)
+    assert np.min(abs(times-density/4.0)) < 1e-6*density/4.0
 
 
 def test_only_a_flow_that_could_have_another_steady_state_is_solved_again(monkeypatch):

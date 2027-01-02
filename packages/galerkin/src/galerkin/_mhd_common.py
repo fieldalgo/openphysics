@@ -890,9 +890,18 @@ class _Coupled:
         return u, x[a:b], gauge, self.reduce@x[b+int(f.enclosed):]+e.given
 
     def grows(self, u):
-        """Whether a small disturbance of the steady state ``u`` grows in time by the linearized equations; None when that is not
-        found. With J the tangent at ``u`` and M the mass, exp(-s t) solves them where J v = s M v: the values of 1/s of largest
-        size, those of the slowest disturbances, come from one factorization of J."""
+        """The rate in 1/s at which a small disturbance of the steady state ``u`` grows by the linearized equations, 0 where every one
+        dies out, None when that is not found: the fastest growth among the slowest disturbances."""
+        found = self.slowest(u)
+        if found is None:
+            return None
+        growing = found[found.real < -GROWTH*abs(found)]
+        return float(np.max(-(1/growing).real, initial=0.0))
+
+    def slowest(self, u):
+        """The times 1/s in seconds, complex, in which the slowest small disturbances of ``u`` die out as exp(-s t), or grow where
+        the real part is negative; None when they are not found. With J the tangent at ``u`` and M the mass, J v = s M v: the
+        values of 1/s of largest size come from one factorization of J."""
         f, e = self.flow, self.electric
         n = len(f.free)
         try:
@@ -916,7 +925,7 @@ class _Coupled:
                                       return_eigenvectors=False, **arpack_rng("eigs"))
         except (ValueError, RuntimeError, ArpackError, MemoryError, np.linalg.LinAlgError):
             return None
-        return bool(np.any(found.real < -GROWTH*abs(found))) if np.all(np.isfinite(found)) else None
+        return found if np.all(np.isfinite(found)) else None
 
     def _factored(self, system, continuity, gauge):
         """A solver of ``system``, without pivoting in 3D unless that loses it; None where the one with pivoting does not fit."""
@@ -987,7 +996,7 @@ def solve_coupled(flow, electric, *, initial_velocity=None, loose=False):
 STABLE_FROM, STATES_FROM, STARTS, ANOTHER = 3, 5, (-2.0, -0.4), 0.01
 #: of the slowest disturbances, how many are looked at and how many vectors the search keeps; the part of its size by which one must
 #: grow; and the residual that their solves may leave
-SLOWEST, GROWTH, DISTURBED = (10, 24), 1e-6, 1e-8
+SLOWEST, GROWTH, DISTURBED = (20, 48), 1e-6, 1e-8
 #: a further solve stops once it is within this part of the known state: it has come back
 BACK = ANOTHER
 
@@ -999,23 +1008,27 @@ def warn_steady_states(flow, electric, solution, loose, *, started=False, stackl
     u, history = solution[0], solution[3]
     if not loose or flow.oseen is None or (len(history) < STABLE_FROM and not started):
         return
-    advice = ("Only the current holds the liquid as a whole here, and its inertia is large. Start from a flow that you know through "
-              "initial_velocity, or hold the liquid with prescribed_velocity. Compare with mass_density=0, which has one answer: where the "
-              "two are far apart, inertia decides the velocity, and the one returned may be the wrong state")
+    top = float(np.max(abs(u)))
+    weak = ("Only the current holds the liquid as a whole here, and its inertia is large. Compare with mass_density=0, which has one "
+            "answer: where the two are far apart, inertia decides the velocity, and the one returned may be the wrong state")
+    seek = ("Start from a flow that you know through initial_velocity, as one solved at a lower density, or hold the liquid with "
+            "prescribed_velocity")
     grows = _Coupled(flow, electric).grows(u)
     if grows:
         told = MhdSteadyStatesWarning(
-            f"the steady state returned, with a largest velocity component of {float(np.max(abs(u))):.4g} m/s, is unstable: a small "
-            "disturbance of it grows in time, so a real flow leaves it, for another steady state or for an unsteady motion. Which steady "
-            f"state comes back can depend on rounding. {advice}")
+            f"the steady state returned, with a largest velocity component of {top:.4g} m/s, is unstable on this mesh: a small disturbance "
+            f"of it grows in time, by a factor of e in {1/grows:.3g} s or less, and a flow would leave it, for another steady state or for an "
+            "unsteady motion. Do not use it as the flow "
+            f"that occurs; that takes a run in time, which this solver does not have, or another start. {seek}. {weak}")
         told.unstable = True
         warnings.warn(told, stacklevel=stacklevel+1)
         return
     if len(history) < STATES_FROM and not started:
         return
-    stable = "" if grows is None else "The one returned is stable: a small disturbance of it dies out. "
+    stable = "" if grows is None else ("The one returned is stable on this mesh, a small disturbance of it dies out; on a finer one that can "
+                                            "change. ")
     ordering, kept = flow.ordering, None if flow.ordering is None else (flow.ordering.used, flow.ordering.failed)
-    top, other, stopped, unfinished = float(np.max(abs(u))), None, False, False
+    other, stopped, unfinished = None, False, False                                     # other: (its velocity, its start, whether it grows)
     for start in STARTS:
         try:
             found = _iterate(_Coupled(flow, electric), start*u, known=u)
@@ -1030,24 +1043,35 @@ def warn_steady_states(flow, electric, solution, loose, *, started=False, stackl
         v = found[0]
         size = float(np.max(abs(v)))
         if np.max(abs(v-u)) > ANOTHER*max(size, top):
-            other = size
-            break
+            unsteady = _Coupled(flow, electric).grows(v)
+            if other is None or unsteady == 0:
+                other = size, start, unsteady
+            if not unsteady:                                                            # one that could occur ends the search
+                break
     if ordering is not None:
         ordering.used, ordering.failed = kept
     if other is not None:
-        told = MhdSteadyStatesWarning(
-            f"this flow has more than one steady state: the one returned has a largest velocity component of {top:.4g} m/s, and another start "
-            f"converges to one of {other:.4g} m/s. Which one comes back can depend on rounding. {stable}{advice}")
-        told.other_velocity = other
+        size, start, unsteady = other
+        found = f"from {start:g} times the velocity returned the iteration converges to one of {size:.4g} m/s"
+        if unsteady == 0:
+            words = (f"this flow has more than one steady state: the one returned has a largest velocity component of {top:.4g} m/s, and "
+                     f"{found}, which is stable on this mesh too. {stable}Which of them occurs depends on how the flow began. To get the other, give that "
+                     f"multiple as initial_velocity; to choose, start from a flow that you know. {weak}")
+        else:
+            words = (f"this flow has more than one steady state: the one returned has a largest velocity component of {top:.4g} m/s, and "
+                     f"{found}"+(", which is unstable on this mesh: a flow would leave it" if unsteady else "")
+                     + f". {stable}Which one comes back can depend on rounding. {seek}. {weak}")
+        told = MhdSteadyStatesWarning(words)
+        told.other_velocity = size
         warnings.warn(told, stacklevel=stacklevel+1)
     elif stopped:
         warnings.warn(MhdSteadyStatesWarning(
-            f"this flow may have more than one steady state: from another start the iteration does not converge. {stable}{advice}"),
+            f"this flow may have more than one steady state: from another start the iteration does not converge. {stable}{seek}. {weak}"),
             stacklevel=stacklevel+1)
     elif unfinished:
         warnings.warn(MhdSteadyStatesWarning(
-            f"whether this flow has more than one steady state is not known: a solve from another start ran out of memory. {stable}{advice}"),
-            stacklevel=stacklevel+1)
+            f"whether this flow has more than one steady state is not known: a solve from another start ran out of memory. {stable}{seek}. "
+            f"{weak}"), stacklevel=stacklevel+1)
 
 
 def _iterate(coupled, initial_velocity, known=None):
