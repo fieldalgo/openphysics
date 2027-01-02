@@ -28,10 +28,10 @@ neither returns a silently wrong number.
 """
 import functools
 import sys
+import warnings
 
 import numpy as np
 import scipy.sparse as sp
-from scipy.sparse.linalg import splu
 
 from .factor_notes import note as _note
 
@@ -83,6 +83,185 @@ def _refuse_zero_rows(matrix):
     size = abs(matrix)
     if (np.asarray(size.sum(axis=1)).ravel() == 0).any() or (np.asarray(size.sum(axis=0)).ravel() == 0).any():
         raise RuntimeError("Factor is exactly singular")
+
+
+# SciPy's SuperLU, all through here. SuperLU may end the process on a structurally singular matrix instead of refusing
+# it: a square matrix with fewer independent places for pivots than rows, such as one with a row or a column of zeros,
+# or two rows whose only entry is in the same column. On Linux (SciPy 1.18.1) some small unsymmetric such matrices end in
+# a segmentation fault; on macOS a row of zeros makes SuperLU call BLAS with illegal arguments and Apple's Accelerate
+# ends the process. Each function below refuses such a matrix as SciPy's own function refuses an exactly singular one,
+# then calls that function (looked up on scipy.sparse.linalg at each call) with the same arguments, so every answer of
+# a structurally regular matrix is SciPy's, bit for bit. A structurally singular matrix that SciPy did factor (236 of
+# 3,506 random ones with its default options) gave no usable answer to a general right-hand side (a residual above 1 %,
+# or NaN), but 235 of those 236 met a right-hand side in their range to 1e-8: a multiplier equation that holds
+# one constraint twice was answered, by rounding, and is now always refused. The check is a matching of its own
+# (:func:`structural_check`) with a bound on its work: past the bound the matrix goes to SciPy as before. SciPy's eigs and eigsh factor with SuperLU themselves when given a shift and no OPinv, or M and no Minv:
+# :func:`arpack_inverse` builds that operator through here. tools/check_superlu_entry.py keeps every other call off
+# SciPy's.
+
+#: the matching below gives up, and leaves the matrix to SciPy as before, once its paths have looked at this many entries
+#: per stored entry (its greedy start looks at each at most once more). The matrices of galerkin's tests took at most
+#: 1.22; a random matrix of 300,000 unknowns with three entries per row took 43 (17 s)
+MATCHING_WORK = 10
+
+
+def structural_check(matrix):
+    """("singular" | "regular" | "unknown", how, entries looked at) for a square SciPy sparse ``matrix``: whether its
+    nonzero entries admit a matching of every row to its own column (stored zeros do not count). How: "zero row" or "zero
+    column" (singular), "diagonal" (every diagonal entry nonzero: regular), "paths" (the diagonal and a greedy choice,
+    then the shortest augmenting path, breadth first, for each row left; the first row without one makes the matrix
+    singular, since a full matching would give it a path), or "limit" (more than ``MATCHING_WORK`` entries per stored entry looked at: unknown).
+    SciPy's own matching (csgraph.structural_rank) did not finish in 35 minutes on an electrostatic actuation matrix of
+    3,379 unknowns that this matches in 2 ms (its factor: 12 ms); a saddle point of 234,641 unknowns takes 0.28 s, 2.7 %
+    of its factor."""
+    n = matrix.shape[0]
+    a = matrix.tocsr()
+    nonzero = a.data != 0
+    if not nonzero.all():
+        # copies: dropping the zeros rewrites the index arrays, which a CSR matrix shares with the caller
+        a = sp.csr_matrix((nonzero.astype(np.int8), a.indices, a.indptr), shape=a.shape, copy=True)
+        a.eliminate_zeros()
+    indptr, indices = a.indptr, a.indices
+    if np.any(np.diff(indptr) == 0):
+        return "singular", "zero row", 0
+    if np.any(np.bincount(indices, minlength=n) == 0):
+        return "singular", "zero column", 0
+    rows = np.repeat(np.arange(n), np.diff(indptr))
+    on_diagonal = np.zeros(n, dtype=bool)
+    on_diagonal[rows[indices == rows]] = True
+    if on_diagonal.all():
+        return "regular", "diagonal", 0
+    limit = MATCHING_WORK * len(indices)
+    match_col = np.where(on_diagonal, np.arange(n), -1).tolist()       # the row that holds each column
+    left = np.flatnonzero(~on_diagonal).tolist()
+    indptr, indices = indptr.tolist(), indices.tolist()
+    work = 0
+    unmatched = []
+    for r in left:                                                    # a greedy first choice
+        for k in range(indptr[r], indptr[r + 1]):
+            work += 1
+            if match_col[indices[k]] < 0:
+                match_col[indices[k]] = r
+                break
+        else:
+            unmatched.append(r)
+    seen, reached_from, match_row = [0] * n, [0] * n, [-1] * n
+    for c, r in enumerate(match_col):
+        if r >= 0:
+            match_row[r] = c
+    for stamp, r in enumerate(unmatched, start=1):                   # breadth first: the shortest path from each row
+        queue, head, free = [r], 0, -1
+        while head < len(queue) and free < 0:
+            row = queue[head]
+            head += 1
+            for k in range(indptr[row], indptr[row + 1]):
+                c = indices[k]
+                work += 1
+                if seen[c] == stamp:
+                    continue
+                seen[c], reached_from[c] = stamp, row
+                if match_col[c] < 0:
+                    free = c
+                    break
+                queue.append(match_col[c])
+            if work > limit:
+                return "unknown", "limit", work
+        if free < 0:
+            return "singular", "paths", work
+        c = free
+        while True:                                                   # shift the path along, back to its row
+            row = reached_from[c]
+            before = match_row[row]
+            match_col[c], match_row[row] = row, c
+            if row == r:
+                break
+            c = before
+    return "regular", "paths", work
+
+
+def structurally_singular(matrix):
+    """Whether a square SciPy sparse ``matrix`` is singular whatever its nonzero values (:func:`structural_check`); a
+    matrix the check gives up on is not called singular and goes to SciPy as before. Anything else (not sparse, not
+    square, empty) is False and left to SciPy."""
+    if not sp.issparse(matrix) or matrix.ndim != 2 or matrix.shape[0] != matrix.shape[1] or matrix.shape[0] == 0:
+        return False
+    return structural_check(matrix)[0] == "singular"
+
+
+def splu(A, *args, **kwargs):
+    """``scipy.sparse.linalg.splu(A, ...)``; RuntimeError("Factor is exactly singular"), SuperLU's own refusal, for a
+    structurally singular ``A`` (:func:`structurally_singular`)."""
+    if structurally_singular(A):
+        raise RuntimeError("Factor is exactly singular")
+    return spla.splu(A, *args, **kwargs)
+
+
+def spilu(A, *args, **kwargs):
+    """``scipy.sparse.linalg.spilu(A, ...)``; RuntimeError("matrix is singular"), as SuperLU's incomplete factor refuses
+    one (its text then names SuperLU's source line), for a structurally singular ``A``."""
+    if structurally_singular(A):
+        raise RuntimeError("matrix is singular")
+    return spla.spilu(A, *args, **kwargs)
+
+
+def factorized(A):
+    """``scipy.sparse.linalg.factorized(A)``; RuntimeError("Factor is exactly singular") for a structurally singular
+    ``A``, as its SuperLU factor refuses an exactly singular one."""
+    if structurally_singular(A):
+        raise RuntimeError("Factor is exactly singular")
+    return spla.factorized(A)
+
+
+def spsolve(A, b, *args, **kwargs):
+    """``scipy.sparse.linalg.spsolve(A, b, ...)``. For a structurally singular ``A`` what SciPy's spsolve does with an
+    exactly singular one: a dense ``b`` gives MatrixRankWarning("Matrix is exactly singular") and NaN in the shape and
+    type spsolve returns; a sparse ``b`` of more than one column gives its factor's RuntimeError. A ``b`` whose length is
+    not A's is SciPy's to refuse."""
+    rhs = b if sp.issparse(b) else np.asarray(b)
+    if structurally_singular(A) and rhs.ndim in (1, 2) and rhs.shape[0] == A.shape[0]:   # else SciPy's own ValueError
+        vector = rhs.ndim == 1 or (rhs.ndim == 2 and rhs.shape[1] == 1)
+        if sp.issparse(rhs) and not vector:
+            raise RuntimeError("Factor is exactly singular")
+        warnings.warn("Matrix is exactly singular", spla.MatrixRankWarning, stacklevel=2)
+        x = np.full(rhs.shape, np.nan, dtype=np.promote_types(factor_dtype(A.dtype), rhs.dtype))
+        return x.ravel() if vector else x
+    return spla.spsolve(A, b, *args, **kwargs)
+
+
+class _Inverse(spla.LinearOperator):
+    """SciPy's own ``SpLuInv`` (the inverse eigs and eigsh build), its factor made by :func:`splu`."""
+
+    def __init__(self, matrix):
+        self.M_lu = splu(matrix)
+        super().__init__(dtype=matrix.dtype, shape=matrix.shape)
+        self.isreal = not np.issubdtype(self.dtype, np.complexfloating)
+
+    def _matvec(self, x):
+        x = np.asarray(x)
+        if self.isreal and np.issubdtype(x.dtype, np.complexfloating):     # splu.solve drops the imaginary part
+            return self.M_lu.solve(np.real(x).astype(self.dtype)) + 1j * self.M_lu.solve(np.imag(x).astype(self.dtype))
+        return self.M_lu.solve(x.astype(self.dtype))
+
+
+def _arpack_csc(matrix, hermitian):
+    """The CSC matrix SciPy's eigs and eigsh factor: a real CSR matrix of a hermitian problem is taken transposed."""
+    if matrix.format == "csr" and hermitian and not np.issubdtype(matrix.dtype, np.complexfloating):
+        return matrix.T
+    return matrix.tocsc()
+
+
+def arpack_inverse(A=None, *, M=None, sigma=None, hermitian):
+    """The operator SciPy's eigsh (``hermitian=True``) or eigs (``hermitian=False``) makes itself, and factors with
+    SuperLU, when it is not given one; here its factor goes through :func:`splu`. With ``sigma``, the ``OPinv`` of the
+    shift: (A - sigma M)^-1, M the identity when None, A^-1 when sigma is 0. Without it, the ``Minv`` of a generalized
+    problem: M^-1, built as both build it (hermitian). The same matrix by the same operations as SciPy's
+    ``get_OPinv_matvec`` and ``get_inv_matvec`` for sparse matrices, so the eigenvalues are SciPy's bit for bit."""
+    if sigma is None:
+        return _Inverse(_arpack_csc(M, True))
+    if sigma == 0:
+        return _Inverse(_arpack_csc(A, hermitian))
+    shifted = A - sigma * (sp.eye_array(A.shape[0]) if M is None else M)
+    return _Inverse(_arpack_csc(shifted, hermitian))
 
 
 def spd_factor(factor, matrix):
@@ -188,12 +367,12 @@ def pencil_factor(matrix):
     factor and so a faster solve in every Arnoldi step. A zero pivot, or a check solve whose backward error is above
     ``PENCIL_BACKWARD_ERROR``, gives the default factor with partial pivoting (RuntimeError when that is singular)."""
     try:
-        lu = spla.splu(matrix, permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.01, options={"SymmetricMode": True})
+        lu = splu(matrix, permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.01, options={"SymmetricMode": True})
         if backward_error(matrix, lu) <= PENCIL_BACKWARD_ERROR:
             return lu
     except RuntimeError:
         pass
-    return spla.splu(matrix)
+    return splu(matrix)
 
 
 def _factor(rows, cols, values, shape, order=NO_ORDER):
@@ -585,7 +764,7 @@ def scipy_solve_dirichlet(K, f, dirichlet, factor=False, cache=None, spd=False, 
             raise ValueError(f"singular sparse matrix: {exc}") from exc
         V[free] = lu.solve(np.asarray(rhs, dtype=dtype))
     else:
-        V[free] = spla.spsolve(K_FF.tocsc(), rhs)
+        V[free] = spsolve(K_FF.tocsc(), rhs)
     return V
 
 

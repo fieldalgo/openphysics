@@ -27,7 +27,7 @@ compares the last bits.
 | `tests/galerkin/test_plate_shell_rounding.py::test_very_thin_plates_deflect_as_thin_ones_do` | macOS | rounding estimate <= 1e-10 | 1.35e-10 | 5.1e-11 | registered, not met (macOS) |
 | `tests/galerkin/test_electrostatic_actuation.py::test_b9_units` | macOS | unit-scaled path within 1e-9 of the largest | 1.07e-9 | 4.6e-11 | registered, not met (macOS) |
 | `tests/galerkin/test_transient_buoyant_flow.py::test_kelvin_m_a_slow_phase_at_a_few_eps_is_no_rounding_stop` | macOS | error <= 5 eps 300 / 3e-12 (0.111) | 0.192 | within | registered, not met (macOS) |
-| `tests/galerkin/test_axisymmetric_tm0_lowfreq.py::test_l1_static_field_on_the_axis_patch` | macOS | field within 2 (kl)^2 + 1e-8 of (0, -1) | 2.03e-8 | 3.6e-15 | registered, not met (macOS) |
+| `tests/galerkin/test_axisymmetric_tm0_lowfreq.py::test_l1_static_field_on_the_axis_patch` | macOS | field within 2 (kl)^2 + 1e-8 of (0, -1) | 2.03e-8: the held values differ from their gradient lift by a few ulp, which the curl part scales by 1/omega^2 | 3.6e-15: there they agree; 1 ulp of difference gives 6.7e-9 at 1 Hz and 9.4e-5 at 0.01 Hz | registered, not met (macOS) |
 | `tests/galerkin/test_amg_cycle.py::test_a_scalar_cycle_smooths_its_one_by_one_blocks_bit_for_bit` | macOS | the sweep equals PyAMG's bit for bit | last bits differ | equal | registered, not met (macOS) |
 | `tests/galerkin/test_amg_cycle.py::test_the_scalar_sweep_is_used_whatever_the_index_type` | macOS | the same | last bits differ | equal | registered, not met (macOS) |
 | `tests/galerkin/test_amg_cycle.py::test_the_heat_and_elastic_preconditioners_use_the_cycle` | macOS | the same | last bits differ | equal | registered, not met (macOS) |
@@ -36,6 +36,13 @@ compares the last bits.
 | `tests/galerkin/test_state_space_structure3d.py::test_r1_a_model_that_rounding_has_taken_over_is_refused` | Windows | at 1 MPa the model is built with an error estimate below 10 | refused at 24.4 | below 10 | registered, not met (Windows) |
 | `tests/simcase/test_studio_frame.py::test_f7_the_record_fixtures_hold` | Windows | beam_modes' frequencies within the fixture's tolerance | 1.07e-9 apart | within | registered, not met (Windows) |
 | `tests/simcase/test_studio_shell.py::test_p2_p_the_route_is_simcase_run_and_its_record_the_result` | macOS | the route within 20 s | 21.7 s | within | registered, not met (macOS) |
+
+The axis patch (`test_l1_static_field_on_the_axis_patch`): setting a held value's difference from its gradient lift to
+zero when it is within 4 eps of its ends' potential removes the 1/omega^2 amplification (1, 2 and 4 ulp: at most 7e-15
+from 0.01 to 100 Hz) and keeps a real circulation bit for bit. It was not taken: it changes the 100 GHz multipole
+documents' fields by up to 1.0e-11 (E) and 2.9e-10 (H), above the 1e-12 registered for 1 MHz and above, and their
+spread under 1-ulp changes of the held values grows on the two coarsest meshes (E 1.4e-10 to 2.7e-10, 3.5e-11 to
+4.9e-11).
 
 A bound below kappa eps, as the first state-space row's, cannot be met by any computer; such bounds and the first
 row's factor of 4 are still to be decided.
@@ -83,7 +90,7 @@ code a runaway gives, or the CAD work's own tests.
 | `tests/simcase/test_richards2d_review_atmospheric.py::test_ak21_the_stall_beside_clay_loam_names_air_entry_head` | macOS | refused at the stall | not refused | refused | registered, not met (macOS) |
 | `tests/simcase/test_richards2d_step_check.py::test_the_warning_comes_first_whatever_the_share` | macOS | each large change's shares above the limit | not all: the bottom inflow's estimate passes 0.03 with a share of 7e-9 | all: the bottom inflow's estimate is 0.026 (share 7e-9), at the onset of drainage, which the coarse run's own halving decides | registered, not met (macOS) |
 | `tests/simcase/test_electrochemistry_start_review.py::test_a_restart_that_reaches_a_clearly_negative_concentration_is_refused` | macOS | the 10 s step from 0 V is refused | warned (the first attempt converged) | refused | registered, not met (macOS) |
-| `tests/simcase/test_thermoelectric3d_documents.py::test_k4_an_interval_of_thermal_runaway_is_named` | macOS | E-OUTSIDE-VALID | E-LOOP-DIVERGED | E-OUTSIDE-VALID | registered, not met (macOS) |
+| `tests/simcase/test_thermoelectric3d_documents.py::test_k4_an_interval_of_thermal_runaway_is_named` | macOS | E-OUTSIDE-VALID | E-LOOP-DIVERGED: from Newton step 45 on, the longer trial steps leave the table and steps of 3e-5 to 6e-5 of the Newton step are taken, up to the limit of 50 | E-OUTSIDE-VALID: at step 20 every halving, the shortest included, leaves the table | registered, not met (macOS) |
 | `tests/simcase/test_studio_finite_plasticity3d.py::test_w1_the_p1_warning_at_the_element_order` | macOS | two warnings | one (rounding decides a halving) | two | registered, not met (macOS) |
 | `tests/galerkin/test_compressible_flow_boundaries.py::test_a_shock_held_at_the_exit_is_warned_and_a_stop_at_the_inlet_says_why` | Windows | the run stops and names the inlet | runs to its end | stops at 0.858 s | registered, not met (Windows) |
 | `tests/simcase/test_studio_cad_memory.py::test_the_watchdog_refuses_a_child_that_allocates_past_its_limit` | macOS | peak_mb within the watchdog's threshold + 55 MB | 378.9 to 429 MB against 376 | within | registered, not met (macOS) |

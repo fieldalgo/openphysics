@@ -7,7 +7,7 @@ part of the liquid, as in ``galerkin.mhd``. E is given, or that of no net curren
 """
 import numpy as np
 from scipy.sparse import csc_array
-from scipy.sparse.linalg import splu
+from .core.solve import splu
 
 from ._buoyant_flow_common import fluid_property
 from ._mhd_common import SpanwiseField

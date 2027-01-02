@@ -1,0 +1,7 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/simcase/test_contact_without_area_currents.py": 4.5
+  }
+ }
+}

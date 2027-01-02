@@ -15,7 +15,7 @@ from types import MappingProxyType
 
 import numpy as np
 import scipy.sparse as sp
-from scipy.sparse.linalg import splu
+from .core.solve import splu
 
 from ._public import ResultSurface, refuse_text
 from ._tetra_materials import conductivity_at_temperature, refuse_live_3d, refuse_tensor

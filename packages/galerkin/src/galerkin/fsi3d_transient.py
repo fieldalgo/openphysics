@@ -30,7 +30,7 @@ from types import MappingProxyType
 
 import numpy as np
 import scipy.sparse as sp
-from scipy.sparse.linalg import splu
+from .core.solve import splu
 
 from . import _elasticity3d
 from . import _fsi_energy as _energy

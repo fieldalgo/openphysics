@@ -13,7 +13,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import scipy.sparse as sp
-from scipy.sparse.linalg import splu
+from .core.solve import splu
 
 from . import _stokes3d_adapter as _adapter
 from . import _stokes3d_common as _common

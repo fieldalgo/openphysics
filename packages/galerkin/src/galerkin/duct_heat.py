@@ -22,7 +22,7 @@ from types import MappingProxyType
 
 import numpy as np
 from scipy.sparse import coo_array, csr_array
-from scipy.sparse.linalg import splu
+from .core.solve import splu
 
 from . import _p2_geometry as _p2
 from ._conjugate_heat_common import source_values

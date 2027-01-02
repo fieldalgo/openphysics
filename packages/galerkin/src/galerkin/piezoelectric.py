@@ -29,7 +29,7 @@ from types import MappingProxyType
 import numpy as np
 import scipy.sparse as sp
 from scipy.constants import epsilon_0
-from scipy.sparse.linalg import splu
+from .core.solve import splu
 
 from . import _electrostatics_p2 as _p2
 from .core.backend import is_live

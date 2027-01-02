@@ -108,8 +108,10 @@ def run_region_joule(doc, verbose=True, *, mesh_limits=None):
     very_hot.flag(doc, heat.temperature)
     convection_corner.flag(doc, mesh, views.galerkin_heat_arguments(heat_kwargs), heat.temperature)
     fixed, held = electric_kwargs['dirichlet'], heat_kwargs['dirichlet']
-    flag_contacts(doc, mesh, electric, fixed_by, electric_kwargs['outward_current'])
-    from . import edge_curvature
+    contacts = flag_contacts(doc, mesh, electric, fixed_by, electric_kwargs['outward_current'])
+    from . import current_resolution, edge_curvature
+    current_resolution.flag(doc, mesh, electric, list(fixed),
+                            [(mesh.boundary_edges[tag], -value) for tag, value in electric_kwargs['outward_current'].items()], contacts)
     edge_curvature.flag(doc, mesh, views.galerkin_heat_arguments(heat_kwargs), heat.temperature, electric.joule_power_density,
                         [edge_curvature.sides(mesh, tag) for tag in doc.si['physics'][name].get('prescribed_temperature') or ()])
     arrays = result_arrays(mesh, electric, fixed, regions=mesh.regions, heat=heat, heat_fixed=held)

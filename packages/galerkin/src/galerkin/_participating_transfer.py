@@ -14,7 +14,7 @@ energy. The emitted flux is then emissivity D E_w/pi, which tends to emissivity 
 import numpy as np
 from scipy.sparse import block_array, coo_array, csc_array, diags_array
 from scipy.sparse.csgraph import connected_components
-from scipy.sparse.linalg import splu
+from .core.solve import splu
 
 from .core.triangles import edge_table
 

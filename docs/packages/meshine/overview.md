@@ -267,6 +267,20 @@ These apply to every input:
   edge against every vertex (see Limits), still comes first. The error is `MeshSizeLimitError`,
   a `MeshingError` (and so a `RuntimeError`) exported by `meshine`; its message
   starts with `more than <max_points> points`.
+- A region too narrow for `max_points` is refused in the first round. The triangles of
+  a region w wide have no altitude above w, so with no angle below `min_angle` each covers at most
+  w² cot(`min_angle`), and the region's area gives the least number of points that fill it. When that is
+  over `max_points`, `generate` raises `MeshSizeLimitError` naming the region, its width and that
+  number. Before, such a region filled the cap round by round: a 5000 x 0.001 slab under a cap of
+  50,000 went up to 32,770 points on two nearly touching rows, which Qhull triangulates in a time that
+  grows at least as their square, 40 s in all on one machine and 0.1 s now. On 600 thin shapes meshed
+  without a cap, each had at least 3.8 times the points the bound asks for. The bound is not asked with an
+  acute corner or for a region with a side on a `Circle`, where it does not hold. It replaces only the cap's own
+  error: where refinement could end otherwise, the input is refined as before and keeps its error. That is so
+  with a `max_rounds` below about twice the doublings that fill the cap, and where the region, an input
+  side or the spacing of the points is below 1e-7 of the largest distance from the origin (1e-6 unless
+  all its sides are parallel to an axis), where the triangulation stops separating points. Every input that
+  meshed gives the same mesh.
 - A boundary point the triangulation cannot resolve is refused at once. Qhull
   leaves a point out when two boundaries come closer than double precision
   separates at the domain's extent: a vertex a hair off another edge, a sliver

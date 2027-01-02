@@ -541,6 +541,7 @@ def _search(tree: dict, s: dict, start, workers=None) -> dict:
     worker pool, and each is recorded when SciPy asks for it: the serial search at one BLAS thread, run for
     run."""
     import numpy as np
+    from galerkin.kernels import blas_threads_of_before, one_blas_thread
     from scipy import optimize as scipy_optimize
     from .sweep import sweep_point
 
@@ -581,7 +582,8 @@ def _search(tree: dict, s: dict, start, workers=None) -> dict:
             from_pool.append(record["index"])
         if ran is None:
             try:
-                summary = _run_point(point, max_nodes)
+                with blas_threads_of_before():
+                    summary = _run_point(point, max_nodes)
             except Exception as exc:                   # noqa: BLE001 - recorded and reported, never hidden
                 record["status"], record["error"] = "failed", f"{type(exc).__name__}: {exc}"
                 raise _Stop("run_failed", f"evaluation {record['index']} failed: {record['error']}") from exc
@@ -684,7 +686,9 @@ def _search(tree: dict, s: dict, start, workers=None) -> dict:
     stopped = None
     scipy_info = {"success": None, "status": None, "message": None, "nit": None}
     try:
-        found = scipy_optimize.minimize(fun, start, method=method, **kwargs)
+        # SLSQP's own small matrices round with the number of BLAS threads, and the workers' searches have one
+        with one_blas_thread():
+            found = scipy_optimize.minimize(fun, start, method=method, **kwargs)
         scipy_info = {"success": bool(found.success), "status": int(found.status), "message": str(found.message),
                       "nit": int(getattr(found, "nit", 0) or 0)}
     except _Stop as stop:

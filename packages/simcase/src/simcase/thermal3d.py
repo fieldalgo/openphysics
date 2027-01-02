@@ -852,7 +852,7 @@ def heat_rates_by_name(points, faces_by_key, nodes_by_key, reaction, weight=None
             out[key] = rows[:, v].sum(axis=1) if weight is None else (rows[:, v] * weight[v]).sum(axis=1)
     if shared:
         from scipy.sparse import coo_matrix
-        from scipy.sparse.linalg import spsolve
+        from galerkin.kernels import spsolve
         tri = np.unique(np.concatenate([faces[k] for k in shared]), axis=0)
         ids, local = np.unique(tri, return_inverse=True)
         local = local.reshape(-1, 3)
@@ -916,7 +916,7 @@ def heat_rates_by_name_p2(points, faces_by_key, reaction, curved=None, weight=No
             out[key] = float(reaction[v].sum() if weight is None else (weight[v] * reaction[v]).sum())
     if shared:
         from scipy.sparse import coo_matrix
-        from scipy.sparse.linalg import spsolve
+        from galerkin.kernels import spsolve
         tri = unique_faces(np.concatenate([faces[k] for k in shared]))
         ids, local = np.unique(tri, return_inverse=True)
         local = local.reshape(-1, 6)

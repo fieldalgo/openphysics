@@ -9,7 +9,7 @@ walls. Short-circuited electrodes hold the second. The solver's own matrices giv
 velocity conditions leave, so a flow without such a motion costs nothing here.
 """
 import numpy as np
-from scipy.sparse.linalg import splu
+from .core.solve import splu
 
 #: power of the current over that of the part of w x B that is not linear in the elements, below which the mesh made it
 UNRESOLVED = 1e-3

@@ -26,7 +26,7 @@ dsyevd와 그 위의 SuperLU 분해는 달리 반올림함)에 여유를 두지 
 | `tests/galerkin/test_plate_shell_rounding.py::test_very_thin_plates_deflect_as_thin_ones_do` | macOS | rounding estimate <= 1e-10 | 1.35e-10 | 5.1e-11 | 등록, 미충족 (macOS) |
 | `tests/galerkin/test_electrostatic_actuation.py::test_b9_units` | macOS | unit-scaled path within 1e-9 of the largest | 1.07e-9 | 4.6e-11 | 등록, 미충족 (macOS) |
 | `tests/galerkin/test_transient_buoyant_flow.py::test_kelvin_m_a_slow_phase_at_a_few_eps_is_no_rounding_stop` | macOS | error <= 5 eps 300 / 3e-12 (0.111) | 0.192 | within | 등록, 미충족 (macOS) |
-| `tests/galerkin/test_axisymmetric_tm0_lowfreq.py::test_l1_static_field_on_the_axis_patch` | macOS | field within 2 (kl)^2 + 1e-8 of (0, -1) | 2.03e-8 | 3.6e-15 | 등록, 미충족 (macOS) |
+| `tests/galerkin/test_axisymmetric_tm0_lowfreq.py::test_l1_static_field_on_the_axis_patch` | macOS | field within 2 (kl)^2 + 1e-8 of (0, -1) | 2.03e-8: the held values differ from their gradient lift by a few ulp, which the curl part scales by 1/omega^2 | 3.6e-15: there they agree; 1 ulp of difference gives 6.7e-9 at 1 Hz and 9.4e-5 at 0.01 Hz | 등록, 미충족 (macOS) |
 | `tests/galerkin/test_amg_cycle.py::test_a_scalar_cycle_smooths_its_one_by_one_blocks_bit_for_bit` | macOS | the sweep equals PyAMG's bit for bit | last bits differ | equal | 등록, 미충족 (macOS) |
 | `tests/galerkin/test_amg_cycle.py::test_the_scalar_sweep_is_used_whatever_the_index_type` | macOS | the same | last bits differ | equal | 등록, 미충족 (macOS) |
 | `tests/galerkin/test_amg_cycle.py::test_the_heat_and_elastic_preconditioners_use_the_cycle` | macOS | the same | last bits differ | equal | 등록, 미충족 (macOS) |
@@ -35,6 +35,11 @@ dsyevd와 그 위의 SuperLU 분해는 달리 반올림함)에 여유를 두지 
 | `tests/galerkin/test_state_space_structure3d.py::test_r1_a_model_that_rounding_has_taken_over_is_refused` | Windows | at 1 MPa the model is built with an error estimate below 10 | refused at 24.4 | below 10 | 등록, 미충족 (Windows) |
 | `tests/simcase/test_studio_frame.py::test_f7_the_record_fixtures_hold` | Windows | beam_modes' frequencies within the fixture's tolerance | 1.07e-9 apart | within | 등록, 미충족 (Windows) |
 | `tests/simcase/test_studio_shell.py::test_p2_p_the_route_is_simcase_run_and_its_record_the_result` | macOS | the route within 20 s | 21.7 s | within | 등록, 미충족 (macOS) |
+
+축 패치(`test_l1_static_field_on_the_axis_patch`): 붙든 값과 그 기울기 리프트의 차이가 양 끝 전위의 4 eps 안이면 0으로
+두면 1/omega^2 부풀림이 없어지고(1·2·4 ulp: 0.01~100 Hz에서 최대 7e-15) 진짜 순환은 비트 그대로 남습니다. 넣지는 않았습니다:
+100 GHz 다중극 문서의 장을 최대 1.0e-11(E)과 2.9e-10(H) 바꿔 1 MHz 이상에 등록한 1e-12를 넘고, 붙든 값을 1 ulp 바꿀 때의
+흔들림이 가장 거친 두 메시에서 커집니다(E 1.4e-10에서 2.7e-10, 3.5e-11에서 4.9e-11).
 
 상태 공간 첫 줄처럼 한계가 kappa eps보다 낮으면 어떤 컴퓨터도 맞출 수 없습니다. 그런 한계와 첫 줄의 계수 4는 아직 정해지지 않았습니다.
 
@@ -79,7 +84,7 @@ macOS에서 Qhull의 판정은 곱셈-덧셈을 합쳐 일부 공원(共圓) 사
 | `tests/simcase/test_richards2d_review_atmospheric.py::test_ak21_the_stall_beside_clay_loam_names_air_entry_head` | macOS | refused at the stall | not refused | refused | 등록, 미충족 (macOS) |
 | `tests/simcase/test_richards2d_step_check.py::test_the_warning_comes_first_whatever_the_share` | macOS | each large change's shares above the limit | not all: the bottom inflow's estimate passes 0.03 with a share of 7e-9 | all: the bottom inflow's estimate is 0.026 (share 7e-9), at the onset of drainage, which the coarse run's own halving decides | 등록, 미충족 (macOS) |
 | `tests/simcase/test_electrochemistry_start_review.py::test_a_restart_that_reaches_a_clearly_negative_concentration_is_refused` | macOS | the 10 s step from 0 V is refused | warned (the first attempt converged) | refused | 등록, 미충족 (macOS) |
-| `tests/simcase/test_thermoelectric3d_documents.py::test_k4_an_interval_of_thermal_runaway_is_named` | macOS | E-OUTSIDE-VALID | E-LOOP-DIVERGED | E-OUTSIDE-VALID | 등록, 미충족 (macOS) |
+| `tests/simcase/test_thermoelectric3d_documents.py::test_k4_an_interval_of_thermal_runaway_is_named` | macOS | E-OUTSIDE-VALID | E-LOOP-DIVERGED: from Newton step 45 on, the longer trial steps leave the table and steps of 3e-5 to 6e-5 of the Newton step are taken, up to the limit of 50 | E-OUTSIDE-VALID: at step 20 every halving, the shortest included, leaves the table | 등록, 미충족 (macOS) |
 | `tests/simcase/test_studio_finite_plasticity3d.py::test_w1_the_p1_warning_at_the_element_order` | macOS | two warnings | one (rounding decides a halving) | two | 등록, 미충족 (macOS) |
 | `tests/galerkin/test_compressible_flow_boundaries.py::test_a_shock_held_at_the_exit_is_warned_and_a_stop_at_the_inlet_says_why` | Windows | the run stops and names the inlet | runs to its end | stops at 0.858 s | 등록, 미충족 (Windows) |
 | `tests/simcase/test_studio_cad_memory.py::test_the_watchdog_refuses_a_child_that_allocates_past_its_limit` | macOS | peak_mb within the watchdog's threshold + 55 MB | 378.9 to 429 MB against 376 | within | 등록, 미충족 (macOS) |

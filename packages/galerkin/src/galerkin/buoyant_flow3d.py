@@ -28,7 +28,8 @@ from dataclasses import dataclass
 from types import MappingProxyType
 
 import numpy as np
-from scipy.sparse.linalg import ArpackError, ArpackNoConvergence, LinearOperator, eigs, splu
+from scipy.sparse.linalg import ArpackError, ArpackNoConvergence, LinearOperator, eigs
+from .core.solve import splu
 
 from . import _amg
 from . import _blocked_passages
@@ -56,17 +57,22 @@ __all__ = ["BuoyantFlow3DCheckError", "BuoyantFlow3DConvergenceError", "BuoyantF
 MAX_DIRECT_UNKNOWNS = 68_981
 MAX_ITERATIVE_UNKNOWNS = 154_457
 REST_HEAT = 1e-2                   # at rest above onset: the conductance at most this above the conduction's
-#: below this many cells along g (the extent over the mean edge length) the onset measured on the mesh is also
-#: measured on the mesh split into eight and the two are extrapolated: the cube's own onset is 1.0523 times the fine
-#: one at n = 4 cells along its height, 1.1355 at 3 and 1.552 at 2
+#: below this many cells along g (the extent over the volume-weighted mean edge length) the onset measured on the
+#: mesh is also measured on the mesh split into eight and the two are extrapolated: the cube's own onset is 1.0523
+#: times the fine one at n = 4 cells along its height, 1.1355 at 3 and 1.552 at 2
 MESH_ONSET_CELLS = 4
 #: the order of that extrapolation, from the cube's factors (3.4 from n = 2 to 4, 3.86 from 4 to 8): it gives 1.0038
 #: from n = 2 and 4 and 1.0001 from 3 and 6
 MESH_ONSET_ORDER = 3.5
+#: ... and only from this many cells along g: uniform meshes of 2 cells read 1.99 to 2.06, and the cube's calibration
+#: starts at 2; a mesh refined in one place with 1.06 cells in its bulk extrapolated to 2143 against 1703 (its split
+#: mesh, about 2 cells, was itself 1.27 times off). Between 1.8 and 2 the extrapolation is not calibrated
+MESH_EXTRAPOLATION_CELLS = 1.8
 #: the lower bound of the onset band where one of the fluid's two faces across g is not held at a temperature (a
 #: flux, a convection or a solid between it and a held face), and where neither is: below the layer's 1296 / 1708 =
-#: 0.759 and 720 / 1708 = 0.42, and below the measured 80 x 20 x 80 mm box's 0.748 (flux below, top held)
-ONSET_NOT_HELD = (1.0, 0.70, 0.40)
+#: 0.759 and 720 / 1708 = 0.42, and below the lowest box measured with a flux below and the top held (0.685, a
+#: square 1.5 times as wide as tall)
+ONSET_NOT_HELD = (1.0, 0.68, 0.40)
 #: the onset Rayleigh number of a closed box heated from below, held at its bottom and top, insulated and no-slip on
 #: its four sides, of square cross-section A H x A H x H: (A, Ra_c), measured with this engine by bisection on the
 #: sign of the smallest real eigenvalue at the conduction state (G7's method), each divided by the cube's mesh
@@ -760,6 +766,20 @@ def _face_mean(face, temperature):
     return float(area @ np.asarray(temperature)[nodes[:, 3:]].mean(axis=1) / area.sum())
 
 
+#: the cube's own onset over the fine one at n cells along its height (G7's method): a coarse mesh's onset is at most
+#: this far above the true one at n cells across the region's smallest extent (measured on ten boxes: from 2 cells on,
+#: 1.04 to 1.23, all at or below it; below 2 cells there is no factor)
+COARSE_ONSET_FACTOR = ((2, 1.55203), (3, 1.13550), (4, 1.05233), (5, 1.02411), (6, 1.01209), (12, 1.0))
+
+
+def _coarse_factor(cells):
+    """COARSE_ONSET_FACTOR at this many cells (log-linear between its points, 1 from 12); None below 2 cells."""
+    if cells < COARSE_ONSET_FACTOR[0][0]:
+        return None
+    n, f = np.array(COARSE_ONSET_FACTOR).T
+    return float(np.exp(np.interp(cells, n, np.log(f))))
+
+
 def _extrapolated_onset(system, coarse):
     """The onset fraction s extrapolated from this mesh's (coarse) and that of the mesh split into eight (h / 2):
     s_f - (coarse - s_f) / (2^MESH_ONSET_ORDER - 1). None where the split system is above MAX_DIRECT_UNKNOWNS or its
@@ -774,10 +794,14 @@ def _extrapolated_onset(system, coarse):
 
 
 def _mean_edge(fluid, tets):
-    """The mean length of the edges of these tetrahedra of the fluid mesh."""
-    pairs = fluid.tets[tets][:, [[0, 1], [0, 2], [0, 3], [1, 2], [1, 3], [2, 3]]].reshape(-1, 2)
-    edges = np.unique(np.sort(pairs, axis=1), axis=0)
-    return float(np.linalg.norm(fluid.nodes[edges[:, 0]] - fluid.nodes[edges[:, 1]], axis=1).mean())
+    """The volume-weighted mean edge length of these tetrahedra of the fluid mesh: the sum of volume times mean edge
+    over the volume. Weighted by volume, a refined corner does not fill the average, and the coarse bulk, which sets
+    how far the mesh's own onset is off, is what counts."""
+    x = np.asarray(fluid.nodes, dtype=float)[np.asarray(fluid.tets)[tets]]
+    edges = np.stack([np.linalg.norm(x[:, a] - x[:, b], axis=1)
+                      for a, b in ((0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (2, 3))], axis=1)
+    volume = np.abs(np.einsum("ti,ti->t", x[:, 1] - x[:, 0], np.cross(x[:, 2] - x[:, 0], x[:, 3] - x[:, 0]))) / 6
+    return float(volume @ edges.mean(axis=1) / volume.sum())
 
 
 def _mesh_onset(system, conduction):
@@ -1042,19 +1066,41 @@ def _warnings(system, temperature, velocity, heat):
                         exists = _rest_exists(system, parent, conduction, direction)
                         cells = extent / _mean_edge(fl, tets)
                         fine = cells >= MESH_ONSET_CELLS
-                        s_c = _mesh_onset(system, conduction) if single and exists else None
+                        readable = cells >= MESH_EXTRAPOLATION_CELLS   # too coarse below: neither onset is read
+                        s_c = _mesh_onset(system, conduction) if single and exists and readable else None
+                        bounded = None
                         if s_c is not None and not fine:
-                            s_c = _extrapolated_onset(system, s_c)
+                            split = _extrapolated_onset(system, s_c)
+                            if split is None:                # the split mesh not measured: bound from this one
+                                smallest = float(np.min(np.ptp(nodes, axis=0)))
+                                least = smallest / _mean_edge(fl, tets)
+                                factor = _coarse_factor(least)
+                                bounded = None if factor is None else (s_c, factor, least)
+                            s_c = split
                         held = ("" if lowered == 1 else
                                 f"; the lower bound is {lowered:g} of it, as {loose} of the fluid's faces across g "
                                 f"{'is' if loose == 1 else 'are'} not held at a temperature")
                         band = (f"between {lower:.4g} and {upper:.4g}, the onsets of square boxes as wide as its "
                                 f"wider and its narrower width ({which}{held})" if " by " in which else
                                 f"between {lower:.4g} and {upper:.4g} ({which}{held})")
-                        if s_c is None:
+                        if s_c is None and bounded is not None and bounded[0] < 1:
+                            out.append(f"at rest above onset: {heated}, above {bounded[0] * ra:.4g}, the onset of "
+                                       f"this box on this mesh (measured at the rest state; a coarse mesh raises its "
+                                       f"own onset, never lowers it; its Rayleigh estimate is {band}), {recipe}")
+                        elif s_c is None and bounded is not None and bounded[0] >= bounded[1]:
+                            out.append(f"rest between onsets: {heated}, {band}; its onset is at least "
+                                       f"{bounded[0] * ra / bounded[1]:.4g}, this mesh's own {bounded[0] * ra:.4g} "
+                                       f"over {bounded[1]:.3g}, the largest a mesh of {bounded[2]:.2g} cells across "
+                                       f"the region's smallest extent raises it (the cube's), so the rest state is "
+                                       f"below its onset and {why}; the mesh split into eight was above "
+                                       f"{MAX_DIRECT_UNKNOWNS:,} unknowns; a finer mesh or a smaller box settles it")
+                        elif s_c is None:
                             reason = ("the system has more than one fluid region" if not single else
                                       "the conduction field's buoyancy is not curl-free, so it is no rest state"
                                       if not exists else
+                                      f"{cells:.2g} cells along g, fewer than {MESH_EXTRAPOLATION_CELLS}: neither this "
+                                      "mesh's onset nor that of the mesh split into eight can be read"
+                                      if not readable else
                                       f"{cells:.2g} cells along g, fewer than {MESH_ONSET_CELLS}, and the mesh split into "
                                       f"eight is above {MAX_DIRECT_UNKNOWNS:,} unknowns or its onset was not found"
                                       if not fine else

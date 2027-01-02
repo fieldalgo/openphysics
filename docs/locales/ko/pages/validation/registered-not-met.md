@@ -537,6 +537,10 @@
   - **원인:** "분할 정사각형에서는 경계 삼각형의 평균이 모서리 맞은편 삼각형보다 벽을 따라 h/3 떨어진 곳에 있어서, 외삽한 유령 상태가 안쪽 법선 방향으로 균일한 흐름에서도 정확하지 않습니다"
   - **다음 조치:** "기체가 들어오는 곳에는 상태를 주세요 (`SupersonicInflow`)."
   - **영향:** 2D 압축성 유동: 이상기체의 Euler·Navier–Stokes 방정식: 확립되지 않음: "n = 200에서 L1 rel(ρ) 차이 ≤ 3.0e-2"
+- **항목** ([검증](../packages/galerkin/compressible_flow.md#검증)): Id: O3; 사례: O1의 8과 8.5의 관, 그리고 소용돌이가 유출에 닿는 뒤보는 계단(유출이 계단 길이 1.0 뒤)의 역류 경고; 판정 기준: 한계 아래의 관에서는 조용하고 계단에서는 경고: 둘을 가르는 유입 몫; 측정: 8의 관 경고: 238 edge-stage, 모두 충격파가 자리 잡는 동안(40 × 4), 유출의 0.0183인 유입 몫(80 × 8); 8.5에서 몫 0.187(0.079 s까지 들어옴); 계단 0.0038, 짧은 관과 긴 관의 답이 10.8 % 다름. **등록, 미충족**: 어떤 몫도 둘을 가르지 못함. 경고는 들어오는 기체가 있으면 그대로 두고, 그 문구가 답이 그 기체에 달렸다고 말함
+  - **원인:** "어떤 몫도 둘을 가르지 못함"
+  - **다음 조치:** "경고는 들어오는 기체가 있으면 그대로 두고, 그 문구가 답이 그 기체에 달렸다고 말함"
+  - **영향:** 2D 압축성 유동: 이상기체의 Euler·Navier–Stokes 방정식: 확립되지 않음: "한계 아래의 관에서는 조용하고 계단에서는 경고: 둘을 가르는 유입 몫"
 - **항목** ([검증](../packages/galerkin/compressible_flow.md#검증)): **K1, 미충족.** 정렬된 분할 정사각형 삼각형에서는 움직이는 마하 6 충격 자체가 벽 근처에 가로 속도를 만듭니다(대각선이 만나는 위쪽 벽을 따라 충격 면이 앞서 나감). 그래서 등록한 측정은 잡으려던 홀짝 불안정을 따로 떼어 내지 못합니다. nx = 100의 1차 HLLE도 0.075–0.09입니다. *사후*: ±1e-6 h 흔들기가 없는 같은 실행과의 차이는 대책을 켜면 충격 속도의 2.8e-7, 끄면 9.2e-8 이하라 흔들기가 자라지 않습니다. 테스트는 이것(≤ 1e-5)을 회귀 방지로 확인합니다. 혼합 플럭스는 벽 효과를 줄이지 않고 키웁니다(0.244 대 0.078).
   - **원인:** "정렬된 분할 정사각형 삼각형에서는 움직이는 마하 6 충격 자체가 벽 근처에 가로 속도를 만듭니다"
   - **다음 조치:** 문서에 없음
@@ -3621,6 +3625,17 @@
   - **다음 조치:** "3D에는 `iteration_limit`을 600 정도로 주고, 수렴은 `compliance`로도 판단하세요."
   - **영향:** 3D 위상 최적화: 최소 순응도: 확립되지 않음: "300번에서 Q6c 미충족"
 
+### [transient_buoyant_flow.md](../packages/galerkin/transient_buoyant_flow.md)
+
+- **항목** ([검증](../packages/galerkin/transient_buoyant_flow.md#검증)): 확인: T9; 문제: 8:1 공동(아래), 등급 32 × 128, τ_ref/200, Table III No. 31에 대해; 기준: 주기 ≤ 1e-3; 평균 Nu ≤ 1e-3; 평균 u1 ≤ 5e-3; 평균 θ1 ≤ 2e-3; u1, θ1, Nu의 최고–최저 진폭 ≤ 3e-2; 잰 주기 전에 그 수준이 정상 주기에 이름; 측정: 주기 5.6e-4, Nu 2.5e-6, u1 1.2e-3, θ1 3.1e-5; 진폭 9.2e-3, 8.8e-3, 8.1e-3; 그 수준은 정상 주기에 이르지 못한 채 20주기 상한에 닿음(길이 9.7e-5 대 1e-5, 진폭 8.0e-4 대 1e-4): 등록했으나 충족하지 못함
+  - **원인:** "어느 수준도 20주기 상한 안에 등록한 정상 주기 판정을 통과하지 못했습니다"
+  - **다음 조치:** "그 판정을 통과하려면 등록한 것보다 긴 상한이 필요합니다."
+  - **영향:** 2D 과도 부력 유동: 시간에 따른 층류 자연 대류(Boussinesq): 확립되지 않음: "등록했으나 충족하지 못"
+- **항목** ([8:1 공동(T9–T12): 연구](../packages/galerkin/transient_buoyant_flow.md#81-공동t9t12-연구)): - **T9는 등록했으나 충족하지 못했습니다.**
+  - **원인:** "어느 수준도 20주기 상한 안에 등록한 정상 주기 판정을 통과하지 못했습니다"
+  - **다음 조치:** "그 판정을 통과하려면 등록한 것보다 긴 상한이 필요합니다."
+  - **영향:** 2D 과도 부력 유동: 시간에 따른 층류 자연 대류(Boussinesq): 확립되지 않음: "등록했으나 충족하지 못"
+
 ### [transient_conjugate_heat.md](../packages/galerkin/transient_conjugate_heat.md)
 
 - **항목** ([시간에 따른 자료](../packages/galerkin/transient_conjugate_heat.md#시간에-따른-자료)): Id: P4; 경우: 같음; 기준: 열이 정확한 값에서 기법의 허용오차 안, `relative_tolerance`로 읽음; 측정: `1e-6`: **등록, 미충족**(기본 상한에서 −5.0e-5, 5 s에서 −6.2e-5, 1 s에서 −2.0e-6); 두 허용오차가 `1e-3`이면 기본 상한에서 −3.4e-4, 50 s에서 −1.2e-3
@@ -4065,6 +4080,10 @@
   - **원인:** "8 mm의 60 × 20 × 60, 1.2배는 `E-CONTINUATION-STOPPED`로 거부(판정 불가)"
   - **다음 조치:** 문서에 없음
   - **영향:** 3D 문서의 자연 대류(`thermal.buoyant3d`): 확립되지 않음: "판정 불가"
+- **항목** ([외삽의 아래 한도(열 번째 등록, 2027-01-01)](../packages/simcase/buoyant_flow3d.md#외삽의-아래-한도열-번째-등록-2027-01-01)): 아홉 번째 등록의 다듬은 메시는 두 면을 잡은 정사각 상자라 표가 판정했습니다. 그 뒤 범위 안의 다듬은 메시 둘을 더했습니다. 그중 하나, 아래에 열유속을 둔 2 x 2 x 1 상자로 첫 15 %에 4겹인 것(부피로 센 g 방향 셀 1.06)은 자기 임계의 1.02배에서 정지해 있었는데도 알림(`I-REST-BETWEEN-ONSETS`)만 받았습니다. 자기 임계 2,465와 여덟으로 나눈 메시의 임계 2,172를 외삽하면 2,143이고, 참 임계는 1,703입니다. 이것은 등록했으나 충족하지 못함으로 적었습니다. 이제 외삽은 g 방향 1.8칸부터만 씁니다(이름상 2칸인 고른 메시는 1.99~2.06으로 읽힘). 그 아래에서는 어느 임계도 읽지 않고, 정지는 재지 않은 것으로 경고합니다. 0504d42349에서 판정했습니다:
+  - **원인:** "자기 임계 2,465와 여덟으로 나눈 메시의 임계 2,172를 외삽하면 2,143이고, 참 임계는 1,703입니다."
+  - **다음 조치:** "이제 외삽은 g 방향 1.8칸부터만 씁니다"
+  - **영향:** 3D 문서의 자연 대류(`thermal.buoyant3d`): 확립되지 않음: "자기 임계의 1.02배에서 정지해 있었는데도 알림(`I-REST-BETWEEN-ONSETS`)만 받았습니다"
 
 ### [cad_document_v16.md](../packages/simcase/cad_document_v16.md)
 
@@ -4117,6 +4136,13 @@
   - **원인:** "이 종류는 ρc를 유체 영역에서만 읽고 고체에서 u = 0이므로 주입 (a)는 검사가 볼 수 있는 것을 아무것도 바꾸지 않으며"
   - **다음 조치:** "그것을 위한 검사는 더하지 않습니다"
   - **영향:** 층류 유동 속 공액 열전달(`thermal.conjugate2d`, `thermal.conjugate3d`): 확립되지 않음: "잡지 못함: 고체에서 ρc는 u = 0에 곱해지므로 온도가 비트 단위로 같습니다"
+
+### [contact_without_area_currents.md](../packages/simcase/contact_without_area_currents.md)
+
+- **항목** ([검증](../packages/simcase/contact_without_area_currents.md#검증)): 기준: 풀이에 대한 검사 시간의 비, 표본의 중앙값; 한도: 5 %; 측정: 5.9 %. 되풀이하던 계산을 없앤 뒤 5.1 %(post hoc, 모든 문서에서 말은 같음); **등록했으나 미충족**
+  - **원인:** "격자가 대부분 요소 190~1,250개로 작아서 시간을 넘겼습니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 다른 전류에서 넓이 없이 닿은 곳: 확립되지 않음: "풀이에 대한 검사 시간의 비"
 
 ### [crack_life.md](../packages/simcase/crack_life.md)
 
@@ -5011,13 +5037,6 @@
   - **다음 조치:** "이런 결과는 둘째 메시로 판단하십시오"
   - **영향:** 다중물리 문서: 한 형상 위의 여러 물리와 결합: 확립되지 않음: "J5 목, 벽을 미는 힘(slow)"
 
-### [optimization.md](../packages/simcase/optimization.md)
-
-- **항목** ([검증](../packages/simcase/optimization.md#검증)): - **기본 OpenBLAS 스레드 4개에서는** 변수 3개 다중 시작과 끝나는 순서 검사가 **등록했으나 미충족**이다. 직렬 실행의 여러 스레드 BLAS가 몇몇 풀이를 작업자의 한 스레드와 다르게 반올림하기 때문이다. 보고서는 시작 0의 평가 24에서 처음 다르고, 반복점이 움직이면서 뒤의 목적값이 최대 0.35 % 달라진다. 최적점은 2e-16 안에서 같다.
-  - **원인:** "직렬 실행의 여러 스레드 BLAS가 몇몇 풀이를 작업자의 한 스레드와 다르게 반올림하기 때문이다."
-  - **다음 조치:** "병렬 실행과 맞아야 하는 직렬 실행은 한 스레드로 돌린다"
-  - **영향:** 설계 최적화: 확립되지 않음: "변수 3개 다중 시작과 끝나는 순서 검사가"
-
 ### [piezoelectric_static3d.md](../packages/simcase/piezoelectric_static3d.md)
 
 - **항목** ([검증](../packages/simcase/piezoelectric_static3d.md#검증)): 행: E2d; 확인: 너비와 두께가 같고 길이가 두께의 20배인 바이모프가 아래 보 공식의 3 % 안; 결과: **등록, 미충족**: 0.90; 공식의 고른 전기장이 성립하면 0.996
@@ -5590,10 +5609,10 @@
   - **원인:** "시험의 한계가 다른 BLAS, LAPACK, SuperLU 빌드의 반올림"
   - **다음 조치:** "그런 한계와 첫 줄의 계수 4는 아직 정해지지 않았습니다."
   - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: 0.192"
-- **항목** ([플랫폼의 반올림](platform-tests.md#플랫폼의-반올림)): 시험: `tests/galerkin/test_axisymmetric_tm0_lowfreq.py::test_l1_static_field_on_the_axis_patch`; 플랫폼: macOS; 등록 기준: field within 2 (kl)^2 + 1e-8 of (0, -1); 그곳에서 잰 값: 2.03e-8; Linux: 3.6e-15; 판정: 등록, 미충족 (macOS)
+- **항목** ([플랫폼의 반올림](platform-tests.md#플랫폼의-반올림)): 시험: `tests/galerkin/test_axisymmetric_tm0_lowfreq.py::test_l1_static_field_on_the_axis_patch`; 플랫폼: macOS; 등록 기준: field within 2 (kl)^2 + 1e-8 of (0, -1); 그곳에서 잰 값: 2.03e-8: the held values differ from their gradient lift by a few ulp, which the curl part scales by 1/omega^2; Linux: 3.6e-15: there they agree; 1 ulp of difference gives 6.7e-9 at 1 Hz and 9.4e-5 at 0.01 Hz; 판정: 등록, 미충족 (macOS)
   - **원인:** "시험의 한계가 다른 BLAS, LAPACK, SuperLU 빌드의 반올림"
   - **다음 조치:** "그런 한계와 첫 줄의 계수 4는 아직 정해지지 않았습니다."
-  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: 2.03e-8"
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: 2.03e-8: the held values differ from their gradient lift by a few ulp, which the curl part scales by 1/omega^2"
 - **항목** ([플랫폼의 반올림](platform-tests.md#플랫폼의-반올림)): 시험: `tests/galerkin/test_amg_cycle.py::test_a_scalar_cycle_smooths_its_one_by_one_blocks_bit_for_bit`; 플랫폼: macOS; 등록 기준: the sweep equals PyAMG's bit for bit; 그곳에서 잰 값: last bits differ; Linux: equal; 판정: 등록, 미충족 (macOS)
   - **원인:** "시험의 한계가 다른 BLAS, LAPACK, SuperLU 빌드의 반올림"
   - **다음 조치:** "그런 한계와 첫 줄의 계수 4는 아직 정해지지 않았습니다."
@@ -5726,10 +5745,10 @@
   - **원인:** "제품의 결정이나 다른 작업이 남았습니다"
   - **다음 조치:** "각 항목은 결정이 날 때까지 둡니다."
   - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: warned (the first attempt converged)"
-- **항목** ([결정 대기](platform-tests.md#결정-대기)): 시험: `tests/simcase/test_thermoelectric3d_documents.py::test_k4_an_interval_of_thermal_runaway_is_named`; 플랫폼: macOS; 등록 기준: E-OUTSIDE-VALID; 그곳에서 잰 값: E-LOOP-DIVERGED; Linux: E-OUTSIDE-VALID; 판정: 등록, 미충족 (macOS)
+- **항목** ([결정 대기](platform-tests.md#결정-대기)): 시험: `tests/simcase/test_thermoelectric3d_documents.py::test_k4_an_interval_of_thermal_runaway_is_named`; 플랫폼: macOS; 등록 기준: E-OUTSIDE-VALID; 그곳에서 잰 값: E-LOOP-DIVERGED: from Newton step 45 on, the longer trial steps leave the table and steps of 3e-5 to 6e-5 of the Newton step are taken, up to the limit of 50; Linux: E-OUTSIDE-VALID: at step 20 every halving, the shortest included, leaves the table; 판정: 등록, 미충족 (macOS)
   - **원인:** "제품의 결정이나 다른 작업이 남았습니다"
   - **다음 조치:** "각 항목은 결정이 날 때까지 둡니다."
-  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: E-LOOP-DIVERGED"
+  - **영향:** macOS와 Windows 시험 결과: 확립되지 않음: "그곳에서 잰 값: E-LOOP-DIVERGED: from Newton step 45 on, the longer trial steps leave the table and steps of 3e-5 to 6e-5 of the Newton step are taken, up to the limit of 50"
 - **항목** ([결정 대기](platform-tests.md#결정-대기)): 시험: `tests/simcase/test_studio_finite_plasticity3d.py::test_w1_the_p1_warning_at_the_element_order`; 플랫폼: macOS; 등록 기준: two warnings; 그곳에서 잰 값: one (rounding decides a halving); Linux: two; 판정: 등록, 미충족 (macOS)
   - **원인:** "제품의 결정이나 다른 작업이 남았습니다"
   - **다음 조치:** "각 항목은 결정이 날 때까지 둡니다."

@@ -185,3 +185,19 @@ def test_the_estimate_route_answers_a_modes_study(client):
     reply = client.post("/api/model3d/cad/estimate", json={"doc": document(2), "study": "study7", "h_mm": 2.0}).json()
     assert reply["ok"], reply
     assert reply["tetrahedra"] > 0 and reply["memory_mb"] >= 145 and reply["time_s"] > 0
+
+
+@pytest.mark.parametrize("order, kind", [(1, "modes"), (2, "modes_p2")])
+def test_the_time_of_a_modes_study_is_from_its_count_and_its_volume(order, kind):
+    """cad_document_v17.md section 6; a study that lists its one body has the same time, of that body's count."""
+    from simcase.studio import cad_limits, cad_mesh
+    doc, h = document(order), {1: 0.3, 2: 0.5}[order]
+    out = cad_study.estimate(doc, "study7", h)
+    checked = cad_study.check(doc, "study7", h, None)
+    prepared = dict(checked["prepared"], doc=checked["model"])
+    count, _ = cad_mesh.limits_before_meshing(prepared)
+    time_s = cad_limits.modes_time_s(kind, count, cad_mesh.counted_volume(prepared))
+    assert out["time_s"] == math.ceil(time_s * 10 - 1e-9) / 10 and out["time_margin"] == 1.2
+    assert time_s > cad_limits.expected_time_s([kind], count, once=True) + 1
+    doc["studies"][0]["bodies"] = [doc["bodies"][0]["body"]]
+    assert cad_study.estimate(doc, "study7", h)["time_s"] == out["time_s"]

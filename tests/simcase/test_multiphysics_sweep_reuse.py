@@ -31,7 +31,7 @@ import pytest
 from simcase import Document, _solve_store, conjugate_heat3d, multiphysics, multiphysics_sweep, points
 from simcase.cli import main
 
-from test_multiphysics_sweep import assert_same, by_hand, read, solved, strip, voltage
+from test_multiphysics_sweep import assert_same, bar, by_hand, read, solved, strip, voltage
 
 LEFT = ["physics", "current", "prescribed_electric_potential", "left"]
 INLET = "stack.air.domain.x0"
@@ -157,10 +157,51 @@ def test_p3_the_settings_of_the_flow_s_solver_are_part_of_what_it_reads(monkeypa
     def tighter(mesh, *, viscosity, tolerance=1e-12):
         return solver(mesh, viscosity=viscosity, tolerance=tolerance)
     with _solve_store.using(_solve_store.Store()):
-        for function, options in ((solver, {}), (solver, {}), (solver, {"tolerance": 1e-10}), (tighter, {}), (tighter, {})):
+        for function, options in ((solver, {}), (solver, {}), (tighter, {}), (tighter, {}), (tighter, {"tolerance": 1e-10})):
             monkeypatch.setattr(conjugate_heat3d, "_flow_solver", lambda model, f=function: f)
             conjugate_heat3d.solve_flow("flow.stokes3d", None, {"viscosity": 1.0, **options})
-    assert calls == [1e-9, 1e-10, 1e-12]
+    assert calls == [1e-9, 1e-12, 1e-10]
+
+
+def test_p3_a_moved_node_and_a_velocity_at_one_point_are_read(monkeypatch):
+    """What the sweeps above change together with something else, each alone."""
+    from galerkin import Mesh3D, QuadraticMesh3D
+    from simcase.flow3d import _callback
+    calls = []
+
+    def solver(mesh, *, prescribed_velocity):
+        calls.append(mesh)
+        return object()
+    monkeypatch.setattr(conjugate_heat3d, "_flow_solver", lambda model: solver)
+
+    def solve(height=1.0, point=(0.0, 0.0, 0.0), speed=1.0):
+        mesh = Mesh3D(np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, height]], float), np.array([[0, 1, 2, 3]]))
+        velocity = _callback((1.0, 0.0, 0.0), {point: (speed, 0.0, 0.0)})
+        conjugate_heat3d.solve_flow("flow.stokes3d", QuadraticMesh3D(mesh), {"prescribed_velocity": {"x0": velocity}})
+    with _solve_store.using(_solve_store.Store()):
+        for count, changed in ((1, {}), (1, {}), (2, {"height": 1.5}), (3, {}), (4, {"point": (1.0, 0.0, 0.0)}), (5, {}),
+                               (6, {"speed": 2.0})):
+            solve(**changed)
+            assert len(calls) == count, changed
+
+
+def test_p3_a_mesh_is_made_again_for_another_text_and_other_coupled_inputs(monkeypatch):
+    from simcase import thermal3d
+    bars = [Document.from_dict(tree).views["heat"] for tree in (bar(route="meshloom"),) * 2 + (bar(2.0, "meshloom"),)]
+    with _solve_store.using(_solve_store.Store()):
+        one, same, other = (thermal3d.build(view)[0] for view in bars)
+        assert one is same and len(other.nodes) != len(one.nodes)
+    views = [Document.from_dict(busbar()).views["cooling"] for _ in range(2)]
+    made, real = [], conjugate_heat3d.prepare
+    monkeypatch.setattr(conjugate_heat3d, "prepare", lambda doc: made.append(doc) or real(doc))
+    with _solve_store.using(_solve_store.Store()):
+        for view in views:
+            conjugate_heat3d._prepared(view)
+        assert len(made) == 1
+        views[1]._resolution = copy.copy(views[1]._resolution)
+        views[1]._resolution.coupled_inputs = frozenset()
+        conjugate_heat3d._prepared(views[1])
+        assert len(made) == 2
 
 
 def test_what_cannot_be_read_is_solved_again_and_a_failure_is_not_kept():
@@ -178,7 +219,7 @@ def test_what_cannot_be_read_is_solved_again_and_a_failure_is_not_kept():
             with pytest.raises(ValueError, match="no"):
                 _solve_store.once("s", 1, failing)
         assert calls[8:] == [1, 1]
-    values = [0, 0.0, -0.0, False, "0", b"0", None, [0], (0,), {0: 0}, np.zeros(1), np.zeros(1, int), np.zeros((1, 1)), [[], 0],
+    values = [0, 0.0, -0.0, False, "0", b"0", None, [0], (0,), {0: 0}, np.zeros(1), np.ones(1), np.zeros(1, int), np.zeros((1, 1)), [[], 0],
               [[0]], float("nan")]
     assert len({_solve_store.digest(v) for v in values}) == len(values)
 
@@ -273,6 +314,59 @@ def test_p5_a_point_whose_worker_ends_twice_is_refused_and_says_what_to_do(alone
     assert "ended without a result 2 times" in message and "memory may have been too small" in message
     assert "fewer workers" in message
     _assert_same_sweep(alone, tmp_path / "o", but=[1])
+
+
+@pytest.mark.parametrize("failures", [1, 2])
+def test_p5_a_point_that_finds_no_memory_in_a_worker_is_solved_once_more_then_refused(failures, tmp_path, monkeypatch):
+    """The worker's function in this process, where its solve can be made to fail."""
+    doc = Document.from_dict(voltage(strip(), values=(0.05, 0.1)))
+    real, left = multiphysics_sweep._solve_point, [failures]
+
+    def solve(job, i, state):
+        if i == 1 and left[0]:
+            left[0] -= 1
+            (tmp_path / "o" / "point_0001.partial").mkdir()
+            state.store.kept["old"] = None
+            raise MemoryError("Unable to allocate 9 GiB")
+        assert "old" not in state.store.kept
+        return real(job, i, state)
+    monkeypatch.setattr(multiphysics_sweep, "_solve_point", solve)
+    monkeypatch.setattr(multiphysics_sweep, "_WORKER", {"token": None})
+    answers = []
+
+    class Pool:
+        def __init__(self, workers, runner):
+            self.workers = workers
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            pass
+
+        def run(self, tasks, max_nodes, finish, started, waiting):
+            for k, task in enumerate(tasks):
+                started(k)
+                answers.append(multiphysics_sweep._point_in_worker(task))
+                finish({"index": k, "status": "ok", "summary": answers[-1]})
+    monkeypatch.setattr(points, "WorkerPool", Pool)
+    result = multiphysics.run(doc, verbose=False, outdir=tmp_path / "o", workers=2)
+    assert left == [0]
+    if failures == 1:
+        assert [p["status"] for p in result.points] == ["done", "done"]
+        return
+    assert [p["status"] for p in result.points] == ["done", "refused"] and _points(tmp_path / "o") == ["point_0000"]
+    assert "2 times for lack of memory (MemoryError: Unable to allocate 9 GiB)" in result.points[1]["message"]
+    assert "larger elements" in result.points[1]["message"]
+    assert "fewer workers" in multiphysics_sweep._memory_words(2)
+
+
+def test_p5_without_workers_a_lack_of_memory_ends_the_sweep(tmp_path, monkeypatch):
+    def solve(*arguments):
+        raise MemoryError
+    monkeypatch.setattr(multiphysics_sweep, "_solve_point", solve)
+    with pytest.raises(MemoryError):
+        multiphysics.run(Document.from_dict(voltage(strip())), verbose=False, outdir=tmp_path / "o")
 
 
 def test_p5_an_exception_of_the_callback_ends_the_workers(alone, tmp_path):

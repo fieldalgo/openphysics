@@ -32,7 +32,7 @@ from types import MappingProxyType
 import numpy as np
 import scipy.sparse as sp
 from scipy.constants import mu_0
-from scipy.sparse.linalg import splu
+from .core.solve import splu
 
 from . import _applied_field as _applied
 from . import _electrostatics_p2 as _p2
@@ -138,12 +138,17 @@ def _frequencies(value, *, scalar):
 
 
 #: from this many free nodes on, the factor takes the minimum-degree order of A + A^T: with quadratic elements it has half the
-#: entries of SciPy's default order at 12,000 unknowns, and is made in 0.5 s instead of 1.7 s at 48,000. Pivoting is as before
+#: entries of SciPy's default order at 12,000 unknowns, and is made in 0.5 s instead of 1.7 s at 48,000. Pivoting is as before.
+#: It is made in SuperLU's symmetric mode (the operator is complex symmetric): the same fill, in 0.1 s instead of 30 s and
+#: 225 MB instead of 1,010 MB for the two bars of 21,026 unknowns, with a backward error of 4e-17 to 6e-16 as before
+#: (copper, a relative permeability of 1000, 200 kHz to 1 MHz, 0.01 Hz, a conductivity contrast of 1e6)
 _SYMMETRIC_ORDER = 10_000
 
 
 def _factor(operator):
-    return splu(operator, permc_spec="MMD_AT_PLUS_A" if operator.shape[0] >= _SYMMETRIC_ORDER else "COLAMD")
+    if operator.shape[0] < _SYMMETRIC_ORDER:
+        return splu(operator, permc_spec="COLAMD")
+    return splu(operator, permc_spec="MMD_AT_PLUS_A", options={"SymmetricMode": True})
 
 
 def field_energy(problem, a):

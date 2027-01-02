@@ -64,7 +64,7 @@ result.save("out/")                                   # summary.json, fields.npz
 | `physics.<name>.preconditioner` | `"diagonal"` or `"amg"`: solve a large model by iteration whatever its shape. Without it the shape decides, as for the electric solve of [`joule.steady3d`](joule_steady3d.md#large-models-by-iteration) |
 | `materials.<m>.electrical_conductivity` | one constant value in S/m, more than zero, for every region whose material is `m`; in a multiphysics document that couples a temperature into this entry, also a `linear_resistivity` model or a physmat table ([there](multiphysics_document.md#a-conductivity-that-follows-the-temperature)) |
 | `physics.<name>.initial_temperature` | K, where a coupled loop starts; required in such a loop, and taken only with a coupled temperature |
-| `physics.<name>.accept` | `{code: reason}`: acknowledges a warning of the run, so that `run --strict` passes it. The type's own solve raises [`W-CONTACT-WITHOUT-AREA`](#conductors-that-meet-along-an-edge-or-at-a-point); the mesh of a curved shape can raise `W-CURVED-VOLUME` |
+| `physics.<name>.accept` | `{code: reason}`: acknowledges a warning of the run, so that `run --strict` passes it. The type's own solve raises [`W-CONTACT-WITHOUT-AREA`](#conductors-that-meet-along-an-edge-or-at-a-point) and [`W-CURRENT-RESOLUTION`](#a-mesh-too-coarse-for-the-current); the mesh of a curved shape can raise `W-CURVED-VOLUME` |
 | `mesh.element_size` | required, as for `thermal.steady3d` |
 
 A boundary name is what `joule.steady3d` takes on the route: a tag on the extrude route; a tag, a
@@ -263,8 +263,46 @@ between them. The answer itself is what it was without the warning.
 - **An edge of one element.** In 3D, a contact along an edge that is one element long has no node of its own to measure the crossing at.
   The smaller of the two currents that flow beside it stands for it, so such a contact can be told although little goes over. A finer mesh
   settles it.
-- **Not checked**: the electric solve of Studio's CAD studies has the same error (the checkerboard's current falls from 63 to 51 and 43 mA at
-  0.5, 0.25 and 0.125 mm). The electroquasistatic, MHD and electrochemistry types do not look for such contacts either; how far off they
-  are was not measured.
+- Studio's CAD studies [tell of it too](cad_document_v17.md#13-conductors-that-meet-without-an-area), where a body fills the space beside
+  the contact. Across an empty space their current is 0, as it should be.
+- **Other types.** The electroquasistatic documents, `flow.mhd_duct2d`, `thermal.mhd_duct2d` and the electrochemistry documents warn by the same judgement: see
+  [electroquasistatic, liquid-metal and electrochemical currents](contact_without_area_currents.md).
 - `accept` in the entry acknowledges it.
 
+### A mesh too coarse for the current
+
+Linear elements hold one current density each. Where the current turns around a corner, crowds into a narrow neck or spreads from a
+small terminal, they cannot follow it: with given voltages the current and the power come out too high. The run then warns with
+`W-CURRENT-RESOLUTION` at `mesh.element_size` when the resistance is more than about 2 % off by estimate. The message gives the
+estimated error, the place where most of it is lost and the element size that would bring it down. Nothing is solved again and the
+answer is what it was. `electric.steady2d`, `joule.steady2d`, `joule.steady3d` and the chains and loops of a multiphysics document
+warn in the same way, a loop once.
+
+- **How it is judged.** In the exact answer the current that leaves an element through a side enters the next one, and none leaves through an
+  insulated side. In the solved one some is lost at every side. The sum of h j²/σ over that lost current j, with h the height of the
+  elements on the side, divided by 4 times the Joule power, is the estimate. The 4 and the limit of 2.25 % were chosen on one set of random conductors
+  and counted on another.
+- **How well.** 650 random conductors with bends, necks, holes, layers, inclusions, tabs and up to three terminals, against the same mesh
+  split evenly two to five times and extrapolated:
+
+  | Check | Gate | 2D | 3D |
+  |---|---|---|---|
+  | power more than 5 % off: warned | 95 % or more | 46 of 46 | 39 of 39 |
+  | power less than 1 % off: warned | 2 % or less | 0 of 148 | 0 of 117 |
+  | between: warned | none set | 61 of 139 | 90 of 161 |
+
+  For nine of ten the estimate was 0.7 to 1.3 times the true error. On the exact answers of a right-angled bend and of a neck
+  (conformal maps) it was within a third of it.
+- **The advised size.** 207 of the documents that warned were solved again with it: the error was then below 5 % in 201.
+  It is for the whole mesh. A smaller `element_size` on the shape at the place, or a `mesh.controls` entry, costs less.
+- **Too small at a corner between conductors.** Where two good conductors meet at a corner only and what lies beside them conducts up to 20 times less, as
+  on the checkerboard above, the error falls far slower than elsewhere, and the estimate and the advised size fall short. The review found, on
+  squares of 1 mm with one of them void, 7.3 % estimated for 36 % (a factor of 19, 0.125 mm), 3.7 % for 6.8 % (a factor of 10, 0.025 mm) and no warning
+  at 3.1 and 4.4 % on finer meshes. Compare two meshes there.
+- **Long elements.** On meshes made with elements 30 times longer along the current, the review saw warnings where the error was below 1 %; the meshers of
+  these documents do not make such elements, and a rectangle with elements up to 20 times longer gave none.
+- **More than two terminals.** The estimate is that of the whole power. The current of a small terminal beside a large one can be further off:
+  in 31 of 84 such documents one was more than 5 % off, 24 % at most, and nothing was said.
+- **Not seen:** the shape of a circle or a sphere that the mesh draws with straight sides (`W-CURVED-VOLUME`), and a voltage that changes
+  between two terminals that touch. Where conductors meet without an area, `W-CONTACT-WITHOUT-AREA` stands alone.
+- **Time:** at most 4 % of the solve, where the solve takes more than 0.1 s.

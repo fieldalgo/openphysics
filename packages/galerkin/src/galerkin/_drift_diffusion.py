@@ -76,7 +76,7 @@ def _newton_solve(A, b, order, dissection=None):
     if order == "default":
         return _sparse_solve(A, b)
     from scipy.sparse import coo_array
-    from scipy.sparse.linalg import splu
+    from .core.solve import splu
     matrix = coo_array((A.values, (A.rows, A.cols)), shape=A.shape).tocsc()
     try:
         if dissection is not None and matrix.shape[0] >= _DISSECTED:

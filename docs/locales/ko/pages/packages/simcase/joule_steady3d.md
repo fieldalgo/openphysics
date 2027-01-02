@@ -68,7 +68,7 @@ result.save("out/")                               # summary.json, fields.npz, mo
 | `physics.<name>.iteration` | `temperature_tolerance`(필수), `relative_tolerance`(1e-10), `iteration_limit`(100), `relaxation_factor`(0.5, (0, 1], Picard만), `method`(기본 `"picard"`, 또는 `"newton"`); 전도도 모델이 있을 때 필수이고 그때만 받음 |
 | `physics.<name>.preconditioner` | `"diagonal"` 또는 `"amg"`: 큰 모델을 모양과 상관없이 반복으로 풉니다. [아래](#큰-모델을-반복으로-풀기) |
 | `materials.<m>.thermal_conductivity` | 재료가 `m`인 모든 영역의 값, W/(m K) |
-| `physics.<name>.accept` | `{코드: 까닭}`: 실행의 `W-SOURCE-RESOLUTION`, `W-CONDUCTIVITY-RESOLUTION`, `W-CONTACT-WITHOUT-AREA`, `W-THERMAL-RUNAWAY` 경고를 확인한 것으로 보아 `run --strict`가 통과함 |
+| `physics.<name>.accept` | `{코드: 까닭}`: 실행의 `W-SOURCE-RESOLUTION`, `W-CONDUCTIVITY-RESOLUTION`, `W-CONTACT-WITHOUT-AREA`, `W-CURRENT-RESOLUTION`, `W-THERMAL-RUNAWAY` 경고를 확인한 것으로 보아 `run --strict`가 통과함 |
 | `mesh.element_size` | 필수, `thermal.steady3d`와 같음 |
 
 경계 이름은 그 경로에서 `thermal.steady3d`가 `prescribed_temperature`에 받는 것입니다. extrude 경로에서는 태그,
@@ -297,7 +297,8 @@ G-K3는 h = 0.125 mm에서 2.9e-3. meshloom 경로의 첫 쌍(1 mm 단면에 h =
 - 단자 전류나 전류 밀도 입력이 없습니다. 고정 전위가 없는 외부 면은 모두 절연입니다. 고정 전위에는 다른 것과
   닿지 않는 면 묶음이 있어야 합니다.
 - **거친 메시**는 `W-SOURCE-RESOLUTION`과 `W-CONDUCTIVITY-RESOLUTION`으로 알립니다
-  ([언제, 얼마나 잘](electric_joule.md#전류의-열에-견주어-너무-거친-메시)).
+  ([언제, 얼마나 잘](electric_joule.md#전류의-열에-견주어-너무-거친-메시)). [전류가 요소에 비해 급하게 꺾이면](electric_steady3d.md#전류에-비해-거친-메시)
+  `W-CURRENT-RESOLUTION`으로 알립니다.
 - **변이나 점으로만 닿은 도체**는 메시에 따라 달라지는 전류를 흘려 보냅니다. `W-CONTACT-WITHOUT-AREA`가
   [알립니다](electric_steady3d.md#변이나-점으로만-닿은-도체).
 - **정상 상태가 없는 경우**: 열폭주를 넘은 전압에도 거친 메시는 답을 줄 수 있으며, `W-THERMAL-RUNAWAY`가

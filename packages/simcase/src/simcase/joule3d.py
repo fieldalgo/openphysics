@@ -946,6 +946,11 @@ def solver_report(p, electric, heat):
     return {"requested": p["preconditioner"], "electric": dict(electric.solver_path), "heat": dict(heat.solver_path)}
 
 
+def held_nodes(terminals):
+    """The nodes of the faces of ``{terminal: faces}``."""
+    return np.unique(np.concatenate([np.ravel(faces) for faces in terminals.values()]))
+
+
 def _solve(doc, mesh, route, built, t_mesh, verbose):
     from galerkin.electric3d import solve_steady_electric_3d
     from galerkin.thermal3d import solve_steady_heat_3d
@@ -972,8 +977,9 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
         except ValueError as exc:
             raise solver_refusal(doc, exc) from exc
     t_solve = time.perf_counter() - t0
-    from . import conductivity_resolution, contact_without_area, convection_corner, edge_curvature, joule_runaway
-    contact_without_area.flag(doc, mesh, electric.electrical_conductivity, electric.current_density, terminals)
+    from . import conductivity_resolution, contact_without_area, convection_corner, current_resolution, edge_curvature, joule_runaway
+    contacts = contact_without_area.flag(doc, mesh, electric.electrical_conductivity, electric.current_density, terminals)
+    current_resolution.flag(doc, mesh, electric, held_nodes(terminals), sides=contacts)
     convection_corner.flag(doc, hmesh, hkw, heat.temperature)
     cold = t3.prescribed_faces(doc, mesh, built)
     edge_curvature.flag(doc, hmesh, hkw, heat.temperature, electric.joule_power_density, list(cold.values()))
@@ -1347,8 +1353,9 @@ def _solve_electric(doc, mesh, route, built, t_mesh, verbose, temperature=None, 
                "inward_current " + ", ".join(f"{k} {v:.6g} A" for k, v in balance["inward_current"].items()),
                f"joule_power {electric.joule_power:.6g} W; inward_electric_power {electric.inward_electric_power:.6g} W"]
     if not looped:                         # a loop is told once, when it has converged (``_coupling_settled``)
-        from . import contact_without_area
-        contact_without_area.flag(doc, mesh, electric.electrical_conductivity, electric.current_density, terminals)
+        from . import contact_without_area, current_resolution
+        contacts = contact_without_area.flag(doc, mesh, electric.electrical_conductivity, electric.current_density, terminals)
+        current_resolution.flag(doc, mesh, electric, held_nodes(terminals), sides=contacts)
     if temperature is not None:
         from . import conductivity_resolution
         printed.append(f"electrical_conductivity at the coupled temperature, {temperature.min():.6g} K to "
@@ -1605,12 +1612,13 @@ EARLY, EARLY_SHARE = 3.0, 1e-3
 
 
 def _coupling_settled(result, feeding, history, tolerance, relaxation):
-    """``W-CONTACT-WITHOUT-AREA`` of the last solve of a loop, and ``W-THERMAL-RUNAWAY`` of a converged loop: by the check ``joule.steady3d`` makes of its own answer, and where that says
+    """``W-CONTACT-WITHOUT-AREA`` and ``W-CURRENT-RESOLUTION`` of the last solve of a loop, and ``W-THERMAL-RUNAWAY`` of a converged loop: by the check ``joule.steady3d`` makes of its own answer, and where that says
     nothing, for a loop that met its tolerance with a long way still to go (``_still_to_go``). The first check knows a thermal conductivity of one value, fixed temperatures, convection
     and a heat flux; with another heat condition it is not made."""
-    from . import contact_without_area, joule_runaway
-    contact_without_area.flag(result.doc, result.mesh, result.electric.electrical_conductivity,
-                              result.electric.current_density, result.terminals)
+    from . import contact_without_area, current_resolution, joule_runaway
+    contacts = contact_without_area.flag(result.doc, result.mesh, result.electric.electrical_conductivity,
+                                         result.electric.current_density, result.terminals)
+    current_resolution.flag(result.doc, result.mesh, result.electric, held_nodes(result.terminals), sides=contacts)
     heat = feeding.get(COUPLED_TEMPERATURE)
     if result.evaluation_temperature is None or not isinstance(heat, t3.Thermal3DRunResult):
         return

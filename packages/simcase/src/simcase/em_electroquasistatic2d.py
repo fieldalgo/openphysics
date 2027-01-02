@@ -35,6 +35,7 @@ from pathlib import Path
 
 import numpy as np
 
+from . import _contact_currents
 from . import em_axisymmetric as common
 from . import em_harmonic as harmonic
 from . import em_transient_eddy2d as drives
@@ -410,7 +411,7 @@ def missing_reactance(x, cells, held, axisymmetric, permeability=1.0):
     conductors' nodes."""
     import scipy.sparse as sp
     from scipy.sparse.csgraph import connected_components
-    from scipy.sparse.linalg import splu
+    from galerkin.kernels import splu
     p, n = x[cells], len(x)
     area2 = (p[:, 1, 0] - p[:, 0, 0]) * (p[:, 2, 1] - p[:, 0, 1]) - (p[:, 2, 0] - p[:, 0, 0]) * (p[:, 1, 1] - p[:, 0, 1])
     edge = np.roll(p, -1, axis=1) - np.roll(p, 1, axis=1)
@@ -513,10 +514,11 @@ def run(doc, verbose=True):
 
 def _solve_transient(doc, mesh, region_materials, kwargs, taken, touching, solve, result_class):
     _name, p, path = common.entry(doc)
+    steps = _contact_currents.Steps(mesh, kwargs)
     try:
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
-            solved = solve(mesh, **kwargs)
+            solved = solve(mesh, **kwargs, on_step=steps.watch)
     except ValueError as exc:
         common.solver_refusal(exc, path)
     for w in caught:
@@ -540,6 +542,7 @@ def _solve_transient(doc, mesh, region_materials, kwargs, taken, touching, solve
             "that this warning goes" + (
                 "; or take 'sdirk2', which is of second order" if kwargs["time_integration"] == "backward_euler" else "")))
     _flag_field(doc, result, transient_mesh_errors)
+    steps.flag(doc, t)
     return result
 
 
@@ -755,6 +758,7 @@ def _solve_harmonic(doc, mesh, region_materials, kwargs, taken, touching, solve,
                           names if matrices is not None else [])
     result.relative_permeability = _permeability(doc, region_materials)
     _flag_field(doc, result, harmonic_mesh_errors)
+    _contact_currents.flag_harmonic(doc, result)
     _flag_quasistatic(doc, result, f"{path}.frequency", lambda volts: solve(mesh, frequency=max(frequencies), **{
         **kwargs, "conductors": {n: (ids, volts[n]) for n, (ids, _v) in kwargs["conductors"].items()}}))
     return result

@@ -466,6 +466,26 @@ def expected_time_s(kinds, estimate, steps=0, once=False):
     return time_s(kinds, (TIME_FACTOR if once else ESTIMATE_FACTOR) * float(estimate), steps)
 
 
+#: cad_document_v17.md section 6: what a modes study takes beyond its line, whose factor grows faster than the count:
+#: ``(a + b v) g`` s, v the share of the count that the volume gives (near 0 for thin parts, 0.9 for a cube) and g straight
+#: between the points of the count. (a, b, points) by kind, set on 35 runs of tests/simcase/data/cad_modes_time.json and then
+#: run against six others. Order 2 was measured up to 68,000 counted tetrahedra and is not carried on past 65,000
+MODES_TIME_BEYOND = {
+    "modes": (12.0, 90.0, ((150_000, 0.0), (400_000, 0.6), (500_000, 1.15), (750_000, 2.5))),
+    "modes_p2": (45.0, 160.0, ((20_000, 0.0), (40_000, 0.33), (65_000, 1.0)))}
+
+
+def modes_time_s(kind, estimate, volume):
+    """The expected wall time in s before meshing of a modes study of ``kind``, from the expected tetrahedra of the bodies it
+    solves, ``estimate``, and their volume term ``volume``: its line (``expected_time_s``) and ``MODES_TIME_BEYOND``."""
+    a, b, points = MODES_TIME_BEYOND[kind]
+    share = 0.0
+    for (low, g), (high, h) in zip(points, points[1:]):
+        if estimate > low:
+            share = g + (h - g) * (min(estimate, high) - low) / (high - low)
+    return expected_time_s([kind], estimate, once=True) + (a + b * min(1.0, volume / estimate)) * share
+
+
 def expected_memory_mb(kinds, tetrahedra, nodes, steps=0, once=False):
     """``memory_mb`` before meshing, from ``before_meshing``'s counts, each solve at its own (``solve_shares``: a first-order
     structure solved ``once`` at ``FIRST_ORDER_MEMORY_FACTOR`` times the count). ``ESTIMATE_FACTOR`` can put an order 2

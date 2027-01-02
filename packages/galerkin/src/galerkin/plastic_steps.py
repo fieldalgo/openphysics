@@ -10,7 +10,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 
 import numpy as np
-from scipy.sparse.linalg import splu
+from .core.solve import splu
 
 from ._plastic_body import plastic_body
 from ._public import refuse_text

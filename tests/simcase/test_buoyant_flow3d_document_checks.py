@@ -315,6 +315,33 @@ def test_a_box_of_unequal_widths_on_a_coarse_mesh_takes_the_extrapolated_onset(r
     assert [c for c, _m in found] == [code] and "split into eight" in found[0][1], found
 
 
+def test_a_finer_solid_beside_the_fluid_gives_a_mesh_counted_by_its_coarse_bulk():
+    """A 26 x 13 x 26 mm air box at 4.3 mm over a 2 mm metal plate meshed at 1 mm: one air region, finer beside the
+    plate. The plain mean edge reads about 8 cells along g, above the 4-cell gate, though the bulk has about 3; the
+    count weighted by volume reads the bulk. Prepared only, not solved."""
+    from galerkin import buoyant_flow3d as bf
+    from simcase import buoyant3d as kind
+
+    tree = box(26, 15, [("air", 26)], {"air": AIR, "metal": {"thermal_conductivity": "20 W/(m K)", "source": "test"}},
+               4.3, walls=("x0", "x1", "z0", "z1", "y1"), prescribed_temperature=kelvin(y0=294.15, y1=292.15))
+    tree["geometry"]["components"]["cube"]["features"].append(
+        {"name": "plate", "type": "box", "xmin": 0, "xmax": 26, "ymin": 0, "ymax": 2, "zmin": 0, "zmax": 26,
+         "material": "metal"})
+    tree["mesh"]["controls"] = [{"select": "plate", "element_size": "1 mm"}]
+    doc = Document.from_dict(tree)
+    doc.validate()
+    prepared = kind.prepare(doc)
+    fluid = prepared.fluid_mesh
+    assert prepared.fluid_regions == ["air"]
+    nodes, tets = np.asarray(fluid.nodes), np.asarray(fluid.tets)
+    pairs = np.unique(np.sort(tets[:, [[0, 1], [0, 2], [0, 3], [1, 2], [1, 3], [2, 3]]].reshape(-1, 2), axis=1), axis=0)
+    edges = np.linalg.norm(nodes[pairs[:, 0]] - nodes[pairs[:, 1]], axis=1)
+    height = np.ptp(nodes[:, 1])                          # gravity is along y
+    plain, weighted = height / edges.mean(), height / bf._mean_edge(fluid, np.arange(len(tets)))
+    assert edges.max() / edges.min() > 10
+    assert plain > 1.5 * bf.MESH_ONSET_CELLS and 2 < weighted < bf.MESH_ONSET_CELLS, (plain, weighted)
+
+
 def test_a_box_heated_from_above_has_no_thermal_layer_warning():
     """A 20 mm air cube held 30 K warmer at its top, at 10 mm: a stable layer (its conduction field falls along g,
     curl-free). The coarse mesh's spurious flow makes its heat 7 % high, and the mesh check says so."""

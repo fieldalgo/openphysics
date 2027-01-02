@@ -543,6 +543,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "On split squares the boundary triangle's average sits h/3 along the wall from the triangle that would be across the edge, so an extrapolated ghost is not exact for a flow uniform along the inward normal"
   - **Next action:** "Prescribe the state (`SupersonicInflow`) where gas enters."
   - **Impact:** 2D compressible flow: the Euler and Navier–Stokes equations of an ideal gas: not established: "L1 rel(ρ) difference at n = 200 ≤ 3.0e-2"
+- **Item** ([Validation](../packages/galerkin/compressible_flow.md#validation)): Id: O3; Case: The backflow warning on the ducts of O1 at 8 and 8.5, and on a backward-facing step whose vortex reaches the outflow (the outflow 1.0 step lengths behind it); Gate: quiet on the ducts below the limit and given on the step: a share of entering gas that separates them; Measured: the duct at 8 warned: 238 edge-stages, all while the shock settles (40 × 4), an entering share of 0.0183 of the outflow (80 × 8); at 8.5 a share of 0.187 (gas entering until 0.079 s); the step 0.0038, its answer 10.8 % apart between a short and a long duct. **Registered, not met**: no share separates them; the warning is kept for any entering gas, and its words say that the answer depends on that gas
+  - **Cause:** "no share separates them"
+  - **Next action:** "the warning is kept for any entering gas, and its words say that the answer depends on that gas"
+  - **Impact:** 2D compressible flow: the Euler and Navier–Stokes equations of an ideal gas: not established: "quiet on the ducts below the limit and given on the step: a share of entering gas that separates them"
 - **Item** ([Validation](../packages/galerkin/compressible_flow.md#validation)): **K1, not met.** On structured split-square triangles the moving Mach-6 shock drives a transverse velocity of its own near the walls (the front runs ahead along the top wall, where the diagonals meet it), so the registered measure does not isolate the odd–even instability it was meant to catch. First-order HLLE gives 0.075–0.09 at nx = 100 too. *Post hoc*: the same runs without the ±1e-6 h perturbation differ from the perturbed ones by at most 2.8e-7 of the shock speed with the remedy and 9.2e-8 without, so the perturbation does not grow; the tests assert that (≤ 1e-5) as a regression guard. The hybrid flux makes the wall effect larger (0.244 against 0.078), not smaller.
   - **Cause:** "On structured split-square triangles the moving Mach-6 shock drives a transverse velocity of its own near the walls"
   - **Next action:** not documented
@@ -3580,6 +3584,17 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "Give `iteration_limit` about 600 for 3D, and judge convergence on `compliance` as well."
   - **Impact:** Topology optimization in 3D: minimum compliance: not established: "Q6c not met at 300 updates"
 
+### [transient_buoyant_flow.md](../packages/galerkin/transient_buoyant_flow.md)
+
+- **Item** ([Validation](../packages/galerkin/transient_buoyant_flow.md#validation)): Check: T9; Case: the 8:1 cavity (below), graded 32 × 128, τ_ref/200, against Table III No. 31; Threshold: period ≤ 1e-3; mean Nu ≤ 1e-3; mean u1 ≤ 5e-3; mean θ1 ≤ 2e-3; peak-to-valley u1, θ1, Nu ≤ 3e-2; the level stationary before its measured periods; Measured: period 5.6e-4, Nu 2.5e-6, u1 1.2e-3, θ1 3.1e-5; amplitudes 9.2e-3, 8.8e-3, 8.1e-3; the level reached its 20-period cap without being stationary (lengths 9.7e-5 against 1e-5, amplitudes 8.0e-4 against 1e-4): registered, not met
+  - **Cause:** "no level passed the registered stationarity test within the 20-period cap"
+  - **Next action:** "Passing the test would need a longer cap than the registered one."
+  - **Impact:** Transient buoyant flow in 2D: laminar natural convection in time (Boussinesq): not established: "registered, not met"
+- **Item** ([The 8:1 cavity (T9–T12): the study](../packages/galerkin/transient_buoyant_flow.md#the-81-cavity-t9t12-the-study)): - **T9 is registered, not met.**
+  - **Cause:** "no level passed the registered stationarity test within the 20-period cap"
+  - **Next action:** "Passing the test would need a longer cap than the registered one."
+  - **Impact:** Transient buoyant flow in 2D: laminar natural convection in time (Boussinesq): not established: "registered, not met"
+
 ### [transient_conjugate_heat.md](../packages/galerkin/transient_conjugate_heat.md)
 
 - **Item** ([Time-dependent data](../packages/galerkin/transient_conjugate_heat.md#time-dependent-data)): Id: P4; Case: the same; Criterion: the heat within the scheme's tolerance of exact, read as `relative_tolerance`; Measured: `1e-6`: **registered, not met** (−5.0e-5 at the default bound, −6.2e-5 at 5 s, −2.0e-6 at 1 s); with both tolerances `1e-3`: −3.4e-4 at the default bound, −1.2e-3 at 50 s
@@ -3997,6 +4012,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "60 × 20 × 60 at 1.2 on 8 mm refused with `E-CONTINUATION-STOPPED` (not decidable)"
   - **Next action:** not documented
   - **Impact:** Natural convection in 3D documents (`thermal.buoyant3d`): not established: "not decidable"
+- **Item** ([A lower limit on the extrapolation (tenth registration, 2027-01-01)](../packages/simcase/buoyant_flow3d.md#a-lower-limit-on-the-extrapolation-tenth-registration-2027-01-01)): The ninth registration's refined meshes were square boxes held at both faces, so the table decided them. Two refined meshes inside the band were added after it. One, a 2 x 2 x 1 box with a flux below and 4 layers in its first 15 % (1.06 cells along g, counted by volume), was at rest at 1.02 of its own onset and was only noted (`I-REST-BETWEEN-ONSETS`). Its own onset, 2,465, and that of the mesh split into eight, 2,172, extrapolate to 2,143; the true one is 1,703. That was registered, not met. The extrapolation is now used only from 1.8 cells along g (uniform meshes of nominally 2 cells read 1.99 to 2.06); below that no onset is read and the rest is warned as not measured. Judged on 0504d42349:
+  - **Cause:** "Its own onset, 2,465, and that of the mesh split into eight, 2,172, extrapolate to 2,143; the true one is 1,703."
+  - **Next action:** "The extrapolation is now used only from 1.8 cells along g"
+  - **Impact:** Natural convection in 3D documents (`thermal.buoyant3d`): not established: "was at rest at 1.02 of its own onset and was only noted"
 
 ### [cad_analysis_acceptance.md](../packages/simcase/cad_analysis_acceptance.md)
 
@@ -4060,6 +4079,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The kind reads ρc only for fluid regions and u = 0 in a solid, so injection (a) changes nothing that a check could see"
   - **Next action:** "no check is added for it"
   - **Impact:** Conjugate heat transfer in a laminar flow (`thermal.conjugate2d`, `thermal.conjugate3d`): not established: "not caught: the temperature is identical bit for bit"
+
+### [contact_without_area_currents.md](../packages/simcase/contact_without_area_currents.md)
+
+- **Item** ([Validation](../packages/simcase/contact_without_area_currents.md#validation)): Gate: Time of the check as a share of the solve, the median of the sample; Limit: 5 %; Measured: 5.9 %, and 5.1 % after repeated work was taken out (post hoc; the same words in every document); **registered, not met**
+  - **Cause:** "The time was missed because the lattices are small"
+  - **Next action:** not documented
+  - **Impact:** Contacts without an area in other currents: not established: "Time of the check as a share of the solve"
 
 ### [crack_life.md](../packages/simcase/crack_life.md)
 
@@ -4954,13 +4980,6 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "judge such a result with a second mesh"
   - **Impact:** Multiphysics documents: several physics on one geometry, and couplings: not established: "J5 a neck, push on the wall (slow)"
 
-### [optimization.md](../packages/simcase/optimization.md)
-
-- **Item** ([Validation](../packages/simcase/optimization.md#validation)): - **At the default 4 OpenBLAS threads**, the 3-variable multi-start and the finishing-order check are **registered, not met**. The serial run's threaded BLAS rounds a few solves differently from a worker's one thread. The reports first differ at start 0, evaluation 24, and a later objective differs by up to 0.35 % as the iterates drift; the optimum agrees within 2e-16.
-  - **Cause:** "The serial run's threaded BLAS rounds a few solves differently from a worker's one thread."
-  - **Next action:** "A serial run that must match a parallel one runs at one thread"
-  - **Impact:** Design optimization: not established: "the 3-variable multi-start and the finishing-order check are"
-
 ### [piezoelectric_static3d.md](../packages/simcase/piezoelectric_static3d.md)
 
 - **Item** ([Validation](../packages/simcase/piezoelectric_static3d.md#validation)): Row: E2d; Check: a bimorph as wide as it is thick, 20 thicknesses long, within 3 % of the beam formula below; Result: **registered, not met**: 0.90; 0.996 where the formula's even field holds
@@ -5512,10 +5531,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "the test's bound leaves no room for the rounding of another BLAS, LAPACK or SuperLU build"
   - **Next action:** "such bounds and the first row's factor of 4 are still to be decided"
   - **Impact:** macOS and Windows test results: not established: "Measured there: 0.192"
-- **Item** ([The platform's rounding](platform-tests.md#the-platforms-rounding)): Test: `tests/galerkin/test_axisymmetric_tm0_lowfreq.py::test_l1_static_field_on_the_axis_patch`; Platform: macOS; Registered criterion: field within 2 (kl)^2 + 1e-8 of (0, -1); Measured there: 2.03e-8; Linux: 3.6e-15; Verdict: registered, not met (macOS)
+- **Item** ([The platform's rounding](platform-tests.md#the-platforms-rounding)): Test: `tests/galerkin/test_axisymmetric_tm0_lowfreq.py::test_l1_static_field_on_the_axis_patch`; Platform: macOS; Registered criterion: field within 2 (kl)^2 + 1e-8 of (0, -1); Measured there: 2.03e-8: the held values differ from their gradient lift by a few ulp, which the curl part scales by 1/omega^2; Linux: 3.6e-15: there they agree; 1 ulp of difference gives 6.7e-9 at 1 Hz and 9.4e-5 at 0.01 Hz; Verdict: registered, not met (macOS)
   - **Cause:** "the test's bound leaves no room for the rounding of another BLAS, LAPACK or SuperLU build"
-  - **Next action:** "such bounds and the first row's factor of 4 are still to be decided"
-  - **Impact:** macOS and Windows test results: not established: "Measured there: 2.03e-8"
+  - **Next action:** "such bounds and the first row's factor of 4 are still to be decided."
+  - **Impact:** macOS and Windows test results: not established: "Measured there: 2.03e-8: the held values differ from their gradient lift by a few ulp, which the curl part scales by 1/omega^2"
 - **Item** ([The platform's rounding](platform-tests.md#the-platforms-rounding)): Test: `tests/galerkin/test_amg_cycle.py::test_a_scalar_cycle_smooths_its_one_by_one_blocks_bit_for_bit`; Platform: macOS; Registered criterion: the sweep equals PyAMG's bit for bit; Measured there: last bits differ; Linux: equal; Verdict: registered, not met (macOS)
   - **Cause:** "the test's bound leaves no room for the rounding of another BLAS, LAPACK or SuperLU build"
   - **Next action:** "such bounds and the first row's factor of 4 are still to be decided"
@@ -5648,10 +5667,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "A product decision or other work is pending"
   - **Next action:** "Each is kept until the decision is made."
   - **Impact:** macOS and Windows test results: not established: "Measured there: warned (the first attempt converged)"
-- **Item** ([Decisions pending](platform-tests.md#decisions-pending)): Test: `tests/simcase/test_thermoelectric3d_documents.py::test_k4_an_interval_of_thermal_runaway_is_named`; Platform: macOS; Registered criterion: E-OUTSIDE-VALID; Measured there: E-LOOP-DIVERGED; Linux: E-OUTSIDE-VALID; Verdict: registered, not met (macOS)
+- **Item** ([Decisions pending](platform-tests.md#decisions-pending)): Test: `tests/simcase/test_thermoelectric3d_documents.py::test_k4_an_interval_of_thermal_runaway_is_named`; Platform: macOS; Registered criterion: E-OUTSIDE-VALID; Measured there: E-LOOP-DIVERGED: from Newton step 45 on, the longer trial steps leave the table and steps of 3e-5 to 6e-5 of the Newton step are taken, up to the limit of 50; Linux: E-OUTSIDE-VALID: at step 20 every halving, the shortest included, leaves the table; Verdict: registered, not met (macOS)
   - **Cause:** "A product decision or other work is pending"
   - **Next action:** "Each is kept until the decision is made."
-  - **Impact:** macOS and Windows test results: not established: "Measured there: E-LOOP-DIVERGED"
+  - **Impact:** macOS and Windows test results: not established: "Measured there: E-LOOP-DIVERGED: from Newton step 45 on, the longer trial steps leave the table and steps of 3e-5 to 6e-5 of the Newton step are taken, up to the limit of 50"
 - **Item** ([Decisions pending](platform-tests.md#decisions-pending)): Test: `tests/simcase/test_studio_finite_plasticity3d.py::test_w1_the_p1_warning_at_the_element_order`; Platform: macOS; Registered criterion: two warnings; Measured there: one (rounding decides a halving); Linux: two; Verdict: registered, not met (macOS)
   - **Cause:** "A product decision or other work is pending"
   - **Next action:** "Each is kept until the decision is made."

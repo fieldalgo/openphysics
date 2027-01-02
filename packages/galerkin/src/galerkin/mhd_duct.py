@@ -20,7 +20,7 @@ from types import MappingProxyType
 
 import numpy as np
 from scipy.sparse import block_array, coo_array, diags_array
-from scipy.sparse.linalg import splu
+from .core.solve import splu
 
 from . import _p2_geometry as _p2
 from ._mhd_duct_common import (ElementFields, duct_boundary, liquid_walls, sample_field, surface_matrix,

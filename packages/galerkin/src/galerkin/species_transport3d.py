@@ -33,7 +33,8 @@ import warnings
 
 import numpy as np
 import scipy.sparse as sp
-from scipy.sparse.linalg import LinearOperator, gmres, spilu, splu
+from scipy.sparse.linalg import LinearOperator, gmres
+from .core.solve import spilu, splu
 
 from . import _p1_transport as p1
 from . import _species_core as core
