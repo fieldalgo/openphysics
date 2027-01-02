@@ -7,7 +7,10 @@
 //   - a solid material (one that gives youngs_modulus or poisson_ratio) for Acoustic pressure, which meshes fluids only
 //     (fluidProblem).
 // Pure functions of the document: the switch functions call refuseSwitch after their own checks, so a switch to the
-// kind the model already has stays a no-op. KOREAN holds the Korean of each refusal (workspace-model3d-ko.mjs).
+// kind the model already has stays a no-op. A moving conductor (em.moving_conductor3d) names its body by region, and
+// the page edits no key of that kind: movingEdit follows a renamed feature or layer and refuses an edit that leaves a
+// moving region without its body or without a conducting material. KOREAN holds the Korean of each refusal
+// (workspace-model3d-ko.mjs).
 
 const isObject=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const fail=m=>{throw new Error(m);};
@@ -108,6 +111,79 @@ export const switchProblem=(doc,type)=>libraryProblem(doc,type)??fluidProblem(do
 /** Throw the refusal of switching doc to `type`, if there is one (the switch functions call it before they edit). */
 export function refuseSwitch(doc,type){const problem=switchProblem(doc,type);if(problem)fail(problem);}
 
+// ---- moving conductors ----------------------------------------------------------------------------
+
+const MOVING='em.moving_conductor3d';
+const MOVING_NAME='Moving conductors (3D)';
+const copy=x=>JSON.parse(JSON.stringify(x));
+const movingEntries=doc=>Object.values(isObject(doc?.physics)?doc.physics:{}).filter(p=>isObject(p)&&p.type===MOVING);
+const components=doc=>Object.values(doc?.geometry?.components||{}).filter(isObject);
+const featuresOf=comp=>(Array.isArray(comp.features)?comp.features:[]).filter(isObject);
+/** The region names of doc as the reader names them, with each region's material: a feature that is not a layers
+ * feature by its name, a layer by its name and, for a layers feature, each layer's material by its own name; the
+ * background. A void part (material null) is no region. */
+function regionsOf(doc){
+ const out=new Map();
+ for(const comp of components(doc)){
+  const bg=comp.background?.material;if(typeof bg==='string')out.set('background',bg);
+  for(const f of featuresOf(comp)){
+   if(f.type==='layers'&&Array.isArray(f.layers)){for(const l of f.layers)if(typeof l?.material==='string'){out.set(l.name,l.material);out.set(l.material,l.material);}}
+   else if(typeof f.material==='string')out.set(f.name,f.material);
+  }
+ }
+ return out;
+}
+/** Whether a material record conducts: an electrical_conductivity above 0 (a value this page cannot read counts). */
+function conducts(doc,name){
+ const record=isObject(doc?.materials)?doc.materials[name]:undefined;
+ if(!isObject(record)||record.electrical_conductivity===undefined)return false;
+ const v=record.electrical_conductivity,n=parseFloat(String(isObject(v)?v.value:v));
+ return Number.isFinite(n)?n>0:true;
+}
+/** The names `after` gives in place of the names of `before`: a feature or a layer renamed in place (the same
+ * feature at the same index, the same layer at the same row). */
+function renamedNames(before,after){
+ const out=new Map(),a=components(after);
+ components(before).forEach((comp,c)=>{
+  const fb=featuresOf(comp),fa=a[c]?featuresOf(a[c]):[];
+  if(fb.length!==fa.length)return;
+  fb.forEach((f,i)=>{const g=fa[i];
+   if(f.type!=='layers'&&typeof f.name==='string'&&typeof g.name==='string'&&f.name!==g.name)out.set(f.name,g.name);
+   if(f.type==='layers'&&g.type==='layers'&&Array.isArray(f.layers)&&Array.isArray(g.layers)&&f.layers.length===g.layers.length)
+    f.layers.forEach((l,j)=>{if(l?.name!==g.layers[j]?.name&&typeof g.layers[j]?.name==='string')out.set(l.name,g.layers[j].name);});});
+ });
+ return out;
+}
+/**
+ * One geometry edit of a model with moving conductors: {doc} (after, with each motion's region renamed with the
+ * feature or layer it names), or {problem} when the edit takes a moving region away or leaves it without a conducting
+ * material. A document without moving conductors is returned as it is.
+ */
+export function movingEdit(before,after){
+ if(!movingEntries(before).length||!movingEntries(after).length)return {doc:after};
+ const was=regionsOf(before),renames=renamedNames(before,after);
+ let out=after;
+ const now=()=>regionsOf(out);
+ for(const [key,p] of Object.entries(after.physics))if(isObject(p)&&p.type===MOVING&&isObject(p.motion))
+  for(const [name,spec] of Object.entries(p.motion)){
+   const to=renames.get(spec?.region);
+   if(to===undefined||regionsOf(after).has(spec.region))continue;
+   if(out===after)out=copy(after);
+   out.physics[key].motion[name].region=to;
+  }
+ const regions=now();
+ for(const p of movingEntries(out))for(const [name,spec] of Object.entries(isObject(p.motion)?p.motion:{})){
+  const region=spec?.region,from=[...renames].find(([,to])=>to===region)?.[0]??region;
+  if(!was.has(from))continue;                            // the file's own refusal, not this edit's
+  if(!regions.has(region))
+   return {problem:`${from} is the moving conductor of motion ${name} (${MOVING_NAME}), and this page does not edit the motion: change motion ${name}'s region in the file first.`};
+  const material=regions.get(region);
+  if(conducts(before,was.get(from))&&!conducts(out,material))
+   return {problem:`${region} is the moving conductor of motion ${name} (${MOVING_NAME}): ${material} has no electrical_conductivity above 0, and only conductors move. Give ${region} a material with electrical_conductivity above 0, or change motion ${name}'s region in the file, first.`};
+ }
+ return {doc:out};
+}
+
 // ---- Korean ----------------------------------------------------------------------------------------
 
 const whereKo=w=>{let m;if(w==='the background')return '배경';if((m=/^layer (.+) of (.+)$/.exec(w)))return `${m[2]}의 층 ${m[1]}`;
@@ -124,4 +200,9 @@ export const KOREAN=Object.freeze([
   (_,kind,items)=>`${kindKo(kind)}은(는) 로컬 재료 물성과 라이브러리의 "physmat:vacuum"만 받습니다. 먼저 ${itemsOf(items).join(', ')}을(를) 이 모델의 재료로 바꾸세요.`],
  [/^(.+) meshes fluids only, and (.+), (?:a solid|solids): give (?:its|their) regions a fluid material, with mass_density and speed_of_sound and without youngs_modulus or poisson_ratio, first\.$/,
   (_,kind,list)=>`${kindKo(kind)}은(는) 유체만 격자로 만드는데 ${splitListed(list).map(s=>s.replace(/^(.+) gives ([a-z_]+)$/,'$1($2)')).join(', ')}은(는) 고체입니다. `+
-   '먼저 그 영역에 mass_density와 speed_of_sound를 주고 youngs_modulus와 poisson_ratio는 주지 않는 유체 재료를 지정하세요.']]);
+   '먼저 그 영역에 mass_density와 speed_of_sound를 주고 youngs_modulus와 poisson_ratio는 주지 않는 유체 재료를 지정하세요.'],
+ [/^(.+) is the moving conductor of motion (.+) \(Moving conductors \(3D\)\), and this page does not edit the motion: change motion \2's region in the file first\.$/,
+  (_,region,name)=>`${region}은(는) 움직이는 도체 (3D)의 motion ${name}이 움직이는 도체이고, 이 페이지는 motion을 편집하지 않습니다. 먼저 파일에서 motion ${name}의 region을 바꾸세요.`],
+ [/^(.+) is the moving conductor of motion (.+) \(Moving conductors \(3D\)\): (.+) has no electrical_conductivity above 0, and only conductors move\. Give \1 a material with electrical_conductivity above 0, or change motion \2's region in the file, first\.$/,
+  (_,region,name,material)=>`${region}은(는) 움직이는 도체 (3D)의 motion ${name}이 움직이는 도체인데 ${material}의 electrical_conductivity가 0보다 크지 않습니다. 도체만 움직입니다. `+
+   `먼저 ${region}에 electrical_conductivity가 0보다 큰 재료를 지정하거나 파일에서 motion ${name}의 region을 바꾸세요.`]]);
