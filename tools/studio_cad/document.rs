@@ -270,7 +270,8 @@ pub struct Study {
     pub study: Option<String>,
     pub parameter: Option<Value>,
     pub values: Option<Vec<f64>>,
-    /// How many natural frequencies a modes study finds (version 17 section 2); a whole number that JSON may
+    /// How many natural frequencies a modes study finds, or load factors a buckling study (version 17 sections 2
+    /// and 17.2); a whole number that JSON may
     /// write with a fraction of zero, checked by the raw pass before this is read.
     pub count: Option<f64>,
     /// A structural or thermo_structural study's element order, 1 or 2 (version 16 section 15.1); a whole
@@ -2561,6 +2562,9 @@ const ELEMENT_ORDER_SINCE: u64 = 16;
 /// The first document version that knows the study kind `modes`, the natural frequencies of a part or assembly
 /// (version 17 section 2). One constant, so that moving the kind to a later version is one change.
 const MODES_SINCE: u64 = 17;
+/// The first document version that knows the study kind `buckling`, linear buckling (version 17 section 17.2). One
+/// constant, so that moving the kind to a later version is one change.
+const BUCKLING_SINCE: u64 = 17;
 /// The first document version whose interfaces take the state `contact`, frictionless contact (version 17 section
 /// 11). One constant, so that moving the state to a later version is one change.
 const CONTACT_SINCE: u64 = 17;
@@ -2661,31 +2665,42 @@ fn check_study_body_names(studies: &[Value], live: &HashSet<String>) -> Result<(
     }
     Ok(())
 }
-/// A `modes` study's `count` at `q/count` (version 17 section 2): right after the study's `id`, `name` and `kind`
-/// and before its `element_order`, `bodies` and `mesh` (CAD_SCHEMA, when the document being read gives its key
-/// order), a whole number (CAD_SCHEMA, as `element_order` is judged), 1 to 40 (CAD_RANGE). Its presence is
-/// checked with the study's keys.
-fn check_modes_count(map: &Map<String, Value>, q: &str) -> Result<()> {
+/// A `modes` or `buckling` study's `count` at `q/count` (version 17 sections 2 and 17.2): right after the study's
+/// `id`, `name` and `kind` and before its other keys (CAD_SCHEMA, when the document being read gives its key order),
+/// a whole number (CAD_SCHEMA, as `element_order` is judged), 1 to 40 (CAD_RANGE). Its presence is checked with the
+/// study's keys.
+fn check_count(map: &Map<String, Value>, q: &str, kind: &str) -> Result<()> {
     let path = format!("{q}/count");
+    let (tail_keys, order, whole, span): (&[&str], &str, &str, &str) = if kind == "buckling" {
+        (
+            &["element_order", "bodies", "acceleration_m_s2", "mesh"],
+            "A buckling study's count follows its id, name and kind, and comes before its element order, bodies, acceleration and mesh.",
+            "A buckling study's count is a whole number.",
+            "A buckling study finds 1 to 40 load factors.",
+        )
+    } else {
+        (
+            &["element_order", "bodies", "mesh"],
+            "A modes study's count follows its id, name and kind, and comes before its element order, bodies and mesh.",
+            "A modes study's count is a whole number.",
+            "A modes study finds 1 to 40 frequencies.",
+        )
+    };
     if let Some(keys) = written_order(q) {
         let at = keys.iter().position(|k| k == "count").unwrap_or(0);
         let head = keys[..at].iter().all(|k| ["id", "name", "kind"].contains(&k.as_str()));
-        let tail = keys[at + 1..].iter().all(|k| ["element_order", "bodies", "mesh"].contains(&k.as_str()));
+        let tail = keys[at + 1..].iter().all(|k| tail_keys.contains(&k.as_str()));
         if !head || !tail {
-            return Err(Error::new(
-                "CAD_SCHEMA",
-                path,
-                "A modes study's count follows its id, name and kind, and comes before its element order, bodies and mesh.",
-            ));
+            return Err(Error::new("CAD_SCHEMA", path, order));
         }
     }
     let safe = |x: f64| x.fract() == 0. && x.abs() <= MAX_SAFE as f64;
     let Some(x) = map["count"].as_f64().filter(|x| safe(*x)) else {
-        return Err(Error::new("CAD_SCHEMA", path, "A modes study's count is a whole number."));
+        return Err(Error::new("CAD_SCHEMA", path, whole));
     };
     let [least, most] = MODES_COUNT;
     if x < least || x > most {
-        return Err(range(path, "A modes study finds 1 to 40 frequencies."));
+        return Err(range(path, span));
     }
     Ok(())
 }
@@ -2818,6 +2833,7 @@ fn study_keys(kind: &str, grammar: u64) -> Option<&'static [&'static str]> {
         "thermo_structural" if grammar >= 11 => &["id", "name", "kind", "reference_kelvin"],
         "sweep" if grammar >= 12 => &["id", "name", "kind", "parameter", "values"],
         "modes" if grammar >= MODES_SINCE => &["id", "name", "kind", "count"],
+        "buckling" if grammar >= BUCKLING_SINCE => &["id", "name", "kind", "count"],
         _ => return None,
     })
 }
@@ -2848,7 +2864,10 @@ fn check_study(x: &Value, q: &str, grammar: u64, assembly: bool) -> Result<()> {
     // a modes study takes `element_order` and `bodies` like the kinds of version 16, not `element_shape` or
     // `acceleration_m_s2` (version 17 section 2)
     let modes = kind == "modes" && grammar >= MODES_SINCE;
-    let ordered = grammar >= ELEMENT_ORDER_SINCE && ELEMENT_ORDER_KINDS.contains(&kind) || modes;
+    // a buckling study takes `element_order`, `bodies` and `acceleration_m_s2`, not `element_shape`, `heat`,
+    // `coupling` or `reference_kelvin` (version 17 section 17.2)
+    let buckling = kind == "buckling" && grammar >= BUCKLING_SINCE;
+    let ordered = grammar >= ELEMENT_ORDER_SINCE && ELEMENT_ORDER_KINDS.contains(&kind) || modes || buckling;
     let mut optional = study_optional(kind).to_vec();
     if ordered {
         optional.push("element_order");
@@ -2856,10 +2875,10 @@ fn check_study(x: &Value, q: &str, grammar: u64, assembly: bool) -> Result<()> {
     if ordered && grammar >= ELEMENT_SHAPE_SINCE && ELEMENT_ORDER_KINDS.contains(&kind) {
         optional.push("element_shape");
     }
-    if grammar >= STUDY_BODIES_SINCE && ELEMENT_ORDER_KINDS.contains(&kind) || modes {
+    if grammar >= STUDY_BODIES_SINCE && ELEMENT_ORDER_KINDS.contains(&kind) || modes || buckling {
         optional.push("bodies");
     }
-    if grammar >= ACCELERATION_SINCE && ELEMENT_ORDER_KINDS.contains(&kind) {
+    if grammar >= ACCELERATION_SINCE && ELEMENT_ORDER_KINDS.contains(&kind) || buckling {
         optional.push("acceleration_m_s2");
     }
     optional.extend_from_slice(meshes);
@@ -2868,8 +2887,8 @@ fn check_study(x: &Value, q: &str, grammar: u64, assembly: bool) -> Result<()> {
     }
     let map = object(x, q, keys, &optional)?;
     text(&map["id"], &format!("{q}/id"))?;
-    if kind == "modes" {
-        check_modes_count(map, q)?;
+    if modes || buckling {
+        check_count(map, q, kind)?;
     }
     if map.contains_key("element_order") {
         check_element_order(map, q)?;
