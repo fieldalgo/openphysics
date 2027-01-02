@@ -67,6 +67,9 @@ test('several points at once, and what a run that ended has left',()=>{
  assert.equal(M.runLine(one),'Point 1 of 3 (1 V)');
  assert.equal(M.leftOf(run('stopped',['done','refused','cancelled'])),1);assert.equal(M.leftOf(run('interrupted',[])),3);assert.equal(M.leftOf(run('done',['done','done','done'])),0);
 });
+test('the values of a physics and of a material of the same name are apart',()=>{
+ assert.equal(M.groupLabel({part:'physics',of:'copper'}),'copper');assert.equal(M.groupLabel({part:'materials',of:'copper'}),'Material copper');
+});
 test('what is drawn: the quantity asked for where a point has it, its name, and the solved points beside one',()=>{
  const f=(name,component=null,unit='Pa')=>({id:component?`${name}.${component}`:name,name,component,unit});
  const maps={dc:[f('electric_potential',null,'V')],structure:[f('temperature',null,'K'),f('von_mises_stress'),f('stress','stress_xy')]},order=[['dc'],['structure']];
