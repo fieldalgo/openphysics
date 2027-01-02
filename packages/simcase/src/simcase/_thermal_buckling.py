@@ -10,7 +10,7 @@ from ._small_strain import add
 from .diagnostics import SOLVE_FAILED, report_late
 
 CODE = "W-THERMAL-BUCKLING"
-#: a check that could not finish is told of where a clamped strip of the part's sizes buckles below this many times the load: an
+#: a check that could not finish is told of where a part of its shape with clamped ends buckles below this many times the load: an
 #: estimate from the thickness, length and compression of the part, without a solve
 NEAR = 2.0
 
@@ -67,7 +67,8 @@ def _not_checked(doc, entry, thin, exc, large) -> None:
     words = " ".join(str(exc).split())
     report_late(doc, Diagnostic("W-CHECK-FAILED", entry, (
         f"Whether this body buckles from its temperature was not checked ({words or type(exc).__name__}). A part about "
-        f"{1e3 * thin.thickness:.3g} mm thick and {1e3 * thin.length:.3g} mm long is under compression, and a strip of these sizes "
-        f"with clamped ends buckles at about {thin.factor:.2g} times this temperature change. The result stands, but it does not show "
+        f"{1e3 * thin.thickness:.3g} mm thick and {1e3 * thin.length:.3g} mm long is under compression, and by an estimate from its shape "
+        f"alone, with clamped ends, it buckles at about {thin.factor:.2g} times this temperature change. The result stands, but it does not show "
         f"buckling; run once more with a {'larger' if large else 'smaller'} mesh.element_size: elements of at most a twentieth of the "
-        "part's length and 20 times its thickness are enough for this check")))
+        "part's length and 20 times its thickness are enough for this check"
+        + (". Where the wall sets the element size, as in a tube, that changes little: compare with a shell" if large else ""))))

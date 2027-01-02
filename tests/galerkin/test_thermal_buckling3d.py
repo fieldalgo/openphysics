@@ -325,6 +325,42 @@ def test_a_narrow_strip_that_runs_into_a_wide_plate():
     assert found and .0005 < found[0].thickness < .001
 
 
+def square_tube(length, side, wall):
+    """A square tube along x, and a compression of 0.1 % in it."""
+    block = box_mesh(1, 1, 1, 30, 10, 10)
+    lines = np.concatenate([[0], np.linspace(wall, side - wall, 9), [side]])
+    at = np.rint(block.nodes*[30, 10, 10]).astype(int)
+    nodes = np.column_stack((at[:, 0]*length/30, lines[at[:, 1]], lines[at[:, 2]]))
+    middle = np.abs(nodes[block.tets].mean(axis=1)[:, 1:] - side/2).max(axis=1)
+    used, cells = np.unique(block.tets[middle > side/2 - wall], return_inverse=True)
+    mesh = Mesh3D(nodes[used], cells.reshape(-1, 4))
+    stress = np.zeros((mesh.num_tets, 3, 3))
+    stress[:, 0, 0] = -1e-3*117e9
+    return mesh, stress
+
+
+@pytest.mark.parametrize("length, side, wall, column", [(.3, .01, .001, True), (.3, .04, .0004, False)])
+def test_the_estimate_of_a_tube_is_that_of_its_section(length, side, wall, column):
+    """A strip 1 mm thick and 300 mm long buckles at 0.04 times this compression, a square tube of that wall at 5 times: as a column
+    of its second moment. A wide one buckles in its walls first, as plates 4 pi^2 / 12 (1 - nu^2) (t / b)^2."""
+    mesh, stress = square_tube(length, side, wall)
+    first = thin_parts(mesh, stress=stress, youngs_modulus=117e9)[0]
+    inner, outer = side - 2*wall, side
+    expected = (4*math.pi**2*(outer**4 - inner**4)/12/(outer**2 - inner**2)/length**2 if column
+                else 4*math.pi**2/12/(1 - .34**2)*(wall/side)**2)/1e-3
+    assert .5*expected < first.factor < 1.1*expected
+
+
+def test_an_arch_is_a_strip():
+    """Its faces rise by 40 thicknesses along the part, and its cross section is flat all the same."""
+    mesh, _ = strip(.1, .01, .0005, (40, 4, 1))
+    stress = np.zeros((mesh.num_tets, 3, 3))
+    stress[:, 0, 0] = -1e-3*117e9
+    bent = Mesh3D(mesh.nodes + np.outer(.02*np.sin(math.pi*mesh.nodes[:, 0]/.1), [0, 0, 1]), mesh.tets)
+    flat, arch = (thin_parts(one, stress=stress, youngs_modulus=117e9)[0].factor for one in (mesh, bent))
+    assert arch < 2*flat
+
+
 def test_cut_elements_fill_the_mesh():
     mesh = Mesh3D(box_mesh(1, 2, 3, 2, 2, 2).nodes, box_mesh(1, 2, 3, 2, 2, 2).tets)
     fine = thermal._refined(QuadraticMesh3D(mesh))
