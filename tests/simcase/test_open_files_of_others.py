@@ -24,7 +24,7 @@ pytest.importorskip("fastapi")
 pytest.importorskip("httpx")
 from fastapi.testclient import TestClient  # noqa: E402
 
-from simcase import Document, examples, multiphysics  # noqa: E402
+from simcase import Document, examples, multiphysics, open_files  # noqa: E402
 from simcase.studio import app, sweep_runs  # noqa: E402
 from simcase.studio.fit_runs import FitRuns  # noqa: E402
 from simcase.studio.fit_runs import Run as FitRun  # noqa: E402
@@ -35,6 +35,8 @@ from simcase.studio.heat3d_runs import Run as Heat3DRun  # noqa: E402
 from simcase.studio.mesh3d_jobs import Mesh3DJobs  # noqa: E402
 from simcase.studio.physics2d_runs import Physics2DRuns  # noqa: E402
 from simcase.studio.physics2d_runs import Run as Physics2DRun  # noqa: E402
+from simcase.studio.shell_runs import Run as ShellRun  # noqa: E402
+from simcase.studio.shell_runs import ShellRuns  # noqa: E402
 
 TIMED = ("summary.json", "log.txt")
 
@@ -124,10 +126,37 @@ def test_a_table_that_stays_open_is_named_at_the_end(opened, tmp_path):
     with pytest.raises(OSError, match=r"sweep\.csv .*open in another program.*sweep\.csv\.new"):
         multiphysics.run(Document.from_dict(sweep()), verbose=False, on_event=table, outdir=out)
     assert seen == ["done"] * 3 and time.monotonic() - began < 30
+    once = len(open_files.WAITS) + 1                     # waited for at the first point and at the end, not at the others
+    assert opened.refused == once + 1 + 1 + once + 1     # the last: the files are left as they are when a sweep fails
     points = json.loads((out / "summary.json").read_text())["study"]["points"]
     assert [p["status"] for p in points] == ["done"] * 3 and all((out / f"point_{k:04d}" / "summary.json").is_file() for k in range(3))
     multiphysics.run(Document.from_dict(sweep()), verbose=False, outdir=tmp_path / "alone")
     assert (out / "sweep.csv.new").read_bytes() == (tmp_path / "alone" / "sweep.csv").read_bytes()
+
+
+def test_the_command_line_names_the_open_file_without_a_traceback(opened, tmp_path, capsys):
+    from simcase import reader
+    from simcase.cli import main
+    model, out = tmp_path / "m.json", tmp_path / "out"
+    model.write_text(reader.dumps(sweep(("0.05",))), encoding="utf-8")
+    opened.paths.add(out / "sweep.csv")
+    assert main(["run", str(model), "-o", str(out), "-q"]) == 1
+    said = capsys.readouterr().err.strip().splitlines()[-1]
+    assert said.startswith("error: sweep.csv in ") and (out / "point_0000" / "summary.json").is_file()
+
+
+def test_another_failure_to_write_ends_the_sweep_as_it_is(tmp_path, monkeypatch):
+    """Only an open file is passed over: a full disk is not."""
+    real = os.replace
+
+    def full(new, path):
+        if Path(path).name == "sweep.csv":
+            raise OSError(28, "No space left on device")
+        real(new, path)
+    monkeypatch.setattr(os, "replace", full)
+    with pytest.raises(OSError, match="No space left") as raised:
+        multiphysics.run(Document.from_dict(sweep()), verbose=False, outdir=tmp_path / "out")
+    assert raised.value.errno == 28
 
 
 @pytest.mark.parametrize("seconds", [0.3, 60.0])
@@ -176,6 +205,31 @@ def test_a_sweep_does_not_go_on_over_a_file_that_is_open(opened, tmp_path, name)
     same(out, tmp_path / "alone")
 
 
+def test_a_run_ends_while_its_state_is_open(opened, client):
+    """``run.json`` is open when a sweep ends: the sweep is over, another can start, and its state is written later."""
+    def lives(name):
+        folder = kept(name, status="running")
+        (folder / "held").write_bytes(b"\1")
+        live = sweep_runs.runs.live[name] = sweep_runs.Live(None)
+        live.began = True
+        return folder, live
+    folder, live = lives("sw-20270102000000-0e0e0e")
+    opened.paths.add(folder / "run.json")
+    sweep_runs.runs._end(folder.name, folder, live, {"status": "done"})
+    written = lambda: json.loads((folder / "run.json").read_text("utf-8"))["status"]  # noqa: E731
+    told = lambda: client.get("/api/sweep/runs").json()["runs"][0]  # noqa: E731
+    assert not sweep_runs.runs.live and told()["status"] == "done" and not told()["here"] and written() == "running"
+    opened.paths.clear()
+    assert told()["status"] == "done" and written() == "done" and not sweep_runs.runs.ended
+    # one that goes on meanwhile, and one that is removed, have no older end
+    opened.paths.add(folder / "run.json")
+    sweep_runs.runs.ended[folder.name] = {**json.loads((folder / "run.json").read_text("utf-8")), "status": "stopped"}
+    reply = client.post(f"/api/sweep/runs/{folder.name}/remove")
+    assert reply.status_code == 409 and told()["status"] == "stopped"
+    opened.paths.clear()
+    assert client.post(f"/api/sweep/runs/{folder.name}/remove").json()["removed"] is True and not sweep_runs.runs.ended
+
+
 def test_studio_does_not_go_on_over_a_file_that_is_open(opened, client, monkeypatch):
     """A run that ended before it wrote its summary: its folder goes whole, or nothing changes and no process starts."""
     folder = kept("sw-20270102000000-0d0d0d", status="stopped", version=sweep_runs.__version__)
@@ -186,6 +240,9 @@ def test_studio_does_not_go_on_over_a_file_that_is_open(opened, client, monkeypa
     reply = client.post(f"/api/sweep/runs/{folder.name}/resume", json={})
     assert reply.status_code == 409 and "open in another program" in reply.json()["detail"] and not started
     assert {name: p.read_bytes() for name, p in files(folder).items()} == before
+    opened.paths = {folder / "run.json"}
+    reply = client.post(f"/api/sweep/runs/{folder.name}/resume", json={})
+    assert reply.status_code == 409 and "open in another program" in reply.json()["detail"] and not started
     opened.paths.clear()
     assert client.post(f"/api/sweep/runs/{folder.name}/resume", json={}).status_code == 200
     assert len(started) == 1 and not (folder / "result").exists()
@@ -364,7 +421,7 @@ def says(conn, message):
     os._exit(3)
 
 
-@pytest.mark.parametrize("kind", ["sweep", "fit", "physics2d", "frame"])
+@pytest.mark.parametrize("kind", ["sweep", "fit", "physics2d", "frame", "shell"])
 def test_a_process_that_ends_while_it_starts_ends_its_run(kind, client):
     import multiprocessing
     context = multiprocessing.get_context("spawn")
@@ -375,6 +432,10 @@ def test_a_process_that_ends_while_it_starts_ends_its_run(kind, client):
         folder = kept("sw-20270102000000-0f0f0f", status="running")
         live = sweep_runs.runs.live[folder.name] = sweep_runs.Live(process)
         wait, over = (sweep_runs.runs._wait, (folder.name, folder, live, receive)), lambda: not sweep_runs.runs.live
+    elif kind == "shell":
+        runs, run = ShellRuns(hard_seconds=60.0), ShellRun("r", {})
+        run.process, run.pipe, runs.runs["r"] = process, receive, run
+        wait, over = (runs._wait, (run,)), lambda: run.status == "failed"
     else:
         runs, run = {"fit": (FitRuns(), FitRun("r", {}, {}, "", "")), "physics2d": (Physics2DRuns(), Physics2DRun("r", "a", {})),
                      "frame": (FrameRuns(), FrameRun("r", {}))}[kind]
@@ -454,10 +515,15 @@ def test_a_cancel_frees_the_slot_at_every_moment(when, monkeypatch):
     try:
         assert at.wait(20)
         runs.cancel(name)
-        assert not meshes.child_running() and meshes.claim_slot("the next run")
+        assert not meshes.child_running()
+        taken, real = [], meshes.claim_slot
+        monkeypatch.setattr(meshes, "claim_slot", lambda name: taken.append(name) or real(name))
+        if when == "before the process":
+            assert meshes.claim_slot("the next run")
         go.set()
         worker.join(20)
-        assert meshes.slot == "the next run" and run.solve_process is None and runs.solve_processes_started == 0
+        assert taken == (["the next run"] if when == "before the process" else [])            # not even for a moment
+        assert meshes.slot == (taken or [None])[0] and run.solve_process is None and runs.solve_processes_started == 0
     finally:
         go.set()
         worker.join(20)

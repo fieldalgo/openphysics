@@ -97,7 +97,7 @@ UNKNOWN = "There is no such sweep on this computer; it may have been removed."
 #: what the engine says in the message of a point that was refused for lack of memory: such a point is solved again
 MEMORY = "the memory may have been too small"
 IN_USE = "A file of this sweep is open in another program; close it there and remove the sweep again. Nothing was removed."
-IN_USE_ON = "A file of this sweep is open in another program; close it there and go on again. Nothing was changed."
+IN_USE_ON = "A file of this sweep is open in another program; close it there and go on again. Every solved point is kept."
 ENDED = "The sweep's process ended without a result; the points solved before that are kept."
 #: the shipped documents the page offers, each with a sweep written into it
 EXAMPLES = (
@@ -351,10 +351,10 @@ def held(folder: Path) -> bool:
         return True
 
 
-def _replace(path: Path, text: str) -> None:
+def _replace(path: Path, text: str, waits=open_files.WAITS) -> None:
     new = path.with_name(path.name + ".new")
     new.write_text(text, encoding="utf-8")
-    open_files.replace(new, path)
+    open_files.replace(new, path, waits)
 
 
 def _load(path: Path):
@@ -473,6 +473,8 @@ class SweepRuns:
         self.live: dict[str, Live] = {}
         self.context = multiprocessing.get_context("spawn")
         self.maps = sweep_maps.Maps()
+        #: how runs ended whose ``run.json`` was open in another program then; ``state`` writes it later
+        self.ended: dict[str, dict] = {}
 
     def _folder(self, run_id) -> Path:
         folder = _named(root(), RUN_ID, run_id)
@@ -539,7 +541,11 @@ class SweepRuns:
                     raise Refused(409, IN_USE_ON)
             before = {k: v for k, v in state.items() if k not in ("error", "reduced")}
             open_files.patiently((folder / "held").write_bytes, b"\0")
-            _replace(folder / "run.json", json.dumps({**before, "status": "running"}, ensure_ascii=False))
+            try:
+                _replace(folder / "run.json", json.dumps({**before, "status": "running"}, ensure_ascii=False))
+            except PermissionError:
+                raise Refused(409, IN_USE_ON) from None
+            self.ended.pop(run_id, None)
             self.maps.forget(folder)
             try:
                 self._launch(run_id, folder, workers)
@@ -607,7 +613,11 @@ class SweepRuns:
                 open_files.clear(partial)            # its workers may still be letting go of it
             seconds = (state.get("seconds") or 0.0) + time.monotonic() - live.started
             more = {"reduced": live.reduced} if live.reduced else {}
-            _replace(folder / "run.json", json.dumps({**state, **ending, **more, "seconds": seconds}, ensure_ascii=False))
+            ended = {**state, **ending, **more, "seconds": seconds}
+            try:
+                _replace(folder / "run.json", json.dumps(ended, ensure_ascii=False))
+            except OSError:                          # the run is over all the same, and the next one can start
+                self.ended[run_id] = ended
         del self.live[run_id]
 
     def _prune(self, keep: int) -> None:
@@ -648,6 +658,7 @@ class SweepRuns:
             self.maps.forget(folder)
             if not self._remove(folder):
                 raise Refused(409, IN_USE)
+            self.ended.pop(run_id, None)
         return {"run": run_id, "removed": not folder.exists()}
 
     def shutdown(self) -> None:
@@ -662,6 +673,15 @@ class SweepRuns:
 
     def state(self, run_id, folder) -> dict:
         """``run.json``, with ``interrupted`` for a run whose process is gone without having said so."""
+        with self.lock:
+            ended = self.ended.get(run_id)
+            if ended is not None and not held(folder):           # held: another server goes on with it
+                try:
+                    _replace(folder / "run.json", json.dumps(ended, ensure_ascii=False), ())
+                    del self.ended[run_id]
+                except OSError:                      # still open
+                    pass
+                return dict(ended)
         state = _load(folder / "run.json") or {"run": run_id, "name": "", "created": "", "status": "failed", "points": []}
         if state["status"] == "running" and run_id not in self.live:
             # read before the lock is looked at: a process that takes it in between is one that starts, not one that is gone
