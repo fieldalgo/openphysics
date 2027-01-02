@@ -4105,7 +4105,8 @@ try {
       if (!names.every(n => got.csv.includes(n))) bad.push([lang, kind, 'csv']);
       for (const x of got.names) {
         const words = WORDS[lang](x.key), shown = words ?? x.key;
-        const ok = x.graph.startsWith(`${shown} (`) && x.th === shown && x.line === shown && x.option.startsWith(shown)
+        // the graph's title is the name, then its unit in brackets when it has one (no empty "()" after a name without one)
+        const ok = (x.graph === shown || (x.graph.startsWith(`${shown} (`) && !x.graph.endsWith('()'))) && x.th === shown && x.line === shown && x.option.startsWith(shown)
           && (words ? x.graphTip === x.key && x.thTip === x.key && x.optionTip === x.key : x.graphTip === null && x.thTip === null);
         if (!ok) bad.push([lang, kind, x]);
       }
