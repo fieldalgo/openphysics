@@ -15,6 +15,7 @@ docs/packages/simcase/mesh_check.md holds the contract.
 from __future__ import annotations
 
 from dataclasses import dataclass
+import sys
 import time
 
 import numpy as np
@@ -71,8 +72,12 @@ def _status(path, key):
 
 
 def available_megabytes() -> float | None:
-    """MiB this process may reach: what it holds and what the system has left (Linux). None where the system does not say."""
-    left, held = _status("/proc/meminfo", "MemAvailable:"), _status("/proc/self/status", "VmRSS:")
+    """MiB this process may reach: what it holds and what the system has left. None where the system does not say."""
+    if sys.platform.startswith("linux"):
+        left, held = _status("/proc/meminfo", "MemAvailable:"), _status("/proc/self/status", "VmRSS:")
+    else:
+        from .available_memory import available_bytes, resident_bytes
+        left, held = (None if v is None else v / 2 ** 20 for v in (available_bytes(), resident_bytes()[0]))
     return None if left is None or held is None else left + held
 
 

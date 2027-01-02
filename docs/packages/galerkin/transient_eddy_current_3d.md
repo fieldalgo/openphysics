@@ -450,7 +450,7 @@ off the flux walls, without the tree gauge, by conjugate gradients. It needs the
   - `fallback="auto"` (default) solves the whole run directly, unless the direct solve's estimated peak memory
     exceeds the memory available. The estimate is about 2.88e-6 N^1.20 GiB for N cotree unknowns, a fit on box
     meshes; other geometries fill differently. The memory available is the smaller of `MemAvailable` and the room
-    under a cgroup limit. If it exceeds that, the run raises `TransientEddyCurrent3DConvergenceError` naming the
+    under a cgroup limit on Linux, the free and inactive pages on macOS, and Windows's own number there. If it exceeds that, the run raises `TransientEddyCurrent3DConvergenceError` naming the
     estimate, the memory and the failed step. If neither memory reading is available, it solves directly.
   - `"direct"` always solves directly.
   - `"raise"` always raises `TransientEddyCurrent3DConvergenceError`.

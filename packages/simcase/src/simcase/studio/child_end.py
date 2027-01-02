@@ -1,6 +1,6 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""End a run's child process that another thread also waits for."""
+"""End a run's child process that another thread also waits for, and take its messages until it has ended."""
 from __future__ import annotations
 
 import time
@@ -8,6 +8,21 @@ from multiprocessing import connection
 
 #: how long to wait for the other thread to write the exit code of an ended process down (s)
 SETTLE = 0.5
+
+
+def receive(conn, process, seconds: float | None = None):
+    """The next message of ``process`` on ``conn``; ``EOFError`` once it has ended and nothing is left to read, and
+    ``TimeoutError`` after ``seconds``.
+
+    ``conn.recv()`` alone waits for the pipe to close. On Windows that never comes for a child that ends before it
+    takes its end of the pipe, because this process holds that end for it: a run of such a child would go on for ever."""
+    if process is None:
+        return conn.recv()
+    if not connection.wait([conn, process.sentinel], seconds):
+        raise TimeoutError
+    if not conn.poll(0):                # the process has ended: what it had sent before is in the pipe by now
+        raise EOFError
+    return conn.recv()
 
 
 def stop(process, patience: float = 2.0) -> bool:

@@ -163,11 +163,8 @@ def check_solver_keys(doc, p, path, kind):
 
 def machine_memory():
     """The machine's physical memory in bytes, or None where it cannot be read (standard library only)."""
-    import os
-    try:
-        return int(os.sysconf("SC_PAGE_SIZE")) * int(os.sysconf("SC_PHYS_PAGES"))
-    except (AttributeError, ValueError, OSError):
-        return None
+    from .available_memory import physical_bytes
+    return physical_bytes()
 
 
 def compactness(mesh) -> float:

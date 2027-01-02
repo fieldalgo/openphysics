@@ -432,6 +432,9 @@ if __name__ == "__main__":
     assert len(workers) == 2
 
     def alive(pid):
+        if sys.platform == "win32":                    # there os.kill(pid, 0) asks nothing: it sends Ctrl-C
+            said = subprocess.run(["tasklist", "/NH", "/FI", f"PID eq {pid}"], capture_output=True, text=True, check=True).stdout
+            return str(pid) in said
         try:
             # one that nobody waits for (a container without an init) stays as a zombie
             return Path(f"/proc/{pid}/stat").read_text().rpartition(")")[2].split()[0] != "Z"
