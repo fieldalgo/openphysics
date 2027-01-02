@@ -795,10 +795,25 @@ error of 2.5 %, with the error of linear elements taken to fall as the size. The
   checks took longer than both 1.5 times the run and 1 s, at most 1.95 s, as a slab's linear run takes a fraction of a
   second. On chips it was met: 0.26 times the run in the median, 0.73 at most, 412 MB more memory at most.
 - Where `W-SOURCE-RESOLUTION` or `W-CONVECTION-CORNER` has already warned for the document, this check says nothing more.
-- It compares the highest and the lowest temperature of the whole component only. Where a held or an ambient temperature is
-  one of those, the peak of a region inside is not compared: on a plate with small fins, a region's highest or lowest
-  temperature was 7 to 13 % off with no warning in 4 documents while both ends were within 0.5 %. Where a region's own
-  peak matters, compare a run on a mesh refined once more.
+- Each region's highest and lowest temperature is compared as well, from the same quadratic solve (no solve is added):
+  at the region's vertices and mid-edge nodes, a node two regions share counting in both, against the value's rise above
+  the lowest given temperature or below the highest, and at least 10 % of the span. Beyond 3.5 % it is one warning:
+  a warning of the whole model names those regions after its own end; else the warning names them, the worst first, says
+  that both ends are within 3.5 %, and where the place it advises lies on a boundary, which regions meet there. It names the three worst and counts the rest: on 211 regions (12,696 tetrahedra) the
+  region part took 24 ms of the check's 0.9 s. This
+  matters where given temperatures fix both ends (a held face and an ambient, or two held faces): there the ends are
+  right on any mesh while a region inside is not. Judged with the criteria registered first (2027-01-02), against
+  quadratic elements at h/3 and h/2: in 58 documents shaped as a reader might write them (plates with fins, chips,
+  layers; one in four with two given temperatures), 3 (5.2 %; 95 % interval 1.1 to 14.4 %) were silent before with a
+  region more than 5 % off, and none of the 4 such regions went unwarned; in 58 documents of the blind spot (two given
+  temperatures each), 1 of 30 such regions went unwarned (a chip's lowest temperature 6.0 % low). None of 28 documents
+  within 1 % everywhere was warned. The added time is registered, not met: two separate runs under load put it at a
+  median of 0.6 and 3.1 % of the check and up to 67 and 91 %; timed alone afterwards, the region part takes 0.5 to
+  0.9 % of the check. Its memory was at most 0.54 MB (4,517 tetrahedra); at the check's limit of 90,000 it would be
+  about 11 MB, a projection. Some warnings are new where both ends are within 2 % (3 of 4 in the natural sample): a
+  reader who looks at the peak only can acknowledge one with `accept`. Run again at the size advised for a region,
+  18 of 23 came within 5 % and 5 stayed 5.0 to 6.2 % off; an advised mesh above 90,000 tetrahedra (3 of the 23) is
+  not checked again and says so with `W-CHECK-FAILED`, which is not a sign that it is right.
 - Not checked, and `I-HEAT-RESOLUTION-SKIPPED` says which physics: a conductivity that depends on the temperature or on the
   direction, radiation, natural convection, radiation exchange, contact conductance, motion, and a held temperature that is not one
   value. Compare a run on a mesh refined once more instead. `check_resolution: false` turns the check off, with the same one line.
