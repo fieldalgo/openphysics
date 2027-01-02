@@ -18,6 +18,15 @@
 기둥이 그렇습니다. `prescribed_displacement`는 좌굴 지지이며 모두 0이어야
 합니다. `mode_count`는 구할 하중계수의 개수입니다.
 
+정적 상태를 제 해석기로 직접 푸는 호출자는 하중 대신 그 변위를
+`static_displacement`(`(node, 3)`, 미터)로 넘깁니다. 그러면 초기 응력은 그 변위의
+응력이며, 엔진이 제 것을 셈하듯 셉니다(`Mesh3D`에서는 요소 응력,
+`QuadraticMesh3D`에서는 14개 점의 응력). 정적 해석은 하지 않습니다. 엔진 자신의 정적
+변위를 넘기면 하중계수, 모양, 잔차가 정확히 같습니다. 함께 주면 `traction`,
+`body_force_density`, 온도 키, `prestress_displacement`는 거절합니다. 열 초기 응력은
+이렇게 줄 수 없습니다. 변위의 응력에는 열 변형률이 없기 때문입니다. Studio의 CAD 좌굴
+스터디가 이것을 써서, 기록하는 구조 해석을 그대로 초기 응력으로 삼습니다.
+
 결과의 `load_factor`는 오름차순 하중계수입니다. `buckling_displacement`는
 가장 큰 성분이 +1이 되도록 맞춘 모드 `(mode, node, 3)`입니다.
 `relative_residual`은 쌍마다의 행렬쌍 잔차입니다. 셋 다 무차원입니다.
