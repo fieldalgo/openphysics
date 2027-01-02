@@ -134,7 +134,7 @@ def joined(tree: dict) -> dict:
 
 
 def _leaves(tree: dict) -> list[list]:
-    """The keys of every text and number of the physics entries, in the document's order."""
+    """The keys of every text and number of the physics entries and of the materials, in the document's order."""
     out = []
 
     def walk(node, keys):
@@ -147,9 +147,10 @@ def _leaves(tree: dict) -> list[list]:
                 walk(value, [*keys, i])
         elif isinstance(node, (str, int, float, Decimal)) and not isinstance(node, bool):
             out.append(keys)
-    physics = tree.get("physics")
-    for name, entry in physics.items() if isinstance(physics, dict) else ():
-        walk(entry, ["physics", name])
+    for part in ("physics", "materials"):
+        entries = tree.get(part)
+        for name, entry in entries.items() if isinstance(entries, dict) else ():
+            walk(entry, [part, name])
     return out
 
 
@@ -158,7 +159,8 @@ def _plain(value):
 
 
 def parameters(tree: dict) -> list[dict]:
-    """The quantities a sweep of this document can vary: path, physics, value as written and units."""
+    """The quantities a sweep of this document can vary: path, the physics or the material it is of, value as
+    written and units. Which values those are is the engine's to say (``swept_quantity``)."""
     base, out = {**tree, "study": {"type": "single"}}, []
     for keys in _leaves(tree):
         path = reader.display_path(keys)
@@ -170,7 +172,7 @@ def parameters(tree: dict) -> list[dict]:
             continue
         value, quantity = found[0], units.quantity(found[1])
         written = units.normalize(value).rpartition(" ")[2] if isinstance(value, str) and " " in value else None
-        out.append({"path": path, "physics": keys[1], "name": reader.display_path(keys[2:]), "value": _plain(value),
+        out.append({"path": path, "part": keys[0], "of": keys[1], "name": reader.display_path(keys[2:]), "value": _plain(value),
                     "quantity": quantity.name, "units": [] if quantity.bare else list(quantity.menu),
                     "unit": None if quantity.bare else written if written in quantity.menu else quantity.menu[0]})
     return out
@@ -227,7 +229,7 @@ def write(body: dict) -> dict:
         return _keeping(tree, body["save_fields"])
     known = {p["path"]: p for p in parameters(tree)}
     if not isinstance(parameter, str) or parameter not in known:
-        raise Refused(400, f"{parameter!r} is not one quantity of a physics entry of this document")
+        raise Refused(400, f"{parameter!r} is not a value of this document that a sweep can vary")
     ranged = "values" not in body
     spec = {**({"unit": unit} if unit else {}),
             **({k: body.get(k) for k in ("from", "to", "count")} if ranged else {"values": body["values"]})}
