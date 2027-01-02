@@ -336,3 +336,11 @@ def test_the_order_refusal_says_section_17_4_s_words():
     assert checked_of(doc)["refusal"]["refused"] == (
         "Buckling is solved with second-order elements only: first-order elements are far too stiff in bending, so their "
         "buckling loads are too high, by 4 % to more than four times on slender and thin parts. Set the element order to 2.")
+
+
+def test_the_unknowns_limit_does_not_advise_order_1_for_buckling():
+    from simcase.studio import cad_limits
+    refusal = cad_limits.after_meshing_refusal(["buckling_p2"], 1000, 200_000, edges=200_000)
+    assert refusal["params"]["reason"] == "unknowns" and "element order 1" not in refusal["refused"]
+    other = cad_limits.after_meshing_refusal(["structural_p2"], 1000, 200_000, edges=200_000)
+    assert other["refused"].endswith("use a larger mesh size or element order 1.")
