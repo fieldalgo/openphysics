@@ -375,7 +375,7 @@ test case 1 as in L7.
 | B7 | Injections: I_h on P2; `p2_closest` forced to fall back; κ_h from the polygon-redistanced field | detected | detected; the third by a factor of 9.6 in B2 (3.0e-4 against 3.2e-5, gate 2) |
 | B8 | The curvature guard | load finite and in the band; κ_h within 50% of 1/R in the band | first two parts met; **κ_h R in the band from 0.54 to 2.28: registered, not met**. The gate takes 1/R, while the level curves inside the band have curvature 1/(R ± ε) |
 | M1 | A drop carried at u = (0.5, 0) in [0, 3] × [0, 1.5], La = 2500, to t = 1 | largest `|u − (0.5, 0)|` ≤ 0.05 at 120 × 60 and smaller than at 60 × 30; centroid within 2e-3; area change ≤ 1e-3 | 0.0046 (0.017 at 60 × 30); centroid 1.3e-5; area 3.4e-4: met |
-| D1 | Oscillating drop at half the bound, 2 periods, redistancing every step ("always") or never, n = 40, 56, 80 | the decay-rate error shrinks with n | never: −83.6, −63.8, −43.2%: shrinks (met, though large). **Always: −8.3, −13.5, −4.7%: registered, not met** (it grows from 40 to 56). Period errors 0.8 to 5.0%. On this release's engine, n = 40 only: **always −15.1%** (period 3.4%), never −83.7% (period 5.0%); 56 and 80 not rerun |
+| D1 | Oscillating drop at half the bound, 2 periods, redistancing every step ("always") or never, n = 40, 56, 80 | the decay-rate error shrinks with n | never: −83.6, −63.8, −43.2%: shrinks (met, though large). **Always: −8.3, −13.5, −4.7%: registered, not met** (it grows from 40 to 56). Period errors 0.8 to 5.0%. On this release's engine, n = 40 only: **always −15.1%** (period 3.4%), never −83.7% (period 5.0%). **n = 56 and 80: registered, not judged on this engine** (about 18 h of runs, not made) |
 | D2, D3 | The oscillating drop at 3.1 times the bound; the step and mesh errors apart | period within 3%; 1% and 3% | not run |
 | D4 | D1's area change, split | reported | first redistancing 2e-6 to 2e-7; drift 0.57% (n = 40) to 0.01% (n = 80, always) |
 | H1 | Hysing test case 1, h = 1/40, balanced force with `p2_closest` | as L7 | y_c(3) −0.08%, maximum rise velocity +0.002%, minimum circularity −0.11%; area −4e-15: met (2.6 h) |
@@ -388,13 +388,14 @@ test case 1 as in L7.
 - **Its test.** The same rounding change of `phi` now moves the field by 5.6e-16 (gate 1e-13), and the injection
   of a single start is detected.
 - **Verdicts.** The verdicts in the table are those of the judged engine.
-- **Cost.** A redistancing of the small drop takes about three times as long. D1 at n = 40 takes 35% longer
-  ("always") and 6% longer ("never"), and M1 at 60 × 30 takes 28% longer.
+- **Cost.** A redistancing of the small drop takes about three times as long. On this release's engine D1 at n = 40
+  takes 983 s ("always") and 598 s ("never"), against 998 s and 827 s on the judged engine: main's faster
+  factorization outweighs the added redistancing. M1 at 60 × 30 took 28% longer on the engine before it.
 - **What moves on this release's engine** (amendment 5 and main's flow-solver changes together):
   - D1 at n = 40, "always": the decay-rate error goes from −8.3% to −15.1% and the period error from 2.4% to 3.4%.
-  - D1 at n = 40, "never": unchanged to 5e-4 of its decay rate. Since "never" redistances only once, the change of
-    "always" most likely comes from redistancing every step with amendment 5; this was inferred, not separated by a
-    run.
+  - D1 at n = 40, "never": unchanged to 5e-4 of its decay rate.
+  - **The cause is amendment 5.** The same main without amendment 5 gives −8.38% and a period error of 2.41%, as on
+    the judged engine (−8.32%, 2.45%).
   - M1 at 60 × 30: the largest deviation goes from 0.0169 to 0.0164 and the centroid error from 1.6e-6 to 5.2e-5;
     up to 10 fallbacks per redistancing (0 before).
 - **What is left (review WT5).** On a drop whose radius is below about 1.5 h and whose centre lies exactly on a dof,
@@ -447,8 +448,13 @@ behaviour above.
 - the two-layer Marangoni Couette flow;
 - the Pendse–Esmaeeli cell, with its impermeable and permeable closed forms checked independently.
 
-The verdicts are those of the judged engine (`level_set.py` sha256 `c3a72a26…`); the tests below pass on this
-release's engine.
+The verdicts were judged on `level_set.py` sha256 `c3a72a26…`. On this release's engine the n = 32 cases were run
+again:
+- MA1a, MA2a and MA2b agree to 2e-13, 1e-11 and 6e-12 relative, so their verdicts carry over. Their n = 64 clauses
+  carry over on that n = 32 evidence only.
+- MA1b's L2 away from the band moved by 8.9e-8 relative, so it was judged again on this engine: its interface speed
+  is −2.78% at n = 32 (gate 4%), met.
+- WB0 and WB1 are met on this engine (the suite's tests). MA2d was run again at n = 32 (below).
 
 | Id | Case | Gate | Measured |
 |---|---|---|---|
