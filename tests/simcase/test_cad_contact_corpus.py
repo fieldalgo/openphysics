@@ -34,11 +34,12 @@ def test_corpus_shape():
     assert CORPUS["format"] == "openphysics-cad-contact-cases"
     assert [c["id"] for c in CORPUS["cases"]] == ([f"CT{i}" for i in range(1, 9)] + ["CT9a", "CT9b"]
                                                   + [f"CT{i}" for i in range(10, 30)]
-                                                  + ["CT30a", "CT30b", "CT31", "CT32", "CT33"])
+                                                  + ["CT30a", "CT30b", "CT31", "CT31b", "CT32", "CT33"])
     assert "00c4f3f793" in CORPUS["registered_against"]
     for c in CORPUS["cases"]:
-        # every case passed on the server; CT10 is a script (studies/), not a runner case
-        want = "registered" if c["id"] == "CT10" else "wired"
+        # CT1 to CT33 passed on the server; CT10 is a script (studies/), not a runner case; CT31b was registered
+        # before the fix of what it adds
+        want = "registered" if c["id"] in ("CT10", "CT31b") else "wired"
         assert c["status"] == want and "runner" not in c, c["id"]
         assert set(c["criteria"]) <= {int(k) for k in CORPUS["criteria"]}, c["id"]
         assert {s["op"] for s in c["steps"]} <= set(CORPUS["steps"]), c["id"]
