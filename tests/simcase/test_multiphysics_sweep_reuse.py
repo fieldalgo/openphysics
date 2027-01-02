@@ -576,7 +576,9 @@ def test_inner_events_name_their_point_and_an_entry_comes_with_its_end():
     events = []
     multiphysics.run(Document.from_dict(voltage(strip(), values=(0.1, 0.2))), verbose=False, on_event=events.append)
     inner = [e for e in events if e["event"].startswith("physics")]
-    assert [e["point"] for e in inner] == [0] * 6 + [1] * 6
+    ahead = [e for e in inner if e["event"] == "physics_preparing"]
+    assert [e["point"] for e in inner if e not in ahead] == [0] * 6 + [1] * 6
+    assert [(e["point"], e["physics"]) for e in ahead] == [(0, "structure"), (1, "structure")]
     assert list(inner[0]) == ["event", "physics", "point"]
     ends = [e for e in events if e["event"] == "point_finished"]
     assert [e["entry"]["value"] for e in ends] == [0.1, 0.2] and list(ends[0]) == [
