@@ -5870,7 +5870,7 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ## Lines that describe the convention
 
-- **Line** ([Registered criteria not met](../development/documentation.md#registered-criteria-not-met)): A paragraph, list item or table row that records a criterion as not met or not decidable (it contains "not met", "not decidable", "undecidable" or "unmet"; on Korean pages also 미충족, 판정 불가, 미달 or 충족하지 못) must appear in the [register](registered-not-met.md) of its language, and the register may list nothing else. Required CI runs the check; when it fails, it names the page and line. Then run
+- **Line** ([Registered criteria not met](../development/documentation.md#registered-criteria-not-met)): A paragraph, list item or table row that records a criterion as not met or not decidable (it contains "not met", "not decidable", "undecidable" or "unmet"; on Korean pages also 미충족, 판정 불가, 미달 or 충족하지 못), also where a line ends between the words, must appear in the [register](registered-not-met.md) of its language, and the register may list nothing else. Required CI runs the check; when it fails, it names the page and line. Then run
   - **Why not an item:** Contributor instructions for keeping this register up to date; no result.
 - **Line** ([Validation](../packages/galerkin/acoustics3d.md#validation)): `tests/galerkin/test_acoustics3d.py` holds the criteria that are met. The tests that assert the unmet ones as registered are in a separate commit.
   - **Why not an item:** Says where the met and unmet criteria are asserted in tests; the unmet outcomes are listed as their own items.
