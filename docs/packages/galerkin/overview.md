@@ -68,7 +68,7 @@ references and fixed thresholds.
 | 2D steady semiconductor drift–diffusion on P1 triangles, per metre of depth: Poisson with electron and hole continuity, box method with Scharfetter–Gummel fluxes, Boltzmann statistics, SRH and Auger recombination, ohmic contacts and gates on an insulator, equilibrium then a bias ramp with Newton or Gummel; potential, carriers, quasi-Fermi potentials and contact currents. Strong inversion needs interface cells of about 0.1 nm for 1e-3 V, and small reverse currents are rounding-limited | `galerkin.semiconductor.solve_drift_diffusion` | [Contract and validation](semiconductor.md) | — |
 | 2D transport of diluted species with mass-action reactions, per metre of depth: scalar, tensor or region-wise diffusion; advection by a given velocity or a Stokes or Navier–Stokes result; Arrhenius rate constants, explicit orders, surface reactions, mass transfer, element balances and a one-way heat of reaction; steady (Newton) or transient (TR-BDF2, fixed or error-controlled steps); optional SUPG; P1, balances from the residual | `galerkin.species_transport.solve_species_transport` | [Contract and validation](species_transport.md) | — |
 | 3D transport of diluted species with mass-action reactions on tetrahedra: the 2D engine's records, kinetics, Newton, TR-BDF2, SUPG and balances; scalar, tensor or region-wise diffusion; advection by a given velocity or a Stokes3D or Navier–Stokes3D result; direct or GMRES-ILU linear solves; P1, totals | `galerkin.species_transport3d.solve_species_transport_3d` | [Contract and validation](species_transport3d.md) | — |
-| 2D compressible inviscid flow of an ideal gas (Euler equations) on triangles, per metre of depth: cell-centred finite volumes (DG0) with HLLC/HLLE fluxes and a carbuncle remedy, limited least-squares reconstruction, SSP-RK3; supersonic and subsonic inflow and outflow, slip walls and periodic pairs; refusal instead of clipping on loss of positivity | `galerkin.compressible_flow.solve_compressible_flow_2d` | [Contract and validation](compressible_flow.md) | — |
+| 2D compressible flow of an ideal gas on triangles, inviscid (Euler) or laminar (Navier–Stokes), per metre of depth or axisymmetric: cell-centred finite volumes (DG0) with HLLC/HLLE fluxes and a carbuncle remedy, limited least-squares reconstruction, SSP-RK3; supersonic and subsonic inflow and outflow, slip walls and periodic pairs; refusal instead of clipping on loss of positivity | `galerkin.compressible_flow.solve_compressible_flow_2d` | [Contract and validation](compressible_flow.md) | — |
 | 2D steady conjugate heat transfer, per metre of depth: advection–diffusion of heat through solid and fluid regions together on P1 or P2 triangles, a given velocity (a Navier–Stokes or Stokes result on the fluid sub-mesh, an array or a callable), SUPG or the plain Galerkin form, enthalpy flows and the heat-rate identities | `galerkin.conjugate_heat.solve_conjugate_heat` | [Contract and validation](conjugate_heat.md) | — |
 | 2D transient conjugate heat transfer, per metre of depth: the same solid and fluid regions in time, P1 or P2, SUPG with a consistent mass term; TR-BDF2 (fixed or error-controlled steps) or backward Euler; a steady flow result, a transient Navier–Stokes result (interpolated in time), a velocity callable of time, or one per region; loads that vary in time; step and run heat balances | `galerkin.transient_conjugate_heat.solve_transient_conjugate_heat` | [Contract and validation](transient_conjugate_heat.md) | — |
 | 2D steady turbulent forced convection in a given RANS flow, per metre of depth: the conjugate heat equation with the added conductivity c_p μ_t / Pr_t (constant Pr_t), P1 or P2, SUPG with the conductivity-gradient term, wall heat flux and y⁺ check. Experimental: on the validation flat plate the Stanton number and the analogy factor fall outside the registered bands (3–7 % high on the finest mesh) | `galerkin.turbulent_heat.solve_turbulent_heat_2d` | [Contract and validation](turbulent_heat.md) | — |
@@ -227,20 +227,21 @@ longitudinal coefficients, including degenerate eigenspace directions; read the
 eigenspace reliability contract before converting fields to real values.
 
 The [simcase](https://github.com/fieldalgo/openphysics/blob/main/packages/simcase/README.md)
-package wraps some of these solvers as JSON documents: 2D modes, the box cavity
-(vacuum PEC or lossy materials and walls) and steady and transient heat
-(rectangular or with material regions). Python-only capabilities do not
-automatically appear there.
+package runs most of these solvers from JSON documents; the
+[capability table](../../capabilities.md) says which are Python only.
 
 ## Limits
 
-- Heat-to-mechanics coupling is one-way and explicit, with no feedback to heat.
+- Heat-to-mechanics coupling is one-way and explicit, except the
+  [gap coupling](thermal_mechanical_workflow.md#two-way-gap-coupling), which feeds the deformation back to the heat.
   The steady workflow accepts Dirichlet/insulated heat only; it does not take
   the separate flux/Robin or traction extensions.
-- Transient heat flux/Robin data are time-independent (sampled once); no restart or automatic coupling.
+- Transient heat has no restart or automatic coupling.
   Finite negative Kelvin is not clamped by the linear API.
-- Heat and elastic materials are isotropic and constant within each named mesh
-  region ([multimaterial](multimaterial.md)); these thermal and elastic coefficients do not vary with temperature.
+- In 2D, heat and elastic materials are isotropic and constant within each named mesh
+  region ([multimaterial](multimaterial.md)); only the conductivity
+  can [follow the temperature](thermal_nonlinear_conductivity.md). In 3D, heat and elasticity also take
+  [anisotropic tensors](anisotropic_elasticity3d.md).
   The separate [Joule workflow](temperature_joule_heating.md)
   supports bounded temperature-dependent isotropic electrical conductivity. Mechanics is linear and small-strain. The traction
   APIs take global Cartesian loads; there is no dedicated scalar-pressure,

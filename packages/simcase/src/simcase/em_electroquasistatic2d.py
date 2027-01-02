@@ -678,10 +678,40 @@ def _flag_field(doc, result, estimate):
             f"{name} {_rounded_down(h / times)} m" for name, h in own[:MOST_SIZES]) + (
             f" and {len(own) - MOST_SIZES} more" if len(own) > MOST_SIZES else "")
         where = f" Region {region!r} makes {share:.0%} of the largest error." if own else ""
+        where += _meeting(result)
         harmonic.warn(doc, "W-FIELD-RESOLUTION", path, (
             f"the field changes much from element to element: because of the mesh {' and '.join(over)}. An element_size of about "
             f"{_rounded_down(size / times)} m{also} (some {float(f'{nodes:.1g}'):,.0f} nodes) should bring this to about "
             f"{100 * FIELD_AIM:g} %; see that this warning goes.{where}"))
+
+
+def _meeting(result) -> str:
+    """What to add where two parts that the field prefers (good conductors, good dielectrics, iron) meet along an edge or at a point only
+    (``contact_without_area``): smaller elements bring the error there down slowly or not at all."""
+    from scipy.constants import epsilon_0
+
+    from .contact_without_area import Contacts
+    arguments, mesh = result.solver_arguments, result.mesh
+    of = lambda key: np.array([arguments[key][name] for name in mesh.region_names])[np.asarray(mesh.regions)]     # noqa: E731
+    if "relative_permittivity" not in arguments:
+        cases = [np.asarray(result.solved.relative_permeability, dtype=float)]
+    elif "electrical_conductivity" not in arguments:
+        cases = [np.abs(of("relative_permittivity"))]
+    else:
+        steps = getattr(result, "frequency", None)
+        rates = (2 * np.pi * np.ravel(steps)[[0, -1]] if steps is not None else
+                 1.0 / np.array([result.time[-1] - result.time[0], np.diff(result.time).min()]))
+        cases = [np.abs(of("electrical_conductivity") + 1j * rate * epsilon_0 * of("relative_permittivity")) for rate in rates]
+    contacts = Contacts(mesh)
+    for level in (level for case in cases for level in contacts.levels(case)):
+        for keys, width, _label, mine, broken, rows in contacts.at(*level):
+            one, other = mine[broken[0]], mine[broken[0] + 1]
+            left, right, at = contacts.place(keys[one], width, rows[one // width], rows[other // width])
+            how, share = ("along an edge or at a point", "face") if len(at) == 3 else ("at a point", "side")
+            who = f"Two parts of region {left!r}" if left == right else f"The regions {left!r} and {right!r}"
+            return (f" {who} meet only {how} near ({', '.join(f'{float(v):.4g}' for v in at)}) m: smaller elements bring an error from there "
+                    f"down slowly or not at all. Let them overlap or share a {share} there, or leave a gap between them")
+    return ""
 
 
 def _own_sizes(doc, region):

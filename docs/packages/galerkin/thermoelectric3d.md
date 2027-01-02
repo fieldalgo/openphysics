@@ -139,8 +139,7 @@ to the event of interest, and halve the step to see what is left.
 
 Isotropic, P1 tetrahedra, NumPy only. Not covered: temperature-dependent heat capacity, automatic step size and
 higher-order time integration, contacts that depend on temperature or
-pressure or have a Seebeck coefficient of their own, contacts between meshes that do not match, radiation, magnetic fields (Nernst, Hall), circuits beyond one resistor, 2D and axisymmetric models
-and Studio.
+pressure or have a Seebeck coefficient of their own, contacts between meshes that do not match, radiation, magnetic fields (Nernst, Hall), circuits beyond one resistor, 2D and axisymmetric models.
 
 **Very unequal conductors.** Where one material conducts electricity more than about a million times better than another,
 the solve can stop at the first step with "singular or ill-conditioned Newton system" although an answer exists. Up to a hundred

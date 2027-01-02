@@ -66,8 +66,8 @@ An element [Field](coupling.md) in W/m³ still means volume density, never
 power per meridional area. Its cell volume is `2*pi*mean(r_vertices)*area`.
 `Field` stores its mesh and unit, **not the coordinate interpretation**; the
 caller must preserve the axisymmetric coordinate/measure metadata in its own
-workflow record. Same-mesh `transfer` does not infer it. This option introduces
-no simcase JSON schema, Studio workflow or mesh-to-grid projection. Do not label
+workflow record. Same-mesh `transfer` does not infer it. simcase
+[region documents](../simcase/thermal_regions2d.md) have an axisymmetric form with a result format of its own. Do not label
 these rates with the existing Cartesian saved-result identifier.
 
 Coefficients and boundary values retain the existing JAX/PyTorch reverse-mode

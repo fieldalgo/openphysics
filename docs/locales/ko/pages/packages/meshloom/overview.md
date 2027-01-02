@@ -6,7 +6,7 @@
 
 **상태: 버전 1 수용됨, main `42233693`에서 판정.** 다각형 입력과 `meshloom.builder`의 입력이 대상입니다. 그 뒤의 변경은 판정하지
 않았고, 닫힌 삼각형 표면 import는 평가하지 않았습니다([수용 기록](acceptance.md)이 계획을 행마다 판정합니다). meshloom은 여러 재료로 된 조각별 선형 입력을 위한 OpenPhysics의 일반
-사면체 메셔입니다. 정확 술어를 쓰는 제약 Delaunay 사면체 분할, 경계 복원, 품질 세분화, (나중에) 메시 개선을
+사면체 메셔입니다. 정확 술어를 쓰는 제약 Delaunay 사면체 분할, 경계 복원, 품질 세분화, 메시 개선을
 컴파일된 Rust 커널로 합니다. `meshloom.generate3d`는 조각별 선형 복합체를 크기 `h`(숫자 하나, 이름 붙은
 영역마다 하나, 또는 위치의 함수)와 반지름-변 비 한도로 메시합니다. `quality="practical"`(기본값, `PRACTICAL_RATIO` = 1.4) 또는
 `quality="guaranteed"`(`GUARANTEED_RATIO` = 2, V7이 채점하는 한도)를 고른 뒤 메시를 개선합니다(sliver

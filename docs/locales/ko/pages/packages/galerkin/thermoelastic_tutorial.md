@@ -69,7 +69,8 @@ python examples/galerkin/thermal_mechanical_workflow.py
 
 열을 먼저 풀고 같은 격리된 기준 메시에서 노드 온도를 역학으로 전달합니다.
 기계 변형이 열 문제의 메시를 바꾸거나 온도로 되먹임되지 않습니다. 정상·소변형률·단방향
-계산이며 구조 동역학이 아닙니다. Python 전용이고 JSON/CLI나 Studio 양식은 없습니다.
+계산이며 구조 동역학이 아닙니다. 정상 열전도 뒤 열응력의 JSON/CLI 꼴은
+[`mechanics.thermoelastic2d`](../simcase/mechanics2d.md)이며, Studio에는 2D 양식이 없습니다.
 별도 열유속·Robin 확장과 기계 traction 확장을 이 정상 workflow의 인자로 넣을 수는 없습니다.
 
 정확한 단위·검사·출처 정보는 [workflow 계약](thermal_mechanical_workflow.md)과

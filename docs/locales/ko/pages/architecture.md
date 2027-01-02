@@ -68,20 +68,13 @@ flowchart TB
 
 - **Python:** 가장 넓은 API 범위를 제공합니다. 독립 전자기·정상 및 과도 열전도·탄성·
   처방 온도 열탄성 모델, 문서화된 정상 열전도→기계 workflow와 과도 열전도→기계 호출을 포함합니다.
-- **`simcase`의 JSON / CLI:** 수동 흡수 `em.modes2d`, `em.cavity3d`와 문서화된
-  `thermal.steady2d`·`thermal.transient2d` 부분집합과
-  [재료 영역 열 문서](packages/simcase/thermal_regions2d.md)를 지원합니다.
-  [전기·Joule 문서](packages/simcase/electric_joule.md)는 균질 직사각형의
-  `electric.steady2d`·`joule.steady2d`·`joule.temperature2d`와 재료 영역의
-  `electric.steady2d`·`joule.steady2d`를,
-  [기계해석 문서](packages/simcase/mechanics2d.md)는 `mechanics.elasticity2d`와
-  `mechanics.thermoelastic2d`(정상 열전도 후 열응력)를 제공합니다. Python 전용 확장이 자동으로
+- **`simcase`의 JSON / CLI:** [지원하는 문서의 표](packages/simcase/overview.md#지원하는-문서)에 있는 유형, 곧 도파 모드와 열부터 구조, 유동,
+  장, 화학까지와, 그 여럿을 잇는 [다중물리 문서](packages/simcase/multiphysics_document.md)를 지원합니다. Python 전용 확장이 자동으로
   문서 입력 기능에 연결되지는 않습니다. [정상 경계조건 계약](packages/simcase/thermal_steady_boundary2d.md)은
   변별 상수 외향 열유속·대류와 v2 raw 필드를 추가하며, 새 키 두 개를 모두
   생략한 기존 문서는 v1을 유지합니다.
-- **Studio:** 2D 광학 모델과, 직사각형 문서 및 (Studio 영역 한도 안의) 재료 영역 문서용
-  전용 정상·과도 열전도 화면을 제공하는 로컬 브라우저 도구입니다. Generic 광학 route는 열/3D guard를 유지합니다. 구조 폼,
-  3D 모델과 범용 열전도 폼 editor는 범위 밖입니다.
+- **Studio:** 로컬 브라우저 도구입니다. `/`의 쪽은 2D 광학 모델과 정상·과도 열전도를, [작업 공간](packages/simcase/workspace.md)은
+  3D 모델, CAD, 구조, 유동, 장, 결합 모델을 다룹니다. 어느 문서 유형을 실행하는지는 [기능 표](capabilities.md)에 있습니다.
   [정상](packages/simcase/thermal_studio.md)·[과도](packages/simcase/thermal_transient_studio.md)
   Studio 가이드를 참고하세요.
 
@@ -130,7 +123,7 @@ flowchart TB
 JAX·PyTorch 값은 거부합니다. 이 조립 함수, Dirichlet 풀이, 물리 모듈의 도우미, 전자기 커널(모드 풀이와
 좌표, 모드 중첩, 반경 PML)은 `galerkin.kernels`로 씁니다. 이것은 모든 층 위에 있는 내부 이름공간(일관 단위,
 공개 API 아님)으로, galerkin 모듈, simcase, sipi를 위해 다시 내보내기만 합니다. 미분하는 물리 모듈은 같은 커널을 입력이 속한 배열 라이브러리에서 조립하며,
-이 경로로 solver 일곱 개가 JAX와 PyTorch에서 미분됩니다([미분](packages/galerkin/differentiation.md)).
+이 경로로 여러 solver가 JAX와 PyTorch에서 미분됩니다([미분](packages/galerkin/differentiation.md)).
 커널은 모든 계수 형태에서 정확한 적분과 비교합니다([요소 정의](reference-comparisons.md#요소-정의)).
 
 아직 미분하지 않는 것도 있습니다. `material_cavity`, `mode_coordinates`는 공개 함수를 거쳐서만

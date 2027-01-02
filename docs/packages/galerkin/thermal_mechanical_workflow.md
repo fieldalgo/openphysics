@@ -2,7 +2,7 @@
 
 [한국어](../../locales/ko/pages/packages/galerkin/thermal_mechanical_workflow.md)
 
-This Python-only workflow calls the existing heat solver, freezes its nodal
+This Python workflow (its JSON/CLI counterpart is [`mechanics.thermoelastic2d`](../simcase/mechanics2d.md)) calls the existing heat solver, freezes its nodal
 Kelvin field, then calls the existing prescribed-temperature mechanical stage
 on one isolated reference mesh. It is steady, one-way and small-strain; it is
 not a thermodynamically coupled or transient solver. Import the submodule

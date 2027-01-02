@@ -197,9 +197,11 @@ A=1 K이며 네 측면에 T0를 처방합니다. 정확한 Q는 `-k Laplacian(T)
 310 K, k = 130 W/(m K), 1e6 W/m^3 발열)의 정확해에서 1000, 2000, 4000, 8000칸일 때 처리량의 3.98e-10, 1.29e-9,
 4.84e-9, 1.91e-8까지의 불균형을 받아들입니다(측정 불균형 1.79e-11, 3.59e-11, 4.07e-12, 6.32e-11).
 
-비정상 열용량, 복사 입력, 영역 안에서 변하는 열전도율(영역별 구간 상수는
-[multimaterial](multimaterial.md)), 이방성 열전도율, 3D, 열탄성 연성, simcase·Studio
-지원을 포함하지 않습니다. 기존 NumPy/SciPy와 직접 유도한 수식만 사용합니다. 외부
+이 글은 첫 판의 계약입니다. 뒤에 더한 것은 따로 있습니다: [복사](thermal_radiation.md), [온도를 따르는
+열전도율](thermal_nonlinear_conductivity.md), [과도 열전도](transient_heat.md), [3D](thermal3d.md),
+[열응력](thermal_mechanical_workflow.md), Studio도 실행하는 [열 문서](../simcase/thermal_steady2d.md). 포함하지 않는 것은
+영역 안에서 자리에 따라 변하는 열전도율(영역별 구간 상수는
+[multimaterial](multimaterial.md)), 2D 이방성 열전도율입니다. 기존 NumPy/SciPy와 직접 유도한 수식만 사용합니다. 외부
 solver 소스나 새 runtime 의존성을 추가하지 않습니다. 문서·예제는 저장소에만
 있고 배포본에 포함되지 않습니다.
 

@@ -330,9 +330,10 @@ OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 python -m pytest -q -s \
 
 ## 한계
 
-- 영역별 구간 상수만: 영역 안에서 변하는 열전도율, 이방성 텐서, 온도 의존 물성 없음.
+- 영역별 구간 상수만: 영역 안에서 자리에 따라 변하는 열전도율과 이방성 텐서 없음. 열전도율은
+  [온도를 따를 수 있음](thermal_nonlinear_conductivity.md).
 - 접촉 저항·경계면 열원 없음.
 - 혼합 정식화 없음: 균질 해석기처럼 거의 비압축성인 영역은 평면 변형률에서 locking.
-- 온도 의존 물성 없음, 기준 온도는 값 하나.
+- 온도 의존 탄성 물성 없음, 기준 온도는 값 하나.
 - simcase 정상·과도 열전도 문서는 이름 있는 재료 영역을 받습니다
-  ([thermal_regions2d](../simcase/thermal_regions2d.md)). 탄성·열탄성은 simcase 문서가 없습니다.
+  ([thermal_regions2d](../simcase/thermal_regions2d.md)). [탄성·열탄성 문서](../simcase/mechanics2d.md)도 그렇습니다.

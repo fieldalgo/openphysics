@@ -235,7 +235,6 @@ closed forms:
   - material values as variables (write the value in the physics entry);
   - linked variables (one variable feeding two leaves);
   - several objectives;
-  - parallel runs;
   - engine gradients;
   - results other than `summary.json` scalars.
 - The methods are those of scipy 1.11 and later; tested with scipy 1.18.1 on Linux.

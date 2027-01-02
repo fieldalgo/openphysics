@@ -78,7 +78,7 @@ source load는 요청된 각 구간의 오른쪽 끝 시각에서 표본화합�
 검사는 [검증 안내](transient_heat_validation.md)를 읽으세요. 거기 연결된 큰 수렴 예제는
 검증 작업이며 이 첫 해석을 실행하기 위한 필수 단계가 아닙니다.
 
-이 Python API는 flux/Robin 입력, 온도 의존 물성, 자동 역학 연계를 지원하지 않습니다.
+이 예제는 API의 [열유속과 대류](transient_heat.md), [온도를 따르는 열전도율](thermal_nonlinear_conductivity.md)을 쓰지 않습니다. 자동 역학 연계는 없습니다.
 별도 [JSON/CLI 문서](../simcase/thermal_transient2d.md)와
 [Studio 안내](../simcase/thermal_transient_studio.md)에서 각 인터페이스의 범위를 확인하세요.
 이 스크립트 자체는 파일을 저장하거나 UI를 실행하지 않습니다.

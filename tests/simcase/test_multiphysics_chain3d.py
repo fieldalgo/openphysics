@@ -600,14 +600,13 @@ def test_mc6_the_chain_warns_where_the_bundled_kinds_warn(route, h, nu):
     assert str(note.message).startswith("the coupled heat source in region 'bar' bends the temperature by ")
 
 
-def test_mc6_the_warning_of_stiff_tetrahedra_names_no_key_the_coupled_structure_refuses():
-    """``mechanics.thermoelastic3d`` of its own advises element_order 2; with a coupled temperature that key is refused."""
+def test_mc6_the_warning_of_stiff_tetrahedra_names_what_the_coupled_structure_takes():
+    """``element_order`` 2, as in a document of ``mechanics.thermoelastic3d`` alone; until the coupled entry took it, smaller elements only."""
     (ours,) = [str(d.message) for d in solved(chain("extrude", 0.005, nu=0.49)).doc.diagnostics if d.code == "W-P1-LOCKING"]
     (own,) = [str(d.message) for d in solved(thermoelastic("extrude", 0.005, nu=0.49)).doc.diagnostics
               if d.code == "W-P1-LOCKING"]
     assert "Use element_order 2, or a smaller element size" in own
-    assert "element_order" not in ours and "Use a smaller element size, at least 8 cells through a wall that bends" in ours
-    assert ours == own.replace("Use element_order 2, or a smaller element size", "Use a smaller element size")
+    assert ours == own
 
 
 RADIATING = {"emissivity": 1.0, "ambient_temperature": "1400 K"}

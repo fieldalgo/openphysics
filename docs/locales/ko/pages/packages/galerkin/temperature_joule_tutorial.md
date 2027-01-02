@@ -91,6 +91,5 @@ Nonlinear heat residual: 6.216e-12
 임의 입력에 대해 해의 유일성이나 반복 수렴을 보장하지 않습니다. 정의와 실패 정책은
 [규범적 계약](temperature_joule_heating.md)을 읽으세요.
 
-별도 [JSON/CLI 계약](../simcase/electric_joule.md)은 균질 직사각형과 선언된 선형 비저항
-모델을 제공하며 임의 Python callback은 받지 않습니다. 두 경로 모두 온도 의존 Joule의
-Studio 화면은 제공하지 않습니다.
+별도 [JSON/CLI 계약](../simcase/electric_joule.md)은 직사각형과 재료 영역, 선언된 선형 비저항
+모델을 받으며 임의 Python callback은 받지 않습니다. 영역 문서는 Studio도 실행합니다.

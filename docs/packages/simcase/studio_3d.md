@@ -889,7 +889,7 @@ kept mesh: `solve_acoustics3d` and `solve_topology3d`. The keys and the engine's
 - **Refusals.** The engine's own words, code and path: an unknown narrow region, the size key of the other
   cross-section, a gas property missing, a roller support, a second material, a document without a load.
 
-`em.transient_eddy2d` is a document kind for the command line and the API only; the Studio does not run it.
+Studio's 2D magnetics page runs `em.transient_eddy2d`.
 
 Checks: `tests/simcase/test_studio_round12_engines.py` (identity, the record without narrow ducts, the surface
 fields against numpy, the menu refusal and the probe), `test_studio_round12_engines_fixtures.py` (two record
@@ -1786,8 +1786,7 @@ node tools/studio_browser/model3d_late_answers_browser.mjs http://127.0.0.1:8765
 - The mesh is meshloom's (experimental) and its quality is meshloom's. The estimate is
   the engine's T; the actual count differs (the card: 20,160 estimated, 23,652 made).
   The steps are the ones Studio knows; inside meshloom there is no progress to show.
-- The kept meshes live in the server's memory and end with it; the model workspace does
-  not show the mesh yet.
+- The kept meshes live in the server's memory and end with it.
 - A steady run's solve cannot be interrupted; Cancel during it discards the result when it returns.
   The solve of a time-dependent run or a [thermoelectric](#thermoelectric-devices) one is a child process that Cancel ends. The server holds the mesh, the
   solution and its answers in memory for the last ten successful runs, counted over every tab of the

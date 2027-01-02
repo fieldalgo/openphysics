@@ -78,7 +78,8 @@ Copy the script to a local working file outside `packages/`, then make one chang
 Heat is solved first and its nodal field is transferred on the same isolated
 reference mesh. The mechanical deformation does not remesh the heat problem or
 feed back into temperature. These are steady, small-strain, one-way calculations,
-not structural dynamics. This workflow is Python-only; it has no JSON/CLI or Studio form.
+not structural dynamics. The JSON/CLI form of steady heat and then thermal stress is
+[`mechanics.thermoelastic2d`](../simcase/mechanics2d.md); Studio has no 2D form.
 The separate heat flux/Robin and mechanical traction extensions are not arguments
 of this steady workflow.
 

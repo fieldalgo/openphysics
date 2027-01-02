@@ -1277,7 +1277,7 @@ def _solve_given(doc, mesh, route, built, t_mesh, verbose, temperature, how, for
     if coldest < 0:                        # the elastic solve takes absolute temperature
         _refuse(f"physics.{name}: the coupled temperature falls to {coldest:.6g} K, below 0 K; check the physics that "
                 "gives it", f"physics.{name}", "E-DOMAIN")
-    solid, t_solve = _elastic(doc, mesh, fixed, mech_kwargs, temperature, how, t0, instead=None)
+    solid, t_solve = _elastic(doc, mesh, fixed, mech_kwargs, temperature, how, t0)
     result = CoupledThermoelastic3DRunResult(doc, mesh, temperature, solid, route, supports,
                                              {"mesh": t_mesh, "solve": t_solve}, built, axes)
     if load is not None:
@@ -1300,10 +1300,9 @@ def _solve_given(doc, mesh, route, built, t_mesh, verbose, temperature, how, for
     return result
 
 
-def _elastic(doc, mesh, fixed, mech_kwargs, temperature, how, t0, instead="element_order 2"):
+def _elastic(doc, mesh, fixed, mech_kwargs, temperature, how, t0):
     """``(elastic solution, seconds since t0)`` at a node ``temperature``, with the refusals and the notes of the elastic
-    solve of a ``mechanics.thermoelastic3d`` run. ``instead``: what ``W-P1-LOCKING`` names beside smaller elements; None
-    for an entry with a coupled temperature, which takes four-node tetrahedra only."""
+    solve of a ``mechanics.thermoelastic3d`` run, of its own temperature or a coupled one. ``W-P1-LOCKING`` names element_order 2, which both take."""
     from galerkin.thermoelasticity3d import solve_thermoelasticity_3d
     name, _p = doc.sole_physics()
     nonfinite = (f"physics.{name}: the thermal strain or the elastic solve is not finite; check "
@@ -1331,7 +1330,7 @@ def _elastic(doc, mesh, fixed, mech_kwargs, temperature, how, t0, instead="eleme
     t_solve = time.perf_counter() - t0
     loaded = "traction" in mech_kwargs                 # the force of a fluid: judged as mechanics.elasticity3d judges a load
     _check_solved(name, solid, fixed, max(load_scale(mesh, temperature, mech_kwargs), _load_scale(mesh, solid) if loaded else 0.0))
-    _stiff_cells.note(doc, mesh, solid, mech_kwargs, "mesh.element_size", instead,
+    _stiff_cells.note(doc, mesh, solid, mech_kwargs, "mesh.element_size", "element_order 2",
                       scale=0.0 if loaded else _stiff_cells.thermal_stress(mech_kwargs, temperature))
     _small_strain.note_cells(doc, mesh.nodes, mesh.tets, solid.displacement)
     _thermal_buckling.note(doc, mesh, solid.stress, mech_kwargs, temperature)

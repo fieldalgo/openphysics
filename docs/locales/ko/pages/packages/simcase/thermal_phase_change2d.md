@@ -356,7 +356,7 @@ galerkin은 이제 이 항을 변마다 계산하고, 한 걸음 실행은 두 O
   노드마다 8회)에 이른 걸음은 이름을 밝혀 거부합니다.
 - 뒤의 feature에 완전히 덮인 feature는 삼각형이 없습니다. 실행 로그가 그 이름을 밝히며(*shapes fully covered by later
   shapes*) 다른 영역 종류와 같고, 경고 진단은 없습니다.
-- Studio 화면, 축대칭이나 3D 형식, physmat 상변화 기록이 없습니다.
+- Studio 화면, 축대칭 형식, physmat 상변화 기록이 없습니다. 3D는 [`thermal.phase_change3d`](thermal_phase_change3d.md)입니다.
 
 ## 한계
 

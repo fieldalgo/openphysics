@@ -157,7 +157,7 @@ Linux에서 2026-12-21에 측정:
 `summary.json`에는 봉투, 필드 표, 경로, 영역, 재료, 메시, 되돌려 적은 조건(SI)이 있습니다. 압력 형식은 시간 규약과
 주파수마다 `maximum_acoustic_pressure_amplitude`, `maximum_acoustic_pressure_node`,
 `maximum_acoustic_pressure_position`을, 모드 형식은 `mode_count`, `mode_shape_scaling`, 모드마다 `frequency`를
-더합니다. 다른 형식으로 내보내기는 두 배치를 지원하지 않는 배치로 거부합니다. `fields.npz`를 읽으십시오.
+더합니다. 두 배치는 [ParaView로 내보내거나](overview.md#paraview로-보기) `fields.npz`로 읽습니다.
 
 ## 검증
 
@@ -194,4 +194,3 @@ Linux에서 2026-12-21에 측정:
   흡수합니다.
 - 모드는 손실 없는 공동(강체 또는 압력 해제 면)의 것입니다. 강체 공동은 0 Hz 상수 모드가 먼저 나옵니다. 축퇴
   모드(같은 주파수)는 그 공간의 어떤 기저로 나옵니다.
-- 다른 형식으로 내보내기는 `run` 결과의 두 배치를 거부합니다.

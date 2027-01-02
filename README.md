@@ -32,13 +32,13 @@ runtime, launch it with `simcase-studio --workspace`. The `openphysics` command 
 the same; it comes with the `openphysics` distribution, which the workspace quick
 start installs and the source installation below does not. Its Heated silicon waveguide
 card opens a coupled model, steady heat feeding the optical modes through n(T) on one mesh;
-electrical heating and mechanical deformation do not run in this workspace's coupled models yet.
+the workspace also runs electric conduction, its heat and the thermal stress on one 3D component.
 
 ## What you can solve
 
 <!-- capability-summary:begin -->
 - **152 capabilities** in the [capability table](docs/capabilities.md): heat, electric conduction and Joule heating, electromagnetics, structures, acoustics, piezoelectricity, fluids and chemistry, plus user-defined weak forms.
-- **128 JSON document types**, run from Python or the command line, cover 112 of them; the other 40 are Python engines only.
+- **128 JSON document types**, run from Python or the command line, cover 118 of them; the other 34 are Python engines only.
 - **Studio** runs 69 of the 128 document types (50 capabilities fully), besides the studies of its CAD workspace.
 - Every row names its dimension, time behaviour and linearity and links the page with its validation.
 - **3D shapes and meshloom.** A 3D document whose component is one stack of flat slab layers (a single `layers` feature) needs no extra mesher. Every other 3D shape, including a plain box written without `layers`, needs [meshloom](docs/packages/meshloom/overview.md), which `pip install "openphysics[cad]"` adds. [Examples that need it](docs/capabilities.md#3d-shapes-that-need-meshloom).
@@ -79,7 +79,8 @@ Compared with commercial finite-element tools:
   [optional AMG preconditioner](docs/packages/galerkin/elasticity3d.md#optional-amg-preconditioner)).
   Documents refuse models above fixed bounds, for example 1,500,000 displacement unknowns
   for 3D thermal stress ([limitations](docs/packages/simcase/mechanics_thermoelastic3d.md#limitations)).
-- **Elements.** Triangles and tetrahedra of order 1 or 2, straight-sided; linear
+- **Elements.** Triangles and tetrahedra of order 1 or 2, with straight sides but for curved faces in some Python solvers
+  and types, and hexahedra on grids of boxes; linear
   tetrahedra are stiff in bending and in thin layers ([limitations](docs/packages/simcase/mechanics_thermoelastic3d.md#limitations)).
 - **CAD and meshing.** STEP import repairs gaps up to 0.001 mm and refuses other invalid
   solids ([STEP files](docs/packages/simcase/cad_support.md#step-files)); some sketch, loft
@@ -99,8 +100,8 @@ Compared with commercial finite-element tools:
   [gap coupling](docs/packages/galerkin/thermal_mechanical_workflow.md#two-way-gap-coupling) of the Python
   workflow and the coupled thermo-elasticity of Studio's CAD studies
   ([CAD document version 14](docs/packages/simcase/cad_document_v14.md)). A
-  [multiphysics document](docs/packages/simcase/multiphysics_document.md) connects four 2D document types, or
-  three types on one 3D component, on one mesh. There is no general coupled multiphysics solver.
+  [multiphysics document](docs/packages/simcase/multiphysics_document.md) connects five 2D document types, or
+  five types on one 3D component, on one mesh. There is no general coupled multiphysics solver.
 - **Coverage.** Many capabilities exist only as Python engines, without a JSON document
   or a Studio view; the [table](docs/capabilities.md) marks them "Python only".
 - **Evidence.** Verification is against closed-form solutions, other solvers and mesh

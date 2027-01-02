@@ -184,10 +184,8 @@ python -m simcase.slots --write      # regenerate it (deterministic, sorted)
 `volumetric_heat_capacity`, `electrical_conductivity`, `youngs_modulus`, `poisson_ratio`,
 `linear_expansion_coefficient`, `mass_density`, `refractive_index`,
 `relative_permittivity`, `relative_permeability`)과 `source`입니다. 있는 물성은 모두 변환·검사하며,
-실행의 어떤 물리도 읽지 않는 물성은 `I-UNUSED-PROPERTY`입니다. 이번 릴리스가 읽지 않는 등록부
-물성(`shear_modulus`, `bulk_modulus`, `elasticity_tensor`, `mean_linear_expansion_coefficient`,
-`volumetric_expansion_coefficient`, `specific_heat_capacity`, `loss_tangent`,
-`reference_resistivity`)은 `E-CONTRACT`, `base`와 `description`은 `E-KEY-UNKNOWN`입니다.
+실행의 어떤 물리도 읽지 않는 물성은 `I-UNUSED-PROPERTY`입니다. 어느 유형도 읽지 않는
+등록부 물성(`bulk_modulus`, `mean_linear_expansion_coefficient`, `reference_resistivity`)은 `E-CONTRACT`, `base`와 `description`은 `E-KEY-UNKNOWN`입니다.
 `refractive_index`는 셀마이어 모델 형태 `{"model": "sellmeier", "constant", "terms":
 [{"strength", "resonance_wavelength_squared"}], "valid": {"vacuum_wavelength": [lo 또는 null,
 hi]}, "reference_medium": "vacuum"}`도 받습니다.

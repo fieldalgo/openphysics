@@ -345,7 +345,7 @@ both held, at 0.5 to 2.5 times the buckling load; 231 converged:
   path following through limit points. The laws are compressible Neo-Hookean, Mooney–Rivlin,
   Ogden with the volumetric terms above and St. Venant–Kirchhoff (unstable in strong compression); there is no decoupled isochoric form, no other law
   (Yeoh, Arruda–Boyce, Gent), no per-region model and no fitting of the constants to test data.
-- The `mechanics.hyperelasticity3d` document kind of simcase stays Neo-Hookean (no model key).
+- The `mechanics.hyperelasticity3d` document takes Neo-Hookean, Mooney–Rivlin and Ogden materials (`model`), not St. Venant–Kirchhoff.
 - JAX and PyTorch values are refused (TypeError); there are no derivatives with respect to the inputs.
 - One sparse LU factorization (SuperLU) per Newton update, on a 4-core Linux machine: H2's
   P1 n = 16 (14,739 unknowns) takes 13 s for four load steps, P1 n = 32 (107,811) 26 min and

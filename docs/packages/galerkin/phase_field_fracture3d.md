@@ -199,7 +199,8 @@ the iteration count grows near a crack's onset (hundreds to thousands in one ste
 ## Limits
 
 - 3D, P1 tetrahedra, small strain, quasi-static, one isotropic material; no dynamics, plasticity, cohesive or
-  anisotropic toughness, thermal loads, adaptive meshing or P2; no simcase document type.
+  anisotropic toughness, thermal loads, adaptive meshing or P2. The document type is
+  [`mechanics.phase_field_fracture3d`](../simcase/mechanics_phase_field_fracture3d.md).
 - Alternate minimisation stops at a stationary point, not necessarily a minimum; a perfectly uniform body has no
   place to localise and can stay in an unstable uniform state past its peak (a long bar pulled without a seed stays
   uniform). Seed a homogeneous body where a crack should start with `initial_damage`, for example 0.5 on the nodes

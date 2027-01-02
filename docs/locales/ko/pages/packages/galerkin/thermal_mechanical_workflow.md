@@ -2,7 +2,7 @@
 
 [English](../../../../../packages/galerkin/thermal_mechanical_workflow.md)
 
-이 Python 전용 workflow는 기존 열 solver를 호출하고 절점 Kelvin 장을 고정한 뒤,
+이 Python workflow(JSON/CLI에서는 [`mechanics.thermoelastic2d`](../simcase/mechanics2d.md))는 기존 열 solver를 호출하고 절점 Kelvin 장을 고정한 뒤,
 격리된 기준 메시 하나에서 기존 처방 온도 기계단계를 호출합니다. 정상·one-way·소변형
 모델이며 열역학적으로 결합된 solver나 과도 solver가 아닙니다. Submodule을 명시적으로
 import합니다. Top-level export, 모델 schema, CLI, Studio, 저장, Robin, flux,

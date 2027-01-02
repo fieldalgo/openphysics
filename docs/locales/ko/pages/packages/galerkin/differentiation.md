@@ -198,8 +198,8 @@ shift-invert Arnoldi로 찾으며, 모드마다 분해를 한 번 더 합니다.
 않으므로 다른 모드는 미분을 유지합니다. 대칭을 깨거나, 축퇴 부분공간 전체의 양을
 쓰십시오.
 
-`solve_material_cavity_box`와 `solve_modes`, `solve_cavity_box`를 뺀 전자기 solver는 아직
-미분하지 않으며 JAX·PyTorch 값을 거부합니다([거부](#근사하지-않고-거부하는-것)).
+`solve_material_cavity_box`와 이 글에 없는 전자기 solver는 미분하지 않으며(선형
+[`solve_magnetostatics_3d`](magnetostatics_3d.md)는 미분함) JAX·PyTorch 값을 거부합니다([거부](#근사하지-않고-거부하는-것)).
 
 ## 상자 공진기: 길이에 대한 미분
 

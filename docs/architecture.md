@@ -70,23 +70,16 @@ repository; separate historical package repositories are not needed to use them.
 - **Python:** the broadest API surface, including standalone electromagnetic,
   steady and transient thermal, elasticity and prescribed-temperature thermoelastic models,
   plus the documented steady heat-to-mechanics workflow and transient heat-to-mechanics call.
-- **JSON / CLI through `simcase`:** passive absorbing `em.modes2d`, `em.cavity3d` and the
-  documented `thermal.steady2d` and `thermal.transient2d` subsets, including
-  [material-region heat documents](packages/simcase/thermal_regions2d.md).
-  [Electric/Joule documents](packages/simcase/electric_joule.md) add homogeneous
-  rectangles for `electric.steady2d`, `joule.steady2d` and `joule.temperature2d`, and
-  material regions for `electric.steady2d` and `joule.steady2d`;
-  [mechanics documents](packages/simcase/mechanics2d.md) add `mechanics.elasticity2d` and
-  `mechanics.thermoelastic2d` (steady heat then thermal stress).
+- **JSON / CLI through `simcase`:** the document types of the
+  [supported-document table](packages/simcase/overview.md#supported-documents), from waveguide modes and heat to structures, flow,
+  fields and chemistry, and [multiphysics documents](packages/simcase/multiphysics_document.md) that couple several of them.
   Python-only extensions do not
   automatically become document features. The [steady boundary contract](packages/simcase/thermal_steady_boundary2d.md)
   adds side-constant outward flux/convection and v2 raw fields; documents omitting
   both new keys retain v1.
-- **Studio:** a local browser interface for 2D optical models and dedicated
-  steady and transient heat views for rectangular documents and documents with
-  material regions (within Studio's region limits). Generic optical
-  routes keep their heat/3D guards. Structural forms, 3D models and a general
-  thermal form editor are outside its scope. See the
+- **Studio:** a local browser interface: the page at `/` for 2D optical models and steady and transient heat, and the
+  [workspace](packages/simcase/workspace.md) for 3D models, CAD, structures, flow, fields and coupled models. The
+  [capability table](capabilities.md) says which document types it runs. See the
   [steady](packages/simcase/thermal_studio.md) and
   [transient](packages/simcase/thermal_transient_studio.md) Studio guides.
 
@@ -181,7 +174,7 @@ mode overlaps and the radial PML) are reached through `galerkin.kernels`, an int
 namespace (consistent units, not part of the public API) above every layer that only
 re-exports them for galerkin's modules, simcase and sipi. Physics modules that differentiate
 assemble the same kernels in the input's array library, and through that route
-seven solvers differentiate on JAX and PyTorch
+these solvers differentiate on JAX and PyTorch
 ([derivatives](packages/galerkin/differentiation.md)). The kernels are checked
 against exact integrals for every coefficient form
 ([element definitions](reference-comparisons.md#element-definitions)).

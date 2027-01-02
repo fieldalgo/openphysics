@@ -68,4 +68,4 @@ eps = stack.value("buildup", "relative_permittivity")                        # (
 - 전력 같은 하중은 적층에 들어가지 않습니다.
 - `loss_tangent`은 쓸 수 없습니다. simcase는 자신의 어떤 물리도 읽지 않는 성질을 거부합니다.
 - simcase 자신의 물리 가운데 구리의 `electrical_conductivity` 표를 읽는 것은 [Joule](electric_joule.md) 종류와
-  [열전](thermoelectric3d.md#온도-표) 종류뿐이며, 로컬 재료가 그 기록을 이름으로 가리킬 때입니다. `read_stack`은 같은 규칙으로 계산합니다.
+  [열전](thermoelectric3d.md#온도-표) 종류, 그리고 [열과의 반복](multiphysics_document.md#온도를-따르는-전도도)에서의 `electric.steady3d`이며, 로컬 재료가 그 기록을 이름으로 가리킬 때입니다. `read_stack`은 같은 규칙으로 계산합니다.

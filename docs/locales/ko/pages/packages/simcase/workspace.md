@@ -2455,7 +2455,7 @@ Joule 애플리케이션에서 기다립니다. 실행 취소는 진행 중인 �
 
 **Library → 2D physics**(2D 물리)를 고르면 2D 문제를 전용 화면에서 풉니다. 이 화면은 문제 종류 위의 틀입니다. 종류마다
 어댑터가 값, 장, 경계 행을 주고, 화면은 그것을 같은 방식으로 그립니다. 이번 릴리스의 어댑터는 `/api/physics2d/run`으로
-실행하는 아홉입니다: 정상 유동, 곧 [2D 유동](flow2d.md)의 두 문서 형식 `flow.stokes2d`와 `flow.navier_stokes2d`(평면 또는
+실행하는 열하나입니다: 정상 유동, 곧 [2D 유동](flow2d.md)의 두 문서 형식 `flow.stokes2d`와 `flow.navier_stokes2d`(평면 또는
 축대칭); 시간에 따른 유동 `flow.transient_navier_stokes2d`([아래](#2d-화면의-시간에-따른-유동)); 공액 열전달 `thermal.conjugate2d`([아래](#2d-화면의-공액-열전달)); 다공성 매질 `flow.darcy2d`,
 `flow.darcy_transient2d`, `mechanics.poroelasticity2d`([아래](#2d-화면의-다공성-매질)); 반도체
 `semiconductor.steady2d`([아래](#2d-화면의-반도체)); 전기화학 `electrochemistry.secondary2d`, `electrochemistry.tertiary2d`

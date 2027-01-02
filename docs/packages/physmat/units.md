@@ -12,8 +12,8 @@ human-written units to SI. **`simcase` calls it**: its format 0.3 reader
 `simcase` document kind and Studio read their documents. The other physmat functions
 take SI values under its names ([physmat overview](overview.md#si-arguments): the
 vacuum wavelength in m, temperatures in K, the Ciddor air conditions in K, Pa and
-mole fractions). `galerkin` and `sipi` do not call it yet and keep their current key
-names and units until later steps of the convention change them. The module uses
+mole fractions). `galerkin` and `sipi` do not call it; `galerkin` takes SI values
+under its names. The module uses
 only the Python standard library.
 
 ```python

@@ -304,5 +304,6 @@ Tests: `tests/galerkin/test_electrostatic_actuation.py` and `test_electrostatic_
   curve follows the smooth equilibrium there.
 - Two maxima of V within one arc step would be missed; reduce `arc_step` if in doubt.
 - The curve follows the equilibrium that starts at V = 0. It does not switch to a bifurcating branch.
-- No contact after pull-in, dynamics beyond [small vibration](#natural-frequencies), squeeze-film damping, residual stress, deformable dielectric or 3D.
+- No contact after pull-in, dynamics beyond [small vibration](#natural-frequencies), squeeze-film damping or deformable dielectric; residual stress and 3D are in
+  [`electrostatic_actuation3d`](electrostatic_actuation3d.md).
 - One conducting solid and one grounded electrode; the whole surface of the solid on the gap carries the voltage.

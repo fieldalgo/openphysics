@@ -6,7 +6,7 @@
 
 - **하는 일:** `galerkin.transient_heat.solve_transient_heat`는 고정된 적합 P1 삼각형 메시에서 일관 질량과 후진 Euler로 2D 열전도 c·dT/dt − div(k·grad T) = Q를 시간 진행합니다. 입력은 상수 등방 k[W/(m K)]와 c[J/(m³ K)], 열원 Q[W/m³], 명시 시간[s], 초기 온도장[K], 시간에 따라 온도가 바뀌는 고정 Dirichlet 절점, 그리고 태그가 붙은 외곽 변의 처방 내향 열유속 q_in[W/m²](양수가 들어옴, 아래 식의 g = −q_in) 또는 대류 h·(T − T_amb)(정상 솔버와 같은 입력 형식; 각각 상수, 공간 변화 또는 시간 의존)이며 나머지 경계는 단열입니다.
 - **축대칭:** `coordinate_system="axisymmetric"`은 메시를 (r, z)로 읽고 [축대칭 정상 열전도](thermal_axisymmetric.md)의 측도로 전체 회전을 적분합니다. [축대칭 과도 열](#축대칭-과도-열) 참조.
-- **한계:** 복사나 온도 의존 h는 없습니다. 시간 의존 경계 데이터는 엔진 기능이며(simcase 문서 adapter는 상수만 받음), JAX·PyTorch 입력에서는 시간 의존 h를 거절합니다. restart, 자동 열전도→기계 연성이 없습니다. 유한한 음의 Kelvin을 clamp하지 않으며 이산 최대 원리를 약속하지 않습니다.
+- **한계:** 주변으로의 [복사](thermal_radiation.md)는 있으나 온도 의존 h는 없습니다. 시간 의존 경계 데이터는 엔진 기능이며(simcase 문서 adapter는 상수만 받음), JAX·PyTorch 입력에서는 시간 의존 h를 거절합니다. restart, 자동 열전도→기계 연성이 없습니다. 유한한 음의 Kelvin을 clamp하지 않으며 이산 최대 원리를 약속하지 않습니다.
 - **검증:** [검증 계약](transient_heat_validation.md)과 [독립 수용 검증](transient_heat_independent_validation.md)은 정확한 이산 고유모드 곱 대비 후진 Euler 차수 0.9–1.1, 사인 제조해에서 온도 L2 차수 ≥ 1.8과 열유속 L2 차수 ≥ 0.9를 고정합니다. [열유속·대류 기준](transient_heat_validation.md#외향-열유속과-대류-기준)은 대류 slab과 상수 열유속 slab을 독립 급수·정상 솔버·단계별 열수지와 비교하고, [시간 의존 기준](transient_heat_validation.md#시간-의존-열유속과-대류-기준)은 정현파 주변 온도와 ramp 열유속을 닫힌 형식과 비교합니다. 특정 커밋의 결과는 그 커밋의 CI 실행에서 확인하세요.
 
 ## 근거
@@ -96,7 +96,7 @@ lumping 또는 discrete maximum principle을 약속하지 않습니다. 별도 �
 snapshot 정책은 계속 음의 K를 거절하며 이 모듈은 전달 API를 바꾸지 않습니다.
 
 온도 의존 h, 온도 의존 열용량(k(T)는 [따로](thermal_nonlinear_conductivity.md#과도-2d)) 또는 연속적으로 변하는 재료, 변경 메시, adaptive time step,
-Crank–Nicolson, mechanics, schema/CLI/Studio, 저장 또는 restart API는 없습니다.
+Crank–Nicolson, mechanics, restart API는 없습니다. 문서는 Studio도 실행하는 [`thermal.transient2d`](../simcase/thermal_transient2d.md)입니다.
 예상하지 않은 keyword를 조용히 무시하지 않습니다.
 
 ## 초기 일치와 callback 수명

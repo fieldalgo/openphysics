@@ -73,8 +73,8 @@ result = solve_thermoelasticity_3d(mesh, elasticity_tensor=stiffness, linear_exp
 - 선형 사면체는 요소마다 응력 하나를, 10절점 사면체는 요소 평균을 줍니다. 적층 자유 변의 층간 응력은 특이하여 메시를
   줄여도 수렴하지 않습니다.
 
-**다루지 않는 것:** 동해석, 좌굴, 접촉, 소성, 점탄성, 위상 최적화, 미분, 온도 의존 텐서, 굽은 10절점 요소, 평면·쉘 모델,
-simcase 문서.
+**다루지 않는 것:** 동해석, 좌굴, 접촉, 소성, 점탄성, 위상 최적화, 미분, 온도 의존 텐서, 굽은 10절점 요소, 평면·쉘 모델.
+simcase 문서는 축을 가진 직교 이방 재료를 받고([`mechanics.elasticity3d`](../simcase/mechanics_elasticity3d.md)), 일반 텐서는 받지 않습니다.
 
 ## 검증
 

@@ -160,8 +160,8 @@ result is an `AxisymmetricNavierStokesResult`, with totals over the revolution p
 
 ## Limits
 
-- Steady, laminar, incompressible, Newtonian, planar 2D. There is no time dependence, turbulence
-  model, axisymmetric or 3D form, or free surface.
+- Steady, laminar, incompressible, Newtonian, planar or axisymmetric 2D. There is no time dependence, turbulence
+  model or free surface here; [time](transient_navier_stokes.md), [turbulence](rans.md) and [3D](navier_stokes3d.md) have solvers of their own.
 - No stabilization (SUPG/PSPG, backflow). Convergence at high Reynolds number may need continuation
   through `initial_velocity`. The solver does not track multiple or bifurcating solutions.
 - Straight-sided triangles; NumPy only, no derivatives.

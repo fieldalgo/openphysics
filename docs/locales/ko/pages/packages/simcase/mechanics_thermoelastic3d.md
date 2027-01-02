@@ -667,8 +667,8 @@ XS4의 첫 실행 전에 열전달률 기준의 정규화 값을 바로잡았습
   `give heat inputs on the coupled thermal.steady3d entry`, 또는 `thermal.conjugate3d`).
 - `mesh.element_type` `"hexahedron"`은 거부합니다. 온도는 4절점 사면체에서 넘깁니다. `element_order` 2는 구조를 같은 메시에서
   [사면체마다 열 절점으로](multiphysics_document.md#10절점-사면체로-푸는-구조) 풀며, 배치는
-  `thermoelastic3d-coupled-p2-node-tet-regions-v1`입니다. `W-P1-LOCKING`은 더 작은 요소만 말합니다. 단독 문서에는 `element_order` 2를
-  먼저 권합니다.
+  `thermoelastic3d-coupled-p2-node-tet-regions-v1`입니다. `W-P1-LOCKING`은 단독 문서에서처럼 이것을
+  권하며, 이것을 거부하는 과도 연구에서는 권하지 않습니다.
 - 재료의 `orthotropic` 기록은 이 항목만 읽습니다. 사슬의 전기·열 항목에는 보이지 않습니다.
 - 결과는 `mechanics.thermoelastic3d-coupled-result-v1`, 배치는 `thermoelastic3d-coupled-p1-node-tet-regions-v1`
   입니다: `node_coordinates`, `tetrahedra`, `tetrahedron_regions`, `temperature`(받은 값), `displacement`,

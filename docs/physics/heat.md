@@ -21,7 +21,7 @@ Choose steady or transient heat, then rectangular or material-region geometry. B
 
 ## Execution routes and limits
 
-Python and JSON/CLI support rectangular and region models. Studio supports rectangular models, and region models within its [region limits](../packages/simcase/thermal_studio.md#region-documents). Transient heat takes flux/Robin sides in Python (constant, spatially varying or time-dependent) and as constants in JSON/CLI (not in Studio), and has no restart. For a subsequent mechanical solve, use the explicit coupling route below.
+Python and JSON/CLI support rectangular and region models. Studio supports rectangular models, and region models within its [region limits](../packages/simcase/thermal_studio.md#region-documents). Transient 2D heat takes flux/Robin sides in Python (constant, spatially varying or time-dependent) and as constants in JSON/CLI (not in Studio), and has no restart. Studio's 3D view runs steady and transient heat, the latter with constant fluxes and convection. For a subsequent mechanical solve, use the explicit coupling route below.
 
 ## Model documents and workflows
 

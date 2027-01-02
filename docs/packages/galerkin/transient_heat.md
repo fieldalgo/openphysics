@@ -6,7 +6,7 @@
 
 - **What it does:** `galerkin.transient_heat.solve_transient_heat` advances 2D heat conduction, c·dT/dt − div(k·grad T) = Q, on a fixed conforming P1 triangle mesh with consistent mass and backward Euler. Inputs are constant isotropic k [W/(m K)] and c [J/(m³ K)], a source Q [W/m³], explicit times [s], an initial field [K], fixed Dirichlet nodes with time-dependent temperatures and, on tagged exterior edges, a prescribed inward heat flux q_in [W/m²] (positive enters; g = −q_in below) or convection h·(T − T_amb) with the steady solver's input forms, each constant, spatially varying or time-dependent; other boundaries are insulated.
 - **Axisymmetric:** `coordinate_system="axisymmetric"` reads the mesh as (r, z) and integrates the full revolution with the measure of [axisymmetric steady heat](thermal_axisymmetric.md); see [Axisymmetric transient heat](#axisymmetric-transient-heat).
-- **Limits:** no radiation or temperature-dependent h; time-dependent boundary data are an engine feature only (the simcase document adapter takes constants); a time-dependent h is refused with JAX or PyTorch inputs; no restart or automatic heat-to-mechanics coupling. Finite negative Kelvin is not clamped, and no discrete maximum principle is promised.
+- **Limits:** [radiation](thermal_radiation.md) to the surroundings, but no temperature-dependent h; time-dependent boundary data are an engine feature only (the simcase document adapter takes constants); a time-dependent h is refused with JAX or PyTorch inputs; no restart or automatic heat-to-mechanics coupling. Finite negative Kelvin is not clamped, and no discrete maximum principle is promised.
 - **Validation:** the [validation contract](transient_heat_validation.md) and [independent acceptance](transient_heat_independent_validation.md) fix backward-Euler order 0.9–1.1 against the exact discrete eigenmode product, and temperature L2 order ≥ 1.8 and flux L2 order ≥ 0.9 on a manufactured sine solution; the [flux and convection gates](transient_heat_validation.md#outward-flux-and-convection-gates) compare convective and constant-flux slabs with independent series, the steady solver and the per-step heat balance, and the [time-dependent gates](transient_heat_validation.md#time-dependent-flux-and-convection-gates) compare a sinusoidal ambient temperature and a ramped flux with closed forms. For the result of a specific commit, see its CI run.
 
 ## Evidence
@@ -105,8 +105,8 @@ discrete maximum principle is promised. The separate heat-to-mechanics snapshot
 policy still rejects negative K; this module does not alter that transfer API.
 
 No temperature-dependent h, temperature-dependent capacity (k(T) is [separate](thermal_nonlinear_conductivity.md#transient-2d)) or continuously varying material, changing mesh,
-adaptive time step, Crank–Nicolson, mechanics, schema/CLI/Studio, persistence or
-restart API is included. Unexpected keywords are not silently ignored.
+adaptive time step, Crank–Nicolson, mechanics or restart API is included. The documents are
+[`thermal.transient2d`](../simcase/thermal_transient2d.md), which Studio runs. Unexpected keywords are not silently ignored.
 
 ## Initial agreement and callback lifecycle
 

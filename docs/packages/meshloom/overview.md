@@ -9,7 +9,7 @@
 (the [acceptance record](acceptance.md) grades the plan row by row). meshloom is OpenPhysics's general
 tetrahedral mesher for multi-material piecewise-linear inputs: constrained Delaunay
 tetrahedralization with exact predicates, boundary recovery, quality refinement and
-(later) mesh improvement, in a compiled Rust kernel. `meshloom.generate3d` meshes a
+mesh improvement, in a compiled Rust kernel. `meshloom.generate3d` meshes a
 piecewise-linear complex to a size `h` (one number, one per named region, or a function
 of position) with a radius-edge bound: `quality="practical"` (the default, `PRACTICAL_RATIO` = 1.4) or
 `quality="guaranteed"` (`GUARANTEED_RATIO` = 2, the bound V7 grades), then improves

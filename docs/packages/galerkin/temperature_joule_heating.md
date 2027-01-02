@@ -9,7 +9,8 @@ constant positive thermal conductivity k (scalar or named-region table).
 Solve div(J)=0, E=-grad(V), J=sigma E, Q=J.E and -div(k grad(T))=Q.
 The existing [electric contract](electric_steady2d.md) and
 [one-way transfer](joule_heating.md) define boundaries, gauges and power signs.
-No transient, 3D, mesh motion, extra heating, Studio or release is included.
+This 2D steady solve has no mesh motion or extra heating; 3D and transient Joule heating are
+[separate](../simcase/joule_steady3d.md) [types](../simcase/joule_transient3d.md).
 
 ## Material and iteration contract
 

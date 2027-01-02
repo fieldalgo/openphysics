@@ -12,7 +12,7 @@ component of a version 1 geometry block ([geometry document](geometry_document.m
 [`thermal.steady3d`](thermal_steady3d.md) and resolves boundary names by the same selector
 rules. It then solves with `galerkin.transient_heat3d.solve_transient_heat_3d`
 ([transient heat in 3D](../galerkin/transient_heat3d.md)), which uses P1 tetrahedra, a consistent
-heat capacity and backward Euler. The kind is headless; Studio's 3D view draws and meshes its geometry but does not run it.
+heat capacity and backward Euler. Studio's 3D view runs it too ([3D view](studio_3d.md)).
 
 ```json
 {
@@ -216,7 +216,7 @@ the previous state.
 - Not taken by this kind (`E-KEY-UNKNOWN`): `natural_convection`. Not offered: a
   temperature-dependent conductivity together with radiation (galerkin refuses it in transient 3D),
   radiation exchanged between faces (`enclosure_radiation`, steady only), and radiation in
-  `thermal.transient2d`. Studio does not run this kind, and `simcase export` does not take its layout.
+  `thermal.transient2d`. `simcase export` does not take its layout.
 
 Refused, with code and path: radiation on a fixed-temperature name (`E-CONTRACT`, `… a radiation cannot
 act on a fully prescribed-temperature face`), a name that selects no face (`E-SELECTION-UNKNOWN`), an
@@ -484,5 +484,5 @@ level, not an accuracy guarantee.
   before the run. Memory and time are not asserted by any test and vary by machine.
 - Fixed temperatures, fluxes, convection and properties are constant in time; the source switches
   once, on its window. Radiation to the surroundings only ([radiation](#radiation)); no radiation
-  between faces, no natural convection, no coupling. Studio's 3D view draws and meshes its geometry but does not run
-  it, and `simcase export` refuses its layout as unsupported.
+  between faces and no natural convection. A current heats it, and it feeds a thermal stress, in a
+  [transient study of a multiphysics document](multiphysics_document.md#a-current-switched-on-and-off). `simcase export` refuses its layout as unsupported.

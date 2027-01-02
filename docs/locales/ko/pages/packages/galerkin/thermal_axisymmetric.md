@@ -56,7 +56,7 @@ Dirichlet 온도를 가질 수 있습니다. r>0인 환형 영역도 허용합�
 [Field](coupling.md)의 Q W/m³는 여전히 체적 밀도입니다. 요소 체적은
 `2*pi*mean(r_vertices)*area`입니다. Field는 메시·단위만 저장하므로 **축대칭 좌표·측도는
 호출자의 실행 기록에 별도로 보존**해야 합니다. transfer는 이를 추론하지 않습니다.
-simcase JSON·Studio·격자 투영은 추가하지 않습니다. 기존 Cartesian 결과 식별자로
+simcase의 [영역 문서](../simcase/thermal_regions2d.md)에는 자기 결과 형식을 가진 축대칭 꼴이 있습니다. 기존 Cartesian 결과 식별자로
 축대칭 W 결과를 저장하면 안 됩니다.
 
 계수·경계 입력은 기존 JAX/PyTorch 역방향 미분을 유지합니다. 기하는 정적이며 물리 간

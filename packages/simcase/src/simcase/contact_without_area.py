@@ -21,6 +21,9 @@ RATIO = 20.0
 #: with pads, or with a dead strip or a block, along its edge: at 0.7 % the bar's current is 0.2 to 0.3 % off, at 4 to 7 % by 0.2 to 3 %.
 #: Insulators that touch in a void pass 1e-12 of it, and the answer is right
 SHARE = 0.01
+#: up to this share the currents are off by no more than the share itself, and the message says so. Measured on 40 bars of ``electric.steady3d``
+#: with pads and bridges along their edges, each against the same mesh with the contact open
+SMALL_SHARE = 0.10
 #: a terminal with less than this share of the largest current is no measure for one: its faces carry the leak of an insulator
 IDLE = 1e-6
 
@@ -382,7 +385,7 @@ def flag(doc, mesh, conductivity, current_density, terminals, **more) -> Contact
     ``current_density`` (cells, dimension) A/m^2 between ``terminals``, once, where more than ``SHARE`` of a terminal's current goes
     over such contacts. ``more`` goes to ``Contacts.weight``. Returns the contacts, whose sides another check of the same mesh can use."""
     contacts = Contacts(mesh)
-    _tell(doc, contacts.weight(conductivity, current_density, terminals, **more))
+    _tell(doc, contacts.weight(conductivity, current_density, terminals, **more), bounded=not more.get("rounds"))
     return contacts
 
 
@@ -409,13 +412,15 @@ def flag_history(doc, mesh, steps, terminals, **more) -> None:
         _tell(doc, found[0], "" if least > 0.9 * found[0][0] else f". Of the study's times it is worst from {found[1][0]:.4g} to {found[1][1]:.4g} s")
 
 
-def _tell(doc, found, when="") -> None:
+def _tell(doc, found, when="", bounded=False) -> None:
+    """Add the warning for ``found`` of ``Contacts.weight``. ``bounded``: of a steady conduction between terminals, where in 3D a small
+    share bounds the error of the currents (``SMALL_SHARE``; not measured in 2D)."""
     if found is None or not found[0] > SHARE:
         return
     from physmat.units import Diagnostic
 
     from .diagnostics import report_late
-    _share, one, other, at, end = found
+    share_of_current, one, other, at, end = found
     how = "along an edge or at a point" if len(at) == 3 else "at a point"
     share = "overlap or share a face" if len(at) == 3 else "overlap or share a side"
     who = f"two parts of the conductor {one}" if one == other else f"the conductors {one} and {other}"
@@ -423,9 +428,13 @@ def _tell(doc, found, when="") -> None:
     if end is not None:
         who = f"the conductor {one} and the boundary {end}"
         what = f"Let the boundary take a {'face' if len(at) == 3 else 'side'} of the conductor there, or end before it"
+    use = "do not use the currents and the power of this answer"
+    if bounded and len(at) == 3 and share_of_current <= SMALL_SHARE:
+        use = (f"about {100 * share_of_current:.2g} % of a terminal's current goes over it. The currents between the terminals and the power are off "
+               "by no more than about that share, but do not use the current density and the heat near the contact, or in a part that only the "
+               "contact feeds")
     (name, entry), = doc.si["physics"].items()
     path = f"physics.{name}" + (".prescribed_electric_potential" if entry.get("prescribed_electric_potential") else "")
     report_late(doc, Diagnostic(CODE, path, (
         f"{who} meet only {how} near ({', '.join(f'{float(v):.4g}' for v in at)}) m. Such a contact has no "
-        "area for a current to pass, and what the elements let through there depends on the mesh: do not use the currents and the "
-        f"power of this answer. {what}{when}")))
+        f"area for a current to pass, and what the elements let through there depends on the mesh: {use}. {what}{when}")))

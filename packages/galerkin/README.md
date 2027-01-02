@@ -67,20 +67,21 @@ longitudinal coefficients, including degenerate eigenspace directions; read the
 eigenspace reliability contract before converting fields to real values.
 
 The [simcase](https://github.com/fieldalgo/openphysics/blob/main/packages/simcase/README.md)
-package wraps some of these solvers as JSON documents: 2D modes, the box cavity
-(vacuum PEC or lossy materials and walls) and steady and transient heat
-(rectangular or with material regions). Python-only capabilities do not
-automatically appear there.
+package runs most of these solvers from JSON documents; the
+[capability table](../../docs/capabilities.md) says which are Python only.
 
 ## Limits
 
-- Heat-to-mechanics coupling is one-way and explicit, with no feedback to heat.
+- Heat-to-mechanics coupling is one-way and explicit, except the
+  [gap coupling](../../docs/packages/galerkin/thermal_mechanical_workflow.md#two-way-gap-coupling), which feeds the deformation back to the heat.
   The steady workflow accepts Dirichlet/insulated heat only; it does not take
   the separate flux/Robin or traction extensions.
-- Transient heat has no flux/Robin input, restart or automatic coupling.
+- Transient heat has no restart or automatic coupling.
   Finite negative Kelvin is not clamped by the linear API.
-- Heat and elastic materials are isotropic and constant within each named mesh
-  region ([multimaterial](../../docs/packages/galerkin/multimaterial.md)); these thermal and elastic coefficients do not vary with temperature.
+- In 2D, heat and elastic materials are isotropic and constant within each named mesh
+  region ([multimaterial](../../docs/packages/galerkin/multimaterial.md)); only the conductivity
+  can [follow the temperature](../../docs/packages/galerkin/thermal_nonlinear_conductivity.md). In 3D, heat and elasticity also take
+  [anisotropic tensors](../../docs/packages/galerkin/anisotropic_elasticity3d.md).
   The separate [Joule workflow](../../docs/packages/galerkin/temperature_joule_heating.md)
   supports bounded temperature-dependent isotropic electrical conductivity. Mechanics is linear and small-strain. The traction
   APIs take global Cartesian loads; there is no dedicated scalar-pressure,

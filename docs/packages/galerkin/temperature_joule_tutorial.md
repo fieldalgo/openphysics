@@ -99,6 +99,5 @@ bounded temperature-dependent electric law. It provides neither uniqueness nor
 convergence guarantees for arbitrary inputs. For definitions and failure policy,
 read the [normative contract](temperature_joule_heating.md).
 
-The separate [JSON/CLI contract](../simcase/electric_joule.md) provides a
-homogeneous rectangle and declared linear-resistivity model, not arbitrary Python
-callbacks. Neither route supplies a temperature-dependent Joule Studio view.
+The separate [JSON/CLI contract](../simcase/electric_joule.md) takes rectangles and
+material regions with a declared linear-resistivity model, not arbitrary Python callbacks. Studio runs the region documents.

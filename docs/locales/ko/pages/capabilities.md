@@ -54,7 +54,7 @@
 | 탄성 전극의 정전 구동, 풀인, 고유진동수 | 2D | 정상, 모드 | 비선형 | `electrostatic_actuation`, `_actuation_vibration` (비공개) | `em.electrostatic_actuation2d` | 예 | [문서](packages/simcase/em_electrostatic_actuation2d.md#검증) |
 | 준정전 해석: 전하 이완, 손실 유전체 | 2D, 축대칭 | 과도, 주파수 | 선형 | `electroquasistatic` | `em.transient_electroquasistatic2d`, `em.electroquasistatic2d` | 아니요 | [문서](packages/simcase/em_electroquasistatic2d.md#검증-2026-12-24) |
 | 준정전 해석: 전하 이완, 손실 유전체 | 3D | 과도, 주파수 | 선형 | `electroquasistatic3d` | `em.transient_electroquasistatic3d`, `em.electroquasistatic3d` | 아니요 | [문서](packages/simcase/em_electroquasistatic3d.md#검증-2026-12-24) |
-| 초기응력이 있는 단단한 3D 구조의 정전 구동, 풀인, 고유진동수 | 3D | 정상 | 비선형 | `electrostatic_actuation3d`, `_actuation3d`, `_actuation_vibration3d` (비공개) | Python만 | 아니요 | [문서](packages/galerkin/electrostatic_actuation3d.md#검증) |
+| 초기응력이 있는 단단한 3D 구조의 정전 구동, 풀인, 고유진동수 | 3D | 정상, 모드 | 비선형 | `electrostatic_actuation3d`, `_actuation3d`, `_actuation_vibration3d` (비공개) | Python만 | 아니요 | [문서](packages/galerkin/electrostatic_actuation3d.md#검증) |
 | 경계요소(패널) 정전기 | 3D | 정상 | 선형 | `panel_electrostatics` | Python만 | 아니요 | [문서](packages/galerkin/panel_electrostatics.md#검증) |
 | 반도체 drift-diffusion | 2D | 정상 | 비선형 | `semiconductor`, `_drift_diffusion` (비공개) | `semiconductor.steady2d` | 예 | [문서](packages/galerkin/semiconductor.md#검증) |
 | 주어진 장 속 전하 입자와 항력 입자 | 3D | 과도 | 비선형 | `particle_tracing` | `em.charged_particles3d`, `flow.particles3d` | 예 | [문서](packages/galerkin/particle_tracing.md#검증) |
@@ -64,13 +64,13 @@
 | 와전류와 직렬 임피던스 | 2D | 주파수 | 선형 | `eddy_current` | `em.eddy_current2d` | 예 | [문서](packages/galerkin/eddy_current.md#검증) |
 | 회전체 위 코일 임피던스 | 축대칭 | 주파수 | 선형 | `eddy_current_axisymmetric` | `em.eddy_current_axisymmetric` | 아니요 | [문서](packages/galerkin/eddy_current_axisymmetric.md#검증) |
 | 루프 전류의 인덕턴스 | 축대칭 | 정상 | 선형 | `axisymmetric_inductance` | Python만 | 아니요 | [문서](packages/galerkin/axisymmetric_inductance.md#검증) |
-| 이미 구한 자기장의 철손 | 2D, 축대칭 | 후처리 | — | `core_loss` | Python만 | 아니요 | [문서](packages/galerkin/core_loss.md#검증) |
+| 이미 구한 자기장의 철손 | 2D, 축대칭 | 후처리 | — | `core_loss` | `core_loss` | 아니요 | [문서](packages/galerkin/core_loss.md#검증) |
 | 과도 와전류 | 2D | 과도 | 선형 | `transient_eddy_current` | `em.transient_eddy2d` | 예 | [문서](packages/galerkin/transient_eddy_current.md#검증) |
 | 과도 와전류 | 3D | 과도 | 선형; 비선형 B-H | `transient_eddy_current3d` | `em.transient_eddy3d` | 아니요 | [문서](packages/simcase/em_transient_eddy3d.md#검증) |
-| 전기 회로와 결합한 과도 와전류 | 2D, 축대칭 | 과도 | 선형 | `circuit_eddy_current` | Python만 | 아니요 | [문서](packages/galerkin/circuit_eddy_current.md#검증) |
-| 전기 회로와 결합한 과도 와전류 | 3D | 과도 | 선형 | `circuit_eddy_current3d` | Python만 | 아니요 | [문서](packages/galerkin/circuit_eddy_current_3d.md#검증) |
+| 전기 회로와 결합한 과도 와전류 | 2D, 축대칭 | 과도 | 선형 | `circuit_eddy_current` | `circuit` | 아니요 | [문서](packages/galerkin/circuit_eddy_current.md#검증) |
+| 전기 회로와 결합한 과도 와전류 | 3D | 과도 | 선형 | `circuit_eddy_current3d` | `circuit` | 아니요 | [문서](packages/galerkin/circuit_eddy_current_3d.md#검증) |
 | 회전각을 지정한 회전기 | 2D | 정상, 과도 | 선형 | `rotating_machine` | `em.rotating_machine2d`, `em.rotating_machine_static2d` | 예 | [문서](packages/galerkin/rotating_machine.md#검증) |
-| 전기 회로와 결합한 회전기 | 2D | 과도 | 선형 | `circuit_rotating_machine` | Python만 | 아니요 | [문서](packages/galerkin/circuit_rotating_machine.md#검증) |
+| 전기 회로와 결합한 회전기 | 2D | 과도 | 선형 | `circuit_rotating_machine` | `circuit` | 아니요 | [문서](packages/galerkin/circuit_rotating_machine.md#검증) |
 | 유도 가열 | 축대칭 | 주파수, 정상 | 선형 | `induction_heating` | `em.induction_heating_axisymmetric` | 예 | [문서](packages/galerkin/induction_heating.md#검증) |
 | 유도 가열 | 3D | 주파수, 정상 | 선형; 비선형 k(T) | `induction_heating3d` | `em.induction_heating3d` | 예 | [문서](packages/galerkin/induction_heating_3d.md#검증) |
 | 포트와 원거리장이 있는 3D 구동장 | 3D | 주파수 | 선형 | `maxwell3d`, `radiation3d` | `em.driven3d` | 예 | [문서](packages/galerkin/maxwell3d.md#검증) |
@@ -83,7 +83,7 @@
 | 정상 열 후 열응력 | 2D | 정상 | 선형 | `thermal_mechanical`, `thermoelasticity` | `mechanics.thermoelastic2d` | 아니요 | [문서](packages/galerkin/thermal_mechanical_independent_validation.md) |
 | 과도 열 후 준정적 응력 | 2D | 과도 | 선형 | `transient_thermal_mechanical` | Python만 | 아니요 | [문서](packages/galerkin/transient_thermal_mechanical.md#독립-검증-및-재현) |
 | 선형 탄성, 등방·직교 이방 | 3D | 정상 | 선형 | `elasticity3d` | `mechanics.elasticity3d` | 예 | [문서](packages/simcase/mechanics_elasticity3d.md#검증) |
-| 육면체 메시의 정상 열전도, 선형 탄성, 열응력, 고유진동수 | 3D | 정상, 모드 | 선형 | `hexahedra` | Python만 | 아니요 | [문서](packages/galerkin/hexahedra.md#검증) |
+| 육면체 메시의 정상 열전도, 선형 탄성, 열응력, 고유진동수 | 3D | 정상, 모드 | 선형 | `hexahedra` | `mechanics.elasticity3d`, `mechanics.modes3d`, `mechanics.thermoelastic3d` | 일부 | [문서](packages/galerkin/hexahedra.md#검증) |
 | 정상 열 후 열응력, 등방·직교 이방 | 3D | 정상 | 선형 | `thermoelasticity3d` | `mechanics.thermoelastic3d` | 예 | [문서](packages/simcase/mechanics_thermoelastic3d.md#검증) |
 | 일반 이방 고체와 열팽창 | 3D | 정상 | 선형 | `anisotropic_material` | Python만 | 아니요 | [문서](packages/galerkin/anisotropic_elasticity3d.md#검증) |
 | 수분 확산과 흡습 팽윤 응력 | 3D | 정상, 과도 | 선형 | `moisture3d` | `moisture.transient3d`, `mechanics.hygrothermal3d` | 예 | [문서](packages/simcase/moisture3d.md#검증) |
@@ -162,14 +162,14 @@
 | 표면장력이 있는 2상 유동(레벨셋) | 2D | 과도 | 비선형 | `level_set` | Python만 | 아니요 | [문서](packages/galerkin/level_set.md#검증) |
 | 다공성 매질의 Darcy 유동 | 2D | 정상, 과도 | 선형 | `porous_flow` | `flow.darcy2d`, `flow.darcy_transient2d` | 예 | [문서](packages/simcase/porous2d.md#검증) |
 | 토양의 변포화 유동(Richards 방정식) | 2D | 정상, 과도 | 비선형 | `richards` | `flow.richards2d` | 아니요 | [문서](packages/galerkin/richards.md#검증) |
-| 변포화 토양의 용질: 이류, 분산, 흡착, 붕괴 | 2D | 과도 | 선형 | `richards_solute` | Python만 | 아니요 | [문서](packages/galerkin/richards_solute.md#검증) |
+| 변포화 토양의 용질: 이류, 분산, 흡착, 붕괴 | 2D | 과도 | 선형 | `richards_solute` | `solute` | 아니요 | [문서](packages/galerkin/richards_solute.md#검증) |
 | 토양의 변포화 유동(Richards 방정식) | 3D | 정상, 과도 | 비선형 | `richards3d` | Python만 | 아니요 | [문서](packages/galerkin/richards3d.md#검증) |
 | 얇은 막 유동(Reynolds): 베어링, 기체 막, 압착막 | 2D | 정상, 과도, 주파수 | 선형; 비선형 | `thin_film` | `flow.thin_film2d` | 아니요 | [문서](packages/galerkin/thin_film.md#검증) |
 | 탄성유체윤활: 선접촉(열 포함)과 점접촉 | 2D, 3D | 정상 | 비선형 | `elastohydrodynamic` | `mechanics.elastohydrodynamic_contact` | 아니요 | [문서](packages/galerkin/elastohydrodynamic.md#검증) |
-| 유체-구조 연성 | 2D | 정상 | 비선형 | `fsi` | `fsi.steady2d`, `fsi.transient2d` | 아니요 | [문서](packages/galerkin/fsi.md#검증) |
+| 유체-구조 연성 | 2D | 정상, 과도 | 비선형 | `fsi` | `fsi.steady2d`, `fsi.transient2d` | 아니요 | [문서](packages/galerkin/fsi.md#검증) |
 | 유체-구조 연성 | 3D | 정상 | 비선형 | `fsi3d` | Python만 | 아니요 | [문서](packages/galerkin/fsi3d.md#검증) |
 | 유체-구조 연성 | 3D | 과도 | 비선형 | `fsi3d_transient` | Python만 | 아니요 | [문서](packages/galerkin/fsi3d_transient.md#검증) |
-| 압축성 비점성 유동(Euler 방정식) | 2D | 과도 | 비선형 | `compressible_flow` | `flow.compressible2d` | 아니요 | [문서](packages/galerkin/compressible_flow.md#검증) |
+| 압축성 유동(Euler, 파이썬에서는 층류 Navier–Stokes도) | 2D, 축대칭 | 과도 | 비선형 | `compressible_flow` | `flow.compressible2d` | 아니요 | [문서](packages/galerkin/compressible_flow.md#검증) |
 | 자연 대류(Boussinesq, 층류) | 2D | 정상 | 비선형 | `buoyant_flow` | `thermal.buoyant2d` | 아니요 | [문서](packages/simcase/buoyant_flow.md#검증) |
 | 자연 대류(Boussinesq, 층류) | 2D | 과도 | 비선형 | `transient_buoyant_flow` | `thermal.transient_buoyant2d` | 아니요 | [문서](packages/simcase/transient_buoyant_flow.md#검증) |
 | 기체 자연 대류(저마하, 가변 밀도, 층류) | 2D | 정상 | 비선형 | `low_mach_buoyant_flow` | `thermal.low_mach_buoyant2d` | 아니요 | [문서](packages/simcase/low_mach_buoyant_flow.md#검증) |
@@ -217,7 +217,8 @@ Python 엔진은 사용자가 준 3D 메시에서 풉니다. JSON 문서와 Stud
 그러면 옆면 이름이 `x0`, `x1`, `y0`, `y1` 대신 `left`, `right`, `bottom`, `top`이 됩니다. `z0`과 `z1`은
 그대로입니다.
 
-`examples/simcase`의 문서 열 개에 meshloom이 필요합니다: `eddy_current_coaxial_line`, `em_driven3d_dielectric_slab`, `em_driven3d_inductive_window`, `em_driven3d_matched_layer`, `em_electrostatics3d_spherical_capacitor`, `finite_plasticity_cavity_block`, `induction_rod_in_solenoid`, `magnetostatics_iron_rod_in_solenoid`, `transient_eddy3d_coaxial_line_sine`, `transient_eddy3d_rod_step`.
+`python -m simcase example --list`가 `examples/simcase`의 문서 가운데 meshloom이 필요한 것에 `[needs meshloom]`을 붙이고,
+[예제의 표](packages/simcase/overview.md#지원하는-문서)에는 †가 있습니다.
 Studio 라이브러리의 3D 열 카드 두 개(*Via in a layer stack*, *Copper via through a slab*)도 마찬가지입니다.
 골조, 판, 쉘, 상자 공진기(`cavity_box`, `cavity_lossy_slab`)에는 필요 없습니다.
 

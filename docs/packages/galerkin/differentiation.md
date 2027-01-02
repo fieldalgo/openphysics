@@ -219,8 +219,8 @@ mode. Outputs that the objective does not
 use contribute nothing, so the other modes keep their derivatives. Break the
 symmetry or use a quantity of the whole degenerate subspace instead.
 
-`solve_material_cavity_box` and the electromagnetic solvers other than
-`solve_modes` and `solve_cavity_box` do not differentiate yet; they refuse JAX
+`solve_material_cavity_box` and the electromagnetic solvers that this page does not list do not differentiate
+(linear [`solve_magnetostatics_3d`](magnetostatics_3d.md) does); they refuse JAX
 and PyTorch values ([refused](#refused-not-approximated)).
 
 ## Box cavity: derivatives with respect to the lengths

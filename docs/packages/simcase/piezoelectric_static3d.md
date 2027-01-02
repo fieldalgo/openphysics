@@ -106,7 +106,7 @@ A bar as wide as it is thick is already near the plate, because the two layers h
 ## Limits
 
 - Static and linear only. Resonance and antiresonance are
-  [`piezoelectric.modes3d`](piezoelectric_modes3d.md); the lossless harmonic response is
+  [`piezoelectric.modes3d`](piezoelectric_modes3d.md); the harmonic response, with or without losses, is
   [`piezoelectric.harmonic3d`](piezoelectric_harmonic3d.md).
 - **Linear tetrahedra are too stiff in bending**: use [`element_order: 2`](#element-order). In 100 random strips against the engine's
   second-order element, voltage-driven bimorphs with 2, 4, 6 and 8 elements through the thickness bent 0.56 to 0.62, 0.82, 0.90 to 0.91 and

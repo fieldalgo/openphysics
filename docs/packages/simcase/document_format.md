@@ -203,9 +203,7 @@ Five 3D types also take a mesh from a file, [`geometry.mesh_file`](mesh_file.md)
 `linear_expansion_coefficient`, `mass_density`, `refractive_index`,
 `relative_permittivity`, `relative_permeability`) and `source`. Every property present is
 converted and checked; one that no physics of the run reads is `I-UNUSED-PROPERTY`. Registry
-properties that this release does not read (`shear_modulus`, `bulk_modulus`,
-`elasticity_tensor`, `mean_linear_expansion_coefficient`, `volumetric_expansion_coefficient`,
-`specific_heat_capacity`, `loss_tangent`, `reference_resistivity`) are `E-CONTRACT`; `base`
+properties that no type reads (`bulk_modulus`, `mean_linear_expansion_coefficient`, `reference_resistivity`) are `E-CONTRACT`; `base`
 and `description` are `E-KEY-UNKNOWN`. `refractive_index` also takes the Sellmeier model
 form `{"model": "sellmeier", "constant", "terms": [{"strength",
 "resonance_wavelength_squared"}], "valid": {"vacuum_wavelength": [lo or null, hi]},

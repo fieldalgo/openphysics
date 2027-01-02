@@ -64,7 +64,8 @@ Windows에서는 명령이 `C:\\path\\to\\venv\\Scripts\\simcase-mcp.exe`입니�
 
 ## 도구
 
-[명령줄](overview.md)의 하위 명령마다 도구 하나이며, 옵션도 같고 그 이상은 없습니다.
+[명령줄](overview.md)의 아래 하위 명령마다 도구 하나이며, 옵션도 같고 그 이상은 없습니다. `evidence`, `uncertainty`,
+`state-space`에는 도구가 없습니다.
 
 | 도구 | 인수 | 명령줄 | 쓰는 것 |
 |---|---|---|---|

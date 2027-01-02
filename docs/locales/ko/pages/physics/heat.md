@@ -21,7 +21,7 @@
 
 ## 실행 경로와 한계
 
-Python과 JSON/CLI는 직사각형·영역 모델을 지원하고, Studio는 직사각형 모델과 [영역 한도](../packages/simcase/thermal_studio.md#영역-문서) 안의 영역 모델을 지원합니다. 과도 열전도의 flux/Robin 변은 Python에서 상수·공간 변화·시간 의존 값으로, JSON/CLI에서는 상수로 지원하며(Studio 제외) restart는 없습니다. 후속 역학 해석은 아래의 명시적 연계 경로를 사용하세요.
+Python과 JSON/CLI는 직사각형·영역 모델을 지원하고, Studio는 직사각형 모델과 [영역 한도](../packages/simcase/thermal_studio.md#영역-문서) 안의 영역 모델을 지원합니다. 2D 과도 열전도의 flux/Robin 변은 Python에서 상수·공간 변화·시간 의존 값으로, JSON/CLI에서는 상수로 지원하며(Studio 제외) restart는 없습니다. Studio의 3D 보기는 정상·과도 열전도를 실행하며, 과도에서는 상수 열유속과 대류를 받습니다. 후속 역학 해석은 아래의 명시적 연계 경로를 사용하세요.
 
 ## 모델 문서와 사용 흐름
 

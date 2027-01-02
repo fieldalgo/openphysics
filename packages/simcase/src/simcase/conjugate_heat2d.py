@@ -73,6 +73,20 @@ INLET_FLUID_SHARE = 0.05
 PRESSURE_DROP_MESH_SHARE = 0.02
 #: inflow below this share of the largest boundary throughput is round-off on a wall (amendment A1)
 BACKFLOW_FLOOR = 1e-9
+#: temperatures that differ by no more than this part of the largest are one, and the heat they carry is rounding
+ONE_TEMPERATURE = 1e-9
+
+
+def inlet_words(share, largest, against, unit, temperature) -> str:
+    """The end of ``W-INLET-TEMPERATURE``: how much heat the inlet is off by and what to do. ``share`` of the rate ``largest``, which ``against``
+    names; in ``unit`` where hardly any other heat flows to compare it with. ``temperature``: all those of the run."""
+    amount = (f"{float(f'{100 * share:.2g}'):g} % of {against}" if share <= 1 else
+              f"{share * largest:.3g} {unit}, more than any other heat rate of the run")
+    if np.ptp(temperature) <= ONE_TEMPERATURE * np.max(np.abs(temperature)):
+        return f"{amount}. The temperature is the same everywhere in this run, so that is rounding, and nothing has to change"
+    return f"{amount}. {INLET_ADVICE}"
+
+
 _EDGE_POINTS, _EDGE_WEIGHTS = np.polynomial.legendre.leggauss(5)
 _EDGE_POINTS, _EDGE_WEIGHTS = (_EDGE_POINTS + 1) / 2, _EDGE_WEIGHTS / 2
 
@@ -914,10 +928,11 @@ class ConjugateRunResult:
         notes = []
         for tag, share in self.entering_deviation(flows).items():
             if share > ENERGY_BALANCE_LIMIT:
+                words = inlet_words(share, self.largest_heat_rate(), "the run's largest heat rate", self.heat_rate_unit,
+                                    self.heat.temperature)
                 notes.append(Diagnostic("W-INLET-TEMPERATURE", f"{path}.prescribed_temperature.{tag}",
                                         f"the fluid enters through {tag!r} partly at the temperature of the solid beside it: "
-                                        f"the heat it brings is off that of its prescribed_temperature by {100 * share:.2g} % "
-                                        f"of the run's largest heat rate. {INLET_ADVICE}"))
+                                        f"the heat it brings is off that of its prescribed_temperature by {words}"))
         def told(rate, share):
             return ("takes", "out of") if rate < 0 else ("gives", "into"), (
                 f"{abs(rate):.3g} {self.heat_rate_unit}, {100 * share:.2g} % of the largest heat rate")

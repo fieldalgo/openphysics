@@ -38,7 +38,8 @@ and effective index per study point, group index, mesh statistics, timings, diag
 
 ## Supported documents
 
-The runner accepts one physics entry per document. `python -m simcase example <name>`
+A document has one physics entry, or several joined by couplings (a
+[multiphysics document](../../docs/packages/simcase/multiphysics_document.md)). `python -m simcase example <name>`
 prints a supplied example, `-o model.json` writes it to a file as UTF-8 (`>` in Windows PowerShell 5.1 writes
 UTF-16, which is refused), and `python -m simcase example --list` lists them. An example marked † needs `meshloom`, the 3D mesher that is built from
 source ([which shapes need it](../../docs/capabilities.md#3d-shapes-that-need-meshloom)).
@@ -243,8 +244,8 @@ values times 1e-6, with every complex value conjugated once. The same device wri
 the same decimals (such as 1550 nm, 1.55 um and 1.55e-6 m); a hand-back value is the kernel's
 micrometre double times 1e-6 (2.2e-07 written as `"0.22 um"` comes back as 2.2e-07 in
 `resolved_inputs` but as 2.1999999999999998e-07 in a result computed from the kernel value).
-The schema can represent multiple entries, but the current runner requires
-exactly one and rejects coupled or multiple-physics runs.
+Several entries need the envelope of a
+[multiphysics document](../../docs/packages/simcase/multiphysics_document.md); otherwise a document has exactly one.
 
 Shapes are `rect`, `circle` or `polygon`; later
 shapes cut earlier ones and the background fills what is left (the boolean
@@ -289,8 +290,7 @@ channels with a higher effective index and need a correspondingly chosen bound.
 The upper bound is the largest material index in the mesh. There is no automatic
 inference from the smallest material index.
 
-Only isotropic, nonmagnetic dielectrics with real, finite, positive permittivity
-are supported. Modes are searched near the maximum index, filtered to the open
+Only isotropic, nonmagnetic materials are supported, transparent or with passive absorption. Modes are searched near the maximum index, filtered to the open
 interval `(effective_index_threshold, n_max)` and sorted by descending n_eff. If fewer than
 `mode_count` are found, the result contains that actual count and a log warning;
 zero modes is an error. This is a bounded search, not proof that all guided
@@ -641,14 +641,12 @@ document.
   table and the region under the cursor. See the [steady](../../docs/packages/simcase/thermal_studio.md) and
   [transient](../../docs/packages/simcase/thermal_transient_studio.md) Studio guides.
 
-The page is a single HTML file with no build step and no external libraries
-(canvas drawing only); a framework can come in when the UI grows. Web rather
+The pages are plain HTML and JavaScript modules without a build step or a framework. Web rather
 than desktop so that any front end shares one UI over the same document format,
 runs the same on a laptop or a server, and can reach other services over HTTP.
 
-Not supported: mouse sketching and boolean CAD, a 3D viewer, mechanics forms,
-geometry sweeps that regenerate the mesh, user accounts and projects saved on
-the server. Studio is a local tool, not an authenticated multi-user service;
+The page at `/` has no CAD, 3D viewer or mechanics forms; the
+[workspace](../../docs/packages/simcase/workspace.md) has them. Not supported: user accounts and projects saved on the server. Studio is a local tool, not an authenticated multi-user service;
 keep it off untrusted networks.
 
 ### The HTTP API

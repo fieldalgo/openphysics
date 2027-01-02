@@ -83,7 +83,7 @@ rules, and the [validation guide](transient_heat_validation.md) for independent
 spatial and temporal convergence studies. The larger convergence example there
 is a validation workload, not necessary for this first calculation.
 
-This Python API has no flux/Robin input, temperature-dependent properties or
-automatic mechanics coupling. The separate [JSON/CLI document](../simcase/thermal_transient2d.md)
+This example uses none of the API's [fluxes, convection](transient_heat.md) or
+[temperature-dependent conductivity](thermal_nonlinear_conductivity.md); there is no automatic mechanics coupling. The separate [JSON/CLI document](../simcase/thermal_transient2d.md)
 and [Studio guide](../simcase/thermal_transient_studio.md) explain their supported
 interfaces; running this script itself does not save files or launch a UI.

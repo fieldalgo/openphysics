@@ -988,7 +988,6 @@ Not covered:
 - point masses and Winkler foundations; springs in skewed axes; tension-only or gap springs;
 - material nonlinearity other than first-order plastic hinges at member ends ([Plastic hinges](#plastic-hinges)),
   and transient dynamics (large displacements: see [Geometrically nonlinear statics](#geometrically-nonlinear-statics));
-- shear stresses;
-- Studio (the [frame documents](../simcase/frame3d.md) run without it).
+- shear stresses.
 
 macOS and Windows are checked by CI, not here.

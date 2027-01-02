@@ -304,7 +304,7 @@ S5 측정값. MR P2에서 1.8에 못 미치는 세 쌍은 3–5단계의 세 번
 - 사하중만 받습니다. 종동 압력, 접촉, 동역학, 열팽창, 계면, 극한점을 지나는 경로 추적은 없습니다. 법칙은 위
   체적 항을 쓰는 압축성 Neo-Hookean, Mooney–Rivlin, Ogden과 St. Venant–Kirchhoff(강한 압축에서 불안정)입니다. 등적 부분을 분리한 형식, 다른 법칙(Yeoh,
   Arruda–Boyce, Gent), 영역별 모델, 시험 자료에 상수를 맞추는 기능은 없습니다.
-- simcase의 `mechanics.hyperelasticity3d` 문서 종류는 Neo-Hookean 그대로입니다(모델 키 없음).
+- `mechanics.hyperelasticity3d` 문서는 Neo-Hookean, Mooney–Rivlin, Ogden 재료를 받고(`model`), St. Venant–Kirchhoff는 받지 않습니다.
 - JAX와 PyTorch 값은 거부합니다(TypeError). 입력에 대한 도함수는 없습니다.
 - Newton 갱신마다 희소 LU 분해(SuperLU)를 한 번 합니다. 4코어 Linux에서 H2의 P1 n = 16(미지수 14,739개)은 하중 4단계에
   13초, P1 n = 32(107,811개)는 26분, P2 n = 16(107,811개)은 52분, H7의 P2 20×4×4 외팔(9,963개)은 5단계에 약 1분

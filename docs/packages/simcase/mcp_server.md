@@ -67,8 +67,8 @@ starts servers from the command line, such as Claude Code, can add it with
 
 ## Tools
 
-One tool per subcommand of the [command line](overview.md), with the same options and
-nothing more:
+One tool for each of these subcommands of the [command line](overview.md), with the same options and
+nothing more. `evidence`, `uncertainty` and `state-space` have none:
 
 | Tool | Arguments | Command line | Writes |
 |---|---|---|---|

@@ -77,8 +77,8 @@ material validity ranges and nonlinear iteration acceptance checks.
 
 Read the [electric contract](electric_steady2d.md) and
 [Joule contract and validation](joule_heating.md) for current/power signs and evidence.
-The [JSON/CLI route](../simcase/electric_joule.md) supports a bounded homogeneous
-rectangle model and has no Studio execution. Its example uses different dimensions
+The [JSON/CLI route](../simcase/electric_joule.md) takes rectangles and
+material regions, and Studio runs the region documents. Its example uses different dimensions
 and coefficients, so it does not reproduce the numbers above unchanged.
 
 Next tutorial: [Temperature-dependent Joule tutorial: feedback and convergence](temperature_joule_tutorial.md).

@@ -14,8 +14,7 @@ is one-way; with a `linear_resistivity` model σ(T) the two solves are iterated
 are those of [`thermal.steady3d`](thermal_steady3d.md); the electric keys are those of
 [`joule.steady2d`](electric_joule.md#material-regions-steady-joule-heating). The solves are
 [`galerkin.solve_steady_electric_3d`](../galerkin/electric_steady3d.md) and
-`galerkin.solve_steady_heat_3d` on the same mesh. Studio's 3D view draws and meshes its geometry but does
-not run it. The conduction alone, with no heat solve, is [`electric.steady3d`](electric_steady3d.md).
+`galerkin.solve_steady_heat_3d` on the same mesh. Studio's [3D view](studio_3d.md) runs it too. The conduction alone, with no heat solve, is [`electric.steady3d`](electric_steady3d.md).
 
 Face names: for a `layers` body, `left` and `right` are the sides at x min and max, `bottom` and `top` the sides at y min and max, and `z0` and `z1` the ends at z min and max ([face names of a layers body in 3D](geometry_document.md#face-names-of-a-layers-body-in-3d)).
 
@@ -339,7 +338,7 @@ terminal touches runs in both, with the current of one of 1e12 S/m (refused unti
   1e23 by geometry and mesh). Above that the run can fail galerkin's electric power balance and is
   refused (`E-DOMAIN`, the words above). Give an insulating region a conductivity within 1e14 of
   its neighbours (a void region in series leaves no conducting path).
-- The meshloom and builder routes are experimental, as for `thermal.steady3d`. Studio's 3D view
-  draws and meshes the geometry but does not run the kind, and `simcase export` refuses the layout.
+- The meshloom and builder routes are experimental, as for `thermal.steady3d`. `simcase export` refuses
+  the layout.
 
 [Published problems as documents](published_problems.md) compares this page's documents with published values.

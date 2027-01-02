@@ -65,7 +65,7 @@
 | P1 삼각형 위 2D 정상 반도체 drift–diffusion, 깊이 1 m당: Poisson과 전자·정공 연속식, Scharfetter–Gummel 흐름의 box 방법, Boltzmann 통계, SRH와 Auger 재결합, ohmic 접촉과 절연체 위 게이트, 평형 후 Newton 또는 Gummel 바이어스 램프; 전위, 운반자, 준페르미 전위, 접촉 전류. 강한 반전은 1e-3 V에 계면 셀 약 0.1 nm가 필요하고, 작은 역방향 전류는 반올림에 묶임 | `galerkin.semiconductor.solve_drift_diffusion` | [계약과 검증](semiconductor.md) | — |
 | 희석 화학종의 질량작용 반응 2D 수송, 깊이 1 m당: 스칼라·텐서·영역별 확산; 주어진 속도 또는 Stokes·Navier–Stokes 결과에 의한 이류; Arrhenius 속도 상수, 명시 차수, 표면 반응, 물질 전달, 원소 수지와 단방향 반응열; 정상(Newton) 또는 과도(TR-BDF2, 고정 또는 오차 제어 스텝); 선택적 SUPG; 잔차에서 얻는 수지를 쓰는 P1 | `galerkin.species_transport.solve_species_transport` | [계약과 검증](species_transport.md) | — |
 | 사면체 위 희석 화학종의 질량작용 반응 3D 수송: 2D 엔진의 레코드, 반응 속도, Newton, TR-BDF2, SUPG, 수지; 스칼라·텐서·영역별 확산; 주어진 속도 또는 Stokes3D·Navier–Stokes3D 결과에 의한 이류; 직접 또는 GMRES-ILU 선형 풀이; P1, 합계 | `galerkin.species_transport3d.solve_species_transport_3d` | [계약과 검증](species_transport3d.md) | — |
-| 삼각형 위 이상기체의 2D 압축성 비점성 유동(Euler 방정식), 깊이 1 m당: 셀 중심 유한체적(DG0)과 HLLC/HLLE 플럭스·카벙클 대책, 제한된 최소제곱 재구성, SSP-RK3; 초음속·아음속 유입·유출, 미끄럼 벽과 주기 쌍; 양성을 잃으면 자르지 않고 거부 | `galerkin.compressible_flow.solve_compressible_flow_2d` | [계약과 검증](compressible_flow.md) | — |
+| 삼각형 위 이상기체의 2D 압축성 유동, 비점성(Euler) 또는 층류(Navier–Stokes), 깊이 1 m당 또는 축대칭: 셀 중심 유한체적(DG0)과 HLLC/HLLE 플럭스·카벙클 대책, 제한된 최소제곱 재구성, SSP-RK3; 초음속·아음속 유입·유출, 미끄럼 벽과 주기 쌍; 양성을 잃으면 자르지 않고 거부 | `galerkin.compressible_flow.solve_compressible_flow_2d` | [계약과 검증](compressible_flow.md) | — |
 | 2D 정상 공액 열전달, 깊이 1 m당: P1·P2 삼각형 위에서 고체와 유체 영역을 함께 지나는 열의 대류–확산, 주어진 속도(유체 부분 메시의 Navier–Stokes·Stokes 결과, 배열 또는 호출 가능 객체), SUPG 또는 순수 Galerkin 형식, 엔탈피 유량과 열률 항등식 | `galerkin.conjugate_heat.solve_conjugate_heat` | [계약과 검증](conjugate_heat.md) | — |
 | 2D 과도 공액 열전달, 깊이 1 m당: 같은 고체·유체 영역을 시간에 따라, P1·P2, 일관된 질량 항이 있는 SUPG; TR-BDF2(고정 또는 오차 제어 단계) 또는 후진 오일러; 정상 유동 결과, 과도 Navier–Stokes 결과(시간 보간), 시간의 속도 호출 가능 객체, 또는 영역마다 하나; 시간에 따라 바뀌는 하중; 단계와 실행의 열 수지 | `galerkin.transient_conjugate_heat.solve_transient_conjugate_heat` | [계약과 검증](transient_conjugate_heat.md) | — |
 | 주어진 RANS 유동 속 2D 정상 난류 강제 대류, 깊이 1 m당: 난류 전도도 c_p μ_t / Pr_t(상수 Pr_t)를 더한 복합 열전달 방정식, P1·P2, 전도도 기울기 항을 넣은 SUPG, 벽 열유속과 y⁺ 확인. 실험적: 검증 평판에서 Stanton 수와 유사 인자가 등록 범위 밖(가장 고운 메시에서 3–7 % 높음) | `galerkin.turbulent_heat.solve_turbulent_heat_2d` | [계약과 검증](turbulent_heat.md) | — |
@@ -223,17 +223,17 @@
 읽으세요.
 
 [simcase](../simcase/overview.md)
-패키지는 이 중 일부를 JSON 문서로 제공합니다. 2D 모드, 직육면체 공진기(진공 PEC 또는 손실
-재료와 도체 벽), 정상·과도 열전도(직사각형 또는 재료 영역)입니다. Python 전용 기능이 그곳에 자동으로 제공되지는 않습니다.
+패키지는 이 중 대부분을 JSON 문서로 실행합니다. Python 전용인 것은 [기능 표](../../capabilities.md)에 있습니다.
 
 ## 한계
 
-- 열전도→기계 연성은 열로 되먹임이 없는 명시적 단방향 호출입니다. 정상 workflow는
+- 열전도→기계 연성은 명시적 단방향 호출입니다. 변형을 열로 되먹이는 [간극 연성](thermal_mechanical_workflow.md#양방향-간극-연성)만 예외입니다. 정상 workflow는
   Dirichlet·단열 열전도만 받으며 별도 열유속/Robin이나 표면하중 확장을 받지 않습니다.
-- 과도 열전도의 열유속/Robin 데이터는 시간에 무관하며(한 번 표본화) restart와 자동 연성은 없습니다. 선형 API는 유한한 음의
+- 과도 열전도에 restart와 자동 연성은 없습니다. 선형 API는 유한한 음의
   Kelvin을 clamp하지 않습니다.
-- 열·탄성 재료는 등방성이며 이름 있는 메시 영역마다 상수입니다([multimaterial](multimaterial.md)).
-  이 열·탄성 계수는 온도에 따라 변하지 않습니다. 별도
+- 2D에서 열·탄성 재료는 등방성이며 이름 있는 메시 영역마다 상수입니다([multimaterial](multimaterial.md)).
+  열전도율만 [온도를 따를 수 있습니다](thermal_nonlinear_conductivity.md). 3D의 열과 탄성은
+  [이방성 텐서](anisotropic_elasticity3d.md)도 받습니다. 별도
   [Joule workflow](temperature_joule_heating.md)는 유효 범위가 있는 온도 의존 등방성 전기전도도를
   지원합니다. 기계해석은 선형 미소변형입니다. 표면하중 API는 전역
   Cartesian 하중을 받으며 scalar pressure 전용·로컬 프레임·follower 하중 API는 없습니다.

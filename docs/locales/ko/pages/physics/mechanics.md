@@ -43,7 +43,7 @@
 
 ## 실행 경로와 한계
 
-균질 직사각형 하나나 이름 있는 재료 영역의 정적 선형탄성과, 같은 메시의 정상 열전도 후 열응력은 JSON/CLI로도 headless 실행합니다([선형탄성·열탄성 문서](../packages/simcase/mechanics2d.md), 모든 값이 단위를 함께 쓰는 형식 0.3: 평면응력·평면변형률, 처방 변위 성분, 직교좌표계 traction, 이름 있는 영역 경계의 계기압, 상수 체적력, 변이나 경계별 열 데이터). 처방 온도·과도 열→역학은 Python 전용입니다. Studio는 [3D 모델](../packages/simcase/studio_3d.md#구조와-고유진동수)에서 3D 구조 문서 여섯 종류를 만들어 실행하며, 2D 탄성 양식은 없습니다. 선형 소변형률 역학이고 열→역학은 열로 되먹임 없는 단방향입니다. 정상 연계 흐름이 별도 flux/Robin/traction 확장을 자동으로 지원하지는 않습니다. 과도 열 snapshot의 역학은 준정적이며 구조 동역학이 아닙니다.
+균질 직사각형 하나나 이름 있는 재료 영역의 정적 선형탄성과, 같은 메시의 정상 열전도 후 열응력은 JSON/CLI로도 headless 실행합니다([선형탄성·열탄성 문서](../packages/simcase/mechanics2d.md), 모든 값이 단위를 함께 쓰는 형식 0.3: 평면응력·평면변형률, 처방 변위 성분, 직교좌표계 traction, 이름 있는 영역 경계의 계기압, 상수 체적력, 변이나 경계별 열 데이터). 처방 온도와 2D 과도 열→역학은 Python 전용입니다. Studio는 [3D 모델](../packages/simcase/studio_3d.md#구조와-고유진동수)에서 대부분의 3D 구조 문서 종류를 만들어 실행하며, 2D 탄성 양식은 없습니다. 이 2D 문서는 선형 소변형률 역학이고 열→역학은 열로 되먹임 없는 단방향입니다. 정상 연계 흐름이 별도 flux/Robin/traction 확장을 자동으로 지원하지는 않습니다. 과도 열 snapshot의 역학은 준정적이며 구조 동역학이 아닙니다.
 
 ## JSON/CLI 문서
 
@@ -101,7 +101,7 @@
 - [압전 3D 구성 요소의 공진·반공진(`piezoelectric.modes3d`)](../packages/simcase/piezoelectric_modes3d.md):
   단자 전극 단락·개방, MAC로 확인한 짝, 짝마다 유효 결합, 무손실
 - [압전 3D 구성 요소의 조화 응답과 어드미턴스(`piezoelectric.harmonic3d`)](../packages/simcase/piezoelectric_harmonic3d.md):
-  주파수 목록에서 무손실 응답, 구동 전극의 어드미턴스·임피던스
+  주파수 목록에서 무손실이거나 재료 손실이 있는 응답, 구동 전극의 어드미턴스·임피던스
 - [3D 구성 요소의 하중 아래 정적 응력(`mechanics.elasticity3d`)](../packages/simcase/mechanics_elasticity3d.md):
   `3d` 구성 요소 하나, 재료별 E·ν, fixed·roller 지지, 견인력, 게이지 압력, 체적력
 - [3D 구성 요소의 볼트, 이음, 링크, 스프링](../packages/simcase/mechanics_connections3d.md):

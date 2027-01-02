@@ -170,8 +170,8 @@ solve.
 `summary.json` has the envelope, field maps, route, regions, materials, mesh and the echoed conditions (SI).
 The pressure type adds the time convention and, per frequency, `maximum_acoustic_pressure_amplitude`,
 `maximum_acoustic_pressure_node` and `maximum_acoustic_pressure_position`; the modes type adds
-`mode_count`, `mode_shape_scaling` and each mode's `frequency`. Export to other formats refuses both
-layouts as unsupported; read `fields.npz`.
+`mode_count`, `mode_shape_scaling` and each mode's `frequency`. Both layouts [export to ParaView](overview.md#viewing-in-paraview)
+or are read from `fields.npz`.
 
 ## Validation
 
@@ -209,4 +209,3 @@ by at most 9.9e-14.
   which absorbs only a wave arriving along the normal.
 - The modes are of the lossless cavity (rigid or pressure-released faces); a rigid cavity has the constant
   mode at 0 Hz first. Degenerate modes (equal frequencies) come as some basis of their space.
-- The export to other formats refuses the layouts of `run`'s results.

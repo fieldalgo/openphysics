@@ -415,7 +415,7 @@ multiplies the tetrahedra by about 6 instead of 8, the same case gives 1.42 and 
   the tightening of the bolts and for what the loads add to the tightened body: a tight bolt can hold a thin part much straighter than linear theory says. Springs are taken as
   linear, along fixed directions ([method and accuracy](../galerkin/large_deflection.md#links-springs-and-bolts)). Frequencies are not judged.
 - A bolt keeps its adjustment. Loosening, creep and the preload that heat adds or takes are not modelled.
-- Linear tetrahedra only.
+- `mechanics.elasticity3d` takes linear tetrahedra only; `mechanics.modes3d` takes `element_order` 2 as well.
 - Springs act along x, y and z. A link's point cannot be moved by a given amount.
 - Studio's 3D model does not run documents with `bolts` or `connections`. It runs documents with `joints` alone; how it shows
   their results has not been checked. The summary has them.

@@ -374,12 +374,12 @@ is code-to-code evidence, not convergence evidence.
 
 ## Limits
 
-- Piecewise constant per region only: no conductivity varying inside a region,
-  no anisotropic tensors, no temperature-dependent properties.
+- Piecewise constant per region only: no conductivity varying with the place inside a region and
+  no anisotropic tensors. A conductivity can [follow the temperature](thermal_nonlinear_conductivity.md).
 - No contact resistance or interface sources.
 - No mixed formulation: nearly incompressible regions lock in plane strain,
   as in the homogeneous solver.
-- No temperature-dependent properties; reference temperature is one value.
+- No elastic properties that depend on the temperature; the reference temperature is one value.
 - simcase steady and transient heat documents accept named material regions
-  ([thermal_regions2d](../simcase/thermal_regions2d.md)); elasticity and thermoelasticity have no simcase
-  document.
+  ([thermal_regions2d](../simcase/thermal_regions2d.md)); so do the
+  [elasticity and thermoelasticity documents](../simcase/mechanics2d.md).

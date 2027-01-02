@@ -23,7 +23,7 @@ OpenPhysics는 열전도, 전기 전도와 줄 가열, 전자기, 구조, 음향
 
 <!-- capability-summary:begin -->
 - [기능 표](capabilities.md)의 **기능 152개**: 열, 전기 전도와 줄 가열, 전자기, 구조, 음향, 압전, 유체, 화학, 그리고 사용자 정의 약형식.
-- Python이나 명령줄에서 실행하는 **JSON 문서 유형 128개**가 그중 112개를 다루고, 나머지 40개는 Python 엔진으로만 씁니다.
+- Python이나 명령줄에서 실행하는 **JSON 문서 유형 128개**가 그중 118개를 다루고, 나머지 34개는 Python 엔진으로만 씁니다.
 - **Studio**는 문서 유형 128개 중 69개를 실행합니다(기능 50개는 전부). CAD 작업 공간의 study는 따로 실행합니다.
 - 각 행은 차원, 시간 거동, 선형성을 적고 검증이 실린 문서로 연결합니다.
 - **3D 형상과 meshloom.** 구성 요소가 평평한 층 한 벌(`layers` 피처 하나)인 3D 문서에는 추가 메셔가 필요 없습니다. `layers` 없이 쓴 단순한 상자를 포함해 그 밖의 3D 형상에는 [meshloom](packages/meshloom/overview.md)이 필요하며, `pip install "openphysics[cad]"`가 함께 설치합니다. [meshloom이 필요한 예제](capabilities.md#meshloom이-필요한-3d-형상).
@@ -60,7 +60,7 @@ OpenPhysics는 열전도, 전기 전도와 줄 가열, 전자기, 구조, 음향
   [선택 AMG 전처리기](packages/galerkin/elasticity3d.md#선택-amg-전처리)).
   문서는 정해진 상한을 넘는 모델을 거절합니다. 예를 들어 3D 열응력은 변위 미지수 1,500,000개가
   상한입니다([한계](packages/simcase/mechanics_thermoelastic3d.md#한계)).
-- **요소.** 1차 또는 2차의 직선 변 삼각형과 사면체입니다. 1차 사면체는 굽힘과 얇은 층에서
+- **요소.** 1차 또는 2차의 삼각형과 사면체(일부 Python 풀이와 유형의 굽은 면 말고는 직선 변), 그리고 상자 격자의 육면체입니다. 1차 사면체는 굽힘과 얇은 층에서
   지나치게 뻣뻣합니다([한계](packages/simcase/mechanics_thermoelastic3d.md#한계)).
 - **CAD와 메시 생성.** STEP 가져오기는 0.001 mm까지의 틈만 고치고 그 밖의 잘못된 솔리드는
   거절합니다([STEP 파일](packages/simcase/cad_support.md#step-파일)). 일부 스케치, 로프트,
@@ -77,7 +77,7 @@ OpenPhysics는 열전도, 전기 전도와 줄 가열, 전자기, 구조, 음향
   변형을 열 풀이로 되돌리는 길은 둘입니다. Python workflow의
   [간극 연성](packages/galerkin/thermal_mechanical_workflow.md#양방향-간극-연성)과 Studio CAD 연구의 연성
   열탄성([CAD 문서 14판](packages/simcase/cad_document_v14.md))입니다.
-  [다중물리 문서](packages/simcase/multiphysics_document.md)는 2D 문서 유형 넷을, 또는 3D 성분 하나의 유형 셋을 한 메시에서 잇습니다.
+  [다중물리 문서](packages/simcase/multiphysics_document.md)는 2D 문서 유형 다섯을, 또는 3D 성분 하나의 유형 다섯을 한 메시에서 잇습니다.
   범용 연성 다중물리 해석기는 없습니다.
 - **적용 범위.** 많은 기능이 JSON 문서나 Studio 화면 없이 Python 엔진으로만 있습니다.
   [표](capabilities.md)는 이를 "Python만"으로 표시합니다.

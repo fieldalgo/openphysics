@@ -99,7 +99,7 @@
 
 ## 한계
 
-- 정적, 선형만. 공진·반공진은 [`piezoelectric.modes3d`](piezoelectric_modes3d.md), 무손실 조화 응답은
+- 정적, 선형만. 공진·반공진은 [`piezoelectric.modes3d`](piezoelectric_modes3d.md), 손실이 있거나 없는 조화 응답은
   [`piezoelectric.harmonic3d`](piezoelectric_harmonic3d.md)입니다.
 - **선형 사면체는 굽힘에서 지나치게 뻣뻣합니다.** [`element_order: 2`](#요소-차수)를 쓰십시오. 무작위 띠 100개를 엔진의 2차 요소와 견주면, 전압을 건 바이모프는
   두께에 요소가 2, 4, 6, 8개일 때 참값의 0.56~0.62, 0.82, 0.90~0.91, 0.94~0.95배만 휘었고, 금속에 붙인 층은 0.45~0.66, 0.76~0.86, 0.86~0.93,

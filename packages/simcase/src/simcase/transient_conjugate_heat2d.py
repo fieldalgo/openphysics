@@ -523,7 +523,7 @@ class TransientConjugateRunResult:
         the step that ends at an output has settled, against that step's own scale (``step_scales``): a start away
         from the inlet's temperature fills the run's scale with its heating or cooling, and would hide an inlet that
         is off once the run has settled. A step whose scale is at most BALANCE_FLOOR of the run's is not judged
-        against it: a run that relaxes to the inlet without a source ends at round-off rates. ``{"temperature": {tag: (share, time, scale)}, "conduction": {tag: {"solid"
+        against it: a run that relaxes to the inlet without a source ends at round-off rates. ``{"temperature": {tag: (share, time, scale, W/m)}, "conduction": {tag: {"solid"
         or "fluid": (rate, share, time, scale)}}}``, each the largest over the output times and both scales, ``scale``
         "run" or "step" (the conduction's two parts each against its own limit, as in the steady kind)."""
         run = self.run_scale()
@@ -538,7 +538,7 @@ class TransientConjugateRunResult:
                 at = _Instant(self, k, scale)
                 for tag, share in at.entering_deviation(flows).items():
                     if share > temperature.get(tag, (-1.0,))[0]:
-                        temperature[tag] = (share, t, label)
+                        temperature[tag] = (share, t, label, scale)
                 for tag, parts in at.inlet_conduction(flows).items():
                     for part, (rate, share) in parts.items():
                         if share > conduction.setdefault(tag, {}).get(part, (0.0, -1.0))[1]:
@@ -658,12 +658,12 @@ class TransientConjugateRunResult:
         def against(label):
             return ("the run's largest heat rate" if label == "run" else
                     "the largest heat rate of the settled step that ends there")
-        for tag, (share, t, label) in inlets["temperature"].items():
+        for tag, (share, t, label, scale) in inlets["temperature"].items():
             if share > steady.ENERGY_BALANCE_LIMIT:
                 notes.append(Diagnostic("W-INLET-TEMPERATURE", f"{path}.prescribed_temperature.{tag}",
                                         f"the fluid enters through {tag!r} partly at the temperature of the solid beside it: "
                                         f"at {t:.6g} s the heat it brings is off that of its prescribed_temperature by "
-                                        f"{100 * share:.2g} % of {against(label)}. {steady.INLET_ADVICE}"))
+                                        f"{steady.inlet_words(share, scale, against(label), 'W/m', h.temperature)}"))
         notes += self.laminar_notes(path)
         from .time_step_error import ERROR_LIMIT
         share = self.time_error()

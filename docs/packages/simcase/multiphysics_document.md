@@ -242,7 +242,7 @@ every tetrahedron; nothing is interpolated.
   heat solve makes, with the temperature it was given. Without a coupling into it, the entry
   solves its own heat and gives the kind's usual result. A material's `orthotropic` record is read by
   the structure entry alone. `element_order` 2 solves it [on ten-node tetrahedra](#the-structure-on-ten-node-tetrahedra);
-  `W-P1-LOCKING`, which advises that to a document of its own, names only smaller elements here.
+  `W-P1-LOCKING` advises it, as in a document of its own; in a transient study, which refuses it, it names smaller elements only.
 - Without a link back from the heat, the heat of the current is one way and the conductivities are constants. The
   electrical conductivity may follow the temperature when the temperature is linked back
   ([below](#a-conductivity-that-follows-the-temperature)). A model or a temperature table of `thermal_conductivity` is
@@ -260,7 +260,7 @@ every tetrahedron; nothing is interpolated.
   [limits](thermal_steady3d.md#mesh-check) are the same: no check with radiation, natural convection or a conductivity by direction
   (`I-HEAT-RESOLUTION-SKIPPED`), nor above 90,000 tetrahedra (`W-CHECK-FAILED`). `check_resolution: false` in the heat entry turns it
   off. A loop is checked once, on its last solve. The heat of a [transient study](#a-current-switched-on-and-off) and of a
-  part that a fluid cools are not checked, as alone.
+  part that a fluid cools are not checked.
 
 ```sh
 simcase validate examples/simcase/multiphysics_joule_thermoelastic_bar3d.json
@@ -615,7 +615,7 @@ cover of the water channel above lifts by 0.40 µm in place of 0.33 µm, as beam
 - The result has the layout `thermoelastic3d-coupled-p2-node-tet-regions-v1`: its node arrays hold every ten-node dof, the mesh's
   nodes first, and `tetrahedra` has ten columns. The summary adds `element_order` and `mesh.quadratic_nodes`.
 - Edges are straight, hexahedra are refused (`E-CONTRACT` at `mesh.element_type`), and Studio's multiphysics page refuses the
-  document: run it with `simcase run` or Python. `W-P1-LOCKING` of a linear structure does not name this option yet.
+  document: run it with `simcase run` or Python. `W-P1-LOCKING` of a linear structure names this option.
 
 Checks T1 to T13, fixed before the code
 ([`tests/simcase/test_multiphysics_structure_p2.py`](../../../tests/simcase/test_multiphysics_structure_p2.py), T8 in
@@ -757,8 +757,8 @@ h = Nu k/D ≈ 4.1 × 0.026 / 2.67 mm = 40 W/(m² K) of a long duct: about 38 K.
   conductivity model is refused. Copper gains about 0.4 % of resistance per kelvin: where that matters, take the temperature back
   to the current ([below](#a-cooled-conductor-whose-conductivity-follows-the-temperature)).
 - **What the warnings see.** With `element_order` 1, `W-SOURCE-RESOLUTION` tells of elements too long for the coupled heat in the
-  solids, as in [the chain on a 3D component](#the-same-chain-on-a-3d-component); ten-node temperatures bend by themselves. **No
-  warning judges the current itself.** It is solved on four-node tetrahedra, and where it turns a corner its power comes
+  solids, as in [the chain on a 3D component](#the-same-chain-on-a-3d-component); ten-node temperatures bend by themselves. **The current is
+  judged by `W-CURRENT-RESOLUTION`**, from an estimated error of about 2 % on ([the chain](#the-same-chain-on-a-3d-component)). It is solved on four-node tetrahedra, and where it turns a corner its power comes
   out too high: in the neck of J5, 2 mm wide, by about 3.2 %, 1.4 % and 0.6 % with elements of 0.8, 0.4 and 0.2 mm
   (estimated from the three). **Nor does the absence of `W-ENERGY-BALANCE` make the temperature right**: under moving water the
   mean rise of that neck is about 5 % too high at 0.2 mm without it. Solve such a part on two meshes.
@@ -1133,9 +1133,10 @@ tolerance; the result then records each residual. A loop that reaches
 `max_iterations` fails with `E-LOOP-DIVERGED` at `study.loops` and its residual history; it
 never returns the last iterate as a result, and nothing is written.
 
-Two pairs of built-in types form a cycle: `electric.steady3d` with `thermal.steady3d`
+Three pairs of built-in types form a cycle: `electric.steady3d` with `thermal.steady3d`
 ([a conductivity that follows the temperature](#a-conductivity-that-follows-the-temperature)) or with `thermal.conjugate3d`
-([a cooled conductor](#a-cooled-conductor-whose-conductivity-follows-the-temperature)). In both the heat of the current
+([a cooled conductor](#a-cooled-conductor-whose-conductivity-follows-the-temperature)), and in a transient study with
+`thermal.transient3d` ([a current switched on and off](#a-current-switched-on-and-off)). In all three the heat of the current
 is not relaxed: the heat solve always takes the heat of the electric solve just made, and only the temperature is relaxed,
 as in the loop of a CAD study. Were both relaxed, two things would go wrong for w below 1. The saved heat would be a mix of
 the last currents' and not the last one's, so the electric power and the heat would not balance. And the residual of the second
@@ -1435,11 +1436,9 @@ and [`tests/simcase/test_multiphysics_document.py`](../../../tests/simcase/test_
 
 ## Not in this release
 
-- In a [sweep](#sweeps-one-value-several-points): a geometry or mesh value, a material's table or model, a whole vector or its direction, several values at
-  once, one mesh for several points, modes matched between points.
+- In a [sweep](#sweeps-one-value-several-points): a geometry or mesh value, a material's table or model, a whole vector or its direction, several values at once, modes matched between points.
 - Transfers other than `same_mesh`.
-- On a 3D component: anything but the chain above, one way or with an electrical conductivity that follows the temperature, and the cooled part, heated by a current or not. Ten-node tetrahedra on a structure entry that
-  takes a coupled temperature, hexahedra, a thermal conductivity that follows the temperature, transient types but `thermal.transient3d` in a [transient study](#a-current-switched-on-and-off), the bundled `joule.steady3d` as a
+- On a 3D component: anything but the chain above, one way or with an electrical conductivity that follows the temperature, and the cooled part, heated by a current or not. Hexahedra, ten-node tetrahedra in a transient study, a thermal conductivity that follows the temperature, transient types but `thermal.transient3d` in a [transient study](#a-current-switched-on-and-off), the bundled `joule.steady3d` as a
   member and members on different meshes are refused. Each member builds its own mesh: a chain
   of three members meshes the geometry three times. Studio's multiphysics page runs the 3D chain, one way or with the loop, edits its
   three types and shows its results ([the 3D chain in the workspace](workspace.md#the-3d-chain-electric-conduction--heat--thermal-stress));
@@ -1447,4 +1446,4 @@ and [`tests/simcase/test_multiphysics_document.py`](../../../tests/simcase/test_
 - In a [transient study](#a-current-switched-on-and-off): a fluid, inertia, several pulses or a voltage that follows a table, steps chosen by the run, a sweep of its values.
 - Other providers' kinds in couplings (the hook is internal).
 - Conjugate heat in 2D in time: a `thermal.transient_conjugate2d` entry takes no part in a multiphysics document. In 2D, the force of the
-  fluid on the part, and the heat of a current in it. In 3D, the fluid's pressure on the solid, and fluid properties that follow the temperature.
+  fluid on the part, and the heat of a current in it. In 2D and 3D, fluid properties that follow the temperature.

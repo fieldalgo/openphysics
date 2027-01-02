@@ -97,8 +97,8 @@ heat balance of both test documents closes to ≤ 1e-12 relative with the exchan
 
 ## Limits
 
-- Steady planar 2D and steady 3D only; not axisymmetric, not transient, not in Joule, thermoelastic
-  or multiphysics documents, not in Studio.
+- Steady planar 2D and steady 3D only; not axisymmetric, not transient, not in Joule or thermoelastic
+  documents, not in Studio. In a multiphysics document the `thermal.steady3d` entry takes it.
 - One total per document, not per boundary name.
 - At most 3000 listed faces in 3D; in 2D galerkin's cost grows as the square of the listed edges.
 - A closed 3D enclosure in which one surface hides part of another loses heat to the ambient temperature through the

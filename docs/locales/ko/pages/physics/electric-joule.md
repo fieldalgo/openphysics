@@ -23,12 +23,12 @@ Python 전기 API는 영역 전도도와 명시적 Neumann gauge를 지원합니
 ## 모델 문서와 사용 흐름
 
 - [전기전도·Joule heating 문서](../packages/simcase/electric_joule.md)
-- [3D 구성 요소의 정상 전기 전도(`electric.steady3d`)](../packages/simcase/electric_steady3d.md): 전도만, 상수 전도도, 헤드리스
-- [3D 구성 요소의 정상 Joule 가열(`joule.steady3d`)](../packages/simcase/joule_steady3d.md): 상수 전도도, 한 방향 J·E 결합, 헤드리스
+- [3D 구성 요소의 정상 전기 전도(`electric.steady3d`)](../packages/simcase/electric_steady3d.md): 전도만, 상수 전도도. [다중물리 문서](../packages/simcase/multiphysics_document.md#온도를-따르는-전도도)에서는 전도도가 온도를 따를 수 있고, 그 사슬은 Studio도 실행
+- [3D 구성 요소의 정상 Joule 가열(`joule.steady3d`)](../packages/simcase/joule_steady3d.md): J·E를 열로, 상수이거나 온도를 따르는 전도도, Studio에서도 실행
 - [3D 구성 요소의 과도 Joule 가열(`joule.transient3d`)](../packages/simcase/joule_transient3d.md): 구간마다 Picard로 σ(T), 전압 창, 헤드리스
 - [3D 구성 요소의 열전 냉각기와 발전 소자(`thermoelectric.steady3d`, `thermoelectric.transient3d`)](../packages/simcase/thermoelectric3d.md): 제베크·펠티에·톰슨 효과, 단자 전류, 외부 저항, 계단 전류
-- [3D 구성 요소의 유도 가열(`em.induction_heating3d`)](../packages/simcase/em_induction_heating3d.md): 다발 솔레노이드 코일, 3D 와전류 손실을 열원으로, 한 방향, 헤드리스
-- [회전체의 유도 가열(`em.induction_heating_axisymmetric`)](../packages/simcase/em_induction_heating_axisymmetric.md): 동축 코일 또는 균일한 축방향 자기장, 한 방향, 헤드리스
+- [3D 구성 요소의 유도 가열(`em.induction_heating3d`)](../packages/simcase/em_induction_heating3d.md): 다발 솔레노이드 코일, 3D 와전류 손실을 열원으로, 한 방향, Studio에서도 실행
+- [회전체의 유도 가열(`em.induction_heating_axisymmetric`)](../packages/simcase/em_induction_heating_axisymmetric.md): 동축 코일 또는 균일한 축방향 자기장, 한 방향, Studio에서도 실행
 
 
 ## Python 계약과 수식

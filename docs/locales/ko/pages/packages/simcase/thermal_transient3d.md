@@ -10,7 +10,7 @@
 하나에 대해 과도 열전도 C ∂T/∂t − ∇·(k∇T) = Q를 풉니다. 구성 요소는
 [`thermal.steady3d`](thermal_steady3d.md)의 경로로 메시하고, 경계 이름은 같은 선택자 규칙으로 해석합니다. 그다음
 `galerkin.transient_heat3d.solve_transient_heat_3d`([3D 과도 열전도](../galerkin/transient_heat3d.md))로 풉니다.
-이 솔버는 P1 사면체, 일관 열용량, 후진 오일러를 씁니다. 이 종류는 헤드리스이며 Studio의 3D 보기는 형상을 그리고 메시하지만 실행하지는 않습니다.
+이 솔버는 P1 사면체, 일관 열용량, 후진 오일러를 씁니다. Studio의 [3D 보기](studio_3d.md)도 실행합니다.
 
 ```json
 {
@@ -190,7 +190,7 @@ times are not checked)"로 시작합니다. 결과는 비트까지 그대로입�
 - 방사율과 주변 온도는 상수입니다. galerkin의 시간 의존 주변 온도(`callback(time)`)는 문서 꼴이 없습니다.
 - 이 종류가 받지 않는 것(`E-KEY-UNKNOWN`): `natural_convection`. 제공하지 않는 것: 온도 의존 열전도율과
   복사를 함께 쓰는 것(galerkin이 과도 3D에서 거부), 면 사이 복사(`enclosure_radiation`, 정상만),
-  `thermal.transient2d`의 복사. Studio는 이 종류를 실행하지 않고, `simcase export`는 이 배치를 받지 않습니다.
+  `thermal.transient2d`의 복사. `simcase export`는 이 배치를 받지 않습니다.
 
 코드와 경로를 붙여 거부하는 것: 고정 온도 이름의 복사(`E-CONTRACT`, `… a radiation cannot act on a fully
 prescribed-temperature face`), 면을 고르지 않는 이름(`E-SELECTION-UNKNOWN`), [0, 1] 밖의 방사율이나 0 K 이하의
@@ -432,5 +432,5 @@ Python 3.12.3, 2026-12-01) 가장 큰 값은 기본 커널과 numpy 기준선에
   199번, 최대 4개 보관)의 최대 RSS는 130.1 MiB로, 실행 전 프로세스보다 31.6 MiB 많았습니다. 메모리와 시간은 어떤
   테스트도 확인하지 않으며 기계마다 다릅니다.
 - 고정 온도, 열유속, 대류, 물성은 시간에 따라 바뀌지 않습니다. 열원은 창에 따라 한 번 켜지고 꺼집니다. 복사는
-  주변으로의 복사만 받습니다([복사](#복사)). 면 사이 복사, 자연대류, 결합은 없습니다. Studio의 3D 보기는 형상을 그리고 메시하지만 실행하지는 않고,
-  `simcase export`는 이 배치를 지원하지 않는다며 거부합니다.
+  주변으로의 복사만 받습니다([복사](#복사)). 면 사이 복사와 자연대류는 없습니다. [다중물리 문서의 과도 연구](multiphysics_document.md#켜고-끄는-전류)에서는
+  전류가 이 열을 데우고, 이 열이 열응력으로 이어집니다. `simcase export`는 이 배치를 지원하지 않는다며 거부합니다.

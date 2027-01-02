@@ -54,7 +54,7 @@ Studio runs those documents. The last column links the page that holds its valid
 | Electrostatic actuation, pull-in and natural frequencies of an elastic electrode | 2D | steady, modal | nonlinear | `electrostatic_actuation`, `_actuation_vibration` (private) | `em.electrostatic_actuation2d` | yes | [page](packages/simcase/em_electrostatic_actuation2d.md#validation) |
 | Electroquasistatics: charge relaxation, lossy dielectrics | 2D, axisymmetric | transient, frequency | linear | `electroquasistatic` | `em.transient_electroquasistatic2d`, `em.electroquasistatic2d` | no | [page](packages/simcase/em_electroquasistatic2d.md#validation-2026-12-24) |
 | Electroquasistatics: charge relaxation, lossy dielectrics | 3D | transient, frequency | linear | `electroquasistatic3d` | `em.transient_electroquasistatic3d`, `em.electroquasistatic3d` | no | [page](packages/simcase/em_electroquasistatic3d.md#validation-2026-12-24) |
-| Electrostatic actuation, pull-in and natural frequencies of a stiff 3D structure with an initial stress | 3D | steady | nonlinear | `electrostatic_actuation3d`, `_actuation3d`, `_actuation_vibration3d` (private) | Python only | no | [page](packages/galerkin/electrostatic_actuation3d.md#validation) |
+| Electrostatic actuation, pull-in and natural frequencies of a stiff 3D structure with an initial stress | 3D | steady, modal | nonlinear | `electrostatic_actuation3d`, `_actuation3d`, `_actuation_vibration3d` (private) | Python only | no | [page](packages/galerkin/electrostatic_actuation3d.md#validation) |
 | Boundary-element (panel) electrostatics | 3D | steady | linear | `panel_electrostatics` | Python only | no | [page](packages/galerkin/panel_electrostatics.md#validation) |
 | Semiconductor drift-diffusion | 2D | steady | nonlinear | `semiconductor`, `_drift_diffusion` (private) | `semiconductor.steady2d` | yes | [page](packages/galerkin/semiconductor.md#validation) |
 | Charged particles and small spheres with drag in given fields | 3D | transient | nonlinear | `particle_tracing` | `em.charged_particles3d`, `flow.particles3d` | yes | [page](packages/galerkin/particle_tracing.md#validation) |
@@ -64,13 +64,13 @@ Studio runs those documents. The last column links the page that holds its valid
 | Eddy currents and series impedance | 2D | frequency | linear | `eddy_current` | `em.eddy_current2d` | yes | [page](packages/galerkin/eddy_current.md#validation) |
 | Coil impedance over bodies of revolution | axisymmetric | frequency | linear | `eddy_current_axisymmetric` | `em.eddy_current_axisymmetric` | no | [page](packages/galerkin/eddy_current_axisymmetric.md#validation) |
 | Inductance of a loop current | axisymmetric | steady | linear | `axisymmetric_inductance` | Python only | no | [page](packages/galerkin/axisymmetric_inductance.md#validation) |
-| Core loss of a computed magnetic field | 2D, axisymmetric | post-processing | — | `core_loss` | Python only | no | [page](packages/galerkin/core_loss.md#validation) |
+| Core loss of a computed magnetic field | 2D, axisymmetric | post-processing | — | `core_loss` | `core_loss` | no | [page](packages/galerkin/core_loss.md#validation) |
 | Transient eddy currents | 2D | transient | linear | `transient_eddy_current` | `em.transient_eddy2d` | yes | [page](packages/galerkin/transient_eddy_current.md#validation) |
 | Transient eddy currents | 3D | transient | linear; nonlinear B-H | `transient_eddy_current3d` | `em.transient_eddy3d` | no | [page](packages/simcase/em_transient_eddy3d.md#validation) |
-| Transient eddy currents with an electric circuit | 2D, axisymmetric | transient | linear | `circuit_eddy_current` | Python only | no | [page](packages/galerkin/circuit_eddy_current.md#validation) |
-| Transient eddy currents with an electric circuit | 3D | transient | linear | `circuit_eddy_current3d` | Python only | no | [page](packages/galerkin/circuit_eddy_current_3d.md#validation) |
+| Transient eddy currents with an electric circuit | 2D, axisymmetric | transient | linear | `circuit_eddy_current` | `circuit` | no | [page](packages/galerkin/circuit_eddy_current.md#validation) |
+| Transient eddy currents with an electric circuit | 3D | transient | linear | `circuit_eddy_current3d` | `circuit` | no | [page](packages/galerkin/circuit_eddy_current_3d.md#validation) |
 | Rotating machine with a prescribed angle | 2D | steady, transient | linear | `rotating_machine` | `em.rotating_machine2d`, `em.rotating_machine_static2d` | yes | [page](packages/galerkin/rotating_machine.md#validation) |
-| Rotating machine with an electric circuit | 2D | transient | linear | `circuit_rotating_machine` | Python only | no | [page](packages/galerkin/circuit_rotating_machine.md#validation) |
+| Rotating machine with an electric circuit | 2D | transient | linear | `circuit_rotating_machine` | `circuit` | no | [page](packages/galerkin/circuit_rotating_machine.md#validation) |
 | Induction heating | axisymmetric | frequency, steady | linear | `induction_heating` | `em.induction_heating_axisymmetric` | yes | [page](packages/galerkin/induction_heating.md#validation) |
 | Induction heating | 3D | frequency, steady | linear; nonlinear k(T) | `induction_heating3d` | `em.induction_heating3d` | yes | [page](packages/galerkin/induction_heating_3d.md#validation) |
 | Driven 3D fields with ports and far field | 3D | frequency | linear | `maxwell3d`, `radiation3d` | `em.driven3d` | yes | [page](packages/galerkin/maxwell3d.md#validation) |
@@ -83,7 +83,7 @@ Studio runs those documents. The last column links the page that holds its valid
 | Steady heat then thermal stress | 2D | steady | linear | `thermal_mechanical`, `thermoelasticity` | `mechanics.thermoelastic2d` | no | [page](packages/galerkin/thermal_mechanical_independent_validation.md) |
 | Transient heat then quasistatic stress | 2D | transient | linear | `transient_thermal_mechanical` | Python only | no | [page](packages/galerkin/transient_thermal_mechanical.md#independent-validation-and-reproduction) |
 | Linear elasticity, isotropic or orthotropic | 3D | steady | linear | `elasticity3d` | `mechanics.elasticity3d` | yes | [page](packages/simcase/mechanics_elasticity3d.md#validation) |
-| Steady heat, linear elasticity, thermal stress and natural frequencies on hexahedra | 3D | steady, modal | linear | `hexahedra` | Python only | no | [page](packages/galerkin/hexahedra.md#validation) |
+| Steady heat, linear elasticity, thermal stress and natural frequencies on hexahedra | 3D | steady, modal | linear | `hexahedra` | `mechanics.elasticity3d`, `mechanics.modes3d`, `mechanics.thermoelastic3d` | partly | [page](packages/galerkin/hexahedra.md#validation) |
 | Steady heat then thermal stress, isotropic or orthotropic | 3D | steady | linear | `thermoelasticity3d` | `mechanics.thermoelastic3d` | yes | [page](packages/simcase/mechanics_thermoelastic3d.md#validation) |
 | Fully anisotropic solids with thermal expansion | 3D | steady | linear | `anisotropic_material` | Python only | no | [page](packages/galerkin/anisotropic_elasticity3d.md#validation) |
 | Moisture diffusion and hygroscopic swelling stress | 3D | steady, transient | linear | `moisture3d` | `moisture.transient3d`, `mechanics.hygrothermal3d` | yes | [page](packages/simcase/moisture3d.md#validation) |
@@ -162,14 +162,14 @@ Studio runs those documents. The last column links the page that holds its valid
 | Two-phase flow with surface tension (level set) | 2D | transient | nonlinear | `level_set` | Python only | no | [page](packages/galerkin/level_set.md#validation) |
 | Darcy flow in porous media | 2D | steady, transient | linear | `porous_flow` | `flow.darcy2d`, `flow.darcy_transient2d` | yes | [page](packages/simcase/porous2d.md#validation) |
 | Variably saturated flow in soils (Richards equation) | 2D | steady, transient | nonlinear | `richards` | `flow.richards2d` | no | [page](packages/galerkin/richards.md#validation) |
-| Solutes in variably saturated soils: advection, dispersion, sorption, decay | 2D | transient | linear | `richards_solute` | Python only | no | [page](packages/galerkin/richards_solute.md#validation) |
+| Solutes in variably saturated soils: advection, dispersion, sorption, decay | 2D | transient | linear | `richards_solute` | `solute` | no | [page](packages/galerkin/richards_solute.md#validation) |
 | Variably saturated flow in soils (Richards equation) | 3D | steady, transient | nonlinear | `richards3d` | Python only | no | [page](packages/galerkin/richards3d.md#validation) |
 | Thin-film flow (Reynolds): bearings, gas films, squeeze films | 2D | steady, transient, frequency | linear; nonlinear | `thin_film` | `flow.thin_film2d` | no | [page](packages/galerkin/thin_film.md#validation) |
 | Elastohydrodynamic lubrication: line contacts, also with heat, and point contacts | 2D, 3D | steady | nonlinear | `elastohydrodynamic` | `mechanics.elastohydrodynamic_contact` | no | [page](packages/galerkin/elastohydrodynamic.md#validation) |
-| Fluid-structure interaction | 2D | steady | nonlinear | `fsi` | `fsi.steady2d`, `fsi.transient2d` | no | [page](packages/galerkin/fsi.md#validation) |
+| Fluid-structure interaction | 2D | steady, transient | nonlinear | `fsi` | `fsi.steady2d`, `fsi.transient2d` | no | [page](packages/galerkin/fsi.md#validation) |
 | Fluid-structure interaction | 3D | steady | nonlinear | `fsi3d` | Python only | no | [page](packages/galerkin/fsi3d.md#validation) |
 | Fluid-structure interaction | 3D | transient | nonlinear | `fsi3d_transient` | Python only | no | [page](packages/galerkin/fsi3d_transient.md#validation) |
-| Compressible inviscid flow (Euler equations) | 2D | transient | nonlinear | `compressible_flow` | `flow.compressible2d` | no | [page](packages/galerkin/compressible_flow.md#validation) |
+| Compressible flow (Euler; laminar Navier–Stokes in Python) | 2D, axisymmetric | transient | nonlinear | `compressible_flow` | `flow.compressible2d` | no | [page](packages/galerkin/compressible_flow.md#validation) |
 | Natural convection (Boussinesq, laminar) | 2D | steady | nonlinear | `buoyant_flow` | `thermal.buoyant2d` | no | [page](packages/simcase/buoyant_flow.md#validation) |
 | Natural convection (Boussinesq, laminar) | 2D | transient | nonlinear | `transient_buoyant_flow` | `thermal.transient_buoyant2d` | no | [page](packages/simcase/transient_buoyant_flow.md#validation) |
 | Natural convection of a gas (low Mach, variable density, laminar) | 2D | steady | nonlinear | `low_mach_buoyant_flow` | `thermal.low_mach_buoyant2d` | no | [page](packages/simcase/low_mach_buoyant_flow.md#validation) |
@@ -220,8 +220,8 @@ A plain box can be written as one layer instead:
 Its sides are then named `left`, `right`, `bottom` and `top` instead of `x0`, `x1`, `y0` and `y1`;
 `z0` and `z1` keep their names.
 
-Ten documents in `examples/simcase` need meshloom: `eddy_current_coaxial_line`, `em_driven3d_dielectric_slab`, `em_driven3d_inductive_window`, `em_driven3d_matched_layer`, `em_electrostatics3d_spherical_capacitor`, `finite_plasticity_cavity_block`, `induction_rod_in_solenoid`, `magnetostatics_iron_rod_in_solenoid`, `transient_eddy3d_coaxial_line_sine`
-and `transient_eddy3d_rod_step`. So do both 3D heat cards of Studio's Library (*Via in a layer stack* and
+`python -m simcase example --list` marks the documents of `examples/simcase` that need meshloom (`[needs meshloom]`), and the
+[table of examples](packages/simcase/overview.md#supported-documents) has a † at them. So do both 3D heat cards of Studio's Library (*Via in a layer stack* and
 *Copper via through a slab*). Frames, plates, shells and the box cavity (`cavity_box`,
 `cavity_lossy_slab`) do not.
 

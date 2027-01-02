@@ -48,10 +48,10 @@ heat followed by thermal stress on the same mesh, also run headless from JSON/CL
 ([linear elasticity and thermoelastic documents](../packages/simcase/mechanics2d.md), format
 0.3, every value with its unit: plane stress or strain, prescribed displacement components,
 Cartesian tractions, gauge pressures on named region boundaries, constant body force, heat data
-per side or boundary); prescribed-temperature and transient heat-to-mechanics stay
-Python-only. Studio builds and runs six 3D structural document types in its
+per side or boundary); prescribed-temperature and transient 2D heat-to-mechanics stay
+Python-only. Studio builds and runs most 3D structural document types in its
 [3D model](../packages/simcase/studio_3d.md#structure-and-natural-frequencies); it has no 2D elasticity form.
-Mechanics is linear and small-strain; heat-to-mechanics is one-way, with no mechanical feedback to heat. The steady coupled workflow does not inherit the separate flux/Robin/traction extensions. Transient snapshots are quasistatic, not structural dynamics.
+These 2D documents are linear and small-strain; their heat-to-mechanics is one-way, with no mechanical feedback to heat. The steady coupled workflow does not inherit the separate flux/Robin/traction extensions. Transient snapshots are quasistatic, not structural dynamics.
 
 ## JSON/CLI documents
 
@@ -109,7 +109,7 @@ Mechanics is linear and small-strain; heat-to-mechanics is one-way, with no mech
 - [Resonance and antiresonance of a piezoelectric 3D component (`piezoelectric.modes3d`)](../packages/simcase/piezoelectric_modes3d.md):
   a terminal electrode shorted and open, pairs checked by MAC, the effective coupling of each pair, lossless
 - [Harmonic response and admittance of a piezoelectric 3D component (`piezoelectric.harmonic3d`)](../packages/simcase/piezoelectric_harmonic3d.md):
-  lossless response at a list of frequencies, admittance and impedance of a driven electrode
+  response at a list of frequencies, lossless or with material losses, admittance and impedance of a driven electrode
 - [Static stress under loads on a 3D component (`mechanics.elasticity3d`)](../packages/simcase/mechanics_elasticity3d.md):
   one `3d` component, per-material E and ν, fixed and roller supports, traction, gauge pressure and a body force
 - [Bolts, joints, links and springs of a 3D component](../packages/simcase/mechanics_connections3d.md):

@@ -186,11 +186,10 @@ Frozen gates retain all original Dirichlet tests and add:
 - Invalid values/shapes/topology/overlaps, holes, disconnected components and
   pure Neumann compatibility versus uniqueness. No gate reduction is intended.
 
-The same `inward_heat_flux`/`convection` inputs, signs and edge validation are
-available, time-independent and sampled once, in
+The same `inward_heat_flux`/`convection` inputs, signs and edge validation are available,
+constant or time-dependent, in
 [`solve_transient_heat`](transient_heat.md); its H, G and B enter M/dt+K+H and
-the per-step heat balance. No radiation, variable/anisotropic k,
-temperature-dependent h, 3D, new coupling workflow, simcase/Studio or export
-integration is added here.
+the per-step heat balance. No anisotropic k or temperature-dependent h
+in 2D; [radiation](thermal_radiation.md), [k(T)](thermal_nonlinear_conductivity.md) and [3D](thermal3d.md) have pages of their own.
 Existing NumPy/SciPy only; no new runtime dependency or third-party solver source.
 Documents and examples are not shipped in the distributions.

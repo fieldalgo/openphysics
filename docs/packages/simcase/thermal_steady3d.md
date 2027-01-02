@@ -958,10 +958,9 @@ summary line of the entry says `heat_source_density from a coupling`. On four-no
   exact to 1e-14, and the same size of error appears with an exact heat flux instead of convection and
   on galerkin's `box_mesh`. So it is the error of P1 tetrahedra for a quadratic field next to a natural
   face, not of the convection term. The heat balance holds to 3.6e-15.
-- Steady conduction with prescribed temperatures, convection and volumetric sources: no heat
-  flux or transient yet, and no coupling but the one-way chain of a
-  [multiphysics document](#in-a-multiphysics-document). Studio's 3D view runs this kind; it does not yet run
-  `thermal.transient3d` or `joule.steady3d`.
+- Steady conduction with prescribed temperatures, convection, radiation and volumetric sources: no prescribed heat flux
+  (heat that changes in time is [`thermal.transient3d`](thermal_transient3d.md)), and no coupling but those of a
+  [multiphysics document](#in-a-multiphysics-document). Studio's 3D view runs this kind.
 - The meshloom route is experimental, and takes boxes, slab
   layers and rect, trapezoid and polygon extrudes ([3D boxes, slab layers and
   extrudes](geometry_engine3d.md)); the extrude route takes a lone stack of slab layers. The

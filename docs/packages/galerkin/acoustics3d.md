@@ -732,7 +732,8 @@ nested-dissection order instead (above); C3 at m = 16 was not run again with it.
   At 40 steps per period over 20 periods it stated 0.26 where the error of the time step was below 0.005.
 - **The error of a source switched on abruptly is not in it either:** a tone started at full strength in an absorbing duct is wrong by 0.18 at 24 steps per period
   and 0.11 at 48, without a warning. Raise such a source over a few periods, or compare two time steps.
-- No flow; viscous and thermal losses only through the narrow-duct equivalent fluid above; no structural
+- No flow; viscous and thermal losses only through equivalent fluids (narrow ducts above, [porous regions](porous_acoustics.md))
+  and [perforated plates](perforated_plates.md); no structural
   coupling. The time domain (above) has rigid, velocity and first-order absorbing faces only: no PML, narrow
   regions or prescribed pressure.
 - The direct solve limits the problem size. `solver="gmres"` reaches larger systems (1,632,765 P1 nodes measured in 9.3 GiB), but its iteration

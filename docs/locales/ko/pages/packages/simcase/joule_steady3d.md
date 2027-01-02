@@ -13,7 +13,7 @@ J·E가 열 풀이를 가열합니다. σ가 상수이면 결합은 한 방향�
 [`thermal.steady3d`](thermal_steady3d.md)의 것이고, 전기 키는
 [`joule.steady2d`](electric_joule.md#재료-영역-정상-joule-가열)의 것입니다. 풀이는 같은 메시에서
 [`galerkin.solve_steady_electric_3d`](../galerkin/electric_steady3d.md)와 `galerkin.solve_steady_heat_3d`입니다.
-Studio의 3D 보기는 형상을 그리고 메시하지만 실행하지는 않습니다. 열 풀이 없이 전도만 푸는 유형은
+Studio의 [3D 보기](studio_3d.md)도 실행합니다. 열 풀이 없이 전도만 푸는 유형은
 [`electric.steady3d`](electric_steady3d.md)입니다.
 
 면 이름: `layers` 물체에서 `left`와 `right`는 x 최소와 최대의 옆면, `bottom`과 `top`은 y 최소와 최대의 옆면, `z0`와 `z1`은 z 최소와 최대의 끝면입니다([3D에서 layers 물체의 면 이름](geometry_document.md#3d에서-layers-물체의-면-이름)).
@@ -306,7 +306,6 @@ G-K3는 h = 0.125 mm에서 2.9e-3. meshloom 경로의 첫 쌍(1 mm 단면에 h =
 - **도체 옆의 절연체**: 전도도 비 1e14까지는 직렬 전류로 실행되는지 검사합니다(위 측정. 세 층과 막대는 형상과 메시에
   따라 1e18~1e23까지 더 실행됨). 그 위에서는 galerkin의 전기 전력 수지를 통과하지 못할 수 있으며 거부합니다(`E-DOMAIN`,
   위 문구). 절연 영역의 전도도는 이웃과 1e14 안으로 두십시오(직렬인 void 영역은 전도 경로를 남기지 않음).
-- meshloom과 builder 경로는 `thermal.steady3d`처럼 실험 단계입니다. Studio의 3D 보기는 형상을 그리고
-  메시하지만 이 종류를 실행하지는 않고, `simcase export`는 이 배치를 거부합니다.
+- meshloom과 builder 경로는 `thermal.steady3d`처럼 실험 단계입니다. `simcase export`는 이 배치를 거부합니다.
 
 [공개된 문제를 문서로 풀기](published_problems.md)에서 이 쪽의 문서를 공개된 값과 비교합니다.

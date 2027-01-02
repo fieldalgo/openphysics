@@ -75,6 +75,7 @@ and values are assumptions, not measured data.** It runs as `thermal.steady3d`.
 - Loads such as power are not part of the stack.
 - `loss_tangent` cannot be written, because simcase refuses a property that none of its physics
   reads.
-- Among simcase's own physics only the [Joule](electric_joule.md) and
-  [thermoelectric](thermoelectric3d.md#temperature-tables) kinds read copper's `electrical_conductivity` table, from a
+- Among simcase's own physics the [Joule](electric_joule.md) and
+  [thermoelectric](thermoelectric3d.md#temperature-tables) kinds, and `electric.steady3d` in a
+  [loop with its heat](multiphysics_document.md#a-conductivity-that-follows-the-temperature), read copper's `electrical_conductivity` table, from a
   local material that names the record; `read_stack` evaluates it by the same rule.

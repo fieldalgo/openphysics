@@ -3,7 +3,7 @@
 [English (기준 계약)](../../../../../packages/galerkin/temperature_joule_heating.md) | **한국어**
 
 고정 2D P1 메시·DC·등방성 σ(T)·온도 독립 양수 열전도도만 포함한다.
-전기 및 단방향 열 해석을 재사용한다. 3D·과도·Studio·메시 변경·릴리스는 제외한다.
+전기 및 단방향 열 해석을 재사용한다. 메시 변경은 제외하며, 3D [정상](../simcase/joule_steady3d.md)·[과도](../simcase/joule_transient3d.md) 줄 가열은 따로 있다.
 
 재료는 `ConductivityModel(evaluate, temperature_range, derivative=None)` 또는 정확한 영역 이름 표이다.
 콜백은 1차원 K 배열을 받아 같은 모양의 S/m 배열을 반환한다. 유효 범위는 유한한

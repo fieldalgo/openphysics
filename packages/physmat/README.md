@@ -159,8 +159,8 @@ physmat.MINIMUM_TEMPERATURE                                         # 1.0 K: the
 - **Provenance**: the report is a work of the United States Government, not
   subject to copyright in the United States (17 U.S.C. 105); its status elsewhere
   is not settled by that statute and is recorded in `NOTICE`, not decided here.
-  Tungsten is not yet a built-in material (it has no optical model); use
-  `physmat.metal_thermal_conductivity("W", ...)`.
+  Tungsten is a built-in material without
+  an optical model (`tungsten`, `tungsten_vs_temperature`); its conductivity is also `physmat.metal_thermal_conductivity("W", ...)`.
 
 ## Air (Ciddor 1996)
 

@@ -78,7 +78,8 @@ Every refusal is a `ValueError` that names the argument, the region or tetrahedr
   the free edge of a laminate is singular and does not converge with the mesh.
 
 **Not covered:** dynamics, buckling, contact, plasticity, viscoelasticity, topology optimization, derivatives,
-temperature-dependent tensors, curved ten-node elements, plane and shell models, and simcase documents.
+temperature-dependent tensors, curved ten-node elements, plane and shell models. simcase documents take orthotropic
+materials with their axes ([`mechanics.elasticity3d`](../simcase/mechanics_elasticity3d.md)), not a full tensor.
 
 ## Validation
 

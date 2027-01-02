@@ -219,10 +219,11 @@ separately for an exact candidate revision.
 
 ## Limits
 
-No transient heat capacity, radiation input, conductivity varying inside a
-region (piecewise-constant regions are in [multimaterial](multimaterial.md)),
-anisotropic conductivity, 3D, thermoelastic coupling, simcase or Studio support
-is included. Only existing NumPy/SciPy and original mathematical formulas are
+This page is the contract of the first version. Later additions have pages of their own: [radiation](thermal_radiation.md),
+[a conductivity that follows the temperature](thermal_nonlinear_conductivity.md), [transient heat](transient_heat.md),
+[3D](thermal3d.md), [thermal stress](thermal_mechanical_workflow.md) and the
+[heat documents](../simcase/thermal_steady2d.md), which Studio runs. Not included: conductivity varying with the place inside a region (piecewise-constant regions are in [multimaterial](multimaterial.md)),
+anisotropic 2D conductivity. Only existing NumPy/SciPy and original mathematical formulas are
 used. No third-party solver source or new runtime dependency is introduced.
 
 The heat-balance check tolerates the rounding floor of its sum, which grows with the conductance terms: on the exact

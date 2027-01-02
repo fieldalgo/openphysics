@@ -219,7 +219,6 @@ SLSQP 목표를 두었다(`studies/parallel_optimize_measurements.py`).
   - 재료 값 변수(값을 physics 항목에 쓴다)
   - 연결된 변수(변수 하나가 잎 둘에 들어감)
   - 여러 목적
-  - 병렬 실행
   - 엔진 기울기
   - `summary.json` 스칼라 밖의 결과
 - 방법은 scipy 1.11 이후의 것이며, Linux에서 scipy 1.18.1로 시험했다.
