@@ -1018,7 +1018,8 @@ n R² sin(2π/n) / 2, 2차 모멘트는 n R⁴ sin(2π/n) (2 + cos(2π/n)) / 24�
 largest stress, which may sit at a sharp corner or a clamped edge, is <s> MPa against <y> MPa, near (<x>, <y>, <z>) mm.
 It yields before it buckles, and the buckling factor is not its strength."입니다. `held_by`가 있으면 "That place is at
 the edge of the face that <conditions> hold, where the stress may have no final value; look at the stress a little
-away from it."을 덧붙입니다. 바디마다 제 재료와 견주므로, 강철 바디와 거기 bonded된 무른
+away from it."을 덧붙이고, 그 앞 문장은 "It yields before it buckles" 대신 "It may yield before it buckles"라고
+말합니다. 그 자리의 응력은 마지막 값이 없을 수 있기 때문입니다. 바디마다 제 재료와 견주므로, 강철 바디와 거기 bonded된 무른
 알루미늄 바디는 각자 제 항복 강도로 판단됩니다. 재료에 `yield_strength`가 없는 바디는 판단하지 않습니다. 측정
 (17.9절): 기둥은 약 103 MPa의 압력에서 좌굴하며, 그때 가장 큰 응력은 메시 크기에 따라 105~139 MPa로 강철의 항복
 응력보다 낮습니다. 관은 약 550 MPa에서 좌굴하여 구조용 강의
