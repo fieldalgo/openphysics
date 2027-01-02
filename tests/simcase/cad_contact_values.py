@@ -1874,6 +1874,34 @@ def build():
             "[body8, body3], left_out [body16], joined [[body8, body12]]}, the server's answer before the re-split, "
             "when E still tied P to Q and so to S.")})
 
+    # CT33b: CT33's layout with P held on its sides, so that the pair the bridge once tied must solve (the coordinator,
+    # 2027-01-02)
+    p33 = "body8/extrude6/sketch5"
+    runs33b = [{"op": "run", "label": f"o{order}", "interfaces": apart33,
+                "study": study(order, bodies=["body3", "body8", "body12"]), "h_mm": 2.5,
+                "expect": {"contact_force_balances_load": {"tag": "~body3|body8", "body": "body8", "axis": 2,
+                                                           "tol": {"rel": PATCH}},
+                           "normal_force_balances_load": {"tag": "~body3|body8", "body": "body8", "axis": 2,
+                                                          "factor": 1.0, "tol": {"rel": PATCH}},
+                           "reaction_balances_load": {"support": "fixed", "axis": 2, "tol": {"rel": PATCH}}}}
+               for order in (1, 2)]
+    cases.append({
+        "id": "CT33b", "criteria": [2, 5], "status": "registered",
+        "title": "CT33's blocks with P held on its sides: the contact the bridge once tied solves, its force the load",
+        "start": "bridged_blocks",
+        "steps": [*bridge, cond("symmetry", [f"{p33}/side/b-left", f"{p33}/side/b-bottom"]),
+                  cond("pressure", [f"{p33}/end"], pa=1e6), *runs33b],
+        "expect_text": (
+            "CT33's plate S, blocks P and Q and bridge E, with the same interfaces (P and S in contact, P the slave; "
+            "Q and S bonded; P and Q separated; E bonded to both and left out of the study of S, P and Q), S's bottom "
+            "held; now P's faces at x = 0 and y = 0 held by symmetry, which stop it sliding along x and y and turning "
+            "about z but take no force along z, and 1 MPa on P's top (100 N; E, left out, covers part of it, and the "
+            "load acts on all of it). Order 1 and 2 at h 2.5 mm. It must solve: the listed mesh parts the nodes only "
+            "E joined, so P and S are two bodies and the contact between them is solved. Statics, within 1e-9: "
+            "nothing but the contact holds P along z, so the contact's force on P along z equals P's load; the "
+            "contact is flat with its normal along z, so normal_force_n equals it too; and S's held bottom reacts "
+            "the total load.")})
+
     return cases, lame, beams
 
 
