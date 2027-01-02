@@ -475,7 +475,7 @@ sentence of your run is more exact. The last goes to the section that explains t
 | `W-PHASE-FIELD-STORAGE` | A phase-field run whose saved fields are estimated above a quarter of maximum_saved_bytes. | Use fewer `load_factors` or `save_history` `"damage"` or `"none"` | [mechanics_phase_field_fracture3d › Size and cost before the solve](../packages/simcase/mechanics_phase_field_fracture3d.md#size-and-cost-before-the-solve) |
 | `W-PHASE-FIELD-COST` | A phase-field run on more than 50,000 tetrahedra, or whose crack-onset step is estimated above one hour. | Try a coarser mesh with fewer load factors first; keep the elements small only along the crack | [mechanics_phase_field_fracture3d › Size and cost before the solve](../packages/simcase/mechanics_phase_field_fracture3d.md#size-and-cost-before-the-solve) |
 | `W-PHASE-FIELD-ENGINE` | The phase-field engine warned about this run; its text is in the message. | Read the text of the message | [mechanics_phase_field_fracture3d › Run](../packages/simcase/mechanics_phase_field_fracture3d.md#run) |
-| `W-CHECK-FAILED` | A check that solves again after the run failed; the result stands without it. | The result was not checked: solve again on a finer mesh and compare | [document_format › Cross-checks and the extent line](../packages/simcase/document_format.md#cross-checks-and-the-extent-line) |
+| `W-CHECK-FAILED` | A check made after the run (one that solves again, or one that reads the solved flow) failed; the result stands without it. | The result was not checked: solve again on a finer mesh and compare | [document_format › Cross-checks and the extent line](../packages/simcase/document_format.md#cross-checks-and-the-extent-line) |
 
 ### Reserved codes
 
