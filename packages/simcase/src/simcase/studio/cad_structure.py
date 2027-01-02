@@ -909,25 +909,25 @@ class _Elastic:
 CONTACT_BALANCE = 1e-9
 
 
-#: the analytic surfaces whose normal is fitted to the contact face's PLC vertices (section 11.5)
-FITTED_SURFACES = ("cylinder", "cone", "sphere", "torus")
+#: the analytic surfaces whose normal is given in closed form from the worker's values (section 11.5)
+EXACT_SURFACES = ("cylinder", "cone", "sphere", "torus")
 
 
-#: a CAD face's fit is used where its PLC vertices lie within this fraction of the face's size of the fitted surface:
-#: they lie on the CAD surface, so a true fit holds them to rounding (3.2e-15 rad in normal measured), and a fit that
-#: misses by more has taken points of another surface
-FIT_TOLERANCE = 1e-6
+#: a CAD face's surface values are used where its contact PLC vertices lie within this fraction of the face's size of
+#: that surface: they lie on the CAD surface, to rounding, and a vertex further off lies on another surface
+ON_SURFACE = 1e-6
 
 
 def contact_surface(solid, tag, slave=None):
     """What the true normals of a contact face are made from (section 11.5), in the parent, where the PLC is: one entry
     per pair of CAD faces of the contact (its ``faces``, the worker's contact pairs), in ``faces``, each ``{"face",
-    "surface"}`` with the slave's face and its kind from the reply's face table, and for a fitted kind ``points_m`` and
-    ``rough``, the PLC vertices of the facets on that pair in metres (they lie on the CAD surface) and the mean of their
-    facets' normals. A plane's facets have its normal; a free-form face (``"other"``) takes its facets' normals in this
-    version, since the points of its edges would split the order 1 mesh. ``slave`` is the pair's slave body (the
-    tag's first body where not given). Without the contact pairs a contact of one pair of faces is that pair; one of
-    several has no fit (``faces`` empty, ``curved`` whether any of its faces is curved) and takes its facets' normals."""
+    "surface"}`` with the slave's face and its kind from the reply's face table, and for a curved kind ``exact``, the
+    worker's values of that face's surface (the contact's ``surfaces``, version 16 section 18.2.1, protocol 12) in
+    metres, or None where the worker gave none, and ``points_m``, the PLC vertices of the facets on that pair in
+    metres (they lie on the CAD surface). A plane's facets have its normal; a free-form face (``"bspline"``,
+    ``"other"``) takes its facets' normals. ``slave`` is the pair's slave body (the tag's first body where not given).
+    Without the contact pairs a contact of one pair of faces is that pair; one of several has no surface (``faces``
+    empty, ``curved`` whether any of its faces is curved) and takes its facets' normals."""
     contact = next((c for c in solid.get("contacts", []) if c["tag"] == tag), None)
     plc = solid["plc"]
     if contact is None or not contact.get("faces"):
@@ -938,92 +938,115 @@ def contact_surface(solid, tag, slave=None):
     if pairs is None and len(contact["faces"]) > 1:
         return dict(faces=[], curved=any((table.get(pair[side]) or {}).get("surface", "plane") != "plane"
                                          for pair in contact["faces"]))
+    surfaces = contact.get("surfaces") or [None] * len(contact["faces"])
     mesh_plc = cad_mesh.Plc(solid)
     out = []
     for k, pair in enumerate(contact["faces"]):
         face = pair[side]
         kind = (table.get(face) or {}).get("surface", "plane")
         entry = dict(face=face, surface=kind)
-        if kind in FITTED_SURFACES:
+        if kind in EXACT_SURFACES:
+            given = surfaces[k][side] if k < len(surfaces) and surfaces[k] else None
+            entry["exact"] = _in_metres(given) if given and given.get("kind") == kind else None
             rows = [mesh_plc.triangles[i] for i in mesh_plc.tag_facets.get(tag, []) if pairs is None or pairs[i] == k]
             if rows:
                 corners = mesh_plc.points[np.concatenate(rows)]
-                facet = np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0])
-                facet /= np.linalg.norm(facet, axis=1, keepdims=True)
-                points, where = np.unique(np.round(corners.reshape(-1, 3), 9), axis=0, return_inverse=True)
-                rough = np.zeros_like(points)
-                np.add.at(rough, where.ravel(), np.repeat(facet, 3, axis=0))
-                rough /= np.linalg.norm(rough, axis=1, keepdims=True)
-                entry.update(points_m=(points * 1e-3).tolist(), rough=rough.tolist())
+                entry["points_m"] = (np.unique(np.round(corners.reshape(-1, 3), 9), axis=0) * 1e-3).tolist()
         out.append(entry)
     return dict(faces=out)
 
 
-def face_fit(entry):
-    """``(normals, reason)`` of one CAD face of a contact (``contact_surface``'s entry): ``normals`` the fitted
-    callable(points, facet_normals), or None where the face takes its facets' normals, with ``reason`` None for a
-    plane, else why (a free-form face, too few points to fit, or a fit whose points lie off it by more than
-    ``FIT_TOLERANCE`` of the face's size)."""
+def _in_metres(surface):
+    """The worker's surface values (mm) in metres: the lengths scaled, the axis made a unit vector."""
+    out = dict(surface)
+    for key in ("origin_mm", "apex_mm", "center_mm"):
+        if key in out:
+            out[key[:-3]] = [float(x) * 1e-3 for x in out.pop(key)]
+    for key in ("radius_mm", "major_mm", "minor_mm"):
+        if key in out:
+            out[key[:-3]] = float(out.pop(key)) * 1e-3
+    if "axis" in out:
+        axis = np.asarray(out["axis"], dtype=float)
+        out["axis"] = (axis / np.linalg.norm(axis)).tolist()
+    return out
+
+
+def _radial(points, origin, axis):
+    """``(along, across, unit)``: each point's coordinate along ``axis`` from ``origin``, its distance from the axis and
+    the unit vector from the axis to it (0 on the axis)."""
+    d = points - np.asarray(origin, dtype=float)
+    a = np.asarray(axis, dtype=float)
+    along = d @ a
+    off = d - along[:, None] * a
+    across = np.linalg.norm(off, axis=1)
+    unit = np.divide(off, across[:, None], out=np.zeros_like(off), where=across[:, None] > 0)
+    return along, across, unit
+
+
+def surface_normals(surface, points):
+    """``(normals, distance)`` of a worker surface (``_in_metres``) at ``points`` (K, 3) in metres: the body's outward
+    unit normals in closed form (the reference normal times ``outward``: away from the axis for a cylinder and a cone,
+    from the centre for a sphere, from the tube's centre circle for a torus), zero where the surface has none (on an
+    axis, at a cone's apex), and each point's distance from the surface."""
+    kind, sign = surface["kind"], float(surface.get("outward", 1))
+    p = np.asarray(points, dtype=float)
+    if kind == "cylinder":
+        _, across, unit = _radial(p, surface["origin"], surface["axis"])
+        return sign * unit, np.abs(across - surface["radius"])
+    if kind == "cone":
+        along, across, unit = _radial(p, surface["apex"], surface["axis"])
+        side = np.where(along < 0, -1.0, 1.0)                       # the nappe the point is on: the axis's sense
+        a, half = np.asarray(surface["axis"], dtype=float), float(surface["half_angle_rad"])
+        n = np.cos(half) * unit - np.sin(half) * (side[:, None] * a)
+        n[across <= 0] = 0.0
+        return sign * n, np.abs(across * np.cos(half) - np.abs(along) * np.sin(half))
+    if kind == "sphere":
+        d = p - np.asarray(surface["center"], dtype=float)
+        r = np.linalg.norm(d, axis=1)
+        return sign * np.divide(d, r[:, None], out=np.zeros_like(d), where=r[:, None] > 0), np.abs(r - surface["radius"])
+    if kind == "torus":
+        along, across, unit = _radial(p, surface["center"], surface["axis"])
+        tube = np.asarray(surface["center"], dtype=float) + surface["major"] * unit
+        d = p - tube
+        r = np.linalg.norm(d, axis=1)
+        n = np.divide(d, r[:, None], out=np.zeros_like(d), where=r[:, None] > 0)
+        n[across <= 0] = 0.0
+        return sign * n, np.abs(r - surface["minor"])
+    raise ValueError(f"no closed form for a {kind} surface")
+
+
+def face_normals(entry):
+    """``(normals, reason)`` of one CAD face of a contact (``contact_surface``'s entry): ``normals`` the
+    callable(points, facet_normals) of the worker's surface in closed form, each point's facet normal where the
+    surface has none there or its normal does not face the facet's side; or None where the face takes its facets' normals, with ``reason`` None for a plane, else
+    why: a free-form face, no surface values from the worker, or contact vertices of the face off that surface by more
+    than ``ON_SURFACE`` of the face's size (the values are another face's)."""
     kind = entry.get("surface", "plane")
     if kind == "plane":
         return None, None
-    if kind not in FITTED_SURFACES:
+    if kind not in EXACT_SURFACES:
         return None, "free-form"
-    if "points_m" not in entry:
-        return None, "no points"
-    from simcase import contact_surface_normals
-    points = np.asarray(entry["points_m"], dtype=float)
-    try:
-        normals, distance = contact_surface_normals(kind, points, np.asarray(entry["rough"], dtype=float))
-    except (ValueError, np.linalg.LinAlgError) as exc:
-        return None, str(exc)
+    surface = entry.get("exact")
+    if surface is None:
+        return None, "no surface values"
+    points = np.asarray(entry.get("points_m", []), dtype=float).reshape(-1, 3)
     size = float(np.ptp(points, axis=0).max()) if len(points) else 0.0
-    if not np.isfinite(distance) or distance > FIT_TOLERANCE * size:
-        return None, f"the fitted {kind} misses its points by {distance:.3g} m"
-    turn = fit_sensitivity(kind, points, np.asarray(entry["rough"], dtype=float), normals, FIT_TOLERANCE * size)
-    if not np.isfinite(turn) or turn > FIT_TURN:
-        return None, f"the points do not fix the {kind}'s normal (it turns by {turn:.3g} rad as they move within tolerance)"
+    if len(points):
+        _, distance = surface_normals(surface, points)
+        worst = float(distance.max())
+        if not np.isfinite(worst) or worst > ON_SURFACE * max(size, 1e-300):
+            return None, f"its contact vertices lie up to {worst:.3g} m off the worker's {kind}"
+
+    def normals(points, facet_normals):
+        facet = np.asarray(facet_normals, dtype=float)
+        n, _ = surface_normals(surface, points)
+        # where the surface has no normal (an axis, a cone's apex), or its normal does not face the triangle's side
+        # (a sliver turned over, which the engine refuses), the point takes its triangle's normal; the sign is never
+        # turned
+        away = ~np.any(n != 0.0, axis=1) | (np.einsum("ij,ij->i", n, facet) <= 0.0)
+        n[away] = facet[away]
+        return n
     return normals, None
-
-
-#: the most, in rad, that a fitted face's normals may turn at its points when the points move by FIT_TOLERANCE of the
-#: face's size and the surface is fitted again: beyond it the points do not fix the surface's normal, and the face takes
-#: its triangles' normals (section 11.5). Measured on CAD meshes: 2e-5 on a 2 mm band of a cylinder R 20 mm, 1e-5 on an
-#: arc R 5000 mm 10 mm wide, 1.7e-4 on a fillet R 0.2 mm, 6e-4 on a quarter cone at h 0.6 mm
-FIT_TURN = 1e-2
-#: the fixed-seed draws of fit_sensitivity's moves, beside those by parity and by the principal axes
-_SENSITIVITY_SEEDS = (0, 1, 2)
-#: the jump, in rad, of a fitted normal asked at a point moved by the tolerance that marks a point where the surface has
-#: no normal of its own (a cone's apex); on a smooth surface it turns by the tolerance over the radius of curvature
-_NO_NORMAL = 0.1
-
-
-def fit_sensitivity(kind, points, rough, normals, tolerance):
-    """The largest angle in rad by which the fitted ``normals`` turn at ``points`` when every point moves by
-    ``tolerance`` along its rough normal, one way or the other, and the surface is fitted again (section 11.5): the
-    moves' signs alternate by the points' order, follow their side of each principal axis, and three fixed-seed draws.
-    A first-order measure of whether the points fix the surface's normal; ``inf`` where a moved fit fails. A point
-    where the surface has no normal of its own (a cone's apex: there the fitted normal jumps when the point it is asked
-    at moves by ``tolerance``) is not measured."""
-    from simcase import contact_surface_normals
-    if tolerance <= 0 or not len(points):
-        return 0.0
-    base = normals(points, rough)
-    centred = points - points.mean(axis=0)
-    signs = [np.where(np.arange(len(points)) % 2 == 0, 1.0, -1.0)]
-    signs += [np.where(centred @ axis >= 0, 1.0, -1.0) for axis in np.linalg.svd(centred, full_matrices=False)[2]]
-    signs += [np.random.default_rng(seed).choice([-1.0, 1.0], size=len(points)) for seed in _SENSITIVITY_SEEDS]
-    shifts = np.vstack([np.eye(3), -np.eye(3)]) * tolerance
-    regular = np.all([_angle(normals(points + shift, rough), base) <= _NO_NORMAL for shift in shifts], axis=0)
-    worst = 0.0
-    for sign in signs:
-        try:
-            moved, _ = contact_surface_normals(kind, points + (tolerance * sign)[:, None] * rough, rough)
-        except (ValueError, np.linalg.LinAlgError):
-            return float("inf")
-        turn = _angle(moved(points[regular], rough[regular]), base[regular])
-        worst = max(worst, float(turn.max(initial=0.0)))
-    return worst
 
 
 def _angle(a, b):
@@ -1032,41 +1055,15 @@ def _angle(a, b):
     return np.arctan2(np.linalg.norm(np.cross(a, b), axis=1), np.einsum("ij,ij->i", a, b))
 
 
-class NormalRefused(ValueError):
-    """Contact triangles whose normals leave them by more than ``MESH_FOLLOWS`` over more than ``MESH_FOLLOWS_SHARE``
-    of a CAD face's contact area (section 11.8), found before the solve, when the engine asks the normals: ``params``
-    the refusal's ``{"pair", "face", "angle_deg", "share"}`` (``contact_mesh``, section 11.9)."""
-
-    def __init__(self, message, params):
-        super().__init__(message)
-        self.params = params
-
-
-#: the largest angle, in rad, between a contact point's normal and the engine's face normal there that counts as the
-#: mesh following its CAD face; a triangle with a point beyond it does not follow (a cylinder's normal on a flat floor
-#: is 90 degrees off, one cylinder fitted to a wall and its floor 67, a sliver at a cone's apex 77). Measured: no
-#: triangle of the contact sweep's shapes or of the registered contact cases is beyond it but those at a whole cone's
-#: apex, 0.05 % of its face
-MESH_FOLLOWS = math.radians(60.0)
-#: the share of a CAD face's contact area on triangles that do not follow it beyond which the run is refused: a few
-#: slivers at an apex pass, a wrong surface's normal over a face does not
-MESH_FOLLOWS_SHARE = 0.05
-
-
 def contact_normals(inputs, mesh, contact):
     """``(normals, rough, seen)`` for one pair in contact (sections 11.5 and 11.8). ``normals`` is the engine's
     callable(points, facet_normals, faces): each point, on the slave face the engine names (``takes_faces``), takes
-    the normal of the CAD face that face lies on (``face_fit``, which gives a face whose fit is not determined by its
-    points its facets' normals), a face without a fit its facet's. Before it answers it refuses (``NormalRefused``,
-    before the solve) a CAD face on which the triangles with a point whose normal leaves the engine's face normal there
-    (the triangle's at order 1, the curved six-node face's at order 2) by more than ``MESH_FOLLOWS`` hold more than
-    ``MESH_FOLLOWS_SHARE`` of its contact area: the mesh does not follow that face. ``rough``: whether a curved face
-    took its facets' normals (``curved_warnings``). ``seen`` gathers, once asked, ``delta`` the largest angle between a
-    given normal and the engine's face normal at its point, ``angles`` that largest angle on each slave triangle (the
-    force check's allowance, ``contact_checks``), ``share`` delta over ``MESH_FOLLOWS`` and ``beyond`` the largest
-    share of a CAD face's contact area on triangles beyond it."""
+    the normal of the CAD face that face lies on, in closed form from the worker's surface (``face_normals``), a face
+    without one its facet's. ``rough``: whether a curved face took its facets' normals (``curved_warnings``). ``seen``
+    gathers, once asked, ``delta`` the largest angle between a given normal and the engine's face normal at its point
+    and ``angles`` that largest angle on each slave triangle (the force check's allowance, ``contact_checks``)."""
     faces = contact.get("faces", [])
-    fits = [face_fit(f) for f in faces]
+    fits = [face_normals(f) for f in faces]
     rough = any(reason is not None for _, reason in fits) or bool(contact.get("curved"))
     tag, slave = contact["tag"], contact["slave"]
     tri = np.asarray(mesh.sides[slave][tag], dtype=np.int64)[:, :3]
@@ -1075,13 +1072,7 @@ def contact_normals(inputs, mesh, contact):
         rows = np.full(len(tri), -1, dtype=np.int64)
         fits = []
         rough = rough or any(f.get("surface", "plane") != "plane" for f in faces)
-    x = np.asarray(mesh.nodes, dtype=float)[tri]
-    area = 0.5 * np.linalg.norm(np.cross(x[:, 1] - x[:, 0], x[:, 2] - x[:, 0]), axis=1)
-    kept = np.unique(rows)
-    groups = [rows == r for r in kept]
-    names = [faces[r]["face"] if 0 <= r < len(faces) else (faces[0]["face"] if len(faces) == 1 else None)
-             for r in kept]
-    seen = dict(delta=0.0, share=0.0, beyond=0.0, angles=np.zeros(len(tri)))
+    seen = dict(delta=0.0, angles=np.zeros(len(tri)))
 
     def normals(points, facet_normals, faces):
         points, facet = np.asarray(points, dtype=float), np.asarray(facet_normals, dtype=float)
@@ -1092,21 +1083,8 @@ def contact_normals(inputs, mesh, contact):
             mine = k == i
             if fn is not None and mine.any():
                 out[mine] = fn(points[mine], facet[mine])
-        off = _angle(out, facet)
-        np.maximum.at(seen["angles"], faces, off)
+        np.maximum.at(seen["angles"], faces, _angle(out, facet))
         seen["delta"] = float(seen["angles"].max(initial=0.0))
-        seen["share"] = seen["delta"] / MESH_FOLLOWS
-        beyond = seen["angles"] > MESH_FOLLOWS
-        shares = [float(area[g & beyond].sum() / max(area[g].sum(), 1e-300)) for g in groups]
-        seen["beyond"] = max(shares, default=0.0)
-        if seen["beyond"] > MESH_FOLLOWS_SHARE:
-            k = int(np.argmax(shares))
-            angle = math.degrees(float(seen["angles"][groups[k]].max()))
-            face = names[k]
-            raise NormalRefused(f"the mesh does not follow face {face or tag} of {tag}: on {100 * shares[k]:.3g}% of "
-                                f"its contact area the normal is more than {math.degrees(MESH_FOLLOWS):.3g} degrees "
-                                f"from the triangles' (up to {angle:.3g}); give that face a smaller mesh size",
-                                dict(pair=tag, face=face, angle_deg=angle, share=shares[k]))
         return out
     normals.takes_faces = True
     return normals, rough, seen
@@ -1181,9 +1159,7 @@ def contact_checks(mesh, s, solution, work, structure, contacts=(), deltas=None,
     ``contact_normals``' ``angles``) the largest angle on each face between a normal the solve used and the engine's
     face normal at its point, at least ``CONTACT_BALANCE`` of the force (a flat pair): the two differ by at most the
     integral of p times |n - n_face|; ``lifted`` the order 2 mesh whose six-node faces the
-    pressure is integrated over, None at order 1. A normal off its face by more than ``MESH_FOLLOWS`` is refused before
-    the solve (``contact_normals``); the weighted gap is measured along the normal the solve used, so it cannot see a
-    wrong one. ``contacts`` are the pairs' entries (tag, slave), in the
+    pressure is integrated over, None at order 1. The weighted gap is measured along the normal the solve used, so it cannot see a wrong one. ``contacts`` are the pairs' entries (tag, slave), in the
     order of ``solution.pairs``. The scales are not zero where the load is: the forces and works of the solve, and those
     the stiffness gives at the largest displacement (the largest modulus times the model's size times the largest
     displacement, and that force times the displacement), so that a run with no load (bodies pulled apart) is judged
@@ -1404,10 +1380,6 @@ def _solve_contact(mesh, inputs, el, report, lifted=None):
             duration=cad_structure_p2._time_limit_s(), **el.body)
     except ContactRefused as exc:
         return _contact_refusal(exc, check["unknowns"])
-    except NormalRefused as exc:
-        # sections 11.8 and 11.9, before the solve: the mesh does not follow a CAD face of the contact
-        return dict(ok=False, code="CAD_STRUCTURE", refused=f"The contact cannot be solved on this mesh: {exc}.",
-                    params=dict(reason="contact_mesh", **exc.params))
     except ValueError as exc:
         return _elastic_refusal(exc)
     if lifted is None:
