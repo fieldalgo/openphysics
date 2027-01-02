@@ -4887,6 +4887,10 @@
 
 ### [mechanics_laminate_damage2d.md](../packages/simcase/mechanics_laminate_damage2d.md)
 
+- **항목** ([변 옆의 첫 손상](../packages/simcase/mechanics_laminate_damage2d.md#변-옆의-첫-손상)): - **등록, 미충족:** 모서리가 아닌 곳에서 말한 힘이, 알린 것의 80 %에서 촘촘한 메시의 힘과 10 % 안에서 맞기. 50개 가운데 36개였습니다. 12개는 거친 메시에서 아직 10 % 넘게 높았고 2개는 낮았습니다.
+  - **원인:** 문서에 없음
+  - **다음 조치:** 문서에 없음
+  - **영향:** 실험 단계: 부서질 때까지 당긴 적층판 (`mechanics.laminate_damage2d`): 확립되지 않음: "12개는 거친 메시에서 아직 10 % 넘게 높았고 2개는 낮았습니다"
 - **항목** ([검증](../packages/simcase/mechanics_laminate_damage2d.md#검증)): D9; 확인: `symmetry`를 쓴 절반과 전체 시편: 첫 손상 때의 힘, 메시 다섯; 기준: 2 %; 측정: **registered, not met: −7~+6 %**
   - **원인:** "D9가 어긋난 까닭은 대칭이 아니라 메시입니다."
   - **다음 조치:** 문서에 없음

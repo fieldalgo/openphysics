@@ -4830,6 +4830,10 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [mechanics_laminate_damage2d.md](../packages/simcase/mechanics_laminate_damage2d.md)
 
+- **Item** ([The first damage beside an edge](../packages/simcase/mechanics_laminate_damage2d.md#the-first-damage-beside-an-edge)): - **Registered, not met:** away from corners the force named is within 10 % of that of the fine mesh for 80 % of those told. It was 36 of 50: 12 were more than 10 % too high still, on coarse meshes, and 2 too low.
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Experimental: a laminate pulled until it breaks (`mechanics.laminate_damage2d`): not established: "12 were more than 10 % too high still, on coarse meshes, and 2 too low"
 - **Item** ([Validation](../packages/simcase/mechanics_laminate_damage2d.md#validation)): D9; Check: half a coupon by `symmetry` against the whole one: force at the first damage, five meshes; Criterion: 2 %; Measured: **registered, not met: −7 to +6 %**
   - **Cause:** "The misses of D9 come from the mesh, not from the symmetry"
   - **Next action:** not documented

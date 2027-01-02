@@ -129,10 +129,23 @@ ended, `parallel_cracks` and `size_ratio`. If the path ended before the force ha
 | `W-TOOTH-COUNT` | fewer than 28 teeth: how much too low the largest force of a coupon was |
 | `W-WINDOW-ENERGY` | a window above 0: `dissipated_energy` may count many cracks |
 | `I-FIRST-DAMAGE-AT-HOLE` | the first damage is at the edge of a hole and depends on the triangle there: the edge length and, for a circle, its ratio to the radius |
+| `W-EDGE-STRESS` | the first damage comes more than 6 % earlier at a hole, a notch or a grip than the value says, and at about which force. [How it is found](#the-first-damage-beside-an-edge) |
 | `W-LAMINATE-ENGINE` | every warning of the engine, in its own words |
 
 `simcase run --strict` stops with exit code 3 on each of these warnings; the results are written. To accept one, give its code and
 your reason: `"accept": {"W-CRACK-MESH-LINES": "one fibre angle, lines drawn along it"}` in the physics entry.
+
+### The first damage beside an edge
+
+A triangle is damaged when the stress of the whole triangle reaches the strength. Beside a hole, a notch or the end of a grip the stress falls off within the triangle, so the first damage comes out at **too high** a force: 247 N
+in `laminate_damage_open_hole`, 180 N with elements of a third of the size. `W-EDGE-STRESS` names the force at which the vertices reach the strength, here 176 N, from the stresses of the path's first step. Nothing is solved
+again, and the path is what it was.
+
+- **How well it does**, on 90 random coupons not used to choose the rule (plain, one or two holes, a slot; full grips, sides that may turn, shear; with and without cooling), against elements of a quarter of the size: the first
+  damage was half the time more than 24 % too high, at worst 2.2 times. Of the 69 more than 10 % too high 68 were told, and none of the 10 within 3 %.
+- **Registered, not met:** away from corners the force named is within 10 % of that of the fine mesh for 80 % of those told. It was 36 of 50: 12 were more than 10 % too high still, on coarse meshes, and 2 too low.
+- **At a corner** of a slot or the end of a grip the stress often has no limit. The message says so; take no strength from there.
+- It says nothing of `largest_force`.
 
 ### Damage wider than one crack
 

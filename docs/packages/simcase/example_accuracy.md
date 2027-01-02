@@ -95,7 +95,7 @@ totals do not. So do the flow rates of the first steps of `porous_terzaghi_colum
 | `published_tesla_cell` | imaginary part of S beside the resonance | 0.040 at 1300.84 MHz | 0.094 on half the size, with \|S\| = 1 | the resonance moves a little. The document accepts `W-WAVELENGTH-MESH` |
 | `explicit_sphere_indentation` | energy in the contact; lost to friction | 0.32; 0.0016 mJ | 0.27; 0.0001 mJ on two thirds of the size | at most 2 % of the 17 mJ in the run; the force changes by 5 % |
 | `laminate_damage_strip` | strain energy; energy lost to damage | 0.052; 0.118 mJ | 0.093; 0.094 mJ on half the size | where the strip cracks depends on the mesh. The document accepts the warnings about it |
-| `laminate_damage_open_hole` | first damage; largest force so far | 247; 580 N | 201; 453 N on half the size | the document accepts the warnings about it |
+| `laminate_damage_open_hole` | first damage; largest force so far | 247; 580 N | 201; 453 N on half the size, 180 N for the first on a third | the document accepts the warnings about it; one names 176 N for the first damage |
 
 Near the surface of the body the shear parts K_II and K_III of `surface_crack_plate`, `verification_surface_crack_half_circle` and
 `verification_surface_crack_semi_ellipse` also depend on the mesh. They are below 0.5 % of K_I there, which is within 5 % of the published equation.

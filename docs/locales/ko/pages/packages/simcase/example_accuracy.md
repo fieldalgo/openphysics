@@ -90,7 +90,7 @@
 | `published_tesla_cell` | 공진 옆 S의 허수부 | 1300.84 MHz에서 0.040 | 크기 절반에서 0.094, \|S\| = 1 | 공진이 조금 옮겨 갑니다. 문서가 `W-WAVELENGTH-MESH`를 받아들입니다 |
 | `explicit_sphere_indentation` | 접촉의 에너지; 마찰로 잃은 에너지 | 0.32; 0.0016 mJ | 크기 3분의 2에서 0.27; 0.0001 mJ | 실행 전체 17 mJ의 2 % 아래입니다. 힘은 5 % 달라집니다 |
 | `laminate_damage_strip` | 변형 에너지; 손상으로 잃은 에너지 | 0.052; 0.118 mJ | 크기 절반에서 0.093; 0.094 mJ | 띠가 어디서 갈라지는지가 메시에 따라 달라집니다. 문서가 그 경고를 받아들입니다 |
-| `laminate_damage_open_hole` | 첫 손상; 그때까지의 최대 힘 | 247; 580 N | 크기 절반에서 201; 453 N | 문서가 그 경고를 받아들입니다 |
+| `laminate_damage_open_hole` | 첫 손상; 그때까지의 최대 힘 | 247; 580 N | 크기 절반에서 201; 453 N, 첫 손상은 3분의 1에서 180 N | 문서가 그 경고를 받아들입니다. 그중 하나가 첫 손상을 176 N이라고 말합니다 |
 
 물체 표면 가까이에서는 `surface_crack_plate`, `verification_surface_crack_half_circle`, `verification_surface_crack_semi_ellipse`의 전단 성분 K_II와 K_III도 메시에
 따라 달라집니다. 그 값은 K_I의 0.5 %보다 작고, K_I는 발표된 식과 5 % 안에서 맞습니다.
