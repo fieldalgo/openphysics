@@ -153,8 +153,8 @@ def warnings_of(first, bodies, prestress_bodies, held_edge):
             stress, limit = _above(e["stress_pa"], e["yield_strength_pa"])
             line = (f"At the first buckling load, body {e['body']} is stressed above its material's yield strength: its "
                     f"largest stress, which may sit at a sharp corner or a clamped edge, is {stress} MPa "
-                    f"against {limit} MPa, near ({x}, {y_}, {z}) mm. It yields before it buckles, "
-                    "and the buckling factor is not its strength.")
+                    f"against {limit} MPa, near ({x}, {y_}, {z}) mm. It {'may yield' if 'held_by' in e else 'yields'} "
+                    "before it buckles, and the buckling factor is not its strength.")
             if "held_by" in e:
                 line += (f" That place is at the edge of the face that {', '.join(e['held_by'])} hold, where the stress "
                          "may have no final value; look at the stress a little away from it.")

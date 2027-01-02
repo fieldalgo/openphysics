@@ -432,3 +432,18 @@ def test_a_stress_just_above_yield_is_printed_above_it(stress):
     assert printed, warning["message"]
     shown, limit = (float(x.replace(",", "")) for x in printed[0])
     assert shown > limit == 250.0, warning["message"]
+
+
+@pytest.mark.parametrize("held", [False, True])
+def test_a_stress_at_a_held_edge_may_yield_and_elsewhere_yields(held):
+    """Section 17.6: where the largest stress stands at a held edge (held_by), the words say the body may yield before it
+    buckles; elsewhere that it yields."""
+    from simcase.studio import cad_buckling
+    bodies = {"b1": dict(material="steel", stress_at_factor_1_pa=300e6, yield_strength_pa=250e6)}
+    prestress = {"b1": dict(max_von_mises_nodal_at_mm=[1.0, 2.0, 3.0])}
+    edge = {"bodies": {"b1": {"conditions": ["fix1"]}}} if held else None
+    (warning,) = cad_buckling.warnings_of(2.0, bodies, prestress, edge)
+    may = "It may yield before it buckles, and the buckling factor is not its strength."
+    sure = "It yields before it buckles, and the buckling factor is not its strength."
+    assert (may in warning["message"]) == held and (sure in warning["message"]) != held, warning["message"]
+    assert (warning["params"]["bodies"][0].get("held_by") == ["fix1"]) == held

@@ -1148,7 +1148,8 @@ edge the largest stands. The message: "At the first buckling load, body <b> is s
 strength: its largest stress, which may sit at a sharp corner or a clamped edge, is <s> MPa against <y> MPa, near
 (<x>, <y>, <z>) mm. It yields before it buckles, and the buckling factor is not its strength." Where `held_by` is
 written, the message adds: "That place is at the edge of the face that <conditions> hold, where the stress may have no
-final value; look at the stress a little away from it." Each body is compared with its own
+final value; look at the stress a little away from it.", and its sentence before says "It may yield before it buckles"
+in place of "It yields before it buckles": the stress there may have no final value. Each body is compared with its own
 material, so a stiff steel body and a soft aluminium body bonded to it are each judged by their own yield. A body whose
 material has no `yield_strength` is not judged. Measured (section 17.9): the column buckles at a pressure of about 103 MPa, where its largest stress is 105 to
 139 MPa by the mesh size, below a
