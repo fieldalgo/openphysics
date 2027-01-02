@@ -99,6 +99,8 @@ def test_other_loads_stay_as_they_are():
     [alone] = pushed(1.5, -.2*warm)
     assert "alone buckle" in alone.message
     assert not pushed(1.5, -warm)
+    [alone] = pushed(3, -1.7*warm)                                             # held at 1.4 times this cooling, not at the cooling itself
+    assert "alone buckle" in alone.message
 
 
 def test_a_check_that_fails_or_cannot_settle(monkeypatch):

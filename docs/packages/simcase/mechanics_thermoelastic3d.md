@@ -687,8 +687,9 @@ thicker or shorter, or keep the temperature change smaller. The result itself is
   the time at which the part buckles. Not every time is checked: the stress of a time that is c times that of a checked one plus a rest
   buckles the part only if those two together can, and the rest is judged by its compression alone. The time that is nearest to buckling
   by this bound is checked first, and mostly settles all others. Of study times without the structure's solve, those whose temperature
-  leaves the straight line between their neighbours far enough to matter are solved for it. At most 6 times are checked and 50 more
-  solved; where that is not enough, `W-CHECK-FAILED` names the likeliest time left.
+  leaves the straight line between their neighbours far enough to matter are solved for it. Where it buckles at several times,
+  the worst of them is named, to within about 5 %. At most 6 times are checked and 50 more solved; where that is not enough,
+  `W-CHECK-FAILED` names the likeliest time left.
 - **What it does not say.** The factor is that of a perfect part. A real one is a little crooked and starts to bend out before it,
   so leave room even where there is no warning. The bent shape and the stresses beyond buckling are not solved;
   [`mechanics.shell_large_displacement3d`](shell_large_displacement3d.md) follows a thin plate that is modelled as a shell.
