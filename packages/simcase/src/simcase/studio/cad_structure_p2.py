@@ -698,8 +698,8 @@ def held_rates(nodes, sides, bodies, residuals, held, bonded, curved=None):
     """``cad_heat.held_rates`` on six-node faces (``sides``: each body's (F, 6) faces by tag) over every node,
     with ``heat_rates_by_name_p2``: the rate into the solid through each held face and out of body a through
     each bonded contact, by the same shares; ``curved`` is the ten-node mesh when its faces are curved."""
-    from simcase import heat_rates_by_name_p2
-    from . import cad_mesh
+    from simcase import FACE_LOAD_P2, FACE_MASS_P2, heat_rates_by_name_p2
+    from . import cad_heat, cad_mesh
     R = np.zeros(len(nodes))
     for b in bodies:
         if b in residuals:
@@ -710,7 +710,10 @@ def held_rates(nodes, sides, bodies, residuals, held, bonded, curved=None):
             if t in held:
                 reach[b][np.unique(faces)] = True
     count = sum(m.astype(int) for m in reach.values()) if reach else np.zeros(len(nodes), dtype=int)
-    into, contacts = {}, {}
+    into, contacts, out = {}, {}, {}
+    faces_of = {t: f for b in bodies if b in residuals for t, f in sides.get(b, {}).items()
+                if t in bonded and cad_mesh.tag_bodies(t)[0] == b}
+    meeting = cad_heat.meeting_contacts(faces_of, len(nodes))
     for b in bodies:
         if b not in residuals:
             continue
@@ -718,10 +721,21 @@ def held_rates(nodes, sides, bodies, residuals, held, bonded, curved=None):
         faces = {t: f for t, f in sides.get(b, {}).items() if t in held}
         if faces:
             into.update(heat_rates_by_name_p2(nodes, faces, share, curved))
-        keys = {t: f for t, f in sides.get(b, {}).items() if t in bonded and cad_mesh.tag_bodies(t)[0] == b}
+        out[b] = share - residuals[b]
+        keys = {t: f for t, f in faces_of.items() if cad_mesh.tag_bodies(t)[0] == b and t not in meeting}
         if keys:
             rates = heat_rates_by_name_p2(nodes, keys, residuals[b] - share, curved)
             contacts.update((t, -float(x)) for t, x in rates.items())
+    if meeting:
+        parts = {}
+        for t in meeting:
+            f = np.asarray(faces_of[t])
+            if curved is None:
+                area = _areas(nodes, f)[:, None]
+                parts[t] = f, area * FACE_LOAD_P2, area * np.diag(FACE_MASS_P2)
+            else:
+                parts[t] = f, curved.face_shape_areas(f), np.einsum("fii->fi", curved.face_shape_products(f))
+        contacts.update(cad_heat.meeting_rates(parts, out, count > 0))
     return into, contacts
 
 
