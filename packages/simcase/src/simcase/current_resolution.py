@@ -96,8 +96,21 @@ def finer(error) -> float:
     return 1.05 * (min(error, 1.0) / LIMIT) ** (1.0 / ORDER)
 
 
-def _advice(doc, mesh, cell, times) -> tuple:
-    """``(path, words)``: the sizes to ask for where the element ``cell`` is, ``times`` smaller than now."""
+def unresolved_current(mesh, conductivity, current_density, potential, held, given=(), sides=None):
+    """``(error, cell, longest, times)`` of a solved current that the mesh does not hold, or None: the estimated relative error of the
+    resistance, above ``LIMIT``, the element that has the most of it with its longest edge in m, and ``finer``. The arguments are
+    those of ``shares``."""
+    part = shares(mesh, conductivity, current_density, potential, held, given, sides)
+    error = float(part.sum())
+    if not error > LIMIT:
+        return None
+    cell = int(np.argmax(part))
+    x = np.asarray(mesh.nodes, dtype=float)[np.asarray(mesh.triangles if hasattr(mesh, "triangles") else mesh.tets)[cell]]
+    return error, cell, float(np.sqrt(np.max(np.sum((x[:, None] - x[None]) ** 2, axis=2)))), finer(error)
+
+
+def _advice(doc, there, times) -> tuple:
+    """``(path, words)``: the sizes to ask for where an element of the size ``there`` m is, ``times`` smaller than now."""
     asked = doc.si.get("mesh") or {}
     if asked.get("subdivision_count"):
         from .electric_joule import MAX_TRIANGLES
@@ -108,9 +121,6 @@ def _advice(doc, mesh, cell, times) -> tuple:
         most = (MAX_TRIANGLES / (2 * now[0] * now[1])) ** 0.5
         return "mesh.subdivision_count", (f"It would take a mesh.subdivision_count of {counts}, more than the {MAX_TRIANGLES:,} triangles a rectangle may have: "
                                           f"use up to {[max(count, int(most * count)) for count in now]}, and expect an error still")
-    nodes = np.asarray(mesh.nodes, dtype=float)
-    x = nodes[np.asarray(mesh.triangles if nodes.shape[1] == 2 else mesh.tets)[cell]]
-    there = float(np.sqrt(np.max(np.sum((x[:, None] - x[None]) ** 2, axis=2))))
     size = min(float(asked.get("element_size") or there), there)         # a narrow part, or a size of its own, has smaller elements
     return "mesh.element_size", (f"Use a mesh.element_size of at most {size / times:.2g} m, or elements {times:.2g} times smaller than now ({there:.2g} m) there and "
                                   "wherever else the current turns around a corner, by an element_size on the shape or in mesh.controls")
@@ -122,19 +132,18 @@ def flag(doc, mesh, electric, held, given=(), sides=None) -> None:
     from . import contact_without_area
     if any(d.code == contact_without_area.CODE for d in doc.diagnostics):
         return
-    part = shares(mesh, electric.electrical_conductivity, electric.current_density, electric.electric_potential, held, given, sides)
-    error = float(part.sum())
-    if not error > LIMIT:
+    found = unresolved_current(mesh, electric.electrical_conductivity, electric.current_density, electric.electric_potential, held, given, sides)
+    if found is None:
         return
+    error, worst, there, times = found
     from physmat.units import Diagnostic
 
     from .diagnostics import report_late
-    worst = int(np.argmax(part))
     cells = np.asarray(mesh.triangles if hasattr(mesh, "triangles") else mesh.tets)
     at = np.asarray(mesh.nodes, dtype=float)[cells[worst]].mean(axis=0)
     names = getattr(mesh, "region_names", None)
     region = f" in region {names[int(mesh.regions[worst])]!r}" if names else ""
-    path, advice = _advice(doc, mesh, worst, finer(error))
+    path, advice = _advice(doc, there, times)
     report_late(doc, Diagnostic(CODE, path, (
         f"the current turns or crowds faster than the elements can follow: the resistance, and with it the current or the voltage and the "
         f"power, is off by {f'an estimated {100 * error:.2g} %' if error < 1 else 'more than 100 % by estimate'}, most of it near ({', '.join(f'{v:.4g}' for v in at)}) m{region}. {advice}")))

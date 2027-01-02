@@ -225,8 +225,9 @@ def beside(answer, solid):
 
 def of_saved(record):
     """``POST /api/model3d/cad/amounts``: ``{ok, amounts}`` of a record opened from a file (``amounts`` None when it has none),
-    from a replay of its document; the replay's refusal, or ``CAD_EXPORT`` as for an export of something else."""
-    from . import cad_export, cad_replay
+    from a replay of its document, with ``current_mesh`` as beside a finished run (``cad_current``); the replay's refusal, or
+    ``CAD_EXPORT`` as for an export of something else."""
+    from . import cad_current, cad_export, cad_replay
     refusal = cad_export._record_refusal(record, maps=False)
     if refusal:
         return refusal
@@ -235,4 +236,5 @@ def of_saved(record):
     solid = cad_replay.replay(record["document"])
     if not solid.get("ok"):
         return solid
-    return dict(ok=True, amounts=of_record(record, solid))
+    answer = cad_current.beside(dict(record=record, ok=True, amounts=of_record(record, solid)))
+    return {k: v for k, v in answer.items() if k != "record"}
