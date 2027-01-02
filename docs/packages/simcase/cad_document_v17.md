@@ -319,3 +319,31 @@ times less are not told, and their current can be off by tens of percent on a co
 | S5 elements | second-order structures, and electric and heat parts on meshes of their own: measured | met where a current is solved: the electric part is always on four-node tetrahedra, as a second-order structure over a `joule` study is refused (`CAD_ELEMENT_ORDER`, version 16). Told with an electric, heat or structure mesh of its own, coupled or not |
 | S6 the page | in a real browser, a model with such a contact shows the note once and one without shows none, on a small screen too | met: in Chromium at 1440 and 390 pixels, `electric`, `joule` and a sweep each show the note once with the contact and none without |
 | S7 time | at most 5 % of the electric solve or 2 s; the default tests grow by at most 10 s | met: 0.16 s beside 1.9 s at 209,000 tetrahedra, 0.49 s beside 9.8 s at 870,000, 0.71 s beside 17 s at 701,000, and 0.86 s there with a cavity in the body. Only the tetrahedra by the sides of the bodies are looked at; on 140 random assemblies that gave the share of the whole mesh to the bit. The bodies are compared by their mean conductivity over all their tetrahedra, as one that follows the temperature can differ inside. The tests take 8 to 9 s |
+
+## 14. What passes between bodies that meet three or more at an edge
+
+**Status: gates registered on 2027-01-02, before the code.** No document, command, key or version changes.
+
+Where three or more bonded bodies meet at an edge, a node there has several contacts. The rule of version 6 section 9 reads a contact
+`a|b` from a's side alone and splits a's share at such a node among a's contacts, without asking what b says. So the contact
+rates of a body need not add up to what goes through its outer faces. In a T of three blocks of 1 mm the body without an electrode took
+0.0926 A and gave 0.1068 A at a mesh size of 0.5 mm, 6.7 % of the electrode current apart. Studio's reader asks that every body
+balances within 1e-9, refuses such a record, and a project with the run is not saved. A run without a current was refused too: its
+1e-16 A of rounding do not balance.
+
+The reference for the T and for four blocks in a square is a finite-volume solve in the plane that shares no code with Studio, at 1/40
+to 1/640 mm and extrapolated. T, 1 mV on its left side and 0 V on the lower right block, 250 S to a square: 0.11669 A from the left
+body to the lower right, 0.08822 A to the upper right and 0.08822 A from there to the lower right. Square, from the left side of the
+lower left block to the right side of the upper right one: 0.08508 A over each of the four contacts.
+
+| Gate | Registered | Result |
+|---|---|---|
+| N1 every body balances | T, square and random assemblies, `electric` and `joule`, one way and coupled: what goes through a body's faces and contacts adds up to 0 within 1e-9 of its terms. Studio's reader keeps that limit for every body | not run yet |
+| N2 two bodies | a contact that meets no other contact at an edge keeps its rate to the byte | not run yet |
+| N3 all else | potentials, temperatures, currents of faces and conditions, powers and balances are those of main to the byte | not run yet |
+| N4 the rates are right | the contact currents of the T and the square against the reference at 0.5, 0.25 and 0.125 mm: the largest error falls at each step and is at most 3 % at 0.125 mm | not run yet |
+| N5 saved records | the records kept in the repository are read as before | not run yet |
+| N6 no current | a run whose current is rounding is read; the floor is set by the conductivity, the voltage and the size, and an imbalance of 1e-9 of that size is refused | not run yet |
+| N7 heat | the heat over contacts, steady, transient and at second order, straight and curved: measured, and N1 to N4 for it where it is off | not run yet |
+| N8 the page | T, square and a run without a current are saved and opened again in a real browser | not run yet |
+| N9 time | at most 5 % of the solve or 1 s; the default tests grow by at most 10 s | not run yet |
