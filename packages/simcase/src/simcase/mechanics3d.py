@@ -2003,11 +2003,29 @@ def _coupling_solve(state, inputs, verbose):
                   temperature=field, force=inputs.get(fluid_load3d.PORT)), {}
 
 
+def _coupling_before(state):
+    """The refusals of ``_solve`` that the mesh decides, in its order."""
+    doc, mesh, built = state.document(), state.mesh, state.built
+    preconditioned(doc)
+    if element_order(doc) == 2:
+        from galerkin import QuadraticMesh3D
+        check_size(mesh, quadratic=QuadraticMesh3D(mesh))
+    else:
+        check_size(mesh, comp=doc.component)
+    fixed = support_inputs(doc, mesh, built)[0]
+    check_rigid_motions(doc, mesh, fixed, state.route)
+    if not coupled_temperature(doc):
+        heat_mesh, heat_kwargs, _by_key = heat_inputs(doc, mesh, built)
+        check_anchors(doc, heat_mesh, state.route, heat_kwargs)
+    mechanics_inputs(doc, mesh, fixed)
+
+
 def _coupling():
     """``mechanics.thermoelastic3d`` in a multiphysics document: it takes a node temperature and, with it, the force of a fluid,
     and couples no output."""
     from .multiphysics import CouplingHook
-    return CouplingHook(prepare=_coupling_prepare, solve=_coupling_solve, outputs=frozenset(), solid_part=True)
+    return CouplingHook(prepare=_coupling_prepare, solve=_coupling_solve, outputs=frozenset(), solid_part=True,
+                        before=_coupling_before)
 
 
 #: the kind this module registers; the built-in provider openphysics-fem reads it here

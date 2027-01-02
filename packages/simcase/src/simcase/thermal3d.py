@@ -1448,16 +1448,10 @@ def _solve_noting(doc, name, solve):
     return solution
 
 
-def _solve(doc, mesh, route, built, t_mesh, verbose, direct=True, element_source=None, looped=False, checked=True):
-    """``direct`` False: the linear solve may not factorise (``solid_mesh_check``'s second solve). ``element_source``: the heat
-    source density of each tetrahedron in W/m^3, which a coupling carried here (``simcase.multiphysics``); it takes the place
-    of an authored ``heat_source_density``."""
-    from galerkin.thermal3d import solve_steady_heat_3d
-    from .diagnostics import forget
+def _checked_inputs(doc, mesh, route, built, element_source=None):
+    """``(solver mesh, keyword arguments, fixed nodes by key, the preconditioner's arguments)`` of the steady solve, after every
+    refusal that the mesh decides."""
     name, _p = doc.sole_physics()
-    forget(doc, "W-ENCLOSURE-BALANCE")                  # of an earlier run of this document
-    doc.diagnostics.extend(mesh_diagnostics(doc, mesh, route, built))
-    t0 = time.perf_counter()
     kwargs, by_key = solver_inputs(doc, mesh, built)
     if element_source is not None:
         kwargs["heat_source_density"] = np.asarray(element_source, dtype=float)
@@ -1477,6 +1471,20 @@ def _solve(doc, mesh, route, built, t_mesh, verbose, direct=True, element_source
     if entry.get("enclosure_radiation"):
         _check_enclosure_size(name, solver_mesh, entry["enclosure_radiation"])
     check_anchors(doc, solver_mesh, route, kwargs)
+    return solver_mesh, kwargs, by_key, how
+
+
+def _solve(doc, mesh, route, built, t_mesh, verbose, direct=True, element_source=None, looped=False, checked=True):
+    """``direct`` False: the linear solve may not factorise (``solid_mesh_check``'s second solve). ``element_source``: the heat
+    source density of each tetrahedron in W/m^3, which a coupling carried here (``simcase.multiphysics``); it takes the place
+    of an authored ``heat_source_density``."""
+    from galerkin.thermal3d import solve_steady_heat_3d
+    from .diagnostics import forget
+    name, _p = doc.sole_physics()
+    forget(doc, "W-ENCLOSURE-BALANCE")                  # of an earlier run of this document
+    doc.diagnostics.extend(mesh_diagnostics(doc, mesh, route, built))
+    t0 = time.perf_counter()
+    solver_mesh, kwargs, by_key, how = _checked_inputs(doc, mesh, route, built, element_source)
     t_mesh += time.perf_counter() - t0
     t0 = time.perf_counter()
     from galerkin.thermal3d import HeatNewtonError
@@ -1615,6 +1623,10 @@ def _coupling_solve(state, inputs, verbose):
                                          unit="K", name="temperature")}
 
 
+def _coupling_before(state):
+    _checked_inputs(state.document(), state.mesh, state.route, state.built)
+
+
 def _coupling_settled(result, _feeding, _history, _tolerance, _relaxation):
     """What the last heat solve of a converged loop shows, told once: heat over contacts without an area, then
     ``W-HEAT-RESOLUTION``, which says nothing beside it."""
@@ -1649,7 +1661,8 @@ def _coupling():
                         outputs=frozenset({"temperature"}),
                         # the heat of a current is not relaxed in a loop: the temperature is, so that the heat solve
                         # is always given the heat of the last electric solve
-                        as_sent=frozenset({"heat_source_density"}), start=_coupling_start, settled=_coupling_settled)
+                        as_sent=frozenset({"heat_source_density"}), start=_coupling_start, settled=_coupling_settled,
+                        before=_coupling_before)
 
 
 def _finish(doc, result, printed, verbose, again):

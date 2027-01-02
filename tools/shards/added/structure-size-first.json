@@ -1,0 +1,7 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/simcase/test_multiphysics_refused_before_solving.py": 4
+  }
+ }
+}

@@ -1078,6 +1078,13 @@ def _coupling_solve(state, inputs, verbose):
     return run_region_mechanics(state.view, verbose, prepared=state, temperature=temperature), {}
 
 
+def _coupling_before(state):
+    from .mechanics_regions import region_mechanics_inputs
+    doc = state.view.copy()
+    doc.validate()
+    region_mechanics_inputs(doc, state.mesh, state.region_materials)
+
+
 def _coupling_check(view, name, coupled, materials):
     from physmat.units import Diagnostic
     from .mechanics_regions import is_region_mechanics
@@ -1089,7 +1096,7 @@ def _coupling():
     from .multiphysics import CouplingHook
     return CouplingHook(prepare=_coupling_prepare, solve=_coupling_solve, check=_coupling_check,
                         ignored_mesh_keys=frozenset({'grading'}), outputs=frozenset(),
-                        types=frozenset({THERMOELASTIC}), solid_part=True)
+                        types=frozenset({THERMOELASTIC}), solid_part=True, before=_coupling_before)
 
 
 #: the kind this module registers; the built-in provider openphysics-fem reads it here
