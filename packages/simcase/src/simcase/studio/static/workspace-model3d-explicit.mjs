@@ -20,6 +20,7 @@
 import {writtenNumber,componentsOf,listedTimes} from './workspace-number.mjs';
 import {lineGraph} from './workspace-model3d-time.mjs';
 import {parseTime,showTime,displayUnit} from './workspace-model3d-transient.mjs';
+import {refuseSwitch} from './workspace-model3d-switches.mjs';
 
 export const EXPLICIT='mechanics.explicit_dynamics3d';
 export const EXPLICIT_RECORD='mechanics-explicit-dynamics3d-run-v1';
@@ -109,6 +110,7 @@ const ZERO=['0 m/s','0 m/s','0 m/s'];
 /** Add Explicit dynamics: {doc, notice}; regions: the model's region names (each gets an initial velocity of 0). */
 export function addExplicit(doc,regions=[]){
  if(explicitOf(doc))return {doc,notice:null};
+ refuseSwitch(doc,EXPLICIT);
  const out=copy(doc),had=entryOf(doc);
  out.physics={[SOLID_KEY]:{type:EXPLICIT,initial_velocity:Object.fromEntries(regions.map(r=>[r,[...ZERO]]))}};
  if(!isObject(out.study)||out.study.type!=='transient'||!listedTimes(out.study.time).length)
