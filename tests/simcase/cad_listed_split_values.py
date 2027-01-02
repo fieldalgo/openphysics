@@ -265,7 +265,7 @@ def build():
                                            "tol": {"rel": m["reference"][order]}}}
         steps.append({"op": "run", "label": f"pair-{tag}", "study": structural(order, listed, curved), "h_mm": 2.5,
                       "expect": expect})
-    cases.append({"id": "LS1", "status": "registered", "steps": steps,
+    cases.append({"id": "LS1", "status": "wired", "steps": steps,
                   "title": "Two blocks side by side on a plate, not bonded to each other, the plate left out: each as "
                            "one block alone"})
 
@@ -280,7 +280,7 @@ def build():
             else {}
         steps.append({"op": "run", "label": f"pair-modes-o{order}", "study": modes(order, 6, listed), "h_mm": 2.5,
                       "expect": expect})
-    cases.append({"id": "LS2", "status": "registered", "steps": steps,
+    cases.append({"id": "LS2", "status": "wired", "steps": steps,
                   "title": "The same two blocks' natural frequencies: each of one block's, twice"})
 
     # LS3: only one block loaded: the other does not move at all
@@ -289,7 +289,7 @@ def build():
              cond("pressure", [pf("end")], pa=1e6)]
     steps += [{"op": "run", "label": f"loaded-{tag}", "study": structural(order, listed, curved), "h_mm": 2.5,
                "expect": zero} for order, curved, tag in SHAPES]
-    cases.append({"id": "LS3", "status": "registered", "steps": steps,
+    cases.append({"id": "LS3", "status": "wired", "steps": steps,
                   "title": "Only one of the two blocks loaded: the other, held and unloaded, does not move"})
 
     # LS4: what must not change
@@ -304,14 +304,14 @@ def build():
         steps += [{"op": "start", "fixture": fixture}, *setup]
         steps += [{"op": "run", "label": f"{name}-o{order}", "study": structural(order, bodies), "h_mm": 2.5,
                    "expect": {"as_main": m["main"][f"{name}-o{order}"]} if "main" in m else {}} for order in (1, 2)]
-    cases.append({"id": "LS4", "status": "registered", "steps": steps,
+    cases.append({"id": "LS4", "status": "wired", "steps": steps,
                   "title": "What must not change: a stack that shares no edge, every body listed, two bonded blocks"})
 
     # LS5: two listed blocks meeting at a point only, both bonded to the left-out plate
     steps = [{"op": "start", "fixture": "point_layout"}, *pair, *hold, cond("pressure", [pf("end")], pa=1e6)]
     steps += [{"op": "run", "label": f"point-{tag}", "study": structural(order, listed, curved), "h_mm": 2.5,
                "expect": zero} for order, curved, tag in SHAPES]
-    cases.append({"id": "LS5", "status": "registered", "steps": steps,
+    cases.append({"id": "LS5", "status": "wired", "steps": steps,
                   "title": "Two blocks that meet at one point, each bonded to the left-out plate: the unloaded one "
                            "does not move"})
     # LS6: the listed pair against each body listed alone, on the same model and mesh (the coordinator, 2027-01-02)
@@ -341,7 +341,7 @@ def build():
         steps.append({"op": "run", "label": f"modes-all-o{order}", "study": modes(order, 6, listed), "h_mm": 2.5,
                       "expect": {"union_of": {"runs": [f"modes-{b}-o{order}" for b in listed],
                                               "tol_rel": same, "rounding_factor": 100}}})
-    cases.append({"id": "LS6", "status": "registered", "steps": steps,
+    cases.append({"id": "LS6", "status": "wired", "steps": steps,
                   "title": "The listed bodies against each listed alone on the same model: equal at rounding"})
 
     for c in cases:
