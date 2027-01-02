@@ -103,6 +103,8 @@ export function cadRecordSummary(record){
    break;
   // version 17 section 4: each frequency by its place in the list, then the mass
   case 'cad-modes-v1':out=[...v.modes.map((m,i)=>[`mode_${i+1}_hz`,m.frequency_hz]),['mass_kg',v.mass_kg]];break;
+  // version 17 section 17.7: each factor by its place in the list, then the stress at the first
+  case 'cad-buckling-v1':out=[...v.factors.map((f,i)=>[`factor_${i+1}`,f.load_factor]),['stress_at_factor_1_pa',v.factors[0].stress_at_factor_pa]];break;
   default:throw new CadDocumentError('CAD_COMPARE','',`No summary for ${JSON.stringify(record.result)}.`,{reason:'kind'});
  }
  // version 17 section 13: the share of an electrode's current that goes over a contact without an area

@@ -781,6 +781,21 @@ load (or loads that cancel); no buckling load, where the loads only pull the par
 before its stress reaches Young's modulus (reverse them if they are meant to press it); fewer factors found than asked;
 a solve that fails its accuracy check; not enough memory, with the megabytes it would need.
 
+The result lists the load factors, lowest first. Each row says what the factor means in plain words (*Buckles at 103
+times the loads given*; below 1, *Buckles under the loads given, at 0.103 times them*, marked as a warning) and, beside
+it with less weight, the largest stress in the part at that load. That stress can change much with the mesh size where
+it stands, at a held edge or a sharp corner (on a column held on its base, +33 % from 5 to 1.25 mm while the factor moved
+by 0.06 %), so the words under the table say where it is and to read it as a hint, not as the part's strength. A
+material with a yield strength adds a warning for each body stressed above it at the first buckling load: it yields
+before it buckles, and the factor is not its strength. Nearly equal factors (a symmetric part's two directions) are
+named; the edges are said to stay straight. **Show shape** draws a buckling shape on the part in the Graphics view,
+**Still** or **Moving**, as a natural-frequency study draws its modes; a shape has no size of its own, and **Drawn size**
+sets how large it is drawn. **The stress under the loads given (the prestress)** opens the structural solve the factors
+are found from, with the structural results' own tables and maps. **Load factors (CSV)** saves the table; the export
+menu offers the server's mesh and a VTU with every shape and the prestress. A sweep of a buckling study follows each
+factor by its place in the list, and says that two factors that cross exchange places. A recovery save keeps the
+factors and the prestress values without the maps.
+
 ### Frictionless contact (version 17)
 
 A pair of touching bodies can be set to **contact** under **Touching bodies**, beside bonded and separated. In a

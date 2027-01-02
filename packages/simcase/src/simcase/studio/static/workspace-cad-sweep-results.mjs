@@ -59,6 +59,12 @@ export function mountSweepResults(host,record,state,{word,runPoint=null,running=
  const names=sweepNames(record);
  state.name??={};
  // version 17: a sweep of natural frequencies opens on the lowest frequency, not on the order it was solved at
+ // version 17 section 17.7: and a sweep of a buckling study the same way, by each factor's place in the list
+ if(base?.kind==='buckling'){const p=el('p',{className:'cad-sweep-buckling'});
+  cadText(p,{en:'Each load factor is followed by its place in the list (factor 1 is the lowest at every point). Where two factors cross between points they exchange places, so a line can jump from one buckling shape to another.',
+   ko:'각 하중 배수는 목록의 순서로 따라갑니다(모든 점에서 배수 1이 가장 낮음). 두 배수가 점 사이에서 교차하면 순서가 바뀌므로, 선이 한 좌굴 모양에서 다른 모양으로 건너뛸 수 있습니다.'});box.append(p);}
+ // and a sweep of a buckling study on its lowest factor
+ if(base?.kind==='buckling'&&!names.includes(state.name[key])&&names.includes('factor_1'))state.name[key]='factor_1';
  if(!names.includes(state.name[key]))state.name[key]=base?.kind==='modes'&&names.includes('mode_1_hz')?'mode_1_hz':names[0]??null;
  const choose=el('select',{id:`cad-sweep-name-${key}`,'aria-label':word('Value to show','보일 값')});
  // version 16 section 22.3: a name with words is shown in the page language
