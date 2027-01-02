@@ -621,7 +621,7 @@ values of `plane`, plane stress first:
   water is held at 300 K and the plate is not, and the temperature there goes as r^λ with λ = (2/π)·atan √(k_fluid/k_solid), 0.11 for water on this metal. The mean
   rise then comes closer by only a factor of 0.86 with each halving of the elements. With the foam λ is 2/3, and the meshes settle.
 - **How far off such a document is:** far more than two meshes show. In T9 the plate's mean rise is 62.7, 60.4, 58.5 and 56.8 K from 0.25 to 0.031 mm, steps of 3 to 4 %, and its limit is
-  about 46.6 K (these values extrapolated, 46.5 K, and a solve of the review by another method with cells graded to the edge): 35 % too high at 0.25 mm and still 22 % at 0.031 mm, and the
+  about 46.6 K (these values extrapolated with that factor, and, measured by the review, a solve by another method with cells graded to the edge): 35 % too high at 0.25 mm and still 22 % at 0.031 mm, and the
   stress with it. The 4.2 % of T9 is the difference between the 2D and the 3D mesh, not their error. The heat entry warns of such an inlet in T10
   (`W-INLET-TEMPERATURE`), and a second mesh is no reason to accept that. **In T9, whose water enters through a `traction`, it says nothing at 0.25 mm**, and
   `W-INLET-CONDUCTION` comes from 0.125 mm on.
