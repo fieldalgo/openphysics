@@ -53,7 +53,7 @@ def _meshloom():
 def cube(order, h, *, temperatures=None, source=1.0, size=(1.0, 1.0, 1.0), k=1.0, features=()):
     temperatures = temperatures or {name: 300.0 for name in order}
     lx, ly, lz = size
-    heat = {"type": "thermal.steady3d",
+    heat = {"type": "thermal.steady3d", "check_resolution": False,
             "prescribed_temperature": {name: f"{temperatures[name]!r} K" for name in order}}
     if source:
         heat["heat_source_density"] = f"{source!r} W/m^3"
@@ -241,6 +241,7 @@ def test_the_transient_kind_splits_the_edge_the_same_way_and_ends_at_the_steady_
         data = cube(order, 0.25)
         data["materials"]["solid"]["volumetric_heat_capacity"] = "1 J/(m^3 K)"
         heat = data["physics"]["heat"]
+        heat.pop("check_resolution")                                     # a steady key
         heat.update(type="thermal.transient3d", initial_temperature="300 K")
         data["study"] = {"type": "transient", "time": {"unit": "s", "values": times}}
         result = run(Document.from_dict(data), verbose=False)
