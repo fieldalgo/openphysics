@@ -184,6 +184,8 @@ def test_rm2_every_type_that_takes_a_mesh_asks():
         number, unit = other["mesh"]["element_size"].split()
         assert comp["length_unit"] == unit
         comp["length_unit"], other["mesh"]["element_size"] = "cm", f"{number} cm"
+        for control in other["mesh"].get("controls", []):
+            control["element_size"] = control["element_size"].replace(unit, "cm")
         with pytest.raises(DocumentError) as err:
             solver(Document.from_dict(data), mesh_of(other))
         assert (err.value.code, err.value.path) == ("E-CONTRACT", f"geometry.components.{label}"), (name, str(err.value))
