@@ -1656,7 +1656,12 @@ tree row), **Duplicate** and **Delete** (*via deleted; Undo restores it.*). A de
 `mesh.controls` entries that select it (by its name or `{"feature": id}`; an entry that selects it with
 others, `{"any": [...]}`, stays for the others), and a component left with only a layers feature loses the others too, as that route takes none; the notice then counts
 them and says why, and one Undo brings back the feature and the entries. A renamed feature's entries follow its new
-name; its boundary names and selections are left as they were. An edit that would leave an
+name, and so do, in the same edit, the other names of it: the physics keys that name it or a name under it (*via.z1*
+becomes *post.z1* in `prescribed_temperature`, `heat_source_density`, `supports`, `loads` and every other map of
+boundary or region names, in every physics entry), the values that do (a conductor's `region`, a list of faces or
+ports), and the named selections that list it or are `{"of": "via"}`. A name that only shares its start (*via_2*) and
+a selection named like the feature are not the feature's; a feature with an `id` of its own keeps the names under
+it, and one Undo brings back all the old names. An edit that would leave an
 entry selecting nothing, which the engine refuses, takes it along in the same edit, and the notice says so (*via is void now;
 Undo restores both. The mesh control that selected via went too: nothing of via is left.*): a feature made void takes the
 entries that select it; an entry `{"material": "Cu"}` goes with the last feature or layer of Cu (deleted, or its material

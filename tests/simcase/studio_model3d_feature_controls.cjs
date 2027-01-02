@@ -6,7 +6,8 @@
 // (3) the notice says how many went and why, in English and Korean, and keeps its words when none did; (4) one Undo
 // brings back the document to the character; (5) a renamed feature's entries follow its name; (6) an
 // entry that selects it with others, {"any": [...]}, stays for the others. Other references to
-// the deleted or renamed feature (boundary names, selections) are left as they were.
+// the deleted feature (boundary names, selections) are left as they were; those to a renamed feature follow it
+// (studio_model3d_rename_references.cjs).
 const test=require('node:test');const assert=require('node:assert/strict');
 const fs=require('node:fs');const path=require('node:path');
 const STATIC='../../packages/simcase/src/simcase/studio/static/';
@@ -66,13 +67,13 @@ test('(4) one Undo brings back the feature and its entries, the document equal t
  assert.equal(JSON.stringify(d),before);                                // the input is not changed
 });
 
-test('(5) a renamed feature takes its entries along; other entries and other references stay',()=>{
+test('(5) a renamed feature takes its entries along; other entries stay',()=>{
  const d=withPad([{select:'via',element_size:'4 um'},{select:{feature:'via'},element_size:'3 um'},{select:'pad',element_size:'5 um'}]);
  d.physics.heat.prescribed_temperature['via.z1']='310 K';
  const i=index(d,'via'),r=M.editField(d,{key:`features[${i}].name`,kind:'name'},'post');
  assert.ok(r.doc,r.problem);
  assert.deepEqual(r.doc.mesh.controls,[{select:'post',element_size:'4 um'},{select:{feature:'post'},element_size:'3 um'},{select:'pad',element_size:'5 um'}]);
- assert.deepEqual(Object.keys(r.doc.physics.heat.prescribed_temperature),['z0','via.z1']);     // left as it was
+ assert.deepEqual(Object.keys(r.doc.physics.heat.prescribed_temperature),['z0','post.z1']);    // a boundary name follows too
  const s=withPad([{select:'stack.z0',element_size:'2 um'}]);
  assert.deepEqual(M.editField(s,{key:`features[${index(s,'stack')}].name`,kind:'name'},'layers1').doc.mesh.controls,
   [{select:'layers1.z0',element_size:'2 um'}]);

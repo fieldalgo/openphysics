@@ -291,7 +291,10 @@ export function editField(doc,field,raw,{domain=null}={}){
   if(lm){const f=comp.features[+lm[1]];if(f.layers.some((l,j)=>j!==+lm[2]&&l.name===text))return {problem:`${text} is already the name of another layer of ${f.name}.`};}
   if(fm&&comp.features.some((f,i)=>i!==+fm[1]&&f.name===text))return {problem:`${text} is already the name of another feature.`};
   const out=setField(doc,field.key,text);
-  if(fm)renameControls(out,comp.features[+fm[1]].name,text);          // a mesh control follows its feature's name
+  if(fm){const f=component(out).features[+fm[1]],from=comp.features[+fm[1]].name;
+   if(f.id===from)f.id=text;               // an id written equal to the name (its default) stays so
+   renameControls(out,from,text);          // a mesh control follows its feature's name
+   renameReferences(out,comp.features[+fm[1]],text);}   // and so do the boundary and region names that name it
   return {doc:out};
  }
  if(field.kind==='material'){
@@ -511,6 +514,50 @@ export function featureDeletion(doc,i){
 function renameControls(doc,from,to){
  if(from===to||!Array.isArray(doc.mesh?.controls))return;
  for(const c of doc.mesh.controls)if(c&&typeof c==='object'&&'select' in c)c.select=reselect(c.select,from,to);
+}
+// Keys whose values are not names of the geometry (a kind, a material, a unit, accepted warning codes).
+const NOT_NAMES=new Set(['type','material','materials','unit','accept']);
+// The default face tags of a component's domain.
+const TAGS=new Set(['x0','x1','y0','y1','z0','z1','left','right','bottom','top']);
+/** In place: the names of feature f (as it was) in doc's named selections and physics entries follow its new name `to`:
+ * its name and the names under it ("via.z1" becomes "post.z1"; a layers side face "stack.oxide.via.x0" too), as keys of
+ * the maps that hold boundary or region names (prescribed_temperature, heat_source_density, supports, loads, ...) and as
+ * values (a conductor's region, a list of faces or ports, {"of": "via"}). A name that only shares its start ("via_2")
+ * is not the feature's, and a plain "via" stays when a selection of that name is there, as it then names the
+ * selection. The names under a feature follow its id, so they stay when it has an id of its own; a plain name stays
+ * when neither its id nor its region followed. The keys of a physics entry itself, the selections' own names, a
+ * string that is the value of a key naming the geometry ({"via.z0": "fixed"}: a setting) and the values under
+ * NOT_NAMES are left as they were. */
+function renameReferences(doc,f,to){
+ const from=f.name;if(from===to)return;
+ const comp=component(doc),selected=Object.hasOwn(comp.selections||{},from);
+ const idFollows=f.id===undefined||f.id===from,plain=!selected&&(f.region===undefined||idFollows&&f.region!==from);
+ const layered=new Map(comp.features.filter(g=>g.type==='layers').map(g=>[g.id??g.name,new Set((g.layers||[]).map(l=>l.name))]));
+ // a key that is a name of the geometry (a map's key: a face, a region, a selection), whose string value is a setting
+ const heads=new Set(['domain','background',...comp.features.flatMap(g=>[g.name,g.id??g.name])]),m=meshedNames(comp);
+ const geometric=k=>heads.has(k.split('.')[0])||TAGS.has(k)||m.regions.has(k)||m.selections.has(k);
+ const rename=n=>{
+  if(n===from)return plain?to:n;
+  if(!idFollows)return n;
+  if(n.startsWith(`${from}.`))return to+n.slice(from.length);
+  const p=n.split('.');        // <layers id>.<layer>.<footprint feature id>.<part>
+  if(p.length>3&&p[2]===from&&layered.get(p[0])?.has(p[1])){p[2]=to;return p.join('.');}
+  return n;
+ };
+ // keys: whether the keys of the objects below are names (a physics entry's maps), not a selector's own words
+ const walk=(x,keys,top=false)=>{
+  if(typeof x==='string')return rename(x);
+  if(Array.isArray(x))return x.map(v=>walk(v,keys));
+  if(!x||typeof x!=='object')return x;
+  const out={};
+  for(const [k,v] of Object.entries(x)){
+   const key=keys&&!top?rename(k):k,named=keys&&!top&&geometric(k);
+   out[key]=NOT_NAMES.has(k)||named&&typeof v==='string'?v:walk(v,keys);
+  }
+  return out;
+ };
+ for(const [n,sel] of Object.entries(comp.selections||{}))comp.selections[n]=walk(sel,false);
+ for(const [k,entry] of Object.entries(doc.physics||{}))if(entry&&typeof entry==='object'&&!Array.isArray(entry))doc.physics[k]=walk(entry,true,true);
 }
 /** The notice after deleting feature i of doc: "via deleted; Undo restores it.", and what went with it:
  * "via deleted, and its mesh control with it; Undo restores both." */
