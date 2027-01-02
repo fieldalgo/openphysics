@@ -809,18 +809,24 @@ What is solved when:
 
 The structure's summary has the largest displacement and von Mises stress at each of its times, the force on each support, and under `peak_von_mises_stress`
 the largest stress of all with its time and place. Its fields are kept at the times of `structure_time` only. If the largest
-stress comes at another time, the run finds out:
+stress may come at another time, the run looks for it, and says so when it finds one or cannot exclude one:
 
 - **At a study time without the structure.** The thermal stress is linear in the temperature, so at such a time it is at most that on the straight
   line between the neighbouring solved times plus the stress of the temperature's departure from that line. E α / (1 − 2ν) times the largest
-  departure stands for the second, an estimate that a sharp corner can exceed. While such a bound is above the largest stress found, the structure is solved at the time of the largest bound, at no more than three times. What
-  it gives is under `peak_search.checked`.
+  departure of each part stands for the second, an estimate that a sharp corner or a stiff part beside a hot one can exceed. While such a bound is above the largest stress found, the structure is solved at the time of the largest bound, at no more than three times, and beside the
+  largest of all at its two neighbours. What these give is under `peak_search.checked`. The times whose bound is then still more than 1 % above the largest stress found
+  are under `peak_search.not_excluded`, and `finished` is false.
 - **Between study times.** A parabola through the largest stress of each tetrahedron and its two neighbouring study times gives an estimate,
   `peak_search.between_study_times`. At the time the voltage is switched the stress has a corner, and no estimate is made.
 
-Where either is more than 1 % above the largest stress of the result, `W-PEAK-BETWEEN-TIMES` names the time to add. The parabola sees only what the
-study times hold: an error of long steps is told by `W-TIME-STEP`, and a second peak that three extra solves did not reach is not told.
+Where either is more than 1 % above the largest stress of the result, `W-PEAK-BETWEEN-TIMES` names the time to add. It also comes when the search did not finish, with the words that a larger
+stress *may* have been missed; often there is none, and only a run without `structure_time` can tell. The parabola sees only what the
+study times hold: an error of long steps is told by `W-TIME-STEP`, and a peak above the estimate of the bound is not told.
 To be sure, leave `structure_time` out.
+
+How often that fails was measured after a review had found silent misses in the first version: 48 models of three parts with random materials, 21 to 61 times and 200 random choices of 1 to 5
+`structure_time` each ([the model](../../../tests/simcase/transient_chain3d_cases.py)). Of these 9,600 searches the first version missed more than 1 % without a word in 85, this one in none. It
+said in 600 that a larger stress may have been missed; in 547 of them there was none. The stress reached at most 1.3 times the estimate of the bound.
 
 ### Results of a transient study
 

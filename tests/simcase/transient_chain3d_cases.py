@@ -86,3 +86,28 @@ def late_peak(times, off, h=steady.SIZES[1], structure_time=None):
     d["materials"]["plate"] = {**bar, "electrical_conductivity": f"{1e3 * SIGMA!r} S/m"}
     bar["youngs_modulus"] = f"{1e-3 * E!r} Pa"
     return d
+
+
+def three_parts(times, window, structure_time, parts, lengths, fixed="300 K"):
+    """Boxes in a row along x, 3 x 2 mm in section and ``lengths`` mm long, held at both ends; 20 mV across the y faces of the last
+    one. ``parts``: sigma, k, C, E and alpha of each, in SI."""
+    ends = [0, *(sum(lengths[:i + 1]) for i in range(len(lengths)))]
+    mm = {"ymin": 0, "ymax": 3, "zmin": 0, "zmax": 2}
+    units = {"electrical_conductivity": "S/m", "thermal_conductivity": "W/(m K)", "volumetric_heat_capacity": "J/(m^3 K)",
+             "youngs_modulus": "Pa", "linear_expansion_coefficient": "1/K"}
+    names = [f"p{i}" for i in range(len(parts))]
+    return {
+        "openphysics": "0.3/multiphysics.1", "name": "Parts in a row", "mesh": {"element_size": "1 mm"},
+        "geometry": {"version": 1, "components": {"c": {
+            "dimension": "3d", "length_unit": "mm", "domain": {"xmin": 0, "xmax": ends[-1], **mm}, "background": {"material": None},
+            "features": [{"name": n, "type": "box", "xmin": a, "xmax": b, **mm, "material": n} for n, a, b in zip(names, ends, ends[1:])]}}},
+        "materials": {n: {"poisson_ratio": 0.3, **{k: f"{v!r} {u}" for (k, u), v in zip(units.items(), part)}}
+                      for n, part in zip(names, parts)},
+        "physics": {"dc": {"type": "electric.steady3d", "prescribed_electric_potential": {f"{names[-1]}.y0": "20 mV", f"{names[-1]}.y1": "0 V"},
+                           "electric_potential_window": [f"{float(t)!r} s" for t in window]},
+                    "heat": {"type": "thermal.transient3d", "initial_temperature": "300 K", "prescribed_temperature": {"x1": fixed}},
+                    "structure": {"type": "mechanics.thermoelastic3d", "stress_free_temperature": "300 K",
+                                  "supports": {"x0": "fixed", "x1": "fixed"}}},
+        "couplings": {"joule_heat": {"from": "dc.joule_power_density", "to": "heat.heat_source_density", "transfer": "same_mesh"},
+                      "thermal_load": {"from": "heat.temperature", "to": "structure.temperature", "transfer": "same_mesh"}},
+        "study": {"type": "transient", "time": seconds(times), "structure_time": seconds(structure_time)}}
