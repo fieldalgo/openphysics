@@ -369,7 +369,7 @@ at the nodes and `solver`, as the engine reports its route:
 n the engine's count of its iterations.
 
 **The normal of a free-form face.** A plane, cylinder, cone, sphere or torus (version 16 section 17) gives its normal
-in closed form, fitted to the face's points. A free-form face (a spline surface, version 16 import) has none here: its
+in closed form, from the worker's values of that surface (below). A free-form face (a spline surface, version 16 import) has none here: its
 normal would come from a patch through the face's edge nodes, which order 1 does not have. At order 1 it takes the
 outward normal of the slave's face triangle, as a mesh with no CAD face under it does, with `W-CONTACT-P1-CURVED`
 (section 11.9). At order 2 it takes the normal of the slave's six-node face, which follows the CAD face where the study
@@ -381,18 +381,27 @@ worker's pairs of faces for every structural study with an interface in contact 
 contact triangle carries the pair of faces it lies on, and each point where the gap is weighed takes the normal of
 the CAD face of the slave face the engine made the point on (the engine names each point's face), never of the
 nearest face, and the point is not found again from its coordinates: on a curved six-node face its rim lies off the
-corner triangles. Each curved face is fitted on its own PLC vertices,
-which lie on it. A face whose fit cannot be used takes its triangles' outward normals instead, as a free-form face
-does, with `W-CONTACT-P1-CURVED` at order 1: a face with too few points for its surface (a small cone, sphere or torus
-on a coarse mesh), one whose fitted surface misses its points by more than 10⁻⁶ of the face's size (the points then
-lie on another surface; a true fit holds them to rounding), or one whose points do not fix its normal: moved by 10⁻⁶ of
-the face's size along their normals, in a few fixed patterns of signs, and fitted again, its normals at the points turn
-by more than 10⁻² rad (a first-order measure; a point where the surface has no normal of its own, a cone's apex, is not
-measured). Fits of CAD faces turn by far less: 2 × 10⁻⁵ rad on a 2 mm band of a cylinder of radius 20 mm, 10⁻⁵ on an
-arc of radius 5 m and width 10 mm, 1.7 × 10⁻⁴ on a fillet of radius 0.2 mm, 6 × 10⁻⁴ on a quarter cone at h 0.6 mm.
-The run is not refused for it. Why: one cylinder fitted to
-all the points of a pin in a blind hole (quarter model, h 2 mm) missed them by 9.2 mm and tilted the floor's normal by
-up to 86°; the run passed at order 1 with 22 GPa and a 0.028 mm overlap where about 20 MPa and none are right.
+corner triangles. Each curved face takes its normal in closed form from the worker's values of its surface: for a
+study with an interface in contact the worker's protocol 12 gives, beside each `contacts` entry's `faces`, a list
+`surfaces` as long (only for a pair whose state is `contact`), each item the pair's two surfaces:
+`{"kind": "cylinder", "origin_mm", "axis", "radius_mm", "outward"}`,
+`{"kind": "cone", "apex_mm", "axis", "half_angle_rad", "outward"}`,
+`{"kind": "sphere", "center_mm", "radius_mm", "outward"}`,
+`{"kind": "torus", "center_mm", "axis", "major_mm", "minor_mm", "outward"}`, or the kind alone for `plane`,
+`bspline` and `other`, in the placed model's coordinates, the kernel's values unrounded. `outward` is +1 where the body's outward normal points along the surface's
+reference normal (away from the axis of a cylinder or a cone, from the centre of a sphere, from the tube's centre
+circle of a torus) and −1 otherwise (a hole, a groove). The normal is that reference normal times `outward`; its sign
+is never turned towards the triangle. Where the surface has no normal (on an axis, at a cone's apex), or its normal at
+a point does not face the point's triangle (a sliver turned over, which the engine refuses), the point takes its
+triangle's outward normal. A face's values are used where every contact PLC vertex of that face lies within 10⁻⁶ of
+the face's size of its surface (the vertices lie on the CAD surface, to rounding); otherwise, and for a face the worker
+gives no values, the face takes its triangles' outward normals, as a free-form face does, with
+`W-CONTACT-P1-CURVED` at order 1. The run is not refused for it. This catches another face's surface given to a face
+whatever the mesh's size. Why: one cylinder fitted to all the points of a pin in a blind hole (quarter model, h 2 mm)
+missed them by 9.2 mm and tilted the floor's normal by up to 86°; the run passed at order 1 with 22 GPa and a 0.028 mm
+overlap where about 20 MPa and none are right. Surfaces fitted to the points were dropped for the worker's values: a
+torus through two circles of points is not fixed by them, and a fit that tilted such a torus's normals by 35° passed
+every check with a side force 20 % high.
 
 ### 11.6 Holding the bodies
 
@@ -535,19 +544,6 @@ only when the study solves a contact pair:
   - the conditions of section 11.5, as the engine checks them: each vertex's weighted gap is at least −10⁻⁹ of the
     largest displacement;
   - each group of bonded bodies balances its loads, reactions and contact forces within 10⁻⁹ of the run's forces;
-  - each point's normal, before the solve, as the engine asks it: a triangle does not follow its CAD face where the
-    normal given at one of its points leaves the engine's face normal there (the triangle's at order 1, the curved
-    six-node face's own at order 2) by more than 60°, the angles measured as `atan2(|a × b|, a · b)`, exact to
-    rounding near 0; where such triangles hold more than 5 % of a CAD face's contact area the run is refused with
-    `contact_mesh` (section 11.9), which asks for a smaller mesh size on that face. A few slivers at a cone's apex pass (a whole cone of half angle
-    16.7° at h 1.5 mm has triangles up to 77° off on 0.05 % of its face); a wrong surface's normal over a face does
-    not. A plane's points take the engine's face normal, so a plane is compared to rounding. What this catches: a
-    normal of another face, such as a cylinder's on a hole's floor (90°), the normals of one cylinder fitted to a pin's
-    wall and floor together (up to 67° on the floor), and a mesh far too coarse for its face. What it does not: a wrong
-    normal nearer its face than 60°, or beyond it on less than 5 % of the face. Such a normal comes only from a fit
-    given to the wrong face or a wrong fit, which section 11.5 rules out before: each point takes the fit of the face
-    the engine names, and a fit that misses its points or that its points do not fix is not used. The weighted gap is
-    measured along the normal the solve used, so a wrong normal passes it;
   - each pair's `force_n` equals `−∫ p n dA` of its own vertex pressures over the slave's contact faces as the solve
     used them, the pressure linear between the vertices and `n dA` each face's own: the flat triangles at order 1, the
     six-node faces at order 2 (curved where the study curves them), within the sum over the faces of
@@ -573,7 +569,6 @@ only when the study solves a contact pair:
 | `CAD_STRUCTURE` `reason` `contact_settle` | the engine does not settle where the contact presses within its limit; `params` `{"reason", "iterations"}` |
 | `CAD_STRUCTURE` `reason` `contact_kind` | a `thermo_structural` study with a contact pair it solves (section 11.4), before any solve, its heat part included; `params` `{"reason", "pairs"}`, `pairs` the contact tags it would solve |
 | `CAD_STRUCTURE` `reason` `contact_same_group` | before meshing, a pair in contact whose two bodies are also joined through bonded pairs (one group of bonded bodies, version 11 section 9), such as two blocks each bonded to one plate and in contact with each other; the engine solves a group as one body and cannot put it in contact with itself, and this version does not solve it; `params` `{"reason", "pair", "bodies", "bonded"}`: the contact tag, its slave and master, and the bonded pairs inside that group in the reply's order. A body the study leaves out (its `bodies`), and its bonded pairs, do not count. To do: set to `contact` or `separated` one of the bonded pairs that alone parts the two bodies, which the message names; where none does (they are joined more than one way, a ring), enough of those bonded pairs that they are no longer joined |
-| `CAD_STRUCTURE` `reason` `contact_mesh` | before the solve, the mesh does not follow a CAD face of a pair in contact: triangles with a point whose normal leaves the engine's face normal by more than 60° hold more than 5 % of that face's contact area (section 11.8); `params` `{"reason", "pair", "face", "angle_deg", "share"}`: the contact tag, the slave's CAD face, the largest such angle on it in degrees and that share of its contact area (0 to 1). To do: give that face a smaller mesh size |
 | `CAD_STRUCTURE` `reason` `contact_shared_edge` | after meshing, in a study listing its `bodies`: a pair in contact whose two bodies are in one part of the mesh, the engine's one body, because listed bodies not bonded to each other share mesh nodes where each meets a body the study leaves out (section 11.4); `params` `{"reason", "pair", "bodies", "joined", "left_out"}`: the contact tag, its slave and master, the pairs of listed bodies that share nodes only where they meet left-out bodies, in the model's order (`[[slave, master]]` where the pair's own bodies do; each other pair in the model's order), and the left-out bodies at those nodes in the model's order. To do: add the left-out bodies to the study's `bodies` and set the bond between them and one body of each pair in `joined` to `contact` or `separated` (adding them alone leads to `contact_same_group`) |
 | `CAD_STRUCTURE` `reason` `contact_memory` | section 11.10; `params` `{"reason", "unknowns", "contact_vertices", "need_mb", "limit_mb", "element_order"}`, and at order 2 also `"direct_mb"`, the factor's count rounded up, and, only where PyAMG is missing so that the iteration was not counted, `"iterative": "unavailable"` |
 | `CAD_STRUCTURE` `reason` `contact_time` | the contact solve stopped itself at the run's time left (section 11.10); `params` `{"reason", "duration_s", "sets", "unknowns"}`: the s it ran, the active sets it began and its unknowns |
