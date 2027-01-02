@@ -6,9 +6,11 @@ Pre-registered checks R1 to R7 (docs/packages/simcase/multiphysics_document.md).
 checked in test_multiphysics_sweep_resume.py; here it is the command, its refusals, and ``unfinished.json``."""
 import json
 import os
+import signal
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 import pytest
 
@@ -146,6 +148,48 @@ def test_r3_a_folder_that_a_process_solves_is_left_to_it(hold, model, tmp_path, 
         holding.kill()                                 # however it ends, the folder is free
         holding.communicate()
     assert command(path, out, "--resume") == 0
+
+
+def _workers_of(pid):
+    """The worker processes of a run, from /proc."""
+    found = []
+    for stat in Path("/proc").glob("[0-9]*/stat"):
+        try:
+            parent = int(stat.read_text().rpartition(")")[2].split()[1])
+            if parent == pid and b"spawn_main" in (stat.parent / "cmdline").read_bytes():
+                found.append(int(stat.parent.name))
+        except OSError:                                # it has ended
+            pass
+    return found
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="stops a process and reads /proc")
+def test_r3_a_worker_that_outlives_its_killed_run_keeps_the_folder(model, tmp_path, capsys):
+    """A worker in the middle of a long step ends only after it, and until then it can write."""
+    path, out = model(given=text("multiphysics_joule_thermoelastic_strip", "physics.dc.prescribed_electric_potential.right", "V",
+                                 [0.01 * k for k in range(1, 7)], mesh={"element_size": "0.04 mm"})), tmp_path / "out"
+    stopped = []
+    with subprocess.Popen([sys.executable, "-m", "simcase", "run", str(path), "-o", str(out), "-q", "--workers", "2"],
+                          env={**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)}) as running:
+        try:
+            end = time.monotonic() + 60
+            while not (out / "point_0000").exists() and time.monotonic() < end and running.poll() is None:
+                time.sleep(0.002)
+            stopped = _workers_of(running.pid)
+            for pid in stopped:
+                os.kill(pid, signal.SIGSTOP)
+        finally:
+            running.kill()
+    try:
+        assert stopped
+        _refused(path, out, "has not ended yet", capsys)
+    finally:
+        for pid in stopped:
+            os.kill(pid, signal.SIGCONT)
+    end = time.monotonic() + 30
+    while (code := command(path, out, "--resume")) == 1 and time.monotonic() < end:
+        time.sleep(0.05)
+    assert code == 0 and not (out / MARK).exists()
 
 
 def test_r3_a_document_without_a_sweep_has_nothing_to_go_on(model, tmp_path, capsys):

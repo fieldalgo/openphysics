@@ -436,7 +436,7 @@ def _nothing_left(args, doc, out) -> int:
     refused = [i for i, entry in enumerate(entries) if entry["status"] == "refused"]
     for i in refused:
         print(f"error: point {i} ({entries[i]['authored']}) refused: {entries[i]['message']}", file=sys.stderr)
-    print(f"{out} has every point of this sweep: nothing is left to solve, and nothing was changed")
+    print(f"{out} has every point of this sweep: nothing is left to solve")
     warned = any(d["severity"] == "warning" and d.get("acknowledged") is None for d in summary["diagnostics"])
     return 2 if refused else 3 if warned and args.strict else 0
 
