@@ -266,7 +266,7 @@ class Jobs:
     def _refuse_busy(self):
         """Refuse another run while as many threads work: a stopped one counts until it is out of the mesher."""
         if sum(j["status"] == "running" for j in self.jobs.values()) + len(self.given_up) >= MAX_RUNNING:
-            raise Refused(429, "Studio is still finishing the mesh of a run that was stopped; try again in a moment."
+            raise Refused(429, "Studio is still finishing the mesh of a run that was stopped, which can take half a minute; try again then."
                           if self.given_up else
                           f"Studio is already running {MAX_RUNNING} multiphysics models; wait for one to finish.")
 
@@ -283,6 +283,8 @@ class Jobs:
                 raise Stopped()
             job = self.jobs[job_id]
             if event["event"] == "physics_preparing":     # shown while it lasts; not one of the events a session file keeps
+                if job["stop"]:
+                    raise Stopped()
                 job["preparing"] = event["physics"]
                 return
             job.pop("preparing", None)
@@ -360,7 +362,7 @@ class Jobs:
             self._end(job_id, status="error", error={"physics": None, "message": str(exc)})
         except Exception as exc:
             with self.lock:
-                solving = self.jobs[job_id]["solving"]
+                solving = self.jobs.get(job_id, {}).get("solving")          # a stopped run may be gone from the list
             error = {"physics": solving}
             if isinstance(exc, multiphysics.LoopNotConverged):
                 error.update(message=str(exc), code="E-LOOP-DIVERGED", residuals=list(map(float, exc.history)),
