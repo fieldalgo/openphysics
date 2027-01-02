@@ -1802,6 +1802,478 @@
     }
    ],
    "conditions": []
+  },
+  "l_wrap": {
+   "format": "openphysics-cad",
+   "version": 5,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 16,
+   "workplanes": [
+    {
+     "id": "wp8",
+     "on_face": "body3/extrude2/sketch1/end",
+     "offset": 0
+    }
+   ],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        0.2,
+        -0.1
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        10.35,
+        0.45
+       ]
+      },
+      {
+       "id": "c",
+       "xy": [
+        9.7,
+        5.15
+       ]
+      },
+      {
+       "id": "d",
+       "xy": [
+        -0.25,
+        4.6
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "bottom",
+       "start": "a",
+       "end": "b"
+      },
+      {
+       "id": "right",
+       "start": "b",
+       "end": "c"
+      },
+      {
+       "id": "top",
+       "start": "c",
+       "end": "d"
+      },
+      {
+       "id": "left",
+       "start": "d",
+       "end": "a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "origin",
+       "kind": "origin",
+       "point": "a"
+      },
+      {
+       "id": "align-bottom",
+       "kind": "horizontal",
+       "line": "bottom"
+      },
+      {
+       "id": "align-right",
+       "kind": "vertical",
+       "line": "right"
+      },
+      {
+       "id": "align-top",
+       "kind": "horizontal",
+       "line": "top"
+      },
+      {
+       "id": "align-left",
+       "kind": "vertical",
+       "line": "left"
+      },
+      {
+       "id": "width",
+       "kind": "length",
+       "line": "bottom",
+       "value": 10
+      },
+      {
+       "id": "height",
+       "kind": "length",
+       "line": "right",
+       "value": 5
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "depth": 5,
+     "flip": false
+    },
+    {
+     "op": "sketch",
+     "id": "sketch5",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "b-a",
+       "xy": [
+        0.2,
+        4.9
+       ]
+      },
+      {
+       "id": "b-b",
+       "xy": [
+        10.35,
+        5.45
+       ]
+      },
+      {
+       "id": "b-c",
+       "xy": [
+        9.7,
+        10.15
+       ]
+      },
+      {
+       "id": "b-d",
+       "xy": [
+        -0.25,
+        9.6
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "b-bottom",
+       "start": "b-a",
+       "end": "b-b"
+      },
+      {
+       "id": "b-right",
+       "start": "b-b",
+       "end": "b-c"
+      },
+      {
+       "id": "b-top",
+       "start": "b-c",
+       "end": "b-d"
+      },
+      {
+       "id": "b-left",
+       "start": "b-d",
+       "end": "b-a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "b-x0",
+       "kind": "coordinate",
+       "point": "b-a",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "b-y0",
+       "kind": "coordinate",
+       "point": "b-a",
+       "axis": "y",
+       "value": 5
+      },
+      {
+       "id": "b-align-bottom",
+       "kind": "horizontal",
+       "line": "b-bottom"
+      },
+      {
+       "id": "b-align-right",
+       "kind": "vertical",
+       "line": "b-right"
+      },
+      {
+       "id": "b-align-top",
+       "kind": "horizontal",
+       "line": "b-top"
+      },
+      {
+       "id": "b-align-left",
+       "kind": "vertical",
+       "line": "b-left"
+      },
+      {
+       "id": "b-width",
+       "kind": "length",
+       "line": "b-bottom",
+       "value": 10
+      },
+      {
+       "id": "b-height",
+       "kind": "length",
+       "line": "b-right",
+       "value": 5
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude6",
+     "sketch": "sketch5",
+     "body": "body8",
+     "operation": "new",
+     "depth": 5,
+     "flip": false
+    },
+    {
+     "op": "sketch",
+     "id": "sketch9",
+     "plane": "wp8",
+     "points": [
+      {
+       "id": "c-a",
+       "xy": [
+        0.4,
+        -0.2
+       ]
+      },
+      {
+       "id": "c-b",
+       "xy": [
+        15.7,
+        0.9
+       ]
+      },
+      {
+       "id": "c-c",
+       "xy": [
+        14.4,
+        10.3
+       ]
+      },
+      {
+       "id": "c-d",
+       "xy": [
+        -0.5,
+        9.2
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "c-bottom",
+       "start": "c-a",
+       "end": "c-b"
+      },
+      {
+       "id": "c-right",
+       "start": "c-b",
+       "end": "c-c"
+      },
+      {
+       "id": "c-top",
+       "start": "c-c",
+       "end": "c-d"
+      },
+      {
+       "id": "c-left",
+       "start": "c-d",
+       "end": "c-a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "c-x0",
+       "kind": "coordinate",
+       "point": "c-a",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "c-y0",
+       "kind": "coordinate",
+       "point": "c-a",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "c-align-bottom",
+       "kind": "horizontal",
+       "line": "c-bottom"
+      },
+      {
+       "id": "c-align-right",
+       "kind": "vertical",
+       "line": "c-right"
+      },
+      {
+       "id": "c-align-top",
+       "kind": "horizontal",
+       "line": "c-top"
+      },
+      {
+       "id": "c-align-left",
+       "kind": "vertical",
+       "line": "c-left"
+      },
+      {
+       "id": "c-width",
+       "kind": "length",
+       "line": "c-bottom",
+       "value": 15
+      },
+      {
+       "id": "c-height",
+       "kind": "length",
+       "line": "c-right",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude10",
+     "sketch": "sketch9",
+     "body": "body12",
+     "operation": "new",
+     "depth": 5,
+     "flip": false
+    },
+    {
+     "op": "sketch",
+     "id": "sketch13",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "d-a",
+       "xy": [
+        10.2,
+        -0.1
+       ]
+      },
+      {
+       "id": "d-b",
+       "xy": [
+        15.35,
+        0.45
+       ]
+      },
+      {
+       "id": "d-c",
+       "xy": [
+        14.7,
+        10.15
+       ]
+      },
+      {
+       "id": "d-d",
+       "xy": [
+        9.75,
+        9.6
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "d-bottom",
+       "start": "d-a",
+       "end": "d-b"
+      },
+      {
+       "id": "d-right",
+       "start": "d-b",
+       "end": "d-c"
+      },
+      {
+       "id": "d-top",
+       "start": "d-c",
+       "end": "d-d"
+      },
+      {
+       "id": "d-left",
+       "start": "d-d",
+       "end": "d-a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "d-x0",
+       "kind": "coordinate",
+       "point": "d-a",
+       "axis": "x",
+       "value": 10
+      },
+      {
+       "id": "d-y0",
+       "kind": "coordinate",
+       "point": "d-a",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "d-align-bottom",
+       "kind": "horizontal",
+       "line": "d-bottom"
+      },
+      {
+       "id": "d-align-right",
+       "kind": "vertical",
+       "line": "d-right"
+      },
+      {
+       "id": "d-align-top",
+       "kind": "horizontal",
+       "line": "d-top"
+      },
+      {
+       "id": "d-align-left",
+       "kind": "vertical",
+       "line": "d-left"
+      },
+      {
+       "id": "d-width",
+       "kind": "length",
+       "line": "d-bottom",
+       "value": 5
+      },
+      {
+       "id": "d-height",
+       "kind": "length",
+       "line": "d-right",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude14",
+     "sketch": "sketch13",
+     "body": "body12",
+     "operation": "join",
+     "depth": 5,
+     "flip": false
+    }
+   ],
+   "conditions": []
   }
  },
  "cases": [
@@ -3655,6 +4127,544 @@
    ],
    "title": "The listed bodies against each listed alone on the same model: equal at rounding",
    "expect_text": "On the same model, so on the same mesh, a study listing bodies not joined to each other must give, body by body, what the study listing that body alone gives: each body's displacement at every node (vertices and, at order 2, edge nodes, matched by place), its von Mises stress in every tetrahedron, its strain energy and the reaction of each support on it, within 1e-10 of the largest (rounding); neither the mesh size nor the order enters. Each block is held at its outer face and loaded by 1 MPa on its top, each with a condition of its own (a condition on listed and left-out bodies is refused, version 16 section 18.4); order 1, 2 and 2 curved at h 2.5 mm. Three layouts: LS1's pair; LS5's blocks meeting at one point; and four blocks on a 20 x 20 mm plate, neighbours separated, all four meeting along one vertical edge and at one point on the plate, the plate left out. And LS1's pair's natural frequencies at order 1 and 2: the six of the pair are the three of P alone and the three of Q alone together, each within 1e-10, or 100 times the records' relative_rounding where that is larger."
+  },
+  {
+   "id": "LS7",
+   "status": "registered",
+   "registered_against": "main bceb81a425",
+   "steps": [
+    {
+     "op": "start",
+     "fixture": "l_wrap"
+    },
+    {
+     "op": "set_material",
+     "body": "body3",
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "density": 7850.0
+    },
+    {
+     "op": "set_material",
+     "body": "body8",
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "density": 7850.0
+    },
+    {
+     "op": "set_material",
+     "body": "body12",
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "density": 7850.0
+    },
+    {
+     "op": "set_interface",
+     "bodies": [
+      "body8",
+      "body3"
+     ],
+     "state": "separated"
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "faces": [
+      "body3/extrude2/sketch1/side/bottom"
+     ],
+     "kelvin": 400.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed_temperature",
+     "faces": [
+      "body8/extrude6/sketch5/side/b-top"
+     ],
+     "kelvin": 300.0
+    },
+    {
+     "op": "run",
+     "label": "heat-o1-h4",
+     "study": {
+      "kind": "steady_heat",
+      "element_order": 1
+     },
+     "h_mm": 4.0,
+     "expect": {
+      "mean_difference": {
+       "bodies": [
+        "body3",
+        "body8"
+       ],
+       "value": 64.25529987822279,
+       "tol": {
+        "rel": 0.104
+       }
+      }
+     }
+    },
+    {
+     "op": "run",
+     "label": "heat-o1",
+     "study": {
+      "kind": "steady_heat",
+      "element_order": 1
+     },
+     "h_mm": 2.0,
+     "expect": {
+      "mean_difference": {
+       "bodies": [
+        "body3",
+        "body8"
+       ],
+       "value": 64.25529987822279,
+       "tol": {
+        "rel": 0.033
+       }
+      }
+     }
+    },
+    {
+     "op": "run",
+     "label": "heat-o2",
+     "study": {
+      "kind": "steady_heat",
+      "element_order": 2
+     },
+     "h_mm": 2.0,
+     "expect": {
+      "mean_difference": {
+       "bodies": [
+        "body3",
+        "body8"
+       ],
+       "value": 64.25529987822279,
+       "tol": {
+        "rel": 0.01
+       }
+      }
+     }
+    },
+    {
+     "op": "set_interface",
+     "bodies": [
+      "body8",
+      "body3"
+     ],
+     "state": "bonded"
+    },
+    {
+     "op": "run",
+     "label": "bonded-heat-o1-h4",
+     "study": {
+      "kind": "steady_heat",
+      "element_order": 1
+     },
+     "h_mm": 4.0,
+     "expect": {
+      "mean_difference": {
+       "bodies": [
+        "body3",
+        "body8"
+       ],
+       "value": 45.65327578456083,
+       "tol": {
+        "rel": 0.076
+       }
+      }
+     }
+    },
+    {
+     "op": "run",
+     "label": "bonded-heat-o1",
+     "study": {
+      "kind": "steady_heat",
+      "element_order": 1
+     },
+     "h_mm": 2.0,
+     "expect": {
+      "mean_difference": {
+       "bodies": [
+        "body3",
+        "body8"
+       ],
+       "value": 45.65327578456083,
+       "tol": {
+        "rel": 0.058
+       }
+      }
+     }
+    },
+    {
+     "op": "run",
+     "label": "bonded-heat-o2",
+     "study": {
+      "kind": "steady_heat",
+      "element_order": 2
+     },
+     "h_mm": 2.0,
+     "expect": {
+      "mean_difference": {
+       "bodies": [
+        "body3",
+        "body8"
+       ],
+       "value": 45.65327578456083,
+       "tol": {
+        "rel": 0.023
+       }
+      }
+     }
+    }
+   ],
+   "title": "Two separated blocks wrapped by a third on two sides: steady heat through the third only",
+   "expect_text": "A steel block P (body3, x 0 to 10, y 0 to 5, z 0 to 5 mm) and a steel block Q (body8, y 5 to 10 mm) side by side, separated from each other (the interface listed as (Q, P)), and a steel body E (body12) that wraps both: a slab z 5 to 10 mm over x 0 to 15 mm and a block x 10 to 15 mm under it, bonded to both, so P and Q meet E along the two edges x = 10 mm and z = 5 mm of their shared face. No body list: every body is solved. On main bceb81a425 the split leaves a triangle in the corner of that face whose three nodes are all E's, and the run ends with CAD_HEAT (tetrahedral mesh contract violated): a heat run at h 20, 10, 7, 6, 4, 3, 2 and 1.5 mm (it solves at 5, 2.5 and 1.25 mm), and heat, structural and modes runs alike at h 2 mm. Steady heat, conductivity 10 W/m/K, P's face y = 0 at 400 K and Q's face y = 10 mm at 300 K, the rest insulated: order 1 at h 4 and 2 mm and order 2 at h 2 mm. Separated, heat passes from P to Q through E only: the volume mean temperature of P minus Q's within its gate of the independent solver's 64.2553 K (P and Q's shared face split but on its edges; order 2 at h 0.83 mm); each gate is twice the solver's own change at the run's order from h 2.5 to 1.25 mm (from 5 to 2.5 mm for the run at h 4 mm), at least 1 %: 3.3 % at order 1 (10.4 % at h 4 mm), 1 % at order 2. Bonded, the same runs give the solver's bonded 45.6533 K within 5.8 % (7.6 % at h 4 mm) and 2.3 %: the two answers' gates are far apart."
+  },
+  {
+   "id": "LS8",
+   "status": "registered",
+   "registered_against": "main bceb81a425",
+   "steps": [
+    {
+     "op": "start",
+     "fixture": "l_wrap"
+    },
+    {
+     "op": "set_material",
+     "body": "body3",
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "density": 7850.0
+    },
+    {
+     "op": "set_material",
+     "body": "body8",
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "density": 7850.0
+    },
+    {
+     "op": "set_material",
+     "body": "body12",
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "density": 7850.0
+    },
+    {
+     "op": "set_interface",
+     "bodies": [
+      "body8",
+      "body3"
+     ],
+     "state": "separated"
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed",
+     "faces": [
+      "body12/extrude10/sketch9/end"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "pressure",
+     "faces": [
+      "body3/extrude2/sketch1/side/bottom"
+     ],
+     "pa": -1000000.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "pressure",
+     "faces": [
+      "body8/extrude6/sketch5/side/b-top"
+     ],
+     "pa": -1000000.0
+    },
+    {
+     "op": "run",
+     "label": "statics-o1",
+     "study": {
+      "kind": "structural",
+      "element_order": 1
+     },
+     "h_mm": 2.0,
+     "expect": {
+      "opening": {
+       "bodies": [
+        "body3",
+        "body8"
+       ],
+       "axis": 1,
+       "at_mm": 5.0,
+       "value": 1.412456084254876e-07,
+       "tol": {
+        "rel": 0.641
+       }
+      },
+      "energy_total": {
+       "value": 4.352185610344522e-06,
+       "tol": {
+        "rel": 0.521
+       }
+      }
+     }
+    },
+    {
+     "op": "run",
+     "label": "statics-o2",
+     "study": {
+      "kind": "structural",
+      "element_order": 2
+     },
+     "h_mm": 2.0,
+     "expect": {
+      "opening": {
+       "bodies": [
+        "body3",
+        "body8"
+       ],
+       "axis": 1,
+       "at_mm": 5.0,
+       "value": 1.412456084254876e-07,
+       "tol": {
+        "rel": 0.169
+       }
+      },
+      "energy_total": {
+       "value": 4.352185610344522e-06,
+       "tol": {
+        "rel": 0.124
+       }
+      }
+     }
+    },
+    {
+     "op": "set_interface",
+     "bodies": [
+      "body8",
+      "body3"
+     ],
+     "state": "bonded"
+    },
+    {
+     "op": "run",
+     "label": "bonded-statics-o1",
+     "study": {
+      "kind": "structural",
+      "element_order": 1
+     },
+     "h_mm": 2.0,
+     "expect": {
+      "opening": {
+       "bodies": [
+        "body3",
+        "body8"
+       ],
+       "axis": 1,
+       "at_mm": 5.0,
+       "value": 0.0,
+       "tol": {
+        "of_umax": 1e-09
+       }
+      },
+      "energy_total": {
+       "value": 1.065943756384807e-06,
+       "tol": {
+        "rel": 0.205
+       }
+      }
+     }
+    },
+    {
+     "op": "run",
+     "label": "bonded-statics-o2",
+     "study": {
+      "kind": "structural",
+      "element_order": 2
+     },
+     "h_mm": 2.0,
+     "expect": {
+      "opening": {
+       "bodies": [
+        "body3",
+        "body8"
+       ],
+       "axis": 1,
+       "at_mm": 5.0,
+       "value": 0.0,
+       "tol": {
+        "of_umax": 1e-09
+       }
+      },
+      "energy_total": {
+       "value": 1.065943756384807e-06,
+       "tol": {
+        "rel": 0.022
+       }
+      }
+     }
+    }
+   ],
+   "title": "Two separated blocks wrapped by a third on two sides: pulled apart, they open",
+   "expect_text": "A steel block P (body3, x 0 to 10, y 0 to 5, z 0 to 5 mm) and a steel block Q (body8, y 5 to 10 mm) side by side, separated from each other (the interface listed as (Q, P)), and a steel body E (body12) that wraps both: a slab z 5 to 10 mm over x 0 to 15 mm and a block x 10 to 15 mm under it, bonded to both, so P and Q meet E along the two edges x = 10 mm and z = 5 mm of their shared face. No body list: every body is solved. On main bceb81a425 the split leaves a triangle in the corner of that face whose three nodes are all E's, and the run ends with CAD_HEAT (tetrahedral mesh contract violated): a heat run at h 20, 10, 7, 6, 4, 3, 2 and 1.5 mm (it solves at 5, 2.5 and 1.25 mm), and heat, structural and modes runs alike at h 2 mm. Linear statics, E's top (z = 10 mm) held, P's face y = 0 and Q's face y = 10 mm pulled outward by 1 MPa (a pressure of -1 MPa), order 1 and 2 at h 2 mm. Separated, the pair opens: the mean y displacement of Q's face y = 5 mm minus P's within its gate of the solver's 1.41246e-7 m, and the model's strain energy of its 4.35219e-6 J; gates as LS7's (the opening's edges are singular, so they are wide at order 1: opening 64.1 % and 16.9 %, energy 52.1 % and 12.4 %). Bonded, the opening is zero (at most 1e-9 of the largest |u|, the two faces being one) and the energy the solver's bonded 1.06594e-6 J within 20.5 % and 2.2 %."
+  },
+  {
+   "id": "LS9",
+   "status": "registered",
+   "registered_against": "main bceb81a425",
+   "steps": [
+    {
+     "op": "start",
+     "fixture": "l_wrap"
+    },
+    {
+     "op": "set_material",
+     "body": "body3",
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "density": 7850.0
+    },
+    {
+     "op": "set_material",
+     "body": "body8",
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "density": 7850.0
+    },
+    {
+     "op": "set_material",
+     "body": "body12",
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "density": 7850.0
+    },
+    {
+     "op": "set_interface",
+     "bodies": [
+      "body8",
+      "body3"
+     ],
+     "state": "separated"
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed",
+     "faces": [
+      "body12/extrude10/sketch9/end"
+     ]
+    },
+    {
+     "op": "run",
+     "label": "modes-o1",
+     "study": {
+      "kind": "modes",
+      "count": 6,
+      "element_order": 1
+     },
+     "h_mm": 2.0,
+     "expect": {
+      "frequencies": {
+       "values": [
+        52245.35395170982,
+        61962.37911364065,
+        68519.47392333076,
+        75219.11807759416,
+        105230.92946938654,
+        128041.36842905798
+       ],
+       "tol": {
+        "rel": 0.401
+       }
+      }
+     }
+    },
+    {
+     "op": "run",
+     "label": "modes-o2",
+     "study": {
+      "kind": "modes",
+      "count": 6,
+      "element_order": 2
+     },
+     "h_mm": 2.0,
+     "expect": {
+      "frequencies": {
+       "values": [
+        52245.35395170982,
+        61962.37911364065,
+        68519.47392333076,
+        75219.11807759416,
+        105230.92946938654,
+        128041.36842905798
+       ],
+       "tol": {
+        "rel": 0.065
+       }
+      }
+     }
+    },
+    {
+     "op": "set_interface",
+     "bodies": [
+      "body8",
+      "body3"
+     ],
+     "state": "bonded"
+    },
+    {
+     "op": "run",
+     "label": "bonded-modes-o1",
+     "study": {
+      "kind": "modes",
+      "count": 6,
+      "element_order": 1
+     },
+     "h_mm": 2.0,
+     "expect": {
+      "frequencies": {
+       "values": [
+        53895.013519841996,
+        62009.416702172624,
+        70049.90960382973,
+        128011.46425024037,
+        135678.52257370157,
+        138747.55915925035
+       ],
+       "tol": {
+        "rel": 0.183
+       }
+      }
+     }
+    },
+    {
+     "op": "run",
+     "label": "bonded-modes-o2",
+     "study": {
+      "kind": "modes",
+      "count": 6,
+      "element_order": 2
+     },
+     "h_mm": 2.0,
+     "expect": {
+      "frequencies": {
+       "values": [
+        53895.013519841996,
+        62009.416702172624,
+        70049.90960382973,
+        128011.46425024037,
+        135678.52257370157,
+        138747.55915925035
+       ],
+       "tol": {
+        "rel": 0.011
+       }
+      }
+     }
+    }
+   ],
+   "title": "Two separated blocks wrapped by a third on two sides: their natural frequencies",
+   "expect_text": "A steel block P (body3, x 0 to 10, y 0 to 5, z 0 to 5 mm) and a steel block Q (body8, y 5 to 10 mm) side by side, separated from each other (the interface listed as (Q, P)), and a steel body E (body12) that wraps both: a slab z 5 to 10 mm over x 0 to 15 mm and a block x 10 to 15 mm under it, bonded to both, so P and Q meet E along the two edges x = 10 mm and z = 5 mm of their shared face. No body list: every body is solved. On main bceb81a425 the split leaves a triangle in the corner of that face whose three nodes are all E's, and the run ends with CAD_HEAT (tetrahedral mesh contract violated): a heat run at h 20, 10, 7, 6, 4, 3, 2 and 1.5 mm (it solves at 5, 2.5 and 1.25 mm), and heat, structural and modes runs alike at h 2 mm. Natural frequencies, E's top held, six modes, order 1 and 2 at h 2 mm. Separated, each within its gate of the solver's 52245.4, 61962.4, 68519.5, 75219.1, 105231 and 128041 Hz (gates as LS7's, the largest over the six modes: 40.1 % at order 1, 6.5 % at order 2). Bonded, the solver's bonded 53895.0, 62009.4, 70049.9, 128011, 135679 and 138748 Hz within 18.3 % and 1.1 %: at order 2 modes 4 and 5, the pair's, lie far outside the other state's gates."
   }
  ]
 }
