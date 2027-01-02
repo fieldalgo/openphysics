@@ -77,10 +77,11 @@ def l_layout(kind, order=1):
     return dict(doc, conditions=conds, studies=[study])
 
 
-def band(state, kind="structural", listed=True, held=True):
+def band(state, kind="structural", listed=True, held=True, order=1):
     """The band: p body3, q body6, r body9 in a row, e body12 and f body15 beside them; (q, p) in ``state``, the rest
     bonded; p's y = 0 face held, symmetry on p, q and r's z = 0 faces, 1 MPa on r's far face, and with ``held`` dx = 0
-    on q and r's tops (nothing else holds them along x)."""
+    on q and r's tops (nothing else holds them along x); a thermo_structural study also holds r's far face and puts
+    p's y = 0 face at 300 K and r's far face at 350 K, from a reference of 300 K."""
     boxes = {"body3": (0, 0, 10, 5), "body6": (0, 5, 10, 10), "body9": (0, 10, 10, 15), "body12": (10, 0, 15, 15),
              "body15": (-5, 0, 0, 15)}
     cmds = []
@@ -99,9 +100,14 @@ def band(state, kind="structural", listed=True, held=True):
              dict(id="bc81", kind="symmetry", faces=face(p, 2, 0.0) + face(q, 2, 0.0) + face(r, 2, 0.0), unresolved=[])]
     if kind == "structural":
         conds.append(dict(id="bc82", kind="pressure", pa=1e6, faces=face(r, 1, 15.0), unresolved=[]))
+    if kind == "thermo_structural":
+        conds += [dict(id="bc86", kind="fixed", faces=face(r, 1, 15.0), unresolved=[]),
+                  dict(id="bc84", kind="fixed_temperature", kelvin=300.0, faces=face(p, 1, 0.0), unresolved=[]),
+                  dict(id="bc85", kind="fixed_temperature", kelvin=350.0, faces=face(r, 1, 15.0), unresolved=[])]
     if held:
         conds.append(dict(id="bc83", kind="displacement", dx=0, faces=face(q, 2, 5.0) + face(r, 2, 5.0), unresolved=[]))
-    study = dict(id="study99", name="S", kind=kind, **(dict(count=3) if kind == "modes" else {}), element_order=1,
+    study = dict(id="study99", name="S", kind=kind, **(dict(count=3) if kind == "modes" else {}),
+                 **(dict(reference_kelvin=300.0) if kind == "thermo_structural" else {}), element_order=order,
                  **(dict(bodies=[p, q, r]) if listed else {}))
     return dict(doc, conditions=conds, studies=[study])
 
@@ -212,3 +218,16 @@ def test_the_same_contact_left_free_along_x_is_refused_as_free(native):
     out = _run(band("contact", held=False), 12.0)
     assert out.get("code") == "CAD_STRUCTURE_ANCHOR", out
     assert out["params"]["reason"] == "contact_free" and out["params"]["bodies"] == ["body6", "body9"]
+
+
+@pytest.mark.parametrize("order", [1, 2])
+def test_the_heat_of_a_listed_thermo_structural_study_warns_from_the_whole_mesh(native, order):
+    """Section 16, counted on the mesh each part solves on: with p, q and r listed the structure is solved on the
+    listed mesh, which parts the p|q face (share 0), but the heat on the whole mesh, where at h 12 mm the face is glued
+    whole (share 1). The record warns once for the pair, with the larger share; before, only the listed mesh was
+    counted and no warning was given."""
+    out = _run(band("separated", "thermo_structural", order=order), 12.0)
+    assert out.get("ok"), {k: out.get(k) for k in ("code", "params", "refused")}
+    got = _coarse(out)
+    assert [w["params"]["pair"] for w in got] == ["~body3|body6"], got
+    assert got[0]["params"]["share"] == pytest.approx(1.0, abs=1e-9)
