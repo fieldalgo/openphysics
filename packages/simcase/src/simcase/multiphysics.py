@@ -1168,7 +1168,7 @@ def run(doc, verbose: bool = True, *, on_event=None, on_result=None, outdir=None
     say("solve order: " + " -> ".join("[" + ", ".join(g) + "]" if len(g) > 1 else g[0] for g in order))
     outputs, results, records, histories, timings = {}, {}, {}, [], {}
     used_again: set = set()
-    ahead = _look_ahead(doc, order, _kept)
+    ahead = _look_ahead(doc, order, _kept, emit)
     for group in order:
         held = None if _kept is None else _kept["groups"].get(tuple(group))
         if held is not None and not _still(doc, group, held, edges, used_again):
@@ -1221,10 +1221,11 @@ def run(doc, verbose: bool = True, *, on_event=None, on_result=None, outdir=None
     return MultiphysicsRunResult(doc, order, results, records, histories, timings, log)
 
 
-def _look_ahead(doc, order, kept) -> dict:
+def _look_ahead(doc, order, kept, emit) -> dict:
     """``{name: (state, its warnings, seconds)}``: the entries whose kind has a ``before`` are prepared and asked before anything
-    is solved, so that a refusal that the mesh alone decides does not come after minutes of solving. Left out is what an
-    earlier point of a sweep has solved on this mesh."""
+    is solved, so that a refusal that the mesh alone decides does not come after minutes of solving. The refusal is
+    told as one in the entry's turn is, after the event that the entry began; what fails without being a refusal is left to that
+    turn. Left out is what an earlier point of a sweep has solved on this mesh."""
     from .engine_warnings import _HOOK
     from .registry import kind_of_type
     ahead = {}
@@ -1241,11 +1242,14 @@ def _look_ahead(doc, order, kept) -> dict:
             try:
                 state = hook.prepare(doc, name)
                 hook.before(state)
-            except Exception as exc:                   # noqa: BLE001
+            except ValueError as exc:                  # a refusal; DocumentError is one
                 refused = exc
+            except Exception:                          # noqa: BLE001
+                continue
             finally:
                 _HOOK.close()
             if refused is not None:
+                emit({"event": "loop_started", "physics": list(group)} if len(group) > 1 else {"event": "physics_started", "physics": name})
                 with collecting(doc.views[name], name):
                     _tell_again(told)
                 raise refused
