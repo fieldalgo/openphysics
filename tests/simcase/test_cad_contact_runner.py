@@ -260,6 +260,8 @@ class Record:
         self.edges = T.arr(f["quadratic_edges"], "<u4", 2).astype(np.int64) if "quadratic_edges" in f else None
         self.all_nodes = self.nodes if self.edges is None else np.vstack(
             [self.nodes, 0.5 * (self.nodes[self.edges[:, 0]] + self.nodes[self.edges[:, 1]])])
+        # element_shape curved (version 16 section 17): the edge nodes where the solve put them, on the CAD faces
+        self.edge_nodes = T.arr(f["edge_nodes_m"], "<f8", 3) if "edge_nodes_m" in f else None
         self.edge_of = None if self.edges is None else {
             (int(min(a, b)), int(max(a, b))): len(self.nodes) + k for k, (a, b) in enumerate(self.edges)}
         self.values = record["values"]
@@ -660,31 +662,37 @@ def every_contact_run(judge, rec, label, step=None):
     for tag, c in rec.contacts.items():
         tris, opposite = rec.slave_triangles(tag)
         n = outward(rec.nodes, tris, opposite)
-        q = rec.nodes[tris]
-        area = 0.5 * np.linalg.norm(np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0]), axis=1)
         pv = np.zeros(len(rec.nodes))
         pv[rec.fields[tag]["nodes"]] = rec.fields[tag]["pressure"]
-        got = -np.sum((area * pv[tris].mean(axis=1))[:, None] * n, axis=0)
         step = step or {}
         surfaces = step.get("surfaces", [])
         which, delta = _on_surfaces(rec.nodes, tris, n, surfaces)
+        if rec.edge_nodes is not None:
+            # curved order 2: the six-node faces the solve used (section 11.8), their own normal at each point
+            got, pressure_n, delta = _six_node_force(rec, tris, n, pv, surfaces, which, delta)
+            where = "the six-node slave faces the solve used (curved, the pressure linear over each)"
+        else:
+            q = rec.nodes[tris]
+            area = 0.5 * np.linalg.norm(np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0]), axis=1)
+            got = -np.sum((area * pv[tris].mean(axis=1))[:, None] * n, axis=0)
+            pressure_n = float(np.sum(area * pv[tris].mean(axis=1)))      # the integral of p over the triangles
+            where = "the slave triangles with each triangle's normal"
         worst = float(delta.max()) if len(delta) else 0.0
-        pressure_n = float(np.sum(area * pv[tris].mean(axis=1)))          # the integral of p over the triangles
-        curved = (step.get("study") or {}).get("element_shape") == "curved"
-        factor = 2 * math.sin(worst / 2) + ((1 - math.cos(worst)) if curved else 0.0)
+        factor = 2 * math.sin(worst / 2)
         scale = max(float(c["normal_force_n"]), float(np.linalg.norm(c["force_n"])), 1e-300)
         gate = max(1e-9 * scale, factor * pressure_n)
-        extra = ", plus 1 - cos(delta) for curved elements' area" if curved else ""
         off = float(np.linalg.norm(got - np.asarray(c["force_n"], float)))
         judge.check(f"{label} {tag} force from pressure", off <= gate,
-                    f"-sum p n dA over the slave triangles with each triangle's normal {got.tolist()} N, force_n "
-                    f"{c['force_n']} N, apart by {off:.6e} N (gate {gate:.6e} N: 2 sin(delta / 2) of the pressure's "
-                    f"integral {pressure_n:.6e} N{extra}"
-                    f", delta {math.degrees(worst):.3f} deg the largest angle between a triangle's normal and the true "
-                    "normal of its face; at least 1e-9 of the force)")
+                    f"-integral p n dA over {where} {got.tolist()} N, force_n {c['force_n']} N, apart by {off:.6e} N "
+                    f"(gate {gate:.6e} N: 2 sin(delta / 2) of the pressure's integral {pressure_n:.6e} N, delta "
+                    f"{math.degrees(worst):.3f} deg the largest angle between the face's normal and the true normal; "
+                    "at least 1e-9 of the force)")
         if surfaces:
             # the record's force against the pressure integrated with the faces' true normals (known in closed form)
-            true = _true_normal_force(rec.nodes, tris, n, pv, surfaces, which)
+            if rec.edge_nodes is not None:
+                true = _six_node_force(rec, tris, n, pv, surfaces, which, delta, true_normal=True)[0]
+            else:
+                true = _true_normal_force(rec.nodes, tris, n, pv, surfaces, which)
             tol = max(1e-9 * scale, (1 - math.cos(worst)) * pressure_n)
             off = float(np.linalg.norm(true - np.asarray(c["force_n"], float)))
             judge.check(f"{label} {tag} force with the true normal", off <= tol,
@@ -803,6 +811,45 @@ def _true_normal_force(nodes, tris, n, pv, surfaces, which):
             normals *= np.sign(normals @ n[t])[:, None]
         total -= area[t] * np.sum((_WEIGHTS * p)[:, None] * normals, axis=0)
     return total
+
+
+def _six_node_force(rec, tris, n, pv, surfaces, which, delta, true_normal=False):
+    """Over the six-node slave faces of a curved order 2 run (corners, then the edge nodes of 01, 12 and 20 where the
+    record puts them, P2 shape functions), with the pressure linear in the corners' barycentrics: -integral p n dA
+    with the face's own normal (or, with ``true_normal``, the surface's true normal where the triangle is on one),
+    the integral of p dA, and per triangle the largest angle between the face's normal and the true normal at the
+    points of a 36-point collapsed Gauss rule (0 off a listed surface)."""
+    x, w = np.polynomial.legendre.leggauss(6)
+    x, w = (x + 1) / 2, w / 2
+    a, b = np.meshgrid(x, x, indexing="ij")
+    l1, l2 = a.ravel(), (b * (1 - a)).ravel()
+    l0 = 1 - l1 - l2
+    weight = (2 * np.outer(w, w) * (1 - a)).ravel() / 2                 # sums to 1/2, the reference triangle's area
+    shape = np.column_stack([l0 * (2 * l0 - 1), l1 * (2 * l1 - 1), l2 * (2 * l2 - 1), 4 * l0 * l1, 4 * l1 * l2,
+                             4 * l2 * l0])
+    d1 = np.column_stack([1 - 4 * l0, 4 * l1 - 1, 0 * l0, 4 * (l0 - l1), 4 * l2, -4 * l2])
+    d2 = np.column_stack([1 - 4 * l0, 0 * l0, 4 * l2 - 1, -4 * l1, 4 * l1, 4 * (l0 - l2)])
+    bary = np.column_stack([l0, l1, l2])
+    N = len(rec.nodes)
+    total, pressure, angle = np.zeros(3), 0.0, np.zeros(len(tris))
+    for t, tri in enumerate(tris.tolist()):
+        mid = [rec.edge_of[(min(tri[i], tri[j]), max(tri[i], tri[j]))] - N for i, j in ((0, 1), (1, 2), (2, 0))]
+        X = np.vstack([rec.nodes[tri], rec.edge_nodes[mid]])
+        cross = np.cross(d1 @ X, d2 @ X)
+        cross *= np.sign(cross.sum(axis=0) @ n[t])
+        jac = np.linalg.norm(cross, axis=1)
+        own = cross / jac[:, None]
+        p = bary @ pv[tri]
+        k = which[t]
+        on = k >= 0 and surfaces[k].get("normal") != "triangles"
+        if on:
+            m = _surface_normal(surfaces[k], shape @ X)
+            m *= np.sign(np.einsum("ij,ij->i", m, own))[:, None]
+            angle[t] = float(np.arccos(np.clip(np.einsum("ij,ij->i", m, own), -1.0, 1.0)).max())
+        normal = m if (true_normal and on) else own
+        total -= np.sum((weight * jac * p)[:, None] * normal, axis=0)
+        pressure += float(np.sum(weight * jac * p))
+    return total, pressure, angle
 
 
 PATCH_U = 1e-9

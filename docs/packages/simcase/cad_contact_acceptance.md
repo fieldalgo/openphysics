@@ -131,7 +131,12 @@ CT19 to CT24 come with three checks that the runner applies to the record of eve
   `field.contacts`, linear between the vertices, and `n` each triangle's normal. The contact triangles are those the
   master has coincident. The gate is 2 sin(δ/2) times ∫ p dA, where δ is the largest angle between a triangle's normal
   and the true normal of its face. The true normal is known in closed form from the surfaces a run lists, and δ is 0 on
-  a plane. The gate is never below 1e-9 of the force. Curved elements add 1 − cos δ, for their area.
+  a plane. The gate is never below 1e-9 of the force. With curved elements at order 2 (section 11.8) both this check
+  and the next integrate over the six-node faces the solve used, built from the record's `edge_nodes_m` (corners,
+  then the edge nodes of 01, 12 and 20, quadratic shape functions, the pressure linear over each face), with each
+  face's own normal at the points of a 36-point rule, and δ is taken between that normal and the true normal. The
+  flat triangles miss the strips between a curved edge and its chord, which the earlier allowance of 1 − cos δ for
+  curved elements did not cover on a flat face with a round edge (CT32), where δ is 0.
 
   The bound follows because the solve weighs the pressure with the true normal, and |n_true − n_triangle| ≤ 2 sin(δ/2)
   at every point, so |F − F_triangles| ≤ 2 sin(δ/2) ∫ p dA. The first gate, twice 1 − cos(θ/2) of the force, was
