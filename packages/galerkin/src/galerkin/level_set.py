@@ -108,25 +108,27 @@ WALL_WITHOUT_ANGLE_WARNING = ("the zero contour meets the slip wall(s) {tags}, w
                               "cap moved towards 55 degrees); give contact_angle, or keep the contour off the wall "
                               "unless the wall is a symmetry line the interface meets at 90 degrees")
 
-#: contact_angle outside the range where the review found drops whose angle changes to hold their shape (once per
+#: contact_angle outside 60-110 degrees, the range of the review's whole runs (once per
 #: wall, at the start):
 CONTACT_ANGLE_RANGE_WARNING = ("contact_angle[{tag!r}] = {degrees:.4g} degrees is outside 60-110 degrees, where it is "
                                "not confirmed: in the review, drops moving to 45, 120 and 135 degrees broke up at the "
                                "wall, and so did caps started at their own angle of 120, 130 and 150 degrees")
 #: the number of contact points on a contact-angle wall falling from one step to the next: drops merged (once per
 #: wall):
-CONTACT_MERGE_WARNING = ("the contact points on the wall {tag!r} went from {before} to {after} at t = {time:.6g} s: drops "
-                         "merged on the wall, or a broken interface joined again; from here the result is not "
+CONTACT_MERGE_WARNING = ("the contact points on the wall {tag!r} went from {before} to {after} at t = {time:.6g} s: "
+                         "drops merged on the wall, or a broken interface joined again; from here the result is not "
                          "confirmed (in the review, two 60 degree caps that merged broke up at the wall)")
 #: the P2 zero curve within 2 h of a contact-angle wall sagging more than CONTACT_SAG_LIMIT h from its chords (once per
 #: wall, at the first such step):
 CONTACT_SAG_WARNING = ("the zero curve near the contact-angle wall {tag!r} sags {sag:.2g} h from its chords at "
-                       "t = {time:.6g} s (runs that held their shape stayed below 0.02 h): the interface may be "
-                       "breaking up at the wall; look in contact_lines for more contact points than drops")
+                       "t = {time:.6g} s (most runs that stayed whole kept below 0.02 h, a few reached 0.03 h): the "
+                       "interface may be breaking up at the wall; look in contact_lines for more contact points than "
+                       "drops")
 CONTACT_SAG_LIMIT = 0.1
 #: more contact points on a contact-angle wall than twice the inside regions touching it (once per wall, at that step):
-CONTACT_BREAK_WARNING = ("the interface broke up at the contact-angle wall {tag!r} at t = {time:.6g} s: {points} contact "
-                         "points for {regions} inside region(s) touching it; do not use the results after this time")
+CONTACT_BREAK_WARNING = ("the interface broke up at the contact-angle wall {tag!r} at t = {time:.6g} s: {points} "
+                         "contact points for {regions} inside region(s) touching it; do not use the results after "
+                         "this time")
 _CONFIRMED_ANGLES = (np.radians(60.0), np.radians(110.0))
 
 # the 4 sub-triangles of a P2 triangle, as local dofs (vertices 0-2, then edges (0 1), (1 2), (2 0))

@@ -435,7 +435,9 @@ behaviour above.
       120° → 135° drop breaks without the ray as well, so the ray is not the only cause.
     - The wall value of registration amendment 3, item 3 (fixed only where the closest point is a contact point or
       on the ray) was tried and not taken: it stopped no break, and the broken 45° and 135° runs changed their area
-      by +14% and +13% instead of under 1%.
+      by +14% and +13% instead of under 1%. With a 0.02 h sag limit it warned in all 5 of 24 new random runs that
+      broke (4 before the break, 1 one step after) and stayed quiet in the 19 whole ones; it was not taken because it
+      made the 45° and 135° results worse.
   - **Warnings.**
     - An angle outside 60–110° warns at the start with `CONTACT_ANGLE_RANGE_WARNING`.
     - More contact points on a wall than twice the inside regions touching it warns once, at that step, with
@@ -447,7 +449,8 @@ behaviour above.
         those eight kept their area within 1e-3, against six registered: **the quiet side is registered, not met**
         (the others changed their area by 0.105–0.28% while keeping their shape within 1.2%).
     - A curve within 2h of the wall that sags more than 0.1 h from its chords warns with `CONTACT_SAG_WARNING`, once
-      per wall. The review's whole runs reached 0.019 h. This warning comes late: at step 99 for 90° → 45° (broken at
+      per wall. In the review, 23 whole runs reached at most 0.019 h, and three others that stayed whole (50°, 60° and
+      65° → 110°, at smaller viscosities) 0.021–0.029 h. This warning comes late: at step 99 for 90° → 45° (broken at
       19) and 104 for 120° → 135° (broken at 35), and not within the 20 steps of 90° → 120°. A limit of 0.02 h came
       before the breaks but leaves no margin over the whole runs.
     - Count the contact points in `contact_lines` against the number of drops.
