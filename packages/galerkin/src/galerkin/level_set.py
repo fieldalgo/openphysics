@@ -113,13 +113,18 @@ CONTACT_ANGLE_RANGE_WARNING = ("contact_angle[{tag!r}] = {degrees:.4g} degrees i
                                "angle must change is not confirmed there (in the review, drops moving to 45, 120 and "
                                "135 degrees broke up at the wall, with more contact points than drops); a cap started "
                                "at this angle holds its shape")
+#: the number of contact points on a contact-angle wall falling from one step to the next: drops merged (once per
+#: wall):
+CONTACT_MERGE_WARNING = ("the contact points on the wall {tag!r} went from {before} to {after} at t = {time:.6g} s: drops "
+                         "merged on the wall; from here the result is not confirmed (in the review, two 60 degree "
+                         "caps that merged broke up at the wall)")
 #: the P2 zero curve within 2 h of a contact-angle wall sagging more than CONTACT_SAG_LIMIT h from its chords (once per
 #: wall, at the first such step):
 CONTACT_SAG_WARNING = ("the zero curve near the contact-angle wall {tag!r} sags {sag:.2g} h from its chords at "
                        "t = {time:.6g} s (runs that held their shape stayed below 0.01 h): the interface is breaking "
                        "up at the wall; look in contact_lines for more contact points than drops, and refine the mesh "
                        "or start the drop nearer its angle")
-CONTACT_SAG_LIMIT = 0.1
+CONTACT_SAG_LIMIT = 0.02
 _CONFIRMED_ANGLES = (np.radians(60.0), np.radians(110.0))
 
 # the 4 sub-triangles of a P2 triangle, as local dofs (vertices 0-2, then edges (0 1), (1 2), (2 0))
@@ -1521,6 +1526,19 @@ def solve_two_phase_flow(mesh, *, time, initial_level_set, mass_density, dynamic
                               stacklevel=2)
     sagging = list(space.contact_walls) if angles else []
 
+    merging = {wall["tag"]: None for wall in space.contact_walls} if angles else {}
+
+    def warn_merge(phi_, time_):
+        for tag, before in list(merging.items()):
+            after = len(contact_points(space, phi_).get(tag, ()))
+            if before is not None and after < before:
+                del merging[tag]
+                warnings.warn(CONTACT_MERGE_WARNING.format(tag=tag, before=before, after=after, time=float(time_)),
+                              RuntimeWarning, stacklevel=3)
+            else:
+                merging[tag] = after
+    warn_merge(phi, t[0])
+
     def warn_sag(phi_, time_):
         for wall in list(sagging):
             sag = _wall_sag(space, phi_, wall)
@@ -1689,6 +1707,8 @@ def solve_two_phase_flow(mesh, *, time, initial_level_set, mass_density, dynamic
             contacts.append(apparent_angles(space, phi))
         if sagging:
             warn_sag(phi, t[step])
+        if merging:
+            warn_merge(phi, t[step])
     if uncertain is not None:
         _pressure_error.warn("solve_two_phase_flow", uncertain[1], where=f" (worst at time[{uncertain[0]}])", stacklevel=2)
     vel = np.array(velocities[1:] if continued else velocities)
