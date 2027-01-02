@@ -1221,7 +1221,7 @@ In the order they are checked, after the reader's:
 | `CAD_STRUCTURE` `reason` `buckling_no_load` | no `pressure`, `force` or acceleration loads a solved body, before meshing; or the loads cancel (a prestress of zero), after the prestress |
 | `CAD_STRUCTURE` `reason` `buckling_memory` | section 17.10; `params` `{"reason", "unknowns", "factor_mb", "limit_mb"}` |
 | `CAD_STRUCTURE` `reason` `buckling_none` | no positive factor below the load at which the prestress reaches Young's modulus; `params` `{"reason", "limit"}`. Words: "The loads only pull the part, or press it too little to buckle it before its stress reaches Young's modulus: there is no buckling load. If the loads are meant to press the part, reverse them." |
-| `CAD_STRUCTURE` `reason` `buckling_count` | fewer positive factors than `count`, or `count` above the free components; `params` `{"reason", "count", "found"}` |
+| `CAD_STRUCTURE` `reason` `buckling_count` | fewer positive factors than `count`, or `count` above the free components; `params` `{"reason", "count", "found"}`. Rare: with `count` at most 40 it was not reached on any part tried, a 20 mm cube having 40 positive factors on the coarsest meshes; it is tested at the engine, and the server's reading of the engine's words by a unit test |
 | `CAD_STRUCTURE` `reason` `buckling` | the engine's refusal of a residual, with its words; a record that fails its checks (section 17.7) |
 
 A thermal strain has no way into this kind: `heat`, `coupling` and `reference_kelvin` are refused by the reader

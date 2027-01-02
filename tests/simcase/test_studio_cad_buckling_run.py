@@ -260,3 +260,18 @@ def test_the_job_route_answers_the_record_of_a_run(client, records):
     assert final["record"]["result"] == "cad-buckling-v1"
     assert final["record"]["values"] == records["plain"]["values"]
     assert final["record"]["field"]["buckling_shapes"] == records["plain"]["field"]["buckling_shapes"]
+
+
+@pytest.mark.parametrize("words, reason, params", [
+    ("only 2 positive load factor(s) found, fewer than mode_count = 4", "buckling_count", {"count": 4, "found": 2}),
+    ("no positive load factor up to 2e+05, the load at which the prestress reaches Young's modulus: x", "buckling_none",
+     {"limit": 2e5}),
+    ("the prestress is zero: there is no buckling load", "buckling_no_load", {}),
+    ("buckling eigenpair residual exceeds 1e-6; check supports", "buckling", {}),
+], ids=["fewer factors", "none below the limit", "loads that cancel", "a residual"])
+def test_the_engine_s_refusals_are_read_by_their_words(words, reason, params):
+    """Section 17.8: galerkin's ValueError words (tests/galerkin/test_buckling3d.py holds them) become the run's reasons;
+    buckling_count is rare on real parts, so it is held here."""
+    from simcase.studio import cad_buckling
+    refusal = cad_buckling._engine_refusal(ValueError(words), 4, 1000)
+    assert refusal["code"] == "CAD_STRUCTURE" and refusal["params"] == {"reason": reason, **params}, refusal
