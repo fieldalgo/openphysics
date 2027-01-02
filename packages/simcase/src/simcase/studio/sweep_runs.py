@@ -166,7 +166,7 @@ def parameters(tree: dict) -> list[dict]:
         path = reader.display_path(keys)
         try:
             found = swept_quantity(base, path)
-        except (DocumentError, LookupError, TypeError, ValueError):       # a text that names no single value
+        except (DocumentError, LookupError, TypeError, ValueError, AttributeError):   # no single value, or a tree of the wrong shape
             continue
         if found is None:
             continue
