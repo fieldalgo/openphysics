@@ -487,7 +487,6 @@ REFUSALS = {
                       f"{S}.supports.block.z1", "needs an outer face"),
     "the interface": (_edit("duct", physics__structure__supports={"z0": "fixed", "interface": "fixed"}), "E-CONTRACT",
                       f"{S}.supports.interface", "between solid and fluid"),
-    "second order": (_edit(physics__structure__element_order=2), "E-CONTRACT", f"{S}.element_order", "four-node"),
     "hexahedra": (_edit(mesh__element_type="hexahedron"), None, None, None),
     "the velocity": (_edit(couplings__expansion__from="cooling.velocity"), "E-CONTRACT", f"{C}.from", "does not couple"),
     "the pressure": (_edit(couplings__expansion__from="cooling.pressure"), "E-CONTRACT", f"{C}.from", "has no port 'pressure'"),

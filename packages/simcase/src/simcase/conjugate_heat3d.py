@@ -990,8 +990,8 @@ def _coupling_prepare(doc, name):
 
 def _coupling_solve(state, inputs, verbose):
     """The view's solve, as a single run does it, with the source of each conducting tetrahedron when one comes in and none
-    elsewhere. The ``temperature`` output is the node temperature (K) on the solid part of the mesh: the vertices only, also
-    of a P2 temperature."""
+    elsewhere. The ``temperature`` output is the node temperature (K) on the solid part of the mesh: the vertices, and
+    beside them the edge midpoints of a P2 temperature, which a structure of ten-node cells takes."""
     from galerkin.coupling import Field
     if SOURCE in inputs:
         density = np.zeros(len(state.prepared.mesh.tets))
@@ -1008,8 +1008,12 @@ def _coupling_solve(state, inputs, verbose):
     part, chosen, kept = _solids(result)
     if SOURCE in inputs and result.heat.element_order == 1 and not state.looped:
         _flag_source(result, part, chosen, kept)
-    outputs = {"temperature": Field(part, np.asarray(result.heat.temperature, dtype=float)[kept], location="node",
-                                    unit="K", name="temperature")}
+    if result.heat.element_order == 2:
+        from .coupled_structure_p2 import quadratic_temperature
+        outputs = {"temperature": quadratic_temperature(result, part, kept)}
+    else:
+        outputs = {"temperature": Field(part, np.asarray(result.heat.temperature, dtype=float)[kept], location="node",
+                                        unit="K", name="temperature")}
     if state.sends_force:
         if state.force is None:             # that of the flow, which a loop solves once
             state.force = fluid_load3d.field(result, part, kept, INTERFACE)

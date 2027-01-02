@@ -1055,7 +1055,7 @@ def _transfer(edge: _Edge, sent, state):
     message = (f"couplings.{edge.name}: same_mesh needs one mesh, but {edge.source} and {edge.target} built "
                f"different meshes (nodes or {cells} differ)")
     try:
-        if isinstance(sent, fluid_load3d.NodeVectors):                     # a vector at each node
+        if hasattr(sent, "transferred"):              # a vector at each node, or a temperature with its values at midpoints
             received = sent.transferred(state.mesh, regions=False, message=message)
         else:
             received = transfer(sent, state.mesh, regions=False, message=message)
