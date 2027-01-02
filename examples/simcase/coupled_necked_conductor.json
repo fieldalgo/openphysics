@@ -1,0 +1,131 @@
+{
+  "openphysics": "0.3/multiphysics.1",
+  "name": "Hottest point of a necked copper conductor: the voltage-temperature relation of Kohlrausch",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "conductor": {
+        "dimension": "3d",
+        "length_unit": "mm",
+        "domain": {
+          "xmin": 0,
+          "xmax": 20,
+          "ymin": -4,
+          "ymax": 4,
+          "zmin": 0,
+          "zmax": 4
+        },
+        "background": {
+          "material": null
+        },
+        "features": [
+          {
+            "name": "left_block",
+            "type": "box",
+            "xmin": 0,
+            "xmax": 8,
+            "ymin": -4,
+            "ymax": 4,
+            "zmin": 0,
+            "zmax": 4,
+            "material": "copper"
+          },
+          {
+            "name": "neck",
+            "type": "box",
+            "xmin": 8,
+            "xmax": 12,
+            "ymin": -2.0,
+            "ymax": 2.0,
+            "zmin": 0,
+            "zmax": 4,
+            "material": "copper"
+          },
+          {
+            "name": "right_block",
+            "type": "box",
+            "xmin": 12,
+            "xmax": 20,
+            "ymin": -4,
+            "ymax": 4,
+            "zmin": 0,
+            "zmax": 4,
+            "material": "copper"
+          }
+        ]
+      }
+    }
+  },
+  "materials": {
+    "copper": {
+      "electrical_conductivity": {
+        "model": "linear_resistivity",
+        "reference_conductivity": "5.8e7 S/m",
+        "reference_temperature": "293.15 K",
+        "resistivity_temperature_coefficient": "0.0039 1/K",
+        "valid": {
+          "temperature": [
+            "200 K",
+            "600 K"
+          ]
+        }
+      },
+      "thermal_conductivity": "390 W/(m K)"
+    }
+  },
+  "physics": {
+    "current": {
+      "type": "electric.steady3d",
+      "prescribed_electric_potential": {
+        "x0": "0.1 V",
+        "x1": "0 V"
+      },
+      "initial_temperature": "293.15 K"
+    },
+    "heat": {
+      "type": "thermal.steady3d",
+      "prescribed_temperature": {
+        "x0": "293.15 K",
+        "x1": "293.15 K"
+      }
+    }
+  },
+  "couplings": {
+    "heating": {
+      "from": "current.joule_power_density",
+      "to": "heat.heat_source_density",
+      "transfer": "same_mesh"
+    },
+    "resistance": {
+      "from": "heat.temperature",
+      "to": "current.temperature",
+      "transfer": "same_mesh"
+    }
+  },
+  "mesh": {
+    "element_size": "1 mm"
+  },
+  "study": {
+    "type": "single",
+    "loops": [
+      {
+        "physics": [
+          "current",
+          "heat"
+        ],
+        "method": "fixed_point",
+        "tolerance": {
+          "port": "heat.temperature",
+          "norm": "max_abs",
+          "value": "1e-4 K"
+        },
+        "max_iterations": 60,
+        "relaxation": 0.7
+      }
+    ]
+  },
+  "results": {
+    "save_fields": true,
+    "plots": false
+  }
+}

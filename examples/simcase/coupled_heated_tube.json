@@ -1,0 +1,113 @@
+{
+  "openphysics": "0.3/multiphysics.1",
+  "name": "Water flowing slowly through a thick tube that is heated from outside, and the thermal stress of the tube",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "tube": {
+        "dimension": "3d",
+        "length_unit": "mm",
+        "domain": {
+          "xmin": -4,
+          "xmax": 4,
+          "ymin": -4,
+          "ymax": 4,
+          "zmin": 0,
+          "zmax": 16
+        },
+        "background": {
+          "material": null
+        },
+        "features": [
+          {
+            "name": "wall",
+            "type": "cylinder",
+            "cx": 0,
+            "cy": 0,
+            "r": 3.333333333,
+            "zmin": 0,
+            "zmax": 16,
+            "material": "glass"
+          },
+          {
+            "name": "bore",
+            "type": "cylinder",
+            "cx": 0,
+            "cy": 0,
+            "r": 1,
+            "zmin": 0,
+            "zmax": 16,
+            "material": "water",
+            "element_size": "0.5 mm"
+          }
+        ]
+      }
+    }
+  },
+  "materials": {
+    "glass": {
+      "thermal_conductivity": "1 W/(m K)",
+      "youngs_modulus": "206.84271 GPa",
+      "poisson_ratio": 0.3,
+      "linear_expansion_coefficient": "1.435e-5 1/K"
+    },
+    "water": {
+      "dynamic_viscosity": "5e-4 Pa s",
+      "mass_density": "1000 kg/m^3",
+      "thermal_conductivity": "0.6 W/(m K)",
+      "volumetric_heat_capacity": "4.1e6 J/(m^3 K)"
+    }
+  },
+  "physics": {
+    "cooling": {
+      "type": "thermal.conjugate3d",
+      "flow": {
+        "model": "flow.navier_stokes3d",
+        "prescribed_velocity": {
+          "bore.bottom": [
+            "0 m/s",
+            "0 m/s",
+            "2.5 mm/s"
+          ]
+        },
+        "traction": {
+          "bore.top": [
+            "0 Pa",
+            "0 Pa",
+            "0 Pa"
+          ]
+        }
+      },
+      "prescribed_temperature": {
+        "bore.bottom": "300 K"
+      },
+      "inward_heat_flux": {
+        "wall.side": "1000 W/m^2"
+      }
+    },
+    "structure": {
+      "type": "mechanics.thermoelastic3d",
+      "stress_free_temperature": "300 K",
+      "supports": {
+        "wall.bottom": "fixed"
+      }
+    }
+  },
+  "couplings": {
+    "expansion": {
+      "from": "cooling.temperature",
+      "to": "structure.temperature",
+      "transfer": "same_mesh"
+    }
+  },
+  "mesh": {
+    "element_size": "0.9 mm"
+  },
+  "study": {
+    "type": "single"
+  },
+  "results": {
+    "save_fields": true,
+    "plots": false
+  }
+}
