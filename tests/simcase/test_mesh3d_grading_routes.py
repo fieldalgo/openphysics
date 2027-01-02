@@ -68,7 +68,9 @@ SAMPLED_WORDS = ("mesh.controls[0]: a distance grading (near, far, refinement_di
 
 
 def card1():
-    return json.loads((STATIC / "model3d-layer-stack-3d.json").read_text(encoding="utf-8"))
+    doc = json.loads((STATIC / "model3d-layer-stack-3d.json").read_text(encoding="utf-8"))
+    doc["physics"]["heat"]["check_resolution"] = False                 # the routes are checked here, not the mesh
+    return doc
 
 
 def layers_only():
@@ -80,6 +82,7 @@ def layers_only():
 
 def card2(via_top=None):
     doc = json.loads((STATIC / "model3d-via-slab-3d.json").read_text(encoding="utf-8"))
+    doc["physics"]["heat"]["check_resolution"] = False
     if via_top is not None:                      # a via that stops inside the slab: the general curved route
         via = next(f for f in doc["geometry"]["components"]["c"]["features"] if f["type"] == "cylinder")
         via["zmax"] = via_top

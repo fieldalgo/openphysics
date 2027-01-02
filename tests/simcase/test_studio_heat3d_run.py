@@ -83,12 +83,12 @@ def e1(h_mm=0.8, *, physics=None, features=None):
                           "core": {"thermal_conductivity": "0.01 W/(m K)"},
                           "upper": {"thermal_conductivity": "1 W/(m K)"},
                           "cu": {"thermal_conductivity": "400 W/(m K)"}},
-            "physics": {"heat": physics or {"type": "thermal.steady3d",
+            "physics": {"heat": physics or {"type": "thermal.steady3d", "check_resolution": False,
                                             "prescribed_temperature": {"z0": "300 K", "z1": "301 K"}}},
             "mesh": {"element_size": f"{h_mm} mm"}}
 
 
-CARD_PHYSICS = {"type": "thermal.steady3d", "prescribed_temperature": {"z0": "300 K", "z1": "310 K"},
+CARD_PHYSICS = {"type": "thermal.steady3d", "check_resolution": False, "prescribed_temperature": {"z0": "300 K", "z1": "310 K"},
                 "heat_source_density": {"via": "1e12 W/m^3"}}
 CARD_KAPPA = {"Si": 130.0, "Si (top)": 130.0, "SiO2": 1.4, "via": 400.0}
 

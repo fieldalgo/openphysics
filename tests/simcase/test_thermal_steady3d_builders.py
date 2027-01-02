@@ -54,7 +54,8 @@ def _document(component, materials, prescribed, h):
     return {"openphysics": "0.3", "name": "builder heat",
             "geometry": {"version": 1, "components": {"c": component}},
             "materials": materials,
-            "physics": {"heat": {"type": "thermal.steady3d", "prescribed_temperature": prescribed}},
+            "physics": {"heat": {"type": "thermal.steady3d", "prescribed_temperature": prescribed,
+                                 "check_resolution": False}},
             "mesh": {"element_size": f"{h} m"}}
 
 
