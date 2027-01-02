@@ -1,0 +1,3044 @@
+{
+ "format": "openphysics-cad-buckling-cases",
+ "version": 1,
+ "registered": "2027-01-02",
+ "registered_against": "claude/cad26-buckling ff54121912",
+ "gates": {
+  "floor": 0.001,
+  "cap": 0.01,
+  "pair": 0.0002,
+  "pair_cap": 0.001,
+  "same": 1e-06,
+  "angle_rad": 0.0001
+ },
+ "closed_forms": {
+  "column": 102.64691883870674,
+  "wide_plate": 18.07110269008962,
+  "stacked": 74.81584445440681,
+  "greenhill": 20.79975318471337,
+  "weight_top": 1.8797721917731347,
+  "acceleration": 10000.0
+ },
+ "yield": {
+  "measured_largest_pa": {
+   "h5": {
+    "body3": 109860000.0,
+    "body8": 2290000.0,
+    "factor": 104.4728,
+    "tetrahedra": 3980
+   },
+   "h2.5": {
+    "body3": 116420000.0,
+    "body8": 2820000.0,
+    "factor": 104.4288,
+    "tetrahedra": 20181
+   }
+  },
+  "quiet": {
+   "steel": 400000000.0,
+   "polymer": 20000000.0
+  },
+  "steel_warns": {
+   "steel": 50000000.0,
+   "polymer": 20000000.0
+  }
+ },
+ "fixtures": {
+  "column": {
+   "format": "openphysics-cad",
+   "version": 5,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 4,
+   "workplanes": [],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        0.4,
+        -0.2
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        10.7,
+        0.9
+       ]
+      },
+      {
+       "id": "c",
+       "xy": [
+        9.4,
+        10.3
+       ]
+      },
+      {
+       "id": "d",
+       "xy": [
+        -0.5,
+        9.2
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "bottom",
+       "start": "a",
+       "end": "b"
+      },
+      {
+       "id": "right",
+       "start": "b",
+       "end": "c"
+      },
+      {
+       "id": "top",
+       "start": "c",
+       "end": "d"
+      },
+      {
+       "id": "left",
+       "start": "d",
+       "end": "a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "origin",
+       "kind": "origin",
+       "point": "a"
+      },
+      {
+       "id": "align-bottom",
+       "kind": "horizontal",
+       "line": "bottom"
+      },
+      {
+       "id": "align-right",
+       "kind": "vertical",
+       "line": "right"
+      },
+      {
+       "id": "align-top",
+       "kind": "horizontal",
+       "line": "top"
+      },
+      {
+       "id": "align-left",
+       "kind": "vertical",
+       "line": "left"
+      },
+      {
+       "id": "width",
+       "kind": "length",
+       "line": "bottom",
+       "value": 10
+      },
+      {
+       "id": "height",
+       "kind": "length",
+       "line": "right",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "depth": 200,
+     "flip": false
+    }
+   ],
+   "conditions": []
+  },
+  "wide_plate": {
+   "format": "openphysics-cad",
+   "version": 5,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 4,
+   "workplanes": [],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        0.08000000000000002,
+        -0.04000000000000001
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        2.14,
+        0.18000000000000002
+       ]
+      },
+      {
+       "id": "c",
+       "xy": [
+        1.88,
+        20.06
+       ]
+      },
+      {
+       "id": "d",
+       "xy": [
+        -0.1,
+        19.84
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "bottom",
+       "start": "a",
+       "end": "b"
+      },
+      {
+       "id": "right",
+       "start": "b",
+       "end": "c"
+      },
+      {
+       "id": "top",
+       "start": "c",
+       "end": "d"
+      },
+      {
+       "id": "left",
+       "start": "d",
+       "end": "a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "origin",
+       "kind": "origin",
+       "point": "a"
+      },
+      {
+       "id": "align-bottom",
+       "kind": "horizontal",
+       "line": "bottom"
+      },
+      {
+       "id": "align-right",
+       "kind": "vertical",
+       "line": "right"
+      },
+      {
+       "id": "align-top",
+       "kind": "horizontal",
+       "line": "top"
+      },
+      {
+       "id": "align-left",
+       "kind": "vertical",
+       "line": "left"
+      },
+      {
+       "id": "width",
+       "kind": "length",
+       "line": "bottom",
+       "value": 2
+      },
+      {
+       "id": "height",
+       "kind": "length",
+       "line": "right",
+       "value": 20
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "depth": 100,
+     "flip": false
+    }
+   ],
+   "conditions": []
+  },
+  "tube": {
+   "format": "openphysics-cad",
+   "version": 5,
+   "name": "Tube",
+   "unit": "mm",
+   "next_id": 4,
+   "workplanes": [],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "p0",
+       "xy": [
+        9.1,
+        -0.1
+       ]
+      },
+      {
+       "id": "p1",
+       "xy": [
+        10.1,
+        -0.1
+       ]
+      },
+      {
+       "id": "p2",
+       "xy": [
+        10.1,
+        199.9
+       ]
+      },
+      {
+       "id": "p3",
+       "xy": [
+        9.1,
+        199.9
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "e0",
+       "start": "p0",
+       "end": "p1"
+      },
+      {
+       "id": "e1",
+       "start": "p1",
+       "end": "p2"
+      },
+      {
+       "id": "e2",
+       "start": "p2",
+       "end": "p3"
+      },
+      {
+       "id": "e3",
+       "start": "p3",
+       "end": "p0"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "x0",
+       "kind": "coordinate",
+       "point": "p0",
+       "axis": "x",
+       "value": 9
+      },
+      {
+       "id": "y0",
+       "kind": "coordinate",
+       "point": "p0",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "x1",
+       "kind": "coordinate",
+       "point": "p1",
+       "axis": "x",
+       "value": 10
+      },
+      {
+       "id": "y1",
+       "kind": "coordinate",
+       "point": "p1",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "x2",
+       "kind": "coordinate",
+       "point": "p2",
+       "axis": "x",
+       "value": 10
+      },
+      {
+       "id": "y2",
+       "kind": "coordinate",
+       "point": "p2",
+       "axis": "y",
+       "value": 200
+      },
+      {
+       "id": "x3",
+       "kind": "coordinate",
+       "point": "p3",
+       "axis": "x",
+       "value": 9
+      },
+      {
+       "id": "y3",
+       "kind": "coordinate",
+       "point": "p3",
+       "axis": "y",
+       "value": 200
+      }
+     ]
+    },
+    {
+     "op": "revolve",
+     "id": "revolve2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "axis": "y",
+     "angle": 360,
+     "flip": false
+    }
+   ],
+   "conditions": []
+  },
+  "stacked": {
+   "format": "openphysics-cad",
+   "version": 5,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 8,
+   "workplanes": [
+    {
+     "id": "wp4",
+     "on_face": "body3/extrude2/sketch1/end",
+     "offset": 0
+    }
+   ],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        0.4,
+        -0.2
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        10.7,
+        0.9
+       ]
+      },
+      {
+       "id": "c",
+       "xy": [
+        9.4,
+        10.3
+       ]
+      },
+      {
+       "id": "d",
+       "xy": [
+        -0.5,
+        9.2
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "bottom",
+       "start": "a",
+       "end": "b"
+      },
+      {
+       "id": "right",
+       "start": "b",
+       "end": "c"
+      },
+      {
+       "id": "top",
+       "start": "c",
+       "end": "d"
+      },
+      {
+       "id": "left",
+       "start": "d",
+       "end": "a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "origin",
+       "kind": "origin",
+       "point": "a"
+      },
+      {
+       "id": "align-bottom",
+       "kind": "horizontal",
+       "line": "bottom"
+      },
+      {
+       "id": "align-right",
+       "kind": "vertical",
+       "line": "right"
+      },
+      {
+       "id": "align-top",
+       "kind": "horizontal",
+       "line": "top"
+      },
+      {
+       "id": "align-left",
+       "kind": "vertical",
+       "line": "left"
+      },
+      {
+       "id": "width",
+       "kind": "length",
+       "line": "bottom",
+       "value": 10
+      },
+      {
+       "id": "height",
+       "kind": "length",
+       "line": "right",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "depth": 100,
+     "flip": false
+    },
+    {
+     "op": "sketch",
+     "id": "sketch5",
+     "plane": "wp4",
+     "points": [
+      {
+       "id": "b-a",
+       "xy": [
+        0.4,
+        -0.2
+       ]
+      },
+      {
+       "id": "b-b",
+       "xy": [
+        10.7,
+        0.9
+       ]
+      },
+      {
+       "id": "b-c",
+       "xy": [
+        9.4,
+        10.3
+       ]
+      },
+      {
+       "id": "b-d",
+       "xy": [
+        -0.5,
+        9.2
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "b-bottom",
+       "start": "b-a",
+       "end": "b-b"
+      },
+      {
+       "id": "b-right",
+       "start": "b-b",
+       "end": "b-c"
+      },
+      {
+       "id": "b-top",
+       "start": "b-c",
+       "end": "b-d"
+      },
+      {
+       "id": "b-left",
+       "start": "b-d",
+       "end": "b-a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "b-x0",
+       "kind": "coordinate",
+       "point": "b-a",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "b-y0",
+       "kind": "coordinate",
+       "point": "b-a",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "b-align-bottom",
+       "kind": "horizontal",
+       "line": "b-bottom"
+      },
+      {
+       "id": "b-align-right",
+       "kind": "vertical",
+       "line": "b-right"
+      },
+      {
+       "id": "b-align-top",
+       "kind": "horizontal",
+       "line": "b-top"
+      },
+      {
+       "id": "b-align-left",
+       "kind": "vertical",
+       "line": "b-left"
+      },
+      {
+       "id": "b-width",
+       "kind": "length",
+       "line": "b-bottom",
+       "value": 10
+      },
+      {
+       "id": "b-height",
+       "kind": "length",
+       "line": "b-right",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude6",
+     "sketch": "sketch5",
+     "body": "body8",
+     "operation": "new",
+     "depth": 100,
+     "flip": false
+    }
+   ],
+   "conditions": []
+  },
+  "side_by_side": {
+   "format": "openphysics-cad",
+   "version": 5,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 8,
+   "workplanes": [],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        0.4,
+        -0.2
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        10.7,
+        0.9
+       ]
+      },
+      {
+       "id": "c",
+       "xy": [
+        9.4,
+        10.3
+       ]
+      },
+      {
+       "id": "d",
+       "xy": [
+        -0.5,
+        9.2
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "bottom",
+       "start": "a",
+       "end": "b"
+      },
+      {
+       "id": "right",
+       "start": "b",
+       "end": "c"
+      },
+      {
+       "id": "top",
+       "start": "c",
+       "end": "d"
+      },
+      {
+       "id": "left",
+       "start": "d",
+       "end": "a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "origin",
+       "kind": "origin",
+       "point": "a"
+      },
+      {
+       "id": "align-bottom",
+       "kind": "horizontal",
+       "line": "bottom"
+      },
+      {
+       "id": "align-right",
+       "kind": "vertical",
+       "line": "right"
+      },
+      {
+       "id": "align-top",
+       "kind": "horizontal",
+       "line": "top"
+      },
+      {
+       "id": "align-left",
+       "kind": "vertical",
+       "line": "left"
+      },
+      {
+       "id": "width",
+       "kind": "length",
+       "line": "bottom",
+       "value": 10
+      },
+      {
+       "id": "height",
+       "kind": "length",
+       "line": "right",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "depth": 200,
+     "flip": false
+    },
+    {
+     "op": "sketch",
+     "id": "sketch5",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "b-a",
+       "xy": [
+        10.4,
+        -0.2
+       ]
+      },
+      {
+       "id": "b-b",
+       "xy": [
+        20.7,
+        0.9
+       ]
+      },
+      {
+       "id": "b-c",
+       "xy": [
+        19.4,
+        10.3
+       ]
+      },
+      {
+       "id": "b-d",
+       "xy": [
+        9.5,
+        9.2
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "b-bottom",
+       "start": "b-a",
+       "end": "b-b"
+      },
+      {
+       "id": "b-right",
+       "start": "b-b",
+       "end": "b-c"
+      },
+      {
+       "id": "b-top",
+       "start": "b-c",
+       "end": "b-d"
+      },
+      {
+       "id": "b-left",
+       "start": "b-d",
+       "end": "b-a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "b-x0",
+       "kind": "coordinate",
+       "point": "b-a",
+       "axis": "x",
+       "value": 10
+      },
+      {
+       "id": "b-y0",
+       "kind": "coordinate",
+       "point": "b-a",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "b-align-bottom",
+       "kind": "horizontal",
+       "line": "b-bottom"
+      },
+      {
+       "id": "b-align-right",
+       "kind": "vertical",
+       "line": "b-right"
+      },
+      {
+       "id": "b-align-top",
+       "kind": "horizontal",
+       "line": "b-top"
+      },
+      {
+       "id": "b-align-left",
+       "kind": "vertical",
+       "line": "b-left"
+      },
+      {
+       "id": "b-width",
+       "kind": "length",
+       "line": "b-bottom",
+       "value": 10
+      },
+      {
+       "id": "b-height",
+       "kind": "length",
+       "line": "b-right",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude6",
+     "sketch": "sketch5",
+     "body": "body8",
+     "operation": "new",
+     "depth": 150,
+     "flip": false
+    }
+   ],
+   "conditions": []
+  },
+  "plate": {
+   "format": "openphysics-cad",
+   "version": 5,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 4,
+   "workplanes": [],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        0.4,
+        -0.2
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        40.7,
+        0.9
+       ]
+      },
+      {
+       "id": "c",
+       "xy": [
+        39.4,
+        100.3
+       ]
+      },
+      {
+       "id": "d",
+       "xy": [
+        -0.5,
+        99.2
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "bottom",
+       "start": "a",
+       "end": "b"
+      },
+      {
+       "id": "right",
+       "start": "b",
+       "end": "c"
+      },
+      {
+       "id": "top",
+       "start": "c",
+       "end": "d"
+      },
+      {
+       "id": "left",
+       "start": "d",
+       "end": "a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "origin",
+       "kind": "origin",
+       "point": "a"
+      },
+      {
+       "id": "align-bottom",
+       "kind": "horizontal",
+       "line": "bottom"
+      },
+      {
+       "id": "align-right",
+       "kind": "vertical",
+       "line": "right"
+      },
+      {
+       "id": "align-top",
+       "kind": "horizontal",
+       "line": "top"
+      },
+      {
+       "id": "align-left",
+       "kind": "vertical",
+       "line": "left"
+      },
+      {
+       "id": "width",
+       "kind": "length",
+       "line": "bottom",
+       "value": 40
+      },
+      {
+       "id": "height",
+       "kind": "length",
+       "line": "right",
+       "value": 100
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "depth": 2,
+     "flip": false
+    }
+   ],
+   "conditions": []
+  },
+  "on_block": {
+   "format": "openphysics-cad",
+   "version": 5,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 8,
+   "workplanes": [
+    {
+     "id": "wp4",
+     "on_face": "body3/extrude2/sketch1/end",
+     "offset": 0
+    }
+   ],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        0.4,
+        -0.2
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        10.7,
+        0.9
+       ]
+      },
+      {
+       "id": "c",
+       "xy": [
+        9.4,
+        10.3
+       ]
+      },
+      {
+       "id": "d",
+       "xy": [
+        -0.5,
+        9.2
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "bottom",
+       "start": "a",
+       "end": "b"
+      },
+      {
+       "id": "right",
+       "start": "b",
+       "end": "c"
+      },
+      {
+       "id": "top",
+       "start": "c",
+       "end": "d"
+      },
+      {
+       "id": "left",
+       "start": "d",
+       "end": "a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "origin",
+       "kind": "origin",
+       "point": "a"
+      },
+      {
+       "id": "align-bottom",
+       "kind": "horizontal",
+       "line": "bottom"
+      },
+      {
+       "id": "align-right",
+       "kind": "vertical",
+       "line": "right"
+      },
+      {
+       "id": "align-top",
+       "kind": "horizontal",
+       "line": "top"
+      },
+      {
+       "id": "align-left",
+       "kind": "vertical",
+       "line": "left"
+      },
+      {
+       "id": "width",
+       "kind": "length",
+       "line": "bottom",
+       "value": 10
+      },
+      {
+       "id": "height",
+       "kind": "length",
+       "line": "right",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "depth": 10,
+     "flip": false
+    },
+    {
+     "op": "sketch",
+     "id": "sketch5",
+     "plane": "wp4",
+     "points": [
+      {
+       "id": "b-a",
+       "xy": [
+        0.4,
+        -0.2
+       ]
+      },
+      {
+       "id": "b-b",
+       "xy": [
+        10.7,
+        0.9
+       ]
+      },
+      {
+       "id": "b-c",
+       "xy": [
+        9.4,
+        10.3
+       ]
+      },
+      {
+       "id": "b-d",
+       "xy": [
+        -0.5,
+        9.2
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "b-bottom",
+       "start": "b-a",
+       "end": "b-b"
+      },
+      {
+       "id": "b-right",
+       "start": "b-b",
+       "end": "b-c"
+      },
+      {
+       "id": "b-top",
+       "start": "b-c",
+       "end": "b-d"
+      },
+      {
+       "id": "b-left",
+       "start": "b-d",
+       "end": "b-a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "b-x0",
+       "kind": "coordinate",
+       "point": "b-a",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "b-y0",
+       "kind": "coordinate",
+       "point": "b-a",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "b-align-bottom",
+       "kind": "horizontal",
+       "line": "b-bottom"
+      },
+      {
+       "id": "b-align-right",
+       "kind": "vertical",
+       "line": "b-right"
+      },
+      {
+       "id": "b-align-top",
+       "kind": "horizontal",
+       "line": "b-top"
+      },
+      {
+       "id": "b-align-left",
+       "kind": "vertical",
+       "line": "b-left"
+      },
+      {
+       "id": "b-width",
+       "kind": "length",
+       "line": "b-bottom",
+       "value": 10
+      },
+      {
+       "id": "b-height",
+       "kind": "length",
+       "line": "b-right",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude6",
+     "sketch": "sketch5",
+     "body": "body8",
+     "operation": "new",
+     "depth": 100,
+     "flip": false
+    }
+   ],
+   "conditions": []
+  },
+  "side_by_side_200": {
+   "format": "openphysics-cad",
+   "version": 5,
+   "name": "Acceptance part",
+   "unit": "mm",
+   "next_id": 8,
+   "workplanes": [],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "a",
+       "xy": [
+        0.4,
+        -0.2
+       ]
+      },
+      {
+       "id": "b",
+       "xy": [
+        10.7,
+        0.9
+       ]
+      },
+      {
+       "id": "c",
+       "xy": [
+        9.4,
+        10.3
+       ]
+      },
+      {
+       "id": "d",
+       "xy": [
+        -0.5,
+        9.2
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "bottom",
+       "start": "a",
+       "end": "b"
+      },
+      {
+       "id": "right",
+       "start": "b",
+       "end": "c"
+      },
+      {
+       "id": "top",
+       "start": "c",
+       "end": "d"
+      },
+      {
+       "id": "left",
+       "start": "d",
+       "end": "a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "origin",
+       "kind": "origin",
+       "point": "a"
+      },
+      {
+       "id": "align-bottom",
+       "kind": "horizontal",
+       "line": "bottom"
+      },
+      {
+       "id": "align-right",
+       "kind": "vertical",
+       "line": "right"
+      },
+      {
+       "id": "align-top",
+       "kind": "horizontal",
+       "line": "top"
+      },
+      {
+       "id": "align-left",
+       "kind": "vertical",
+       "line": "left"
+      },
+      {
+       "id": "width",
+       "kind": "length",
+       "line": "bottom",
+       "value": 10
+      },
+      {
+       "id": "height",
+       "kind": "length",
+       "line": "right",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "depth": 200,
+     "flip": false
+    },
+    {
+     "op": "sketch",
+     "id": "sketch5",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "b-a",
+       "xy": [
+        10.4,
+        -0.2
+       ]
+      },
+      {
+       "id": "b-b",
+       "xy": [
+        20.7,
+        0.9
+       ]
+      },
+      {
+       "id": "b-c",
+       "xy": [
+        19.4,
+        10.3
+       ]
+      },
+      {
+       "id": "b-d",
+       "xy": [
+        9.5,
+        9.2
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "b-bottom",
+       "start": "b-a",
+       "end": "b-b"
+      },
+      {
+       "id": "b-right",
+       "start": "b-b",
+       "end": "b-c"
+      },
+      {
+       "id": "b-top",
+       "start": "b-c",
+       "end": "b-d"
+      },
+      {
+       "id": "b-left",
+       "start": "b-d",
+       "end": "b-a"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "b-x0",
+       "kind": "coordinate",
+       "point": "b-a",
+       "axis": "x",
+       "value": 10
+      },
+      {
+       "id": "b-y0",
+       "kind": "coordinate",
+       "point": "b-a",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "b-align-bottom",
+       "kind": "horizontal",
+       "line": "b-bottom"
+      },
+      {
+       "id": "b-align-right",
+       "kind": "vertical",
+       "line": "b-right"
+      },
+      {
+       "id": "b-align-top",
+       "kind": "horizontal",
+       "line": "b-top"
+      },
+      {
+       "id": "b-align-left",
+       "kind": "vertical",
+       "line": "b-left"
+      },
+      {
+       "id": "b-width",
+       "kind": "length",
+       "line": "b-bottom",
+       "value": 10
+      },
+      {
+       "id": "b-height",
+       "kind": "length",
+       "line": "b-right",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "extrude",
+     "id": "extrude6",
+     "sketch": "sketch5",
+     "body": "body8",
+     "operation": "new",
+     "depth": 200,
+     "flip": false
+    }
+   ],
+   "conditions": []
+  }
+ },
+ "cases": [
+  {
+   "id": "BU1",
+   "status": "registered",
+   "steps": [
+    {
+     "op": "start",
+     "fixture": "column"
+    },
+    {
+     "op": "set_material",
+     "body": "body3",
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "density": 7850.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed",
+     "faces": [
+      "body3/extrude2/sketch1/start"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "pressure",
+     "faces": [
+      "body3/extrude2/sketch1/end"
+     ],
+     "pa": 1000000.0
+    },
+    {
+     "op": "run",
+     "label": "structural-h5",
+     "study": {
+      "kind": "structural",
+      "element_order": 2
+     },
+     "h_mm": 5.0
+    },
+    {
+     "op": "run",
+     "label": "h5",
+     "study": {
+      "kind": "buckling",
+      "count": 4,
+      "element_order": 2
+     },
+     "h_mm": 5.0,
+     "expect": {
+      "closed_form": {
+       "factors": [
+        1,
+        2
+       ],
+       "value": 102.64691883870674,
+       "floor": 0.001,
+       "cap": 0.01
+      },
+      "equal_pair": {
+       "factors": [
+        1,
+        2
+       ],
+       "floor": 0.0002,
+       "cap": 0.001
+      },
+      "prestress_as": {
+       "run": "structural-h5",
+       "tol_of_scale": 1e-09
+      },
+      "stress_at_factor": {
+       "tol_rel": 1e-12
+      }
+     }
+    },
+    {
+     "op": "same_mesh_buckling",
+     "label": "h5",
+     "count": 4,
+     "expect": {
+      "factors": {
+       "tol_rel": 1e-06
+      },
+      "shape_spaces": {
+       "groups": [
+        [
+         1,
+         2
+        ],
+        [
+         3,
+         4
+        ]
+       ],
+       "angle_rad": 0.0001
+      }
+     }
+    },
+    {
+     "op": "run",
+     "label": "structural-h2.5",
+     "study": {
+      "kind": "structural",
+      "element_order": 2
+     },
+     "h_mm": 2.5
+    },
+    {
+     "op": "run",
+     "label": "h2.5",
+     "study": {
+      "kind": "buckling",
+      "count": 4,
+      "element_order": 2
+     },
+     "h_mm": 2.5,
+     "expect": {
+      "closed_form": {
+       "factors": [
+        1,
+        2
+       ],
+       "value": 102.64691883870674,
+       "floor": 0.001,
+       "cap": 0.01
+      },
+      "equal_pair": {
+       "factors": [
+        1,
+        2
+       ],
+       "floor": 0.0002,
+       "cap": 0.001
+      },
+      "prestress_as": {
+       "run": "structural-h2.5",
+       "tol_of_scale": 1e-09
+      },
+      "stress_at_factor": {
+       "tol_rel": 1e-12
+      }
+     }
+    },
+    {
+     "op": "same_mesh_buckling",
+     "label": "h2.5",
+     "count": 4,
+     "expect": {
+      "factors": {
+       "tol_rel": 1e-06
+      },
+      "shape_spaces": {
+       "groups": [
+        [
+         1,
+         2
+        ],
+        [
+         3,
+         4
+        ]
+       ],
+       "angle_rad": 0.0001
+      }
+     }
+    }
+   ],
+   "title": "A slender column fixed at its foot: Euler with shear, its two directions equal",
+   "expect_text": "A steel column 10 x 10 mm, 200 mm long, held on its base face (fixed) and pressed by 1 MPa on its top; a buckling study, count 4, order 2, at h 5 and 2.5 mm, each beside a structural study of the same document at order 2. The first two factors against Euler's fixed-free load with Timoshenko's shear correction (Cowper's coefficient of a rectangle), 102.647 at 1 MPa, within twice the independent solve's own difference from it on the run's mesh, at least 0.1 % and at most 1 %; the two factors, the column's two directions, apart by at most twice the independent solve's own split on the run's mesh, at least 2e-4 and at most 1e-3; each factor within 1e-6 of the independent solve on the record's own mesh and the spaces of the shapes of factors 1 and 2 and of 3 and 4 within 1e-4 rad of its; values.prestress the structural record's values within 1e-9 of each value's scale; each body's stress_at_factor_1_pa its max_von_mises_pa times the first factor and each entry's stress_at_factor_pa the largest of the bodies' stresses at that factor, within 1e-12."
+  },
+  {
+   "id": "BU2",
+   "status": "registered",
+   "steps": [
+    {
+     "op": "start",
+     "fixture": "wide_plate"
+    },
+    {
+     "op": "set_material",
+     "body": "body3",
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "density": 7850.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed",
+     "faces": [
+      "body3/extrude2/sketch1/start"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/side/bottom"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/extrude2/sketch1/side/top"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "pressure",
+     "faces": [
+      "body3/extrude2/sketch1/end"
+     ],
+     "pa": 1000000.0
+    },
+    {
+     "op": "run",
+     "label": "h5",
+     "study": {
+      "kind": "buckling",
+      "count": 2,
+      "element_order": 2
+     },
+     "h_mm": 5.0,
+     "expect": {
+      "closed_form": {
+       "factors": [
+        1
+       ],
+       "value": 18.07110269008962,
+       "floor": 0.001,
+       "cap": 0.01
+      },
+      "stress_at_factor": {
+       "tol_rel": 1e-12
+      }
+     }
+    },
+    {
+     "op": "same_mesh_buckling",
+     "label": "h5",
+     "count": 2,
+     "expect": {
+      "factors": {
+       "tol_rel": 1e-06
+      },
+      "shape_spaces": {
+       "groups": [
+        [
+         1
+        ],
+        [
+         2
+        ]
+       ],
+       "angle_rad": 0.0001
+      }
+     }
+    },
+    {
+     "op": "run",
+     "label": "h2",
+     "study": {
+      "kind": "buckling",
+      "count": 2,
+      "element_order": 2
+     },
+     "h_mm": 2.0,
+     "expect": {
+      "closed_form": {
+       "factors": [
+        1
+       ],
+       "value": 18.07110269008962,
+       "floor": 0.001,
+       "cap": 0.01
+      },
+      "stress_at_factor": {
+       "tol_rel": 1e-12
+      }
+     }
+    },
+    {
+     "op": "same_mesh_buckling",
+     "label": "h2",
+     "count": 2,
+     "expect": {
+      "factors": {
+       "tol_rel": 1e-06
+      },
+      "shape_spaces": {
+       "groups": [
+        [
+         1
+        ],
+        [
+         2
+        ]
+       ],
+       "angle_rad": 0.0001
+      }
+     }
+    }
+   ],
+   "title": "A wide thin plate standing as a column, its sides held normal to themselves: plane strain",
+   "expect_text": "A steel plate 2 mm thick (x), 20 mm wide (y) and 100 mm long (z), held on its base face, its two side faces y = 0 and 20 mm held normal to themselves (symmetry), pressed by 1 MPa on its top; count 2, order 2, at h 5 and 2 mm. Held so, the plate bends in plane strain: the first factor against Euler's fixed-free load with E / (1 - nu^2) in bending and Timoshenko's shear correction (5/6), 18.0711 at 1 MPa, gated as BU1; each factor against the independent solve on the record's mesh as BU1. The independent solve on structured meshes of the plate stands 0.18 %, 0.11 % and 0.09 % above the closed form (1,920, 6,480 and 15,360 tetrahedra)."
+  },
+  {
+   "id": "BU3",
+   "status": "registered",
+   "steps": [
+    {
+     "op": "start",
+     "fixture": "tube"
+    },
+    {
+     "op": "set_material",
+     "body": "body3",
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "density": 7850.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed",
+     "faces": [
+      "body3/revolve2/sketch1/side/e0"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "pressure",
+     "faces": [
+      "body3/revolve2/sketch1/side/e2"
+     ],
+     "pa": 1000000.0
+    },
+    {
+     "op": "run",
+     "label": "h5",
+     "study": {
+      "kind": "buckling",
+      "count": 4,
+      "element_order": 2
+     },
+     "h_mm": 5.0,
+     "expect": {
+      "closed_form_measured": {
+       "factors": [
+        1,
+        2
+       ],
+       "axis": 1,
+       "length_m": 0.2,
+       "effective": 2.0,
+       "kappa": "thin_tube",
+       "pressure_pa": 1000000.0,
+       "floor": 0.001,
+       "cap": 0.01
+      },
+      "equal_pair": {
+       "factors": [
+        1,
+        2
+       ],
+       "floor": 0.0002,
+       "cap": 0.001
+      },
+      "stress_at_factor": {
+       "tol_rel": 1e-12
+      }
+     }
+    },
+    {
+     "op": "same_mesh_buckling",
+     "label": "h5",
+     "count": 4,
+     "expect": {
+      "factors": {
+       "tol_rel": 1e-06
+      },
+      "shape_spaces": {
+       "groups": [
+        [
+         1,
+         2
+        ],
+        [
+         3,
+         4
+        ]
+       ],
+       "angle_rad": 0.0001
+      }
+     }
+    },
+    {
+     "op": "run",
+     "label": "h2",
+     "study": {
+      "kind": "buckling",
+      "count": 4,
+      "element_order": 2
+     },
+     "h_mm": 2.0,
+     "expect": {
+      "closed_form_measured": {
+       "factors": [
+        1,
+        2
+       ],
+       "axis": 1,
+       "length_m": 0.2,
+       "effective": 2.0,
+       "kappa": "thin_tube",
+       "pressure_pa": 1000000.0,
+       "floor": 0.001,
+       "cap": 0.01
+      },
+      "equal_pair": {
+       "factors": [
+        1,
+        2
+       ],
+       "floor": 0.0002,
+       "cap": 0.001
+      },
+      "stress_at_factor": {
+       "tol_rel": 1e-12
+      }
+     }
+    },
+    {
+     "op": "same_mesh_buckling",
+     "label": "h2",
+     "count": 4,
+     "expect": {
+      "factors": {
+       "tol_rel": 1e-06
+      },
+      "shape_spaces": {
+       "groups": [
+        [
+         1,
+         2
+        ],
+        [
+         3,
+         4
+        ]
+       ],
+       "angle_rad": 0.0001
+      }
+     }
+    }
+   ],
+   "title": "A tube fixed at its foot: Euler with shear on the section its straight-edged mesh has",
+   "expect_text": "A steel tube, outer radius 10 mm, wall 1 mm, 200 mm long, revolved through 360 degrees, held on its base ring and pressed by 1 MPa on its top ring; count 4, order 2, at h 5 and 2 mm. Its mesh has straight edges (section 17.4), so the closed form is taken on the section that mesh has: the area and the second moment of area about each axis across the tube measured from the record's tetrahedra (the volume and its second moments over the length), the smaller moment, Euler's fixed-free load with Timoshenko's shear correction (Cowper's coefficient of a thin tube). The first two factors against it, gated as BU1; the two apart as BU1; against the independent solve on the record's mesh as BU1."
+  },
+  {
+   "id": "BU4",
+   "status": "registered",
+   "steps": [
+    {
+     "op": "start",
+     "fixture": "stacked"
+    },
+    {
+     "op": "set_material",
+     "body": "body3",
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "density": 7850.0
+    },
+    {
+     "op": "set_material",
+     "body": "body8",
+     "young_modulus": 70000000000.0,
+     "poisson_ratio": 0.33,
+     "density": 2700.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed",
+     "faces": [
+      "body3/extrude2/sketch1/start"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "pressure",
+     "faces": [
+      "body8/extrude6/sketch5/end"
+     ],
+     "pa": 1000000.0
+    },
+    {
+     "op": "run",
+     "label": "h5",
+     "study": {
+      "kind": "buckling",
+      "count": 4,
+      "element_order": 2
+     },
+     "h_mm": 5.0,
+     "expect": {
+      "closed_form": {
+       "factors": [
+        1,
+        2
+       ],
+       "value": 74.81584445440681,
+       "floor": 0.001,
+       "cap": 0.01
+      },
+      "equal_pair": {
+       "factors": [
+        1,
+        2
+       ],
+       "floor": 0.0002,
+       "cap": 0.001
+      },
+      "stress_at_factor": {
+       "tol_rel": 1e-12
+      }
+     }
+    },
+    {
+     "op": "same_mesh_buckling",
+     "label": "h5",
+     "count": 4,
+     "expect": {
+      "factors": {
+       "tol_rel": 1e-06
+      },
+      "shape_spaces": {
+       "groups": [
+        [
+         1,
+         2
+        ],
+        [
+         3,
+         4
+        ]
+       ],
+       "angle_rad": 0.0001
+      }
+     }
+    },
+    {
+     "op": "run",
+     "label": "h2.5",
+     "study": {
+      "kind": "buckling",
+      "count": 4,
+      "element_order": 2
+     },
+     "h_mm": 2.5,
+     "expect": {
+      "closed_form": {
+       "factors": [
+        1,
+        2
+       ],
+       "value": 74.81584445440681,
+       "floor": 0.001,
+       "cap": 0.01
+      },
+      "equal_pair": {
+       "factors": [
+        1,
+        2
+       ],
+       "floor": 0.0002,
+       "cap": 0.001
+      },
+      "stress_at_factor": {
+       "tol_rel": 1e-12
+      }
+     }
+    },
+    {
+     "op": "same_mesh_buckling",
+     "label": "h2.5",
+     "count": 4,
+     "expect": {
+      "factors": {
+       "tol_rel": 1e-06
+      },
+      "shape_spaces": {
+       "groups": [
+        [
+         1,
+         2
+        ],
+        [
+         3,
+         4
+        ]
+       ],
+       "angle_rad": 0.0001
+      }
+     }
+    }
+   ],
+   "title": "Steel and aluminium halves bonded in series as one column: the stepped column",
+   "expect_text": "The column as two halves bonded in series: steel from z = 0 to 100 mm (body3), aluminium (70 GPa, 0.33) from 100 to 200 mm (body8), held at the foot, 1 MPa on the top; count 4, order 2, at h 5 and 2.5 mm. The first two factors against the stepped column's factor of the one-dimensional Euler-Bernoulli column (74.816 at 1 MPa), gated as BU1 (the independent solve's own difference includes the shear and the 3D foot that the one-dimensional column leaves out); the two apart as BU1; against the independent solve as BU1."
+  },
+  {
+   "id": "BU5",
+   "status": "registered",
+   "steps": [
+    {
+     "op": "start",
+     "fixture": "column"
+    },
+    {
+     "op": "set_material",
+     "body": "body3",
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "density": 7850.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed",
+     "faces": [
+      "body3/extrude2/sketch1/start"
+     ]
+    },
+    {
+     "op": "run",
+     "label": "weight",
+     "study": {
+      "kind": "buckling",
+      "count": 4,
+      "element_order": 2,
+      "acceleration_m_s2": [
+       0.0,
+       0.0,
+       -10000.0
+      ]
+     },
+     "h_mm": 5.0,
+     "expect": {
+      "closed_form": {
+       "factors": [
+        1,
+        2
+       ],
+       "value": 20.79975318471337,
+       "floor": 0.001,
+       "cap": 0.01
+      },
+      "equal_pair": {
+       "factors": [
+        1,
+        2
+       ],
+       "floor": 0.0002,
+       "cap": 0.001
+      },
+      "stress_at_factor": {
+       "tol_rel": 1e-12
+      }
+     }
+    },
+    {
+     "op": "same_mesh_buckling",
+     "label": "weight",
+     "count": 4,
+     "expect": {
+      "factors": {
+       "tol_rel": 1e-06
+      },
+      "shape_spaces": {
+       "groups": [
+        [
+         1,
+         2
+        ],
+        [
+         3,
+         4
+        ]
+       ],
+       "angle_rad": 0.0001
+      }
+     }
+    },
+    {
+     "op": "set_condition",
+     "kind": "pressure",
+     "faces": [
+      "body3/extrude2/sketch1/end"
+     ],
+     "pa": 50000000.0
+    },
+    {
+     "op": "run",
+     "label": "weight-top",
+     "study": {
+      "kind": "buckling",
+      "count": 4,
+      "element_order": 2,
+      "acceleration_m_s2": [
+       0.0,
+       0.0,
+       -10000.0
+      ]
+     },
+     "h_mm": 5.0,
+     "expect": {
+      "closed_form": {
+       "factors": [
+        1,
+        2
+       ],
+       "value": 1.8797721917731347,
+       "floor": 0.001,
+       "cap": 0.01
+      },
+      "equal_pair": {
+       "factors": [
+        1,
+        2
+       ],
+       "floor": 0.0002,
+       "cap": 0.001
+      },
+      "stress_at_factor": {
+       "tol_rel": 1e-12
+      }
+     }
+    },
+    {
+     "op": "same_mesh_buckling",
+     "label": "weight-top",
+     "count": 4,
+     "expect": {
+      "factors": {
+       "tol_rel": 1e-06
+      },
+      "shape_spaces": {
+       "groups": [
+        [
+         1,
+         2
+        ],
+        [
+         3,
+         4
+        ]
+       ],
+       "angle_rad": 0.0001
+      }
+     }
+    }
+   ],
+   "title": "The column under its weight alone (Greenhill) and under its weight and a top load",
+   "expect_text": "The steel column standing under its weight alone, acceleration_m_s2 (0, 0, -10000) so that the weight matters, held at its foot; count 4, order 2, at h 5 mm: the first two factors against Greenhill's standing column, q L^3 = 7.837347 E I (20.7998), gated as BU1. Then with 50 MPa on its top as well, every load growing with the factor (section 17.1): against the one-dimensional column under its weight and the top load (1.87977), gated as BU1. Against the independent solve as BU1."
+  },
+  {
+   "id": "BU6",
+   "status": "registered",
+   "steps": [
+    {
+     "op": "start",
+     "fixture": "side_by_side"
+    },
+    {
+     "op": "set_material",
+     "body": "body3",
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "density": 7850.0
+    },
+    {
+     "op": "set_material",
+     "body": "body8",
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "density": 7850.0
+    },
+    {
+     "op": "set_interface",
+     "bodies": [
+      "body3",
+      "body8"
+     ],
+     "state": "separated"
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed",
+     "faces": [
+      "body3/extrude2/sketch1/start"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed",
+     "faces": [
+      "body8/extrude6/sketch5/start"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "pressure",
+     "faces": [
+      "body3/extrude2/sketch1/end"
+     ],
+     "pa": 1000000.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "pressure",
+     "faces": [
+      "body8/extrude6/sketch5/end"
+     ],
+     "pa": 1000000.0
+    },
+    {
+     "op": "run",
+     "label": "alone-body3",
+     "study": {
+      "kind": "buckling",
+      "count": 4,
+      "element_order": 2,
+      "bodies": [
+       "body3"
+      ]
+     },
+     "h_mm": 5.0
+    },
+    {
+     "op": "run",
+     "label": "alone-body8",
+     "study": {
+      "kind": "buckling",
+      "count": 4,
+      "element_order": 2,
+      "bodies": [
+       "body8"
+      ]
+     },
+     "h_mm": 5.0
+    },
+    {
+     "op": "run",
+     "label": "pair",
+     "study": {
+      "kind": "buckling",
+      "count": 8,
+      "element_order": 2
+     },
+     "h_mm": 5.0,
+     "expect": {
+      "union_of": {
+       "runs": [
+        "alone-body3",
+        "alone-body8"
+       ],
+       "tol_rel": 1e-06
+      },
+      "stress_at_factor": {
+       "tol_rel": 1e-12
+      }
+     }
+    },
+    {
+     "op": "same_mesh_buckling",
+     "label": "pair",
+     "count": 8,
+     "expect": {
+      "factors": {
+       "tol_rel": 1e-06
+      },
+      "shape_spaces": {
+       "groups": [
+        [
+         1,
+         2
+        ],
+        [
+         3,
+         4
+        ],
+        [
+         5,
+         6
+        ],
+        [
+         7,
+         8
+        ]
+       ],
+       "angle_rad": 0.0001
+      }
+     }
+    }
+   ],
+   "title": "Two separated columns, and each listed alone: the pair's factors are both columns' own",
+   "expect_text": "Two steel columns 10 x 10 mm side by side, touching on x = 10 mm and separated, 200 mm (body3) and 150 mm (body8) long, each held at its foot and pressed by 1 MPa on its top; count 8 for both, and count 4 for each listed alone (bodies), order 2 at h 5 mm, one mesh. Separated bodies transfer nothing (section 17.5): the pair's eight factors are the two alone runs' together, each within 1e-6 (separate eigensolves); against the independent solve as BU1."
+  },
+  {
+   "id": "BU7",
+   "status": "registered",
+   "steps": [
+    {
+     "op": "start",
+     "fixture": "plate"
+    },
+    {
+     "op": "set_material",
+     "body": "body3",
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "density": 7850.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed",
+     "faces": [
+      "body3/extrude2/sketch1/side/bottom"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "pressure",
+     "faces": [
+      "body3/extrude2/sketch1/side/top"
+     ],
+     "pa": 1000000.0
+    },
+    {
+     "op": "run",
+     "label": "h5",
+     "study": {
+      "kind": "buckling",
+      "count": 4,
+      "element_order": 2
+     },
+     "h_mm": 5.0,
+     "expect": {
+      "stress_at_factor": {
+       "tol_rel": 1e-12
+      }
+     }
+    },
+    {
+     "op": "same_mesh_buckling",
+     "label": "h5",
+     "count": 4,
+     "expect": {
+      "factors": {
+       "tol_rel": 1e-06
+      },
+      "shape_spaces": {
+       "groups": [
+        [
+         1
+        ],
+        [
+         2
+        ],
+        [
+         3
+        ],
+        [
+         4
+        ]
+       ],
+       "angle_rad": 0.0001
+      }
+     }
+    },
+    {
+     "op": "run",
+     "label": "h2.5",
+     "study": {
+      "kind": "buckling",
+      "count": 4,
+      "element_order": 2
+     },
+     "h_mm": 2.5,
+     "expect": {
+      "stress_at_factor": {
+       "tol_rel": 1e-12
+      }
+     }
+    },
+    {
+     "op": "same_mesh_buckling",
+     "label": "h2.5",
+     "count": 4,
+     "expect": {
+      "factors": {
+       "tol_rel": 1e-06
+      },
+      "shape_spaces": {
+       "groups": [
+        [
+         1
+        ],
+        [
+         2
+        ],
+        [
+         3
+        ],
+        [
+         4
+        ]
+       ],
+       "angle_rad": 0.0001
+      }
+     }
+    }
+   ],
+   "title": "A thin plate pressed along its length: the independent solve on its own mesh",
+   "expect_text": "A steel plate 40 x 100 x 2 mm held on its face y = 0 and pressed by 1 MPa on its face y = 100 mm, buckling out of its plane; count 4, order 2, at h 5 and 2.5 mm: each factor within 1e-6 of the independent solve on the record's mesh and each shape's space within 1e-4 rad. No closed form is used: a plate's closed forms need a loaded edge that is also held, which one condition per face does not allow."
+  },
+  {
+   "id": "BU8",
+   "status": "registered",
+   "steps": [
+    {
+     "op": "start",
+     "fixture": "side_by_side_200"
+    },
+    {
+     "op": "set_material",
+     "body": "body3",
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "density": 7850.0
+    },
+    {
+     "op": "set_material",
+     "body": "body8",
+     "young_modulus": 3000000000.0,
+     "poisson_ratio": 0.35,
+     "density": 1200.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed",
+     "faces": [
+      "body3/extrude2/sketch1/start"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed",
+     "faces": [
+      "body8/extrude6/sketch5/start"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "pressure",
+     "faces": [
+      "body3/extrude2/sketch1/end"
+     ],
+     "pa": 1000000.0
+    },
+    {
+     "op": "set_yield",
+     "body": "body3",
+     "yield_strength": 400000000.0
+    },
+    {
+     "op": "set_yield",
+     "body": "body8",
+     "yield_strength": 20000000.0
+    },
+    {
+     "op": "run",
+     "label": "quiet",
+     "study": {
+      "kind": "buckling",
+      "count": 2,
+      "element_order": 2
+     },
+     "h_mm": 5.0,
+     "expect": {
+      "yield_warning": {
+       "bodies": []
+      },
+      "stress_at_factor": {
+       "tol_rel": 1e-12
+      }
+     }
+    },
+    {
+     "op": "set_yield",
+     "body": "body3",
+     "yield_strength": 50000000.0
+    },
+    {
+     "op": "set_yield",
+     "body": "body8",
+     "yield_strength": 20000000.0
+    },
+    {
+     "op": "run",
+     "label": "steel_warns",
+     "study": {
+      "kind": "buckling",
+      "count": 2,
+      "element_order": 2
+     },
+     "h_mm": 5.0,
+     "expect": {
+      "yield_warning": {
+       "bodies": [
+        "body3"
+       ]
+      },
+      "stress_at_factor": {
+       "tol_rel": 1e-12
+      }
+     }
+    }
+   ],
+   "title": "Steel and a polymer bonded side by side: each body judged against its own yield strength",
+   "expect_text": "Two 10 x 10 x 200 mm columns side by side, bonded, steel (body3) and a polymer (3 GPa, 0.35; body8), both held at the foot, only the steel's top pressed by 1 MPa; count 2, order 2, at h 5 mm. The yield strengths stand far from the largest stresses at the first factor of the independent solve on the same document (steel 109.9 MPa, polymer 2.3 MPa at h 5 mm; 116.4 and 2.8 MPa at 2.5 mm). First steel 400 MPa and polymer 20 MPa: no W-BUCKLING-ABOVE-YIELD (the polymer's strength is under the steel's stress: a check that compared the part's largest stress with it would warn); then steel 50 MPa: the warning names body3 only, with stress_pa its stress_at_factor_1_pa and yield_strength_pa its material's."
+  },
+  {
+   "id": "BU9",
+   "status": "registered",
+   "steps": [
+    {
+     "op": "start",
+     "fixture": "column"
+    },
+    {
+     "op": "set_material",
+     "body": "body3",
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "density": 7850.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed",
+     "faces": [
+      "body3/extrude2/sketch1/start"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "pressure",
+     "faces": [
+      "body3/extrude2/sketch1/end"
+     ],
+     "pa": 200000000.0
+    },
+    {
+     "op": "run",
+     "label": "below",
+     "study": {
+      "kind": "buckling",
+      "count": 2,
+      "element_order": 2
+     },
+     "h_mm": 5.0,
+     "expect": {
+      "below_load": {
+       "factor_below": 1.0
+      },
+      "stress_at_factor": {
+       "tol_rel": 1e-12
+      }
+     }
+    },
+    {
+     "op": "same_mesh_buckling",
+     "label": "below",
+     "count": 2,
+     "expect": {
+      "factors": {
+       "tol_rel": 1e-06
+      },
+      "shape_spaces": {
+       "groups": [
+        [
+         1,
+         2
+        ]
+       ],
+       "angle_rad": 0.0001
+      }
+     }
+    }
+   ],
+   "title": "The column under 200 MPa: a first factor under 1 is a warning, and the answer stands",
+   "expect_text": "The column pressed by 200 MPa: its first factor is under 1 (about 0.51): the record is written with W-BUCKLING-BELOW-LOAD, params.factor the first factor; against the independent solve as BU1."
+  },
+  {
+   "id": "BU10",
+   "status": "registered",
+   "steps": [
+    {
+     "op": "start",
+     "fixture": "column"
+    },
+    {
+     "op": "set_material",
+     "body": "body3",
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "density": 7850.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed",
+     "faces": [
+      "body3/extrude2/sketch1/start"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "pressure",
+     "faces": [
+      "body3/extrude2/sketch1/end"
+     ],
+     "pa": 1000000.0
+    },
+    {
+     "op": "run",
+     "label": "order-1",
+     "study": {
+      "kind": "buckling",
+      "count": 4,
+      "element_order": 1
+     },
+     "h_mm": 5.0,
+     "refused": {
+      "code": "CAD_STRUCTURE",
+      "params": {
+       "reason": "buckling_order",
+       "element_order": 1
+      }
+     }
+    },
+    {
+     "op": "run",
+     "label": "order-absent",
+     "study": {
+      "kind": "buckling",
+      "count": 4
+     },
+     "h_mm": 5.0,
+     "refused": {
+      "code": "CAD_STRUCTURE",
+      "params_subset": {
+       "reason": "buckling_order"
+      }
+     }
+    },
+    {
+     "op": "start",
+     "fixture": "column"
+    },
+    {
+     "op": "set_material",
+     "body": "body3",
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "density": 7850.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed",
+     "faces": [
+      "body3/extrude2/sketch1/start"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "pressure",
+     "faces": [
+      "body3/extrude2/sketch1/end"
+     ],
+     "pa": -1000000.0
+    },
+    {
+     "op": "run",
+     "label": "pulled",
+     "study": {
+      "kind": "buckling",
+      "count": 4,
+      "element_order": 2
+     },
+     "h_mm": 5.0,
+     "refused": {
+      "code": "CAD_STRUCTURE",
+      "params_keys": [
+       "reason",
+       "limit"
+      ],
+      "params_subset": {
+       "reason": "buckling_none"
+      }
+     }
+    },
+    {
+     "op": "start",
+     "fixture": "column"
+    },
+    {
+     "op": "set_material",
+     "body": "body3",
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "density": 7850.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed",
+     "faces": [
+      "body3/extrude2/sketch1/start"
+     ]
+    },
+    {
+     "op": "run",
+     "label": "no-load",
+     "study": {
+      "kind": "buckling",
+      "count": 4,
+      "element_order": 2
+     },
+     "h_mm": 5.0,
+     "refused": {
+      "code": "CAD_STRUCTURE",
+      "params_subset": {
+       "reason": "buckling_no_load"
+      }
+     }
+    },
+    {
+     "op": "start",
+     "fixture": "column"
+    },
+    {
+     "op": "set_material",
+     "body": "body3",
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "density": 7850.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed",
+     "faces": [
+      "body3/extrude2/sketch1/start"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "displacement",
+     "faces": [
+      "body3/extrude2/sketch1/end"
+     ],
+     "dz": -0.001
+    },
+    {
+     "op": "run",
+     "label": "displacement",
+     "study": {
+      "kind": "buckling",
+      "count": 4,
+      "element_order": 2
+     },
+     "h_mm": 5.0,
+     "refused": {
+      "code": "CAD_STRUCTURE",
+      "params": {
+       "reason": "buckling_displacement",
+       "conditions": [
+        "bc92"
+       ]
+      }
+     }
+    },
+    {
+     "op": "start",
+     "fixture": "on_block"
+    },
+    {
+     "op": "set_material",
+     "body": "body3",
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "density": 7850.0
+    },
+    {
+     "op": "set_material",
+     "body": "body8",
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "density": 7850.0
+    },
+    {
+     "op": "set_interface",
+     "bodies": [
+      "body8",
+      "body3"
+     ],
+     "state": "contact"
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed",
+     "faces": [
+      "body3/extrude2/sketch1/start"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "pressure",
+     "faces": [
+      "body8/extrude6/sketch5/end"
+     ],
+     "pa": 1000000.0
+    },
+    {
+     "op": "run",
+     "label": "contact",
+     "study": {
+      "kind": "buckling",
+      "count": 4,
+      "element_order": 2
+     },
+     "h_mm": 5.0,
+     "refused": {
+      "code": "CAD_STRUCTURE",
+      "params_subset": {
+       "reason": "contact_kind"
+      }
+     }
+    }
+   ],
+   "title": "Refused with a reason: order 1 or no order, loads that only pull, no load, a displacement other than 0, a contact pair",
+   "expect_text": "Refused, with CAD_STRUCTURE and these reasons (section 17.8): element_order 1 (buckling_order, params {reason, element_order 1}) and no element_order (buckling_order); the column pulled by -1 MPa on its top (buckling_none, params {reason, limit}); no load (buckling_no_load); a displacement of -0.001 on the top instead of a pressure (buckling_displacement, params {reason, conditions [its ID]}); a column on a block in contact with it (contact_kind)."
+  },
+  {
+   "id": "BU11",
+   "status": "registered",
+   "steps": [
+    {
+     "op": "start",
+     "fixture": "column"
+    },
+    {
+     "op": "set_material",
+     "body": "body3",
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "density": 7850.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed",
+     "faces": [
+      "body3/extrude2/sketch1/start"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "pressure",
+     "faces": [
+      "body3/extrude2/sketch1/end"
+     ],
+     "pa": 1000000.0
+    },
+    {
+     "op": "run",
+     "label": "element_shape-curved",
+     "study": {
+      "kind": "buckling",
+      "count": 4,
+      "element_order": 2,
+      "element_shape": "curved"
+     },
+     "h_mm": 5.0,
+     "refused": {
+      "code": "CAD_SCHEMA",
+      "path_end": "element_shape"
+     }
+    },
+    {
+     "op": "run",
+     "label": "reference_kelvin-300.0",
+     "study": {
+      "kind": "buckling",
+      "count": 4,
+      "element_order": 2,
+      "reference_kelvin": 300.0
+     },
+     "h_mm": 5.0,
+     "refused": {
+      "code": "CAD_SCHEMA",
+      "path_end": "reference_kelvin"
+     }
+    },
+    {
+     "op": "run",
+     "label": "count-0",
+     "study": {
+      "kind": "buckling",
+      "count": 0,
+      "element_order": 2
+     },
+     "h_mm": 5.0,
+     "refused": {
+      "code": "CAD_RANGE",
+      "path_end": "count"
+     }
+    },
+    {
+     "op": "run",
+     "label": "count-41",
+     "study": {
+      "kind": "buckling",
+      "count": 41,
+      "element_order": 2
+     },
+     "h_mm": 5.0,
+     "refused": {
+      "code": "CAD_RANGE",
+      "path_end": "count"
+     }
+    },
+    {
+     "op": "run",
+     "label": "count-absent",
+     "study": {
+      "kind": "buckling",
+      "element_order": 2
+     },
+     "h_mm": 5.0,
+     "refused": {
+      "code": "CAD_SCHEMA",
+      "path_end": "count"
+     }
+    }
+   ],
+   "title": "The reader: keys this kind does not take, and count absent or out of range",
+   "expect_text": "The reader refuses, at the study's key: element_shape and reference_kelvin (CAD_SCHEMA, not keys of this kind), count 0 and 41 (CAD_RANGE) and count absent (CAD_SCHEMA)."
+  }
+ ]
+}
