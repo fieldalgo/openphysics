@@ -445,9 +445,9 @@ behaviour above.
       `CONTACT_BREAK_WARNING`: do not use the results after it. When the inside is the drop, a drop that comes down
       onto the wall adds a region and two points, and merging lowers both, so neither warns.
       Contact points that no region accounts for at the start
-      (bubbles of the outside phase on the wall) are the wall's baseline; a new bubble that reaches the wall later
-      can still warn. A break that leaves a separate piece on the wall adds a region too, so the warning can then come
-      later or not at all.
+      (bubbles of the outside phase on the wall) are the wall's baseline, which falls when they merge; a new bubble
+      that reaches the wall later can still warn. A break that leaves a separate piece on the wall adds a region too, so the warning can then come
+      later or not at all. A hole opening in a film that covers the wall gives no warning.
       - In the review, 36 new random single drops (start and target 36–148°, slip 0.01–1, μ 0.01–1) gave 11 that broke,
         all warned: 9 at the break step, 2 later (1 and 8 steps). The 25 whole ones were quiet.
       - Checked on new runs at n = 32, registered before them: it warned at the break step in all six that broke

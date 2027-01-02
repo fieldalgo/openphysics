@@ -1553,7 +1553,7 @@ def solve_two_phase_flow(mesh, *, time, initial_level_set, mass_density, dynamic
         return points - 2*regions, points, regions
 
     # contact points that no inside region accounts for at the start (bubbles of the outside phase on the wall, a film
-    # over them) are the baseline; the warning is for more than that
+    # over them) are the baseline; the warning is for more than the fewest so far (bubbles that merge lower it)
     found0 = contact_points(space, phi) if angles else {}
     baseline = {tag: excess(phi, wall, found0)[0] for tag, wall in breaking.items()}
 
@@ -1561,7 +1561,9 @@ def solve_two_phase_flow(mesh, *, time, initial_level_set, mass_density, dynamic
         found = contact_points(space, phi_)
         for tag, wall in list(breaking.items()):
             over, points, regions = excess(phi_, wall, found)
-            if over > max(baseline[tag], 0):
+            if over <= max(baseline[tag], 0):
+                baseline[tag] = min(baseline[tag], over)
+            else:
                 del breaking[tag]
                 warnings.warn(CONTACT_BREAK_WARNING.format(tag=tag, time=float(time_), points=points,
                                                            regions=regions), RuntimeWarning, stacklevel=3)
