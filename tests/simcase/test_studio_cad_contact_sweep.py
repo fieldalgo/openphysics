@@ -68,10 +68,10 @@ def normals_only(monkeypatch, doc, h):
     the reason each fitted face took its facets' normals (None where its fit is used), or the run's refusal."""
     import galerkin.matched_contact3d as engine
     from simcase.studio import cad_structure
-    real, fit = engine.solve_matched_contact_3d, cad_structure.face_fit
+    real, fit = engine.solve_matched_contact_3d, cad_structure.face_normals
     fits = []
 
-    def face_fit(entry):
+    def face_normals(entry):
         got = fit(entry)
         if entry.get("surface", "plane") != "plane":
             fits.append((entry["surface"], got[1]))
@@ -88,14 +88,14 @@ def normals_only(monkeypatch, doc, h):
         normals[-1] = asked
         return real(bodies, pairs, normals=normals, **kwargs)
     monkeypatch.setattr(engine, "solve_matched_contact_3d", solve)
-    monkeypatch.setattr(cad_structure, "face_fit", face_fit)
+    monkeypatch.setattr(cad_structure, "face_normals", face_normals)
     try:
         out = cad_study.run(doc, shapes.STUDY, h, jobs=Jobs(), reuse=False)
     except Asked:
         return "asked", fits
     finally:
         monkeypatch.setattr(engine, "solve_matched_contact_3d", real)
-        monkeypatch.setattr(cad_structure, "face_fit", fit)
+        monkeypatch.setattr(cad_structure, "face_normals", fit)
     return dict(code=out.get("code"), params=out.get("params"), refused=out.get("refused")), fits
 
 
