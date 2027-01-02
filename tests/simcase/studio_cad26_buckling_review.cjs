@@ -72,3 +72,35 @@ test('a load of 0 is no load before a run, as the server counts it',async()=>{
  const note=B.bucklingNotes(withLoad({pa:0}),study).find(n=>n.key==='no_load');
  assert.match(note.en,/no pressure or force other than 0 on them/);assert.match(note.ko,/0이 아닌 압력이나 힘도/);
 });
+
+test('the results: one note of what a factor is, the straight-edge note only where a face may be curved, and "may yield" at a held edge',async()=>{
+ const B=await import(root+'workspace-cad-buckling.mjs'),M=await import(root+'workspace-cad-materials.mjs');
+ const keys=(r,o)=>B.bucklingResultNotes(r,undefined,o).map(n=>n.key);
+ // one note says what a factor is, and that the lowest matters
+ const f=B.bucklingResultNotes(R.plain).filter(n=>n.key==='factor');
+ assert.equal(f.length,1);
+ assert.match(f[0].en,/^A load factor multiplies every load of the study together, its weight included: .* The lowest is the one that matters/);
+ assert.match(f[0].ko,/가장 낮은 것이 중요하며/);
+ // the straight-edge note: shown when curved or unknown, left out when every face of the solved bodies is a plane
+ assert.ok(keys(R.plain).includes('straight'));
+ assert.ok(keys(R.plain,{curved:true}).includes('straight'));
+ assert.ok(!keys(R.plain,{curved:false}).includes('straight'));
+ const reply=surfaces=>({bodies:[{id:'body3',face_table:surfaces.map((surface,i)=>({reference:`f${i}`,surface}))}]});
+ const current={current:true};
+ assert.equal(M.solvedCurved(R.plain,reply(['plane','plane']),current),false);
+ assert.equal(M.solvedCurved(R.plain,reply(['plane','cylinder']),current),true);
+ assert.equal(M.solvedCurved(R.plain,reply(['plane',undefined]),current),null,'a face of no known kind: not known');
+ assert.equal(M.solvedCurved(R.plain,reply(['plane']),{current:false,differs:['geometry']}),null,'an earlier shape: not known');
+ assert.equal(M.solvedCurved(R.plain,reply(['plane']),{current:false,differs:['physics']}),false,'the same shape');
+ assert.equal(M.solvedCurved(R.plain,null,current),null);
+ assert.equal(M.solvedCurved(R.plain,{bodies:[]},current),null,'a solved body the reply does not list');
+ // the yield warning: "may yield" where the largest stands at a held edge, "yields" elsewhere
+ const y=B.bucklingResultNotes(R.yield).find(n=>n.key==='above_yield');
+ assert.match(y.en,/It may yield before it buckles, and the buckling factor is not its strength\. That place is at the edge/);
+ assert.match(y.ko,/좌굴하기 전에 항복할 수 있으므로/);
+ const free=structuredClone(R.yield);
+ for(const w of free.values.warnings)for(const b of w.params?.bodies??[])delete b.held_by;
+ const yf=B.bucklingResultNotes(free).find(n=>n.key==='above_yield');
+ assert.match(yf.en,/\. It yields before it buckles, and the buckling factor is not its strength\.$/);
+ assert.match(yf.ko,/좌굴하기 전에 항복하므로/);
+});

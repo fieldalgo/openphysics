@@ -5687,6 +5687,8 @@ try {
       return d ? {rows: [...d.querySelectorAll('.cad-buckling-table tr')].map(tr => [...tr.cells].map(c => c.textContent.trim())),
         notes: [...d.querySelectorAll('.cad-buckling-note')].map(p => [p.dataset.note, p.textContent]),
         canvas: !!document.querySelector('#canvas canvas.cad-buckling-map-canvas'), head: document.querySelector('#canvas .cad-result-head')?.textContent ?? '',
+        // the table in the Settings panel: seen whole, without scrolling sideways
+        fits: (w => !!w && w.scrollWidth <= w.clientWidth + 1)(d.querySelector('.table-scroll')), width: d.querySelector('.table-scroll')?.clientWidth ?? 0,
         exports: [...d.closest('details')?.querySelectorAll('.cad-export-go') ?? []].map(b => b.dataset.export)} : null; });
     const num = cell => Number(String(cell ?? '').replace(/,/g, '').match(/[\d.]+/)?.[0] ?? NaN);
     const download = async (tab, click) => { const [d] = await Promise.all([tab.waitForEvent('download', {timeout: 60000}), click()]);
@@ -5762,8 +5764,10 @@ try {
     // the table says three digits; the sweep's cells say six, and its 80 mm point is the column's run
     const f1 = num(c.run?.rows?.[1]?.[1]), f2 = num(c.run?.rows?.[2]?.[1]), s60 = num(c.sweep?.cells?.[2]), s80 = num(c.sweep?.cells?.[8]);
     bk.expected = {f1: euler, f2: euler * 2.25};
-    check('BK buckling run for real: estimate, Run study, three factors from the record with the first within 2 % of Euler\'s cantilever (102.8) and the second about (6 / 4)² times it; the shape drawn and shape 2 chosen, still drawn at its size after the sweep; the VTU holds every shape; Materials marks Young\'s modulus as needed by the study; a yield strength of 8.2 MPa typed in Materials warns that the column yields before it buckles; a load 1,000 times larger warns that it buckles below the loads; a load of 0 is said before the run and refused, in Korean; a sweep of the length gives its first factor as 1 / L²',
+    check('BK buckling run for real: estimate, Run study, three factors from the record with the first within 2 % of Euler\'s cantilever (102.8) and the second about (6 / 4)² times it; the table seen whole in the Settings panel, one note of what a factor is and none of straight edges (the column has no curved face); the shape drawn and shape 2 chosen, still drawn at its size after the sweep; the VTU holds every shape; Materials marks Young\'s modulus as needed by the study; a yield strength of 8.2 MPa typed in Materials warns that the column yields before it buckles; a load 1,000 times larger warns that it buckles below the loads; a load of 0 is said before the run and refused, in Korean; a sweep of the length gives its first factor as 1 / L²',
       c.opened && c.estimate !== '' && !!c.run && c.run.rows.length === 4 && Math.abs(f1 / euler - 1) < 0.02 && Math.abs(f2 / f1 / 2.25 - 1) < 0.05
+      && c.run.fits && c.run.width >= 280 && c.run.notes.filter(([key]) => key === 'factor').length === 1
+      && !c.run.notes.some(([key]) => key === 'straight') && !!y.run && y.run.fits
       && c.run.canvas && /Buckling shape 1 · 103×/.test(c.run.head) && c.afterSweep?.[0] > 300 && c.afterSweep[1] > 200 && c.second?.canvas && c.second.head !== c.run.head
       && !c.vtu?.error && c.vtu.vtk && ['buckling_1', 'buckling_2', 'buckling_3'].every(a => c.vtu.arrays.includes(a))
       && !!c.sweep && c.sweep.statuses.length === 2 && c.sweep.statuses.every(s => s === 'done') && c.sweep.shown === 'factor_1'
