@@ -69,7 +69,7 @@ def _region_at(mesh, node) -> str | None:
 
 
 def error_of(temperature, fine, given) -> tuple[float, int, float] | None:
-    """``(error, end, span)`` of the run's ``temperature`` against the quadratic ``fine`` at the mesh nodes, ``given`` the
+    """``(error, end, span)`` of the run's ``temperature`` against the quadratic ``fine`` at all its nodes, ``given`` the
     lowest and highest temperature the document gives: the end (0 the highest, 1 the lowest) that moves more, and its move
     over the span; None for one temperature all through."""
     low, high = given
@@ -123,21 +123,30 @@ def flag(doc, mesh, arguments, temperature, held_faces, held, enabled=True) -> N
     except SOLVE_FAILED as exc:
         not_checked(doc, f"physics.{name}", "The element size", exc)
         return
-    fine = np.asarray(quadratic.temperature, dtype=float)                # at the mesh nodes
-    found = error_of(np.asarray(temperature, dtype=float), fine, _given(arguments, held, temperature))
+    # every node of the quadratic solve, the mesh nodes then the mid-edge nodes: a peak between two vertices is seen
+    fine = np.asarray(getattr(quadratic, "full_temperature", quadratic.temperature), dtype=float)
+    if not np.all(np.isfinite(fine)):
+        not_checked(doc, f"physics.{name}", "The element size",
+                    ArithmeticError("the quadratic solve gave a temperature that is not finite"))
+        return
+    temperature = np.asarray(temperature, dtype=float)
+    found = error_of(temperature, fine, _given(arguments, held, temperature))
     if found is None:
         return                                                          # one temperature all through
     error, which, span = found
     if not abs(error) > LIMIT:
         return
-    temperature = np.asarray(temperature, dtype=float)
-    moved = np.abs(fine - temperature)
-    node = int(np.argmax(moved))
     nodes, cells = np.asarray(mesh.nodes, dtype=float), np.asarray(mesh.tets, dtype=int)
+    edges = np.asarray(quadratic.quadratic_mesh.edges, dtype=int).reshape(-1, 2) if len(fine) > len(nodes) else np.zeros((0, 2), int)
+    linear = np.concatenate([temperature, 0.5 * (temperature[edges[:, 0]] + temperature[edges[:, 1]])])
+    moved = np.abs(fine - linear)                                       # the run is linear along each edge
+    top = int(np.argmax(moved))
+    point = nodes[top] if top < len(nodes) else 0.5 * (nodes[edges[top - len(nodes), 0]] + nodes[edges[top - len(nodes), 1]])
+    node = top if top < len(nodes) else int(edges[top - len(nodes), 0])
     around = cells[np.any(cells == node, axis=1)]
     longest = max(float(np.linalg.norm(nodes[i] - nodes[j])) for cell in around for i in cell for j in cell)
     size = longest * AIM / abs(error)
-    where = ", ".join(f"{x:.4g}" for x in nodes[node])
+    where = ", ".join(f"{x:.4g}" for x in point)
     region = _region_at(mesh, node)
     from .thermal3d import is_extrude_route
     if is_extrude_route(doc.component):                                  # a lone layers feature takes no control

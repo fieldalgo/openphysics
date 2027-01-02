@@ -27,7 +27,7 @@ CHIP = {
     "results": {"save_fields": True, "plots": False}}
 
 
-# four layers cooled on one side: the lowest temperature is 10 % low on this mesh with no other warning
+# four layers cooled on one side: the lowest temperature is 17 % high on this mesh with no other warning
 LAYERS = {
     "openphysics": "0.3", "name": "layers 3d",
     "geometry": {"version": 1, "components": {"p": {
@@ -43,6 +43,25 @@ LAYERS = {
                          "convection": {"left": {"heat_transfer_coefficient": "42827 W/(m^2 K)",
                                                  "ambient_temperature": "300 K"}}}},
     "mesh": {"element_size": "3.20333 mm"}, "study": {"type": "single"},
+    "results": {"save_fields": True, "plots": False}}
+
+# six layers held on the left and convected on the right: the peak lies between two vertices of the quadratic solve,
+# which its vertex values miss; the run is some 43 % low there
+SIX = {
+    "openphysics": "0.3", "name": "six layers",
+    "geometry": {"version": 1, "components": {"p": {
+        "dimension": "3d", "length_unit": "mm",
+        "domain": {"xmin": 0, "xmax": 11.73, "ymin": 0, "ymax": 13.792, "zmin": 0, "zmax": 3.697},
+        "background": {"material": None},
+        "features": [{"name": "stack", "type": "layers", "z0": 0, "layers": [
+            {"name": f"L{i}", "thickness": t, "material": f"m{i}"}
+            for i, t in enumerate((0.321, 0.063, 1.358, 0.075, 1.856, 0.024))]}]}}},
+    "materials": {f"m{i}": {"thermal_conductivity": f"{k} W/(m K)"}
+                  for i, k in enumerate((1885.24, 374.417, 5.77361, 37.8753, 1467.01, 0.167986))},
+    "physics": {"heat": {"type": "thermal.steady3d", "prescribed_temperature": {"left": "300 K"},
+                         "convection": {"right": {"heat_transfer_coefficient": "13966.9 W/(m^2 K)",
+                                                  "ambient_temperature": "400 K"}}}},
+    "mesh": {"element_size": "2.5053 mm"}, "study": {"type": "single"},
     "results": {"save_fields": True, "plots": False}}
 
 def _run(data):
@@ -99,11 +118,11 @@ def test_a_lone_layers_feature_is_advised_the_size_it_takes():
     found = _found(_run(LAYERS))
     assert len(found) == 1
     words = found[0].message
-    assert "lowest temperature is 10.4 % of the span too low" in words
+    assert "lowest temperature is 16.9 % of the span too high" in words
     assert "mesh.controls" not in words and "give mesh.element_size" in words
-    advised = copy.deepcopy(LAYERS)
-    advised["mesh"]["element_size"] = "1 mm"
-    assert "W-HEAT-RESOLUTION" not in _codes(_run(advised))
+    finer = copy.deepcopy(LAYERS)
+    finer["mesh"]["element_size"] = "1 mm"
+    assert "W-HEAT-RESOLUTION" not in _codes(_run(finer))
 
 
 def test_the_check_leaves_the_result_as_it_was(chip, monkeypatch):
@@ -139,6 +158,30 @@ def test_a_failed_quadratic_solve_leaves_check_failed(chip, monkeypatch):
     assert "W-HEAT-RESOLUTION" not in _codes(failed)
     words = _found(failed, "W-CHECK-FAILED")[0].message
     assert "MemoryError" in words and "The result stands" in words
+    assert np.array_equal(failed.solution.temperature, chip.solution.temperature)
+
+
+def test_a_peak_between_vertices_is_seen():
+    # the ends of the quadratic solve are read at every node, the mid-edge nodes too
+    found = _found(_run(SIX))
+    assert len(found) == 1
+    assert "the highest temperature is 43.8 % of the span too low" in found[0].message
+
+
+def test_a_quadratic_solve_that_is_not_finite_leaves_check_failed(chip, monkeypatch):
+    import galerkin.thermal3d as gt
+    linear = gt.solve_steady_heat_3d
+
+    def spoiled(mesh, **kwargs):
+        result = linear(mesh, **kwargs)
+        if kwargs.get("element_order") == 2:
+            result.full_temperature[0] = np.nan
+        return result
+    monkeypatch.setattr(gt, "solve_steady_heat_3d", spoiled)
+    failed = _run(CHIP)
+    assert "W-HEAT-RESOLUTION" not in _codes(failed)
+    words = _found(failed, "W-CHECK-FAILED")[0].message
+    assert "not finite" in words and "The result stands" in words
     assert np.array_equal(failed.solution.temperature, chip.solution.temperature)
 
 
