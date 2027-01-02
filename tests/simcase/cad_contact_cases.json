@@ -10514,6 +10514,271 @@
    ],
    "conditions": []
   },
+  "tube_ring": {
+   "format": "openphysics-cad",
+   "version": 5,
+   "name": "Seated parts",
+   "unit": "mm",
+   "next_id": 7,
+   "workplanes": [],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "p0",
+       "xy": [
+        5.1,
+        -0.1
+       ]
+      },
+      {
+       "id": "p1",
+       "xy": [
+        8.1,
+        -0.1
+       ]
+      },
+      {
+       "id": "p2",
+       "xy": [
+        8.1,
+        9.9
+       ]
+      },
+      {
+       "id": "p3",
+       "xy": [
+        5.1,
+        9.9
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "e0",
+       "start": "p0",
+       "end": "p1"
+      },
+      {
+       "id": "e1",
+       "start": "p1",
+       "end": "p2"
+      },
+      {
+       "id": "e2",
+       "start": "p2",
+       "end": "p3"
+      },
+      {
+       "id": "e3",
+       "start": "p3",
+       "end": "p0"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "x0",
+       "kind": "coordinate",
+       "point": "p0",
+       "axis": "x",
+       "value": 5
+      },
+      {
+       "id": "y0",
+       "kind": "coordinate",
+       "point": "p0",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "x1",
+       "kind": "coordinate",
+       "point": "p1",
+       "axis": "x",
+       "value": 8
+      },
+      {
+       "id": "y1",
+       "kind": "coordinate",
+       "point": "p1",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "x2",
+       "kind": "coordinate",
+       "point": "p2",
+       "axis": "x",
+       "value": 8
+      },
+      {
+       "id": "y2",
+       "kind": "coordinate",
+       "point": "p2",
+       "axis": "y",
+       "value": 10
+      },
+      {
+       "id": "x3",
+       "kind": "coordinate",
+       "point": "p3",
+       "axis": "x",
+       "value": 5
+      },
+      {
+       "id": "y3",
+       "kind": "coordinate",
+       "point": "p3",
+       "axis": "y",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "revolve",
+     "id": "revolve2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "axis": "y",
+     "angle": 360,
+     "flip": false
+    },
+    {
+     "op": "sketch",
+     "id": "sketch4",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "q-p0",
+       "xy": [
+        3.1,
+        -0.1
+       ]
+      },
+      {
+       "id": "q-p1",
+       "xy": [
+        5.1,
+        -0.1
+       ]
+      },
+      {
+       "id": "q-p2",
+       "xy": [
+        5.1,
+        9.9
+       ]
+      },
+      {
+       "id": "q-p3",
+       "xy": [
+        3.1,
+        9.9
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "q-e0",
+       "start": "q-p0",
+       "end": "q-p1"
+      },
+      {
+       "id": "q-e1",
+       "start": "q-p1",
+       "end": "q-p2"
+      },
+      {
+       "id": "q-e2",
+       "start": "q-p2",
+       "end": "q-p3"
+      },
+      {
+       "id": "q-e3",
+       "start": "q-p3",
+       "end": "q-p0"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "q-x0",
+       "kind": "coordinate",
+       "point": "q-p0",
+       "axis": "x",
+       "value": 3
+      },
+      {
+       "id": "q-y0",
+       "kind": "coordinate",
+       "point": "q-p0",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "q-x1",
+       "kind": "coordinate",
+       "point": "q-p1",
+       "axis": "x",
+       "value": 5
+      },
+      {
+       "id": "q-y1",
+       "kind": "coordinate",
+       "point": "q-p1",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "q-x2",
+       "kind": "coordinate",
+       "point": "q-p2",
+       "axis": "x",
+       "value": 5
+      },
+      {
+       "id": "q-y2",
+       "kind": "coordinate",
+       "point": "q-p2",
+       "axis": "y",
+       "value": 10
+      },
+      {
+       "id": "q-x3",
+       "kind": "coordinate",
+       "point": "q-p3",
+       "axis": "x",
+       "value": 3
+      },
+      {
+       "id": "q-y3",
+       "kind": "coordinate",
+       "point": "q-p3",
+       "axis": "y",
+       "value": 10
+      }
+     ]
+    },
+    {
+     "op": "revolve",
+     "id": "revolve5",
+     "sketch": "sketch4",
+     "body": "body6",
+     "operation": "new",
+     "axis": "y",
+     "angle": 360,
+     "flip": false
+    }
+   ],
+   "conditions": []
+  },
   "needle_cone": {
    "format": "openphysics-cad",
    "version": 5,
@@ -23085,6 +23350,329 @@
     }
    ],
    "expect_text": "Whole cones revolved through 360 degrees, tip down in a conical seat 4 mm wider than the cone (its outer radius the cone's radius plus 4 mm), the seat's bottom held, the collar's side held by dx = dz = 0, a force of 1.8 N down on the collar's top, the cone the slave; order 1 and 2 at h 1 mm with the default curve tolerance, so the triangles at the tip are needles. A cone of radius 0.3 mm and 2 mm long with a collar of radius 0.3 mm from y = 2 to 4 mm (body3: r 0 to 4.3 mm, y -1 to 2 mm), alpha = atan(0.3 / 2) = 8.531 degrees; and CT36's cone, radius 0.5 mm and 3 mm long with its collar from y = 3 to 3.5 mm, in a seat r 0 to 4.5 mm, y -1 to 3 mm, alpha = 9.462 degrees. It must solve. Statics, within 1e-9: the contact's force on the cone along y equals the load, the held bottom's reaction the total load, and normal_force_n is 1.8 N / sin(alpha) (12.135 N and 10.955 N), the true normal's component along y being sin(alpha) on the whole cone. Each run lists its cone and cylinder, so every_contact_run checks the force with the true normal."
+  },
+  {
+   "id": "CT38",
+   "criteria": [
+    2,
+    7
+   ],
+   "status": "registered",
+   "title": "A tube in a ring under pressure in its bore: it settles, with the axisymmetric contact force",
+   "start": "tube_ring",
+   "steps": [
+    {
+     "op": "start",
+     "fixture": "tube_ring"
+    },
+    {
+     "op": "set_material",
+     "body": "body3",
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "density": 7850.0
+    },
+    {
+     "op": "set_material",
+     "body": "body6",
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "density": 7850.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed",
+     "faces": [
+      "body3/revolve2/sketch1/side/e0"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed",
+     "faces": [
+      "body6/revolve5/sketch4/side/q-e0"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "pressure",
+     "faces": [
+      "body6/revolve5/sketch4/side/q-e3"
+     ],
+     "pa": 1000000.0
+    },
+    {
+     "op": "run",
+     "label": "o1-h2",
+     "interface": {
+      "op": "set_interface",
+      "bodies": [
+       "body6",
+       "body3"
+      ],
+      "state": "contact"
+     },
+     "study": {
+      "kind": "structural",
+      "element_order": 1
+     },
+     "h_mm": 2.0,
+     "surfaces": [
+      {
+       "kind": "cylinder",
+       "point_mm": [
+        0,
+        0,
+        0
+       ],
+       "axis": [
+        0,
+        1,
+        0
+       ],
+       "radius_mm": 5.0
+      }
+     ],
+     "expect": {}
+    },
+    {
+     "op": "same_mesh_contact_reference",
+     "label": "o1-h2",
+     "reference": "cad_contact_reference.solve",
+     "contact_normal": "surfaces",
+     "nnls_fallback": true,
+     "expect": {
+      "axisymmetric": {
+       "force_n": 81.31672926658644,
+       "band_mm": [
+        6.0,
+        9.0
+       ],
+       "axis": 1,
+       "band_pressure_pa": 251877.99530208952,
+       "floor": 0.01
+      },
+      "if_mesh_not_whole": "not_compared"
+     }
+    },
+    {
+     "op": "run",
+     "label": "o1-h1.5",
+     "interface": {
+      "op": "set_interface",
+      "bodies": [
+       "body6",
+       "body3"
+      ],
+      "state": "contact"
+     },
+     "study": {
+      "kind": "structural",
+      "element_order": 1
+     },
+     "h_mm": 1.5,
+     "surfaces": [
+      {
+       "kind": "cylinder",
+       "point_mm": [
+        0,
+        0,
+        0
+       ],
+       "axis": [
+        0,
+        1,
+        0
+       ],
+       "radius_mm": 5.0
+      }
+     ],
+     "expect": {}
+    },
+    {
+     "op": "same_mesh_contact_reference",
+     "label": "o1-h1.5",
+     "reference": "cad_contact_reference.solve",
+     "contact_normal": "surfaces",
+     "nnls_fallback": true,
+     "expect": {
+      "axisymmetric": {
+       "force_n": 81.31672926658644,
+       "band_mm": [
+        6.0,
+        9.0
+       ],
+       "axis": 1,
+       "band_pressure_pa": 251877.99530208952,
+       "floor": 0.01
+      },
+      "if_mesh_not_whole": "not_compared"
+     }
+    },
+    {
+     "op": "run",
+     "label": "o1-h1.25",
+     "interface": {
+      "op": "set_interface",
+      "bodies": [
+       "body6",
+       "body3"
+      ],
+      "state": "contact"
+     },
+     "study": {
+      "kind": "structural",
+      "element_order": 1
+     },
+     "h_mm": 1.25,
+     "surfaces": [
+      {
+       "kind": "cylinder",
+       "point_mm": [
+        0,
+        0,
+        0
+       ],
+       "axis": [
+        0,
+        1,
+        0
+       ],
+       "radius_mm": 5.0
+      }
+     ],
+     "expect": {}
+    },
+    {
+     "op": "same_mesh_contact_reference",
+     "label": "o1-h1.25",
+     "reference": "cad_contact_reference.solve",
+     "contact_normal": "surfaces",
+     "nnls_fallback": true,
+     "expect": {
+      "axisymmetric": {
+       "force_n": 81.31672926658644,
+       "band_mm": [
+        6.0,
+        9.0
+       ],
+       "axis": 1,
+       "band_pressure_pa": 251877.99530208952,
+       "floor": 0.01
+      },
+      "if_mesh_not_whole": "not_compared"
+     }
+    },
+    {
+     "op": "run",
+     "label": "o1-h1",
+     "interface": {
+      "op": "set_interface",
+      "bodies": [
+       "body6",
+       "body3"
+      ],
+      "state": "contact"
+     },
+     "study": {
+      "kind": "structural",
+      "element_order": 1
+     },
+     "h_mm": 1.0,
+     "surfaces": [
+      {
+       "kind": "cylinder",
+       "point_mm": [
+        0,
+        0,
+        0
+       ],
+       "axis": [
+        0,
+        1,
+        0
+       ],
+       "radius_mm": 5.0
+      }
+     ],
+     "expect": {}
+    },
+    {
+     "op": "same_mesh_contact_reference",
+     "label": "o1-h1",
+     "reference": "cad_contact_reference.solve",
+     "contact_normal": "surfaces",
+     "nnls_fallback": true,
+     "expect": {
+      "axisymmetric": {
+       "force_n": 81.31672926658644,
+       "band_mm": [
+        6.0,
+        9.0
+       ],
+       "axis": 1,
+       "band_pressure_pa": 251877.99530208952,
+       "floor": 0.01
+      },
+      "if_mesh_not_whole": "not_compared"
+     }
+    },
+    {
+     "op": "run",
+     "label": "o2-h2",
+     "interface": {
+      "op": "set_interface",
+      "bodies": [
+       "body6",
+       "body3"
+      ],
+      "state": "contact"
+     },
+     "study": {
+      "kind": "structural",
+      "element_order": 2
+     },
+     "h_mm": 2.0,
+     "surfaces": [
+      {
+       "kind": "cylinder",
+       "point_mm": [
+        0,
+        0,
+        0
+       ],
+       "axis": [
+        0,
+        1,
+        0
+       ],
+       "radius_mm": 5.0
+      }
+     ],
+     "expect": {}
+    },
+    {
+     "op": "same_mesh_contact_reference",
+     "label": "o2-h2",
+     "reference": "cad_contact_reference.solve",
+     "contact_normal": "surfaces",
+     "nnls_fallback": true,
+     "expect": {
+      "axisymmetric": {
+       "force_n": 81.31672926658644,
+       "band_mm": [
+        6.0,
+        9.0
+       ],
+       "axis": 1,
+       "band_pressure_pa": 251877.99530208952,
+       "floor": 0.01
+      },
+      "if_mesh_not_whole": "not_compared"
+     }
+    }
+   ],
+   "expect_text": "A steel tube (body6: r 3 to 5 mm) in a steel ring (body3: r 5 to 8 mm), both 10 mm long (y 0 to 10 mm), revolved through 360 degrees, touching on the cylinder r = 5 mm (frictionless contact, the tube the slave); both held at y = 0 (their bottom faces fixed), 1 MPa in the tube's bore. Order 1 at h 2, 1.5, 1.25 and 1 mm and order 2 at h 2 mm. On claude/cad21-contact-cases-6 bcbb05844c order 1 at h 1.25 and 1 mm ends with CAD_STRUCTURE reason contact_settle; it must solve at every size. Each run is compared with the axisymmetric solution of the independent cad_tube_ring_reference.py (four- and nine-node quadrilaterals in (r, y), node-to-node frictionless contact with an active set; the contact stays closed from y = 0 to 10 mm): the total radial contact force 81.3167 N (normal_force_n) and the mean contact pressure over y 6 to 9 mm, away from the held end, 251.878 kPa (the pressure linear on each slave triangle, the triangles whose centroid lies in the band). Each gate is twice the independent 3D code's own difference from the axisymmetric value on the run's own mesh (cad_contact_reference.solve on the record's mesh with the cylinder's true normal), at least 1 %: what the mesh allows, taken from a code that is not the server's; where that code's active set cycles near the held end (order 1 at h 1.5 mm), it solves the same complementarity as a convex problem by NNLS (nnls_fallback). Far from both ends Lame's compound cylinder gives 255.273 kPa, which the band's 251.878 kPa is within 1.3 % of."
   }
  ]
 }
