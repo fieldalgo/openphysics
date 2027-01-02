@@ -85,17 +85,18 @@ WALL_Y_PLUS_LIMIT = 5.0
 
 
 def _y_plus_measured(largest):
-    """What was measured on the flat plate nearest to a largest first-vertex y+ above WALL_Y_PLUS_LIMIT."""
+    """What was measured on the turbulent flat plate nearest to a largest first-vertex y+ above WALL_Y_PLUS_LIMIT.
+    Measured in a turbulent boundary layer only: a laminar flow can have its wall shear right at a larger y+."""
     if largest <= 11.3:
-        return "on the flat plate with the first vertex up to y+ 11.3, c_f was within 1.4 % of a reference"
+        return "on the turbulent flat plate with the first vertex up to y+ 11.3, c_f was within 1.4 % of a reference"
     if largest < 20.9:
-        return ("on the flat plate c_f was within 1.4 % of a reference up to y+ 11.3 and 6.5 % high at y+ 21; nothing "
+        return ("on the turbulent flat plate c_f was within 1.4 % of a reference up to y+ 11.3 and 6.5 % high at y+ 21; nothing "
                 "was measured between them")
     if largest < 36:
-        return ("on the flat plate c_f was 6.5 % high at y+ 21, and at y+ 36 to 71 it more than doubled each time the "
+        return ("on the turbulent flat plate c_f was 6.5 % high at y+ 21, and at y+ 36 to 71 it more than doubled each time the "
                 "mesh was halved; nothing was measured between y+ 21 and 36")
-    return ("on the flat plate at y+ 36 to 71, c_f more than doubled each time the mesh was halved: such a wall shear "
-            "is not usable as an answer")
+    return ("on the turbulent flat plate at y+ 36 to 71, c_f more than doubled each time the mesh was halved: in a "
+            "turbulent boundary layer such a wall shear is not usable as an answer")
 
 
 @dataclass(frozen=True, eq=False)
@@ -110,7 +111,8 @@ class RansSpalartAllmarasResult(ResultSurface):
     / 2) when ``characteristic_velocity`` was given (else empty). residual_history holds the normalized residual of
     every pseudo-time step; iteration_count their number. negative_working_variable_count is the number of P2
     degrees of freedom where nt < 0 (the model's negative branch, where mu_t = 0) and working_variable_min_over_nu
-    the smallest nt / nu (reported, not a warning: a negative nt is allowed by the model). Arrays are read-only.
+    the smallest nt / nu (reported, not a warning: a negative nt is allowed by the model; the count
+    also takes in round-off below zero, such as -1e-14 nu, so read it with the smallest value). Arrays are read-only.
     ``evaluate(points)`` interpolates the fields at points of the mesh.
     """
     mesh: Mesh
