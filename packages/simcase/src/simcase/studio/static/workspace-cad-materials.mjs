@@ -28,6 +28,7 @@ import {acceptedWarning} from './workspace-cad-accept.mjs';
 import {cadBodyName,cadFaceLabel} from './workspace-cad-boundaries.mjs';
 import {mountLibraryPicker,libraryProperties} from './workspace-cad-library.mjs';
 import {mountAmounts} from './workspace-cad-amounts.mjs';
+import {keepCurrentMesh,mountCurrentMesh} from './workspace-cad-current.mjs';
 import {releaseCentre} from './workspace-cad-centre.mjs';
 
 // ---- bodies -----------------------------------------------------------------------------------------
@@ -717,8 +718,10 @@ function resultsSection(doc,{word,records,settings,state={},runPoint=null,runFre
    // version 17 section 13: a current that passes where two conductors have no area in common
    const area=contactAreaText(r,b=>cadBodyName(r.document,b));
    if(area){const p=el('p',{className:'cad-run-contact-area validation-warning',role:'note'});cadText(p,area);d.append(p);}
+   // version 17 section 15: a mesh too coarse for the current; of a run opened from a file it comes with the amounts
+   if(['cad-electric','cad-joule'].includes(cadResultFamily(r.result)))mountCurrentMesh(d,r,{word,name:b=>cadBodyName(r.document,b)});
    // version 16 section 16: what its conditions asked for and what the mesh gave them, where they differ
-   mountAmounts(d,r,{word,ask:amounts});
+   mountAmounts(d,r,{word,ask:amounts&&(async x=>{const a=await amounts(x);keepCurrentMesh(x,a?.current_mesh);return a;})});
    // version 12 (cad_document_v12.md sections 9 and 10): the exports and the comparison with an
    // earlier run of the same study come first, so that the run's maps stay last
    if(doc.version>=12&&cadResultName(r.result)!=='cad-sweep-v2'){mountExportMenu(d,r,{word});state.compare??={};mountCompare(d,records,r,state.compare,{word,render,title:word(`Run ${n}`,`결과 ${n}`)});}

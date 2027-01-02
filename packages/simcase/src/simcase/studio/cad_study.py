@@ -1977,10 +1977,10 @@ def run(doc, study_id, h_mm=None, curve_tolerance_mm=None, *, jobs, reuse=True):
         out = record(run_id, doc, study, built, solved, prepared["solid"], meshed["meshes"])
         out["measured"] = cad_measured.measured(t0, child_start, child)
         out["measured"]["reuse"] = reused
-        from . import cad_amounts, cad_assembly
+        from . import cad_amounts, cad_assembly, cad_current
         # section 4.9: a run of an accepted body says so, as the job route's record does (cad_runs)
         out = cad_assembly.with_accepted(out, cad_assembly.accepted_bodies(prepared["solid"]))
-        return cad_amounts.beside(dict(ok=True, record=out), prepared["solid"])
+        return cad_current.beside(cad_amounts.beside(dict(ok=True, record=out), prepared["solid"]))
     except subprocess.TimeoutExpired:
         return _refused("CAD_RUN_TIMEOUT", "The study run exceeded its time limit.")
     except (OSError, ValueError, subprocess.CalledProcessError) as exc:

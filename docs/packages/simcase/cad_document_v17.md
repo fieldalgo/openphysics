@@ -284,7 +284,7 @@ The record gains the optional top-level key `contacts_without_area`, the last of
 
 | Key | Meaning |
 |---|---|
-| `bodies` | the two conductors, in the order of the values' `bodies`; one where two parts of one conductor meet |
+| `bodies` | the two conductors, in the order of the values' `bodies`; one where two parts of one conductor meet, or a conductor and an electrode ([section 15](#15-a-current-that-the-mesh-does-not-hold-and-an-electrode-at-the-edge-of-a-conductor)) |
 | `at_mm` | a place on the contact where the most current goes over |
 | `share` | the current over such contacts as a share of the smallest current of an electrode that the two are joined with |
 
@@ -307,9 +307,8 @@ over a face and bond them there, or leave a gap between them, and run again.* A 
 
 **No note is no proof.** The limits are those of the judgement: conductors that meet at a corner beside a body that conducts up to 20
 times less are not told, and their current can be off by tens of percent on a coarse mesh. Compare two meshes there. An electrode
-that reaches such an edge is another: its nodes are passed over, and it gives the conductor beside it a current through the edge. In
-a model of the independent review most of the electrode's current went so. It fell from 0.79 to 0.74 and 0.44 A at 0.5, 0.25 and
-0.125 mm, and only the last was told. Keep electrodes away from an edge that another conductor touches.
+at the edge of a conductor is told since 2027-01-02 ([section 15](#15-a-current-that-the-mesh-does-not-hold-and-an-electrode-at-the-edge-of-a-conductor));
+before, the nodes of an electrode were passed over.
 
 ### 13.3 Registered gates
 
@@ -375,6 +374,35 @@ The model of the review: blocks 0.25 mm high, body3 x 0 to 2, y 0 to 2 mm at 1e4
 insulator, body12 2 to 3, 0 to 2 at 1e5, body15 2 to 3, 2 to 3 at 1e7; 1 mV on the top of body3 and 0 V on the sides x = 3 of body12 and
 body15. With all of them bonded Studio gives 0.793, 0.744 and 0.447 A at 0.5, 0.25 and 0.125 mm, with body12 and body15 apart 0.790, 0.740
 and 0.442 A; a finite-volume solve of the reviewer tends to about 0.04 and 0.03 A.
+
+### 15.1 The electrode at the edge of a conductor
+
+It is told as section 13 tells of two bodies, with the same key and one body in it, since no record gains a new key: *body15 touches an
+electrode, or another part of itself, only along an edge or at a point, near (2, 2, 0.25) mm, and a current passes there. They have no area in
+common, so the currents and the heat of this run change with the mesh: do not use them. Give the electrode a face of body15 there, or keep the
+two apart, and run again.* `share` is then what the body draws so, as a share of the electrode's current.
+
+### 15.2 The mesh of a current
+
+A run's answer has `current_mesh` beside its record when the estimate is above 2.25 %, for `electric` and `joule` studies, and
+`POST /api/model3d/cad/amounts` answers it for a record opened from a file. It is never in the record:
+
+`{"error": 0.058, "body": "body3", "at_mm": [1.99, 0.79, 0.25], "size_mm": 0.18}`
+
+| Key | Meaning |
+|---|---|
+| `error` | the estimated relative error of the resistance between the electrodes; above 1 Studio says "more than 100 %" |
+| `body`, `at_mm` | where most of it arises |
+| `size_mm` | the mesh size there that should bring the estimate below 2.25 %. Where an electrode ends at an inner corner the error falls more slowly, and the next run asks for a smaller one |
+
+- Nothing is said beside a note of section 13, which spoils the same numbers, as in the documents.
+- Of a run on several meshes the electric part's is judged; of a transient one whose conductivity follows the temperature, the last state.
+  There the conductivity of each element is what the saved current and potential make of it.
+- Not judged: a sweep's values and a `thermo_structural` run, whose records keep no current, and runs without saved fields.
+- **No note is no proof.** The [limits of the documents' warning](electric_steady3d.md#a-mesh-too-coarse-for-the-current) hold: the current of a small
+  electrode beside a large one can be further off than the estimate, which is that of the whole.
+
+### 15.3 Registered gates
 
 | Gate | Registered | Result |
 |---|---|---|
