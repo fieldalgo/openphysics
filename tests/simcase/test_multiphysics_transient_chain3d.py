@@ -248,7 +248,9 @@ def test_what_a_transient_study_refuses():
     said = changed(lambda d: d["study"].update(type="single", time=None) or d["study"].pop("time"))
     assert 'write "study": {"type": "transient"' in said[("E-CONTRACT", "physics.heat.type")]
     said = changed(lambda d: d["physics"]["heat"].update(type="thermal.steady3d"))
-    assert "its heat changes in time" in said[("E-CONTRACT", "physics.heat.type")]
+    assert "write that type for heat, whose heat changes in time" in said[("E-CONTRACT", "study.type")]
+    said = changed(lambda d: d["physics"].update(other={"type": "thermal.steady3d", "prescribed_temperature": {"z0": "300 K"}}))
+    assert "thermal.steady3d takes no part in it" in said[("E-CONTRACT", "physics.other.type")]
     assert "is not a study time" in changed(lambda d: d["study"].update(structure_time={"unit": "s", "values": [0.5]}))[
         ("E-CONTRACT", "study.structure_time")]
     assert ("E-CONTRACT", "study.structure_time") in changed(
@@ -327,6 +329,10 @@ def test_the_folders_the_events_and_the_summary(tmp_path):
     assert dc["balance"]["electric_on"] == [1, 0] and dc["balance"]["joule_power"]["values"][1] == 0
     structure = json.loads((tmp_path / "structure" / "summary.json").read_text())
     assert len(structure["maximum_von_mises_stress"]["values"]) == 2
+    # simcase evidence gives the largest over the times, not a list
+    from simcase.result_evidence import evidence, render_text
+    text = render_text(evidence(tmp_path))
+    assert " A over 2 times" in text and " N over 2 times" in text and "loop dc, heat" in text and " K over 2 times" in text
 
 
 def test_what_needs_no_temperature_is_refused_before_anything_is_solved(monkeypatch):

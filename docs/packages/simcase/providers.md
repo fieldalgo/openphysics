@@ -217,6 +217,7 @@ Built-in input ports are read in a [multiphysics document](multiphysics_document
 | `mechanics.thermoelastic2d` | `temperature` (temperature, K, node, `single`) | freezes the nodal temperature for thermal expansion and saves that temperature |
 | `em.modes2d` | `temperature` (temperature, K, element, `single`) | averages the nodal temperature over each triangle and sets n = n₀(λ) + (dn/dT)(T − T_ref) |
 | `thermal.steady3d` | `heat_source_density` (joule_power_density, W/m^3, element, `single`) | takes the Joule power of each tetrahedron from `electric.steady3d` as its heat source |
+| `thermal.transient3d` | `heat_source_density` (joule_power_density, W/m^3, element, `single`) | takes the Joule power of each tetrahedron from `electric.steady3d` in every interval of a [transient study](multiphysics_document.md#a-current-switched-on-and-off) |
 | `thermal.conjugate3d` | `heat_source_density` (joule_power_density, W/m^3, element, `single`) | takes the Joule power of each conducting tetrahedron from `electric.steady3d`; the other regions have none |
 | `electric.steady3d` (kind `joule3d`) | `temperature` (temperature, K, node, `single`) | takes the temperature its electrical conductivity is evaluated at; the other types of the kind take no coupling |
 | `mechanics.thermoelastic3d` | `temperature` (temperature, K, node, `single`) | takes the node temperature for the thermal strain, solves no heat and saves that temperature |

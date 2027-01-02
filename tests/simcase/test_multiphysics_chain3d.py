@@ -473,7 +473,7 @@ REFUSALS = [
      "E-PROPERTY-MISSING", "materials.bar.electrical_conductivity",
      "Electrical conductivity is missing for bar; electric.steady3d needs it"),
     ("a transient heat member", lambda d: d["physics"]["heat"].update(type="thermal.transient3d"),
-     "E-CONTRACT", "physics.heat.type", NOT_COUPLED.format("thermal.transient3d")),
+     "E-CONTRACT", "physics.heat.type", "thermal.transient3d needs the times of a transient study"),
     ("a transient Joule member", lambda d: d["physics"]["dc"].update(type="joule.transient3d"),
      "E-CONTRACT", "physics.dc.type", NOT_COUPLED.format("joule.transient3d")),
     ("the bundled Joule type", lambda d: d["physics"]["dc"].update(type="joule.steady3d"),
