@@ -784,7 +784,7 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The sentence contradicts itself"
   - **Next action:** "The rule was then changed to the reference configuration."
   - **Impact:** Frictionless contact of planar elastic bodies: not established: "F2's registered verdict stays not met"
-- **Item** ([A body that travels](../packages/galerkin/contact2d.md#a-body-that-travels)): - 97 answer (54 before): registered, not met, since the limit was 95 %. All 80 without friction answer. Of the 40 with friction 23 stop: 21 have settled, with the contact conditions held only to 1e-10 to 2e-7 by the last digit of the coordinates, and 2 have not converged.
+- **Item** ([A stiff body under a small press](../packages/galerkin/contact2d.md#a-stiff-body-under-a-small-press)): - 97 answer (54 before): registered, not met, since the limit was 95 %. All 80 without friction answer. Of the 40 with friction 23 stop: 21 have settled, with the contact conditions held only to 1e-10 to 2e-7 by the last digit of the coordinates, and 2 have not converged.
   - **Cause:** "with the contact conditions held only to 1e-10 to 2e-7 by the last digit of the coordinates"
   - **Next action:** not documented
   - **Impact:** Frictionless contact of planar elastic bodies: not established: "Of the 40 with friction 23 stop"
