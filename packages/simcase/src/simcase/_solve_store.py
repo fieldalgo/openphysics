@@ -7,6 +7,9 @@
 so that a voltage does not solve the flow again. Nothing is concluded from which value is swept: ``reads`` holds every
 argument of the stage, and its digest decides. A value that the digest does not know makes the stage run.
 
+The store also holds the last factor of a heat matrix (``galerkin.core.kept_factor``), used again where the matrix is the
+same byte for byte, whatever is swept. ``release()`` lets go of it, for a stage that changes the matrix and needs memory.
+
 One answer per stage is kept, the last one, so a store does not grow with the points. An answer is shared between its users, who do not
 change it. The warnings of ``compute`` are given again with a kept answer. A ``compute`` that raises keeps nothing.
 """
@@ -23,7 +26,7 @@ import numpy as np
 
 from .engine_warnings import _HOOK
 
-__all__ = ["Store", "using", "once", "digest", "Unknown"]
+__all__ = ["Store", "using", "once", "release", "digest", "Unknown"]
 
 
 class Unknown(TypeError):
@@ -31,10 +34,11 @@ class Unknown(TypeError):
 
 
 class Store:
-    """``{stage: (digest of its reads, warnings, answer)}``."""
+    """``kept`` ``{stage: (digest of its reads, warnings, answer)}`` and ``factors``."""
 
     def __init__(self):
-        self.kept = {}
+        from galerkin.kernels import KeptFactors
+        self.kept, self.factors = {}, KeptFactors()
 
 
 _OPEN: contextvars.ContextVar = contextvars.ContextVar("simcase_solve_store", default=None)
@@ -42,9 +46,11 @@ _OPEN: contextvars.ContextVar = contextvars.ContextVar("simcase_solve_store", de
 
 @contextmanager
 def using(store: Store):
+    from galerkin.kernels import keeping_factors
     token = _OPEN.set(store)
     try:
-        yield store
+        with keeping_factors(store.factors):
+            yield store
     finally:
         _OPEN.reset(token)
 
@@ -118,6 +124,13 @@ def _recorded():
             yield caught
         finally:
             caught += [(w.message, w.category, w.filename, w.lineno) for w in found]
+
+
+def release() -> None:
+    """Let go of the kept factors."""
+    store = _OPEN.get()
+    if store is not None:
+        store.factors.clear()
 
 
 def once(stage: str, reads, compute):

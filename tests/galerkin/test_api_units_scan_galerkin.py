@@ -4443,6 +4443,8 @@ ADDED = {"p2_space": ("galerkin._p2_geometry", "space"), "p2_local_edges": ("gal
          "second_order_frame": ("galerkin._frame_second_order", "second_order"),
          "patch_elements": ("galerkin._contact_patch", "patch_elements"),
          "one_blas_thread": ("galerkin.core.blas_threads", "one_blas_thread"),
+         "KeptFactors": ("galerkin.core.kept_factor", "KeptFactors"),
+         "keeping_factors": ("galerkin.core.kept_factor", "keeping_factors"),
          "blas_threads_of_before": ("galerkin.core.blas_threads", "blas_threads_of_before")}
 
 
