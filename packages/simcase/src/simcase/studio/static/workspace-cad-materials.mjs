@@ -6,6 +6,7 @@
 // (contacts, exposed_area_mm2). The document edits are the document operations, passed in by the panel.
 import {isModesRecord,modesMaterialNeeds} from './workspace-cad-modes.mjs';
 import {mountModesResults} from './workspace-cad-modes-view.mjs';
+import {bucklingMaterialNeeds} from './workspace-cad-buckling.mjs';
 import {cadLabel} from './workspace-cad-history.mjs';
 import {cadRefusal,cadReplaceNotice,cadText,CONDITION_KINDS,ELECTRIC_KINDS,STRUCTURAL_KINDS} from './workspace-cad-ko.mjs';
 import {cadCreatesBody,cadAssemblyBodies} from './workspace-cad-schema.mjs';
@@ -381,10 +382,14 @@ export function mountPhysicsPanels(host,doc,reply,{word,apply,ops=null,state,rec
 const PROPERTY_FIELDS=[['density','Density','밀도','kg/m³'],['specific_heat','Specific heat','비열','J/(kg·K)'],['electrical_conductivity','Electrical conductivity','전기 전도율','S/m']];
 // version 11 (cad_document_v11.md section 4): the elastic properties, after those of version 10
 const ELASTIC_FIELDS=[['young_modulus',"Young's modulus",'영률','Pa'],['poisson_ratio',"Poisson's ratio",'푸아송 비',''],['thermal_expansion','Thermal expansion coefficient','열팽창 계수','1/K']];
+// version 17 (cad_document_v17.md section 17.6): the yield strength, optional, read by a buckling study only
+const YIELD_FIELDS=[['yield_strength','Yield strength','항복 강도','Pa']];
 function materialsSection(doc,{word,run,ops,state={tables:new Set()},say=()=>{},library}){
  const box=el('section',{id:'cad-materials'},el('h3',{},word('Materials','재료')));
  // version 17 section 3: the properties a modes study needs of the materials of the bodies it solves, by material
  const needs=modesMaterialNeeds(doc);
+ // and those a buckling study needs (version 17 section 17.3), where no modes study names them first
+ for(const [m,keys] of bucklingMaterialNeeds(doc)){if(!needs.has(m))needs.set(m,new Map());for(const [k,s] of keys)if(!needs.get(m).has(k))needs.get(m).set(k,s);}
  const list=el('ul',{'aria-label':word('Materials','재료')});
  for(const m of doc.materials??[]){
   const name=el('input',{type:'text',value:m.name,'aria-label':word(`Name of ${m.id}`,`${m.id} 이름`),maxLength:80});
@@ -392,7 +397,7 @@ function materialsSection(doc,{word,run,ops,state={tables:new Set()},say=()=>{},
   const save=el('button',{type:'button',dataset:{action:'apply-material'}},word('Apply','적용'));
   // version 10 (cad_document_v10.md section 4): density, specific heat and electrical conductivity,
   // optional; an empty field clears the property
-  const shown=[...doc.version>=10?PROPERTY_FIELDS:[],...doc.version>=11?ELASTIC_FIELDS:[]];
+  const shown=[...doc.version>=10?PROPERTY_FIELDS:[],...doc.version>=11?ELASTIC_FIELDS:[],...doc.version>=17?YIELD_FIELDS:[]];
   // version 14 (cad_document_v14.md section 4): a property held as a temperature table shows no number;
   // its field is disabled and left out of Apply, and the table is edited in its own editor
   const props=shown.map(([key,en,ko,unit])=>{const u=unit?` (${unit})`:'';const tabled=isTable(m[key]);
@@ -401,6 +406,8 @@ function materialsSection(doc,{word,run,ops,state={tables:new Set()},say=()=>{},
    // an empty field a modes study needs says so, by the study's name, and is marked for assistive technology
    const need=needs.get(m.id)?.get(key);
    if(need&&!tabled&&(m[key]===undefined||m[key]===null)){i.placeholder=word(`needed by ${need}`,`${need}에 필요`);i.setAttribute('aria-invalid','true');i.classList.add('cad-needed');}
+   // the yield strength is optional: only a buckling study reads it, to say where a body yields before it buckles
+   if(key==='yield_strength'){i.placeholder=word('optional','선택');i.title=word('Optional. A buckling study compares each body\'s stress at the first buckling load with its material\'s yield strength, and warns where it is above.','선택 사항입니다. 좌굴 스터디는 첫 좌굴 하중에서 각 바디의 응력을 그 재료의 항복 강도와 비교하고, 넘으면 경고합니다.');}
    return [key,i,unit];});
   save.onclick=()=>{
    const changed=props.filter(([key,i])=>i.dataset.table!=='true'&&(i.value===''?undefined:i.valueAsNumber)!==m[key]);
