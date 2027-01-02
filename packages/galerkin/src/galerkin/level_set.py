@@ -107,6 +107,21 @@ WALL_WITHOUT_ANGLE_WARNING = ("the zero contour meets the slip wall(s) {tags}, w
                               "cap moved towards 55 degrees); give contact_angle, or keep the contour off the wall "
                               "unless the wall is a symmetry line the interface meets at 90 degrees")
 
+#: contact_angle outside the range where the review found drops whose angle changes to hold their shape (once per
+#: wall, at the start):
+CONTACT_ANGLE_RANGE_WARNING = ("contact_angle[{tag!r}] = {degrees:.4g} degrees is outside 60-110 degrees: a drop whose "
+                               "angle must change is not confirmed there (in the review, drops moving to 45, 120 and "
+                               "135 degrees broke up at the wall, with more contact points than drops); a cap started "
+                               "at this angle holds its shape")
+#: the P2 zero curve within 2 h of a contact-angle wall sagging more than CONTACT_SAG_LIMIT h from its chords (once per
+#: wall, at the first such step):
+CONTACT_SAG_WARNING = ("the zero curve near the contact-angle wall {tag!r} sags {sag:.2g} h from its chords at "
+                       "t = {time:.6g} s (runs that held their shape stayed below 0.01 h): the interface is breaking "
+                       "up at the wall; look in contact_lines for more contact points than drops, and refine the mesh "
+                       "or start the drop nearer its angle")
+CONTACT_SAG_LIMIT = 0.1
+_CONFIRMED_ANGLES = (np.radians(60.0), np.radians(110.0))
+
 # the 4 sub-triangles of a P2 triangle, as local dofs (vertices 0-2, then edges (0 1), (1 2), (2 0))
 _SUB = np.array([[0, 3, 5], [3, 1, 4], [5, 4, 2], [3, 4, 5]])
 _LOCAL_BARY = np.array([[1, 0, 0], [0, 1, 0], [0, 0, 1], [.5, .5, 0], [0, .5, .5], [.5, 0, .5]])
@@ -739,6 +754,20 @@ def _p2_value_gradient(space, phi, elems, q):
     G = [(4*lam[:, [i]] - 1)*dlam[:, i] for i in range(3)]
     G += [4*(lam[:, [j]]*dlam[:, i] + lam[:, [i]]*dlam[:, j]) for i, j in _p2.LOCAL_EDGES]
     return np.sum(coef*N, axis=1), np.einsum("pk,pkd->pd", coef, np.stack(G, axis=1))
+
+
+def _wall_sag(space, phi, wall):
+    """The largest sag / h of the P2 zero curve from its chords over the segments with both ends within 2 h of the
+    wall (0 when none)."""
+    _p, _t, seg_parent, seg = space.pieces(phi)
+    if not len(seg_parent):
+        return 0.0
+    ends = space.physical(seg_parent, seg)
+    origin = space.coords[wall["dofs"][0, 0]]
+    near = np.all(np.abs((ends - origin) @ wall["normal"]) < 2*space.h, axis=1)
+    if not near.any():
+        return 0.0
+    return _largest_sag(space, phi, seg_parent[near], ends[near])/space.h
 
 
 def _warn_band_radius(space, phi):
@@ -1486,6 +1515,19 @@ def solve_two_phase_flow(mesh, *, time, initial_level_set, mass_density, dynamic
     flow = _TwoPhase(mesh, prescribed_velocity, slip_walls)
     if angles:
         space.contact_walls = flow.contact_walls(angles)
+        for tag, theta in angles.items():
+            if not _CONFIRMED_ANGLES[0] <= theta <= _CONFIRMED_ANGLES[1]:
+                warnings.warn(CONTACT_ANGLE_RANGE_WARNING.format(tag=tag, degrees=np.degrees(theta)), RuntimeWarning,
+                              stacklevel=2)
+    sagging = list(space.contact_walls) if angles else []
+
+    def warn_sag(phi_, time_):
+        for wall in list(sagging):
+            sag = _wall_sag(space, phi_, wall)
+            if sag > CONTACT_SAG_LIMIT:
+                sagging.remove(wall)
+                warnings.warn(CONTACT_SAG_WARNING.format(tag=wall["tag"], sag=sag, time=float(time_)), RuntimeWarning,
+                              stacklevel=3)
     unangled = [tag for tag in (slip_walls or ()) if tag not in (angles or {})]
 
     def warn_new_contacts(phi_, time_):
@@ -1645,6 +1687,8 @@ def solve_two_phase_flow(mesh, *, time, initial_level_set, mass_density, dynamic
             warn_new_contacts(phi, t[step])
         if angles:
             contacts.append(apparent_angles(space, phi))
+        if sagging:
+            warn_sag(phi, t[step])
     if uncertain is not None:
         _pressure_error.warn("solve_two_phase_flow", uncertain[1], where=f" (worst at time[{uncertain[0]}])", stacklevel=2)
     vel = np.array(velocities[1:] if continued else velocities)
