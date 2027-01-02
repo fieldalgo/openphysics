@@ -99,8 +99,10 @@ def _read_by(tree: dict, name: str) -> list[str]:
     from .slots import table_for
 
     def reads(entry):
-        return (table_for(kind_of_type(entry["type"])).policy().get("reads") or {}).get(entry["type"], ())
-    return [n for n, entry in tree["physics"].items() if name in reads(entry)]
+        kind = kind_of_type(entry["type"]) if isinstance(entry, dict) and isinstance(entry.get("type"), str) else None
+        return () if kind is None else (table_for(kind).policy().get("reads") or {}).get(entry["type"], ())
+    physics = tree.get("physics")
+    return [n for n, entry in physics.items() if name in reads(entry)] if isinstance(physics, dict) else []
 
 
 def _material_words(base: dict, parameter: str) -> str:
