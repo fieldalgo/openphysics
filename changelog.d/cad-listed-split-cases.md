@@ -12,6 +12,10 @@
   run (`CAD_HEAT`, tetrahedral mesh contract violated), with the temperature difference, the opening under a pull, the
   strain energy and the natural frequencies of an independent solver that splits only their shared face, and bonded
   they must give the bonded answer, far from it. [Acceptance](docs/packages/simcase/cad_listed_split_acceptance.md).
+- `simcase` tests: **case LS10, registered before its fix**: a thermo-structural study that lists its bodies, whose
+  heat the coarse mesh joins across a separated pair, must give the pair's `W-SEPARATED-COARSE` as its heat run does,
+  exactly when the share of the pair's face measured on that mesh is above 10 %, and none on a fine mesh.
+  [Acceptance](docs/packages/simcase/cad_listed_split_acceptance.md).
 
 ## 한국어
 
@@ -23,3 +27,6 @@
   감싼 두 블록은, 지금 서버가 실행을 거절하는(`CAD_HEAT`, tetrahedral mesh contract violated) 크기에서 풀려야 하고, 함께
   쓰는 면만 가르는 독립 풀이기의 온도 차이, 당길 때의 벌어짐, 변형 에너지, 고유진동수를 주어야 하며, 붙이면 그와 멀리
   떨어진 붙인 답을 주어야 합니다. [수용 기준](packages/simcase/cad_listed_split_acceptance.md).
+- `simcase` 시험: **사례 LS10, 고치기 전에 등록**: 거친 메시가 떨어진 짝을 건너 열을 잇는, 바디를 나열한 열-구조 스터디는
+  그 열 실행처럼 짝의 `W-SEPARATED-COARSE`를, 그 메시에서 잰 짝의 면의 몫이 10 %보다 클 때에만 내야 하고, 고운 메시에서는
+  내지 않아야 합니다. [수용 기준](packages/simcase/cad_listed_split_acceptance.md).
