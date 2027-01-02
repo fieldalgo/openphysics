@@ -108,8 +108,10 @@ class RansSpalartAllmarasResult(ResultSurface):
     {tag: (E_tag, 2)}): wall_shear_stress {tag: (E_tag,) Pa}, the shear the fluid exerts on the wall along the
     edge tangent as listed in the mesh, and skin_friction_coefficient {tag: (E_tag,)} = wall shear / (rho U_ref^2
     / 2) when ``characteristic_velocity`` was given (else empty). residual_history holds the normalized residual of
-    every pseudo-time step; iteration_count their number. Arrays are read-only. ``evaluate(points)`` interpolates
-    the fields at points of the mesh.
+    every pseudo-time step; iteration_count their number. negative_working_variable_count is the number of P2
+    degrees of freedom where nt < 0 (the model's negative branch, where mu_t = 0) and working_variable_min_over_nu
+    the smallest nt / nu (reported, not a warning: a negative nt is allowed by the model). Arrays are read-only.
+    ``evaluate(points)`` interpolates the fields at points of the mesh.
     """
     mesh: Mesh
     edges: np.ndarray
@@ -124,12 +126,15 @@ class RansSpalartAllmarasResult(ResultSurface):
     wall_y_plus: dict
     residual_history: tuple
     iteration_count: int
+    negative_working_variable_count: int
+    working_variable_min_over_nu: float
 
     BASIS = "planar"
     UNITS = MappingProxyType({
         "velocity": "m/s", "pressure": "Pa", "spalart_allmaras_working_variable": "m^2/s", "eddy_viscosity": "Pa s",
         "wall_distance": "m", "wall_points": "m", "wall_shear_stress": "Pa", "skin_friction_coefficient": "1",
-        "wall_y_plus": "1", "iteration_count": "1"})
+        "wall_y_plus": "1", "iteration_count": "1", "negative_working_variable_count": "1",
+        "working_variable_min_over_nu": "1"})
 
     def evaluate(self, points):
         """{"velocity": (M, 2), "pressure": (M,), "spalart_allmaras_working_variable": (M,)} at points (M, 2) in
@@ -257,4 +262,5 @@ def solve_rans_spalart_allmaras_2d(mesh, *, mass_density, dynamic_viscosity, wal
         wall_points=MappingProxyType(pts), wall_shear_stress=MappingProxyType(shear),
         skin_friction_coefficient=MappingProxyType(cf), wall_y_plus=MappingProxyType(y_plus),
         residual_history=tuple(history),
-        iteration_count=len(history) - 1)
+        iteration_count=len(history) - 1, negative_working_variable_count=int(np.sum(nt < 0)),
+        working_variable_min_over_nu=float(np.min(nt) / problem.nu))
