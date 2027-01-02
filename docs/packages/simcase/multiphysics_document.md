@@ -559,6 +559,33 @@ load, gives the same deflections to the four digits above, and order 1.61 on the
 theory): linear tetrahedra reach their order in bending late. Hexahedra of 27 nodes give 0.977, so beam theory is 2.3 % above
 the solid's own deflection, and the extrapolation of these meshes, which passes its threshold, is 3.7 % above it.
 
+### A cooled part in 2D
+
+`thermal.conjugate2d` → `mechanics.thermoelastic2d` does the same on one planar `2d` component: the temperature of the solids that a
+flowing fluid cools goes to their thermal stress, in plane stress or plane strain as the structure's `plane` says.
+
+Checks T1 to T13, fixed before the code (2027-01-02, main `db476d900a`). E = 110 GPa, ν = 0.34, α = 17e-6 1/K, θ = T − 300 K; a plate 4 × 1 mm
+under 1 mm of water unless said, at 0.5 mm; both values of `plane` unless said. Measured values follow the code.
+
+| Check | Case | Threshold |
+|---|---|---|
+| T1 the plate's own document | still water, 400 K under the plate and 300 K over the water; the twin is a `mechanics.thermoelastic2d` document of the plate alone, its top at the temperature of two thermal resistances in series | temperature 1e-8 K; displacement 1e-8 and stress 1e-7 of the largest |
+| T2 a uniform temperature | moving water at 350 K. Free: u = αθx (plane stress), (1 + ν)αθx (plane strain) and no stress in the plane, σ_zz = −Eαθ in plane strain. Held along x: σ_xx = −Eαθ; −Eαθ/(1 − ν) with σ_zz the same. A second solid away from the water held along x and y: −Eαθ/(1 − ν); −Eαθ/(1 − 2ν) | temperature 1e-8 K; displacement 1e-8 of the largest; stress 1e-7 of Eαθ |
+| T3 a linear temperature, closed form | T1's temperature, held along x: σ_xx = −Eαθ(y) and v = (1 + ν)α·∫θ dy in plane stress, both over (1 − ν) in plane strain; 1, 0.5 and 0.25 mm | nodes 1e-8 K; side reaction 1e-3 at 0.25 mm; order on the last pair ≥ 1.5 (displacement), ≥ 0.9 (root mean square stress) |
+| T4 a bent strip, closed form | a free strip 10 × 1 mm with a uniform heat source, insulated below, still water above: the temperature is a parabola across it, and away from the ends σ_xx = Eα(mean θ + bending part − θ), over (1 − ν) in plane strain; the middle 2 mm at 0.25, 0.125 and 0.0625 mm | root mean square 2 % of the largest at 0.0625 mm; order ≥ 0.9 on the last pair |
+| T5 several solids | two layers of two materials under the water, held along x; two plates with the water between them | as T2 |
+| T6 the Python route | a real flow and 1e8 W/m³: the plate and a block on the floor of a duct, P1 and P2, with fluid corners split; against `region_submesh` and `solve_thermoelasticity` called by the test | the same SHA-256 of the solid mesh, temperature, displacement and stress |
+| T7 the heat entry | the same runs against the entry as its own document | the same SHA-256 of temperature, velocity and pressure; the same summary but for name, time and notes |
+| T8 the mean strain | the heated plate, free: the area mean of ε_xx and ε_yy is α·(mean θ), times (1 + ν) in plane strain, and that of σ_xx and σ_yy is 0 | 1e-7 |
+| T9 the same part in 3D | water drawn along by a moving lid over a heated block that fills the floor (this flow is exact in both), against the 3D chain of the same shape 0.25 mm deep: rollers on both faces for plane strain, one face free for plane stress; 0.25 and 0.125 mm | mean rise and side reaction within 1 % at 0.125 mm in plane strain, 2 % in plane stress, and closer than at 0.25 mm |
+| T10 the mesh, with a real flow | the heated plate held along x at 0.25, 0.125 and 0.0625 mm: the reaction on the outlet side | successive differences shrink by ≥ 2 |
+| T11 the heat balance | the runs of T6: source, outer sides and heat to the water | 1e-9 |
+| T12 a sweep | the heat source, the stress-free temperature and a displacement swept over three values each: the flow is solved once, and every point has the bytes of the single document; an inlet velocity swept: solved at every point | as stated |
+| T13 refusals, notes and damage | what the 3D link refuses, in the same words where the case exists; the notes; each warning once; the five faults of H11 | code, path and words; caught |
+
+Documents without this link must keep every byte of their results: the shipped examples of `thermal.conjugate2d`, `mechanics.thermoelastic2d`, the 2D
+chain and the cold plate, before and after.
+
 ## A part that a current heats and a fluid cools
 
 `electric.steady3d` → `thermal.conjugate3d` carries the heat of a current to the conjugate heat entry that cools the conductor,
