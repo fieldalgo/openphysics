@@ -869,3 +869,26 @@ def test_a_duration_stops_the_solve_and_says_how_far_it_came(monkeypatch, route)
     for bad, kind in ((-1.0, ValueError), (float("inf"), ValueError), ("10", TypeError), (True, TypeError)):
         with pytest.raises(kind, match="duration"):
             solve_matched_contact_3d(bodies, pairs, duration=bad)
+
+
+def test_the_conical_rule_is_exact_to_its_degree_with_positive_weights_inside():
+    """The volume rule of a contact solve's curved elements: n^3 points exact to degree 2 n - 1 on the tetrahedron
+    (every monomial of the barycentric coordinates against its closed form), every weight positive, every point inside;
+    the contact solve's curved bulk takes n = 3 (27 points, degree 5) where curved elements alone take degree 3."""
+    import itertools
+    import math
+    from galerkin._curved_bulk3d import CurvedBulk
+    from galerkin.core.quadrature import tetrahedron_conical_rule
+    from galerkin.matched_contact3d import VOLUME_RULE_N, ContactCurvedBulk
+    for n in (1, 2, 3, 4):
+        bary, weights = tetrahedron_conical_rule(n)
+        assert bary.shape == (n ** 3, 4) and weights.min() > 0 and bary.min() > 0
+        np.testing.assert_allclose(bary.sum(axis=1), 1.0, atol=1e-15)
+        for e in itertools.product(range(2 * n), repeat=4):
+            if sum(e) > 2 * n - 1:
+                continue
+            exact = math.prod(math.factorial(k) for k in e) * 6 / math.factorial(sum(e) + 3)
+            assert abs(weights @ np.prod(bary ** np.array(e), axis=1) - exact) < 1e-15, (n, e)
+    assert VOLUME_RULE_N == 3
+    np.testing.assert_array_equal(ContactCurvedBulk.bary, tetrahedron_conical_rule(3)[0])
+    assert len(CurvedBulk.weights) == 8                                                  # curved elements alone: unchanged

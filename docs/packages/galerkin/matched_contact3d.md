@@ -83,7 +83,10 @@ g_i = ∫ ψ_i (u_master − u_slave) · n dA,   K u = f + Gᵀ p,   g ≥ 0,  p
 
 The pressure `p` is linear on the slave faces, at their vertices, compressive positive; `u` is linear or quadratic
 with the elements, and the faces' geometry follows their nodes (isoparametric), so a `CurvedMesh3D`'s faces are
-curved. The gap starts at zero, and
+curved. A `CurvedMesh3D` body is integrated with a conical product rule of 27 points exact to degree 5
+(`VOLUME_RULE_N` 3) for its stiffness, loads, stresses and forces, where `galerkin.elasticity3d` takes 8 points exact to
+degree 3: on coarse curved elements under a contact, det J times a product of gradients is more than a cubic. The gap
+starts at zero, and
 the pairs and normals are those of the unloaded shape (small sliding). Over a curved face the gap is weighed with the
 caller's normal at each quadrature point, so a round pin turning in its hole is found free. With the facet normal it
 would look held: on an uneven mesh its smallest singular value in the holding check was 0.0025 to 0.046 of the largest.
