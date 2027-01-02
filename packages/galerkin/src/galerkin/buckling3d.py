@@ -285,6 +285,54 @@ def largest_theta(minus_ksigma, stiffness, count, limit=None, dissected=None):
         k *= 4
 
 
+#: each pair's relative residual ||K v + lambda K_sigma v|| / (||K v|| + ||lambda K_sigma v||) must be at most this
+RESIDUAL_LIMIT = 1e-6
+#: factors within this fraction of each other are refined together, so that equal factors keep apart shapes
+CLUSTER = 1e-2
+#: the shift of a refinement, this fraction below the group's lowest factor (K + shift K_sigma stays definite)
+SHIFT_BELOW = 1e-6
+
+
+def _residuals(stiffness, ksigma, vectors, factor):
+    elastic = stiffness @ vectors
+    geometric = (ksigma @ vectors) * factor
+    return np.linalg.norm(elastic + geometric, axis=0) / (
+        np.linalg.norm(elastic, axis=0) + np.linalg.norm(geometric, axis=0))
+
+
+def _refined(stiffness, ksigma, factor, vectors, residual):
+    """The pairs whose residual is above ``RESIDUAL_LIMIT``, each group of factors within ``CLUSTER`` of each other refined
+    by one step of inverse iteration shifted ``SHIFT_BELOW`` under the group's lowest factor, and a Rayleigh-Ritz solve of
+    the pencil on the group's refined vectors. On a thin or slender part the search leaves the stiff, membrane directions
+    in its vectors at rounding level, amplified by |K| |v| / |K v|; one such step removes them down to the floor that
+    rounding sets, and the same limit then judges the result. A group is replaced only where every residual improves."""
+    factor, vectors, residual = factor.copy(), vectors.copy(), residual.copy()
+    order = list(range(len(factor)))
+    groups, group = [], [order[0]]
+    for k in order[1:]:
+        if factor[k] <= factor[group[0]] * (1 + CLUSTER):
+            group.append(k)
+        else:
+            groups.append(group)
+            group = [k]
+    groups.append(group)
+    for group in groups:
+        if not np.any(residual[group] > RESIDUAL_LIMIT):
+            continue
+        shift = factor[group[0]] * (1 - SHIFT_BELOW)
+        lu = splu((stiffness + shift * ksigma).tocsc())
+        step = np.column_stack([lu.solve(stiffness @ vectors[:, k]) for k in group])
+        step, _ = np.linalg.qr(step)
+        theta, small = linalg.eigh(-(step.T @ (ksigma @ step)), step.T @ (stiffness @ step))
+        keep = np.argsort(theta)[::-1][:len(group)]
+        new_factor, new_vectors = 1 / theta[keep], step @ small[:, keep]
+        new_residual = _residuals(stiffness, ksigma, new_vectors, new_factor)
+        if np.all(new_residual < residual[group]) and np.all(new_factor > 0):
+            factor[group], vectors[:, group], residual[group] = new_factor, new_vectors, new_residual
+    order = np.argsort(factor, kind="stable")
+    return factor[order], vectors[:, order], residual[order]
+
+
 def solve_linear_buckling_3d(mesh, *, youngs_modulus, poisson_ratio, prescribed_displacement, traction=None,
                              body_force_density=None, temperature=None, stress_free_temperature=None,
                              linear_expansion_coefficient=None, prestress_displacement=None, mode_count=1,
@@ -364,11 +412,10 @@ def solve_linear_buckling_3d(mesh, *, youngs_modulus, poisson_ratio, prescribed_
         raise ValueError(f"only {positive} positive load factor(s) found, fewer than mode_count = {count}")
     theta, vectors = theta[:count], vectors[:, :count]
     factor = 1 / theta
-    elastic = stiffness @ vectors
-    geometric = (ksigma @ vectors) * factor
-    residual = np.linalg.norm(elastic + geometric, axis=0) / (
-        np.linalg.norm(elastic, axis=0) + np.linalg.norm(geometric, axis=0))
-    if not np.all(np.isfinite(residual) & (residual <= 1e-6)):
+    residual = _residuals(stiffness, ksigma, vectors, factor)
+    if np.any(residual > RESIDUAL_LIMIT):
+        factor, vectors, residual = _refined(stiffness, ksigma, factor, vectors, residual)
+    if not np.all(np.isfinite(residual) & (residual <= RESIDUAL_LIMIT)):
         raise ValueError(("buckling eigenpair residual exceeds 1e-6; check supports and mesh conditioning; the solid may also "
                          "be too slender or thin: rounding alone can cause this from a length of about 100 times the thickness"))
     shapes = np.zeros((count, 3 * mesh.num_nodes))

@@ -90,6 +90,16 @@ SciPy's default ordering: a plate with 125,775 displacement components took 26 s
     909,219.
 - Nonzero buckling supports, temperature options without a temperature, fewer
   positive factors than `mode_count`, and a relative residual above 1e-6.
+  Before that last refusal, the pairs above the limit are refined: each group
+  of factors within 1 % of each other takes one step of inverse iteration
+  shifted 1e-6 under its lowest factor, and a Rayleigh-Ritz solve on the
+  refined vectors. On thin and slender parts the search leaves the stiff,
+  membrane directions in its vectors at rounding level (a steel plate 40 × 100
+  × 1 mm: K v is 1/(6.9 × 10⁸) of |K| |v|, residual 1.7e-6); the step brings
+  them down to the floor that rounding sets (7.9e-8 there), and the same limit
+  judges the result. Below a thickness of about a hundredth of the length that
+  floor itself passes 1e-6 (0.2 mm on 100 mm: 9 × 10⁻⁵), and the refusal
+  stands. Pairs already within the limit are not touched.
 
 ## Validation
 
