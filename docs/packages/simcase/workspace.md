@@ -3254,7 +3254,9 @@ transfer** opens the shipped chip in a water channel.
   reader's (W/(m K); J/(m^3 K); K; W/m^2; W/(m^2 K); W/m^3, and the flow's). The last prescribed velocity cannot be
   removed, and `interface`, the fluid–solid wall the kind adds, takes no condition. A blank viscosity makes a material
   a solid, except the only fluid the regions use: the kind needs a fluid region, so the page refuses and names the
-  material (give another region's material a viscosity first).
+  material (give another region's material a viscosity first). The heat condition of the only boundary with a
+  prescribed temperature or a positive convection (the chip's inlet, `left`) cannot become one that anchors nothing:
+  a steady document needs one somewhere, and where fluid enters, that inlet needs its temperature.
 - **Run.** The check estimates the triangles (4 A / h²) and the time to mesh and solve (fitted on the chip with one
   thread: 4.4 s at 3,684 triangles, 29 s at 15,886). A mesh above 20,000 triangles is refused after meshing and
   before the solve, at `mesh.element_size`.
