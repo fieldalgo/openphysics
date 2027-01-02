@@ -822,7 +822,9 @@ error of 2.5 %, with the error of linear elements taken to fall as the size. The
 - On a mesh of more than 90,000 tetrahedra the check is not made and `W-CHECK-FAILED` says so; the result stands. The quadratic
   solve takes 5.2 to 5.6 MB more memory per thousand tetrahedra, some 500 MB at 90,000 and 1.1 GB at 200,000, which is why the
   limit is 90,000. `check_resolution: false` replaces that warning with one `I-HEAT-RESOLUTION-SKIPPED` line.
-- A quadratic solve that fails (memory included) leaves `W-CHECK-FAILED`; the result stands.
+- A quadratic solve that fails (memory included) leaves `W-CHECK-FAILED`; the result stands. So does any other error
+  of this check, of `W-SOURCE-RESOLUTION` or of `W-CONVECTION-CORNER` after the solve (one `W-CHECK-FAILED` with its
+  reason, the answer bit for bit as without it), in every kind that makes them; a refusal is still a refusal.
 - `physics.<name>.accept`: `{"W-HEAT-RESOLUTION": "<reason>"}` acknowledges the warning.
 - The check costs one quadratic solve on the same mesh: about a quarter of the run's time in the median over 180 chips, at most 1.1 times it.
   Its memory is the limit, as above.
