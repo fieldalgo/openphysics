@@ -13,7 +13,7 @@ python examples/simcase/coupled_problems.py necked_conductor              # run 
 python examples/simcase/coupled_problems.py necked_conductor --fine       # the same on the fine mesh of this page
 ```
 
-Without a name the script runs all five, in about a minute. The documents are shipped with coarse meshes; `--fine` changes the mesh and nothing else. The
+The documents need `meshloom`, the 3D mesher that `pip install "openphysics[cad]"` adds. Without a name the script runs all five, in about a minute. The documents are shipped with coarse meshes; `--fine` changes the mesh and nothing else. The
 two with flowing water then take about nine minutes each.
 
 | Document (`coupled_….json`) | Coupling | Problem |
