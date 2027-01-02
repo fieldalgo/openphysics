@@ -161,7 +161,11 @@ for mesh in meshes[1:]:
 - per wall tag at the edge midpoints (`wall_points`): `wall_shear_stress` (the shear the fluid exerts on the wall,
   along the edge as listed), `skin_friction_coefficient` and `wall_y_plus` (the y⁺ of the first wall vertex: the
   wall distance of the edge triangle's third vertex times u_τ = (|τ_w|/ρ)^½, over ν);
-- `residual_history` and `iteration_count`.
+- `residual_history` and `iteration_count`;
+- `negative_working_variable_count`, the number of P2 degrees of freedom where ν̃ < 0 (the model's negative branch,
+  where μ_t = 0), and `working_variable_min_over_nu`, the smallest ν̃/ν. They are reported, not warned about: a
+  negative ν̃ is allowed by the model (added 2027-01-02; on the flat plate at ν = 2e-9, 138, 161 and 1,252 of them on
+  M1–M3, down to −6079ν, spread along the plate up to y = 0.12).
 
 `evaluate(points)` interpolates velocity, pressure and ν̃ at points.
 
