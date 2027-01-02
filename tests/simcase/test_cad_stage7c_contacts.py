@@ -108,7 +108,7 @@ def replay(doc):
     from simcase.studio import cad_replay
     reply = cad_replay.replay(doc)
     assert reply.get("ok"), {k: reply.get(k) for k in ("code", "path", "params", "refused")}
-    assert reply["protocol"] == 11
+    assert reply["protocol"] == 12
     return reply
 
 

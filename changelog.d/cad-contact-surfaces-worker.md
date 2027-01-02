@@ -11,6 +11,7 @@
   take the surface instead of fitting one to the points. Every other reply is
   the same to the byte but for the protocol number, and a server and a worker
   of different protocols refuse each other.
+- The tests that read the worker's reply expect protocol 12.
 
 ## 한국어
 
@@ -21,3 +22,4 @@
   점은 이 곡면에서 1e-14 mm 안에 있으므로 Studio는 점에 곡면을 맞추는 대신 이 곡면을
   쓸 수 있습니다. 다른 응답은 규약 번호 말고는 바이트까지 같고, 규약이 다른 서버와
   작업기는 서로 거부합니다.
+- 작업기의 응답을 읽는 시험은 규약 12를 기대합니다.
