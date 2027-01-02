@@ -88,6 +88,10 @@ P = ("body8", "extrude6", "sketch5")        # the first added block
 Q = ("body12", "extrude10", "sketch9")      # the second
 
 
+R4 = ("body16", "extrude14", "sketch13")    # the third (four_blocks)
+T4 = ("body20", "extrude18", "sketch17")    # the fourth
+
+
 def pf(name):
     return face(name, *P)
 
@@ -108,6 +112,11 @@ def fixtures():
                                             ("body12", pf("end"), 0, 0, (10, 10, 5))]),
         # a plate S (body3, 20 x 20 x 5 mm), P on its top at x 10 to 20, y 10 to 20 (z 5 to 10), Q beside it at x 20
         # to 30, y 0 to 10 (z 0 to 5): P and Q meet at one point, (20, 10, 5) mm, each bonded to S
+        # a plate S (body3, 20 x 20 x 5 mm) with four blocks 10 x 10 x 5 mm on it, P (body8) at x 0 to 10, y 0 to
+        # 10, Q (body12) at x 10 to 20, y 0 to 10, R (body16) at x 0 to 10, y 10 to 20, T (body20) at x 10 to 20, y 10
+        # to 20: neighbours share a side face, all four meet along x = y = 10 mm, and at (10, 10, 5) mm on S
+        "four_blocks": boxes((20, 20, 5), [("body8", top, 0, 0, (10, 10, 5)), ("body12", top, 10, 0, (10, 10, 5)),
+                                           ("body16", top, 0, 10, (10, 10, 5)), ("body20", top, 10, 10, (10, 10, 5))]),
         "point_layout": boxes((20, 20, 5), [("body8", top, 10, 10, (10, 10, 5)), ("body12", "XY", 20, 0, (10, 10, 5))]),
     }
 
@@ -213,6 +222,18 @@ TEXT = {
         "largest |u| equal main 60abc01fa7's within 1e-10 (what separates BLAS kernels); with "
         "OPENPHYSICS_LISTED_SPLIT_DIGEST=1, on the machine and kernel the digests were taken on, the record's field "
         "and values are bit for bit main's (sha256 of their canonical JSON)."),
+    "LS6": (
+        "On the same model, so on the same mesh, a study listing bodies not joined to each other must give, body by "
+        "body, what the study listing that body alone gives: each body's displacement at every node (vertices and, "
+        "at order 2, edge nodes, matched by place), its von Mises stress in every tetrahedron, its strain energy and "
+        "the reaction of each support on it, within 1e-10 of the largest (rounding); neither the mesh size nor the "
+        "order enters. Each block is held at its outer face and loaded by 1 MPa on its top, each with a condition of "
+        "its own (a condition on listed and left-out bodies is refused, version 16 section 18.4); order 1, 2 and 2 "
+        "curved at h 2.5 mm. Three layouts: LS1's pair; LS5's blocks meeting at one point; and four blocks on a "
+        "20 x 20 mm plate, neighbours separated, all four meeting along one vertical edge and at one point on the "
+        "plate, the plate left out. And LS1's pair's natural frequencies at order 1 and 2: the six of the pair are "
+        "the three of P alone and the three of Q alone together, each within 1e-10, or 100 times the records' "
+        "relative_rounding where that is larger."),
     "LS5": (
         "A steel plate S (body3, 20 x 20 x 5 mm), P (body8) on its top at x 10 to 20, y 10 to 20 mm, and Q (body12) "
         "beside it at x 20 to 30, y 0 to 10 mm, z 0 to 5 mm: P and Q meet at one point, (20, 10, 5) mm, each bonded "
@@ -293,6 +314,36 @@ def build():
     cases.append({"id": "LS5", "status": "registered", "steps": steps,
                   "title": "Two blocks that meet at one point, each bonded to the left-out plate: the unloaded one "
                            "does not move"})
+    # LS6: the listed pair against each body listed alone, on the same model and mesh (the coordinator, 2027-01-02)
+    same = 1e-10
+    layouts = [("pair_on_plate", [P, Q], [("body8", "body12")],
+                [pf("side/b-left"), qf("side/c-right")]),
+               ("point_layout", [P, Q], [], [pf("side/b-left"), qf("side/c-right")]),
+               ("four_blocks", [P, Q, R4, T4], [("body8", "body12"), ("body16", "body20"), ("body8", "body16"),
+                                                ("body12", "body20")],
+                [pf("side/b-left"), qf("side/c-right"), face("side/d-left", *R4), face("side/e-right", *T4)])]
+    steps = []
+    for fixture, blocks, apart, held in layouts:
+        bodies = [b[0] for b in blocks]
+        steps += [{"op": "start", "fixture": fixture}, *[material(b) for b in ["body3", *bodies]],
+                  *[separated(a, b) for a, b in apart], *[cond("fixed", [f]) for f in held],
+                  *[cond("pressure", [face("end", *b)], pa=1e6) for b in blocks]]
+        for order, curved, tag in SHAPES:
+            steps += [{"op": "run", "label": f"{fixture}-{b}-{tag}", "study": structural(order, [b], curved),
+                       "h_mm": 2.5} for b in bodies]
+            steps.append({"op": "run", "label": f"{fixture}-all-{tag}", "study": structural(order, bodies, curved),
+                          "h_mm": 2.5, "expect": {"same_as_parts": {
+                              "parts": {b: f"{fixture}-{b}-{tag}" for b in bodies}, "tol_rel": same}}})
+    steps += [{"op": "start", "fixture": "pair_on_plate"}, *pair, separated("body8", "body12"), *hold]
+    for order in (1, 2):
+        steps += [{"op": "run", "label": f"modes-{b}-o{order}", "study": modes(order, 3, [b]), "h_mm": 2.5}
+                  for b in listed]
+        steps.append({"op": "run", "label": f"modes-all-o{order}", "study": modes(order, 6, listed), "h_mm": 2.5,
+                      "expect": {"union_of": {"runs": [f"modes-{b}-o{order}" for b in listed],
+                                              "tol_rel": same, "rounding_factor": 100}}})
+    cases.append({"id": "LS6", "status": "registered", "steps": steps,
+                  "title": "The listed bodies against each listed alone on the same model: equal at rounding"})
+
     for c in cases:
         c["expect_text"] = TEXT[c["id"]]
     return cases
