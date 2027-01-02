@@ -9,6 +9,7 @@
 // The unit spellings accepted are the reader's own (each is checked against Document.validate by the tests).
 import {writtenNumber} from './workspace-number.mjs';
 import {inSi,unitsOf} from './workspace-units.mjs';
+import {addWords} from './workspace-cad-ko.mjs';
 
 import {W as FLOW_WORDS,isProfile,profileText,shownPair} from './workspace-physics2d-flow.mjs';
 export const ID='conjugate2d';
@@ -33,7 +34,8 @@ export const STRINGS=Object.freeze({
   no_inlet:'Name at least one boundary with a prescribed velocity (a wall is 0, 0 m/s).',
   interface_name:'interface is the fluid–solid wall the kind adds; it has no conditions of its own.',
   order_values:'The element order is 1 or 2.',stabilization_values:'The stabilization is none or supg.',
-  model_values:'The flow model is flow.navier_stokes2d or flow.stokes2d.'}),
+  model_values:'The flow model is flow.navier_stokes2d or flow.stokes2d.',
+  only_fluid:'{material} is the only fluid the regions use: thermal.conjugate2d needs a fluid region (a material with dynamic viscosity). Give another region\'s material a dynamic viscosity first, or keep the dynamic viscosity of {material}.'}),
  ko:Object.freeze({title:'고체·유체 열전달',kind:'고체·유체 열전달',
   flow_model:'유동 모델',navier_stokes:'나비에–스토크스',stokes:'스토크스',materials:'재료',fluid:'유체',solid:'고체',
   thermal_conductivity:'열전도율 k',dynamic_viscosity:'점성 계수 μ',mass_density:'밀도 ρ',
@@ -48,9 +50,15 @@ export const STRINGS=Object.freeze({
   no_inlet:'속도를 지정한 경계를 하나 이상 정하세요(벽은 0, 0 m/s).',
   interface_name:'interface는 이 종류가 더하는 유체–고체 벽이라 조건을 따로 갖지 않습니다.',
   order_values:'요소 차수는 1 또는 2입니다.',stabilization_values:'안정화는 none 또는 supg입니다.',
-  model_values:'유동 모델은 flow.navier_stokes2d 또는 flow.stokes2d입니다.'}),
+  model_values:'유동 모델은 flow.navier_stokes2d 또는 flow.stokes2d입니다.',
+  only_fluid:'{material}은(는) 영역이 쓰는 유일한 유체입니다. thermal.conjugate2d에는 유체 영역(점성 계수가 있는 재료)이 필요합니다. 먼저 다른 영역의 재료에 점성 계수를 주거나, {material}의 점성 계수를 그대로 두세요.'}),
 });
 export const W=STRINGS.en;
+const words=(key,vars={})=>String(W[key]??key).replace(/\{(\w+)\}/g,(_,k)=>String(vars[k]??''));
+// the refusals with a name in them: the language switch is taught their Korean on this page
+const TAUGHT=['only_fluid'];
+const pick=(keys,o)=>Object.fromEntries(keys.map(k=>[k,o[k]]));
+addWords(pick(TAUGHT,STRINGS.en),pick(TAUGHT,STRINGS.ko),'physics2d');
 const fail=message=>{throw new Error(message);};
 const isObject=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
 const copy=doc=>JSON.parse(JSON.stringify(doc));
@@ -96,13 +104,19 @@ const vector=(raw,kind,what,was)=>{
 };
 const blank=v=>v===null||v===undefined||String(v).trim()==='';
 
+/** The materials the regions use: the background's and each feature's. */
+const usedMaterials=doc=>{const c=componentOf(doc);return [...new Set([c.background?.material,...(c.features||[]).map(f=>f?.material)].filter(m=>typeof m==='string'&&m))];};
 /** A material's values: k always; for a fluid (one with dynamic viscosity) μ, ρ (Navier–Stokes needs it) and ρc. A
- * blank viscosity makes the material a solid (its fluid values are dropped). */
+ * blank viscosity makes the material a solid (its fluid values are dropped); not the last fluid the regions use (the
+ * kind needs a fluid region). */
 export function setMaterial(doc,material,{thermal_conductivity,dynamic_viscosity=undefined,mass_density=undefined,volumetric_heat_capacity=undefined}){
  const out=copy(doc),m=out.materials?.[material];if(!isObject(m))fail(`No material named ${material}.`);
  m.thermal_conductivity=quantity(thermal_conductivity,'conductivity','the thermal conductivity',{sign:'positive'}).text;
  if(dynamic_viscosity===undefined)return out;
- if(blank(dynamic_viscosity)){for(const k of ['dynamic_viscosity','mass_density','volumetric_heat_capacity'])delete m[k];return out;}
+ if(blank(dynamic_viscosity)){
+  const used=usedMaterials(out);
+  if(isFluid(m)&&used.includes(material)&&!used.some(n=>n!==material&&isFluid(out.materials?.[n])))fail(words('only_fluid',{material}));
+  for(const k of ['dynamic_viscosity','mass_density','volumetric_heat_capacity'])delete m[k];return out;}
  m.dynamic_viscosity=quantity(dynamic_viscosity,'viscosity','the dynamic viscosity',{sign:'positive'}).text;
  if(blank(volumetric_heat_capacity))fail(W.fluid_needs);
  m.volumetric_heat_capacity=quantity(volumetric_heat_capacity,'heat_capacity','the volumetric heat capacity',{sign:'positive'}).text;
