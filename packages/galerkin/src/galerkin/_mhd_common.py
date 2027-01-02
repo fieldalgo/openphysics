@@ -21,8 +21,10 @@ from dataclasses import dataclass
 import warnings
 
 import numpy as np
-from scipy.sparse import block_array, coo_array, csr_array, diags_array, eye_array
+from scipy.sparse import block_array, coo_array, csr_array, diags_array, eye_array, kron
 from scipy.sparse.csgraph import connected_components
+from scipy.sparse.linalg import ArpackError, LinearOperator, eigs
+from .core.eigen import arpack_rng, arpack_search
 from .core.solve import splu
 
 from ._mhd_ordering import PIVOTING, PIVOTING_LIMIT, REFINEMENTS, RESIDUAL, row_residual
@@ -32,7 +34,7 @@ from .core.quadrature import triangle_product_rule
 
 __all__ = ["Electrode", "FaceTable", "FlowSystem", "MhdConvergenceError", "MhdSteadyStatesWarning", "MhdWallWarning", "PotentialTrace",
            "SpanwiseField", "Wall", "WallSurface", "face_table", "power_imbalance", "read_electrodes", "read_walls",
-           "solve_coupled", "wall_scale",
+           "solve_coupled", "velocity_mass", "wall_scale",
            "warn_steady_states", "warn_walls"]
 
 PICARD_STEPS = 5
@@ -64,10 +66,11 @@ class MhdConvergenceError(RuntimeError):
 
 
 class MhdSteadyStatesWarning(UserWarning):
-    """A flow with inertia that a current alone holds may have further steady states. ``other_velocity`` is the largest velocity
-    component (m/s) of another one that was found, None where a further start did not converge."""
+    """A flow with inertia that a current alone holds may have further steady states, or the one returned is not stable.
+    ``unstable`` tells that a small disturbance of it grows in time; no other state is then sought. ``other_velocity`` is the
+    largest velocity component (m/s) of another one that was found, None where none was sought or a start did not converge."""
 
-    other_velocity = None
+    other_velocity, unstable = None, False
 
 
 class MhdWallWarning(UserWarning):
@@ -682,7 +685,8 @@ class FlowSystem:
     ``viscous`` and ``divergence`` matrices, the ``load``, the start ``values`` with the prescribed velocities, the
     ``free`` velocity unknowns, the pressure's mean weights ``mean`` when the flow is ``enclosed``, and the convection
     ``oseen(u)`` and its Newton part ``newton(u)`` (None without inertia). ``ordering``, in 3D, is the
-    ``_mhd_ordering.Ordering`` of its solves; without one SuperLU orders and pivots.
+    ``_mhd_ordering.Ordering`` of its solves; without one SuperLU orders and pivots. ``mass``() is int rho v . w, for
+    the growth of a disturbance in time.
     """
 
     viscous: object
@@ -695,6 +699,16 @@ class FlowSystem:
     oseen: object
     newton: object
     ordering: object = None
+    mass: object = None
+
+
+def velocity_mass(cells, weights, values, size, d, *, by_node):
+    """int rho v . w as a matrix, of ``weights`` (T, Q) with the density in them and the basis ``values`` (Q, n): the unknowns
+    go node by node, or (``by_node`` false) component by component."""
+    local = np.einsum("tq,qi,qj->tij", weights, values, values, optimize=True)
+    rows = np.broadcast_to(cells[:, :, None], local.shape)
+    one = coo_array((local.ravel(), (rows.ravel(), np.swapaxes(rows, 1, 2).ravel())), shape=(size, size))
+    return (kron(one, eye_array(d)) if by_node else kron(eye_array(d), one)).tocsr()
 
 
 def _bordered(system, continuity, gauge, field, factorize=None):
@@ -777,19 +791,25 @@ class _Coupled:
                 norm = max(norm, float(np.max(abs(r), initial=0.0))/bound)
         return norm
 
-    def _ordered(self, system, right, continuity, gauge):
-        """The solution without pivoting, or None when it fails and the factorization with pivoting has to answer."""
-        ordering, e = self.flow.ordering, self.electric
-        if ordering.used == PIVOTING:                                                    # it failed in an earlier step
-            return None
+    def _places(self, continuity, gauge):
+        """Where every unknown lies, for the order of the elimination in 3D."""
         if self.places is None:
-            nodes, d = ordering.nodes, e.dimension
+            e = self.electric
+            nodes, d = self.flow.ordering.nodes, e.dimension
             trace = np.repeat(e.nodes[e.faces.vertices].mean(axis=1), d, axis=0)
             if e.surface is not None:
                 trace = np.concatenate([trace, e.surface.points])
             members = self.reduce.tocsc()
             self.places = np.concatenate([nodes[self.flow.free//d], nodes[:continuity.stop-continuity.start],
                                           nodes[:int(gauge is not None)], trace[members.indices[members.indptr[:-1]]]])
+        return self.places
+
+    def _ordered(self, system, right, continuity, gauge):
+        """The solution without pivoting, or None when it fails and the factorization with pivoting has to answer."""
+        ordering = self.flow.ordering
+        if ordering.used == PIVOTING:                                                    # it failed in an earlier step
+            return None
+        self._places(continuity, gauge)
         pressure = np.zeros(len(self.places), dtype=bool)
         pressure[continuity] = True
         residual = np.inf
@@ -834,7 +854,8 @@ class _Coupled:
                 f"loses its velocity in rounding (the last correction still changed it by {self.lost:.1e} of itself). Hold it somewhere with "
                 "prescribed_velocity (a wall, an inflow or a symmetry plane), or through electrodes or conducting walls")
 
-    def solve(self, matrix, load):
+    def _system(self, matrix, load):
+        """(system, right side, the rows of continuity, the gauge's row or None, the velocity with its held values)."""
         f, e = self.flow, self.electric
         B, free, u, given = f.divergence, f.free, f.values.copy(), e.given
         blocks = [[matrix[free][:, free], B[:, free].T, None, (e.ut@self.reduce)[free]],
@@ -848,8 +869,11 @@ class _Coupled:
         system = block_array([[blocks[i][j] for j in keep] for i in keep], format="csc")
         right = np.concatenate([right[i] for i in keep])
         rows = len(free)
-        gauge_row = rows+B.shape[0] if f.enclosed else None
-        continuity = slice(rows, rows+B.shape[0])
+        return system, right, slice(rows, rows+B.shape[0]), rows+B.shape[0] if f.enclosed else None, u
+
+    def solve(self, matrix, load):
+        f, e = self.flow, self.electric
+        system, right, continuity, gauge_row, u = self._system(matrix, load)
         x = None if f.ordering is None else self._ordered(system, right, continuity, gauge_row)
         if x is None:
             solve = _bordered(system, continuity, gauge_row, isinstance(e, SpanwiseField) and self.traces == 1)
@@ -860,10 +884,59 @@ class _Coupled:
             self._keep(correction, x)
         if not np.all(np.isfinite(x)):
             raise ValueError("the coupled flow and current system is singular or ill-conditioned")
-        a, b = len(free), len(free)+B.shape[0]
-        u[free] = x[:a]
+        a, b = continuity.start, continuity.stop
+        u[f.free] = x[:a]
         gauge = float(x[b]) if f.enclosed else 0.0
-        return u, x[a:b], gauge, self.reduce@x[b+int(f.enclosed):]+given
+        return u, x[a:b], gauge, self.reduce@x[b+int(f.enclosed):]+e.given
+
+    def grows(self, u):
+        """Whether a small disturbance of the steady state ``u`` grows in time by the linearized equations; None when that is not
+        found. With J the tangent at ``u`` and M the mass, exp(-s t) solves them where J v = s M v: the values of 1/s of largest
+        size, those of the slowest disturbances, come from one factorization of J."""
+        f, e = self.flow, self.electric
+        n = len(f.free)
+        try:
+            system, _right, continuity, gauge, _u = self._system(self.linear+f.oseen(u)+f.newton(u), f.load)
+            solve = self._factored(system, continuity, gauge)
+            if solve is None:
+                return None
+            mass = f.mass()[f.free][:, f.free]
+
+            def response(v):
+                right = np.zeros(system.shape[0])
+                right[:n] = mass@np.ravel(v)
+                x = solve(right)
+                return (x+solve(right-system@x))[:n]
+            if n <= SLOWEST[1]:
+                found = np.linalg.eigvals(np.column_stack([response(row) for row in np.eye(n)]))
+                found = found[abs(found) > 1e-9*abs(found).max()]
+            else:
+                found = arpack_search(eigs, LinearOperator((n, n), matvec=response, dtype=float), k=SLOWEST[0], which="LM",
+                                      v0=np.random.default_rng(0).standard_normal(n), ncv=SLOWEST[1], tol=1e-6,
+                                      return_eigenvectors=False, **arpack_rng("eigs"))
+        except (ValueError, RuntimeError, ArpackError, MemoryError, np.linalg.LinAlgError):
+            return None
+        return bool(np.any(found.real < -GROWTH*abs(found))) if np.all(np.isfinite(found)) else None
+
+    def _factored(self, system, continuity, gauge):
+        """A solver of ``system``, without pivoting in 3D unless that loses it; None where the one with pivoting does not fit."""
+        f, e = self.flow, self.electric
+        if f.ordering is not None and f.ordering.used != PIVOTING:
+            pressure = np.zeros(len(self._places(continuity, gauge)), dtype=bool)
+            pressure[continuity] = True
+            try:
+                solve = _bordered(system, continuity, gauge, False,
+                                  lambda matrix, keep: f.ordering.factor(matrix, self.places[keep], pressure[keep]))
+                right = system@np.random.default_rng(0).standard_normal(system.shape[0])
+                x = solve(right)
+                x += solve(right-system@x)
+                if row_residual(system, x, right) <= DISTURBED:
+                    return solve
+            except ValueError:                                                              # a pivot was exactly zero
+                pass
+            if system.shape[0] > PIVOTING_LIMIT:
+                return None
+        return _bordered(system, continuity, gauge, isinstance(e, SpanwiseField) and self.traces == 1)
 
 
 def warn_walls(electric, *, stacklevel):
@@ -908,21 +981,39 @@ def solve_coupled(flow, electric, *, initial_velocity=None, loose=False):
     return solution
 
 
-#: iterations from which a flow that a current alone holds is looked at for further steady states (from any number when the caller gave
-#: the start: from a known answer the iteration is short), the multiples of its velocity that the further solves start from, and the part
+#: iterations from which the stability of a flow that a current alone holds is looked at, and from which a stable one is looked at for
+#: further steady states (both from any number when the caller gave the start: from a known answer the iteration is short), the multiples of its velocity that the further solves start from, and the part
 #: of the velocity by which a state counts as another one
-STATES_FROM, STARTS, ANOTHER = 5, (-2.0, -0.4), 0.01
+STABLE_FROM, STATES_FROM, STARTS, ANOTHER = 3, 5, (-2.0, -0.4), 0.01
+#: of the slowest disturbances, how many are looked at and how many vectors the search keeps; the part of its size by which one must
+#: grow; and the residual that their solves may leave
+SLOWEST, GROWTH, DISTURBED = (10, 24), 1e-6, 1e-8
 #: a further solve stops once it is within this part of the known state: it has come back
 BACK = ANOTHER
 
 
 def warn_steady_states(flow, electric, solution, loose, *, started=False, stacklevel):
-    """Warn where a flow with inertia, held as a whole by a current alone (``loose``), has another steady state, or where a solve
-    from another start does not converge. Such a flow is solved up to twice more; every other one costs nothing. The solution stays.
-    started: whether the caller gave ``initial_velocity``."""
+    """Warn where a flow with inertia, held as a whole by a current alone (``loose``), is at an unstable steady state, has
+    another one, or does not converge from another start. The stability costs one factorization; a flow that is stable is solved up to
+    twice more; every other one costs nothing. The solution stays. started: whether the caller gave ``initial_velocity``."""
     u, history = solution[0], solution[3]
-    if not loose or flow.oseen is None or (len(history) < STATES_FROM and not started):
+    if not loose or flow.oseen is None or (len(history) < STABLE_FROM and not started):
         return
+    advice = ("Only the current holds the liquid as a whole here, and its inertia is large. Start from a flow that you know through "
+              "initial_velocity, or hold the liquid with prescribed_velocity. Compare with mass_density=0, which has one answer: where the "
+              "two are far apart, inertia decides the velocity, and the one returned may be the wrong state")
+    grows = _Coupled(flow, electric).grows(u)
+    if grows:
+        told = MhdSteadyStatesWarning(
+            f"the steady state returned, with a largest velocity component of {float(np.max(abs(u))):.4g} m/s, is unstable: a small "
+            "disturbance of it grows in time, so a real flow leaves it, for another steady state or for an unsteady motion. Which steady "
+            f"state comes back can depend on rounding. {advice}")
+        told.unstable = True
+        warnings.warn(told, stacklevel=stacklevel+1)
+        return
+    if len(history) < STATES_FROM and not started:
+        return
+    stable = "" if grows is None else "The one returned is stable: a small disturbance of it dies out. "
     ordering, kept = flow.ordering, None if flow.ordering is None else (flow.ordering.used, flow.ordering.failed)
     top, other, stopped, unfinished = float(np.max(abs(u))), None, False, False
     for start in STARTS:
@@ -943,22 +1034,19 @@ def warn_steady_states(flow, electric, solution, loose, *, started=False, stackl
             break
     if ordering is not None:
         ordering.used, ordering.failed = kept
-    advice = ("Only the current holds the liquid as a whole here, and its inertia is large. Start from a flow that you know through "
-              "initial_velocity, or hold the liquid with prescribed_velocity. Compare with mass_density=0, which has one answer: where the "
-              "two are far apart, inertia decides the velocity, and the one returned may be the wrong state")
     if other is not None:
         told = MhdSteadyStatesWarning(
             f"this flow has more than one steady state: the one returned has a largest velocity component of {top:.4g} m/s, and another start "
-            f"converges to one of {other:.4g} m/s. Which one comes back can depend on rounding. {advice}")
+            f"converges to one of {other:.4g} m/s. Which one comes back can depend on rounding. {stable}{advice}")
         told.other_velocity = other
         warnings.warn(told, stacklevel=stacklevel+1)
     elif stopped:
         warnings.warn(MhdSteadyStatesWarning(
-            f"this flow may have more than one steady state: from another start the iteration does not converge. {advice}"),
+            f"this flow may have more than one steady state: from another start the iteration does not converge. {stable}{advice}"),
             stacklevel=stacklevel+1)
     elif unfinished:
         warnings.warn(MhdSteadyStatesWarning(
-            f"whether this flow has more than one steady state is not known: a solve from another start ran out of memory. {advice}"),
+            f"whether this flow has more than one steady state is not known: a solve from another start ran out of memory. {stable}{advice}"),
             stacklevel=stacklevel+1)
 
 

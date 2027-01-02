@@ -21,7 +21,7 @@ from . import _navier_stokes_common as _flow
 from . import _p2_geometry as _p2
 from . import _stokes_common as _stokes
 from ._mhd_common import (FlowSystem, MhdConvergenceError, MhdSteadyStatesWarning, MhdWallWarning, PotentialTrace, SpanwiseField, face_table,
-                          power_imbalance, read_electrodes, read_walls, solve_coupled, wall_scale, warn_steady_states,
+                          power_imbalance, read_electrodes, read_walls, solve_coupled, velocity_mass, wall_scale, warn_steady_states,
                           warn_walls)
 from ._mhd_free_motion import refuse_unopposed_motion
 from ._mhd_heat import HeatOfFlow, PlaneHeat
@@ -120,7 +120,9 @@ def _flow_system(problem, start):
                              + _stokes.rounded_mesh_hint(flux, problem.swept(values)))
     inertia = bool(np.any(problem.rho > 0))
     flow = FlowSystem(problem.A, problem.B, problem.load, values, np.setdiff1d(np.arange(2*n2), fixed), problem.mean,
-                      enclosed, problem.oseen if inertia else None, problem.newton_part if inertia else None)
+                      enclosed, problem.oseen if inertia else None, problem.newton_part if inertia else None,
+                      mass=lambda: velocity_mass(problem.space.cells, problem.weights*np.broadcast_to(problem.rho, (len(problem.t),))[:, None],
+                                                 problem.p2_values, n2, 2, by_node=False))
     if start is not None:
         start = real_array(start, "initial_velocity")
         if start.shape != (n2, 2):

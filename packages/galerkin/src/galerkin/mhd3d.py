@@ -21,7 +21,7 @@ from . import _navier_stokes3d_common as _flow
 from . import _stokes3d_adapter as _adapter
 from . import _stokes3d_common as _stokes
 from ._mhd_common import (Electrode, FlowSystem, MhdConvergenceError, MhdSteadyStatesWarning, MhdWallWarning, PotentialTrace, face_table,
-                          power_imbalance, read_electrodes, read_walls, solve_coupled, wall_scale, warn_steady_states,
+                          power_imbalance, read_electrodes, read_walls, solve_coupled, velocity_mass, wall_scale, warn_steady_states,
                           warn_walls)
 from ._mhd_free_motion import refuse_unopposed_motion
 from ._mhd_ordering import MhdFactorizationWarning, Ordering
@@ -234,7 +234,8 @@ def _solve(mesh, *, mass_density, dynamic_viscosity, electrical_conductivity, ma
     system, problem = _flow.System(setup, density), setup.problem
     inertia = bool(np.any(density > 0))
     flow = FlowSystem(problem.A, problem.B, setup.load, setup.u, setup.free, problem.mean, setup.enclosed,
-                      system.oseen if inertia else None, system.newton_part if inertia else None, Ordering(mesh.nodes))
+                      system.oseen if inertia else None, system.newton_part if inertia else None, Ordering(mesh.nodes),
+                      lambda: velocity_mass(system.tets, system.weights, system.values, problem.n2, 3, by_node=True))
     if initial_velocity is not None:
         start = real_array(initial_velocity, "initial_velocity")
         if start.shape != (mesh.num_nodes, 3):
