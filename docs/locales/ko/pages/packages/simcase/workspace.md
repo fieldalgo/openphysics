@@ -1381,7 +1381,10 @@ leaves one element size (0.1 m) to the side; cx = 0.69 m forms. Or r < 0.2 m: r 
 모델을 떠남), 값은 서버 검사가 그 값으로 형상을 만들고 메시를 추정한 뒤에만 이름이 붙습니다(경계에서 한 칸 안쪽의 두 유효 숫자 값, 세
 칸까지). 엔진의 문장(*cylinder 'via' crosses the side domain.x1 …* 또는 *… touches domain.x1 at one line …*)과 코드는 Details 아래에
 있습니다. Details는 페이지 자신의 말로 된 첫 줄 *Cylinder via in Component 1 crosses the domain side x = 1 m.*로 시작하고, 코드, 경로(*geometry.components.c.features[0]*), 문장은 그 **For support** 아래에 있습니다. 특징 설정에는 **Move up**, **Move down**(트리 행에서 Alt+Up, Alt+Down도), **Duplicate**, **Delete**(*via
-deleted; Undo restores it.*)가 있고, layers 특징에는 **Add layer**와 **Remove layer**(층 1–32개)도 있습니다. 끌어 옮기기는
+deleted; Undo restores it.*)가 있습니다. 특징을 지우면 그 특징을 고르는 `mesh.controls` 항목(이름, `stack.oxide`처럼 그 아래 이름,
+`{"feature": id}`)도 같은 편집에서 지우고, layers 특징 하나만 남는 구성 요소는 그 경로가 항목을 받지 않으므로 나머지도 지웁니다.
+알림은 그 수와 까닭을 말하고, 실행 취소 한 번이면 특징과 항목이 모두 돌아옵니다. 특징의 이름을 바꾸면 그 항목이 새 이름을 따르며,
+경계 이름과 선택은 그대로 둡니다. layers 특징에는 **Add layer**와 **Remove layer**(층 1–32개)도 있습니다. 끌어 옮기기는
 없습니다. **Form result**는 영역과 선택을 나열하고, 면은 보기 아래에 나열됩니다. 선택마다 Form result 아래에 자기 행도
 있습니다(*lid* · *1 face*). 그 페이지는 항목, 그것이 가리키는 면(*1 face: face 5; lit in the view.*), **Delete**를 보여 줍니다.
 선택 행이나 **Fixed temperature** 행을 열면 그 행의 면이 Geometry, Mesh, Result 보기에서 밝게 표시되고, 면 고르기가 끝나므로 고른
