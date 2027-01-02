@@ -745,41 +745,6 @@ is written by `simcase.export` in Python, not by Studio. A
 sweep of a natural-frequency study shows each frequency by its place in the list (*Frequency of mode 1* is the lowest
 at every point); where two modes cross between points they exchange places, and the page says so.
 
-### Buckling (version 17, draft)
-
-A thin or long part pressed along its length can suddenly bend or wrinkle sideways under a load its material could
-still carry: it **buckles**. A version 17 document takes a **Buckling** study ([version 17 section 16](cad_document_v17.md),
-a draft the server does not solve yet): it finds the lowest **load factors**, the numbers the study's loads are multiplied
-by when the part buckles, and the shape it bends into at each. In the **Studies** panel, **Add study** with *Buckling*
-starts a study that finds the **4** lowest factors (a symmetric part gives its factors in equal pairs, so one could hide
-the second of a pair); **Number of load factors** takes a whole number from 1 to 40. The study has the **Element order**,
-**Bodies solved**, **Gravity / acceleration** and **Mesh** of a structural study, and no curved edges. A change of kind
-between structural and buckling keeps the order, the bodies and the acceleration.
-
-A new study starts at second order. At first order the panel warns that the factors come out too high, on the unsafe side
-(two to four times on thin parts in the draft's measurements); at second order it says that the edges stay straight, so
-a round part's factor is a little low (0.8 % on a thin tube) and differs from a structural study of the same part with
-curved edges.
-
-Before a run the panel says, in plain words:
-
-- what buckling is, and that **one factor multiplies every load of the study together, its weight included**: the part
-  buckles when all of them reach that many times their values;
-- each body it solves needs Young's modulus and Poisson's ratio (a Young's modulus table is refused), and density with an
-  acceleration; the bodies without them are named, with a button that opens the material's field;
-- every body needs a support, alone or through bodies bonded to it, as in a structural study;
-- a study with no pressure, force or acceleration on its bodies is refused: buckling is a factor on the loads;
-- a symmetry plane leaves only the shapes symmetric about it, so the whole part may buckle at a lower factor;
-- a separated pair transfers nothing, neither under the loads nor as the part buckles;
-- a pair in contact is refused, as in a thermo-structural study: buckling with contact is not in this version, and
-  treating the pair as separated would let a part held only by pressing lose that hold. Set the pair to bonded or
-  separated, or leave one of its bodies out under **Bodies solved**.
-
-Its refusals are worded for someone new to the word: no load (or loads that cancel); no factor found, where
-the loads pull the part rather than press it or the part is too stocky and its material fails first; fewer factors
-found than asked; a solve that fails its accuracy check; not enough memory. The results are not in Studio yet: they
-follow the server's record.
-
 ### Frictionless contact (version 17)
 
 A pair of touching bodies can be set to **contact** under **Touching bodies**, beside bonded and separated. In a
