@@ -16,6 +16,7 @@ from . import _elasticity3d, _structural_eigen
 from ._dynamic_stiffness import SYMMETRIC_ORDERING
 from ._public import ResultSurface, refuse_text
 from ._rigid_motion3d import RigidCoordinates
+from . import _time_step_error3d
 from ._solid_operators3d import QUADRATIC_BODY_SHARES, QUADRATIC_FACE_SHARES, SolidOperators, accepts
 from ._solid_section3d import measure_section
 from ._solid_section_field3d import snapshot_geometry
@@ -30,6 +31,8 @@ __all__ = ["FewStepsWarning", "StructuralTransient3DResult", "solve_structural_t
 STEPS_PER_PERIOD = 10
 #: a history estimated to be off by more than this share of the largest displacement is reported, and the share the advice aims at
 HISTORY_ERROR, HISTORY_AIM = 0.2, 0.1
+#: a largest support reaction estimated to be off by more than this is reported: one that is 10 % off, with what the estimate itself misses
+REACTION_ERROR = 0.08
 
 
 class FewStepsWarning(UserWarning):
@@ -39,33 +42,48 @@ class FewStepsWarning(UserWarning):
     result does not change.
 
     ``steps_per_period`` is the number of steps per period, ``period`` (s) the period, ``time_step`` (s) the longest step advised and
-    ``history_error`` how far the history is estimated to be off by, as a share of the largest displacement; None when the load varies."""
+    ``history_error`` how far the displacement at a given time is estimated to be off by, as a share of the largest one, and
+    ``reaction_error`` the largest support reaction, relative; None when they could not be estimated."""
 
 
-def _few_steps(steps_per_period, period, history_error=None):
-    """The ``FewStepsWarning`` of a motion, with its attributes and its message."""
+def _few_steps(steps_per_period, period, lag=None, found=None, dt=None):
+    """The ``FewStepsWarning`` of a motion, with its attributes and its message. ``lag`` is what the lengthening of the one period puts the
+    history off by, ``found`` the ``StepError`` if the modes carry the motion, ``dt`` its longest time step."""
+    history_error = lag if found is None else found.displacement
+    reaction = None if found is None or not found.reaction else found.reaction
     late = history_error is not None and history_error > HISTORY_ERROR
-    advised = 20.0
-    if late:
-        # The error goes with the lag per period, 2 N (h - atan h) with h = pi/N, which is 2 pi^3/(3 N^2) for many steps N.
-        lag = 2*steps_per_period*(math.pi/steps_per_period - math.atan(math.pi/steps_per_period))
-        advised = max(advised, math.sqrt(2*math.pi**3/3*history_error/(lag*HISTORY_AIM)))
-    time_step = period/advised
+    missed = reaction is not None and reaction > REACTION_ERROR
+    faster = late and found is not None and not (lag or 0.) > history_error/2
+    time_step = period/20
+    # The error goes with the lag per period, 2 N (h - atan h) with h = pi/N, which is 2 pi^3/(3 N^2) for many steps N.
+    per_period = 2*steps_per_period*(math.pi/steps_per_period - math.atan(math.pi/steps_per_period))
+    for asked, error, aim, k in ((late, max(history_error or 0., lag or 0.), HISTORY_AIM, 0), (missed, reaction, _time_step_error3d.AIMS[1], 1)):
+        if asked:
+            part = None if found is None else found.advised[k]
+            time_step = min(time_step, period/math.sqrt(2*math.pi**3/3*error/aim/per_period) if part is None else dt*part)
     longer = f"its period comes out about {100*_lengthening(steps_per_period):.2g} % too long"
     off = "" if not late else ("by as much as the motion itself" if history_error >= 1 else
                                f"by up to about {100*history_error:.0f} % of the largest displacement")
-    advice = f"use time steps of at most {time_step:.3g} s, {math.ceil(advised - 1e-9)} per period" + (
-        ", then halve them once and compare: that step is an estimate" if late else "")
+    advice = f"use time steps of at most {time_step:.3g} s, {math.ceil(period/time_step - 1e-9)} per period" + (
+        ", then halve them once and compare: that step is an estimate" if late or missed else "")
+    support = "" if not missed else ("the largest support reaction" + ("" if found.support is None else f", on {found.support!r},")
+                                     + f" is off by about {100*reaction:.0f} %")
+    largest = "is not affected by it" if found is None or found.largest < 0.05 else f"is off by {100*found.largest:.0f} %"
     if steps_per_period < STEPS_PER_PERIOD:
         text = (f"the motion has only {steps_per_period:.2g} time steps per period: {longer}, and the times can miss its peaks"
-                + (f"; the lag adds up until the history is off {off}" if late else "") + f"; {advice}")
+                + (f"; the lag adds up until the history is off {off}" if late else "") + (f"; {support}" if missed else "") + f"; {advice}")
+    elif late:
+        cause = (f"{longer}, and over the run that adds up until the displacement at a given time is off {off}" if not faster else
+                 f"but its faster parts have fewer and fall behind: the displacement at a given time is off {off}")
+        text = (f"the history runs late: the motion has {steps_per_period:.3g} time steps per period, {cause}. The largest displacement {largest}"
+                + (f", but {support}" if missed else "") + f". If the times matter, {advice}")
     else:
-        text = (f"the history runs late: the motion has {steps_per_period:.3g} time steps per period, {longer}, and over the run that "
-                f"adds up until the displacement at a given time is off {off}. The largest displacement is not affected by it. If the "
-                f"times matter, {advice}")
-    found = FewStepsWarning(text)
-    found.steps_per_period, found.period, found.history_error, found.time_step = steps_per_period, period, history_error, time_step
-    return found
+        text = (f"{support}: it is set by parts of the motion faster than the displacement, which has {steps_per_period:.3g} time steps per period and is "
+                f"off by up to about {100*history_error:.0f} % of its largest at a given time. If the reactions matter, {advice}")
+    told = FewStepsWarning(text)
+    told.steps_per_period, told.period, told.history_error, told.time_step = steps_per_period, period, history_error, time_step
+    told.reaction_error = reaction
+    return told
 
 
 def _lengthening(steps):
@@ -186,6 +204,7 @@ class _Loads:
     def __init__(self, mesh, volumes, steps, body, traction):
         self.constant = np.zeros((mesh.num_nodes, 3))
         self.varying = []
+        self.values = np.zeros((steps, 0, 3))
         quadratic = mesh.tets.shape[1] == 10
         if body is not None:
             self._add(mesh.tets, volumes, steps, body, "body_force_density", QUADRATIC_BODY_SHARES if quadratic else None)
@@ -210,10 +229,31 @@ class _Loads:
             if value.shape != (steps, 3):
                 raise ValueError(f"{name} must have shape (3,) or ({steps}, 3), or be a function of time")
         self.varying.append((nodes, weights, value, name))
+        self.values = np.zeros((steps, len(self.varying), 3))
+
+    def patterns(self):
+        """The loads of the path taken as (3N, k) nodal forces and (times, k) factors, one row of them when nothing changes."""
+        shapes, factors = [self.constant.ravel()], [np.ones(len(self.values))]
+        for k, (nodes, weights, _value, _name) in enumerate(self.varying):
+            for axis in range(3):
+                shape = np.zeros_like(self.constant)
+                shape[nodes, axis] = weights[:, 0]
+                shapes.append(shape.ravel())
+                factors.append(self.values[:, k, axis])
+        shapes, factors = np.array(shapes).T, np.array(factors).T
+        sizes = np.linalg.norm(shapes, axis=0)
+        used = (sizes > 0) & np.any(factors, axis=0)
+        shapes, factors = shapes[:, used]/sizes[used], factors[:, used]*sizes[used]
+        if np.all(factors == factors[0]):
+            total = shapes @ factors[0]
+            return total[:, None]*np.ones((1, int(np.any(total)))), np.ones((1, int(np.any(total))))
+        left, size, right = np.linalg.svd(factors, full_matrices=False)
+        kept = size > 1e-12*size[0]
+        return shapes @ right[kept].T, left[:, kept]*size[kept]
 
     def at(self, index, time):
         force = self.constant.copy()
-        for nodes, weights, value, name in self.varying:
+        for k, (nodes, weights, value, name) in enumerate(self.varying):
             if callable(value):
                 vector = value(float(time))
                 refuse_text(name, vector)
@@ -222,6 +262,7 @@ class _Loads:
                     raise ValueError(f"{name} callback must return a Cartesian vector of three components")
             else:
                 vector = value[index]
+            self.values[index, k] = vector
             force[nodes] += weights * vector
         if not np.all(np.isfinite(force)):
             raise ValueError("assembled transient structural load exceeds floating-point range")
@@ -494,7 +535,7 @@ class _Dynamics:
 
 
 def _integrate(system, loads, times, intervals, indices, u, v):
-    """The saved fields and energies of the path from the coordinates ``u`` and ``v`` at the first time, and its ``_Pace``."""
+    """The saved fields and energies of the path from the coordinates ``u`` and ``v`` at the first time, its ``_Pace`` and its last ``(u, v)``."""
     mesh, alpha, beta = system.mesh, system.alpha, system.beta
     count = len(indices)
     outputs = {name: np.empty((count, mesh.num_nodes, 3))
@@ -549,7 +590,7 @@ def _integrate(system, loads, times, intervals, indices, u, v):
             outputs["applied_force"][row], outputs["stress"][row] = force.reshape(-1, 3), stress
             outputs["kinetic_energy"][row], outputs["strain_energy"][row] = kinetic, energy
             outputs["dissipated_energy"][row], outputs["external_work"][row] = total
-    return outputs, pace
+    return outputs, pace, (u, v)
 
 
 def solve_structural_transient_3d(
@@ -605,13 +646,13 @@ def solve_structural_transient_3d(
     def path():
         return _integrate(system, loads, times, intervals, indices, u, v)
     try:
-        outputs, pace = path()
+        outputs, pace, end = path()
     except _Unresolved as exc:
         # In a slender body the rounding of the assembled stiffness alone unbalances a step. Take the whole path again, so
         # that no error of its earlier steps stays.
         system.correct_every_step()
         try:
-            outputs, pace = path()
+            outputs, pace, end = path()
         except ValueError as again:
             raise ValueError(f"{exc}; with every step corrected against the element stresses: {again}") from again
         outputs["rounding_correction"] = tuple(float(v) for v in system.left)
@@ -619,9 +660,12 @@ def solve_structural_transient_3d(
     steps = pace.steps()
     if steps is not None:
         period = pace.period()
-        late = None if loads.varying else pace.history_error(period)
-        if steps < STEPS_PER_PERIOD or (late is not None and late > HISTORY_ERROR):
-            warnings.warn(_few_steps(steps, period, late), stacklevel=2)
+        found = _time_step_error3d.step_error(system, *loads.patterns(), intervals, u, v, end, (indices, outputs["reaction_force"]),
+                                                (HISTORY_ERROR, REACTION_ERROR))
+        lag = None if loads.varying else pace.history_error(period)
+        if steps < STEPS_PER_PERIOD or ((lag or 0.) > HISTORY_ERROR if found is None else
+                                        found.displacement > HISTORY_ERROR or (found.reaction or 0.) > REACTION_ERROR):
+            warnings.warn(_few_steps(steps, period, lag, found, float(intervals.max())), stacklevel=2)
     if not system.solid.quadratic:
         most = int(np.argmax(outputs["strain_energy"]))
         _structural_eigen.warn_locking(mesh, outputs["displacement"][most:most + 1], youngs_modulus, poisson_ratio, loads=True,

@@ -32,9 +32,9 @@ def test_a_step_load_gives_the_steps_per_period(number):
     assert found == pytest.approx(number, rel=.06)
 
 
-@pytest.mark.parametrize("number", [15, 20, 40])
-def test_enough_steps_are_silent(number):
-    assert steps(np.arange(0, 3*number + 1)*2*math.pi/OMEGA/number)[0] is None
+def test_enough_steps_are_silent():
+    """Two shapes move, one faster. At 15 and 20 steps the displacement is 29 and 22 % off, which is told (test_structural_transient3d_step_error)."""
+    assert steps(np.arange(0, 3*40 + 1)*2*math.pi/OMEGA/40)[0] is None
 
 
 def single():
@@ -89,14 +89,14 @@ def test_the_step_advised_is_enough_from_far_too_long_ones():
 
 
 def test_damping_and_a_varying_load_do_not_run_late():
-    """A damped motion is over before the lag has added up. One that follows a load ten times slower than the body has none: 30 steps in
-    each of 40 periods of the load."""
+    """A damped motion is over before the lag has added up. One that follows a smooth load ten times slower than the body has none: 30 steps
+    in each of 40 periods of the load."""
     period = 2*math.pi/OMEGA
     time = np.arange(20*20 + 1)*period/20
     assert len(warned(time)[0]) == 1
     assert not warned(time, mass_proportional_damping_coefficient=0.1*2*OMEGA)[0]
     time = np.arange(40*30 + 1)*period/3
-    slow = np.sin(2*math.pi*time/(10*period))[:, None]*np.array([1e-3, 0, 0])
+    slow = (1 - np.cos(2*math.pi*time/(10*period)))[:, None]*np.array([1e-3, 0, 0])
     with warnings.catch_warnings():
         warnings.simplefilter("error", FewStepsWarning)
         solve_structural_transient_3d(MESH, youngs_modulus=4.0, poisson_ratio=0.0, mass_density=1.0, time=time, prescribed_displacement=HELD,
