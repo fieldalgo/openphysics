@@ -34,8 +34,8 @@ import warnings
 import numpy as np
 
 from physmat.kernels import told_apart
-from . import (_response_points, _small_strain, _stiff_cells, anisotropic3d, fatigue_life, mechanics_connections3d as connected,
-               mesh3d_hexahedra, mesh3d_locking, mesh_file, thermal3d as t3, thermal3d_natural)
+from . import (_response_points, _small_strain, _stiff_cells, anisotropic3d, fatigue_life, fluid_load3d,
+               mechanics_connections3d as connected, mesh3d_hexahedra, mesh3d_locking, mesh_file, thermal3d as t3, thermal3d_natural)
 from .diagnostics import DocumentError
 from .registry import PhysicsKind, register
 
@@ -142,6 +142,7 @@ def _slots():
            q("convection.*.ambient_temperature", "ambient_temperature", required=True),
            obj("supports", required=True),
            {"pattern": f"{p}.supports.*", "kind": "enum", "values": list(SUPPORT_KINDS)},
+           q(fluid_load3d.LEVEL, "gauge_pressure"),
            {"pattern": f"{p}.element_order", "kind": "enum", "values": list(ELEMENT_ORDERS)},
            {"pattern": f"{p}.preconditioner", "kind": "enum", "values": list(PRECONDITIONERS)},
            *anisotropic3d.physics_slots(p),
@@ -310,8 +311,9 @@ def _solid_plan(doc, plan, comp, name, p, path):
             if key in doc.si["materials"][m]:
                 _note(doc, Diagnostic("I-UNUSED-PROPERTY", f"materials.{m}.{key}", f"{m} is a fluid and {name} solves the "
                                       f"solid regions only; {key} is checked and not used"))
-    _note(doc, Diagnostic("I-DEFAULT-BOUNDARY", f"{path}.supports.{INTERFACE}", "the faces of the solids that touch the "
-                          "fluid are traction free: the coupling carries the temperature, not the fluid's pressure or friction"))
+    if not fluid_load3d.coupled(doc):
+        _note(doc, Diagnostic("I-DEFAULT-BOUNDARY", f"{path}.supports.{INTERFACE}", "the faces of the solids that touch the "
+                              "fluid are traction free: the coupling carries the temperature, not the fluid's pressure or friction"))
     return kept
 
 
@@ -362,6 +364,7 @@ def validate_mechanics3d(doc) -> None:
         if key in (doc.data.get("mesh") or {}):
             _refuse(f"mesh.{key}: {PHYSICS} does not take {key}", f"mesh.{key}", "E-KEY-UNKNOWN")
     coupled = coupled_temperature(doc)
+    fluid_load3d.validate(doc, name, p, path, _refuse, _note)
     if coupled:
         for key in HEAT_KEYS:
             if key in doc.data["physics"][name]:
@@ -1187,14 +1190,14 @@ def heat_inputs_p2(doc, mesh, built, quadratic, heat_kwargs):
 
 
 @mesh3d_locking.reported
-def _solve(doc, mesh, route, built, t_mesh, verbose, temperature=None):
+def _solve(doc, mesh, route, built, t_mesh, verbose, temperature=None, force=None):
     """``temperature``: the node temperature in K that a coupling carried here (``simcase.multiphysics``). With it no heat
     is solved: the elastic solve takes it as it takes the temperature of its own heat solve."""
     from galerkin.thermal3d import solve_steady_heat_3d
     name, _p = doc.sole_physics()
     how = preconditioned(doc)
     if temperature is not None:
-        return _solve_given(doc, mesh, route, built, t_mesh, verbose, np.asarray(temperature, dtype=float), how)
+        return _solve_given(doc, mesh, route, built, t_mesh, verbose, np.asarray(temperature, dtype=float), how, force)
     if element_order(doc) == 2:
         return _solve_p2(doc, mesh, route, built, t_mesh, verbose)
     doc.diagnostics.extend(t3.mesh_diagnostics(doc, mesh, route, built))   # as the 3D heat kinds: I-THIN-LAYER too
@@ -1242,9 +1245,10 @@ def _solve(doc, mesh, route, built, t_mesh, verbose, temperature=None):
     return result
 
 
-def _solve_given(doc, mesh, route, built, t_mesh, verbose, temperature, how):
-    """The elastic solve of an entry at the node temperature a coupling gave it: the steps of ``_solve`` without its heat."""
-    name, _p = doc.sole_physics()
+def _solve_given(doc, mesh, route, built, t_mesh, verbose, temperature, how, force=None):
+    """The elastic solve of an entry at the node temperature a coupling gave it: the steps of ``_solve`` without its heat.
+    ``force``: the force of a fluid on it (``fluid_load3d.NodeVectors``) that another coupling gave."""
+    name = doc.sole_physics()[0]
     if temperature.shape != (mesh.num_nodes,):
         _refuse(f"physics.{name}: the coupled temperature has {temperature.shape} values for {mesh.num_nodes} nodes",
                 f"physics.{name}")
@@ -1255,6 +1259,10 @@ def _solve_given(doc, mesh, route, built, t_mesh, verbose, temperature, how):
     fixed, supports, axes = support_inputs(doc, mesh, built)
     check_rigid_motions(doc, mesh, fixed, route)
     mech_kwargs = mechanics_inputs(doc, mesh, fixed)
+    load = None if force is None else fluid_load3d.load(mesh, force, float(
+        doc.si["physics"][name].get(fluid_load3d.LEVEL, 0.0)), INTERFACE)
+    if load is not None:
+        mech_kwargs["traction"] = load.traction
     t_mesh += time.perf_counter() - t0
     t0 = time.perf_counter()
     coldest = float(np.min(temperature))   # finite: a coupling's field holds no other number
@@ -1264,11 +1272,15 @@ def _solve_given(doc, mesh, route, built, t_mesh, verbose, temperature, how):
     solid, t_solve = _elastic(doc, mesh, fixed, mech_kwargs, temperature, how, t0, instead=None)
     result = CoupledThermoelastic3DRunResult(doc, mesh, temperature, solid, route, supports,
                                              {"mesh": t_mesh, "solve": t_solve}, built, axes)
+    if load is not None:
+        _small_strain.note_stretching(doc, mesh, solid.displacement, mech_kwargs, direct_fallback=direct_fallback(mesh))
+        result.fluid_load = load.summary(fluid_load3d.check_deformation(doc, name, mesh, load, solid.displacement))
     i = result.maximum_displacement_node
     from .thermal import hottest_lines, in_celsius, log_lines_03
     printed = [doc.summary(),
                f"temperature (coupled): {temperature.min():.12g} K to {temperature.max():.12g} K" + in_celsius(doc, temperature),
                *hottest_lines(doc, result.hottest_by_region()),
+               *([] if load is None else [load.line()]),
                f"maximum_displacement {result.maximum_displacement:.12g} m at node {i}; "
                f"maximum_von_mises_stress {float(result.von_mises_stress.max(initial=0.0)):.12g} Pa",
                *rounding_lines(rounding_summary([solid])),
@@ -1309,9 +1321,10 @@ def _elastic(doc, mesh, fixed, mech_kwargs, temperature, how, t0, instead="eleme
     if not finite:
         _refuse(nonfinite, f"physics.{name}", "E-DOMAIN")
     t_solve = time.perf_counter() - t0
-    _check_solved(name, solid, fixed, load_scale(mesh, temperature, mech_kwargs))
+    loaded = "traction" in mech_kwargs                 # the force of a fluid: judged as mechanics.elasticity3d judges a load
+    _check_solved(name, solid, fixed, max(load_scale(mesh, temperature, mech_kwargs), _load_scale(mesh, solid) if loaded else 0.0))
     _stiff_cells.note(doc, mesh, solid, mech_kwargs, "mesh.element_size", instead,
-                      scale=_stiff_cells.thermal_stress(mech_kwargs, temperature))
+                      scale=0.0 if loaded else _stiff_cells.thermal_stress(mech_kwargs, temperature))
     _small_strain.note_cells(doc, mesh.nodes, mesh.tets, solid.displacement)
     return solid, t_solve
 
@@ -1729,6 +1742,8 @@ class CoupledThermoelastic3DRunResult(_SolidResult):
         self.axes = axes
         self.timings = timings
         self.built = built
+        #: ``fluid_load3d.Load.summary`` where a coupling gave the force of a fluid
+        self.fluid_load = None
         self.von_mises_stress = von_mises(solid.stress)
         self.log = []
 
@@ -1790,6 +1805,8 @@ class CoupledThermoelastic3DRunResult(_SolidResult):
         result["maximum_temperature"] = vo(float(np.max(self.temperature)), "maximum_temperature")
         result["maximum_temperature_by_region"] = {r: vo(v, "maximum_temperature")
                                                    for r, v in self.hottest_by_region().items()}
+        if self.fluid_load is not None:
+            result["fluid_load"] = self.fluid_load
         self._solid_summary(result, arrays)
         results_common.dumps_summary(result)            # finite JSON only
         return result
@@ -1885,7 +1902,9 @@ def summary_mechanics3d(doc) -> str:
             f"{_authored(doc, 'mesh.element_size')}",
             f"  stress_free_temperature {_authored(doc, f'{where}.stress_free_temperature')}",
             f"  supports {dict(p.get('supports') or {})}; other exterior faces traction free",
-            *(["  solid regions only: the fluid is left out and its pressure does not load the solid"]
+            *(fluid_load3d.text_lines(doc, p, _authored(doc, f"{where}.{fluid_load3d.LEVEL}") if fluid_load3d.LEVEL in p else None)
+              if fluid_load3d.coupled(doc) else
+              ["  solid regions only: the fluid is left out and its pressure does not load the solid"]
               if left_out_materials(doc) else []),
             *anisotropic3d.text_lines(doc),
             f"  result: {RESULT_FORMAT_COUPLED}; layout: {FIELD_LAYOUT_COUPLED}"])
@@ -1968,11 +1987,12 @@ def _coupling_solve(state, inputs, verbose):
         _refuse(f"physics.{doc.sole_physics()[0]}: the coupled temperature input is required",
                 f"physics.{doc.sole_physics()[0]}")
     return _solve(doc, state.mesh, state.route, state.built, state.mesh_time, verbose,
-                  temperature=None if field is None else field.values), {}
+                  temperature=None if field is None else field.values, force=inputs.get(fluid_load3d.PORT)), {}
 
 
 def _coupling():
-    """``mechanics.thermoelastic3d`` in a multiphysics document: it takes a node temperature and couples no output."""
+    """``mechanics.thermoelastic3d`` in a multiphysics document: it takes a node temperature and, with it, the force of a fluid,
+    and couples no output."""
     from .multiphysics import CouplingHook
     return CouplingHook(prepare=_coupling_prepare, solve=_coupling_solve, outputs=frozenset(), solid_part=True)
 

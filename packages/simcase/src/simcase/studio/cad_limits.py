@@ -486,6 +486,24 @@ def modes_time_s(kind, estimate, volume):
     return expected_time_s([kind], estimate, once=True) + (a + b * min(1.0, volume / estimate)) * share
 
 
+#: cad_document_v16.md section 18.5: s per 1000 tetrahedra, at TIME_FACTOR times the count, of meshing the bodies that a
+#: study leaves out, which no solve of it then covers: of the part of their count that the volume gives, and of the rest, near
+#: surfaces, where the mesher refines longer. Above every run of tests/simcase/data/cad_left_out_mesh_time.json
+LEFT_OUT_VOLUME_S = 0.10
+LEFT_OUT_SURFACE_S = 0.46
+
+
+def left_out_mesh_s(kinds, left_out, volume):
+    """The time in s of meshing the ``left_out`` expected tetrahedra, ``volume`` of them their volume term, of the bodies that
+    a study of ``kinds`` does not list. Zero with a heat part, which is solved on every body and has their meshing in its
+    line, and at order 2, whose own line comes close to the time limit: this would add warnings of it."""
+    if kinds not in (["structural"], ["modes"]):
+        return 0.0
+    left_out = max(0.0, left_out)
+    volume = min(left_out, max(0.0, volume))
+    return TIME_FACTOR * (LEFT_OUT_VOLUME_S * volume + LEFT_OUT_SURFACE_S * (left_out - volume)) / 1000.0
+
+
 def expected_memory_mb(kinds, tetrahedra, nodes, steps=0, once=False):
     """``memory_mb`` before meshing, from ``before_meshing``'s counts, each solve at its own (``solve_shares``: a first-order
     structure solved ``once`` at ``FIRST_ORDER_MEMORY_FACTOR`` times the count). ``ESTIMATE_FACTOR`` can put an order 2

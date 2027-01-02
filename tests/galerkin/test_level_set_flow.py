@@ -66,7 +66,8 @@ def _flow(**changes):
     mesh = c.crossed_mesh(20, 20)
     walls = {tag: (0.0, 0.0) for tag in ("left", "right", "bottom", "top")}
     kwargs = dict(time=[0.0, 0.01], initial_level_set=c.circle(0.5, 0.5, 0.25), mass_density=(1.0, 1.0),
-                  dynamic_viscosity=(0.1, 0.1), surface_tension=1.0, prescribed_velocity=walls)
+                  dynamic_viscosity=(0.1, 0.1), surface_tension=1.0, prescribed_velocity=walls,
+                  capillary_time_step="warn")
     kwargs.update(changes)
     return mesh, kwargs
 

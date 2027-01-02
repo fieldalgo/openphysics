@@ -46,6 +46,7 @@ import numpy as np
 from physmat import units
 from physmat.units import Diagnostic, Suggestion
 
+from . import fluid_load3d
 from .checks import MESH_INPUT_UNUSED, reads_grading
 from .diagnostics import DiagnosticList, DocumentError
 from .engine_warnings import collecting
@@ -131,6 +132,9 @@ class CouplingHook:
     #: True of a kind of solids and fluids whose output fields live on the solid part of its mesh (its ``prepare``
     #: is not asked for a mesh), and of a kind that can solve on that part alone when such a field comes in
     solid_part: bool = False
+    #: ``on_regions(result, field, regions) -> Field``: an output field of a ``solid_part`` kind on those solids alone, for
+    #: a receiver that is solved on them (the conductors)
+    on_regions: Any = None
     #: the material property without which a region takes no part in this kind, when its output goes to an entry with
     #: ``solid_part`` and fluids: that entry's input field is then on those regions only
     part_property: str | None = None
@@ -811,11 +815,15 @@ def _check_solid_parts(tree, checks: _Checks) -> None:
     from .registry import kind_of_type
     physics = tree["physics"]
     _check_part_sources(tree, checks)
+    fluid_load3d.check_couplings(tree, checks)
     if checks.diagnostics.errors:
         return
+    fed = _part_sources(tree)
     for cname, c in (tree.get("couplings") or {}).items():
         (source, _, output), (target, _, port) = c["from"].partition("."), c["to"].partition(".")
         if source not in physics or target not in physics or source == target:
+            continue
+        if source in [heat for _name, heat in fed.get(target, ())]:     # solved on its conductors, whose temperature it takes
             continue
         sk, tk = (kind_of_type(physics[n]["type"]) for n in (source, target))
         out, inp = ports_of(sk).get(output), ports_of(tk).get(port)
@@ -823,7 +831,9 @@ def _check_solid_parts(tree, checks: _Checks) -> None:
                 and (out["direction"], inp["direction"], out["quantity"]) == ("output", "input", inp["quantity"]):
             checks.add("E-CONTRACT", ["couplings", cname], f"{c['from']} is the temperature of the solid regions only, and "
                        f"{target} ({physics[target]['type']}) is solved on every region; it goes to "
-                       "mechanics.thermoelastic3d, which solves the solids alone")
+                       "mechanics.thermoelastic3d, which solves the solids alone" + (
+                           f", and back to an electric conduction whose own heat goes to {source} (joule_power_density to "
+                           "heat_source_density), which is solved on its conductors" if tk.coupling.part_property else ""))
 
 
 def _part_sources(tree) -> dict:
@@ -855,10 +865,9 @@ def _check_part_sources(tree, checks: _Checks) -> None:
                 checks.add("E-CONTRACT", ["couplings", other], f"{source} is solved on its conductors only, because its heat goes "
                            f"to {heat} ({physics[heat]['type']}), and {target} ({physics[target]['type']}) is solved on every "
                            f"region; solve {target} in a document of its own, without {heat}, or remove this coupling")
-            if c["to"].partition(".")[0] == source:
-                checks.add("E-CONTRACT", ["couplings", other], f"{source} gives its heat to {heat} ({physics[heat]['type']}), and "
-                           "a temperature that comes back to the conductivity is not taken in that chain in this release; "
-                           "remove this coupling and give one constant electrical_conductivity at the expected temperature")
+            if c["to"].partition(".")[0] == source and c["from"].partition(".")[0] not in [t for _n, t in parts]:
+                checks.add("E-CONTRACT", ["couplings", other], f"{source} gives its heat to {heat} ({physics[heat]['type']}), so "
+                           f"the temperature of its conductors is that of {heat}: take it from {heat}.temperature")
         for m, record in materials.items():
             if isinstance(record, dict) and "dynamic_viscosity" in record and "electrical_conductivity" in record:
                 checks.add("E-CONTRACT", ["materials", m, "electrical_conductivity"], f"{m} is a fluid (it gives "
@@ -1024,6 +1033,14 @@ def _integral(field_, mesh) -> float:
     return float(np.sum(values[tris].sum(axis=1) * area / 3.0))
 
 
+def _sent(edge: _Edge, outputs, results, state, types):
+    """The field that ``edge`` sends: the source's output, on the receiver's regions alone where its hook cuts it."""
+    from .registry import kind_of_type
+    sent, cut = outputs[(edge.source, edge.output)], kind_of_type(types[edge.source]["type"]).coupling.on_regions
+    regions = getattr(state, "solid_regions", None)
+    return sent if cut is None or regions is None else cut(results[edge.source], sent, regions)
+
+
 def _transfer(edge: _Edge, sent, state):
     """The field of ``edge`` on the receiver's mesh (``same_mesh``), and its record."""
     from galerkin.coupling import transfer
@@ -1031,7 +1048,10 @@ def _transfer(edge: _Edge, sent, state):
     message = (f"couplings.{edge.name}: same_mesh needs one mesh, but {edge.source} and {edge.target} built "
                f"different meshes (nodes or {cells} differ)")
     try:
-        received = transfer(sent, state.mesh, regions=False, message=message)
+        if isinstance(sent, fluid_load3d.NodeVectors):                     # a vector at each node
+            received = sent.transferred(state.mesh, regions=False, message=message)
+        else:
+            received = transfer(sent, state.mesh, regions=False, message=message)
     except ValueError as exc:
         raise DocumentError(str(exc), path=f"couplings.{edge.name}") from exc
     sent_regions = _triangle_regions(sent.signature)
@@ -1051,6 +1071,9 @@ def _transfer(edge: _Edge, sent, state):
               "conservation_residual": None}
     if getattr(state, "solid_regions", None) is not None:       # the mesh is the solid part of the two physics' mesh
         record["regions"] = list(state.solid_regions)
+    if edge.quantity == "force":
+        total, arrived = np.asarray(sent.values).sum(axis=0), np.asarray(received.values).sum(axis=0)
+        record["conservation_residual"] = float(np.abs(total - arrived).max() / max(np.abs(total).max(), np.finfo(float).tiny))
     if _is_power(edge.quantity):
         total_sent = _integral(sent, state.mesh)
         total_received = _integral(received, state.mesh)
@@ -1242,7 +1265,7 @@ def _run_loop(doc, group, loop, edges, outputs, results, records, timings, say, 
 
     def carried(e):
         def carry():
-            received, records[e.name] = _transfer(e, outputs[(e.source, e.output)], states[e.target])
+            received, records[e.name] = _transfer(e, _sent(e, outputs, results, states[e.target], types), states[e.target])
             if _taken_as_sent(e, types):
                 relaxed[e.name] = None                # the sweeps take a field as it is where they hold none
             return received

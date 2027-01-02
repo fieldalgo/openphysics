@@ -108,6 +108,7 @@ BROWSER_STEPS = {
     "tools/studio_browser/typing_browser.mjs": (8770, "typing-browser"),
     "tools/studio_browser/page_files_browser.mjs": (8771, "page-files-browser"),
     "tools/studio_browser/unsaved_browser.mjs": (8772, "unsaved-browser"),
+    "tools/studio_browser/sweep_browser.mjs": (8773, "sweep-browser"),
 }
 
 # scripts that run in the step of another, against its server

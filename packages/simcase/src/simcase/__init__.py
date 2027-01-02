@@ -69,7 +69,7 @@ __all__ = ["Document", "DocumentError", "FORMAT", "examples", "__version__",
            "transient_flow2d_mesh", "solve_transient_flow2d",
            "species_transport2d_mesh", "solve_species_transport2d", "species_transport2d_least_steps",
            "acoustic_places",
-           "providers", "multiphysics", "registry", "result_types", "slots", "sweep_point", "sweep_values", "export",
+           "providers", "multiphysics", "registry", "result_types", "slots", "sweep_point", "sweep_values", "swept_quantity", "export",
            "frame_model", "frame_member_axes",
            "optimize", "OptimizationResult", "OptimizationError",
            "too_stiff_bodies",
@@ -238,6 +238,7 @@ def _import_runner() -> None:
     from . import export, multiphysics, providers, quantities, reader, registry, slots
     from .registry import result_types
     from .sweep import sweep_point, sweep_values
+    from .multiphysics_sweep import swept_quantity
     from .optimization import OptimizationError, OptimizationResult, optimize
     from .uncertainty_analysis import UncertaintyError, UncertaintyResult, uncertainty, uncertainty_plan
     from .parameter_fit import FitError, FitResult, fit, fit_check, fit_difference_points, fit_parameter, fit_read

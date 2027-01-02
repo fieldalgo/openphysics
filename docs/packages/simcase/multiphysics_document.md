@@ -136,6 +136,7 @@ physics and what to change:
 | a transfer other than `same_mesh` | `E-CONTRACT` at `couplings.<name>.transfer` |
 | a `same_mesh` coupling whose physics would build different meshes | `E-CONTRACT` at `couplings.<name>.transfer`, naming the `mesh` key one physics does not read |
 | the temperature of a `thermal.conjugate3d` entry into a kind that solves every region | `E-CONTRACT` at `couplings.<name>` |
+| the `interface_force` of a `thermal.conjugate3d` entry without the temperature of the same entry | `E-CONTRACT` at `couplings.<name>` |
 | an `electric.steady3d` entry whose heat goes to a `thermal.conjugate3d` entry and also to another entry, or that takes a temperature back | `E-CONTRACT` at `couplings.<name>` |
 | a cycle without an accepted loop | `E-COUPLING-CYCLE` at `study.loops`, with the proposed loop entry |
 | an optical material without a thermo-optic model when its `temperature` input is coupled | `E-PROPERTY-MISSING` at `materials.<name>` (or `physics.<name>` for a library material) |
@@ -360,7 +361,7 @@ Each before any mesh is built:
 | the link, and every conductivity a constant | `E-CONTRACT` at `couplings.<name>.to` |
 | the link without an accepted loop | `E-COUPLING-CYCLE` at `study.loops`, with an entry to add |
 | a loop judged on `dc.joule_power_density` | `E-CONTRACT` at `study.loops[i].tolerance.port`: this field is not relaxed and has no residual |
-| the temperature of a `thermal.conjugate3d` entry, which is that of the solids only | `E-CONTRACT` at `couplings.<name>` |
+| the temperature of a `thermal.conjugate3d` entry, which is that of the solids only, where the heat of this current does not go to it ([where it does](#a-cooled-conductor-whose-conductivity-follows-the-temperature)) | `E-CONTRACT` at `couplings.<name>` |
 | an initial, fixed or ambient temperature outside a model's range | `E-OUTSIDE-VALID` at that value (`E-DOMAIN` for a physmat table) |
 
 The link exists on 3D components only: `electric.steady2d` has no temperature input. Studio's multiphysics page runs
@@ -437,12 +438,13 @@ Eα·(mean rise)·A = 69 GPa × 23.6e-6 1/K × 38.16 K × 4 mm² = 248.6 N. That
   In a component that a shape builder meshes (a pipe, for example) both of these are found out on the mesh, after
   the heat solve; so is a surrounded solid whose bounding box meets another solid's, or a surrounded solid beside another one in a
   component with curved faces.
-- **The fluid's pressure is not carried.** The faces that touch the fluid are traction free, and every document says so
+- **The temperature alone carries no pressure.** Without [the coupling of the force](#the-force-of-the-fluid-on-the-part) the faces
+  that touch the fluid are traction free, and the document says so
   (`I-DEFAULT-BOUNDARY` at `physics.<structure>.supports.interface`). To see whether that matters, take the pressures of the
   heat entry's summary (`mean_pressure`, `pressure_drop`) together with any pressure of the real system above the surroundings,
   which the flow solve does not know. Do not only compare that pressure with the thermal stress: **a thin plate that the
   pressure bends carries a stress of the order of (width / thickness)² times the pressure**, 10,000 times for a plate 100 times
-  wider than thick. Where that is not small, solve the pressure load with
+  wider than thick. Where that is not small, couple the force too, or solve the pressure load with
   [`mechanics.elasticity3d`](mechanics_elasticity3d.md).
 - **The vertices carry the temperature.** With the heat entry's default `element_order` 2, the values at the edge midpoints are
   not handed over: the structure takes four-node tetrahedra. Recorded, without a threshold, in the solids of two cases below on
@@ -452,8 +454,9 @@ Eα·(mean rise)·A = 69 GPa × 23.6e-6 1/K × 38.16 K × 4 mm² = 248.6 N. That
 - The heat entry is solved as its own document is, with its warnings. A temperature that `W-TEMPERATURE-OUTSIDE-DATA` or
   `W-ENERGY-BALANCE` doubts gives a stress to doubt.
 - Only `mechanics.thermoelastic3d` takes this temperature. The heat entry itself takes [the heat of a
-  current](#a-part-that-a-current-heats-and-a-fluid-cools). `electric.steady3d` has a temperature
-  input too, but it is solved on every region, so the link is refused (`E-CONTRACT` at `couplings.<name>`). The 2D conjugate kinds are not coupled,
+  current](#a-part-that-a-current-heats-and-a-fluid-cools), and gives the temperature of the conductors back to
+  [that current](#a-cooled-conductor-whose-conductivity-follows-the-temperature). An `electric.steady3d` whose heat goes elsewhere is
+  solved on every region, so the link is refused (`E-CONTRACT` at `couplings.<name>`). The 2D conjugate kinds are not coupled,
   and Studio's multiphysics page refuses the document: run it with `simcase run` or Python.
 
 Checks H1 to H11, fixed before the code
@@ -483,6 +486,78 @@ its next pair (0.125 mm, run afterwards) has order 0.95: the order rises to 1 sl
 temperature of H1 and H3 falls by 2.9 K across the plate, so they test a small gradient on a large rise.
 
 At 0.125 mm the reaction of H7 still changes by 5.7 % from 0.25 mm: judge such a result with a second mesh.
+
+### The force of the fluid on the part
+
+A second coupling carries the force of the fluid, its pressure and its friction, to the same structure:
+
+```json
+"couplings": {"expansion": {"from": "cooling.temperature", "to": "structure.temperature", "transfer": "same_mesh"},
+              "push": {"from": "cooling.interface_force", "to": "structure.interface_force", "transfer": "same_mesh"}}
+```
+
+```json
+"structure": {"type": "mechanics.thermoelastic3d", "system_gauge_pressure": "2 bar"}
+```
+
+[The cover of a water channel](../../../examples/simcase/multiphysics_coolant_pressure3d.json) is 8 mm wide and 1 mm thick,
+clamped along both sides, over water at 2 bar:
+
+```sh
+simcase run examples/simcase/multiphysics_coolant_pressure3d.json -o coolant-pressure
+```
+
+It takes about 20 s. The water pushes with 1.6 N, which is 2 bar × 8 mm², and lifts the middle by 0.33 µm. Beam theory with its
+shear gives 0.40 µm: four linear tetrahedra through the cover are 19 % too stiff, and `W-P1-LOCKING` says so.
+
+- **`system_gauge_pressure`** is how far the pressure of the real system is above the surroundings where the flow's pressure is
+  zero (the outlet, unless a traction there says otherwise). A flow solve knows pressure only up to such a constant, and the
+  constant is often the larger load. Without the key it is 0 Pa, and the document says so (`I-DEFAULT-BOUNDARY` at
+  `physics.<structure>.system_gauge_pressure`). A negative value is suction. An absolute unit (`bara`, `psia`) is refused
+  (`E-ABSOLUTE-AS-LOAD`), and a value near one atmosphere is asked about (`W-GAUGE-ATMOSPHERIC`). Outer faces carry no pressure.
+- **What is carried** is a force in N at each vertex of the faces between solid and fluid. It is read from the momentum
+  equations of the solved flow, as [`galerkin.fsi3d_transient`](../galerkin/fsi3d_transient.md) reads it, and already integrated
+  with the structure's linear shape functions: its sum is the force of the flow, with nothing lost between the two meshes.
+- **The temperature comes along.** The force is taken only together with the temperature of the same entry; alone, or with
+  another entry's temperature, it is refused (`E-CONTRACT` at `couplings.<name>`). So is `system_gauge_pressure` without the
+  force.
+- **One way, small deformation.** The flow is that of the undeformed passage. Where the part changes the width of a passage by
+  more than 3 % on over 1 % of the interface, `W-CHANNEL-DEFORMED` names the place: between plates the pressure drop goes as the
+  width to the power −3, so 3 % is about 10 %. The width is measured along the normal of each interface face, and an outer wall of
+  the fluid is taken to stand still. Where the walls would meet, it says that the passage closes. The warning does not correct
+  anything, and it can come late: with two linear elements through a wall, a bending and its change of the width come out 44 % too
+  small (P4).
+- **Bending needs cells.** The structure takes four-node tetrahedra, which are too stiff in bending: in check P4 a strip with 2, 4
+  and 8 cells through its thickness deflects by 56, 82 and 93 % of beam theory. `W-P1-LOCKING` estimates the error. For a thin wall
+  solve the pressure with second-order elements in [`mechanics.elasticity3d`](mechanics_elasticity3d.md) as well.
+- The structure's summary has `fluid_load`: the force (the sum over every solid, so that opposite walls cancel), its parts from
+  the flow's pressure, friction and `system_gauge_pressure`, and the largest change of a passage's width.
+
+Checks P1 to P12, fixed before the code
+([`tests/simcase/test_multiphysics_fluid_force3d.py`](../../../tests/simcase/test_multiphysics_fluid_force3d.py),
+[`tests/galerkin/test_fluid_load3d.py`](../../../tests/galerkin/test_fluid_load3d.py); measured on Linux x86-64, 2027-01-01):
+
+| Check | Case | Threshold | Measured |
+|---|---|---|---|
+| P1 a constant pressure | still water at 2 bar on a plate, one temperature, against the `mechanics.elasticity3d` document of the plate alone with that `gauge_pressure` | displacement and stress 1e-9 of the largest | 3.9e-16; 2.0e-15 |
+| P2 the weight of water | water at rest under gravity on a floor and on a side wall; p = ρg(h − z) as a surface load in the engine | force and displacement 1e-9 | 2.1e-15; passed |
+| P3 plane Poiseuille flow | developed flow between plates, Stokes and Navier–Stokes: pressure and friction on each plate against the closed form | 1e-9 | 2.2e-16 |
+| P4 a thin strip, its limit | clamped ends, length / thickness 10, 2 bar, at 0.2, 0.1 and 0.05 mm: the extrapolated deflection of the middle against beam theory with shear | 3 % | +1.4 % |
+| P4 a thin strip, its order | clamped ends, length / thickness 10, 2 bar, at 0.2, 0.1 and 0.05 mm (0.562, 0.817 and 0.928 of beam theory) | order ≥ 1.5 on the last pair | **1.20: registered, not met** |
+| P5a momentum, as equations | a block on the floor of a duct, Reynolds number 25: the force on all walls against the applied loads less the momentum carried, by another quadrature | 1e-9 | 7.9e-16 |
+| P5b momentum, by stresses | the same flow at 2, 3 and 4 cells to 1 mm: the force on the block against the stresses integrated over every other face | falling; 2 % on the finest | 1.30, 0.96, 0.52 % |
+| P6 the reactions | the supports of P1 and of two plates with moving water between them, against the load | 1e-8 | 4.4e-15; 3.8e-15 |
+| P7 the sign | two plates with water between them at +50 and −50 bar | open; close | +0.73 %; −0.73 % |
+| P8 documents without the coupling | six shipped examples run before and after the change: 45 files | the same bytes but for times and versions | the same |
+| P9 heat and force together | heated plates under 50 bar against the sum of the two alone | 1e-9 | 3.1e-15 |
+| P10 refusals and notes | seven refused couplings and levels, a single-physics document, the note of a missing level | code, path and words | all |
+| P11 the warning | a passage that changes by 2.9 and by 3.1 % | silent; told | as registered |
+| P12 damaged on purpose | the sign turned, friction left out, the inlet's share left in, midpoint forces dropped, the level twice | caught | 5/5 |
+
+**Cause of the P4 miss:** the mesh, not the force. The same strip on the same meshes without water, under the pressure as its own
+load, gives the same deflections to the four digits above, and order 1.61 on the next pair (0.025 mm, run afterwards: 0.964 of beam
+theory): linear tetrahedra reach their order in bending late. Hexahedra of 27 nodes give 0.977, so beam theory is 2.3 % above
+the solid's own deflection, and the extrapolation of these meshes, which passes its threshold, is 3.7 % above it.
 
 ## A part that a current heats and a fluid cools
 
@@ -528,8 +603,9 @@ h = Nu k/D ≈ 4.1 × 0.026 / 2.67 mm = 40 W/(m² K) of a long duct: about 38 K.
   [warns](electric_steady3d.md#conductors-that-meet-along-an-edge-or-at-a-point) instead.
 - **One heat source.** The coupled heat takes the place of an authored `heat_source_density`, and both together are refused
   (`E-CONTRACT`), as for `thermal.steady3d`. `inward_heat_flux` and `convection` may stand beside it.
-- **Constant conductivities.** The temperature does not come back to the electric entry in this chain, and a conductivity
-  model is refused: give the value at the expected temperature. Copper gains about 0.4 % of resistance per kelvin.
+- **Constant conductivities, or a loop.** In this chain a conductivity is the value at the expected temperature, and a
+  conductivity model is refused. Copper gains about 0.4 % of resistance per kelvin: where that matters, take the temperature back
+  to the current ([below](#a-cooled-conductor-whose-conductivity-follows-the-temperature)).
 - **What the warnings see.** With `element_order` 1, `W-SOURCE-RESOLUTION` tells of elements too long for the coupled heat in the
   solids, as in [the chain on a 3D component](#the-same-chain-on-a-3d-component); ten-node temperatures bend by themselves. **No
   warning judges the current itself.** It is solved on four-node tetrahedra, and where it turns a corner its power comes
@@ -537,7 +613,8 @@ h = Nu k/D ≈ 4.1 × 0.026 / 2.67 mm = 40 W/(m² K) of a long duct: about 38 K.
   (estimated from the three). **Nor does the absence of `W-ENERGY-BALANCE` make the temperature right**: under moving water the
   mean rise of that neck is about 5 % too high at 0.2 mm without it. Solve such a part on two meshes.
 - A [sweep](#sweeps-one-value-several-points) may take the voltage or a component of the inlet velocity. The flow is solved
-  once for all voltages. Studio opens and checks the document and does not run it.
+  once for all voltages. Studio's workspace opens and checks the document and does not run it; its [sweep page](studio_sweep.md)
+  solves the sweep.
 
 Checks J1 to J11, fixed before the code
 ([`tests/simcase/test_multiphysics_current_cooled3d.py`](../../../tests/simcase/test_multiphysics_current_cooled3d.py);
@@ -575,6 +652,109 @@ staggered cells of 1/12 to 1/20 mm: mean rise 1.302, 1.301 and 1.298 K, power 55
 about 5 % too high at 0.2 mm, and 3.5 % at 0.15 mm (1.345 K): the differences start to shrink only below 0.2 mm, where the mesh
 begins to hold the thin warm layer beside the wall. **`W-ENERGY-BALANCE` does not tell of this error**: it appears at 0.8 and
 0.4 mm and not at 0.2 mm. Refine the mesh beside the wall, and judge such a result with a second mesh.
+
+## A cooled conductor whose conductivity follows the temperature
+
+The temperature that the fluid leaves the conductors at can go back to the current that heats them, where it sets the electrical
+conductivity:
+
+```json
+"materials": {"copper": {"electrical_conductivity": "physmat:copper_vs_temperature", "…": "…"}, "…": "…"},
+"physics": {"current": {"type": "electric.steady3d", "initial_temperature": "300 K",
+                        "prescribed_electric_potential": {"left": "2.5 mV", "right": "0 V"}}, "…": "…"},
+"couplings": {
+  "heating": {"from": "current.joule_power_density", "to": "cooling.heat_source_density", "transfer": "same_mesh"},
+  "resistance": {"from": "cooling.temperature", "to": "current.temperature", "transfer": "same_mesh"}, "…": "…"},
+"study": {"type": "single", "loops": [
+  {"physics": ["current", "cooling"], "method": "fixed_point",
+   "tolerance": {"port": "cooling.temperature", "norm": "max_abs", "value": "1e-3 K"},
+   "max_iterations": 30, "relaxation": 1}]}
+```
+
+[The same busbar with this link](../../../examples/simcase/multiphysics_cooled_busbar_feedback3d.json) takes about 40 s:
+
+```sh
+simcase run examples/simcase/multiphysics_cooled_busbar_feedback3d.json -o cooled-busbar-feedback
+```
+
+At 2.5 mV the copper ends 76.5 K above the air's 300 K and carries 44.6 A, 111 mW. With its conductivity held at the value at 300 K it
+would be 99.4 K, 58.0 A and 145 mW. By hand: at 376.5 K the table gives 4.46e7 S/m, 0.769 of the value at 300 K, and the rise goes with the
+power: 0.769 × 99.4 K = 76.5 K.
+
+What [a conductivity that follows the temperature](#a-conductivity-that-follows-the-temperature) says of the model, the table,
+`initial_temperature`, `evaluation_temperature`, the loop and its tolerance holds here too. What differs:
+
+- **The flow is solved once.** The fluid's properties do not depend on the temperature, so only the current and the heat are
+  solved again. In the busbar the flow takes 16 s and each further pass 2.5 s.
+- **Only the conductors' temperature goes back**, cut exactly out of that of all solids; a pad beside them gives none. The coupling's
+  record names the conductors under `regions`. The conductivity of a tetrahedron is taken at the mean of its four vertices, also of a
+  ten-node temperature.
+- **The heat must go to the same entry.** An `electric.steady3d` whose own heat does not go to this `thermal.conjugate3d` is refused, and
+  so is a temperature from another entry (`E-CONTRACT` at `couplings.<name>`).
+- **Fixed temperatures** are compared with the conductivity's range before the run only where they hold a face of a conductor. The
+  fluid's inlet and the ambient of a `convection` may lie outside it; a conductor that leaves the range ends the run (`E-OUTSIDE-VALID`, `E-DOMAIN` for a table).
+- **Metals under a given voltage do not run away.** Their conductivity falls as they warm, so the heat falls too, and there is always a
+  steady state. `electric.steady3d` takes potentials only: a given current, under which a metal can run away, cannot be written in this chain.
+- **A conductivity that rises with the temperature can** ([no steady state](#no-steady-state-thermal-runaway)): beyond the last voltage
+  the run ends without a result. Near it `W-THERMAL-RUNAWAY` tells of an answer where one pass of the two solves gives back 0.9 or more
+  of a change of the temperature, read from the last two changes of the loop; in the bar below that is the last 0.2 % of the voltage before the mesh's own end; further off nothing is said. It is
+  a weaker check than that of `thermal.steady3d`, which solves again with quadratic elements: here a coarse mesh can hold a
+  state that the part does not have without a word. Compare two meshes.
+- A [sweep](#sweeps-one-value-several-points) may take the voltage. The flow is solved once for all voltages.
+
+Checks K1 to K14, fixed before the code
+([`tests/simcase/test_multiphysics_cooled_conductor_feedback.py`](../../../tests/simcase/test_multiphysics_cooled_conductor_feedback.py);
+measured on Linux x86-64, 2027-01-01). σ(T) = σ₀/(1 + αθ), θ = T − 300 K.
+
+| Check | Case | Threshold | Measured |
+|---|---|---|---|
+| K1 no dependence | α = 0 in the loop against the one-way chain, a plate under moving water | 1e-12 of the largest temperature, potential, current density, power density, displacement and stress | passed |
+| K2 a bar, errors | 2 × 2 × 20 mm between walls at 300 K beside a still gas that takes no heat, σ₀ = 1e5 S/m, k = 10 W/(m K), 0.2 V, α = ±0.004 1/K: the closed form of [the bar above](#checks); highest rise and current at 2, 1 and 0.5 mm | 5e-3 at 0.5 mm | 1.0e-5 and 3.6e-5; 3.4e-5 and 4.7e-5 |
+| K2 a bar, current | the same bar: how the error of the current falls from 1 to 0.5 mm | order ≥ 1.5 | 1.63; 1.69 |
+| K2 a bar, highest rise | the same bar: how the error of the highest rise falls from 1 to 0.5 mm | order ≥ 1.5 | 1.01; 1.27 (**registered, not met**) |
+| K3 σ varies through the thickness | a plate of 1 mm, k = 1 W/(m K), under still water, α = 0.004, and with a pad, α = −0.002: a 1D solve by shooting; highest rise and current at 1, 0.5 and 0.25 mm | 1e-3 at 0.25 mm; order ≥ 1.5 | 6.5e-4, 5.5e-4 (2.02, 2.01); 9.4e-4, 9.0e-4 (1.99, 1.99) |
+| K4 the balance of the current | every run here: V·I, the heat carried and the heat generated; the balance of each solid | 1e-9 | passed |
+| K4 the heat the air takes away | the busbar at 1.5 mV and 0.5 mm with 0.2, 0.5 and 1 m/s: generated heat − net enthalpy outflow − heat through outer faces | 1e-3 of the heat | 1.9e-3, 4.2e-3, 6.9e-3 (**registered, not met**) |
+| K5 moving water, the power | a plate 4 × 4 × 1 mm, 12 mV, under water at 10 mm/s, against a finite-volume program written for this check alone, for flow, heat and current (1/12 mm): the power over that of a constant conductivity, at 0.25 mm | 1e-2 | 0.9237 against 0.9298 (6.6e-3) |
+| K5 moving water, the mean rise | the same plate at 0.5, 0.35 and 0.25 mm against 18.87 K of the finite volumes | 5e-2 at 0.25 mm | 22.89, 21.36, 20.67 K, 9.6e-2 (**registered, not met**) |
+| K6 the end of the steady states | the bar with α = −0.004, whose steady states end at V\* = √(4k/(σ₀\|α\|)) = 0.316 V | an answer at 0.97 V\* and none at 1.03 V\*; the mesh's own end within 2 % | passed at 2, 1 and 0.5 mm; the ends are 0.3 to 0.6 % below V\* |
+| K6 the end, mesh by mesh | the same bar at 2, 1 and 0.5 mm | each end nearer to V\* than the one before | between 0.9953 and 0.9963, 0.9944 and 0.9963, 0.9953 and 0.9972 of V\*: not shown (**registered, not met**) |
+| K6 the warning | the same bar at 0.9 V\* and at 0.998 of the mesh's own end, at 2 and 1 mm | none; `W-THERMAL-RUNAWAY` | none; none (**registered, not met**): it comes at 0.994 V\*, 0.2 % below the mesh's own end |
+| K6 a metal | α = +0.004 at five times the voltage | the closed form within 2 %, no warning | 1.4e-4, none |
+| K7 how the loop is set | relaxation 0.3, 0.5 and 1, tolerance 1e-4 to 1e-8 K, start at 300 and 340 K; the entries in the other order | within 2 tolerances; the same bits | 0.16 of a tolerance; the same |
+| K8 the flow | solves in one run; velocity and pressure against the one-way chain | one; the same SHA-256 | one; the same |
+| K9 documents without the link | eight examples and the loop of `thermal.steady3d`, against the version before | the same SHA-256 of every array and of the summaries without the times | the same |
+| K10 the Python route | the last pass of the plate (extrude) and of a block in a duct (meshloom), P1 and P2, through to the stress, against the galerkin solvers called in turn by the test | the same SHA-256 | the same in all four |
+| K11 refusals and notes | eight documents before any mesh, a loop cut short, an inlet outside the model's range, each warning once | code, path and words | all |
+| K12 a sweep and a table | two voltages against documents written by hand; copper by physmat's table against V²A/(Lρ) | byte for byte but the times; 1e-2 | the same; passed |
+| K13 damaged on purpose | the temperature of all solids, a node moved by one unit in the last place, other nodes, σ left at the start, the heat of the pass before | caught | 5/5 |
+| K14 a neck, power (slow) | the neck of J5 at 5 mV, α = 0.004, at 0.8, 0.4 and 0.2 mm (no independent value) | successive differences shrink by ≥ 2 | 57.04, 56.05, 55.63 mW (ratio 2.37) |
+| K14 a neck, mean rise (slow) | the neck of J5 at 5 mV, α = 0.004, at 0.8, 0.4 and 0.2 mm (no independent value) | successive differences shrink by ≥ 2 | 1.631, 1.594, 1.510 K (ratio 0.43: **registered, not met**) |
+
+**Cause of the K4, K5 and K14 misses:** the mesh of the flow, not the loop. The one-way chain, with a constant conductivity, misses the same criteria by as much:
+
+- the heat the air takes away, at 0.2, 0.5 and 1 m/s: 1.9e-3, 4.2e-3 and 6.9e-3 with the loop, and 1.9e-3, 4.2e-3 and 6.9e-3 without it (J4);
+- the mean rise of the plate under water at 0.25 mm: 9.6 % too high with the loop (20.67 K against 18.87 K), and 10.3 % without it (22.38 K against
+  20.29 K of the same finite volumes);
+- the ratio by which the differences of the neck's mean rise shrink, 2 asked: 0.43 with the loop, and 0.41 without it (J5).
+
+The water's thin warm layer beside the wall is not held by these meshes. A temperature that is too high makes the
+conductivity too low, so an error of the cooling enters the power too: here by 0.7 %. **Where the conductivity rises
+with the temperature the error grows**: the neck at 30 mV and 0.4 mm with α = −0.004 takes 2.99 W and is 77.6 K warm on the mean, against 64.0 K of a
+finite-volume program written for the review, 21 % too high, where a constant conductivity is 10 % off. Refine the mesh beside the wall, and compare two meshes.
+
+**Cause of the K2 miss:** the coarse meshes are better than their size. The error of the highest rise is 1e-4 of the rise at 2 mm already
+and falls to 1e-5 without a steady order, with a change of sign; the threshold of its size is met 500 times over.
+
+**Cause of the K6 miss:** at V\* this conductivity has no limit in the middle of the bar, and elements lose such a peak first. The three ends
+lie within 0.3 % of each other, closer than the search for them (0.2 %) can order.
+
+**Cause of the miss of the warning:** its limit, 0.9 of a change given back, was fixed from the closed form, in which it is 0.5 % below the end. On a
+mesh, whose end comes earlier, the share rises later and faster: at 0.998 of that end it is still below 0.9. The limit was not changed afterwards.
+Do not take a run without this warning as far from the end. The error of the mesh grows there without a word: in the review's check, a plate under
+still water with 1 mm elements at 0.995, 0.998 and 0.9995 of its last voltage had a highest rise 1.1, 1.6 and 2.6 % too low and no warning.
+
+Limits: steady only, one mesh; the loop is judged on the temperature. Studio opens and checks the document and does not run it.
 
 ## Heat → n(T) → optical modes
 
@@ -648,8 +828,9 @@ tolerance; the result then records each residual. A loop that reaches
 `max_iterations` fails with `E-LOOP-DIVERGED` at `study.loops` and its residual history; it
 never returns the last iterate as a result, and nothing is written.
 
-One pair of built-in types forms a cycle: `electric.steady3d` and `thermal.steady3d`
-([a conductivity that follows the temperature](#a-conductivity-that-follows-the-temperature)). In it the heat of the current
+Two pairs of built-in types form a cycle: `electric.steady3d` with `thermal.steady3d`
+([a conductivity that follows the temperature](#a-conductivity-that-follows-the-temperature)) or with `thermal.conjugate3d`
+([a cooled conductor](#a-cooled-conductor-whose-conductivity-follows-the-temperature)). In both the heat of the current
 is not relaxed: the heat solve always takes the heat of the electric solve just made, and only the temperature is relaxed,
 as in the loop of a CAD study. Were both relaxed, two things would go wrong for w below 1. The saved heat would be a mix of
 the last currents' and not the last one's, so the electric power and the heat would not balance. And the residual of the second
@@ -662,7 +843,7 @@ electric entry's `initial_temperature`, so the electric entry is solved first in
 ## Sweeps: one value, several points
 
 A sweep runs the whole document once per value of one quantity: for example the voltage of a chain, with
-the temperature and the stress of every voltage.
+the temperature and the stress of every voltage. Studio does the same on its [sweep page](studio_sweep.md).
 
 ```json
 "study": {"type": "sweep", "parameter": "physics.dc.prescribed_electric_potential.right",
@@ -802,7 +983,7 @@ Linux x86-64 with 4 cores, 2027-01-01). The busbar is [the one a current heats](
 |---|---|---|---|
 | P1 three points of the busbar at 0.8 mm, the strip, heat → modes; no workers, 1, 2 and 3; the values reversed | the document written by hand | every array byte for byte, every summary and `model.json` but the times | the same |
 | P2 the same with the threads left to the environment, in Python | the document solved alone in the same way | the same for the busbar and the strip; the modes are measured | the same, the modes too at 0.04 µm; at 0.02 µm the modes with one thread and with more differ in their last digits |
-| P3 one change at a time: inlet speed, outlet traction, body force, viscosity, density, flow model, mesh size, geometry; voltage, inlet temperature, conductivity of the air, stress-free temperature | flow solves counted; the document solved alone | solved again for the first eight, not for the last four; byte for byte | as stated; the same |
+| P3 one change at a time: inlet speed, outlet traction, body force, viscosity, density, flow model, mesh size, geometry; voltage, inlet temperature, conductivity of the air, stress-free temperature, the settings of a loop | flow solves counted; the document solved alone | solved again for the first eight, not for the last five; byte for byte | as stated; the same |
 | P3 a setting of the flow's solver, given or filled in | flow solves counted | solved again | as stated |
 | P4 the kept flow after the later points; its warnings | its bytes at the first point; every point | the same; told at each | as stated |
 | P5 a refused point, a worker killed once and twice, a callback that raises, the sweep's process killed | the rules above; P1 for the other points | as stated, and no process left | as stated |
@@ -919,8 +1100,7 @@ and [`tests/simcase/test_multiphysics_document.py`](../../../tests/simcase/test_
 ## Not in this release
 
 - In a [sweep](#sweeps-one-value-several-points): a material, geometry or mesh value, a whole vector or its direction, several values at
-  once, points in parallel, one mesh for several points, modes matched between points. Studio checks a
-  sweep and does not run it.
+  once, points in parallel, one mesh for several points, modes matched between points.
 - Transfers other than `same_mesh`.
 - On a 3D component: anything but the chain above, one way or with an electrical conductivity that follows the temperature, and the cooled part, heated by a current or not. Ten-node tetrahedra on a structure entry that
   takes a coupled temperature, hexahedra, a thermal conductivity that follows the temperature, transient types, the bundled `joule.steady3d` as a
@@ -930,5 +1110,4 @@ and [`tests/simcase/test_multiphysics_document.py`](../../../tests/simcase/test_
   a chain above the size that page runs is run with `simcase run`.
 - Other providers' kinds in couplings (the hook is internal).
 - Conjugate heat in 2D → thermal stress: a `thermal.conjugate2d` or `thermal.transient_conjugate2d` entry takes no part in
-  a multiphysics document. In 3D, the fluid's pressure on the solid, and a conductivity that
-  follows the temperature of a cooled conductor.
+  a multiphysics document. In 3D, the fluid's pressure on the solid, and fluid properties that follow the temperature.

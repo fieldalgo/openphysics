@@ -1904,6 +1904,38 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "the other keeps what advection made of it, and the surface tension reads its normal there"
   - **Next action:** "a redistancing that restores the distance beside the interface without moving it"
   - **Impact:** 2D level sets and two-phase flow with surface tension: not established: "Shape of the same drops"
+- **Item** ([Stage 3: balanced force, redistancing to the P2 curve, the step bound](../packages/galerkin/level_set.md#stage-3-balanced-force-redistancing-to-the-p2-curve-the-step-bound)): Id: B8; Case: The curvature guard; Gate: load finite and in the band; κ_h within 50% of 1/R in the band; Measured: first two parts met; **κ_h R in the band from 0.54 to 2.28: registered, not met**. The gate takes 1/R, while the level curves inside the band have curvature 1/(R ± ε)
+  - **Cause:** "The gate takes 1/R, while the level curves inside the band have curvature 1/(R ± ε)"
+  - **Next action:** not documented
+  - **Impact:** 2D level sets and two-phase flow with surface tension: not established: "κ_h within 50% of 1/R in the band"
+- **Item** ([Stage 3: balanced force, redistancing to the P2 curve, the step bound](../packages/galerkin/level_set.md#stage-3-balanced-force-redistancing-to-the-p2-curve-the-step-bound)): Id: D1; Case: Oscillating drop at half the bound, 2 periods, redistancing every step ("always") or never, n = 40, 56, 80; Gate: the decay-rate error shrinks with n; Measured: never: −83.6, −63.8, −43.2%: shrinks (met, though large). **Always: −8.3, −13.5, −4.7%: registered, not met** (it grows from 40 to 56). Period errors 0.8 to 5.0%. On this release's engine, n = 40 only: **always −15.1%** (period 3.4%), never −83.7% (period 5.0%). **n = 56 and 80: registered, not judged on this engine** (about 18 h of runs, not made)
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** 2D level sets and two-phase flow with surface tension: not established: "the decay-rate error shrinks with n"
+- **Item** ([Wetting and thermocapillary (Marangoni) flow](../packages/galerkin/level_set.md#wetting-and-thermocapillary-marangoni-flow)): - Checked on new runs at n = 32, registered before them: it warned at the break step in all six that broke (90° → 45° at step 19, 90° → 120° at 11, 120° → 135° at 35, 90° → 128° at 9, caps at rest of 130° at 9 and 150° at 39). It stayed quiet in all eight that did not break, two separate drops among them. Only four of those eight kept their area within 1e-3, against six registered: **the quiet side is registered, not met** (the others changed their area by 0.105–0.28% while keeping their shape within 1.2%).
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** 2D level sets and two-phase flow with surface tension: not established: "the quiet side is registered, not met"
+- **Item** ([Wetting and thermocapillary (Marangoni) flow](../packages/galerkin/level_set.md#wetting-and-thermocapillary-marangoni-flow)): Id: MA2b; Case: The same, μ1/μ2 = 2, k1/k2 = 0.5; Gate: as MA2a; Measured: u∞ −0.19%: met. **L2 at 64 5.62%, order 0.35: registered, not met**
+  - **Cause:** "Its reference assumes a flat interface that no fluid crosses."
+  - **Next action:** not documented
+  - **Impact:** 2D level sets and two-phase flow with surface tension: not established: "as MA2a"
+- **Item** ([Wetting and thermocapillary (Marangoni) flow](../packages/galerkin/level_set.md#wetting-and-thermocapillary-marangoni-flow)): Id: MA2d; Case: MA2b's cell with σ0 = 100 (the interface balance reached), n = 32, t_end = 0.1 s; Gate: ratios at y = ∓0.5 within 2% of 1; L2 ≤ 3.5%; Measured: 1.0041 and 0.9986: met. **L2 4.24%: registered, not met**. On this engine: 1.0026 and 1.0001, met; **L2 4.41%, not met**
+  - **Cause:** "the miss is the first-order mesh convergence of the smoothed interface"
+  - **Next action:** "the gate would need about n = 40"
+  - **Impact:** 2D level sets and two-phase flow with surface tension: not established: "L2 ≤ 3.5%"
+- **Item** ([Wetting and thermocapillary (Marangoni) flow](../packages/galerkin/level_set.md#wetting-and-thermocapillary-marangoni-flow)): Id: W-a spreading (WA2, WA3), WB2; Case: a semicircle moving to 60° and 120°; the same with Navier slip; Gate: b and H within 2% of the cap at R/h = 20; Measured: WA2 at R/h = 10, 60°, on the engine with the wall value below: over its 3 h budget at step 20 of 630, not evaluated. The rest not run. **Drops that change angle break up at the wall: registered, not met**
+  - **Cause:** "drop breaks without the ray as well"
+  - **Next action:** not documented
+  - **Impact:** 2D level sets and two-phase flow with surface tension: not established: "b and H within 2% of the cap at R/h = 20"
+- **Item** ([Wetting and thermocapillary (Marangoni) flow](../packages/galerkin/level_set.md#wetting-and-thermocapillary-marangoni-flow)): Id: W-a wall value (amendment 3, item 3); Case: n · n_w = −cos θ_e only where the closest point is a contact point or on its ray; Gate: to be used for every W-a run; Measured: tried: stopped no break, and broken runs changed their area by up to +14%. **Not taken: registered, not met**
+  - **Cause:** "it stopped no break"
+  - **Next action:** not documented
+  - **Impact:** 2D level sets and two-phase flow with surface tension: not established: "to be used for every W-a run"
+- **Item** ([Wetting and thermocapillary (Marangoni) flow](../packages/galerkin/level_set.md#wetting-and-thermocapillary-marangoni-flow)): Id: Sag limit 0.02 h (post hoc); Case: the sag warning before the break; Gate: quiet on whole runs, before every break; Measured: before the breaks seen, but the review's whole runs reached 0.019 h. **No margin: registered, not met**; the limit stays 0.1 h
+  - **Cause:** "leaves no margin over the whole runs"
+  - **Next action:** not documented
+  - **Impact:** 2D level sets and two-phase flow with surface tension: not established: "quiet on whole runs, before every break"
 
 ### [lithium_ion.md](../packages/galerkin/lithium_ion.md)
 
@@ -4970,6 +5002,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "the mesh, not the coupling"
   - **Next action:** "its next pair (0.125 mm, run afterwards) has order 0.95"
   - **Impact:** Multiphysics documents: several physics on one geometry, and couplings: not established: "H3 stress, extrude"
+- **Item** ([The force of the fluid on the part](../packages/simcase/multiphysics_document.md#the-force-of-the-fluid-on-the-part)): Check: P4 a thin strip, its order; Case: clamped ends, length / thickness 10, 2 bar, at 0.2, 0.1 and 0.05 mm (0.562, 0.817 and 0.928 of beam theory); Threshold: order ≥ 1.5 on the last pair; Measured: **1.20: registered, not met**
+  - **Cause:** "the mesh, not the force"
+  - **Next action:** "order 1.61 on the next pair (0.025 mm, run afterwards: 0.964 of beam theory)"
+  - **Impact:** Multiphysics documents: several physics on one geometry, and couplings: not established: "P4 a thin strip, its order"
 - **Item** ([A part that a current heats and a fluid cools](../packages/simcase/multiphysics_document.md#a-part-that-a-current-heats-and-a-fluid-cools)): Check: J4 the heat the air takes away; Case: the busbar at its 0.5 mm with 0.2, 0.5 and 1 m/s: generated heat − net enthalpy outflow − heat through outer faces; Threshold: 1e-3 of the heat; Measured: 1.9e-3, 4.2e-3, 6.9e-3 (**registered, not met**)
   - **Cause:** "the mesh of the flow, not the coupling"
   - **Next action:** not documented
@@ -4986,6 +5022,30 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "the heat into the moving water, not the current"
   - **Next action:** "judge such a result with a second mesh"
   - **Impact:** Multiphysics documents: several physics on one geometry, and couplings: not established: "J5 a neck, push on the wall (slow)"
+- **Item** ([A cooled conductor whose conductivity follows the temperature](../packages/simcase/multiphysics_document.md#a-cooled-conductor-whose-conductivity-follows-the-temperature)): Check: K2 a bar, highest rise; Case: the same bar: how the error of the highest rise falls from 1 to 0.5 mm; Threshold: order ≥ 1.5; Measured: 1.01; 1.27 (**registered, not met**)
+  - **Cause:** "the coarse meshes are better than their size"
+  - **Next action:** not documented
+  - **Impact:** Multiphysics documents: several physics on one geometry, and couplings: not established: "K2 a bar, highest rise"
+- **Item** ([A cooled conductor whose conductivity follows the temperature](../packages/simcase/multiphysics_document.md#a-cooled-conductor-whose-conductivity-follows-the-temperature)): Check: K4 the heat the air takes away; Case: the busbar at 1.5 mV and 0.5 mm with 0.2, 0.5 and 1 m/s: generated heat − net enthalpy outflow − heat through outer faces; Threshold: 1e-3 of the heat; Measured: 1.9e-3, 4.2e-3, 6.9e-3 (**registered, not met**)
+  - **Cause:** "the mesh of the flow, not the loop"
+  - **Next action:** "Refine the mesh beside the wall, and compare two meshes."
+  - **Impact:** Multiphysics documents: several physics on one geometry, and couplings: not established: "K4 the heat the air takes away"
+- **Item** ([A cooled conductor whose conductivity follows the temperature](../packages/simcase/multiphysics_document.md#a-cooled-conductor-whose-conductivity-follows-the-temperature)): Check: K5 moving water, the mean rise; Case: the same plate at 0.5, 0.35 and 0.25 mm against 18.87 K of the finite volumes; Threshold: 5e-2 at 0.25 mm; Measured: 22.89, 21.36, 20.67 K, 9.6e-2 (**registered, not met**)
+  - **Cause:** "the mesh of the flow, not the loop"
+  - **Next action:** "Refine the mesh beside the wall, and compare two meshes."
+  - **Impact:** Multiphysics documents: several physics on one geometry, and couplings: not established: "K5 moving water, the mean rise"
+- **Item** ([A cooled conductor whose conductivity follows the temperature](../packages/simcase/multiphysics_document.md#a-cooled-conductor-whose-conductivity-follows-the-temperature)): Check: K6 the end, mesh by mesh; Case: the same bar at 2, 1 and 0.5 mm; Threshold: each end nearer to V\* than the one before; Measured: between 0.9953 and 0.9963, 0.9944 and 0.9963, 0.9953 and 0.9972 of V\*: not shown (**registered, not met**)
+  - **Cause:** "at V\* this conductivity has no limit in the middle of the bar, and elements lose such a peak first"
+  - **Next action:** not documented
+  - **Impact:** Multiphysics documents: several physics on one geometry, and couplings: not established: "K6 the end, mesh by mesh"
+- **Item** ([A cooled conductor whose conductivity follows the temperature](../packages/simcase/multiphysics_document.md#a-cooled-conductor-whose-conductivity-follows-the-temperature)): Check: K6 the warning; Case: the same bar at 0.9 V\* and at 0.998 of the mesh's own end, at 2 and 1 mm; Threshold: none; `W-THERMAL-RUNAWAY`; Measured: none; none (**registered, not met**): it comes at 0.994 V\*, 0.2 % below the mesh's own end
+  - **Cause:** "was fixed from the closed form, in which it is 0.5 % below the end"
+  - **Next action:** "Do not take a run without this warning as far from the end."
+  - **Impact:** Multiphysics documents: several physics on one geometry, and couplings: not established: "K6 the warning"
+- **Item** ([A cooled conductor whose conductivity follows the temperature](../packages/simcase/multiphysics_document.md#a-cooled-conductor-whose-conductivity-follows-the-temperature)): Check: K14 a neck, mean rise (slow); Case: the neck of J5 at 5 mV, α = 0.004, at 0.8, 0.4 and 0.2 mm (no independent value); Threshold: successive differences shrink by ≥ 2; Measured: 1.631, 1.594, 1.510 K (ratio 0.43: **registered, not met**)
+  - **Cause:** "the mesh of the flow, not the loop"
+  - **Next action:** "Refine the mesh beside the wall, and compare two meshes."
+  - **Impact:** Multiphysics documents: several physics on one geometry, and couplings: not established: "K14 a neck, mean rise (slow)"
 
 ### [piezoelectric_static3d.md](../packages/simcase/piezoelectric_static3d.md)
 

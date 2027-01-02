@@ -58,7 +58,7 @@ from . import magnetics2d_runs
 from . import shell_runs
 from . import material_api
 from . import physics2d_runs
-from . import fit_runs
+from . import fit_runs, sweep_runs
 from . import evidence_api
 from . import form_api
 from . import frame_runs
@@ -1462,6 +1462,7 @@ shell_runs.install(app)  # plates and shells: /api/shell/check, /api/shell/run a
 material_api.install(app)    # a cell's result as a material: /api/model3d/material/...
 physics2d_runs.install(app)  # 2D physics (adapters; flow first): /api/physics2d/...
 fit_runs.install(app)  # parameter fitting (simcase.fit): /fit and /api/fit/...
+sweep_runs.install(app)  # one value at several points (a multiphysics sweep): /sweep and /api/sweep/...
 evidence_api.install(app)  # what a result's types were checked against: /api/evidence
 form_api.install(app)  # form descriptions from the slot table: /api/form/{type} and /api/form/convert
 frame_runs.install(app)  # 3D frames: /api/frame/check, /api/frame/run and /runs/...

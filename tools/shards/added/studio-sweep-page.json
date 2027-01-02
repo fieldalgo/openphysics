@@ -1,0 +1,10 @@
+{
+ "durations": {
+  "longest_test": {
+   "tests/simcase/test_studio_sweep_page.py": 13.4
+  },
+  "seconds": {
+   "tests/simcase/test_studio_sweep_page.py": 75.0
+  }
+ }
+}

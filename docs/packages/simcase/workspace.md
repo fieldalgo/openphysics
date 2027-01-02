@@ -2957,6 +2957,12 @@ The parameter-fit page at `/fit` is a separate Studio page: it fits physics and 
 time with Cancel, and shows the data with error bars, the model, its linearized band, the residuals under the
 curve and the fit's parameters, flags and correlations. See [Parameter fit in Studio](studio_fit.md).
 
+## Sweep page
+
+The sweep page at `/sweep` is a separate Studio page: it solves a document whose physics are joined at several values of one
+quantity, as `simcase run` does, with the progress, a table, a graph, the CSV and the files of every point, and keeps the
+results on this computer. See [Solve at several values in Studio](studio_sweep.md).
+
 ## 2D physics
 
 Choose **Library → 2D physics** to run a 2D problem on its own page. The page is a shell over problem types; each
@@ -4003,7 +4009,7 @@ shipped [heated slab example](../../../examples/simcase/multiphysics_heated_slab
   ends the run at the engine's next step: after the physics being solved, or inside an
   iteration step after the current iteration. A run that fails or is stopped keeps no partial
   result; Messages names the physics that failed, and the previous complete run stays. A sweep
-  is checked but not run (the run reason says so). An edit after a run marks **Out of
+  is checked but not run here; the [sweep page](studio_sweep.md) at `/sweep` solves it (the run reason says so). An edit after a run marks **Out of
   date (last run: Done in 0.3 s)** the rows of the steps whose inputs it changed, on the dock and
   in Connections: a step's own physics, the couplings into it, the shared geometry, materials, mesh
   and study, and every step upstream of it. Removing only the coupling into the optical modes
@@ -4087,7 +4093,7 @@ shipped [heated slab example](../../../examples/simcase/multiphysics_heated_slab
   (“Lengths in µm; …”). An
   opened file is read by the server first, so a duplicate key or text that is not JSON is
   refused by name; a saved file writes each number in its shortest form. A sweep is checked,
-  and this view runs one point only.
+  and this view runs one point only: [the sweep page](studio_sweep.md) solves several.
 
 Studio runs these documents through `/api/multiphysics/*` (validate, run, progress events,
 stop, result), as an ordinary consumer of `simcase.multiphysics`; the n_eff it shows is the
@@ -4096,7 +4102,7 @@ engine's for the same document, exactly. CI drives this model in a real browser
 `studio_multiphysics_session_browser.mjs` for its session files), and
 `tests/simcase/test_studio_multiphysics.py` and `studio_workspace_multiphysics.cjs` check the
 routes and the words. Limitations: of the physics of 2D regions, only heat transfer (`thermal.steady2d`) and
-optical modes (`em.modes2d`) are edited here; the Same mesh transfer only; no multiphysics sweep runs; the
+optical modes (`em.modes2d`) are edited here; the Same mesh transfer only; sweeps run on their [own page](studio_sweep.md); the
 geometry form edits rectangles and the window, other shapes stay as written in the file. A model on a 3D
 component is the next section.
 
@@ -4290,7 +4296,7 @@ one way into the conduction: the heat is solved first, and there is no iteration
 One run each, on a machine of 4 cores with one BLAS thread; a Stop at 417,792 tetrahedra ended the run after 9.5 s.
 `tests/simcase/test_studio_multiphysics_feedback3d.py` checks the routes and the page's words against `simcase.run`, and
 `tools/studio_browser/multiphysics_feedback3d_browser.mjs` walks the page in Chromium at both sizes, as a local check.
-Limits: the page has no editor for a conductivity model, and it does not run a sweep.
+Limits: the page has no editor for a conductivity model, and it does not run a sweep: [the sweep page](studio_sweep.md) does.
 
 ### Session files of multiphysics models (version 8)
 
