@@ -533,7 +533,7 @@ export function mountStructureResults(host,record,state,{word,render=()=>{},titl
     stressText(c.max_pressure_pa),gapText(c.max_gap_mm),word(`${c.pressing} of ${c.vertices}`,`${c.vertices}개 중 ${c.pressing}개`)]));
   t.className='cad-contact-table';box.append(t);
   {const p=el('p',{className:'cad-contact-note'});cadText(p,MAX_PRESSURE_NOTE);box.append(p);}
-  for(const w of sv?.warnings??[]){const words=contactWarningWords(w.code);if(!words)continue;
+  for(const w of sv?.warnings??[]){const words=contactWarningWords(w.code,w.params,shown);if(!words)continue;
    const p=el('p',{className:'cad-contact-warning validation-warning',dataset:{code:w.code}});cadText(p,words);p.title=w.message;box.append(p);}
  }
  // the maps on the deformed shape, von Mises first; the scale is automatic unless the user gives one
