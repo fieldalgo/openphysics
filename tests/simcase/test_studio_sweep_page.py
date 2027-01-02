@@ -500,11 +500,14 @@ def test_every_listed_quantity_is_one_the_engine_sweeps(client):
     bar["physics"]["heat"]["convection"] = {"top": {"heat_transfer_coefficient": "10 W/(m^2*K)", "ambient_temperature": "300 K"}}
     bar["physics"]["heat"]["radiation"] = {"bottom": {"emissivity": 0.8, "ambient_temperature": "300 K"}}
     Document.from_dict(bar)
-    assert not [p for p in sweep_runs.parameters(bar) if "convection" in p["path"] or "radiation" in p["path"]]      # the page's document says so
+    exchanged = {p["path"] for p in sweep_runs.parameters(bar) if "convection" in p["path"] or "radiation" in p["path"]}
+    assert exchanged == {f"physics.heat.{p}" for p in (                                       # the page's document says so
+        "convection.top.heat_transfer_coefficient", "convection.top.ambient_temperature", "radiation.bottom.emissivity",
+        "radiation.bottom.ambient_temperature")}
     listed = 0
-    for name in ("multiphysics_heated_slab", "multiphysics_joule_thermoelastic_strip", "multiphysics_joule_thermoelastic_bar3d",
-                 "multiphysics_cold_plate3d", "multiphysics_cooled_busbar3d"):
-        tree = examples.document(name)
+    for tree in (bar, *map(examples.document, (
+            "multiphysics_heated_slab", "multiphysics_joule_thermoelastic_strip", "multiphysics_joule_thermoelastic_bar3d",
+            "multiphysics_cold_plate3d", "multiphysics_cooled_busbar3d"))):
         for p in sweep_runs.parameters(tree):
             number = p["value"].split(" ")[0]
             study = {"type": "sweep", "parameter": p["path"], "values": {"unit": p["unit"], "values": [Decimal(number)]} if p["units"]
