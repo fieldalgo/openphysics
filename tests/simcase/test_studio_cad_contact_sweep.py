@@ -199,3 +199,33 @@ def test_a_slender_cone_balances_its_load_through_its_normal_force(native, shape
     if given == "load":
         applied = -sum(v[1] for v in values["loads_n"].values())
         assert abs(along - applied) <= 1e-9 * applied, (along, applied)
+
+
+@pytest.mark.parametrize("h", [1.5, 1.25])
+def test_a_tube_pressed_into_a_ring_held_at_the_same_end_settles(native, h):
+    """Section 11.5: a tube pressed into a ring from inside, both held at y = 0, where the contact's bottom rows have
+    both sides nearly held and their pressures are hardly decided: at order 1 the active sets came back (refused
+    contact_settle at h 1.5 and 1.25 mm). From the cycle the set of the least energy is taken, solved and judged as any
+    other, and the run settles; its normal force is the one a single change at a time also reached (79.797 and
+    78.382 N), so the answer does not depend on the way to the set."""
+    doc, _ = shapes.tube_in_ring(1)
+    out = cad_study.run(doc, shapes.STUDY, h, jobs=Jobs(), reuse=False)
+    assert out.get("ok"), {k: out.get(k) for k in ("code", "params", "refused")}
+    c = out["record"]["values"]["contacts"]["~body3|body8"]
+    want = {1.5: 79.79721598, 1.25: 78.38155949}[h]
+    assert abs(c["normal_force_n"] - want) <= 1e-7 * want, c["normal_force_n"]
+
+
+def test_a_contact_that_does_not_settle_is_refused_with_the_sets_it_tried(native, in_process, monkeypatch):
+    """Sections 11.5 and 11.9: a run whose active sets do not settle, here with the set limit at 1 and no least-energy
+    set to take, is refused contact_settle with the number of sets it tried (galerkin's active_set_history; it was
+    always null)."""
+    import galerkin.matched_contact3d as matched
+    from simcase.studio import cad_structure_p2
+    monkeypatch.setattr(cad_structure_p2, "_solve_deadline", None)
+    monkeypatch.setattr(matched, "SET_LIMIT", 1)
+    monkeypatch.setattr(matched._Once, "_least", lambda *args, **kwargs: None)
+    doc, _ = shapes.tube_in_ring(1)
+    out = cad_study.run(doc, shapes.STUDY, 2.0, jobs=Jobs(), reuse=False)
+    assert out.get("code") == "CAD_STRUCTURE", {k: out.get(k) for k in ("ok", "code", "params")}
+    assert out["params"] == dict(reason="contact_settle", iterations=1), out["params"]

@@ -183,6 +183,20 @@ def slender_cone(order, r=0.5, height=3.0, neck=0.5, wider=1.0, load_n=None, pus
     return _with(doc, conditions, order), load_n
 
 
+def tube_in_ring(order, length=10.0, ring_start=0.0):
+    """A tube (r 3 to 5 mm, y 0 to ``length``) in a ring (r 5 to 8 mm, y ``ring_start`` to ``length``), both revolved
+    through 360 degrees, 1 MPa inside the tube, each held at its own bottom end (y = 0 and y = ``ring_start``): with
+    ``ring_start`` 0 the contact's bottom row lies where both bodies are held. Returns (document, None)."""
+    commands = [polygon("s1", [(3, 0), (5, 0), (5, length), (3, length)], "t"), D.rev("v2", "s1", "body3"),
+                polygon("s3", [(5, ring_start), (8, ring_start), (8, length), (5, length)], "r"),
+                D.rev("v4", "s3", "body8")]
+    doc, table = _replayed(commands)
+    find = _finder(table)
+    conditions = [dict(kind="fixed", faces=find("body3", axis=1, value=0.0) + find("body8", axis=1, value=ring_start)),
+                  dict(kind="pressure", pa=1e6, faces=["body3/v2/s1/side/tl3"])]
+    return _with(doc, conditions, order), None
+
+
 def quarter_disc_on_plate(order, R=10.0):
     """A quarter cylinder R standing on a plate, its flat base the contact (a flat face with a round rim); 1 MPa on
     its top, which the contact carries."""
