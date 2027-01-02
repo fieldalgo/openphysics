@@ -200,11 +200,6 @@ pub fn in_contact(a: &str, b: &str) -> bool {
     CONTACT_PAIRS.get().is_some_and(|pairs| pairs.contains(&key))
 }
 
-/// Whether the request's document has a pair in contact.
-pub fn any_in_contact() -> bool {
-    CONTACT_PAIRS.get().is_some_and(|pairs| !pairs.is_empty())
-}
-
 /// What `--face-geometry` adds to version 13's geometry of face `face`: a cylinder's radius, a cone's half
 /// angle, a sphere's centre and radius (the centre moved by `motion`).
 fn added(body: &kernel::Body, face: usize, motion: Option<&Motion>) -> Option<Value> {
