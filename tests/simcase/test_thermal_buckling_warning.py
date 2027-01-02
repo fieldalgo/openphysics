@@ -234,3 +234,24 @@ def test_a_coupled_structure_of_either_order(order):
     data["results"]["save_fields"] = False
     [note] = told(solved(data))
     assert note.path == "physics.structure" and start(note) == pytest.approx(64.9, rel=.03)
+
+
+@pytest.mark.parametrize("rise, said", [(60, False), (600, True)])
+def test_a_round_tube_is_not_judged_as_a_strip(monkeypatch, rise, said):
+    """A copper tube of 5 mm radius, 1 mm wall and 300 mm length buckles as a column at about 350 K. Its mesh is above the limit of
+    the check, and a strip of its wall would buckle at 2 K."""
+    from galerkin import kernels
+    from galerkin.kernels import BucklingTooLarge
+
+    def large(*a, **k):
+        raise BucklingTooLarge("too large", False)
+    monkeypatch.setattr(kernels, "thermal_buckling", large)
+    data = strip(rise=rise)
+    data["geometry"]["components"]["strip"].update(
+        domain={"xmin": -6, "xmax": 6, "ymin": -6, "ymax": 6, "zmin": 0, "zmax": 300},
+        features=[{"name": name, "type": "cylinder", "material": material, "axis": "z", "cx": 0, "cy": 0, "r": radius, "zmin": 0, "zmax": 300}
+                  for name, material, radius in (("tube", "copper", 5), ("bore", None, 4))])
+    data["physics"]["stress"].update(prescribed_temperature={end: f"{300 + rise} K" for end in ("z0", "z1")},
+                                     supports={"z0": "fixed", "z1": "fixed"})
+    found = told(solved(data), "W-CHECK-FAILED")
+    assert bool(found) is said and all("as in a tube" in note.message for note in found)

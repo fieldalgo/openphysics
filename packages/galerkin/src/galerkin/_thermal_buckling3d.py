@@ -33,6 +33,8 @@ CLAMPED_COEFFICIENT = math.pi**2 / 3
 SOFTER = 10.0
 #: the wave numbers looked at, as multiples of the lowest one of a part
 WAVES = 2.0 ** np.arange(0, 9, 0.5)
+#: a part is cut into this many pieces along its length to see its cross section
+SLICES = 8
 #: the start of a ray on its face: off the centroid, from which a ray in a structured mesh runs along faces and edges
 RAY_START = np.array([0.31, 0.33, 0.36])
 #: the largest system that is factored, in displacement unknowns and in the numbers a factorization by fronts holds at once, and the
@@ -69,8 +71,9 @@ class BucklingTooLarge(ValueError):
 class ThinPart:
     """A thin part under compression, or a layer of one between much softer ones. In metres: ``thickness``, that of a plate of one
     material that bends and stretches as the part does, ``length``, its largest extent, and ``element``, the length of the elements
-    along it. ``strain`` is the mean compressive stress through the thickness over Young's modulus, and ``factor`` the factor on the
-    load at which a strip of these sizes with clamped ends buckles, with the support of softer layers."""
+    along it. ``strain`` is the mean compressive stress through the thickness over Young's modulus, and ``factor`` an estimate of the
+    factor on the load at which the part buckles with clamped ends: as a strip, with the support of softer layers, or, where its cross
+    section is not flat (a tube, a box, a channel), as a column of that section or by its walls."""
 
     thickness: float
     length: float
@@ -186,7 +189,7 @@ class _Layers:
         self.element = np.max([np.linalg.norm(p[:, a] - p[:, b], axis=1) for a, b in ((0, 1), (1, 2), (0, 2))], axis=0)
         inwards = normal / size[:, None]
         inwards *= np.sign(np.einsum("fi,fi->f", nodes[tets[cells, opposite]] - start, inwards))[:, None]
-        own = young[cells]
+        own = self.young = young[cells]
         far = far * (2 if young.max() > young.min() else 1)                       # a laminate bends as a plate thinner than itself
         length, ends, passes = _walk(nodes, tets, neighbours, cells, opposite, start, inwards, far,
                                      lambda ray, cell: young[cell] * SOFTER >= own[ray])
@@ -247,6 +250,31 @@ def _lowest_modulus(mesh, youngs_modulus, elasticity_tensor):
     return lowest[which.ravel()]
 
 
+def _section(points, area, thickness):
+    """The least strain that buckles a part of a cross section that is not flat, with clamped ends: as a column, 4 pi^2 (r / L)^2 with
+    the radius of gyration r, or its walls as plates as wide as the section, 3.6 (t / w)^2. 0 where the section is flat. ``points``
+    (F, 3) and ``area`` (F,) are those of its faces. An arch is flat: the section is taken in ``SLICES`` along the part, square to each."""
+    centred = points - np.average(points, axis=0, weights=area)
+    along = np.linalg.eigh((centred * area[:, None]).T @ centred)[1][:, 2]
+    place = centred @ along
+    length = np.ptp(place)
+    if not length > 0:
+        return 0.0
+    across = centred - place[:, None] * along
+    piece = np.minimum((place - place.min()) / length * SLICES, SLICES - 1).astype(int)
+    whole = np.bincount(piece, area, minlength=SLICES)
+
+    def mean(value):
+        return np.bincount(piece, area * value, minlength=SLICES) / np.maximum(whole, 1e-300)
+    from_middle = place - mean(place)[piece]
+    spread = np.maximum(mean(from_middle**2), 1e-300)
+    across = across - np.column_stack([mean(one)[piece] + (mean(one * from_middle) / spread)[piece] * from_middle for one in across.T])
+    _, least, largest = np.linalg.eigvalsh((across * area[:, None]).T @ across / area.sum())        # the first is along the part
+    if not least > thickness**2:
+        return 0.0
+    return float(min(4 * math.pi**2 * least / length**2, 3.6 * thickness**2 / (8 * largest)))
+
+
 def thin_parts(mesh, *, stress, youngs_modulus=None, elasticity_tensor=None) -> list:
     """The thin parts of a ``Mesh3D`` that are under so much compression that they may buckle, the nearest to buckling first; an empty
     list for a solid that cannot, without a solve. ``stress``: (T, 3, 3) Pa.
@@ -288,7 +316,18 @@ def thin_parts(mesh, *, stress, youngs_modulus=None, elasticity_tensor=None) -> 
         if reached.any():
             clamped = demand(CLAMPED_COEFFICIENT)
             table = np.column_stack((mean(layers.thickness[mine]), length, mean(layers.element[mine]), mean(layers.strain[mine]), 1 / clamped))
-            found += [ThinPart(*map(float, row)) for row in table[reached]]
+            # the walls of a tube or a box are one section: thin faces that the solid joins without a thick piece or a softer layer
+            # between them
+            thin = np.zeros(len(nodes), dtype=bool)
+            thin[ends] = True
+            pairs = tets[young * SOFTER >= layers.young[mine].max()][:, [(0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (2, 3)]].reshape(-1, 2)
+            pairs = pairs[thin[pairs].all(axis=1)]
+            joined = connected_components(coo_matrix((np.ones(len(pairs)), pairs.T), shape=(len(nodes),) * 2), directed=False)[1][ends[:, 0]]
+            for row, number in zip(table[reached], np.flatnonzero(reached)):
+                thickness, extent, element, strain, factor = map(float, row)
+                here = joined == joined[np.argmax(part == number)]
+                section = _section(nodes[ends[here]].mean(axis=1), area[here], thickness)
+                found.append(ThinPart(thickness, extent, element, strain, max(factor, section / strain)))
         level /= 2
     return sorted(found, key=lambda one: one.factor)
 
