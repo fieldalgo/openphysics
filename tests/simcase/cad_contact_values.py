@@ -306,6 +306,15 @@ def filleted_pin():
     return doc
 
 
+def drill_point_pin():
+    """A pin of radius 5 mm whose end is a drill point of half angle 59 degrees, seated in the matching conical hole of
+    a block (body3: r 0 to 12, y -3 to the hole's rim at y = 5 / tan 59 deg; e3 the cone), the pin (body6) standing
+    10 mm above the rim (q-e0 the cone, q-e1 its side, q-e2 its top), both revolved through 360 degrees about y."""
+    rim = 5.0 / math.tan(math.radians(59.0))
+    return revolved([(0, -3), (12, -3), (12, rim), (5, rim), (0, 0)], [(0, 0), (5, rim), (5, rim + 10), (0, rim + 10)],
+                    angle=360)
+
+
 def quarter_column():
     """A plate (body3, x and y 0 to 15 mm, z -5 to 0) with a quarter of a column of radius 10 mm standing on it
     (body6, z 0 to 10): body6 q-e0 on y = 0, q-e1 the round side, q-e2 on x = 0."""
@@ -1774,6 +1783,40 @@ def build():
             "load, N = P / sin(alpha). Each run lists its surfaces (the torus too), so every_contact_run checks the "
             "force with the true normal.")})
 
+    # CT31b: whole revolutions, a tip and a drill point (the coordinator, 2027-01-02), registered before the fix
+    steps31b = []
+    for fixture, side, top, h, half in (("whole_cone", "side/q-e1", "side/q-e2", 1.5, math.degrees(alpha)),
+                                        ("drill_point_pin", "side/q-e1", "side/q-e2", 2.5, 59.0)):
+        steps31b += [{"op": "start", "fixture": fixture}, *steel2, cond("fixed", [rv("body3", "side/e0")]),
+                     cond("displacement", [rv("body6", side)], dx=0.0, dz=0.0),
+                     cond("pressure", [rv("body6", top)], pa=1e7)]
+        steps31b += [{"op": "run", "label": f"{fixture}-o{order}", "interface": contact("body6", "body3"),
+                      "study": study(order), "h_mm": h,
+                      "surfaces": [cone([0, 0, 0], [0, 1, 0], half), cylinder([0, 0, 0], [0, 1, 0],
+                                                                              3.0 if fixture == "whole_cone" else 5.0)],
+                      "expect": {**statics30("~body3|body6", "body6", 1, math.sin(math.radians(half))),
+                                 "reaction_balances_load": {"support": "fixed", "axis": 1, "tol": {"rel": PATCH}}}}
+                     for order in (1, 2)]
+    cases.append({
+        "id": "CT31b", "criteria": [2, 4], "status": "registered",
+        "title": "A whole cone and a pin in a drill-point hole, revolved through 360 degrees: N = P / sin",
+        "start": "whole_cone", "steps": steps31b,
+        "expect_text": (
+            "Whole revolutions (360 degrees about y, no cut plane, no symmetry), order 1 and 2, the lower body's "
+            "bottom held, 10 MPa on the upper body's top, the upper body the slave. A cone of radius 3 mm and 10 mm "
+            "high, tip down in a conical seat as CT31's (body3: r 0 to 6, y -2 to 10 mm), with a collar of radius 3 "
+            "mm from y = 10 to 12 mm above the seat (body6) at h 1.5 mm; and a pin of radius 5 mm whose end is a "
+            "drill point of half angle 59 degrees, in the matching conical hole of a block (body3: r 0 to 12 mm, y -3 "
+            "mm to the rim at 5 / tan 59 = 3.004 mm), standing 10 mm above the rim, at h 2.5 mm: each touches only on "
+            "the cone, to its tip. Nothing but the contact would hold the upper body about the axis, a motion the "
+            "contact leaves free (contact_free), so the upper body's side above the lower one (the collar, the pin's "
+            "side) is held by dx = dz = 0: that stops the turn about y, and the lateral motion the contact already "
+            "holds, and takes no force along y. Each must solve. Statics, within 1e-9: the contact's force on the "
+            "upper body along y equals its load and the held bottom's reaction the total load; the true normal's "
+            "component along y is sin of the half angle on the whole cone, so normal_force_n sin(half angle) equals "
+            "the load, N = P / sin: alpha = atan(3/10) = 16.699 degrees for the cone, 59 degrees for the drill point. "
+            "Each run lists its cone and cylinder, so every_contact_run checks the force with the true normal.")})
+
     steps32 = []
     for fixture, h in (("quarter_column", 5.0), ("quarter_washer", 2.0)):
         steps32 += [{"op": "start", "fixture": fixture}, *steel2, cond("fixed", [ex("body3", "end")]),
@@ -1862,6 +1905,9 @@ def fixtures():
                                 [(0, 5), (20, 5), (20, 10), (0, 10)]),
         "full_cone": revolved([(0, -2), (6, -2), (6, 10), (3, 10), (0, 0)], [(0, 0), (3, 10), (0, 10)]),
         "filleted_pin": filleted_pin(),
+        "whole_cone": revolved([(0, -2), (6, -2), (6, 10), (3, 10), (0, 0)], [(0, 0), (3, 10), (3, 12), (0, 12)],
+                               angle=360),
+        "drill_point_pin": drill_point_pin(),
         "quarter_column": quarter_column(),
         "quarter_washer": quarter_washer(),
         "bridged_blocks": bridged_blocks(),
