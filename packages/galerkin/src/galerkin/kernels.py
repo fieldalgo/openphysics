@@ -36,6 +36,8 @@ matrices these assembly functions place, for galerkin's own modules.
   SciPy's SuperLU functions ``splu``, ``spilu``, ``spsolve`` and ``factorized``, and ``arpack_inverse`` (the shift or mass
   inverse SciPy's eigs and eigsh would factor themselves), through galerkin's one entry
   (``galerkin.core.solve``), which refuses a structurally singular matrix before SuperLU can end the process on it;
+  ``KeptFactors`` and ``keeping_factors(kept)``, within which a 3D conjugate heat solve uses the last factor again when its
+  matrix is the same byte for byte (``galerkin.core.kept_factor``);
   ``node_factor_counts(graph, points)``, what the Cholesky factor of an elastic matrix will hold, from the pattern of its
   nodes (the package-private ``galerkin._elimination``);
   ``modes_factor_count(graph, points, free=None)``, what ``lowest_modes`` will factor for an elastic solid and on which
@@ -129,6 +131,7 @@ from .assembly import assemble_boundary_mass, assemble_load, assemble_mass, asse
 from .assembly3d import assemble_mass_3d, assemble_stiffness_3d, tet_gradients
 from .core.blas_threads import blas_threads_of_before, one_blas_thread
 from .core.checks import uniform_step
+from .core.kept_factor import KeptFactors, keeping_factors
 from .core.solve import arpack_inverse, factorized, out_of_memory, spd_splu, spilu, splu, spsolve
 from ._elimination import node_factor_counts
 from ._structural_eigen import modes_factor_count
@@ -179,6 +182,8 @@ __all__ = [
     # the factor of a symmetric positive definite matrix
     "spd_splu",
     "out_of_memory",
+    "KeptFactors",
+    "keeping_factors",
     "node_factor_counts",
     "modes_factor_count",
     # heat
