@@ -509,7 +509,9 @@ properties (`slot_table.json`: every kind but `thermal.steady3d`; `em.driven3d` 
 only), and the refusal names each library material and where the geometry uses it. **Add Acoustic pressure**
 and **Add Acoustic modes** refuse a model of solids: each material that gives `youngs_modulus` or `poisson_ratio` (but a porous
 absorber's frame) is named with that property, and a fluid gives `mass_density` and `speed_of_sound`
-instead. A switch on other materials is as before. Checks: `studio_model3d_library_switch.cjs`,
+instead. A switch on other materials is as before. A limit: the check reads every material a feature, a layer or
+the background names, so a solid feature that later features cover entirely (it meshes no cell) still refuses the
+switch; give it a fluid material, or delete it. Checks: `studio_model3d_library_switch.cjs`,
 `studio_model3d_fluid_switch.cjs`.
 
 - **Tree.** *Structure (3D)* or *Natural frequencies (3D)*, with *Elastic material* (E and ν, and ρ
