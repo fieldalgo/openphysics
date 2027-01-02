@@ -120,6 +120,7 @@ def test_the_constants_are_the_frozen_fit():
 
 def card1(**mesh):
     d = json.loads(CARD1.read_text(encoding="utf-8"))
+    d["mesh"].pop("controls", None)  # card 1 without its via mesh control: its geometry at this file's sizes
     d["mesh"] = {**d["mesh"], **mesh}
     return d
 
@@ -182,6 +183,7 @@ def test_g4_card1_via_alone_at_2_um():
 
 def g5_documents():
     card = json.loads(CARD1.read_text(encoding="utf-8"))
+    card["mesh"].pop("controls", None)  # card 1 without its via mesh control: its geometry at this file's sizes
     out = {"card1 default": card, "card2 default": json.loads(CARD2.read_text(encoding="utf-8"))}
     for h in ("6.38 um", "14.2 um"):
         d = copy.deepcopy(card)
@@ -227,6 +229,7 @@ def test_g5_studio_mesh_size_advice_for_card1_is_unchanged():
     from simcase.mesh3d_estimate import SECONDS_PER_TETRAHEDRON, mesh_seconds
     from simcase.studio import model3d_api
     card = json.loads(CARD1.read_text(encoding="utf-8"))
+    card["mesh"].pop("controls", None)  # card 1 without its via mesh control: the record is of its geometry at 40 um
     advice = model3d_api._estimate_advice(card, _pick(parse(card), None))
     count_keys = ("limit", "tetrahedra", "suggested_size", "suggested_tetrahedra")
     assert {k: advice[k] for k in count_keys} == {k: G5["studio_advice_card1"][k] for k in count_keys}

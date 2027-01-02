@@ -83,6 +83,7 @@ E1 = {"openphysics": "0.3", "name": "three-layer slab",
 
 def card1(size):
     d = json.loads(CARD1.read_text(encoding="utf-8"))
+    d["mesh"].pop("controls", None)  # card 1 without its via mesh control: its geometry at this file's sizes
     d["mesh"]["element_size"] = f"{size} um"
     d["physics"]["heat"]["check_resolution"] = False                     # the thin-layer notice is checked here
     return d
