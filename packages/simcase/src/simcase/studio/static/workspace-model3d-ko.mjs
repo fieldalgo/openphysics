@@ -26,16 +26,16 @@ for(const table of [WAVE,NONLINEAR,STRUCTURE,CELLS])
 const names=list=>list.replace(/,? and /g,', ');
 const ALL='실행 취소로 모두 복원할 수 있습니다.';
 const LEADS=[
- [/^(.+) is void now; Undo restores (?:both|them all)\.$/,(_,w)=>`${w}을 빈 공간(void)으로 바꿨습니다. ${ALL}`],
+ [/^(.+) is void now; Undo restores (?:both|them all)\.$/,(_,w)=>`${w}을(를) 빈 공간(void)으로 바꿨습니다. ${ALL}`],
  [/^(.+) is (.+) now; Undo restores (?:both|them all)\.$/,(_,w,m)=>`${w}의 재료를 ${m}(으)로 바꿨습니다. ${ALL}`],
- [/^(.+) removed; Undo restores (?:both|them all)\.$/,(_,w)=>`${w}을 제거했습니다. ${ALL}`],
+ [/^(.+) removed; Undo restores (?:both|them all)\.$/,(_,w)=>`${w}을(를) 제거했습니다. ${ALL}`],
  [/^(.+) deleted, and the mesh sizes? (.+) that selected it; Undo restores (?:both|them all)\.$/,
-  (_,n,sizes)=>`${n}을 삭제했습니다. 그것을 고르는 메시 크기 ${names(sizes)}도 함께 삭제했습니다. ${ALL}`],
- [/^(.+) deleted; Undo restores both\.$/,(_,n)=>`${n}을 삭제했습니다. ${ALL}`],
+  (_,n,sizes)=>`${n}을(를) 삭제했습니다. 그것을 고르는 메시 크기 ${names(sizes)}도 함께 삭제했습니다. ${ALL}`],
+ [/^(.+) deleted; Undo restores both\.$/,(_,n)=>`${n}을(를) 삭제했습니다. ${ALL}`],
 ];
 const TAILS=[
  [/ (?:The mesh control|The (\d+) mesh controls) that selected (.+?) went too: nothing of .+ is left\.$/,
-  (_,n,list)=>` ${names(list)}을 고르는 메시 제어 ${n??1}개도 삭제했습니다: ${names(list)}은 더 남아 있지 않습니다.`],
+  (_,n,list)=>` ${names(list)}을(를) 고르는 메시 제어 ${n??1}개도 삭제했습니다: ${names(list)}은(는) 더 남아 있지 않습니다.`],
  [/ (One|\d+) mesh controls? stays? for the other parts selected with .+\.$/,
   (_,n)=>` 메시 제어 ${n==='One'?1:n}개는 함께 고른 다른 부분에 남습니다.`],
 ];
