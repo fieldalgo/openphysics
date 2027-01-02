@@ -61,3 +61,24 @@ test('the words: the pair, its share with three digits, a smaller mesh size at t
  assert.deepEqual(K.separatedCoarseWords({values:{}}),[]);
  assert.deepEqual(K.separatedCoarseWords({values:{warnings:[{code:'W-CONTACT-COARSE',message:'m'}]}}),[],'other warnings are not these');
 });
+
+test('a natural-frequency run: the warning after the engine\'s, held to its rule, and said in words of its own',async()=>{
+ const M=await import(root+'workspace-cad-modes.mjs');
+ const r=R.modes;
+ assert.deepEqual(r.values.warnings.map(w=>w.code),['W-P1-LOCKING','W-SEPARATED-COARSE']);
+ assert.equal(M.isCadModesRecord(r),true);
+ const bare=structuredClone(r);bare.values.warnings.pop();
+ assert.equal(M.isCadModesRecord(bare),true,'without it');
+ const change=(f)=>{const x=structuredClone(r);f(x.values.warnings);return M.isCadModesRecord(x);};
+ assert.equal(change(w=>w.reverse()),false,'before the engine\'s warning');
+ assert.equal(change(w=>{w[1].params.share=0.1;}),false,'a tenth or less');
+ assert.equal(change(w=>{w[1].params.pair='~body6|body9';}),false,'a pair not separated');
+ assert.equal(change(w=>{delete w[1].params;}),false,'no params');
+ assert.equal(change(w=>{w.push(structuredClone(w[1]));}),false,'the same pair twice');
+ const notes=M.modesResultNotes(r,b=>b==='body3'?'Base':b);
+ assert.deepEqual(notes.filter(n=>n.warn&&/^(warning|separated):/.test(n.key)).map(n=>n.key),['warning:W-P1-LOCKING','separated:~body3|body6']);
+ const n=notes.find(x=>x.key==='separated:~body3|body6');
+ assert.equal(n.en,'The separated pair Base · body6: on 100 % of its touching area the mesh is too coarse to show the two bodies apart, so there they are not apart in this run. Give the touching faces a smaller mesh size and run again.');
+ assert.match(n.ko,/^분리 쌍 Base · body6: 맞닿은 면적 가운데 100 %에서 /);
+ assert.equal(notes.some(x=>/W-SEPARATED-COARSE/.test(x.en)),false,'not also as a solver warning in English');
+});
