@@ -930,12 +930,16 @@ UW, 2026-12-24, version 2 and its review) names that case; it changes no result.
     10 of 12 placements, a bar of one cell through a block in 6 of 18 (6 of 19 as a pair).
   - V2: two beams 100 x 10 x 10 mm in 20 mm cells crossing at right angles, the upper one falling at 1 m/s, still
     warn; so does SC8(a).
-  - **When the plates meet node on face, nothing is said.** If a node of one body lies on the other's face where
-    they cross (XW1 at offset 0), that node pairs, the edges at it are not checked, and the bodies can sink 1.4 to
-    1.8 mm (35 to 45 % of the 4 mm plates) into each other carried by the pairs, without a warning. Look at the
-    penetration the result reports: `minimum_gap` (and, in the simcase kind, `W-PENETRATION` at 5 % of the
-    smallest contact edge). A penetration of a fair share of a cell means the penalty is too soft for the impact:
-    raise `contact_penalty_factor` and compare.
+  - **When the plates meet node on face, the contact holds them.** If a node of one body lies on the other's face
+    where they cross (XW1 at offset 0), that node pairs and the edges at it are not checked. The pairs hold: the true
+    overlap stays at 0 to 0.14 mm, any node or point along an edge of one plate inside the other. With contact
+    switched off the same plates overlap by 2.0 mm, so the measure does see a passage.
+  - **Corrected 2027-01-02: the old record was a wrong measure.** Until then this page said the plates at offset 0
+    sink 1.4 to 1.8 mm into each other without a warning. That number was the lowest node of the upper plate
+    anywhere. It lies 20 to 40 mm to the side of the 4 mm lower plate, where the upper plate bends down around the
+    contact line, and it is inside nothing. Measured properly, the true overlap is 0 to 0.14 mm and the deepest
+    pair 0.04 to 0.21 mm. Even counting the edges at the paired nodes, none would warn: their deepest point is at
+    0.07 to 0.21 of the limit. So no check of those edges was added.
   - **Cost.** The check runs at each output, and is left out while twice the largest nodal motion since the last
     check stays below that check's margin to `DEPTH` (the pair status unchanged): a point between the samples lies
     at most a quarter of its chord deeper than the nearest sample. On D1 at 40 cells that halves it, 9 % to 4 % of
@@ -953,7 +957,7 @@ UW, 2026-12-24, version 2 and its review) names that case; it changes no result.
 
 | | case | criterion | result |
 |---|---|---|---|
-| XW1 | two plates 40 × 40 × 4 mm one element thick crossing at right angles, the upper falling at 1 m/s; 1, 2 and 4 cells across, the crossing 0, 0.25, 0.5 and 0.75 of a cell off a node line; as a pair and as self-contact | all 24 warn before the plates have passed by 2 mm | 18 warn, at 1.1 to 1.2 ms. **Registered, not met**: the 6 at offset 0, where a node line of each plate lies on the other's face: those nodes pair, the edges at them are not checked, and the plates go 1.4 to 1.8 mm into each other carried by the pairs |
+| XW1 | two plates 40 × 40 × 4 mm one element thick crossing at right angles, the upper falling at 1 m/s; 1, 2 and 4 cells across, the crossing 0, 0.25, 0.5 and 0.75 of a cell off a node line; as a pair and as self-contact | all 24 warn before the plates have passed by 2 mm | met, read with the true overlap (corrected 2027-01-02). 18 warn, at 1.1 to 1.2 ms, with a true overlap of 2.0 mm at the end. The 6 at offset 0 do not pass: a node line of each plate lies on the other's face, those nodes pair and hold, and the true overlap is 0 to 0.14 mm, so the silence is right. Recorded before as failing, with the plates going 1.4 to 1.8 mm into each other: that was the upper plate's lowest node beside the lower plate (above). Over the lower plate's footprint the upper plate's lowest node lies 0.88 to 1.01 mm below the lower plate's first top, because the lower plate gives way under the load; it is inside nothing |
 | XW2 | a square bar of one cell (5 mm, 10 cells long) at 1 m/s into a block 30 mm in 6³ cells, 20 seeded placements, as a pair and as self-contact | every run that starts warns before the tip has passed 5 mm | **registered, not met as a test of the warning**: contact stops the bar in all 40 runs (its tip stays 0.7 to 1.5 mm above the block), so nothing passes and the silence is right. Post hoc: a bar 3 × 3 mm of one element along its 50 mm standing through the block with both ends outside, moving sideways, warns in 40 of 40 runs (the check before XW also: 40 of 40) |
 | XW3 | (a) the pair tests D1 to D7, D3, the tipping and table cases, V1; (b) SC1 to SC9 and HO; (c) the review's correct runs: coarse/fine at cell ratios 5 and 8, above and below; drops of a 4³-cell cube flat, at 45, 80 and 88 degrees, tilted 3 and 2 degrees and on a corner; slides over an edge and side-on; three loose sheets pressed together; a sheet's bent corner | silent; the bent corner silent unless a run at twice the cells shows a bent skin node inside the flat part deeper than 0.25 of the reference length | (a) silent; (c) silent, pair and self-contact; the bent corner warns, and at 24 cells a bent node lies 0.73 mm inside the flat part (above 0.375 mm): the warning is right. **Registered, not met** for (b): SC3(e), dished and domed, warns at 33 and 35 outputs (its coarse face's edges lie 1.35 mm inside the fine block, a contact pressed deeper than a fine cell on purpose), and SC5(b) at one output before its stop (the arms passing through each other) |
 | XW4 | V2 and SC8(a) | still warn | warn |
@@ -1068,7 +1072,7 @@ beside two or three other runs on four cores.
 | D6 | a block sliding at 1 m/s on a block on a frictionless plane, mu = 0.3, body force 100 m/s^2 | D_f within 2 % of m_r v0^2/2; mean deceleration within 3 % of mu N/m_r; energy ≤ 1e-3; horizontal momentum | +0.33 %, −0.25 %, 4.5e-4, 1.7e-15 |
 | D7 | D1 at 40 cells mid-contact: the estimate against the finite-difference tangent with the pair springs | Δt_est ≤ Δt_true and ≥ 0.4 Δt_true; bounded at 0.99, growing at 1.01; the step used reported | 0.78; bounded, growing; used 0.19 |
 | D7-t | a plate one element thick struck by a block, both plate faces paired | no node through, no pair with the far face; driven through, a named stop | met; stopped by name at 0.017 m in a 0.02 m plate |
-| D8 | a rigid sphere smaller than the faces (0.1 m cube, 0.05 m cells, R = 0.02 m pressed 0.02 m) | a: the force within 25 % of the node-resolved mesh (0.05/8 m cells); b: no ContactResolutionWarning | a: **registered, not met**, 2,693 N against 913 N; b: met (faces are checked; the warning is removed) |
+| D8 | a rigid sphere smaller than the faces (0.1 m cube, 0.05 m cells, R = 0.02 m pressed 0.02 m) | a: the force within 25 % of the node-resolved mesh (0.05/8 m cells); b: no ContactResolutionWarning | a: **registered, not met**, 2,693 N against 913 N; b: the setup-time size warning this meant is gone (faces are checked). **Registered, not met** as written: a ContactResolutionWarning does fire, once, on the sphere's tag. It is the run-time patch warning added later (a curved patch below about five nodes across), and it is right here: the force is 2.9 times the resolved one (corrected 2027-01-02; this row said before that the warning was removed) |
 | D9 | the search: a against brute force; b candidates per triangle from 2e3 to 1.3e5 triangles; c a static press at p/E = 0.05 | a exact; b ≤ 1.1 times; c no pair lost while penetrating, force within 1 % of p A | exact; 0.995 (9.77 to 9.72); 0 lost, −0.031 % |
 | D10 | the elastic and rigid-contact paths | bit-identical; the rigid-contact tests pass unchanged except D8's case | the digest of a contact bar and two hyperelastic cubes is unchanged; tests pass |
 | D11 | seven injected defects | each caught by its criterion | five caught; **registered, not met** for (d) and (f), below |
@@ -1279,7 +1283,7 @@ contact = {("skin", "skin"): ed.SurfacePair3D()}
   the nearest taken before the facing test (SC3(e)); the area over the whole skin (SC2); the element-neighbour
   rule left out (SC3, the blade). **Not caught**: no
   one-ring exclusion, since a node does not look toward its own triangles and the facing test leaves them out too.
-- **Limits.** No edge-to-edge self-contact; a crossing between the nodes is named by `EdgeCrossingWarning` (above), except at a node that pairs (XW1, registered, not met). A node does not pair with a triangle
+- **Limits.** No edge-to-edge self-contact; a crossing between the nodes is named by `EdgeCrossingWarning` (above); the edges at a node that pairs are not checked, and XW1 found no passage there. A node does not pair with a triangle
   that contains it, nor with one it does not look toward (-n_v . n_T below 0.05): the flanks of a fold sharper than
   a cell at a vertex, or of a notch that meets at its root, are not seen. The facing and beside tolerances are
   fixed numbers, set on the cases above. Next to the root of a fold the element holding a node can share a
@@ -1510,7 +1514,7 @@ Post hoc, after the first review:
 - **Contact** is node-to-surface penalty contact with prescribed rigid planes and spheres, and two-pass
   node-to-face penalty contact between declared pairs of face tags (deformable bodies, above). Self-contact
   (below) leaves out what its node's own faces do not look toward. There is no edge-to-edge contact (two crossing edges with no node inside a face pass each other without
-  force; a deep crossing is named, above, except at a node that pairs), no mortar formulation, no triangulated or rotating rigid surfaces, no free rigid impactor and no
+  force; a deep crossing is named, above; the edges at a node that pairs are not checked), no mortar formulation, no triangulated or rotating rigid surfaces, no free rigid impactor and no
   adhesion. Between unlike meshes the interface traction is not exact (up to 6.4 % in the patch test, above).
   Only the declared tags are searched: a body that slides in sideways past the rim of the other tag is never
   found (a review: no force, a final overlap of 8 × 6 mm). Tag every face that can touch. A node of one body found

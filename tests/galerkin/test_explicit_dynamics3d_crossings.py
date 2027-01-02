@@ -29,10 +29,16 @@ def test_xw1_x_plates_crossing_between_their_nodes_warn(mode, cells, offset):
 @pytest.mark.parametrize("mode", ["pair", "self"])
 @pytest.mark.parametrize("cells", [1, 2, 4])
 def test_xw1_at_offset_zero_the_plates_pair_and_stay_silent(mode, cells):
-    # registered, not met (the page): at offset 0 a node line of each plate lies on the other's face, its nodes
-    # pair and the edges at them are not checked; the plates go 1.4 to 1.8 mm into each other carried by pairs
+    # at offset 0 a node line of each plate lies on the other's face, its nodes pair and hold: the true overlap stays
+    # small, so the silence is right (corrected 2027-01-02: the 1.4 to 1.8 mm recorded before was the upper plate's
+    # lowest node beside the lower plate, inside nothing)
     r = xc.x_plates(cells, 0.0, mode)
-    assert not r["warned"] and 1e-3 < r["passed"] < 2e-3
+    assert not r["warned"] and r["overlap"] < 2e-4 and r["passed_anywhere"] > 1e-3
+
+
+def test_xw1_the_true_overlap_sees_plates_that_pass_with_contact_off():
+    r = xc.x_plates(2, 0.0, "none")
+    assert r["overlap"] > 1.9e-3
 
 
 @pytest.mark.parametrize("mode", ["pair", "self"])

@@ -56,7 +56,10 @@ def _run(mesh, contact, v0, time, held=(), keep=False, **extra):
 
 
 def _as(mode, mesh, tags):
-    """The mesh and contact for mode "pair" (tags (a faces, b faces)) or "self" (one tag over the skin)."""
+    """The mesh and contact for mode "pair" (tags (a faces, b faces)), "self" (one tag over the skin) or "none" (no
+    contact: the bodies pass through each other)."""
+    if mode == "none":
+        return mesh, None
     if mode == "self":
         return skin_mesh(mesh.nodes, mesh.tets), {("skin", "skin"): ed.SurfacePair3D()}
     a, b = tags
@@ -74,11 +77,47 @@ def _skins(mesh, offsets):
 
 # -- XW1: X plates --------------------------------------------------------------------------------------------------
 
+def true_overlap(mesh, x, samples=9):
+    """The deepest point of either body inside the other at x: its nodes and points along its edges (samples per
+    edge, the ends included), each inside an element of the other body, measured to that body's exterior faces.
+    Crossing plates can pass through each other with no node inside, so the edges count too. Written apart from the
+    engine (explicit_overlap_cases' point-in-element and point-to-triangle)."""
+    import explicit_overlap_cases as oc
+    label = oc.bodies(mesh)
+    tets = np.asarray(mesh.tets)
+    owner = label[tets[:, 0]]
+    deepest = 0.0
+    for b in range(label.max() + 1):
+        t = tets[owner == b]
+        faces, _ = oc.exterior(t)
+        corners = x[t]
+        minv = np.linalg.inv(np.stack([corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0],
+                                       corners[:, 3] - corners[:, 0]], axis=2))
+        other = tets[owner != b]
+        edges = np.unique(np.sort(np.concatenate([other[:, [i, j]] for i in range(4) for j in range(i + 1, 4)]), axis=1),
+                          axis=0)
+        w = np.linspace(0.0, 1.0, samples)
+        points = (x[edges[:, 0]][:, None, :]*(1 - w)[None, :, None] + x[edges[:, 1]][:, None, :]*w[None, :, None])
+        points = points.reshape(-1, 3)
+        lo, hi = corners.reshape(-1, 3).min(axis=0), corners.reshape(-1, 3).max(axis=0)
+        points = points[np.all((points > lo) & (points < hi), axis=1)]
+        for p in points:
+            lam = np.einsum("tij,tj->ti", minv, p - corners[:, 0])
+            bary = np.concatenate([1 - lam.sum(axis=1, keepdims=True), lam], axis=1)
+            if np.any(np.all(bary > -1e-12, axis=1)):
+                d = float(np.min(oc.point_triangle_distance(p, x[faces[:, 0]], x[faces[:, 1]], x[faces[:, 2]])))
+                deepest = max(deepest, d)
+    return deepest
+
+
 def x_plates(cells, offset, mode, gap=1e-4, outputs=22):
     """XW1: two plates 40 x 40 x 4 mm one element thick crossing at right angles: the lower in the xz plane
     (x 0..40, y -2..2, z 0..40, held at z = 0), the upper in the yz plane above it, falling at 1 m/s; cells across
     each plate's width and height; the crossing moved by offset of a cell in x and in y. Warns before the plates
-    have passed by half their thickness (2 mm)?"""
+    have passed by half their thickness (2 mm)? mode "none" runs them with no contact. Measured at the end:
+    passed, how far the upper plate's lowest node over the lower plate's footprint lies below its top; overlap, the
+    true overlap of the two (true_overlap); and, as recorded before 2027-01-02, passed_anywhere, the lowest upper
+    node anywhere, which also counts the upper plate bending down beside the lower one."""
     h = 0.04/cells
     lower = box_mesh(0.04, 0.004, 0.04, cells, 1, cells)
     upper = box_mesh(0.004, 0.04, 0.04, 1, cells, cells)
@@ -96,8 +135,12 @@ def x_plates(cells, offset, mode, gap=1e-4, outputs=22):
     out = _run(m, contact, v0, np.linspace(0.0, end, outputs), held, keep=True)
     r = out.pop("result")
     if r is not None:
-        # how far the upper plate's bottom went below the lower plate's top at the end (a passage if > 0)
-        out["passed"] = float(0.04 - np.min(mesh.nodes[offs[1]:, 2] + r.displacement[-1, offs[1]:, 2]))
+        x = mesh.nodes + r.displacement[-1]
+        upper = x[offs[1]:]
+        over = (np.abs(upper[:, 1]) <= 0.002) & (upper[:, 0] >= 0.0) & (upper[:, 0] <= 0.04)
+        out["passed"] = float(0.04 - np.min(upper[over, 2])) if over.any() else float("nan")
+        out["passed_anywhere"] = float(0.04 - np.min(upper[:, 2]))
+        out["overlap"] = true_overlap(mesh, x)
     return out
 
 

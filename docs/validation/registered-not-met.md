@@ -1337,10 +1337,6 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "an exterior node lies on its own body's surface, so its depth there is 0"
   - **Next action:** not documented
   - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "own body included is not caught"
-- **Item** ([Use and refusals](../packages/galerkin/explicit_dynamics3d.md#use-and-refusals)): XW1; case: two plates 40 × 40 × 4 mm one element thick crossing at right angles, the upper falling at 1 m/s; 1, 2 and 4 cells across, the crossing 0, 0.25, 0.5 and 0.75 of a cell off a node line; as a pair and as self-contact; criterion: all 24 warn before the plates have passed by 2 mm; result: 18 warn, at 1.1 to 1.2 ms. **Registered, not met**: the 6 at offset 0, where a node line of each plate lies on the other's face: those nodes pair, the edges at them are not checked, and the plates go 1.4 to 1.8 mm into each other carried by the pairs
-  - **Cause:** "those nodes pair, the edges at them are not checked"
-  - **Next action:** not documented
-  - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "the 6 at offset 0"
 - **Item** ([Use and refusals](../packages/galerkin/explicit_dynamics3d.md#use-and-refusals)): XW2; case: a square bar of one cell (5 mm, 10 cells long) at 1 m/s into a block 30 mm in 6³ cells, 20 seeded placements, as a pair and as self-contact; criterion: every run that starts warns before the tip has passed 5 mm; result: **registered, not met as a test of the warning**: contact stops the bar in all 40 runs (its tip stays 0.7 to 1.5 mm above the block), so nothing passes and the silence is right. Post hoc: a bar 3 × 3 mm of one element along its 50 mm standing through the block with both ends outside, moving sideways, warns in 40 of 40 runs (the check before XW also: 40 of 40)
   - **Cause:** "contact stops the bar in all 40 runs"
   - **Next action:** not documented
@@ -1361,9 +1357,9 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "the half-weight passes load the other side at interpolated points, which is not the exact load"
   - **Next action:** "Next: a mortar formulation is the remedy the literature gives (Puso and Laursen 2004); it is not planned now."
   - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "6.39 %"
-- **Item** ([Validation of contact between deformable bodies](../packages/galerkin/explicit_dynamics3d.md#validation-of-contact-between-deformable-bodies)): D8; Check: a rigid sphere smaller than the faces (0.1 m cube, 0.05 m cells, R = 0.02 m pressed 0.02 m); Criterion: a: the force within 25 % of the node-resolved mesh (0.05/8 m cells); b: no ContactResolutionWarning; Measured: a: **registered, not met**, 2,693 N against 913 N; b: met (faces are checked; the warning is removed)
-  - **Cause:** "one face point carries the whole indentation"
-  - **Next action:** "Next: refine the faces to edges of at most half the radius, as Limits says."
+- **Item** ([Validation of contact between deformable bodies](../packages/galerkin/explicit_dynamics3d.md#validation-of-contact-between-deformable-bodies)): D8; Check: a rigid sphere smaller than the faces (0.1 m cube, 0.05 m cells, R = 0.02 m pressed 0.02 m); Criterion: a: the force within 25 % of the node-resolved mesh (0.05/8 m cells); b: no ContactResolutionWarning; Measured: a: **registered, not met**, 2,693 N against 913 N; b: the setup-time size warning this meant is gone (faces are checked). **Registered, not met** as written: a ContactResolutionWarning does fire, once, on the sphere's tag. It is the run-time patch warning added later (a curved patch below about five nodes across), and it is right here: the force is 2.9 times the resolved one (corrected 2027-01-02; this row said before that the warning was removed)
+  - **Cause:** "a ContactResolutionWarning does fire, once, on the sphere's tag"
+  - **Next action:** not documented
   - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "2,693 N against 913 N"
 - **Item** ([Validation of contact between deformable bodies](../packages/galerkin/explicit_dynamics3d.md#validation-of-contact-between-deformable-bodies)): D11; Check: seven injected defects; Criterion: each caught by its criterion; Measured: five caught; **registered, not met** for (d) and (f), below
   - **Cause:** "without the pair term the injected run's step is not cut, and at D7's instant no pair is closed, so D7 sees only the element bound"
@@ -1401,10 +1397,6 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "the beams' far ends are 50 mm apart in x and in y, which a straight post cannot join"
   - **Next action:** not documented
   - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "not built"
-- **Item** ([Self-contact](../packages/galerkin/explicit_dynamics3d.md#self-contact)): - **Limits.** No edge-to-edge self-contact; a crossing between the nodes is named by `EdgeCrossingWarning` (above), except at a node that pairs (XW1, registered, not met). A node does not pair with a triangle that contains it, nor with one it does not look toward (-n_v . n_T below 0.05): the flanks of a fold sharper than a cell at a vertex, or of a notch that meets at its root, are not seen. The facing and beside tolerances are fixed numbers, set on the cases above. Next to the root of a fold the element holding a node can share a vertex with the node's own neighbours, and then the nearest of them may be taken.
-  - **Cause:** not documented
-  - **Next action:** not documented
-  - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "except at a node that pairs"
 - **Item** ([Validation of bulk viscosity](../packages/galerkin/explicit_dynamics3d.md#validation-of-bulk-viscosity)): BV2; Check: 400 m/s, 100, 200, 400 cells; Bound: within 3 % on 400 cells; errors decreasing; Result: **registered, not met**: +13.4, +5.8, +3.44 % (decreasing); without the option +29.7, +17.0, +10.1 %
   - **Cause:** "The error on 400 cells is 3.44 % against 3 %, and the front is 7 cells wide: the defaults widen it more than registered."
   - **Next action:** not documented
