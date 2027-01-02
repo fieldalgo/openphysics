@@ -1513,10 +1513,8 @@ def _solve(doc, mesh, route, built, t_mesh, verbose, direct=True, element_source
     conductivity_resolution.flag(doc, solver_mesh, kwargs, solution.temperature, _region_materials(doc, solver_mesh))
     from . import convection_corner
     convection_corner.flag(doc, solver_mesh, kwargs, solution.temperature)
-    if checked and element_source is None:                # a coupled source is its chain's to check
-        from . import heat_resolution3d
-        heat_resolution3d.flag(doc, solver_mesh, kwargs, solution.temperature, prescribed_faces(doc, mesh, built),
-                               dict(entry.get("prescribed_temperature") or {}), entry.get("check_resolution", True))
+    if checked and not looped:                            # a loop is told once, when it has converged (``_coupling_settled``)
+        _check_resolution(doc, mesh, solver_mesh, built, kwargs, solution.temperature)
     result = Thermal3DRunResult(doc, mesh, solution, route, kwargs, by_key,
                                 {"mesh": t_mesh, "solve": t_solve}, built)
     result.look_at_contacts = contact if looped else None
@@ -1531,6 +1529,15 @@ def _solve(doc, mesh, route, built, t_mesh, verbose, direct=True, element_source
     _finish(doc, result, printed, verbose, lambda d, m, b, direct: _solve(d, m, route, b, 0.0, False, direct, checked=False))
     result.summary()                    # validate complete output even without saving raw fields
     return result
+
+
+def _check_resolution(doc, mesh, solver_mesh, built, kwargs, temperature) -> None:
+    """``W-HEAT-RESOLUTION`` of a solve: its heat source may be written or one per element, which a coupling brought."""
+    from . import heat_resolution3d
+    name, _authored = doc.sole_physics()
+    entry = doc.si["physics"][name]
+    heat_resolution3d.flag(doc, solver_mesh, kwargs, temperature, prescribed_faces(doc, mesh, built),
+                           dict(entry.get("prescribed_temperature") or {}), entry.get("check_resolution", True))
 
 
 def _flag_coupled_source(doc, mesh, solver_mesh, built, kwargs, temperature, looped=False) -> None:
@@ -1608,9 +1615,18 @@ def _coupling_solve(state, inputs, verbose):
                                          unit="K", name="temperature")}
 
 
-def _coupling_settled(result, feeding, history, tolerance, relaxation):
-    """The heat of the last iteration over contacts without an area, told once for the loop."""
-    result.look_at_contacts(result.doc)
+def _coupling_settled(result, _feeding, _history, _tolerance, _relaxation):
+    """What the last heat solve of a converged loop shows, told once: heat over contacts without an area, then
+    ``W-HEAT-RESOLUTION``, which says nothing beside it."""
+    doc = result.doc
+    result.look_at_contacts(doc)
+    _name, entry = doc.sole_physics()
+    groups = {key: words for key, words in NATURAL_KEYS.items() if entry.get(key)}
+    solver_mesh = result.mesh
+    if groups:
+        from . import thermal3d_natural
+        solver_mesh, _claims = thermal3d_natural.natural(doc, result.mesh, result.built, groups=groups)
+    _check_resolution(doc, result.mesh, solver_mesh, result.built, result.inputs, result.temperature)
 
 
 def _coupling_check(view, name, coupled, materials):
@@ -1633,8 +1649,7 @@ def _coupling():
                         outputs=frozenset({"temperature"}),
                         # the heat of a current is not relaxed in a loop: the temperature is, so that the heat solve
                         # is always given the heat of the last electric solve
-                        as_sent=frozenset({"heat_source_density"}), start=_coupling_start,
-                        settled=_coupling_settled)
+                        as_sent=frozenset({"heat_source_density"}), start=_coupling_start, settled=_coupling_settled)
 
 
 def _finish(doc, result, printed, verbose, again):

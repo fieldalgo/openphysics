@@ -86,6 +86,15 @@ document's materials, as written, are checked once more for properties that no o
 electrical conductivity and a plastic's thermal conductivity warns as its `joule.steady2d` document does.
 [Tests](../../../tests/simcase/test_multiphysics_material_pair.py).
 
+Nor can a view see that one of its temperatures does not fit those of the others. So the temperatures of the whole document
+are compared once more (`W-CELSIUS-AS-KELVIN`, by the [rule of a single-physics document](document_format.md#cross-checks-and-the-extent-line)):
+a stress-free temperature of `27 K` beside walls at 300 K warns at its path, once. An `accept` beside the value is read.
+
+A heat entry whose solids pass 4000 K leaves the note `I-VERY-HOT`, as the heat document of its own does, with the key of the entry
+whose current heats it (`physics.dc.prescribed_electric_potential`). It comes once, at the heat entry and not again at the structure,
+in a loop, a transient study and a sweep too. `thermal.conjugate2d` and `thermal.conjugate3d` give none, here as alone: check the
+temperature of a cooled part yourself. [Tests](../../../tests/simcase/test_multiphysics_missing_warnings.py).
+
 Physics names are identifiers (letters, digits and `_`). The coupled types are
 `electric.steady2d`, `thermal.steady2d`, `thermal.conjugate2d`, `mechanics.thermoelastic2d` and `em.modes2d` on 2D
 regions, and `electric.steady3d`, `thermal.steady3d`, `thermal.transient3d`, `thermal.conjugate3d` and `mechanics.thermoelastic3d` on one
@@ -244,6 +253,13 @@ every tetrahedron; nothing is interpolated.
   has, convection and a heat flux: the edges on a face with `radiation`, `natural_convection` or
   `enclosure_radiation` are left out of it, and it is not made where `thermal_conductivity` has a
   value for each direction.
+- Where that check says nothing, the heat entry is solved once more on quadratic elements, as a `thermal.steady3d` document is:
+  `W-HEAT-RESOLUTION` at `physics.<heat>` where the highest or lowest temperature, of the body or of a region, is more than 3.5 % off, as under a
+  small chip on a board that conducts badly. It gives the numbers of the document with the same heat written out. Its
+  [limits](thermal_steady3d.md#mesh-check) are the same: no check with radiation, natural convection or a conductivity by direction
+  (`I-HEAT-RESOLUTION-SKIPPED`), nor above 90,000 tetrahedra (`W-CHECK-FAILED`). `check_resolution: false` in the heat entry turns it
+  off. A loop is checked once, on its last solve. The heat of a [transient study](#a-current-switched-on-and-off) and of a
+  part that a fluid cools are not checked, as alone.
 
 ```sh
 simcase validate examples/simcase/multiphysics_joule_thermoelastic_bar3d.json
@@ -319,7 +335,7 @@ it is solved once, with the temperature the loop ended at. In the document of th
   differs from the heat result's temperature by at most the loop's tolerance.
 - **Warnings** are those of the entries' own kinds and, each of the last solve, those a `joule.steady3d` document of the
   same problem gives for its current and heat together: `W-SOURCE-RESOLUTION`, `W-CONDUCTIVITY-RESOLUTION` and `W-THERMAL-RUNAWAY` (at
-  `physics.<dc>.prescribed_electric_potential`). The last is checked once, when the loop has converged. It is not
+  `physics.<dc>.prescribed_electric_potential`). The heat entry adds `W-HEAT-RESOLUTION`, once. The runaway is checked once, when the loop has converged. It is not
   made with `radiation`, `natural_convection` or `enclosure_radiation`, or with a thermal conductivity by direction.
 
 ### No steady state (thermal runaway)

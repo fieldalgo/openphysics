@@ -575,6 +575,12 @@ def cross_checks(result, doc) -> None:
             result.diagnostics.append(_accepted(result, owner, d))
 
 
+def celsius_as_kelvin(result) -> list[Diagnostic]:
+    """``W-CELSIUS-AS-KELVIN`` of a whole document, each with the reason of an ``accept`` beside its value."""
+    return [_accepted(result, d.path.removesuffix(".value"), _accepted(result, d.path, d))
+            for d in _celsius_as_kelvin(result)]
+
+
 def _kind_owned_celsius(result) -> set:
     """Paths where a phase-change kind gave its own ``W-CELSIUS-AS-KELVIN`` (below 150 K, whatever the other
     temperatures are): the document-wide rule adds none there, so that each path has one. Other kinds keep the rule

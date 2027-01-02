@@ -315,7 +315,7 @@ def run(doc, verbose=True, *, on_event=None, on_result=None):
     """Solve a validated transient document: a ``multiphysics.MultiphysicsRunResult`` whose results are histories."""
     from .engine_warnings import collecting
     from .multiphysics import MultiphysicsRunResult, _edges, _merge_diagnostics, solve_order
-    from . import transient_chain_results as results_
+    from . import transient_chain_results as results_, very_hot
     log, results, timings = [], {}, {}
     emit = on_event if on_event is not None else (lambda event: None)
     hand = on_result if on_result is not None else (lambda name, result: None)
@@ -341,6 +341,7 @@ def run(doc, verbose=True, *, on_event=None, on_result=None):
         log.extend(f"  {line}" for line in result.log)
         if verbose:
             print("\n".join(f"  {line}" for line in result.log))
+        very_hot.note_member(doc, name, result)
         hand(name, result)
         if loop is None or name not in group:            # the members of a loop are told by its own events
             emit({"event": "physics_finished", "physics": name, "seconds": seconds})

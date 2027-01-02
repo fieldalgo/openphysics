@@ -46,9 +46,25 @@ def note(result) -> None:
         flag(doc, lambda: _temperature(result))
 
 
-def flag(doc, temperature) -> None:
+def note_member(doc, name, result) -> None:
+    """``flag`` for the solved entry ``name`` of a multiphysics document ``doc``, on the entry's own document: once, where the
+    heat is solved (a structure that takes its temperature from another entry repeats nothing). What heats the body may
+    stand in the entry a coupling comes from."""
+    own = getattr(result, "doc", None)
+    couplings = [c for c in (doc.si.get("couplings") or {}).values() if c["to"].partition(".")[0] == name]
+    if getattr(own, "si", None) is None or any(c["to"].partition(".")[2] == "temperature" for c in couplings) or \
+            any(d.code == CODE for d in own.diagnostics):
+        return
+    physics = doc.si["physics"]
+    feeding = dict.fromkeys(c["from"].partition(".")[0] for c in couplings)
+    flag(own, lambda: _temperature(result), physics,
+         [f"physics.{other}.{key}" for other in feeding for key in SOURCES if physics[other].get(key)])
+
+
+def flag(doc, temperature, given=None, carried=()) -> None:
     """Add ``I-VERY-HOT`` to ``doc`` when the hottest of its solved ``temperature`` (K; an array, or a function that gives it
-    or None) is above ``LIMIT`` at any time, and no temperature that the document gives is."""
+    or None) is above ``LIMIT`` at any time, and no temperature that the document gives is. For an entry of a multiphysics
+    document, ``given`` is the physics of that whole document and ``carried`` the paths of what heats it through a coupling."""
     physics = doc.si.get("physics")
     if not isinstance(physics, dict) or len(physics) != 1:
         return
@@ -60,10 +76,10 @@ def flag(doc, temperature) -> None:
     if temperature is None or temperature.size == 0:
         return
     hottest = float(np.max(temperature))
-    if not hottest > LIMIT or _given(physics) > LIMIT:
+    if not hottest > LIMIT or _given(physics if given is None else given) > LIMIT:
         return
     from physmat.units import Diagnostic
-    sources = [key for key in SOURCES if entry.get(key)]
+    sources = [key for key in SOURCES if entry.get(key)] + list(carried)
     size = f"{hottest:.3g}" if hottest >= 1e6 else f"{hottest:,.0f}"
     doc.diagnostics.append(Diagnostic(CODE, f"physics.{name}", (
         f"the hottest temperature is {size} K: almost no solid stays solid there (tungsten melts at 3695 K). Check the size and the unit of "
