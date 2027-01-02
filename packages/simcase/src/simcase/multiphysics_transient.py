@@ -342,7 +342,8 @@ def run(doc, verbose=True, *, on_event=None, on_result=None):
         if verbose:
             print("\n".join(f"  {line}" for line in result.log))
         hand(name, result)
-        emit({"event": "physics_finished", "physics": name, "seconds": seconds})
+        if loop is None or name not in group:            # the members of a loop are told by its own events
+            emit({"event": "physics_finished", "physics": name, "seconds": seconds})
     fed = dc is not None and any(e.source == dc and e.target == heat for e in edges)
     emit({"event": "loop_started", "physics": list(group)} if loop else {"event": "physics_started", "physics": dc if fed else heat})
     chosen = doc.si["study"].get(STRUCTURE_TIME, doc.si["study"]["time"])
@@ -361,7 +362,6 @@ def run(doc, verbose=True, *, on_event=None, on_result=None):
         heated, electric, found = _solve_heat(doc, heat, state, heat_doc, current, edges, loop, records, say, emit)
     if loop is not None:
         loops.append(_loop_record(loop, group, found))
-        emit({"event": "loop_finished", "physics": list(group), "iterations": loops[0]["iterations"]})
     if electric is None and current is not None:         # the temperature alone sets the conductivity of every interval
         (back,) = [e for e in edges if e.source == heat and e.target == dc]
         with collecting(doc.views[dc], dc):
@@ -369,12 +369,23 @@ def run(doc, verbose=True, *, on_event=None, on_result=None):
                 records.carry(back, state.mesh, np.asarray(T, dtype=float), "node", current.state)))
                 for a, b, T in zip(times[:-1].tolist(), times[1:].tolist(), np.asarray(heated.temperature)[1:])]
     spent = time.perf_counter() - t0
-    if current is not None:
+
+    def current_result():
         made = results_.electric_history(current, times, electric, None if found is None else found["iterations"],
                                          heated.temperature if current.follows else None)
         told(dc, made, current.seconds)
-    told(heat, heated, spent - (0.0 if current is None else current.seconds))
-    switches = () if current is None or current.window is None else tuple(current.window)
+
+    def heat_result():
+        told(heat, heated, spent - (0.0 if current is None else current.seconds))
+    first, second = (current_result, heat_result) if fed else (heat_result, current_result)
+    first()
+    if dc is not None:
+        if loop is None:
+            emit({"event": "physics_started", "physics": heat if fed else dc})
+        second()
+    if loop is not None:
+        emit({"event": "loop_finished", "physics": list(group), "iterations": loops[0]["iterations"]})
+    switches = tuple((current.window if fed else heat_doc.si["physics"][heat].get("heat_source_window")) or ())
     for name, solid in structures.items():
         emit({"event": "physics_started", "physics": name})
         t0 = time.perf_counter()

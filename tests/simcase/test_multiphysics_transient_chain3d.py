@@ -308,6 +308,15 @@ def test_radiation_without_a_loop_and_a_heat_of_its_own():
     assert current[1] < current[0] < cases.SIGMA * FIELD * cases.AREA
 
 
+def test_a_heat_source_with_a_window_of_its_own_makes_a_corner_too():
+    t = np.linspace(0, 6, 13)
+    document = cases.chain(t, h=0.005, structure_time=t)
+    del document["couplings"]["joule_heat"], document["physics"]["dc"], document["materials"]["bar"]["electrical_conductivity"]
+    document["physics"]["heat"].update(heat_source_density="1e7 W/m^3", heat_source_window=["0 s", "3 s"])
+    structure = solve(document).results["structure"]
+    assert structure.time[structure.peak()[1]] == 3.0 and structure.search.apex is None
+
+
 def test_the_folders_the_events_and_the_summary(tmp_path):
     events, handed = [], []
     result = solve(small(alpha=0.004, window=(0, 1), structure_time=[1, 2]), on_event=events.append,
@@ -315,6 +324,13 @@ def test_the_folders_the_events_and_the_summary(tmp_path):
     result.save(tmp_path)
     assert handed == ["dc", "heat", "structure"]
     assert [e["interval"] for e in events if e["event"] == "interval_finished"] == [1, 2]
+    assert [(e["event"], e["physics"]) for e in events if e["event"] != "interval_finished"] == [
+        ("loop_started", ["dc", "heat"]), ("loop_finished", ["dc", "heat"]), ("physics_started", "structure"),
+        ("physics_finished", "structure")]
+    events.clear()
+    solve(small(), on_event=events.append)
+    assert [(e["event"], e["physics"]) for e in events] == [(f"physics_{what}", name) for name in ("dc", "heat", "structure")
+                                                            for what in ("started", "finished")]
     top = json.loads((tmp_path / "summary.json").read_text())
     assert top["study"]["structure_time"] == {"unit": "s", "values": [1.0, 2.0]} and len(top["loops"][0]["iterations_per_interval"]) == 2
     for name, layout in (("dc", "electric.steady3d-history-v1"), ("heat", "thermal.transient3d-result-v2"),
@@ -347,8 +363,8 @@ def test_what_needs_no_temperature_is_refused_before_anything_is_solved(monkeypa
 
 
 def test_the_shipped_pulse():
-    """A copper strap between two walls, 2 s of 60 mV: the largest stress at the switch-off, and the push against a by-hand
-    E EXPANSION mean(theta) A within the few percent that the clamped ends add."""
+    """A copper strap between two walls, 2 s of 60 mV: the largest stress at the switch-off, and the push is
+    E EXPANSION mean(theta) A."""
     result = simcase.run(simcase.Document.load("examples/simcase/multiphysics_current_pulse3d.json"), verbose=False)
     heat, structure = result.results["heat"], result.results["structure"]
     _value, k, _tetrahedron = structure.peak()
@@ -357,6 +373,6 @@ def test_the_shipped_pulse():
     push = structure.reaction_force_by_support()["left"][k, 0]
     assert abs(push - 781.2) < 1
     rise = np.average(heat.temperature[k][heat.mesh.tets].mean(axis=1) - 300, weights=heat.mesh.volumes())
-    assert abs(push / (120e9 * 1.65e-5 * rise * 20e-6) - 1) < 0.02
+    assert abs(push / (120e9 * 1.65e-5 * rise * 20e-6) - 1) < 1e-3
     current = result.results["current"].inward_current()["left"]
     assert current[0] > current[24] > 1000 and np.all(current[25:] == 0)
