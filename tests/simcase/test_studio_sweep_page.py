@@ -434,16 +434,18 @@ def test_ds5_a_refused_point_says_why_and_the_next_is_solved(client):
 
 
 def test_every_point_shows_what_its_solve_was_told(client):
-    """A notched bar too coarse for its current, and two bars that touch along an edge: each point has the warning."""
+    """A notched bar too coarse for its current, and two bars that touch along an edge, over which the current and the heat
+    both pass: each point has the warning of each entry, once."""
     meshloom = pytest.importorskip("meshloom")
     if not meshloom.kernel_available():
         pytest.skip("meshloom's compiled kernel is not built in this environment")
 
     def box(name, material, x, y, z):
         return {"name": name, "type": "box", "material": material, **{f"{a}{e}": v for a, s in zip("xyz", (x, y, z)) for e, v in zip(("min", "max"), s)}}
-    for code, size, element, features in (
-            ("W-CURRENT-RESOLUTION", (6, 1, 2), "1 mm", [box("bar", "good", (0, 6), (0, 1), (0, 2)), box("cut", None, (2.5, 3.5), (0, 1), (0.4, 2))]),
-            ("W-CONTACT-WITHOUT-AREA", (2, 2, 0.25), "0.5 mm", [box("a", "good", (0, 1), (0, 1), (0, 0.25)), box("b", "good", (1, 2), (1, 2), (0, 0.25))])):
+    for code, paths, size, element, features in (
+            ("W-CURRENT-RESOLUTION", ["mesh.element_size"], (6, 1, 2), "1 mm", [box("bar", "good", (0, 6), (0, 1), (0, 2)), box("cut", None, (2.5, 3.5), (0, 1), (0.4, 2))]),
+            ("W-CONTACT-WITHOUT-AREA", ["physics.current.prescribed_electric_potential", "physics.heat"], (2, 2, 0.25), "0.5 mm",
+             [box("a", "good", (0, 1), (0, 1), (0, 0.25)), box("b", "good", (1, 2), (1, 2), (0, 0.25))])):
         text = json.dumps({
             "openphysics": "0.3/multiphysics.1", "name": code, "geometry": {"version": 1, "components": {"c": {
                 "length_unit": "mm", "dimension": "3d", "background": {"material": None}, "features": features,
@@ -458,7 +460,8 @@ def test_every_point_shows_what_its_solve_was_told(client):
         assert finished(client, run)["status"] == "done"
         for k in range(2):
             told = [d for d in client.get(f"/api/sweep/runs/{run}/points/{k}").json()["diagnostics"] if d["code"] == code]
-            assert len(told) == 1 and told[0]["severity"] == "warning" and told[0]["message"], (code, k)
+            assert sorted(d["path"] for d in told) == paths, (code, k)
+            assert all(d["severity"] == "warning" and d["message"] for d in told), (code, k)
 
 
 def test_ds5_a_value_the_reader_refuses_is_named_before_anything_is_solved(client):
