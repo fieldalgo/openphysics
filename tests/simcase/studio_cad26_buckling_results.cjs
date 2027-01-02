@@ -50,7 +50,7 @@ test('each factor in plain words, the stress beside it, and the notes under the 
  const place=B.bucklingResultNotes(R.plain,b=>b==='body3'?'Column':b).find(n=>n.key==='stress_place');
  assert.match(place.en,/^The stress beside each factor is the largest in the part at that load \(Column: near \(10, 0, 9\.624\) mm, at the edge of the face that bc11 holds\)\. At a held edge it may have no final value/);
  const y=B.bucklingResultNotes(R.yield).find(n=>n.key==='above_yield');
- assert.match(y.en,/^At the first buckling load body3 is stressed above its material's yield strength: .* is 106 MPa against 50 MPa, near \(10, 0, 9\.624\) mm\. It yields before it buckles, and the buckling factor is not its strength\. That place is at the edge of the face that bc11 holds/);
+ assert.match(y.en,/^At the first buckling load body3 is stressed above its material's yield strength: .* is 106 MPa against 50 MPa, near \(10, 0, 9\.624\) mm\. It may yield before it buckles, and the buckling factor is not its strength\. That place is at the edge of the face that bc11 holds/);
  assert.match(y.ko,/항복 강도를 넘습니다/);
  const below=B.bucklingResultNotes(R.below).find(n=>n.key==='below_load');
  assert.match(below.en,/^The part buckles under less than the loads given: the first factor is 0\.103/);
