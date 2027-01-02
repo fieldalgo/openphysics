@@ -27,6 +27,7 @@ docs/packages/simcase/conjugate_heat.md.
 
 from __future__ import annotations
 
+import inspect
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -34,6 +35,7 @@ from pathlib import Path
 import numpy as np
 
 from . import em_axisymmetric as common
+from . import _solve_store
 from . import flow2d
 from . import results_common, velocity_profile
 from . import shared_nodes
@@ -360,12 +362,21 @@ def flow_arguments(doc, fluid_mesh, region_materials, canonical=False):
     return kwargs, taken
 
 
-def solve_flow(model, fluid_mesh, kwargs):
+def _flow_solver(model):
     if model == FLOW_MODELS[0]:
         from galerkin.navier_stokes import solve_navier_stokes
-        return solve_navier_stokes(fluid_mesh, **kwargs)
+        return solve_navier_stokes
     from galerkin.stokes import solve_stokes
-    return solve_stokes(fluid_mesh, **kwargs)
+    return solve_stokes
+
+
+def solve_flow(model, fluid_mesh, kwargs):
+    """The flow of ``model`` on the fluid's mesh; in a sweep the last one again when all that the solver is given is the same, with
+    the settings it fills in itself."""
+    solver = _flow_solver(model)
+    filled = {p.name: p.default for p in inspect.signature(solver).parameters.values() if p.default is not p.empty}
+    mesh = {name: item for name, item in vars(fluid_mesh).items() if not name.startswith("_")}
+    return _solve_store.once("flow", (model, mesh, kwargs, filled), lambda: solver(fluid_mesh, **kwargs))
 
 
 def _ordered(mapping, canonical):
@@ -1298,9 +1309,45 @@ def summary_text(doc) -> str:
             "pressure drop, cell Peclet number")
 
 
+def _coupling_prepare(doc, name):
+    from types import SimpleNamespace
+    return SimpleNamespace(view=doc.views[name], mesh=None, triangle_regions=None)               # nothing comes in
+
+
+def _coupling_solve(state, _inputs, verbose):
+    """The view's solve, as a single run does it. The ``temperature`` output is the node temperature (K) on the solid part of the
+    mesh: the vertices only, also of a P2 temperature."""
+    from galerkin.conjugate_heat import region_submesh
+    from galerkin.coupling import Field
+    result = run(state.view, verbose)
+    mesh, fluids = result.mesh, result.prepared.fluid_regions
+    solids = [r for r in mesh.region_names if r not in fluids]
+    chosen = np.isin(np.asarray(mesh.regions), [mesh.region_names.index(r) for r in solids])
+    kept = np.unique(np.asarray(mesh.triangles)[chosen])                 # the part keeps the nodes in this order
+    return result, {"temperature": Field(region_submesh(mesh, solids, INTERFACE), result.temperature[kept], location="node",
+                                         unit="K", name="temperature")}
+
+
+def _coupling_check(view, _name, _coupled, materials):
+    """A single-physics document refuses a fluid's expansion coefficient; here the structure reads it, which takes it out of this
+    view, so it is looked for in the whole document's materials."""
+    from physmat.units import Diagnostic
+    for material in sorted(fluid_materials(view)):
+        if "linear_expansion_coefficient" in (materials.get(material) or {}):
+            where = f"materials.{material}.linear_expansion_coefficient"
+            yield Diagnostic("E-CONTRACT", where, f"{where}: buoyancy (Boussinesq) is not modelled; {LIMITS}")
+
+
+def _coupling():
+    """``thermal.conjugate2d`` in a multiphysics document: it gives the temperature of its solids and takes nothing."""
+    from .multiphysics import CouplingHook
+    return CouplingHook(prepare=_coupling_prepare, solve=_coupling_solve, check=_coupling_check,
+                        ignored_mesh_keys=frozenset({"grading"}), outputs=frozenset({"temperature"}), solid_part=True)
+
+
 #: the kind this module registers; the built-in provider openphysics-fem reads it here
 KIND = register(PhysicsKind(
     name="thermal.conjugate2d", types=frozenset({TYPE}), precedence=69,
     validate=validate, run=run, summary=summary_text, result_types=(ConjugateRunResult,), fresh_output=True,
     stage_refusal="{stage} is not a conjugate heat stage; use run(document)", slots=conjugate_heat_slots(),
-    forms_03=frozenset({"v1"}), refuse_03=_refuse_03))
+    forms_03=frozenset({"v1"}), refuse_03=_refuse_03, coupling=_coupling()))

@@ -335,7 +335,11 @@ stress = solve_thermoelasticity_3d(solid, temperature=np.asarray(r.heat.temperat
                                    youngs_modulus=110e9, poisson_ratio=0.34, prescribed_displacement=supports)
 ```
 
-What does not join: `thermal.conjugate2d` and `thermal.transient_conjugate2d` take no part in a multiphysics document.
+In 2D, `thermal.conjugate2d` gives the temperature of its solids to `mechanics.thermoelastic2d` the same way, without the force and without a current:
+[a cooled part in 2D](multiphysics_document.md#a-cooled-part-in-2d). In Python that is `galerkin.conjugate_heat.region_submesh` and
+`galerkin.thermoelasticity.solve_thermoelasticity`.
+
+What does not join: `thermal.transient_conjugate2d` takes no part in a multiphysics document.
 
 ## Limitations
 
