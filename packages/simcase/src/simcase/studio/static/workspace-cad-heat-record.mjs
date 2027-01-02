@@ -932,7 +932,7 @@ function weighing(d,study){
  return {a,density:b=>{const x=mats.get(entry.get(b))?.density;return typeof x==='number'?x:null;}};
 }
 /** Version 17 section 11.8: the warnings a contact solve may give. */
-export const CONTACT_WARNINGS=Object.freeze(['W-CONTACT-COARSE','W-CONTACT-PRESSURE','W-CONTACT-P1-CURVED']);
+export const CONTACT_WARNINGS=Object.freeze(['W-CONTACT-COARSE','W-CONTACT-PRESSURE','W-CONTACT-P1-CURVED','W-CONTACT-FACETS']);
 /**
  * Version 17 section 11 (contact): the tags "~a|b" (a before b in the model's order) of the entries in contact a
  * structural study may solve: both bodies among those it solves. Only those whose bodies touch are solved, and the
@@ -959,8 +959,14 @@ function contactValues(v,tags,d){
    &&positive(x.paired_area_mm2)&&Number.isSafeInteger(x.vertices)&&x.vertices>0&&Number.isSafeInteger(x.pressing_vertices)&&x.pressing_vertices>=0
    &&x.pressing_vertices<=x.vertices&&Number.isSafeInteger(x.iterations)&&x.iterations>=0;}))return false;
  if(!finite(v.contact_work_j))return false;
- if(Object.hasOwn(v,'warnings')&&!(Array.isArray(v.warnings)&&v.warnings.length&&v.warnings.every(w=>exactly(w,['code','message'])
-  &&CONTACT_WARNINGS.includes(w.code)&&typeof w.message==='string')))return false;
+ // W-CONTACT-FACETS carries params {pair, faces}: a pair of values.contacts, once, and the CAD faces of its first body
+ // solved along their triangles' directions; every other warning is {code, message}
+ const facets=new Set();
+ const facetsOk=w=>{const x=w.params;if(!exactly(x,['pair','faces'])||facets.has(x.pair)||!Object.hasOwn(v.contacts,x.pair))return false;
+  facets.add(x.pair);const slave=v.contacts[x.pair].slave;
+  return Array.isArray(x.faces)&&x.faces.length>0&&new Set(x.faces).size===x.faces.length&&x.faces.every(f=>typeof f==='string'&&f.startsWith(`${slave}/`));};
+ if(Object.hasOwn(v,'warnings')&&!(Array.isArray(v.warnings)&&v.warnings.length&&v.warnings.every(w=>CONTACT_WARNINGS.includes(w?.code)
+  &&(w.code==='W-CONTACT-FACETS'?exactly(w,['code','message','params'])&&facetsOk(w):exactly(w,['code','message']))&&typeof w.message==='string')))return false;
  return true;
 }
 /** Section 11.8's `field.contacts`: per tag of `values.contacts`, the slave vertices (below the node count) with the
