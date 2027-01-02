@@ -8168,7 +8168,7 @@
        "kind": "coordinate",
        "point": "p1",
        "axis": "x",
-       "value": 15
+       "value": 15.0
       },
       {
        "id": "y1",
@@ -8182,35 +8182,35 @@
        "kind": "coordinate",
        "point": "p2",
        "axis": "x",
-       "value": 15
+       "value": 15.0
       },
       {
        "id": "y2",
        "kind": "coordinate",
        "point": "p2",
        "axis": "y",
-       "value": 15
+       "value": 15.0
       },
       {
        "id": "x3",
        "kind": "coordinate",
        "point": "p3",
        "axis": "x",
-       "value": 10
+       "value": 10.0
       },
       {
        "id": "y3",
        "kind": "coordinate",
        "point": "p3",
        "axis": "y",
-       "value": 15
+       "value": 15.0
       },
       {
        "id": "x4",
        "kind": "coordinate",
        "point": "p4",
        "axis": "x",
-       "value": 10
+       "value": 10.0
       },
       {
        "id": "y4",
@@ -8231,7 +8231,7 @@
        "kind": "coordinate",
        "point": "p5",
        "axis": "y",
-       "value": 5
+       "value": 5.0
       },
       {
        "id": "x6",
@@ -8245,7 +8245,7 @@
        "kind": "coordinate",
        "point": "p6",
        "axis": "y",
-       "value": 5
+       "value": 5.0
       },
       {
        "id": "ox4",
@@ -8358,7 +8358,7 @@
        "kind": "coordinate",
        "point": "q-p0",
        "axis": "y",
-       "value": 5
+       "value": 5.0
       },
       {
        "id": "q-x1",
@@ -8372,14 +8372,14 @@
        "kind": "coordinate",
        "point": "q-p1",
        "axis": "y",
-       "value": 5
+       "value": 5.0
       },
       {
        "id": "q-x2",
        "kind": "coordinate",
        "point": "q-p2",
        "axis": "x",
-       "value": 10
+       "value": 10.0
       },
       {
        "id": "q-y2",
@@ -8393,14 +8393,14 @@
        "kind": "coordinate",
        "point": "q-p3",
        "axis": "x",
-       "value": 10
+       "value": 10.0
       },
       {
        "id": "q-y3",
        "kind": "coordinate",
        "point": "q-p3",
        "axis": "y",
-       "value": 20
+       "value": 20.0
       },
       {
        "id": "q-x4",
@@ -8414,7 +8414,7 @@
        "kind": "coordinate",
        "point": "q-p4",
        "axis": "y",
-       "value": 20
+       "value": 20.0
       },
       {
        "id": "q-ox1",
@@ -9004,6 +9004,1500 @@
        "point": "q-p3",
        "axis": "y",
        "value": 13.004303095137802
+      }
+     ]
+    },
+    {
+     "op": "revolve",
+     "id": "revolve5",
+     "sketch": "sketch4",
+     "body": "body6",
+     "operation": "new",
+     "axis": "y",
+     "angle": 360,
+     "flip": false
+    }
+   ],
+   "conditions": []
+  },
+  "fillet_pin_r3": {
+   "format": "openphysics-cad",
+   "version": 5,
+   "name": "Seated parts",
+   "unit": "mm",
+   "next_id": 7,
+   "workplanes": [],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "p0",
+       "xy": [
+        0.1,
+        -0.1
+       ]
+      },
+      {
+       "id": "p1",
+       "xy": [
+        15.1,
+        -0.1
+       ]
+      },
+      {
+       "id": "p2",
+       "xy": [
+        15.1,
+        14.9
+       ]
+      },
+      {
+       "id": "p3",
+       "xy": [
+        10.1,
+        14.9
+       ]
+      },
+      {
+       "id": "p4",
+       "xy": [
+        10.1,
+        7.9
+       ]
+      },
+      {
+       "id": "p5",
+       "xy": [
+        7.1,
+        4.9
+       ]
+      },
+      {
+       "id": "p6",
+       "xy": [
+        0.1,
+        4.9
+       ]
+      },
+      {
+       "id": "o4",
+       "xy": [
+        7.1,
+        7.9
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "e0",
+       "start": "p0",
+       "end": "p1"
+      },
+      {
+       "id": "e1",
+       "start": "p1",
+       "end": "p2"
+      },
+      {
+       "id": "e2",
+       "start": "p2",
+       "end": "p3"
+      },
+      {
+       "id": "e3",
+       "start": "p3",
+       "end": "p4"
+      },
+      {
+       "id": "e5",
+       "start": "p5",
+       "end": "p6"
+      },
+      {
+       "id": "e6",
+       "start": "p6",
+       "end": "p0"
+      }
+     ],
+     "arcs": [
+      {
+       "id": "e4",
+       "center": "o4",
+       "start": "p5",
+       "end": "p4"
+      }
+     ],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "x0",
+       "kind": "coordinate",
+       "point": "p0",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "y0",
+       "kind": "coordinate",
+       "point": "p0",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "x1",
+       "kind": "coordinate",
+       "point": "p1",
+       "axis": "x",
+       "value": 15.0
+      },
+      {
+       "id": "y1",
+       "kind": "coordinate",
+       "point": "p1",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "x2",
+       "kind": "coordinate",
+       "point": "p2",
+       "axis": "x",
+       "value": 15.0
+      },
+      {
+       "id": "y2",
+       "kind": "coordinate",
+       "point": "p2",
+       "axis": "y",
+       "value": 15.0
+      },
+      {
+       "id": "x3",
+       "kind": "coordinate",
+       "point": "p3",
+       "axis": "x",
+       "value": 10.0
+      },
+      {
+       "id": "y3",
+       "kind": "coordinate",
+       "point": "p3",
+       "axis": "y",
+       "value": 15.0
+      },
+      {
+       "id": "x4",
+       "kind": "coordinate",
+       "point": "p4",
+       "axis": "x",
+       "value": 10.0
+      },
+      {
+       "id": "y4",
+       "kind": "coordinate",
+       "point": "p4",
+       "axis": "y",
+       "value": 8.0
+      },
+      {
+       "id": "x5",
+       "kind": "coordinate",
+       "point": "p5",
+       "axis": "x",
+       "value": 7.0
+      },
+      {
+       "id": "y5",
+       "kind": "coordinate",
+       "point": "p5",
+       "axis": "y",
+       "value": 5.0
+      },
+      {
+       "id": "x6",
+       "kind": "coordinate",
+       "point": "p6",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "y6",
+       "kind": "coordinate",
+       "point": "p6",
+       "axis": "y",
+       "value": 5.0
+      },
+      {
+       "id": "ox4",
+       "kind": "coordinate",
+       "point": "o4",
+       "axis": "x",
+       "value": 7.0
+      }
+     ]
+    },
+    {
+     "op": "revolve",
+     "id": "revolve2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "axis": "y",
+     "angle": 90,
+     "flip": false
+    },
+    {
+     "op": "sketch",
+     "id": "sketch4",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "q-p0",
+       "xy": [
+        0.1,
+        4.9
+       ]
+      },
+      {
+       "id": "q-p1",
+       "xy": [
+        7.1,
+        4.9
+       ]
+      },
+      {
+       "id": "q-p2",
+       "xy": [
+        10.1,
+        7.9
+       ]
+      },
+      {
+       "id": "q-p3",
+       "xy": [
+        10.1,
+        19.9
+       ]
+      },
+      {
+       "id": "q-p4",
+       "xy": [
+        0.1,
+        19.9
+       ]
+      },
+      {
+       "id": "q-o1",
+       "xy": [
+        7.1,
+        7.9
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "q-e0",
+       "start": "q-p0",
+       "end": "q-p1"
+      },
+      {
+       "id": "q-e2",
+       "start": "q-p2",
+       "end": "q-p3"
+      },
+      {
+       "id": "q-e3",
+       "start": "q-p3",
+       "end": "q-p4"
+      },
+      {
+       "id": "q-e4",
+       "start": "q-p4",
+       "end": "q-p0"
+      }
+     ],
+     "arcs": [
+      {
+       "id": "q-e1",
+       "center": "q-o1",
+       "start": "q-p1",
+       "end": "q-p2"
+      }
+     ],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "q-x0",
+       "kind": "coordinate",
+       "point": "q-p0",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "q-y0",
+       "kind": "coordinate",
+       "point": "q-p0",
+       "axis": "y",
+       "value": 5.0
+      },
+      {
+       "id": "q-x1",
+       "kind": "coordinate",
+       "point": "q-p1",
+       "axis": "x",
+       "value": 7.0
+      },
+      {
+       "id": "q-y1",
+       "kind": "coordinate",
+       "point": "q-p1",
+       "axis": "y",
+       "value": 5.0
+      },
+      {
+       "id": "q-x2",
+       "kind": "coordinate",
+       "point": "q-p2",
+       "axis": "x",
+       "value": 10.0
+      },
+      {
+       "id": "q-y2",
+       "kind": "coordinate",
+       "point": "q-p2",
+       "axis": "y",
+       "value": 8.0
+      },
+      {
+       "id": "q-x3",
+       "kind": "coordinate",
+       "point": "q-p3",
+       "axis": "x",
+       "value": 10.0
+      },
+      {
+       "id": "q-y3",
+       "kind": "coordinate",
+       "point": "q-p3",
+       "axis": "y",
+       "value": 20.0
+      },
+      {
+       "id": "q-x4",
+       "kind": "coordinate",
+       "point": "q-p4",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "q-y4",
+       "kind": "coordinate",
+       "point": "q-p4",
+       "axis": "y",
+       "value": 20.0
+      },
+      {
+       "id": "q-ox1",
+       "kind": "coordinate",
+       "point": "q-o1",
+       "axis": "x",
+       "value": 7.0
+      }
+     ]
+    },
+    {
+     "op": "revolve",
+     "id": "revolve5",
+     "sketch": "sketch4",
+     "body": "body6",
+     "operation": "new",
+     "axis": "y",
+     "angle": 90,
+     "flip": false
+    }
+   ],
+   "conditions": []
+  },
+  "fillet_pin_r1": {
+   "format": "openphysics-cad",
+   "version": 5,
+   "name": "Seated parts",
+   "unit": "mm",
+   "next_id": 7,
+   "workplanes": [],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "p0",
+       "xy": [
+        0.1,
+        -0.1
+       ]
+      },
+      {
+       "id": "p1",
+       "xy": [
+        15.1,
+        -0.1
+       ]
+      },
+      {
+       "id": "p2",
+       "xy": [
+        15.1,
+        14.9
+       ]
+      },
+      {
+       "id": "p3",
+       "xy": [
+        10.1,
+        14.9
+       ]
+      },
+      {
+       "id": "p4",
+       "xy": [
+        10.1,
+        5.9
+       ]
+      },
+      {
+       "id": "p5",
+       "xy": [
+        9.1,
+        4.9
+       ]
+      },
+      {
+       "id": "p6",
+       "xy": [
+        0.1,
+        4.9
+       ]
+      },
+      {
+       "id": "o4",
+       "xy": [
+        9.1,
+        5.9
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "e0",
+       "start": "p0",
+       "end": "p1"
+      },
+      {
+       "id": "e1",
+       "start": "p1",
+       "end": "p2"
+      },
+      {
+       "id": "e2",
+       "start": "p2",
+       "end": "p3"
+      },
+      {
+       "id": "e3",
+       "start": "p3",
+       "end": "p4"
+      },
+      {
+       "id": "e5",
+       "start": "p5",
+       "end": "p6"
+      },
+      {
+       "id": "e6",
+       "start": "p6",
+       "end": "p0"
+      }
+     ],
+     "arcs": [
+      {
+       "id": "e4",
+       "center": "o4",
+       "start": "p5",
+       "end": "p4"
+      }
+     ],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "x0",
+       "kind": "coordinate",
+       "point": "p0",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "y0",
+       "kind": "coordinate",
+       "point": "p0",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "x1",
+       "kind": "coordinate",
+       "point": "p1",
+       "axis": "x",
+       "value": 15.0
+      },
+      {
+       "id": "y1",
+       "kind": "coordinate",
+       "point": "p1",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "x2",
+       "kind": "coordinate",
+       "point": "p2",
+       "axis": "x",
+       "value": 15.0
+      },
+      {
+       "id": "y2",
+       "kind": "coordinate",
+       "point": "p2",
+       "axis": "y",
+       "value": 15.0
+      },
+      {
+       "id": "x3",
+       "kind": "coordinate",
+       "point": "p3",
+       "axis": "x",
+       "value": 10.0
+      },
+      {
+       "id": "y3",
+       "kind": "coordinate",
+       "point": "p3",
+       "axis": "y",
+       "value": 15.0
+      },
+      {
+       "id": "x4",
+       "kind": "coordinate",
+       "point": "p4",
+       "axis": "x",
+       "value": 10.0
+      },
+      {
+       "id": "y4",
+       "kind": "coordinate",
+       "point": "p4",
+       "axis": "y",
+       "value": 6.0
+      },
+      {
+       "id": "x5",
+       "kind": "coordinate",
+       "point": "p5",
+       "axis": "x",
+       "value": 9.0
+      },
+      {
+       "id": "y5",
+       "kind": "coordinate",
+       "point": "p5",
+       "axis": "y",
+       "value": 5.0
+      },
+      {
+       "id": "x6",
+       "kind": "coordinate",
+       "point": "p6",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "y6",
+       "kind": "coordinate",
+       "point": "p6",
+       "axis": "y",
+       "value": 5.0
+      },
+      {
+       "id": "ox4",
+       "kind": "coordinate",
+       "point": "o4",
+       "axis": "x",
+       "value": 9.0
+      }
+     ]
+    },
+    {
+     "op": "revolve",
+     "id": "revolve2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "axis": "y",
+     "angle": 90,
+     "flip": false
+    },
+    {
+     "op": "sketch",
+     "id": "sketch4",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "q-p0",
+       "xy": [
+        0.1,
+        4.9
+       ]
+      },
+      {
+       "id": "q-p1",
+       "xy": [
+        9.1,
+        4.9
+       ]
+      },
+      {
+       "id": "q-p2",
+       "xy": [
+        10.1,
+        5.9
+       ]
+      },
+      {
+       "id": "q-p3",
+       "xy": [
+        10.1,
+        19.9
+       ]
+      },
+      {
+       "id": "q-p4",
+       "xy": [
+        0.1,
+        19.9
+       ]
+      },
+      {
+       "id": "q-o1",
+       "xy": [
+        9.1,
+        5.9
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "q-e0",
+       "start": "q-p0",
+       "end": "q-p1"
+      },
+      {
+       "id": "q-e2",
+       "start": "q-p2",
+       "end": "q-p3"
+      },
+      {
+       "id": "q-e3",
+       "start": "q-p3",
+       "end": "q-p4"
+      },
+      {
+       "id": "q-e4",
+       "start": "q-p4",
+       "end": "q-p0"
+      }
+     ],
+     "arcs": [
+      {
+       "id": "q-e1",
+       "center": "q-o1",
+       "start": "q-p1",
+       "end": "q-p2"
+      }
+     ],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "q-x0",
+       "kind": "coordinate",
+       "point": "q-p0",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "q-y0",
+       "kind": "coordinate",
+       "point": "q-p0",
+       "axis": "y",
+       "value": 5.0
+      },
+      {
+       "id": "q-x1",
+       "kind": "coordinate",
+       "point": "q-p1",
+       "axis": "x",
+       "value": 9.0
+      },
+      {
+       "id": "q-y1",
+       "kind": "coordinate",
+       "point": "q-p1",
+       "axis": "y",
+       "value": 5.0
+      },
+      {
+       "id": "q-x2",
+       "kind": "coordinate",
+       "point": "q-p2",
+       "axis": "x",
+       "value": 10.0
+      },
+      {
+       "id": "q-y2",
+       "kind": "coordinate",
+       "point": "q-p2",
+       "axis": "y",
+       "value": 6.0
+      },
+      {
+       "id": "q-x3",
+       "kind": "coordinate",
+       "point": "q-p3",
+       "axis": "x",
+       "value": 10.0
+      },
+      {
+       "id": "q-y3",
+       "kind": "coordinate",
+       "point": "q-p3",
+       "axis": "y",
+       "value": 20.0
+      },
+      {
+       "id": "q-x4",
+       "kind": "coordinate",
+       "point": "q-p4",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "q-y4",
+       "kind": "coordinate",
+       "point": "q-p4",
+       "axis": "y",
+       "value": 20.0
+      },
+      {
+       "id": "q-ox1",
+       "kind": "coordinate",
+       "point": "q-o1",
+       "axis": "x",
+       "value": 9.0
+      }
+     ]
+    },
+    {
+     "op": "revolve",
+     "id": "revolve5",
+     "sketch": "sketch4",
+     "body": "body6",
+     "operation": "new",
+     "axis": "y",
+     "angle": 90,
+     "flip": false
+    }
+   ],
+   "conditions": []
+  },
+  "small_fillet_pin": {
+   "format": "openphysics-cad",
+   "version": 5,
+   "name": "Seated parts",
+   "unit": "mm",
+   "next_id": 7,
+   "workplanes": [],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "p0",
+       "xy": [
+        0.1,
+        -0.1
+       ]
+      },
+      {
+       "id": "p1",
+       "xy": [
+        6.1,
+        -0.1
+       ]
+      },
+      {
+       "id": "p2",
+       "xy": [
+        6.1,
+        5.9
+       ]
+      },
+      {
+       "id": "p3",
+       "xy": [
+        3.1,
+        5.9
+       ]
+      },
+      {
+       "id": "p4",
+       "xy": [
+        3.1,
+        1.94
+       ]
+      },
+      {
+       "id": "p5",
+       "xy": [
+        3.06,
+        1.9
+       ]
+      },
+      {
+       "id": "p6",
+       "xy": [
+        0.1,
+        1.9
+       ]
+      },
+      {
+       "id": "o4",
+       "xy": [
+        3.06,
+        1.94
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "e0",
+       "start": "p0",
+       "end": "p1"
+      },
+      {
+       "id": "e1",
+       "start": "p1",
+       "end": "p2"
+      },
+      {
+       "id": "e2",
+       "start": "p2",
+       "end": "p3"
+      },
+      {
+       "id": "e3",
+       "start": "p3",
+       "end": "p4"
+      },
+      {
+       "id": "e5",
+       "start": "p5",
+       "end": "p6"
+      },
+      {
+       "id": "e6",
+       "start": "p6",
+       "end": "p0"
+      }
+     ],
+     "arcs": [
+      {
+       "id": "e4",
+       "center": "o4",
+       "start": "p5",
+       "end": "p4"
+      }
+     ],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "x0",
+       "kind": "coordinate",
+       "point": "p0",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "y0",
+       "kind": "coordinate",
+       "point": "p0",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "x1",
+       "kind": "coordinate",
+       "point": "p1",
+       "axis": "x",
+       "value": 6.0
+      },
+      {
+       "id": "y1",
+       "kind": "coordinate",
+       "point": "p1",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "x2",
+       "kind": "coordinate",
+       "point": "p2",
+       "axis": "x",
+       "value": 6.0
+      },
+      {
+       "id": "y2",
+       "kind": "coordinate",
+       "point": "p2",
+       "axis": "y",
+       "value": 6.0
+      },
+      {
+       "id": "x3",
+       "kind": "coordinate",
+       "point": "p3",
+       "axis": "x",
+       "value": 3.0
+      },
+      {
+       "id": "y3",
+       "kind": "coordinate",
+       "point": "p3",
+       "axis": "y",
+       "value": 6.0
+      },
+      {
+       "id": "x4",
+       "kind": "coordinate",
+       "point": "p4",
+       "axis": "x",
+       "value": 3.0
+      },
+      {
+       "id": "y4",
+       "kind": "coordinate",
+       "point": "p4",
+       "axis": "y",
+       "value": 2.04
+      },
+      {
+       "id": "x5",
+       "kind": "coordinate",
+       "point": "p5",
+       "axis": "x",
+       "value": 2.96
+      },
+      {
+       "id": "y5",
+       "kind": "coordinate",
+       "point": "p5",
+       "axis": "y",
+       "value": 2.0
+      },
+      {
+       "id": "x6",
+       "kind": "coordinate",
+       "point": "p6",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "y6",
+       "kind": "coordinate",
+       "point": "p6",
+       "axis": "y",
+       "value": 2.0
+      },
+      {
+       "id": "ox4",
+       "kind": "coordinate",
+       "point": "o4",
+       "axis": "x",
+       "value": 2.96
+      }
+     ]
+    },
+    {
+     "op": "revolve",
+     "id": "revolve2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "axis": "y",
+     "angle": 90,
+     "flip": false
+    },
+    {
+     "op": "sketch",
+     "id": "sketch4",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "q-p0",
+       "xy": [
+        0.1,
+        1.9
+       ]
+      },
+      {
+       "id": "q-p1",
+       "xy": [
+        3.06,
+        1.9
+       ]
+      },
+      {
+       "id": "q-p2",
+       "xy": [
+        3.1,
+        1.94
+       ]
+      },
+      {
+       "id": "q-p3",
+       "xy": [
+        3.1,
+        7.9
+       ]
+      },
+      {
+       "id": "q-p4",
+       "xy": [
+        0.1,
+        7.9
+       ]
+      },
+      {
+       "id": "q-o1",
+       "xy": [
+        3.06,
+        1.94
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "q-e0",
+       "start": "q-p0",
+       "end": "q-p1"
+      },
+      {
+       "id": "q-e2",
+       "start": "q-p2",
+       "end": "q-p3"
+      },
+      {
+       "id": "q-e3",
+       "start": "q-p3",
+       "end": "q-p4"
+      },
+      {
+       "id": "q-e4",
+       "start": "q-p4",
+       "end": "q-p0"
+      }
+     ],
+     "arcs": [
+      {
+       "id": "q-e1",
+       "center": "q-o1",
+       "start": "q-p1",
+       "end": "q-p2"
+      }
+     ],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "q-x0",
+       "kind": "coordinate",
+       "point": "q-p0",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "q-y0",
+       "kind": "coordinate",
+       "point": "q-p0",
+       "axis": "y",
+       "value": 2.0
+      },
+      {
+       "id": "q-x1",
+       "kind": "coordinate",
+       "point": "q-p1",
+       "axis": "x",
+       "value": 2.96
+      },
+      {
+       "id": "q-y1",
+       "kind": "coordinate",
+       "point": "q-p1",
+       "axis": "y",
+       "value": 2.0
+      },
+      {
+       "id": "q-x2",
+       "kind": "coordinate",
+       "point": "q-p2",
+       "axis": "x",
+       "value": 3.0
+      },
+      {
+       "id": "q-y2",
+       "kind": "coordinate",
+       "point": "q-p2",
+       "axis": "y",
+       "value": 2.04
+      },
+      {
+       "id": "q-x3",
+       "kind": "coordinate",
+       "point": "q-p3",
+       "axis": "x",
+       "value": 3.0
+      },
+      {
+       "id": "q-y3",
+       "kind": "coordinate",
+       "point": "q-p3",
+       "axis": "y",
+       "value": 8.0
+      },
+      {
+       "id": "q-x4",
+       "kind": "coordinate",
+       "point": "q-p4",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "q-y4",
+       "kind": "coordinate",
+       "point": "q-p4",
+       "axis": "y",
+       "value": 8.0
+      },
+      {
+       "id": "q-ox1",
+       "kind": "coordinate",
+       "point": "q-o1",
+       "axis": "x",
+       "value": 2.96
+      }
+     ]
+    },
+    {
+     "op": "revolve",
+     "id": "revolve5",
+     "sketch": "sketch4",
+     "body": "body6",
+     "operation": "new",
+     "axis": "y",
+     "angle": 90,
+     "flip": false
+    }
+   ],
+   "conditions": []
+  },
+  "slender_cone": {
+   "format": "openphysics-cad",
+   "version": 5,
+   "name": "Seated parts",
+   "unit": "mm",
+   "next_id": 7,
+   "workplanes": [],
+   "commands": [
+    {
+     "op": "sketch",
+     "id": "sketch1",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "p0",
+       "xy": [
+        0.1,
+        -1.1
+       ]
+      },
+      {
+       "id": "p1",
+       "xy": [
+        1.6,
+        -1.1
+       ]
+      },
+      {
+       "id": "p2",
+       "xy": [
+        1.6,
+        2.9
+       ]
+      },
+      {
+       "id": "p3",
+       "xy": [
+        0.6,
+        2.9
+       ]
+      },
+      {
+       "id": "p4",
+       "xy": [
+        0.1,
+        -0.1
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "e0",
+       "start": "p0",
+       "end": "p1"
+      },
+      {
+       "id": "e1",
+       "start": "p1",
+       "end": "p2"
+      },
+      {
+       "id": "e2",
+       "start": "p2",
+       "end": "p3"
+      },
+      {
+       "id": "e3",
+       "start": "p3",
+       "end": "p4"
+      },
+      {
+       "id": "e4",
+       "start": "p4",
+       "end": "p0"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "x0",
+       "kind": "coordinate",
+       "point": "p0",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "y0",
+       "kind": "coordinate",
+       "point": "p0",
+       "axis": "y",
+       "value": -1
+      },
+      {
+       "id": "x1",
+       "kind": "coordinate",
+       "point": "p1",
+       "axis": "x",
+       "value": 1.5
+      },
+      {
+       "id": "y1",
+       "kind": "coordinate",
+       "point": "p1",
+       "axis": "y",
+       "value": -1
+      },
+      {
+       "id": "x2",
+       "kind": "coordinate",
+       "point": "p2",
+       "axis": "x",
+       "value": 1.5
+      },
+      {
+       "id": "y2",
+       "kind": "coordinate",
+       "point": "p2",
+       "axis": "y",
+       "value": 3
+      },
+      {
+       "id": "x3",
+       "kind": "coordinate",
+       "point": "p3",
+       "axis": "x",
+       "value": 0.5
+      },
+      {
+       "id": "y3",
+       "kind": "coordinate",
+       "point": "p3",
+       "axis": "y",
+       "value": 3
+      },
+      {
+       "id": "x4",
+       "kind": "coordinate",
+       "point": "p4",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "y4",
+       "kind": "coordinate",
+       "point": "p4",
+       "axis": "y",
+       "value": 0
+      }
+     ]
+    },
+    {
+     "op": "revolve",
+     "id": "revolve2",
+     "sketch": "sketch1",
+     "body": "body3",
+     "operation": "new",
+     "axis": "y",
+     "angle": 360,
+     "flip": false
+    },
+    {
+     "op": "sketch",
+     "id": "sketch4",
+     "plane": "XY",
+     "points": [
+      {
+       "id": "q-p0",
+       "xy": [
+        0.1,
+        -0.1
+       ]
+      },
+      {
+       "id": "q-p1",
+       "xy": [
+        0.6,
+        2.9
+       ]
+      },
+      {
+       "id": "q-p2",
+       "xy": [
+        0.6,
+        3.4
+       ]
+      },
+      {
+       "id": "q-p3",
+       "xy": [
+        0.1,
+        3.4
+       ]
+      }
+     ],
+     "lines": [
+      {
+       "id": "q-e0",
+       "start": "q-p0",
+       "end": "q-p1"
+      },
+      {
+       "id": "q-e1",
+       "start": "q-p1",
+       "end": "q-p2"
+      },
+      {
+       "id": "q-e2",
+       "start": "q-p2",
+       "end": "q-p3"
+      },
+      {
+       "id": "q-e3",
+       "start": "q-p3",
+       "end": "q-p0"
+      }
+     ],
+     "arcs": [],
+     "circles": [],
+     "constraints": [
+      {
+       "id": "q-x0",
+       "kind": "coordinate",
+       "point": "q-p0",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "q-y0",
+       "kind": "coordinate",
+       "point": "q-p0",
+       "axis": "y",
+       "value": 0
+      },
+      {
+       "id": "q-x1",
+       "kind": "coordinate",
+       "point": "q-p1",
+       "axis": "x",
+       "value": 0.5
+      },
+      {
+       "id": "q-y1",
+       "kind": "coordinate",
+       "point": "q-p1",
+       "axis": "y",
+       "value": 3
+      },
+      {
+       "id": "q-x2",
+       "kind": "coordinate",
+       "point": "q-p2",
+       "axis": "x",
+       "value": 0.5
+      },
+      {
+       "id": "q-y2",
+       "kind": "coordinate",
+       "point": "q-p2",
+       "axis": "y",
+       "value": 3.5
+      },
+      {
+       "id": "q-x3",
+       "kind": "coordinate",
+       "point": "q-p3",
+       "axis": "x",
+       "value": 0
+      },
+      {
+       "id": "q-y3",
+       "kind": "coordinate",
+       "point": "q-p3",
+       "axis": "y",
+       "value": 3.5
       }
      ]
     },
@@ -19922,6 +21416,662 @@
     }
    ],
    "expect_text": "A steel plate S (body3, 20 x 10 x 5 mm), two blocks on it side by side, P (body8, x 0 to 10 mm) and Q (body12, x 10 to 20 mm), 10 x 10 x 5 mm each, and a bridge E (body16, x 5 to 15 mm, 3 mm high) on top across both; S's bottom held, 1 MPa on P's side at x = 0. P and S in contact (P the slave), Q and S bonded, P and Q separated, E bonded to both; the structural study solves S, P and Q (bodies), leaving E out. P and Q each meet E along the edge they share at x = 10 mm, z = 10 mm, so their meshes stay joined there (the node split is the whole model's), and Q is bonded to S: P and S are one mesh and the contact between them cannot be solved. Section 11.4: refused after meshing with CAD_STRUCTURE, params exactly {reason contact_shared_edge, pair the tag of body3 and body8, bodies [body8, body3] (slave, master), left_out [body16], joined [[body8, body12]] (the listed bodies joined through it, in the model's order)}, at order 1 and 2, not a failed worker."
+  },
+  {
+   "id": "CT34",
+   "criteria": [
+    2,
+    7
+   ],
+   "status": "registered",
+   "title": "A pin seated with a rounded edge at order 2, curved, a coarse mesh: the side force of the true torus",
+   "start": "fillet_pin_r3",
+   "steps": [
+    {
+     "op": "start",
+     "fixture": "fillet_pin_r3"
+    },
+    {
+     "op": "set_material",
+     "body": "body3",
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "density": 7850.0
+    },
+    {
+     "op": "set_material",
+     "body": "body6",
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "density": 7850.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/revolve2/sketch1/start",
+      "body3/revolve2/sketch1/end",
+      "body6/revolve5/sketch4/start",
+      "body6/revolve5/sketch4/end"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed",
+     "faces": [
+      "body3/revolve2/sketch1/side/e0"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "pressure",
+     "faces": [
+      "body6/revolve5/sketch4/side/q-e3"
+     ],
+     "pa": 10000000.0
+    },
+    {
+     "op": "run",
+     "label": "fillet_pin_r3",
+     "interface": {
+      "op": "set_interface",
+      "bodies": [
+       "body6",
+       "body3"
+      ],
+      "state": "contact"
+     },
+     "study": {
+      "kind": "structural",
+      "element_order": 2,
+      "element_shape": "curved",
+      "mesh": {
+       "curve_tolerance_mm": 3.0
+      }
+     },
+     "h_mm": 8.0,
+     "surfaces": [
+      {
+       "kind": "cylinder",
+       "point_mm": [
+        0,
+        0,
+        0
+       ],
+       "axis": [
+        0,
+        1,
+        0
+       ],
+       "radius_mm": 10
+      },
+      {
+       "kind": "torus",
+       "centre_mm": [
+        0,
+        8.0,
+        0
+       ],
+       "axis": [
+        0,
+        1,
+        0
+       ],
+       "major_mm": 7.0,
+       "minor_mm": 3.0
+      }
+     ],
+     "expect": {
+      "contact_force_balances_load": {
+       "tag": "~body3|body6",
+       "body": "body6",
+       "axis": 1,
+       "tol": {
+        "rel": 1e-09
+       }
+      },
+      "reaction_balances_load": {
+       "support": "fixed",
+       "axis": 1,
+       "tol": {
+        "rel": 1e-09
+       }
+      }
+     }
+    },
+    {
+     "op": "same_mesh_contact_reference",
+     "label": "fillet_pin_r3",
+     "reference": "cad_contact_reference.solve",
+     "contact_normal": "surfaces",
+     "curved": true,
+     "expect": {
+      "lateral_force_n": {
+       "axis": 1,
+       "tol": {
+        "rel": 0.0001
+       }
+      },
+      "if_mesh_not_whole": "not_compared"
+     }
+    },
+    {
+     "op": "start",
+     "fixture": "fillet_pin_r1"
+    },
+    {
+     "op": "set_material",
+     "body": "body3",
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "density": 7850.0
+    },
+    {
+     "op": "set_material",
+     "body": "body6",
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "density": 7850.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/revolve2/sketch1/start",
+      "body3/revolve2/sketch1/end",
+      "body6/revolve5/sketch4/start",
+      "body6/revolve5/sketch4/end"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed",
+     "faces": [
+      "body3/revolve2/sketch1/side/e0"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "pressure",
+     "faces": [
+      "body6/revolve5/sketch4/side/q-e3"
+     ],
+     "pa": 10000000.0
+    },
+    {
+     "op": "run",
+     "label": "fillet_pin_r1",
+     "interface": {
+      "op": "set_interface",
+      "bodies": [
+       "body6",
+       "body3"
+      ],
+      "state": "contact"
+     },
+     "study": {
+      "kind": "structural",
+      "element_order": 2,
+      "element_shape": "curved",
+      "mesh": {
+       "curve_tolerance_mm": 2.0
+      }
+     },
+     "h_mm": 8.0,
+     "surfaces": [
+      {
+       "kind": "cylinder",
+       "point_mm": [
+        0,
+        0,
+        0
+       ],
+       "axis": [
+        0,
+        1,
+        0
+       ],
+       "radius_mm": 10
+      },
+      {
+       "kind": "torus",
+       "centre_mm": [
+        0,
+        6.0,
+        0
+       ],
+       "axis": [
+        0,
+        1,
+        0
+       ],
+       "major_mm": 9.0,
+       "minor_mm": 1.0
+      }
+     ],
+     "expect": {
+      "contact_force_balances_load": {
+       "tag": "~body3|body6",
+       "body": "body6",
+       "axis": 1,
+       "tol": {
+        "rel": 1e-09
+       }
+      },
+      "reaction_balances_load": {
+       "support": "fixed",
+       "axis": 1,
+       "tol": {
+        "rel": 1e-09
+       }
+      }
+     }
+    },
+    {
+     "op": "same_mesh_contact_reference",
+     "label": "fillet_pin_r1",
+     "reference": "cad_contact_reference.solve",
+     "contact_normal": "surfaces",
+     "curved": true,
+     "expect": {
+      "lateral_force_n": {
+       "axis": 1,
+       "tol": {
+        "rel": 0.0001
+       }
+      },
+      "if_mesh_not_whole": "not_compared"
+     }
+    }
+   ],
+   "expect_text": "A pin of radius 10 mm seated in a blind hole 10 mm deep, the hole's bottom corner and the pin's rounded alike so that the two coincide on a torus strip (CT31's filleted pin with a larger fillet), a quarter (both cut planes of each body held by symmetry), the hole's block held at its bottom, 10 MPa on the pin's top, the pin the slave; order 2 with element_shape curved at h 8 mm, the fillet 3 mm with curve_tolerance_mm 3, and then 1 mm with 2 mm. Statics, within 1e-9: the contact's force on the pin along y equals its load and the held bottom's reaction the total load. Against the independent code solving the record's own mesh, curved (the record's edge_nodes_m as scikit-fem's isoparametric MeshTet2), with the contact conditions on the true normals of the closed-form cylinder and torus (contact_normal surfaces, a 36-point rule on each curved facet): the contact's force across the axis within 1e-4 of the code's. Where the two solve the same problem, CT26's curved pin and sphere on the fixed server cd0046dc9a, that force agreed within 1.3e-6 and 1.4e-7 (measured 2027-01-02): the gate is about 80 times that. On cd0046dc9a itself, before the fix: 406.35 N against the code's 305.82 N with the 3 mm fillet (32.9 %), 250.45 against 222.50 N with the 1 mm fillet (12.6 %)."
+  },
+  {
+   "id": "CT35",
+   "criteria": [
+    2,
+    4
+   ],
+   "status": "registered",
+   "title": "A pin of radius 3 mm with a 0.04 mm fillet at h 2 mm: a fillet far under the mesh size still solves",
+   "start": "small_fillet_pin",
+   "steps": [
+    {
+     "op": "start",
+     "fixture": "small_fillet_pin"
+    },
+    {
+     "op": "set_material",
+     "body": "body3",
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "density": 7850.0
+    },
+    {
+     "op": "set_material",
+     "body": "body6",
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "density": 7850.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "symmetry",
+     "faces": [
+      "body3/revolve2/sketch1/start",
+      "body3/revolve2/sketch1/end",
+      "body6/revolve5/sketch4/start",
+      "body6/revolve5/sketch4/end"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed",
+     "faces": [
+      "body3/revolve2/sketch1/side/e0"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "pressure",
+     "faces": [
+      "body6/revolve5/sketch4/side/q-e3"
+     ],
+     "pa": 10000000.0
+    },
+    {
+     "op": "run",
+     "label": "o1",
+     "interface": {
+      "op": "set_interface",
+      "bodies": [
+       "body6",
+       "body3"
+      ],
+      "state": "contact"
+     },
+     "study": {
+      "kind": "structural",
+      "element_order": 1
+     },
+     "h_mm": 2.0,
+     "surfaces": [
+      {
+       "kind": "cylinder",
+       "point_mm": [
+        0,
+        0,
+        0
+       ],
+       "axis": [
+        0,
+        1,
+        0
+       ],
+       "radius_mm": 3
+      },
+      {
+       "kind": "torus",
+       "centre_mm": [
+        0,
+        2.04,
+        0
+       ],
+       "axis": [
+        0,
+        1,
+        0
+       ],
+       "major_mm": 2.96,
+       "minor_mm": 0.04
+      }
+     ],
+     "expect": {
+      "contact_force_balances_load": {
+       "tag": "~body3|body6",
+       "body": "body6",
+       "axis": 1,
+       "tol": {
+        "rel": 1e-09
+       }
+      },
+      "reaction_balances_load": {
+       "support": "fixed",
+       "axis": 1,
+       "tol": {
+        "rel": 1e-09
+       }
+      }
+     }
+    },
+    {
+     "op": "run",
+     "label": "o2",
+     "interface": {
+      "op": "set_interface",
+      "bodies": [
+       "body6",
+       "body3"
+      ],
+      "state": "contact"
+     },
+     "study": {
+      "kind": "structural",
+      "element_order": 2
+     },
+     "h_mm": 2.0,
+     "surfaces": [
+      {
+       "kind": "cylinder",
+       "point_mm": [
+        0,
+        0,
+        0
+       ],
+       "axis": [
+        0,
+        1,
+        0
+       ],
+       "radius_mm": 3
+      },
+      {
+       "kind": "torus",
+       "centre_mm": [
+        0,
+        2.04,
+        0
+       ],
+       "axis": [
+        0,
+        1,
+        0
+       ],
+       "major_mm": 2.96,
+       "minor_mm": 0.04
+      }
+     ],
+     "expect": {
+      "contact_force_balances_load": {
+       "tag": "~body3|body6",
+       "body": "body6",
+       "axis": 1,
+       "tol": {
+        "rel": 1e-09
+       }
+      },
+      "reaction_balances_load": {
+       "support": "fixed",
+       "axis": 1,
+       "tol": {
+        "rel": 1e-09
+       }
+      }
+     }
+    }
+   ],
+   "expect_text": "CT31's filleted pin made small: a pin of radius 3 mm in a blind hole 4 mm deep (body3: r 0 to 6 mm, y 0 to 6 mm; body6: r 0 to 3 mm, y 2 to 8 mm), the hole's bottom corner and the pin's rounded by 0.04 mm, a quarter (both cut planes of each body held by symmetry), the hole's block held at its bottom, 10 MPa on the pin's top, the pin the slave; order 1 and 2 at h 2 mm, the fillet 50 times smaller than the mesh size. It must solve (not be refused). Statics, within 1e-9: the symmetry planes take no force along y, so the contact's force on the pin along y equals its load and the held bottom's reaction the total load. Each run lists its cylinder and torus, so every_contact_run checks the force with the true normal."
+  },
+  {
+   "id": "CT36",
+   "criteria": [
+    2,
+    4
+   ],
+   "status": "registered",
+   "title": "A slender whole cone, radius 0.5 mm and 3 mm long, at h 1 mm: N = P / sin",
+   "start": "slender_cone",
+   "steps": [
+    {
+     "op": "start",
+     "fixture": "slender_cone"
+    },
+    {
+     "op": "set_material",
+     "body": "body3",
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "density": 7850.0
+    },
+    {
+     "op": "set_material",
+     "body": "body6",
+     "young_modulus": 200000000000.0,
+     "poisson_ratio": 0.3,
+     "density": 7850.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "fixed",
+     "faces": [
+      "body3/revolve2/sketch1/side/e0"
+     ]
+    },
+    {
+     "op": "set_condition",
+     "kind": "displacement",
+     "faces": [
+      "body6/revolve5/sketch4/side/q-e1"
+     ],
+     "dx": 0.0,
+     "dz": 0.0
+    },
+    {
+     "op": "set_condition",
+     "kind": "pressure",
+     "faces": [
+      "body6/revolve5/sketch4/side/q-e2"
+     ],
+     "pa": 10000000.0
+    },
+    {
+     "op": "run",
+     "label": "o1",
+     "interface": {
+      "op": "set_interface",
+      "bodies": [
+       "body6",
+       "body3"
+      ],
+      "state": "contact"
+     },
+     "study": {
+      "kind": "structural",
+      "element_order": 1
+     },
+     "h_mm": 1.0,
+     "surfaces": [
+      {
+       "kind": "cone",
+       "apex_mm": [
+        0,
+        0,
+        0
+       ],
+       "axis": [
+        0,
+        1,
+        0
+       ],
+       "half_angle_deg": 9.462322208025617
+      },
+      {
+       "kind": "cylinder",
+       "point_mm": [
+        0,
+        0,
+        0
+       ],
+       "axis": [
+        0,
+        1,
+        0
+       ],
+       "radius_mm": 0.5
+      }
+     ],
+     "expect": {
+      "contact_force_balances_load": {
+       "tag": "~body3|body6",
+       "body": "body6",
+       "axis": 1,
+       "tol": {
+        "rel": 1e-09
+       }
+      },
+      "normal_force_balances_load": {
+       "tag": "~body3|body6",
+       "body": "body6",
+       "axis": 1,
+       "factor": 0.16439898730535726,
+       "tol": {
+        "rel": 1e-09
+       }
+      },
+      "reaction_balances_load": {
+       "support": "fixed",
+       "axis": 1,
+       "tol": {
+        "rel": 1e-09
+       }
+      }
+     }
+    },
+    {
+     "op": "run",
+     "label": "o2",
+     "interface": {
+      "op": "set_interface",
+      "bodies": [
+       "body6",
+       "body3"
+      ],
+      "state": "contact"
+     },
+     "study": {
+      "kind": "structural",
+      "element_order": 2
+     },
+     "h_mm": 1.0,
+     "surfaces": [
+      {
+       "kind": "cone",
+       "apex_mm": [
+        0,
+        0,
+        0
+       ],
+       "axis": [
+        0,
+        1,
+        0
+       ],
+       "half_angle_deg": 9.462322208025617
+      },
+      {
+       "kind": "cylinder",
+       "point_mm": [
+        0,
+        0,
+        0
+       ],
+       "axis": [
+        0,
+        1,
+        0
+       ],
+       "radius_mm": 0.5
+      }
+     ],
+     "expect": {
+      "contact_force_balances_load": {
+       "tag": "~body3|body6",
+       "body": "body6",
+       "axis": 1,
+       "tol": {
+        "rel": 1e-09
+       }
+      },
+      "normal_force_balances_load": {
+       "tag": "~body3|body6",
+       "body": "body6",
+       "axis": 1,
+       "factor": 0.16439898730535726,
+       "tol": {
+        "rel": 1e-09
+       }
+      },
+      "reaction_balances_load": {
+       "support": "fixed",
+       "axis": 1,
+       "tol": {
+        "rel": 1e-09
+       }
+      }
+     }
+    }
+   ],
+   "expect_text": "CT31b's whole cone made slender: a cone of radius 0.5 mm and 3 mm long, tip down in a conical seat (body3: r 0 to 1.5 mm, y -1 to 3 mm), with a collar of radius 0.5 mm from y = 3 to 3.5 mm above the seat (body6), revolved through 360 degrees; the seat's bottom held, the collar's side held by dx = dz = 0 (it stops the turn about y, which the contact leaves free, and takes no force along y), 10 MPa on the collar's top, the cone the slave; order 1 and 2 at h 1 mm, the cone's radius half the mesh size. It must solve. Statics, within 1e-9: the contact's force on the cone along y equals its load and the held bottom's reaction the total load; the true normal's component along y is sin(alpha) on the whole cone (alpha = atan(0.5 / 3) = 9.462 degrees), so normal_force_n sin(alpha) equals the load, N = P / sin(alpha). Each run lists its cone and cylinder."
   }
  ]
 }

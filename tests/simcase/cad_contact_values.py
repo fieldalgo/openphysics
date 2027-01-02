@@ -294,15 +294,17 @@ def vee_pair(angle_deg, half=10.0, depth=5.0, base=5.0):
                          [(0, rise), (half, base), (2 * half, rise), (2 * half, top), (0, top)], (depth, depth))
 
 
-def filleted_pin():
-    """A pin of radius 10 mm in a blind hole 10 mm deep (y 5 to 15), the hole's bottom corner and the pin's rounded
-    by 0.2 mm so that the two coincide on a torus strip: body3 (r 0 to 15, y 0 to 15, with the hole; e4 the fillet)
-    and body6 (r 0 to 10, y 5 to 20; q-e1 the fillet), revolved 90 degrees about y."""
-    cup = [(0, 0), (15, 0), (15, 15), (10, 15), (10, 5.2), (9.8, 5), (0, 5)]
-    pin = [(0, 5), (9.8, 5), (10, 5.2), (10, 20), (0, 20)]
+def filleted_pin(fillet=0.2, radius=10.0, floor=5.0, depth=10.0, above=5.0, outer=15.0):
+    """A pin of radius ``radius`` in a blind hole ``depth`` deep (y ``floor`` to ``floor`` + ``depth``), the hole's
+    bottom corner and the pin's rounded by ``fillet`` so that the two coincide on a torus strip: body3 (r 0 to
+    ``outer``, y 0 to the hole's top, with the hole; e4 the fillet) and body6 (r 0 to ``radius``, up to ``above`` over
+    the hole; q-e1 the fillet), revolved 90 degrees about y. The defaults are CT31's pin."""
+    r, f, y0, top = radius, fillet, floor, floor + depth
+    cup = [(0, 0), (outer, 0), (outer, top), (r, top), (r, y0 + f), (r - f, y0), (0, y0)]
+    pin = [(0, y0), (r - f, y0), (r, y0 + f), (r, top + above), (0, top + above)]
     doc = revolved(cup, pin)
-    doc["commands"][0] = _arcs_sketch("sketch1", "", cup, [(4, (9.8, 5.2), 5, 4)])
-    doc["commands"][2] = _arcs_sketch("sketch4", "q-", pin, [(1, (9.8, 5.2), 1, 2)])
+    doc["commands"][0] = _arcs_sketch("sketch1", "", cup, [(4, (r - f, y0 + f), 5, 4)])
+    doc["commands"][2] = _arcs_sketch("sketch4", "q-", pin, [(1, (r - f, y0 + f), 1, 2)])
     return doc
 
 
@@ -543,6 +545,22 @@ MEASURED22 = {
 # the fix (2027-01-01) on the worker's meshes of the fixtures: twice that code's own relative change from the run's
 # mesh to the same model meshed at half the size, and at least 5 % (CT6's rule), each run's order taking the change
 # measured at its coarser mesh (the finer run changes less); the overlap as section 11.8 defines it
+#: CT34: the gate on the side force against the independent code on the record's own curved mesh with the true torus
+#: (filled from a measurement on runs where both solve the same problem; see its text)
+M34 = {"lateral_tol": 1e-4, "text": (
+    "A pin of radius 10 mm seated in a blind hole 10 mm deep, the hole's bottom corner and the pin's rounded alike so "
+    "that the two coincide on a torus strip (CT31's filleted pin with a larger fillet), a quarter (both cut planes of "
+    "each body held by symmetry), the hole's block held at its bottom, 10 MPa on the pin's top, the pin the slave; "
+    "order 2 with element_shape curved at h 8 mm, the fillet 3 mm with curve_tolerance_mm 3, and then 1 mm with 2 mm. "
+    "Statics, within 1e-9: the contact's force on the pin along y equals its load and the held bottom's reaction the "
+    "total load. Against the independent code solving the record's own mesh, curved (the record's edge_nodes_m as "
+    "scikit-fem's isoparametric MeshTet2), with the contact conditions on the true normals of the closed-form "
+    "cylinder and torus (contact_normal surfaces, a 36-point rule on each curved facet): the contact's force across "
+    "the axis within 1e-4 of the code's. Where the two solve the same problem, CT26's curved pin and sphere on the "
+    "fixed server cd0046dc9a, that force agreed within 1.3e-6 and 1.4e-7 (measured 2027-01-02): the gate is about 80 "
+    "times that. On cd0046dc9a itself, before the fix: 406.35 N against the code's 305.82 N with the 3 mm fillet "
+    "(32.9 %), 250.45 against 222.50 N with the 1 mm fillet (12.6 %).")}
+
 MEASURED25 = {
     "arc_r50": {"normal_force_tol": {1: 0.05}, "force_tol": {1: 0.05}, "overlap_tol": {1: 1.619}},
     "arc_r200": {"normal_force_tol": {2: 0.05}, "force_tol": {2: 0.05}, "overlap_tol": {2: 1.598}},
@@ -1869,6 +1887,71 @@ def build():
             "left_out [body16], joined [[body8, body12]] (the listed bodies joined through it, in the model's "
             "order)}, at order 1 and 2, not a failed worker.")})
 
+    # CT34 to CT36: the fourth review (the coordinator, 2027-01-02), registered before the fix
+    sym_rv = cond("symmetry", [rv(b, f) for b in ("body3", "body6") for f in ("start", "end")])
+    steps34 = []
+    for fixture, fillet, tolerance in (("fillet_pin_r3", 3.0, 3.0), ("fillet_pin_r1", 1.0, 2.0)):
+        surfaces = [cylinder([0, 0, 0], [0, 1, 0], 10), torus([0, 5 + fillet, 0], [0, 1, 0], 10 - fillet, fillet)]
+        steps34 += [{"op": "start", "fixture": fixture}, *steel2, sym_rv, cond("fixed", [rv("body3", "side/e0")]),
+                    cond("pressure", [rv("body6", "side/q-e3")], pa=1e7),
+                    {"op": "run", "label": fixture, "interface": contact("body6", "body3"),
+                     "study": study(2, element_shape="curved", mesh={"curve_tolerance_mm": tolerance}), "h_mm": 8.0,
+                     "surfaces": surfaces,
+                     "expect": {**statics30("~body3|body6", "body6", 1),
+                                "reaction_balances_load": {"support": "fixed", "axis": 1, "tol": {"rel": PATCH}}}},
+                    {"op": "same_mesh_contact_reference", "label": fixture, "reference": "cad_contact_reference.solve",
+                     "contact_normal": "surfaces", "curved": True,
+                     "expect": {"lateral_force_n": {"axis": 1, "tol": {"rel": M34["lateral_tol"]}},
+                                "if_mesh_not_whole": "not_compared"}}]
+    cases.append({
+        "id": "CT34", "criteria": [2, 7], "status": "registered",
+        "title": "A pin seated with a rounded edge at order 2, curved, a coarse mesh: the side force of the true torus",
+        "start": "fillet_pin_r3", "steps": steps34, "expect_text": M34["text"]})
+
+    steps35 = [{"op": "start", "fixture": "small_fillet_pin"}, *steel2, sym_rv, cond("fixed", [rv("body3", "side/e0")]),
+               cond("pressure", [rv("body6", "side/q-e3")], pa=1e7)]
+    steps35 += [{"op": "run", "label": f"o{order}", "interface": contact("body6", "body3"), "study": study(order),
+                 "h_mm": 2.0,
+                 "surfaces": [cylinder([0, 0, 0], [0, 1, 0], 3), torus([0, 2.04, 0], [0, 1, 0], 2.96, 0.04)],
+                 "expect": {**statics30("~body3|body6", "body6", 1),
+                            "reaction_balances_load": {"support": "fixed", "axis": 1, "tol": {"rel": PATCH}}}}
+                for order in (1, 2)]
+    cases.append({
+        "id": "CT35", "criteria": [2, 4], "status": "registered",
+        "title": "A pin of radius 3 mm with a 0.04 mm fillet at h 2 mm: a fillet far under the mesh size still solves",
+        "start": "small_fillet_pin", "steps": steps35, "expect_text": (
+            "CT31's filleted pin made small: a pin of radius 3 mm in a blind hole 4 mm deep (body3: r 0 to 6 mm, y 0 "
+            "to 6 mm; body6: r 0 to 3 mm, y 2 to 8 mm), the hole's bottom corner and the pin's rounded by 0.04 mm, a "
+            "quarter (both cut planes of each body held by symmetry), the hole's block held at its bottom, 10 MPa on "
+            "the pin's top, the pin the slave; order 1 and 2 at h 2 mm, the fillet 50 times smaller than the mesh "
+            "size. It must solve (not be refused). Statics, within 1e-9: the symmetry planes take no force along y, "
+            "so the contact's force on the pin along y equals its load and the held bottom's reaction the total load. "
+            "Each run lists its cylinder and torus, so every_contact_run checks the force with the true normal.")})
+
+    half36 = math.atan(0.5 / 3.0)
+    steps36 = [{"op": "start", "fixture": "slender_cone"}, *steel2, cond("fixed", [rv("body3", "side/e0")]),
+               cond("displacement", [rv("body6", "side/q-e1")], dx=0.0, dz=0.0),
+               cond("pressure", [rv("body6", "side/q-e2")], pa=1e7)]
+    steps36 += [{"op": "run", "label": f"o{order}", "interface": contact("body6", "body3"), "study": study(order),
+                 "h_mm": 1.0, "surfaces": [cone([0, 0, 0], [0, 1, 0], math.degrees(half36)),
+                                           cylinder([0, 0, 0], [0, 1, 0], 0.5)],
+                 "expect": {**statics30("~body3|body6", "body6", 1, math.sin(half36)),
+                            "reaction_balances_load": {"support": "fixed", "axis": 1, "tol": {"rel": PATCH}}}}
+                for order in (1, 2)]
+    cases.append({
+        "id": "CT36", "criteria": [2, 4], "status": "registered",
+        "title": "A slender whole cone, radius 0.5 mm and 3 mm long, at h 1 mm: N = P / sin",
+        "start": "slender_cone", "steps": steps36, "expect_text": (
+            "CT31b's whole cone made slender: a cone of radius 0.5 mm and 3 mm long, tip down in a conical seat "
+            "(body3: r 0 to 1.5 mm, y -1 to 3 mm), with a collar of radius 0.5 mm from y = 3 to 3.5 mm above the seat "
+            "(body6), revolved through 360 degrees; the seat's bottom held, the collar's side held by dx = dz = 0 (it "
+            "stops the turn about y, which the contact leaves free, and takes no force along y), 10 MPa on the "
+            "collar's top, the cone the slave; order 1 and 2 at h 1 mm, the cone's radius half the mesh size. It must "
+            "solve. Statics, within 1e-9: the contact's force on the cone along y equals its load and the held "
+            "bottom's reaction the total load; the true normal's component along y is sin(alpha) on the whole cone "
+            "(alpha = atan(0.5 / 3) = 9.462 degrees), so normal_force_n sin(alpha) equals the load, N = P / "
+            "sin(alpha). Each run lists its cone and cylinder.")})
+
     return cases, lame, beams
 
 
@@ -1908,6 +1991,11 @@ def fixtures():
         "whole_cone": revolved([(0, -2), (6, -2), (6, 10), (3, 10), (0, 0)], [(0, 0), (3, 10), (3, 12), (0, 12)],
                                angle=360),
         "drill_point_pin": drill_point_pin(),
+        "fillet_pin_r3": filleted_pin(3.0),
+        "fillet_pin_r1": filleted_pin(1.0),
+        "small_fillet_pin": filleted_pin(0.04, radius=3.0, floor=2.0, depth=4.0, above=2.0, outer=6.0),
+        "slender_cone": revolved([(0, -1), (1.5, -1), (1.5, 3), (0.5, 3), (0, 0)], [(0, 0), (0.5, 3), (0.5, 3.5),
+                                                                                     (0, 3.5)], angle=360),
         "quarter_column": quarter_column(),
         "quarter_washer": quarter_washer(),
         "bridged_blocks": bridged_blocks(),
