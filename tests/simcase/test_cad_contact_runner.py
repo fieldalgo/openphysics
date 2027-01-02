@@ -260,6 +260,8 @@ class Record:
         self.edges = T.arr(f["quadratic_edges"], "<u4", 2).astype(np.int64) if "quadratic_edges" in f else None
         self.all_nodes = self.nodes if self.edges is None else np.vstack(
             [self.nodes, 0.5 * (self.nodes[self.edges[:, 0]] + self.nodes[self.edges[:, 1]])])
+        # element_shape curved (version 16 section 17): the edge nodes where the solve put them, on the CAD faces
+        self.edge_nodes = T.arr(f["edge_nodes_m"], "<f8", 3) if "edge_nodes_m" in f else None
         self.edge_of = None if self.edges is None else {
             (int(min(a, b)), int(max(a, b))): len(self.nodes) + k for k, (a, b) in enumerate(self.edges)}
         self.values = record["values"]
@@ -508,7 +510,24 @@ def check_run(model, judge, rec, e, label, results):
         elif key == "walls_force_n":
             total = np.sum([rec.contacts[t]["force_n"] for t in ("~body8|body12", "~body12|body16")], axis=0)
             _vec(name, judge, total, want["value"], want["tol"])
-        elif key in ("contact_force_balances_load", "reaction_balances_load", "contact_moment_balances_load"):
+        elif key == "normal_force_vs":
+            if want["run"] not in results:
+                judge.skip(name, f"its run {want['run']} gave no record")
+                continue
+            other = results[want["run"]][0]
+            (tag,) = list(rec.contacts)
+            a, b = rec.contacts[tag]["normal_force_n"], other.contacts[_tag(other, tag)]["normal_force_n"]
+            judge.check(name, abs(a / b - 1) <= want["tol"]["rel"], f"{a!r} N against {want['run']}'s {b!r} N, "
+                        f"relative {abs(a / b - 1):.3e} (gate {want['tol']['rel']})")
+        elif key == "pairs_absent":
+            bodies = set(want)
+            for part in ("overlaps", "contacts"):
+                names = [t for t in (rec.values.get(part) or {}) if set(t[1:].split("|")) == bodies]
+                judge.check(f"{name} {part}", not names, f"values.{part} keys {list(rec.values.get(part) or {})}")
+        elif key == "studio_reads":
+            judge.check(name, *studio_reads(rec.record, want))
+        elif key in ("contact_force_balances_load", "reaction_balances_load", "contact_moment_balances_load",
+                     "normal_force_balances_load"):
             statics_check(judge, rec, key, want, name)
         elif key == "reported":
             for what in want:
@@ -555,7 +574,30 @@ def run_step(model, step, judge, results):
     results[step["label"]] = (rec, copy.deepcopy(model), step)
     check_run(model, judge, rec, step["expect"], step["label"], results)
     if rec.contacts:
-        every_contact_run(judge, rec, step["label"], step.get("facet_span_deg", 0.0))
+        every_contact_run(judge, rec, step["label"], step)
+
+
+
+def studio_reads(record, function):
+    """Studio's reader of a record (workspace-cad-heat-record.mjs), run by Node: (accepted, detail)."""
+    import shutil
+    import subprocess
+    if not shutil.which("node"):
+        raise NotRun("Node.js is not installed")
+    from simcase.studio import cad_replay
+    module = (Path(cad_replay.__file__).parent / "static" / "workspace-cad-heat-record.mjs").as_uri()
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "record.json"
+        path.write_text(json.dumps(record), encoding="utf-8")
+        script = (f"import * as R from {json.dumps(module)}; import {{readFileSync}} from 'node:fs';"
+                  f"const r = JSON.parse(readFileSync({json.dumps(str(path))}, 'utf8'));"
+                  f"console.log(JSON.stringify(R.{function}(r)));")
+        done = subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True,
+                              timeout=120, check=False)
+    if done.returncode != 0:
+        return False, f"node failed: {done.stderr[-400:]}"
+    got = json.loads(done.stdout.strip().splitlines()[-1])
+    return got is True, f"{function} gave {got!r}"
 
 
 # ---- the checks of every run with a contact (the corpus's every_contact_run) ---------------------
@@ -594,7 +636,7 @@ def _groups(rec):
     return list(groups.values()), on
 
 
-def every_contact_run(judge, rec, label, facet_span_deg=0.0):
+def every_contact_run(judge, rec, label, step=None):
     """The corpus's every_contact_run: each group balances, each pair's force is its pressure's, no overlap beyond the
     weighted conditions' allowance."""
     v = rec.values
@@ -620,20 +662,43 @@ def every_contact_run(judge, rec, label, facet_span_deg=0.0):
     for tag, c in rec.contacts.items():
         tris, opposite = rec.slave_triangles(tag)
         n = outward(rec.nodes, tris, opposite)
-        q = rec.nodes[tris]
-        area = 0.5 * np.linalg.norm(np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0]), axis=1)
         pv = np.zeros(len(rec.nodes))
         pv[rec.fields[tag]["nodes"]] = rec.fields[tag]["pressure"]
-        got = -np.sum((area * pv[tris].mean(axis=1))[:, None] * n, axis=0)
-        theta = max(_largest_bend(tris, n), math.radians(facet_span_deg))
-        tol = max(1e-9, 2 * (1 - math.cos(theta / 2)))
+        step = step or {}
+        surfaces = step.get("surfaces", [])
+        which, delta = _on_surfaces(rec.nodes, tris, n, surfaces)
+        if rec.edge_nodes is not None:
+            # curved order 2: the six-node faces the solve used (section 11.8), their own normal at each point
+            got, pressure_n, delta = _six_node_force(rec, tris, n, pv, surfaces, which, delta)
+            where = "the six-node slave faces the solve used (curved, the pressure linear over each)"
+        else:
+            q = rec.nodes[tris]
+            area = 0.5 * np.linalg.norm(np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0]), axis=1)
+            got = -np.sum((area * pv[tris].mean(axis=1))[:, None] * n, axis=0)
+            pressure_n = float(np.sum(area * pv[tris].mean(axis=1)))      # the integral of p over the triangles
+            where = "the slave triangles with each triangle's normal"
+        worst = float(delta.max()) if len(delta) else 0.0
+        factor = 2 * math.sin(worst / 2)
         scale = max(float(c["normal_force_n"]), float(np.linalg.norm(c["force_n"])), 1e-300)
-        off = float(np.linalg.norm(got - np.asarray(c["force_n"], float))) / scale
-        judge.check(f"{label} {tag} force from pressure", off <= tol,
-                    f"-sum p n dA over the slave triangles {got.tolist()} N, force_n {c['force_n']} N, relative "
-                    f"{off:.3e} (gate {tol:.3e}: twice 1 - cos(theta / 2), theta {math.degrees(theta):.2f} deg the "
-                    "largest bend between neighbouring triangles of one face, or the arc the case says one triangle "
-                    "spans)")
+        gate = max(1e-9 * scale, factor * pressure_n)
+        off = float(np.linalg.norm(got - np.asarray(c["force_n"], float)))
+        judge.check(f"{label} {tag} force from pressure", off <= gate,
+                    f"-integral p n dA over {where} {got.tolist()} N, force_n {c['force_n']} N, apart by {off:.6e} N "
+                    f"(gate {gate:.6e} N: 2 sin(delta / 2) of the pressure's integral {pressure_n:.6e} N, delta "
+                    f"{math.degrees(worst):.3f} deg the largest angle between the face's normal and the true normal; "
+                    "at least 1e-9 of the force)")
+        if surfaces:
+            # the record's force against the pressure integrated with the faces' true normals (known in closed form)
+            if rec.edge_nodes is not None:
+                true = _six_node_force(rec, tris, n, pv, surfaces, which, delta, true_normal=True)[0]
+            else:
+                true = _true_normal_force(rec.nodes, tris, n, pv, surfaces, which)
+            tol = max(1e-9 * scale, (1 - math.cos(worst)) * pressure_n)
+            off = float(np.linalg.norm(true - np.asarray(c["force_n"], float)))
+            judge.check(f"{label} {tag} force with the true normal", off <= tol,
+                        f"-integral p n_true dA {true.tolist()} N, force_n {c['force_n']} N, apart by {off:.6e} N (gate "
+                        f"{tol:.6e} N: 1 - cos(delta) of the pressure's integral, the mesh's second order; delta "
+                        f"{math.degrees(worst):.3f} deg)")
         # the conditions hold at the vertices in their weighted form (section 11.5): the weighted gap of field.contacts
         # is not below rounding; between the vertices the sides may pass, by what max_overlap_mm reports
         lowest = float(rec.fields[tag]["gap"].min()) * 1e3 if len(rec.fields[tag]["gap"]) else 0.0
@@ -641,6 +706,150 @@ def every_contact_run(judge, rec, label, facet_span_deg=0.0):
         judge.check(f"{label} {tag} overlap", lowest >= -allowed and float(c["max_overlap_mm"]) >= 0,
                     f"lowest weighted gap of field.contacts {lowest:.3e} mm (gate -1e-9 of the largest displacement, "
                     f"{-allowed:.3e} mm); max_overlap_mm {c['max_overlap_mm']!r} reported, between the vertices")
+
+
+
+def _surface_normal(s, x):
+    """The unit normal (unsigned) of a closed-form surface of the case at points ``x`` (m, rows)."""
+    if s["kind"] == "cylinder":
+        a = np.asarray(s["axis"], float) / np.linalg.norm(s["axis"])
+        d = x - np.asarray(s["point_mm"], float) * 1e-3
+        r = d - np.outer(d @ a, a)
+        return r / np.linalg.norm(r, axis=1)[:, None]
+    if s["kind"] == "sphere":
+        d = x - np.asarray(s["centre_mm"], float) * 1e-3
+        return d / np.linalg.norm(d, axis=1)[:, None]
+    if s["kind"] == "cone":
+        a = np.asarray(s["axis"], float) / np.linalg.norm(s["axis"])
+        d = x - np.asarray(s["apex_mm"], float) * 1e-3
+        r = d - np.outer(d @ a, a)
+        g = r / np.linalg.norm(r, axis=1)[:, None] - math.tan(math.radians(s["half_angle_deg"])) * a
+        return g / np.linalg.norm(g, axis=1)[:, None]
+    if s["kind"] == "torus":
+        d = x - _tube_centre(s, x)
+        return d / np.linalg.norm(d, axis=1)[:, None]
+    raise AssertionError(s["kind"])
+
+
+def _tube_centre(s, x):
+    """The nearest point of a torus's centre circle (radius major_mm about its axis through centre_mm) to each x."""
+    a = np.asarray(s["axis"], float) / np.linalg.norm(s["axis"])
+    c = np.asarray(s["centre_mm"], float) * 1e-3
+    d = x - c
+    r = d - np.outer(d @ a, a)
+    return c + s["major_mm"] * 1e-3 * r / np.linalg.norm(r, axis=1)[:, None]
+
+
+def _surface_distance(s, x):
+    if s["kind"] == "cylinder":
+        a = np.asarray(s["axis"], float) / np.linalg.norm(s["axis"])
+        d = x - np.asarray(s["point_mm"], float) * 1e-3
+        return np.abs(np.linalg.norm(d - np.outer(d @ a, a), axis=1) - s["radius_mm"] * 1e-3)
+    if s["kind"] == "sphere":
+        return np.abs(np.linalg.norm(x - np.asarray(s["centre_mm"], float) * 1e-3, axis=1) - s["radius_mm"] * 1e-3)
+    if s["kind"] == "cone":
+        a = np.asarray(s["axis"], float) / np.linalg.norm(s["axis"])
+        d = x - np.asarray(s["apex_mm"], float) * 1e-3
+        along = d @ a
+        radial = np.linalg.norm(d - np.outer(along, a), axis=1)
+        return np.abs(radial - math.tan(math.radians(s["half_angle_deg"])) * along) * math.cos(
+            math.radians(s["half_angle_deg"]))
+    if s["kind"] == "torus":
+        return np.abs(np.linalg.norm(x - _tube_centre(s, x), axis=1) - s["minor_mm"] * 1e-3)
+    raise AssertionError(s["kind"])
+
+
+#: a mesh vertex on a CAD face lies on it to the kernel's accuracy; 0.1 um is far above that and far below any element
+ON_SURFACE_M = 1e-7
+
+
+def _on_surfaces(nodes, tris, n, surfaces):
+    """Each slave triangle's closed-form surface (index into ``surfaces``, or -1 for a plane: its own normal is the
+    face's) and delta, the largest angle between the triangle's normal and the surface's true normal at its corners. A
+    triangle belongs to a surface where its three corners lie on it and the true normal at its centroid is within 45
+    degrees of its own (a flat triangle whose corners all lie on a round rim is not one)."""
+    which = -np.ones(len(tris), dtype=int)
+    delta = np.zeros(len(tris))
+    for k, s in enumerate(surfaces):
+        corners = nodes[tris].reshape(-1, 3)
+        on = (_surface_distance(s, corners).reshape(-1, 3) <= ON_SURFACE_M).all(axis=1)
+        centre = _surface_normal(s, nodes[tris].mean(axis=1))
+        on &= np.abs(np.einsum("ij,ij->i", centre, n)) >= math.cos(math.radians(45))
+        on &= which < 0
+        for t in np.flatnonzero(on):
+            # at a cone's tip (on its axis) the normal is not defined: the angle is taken at the other corners
+            with np.errstate(invalid="ignore", divide="ignore"):
+                m = _surface_normal(s, nodes[tris[t]])
+            m = m[np.isfinite(m).all(axis=1)]
+            delta[t] = float(np.arccos(np.clip(np.abs(m @ n[t]), -1.0, 1.0)).max())
+            which[t] = k
+    return which, delta
+
+
+# the seven-point rule exact to degree 5 on a triangle (barycentric coordinates and weights)
+_A1, _B1, _A2, _B2 = 0.059715871789770, 0.470142064105115, 0.797426985353087, 0.101286507323456
+_RULE = np.array([[1 / 3, 1 / 3, 1 / 3], [_A1, _B1, _B1], [_B1, _A1, _B1], [_B1, _B1, _A1],
+                  [_A2, _B2, _B2], [_B2, _A2, _B2], [_B2, _B2, _A2]])
+_WEIGHTS = np.array([0.225] + [0.132394152788506] * 3 + [0.125939180544827] * 3)
+
+
+def _true_normal_force(nodes, tris, n, pv, surfaces, which):
+    """-integral of p n_true dA over the slave triangles: p linear between the vertices, n_true the closed-form
+    surface's normal at each point of the seven-point rule (turned to the triangle's outward side), a plane triangle's
+    own normal elsewhere, and on a surface marked "normal": "triangles" (a face section 11.5 leaves to its triangles'
+    normals, too few points for its fit) the triangle's own normal too."""
+    total = np.zeros(3)
+    q = nodes[tris]
+    area = 0.5 * np.linalg.norm(np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0]), axis=1)
+    for t in range(len(tris)):
+        pts = _RULE @ q[t]
+        p = _RULE @ pv[tris[t]]
+        if which[t] < 0 or surfaces[which[t]].get("normal") == "triangles":
+            normals = np.repeat(n[t][None, :], len(pts), axis=0)
+        else:
+            normals = _surface_normal(surfaces[which[t]], pts)
+            normals *= np.sign(normals @ n[t])[:, None]
+        total -= area[t] * np.sum((_WEIGHTS * p)[:, None] * normals, axis=0)
+    return total
+
+
+def _six_node_force(rec, tris, n, pv, surfaces, which, delta, true_normal=False):
+    """Over the six-node slave faces of a curved order 2 run (corners, then the edge nodes of 01, 12 and 20 where the
+    record puts them, P2 shape functions), with the pressure linear in the corners' barycentrics: -integral p n dA
+    with the face's own normal (or, with ``true_normal``, the surface's true normal where the triangle is on one),
+    the integral of p dA, and per triangle the largest angle between the face's normal and the true normal at the
+    points of a 36-point collapsed Gauss rule (0 off a listed surface)."""
+    x, w = np.polynomial.legendre.leggauss(6)
+    x, w = (x + 1) / 2, w / 2
+    a, b = np.meshgrid(x, x, indexing="ij")
+    l1, l2 = a.ravel(), (b * (1 - a)).ravel()
+    l0 = 1 - l1 - l2
+    weight = (2 * np.outer(w, w) * (1 - a)).ravel() / 2                 # sums to 1/2, the reference triangle's area
+    shape = np.column_stack([l0 * (2 * l0 - 1), l1 * (2 * l1 - 1), l2 * (2 * l2 - 1), 4 * l0 * l1, 4 * l1 * l2,
+                             4 * l2 * l0])
+    d1 = np.column_stack([1 - 4 * l0, 4 * l1 - 1, 0 * l0, 4 * (l0 - l1), 4 * l2, -4 * l2])
+    d2 = np.column_stack([1 - 4 * l0, 0 * l0, 4 * l2 - 1, -4 * l1, 4 * l1, 4 * (l0 - l2)])
+    bary = np.column_stack([l0, l1, l2])
+    N = len(rec.nodes)
+    total, pressure, angle = np.zeros(3), 0.0, np.zeros(len(tris))
+    for t, tri in enumerate(tris.tolist()):
+        mid = [rec.edge_of[(min(tri[i], tri[j]), max(tri[i], tri[j]))] - N for i, j in ((0, 1), (1, 2), (2, 0))]
+        X = np.vstack([rec.nodes[tri], rec.edge_nodes[mid]])
+        cross = np.cross(d1 @ X, d2 @ X)
+        cross *= np.sign(cross.sum(axis=0) @ n[t])
+        jac = np.linalg.norm(cross, axis=1)
+        own = cross / jac[:, None]
+        p = bary @ pv[tri]
+        k = which[t]
+        on = k >= 0 and surfaces[k].get("normal") != "triangles"
+        if on:
+            m = _surface_normal(surfaces[k], shape @ X)
+            m *= np.sign(np.einsum("ij,ij->i", m, own))[:, None]
+            angle[t] = float(np.arccos(np.clip(np.einsum("ij,ij->i", m, own), -1.0, 1.0)).max())
+        normal = m if (true_normal and on) else own
+        total -= np.sum((weight * jac * p)[:, None] * normal, axis=0)
+        pressure += float(np.sum(weight * jac * p))
+    return total, pressure, angle
 
 
 PATCH_U = 1e-9
@@ -726,6 +935,18 @@ def statics_check(judge, rec, key, want, name):
     c = rec.contacts[tag]
     sign = 1.0 if c["slave"] == want["body"] else -1.0
     mine = [x for x in _on_body(rec, want["body"]) if x in loads]
+    if key == "normal_force_balances_load":
+        # on a plane or a cone about the axis the true normal's component along the axis is one number, so the
+        # normal force times it is the load: N cos(theta) = P on a plane tilted by theta, N sin(alpha) on a cone
+        load = np.sum([loads[x] for x in mine], axis=0)
+        a = want["axis"]
+        got = float(c["normal_force_n"]) * want["factor"]
+        off = abs(got - abs(load[a]))
+        judge.check(name, off <= want["tol"]["rel"] * abs(load[a]),
+                    f"normal_force_n {c['normal_force_n']!r} N times {want['factor']!r} = {got!r} N against the load "
+                    f"on {want['body']} {load[a]!r} N along axis {a}, off by {off:.3e} N (gate {want['tol']['rel']} "
+                    f"of the load)")
+        return
     if key == "contact_force_balances_load":
         load = np.sum([loads[x] for x in mine], axis=0)
         a = want["axis"]
@@ -771,10 +992,34 @@ def _where(keys):
     return inside
 
 
-def reference_solve(model, rec, order, by_bodies=False):
+def _true_normals(surfaces):
+    """The contact normal for the reference at points x (3, q) of slave facets with outward normals n (3, q) and
+    corners c (q, 3, 3): a closed-form surface's true normal at the point (turned to the facet's side) where the facet
+    belongs to the surface (its three corners on it and the surface's normal at its centroid within 45 degrees of its
+    own, as in _on_surfaces), as section 11.5 asks of a fitted face; the facet's own normal on a plane, on a surface
+    marked "normal": "triangles" and elsewhere. The points lie on the straight facet, off a curved surface: the normal
+    there is the surface's at the point (radial for a sphere or cylinder), as the engine's fitted surfaces give it."""
+    def normal(x, own, corners):
+        x, own = np.asarray(x, float).T, np.asarray(own, float).T
+        out, done = own.copy(), np.zeros(len(x), dtype=bool)
+        for s in surfaces:
+            on = (_surface_distance(s, corners.reshape(-1, 3)).reshape(-1, 3) <= ON_SURFACE_M).all(axis=1)
+            centre = _surface_normal(s, corners.mean(axis=1))
+            on &= (np.abs(np.einsum("ij,ij->i", centre, own)) >= math.cos(math.radians(45))) & ~done
+            if s.get("normal") != "triangles":
+                m = _surface_normal(s, x)
+                m *= np.where(np.einsum("ij,ij->i", m, own) < 0, -1.0, 1.0)[:, None]
+                out[on] = m[on]
+            done |= on
+        return out.T
+    return normal
+
+
+def reference_solve(model, rec, order, by_bodies=False, surfaces=None):
     """The record's mesh solved again by cad_contact_reference.py with the document's supports, loads and contacts;
     ``by_bodies``: its solve_by_bodies (each body on its own, GMRES to a relative residual of 1e-10) in place of the
-    direct solve of the whole system."""
+    direct solve of the whole system; ``surfaces``: the run's closed-form surfaces, whose true normals the contact
+    conditions then use (None: each slave triangle's own normal)."""
     import cad_contact_reference as R
     bodies = [b["body"] for b in rec.doc["bodies"] if b["body"] in rec.names]
     index = {b: k for k, b in enumerate(bodies)}
@@ -811,7 +1056,8 @@ def reference_solve(model, rec, order, by_bodies=False):
             continue
         s, m = i["bodies"]
         tag = next(t for t in rec.fields if set(t[1:].split("|")) == {s, m})
-        P.contact(index[s], index[m], _where(_coords(rec, rec.fields[tag]["nodes"])))
+        P.contact(index[s], index[m], _where(_coords(rec, rec.fields[tag]["nodes"])),
+                  facet_normal=_true_normals(surfaces) if surfaces else None)
     # body by body only where the whole system did not fit: then a body's factors would not fit beside the rest either,
     # so each body is solved by CG with AMG
     return P, (R.solve_by_bodies(P, inner="amg") if by_bodies else R.solve(P))
@@ -827,7 +1073,7 @@ def reference_overlap_mm(P, r):
     for c in P.contacts:
         normal_sum, partner = {}, {}
         for j, (s_nodes, m_nodes) in enumerate(c["nodes"]):
-            weighted = c["area"][j] * c["normals"][j, 0]          # the facet's area vector (its own normal)
+            weighted = c["area"][j] * c["facet_normals"][j]       # the facet's area vector (its own normal)
             for s, m in zip(s_nodes, m_nodes):
                 s, m = int(s), int(m)
                 normal_sum[s] = normal_sum.get(s, 0.0) + weighted
@@ -838,7 +1084,7 @@ def reference_overlap_mm(P, r):
             worst = max(worst, -float(np.dot(d, n)))
     return worst * 1e3
 
-def half_reference(m, run, order, name, judge):
+def half_reference(m, run, order, name, judge, surfaces=None):
     """The reference's largest gap (mm) on the run's model meshed at h/2, and its mesh in words; None if not run."""
     half = dict(run, h_mm=run["h_mm"] / 2)
     reply, doc, _ = m.reply(half)
@@ -850,14 +1096,14 @@ def half_reference(m, run, order, name, judge):
     try:
         if unknowns > DIRECT_UNKNOWNS:
             raise MemoryError(f"{unknowns} unknowns, above the {DIRECT_UNKNOWNS} a direct solve fits")
-        _, r2 = reference_solve(m, rec2, order)
+        _, r2 = reference_solve(m, rec2, order, surfaces=surfaces)
         how = "direct"
     except Exception as exc:                 # SuperLU reports a failed allocation as a plain Exception
         if not isinstance(exc, MemoryError) and "memory" not in str(exc).lower() and "gssv" not in str(exc):
             raise
         print(f"  the direct reference at h/2 ({unknowns} unknowns) does not fit ({exc!r}); solving it body by body")
         try:
-            _, r2 = reference_solve(m, rec2, order, by_bodies=True)
+            _, r2 = reference_solve(m, rec2, order, by_bodies=True, surfaces=surfaces)
             how = f"body by body, {r2['inner']}, GMRES residual {r2['residual']:.2e}"
         except (RuntimeError, MemoryError, SystemError) as exc2:
             judge.skip(name, f"cannot run: the reference of the run at h/2 ({len(rec2.tets)} tetrahedra, about "
@@ -874,8 +1120,11 @@ def same_mesh_reference(model, step, judge, results):
         raise NotRun(f"its run {step['label']} did not give a record")
     rec, m, run = results[step["label"]]
     order = run["study"].get("element_order", 1)
+    # "contact_normal": "surfaces": the reference's contact conditions along the run's surfaces' true normals, as the
+    # server's (section 11.5); otherwise along each slave triangle's own normal
+    surfaces = run.get("surfaces") if step.get("contact_normal") == "surfaces" else None
     try:
-        P, r = reference_solve(m, rec, order)
+        P, r = reference_solve(m, rec, order, surfaces=surfaces)
     except (KeyError, ValueError, AssertionError, StopIteration) as exc:
         judge.check(f"{step['label']} reference", False, f"not compared: the record's mesh cannot be read whole "
                     f"({exc!r})")
@@ -913,7 +1162,7 @@ def same_mesh_reference(model, step, judge, results):
                 g2, tets = stored["max_gap_mm"], stored["mesh"]
                 print(f"  the reference at h/2: stored ({stored['how']}; {stored['measured']})")
             else:
-                got = half_reference(m, run, order, name, judge)
+                got = half_reference(m, run, order, name, judge, surfaces)
                 if got is None:
                     continue
                 g2, tets = got
@@ -1205,6 +1454,14 @@ def refused(model, step, judge, results):
     if "params_reason" in step:
         got = (reply.get("params") or {}).get("reason")
         judge.check(f"{label} reason", got == step["params_reason"], f"{got} (want {step['params_reason']})")
+    if "params_bodies" in step:
+        got = (reply.get("params") or {}).get("bodies")
+        judge.check(f"{label} bodies", isinstance(got, list) and sorted(got) == sorted(step["params_bodies"]),
+                    f"{got} (want {sorted(step['params_bodies'])})")
+    if "free_count" in step:
+        got = (reply.get("params") or {}).get("free")
+        judge.check(f"{label} free", isinstance(got, list) and len(got) == step["free_count"],
+                    f"{len(got) if isinstance(got, list) else got} entries (want {step['free_count']})")
     if "params_name" in step:
         values = [v for v in _flat(_leaves(reply.get("params") or {})) if isinstance(v, str)]
         a, b = step["params_name"]["pair"]
