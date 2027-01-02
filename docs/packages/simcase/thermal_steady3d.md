@@ -886,6 +886,9 @@ summary line of the entry says `heat_source_density from a coupling`. On four-no
 
 ## Limits
 
+- **A run judged right can still carry `W-SOURCE-RESOLUTION`.** The judging compares each region's highest and lowest
+  temperature only. In one layer stack held below and heated in a thick layer that conducts badly (as `mechanics.thermoelastic3d`, 2027-01-02), every such
+  value was within 0.17 %, while the warning's sentence gave a bend of 20.1 % of the span.
 - In 150 random documents (2027-01-01), before the [mesh check](#mesh-check), 1 of 57 layered stacks was more than 5 % off with no
   warning (a stack cooled on a side, 8.7 %). Of 89 chips on a plate, 5 were 9 to 22 % low with no warning. In each, the chip conducts
   20 to 4,900 times better than the plate, or a poor layer lies between them, and the plate is one or two elements thick. Above
