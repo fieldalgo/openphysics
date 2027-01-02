@@ -1065,8 +1065,12 @@ class Mesh:
         out = object.__new__(Mesh)
         tags = [t[1:].split("|", 1) for t in self.bonded if t.startswith("~")]
         bonded = {frozenset((index[x], index[y])) for x, y in tags if x in index and y in index}
+        # pairs of bodies whose shared faces are in contact or separated, which join nothing (section 18.2)
+        apart = {frozenset((index[x], index[y])) for x, y in
+                 (t[1:].split("|", 1) for side in self.sides.values() for t in side
+                  if t.startswith("~") and t not in self.bonded) if x in index and y in index}
         cells, copies = number[self.cells[cells_kept]], parted_nodes(self.cells, self.regions, cells_kept, number,
-                                                                    bonded)
+                                                                    bonded, apart)
         whole = used
         if copies is not None:                                 # version 16 section 18.2: nodes joined only through
             cells, extra, of_body = copies                     # left-out tetrahedra, parted; copies after the others
@@ -1120,13 +1124,15 @@ class Mesh:
         return out
 
 
-def parted_nodes(cells, regions, kept, number, bonded=frozenset()):
+def parted_nodes(cells, regions, kept, number, bonded=frozenset(), apart=frozenset()):
     """The parting of a listed mesh's nodes (cad_document_v16.md section 18.2), or None where no node is parted.
     ``cells`` (T, 4) and ``regions`` (T,) are the whole split mesh's, ``kept`` (T,) its listed tetrahedra and
     ``number`` each whole node's number in the listed mesh (-1 for one no listed tetrahedron uses).
 
     Around each node its tetrahedra are grouped by the faces they share: all of them (the whole model's groups) and
-    the listed ones, a body's own listed tetrahedra there counted as one group. Listed groups that one whole group holds
+    the listed ones, a body's own listed tetrahedra there counted as one group. A face between two bodies that
+    ``apart`` names (pairs of region indices: the pairs in contact or separated) joins nothing, though a coarse mesh
+    may give both sides the same three nodes there. Listed groups that one whole group holds
     are joined there only through left-out tetrahedra: each takes a node of its own. A listed group in no such whole
     group (one that meets them there without faces, such as a body bonded elsewhere meeting them at an edge) joins
     each group to part one of whose bodies is bonded to one of its own (``bonded``, pairs of region indices, the
@@ -1146,6 +1152,10 @@ def parted_nodes(cells, regions, kept, number, bonded=frozenset()):
     same = np.all(key[order[1:]] == key[order[:-1]], axis=1)
     a, b = owner[order[:-1][same]], owner[order[1:][same]]           # the tetrahedra on each shared face
     shared = key[order[:-1][same]]                                  # its three nodes
+    if apart:
+        regions = np.asarray(regions)
+        joins = np.array([frozenset((int(x), int(y))) not in apart for x, y in zip(regions[a], regions[b])], dtype=bool)
+        a, b, shared = a[joins], b[joins], shared[joins]
     if not len(a):
         return None
     ca = np.concatenate([corner_of[a, np.argmax(cells[a] == shared[:, [k]], axis=1)] for k in range(3)])
