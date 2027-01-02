@@ -443,6 +443,7 @@ try {
     await page.click('[data-model3d-card="layer-stack-3d"]'); await checked(page);
     const lone = structuredClone(CARD), comp = lone.geometry.components.stack3d;
     comp.features = comp.features.filter(f => f.type === 'layers'); delete lone.physics.heat.heat_source_density;
+    delete lone.mesh.controls;      // written here, not through Delete: the card's via control goes by hand, as a lone layers feature takes none
     await openChecked(page, 'lone-layers.json', session(lone));
     const ids = await faceIds(page, lone);
     await page.click('#tree [data-m3-node="heat:fixed:z0"]'); await page.waitForSelector('#m3-sel-add');
@@ -463,6 +464,7 @@ try {
     await page.click('[data-model3d-card="layer-stack-3d"]'); await checked(page);
     const lone = structuredClone(CARD), comp = lone.geometry.components.stack3d;
     comp.features = comp.features.filter(f => f.type === 'layers'); delete lone.physics.heat.heat_source_density; lone.mesh.element_size = '0.5 um';
+    delete lone.mesh.controls;      // written here, not through Delete: the card's via control goes by hand, as a lone layers feature takes none
     await openChecked(page, 'lone-layers-fine.json', session(lone));
     // the route is the check answer's, answered while the mesh size is refused: Use for -> Fixed temperature names the side and writes it
     const ids = await faceIds(page, lone), x0 = ids['stack.sub.domain.x0'];
@@ -610,6 +612,7 @@ try {
     // the lone layers document (extrude route) with lid = {boundary: domain.z1}, then card 2 (builder route) with the same
     const lone = structuredClone(CARD), comp = lone.geometry.components.stack3d;
     comp.features = comp.features.filter(f => f.type === 'layers'); delete lone.physics.heat.heat_source_density;
+    delete lone.mesh.controls;      // written here, not through Delete: the card's via control goes by hand, as a lone layers feature takes none
     comp.selections = {lid: {boundary: 'domain.z1'}};
     const card2 = structuredClone(CARD2);
     Object.values(card2.geometry.components).find(c => c.dimension === '3d').selections = {lid: {boundary: 'domain.z1'}};

@@ -39,7 +39,10 @@ def client():
 
 
 def card(name="model3d-layer-stack-3d.json"):
-    return json.loads((STATIC / name).read_text(encoding="utf-8"))
+    doc = json.loads((STATIC / name).read_text(encoding="utf-8"))
+    if name == "model3d-layer-stack-3d.json":
+        doc["mesh"].pop("controls", None)  # card 1 without its via mesh control: its geometry at this file's sizes
+    return doc
 
 
 def answer(client, doc):

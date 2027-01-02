@@ -317,7 +317,7 @@ Measured on Linux (2026-11-29), `tests/simcase/test_thermal_transient3d.py` (pul
 `tests/simcase/test_thermal_transient3d_main.py` (main pushes and manual dispatch, job
 `geometry3d-full`). That file also checks its reference on every run: the series with the source
 always on tends to the exact steady profile Q z (L − z)/(2k), within 1e-9 of its peak. Card 1 is the Studio card document "Via in a layer stack (3D heat)" at
-40 µm (1,551 nodes, 6,774 tetrahedra on the meshloom route). The test adds capacities of
+40 µm without its via mesh control, as the test loads it (1,551 nodes, 6,774 tetrahedra on the meshloom route). The test adds capacities of
 1.66e6 (Si), 1.75e6 (SiO2) and 3.45e6 (Cu) J/(m³ K). The measured column is an observation on Linux
 x86-64 with the pinned environment (2026-11-29); each check's gate is its threshold.
 

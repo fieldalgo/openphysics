@@ -71,6 +71,8 @@ def words(name, actual, limit, estimate):
 
 def card(path, **mesh):
     doc = json.loads(path.read_text(encoding="utf-8"))
+    if path == CARD1:
+        doc["mesh"].pop("controls", None)  # card 1 without its via mesh control: its geometry at this file's sizes
     doc["mesh"] = {**doc["mesh"], **mesh}
     return doc
 

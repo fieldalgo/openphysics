@@ -1543,7 +1543,7 @@ server's check evaluates. The via is square here: *Square via: a box through the
 of `Si`, only because a heat source names a region by its material today (a layer or feature name such
 as `stack.top` is not a region of the heat kind). Its physics is Heat transfer (3D): 300 K on `z0`, a
 heat source of 1e12 W/m³ in `Si (top)` (4 W in all), every other outer face insulated. The source is a test value (it heats the card to
-about 1127 K); the 2 mW hot-spot variant is a later card. Choosing the card adds the 3D model to the tab; the workspace and
+about 1178 K); the 2 mW hot-spot variant is a later card. Choosing the card adds the 3D model to the tab; the workspace and
 multiphysics models stay as they are, and the card of another model returns to it. The 3D model is
 meshed by **Mesh 1** and solved by **Run** (below). A 3D model opened from a session file is headed by
 its card's title, else its document's `name`, else the file's name.
@@ -1752,8 +1752,8 @@ in a separate process: the steps (*Forming geometry → Meshing (expected about 
 mesh → Ready*), the elapsed time and *taking longer than the estimate* past twice the estimate. While
 it runs, the button is **Cancel meshing**; a cancel ends the process and keeps nothing (*Meshing
 cancelled; nothing kept.* in Messages). Done, Messages says *Meshed Component 1 in 2.2 s: 1,551
-nodes, 6,774 tetrahedra, 4 regions.* for card 1 as shipped (the time is the job's own; 2.2–2.4 s on a
-cloud container on 2026-12-01) (a kept mesh: *Meshed Component 1 (the kept mesh of this geometry and
+nodes, 6,774 tetrahedra, 4 regions.* for card 1 as shipped before its via mesh control (the time is the job's own; 2.2–2.4 s on a
+cloud container on 2026-12-01; with the control the card meshes to 2,068 nodes and 9,816 tetrahedra) (a kept mesh: *Meshed Component 1 (the kept mesh of this geometry and
 mesh block): …*), the last run's status line is cleared, the page lists the mesh's statistics (headed
 *Kept mesh (before the last change)* once the document's mesh no longer matches them, a refusal
 included), and the view switches to **Mesh view**
@@ -1940,7 +1940,7 @@ When the document equals a kept run's (key order aside, for the same result form
 `thermal-steady3d-run-v1`) the header says *No need to run: Run 1 already has these results.* with
 **Show Run 1**, and Run shows that run instead of computing it again. Right after a run, until the
 next edit, the same place says *Run 1 is up to date with these inputs.* instead. Done, Messages says *Run 1
-complete: maximum 1127.33 K in Si (top). Its results belong to that run; editing the model does not
+complete: maximum 1177.65 K in Si (top). Its results belong to that run; editing the model does not
 change them.*, with the place in the values table's words: a maximum at a node two regions share reads
 *… K at the SiO2 / Si (top) interface.* The dock's Study sequence heading says the state of the model and its last
 run, in the multiphysics model's words: *Nothing is computed until you press Run* only before any run, *Run 1 ·
@@ -1970,9 +1970,9 @@ until it is recomputed. The **Result** view shows the run's
 surface temperature in one saturated map, blue at the minimum through cyan, green, amber and orange to
 red at the maximum, with its colour bar titled *Surface
 temperature* (its range is the surface's, which can be narrower than the whole model's in the table). Its right end reads
-*362.244 K (surface)*, and a line under it says so with the run record's numbers: *Colours span the surface,
-300–362.244 K. Hottest point 362.299 K is inside Si (top), not on the outer surface.*, naming the region the whole
-model's Tmax is inside, or *Colours span the surface, 300–1127.33 K.* when the whole model's Tmax is the surface maximum
+*362.15 K (surface)*, and a line under it says so with the run record's numbers: *Colours span the surface,
+300–362.15 K. Hottest point 362.299 K is inside Si (top), not on the outer surface.*, naming the region the whole
+model's Tmax is inside, or *Colours span the surface, 300–1177.65 K.* when the whole model's Tmax is the surface maximum
 (to 6 significant digits). A face selected
 there keeps its temperature colours and is outlined in near-black; the geometry and mesh views keep their fill. The toolbar's
 **Section** (x, y or z = a position in the component's unit, shown beside the box; beside **Apply**, **Middle of a layer…**
@@ -2040,10 +2040,10 @@ bar's ends read *−10 K* and *+10 K*. Otherwise it says *The runs have differen
 size 0.12 m). Values are compared; the surface temperature is not compared point by point.* Runs whose
 records keep no surface map say *Recompute to compare the surface.* Everything comes from the two
 records; nothing is computed on the server, and the pair is view state (not in the project file).
-When the two meshes differ, a line above the table says so for the values too: *Different meshes (A: 6,774
-tetrahedra, B: 19,571): the heat-rate rows compare runs on different meshes.* (card 1 at 40 µm, t_ox 10 then
+When the two meshes differ, a line above the table says so for the values too: *Different meshes (A: 9,816
+tetrahedra, B: 22,015): the heat-rate rows compare runs on different meshes.* (card 1 at 40 µm, t_ox 10 then
 5 µm). A run's page says the same of every other kept run whose mesh differs: *Run 1 has a different mesh:
-6,774 tetrahedra (this run 19,571).* When an edit changes Mesh 1's estimate at the same mesh settings (Mesh 1's element size and
+9,816 tetrahedra (this run 22,015).* When an edit changes Mesh 1's estimate at the same mesh settings (Mesh 1's element size and
 each feature's own, as written), its line adds *· changed from 7,900 at the same element size because the
 geometry changed* until the settings or the estimate change again (the estimate gives no breakdown by part,
 so it names no cause beyond the geometry). A feature's own element size is a mesh setting, so changing it

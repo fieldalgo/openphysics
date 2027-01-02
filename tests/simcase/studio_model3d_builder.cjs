@@ -196,5 +196,6 @@ test('refusals: the engine words as written, the code and path under Details; th
  assert.equal(M.meshReason({check:{mesh:{ok:true,estimate:{}}}},W),null);
  assert.equal(M.meshReason({check:null},W),'Show a 3d component first.');
  assert.equal(M.fieldWords(card(),'parameters.h'),'parameter h');
- assert.equal(M.deletedText(card(),1),'via deleted; Undo restores it.');
+ // the card's mesh control selects the via, so it goes with it (studio_model3d_feature_controls.cjs)
+ assert.equal(M.deletedText(card(),1),'via deleted, and its mesh control with it; Undo restores both.');
 });

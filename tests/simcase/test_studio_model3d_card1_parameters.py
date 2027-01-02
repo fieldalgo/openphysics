@@ -34,7 +34,9 @@ def client():
 
 
 def card():
-    return json.loads(CARD.read_text(encoding="utf-8"))
+    doc = json.loads(CARD.read_text(encoding="utf-8"))
+    doc["mesh"].pop("controls", None)  # card 1 without its via mesh control: its geometry at this file's sizes
+    return doc
 
 
 def numeric():
