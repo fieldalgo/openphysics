@@ -1009,7 +1009,7 @@ when it is absent, not whole or out of order, and at the kind on a document of v
 3. **One factor for every load.** A factor multiplies every load of the study together: every `pressure` and `force`,
    the weight of `acceleration_m_s2`, and a `displacement` support's value other than 0 (it loads the part in the
    prestress and holds its component at zero in the buckling problem); a temperature rise too, if a thermal prestress is
-   added later. There is no load that stays while another grows (section 16.10, question 10). **Open** (section 16.10):
+   added later. There is no load that stays while another grows (section 16.10, decision 10). **Open** (section 16.10):
    whether a displacement other than 0 is a load that grows with λ, or is refused in this kind.
 
    The sentence for the page: "The factor multiplies every load of the study together, its weight included: the part
@@ -1078,7 +1078,8 @@ elements; that is engine work (section 16.12).
 fixed until the server's draft):
 
 - `values.factors`: one entry per factor, rising: `load_factor`; `relative_residual`; `stress_at_factor_pa`, the largest
-  von Mises stress of the prestress times the factor (what the part would carry at that load, **open**, section 16.10);
+  von Mises stress of the prestress times that entry's factor (what the part would carry at that load, **open**, section
+  16.10). The name is `stress_at_factor_pa` in each entry; the summary's `stress_at_factor_1_pa` is the first entry's;
 - `values.prestress`: the largest displacement and von Mises stress of the prestress at the document's loads;
 - `values.warnings`: the engine's warnings under simcase's codes, `W-P1-LOCKING` among them;
 - `values.unused_conditions`: as version 16 section 18.5;
@@ -1220,8 +1221,8 @@ Each with a recommendation and the numbers behind it. None is decided.
 5. **A lowest factor under 1.** Recommended: no refusal; a warning `W-BUCKLING-BELOW-LOAD`, "the part buckles at λ of the
    loads given", and Studio marks the factor. The answer is still the answer.
 6. **A stress above yield at the first factor.** The document has no yield stress today. Recommended: the record always
-   gives `stress_at_factor_1_pa` (the largest von Mises stress of the prestress times the first factor), Studio shows it
-   beside the factor, and an optional material property `yield_strength` (Pa), when given, adds a warning
+   gives `stress_at_factor_pa` in each entry of `values.factors` (the largest von Mises stress of the prestress times that
+   factor) and the summary `stress_at_factor_1_pa`, the first entry's; Studio shows the first beside the first factor, and an optional material property `yield_strength` (Pa), when given, adds a warning
    `W-BUCKLING-ABOVE-YIELD` ("the part yields before it buckles; the factor is not its strength"). Numbers: the column
    buckles at about 103 MPa, under a steel's yield; the tube at about 550 MPa, above a structural steel's 235 to 355 MPa,
    where linear buckling overstates the load; the cube at 23.6 GPa, which means nothing. The alternative without a new
@@ -1234,16 +1235,37 @@ Each with a recommendation and the numbers behind it. None is decided.
    factor multiply it, as the engine can (section 16.3).
 9. **A stocky part that yields long before it buckles** (the cube above). Recommended: decision 6 answers it; no new
    refusal, since the engine's limit at Young's modulus already refuses the meaningless extreme.
-10. **A dead load that stays and a live load that grows.** Self-weight with an applied load is the common case, and one
-    factor on both overstates or understates the load the part takes, depending on which dominates. The problem is
-    `(K + K_σ(σ_dead) + λ K_σ(σ_live)) φ = 0`: the same search with K replaced by `K + K_σ(σ_dead)`. The work: the document
-    says which conditions stay (a key on the study naming them, or the weight alone as the dead load); the prestress is
-    solved twice, once per set, on the same factorization; the engine takes a second geometric stiffness and checks that
-    `K + K_σ(σ_dead)` is positive definite (the dead load alone must not buckle the part, a refusal of its own with the
-    factor of the dead load); the search and its refusals are unchanged. In galerkin it is a new argument and a second
-    prestress; in the server a key and its checks. My view: a few days of engine and server work, no new method; not in
-    this version, and worth doing next because of the weight. Recommended: this version has one factor for everything,
-    says so in the page's sentence above, and lists the two-set form as the next step.
+10. **One factor for every load** (section 16.3). Recommended for this version: one factor multiplies every load together,
+    the weight included, and the page says so in the sentence of section 16.3. The alternative is **a dead load that stays
+    (the weight) plus a live load that grows**: the lowest λ of `(K + K_σ(σ_dead) + λ K_σ(σ_live)) φ = 0`, the same search
+    with K replaced by `K + K_σ(σ_dead)`.
+
+    *The sign of the single factor's error.* Where the weight pushes the buckling mode the same way as the other loads, the
+    single factor is on the safe side when it is above 1 and on the unsafe side when it is below 1: above 1 it grows the
+    weight past its real value, below 1 it shrinks it. Checked on the column of section 16.8 at order 2 and 5 mm, its
+    weight made 20,000 m/s² so that it matters (the weight alone buckles it at 10.4):
+
+    | Top pressure (MPa) | Single factor | Live factor, weight held | Single against held |
+    |---|---|---|---|
+    | 20 | 3.487 | 4.676 | −25.4 % (safe) |
+    | 50 | 1.732 | 1.870 | −7.4 % (safe) |
+    | 80 | 1.151 | 1.169 | −1.5 % (safe) |
+    | 150 | 0.646 | 0.623 | +3.6 % (unsafe) |
+    | 300 | 0.333 | 0.312 | +6.7 % (unsafe) |
+
+    Where the weight pulls against the mode (a part hung from its top and pressed from below), the signs turn over. Under
+    Earth's gravity the difference is small for most machine parts: the same column's weight alone would buckle it at
+    about 21,000 times Earth's gravity, so near a factor of 1, where the difference matters, its weight moves the factor
+    by about 5 parts in 10⁵. It matters for tall or slender parts and for
+    parts whose weight is a large share of their load.
+
+    *The work of the alternative.* The document says which conditions stay (a key on the study naming them, or the weight
+    alone as the dead load); the prestress is solved twice, once per set, on the same factorization; the engine takes a
+    second geometric stiffness and checks that `K + K_σ(σ_dead)` is positive definite (the dead load alone must not buckle
+    the part: a refusal of its own, with the factor of the dead load alone); the search and its refusals are unchanged. In
+    galerkin a new argument and a second prestress, in the server a key and its checks: a few days, no new method. My
+    view: not in this version, and the next step because of the weight. The check above is `studies/cad_buckling.py
+    deadlive` (it builds the two pencils from the engine's own parts; no engine change).
 
 ### 16.11 Candidate cases
 
@@ -1273,5 +1295,5 @@ To be fixed before any code runs, as section 8; references are closed forms or a
 | Acceptance | the cases of section 16.11 |
 
 Not in this version: curved second-order elements; contact pairs (refused, section 16.4); a thermal prestress; loads
-that do not all grow together (a dead load and a live load, section 16.10 question 10); the factors of the reversed load;
+that do not all grow together (a dead load and a live load, section 16.10 decision 10); the factors of the reversed load;
 buckling after yield; imperfections.
