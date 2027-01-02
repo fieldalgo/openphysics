@@ -33,10 +33,11 @@ use std::{
     io::{self, Read},
 };
 
-/// Studio accepts this reply protocol only from a worker at the pinned revision (11: CAD document
-/// version 17 section 12, an assembly's display meshes shared; 10: CAD stage 7c section 1.1, every
-/// model reply, a part document's and an assembly's; the STEP requests keep step::PROTOCOL).
-pub const PROTOCOL: u32 = 11;
+/// Studio accepts this reply protocol only from a worker at the pinned revision (12: CAD document
+/// version 17 section 11, the surfaces of a pair in contact; 11: version 17 section 12, an assembly's
+/// display meshes shared; 10: CAD stage 7c section 1.1, every model reply, a part document's and an
+/// assembly's; the STEP requests keep step::PROTOCOL).
+pub const PROTOCOL: u32 = 12;
 
 /// One fixed face of a condition, as faces.rs assigns it.
 pub struct FixedTemperature {
@@ -739,6 +740,12 @@ fn main() {
     let result = requests.and_then(|requests| {
         read_input(&mut raw).and_then(|()| document::read_keyed(&raw)).and_then(|(doc, keys, geometry)| {
             limit_request(started, &doc);
+            // protocol 12: the pairs in contact, whose contacts carry their faces' surfaces
+            let pairs = doc.interfaces.iter().filter(|x| x.state == "contact").map(|x| {
+                let [a, b] = x.bodies.clone();
+                if a <= b { (a, b) } else { (b, a) }
+            });
+            let _ = placement::CONTACT_PAIRS.set(pairs.collect());
             // a reply with a survey is not kept: the survey is not part of the key
             let (kept, place) = match (&requests, &survey) {
                 (Some(asked), None) => (asked.iter().map(|r| mesh_input::MeshInput::of(geometry.as_ref(), Some(r))).collect(), model::Place::of(geometry.as_ref())),
