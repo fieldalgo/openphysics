@@ -295,7 +295,8 @@ export function editField(doc,field,raw,{domain=null}={}){
   if(fm){const f=component(out).features[+fm[1]],from=comp.features[+fm[1]].name;
    if(f.id===from)f.id=text;               // an id written equal to the name (its default) stays so
    renameControls(out,from,text);          // a mesh control follows its feature's name
-   renameReferences(out,comp,comp.features[+fm[1]],text);}   // and so do the boundary and region names that name it
+   const told=renameReferences(out,comp,comp.features[+fm[1]],text);   // and so do the boundary and region names that name it
+   if(told)return {doc:out,notice:`${comp.features[+fm[1]].name} renamed ${text}; Undo restores it.${told}`};}
   if(lm){const f=comp.features[+lm[1]],from=f.layers[+lm[2]].name;renameLayerReferences(out,f,from,text);}
   return {doc:out};
  }
@@ -303,7 +304,9 @@ export function editField(doc,field,raw,{domain=null}={}){
   if(text!==''&&!(text in (doc.materials||{})))return {problem:`${text} is not a material of this model (${Object.keys(doc.materials||{}).join(', ')||'none'}).`};
   // a mesh control left selecting nothing (the feature made void, the last part of a material) goes in the same edit
   const out=setField(doc,field.key,text===''?null:text),left=prunedControls(doc,out);
-  const notice=editedText(`${fieldWords(doc,field.key).replace(/ material$/,'')} is ${text===''?'void':text} now`,left);
+  const lead=`${fieldWords(doc,field.key).replace(/ material$/,'')} is ${text===''?'void':text} now`;
+  const shared=layerRegionSplit(doc,out,field.key,text);
+  const notice=shared?`${lead}; Undo restores ${left.gone+left.cut?'them all':'it'}.${prunedText(left)}${shared}`:editedText(lead,left);
   return notice?{doc:out,notice}:{doc:out};
  }
  return {problem:'This field cannot be edited here.'};
@@ -549,6 +552,86 @@ export const NAME_PATHS=Object.freeze([
  'initial_cracks[].upper_region','interface.lower_regions[]','interface.upper_regions[]','inputs.*.boundary',
  'inputs.*.region','outputs.*.boundary','outputs.*.region','interfaces.*.boundary']);
 const pathSegments=p=>p.match(/\[\]|[^.[\]]+/g);
+// The maps of NAME_PATHS keyed by region names whose values hold per region (a density, an initial field, an
+// orientation, a region's own settings): one value at two names means the same in each region, so a region name
+// that two regions shared can be split into both names with no change of the answer.
+const REGION_MAPS=Object.freeze(['heat_source_density','static_load.heat_source_density','material_axes',
+ 'initial_temperature','initial_velocity','initial_displacement','wheel_body_force_density','narrow_ducts','porous_regions']);
+// The strings of NAME_PATHS that name a region: one string cannot name two, so these are told, not split.
+const REGION_STRINGS=Object.freeze(['conductors.*.region','motion.*.region','initial_cracks[].lower_region',
+ 'initial_cracks[].upper_region','interface.lower_regions[]','interface.upper_regions[]','inputs.*.region','outputs.*.region']);
+/** The region names of comp, but for feature `f` (and, in a layers feature, for its layer `skip`): each layer's region
+ * (its own, else its material), each other feature's region (its own, else its name), and the background. */
+function regionNamesBut(comp,f,skip=null){
+ const out=new Set(['background']);
+ for(const g of comp.features||[]){
+  if(g.type==='layers'){for(const l of g.layers||[])if(l!==skip){const r=l?.region??l?.material;if(typeof r==='string')out.add(r);}continue;}
+  if(g!==f)out.add(g.region??g.name);
+ }
+ return out;
+}
+/** In place: every REGION_MAPS entry of doc's physics at region name `from` is given to `to` too, with the same value
+ * (a key `to` already there is left and listed in `kept`); the REGION_STRINGS that name `from` are listed in `told`.
+ * Returns {split, kept, told} as "<map> <name>" and "<path>" words. */
+function splitRegion(doc,from,to){
+ const split=[],kept=[],told=[];
+ for(const [k,entry] of Object.entries(doc.physics||{})){
+  if(!entry||typeof entry!=='object'||Array.isArray(entry))continue;
+  for(const path of REGION_MAPS){
+   const segs=path.split('.');let at=entry;for(const s of segs)at=at&&typeof at==='object'?at[s]:undefined;
+   if(!at||typeof at!=='object'||Array.isArray(at)||!Object.hasOwn(at,from))continue;
+   if(Object.hasOwn(at,to)){if(JSON.stringify(at[to])!==JSON.stringify(at[from]))kept.push(`${path} ${to}`);continue;}
+   at[to]=JSON.parse(JSON.stringify(at[from]));split.push(path);
+  }
+  for(const path of REGION_STRINGS){
+   const segs=pathSegments(path);
+   const walk=(x,i,where)=>{
+    if(i===segs.length){if(x===from)told.push(`${k}.${where}`);return;}
+    const s=segs[i];
+    if(s==='[]'){if(Array.isArray(x))x.forEach((v,j)=>walk(v,i+1,`${where}[${j}]`));return;}
+    if(!x||typeof x!=='object'||Array.isArray(x))return;
+    if(s==='*'){for(const [n,v] of Object.entries(x))walk(v,i+1,where?`${where}.${n}`:n);return;}
+    if(Object.hasOwn(x,s))walk(x[s],i+1,where?`${where}.${s}`:s);
+   };
+   walk(entry,0,'');
+  }
+ }
+ return {split,kept,told};
+}
+/** In place on out (doc after a layer's material edit): a layer whose region is its material moves from region
+ * `from` (the old material) to the new one. When another region still has the name `from`, the per-region values of
+ * `from` no longer reach the layer: they are given to the new region name too when no other region has that name (a
+ * region of its own, as `from` was); when the new name is another region's (the layer merges with it) or void, they
+ * are not, and the notice says so. "" when the layer did not share its region. */
+function layerRegionSplit(doc,out,key,text){
+ const m=/^features\[(\d+)\]\.layers\[(\d+)\]\.material$/.exec(key);if(!m)return '';
+ const comp=component(doc),f=comp.features[+m[1]],layer=f?.layers?.[+m[2]];
+ if(!layer||layer.region!==undefined||typeof layer.material!=='string')return '';
+ const from=layer.material,others=regionNamesBut(comp,f,layer);
+ for(const l of f.layers)if(l!==layer){const r=l?.region??l?.material;if(typeof r==='string')others.add(r);}
+ if(!others.has(from)||from===text)return '';
+ const who=`the layer ${layer.name} and another region`;
+ if(text!==''&&!others.has(text))return splitText(from,text,who,splitRegion(out,from,text));
+ const {told}=splitRegion(JSON.parse(JSON.stringify(out)),from,'\u0000'),maps=regionValues(out,from);
+ if(!maps.length&&!told.length)return '';
+ return ` ${listed([...maps,...told])} of ${from} no longer reach${maps.length+told.length===1?'es':''} the layer ${layer.name}: ${text===''?'a void layer takes none':`${text} is another region's name, and giving it those values would change that region`}.`;
+}
+/** The REGION_MAPS of doc's physics that hold region name `name`. */
+function regionValues(doc,name){
+ const out=[];
+ for(const entry of Object.values(doc.physics||{})){if(!entry||typeof entry!=='object'||Array.isArray(entry))continue;
+  for(const path of REGION_MAPS){let at=entry;for(const s of path.split('.'))at=at&&typeof at==='object'?at[s]:undefined;
+   if(at&&typeof at==='object'&&!Array.isArray(at)&&Object.hasOwn(at,name))out.push(path);}}
+ return [...new Set(out)];
+}
+/** The words of a region name that two regions shared and that an edit split: "" when nothing was split or told. */
+function splitText(from,to,who,{split,kept,told}){
+ let text='';
+ if(split.length)text+=` ${listed([...new Set(split)])} of ${from} now also name${split.length===1?'s':''} ${to}, with the same value${split.length===1?'':'s'}: ${from} named ${who} together.`;
+ if(kept.length)text+=` ${listed(kept)} already had ${kept.length===1?'a value':'values'} of ${to}, kept as ${kept.length===1?'it was':'they were'}: ${to} does not take the values of ${from}.`;
+ if(told.length)text+=` ${listed(told)} still name${told.length===1?'s':''} ${from}, which no longer holds ${to}: change ${told.length===1?'it':'them'} if ${to} belongs there.`;
+ return text;
+}
 /** x with the names at path segments segs renamed by fn: a map's keys at a last "*" (a key whose new name another key
  * already has stays), the strings at a last "[]" or key; anything of another shape is left as it is. */
 function renamedAt(x,segs,fn){
@@ -609,6 +692,11 @@ function renameReferences(doc,comp,f,to){
   return n;
  };
  renameNames(doc,rename,n=>idFollows&&n===from?to:n);
+ // a region name the feature shared with another region (a box "SiO2" beside a layer of SiO2) stays, as it names both;
+ // its per-region values are given to the new name too, so the renamed feature keeps what it had
+ const own=f.type!=='layers'&&(f.region??f.name)===from,regions=regionNamesBut(comp,f);
+ if(!own||!regions.has(from)||regions.has(to))return '';
+ return splitText(from,to,`${to} and another region`,splitRegion(doc,from,to));
 }
 /** In place: fn (and renameId for {"feature": id}) applied to doc's names in its named selections, boundary tags
  * and physics entries (NAME_PATHS); `controls` adds the mesh.controls selects. */
