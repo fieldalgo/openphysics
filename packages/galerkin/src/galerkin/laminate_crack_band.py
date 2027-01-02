@@ -388,28 +388,33 @@ def largest_facet_extent(*, layers, strengths, fracture_energies, criterion="has
 
 
 def _first_at_vertices(shell, plies, mechanical, thermal, strength, criterion):
-    """(load factor, vertex) at which the undamaged shell first reaches the ``strength`` (plies, 5) at a vertex, None at no load factor."""
-    triangles, area = shell.geo.tri, shell.geo.area
-    spread, count = np.linalg.inv(MID_RULE[0]), len(shell.geo.nodes3)
-    weight = np.bincount(triangles.ravel(), np.repeat(area, 3), count)
+    """(load factor, vertex) at which the undamaged shell first reaches the ``strength`` (plies, 5) at a vertex, None at no load factor.
 
-    def vertices(values):
-        """(N, 1, ...) from (T, points, ...): linear on a triangle, averaged by area around each vertex."""
-        v = np.einsum("vq,tq...->tv...", spread, values) * area.reshape(-1, *[1] * (values.ndim - 1))
-        out = np.zeros((count, *values.shape[2:]))
-        np.add.at(out, triangles.ravel(), v.reshape(-1, *values.shape[2:]))
-        return (out / weight.reshape(-1, *[1] * (values.ndim - 2)))[:, None]
+    The strains are linear on a triangle. Averaged by area over the triangles around a vertex they come out a little low beside an edge, and
+    those of the single triangles a little high, so the load factor is the geometric mean of the two; the vertex is that of the averages."""
+    triangles, count = shell.geo.tri, len(shell.geo.nodes3)
+    spread, weight = np.linalg.inv(MID_RULE[0]), np.bincount(triangles.ravel(), np.repeat(shell.geo.area, 3), count)
+    alone = np.einsum("vq,ktqc->ktvc", spread, np.stack([*mechanical, *thermal])).reshape(4, -1, 3)
+    heat = np.repeat(np.stack(shell.centroid), 3, axis=1)                     # (2, 3 T): uniform on a triangle
 
-    used = weight > 0
-    weight = np.where(used, weight, 1.0)
-    dt, dg = (vertices(np.repeat(t[:, None], 3, axis=1))[:, 0] for t in shell.centroid)
-    q, none = plies.stiffness(np.ones(len(plies.z) - 1), np.ones(len(plies.z) - 1)), np.zeros(count)
-    scaled = np.einsum("pij,npzqj->npzqi", q, plies.strain(*map(vertices, mechanical), none, none))
-    fixed = np.einsum("pij,npzqj->npzqi", q, plies.strain(*map(vertices, thermal), dt, dg))
-    (fiber, _), (matrix, _) = _reserve(fixed, scaled, strength[:, None, :2], strength[:, None, 2:], criterion)
-    factor = np.where(used, np.minimum(fiber, matrix).reshape(count, -1).min(axis=1), np.inf)
-    at = int(factor.argmin())
-    return (float(factor[at]), at) if np.isfinite(factor[at]) else None
+    def averaged(values):
+        out = np.zeros((count, *values.shape[1:]))
+        np.add.at(out, triangles.ravel(), (values.T * np.repeat(shell.geo.area, 3)).T)
+        return (out.T / np.where(weight > 0, weight, 1.0)).T
+
+    q = plies.stiffness(np.ones(len(plies.z) - 1), np.ones(len(plies.z) - 1))
+
+    def first(e, k, hot_e, hot_k, dt, dg):
+        """The lowest load factor of each point (n,), from strains and curvatures (n, 3)."""
+        none = np.zeros(len(e))
+        scaled, fixed = (np.einsum("pij,npzqj->npzqi", q, plies.strain(*a)) for a in (
+            (e[:, None], k[:, None], none, none), (hot_e[:, None], hot_k[:, None], dt, dg)))
+        return np.minimum(*(f for f, _ in _reserve(fixed, scaled, strength[:, None, :2], strength[:, None, 2:], criterion))).reshape(
+            len(e), -1).min(axis=1)
+
+    smooth = np.where(weight > 0, first(*map(averaged, alone), *map(averaged, heat)), np.inf)
+    at = int(smooth.argmin())
+    return (float(np.sqrt(smooth[at] * first(*alone, *heat).min())), at) if np.isfinite(smooth[at]) else None
 
 
 def solve_crack_band_shell(mesh, *, layers, strengths, fracture_energies, tooth_count, material_axis,

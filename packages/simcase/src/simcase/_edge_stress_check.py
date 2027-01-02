@@ -84,9 +84,10 @@ def first_damage(doc, result, at_vertices) -> None:
         return
     (level, vertex), last = at_vertices, float(s.load_factor[0])
     start, force = result.thermal_force, float(result.force[0])
+    early = start + (force - start) * level / last      # the path is a line up to its first step
     where = "[" + ", ".join(f"{1e3 * v:.3g}" for v in np.asarray(result.mesh.nodes, dtype=float)[vertex]) + "] mm"
     text = (f"the first damage, at {force:.4g} N, is that of a whole triangle. At {where} the stress reaches the strength at about "
-            f"{start + (force - start) * level / last:.3g} N, {100.0 * (1.0 - level / last):.0f} % earlier (estimated from the path's first step)")
+            f"{early:.3g} N, {100.0 * abs(1.0 - early / force):.0f} % less (estimated from the path's first step)")
     if _turns(result.mesh, vertex) > CORNER:
         text += (", or earlier still: this is a corner, and at many corners there is no limit to the stress. Do not take a strength from "
                  "there; round the corner or the end of the grip, or read the largest force")

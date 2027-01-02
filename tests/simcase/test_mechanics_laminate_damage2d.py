@@ -6,6 +6,7 @@ import json
 import os
 import subprocess
 import sys
+import re
 import warnings
 from pathlib import Path
 
@@ -27,7 +28,7 @@ PULL, COUPON, CARBON = "physics.pull.", "geometry.components.coupon.", "material
 PLIES = "materials.laminate.laminate."
 CODES = {"W-LAMINATE-DAMAGE-EXPERIMENTAL", "W-CRACK-MESH-LINES", "W-ULTIMATE-LOAD-MESH", "W-STRENGTH-LOWERED",
          "W-ULTIMATE-NOT-REACHED", "W-WINDOW-ENERGY", "W-LAMINATE-ENGINE", "W-CRACKS-SIDE-BY-SIDE",
-         "W-TOOTH-COUNT"}
+         "W-TOOTH-COUNT", "W-EDGE-STRESS"}
 
 
 def changed(tree, changes):
@@ -562,3 +563,43 @@ def test_d10_save_repeat_and_explain(solved, tmp_path):
 @pytest.mark.parametrize("name", ["laminate_damage_strip", "laminate_damage_open_hole"])
 def test_the_shipped_files_are_the_listed_examples(name):
     assert json.loads((ROOT/"examples"/"simcase"/f"{name}.json").read_text()) == examples.EXAMPLES[name]
+
+
+# -- the first damage beside an edge --------------------------------------------------------------------------------
+
+def edge_words(result):
+    return [d.message for d in result.doc.diagnostics if d.code == "W-EDGE-STRESS"]
+
+
+def named_force(message):
+    return float(re.search(r"at about (-?[\d.e+-]*\d) N", message)[1])
+
+
+def test_the_first_damage_at_a_hole_is_told_to_come_earlier(solved):
+    """The force named, from the coarse path's first step, is close to that of elements of a third of the size."""
+    hole = solved["hole"]
+    (said,) = edge_words(hole)
+    fine = run(changed(HOLE, {"mesh.element_size": "0.17 mm", PULL+"step_limit": 2})).first_damage()["force"]["value"]
+    read = hole.first_damage()["force"]["value"]
+    assert fine < 0.87*read and named_force(said) == pytest.approx(fine, rel=0.12)
+    assert "mesh.controls" in said and "corner" not in said
+
+
+def test_an_even_stress_is_read_right_and_not_told(solved):
+    assert edge_words(solved["strip"]) == []
+    strip = solved["strip"]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        (path, (factor, _vertex)), _kwargs, _texts = ld.solve(strip.doc, strip.mesh)
+    assert factor == pytest.approx(path.load_factor[0], rel=0.06) and factor > path.load_factor[0]/1.06
+
+
+def test_the_end_of_a_grip_is_told_as_a_corner():
+    """A cross-ply pulled between two full grips breaks first at a corner of them, the earlier the smaller the elements."""
+    tree = changed(STRIP, {"materials.laminate.laminate": {"symmetry": "symmetric", "plies": [ply(45), ply(-45)]}, COUPON+"domain": {"xmin": 0, "xmax": 5, "ymin": 0, "ymax": 8},
+                           PULL+"held": {"bottom": ["x", "y"]}, PULL+"step_limit": 2, PULL+"oversized_facets": "lower_strength"})
+    coarse, fine = (run(changed(tree, {"mesh.element_size": size})) for size in ("0.5 mm", "0.15 mm"))
+    (said,) = edge_words(coarse)
+    assert "this is a corner" in said and "or earlier still" in said and "Use the lower force" not in said
+    assert fine.first_damage()["force"]["value"] < coarse.first_damage()["force"]["value"]/1.1
+
