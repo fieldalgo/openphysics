@@ -1641,7 +1641,8 @@ def build():
     refusals29 = [{"op": "refused", "label": f"o{order}", "interface": state("body8", "body12", "contact"),
                    "study": study(order, bodies=["body8", "body12"]), "h_mm": 2.5, "code": "CAD_STRUCTURE",
                    "when": "after_mesh", "params": {"reason": "contact_shared_edge", "pair": "~body8|body12",
-                                                    "bodies": ["body8", "body12"], "left_out": ["body3"]}}
+                                                    "bodies": ["body8", "body12"], "left_out": ["body3"],
+                                                    "joined": [["body8", "body12"]]}}
                   for order in (1, 2)]
     cases.append({
         "id": "CT29", "criteria": [5, 8], "status": "wired",
@@ -1656,7 +1657,8 @@ def build():
             "split is the whole model's (version 6 section 8), so the two stay joined there and the contact solve "
             "would take them as one body. Section 11.4 (22eda1d3d1): refused after meshing with CAD_STRUCTURE, "
             "params exactly {reason contact_shared_edge, pair the tag of body8 and body12, bodies [body8, body12] (slave, master), "
-            "left_out [body3]}, not a failed worker.")})
+            "left_out [body3], joined [[body8, body12]] (the listed bodies joined through it)}, not a failed worker. "
+            "Registered first without joined, before section 11.9 had every contact_shared_edge refusal name them.")})
 
     # CT30 to CT33: the third review (the coordinator, 2027-01-02), registered before the fix: runs it refuses that
     # should solve, and a refusal it misses
