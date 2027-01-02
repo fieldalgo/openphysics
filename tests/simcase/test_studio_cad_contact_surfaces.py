@@ -14,7 +14,7 @@ a free-form face gives its kind alone. Checked here against the PLC the same rep
 - for a pin, a cone, a ball in its seat, a ring in its groove (the torus seen from outside its tube and from
   inside), the pin turned and moved as an assembly's instance, and the pin imported from a STEP file;
 - a pair that is not in contact (no interface, or `separated`) gives what it gave before, and the reply of a pair in
-  contact differs from it only by `surfaces`; the worker's kept replies give neither to the other;
+  contact differs from it only by `surfaces`; the worker keeps and gives back each state's reply apart, to the byte;
 - a torus the kernel fits loosely to a spline face (the band of test_studio_cad_spline_torus.py, 0.028 mm off it) is
   sampled on its spline at a curve tolerance below that: its contact points lie 0.028 mm off the torus the reply gives
   (the PLC's `curved` says `projection`); above it, on the torus.
@@ -230,18 +230,26 @@ def test_a_pair_not_in_contact_gives_what_it_gave_before(worker):
         assert json.dumps(stripped, sort_keys=True) == json.dumps(other, sort_keys=True)
 
 
-def test_a_kept_reply_serves_neither_state_to_the_other(worker, tmp_path):
-    """The worker keeps a `--plc` reply under the geometry only, which an interface state is not part of: a document
-    with a pair in contact neither takes a kept reply nor keeps its own."""
+def test_a_kept_reply_is_kept_apart_by_the_pairs_in_contact_and_given_back_to_the_byte(worker, tmp_path):
+    """The worker keeps a `--plc` reply under the geometry, the request and, for a document with pairs in contact, those
+    pairs (in name order): a document in contact keeps its own reply and takes it back unchanged, and a document whose
+    pair is not in contact (no interface, or separated) neither takes it nor gives it its own."""
     env = dict(os.environ, OPENPHYSICS_CAD_STEP_CACHE=str(tmp_path), OPENPHYSICS_CAD_STEP_CACHE_BUDGET_S="600")
     doc = C.pin(1)[0]
-    plain = dict(doc, interfaces=[])
-    _, alone_plain = plc(worker, plain, "--h-mm=2.0")
-    _, alone_contact = plc(worker, doc, "--h-mm=2.0")
-    for order in ([plain, doc, plain, doc], [doc, plain, doc, plain]):
-        for d in order:
-            _, got = plc(worker, d, "--h-mm=2.0", env=env)
-            assert got == (alone_contact if d is doc else alone_plain)
+    plain, separated = dict(doc, interfaces=[]), dict(doc, interfaces=[dict(doc["interfaces"][0], state="separated")])
+    _, fresh_plain = plc(worker, plain, "--h-mm=2.0")
+    _, fresh_contact = plc(worker, doc, "--h-mm=2.0")
+    entries = lambda: {p.name: p.stat().st_mtime_ns for p in tmp_path.rglob("*.plc.json")}
+
+    _, got = plc(worker, plain, "--h-mm=2.0", env=env)
+    assert got == fresh_plain and len(entries()) == 1
+    _, got = plc(worker, doc, "--h-mm=2.0", env=env)
+    assert got == fresh_contact and len(entries()) == 2        # its own entry, beside the plain one
+    kept = entries()
+    for d, fresh in ((doc, fresh_contact), (plain, fresh_plain), (separated, fresh_plain), (doc, fresh_contact)):
+        _, got = plc(worker, d, "--h-mm=2.0", env=env)
+        assert got == fresh
+        assert entries() == kept                               # taken back: nothing written, nothing added
 
 
 def test_a_loosely_fitted_torus_gives_its_torus_and_how_far_its_points_lie_off_it(worker):
