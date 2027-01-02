@@ -1317,9 +1317,10 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-CONTACT-FACETS of a CAD structural study (curved contact faces solved with their triangles' directions on
     # straight second-order elements): 476 and 336 until then.
     # W-THERMAL-BUCKLING of mechanics.thermoelastic3d (a thin part that buckles below its temperature): 477 and 337 until then.
-    assert len(codes) == 478
+    # W-EDGE-STRESS of static plates and shells (a stress or reserve factor read beside a side): 478 and 338 until then.
+    assert len(codes) == 479
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 66
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 338
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 339
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 74
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])

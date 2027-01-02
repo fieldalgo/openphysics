@@ -64,7 +64,7 @@ totals do not. So do the flow rates of the first steps of `porous_terzaghi_colum
 | Example | Value | The example | True value, and where it comes from | Why it stays |
 |---|---|---|---|---|
 | `motor_bracket_modes` | first four frequencies | 464.8, 924.5, 2769, 3877 Hz | 410, 802, 2426, 3702 Hz: [ten-node tetrahedra](mechanics_connections3d.md#a-motor-on-a-bracket) | links and springs take linear tetrahedra only. The run warns |
-| `plate_laminate_reserve` | lowest reserve factor | 1.757 | about 1.51: 1.631 and 1.570 on 48 and 96 cells a side, continued to size 0 | it is read at the middle of triangles beside the clamped edge, and comes closer only in step with their size |
+| `plate_laminate_reserve` | lowest reserve factor | 1.757 | about 1.51: 1.631 and 1.570 on 48 and 96 cells a side, continued to size 0 | it is read at the middle of triangles beside the clamped edge, and comes closer only in step with their size. The run warns and names 1.51 |
 | `shell_laminate_cylinder` | lowest reserve factor | 10.77 | about 8.9: 10.10, 9.81 and 9.59 on 1.5, 2 and 2.5 times the cells | the same |
 | `shell_ply_discount_panel` | first ply; ultimate load factor | 1.644; 5.93 | below 1.32; below 4.74 (24 cells a side) | the same. The document accepts the warnings with the amount |
 | `cyclic_fan_blade_force` | largest displacement | 51.1 µm | about 54 µm: 52.1, 53.0 and 54.1 µm with elements of 7, 5 and 2.8 mm | the mesh that gets within 4 % takes 2.3 times as long |
@@ -76,7 +76,7 @@ totals do not. So do the flow rates of the first steps of `porous_terzaghi_colum
 | `finite_plasticity_cavity_block` | largest equivalent plastic strain, at the cavity | 0.075 | 0.082 on two thirds of the size | a mesh that gets closer takes several times as long; the displacement is right |
 | `compressible_conical_nozzle` | lowest pressure and density | 37.9 kPa; 0.92 kg/m³ | 34.6 kPa; 0.86 kg/m³ on half the size | the finer mesh takes several times as long; the highest pressure and Mach number are right |
 | `richards_dam_rain` | rain taken in by the slope | 2.11 L/m | 1.99 L/m with half the time step | the run says that it does not judge its steps and mesh; the outflow changes by 0.2 % |
-| `plate_mindlin_square` | largest von Mises stress | 25.1 MPa | about 27.4 MPa: 26.2 and 26.8 MPa on 2 and 4 times the cells | read at the middle of the triangles beside the clamped edge |
+| `plate_mindlin_square` | largest von Mises stress | 25.1 MPa | about 27.4 MPa: 26.2 and 26.8 MPa on 2 and 4 times the cells | read at the middle of the triangles beside the clamped edge. The run warns and names 27.2 MPa |
 | `shell_scordelis_lo_roof` | largest von Mises stress | 344 kPa | about 365 kPa: 351 and 357 kPa on 1.5 and 2.5 times the cells | the same |
 | `shell_cross_ply_panel` | moments of the supports | 4.02 N m | about 3.8 N m: 3.94 and 3.87 N m on 1.5 and 2.5 times the cells | the deflection is right |
 | `em_electrostatics3d_spherical_capacitor` | largest field | 365 V/m | 400 V/m, closed form; 377 and 382 V/m on 2/3 and half the size | the field is constant in a tetrahedron, and the largest one stands at the inner sphere. The capacitance is right |
