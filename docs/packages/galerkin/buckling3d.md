@@ -19,6 +19,17 @@ for example a column that must shorten freely under its end load.
 `prescribed_displacement` gives the buckling supports, which must all be zero.
 `mode_count` asks for that many factors.
 
+A caller that solves the static state itself, with a solver of its own, passes the
+displacement as `static_displacement` (`(node, 3)`, metres) instead of the loads. The
+prestress is then the stress of that displacement, computed as the engine computes
+its own (the element stress on `Mesh3D`, the stress at the 14 points on a
+`QuadraticMesh3D`), and no static solve is made; the engine's own static displacement
+gives the same factors, shapes and residuals, exactly. `traction`,
+`body_force_density`, the temperature keys and `prestress_displacement` are refused
+with it. A thermal prestress cannot be given this way: the stress of a displacement
+holds no thermal strain. Studio's CAD buckling study uses it, so that its prestress is
+the structural solve it records.
+
 The result's `load_factor` holds the factors in ascending order,
 `buckling_displacement` the modes `(mode, node, 3)` scaled so that the largest
 component is +1, and `relative_residual` the residual of each pair in the

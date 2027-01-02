@@ -106,22 +106,38 @@ def prestress_state(mesh, *, youngs_modulus, poisson_ratio, prestress_displaceme
                                                linear_expansion_coefficient=linear_expansion_coefficient, **common)
     if isinstance(mesh, Mesh3D):
         return np.asarray(static.stress, dtype=float)[:, None], static        # one point: the element stress
+    thermal = None if temperature is None else (temperature, stress_free_temperature, linear_expansion_coefficient)
+    return _quadratic_sigma(mesh, static.displacement, youngs_modulus, poisson_ratio, thermal), static
+
+
+def _quadratic_sigma(mesh, displacement, youngs_modulus, poisson_ratio, thermal=None):
+    """sigma0 (T, 14, 3, 3) at the points of RULE14 of a ten-node mesh's ``displacement`` (N, 3), less the thermal strain
+    of ``thermal`` = (temperature, stress-free temperature, expansion coefficient) where given."""
     bulk = QuadraticBulk(mesh, youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio)
     grad = np.einsum("qak,tkj->tqaj", D14, bulk.gradients)             # (T, Q, 10, 3)
-    u = np.asarray(static.displacement, dtype=float)[mesh.tets]          # (T, 10, 3)
+    u = np.asarray(displacement, dtype=float)[mesh.tets]                 # (T, 10, 3)
     du = np.einsum("tqaj,tai->tqij", grad, u)                            # d u_i / d x_j
     strain = (du + du.swapaxes(-1, -2)) / 2
-    if temperature is not None:
+    if thermal is not None:
         from ._tetra_materials import region_property
+        temperature, stress_free_temperature, linear_expansion_coefficient = thermal
         alpha = region_property(mesh.linear_mesh, linear_expansion_coefficient, "linear_expansion_coefficient",
                                 positive=False)
         delta = np.asarray(temperature, dtype=float) - float(stress_free_temperature)
         local = bulk.thermal_strain(delta, alpha)                        # (T, 10)
         strain = strain - np.einsum("qa,ta->tq", N14, local)[:, :, None, None] * np.eye(3)
     trace = np.trace(strain, axis1=-2, axis2=-1)
-    sigma = (bulk.lame[:, None, None, None] * trace[:, :, None, None] * np.eye(3)
-             + 2 * bulk.shear[:, None, None, None] * strain)
-    return sigma, static
+    return (bulk.lame[:, None, None, None] * trace[:, :, None, None] * np.eye(3)
+            + 2 * bulk.shear[:, None, None, None] * strain)
+
+
+def _linear_sigma(mesh, displacement, youngs_modulus, poisson_ratio):
+    """sigma0 (T, 1, 3, 3) of a four-node mesh's ``displacement`` (N, 3): the element stress, as the static solve reports
+    it."""
+    gradients, _ = _elasticity3d.element_geometry(mesh)
+    _, _, shear, lame = _elasticity3d.elastic_moduli(mesh, youngs_modulus, poisson_ratio)
+    _, stress = _elasticity3d.strain_stress(mesh, np.asarray(displacement, dtype=float), gradients, shear, lame)
+    return np.asarray(stress, dtype=float)[:, None]
 
 
 def geometric_stiffness(mesh, sigma):
@@ -271,7 +287,8 @@ def largest_theta(minus_ksigma, stiffness, count, limit=None, dissected=None):
 
 def solve_linear_buckling_3d(mesh, *, youngs_modulus, poisson_ratio, prescribed_displacement, traction=None,
                              body_force_density=None, temperature=None, stress_free_temperature=None,
-                             linear_expansion_coefficient=None, prestress_displacement=None, mode_count=1):
+                             linear_expansion_coefficient=None, prestress_displacement=None, mode_count=1,
+                             static_displacement=None):
     """The lowest positive load factors and modes of a supported solid under the prestress of the given loads.
 
     ``mesh`` is a ``Mesh3D`` (linear tetrahedra; they lock in bending, so slender members need a
@@ -284,6 +301,11 @@ def solve_linear_buckling_3d(mesh, *, youngs_modulus, poisson_ratio, prescribed_
     has no meaning, so a solid whose lowest factor is larger is refused (``_stress_level.stress_level`` measures it). Refused: that, a zero prestress (before any
     eigensolve), and fewer positive load factors than ``mode_count`` (theta = 1/lambda within ``ZERO_THETA`` of the
     largest |theta| counts as zero).
+
+    ``static_displacement`` (N, 3), in metres: the static solution of the loads, solved by the caller on this mesh with
+    these supports (for instance by a solver of its own). The prestress is then the stress of that displacement, and no
+    static solve is made here; ``traction``, ``body_force_density``, ``temperature`` and ``prestress_displacement`` are
+    not given with it. A thermal prestress cannot be given this way: the stress of a displacement has no thermal strain.
     """
     for name, value in (("youngs_modulus", youngs_modulus), ("poisson_ratio", poisson_ratio),
                         ("prescribed_displacement", prescribed_displacement), ("mode_count", mode_count)):
@@ -291,7 +313,16 @@ def solve_linear_buckling_3d(mesh, *, youngs_modulus, poisson_ratio, prescribed_
     if not isinstance(mesh, (Mesh3D, QuadraticMesh3D)):
         raise TypeError("buckling takes a galerkin.Mesh3D or a QuadraticMesh3D")
     count = positive_integer(mode_count, "mode_count")
-    if traction is None and body_force_density is None and temperature is None:
+    given = static_displacement is not None
+    if given:
+        if any(x is not None for x in (traction, body_force_density, temperature, stress_free_temperature,
+                                       linear_expansion_coefficient, prestress_displacement)):
+            raise ValueError("static_displacement is the prestress's static solution: give it or the loads and supports of "
+                             "the static solve, not both")
+        displacement = np.asarray(static_displacement, dtype=float)
+        if displacement.shape != (mesh.num_nodes, 3):
+            raise ValueError(f"static_displacement must have shape ({mesh.num_nodes}, 3), one vector per node")
+    elif traction is None and body_force_density is None and temperature is None:
         raise ValueError("the prestress is zero: there is no buckling load (give a traction, a body force or a "
                          "temperature)")
     fixed = _elasticity3d.constrained_dofs(mesh, prescribed_displacement)
@@ -301,11 +332,15 @@ def solve_linear_buckling_3d(mesh, *, youngs_modulus, poisson_ratio, prescribed_
     if count > free.size:
         raise ValueError(f"mode_count must not exceed the number of free displacement components ({free.size})")
     warn_slender_solids(mesh, prescribed_displacement)
-    sigma, _static = prestress_state(
-        mesh, youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio,
-        prestress_displacement=prescribed_displacement if prestress_displacement is None else prestress_displacement,
-        traction=traction, body_force_density=body_force_density, temperature=temperature,
-        stress_free_temperature=stress_free_temperature, linear_expansion_coefficient=linear_expansion_coefficient)
+    if given:
+        sigma = (_linear_sigma(mesh, displacement, youngs_modulus, poisson_ratio) if isinstance(mesh, Mesh3D)
+                 else _quadratic_sigma(mesh, displacement, youngs_modulus, poisson_ratio))
+    else:
+        sigma, _static = prestress_state(
+            mesh, youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio,
+            prestress_displacement=prescribed_displacement if prestress_displacement is None else prestress_displacement,
+            traction=traction, body_force_density=body_force_density, temperature=temperature,
+            stress_free_temperature=stress_free_temperature, linear_expansion_coefficient=linear_expansion_coefficient)
     if not np.isfinite(sigma).all():
         raise ValueError("the prestress is not finite")
     if not np.any(sigma):
