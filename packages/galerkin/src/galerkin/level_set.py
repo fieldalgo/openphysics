@@ -1545,16 +1545,25 @@ def solve_two_phase_flow(mesh, *, time, initial_level_set, mass_density, dynamic
     sagging = list(space.contact_walls) if angles else []
 
     merging = {wall["tag"]: None for wall in space.contact_walls} if angles else {}
-    breaking = list(space.contact_walls) if angles else []
+    breaking = {wall["tag"]: wall for wall in space.contact_walls} if angles else {}
+
+    def excess(phi_, wall, found):
+        points = len(found.get(wall["tag"], ()))
+        regions = _wall_regions(space, phi_, wall)
+        return points - 2*regions, points, regions
+
+    # contact points that no inside region accounts for at the start (bubbles of the outside phase on the wall, a film
+    # over them) are the baseline; the warning is for more than that
+    found0 = contact_points(space, phi) if angles else {}
+    baseline = {tag: excess(phi, wall, found0)[0] for tag, wall in breaking.items()}
 
     def warn_break(phi_, time_):
         found = contact_points(space, phi_)
-        for wall in list(breaking):
-            points = len(found.get(wall["tag"], ()))
-            regions = _wall_regions(space, phi_, wall)
-            if points > 2*regions:
-                breaking.remove(wall)
-                warnings.warn(CONTACT_BREAK_WARNING.format(tag=wall["tag"], time=float(time_), points=points,
+        for tag, wall in list(breaking.items()):
+            over, points, regions = excess(phi_, wall, found)
+            if over > max(baseline[tag], 0):
+                del breaking[tag]
+                warnings.warn(CONTACT_BREAK_WARNING.format(tag=tag, time=float(time_), points=points,
                                                            regions=regions), RuntimeWarning, stacklevel=3)
 
     def warn_merge(phi_, time_):
