@@ -1267,3 +1267,57 @@ def test_a_worker_surface_pointing_into_its_body_is_refused_as_an_internal_error
     assert out.get("code") == "CAD_STRUCTURE", out
     assert out["params"] == dict(reason="internal", pair="~body3|body8"), out["params"]
     assert "points into its body" in out["refused"]
+
+
+def test_a_wrong_surface_is_refused_naming_the_pair_it_is_in(native, monkeypatch):
+    """Section 11.5: a pin (body8, radius 2 mm, 12 mm long) through two rings apart (body3 and body5), the pin the
+    slave of both pairs, so its cylinder is one slave face in two contacts; with the worker's outward turned in the
+    second pair only, the internal refusal names that pair, ~body5|body8, not the first that holds the same face."""
+    import json
+    import types
+    import cad_enclosure_docs as D
+    from simcase.studio import cad_memory, cad_structure
+    cmds = [D.circle("s1", "XY", 0, 0, 5, "a"), D.ext("e2", "s1", "body3", "new", 3),
+            D.circle("s3", "XY", 0, 0, 2, "b"), D.ext("e4", "s3", "body3", "cut", 3),
+            D.circle("s5", "wp1", 0, 0, 5, "c"), D.ext("e6", "s5", "body5", "new", 3),
+            D.circle("s7", "wp1", 0, 0, 2, "d"), D.ext("e8", "s7", "body5", "cut", 3),
+            D.circle("s9", "XY", 0, 0, 2, "p"), D.ext("e10", "s9", "body8", "new", 12)]
+    doc, refusal = cad_heat.upgrade_to_v6(D.doc(cmds, [D.wp(1, 6)]))
+    assert refusal is None, refusal
+    got = cad_replay.replay(dict(doc, version=17))
+    assert got["ok"], got
+    face = lambda body, value: [f["reference"] for b in got["bodies"] if b["id"] == body      # noqa: E731
+                                for f in b["face_table"] if f["surface"] == "plane"
+                                and abs(f["centroid_mm"][2] - value) < 1e-9]
+    mat = dict(id="mat90", name="Steel", thermal_conductivity=50.0, density=7800.0, specific_heat=500.0,
+               young_modulus=2.0e11, poisson_ratio=0.3, thermal_expansion=1.2e-5)
+    doc = dict(doc, version=17, next_id=200, materials=[mat],
+               bodies=[dict(body=b, material="mat90") for b in ("body3", "body5", "body8")],
+               interfaces=[{"bodies": ["body8", "body3"], "state": "contact"},
+                           {"bodies": ["body8", "body5"], "state": "contact"}],
+               conditions=[dict(id="bc80", kind="fixed", faces=face("body3", 0.0) + face("body5", 6.0), unresolved=[]),
+                           dict(id="bc81", kind="pressure", pa=1e6, faces=face("body8", 12.0), unresolved=[])],
+               studies=[dict(id="study99", name="S", kind="structural")])
+    real = cad_structure.contact_surface
+
+    def turned(solid, tag, *args, **kwargs):
+        out = real(solid, tag, *args, **kwargs)
+        if tag == "~body5|body8":
+            for f in out.get("faces", []):
+                if f.get("exact"):
+                    f["exact"] = dict(f["exact"], outward=-f["exact"]["outward"])
+        return out
+    monkeypatch.setattr(cad_structure, "contact_surface", turned)
+    popen = cad_memory.popen
+
+    def in_process(args, limit, **kw):
+        if cad_study.__spec__.name not in args:
+            return popen(args, limit, **kw)
+
+        def communicate(data, timeout=None):
+            return json.dumps(cad_study._reply(*json.loads(data))).encode(), b""
+        return types.SimpleNamespace(communicate=communicate, returncode=0, kill=lambda: None)
+    monkeypatch.setattr(cad_memory, "popen", in_process)
+    out = cad_study.run(doc, "study99", 2.0, jobs=Jobs(), reuse=False)
+    assert out.get("code") == "CAD_STRUCTURE", out
+    assert out["params"] == dict(reason="internal", pair="~body5|body8"), out["params"]

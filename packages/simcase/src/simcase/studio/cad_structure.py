@@ -1422,12 +1422,15 @@ def _solve_contact(mesh, inputs, el, report, lifted=None):
                                       1 if lifted is None else 2)
     report("structure")
     E = {b: s["bodies"][b]["E"] for b in mesh.bodies}
-    try:
-        normals, rough, seen = zip(*[contact_normals(inputs, mesh, c) for c in contacts]) if contacts else ((), (), ())
-    except FaceSideError as exc:        # section 11.5: the worker's outward is wrong; never turned
-        tag = next(c["tag"] for c in contacts if any(f.get("face") == exc.face for f in c.get("faces", [])))
-        return _refused("CAD_STRUCTURE", f"Internal error: the CAD worker's surface of face {exc.face} of the pair in "
-                        f"contact {tag} points into its body.", reason="internal", pair=tag)
+    made = []
+    for c in contacts:
+        try:
+            made.append(contact_normals(inputs, mesh, c))
+        except FaceSideError as exc:    # section 11.5: the worker's outward is wrong; never turned. The pair is the
+            tag = c["tag"]              # one being made: a slave face may be in several pairs
+            return _refused("CAD_STRUCTURE", f"Internal error: the CAD worker's surface of face {exc.face} of the pair "
+                            f"in contact {tag} points into its body.", reason="internal", pair=tag)
+    normals, rough, seen = zip(*made) if made else ((), (), ())
     try:
         solution, version, warnings = solve_matched_contact3d(
             mesh.galerkin, prescribed, E, el.nu, pairs, traction=el.traction, normals=normals,
