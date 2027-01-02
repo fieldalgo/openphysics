@@ -163,6 +163,31 @@ def not_checked(doc, path, what, exc, advice="compare a run on another mesh") ->
         f"The result stands, but nothing is known of this error; {advice}")))
 
 
+def guarded_check(what):
+    """A check made after the solve: whatever it raises but a refusal (``DocumentError``) leaves one ``W-CHECK-FAILED``
+    at ``physics.<name>`` with the reason, and the run goes on with its answer unchanged. ``what`` names what is not
+    checked, as ``not_checked`` does ("The element size")."""
+    import functools
+
+    def wrap(check):
+        @functools.wraps(check)
+        def guarded(doc, *args, **kwargs):
+            try:
+                return check(doc, *args, **kwargs)
+            except DocumentError:
+                raise
+            except Exception as exc:                           # the answer is solved: a failed check must not cost it
+                words = " ".join(str(exc).split())
+                name = next(iter((getattr(doc, "si", None) or {}).get("physics") or {"": None}))
+                report_late(doc, Diagnostic("W-CHECK-FAILED", f"physics.{name}" if name else "physics", (
+                    f"{what} was not checked: the check failed after the solve ({type(exc).__name__}"
+                    f"{': ' if words else ''}{words}). The result stands, but nothing is known of this error; compare a "
+                    "run on another mesh")))
+                return None
+        return guarded
+    return wrap
+
+
 #: a refusal message that starts with the path it refuses (``physics.heat1.convection.top: ...``)
 _LEADING_PATH = re.compile(r'([A-Za-z_][A-Za-z0-9_-]*(?:\.[A-Za-z_][A-Za-z0-9_-]*|\[\d+\]|\["[^"]*"\])*):\s')
 

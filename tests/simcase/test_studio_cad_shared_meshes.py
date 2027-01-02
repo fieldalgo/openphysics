@@ -162,7 +162,7 @@ def worker_reply(doc):
 
 def test_each_part_definition_body_has_one_mesh_and_every_instance_names_it():
     reply = worker_reply(pair())
-    assert reply["protocol"] == cad_replay.PROTOCOL == 11
+    assert reply["protocol"] == cad_replay.PROTOCOL == 12
     assert [(m["part"], m["body"]) for m in reply["meshes"]] == [("partdef1", "body3"), ("partdef2", "body3")]
     assert [(b["id"], b["mesh_of"]) for b in reply["bodies"]] == [
         ("inst1:body3", 0), ("inst2:body3", 0), ("inst3:body3", 0), ("inst4:body3", 0), ("inst5:body3", 1),

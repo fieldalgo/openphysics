@@ -160,12 +160,24 @@ def test_ds1_the_files_are_those_of_simcase_run(client, tmp_path, name):
 # ---- DS-2, DS-4, DS-5, DS-11
 
 def gone(pid) -> bool:
+    if os.name == "nt":                                  # there os.kill(pid, 0) asks nothing: it sends Ctrl-C
+        import ctypes
+        kernel = ctypes.WinDLL("kernel32")
+        kernel.OpenProcess.restype = ctypes.c_void_p
+        process = kernel.OpenProcess(0x00100000, False, pid)                     # SYNCHRONIZE
+        if not process:
+            return True
+        ended = kernel.WaitForSingleObject(ctypes.c_void_p(process), 0) == 0
+        kernel.CloseHandle(ctypes.c_void_p(process))
+        return ended
     try:
         os.kill(pid, 0)
     except OSError:
         return True
-    stat = Path(f"/proc/{pid}/stat")                     # a zombie has ended; nobody has collected it
-    return stat.exists() and stat.read_text().rpartition(")")[2].split()[0] == "Z"
+    try:                                                 # a zombie has ended; nobody has collected it
+        return Path(f"/proc/{pid}/stat").read_text().rpartition(")")[2].split()[0] == "Z"
+    except OSError:                                      # it was collected since the line above, or there is no /proc
+        return Path("/proc").exists()
 
 
 def test_ds2_a_stop_keeps_the_solved_points(client):
@@ -213,7 +225,9 @@ def test_ds4_a_killed_server_leaves_its_points_and_no_process(client, tmp_path):
     finally:
         server.kill()
         server.stdout.close()
-    now = status(client, run)
+    # a process of several threads is shown as ended (a zombie) before its last thread has closed its files, and the lock
+    # of the folder goes with them: some ms, in which the run is still told as running
+    now = until(client, run, lambda s: s["status"] != "running", seconds=20)
     solved = [p["status"] for p in now["points"]].count("done")
     assert now["status"] == "interrupted" and 1 <= solved < 4
     assert client.get(f"/api/sweep/runs/{run}/points/0").json()["solve_order"]
@@ -262,7 +276,8 @@ def test_a_sweep_of_another_server_is_never_removed_and_ends_with_its_server(cli
         server.stdout.close()
     old = time.time() - 2 * sweep_runs.STARTING          # it had no result yet: for a minute it may be one that starts
     os.utime(Path(os.environ[sweep_runs.FOLDER]) / run / "held", (old, old))
-    assert status(client, run)["status"] == "interrupted"
+    # its lock may go some ms after it is shown as ended (see the test above)
+    assert until(client, run, lambda s: s["status"] != "running", seconds=20)["status"] == "interrupted"
     sweep_runs.runs._prune(0)
     assert client.get(f"/api/sweep/runs/{run}").status_code == 404
 
@@ -424,16 +439,18 @@ def test_ds5_a_refused_point_says_why_and_the_next_is_solved(client):
 
 
 def test_every_point_shows_what_its_solve_was_told(client):
-    """A notched bar too coarse for its current, and two bars that touch along an edge: each point has the warning."""
+    """A notched bar too coarse for its current, and two bars that touch along an edge, over which the current and the heat
+    both pass: each point has the warning of each entry, once."""
     meshloom = pytest.importorskip("meshloom")
     if not meshloom.kernel_available():
         pytest.skip("meshloom's compiled kernel is not built in this environment")
 
     def box(name, material, x, y, z):
         return {"name": name, "type": "box", "material": material, **{f"{a}{e}": v for a, s in zip("xyz", (x, y, z)) for e, v in zip(("min", "max"), s)}}
-    for code, size, element, features in (
-            ("W-CURRENT-RESOLUTION", (6, 1, 2), "1 mm", [box("bar", "good", (0, 6), (0, 1), (0, 2)), box("cut", None, (2.5, 3.5), (0, 1), (0.4, 2))]),
-            ("W-CONTACT-WITHOUT-AREA", (2, 2, 0.25), "0.5 mm", [box("a", "good", (0, 1), (0, 1), (0, 0.25)), box("b", "good", (1, 2), (1, 2), (0, 0.25))])):
+    for code, paths, size, element, features in (
+            ("W-CURRENT-RESOLUTION", ["mesh.element_size"], (6, 1, 2), "1 mm", [box("bar", "good", (0, 6), (0, 1), (0, 2)), box("cut", None, (2.5, 3.5), (0, 1), (0.4, 2))]),
+            ("W-CONTACT-WITHOUT-AREA", ["physics.current.prescribed_electric_potential", "physics.heat"], (2, 2, 0.25), "0.5 mm",
+             [box("a", "good", (0, 1), (0, 1), (0, 0.25)), box("b", "good", (1, 2), (1, 2), (0, 0.25))])):
         text = json.dumps({
             "openphysics": "0.3/multiphysics.1", "name": code, "geometry": {"version": 1, "components": {"c": {
                 "length_unit": "mm", "dimension": "3d", "background": {"material": None}, "features": features,
@@ -448,7 +465,8 @@ def test_every_point_shows_what_its_solve_was_told(client):
         assert finished(client, run)["status"] == "done"
         for k in range(2):
             told = [d for d in client.get(f"/api/sweep/runs/{run}/points/{k}").json()["diagnostics"] if d["code"] == code]
-            assert len(told) == 1 and told[0]["severity"] == "warning" and told[0]["message"], (code, k)
+            assert sorted(d["path"] for d in told) == paths, (code, k)
+            assert all(d["severity"] == "warning" and d["message"] for d in told), (code, k)
 
 
 def test_ds5_a_value_the_reader_refuses_is_named_before_anything_is_solved(client):

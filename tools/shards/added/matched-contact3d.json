@@ -1,0 +1,7 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/galerkin/test_matched_contact3d.py": 2.0
+  }
+ }
+}

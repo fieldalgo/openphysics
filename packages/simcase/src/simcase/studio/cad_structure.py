@@ -255,6 +255,82 @@ def capacity_refusal(doc, solid, study, heat):
     return None
 
 
+def contact_entries(doc, solid):
+    """The touching pairs of ``solid`` that the document sets in contact (cad_document_v17.md section 11), in the reply's
+    order: ``{"tag", "slave", "master"}``, the slave the entry's first body as written (section 11.5)."""
+    entry = {frozenset(i["bodies"]): i["bodies"] for i in doc.get("interfaces", []) if i.get("state") == "contact"}
+    return [dict(tag=c["tag"], slave=entry[frozenset(c["bodies"])][0], master=entry[frozenset(c["bodies"])][1])
+            for c in solid.get("contacts", []) if frozenset(c["bodies"]) in entry]
+
+
+def contact_pairs(doc, solid):
+    """The contact tags of ``contact_entries``."""
+    return [c["tag"] for c in contact_entries(doc, solid)]
+
+
+def contact_refusal(doc, elastic, study):
+    """A study that solves a pair in contact and cannot (cad_document_v17.md section 11.4): a thermo_structural study is
+    refused with ``contact_kind``, the engine's contact solve taking no thermal strain; a structural study solves the
+    pair at either element order (section 11.7). A modes study solves the pair as separated
+    and is not refused. ``elastic`` is the solve's bodies (section 18), so a pair with a left-out body is not solved and
+    not refused."""
+    kind = study["kind"]
+    pairs = contact_pairs(doc, elastic) if kind in ("structural", "thermo_structural") else []
+    if not pairs:
+        return None
+    if kind == "thermo_structural":
+        return _refused("CAD_STRUCTURE", f"Study {study['id']} solves a pair in contact ({', '.join(pairs)}); contact is not "
+                        "solved with heat and stress in this version. Set the pair to bonded or separated for this "
+                        "study, or leave one of its bodies out of the study's bodies.",
+                        reason="contact_kind", pairs=pairs)
+    return None
+
+
+def _joined_without(pairs, left_out, a, b):
+    """Whether bodies ``a`` and ``b`` are joined through the bonded ``pairs`` (reply contacts) other than ``left_out``."""
+    reached, frontier = {a}, [a]
+    while frontier:
+        x = frontier.pop()
+        for t in pairs:
+            if t["tag"] != left_out and x in t["bodies"]:
+                y = t["bodies"][1] if t["bodies"][0] == x else t["bodies"][0]
+                if y not in reached:
+                    reached.add(y)
+                    frontier.append(y)
+    return b in reached
+
+
+def contact_group_refusal(doc, elastic, bonded, study):
+    """CAD_STRUCTURE ``contact_same_group`` (cad_document_v17.md section 11.9), before meshing: a pair in contact whose
+    two bodies are also joined through bonded pairs (one group of bodies, section 9), which the engine solves as one
+    body and so cannot put in contact with itself. ``params`` ``{reason, pair, bodies, bonded}``: the contact tag, its
+    slave and master, and the bonded pairs inside that group, in the reply's order. Not solved in this version.
+    ``elastic`` is the study's solid (``listed_solid``): a body it leaves out, and its bonded pairs, do not count."""
+    if study["kind"] != "structural":
+        return None
+    joined = set(bonded)
+    groups = cad_heat.thermal_groups(elastic, joined)
+    group_of = {b: i for i, g in enumerate(groups) for b in g}
+    for c in contact_entries(doc, elastic):
+        g = group_of.get(c["slave"])
+        if g is None or g != group_of.get(c["master"]):
+            continue
+        pairs = [t for t in elastic.get("contacts", []) if t["tag"] in joined and all(b in groups[g] for b in t["bodies"])]
+        inside = [t["tag"] for t in pairs]
+        cutting = [t["tag"] for t in pairs if not _joined_without(pairs, t["tag"], c["slave"], c["master"])]
+        if cutting:
+            advice = ("Set to contact or separated one of the bonded pairs that alone parts them: "
+                      f"{', '.join(cutting)}.")
+        else:
+            advice = ("No one bonded pair parts them (they are joined more than one way): set enough of those bonded "
+                      "pairs to contact or separated that the two bodies are no longer joined.")
+        return _refused("CAD_STRUCTURE", f"Bodies {c['slave']} and {c['master']} are set in contact ({c['tag']}) but are "
+                        f"also joined through bonded pairs ({', '.join(inside)}), so the contact would be inside one "
+                        f"group of bonded bodies, which is not solved in this version. {advice}",
+                        reason="contact_same_group", pair=c["tag"], bodies=[c["slave"], c["master"]], bonded=inside)
+    return None
+
+
 def listed_solid(solid, bodies):
     """The worker's reply as the elastic solve of a study listing ``bodies`` sees it (cad_document_v16.md section
     18.2): the listed bodies, in the reply's order, and the contacts between two of them; ``solid`` itself without
@@ -302,8 +378,16 @@ def used_conditions(doc, study):
 CONTACT_PAIRS = True
 
 
-def wants_pairs(study):
-    return CONTACT_PAIRS and study.get("bodies") is not None
+def wants_pairs(study, doc=None):
+    """Whether a study's replay asks for the worker's contact pairs (cad_document_v16.md section 18.2.1): a study listing
+    its bodies, and a structural study of a document with an interface in contact, whose contact faces take the normal
+    of the CAD face each contact triangle lies on (cad_document_v17.md section 11.5)."""
+    if not CONTACT_PAIRS:
+        return False
+    if study.get("bodies") is not None:
+        return True
+    return study.get("kind") == "structural" and isinstance(doc, dict) and any(
+        i.get("state") == "contact" for i in doc.get("interfaces", []))
 
 
 def has_pairs(solid):
@@ -356,10 +440,12 @@ def uncounted_refusal(doc, solid, study):
     return None
 
 
-def anchor_refusal(doc, solid, bonded, whole=None, bodies=None):
+def anchor_refusal(doc, solid, bonded, whole=None, bodies=None, contacts=()):
     """CAD_STRUCTURE_ANCHOR reason none (section 9, step 5): a structural group without an exposed face of
     a support. ``whole`` (the reply with every body) and ``bodies`` for a study listing its bodies: a support also
-    holds on a face part a left-out body covers (cad_document_v16.md section 18.2, with the contact pairs)."""
+    holds on a face part a left-out body covers (cad_document_v16.md section 18.2, with the contact pairs). A group in
+    one of the pairs in contact ``contacts`` (their tags) can be held through them, which the contact solve checks
+    (cad_document_v17.md section 11.6), and is not refused here."""
     faces = cad_mesh.faces_of_solid(solid)
     held = set()
     for c in _structural(doc):
@@ -369,11 +455,51 @@ def anchor_refusal(doc, solid, bonded, whole=None, bodies=None):
                 if entry is not None and (entry.get("exposed_area_mm2", entry["area_mm2"]) > 0
                                           or touches_left_out(whole, face, bodies)):
                     held.add(cad_mesh.tag_bodies(face)[0])
-    for group in cad_heat.thermal_groups(solid, bonded):
-        if not held & set(group):
+    touching = {b for c in solid.get("contacts", []) if c["tag"] in set(contacts) for b in c["bodies"]}
+    groups = cad_heat.thermal_groups(solid, bonded)
+    for group in groups:
+        if not held & set(group) and not touching & set(group):
             return _refused("CAD_STRUCTURE_ANCHOR", "Support every group of bodies (fixed, displacement or "
                             "symmetry) before running.", reason="none", bodies=group)
+    # groups joined through pairs in contact hold each other only where one of them is supported
+    # (cad_document_v17.md section 11.6): with no support among them at all, nothing holds them
+    joined = {b: set(g) for g in groups for b in g}
+    for c in solid.get("contacts", []):
+        if c["tag"] in set(contacts):
+            merged = joined[c["bodies"][0]] | joined[c["bodies"][1]]
+            for b in merged:
+                joined[b] = merged
+    order = [b["id"] for b in solid["bodies"]]
+    seen = set()
+    for b in order:
+        cluster = joined.get(b)
+        if cluster is None or b in seen:
+            continue
+        seen |= cluster
+        if touching & cluster and not held & cluster:
+            return _refused("CAD_STRUCTURE_ANCHOR", "Support every group of bodies (fixed, displacement or "
+                            "symmetry) before running: the bodies in contact hold each other only where one of them "
+                            "is supported.", reason="none", bodies=[x for x in order if x in cluster])
     return None
+
+
+def held_by_contact(doc, solid, bonded, contacts):
+    """Whether a group of bodies (joined by bonded areas) in one of the pairs in contact ``contacts`` (their tags) has no
+    face that its own supports hold in all three components, a fixed face or a displacement giving dx, dy and dz, so
+    that the contact holds it in some direction (cad_document_v17.md section 11.10). Known from the document before
+    meshing; a group held by symmetry faces alone counts as held by the contact, which can only overstate its time."""
+    touching = {b for c in solid.get("contacts", []) if c["tag"] in set(contacts) for b in c["bodies"]}
+    if not touching:
+        return False
+    faces = cad_mesh.faces_of_solid(solid)
+    whole = set()
+    for c in _structural(doc):
+        full = c["kind"] == "fixed" or (c["kind"] == "displacement" and all(c.get(k) is not None for k in ("dx", "dy", "dz")))
+        for face in c.get("faces", []) if full else ():
+            entry = faces.get(face)
+            if entry is not None and entry.get("exposed_area_mm2", entry["area_mm2"]) > 0:
+                whole.add(cad_mesh.tag_bodies(face)[0])
+    return any(touching & set(group) and not whole & set(group) for group in cad_heat.thermal_groups(solid, bonded))
 
 
 def element_order_refusal(doc, solid, study, heat, several_meshes):
@@ -453,7 +579,7 @@ def check(doc, study, h_mm=None, curve_tolerance_mm=None, several_meshes=False):
     if thermal:
         # step 1: the heat solve's own checks (version 10 section 9, steps 1 to 6)
         checked = study_runs.check_study(doc, heat_view(study, heat), h_mm, curve_tolerance_mm,
-                                         edge_points=cad_structure_p2.curved(study), contact_pairs=wants_pairs(study))
+                                         edge_points=cad_structure_p2.curved(study), contact_pairs=wants_pairs(study, doc))
         if "refusal" in checked:
             return checked
         prepared = checked["prepared"]
@@ -463,11 +589,15 @@ def check(doc, study, h_mm=None, curve_tolerance_mm=None, several_meshes=False):
             return dict(refusal=refusal)
         prepared, refusal = cad_mesh.prepare(doc, h_mm, curve_tolerance_mm, model=model,
                                              edge_points=cad_structure_p2.curved(study),
-                                             **(dict(contact_pairs=True) if wants_pairs(study) else {}))
+                                             **(dict(contact_pairs=True) if wants_pairs(study, doc) else {}))
         if refusal:
             return dict(refusal=refusal)
     solid = prepared["solid"]
-    bonded = cad_heat.bonded_contacts(model, solid)
+    # cad_document_v17.md section 11.2: a pair in contact is meshed apart for the elastic solve of a structural or modes
+    # study, as a separated one. A thermo_structural study that solves one is refused (contact_refusal); one whose
+    # bodies leave a side out solves its heat, on every body, with the pair bonded (section 11.4), and its elastic solve
+    # does not reach the pair.
+    bonded = cad_heat.bonded_contacts(model, solid, contact_separated=study["kind"] != "thermo_structural")
     plc = cad_mesh.Plc(solid)
     axes = symmetry_axes(model, plc)
     size = float(np.ptp(plc.points, axis=0).max()) if len(plc.points) else 0.0
@@ -484,7 +614,10 @@ def check(doc, study, h_mm=None, curve_tolerance_mm=None, several_meshes=False):
               lambda: study_runs.table_refusal(model, elastic, study, ("young_modulus",)) if not thermal else None,
               lambda: reference_refusal(model, solid, study),
               lambda: capacity_refusal(model, elastic, study, heat),   # section 18.4: the listed bodies only
-              lambda: anchor_refusal(model, elastic, bonded, solid, study.get("bodies")),
+              lambda: contact_refusal(model, elastic, study),
+              lambda: contact_group_refusal(model, elastic, bonded, study),
+              lambda: anchor_refusal(model, elastic, bonded, solid, study.get("bodies"),
+                                     contact_pairs(model, elastic) if study["kind"] == "structural" else ()),
               lambda: symmetry_refusal(model, solid, axes)):
         refusal = c()
         if refusal:
@@ -493,9 +626,10 @@ def check(doc, study, h_mm=None, curve_tolerance_mm=None, several_meshes=False):
                 axes={f: a[0] for f, a in axes.items()}, **(dict(unused_conditions=unused) if unused else {}))
 
 
-def solver_inputs(model, study, solid, bonded, heat, axes):
+def solver_inputs(model, study, solid, bonded, heat, axes, settings=None):
     """The study child's inputs: those of the heat solve (``cad_study.solver_inputs``) and the structure's
-    materials, supports, loads and reference temperature, in SI units."""
+    materials, supports, loads and reference temperature, in SI units. ``settings`` are the mesh's (the curve
+    tolerance in effect bounds how far a contact face's points may lie off the worker's surface)."""
     if study["kind"] == "thermo_structural":
         hv = heat_view(study, heat)
         inputs = study_runs.solver_inputs(model, hv, solid, bonded)
@@ -537,6 +671,14 @@ def solver_inputs(model, study, solid, bonded, heat, axes):
     inputs["structure"] = dict(bodies=props, supports=supports, loads=loads,
                                materials={b["id"]: entries[b["id"]]["material"] for b in solid["bodies"]},
                                reference_kelvin=float(study["reference_kelvin"]) if "reference_kelvin" in study else None)
+    if study["kind"] == "structural":
+        # cad_document_v17.md section 11: the pairs in contact among the solved bodies, only when there are any, so that a
+        # document without one has the inputs, and the reuse keys, it had
+        contacts = contact_entries(model, listed_solid(solid, study.get("bodies")))
+        if contacts:
+            tolerance = cad_mesh.resolved_curve_tolerance(settings) * 1e-3 if settings and "h_mm" in settings else None
+            inputs["structure"]["contacts"] = [dict(c, **contact_surface(solid, c["tag"], c["slave"], tolerance))
+                                               for c in contacts]
     if weighed is not None:
         inputs["structure"]["acceleration_m_s2"] = [float(x) for x in weighed]   # section 19: only when nonzero
     return inputs
@@ -554,31 +696,39 @@ def _outward_normals(nodes, tri):
     return 0.5 * n                                          # area-weighted, outward (faces are wound outward)
 
 
-def _overlaps(mesh, u, contacts):
-    """Section 10: each separated pair's largest overlap of coincident nodes after the solve, in mm."""
+def _overlaps(mesh, u, contacts, skip=()):
+    """Section 10: each separated pair's largest overlap of coincident nodes after the solve, in mm. ``skip``: the tags of
+    the pairs in contact, which are meshed apart too but are not separated (cad_document_v17.md section 11.8). A pair
+    with a body the solve leaves out (a study's ``bodies``, cad_document_v16.md section 18) is not measured and not
+    named: its other side is not in the mesh."""
     out = {}
     for c in contacts:
-        if c["state"] != "separated":
+        if c["state"] != "separated" or c["tag"] in skip or not all(b in mesh.bodies for b in c["bodies"]):
             continue
-        tag, (a, b) = c["tag"], c["bodies"]
-        ta, tb = mesh.sides.get(a, {}).get(tag), mesh.sides.get(b, {}).get(tag)
-        if ta is None or tb is None or not len(ta) or not len(tb):
-            out[tag] = dict(max_overlap_mm=0.0)
-            continue
-        normal = np.zeros((len(mesh.nodes), 3))
-        np.add.at(normal, ta, np.repeat(_outward_normals(mesh.nodes, ta)[:, None], 3, axis=1))
-        na = np.unique(ta)
-        nb = np.unique(tb)
-        position = {tuple(np.round(mesh.nodes[n] * 1e12).astype(np.int64)): n for n in nb}
-        worst = 0.0
-        for n in na:
-            m = position.get(tuple(np.round(mesh.nodes[n] * 1e12).astype(np.int64)))
-            if m is None:
-                continue
-            unit = normal[n] / np.linalg.norm(normal[n])
-            worst = max(worst, float(-(u[m] - u[n]) @ unit))
-        out[tag] = dict(max_overlap_mm=max(0.0, worst) * 1e3)
+        out[c["tag"]] = _overlap(mesh, u, c["tag"], c["bodies"])
     return out
+
+
+def _overlap(mesh, u, tag, bodies):
+    """``{"max_overlap_mm"}`` of one pair meshed apart: the largest of ``max(0, -(u_b - u_a) . n_a)`` over its coincident
+    nodes, n_a body a's outward normal there (the area-weighted mean of its triangles')."""
+    a, b = bodies
+    ta, tb = mesh.sides.get(a, {}).get(tag), mesh.sides.get(b, {}).get(tag)
+    if ta is None or tb is None or not len(ta) or not len(tb):
+        return dict(max_overlap_mm=0.0)
+    normal = np.zeros((len(mesh.nodes), 3))
+    np.add.at(normal, ta, np.repeat(_outward_normals(mesh.nodes, ta)[:, None], 3, axis=1))
+    na = np.unique(ta)
+    nb = np.unique(tb)
+    position = {tuple(np.round(mesh.nodes[n] * 1e12).astype(np.int64)): n for n in nb}
+    worst = 0.0
+    for n in na:
+        m = position.get(tuple(np.round(mesh.nodes[n] * 1e12).astype(np.int64)))
+        if m is None:
+            continue
+        unit = normal[n] / np.linalg.norm(normal[n])
+        worst = max(worst, float(-(u[m] - u[n]) @ unit))
+    return dict(max_overlap_mm=max(0.0, worst) * 1e3)
 
 
 def _vertex_means(mesh, per_tet, nodes, bodies):
@@ -756,12 +906,632 @@ class _Elastic:
         return self._operator
 
 
+# ---- contact (cad_document_v17.md section 11) -----------------------------------------------------------------
+
+#: section 11.8: a pair's two forces agree, and each body balances, within this share of the forces' scale
+CONTACT_BALANCE = 1e-9
+
+
+#: the analytic surfaces whose normal is given in closed form from the worker's values (section 11.5)
+EXACT_SURFACES = ("cylinder", "cone", "sphere", "torus")
+
+
+#: a CAD face's surface values are used where its contact PLC vertices lie within this fraction of the face's size of
+#: that surface: they lie on the CAD surface, to rounding, and a vertex further off lies on another surface
+ON_SURFACE = 1e-6
+
+
+class FaceSideError(ValueError):
+    """Section 11.5: the worker's surface of a contact face points into the slave body over that face (its ``outward``
+    is not the body's), which the server does not turn: the run is refused as an internal error."""
+
+    def __init__(self, face):
+        self.face = face
+        super().__init__(f"the worker's surface of face {face} points into its body")
+
+
+def contact_surface(solid, tag, slave=None, tolerance_m=None):
+    """What the true normals of a contact face are made from (section 11.5), in the parent, where the PLC is: one entry
+    per pair of CAD faces of the contact (its ``faces``, the worker's contact pairs), in ``faces``, each ``{"face",
+    "surface"}`` with the slave's face and its kind from the reply's face table, and for a curved kind ``exact``, the
+    worker's values of that face's surface (the contact's ``surfaces``, version 16 section 18.2.1, protocol 12) in
+    metres, or None where the worker gave none, and ``points_m``, the PLC vertices of the facets on that pair in
+    metres (they lie on the CAD face), ``facets_m`` their facets' ``centroids`` and ``areas`` (area vectors, m², on
+    the slave's outward side), and ``allowance``, how far those vertices may lie off the worker's surface in
+    metres: the curve tolerance in effect (``tolerance_m``, None where not given), which the PLC holds its points to
+    (a face the kernel holds as a loosely fitted torus has its points, or at least its edges' points, on its own
+    spline, up to the fit's distance off the torus). A plane's facets have its normal; a free-form
+    face (``"bspline"``, ``"other"``) takes its facets' normals. ``slave`` is the pair's slave body (the tag's first
+    body where not given).
+    Without the contact pairs a contact of one pair of faces is that pair; one of several has no surface (``faces``
+    empty, ``curved`` whether any of its faces is curved, ``curved_faces`` those faces) and takes its facets'
+    normals."""
+    contact = next((c for c in solid.get("contacts", []) if c["tag"] == tag), None)
+    plc = solid["plc"]
+    if contact is None or not contact.get("faces"):
+        return dict(faces=[])
+    side = 0 if (slave or contact["bodies"][0]) == contact["bodies"][0] else 1
+    table = cad_mesh.faces_of_solid(solid)
+    pairs = plc.get("facet_pairs")
+    if pairs is None and len(contact["faces"]) > 1:
+        curved = [pair[side] for pair in contact["faces"]
+                  if (table.get(pair[side]) or {}).get("surface", "plane") != "plane"]
+        return dict(faces=[], curved=bool(curved), curved_faces=curved)
+    surfaces = contact.get("surfaces") or [None] * len(contact["faces"])
+    mesh_plc = cad_mesh.Plc(solid)
+    out = []
+    for k, pair in enumerate(contact["faces"]):
+        face = pair[side]
+        kind = (table.get(face) or {}).get("surface", "plane")
+        entry = dict(face=face, surface=kind)
+        if kind in EXACT_SURFACES:
+            given = surfaces[k][side] if k < len(surfaces) and surfaces[k] else None
+            entry["exact"] = _in_metres(given) if given and given.get("kind") == kind else None
+            entry["allowance"] = tolerance_m
+            rows = [mesh_plc.triangles[i] for i in mesh_plc.tag_facets.get(tag, []) if pairs is None or pairs[i] == k]
+            if rows:
+                corners = mesh_plc.points[np.concatenate(rows)]
+                entry["points_m"] = (np.unique(np.round(corners.reshape(-1, 3), 9), axis=0) * 1e-3).tolist()
+                # the facets' centroids and area vectors on the slave's outward side (the PLC writes a contact facet
+                # in the first body's outward sense), for the face's sign (face_normals)
+                tri = corners.reshape(-1, 3, 3) * 1e-3
+                area = 0.5 * np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]) * (1.0 if side == 0 else -1.0)
+                entry["facets_m"] = dict(centroids=tri.mean(axis=1).tolist(), areas=area.tolist())
+        out.append(entry)
+    return dict(faces=out)
+
+
+def _in_metres(surface):
+    """The worker's surface values (mm) in metres: the lengths scaled, the axis made a unit vector."""
+    out = dict(surface)
+    for key in ("origin_mm", "apex_mm", "center_mm"):
+        if key in out:
+            out[key[:-3]] = [float(x) * 1e-3 for x in out.pop(key)]
+    for key in ("radius_mm", "major_mm", "minor_mm"):
+        if key in out:
+            out[key[:-3]] = float(out.pop(key)) * 1e-3
+    if "axis" in out:
+        axis = np.asarray(out["axis"], dtype=float)
+        out["axis"] = (axis / np.linalg.norm(axis)).tolist()
+    return out
+
+
+def _radial(points, origin, axis):
+    """``(along, across, unit)``: each point's coordinate along ``axis`` from ``origin``, its distance from the axis and
+    the unit vector from the axis to it (0 on the axis)."""
+    d = points - np.asarray(origin, dtype=float)
+    a = np.asarray(axis, dtype=float)
+    along = d @ a
+    off = d - along[:, None] * a
+    across = np.linalg.norm(off, axis=1)
+    unit = np.divide(off, across[:, None], out=np.zeros_like(off), where=across[:, None] > 0)
+    return along, across, unit
+
+
+def surface_normals(surface, points):
+    """``(normals, distance)`` of a worker surface (``_in_metres``) at ``points`` (K, 3) in metres: the body's outward
+    unit normals in closed form (the reference normal times ``outward``: away from the axis for a cylinder and a cone,
+    from the centre for a sphere, from the tube's centre circle for a torus), zero where the surface has none (on an
+    axis, at a cone's apex), and each point's distance from the surface."""
+    kind, sign = surface["kind"], float(surface.get("outward", 1))
+    p = np.asarray(points, dtype=float)
+    if kind == "cylinder":
+        _, across, unit = _radial(p, surface["origin"], surface["axis"])
+        return sign * unit, np.abs(across - surface["radius"])
+    if kind == "cone":
+        along, across, unit = _radial(p, surface["apex"], surface["axis"])
+        side = np.where(along < 0, -1.0, 1.0)                       # the nappe the point is on: the axis's sense
+        a, half = np.asarray(surface["axis"], dtype=float), float(surface["half_angle_rad"])
+        n = np.cos(half) * unit - np.sin(half) * (side[:, None] * a)
+        n[across <= 0] = 0.0
+        return sign * n, np.abs(across * np.cos(half) - np.abs(along) * np.sin(half))
+    if kind == "sphere":
+        d = p - np.asarray(surface["center"], dtype=float)
+        r = np.linalg.norm(d, axis=1)
+        return sign * np.divide(d, r[:, None], out=np.zeros_like(d), where=r[:, None] > 0), np.abs(r - surface["radius"])
+    if kind == "torus":
+        along, across, unit = _radial(p, surface["center"], surface["axis"])
+        tube = np.asarray(surface["center"], dtype=float) + surface["major"] * unit
+        d = p - tube
+        r = np.linalg.norm(d, axis=1)
+        n = np.divide(d, r[:, None], out=np.zeros_like(d), where=r[:, None] > 0)
+        n[across <= 0] = 0.0
+        return sign * n, np.abs(r - surface["minor"])
+    raise ValueError(f"no closed form for a {kind} surface")
+
+
+def face_normals(entry):
+    """``(normals, reason)`` of one CAD face of a contact (``contact_surface``'s entry): ``normals`` the
+    callable(points, facet_normals) of the worker's surface in closed form at every point, each point's facet normal
+    only where the surface has none there (on an axis, at a cone's apex); or None where the face takes its facets'
+    normals, with ``reason`` None for a plane, else why: a free-form face, no surface values from the worker, no
+    ``outward`` in them, or contact vertices of the face off that surface by more than ``ON_SURFACE`` of the face's
+    size and by more than its ``allowance`` (the values are another face's, or the face lies farther from them than
+    the PLC's tolerance). The sign is checked once for the face, never turned: where the surface's normals weighed by
+    the facets' areas do not point out of the slave (``facets_m``), FaceSideError."""
+    kind = entry.get("surface", "plane")
+    if kind == "plane":
+        return None, None
+    if kind not in EXACT_SURFACES:
+        return None, "free-form"
+    surface = entry.get("exact")
+    if surface is None:
+        return None, "no surface values"
+    if surface.get("outward") not in (1, -1):
+        return None, "no outward"
+    points = np.asarray(entry.get("points_m", []), dtype=float).reshape(-1, 3)
+    size = float(np.ptp(points, axis=0).max()) if len(points) else 0.0
+    if len(points):
+        _, distance = surface_normals(surface, points)
+        worst = float(distance.max())
+        if not np.isfinite(worst) or worst > max(ON_SURFACE * max(size, 1e-300), entry.get("allowance") or 0.0):
+            return None, f"its contact vertices lie up to {worst:.3g} m off the worker's {kind}"
+    facets = entry.get("facets_m")
+    if facets and len(facets["areas"]):
+        at, _ = surface_normals(surface, np.asarray(facets["centroids"], dtype=float))
+        if not float(np.einsum("ij,ij->", at, np.asarray(facets["areas"], dtype=float))) > 0.0:
+            raise FaceSideError(entry.get("face"))
+
+    def normals(points, facet_normals):
+        facet = np.asarray(facet_normals, dtype=float)
+        n, _ = surface_normals(surface, points)
+        none = ~np.any(n != 0.0, axis=1)    # the surface has no normal there (an axis, a cone's apex): the triangle's
+        n[none] = facet[none]
+        return n
+    return normals, None
+
+
+def _angle(a, b):
+    """The angles in rad between the rows of ``a`` and ``b``, exact to rounding near 0 and pi (atan2, not arccos)."""
+    a, b = np.atleast_2d(a), np.atleast_2d(b)
+    return np.arctan2(np.linalg.norm(np.cross(a, b), axis=1), np.einsum("ij,ij->i", a, b))
+
+
+def contact_normals(inputs, mesh, contact):
+    """``(normals, rough, seen)`` for one pair in contact (sections 11.5 and 11.8). ``normals`` is the engine's
+    callable(points, facet_normals, faces): each point, on the slave face the engine names (``takes_faces``), takes
+    the normal of the CAD face that face lies on, in closed form from the worker's surface (``face_normals``), a face
+    without one its facet's. ``rough``: the curved faces that took their facets' normals, in the contact's order
+    (``curved_warnings``, ``facet_warnings``; empty where none did). ``seen``
+    gathers, once asked, ``delta`` the largest angle between a given normal and the engine's face normal at its point
+    and ``angles`` that largest angle on each slave triangle (the force check's allowance, ``contact_checks``)."""
+    faces = contact.get("faces", [])
+    fits = [face_normals(f) for f in faces]
+    rough = [f["face"] for f, (_, reason) in zip(faces, fits) if reason is not None]
+    if contact.get("curved"):
+        rough += [f for f in contact.get("curved_faces", []) if f not in rough]
+    tag, slave = contact["tag"], contact["slave"]
+    tri = np.asarray(mesh.sides[slave][tag], dtype=np.int64)[:, :3]
+    rows = mesh.contact_pairs.get(tag) if len(faces) > 1 else np.zeros(len(tri), dtype=np.int64)
+    if rows is None or len(rows) != len(tri):
+        rows = np.full(len(tri), -1, dtype=np.int64)
+        fits = []
+        rough += [f["face"] for f in faces if f.get("surface", "plane") != "plane" and f["face"] not in rough]
+    seen = dict(delta=0.0, angles=np.zeros(len(tri)))
+
+    def normals(points, facet_normals, faces):
+        points, facet = np.asarray(points, dtype=float), np.asarray(facet_normals, dtype=float)
+        faces = np.asarray(faces, dtype=np.int64)
+        out = facet.copy()
+        k = rows[faces]
+        for i, (fn, _) in enumerate(fits):
+            mine = k == i
+            if fn is not None and mine.any():
+                out[mine] = fn(points[mine], facet[mine])
+        np.maximum.at(seen["angles"], faces, _angle(out, facet))
+        seen["delta"] = float(seen["angles"].max(initial=0.0))
+        return out
+    normals.takes_faces = True
+    return normals, tuple(rough), seen
+
+
+def curved_warnings(rough, warnings):
+    """The engine's warnings with section 11.9's ``W-CONTACT-P1-CURVED`` for each pair ``rough`` marks (a curved slave
+    face that took its facets' normals: a free-form face, or a fit that could not be used, section 11.5), which the
+    engine cannot tell from a plane, in pair order."""
+    out = list(warnings)
+    for i, flag in enumerate(rough):
+        if flag and not any(w["code"] == "W-CONTACT-P1-CURVED" and w["message"].startswith(f"contact pair {i} ")
+                            for w in out):
+            out.append(dict(code="W-CONTACT-P1-CURVED", message=(
+                f"contact pair {i} lies on a curved face and is solved with first-order elements: its vertex pressures "
+                "are rough there; its total force and contact area can be trusted, and second-order elements give the "
+                "pressure")))
+    curved = [w for w in out if w["code"] == "W-CONTACT-P1-CURVED"]
+    order = lambda w: int(w["message"].split()[2]) if w["message"].startswith("contact pair ") else -1   # noqa: E731
+    return [w for w in out if w["code"] != "W-CONTACT-P1-CURVED"] + sorted(curved, key=order)
+
+
+def facet_warnings(rough, tags, warnings):
+    """The warnings with section 11.9's ``W-CONTACT-FACETS``, after them, for each pair (``tags``, in pair order) whose
+    curved faces ``rough`` names took their triangles' normals, at order 2 on straight elements: ``params`` ``{pair,
+    faces}``."""
+    out = list(warnings)
+    for tag, faces in zip(tags, rough):
+        if faces:
+            out.append(dict(code="W-CONTACT-FACETS", message=(
+                f"contact pair {tag}: its curved faces {', '.join(faces)} are solved with their triangles' directions "
+                "on straight second-order elements, so the largest contact pressure can be far off (5 to 34 % where "
+                "measured) and the force a little; curved elements (element_shape \"curved\") give both"),
+                params=dict(pair=tag, faces=list(faces))))
+    return out
+
+
+def _triangle_rule():
+    """A degree 4 rule on the reference triangle: barycentric points (6, 3) and weights summing to 1."""
+    a, b = 0.445948490915965, 0.091576213509771
+    wa, wb = 0.223381589678011, 0.109951743655322
+    bary = np.array([[a, a, 1 - 2 * a], [a, 1 - 2 * a, a], [1 - 2 * a, a, a],
+                     [b, b, 1 - 2 * b], [b, 1 - 2 * b, b], [1 - 2 * b, b, b]])
+    return bary, np.array([wa] * 3 + [wb] * 3)
+
+
+def pressure_terms(mesh, tri, got, lifted=None):
+    """Per contact face of one pair, from the record's own numbers (section 11.8): ``(force, load)``, ``force`` (F, 3)
+    its ``−∫ p n dA`` and ``load`` (F,) its ``∫ p dA``, the vertex pressures (``got``'s ``nodes`` and ``pressure``)
+    linear on each face, over the slave's contact faces ``tri`` (order-1 corners, wound outward) as the solve used
+    them: the flat triangles at order 1, the six-node faces of ``lifted`` at order 2 (curved where the study curves
+    them), ``n dA`` the face's own."""
+    tri = np.asarray(tri, dtype=np.int64)[:, :3]
+    p = np.zeros(len(mesh.nodes) if lifted is None else len(lifted.nodes))
+    p[np.asarray(got["nodes"], dtype=np.int64)] = np.asarray(got["pressure"], dtype=float)
+    if lifted is None:
+        x = np.asarray(mesh.nodes, dtype=float)
+        area = 0.5 * np.cross(x[tri[:, 1]] - x[tri[:, 0]], x[tri[:, 2]] - x[tri[:, 0]])
+        mean = p[tri].mean(axis=1)
+        return -mean[:, None] * area, mean * np.linalg.norm(area, axis=1)
+    six = np.asarray(lifted.lift(tri), dtype=np.int64)
+    x = np.asarray(lifted.nodes, dtype=float)[six]                                     # (F, 6, 3)
+    bary, weight = _triangle_rule()
+    l0, l1, l2 = bary.T
+    d1 = np.column_stack([1 - 4 * l0, 4 * l1 - 1, 0 * l0, 4 * (l0 - l1), 4 * l2, -4 * l2])
+    d2 = np.column_stack([1 - 4 * l0, 0 * l0, 4 * l2 - 1, -4 * l1, 4 * l1, 4 * (l0 - l2)])
+    cross = np.cross(np.einsum("qc,fci->qfi", d1, x), np.einsum("qc,fci->qfi", d2, x))   # n dA per reference area
+    pq = np.einsum("qc,fc->qf", bary, p[tri])                                           # the linear vertex pressure
+    return (-0.5 * np.einsum("q,qf,qfi->fi", weight, pq, cross),
+            0.5 * np.einsum("q,qf,qf->f", weight, pq, np.linalg.norm(cross, axis=2)))
+
+
+def pressure_force(mesh, tri, got, lifted=None):
+    """``−∫ p n dA`` of one pair over its contact faces as the solve used them (``pressure_terms``)."""
+    return pressure_terms(mesh, tri, got, lifted)[0].sum(axis=0)
+
+
+def contact_checks(mesh, s, solution, work, structure, contacts=(), deltas=None, lifted=None):
+    """Section 11.8's checks before a record is written, ``(ok, ratios)``, each against the engine's own conditions or
+    the record's own numbers: every pressure finite and not negative; the contact's work ``work`` at most
+    ``CONTACT_BALANCE`` of the load's work; each vertex's weighted gap (section 11.5, the condition the engine holds) at
+    least ``-CONTACT_BALANCE`` of the largest displacement; each engine body (a group of bonded bodies) balancing its
+    loads, reactions and contact forces; the contact forces each engine body's nodes receive equal to its pairs'
+    forces (the slave's, and its opposite on the master: each pair's two forces equal and opposite), against the
+    pairs' forces on it; and each pair's force equal to ``pressure_force`` of its own pressures within the sum over its
+    faces of ``2 sin(delta_T / 2)`` times the face's ``∫ p dA`` (``pressure_terms``), ``deltas`` (one array per pair,
+    ``contact_normals``' ``angles``) the largest angle on each face between a normal the solve used and the engine's
+    face normal at its point, at least ``CONTACT_BALANCE`` of the force (a flat pair): the two differ by at most the
+    integral of p times |n - n_face|; ``lifted`` the order 2 mesh whose six-node faces the
+    pressure is integrated over, None at order 1. The weighted gap is measured along the normal the solve used, so it cannot see a wrong one. ``contacts`` are the pairs' entries (tag, slave), in the
+    order of ``solution.pairs``. The scales are not zero where the load is: the forces and works of the solve, and those
+    the stiffness gives at the largest displacement (the largest modulus times the model's size times the largest
+    displacement, and that force times the displacement), so that a run with no load (bodies pulled apart) is judged
+    against its own size. ``ratios`` gives each measure over its allowance, each to be at most 1. The largest overlap
+    between the vertices (``max_overlap_mm``) is recorded, not checked: it is of the discretization's size on a curved
+    face or at order 2 (section 11.5)."""
+    pressures = np.concatenate([got["pressure"] for got in solution.pairs]) if solution.pairs else np.zeros(0)
+    gaps = np.concatenate([got["gap"] for got in solution.pairs]) if solution.pairs else np.zeros(0)
+    applied, reaction = np.asarray(solution.applied_force), np.asarray(solution.reaction_force)
+    contact = np.asarray(solution.contact_force)
+    u = float(np.abs(np.asarray(solution.displacement)).max()) if len(solution.displacement) else 0.0
+    size = float(np.ptp(mesh.nodes, axis=0).max()) if len(mesh.nodes) else 0.0
+    young = max((float(np.max(s["bodies"][b]["E"])) for b in mesh.bodies), default=0.0)
+    stiff = young * size * u
+    scale = max(float(np.abs(applied).sum() + np.abs(reaction).sum()), stiff, 1e-300)
+    work_scale = max(abs(structure["stress_work_j"]), abs(structure["load_work_j"]), stiff * u, 1e-300)
+    given, carried = np.zeros((len(solution.parts), 3)), np.zeros(len(solution.parts))
+    for got in solution.pairs:
+        slave, master = got["parts"]
+        given[slave] += got["force"]
+        given[master] -= got["force"]
+        carried[[slave, master]] += np.linalg.norm(got["force"])
+    received = np.array([contact[nodes].sum(axis=0) for nodes in solution.parts]).reshape(-1, 3)
+    net = np.array([(applied + reaction + contact)[nodes].sum(axis=0) for nodes in solution.parts]).reshape(-1, 3)
+    bound = CONTACT_BALANCE * np.maximum(carried, 1e-300 + CONTACT_BALANCE * scale)
+    forces = 0.0
+    deltas = list(deltas) if deltas is not None else [None] * len(solution.pairs)
+    for c, got, angles in zip(contacts, solution.pairs, deltas):
+        terms, load = pressure_terms(mesh, mesh.sides[c["slave"]][c["tag"]], got, lifted)
+        force = terms.sum(axis=0)
+        # |F - F_face| <= sum over faces of integral p |n - n_face| dA <= sum of 2 sin(delta_T / 2) integral_T p dA,
+        # delta_T the largest angle on face T between a normal the solve used and the face normal the solve used there
+        angles = np.zeros(len(load)) if angles is None else np.asarray(angles, dtype=float)
+        larger = max(float(got["normal_force"]), float(np.linalg.norm(force)), CONTACT_BALANCE * scale)
+        allowed = max(float(np.sum(2.0 * np.sin(angles / 2.0) * load)), CONTACT_BALANCE * larger)
+        forces = max(forces, float(np.linalg.norm(np.asarray(got["force"]) - force)) / allowed)
+    ratios = dict(work=abs(work) / (CONTACT_BALANCE * work_scale),
+                  gap=float(max(0.0, -gaps.min())) / (CONTACT_BALANCE * max(u, 1e-300)) if len(gaps) else 0.0,
+                  bodies=float(np.max(np.linalg.norm(net, axis=1), initial=0.0)) / (CONTACT_BALANCE * scale),
+                  pairs=float(np.max(np.linalg.norm(received - given, axis=1) / bound, initial=0.0)),
+                  forces=forces)
+    ok = bool(np.all(np.isfinite(pressures)) and np.all(pressures >= 0.0)
+              and all(np.isfinite(v) and v <= 1.0 for v in ratios.values()))
+    return ok, ratios
+
+
+def contact_face(mesh, triangles, got, u):
+    """Section 11.8's ``surface.contact_faces`` entry of one pair before the record's view places it: the slave
+    face's order-1 triangles on its own vertices (global node numbers kept for the placing), with each vertex's
+    contact pressure (zero at a vertex the engine did not report) and displacement."""
+    pack = cad_replay._packed
+    triangles = np.asarray(triangles)[:, :3]
+    nodes, local = np.unique(triangles, return_inverse=True)
+    pressure = dict(zip((int(n) for n in got["nodes"]), (float(x) for x in got["pressure"])))
+    return dict(nodes=pack(nodes, "<u4"), indices=pack(local.reshape(-1), "<u4"),
+                pressure=pack(np.array([pressure.get(int(n), 0.0) for n in nodes]), "<f4"),
+                displacement=pack(np.asarray(u)[nodes], "<f4"))
+
+
+def contact_overlap(mesh, lifted, u, contact):
+    """Section 11.8's ``max_overlap_mm`` of one pair in contact: over its coincident vertices at order 1, over every
+    node of its two sides, edge nodes included, at order 2 (``cad_structure_p2.overlaps``, which measures separated
+    pairs)."""
+    sides = (contact["slave"], contact["master"])
+    if lifted is None:
+        return _overlap(mesh, u, contact["tag"], sides)["max_overlap_mm"]
+    entry = dict(tag=contact["tag"], bodies=sides, state="separated")
+    return cad_structure_p2.overlaps(lifted, u, [entry])[contact["tag"]]["max_overlap_mm"]
+
+
+def matched_edge_nodes(mesh, lifted, contacts):
+    """Section 11.7: the edge nodes of a pair's two sides coincide at order 2, curved or not, so that the gap starts
+    at zero; ``RuntimeError`` where a side's six-node faces hold a node the other side's do not (the split and the
+    placing of edge nodes by the numbers before the split make them coincide; this states it)."""
+    for c in contacts:
+        sides = [mesh.sides.get(b, {}).get(c["tag"]) for b in (c["slave"], c["master"])]
+        if any(t is None or not len(t) for t in sides):
+            continue
+        a, b = (lifted.nodes[np.unique(lifted.lift(t))] for t in sides)
+        key = lambda x: {tuple(p) for p in np.round(x * 1e12).astype(np.int64)}          # noqa: E731
+        if len(a) != len(b) or key(a) != key(b):
+            raise RuntimeError(f"the two sides of {c['tag']} do not share their edge nodes' places at order 2")
+
+
+def quadratic_source(mesh, lifted):
+    """Each node of the ten-node mesh numbered as before the split (section 11.10's count): a vertex its
+    ``mesh.source``, an edge node one number per pair of its ends' numbers, so that the coincident edge nodes of a
+    pair's two sides are one node, as its coincident vertices are."""
+    source = np.asarray(mesh.source, dtype=np.int64)
+    ends = np.sort(source[np.asarray(lifted.edges)], axis=1)
+    _, edge_number = np.unique(ends, axis=0, return_inverse=True)
+    return np.concatenate([source, int(source.max()) + 1 + edge_number.reshape(-1)])
+
+
+def _twins(mesh, slave, master):
+    """Each slave node of a pair's trace and the master node at its place (the node split keeps two nodes at one
+    point), as a dict."""
+    key = lambda n: tuple(np.round(mesh.nodes[n] * 1e12).astype(np.int64))           # noqa: E731
+    position = {key(n): int(n) for n in np.unique(master)}
+    return {int(n): position[key(n)] for n in np.unique(slave) if key(n) in position}
+
+
+def _contact_refusal(exc, unknowns=None):
+    """The record's refusal of a ``simcase.ContactRefused`` (section 11.9); ``unknowns`` the solve's, for
+    ``contact_time``."""
+    params = dict(reason=f"contact_{exc.reason}", bodies=exc.bodies, free=exc.free)
+    if exc.reason == "free":
+        return dict(ok=False, code="CAD_STRUCTURE_ANCHOR", refused="The supports and the contacts leave a group of "
+                    "bodies free to move or turn.", params=params)
+    if exc.reason == "lifts":
+        return dict(ok=False, code="CAD_STRUCTURE", refused="No contact pressure balances the load: it lifts bodies off.",
+                    params=dict(params, one_way=exc.one_way))
+    if exc.reason == "unfixed":
+        return dict(ok=False, code="CAD_STRUCTURE", refused="After the solve the supports and the contacts leave a group "
+                    "of bodies free along a motion the load does not push: where it sits is not decided.",
+                    params=dict(params, one_way=exc.one_way))
+    if exc.reason == "time":
+        return dict(ok=False, code="CAD_STRUCTURE", refused=f"The contact solve of {int(unknowns):,} unknowns did not end "
+                    f"within the run's time: it stopped after {exc.duration:,.0f} s, in its active set {exc.sets}. Use a "
+                    "larger mesh size, or first order.",
+                    params=dict(reason="contact_time", duration_s=float(exc.duration), sets=int(exc.sets),
+                                unknowns=int(unknowns)))
+    return dict(ok=False, code="CAD_STRUCTURE", refused="The contact solve did not settle where the contact presses.",
+                params=dict(reason="contact_settle", iterations=getattr(exc, "iterations", None)))
+
+
+def contact_second_check(direct, lifted, prescribed):
+    """Section 11.10's second step at order 2, where the factor (``direct``, ``cad_fill.contact_check``'s answer) does
+    not fit: the iterative solve's count (``cad_fill.contact_iterative_check``) where PyAMG loads, its two-level cycle
+    being what the iteration needs; without PyAMG, ``direct`` with ``iterative`` "unavailable", which refuses."""
+    from simcase import amg_available
+    from . import cad_fill
+    if not amg_available():
+        return dict(direct, iterative="unavailable")
+    return dict(cad_fill.contact_iterative_check(len(lifted.nodes), lifted.tets, lifted.unknowns - len(prescribed)),
+                direct_mb=direct["factor_mb"])
+
+
+def contact_solver_path(solution):
+    """An order 2 contact record's ``solver`` (version 16 section 15.5), as the engine reports its route: one direct
+    factor, or the iteration with the two-level cycle (AMG) and the engine's count of its iterations."""
+    if solution.factorized:
+        return dict(preconditioner=None, iterations=0, factorized=True)
+    return dict(preconditioner="amg", iterations=int(solution.inner_iterations), factorized=False)
+
+
+def contact_memory_refusal(check, vertices, order=1):
+    """CAD_STRUCTURE ``contact_memory`` (section 11.10): ``params`` ``{reason, unknowns, contact_vertices, need_mb,
+    limit_mb, element_order}``, ``need_mb`` the counted memory rounded up; at order 2 then ``direct_mb``, the factor's
+    count rounded up, and, only where PyAMG is missing, ``iterative`` "unavailable" (section 11.9)."""
+    from . import cad_limits
+    need, limit = math.ceil(check["factor_mb"]), cad_limits.limit_mb()
+    if check.get("iterative") == "unavailable":
+        why = (f"would need about {need:,} MB to be factored, over the {limit:,} MB memory limit, and solving it "
+               "without a factor needs PyAMG, which is not installed (pip install pyamg)")
+    elif check["method"] == "iterative":
+        why = (f"would need about {need:,} MB even without a factor (about {math.ceil(check['direct_mb']):,} MB "
+               f"factored), over the {limit:,} MB memory limit")
+    elif check["method"] == "count":
+        why = f"would need about {need:,} MB, over the {limit:,} MB memory limit"
+    elif check["method"] == "count_capped":
+        why = f"would need more memory than the {limit:,} MB limit allows: counting it alone passed the memory the run had left"
+    else:
+        why = (f"could not be counted ({check.get('reason', 'unknown')}), and its bound, about {need:,} MB, is over the "
+               f"{limit:,} MB memory limit")
+    return _refused("CAD_STRUCTURE", f"The contact solve of {check['unknowns']:,} unknowns {why}; nothing was factored. Use "
+                    "a larger mesh size.", reason="contact_memory", unknowns=int(check["unknowns"]),
+                    contact_vertices=int(vertices), need_mb=need, limit_mb=limit, element_order=int(order),
+                    **_contact_memory_route(check, order))
+
+
+def _contact_memory_route(check, order):
+    """The params of a ``contact_memory`` refusal that tell its route at order 2 (section 11.9): ``direct_mb``, and
+    ``iterative`` "unavailable" where PyAMG is missing (the iteration was not counted)."""
+    if int(order) != 2:
+        return {}
+    if check.get("iterative") == "unavailable":
+        return dict(direct_mb=math.ceil(check["factor_mb"]), iterative="unavailable")
+    return dict(direct_mb=math.ceil(check.get("direct_mb", check["factor_mb"])))
+
+
+def _solve_contact(mesh, inputs, el, report, lifted=None):
+    """A structural study with pairs in contact (sections 11.5 to 11.8): simcase's ``solve_matched_contact3d`` on
+    the split mesh, at order 2 on its ten-node mesh ``lifted`` (``cad_structure_p2.Lifted``, curved or not), the
+    record's values with ``contacts`` after ``overlaps``, ``contact_work_j`` after ``stress_work_j`` and ``warnings``
+    last, and the contact's fields and surface; at order 2 also what an order 2 structural record carries."""
+    from simcase import ContactRefused, solve_matched_contact3d
+    s = inputs["structure"]
+    contacts = s["contacts"]
+    pairs = [(f"{c['tag']}@{c['slave']}", f"{c['tag']}@{c['master']}") for c in contacts]
+    joined = [c["tag"] for c in contacts if getattr(mesh, "glued", {}).get(c["tag"])]
+    if joined:        # section 16: never expected (the listed split parts them, or contact_same_group refuses first)
+        return _refused("CAD_STRUCTURE", f"Internal error: the mesh does not part the pair in contact {joined[0]} on "
+                        "some of its triangles.", reason="internal", pair=joined[0])
+    from . import cad_fill
+    if lifted is None:
+        prescribed, owner = el.prescribed, el.owner
+        check = cad_fill.contact_check(mesh.nodes, mesh.cells, mesh.source, prescribed)
+    else:
+        matched_edge_nodes(mesh, lifted, contacts)
+        prescribed, owner = cad_structure_p2.supports(lifted, s)
+        check = cad_fill.contact_check(lifted.nodes, lifted.tets, quadratic_source(mesh, lifted), prescribed)
+    # section 11.10: a run whose first solve the memory watchdog stopped is solved once more without a factor
+    # (cad_structure_p2.retry_after_memory_stop), never factored again
+    factor = check["fits"] and not inputs.get(cad_structure_p2.RETRY_KEY)
+    if not factor and lifted is not None:
+        # section 11.10 at order 2: where the factor does not fit, the iteration without a factor, if that fits
+        check = contact_second_check(check, lifted, prescribed)
+    if not check["fits"]:
+        return contact_memory_refusal(check, sum(len(np.unique(mesh.galerkin.tagged_faces[a])) for a, _ in pairs),
+                                      1 if lifted is None else 2)
+    report("structure")
+    E = {b: s["bodies"][b]["E"] for b in mesh.bodies}
+    made = []
+    for c in contacts:
+        try:
+            made.append(contact_normals(inputs, mesh, c))
+        except FaceSideError as exc:    # section 11.5: the worker's outward is wrong; never turned. The pair is the
+            tag = c["tag"]              # one being made: a slave face may be in several pairs
+            return _refused("CAD_STRUCTURE", f"Internal error: the CAD worker's surface of face {exc.face} of the pair "
+                            f"in contact {tag} points into its body.", reason="internal", pair=tag)
+    normals, rough, seen = zip(*made) if made else ((), (), ())
+    try:
+        solution, version, warnings = solve_matched_contact3d(
+            mesh.galerkin, prescribed, E, el.nu, pairs, traction=el.traction, normals=normals,
+            quadratic=None if lifted is None else lifted.q, before_factorization=lambda unknowns: factor,
+            duration=cad_structure_p2._time_limit_s(), **el.body)
+    except ContactRefused as exc:
+        return _contact_refusal(exc, check["unknowns"])
+    except ValueError as exc:
+        return _elastic_refusal(exc)
+    if lifted is None:
+        warnings = curved_warnings(rough, warnings)
+    elif not lifted.curved:
+        warnings = facet_warnings(rough, [c["tag"] for c in contacts], warnings)
+    if lifted is None:
+        structure, u, vm, principal = _structure_values(mesh, inputs, el, solution, None, None, None)
+    else:
+        _, _, _, shear, lame = cad_structure_p2.moduli(mesh, s)
+        u = np.asarray(solution.displacement, dtype=float)
+        strain_work, _, _ = cad_structure_p2.integrals(lifted, u, shear, lame)
+        lifted.nodal = cad_structure_p2.nodal_stress(lifted, u, shear, lame)
+        structure, u, vm, principal = cad_structure_p2.structure_values(
+            lifted, inputs, el, (solution, version, prescribed, owner, strain_work, 0.0, 0.0), None)
+    entries, work, node_pressure = {}, 0.0, np.zeros(len(mesh.nodes))
+    for c, (slave, master), got in zip(contacts, pairs, solution.pairs):
+        twins = _twins(mesh, mesh.galerkin.tagged_faces[slave], mesh.galerkin.tagged_faces[master])
+        p, gap = got["pressure"], got["gap"]
+        work += math.fsum(p * got["weighted_gap"])
+        for n, value in zip(got["nodes"], p):
+            node_pressure[n] = max(node_pressure[n], value)
+            if int(n) in twins:
+                node_pressure[twins[int(n)]] = max(node_pressure[twins[int(n)]], value)
+        entries[c["tag"]] = dict(slave=c["slave"], force_n=[float(x) for x in got["force"]],
+                                 normal_force_n=got["normal_force"], area_mm2=got["area"] * 1e6,
+                                 paired_area_mm2=got["paired_area"] * 1e6,
+                                 max_pressure_pa=float(p.max()) if len(p) else 0.0,
+                                 max_gap_mm=max(0.0, float(gap.max()) * 1e3) if len(gap) else 0.0,
+                                 max_overlap_mm=contact_overlap(mesh, lifted, u, c),
+                                 pressing_vertices=int(np.count_nonzero(got["pressing"])), vertices=int(len(p)),
+                                 iterations=solution.iterations)
+    # section 11.8's checks before a record is written
+    ok, _ = contact_checks(mesh, s, solution, work, structure, contacts, [x["angles"] for x in seen], lifted)
+    if not ok:
+        return dict(ok=False, code="CAD_STRUCTURE", refused="The contact solve failed its checks.",
+                    params=dict(reason="contact"))
+    ordered = {}
+    for key, value in structure.items():
+        ordered[key] = value
+        if key == "overlaps":
+            ordered["contacts"] = entries
+        if key == "stress_work_j":
+            ordered["contact_work_j"] = work
+    if warnings:
+        ordered["warnings"] = warnings
+    out = study_runs._field_and_surface(mesh, inputs, None, None, None, by_body=True)
+    _maps(mesh, inputs, out, [(u, vm, principal)])
+    if lifted is not None:                               # what an order 2 structural record carries (version 16 §15)
+        cad_structure_p2.nodal_maps(lifted, inputs, out)
+        out["field"]["quadratic_edges"] = cad_replay._packed(lifted.edges, "<u4")
+        if lifted.curved:
+            out["field"]["edge_nodes_m"] = cad_replay._packed(lifted.nodes[len(mesh.nodes):], "<f8")
+    pack = cad_replay._packed
+    out["field"]["contacts"] = {c["tag"]: dict(nodes=pack(got["nodes"], "<u4"), pressure_pa=pack(got["pressure"], "<f8"),
+                                               gap_m=pack(got["gap"], "<f8"))
+                                for c, got in zip(contacts, solution.pairs)}
+    used, _, _ = study_runs.surface_vertices(mesh, True)
+    out["surface"]["contact_pressure"] = pack(node_pressure[used], "<f4")
+    out["surface"]["contact_faces"] = {c["tag"]: contact_face(mesh, mesh.galerkin.tagged_faces[slave], got, u)
+                                       for c, (slave, _), got in zip(contacts, pairs, solution.pairs)}
+    pressures = [float(got["pressure"].max()) for got in solution.pairs if len(got["pressure"])]
+    out["surface"]["contact_ranges"] = dict(contact_pressure_max=max(pressures, default=0.0))
+    result = dict(solver_version=version, values=ordered, field=out["field"], surface=out["surface"])
+    if lifted is None:
+        stiff = stiff_cells(el, solution, None, None)
+        if stiff is not None:
+            result["stiff_cells"] = stiff
+        _with_flat_maxima(result, mesh, vm)
+        with_held_edge_maxima(result, mesh, s["supports"], _largest(mesh, vm))
+        return result
+    # order 2, as cad_structure_p2.run writes it: the ten-node mesh and the solver's path (version 16 section 15.5),
+    # here one direct factor and no iteration; the largest stress is a node's, standing where the body's elements
+    # that meet at it do
+    shape = dict(moved=lifted.placed.moved, straight_faces=lifted.placed.straight_faces) if lifted.curved else {}
+    result.update(mesh=dict(element_order=2, quadratic_nodes=lifted.quadratic_nodes, **shape),
+                  solver=contact_solver_path(solution))
+    _with_flat_maxima(result, mesh, vm)
+    places = {}
+    for i, (at, mises, _) in enumerate(lifted.nodal):
+        top = int(mises.argmax())
+        if mises[top] > 0:
+            places[mesh.bodies[i]] = mesh.cells[(mesh.regions == i) & (lifted.tets == at[top]).any(axis=1)]
+    with_held_edge_maxima(result, mesh, s["supports"], places)
+    return result
+
+
 def listed_record(result, mesh, inputs):
     """What a study listing its bodies adds to its child's answer (cad_document_v16.md section 18.5): the listed
     bodies' tetrahedra (``solved_tetrahedra``, for the record's ``mesh``) and, last in ``values``, the structural
     conditions that took no part (``unused_conditions``), only when there are any: in the structure's values, beside
-    its ``bodies`` (a thermo-structural record's ``values.structure``)."""
-    if mesh.whole is None:
+    its ``bodies`` (a thermo-structural record's ``values.structure``). A refusal (no ``values``) passes unchanged."""
+    if mesh.whole is None or "values" not in result:
         return result
     result["solved_tetrahedra"] = int(len(mesh.cells))
     if inputs.get("unused_conditions"):
@@ -836,7 +1606,8 @@ def _structure_values(mesh, inputs, el, solution, temperature, element, load_tim
                          thermal_force_n=math.fsum(volume * np.abs(sigma_th) *
                                                    np.linalg.norm(mesh.grads, axis=2).sum(axis=1)),
                          thermal_work_j=math.fsum(volume * np.abs(sigma_th * np.trace(strain, axis1=1, axis2=2))))
-    structure.update(overlaps=_overlaps(mesh, u, inputs["heat"]["contacts"]), bodies=per_body,
+    skip = {c["tag"] for c in s.get("contacts", [])}
+    structure.update(overlaps=_overlaps(mesh, u, inputs["heat"]["contacts"], skip), bodies=per_body,
                      load_work_j=load_work, stress_work_j=stress_work)
     return structure, u, vm, principal
 
@@ -1048,10 +1819,20 @@ def solve(volume_mesh, inputs, report, kept=None):
             from .cad_study import bodies_refusal
             return bodies_refusal(inputs["study"], several=True)  # with several meshes: not built
         mesh = hmesh.listed(listed, inputs.get("contact_faces"))
+        if inputs["kind"] == "thermo_structural":
+            # cad_document_v17.md section 16: the heat part is solved on the whole mesh, so its glued shares count
+            # with the listed mesh's (a pair in both gives one warning, with the larger share)
+            from .cad_study import glued_seen
+            glued_seen().append((True, hmesh.glued))
     if inputs["kind"] == "modes":                        # cad_document_v17.md section 3
         from . import cad_modes
         return cad_modes.solve(mesh, inputs, report)
     s = inputs["structure"]
+    if s.get("contacts"):                                # cad_document_v17.md section 11, at either order
+        lifted = (cad_structure_p2.Lifted(mesh, placed, cad_structure_p2.CONTACT_CURVED_RULE)
+                  if cad_structure_p2.element_order(inputs["study"]) == 2 else None)
+        el = _Elastic(mesh, s, lifted.area_vectors if lifted is not None and lifted.curved else None)
+        return listed_record(_solve_contact(mesh, inputs, el, report, lifted), mesh, inputs)
     if cad_structure_p2.element_order(inputs["study"]) == 2:
         # cad_document_v16.md section 15: one mesh (section 15.3 refuses several), its own steady heat if any
         lifted = cad_structure_p2.Lifted(mesh, placed)

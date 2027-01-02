@@ -1,6 +1,6 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""Quadrature on triangles.
+"""Quadrature on triangles and tetrahedra.
 
 Internal module, consistent units: not part of galerkin's public API (the ``__all__``
 of its public modules).
@@ -68,3 +68,23 @@ def congruence_integral(weights, operator, modulus):
     stress = (modulus if modulus.ndim == 2 else modulus[:, None]) @ operator
     weighted = (weights[None, :, None, None] * operator).reshape(count, -1, size)
     return np.swapaxes(weighted, 1, 2) @ stress.reshape(count, -1, size)
+
+
+def tetrahedron_conical_rule(n: int):
+    """Barycentric points (n^3, 4) and weights (n^3,) summing to 1 of the conical product rule on the tetrahedron:
+    Gauss-Jacobi points along the collapsed directions, exact to degree 2 n - 1, every weight positive and every point
+    inside. n = 3 gives 27 points, exact to degree 5."""
+    from scipy.special import roots_jacobi
+    if int(n) != n or n < 1:
+        raise ValueError("n must be a positive integer")
+
+    def line(alpha):
+        x, w = roots_jacobi(int(n), alpha, 0)             # weight (1 - x)^alpha on [-1, 1]
+        return (x + 1) / 2, w / 2 ** (alpha + 1)
+    (u, wu), (v, wv), (t, wt) = line(2), line(1), line(0)
+    U, V, T = np.meshgrid(u, v, t, indexing="ij")
+    first = U.ravel()
+    second = (V * (1 - U)).ravel()
+    third = (T * (1 - U) * (1 - V)).ravel()
+    weights = np.einsum("i,j,k->ijk", wu, wv, wt).ravel()
+    return np.column_stack([1 - first - second - third, first, second, third]), weights / weights.sum()

@@ -37,6 +37,7 @@ import copy
 import json
 import re
 import time
+import warnings
 from decimal import Decimal
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -118,6 +119,9 @@ class CouplingHook:
     types: frozenset | None = None
     #: input ports that take the field of a coupling inside an accepted loop as it is sent, never relaxed
     as_sent: frozenset = frozenset()
+    #: ``before(state)``: raises what the solve of ``state`` would refuse for its mesh alone, such as its size or a body that
+    #: nothing holds, and changes nothing. Every entry is asked before the first solve
+    before: Any = None
     #: ``start(state) -> {input port: Field}``: called before a loop; what it holds for these inputs before its first
     #: iteration. The members that give one are solved first in each iteration
     start: Any = None
@@ -279,6 +283,7 @@ def resolve_envelope(tree: dict, result) -> Any:
         return result
     _merge(result, tree, views)
     _check_material_pairs(result)
+    _check_celsius(result)
     _check_materials(tree, result, checks)
     graph = _check_couplings(tree, views, checks)
     if graph is not None:
@@ -303,6 +308,13 @@ def _check_material_pairs(result) -> None:
     from .diagnostics import acknowledge
     _merge_diagnostics(result.diagnostics, [acknowledge(d, reason) if reason else d
                                             for d, reason in material_pairs.check(result)])
+
+
+def _check_celsius(result) -> None:
+    """``W-CELSIUS-AS-KELVIN`` on the temperatures of the whole document: a stress-free temperature of 27 K stands alone in
+    the view of its structure, while the walls of the heat entry are at 300 K. What a view said is not said twice."""
+    from . import checks
+    _merge_diagnostics(result.diagnostics, checks.celsius_as_kelvin(result))
 
 
 def _merge_diagnostics(into: DiagnosticList, found) -> None:
@@ -462,7 +474,7 @@ def _merge(result, tree, views) -> None:
             if d["path"] not in seen and not d["path"].startswith(("results", "study", "name")):
                 result.defaults_applied.append(d)
                 seen.add(d["path"])
-        for attr in ("exact", "pm", "authored", "conversions", "inputs", "refs", "accepts", "estimates"):
+        for attr in ("exact", "pm", "authored", "conversions", "temperature_lists", "inputs", "refs", "accepts", "estimates"):
             getattr(result, attr).update(getattr(r, attr))
         for fix in r.spelling_fixes:
             if fix not in result.spelling_fixes:
@@ -1136,7 +1148,7 @@ def run(doc, verbose: bool = True, *, on_event=None, on_result=None, outdir=None
         if verbose:
             print(msg)
 
-    from . import multiphysics_sweep
+    from . import multiphysics_sweep, very_hot
     if multiphysics_sweep.is_sweep(doc.si["study"]):
         return multiphysics_sweep.run(doc, verbose, on_event=on_event, on_result=on_result, outdir=outdir,
                                       workers=workers, resume=resume)
@@ -1156,6 +1168,7 @@ def run(doc, verbose: bool = True, *, on_event=None, on_result=None, outdir=None
     say("solve order: " + " -> ".join("[" + ", ".join(g) + "]" if len(g) > 1 else g[0] for g in order))
     outputs, results, records, histories, timings = {}, {}, {}, [], {}
     used_again: set = set()
+    ahead = _look_ahead(doc, order, _kept, emit)
     for group in order:
         held = None if _kept is None else _kept["groups"].get(tuple(group))
         if held is not None and not _still(doc, group, held, edges, used_again):
@@ -1176,9 +1189,10 @@ def run(doc, verbose: bool = True, *, on_event=None, on_result=None, outdir=None
         if len(group) > 1:
             loop = loops[tuple(sorted(group))]
             emit({"event": "loop_started", "physics": list(group)})
-            history = _run_loop(doc, group, loop, edges, outputs, results, records, timings, say, verbose, emit)
+            history = _run_loop(doc, group, loop, edges, outputs, results, records, timings, say, verbose, emit, ahead)
             histories.append(history)
             for member in group:
+                very_hot.note_member(doc, member, results[member])
                 hand(member, results[member])
             emit({"event": "loop_finished", "physics": list(group), "iterations": history["iterations"]})
             _hold(doc, group, _kept, results, outputs, records, [history])
@@ -1188,11 +1202,12 @@ def run(doc, verbose: bool = True, *, on_event=None, on_result=None, outdir=None
         emit({"event": "physics_started", "physics": name})
         t0 = time.perf_counter()
         with collecting(doc.views[name], name):
-            state = kind.coupling.prepare(doc, name)
+            state, spent = _prepared(doc, name, kind, ahead)
             inputs = _inputs(name, kind, state, edges, outputs, records)
             say(f"physics {name} ({kind.name})" + (": inputs " + ", ".join(sorted(inputs)) if inputs else ""))
             result, produced = kind.coupling.solve(state, inputs, verbose)
-        timings[name] = time.perf_counter() - t0
+        timings[name] = time.perf_counter() - t0 + spent
+        very_hot.note_member(doc, name, result)
         hand(name, result)
         emit({"event": "physics_finished", "physics": name, "seconds": timings[name]})
         results[name] = result
@@ -1204,6 +1219,56 @@ def run(doc, verbose: bool = True, *, on_event=None, on_result=None, outdir=None
         for found in (doc.views[name], getattr(results[name], "doc", None)):
             _merge_diagnostics(doc.diagnostics, getattr(found, "diagnostics", ()))
     return MultiphysicsRunResult(doc, order, results, records, histories, timings, log)
+
+
+def _look_ahead(doc, order, kept, emit) -> dict:
+    """``{name: (state, its warnings, seconds)}``: the entries whose kind has a ``before`` are prepared and asked before anything
+    is solved, so that a refusal that the mesh alone decides does not come after minutes of solving. The refusal is
+    told as one in the entry's turn is, after the event that the entry began; what fails without being a refusal is left to that
+    turn. Left out is what an earlier point of a sweep has solved on this mesh."""
+    from .engine_warnings import _HOOK
+    from .registry import kind_of_type
+    ahead = {}
+    for group in order:
+        held = None if kept is None else kept["groups"].get(tuple(group))
+        if held is not None and all(_reads(doc, n) == held["reads"][n] for n in group):
+            continue
+        for name in group:
+            hook = kind_of_type(doc.si["physics"][name]["type"]).coupling
+            if hook.before is None:
+                continue
+            told, refused, t0 = [], None, time.perf_counter()
+            _HOOK.open(lambda *warning, told=told: told.append(warning[:4]))
+            try:
+                state = hook.prepare(doc, name)
+                hook.before(state)
+            except ValueError as exc:                  # a refusal; DocumentError is one
+                refused = exc
+            except Exception:                          # noqa: BLE001
+                continue
+            finally:
+                _HOOK.close()
+            if refused is not None:
+                emit({"event": "loop_started", "physics": list(group)} if len(group) > 1 else {"event": "physics_started", "physics": name})
+                with collecting(doc.views[name], name):
+                    _tell_again(told)
+                raise refused
+            ahead[name] = state, told, time.perf_counter() - t0
+    return ahead
+
+
+def _tell_again(told) -> None:
+    for message, category, filename, lineno in told:
+        warnings.warn_explicit(message, category, filename, lineno)
+
+
+def _prepared(doc, name, kind, ahead) -> tuple:
+    """``(state, seconds that it took before)`` of an entry, as ``_look_ahead`` prepared it or now."""
+    if name not in ahead:
+        return kind.coupling.prepare(doc, name), 0.0
+    state, told, spent = ahead.pop(name)
+    _tell_again(told)
+    return state, spent
 
 
 def _reads(doc, name) -> tuple:
@@ -1254,7 +1319,7 @@ def _inputs(name, kind, state, edges, outputs, records, relaxed=None) -> dict:
     return {port: _combine(ports[port], fields, state.mesh) for port, fields in incoming.items()}
 
 
-def _run_loop(doc, group, loop, edges, outputs, results, records, timings, say, verbose, emit) -> dict:
+def _run_loop(doc, group, loop, edges, outputs, results, records, timings, say, verbose, emit, ahead) -> dict:
     """An accepted loop: the under-relaxed fixed point x <- (1 - w) x + w G(x) on the fields of the
     couplings inside ``group``. Each iteration solves the members in their order; a coupling's
     field enters the next iteration relaxed. The residual is the largest change (``max_abs``) of
@@ -1266,6 +1331,8 @@ def _run_loop(doc, group, loop, edges, outputs, results, records, timings, say, 
     (``galerkin.coupling.fixed_point.relaxed_sweeps``, moved there unchanged); each member's solve, each
     coupling's transfer and record, the events, the log lines and the failure are this runner's."""
     from galerkin.coupling.fixed_point import relaxed_sweeps
+    from . import _solve_store
+    from .diagnostics import render_text
     from .registry import kind_of_type
     inside = [e for e in edges if e.source in group and e.target in group]
     w = float(loop["relaxation"])
@@ -1276,7 +1343,8 @@ def _run_loop(doc, group, loop, edges, outputs, results, records, timings, say, 
     tolerance = units.convert(spec["value"], _DIFFERENCE.get(port_info["quantity"], port_info["quantity"])).value
     kinds = {n: kind_of_type(doc.si["physics"][n]["type"]) for n in group}
     t0 = time.perf_counter()
-    states = {n: kinds[n].coupling.prepare(doc, n) for n in group}
+    made = {n: _prepared(doc, n, kinds[n], ahead) for n in group}
+    states, t0 = {n: state for n, (state, _) in made.items()}, t0 - sum(spent for _, spent in made.values())
     relaxed = {e.name: None for e in inside}
     starts = {n: kinds[n].coupling.start(states[n]) for n in group if kinds[n].coupling.start is not None}
     for e in inside:
@@ -1309,14 +1377,18 @@ def _run_loop(doc, group, loop, edges, outputs, results, records, timings, say, 
     # a coupling's change is the residual when it carries the tolerance port
     links = [(e.name, e.source, f"{e.source}.{e.output}" == port_name, carried(e), lambda e=e: states[e.target].mesh)
              for e in inside]
-    converged, iteration, history = relaxed_sweeps(members, solve, links, relaxed, relaxation=w, tolerance=tolerance,
-                                                   iterations=loop["max_iterations"], report=report)
+    with _solve_store.keeping_factors():              # a matrix that the fields in the loop do not change is factored once
+        converged, iteration, history = relaxed_sweeps(members, solve, links, relaxed, relaxation=w, tolerance=tolerance,
+                                                       iterations=loop["max_iterations"], report=report)
     if converged:
         for n in group:
             timings[n] = (time.perf_counter() - t0) / len(group)
             if kinds[n].coupling.settled is not None:
+                known = len(results[n].doc.diagnostics)
                 kinds[n].coupling.settled(results[n], {e.input: results[e.source] for e in edges if e.target == n},
                                           history, tolerance, w)
+                if results[n].doc.diagnostics[known:]:        # the solve wrote its log before the loop ended
+                    results[n].log.append(render_text(results[n].doc.diagnostics[known:]))
         return {"physics": list(group), "method": "fixed_point", "tolerance": copy.deepcopy(spec),
                 "relaxation": w, "iterations": iteration, "converged": True,
                 "residuals": [{"value": r, "unit": port_info["unit"]} for r in history]}

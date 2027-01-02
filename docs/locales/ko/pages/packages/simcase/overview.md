@@ -741,6 +741,7 @@ script / CLI  ->  runs the document      simcase.run
 | 추적 문서 | [Contract](../../../../../packages/simcase/tracing3d.md) | [한국어](tracing3d.md) |
 | 대변위 골조 문서 | [Contract](../../../../../packages/simcase/frame_large_displacement3d.md) | [한국어](frame_large_displacement3d.md) |
 | 큰 처짐의 쉘 문서 | [Contract](../../../../../packages/simcase/shell_large_displacement3d.md) | [한국어](shell_large_displacement3d.md) |
+| 예제의 값이 얼마나 정확한가, 메시에 따라 커지는 값 | [Comparison](../../../../../packages/simcase/example_accuracy.md) | [한국어](example_accuracy.md) |
 | 답이 공개된 연결 문제: 전류, 열, 유동, 응력 | [Comparison](../../../../../packages/simcase/coupled_problems.md) | [한국어](coupled_problems.md) |
 | 공개된 문제: 열, 유동, 지반, 화학종, 접촉, 충돌, 전자기장, 소자, 골조 | [Comparison](../../../../../packages/simcase/published_problems.md) | [한국어](published_problems.md) |
 | 정상 열전도 문서 | [Contract](../../../../../packages/simcase/thermal_steady2d.md) | [한국어](thermal_steady2d.md) |

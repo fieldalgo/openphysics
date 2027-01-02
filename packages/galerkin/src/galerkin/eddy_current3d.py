@@ -53,7 +53,7 @@ from ._coincident_faces3d import warn_coincident_boundary_faces
 from ._eddy3d_motion import MovingConductorPecletWarning, Rotation, Translation  # noqa: F401  (re-exported)
 from ._pivot_check import clearly_regular as _clearly_regular
 from .core.checks import real_array
-from .core.dissection import cross_section, dissected_factor
+from .core.dissection import cross_section, dissected_factor, nested_dissection
 from .core.spaces import EdgeSpace3D
 from .core.tets import tet_gradients
 from .edge3d import assemble_curlcurl_3d, assemble_edge_grad_3d, assemble_edge_mass_3d
@@ -404,7 +404,7 @@ def solve_eddy_current_3d(mesh: Mesh3D, *, angular_frequency, electrical_conduct
                                H, vstr, bw, rdc, compat, info, **extra)
 
 
-#: SuperLU column ordering of the moving (not symmetric) systems. The minimum-degree order of A + A^T halves the entries of a slow
+#: SuperLU column ordering of the moving (not symmetric) systems that are not dissected (``_moving_factor``). The minimum-degree order of A + A^T halves the entries of a slow
 #: plate, but partial pivoting undoes it on a fast thin disc: 40,444 unknowns took 29 s in this order and over 170 s in that one
 MOTION_ORDERING = "COLAMD"
 
@@ -430,7 +430,7 @@ def _solve_steady(space, gauge, K, C, sigma, a, rhs_full, walls, moving, edges):
     """omega = 0: A on the magnetostatic cotree (``edges``: one less per hole through the mesh), phi on the conductor
     nodes. phi is one constant on each connected flux wall (a wall is a perfect conductor, n x E = 0) and, as with
     omega > 0, separate walls float: they are not shorted to each other. In each connected group of conductors and the
-    walls they touch one value is fixed (phi = 0 there). Real system, direct (COLAMD); returns a and phi (N, k)."""
+    walls they touch one value is fixed (phi = 0 there). Real system, direct (``_moving_factor`` with motion); returns a and phi (N, k)."""
     from scipy.sparse.csgraph import connected_components
     mesh = space.mesh
     N = mesh.num_nodes
@@ -461,10 +461,10 @@ def _solve_steady(space, gauge, K, C, sigma, a, rhs_full, walls, moving, edges):
     P = sp.csr_array((np.ones(len(nodes)), (nodes, index[nodes])), shape=(N, nu_))
     # one fixed value per connected group of conductors and walls
     groups = sp.coo_array((np.ones(len(nodes)), (index[nodes], comp[nodes])), shape=(nu_, int(comp.max()) + 1 if len(nodes) else 0))
-    link = (groups @ groups.T).tocsr() if nu_ else sp.csr_array((0, 0))
     keep = np.ones(nu_, dtype=bool)
     if nu_:
-        ng, gl = connected_components(link, directed=False)
+        # the unknowns joined to their conductor, not to each other: that would hold the square of a conductor's nodes
+        gl = connected_components(sp.block_array([[None, groups], [groups.T, None]]), directed=False)[1][:nu_]
         first = np.unique(gl, return_index=True)[1]
         keep[first] = False
     Pk = P[:, np.flatnonzero(keep)]
@@ -474,8 +474,10 @@ def _solve_steady(space, gauge, K, C, sigma, a, rhs_full, walls, moving, edges):
     bottom = sp.hstack([(Pk.T @ D)[:, cot], -(Pk.T @ L @ Pk)])
     M = sp.vstack([top, bottom]).tocsc()
     rhs = np.vstack([rhs_full[cot] - A[cot][:, wl] @ a[wl], -((Pk.T @ D)[:, wl] @ a[wl])])
-    lu = splu(M, permc_spec=MOTION_ORDERING)
-    sol = lu.solve(rhs.real) + (1j * lu.solve(rhs.imag) if np.any(rhs.imag) else 0.0)
+    of_edges = mesh.nodes[space.edges[cot]].mean(axis=1)
+    of_nodes = mesh.nodes[nodes[np.unique(index[nodes], return_index=True)[1]][keep]]          # of a wall, one of its nodes
+    solve = splu(M, permc_spec=MOTION_ORDERING).solve if moving is None else _moving_factor(M, np.vstack([of_edges, of_nodes]))
+    sol = solve(rhs.real) + (1j * solve(rhs.imag) if np.any(rhs.imag) else 0.0)
     if not np.all(np.isfinite(sol)):
         raise ValueError("the steady A-phi system is singular: the domain is not topologically trivial")
     _mesh_holes3d.checked(M, sol, rhs)
@@ -507,6 +509,27 @@ def _factor(matrix, points):
         if lu is not None:
             return lu
     return splu(matrix, permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0, options={"SymmetricMode": True})
+
+
+def _moving_factor(matrix, points):
+    """The solve of a steady moving system, which is not symmetric in its values and nearly so in its pattern: with the factor in
+    the nested-dissection order of its unknowns' ``points``, diagonal pivots preferred, and on a small, thin or slender mesh, or
+    when that factor fails its checks, with SuperLU's column ordering and partial pivoting. On 18 systems of 5,928 to 79,989
+    unknowns the first took 0.04 to 0.38 of the time of the second where that was above a second, and 0.15 to 0.57 of its entries (0.77 and 0.84 on two
+    spheres turning at 800 and 3000 rad/s). Past that it can fail its checks, and the solve takes both times.
+
+    The dissected factor is that of the system with its diagonal brought near 1 by powers of two, which changes no digit of the
+    answer: the potential's rows are 1e-4 to 1e-6 of the edges', and the estimate of the condition would call the system singular.
+    Its solves are refined once: at an element Peclet number of 20 to 30 the diagonal pivots cost the field three digits."""
+    diagonal = np.abs(matrix.diagonal())
+    if _dissects(matrix, points) and np.all(np.isfinite(diagonal) & (diagonal > 0)):
+        scale = np.ldexp(1.0, -np.rint(np.log2(diagonal)/2).astype(int))
+        scaled = (sp.diags_array(scale) @ matrix @ sp.diags_array(scale)).tocsc()
+        pattern = (abs(scaled) + abs(scaled.T)).tocsc()
+        lu = dissected_factor(splu, scaled, None, order=nested_dissection(pattern, points), accepted=_clearly_regular, refine=True)
+        if lu is not None:
+            return lambda b: scale[:, None]*lu.solve(scale[:, None]*b)
+    return splu(matrix, permc_spec=MOTION_ORDERING).solve
 
 
 def _solve_hx(space, gauge, K, Ms, S, w, a, rhs_full, conducting, walls):

@@ -70,9 +70,7 @@
     "foot.z0": "fixed"
    },
    "mode_count": 4,
-   "accept": {
-    "W-P1-LOCKING": "a coarse mesh that runs in a second: the first frequency is 45 % above the 410 Hz of ten-node tetrahedra"
-   },
+   "element_order": 2,
    "connections": {
     "links": {
      "motor": {
@@ -134,6 +132,12 @@
   }
  },
  "mesh": {
-  "element_size": "5 mm"
+  "element_size": "10 mm",
+  "controls": [
+   {
+    "select": "wall",
+    "element_size": "4 mm"
+   }
+  ]
  }
 }

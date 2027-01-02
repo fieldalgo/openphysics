@@ -384,7 +384,8 @@ def test_sm7_a_killed_server_leaves_no_worker(client, tmp_path):  # noqa: F811
     finally:
         server.kill()
         server.stdout.close()
-    assert status(client, run)["status"] == "interrupted"
+    # its lock may go some ms after it is shown as ended (test_ds4_a_killed_server_leaves_its_points_and_no_process)
+    assert until(client, run, lambda s: s["status"] != "running", seconds=20)["status"] == "interrupted"
     client.post(f"/api/sweep/runs/{run}/resume", json={"workers": 2})
     assert finished(client, run)["status"] == "done"
     assert not list(result(run).glob("*.partial"))

@@ -4,15 +4,16 @@
 import numpy as np
 
 from galerkin.mesh3d import box_mesh
+from galerkin.quadratic_mesh3d import QuadraticMesh3D
 from galerkin.random_vibration3d import solve_random_vibration_3d
 
 G = 9.80665  # m/s^2 per g
 
 
-def cantilever_random_vibration(*, refinement=4, mode_count=6):
+def cantilever_random_vibration(*, refinement=2, mode_count=6):
     """Return the mesh and the response to a vertical base PSD with 2 % damping in every mode."""
-    mesh = box_mesh(0.12, 0.018, 0.012, 8 * refinement, refinement, refinement,
-                    diagonals="alternating")  # mirror-symmetric: lateral modes take no vertical load
+    # Mirror-symmetric diagonals: lateral modes take no vertical load. Ten-node tetrahedra: linear ones are too stiff in bending.
+    mesh = QuadraticMesh3D.from_mesh(box_mesh(0.12, 0.018, 0.012, 8 * refinement, refinement, refinement, diagonals="alternating"))
     clamp = {(node, axis): 0.0 for node in mesh.boundary["x0"] for axis in range(3)}
     # 20-80 Hz rising 3 dB/octave, 0.04 g^2/Hz to 350 Hz, falling 3 dB/octave to 2000 Hz.
     frequency = np.array([20.0, 80.0, 350.0, 2000.0])
@@ -38,4 +39,5 @@ if __name__ == "__main__":
     tip = mesh.boundary["x1"]
     print(f"tip: {1e6 * response.rms_displacement[tip, 2].mean():.2f} um rms relative displacement, "
           f"{response.rms_acceleration[tip, 2].mean() / G:.2f} g rms absolute acceleration")
-    print(f"largest rms axial stress: {response.rms_stress[:, 0, 0].max() / 1e6:.2f} MPa")
+    # The stress has no limit at the edge of the clamped face: this value grows with every refinement.
+    print(f"rms axial stress of the elements at the clamp: at most {response.rms_stress[:, 0, 0].max() / 1e6:.2f} MPa on this mesh")

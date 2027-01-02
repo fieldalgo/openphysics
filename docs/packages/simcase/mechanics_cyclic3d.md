@@ -229,7 +229,8 @@ the weight, makes a spinning wheel vibrate, which this static result does not co
   "element_order": 2}}
 ```
 
-The largest displacement, 0.051 mm, and the largest von Mises stress, 29.9 MPa, are in sector 0. The stress of ten-node tetrahedra is the mean over the element.
+The largest displacement, 0.051 mm (0.054 mm on 2.8 mm elements), and the largest von Mises stress, 29.9 MPa, are in sector 0. **That stress has no limit**: it
+stands in the sharp corner at the foot of the blade and is 42, 43 and 52 MPa on elements of 5, 3.5 and 2.8 mm. Round the corner, or read the stress along the blade. The stress of ten-node tetrahedra is the mean over the element.
 
 The result format is `mechanics.cyclic_elasticity3d-result-v1`. The arrays have the sector as first axis and are in the axes of the document: `displacement`,
 `applied_force`, `reaction_force` (sectors, nodes, 3), `stress` (sectors, tetrahedra, 3, 3) and `von_mises_stress` (sectors, tetrahedra). At a node on the cut both

@@ -14,6 +14,8 @@ import {timeText} from './workspace-cad-studies.mjs';
 import {cadResultName} from './workspace-cad-heat-record.mjs';
 import {recordMemoryStopText,recordOrderText,recordShapeText,recordSolverText,straightFaceText,straightFacesWarning,stressReadingText,readsAtNodes} from './workspace-cad-element-order.mjs';
 import {cadBodyName,cadFaceLabel} from './workspace-cad-boundaries.mjs';
+import {contactRows,contactWarningWords,MAX_PRESSURE_NOTE,stayedClosed,CLOSED_WORDS} from './workspace-cad-contact.mjs';
+import {contactFacesOf,contactOverlay,contactPairChoices,CONTACT_FACES_NOTE} from './workspace-cad-contact-faces.mjs';
 import {bodyFieldSurface,bodyChoice,shownBodies,partialScaleText,NO_BODY_TEXT,HIDDEN_BODIES} from './workspace-cad-body-surface.mjs';
 
 export const STRUCTURAL_RECORD='cad-structural-v2';
@@ -132,6 +134,7 @@ export function structureMapValuesText(key){
   ko:'색: 표면 절점마다 둘레 사면체 응력의 부피 가중 평균(사면체마다 평균 응력 하나). 한 점의 최댓값이 아닙니다.'};
  if(key==='displacement')return {en:'Colours: the displacement at each surface node (nodal values).',ko:'색: 표면 절점마다의 변위(절점 값).'};
  if(key==='temperature')return {en:'Colours: the load temperature at each surface node (nodal values).',ko:'색: 표면 절점마다의 하중 온도(절점 값).'};
+ if(key==='contact_pressure')return {en:'Colours: the contact pressure on the outer surface. The touching faces lie between two bodies, so it shows only along their rim; 0 elsewhere.',ko:'색: 바깥 표면의 접촉 압력. 맞닿은 면은 두 바디 사이에 있으므로 그 가장자리에만 보이고, 나머지는 0입니다.'};
  return null;
 }
 
@@ -172,6 +175,8 @@ export function structureMaps(record){
  if(packed(s.principal_min))out.push({key:'principal_min',en:'Smallest principal stress'+en,ko:'최소 주응력'+ko});
  if(packed(s.displacement))out.push({key:'displacement',en:'Displacement',ko:'변위'});
  if(packed(s.temperature))out.push({key:'temperature',en:'Load temperature',ko:'하중 온도'});
+ // version 17 section 11.8: the contact pressure on both touching faces
+ if(packed(s.contact_pressure))out.push({key:'contact_pressure',en:'Contact pressure',ko:'접촉 압력'});
  return out;
 }
 
@@ -202,7 +207,7 @@ export function autoScale(record){
  return umax>0&&diagonal>0?Number((AUTO_FRACTION*diagonal/umax).toPrecision(2)):0;
 }
 
-const RANGE_UNITS={von_mises:'Pa',principal_max:'Pa',principal_min:'Pa',displacement:'mm',temperature:'K'};
+const RANGE_UNITS={von_mises:'Pa',principal_max:'Pa',principal_min:'Pa',displacement:'mm',temperature:'K',contact_pressure:'Pa'};
 /**
  * The surface the temperature viewer loads for a map key at a deformation scale: positions moved by
  * scale × displacement, the undeformed ones as rest_positions, the map's values in `temperature` and
@@ -222,11 +227,13 @@ export function structureSurface(record,key,scale=autoScale(record),index=null,s
   for(let i=0;i<n;i++){values[i]=1e3*Math.hypot(u[3*i],u[3*i+1],u[3*i+2]);if(values[i]>hi)hi=values[i];}
  }else{
   values=decode(atTime(s[key],index),Float32Array);
-  const r=key==='von_mises'?[ranges.von_mises_min,ranges.von_mises_max]:key==='temperature'?[s.temperature_min,s.temperature_max]:[ranges.principal_min_min,ranges.principal_max_max];
+  // the contact pressure from 0 to its largest (section 11.8)
+  const r=key==='von_mises'?[ranges.von_mises_min,ranges.von_mises_max]:key==='temperature'?[s.temperature_min,s.temperature_max]
+   :key==='contact_pressure'?[{value:0},s.contact_pressure_max]:[ranges.principal_min_min,ranges.principal_max_max];
   lo=r[0]?.value;hi=r[1]?.value;
   // batch 14: read at the nodes, a stress map's bar ends at the table's nodal values of the bodies shown (the paint stays
   // per vertex), so that the table and the bar agree
-  if(s.stress_reading==='nodal_average'&&key!=='temperature'){
+  if(s.stress_reading==='nodal_average'&&key!=='temperature'&&key!=='contact_pressure'){
    const v=structureValues(record),all=v?.bodies??{},rows=(shown??Object.keys(all)).map(b=>all[b]).filter(Boolean);
    const pick=k=>rows.map(b=>b[k]).filter(Number.isFinite);
    if(key==='von_mises'){const top=pick('max_von_mises_nodal_pa');if(top.length)hi=Math.max(...top);}
@@ -237,7 +244,7 @@ export function structureSurface(record,key,scale=autoScale(record),index=null,s
  if(!(hi>lo))hi=lo+Math.max(1e-12,Math.abs(lo)*1e-12);
  const out={...s,positions:encode(positions),rest_positions:encode(rest),temperature:encode(values),
   temperature_min:{value:lo,unit:RANGE_UNITS[key]},temperature_max:{value:hi,unit:RANGE_UNITS[key]},field:key};
- for(const k of ['displacement','von_mises','principal_max','principal_min','von_mises_min','von_mises_max','principal_min_min','principal_max_max'])delete out[k];
+ for(const k of ['displacement','von_mises','principal_max','principal_min','von_mises_min','von_mises_max','principal_min_min','principal_max_max','contact_pressure','contact_pressure_max'])delete out[k];
  return out;
 }
 const rangeText=(lo,hi,unit)=>unit==='Pa'?`${stressText(lo.value)} — ${stressText(hi.value)}`:unit==='mm'?`${lengthMm(lo.value)} — ${lengthMm(hi.value)}`:`${g(lo.value)} — ${g(hi.value)} ${unit}`;
@@ -417,7 +424,7 @@ export function mountStructureResults(host,record,state,{word,render=()=>{},titl
  const kindWord=kind=>{const w=STRUCTURAL_KINDS[kind];return w?word(w[0],w[1]):String(kind??'');};
  // stage 13: a support or load reads by its kind, its id after it ("fixed (bc9)"); the id alone where the kind is unknown
  const byKind=r=>r.kind?`${kindWord(r.kind)} (${r.condition})`:r.condition;
- const shown=b=>cadBodyName(record.document,b);
+ const shown=b=>cadBodyName(record.document,b),bodyName=shown;
  const key=record.run??'run';
  const box=el('div',{className:'cad-structure-results',dataset:{run:key}});
  // version 16 section 15.5: a run at second order says so
@@ -512,6 +519,23 @@ export function mountStructureResults(host,record,state,{word,render=()=>{},titl
     ko:`맞닿은 분리 바디(${overlaps.map(o=>o.bodies.map(shown).join('·')).join(', ')})는 이 하중에서 떨어지며 겹치지 않습니다.`});
   box.append(p);
  }
+ // version 17 section 11.8: each pair in contact that touches, its forces, areas, largest pressure and gap, and the
+ // warnings of the contact solve
+ const sv=structureValues(record),pressing=contactRows(sv);
+ if(pressing.length){
+  const area=x=>`${g(x)} mm²`,force=x=>`${g(x)} N`,vector=f=>`(${f.map(g).join(', ')}) N`;
+  // a largest gap at rounding (section 11.6's floor against the largest displacement) reads as closed
+  const largest=Math.max(0,...Object.values(sv?.bodies??{}).map(b=>b.max_displacement_mm).filter(Number.isFinite));
+  const gapText=x=>stayedClosed(x,largest)?word(CLOSED_WORDS.en,CLOSED_WORDS.ko):lengthMm(x);
+  const t=table(word('Bodies in contact','접촉한 바디'),[word('Pair','쌍'),word('Pressing force','누르는 힘'),word('Force on the first body','첫 바디가 받는 힘'),
+   word('Pressing area','누르는 면적'),word('Touching area at the start','처음 맞닿은 면적'),word('Largest pressure','최대 압력'),word('Largest gap','최대 틈'),word('Vertices pressing','누르는 꼭짓점')],
+   pressing.map(c=>[`${shown(c.first)} · ${shown(c.second)}`,force(c.normal_force_n),`${shown(c.first)}: ${vector(c.force_n)}`,area(c.area_mm2),area(c.paired_area_mm2),
+    stressText(c.max_pressure_pa),gapText(c.max_gap_mm),word(`${c.pressing} of ${c.vertices}`,`${c.vertices}개 중 ${c.pressing}개`)]));
+  t.className='cad-contact-table';box.append(t);
+  {const p=el('p',{className:'cad-contact-note'});cadText(p,MAX_PRESSURE_NOTE);box.append(p);}
+  for(const w of sv?.warnings??[]){const words=contactWarningWords(w.code,w.params,shown);if(!words)continue;
+   const p=el('p',{className:'cad-contact-warning validation-warning',dataset:{code:w.code}});cadText(p,words);p.title=w.message;box.append(p);}
+ }
  // the maps on the deformed shape, von Mises first; the scale is automatic unless the user gives one
  const maps=structureMaps(record);
  if(maps.length){
@@ -559,11 +583,26 @@ export function mountStructureResults(host,record,state,{word,render=()=>{},titl
     onModel:()=>{releaseCentre('structure',key);render();}});
    // stage 8 (item 9, step c): the deformation scale is set in the header, beside what it draws
    head.append(el('p',{className:'cad-result-controls'},el('label',{},word('Deformation scale ','변형 배율 '),scale),' ',autoButton,' ',scaleNote));
-   const valuesNote=structureMapValuesText(k),values=valuesNote?el('p',{className:'cad-structure-values'}):null;if(values)cadText(values,valuesNote);
+   // version 17 section 11.8: a record that keeps the touching faces draws the contact pressure on them, over the
+   // model as a see-through shell, every pair or the one chosen
+   const faces=k==='contact_pressure'&&contactFacesOf(record)?.length>0;
+   const valuesNote=faces?CONTACT_FACES_NOTE:structureMapValuesText(k),values=valuesNote?el('p',{className:'cad-structure-values'}):null;if(values)cadText(values,valuesNote);
    const {shown,partial}=shownBodies(record,hidden);
    const index=time?time.valueAsNumber:null;
    const sub=partial&&shown.length?bodyFieldSurface(record,shown):null;
-   const surface=partial&&!sub?null:structureSurface(partial?{...record,surface:sub}:record,k,shownScale(),index,partial?shown:null);
+   let surface=partial&&!sub?null:structureSurface(partial?{...record,surface:sub}:record,faces?'displacement':k,shownScale(),index,partial?shown:null);
+   state.pair??={};
+   const pairs=faces?contactPairChoices(record,b=>bodyName(b)):[];
+   if(!pairs.some(p=>p.value===state.pair[key]))delete state.pair[key];
+   const overlay=faces?contactOverlay(record,{scale:shownScale(),pair:state.pair[key]||null,hidden}):null;
+   if(faces&&surface)surface={...surface,temperature_min:{value:0,unit:'Pa'},temperature_max:{value:record.surface.contact_pressure_max.value,unit:'Pa'},field:k};
+   if(pairs.length){
+    const pick=el('select',{id:`cad-structure-pair-${key}`,'aria-label':word('Pair in contact','접촉 쌍')});
+    for(const p of pairs)pick.add(new Option(word(p.en,p.ko),p.value));
+    pick.value=state.pair[key]??'';
+    pick.onchange=()=>{if(pick.value)state.pair[key]=pick.value;else delete state.pair[key];show(k);};
+    head.append(el('p',{className:'cad-result-controls cad-contact-pair'},el('label',{},word('Pair ','쌍 '),pick)));
+   }
    if(!surface){dropMapViewer(state.viewers,key);if(partial)cadText(legend,NO_BODY_TEXT);
     host.replaceChildren(head,legend,...values?[values]:[],...choice?[choice]:[]);return;}
    const {TemperatureView3D}=await import('./workspace-model3d-results.mjs');
@@ -574,7 +613,7 @@ export function mountStructureResults(host,record,state,{word,render=()=>{},titl
    canvas.setAttribute('aria-label',word('Saved field of the run on the deformed shape','변형된 형상 위의 실행 장'));
    view.replaceChildren(canvas);
    const unit=surface.temperature_min.unit;
-   const whole=partial?structureSurface(record,k,shownScale(),index):null;
+   const whole=partial&&!faces?structureSurface(record,k,shownScale(),index):null;
    const tail=whole?partialScaleText(shown,rangeText(whole.temperature_min,whole.temperature_max,unit).replace(' — ','–')):{en:'',ko:''};
    cadText(legend,{en:`Blue ${rangeText(surface.temperature_min,surface.temperature_max,unit).replace(' — ',' — Red ')}${tail.en}`,
     ko:`파랑 ${rangeText(surface.temperature_min,surface.temperature_max,unit).replace(' — ',' — 빨강 ')}${tail.ko}`});
@@ -586,7 +625,11 @@ export function mountStructureResults(host,record,state,{word,render=()=>{},titl
    host.replaceChildren(head,colourBar({lo:surface.temperature_min.value,hi:surface.temperature_max.value,unit,title:mapName,word,loText,hiText}),
     legend,...values?[values]:[],...choice?[choice]:[],view);
    fitMapCanvas(canvas);
+   // a pair whose first body is hidden draws no face: the shell alone
+   viewer.setOverlay(faces?(overlay??{positions:new Float32Array(0),indices:new Uint32Array(0),pressure:new Float32Array(0),lo:0,hi:1,centre:[0,0,0],half:[0,0,0]}):null);
    viewer.load(surface);
+   if(overlay&&state.pair[key])viewer.frameOverlay();
+   canvas.dataset.contactFaces=faces?String(overlay?.indices.length/3||0):'';
   };
   choose.onchange=()=>{
    const k=choose.value;

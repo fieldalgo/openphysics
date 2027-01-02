@@ -20,7 +20,7 @@ import time
 
 import numpy as np
 
-from . import mesh3d_locking, fatigue_life, fatigue_time_error, mechanics3d as m3, thermal3d as t3, thermal_transient3d as tt3
+from . import _thermal_buckling, mesh3d_locking, fatigue_life, fatigue_time_error, mechanics3d as m3, thermal3d as t3, thermal_transient3d as tt3
 from .diagnostics import DocumentError
 from .registry import PhysicsKind, register
 
@@ -59,8 +59,8 @@ def _slots():
     out = []
     for e in tt3._slots():
         e = copy.deepcopy(e)
-        if e["pattern"] == "materials.*":
-            continue
+        if e["pattern"] == "materials.*" or e["pattern"].endswith(".check_resolution"):
+            continue                                       # the last-step mesh check is thermal.transient3d's alone
         e["pattern"] = e["pattern"].replace("{" + tt3.PHYSICS + "}", "{" + PHYSICS + "}")
         if e["pattern"] == f"{p}.type":
             e["values"] = [PHYSICS]
@@ -247,7 +247,7 @@ def _solve(doc, heat_doc, mesh, route, built, t_mesh, verbose):
     mech = m3.mechanics_inputs(doc, mesh, fixed)
     t_mesh += time.perf_counter() - t0
     try:
-        heat = tt3._solve(heat_doc, mesh, route, built, t_mesh, False)
+        heat = tt3._solve(heat_doc, mesh, route, built, t_mesh, False, mesh_check=False)   # not judged with it yet
     except DocumentError as exc:
         raise _renamed(exc) from None
     for d in heat_doc.diagnostics:
@@ -262,6 +262,7 @@ def _solve(doc, heat_doc, mesh, route, built, t_mesh, verbose):
     operator, solve = quasi_static(name, mesh, mech, fixed)
     solids = [solve(temperature) for temperature in temperatures]
     t_solid = time.perf_counter() - t0
+    _thermal_buckling.note_history(doc, mesh, f"physics.{name}", heat.time, temperatures, {k: s.stress for k, s in enumerate(solids)}, mech)
     result = TransientThermoelastic3DRunResult(doc, heat, solids, supports, axes, t_solid)
     result.fatigue = fatigue_life.fatigue_life(doc, mesh, t3._region_materials(doc, mesh), result.stress)
     if result.fatigue is not None:

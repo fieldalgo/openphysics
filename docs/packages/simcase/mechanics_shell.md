@@ -298,6 +298,40 @@ sphere. Above h/R = 0.1 `W-SHELL-THICK` says so for static and buckling document
 - **Registered, not met:** within 10 % after the factor, which was then named for outer pressure too (one of those was 11 % off; that factor was taken out after an independent review); nobody told whose displacement and stress are both within 5 % (1 of 34 was).
 - The sphere was compared with Lamé's solution only, and the buckling load's bound follows from the area; neither was measured in 3D.
 
+### A temperature that buckles
+
+A plate or shell whose sides cannot move in buckles when it is warmed enough, and the linear solve does not show it: a flat plate stays
+flat. `W-THERMAL-BUCKLING` says so at `physics.<name>`, with the temperature at which it starts. A copper plate of 100 × 100 × 1 mm
+held on all sides buckles at 19 K.
+
+- The run takes the membrane force of its own solve and finds the first [buckling load](../galerkin/plate_shell_buckling.md) of the
+  same stack on the same supports. Only the part of the temperature grows; a pressure, a force and given displacements stay as they are,
+  and the message says so when they buckle it alone. A pressure keeps its direction.
+- A factor between 0.8 and 1.4 is found again on twice the cells each way, and one below 1.4 on cells longer than an eighth of the
+  shorter side, where a flat plate can come out at half its factor, on cells no longer than that. Above 40,000 triangles that is left
+  out, and the message says so.
+- On long cells a thin curved shell holds far too much: 24 times on 4 cells to a side of a 100 × 100 mm cylinder of 100 mm radius and
+  0.03 mm thickness. Where cells are longer than 2.5 √(R h), the buckling is found on cells that are not; where that takes too many
+  triangles, `W-CHECK-FAILED` says that it was not settled.
+- To save that second mesh, cells r times 2.5 √(R h) long are trusted when they hold 1.4 r² times the loads: on 3 to 8 cells to a side
+  they came out at 0.16 to 0.77 of r² times too high. On 2 cells to a side (r of 11 to 16) it was 1.3 to 1.4 times r², and 12 to 37
+  times r² with only the curved sides held. So above r = 8 the shorter cells are always used, whatever the given ones say.
+- Without `temperature_change` and `temperature_gradient` nothing is looked at. With them it takes one more factorization, and about ten
+  where other loads act and it buckles.
+- It is the buckling of a perfect flat or curved piece by linear theory. A stack that is not symmetric bends from the start.
+  [`mechanics.shell_large_displacement3d`](shell_large_displacement3d.md) follows the plate or shell beyond it.
+
+Judged on clamped plates and strips against 5.33 π² (t/b)² / (12 (1 + ν) α) and π²/3 (t/L)² / α (within 5 %) and on random laminates,
+flat, cylindrical and spherical, some with a pressure or a gradient, against three times the cells each way
+([`tests/simcase/test_thermal_buckling_shell.py`](../../../tests/simcase/test_thermal_buckling_shell.py)):
+
+| Check | Case | Threshold | Measured |
+|---|---|---|---|
+| TB1 random laminates | 187 | none that buckles below 0.9 of its temperature missed; none above 1.1 said to buckle | 0; 0 |
+| TB2 cost | the same | 3 times the static solve | 1.5 times in the middle where nothing is said, **more than 3 times in 108, up to 78 times (1.6 s) near buckling, and 6.2 s at the most: registered, not met** |
+
+**Cause of the TB2 miss:** near buckling, and where the cells are long, a second mesh of at least four times the cells is solved, and its factor is found as well.
+
 ### The stress under a point force
 
 A force at a point has no largest stress: near it the moment grows without limit, and every halving of the cells adds 3 (1 + ν) ln 2 / (2π) × P/h² to the stress on the faces.
@@ -309,6 +343,24 @@ it is raised when the lowest reserve factor is there. A force **along** the surf
 - **Registered, not met:** the named step within 20 % of the measured one for 80 % of those told. It was 32 of 42: where another place has the largest stress at first, less is added. An
   earlier rule missed 7 of 45, whose largest stress was elsewhere on the first grid; it was changed after that. Of 40 new shells with a force along the surface the stress grew in 38, and all of them were told, and "about doubles" was right (1.6 to 2.2 times)
   for 28 of 35, just the 80 % registered (27 of 34 before an error in the cells' size was mended): a part of the force across the surface or a pressure beside it makes it less.
+
+### The stress at a side or a corner
+
+The largest von Mises stress, and with `failure` the lowest reserve factor, are read at the middle of the triangles, a third of a cell from a side. Beside a clamped side the bending moment is largest at the side
+itself, so what is read is on the **unsafe** side: 25.1 MPa for 27.4 in `plate_mindlin_square`, a factor of 1.757 for 1.51 in `plate_laminate_reserve`. `W-EDGE-STRESS` says so and names the value at the side. The
+reported values do not change, and nothing is solved again: three rows of cells are continued to the side. It is raised when the stress there is more than 6 % higher, or the reserve factor as much lower.
+
+- **At a corner** the stress often has no limit, above all where a held side meets a free one. The message then says roughly what two halvings of the cells would give, or
+  that it may be worse than the value at the end of the side. These numbers are rough: with layers 27 % were more than 10 % off on the
+  unsafe side and 20 % on the safe one. Take no strength from such a corner.
+- **How well it does**, on documents not used to choose the rule, against grids drawn close at the sides (value within a quarter of a cell of a corner left out): with layers, 376 of the 385 random plates and shells whose
+  factor was more than 10 % too high were told; of one material, all 207 whose stress was as much too low. Away from the corners the named number was within 10 % in 88 % with layers and 94 % of
+  one material. Where it was not, the truth was worse still in these documents; in an independent review it was worse in 4 of 12
+  and better in the others.
+- **Registered, not met:** every layered document more than 10 % off is told, and at most 5 % of those within 3 %. 9 of 385 were missed, by 11 to 106 %: 6 at corners whose growth does not show on the document's
+  grid and 3 at sides, one of them of a cylinder panel with 8 cells across. 5 of 45 that were right were told, and 4 of 21 of one material.
+- **Silent** where the reserve factor stays above 100, where the temperatures alone fail a ply, with fewer than three cells along a side, for layers without `failure`, within two cells of a point force, and when
+  [`W-POINT-STRESS`](#the-stress-under-a-point-force) is raised. In a ply-discount study it speaks of the first ply only.
 
 ### A second grid: `results.mesh_check`
 

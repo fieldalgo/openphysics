@@ -27,7 +27,8 @@ import time
 
 import numpy as np
 
-from . import _layer_shear_check, _plate_mesh_check, _shell_mesh_check, mechanics_laminate, mechanics_mesh_check, rectangle_mesh_check, views
+from . import _edge_stress_check, _layer_shear_check, _plate_mesh_check, _shell_mesh_check, _thermal_buckling_shell
+from . import mechanics_laminate, mechanics_mesh_check, rectangle_mesh_check, views
 from .diagnostics import Diagnostic, DocumentError, report_late
 from .registry import PhysicsKind, register
 
@@ -61,6 +62,8 @@ SURFACES = ("plane", "cylinder", "sphere")
 VERTEX_TOLERANCE = 1e-9
 #: the most triangles one document meshes
 MAX_TRIANGLES = 200_000
+#: the largest mesh on which the buckling of a heated plate or shell is found a second time
+MOST_FINER = 40_000
 #: a cylinder or sphere whose ends leave a gap below this fraction of the circumference is refused as a mistyped seam
 SEAM_GAP = 1e-3
 #: a sphere with a hole of radius below this part of R at a pole is refused: a hundred times the largest hole whose thin
@@ -832,6 +835,17 @@ def _solve(doc):
     return mesh, _engine(function)(mesh, **kw)
 
 
+def _on_more_cells(doc, times):
+    """``(mesh, engine result, keyword arguments)`` of the document on ``times`` the cells each way; None above ``MOST_FINER``."""
+    other = doc.copy()
+    counts = [int(k) * int(n) for n, k in zip(doc.si["mesh"]["subdivision_count"], times)]
+    if 2 * counts[0] * counts[1] > MOST_FINER:
+        return None
+    other.si["mesh"]["subdivision_count"] = counts
+    mesh, solved = _solve(other)
+    return mesh, solved, solver_inputs(other, mesh)[1]
+
+
 def vertex_displacement(mesh, solved):
     """The displacement at the vertices: (N, 3), or the deflection (N,) of an isotropic plate."""
     n = len(mesh.nodes)
@@ -894,6 +908,7 @@ def run_shell(doc, verbose=True):
     else:
         _small_strain.note_plate(doc, mesh, solved, _membrane_stiffness(kw))
     t_solve = time.perf_counter() - t0
+    _thermal_buckling_shell.note(doc, mesh, solved, kw, _engine(function), kind == PLATE, lambda times: _on_more_cells(doc, times))
     _layer_shear_check.after_solve(doc, solved, mesh, kw, _engine(function), path)
     if kind == PLATE:
         _note_thick(doc, p, path, kw)
@@ -909,6 +924,7 @@ def run_shell(doc, verbose=True):
     if kind == SHELL:
         note_thick_shell(doc, p, path, mesh, kw)
     _note_point_stress(doc, path, mesh, solved, kw, failure)
+    _edge_stress_check.after_solve(doc, path, mesh, solved, kw, p, failure, kind == SHELL or alternating(doc), kind == SHELL and _closed(doc, p))
     check = _mesh_check(doc, mesh, solved, kw)
     result = ShellRunResult(doc, mesh, solved, function, kw, {"mesh": t_mesh, "solve": t_solve}, failure, check)
     if kind == SHELL and check is None:

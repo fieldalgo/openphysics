@@ -378,3 +378,77 @@ def test_misuse_counts_per_tag_at_every_saved_time():
     assert dict(at[0][name]) == {} and dict(at[-1][name]) == dict(result.misuse_edge_stages_by_tag[name])
     counts = [at[k][name].get("right", 0) for k in range(4)]
     assert counts == sorted(counts) and counts[-1] > counts[1] > 0
+
+
+# gas entering a SubsonicOutflow faster than sound: all four characteristics enter and the outflow gives only its
+# pressure, so the answer is not determined by the boundary; refused when it lasts for half of the last tenth
+
+def _entering_duct(mach, axisymmetric):
+    # a uniform stream moving in -y: it enters through the top and leaves through the bottom, both SubsonicOutflow
+    # at the stream's own pressure, so the ghosts equal the inside state and the stream stays uniform
+    mesh = rectangle_mesh(0.1, 0.4, 2, 8)
+    gas = cf.IdealGas(heat_capacity_ratio=1.4, specific_gas_constant=1.0 / 1.4)
+    bc = {"top": cf.SubsonicOutflow(pressure=1.0), "bottom": cf.SubsonicOutflow(pressure=1.0), "right": cf.SlipWall()}
+    if not axisymmetric:
+        bc["left"] = cf.SlipWall()
+    return cf.solve_compressible_flow_2d(mesh, gas=gas, initial_mass_density=1.4, initial_velocity=(0.0, -mach),
+                                         initial_pressure=1.0, boundary_conditions=bc, end_time=0.1,
+                                         coordinate_system="axisymmetric" if axisymmetric else "cartesian")
+
+
+@pytest.mark.parametrize("axisymmetric", [False, True])
+def test_gas_entering_an_outflow_faster_than_sound_is_refused_and_only_that_outflow_named(axisymmetric):
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        with pytest.raises(cf.CompressibleFlowCollapseError, match="the boundary does not determine the answer") as e:
+            _entering_duct(1.5, axisymmetric)
+    words = str(e.value)
+    assert "SubsonicOutflow 'top' (at Mach 1.5, Mach 1 or faster for 100% of that time" in words
+    assert "'bottom'" not in words
+    assert e.value.quantity == "outflow entry Mach"
+
+
+@pytest.mark.parametrize("axisymmetric", [False, True])
+def test_gas_entering_an_outflow_below_the_sound_speed_is_not_refused(axisymmetric):
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        r = _entering_duct(0.5, axisymmetric)
+    assert "top" in r.outflow_net_inflow_by_tag
+    words = [str(w.message) for w in caught if "gas entered through the outflow" in str(w.message)]
+    assert words and not any("faster than sound" in w for w in words)
+
+
+def test_an_entry_faster_than_sound_once_is_named_in_the_backflow_warning(monkeypatch):
+    calls = []
+    real = cf._outflow_entry_mach
+
+    def early(geo, U, g, groups):
+        calls.append(1)
+        found = real(geo, U, g, groups)
+        return {tag: 1.25 for tag in found} if len(calls) <= 3 else found   # three early steps, then the truth
+
+    monkeypatch.setattr(cf, "_outflow_entry_mach", early)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        _entering_duct(0.5, False)
+    words = [str(w.message) for w in caught if "SubsonicOutflow 'top': gas entered" in str(w.message)]
+    assert words and "once entered at Mach 1.25 (t = " in words[0]
+
+
+def test_the_share_of_supersonic_entry_is_a_share_of_time_not_of_steps():
+    # over the last tenth (0.9, 1.0]: 0.08 of it in one long subsonic step, 0.02 in twenty short supersonic steps
+    times = [0.9, 0.98] + [0.98 + 0.001 * k for k in range(1, 21)]
+    entry = [{"out": 0.5}, {"out": 0.5}] + [{"out": 1.2}] * 20
+    assert cf._supersonic_entry(times, entry, 0.0, 1.0, {"out": 1.0}) == {}
+    # the same steps faster than sound for 0.08 of the 0.1: refused
+    entry = [{"out": 0.5}, {"out": 1.2}] + [{"out": 0.5}] * 20
+    share, mach = cf._supersonic_entry(times, entry, 0.0, 1.0, {"out": 1.0})["out"]
+    assert share == pytest.approx(0.8) and mach == 1.2
+    # one step's spike is not refused, and an outflow without a lasting inflow is not judged
+    entry = [{"out": 0.5}] * 21 + [{"out": 9.0}]
+    assert cf._supersonic_entry(times, entry, 0.0, 1.0, {"out": 1.0}) == {}
+    entry = [{"out": 1.2}] * 22
+    assert cf._supersonic_entry(times, entry, 0.0, 1.0, {}) == {}
+    # two outflows, one bad: only the bad one is returned
+    entry = [{"a": 1.2, "b": 0.3}] * 22
+    assert set(cf._supersonic_entry(times, entry, 0.0, 1.0, {"a": 1.0, "b": 1.0})) == {"a"}

@@ -290,14 +290,34 @@ export function editField(doc,field,raw,{domain=null}={}){
   const comp=component(doc),lm=/^features\[(\d+)\]\.layers\[(\d+)\]\.name$/.exec(field.key),fm=/^features\[(\d+)\]\.name$/.exec(field.key);
   if(lm){const f=comp.features[+lm[1]];if(f.layers.some((l,j)=>j!==+lm[2]&&l.name===text))return {problem:`${text} is already the name of another layer of ${f.name}.`};}
   if(fm&&comp.features.some((f,i)=>i!==+fm[1]&&f.name===text))return {problem:`${text} is already the name of another feature.`};
+  if(fm&&text==='background')return {problem:'background is the name of the region outside the features; a feature takes another name.'};
+  // a name the engine gives to something else: a face tag of the domain, void, the domain; and, for a feature that
+  // is not a layers feature, a named selection or a boundary tag of the component (a layers feature may share a
+  // selection's name: the engine takes that, and such a rename was taken before)
+  if(fm&&(TAGS.has(text)||text==='domain'))return {problem:text==='void'?'void is the name of the empty space the features leave; a feature takes another name.'
+   :text==='domain'?'domain is the name of the component\'s domain; a feature takes another name.'
+   :`${text} is the name of a face of the domain; a feature takes another name.`};
+  if(fm&&comp.features[+fm[1]].type!=='layers'){
+   if(Object.hasOwn(comp.selections||{},text))return {problem:`${text} is already the name of a selection; a feature takes another name.`};
+   if((comp.boundary_tags||[]).some(t=>t?.tag===text))return {problem:`${text} is already the name of a boundary tag; a feature takes another name.`};
+  }
   const out=setField(doc,field.key,text);
-  if(fm)renameControls(out,comp.features[+fm[1]].name,text);          // a mesh control follows its feature's name
+  if(fm){const f=component(out).features[+fm[1]],from=comp.features[+fm[1]].name;
+   if(f.id===from)f.id=text;               // an id written equal to the name (its default) stays so
+   renameControls(out,from,text);          // a mesh control follows its feature's name
+   const told=renameReferences(out,comp,comp.features[+fm[1]],text);   // and so do the boundary and region names that name it
+   if(told)return {doc:out,notice:`${comp.features[+fm[1]].name} renamed ${text}; Undo restores it.${told}`};}
+  if(lm){const f=comp.features[+lm[1]],from=f.layers[+lm[2]].name;renameLayerReferences(out,f,from,text);}
   return {doc:out};
  }
  if(field.kind==='material'){
-  if(text==='')return {doc:setField(doc,field.key,null)};       // void
-  if(!(text in (doc.materials||{})))return {problem:`${text} is not a material of this model (${Object.keys(doc.materials||{}).join(', ')||'none'}).`};
-  return {doc:setField(doc,field.key,text)};
+  if(text!==''&&!(text in (doc.materials||{})))return {problem:`${text} is not a material of this model (${Object.keys(doc.materials||{}).join(', ')||'none'}).`};
+  // a mesh control left selecting nothing (the feature made void, the last part of a material) goes in the same edit
+  const out=setField(doc,field.key,text===''?null:text),left=prunedControls(doc,out);
+  const lead=`${fieldWords(doc,field.key).replace(/ material$/,'')} is ${text===''?'void':text} now`;
+  const shared=layerRegionSplit(doc,out,field.key,text);
+  const notice=shared?`${lead}; Undo restores ${left.gone+left.cut?'them all':'it'}.${prunedText(left)}${shared}`:editedText(lead,left);
+  return notice?{doc:out,notice}:{doc:out};
  }
  return {problem:'This field cannot be edited here.'};
 }
@@ -409,49 +429,325 @@ export function duplicateFeature(doc,i){
  const out=copy(doc),comp=component(out),f=copy(comp.features[i]);
  f.name=uniqueName(comp,f.name);comp.features.splice(i+1,0,f);return out;
 }
+/** A select (one region expression) with each part passed through fn: a part is a name, {"feature": id} or
+ * {"material": name}; fn gives the part, its replacement or undefined for a part taken out. Inside {"any": [...]}, at
+ * any depth, only the parts taken out go; undefined when nothing is left; the select itself when nothing changed. */
+function mapSelect(s,fn){
+ if(!s||typeof s!=='object'||Array.isArray(s)||Object.keys(s).length!==1||!Array.isArray(s.any))return fn(s);
+ const parts=s.any.map(part=>mapSelect(part,fn));
+ if(parts.every((part,k)=>part===s.any[k]))return s;
+ const kept=parts.filter(part=>part!==undefined);return kept.length?{any:kept}:undefined;
+}
 /** A mesh control's select (one region expression) with feature `from` renamed to `to`, or taken out when `to` is
  * null: its name ("via", or a name under it, "via.z1"), {"feature": name}, and either of them in {"any": [...]}, at any
  * depth. undefined when nothing is left; the select itself when it does not name the feature. */
 function reselect(s,from,to){
- if(typeof s==='string')return s===from||s.startsWith(`${from}.`)?(to===null?undefined:to+s.slice(from.length)):s;
- if(!s||typeof s!=='object'||Array.isArray(s)||Object.keys(s).length!==1)return s;
- if(s.feature===from)return to===null?undefined:{feature:to};
- if(!Array.isArray(s.any))return s;
- const parts=s.any.map(part=>reselect(part,from,to));
- if(parts.every((part,k)=>part===s.any[k]))return s;
- const kept=parts.filter(part=>part!==undefined);return kept.length?{any:kept}:undefined;
+ return mapSelect(s,part=>{
+  if(typeof part==='string')return part===from||part.startsWith(`${from}.`)?(to===null?undefined:to+part.slice(from.length)):part;
+  if(part&&typeof part==='object'&&!Array.isArray(part)&&Object.keys(part).length===1&&part.feature===from)return to===null?undefined:{feature:to};
+  return part;
+ });
+}
+/** What a component's regions answer to: the features that are not all void (by name and id; a layers feature with
+ * one layer of a material), the region names (a feature's `region`, else its name; a layer's `region`, else its
+ * material: layers of one material are one region) and the materials meshed (the background's too). A void feature or
+ * layer (material null) adds none. */
+function meshedNames(comp){
+ const features=new Set(),regions=new Set(),materials=new Set(),known=new Set();
+ const bg=comp.background?.material;if(typeof bg==='string')materials.add(bg);
+ for(const f of comp.features||[]){const ids=[f.name,f.id??f.name];ids.forEach(n=>known.add(n));
+  if(f.type==='layers'){const full=(f.layers||[]).filter(l=>l&&l.material!==null&&l.material!==undefined);
+   if(full.length)ids.forEach(n=>features.add(n));for(const l of full){regions.add(l.region??l.material);materials.add(l.material);}}
+  else if(f.material!==null){ids.forEach(n=>features.add(n));regions.add(f.region??f.name);if(typeof f.material==='string')materials.add(f.material);}}
+ return {features,regions,materials,known,selections:new Set(Object.keys(comp.selections||{}))};
+}
+/** Whether a part of a select finds something in a component (meshedNames): true, false, or null for a part these
+ * rules do not judge (a named selection, a name of no feature or region, any other form). A part that found something
+ * before an edit and does not after it is gone. */
+function partFinds(part,m){
+ if(typeof part==='string'){
+  if(m.selections.has(part))return null;
+  if(m.features.has(part)||m.regions.has(part))return true;
+  const head=part.split('.')[0];
+  return m.known.has(head)?m.features.has(head):null;
+ }
+ if(!part||typeof part!=='object'||Array.isArray(part)||Object.keys(part).length!==1)return null;
+ if(typeof part.feature==='string')return m.known.has(part.feature)?m.features.has(part.feature):null;
+ if(typeof part.material==='string')return m.materials.has(part.material);
+ return null;
+}
+/** In place: the parts of out's mesh.controls entries that found a region in `before` (a feature, a layers region
+ * named by its material, {"material": name}) and find none in out go, as the engine refuses an entry that selects
+ * nothing; a material changed is not followed. {gone, cut, names}: the entries gone, those kept for their other
+ * parts, and the names (the material, the region or the feature) that are left with nothing. */
+function prunedControls(before,out){
+ const mesh=out.mesh;if(!mesh||!Array.isArray(mesh.controls))return {gone:0,cut:0,names:[]};
+ const was=meshedNames(component(before)),now=meshedNames(component(out)),names=[];
+ const lost=part=>{if(partFinds(part,was)!==true||partFinds(part,now)===true)return false;
+  const name=typeof part==='string'?part:part.feature??part.material;if(!names.includes(name))names.push(name);return true;};
+ const kept=[];let cut=0;
+ for(const c of mesh.controls){
+  if(!c||typeof c!=='object'||!('select' in c)){kept.push(c);continue;}
+  const left=mapSelect(c.select,part=>lost(part)?undefined:part);
+  if(left===c.select)kept.push(c);else if(left!==undefined){kept.push({...c,select:left});cut++;}
+ }
+ const gone=mesh.controls.length-kept.length;
+ if(gone||cut){if(kept.length)mesh.controls=kept;else delete mesh.controls;}
+ return {gone,cut,names};
+}
+/** The sentences of the mesh controls an edit took along because what they selected is gone ({gone, cut, names}):
+ * "The mesh control that selected Cu went too: nothing of Cu is left." */
+function prunedText({gone,cut,names}){
+ let text='';
+ if(gone)text+=` ${gone===1?'The mesh control':`The ${gone} mesh controls`} that selected ${listed(names)} went too: nothing of ${names.length===1?names[0]:'them'} is left.`;
+ if(cut)text+=` ${cut===1?'One mesh control stays':`${cut} mesh controls stay`} for the other parts selected with ${names.length===1?names[0]:'them'}.`;
+ return text;
 }
 /** A component the engine meshes by meshine.extrude: one layers feature, not a guide with a matched layer. It takes
  * no mesh.controls entry (thermal3d.refuse_extrude_controls). */
 const lonelyLayers=(doc,comp)=>comp.features.length===1&&comp.features[0].type==='layers'
  &&!Object.values(doc.physics||{}).some(p=>p&&p.pml&&p.pml.pml_thickness&&Object.keys(p.pml.pml_thickness).length);
 /** Feature i deleted from doc, with the mesh.controls entries that select it and, when only a layers feature is left,
- * every other entry (that route refuses each one by name): {doc, own, rest, cut}, the entries gone for each reason and
- * those kept for the other parts they select. An empty list takes the key with it. The input is not changed. */
+ * every other entry (that route refuses each one by name): {doc, own, rest, cut, left}, the entries gone for each reason
+ * and those kept for the other parts they select; `left` ({gone, cut, names}) the entries gone or cut because what
+ * else they selected (a material, a layers region) went with the feature. An empty list takes the key with it. The
+ * input is not changed. */
 export function featureDeletion(doc,i){
  const out=copy(doc),comp=component(out),[gone]=comp.features.splice(i,1),mesh=out.mesh;
- if(!mesh||!Array.isArray(mesh.controls))return {doc:out,own:0,rest:0,cut:0};
+ if(!mesh||!Array.isArray(mesh.controls))return {doc:out,own:0,rest:0,cut:0,left:{gone:0,cut:0,names:[]}};
  let kept=[],cut=0;
  for(const c of mesh.controls){const left=reselect(c?.select,gone.name,null);
   if(left===c?.select)kept.push(c);else if(left!==undefined){kept.push({...c,select:left});cut++;}}
- const own=mesh.controls.length-kept.length,rest=lonelyLayers(out,comp)?kept.length:0;if(rest){kept=[];cut=0;}
- if(own||rest||cut){if(kept.length)mesh.controls=kept;else delete mesh.controls;}
- return {doc:out,own,rest,cut};
+ const own=mesh.controls.length-kept.length;
+ if(own||cut){if(kept.length)mesh.controls=kept;else delete mesh.controls;}
+ const left=prunedControls(doc,out);
+ const rest=lonelyLayers(out,comp)&&Array.isArray(mesh.controls)?mesh.controls.length:0;
+ if(rest){delete mesh.controls;cut=0;left.cut=0;}
+ return {doc:out,own,rest,cut,left};
 }
 /** In place: the mesh.controls entries of doc that select feature `from` select `to` instead. */
 function renameControls(doc,from,to){
  if(from===to||!Array.isArray(doc.mesh?.controls))return;
  for(const c of doc.mesh.controls)if(c&&typeof c==='object'&&'select' in c)c.select=reselect(c.select,from,to);
 }
+// Where a reader takes a face or region name: the paths under a physics entry (of any type that has them), in
+// slot_table.json's syntax. "x.*" is a map whose keys are names; "x[]" and "x.y" hold names as string values. A map
+// keyed by the physics' own items (a motion, a coil, a contact, a bolt, a load case, ...) is walked through, its keys
+// left as they are. The list was derived from slot_table.json and the readers (each key or string of the shipped 3D
+// examples replaced by an unknown name, and the reader's refusal read); studio_model3d_rename_slots.cjs fails when a
+// 3D slot of the table is neither here nor in its commented exclusions. A name elsewhere is left as it was: the
+// engine then refuses it by name, where a wrong rename would change the answer.
+export const NAME_PATHS=Object.freeze([
+ // maps keyed by boundary names
+ 'prescribed_temperature.*','convection.*','radiation.*','enclosure_radiation.*','natural_convection.*','inward_heat_flux.*',
+ 'supports.*','prescribed_displacement.*','traction.*','gauge_pressure.*','prestress_supports.*','prestress_displacement.*',
+ 'harmonic_load.gauge_pressure.*','harmonic_load.traction.*','static_load.convection.*','static_load.gauge_pressure.*',
+ 'static_load.inward_heat_flux.*','static_load.prescribed_temperature.*','static_load.traction.*',
+ 'load_cases.*.gauge_pressure.*','load_cases.*.prescribed_displacement.*','load_cases.*.traction.*',
+ 'load_path.prescribed_displacement.*','load_pattern.*','control_pattern.*','wheel_traction.*',
+ 'prescribed_velocity.*','flow.prescribed_velocity.*','flow.traction.*','prescribed_electric_potential.*',
+ 'electric_potential.*','surface_charge_density.*','inward_current.*','prescribed_relative_humidity.*',
+ 'prescribed_acoustic_pressure.*','outward_normal_velocity.*','specific_acoustic_impedance.*','frame_mounting.*',
+ 'wall_sheet_conductance.*','wall_actions.*','boundary.electrical_conductivity.*',
+ // maps keyed by region names
+ 'heat_source_density.*','static_load.heat_source_density.*','material_axes.*','initial_temperature.*',
+ 'initial_velocity.*','initial_displacement.*','narrow_ducts.*','porous_regions.*',
+ // string values that are boundary or region names
+ 'conductors.*.region','conductors.*.terminals[]','motion.*.region','flux_walls[]','magnetic_walls[]','ports[]',
+ 'absorbing[]','absorption.at','acoustic_screens.*.between[]','bonded_sheets.*.between[]','perforated_plates.*.between[]',
+ 'contact.*.between[]','contact.*.boundary','contact.*.master','contact.*.slave','external_resistor.boundaries[]',
+ 'bolts.*.between[]','joints.*.between[]','connections.links.*.boundaries[]',
+ 'capacitance_matrix.ground[]','admittance_matrix.ground[]','floating_electrodes[]','floating_electrodes[][]',
+ 'ground_electrodes[]','terminal_electrode','velocity_symmetry[]','initial_cracks[].lower_region',
+ 'initial_cracks[].upper_region','interface.lower_regions[]','interface.upper_regions[]','inputs.*.boundary',
+ 'inputs.*.region','outputs.*.boundary','outputs.*.region','interfaces.*.boundary']);
+const pathSegments=p=>p.match(/\[\]|[^.[\]]+/g);
+// The maps of NAME_PATHS keyed by region names whose values hold per region (a density, an initial field, an
+// orientation, a region's own settings): one value at two names means the same in each region, so a region name
+// that two regions shared can be split into both names with no change of the answer.
+const REGION_MAPS=Object.freeze(['heat_source_density','static_load.heat_source_density','material_axes',
+ 'initial_temperature','initial_velocity','initial_displacement','narrow_ducts','porous_regions']);
+// The REGION_MAPS whose values belong to the region's material (a porous frame, a narrow duct's gas, the axes of an
+// anisotropic record): a layer that changes its material does not take them to its new region name.
+const MATERIAL_MAPS=Object.freeze(['material_axes','narrow_ducts','porous_regions']);
+// The strings of NAME_PATHS that name a region: one string cannot name two, so these are told, not split.
+const REGION_STRINGS=Object.freeze(['conductors.*.region','motion.*.region','initial_cracks[].lower_region',
+ 'initial_cracks[].upper_region','interface.lower_regions[]','interface.upper_regions[]','inputs.*.region','outputs.*.region']);
+/** The region names of comp, but for feature `f` (and, in a layers feature, for its layer `skip`): each layer's region
+ * (its own, else its material), each other feature's region (its own, else its name), and the background. */
+function regionNamesBut(comp,f,skip=null){
+ const out=new Set(['background']);
+ for(const g of comp.features||[]){
+  if(g.type==='layers'){for(const l of g.layers||[])if(l!==skip){const r=l?.region??l?.material;if(typeof r==='string')out.add(r);}continue;}
+  if(g!==f)out.add(g.region??g.name);
+ }
+ return out;
+}
+/** In place: every REGION_MAPS entry of doc's physics at region name `from` is given to `to` too, with the same value
+ * (a key `to` already there is left and listed in `kept`); the REGION_STRINGS that name `from` are listed in `told`.
+ * Returns {split, kept, told} as "<map> <name>" and "<path>" words. */
+function splitRegion(doc,from,to,maps=REGION_MAPS){
+ const split=[],kept=[],told=[];
+ for(const [k,entry] of Object.entries(doc.physics||{})){
+  if(!entry||typeof entry!=='object'||Array.isArray(entry))continue;
+  for(const path of maps){
+   const segs=path.split('.');let at=entry;for(const s of segs)at=at&&typeof at==='object'?at[s]:undefined;
+   if(!at||typeof at!=='object'||Array.isArray(at)||!Object.hasOwn(at,from))continue;
+   if(Object.hasOwn(at,to)){if(JSON.stringify(at[to])!==JSON.stringify(at[from]))kept.push(`${path} ${to}`);continue;}
+   at[to]=JSON.parse(JSON.stringify(at[from]));split.push(path);
+  }
+  for(const path of REGION_STRINGS){
+   const segs=pathSegments(path);
+   const walk=(x,i,where)=>{
+    if(i===segs.length){if(x===from)told.push(`${k}.${where}`);return;}
+    const s=segs[i];
+    if(s==='[]'){if(Array.isArray(x))x.forEach((v,j)=>walk(v,i+1,`${where}[${j}]`));return;}
+    if(!x||typeof x!=='object'||Array.isArray(x))return;
+    if(s==='*'){for(const [n,v] of Object.entries(x))walk(v,i+1,where?`${where}.${n}`:n);return;}
+    if(Object.hasOwn(x,s))walk(x[s],i+1,where?`${where}.${s}`:s);
+   };
+   walk(entry,0,'');
+  }
+ }
+ return {split,kept,told};
+}
+/** In place on out (doc after a layer's material edit): a layer whose region is its material moves from region
+ * `from` (the old material) to the new one. When another region still has the name `from`, the per-region values of
+ * `from` no longer reach the layer: they are given to the new region name too when no other region has that name (a
+ * region of its own, as `from` was); when the new name is another region's (the layer merges with it) or void, they
+ * are not, and the notice says so. "" when the layer did not share its region. */
+function layerRegionSplit(doc,out,key,text){
+ const m=/^features\[(\d+)\]\.layers\[(\d+)\]\.material$/.exec(key);if(!m)return '';
+ const comp=component(doc),f=comp.features[+m[1]],layer=f?.layers?.[+m[2]];
+ if(!layer||layer.region!==undefined||typeof layer.material!=='string')return '';
+ const from=layer.material,others=regionNamesBut(comp,f,layer);
+ for(const l of f.layers)if(l!==layer){const r=l?.region??l?.material;if(typeof r==='string')others.add(r);}
+ if(!others.has(from)||from===text)return '';
+ const who=`the layer ${layer.name} and another region`;
+ if(text!==''&&!others.has(text)){
+  // the values of the old material's region that belong to that material (MATERIAL_MAPS) stay with it: the new
+  // material is another one, and they are told instead
+  const moved=splitRegion(out,from,text,REGION_MAPS.filter(p=>!MATERIAL_MAPS.includes(p))),own=regionValues(out,from,MATERIAL_MAPS);
+  return splitText(from,text,who,moved)+(own.length?` ${listed(own)} of ${from} ${own.length===1?'belongs':'belong'} to ${from}'s material and no longer ${own.length===1?'reaches':'reach'} the layer ${layer.name}, which is ${text} now.`:'');
+ }
+ const {told}=splitRegion(JSON.parse(JSON.stringify(out)),from,'\u0000'),maps=regionValues(out,from);
+ if(!maps.length&&!told.length)return '';
+ return ` ${listed([...maps,...told])} of ${from} no longer reach${maps.length+told.length===1?'es':''} the layer ${layer.name}: ${text===''?'a void layer takes none':`${text} is another region's name, and giving it those values would change that region`}.`;
+}
+/** The REGION_MAPS of doc's physics that hold region name `name`. */
+function regionValues(doc,name,maps=REGION_MAPS){
+ const out=[];
+ for(const entry of Object.values(doc.physics||{})){if(!entry||typeof entry!=='object'||Array.isArray(entry))continue;
+  for(const path of maps){let at=entry;for(const s of path.split('.'))at=at&&typeof at==='object'?at[s]:undefined;
+   if(at&&typeof at==='object'&&!Array.isArray(at)&&Object.hasOwn(at,name))out.push(path);}}
+ return [...new Set(out)];
+}
+/** The words of a region name that two regions shared and that an edit split: "" when nothing was split or told. */
+function splitText(from,to,who,{split,kept,told}){
+ let text='';
+ if(split.length)text+=` ${listed([...new Set(split)])} of ${from} now also name${split.length===1?'s':''} ${to}, with the same value${split.length===1?'':'s'}: ${from} named ${who} together.`;
+ if(kept.length)text+=` ${listed(kept)} already had ${kept.length===1?'a value':'values'} of ${to}, kept as ${kept.length===1?'it was':'they were'}: ${to} does not take the values of ${from}.`;
+ if(told.length)text+=` ${listed(told)} still name${told.length===1?'s':''} ${from}, which no longer holds ${to}: change ${told.length===1?'it':'them'} if ${to} belongs there.`;
+ return text;
+}
+/** x with the names at path segments segs renamed by fn: a map's keys at a last "*" (a key whose new name another key
+ * already has stays), the strings at a last "[]" or key; anything of another shape is left as it is. */
+function renamedAt(x,segs,fn){
+ if(!segs.length)return typeof x==='string'?fn(x):x;
+ const [s,...rest]=segs;
+ if(s==='[]')return Array.isArray(x)?x.map(v=>renamedAt(v,rest,fn)):x;
+ if(!x||typeof x!=='object'||Array.isArray(x))return x;
+ if(s!=='*')return Object.hasOwn(x,s)?{...x,[s]:renamedAt(x[s],rest,fn)}:x;
+ const out={};
+ for(const [k,v] of Object.entries(x)){const key=rest.length?k:fn(k);
+  if(key!==k&&Object.hasOwn(x,key))out[k]=v;else out[key]=rest.length?renamedAt(v,rest,fn):v;}
+ return out;
+}
+/** A selector (a named selection's region or boundary, a boundary tag's select) with its names renamed: a string,
+ * and the parts of {"any"}, {"of"}, {"between"} and {"provenance"}; {"feature": id} by renameId; a material stays. */
+function renamedSelector(e,fn,renameId){
+ if(typeof e==='string')return fn(e);
+ if(Array.isArray(e))return e.map(v=>renamedSelector(v,fn,renameId));
+ if(!e||typeof e!=='object')return e;
+ const out={};
+ for(const [k,v] of Object.entries(e))out[k]=k==='material'?v:k==='feature'?(typeof v==='string'?renameId(v):v)
+  :k==='between'&&Array.isArray(v)?v.map(s=>s==='exterior'?s:renamedSelector(s,fn,renameId)):renamedSelector(v,fn,renameId);
+ return out;
+}
+// The face tags of a component: the domain's sides, the extrude route's footprint sides, and void.
+const TAGS=new Set(['x0','x1','y0','y1','z0','z1','left','right','bottom','top','void']);
+/** The names other than feature f's own that a plain name can mean in comp: the named selections, the regions of the
+ * other features and of every layer (a layer's region, else its material), the background, the face tags and the
+ * other features' ids. */
+function otherNames(comp,f){
+ const out=new Set(['background',...TAGS,...Object.keys(comp.selections||{})]);
+ for(const e of comp.boundary_tags||[])if(typeof e?.tag==='string')out.add(e.tag);
+ for(const g of comp.features||[]){
+  if(g.type==='layers')for(const l of g.layers||[]){const r=l?.region??l?.material;if(typeof r==='string')out.add(r);}
+  if(g===f)continue;
+  out.add(g.id??g.name);if(g.type!=='layers')out.add(g.region??g.name);
+ }
+ return out;
+}
+/** In place: the names of feature f (as it was; comp the component before the edit) in doc's named selections,
+ * boundary tags and physics entries follow its new name `to`: its name and the names under it ("via.z1" becomes
+ * "post.z1"; a layers side face "stack.oxide.via.x0" too), at the places NAME_PATHS lists and in the selectors. A name
+ * that only shares its start ("via_2") is not the feature's. The names under a feature follow its id, so they stay
+ * when it has an id of its own. A plain "via" follows only when it means the feature alone: it stays when neither its
+ * id nor its region followed, and when "via" or the new name is also a selection, a region, a layer's region
+ * (a layers feature "silicon" over a layer of silicon), a tag or another feature's id, as it then means that. */
+function renameReferences(doc,comp,f,to){
+ const from=f.name;if(from===to)return;
+ const others=otherNames(comp,f),idFollows=f.id===undefined||f.id===from;
+ const plain=(f.region===undefined||idFollows&&f.region!==from)&&!others.has(from)&&!others.has(to);
+ const layered=new Map(comp.features.filter(g=>g.type==='layers').map(g=>[g.id??g.name,new Set((g.layers||[]).map(l=>l.name))]));
+ const rename=n=>{
+  if(n===from)return plain?to:n;
+  if(!idFollows)return n;
+  if(n.startsWith(`${from}.`))return to+n.slice(from.length);
+  const p=n.split('.');        // <layers id>.<layer>.<footprint feature id>.<part>
+  if(p.length>3&&p[2]===from&&layered.get(p[0])?.has(p[1])){p[2]=to;return p.join('.');}
+  return n;
+ };
+ renameNames(doc,rename,n=>idFollows&&n===from?to:n);
+ // a region name the feature shared with another region (a box "SiO2" beside a layer of SiO2) stays, as it names both;
+ // its per-region values are given to the new name too, so the renamed feature keeps what it had
+ const own=f.type!=='layers'&&(f.region??f.name)===from,regions=regionNamesBut(comp,f);
+ if(!own||!regions.has(from)||regions.has(to))return '';
+ return splitText(from,to,`${to} and another region`,splitRegion(doc,from,to));
+}
+/** In place: fn (and renameId for {"feature": id}) applied to doc's names in its named selections, boundary tags
+ * and physics entries (NAME_PATHS); `controls` adds the mesh.controls selects. */
+function renameNames(doc,fn,renameId,controls=false){
+ const c=component(doc);
+ for(const [n,sel] of Object.entries(c.selections||{}))
+  if(sel&&typeof sel==='object')c.selections[n]=renamedSelector(sel,fn,renameId);
+ for(const e of c.boundary_tags||[])if(e&&typeof e==='object'&&'select' in e)e.select=renamedSelector(e.select,fn,renameId);
+ if(controls&&Array.isArray(doc.mesh?.controls))
+  for(const e of doc.mesh.controls)if(e&&typeof e==='object'&&'select' in e)e.select=renamedSelector(e.select,fn,renameId);
+ for(const [k,entry] of Object.entries(doc.physics||{})){
+  if(!entry||typeof entry!=='object'||Array.isArray(entry))continue;
+  let out=entry;for(const p of NAME_PATHS)out=renamedAt(out,pathSegments(p),fn);
+  doc.physics[k]=out;
+ }
+}
+/** In place: the names under layer `from` of layers feature f follow its new name `to`: "stack.sub" and the names
+ * under it ("stack.sub.x0", a side face "stack.sub.via.x0"; the feature's id leads them), wherever renameNames looks
+ * and in mesh.controls. The layer's region (its own, else its material) is not its name and stays. */
+function renameLayerReferences(doc,f,from,to){
+ if(from===to)return;
+ const head=`${f.id??f.name}.${from}`,now=`${f.id??f.name}.${to}`;
+ renameNames(doc,n=>n===head||n.startsWith(`${head}.`)?now+n.slice(head.length):n,n=>n,true);
+}
 /** The notice after deleting feature i of doc: "via deleted; Undo restores it.", and what went with it:
  * "via deleted, and its mesh control with it; Undo restores both." */
 export function deletedText(doc,i){
- const name=component(doc).features[i].name,{own,rest,cut}=featureDeletion(doc,i),total=own+rest+cut;
+ const name=component(doc).features[i].name,{own,rest,cut,left}=featureDeletion(doc,i),total=own+rest+cut+left.gone+left.cut;
  if(!total)return `${name} deleted; Undo restores it.`;
  let text=`${name} deleted${own?(own===1?', and its mesh control with it':`, and its ${own} mesh controls with it`):''}; Undo restores ${total===1?'both':'them all'}.`;
  if(rest)text+=` ${rest===1?'The other mesh control went':`The other ${rest} mesh controls went`} too: a component that holds only a layers feature takes no mesh control.`;
  if(cut)text+=` ${cut===1?'One mesh control stays':`${cut} mesh controls stay`} for the other parts selected with it.`;
- return text;
+ return text+prunedText(left);
 }
 /** Add a layer row at the top of layers feature i (1 to 32 rows). */
 export function addLayer(doc,i){
@@ -460,11 +756,25 @@ export function addLayer(doc,i){
  const taken=new Set(f.layers.map(l=>l.name));let name='layer',k=2;while(taken.has(name))name=`layer_${k++}`;
  const last=f.layers.at(-1);f.layers.push({name,thickness:typeof last?.thickness==='number'?last.thickness:1,material:last?.material??null});return out;
 }
-/** Remove layer row j of layers feature i (at least one stays). */
-export function removeLayer(doc,i,j){
+/** Layer row j of layers feature i removed (at least one stays), with the mesh.controls entries left selecting
+ * nothing (a layers region whose material no other layer or feature has, {"material": name}): {doc, left}. */
+export function layerRemoval(doc,i,j){
  const out=copy(doc),f=component(out).features[i];
  if(f.layers.length<=1)fail('A layers feature holds 1 to 32 layers.');
- f.layers.splice(j,1);return out;
+ f.layers.splice(j,1);return {doc:out,left:prunedControls(doc,out)};
+}
+/** Remove layer row j of layers feature i (at least one stays). */
+export function removeLayer(doc,i,j){return layerRemoval(doc,i,j).doc;}
+/** The notice after removing layer j of layers feature i when mesh controls went with it, else null:
+ * "stack.oxide removed; Undo restores both. The mesh control that selected SiO2 went too: nothing of SiO2 is left." */
+export function removedLayerText(doc,i,j){
+ const f=component(doc).features[i],{left}=layerRemoval(doc,i,j);
+ return editedText(`${f.name}.${f.layers[j].name} removed`,left);
+}
+/** The notice of an edit that took mesh controls along ({gone, cut, names}), or null when it took none. */
+function editedText(lead,left){
+ const total=left.gone+left.cut;
+ return total?`${lead}; Undo restores ${total===1?'both':'them all'}.${prunedText(left)}`:null;
 }
 /** Delete feature i (Undo restores it). */
 export function deleteFeature(doc,i){return featureDeletion(doc,i).doc;}
@@ -1459,14 +1769,16 @@ export function reachedSelections(comp,name){
 }
 /** The heat entry's maps keyed by boundary names. */
 const BOUNDARY_MAPS=['prescribed_temperature','inward_heat_flux','convection'];
-/** What names a selection: another selection of its component ("selection lid"), or a key of a boundary-name map of the
+/** What names a selection: another selection of its component ("selection lid"), a key of a boundary-name map of the
  * heat entry ("physics.heat.prescribed_temperature.lid"; also inward_heat_flux and convection, which thermal.steady3d
- * refuses and thermal.transient3d, joule.steady3d and mechanics.thermoelastic3d take). A region-keyed map
- * (heat_source_density) and any other value equal to the name are not uses. */
+ * refuses and thermal.transient3d, joule.steady3d and mechanics.thermoelastic3d take), or a port of a physics entry
+ * ("physics.guide.ports": a driven guide's ordered list of boundary names). A region-keyed map (heat_source_density)
+ * and any other value equal to the name are not uses. */
 export function selectionUsers(doc,sel){
  const comp=comp0(doc),out=[],h=heatOf(doc);
  for(const [n,s] of Object.entries(comp.selections||{}))if(n!==sel&&namesIn(s).has(sel))out.push(`selection ${n}`);
  for(const map of BOUNDARY_MAPS){const m=h?.[map];if(m&&typeof m==='object'&&Object.hasOwn(m,sel))out.push(`physics.${heatKey(doc)}.${map}.${sel}`);}
+ for(const [k,e] of Object.entries(doc?.physics||{}))if(Array.isArray(e?.ports)&&e.ports.includes(sel))out.push(`physics.${k}.ports`);
  return out;
 }
 const listed=a=>a.length<3?a.join(' and '):`${a.slice(0,-1).join(', ')} and ${a.at(-1)}`;
@@ -1474,6 +1786,38 @@ const listed=a=>a.length<3?a.join(' and '):`${a.slice(0,-1).join(', ')} and ${a.
 export function deleteSelectionProblem(doc,sel){
  const u=selectionUsers(doc,sel);
  return u.length?`${sel} is used by ${listed(u)}; remove ${u.length>1?'those uses':'that use'} first.`:null;
+}
+/** Selection sel deleted from doc with the mesh.controls entries that select it (the engine refuses a select that
+ * names no selection), as they select it by its name alone: {doc, sizes, cut}, the element sizes of the entries gone
+ * (as written) and the number kept for the other parts they select in {"any": [...]}. An empty list takes the key,
+ * and an empty selections map its key. The input is not changed; deleteSelectionProblem says when it is refused. */
+export function selectionDeletion(doc,sel){
+ const out=copy(doc),comp=component(out);
+ if(!comp.selections||!Object.hasOwn(comp.selections,sel))fail(`${sel} is not a selection.`);
+ delete comp.selections[sel];if(!Object.keys(comp.selections).length)delete comp.selections;
+ const mesh=out.mesh,sizes=[];let cut=0;
+ if(mesh&&Array.isArray(mesh.controls)){
+  const kept=[];
+  for(const c of mesh.controls){
+   if(!c||typeof c!=='object'||!('select' in c)){kept.push(c);continue;}
+   const left=mapSelect(c.select,part=>part===sel?undefined:part);
+   if(left===c.select)kept.push(c);else if(left!==undefined){kept.push({...c,select:left});cut++;}else sizes.push(c.element_size);
+  }
+  if(sizes.length||cut){if(kept.length)mesh.controls=kept;else delete mesh.controls;}
+ }
+ return {doc:out,sizes,cut};
+}
+/** Delete selection sel (Undo restores it). */
+export function deleteSelection(doc,sel){return selectionDeletion(doc,sel).doc;}
+/** The notice after deleting selection sel when mesh controls went with it, else null: "cu deleted, and the mesh size
+ * 4 um that selected it; Undo restores both." */
+export function deletedSelectionText(doc,sel){
+ const {sizes,cut}=selectionDeletion(doc,sel),total=sizes.length+cut;
+ if(!total)return null;
+ const shown=sizes.map(v=>String(v??'').trim()||'(no size)');
+ let text=`${sel} deleted${sizes.length?`, and the mesh size${sizes.length===1?'':'s'} ${listed(shown)} that selected it`:''}; Undo restores ${total===1?'both':'them all'}.`;
+ if(cut)text+=` ${cut===1?'One mesh control stays':`${cut} mesh controls stay`} for the other parts selected with it.`;
+ return text;
 }
 /** Y6b (PX2): Add picked face on a boundary selection: {"boundary": name} becomes {"boundary": {"any": [name, ...]}}. */
 export function addFaceToSelection(doc,sel,faceId,view,featureIds,check=null){

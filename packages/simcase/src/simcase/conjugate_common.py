@@ -29,16 +29,21 @@ def solve_heat(solve, category, mesh, **kwargs):
     """(result, what the engine says about a temperature outside its data, or None).
 
     ``category`` is the engine's resolution warning. Its other half, linear elements above cell Peclet number 1, has
-    the kinds' own codes (W-CELL-PECLET-*). Any other Python warning is passed on."""
-    with warnings.catch_warnings(record=True) as caught:
-        warnings.simplefilter("always")
+    the kinds' own codes (W-CELL-PECLET-*). Any other Python warning is passed on. The warnings are taken through the
+    hook of ``engine_warnings``, which keeps the threads of a process apart."""
+    from .engine_warnings import _HOOK
+    caught = []
+    _HOOK.open(lambda message, of, filename, lineno, file=None, line=None: caught.append((message, of, filename, lineno)))
+    try:
         heat = solve(mesh, **kwargs)
+    finally:
+        _HOOK.close()
     outside = None
-    for w in caught:
-        if issubclass(w.category, category):
-            outside = w.message.outside
+    for message, of, filename, lineno in caught:
+        if issubclass(of, category):
+            outside = message.outside
         else:
-            warnings.warn_explicit(w.message, w.category, w.filename, w.lineno)
+            warnings.warn_explicit(message, of, filename, lineno)
     return heat, outside
 
 
@@ -181,9 +186,11 @@ def solid_reactions(mesh, temperature, order, heat_kwargs, fluid_regions, dimens
                            heat_source_density=q, element_order=order, stabilization="none")
         bare = solve(sub, **common_args)
         bare = np.asarray(bare.reaction_heat_rate_per_depth if dimension == 2 else bare.reaction_heat_rate, dtype=float)
-        loaded = solve(sub, **common_args, inward_heat_flux=flux or None, convection=convection or None)
-        loaded = np.asarray(loaded.reaction_heat_rate_per_depth if dimension == 2 else loaded.reaction_heat_rate,
-                            dtype=float)
+        loaded = bare                                                               # without either, the same solve
+        if flux or convection:
+            loaded = solve(sub, **common_args, inward_heat_flux=flux or None, convection=convection or None)
+            loaded = np.asarray(loaded.reaction_heat_rate_per_depth if dimension == 2 else loaded.reaction_heat_rate,
+                                dtype=float)
         yield rname, sub, parent, bare, loaded, q, flux
 
 

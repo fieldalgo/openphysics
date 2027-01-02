@@ -13,6 +13,7 @@ Pre-registered checks (2026-12-20, fixed before implementation; never loosened):
   Three examples raised a TypeError (a complex material value) in ``explain --json`` at that commit; the file records
   the error. Integration change: the complex-value fix of the same batch writes such a value as {"re", "im"}, so these
   three now succeed, with that form and with their enum rows.
+  The row of piezoelectric_bimorph was made again on 2027-01-02: its element_size went from 0.5 to 1 mm, no other row changed.
 """
 import contextlib
 import hashlib

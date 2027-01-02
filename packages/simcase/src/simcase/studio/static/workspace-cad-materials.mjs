@@ -24,6 +24,7 @@ import {mountCoupledResults} from './workspace-cad-coupled-results.mjs';
 import {mountTransfers} from './workspace-cad-transfers.mjs';
 import {isTable,mountTableEditor,TABLE_UNITS} from './workspace-cad-tables.mjs';
 import {unconfirmedRunText} from './workspace-cad-contacts.mjs';
+import {interfaceStateOptions,interfaceLabelWords,notTouchingWords,separatedCoarseWords} from './workspace-cad-contact.mjs';
 import {acceptedWarning} from './workspace-cad-accept.mjs';
 import {cadBodyName,cadFaceLabel} from './workspace-cad-boundaries.mjs';
 import {mountLibraryPicker,libraryProperties} from './workspace-cad-library.mjs';
@@ -328,7 +329,8 @@ export const PHYSICS_LABELS=Object.freeze({
  // version 14: a property's temperature table, set or replaced by a number
  table:(id,key)=>{const [en,ko]=TABLE_WORDS[key]??[key,key];return cadLabel(`Set the ${en} table of ${id}`,`${id}의 ${ko} 표 설정`);},
  untable:(id,key)=>{const [en,ko]=TABLE_WORDS[key]??[key,key];return cadLabel(`Use a number for the ${en} of ${id}`,`${id}의 ${ko}에 수 사용`);},
- interface:([a,b],state)=>cadLabel(`${state==='separated'?'Separate':'Bond'} ${a} and ${b}`,`${a}·${b} ${state==='separated'?'분리':'접합'}`),
+ // version 17 section 11: a pair put in contact says so; bonded and separated read as before
+ interface:(pair,state)=>{const w=interfaceLabelWords(pair,state);return cadLabel(w.en,w.ko);},
 });
 const WHAT={material:{en:'material',ko:'재료'},heat_source_density:{en:'heat source',ko:'열원'},mesh_size:{en:'mesh size',ko:'메시 크기'}};
 
@@ -502,11 +504,12 @@ function interfacesSection(doc,reply,{word,run,ops}){
    item.append(r.unknown?el('span',{},word('contact unknown: the worker could not compute it',
     '접촉 알 수 없음: 작업기가 계산하지 못함'),' · '):`${Number(r.area_mm2.toPrecision(6))} mm² · `);
    const choice=el('select',{'aria-label':word(`State of ${r.bodies.join(' and ')}`,`${r.bodies.join('·')} 상태`)});
-   choice.add(new Option(word('bonded: heat passes','접합: 열이 통함'),'bonded'));choice.add(new Option(word('separated: no heat passes','분리: 열이 통하지 않음'),'separated'));
+   // version 17 section 11.2: contact is offered for a touching pair from version 17; the two others as before
+   for(const o of interfaceStateOptions(doc.version))choice.add(new Option(word(o.en,o.ko),o.value));
    choice.value=r.state;
    choice.onchange=()=>run(()=>ops.setInterfaceState(doc,r.bodies[0],r.bodies[1],choice.value),PHYSICS_LABELS.interface(r.bodies,choice.value));
    item.append(choice);
-  }else item.append(el('span',{},word('separated; the bodies do not touch now, so this has no effect.','분리. 지금은 맞닿지 않아 효과가 없습니다.')));
+  }else{const w=notTouchingWords(r.state);item.append(el('span',{},word(w.en,w.ko)));}
   list.append(item);
  }
  box.append(list);
@@ -672,6 +675,9 @@ function resultsSection(doc,{word,records,settings,state={},runPoint=null,runFre
    table(word('Bodies','바디'),[word('Body','바디'),word('Generated','발생 열'),word('Volume','부피'),word('Temperature','온도')],
     rows.bodies.map(r=>[idText(cadBodyName(current.record.document??doc,r.body)),w(r.generated_w),`${Number(r.volume_mm3.toPrecision(6))} mm³`,`${Number(r.minimum_k.toPrecision(6))}–${Number(r.maximum_k.toPrecision(6))} K`])),
    el('p',{id:'cad-results-balance'},word('Balance','수지')+` ${Number((rows.balance_w??0).toPrecision(3))} W`));
+  // version 17 section 16: a separated pair the mesh does not part on more than 10 % of its touching area
+  for(const w of separatedCoarseWords(current.record,b=>cadBodyName(current.record.document??doc,b))){
+   const p=el('p',{className:'cad-run-separated-coarse validation-warning',role:'note',dataset:{pair:w.pair}});cadText(p,w);box.append(p);}
   // version 16 section 16: the conditions whose meshed amount differs from the asked one by more than 1 %
   mountAmounts(box,current.record,{word,ask:amounts});
   // stage 7c section 1.6: a run started with unconfirmed contact pairs says so
@@ -718,6 +724,9 @@ function resultsSection(doc,{word,records,settings,state={},runPoint=null,runFre
    // version 17 section 13: a current that passes where two conductors have no area in common
    const area=contactAreaText(r,b=>cadBodyName(r.document,b));
    if(area){const p=el('p',{className:'cad-run-contact-area validation-warning',role:'note'});cadText(p,area);d.append(p);}
+   // version 17 section 16: a separated pair the mesh does not part on more than 10 % of its touching area
+   for(const w of separatedCoarseWords(r,b=>cadBodyName(r.document,b))){
+    const p=el('p',{className:'cad-run-separated-coarse validation-warning',role:'note',dataset:{pair:w.pair}});cadText(p,w);d.append(p);}
    // version 17 section 15: a mesh too coarse for the current; of a run opened from a file it comes with the amounts
    if(['cad-electric','cad-joule'].includes(cadResultFamily(r.result)))mountCurrentMesh(d,r,{word,name:b=>cadBodyName(r.document,b)});
    // version 16 section 16: what its conditions asked for and what the mesh gave them, where they differ

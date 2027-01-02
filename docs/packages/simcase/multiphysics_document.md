@@ -86,6 +86,16 @@ document's materials, as written, are checked once more for properties that no o
 electrical conductivity and a plastic's thermal conductivity warns as its `joule.steady2d` document does.
 [Tests](../../../tests/simcase/test_multiphysics_material_pair.py).
 
+Nor can a view see that one of its temperatures does not fit those of the others. So the temperatures of the whole document
+are compared once more (`W-CELSIUS-AS-KELVIN`, by the [rule of a single-physics document](document_format.md#cross-checks-and-the-extent-line)):
+a stress-free temperature of `27 K` beside walls at 300 K warns at its path, once. A part assembled at
+293 K and cooled to 77 K warns too, although it is right: say so with an `accept` beside the value, or `--strict` stops the run.
+
+A heat entry whose solids pass 4000 K leaves the note `I-VERY-HOT`, as the heat document of its own does, with the key of the entry
+whose current heats it (`physics.dc.prescribed_electric_potential`). It comes once, at the heat entry and not again at the structure,
+in a loop, a transient study and a sweep too. `thermal.conjugate2d` and `thermal.conjugate3d` give none, here as alone: check the
+temperature of a cooled part yourself. [Tests](../../../tests/simcase/test_multiphysics_missing_warnings.py).
+
 Physics names are identifiers (letters, digits and `_`). The coupled types are
 `electric.steady2d`, `thermal.steady2d`, `thermal.conjugate2d`, `mechanics.thermoelastic2d` and `em.modes2d` on 2D
 regions, and `electric.steady3d`, `thermal.steady3d`, `thermal.transient3d`, `thermal.conjugate3d` and `mechanics.thermoelastic3d` on one
@@ -193,6 +203,9 @@ Conductors that touch at a point only warn at the electric entry, `W-CONTACT-WIT
 [an electric document of its own](electric_joule.md#conductors-that-meet-at-a-point). So does a current that turns faster than the elements can
 follow, `W-CURRENT-RESOLUTION` ([when](electric_steady3d.md#a-mesh-too-coarse-for-the-current)), in 2D and 3D.
 
+In 3D a heat entry warns with `W-CONTACT-WITHOUT-AREA` too, where bodies pass heat along an edge or at a point only
+([when](thermal_steady3d.md#bodies-that-meet-along-an-edge-or-at-a-point)).
+
 A mesh too coarse for the heat of the current warns at the heat entry, as
 [`joule.steady2d`](thermal_regions2d.md#heat-generated-in-a-thin-layer) warns for its own heat:
 `W-SOURCE-RESOLUTION` at `physics.<heat>.heat_source_density` (`the coupled heat source in region …
@@ -241,6 +254,13 @@ every tetrahedron; nothing is interpolated.
   has, convection and a heat flux: the edges on a face with `radiation`, `natural_convection` or
   `enclosure_radiation` are left out of it, and it is not made where `thermal_conductivity` has a
   value for each direction.
+- Where that check says nothing, the heat entry is solved once more on quadratic elements, as a `thermal.steady3d` document is:
+  `W-HEAT-RESOLUTION` at `physics.<heat>` where the highest or lowest temperature, of the body or of a region, is more than 3.5 % off, as under a
+  small chip on a board that conducts badly. It gives the numbers of the document with the same heat written out. Its
+  [limits](thermal_steady3d.md#mesh-check) are the same: no check with radiation, natural convection or a conductivity by direction
+  (`I-HEAT-RESOLUTION-SKIPPED`), nor above 90,000 tetrahedra (`W-CHECK-FAILED`). `check_resolution: false` in the heat entry turns it
+  off. A loop is checked once, on its last solve. The heat of a [transient study](#a-current-switched-on-and-off) and of a
+  part that a fluid cools are not checked, as alone.
 
 ```sh
 simcase validate examples/simcase/multiphysics_joule_thermoelastic_bar3d.json
@@ -316,7 +336,7 @@ it is solved once, with the temperature the loop ended at. In the document of th
   differs from the heat result's temperature by at most the loop's tolerance.
 - **Warnings** are those of the entries' own kinds and, each of the last solve, those a `joule.steady3d` document of the
   same problem gives for its current and heat together: `W-SOURCE-RESOLUTION`, `W-CONDUCTIVITY-RESOLUTION` and `W-THERMAL-RUNAWAY` (at
-  `physics.<dc>.prescribed_electric_potential`). The last is checked once, when the loop has converged. It is not
+  `physics.<dc>.prescribed_electric_potential`). The heat entry adds `W-HEAT-RESOLUTION`, once. The runaway is checked once, when the loop has converged. It is not
   made with `radiation`, `natural_convection` or `enclosure_radiation`, or with a thermal conductivity by direction.
 
 ### No steady state (thermal runaway)
@@ -533,6 +553,8 @@ shear gives 0.40 µm: four linear tetrahedra through the cover are 19 % too stif
   give the structure [`element_order` 2](#the-structure-on-ten-node-tetrahedra).
 - The structure's summary has `fluid_load`: the force (the sum over every solid, so that opposite walls cancel), its parts from
   the flow's pressure, friction and `system_gauge_pressure`, and the largest change of a passage's width.
+- **A thin wall can buckle** when it is warmed between supports that cannot move. `W-THERMAL-BUCKLING` gives the temperature change at
+  which it does with the fluid's force as it is ([Buckling of a thin part](mechanics_thermoelastic3d.md#buckling-of-a-thin-part)).
 
 Checks P1 to P12, fixed before the code
 ([`tests/simcase/test_multiphysics_fluid_force3d.py`](../../../tests/simcase/test_multiphysics_fluid_force3d.py),
@@ -579,8 +601,8 @@ cover of the water channel above lifts by 0.40 µm in place of 0.33 µm, as beam
   seven times as large at the same size.
 - **The force of a fluid** is given at the corners and the midpoints of the faces, as the flow's own quadratic velocity has it.
 - **Cost.** A ten-node mesh has six to eight times the unknowns of its vertices. The limit is 820,000 displacement unknowns, as in
-  the kind's own documents ([size](mechanics_thermoelastic3d.md#limitations)); a larger mesh is refused (`E-MESH-COUNT`) when the
-  structure's turn comes, after the heat and the flow have been solved. Time and peak memory of whole runs of the strip of T5 (one thread):
+  the kind's own documents ([size](mechanics_thermoelastic3d.md#limitations)); a larger mesh is refused (`E-MESH-COUNT`) as soon as it is
+  made, [before the heat and the flow are solved](#solve-order-and-loops). Time and peak memory of whole runs of the strip of T5 (one thread):
 
 | Mesh | Structure | Unknowns | Whole run | Of it the structure | Peak memory | Deflection, of 27-node hexahedra |
 |---|---|---|---|---|---|---|
@@ -681,6 +703,8 @@ values of `plane`, plane stress first:
   stress with it. The 4.2 % of T9 is the difference between the 2D and the 3D mesh, not their error. The heat entry warns of such an inlet in T10
   (`W-INLET-TEMPERATURE`), and a second mesh is no reason to accept that. **In T9, whose water enters through a `traction`, it says nothing at 0.25 mm**, and
   `W-INLET-CONDUCTION` comes from 0.125 mm on.
+- **Which value to want:** the 46.6 K is the limit of the problem as written, not the rise of a real part, whose water does not meet the heated plate at a fixed
+  300 K. The part of T9 in 3D with 3 mm of empty channel before the plate rises by 63.5 and 63.6 K at 0.25 and 0.125 mm, and it settles. A finer mesh of the document as written moves away from that.
 
 Documents without this link keep every byte: eleven shipped examples of conjugate heat, flow, species transport, the 2D and 3D chains and heat to optical modes,
 44 files before and after.
@@ -811,7 +835,9 @@ What [a conductivity that follows the temperature](#a-conductivity-that-follows-
 `initial_temperature`, `evaluation_temperature`, the loop and its tolerance holds here too. What differs:
 
 - **The flow is solved once.** The fluid's properties do not depend on the temperature, so only the current and the heat are
-  solved again. In the busbar the flow takes 16 s and each further pass 2.5 s.
+  solved again. Nor does the heat matrix change, so it is factored once: the loop holds the factor, if it is of at most 2 GiB, and lets go
+  of it when it ends. The answer is the same byte for byte. In the busbar with elements of 0.35 mm (52,613 unknowns in the heat) the whole
+  run takes 186 s, and each further pass 3.8 s in place of 7.6 s with a factorization in every pass.
 - **Only the conductors' temperature goes back**, cut exactly out of that of all solids; a pad beside them gives none. The coupling's
   record names the conductors under `regions`. The conductivity of a tetrahedron is taken at the mean of its four vertices, also of a
   ten-node temperature.
@@ -949,6 +975,9 @@ stress *may* have been missed; often there is none, and only a run without `stru
 study times hold: an error of long steps is told by `W-TIME-STEP`, and a peak above the estimate of the bound is not told.
 To be sure, leave `structure_time` out.
 
+A thin part that buckles at some study time, kept or not, is told of by `W-THERMAL-BUCKLING` with the time
+([Buckling of a thin part](mechanics_thermoelastic3d.md#buckling-of-a-thin-part)).
+
 How often that fails was measured after a review had found silent misses in the first version: 48 models of three parts with random materials, 21 to 61 times and 200 random choices of 1 to 5
 `structure_time` each ([the model](../../../tests/simcase/transient_chain3d_cases.py)). Of these 9,600 searches the first version missed more than 1 % without a word in 85, this one in none. It
 said in 600 that a larger stress may have been missed; in 547 of them there was none. The stress reached at most 1.3 times the estimate of the bound.
@@ -1059,6 +1088,20 @@ its strongly connected groups, then topological order; among groups that are rea
 whose first physics comes first in the `physics` block goes first, and the members of a group
 keep that order. A group of two or more physics is a cycle.
 
+**What the mesh alone decides is refused before anything is solved.** The entries are meshed first and asked what their
+solve would refuse, and each is solved on that mesh when its turn comes:
+
+- a structure with more displacement unknowns than its limit, or whose supports leave it free to move, in 3D and in 2D;
+- a body of `thermal.steady3d` that nothing holds at a temperature, and a conductor without a potential;
+- a flow or a temperature of `thermal.conjugate3d` above its limit, where a current heats it;
+- a history above its bound in a [transient study](#a-current-switched-on-and-off).
+
+Every point of a sweep does so for itself, and a sweep does not change the mesh, so what one point refuses for its mesh all do.
+No event is given while
+the meshes are made, so a stop that is asked for then, as in Studio, acts when they are ready.
+`simcase validate` makes no mesh and cannot tell of these. What only a solve shows still comes in its turn, such as a system above
+the factoring limit that the iteration does not solve.
+
 A cycle runs only with an accepted loop: an entry of `study.loops` for exactly that group.
 
 ```json
@@ -1144,16 +1187,20 @@ the temperature and the stress of every voltage. Studio does the same on its [sw
   [part that a fluid cools](#a-part-that-a-fluid-cools) are used again when everything they are made from is the same, byte for
   byte, as at the last point: for the mesh the whole text of that physics' entry, geometry, materials and mesh; for the flow its mesh,
   model, viscosity, density, boundary velocities, tractions, body force and the solver's settings. So a voltage or an inlet temperature
-  solves the flow once, and an inlet speed solves it at every point. The swept path itself decides nothing, and what cannot be compared is
+  solves the flow once, and an inlet speed solves it at every point. The factor of that part's heat matrix is used again too, where the matrix, which holds
+  the conductivities, the heat capacity, the velocity and the heat transfer coefficients, is the same byte for byte: a voltage or an inlet temperature changes its
+  right-hand side only. One factor is held, of at most 2 GiB, and it is let go before a flow is solved again. With elements of 0.3 mm in the busbar (81,963 unknowns
+  in the heat) a further point took 17 to 18 s in place of 28 s, its saving included. The swept path itself decides nothing, and what cannot be compared is
   solved again. The warnings of a flow used again are told at every point; its time in the point's `timing` is then near zero.
 - **Several points at once.** `simcase run model.json --workers 2` solves the points in two processes of one BLAS thread each.
   Without it they run one after another, which needs less memory and for a flow that is used again can be as fast, because each process solves
   the flow for itself. The first point runs alone: its peak memory tells how many workers the available memory holds, and
-  a smaller number is said in `log.txt` (where the memory cannot be read, as on macOS and Windows, the number is as asked). A process that ends
+  a smaller number is said in `log.txt` (where the memory cannot be read the number is as asked). A process that ends
   without an answer, or has no memory for its point (`MemoryError`), has it solved once more; if that fails too, the point is `refused` with the words that
   the memory may have been too small and that fewer workers can help.
   The points' arrays and the order in every file do not depend on the number of workers. The `reused` lists and `log.txt` can: which
   physics a process had solved before depends on the points it got. That changes no other file.
+  On macOS the last bits of the arrays can differ: seen there in the temperature of a sweep with a loop, solved with two workers and without.
 - **Threads.** The command line and every worker use one BLAS thread. Python without `workers` uses the threads of its
   environment, and some results, such as optical modes, then differ in their last digits from those of one
   thread. For equal bits set `OPENBLAS_NUM_THREADS=1` before Python starts.

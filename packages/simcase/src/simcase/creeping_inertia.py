@@ -177,7 +177,7 @@ def judge(nodes, cells, edges, velocity, faces, opposite, still, given, density,
     psi = None
     if not leave.given and leave.entering <= RETURNING * (leave.rate + leave.entering):
         psi = _near_end(nodes, cells, faces[still], leave)
-    power, size = flow_inertia(on, velocity, psi, axisymmetric)
+    power, size = flow_inertia(on, velocity, psi, axisymmetric, edges=edges if np.asarray(velocity).shape[1] == 2 else None)
     first = abs(power)
     if not enter.given:
         first = max(first, abs(power - enter.energy - abs(enter.rate) ** 3 / enter.area ** 2 / 2))
@@ -211,8 +211,9 @@ def kept(compute):
             return compute(self)
         except NotJudged as why:
             return {"reason": str(why)}
-        except Exception as exc:                     # noqa: BLE001 - the solve is done; only this check is lost, and the log tells
-            return {"reason": f"the check failed, {type(exc).__name__}: {exc}"}
+        except Exception as exc:                     # noqa: BLE001 - the solve is done; only this check is lost, and it says so
+            return {"reason": f"the check failed, {type(exc).__name__}: {exc}", "failed": f"{type(exc).__name__}"
+                    f"{': ' if str(exc).strip() else ''}{' '.join(str(exc).split())}"}
     return found
 
 
@@ -228,13 +229,20 @@ def conditions(entry, used, materials):
     return float(records[0]["mass_density"])
 
 
-def flag(doc, found, kind) -> None:
-    """``W-CREEPING-INERTIA`` at the physics entry, once; nothing is refused."""
+def flag(doc, found, kind, path=None, note="") -> None:
+    """``W-CREEPING-INERTIA`` at ``path`` (the physics entry by default), once; nothing is refused. ``kind`` is what to take
+    instead, in the document's own keys; ``note`` ends the words (what the number does not judge in that kind)."""
     from physmat.units import Diagnostic
-    path = f"physics.{next(iter(doc.si['physics']))}"
+    path = path or f"physics.{next(iter(doc.si['physics']))}"
+    if found.get("failed"):                          # a lost check says so, once; "not judged" (NotJudged) stays quiet
+        from .diagnostics import report_late
+        report_late(doc, Diagnostic("W-CHECK-FAILED", path, (
+            f"The inertia that creeping flow leaves out was not checked: the check failed ({found['failed']}). The "
+            f"result stands, but whether it matters is not known; compare a run with {kind}")))
+        return
     if not found.get("exceeded") or any(d.code == "W-CREEPING-INERTIA" and d.path == path for d in doc.diagnostics):
         return
     doc.diagnostics.append(Diagnostic("W-CREEPING-INERTIA", path, (
         f"creeping flow leaves out inertia, and here it matters: the {found['quantity']} is likely to be off by more than about 1 %, and by more as the "
         f"speed grows (inertia against friction {found['number']:.3g}, limit {LIMIT:g}). Take {kind}, with the mass_density that the material already "
-        "gives; at a high Reynolds number its steady laminar flow may not converge, or may not be the real one. Peak speeds are not judged")))
+        "gives; at a high Reynolds number its steady laminar flow may not converge, or may not be the real one. Peak speeds are not judged" + note)))

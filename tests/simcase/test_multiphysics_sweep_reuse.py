@@ -8,6 +8,7 @@ Pre-registered checks (docs/packages/simcase/multiphysics_document.md):
 - P1: every point equals the single document, bit for bit, without workers and with 1 or more.
 - P3: what the flow reads makes it solved again, one change at a time; what it does not read does not.
 - P4: the warnings of a flow used again are told at every point, and no later point changes the kept answer.
+- F1 to F4: the factor of the heat matrix is used again where the matrix is the same, byte for byte, and only there.
 - P5: a refused point, a worker that ends, a callback that raises, and a sweep whose process is killed.
 
 The busbar here has elements of 1 mm; the measured checks at the registered sizes are in the docs.
@@ -30,6 +31,7 @@ import pytest
 
 from simcase import Document, _solve_store, conjugate_heat3d, multiphysics, multiphysics_sweep, points
 from simcase.cli import main
+from simcase.reader import display_path
 
 from test_multiphysics_sweep import assert_same, bar, by_hand, read, solved, strip, voltage
 
@@ -255,6 +257,92 @@ def test_p4_a_warning_is_given_with_every_use(hooked):
     assert [str(w) for w in (seen if hooked else [c.message for c in caught])] == ["coarse"] * 3
 
 
+@pytest.fixture
+def factors(monkeypatch):
+    """The heat matrices that were factored."""
+    from galerkin import conjugate_heat3d as engine
+    found, real = [], engine.splu
+    monkeypatch.setattr(engine, "splu", lambda matrix, **options: found.append(matrix) or real(matrix, **options))
+    return found
+
+
+@pytest.mark.parametrize("keys, unit, values, count", [
+    (LEFT, "mV", [1, 2, 3], 1),
+    (["physics", "cooling", "prescribed_temperature", INLET], "K", [300, 310], 1),
+    (["physics", "cooling", "flow", "prescribed_velocity", INLET, 0], "m/s", [0.5, 0.4], 2),
+    (["materials", "copper", "thermal_conductivity"], "W/(m K)", [400, 380], 2),
+    (["materials", "air", "volumetric_heat_capacity"], "J/(m^3 K)", [1100, 1200], 2),
+    (["materials", "copper", "electrical_conductivity"], "S/m", [58000000, 50000000], 1)])
+def test_f1_a_sweep_factors_the_heat_matrix_again_only_when_it_changed(keys, unit, values, count, factors, tmp_path):
+    """Whatever is swept, the last point is that of the document solved alone, bit for bit."""
+    solved(sweep(busbar(), [display_path(keys)], unit, values), tmp_path / "sweep")
+    assert len(factors) == count
+    last = f"{values[-1]} {unit}"
+    if keys[-1] == 0:
+        keys, last = keys[:-1], [last, "0 m/s", "0 m/s"]
+    solved(by_hand(busbar(), keys, last)).save(tmp_path / "alone")
+    assert_same(tmp_path / "alone", tmp_path / "sweep" / f"point_{len(values) - 1:04d}", models=False)
+
+
+def test_f2_a_changed_material_is_never_solved_with_the_matrix_before(factors):
+    """Each value alone, one after the other in one store: a new factor, and the temperature of a run that keeps nothing."""
+    edits = {"copper": lambda t: t["materials"]["copper"].update(thermal_conductivity="380 W/(m K)"),
+             "air": lambda t: t["materials"]["air"].update(thermal_conductivity="0.027 W/(m K)"),
+             "its heat capacity": lambda t: t["materials"]["air"].update(volumetric_heat_capacity="1200 J/(m^3 K)")}
+
+    def temperature(tree):
+        return multiphysics.run(Document.from_dict(tree), verbose=False).results["cooling"].heat.temperature.tobytes()
+    seen = set()
+    store = _solve_store.Store()
+    with _solve_store.using(store):
+        seen.add(temperature(busbar()))
+    for name, edit in edits.items():
+        tree = busbar()
+        edit(tree)
+        factors.clear()
+        with _solve_store.using(store):
+            kept = temperature(tree)
+        assert len(factors) == 1, name
+        assert kept == temperature(tree) and kept not in seen, name
+        seen.add(kept)
+
+
+def test_f3_a_factor_is_let_go_before_a_flow_is_solved_again(monkeypatch):
+    """Not held beside it: the temperature in another flow needs another factor."""
+    store, held = _solve_store.Store(), []
+    monkeypatch.setattr(conjugate_heat3d, "_flow_solver", lambda model: lambda mesh, *, viscosity: held.append(len(store.factors.held)))
+    _solve_store.release()                                      # nothing is kept outside a store
+    with _solve_store.using(store):
+        for viscosity in (1.0, 1.0, 2.0):
+            store.factors.held["conjugate heat"] = (b"", None)
+            conjugate_heat3d.solve_flow("flow.stokes3d", None, {"viscosity": viscosity})
+            held.append(len(store.factors.held))
+    assert held == [0, 0, 1, 0, 0]
+
+
+def test_f4_the_warnings_of_two_heat_solves_at_once_stay_apart():
+    import threading
+    from simcase.conjugate_common import solve_heat
+    shown, meet, out = warnings.showwarning, threading.Barrier(2, timeout=60), {}
+
+    class Outside(UserWarning):
+        def __init__(self, outside):
+            super().__init__(outside)
+            self.outside = outside
+
+    def solve(mesh):
+        meet.wait()
+        warnings.warn(Outside(mesh), stacklevel=1)
+        meet.wait()
+        return mesh
+    threads = [threading.Thread(target=lambda name=name: out.update({name: solve_heat(solve, Outside, name)})) for name in ("a", "b")]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert out == {"a": ("a", "a"), "b": ("b", "b")} and warnings.showwarning is shown
+
+
 def _quiet(folder):
     """A sweep's own files without what depends on which process solved a point before."""
     summary = read(folder / "summary.json")
@@ -432,6 +520,9 @@ if __name__ == "__main__":
     assert len(workers) == 2
 
     def alive(pid):
+        if sys.platform == "win32":                    # there os.kill(pid, 0) asks nothing: it sends Ctrl-C
+            said = subprocess.run(["tasklist", "/NH", "/FI", f"PID eq {pid}"], capture_output=True, text=True, check=True).stdout
+            return str(pid) in said
         try:
             # one that nobody waits for (a container without an init) stays as a zombie
             return Path(f"/proc/{pid}/stat").read_text().rpartition(")")[2].split()[0] != "Z"

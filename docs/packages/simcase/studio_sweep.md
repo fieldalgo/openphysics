@@ -26,7 +26,7 @@ python -m simcase.studio            # then open http://127.0.0.1:8765/sweep, or 
      its table, and the distributions cannot be looked at afterwards. It changes `results.save_fields` in the document and nothing else.
    - **Points at once** is `--workers` of `simcase run`, up to the cores of the computer; the page starts with 1, one point after another. Each point takes its own
      memory. The first point is solved alone, and then only as many are started as the memory holds; the page says so when that is fewer than
-     you chose. On Windows and macOS that memory cannot be measured and the number is as you chose it, so begin with 2.
+     you chose.
 4. **Solve all points.** The line above the table says which point and which physics is being solved. **Stop** ends the
    solve at once; the points already solved stay, and those being solved are dropped. **Solve the remaining
    points** then goes on with the others, in the same sweep, also after Studio was closed during it. What was solved is not solved again, a point that could not be
@@ -54,7 +54,11 @@ Every sweep stays on this computer in a folder of its own, so its results are th
   folder that `OPENPHYSICS_STUDIO_SWEEPS` names. In a sweep's folder, `document.json` is the document as it was solved and
   `result` is what `simcase run` would have written.
 - **How many:** the newest four. A new sweep removes the oldest that is not being solved. **Download what you want to keep**, or press **Remove** to make room:
-  with the distributions kept the arrays of every point are on the disk. The page says how much a sweep takes.
+  with the distributions kept the arrays of every point are on the disk. The page says how much a sweep takes. On Windows a sweep of which
+  another program has a file open is not removed, and the page says so; nothing of it is missing then.
+- **A file open elsewhere:** on Windows a program that has `sweep.csv` open, such as a spreadsheet, keeps it from being brought up to
+  date. The points are solved and saved all the same. If it is still open at the end, the sweep ends with a message that names it, and the
+  whole table is in `sweep.csv.new` beside it.
 - **Studio closed during a sweep:** the solve ends with it. The points solved until then are shown, and the page says why the sweep ended.
   It does not go on by itself: press **Solve the remaining points**.
 

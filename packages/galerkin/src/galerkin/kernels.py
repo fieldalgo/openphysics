@@ -36,6 +36,8 @@ matrices these assembly functions place, for galerkin's own modules.
   SciPy's SuperLU functions ``splu``, ``spilu``, ``spsolve`` and ``factorized``, and ``arpack_inverse`` (the shift or mass
   inverse SciPy's eigs and eigsh would factor themselves), through galerkin's one entry
   (``galerkin.core.solve``), which refuses a structurally singular matrix before SuperLU can end the process on it;
+  ``KeptFactors`` and ``keeping_factors(kept)``, within which a 3D conjugate heat solve uses the last factor again when its
+  matrix is the same byte for byte (``galerkin.core.kept_factor``);
   ``node_factor_counts(graph, points)``, what the Cholesky factor of an elastic matrix will hold, from the pattern of its
   nodes (the package-private ``galerkin._elimination``);
   ``modes_factor_count(graph, points, free=None)``, what ``lowest_modes`` will factor for an elastic solid and on which
@@ -55,6 +57,9 @@ matrices these assembly functions place, for galerkin's own modules.
   ``edge_dof``; the package-private ``galerkin._p2_geometry``);
 - creeping flow: ``flow_inertia(mesh, velocity, weight=None, axisymmetric=False)``, the inertia that a finished Stokes solve left out
   (the package-private ``galerkin._flow_inertia``);
+- the last step of a transient heat run: ``last_step_heat_3d(mesh, ..., linear_heat_source_density)``, its steady ten-node
+  solve with the heat stored over the step as a source linear inside each tetrahedron (the package-private
+  ``galerkin._last_step_heat3d``);
 - transient FSI: ``fsi_sudden_start(first, peak_value, initial=0.0)``, whether an inflow starts suddenly for the time-step check
   (the package-private ``galerkin._fsi_time_step``);
 - the load of a flow on a part: ``wall_force_3d(flow, tag, ...)``, the force of a solved 3D flow on one of its walls at the wall's
@@ -129,6 +134,7 @@ from .assembly import assemble_boundary_mass, assemble_load, assemble_mass, asse
 from .assembly3d import assemble_mass_3d, assemble_stiffness_3d, tet_gradients
 from .core.blas_threads import blas_threads_of_before, one_blas_thread
 from .core.checks import uniform_step
+from .core.kept_factor import KeptFactors, keeping_factors
 from .core.solve import arpack_inverse, factorized, out_of_memory, spd_splu, spilu, splu, spsolve
 from ._elimination import node_factor_counts
 from ._structural_eigen import modes_factor_count
@@ -148,6 +154,7 @@ from ._heat_kernels import dirichlet_from_faces, scalar_boundary_system, source_
 from ._connected_large_deflection import connected_large_deflection
 from ._elasticity3d import NodalLoad
 from ._flow_inertia import flow_inertia
+from ._last_step_heat3d import last_step_heat_3d
 from ._fluid_load3d import WallForce, wall_force_3d
 from ._fsi_time_step import sudden_start as fsi_sudden_start
 from ._p2_geometry import LOCAL_EDGES as p2_local_edges, space as p2_space
@@ -157,6 +164,7 @@ from ._contact_patch import patch_elements
 from ._electrostatics3d_shared import conductors_alone
 from ._face_wrinkling import face_wrinkling
 from ._layer_shear import layer_shear_effect
+from ._thermal_buckling3d import BucklingScreen, BucklingTooLarge, highest_strain, lowest_modulus, thermal_buckling, thin_parts
 from .plate_shell_buckling import buckles_below, estimated_load_factor
 from ._plate_mesh_error import mesh_error as plate_mesh_error, output_error as plate_output_error
 from ._mechanics_kernels import (at_fixed, body_load, check_solution, constitutive, displacement,
@@ -179,6 +187,8 @@ __all__ = [
     # the factor of a symmetric positive definite matrix
     "spd_splu",
     "out_of_memory",
+    "KeptFactors",
+    "keeping_factors",
     "node_factor_counts",
     "modes_factor_count",
     # heat
@@ -186,7 +196,7 @@ __all__ = [
     # quadratic triangles: the numbering of the P2 dofs, and the corners of a triangle's three edges
     "p2_space", "p2_local_edges", "cut_along_interfaces_3d",
     # creeping flow: what it leaves out
-    "flow_inertia", "fsi_sudden_start",
+    "flow_inertia", "fsi_sudden_start", "last_step_heat_3d",
     # the load of a flow on a part
     "WallForce", "wall_force_3d", "NodalLoad",
     # mechanics
@@ -199,6 +209,8 @@ __all__ = [
     "patch_elements",
     # plates and shells: the mesh error estimated from a solve
     "buckles_below", "estimated_load_factor", "conductors_alone", "face_wrinkling", "layer_shear_effect", "plate_mesh_error", "plate_output_error",
+    # heated solids: the thin parts under compression, and the temperature change at which one buckles
+    "BucklingScreen", "BucklingTooLarge", "highest_strain", "lowest_modulus", "thermal_buckling", "thin_parts",
     # solids with links, springs and bolts: the large-deflection check of a linear static solve
     "connected_large_deflection",
     # moving-mesh solves

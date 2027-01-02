@@ -135,6 +135,9 @@ def _structure(doc, v):
         x, y, z = v["loads_n"][load]
         out += [(f"loads_n/{load}/x", x), (f"loads_n/{load}/y", y), (f"loads_n/{load}/z", z)]
     out += [(f"overlaps_mm/{t}", e["max_overlap_mm"]) for t, e in v["overlaps"].items()]
+    # cad_document_v17.md section 11.8: each pair in contact that touches, after the overlaps
+    out += [(f"contacts/{t}/{k}", e[k]) for t, e in v.get("contacts", {}).items()
+            for k in ("normal_force_n", "area_mm2", "max_pressure_pa", "max_gap_mm")]
     for b, e in bodies.items():
         out += [(f"bodies/{b}/{k}", e[k]) for k in ("max_displacement_mm", "max_von_mises_pa", "min_principal_pa",
                                                     "max_principal_pa")]
@@ -218,16 +221,17 @@ def record_summary(record):
 
 
 #: section 10: a summary name's unit from the suffix of its quantity part
-UNITS = (("_ohm", "\u03a9"), ("_mm", "mm"), ("_pa", "Pa"), ("_k", "K"), ("_w", "W"), ("_a", "A"), ("_v", "V"),
+UNITS = (("_mm2", "mm\u00b2"), ("_ohm", "\u03a9"), ("_mm", "mm"), ("_pa", "Pa"), ("_k", "K"), ("_w", "W"), ("_a", "A"), ("_v", "V"),
          ("_n", "N"), ("_j", "J"), ("_hz", "Hz"), ("_kg", "kg"))
 
 
 def summary_unit(name):
     """``cadSummaryUnit``: the unit of a summary name, set by its quantity part, which is the third part of
-    ``bodies/<body>/<quantity>`` and the first part of every other name (``conditions_w/<id>``,
-    ``reactions_n/<support>/x``); None for a name without a known suffix."""
+    ``bodies/<body>/<quantity>`` and of ``contacts/<tag>/<quantity>`` (cad_document_v17.md section 11.8), and the first
+    part of every other name (``conditions_w/<id>``, ``reactions_n/<support>/x``); None for a name without a known
+    suffix."""
     parts = name.split("/")
-    quantity = parts[2] if parts[0] == "bodies" and len(parts) >= 3 else parts[0]
+    quantity = parts[2] if parts[0] in ("bodies", "contacts") and len(parts) >= 3 else parts[0]
     for suffix, unit in UNITS:
         if quantity.endswith(suffix):
             return unit

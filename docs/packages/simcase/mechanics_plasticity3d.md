@@ -248,6 +248,9 @@ Criteria were registered before the implementation (2026-12-23). Tests: `tests/s
 | D8 | the saved files, also those of `simcase run` | arrays and shapes equal | met |
 | D9 | `plasticity_chaboche_cycle`, `plasticity_soil_triaxial` and `plasticity_load_cases` | each below 60 s | 1.2, 0.1 and 2.7 s (one thread) |
 
+The largest equivalent plastic strain of `plasticity_load_cases` stands at the edge of its clamped face, where it grows with the mesh: 0.0039, 0.0045
+and 0.0053 on elements of 5, 4 and 3.3 mm. Its displacements do not change.
+
 The triaxial example ends at the Mohr–Coulomb strength of its confining pressure within 1e-6 (tested).
 
 ## Limitations

@@ -154,6 +154,96 @@ def modes_check(nodes, tets, prescribed, order):
     return dict(fits=False, factor_mb=compact, method="count_failed", reason=answer.get("error", "unknown"))
 
 
+#: cad_document_v17.md section 11.10: a contact solve's peak memory is what the run holds as it begins plus at least
+#: CONTACT_LOW_BYTES per entry counted by ``simcase.modes_factor_counts`` on the mesh with its pairs in contact joined
+#: (the engine's one factor of K + r G^T W^-1 G couples the two sides of a pair as a shared node would), fitted on the
+#: runs of tests/simcase/data/cad_memory_contact.json on the low side, so that no part that fits is refused. The
+#: measured bytes per entry fall as the mesh grows (two blocks: 16.4 at 10.7 million entries to 11.46 at 626 million;
+#: two plates 28.9 to 18.1), toward the 8 of the factor's own numbers; a power law through the blocks' last three gives
+#: about 11.2 at 1.1 billion entries, where a run reaches 12,800 MB (the modes measurements' watchdog), so 11.0 rather
+#: than the smallest measured, rounded down (11.4). The iteration's vectors and the pairs' coupling are inside what is measured, and the watchdog
+#: stays for the rest.
+CONTACT_LOW_BYTES = 11.0
+#: below this many unknowns a contact solve is not counted
+CONTACT_UNCOUNTED = 10_000
+
+
+def contact_mb(counts, held_mb):
+    """The counted peak memory of a contact solve in MB (cad_document_v17.md section 11.10) for the ``counts`` of
+    ``simcase.modes_factor_counts`` on the joined mesh: ``held_mb`` plus ``CONTACT_LOW_BYTES`` per entry."""
+    return float(held_mb) + CONTACT_LOW_BYTES * float(counts["entries"]) / 2**20
+
+
+def contact_check(nodes, cells, source, prescribed):
+    """``{fits, factor_mb, method, unknowns[, counts, reason]}`` before a contact solve factors (cad_document_v17.md
+    section 11.10): ``simcase.modes_factor_counts`` in the referee's child on the mesh of ``nodes`` and ``cells`` with
+    each node taken as its number before the split (``source``), so that the two sides of a pair are one node, under the
+    prescribed components; ``method`` as ``modes_check``'s. A count stopped at its share (``REFEREE_SHARE``) is counted
+    again with all the memory the run has left; one stopped there too is over the limit (``count_capped``, its
+    ``factor_mb`` above the limit), and one that fails otherwise (``count_failed``) fits where the compact bound does,
+    so that every refusal's count is over the limit."""
+    import numpy as np
+    from . import cad_limits, cad_memory
+    unknowns, limit = 3 * len(nodes) - len(prescribed), cad_limits.limit_mb()
+    if unknowns <= CONTACT_UNCOUNTED:
+        return dict(fits=True, factor_mb=0.0, method="small", unknowns=unknowns)
+    joined, number = np.unique(np.asarray(source), return_inverse=True)
+    positions = np.zeros((len(joined), 3))
+    positions[number] = np.asarray(nodes, dtype=float)
+    merged = {(int(number[n]), int(c)) for n, c in prescribed}
+    held = held_nodes(merged)
+    whole = set(held)
+    partly = sorted(3 * n + c for n, c in merged if n not in whole)
+    count = lambda share: run_referee(len(joined), number[np.asarray(cells)], held, share, nodes=positions,  # noqa: E731
+                                      modes=True, components=partly)
+    share, room = int(REFEREE_SHARE * limit), int(limit - cad_memory.resident_mb())
+    answer = count(share)
+    if "capped" in answer and room > share:
+        answer = count(room)            # stopped at its share: counted again with all the memory the run has left
+    if "entries" in answer:
+        need = contact_mb(answer, cad_memory.resident_mb())
+        return dict(fits=need <= limit, factor_mb=need, method="count", counts=answer, unknowns=unknowns)
+    compact = cad_limits.factor_mb_p2(unknowns)
+    if "capped" in answer:              # the count alone outgrew what the run has left: over the limit
+        return dict(fits=False, factor_mb=max(compact, limit + 1.0), method="count_capped", unknowns=unknowns)
+    # not counted for another reason: refused only where the compact bound is over the limit, else the run starts and
+    # the watchdog stays
+    return dict(fits=compact <= limit, factor_mb=compact, method="count_failed", reason=answer.get("error", "unknown"),
+                unknowns=unknowns)
+
+
+#: cad_document_v17.md section 11.10 at order 2 without a factor: the iterative contact solve's peak memory is what the
+#: run holds as it begins plus this many bytes per scalar entry of the ten-node stiffness (``stiffness_entries``), set
+#: to cover every measured run (the count says where a run without a factor fits): with each set's system freed before
+#: the next is built, the two blocks at 55,911, 102,645 and 181,899 unknowns took 86.8, 85.4 and 87.2 per entry
+#: (tests/simcase/data/cad_memory_contact.json), and the engine's own plates of 71,106 tetrahedra (26.1 million
+#: entries): both held, 2,291 MB, about 92 counting their whole peak with what they held; the upper held along z by the
+#: contact alone, 90.2 over the 154 MB it held (peak 2,403 MB); so 95
+CONTACT_ITERATIVE_BYTES = 95.0
+
+
+def stiffness_entries(num_nodes, tets):
+    """The scalar entries of the assembled elastic stiffness of ``tets`` (T, 4 or 10) on ``num_nodes`` nodes: nine for
+    each ordered pair of nodes that share an element, the diagonal included."""
+    import numpy as np
+    t = np.asarray(tets, dtype=np.int64)
+    k = t.shape[1]
+    rows = np.repeat(t, k, axis=1).ravel()
+    cols = np.tile(t, (1, k)).ravel()
+    return 9 * int(len(np.unique(rows * int(num_nodes) + cols)))
+
+
+def contact_iterative_check(num_nodes, tets, unknowns):
+    """``{fits, factor_mb, method "iterative", unknowns, entries}``: the memory of an order 2 contact solve that is not
+    factored (cad_document_v17.md section 11.10), what the run holds now plus ``CONTACT_ITERATIVE_BYTES`` per entry of
+    the ten-node stiffness ``tets`` on ``num_nodes`` nodes (the split mesh's: each body's own)."""
+    from . import cad_limits, cad_memory
+    entries = stiffness_entries(num_nodes, tets)
+    need = float(cad_memory.resident_mb()) + CONTACT_ITERATIVE_BYTES * entries / 2**20
+    return dict(fits=need <= cad_limits.limit_mb(), factor_mb=need, method="iterative", unknowns=int(unknowns),
+                entries=entries)
+
+
 def heat_check_p2(num_nodes, tets, fixed_nodes):
     """``{fits, factor_mb, method[, reason]}`` for the factorization of an order 2 steady heat system, one unknown per
     node of the ten-node mesh (``num_nodes`` nodes, ``tets`` (T, 10), ``fixed_nodes`` those of fixed temperature), as

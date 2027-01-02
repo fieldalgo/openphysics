@@ -4,14 +4,16 @@
 import numpy as np
 
 from galerkin.mesh3d import box_mesh
+from galerkin.quadratic_mesh3d import QuadraticMesh3D
 from galerkin.structural_harmonic3d import solve_structural_harmonic_3d
 from galerkin.structural_modes3d import solve_structural_modes_3d
 
 
-def cantilever_frequency_response(frequency=None, *, refinement=6):
+def cantilever_frequency_response(frequency=None, *, refinement=2):
     """Return the first natural frequency (Hz), solver result and mean downward tip displacement (m)."""
     length, width, thickness = 0.12, 0.018, 0.012  # m
-    mesh = box_mesh(length, width, thickness, 8 * refinement, refinement, refinement)
+    # Ten-node tetrahedra: with linear ones this beam is too stiff in bending (11 % at refinement 6).
+    mesh = QuadraticMesh3D.from_mesh(box_mesh(length, width, thickness, 8 * refinement, refinement, refinement))
     clamp = {(node, axis): 0.0 for node in mesh.boundary["x0"] for axis in range(3)}
     material = dict(youngs_modulus=70e9, poisson_ratio=0.0, mass_density=2700.0,
                     prescribed_displacement=clamp)
@@ -24,8 +26,8 @@ def cantilever_frequency_response(frequency=None, *, refinement=6):
         mesh, **material, frequency=frequency, traction={"x1": (0.0, 0.0, -1.0 / (width * thickness))},
         stiffness_proportional_damping_coefficient=2 * 0.02 / (2 * np.pi * first),
     )
-    # Each tip triangle has the same area. Its mean linear displacement is its vertex average.
-    downward_tip = -response.displacement[:, mesh.tagged_faces["x1"], 2].mean(axis=(1, 2))
+    # Each tip triangle has the same area. Its mean quadratic displacement is that of its three edge midpoints.
+    downward_tip = -response.displacement[:, mesh.tagged_faces["x1"][:, 3:], 2].mean(axis=(1, 2))
     return first, response, downward_tip
 
 

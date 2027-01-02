@@ -364,6 +364,23 @@ def build(root: Path = ROOT) -> dict:
             "shape": SHAPE, "pages": pages}
 
 
+#: what an unmet criterion says in most items, per language: the file leaves it out and ``simcase.result_evidence``
+#: puts it back when it reads the file, so that a reader sees every field (a test compares the two)
+USUAL = {"en": "not documented", "ko": "문서에 없음"}
+
+
+def stored(data: dict) -> str:
+    """The text of the file: ``data`` without the fields of an unmet criterion that have their usual value."""
+    def short(item: dict, language: str) -> dict:
+        usual = {"in_register": True, "remark": False}
+        if item["in_register"]:                                  # an item that no register lists has none of the three
+            usual |= dict.fromkeys(("cause", "next_action", "impact"), USUAL[language])
+        return {key: value for key, value in item.items() if key not in usual or value != usual[key]}
+    pages = {name: {language: {**one, "not_met": [short(item, language) for item in one["not_met"]]}
+                    for language, one in page.items()} for name, page in data["pages"].items()}
+    return dumps({**data, "pages": pages}) + "\n"
+
+
 def dumps(value) -> str:
     """JSON with one row, or one field of an item, on each line, so that a change of the pages is a small diff. Without
     indentation or spaces between values, which were 11 kB of the package."""
@@ -395,7 +412,7 @@ def differences(old, new, where="") -> list[str]:
 def check(root: Path = ROOT, data: Path = DATA) -> list[str]:
     again = f"Run {COMMAND} and commit the file; do not edit it by hand."
     try:
-        new = build(root)
+        new = stored(build(root))
     except Problem as exc:
         return [str(exc), f"Then: {again}"]
     try:
@@ -403,8 +420,8 @@ def check(root: Path = ROOT, data: Path = DATA) -> list[str]:
         old = json.loads(text)
     except (OSError, ValueError) as exc:
         return [f"{data.name} cannot be read ({exc}). {again}"]
-    found = differences(old, new)
-    if not found and text != dumps(new) + "\n":
+    found = differences(old, json.loads(new))
+    if not found and text != new:
         found = [f"{data.name} is not written as the tool writes it"]
     return [*found, f"{data.name} and the documentation disagree. {again}"] if found else []
 
@@ -417,7 +434,7 @@ def main(argv=None) -> int:
     args = parser.parse_args(argv)
     if args.write:
         try:
-            DATA.write_text(dumps(build()) + "\n", encoding="utf-8", newline="\n")
+            DATA.write_text(stored(build()), encoding="utf-8", newline="\n")
         except Problem as exc:
             print(exc)
             return 1

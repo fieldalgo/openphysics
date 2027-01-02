@@ -525,7 +525,7 @@ For a version 6 document the inspector adds these sections under the face list. 
 
 - **Materials** lists each material with its name and thermal conductivity in W/(m·K), edited in place with **Apply**, and the bodies that use it. **Add material** takes a name and a conductivity. **From the library** fills both from a physmat material and lists the other values it adds with them, each with the temperature it stands for and its source, folded under **source:** until clicked; **Add aluminum** (the material's name) beside it adds the material in one click, as **Add material** does. A value from a temperature law (Hust and Lankford for Al and Cu) is evaluated at the temperature you give, 300 K by default, from 1 to 3000 K. A fixed value keeps the temperature its source states, or says that none is stated. Only what physmat holds is offered: its optical and electrical library (SiO2 … Al) and then its thermal and mechanical constants (copper, aluminum, aluminum_6061_t6, structural_steel, dry_air and others), each value with its own source; `aluminum` brings Young's modulus, Poisson's ratio and the expansion coefficient, which `Al` lacks. The properties physmat lacks are named and left unset, with where to type them (the material's row under **Materials**, after **Add material**) and, when Young's modulus or Poisson's ratio is among them, that a structural study needs both; the properties the document version has no field for are not added. A material without a physmat thermal conductivity is not offered (`standard_air` has only a density; `dry_air` is offered). The document keeps the numbers, not their source. The list comes from `GET /api/model3d/cad/materials?temperature_k=300`. **Delete** is refused while a body uses the material (`CAD_FEATURE_IN_USE`, naming the bodies); give them another material first. Renaming a material or the model keeps a result current.
 - **Bodies** lists the bodies of the model with their material, heat source density in W/m³ and mesh size. Tick bodies, then **Set for selected bodies** to give them a material (or none), a heat source density, a mesh size, or to clear the mesh size. Only the fields you fill in change. A body without a material is marked, and **Run steady heat** stays off until every body has one (`CAD_MATERIAL_MISSING`). When a feature edit removes a body, its settings go too, and the note names them; **Undo** brings them back.
-- **Touching bodies** lists each pair of bodies the worker reports as touching, with the contact area. Each pair is **bonded** (heat passes) or **separated** (no heat passes). Bonded is the default and is never written to the file. When the worker cannot compute a contact, the pair shows *contact unknown*; you can still choose its state, and meshing that model is refused with the `contact` reason. Two bodies that face each other closely without touching are refused before meshing and before a steady heat run with the `gap` reason (a stage 8 prototype on the server): the message names the two bodies, the gap, the limit at this mesh size, the two faces and their area, and suggests closing the gap so that the faces touch or a target size below the mesh size used times the gap over the limit (ten times the gap at the current limit). **Select the two faces** beside it selects them in the face list. A stored separated pair whose bodies no longer touch stays listed, without effect.
+- **Touching bodies** lists each pair of bodies the worker reports as touching, with the contact area. Each pair is **bonded** (heat passes) or **separated** (no heat passes), or, in a version 17 model, in **contact**: in a structural study the two bodies press on each other where they touch, slide over each other without friction and part where the load pulls them apart (what the other study kinds do with such a pair is said before their runs, [below](#frictionless-contact-version-17)). Bonded is the default and is never written to the file. When the worker cannot compute a contact, the pair shows *contact unknown*; you can still choose its state, and meshing that model is refused with the `contact` reason. Two bodies that face each other closely without touching are refused before meshing and before a steady heat run with the `gap` reason (a stage 8 prototype on the server): the message names the two bodies, the gap, the limit at this mesh size, the two faces and their area, and suggests closing the gap so that the faces touch or a target size below the mesh size used times the gap over the limit (ten times the gap at the current limit). **Select the two faces** beside it selects them in the face list. A stored separated or contact pair whose bodies no longer touch stays listed, without effect. Where a coarse mesh cannot part a separated pair (its triangles there held to both bodies through a bonded neighbour) on more than 10 % of the pair's touching area, the run still finishes and its result says so in a note, with the pair and that share: there the two bodies are not apart in the run, and a smaller mesh size at the touching faces parts them ([version 17 section 16](cad_document_v17.md)). This holds for the steady heat run and for transient heat, electric, Joule, structural, thermo-structural and natural-frequency studies.
 - **Conditions on selected faces** applies a kind to the faces selected in the view or the face list: **fixed temperature** (K), **convection** (coefficient in W/(m²·K) and ambient temperature in K), **heat flux** into the solid (W/m²), or **mesh size** (in the document unit). A face holds at most one thermal condition and at most one mesh size. If a selected face already has another kind in the same category, Studio names it (`CAD_CONDITION_OVERLAP`) unless **Replace** is ticked. Replace moves the faces into the new condition in one step, and the note names the conditions they left. **Remove selected faces from thermal conditions** and **… from mesh sizes** act on one category only. A thermal kind on a fully covered face is refused before anything is written (`CAD_CONDITION_INTERFACE`).
 - **Covered faces** lists the faces that a touching body covers fully, which cannot hold a thermal condition, and those covered in part, with their exposed area. Faces of the bodies of a *contact unknown* pair show *cover unknown*.
 - **Results** shows the run of the current model: per face (named by its body and in words, as the face list names it, such as *body6 · Enclosure · z high*, with its reference as the cell's title), the heat rate out of the model and its condition by kind and id (*convection (bc8)*), the faces with a condition first and then the insulated ones in one row (*135 insulated faces · insulated · 0 W*, their summed rate), each of them listed under the table in a fold (*The 135 insulated faces*); per thermal condition, its kind, value and heat rate; per touching pair, the heat rate from the first body to the second, its state, the contact area and the mean flux; per body, the heat generated, the volume and the temperature range; and the balance. A face the mesher left without a triangle (a very small face, such as face 1227 of NIST FTC-11) is listed with 0 W and is not drawn; a record is read only when such a face's heat rate, or current, is exactly 0 ([version 16 section 11](cad_document_v16.md)). A condition on such a face is refused after meshing and before the solve, naming the face and the condition (*Face … of condition bc6 gets no triangle in the volume mesh, so the condition would act on nothing. Take the face out of the condition, or mesh with a smaller size.*), with a button that selects the face. A run is current when its document equals the current one, apart from the model and material names, and its run settings equal those shown. A study's run is compared instead with the mesh its study asks for: the study's own mesh fields, and the settings shown for any field it leaves out ([version 15 section 5](cad_document_v15.md)), part by part for a run with several meshes. So a study with its own mesh stays current whatever **Volume mesh** shows, and changing the study's mesh, or a setting it takes from **Volume mesh**, lists it as earlier with *changed: mesh*. A run whose study is gone is compared with the settings shown. Other runs are listed under **Earlier runs**, with what changed: geometry, mesh or physics. Beside **Run steady heat**, **Estimate size** asks the estimate route for that run with no study, as a study's run has it: about how many tetrahedra and nodes, how much memory and time, against the limits (*Up to about 24,416 tetrahedra, 8,546 nodes, 191 MB and 6 s (limits 600,000 tetrahedra, 8,192 MB, 900 s). These are upper figures, set so that a run is not refused late; a run usually needs less.*). The estimate is calibrated, so it can be higher than the mesh made, and a refusal the run would give before meshing is worded instead. When a steady heat run finishes, Messages says so with its temperature range (*Steady heat run 1 finished: 300–610.383 K. …*); the panel writes six significant digits. Only a run that holds a temperature field (steady or transient heat, Joule heating, thermo-structural) has **Show temperature field**; a structural, electric or natural-frequency run has none to show and no such button. **Show temperature field** draws the run's outer surface in the Graphics view, coloured over the whole run's range, under a header that names the field and the run with **Show model** beside it (back to the model; the model tree and the ribbon stay as they are), and a colour bar of the range the colours span (blue to red, six significant digits). A run computed on an earlier shape of the model is still drawn, on its own shape, and the header says so first (*This result was computed on an earlier shape of the model. …*); a run of the same shape whose mesh or physics differ says that Results lists what changed; for a run of several bodies, **Bodies shown** lets you leave bodies out (an air region, for one), and the field then shows the boundary of the bodies left, built from the run's kept field, coloured over that surface's own range. An enclosure's body starts left out when a run is first shown, so that the parts show rather than the box of air around them; a line under the choice says so, and a tick brings it back. The bodies left out are one choice for every result in the Graphics view: a body hidden in a steady heat field stays hidden in a study or structural map of a run that holds it, and is ignored by a run that does not. The model view takes the same choice: with two or more bodies, **Bodies shown** above the CAD solid (or the mesh surface) hides a body there and in every result, and a body hidden in a result is hidden in the model view; when every body is hidden the view says so. The legend says which scale it uses, and the whole run's range beside it.
@@ -744,6 +744,66 @@ reduced motion. **Modes table (CSV)** saves the table, and the run's export menu
 is written by `simcase.export` in Python, not by Studio. A
 sweep of a natural-frequency study shows each frequency by its place in the list (*Frequency of mode 1* is the lowest
 at every point); where two modes cross between points they exchange places, and the page says so.
+
+### Frictionless contact (version 17)
+
+A pair of touching bodies can be set to **contact** under **Touching bodies**, beside bonded and separated. In a
+structural study the two bodies then press on each other where they touch, slide over each other without friction
+and part where the load pulls them apart; faces that do not touch at the start never come into contact. The first
+body of the pair is the side its pressure is read on; the list keeps the pair as first written. **Undo** names the
+change (*Put body3 and body8 in contact*). A pair whose bodies no longer touch keeps its state without effect, as a
+separated pair does.
+
+Before a run, the study form (and, for the steady heat, the run's own form) says how the run treats each pair in
+contact it solves. The steady heat run, a transient heat, electric or Joule study: heat and current pass as through a
+bonded pair, and the contact's own resistance is not counted, so the whole touching area conducts, also where a load
+would part the bodies. A natural-frequency study: the pair is separated, and each side needs its own support. A
+thermo-structural study: the run is refused, since contact is not solved together with heat and stress in this
+version; set the pair to bonded or separated for that study, or leave one of its bodies out under *Bodies solved*. A
+structural study solves the contact at either element order and needs no note, but for a pair whose two bodies
+bonded pairs also join into one group (two blocks each bonded to one plate and touching each other): the run is
+refused, since contact is solved between such groups and not inside one, and the form says so before the run, with
+the bonded pairs of that group. It names those that alone part the two bodies: set one of them to contact or
+separated (where a ring of bonded pairs joins them, set enough of them that none still does), or the pair to bonded. A sweep says what the study it names does, and a pair with a body the study leaves out is not
+named.
+
+A structural run with a pair in contact is refused in words that say what to do. A pair inside one group is refused
+before meshing, with the bonded pairs of its group and what to do, as the form says before the run. Bodies that their supports and the
+contacts together leave free to move (a block resting on a plate slides and turns on it) are named with the motions
+left free; add a support along them. A load that pulls a body off what holds it cannot be balanced by a contact,
+which only pushes: change the load or add a support that takes it. The way the load pulls it is named when it is plain:
+along one axis with its sign (*upward, along +z*), or turning about a line along one axis through the point named; a mixed motion is not named. A body that the load leaves balanced but free to
+move one way, away from a contact, is not placed: add a support along that motion, whose way is named as above when it is
+plain. A solve that does not settle where
+the bodies press, a contact solve above the memory
+limit and a contact result that fails its checks are refused with what to try (a smaller mesh size at the touching
+faces, a larger one, first order). At second order a contact solve that cannot be factored within the memory limit is
+solved without a factor, and the run's details say *Solved by iteration with the AMG preconditioner: … iterations.*; it
+is refused only when that does not fit either, or, with the server missing PyAMG, with words that name it (`pip install
+pyamg`). A contact solve that would not end within the study's time limit stops itself and says how far it got (the
+seconds it ran and how many times it looked for where the bodies press), with what helps: a larger mesh size, fewer
+bodies in contact, or first order.
+
+The result of a structural run with a pair in contact lists each pair that touches under *Bodies in contact*: its
+pressing force, the force on the pair's first body as a vector, the pressing area and the touching area at the start,
+the largest pressure, the largest gap (how far the pair opened, *0 (stays closed)* when it is only rounding) and how many of its vertices press. The largest
+pressure is read at one vertex and changes with the mesh along the edge of a contact: the force and the pressing area
+are the measures to trust, and a note under the table says so. The warnings of the contact solve follow in words (a
+pressing area small against the element size, a largest pressure not right at this mesh,
+a curved contact solved at first order, a curved touching face solved at second order with straight elements along
+its triangles' directions, named with its pair and faces, whose force is within a few per cent but whose largest
+pressure can be well off: 5 to 34 % as measured, fixed by curved edges). **Contact pressure** in the map list draws the pressure from 0 to its
+largest. A face that touches another body is inside the model, so a record that keeps the touching faces
+(`surface.contact_faces`) draws them on their own: the first body's side of each pair, opaque and coloured on one scale
+for every pair, over the rest of the model drawn see-through in grey, on the deformed shape. With more than one pair a
+**Pair** choice above the map draws all pairs or one pair alone, framed; a pair whose first body is unticked under
+**Bodies shown** is not drawn. At second order the touching faces are drawn as the corner triangles of the ten-node faces,
+coloured by the pressure at their vertices, as at first order. A record without those faces draws the pressure on the outer surface, where it shows only
+along the edges of the touching faces. The summary adds, per pair, the pressing force, the pressing area, the largest pressure
+and the largest gap (`contacts/<pair>/…`), named in words in a sweep.
+
+The contract is section 11 of the
+[CAD document version 17 contract](cad_document_v17.md#11-frictionless-contact-between-bodies).
 
 ### Imports, clean-up and regions (version 16)
 
@@ -1498,8 +1558,8 @@ then reading it gives back the document and every record exactly.
 **Refusals.** Studio words each new refusal from its code and parameters in English and Korean.
 
 - **Supports.** A group of bodies without a support on an exposed face is named and told to add a fixed
-  support, a prescribed displacement or a symmetry face; bodies that touch without being bonded each
-  need their own. When the supports still leave a rigid motion free, Studio lists each free motion:
+  support, a prescribed displacement or a symmetry face; separated bodies each need their own, while
+  bodies in contact (version 17) can hold each other through the contact once one of them is supported. When the supports still leave a rigid motion free, Studio lists each free motion:
   moving along an axis, turning about an axis (through the point in mm when the run gives it), or a
   combined turning and moving.
 - **Symmetry faces.** A symmetry face that is not flat, or not normal to the x, y or z axis, is named
@@ -1656,12 +1716,42 @@ tree row), **Duplicate** and **Delete** (*via deleted; Undo restores it.*). A de
 `mesh.controls` entries that select it (by its name or `{"feature": id}`; an entry that selects it with
 others, `{"any": [...]}`, stays for the others), and a component left with only a layers feature loses the others too, as that route takes none; the notice then counts
 them and says why, and one Undo brings back the feature and the entries. A renamed feature's entries follow its new
-name; its boundary names and selections are left as they were. An entry that selects a
-material stays when the last part of that material goes, and the engine refuses it by name; Undo brings the part back. A layers feature also has
+name, and so do, in the same edit, the other names of it, at the places where a reader takes a face or region name
+(the list `NAME_PATHS` of workspace-model3d.mjs, held against `slot_table.json` by a test): the keys of the physics
+maps of boundary or region names (*via.z1* becomes *post.z1* in `prescribed_temperature`, `heat_source_density`,
+`supports`, `traction` and the others, in every physics entry), the values that name faces or regions (a conductor's
+`region`, a bolt's `between`, a list of faces or ports), the named selections and the `boundary_tags` selects that
+list it or are `{"of": "via"}`. The names of the physics' own items (a motion, a conductor, a contact, a bolt, a load
+case) and the physics' own words (`fixed`, `ground`, a spring's `between` of links) stay, whatever the feature is
+called. A name that only shares its start (*via_2*) and a selection named like the feature are not the feature's; a
+plain *via* also stays when it, or the new name, is a region, a layer's region (a layers feature *silicon* over a
+layer of silicon: *silicon* names the layer's region), a selection, a tag or another feature's id, as it then names
+that; the engine refuses a name left so, where following it would change what it names. A feature with an `id` of
+its own keeps the names under it, and one Undo brings back all the old names. A feature is not renamed *background*,
+*void*, *domain* or a face tag of the domain (*x0* to *z1*, *left*, *right*, *bottom*, *top*), and a feature other than a
+layers feature not the name of a selection or a boundary tag: the engine gives those names to something else. When the
+renamed feature's region shared its name with another region (a box *SiO2* beside a layer of SiO2), the per-region
+values of that name (`heat_source_density`, `material_axes`, the initial fields, `narrow_ducts`, `porous_regions`) are
+given to the new name too, with the same value, so each region keeps what it had, and the notice says so; a region
+string (a conductor's or a motion's region) cannot name both and is named in the notice instead. A layer whose region
+is its material, moved to another material while another region keeps the old name, is split the same way when the new
+name is a region of its own, and otherwise (another region's name, or void) the notice says the values no longer reach
+the layer. The values that belong to the old material (`material_axes`, `narrow_ducts`, `porous_regions`) are not given
+to the layer's new material: the notice says they no longer reach the layer.
+A renamed layer carries along the names under it (*stack.oxide.via.x0* becomes *stack.ox.via.x0*, in the physics,
+the selections, the boundary tags and `mesh.controls`); its region, its own or its material, is not its name and
+stays. Names elsewhere (`results`, a name the list does not hold) are left as written. An edit that would leave an
+entry selecting nothing, which the engine refuses, takes it along in the same edit, and the notice says so (*via is void now;
+Undo restores both. The mesh control that selected via went too: nothing of via is left.*): a feature made void takes the
+entries that select it; an entry `{"material": "Cu"}` goes with the last feature or layer of Cu (deleted, or its material
+changed, which the entry does not follow) and stays while any Cu is left; an entry that names a layers region by its
+material (`"SiO2"`) goes when no region of that name is left (the layer's material changed, the layer removed or its
+layers feature deleted). In `{"any": [...]}` only the part gone goes, and one Undo brings all back. A layers feature also has
 **Add layer** and **Remove layer** (1 to 32 layers). There is no drag. **Form result** lists the
 regions and the selections, and the faces are listed under the view. Each selection also has its own
 row under Form result (*lid* · *1 face*). Its page shows the entry, the faces it names (*1 face: face 5;
-lit in the view.*) and **Delete**. Opening a selection row or a **Fixed temperature** row lights that
+lit in the view.*) and **Delete**; a deleted selection takes the `mesh.controls` entries that select it,
+and the notice names each size (*cu deleted, and the mesh size 4 um that selected it; Undo restores both.*). Opening a selection row or a **Fixed temperature** row lights that
 row's faces in the Geometry, Mesh and Result views, and ends a face pick, so the pick colour is not left
 on another face. Other rows keep the pick: Heat transfer's **Use picked face** reads it. A Mesh view
 of an earlier geometry (*Mesh of an earlier geometry; mesh again to update it*) and the Result view of a
@@ -1884,8 +1974,9 @@ a feature depends on the mesh route:
   names, at any depth (*inner belongs to Fixed temperature 3 (through lid); add or remove its faces
   there.*); its faces are added there under one fixed temperature per face. A selection that is still
   used (named by another selection, or by a key of the heat entry's boundary-name maps:
-  `prescribed_temperature`, `inward_heat_flux` or `convection`; a region-keyed map such as the heat
-  source's is not a use) is not deleted: its page shows, and its
+  `prescribed_temperature`, `inward_heat_flux` or `convection`, or by a physics entry's `ports`, such as a
+  driven guide's: *port_in is used by physics.guide.ports; remove that use first.*; a region-keyed map such as
+  the heat source's is not a use) is not deleted: its page shows, and its
   Delete in Form result says, *inner is used by selection lid; remove that use first.* The Fixed
   temperature page's Delete removes its key and its selection, but keeps a selection something else
   still names. On the feature's page a plain name (`{"boundary": "stack.top.domain.x1"}`) is
@@ -2995,7 +3086,10 @@ cells](#2d-physics-topology-optimization-and-periodic-cells), an adapter each;
   A boundary's row sets its condition and both components, and moves it up or down in its key's order. Shapes are
   edited in the document. A value outside its form is refused in named words before the document changes, in the
   unit spellings the reader accepts (Pa s; kg/m^3, g/cm^3; m/s, mm/s; Pa, kPa, MPa; N/m^3, kN/m^3; m, mm, cm). The
-  check route answers every edit: a refusal is shown at the tree row its path names, in the kind's words.
+  check route answers every edit: a refusal is shown at the tree row its path names, in the kind's words. On an
+  axisymmetric component whose domain starts at r = 0 (the pipe), the left side is the symmetry axis, which the mesh
+  tags `axis` and which is no boundary name of the component: its row reads "Symmetry axis r = 0" with no condition,
+  and a velocity or traction on it is refused, naming the axis.
 - **Run.** The check gives an estimated Reynolds number ρ U L / μ (U the largest prescribed speed, L the domain's
   smallest extent), the estimated number of triangles (4 A / h²) and an estimated solve time, each labelled as an
   estimate; nothing is refused for them. A run belongs to the document it ran: when another document or session is
@@ -3240,7 +3334,11 @@ transfer** opens the shipped chip in a water channel.
   traction or stress-free; its heat condition: a temperature, an inward heat flux, convection or insulated), the heat
   source of each region, the temperature's element order and stabilization, and the element size. The units are the
   reader's (W/(m K); J/(m^3 K); K; W/m^2; W/(m^2 K); W/m^3, and the flow's). The last prescribed velocity cannot be
-  removed, and `interface`, the fluid–solid wall the kind adds, takes no condition.
+  removed, and `interface`, the fluid–solid wall the kind adds, takes no condition. A blank viscosity makes a material
+  a solid, except the only fluid the regions use: the kind needs a fluid region, so the page refuses and names the
+  material (give another region's material a viscosity first). The heat condition of the only boundary with a
+  prescribed temperature or a positive convection (the chip's inlet, `left`) cannot become one that anchors nothing:
+  a steady document needs one somewhere, and where fluid enters, that inlet needs its temperature.
 - **Run.** The check estimates the triangles (4 A / h²) and the time to mesh and solve (fitted on the chip with one
   thread: 4.4 s at 3,684 triangles, 29 s at 15,886). A mesh above 20,000 triangles is refused after meshing and
   before the solve, at `mesh.element_size`.
@@ -3420,7 +3518,11 @@ own tensor grid, with the same grid and sweep as `simcase.run` (`simcase.semicon
 
 - **Edit.** The tree lists:
   - the temperature, the recombination (SRH and Auger as check boxes; a per-region form is kept as written), and the
-    method with its bias step;
+    method with its bias step. A mechanism is ticked only when every semiconductor material gives the values it reads
+    (SRH the two lifetimes, Auger the two Auger coefficients); otherwise the page names the material and the missing
+    keys, which are added in the document (the material form edits only the values a material gives). A mechanism
+    unticked takes from each semiconductor material the values only it reads (the reader refuses values it would
+    not read), and the status line lists each removed value with its value, since the page has no Undo;
   - each semiconductor region's donor and acceptor concentrations, each its own number and unit in any of the
     reader's spellings (1/cm^3, 1/m^3, cm^-3, m^-3). A value is written to the document as typed and never
     converted; a field left as it is keeps the document's own text, so Apply without an edit changes nothing. The

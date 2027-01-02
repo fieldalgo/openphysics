@@ -28,6 +28,7 @@ import {QUANTITIES as STRESS_QUANTITIES,lengthText,supportLabels} from './worksp
 import {replacePhysics as replaceSolid,SOLID_KEY} from './workspace-model3d-structure.mjs';
 import {lineGraph} from './workspace-model3d-time.mjs';
 import {unitsOf} from './workspace-units.mjs';
+import {refuseSwitch} from './workspace-model3d-switches.mjs';
 
 export const CONTACT='mechanics.contact3d';
 export const PLASTIC='mechanics.plasticity3d';
@@ -181,7 +182,7 @@ function replace(doc,entry){
  if(old&&NONLINEAR_KINDS.includes(old.type)){const out=copy(doc);out.physics={[SOLID_KEY]:entry};return {doc:out,notice:removedWords(old.type)};}
  return replaceSolid(doc,entry);
 }
-const adder=(type,entry)=>doc=>entryOf(doc)?.type===type?{doc,notice:null}:replace(doc,{type,supports:{},...entry});
+const adder=(type,entry)=>doc=>{if(entryOf(doc)?.type===type)return {doc,notice:null};refuseSwitch(doc,type);return replace(doc,{type,supports:{},...entry});};
 /** Add Contact, Plasticity or Large deformation: {doc, notice}; a document already of the kind is returned as it is. */
 export const addContact=adder(CONTACT,{contact:{}});
 export const addPlasticity=adder(PLASTIC,{load_factors:[1]});

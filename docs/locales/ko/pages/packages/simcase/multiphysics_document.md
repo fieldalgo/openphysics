@@ -79,6 +79,16 @@ couplings`. 형상은 버전 1 블록입니다([형상 문서](geometry_document
 문서와 같습니다. 금속의 전기전도도와 플라스틱의 열전도도로 된 사슬은 그 `joule.steady2d` 문서처럼 경고합니다.
 [시험](../../../../../../tests/simcase/test_multiphysics_material_pair.py).
 
+뷰 하나로는 그 온도가 다른 항목의 온도와 어울리지 않는 것도 보지 못합니다. 그래서 문서 전체의 온도를 한 번 더 견줍니다
+(`W-CELSIUS-AS-KELVIN`, [단일 물리 문서의 규칙](document_format.md#교차-검사와-extent-줄)). 300 K인 벽 옆의 무응력 온도
+`27 K`는 그 경로에서 한 번 알립니다. 293 K에서 조립해 77 K로 식히는 부품은 값이 옳아도 알립니다. 값 옆에 `accept`를 적어
+옳다고 밝히세요. 적지 않으면 `--strict`는 실행을 멈춥니다.
+
+고체가 4000 K를 넘은 열 항목에는 단독 열 문서처럼 `I-VERY-HOT`을 남기고, 전류로 데우는 항목의 키
+(`physics.dc.prescribed_electric_potential`)를 함께 적습니다. 열 항목에서 한 번만 나오고 구조 항목에서 되풀이하지 않으며, 반복,
+과도 연구, sweep에서도 같습니다. `thermal.conjugate2d`와 `thermal.conjugate3d`는 단독일 때처럼 여기서도 알리지 않으니, 식히는
+부품의 온도는 직접 확인하세요. [시험](../../../../../../tests/simcase/test_multiphysics_missing_warnings.py).
+
 물리 이름은 식별자(문자, 숫자, `_`)입니다. 결합을 지원하는 유형은 2D 영역에서
 `electric.steady2d`, `thermal.steady2d`, `thermal.conjugate2d`, `mechanics.thermoelastic2d`, `em.modes2d`, 그리고 `3d` 성분
 하나에서 `electric.steady3d`, `thermal.steady3d`, `thermal.transient3d`, `thermal.conjugate3d`, `mechanics.thermoelastic3d`입니다
@@ -176,6 +186,9 @@ u_y = σ_xx = σ_xy = 0, du_x/dx = α(1 + ν)ΔT/(1 − ν),
 같습니다. 전류가 요소에 비해 급하게 꺾이는 것도 2D와 3D 모두 전기 항목에서 `W-CURRENT-RESOLUTION`으로
 경고합니다([언제](electric_steady3d.md#전류에-비해-거친-메시)).
 
+3D에서는 물체가 모서리나 꼭짓점으로만 열을 넘길 때 열 항목도 `W-CONTACT-WITHOUT-AREA`로 경고합니다
+([언제](thermal_steady3d.md#모서리나-꼭짓점으로만-닿은-물체)).
+
 메시가 전류의 열에 비해 너무 굵으면 열 항목에서 경고합니다.
 [`joule.steady2d`](thermal_regions2d.md#얇은-층에서-생기는-열)가 자기 열에 대해 경고하는 것과 같습니다:
 `physics.<heat>.heat_source_density`의 `W-SOURCE-RESOLUTION`(`the coupled heat source in region …
@@ -220,6 +233,12 @@ bends the temperature by …`)이며, 숫자와 권하는 요소 크기는 같�
   이 검사는 `joule.steady3d`에 있는 것, 곧 대류와 열유속만 압니다. `radiation`, `natural_convection`,
   `enclosure_radiation`이 걸린 면의 모서리는 검사에서 빼고, `thermal_conductivity`가 방향마다 값을 가지면
   검사하지 않습니다.
+- 그 검사가 아무 말도 하지 않으면 `thermal.steady3d` 문서처럼 열 항목을 2차 요소로 한 번 더 풉니다. 물체나 어느 영역의 가장 높거나 낮은 온도가
+  3.5 % 넘게 틀리면 `physics.<heat>`에서 `W-HEAT-RESOLUTION`으로 알립니다. 잘 안 통하는 판 위의 작은 칩이 그렇습니다.
+  같은 열을 적어 준 문서와 같은 숫자를 냅니다. [한도](thermal_steady3d.md#메시-검사)도 같습니다. 복사, 자연 대류, 방향마다 다른
+  전도도가 있으면 검사하지 않고(`I-HEAT-RESOLUTION-SKIPPED`), 사면체 90,000개를 넘어도 검사하지 않습니다(`W-CHECK-FAILED`). 열 항목의
+  `check_resolution: false`로 끕니다. 반복은 마지막 풀이에서 한 번 검사합니다. [과도 연구](#켜고-끄는-전류)의 열과 유체가 식히는
+  부품의 열은 단독일 때처럼 검사하지 않습니다.
 
 ```sh
 simcase validate examples/simcase/multiphysics_joule_thermoelastic_bar3d.json
@@ -291,8 +310,8 @@ Linux x86-64에서 2026-12-30에 잼; 측정 열은 관찰값이고 게이트는
   반복의 tolerance만큼 다릅니다.
 - **경고**는 항목마다 자기 종류의 것과, 같은 문제의 `joule.steady3d` 문서가 전류와 열을 함께 보고 내는 것입니다. 모두 마지막
   풀이의 것입니다: `W-SOURCE-RESOLUTION`,
-  `W-CONDUCTIVITY-RESOLUTION`, `W-THERMAL-RUNAWAY`(`physics.<dc>.prescribed_electric_potential`). 마지막 것은 반복이
-  수렴했을 때 한 번 검사합니다. `radiation`, `natural_convection`, `enclosure_radiation`이 있거나 열전도도가 방향마다 다르면
+  `W-CONDUCTIVITY-RESOLUTION`, `W-THERMAL-RUNAWAY`(`physics.<dc>.prescribed_electric_potential`). 열 항목은 `W-HEAT-RESOLUTION`을 한 번
+  더합니다. 열폭주는 반복이 수렴했을 때 한 번 검사합니다. `radiation`, `natural_convection`, `enclosure_radiation`이 있거나 열전도도가 방향마다 다르면
   검사하지 않습니다.
 
 ### 정상 상태가 없을 때(열폭주)
@@ -496,6 +515,8 @@ simcase run examples/simcase/multiphysics_coolant_pressure3d.json -o coolant-pre
   [`element_order` 2](#10절점-사면체로-푸는-구조)를 주십시오.
 - 구조의 요약에 `fluid_load`가 있습니다: 힘(모든 고체의 합이라 마주 보는 벽끼리는 지워짐), 유동의 압력, 마찰,
   `system_gauge_pressure`가 차지하는 몫, 통로 폭의 가장 큰 변화입니다.
+- **얇은 벽은 좌굴할 수 있습니다.** 움직이지 않는 지지 사이에서 더워질 때입니다. `W-THERMAL-BUCKLING`이 유체의 힘을 그대로 둔 채
+  좌굴하는 온도 변화를 알립니다([얇은 부품의 좌굴](mechanics_thermoelastic3d.md#얇은-부품의-좌굴)).
 
 코드보다 먼저 정한 검사 P1~P12입니다
 ([`tests/simcase/test_multiphysics_fluid_force3d.py`](../../../../../../tests/simcase/test_multiphysics_fluid_force3d.py),
@@ -541,7 +562,7 @@ simcase run examples/simcase/multiphysics_coolant_pressure3d.json -o coolant-pre
   응력의 차수는 지키지만 정확도는 지키지 못합니다. 검사 T4에서 같은 크기의 오차가 일곱 배입니다.
 - **유체의 힘**은 면의 꼭짓점과 중점에, 유동의 2차 속도가 주는 그대로 걸립니다.
 - **비용.** 10절점 메시의 미지수는 꼭짓점의 여섯에서 여덟 배입니다. 한도는 이 종류의 단독 문서와 같은 변위 미지수 820,000개입니다
-  ([크기](mechanics_thermoelastic3d.md#한계)). 더 큰 메시는 구조의 차례가 왔을 때, 곧 열과 유동을 푼 뒤에 거부합니다(`E-MESH-COUNT`).
+  ([크기](mechanics_thermoelastic3d.md#한계)). 더 큰 메시는 만들어지는 즉시, [열과 유동을 풀기 전에](#풀이-순서와-반복) 거부합니다(`E-MESH-COUNT`).
   T5의 띠를 통째로 돌린 시간과 최대 메모리입니다(스레드 하나):
 
 | 메시 | 구조 | 미지수 | 전체 | 그중 구조 | 최대 메모리 | 처짐, 27절점 육면체 대비 |
@@ -642,6 +663,8 @@ Linux x86-64, 2027-01-02에 측정). E = 110 GPa, ν = 0.34, α = 17e-6 1/K, θ 
   그 배수로 한 외삽, 그리고 검토가 모서리로 칸을 모아 다른 방법으로 풀어 잰 값). 0.25 mm에서 35 %, 0.031 mm에서도 22 % 높고, 응력도 그만큼 어긋납니다. T9의 4.2 %는 2D 메시와 3D 메시의 차이이지 참값과의
   차이가 아닙니다. T10에서는 열 항목이 그런 입구를 경고하며(`W-INLET-TEMPERATURE`), 둘째 메시가 비슷하다는 것은 그 경고를 받아들일 까닭이 못 됩니다.
   **물이 `traction`으로 들어오는 T9에서는 0.25 mm에서 아무 말이 없고**, `W-INLET-CONDUCTION`이 0.125 mm부터 나옵니다.
+- **어느 값을 원해야 하는가:** 46.6 K는 적힌 문제의 극한이지 실제 부품의 상승이 아닙니다. 실제로는 물이 300 K로 고정된 채 가열된 판과 만나지 않습니다. T9의 부품을 3D로, 판 앞에
+  빈 통로 3 mm를 두고 풀면 0.25와 0.125 mm에서 63.5와 63.6 K이고, 값이 자리를 잡습니다. 적힌 대로의 문서는 메시를 줄일수록 그 값에서 멀어집니다.
 
 이 결합이 없는 문서는 바이트까지 그대로입니다. 공액 열전달, 유동, 화학종 수송, 2D와 3D 사슬, 열 → 광 모드의 예제 11개, 앞뒤의 파일 44개입니다.
 
@@ -763,8 +786,9 @@ simcase run examples/simcase/multiphysics_cooled_busbar_feedback3d.json -o coole
 모델과 표, `initial_temperature`, `evaluation_temperature`, 반복과 tolerance는
 [온도를 따르는 전도도](#온도를-따르는-전도도)에 적은 그대로입니다. 다른 점은 다음과 같습니다.
 
-- **유동은 한 번만 풉니다.** 유체의 물성이 온도를 따르지 않으므로 전류와 열만 다시 풉니다. 버스바에서 유동은 16초, 그 뒤의
-  한 바퀴는 2.5초입니다.
+- **유동은 한 번만 풉니다.** 유체의 물성이 온도를 따르지 않으므로 전류와 열만 다시 풉니다. 열 행렬도 바뀌지 않으므로 한 번만
+  분해합니다. 반복이 도는 동안 그 분해를 2 GiB까지 쥐고, 끝나면 놓습니다. 답은 바이트까지 같습니다. 요소가 0.35 mm인 버스바(열 미지수
+  52,613개)에서 전체가 186초이고, 둘째 바퀴부터는 바퀴마다 분해할 때의 7.6초 대신 3.8초가 걸립니다.
 - **도체의 온도만 돌아갑니다.** 모든 고체의 온도에서 정확히 떼어 내며, 옆의 패드는 주지 않습니다. 결합의 기록은 `regions`에 도체의
   이름을 적습니다. 사면체의 전도도는 꼭짓점 넷의 평균 온도에서 계산하며, 10절점 온도에서도 같습니다.
 - **열이 같은 항목으로 가야 합니다.** 자기 열이 이 `thermal.conjugate3d`로 가지 않는 `electric.steady3d`와, 다른 항목에서 온 온도는
@@ -897,6 +921,9 @@ simcase run examples/simcase/multiphysics_current_pulse3d.json -o current-pulse
 것입니다. 실제로는 없을 때가 많고, `structure_time`을 뺀 실행만이 가려 줍니다. 포물선은 연구 시각에 담긴 것만 봅니다.
 긴 걸음의 오차는 `W-TIME-STEP`이 알리고, 한계의 어림을 넘는 봉우리는 알리지 못합니다. 확실히 하려면 `structure_time`을 빼십시오.
 
+얇은 부품이 어느 연구 시각에 좌굴하면, 그 시각을 남겼든 아니든 `W-THERMAL-BUCKLING`이 시각과 함께 알립니다
+([얇은 부품의 좌굴](mechanics_thermoelastic3d.md#얇은-부품의-좌굴)).
+
 검토에서 첫 판이 말없이 놓치는 경우가 나온 뒤에, 얼마나 자주 그런지 쟀습니다. 재료가 무작위인 세 부품의 모델 48개, 시각 21~61개, `structure_time` 1~5개를 무작위로 200번씩 골랐습니다
 ([모델](../../../../../../tests/simcase/transient_chain3d_cases.py)). 이 9,600번 가운데 1 % 넘게 말없이 놓친 것은 첫 판이 85번, 지금은 0번입니다. 더 큰 응력을 놓쳤을 수 있다고 한
 것은 600번이고, 그 가운데 547번에는 더 큰 것이 없었습니다. 응력은 한계의 어림의 1.3배까지 갔습니다.
@@ -1000,6 +1027,18 @@ k는 그대로입니다. 굴절률 변화가 정확히 0인 삼각형은 재료�
 묶음을 찾고 위상 순서로 늘어놓습니다. 준비된 묶음 가운데 첫 물리가 `physics` 블록에서 앞선 묶음이
 먼저이고, 묶음 안의 물리도 그 순서를 지킵니다. 물리가 둘 이상인 묶음이 순환입니다.
 
+**메시만 보면 아는 것은 아무것도 풀기 전에 거부합니다.** 항목마다 메시를 먼저 만들어 풀이가 거부할 것이 있는지 보고, 차례가 오면
+그 메시에서 풉니다.
+
+- 변위 미지수가 한도를 넘거나 지지가 움직임을 다 막지 못하는 구조(3D와 2D)
+- 온도를 정해 주는 것이 없는 `thermal.steady3d`의 몸과, 전위가 없는 도체
+- 전류가 데우는 `thermal.conjugate3d`의 유동이나 온도가 한도를 넘을 때
+- [과도 스터디](#켜고-끄는-전류)의 이력이 한도를 넘을 때
+
+sweep은 지점마다 따로 봅니다. sweep은 메시를 바꾸지 않으므로 한 지점이 메시 때문에 거부되면 모두 거부됩니다. 메시를 만드는
+동안에는 이벤트가 없으므로, 그때 Studio 등에서 누른 멈춤은 메시가 다 만들어진 뒤에 듣습니다. `simcase validate`는 메시를
+만들지 않아 이런 것을 알리지 못합니다. 풀어야만 아는 것, 예를 들어 분해 한도를 넘는 계를 반복법이 풀지 못하는 것은 지금처럼 그 차례에 나옵니다.
+
 순환은 받아들인 반복이 있어야만 실행합니다. 그 묶음과 정확히 같은 `study.loops` 항목입니다.
 
 ```json
@@ -1074,15 +1113,18 @@ sweep은 양 하나의 값마다 문서 전체를 한 번씩 실행합니다. �
   `reused`에 그 이름이 있습니다. 사슬의 첫 물리를 바꾸면(전압처럼) 모두 달라집니다. 다시 푸는 물리
   안에서도 메시와, [유체가 식히는 부품](#유체가-식히는-부품)의 유동은 그것을 만드는 모든 것이 바로 앞 지점과 바이트까지 같으면 다시 씁니다.
   메시는 그 물리의 항목, 형상, 재료, 메시의 글 전체를 보고, 유동은 메시, 모델, 점성, 밀도, 경계 속도, traction, 체적력, 풀이기 설정을
-  봅니다. 그래서 전압이나 입구 온도를 바꾸면 유동을 한 번만 풀고, 입구 속도를 바꾸면 지점마다 풉니다. 바꾸는 값의 이름만 보고 정하지
+  봅니다. 그래서 전압이나 입구 온도를 바꾸면 유동을 한 번만 풀고, 입구 속도를 바꾸면 지점마다 풉니다. 그 부품의 열 행렬을 분해한 것도, 열전도율, 열용량, 속도,
+  열전달 계수가 들어 있는 행렬이 바이트까지 같으면 다시 씁니다. 전압이나 입구 온도는 우변만 바꿉니다. 분해는 하나만, 2 GiB까지만 쥐고, 유동을 다시 풀기 전에
+  놓습니다. 모선의 요소가 0.3 mm이면(열 미지수 81,963개) 둘째 지점이 저장까지 28초 대신 17–18초 걸렸습니다. 바꾸는 값의 이름만 보고 정하지
   않으며, 견줄 수 없는 것은 다시 풉니다. 다시 쓴 유동의 경고도 지점마다 알립니다. 그 지점의 `timing`에서 유동의 시간은 0에 가깝습니다.
 - **여러 지점을 동시에.** `simcase run model.json --workers 2`는 BLAS 스레드를 하나씩 쓰는 프로세스 둘로 지점을 풉니다. 이것을 적지
   않으면 하나씩 풉니다. 하나씩 풀면 메모리가 덜 들고, 프로세스마다 유동을 따로 풀어야 하므로 유동을 다시 쓰는 sweep에서는 그만큼 빠를 수도
   있습니다. 첫 지점은 혼자 풉니다. 그때의 최대 메모리로 남은 메모리에 프로세스가 몇 개 들어가는지 정하고, 줄이면 `log.txt`에
-  적습니다(macOS와 Windows처럼 메모리를 읽을 수 없으면 적은 수 그대로입니다). 프로세스가 답 없이 끝나거나 지점을 풀 메모리가 없으면(`MemoryError`) 그 지점을 한 번 더 풉니다. 또 그러면 메모리가
+  적습니다(메모리를 읽을 수 없으면 적은 수 그대로입니다). 프로세스가 답 없이 끝나거나 지점을 풀 메모리가 없으면(`MemoryError`) 그 지점을 한 번 더 풉니다. 또 그러면 메모리가
   모자랐을 수 있으니 프로세스 수를 줄이라는 말과 함께 `refused`로 적습니다.
   지점의 배열과 파일 안의 순서는 프로세스 수에 따라 달라지지 않습니다. `reused`와 `log.txt`는 달라질 수 있습니다. 한 프로세스가
   어느 물리를 먼저 풀었는지는 맡은 지점에 달렸기 때문입니다. 다른 파일에는 영향이 없습니다.
+  macOS에서는 배열의 마지막 비트가 다를 수 있습니다. 루프가 있는 sweep을 프로세스 둘로 푼 것과 하나씩 푼 것의 온도에서 보았습니다.
 - **스레드.** 명령줄과 모든 일꾼 프로세스는 BLAS 스레드를 하나 씁니다. `workers` 없는 Python은 환경이 정한 스레드를 쓰고, 그러면 광
   모드 같은 일부 결과는 스레드 하나일 때와 마지막 자리가 다를 수 있습니다. 비트까지 같아야 하면 Python을 시작하기 전에
   `OPENBLAS_NUM_THREADS=1`을 정하십시오.

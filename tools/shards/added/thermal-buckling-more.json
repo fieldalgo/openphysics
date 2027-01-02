@@ -1,0 +1,10 @@
+{
+ "durations": {
+  "longest_test": {
+   "tests/simcase/test_thermal_buckling_shell.py": 14.0
+  },
+  "seconds": {
+   "tests/simcase/test_thermal_buckling_shell.py": 65.0
+  }
+ }
+}

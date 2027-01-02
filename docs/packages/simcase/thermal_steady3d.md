@@ -324,7 +324,7 @@ body's box with the right names, a part of the box) and the ones taken.
 | `physics.<name>.natural_convection` | `{boundary name: {"heat_transfer_coefficient": "<W/(m² K)>", "ambient_temperature": "<K>", "reference_temperature_difference": "<K>", "exponent": <number in [0, 1]>}}`, the names as for `convection`: heat leaves at h (T − T∞) per area with h = h_ref (\|T − T∞\| / ΔT_ref)^n. `reference_temperature_difference` (ΔT_ref) defaults to `"1 K"`, `exponent` (n) to 0.25 (laminar). Absent or `{}`: no natural convection. [Details](thermal_steady_boundary2d.md#radiation-and-natural-convection) |
 | `physics.<name>.heat_source_density` | one value, or `{key: value}`. A key is a region string of the [selector rules](geometry_document.md#selector-rules-frozen): a named region selection (meshloom route), a region name, or a feature id (the regions it owns; a `layers` id: all its layers). Every key names whole regions. To heat one layer, give it a `region` (`{"name": "top", "material": "Si", "region": "Si_top"}`). Absent: no source |
 | `physics.<name>.enclosure_radiation` | `{boundary name: {"emissivity": <number in [0, 1]>, "ambient_temperature": "<K>"}}`, the names as for `radiation`: the listed faces exchange radiation with each other and the surroundings ([radiation exchange between surfaces](thermal_enclosure_radiation.md)); at most 3000 listed faces. Absent or `{}`: none |
-| `physics.<name>.accept` | `{code: reason}`: acknowledges the `W-SOURCE-RESOLUTION` and `W-CONDUCTIVITY-RESOLUTION` warnings of the run, so that `run --strict` passes them |
+| `physics.<name>.accept` | `{code: reason}`: acknowledges the `W-SOURCE-RESOLUTION`, `W-CONDUCTIVITY-RESOLUTION` and [`W-CONTACT-WITHOUT-AREA`](#bodies-that-meet-along-an-edge-or-at-a-point) warnings of the run, so that `run --strict` passes them |
 | `physics.<name>.preconditioner` | `"diagonal"` (default) or `"amg"`: what preconditions the iteration of a large model. [Below](#large-models-and-the-amg-preconditioner) |
 | `physics.<name>.check_resolution` | `true` (default) or `false`: whether the [mesh check](#mesh-check) is made; `false` leaves one `I-HEAT-RESOLUTION-SKIPPED` line |
 | `materials.<m>.thermal_conductivity` | the conductivity of every region whose material is `m`: one value, three [along the material axes](#conductivity-along-the-material-axes), or a [temperature table](thermal_conductivity_table.md) (k(T), solved by Newton) |
@@ -795,21 +795,81 @@ error of 2.5 %, with the error of linear elements taken to fall as the size. The
   checks took longer than both 1.5 times the run and 1 s, at most 1.95 s, as a slab's linear run takes a fraction of a
   second. On chips it was met: 0.26 times the run in the median, 0.73 at most, 412 MB more memory at most.
 - Where `W-SOURCE-RESOLUTION` or `W-CONVECTION-CORNER` has already warned for the document, this check says nothing more.
-- It compares the highest and the lowest temperature of the whole component only. Where a held or an ambient temperature is
-  one of those, the peak of a region inside is not compared: on a plate with small fins, a region's highest or lowest
-  temperature was 7 to 13 % off with no warning in 4 documents while both ends were within 0.5 %. Where a region's own
-  peak matters, compare a run on a mesh refined once more.
+- Each region's highest and lowest temperature is compared as well, from the same quadratic solve (no solve is added):
+  at the region's vertices and mid-edge nodes, a node two regions share counting in both, against the value's rise above
+  the lowest given temperature or below the highest, and at least 10 % of the span. This matters where given temperatures
+  fix both ends (a held face and an ambient, or two held faces): there the ends are right on any mesh while a region
+  inside is not. Beyond 3.5 % it is one warning: a warning of the whole model names those regions after its own end; else
+  the warning names them, the worst first, says that both ends are within 3.5 %, and where the place it advises lies on a
+  boundary, which regions meet there. After the first it names up to three more and counts the rest.
+- The region part was judged with the criteria registered first (2027-01-02), against quadratic elements at h/3 and h/2.
+  In 58 documents shaped as a reader might write them (plates with fins, chips, layers; one in four with two given
+  temperatures), 3 (5.2 %; 95 % interval 1.1 to 14.4 %) were silent before with a region more than 5 % off, and none of
+  the 4 such regions went unwarned; in 58 documents of the blind spot (two given temperatures each), 1 of 30 such regions
+  went unwarned (a chip's lowest temperature 6.0 % low). None of 28 documents within 1 % everywhere was warned. Some
+  warnings are new where both ends are within 2 % (3 of 4 in the natural sample): a reader who looks at the peak only can
+  acknowledge one with `accept`. Run again at the size advised for a region, 18 of 23 came within 5 % and 5 stayed 5.0 to
+  6.2 % off; an advised mesh above 90,000 tetrahedra (3 of the 23) is not checked again and says so with
+  `W-CHECK-FAILED`, which is not a sign that it is right.
+- The time the region part adds is registered, not met: two separate runs under load put it at a median of 0.6 and 3.1 %
+  of the check and up to 67 and 91 %. Timed alone afterwards, it is 0.5 to 0.9 %.
+- The region part took 24 ms of the check's 0.9 s on 211 regions (12,696 tetrahedra). Its memory was at most 0.54 MB
+  (4,517 tetrahedra); at the check's limit of 90,000 it would be about 11 MB, a projection.
 - Not checked, and `I-HEAT-RESOLUTION-SKIPPED` says which physics: a conductivity that depends on the temperature or on the
   direction, radiation, natural convection, radiation exchange, contact conductance, motion, and a held temperature that is not one
   value. Compare a run on a mesh refined once more instead. `check_resolution: false` turns the check off, with the same one line.
-  The 3D heat inside a multiphysics chain is not checked: to check it, run the heat alone once as a `thermal.steady3d` document.
+  The steady heat of a [multiphysics document](#in-a-multiphysics-document) is checked in the same way, in a loop once.
 - On a mesh of more than 90,000 tetrahedra the check is not made and `W-CHECK-FAILED` says so; the result stands. The quadratic
   solve takes 5.2 to 5.6 MB more memory per thousand tetrahedra, some 500 MB at 90,000 and 1.1 GB at 200,000, which is why the
   limit is 90,000. `check_resolution: false` replaces that warning with one `I-HEAT-RESOLUTION-SKIPPED` line.
-- A quadratic solve that fails (memory included) leaves `W-CHECK-FAILED`; the result stands.
+- A quadratic solve that fails (memory included) leaves `W-CHECK-FAILED`; the result stands. So does any other error
+  of this check, of `W-SOURCE-RESOLUTION` or of `W-CONVECTION-CORNER` after the solve (one `W-CHECK-FAILED` with its
+  reason, the answer bit for bit as without it), in every kind that makes them; a refusal is still a refusal.
 - `physics.<name>.accept`: `{"W-HEAT-RESOLUTION": "<reason>"}` acknowledges the warning.
 - The check costs one quadratic solve on the same mesh: about a quarter of the run's time in the median over 180 chips, at most 1.1 times it.
   Its memory is the limit, as above.
+
+## Bodies that meet along an edge or at a point
+
+Two bodies that touch along an edge or at a point only have no area in common for heat to pass. Linear elements share nodes there and
+let heat through all the same, by an amount that depends on the mesh. A copper block of 4 × 4 × 2 mm heated with 1e7 W/m³, whose only own cooling is the radiation
+of one side, and which touches a cold block along one edge, came out 1.6 K warm; without that heat it is 671 K warm.
+The run then warns with `W-CONTACT-WITHOUT-AREA` at `physics.<name>`, with the two regions, the place and what the temperatures would be
+with the contact open. Do not use the temperatures of such an answer: let the bodies overlap or share a face there, or leave a gap. The
+answer itself is what it was without the warning.
+
+- **What is a contact** is decided as [for a current](electric_steady3d.md#conductors-that-meet-along-an-edge-or-at-a-point): the
+  tetrahedra around every node and edge must be joined by faces, and a material that conducts more than 20 times less does not join
+  them. A body that touches a face of fixed temperature along an edge or at a point counts too.
+- **Whether it matters** is found by solving the same problem once more on the same mesh with the contact open, each body with nodes of
+  its own. The run warns where a body's mean temperature, or the highest or the lowest temperature, then moves by more than 2 % of the span. In
+  a [transient](thermal_transient3d.md) run this is asked at every time.
+- **A body that nothing else holds.** Where a body has no fixed temperature, convection or radiation of its own, a steady problem with
+  the contact open has no answer, and the run warns with those words.
+- **Beside a poor conductor** the contact cannot be opened. There the run warns where more than 1 % of the heat that one of the parts
+  exchanges with the outside goes over it. Contacts beside something that conducts 5 to 20 times less are not told and can be wrong, as
+  [the table for a current](electric_steady3d.md#conductors-that-meet-along-an-edge-or-at-a-point) shows.
+- It takes one more solve where there is such a contact. In a transient run every step is judged as well: with 44,132 tetrahedra and 199 steps the check took
+  18 s of 25.7 s, and a loop keeps the heat of every step for it, steps × tetrahedra numbers. Without such a contact it took 0.15 s in a run of 26 s (319,881 tetrahedra) and no more memory. `W-HEAT-RESOLUTION` is then not given: smaller elements do not mend it.
+- `thermal.transient3d`, `mechanics.transient_thermoelastic3d` and the heat entries of a [multiphysics document](multiphysics_document.md), with a
+  current before them, in a loop (once, at its end) or in a transient study, warn alike. **Not checked:** the heat of `joule.steady3d`,
+  `joule.transient3d` and `mechanics.thermoelastic3d` on its own, `thermal.conjugate3d`, and every 2D heat.
+- `physics.<name>.accept`: `{"W-CONTACT-WITHOUT-AREA": "<reason>"}` acknowledges it.
+
+Checks H1 to H11, fixed before the code ([`tests/simcase/test_heat_contact.py`](../../../tests/simcase/test_heat_contact.py); measured on Linux x86-64,
+2027-01-02). The truth of H2 and H3 is a mesh with the contacts open that the test builds itself. H5, H8, H10 and H11 are met too: one warning in each
+kind of chain, the name of a fixed face met along its edge, the words and `accept`, and 6 of 6 faults put in on purpose found.
+
+| Check | Case | Threshold | Measured |
+|---|---|---|---|
+| H1 the case that was found | the two blocks at 1, 0.5 and 0.25 mm, the hot one cooled by radiation, natural convection or convection; alone and with the stress | warned each time, at the edge | 9 of 9, and with the stress |
+| H2 random boxes, steady | 2 to 4 boxes on a grid, random sources and sinks: 181 with a body's mean more than 5 % of the span off; 24 within 0.5 % | all warned; none warned | 181; 0 |
+| H2 no answer without the contact | 37 more of these documents | told | 34; the other 3 have one temperature all through, and no heat |
+| H3 random boxes, transient | the same through 8 steps: 49 more than 5 % off at some time; 12 within 0.5 % at all | all warned; none warned | 49; 0 |
+| H4 shipped examples | the 7 documents that solve 3D heat this way | no warning | none |
+| H6 the answers | the arrays and summaries of the 7 examples, and the arrays of a warned run | the same bits | the same |
+| H7 cost without a contact | 319,881 tetrahedra, steady; 5 steps | 5 % more time and memory | 0.6 % and 0; 0.5 % and 0 |
+| H9 a poor conductor beside it | a checkerboard, 10 and 100 times poorer | no; yes | no; yes |
 
 ## In a multiphysics document
 
@@ -822,13 +882,24 @@ gives its node `temperature` to a `mechanics.thermoelastic3d` entry. The coupled
 warns with `W-SOURCE-RESOLUTION` at `physics.<name>.heat_source_density`, by the check `joule.steady3d` makes
 of its own heat; `accept` acknowledges it. That check knows convection and a heat flux: the edges on a face
 with `radiation`, `natural_convection` or `enclosure_radiation` are left out of it, as the edges on a face of
-fixed temperature are, and it is not made where `thermal_conductivity` has a value for each direction. The
+fixed temperature are, and it is not made where `thermal_conductivity` has a value for each direction. Where it says nothing,
+the [mesh check](#mesh-check) solves the coupled heat once more on quadratic elements (`W-HEAT-RESOLUTION` at `physics.<name>`). The
 summary line of the entry says `heat_source_density from a coupling`. On four-node tetrahedra only.
 
 ## Limits
 
-- The 3D heat inside a multiphysics chain gets no [mesh check](#mesh-check). Run the heat alone once as a `thermal.steady3d`
-  document with the same mesh to check it.
+- **The samples with layers used a reference refined by element size**, which can leave one element through a thin
+  layer. Re-read afterwards against a one-dimensional solution, 4 of the 85 one-dimensional stacks of the earlier
+  samples changed class, none to a silent wrong run. The 32 of the transient sample gave 10 wrong, all warned, and 20
+  right, none warned. 39 stacks held or cooled on a side are not one-dimensional and were not re-read.
+- **The judging looks at each region's highest and lowest temperature only.** It does not see an error inside a layer
+  whose extremes lie on its faces, so runs counted as right can be off there. In one layer stack held below and heated in
+  a thick layer that conducts badly, with one element through it (as `mechanics.thermoelastic3d`, 2027-01-02), the highest and lowest temperatures lay on
+  the layer's faces and were within 0.17 %, while the temperature inside the layer was 25 % of the span low, and with it
+  the displacement 23 % and the layer's von Mises stress 42 % low. `W-SOURCE-RESOLUTION` said so: its sentence gave a
+  bend of 20.1 % of the span.
+- **Three chips on a plate with no warning were off inside the plate** by 12 to 23 % of the span (as `mechanics.thermoelastic3d`, 2027-01-02,
+  after the judging): their temperatures, judged right at each region's highest and lowest, were off only inside the elements.
 - In 150 random documents (2027-01-01), before the [mesh check](#mesh-check), 1 of 57 layered stacks was more than 5 % off with no
   warning (a stack cooled on a side, 8.7 %). Of 89 chips on a plate, 5 were 9 to 22 % low with no warning. In each, the chip conducts
   20 to 4,900 times better than the plate, or a poor layer lies between them, and the plate is one or two elements thick. Above

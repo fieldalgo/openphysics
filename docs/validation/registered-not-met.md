@@ -3280,6 +3280,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "linear tetrahedra are not yet in their asymptotic range this close to incompressibility"
   - **Next action:** "Use ten-node tetrahedra when ν approaches 0.5."
   - **Impact:** Bolt preload, links and point springs of 3D solids: not established: "the same at ν = 0.45"
+- **Item** ([Validation](../packages/galerkin/structural_connections3d.md#validation)): Q3; Check: the same: error of the worst of three modes at 16 divisions; Result: **registered, not met**: 9.5e-6 to 2.2e-5, gate 1e-5; three of the six cases are above it. At 32 divisions all are at most 1.4e-6
+  - **Cause:** "The gate at 16 divisions was set too low for the third mode."
+  - **Next action:** "Use 32 divisions where 1e-5 is needed."
+  - **Impact:** Bolt preload, links and point springs of 3D solids: not established: "error of the worst of three modes at 16 divisions"
 
 ### [structural_harmonic3d.md](../packages/galerkin/structural_harmonic3d.md)
 
@@ -4878,10 +4882,18 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** not documented
   - **Next action:** not documented
   - **Impact:** Plates and shells (`mechanics.plate2d`, `mechanics.shell3d`): not established: "one of those was 11 % off"
+- **Item** ([A temperature that buckles](../packages/simcase/mechanics_shell.md#a-temperature-that-buckles)): Check: TB2 cost; Case: the same; Threshold: 3 times the static solve; Measured: 1.5 times in the middle where nothing is said, **more than 3 times in 108, up to 78 times (1.6 s) near buckling, and 6.2 s at the most: registered, not met**
+  - **Cause:** "a second mesh of at least four times the cells is solved"
+  - **Next action:** not documented
+  - **Impact:** Plates and shells (`mechanics.plate2d`, `mechanics.shell3d`): not established: "TB2 cost"
 - **Item** ([The stress under a point force](../packages/simcase/mechanics_shell.md#the-stress-under-a-point-force)): - **Registered, not met:** the named step within 20 % of the measured one for 80 % of those told. It was 32 of 42: where another place has the largest stress at first, less is added. An earlier rule missed 7 of 45, whose largest stress was elsewhere on the first grid; it was changed after that. Of 40 new shells with a force along the surface the stress grew in 38, and all of them were told, and "about doubles" was right (1.6 to 2.2 times) for 28 of 35, just the 80 % registered (27 of 34 before an error in the cells' size was mended): a part of the force across the surface or a pressure beside it makes it less.
   - **Cause:** "where another place has the largest stress at first, less is added"
   - **Next action:** not documented
   - **Impact:** Plates and shells (`mechanics.plate2d`, `mechanics.shell3d`): not established: "It was 32 of 42"
+- **Item** ([The stress at a side or a corner](../packages/simcase/mechanics_shell.md#the-stress-at-a-side-or-a-corner)): - **Registered, not met:** every layered document more than 10 % off is told, and at most 5 % of those within 3 %. 9 of 385 were missed, by 11 to 106 %: 6 at corners whose growth does not show on the document's grid and 3 at sides, one of them of a cylinder panel with 8 cells across. 5 of 45 that were right were told, and 4 of 21 of one material.
+  - **Cause:** "6 at corners whose growth does not show on the document's grid and 3 at sides, one of them of a cylinder panel with 8 cells across"
+  - **Next action:** not documented
+  - **Impact:** Plates and shells (`mechanics.plate2d`, `mechanics.shell3d`): not established: "9 of 385 were missed, by 11 to 106 %"
 - **Item** ([Validation](../packages/simcase/mechanics_shell.md#validation)): D3; Check: T1 and T2 of [the table](../packages/simcase/mechanics_shell.md#the-plates-grid), alternating; Criterion: 5e-3 at 64 cells, order ≥ 1.8; Measured: 3.3e-4 and 2.0e-3; T1 1.94 to 2.00; T2 1.89 and 1.95 from 16 cells on. **Registered, not met: order 1.75 for T2 from 8 to 16 cells.** The coarsest grid is not in the asymptotic range yet: the order rises with each refinement, and the default grid does the same (1.80, 1.91, 1.95)
   - **Cause:** "The coarsest grid is not in the asymptotic range yet"
   - **Next action:** not documented
@@ -4889,6 +4901,10 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [mechanics_thermoelastic3d.md](../packages/simcase/mechanics_thermoelastic3d.md)
 
+- **Item** ([Temperature check](../packages/simcase/mechanics_thermoelastic3d.md#temperature-check)): - The time limit of 1.5 times the run is registered, not met: 1 run of 200, measured under load, took 2.2 times.
+  - **Cause:** "measured under load"
+  - **Next action:** not documented
+  - **Impact:** Steady heat, then thermal stress, on a 3D component (`mechanics.thermoelastic3d`): not established: "The time limit of 1.5 times the run is registered, not met"
 - **Item** ([Ten-node tetrahedra (element_order 2)](../packages/simcase/mechanics_thermoelastic3d.md#ten-node-tetrahedra-element_order-2)): Check: ; Gate: slope e_σ ≥ 1.7; Measured: L1 2.08 (extrude), **1.54 (meshloom, not met)**; L3 2.08, 2.35
   - **Cause:** "The meshloom route does not halve its tetrahedra between the sizes (1,646 to 10,872 dofs at P2 for L1 over the five), so its slopes rest on an irregular ladder"
   - **Next action:** "TQ9 to TQ11 repeat the checks without that mismatch and do not replace the rows above."
@@ -4913,6 +4929,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "it is the largest nodal error on irregular meshes, and why it falls short was not isolated"
   - **Next action:** not documented
   - **Impact:** Steady heat, then thermal stress, on a 3D component (`mechanics.thermoelastic3d`): not established: "P1 e_σ ≥ 0.8, e_u ≥ 1.7"
+- **Item** ([Buckling of a thin part](../packages/simcase/mechanics_thermoelastic3d.md#buckling-of-a-thin-part)): Check: TW3 cost where nothing is thin; Case: blocks and a strip 3 mm thick; Threshold: no second solve; 2 % of the run; Measured: no second solve; 0.2 to 0.4 % at `element_order` 2, **2.0 to 7.3 % (4 to 200 ms) with linear tetrahedra: registered, not met**
+  - **Cause:** "follows a ray inwards from every outer face, which takes milliseconds"
+  - **Next action:** not documented
+  - **Impact:** Steady heat, then thermal stress, on a 3D component (`mechanics.thermoelastic3d`): not established: "TW3 cost where nothing is thin"
 
 ### [mechanics_transient_thermoelastic3d.md](../packages/simcase/mechanics_transient_thermoelastic3d.md)
 
@@ -5191,6 +5211,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The step estimates are added without their signs, so the sum can be larger than the error."
   - **Next action:** not documented
   - **Impact:** Species transport documents (`species.transport2d`): not established: "5 of the 72 documents within 1 %"
+- **Item** ([Validation](../packages/simcase/species_transport2d.md#validation)): Id: L1i; Case: The creeping-flow inertia of a `flow.stokes2d` block: its cost; Gate: added time below 1 % of the run; Measured: 415 ms of 10.3 s (4.0 %; about 290 ms of 11.5 s, 2.5 %, after the numbering below): **registered, not met**. Shipped all the same, a departure from the registration's "not met, not shipped": the check costs 0.05 to 0.4 s a run, and without it a Stokes block returns outflows up to 32 % off with no word. The P2 numbering is read from the solve's edges instead of being built again (the same integers)
+  - **Cause:** "415 ms of 10.3 s (4.0 %; about 290 ms of 11.5 s, 2.5 %, after the numbering below)"
+  - **Next action:** not documented
+  - **Impact:** Species transport documents (`species.transport2d`): not established: "added time below 1 % of the run"
 - **Item** ([The mesh warnings (2026-12-24)](../packages/simcase/species_transport2d.md#the-mesh-warnings-2026-12-24)): Id: R3; Criterion: solved again with the advised size: the warning gone in 90 %, at most 5 % off in 95 %; First sample (19,286): gone in 752 of 837: not met; 24 above 5 %; After the amendment, new sample (14,092): gone in 631 of 633; none above 5 %: met
   - **Cause:** "the advised size also respects D/u"
   - **Next action:** "The amendment, after the first sample"
@@ -5412,6 +5436,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "the other six stayed 5.2 to 9.2 % low, because refining that region alone lowers the error"
   - **Next action:** "so where the warning stays after the rerun, refine once more."
   - **Impact:** Steady heat on a 3D component (`thermal.steady3d`): not established: "The advised size is registered, not met"
+- **Item** ([Mesh check](../packages/simcase/thermal_steady3d.md#mesh-check)): - The time the region part adds is registered, not met: two separate runs under load put it at a median of 0.6 and 3.1 % of the check and up to 67 and 91 %. Timed alone afterwards, it is 0.5 to 0.9 %.
+  - **Cause:** "two separate runs under load put it at a median of 0.6 and 3.1 %"
+  - **Next action:** not documented
+  - **Impact:** Steady heat on a 3D component (`thermal.steady3d`): not established: "The time the region part adds is registered, not met"
 
 ### [thermal_transient2d.md](../packages/simcase/thermal_transient2d.md)
 
@@ -5423,6 +5451,21 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The velocity follows a changing inflow almost at once, so the error does not add up over the steps as the estimate assumes."
   - **Next action:** "for a changing inflow compare with a run whose steps are half as long."
   - **Impact:** Headless transient heat in a rectangle: not established: "The velocity follows a changing inflow almost at once"
+
+### [thermal_transient3d.md](../packages/simcase/thermal_transient3d.md)
+
+- **Item** ([Mesh check at the last time](../packages/simcase/thermal_transient3d.md#mesh-check-at-the-last-time)): - A warning on a run judged right is registered, not met: 1 of 38.
+  - **Cause:** "found after the judging"
+  - **Next action:** not documented
+  - **Impact:** Transient heat on a 3D component (`thermal.transient3d`): not established: "A warning on a run judged right is registered, not met"
+- **Item** ([Mesh check at the last time](../packages/simcase/thermal_transient3d.md#mesh-check-at-the-last-time)): - A warning on a run judged within 1 % is registered, not met: 1 of 30.
+  - **Cause:** "found after the judging"
+  - **Next action:** not documented
+  - **Impact:** Transient heat on a 3D component (`thermal.transient3d`): not established: "A warning on a run judged within 1 % is registered, not met"
+- **Item** ([Mesh check at the last time](../packages/simcase/thermal_transient3d.md#mesh-check-at-the-last-time)): - The time limit of 1.5 times the run is registered, not met: 1.57 on a layer stack whose run takes 0.09 s.
+  - **Cause:** "on a layer stack whose run takes 0.09 s"
+  - **Next action:** not documented
+  - **Impact:** Transient heat on a 3D component (`thermal.transient3d`): not established: "The time limit of 1.5 times the run is registered, not met"
 
 ### [thermoelectric3d.md](../packages/simcase/thermoelectric3d.md)
 
@@ -5450,6 +5493,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** not documented
   - **Next action:** not documented
   - **Impact:** Thermoelectric coolers and generators on a 3D component: not established: "At most 25 % more time"
+
+### [tracing3d.md](../packages/simcase/tracing3d.md)
+
+- **Item** ([Validation](../packages/simcase/tracing3d.md#validation)): Check: the creeping-flow inertia of a `"stokes"` flow: its cost; Limit: added time below 1 % of the run; Measured: 50 ms of 1.6 s (3.1 %): **registered, not met**. Shipped all the same, a departure from the registration's "not met, not shipped": the check costs 0.05 s a run, and without it a Stokes flow's paths move with no word
+  - **Cause:** "50 ms of 1.6 s (3.1 %)"
+  - **Next action:** not documented
+  - **Impact:** 3D particle and ray tracing documents (`em.charged_particles3d`, `flow.particles3d`, `em.rays3d`): not established: "added time below 1 % of the run"
 
 ### [transient_buoyant_flow.md](../packages/simcase/transient_buoyant_flow.md)
 

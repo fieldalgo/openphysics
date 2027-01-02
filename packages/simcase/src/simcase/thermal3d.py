@@ -1448,16 +1448,10 @@ def _solve_noting(doc, name, solve):
     return solution
 
 
-def _solve(doc, mesh, route, built, t_mesh, verbose, direct=True, element_source=None, looped=False, checked=True):
-    """``direct`` False: the linear solve may not factorise (``solid_mesh_check``'s second solve). ``element_source``: the heat
-    source density of each tetrahedron in W/m^3, which a coupling carried here (``simcase.multiphysics``); it takes the place
-    of an authored ``heat_source_density``."""
-    from galerkin.thermal3d import solve_steady_heat_3d
-    from .diagnostics import forget
+def _checked_inputs(doc, mesh, route, built, element_source=None):
+    """``(solver mesh, keyword arguments, fixed nodes by key, the preconditioner's arguments)`` of the steady solve, after every
+    refusal that the mesh decides."""
     name, _p = doc.sole_physics()
-    forget(doc, "W-ENCLOSURE-BALANCE")                  # of an earlier run of this document
-    doc.diagnostics.extend(mesh_diagnostics(doc, mesh, route, built))
-    t0 = time.perf_counter()
     kwargs, by_key = solver_inputs(doc, mesh, built)
     if element_source is not None:
         kwargs["heat_source_density"] = np.asarray(element_source, dtype=float)
@@ -1477,6 +1471,20 @@ def _solve(doc, mesh, route, built, t_mesh, verbose, direct=True, element_source
     if entry.get("enclosure_radiation"):
         _check_enclosure_size(name, solver_mesh, entry["enclosure_radiation"])
     check_anchors(doc, solver_mesh, route, kwargs)
+    return solver_mesh, kwargs, by_key, how
+
+
+def _solve(doc, mesh, route, built, t_mesh, verbose, direct=True, element_source=None, looped=False, checked=True):
+    """``direct`` False: the linear solve may not factorise (``solid_mesh_check``'s second solve). ``element_source``: the heat
+    source density of each tetrahedron in W/m^3, which a coupling carried here (``simcase.multiphysics``); it takes the place
+    of an authored ``heat_source_density``."""
+    from galerkin.thermal3d import solve_steady_heat_3d
+    from .diagnostics import forget
+    name, _p = doc.sole_physics()
+    forget(doc, "W-ENCLOSURE-BALANCE")                  # of an earlier run of this document
+    doc.diagnostics.extend(mesh_diagnostics(doc, mesh, route, built))
+    t0 = time.perf_counter()
+    solver_mesh, kwargs, by_key, how = _checked_inputs(doc, mesh, route, built, element_source)
     t_mesh += time.perf_counter() - t0
     t0 = time.perf_counter()
     from galerkin.thermal3d import HeatNewtonError
@@ -1501,19 +1509,23 @@ def _solve(doc, mesh, route, built, t_mesh, verbose, direct=True, element_source
                                 solver_mesh)
         raise (refusal or solver_refusal(name, PHYSICS, exc)) from exc
     t_solve = time.perf_counter() - t0
-    from . import conductivity_resolution, source_resolution
+    from . import conductivity_resolution, heat_contact, source_resolution
+
+    def contact(into):
+        heat_contact.Watch(solver_mesh, prescribed_faces(doc, mesh, built), solution.thermal_conductivity, kwargs).steady(into, solution, how)
+    if not looped:                         # a loop is told once, when it has converged (``_coupling_settled``)
+        contact(doc)
     source_resolution.flag(doc, solver_mesh, kwargs, solution.temperature)
     if element_source is not None:
         _flag_coupled_source(doc, mesh, solver_mesh, built, kwargs, solution.temperature, looped)
     conductivity_resolution.flag(doc, solver_mesh, kwargs, solution.temperature, _region_materials(doc, solver_mesh))
     from . import convection_corner
     convection_corner.flag(doc, solver_mesh, kwargs, solution.temperature)
-    if checked and element_source is None:                # a coupled source is its chain's to check
-        from . import heat_resolution3d
-        heat_resolution3d.flag(doc, solver_mesh, kwargs, solution.temperature, prescribed_faces(doc, mesh, built),
-                               dict(entry.get("prescribed_temperature") or {}), entry.get("check_resolution", True))
+    if checked and not looped:                            # a loop is told once, when it has converged (``_coupling_settled``)
+        _check_resolution(doc, mesh, solver_mesh, built, kwargs, solution.temperature)
     result = Thermal3DRunResult(doc, mesh, solution, route, kwargs, by_key,
                                 {"mesh": t_mesh, "solve": t_solve}, built)
+    result.look_at_contacts = contact if looped else None
     from .thermal import hottest_lines, in_celsius, source_lines
     printed = [doc.summary(),
                f"temperature: {solution.temperature.min():.6g} K to {solution.temperature.max():.6g} K"
@@ -1525,6 +1537,15 @@ def _solve(doc, mesh, route, built, t_mesh, verbose, direct=True, element_source
     _finish(doc, result, printed, verbose, lambda d, m, b, direct: _solve(d, m, route, b, 0.0, False, direct, checked=False))
     result.summary()                    # validate complete output even without saving raw fields
     return result
+
+
+def _check_resolution(doc, mesh, solver_mesh, built, kwargs, temperature) -> None:
+    """``W-HEAT-RESOLUTION`` of a solve: its heat source may be written or one per element, which a coupling brought."""
+    from . import heat_resolution3d
+    name, _authored = doc.sole_physics()
+    entry = doc.si["physics"][name]
+    heat_resolution3d.flag(doc, solver_mesh, kwargs, temperature, lambda: prescribed_faces(doc, mesh, built),
+                           dict(entry.get("prescribed_temperature") or {}), entry.get("check_resolution", True))
 
 
 def _flag_coupled_source(doc, mesh, solver_mesh, built, kwargs, temperature, looped=False) -> None:
@@ -1602,6 +1623,24 @@ def _coupling_solve(state, inputs, verbose):
                                          unit="K", name="temperature")}
 
 
+def _coupling_before(state):
+    _checked_inputs(state.document(), state.mesh, state.route, state.built)
+
+
+def _coupling_settled(result, _feeding, _history, _tolerance, _relaxation):
+    """What the last heat solve of a converged loop shows, told once: heat over contacts without an area, then
+    ``W-HEAT-RESOLUTION``, which says nothing beside it."""
+    doc = result.doc
+    result.look_at_contacts(doc)
+    _name, entry = doc.sole_physics()
+    groups = {key: words for key, words in NATURAL_KEYS.items() if entry.get(key)}
+    solver_mesh = result.mesh
+    if groups:
+        from . import thermal3d_natural
+        solver_mesh, _claims = thermal3d_natural.natural(doc, result.mesh, result.built, groups=groups)
+    _check_resolution(doc, result.mesh, solver_mesh, result.built, result.inputs, result.temperature)
+
+
 def _coupling_check(view, name, coupled, materials):
     from physmat.units import Diagnostic
 
@@ -1622,7 +1661,8 @@ def _coupling():
                         outputs=frozenset({"temperature"}),
                         # the heat of a current is not relaxed in a loop: the temperature is, so that the heat solve
                         # is always given the heat of the last electric solve
-                        as_sent=frozenset({"heat_source_density"}), start=_coupling_start)
+                        as_sent=frozenset({"heat_source_density"}), start=_coupling_start, settled=_coupling_settled,
+                        before=_coupling_before)
 
 
 def _finish(doc, result, printed, verbose, again):
@@ -1652,6 +1692,8 @@ class Thermal3DRunResult:
     heat_rate_rule = HEAT_RATE_RULE
     #: the ``rectangle_mesh_check.FieldCheck`` of ``results.mesh_check``
     mesh_check = None
+    #: ``f(document)``: the check of ``heat_contact``, left for the end of a loop
+    look_at_contacts = None
 
     def __init__(self, doc, mesh, solution, route, inputs, by_key, timings, built=None):
         self.doc = doc

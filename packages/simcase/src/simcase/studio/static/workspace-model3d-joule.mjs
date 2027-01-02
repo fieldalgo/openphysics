@@ -13,6 +13,7 @@
 
 import {writtenNumber} from './workspace-number.mjs';
 import {unitsOf} from './workspace-units.mjs';
+import {refuseSwitch} from './workspace-model3d-switches.mjs';
 export const JOULE='joule.steady3d';
 export const STEADY='thermal.steady3d';
 export const JOULE_RECORD='joule-steady3d-run-v1';
@@ -35,6 +36,7 @@ export function addElectricCurrents(doc){
  if(h.type===JOULE)return {doc,notice:null};
  if(h.type==='mechanics.thermoelastic3d')fail('Electric currents with Solid mechanics is not in this release; remove Solid mechanics first.');   // S1
  if(h.type!==STEADY)fail(NO_JOULE_TRANSIENT);
+ refuseSwitch(doc,JOULE);
  const out=copy(doc),j=out.physics.heat;
  j.type=JOULE;
  const removed=j.heat_source_density!==undefined;

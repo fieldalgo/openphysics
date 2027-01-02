@@ -211,7 +211,8 @@ Two conductors that touch along an edge or at a point only, or one that comes ba
 current to pass. Linear elements share nodes there and let a current through all the same, and how much depends on the mesh. The run
 then warns with `W-CONTACT-WITHOUT-AREA` at `physics.<name>.prescribed_electric_potential`, with the two regions and the place.
 Do not use the currents and the power of such an answer: let the two overlap or share a face there, or leave a gap or an insulator
-between them. The answer itself is what it was without the warning.
+between them. The answer itself is what it was without the warning. At a heat entry the same code speaks of
+[heat that passes so](thermal_steady3d.md#bodies-that-meet-along-an-edge-or-at-a-point).
 
 - At every node, and around every edge, the tetrahedra that hold it must be joined by faces that hold it too. A material that
   conducts less than both by more than a factor of 20 does not join them.

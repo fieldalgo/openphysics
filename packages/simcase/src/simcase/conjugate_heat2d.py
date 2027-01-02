@@ -59,6 +59,11 @@ PECLET_LIMIT = 1.0
 #: above this relative_energy_balance the run warns W-ENERGY-BALANCE (fixed before measuring; the examples' P2
 #: balances on their own meshes are a few 1e-3, a 3D mesh too coarse for its duct gives 1e-1)
 ENERGY_BALANCE_LIMIT = 1e-2
+#: what ``W-INLET-TEMPERATURE`` advises. Where a heated solid and the entering fluid meet, the temperature goes as r^lambda with
+#: tan(lambda pi/2) = sqrt(k_fluid/k_solid): in a good conductor lambda is small, and no mesh reaches the limit
+INLET_ADVICE = ("Start the duct before the solid, so that the fluid enters where nothing is heated. Smaller elements lower this share, "
+                "but they do not replace that: beside the inlet a heated solid that conducts much better than the fluid gets colder "
+                "with every finer mesh and does not settle")
 #: W-INLET-CONDUCTION: the heat an inlet's prescribed temperature conducts, as a share of the largest heat rate of the
 #: run, from which it is reported: in a solid it also holds, and in the fluid alone
 HELD_SOLID_SHARE = 0.01
@@ -912,9 +917,7 @@ class ConjugateRunResult:
                 notes.append(Diagnostic("W-INLET-TEMPERATURE", f"{path}.prescribed_temperature.{tag}",
                                         f"the fluid enters through {tag!r} partly at the temperature of the solid beside it: "
                                         f"the heat it brings is off that of its prescribed_temperature by {100 * share:.2g} % "
-                                        "of the run's largest heat rate. The share falls with the elements there; use a "
-                                        "smaller element_size at the inlet and compare the temperatures, or start the "
-                                        "duct before the solid"))
+                                        f"of the run's largest heat rate. {INLET_ADVICE}"))
         def told(rate, share):
             return ("takes", "out of") if rate < 0 else ("gives", "into"), (
                 f"{abs(rate):.3g} {self.heat_rate_unit}, {100 * share:.2g} % of the largest heat rate")
@@ -955,6 +958,7 @@ class ConjugateRunResult:
                 out[tag] = {"inflow": v["inflow"], "share": v["inflow"] / (v["inflow"] + v["outflow"])}
         return out
 
+    @flow2d.duct_kept
     def duct_flow(self):
         """``{"shape", "hydraulic_diameter", "mean_speed", "reynolds_number"}`` in SI when the fluid sub-mesh is a
         straight duct of one fluid with a mass density (flow2d.duct_of, its walls the interface and the borders at

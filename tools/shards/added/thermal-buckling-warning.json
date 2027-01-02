@@ -1,0 +1,12 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/galerkin/test_thermal_buckling3d.py": 75.0,
+   "tests/simcase/test_thermal_buckling_warning.py": 55.0
+  },
+  "longest_test": {
+   "tests/galerkin/test_thermal_buckling3d.py": 13.0,
+   "tests/simcase/test_thermal_buckling_warning.py": 11.0
+  }
+ }
+}

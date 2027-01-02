@@ -34,7 +34,7 @@ import warnings
 import numpy as np
 
 from physmat.kernels import told_apart
-from . import (_response_points, _small_strain, _stiff_cells, anisotropic3d, fatigue_life, fluid_load3d,
+from . import (_response_points, _small_strain, _stiff_cells, _thermal_buckling, anisotropic3d, fatigue_life, fluid_load3d,
                mechanics_connections3d as connected, mesh3d_hexahedra, mesh3d_locking, mesh_file, thermal3d as t3, thermal3d_natural)
 from .diagnostics import DocumentError
 from .registry import PhysicsKind, register
@@ -146,6 +146,7 @@ def _slots():
            q(fluid_load3d.LEVEL, "gauge_pressure"),
            {"pattern": f"{p}.element_order", "kind": "enum", "values": list(ELEMENT_ORDERS)},
            {"pattern": f"{p}.preconditioner", "kind": "enum", "values": list(PRECONDITIONERS)},
+           {"pattern": f"{p}.check_resolution", "kind": "bool"},
            *anisotropic3d.physics_slots(p),
            refused("prescribed_displacement", component_support_refusal(PHYSICS)),
            refused("traction", not_yet), refused("gauge_pressure", not_yet),
@@ -1216,7 +1217,8 @@ def _solve(doc, mesh, route, built, t_mesh, verbose, temperature=None, force=Non
     except ValueError as exc:               # every solver refusal reaches run coded, its sentence kept
         raise DocumentError(f"physics.{name}: the steady heat solve failed: {exc}", path=f"physics.{name}",
                             code="E-CONTRACT") from exc
-    from . import convection_corner
+    from . import convection_corner, source_resolution
+    source_resolution.flag(doc, heat_mesh, heat_kwargs, heat.temperature)    # the checks of thermal.steady3d, unchanged
     convection_corner.flag(doc, heat_mesh, heat_kwargs, heat.temperature)
     if not np.isfinite(heat.temperature).all():
         _refuse(f"physics.{name}: the steady temperature is not finite; check the heat flux, sources and convection",
@@ -1225,6 +1227,11 @@ def _solve(doc, mesh, route, built, t_mesh, verbose, temperature=None, force=Non
     if coldest < 0:                        # the elastic solve takes absolute temperature
         _refuse(f"physics.{name}: the steady temperature falls to {coldest:.6g} K, below 0 K; check the heat flux, "
                 "sources and convection", f"physics.{name}", "E-DOMAIN")
+    from . import heat_resolution3d                  # the stress comes from this temperature
+    entry, checking = doc.si["physics"][name], time.perf_counter()
+    heat_resolution3d.flag(doc, heat_mesh, heat_kwargs, heat.temperature, lambda: t3.prescribed_faces(doc, mesh, built),
+                           dict(entry.get("prescribed_temperature") or {}), entry.get("check_resolution", True))
+    t0 += time.perf_counter() - checking             # the solve time leaves the check out, as thermal.steady3d's does
     solid, t_solve = _elastic(doc, mesh, fixed, mech_kwargs, heat.temperature, how, t0)
     result = Mechanics3DRunResult(doc, mesh, heat, solid, route, heat_kwargs, by_key, supports,
                                   {"mesh": t_mesh, "solve": t_solve}, built, axes)
@@ -1327,6 +1334,7 @@ def _elastic(doc, mesh, fixed, mech_kwargs, temperature, how, t0, instead="eleme
     _stiff_cells.note(doc, mesh, solid, mech_kwargs, "mesh.element_size", instead,
                       scale=0.0 if loaded else _stiff_cells.thermal_stress(mech_kwargs, temperature))
     _small_strain.note_cells(doc, mesh.nodes, mesh.tets, solid.displacement)
+    _thermal_buckling.note(doc, mesh, solid.stress, mech_kwargs, temperature)
     return solid, t_solve
 
 
@@ -1361,6 +1369,7 @@ def _elastic_p2(doc, mesh, quadratic, fixed, mech_kwargs, temperature, at_vertic
     scale = load_scale(mesh, at_vertices, mech_kwargs)
     _check_solved(name, solid, fixed, max(scale, _load_scale(mesh, solid)) if "traction" in mech_kwargs else scale)
     _small_strain.note_cells(doc, mesh.nodes, mesh.tets, solid.displacement)
+    _thermal_buckling.note(doc, mesh, solid.stress, mech_kwargs, temperature)
     return solid
 
 
@@ -2003,11 +2012,29 @@ def _coupling_solve(state, inputs, verbose):
                   temperature=field, force=inputs.get(fluid_load3d.PORT)), {}
 
 
+def _coupling_before(state):
+    """The refusals of ``_solve`` that the mesh decides, in its order."""
+    doc, mesh, built = state.document(), state.mesh, state.built
+    preconditioned(doc)
+    if element_order(doc) == 2:
+        from galerkin import QuadraticMesh3D
+        check_size(mesh, quadratic=QuadraticMesh3D(mesh))
+    else:
+        check_size(mesh, comp=doc.component)
+    fixed = support_inputs(doc, mesh, built)[0]
+    check_rigid_motions(doc, mesh, fixed, state.route)
+    if not coupled_temperature(doc):
+        heat_mesh, heat_kwargs, _by_key = heat_inputs(doc, mesh, built)
+        check_anchors(doc, heat_mesh, state.route, heat_kwargs)
+    mechanics_inputs(doc, mesh, fixed)
+
+
 def _coupling():
     """``mechanics.thermoelastic3d`` in a multiphysics document: it takes a node temperature and, with it, the force of a fluid,
     and couples no output."""
     from .multiphysics import CouplingHook
-    return CouplingHook(prepare=_coupling_prepare, solve=_coupling_solve, outputs=frozenset(), solid_part=True)
+    return CouplingHook(prepare=_coupling_prepare, solve=_coupling_solve, outputs=frozenset(), solid_part=True,
+                        before=_coupling_before)
 
 
 #: the kind this module registers; the built-in provider openphysics-fem reads it here
@@ -2047,8 +2074,8 @@ def _unlocked(doc):
     """What a document on linear tetrahedra is better solved with, as ``_stiff_cells.note`` names it; None: smaller elements only."""
     p = doc.sole_physics()[1]
     if connected.uses(p):
-        if p["type"] == MODES:                          # galerkin's solve_connected_modes_3d takes linear tetrahedra only
-            return None
+        if p["type"] == MODES:
+            return "element_order 2"
         return "ten-node tetrahedra in Python (galerkin's solve_connected_elasticity_3d on a QuadraticMesh3D)"
     if mesh_file.is_file(doc.component):
         return "ten-node tetrahedra in Python (galerkin's solve_elasticity_3d on a QuadraticMesh3D)"
@@ -2376,13 +2403,14 @@ def _check_held(doc, mesh, fixed, route):
         check_rigid_motions(doc, mesh, fixed, route)
 
 
-def _connect(doc, mesh, built, axes, traction=None, load_mesh=None):
-    """The ``mechanics_connections3d.Model`` of a document with bolts or connections, else None. The joints are checked."""
+def _connect(doc, mesh, built, axes, traction=None, load_mesh=None, quadratic=None):
+    """The ``mechanics_connections3d.Model`` of a document with bolts or connections, else None. The joints are checked.
+    ``quadratic``: ``quadratic_space`` of the mesh."""
     connected.check_joints(doc.sole_physics()[1], mesh, f"physics.{doc.sole_physics()[0]}")
     if not connected.uses(doc.sole_physics()[1]):
         return None
     return connected.model(doc, mesh, built, axes, traction, mesh if load_mesh is None else load_mesh,
-                           _modes_bound(), check_size)
+                           _modes_bound(), check_size, quadratic)
 
 
 @mesh3d_locking.reported
@@ -2794,7 +2822,7 @@ def check_modes3d(document, mesh) -> None:
     quadratic = quadratic_space(doc, mesh)
     fixed, _by_key, axes = _held_components(doc, mesh, route, built, quadratic)
     _check_mode_count(doc, mesh, fixed, quadratic)
-    _connect(doc, mesh, built, axes)
+    _connect(doc, mesh, built, axes, quadratic=quadratic)
 
 
 @mesh3d_locking.reported
@@ -2806,8 +2834,8 @@ def _solve_modes(doc, mesh, route, built, t_mesh, verbose):
     quadratic = quadratic_space(doc, mesh)
     fixed, supports, axes = _held_components(doc, mesh, route, built, quadratic)
     _check_mode_count(doc, mesh, fixed, quadratic)
-    model = _connect(doc, mesh, built, axes)
-    if quadratic is not None:                    # linear tetrahedra are judged by the solve
+    model = _connect(doc, mesh, built, axes, quadratic=quadratic)
+    if quadratic is not None and model is None:  # linear tetrahedra are judged by the solve
         mesh3d_locking.warn(doc, quadratic, fixed, THIN_PLATE)
     kwargs = modes_inputs(doc, mesh, fixed)
     t_mesh += time.perf_counter() - t0
@@ -2819,7 +2847,7 @@ def _solve_modes(doc, mesh, route, built, t_mesh, verbose):
                 modes = solve_structural_modes_3d(mesh if quadratic is None else quadratic, **kwargs)
         else:
             from galerkin.structural_connections3d import solve_connected_modes_3d
-            with mesh3d_locking.from_solver(doc, _unlocked(doc)), _stiff_cells.engine_locking(doc, "mesh.element_size"):
+            with mesh3d_locking.from_solver(doc, _unlocked(doc) if quadratic is None else None), _stiff_cells.engine_locking(doc, "mesh.element_size"):
                 modes = solve_connected_modes_3d(model.mesh, **kwargs, **model.kwargs)
     except ValueError as exc:
         if model is not None:

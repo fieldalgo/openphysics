@@ -411,7 +411,11 @@ def solve_flow(model, quadratic, kwargs):
     same, with the settings it fills in itself."""
     solver = _flow_solver(model)
     filled = {p.name: p.default for p in inspect.signature(solver).parameters.values() if p.default is not p.empty}
-    return _solve_store.once("flow", (model, quadratic, kwargs, filled), lambda: solver(quadratic, **kwargs))
+
+    def solve():
+        _solve_store.release()                        # the matrix of the heat holds the velocity
+        return solver(quadratic, **kwargs)
+    return _solve_store.once("flow", (model, quadratic, kwargs, filled), solve)
 
 
 def run(doc, verbose=True):
@@ -1079,7 +1083,8 @@ def _coupling():
     from .multiphysics import CouplingHook
     return CouplingHook(prepare=_coupling_prepare, solve=_coupling_solve, check=_coupling_check,
                         outputs=frozenset({"temperature", fluid_load3d.PORT}), solid_part=True, as_sent=frozenset({SOURCE}),
-                        start=_coupling_start, settled=_coupling_settled, on_regions=on_regions)
+                        start=_coupling_start, settled=_coupling_settled, on_regions=on_regions,
+                        before=lambda _state: None)        # ``prepare`` refuses it: the heat source is given on its mesh
 
 
 KIND = register(PhysicsKind(

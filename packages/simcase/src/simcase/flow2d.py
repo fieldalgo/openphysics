@@ -70,7 +70,9 @@ BOUNDARY_KEYS = ("prescribed_velocity", "traction")
 MATERIAL_KEYS = {STOKES: ("dynamic_viscosity",), NAVIER_STOKES: ("dynamic_viscosity", "mass_density")}
 
 #: The Reynolds number on the hydraulic diameter above which a flow in a pipe, an annulus or a plane channel is no
-#: longer taken as laminar: the usual engineering value for the onset of transition.
+#: longer taken as laminar: the usual engineering value for the onset of transition, the upper end of the pipe values
+#: that Dou (2005, arXiv:nlin/0501049) collects (1760 to 2300). Patel and Head (1969, J. Fluid Mech. 38, 181-201) found
+#: 2000 in a pipe and 1350 in a plane channel on its full width 2h, 2700 on its hydraulic diameter 4h.
 LAMINAR_LIMIT = 2300.0
 #: W-SHALLOW-DEPTH: a floor and a ceiling would raise the pressure loss by more than this factor (registered before measuring)
 SHALLOW_FACTOR = 1.1
@@ -558,6 +560,17 @@ def end_speeds(nodes, edges, velocity, end, area):
     return np.abs((np.abs(a - b)[:, along] * (u[:, 0] + 4.0 * u[:, 1] + u[:, 2]) / 6.0).sum(axis=1)) / area
 
 
+def laminar_check_failed(doc, path, exc) -> None:
+    """``W-CHECK-FAILED`` at ``path``: the laminar limit of a flow another kind solved could not be judged (``exc``);
+    the result stands without it."""
+    from .diagnostics import Diagnostic, report_late
+    words = " ".join(str(exc).split())
+    report_late(doc, Diagnostic("W-CHECK-FAILED", path, (
+        f"The laminar limit of this flow was not checked: the check failed ({type(exc).__name__}"
+        f"{': ' if words else ''}{words}). The result stands, but its Reynolds number is not known; compare "
+        f"rho v D_h / mu of the channel or duct with {LAMINAR_LIMIT:g} by hand")))
+
+
 def _turbulent(duct) -> bool:
     return duct is not None and duct["reynolds_number"] > LAMINAR_LIMIT
 
@@ -637,14 +650,15 @@ def duct_summary(duct):
 
 
 def duct_kept(compute):
-    """``compute(result)``, the duct flow of a finished run of a 3D or a transient kind: whatever goes wrong in it must not cost
-    the result. It is then None, and ``duct_line`` says so in the log."""
+    """``compute(result)``, the duct flow of a finished run: whatever goes wrong in it must not cost the result. It is then
+    None, ``duct_line`` says so in the log, and ``W-CHECK-FAILED`` at the physics entry (``laminar_check_failed``)."""
     @functools.wraps(compute)
     def found(self):
         try:
             return compute(self)
-        except Exception as exc:                     # noqa: BLE001 - the solve is done; only this check is lost, and the log tells
+        except Exception as exc:                     # noqa: BLE001 - the solve is done; only this check is lost, and it says so
             self.duct_check_failed = f"{type(exc).__name__}: {exc}"
+            laminar_check_failed(self.doc, f"physics.{next(iter(self.doc.si['physics']))}", exc)
             return None
     return found
 
@@ -1008,6 +1022,7 @@ class FlowRunResult:
         if found not in list(self.doc.diagnostics):                          # the same document run again
             self.doc.diagnostics.append(found)
 
+    @duct_kept
     def duct_flow(self):
         """``{"shape", "hydraulic_diameter", "mean_speed", "pressure_loss", "reynolds_number"}`` in SI of a Navier–Stokes flow of one
         fluid in a straight duct (``duct_of``), or None. The mean speed is that of the solved flow, the flow rate

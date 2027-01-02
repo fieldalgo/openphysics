@@ -39,8 +39,12 @@ PATH = "physics.bimorph"
 
 
 def bimorph(**physics):
+    """The example on the 0.5 mm linear mesh it had until 2027-01-02: the checks were registered on it."""
     data = json.loads(EXAMPLE.read_text(encoding="utf-8"))
     entry = data["physics"]["bimorph"]
+    del entry["element_order"]
+    entry["accept"] = {"W-P1-LOCKING": "the linear mesh of the registered checks"}
+    data["mesh"]["element_size"] = "0.5 mm"
     for key, value in physics.items():
         if value is None:
             entry.pop(key, None)
@@ -316,7 +320,7 @@ def _locking(result):
 
 
 def test_a_bimorph_on_few_elements_says_it_is_too_stiff(example):
-    """2 elements through the thickness: 0.61 of the beam formula (the report above); the shipped document accepts the warning."""
+    """2 linear elements through the thickness: 0.61 of the beam formula (the report above)."""
     [shipped] = _locking(example)
     assert shipped.path == "mesh.element_size" and "strain energy is about 39 % off" in shipped.message and shipped.acknowledged
     [plain] = _locking(run(Document.from_dict(bimorph(accept=None)), verbose=False))

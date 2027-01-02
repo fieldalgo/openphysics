@@ -1,6 +1,10 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""Modes of a free steel block with two identical aluminium arms; the arm is reduced once (SI units)."""
+"""Modes of a free steel block with two identical aluminium arms; the arm is reduced once (SI units).
+
+The table shows how the modes settle with the number of kept modes, on one coarse mesh. The arms are two linear
+elements thick and too stiff in bending: on finer meshes the first elastic mode falls from 2462 Hz to about 1945 Hz.
+"""
 import numpy as np
 
 from galerkin.mesh3d import box_mesh
