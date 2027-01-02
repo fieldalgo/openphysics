@@ -681,6 +681,8 @@ values of `plane`, plane stress first:
   stress with it. The 4.2 % of T9 is the difference between the 2D and the 3D mesh, not their error. The heat entry warns of such an inlet in T10
   (`W-INLET-TEMPERATURE`), and a second mesh is no reason to accept that. **In T9, whose water enters through a `traction`, it says nothing at 0.25 mm**, and
   `W-INLET-CONDUCTION` comes from 0.125 mm on.
+- **Which value to want:** the 46.6 K is the limit of the problem as written, not the rise of a real part, whose water does not meet the heated plate at a fixed
+  300 K. The part of T9 in 3D with 3 mm of empty channel before the plate rises by 63.5 and 63.6 K at 0.25 and 0.125 mm, and it settles. A finer mesh of the document as written moves away from that.
 
 Documents without this link keep every byte: eleven shipped examples of conjugate heat, flow, species transport, the 2D and 3D chains and heat to optical modes,
 44 files before and after.
