@@ -281,7 +281,10 @@ VTU와 XDMF를 쓰는 `simcase.export`가 이 기록을 다른 기록처럼 받�
 바디를 빼는 것은 구조 부분뿐입니다. 그 기록은 짝을 접합한 같은 문서의 기록과, 포함한 문서 말고는 비트까지 같습니다.
 
 `bodies`(버전 16 18.1절)가 접촉 짝의 한 바디를 뺀 스터디는 그 짝을 버전 16 18.2절이 빠진 바디와의 접촉을 다루는
-것처럼 다룹니다. 그 면은 자유입니다.
+것처럼 다룹니다. 그 면은 자유입니다. 두 바디가 모두 지정되었지만 저마다 스터디가 빼는 바디에 붙어 있고 그것과 공유하는
+모서리나 점에서 만나는 짝은 메시 뒤에 `contact_shared_edge`로 거절합니다(11.9절): 절점 나누기가 모델 전체의 것이므로(버전 6
+8절) 그 메시가 거기서 이어진 채로 남아 접촉 풀이가 둘을 한 바디로 받기 때문입니다. 할 일: 그 바디를 스터디의 `bodies`에
+넣기.
 
 ### 11.5 풀이
 
@@ -488,6 +491,7 @@ VTU와 XDMF를 쓰는 `simcase.export`가 이 기록을 다른 기록처럼 받�
 | `CAD_STRUCTURE` `reason` `contact_settle` | 엔진이 접촉이 누르는 곳을 자기 한도 안에 정하지 못함; `params` `{"reason", "iterations"}` |
 | `CAD_STRUCTURE` `reason` `contact_kind` | 푸는 접촉 짝이 있는 `thermo_structural` 스터디(11.4절), 그 열 부분을 포함해 어떤 풀이보다도 앞서; `params` `{"reason", "pairs"}`, `pairs`는 풀려던 접촉 태그 |
 | `CAD_STRUCTURE` `reason` `contact_same_group` | 메시 전에, 두 바디가 붙은 짝으로도 이어진(붙은 바디의 한 덩어리, 버전 11 9절) 접촉 짝, 이를테면 한 판에 저마다 붙고 서로 접촉하는 두 블록; 엔진은 덩어리를 한 바디로 풀어 그것을 제 자신과 접촉시킬 수 없고, 이 버전은 그것을 풀지 않음; `params` `{"reason", "pair", "bodies", "bonded"}`: 접촉 태그, 그 슬레이브와 마스터, 그 덩어리 안의 붙은 짝들(응답의 차례). 스터디가 빼는 바디(그 `bodies`)와 그 붙은 짝은 세지 않음. 할 일: 두 바디를 혼자서 떼어 놓는 붙은 짝 하나를 `contact`나 `separated`로(메시지가 그 짝을 말함); 그런 짝이 없으면(둘이 여러 길로 이어진 고리) 둘이 더는 이어지지 않을 만큼 그 붙은 짝들을 |
+| `CAD_STRUCTURE` `reason` `contact_shared_edge` | 메시 뒤에, `bodies`를 지정하는 스터디에서: 두 바디가 저마다 스터디가 빼는 바디와 만나는 곳에서 메시 절점을 함께 쓰는 접촉 짝(11.4절); `params` `{"reason", "pair", "bodies", "left_out"}`: 접촉 태그, 그 슬레이브와 마스터, 그 절점의 뺀 바디들(모델의 차례). 할 일: 그 바디들을 스터디의 `bodies`에 넣기 |
 | `CAD_STRUCTURE` `reason` `contact_memory` | 11.10절; `params` `{"reason", "unknowns", "contact_vertices", "need_mb", "limit_mb", "element_order"}`, 2차에서는 분해의 셈을 올림한 `"direct_mb"`도, 그리고 PyAMG가 없어 반복을 세지 않았을 때만 `"iterative": "unavailable"`도 |
 | `CAD_STRUCTURE` `reason` `contact_time` | 접촉 풀이가 실행에 남은 시간에서 스스로 멈춤(11.10절); `params` `{"reason", "duration_s", "sets", "unknowns"}`: 돈 초, 시작한 활성 집합 수, 미지수 |
 | `CAD_STRUCTURE` `reason` `contact` | 11.8절의 검사가 실패 |
