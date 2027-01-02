@@ -3007,7 +3007,10 @@ cells](#2d-physics-topology-optimization-and-periodic-cells), an adapter each;
   A boundary's row sets its condition and both components, and moves it up or down in its key's order. Shapes are
   edited in the document. A value outside its form is refused in named words before the document changes, in the
   unit spellings the reader accepts (Pa s; kg/m^3, g/cm^3; m/s, mm/s; Pa, kPa, MPa; N/m^3, kN/m^3; m, mm, cm). The
-  check route answers every edit: a refusal is shown at the tree row its path names, in the kind's words.
+  check route answers every edit: a refusal is shown at the tree row its path names, in the kind's words. On an
+  axisymmetric component whose domain starts at r = 0 (the pipe), the left side is the symmetry axis, which the mesh
+  tags `axis` and which is no boundary name of the component: its row reads "Symmetry axis r = 0" with no condition,
+  and a velocity or traction on it is refused, naming the axis.
 - **Run.** The check gives an estimated Reynolds number ρ U L / μ (U the largest prescribed speed, L the domain's
   smallest extent), the estimated number of triangles (4 A / h²) and an estimated solve time, each labelled as an
   estimate; nothing is refused for them. A run belongs to the document it ran: when another document or session is
