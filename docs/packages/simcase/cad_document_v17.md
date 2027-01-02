@@ -1158,7 +1158,8 @@ the load; the 20 mm cube at 23.6 GPa, which has no meaning.
 **`W-BUCKLING-BELOW-LOAD`.** Where the first factor is below 1, the part buckles under less than the loads given:
 `{"code": "W-BUCKLING-BELOW-LOAD", "message", "params": {"factor"}}`, with the message "The first buckling factor is
 <λ>: the part buckles at <λ> times the loads given, below the loads themselves." It is a warning, not a refusal; the
-answer is still the answer.
+answer is still the answer. The words give <λ> to four significant digits, or more where that would print it as 1; and
+<s> and <y> above to a tenth of a MPa, or more where <s> would print as <y>. `params` hold the numbers unrounded.
 
 ### 17.7 The record
 
