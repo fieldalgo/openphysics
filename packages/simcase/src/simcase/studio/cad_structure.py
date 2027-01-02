@@ -919,10 +919,15 @@ EXACT_SURFACES = ("cylinder", "cone", "sphere", "torus")
 #: a CAD face's surface values are used where its contact PLC vertices lie within this fraction of the face's size of
 #: that surface: they lie on the CAD surface, to rounding, and a vertex further off lies on another surface
 ON_SURFACE = 1e-6
-#: section 11.5: a surface normal whose cosine with its triangle's is at most this takes the triangle's normal; the
-#: engine refuses such a normal (galerkin.matched_contact3d.FACING). A normal of the wrong sign on a face the mesh
-#: follows within 60 degrees lies below it; a sliver just past 90 degrees (near a cone's apex) keeps its true normal
-FACING = -0.5
+
+
+class FaceSideError(ValueError):
+    """Section 11.5: the worker's surface of a contact face points into the slave body over that face (its ``outward``
+    is not the body's), which the server does not turn: the run is refused as an internal error."""
+
+    def __init__(self, face):
+        self.face = face
+        super().__init__(f"the worker's surface of face {face} points into its body")
 
 
 def contact_surface(solid, tag, slave=None, tolerance_m=None):
@@ -931,7 +936,8 @@ def contact_surface(solid, tag, slave=None, tolerance_m=None):
     "surface"}`` with the slave's face and its kind from the reply's face table, and for a curved kind ``exact``, the
     worker's values of that face's surface (the contact's ``surfaces``, version 16 section 18.2.1, protocol 12) in
     metres, or None where the worker gave none, and ``points_m``, the PLC vertices of the facets on that pair in
-    metres (they lie on the CAD face), and ``allowance``, how far those vertices may lie off the worker's surface in
+    metres (they lie on the CAD face), ``facets_m`` their facets' ``centroids`` and ``areas`` (area vectors, m², on
+    the slave's outward side), and ``allowance``, how far those vertices may lie off the worker's surface in
     metres: the curve tolerance in effect (``tolerance_m``, None where not given), which the PLC holds its points to
     (a face the kernel holds as a loosely fitted torus has its points, or at least its edges' points, on its own
     spline, up to the fit's distance off the torus). A plane's facets have its normal; a free-form
@@ -966,6 +972,11 @@ def contact_surface(solid, tag, slave=None, tolerance_m=None):
             if rows:
                 corners = mesh_plc.points[np.concatenate(rows)]
                 entry["points_m"] = (np.unique(np.round(corners.reshape(-1, 3), 9), axis=0) * 1e-3).tolist()
+                # the facets' centroids and area vectors on the slave's outward side (the PLC writes a contact facet
+                # in the first body's outward sense), for the face's sign (face_normals)
+                tri = corners.reshape(-1, 3, 3) * 1e-3
+                area = 0.5 * np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]) * (1.0 if side == 0 else -1.0)
+                entry["facets_m"] = dict(centroids=tri.mean(axis=1).tolist(), areas=area.tolist())
         out.append(entry)
     return dict(faces=out)
 
@@ -1031,11 +1042,13 @@ def surface_normals(surface, points):
 
 def face_normals(entry):
     """``(normals, reason)`` of one CAD face of a contact (``contact_surface``'s entry): ``normals`` the
-    callable(points, facet_normals) of the worker's surface in closed form, each point's facet normal where the
-    surface has none there or its normal faces away from the facet's side (a cosine at most ``FACING``); or None
-    where the face takes its facets' normals, with ``reason`` None for a plane, else why: a free-form face, no surface values from the worker, or contact
-    vertices of the face off that surface by more than ``ON_SURFACE`` of the face's size and by more than its
-    ``allowance`` (the values are another face's, or the face lies farther from them than the PLC's tolerance)."""
+    callable(points, facet_normals) of the worker's surface in closed form at every point, each point's facet normal
+    only where the surface has none there (on an axis, at a cone's apex); or None where the face takes its facets'
+    normals, with ``reason`` None for a plane, else why: a free-form face, no surface values from the worker, no
+    ``outward`` in them, or contact vertices of the face off that surface by more than ``ON_SURFACE`` of the face's
+    size and by more than its ``allowance`` (the values are another face's, or the face lies farther from them than
+    the PLC's tolerance). The sign is checked once for the face, never turned: where the surface's normals weighed by
+    the facets' areas do not point out of the slave (``facets_m``), FaceSideError."""
     kind = entry.get("surface", "plane")
     if kind == "plane":
         return None, None
@@ -1044,6 +1057,8 @@ def face_normals(entry):
     surface = entry.get("exact")
     if surface is None:
         return None, "no surface values"
+    if surface.get("outward") not in (1, -1):
+        return None, "no outward"
     points = np.asarray(entry.get("points_m", []), dtype=float).reshape(-1, 3)
     size = float(np.ptp(points, axis=0).max()) if len(points) else 0.0
     if len(points):
@@ -1051,15 +1066,17 @@ def face_normals(entry):
         worst = float(distance.max())
         if not np.isfinite(worst) or worst > max(ON_SURFACE * max(size, 1e-300), entry.get("allowance") or 0.0):
             return None, f"its contact vertices lie up to {worst:.3g} m off the worker's {kind}"
+    facets = entry.get("facets_m")
+    if facets and len(facets["areas"]):
+        at, _ = surface_normals(surface, np.asarray(facets["centroids"], dtype=float))
+        if not float(np.einsum("ij,ij->", at, np.asarray(facets["areas"], dtype=float))) > 0.0:
+            raise FaceSideError(entry.get("face"))
 
     def normals(points, facet_normals):
         facet = np.asarray(facet_normals, dtype=float)
         n, _ = surface_normals(surface, points)
-        # where the surface has no normal (an axis, a cone's apex), or its normal faces away from the triangle's side
-        # (a cosine at most FACING, which the engine refuses), the point takes its triangle's normal; the sign is never
-        # turned
-        away = ~np.any(n != 0.0, axis=1) | (np.einsum("ij,ij->i", n, facet) <= FACING)
-        n[away] = facet[away]
+        none = ~np.any(n != 0.0, axis=1)    # the surface has no normal there (an axis, a cone's apex): the triangle's
+        n[none] = facet[none]
         return n
     return normals, None
 
@@ -1405,7 +1422,12 @@ def _solve_contact(mesh, inputs, el, report, lifted=None):
                                       1 if lifted is None else 2)
     report("structure")
     E = {b: s["bodies"][b]["E"] for b in mesh.bodies}
-    normals, rough, seen = zip(*[contact_normals(inputs, mesh, c) for c in contacts]) if contacts else ((), (), ())
+    try:
+        normals, rough, seen = zip(*[contact_normals(inputs, mesh, c) for c in contacts]) if contacts else ((), (), ())
+    except FaceSideError as exc:        # section 11.5: the worker's outward is wrong; never turned
+        tag = next(c["tag"] for c in contacts if any(f.get("face") == exc.face for f in c.get("faces", [])))
+        return _refused("CAD_STRUCTURE", f"Internal error: the CAD worker's surface of face {exc.face} of the pair in "
+                        f"contact {tag} points into its body.", reason="internal", pair=tag)
     try:
         solution, version, warnings = solve_matched_contact3d(
             mesh.galerkin, prescribed, E, el.nu, pairs, traction=el.traction, normals=normals,

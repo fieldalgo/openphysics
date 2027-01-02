@@ -158,6 +158,31 @@ def cone(order, r=3.0, height=10.0, quarter=True):
     return _with(doc, conditions, order), None
 
 
+def slender_cone(order, r=0.5, height=3.0, neck=0.5, wider=1.0, load_n=None, push_mm=None):
+    """A whole slender cone of radius r and ``height``, tip down at the origin in a conical seat whose outer radius is
+    ``wider`` more than r (y from -1 to ``height``), with a collar of radius r and height ``neck`` on it, both revolved
+    through 360 degrees (the registered slender cone's shape: r 0.5, 3 mm long, 0.5 mm collar, seat 1 mm wider). The
+    seat's bottom held, the collar's side held across the axis (dx = dz = 0: it stops the turn about the axis and takes
+    no force along it), and either ``load_n`` N spread on the collar's top or the top pushed ``push_mm`` down. Returns
+    (document, load) with load the force along the axis the contact carries where it is given, else None; the normal
+    force times the sine of the half angle atan(r / height) is the contact's force along the axis."""
+    top = height + neck
+    outer = r + wider
+    commands = [polygon("s1", [(0, -1), (outer, -1), (outer, height), (r, height), (0, 0)], "a"),
+                D.rev("v2", "s1", "body3"),
+                polygon("s3", [(0, 0), (r, height), (r, top), (0, top)], "c"), D.rev("v4", "s3", "body8")]
+    doc, table = _replayed(commands)
+    find = _finder(table)
+    conditions = [dict(kind="fixed", faces=find("body3", axis=1, value=-1.0)),
+                  dict(kind="displacement", dx=0, dz=0, faces=find("body8", "cylinder"))]
+    if load_n is not None:
+        conditions.append(dict(kind="pressure", pa=load_n / (math.pi * (r * 1e-3) ** 2),
+                               faces=find("body8", axis=1, value=top)))
+    else:
+        conditions.append(dict(kind="displacement", dy=-push_mm, faces=find("body8", axis=1, value=top)))
+    return _with(doc, conditions, order), load_n
+
+
 def quarter_disc_on_plate(order, R=10.0):
     """A quarter cylinder R standing on a plate, its flat base the contact (a flat face with a round rim); 1 MPa on
     its top, which the contact carries."""
