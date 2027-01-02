@@ -626,9 +626,10 @@ def check(doc, study, h_mm=None, curve_tolerance_mm=None, several_meshes=False):
                 axes={f: a[0] for f, a in axes.items()}, **(dict(unused_conditions=unused) if unused else {}))
 
 
-def solver_inputs(model, study, solid, bonded, heat, axes):
+def solver_inputs(model, study, solid, bonded, heat, axes, settings=None):
     """The study child's inputs: those of the heat solve (``cad_study.solver_inputs``) and the structure's
-    materials, supports, loads and reference temperature, in SI units."""
+    materials, supports, loads and reference temperature, in SI units. ``settings`` are the mesh's (the curve
+    tolerance in effect bounds how far a contact face's points may lie off the worker's surface)."""
     if study["kind"] == "thermo_structural":
         hv = heat_view(study, heat)
         inputs = study_runs.solver_inputs(model, hv, solid, bonded)
@@ -675,7 +676,9 @@ def solver_inputs(model, study, solid, bonded, heat, axes):
         # document without one has the inputs, and the reuse keys, it had
         contacts = contact_entries(model, listed_solid(solid, study.get("bodies")))
         if contacts:
-            inputs["structure"]["contacts"] = [dict(c, **contact_surface(solid, c["tag"], c["slave"])) for c in contacts]
+            tolerance = cad_mesh.resolved_curve_tolerance(settings) * 1e-3 if settings and "h_mm" in settings else None
+            inputs["structure"]["contacts"] = [dict(c, **contact_surface(solid, c["tag"], c["slave"], tolerance))
+                                               for c in contacts]
     if weighed is not None:
         inputs["structure"]["acceleration_m_s2"] = [float(x) for x in weighed]   # section 19: only when nonzero
     return inputs
@@ -918,14 +921,18 @@ EXACT_SURFACES = ("cylinder", "cone", "sphere", "torus")
 ON_SURFACE = 1e-6
 
 
-def contact_surface(solid, tag, slave=None):
+def contact_surface(solid, tag, slave=None, tolerance_m=None):
     """What the true normals of a contact face are made from (section 11.5), in the parent, where the PLC is: one entry
     per pair of CAD faces of the contact (its ``faces``, the worker's contact pairs), in ``faces``, each ``{"face",
     "surface"}`` with the slave's face and its kind from the reply's face table, and for a curved kind ``exact``, the
     worker's values of that face's surface (the contact's ``surfaces``, version 16 section 18.2.1, protocol 12) in
     metres, or None where the worker gave none, and ``points_m``, the PLC vertices of the facets on that pair in
-    metres (they lie on the CAD surface). A plane's facets have its normal; a free-form face (``"bspline"``,
-    ``"other"``) takes its facets' normals. ``slave`` is the pair's slave body (the tag's first body where not given).
+    metres (they lie on the CAD face), and ``allowance``, how far those vertices may lie off the worker's surface in
+    metres: the curve tolerance in effect (``tolerance_m``, None where not given), which the PLC holds its points to
+    (a face the kernel holds as a loosely fitted torus has its points, or at least its edges' points, on its own
+    spline, up to the fit's distance off the torus). A plane's facets have its normal; a free-form
+    face (``"bspline"``, ``"other"``) takes its facets' normals. ``slave`` is the pair's slave body (the tag's first
+    body where not given).
     Without the contact pairs a contact of one pair of faces is that pair; one of several has no surface (``faces``
     empty, ``curved`` whether any of its faces is curved) and takes its facets' normals."""
     contact = next((c for c in solid.get("contacts", []) if c["tag"] == tag), None)
@@ -948,6 +955,7 @@ def contact_surface(solid, tag, slave=None):
         if kind in EXACT_SURFACES:
             given = surfaces[k][side] if k < len(surfaces) and surfaces[k] else None
             entry["exact"] = _in_metres(given) if given and given.get("kind") == kind else None
+            entry["allowance"] = tolerance_m
             rows = [mesh_plc.triangles[i] for i in mesh_plc.tag_facets.get(tag, []) if pairs is None or pairs[i] == k]
             if rows:
                 corners = mesh_plc.points[np.concatenate(rows)]
@@ -1018,9 +1026,10 @@ def surface_normals(surface, points):
 def face_normals(entry):
     """``(normals, reason)`` of one CAD face of a contact (``contact_surface``'s entry): ``normals`` the
     callable(points, facet_normals) of the worker's surface in closed form, each point's facet normal where the
-    surface has none there or its normal does not face the facet's side; or None where the face takes its facets' normals, with ``reason`` None for a plane, else
-    why: a free-form face, no surface values from the worker, or contact vertices of the face off that surface by more
-    than ``ON_SURFACE`` of the face's size (the values are another face's)."""
+    surface has none there or its normal does not face the facet's side; or None where the face takes its facets'
+    normals, with ``reason`` None for a plane, else why: a free-form face, no surface values from the worker, or contact
+    vertices of the face off that surface by more than ``ON_SURFACE`` of the face's size and by more than its
+    ``allowance`` (the values are another face's, or the face lies farther from them than the PLC's tolerance)."""
     kind = entry.get("surface", "plane")
     if kind == "plane":
         return None, None
@@ -1034,7 +1043,7 @@ def face_normals(entry):
     if len(points):
         _, distance = surface_normals(surface, points)
         worst = float(distance.max())
-        if not np.isfinite(worst) or worst > ON_SURFACE * max(size, 1e-300):
+        if not np.isfinite(worst) or worst > max(ON_SURFACE * max(size, 1e-300), entry.get("allowance") or 0.0):
             return None, f"its contact vertices lie up to {worst:.3g} m off the worker's {kind}"
 
     def normals(points, facet_normals):

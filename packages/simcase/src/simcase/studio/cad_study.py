@@ -1005,7 +1005,7 @@ def inputs_of(checked):
     if study["kind"] in STRUCTURAL_KINDS:
         from . import cad_structure
         inputs = cad_structure.solver_inputs(checked["model"], study, checked["prepared"]["solid"], checked["bonded"],
-                                             checked["heat"], checked["axes"])
+                                             checked["heat"], checked["axes"], checked["prepared"].get("settings"))
         if checked.get("unused_conditions"):
             inputs["unused_conditions"] = list(checked["unused_conditions"])   # cad_document_v16.md section 18.5
         return inputs
