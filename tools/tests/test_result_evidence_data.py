@@ -14,8 +14,9 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
 import result_evidence as tool  # noqa: E402
+from simcase import result_evidence  # noqa: E402
 
-DATA = json.loads(tool.DATA.read_text(encoding="utf-8"))
+DATA = result_evidence._data()                        # as a reader gets it: the file leaves out usual values
 DOCS = {"en": ROOT / "docs", "ko": ROOT / "docs/locales/ko/pages"}
 #: page -> (its rows of validation tables, its items of the English register), counted by hand on main 4ba78f1 (2027-01-01)
 COUNTED = {"electric_steady3d": (7, 0), "thermal_steady3d": (39, 4), "joule_steady3d": (18, 3),
@@ -91,6 +92,14 @@ def test_every_item_of_the_register_is_there_and_nothing_else_as_one(language):
 def test_the_data_is_up_to_date_and_small():
     assert not (found := tool.check()), "\n".join(found)
     assert tool.DATA.stat().st_size < 200_000
+
+
+def test_a_reader_gets_every_field_that_the_file_leaves_out():
+    assert json.dumps(DATA) == json.dumps(tool.build())          # the order of the fields too: ``simcase evidence --json`` shows it
+    items = [item for page in json.loads(tool.DATA.read_text(encoding="utf-8"))["pages"].values() for one in page.values()
+             for item in one["not_met"]]
+    assert any("in_register" not in item for item in items) and any(item.get("in_register") is False for item in items)
+    assert not [item for item in items if "not documented" in item.values() or "문서에 없음" in item.values()]
 
 
 # -- a disagreement is caught ------------------------------------------------------------------------------------------
@@ -173,7 +182,7 @@ def test_a_change_of_one_side_fails_with_the_command_that_settles_it(copy, what)
     assert NAMED.get(what, "thermal_steady3d.md") in found, found
     assert "python tools/result_evidence.py --write" in found
     if what not in ("a table with an unknown header", "a number of the Korean page only"):      # those need an edit first
-        (copy / "data.json").write_text(tool.dumps(tool.build(copy)) + "\n", encoding="utf-8")
+        (copy / "data.json").write_text(tool.stored(tool.build(copy)), encoding="utf-8")
         assert tool.check(copy, copy / "data.json") == []
 
 
