@@ -43,13 +43,10 @@ def test_the_tension_bar_answers_as_on_a_fine_mesh():
     np.testing.assert_allclose(solved("prestressed_harmonic_tension_bar").maximum_displacement_amplitude, reference, rtol=0.05)
 
 
-def test_the_motor_bracket_says_how_far_off_it_is():
-    """Links take linear tetrahedra only, so 5 % is out of reach in twice the time: 13 %, as the accepted warning says."""
+def test_the_motor_bracket_has_the_frequencies_of_a_fine_mesh():
     result = solved("motor_bracket_modes")
-    first = float(result.summary()["modes"][0]["frequency"]["value"])
-    assert 1.12 < first / 409.8 < 1.14
-    [warning] = [d for d in result.doc.diagnostics if d.code == "W-P1-LOCKING"]
-    assert "13 % above the 410 Hz" in warning.acknowledged
+    np.testing.assert_allclose(result.frequency, [410.0, 802.0, 2426.0, 3702.0], rtol=0.02)
+    assert not [d for d in result.doc.diagnostics if d.code.startswith("W-")]
 
 
 def test_the_python_cantilevers_bend_as_on_a_fine_second_order_mesh():
