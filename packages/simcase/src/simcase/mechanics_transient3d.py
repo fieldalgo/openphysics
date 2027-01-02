@@ -14,6 +14,7 @@ tetrahedra only (the 3D transient heat is P1).
 
 from __future__ import annotations
 
+import contextlib
 import copy
 import time
 
@@ -150,10 +151,11 @@ def validate_transient_thermoelastic3d(doc) -> None:
 
 # ----------------------------------------------------------------------------- running
 
-def check_output_size(doc, mesh, bound=None):
-    """Refuse, before any solve, a run whose stored solid history exceeds ``MAXIMUM_SOLID_VALUES``."""
+def check_output_size(doc, mesh, bound=None, count=None):
+    """Refuse, before any solve, a run whose stored solid history exceeds ``MAXIMUM_SOLID_VALUES``. ``count``: how many times
+    are stored, when not every study time is."""
     bound = MAXIMUM_SOLID_VALUES if bound is None else bound
-    s, n, t = len(doc.si["study"]["time"]), int(mesh.num_nodes), int(mesh.num_tets)
+    s, n, t = len(doc.si["study"]["time"]) if count is None else count, int(mesh.num_nodes), int(mesh.num_tets)
     values = s * (6 * n + 19 * t)
     if values > bound:
         _refuse(f"mesh.element_size: {s} times × ({n:,} nodes × 6 + {t:,} tetrahedra × 19) = {values:,} stored "
@@ -190,9 +192,49 @@ def solve_transient_thermoelastic3d(doc, mesh, verbose=True):
     return _solve(doc, heat, mesh, route, built, 0.0, verbose)
 
 
+def quasi_static(name, mesh, mech, fixed, **how):
+    """``(operator, solve)``: one ``ThermoelasticOperator3D`` of the entry ``name`` and ``solve(temperature)``, its checked solve at a
+    node temperature (K). ``mech``: ``mechanics3d.mechanics_inputs``; ``how``: the operator's further keywords."""
+    from galerkin.thermoelasticity3d import ThermoelasticOperator3D
+    nonfinite = (f"physics.{name}: the thermal strain or the elastic solve is not finite; check "
+                 "linear_expansion_coefficient, youngs_modulus and the temperatures")
+
+    @contextlib.contextmanager
+    def refusing():
+        try:
+            yield
+        except ValueError as exc:
+            if "direct_fallback is off" in str(exc):
+                m3._refuse_unsolved(mesh, exc)
+            if "nonfinite" in str(exc) or "floating-point range" in str(exc):
+                _refuse(nonfinite, f"physics.{name}", "E-DOMAIN")
+            raise DocumentError(f"physics.{name}: the elastic solve failed: {exc}", path=f"physics.{name}",
+                                code="E-CONTRACT") from exc
+
+    with refusing():
+        operator = ThermoelasticOperator3D(mesh, prescribed_displacement=fixed, direct_fallback=m3.direct_fallback(mesh), **{
+            key: mech[key] for key in ("youngs_modulus", "poisson_ratio", "elasticity_tensor") if key in mech}, **how)
+
+    def solve(temperature):
+        with refusing():
+            with np.errstate(over="ignore", invalid="ignore"):
+                scale = m3.load_scale(mesh, temperature, mech)
+            if not np.isfinite(scale):
+                _refuse(nonfinite, f"physics.{name}", "E-DOMAIN")
+            solid = operator.solve(temperature=temperature, stress_free_temperature=mech["stress_free_temperature"],
+                                   linear_expansion_coefficient=mech["linear_expansion_coefficient"])
+            with np.errstate(over="ignore", invalid="ignore"):
+                finite = all(np.isfinite(np.asarray(a)).all() for a in
+                             (solid.displacement, solid.stress, solid.strain, solid.reaction_force))
+            if not finite:
+                _refuse(nonfinite, f"physics.{name}", "E-DOMAIN")
+            m3._check_solved(name, solid, fixed, scale)
+        return solid
+    return operator, solve
+
+
 @mesh3d_locking.reported
 def _solve(doc, heat_doc, mesh, route, built, t_mesh, verbose):
-    from galerkin.thermoelasticity3d import ThermoelasticOperator3D
     name, _p = doc.sole_physics()
     t0 = time.perf_counter()
     t3.add_mesh_warnings(doc, mesh, route, built)
@@ -216,35 +258,9 @@ def _solve(doc, heat_doc, mesh, route, built, t_mesh, verbose):
     if coldest < 0:
         _refuse(f"physics.{name}: the temperature falls to {coldest:.6g} K, below 0 K; check the heat flux, "
                 "sources and convection", f"physics.{name}", "E-DOMAIN")
-    nonfinite = (f"physics.{name}: the thermal strain or the elastic solve is not finite; check "
-                 "linear_expansion_coefficient, youngs_modulus and the temperatures")
     t0 = time.perf_counter()
-    try:
-        operator = ThermoelasticOperator3D(mesh, youngs_modulus=mech["youngs_modulus"],
-                                           poisson_ratio=mech["poisson_ratio"], prescribed_displacement=fixed,
-                                           direct_fallback=m3.direct_fallback(mesh))
-        solids = []
-        for temperature in temperatures:
-            with np.errstate(over="ignore", invalid="ignore"):
-                scale = m3.load_scale(mesh, temperature, mech)
-            if not np.isfinite(scale):
-                _refuse(nonfinite, f"physics.{name}", "E-DOMAIN")
-            solid = operator.solve(temperature=temperature, stress_free_temperature=mech["stress_free_temperature"],
-                                   linear_expansion_coefficient=mech["linear_expansion_coefficient"])
-            with np.errstate(over="ignore", invalid="ignore"):
-                finite = all(np.isfinite(np.asarray(a)).all() for a in
-                             (solid.displacement, solid.stress, solid.strain, solid.reaction_force))
-            if not finite:
-                _refuse(nonfinite, f"physics.{name}", "E-DOMAIN")
-            m3._check_solved(name, solid, fixed, scale)
-            solids.append(solid)
-    except ValueError as exc:
-        if "direct_fallback is off" in str(exc):
-            m3._refuse_unsolved(mesh, exc)
-        if "nonfinite" in str(exc) or "floating-point range" in str(exc):
-            _refuse(nonfinite, f"physics.{name}", "E-DOMAIN")
-        raise DocumentError(f"physics.{name}: the elastic solve failed: {exc}", path=f"physics.{name}",
-                            code="E-CONTRACT") from exc
+    operator, solve = quasi_static(name, mesh, mech, fixed)
+    solids = [solve(temperature) for temperature in temperatures]
     t_solid = time.perf_counter() - t0
     result = TransientThermoelastic3DRunResult(doc, heat, solids, supports, axes, t_solid)
     result.fatigue = fatigue_life.fatigue_life(doc, mesh, t3._region_materials(doc, mesh), result.stress)

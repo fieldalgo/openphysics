@@ -44,11 +44,12 @@ class Look:
             self.found = found
 
     def note(self):
-        """``{"bodies": [one or two], "at_mm": [x, y, z], "share"}``, or None."""
+        """``{"bodies": [one or two], "at_mm": [x, y, z], "share"}``, or None. One body: two parts of it meet so, or
+        it and an electrode."""
         from simcase import CONTACT_WITHOUT_AREA_SHARE
         if self.found is None or not self.found[0] > CONTACT_WITHOUT_AREA_SHARE:
             return None
-        share, one, other, at = self.found
+        share, one, other, at, _electrode = self.found
         bodies = [b for b in self.mesh.bodies if b in (one, other)]
         return dict(bodies=bodies, at_mm=[float(v) * 1e3 for v in at], share=float(share))
 

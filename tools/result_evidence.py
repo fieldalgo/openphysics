@@ -60,11 +60,15 @@ CHAINS = {
     "cooled-part": ("A part that a fluid cools", [("thermal.conjugate3d", "mechanics.thermoelastic3d")]),
     "cooled-current": ("A part that a current heats and a fluid cools", [("electric.steady3d", "thermal.conjugate3d")]),
     "cooled-feedback": ("A cooled conductor whose conductivity follows the temperature", [("thermal.conjugate3d", "electric.steady3d")]),
+    "switched-current": ("A current switched on and off", [
+        ("electric.steady3d", "thermal.transient3d"), ("thermal.transient3d", "mechanics.thermoelastic3d"),
+        ("thermal.transient3d", "electric.steady3d")]),
 }
 #: headings of that page whose tables and unmet criteria are about none of these connections, with what they are about
 OTHER_SECTIONS = {
     "Validation": "heat into the optical modes on 2D regions, which has no evidence data yet",
     "DC conduction → Joule heating → thermal expansion": "the same connections on 2D regions, which have no evidence data yet",
+    "A cooled part in 2D": "the cooled part on 2D regions, whose types have no evidence data yet",
     "Heat → n(T) → optical modes": "the optical modes on 2D regions, which have no evidence data yet",
     "Sweeps: one value, several points": "how the points of a sweep are run and saved, not what a point's physics gives",
 }
@@ -92,6 +96,7 @@ OTHER_TABLES = frozenset({
     'Unknowns | Iterations, `"diagonal"` / `"amg"` | Time | Peak memory',
     'Nodes | Factorized | `"diagonal"` | `"amg"`', "Vias | 1 | 4 | 16 | 64",
     "Model, `element_size` | Tetrahedra | Hexahedra, order 1 | Hexahedra, order 2",
+    "Mesh | Structure | Unknowns | Whole run | Of it the structure | Peak memory | Deflection, of 27-node hexahedra",
     "route | size | tetrahedra | nodes | unknowns 3N | heat s | elastic s | factor s | SuperLU nnz | peak MiB | ",
     "route | size | tetrahedra | unknowns 3N | elastic s | run s | peak MiB | ",
     "route | size | tetrahedra | unknowns 3N | iterations / cap | factorizations | run s | peak MiB | ",
@@ -123,6 +128,9 @@ NUMBER_WORDS = {
     (S + "multiphysics_document.md", "TF13 two materials in se", "Check"): "one-dimensional and 1차원",
     (S + "multiphysics_document.md", "Check: TF13 two material", "not met"): "one-dimensional and 1차원",
     (S + "mechanics_thermoelastic3d.md", "Ten-node tetrahedra (ele", "heading"): "ten-node and 10절점",
+    (S + "multiphysics_document.md", "The structure on ten-nod", "heading"): "ten-node and 10절점",
+    (S + "multiphysics_document.md", "T3 a linear temperature", "Case"): "quadratic displacements and 2차 변위",
+    (S + "multiphysics_document.md", "T12 damaged on purpose", "Case"): "ten-node and 10절점",
     (S + "thermal_steady3d.md", "Check: C4; Case: source ", "not met"): "2.6 million and 260만",
     (S + "thermal_steady3d.md", "- **Convection with a vo", "not met"): "quadratic field and 2차 장",
     (G + "elasticity3d.md", "The iterations drop by 1", "not met"): "one and four threads, at most one",
@@ -356,17 +364,16 @@ def build(root: Path = ROOT) -> dict:
             "shape": SHAPE, "pages": pages}
 
 
-def dumps(value, depth=0) -> str:
-    """JSON with one row, or one field of an item, on each line, so that a change of the pages is a small diff."""
-    flat = json.dumps(value, ensure_ascii=False)
+def dumps(value) -> str:
+    """JSON with one row, or one field of an item, on each line, so that a change of the pages is a small diff. Without
+    indentation or spaces between values, which were 11 kB of the package."""
+    flat = json.dumps(value, ensure_ascii=False, separators=(",", ":"))
     if not isinstance(value, (dict, list)) or not value or not any(isinstance(v, (dict, list)) for v in (
             value.values() if isinstance(value, dict) else value)):
         return flat
-    pad = "\n" + " " * (depth + 1)
     if isinstance(value, dict):
-        body = [f"{json.dumps(k, ensure_ascii=False)}: {dumps(v, depth + 1)}" for k, v in value.items()]
-        return "{" + pad + ("," + pad).join(body) + "\n" + " " * depth + "}"
-    return "[" + pad + ("," + pad).join(dumps(v, depth + 1) for v in value) + "\n" + " " * depth + "]"
+        return "{\n" + ",\n".join(f"{json.dumps(k, ensure_ascii=False)}:{dumps(v)}" for k, v in value.items()) + "\n}"
+    return "[\n" + ",\n".join(map(dumps, value)) + "\n]"
 
 
 def differences(old, new, where="") -> list[str]:

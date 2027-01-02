@@ -227,9 +227,9 @@ import sys, time
 from simcase.studio import sweep_runs
 solve = sweep_runs.child
 
-def child(folder, conn):
+def child(folder, conn, workers=None):
     sweep_runs.multiphysics.run = lambda *given, **named: time.sleep(600)
-    solve(folder, conn)
+    solve(folder, conn, workers)
 
 if __name__ == '__main__':
     sweep_runs.child = child
@@ -315,12 +315,17 @@ def kept_folder(name, **state):
     return folder
 
 
-def test_a_sweep_that_has_just_been_started_is_not_called_interrupted(client):
+def test_a_sweep_that_has_just_been_started_is_not_called_interrupted(client, monkeypatch):
     """Its process has not taken the lock yet."""
     name = "sw-20270101000000-0a0a0a"
     folder = kept_folder(name)
     assert status(client, name)["status"] == "running"
     assert client.post(f"/api/sweep/runs/{name}/remove").status_code == 409
+    with monkeypatch.context() as m:                     # it takes the lock just after this server has looked at it
+        m.setattr(sweep_runs, "held", lambda f: (f / "held").write_bytes(b"\1") == 0)
+        assert status(client, name)["status"] == "running"
+    assert status(client, name)["status"] == "interrupted"       # the lock was taken, and is free: its process is gone
+    (folder / "held").write_bytes(b"\0")
     old = time.time() - 2 * sweep_runs.STARTING
     os.utime(folder / "held", (old, old))
     assert status(client, name)["status"] == "interrupted"
@@ -334,6 +339,38 @@ def test_the_end_of_a_run_takes_its_half_saved_point_away(client):
     live = sweep_runs.runs.live[name] = sweep_runs.Live(None)
     sweep_runs.runs._end(name, folder, live, {"status": "stopped"})
     assert [p.name for p in (folder / "result").iterdir()] == ["point_0000"] and status(client, name)["status"] == "stopped"
+
+
+def test_the_points_are_answered_while_one_is_being_renamed(client):
+    """A whole point is renamed while the page asks for the run."""
+    name = "sw-20270101000000-0d0d0d"
+    folder = kept_folder(name)
+    (folder / "document.json").write_text("{}", encoding="utf-8")
+    saved, whole, summary = (folder / "result" / n for n in ("point_0000.partial", "point_0000", "summary.json"))
+    saved.mkdir(parents=True)
+    for i in range(40):
+        (saved / f"{i}.npz").write_bytes(b"12345")
+    summary.write_text(json.dumps({"study": {"points": [], "values": {"unit": "V"}}, "diagnostics": [], "solve_order": []}),
+                       encoding="utf-8")
+    over = threading.Event()
+
+    def rename():
+        while not over.is_set():
+            for now, then in ((saved, whole), (whole, saved)):
+                try:
+                    now.rename(then)
+                except OSError:                               # Windows, while the answer looks into it
+                    pass
+
+    renames = threading.Thread(target=rename, daemon=True)
+    renames.start()
+    try:
+        answers = {client.get(f"/api/sweep/runs/{name}/result").status_code for _ in range(200)}
+    finally:
+        over.set()
+        renames.join()
+    assert answers == {200}
+    assert client.get(f"/api/sweep/runs/{name}/result").json()["bytes"] == 40 * 5 + summary.stat().st_size
 
 
 def test_a_folder_that_is_no_run_is_neither_read_nor_removed(client):
@@ -495,11 +532,14 @@ def test_every_listed_quantity_is_one_the_engine_sweeps(client):
     bar["physics"]["heat"]["convection"] = {"top": {"heat_transfer_coefficient": "10 W/(m^2*K)", "ambient_temperature": "300 K"}}
     bar["physics"]["heat"]["radiation"] = {"bottom": {"emissivity": 0.8, "ambient_temperature": "300 K"}}
     Document.from_dict(bar)
-    assert not [p for p in sweep_runs.parameters(bar) if "convection" in p["path"] or "radiation" in p["path"]]      # the page's document says so
+    exchanged = {p["path"] for p in sweep_runs.parameters(bar) if "convection" in p["path"] or "radiation" in p["path"]}
+    assert exchanged == {f"physics.heat.{p}" for p in (                                       # the page's document says so
+        "convection.top.heat_transfer_coefficient", "convection.top.ambient_temperature", "radiation.bottom.emissivity",
+        "radiation.bottom.ambient_temperature")}
     listed = 0
-    for name in ("multiphysics_heated_slab", "multiphysics_joule_thermoelastic_strip", "multiphysics_joule_thermoelastic_bar3d",
-                 "multiphysics_cold_plate3d", "multiphysics_cooled_busbar3d"):
-        tree = examples.document(name)
+    for tree in (bar, *map(examples.document, (
+            "multiphysics_heated_slab", "multiphysics_joule_thermoelastic_strip", "multiphysics_joule_thermoelastic_bar3d",
+            "multiphysics_cold_plate3d", "multiphysics_cooled_busbar3d"))):
         for p in sweep_runs.parameters(tree):
             number = p["value"].split(" ")[0]
             study = {"type": "sweep", "parameter": p["path"], "values": {"unit": p["unit"], "values": [Decimal(number)]} if p["units"]
@@ -521,9 +561,11 @@ def test_a_document_this_page_does_not_solve_says_where_to_go(client):
     assert "/sweep" in refused
 
 
-def test_the_workspace_has_a_link_to_the_page(client):
-    assert '<a href="/sweep" target="_blank" rel="noopener">Solve at several values ↗</a>' in client.get("/workspace").text
-    assert "addWords({sweep:'Solve at several values ↗'}" in client.get("/workspace-assets/workspace-app.mjs").text
+def test_the_workspace_has_links_to_this_page_and_to_the_fit(client):
+    page, words = client.get("/workspace").text, client.get("/workspace-assets/workspace-app.mjs").text
+    for path, text in (("/sweep", "Solve at several values ↗"), ("/fit", "Fit document values to measured data ↗")):
+        assert f'<a href="{path}" target="_blank" rel="noopener">{text}</a>' in page and f"{path[1:]}:'{text}'" in words
+        assert client.get(path).status_code == 200
 
 
 def test_the_page_loads_only_its_own_files(client):

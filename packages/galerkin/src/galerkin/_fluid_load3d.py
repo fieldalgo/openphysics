@@ -20,11 +20,17 @@ from ._elasticity3d import outward_normals
 class WallForce:
     """``vertices`` (n,) of the flow's mesh on the wall, in increasing order; ``force`` (n, 3) in N, the force of the fluid on
     what lies behind the wall, int t phi_a dS with the linear shape functions phi_a; ``pressure_force`` (n, 3), the part of the
-    pressure alone, int p n phi_a dS with n out of the fluid. Friction is the difference."""
+    pressure alone, int p n phi_a dS with n out of the fluid. Friction is the difference.
+
+    The same force with the quadratic shape functions, for ten-node tetrahedra: ``corner_force`` (n, 3) at ``vertices`` and
+    ``midpoint_force`` (m, 3) at the midpoints of the wall's edges, whose end vertices are ``ends`` (m, 2)."""
 
     vertices: np.ndarray
     force: np.ndarray
     pressure_force: np.ndarray
+    corner_force: np.ndarray
+    ends: np.ndarray
+    midpoint_force: np.ndarray
 
 
 def wall_force_3d(flow, tag, *, dynamic_viscosity, prescribed_velocity, traction=None, body_force_density=None, mass_density=None):
@@ -51,7 +57,9 @@ def wall_force_3d(flow, tag, *, dynamic_viscosity, prescribed_velocity, traction
     on_fluid = np.zeros((mesh.num_nodes, 3))
     on_fluid[wall] = residual.reshape(-1, 3)[wall] - share[wall]
     vertices = np.unique(faces[:, :3])
-    return WallForce(vertices, -_to_vertices(mesh, on_fluid)[vertices], _pressure_force(mesh.linear_mesh, faces[:, :3], pressure)[vertices])
+    midpoints = np.unique(faces[:, 3:])
+    return WallForce(vertices, -_to_vertices(mesh, on_fluid)[vertices], _pressure_force(mesh.linear_mesh, faces[:, :3], pressure)[vertices],
+                     -on_fluid[vertices], np.asarray(mesh.edges, dtype=np.int64)[midpoints - problem.nv], -on_fluid[midpoints])
 
 
 def _to_vertices(mesh, nodal):

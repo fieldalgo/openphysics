@@ -199,6 +199,7 @@ listing = [p.as_dict() for p in providers.providers()]   # JSON 데이터
 | `mechanics.thermoelastic2d` | `temperature` (temperature, K, node, `single`) | 절점 온도를 고정해 열팽창을 계산하고 온도도 저장 |
 | `em.modes2d` | `temperature` (temperature, K, element, `single`) | 절점 온도를 삼각형마다 평균하고 n = n₀(λ) + (dn/dT)(T − T_ref)로 설정 |
 | `thermal.steady3d` | `heat_source_density` (joule_power_density, W/m^3, element, `single`) | `electric.steady3d`의 사면체별 줄 발열을 열원으로 받음 |
+| `thermal.transient3d` | `heat_source_density` (joule_power_density, W/m^3, element, `single`) | [과도 연구](multiphysics_document.md#켜고-끄는-전류)의 구간마다 `electric.steady3d`의 사면체별 줄 발열을 받음 |
 | `thermal.conjugate3d` | `heat_source_density` (joule_power_density, W/m^3, element, `single`) | `electric.steady3d`의 도체 사면체별 줄 발열을 받음. 다른 영역은 0 |
 | `electric.steady3d`(종류 `joule3d`) | `temperature` (temperature, K, node, `single`) | 전기 전도도를 계산할 온도를 받음. 이 종류의 다른 유형은 결합을 받지 않음 |
 | `mechanics.thermoelastic3d` | `temperature` (temperature, K, node, `single`) | 절점 온도를 열변형에 쓰고 열은 풀지 않으며 그 온도를 저장 |

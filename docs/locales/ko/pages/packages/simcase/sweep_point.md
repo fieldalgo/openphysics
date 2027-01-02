@@ -58,6 +58,7 @@ point = sweep_point(tree, "physics.heat1.thermal_conductivity", values[2])
 | `geometry.parameters.<name>.value` | 있는 형상 매개변수의 값 |
 | `physics.<entry>.<key>` | 물리 항목에 바로 쓴 물리량. 예: `physics.heat1.thermal_conductivity` |
 | `physics.<entry>.<key>.<name>` | 이름 아래의 물리량. 예: `physics.heat.prescribed_temperature.z0` |
+| `physics.<entry>.convection.<면>.<값>`, `physics.<entry>.radiation.<면>.<값>` | 한 면의 `heat_transfer_coefficient`나 `emissivity`, 그리고 그 `ambient_temperature`. 예: `physics.heat1.convection.right.heat_transfer_coefficient` |
 | `materials.<material>.<property>` | 문서에 쓴 재료 레코드의 물성. 예: `materials.steel.thermal_conductivity` |
 | `<벡터의 경로>[<n>]`, `<벡터의 경로>.<x>` | 물리 항목에 쓴 벡터의 한 성분. 목록이면 0부터 세는 번호(`physics.solid.traction.right[2]`), 객체면 이름(`physics.solid.prescribed_displacement.left.x`) |
 
@@ -79,8 +80,8 @@ point = sweep_point(tree, "physics.heat1.thermal_conductivity", values[2])
 성분은 그것을 담은 값을 종류가 짧은 목록(`["0 Pa", "0 Pa", "-1 MPa"]`)이나 이름 붙은 성분의 객체로 읽을 때 잎입니다.
 `physics.cooling.flow.prescribed_velocity["stack.air.domain.x0"][0]`처럼 다른 잎보다 깊은 곳에 있어도 됩니다. 이런 깊은 키
 아래에서 점이 있는 이름은 따옴표로 씁니다. 벡터 전체, 없는 번호, 주어지지 않은 성분, 종류가 `[아래, 위]` 범위로 읽는 값, `{"unit", "values"}`나
-`accept`와 함께 쓴 벡터는 쓸 경로나 형태를 알려 주며 거부합니다(`parameter`에서 `E-CONTRACT`). `optimize`, `uncertainty`, `fit`은
-아직 성분을 받지 않고 그렇게 말합니다.
+`accept`와 함께 쓴 벡터는 쓸 경로나 형태를 알려 주며 거부합니다(`parameter`에서 `E-CONTRACT`). `optimize`, `uncertainty`, `fit`도
+성분을 변수로 받습니다. 같은 성분을 두 번 적으면 거부합니다.
 
 재료 잎은 문서의 `materials` 블록에 쓴 레코드의 물성입니다. 물리량 텍스트나 수여야 하고, 문서의 물리
 종류 가운데 하나의 슬롯 표가 그것을 재료 물성으로 읽어야 합니다. 그래서 어느 종류도 읽지 않는 키는
@@ -342,13 +343,28 @@ if __name__ == "__main__":                    # workers를 쓰는 스크립트�
 
 작업자 하나를 띄우는 데 약 0.7 s가 들므로, 짧은 점 몇 개는 작업자 없이 더 빠릅니다.
 
+## 성분을 변수로: 등록한 검사
+
+`optimize`, `uncertainty`, `fit`이 성분을 받기 전에 정했습니다
+([`tests/simcase/test_sweep_more_values.py`](../../../../../../tests/simcase/test_sweep_more_values.py); Linux x86-64에서 2027-01-02에 잼). 띠는 왼쪽 끝이 잡혀 있고 오른쪽 끝을 t로 당깁니다.
+자유단은 u = tL(1 + ν)(1 − 2ν)/(E(1 − ν))만큼 움직입니다.
+
+| 검사 | 기준 | 기준값 | 측정 |
+|---|---|---|---|
+| V1 성분의 한 값에서 각 기능이 실행하는 문서 | 그 성분을 손으로 적은 문서 | 같은 트리 | 같음 |
+| V2 `optimize`: 주어진 u가 되는 t | 닫힌 식 | 1e-3 | 같은 수, 5 MPa |
+| V3 `uncertainty`: 정규 분포의 t | 모든 표본에서 u / t가 같음; 표본의 std(u)/평균(u) = std(t)/평균(t) | 1e-8 | 3e-15; 1e-15 |
+| V4 `fit`: u에서 구한 t | 닫힌 식 | 1e-6 | 3e-15 |
+| V5 벡터 전체, 없는 번호, accept와 함께 적은 벡터 | 쓸 경로를 알리며 그 변수의 `path`에서 거부 | 적은 대로 | 적은 대로 |
+| V6 한 성분을 두 가지로 적음 | 같은 값이라고 거부 | 적은 대로 | 적은 대로 |
+| V7 전에 받던 변수 | 세 기능의 시험 | 성분을 받지 않는다던 시험 하나 말고는 고치지 않음 | 통과; 대류의 값을 받지 않는다던 시험 셋도 고침 |
+
 ## 한계
 
 - **잎 하나.** 점은 값 하나를 바꿉니다. 두 물리량을 함께 스윕하거나 여러 잎이 담은 물리량을
   스윕하려면 그 잎들에 값을 주는 형상 매개변수를 씁니다.
-- **중첩 객체의 잎은 안 됨.** 이름 아래 객체 안의 물리량, 예를 들어
-  `physics.heat1.convection.right.heat_transfer_coefficient`는 아직 스윕할 수 없습니다. 그 객체는
-  "is not a single quantity"이고 중첩 경로는 "names no value"입니다.
+- **이름 아래 객체 안의 값은 몇 가지만.** 위에 적은 대류와 복사의 값, 그리고 벡터의 성분만 잎입니다.
+  객체 자체는 "is not a single quantity"이고, 그런 객체 안의 다른 값을 가리키는 경로는 "names no value"입니다.
 - **형상은 매개변수로만.** 피처 좌표, 영역 경계, 메시 크기는 스윕 경로가 아닙니다.
 - **재료 물성은 로컬 레코드의 스칼라만.** 라이브러리 재료의 물성, 온도 표, 모델은 스윕 경로가
   아닙니다. 대신 로컬 레코드의 스칼라를 스윕합니다.

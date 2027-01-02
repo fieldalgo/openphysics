@@ -69,6 +69,7 @@ SAMPLED_WORDS = ("mesh.controls[0]: a distance grading (near, far, refinement_di
 
 def card1():
     doc = json.loads((STATIC / "model3d-layer-stack-3d.json").read_text(encoding="utf-8"))
+    doc["mesh"].pop("controls", None)  # card 1 without its via mesh control: its geometry at this file's sizes
     doc["physics"]["heat"]["check_resolution"] = False                 # the routes are checked here, not the mesh
     return doc
 

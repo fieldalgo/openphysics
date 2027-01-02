@@ -58,3 +58,9 @@ tr button{min-height:24px;padding:1px 8px}
 pre{overflow:auto;max-height:260px;background:#f6f7f9;padding:8px;font-size:12px}
 #point img{max-width:100%;height:auto;display:block}
 .cards{display:flex;flex-wrap:wrap;gap:8px}
+.stage{height:360px;border:1px solid #e4e7eb;background:#fbfcfd;position:relative;touch-action:pan-y}
+.stage canvas{width:100%;height:100%;display:block}
+.scale{display:flex;gap:8px;align-items:center;font-size:12px;font-variant-numeric:tabular-nums;margin:6px 0;max-width:640px}
+#map-bar{flex:1;height:12px;border:1px solid #cbd2d9;min-width:80px}
+#map-physics,#map-field{max-width:16em}
+svg.m3-triad{position:absolute;width:56px;height:56px;pointer-events:none;overflow:visible}

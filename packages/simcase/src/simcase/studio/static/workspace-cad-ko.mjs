@@ -150,7 +150,7 @@ const labels = new Map(Object.entries({
   '3D models (experimental)': '3D 모델 (실험 기능)', 'What this workspace supports': '지원 기능',
   'Choose a model': '모델 선택', 'Choose a model to start': '시작 모델을 선택하세요',
   'One workspace for model setup, studies and results. Check what can run before you start.': '모델 설정, 해석, 결과를 한곳에서 확인합니다. 시작할 모델을 선택하세요.',
-  'A silicon substrate, an oxide layer and top silicon, with a copper via through the oxide. Build the 3D geometry, mesh it and solve steady heat. Its 40 µm mesh is coarse at the via: the run warns W-HEAT-RESOLUTION and its highest temperature rise is about 8 % low; a mesh control of 4 µm on the via brings it within about 2 % (8 µm: about 4 %).': '실리콘 기판과 상부 실리콘 사이의 산화막을 구리 비아가 관통합니다. 3D 형상을 편집하고 메시를 생성해 정상 상태 열전도를 해석합니다. 40 µm 메시는 비아에서 거칠어 실행이 W-HEAT-RESOLUTION 경고를 내고 최고 온도 상승이 약 8 % 낮습니다. 비아에 4 µm 메시 제어를 두면 약 2 % 안으로 들어옵니다(8 µm이면 약 4 %).',
+  'A silicon substrate, an oxide layer and top silicon, with a copper via through the oxide. Build the 3D geometry, mesh it and solve steady heat. The via is meshed at 4 µm and the rest at 40 µm: the highest temperature rise is about 2 % below a converged solve.': '실리콘 기판과 상부 실리콘 사이의 산화막을 구리 비아가 관통합니다. 3D 형상을 편집하고 메시를 생성해 정상 상태 열전도를 해석합니다. 비아는 4 µm, 나머지는 40 µm로 나눕니다. 최고 온도 상승은 수렴한 풀이보다 약 2 % 낮습니다.',
   'Square via: a box through the oxide, in a layer stack · Preset: heat source 1e12 W/m³ in Si (top) (4 W)': '사각 비아가 적층 구조의 산화막을 관통합니다. 상부 Si의 기본 열원은 1e12 W/m³ (4 W)입니다.',
   'A copper via through a slab, 300 K at the bottom and 301 K at the top. The curved shape is drawn for display; the mesh follows it to within its size.': '구리 비아가 슬래브를 관통합니다. 아랫면은 300 K, 윗면은 301 K입니다. 메시는 요소 크기 범위에서 곡면을 근사합니다.',
   'Round via: one cylinder through the slab, in a meshloom builder shape': '원형 비아를 슬래브를 관통하는 원기둥으로 모델링합니다.',
@@ -483,6 +483,13 @@ const patterns = [
   [/^Conditions: (.+) at (.+); heat source (.+) in (.+); every other outer face insulated\.$/, (_, face, t, q, region) =>
     `경계 ${face}의 고정 온도 ${t} · ${region}의 열원 ${q} · 나머지 외부 면은 단열`],
   [/^Fixed temperature (.+) on (.+)\.$/, (_, t, face) => `경계 ${face}에 고정 온도 ${t}를 적용했습니다.`],
+  [/^(.+) deleted(?:, and its (?:mesh control|(\d+) mesh controls) with it)?; Undo restores (?:both|them all)\.(?: The other (?:mesh control went|(\d+) mesh controls went) too: a component that holds only a layers feature takes no mesh control\.)?(?: (One|\d+) mesh controls? stays? for the other parts selected with it\.)?$/,
+   (whole, n, own, rest, cut) => {
+     const mine = /, and its mesh control with it/.test(whole) ? 1 : own ? +own : 0;
+     const others = / The other mesh control went/.test(whole) ? 1 : rest ? +rest : 0;
+     const stay = cut === 'One' ? 1 : cut ? +cut : 0;
+     return `${n}을 삭제했습니다${mine ? `. 그 피처를 고르는 메시 제어 ${mine}개도 함께 삭제했습니다` : ''}${others ? `. 남은 메시 제어 ${others}개도 삭제했습니다: layers 피처 하나만 있는 구성 요소는 메시 제어를 받지 않습니다` : ''}${stay ? `. 메시 제어 ${stay}개는 함께 고른 다른 부분에 남습니다` : ''}. 실행 취소로 모두 복원할 수 있습니다.`;
+   }],
   [/^(.+) deleted; Undo restores it\.$/, (_, n) => `${n}을 삭제했습니다. 실행 취소로 복원할 수 있습니다.`],
   [/^Opened project (.+) \((.+?)\): (.+)\. Results were read from the file, not recomputed; nothing was run\.$/, (_, name, file, models) =>
     `프로젝트 열기 · ${name} (${file}) · ${modelsKorean(models)}. 결과는 파일에서 읽었으며 다시 계산하지 않았습니다.`],

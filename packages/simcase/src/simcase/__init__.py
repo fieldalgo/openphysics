@@ -31,7 +31,7 @@ __all__ = ["Document", "DocumentError", "FORMAT", "examples", "__version__",
            "MeshLimitError", "check_mesh_limits", "RegionComplexity", "region_complexity", "has_region_geometry", "void_area",
            "GeometryError", "parse_geometry", "evaluate_geometry", "build_mesh3d", "Mesh3DResult", "display_complex3d", "need_meshloom", "point_cap", "DEFAULT_ELEMENT_COUNT_LIMIT", "TETRAHEDRA_PER_VOLUME", "display_shapes3d", "Display3D", "estimate_mesh3d", "Mesh3DEstimate", "mesh3d_route",
            "build_thermal3d_mesh", "build_hexahedra3d", "quadratic_hexahedra3d", "estimate_hexahedra3d", "Hexahedra3DEstimate", "von_mises", "thermal3d_mesh_route", "thermal3d_takes_selections", "heat_rates_by_name", "mesh3d_from_mesher", "solve_fixed_temperature_heat3d", "solve_steady_heat3d", "solve_thermal3d", "build_joule3d_mesh", "solve_joule3d", "solve_thermoelectric3d", "solve_transient_thermal3d", "solve_transient_heat3d", "solve_electric3d", "LinearElastic3D", "one_solve_preconditioner", "solve_linear_elastic3d", "solve_structural_modes3d", "modes_factor_counts", "quadratic_mesh3d", "curved_mesh3d", "solve_linear_elastic3d_p2", "amg_available", "amg_status", "dense_factor_counts_p2", "factor_entries_estimate_p2", "factor_counts_estimate", "solve_steady_heat3d_p2", "heat_rates_by_name_p2", "FACE_LOAD_P2", "FACE_MASS_P2", "TransferRefused", "carry_field3d", "interpolate_nodal3d", "plan_transfer3d", "project_density3d",
-           "ContactsWithoutArea", "CONTACT_WITHOUT_AREA_SHARE",
+           "ContactsWithoutArea", "CONTACT_WITHOUT_AREA_SHARE", "unresolved_current",
            "TemperatureTable", "TableRangeError", "element_values", "record_factorizations", "CouplingError", "solve_joule3d_coupled", "solve_transient_joule3d_coupled",
            "CapacityError", "check_moisture3d", "solve_moisture3d", "solve_cohesive3d", "solve_transient_thermoelastic3d_coupled", "solve_thermoelastic3d", "thermoelastic3d_supports",
            "check_thermoelastic3d_supports", "solve_elasticity3d", "elasticity3d_supports", "check_elasticity3d",
@@ -75,7 +75,7 @@ __all__ = ["Document", "DocumentError", "FORMAT", "examples", "__version__",
            "too_stiff_bodies",
            "uncertainty", "uncertainty_plan", "UncertaintyResult", "UncertaintyError",
            "fit", "FitResult", "FitError", "fit_check", "fit_parameter", "fit_difference_points", "fit_read",
-           "run_points", "RunPointsError",
+           "run_points", "RunPointsError", "available_bytes",
            "homogenized_material", "HomogenizedMaterial", "HomogenizedMaterialError", "add_material", "material_of_files",
            "evidence_of_types",
            "limit_blas_threads", "preview_mesh2d", "prescribed_velocity_vectors", "solve_with_warnings", "check_homogenization3d", "solve_homogenization3d",
@@ -162,6 +162,7 @@ def _import_runner() -> None:
     from .joule3d import build_joule3d_mesh, solve_joule3d
     from .thermoelectric3d import solve_thermoelectric3d
     from .contact_without_area import SHARE as CONTACT_WITHOUT_AREA_SHARE, Contacts as ContactsWithoutArea
+    from .current_resolution import unresolved_current
     from .transfer3d import TransferRefused, carry_field3d, interpolate_nodal3d, plan_transfer3d, project_density3d
     from .structure3d import LinearElastic3D, one_solve_preconditioner, solve_linear_elastic3d, solve_structural_modes3d, modes_factor_counts
     from .structure3d_p2 import amg_available, amg_status, curved_mesh3d, dense_factor_counts_p2, factor_counts_estimate, factor_entries_estimate_p2, quadratic_mesh3d, solve_linear_elastic3d_p2, solve_steady_heat3d_p2
@@ -243,6 +244,7 @@ def _import_runner() -> None:
     from .uncertainty_analysis import UncertaintyError, UncertaintyResult, uncertainty, uncertainty_plan
     from .parameter_fit import FitError, FitResult, fit, fit_check, fit_difference_points, fit_parameter, fit_read
     from .points import RunPointsError, run_points
+    from .available_memory import available_bytes
     from .result_evidence import evidence_of_types
     from .effective_material import (HomogenizedMaterial, HomogenizedMaterialError, add_material,
                                      homogenized_material, material_of_files)

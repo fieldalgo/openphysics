@@ -1,0 +1,10 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/simcase/test_multiphysics_cooled_solid2d.py": 60.0
+  },
+  "longest_test": {
+   "tests/simcase/test_multiphysics_cooled_solid2d.py": 10.6
+  }
+ }
+}

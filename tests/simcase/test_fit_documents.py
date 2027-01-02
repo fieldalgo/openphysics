@@ -249,10 +249,10 @@ def test_a_nested_leaf_the_sweep_refuses_is_refused_in_its_words():
     tree = copy.deepcopy(SLAB)
     tree["physics"]["heat"]["convection"] = {"top": {"heat_transfer_coefficient": "10 W/(m^2 K)",
                                                      "ambient_temperature": "300 K"}}
-    nested = "physics.heat.convection.top.heat_transfer_coefficient"
+    nested = "physics.heat.convection.top"
     error = refused({"parameters": [{"name": "h", "path": nested, "lower": "1 W/(m^2 K)",
                                      "upper": "100 W/(m^2 K)"}], "data": noisy_rows(SLAB, 0)[:1]}, tree)
-    assert error.spec_path == "parameters[0].path" and "names no value of this document" in str(error)
+    assert error.spec_path == "parameters[0].path" and "is not a single quantity" in str(error)
 
 
 @pytest.mark.parametrize("change, path, words", [

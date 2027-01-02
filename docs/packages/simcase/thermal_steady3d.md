@@ -629,7 +629,7 @@ gaps for q1, q2, q3 and q4 at each size are:
 
 | h | Tetrahedra | e(q1) | e(q2) | e(q3) | e(q4) |
 |---|---|---|---|---|---|
-| 40 µm (the card's default) | 6,774 | 7.7e-2 | 8.0e-2 | 2.4e-2 | 7.7e-2 |
+| 40 µm (the card's default before its via mesh control) | 6,774 | 7.7e-2 | 8.0e-2 | 2.4e-2 | 7.7e-2 |
 | 20 µm | 18,927 | 8.8e-2 | 9.0e-2 | 5.5e-2 | 8.7e-2 |
 | 10 µm | 129,462 | 3.9e-2 | 4.0e-2 | 1.7e-2 | 3.9e-2 |
 
@@ -776,12 +776,19 @@ error of 2.5 %, with the error of linear elements taken to fall as the size. The
   only; a review then found a peak between two vertices unseen (six layers 43.5 % low with no warning), and the check now
   reads every node, the mid-edge nodes too. Recounted with that fix (after the judging), the counts above are unchanged;
   on 40 new documents with two or more thin layers, registered before they were run, none of the 21 runs more than 5 %
-  off went unwarned (this warning on 14, another warning first on 7), and none of the 11 within 2 % was warned. The advised size is registered, not met: run again at that size, 14 of 20 warned chips came within
+  off went unwarned (this warning on 14, another warning first on 7), and none of the 11 within 2 % was warned. Those two sorts of the slabs and of the thin layers took the right
+  answer from quadratic elements at h and h/2, while the check compares with quadratic elements at h: a miss was
+  excluded there by construction (the chips' graded reference was not). Sorted again against quadratic elements at h/3,
+  the band from h/2 (after the judging, 2027-01-02), the slabs keep no silent run of 3 more than 5 % off (28 of 30
+  sorted; 2 are too large for h/3), and the thin layers have 1 silent run of 24: its lowest temperature is 12 % of the
+  span too high (15 % against h/5) where the check read 2.4 % of the other sign, as quadratic elements on that mesh are
+  off the same way. Neither has a false alarm. Where quadratic elements on the mesh are wrong as well, this check does
+  not see it. The advised size is registered, not met: run again at that size, 14 of 20 warned chips came within
   5 % (the criterion was 90 %); the other six stayed 5.2 to 9.2 % low, because refining that region alone lowers the error
   more slowly than the size. The advised size is thus an estimate for that region alone, and about 3 runs in 10 stayed
   more than 5 % off at it; all six warned again, so where the warning stays after the rerun, refine once more. The place it names is where the
-  quadratic solve moves most, not always where the error comes from: on Studio's via card it names `Si (top)` at
-  9.6 µm, which removes the warning (3.1 % left) with 32,205 tetrahedra, while 4 to 8 µm on the via does it with 7,669
+  quadratic solve moves most, not always where the error comes from: on Studio's via card at 40 µm alone (before its via mesh control) it named `Si (top)` at
+  9.6 µm, which removes the warning (3.1 % left) with 32,205 tetrahedra, while 4 to 8 µm on the via did it with 7,669
   to 9,816. On the two warned layered slabs the
   advice named `mesh.controls`, which a lone `layers` feature refuses; it now names `mesh.element_size`, and the two
   reruns, made after the judging, came within 0.9 and 1.9 %. The cost on layered slabs is registered, not met: 4 of 26
@@ -850,8 +857,8 @@ summary line of the entry says `heat_source_density from a coupling`. On four-no
   10,000 unknowns results are those of earlier releases, bit for bit; above, they are the same bits
   only on the same machine, library versions and thread count. The result does not yet say which
   of the two solves ran.
-- The default card-1 mesh (40 µm) puts one tetrahedron layer through the 10 µm oxide and
-  under-predicts the Tmax rise by about 8 % against a converged scikit-fem P2 reference; about
+- Card 1 at 40 µm alone (its default before its via mesh control) puts one tetrahedron layer through the
+  10 µm oxide and under-predicts the Tmax rise by about 8 % against a converged scikit-fem P2 reference; about
   2.5 % at 7 µm ([table above](#independent-reference-scikit-fem-on-the-studio-3d-cards)).
   To reach 1 % on card 1, P1 needs both the oxide and the Si near the via refined. Refining the
   oxide and via alone to 1.7 µm leaves 1.2 % (X2′ above). Two ways reach it, both under the
@@ -860,7 +867,8 @@ summary line of the entry says `heat_source_density from a coupling`. On four-no
     control: `{"select": {"feature": "via"}, "near": "1.5 um", "far": "40 um",
     "refinement_distance": "200 um"}` gives 47,156 tetrahedra in about 10 s and at most 0.71 %
     (0.78 % against L3); `near` 1 µm gives 86,406 tetrahedra and 0.43 % (X3 above). The shipped
-    card keeps its 40 µm mesh.
+    card meshes its via at 4 µm and the rest at 40 µm: 9,816 tetrahedra, Tmax 1177.65 K against 1196 to 1197 K
+    converged, a rise about 2 % low, and the mesh check does not warn.
   - added box features that split the Si around the via, each with its own `element_size`. This
     is a study, not a gated check
     ([`studies/thermal_steady3d_card1_box_shells.py`](../../../studies/thermal_steady3d_card1_box_shells.py)):

@@ -54,7 +54,7 @@ def _worst(doc, contacts, cases, terminals, when, **more):
     """Tell the contact of the largest share among ``cases``, ``(label, conductivity, current density)``; ``when(label)`` names the one."""
     found, label = None, None
     for name, conductivity, density in cases:
-        if contacts.none(conductivity):
+        if contacts.none(conductivity, terminals, more.get("skip")):
             continue
         share = contacts.weight(conductivity, density(), terminals, **more)
         if share is not None and (found is None or share[0] > found[0]):
@@ -106,7 +106,7 @@ class Steps:
         if self.contacts is None:
             self.contacts = contact.Contacts(self.mesh)
         conductivity = self.eps if step is None else self.sigma + self.eps / step
-        if self.contacts.none(conductivity):
+        if self.contacts.none(conductivity, self.terminals):
             return
         if self.largest is None:
             self.largest = _Largest(self.contacts, self.terminals)
@@ -184,7 +184,7 @@ def flag_electrochemistry(doc, result) -> None:
         """``answer(state)`` gives the conductivity and the current density of each cell, or None."""
         cases, largest = {}, None
         for k in chosen if time is None else range(1, len(states)):
-            if (case := answer(states[k])) is not None and not contacts.none(case[0]):
+            if (case := answer(states[k])) is not None and not contacts.none(case[0], ends):
                 if k in chosen:
                     cases[k] = case
                 if time is not None:

@@ -46,7 +46,7 @@ import numpy as np
 from physmat import units
 from physmat.units import Diagnostic, Suggestion
 
-from . import fluid_load3d
+from . import fluid_load3d, multiphysics_transient
 from .checks import MESH_INPUT_UNUSED, reads_grading
 from .diagnostics import DiagnosticList, DocumentError
 from .engine_warnings import collecting
@@ -76,7 +76,7 @@ LOOP_DEFAULTS = {"method": "fixed_point", "norm": "max_abs", "value": "1e-6", "m
                  "relaxation": 0.5}
 LOOP_KEYS = ("physics", "method", "tolerance", "max_iterations", "relaxation")
 #: the keys of a multiphysics ``study``
-STUDY_KEYS = ("type", "parameter", "values", "tracking", "loops")
+STUDY_KEYS = ("type", "parameter", "values", "tracking", "loops", "time", "structure_time")
 #: the quantity a tolerance of a port is read as: a change of a temperature is a temperature
 #: difference (K or mK; a degC value would be read as an absolute temperature)
 _DIFFERENCE = {"temperature": "temperature_difference"}
@@ -286,6 +286,8 @@ def resolve_envelope(tree: dict, result) -> Any:
         _check_hooks(tree, views, checks, result.si["materials"])
     if multiphysics_sweep.is_sweep(tree.get("study")) and not result.diagnostics.errors:
         multiphysics_sweep.check(tree, result, checks)
+    if multiphysics_transient.is_transient(tree.get("study")) and not result.diagnostics.errors:
+        multiphysics_transient.check(tree, result, graph, checks)
     if not result.diagnostics.errors:
         from .schema import Document
         doc = Document._from_resolution(result)
@@ -350,18 +352,21 @@ def _check_blocks(tree, checks: _Checks) -> None:
                         checks.add("E-KEY-MISSING", ["study", k], f"a sweep needs study.{k}")
                 if "parameter" in study and not isinstance(study["parameter"], str):
                     checks.add("E-VALUE-FORM", ["study", "parameter"], "expected the dotted path of the swept value")
-            if not isinstance(kind, str) or kind not in ("single", "sweep"):
+            if not isinstance(kind, str) or kind not in ("single", "sweep", "transient"):
                 checks.add("E-CONTRACT", ["study", "type"], f"{json.dumps(kind, default=str)} is not a study of a multiphysics "
-                                                            'document, which reads "single" and "sweep"')
+                                                            'document, which reads "single", "sweep" and "transient"')
             parameter = study.get("parameter")
             if kind == "sweep" and isinstance(parameter, str):
                 parts = parameter.split(".")
-                if len(parts) < 3 or parts[0] != "physics" or parts[1] not in tree["physics"]:
+                material = re.match(r"materials[.\[]", parameter)    # read by multiphysics_sweep.check
+                if not material and (len(parts) < 3 or parts[0] != "physics" or parts[1] not in tree["physics"]):
                     checks.add("E-CONTRACT", ["study", "parameter"], f"{parameter!r} names no value of a physics "
                                                                      "entry; a multiphysics sweep varies one value "
-                                                                     "under physics.<name>.")
+                                                                     "under physics.<name> or one property of "
+                                                                     "a material (materials.<name>.<property>).")
             if "loops" in study and not isinstance(study["loops"], list):
                 checks.add("E-VALUE-FORM", ["study", "loops"], "expected a list of accepted loops")
+    multiphysics_transient.check_blocks(tree, checks)
     couplings = tree.get("couplings", {})
     if not isinstance(couplings, dict):
         checks.add("E-VALUE-FORM", ["couplings"], "expected an object with one entry per coupling")
@@ -413,8 +418,8 @@ def _view_tree(tree: dict, name: str, kind) -> dict:
                                 if k not in THERMO_OPTIC_KEYS and not (k == "orthotropic" and elsewhere)
                                 and not (k in MATERIAL_PROPERTIES and k not in reads and k in others)}
         view["materials"] = materials
-    view["physics"] = {name: copy.deepcopy(tree["physics"][name])}
-    view["study"] = {"type": "single"}             # a sweep solves each point as a document of its own
+    view["physics"] = {name: multiphysics_transient.view_entry(tree, name)}
+    view["study"] = multiphysics_transient.view_study(tree, name)     # a sweep solves each point as a document of its own
     results = tree.get("results") if isinstance(tree.get("results"), dict) else {}
     view["results"] = {"save_fields": results.get("save_fields", True), "plots": results.get("plots", False)}
     return view
@@ -831,7 +836,7 @@ def _check_solid_parts(tree, checks: _Checks) -> None:
                 and (out["direction"], inp["direction"], out["quantity"]) == ("output", "input", inp["quantity"]):
             checks.add("E-CONTRACT", ["couplings", cname], f"{c['from']} is the temperature of the solid regions only, and "
                        f"{target} ({physics[target]['type']}) is solved on every region; it goes to "
-                       "mechanics.thermoelastic3d, which solves the solids alone" + (
+                       f"mechanics.thermoelastic{'3d' if sk.geometry_3d else '2d'}, which solves the solids alone" + (
                            f", and back to an electric conduction whose own heat goes to {source} (joule_power_density to "
                            "heat_source_density), which is solved on its conductors" if tk.coupling.part_property else ""))
 
@@ -976,6 +981,8 @@ def _summary(doc) -> str:
     study = doc.si["study"]
     if study["type"] == "sweep":
         lines.append(f"sweep: {study['parameter']} at {len(study['values'])} points")
+    if study["type"] == "transient":
+        lines.append(f"transient study: {len(study['time'])} times, {study['time'][0]:g} to {study['time'][-1]:g} s")
     return "\n".join(lines)
 
 
@@ -1048,7 +1055,7 @@ def _transfer(edge: _Edge, sent, state):
     message = (f"couplings.{edge.name}: same_mesh needs one mesh, but {edge.source} and {edge.target} built "
                f"different meshes (nodes or {cells} differ)")
     try:
-        if isinstance(sent, fluid_load3d.NodeVectors):                     # a vector at each node
+        if hasattr(sent, "transferred"):              # a vector at each node, or a temperature with its values at midpoints
             received = sent.transferred(state.mesh, regions=False, message=message)
         else:
             received = transfer(sent, state.mesh, regions=False, message=message)
@@ -1096,13 +1103,13 @@ def _combine(port: dict, fields: list, mesh):
     return Field(mesh, total, location=fields[0].location, unit=fields[0].unit, name=port["name"])
 
 
-def run(doc, verbose: bool = True, *, on_event=None, on_result=None, outdir=None, workers=None, _kept=None):
+def run(doc, verbose: bool = True, *, on_event=None, on_result=None, outdir=None, workers=None, resume=False, _kept=None):
     """Solve a validated multiphysics document in its solve order: a ``MultiphysicsRunResult``.
 
     A sweep (``study.type`` ``"sweep"``) solves one such document per value and gives a
     ``multiphysics_sweep.MultiphysicsSweepResult``; ``outdir`` is read by a sweep only, which then saves each
-    point there as it ends and holds no fields, and ``workers=N`` solves its points in N processes
-    (``multiphysics_sweep.run``). ``_kept`` is the sweep's own.
+    point there as it ends and holds no fields, ``workers=N`` solves its points in N processes, and ``resume=True`` solves
+    the points that a sweep which was ended left in ``outdir`` (``multiphysics_sweep.run``). ``_kept`` is the sweep's own.
 
     ``on_event``, when given, is called with one JSON-data dict per step, in order, so that a
     caller can show progress: ``{"event": "physics_started", "physics": name}``,
@@ -1132,11 +1139,15 @@ def run(doc, verbose: bool = True, *, on_event=None, on_result=None, outdir=None
     from . import multiphysics_sweep
     if multiphysics_sweep.is_sweep(doc.si["study"]):
         return multiphysics_sweep.run(doc, verbose, on_event=on_event, on_result=on_result, outdir=outdir,
-                                      workers=workers)
+                                      workers=workers, resume=resume)
     if outdir is not None:
         raise ValueError("outdir is read by a multiphysics sweep only; save a single run with result.save(outdir)")
     if workers is not None:
         raise ValueError("workers is read by a multiphysics sweep only; this document has one point")
+    if resume:
+        raise ValueError("resume is read by a multiphysics sweep only; this document has one point")
+    if multiphysics_transient.is_transient(doc.si["study"]):
+        return multiphysics_transient.run(doc, verbose, on_event=on_event, on_result=on_result)
     edges = _edges(doc)
     names = list(doc.si["physics"])
     order = solve_order(names, edges)
@@ -1144,9 +1155,13 @@ def run(doc, verbose: bool = True, *, on_event=None, on_result=None, outdir=None
     say(f"multiphysics run: {doc.si.get('name', 'untitled')}")
     say("solve order: " + " -> ".join("[" + ", ".join(g) + "]" if len(g) > 1 else g[0] for g in order))
     outputs, results, records, histories, timings = {}, {}, {}, [], {}
+    used_again: set = set()
     for group in order:
         held = None if _kept is None else _kept["groups"].get(tuple(group))
+        if held is not None and not _still(doc, group, held, edges, used_again):
+            held = None
         if held is not None:                       # solved at an earlier point of a sweep (_hold)
+            used_again.update(group)
             for name in group:
                 emit({"event": "physics_started", "physics": name})
                 say(f"physics {name}: unchanged by the swept value, used again")
@@ -1191,6 +1206,21 @@ def run(doc, verbose: bool = True, *, on_event=None, on_result=None, outdir=None
     return MultiphysicsRunResult(doc, order, results, records, histories, timings, log)
 
 
+def _reads(doc, name) -> tuple:
+    """All that the solve of a physics is made from, apart from what the couplings bring: its view, and the materials'
+    thermo-optic values, which no view has."""
+    view = doc.views[name]
+    optic = [[m, k, record[k]] for m, record in (doc.si.get("materials") or {}).items() for k in THERMO_OPTIC_KEYS if k in record]
+    return (view.canonical_json(), sorted(view._resolution.coupled_inputs), sorted(view._resolution.left_out_materials), optic)
+
+
+def _still(doc, group, held, edges, used_again) -> bool:
+    """Whether what ``_hold`` kept is this point's too: the views are the same, and all that comes in was used again. The
+    sweep already names the physics that its value does not reach; this is what they are, whatever was concluded there."""
+    return all(_reads(doc, n) == held["reads"][n] for n in group) and all(
+        e.source in used_again for e in edges if e.target in group and e.source not in group)
+
+
 def _hold(doc, group, kept, results, outputs, records, histories) -> None:
     """Keep the solved ``group`` for the later points of a sweep that its swept value does not reach. Its views are
     the same at every point: a view holds the blocks that the points share and its own entry, and the points differ
@@ -1201,7 +1231,7 @@ def _hold(doc, group, kept, results, outputs, records, histories) -> None:
     kept["groups"][tuple(group)] = {
         "results": {n: results[n] for n in group},
         "outputs": {k: f for k, f in outputs.items() if k[0] in group}, "records": into,
-        "histories": list(histories), "told": {n: list(doc.views[n].diagnostics) for n in group}}
+        "histories": list(histories), "reads": {n: _reads(doc, n) for n in group}, "told": {n: list(doc.views[n].diagnostics) for n in group}}
 
 
 def _inputs(name, kind, state, edges, outputs, records, relaxed=None) -> dict:
@@ -1310,6 +1340,8 @@ class MultiphysicsRunResult:
     loops: list
     timings: dict = field(default_factory=dict)
     log: list = field(default_factory=list)
+    #: the times of a transient study in s, {"type", "time", "structure_time"}; None for one solve
+    study: dict | None = None
     #: the summary each physics wrote in ``save``, while the run's own files are made from them
     _saved: dict = field(default_factory=dict, init=False, repr=False, compare=False)
 
@@ -1322,6 +1354,8 @@ class MultiphysicsRunResult:
                "solve_order": [list(g) for g in self.solve_order],
                "physics": {}, "couplings": copy.deepcopy(self.couplings), "loops": copy.deepcopy(self.loops),
                "timing": {"physics": {n: {"value": t, "unit": "s"} for n, t in self.timings.items()}}}
+        if self.study is not None:
+            out["study"] = {k: v if k == "type" else results_common.tagged_array(v, "time") for k, v in self.study.items()}
         for name, r in self.results.items():
             summary = self._saved.get(name) or r.summary()
             identifier = summary.get("result_format") or summary.get("field_layout")

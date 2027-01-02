@@ -58,6 +58,9 @@ prints a supplied example, `-o model.json` writes it to a file as UTF-8 (`>` in 
 UTF-16, which is refused), and `python -m simcase example --list` lists them. An example marked † needs `meshloom`, the 3D mesher that `pip install "openphysics[cad]"`
 adds ([which shapes need it](../../capabilities.md#3d-shapes-that-need-meshloom)).
 
+Examples with several physics are [multiphysics documents](multiphysics_document.md). Most of them need nothing more; the five [coupled problems with published answers](coupled_problems.md) do:
+`coupled_necked_conductor` †, `coupled_current_heated_rod` †, `coupled_heated_tube` †, `coupled_pressure_tube` †, `coupled_water_cooled_conductor` †.
+
 | Physics type | What it solves | Examples | Contract |
 |---|---|---|---|
 | `em.modes2d` | 2D waveguide modes with passive absorption, scalar or full vector; single points and wavelength sweeps with mode tracking | `soi_strip`, `slab_te_check`, `fiber`, `hadley_rib`, `hadley_rib_vector`, `vector_slab`, `vector_fiber`, `vector_slab_sweep`, `vector_fiber_subspace_sweep`, `geometry_v1_imprint_rib`, `geometry_v1_soi_strip`, `pml_bent_slab`, `pml_leaky_slab` | This page; [subspace tracking](vector_subspace_tracking.md) |
@@ -1124,6 +1127,7 @@ script / CLI  ->  runs the document      simcase.run
 | Large-displacement frame documents | [Contract](frame_large_displacement3d.md) | [한국어](../../locales/ko/pages/packages/simcase/frame_large_displacement3d.md) |
 | Large-deflection shell documents | [Contract](shell_large_displacement3d.md) | [한국어](../../locales/ko/pages/packages/simcase/shell_large_displacement3d.md) |
 | How close the values of the examples are; values that grow with the mesh | [Comparison](example_accuracy.md) | [한국어](../../locales/ko/pages/packages/simcase/example_accuracy.md) |
+| Coupled problems with published answers: current, heat, flow, stress | [Comparison](coupled_problems.md) | [한국어](../../locales/ko/pages/packages/simcase/coupled_problems.md) |
 | Published problems: heat, flow, soils, species, contact, impact, fields, devices, frames | [Comparison](published_problems.md) | [한국어](../../locales/ko/pages/packages/simcase/published_problems.md) |
 | Steady heat documents | [Contract](thermal_steady2d.md) | [한국어](../../locales/ko/pages/packages/simcase/thermal_steady2d.md) |
 | Steady heat validation | [Report](thermal_simcase_independent_validation.md) | [한국어](../../locales/ko/pages/packages/simcase/thermal_simcase_independent_validation.md) |
