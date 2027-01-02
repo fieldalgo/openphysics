@@ -365,7 +365,8 @@ def _material_slot(tree: dict, keys: list) -> dict | None:
     entry whose kind's table matches it as one material property (the reader's tables; no kind named)."""
     from .registry import kind_of_type
     from .slots import table_for
-    for entry in (tree.get("physics") or {}).values():
+    physics = tree.get("physics")
+    for entry in physics.values() if isinstance(physics, dict) else ():
         kind_name = entry.get("type") if isinstance(entry, dict) else None
         kind = kind_of_type(kind_name) if isinstance(kind_name, str) else None
         if kind is None or kind.slots is None:

@@ -263,6 +263,11 @@ def test_the_quantity_of_a_material_and_of_an_exchange_is_told():
     assert swept_quantity(tree, 'materials["an alloy"].youngs_modulus') == ("10 GPa", "youngs_modulus")
 
 
+@pytest.mark.parametrize("physics", [[1], None, "x", {"heat": 1}, {"heat": {"type": 3}}, {"heat": {"type": "no.such"}}])
+def test_a_material_of_a_document_of_the_wrong_shape_is_no_value_to_sweep(physics):
+    assert swept_quantity({**strip(), "physics": physics}, "materials.strip.youngs_modulus") is None
+
+
 def test_m8_two_workers_write_the_same_points_of_a_material(tmp_path):
     tree = sweep(strip(), material("strip", "thermal_conductivity"), "W/(m K)", (1, 2, 3))
     solved(tree, tmp_path / "one")
