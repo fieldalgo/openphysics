@@ -296,31 +296,34 @@ def test_a_document_without_a_pair_in_contact_keeps_its_structural_record(native
 
 
 def test_a_torus_contact_face_gets_the_normal_of_its_torus(native):
-    """Section 11.5: a ring revolved about y holds a torus revolved in its groove (R 10 mm, r 3 mm). The contact face's
-    kind is read from the PLC, and the normal fitted to its PLC vertices is the torus's own: the points lie on the fitted
-    surface to rounding and the normals are those of the exact torus far below the engine's CURVED (1e-6 rad)."""
+    """Section 11.5: a ring revolved about y holds a torus revolved in its groove (R 10 mm, r 3 mm). The worker gives
+    the contact face's torus (protocol 12): its centre, axis and radii are the ring's, the face's contact vertices lie
+    on it, and the normals in closed form are the exact torus's to rounding, pointing out of the slave body."""
     import numpy as np
     import cad_enclosure_docs as D
-    from simcase import contact_surface_normals
     from simcase.studio import cad_mesh, cad_structure
     commands = [D.rect("s1", "XY", 5, -5, 15, 5, "r"), D.rev("v2", "s1", "body3"), D.circle("s3", "XY", 10, 0, 3, "c"),
                 D.rev("v4", "s3", "body3", "cut"), D.circle("s5", "XY", 10, 0, 3, "d"), D.rev("v6", "s5", "body7")]
     doc, refusal = cad_heat.upgrade_to_v6(D.doc(commands))
     assert refusal is None, refusal
-    prepared, refusal = cad_mesh.prepare(dict(doc, version=17), 2.0, None)
+    doc = dict(doc, version=17, interfaces=[{"bodies": ["body3", "body7"], "state": "contact"}])
+    prepared, refusal = cad_mesh.prepare(doc, 2.0, None)
     assert refusal is None, refusal
     solid = prepared["solid"]
     (tag,) = [c["tag"] for c in solid["contacts"]]
-    (face,) = cad_structure.contact_surface(solid, tag)["faces"]
-    assert face["surface"] == "torus" and len(face["points_m"]) >= 7
-    points = np.asarray(face["points_m"])
-    normals, distance = contact_surface_normals("torus", points, np.asarray(face["rough"]))
-    assert distance <= 1e-9 * 0.01
-    got = normals(points, np.asarray(face["rough"]))
-    radial = points - np.outer(points[:, 1], [0.0, 1.0, 0.0])
-    centre = 0.010 * radial / np.linalg.norm(radial, axis=1, keepdims=True)
-    exact = (points - centre) / np.linalg.norm(points - centre, axis=1, keepdims=True)
-    assert np.arccos(np.clip(np.abs(np.einsum("ij,ij->i", got, exact)), -1, 1)).max() <= 1e-7
+    for slave, sign in (("body3", -1.0), ("body7", 1.0)):         # the groove's inside, the ring's outside
+        (face,) = cad_structure.contact_surface(solid, tag, slave)["faces"]
+        surface = face["exact"]
+        assert face["surface"] == "torus" and surface["kind"] == "torus" and surface["outward"] == sign
+        assert surface["major"] == pytest.approx(0.010, abs=1e-15) and surface["minor"] == pytest.approx(0.003, abs=1e-15)
+        assert abs(abs(surface["axis"][1]) - 1.0) <= 1e-15
+        normals, reason = cad_structure.face_normals(face)
+        assert reason is None
+        points = np.asarray(face["points_m"])
+        radial = points - np.outer(points[:, 1], [0.0, 1.0, 0.0])
+        centre = 0.010 * radial / np.linalg.norm(radial, axis=1, keepdims=True)
+        exact = sign * (points - centre) / np.linalg.norm(points - centre, axis=1, keepdims=True)
+        assert cad_structure._angle(normals(points, exact), exact).max() <= 1e-12
 
 
 def test_a_core_in_a_tube_is_solved_with_the_cylinders_normal(native):
@@ -403,57 +406,34 @@ def test_the_checks_refuse_the_wrong_answers_a_review_gave():
     assert _checked(turn=0.0175)[1]["forces"] > 1 and _checked(work=2e4)[1]["work"] > 1
 
 
-def test_the_pin_solved_with_the_normals_before_the_fix_is_refused(native, monkeypatch):
-    """Section 11.8 catches a wrong normal that the weighted gap cannot: the pin of
-    test_a_pin_touching_a_cylinder_and_a_plane_takes_each_faces_normal given one cylinder fitted to its whole contact
-    on every face (the floor's normals tilted up to 86 degrees, as before the fix) is refused with reason contact_mesh
-    (section 11.9), naming the pair, the face, the largest angle and the share, before the solve: its normals leave the floor's triangles by up to 67 degrees, beyond MESH_FOLLOWS (60) on 6.25 %
-    of the contact's area, over MESH_FOLLOWS_SHARE (5 %)."""
-    import json
-    import numpy as np
-    from simcase.studio import cad_memory, cad_structure
-    original, seen = cad_memory.popen, []
+def test_another_faces_surface_values_are_caught_and_take_the_facets_normals(native):
+    """Section 11.5 catches a wrong surface on a face, which the weighted gap cannot: a stepped pin (radii 5 and 8
+    mm) in a counterbored hole, one pair over its two cylinders, each cylinder given the other's values (as the wall and floor sharing one cylinder did before the fix). Each face's contact vertices
+    then lie off the surface it is given, so each takes its facets' normals (the pair marked for
+    W-CONTACT-P1-CURVED); with its own values each takes its cylinder's normal."""
+    import cad_enclosure_docs as D
+    from simcase.studio import cad_mesh, cad_structure
+    cmds = [D.rect("s1", "XY", -15, -15, 15, 15, "a"), D.ext("e2", "s1", "body3", "new", 20),
+            D.circle("s3", "wp1", 0, 0, 5, "h"), D.ext("e4", "s3", "body3", "cut", 10),
+            D.circle("s5", "wp2", 0, 0, 8, "k"), D.ext("e6", "s5", "body3", "cut", 5),
+            D.circle("s7", "wp1", 0, 0, 5, "p"), D.ext("e8", "s7", "body8", "new", 10),
+            D.circle("s9", "wp2", 0, 0, 8, "q"), D.ext("e10", "s9", "body8", "join", 5)]
+    doc, refusal = cad_heat.upgrade_to_v6(D.doc(cmds, [D.wp(1, 5), D.wp(2, 15)]))
+    assert refusal is None, refusal
+    doc = dict(doc, version=17, interfaces=[{"bodies": ["body3", "body8"], "state": "contact"}])
+    prepared, refusal = cad_mesh.prepare(doc, 2.0, None, contact_pairs=True)
+    assert refusal is None, refusal
+    solid = prepared["solid"]
+    (tag,) = [c["tag"] for c in solid["contacts"] if c.get("surfaces")]
+    faces = cad_structure.contact_surface(solid, tag, "body8")["faces"]
+    walls = [f for f in faces if f["surface"] == "cylinder"]
+    assert len(walls) == 2 and walls[0]["exact"]["radius"] != walls[1]["exact"]["radius"]
+    for wall in walls:
+        assert cad_structure.face_normals(wall)[1] is None
+    for wall, other in ((walls[0], walls[1]), (walls[1], walls[0])):
+        fn, reason = cad_structure.face_normals(dict(wall, exact=other["exact"]))
+        assert fn is None and "off the worker's cylinder" in reason, reason
 
-    def popen(*args, **kwargs):
-        process = original(*args, **kwargs)
-        communicate = process.communicate
-
-        def recorded(input=None, **named):
-            seen.append(input)
-            return communicate(input, **named)
-        process.communicate = recorded
-        return process
-    monkeypatch.setattr(cad_memory, "popen", popen)
-    first = cad_study.run(pin_in_hole(1), "study99", 2.0, jobs=Jobs(), reuse=False)
-    monkeypatch.setattr(cad_memory, "popen", original)
-    assert first.get("ok"), first
-    (payload,) = [json.loads(p) for p in seen if p is not None]
-
-    original_normals = cad_structure.contact_normals
-
-    def everywhere(inputs, mesh, contact):
-        # the old route: one cylinder fitted to every point of the contact, the floor's with the wall's, given to
-        # every face
-        from simcase import contact_surface_normals
-        tri = mesh.sides[contact["slave"]][contact["tag"]]
-        x = np.asarray(mesh.nodes)[tri]
-        facet = np.cross(x[:, 1] - x[:, 0], x[:, 2] - x[:, 0])
-        facet /= np.linalg.norm(facet, axis=1, keepdims=True)
-        points, where = np.unique(x.reshape(-1, 3), axis=0, return_inverse=True)
-        rough = np.zeros_like(points)
-        np.add.at(rough, where.ravel(), np.repeat(facet, 3, axis=0))
-        rough /= np.linalg.norm(rough, axis=1, keepdims=True)
-        fn, _ = contact_surface_normals("cylinder", points, rough)
-        monkeypatch.setattr(cad_structure, "face_fit", lambda entry: (fn, None))
-        return original_normals(inputs, mesh, contact)
-    monkeypatch.setattr(cad_structure, "contact_normals", everywhere)
-    wrong = cad_study.solve(payload[0], payload[1])
-    assert "does not follow face" in (wrong.get("refused") or ""), wrong.get("refused")
-    params = wrong.get("params") or {}
-    assert list(params) == ["reason", "pair", "face", "angle_deg", "share"], params
-    assert params["pair"] == "~body3|body8" and 60 < params["angle_deg"] < 90 and 0.05 < params["share"] <= 1, params
-    assert wrong.get("code") == "CAD_STRUCTURE" and params.get("reason") == "contact_mesh", \
-        {k: wrong.get(k) for k in ("code", "params", "refused")} | {"contacts": (wrong.get("values") or {}).get("contacts")}
 
 def test_a_structural_study_listing_both_bodies_solves_the_contact(native):
     both = cad_study.run(document([{"bodies": PAIR, "state": "contact"}], studies=[dict(STRUCTURAL, bodies=PAIR)]),
@@ -486,35 +466,38 @@ def test_a_thermo_structural_study_leaving_a_body_out_passes_heat_through_the_pa
 def test_a_free_form_contact_face_gets_the_curved_warning():
     """Section 11.5: a free-form slave face takes its facets' normals at order 1, which the engine cannot tell from a
     plane's, so the server gives its W-CONTACT-P1-CURVED, after the other warnings and in pair order; a plane gets
-    none and a fitted face keeps the engine's."""
+    none and an analytic face keeps the engine's."""
     from simcase.studio import cad_structure
     engine = [dict(code="W-CONTACT-P1-CURVED", message="contact pair 1 lies on a curved face ..."),
               dict(code="W-CONTACT-COARSE", message="contact pair 0 ...")]
-    assert cad_structure.face_fit(dict(surface="other")) == (None, "free-form")
-    assert cad_structure.face_fit(dict(surface="plane")) == (None, None)
+    assert cad_structure.face_normals(dict(surface="other")) == (None, "free-form")
+    assert cad_structure.face_normals(dict(surface="bspline")) == (None, "free-form")
+    assert cad_structure.face_normals(dict(surface="plane")) == (None, None)
     got = cad_structure.curved_warnings([True, False, False, False], engine)
     assert [w["code"] for w in got] == ["W-CONTACT-COARSE", "W-CONTACT-P1-CURVED", "W-CONTACT-P1-CURVED"]
     assert got[1]["message"].startswith("contact pair 0 lies on a curved face") and got[2] == engine[0]
     assert cad_structure.curved_warnings([False, False], []) == []
 
 
-def test_a_face_whose_fit_cannot_be_used_takes_its_facets_normals():
-    """Section 11.5: a curved face with too few points for its surface, or whose fit misses its points by more than
-    FIT_TOLERANCE of its size (points of another surface), is not fitted: it takes its facets' normals, and the pair is
-    marked for W-CONTACT-P1-CURVED, rather than failing the run or taking a wrong surface's normal."""
+def test_a_face_whose_surface_values_do_not_hold_its_vertices_takes_its_facets_normals():
+    """Section 11.5: a curved face without the worker's surface values, or whose contact vertices lie off those
+    values by more than ON_SURFACE of its size (another face's values: here a floor given the wall's cylinder), takes
+    its facets' normals, and the pair is marked for W-CONTACT-P1-CURVED, rather than taking a wrong surface's normal;
+    the wall's own values give each point the cylinder's normal."""
     import numpy as np
     from simcase.studio import cad_structure
-    few = dict(surface="cone", points_m=np.eye(3).tolist(), rough=np.eye(3).tolist())
-    fn, reason = cad_structure.face_fit(few)
-    assert fn is None and "too few points" in reason
+    cylinder = dict(kind="cylinder", origin=[0.0, 0.0, 0.0], axis=[0.0, 0.0, 1.0], radius=0.01, outward=1)
     t = np.linspace(0, np.pi / 2, 9)
     wall = [[0.01 * np.cos(a), 0.01 * np.sin(a), z] for a in t for z in (0.01, 0.015, 0.02)]
     floor = [[r * np.cos(a), r * np.sin(a), 0.01] for a in t for r in (0.004, 0.008)]
-    rough = [[np.cos(a), np.sin(a), 0.0] for a in t for _ in range(3)] + [[0.0, 0.0, -1.0]] * len(floor)
-    fn, reason = cad_structure.face_fit(dict(surface="cylinder", points_m=wall + floor, rough=rough))
-    assert fn is None and "misses its points" in reason
-    fn, reason = cad_structure.face_fit(dict(surface="cylinder", points_m=wall, rough=rough[:len(wall)]))
-    assert fn is not None and reason is None
+    assert cad_structure.face_normals(dict(surface="cylinder", points_m=wall)) == (None, "no surface values")
+    fn, reason = cad_structure.face_normals(dict(surface="cylinder", exact=cylinder, points_m=floor))
+    assert fn is None and "off the worker's cylinder" in reason
+    fn, reason = cad_structure.face_normals(dict(surface="cylinder", exact=cylinder, points_m=wall))
+    assert reason is None
+    radial = np.array(wall) * (1, 1, 0)
+    radial /= np.linalg.norm(radial, axis=1, keepdims=True)
+    assert cad_structure._angle(fn(np.array(wall), radial), radial).max() <= 1e-15
 
 
 def test_angles_near_zero_are_measured_to_rounding():
@@ -534,38 +517,37 @@ def test_angles_near_zero_are_measured_to_rounding():
     np.testing.assert_allclose(cad_structure._angle(np.tile([1.0, 0, 0], (4, 1)), c), turn, rtol=1e-12)
 
 
-def test_a_fit_that_its_points_do_not_fix_takes_its_facets_normals():
-    """Section 11.5: a fitted face whose normals turn by more than FIT_TURN when its points move by FIT_TOLERANCE of
-    its size is not fitted. A cylinder sampled over a quarter turn is fixed by its points (its normals turn by about
-    1e-6 rad); sampled over 0.01 degrees of arc its axis is not, and the face takes its facets' normals. A cone's apex,
-    where the surface has no normal, is not measured."""
+def test_a_torus_through_two_lines_of_points_takes_its_own_normals():
+    """Section 11.5, the review's case: a torus face whose contact vertices lie on two circles only (which a torus
+    fitted to them could not fix: a one-parameter family of tori passes through two circles) takes the worker's torus
+    in closed form, so its normals are the true torus's within 1e-9 rad everywhere on the face, whatever the turned
+    and moved placement; a point on the axis takes its facet's normal."""
     import numpy as np
     from simcase.studio import cad_structure
+    q, _ = np.linalg.qr(np.random.default_rng(3).normal(size=(3, 3)))
+    centre, R, r = np.array([0.003, -0.012, 0.02]), 0.010, 0.003
+    axis = q[:, 2]
 
-    def cylinder(span):
-        t = np.linspace(0, span, 9)
-        points = [[0.01 * np.cos(a), 0.01 * np.sin(a), z] for a in t for z in (0.0, 0.005, 0.01)]
-        rough = [[np.cos(a), np.sin(a), 0.0] for a in t for _ in range(3)]
-        return dict(surface="cylinder", points_m=points, rough=rough)
-    fn, reason = cad_structure.face_fit(cylinder(np.pi / 2))
-    assert fn is not None and reason is None
-    fn, reason = cad_structure.face_fit(cylinder(np.radians(0.01)))
-    assert fn is None and ("do not fix" in reason or "misses" in reason), reason
-    half = np.radians(20.0)
-    t = np.linspace(0, np.pi / 2, 7)
-    points = [[0.0, 0.0, 0.0]] + [[s * np.tan(half) * np.cos(a), s * np.tan(half) * np.sin(a), s]
-                                  for a in t for s in (0.004, 0.008, 0.012)]
-    rough = [[0.0, 0.0, -1.0]] + [[np.cos(half) * np.cos(a), np.cos(half) * np.sin(a), -np.sin(half)]
-                                  for a in t for _ in range(3)]
-    fn, reason = cad_structure.face_fit(dict(surface="cone", points_m=points, rough=rough))
-    assert fn is not None and reason is None
+    def on(theta, phi):
+        e = np.cos(theta)[:, None] * q[:, 0] + np.sin(theta)[:, None] * q[:, 1]
+        n = np.cos(phi)[:, None] * e + np.sin(phi)[:, None] * axis
+        return centre + R * e + r * n, n
+    theta = np.linspace(0, np.pi / 2, 9)
+    lines = np.vstack([on(theta, np.full(9, phi))[0] for phi in (0.3, 0.6)])
+    surface = dict(kind="torus", center=centre.tolist(), axis=axis.tolist(), major=R, minor=r, outward=1)
+    fn, reason = cad_structure.face_normals(dict(surface="torus", exact=surface, points_m=lines.tolist()))
+    assert reason is None
+    rng = np.random.default_rng(4)
+    points, exact = on(rng.uniform(0, np.pi / 2, 200), rng.uniform(-1.0, 1.5, 200))
+    assert cad_structure._angle(fn(points, exact), exact).max() <= 1e-9
+    facet = np.array([[0.0, 1.0, 0.0]])
+    np.testing.assert_array_equal(fn(centre[None], facet), facet)
 
 
 def test_each_point_takes_the_normal_of_the_face_the_engine_names():
-    """Sections 11.5 and 11.8: a wall (a quarter cylinder, fitted) and a floor (a plane) in one pair; each point takes
-    the normal of the CAD face of the triangle the engine names, whatever its coordinates, and a normal that leaves its
-    triangle by more than MESH_FOLLOWS over more than MESH_FOLLOWS_SHARE of its face's area is refused before the
-    solve."""
+    """Sections 11.5 and 11.8: a wall (a quarter cylinder, the worker's values) and a floor (a plane) in one pair; each
+    point takes the normal of the CAD face of the triangle the engine names, whatever its coordinates; a floor
+    triangle given the wall's surface, whose normal there does not face the triangle's side, takes its facet's."""
     import types
     import numpy as np
     from simcase.studio import cad_structure
@@ -579,9 +561,9 @@ def test_each_point_takes_the_normal_of_the_face_the_engine_names():
     rows = np.array([0] * len(wall) + [1] * len(floor))
     mesh = types.SimpleNamespace(nodes=nodes, sides={"body8": {"~body3|body8": tri}}, contact_pairs={"~body3|body8": rows})
     points = np.array(ring, dtype=float) * 0.01
-    rough = np.array([[np.cos(a), np.sin(a), 0.0] for _ in (1, 2) for a in t])
+    cylinder = dict(kind="cylinder", origin=[0.0, 0.0, 0.0], axis=[0.0, 0.0, 1.0], radius=0.01, outward=1)
     contact = dict(tag="~body3|body8", slave="body8",
-                   faces=[dict(face="w", surface="cylinder", points_m=points.tolist(), rough=rough.tolist()),
+                   faces=[dict(face="w", surface="cylinder", exact=cylinder, points_m=points.tolist()),
                           dict(face="f", surface="plane")])
     mesh.nodes = nodes * 0.01
     normals, rough_flag, seen = cad_structure.contact_normals(None, mesh, contact)
@@ -594,15 +576,13 @@ def test_each_point_takes_the_normal_of_the_face_the_engine_names():
     radial = mid[:len(wall)] * [1, 1, 0]
     np.testing.assert_allclose(got[:len(wall)], radial / np.linalg.norm(radial, axis=1, keepdims=True), atol=1e-9)
     np.testing.assert_allclose(got[len(wall):], facet[len(wall):], atol=1e-15)
-    assert 0 < seen["share"] <= 1 and seen["delta"] > 0
-    # a floor point named as a wall face takes the cylinder's normal, which leaves that wall triangle by little;
-    # a floor triangle given the wall's fit (one surface for both faces) is refused
+    assert seen["delta"] > 0 and seen["angles"][len(wall):].max() == 0.0
+    # a floor triangle given the wall's surface (one surface for both faces): the cylinder's normal there lies in the
+    # floor's plane, facing neither side, so the point takes its triangle's normal
     wrong = dict(contact, faces=[contact["faces"][0], dict(contact["faces"][0], face="f")])
     normals, _, _ = cad_structure.contact_normals(None, mesh, wrong)
-    with pytest.raises(cad_structure.NormalRefused) as refused:
-        normals(mid, facet, np.arange(len(tri)))
-    assert refused.value.params["face"] == "f" and refused.value.params["share"] == 1.0
-    assert refused.value.params["angle_deg"] == pytest.approx(90.0)
+    got = normals(mid, facet, np.arange(len(tri)))
+    np.testing.assert_allclose(got[len(wall):], facet[len(wall):], atol=1e-15)
 
 
 def pin_in_hole(order, two=False):
