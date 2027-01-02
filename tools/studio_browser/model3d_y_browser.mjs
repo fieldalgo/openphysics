@@ -8,7 +8,7 @@
 //      Mesh 1, Heat transfer (3D), Fixed temperature 1: 5/5.
 //  Y5  the line under the surface bar names the whole model's Tmax only when it differs from the surface
 //      maximum (6 significant digits), and the bar's right end reads "<max> K (surface)": card 1 as
-//      shipped (equal: "Colours span the surface, 300–1127.33 K.") and t_ox 5 µm with P05's path (face 5
+//      shipped (equal: "Colours span the surface, 300–1177.65 K.") and t_ox 5 µm with P05's path (face 5
 //      at 330 K; different: "…; the whole model reaches … K (Tmax).") both equal the text built from /record: 2/2.
 //  Y1  P04's path: card 1, Run, File › Save (a download), t_ox 5 µm (changed since); card 2 → Open model →
 //      Save and replace (Download again): the header (#project) starts "Copper via through a slab (3D heat) · not saved to a

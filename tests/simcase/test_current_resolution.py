@@ -133,7 +133,7 @@ def test_an_answer_far_off_is_not_given_a_number():
     counts = [int(n) for n in re.search(r"at least \[(\d+), (\d+)\]", note["message"]).groups()]
     assert 2 * counts[0] * counts[1] <= 200_000
     doc = SimpleNamespace(si={"mesh": {"subdivision_count": [200, 300]}})
-    path, words = current_resolution._advice(doc, None, 0, 2.0)
+    path, words = current_resolution._advice(doc, None, 2.0)
     most = [int(n) for n in re.search(r"up to \[(\d+), (\d+)\]", words).groups()]
     assert path == "mesh.subdivision_count" and "[400, 600]" in words and 120_000 < 2 * most[0] * most[1] <= 200_000
 

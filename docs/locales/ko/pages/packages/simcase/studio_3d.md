@@ -1340,7 +1340,7 @@ display; the mesh follows it to within its size"가 붙고, 곡면은 꼭짓점 
 | PX1 | Mesh 뒤 한 기하의 정상 실행과 과도 실행 | 첫 번째 뒤 메시 자식 프로세스: 0 | 0(풀이 자식: 정상 0, 과도 1) | `tests/simcase/test_studio_heat3d_transient.py` |
 | PX3 | 두 카드의 정상 기록과 실행 픽스처의 버전 1 세션을 main 1749b6ed와 비교 | 바이트까지 같음; 정상만 있는 모델은 버전 1로 씀 | 같음(기록 2/2, 세션 3/3) | `tests/simcase/studio_model3d_session_v2.cjs`(비교는 pull request에서 한 번) |
 | PX4 | 새 기록마다 버전 2 세션: Save와 Open; T1 이전 Studio가 그것을 열기 | 다이제스트 같음; 자기 문구로 거부, 탭 그대로 | 같음; *This model3d session is version 2, newer than this Studio reads (version 1). Open it in a newer Studio.*, 그대로 | 같은 곳과 브라우저 스크립트 |
-| PX5 | 40 µm의 카드 1, 시각 200개 | 실행 시간, RSS, 기록 크기 기록; 탭 JS 힙 300 MB 이하 | 6.57초, 노드 1,551개, 서버 RSS 119 → 131 MB(풀이 자식 최고 163 MB), 기록 213,765바이트, 보관 2.74 MB; 힙 8.1 MB | 브라우저 스크립트 |
+| PX5 | 40 µm의 카드 1, 시각 200개(비아 메시 제어 전) | 실행 시간, RSS, 기록 크기 기록; 탭 JS 힙 300 MB 이하 | 6.57초, 노드 1,551개, 서버 RSS 119 → 131 MB(풀이 자식 최고 163 MB), 기록 213,765바이트, 보관 2.74 MB; 힙 8.1 MB | 브라우저 스크립트 |
 | PX6 | Study, Heat capacity, 실행 페이지의 W12(1440 × 900과 390 × 844)와 W13(키보드만) | W12, W13과 같음 | 모두 성립; 포인터 사건 0 | 같은 곳 |
 | TH10 | 한 걸음의 에너지 균형 줄: 페이지 문구를 페이지의 형식 함수를 거친 서버 값과 비교; `largest_gross_heat_rate` 이전에 쓴 기록 | *<imbalance> W (<key> of <D> W, the largest gross heat rate of the run)*, 보인 D = sig(`largest_gross_heat_rate`) 정확히; 옛 기록은 *of the summed heat rates* 그대로 | 적은 대로 | `tests/simcase/studio_model3d_transient.cjs` |
 | TH11 | 카드 1의 `record?frames=1,3`: 보관한 겉면 값마다 그 인덱스의 풀이 float64 절점 온도와 비교 | 그것의 float32와 정확히 같아 상대 2⁻²⁴ 이내; `frames` 순증가 | 같음; 최악 5.716e-08(2⁻²⁴ = 5.960e-08); 프레임 0, 1, 3, 4 | `tests/simcase/test_studio_heat3d_transient.py` |
@@ -1437,7 +1437,7 @@ W14(실행), 2026-11-28 Linux(Xeon 2.1 GHz, CPU 4개)에서 TestClient로 기록
 
 | 경우 | 실행(메시와 풀이) | 겉면 지도 | z = 505 µm 단면 |
 |---|---|---|---|
-| 열 카드, 40 µm: 사면체 6,774 | 2.1초 | 3 ms, 0.10 MB | 24 ms, 0.05 MB |
+| 열 카드, 비아 메시 제어 전 40 µm: 사면체 6,774 | 2.1초 | 3 ms, 0.10 MB | 24 ms, 0.05 MB |
 | 열 카드, 6.4 µm(추정 586,395, 한도 아래 가장 큼): 사면체 468,472 | 126초 | 13 ms, 1.77 MB | 123 ms, 0.30 MB |
 
 실행 테스트는 프로세스 전 거부(종류가 아님, 읽기의 거부, 추정 한도), 429, 프로세스 없는 보관 메시 재사용(E1의

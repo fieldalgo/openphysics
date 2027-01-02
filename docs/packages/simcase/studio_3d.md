@@ -1606,7 +1606,7 @@ Pre-registered (fixed before measuring; never loosened):
 | PX1 | Mesh, then a steady and a transient run of one geometry | mesh child processes after the first: 0 | 0 (solve children: steady 0, transient 1) | `tests/simcase/test_studio_heat3d_transient.py` |
 | PX3 | the steady record of both cards and the version 1 session of the run fixture, against main 1749b6ed | bytes identical; a steady-only model is written as version 1 | identical (records 2/2, sessions 3/3) | `tests/simcase/studio_model3d_session_v2.cjs` (the comparison once, in the pull request) |
 | PX4 | version 2 sessions with each new record: Save and Open; a Studio before T1 opening one | digests equal; refused in its own words, tab unchanged | equal; *This model3d session is version 2, newer than this Studio reads (version 1). Open it in a newer Studio.*, unchanged | same, and the browser script |
-| PX5 | card 1 at 40 µm with 200 times | run time, RSS and record size recorded; tab JS heap ≤ 300 MB | 6.57 s, 1,551 nodes, server RSS 119 → 131 MB (solve child peak 163 MB), record 213,765 bytes, 2.74 MB held; heap 8.1 MB | the browser script |
+| PX5 | card 1 at 40 µm with 200 times (before its via mesh control) | run time, RSS and record size recorded; tab JS heap ≤ 300 MB | 6.57 s, 1,551 nodes, server RSS 119 → 131 MB (solve child peak 163 MB), record 213,765 bytes, 2.74 MB held; heap 8.1 MB | the browser script |
 | PX6 | W12 (1440 × 900 and 390 × 844) and W13 (keyboard only) for the Study, Heat capacity and run pages | as W12 and W13 | all hold; 0 pointer events | same |
 | TH10 | the energy balance line of a step: the page's text against the server's values through the page's formatter; a record written before `largest_gross_heat_rate` | *<imbalance> W (<key> of <D> W, the largest gross heat rate of the run)* with the shown D = sig(`largest_gross_heat_rate`) exactly; the older record keeps *of the summed heat rates* | as stated | `tests/simcase/studio_model3d_transient.cjs` |
 | TH11 | `record?frames=1,3` of card 1: each kept surface value against the solve's float64 nodal temperature at its index | float32 of it exactly, so within 2⁻²⁴ relative; `frames` strictly increasing | equal; worst 5.716e-08 (2⁻²⁴ = 5.960e-08); frames 0, 1, 3, 4 | `tests/simcase/test_studio_heat3d_transient.py` |
@@ -1677,7 +1677,7 @@ W14 (run), recorded on 2026-11-28 on Linux (Xeon at 2.1 GHz, 4 CPUs), through th
 
 | Case | Run (mesh and solve) | Surface map | Cut at z = 505 µm |
 |---|---|---|---|
-| heat card, 40 µm: 6,774 tetrahedra | 2.1 s | 3 ms, 0.10 MB | 24 ms, 0.05 MB |
+| heat card, 40 µm before its via mesh control: 6,774 tetrahedra | 2.1 s | 3 ms, 0.10 MB | 24 ms, 0.05 MB |
 | heat card, 6.4 µm (estimate 586,395, the largest under the limit): 468,472 tetrahedra | 126 s | 13 ms, 1.77 MB | 123 ms, 0.30 MB |
 
 The run's tests also check the refusals before any process (not the kind, the reader's refusal,

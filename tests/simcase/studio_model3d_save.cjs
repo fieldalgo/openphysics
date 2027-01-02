@@ -63,11 +63,12 @@ test('S16-1: ten 6.4 um runs: Save asks, then Keep writes at most 16 MiB without
  const doc=card64(),runs=ten();
  assert.throws(()=>M.writeModel3dSession(doc,null,runs),/The 3D model is 18 MB, over the 16 MiB session limit\./,'today\'s refusal');
  const ask=SV.model3dSaveText(doc,runs,{shown:9});
- assert.deepEqual(ask,{ok:false,bytes:17713607,notKept:[1],question:'Session is 18 MB; the limit is 16 MiB. Keep the maps that fit and save Run 1 without its surface map? It keeps its temperatures, heat rates and mesh counts; Recompute brings a map back.'});
+ // both sizes grew by 52 bytes when the card took its via mesh control ("select": "via", 4 um), in the document each run keeps
+ assert.deepEqual(ask,{ok:false,bytes:17713659,notKept:[1],question:'Session is 18 MB; the limit is 16 MiB. Keep the maps that fit and save Run 1 without its surface map? It keeps its temperatures, heat rates and mesh counts; Recompute brings a map back.'});
  assert.equal(SV.MODEL3D_KEEP_TEXT,'Keep the maps that fit');
  for(const [shown,keptRuns] of [[9,[10,9,8,7,6,5,4,3,2]],[3,[4,10,9,8,7,6,5,3,2]],[null,[10,9,8,7,6,5,4,3,2]]]){
   const out=SV.model3dSaveText(doc,runs,{shown,keep:true});
-  assert.equal(out.ok,true);assert.equal(out.bytes,15944888);assert.equal(len(out.text),out.bytes);assert.ok(out.bytes<=LIMIT);
+  assert.equal(out.ok,true);assert.equal(out.bytes,15944940);assert.equal(len(out.text),out.bytes);assert.ok(out.bytes<=LIMIT);
   assert.deepEqual(out.notKept,[1]);
   const read=M.readModel3dSession(JSON.parse(out.text));
   assert.deepEqual(read.runs.map((r,i)=>r.maps==='kept'?i+1:null).filter(Boolean).sort((a,b)=>a-b),[...keptRuns].sort((a,b)=>a-b),String(shown));

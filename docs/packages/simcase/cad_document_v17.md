@@ -284,7 +284,7 @@ The record gains the optional top-level key `contacts_without_area`, the last of
 
 | Key | Meaning |
 |---|---|
-| `bodies` | the two conductors, in the order of the values' `bodies`; one where two parts of one conductor meet |
+| `bodies` | the two conductors, in the order of the values' `bodies`; one where two parts of one conductor meet, or a conductor and an electrode ([section 15](#15-a-current-that-the-mesh-does-not-hold-and-an-electrode-at-the-edge-of-a-conductor)) |
 | `at_mm` | a place on the contact where the most current goes over |
 | `share` | the current over such contacts as a share of the smallest current of an electrode that the two are joined with |
 
@@ -307,9 +307,8 @@ over a face and bond them there, or leave a gap between them, and run again.* A 
 
 **No note is no proof.** The limits are those of the judgement: conductors that meet at a corner beside a body that conducts up to 20
 times less are not told, and their current can be off by tens of percent on a coarse mesh. Compare two meshes there. An electrode
-that reaches such an edge is another: its nodes are passed over, and it gives the conductor beside it a current through the edge. In
-a model of the independent review most of the electrode's current went so. It fell from 0.79 to 0.74 and 0.44 A at 0.5, 0.25 and
-0.125 mm, and only the last was told. Keep electrodes away from an edge that another conductor touches.
+at the edge of a conductor is told since 2027-01-02 ([section 15](#15-a-current-that-the-mesh-does-not-hold-and-an-electrode-at-the-edge-of-a-conductor));
+before, the nodes of an electrode were passed over.
 
 ### 13.3 Registered gates
 
@@ -360,3 +359,58 @@ lower left block to the right side of the upper right one: 0.08508 A over each o
 | N7 heat | the heat over contacts, steady, transient and at second order, straight and curved: measured, and N1 to N4 for it where it is off | it was off in the same way, 7.1 % on the T at first order and 2.4 % at second. Met now: the same errors as the currents at first order, and 1.6, 0.9 and 0.5 % on the T and 1.8, 1.1 and 0.6 % on the square at second; each body balances to 5e-13 on straight and curved elements |
 | N8 the page | T, square and a run without a current are saved and opened again in a real browser | met in Chromium: T, square, no current and an electrode on two blocks, `electric` and `joule`, saved and opened again; main saves none of them |
 | N9 time | at most 5 % of the solve or 1 s; the default tests grow by at most 10 s | met: 0.03 s beside a solve of 3.4 s at 209,000 tetrahedra, 0.02 s before. The tests take 8 s |
+
+## 15. A current that the mesh does not hold, and an electrode at the edge of a conductor
+
+**Status: implemented; the gates were registered on 2027-01-02, before the code.**
+
+Two things are added. A finished `electric` or `joule` run is judged as the documents are by `W-CURRENT-RESOLUTION`
+([electric.steady3d](electric_steady3d.md#a-mesh-too-coarse-for-the-current)), and Studio shows it beside the results, as the amounts of
+version 16 section 16: worked out from the record's fields and never stored in it. And the judgement of section 13, which passed over the
+nodes of an electrode, looks at them too, here and in the documents: a conductor that has no face on the electrode there, and that nothing
+within a factor of 20 joins to one that has, takes its current through an edge or a point.
+
+The model of the review: blocks 0.25 mm high, body3 x 0 to 2, y 0 to 2 mm at 1e4 S/m, body6 0 to 1, 2 to 3 at 1e7, body9 1 to 2, 2 to 3 an
+insulator, body12 2 to 3, 0 to 2 at 1e5, body15 2 to 3, 2 to 3 at 1e7; 1 mV on the top of body3 and 0 V on the sides x = 3 of body12 and
+body15. With all of them bonded Studio gives 0.793, 0.744 and 0.447 A at 0.5, 0.25 and 0.125 mm, with body12 and body15 apart 0.790, 0.740
+and 0.442 A; a finite-volume solve of the reviewer tends to about 0.04 and 0.03 A.
+
+### 15.1 The electrode at the edge of a conductor
+
+It is told as section 13 tells of two bodies, with the same key and one body in it, since no record gains a new key: *body15 touches an
+electrode, or another part of itself, only along an edge or at a point, near (2, 2, 0.25) mm, and a current passes there. They have no area in
+common, so the currents and the heat of this run change with the mesh: do not use them. Give the electrode a face of body15 there, or keep the
+two apart, and run again.* `share` is then what the body draws so, as a share of the electrode's current. What
+several bodies draw so is added up, so it can be above 1.
+
+### 15.2 The mesh of a current
+
+A run's answer has `current_mesh` beside its record when the estimate is above 2.25 %, for `electric` and `joule` studies, and
+`POST /api/model3d/cad/amounts` answers it for a record opened from a file. It is never in the record:
+
+`{"error": 0.058, "body": "body3", "at_mm": [1.99, 0.79, 0.25], "size_mm": 0.18}`
+
+| Key | Meaning |
+|---|---|
+| `error` | the estimated relative error of the resistance between the electrodes; above 1 Studio says "more than 100 %" |
+| `body`, `at_mm` | where most of it arises |
+| `size_mm` | the mesh size there that should bring the estimate below 2.25 %. Where an electrode ends at an inner corner the error falls more slowly, and the next run asks for a smaller one |
+
+- Nothing is said beside a note of section 13, which spoils the same numbers, as in the documents.
+- Of a run on several meshes the electric part's is judged; of a transient one whose conductivity follows the temperature, the last state.
+  There the conductivity of each element is what the saved current and potential make of it.
+- Not judged: a sweep's values and a `thermo_structural` run, whose records keep no current, and runs without saved fields.
+- **No note is no proof.** The [limits of the documents' warning](electric_steady3d.md#a-mesh-too-coarse-for-the-current) hold: the current of a small
+  electrode beside a large one can be further off than the estimate, which is that of the whole.
+
+### 15.3 Registered gates
+
+| Gate | Registered | Result |
+|---|---|---|
+| U1 the review's model | told at all three sizes, bonded and with the two apart | met: told of body15 at (2, 2, 0.25) mm in all six, 0.88 to 0.94 of the electrode's current going over the edge; at 0.0625 mm too. The note of the mesh, which then stays silent, would have said 61 to 63, 33 and 35 % |
+| U2 misses and false warnings of contacts | random models really solved, in every kind of document that asks and as Studio runs them, against a solve of its own in which a conductor without a face on the electrode is parted from it: none missed above 1 %, none false | met: 2,820 documents of 16 kinds and 660 assemblies as Studio runs them, none missed and none false. In 1,314 documents and 82 assemblies a conductor met an electrode so. In 31 of the 1,748 told documents and 1 of the 139 told assemblies the electrode's current changed by less than 0.1 % when the contacts were parted, though more than 1 % of it went over one of them |
+| U3 misses and false notes of the mesh in Studio | random assemblies against the same mesh made finer: 95 % or more of those more than 5 % off are told, 2 % or fewer of those less than 1 % off | met: of 660 assemblies, those without a note of section 13 against the same mesh split twice and extrapolated: 232 of 232 more than 5 % off told, 0 of 164 less than 1 % off; 67 of the 115 between |
+| U4 answers and records | every array and value as before to the byte; a record gains nothing from the judgement of the mesh; records kept before are read | met: 129 random runs and documents, answers and records main's to the byte but for the note of section 13; `current_mesh` is in no record and no saved project. The readers did not change, so a project with the new notes opens in every Studio that reads section 13 |
+| U5 what is new | the examples and the documents and models of the tests that get a warning they had not: each listed; no example's answer changes | met: none. The 30 examples that solve for a current and the test files that do (700 tests whose currents were judged) get no contact warning that they had not, and none of the 110 `electric` and `joule` runs judged in the existing tests of CAD studies gets the note of the mesh; only the models made for this section are told |
+| U6 the page | in a real browser, in English and Korean, once to a run, on a small screen too, and again for a project opened from a file | met in Chromium: both notes in English and Korean, one to a run, at 1440 and 390 pixels, for `electric` and `joule`, and the same after the project was saved and opened again |
+| U7 time | at most 5 % of the solve; the default tests grow by at most 10 s | met: both together 3.2 to 4.2 % of the electric solve at 66,000 to 206,000 tetrahedra. Two sorts into one made the judgement faster than it was where no electrode is so. The new tests take 8 s; they took 12 s at first and were cut after the review |

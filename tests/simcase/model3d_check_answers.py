@@ -35,6 +35,7 @@ def lone_layers():
     doc = card("model3d-layer-stack-3d.json")
     comp = doc["geometry"]["components"]["stack3d"]
     comp["features"] = [f for f in comp["features"] if f["type"] == "layers"]
+    del doc["mesh"]["controls"]  # the card's control is on the via, and a lone layers feature takes none
     doc["physics"]["heat"].pop("heat_source_density", None)
     return doc
 
