@@ -133,8 +133,21 @@ export function contactRows(values){
  });
 }
 
-/** The words of a contact warning (section 11.9) for a user, {en, ko}, by its code; null for another code. */
-export function contactWarningWords(code){
+/**
+ * The words of a contact warning (section 11.9) for a user, {en, ko}, by its code; null for another code. With
+ * `params` of W-CONTACT-FACETS ({pair, faces}) the words begin with the pair and its faces, `name(body)` naming a body
+ * as the page does.
+ */
+export function contactWarningWords(code,params=null,name=b=>String(b)){
+ const words=contactWarningText(code);
+ if(!words||code!=='W-CONTACT-FACETS'||typeof params?.pair!=='string')return words;
+ // the pair as the table names it, its first body first: the faces are that body's
+ const two=params.pair.replace(/^~/,'').split('|'),first=String(params.faces?.[0]??'').split('/')[0];
+ const pair=(two.includes(first)?[first,two.find(b=>b!==first)??first]:two).map(name).join(' · '),faces=(params.faces??[]).join(', ');
+ const one=(params.faces??[]).length===1;
+ return {en:`Pair ${pair}${faces?`, ${one?'face':'faces'} ${faces}`:''}: ${words.en}`,ko:`쌍 ${pair}${faces?`, 면 ${faces}`:''}: ${words.ko}`};
+}
+function contactWarningText(code){
  return {
   'W-CONTACT-COARSE':{en:'A pressing area is small against the element size, so the contact force itself may be off. Give the touching faces a smaller mesh size and run again.',
    ko:'누르는 면적이 요소 크기에 비해 작아 접촉력 자체가 틀릴 수 있습니다. 맞닿은 면의 메시 크기를 줄여 다시 실행하세요.'},
@@ -142,6 +155,10 @@ export function contactWarningWords(code){
    ko:'접촉력은 약 5 % 안에서 맞지만, 이 메시에서 최대 접촉 압력은 맞지 않습니다. 압력을 보려면 맞닿은 면의 메시 크기를 줄이세요.'},
   'W-CONTACT-P1-CURVED':{en:'A contact on a curved face solved at first order: its total force and area can be trusted, its pressures are rough. Solve at second order for the pressure.',
    ko:'휘어진 면의 접촉을 1차로 풀었습니다. 전체 힘과 면적은 믿을 수 있지만 압력은 거칩니다. 압력은 2차로 푸세요.'},
+  // a curved touching face (free-form, or with mesh points off its CAD surface) solved at order 2 with straight
+  // elements takes its triangles' directions: 5 to 34 % off in the largest pressure as measured
+  'W-CONTACT-FACETS':{en:"A curved touching face (a free-form one, or one whose mesh points are off its CAD surface) was solved at second order with straight elements, along its triangles' directions: the contact force is within a few per cent, but the largest pressure can be well off (5 to 34 % in the cases measured). Solve at second order with curved edges to fix it.",
+   ko:'휘어진 맞닿은 면(자유 곡면이거나 메시 점이 CAD 면에서 벗어난 면)을 직선 요소의 2차로 풀어 삼각형의 방향을 따랐습니다. 접촉력은 몇 % 안에서 맞지만 최대 압력은 크게 틀릴 수 있습니다(잰 경우에서 5~34 %). 휘어진 모서리의 2차로 풀면 바로잡힙니다.'},
  }[code]??null;
 }
 

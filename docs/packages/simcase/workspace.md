@@ -795,7 +795,9 @@ the largest pressure, the largest gap (how far the pair opened, *0 (stays closed
 pressure is read at one vertex and changes with the mesh along the edge of a contact: the force and the pressing area
 are the measures to trust, and a note under the table says so. The warnings of the contact solve follow in words (a
 pressing area small against the element size, a largest pressure not right at this mesh,
-a curved contact solved at first order). **Contact pressure** in the map list draws the pressure from 0 to its
+a curved contact solved at first order, a curved touching face solved at second order with straight elements along
+its triangles' directions, named with its pair and faces, whose force is within a few per cent but whose largest
+pressure can be well off: 5 to 34 % as measured, fixed by curved edges). **Contact pressure** in the map list draws the pressure from 0 to its
 largest. A face that touches another body is inside the model, so a record that keeps the touching faces
 (`surface.contact_faces`) draws them on their own: the first body's side of each pair, opaque and coloured on one scale
 for every pair, over the rest of the model drawn see-through in grey, on the deformed shape. With more than one pair a
