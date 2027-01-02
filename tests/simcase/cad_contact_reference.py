@@ -288,12 +288,13 @@ class Problem:
         return elasticity.assemble(self.basis, E=e, nu=nu)
 
 
-def solve(problem, max_iterations=200):
+def solve(problem, max_iterations=200, nnls_fallback=False):
     """The frictionless contact solution: ``{"u", "pressure", "weight", "gap", "active", "vertex", "contact",
     "normal_force", "iterations"}``: the displacement (dofs), each slave vertex's pressure (Pa) and hat-function
     weight (m2), its weighted gap over that weight (m), the vertices pressing, their mesh vertex ids and contact
     index, the total normal force of each contact (N, sum of p w) and the active set's steps. Starts with every vertex
-    pressing; raises when it does not settle."""
+    pressing; raises when it does not settle, unless ``nnls_fallback``: then it solves the same complementarity as a
+    convex problem (_solve_nnls; ``iterations`` "nnls")."""
     import scipy.sparse as sp
     from scipy.sparse.linalg import spsolve
     K = problem.stiffness().tocsr()
@@ -327,7 +328,37 @@ def solve(problem, max_iterations=200):
             return {"u": u, "pressure": p, "weight": weight, "gap": gap, "active": active, "vertex": vertex,
                     "contact": which, "normal_force": force, "iterations": it}
         active = new
-    raise RuntimeError("the active set did not settle")
+    if not nnls_fallback:
+        raise RuntimeError("the active set did not settle")
+    return _solve_nnls(problem, Kff, Bf, g0, rhs_base, free, u_fixed, scale, live, B, weight, vertex, which)
+
+
+def _solve_nnls(problem, Kff, Bf, g0, rhs_base, free, u_fixed, scale, live, B, weight, vertex, which):
+    """The same contact problem where the active set cycles: its pressures minimise 1/2 l^T S l + q^T l over l >= 0,
+    S = B K^-1 B^T on the live vertices (symmetric positive definite), q the gaps with no pressure: a convex problem,
+    solved by Lawson and Hanson's NNLS on S's Cholesky factor, which ends in finitely many steps. The answer is the
+    same complementarity (pressure >= 0, gap >= 0, one of them zero) the active set seeks."""
+    import scipy.linalg as la
+    from scipy.optimize import nnls
+    from scipy.sparse.linalg import splu
+    rows = np.flatnonzero(live)
+    lu = splu(Kff.tocsc())
+    bl = Bf[rows].toarray() if hasattr(Bf, "toarray") else np.asarray(Bf[rows])
+    kinv_bt = lu.solve(np.ascontiguousarray(bl.T))
+    s = bl @ kinv_bt
+    s = 0.5 * (s + s.T)
+    u0 = lu.solve(rhs_base[free])
+    q = bl @ u0 + g0[rows]
+    lower = la.cholesky(s, lower=True)
+    lam, _ = nnls(lower.T, -la.solve_triangular(lower, q, lower=True), maxiter=50 * len(rows))
+    u = u_fixed.copy()
+    u[free] = u0 + kinv_bt @ lam
+    p = np.zeros(len(weight))
+    p[rows] = scale * lam
+    gap = (B @ u) / np.where(weight > 0, weight, 1)
+    force = np.array([np.sum((p * weight)[which == k]) for k in range(len(problem.contacts))])
+    return {"u": u, "pressure": p, "weight": weight, "gap": gap, "active": p > 0, "vertex": vertex,
+            "contact": which, "normal_force": force, "iterations": "nnls"}
 
 
 def solve_by_bodies(problem, max_iterations=200, rtol=1e-10, regularization=1e-3, inner="auto"):

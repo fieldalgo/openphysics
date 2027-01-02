@@ -547,6 +547,30 @@ MEASURED22 = {
 # measured at its coarser mesh (the finer run changes less); the overlap as section 11.8 defines it
 #: CT34: the gate on the side force against the independent code on the record's own curved mesh with the true torus
 #: (filled from a measurement on runs where both solve the same problem; see its text)
+#: CT38, cad_tube_ring_reference.py (python tests/simcase/cad_tube_ring_reference.py 1 2 4 8 16): the axisymmetric
+#: tube in a ring at order 2, k = 16 (h 0.0625 mm): the total radial contact force (N) and the mean contact pressure
+#: over y 6 to 9 mm (Pa). The force converges slowly, the held corner where the contact meets y = 0 being singular
+#: (order 2: 83.375, 82.475, 81.907, 81.545, 81.317 N at k = 1 to 16, about 0.5 % still to go); the band's pressure
+#: is converged (251.8780 kPa, the last two meshes within 1.4e-5). Lame's compound cylinder gives 255.2727 kPa at
+#: the contact far from both ends, 1.3 % above the band's: the tube is 10 mm long, the ends are near.
+M38 = {"force_n": 81.31672926658644, "band_pressure_pa": 251877.99530208952, "text": (
+    "A steel tube (body6: r 3 to 5 mm) in a steel ring (body3: r 5 to 8 mm), both 10 mm long (y 0 to 10 mm), revolved "
+    "through 360 degrees, touching on the cylinder r = 5 mm (frictionless contact, the tube the slave); both held at "
+    "y = 0 (their bottom faces fixed), 1 MPa in the tube's bore. Order 1 at h 2, 1.5, 1.25 and 1 mm and order 2 at h 2 "
+    "mm. On claude/cad21-contact-cases-6 bcbb05844c order 1 at h 1.25 and 1 mm ends with CAD_STRUCTURE reason "
+    "contact_settle; it must solve at every size. Each run is compared with the axisymmetric solution of the "
+    "independent cad_tube_ring_reference.py (four- and nine-node quadrilaterals in (r, y), node-to-node frictionless "
+    "contact with an active set; the contact stays closed from y = 0 to 10 mm): the total radial contact force "
+    "81.3167 N (normal_force_n) and the mean contact pressure over y 6 to 9 mm, away from the held end, 251.878 kPa "
+    "(the pressure linear on each slave triangle, the triangles whose centroid lies in the band). Each gate is twice "
+    "the independent 3D code's own difference from the axisymmetric value on the run's own mesh "
+    "(cad_contact_reference.solve on the record's mesh with the cylinder's true normal), at least 1 %: what the mesh "
+    "allows, taken from a code that is not the server's; where that code's active set cycles near the held end (order "
+    "1 at h 1.5 mm), it solves the same complementarity as a convex problem by NNLS (nnls_fallback). Far from both "
+    "ends Lame's compound cylinder gives 255.273 kPa, "
+    "which the band's 251.878 kPa is within 1.3 % of.")}
+
+
 M34 = {"lateral_tol": 1e-4, "text": (
     "A pin of radius 10 mm seated in a blind hole 10 mm deep, the hole's bottom corner and the pin's rounded alike so "
     "that the two coincide on a torus strip (CT31's filleted pin with a larger fillet), a quarter (both cut planes of "
@@ -2019,6 +2043,23 @@ def build():
             "normal_force_n is 1.8 N / sin(alpha) (12.135 N and 10.955 N), the true normal's component along y being "
             "sin(alpha) on the whole cone. Each run lists its cone and cylinder, so every_contact_run checks the "
             "force with the true normal.")})
+    # CT38: a tube in a ring under pressure in its bore (the sixth review, the coordinator, 2027-01-02), registered
+    # before the fix: against the axisymmetric solution of cad_tube_ring_reference.py
+    steps38 = [{"op": "start", "fixture": "tube_ring"}, *steel2, cond("fixed", [rv("body3", "side/e0")]),
+               cond("fixed", [rv("body6", "side/q-e0")]), cond("pressure", [rv("body6", "side/q-e3")], pa=1e6)]
+    for order, h in ((1, 2.0), (1, 1.5), (1, 1.25), (1, 1.0), (2, 2.0)):
+        label = f"o{order}-h{h:g}"
+        steps38 += [{"op": "run", "label": label, "interface": contact("body6", "body3"), "study": study(order),
+                     "h_mm": h, "surfaces": [cylinder([0, 0, 0], [0, 1, 0], 5.0)], "expect": {}},
+                    {"op": "same_mesh_contact_reference", "label": label, "reference": "cad_contact_reference.solve",
+                     "contact_normal": "surfaces", "nnls_fallback": True,
+                     "expect": {"axisymmetric": {"force_n": M38["force_n"], "band_mm": [6.0, 9.0], "axis": 1,
+                                                 "band_pressure_pa": M38["band_pressure_pa"], "floor": 0.01},
+                                "if_mesh_not_whole": "not_compared"}}]
+    cases.append({
+        "id": "CT38", "criteria": [2, 7], "status": "registered",
+        "title": "A tube in a ring under pressure in its bore: it settles, with the axisymmetric contact force",
+        "start": "tube_ring", "steps": steps38, "expect_text": M38["text"]})
 
     return cases, lame, beams
 
@@ -2069,6 +2110,7 @@ def fixtures():
         "slender_cone_wide": revolved([(0, -1), (4.5, -1), (4.5, 3), (0.5, 3), (0, 0)], [(0, 0), (0.5, 3),
                                                                                         (0.5, 3.5), (0, 3.5)],
                                       angle=360),
+        "tube_ring": revolved([(5, 0), (8, 0), (8, 10), (5, 10)], [(3, 0), (5, 0), (5, 10), (3, 10)], angle=360),
         "quarter_column": quarter_column(),
         "quarter_washer": quarter_washer(),
         "bridged_blocks": bridged_blocks(),
