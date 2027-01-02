@@ -39,7 +39,7 @@ test('elastic properties are set and cleared after the version 10 ones, in the w
  assert.equal(P.setMaterialProperty(doc,'mat4','poisson_ratio',0.33),doc,'an unchanged value records nothing');
  refused(()=>P.setMaterialProperty(doc,'mat4','poisson_ratio',0.5),'CAD_RANGE','/materials/0/poisson_ratio',undefined);
  refused(()=>P.setMaterialProperty(doc,'mat4','young_modulus',0),'CAD_RANGE','/materials/0/young_modulus',undefined);
- refused(()=>P.setMaterialProperty(doc,'mat4','yield_strength',2.7e8),'CAD_SCHEMA','',{key:'yield_strength'});
+ refused(()=>P.setMaterialProperty(doc,'mat4','ultimate_strength',3.1e8),'CAD_SCHEMA','',{key:'ultimate_strength'});
  // a unit change leaves SI values alone
  assert.deepEqual(D.changeCadUnit(doc,'m').materials,doc.materials);
 });
