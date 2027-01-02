@@ -52,3 +52,20 @@ def test_the_cube(monkeypatch):
     from galerkin import _flow_inertia
     monkeypatch.setattr(_flow_inertia, "_CHUNK", 4)                                              # in two blocks
     assert flow_inertia(mesh, u, lambda cells, points: points[..., 2]) == pytest.approx((1 / 4 + 1 / 3,) * 2, rel=1e-12)
+
+
+def test_the_p2_numbering_is_read_from_the_solves_edges_and_built_again_when_they_do_not_fit():
+    """``_cells`` reads the dofs from the edges a solve gives (sorted, once each, as ``space`` makes them) instead of
+    building them again: the same integers. Edges of another mesh, unsorted or missing ones fall back to ``space``."""
+    import numpy as np
+
+    from galerkin import _flow_inertia as fi
+    from galerkin._p2_geometry import space
+    from galerkin.mesh import rectangle_mesh
+    mesh = rectangle_mesh(2.0, 1.0, 7, 5)
+    reference = space(mesh).cells
+    edges = space(mesh).edges
+    assert np.array_equal(fi._cells(mesh, edges), reference)
+    assert np.array_equal(fi._cells(mesh, None), reference)
+    for wrong in (edges[::-1], edges[:-1], space(rectangle_mesh(2.0, 1.0, 6, 5)).edges):
+        assert np.array_equal(fi._cells(mesh, wrong), reference)
