@@ -1,0 +1,12 @@
+{
+"en":{
+"not_met":[
+{"section":"Conductors that no terminal touches","anchor":"conductors-that-no-terminal-touches","text":"The memory of a solve that is not corrected was to stay within 1.10 times (registered 2026-12-24): with 343 conductors it is 1.11 times. **Registered, not met.**","cause":"\"the conductances across the surface of every conductor are held beside the potential\"","impact":"Steady 3D DC electric conduction: not established: \"with 343 conductors it is 1.11 times\""}
+]
+},
+"ko":{
+"not_met":[
+{"section":"단자가 닿지 않는 도체","anchor":"단자가-닿지-않는-도체","text":"보정하지 않는 풀이의 메모리도 1.10배 안이어야 했지만(2026-12-24 등록) 도체 343개에서 1.11배입니다. **등록, 미충족.**","cause":"\"도체마다 표면을 건너는 컨덕턴스를 전위 옆에 함께 둡니다\"","impact":"3D 정상 직류 전기전도: 확립되지 않음: \"도체 343개에서 1.11배입니다\""}
+]
+}
+}

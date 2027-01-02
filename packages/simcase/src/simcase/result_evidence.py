@@ -7,8 +7,8 @@
 run) were validated against, the criteria recorded as not met or not decidable, the warnings of the run with those the user
 accepted, the balances the result saved, and the pages to read. ``render_text`` writes it for a reader.
 
-The checks and the unmet criteria are ``result_evidence.json``, which ``tools/result_evidence.py`` copies from the
-documentation and CI compares with it. They describe the cases that were checked, never the user's problem: nothing here
+The checks and the unmet criteria are the files of ``evidence_data``, one for each page of the documentation, which
+``tools/result_evidence.py`` copies from it and CI compares with it. They describe the cases that were checked, never the user's problem: nothing here
 judges a mesh, a ratio of materials or a shape, and no "passed" is counted. Nothing is solved or meshed, and nothing is
 written. A type that has no data yet is said to have none."""
 
@@ -25,7 +25,7 @@ __all__ = ["EvidenceError", "evidence", "evidence_of_types", "render_text"]
 
 SITE = "https://github.com/fieldalgo/openphysics/blob/main/"
 LANGUAGES = ("en", "ko")
-#: a cause, next action or impact that the file leaves out (``USUAL`` of tools/result_evidence.py)
+#: a cause, next action or impact that the files leave out (``USUAL`` of tools/result_evidence.py)
 _USUAL = {"en": "not documented", "ko": "문서에 없음"}
 MULTIPHYSICS = "multiphysics-run-v1"
 _FORCES = ("force_imbalance", "maximum_residual_force")
@@ -49,8 +49,14 @@ class EvidenceError(ValueError):
 
 @lru_cache(maxsize=1)
 def _data() -> dict:
-    """The data, with the fields of an unmet criterion that the file leaves out because they have their usual value."""
-    data = json.loads(resources.files("simcase").joinpath("result_evidence.json").read_text(encoding="utf-8"))
+    """The data, with the fields of an unmet criterion that the files leave out because they have their usual value.
+    ``index.json`` has all but the pages, and for each page the name of its file."""
+    folder = resources.files("simcase").joinpath("evidence_data")
+
+    def read(name):
+        return json.loads(folder.joinpath(name).read_text(encoding="utf-8"))
+    data = read("index.json")
+    data["pages"] = {page: read(name) for page, name in data["pages"].items()}
     for page in data["pages"].values():
         for language, one in page.items():
             one["not_met"] = [_whole(item, _USUAL[language]) for item in one["not_met"]]
@@ -58,7 +64,7 @@ def _data() -> dict:
 
 
 def _whole(item: dict, usual: str) -> dict:
-    """An item of the file with every field, in the order that ``evidence`` has always given them."""
+    """An item of a file with every field, in the order that ``evidence`` has always given them."""
     listed = item.get("in_register", True)
     whole = {"section": item["section"], "anchor": item["anchor"], "in_register": listed, "remark": item.get("remark", False),
              "text": item["text"]}

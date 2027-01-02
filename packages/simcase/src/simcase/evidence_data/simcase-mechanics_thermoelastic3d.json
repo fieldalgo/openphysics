@@ -1,0 +1,190 @@
+{
+"en":{
+"validation":"validation",
+"limits":"limitations",
+"tables":[
+{
+"section":"Validation",
+"anchor":"validation",
+"columns":["Check","Case","Threshold","Measured"],
+"rows":[
+["","TS1","The document above (`model3d-via-stack.json`, the 3D view card \"Via in a layer stack, version 1 geometry\", plus solid mechanics, 1132 tetrahedra on the meshloom route) through `simcase.run`, against the heat solve and `solve_thermoelasticity_3d` called directly; also through `solve_thermoelastic3d` on the `mesh3d_from_arrays` read-back","SHA-256 of u, σ and the reactions identical","identical"],
+["","TS2","One material, uniform 350 K, stress free at 300 K, rollers on x0, y0 and z0 (3-2-1), on the extrude, meshloom and builder routes, against u = αΔT(x − x₀)","\\|u − u_ref\\| ≤ 1e-10 relative, \\|σ\\| ≤ 1e-6·EαΔT","about 2e-15 and 7e-15"],
+["","TS3","The [powered bar](docs/packages/galerkin/electrothermomechanical_3d.md) with its source Q = 1000 W/m³ given directly (bar along z, k = 2 W/(m K), z0 at 300 K, z1 convecting at h = 20 W/(m² K)), ν = 0, rollers on both ends and the four sides, at 50, 25 and 12.5 mm, against σ = E(ε − αθ I) with ε_zz = α(θ − mean θ) and the end forces ±Eα·mean θ·A = ±7 kN","at the finest size: σ ≤ 15 %, u ≤ 5 %, end forces ≤ 3 %, decreasing","σ 22.3, 12.0, 6.2 %; u 3.2, 0.88, 0.18 %; forces 3.1, 0.77, 0.19 %"],
+["","TS4","Four support sets that free a translation or a rotation: a roller on z0; rollers on z0 and x0; rollers on the four sides; rollers on both ends. Also a material without `linear_expansion_coefficient` and ν ∈ {0.5, −1, 0.7, −1.5}","refused in words before any solve","4/4, and both refusals"],
+["","TS6","A 10 mm steel cube (E 200 GPa, ν 0.3, α 12 ppm/K) at a uniform 350 K, stress free at 300 K, rollers on x0, x1, y0, y1 and z0, on the extrude and meshloom routes, against σ_xx = σ_yy = −EαΔT/(1 − ν), σ_zz = 0, ε_zz = αΔT(1 + ν)/(1 − ν), von Mises EαΔT/(1 − ν) and the reactions ±\\|σ_xx\\|A","each ≤ 1e-9 relative","≤ 9.5e-15"]
+]
+},
+{
+"section":"Ten-node tetrahedra (element_order 2)",
+"anchor":"ten-node-tetrahedra-element_order-2",
+"columns":["Check","Gate","Measured"],
+"rows":[
+["","TQ0: element_order absent or `1` against main before the option (TS1, XS4, TS6 on two routes, L1 at 0.5 mm)","every `fields.npz` array and `summary.json` identical (timings and the echoed key aside)","identical"],
+["","TQ1: TS2 (three routes) and TS6 (two routes) at `2`","TS2's and TS6's gates","met"],
+["","TQ2 (L1) and TQ3 (L3), P2","e_T ≤ 1e-9 and the centroid flux within 1e-8 at every size","≤ 1.7e-12, ≤ 5.4e-12"],
+["","","e_σ(0.25 mm) ≤ 1e-2 (L3 2e-2)","L1 1.1e-4, 9.3e-5; L3 1.5e-3, 1.5e-3"],
+["not met","","slope e_σ ≥ 1.7","L1 2.08 (extrude), **1.54 (meshloom, not met)**; L3 2.08, 2.35"],
+["not met","","e_u(0.25 mm) ≤ 1e-3","L1 1.4e-5, 2.2e-5; **L3 1.49e-3, 2.05e-3 (not met)**"],
+["not met","","slope e_u ≥ 2.5","L1 2.91, **2.26 (meshloom, not met)**; L3 2.94, 2.76"],
+["","","e_F(0.25 mm) ≤ 1e-2","≤ 3.6e-12"],
+["not met","TQ2 and TQ3, P1","slope e_σ ≥ 0.8","L1 0.97, **0.72 (meshloom, not met)**; L3 **0.75 (extrude, not met)**, 0.98"],
+["not met","","slope e_u ≥ 1.7","L1 2.02, **1.62 (meshloom, not met)**; L3 1.78, 1.84"],
+["","TQ2 and TQ3","e_σ P2 ≤ e_σ P1 / 5 at 0.25 mm","met: L1 1.1e-4 against 2.9e-2 and 9.3e-5 against 2.0e-2; L3 1.5e-3 against 5.0e-2 and 4.3e-2"],
+["","TQ4: scikit-fem `ElementTetP2` heat and `ElementVector(ElementTetP2)` solid on the same mesh (card 1 at 40 µm, the powered bar at 25 mm, L3 at 0.5 mm; card 2 at 0.1 m in the study)","T and u at every dof, volume-mean stress, each support's reaction, each name's heat rate, convective and flux rates ≤ 1e-9","≤ 2.3e-11 (card 2 ≤ 1.3e-11)"],
+["","TQ5: case P at `2`, h 0.25 and 0.125 m","pad.z0 F0/2 within 1e-12 F0, sum 0, key order changes no bit","met"],
+["","TQ6: the run against galerkin called directly, and on the mesh and its read-back","identical bytes","identical"],
+["","TQ7: element_order 0, 3, 1.5, \"2\", true; a mesh over the ten-node bound","refused at the path before meshing; `E-MESH-COUNT` before any solve","met"],
+["","TQ8 (study): TS5's strip","P2 curvature error at 0.4 mm ≤ 10.05 % (half P1's)","1.23 % (P1 20.07 %); 1.07 % at 0.2 mm"],
+["not met","TQ9, registered 2026-12-23 before its runs: L1 on meshloom at 0.85, 0.6, 0.42, 0.3 and 0.21 mm, slopes against the mean tetrahedron size (cube root of the mean volume)","P1 e_σ ≥ 0.8, e_u ≥ 1.7; P2 e_σ ≥ 1.7, e_u ≥ 2.5","P1 0.95, **1.65 (e_u, not met)**; P2 1.82, 2.56"],
+["","TQ10, registered with TQ9: L3 extrude at P1, sizes that divide the 1 mm layers (0.5, 0.25, 0.125 mm)","slope e_σ ≥ 0.8","0.83"],
+["","TQ11, registered with TQ9: L3 at P2, 0.18 mm","e_u ≤ 1e-3","4.1e-4 (extrude), 8.3e-4 (meshloom)"]
+]
+},
+{
+"section":"Orthotropic materials",
+"anchor":"orthotropic-materials-1",
+"columns":["Case","Criterion","Measured"],
+"rows":[
+["","isotropic constants in a record against the isotropic document, both kinds, three mesh routes","≤ 1e-11","5.3e-15"],
+["","a document against galerkin called on its mesh: an isotropic layer and one turned 30°, both kinds, `element_order` 2 too","identical bits","identical"],
+["","a box held on six faces and heated 100 K, axes turned 0.7 rad about [1, 2, 3], against −C α ΔT","≤ 1e-9","1.1e-15"],
+["","tension along and across the fibre: E₁, E₂ and the Poisson ratios","≤ 1e-9","4e-15"],
+["","curvatures of a [0/90] laminate, 2 × 1 mm, 40 mm square, cooled by 100 K, `element_order` 2: ±1.2576 1/m","≤ 1 %","0.18 %"],
+["","scikit-fem weak form on the same mesh, linear and ten-node (no evidence of convergence)","≤ 1e-9","1.3e-14"],
+["","swapped axes; ignored rotation","caught by the heated box","23 %; 12 % off"],
+["","reversed order of the shear moduli","see below","9.3 % off"]
+]
+},
+{
+"section":"Independent reference: scikit-fem on the same mesh",
+"anchor":"independent-reference-scikit-fem-on-the-same-mesh",
+"columns":["Case","Supports","Gated (1e-9 unless stated)","Result"],
+"rows":[
+["","XS1, card 1 at 40 µm","z0 fixed, x0 and y0 rollers","u; stress per tetrahedron; reaction of each support; T; z0 heat rate; convective rate","passed (≤ 1.6e-13)"],
+["","XS2, powered bar at 25 mm","rollers on all six faces","the same","passed (≤ 8.6e-13)"],
+["","XS3, card 1 at 40 µm","x0, y0 and z0 rollers (3-2-1)","u, stress, T and heat rates","passed (≤ 1.6e-13)"],
+["failed","XS3, check (c)","","the reaction of each support, relative to the largest one","**failed** as registered (0.32 to 1.2); now reported only"],
+["","XS3-n","","nodal reactions at every held component; each support's sum against that tool's largest nodal reaction (1e-12)","passed (1.53e-13; ≤ 2.33e-14)"],
+["","XS4, card 2 geometry at 0.1 m (builder route), 100 W/m² into z1, no source","z0 fixed, z1 roller","u; stress; reaction of each support; T; z0 heat rate; flux rate against q A","passed (≤ 3.2e-13)"],
+["","XS5, two 1 mm steel cubes touching along an edge or at a point","x0 fixed on the first cube","exact number of free modes in the scikit-fem stiffness after eliminating x0; corresponding run refusal","1 (edge), 3 (point)"]
+]
+},
+{
+"section":"Buckling of a thin part",
+"anchor":"buckling-of-a-thin-part",
+"columns":["Check","Case","Threshold","Measured"],
+"rows":[
+["","TW1 closed forms","four copper strips 0.25 to 1 mm thick on 2 mm elements; two square plates held on all sides, 10 elements to a side","5 %","2.2 %; 3.0 %"],
+["","TW2 random bodies","280 random bodies against a finer mesh","none that buckles below 0.9 of its temperature change unmentioned; none above 1.1 said to buckle; none below 1 left without a solve","0; 0; 0. On 44 coarse meshes the check could not tell"],
+["not met","TW3 cost where nothing is thin","blocks and a strip 3 mm thick","no second solve; 2 % of the run","no second solve; 0.2 to 0.4 % at `element_order` 2, **2.0 to 7.3 % (4 to 200 ms) with linear tetrahedra: registered, not met**"],
+["","TW4 cost of a thin part","plates, on one thread","5 s up to 50,000 unknowns; 30 s at the limit","2.4 s at 38,025; 19 s at 233,289"]
+]
+}
+],
+"not_met":[
+{"section":"Temperature check","anchor":"temperature-check","text":"- The time limit of 1.5 times the run is registered, not met: 1 run of 200, measured under load, took 2.2 times.","cause":"\"measured under load\"","impact":"Steady heat, then thermal stress, on a 3D component (`mechanics.thermoelastic3d`): not established: \"The time limit of 1.5 times the run is registered, not met\""},
+{"section":"Ten-node tetrahedra (element_order 2)","anchor":"ten-node-tetrahedra-element_order-2","text":"Check: ; Gate: slope e_σ ≥ 1.7; Measured: L1 2.08 (extrude), **1.54 (meshloom, not met)**; L3 2.08, 2.35","cause":"\"The meshloom route does not halve its tetrahedra between the sizes (1,646 to 10,872 dofs at P2 for L1 over the five), so its slopes rest on an irregular ladder\"","next_action":"\"TQ9 to TQ11 repeat the checks without that mismatch and do not replace the rows above.\"","impact":"Steady heat, then thermal stress, on a 3D component (`mechanics.thermoelastic3d`): not established: \"slope e_σ ≥ 1.7\""},
+{"section":"Ten-node tetrahedra (element_order 2)","anchor":"ten-node-tetrahedra-element_order-2","text":"Check: ; Gate: e_u(0.25 mm) ≤ 1e-3; Measured: L1 1.4e-5, 2.2e-5; **L3 1.49e-3, 2.05e-3 (not met)**","cause":"\"In L3 the stiff copper and silicon sit on a soft middle layer\"","next_action":"\"TQ9 to TQ11 repeat the checks without that mismatch and do not replace the rows above.\"","impact":"Steady heat, then thermal stress, on a 3D component (`mechanics.thermoelastic3d`): not established: \"e_u(0.25 mm) ≤ 1e-3\""},
+{"section":"Ten-node tetrahedra (element_order 2)","anchor":"ten-node-tetrahedra-element_order-2","text":"Check: ; Gate: slope e_u ≥ 2.5; Measured: L1 2.91, **2.26 (meshloom, not met)**; L3 2.94, 2.76","cause":"\"The meshloom route does not halve its tetrahedra between the sizes (1,646 to 10,872 dofs at P2 for L1 over the five), so its slopes rest on an irregular ladder\"","next_action":"\"TQ9 to TQ11 repeat the checks without that mismatch and do not replace the rows above.\"","impact":"Steady heat, then thermal stress, on a 3D component (`mechanics.thermoelastic3d`): not established: \"slope e_u ≥ 2.5\""},
+{"section":"Ten-node tetrahedra (element_order 2)","anchor":"ten-node-tetrahedra-element_order-2","text":"Check: TQ2 and TQ3, P1; Gate: slope e_σ ≥ 0.8; Measured: L1 0.97, **0.72 (meshloom, not met)**; L3 **0.75 (extrude, not met)**, 0.98","cause":"\"a 1 mm layer has two elements at both 0.7 and 0.5 mm, so e_σ rises between those levels\"","next_action":"\"TQ9 to TQ11 repeat the checks without that mismatch and do not replace the rows above.\"","impact":"Steady heat, then thermal stress, on a 3D component (`mechanics.thermoelastic3d`): not established: \"slope e_σ ≥ 0.8\""},
+{"section":"Ten-node tetrahedra (element_order 2)","anchor":"ten-node-tetrahedra-element_order-2","text":"Check: ; Gate: slope e_u ≥ 1.7; Measured: L1 2.02, **1.62 (meshloom, not met)**; L3 1.78, 1.84","cause":"\"The meshloom route does not halve its tetrahedra between the sizes (1,646 to 10,872 dofs at P2 for L1 over the five), so its slopes rest on an irregular ladder\"","next_action":"\"TQ9 to TQ11 repeat the checks without that mismatch and do not replace the rows above.\"","impact":"Steady heat, then thermal stress, on a 3D component (`mechanics.thermoelastic3d`): not established: \"slope e_u ≥ 1.7\""},
+{"section":"Ten-node tetrahedra (element_order 2)","anchor":"ten-node-tetrahedra-element_order-2","text":"Check: TQ9, registered 2026-12-23 before its runs: L1 on meshloom at 0.85, 0.6, 0.42, 0.3 and 0.21 mm, slopes against the mean tetrahedron size (cube root of the mean volume); Gate: P1 e_σ ≥ 0.8, e_u ≥ 1.7; P2 e_σ ≥ 1.7, e_u ≥ 2.5; Measured: P1 0.95, **1.65 (e_u, not met)**; P2 1.82, 2.56","cause":"\"it is the largest nodal error on irregular meshes, and why it falls short was not isolated\"","impact":"Steady heat, then thermal stress, on a 3D component (`mechanics.thermoelastic3d`): not established: \"P1 e_σ ≥ 0.8, e_u ≥ 1.7\""},
+{"section":"Buckling of a thin part","anchor":"buckling-of-a-thin-part","text":"Check: TW3 cost where nothing is thin; Case: blocks and a strip 3 mm thick; Threshold: no second solve; 2 % of the run; Measured: no second solve; 0.2 to 0.4 % at `element_order` 2, **2.0 to 7.3 % (4 to 200 ms) with linear tetrahedra: registered, not met**","cause":"\"follows a ray inwards from every outer face, which takes milliseconds\"","impact":"Steady heat, then thermal stress, on a 3D component (`mechanics.thermoelastic3d`): not established: \"TW3 cost where nothing is thin\""}
+]
+},
+"ko":{
+"validation":"검증",
+"limits":"한계",
+"tables":[
+{
+"section":"검증",
+"anchor":"검증",
+"columns":["확인","경우","기준","측정"],
+"rows":[
+["","TS1","위 문서(3D 보기 카드 `model3d-via-stack.json` \"Via in a layer stack, version 1 geometry\"에 고체 역학을 더함, meshloom 경로 사면체 1132개)를 `simcase.run`으로 풀어, 열 풀이와 `solve_thermoelasticity_3d`를 직접 부른 결과와 비교. `mesh3d_from_arrays` 읽기 결과에서 `solve_thermoelastic3d`로도 비교","u, σ, 반력의 SHA-256이 같음","같음"],
+["","TS2","재료 하나, 균일 350 K, 300 K에서 응력 없음, x0·y0·z0의 roller(3-2-1). extrude, meshloom, builder 경로에서 u = αΔT(x − x₀)와 비교","\\|u − u_ref\\| ≤ 1e-10 상대, \\|σ\\| ≤ 1e-6·EαΔT","약 2e-15와 7e-15"],
+["","TS3","열원 Q = 1000 W/m³를 직접 준 [전원 막대](docs/locales/ko/pages/packages/galerkin/electrothermomechanical_3d.md)(z 방향 막대, k = 2 W/(m K), z0 300 K, z1 h = 20 W/(m² K) 대류), ν = 0, 두 끝과 네 옆면의 roller. 50, 25, 12.5 mm에서 σ = E(ε − αθ I)(ε_zz = α(θ − θ 평균))와 끝 힘 ±Eα·θ 평균·A = ±7 kN에 비교","가장 고운 크기에서 σ ≤ 15 %, u ≤ 5 %, 끝 힘 ≤ 3 %, 감소","σ 22.3, 12.0, 6.2 %; u 3.2, 0.88, 0.18 %; 힘 3.1, 0.77, 0.19 %"],
+["","TS4","이동이나 회전을 풀어 두는 지지 네 가지: z0의 roller; z0과 x0의 roller; 네 옆면의 roller; 두 끝의 roller. 그리고 `linear_expansion_coefficient` 없는 재료와 ν ∈ {0.5, −1, 0.7, −1.5}","어느 풀이보다 먼저 말로 거절","4/4, 두 거절 모두"],
+["","TS6","10 mm 강철 정육면체(E 200 GPa, ν 0.3, α 12 ppm/K), 균일 350 K, 300 K에서 응력 없음, x0, x1, y0, y1, z0에 roller, extrude와 meshloom 경로, σ_xx = σ_yy = −EαΔT/(1 − ν), σ_zz = 0, ε_zz = αΔT(1 + ν)/(1 − ν), von Mises EαΔT/(1 − ν), 반력 ±\\|σ_xx\\|A에 비교","각각 ≤ 1e-9 상대","≤ 9.5e-15"]
+]
+},
+{
+"section":"10절점 사면체(element_order 2)",
+"anchor":"10절점-사면체element_order-2",
+"columns":["검사","기준","측정"],
+"rows":[
+["","TQ0: element_order 없음 또는 `1`을 선택 도입 전 main과 비교(TS1, XS4, 두 경로의 TS6, 0.5 mm의 L1)","모든 `fields.npz` 배열과 `summary.json` 동일(시간과 되돌려 적은 키 제외)","동일"],
+["","TQ1: `2`에서 TS2(세 경로)와 TS6(두 경로)","TS2, TS6의 기준","충족"],
+["","TQ2(L1), TQ3(L3), P2","모든 크기에서 e_T ≤ 1e-9, 중심 열유속 1e-8 이내","≤ 1.7e-12, ≤ 5.4e-12"],
+["","","e_σ(0.25 mm) ≤ 1e-2(L3 2e-2)","L1 1.1e-4, 9.3e-5; L3 1.5e-3, 1.5e-3"],
+["not met","","e_σ 기울기 ≥ 1.7","L1 2.08(extrude), **1.54(meshloom, 미충족)**; L3 2.08, 2.35"],
+["not met","","e_u(0.25 mm) ≤ 1e-3","L1 1.4e-5, 2.2e-5; **L3 1.49e-3, 2.05e-3(미충족)**"],
+["not met","","e_u 기울기 ≥ 2.5","L1 2.91, **2.26(meshloom, 미충족)**; L3 2.94, 2.76"],
+["","","e_F(0.25 mm) ≤ 1e-2","≤ 3.6e-12"],
+["not met","TQ2, TQ3, P1","e_σ 기울기 ≥ 0.8","L1 0.97, **0.72(meshloom, 미충족)**; L3 **0.75(extrude, 미충족)**, 0.98"],
+["not met","","e_u 기울기 ≥ 1.7","L1 2.02, **1.62(meshloom, 미충족)**; L3 1.78, 1.84"],
+["","TQ2, TQ3","0.25 mm에서 e_σ P2 ≤ e_σ P1 / 5","충족: L1 1.1e-4 대 2.9e-2, 9.3e-5 대 2.0e-2; L3 1.5e-3 대 5.0e-2, 4.3e-2"],
+["","TQ4: 같은 메시에서 scikit-fem `ElementTetP2` 열과 `ElementVector(ElementTetP2)` 고체(40 µm의 card 1, 25 mm의 발열 막대, 0.5 mm의 L3; 0.1 m의 card 2는 연구 스크립트)","모든 자유도의 T와 u, 부피 평균 응력, 지지별 반력, 이름별 열률, 대류·유속 열률 ≤ 1e-9","≤ 2.3e-11(card 2 ≤ 1.3e-11)"],
+["","TQ5: `2`에서 사례 P, h 0.25, 0.125 m","pad.z0 F0/2가 1e-12 F0 이내, 합 0, 키 순서가 비트를 바꾸지 않음","충족"],
+["","TQ6: 실행 대 galerkin 직접 호출, 그리고 메시와 그 읽어 들인 메시","같은 바이트","동일"],
+["","TQ7: element_order 0, 3, 1.5, \"2\", true; 10절점 상한을 넘는 메시","메시 전에 경로에서 거부; 풀이 전에 `E-MESH-COUNT`","충족"],
+["","TQ8(연구): TS5의 띠","0.4 mm에서 P2 곡률 오차 ≤ 10.05 %(P1의 절반)","1.23 %(P1 20.07 %); 0.2 mm에서 1.07 %"],
+["not met","TQ9, 실행 전 2026-12-23에 등록: L1 meshloom, 0.85, 0.6, 0.42, 0.3, 0.21 mm, 평균 사면체 크기(평균 부피의 세제곱근)에 대한 기울기","P1 e_σ ≥ 0.8, e_u ≥ 1.7; P2 e_σ ≥ 1.7, e_u ≥ 2.5","P1 0.95, **1.65(e_u, 미충족)**; P2 1.82, 2.56"],
+["","TQ10, TQ9와 함께 등록: L3 extrude P1, 1 mm 층을 나누어떨어지게 하는 크기(0.5, 0.25, 0.125 mm)","e_σ 기울기 ≥ 0.8","0.83"],
+["","TQ11, TQ9와 함께 등록: L3 P2, 0.18 mm","e_u ≤ 1e-3","4.1e-4(extrude), 8.3e-4(meshloom)"]
+]
+},
+{
+"section":"직교이방성 재료의 검증",
+"anchor":"직교이방성-재료의-검증",
+"columns":["경우","기준","측정"],
+"rows":[
+["","기록에 등방 상수를 넣은 문서와 등방 문서, 두 종류, 메시 경로 셋","≤ 1e-11","5.3e-15"],
+["","문서와 같은 메시에서 직접 부른 galerkin: 등방 층과 30° 돌린 층, 두 종류, `element_order` 2 포함","비트 동일","동일"],
+["","여섯 면을 고정하고 100 K 가열한 상자, 축을 [1, 2, 3] 둘레로 0.7 rad 회전, −C α ΔT와 비교","≤ 1e-9","1.1e-15"],
+["","섬유 방향과 직각 방향 인장: E₁, E₂와 푸아송 비","≤ 1e-9","4e-15"],
+["","[0/90] 적층(1 mm 두 층, 변 40 mm)을 100 K 식힌 곡률 ±1.2576 1/m, `element_order` 2","≤ 1 %","0.18 %"],
+["","같은 메시의 scikit-fem 약형식, 1차와 10절점(수렴의 근거는 아님)","≤ 1e-9","1.3e-14"],
+["","축 뒤바꿈, 회전 무시","가열 상자가 검출","23 %, 12 % 차이"],
+["","전단 계수의 순서 뒤집기","아래 참조","9.3 % 차이"]
+]
+},
+{
+"section":"독립 참조: 같은 메시 위 scikit-fem",
+"anchor":"독립-참조-같은-메시-위-scikit-fem",
+"columns":["경우","지지","판정(따로 적지 않으면 1e-9)","결과"],
+"rows":[
+["","XS1, 40 µm 카드 1","z0 고정, x0과 y0 roller","u, 사면체별 응력, 지지별 반력, T, z0 열전달률, 대류 열전달률","통과(1.6e-13 이하)"],
+["","XS2, 25 mm 가열 막대","여섯 면 모두 roller","같은 양","통과(8.6e-13 이하)"],
+["","XS3, 40 µm 카드 1","x0, y0, z0 roller(3-2-1)","u, 응력, T, 열전달률","통과(1.6e-13 이하)"],
+["failed","XS3, 검사 (c)","","지지별 반력, 가장 큰 지지 반력에 대한 비","등록한 대로 **실패**(0.32에서 1.2). 이제 보고만"],
+["","XS3-n","","잡힌 모든 성분의 노드 반력, 각 도구에서 지지별 합을 그 도구의 가장 큰 노드 반력과 비교(1e-12)","통과(1.53e-13, 2.33e-14 이하)"],
+["","XS4, 0.1 m 카드 2 형상(builder 경로), z1으로 100 W/m², 열원 없음","z0 고정, z1 roller","u, 응력, 지지별 반력, T, z0 열전달률, q A에 대한 열유속 열전달률","통과(3.2e-13 이하)"],
+["","XS5, 모서리 또는 한 점에서 만나는 1 mm 강철 정육면체 두 개","첫 정육면체의 x0 고정","x0 제거 후 scikit-fem 강성 행렬의 영모드 개수와 실행 거부에 표시된 자유 운동 개수의 정확한 일치","모서리 1개, 점 3개"]
+]
+},
+{
+"section":"얇은 부품의 좌굴",
+"anchor":"얇은-부품의-좌굴",
+"columns":["검사","사례","문턱","측정"],
+"rows":[
+["","TW1 닫힌 해","두께 0.25–1 mm인 구리 띠 넷, 2 mm 요소; 네 변을 잡은 정사각 판 둘, 한 변에 요소 10개","5 %","2.2 %; 3.0 %"],
+["","TW2 무작위 물체","무작위 물체 280개, 기준은 더 고운 메시","온도 변화의 0.9배 아래에서 좌굴하는데 말이 없는 것 없음; 1.1배 위인데 좌굴한다고 한 것 없음; 1 아래인데 풀지 않은 것 없음","0; 0; 0. 성긴 메시 44개에서는 검사가 알 수 없었음"],
+["not met","TW3 얇은 곳이 없을 때의 비용","블록과 3 mm 두께의 띠","다시 풀지 않음; 실행의 2 %","다시 풀지 않음; `element_order` 2에서 0.2–0.4 %, **선형 사면체에서 2.0–7.3 %(4–200 ms): 등록했으나 미충족**"],
+["","TW4 얇은 부품의 비용","판, 스레드 하나","미지수 50,000개까지 5 s; 한계에서 30 s","38,025개에서 2.4 s; 233,289개에서 19 s"]
+]
+}
+],
+"not_met":[
+{"section":"온도 검사","anchor":"온도-검사","text":"- 실행의 1.5배라는 시간 한계는 등록했으나 미충족입니다. 부하 아래 잰 200건 중 1건이 2.2배였습니다.","cause":"\"부하 아래 잰\"","impact":"3D 구성 요소의 정상 열 후 열응력(`mechanics.thermoelastic3d`): 확립되지 않음: \"실행의 1.5배라는 시간 한계는 등록했으나 미충족입니다\""},
+{"section":"10절점 사면체(element_order 2)","anchor":"10절점-사면체element_order-2","text":"검사: ; 기준: e_σ 기울기 ≥ 1.7; 측정: L1 2.08(extrude), **1.54(meshloom, 미충족)**; L3 2.08, 2.35","cause":"\"meshloom 경로는 크기 사이에서 사면체를 반으로 나누지 않습니다\"","next_action":"\"TQ9–TQ11은 이 어긋남 없이 다시 확인한 것이며 위의 행을 대신하지 않습니다.\"","impact":"3D 구성 요소의 정상 열 후 열응력(`mechanics.thermoelastic3d`): 확립되지 않음: \"e_σ 기울기 ≥ 1.7\""},
+{"section":"10절점 사면체(element_order 2)","anchor":"10절점-사면체element_order-2","text":"검사: ; 기준: e_u(0.25 mm) ≤ 1e-3; 측정: L1 1.4e-5, 2.2e-5; **L3 1.49e-3, 2.05e-3(미충족)**","cause":"\"L3에서는 단단한 구리와 규소가 무른 가운데 층 위에 있습니다.\"","next_action":"\"TQ9–TQ11은 이 어긋남 없이 다시 확인한 것이며 위의 행을 대신하지 않습니다.\"","impact":"3D 구성 요소의 정상 열 후 열응력(`mechanics.thermoelastic3d`): 확립되지 않음: \"e_u(0.25 mm) ≤ 1e-3\""},
+{"section":"10절점 사면체(element_order 2)","anchor":"10절점-사면체element_order-2","text":"검사: ; 기준: e_u 기울기 ≥ 2.5; 측정: L1 2.91, **2.26(meshloom, 미충족)**; L3 2.94, 2.76","cause":"\"meshloom 경로는 크기 사이에서 사면체를 반으로 나누지 않습니다\"","next_action":"\"TQ9–TQ11은 이 어긋남 없이 다시 확인한 것이며 위의 행을 대신하지 않습니다.\"","impact":"3D 구성 요소의 정상 열 후 열응력(`mechanics.thermoelastic3d`): 확립되지 않음: \"e_u 기울기 ≥ 2.5\""},
+{"section":"10절점 사면체(element_order 2)","anchor":"10절점-사면체element_order-2","text":"검사: TQ2, TQ3, P1; 기준: e_σ 기울기 ≥ 0.8; 측정: L1 0.97, **0.72(meshloom, 미충족)**; L3 **0.75(extrude, 미충족)**, 0.98","cause":"\"1 mm 층의 요소가 0.7 mm와 0.5 mm에서 모두 두 개라 두 단계 사이에서 e_σ가 커집니다\"","next_action":"\"TQ9–TQ11은 이 어긋남 없이 다시 확인한 것이며 위의 행을 대신하지 않습니다.\"","impact":"3D 구성 요소의 정상 열 후 열응력(`mechanics.thermoelastic3d`): 확립되지 않음: \"TQ2, TQ3, P1; 기준: e_σ 기울기 ≥ 0.8\""},
+{"section":"10절점 사면체(element_order 2)","anchor":"10절점-사면체element_order-2","text":"검사: ; 기준: e_u 기울기 ≥ 1.7; 측정: L1 2.02, **1.62(meshloom, 미충족)**; L3 1.78, 1.84","cause":"\"meshloom 경로는 크기 사이에서 사면체를 반으로 나누지 않습니다\"","next_action":"\"TQ9–TQ11은 이 어긋남 없이 다시 확인한 것이며 위의 행을 대신하지 않습니다.\"","impact":"3D 구성 요소의 정상 열 후 열응력(`mechanics.thermoelastic3d`): 확립되지 않음: \"e_u 기울기 ≥ 1.7\""},
+{"section":"10절점 사면체(element_order 2)","anchor":"10절점-사면체element_order-2","text":"검사: TQ9, 실행 전 2026-12-23에 등록: L1 meshloom, 0.85, 0.6, 0.42, 0.3, 0.21 mm, 평균 사면체 크기(평균 부피의 세제곱근)에 대한 기울기; 기준: P1 e_σ ≥ 0.8, e_u ≥ 1.7; P2 e_σ ≥ 1.7, e_u ≥ 2.5; 측정: P1 0.95, **1.65(e_u, 미충족)**; P2 1.82, 2.56","cause":"\"불규칙한 메시의 최대 절점 오차이며, 모자라는 까닭은 가려내지 못했습니다.\"","impact":"3D 구성 요소의 정상 열 후 열응력(`mechanics.thermoelastic3d`): 확립되지 않음: \"P1 e_σ ≥ 0.8, e_u ≥ 1.7\""},
+{"section":"얇은 부품의 좌굴","anchor":"얇은-부품의-좌굴","text":"검사: TW3 얇은 곳이 없을 때의 비용; 사례: 블록과 3 mm 두께의 띠; 문턱: 다시 풀지 않음; 실행의 2 %; 측정: 다시 풀지 않음; `element_order` 2에서 0.2–0.4 %, **선형 사면체에서 2.0–7.3 %(4–200 ms): 등록했으나 미충족**","cause":"\"바깥 면마다 안으로 광선을 따라가는 데 몇 밀리초가 걸리는데\"","impact":"3D 구성 요소의 정상 열 후 열응력(`mechanics.thermoelastic3d`): 확립되지 않음: \"TW3 얇은 곳이 없을 때의 비용\""}
+]
+}
+}
