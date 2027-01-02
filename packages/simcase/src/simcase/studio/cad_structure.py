@@ -626,6 +626,9 @@ def check(doc, study, h_mm=None, curve_tolerance_mm=None, several_meshes=False):
               lambda: cad_heat.material_refusal(model, solid),
               lambda: property_refusal(model, elastic, thermal, study["kind"] == "modes"),
               lambda: density_refusal(model, elastic, study),          # section 19.2: after the elastic values
+              # cad_document_v17.md section 17.3: a buckling study's young_modulus table is CAD_MATERIAL_RANGE
+              # no_temperature, before section 15.3's refusal sends it to order 1, which it refuses
+              lambda: study_runs.table_refusal(model, elastic, study, ("young_modulus",)) if buckling else None,
               lambda: element_order_refusal(model, solid, study, heat, several_meshes),
               lambda: study_runs.table_refusal(model, elastic, study, ("young_modulus",)) if not thermal else None,
               lambda: reference_refusal(model, solid, study),
