@@ -1020,7 +1020,7 @@ def _true_normals(surfaces):
     return normal
 
 
-def reference_solve(model, rec, order, by_bodies=False, surfaces=None, curved=False):
+def reference_solve(model, rec, order, by_bodies=False, surfaces=None, curved=False, nnls=False):
     """The record's mesh solved again by cad_contact_reference.py with the document's supports, loads and contacts;
     ``by_bodies``: its solve_by_bodies (each body on its own, GMRES to a relative residual of 1e-10) in place of the
     direct solve of the whole system; ``surfaces``: the run's closed-form surfaces, whose true normals the contact
@@ -1069,7 +1069,7 @@ def reference_solve(model, rec, order, by_bodies=False, surfaces=None, curved=Fa
                   facet_normal=_true_normals(surfaces) if surfaces else None)
     # body by body only where the whole system did not fit: then a body's factors would not fit beside the rest either,
     # so each body is solved by CG with AMG
-    return P, (R.solve_by_bodies(P, inner="amg") if by_bodies else R.solve(P))
+    return P, (R.solve_by_bodies(P, inner="amg") if by_bodies else R.solve(P, nnls_fallback=nnls))
 
 
 def reference_overlap_mm(P, r):
@@ -1133,7 +1133,8 @@ def same_mesh_reference(model, step, judge, results):
     # server's (section 11.5); otherwise along each slave triangle's own normal
     surfaces = run.get("surfaces") if step.get("contact_normal") == "surfaces" else None
     try:
-        P, r = reference_solve(m, rec, order, surfaces=surfaces, curved=bool(step.get("curved")))
+        P, r = reference_solve(m, rec, order, surfaces=surfaces, curved=bool(step.get("curved")),
+                               nnls=bool(step.get("nnls_fallback")))
     except (KeyError, ValueError, AssertionError, StopIteration) as exc:
         judge.check(f"{step['label']} reference", False, f"not compared: the record's mesh cannot be read whole "
                     f"({exc!r})")
@@ -1144,7 +1145,7 @@ def same_mesh_reference(model, step, judge, results):
     ref_area = float(r["weight"][r["pressure"] > 0].sum()) * 1e6
     ref_umax = float(np.linalg.norm(r["u"][P.basis.nodal_dofs].T, axis=1).max()) * 1e3   # at the vertices
     rec_umax = float(np.linalg.norm(rec.u[:len(rec.nodes)], axis=1).max()) * 1e3           # at the vertices
-    print(f"  reference: force {ref_force!r} N, pressing {int(r['active'].sum())} of {len(r['pressure'])}, area "
+    print(f"  reference ({r['iterations']} active-set steps): force {ref_force!r} N, pressing {int(r['active'].sum())} of {len(r['pressure'])}, area "
           f"{ref_area:.4f} mm2, largest |u| {ref_umax:.6e} mm, largest gap {r['gap'].max() * 1e3:.6e} mm; record: force "
           f"{c['normal_force_n']!r} N, pressing {c['pressing_vertices']} of {c['vertices']}, area {c['area_mm2']!r} mm2, "
           f"largest |u| {rec.umax * 1e3:.6e} mm, largest gap {c['max_gap_mm']!r} mm")
@@ -1246,10 +1247,34 @@ def same_mesh_reference(model, step, judge, results):
                     f"{float(np.linalg.norm(side_rec))!r} against {float(np.linalg.norm(side_ref))!r} N, apart by "
                     f"{off:.3e} of it (gate {want['tol']['rel']})")
             judge.check(name, off <= want["tol"]["rel"], text)
+        elif key == "axisymmetric":
+            # the record against the converged axisymmetric solution, each quantity within twice the same-mesh
+            # reference's own difference from it (what the mesh allows, from a code that is not the server's)
+            rec_band = _band_mean(rec, tag, _pressure_vector(rec, rec.fields[tag]["nodes"], rec.fields[tag]["pressure"]),
+                                  want["axis"], want["band_mm"])
+            ref_band = _band_mean(rec, tag, _pressure_vector(rec, r["vertex"], r["pressure"]), want["axis"],
+                                  want["band_mm"])
+            for what, got, mine, axi in (("normal_force_n", c["normal_force_n"], ref_force, want["force_n"]),
+                                         (f"mean pressure y {want['band_mm'][0]:g} to {want['band_mm'][1]:g} mm",
+                                          rec_band, ref_band, want["band_pressure_pa"])):
+                gate = max(2 * abs(mine / axi - 1), want["floor"])
+                err = abs(got / axi - 1)
+                judge.check(f"{name} {what}", err <= gate, f"record {got!r}, axisymmetric {axi!r}, relative "
+                            f"{err:.3e}; the same-mesh reference {mine!r}, relative {abs(mine / axi - 1):.3e} (gate "
+                            f"twice it, at least {want['floor']}: {gate:.4f})")
         elif key == "if_mesh_not_whole":
             pass
         else:
             raise AssertionError(key)
+
+
+def _band_mean(rec, tag, pv, axis, band_mm):
+    """The mean of the pressure ``pv`` (linear on each slave triangle) over the slave triangles whose centroid lies in
+    ``band_mm`` along ``axis``."""
+    centre, area, _, _, _, tris = _triangle_forces(rec, tag, pv)
+    y = centre[:, axis] * 1e3
+    inside = (y >= band_mm[0]) & (y <= band_mm[1])
+    return float((area[inside] * pv[tris[inside]].mean(axis=1)).sum() / area[inside].sum())
 
 
 def _reference_pressing(rec, tag, P, r):
