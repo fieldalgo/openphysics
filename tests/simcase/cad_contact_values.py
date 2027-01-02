@@ -558,8 +558,8 @@ M34 = {"lateral_tol": 1e-4, "text": (
     "cylinder and torus (contact_normal surfaces, a 36-point rule on each curved facet): the contact's force across "
     "the axis within 1e-4 of the code's. Where the two solve the same problem, CT26's curved pin and sphere on the "
     "fixed server cd0046dc9a, that force agreed within 1.3e-6 and 1.4e-7 (measured 2027-01-02): the gate is about 80 "
-    "times that. On cd0046dc9a itself, before the fix: 406.35 N against the code's 305.82 N with the 3 mm fillet "
-    "(32.9 %), 250.45 against 222.50 N with the 1 mm fillet (12.6 %).")}
+    "times that. On cd0046dc9a itself, before the fix: 406.35 N against the code's 305.83 N with the 3 mm fillet "
+    "(32.9 %), 250.45 against 222.52 N with the 1 mm fillet (12.6 %).")}
 
 MEASURED25 = {
     "arc_r50": {"normal_force_tol": {1: 0.05}, "force_tol": {1: 0.05}, "overlap_tol": {1: 1.619}},

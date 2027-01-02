@@ -1003,10 +1003,14 @@ def _true_normals(surfaces):
     def normal(x, own, corners):
         x, own = np.asarray(x, float).T, np.asarray(own, float).T
         out, done = own.copy(), np.zeros(len(x), dtype=bool)
+        # whether a facet belongs to a surface is decided once per facet, from its flat normal (on a curved facet
+        # the normal at a point can turn past 45 degrees within the facet)
+        flat = np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0])
+        flat /= np.linalg.norm(flat, axis=1, keepdims=True)
         for s in surfaces:
             on = (_surface_distance(s, corners.reshape(-1, 3)).reshape(-1, 3) <= ON_SURFACE_M).all(axis=1)
             centre = _surface_normal(s, corners.mean(axis=1))
-            on &= (np.abs(np.einsum("ij,ij->i", centre, own)) >= math.cos(math.radians(45))) & ~done
+            on &= (np.abs(np.einsum("ij,ij->i", centre, flat)) >= math.cos(math.radians(45))) & ~done
             if s.get("normal") != "triangles":
                 m = _surface_normal(s, x)
                 m *= np.where(np.einsum("ij,ij->i", m, own) < 0, -1.0, 1.0)[:, None]
