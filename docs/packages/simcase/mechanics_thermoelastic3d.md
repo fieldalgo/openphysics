@@ -92,7 +92,7 @@ refused by name, and so is a mesh of another body than the component's ([what is
 | `physics.<name>.supports` | required: `{boundary: "fixed" \| "roller"}` |
 | `physics.<name>.element_order` | `1` (linear tetrahedra; the default when absent) or `2` (ten-node tetrahedra): [element order](#element-order) |
 | `physics.<name>.preconditioner` | `"diagonal"` (the default when absent) or `"amg"`, for the iterations of both large solves: [large models](mechanics_elasticity3d.md#large-models-and-the-amg-preconditioner) |
-| `physics.<name>.accept` | `{"W-P1-LOCKING": "reason"}`: acknowledges the warning of [too stiff linear cells](../galerkin/stress_recovery.md#in-documents); `W-SMALL-STRAIN`, of [small-strain theory](mechanics_elasticity3d.md#small-strain-theory), likewise; `W-P2-THIN-PLATE`, of [ten-node tetrahedra too long for a thin plate](mechanics_elasticity3d.md#warning-of-too-few-elements-in-bending), likewise |
+| `physics.<name>.accept` | `{"W-P1-LOCKING": "reason"}`: acknowledges the warning of [too stiff linear cells](../galerkin/stress_recovery.md#in-documents); `W-SMALL-STRAIN`, of [small-strain theory](mechanics_elasticity3d.md#small-strain-theory), likewise; `W-P2-THIN-PLATE`, of [ten-node tetrahedra too long for a thin plate](mechanics_elasticity3d.md#warning-of-too-few-elements-in-bending), likewise; `W-THERMAL-BUCKLING`, of [a thin part that buckles](#buckling-of-a-thin-part), likewise |
 | `mesh.element_size` | required, as for `thermal.steady3d` |
 | `mesh.element_type` | `"hexahedron"`: both stages on a grid of [hexahedra](mechanics_elasticity3d.md#hexahedra), of 8 or 27 nodes at `element_order` 1 or 2, which is then required |
 
@@ -625,6 +625,61 @@ Before XS4's first run, the normaliser of the heat-rate gates was corrected. It 
 generated heat, which is zero in a source-free case, and is now the generated heat plus |q A|.
 XS1–XS3 have no flux, so their values did not change.
 
+## Buckling of a thin part
+
+A thin part whose ends cannot move apart buckles when it is warmed enough: it bends out sideways. The linear solve of this type
+knows nothing of it. A copper strip of 40 × 8 × 0.5 mm between two walls buckles when it is about 30 K warmer, and at 60 K it
+stands out by about 0.6 mm, where the run gives 0.006 mm. For a strip with clamped ends
+
+ΔT = (π²/3) (t/L)² / α, with the thickness t, the free length L and the expansion coefficient α.
+
+The run warns with `W-THERMAL-BUCKLING` at `physics.<name>` when that happens below its own temperatures. The message gives the
+temperature change at which the part starts to bend out, where it bends most, and what helps: let an end slide, make the part
+thicker or shorter, or keep the temperature change smaller. The result itself is the linear one, warned or not.
+
+- **How it is found.** The run measures the thickness of the solid under every outer face and looks at the compression there. Beside a
+  material more than ten times softer a layer counts by itself, so that a copper foil in silicone or on a pad is found. Only
+  when a thin part is under enough compression does it solve again: the first buckling factor of the same mesh with ten-node
+  tetrahedra, whatever `element_order` and `mesh.element_type` the run has. Four-node tetrahedra are no use here: on 4 to 0.5 mm
+  elements they buckle the strip above at 827 to 120 K, ten-node ones at 31.6 to 30.7 K. Where the elements are too long for the
+  shape the part buckles into, they are cut in two and the factor is found again.
+- **Flat elements.** Where a thin plate has elements much longer than it is thick, ten-node ones are too stiff as well: on a plate
+  held on all sides, 1,000 times as wide as thick, with 20 elements to a side, the factor is 1.9 times too high, and with 8, 30 times. The
+  check knows this bound. It then says "at most about", or that buckling was not checked.
+- **What the factor multiplies.** Only the temperature change T − `stress_free_temperature`, in every part of the body alike. The
+  [force of a fluid](multiphysics_document.md#the-force-of-the-fluid-on-the-part) stays as it is; when that force alone buckles the
+  part, the message says so. [`mechanics.buckling3d`](mechanics_buckling3d.md#thermal-prestress) multiplies every load together.
+- **What it costs.** Nothing is solved again for a part that is not thin or not compressed. For a thin part the check takes about 1 s
+  at 20,000 ten-node unknowns, 7 s at 90,000 and some 20 s at its limit of 250,000.
+- **When it cannot tell.** Above that limit, when elements would have to be cut into more than 60,000 unknowns, or when the solve
+  fails, the run ends as usual. If a strip with clamped ends and the thickness, length and compression of the part would buckle
+  below twice the temperature change, `W-CHECK-FAILED` says that buckling was not checked and gives this estimate. Elements
+  of at most a twentieth of the part's length and 20 times its thickness are enough for the check. Farther from buckling nothing is said.
+- **What it does not say.** The factor is that of a perfect part. A real one is a little crooked and starts to bend out before it,
+  so leave room even where there is no warning. The bent shape and the stresses beyond buckling are not solved;
+  [`mechanics.shell_large_displacement3d`](shell_large_displacement3d.md) follows a thin plate that is modelled as a shell.
+
+Judged on closed forms and random bodies
+([`tests/simcase/test_thermal_buckling_warning.py`](../../../tests/simcase/test_thermal_buckling_warning.py),
+[`tests/galerkin/test_thermal_buckling3d.py`](../../../tests/galerkin/test_thermal_buckling3d.py); criteria fixed before the code):
+
+| Check | Case | Threshold | Measured |
+|---|---|---|---|
+| TW1 closed forms | four copper strips 0.25 to 1 mm thick on 2 mm elements; two square plates held on all sides, 10 elements to a side | 5 % | 2.2 %; 3.0 % |
+| TW2 random bodies | 280 random bodies against a finer mesh | none that buckles below 0.9 of its temperature change unmentioned; none above 1.1 said to buckle; none below 1 left without a solve | 0; 0; 0. On 44 coarse meshes the check could not tell |
+| TW3 cost where nothing is thin | blocks and a strip 3 mm thick | no second solve; 2 % of the run | no second solve; 0.2 to 0.4 % at `element_order` 2, **2.0 to 7.3 % (4 to 200 ms) with linear tetrahedra: registered, not met** |
+| TW4 cost of a thin part | plates, on one thread | 5 s up to 50,000 unknowns; 30 s at the limit | 2.4 s at 38,025; 19 s at 233,289 |
+
+The strips were 40 × 8 × 0.5, 60 × 10 × 0.3, 40 × 8 × 1 and 100 × 10 × 0.25 mm (30.2, 4.84, 121 and 1.21 K), the plates 100 × 1 and
+50 × 0.4 mm, against 5.33 π² (t/b)² / (12 (1 + ν) α) with the side b (19.2 and 12.3 K). On smaller elements the values fall, the last
+time by at most 0.7 %; on 4 mm elements the thinnest but one is 7.8 % high. The random bodies were strips, plates, stepped bars, plates
+between blocks, L shapes, two layers, directional materials, soft coats and pads, and plates up to 1,500 times as wide as thick, with sliding and free ends and uneven temperatures. Also checked: the
+same warnings on tetrahedra and hexahedra of both orders, none on the twelve shipped examples of this type, a strip whose ends are
+pushed together as well, and the same result files as before for 13 documents.
+
+**Cause of the TW3 miss:** the search for thin parts follows a ray inwards from every outer face, which takes milliseconds, and a small
+linear run takes little longer.
+
 ## In a multiphysics document
 
 In [the chain on a 3D component](multiphysics_document.md#the-same-chain-on-a-3d-component) the entry takes its
@@ -669,6 +724,8 @@ The kind's `temperature` port is this input: every document of the kind still sa
   1.94 µm on 0.25 mm without it (estimated ratio 0.928). `element_order: 2` gives 1.61 µm on 1 mm and 1.38 µm on 0.5 mm. The
   problem is linear, so run it once more with `stress_free_temperature` at the mean temperature: that gives the bow of the
   gradient alone (1.23 and 1.22 µm at `element_order: 2`).
+- **The deflection of a part that buckles is not solved.** Where the temperature is enough to buckle a thin part, the linear
+  deflection is far too small; `W-THERMAL-BUCKLING` says so ([Buckling of a thin part](#buckling-of-a-thin-part)).
 - Ten-node tetrahedra are straight-sided: a curved face is the polygonal face of the mesh at either order.
 - **No curved closed-form check.** A thick cylinder or sphere with a radial temperature would need supports
   that hold its in-plane rigid motions. This kind takes one `3d` component, meshloom cylinders stay whole

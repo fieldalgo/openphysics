@@ -553,6 +553,8 @@ shear gives 0.40 µm: four linear tetrahedra through the cover are 19 % too stif
   give the structure [`element_order` 2](#the-structure-on-ten-node-tetrahedra).
 - The structure's summary has `fluid_load`: the force (the sum over every solid, so that opposite walls cancel), its parts from
   the flow's pressure, friction and `system_gauge_pressure`, and the largest change of a passage's width.
+- **A thin wall can buckle** when it is warmed between supports that cannot move. `W-THERMAL-BUCKLING` gives the temperature change at
+  which it does with the fluid's force as it is ([Buckling of a thin part](mechanics_thermoelastic3d.md#buckling-of-a-thin-part)).
 
 Checks P1 to P12, fixed before the code
 ([`tests/simcase/test_multiphysics_fluid_force3d.py`](../../../tests/simcase/test_multiphysics_fluid_force3d.py),
