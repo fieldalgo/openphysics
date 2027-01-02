@@ -17433,7 +17433,7 @@
     2,
     4
    ],
-   "status": "registered",
+   "status": "wired",
    "title": "Two blocks meeting on a plane tilted by 20 and 45 degrees, and a wedge in a V-groove: N = P / cos",
    "start": "tilted_20",
    "steps": [
@@ -17887,7 +17887,7 @@
     1,
     2
    ],
-   "status": "registered",
+   "status": "wired",
    "title": "CT30a's wedge in its V-groove as one instance of an assembly turned 30 degrees: the same force",
    "parts": {
     "partdef1": "vee_20_part"
@@ -18021,7 +18021,7 @@
     2,
     4
    ],
-   "status": "registered",
+   "status": "wired",
    "title": "Narrow strips and a tip: a pin in a 2 mm deep hole, a whole cone, a pin with a 0.2 mm fillet",
    "start": "shallow_pin",
    "steps": [
@@ -18511,7 +18511,7 @@
     2,
     7
    ],
-   "status": "registered",
+   "status": "wired",
    "title": "A flat contact with a round edge at order 2, straight and curved: a quarter column and washer",
    "start": "quarter_column",
    "steps": [
@@ -18784,7 +18784,7 @@
     5,
     8
    ],
-   "status": "registered",
+   "status": "wired",
    "title": "A contact whose two bodies a left-out body joins across a third: refused with contact_shared_edge",
    "start": "bridged_blocks",
    "steps": [
