@@ -1667,7 +1667,16 @@ called. A name that only shares its start (*via_2*) and a selection named like t
 plain *via* also stays when it, or the new name, is a region, a layer's region (a layers feature *silicon* over a
 layer of silicon: *silicon* names the layer's region), a selection, a tag or another feature's id, as it then names
 that; the engine refuses a name left so, where following it would change what it names. A feature with an `id` of
-its own keeps the names under it, a feature is not renamed *background*, and one Undo brings back all the old names.
+its own keeps the names under it, and one Undo brings back all the old names. A feature is not renamed *background*,
+*void*, *domain* or a face tag of the domain (*x0* to *z1*, *left*, *right*, *bottom*, *top*), and a feature other than a
+layers feature not the name of a selection or a boundary tag: the engine gives those names to something else. When the
+renamed feature's region shared its name with another region (a box *SiO2* beside a layer of SiO2), the per-region
+values of that name (`heat_source_density`, `material_axes`, the initial fields, `narrow_ducts`, `porous_regions`) are
+given to the new name too, with the same value, so each region keeps what it had, and the notice says so; a region
+string (a conductor's or a motion's region) cannot name both and is named in the notice instead. A layer whose region
+is its material, moved to another material while another region keeps the old name, is split the same way when the new
+name is a region of its own, and otherwise (another region's name, or void) the notice says the values no longer reach
+the layer.
 A renamed layer carries along the names under it (*stack.oxide.via.x0* becomes *stack.ox.via.x0*, in the physics,
 the selections, the boundary tags and `mesh.controls`); its region, its own or its material, is not its name and
 stays. Names elsewhere (`results`, a name the list does not hold) are left as written. An edit that would leave an
