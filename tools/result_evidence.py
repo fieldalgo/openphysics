@@ -124,7 +124,6 @@ NUMBER_WORDS = {
     (S + "mechanics_thermoelastic3d.md", "Ten-node tetrahedra (ele", "heading"): "ten-node and 10절점",
     (S + "thermal_steady3d.md", "Check: C4; Case: source ", "not met"): "2.6 million and 260만",
     (S + "thermal_steady3d.md", "- **Convection with a vo", "not met"): "quadratic field and 2차 장",
-    (S + "thermal_steady3d.md", "- Judged, with the crite", "not met"): "quadratic and 2차; a fraction of a second and 1초에 못 미침",
     (G + "elasticity3d.md", "The iterations drop by 1", "not met"): "one and four threads, at most one",
     (G + "elasticity3d.md", "Linear tetrahedra were n", "not met"): "second-order and 2차",
 }
