@@ -58,6 +58,7 @@ result.save("out/")                                   # summary.json, fields.npz
 | `physics.<name>.inward_heat_flux` | `{boundary name: flux}`, W/m², positive into the body, constant |
 | `physics.<name>.convection` | `{boundary name: {"heat_transfer_coefficient": h, "ambient_temperature": T_a}}`, h ≥ 0, constant |
 | `physics.<name>.radiation` | `{boundary name: {"emissivity": ε, "ambient_temperature": T_∞}}`, ε a bare number in [0, 1], T_∞ > 0 K, constant: the faces lose ε σ (T⁴ − T_∞⁴) per area ([radiation](#radiation)) |
+| `physics.<name>.check_resolution` | `true` (default) or `false`: whether the [mesh check at the last time](#mesh-check-at-the-last-time) is made; `false` leaves one `I-HEAT-RESOLUTION-SKIPPED` line |
 | `study` | `{"type": "transient", "time": {"unit": "s", "values": [...]}}`: at least two and at most 200 nonnegative times, strictly increasing ([2D form](thermal_transient2d.md)) |
 | `mesh.element_size` | required; also the other mesh keys of [`thermal.steady3d`](thermal_steady3d.md#keys) |
 
@@ -150,6 +151,26 @@ before it, on the heater bar at h = 0.004 m (N = 14,739 nodes, steps of 1/16 s, 
 (52.6 B in the second series); between S = 101 and 200 it is 65 B. This is an observation, not a
 bound. The sparse factorization comes on top; only `mesh.element_count_limit` bounds it, on every
 mesh route, not the time limit.
+
+## Mesh check at the last time
+
+After the run, the heat of its **last step** is solved again on the same mesh with quadratic elements, and
+`W-HEAT-RESOLUTION` of [`thermal.steady3d`](thermal_steady3d.md#mesh-check) compares the two, with the same limits and
+sentence: the highest and lowest temperature of the whole component and of each region. The run is backward Euler, so
+its last step solves M (T_N − T_{N−1}) / Δt + K T_N = f_N. The check solves K₂ T = f_N + s with quadratic elements, where
+s = −ρc (T_N − T_{N−1}) / Δt is the heat the run stored over that step, linear inside each tetrahedron as the run has it.
+The initial temperature counts among the given ones, so a part still warming is judged against its rise. The sentence
+begins "at the last time only (t = … s; earlier times are not checked)". The result is unchanged, bit for bit.
+
+- It judges the mesh, never the time step: s is the run's own discrete rate, and W-TIME-STEP speaks of the step. The
+  mesh error gathered before the last step is inside s and is not seen. The rate comes from the coarse run itself, so
+  the check sees less than the whole error of the last state: what it misses lies towards silence. With a large step
+  s is small, and the check is the steady check of the last state.
+- `W-SOURCE-RESOLUTION` is not made for this kind: it does not read a source per tetrahedron or per vertex.
+- It is not made, and `I-HEAT-RESOLUTION-SKIPPED` says why, for a conductivity table, radiation or conductivity along
+  material axes, with `check_resolution: false`, and for a source that a multiphysics coupling brings in. Above 90,000
+  tetrahedra it leaves `W-CHECK-FAILED`. `mechanics.transient_thermoelastic3d`, which solves the same heat, does not
+  make it.
 
 ## Radiation
 

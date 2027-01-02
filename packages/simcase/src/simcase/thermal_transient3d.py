@@ -35,7 +35,8 @@ RESULT_FORMAT = "thermal.transient3d-result-v2"     # v2: outward_heat_rate_by_b
 RESULT_FORMAT_RADIATION = "thermal.transient3d-result-v3"
 FIELD_LAYOUT = "thermal3d-transient-p1-node-tet-regions-v1"
 ALLOWED_KEYS = frozenset({"type", "initial_temperature", "prescribed_temperature", "heat_source_density",
-                          "heat_source_window", "inward_heat_flux", "convection", "radiation", "material_axes"})
+                          "heat_source_window", "inward_heat_flux", "convection", "radiation", "material_axes",
+                          "check_resolution"})
 #: the most study times a document takes, and the most temperature values (times x nodes) a run holds
 MAXIMUM_TIMES = 200
 MAXIMUM_VALUES = 20_000_000
@@ -108,6 +109,7 @@ def _slots():
              "forms": ["BD", "AV"], "required": True},
             {"pattern": f"{p}.radiation.*.ambient_temperature", "kind": "quantity", "quantity": "ambient_temperature",
              "forms": ["QS", "AV"], "required": True}]
+    out.append({"pattern": f"{p}.check_resolution", "kind": "bool"})
     return tuple(out + anisotropic3d.physics_slots(p))
 
 
@@ -144,6 +146,9 @@ def _entry(doc):
     if extra:
         _refuse(f"{PHYSICS} does not take {extra[0]}; it takes "
                 f"{', '.join(sorted(ALLOWED_KEYS - {'type'}))}", f"{path}.{extra[0]}", "E-KEY-UNKNOWN")
+    if "check_resolution" in p and not isinstance(p["check_resolution"], bool):
+        _refuse(f"{path}.check_resolution: expected true or false, got {p['check_resolution']!r}",
+                f"{path}.check_resolution", "E-VALUE-FORM")
     return name, p, path
 
 
@@ -351,6 +356,37 @@ def conductivity_of(doc, mesh, arguments):
     return at
 
 
+def last_step_source(mesh, kwargs, solution):
+    """``(t_N, f_N (T,), s (T, 4))`` W/m^3 of the last step of backward Euler: the last time, the source of that step in
+    each tetrahedron, and the heat stored over it, s = -rho c (T_N - T_{N-1}) / dt at each tetrahedron's vertices (in the
+    order of ``mesh.tets``), linear inside it."""
+    times = np.asarray(solution.time, dtype=float)
+    T = np.asarray(solution.temperature, dtype=float)
+    cells = np.asarray(mesh.tets, dtype=int)
+    capacity = np.array([kwargs["volumetric_heat_capacity"][r] for r in mesh.region_names])[np.asarray(mesh.regions)]
+    stored = -capacity[:, None] * ((T[-1] - T[-2]) / (times[-1] - times[-2]))[cells]
+    generated = np.array(per_cell(mesh, kwargs.get("heat_source_density"), 0.5 * (times[-1] + times[-2])), dtype=float)
+    return float(times[-1]), generated, stored
+
+
+def flag_last_step(doc, mesh, built, solver_mesh, kwargs, solution) -> None:
+    """``W-HEAT-RESOLUTION`` of ``thermal.steady3d`` on the last step of the run, the heat stored over that step taken off
+    the source (linear inside each tetrahedron). It judges the mesh, not the step: the rate is the run's own.
+    ``W-SOURCE-RESOLUTION`` is not made here: it does not read a source per tetrahedron or per vertex."""
+    from . import heat_resolution3d
+    if len(solution.time) < 2:
+        return
+    name, entry = next(iter(doc.si["physics"].items()))
+    t_last, generated, stored = last_step_source(solver_mesh, kwargs, solution)
+    arguments = {key: kwargs[key] for key in ("thermal_conductivity", "inward_heat_flux", "convection", "radiation")
+                 if kwargs.get(key) is not None}
+    arguments["heat_source_density"] = generated
+    temperature = np.asarray(solution.temperature, dtype=float)[-1]
+    heat_resolution3d.flag(doc, solver_mesh, arguments, temperature, thermal3d.prescribed_faces(doc, mesh, built),
+                           dict(entry.get("prescribed_temperature") or {}), entry.get("check_resolution", True),
+                           last_time=(t_last, float(entry["initial_temperature"]), stored))
+
+
 def per_cell(mesh, source, midpoint):
     """(T,) W/m^3 of the ``heat_source_density`` of galerkin's transient solve in the interval of ``midpoint``."""
     value = source(midpoint) if callable(source) else source
@@ -359,9 +395,10 @@ def per_cell(mesh, source, midpoint):
     return np.broadcast_to(np.asarray(0.0 if value is None else value, dtype=float), (mesh.num_tets,))
 
 
-def _solve(doc, mesh, route, built, t_mesh, verbose, given=None, switches=None):
+def _solve(doc, mesh, route, built, t_mesh, verbose, given=None, switches=None, mesh_check=True):
     """``given``: further arguments of galerkin's solve, the heat of a current that a multiphysics document couples in;
-    ``switches``: the times at which that heat is switched (the document's own window when None)."""
+    ``switches``: the times at which that heat is switched (the document's own window when None); ``mesh_check`` False
+    leaves out the mesh check of the last step (``flag_last_step``), for a kind that has not been judged with it."""
     from galerkin.transient_heat3d import solve_transient_heat_3d
     name, _p = doc.sole_physics()
     doc.diagnostics.extend(thermal3d.mesh_diagnostics(doc, mesh, route, built))
@@ -416,6 +453,8 @@ def _solve(doc, mesh, route, built, t_mesh, verbose, given=None, switches=None):
                       (lambda k: sources[k]) if sources else lambda k: per_cell(solver_mesh, written, 0.5 * (times[k] + times[k + 1])))
     from . import convection_corner
     convection_corner.flag(doc, solver_mesh, kwargs, solution.temperature)
+    if mesh_check and not given:                           # a coupled source is its chain's to check
+        flag_last_step(doc, mesh, built, solver_mesh, kwargs, solution)
     from galerkin.transient_heat3d import uniform_shift_terms
     from .transient_checks import check_transient_result
     shift = {k: kwargs[k] for k in ("thermal_conductivity", "volumetric_heat_capacity", "prescribed_temperature",
