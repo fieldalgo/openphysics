@@ -72,7 +72,7 @@ with the reason.
 ## Evidence data of results
 
 [`simcase evidence`](../results/evidence.md) shows the validation tables of the 3D electric, heat and structure pages and the
-register's entries about them. They are copied into `packages/simcase/src/simcase/result_evidence.json`. After editing one of
+register's entries about them. They are copied into the files of `packages/simcase/src/simcase/evidence_data`, one for each page. After editing one of
 those pages (`TYPES` and `CHAIN` of the tool list them) or the register, run
 
 ```sh
@@ -80,7 +80,7 @@ python tools/result_evidence.py --write
 python tools/result_evidence.py --check
 ```
 
-and commit the file. Do not edit it, and after a merge conflict in it, write it again. Required CI runs the check. It also
+and commit the files. Do not edit them, and after a merge conflict in one, write them again. Required CI runs the check. It also
 fails when a table has a header that the tool does not know, when a validation page links to an engine page that the tool does
 not list, and when a number differs between the English and the Korean page.
 

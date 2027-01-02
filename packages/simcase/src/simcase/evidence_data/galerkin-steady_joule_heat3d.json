@@ -1,0 +1,12 @@
+{
+"en":{
+"not_met":[
+{"section":"Newton method","anchor":"newton-method","in_register":false,"remark":true,"text":"Newton does not change the discretization: its accuracy is that of the Picard result it agrees with, including the validation results recorded for `joule.steady3d` (the gates that fail there fail for Newton as well)."}
+]
+},
+"ko":{
+"not_met":[
+{"section":"Newton 방법","anchor":"newton-방법","remark":true,"text":"Newton은 이산화를 바꾸지 않습니다. 정확도는 일치하는 Picard 결과의 것이며, `joule.steady3d`에 기록한 검증 결과도 그대로 물려받습니다(거기서 미달인 관문은 Newton에서도 미달입니다).","cause":"\"Newton은 이산화를 바꾸지 않습니다.\"","impact":"온도 의존 전도도의 정상 3D 줄 발열: 확립되지 않음: \"거기서 미달인 관문은 Newton에서도 미달입니다\""}
+]
+}
+}
