@@ -776,7 +776,14 @@ error of 2.5 %, with the error of linear elements taken to fall as the size. The
   only; a review then found a peak between two vertices unseen (six layers 43.5 % low with no warning), and the check now
   reads every node, the mid-edge nodes too. Recounted with that fix (after the judging), the counts above are unchanged;
   on 40 new documents with two or more thin layers, registered before they were run, none of the 21 runs more than 5 %
-  off went unwarned (this warning on 14, another warning first on 7), and none of the 11 within 2 % was warned. The advised size is registered, not met: run again at that size, 14 of 20 warned chips came within
+  off went unwarned (this warning on 14, another warning first on 7), and none of the 11 within 2 % was warned. Those two sorts of the slabs and of the thin layers took the right
+  answer from quadratic elements at h and h/2, while the check compares with quadratic elements at h: a miss was
+  excluded there by construction (the chips' graded reference was not). Sorted again against quadratic elements at h/3,
+  the band from h/2 (after the judging, 2027-01-02), the slabs keep no silent run of 3 more than 5 % off (28 of 30
+  sorted; 2 are too large for h/3), and the thin layers have 1 silent run of 24: its lowest temperature is 12 % of the
+  span too high (15 % against h/5) where the check read 2.4 % of the other sign, as quadratic elements on that mesh are
+  off the same way. Neither has a false alarm. Where quadratic elements on the mesh are wrong as well, this check does
+  not see it. The advised size is registered, not met: run again at that size, 14 of 20 warned chips came within
   5 % (the criterion was 90 %); the other six stayed 5.2 to 9.2 % low, because refining that region alone lowers the error
   more slowly than the size. The advised size is thus an estimate for that region alone, and about 3 runs in 10 stayed
   more than 5 % off at it; all six warned again, so where the warning stays after the rerun, refine once more. The place it names is where the
