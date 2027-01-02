@@ -30,29 +30,29 @@ tools/studio_browser/model3d_tutorial_browser.mjs가 단계를 수행하고, 인
 
 스택의 윗면(face 5, *Face 5 · z = 610 µm*)을 고릅니다. **Use for**에서 **Fixed temperature**를 고르면 이름 칸이 *Boundary name*이 되고 *z1*로 채워집니다: 이 면은 영역의 윗면이며, Studio는 카드가 아랫면에 이미 쓰는 z0과 같은 방식으로 이름을 붙입니다. **Names** 상자가 이 면에 보이는 두 이름 domain.z1과 stack.top.top도 모두 이 면만 고릅니다. **Temperature (K)**에 330을 넣고 **Apply**를 고르면 Messages가 *Fixed temperature 330 K on z1.*이라고 말하고, 트리의 Heat transfer (3D) 아래에 *Fixed temperature 2*, *z1 · 330 K*가 생깁니다.
 
-**Study 1 · Steady**를 고르면 실행 전에 실행이 푸는 것을 보입니다: *Conditions: z0 at 300 K; z1 at 330 K; heat source 1e12 W/m³ in Si (top); every other outer face insulated.* **Run**을 고르면 Studio가 구성 요소를 메시하고 별도 프로세스에서 풉니다(*Meshing*, *Solving*, *Done*). 끝나면 Messages가 *Run 1 complete: maximum 363.756 K at the SiO2 / Si (top) interface. Its results belong to that run; editing the model does not change them.*라고 말하고, 도크 머리말은 *Run 1 · solved from the current model*로 읽힙니다.
+**Study 1 · Steady**를 고르면 실행 전에 실행이 푸는 것을 보입니다: *Conditions: z0 at 300 K; z1 at 330 K; heat source 1e12 W/m³ in Si (top); every other outer face insulated.* **Run**을 고르면 Studio가 구성 요소를 메시하고 별도 프로세스에서 풉니다(*Meshing*, *Solving*, *Done*). 끝나면 Messages가 *Run 1 complete: maximum 363.804 K at the SiO2 / Si (top) interface. Its results belong to that run; editing the model does not change them.*라고 말하고, 도크 머리말은 *Run 1 · solved from the current model*로 읽힙니다.
 
-실행 페이지가 값을 보입니다. *Temperature, max (whole model)*는 모델 전체에서 가장 뜨거운 점이며, 여기서는 산화막과 윗 실리콘이 나누는 노드입니다. *z0*을 지나는 열 흐름률은 *-0.317556 W*, *z1*은 *-3.68244 W*이고, 표 아래 줄이 그 부호를 알립니다: *Heat rate: positive into the model, negative out of it (a fixed temperature that removes heat shows a negative rate).* 두 값 모두 음수이므로 열은 두 고정 면으로 나가며, 합하면 열원이 넣는 4 W입니다. 메시 줄은 *Mesh: 1,551 nodes, 6,774 tetrahedra (meshloom). These are the current inputs.*입니다.
+실행 페이지가 값을 보입니다. *Temperature, max (whole model)*는 모델 전체에서 가장 뜨거운 점이며, 여기서는 산화막과 윗 실리콘이 나누는 노드입니다. *z0*을 지나는 열 흐름률은 *-0.299732 W*, *z1*은 *-3.70027 W*이고, 표 아래 줄이 그 부호를 알립니다: *Heat rate: positive into the model, negative out of it (a fixed temperature that removes heat shows a negative rate).* 두 값 모두 음수이므로 열은 두 고정 면으로 나가며, 합하면 열원이 넣는 4 W입니다. 메시 줄은 *Mesh: 2,068 nodes, 9,816 tetrahedra (meshloom). These are the current inputs.*입니다.
 
-기본 메시는 10 µm 산화막을 거칠게 지나갑니다. 수렴한 독립 기준과 비교하면 카드의 기본 메시는 Tmax 상승을 8 %쯤 낮게 줍니다([3D 정상 열, 한계](thermal_steady3d.md)). Tmax는 첫 추정으로 읽고, 믿기 전에 Mesh 1을 세밀하게 하십시오. 2단계의 고정 온도를 주기 전, 출하한 그대로 돌리면 카드는 `W-HEAT-RESOLUTION`을 냅니다([메시 검사](thermal_steady3d.md#메시-검사)). 그 검사는 같은 메시의 2차 요소와 견주는데 그것도 그곳에서 조금 낮아, 수렴한 기준이 8 %인 곳을 약 6 %로 읽습니다. 그 기준에 견주면 비아에 4 µm 메시 제어를 둘 때 약 2 %, 8 µm일 때 약 4 % 안으로 들어오고, 둘 다 경고가 사라집니다. 이 튜토리얼의 실행에는 대신 먼저 답하는 `W-SOURCE-RESOLUTION`이 붙습니다.
+카드는 비아를 4 µm(메시 제어), 나머지를 40 µm로 나누며, 10 µm 산화막은 여전히 사면체 한 층으로 지나갑니다. 2단계의 고정 온도를 주기 전, 출하한 그대로면 Tmax 상승은 수렴한 독립 기준보다 약 2 % 낮고 [메시 검사](thermal_steady3d.md#메시-검사)는 경고하지 않습니다. 40 µm만 줄 때는 약 8 % 낮았고 검사가 경고했습니다([3D 정상 열, 한계](thermal_steady3d.md)). Tmax는 첫 추정으로 읽고, 믿기 전에 Mesh 1을 세밀하게 하십시오. 이 튜토리얼의 실행에는 먼저 답하는 `W-SOURCE-RESOLUTION`이 붙습니다.
 
 ## 3. t_ox를 바꾸고 다시 실행해 비교하기
 
-**Parameters**를 골라 **t_ox**를 5 um으로 둡니다. 트리의 층은 *sub · 0–500 µm · oxide · 500–505 µm · top · 505–605 µm (covered in part by 2 (via))*가 되고, 도크 머리말은 이제 *Run 1 · the model changed since; press Run to update*로 읽힙니다. 같은 요소 크기에서 Mesh 1의 추정이 *size 40 µm · Estimate 25,000 tetrahedra · about 9 s*로 커집니다: 얇아진 산화막은 더 작은 요소로 메시됩니다.
+**Parameters**를 골라 **t_ox**를 5 um으로 둡니다. 트리의 층은 *sub · 0–500 µm · oxide · 500–505 µm · top · 505–605 µm (covered in part by 2 (via))*가 되고, 도크 머리말은 이제 *Run 1 · the model changed since; press Run to update*로 읽힙니다. 같은 요소 크기에서 Mesh 1의 추정이 *size 40 µm · Estimate 28,000 tetrahedra · about 10 s*로 커집니다: 얇아진 산화막은 더 작은 요소로 메시됩니다.
 
-**Run**을 다시 고르면 Messages가 *Run 2 complete: maximum 362.299 K in Si (top). Its results belong to that run; editing the model does not change them.*라고 말합니다. 가장 뜨거운 점은 이제 바깥 면이 아니라 윗 실리콘 안에 있고, 색 막대의 줄이 그렇게 말합니다: *Colours span the surface, 300–362.244 K. Hottest point 362.299 K is inside Si (top), not on the outer surface.* 실행 페이지는 *Mesh: 3,899 nodes, 19,571 tetrahedra (meshloom). These are the current inputs.*로 읽히고 다른 실행의 메시를 말합니다: *Run 1 has a different mesh: 6,774 tetrahedra (this run 19,571).*
+**Run**을 다시 고르면 Messages가 *Run 2 complete: maximum 362.299 K in Si (top). Its results belong to that run; editing the model does not change them.*라고 말합니다. 가장 뜨거운 점은 이제 바깥 면이 아니라 윗 실리콘 안에 있고, 색 막대의 줄이 그렇게 말합니다: *Colours span the surface, 300–362.15 K. Hottest point 362.299 K is inside Si (top), not on the outer surface.* 실행 페이지는 *Mesh: 4,332 nodes, 22,015 tetrahedra (meshloom). These are the current inputs.*로 읽히고 다른 실행의 메시를 말합니다: *Run 1 has a different mesh: 9,816 tetrahedra (this run 22,015).*
 
-**Compare**를 엽니다. Run 1을 A, Run 2를 B로 보이고 먼저 *Different meshes (A: 6,774 tetrahedra, B: 19,571): the heat-rate rows compare runs on different meshes.*라고 말합니다. 표는 두 실행의 값마다 B − A를 보이고, *Inputs that differ*는 *Parameter t_ox: 10 µm → 5 µm*을 적습니다. 마지막 줄이 부호를 설명합니다: *Heat rates keep the run table's sign: positive into the model, negative out of it.*
+**Compare**를 엽니다. Run 1을 A, Run 2를 B로 보이고 먼저 *Different meshes (A: 9,816 tetrahedra, B: 22,015): the heat-rate rows compare runs on different meshes.*라고 말합니다. 표는 두 실행의 값마다 B − A를 보이고, *Inputs that differ*는 *Parameter t_ox: 10 µm → 5 µm*을 적습니다. 마지막 줄이 부호를 설명합니다: *Heat rates keep the run table's sign: positive into the model, negative out of it.*
 
 ## 4. 층 가운데를 잘라 단면 내보내기
 
-Run 2의 결과를 보입니다. 보기 도구 막대의 **Section**과 **Apply** 옆에서 *Middle of a layer…*를 열고 *oxide (stack) · 500–505 µm*를 고르면, Studio가 단면을 산화막의 가운데인 z = *502.5*로 두고 적용합니다. 결과는 실행 장의 정확한 단면 *Cut z = 502.5 µm: 346.315–351.913 K.*를 보이고, 단면 범례 아래 줄은 *Colours use this cut's range, 346.315–351.913 K (5.6 K).*로 읽힙니다. 그 아래의 펼침 *Why steps show*가 단면에 보이는 작은 계단을 설명합니다.
+Run 2의 결과를 보입니다. 보기 도구 막대의 **Section**과 **Apply** 옆에서 *Middle of a layer…*를 열고 *oxide (stack) · 500–505 µm*를 고르면, Studio가 단면을 산화막의 가운데인 z = *502.5*로 두고 적용합니다. 결과는 실행 장의 정확한 단면 *Cut z = 502.5 µm: 346.59–350.299 K.*를 보이고, 단면 범례 아래 줄은 *Colours use this cut's range, 346.59–350.299 K (3.71 K).*로 읽힙니다. 그 아래의 펼침 *Why steps show*가 단면에 보이는 작은 계단을 설명합니다.
 
 **Apply** 옆의 **Cut (CSV)**(접근 가능한 이름은 *Cut (CSV) of the section shown*)를 고르면 Messages가 *Cut (CSV) saved as via-in-a-layer-stack-3d-heat-cut-z-502.5um.csv.*라고 말합니다. 파일은 *# cut plane: z = 502.5 um (0.0005025 m)*로 시작하고 열은 *x_m,y_m,z_m,temperature_K*입니다: 구성 요소의 길이 단위와 상관없이 좌표는 미터입니다.
 
 ## 5. 메시가 너무 촘촘할 때
 
-**Mesh 1**을 골라 **Element size**를 2 um으로 둡니다. Studio는 메시를 시작하기 전에 추정하며, 이 메시는 한도를 넘습니다. Mesh 1 페이지는 *Mesh is not available: see Messages.*로 읽히고, Messages는 *Component 1 needs about 19,057,500 tetrahedra; the limit is 600,000. Element size 10.2 µm: under a minute (estimated about 45 s). Finest allowed: 6.38 µm, about 599,783 tetrahedra (estimated about 3 min).*라고 말합니다. 첫 크기는 1분 안에 메시되고, 둘째는 한도가 받는 가장 촘촘한 크기입니다. 크기마다 요소 크기를 그 값으로 두는 버튼 *Use 10.2 µm*와 *Use 6.38 µm*가 있습니다. 시간은 사면체 수에서 추정한 것이며, 느린 컴퓨터에서는 더 걸릴 수 있습니다.
+**Mesh 1**을 골라 **Element size**를 2 um으로 둡니다. Studio는 메시를 시작하기 전에 추정하며, 이 메시는 한도를 넘습니다. Mesh 1 페이지는 *Mesh is not available: see Messages.*로 읽히고, Messages는 *Component 1 needs about 19,058,552 tetrahedra; the limit is 600,000. Element size 10.2 µm: under a minute (estimated about 45 s). Finest allowed: 6.39 µm, about 598,268 tetrahedra (estimated about 3 min).*라고 말합니다. 첫 크기는 1분 안에 메시되고, 둘째는 한도가 받는 가장 촘촘한 크기입니다. 크기마다 요소 크기를 그 값으로 두는 버튼 *Use 10.2 µm*와 *Use 6.39 µm*가 있습니다. 시간은 사면체 수에서 추정한 것이며, 느린 컴퓨터에서는 더 걸릴 수 있습니다.
 
 거부의 **Details**는 *Mesh 1 of Component 1: its element size gives more tetrahedra than the limit, 600,000.*로 시작하고, 엔진의 코드와 추정 공식이 든 문장은 *For support* 아래에 있습니다. **Undo**를 골라 40 µm로 돌아갑니다.
 
@@ -73,7 +73,7 @@ Run 2의 결과를 보입니다. 보기 도구 막대의 **Section**과 **Apply*
 ## 8. 만나게 되는 한계
 
 - 프로젝트는 3D 모델을 하나만 담습니다(6단계). 다른 3D 카드는 새 탭에서 열거나 바꿉니다.
-- 기본 메시의 Tmax 상승은 독립 scikit-fem P2 기준보다 8 %쯤 낮습니다([3D 정상 열](thermal_steady3d.md)). Tmax를 믿기 전에 Mesh 1을 세밀하게 하십시오(2단계).
+- 출하한 카드의 Tmax 상승은 독립 scikit-fem P2 기준보다 2 %쯤 낮습니다([3D 정상 열](thermal_steady3d.md)). Tmax를 믿기 전에 Mesh 1을 세밀하게 하십시오(2단계).
 - 단면과 면 CSV 파일은 미터 단위입니다(4단계).
 - 메시 추정과 그 시간은 잰 값이 아니라 상한입니다(5단계).
 - 메시, 단면, 보기는 저장되지 않고 실행은 저장됩니다(7단계). 브라우저 복구는 3D 모델의 마지막 사본을 보관합니다(Library › Continue where you left off, 또는 Workspace tools › Restore 3D model from this browser).

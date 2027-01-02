@@ -35,7 +35,7 @@ import {recordKind,cellCount,cellWords} from './workspace-model3d-cells.mjs';
 export const CARD3D=Object.freeze({id:'layer-stack-3d',kind:'model3d',title:'Via in a layer stack (3D heat)',
  asset:'/model3d-assets/model3d-layer-stack-3d.json',sessionFile:'via-in-a-layer-stack-3d.json',status:'3D steady heat (experimental)',
  note:'Square via: a box through the oxide, in a layer stack · Preset: heat source 1e12 W/m³ in Si (top) (4 W)',
- description:'A silicon substrate, an oxide layer and top silicon, with a copper via through the oxide. Build the 3D geometry, mesh it and solve steady heat. Its 40 µm mesh is coarse at the via: the run warns W-HEAT-RESOLUTION and its highest temperature rise is about 8 % low; a mesh control of 4 µm on the via brings it within about 2 % (8 µm: about 4 %).'});
+ description:'A silicon substrate, an oxide layer and top silicon, with a copper via through the oxide. Build the 3D geometry, mesh it and solve steady heat. The via is meshed at 4 µm and the rest at 40 µm: the highest temperature rise is about 2 % below a converged solve.'});
 /** Card 2: a copper via (one cylinder) through a slab, in meshloom's via_in_slab builder shape. */
 export const CARD3D_SLAB=Object.freeze({id:'via-slab-3d',kind:'model3d',title:'Copper via through a slab (3D heat)',
  asset:'/model3d-assets/model3d-via-slab-3d.json',sessionFile:'copper-via-through-a-slab-3d.json',status:'3D steady heat (experimental)',
@@ -290,7 +290,9 @@ export function editField(doc,field,raw,{domain=null}={}){
   const comp=component(doc),lm=/^features\[(\d+)\]\.layers\[(\d+)\]\.name$/.exec(field.key),fm=/^features\[(\d+)\]\.name$/.exec(field.key);
   if(lm){const f=comp.features[+lm[1]];if(f.layers.some((l,j)=>j!==+lm[2]&&l.name===text))return {problem:`${text} is already the name of another layer of ${f.name}.`};}
   if(fm&&comp.features.some((f,i)=>i!==+fm[1]&&f.name===text))return {problem:`${text} is already the name of another feature.`};
-  return {doc:setField(doc,field.key,text)};
+  const out=setField(doc,field.key,text);
+  if(fm)renameControls(out,comp.features[+fm[1]].name,text);          // a mesh control follows its feature's name
+  return {doc:out};
  }
  if(field.kind==='material'){
   if(text==='')return {doc:setField(doc,field.key,null)};       // void
@@ -407,8 +409,50 @@ export function duplicateFeature(doc,i){
  const out=copy(doc),comp=component(out),f=copy(comp.features[i]);
  f.name=uniqueName(comp,f.name);comp.features.splice(i+1,0,f);return out;
 }
-/** The notice after deleting feature i of doc: "via deleted; Undo restores it." */
-export const deletedText=(doc,i)=>`${component(doc).features[i].name} deleted; Undo restores it.`;
+/** A mesh control's select (one region expression) with feature `from` renamed to `to`, or taken out when `to` is
+ * null: its name ("via", or a name under it, "via.z1"), {"feature": name}, and either of them in {"any": [...]}, at any
+ * depth. undefined when nothing is left; the select itself when it does not name the feature. */
+function reselect(s,from,to){
+ if(typeof s==='string')return s===from||s.startsWith(`${from}.`)?(to===null?undefined:to+s.slice(from.length)):s;
+ if(!s||typeof s!=='object'||Array.isArray(s)||Object.keys(s).length!==1)return s;
+ if(s.feature===from)return to===null?undefined:{feature:to};
+ if(!Array.isArray(s.any))return s;
+ const parts=s.any.map(part=>reselect(part,from,to));
+ if(parts.every((part,k)=>part===s.any[k]))return s;
+ const kept=parts.filter(part=>part!==undefined);return kept.length?{any:kept}:undefined;
+}
+/** A component the engine meshes by meshine.extrude: one layers feature, not a guide with a matched layer. It takes
+ * no mesh.controls entry (thermal3d.refuse_extrude_controls). */
+const lonelyLayers=(doc,comp)=>comp.features.length===1&&comp.features[0].type==='layers'
+ &&!Object.values(doc.physics||{}).some(p=>p&&p.pml&&p.pml.pml_thickness&&Object.keys(p.pml.pml_thickness).length);
+/** Feature i deleted from doc, with the mesh.controls entries that select it and, when only a layers feature is left,
+ * every other entry (that route refuses each one by name): {doc, own, rest, cut}, the entries gone for each reason and
+ * those kept for the other parts they select. An empty list takes the key with it. The input is not changed. */
+export function featureDeletion(doc,i){
+ const out=copy(doc),comp=component(out),[gone]=comp.features.splice(i,1),mesh=out.mesh;
+ if(!mesh||!Array.isArray(mesh.controls))return {doc:out,own:0,rest:0,cut:0};
+ let kept=[],cut=0;
+ for(const c of mesh.controls){const left=reselect(c?.select,gone.name,null);
+  if(left===c?.select)kept.push(c);else if(left!==undefined){kept.push({...c,select:left});cut++;}}
+ const own=mesh.controls.length-kept.length,rest=lonelyLayers(out,comp)?kept.length:0;if(rest){kept=[];cut=0;}
+ if(own||rest||cut){if(kept.length)mesh.controls=kept;else delete mesh.controls;}
+ return {doc:out,own,rest,cut};
+}
+/** In place: the mesh.controls entries of doc that select feature `from` select `to` instead. */
+function renameControls(doc,from,to){
+ if(from===to||!Array.isArray(doc.mesh?.controls))return;
+ for(const c of doc.mesh.controls)if(c&&typeof c==='object'&&'select' in c)c.select=reselect(c.select,from,to);
+}
+/** The notice after deleting feature i of doc: "via deleted; Undo restores it.", and what went with it:
+ * "via deleted, and its mesh control with it; Undo restores both." */
+export function deletedText(doc,i){
+ const name=component(doc).features[i].name,{own,rest,cut}=featureDeletion(doc,i),total=own+rest+cut;
+ if(!total)return `${name} deleted; Undo restores it.`;
+ let text=`${name} deleted${own?(own===1?', and its mesh control with it':`, and its ${own} mesh controls with it`):''}; Undo restores ${total===1?'both':'them all'}.`;
+ if(rest)text+=` ${rest===1?'The other mesh control went':`The other ${rest} mesh controls went`} too: a component that holds only a layers feature takes no mesh control.`;
+ if(cut)text+=` ${cut===1?'One mesh control stays':`${cut} mesh controls stay`} for the other parts selected with it.`;
+ return text;
+}
 /** Add a layer row at the top of layers feature i (1 to 32 rows). */
 export function addLayer(doc,i){
  const out=copy(doc),f=component(out).features[i];
@@ -423,7 +467,7 @@ export function removeLayer(doc,i,j){
  f.layers.splice(j,1);return out;
 }
 /** Delete feature i (Undo restores it). */
-export function deleteFeature(doc,i){const out=copy(doc);component(out).features.splice(i,1);return out;}
+export function deleteFeature(doc,i){return featureDeletion(doc,i).doc;}
 /**
  * A new feature at the end: a box in the middle of the domain, a layers feature with one slab, a
  * cylinder through the whole domain height at the x-y centre (r a quarter of the smaller x-y extent),

@@ -1304,7 +1304,7 @@ via는 언제나 산화막만 지납니다. 산화막 두께 칸은 *= t_ox (10 
 (서버 검사가 Si (top)을 4,000,000 µm³로 주므로 4 W). 위 실리콘은 `Si`와 같은 물성의 제 재료 `Si (top)`을 갖는데, 이는 오늘 열원이 영역을 재료
 이름으로만 가리키기 때문입니다(`stack.top` 같은 층이나 특징 이름은 열 종류의 영역이 아님). 물리는 Heat transfer (3D)입니다:
 `z0`에 300 K, `Si (top)`에 열원 1e12 W/m³(모두 4 W), 나머지 바깥 면은 모두 단열. 열원은 시험 값이며(카드를
-약 1127 K까지 데움), 2 mW 열점 변형은 나중 카드입니다. 카드를 고르면 3D 모델이 탭에 더해지고, 작업 공간 모델과 다중물리 모델은 그대로이며, 다른 모델의 카드는
+약 1178 K까지 데움), 2 mW 열점 변형은 나중 카드입니다. 카드를 고르면 3D 모델이 탭에 더해지고, 작업 공간 모델과 다중물리 모델은 그대로이며, 다른 모델의 카드는
 그 모델로 돌아갑니다. 3D 모델은 **Mesh 1**로 메시하고 **Run**으로 풉니다(아래). 세션 파일에서 연 3D 모델의
 제목은 그 카드의 제목, 없으면 문서의 `name`, 그것도 없으면 파일 이름입니다.
 
@@ -1383,7 +1383,11 @@ leaves one element size (0.1 m) to the side; cx = 0.69 m forms. Or r < 0.2 m: r 
 모델을 떠남), 값은 서버 검사가 그 값으로 형상을 만들고 메시를 추정한 뒤에만 이름이 붙습니다(경계에서 한 칸 안쪽의 두 유효 숫자 값, 세
 칸까지). 엔진의 문장(*cylinder 'via' crosses the side domain.x1 …* 또는 *… touches domain.x1 at one line …*)과 코드는 Details 아래에
 있습니다. Details는 페이지 자신의 말로 된 첫 줄 *Cylinder via in Component 1 crosses the domain side x = 1 m.*로 시작하고, 코드, 경로(*geometry.components.c.features[0]*), 문장은 그 **For support** 아래에 있습니다. 특징 설정에는 **Move up**, **Move down**(트리 행에서 Alt+Up, Alt+Down도), **Duplicate**, **Delete**(*via
-deleted; Undo restores it.*)가 있고, layers 특징에는 **Add layer**와 **Remove layer**(층 1–32개)도 있습니다. 끌어 옮기기는
+deleted; Undo restores it.*)가 있습니다. 특징을 지우면 그 특징을 고르는 `mesh.controls` 항목(이름이나 `{"feature": id}`;
+다른 것과 함께 고르는 `{"any": [...]}` 항목은 나머지를 위해 남음)도 같은 편집에서 지우고, layers 특징 하나만 남는 구성 요소는 그 경로가 항목을 받지 않으므로 나머지도 지웁니다.
+알림은 그 수와 까닭을 말하고, 실행 취소 한 번이면 특징과 항목이 모두 돌아옵니다. 특징의 이름을 바꾸면 그 항목이 새 이름을 따르며,
+경계 이름과 선택은 그대로 둡니다. 재료를 고르는 항목은 그 재료의 마지막 부분이 사라져도 남아 엔진이 이름을 대며 거부합니다. 실행
+취소로 그 부분을 되돌릴 수 있습니다. layers 특징에는 **Add layer**와 **Remove layer**(층 1–32개)도 있습니다. 끌어 옮기기는
 없습니다. **Form result**는 영역과 선택을 나열하고, 면은 보기 아래에 나열됩니다. 선택마다 Form result 아래에 자기 행도
 있습니다(*lid* · *1 face*). 그 페이지는 항목, 그것이 가리키는 면(*1 face: face 5; lit in the view.*), **Delete**를 보여 줍니다.
 선택 행이나 **Fixed temperature** 행을 열면 그 행의 면이 Geometry, Mesh, Result 보기에서 밝게 표시되고, 면 고르기가 끝나므로 고른
@@ -1448,8 +1452,8 @@ tetrahedra (estimated about 3 min).* 먼저 나오는 크기는 추정 시간이
 Messages가 머리말의 이유를 말합니다(2D 모델의 리본 Mesh는 그대로). 그래픽 머리말의 **Mesh**는 Studio의 메시 작업([3D 보기의 메시 경로](studio_3d.md#보내는-것과-응답))을
 별도 프로세스로 실행합니다: 단계(*Forming geometry → Meshing (expected about 5 s) → Checking the mesh → Ready*), 경과 시간,
 추정의 두 배를 넘으면 *taking longer than the estimate*. 실행 중에는 버튼이 **Cancel meshing**이며, 취소는 프로세스를 끝내고
-아무것도 남기지 않습니다(Messages에 *Meshing cancelled; nothing kept.*). 끝나면 Messages가 배포된 카드 1에 *Meshed Component 1 in 2.2 s: 1,551
-nodes, 6,774 tetrahedra, 4 regions.*(시간은 그 작업의 것이며 2026-12-01 클라우드 컨테이너에서 2.2–2.4 s)(보관한 메시면 *Meshed Component 1 (the kept mesh of this geometry and mesh block): …*)라고
+아무것도 남기지 않습니다(Messages에 *Meshing cancelled; nothing kept.*). 끝나면 Messages가 비아 메시 제어 전의 배포된 카드 1에 *Meshed Component 1 in 2.2 s: 1,551
+nodes, 6,774 tetrahedra, 4 regions.*(시간은 그 작업의 것이며 2026-12-01 클라우드 컨테이너에서 2.2–2.4 s; 제어가 있으면 카드는 절점 2,068개, 사면체 9,816개로 나뉨)(보관한 메시면 *Meshed Component 1 (the kept mesh of this geometry and mesh block): …*)라고
 말하고, 지난 실행의 상태 줄을 지우며, 페이지가 메시 통계를 나열하고(문서의 메시가 더는 맞지 않으면, 거절도 포함해 *Kept mesh
 (before the last change)*라는 제목 아래), 보기가 **Mesh view**(영역별 색, 메시 모서리; 같은 조작과
 면 고르기)로 바뀝니다. **Geometry**로 돌아갑니다. 형상과 mesh 블록이 바뀌지 않은 메시는 바로 재사용합니다. 편집한 뒤에는 메시
@@ -1569,7 +1573,7 @@ wait for it or cancel it.*), 그리고 같은 문서의 마지막 실행이 끝�
 connected group of regions 'via': …*). 편집하면 마지막 것은 지워집니다. 문서가 보관한 실행의 문서와 같으면(키 순서는 무관,
 같은 결과 형식 `thermal-steady3d-run-v1`) 머리말이 **Show Run 1**과 함께 *No need to run: Run 1 already has these results.*라고
 말하고, Run은 다시 계산하지 않고 그 실행을 보입니다. 실행 직후부터 다음 편집 전까지는 같은 자리가 대신 *Run 1 is up to date with
-these inputs.*라고 말합니다. 끝나면 Messages가 *Run 1 complete: maximum 1127.33 K in Si (top). Its
+these inputs.*라고 말합니다. 끝나면 Messages가 *Run 1 complete: maximum 1177.65 K in Si (top). Its
 results belong to that run; editing the model does not change them.*라고 말하며, 위치는 값 표의 말을 씁니다: 두 영역이
 나누는 노드의 최대는 *… K at the SiO2 / Si (top) interface.*로 읽힙니다. 도크의 Study sequence 머리말은 다중물리 모델의 말로 모델과 마지막 실행의
 상태를 말합니다: 실행이 없을 때만 *Nothing is computed until you press Run*, 보관한 실행이 문서를 담으면 *Run 1 · solved from
@@ -1587,7 +1591,7 @@ removes heat shows a negative rate).*, galerkin의 반력 열률은 열을 넣�
 노드의 Tmax나 Tmin은 *336.05 K at the SiO2 / Si (top) interface, (38.5, 163, 510) µm*로 읽히고(`/api/model3d/runs/{id}/extremes`가 노드 둘레의
 영역을 밝힘), 파일에서 연 실행은 다시 계산할 때까지 *in SiO2*로 읽힙니다. **Result** 보기는 실행의 면 온도를 채도 높은 한 지도로, 최소는 파랑,
 청록, 초록, 호박색, 주황을 거쳐 최대는 빨강으로, *Surface temperature*라는 제목의 색 막대와 함께 보입니다(그 범위는 면의 것이라 표의 모델 전체 범위보다 좁을 수
-있음). 막대의 오른쪽 끝은 *362.244 K (surface)*로 읽히고, 그 아래 한 줄이 실행 기록의 수로 이를 밝힙니다: *Colours span the surface, 300–362.244 K. Hottest point 362.299 K is inside Si (top), not on the outer surface.* 이처럼 모델 전체 Tmax가 들어 있는 영역을 말합니다. 모델 전체의 Tmax가 면의 최대(유효 숫자 6자리)와 같으면 *Colours span the surface, 300–1127.33 K.*입니다. 여기서 선택한 면은 온도 색을 그대로 두고 검정에 가까운 윤곽선으로 표시됩니다. 형상 보기와 메시 보기는 채움을 유지합니다. 도구 막대의 **Section**(x, y 또는 z = 구성 요소 단위의 위치, 단위는 상자 옆에 보임. **Apply** 옆의 **Middle of a layer…**는
+있음). 막대의 오른쪽 끝은 *362.15 K (surface)*로 읽히고, 그 아래 한 줄이 실행 기록의 수로 이를 밝힙니다: *Colours span the surface, 300–362.15 K. Hottest point 362.299 K is inside Si (top), not on the outer surface.* 이처럼 모델 전체 Tmax가 들어 있는 영역을 말합니다. 모델 전체의 Tmax가 면의 최대(유효 숫자 6자리)와 같으면 *Colours span the surface, 300–1177.65 K.*입니다. 여기서 선택한 면은 온도 색을 그대로 두고 검정에 가까운 윤곽선으로 표시됩니다. 형상 보기와 메시 보기는 채움을 유지합니다. 도구 막대의 **Section**(x, y 또는 z = 구성 요소 단위의 위치, 단위는 상자 옆에 보임. **Apply** 옆의 **Middle of a layer…**는
 layers 특징의 층마다 검사가 계산한 영역 안에 드는 z 범위를 *oxide (stack) · 500–505 µm*처럼 보이고(영역의 zmax가 550 µm이면 *top (stack) · 510–550 µm*,
 영역 밖의 층은 보이지 않음), 하나를 고르면 가운데 (z0 + z1) / 2를 그 배정밀도 값 그대로
 z = 502.5로 두고 적용합니다. 형상이 거부된 동안 목록은 *No layers to offer: the geometry is refused (see Messages)*로, 영역 안에 드는 층이 없으면
@@ -1631,9 +1635,9 @@ cannot tell whether the two meshes are the same; Recompute it to settle this.*�
 different meshes (A: 5,267 nodes, size 0.1 m; B: 3,395 nodes, size 0.12 m). Values are compared; the surface temperature is
 not compared point by point.*라고 말합니다. 면 지도를 보관하지 않은 기록의 실행은 *Recompute to compare the surface.*라고
 말합니다. 모든 것은 두 기록에서 오며 서버에서 계산하지 않고, 짝은 보기 상태입니다(프로젝트 파일에 없음).
-두 메시가 다르면 표 위 한 줄이 값에 대해서도 그렇다고 말합니다: *Different meshes (A: 6,774 tetrahedra, B: 19,571): the
+두 메시가 다르면 표 위 한 줄이 값에 대해서도 그렇다고 말합니다: *Different meshes (A: 9,816 tetrahedra, B: 22,015): the
 heat-rate rows compare runs on different meshes.*(카드 1, 40 µm, t_ox 10 다음 5 µm). 실행 페이지도 메시가 다른 다른 보관 실행마다
-같은 말을 합니다: *Run 1 has a different mesh: 6,774 tetrahedra (this run 19,571).* 편집이 같은 메시 설정(Mesh 1의 요소 크기와 각 특징의 요소 크기, 쓴 그대로)에서 Mesh 1의 추정을 바꾸면
+같은 말을 합니다: *Run 1 has a different mesh: 9,816 tetrahedra (this run 22,015).* 편집이 같은 메시 설정(Mesh 1의 요소 크기와 각 특징의 요소 크기, 쓴 그대로)에서 Mesh 1의 추정을 바꾸면
 그 줄은 설정이나 추정이 다시 바뀔 때까지 *· changed from 7,900 at the same element size because the geometry changed*를
 덧붙입니다(추정은 부분별 내역을 주지 않으므로 형상 말고는 원인을 대지 않습니다). 특징의 요소 크기는 메시 설정이므로 그것을
 바꾸면 아무것도 덧붙이지 않으며, 두 추정이 유효 숫자 두 자리로 같게 읽히는 편집도 마찬가지입니다.

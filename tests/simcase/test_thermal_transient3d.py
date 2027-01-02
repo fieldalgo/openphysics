@@ -79,6 +79,7 @@ def e1(h_mm=0.8, physics=None, times=(0, 0.5, 1, 2, 4)):
 
 def card(physics=None, times=(0, 1e-4, 2e-4, 5e-4, 1e-3)):
     data = json.loads(CARD.read_text(encoding="utf-8"))
+    data["mesh"].pop("controls", None)  # card 1 without its via mesh control: its geometry at this file's sizes
     for m, c in CARD_CAPACITY.items():
         data["materials"][m]["volumetric_heat_capacity"] = c
     data["physics"] = {"heat": physics or {"type": "thermal.transient3d", "initial_temperature": "300 K",

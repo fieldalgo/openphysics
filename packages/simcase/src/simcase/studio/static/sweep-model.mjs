@@ -19,7 +19,7 @@ export const STRINGS=Object.freeze({
   finished:'Finished: {done} of {n} points solved in {time}.',finished_refused:'Finished: {done} of {n} points solved in {time}; {refused} could not be solved.',
   stopped:'Stopped. {done} of {n} points were solved and are kept; the others were not solved.',
   failed:'The sweep ended with an error. {done} of {n} points were solved and are kept.',
-  interrupted:'Studio was closed while this sweep was running. {done} of {n} points were solved and are kept; run the sweep again for the others.',
+  interrupted:'Studio was closed while this sweep was running. {done} of {n} points were solved and are kept.',
   elsewhere:'Another Studio on this computer is solving this sweep.',
   'point:done':'solved','point:refused':'could not be solved','point:waiting':'waiting','point:solving':'solving…','point:cancelled':'not solved',
   value:'Value',state:'State',time:'Time',look:'Show',look_at:'Show point {k} ({value})',
@@ -33,7 +33,8 @@ export const STRINGS=Object.freeze({
   not_joined_modes:'This document has optical modes alone. Classic Studio (the page at /) sweeps it.',
   empty:'Type at least one value.',bad_value:'“{text}” is not a number.',value_refused:'Value {k} ({value}): {detail}',bad_count:'The number of points is a whole number from 2 to {limit}.',bad_end:'Give both ends of the range as numbers.',
   saved:'Saved {file}.',opened:'Opened {file}.',removed:'Removed.',remove_question:'Remove this sweep and its files from this computer?',unreachable:'Studio does not answer. Is it still running?',
-  seconds:'{s} s',minutes:'{m} min {s} s',hours:'{h} h {m} min',other_document:'This sweep was run on another document or other values.'}),
+  seconds:'{s} s',minutes:'{m} min {s} s',hours:'{h} h {m} min',other_document:'This sweep was run on another document or other values.',
+  "material":"Material {name}","keep_fields":"Keep each point's distributions, to look at them here","keep_on":"Temperature, stress and the like of every point stay on the disk ({free} are free). A large model can take many megabytes at each point.","keep_off":"Only the numbers and the table are kept. The distributions cannot be looked at afterwards.","workers":"Points at once","workers_one":"1 (one after another)","workers_note":"{free} of memory are free now. Each point takes its own. Studio solves the first point alone to see how much it takes, and then starts only as many as fit.","workers_unknown":"Each point takes its own memory. On this computer Studio cannot tell how much that is, so start with 2.","workers_single":"With more, a sweep can end sooner and takes more memory.","solving_several":"{done} of {n} points have ended; solving points {points}","reduced":"{workers} points at once instead of {asked}: one takes up to {peak}, and {free} were free.","go_on":"Solve the remaining {n} points","go_on_one":"Solve the remaining point","go_on_version":"The other points cannot be added: this sweep was solved by another version of Studio. Solve all points again.","go_on_document":"The other points cannot be added: the files are of two documents. Solve all points again.","size":"Its files take {size} on the disk.","map":"Distribution","map_physics":"Physics","map_field":"Quantity","map_same":"Same colors at every point","map_back":"Previous point","map_next":"Next point","map_at":"Point {k} of {n}: {value}","map_range":"At this point: {low} to {high}. Over the {n} solved points: {all_low} to {all_high}.","map_surface":"The outer surface is drawn. Drag to turn it, scroll to zoom; with the keyboard: arrows, + and −.","map_not_kept":"This sweep did not keep its distributions. Tick “{keep}” and solve again to see them.","map_none":"This point has nothing that can be drawn here. Its files have its arrays.","map_loading":"Loading…","map_large":"This mesh is too large to draw here ({triangles} triangles, at most {limit}). Download the files of the point.","map_no_3d":"This browser cannot draw in 3D. The numbers, the table and the files are not affected.","map_label":"{field} at point {k}, {value}","field:temperature":"Temperature","field:heat_flux":"Heat flux","field:electric_potential":"Electric potential","field:current_density":"Current density","field:joule_power_density":"Heating by the current","field:displacement":"Displacement","field:von_mises_stress":"Von Mises stress","field:stress":"Stress","field:stress_zz":"Stress, zz","field:refractive_index":"Refractive index","part:magnitude":"size"}),
  ko:Object.freeze({app:'값을 바꿔 여러 번 풀기',language:'언어',commands:'문서 명령',points_table:'점 표',
   scope:'물리가 서로 이어진 문서(열과 빛, 전류와 열과 응력 등)를 값 하나를 바꿔 가며 여러 번 풉니다. simcase run과 똑같이 풀고, 파일은 이 컴퓨터에 남깁니다.',
   example:'예제',choose:'선택…',open_document:'문서 열기',save_document:'문서 저장',
@@ -48,7 +49,7 @@ export const STRINGS=Object.freeze({
   finished:'끝났습니다. 점 {n}개 중 {done}개를 {time}에 풀었습니다.',finished_refused:'끝났습니다. 점 {n}개 중 {done}개를 {time}에 풀었고, {refused}개는 풀지 못했습니다.',
   stopped:'멈췄습니다. 점 {n}개 중 푼 {done}개는 남아 있고, 나머지는 풀지 않았습니다.',
   failed:'오류로 끝났습니다. 점 {n}개 중 푼 {done}개는 남아 있습니다.',
-  interrupted:'푸는 동안 Studio가 꺼졌습니다. 점 {n}개 중 푼 {done}개는 남아 있습니다. 나머지를 얻으려면 다시 푸십시오.',
+  interrupted:'푸는 동안 Studio가 꺼졌습니다. 점 {n}개 중 푼 {done}개는 남아 있습니다.',
   elsewhere:'이 컴퓨터의 다른 Studio가 풀고 있습니다.',
   'point:done':'풀었음','point:refused':'풀지 못함','point:waiting':'기다림','point:solving':'푸는 중…','point:cancelled':'풀지 않음',
   value:'값',state:'상태',time:'걸린 시간',look:'보기',look_at:'점 {k}({value}) 보기',
@@ -62,7 +63,8 @@ export const STRINGS=Object.freeze({
   not_joined_modes:'광학 모드만 있는 문서입니다. 옛 Studio 화면(주소 /)에서 여러 값으로 풀 수 있습니다.',
   empty:'값을 하나 이상 적으십시오.',bad_value:'«{text}»는 숫자가 아닙니다.',value_refused:'{k}번째 값({value}): {detail}',bad_count:'점의 수는 2에서 {limit} 사이의 정수입니다.',bad_end:'처음과 끝을 숫자로 적으십시오.',
   saved:'{file}을 저장했습니다.',opened:'{file}을 열었습니다.',removed:'지웠습니다.',remove_question:'이 결과와 파일을 이 컴퓨터에서 지울까요?',unreachable:'Studio가 대답하지 않습니다. 아직 켜져 있습니까?',
-  seconds:'{s}초',minutes:'{m}분 {s}초',hours:'{h}시간 {m}분',other_document:'다른 문서나 다른 값으로 푼 결과입니다.'})});
+  seconds:'{s}초',minutes:'{m}분 {s}초',hours:'{h}시간 {m}분',other_document:'다른 문서나 다른 값으로 푼 결과입니다.',
+  "material":"재료 {name}","keep_fields":"점마다 분포를 남겨 여기서 보기","keep_on":"점마다 온도, 응력 같은 분포가 디스크에 남습니다(남은 공간 {free}). 큰 모형은 점 하나에 수십 MB가 넘을 수 있습니다.","keep_off":"숫자와 표만 남습니다. 분포는 나중에 볼 수 없습니다.","workers":"동시에 풀 점의 수","workers_one":"1 (하나씩 차례로)","workers_note":"지금 빈 메모리는 {free}입니다. 점마다 메모리를 따로 씁니다. Studio는 첫 점을 혼자 풀어 얼마나 쓰는지 본 뒤, 들어갈 만큼만 함께 풉니다.","workers_unknown":"점마다 메모리를 따로 씁니다. 이 컴퓨터에서는 얼마나 쓰는지 알 수 없으니 2부터 해 보십시오.","workers_single":"늘리면 더 빨리 끝날 수 있고, 메모리를 더 씁니다.","solving_several":"점 {n}개 중 {done}개가 끝났고, {points}번째를 푸는 중","reduced":"한 번에 {asked}개가 아니라 {workers}개씩 풉니다. 점 하나가 {peak}까지 쓰는데 빈 메모리가 {free}였습니다.","go_on":"남은 점 {n}개 이어서 풀기","go_on_one":"남은 점 하나 이어서 풀기","go_on_version":"다른 판의 Studio로 푼 것이라 남은 점을 이어서 풀 수 없습니다. 모든 점을 다시 푸십시오.","go_on_document":"파일이 서로 다른 두 문서의 것이라 남은 점을 이어서 풀 수 없습니다. 모든 점을 다시 푸십시오.","size":"파일이 디스크에서 {size}를 차지합니다.","map":"분포","map_physics":"물리","map_field":"보일 것","map_same":"모든 점에 같은 색 눈금","map_back":"앞 점","map_next":"다음 점","map_at":"점 {n}개 중 {k}번째: {value}","map_range":"이 점에서는 {low} ~ {high}, 푼 점 {n}개 전체로는 {all_low} ~ {all_high}입니다.","map_surface":"겉면을 그렸습니다. 끌면 돌아가고 굴리면 커집니다. 키보드로는 화살표와 +, −를 쓰십시오.","map_not_kept":"분포를 남기지 않고 푼 것입니다. 보려면 «{keep}»를 켜고 다시 푸십시오.","map_none":"이 점에는 여기서 그릴 수 있는 것이 없습니다. 배열은 파일에 있습니다.","map_loading":"불러오는 중…","map_large":"메시가 커서 여기서 그리지 않습니다(삼각형 {triangles}개, 한도 {limit}개). 이 점의 파일을 내려받으십시오.","map_no_3d":"이 브라우저는 3D를 그리지 못합니다. 숫자와 표, 파일에는 영향이 없습니다.","map_label":"점 {k}({value})의 {field}","field:temperature":"온도","field:heat_flux":"열유속","field:electric_potential":"전위","field:current_density":"전류 밀도","field:joule_power_density":"전류가 내는 열","field:displacement":"변위","field:von_mises_stress":"폰 미제스 응력","field:stress":"응력","field:stress_zz":"응력 zz","field:refractive_index":"굴절률","part:magnitude":"크기"})});
 let lang='en';
 export const language=()=>lang;
 export function setLanguage(value){lang=STRINGS[value]?value:'en';return lang;}
@@ -112,7 +114,7 @@ export function pointStates(run){
  return run.values.map((_,k)=>{const s=run.points[k]?.status;
   if(s==='done'||s==='refused')return s;
   if(run.status!=='running')return 'cancelled';
-  return run.now?.point===k?'solving':'waiting';});
+  return (run.now?.points?.length?run.now.points.includes(k):run.now?.point===k)?'solving':'waiting';});
 }
 export const countOf=(run,state)=>pointStates(run).filter(s=>s===state).length;
 /** What a run says of itself in one line. */
@@ -122,6 +124,7 @@ export function runLine(run){
   if(!run.now)return words('elsewhere');
   if(run.now.stopping)return words('stopping');
   if(run.now.point===null)return words('reading');
+  if((run.now.points?.length??0)>1)return words('solving_several',{done:done+refused,n,points:run.now.points.map(k=>k+1).join(', ')});
   const k=run.now.point,at={k:k+1,n,value:run.values[k]};
   return run.now.physics.length?words('solving',{...at,physics:run.now.physics.join(', '),step:run.now.iteration?words('iteration',{i:run.now.iteration}):''}):words('solving_start',at);
  }
@@ -130,6 +133,33 @@ export function runLine(run){
  return words(run.status,{done,n});
 }
 export const progressOf=run=>({max:run.values.length,value:countOf(run,'done')+countOf(run,'refused')});
+/** The points that a run which ended has left to solve. */
+export const leftOf=run=>run.status==='running'?0:run.go_on?.left??countOf(run,'cancelled');
+/** What the values of the menu are grouped under: their physics, or their material. */
+export const groupLabel=p=>p.part==='materials'?words('material',{name:p.of}):p.of;
+/** Bytes in the unit that suits them, as a disk or a memory is bought: 1 MB is a million. */
+export function formatBytes(n){
+ if(!Number.isFinite(n))return '';
+ const [by,unit]=n>=1e9?[1e9,'GB']:n>=1e6?[1e6,'MB']:[1e3,'kB'],v=n/by;return `${v>=100?Math.round(v):Number(v.toPrecision(2))} ${unit}`;
+}
+/** What a quantity that can be drawn is called: its name, its component and its unit. */
+export function fieldLabel(field){
+ const named=STRINGS[lang][`field:${field.name}`]??field.name.replaceAll('_',' ');
+ const part=field.component===null?'':field.component==='magnitude'?`, ${words('part:magnitude')}`:`, ${field.component.replace(/^.*_/,'')}`;
+ return named+part+(field.unit==='1'?'':` [${field.unit}]`);
+}
+/** The physics and the quantity to draw: those asked for where the point has them, else the last physics' stress or temperature. */
+export function fieldToShow(maps,order,asked){
+ const names=[...order.flat().filter(n=>maps[n]),...Object.keys(maps).filter(n=>!order.flat().includes(n))];if(!names.length)return null;
+ const physics=names.includes(asked?.physics)?asked.physics:names.at(-1),fields=maps[physics];
+ const field=fields.find(f=>f.id===asked?.id)??fields.find(f=>f.name==='von_mises_stress')??fields.find(f=>f.name==='temperature')??fields[0];
+ return {physics,field,names};
+}
+/** The solved point before (-1) or after (1) point k, or null. */
+export function solvedBeside(run,k,step){
+ const states=pointStates(run);for(let i=k+step;i>=0&&i<states.length;i+=step)if(states[i]==='done')return i;
+ return null;
+}
 export function runLabel(entry){
  const when=new Date(entry.created),shown=Number.isNaN(when.getTime())?'':when.toLocaleString(lang==='ko'?'ko-KR':'en-US',{dateStyle:'short',timeStyle:'short'});
  return [shown,entry.name,words(`run:${entry.status}`)].filter(Boolean).join(' · ');

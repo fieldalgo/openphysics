@@ -880,7 +880,7 @@ sweep의 `summary.json`에는 `physics`, `couplings`, `loops`가 **없습니다*
 `cancelled`인 지점이 있으면 `complete`가 false입니다. `summary.json`과 `sweep.csv`는 지점이 끝날 때마다 통째로 바꾸고,
 `point_<k>` 폴더는 언제나 온전한 결과입니다. 지점에서 나온
 진단은 `point k (값): …`으로 sweep의 `diagnostics`에 코드와 경로마다 한 번만 더하고, 전부는 그 지점의 `summary.json`에
-있습니다. 경고를 Python 경고로는 내지 않습니다. 출력 폴더는 아직 없어야 합니다. 그래서 전에 쓴 sweep의 지점이 이번
+있습니다. 경고를 Python 경고로는 내지 않습니다. 출력 폴더는 아직 없어야 하고, [`resume=True`](#python)만 있는 폴더에서 이어 갑니다. 그래서 전에 쓴 sweep의 지점이 이번
 것으로 읽히지 않습니다. 끝까지 저장하지 못한 지점은 `point_<k>.partial`로 남습니다. 일꾼 프로세스를 쓰면 지우지만, sweep을 부른 프로세스가 강제로 죽으면 남습니다.
 
 sweep을 쓰기 전에 정한 검사 S1에서 S11입니다
@@ -1000,6 +1000,10 @@ sweep에 `run(doc)`을 부르면 `multiphysics_sweep.MultiphysicsSweepResult`가
 `simcase run`처럼 지점이 끝날 때마다 저장하고 들고 있지 않습니다. 파일은 같습니다. `outdir` 없이 부르면
 메시나 유동을 다시 쓴 지점들이 같은 객체를 함께 가지므로 그 배열을 고치지 마십시오. `outdir`과 함께 `workers=2`를 주면 프로세스
 둘로 지점을 풉니다. 프로세스마다 스크립트를 불러오므로 스크립트의 일은 `if __name__ == "__main__":` 아래에 두십시오.
+`resume=True`는 중간에 끝난 sweep의 폴더에서 이어 갑니다. `multiphysics.run(doc, outdir="volts", resume=True)`는 그 안의 `done`과 `refused` 지점을
+그대로 두고 나머지를 풉니다. 메모리가 모자라 거절된 지점은 다시 풉니다. 그러면 폴더는 시간과 `reused` 목록 말고는 한 번에 푼 sweep의 것과 같고, 지점의 기록은 일꾼을 쓸 때처럼 다를 수
+있습니다. 폴더의 `model.json`과 다른 문서는 거절하고 아무것도 바꾸지 않습니다. 폴더가 같은 판의 simcase가 쓴 것인지는 부르는 쪽이 알아야 합니다.
+판이 다르면 지점끼리 다를 수 있습니다.
 `multiphysics_sweep.swept_quantity(tree, parameter)`는 sweep이 바꿀 수 있는 `parameter`이면 적힌 값과 그 양의 이름을, 아니면 None을
 돌려줍니다.
 

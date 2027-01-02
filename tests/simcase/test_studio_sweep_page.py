@@ -227,9 +227,9 @@ import sys, time
 from simcase.studio import sweep_runs
 solve = sweep_runs.child
 
-def child(folder, conn):
+def child(folder, conn, workers=None):
     sweep_runs.multiphysics.run = lambda *given, **named: time.sleep(600)
-    solve(folder, conn)
+    solve(folder, conn, workers)
 
 if __name__ == '__main__':
     sweep_runs.child = child
@@ -315,12 +315,17 @@ def kept_folder(name, **state):
     return folder
 
 
-def test_a_sweep_that_has_just_been_started_is_not_called_interrupted(client):
+def test_a_sweep_that_has_just_been_started_is_not_called_interrupted(client, monkeypatch):
     """Its process has not taken the lock yet."""
     name = "sw-20270101000000-0a0a0a"
     folder = kept_folder(name)
     assert status(client, name)["status"] == "running"
     assert client.post(f"/api/sweep/runs/{name}/remove").status_code == 409
+    with monkeypatch.context() as m:                     # it takes the lock just after this server has looked at it
+        m.setattr(sweep_runs, "held", lambda f: (f / "held").write_bytes(b"\1") == 0)
+        assert status(client, name)["status"] == "running"
+    assert status(client, name)["status"] == "interrupted"       # the lock was taken, and is free: its process is gone
+    (folder / "held").write_bytes(b"\0")
     old = time.time() - 2 * sweep_runs.STARTING
     os.utime(folder / "held", (old, old))
     assert status(client, name)["status"] == "interrupted"
@@ -524,9 +529,11 @@ def test_a_document_this_page_does_not_solve_says_where_to_go(client):
     assert "/sweep" in refused
 
 
-def test_the_workspace_has_a_link_to_the_page(client):
-    assert '<a href="/sweep" target="_blank" rel="noopener">Solve at several values ↗</a>' in client.get("/workspace").text
-    assert "addWords({sweep:'Solve at several values ↗'}" in client.get("/workspace-assets/workspace-app.mjs").text
+def test_the_workspace_has_links_to_this_page_and_to_the_fit(client):
+    page, words = client.get("/workspace").text, client.get("/workspace-assets/workspace-app.mjs").text
+    for path, text in (("/sweep", "Solve at several values ↗"), ("/fit", "Fit document values to measured data ↗")):
+        assert f'<a href="{path}" target="_blank" rel="noopener">{text}</a>' in page and f"{path[1:]}:'{text}'" in words
+        assert client.get(path).status_code == 200
 
 
 def test_the_page_loads_only_its_own_files(client):

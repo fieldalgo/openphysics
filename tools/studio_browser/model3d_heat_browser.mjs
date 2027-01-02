@@ -134,7 +134,8 @@ try {
     const c = await csp(page);
     shown.source = await sourceFromRecord(page, seen);
     const ok = !seen.console.length && !seen.pageErrors.length && !c.length && !seen.foreign.length && state.visible && state.drawn > 0.02 * state.pixels
-      && /^Surface temperature from 300 K \(blue\) to 1127\.33 K \(red\)$/.test(shown.bar) && shown.values.length === 6 && shown.selected === 'run:1'
+    // the card's peak is 1177.65 K with its 4 um via control (1127.33 K at 40 um alone)
+      && /^Surface temperature from 300 K \(blue\) to 1177\.65 K \(red\)$/.test(shown.bar) && shown.values.length === 6 && shown.selected === 'run:1'
       && shown.source === '4 W in Si (top)' && JSON.stringify(shown.values[2]) === JSON.stringify(['Heat source', shown.source])
       && (viewport.width !== 390 || state.scrollWidth <= state.innerWidth);
     record(`W12 results ${tag}`, ok, {canvas: state, ...shown, console: seen.console, pageErrors: seen.pageErrors, csp: c, foreign: seen.foreign});

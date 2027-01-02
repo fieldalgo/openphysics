@@ -1098,13 +1098,13 @@ def _combine(port: dict, fields: list, mesh):
     return Field(mesh, total, location=fields[0].location, unit=fields[0].unit, name=port["name"])
 
 
-def run(doc, verbose: bool = True, *, on_event=None, on_result=None, outdir=None, workers=None, _kept=None):
+def run(doc, verbose: bool = True, *, on_event=None, on_result=None, outdir=None, workers=None, resume=False, _kept=None):
     """Solve a validated multiphysics document in its solve order: a ``MultiphysicsRunResult``.
 
     A sweep (``study.type`` ``"sweep"``) solves one such document per value and gives a
     ``multiphysics_sweep.MultiphysicsSweepResult``; ``outdir`` is read by a sweep only, which then saves each
-    point there as it ends and holds no fields, and ``workers=N`` solves its points in N processes
-    (``multiphysics_sweep.run``). ``_kept`` is the sweep's own.
+    point there as it ends and holds no fields, ``workers=N`` solves its points in N processes, and ``resume=True`` solves
+    the points that a sweep which was ended left in ``outdir`` (``multiphysics_sweep.run``). ``_kept`` is the sweep's own.
 
     ``on_event``, when given, is called with one JSON-data dict per step, in order, so that a
     caller can show progress: ``{"event": "physics_started", "physics": name}``,
@@ -1134,11 +1134,13 @@ def run(doc, verbose: bool = True, *, on_event=None, on_result=None, outdir=None
     from . import multiphysics_sweep
     if multiphysics_sweep.is_sweep(doc.si["study"]):
         return multiphysics_sweep.run(doc, verbose, on_event=on_event, on_result=on_result, outdir=outdir,
-                                      workers=workers)
+                                      workers=workers, resume=resume)
     if outdir is not None:
         raise ValueError("outdir is read by a multiphysics sweep only; save a single run with result.save(outdir)")
     if workers is not None:
         raise ValueError("workers is read by a multiphysics sweep only; this document has one point")
+    if resume:
+        raise ValueError("resume is read by a multiphysics sweep only; this document has one point")
     edges = _edges(doc)
     names = list(doc.si["physics"])
     order = solve_order(names, edges)

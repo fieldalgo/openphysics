@@ -59,3 +59,26 @@ test('numbers, times and file names',()=>{
  assert.deepEqual([0.123,9.96,59.4,75,3700,null].map(M.formatTime),['0.12 s','10 s','59 s','1 min 15 s','1 h 1 min','']);
  assert.equal(M.documentName('열과 빛 / 1'),'열과-빛-1.json');assert.equal(M.documentName('','mine.json'),'mine.json');
 });
+test('several points at once, and what a run that ended has left',()=>{
+ const going=run('running',['done','cancelled','cancelled'],{point:2,points:[1,2],workers:2,physics:[],stopping:false});
+ assert.deepEqual(M.pointStates(going),['done','solving','solving']);
+ assert.equal(M.runLine(going),'1 of 3 points have ended; solving points 2, 3');assert.equal(M.leftOf(going),0);
+ const one=run('running',['cancelled','cancelled','cancelled'],{point:0,points:[0],workers:2,physics:[],stopping:false});
+ assert.equal(M.runLine(one),'Point 1 of 3 (1 V)');
+ assert.equal(M.leftOf(run('stopped',['done','refused','cancelled'])),1);assert.equal(M.leftOf(run('interrupted',[])),3);assert.equal(M.leftOf(run('done',['done','done','done'])),0);
+});
+test('the values of a physics and of a material of the same name are apart',()=>{
+ assert.equal(M.groupLabel({part:'physics',of:'copper'}),'copper');assert.equal(M.groupLabel({part:'materials',of:'copper'}),'Material copper');
+});
+test('what is drawn: the quantity asked for where a point has it, its name, and the solved points beside one',()=>{
+ const f=(name,component=null,unit='Pa')=>({id:component?`${name}.${component}`:name,name,component,unit});
+ const maps={dc:[f('electric_potential',null,'V')],structure:[f('temperature',null,'K'),f('von_mises_stress'),f('stress','stress_xy')]},order=[['dc'],['structure']];
+ assert.equal(M.fieldToShow(maps,order,null).field.id,'von_mises_stress');
+ assert.equal(M.fieldToShow(maps,order,{physics:'structure',id:'stress.stress_xy'}).field.id,'stress.stress_xy');
+ assert.deepEqual([M.fieldToShow(maps,order,{physics:'dc',id:'nothing'})].map(x=>[x.physics,x.field.id,x.names]),[['dc','electric_potential',['dc','structure']]]);
+ assert.equal(M.fieldToShow({},order,null),null);
+ assert.equal(M.fieldLabel(maps.structure[2]),'Stress, xy [Pa]');assert.equal(M.fieldLabel(f('heat_flux','magnitude','W/m^2')),'Heat flux, size [W/m^2]');assert.equal(M.fieldLabel(f('refractive_index',null,'1')),'Refractive index');
+ M.setLanguage('ko');assert.equal(M.fieldLabel(f('displacement','x','m')),'변위, x [m]');
+ const r=run('done',['done','refused','done']);assert.equal(M.solvedBeside(r,0,1),2);assert.equal(M.solvedBeside(r,2,-1),0);assert.equal(M.solvedBeside(r,2,1),null);
+ assert.deepEqual([512,3.14e6,145e6,59e9,null].map(M.formatBytes),['0.51 kB','3.1 MB','145 MB','59 GB','']);
+});
