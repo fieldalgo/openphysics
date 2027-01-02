@@ -38,7 +38,9 @@ load past the first failed ply by discounting the stiffness of failed plies. The
 This is `examples/simcase/shell_ply_discount_panel.json` (without its expansion coefficients, which change nothing
 here). The other two examples run without a study: `plate_laminate_reserve.json`, a [0/45/−45/90]s plate cooled by
 100 K and then loaded, and `shell_laminate_cylinder.json`, a pressurised [0/90]s cylinder panel. The strengths in the
-examples are illustrative. OpenPhysics ships no strengths: give those measured for your material.
+examples are illustrative. OpenPhysics ships no strengths: give those measured for your material. **A reserve factor at a clamped edge comes out too high**,
+because it is read at the middle of the triangles: 1.757 in the plate example, 1.631 and 1.570 on 2 and 4 times the cells, about 1.51 at size 0; 10.77 in the
+cylinder example, 9.59 on 2.5 times the cells. Solve on two meshes and continue the line to size 0.
 
 ```python
 from simcase import Document, run

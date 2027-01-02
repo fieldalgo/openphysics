@@ -14,6 +14,7 @@ type.
 The example [`examples/simcase/piezoelectric_bimorph.json`](../../../examples/simcase/piezoelectric_bimorph.json)
 is a 20 × 4 × 1 mm series PZT-4 bimorph: two 0.5 mm layers poled in opposite directions (the upper layer's `e`
 is negated), clamped at `x = 0`, with 0 V on the bottom face and 100 V on the top face.
+It runs on 1 mm ten-node tetrahedra in 1 s and moves by 6.87 µm at most. Until 2027-01-02 it had 0.5 mm linear ones, which gave 4.54 µm.
 
 ## Keys
 
@@ -115,7 +116,7 @@ A bar as wide as it is thick is already near the plate, because the two layers h
   which finds a layer on a soft plate, a patch, and a strip that should only stretch but **turns sideways**. The second counts only where more than
   0.05 % of the energy is in question. Against ten-node tetrahedra on the same mesh, 299 of 303 new strips, patches and blocks with a node more
   than 10 % of the largest displacement off were reported. Of 109 right within 2 %, 17 were as well, sandwiches that only stretch: solve those
-  once with `element_order: 2`. The limits were chosen on other samples of the same kinds. The shipped example accepts it.
+  once with `element_order: 2`. The limits were chosen on other samples of the same kinds.
 - The coupled system is factored, so the mesh is bounded at 100,000 displacement unknowns
   (`E-MESH-COUNT`).
 - An electrode is one boundary; an electrode inside the body (between layers) is not available.

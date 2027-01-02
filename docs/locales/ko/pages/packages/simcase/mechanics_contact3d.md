@@ -196,7 +196,8 @@ friction_coefficient=[짝마다 값 하나])`를 부릅니다. 문서 실행과 
 그 아래의 강체 평면이 행마다 3 µm 올라 블록을 누릅니다. `sliding: "large"`는 문서를
 [`solve_large_sliding_contact_3d`](../galerkin/contact3d.md#대미끄러짐)로, 마찰 계수가 있으면
 `solve_large_sliding_frictional_contact_3d`로 보냅니다: 짝짓기, 법선, 틈, 모르타르 적분을 현재 형상에서 계산하고
-행마다 준평활 Newton으로 풉니다. 변형률은 작다고 봅니다.
+행마다 준평활 Newton으로 풉니다. 변형률은 작다고 봅니다. 블록의 모서리가 날카로워 최대 접촉 압력에는 끝이 없습니다. 1, 0.67, 0.5 mm
+요소에서 3.0, 4.0, 5.4 MPa입니다. 힘이나 가운데 밑의 압력을 읽으십시오.
 
 | `sliding` | 마찰 | 풀이 |
 |---|---|---|

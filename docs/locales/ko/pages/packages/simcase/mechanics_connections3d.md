@@ -211,7 +211,7 @@ summary["joints"]["flange"]["opens"]          # False
 ```json
 "vibration": {
   "type": "mechanics.modes3d", "supports": {"foot.z0": "fixed"}, "mode_count": 4,
-  "accept": {"W-P1-LOCKING": "a coarse mesh that runs in a second: the first frequency is 45 % above the 410 Hz of ten-node tetrahedra"},
+  "accept": {"W-P1-LOCKING": "connections take linear tetrahedra only: the first frequency is 13 % above the 410 Hz of ten-node tetrahedra"},
   "connections": {
     "links": {"motor": {"type": "rigid", "boundaries": ["pad.x1"], "position": ["30 mm", "20 mm", "30 mm"]}},
     "springs": {"stay": {"between": ["motor", "ground"], "position": ["60 mm", "20 mm", "30 mm"],
@@ -221,18 +221,20 @@ summary["joints"]["flange"]["opens"]          # False
 }
 ```
 
-5 mm 요소에서 593.8, 1097, 3173, 3989 Hz가 나옵니다. **실제보다 높은 값입니다. 첫 진동수는 약 410 Hz입니다.** 1차 사면체는 6 mm 벽의 굽힘에
-지나치게 뻣뻣합니다. 실행은 `W-P1-LOCKING`으로 경고하고, 예제는 그 경고를 인정해 두었습니다. 10절점 사면체로 따로 푼 답(scikit-fem, 같은 링크와
+464.8, 924.5, 2769, 3877 Hz가 나옵니다. **실제보다 높은 값입니다. 첫 진동수는 약 410 Hz입니다.** 1차 사면체는 6 mm 벽의 굽힘에
+지나치게 뻣뻣합니다. 실행은 `W-P1-LOCKING`으로 경고하고, 예제는 그 경고를 인정해 두었습니다. 벽은 바닥판과 패드 사이에서
+가장 많이 굽으므로, 예제는 그 부분을 상자 `root`로 따로 그리고 `mesh.controls`로 2 mm 요소를 줍니다. 벽의 나머지는 5 mm, 바닥판은 10 mm입니다. 10절점 사면체로 따로 푼 답(scikit-fem, 같은 링크와
 질량과 스프링)은 다음과 같습니다.
 
 | 요소 크기 | 이 문서의 네 진동수(Hz) | 10절점 사면체(Hz) | 첫 진동수가 높은 정도 |
 |---:|---|---|---:|
-| 5 mm(예제) | 593.8, 1097, 3173, 3989 | 415.9, 821.1, 2498, 3727 | 45 % |
+| **2, 5, 10 mm(예제)** | 464.8, 924.5, 2769, 3877 | 410.6, 803.2, 2426, 3711 | 13 % |
+| 5 mm | 593.8, 1097, 3173, 3989 | 415.9, 821.1, 2498, 3727 | 45 % |
 | 2.5 mm | 484.3, 929.5, 2764, 3827 | 410.4, 802.2, 2426, 3702 | 18 % |
 | 2 mm | 457.0, 888.9, 2673, 3796 | 409.8, 800.1, 2417, 3699 | 12 % |
 | 1.5 mm | 441.2, 858.8, 2593, 3761 | 풀지 않음 | 8 % |
 
-마지막 열은 409.8 Hz와 견준 것입니다. 5 mm는 1초, 1.5 mm는 14초 걸립니다. 이런 문서는 진동수가 더 변하지 않을 때까지 요소를 줄이십시오.
+마지막 열은 409.8 Hz와 견준 것입니다. 예제는 1.3초, 모두 5 mm이면 0.7초, 1.5 mm는 14초 걸립니다. 2027-01-02 전의 예제는 모두 5 mm였습니다. 이런 문서는 진동수가 더 변하지 않을 때까지 요소를 줄이십시오.
 `connections`와 `element_order: 2`는 함께 쓸 수 없습니다.
 
 ## 결과

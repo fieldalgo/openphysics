@@ -12,8 +12,8 @@ runs from Python and the command line; Studio does not open it.
 
 The example [`cohesive_double_cantilever_beam.json`](../../../examples/simcase/cohesive_double_cantilever_beam.json)
 is an aluminium double cantilever beam 30 × 4 × 10 mm with a 10 mm crack, opened to 0.36 mm, closed to 0.12 mm and opened
-to 0.4 mm in 24 steps (1,740 triangles, about 2 s). The force peaks at 9,840 N per metre of depth, and the crack grows
-to 12.97 mm.
+to 0.4 mm in 24 steps (5,342 triangles, about 3 s). The force peaks at 9,609 N per metre of depth, and the crack grows
+to 12.73 mm; on 0.125 mm elements instead of 0.3 mm, 9,568 N and 12.70 mm.
 
 ```python
 from simcase import Document, run

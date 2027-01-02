@@ -70,6 +70,6 @@ COHESIVE_DOUBLE_CANTILEVER_BEAM = {'openphysics': '0.3',
                                                           0.36,
                                                           0.38,
                                                           0.4]}}},
- 'mesh': {'element_size': '0.5 mm'},
+ 'mesh': {'element_size': '0.3 mm'},
  'study': {'type': 'single'},
  'results': {'save_fields': True, 'plots': False}}

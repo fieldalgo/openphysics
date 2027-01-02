@@ -235,6 +235,9 @@ OpenBLAS의 SkylakeX, Haswell, Prescott 커널에서 돌렸습니다.
 | D8 | 저장한 파일. `simcase run`이 저장한 것도 포함 | 배열과 모양이 같음 | 충족 |
 | D9 | `plasticity_chaboche_cycle`, `plasticity_soil_triaxial`, `plasticity_load_cases` | 각각 60 s 미만 | 1.2, 0.1, 2.7 s(스레드 하나) |
 
+`plasticity_load_cases`의 최대 등가 소성 변형률은 붙잡은 면의 모서리에 있어 메시에 따라 커집니다. 5, 4, 3.3 mm 요소에서 0.0039, 0.0045, 0.0050입니다.
+변위는 달라지지 않습니다.
+
 삼축 예제는 구속 압력에 맞는 Mohr–Coulomb 강도에 1e-6 안에서 이릅니다(시험함).
 
 ## 한계

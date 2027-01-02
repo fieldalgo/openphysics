@@ -94,7 +94,17 @@
     }
   },
   "mesh": {
-    "element_size": "1 mm"
+    "element_size": "2 mm",
+    "controls": [
+      {
+        "select": "plate",
+        "element_size": "0.35 mm"
+      },
+      {
+        "select": "winding",
+        "element_size": "0.7 mm"
+      }
+    ]
   },
   "study": {
     "type": "transient",

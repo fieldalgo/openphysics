@@ -27,7 +27,8 @@ coil.drive                        # (K + 1, 코일) V, 코일마다 단자 전�
 [`transient_eddy_coil_over_plate.json`](../../../../../../examples/simcase/transient_eddy_coil_over_plate.json)은 구리판
 위의 20턴 코일(축대칭)에 1 kHz 1 A를 흘립니다.
 [`transient_eddy_capacitor_discharge.json`](../../../../../../examples/simcase/transient_eddy_capacitor_discharge.json)은
-100 V로 충전한 10 µF 콘덴서를 0.1 Ω을 거쳐 그 코일에 방전합니다([회로](#회로)).
+100 V로 충전한 10 µF 콘덴서를 0.1 Ω을 거쳐 그 코일에 방전합니다([회로](#회로)). 판의 가장 큰 손실 191 W를 맞게 구하려면 판과 코일의 요소가 작아야
+합니다(0.35와 0.7 mm, 공기는 2 mm). 모두 1 mm이면 202 W, 0.17과 0.4 mm이면 187 W입니다.
 
 3D는 [3D 과도 와전류(`em.transient_eddy3d`)](em_transient_eddy3d.md).
 

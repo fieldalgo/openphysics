@@ -31,7 +31,7 @@ is the bar of the modes page, 10 × 10 × 200 mm of steel pulled at 100 MPa and 
     "prestress_supports": {"z0": "fixed"},
     "static_load": {"traction": {"z1": ["0 Pa", "0 Pa", "100 MPa"]}},
     "harmonic_load": {"body_force_density": ["1000 kN/m^3", "0 N/m^3", "0 N/m^3"]},
-    "frequency": {"unit": "Hz", "values": [0, 600, 1200, 1300, 1350, 1500]},
+    "frequency": {"unit": "Hz", "values": [0, 600, 1200, 1250, 1400, 1500]},
     "mass_proportional_damping_coefficient": "80 1/s",
     "element_order": 2}},
   "mesh": {"element_size": "5 mm"}
@@ -45,13 +45,14 @@ python -m simcase run examples/simcase/prestressed_harmonic_tension_bar.json -o 
 ```python
 from simcase import Document, run
 result = run(Document.load("examples/simcase/prestressed_harmonic_tension_bar.json"))
-result.maximum_displacement_amplitude   # (6,) m: 2.40e-6, 3.03e-6, 1.37e-5, 6.93e-5, 5.64e-5, 8.52e-6
+result.maximum_displacement_amplitude   # (6,) m: 2.40e-6, 3.03e-6, 1.37e-5, 2.27e-5, 2.01e-5, 8.52e-6
 result.displacement                     # (6, N, 3), complex, m: the vibration alone
 result.static_displacement              # (N, 3), m: the static solution under the 100 MPa
 ```
 
-The pull moves the first resonance from 1284.5 Hz to 1322.5 Hz. Without it the same load gives 9.80e-5 m at 1300 Hz and
-2.46e-5 m at 1350 Hz.
+The pull moves the first resonance from 1284.5 Hz to 1322.5 Hz. Without it the same load gives 4.79e-5 m at 1250 Hz and
+1.37e-5 m at 1400 Hz. These two frequencies stand 5 % from the resonance: at 1300 Hz, 1.7 % from it, the amplitude is 6.93e-5 m on this mesh and
+7.65e-5 m on 2.5 mm elements, because a shift of the resonance by 0.2 % already changes it by a tenth.
 
 ## Two sets of loads
 
@@ -90,7 +91,7 @@ state. `W-PRESTRESS-SUPPORT-RELEASED`: the static solve holds something that the
 unacknowledged one gives exit code 3.
 
 **A slender or thin body on linear tetrahedra** is too stiff, and its resonances move. With `element_order` 1 the example
-above answers 3.38e-6 m at 1300 Hz instead of 6.93e-5 m. The run gives `W-P1-LOCKING` before the solve, and at
+above answers 3.06e-6 m at 1250 Hz instead of 2.27e-5 m. The run gives `W-P1-LOCKING` before the solve, and at
 `element_order: 2` `W-P2-THIN-PLATE` for elements too long for a thin plate.
 
 Refused after the solve (`E-DOMAIN`): static loads at or above the buckling load, at `physics.<name>.static_load`, and an
