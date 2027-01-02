@@ -1093,6 +1093,9 @@ away from it."을 덧붙입니다. 바디마다 제 재료와 견주므로, 강�
 | `CAD_STRUCTURE` `reason` `buckling_count` | 양의 계수가 `count`보다 적거나, `count`가 자유 성분보다 많음; `params` `{"reason", "count", "found"}`. 드뭅니다. `count`가 40 이하이면 시험한 어느 부품에서도 닿지 않았고, 20 mm 정육면체는 가장 거친 메시에서도 양의 계수가 40개였습니다. 엔진에서 시험하고, 서버가 엔진의 말을 읽는 것은 단위 시험으로 확인합니다 |
 | `CAD_STRUCTURE` `reason` `buckling` | 엔진이 잔차로 거절함, 그 말과 함께; 검사에 어긋나는 기록(17.7절) |
 
+예응력이 영률에 이르는 하중에 견주는 것은 첫 계수뿐입니다(`buckling_none`). 그 하중을 넘는 뒤의 계수는 엔진이 찾은
+그대로 거절 없이 돌려주며, 좌굴 하중으로서 뜻이 없습니다.
+
 열 변형률은 이 종류에 들어올 길이 없습니다. `heat`, `coupling`, `reference_kelvin`은 읽는 쪽이 거절하고(17.2절),
 `thermal_expansion`은 읽지 않습니다(17.3절).
 

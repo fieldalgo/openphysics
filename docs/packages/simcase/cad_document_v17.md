@@ -1230,6 +1230,9 @@ In the order they are checked, after the reader's:
 | `CAD_STRUCTURE` `reason` `buckling_count` | fewer positive factors than `count`, or `count` above the free components; `params` `{"reason", "count", "found"}`. Rare: with `count` at most 40 it was not reached on any part tried, a 20 mm cube having 40 positive factors on the coarsest meshes; it is tested at the engine, and the server's reading of the engine's words by a unit test |
 | `CAD_STRUCTURE` `reason` `buckling` | the engine's refusal of a residual, with its words; a record that fails its checks (section 17.7) |
 
+Only the first factor is held to the load at which the prestress reaches Young's modulus (`buckling_none`). A later
+factor beyond that load is returned as the engine finds it, without a refusal, and has no meaning as a buckling load.
+
 A thermal strain has no way into this kind: `heat`, `coupling` and `reference_kelvin` are refused by the reader
 (section 17.2) and `thermal_expansion` is not read (section 17.3).
 
