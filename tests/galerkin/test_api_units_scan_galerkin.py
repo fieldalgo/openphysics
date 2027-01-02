@@ -4469,6 +4469,8 @@ ADDED = {**{name: ("galerkin._thermal_buckling3d", name) for name in (
          "plate_mesh_error": ("galerkin._plate_mesh_error", "mesh_error"),
          "plate_output_error": ("galerkin._plate_mesh_error", "output_error"),
          "connected_large_deflection": ("galerkin._connected_large_deflection", "connected_large_deflection"),
+         "StressJumps": ("galerkin._connected_error", "StressJumps"),
+         "solve_connected_keeping": ("galerkin.structural_connections3d", "solve_connected_keeping"),
          "second_order_frame": ("galerkin._frame_second_order", "second_order"),
          "patch_elements": ("galerkin._contact_patch", "patch_elements"),
          "one_blas_thread": ("galerkin.core.blas_threads", "one_blas_thread"),

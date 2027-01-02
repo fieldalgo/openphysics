@@ -2472,7 +2472,7 @@ def _solve_elastic(doc, mesh, route, built, t_mesh, verbose, direct=None):
                           "second-order tetrahedra in Python (galerkin's QuadraticMesh3D)" if "elasticity_tensor" in kwargs else
                           _unlocked(doc))
     else:
-        connected.note_stiffness(doc, model, kwargs, tightened, solid, _unlocked(doc))
+        connected.note_stiffness(doc, model, tightened, solid, _unlocked(doc))
     if not seen:
         _small_strain.note_cells(doc, solve_mesh.nodes, solve_mesh.tets, solid.displacement)
     elif seen[0] is not None:

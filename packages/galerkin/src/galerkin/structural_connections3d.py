@@ -319,6 +319,19 @@ def solve_connected_elasticity_3d(mesh, *, youngs_modulus, poisson_ratio, prescr
         springs=springs, pretension_sections=pretension_sections, bonded_interfaces=bonded_interfaces,
         force=force, moment=moment, body_force_density=body_force_density, traction=traction)
     warn_joined_solids(mesh, system)
+    return _answer(system, loads)
+
+
+def solve_connected_keeping(mesh, **given):
+    """``solve_connected_elasticity_3d`` and the system it solved, with its matrix and factor, for ``_connected_error.StressJumps``.
+    The system is as large as the solve: drop it soon."""
+    system, loads = connected_system(mesh, **{"links": None, "prescribed_points": None, "springs": None, "pretension_sections": None,
+                                              "bonded_interfaces": None, "prescribed_displacement": None, **given})
+    warn_joined_solids(mesh, system)
+    return _answer(system, loads), system
+
+
+def _answer(system, loads):
     load = system.load(*loads)
     fields, points, spring_loads, sections = system.fields(system.solve(load), load)
     return ConnectedElasticity3DResult(

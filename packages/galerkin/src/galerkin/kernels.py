@@ -91,6 +91,8 @@ matrices these assembly functions place, for galerkin's own modules.
   package-private ``galerkin._contact_patch``);
 - solids with links, springs and bolts: ``connected_large_deflection(mesh, solved, ...)``, the estimate of
   ``galerkin.large_deflection`` for them (of the package-private ``galerkin._connected_large_deflection``);
+  ``solve_connected_keeping(mesh, ...)``, the static solve and the system it solved (``galerkin.structural_connections3d``), and
+  ``StressJumps(system)``, how wrong linear tetrahedra make it and its points (the package-private ``galerkin._connected_error``);
 - the moving-mesh solves ``solve_steady_heat_moving``, ``solve_transient_heat_moving``,
   ``solve_steady_electric_moving``, ``solve_elasticity_moving``,
   ``solve_thermoelasticity_moving`` and ``solve_steady_thermoelasticity_moving`` (the
@@ -148,9 +150,11 @@ from .mode_overlap import (centroid_field, confinement_factor, coupling_efficien
 from .pml import radial_pml_coeffs
 from .materials import region_property
 from .solver import solve_dirichlet
+from .structural_connections3d import solve_connected_keeping
 from ._interior_interfaces2d import cut as cut_along_interfaces
 from ._interior_interfaces3d import cut as cut_along_interfaces_3d
 from ._heat_kernels import dirichlet_from_faces, scalar_boundary_system, source_load_3d
+from ._connected_error import StressJumps
 from ._connected_large_deflection import connected_large_deflection
 from ._elasticity3d import NodalLoad
 from ._flow_inertia import flow_inertia
@@ -212,7 +216,7 @@ __all__ = [
     # heated solids: the thin parts under compression, and the temperature change at which one buckles
     "BucklingScreen", "BucklingTooLarge", "highest_strain", "lowest_modulus", "thermal_buckling", "thin_parts",
     # solids with links, springs and bolts: the large-deflection check of a linear static solve
-    "connected_large_deflection",
+    "connected_large_deflection", "StressJumps", "solve_connected_keeping",
     # moving-mesh solves
     "solve_steady_heat_moving", "solve_transient_heat_moving", "solve_steady_electric_moving",
     "solve_elasticity_moving", "solve_thermoelasticity_moving", "solve_steady_thermoelasticity_moving",

@@ -23,6 +23,7 @@ if not meshloom.kernel_available():
     pytest.skip("meshloom's compiled kernel is not built in this environment", allow_module_level=True)
 
 from galerkin import QuadraticMesh3D  # noqa: E402
+from galerkin.stress_recovery import linear_cell_stiffness  # noqa: E402
 from galerkin.structural_connections3d import (DistributingLink, PointMass, PointSpring, PretensionSection,  # noqa: E402
                                                RigidLink, solve_connected_elasticity_3d, solve_connected_modes_3d)
 from simcase import (Document, DocumentError, build_thermal3d_mesh, check_elasticity3d, mesh3d_from_arrays, mesh3d_to_arrays,  # noqa: E402
@@ -389,12 +390,13 @@ def test_the_loads_and_the_tightening_are_judged_apart():
     # the free length as a beam 40 to 44 mm long: the bending alone, so the true motion is larger
     beam = 100.0*0.036**3/(3*200e9*0.024*0.002**3/12)
     assert (moved[0] - moved[1])/beam < 0.75 and share > 0.3 and found.path == "mesh.element_size"
-    from simcase.mechanics_connections3d import deflection_ratio
-    inputs = {"youngs_modulus": 200e9, "poisson_ratio": 0.3}
-    p = result.doc.si["physics"]["load"]
-    apart = deflection_ratio(p, result.mesh, inputs, result.solid, result.tightened)
+    # the same number from the public estimate; the bolt's stress left in hides the plate
+    def ratio(stress):
+        (body,) = linear_cell_stiffness(result.mesh, stress=stress, youngs_modulus=200e9, poisson_ratio=0.3)
+        return body.deflection_ratio
+    apart = ratio(result.solid.stress - result.tightened.stress)
     assert 1 - apart == pytest.approx(share, abs=0.006)
-    assert deflection_ratio(p, result.mesh, inputs, result.solid) > apart + 0.1
+    assert ratio(result.solid.stress) > apart + 0.1
     data = thin("3 mm")
     data["physics"]["load"]["accept"] = {"W-P1-LOCKING": "a first look"}
     assert [d.acknowledged for d in solve(data).doc.diagnostics if d.code == "W-P1-LOCKING"] == ["a first look"]

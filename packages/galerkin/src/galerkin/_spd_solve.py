@@ -61,6 +61,8 @@ import numpy as np
 from .core import threads as _parallel
 
 ITERATIVE_ABOVE = 10_000
+#: where ``rough_solve`` stops
+ROUGH = 1e-2
 CG_RTOL = 1e-13
 CORRECTION_ROUNDS = 3
 #: corrections whose residual is computed in twice the working precision (``accurate_residual``), taken by the
@@ -493,6 +495,32 @@ def iterate_dirichlet(K, f, dirichlet, *, correction_limit, counts=None, precond
     if not residual_measure(K, V, f, free) <= RESIDUAL_LIMIT:
         return None
     return V
+
+
+def rough_solve(matrix, right, *, like=None, tolerance=ROUGH):
+    """``matrix x = right`` by conjugate gradients with the diagonal until the preconditioned residual is ``tolerance`` of the first:
+    for an estimate, not for an answer. Symmetric positive definite; the best there is after as many steps as unknowns. ``like``: a
+    vector that may resemble the answer; its best multiple is the start."""
+    inverse = 1 / matrix.diagonal()
+    x, residual = np.zeros(len(right)), np.array(right, dtype=float)
+    end = tolerance**2 * (residual @ (inverse * residual))
+    if like is not None and np.any(like):
+        image = matrix @ like
+        share = (residual @ like) / (like @ image)
+        x, residual = share * like, residual - share * image
+    z = inverse * residual
+    direction, level = z.copy(), residual @ z
+    for _ in range(len(right)):
+        if not level > end:
+            break
+        image = matrix @ direction
+        step = level / (direction @ image)
+        x += step * direction
+        residual -= step * image
+        z = inverse * residual
+        before, level = level, residual @ z
+        direction = z + level / before * direction
+    return x
 
 
 class RepeatedSolve:

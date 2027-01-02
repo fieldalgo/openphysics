@@ -505,7 +505,7 @@ class Connected:
         if not np.all(np.isfinite(diagonal) & (diagonal > 0)):
             raise ValueError("the connected stiffness exceeds floating-point range")
         # powers of two: exact scaling
-        scale = np.ldexp(1., -np.frexp(np.sqrt(diagonal))[1])
+        self.scale = scale = np.ldexp(1., -np.frexp(np.sqrt(diagonal))[1])
         matrix = (sparse.diags(scale) @ matrix @ sparse.diags(scale)).tocsr()
 
         loaded = np.any(force) or np.any(tension)
@@ -550,7 +550,20 @@ class Connected:
             raise ValueError("the connected system is too ill-conditioned: its solution still changes by "
                              f"{change:.1e} of itself on refinement; check for very long, thin solids (thousands of "
                              f"thicknesses) and extreme {hint}")
+        self.answer = y
         return self.known + self.lift @ (scale * y)
+
+    def response(self, force):
+        """What ``force`` on ``e`` alone moves, to about 1 %: one use of the factor of ``solve``, with supports, adjustments and points
+        at rest. Where ``solve`` iterated and has no factor, conjugate gradients that stop early."""
+        if self.transform.shape[1] == 0:
+            return np.zeros(self.size)
+        right = self.scale * (self.transform.T @ force)
+        if isinstance(self.solver, _spd_solve.RepeatedSolve) and not self.solver.factorizations:
+            y = _spd_solve.rough_solve(self.solver.matrix, right, like=self.answer)
+        else:
+            y = self.solver.solve(right)
+        return self.transform @ (self.scale * y)
 
     # --------------------------------------------------------------------------------------------- modes
 
