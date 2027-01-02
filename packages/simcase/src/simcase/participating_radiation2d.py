@@ -25,7 +25,7 @@ import numpy as np
 
 from physmat.kernels import told_apart
 
-from . import em_axisymmetric as common
+from . import _radiation_error, em_axisymmetric as common
 from . import results_common
 from .registry import PhysicsKind, register
 from .schema import Document
@@ -378,8 +378,10 @@ def run(doc, verbose=True):
     mesh, region_materials, mesh_seconds = common.mesh(doc)
     start = time.perf_counter()
     solved, kwargs = solve(doc, mesh, region_materials)
+    seconds = time.perf_counter()-start
+    _radiation_error.after_solve(doc, mesh, kwargs, solved, common.entry(doc)[2], MAXIMUM_CELL_DIRECTIONS)
     result = ParticipatingRadiationRunResult(doc, mesh, region_materials, kwargs, solved,
-                                             {"mesh": mesh_seconds, "solve": time.perf_counter()-start}, [])
+                                             {"mesh": mesh_seconds, "solve": seconds}, [])
     result.log = [results_common.log_header(doc).rstrip("\n"), *result.result_lines()]
     if verbose:
         print("\n".join(result.log))
