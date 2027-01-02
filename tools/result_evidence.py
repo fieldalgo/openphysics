@@ -360,17 +360,16 @@ def build(root: Path = ROOT) -> dict:
             "shape": SHAPE, "pages": pages}
 
 
-def dumps(value, depth=0) -> str:
-    """JSON with one row, or one field of an item, on each line, so that a change of the pages is a small diff."""
-    flat = json.dumps(value, ensure_ascii=False)
+def dumps(value) -> str:
+    """JSON with one row, or one field of an item, on each line, so that a change of the pages is a small diff. Without
+    indentation or spaces between values, which were 11 kB of the package."""
+    flat = json.dumps(value, ensure_ascii=False, separators=(",", ":"))
     if not isinstance(value, (dict, list)) or not value or not any(isinstance(v, (dict, list)) for v in (
             value.values() if isinstance(value, dict) else value)):
         return flat
-    pad = "\n" + " " * (depth + 1)
     if isinstance(value, dict):
-        body = [f"{json.dumps(k, ensure_ascii=False)}: {dumps(v, depth + 1)}" for k, v in value.items()]
-        return "{" + pad + ("," + pad).join(body) + "\n" + " " * depth + "}"
-    return "[" + pad + ("," + pad).join(dumps(v, depth + 1) for v in value) + "\n" + " " * depth + "]"
+        return "{\n" + ",\n".join(f"{json.dumps(k, ensure_ascii=False)}:{dumps(v)}" for k, v in value.items()) + "\n}"
+    return "[\n" + ",\n".join(map(dumps, value)) + "\n]"
 
 
 def differences(old, new, where="") -> list[str]:
