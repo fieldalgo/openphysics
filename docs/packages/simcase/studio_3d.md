@@ -500,6 +500,18 @@ are, and the dropped settings are named in a notice that Undo answers (*Heat tra
 removed; Undo restores them.*). The page of either kind switches to the other (the supports carry
 over, loads do not) or removes it.
 
+A physics switch that the model's materials rule out is refused before the document changes, in words
+that name the material and the property to change first (`workspace-model3d-switches.mjs`; English and
+Korean). **Study 1 · Time dependent**, **Add Electric currents**, **Add Solid mechanics**, the switches of
+this section, the nonlinear kinds, Explicit dynamics and the Other physics menu refuse a model whose regions
+name a physmat library material (`"physmat:copper_vs_temperature"`): those readers take only local
+properties (`slot_table.json`: every kind but `thermal.steady3d`; `em.driven3d` reads `"physmat:vacuum"`
+only), and the refusal names each library material and where the geometry uses it. **Add Acoustic pressure**
+refuses a model of solids: each material that gives `youngs_modulus` or `poisson_ratio` (but a porous
+absorber's frame) is named with that property, and a fluid gives `mass_density` and `speed_of_sound`
+instead. A switch on other materials is as before. Checks: `studio_model3d_library_switch.cjs`,
+`studio_model3d_fluid_switch.cjs`.
+
 - **Tree.** *Structure (3D)* or *Natural frequencies (3D)*, with *Elastic material* (E and ν, and ρ
   for frequencies, from the materials), *Mode count*, *Fixed n* and *Roller n*, *Traction n*,
   *Gauge pressure n*, *Body force* and *Free*. A material without a property is named on its row.
@@ -1019,6 +1031,11 @@ The 3D run also takes `em.moving_conductor3d` ([moving conductors](em_moving_con
   velocity, or its angular velocity and axis), the coils or the applied flux density, and the flux walls. Selecting
   a row shows its value as the file writes it and a note to write the keys in the file; the page adds no
   moving-conductor entry. The physics can be removed (Undo restores it).
+- **Its bodies through feature edits.** A motion names its body by region: a feature, a layer, or a layers
+  feature's material region. Renaming that feature or layer renames the motion's region with it. Deleting it,
+  making it void or giving it a material without `electrical_conductivity` above 0 is refused before the document
+  changes, in words that name the motion, the material and the property (the page edits no motion key: change the
+  region in the file first). Check: `studio_model3d_moving_edits.cjs`.
 - **Bound and estimate.** Before the solve the run counts the kept mesh's edges. Studio solves at most 170,000
   edges, the largest mesh measured within the server's memory (171,022 edges at 5.75 GiB, one thread). A larger
   mesh is refused with `E-MESH-COUNT` at `mesh.element_size`, in words that give the count; `simcase.run` and the
