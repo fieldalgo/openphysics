@@ -1407,8 +1407,8 @@ def _solve_p2(doc, mesh, route, built, t_mesh, verbose):
     temperature = np.asarray(heat.full_temperature)
     from . import convection_corner, heat_contact
     watch = heat_contact.Watch(heat_mesh, t3.prescribed_faces(doc, mesh, built), heat.thermal_conductivity, linear_kwargs)
-    if watch:                                          # a contact is opened with linear elements, and judged by them
-        watch.steady(doc, solve_steady_heat_3d(heat_mesh, **linear_kwargs, **how), how, answer=heat.temperature)
+    if watch:                                          # a contact can be opened with linear elements only: both solves it compares are of those
+        watch.steady(doc, solve_steady_heat_3d(heat_mesh, **linear_kwargs, **how), how)
     convection_corner.flag(doc, heat_mesh, heat_kwargs, temperature, midpoint=convection_corner.midpoints(
         quadratic.edges, mesh.num_nodes, temperature))
     if not np.isfinite(temperature).all():

@@ -21,7 +21,7 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from .contact_without_area import _FACES, _SIDES, CODE, Contacts, _joined, _sums
+from .contact_without_area import _FACES, _SIDES, CODE, RATIO, Contacts, _joined, _sums
 
 __all__ = ["CODE", "Watch"]
 
@@ -29,6 +29,8 @@ __all__ = ["CODE", "Watch"]
 MOVED = 0.02
 #: and where it cannot be opened, when more than this share of the heat that one of the parts exchanges goes over it
 SHARE = 0.01
+#: a fluid joins two solids in it that conduct up to this many times more
+FLUID = 5.0
 #: a part that exchanges less than this share of the most that one does exchanges nothing
 IDLE = 1e-9
 
@@ -289,9 +291,8 @@ class Watch:
             return tell(doc, found, (region, float(mean[k, p]), float(mean_open[k, p]), float(answer.max()), float(other.max())))
         return tell(doc, judge(shut))                      # what could not be opened is left
 
-    def steady(self, doc, solution, how=None, answer=None):
-        """Judge a steady ``solution`` and add the warning to ``doc``; whether it was told. ``how``: further arguments of its solve;
-        ``answer`` (N,) K what the run gives at the nodes, where that is of quadratic elements and ``solution`` is not."""
+    def steady(self, doc, solution, how=None):
+        """Judge a steady ``solution`` and add the warning to ``doc``; whether it was told. ``how``: further arguments of its solve."""
         from galerkin.thermal3d import solve_steady_heat_3d
         if not self.found or _even(solution.temperature):
             return False
@@ -302,7 +303,7 @@ class Watch:
         def judge(shut=None):
             return self.judge(solution.thermal_conductivity, solution.heat_flux, taken,
                               np.asarray(solution.reaction_heat_rate, dtype=float), shut)
-        return self._tell(doc, judge, (temperature if answer is None else np.asarray(answer, dtype=float))[None], solve_steady_heat_3d, {**self.arguments, **(how or {})})
+        return self._tell(doc, judge, temperature[None], solve_steady_heat_3d, {**self.arguments, **(how or {})})
 
     def _rate(self, solution, k=...):
         """(N,) W that came in through the faces, in the interval ``k`` of a transient solve."""
@@ -465,13 +466,16 @@ def flat(doc, mesh, arguments, solution, *, source=None, capacity=None) -> bool:
     return tell(doc, found)
 
 
-def among_solids(doc, mesh, arguments, solution) -> bool:
+def among_solids(doc, mesh, arguments, solution, fluids) -> bool:
     """Judge the solids of a conjugate heat ``solution`` of galerkin in 3D, which meet beside the fluid, and add the warning to
-    ``doc``; whether it was told. What the fluid carries is no part of it: only what the solids bring to a contact is read."""
+    ``doc``; whether it was told. ``fluids``: the regions of the fluid, which joins solids that conduct up to ``FLUID`` times more.
+    What it carries is no part of the share: only what the solids bring to a contact is read."""
     if _even(solution.temperature):
         return False
     held = {tag: mesh.tagged_faces[tag] for tag in arguments["prescribed_temperature"] if tag in mesh.tagged_faces}
     conducts = _each(mesh, arguments["thermal_conductivity"])
+    wet = np.isin(np.asarray(mesh.regions), [mesh.region_names.index(name) for name in fluids])
+    conducts = np.where(wet, conducts * FLUID / RATIO, conducts)           # read only to find what joins two solids
     beside = Beside(mesh, held, conducts)
     if not beside:
         return False
