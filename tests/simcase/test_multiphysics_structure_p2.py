@@ -29,7 +29,7 @@ if not meshloom.kernel_available():
 import test_multiphysics_cooled_solid3d as cooled  # noqa: E402
 import test_multiphysics_fluid_force3d as force  # noqa: E402
 
-from simcase import Document, coupled_structure_p2, fluid_load3d, mechanics3d, run  # noqa: E402
+from simcase import Document, DocumentError, coupled_structure_p2, fluid_load3d, mechanics3d, run  # noqa: E402
 
 E, NU, ALPHA, T0 = cooled.E, cooled.NU, cooled.ALPHA, cooled.T0
 #: the deflection of the strip of T5 on 27-node hexahedra, as a share of beam theory with its shear
@@ -230,6 +230,90 @@ def test_t11_refusals():
     assert ("E-CONTRACT", "mesh.element_type") in [f[:2] for f in cooled._errors(hexahedra)]
     for order in (0, 3, 1.5, "2", True):
         assert "physics.structure.element_order" in [f[1] for f in cooled._errors(quadratic(d, order))]
+
+
+def told(document, order):
+    """(the structure's result or None, the codes of a refusal or of the warnings) at ``order``."""
+    d = Document.from_dict(quadratic(document, order))
+    try:
+        result = run(d, verbose=False).results["structure"]
+    except DocumentError as error:
+        return None, {(x.code, x.path) for x in error.diagnostics}
+    return result, {(x.code, x.path) for x in d.diagnostics if x.code.startswith("W-")}
+
+
+def held_plate(**structure):
+    d = cooled.stacked("extrude", cooled.PLATE, cooled.STILL, cooled.FIVE, 1.0)
+    d["physics"]["structure"].update(structure)
+    return d
+
+
+def free():
+    return held_plate(supports={"bottom": "roller"})
+
+
+def below_0_k():
+    d = held_plate()
+    d["physics"]["cooling"].update(prescribed_temperature={"z1": "300 K"}, inward_heat_flux={"z0": "-1e7 W/m^2"})
+    return d
+
+
+@pytest.mark.parametrize("document, code", [(free, ("E-CONTRACT", "physics.structure.supports")),
+                                            (below_0_k, ("E-DOMAIN", "physics.structure"))])
+def test_t11_both_orders_refuse_the_same(document, code):
+    assert [told(document(), order) for order in (1, 2)] == [(None, {code})] * 2
+
+
+def test_t11_both_orders_refuse_a_solution_out_of_balance(monkeypatch):
+    monkeypatch.setattr(mechanics3d, "RESIDUAL_TOLERANCE", -1.0)
+    for order in (1, 2):
+        found, codes = told(held_plate(), order)
+        assert found is None and codes == {("E-CONTRACT", "physics.structure")}
+
+
+def test_t11_both_orders_warn_of_a_large_strain():
+    d = held_plate()
+    d["materials"]["metal"]["linear_expansion_coefficient"] = "5e-2 1/K"
+    one, two = (told(d, order)[1] for order in (1, 2))
+    assert one == two and "W-SMALL-STRAIN" in {c for c, _p in two}
+
+
+def test_t11_a_thin_wall_that_stretches_and_closes_its_passage():
+    d = thin_strip()
+    d["physics"]["structure"]["system_gauge_pressure"] = "20 bar"
+    found, codes = told(d, 2)
+    assert {"W-SMALL-STRAIN", "W-CHANNEL-DEFORMED"} <= {c for c, _p in codes}
+    assert found.summary()["fluid_load"]["largest_passage_width_change"] == pytest.approx(
+        found.maximum_displacement / 0.1e-3, rel=0.01)
+
+
+def test_t11_a_linear_heat_solve_is_told_as_one():
+    from simcase import examples
+    found = told(examples.document("multiphysics_joule_thermoelastic_bar3d"), 2)[0]
+    assert found.summary()["temperature_between_vertices"] == "linear"
+    assert any("the temperature is linear between the vertices" in line for line in found.log)
+    assert real_flow(2).results["structure"].summary()["temperature_between_vertices"] == "quadratic"
+
+
+def test_t11_what_the_shared_steps_are_given(monkeypatch):
+    """The chosen preconditioner reaches the elastic solve, and the slender solids are looked for on the ten-node mesh."""
+    from galerkin import QuadraticMesh3D, thermoelasticity3d
+
+    from simcase import mesh3d_locking
+    solve, warn, seen = thermoelasticity3d.solve_thermoelasticity_3d, mesh3d_locking.warn, {}
+
+    def solving(mesh, **given):
+        seen["preconditioner"] = given.get("preconditioner")
+        return solve(mesh, **given)
+
+    def warning(doc, mesh, fixed, *rest, **words):
+        seen["mesh"], seen["held"] = mesh, set(fixed)
+        return warn(doc, mesh, fixed, *rest, **words)
+    monkeypatch.setattr(thermoelasticity3d, "solve_thermoelasticity_3d", solving)
+    monkeypatch.setattr(mesh3d_locking, "warn", warning)
+    found = told(held_plate(preconditioner="amg"), 2)[0]
+    assert seen["preconditioner"] == "amg" and isinstance(seen["mesh"], QuadraticMesh3D)
+    assert max(node for node, _c in seen["held"]) >= found.mesh.num_nodes              # midpoints are held too
 
 
 def test_studio_says_that_it_does_not_run_it():
