@@ -131,6 +131,7 @@ holds `prescribed_flow`, `mass_balance_residual`, the galerkin `newton_residuals
 
   Where a table drives the flow the estimate is rougher: it takes a bend of the table for an error. Of 240 random ramps, pulses and sines it, or the warning below, named 141 of the 145 more than 5 % off,
   where at most 2 % should pass (the other four, slow ramps, were 6 to 8 % off): registered, not met. It spoke up for 5 of the 26 within 1 %, one of them with a moving wall, where none should: registered, not met.
+  On a later set of 360 random documents whose tables bend inside the run (ramps, pulses, sine-like tables and switch-offs driving a traction, a body force or a wall; 4 to 32 equal steps; compared with 8 or 16 times the steps) it spoke up for 9 of the 35 within 1 %, because a bend of the table bends the velocity's rate.
 - **A table between the study times (`W-WAVEFORM-SAMPLING`):** the solve reads a table at the study times alone. A pulse that lies between two of them leaves the fluid at rest without a trace. Validation compares the
   table's impulse with that of the straight lines between the values read and warns at `study.time` where more than 5 % is missed or added. Put the table's corners among the study times. In the 240 documents it
   was the only word for 35 that were more than 5 % off, and it did not speak for any within 1 %.
